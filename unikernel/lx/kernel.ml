@@ -52,11 +52,15 @@ and okind =
   | PipeW of pipe
   | Sockpair of { rx : pipe; tx : pipe }
   | Event of { mutable cnt : int; sema : bool }
-  | Epoll of (int, int * int * obj) Hashtbl.t (* fd -> (events, data, obj) *)
+  | Epoll of (int, epi) Hashtbl.t (* fd -> registration *)
   | Timer of { mutable next : int; mutable interval : int; mutable ticks : int } (* ns, mono *)
   | Null
   | Zero
   | Rand
+
+(* An epoll registration.  [last] is the readiness last reported, for
+   EPOLLET: an edge-triggered event is reported when a bit rises. *)
+and epi = { mutable ev : int; mutable data : int; eobj : obj; mutable last : int }
 
 type fd = { obj : obj; mutable cloexec : bool }
 
@@ -170,13 +174,19 @@ let rec poll_obj o =
   | Sockpair { rx; tx } -> (Buffer.length rx.pbuf > 0 || rx.writers = 0, Buffer.length tx.pbuf < pipe_cap, rx.writers = 0)
   | Event e -> (e.cnt > 0, true, false)
   | Timer t -> (t.ticks > 0 || (t.next > 0 && mono_ns () >= t.next), false, false)
-  | Epoll h -> (Hashtbl.fold (fun _ (ev, _, o) acc -> acc || ready_mask o ev <> 0) h false, false, false)
+  | Epoll h -> (Hashtbl.fold (fun _ e acc -> acc || epi_events e <> 0) h false, false, false)
 
 and ready_mask o ev =
   let r, w, h = poll_obj o in
   (if r && ev land 1 <> 0 then 1 else 0)
   lor (if w && ev land 4 <> 0 then 4 else 0)
   lor (if h then 0x10 lor (ev land 0x2000) else 0)
+
+(* events to report now; for EPOLLET only the bits that rose since the last
+   report (falling bits re-arm them) *)
+and epi_events e =
+  let m = ready_mask e.eobj e.ev in
+  if e.ev land (1 lsl 31) <> 0 then m land lnot e.last else m
 
 (* earliest timer deadline among objects, to bound waits *)
 let timer_deadline objs =
@@ -727,19 +737,21 @@ let do_clone th flags newsp ptid tls ctid =
 let epoll_collect p h evaddr maxev =
   let n = ref 0 in
   Hashtbl.iter
-    (fun fd (ev, data, o) ->
-      if !n < maxev then
-        let m = ready_mask o ev in
-        if m <> 0 then begin
-          let a = evaddr + (!n * 16) in
-          Guest.set_u32 a m;
-          Guest.set_u64 (a + 8) data;
-          incr n;
-          if ev land (1 lsl 30) <> 0 then Hashtbl.replace h fd (0, data, o)
-        end)
+    (fun _ e ->
+      let now = ready_mask e.eobj e.ev in
+      let report = epi_events e in
+      (* falling bits re-arm the edge *)
+      e.last <- e.last land now;
+      if !n < maxev && report <> 0 then begin
+        let a = evaddr + (!n * 16) in
+        Guest.set_u32 a report;
+        Guest.set_u64 (a + 8) e.data;
+        incr n;
+        e.last <- e.last lor report;
+        if e.ev land (1 lsl 30) <> 0 then e.ev <- 0 (* EPOLLONESHOT *)
+      end)
     h;
   !n
-
 
 (* ---------------- signals ----------------
 
@@ -1117,6 +1129,10 @@ let syscall th nr : int Lwt.t =
               let b = Guest.peek arg 36 in
               Bytes.blit_string b 0 t.termios 0 36;
               ret 0
+          | 0x802c542a (* TCGETS2: termios + c_ispeed/c_ospeed *) ->
+              Guest.poke_sub arg t.termios 0 36; Guest.set_u32 (arg + 36) 38400; Guest.set_u32 (arg + 40) 38400; ret 0
+          | 0x402c542b | 0x402c542c | 0x402c542d (* TCSETS2, TCSETSW2, TCSETSF2 *) ->
+              Bytes.blit_string (Guest.peek arg 36) 0 t.termios 0 36; ret 0
           | 0x5413 (* TIOCGWINSZ *) ->
               Guest.set_u16 arg t.ws_rows; Guest.set_u16 (arg + 2) t.ws_cols;
               Guest.set_u16 (arg + 4) 0; Guest.set_u16 (arg + 6) 0; ret 0
@@ -1168,9 +1184,9 @@ let syscall th nr : int Lwt.t =
       | Some { obj = { k = Epoll h; _ }; _ }, Some target -> (
           let fd = a 2 and ev = a 3 in
           match a 1 with
-          | 1 -> if Hashtbl.mem h fd then ret (-eexist) else (Hashtbl.replace h fd (u32 (Guest.get_u32 ev), Guest.get_u64 (ev + 8), target.obj); notify (); ret 0)
+          | 1 -> if Hashtbl.mem h fd then ret (-eexist) else (Hashtbl.replace h fd { ev = u32 (Guest.get_u32 ev); data = Guest.get_u64 (ev + 8); eobj = target.obj; last = 0 }; notify (); ret 0)
           | 2 -> Hashtbl.remove h fd; ret 0
-          | 3 -> if Hashtbl.mem h fd then (Hashtbl.replace h fd (u32 (Guest.get_u32 ev), Guest.get_u64 (ev + 8), target.obj); notify (); ret 0) else ret (-enoent)
+          | 3 -> (match Hashtbl.find_opt h fd with Some e -> e.ev <- u32 (Guest.get_u32 ev); e.data <- Guest.get_u64 (ev + 8); e.last <- 0; notify (); ret 0 | None -> ret (-enoent))
           | _ -> ret (-einval))
       | Some { obj = { k = Epoll h; _ }; _ }, None -> if a 1 = 2 then (Hashtbl.remove h (a 2); ret 0) else ret (-ebadf)
       | _ -> ret (-ebadf))
@@ -1183,8 +1199,8 @@ let syscall th nr : int Lwt.t =
             else ts_ns (a 3)
           in
           (* drop entries whose fd was closed *)
-          Hashtbl.filter_map_inplace (fun _ (ev, d, o) -> if o.refs <= 0 then None else Some (ev, d, o)) h;
-          let objs = Hashtbl.fold (fun _ (_, _, o) acc -> o :: acc) h [] in
+          Hashtbl.filter_map_inplace (fun _ e -> if e.eobj.refs <= 0 then None else Some e) h;
+          let objs = Hashtbl.fold (fun _ e acc -> e.eobj :: acc) h [] in
           let deadline = match timeout_ns with None -> max_int | Some t -> mono_ns () + t in
           let td = timer_deadline objs in
           let rec loop () =
