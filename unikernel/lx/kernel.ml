@@ -816,7 +816,8 @@ let release_vfork p =
 
 let proc_exit p status =
   if p.status = None then begin
-    List.iter thread_exit p.threads;
+    (* may run on behalf of another process (kill): use p's translation *)
+    Guest.with_space p.gspace (fun () -> List.iter thread_exit p.threads);
     p.status <- Some status;
     Hashtbl.iter (fun _ f -> obj_close f.obj) p.fds;
     Hashtbl.reset p.fds;
