@@ -5,9 +5,11 @@
    file commands over the VFS, and Codex's `apply_patch` format.
 
    Commands it does not know go to [io.action], the asynchronous action
-   hook: the unikernel can forward them to a host broker (to run in a real
-   sandbox, or ask a human), and the agent's process simply stays "running"
-   until the answer arrives.  Without a broker they fail with status 127. *)
+   hook.  By default that is [Stubs.run]: canned answers, recorded in
+   /var/log/mirage/stubs.log (see stubs.ml).  A unikernel can install a hook
+   that forwards them to a host instead (to run in a real sandbox, or ask a
+   human); the agent's process simply stays "running" until the answer
+   arrives. *)
 
 open Lwt.Infix
 
@@ -16,7 +18,8 @@ type io = {
   write : int -> string -> unit Lwt.t;
   mutable cwd : string;
   mutable env : (string * string) list;
-  action : cwd:string -> string list -> stdin:string -> (int * string * string) option Lwt.t;
+  action : cwd:string -> string list -> stdin:(unit -> string Lwt.t) -> (int * string * string) option Lwt.t;
+      (* commands the shell lacks; stdin is read on demand *)
 }
 
 let builtins =
@@ -200,14 +203,35 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       match name with
       | "true" | ":" -> Lwt.return 0
       | "false" -> Lwt.return 1
+      | "builtin" -> command io args ~stdin out
+      | "eval" -> run_script io (String.concat " " args) ~stdin out
+      | "source" | "." -> (
+          match args with
+          | f :: _ -> (read_path io f >>= function Ok s -> run_script io s ~stdin out | Error e -> fail (name ^ ": " ^ f ^ ": " ^ e ^ "\n"))
+          | [] -> fail (name ^ ": filename argument required\n"))
+      | "unset" ->
+          List.iter (fun k -> io.env <- List.remove_assoc k io.env) (List.filter (fun a -> a.[0] <> '-') args);
+          Lwt.return 0
+      | "shopt" | "unalias" | "alias" | "trap" | "declare" | "typeset" | "local" | "readonly" | "hash" | "ulimit"
+      | "umask" | "shift" | "return" | "wait" | "disown" | "setopt" | "unsetopt" | "compdef" ->
+          (* shell state this interpreter does not keep *)
+          Lwt.return 0
       | "sh" | "bash" | "dash" | "zsh" -> (
-          let rec opts = function
-            | ("-c" | "-lc" | "-ic" | "-ec" | "-xc") :: cmd :: _ -> `Cmd cmd
-            | ("-l" | "-i" | "-e" | "-x" | "--login" | "--noprofile" | "--norc") :: r -> opts r
+          (* options as bash reads them: -c anywhere among them (bash -c -l
+             CMD, bash -lc CMD), -o/+o take a value, -- ends them; then the
+             command string, or a script file, or stdin *)
+          let rec opts c = function
+            | ("-o" | "+o" | "-O" | "+O") :: _ :: r -> opts c r
+            | "--" :: r -> rest c r
+            | a :: r when String.length a > 1 && (a.[0] = '-' || a.[0] = '+') && a.[1] <> '-' -> opts (c || (a.[0] = '-' && String.contains a 'c')) r
+            | a :: r when String.length a > 2 && String.sub a 0 2 = "--" -> opts c r (* --login, --noprofile, --norc *)
+            | r -> rest c r
+          and rest c = function
+            | cmd :: _ when c -> `Cmd cmd
             | [] -> `Stdin
             | script :: _ -> `Script script
           in
-          match opts args with
+          match opts false args with
           | `Cmd c -> run_script io c ~stdin out
           | `Stdin -> stdin () >>= fun s -> run_script io s ~stdin:(fun () -> Lwt.return "") out
           | `Script p -> (read_path io p >>= function Ok s -> run_script io s ~stdin out | Error e -> fail (name ^ ": " ^ p ^ ": " ^ e ^ "\n") >|= fun _ -> 127))
@@ -488,19 +512,148 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           match args with
           | p :: _ -> apply_patch io p out
           | [] -> stdin () >>= fun s -> apply_patch io s out)
-      | "git" when (match args with ("status" | "rev-parse" | "diff" | "log") :: _ -> true | _ -> false) ->
-          (* no repository unless a broker provides one *)
-          external_ io argv ~stdin out
+      | "tr" -> (
+          let fl, sets = opt_flags args in
+          let expand s =
+            (* a-z ranges and \n escapes *)
+            let s = Stubs.unescape s in
+            let b = Buffer.create 32 and n = String.length s in
+            let rec go i =
+              if i < n then
+                if i + 2 < n && s.[i + 1] = '-' then (
+                  for c = Char.code s.[i] to Char.code s.[i + 2] do Buffer.add_char b (Char.chr c) done;
+                  go (i + 3))
+                else (Buffer.add_char b s.[i]; go (i + 1))
+            in
+            go 0;
+            Buffer.contents b
+          in
+          stdin () >>= fun s ->
+          match (has fl 'd', List.map expand sets) with
+          | true, [ d ] -> out.o (String.concat "" (List.map (String.make 1) (List.filter (fun c -> not (String.contains d c)) (List.of_seq (String.to_seq s))))) >|= fun () -> 0
+          | false, [ a; b ] when b <> "" ->
+              let map c = match String.index_opt a c with Some i -> b.[min i (String.length b - 1)] | None -> c in
+              out.o (String.map map s) >|= fun () -> 0
+          | _ -> fail "tr: unsupported arguments\n")
+      | "cut" -> (
+          let rec opts d f = function
+            | "-d" :: x :: r -> opts (Some x) f r
+            | "-f" :: x :: r -> opts d (Some x) r
+            | a :: r when String.length a > 2 && String.sub a 0 2 = "-d" -> opts (Some (String.sub a 2 (String.length a - 2))) f r
+            | a :: r when String.length a > 2 && String.sub a 0 2 = "-f" -> opts d (Some (String.sub a 2 (String.length a - 2))) r
+            | r -> (d, f, r)
+          in
+          let d, f, files = opts None None args in
+          let delim = match d with Some s when s <> "" -> s.[0] | _ -> '\t' in
+          let fields =
+            match f with
+            | None -> []
+            | Some spec ->
+                List.concat_map
+                  (fun part ->
+                    match String.split_on_char '-' part with
+                    | [ a ] -> Option.to_list (int_of_string_opt a)
+                    | [ a; "" ] -> (match int_of_string_opt a with Some a -> List.init 64 (fun i -> a + i) | None -> [])
+                    | [ a; b ] -> (match (int_of_string_opt a, int_of_string_opt b) with Some a, Some b -> List.init (max 0 (b - a + 1)) (fun i -> a + i) | _ -> [])
+                    | _ -> [])
+                  (String.split_on_char ',' spec)
+          in
+          let cut_line l =
+            let cols = String.split_on_char delim l in
+            String.concat (String.make 1 delim) (List.filteri (fun i _ -> List.mem (i + 1) fields) cols)
+          in
+          let go s = out.o (unlines (List.map cut_line (lines s))) in
+          match files with
+          | [] -> stdin () >>= go >|= fun () -> 0
+          | fs -> Lwt_list.fold_left_s (fun rc f -> read_path io f >>= function Ok s -> go s >|= fun () -> rc | Error e -> out.e ("cut: " ^ f ^ ": " ^ e ^ "\n") >|= fun () -> 1) 0 fs)
+      | "xargs" ->
+          let rec opts n repl = function
+            | "-n" :: k :: r -> opts (int_of_string_opt k) repl r
+            | "-I" :: s :: r -> opts n (Some s) r
+            | ("-0" | "-r" | "--no-run-if-empty") :: r -> opts n repl r
+            | r -> (n, repl, r)
+          in
+          let n, repl, cmd = opts None None args in
+          let cmd = if cmd = [] then [ "echo" ] else cmd in
+          stdin () >>= fun s ->
+          let none = fun () -> Lwt.return "" in
+          (match repl with
+          | Some r ->
+              let subst a w = match Stubs.cut r a with Some (x, y) -> x ^ w ^ y | None -> a in
+              Lwt_list.fold_left_s (fun rc l -> command io (List.map (fun a -> subst a l) cmd) ~stdin:none out >|= fun c -> max rc c) 0 (List.filter (( <> ) "") (lines s))
+          | None ->
+              let words = List.filter (( <> ) "") (String.split_on_char ' ' (String.map (fun c -> if c = '\n' || c = '\t' || c = '\000' then ' ' else c) s)) in
+              let rec chunks = function
+                | [] -> []
+                | l -> (
+                    match n with
+                    | Some k when k > 0 -> let rec take i acc = function x :: r when i < k -> take (i + 1) (x :: acc) r | r -> (List.rev acc, r) in let c, r = take 0 [] l in c :: chunks r
+                    | _ -> [ l ])
+              in
+              if words = [] then Lwt.return 0
+              else Lwt_list.fold_left_s (fun rc ws -> command io (cmd @ ws) ~stdin:none out >|= fun c -> max rc c) 0 (chunks words))
+      | "stat" ->
+          let fl, files = opt_flags (List.filter (fun a -> not (String.length a > 2 && String.sub a 0 2 = "--")) args) in
+          let fmt = match args with "-c" :: f :: _ -> Some f | _ -> None in
+          let files = match fmt with Some f -> List.filter (( <> ) f) files | None -> files in
+          Lwt_list.fold_left_s
+            (fun rc f ->
+              match Vfs.resolve ~cwd:io.cwd f with
+              | n, _ ->
+                  let ty = match n.kind with Dir _ -> "directory" | Symlink _ -> "symbolic link" | Chr _ -> "character special file" | _ -> "regular file" in
+                  let line =
+                    match fmt with
+                    | Some fmt_s ->
+                        let rec repl s k v = match Stubs.cut k s with Some (a, b) -> a ^ v ^ repl b k v | None -> s in
+                        List.fold_left (fun s (k, v) -> repl s k v) fmt_s
+                          [ ("%s", string_of_int (Vfs.size n)); ("%n", f); ("%F", ty); ("%a", Printf.sprintf "%o" n.mode); ("%Y", Printf.sprintf "%.0f" n.mtime) ]
+                        ^ "\n"
+                    | None -> Printf.sprintf "  File: %s\n  Size: %d\t%s\nAccess: (%04o)\n" f (Vfs.size n) ty n.mode
+                  in
+                  out.o line >|= fun () -> rc
+              | exception Vfs.Err _ -> out.e ("stat: cannot statx '" ^ f ^ "': No such file or directory\n") >|= fun () -> 1)
+            0 files
+          >|= fun rc -> ignore fl; rc
+      | "ln" -> (
+          let fl, rest = opt_flags args in
+          match rest with
+          | [ target; link ] when has fl 's' ->
+              let dir, nm = Vfs.parent ~cwd:io.cwd link in
+              if has fl 'f' || not (Hashtbl.mem (Vfs.entries dir) nm) then (Vfs.add dir nm (Vfs.mk (Symlink target) 0o777); Lwt.return 0)
+              else fail ("ln: failed to create symbolic link '" ^ link ^ "': File exists\n")
+          | [ target; link ] -> (read_path io target >>= function Ok s -> write_path io link s >|= fun () -> 0 | Error e -> fail ("ln: " ^ target ^ ": " ^ e ^ "\n"))
+          | _ -> fail "ln: missing operand\n")
+      | "file" ->
+          Lwt_list.iter_s
+            (fun f ->
+              match Vfs.resolve ~cwd:io.cwd f with
+              | { kind = Dir _; _ }, _ -> out.o (f ^ ": directory\n")
+              | { kind = Builtin _; _ }, _ -> out.o (f ^ ": ELF 64-bit LSB executable, ARM aarch64 (mirage-agents builtin)\n")
+              | n, _ ->
+                  Vfs.read_string n >>= fun s ->
+                  let kind =
+                    if String.length s >= 4 && String.sub s 0 4 = "\127ELF" then "ELF 64-bit LSB executable, ARM aarch64"
+                    else if s = "" then "empty"
+                    else if String.exists (fun c -> Char.code c < 9 || (Char.code c > 13 && Char.code c < 32)) (String.sub s 0 (min 512 (String.length s))) then "data"
+                    else "ASCII text"
+                  in
+                  out.o (f ^ ": " ^ kind ^ "\n")
+              | exception Vfs.Err _ -> out.o (f ^ ": cannot open `" ^ f ^ "' (No such file or directory)\n"))
+            (List.filter (fun a -> a.[0] <> '-') args)
+          >|= fun () -> 0
+      | "yes" ->
+          (* a pipe here holds a command's whole output, so stop at 1000 lines *)
+          let w = match args with [] -> "y" | l -> String.concat " " l in
+          out.o (String.concat "" (List.init 1000 (fun _ -> w ^ "\n"))) >|= fun () -> 0
       | _ -> external_ io argv ~stdin out)
 
 and external_ io argv ~stdin out =
-  stdin () >>= fun input ->
-  io.action ~cwd:io.cwd argv ~stdin:input >>= function
+  (* the hook reads stdin only if it needs it: a stub must not wait for the
+     end of a terminal *)
+  io.action ~cwd:io.cwd argv ~stdin >>= function
   | Some (rc, o, e) -> out.o o >>= fun () -> out.e e >|= fun () -> rc
   | None ->
-      let name = List.hd argv in
-      if name = "git" then out.e "fatal: not a git repository (or any of the parent directories): .git\n" >|= fun () -> 128
-      else out.e ("sh: " ^ name ^ ": command not found\n") >|= fun () -> 127
+      out.e ("sh: " ^ List.hd argv ^ ": command not found\n") >|= fun () -> 127
 
 (* ---------- the interpreter ---------- *)
 
@@ -509,6 +662,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   let n = String.length src in
   let toks = ref [] and cur = Buffer.create 32 and have = ref false in
   let heredocs = ref [] in
+  let last_rc = ref 0 in
   let push () = if !have then (toks := `W (Buffer.contents cur) :: !toks; Buffer.clear cur; have := false) in
   let var_at i =
     (* returns (value, next index) for $NAME / ${NAME} / $? *)
@@ -517,6 +671,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       | Some j -> let k = String.sub src (i + 2) (j - i - 2) in ((try List.assoc k io.env with Not_found -> ""), j + 1)
       | None -> ("$", i + 1)
     else
+      if i + 1 < n && src.[i + 1] = '?' then ("\001?", i + 2) (* filled in when the command runs *)
+      else
       let j = ref (i + 1) in
       while !j < n && (match src.[!j] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false) do incr j done;
       if !j = i + 1 then ("$", i + 1) else ((try List.assoc (String.sub src (i + 1) (!j - i - 1)) io.env with Not_found -> ""), !j)
@@ -582,6 +738,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         push ();
         let op =
           if c = '>' && !i + 1 < n && src.[!i + 1] = '>' then (i := !i + 2; ">>")
+          else if c = '>' && !i + 1 < n && src.[!i + 1] = '|' then (i := !i + 2; ">") (* >| ignores noclobber *)
           else if c = '>' && !i + 1 < n && src.[!i + 1] = '&' then (i := !i + 2; ">&")
           else (incr i; String.make 1 c)
         in
@@ -613,7 +770,9 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       | [] -> ()
     in
     go items;
-    let words = List.rev !words in
+    let status = string_of_int !last_rc in
+    let rec fill w = match Stubs.cut "\001?" w with Some (a, b) -> a ^ status ^ fill b | None -> w in
+    let words = List.rev_map fill !words in
     (* VAR=value prefixes and export *)
     let rec assigns = function
       | w :: r when String.contains w '=' && w.[0] <> '=' && (match w.[0] with 'A' .. 'Z' | 'a' .. 'z' | '_' -> true | _ -> false) ->
@@ -663,6 +822,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     | `Op ";" :: r -> list r last
     | _ ->
         pipeline toks ~stdin out >>= fun (rc, rest) ->
+        last_rc := rc;
         let rec skip_while_op op = function
           | `Op o :: r when o = op -> (
               (* skip the next pipeline *)

@@ -149,10 +149,10 @@ let notify () = Lwt_condition.broadcast changed ()
 let console_tty : Tty.t option ref = ref None
 let syscalls = ref 0
 
-(* Hook for the dummy shell's unknown commands; set by the unikernel. *)
+(* Hook for the dummy shell's unknown commands: canned stub answers (stubs.ml) unless the unikernel installs something that really runs them. *)
 let action_hook :
-    (cwd:string -> string list -> stdin:string -> (int * string * string) option Lwt.t) ref =
-  ref (fun ~cwd:_ _ ~stdin:_ -> Lwt.return None)
+    (cwd:string -> string list -> stdin:(unit -> string Lwt.t) -> (int * string * string) option Lwt.t) ref =
+  ref Stubs.run
 
 let init_exit, init_exit_u = Lwt.wait ()
 let init_pid = ref 0
@@ -1251,7 +1251,17 @@ let syscall th nr : int Lwt.t =
   let path_arg i =
     let s = Guest.cstring (a i) in
     if !trace then Log.info (fun m -> m "[%d/%d] sys %d path %S" p.pid th.tid nr s);
-    s
+    (* /proc/self/fd/N/REST (or /proc/PID/fd/N/REST) goes through the
+       directory fd N names, as on Linux; Claude Code makes its temp dirs
+       relative to an O_PATH fd this way.  A bare /proc/self/fd/N stays
+       itself (readlinkat answers it). *)
+    match String.split_on_char '/' s with
+    | "" :: "proc" :: ("self" | "thread-self") :: "fd" :: n :: (_ :: _ as rest)
+    | "" :: "proc" :: _ :: "fd" :: n :: (_ :: _ as rest) -> (
+        match Option.bind (int_of_string_opt n) (get_fd p) with
+        | Some { obj = { opath; _ }; _ } when opath <> "" -> opath ^ "/" ^ String.concat "/" rest
+        | _ -> s)
+    | _ -> s
   in
   match nr with
   (* --- files --- *)

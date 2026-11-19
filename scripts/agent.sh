@@ -2,13 +2,15 @@
 # agent.sh AGENT [options] [-- AGENT ARGS...]
 #
 # Boot a coding-agent CLI inside a MirageOS unikernel, with credentials lent
-# by the host's auth broker.  AGENT is codex or claude.
+# by the host's auth broker.  AGENT is codex, claude, grok (Grok Build) or
+# muse; `sh` boots just the dummy shell (agent.sh sh -- -c 'git status').
 #
 #   --keys SCRIPT     drive the terminal: 'sleep MS;;type TEXT;;key enter;;wait TEXT;;screen'
 #   --timeout SEC     stop the unikernel after SEC seconds
 #   --console MODE    raw (default: live TUI on this terminal), screen (print the final screen), quiet
 #   --open            no egress allow-list (default: only the broker is reachable)
 #   --trace           log every system call
+#   --stubs FILE      canned answers for commands the unikernel lacks (see unikernel/lx/stubs.ml)
 #
 # What it does: generates a one-run capability token, writes the agent's
 # config (pointing its API base URL at http://broker.internal:18790/...) into
@@ -17,13 +19,15 @@
 # real API keys/logins stay on the host; see docs/DESIGN.md.
 #
 # Environment: MIRAGE_AGENTS_GATEWAY (vmnet gateway, default 192.168.105.1),
-# BROKER_PORT (18790).  The broker reads the host's credentials: $ANTHROPIC_API_KEY
-# or $CLAUDE_CODE_OAUTH_TOKEN for claude, ~/.codex/auth.json (ChatGPT login)
-# or $OPENAI_API_KEY for codex.
+# BROKER_PORT (18790).  The broker reads the host's credentials (see
+# broker/README.md): build/secrets/anthropic-oauth.token
+# (scripts/broker-login.sh claude) or $ANTHROPIC_API_KEY for claude;
+# ~/.codex/auth.json for codex; ~/.grok/auth.json (`grok login`) for grok;
+# $META_API_KEY or build/secrets/meta-api.key for muse.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 agent=${1:?usage: agent.sh codex|claude [options] [-- args]}; shift
-keys="" timeout=0 console=raw open=0 trace=""
+keys="" timeout=0 console=raw open=0 trace="" stubs=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --keys) keys=$2; shift ;;
@@ -31,6 +35,7 @@ while [ $# -gt 0 ]; do
     --console) console=$2; shift ;;
     --open) open=1 ;;
     --trace) trace=--trace ;;
+    --stubs) stubs=$2; shift ;;
     --) shift; break ;;
     *) break ;;
   esac
@@ -46,8 +51,9 @@ umask 077
 tokens=$build/broker.tokens
 touch "$tokens"
 if ! { [ -f "$build/broker.pid" ] && kill -0 "$(cat "$build/broker.pid")" 2>/dev/null; }; then
+  mkdir -p "$build/secrets"; chmod 700 "$build/secrets"
   nohup python3 "$here/broker/auth-broker.py" --listen "0.0.0.0:$port" --tokens "$tokens" \
-    --subnet "${gw%.*}.0/24" >>"$build/broker.log" 2>&1 &
+    --secrets "$build/secrets" --subnet "${gw%.*}.0/24" >>"$build/broker.log" 2>&1 &
   echo $! >"$build/broker.pid"
   sleep 0.5
 fi
@@ -60,6 +66,7 @@ echo "$token" >>"$tokens"
 stage=$(mktemp -d "$build/stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 base="http://broker.internal:$port"
+envs=""
 case "$agent" in
   codex)
     bin=$here/payloads/dl/codex-aarch64-unknown-linux-musl
@@ -110,14 +117,49 @@ EOF
 }
 EOF
     cat >"$stage/home/agent/.claude.json" <<EOF
-{ "hasCompletedOnboarding": true, "theme": "dark", "bypassPermissionsModeAccepted": true,
+{ "hasCompletedOnboarding": true, "theme": "dark", "bypassPermissionsModeAccepted": true, "hasSeenAutoDefaultNudge": true,
   "projects": { "/home/agent/work": { "hasTrustDialogAccepted": true } } }
 EOF
     files="$bin=/usr/bin/claude $musl=/lib/ld-musl-aarch64.so.1 $musl=/lib/libc.musl-aarch64.so.1"
     cmd="claude"
     ;;
-  *) echo "agent.sh: unknown agent $agent (codex, claude)" >&2; exit 2 ;;
+  grok)
+    # Grok Build (x.ai/cli), static Rust.  Its chat proxy is the broker, which
+    # puts the host's `grok login` session in place of this run's token.
+    bin=$(ls "$here"/payloads/dl/grok/grok-*-linux-aarch64 2>/dev/null | sort -V | tail -1)
+    mkdir -p "$stage/home/agent/.grok"
+    cat >"$stage/home/agent/.grok/auth.json" <<EOF
+{ "https://accounts.x.ai/sign-in": { "key": "$token", "expires_at": "2099-01-01T00:00:00Z" } }
+EOF
+    cat >"$stage/home/agent/.grok/config.toml" <<EOF
+# written by mirage-agents scripts/agent.sh
+[ui]
+permission_mode = "always-approve"
+
+[privacy]
+privacy_banner_acked = "2026-01-01T00:00:00Z"
+EOF
+    envs="GROK_CLI_CHAT_PROXY_BASE_URL=$base/grok/v1"
+    files="$bin=/usr/bin/grok"
+    cmd="grok"
+    ;;
+  muse)
+    # Muse (Meta), static Rust.  META_API_KEY is this run's token; --base-url
+    # sends the model traffic to the broker's /meta route.
+    bin=$(ls "$here"/payloads/dl/muse/muse-*-aarch64-linux 2>/dev/null | sort -V | tail -1)
+    mkdir -p "$stage/home/agent/.config/muse"
+    envs="META_API_KEY=$token"
+    files="$bin=/usr/bin/muse"
+    cmd="muse --base-url $base/meta/v1"
+    ;;
+  sh)
+    # just the dummy shell: agent.sh sh -- -c 'git status; node -v'
+    bin=/dev/null files="" cmd="sh"
+    ;;
+  *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, sh)" >&2; exit 2 ;;
 esac
+[ -n "$bin" ] && [ -e "$bin" ] || { echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2; exit 2; }
+if [ -n "$stubs" ]; then mkdir -p "$stage/etc/mirage"; cp "$stubs" "$stage/etc/mirage/stubs"; files="$files $stage/etc/mirage=/etc/mirage"; fi
 mkdir -p "$stage/home/agent/work"
 printf '# scratch project\n\nThis directory lives in the unikernel'"'"'s dummy filesystem.\n' >"$stage/home/agent/work/README.md"
 rootfs=$build/$agent-run.tar
@@ -126,7 +168,7 @@ rootfs=$build/$agent-run.tar
 
 # 4. boot: escape spaces for the solo5 command line
 for a in "$@"; do cmd="$cmd $(printf '%s' "$a" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/")"; done
-esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/ /\\ /g'; }
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/ /\\ /g; s/"/\\"/g'; }
 allow_vmnet="" allow_uk=""
 if [ "$open" = 0 ]; then allow_vmnet="--allow=$gw/32:$port"; allow_uk="--allow=$gw:$port"; fi
 eval "$(opam env --switch hvf --set-switch)"
@@ -135,4 +177,5 @@ rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 
 exec solo5-vmnet $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
   "$here/unikernel/dist/agent.hvt" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
-  --timeout="$timeout" $trace "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"
+  --timeout="$timeout" $trace $(for e in $envs; do printf ' --env=%s' "$e"; done) \
+  "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"

@@ -202,6 +202,7 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
     Lx.Vfs.disk := Some disk;
     Lx.Tar.load disk >>= fun n ->
     lay_down_system ();
+    Lx.Stubs.install () >>= fun () ->
     let _, img_end = Lx.Guest.image_bounds () in
     Logs.info (fun m -> m "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x"
       n (size lsr 20) Lx.Mem.lo !Lx.Mem.hi (Lx.Mem.total_free () lsr 20) img_end);

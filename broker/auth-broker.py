@@ -20,6 +20,14 @@ Routes (prefix selects the upstream)
   /chatgpt/...    -> https://chatgpt.com/backend-api/... using the host's
                      codex login (~/.codex/auth.json: access token + account)
   /xai/...        -> https://api.x.ai/...            ($XAI_API_KEY)
+  /grok/...       -> https://cli-chat-proxy.grok.com/... using the host's
+                     Grok Build login (~/.grok/auth.json, from `grok login`)
+  /meta/...       -> https://api.meta.ai/...         ($META_API_KEY, for Muse)
+
+Secrets may also sit in files under --secrets DIR (default build/secrets,
+mode 700), read per request; the environment wins:
+  anthropic-oauth.token  (`claude setup-token`; scripts/broker-login.sh claude)
+  anthropic-api.key, openai-api.key, xai-api.key, meta-api.key
 
 Usage
   auth-broker.py --listen 0.0.0.0:18790 --tokens FILE [--subnet 192.168.105.0/24]
@@ -29,13 +37,16 @@ Usage
 Never logs secrets or tokens; logs method, route, status and byte counts.
 """
 import argparse
+import datetime
 import http.client
 import http.server
 import ipaddress
 import json
 import os
+import shutil
 import socketserver
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -45,7 +56,10 @@ UPSTREAMS = {
     "openai": ("api.openai.com", ""),
     "chatgpt": ("chatgpt.com", "/backend-api"),
     "xai": ("api.x.ai", ""),
+    "grok": ("cli-chat-proxy.grok.com", ""),
+    "meta": ("api.meta.ai", ""),
 }
+ROUTE_NAMES = ", ".join("/" + r for r in UPSTREAMS)
 HOP = {"connection", "keep-alive", "proxy-authorization", "te", "trailers",
        "transfer-encoding", "upgrade", "host", "content-length",
        "accept-encoding"}
@@ -53,6 +67,61 @@ HOP = {"connection", "keep-alive", "proxy-authorization", "te", "trailers",
 
 class Creds:
     """Resolve the host's credential for an upstream at request time."""
+
+    secrets_dir = None
+
+    @classmethod
+    def secret(cls, env, fname):
+        """$env, else the first line of secrets_dir/fname"""
+        if os.environ.get(env):
+            return os.environ[env].strip()
+        if cls.secrets_dir:
+            try:
+                with open(os.path.join(cls.secrets_dir, fname)) as f:
+                    return f.readline().strip() or None
+            except OSError:
+                pass
+        return None
+
+    grok_lock = threading.Lock()
+
+    @staticmethod
+    def grok_entry():
+        path = os.path.expanduser(os.environ.get("GROK_HOME", "~/.grok")) + "/auth.json"
+        try:
+            with open(path) as f:
+                a = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return next((v for v in a.values() if isinstance(v, dict) and v.get("key")), None)
+
+    @staticmethod
+    def expired(stamp, slack=120):
+        try:
+            t = datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        except (AttributeError, ValueError):
+            return False
+        return t.timestamp() < time.time() + slack
+
+    @classmethod
+    def grok_auth(cls):
+        """the session key of the host's Grok Build login (`grok login`).
+        The host's grok refreshes it; when it has lapsed, run `grok models`
+        on the host, which refreshes the login in place."""
+        e = cls.grok_entry()
+        if e and cls.expired(e.get("expires_at")):
+            with cls.grok_lock:
+                e = cls.grok_entry()
+                if e and cls.expired(e.get("expires_at")):
+                    grok = shutil.which("grok") or os.path.expanduser("~/.grok/bin/grok")
+                    try:
+                        subprocess.run([grok, "models"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL, timeout=60)
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+                    e = cls.grok_entry()
+                    sys.stderr.write("broker: refreshed the host's grok login\n")
+        return e["key"] if e else None
 
     @staticmethod
     def codex_auth():
@@ -70,14 +139,16 @@ class Creds:
     @classmethod
     def headers(cls, route):
         if route == "anthropic":
-            if os.environ.get("ANTHROPIC_API_KEY"):
-                return {"x-api-key": os.environ["ANTHROPIC_API_KEY"]}
-            tok = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+            key = cls.secret("ANTHROPIC_API_KEY", "anthropic-api.key")
+            if key:
+                return {"x-api-key": key}
+            tok = (cls.secret("ANTHROPIC_AUTH_TOKEN", "anthropic-oauth.token")
+                   or cls.secret("CLAUDE_CODE_OAUTH_TOKEN", "anthropic-oauth.token"))
             if tok:
                 return {"authorization": "Bearer " + tok,
                         "anthropic-beta": "oauth-2025-04-20"}
-        elif route == "openai" and os.environ.get("OPENAI_API_KEY"):
-            return {"authorization": "Bearer " + os.environ["OPENAI_API_KEY"]}
+        elif route == "openai" and cls.secret("OPENAI_API_KEY", "openai-api.key"):
+            return {"authorization": "Bearer " + cls.secret("OPENAI_API_KEY", "openai-api.key")}
         elif route == "chatgpt":
             a = cls.codex_auth()
             if a:
@@ -85,8 +156,14 @@ class Creds:
                 if a[1]:
                     h["chatgpt-account-id"] = a[1]
                 return h
-        elif route == "xai" and os.environ.get("XAI_API_KEY"):
-            return {"authorization": "Bearer " + os.environ["XAI_API_KEY"]}
+        elif route == "xai" and cls.secret("XAI_API_KEY", "xai-api.key"):
+            return {"authorization": "Bearer " + cls.secret("XAI_API_KEY", "xai-api.key")}
+        elif route == "grok":
+            key = cls.grok_auth()
+            if key:
+                return {"authorization": "Bearer " + key}
+        elif route == "meta" and cls.secret("META_API_KEY", "meta-api.key"):
+            return {"authorization": "Bearer " + cls.secret("META_API_KEY", "meta-api.key")}
         return None
 
 
@@ -123,7 +200,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         parts = self.path.split("/", 2)
         route = parts[1] if len(parts) > 1 else ""
         if route not in UPSTREAMS:
-            return self.deny(404, "unknown route; use /anthropic, /openai, /chatgpt or /xai")
+            return self.deny(404, "unknown route; use " + ROUTE_NAMES)
         if not self.token_ok():
             return self.deny(401, "missing or unknown capability token")
         creds = Creds.headers(route)
@@ -197,7 +274,10 @@ def main():
     ap.add_argument("--tokens", required=True)
     ap.add_argument("--subnet", default="192.168.0.0/16",
                     help="only accept clients from here (the vmnet network)")
+    ap.add_argument("--secrets", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "secrets"),
+                    help="directory of credential files (see above)")
     a = ap.parse_args()
+    Creds.secrets_dir = a.secrets
     host, port = a.listen.rsplit(":", 1)
     srv = Server((host, int(port)), a.tokens, ipaddress.ip_network(a.subnet) if a.subnet else None)
     sys.stderr.write(f"broker: listening on {a.listen} for {a.subnet}\n")
