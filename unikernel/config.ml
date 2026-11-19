@@ -7,8 +7,9 @@ let main =
   let packages =
     [ package "lwt"; package "cstruct"; package "fmt"; package "logs";
       package "mirage-crypto-rng"; package "mirage-crypto-rng-mirage";
-      package "cmdliner"; package "duration" ]
+      package "cmdliner"; package "duration"; package "tcpip"; package "ipaddr" ]
   in
-  main ~packages ~local_libs:[ "lx" ] "Unikernel.Main" (block @-> job)
+  main ~packages ~local_libs:[ "lx" ] "Unikernel.Main" (block @-> stackv4v6 @-> job)
 
-let () = register "agent" [ main $ block_of_file "rootfs" ]
+let () =
+  register "agent" [ main $ block_of_file "rootfs" $ generic_stackv4v6 default_network ]

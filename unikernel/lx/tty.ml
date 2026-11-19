@@ -47,6 +47,7 @@ type t = {
   mutable on_change : unit -> unit; (* readiness changed *)
   mutable pgrp : int;
   mutable total_out : int;
+  mutable in_gen : int; (* input events, for EPOLLET *)
 }
 
 let blank rows cols = Array.init rows (fun _ -> Array.make cols " ")
@@ -78,6 +79,7 @@ let create ?(rows = 40) ?(cols = 120) () =
     on_change = (fun () -> ());
     pgrp = 1;
     total_out = 0;
+    in_gen = 0;
   }
 
 let flag t off bit = Int32.to_int (Bytes.get_int32_le t.termios off) land bit <> 0
@@ -145,6 +147,7 @@ let resize t rows cols =
 (* Bytes the terminal "types back" in answer to a query. *)
 let reply t s =
   Buffer.add_string t.input s;
+  t.in_gen <- t.in_gen + 1;
   t.on_change ()
 
 let params b =
@@ -377,6 +380,7 @@ let type_ t (s : string) =
         if echo t then write t (String.make 1 c)
       end)
     s;
+  t.in_gen <- t.in_gen + 1;
   t.on_change ()
 
 let readable t = Buffer.length t.input > 0

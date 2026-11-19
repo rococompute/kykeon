@@ -34,7 +34,7 @@ let sleep_ns n = Mirage_sleep.ns (Int64.of_int (max 0 n))
 
 (* ---------------- open file objects ---------------- *)
 
-type pipe = { pbuf : Buffer.t; mutable readers : int; mutable writers : int }
+type pipe = { pbuf : Buffer.t; mutable readers : int; mutable writers : int; mutable pgen : int }
 
 type obj = {
   mutable k : okind;
@@ -51,16 +51,33 @@ and okind =
   | PipeR of pipe
   | PipeW of pipe
   | Sockpair of { rx : pipe; tx : pipe }
-  | Event of { mutable cnt : int; sema : bool }
+  | Event of { mutable cnt : int; sema : bool; mutable egen : int }
   | Epoll of (int, epi) Hashtbl.t (* fd -> registration *)
   | Timer of { mutable next : int; mutable interval : int; mutable ticks : int } (* ns, mono *)
   | Null
   | Zero
   | Rand
+  | Sock of sock
+
+(* An internet socket over the unikernel's TCP/IP stack. *)
+and sock = {
+  domain : int; (* AF_INET / AF_INET6 (v4-mapped addresses only) *)
+  stype : int; (* SOCK_STREAM / SOCK_DGRAM *)
+  mutable flow : Net.flow option;
+  mutable connecting : bool;
+  rx : Buffer.t;
+  mutable eof : bool;
+  mutable serr : int; (* pending SO_ERROR *)
+  mutable lport : int;
+  mutable peer : (string * int) option;
+  udpq : (string * int * string) Queue.t;
+  mutable wq : unit Lwt.t; (* serialises writes *)
+  mutable sgen : int;
+}
 
 (* An epoll registration.  [last] is the readiness last reported, for
    EPOLLET: an edge-triggered event is reported when a bit rises. *)
-and epi = { mutable ev : int; mutable data : int; eobj : obj; mutable last : int }
+and epi = { mutable ev : int; mutable data : int; eobj : obj; mutable last : int; mutable lastgen : int }
 
 type fd = { obj : obj; mutable cloexec : bool }
 
@@ -150,9 +167,12 @@ let obj_open o =
 let obj_close o =
   o.refs <- o.refs - 1;
   (match o.k with
+  | Sock ({ flow = Some f; _ } as k) when o.refs <= 0 ->
+      k.flow <- None;
+      Lwt.async (fun () -> Lwt.catch (fun () -> Lwt.bind k.wq f.close) (fun _ -> Lwt.return_unit))
   | PipeR p -> p.readers <- p.readers - 1
-  | PipeW p -> p.writers <- p.writers - 1
-  | Sockpair { rx; tx } -> rx.readers <- rx.readers - 1; tx.writers <- tx.writers - 1
+  | PipeW p -> p.writers <- p.writers - 1; p.pgen <- p.pgen + 1
+  | Sockpair { rx; tx } -> rx.readers <- rx.readers - 1; tx.writers <- tx.writers - 1; tx.pgen <- tx.pgen + 1
   | _ -> ());
   notify ()
 
@@ -166,6 +186,24 @@ let close_fd p n =
 
 let pipe_cap = 65536
 
+(* MAP_SHARED file mappings: the same (file, range) always maps to the same
+   guest memory, so several mappers (SQLite's WAL index, one per connection)
+   see each other's stores.  write(2) on the file is mirrored into them. *)
+let shared_maps : (int, (int * int * int) list) Hashtbl.t = Hashtbl.create 8 (* ino -> (foff, len, addr) *)
+
+let shared_lookup ino off len =
+  List.find_map
+    (fun (fo, fl, a) -> if off >= fo && off + len <= fo + fl then Some (a + (off - fo)) else None)
+    (Option.value ~default:[] (Hashtbl.find_opt shared_maps ino))
+
+let shared_mirror_write ino pos (data : string) =
+  List.iter
+    (fun (fo, fl, a) ->
+      let lo = max pos fo and hi = min (pos + String.length data) (fo + fl) in
+      if lo < hi then Guest.poke (a + (lo - fo)) (String.sub data (lo - pos) (hi - lo)))
+    (Option.value ~default:[] (Hashtbl.find_opt shared_maps ino))
+
+
 (* readiness: (readable, writable, hangup) *)
 let rec poll_obj o =
   match o.k with
@@ -177,6 +215,12 @@ let rec poll_obj o =
   | Event e -> (e.cnt > 0, true, false)
   | Timer t -> (t.ticks > 0 || (t.next > 0 && mono_ns () >= t.next), false, false)
   | Epoll h -> (Hashtbl.fold (fun _ e acc -> acc || epi_events e <> 0) h false, false, false)
+  | Sock k ->
+      if k.stype = 2 then (not (Queue.is_empty k.udpq), true, false)
+      else
+        ( Buffer.length k.rx > 0 || k.eof || k.serr <> 0,
+          (k.flow <> None && not k.eof) || k.serr <> 0,
+          k.eof && Buffer.length k.rx = 0 && k.flow <> None )
 
 and ready_mask o ev =
   let r, w, h = poll_obj o in
@@ -184,11 +228,27 @@ and ready_mask o ev =
   lor (if w && ev land 4 <> 0 then 4 else 0)
   lor (if h then 0x10 lor (ev land 0x2000) else 0)
 
-(* events to report now; for EPOLLET only the bits that rose since the last
-   report (falling bits re-arm them) *)
+(* Each wake source counts its events (a write to an eventfd or pipe, data
+   on a socket, a key on the tty).  Linux's EPOLLET reports a new edge on
+   every such event even when the fd was already readable; mio's waker writes
+   to an eventfd it never drains, and depends on it. *)
+and gen_of o =
+  match o.k with
+  | Event e -> e.egen
+  | PipeR p -> p.pgen
+  | Sockpair { rx; _ } -> rx.pgen
+  | Sock k -> k.sgen
+  | Tty t -> t.Tty.in_gen
+  | _ -> 0
+
+(* events to report now; for EPOLLET the bits that rose since the last
+   report, plus readability again after a new event *)
 and epi_events e =
   let m = ready_mask e.eobj e.ev in
-  if e.ev land (1 lsl 31) <> 0 then m land lnot e.last else m
+  if e.ev land (1 lsl 31) = 0 then m
+  else
+    let fresh = if gen_of e.eobj <> e.lastgen then m land (1 lor 0x10 lor 0x2000) else 0 in
+    (m land lnot e.last) lor fresh
 
 (* earliest timer deadline among objects, to bound waits *)
 let timer_deadline objs =
@@ -293,6 +353,21 @@ let rec obj_read th o addr len : int Lwt.t =
       else (
         wait_until ~deadline:(if t.next > 0 then t.next else max_int) th (fun () -> None) >>= fun _ ->
         obj_read th o addr len)
+  | Sock k when k.stype = 2 -> (
+      match Queue.take_opt k.udpq with
+      | Some (_, _, d) -> let n = min len (String.length d) in Guest.poke addr (String.sub d 0 n); Lwt.return n
+      | None when nonblock -> Lwt.return (-eagain)
+      | None -> (wait_until th (fun () -> if Queue.is_empty k.udpq then None else Some ()) >>= function `Ok () -> obj_read th o addr len | _ -> Lwt.return (-eintr)))
+  | Sock k ->
+      if Buffer.length k.rx > 0 then Lwt.return (from_buffer k.rx len)
+      else if k.serr <> 0 then (let e = k.serr in k.serr <- 0; Lwt.return (-e))
+      else if k.eof then Lwt.return 0
+      else if k.flow = None && not k.connecting then Lwt.return (-107 (* ENOTCONN *))
+      else if nonblock then Lwt.return (-eagain)
+      else (
+        wait_until th (fun () -> if Buffer.length k.rx > 0 || k.eof || k.serr <> 0 then Some () else None) >>= function
+        | `Ok () -> obj_read th o addr len
+        | _ -> Lwt.return (-eintr))
   | PipeW _ | Epoll _ -> Lwt.return (-ebadf)
 
 let rec obj_write th o (s : string) : int Lwt.t =
@@ -300,6 +375,7 @@ let rec obj_write th o (s : string) : int Lwt.t =
   match o.k with
   | Reg n ->
       let pos = if o.fl land o_append <> 0 then Vfs.size n else o.pos in
+      if Hashtbl.mem shared_maps n.ino then shared_mirror_write n.ino pos s;
       let* r = Vfs.write_bytes n pos (Bytes.unsafe_of_string s) 0 len in
       o.pos <- pos + r;
       Lwt.return r
@@ -310,6 +386,7 @@ let rec obj_write th o (s : string) : int Lwt.t =
       else if Buffer.length p.pbuf < pipe_cap || len = 0 then begin
         let n = min len (max 1 (pipe_cap - Buffer.length p.pbuf)) in
         Buffer.add_string p.pbuf (String.sub s 0 n);
+        p.pgen <- p.pgen + 1;
         notify ();
         Lwt.return n
       end
@@ -320,8 +397,40 @@ let rec obj_write th o (s : string) : int Lwt.t =
         | _ -> Lwt.return (-eintr))
   | Event e ->
       if len < 8 then Lwt.return (-einval)
-      else (e.cnt <- e.cnt + Int64.to_int (String.get_int64_le s 0); notify (); Lwt.return 8)
+      else (e.cnt <- e.cnt + Int64.to_int (String.get_int64_le s 0); e.egen <- e.egen + 1; notify (); Lwt.return 8)
+  | Sock k -> sock_send th k o s None
   | _ -> Lwt.return (-ebadf)
+
+and sock_send th k o s dest =
+  let len = String.length s in
+  if k.stype = 2 then
+    match (dest, k.peer, !Net.stack) with
+    | Some (ip, port), _, Some net | None, Some (ip, port), Some net ->
+        if not (!Net.allowed ip port) then Lwt.return (-eperm)
+        else begin
+          sock_bind_udp k net;
+          Lwt.async (fun () -> net.udp_send ~src_port:k.lport ip port s);
+          Lwt.return len
+        end
+    | _, _, None -> Lwt.return (-101 (* ENETUNREACH *))
+    | None, None, _ -> Lwt.return (-89 (* EDESTADDRREQ *))
+  else
+    match k.flow with
+    | None -> if k.serr <> 0 then (let e = k.serr in k.serr <- 0; Lwt.return (-e)) else if k.connecting then Lwt.return (-eagain) else Lwt.return (-epipe)
+    | Some f ->
+        if k.eof then Lwt.return (-epipe)
+        else begin
+          (* queue behind earlier writes; report success immediately *)
+          k.wq <- Lwt.bind k.wq (fun () ->
+            f.write s >|= function Ok () -> () | Error _ -> k.serr <- 104 (* ECONNRESET *); k.eof <- true; notify ());
+          Lwt.return len
+        end
+
+and sock_bind_udp k (net : Net.t) =
+  if k.lport = 0 then begin
+    k.lport <- 32768 + (Char.code (Mirage_crypto_rng.generate 1).[0] lsl 6) + (Char.code (Mirage_crypto_rng.generate 1).[0] land 63);
+    net.udp_listen k.lport (fun ip port data -> Queue.add (ip, port, data) k.udpq; k.sgen <- k.sgen + 1; notify ())
+  end
 
 (* ---------------- stat ---------------- *)
 
@@ -334,7 +443,7 @@ let stat_of_obj o =
   | Tty _ -> (0o020620, 3, 0, 0., 0x8800)
   | Null | Zero | Rand -> (0o020666, 4, 0, 0., 0x103)
   | PipeR _ | PipeW _ -> (0o010600, 5, 0, 0., 0)
-  | Sockpair _ -> (0o140777, 6, 0, 0., 0)
+  | Sockpair _ | Sock _ -> (0o140777, 6, 0, 0., 0)
   | _ -> (0o600, 7, 0, 0., 0)
 
 let stat_of_node (n : Vfs.node) =
@@ -755,6 +864,7 @@ let epoll_collect p h evaddr maxev =
         Guest.set_u64 (a + 8) e.data;
         incr n;
         e.last <- e.last lor report;
+        e.lastgen <- gen_of e.eobj;
         if e.ev land (1 lsl 30) <> 0 then e.ev <- 0 (* EPOLLONESHOT *)
       end)
     h;
@@ -864,6 +974,43 @@ let deliver_pending th =
         if handler = 0 && not (List.mem s [ 17; 28; 23; 18 ]) then proc_exit th.proc s
       end
 
+
+(* sockaddr_in / sockaddr_in6 (v4-mapped) <-> dotted quad *)
+let read_sockaddr a =
+  if a = 0 then None
+  else
+    let fam = Guest.get_u32 a land 0xffff in
+    let port = let b = Guest.peek (a + 2) 2 in (Char.code b.[0] lsl 8) lor Char.code b.[1] in
+    let quad s o = Printf.sprintf "%d.%d.%d.%d" (Char.code s.[o]) (Char.code s.[o + 1]) (Char.code s.[o + 2]) (Char.code s.[o + 3]) in
+    if fam = 2 then Some (quad (Guest.peek (a + 4) 4) 0, port)
+    else if fam = 10 then
+      let b = Guest.peek (a + 8) 16 in
+      if String.sub b 0 12 = "\000\000\000\000\000\000\000\000\000\000\255\255" then Some (quad b 12, port)
+      else if b = String.make 15 '\000' ^ "\001" then Some ("127.0.0.1", port)
+      else None
+    else None
+
+let write_sockaddr domain a lenp ip port =
+  if a <> 0 then begin
+    let parts = List.map int_of_string (String.split_on_char '.' ip) in
+    let pb = Printf.sprintf "%c%c" (Char.chr (port lsr 8)) (Char.chr (port land 255)) in
+    let q = String.concat "" (List.map (fun x -> String.make 1 (Char.chr x)) parts) in
+    if domain = 10 then begin
+      Guest.memset a 0 28;
+      Guest.set_u16 a 10;
+      Guest.poke (a + 2) pb;
+      Guest.poke (a + 8) ("\000\000\000\000\000\000\000\000\000\000\255\255" ^ q);
+      if lenp <> 0 then Guest.set_u32 lenp 28
+    end
+    else begin
+      Guest.memset a 0 16;
+      Guest.set_u16 a 2;
+      Guest.poke (a + 2) pb;
+      Guest.poke (a + 4) q;
+      if lenp <> 0 then Guest.set_u32 lenp 16
+    end
+  end
+
 (* ---------------- the system call table ---------------- *)
 
 let uname_buf a =
@@ -932,7 +1079,11 @@ let syscall th nr : int Lwt.t =
       match get_fd p (a 0) with
       | Some { obj = { k = Reg n; _ }; _ } ->
           if nr = 67 then Vfs.pread_guest n (a 3) (a 1) (a 2)
-          else Vfs.write_bytes n (a 3) (Bytes.of_string (Guest.peek (a 1) (a 2))) 0 (a 2)
+          else begin
+            let data = Guest.peek (a 1) (a 2) in
+            if Hashtbl.mem shared_maps n.ino then shared_mirror_write n.ino (a 3) data;
+            Vfs.write_bytes n (a 3) (Bytes.of_string data) 0 (a 2)
+          end
       | Some _ -> ret (-espipe)
       | None -> ret (-ebadf))
   | 62 (* lseek *) -> (
@@ -1118,11 +1269,12 @@ let syscall th nr : int Lwt.t =
           | 2 -> f.cloexec <- a 2 land 1 <> 0; ret 0
           | 3 -> ret f.obj.fl
           | 4 -> f.obj.fl <- (f.obj.fl land lnot (o_nonblock lor o_append)) lor (a 2 land (o_nonblock lor o_append)); ret 0
-          | 5 | 6 | 7 | 36 | 37 | 38 -> ret 0 (* locks always succeed *)
+          | 5 | 36 (* F_GETLK / F_OFD_GETLK: nobody else holds a lock *) -> Guest.set_u16 (a 2) 2 (* F_UNLCK *); ret 0
+          | 6 | 7 | 37 | 38 -> ret 0 (* locks always succeed: one kernel, one agent *)
           | 1031 | 1032 -> ret pipe_cap
           | _ -> ret (-einval)))
   | 59 (* pipe2 *) ->
-      let pp = { pbuf = Buffer.create 4096; readers = 1; writers = 1 } in
+      let pp = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
       let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
       let r = install_fd ~cloexec:ce p (mkobj ~fl:nb (PipeR pp)) in
       let w = install_fd ~cloexec:ce p (mkobj ~fl:(o_wronly lor nb) (PipeW pp)) in
@@ -1161,6 +1313,7 @@ let syscall th nr : int Lwt.t =
           | 0x541b -> (
               match obj.k with
               | PipeR pp -> Guest.set_u32 arg (Buffer.length pp.pbuf); ret 0
+              | Sock k -> Guest.set_u32 arg (Buffer.length k.rx); ret 0
               | Reg n -> Guest.set_u32 arg (max 0 (Vfs.size n - obj.pos)); ret 0
               | _ -> Guest.set_u32 arg 0; ret 0)
           | 0x5421 -> obj.fl <- (if Guest.get_u32 arg <> 0 then obj.fl lor o_nonblock else obj.fl land lnot o_nonblock); ret 0
@@ -1168,7 +1321,7 @@ let syscall th nr : int Lwt.t =
           | _ -> ret (-enotty)))
   | 19 (* eventfd2 *) ->
       let fl = a 1 in
-      ret (install_fd ~cloexec:(fl land o_cloexec <> 0) p (mkobj ~fl:(fl land o_nonblock) (Event { cnt = a 0; sema = fl land 1 <> 0 })))
+      ret (install_fd ~cloexec:(fl land o_cloexec <> 0) p (mkobj ~fl:(fl land o_nonblock) (Event { cnt = a 0; sema = fl land 1 <> 0; egen = 0 })))
   | 85 (* timerfd_create *) ->
       ret (install_fd ~cloexec:(a 1 land o_cloexec <> 0) p (mkobj ~fl:(a 1 land o_nonblock) (Timer { next = 0; interval = 0; ticks = 0 })))
   | 86 (* timerfd_settime *) -> (
@@ -1195,9 +1348,9 @@ let syscall th nr : int Lwt.t =
       | Some { obj = { k = Epoll h; _ }; _ }, Some target -> (
           let fd = a 2 and ev = a 3 in
           match a 1 with
-          | 1 -> if Hashtbl.mem h fd then ret (-eexist) else (Hashtbl.replace h fd { ev = u32 (Guest.get_u32 ev); data = Guest.get_u64 (ev + 8); eobj = target.obj; last = 0 }; notify (); ret 0)
+          | 1 -> if Hashtbl.mem h fd then ret (-eexist) else (Hashtbl.replace h fd { ev = u32 (Guest.get_u32 ev); data = Guest.get_u64 (ev + 8); eobj = target.obj; last = 0; lastgen = gen_of target.obj }; notify (); ret 0)
           | 2 -> Hashtbl.remove h fd; ret 0
-          | 3 -> (match Hashtbl.find_opt h fd with Some e -> e.ev <- u32 (Guest.get_u32 ev); e.data <- Guest.get_u64 (ev + 8); e.last <- 0; notify (); ret 0 | None -> ret (-enoent))
+          | 3 -> (match Hashtbl.find_opt h fd with Some e -> e.ev <- u32 (Guest.get_u32 ev); e.data <- Guest.get_u64 (ev + 8); e.last <- 0; e.lastgen <- gen_of e.eobj - 1; notify (); ret 0 | None -> ret (-enoent))
           | _ -> ret (-einval))
       | Some { obj = { k = Epoll h; _ }; _ }, None -> if a 1 = 2 then (Hashtbl.remove h (a 2); ret 0) else ret (-ebadf)
       | _ -> ret (-ebadf))
@@ -1279,6 +1432,22 @@ let syscall th nr : int Lwt.t =
       else
         let len' = Mem.round_up len in
         let fixed = flags land 0x10 <> 0 || flags land 0x100000 <> 0 in
+        let shared_file =
+          if flags land 3 = 1 && flags land 0x20 = 0 && fd >= 0 then
+            match get_fd p fd with Some { obj = { k = Reg n; _ }; _ } -> Some n | _ -> None
+          else None
+        in
+        match shared_file with
+        | Some n when not fixed -> (
+            match shared_lookup n.ino off len' with
+            | Some addr -> ret addr
+            | None -> (
+                match Mem.alloc len' with
+                | None -> ret (-enomem)
+                | Some m ->
+                    Hashtbl.replace shared_maps n.ino ((off, len', m) :: Option.value ~default:[] (Hashtbl.find_opt shared_maps n.ino));
+                    Vfs.pread_guest n off m len >|= fun _ -> m))
+        | _ ->
         let where =
           if fixed then (if Mem.reserve_at addr len' then Some addr else None)
           else if addr <> 0 && Mem.is_free (Mem.round_down addr) len' then (if Mem.reserve_at addr len' then Some (Mem.round_down addr) else None)
@@ -1296,7 +1465,11 @@ let syscall th nr : int Lwt.t =
                   p.fmaps <- (m, len') :: p.fmaps;
                   Vfs.pread_guest n off m len >|= fun _ -> Guest.sync_icache (); m
               | _ -> ret m))
-  | 215 (* munmap *) -> remove_range p (Mem.round_down (a 0)) (Mem.round_up (a 1)); ret 0
+  | 215 (* munmap *) ->
+      let a0 = Mem.round_down (a 0) in
+      let is_shared = Hashtbl.fold (fun _ l acc -> acc || List.exists (fun (_, fl, ad) -> a0 >= ad && a0 < ad + fl) l) shared_maps false in
+      if not is_shared then remove_range p a0 (Mem.round_up (a 1));
+      ret 0
   | 216 (* mremap *) -> (
       let old = a 0 and olen = Mem.round_up (a 1) and nlen = Mem.round_up (a 2) and flags = a 3 in
       match List.find_opt (fun (s, n) -> old >= s && old + olen <= s + n) p.maps with
@@ -1509,22 +1682,132 @@ let syscall th nr : int Lwt.t =
   | 278 (* getrandom *) -> Guest.poke (a 0) (Mirage_crypto_rng.generate (a 1)); ret (a 1)
   (* --- sockets: only AF_UNIX socketpair so far; see DESIGN.md --- *)
   | 199 (* socketpair *) ->
-      let x = { pbuf = Buffer.create 4096; readers = 1; writers = 1 } and y = { pbuf = Buffer.create 4096; readers = 1; writers = 1 } in
+      let x = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } and y = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
       let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
       let s0 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = x; tx = y })) in
       let s1 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = y; tx = x })) in
       Guest.set_u32 (a 3) s0; Guest.set_u32 (a 3 + 4) s1;
       ret 0
-  | 198 (* socket *) -> ret (-eafnosupport)
-  | 206 | 211 (* sendto / sendmsg on a socketpair *) -> (
+  | 198 (* socket *) -> (
+      let domain = a 0 and ty = a 1 land 0xf in
+      if (domain <> 2 && domain <> 10) || (ty <> 1 && ty <> 2) then ret (-eafnosupport)
+      else
+        let k = { domain; stype = ty; flow = None; connecting = false; rx = Buffer.create 4096; eof = false; serr = 0;
+                  lport = 0; peer = None; udpq = Queue.create (); wq = Lwt.return_unit; sgen = 0 } in
+        ret (install_fd ~cloexec:(a 1 land o_cloexec <> 0) p (mkobj ~fl:(o_rdwr lor (a 1 land o_nonblock)) (Sock k))))
+  | 203 (* connect *) -> (
+      match (get_fd p (a 0), read_sockaddr (a 1)) with
+      | None, _ -> ret (-ebadf)
+      | Some { obj = { k = Sock k; fl; _ }; _ }, Some (ip, port) -> (
+          if k.stype = 2 then (k.peer <- Some (ip, port); ret 0)
+          else if k.flow <> None then ret (-106 (* EISCONN *))
+          else if k.connecting then ret (-114 (* EALREADY *))
+          else
+            match !Net.stack with
+            | None -> ret (-101 (* ENETUNREACH *))
+            | Some _ when not (!Net.allowed ip port) ->
+                Log.info (fun m -> m "[%d] connect to %s:%d denied by egress policy" p.pid ip port);
+                ret (-eacces)
+            | Some net ->
+                k.connecting <- true;
+                k.peer <- Some (ip, port);
+                if !trace then Log.info (fun m -> m "[%d] connect %s:%d" p.pid ip port);
+                let conn =
+                  net.connect ip port >|= function
+                  | Ok f ->
+                      k.flow <- Some f;
+                      k.connecting <- false;
+                      k.sgen <- k.sgen + 1;
+                      notify ();
+                      Lwt.async (fun () ->
+                          let rec rd () =
+                            f.read () >>= function
+                            | `Data d -> Buffer.add_string k.rx d; k.sgen <- k.sgen + 1; notify (); rd ()
+                            | `Eof -> k.eof <- true; k.sgen <- k.sgen + 1; notify (); Lwt.return_unit
+                            | `Error _ -> k.serr <- 104; k.eof <- true; k.sgen <- k.sgen + 1; notify (); Lwt.return_unit
+                          in
+                          rd ());
+                      0
+                  | Error e ->
+                      Log.info (fun m -> m "[%d] connect %s:%d failed: %s" p.pid ip port e);
+                      k.connecting <- false;
+                      k.serr <- econnrefused;
+                      notify ();
+                      -econnrefused
+                in
+                if fl land o_nonblock <> 0 then (Lwt.async (fun () -> conn >|= ignore); ret (-115 (* EINPROGRESS *)))
+                else conn)
+      | Some { obj = { k = Sock _; _ }; _ }, None -> ret (-eafnosupport)
+      | Some _, _ -> ret (-enotsock))
+  | 200 (* bind *) -> (
+      match (get_fd p (a 0), read_sockaddr (a 1)) with
+      | Some { obj = { k = Sock k; _ }; _ }, Some (_, port) -> if port <> 0 then k.lport <- port; ret 0
+      | Some { obj = { k = Sock _; _ }; _ }, None -> ret 0
+      | Some _, _ -> ret (-enotsock)
+      | None, _ -> ret (-ebadf))
+  | 204 | 205 (* getsockname / getpeername *) -> (
       match get_fd p (a 0) with
-      | Some f when nr = 206 -> obj_write th f.obj (Guest.peek (a 1) (a 2))
-      | Some _ -> ret (-eopnotsupp)
+      | Some { obj = { k = Sock k; _ }; _ } ->
+          let ip, port =
+            if nr = 204 then ((match !Net.stack with Some n -> n.local_ip () | None -> "0.0.0.0"), if k.lport = 0 then 40000 + (a 0) else k.lport)
+            else Option.value k.peer ~default:("0.0.0.0", 0)
+          in
+          if nr = 205 && k.peer = None then ret (-107) else (write_sockaddr k.domain (a 1) (a 2) ip port; ret 0)
+      | Some _ -> ret (-enotsock)
       | None -> ret (-ebadf))
-  | 207 (* recvfrom *) -> (match get_fd p (a 0) with Some f -> obj_read th f.obj (a 1) (a 2) | None -> ret (-ebadf))
-  | 208 | 210 -> ret 0 (* setsockopt, shutdown *)
-  | 209 (* getsockopt *) -> if a 3 <> 0 then Guest.set_u32 (a 3) 0; ret 0
-  | 200 | 201 | 202 | 203 | 204 | 205 | 212 | 242 -> ret (-enotsock)
+  | 209 (* getsockopt *) -> (
+      match get_fd p (a 0) with
+      | Some { obj = { k = Sock k; _ }; _ } ->
+          let v = match (a 1, a 2) with (1, 4) -> let e = k.serr in k.serr <- 0; e | (1, 3) -> k.stype | (1, 7) | (1, 8) -> 65536 | _ -> 0 in
+          if a 3 <> 0 then Guest.set_u32 (a 3) v;
+          if a 4 <> 0 then Guest.set_u32 (a 4) 4;
+          ret 0
+      | Some _ -> if a 3 <> 0 then Guest.set_u32 (a 3) 0; ret 0
+      | None -> ret (-ebadf))
+  | 208 (* setsockopt *) -> ret 0
+  | 210 (* shutdown *) -> ret 0
+  | 206 (* sendto *) -> (
+      match get_fd p (a 0) with
+      | Some { obj = { k = Sock k; _ } as o; _ } -> sock_send th k o (Guest.peek (a 1) (a 2)) (if a 4 <> 0 then read_sockaddr (a 4) else None)
+      | Some f -> obj_write th f.obj (Guest.peek (a 1) (a 2))
+      | None -> ret (-ebadf))
+  | 207 (* recvfrom *) -> (
+      match get_fd p (a 0) with
+      | Some { obj = { k = Sock ({ stype = 2; _ } as k); _ } as o; _ } when not (Queue.is_empty k.udpq) ->
+          let ip, port, _ = Queue.peek k.udpq in
+          let* r = obj_read th o (a 1) (a 2) in
+          if a 4 <> 0 then write_sockaddr k.domain (a 4) (a 5) ip port;
+          ret r
+      | Some f ->
+          let* r = obj_read th f.obj (a 1) (a 2) in
+          (match f.obj.k with Sock { stype = 2; peer = Some (ip, port); domain; _ } when a 4 <> 0 -> write_sockaddr domain (a 4) (a 5) ip port | _ -> ());
+          ret r
+      | None -> ret (-ebadf))
+  | 211 | 212 (* sendmsg / recvmsg *) -> (
+      match get_fd p (a 0) with
+      | None -> ret (-ebadf)
+      | Some f ->
+          let msg = a 1 in
+          let name = Guest.get_u64 msg and iov = Guest.get_u64 (msg + 16) and iovlen = Guest.get_u64 (msg + 24) in
+          let iovs = List.init iovlen (fun i -> (Guest.get_u64 (iov + (16 * i)), Guest.get_u64 (iov + (16 * i) + 8))) in
+          if nr = 211 then begin
+            let data = String.concat "" (List.map (fun (b, l) -> Guest.peek b l) iovs) in
+            match f.obj.k with
+            | Sock k -> sock_send th k f.obj data (if name <> 0 then read_sockaddr name else None)
+            | _ -> obj_write th f.obj data
+          end
+          else begin
+            Guest.set_u64 (msg + 40) 0; (* no control data *)
+            Guest.set_u32 (msg + 48) 0;
+            let src = match f.obj.k with Sock ({ stype = 2; _ } as k) -> (match Queue.peek_opt k.udpq with Some (ip, port, _) -> Some (k.domain, ip, port) | None -> None) | _ -> None in
+            match iovs with
+            | (b, l) :: _ ->
+                let* r = obj_read th f.obj b l in
+                (match src with Some (d, ip, port) when name <> 0 -> write_sockaddr d name (msg + 8) ip port | _ -> if name <> 0 then Guest.set_u32 (msg + 8) 0);
+                ret r
+            | [] -> ret 0
+          end)
+  | 201 | 202 | 242 (* listen / accept *) -> ret (-eopnotsupp)
   | _ ->
       if not (Hashtbl.mem nsys nr) then begin
         Hashtbl.replace nsys nr ();

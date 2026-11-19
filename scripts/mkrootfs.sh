@@ -12,7 +12,7 @@ mkdir -p "$stage/home/agent" "$stage/tmp" "$stage/usr/bin"
 for spec in "$@"; do
   src=${spec%%=*}; dest=${spec#*=}
   mkdir -p "$stage$(dirname "$dest")"
-  if [ -d "$src" ]; then cp -R "$src" "$stage$dest"; else cp "$src" "$stage$dest"; fi
+  if [ -d "$src" ]; then mkdir -p "$stage$dest"; cp -R "$src/." "$stage$dest"; else cp "$src" "$stage$dest"; fi
 done
 # bsdtar: pax format, numeric owners, no macOS metadata
 COPYFILE_DISABLE=1 tar --format pax --no-mac-metadata --uid 1000 --gid 1000 -cf "$out" -C "$stage" .

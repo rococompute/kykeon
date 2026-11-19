@@ -22,6 +22,11 @@ let console =
   Mirage_runtime.register_arg
     Arg.(value & opt (enum [ ("raw", `Raw); ("screen", `Screen); ("quiet", `Quiet) ]) `Raw & info [ "console" ] ~doc:"raw: forward the tty to the console; screen: print the final screen; quiet: neither.")
 
+let nameserver = Mirage_runtime.register_arg Arg.(value & opt string "1.1.1.1" & info [ "nameserver" ] ~doc:"Written to /etc/resolv.conf.")
+let broker =
+  Mirage_runtime.register_arg
+    Arg.(value & opt string "" & info [ "broker" ] ~doc:"IP of the host auth broker; published as broker.internal in /etc/hosts.")
+
 let trace = Mirage_runtime.register_arg Arg.(value & flag & info [ "trace" ] ~doc:"Log every system call.")
 let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeout" ] ~doc:"Stop after N seconds (0: never).")
 
@@ -58,9 +63,10 @@ let lay_down_system () =
   let ifmissing path f = if Vfs.lookup ~cwd:"/" path = None then f path in
   ifmissing "/etc/passwd" (fun p -> Vfs.write_file p "root:x:0:0:root:/root:/bin/sh\nagent:x:1000:1000:agent:/home/agent:/bin/bash\n");
   ifmissing "/etc/group" (fun p -> Vfs.write_file p "root:x:0:\nagent:x:1000:\n");
-  ifmissing "/etc/hosts" (fun p -> Vfs.write_file p "127.0.0.1 localhost\n");
+  ifmissing "/etc/hosts" (fun p ->
+      Vfs.write_file p ("127.0.0.1 localhost\n" ^ if broker () = "" then "" else broker () ^ " broker.internal\n"));
   ifmissing "/etc/hostname" (fun p -> Vfs.write_file p "mirage\n");
-  ifmissing "/etc/resolv.conf" (fun p -> Vfs.write_file p "nameserver 10.0.0.1\n");
+  ifmissing "/etc/resolv.conf" (fun p -> Vfs.write_file p ("nameserver " ^ nameserver () ^ "\noptions timeout:2 attempts:2\n"));
   ifmissing "/etc/os-release" (fun p -> Vfs.write_file p "NAME=\"mirage-agents\"\nID=mirage\nPRETTY_NAME=\"mirage-agents (MirageOS unikernel)\"\n");
   (* the dummy shell and its commands *)
   List.iter
@@ -111,8 +117,73 @@ let drive tty script =
       | _ -> Logs.warn (fun m -> m "driver: unknown step %S" step); Lwt.return_unit)
     steps
 
-module Main (B : Mirage_block.S) = struct
-  let start b =
+
+let allow =
+  Mirage_runtime.register_arg
+    Arg.(value & opt_all string [] & info [ "allow" ] ~doc:"Egress allow-list entry IP[:PORT] (default: allow all). The host's solo5-vmnet --allow should match.")
+
+module Net_of (S : Tcpip.Stack.V4V6) = struct
+  let make s : Lx.Net.t =
+    let ip_of str = Ipaddr.of_string_exn str in
+    {
+      connect =
+        (fun ip port ->
+          S.TCP.create_connection (S.tcp s) (ip_of ip, port) >|= function
+          | Error e -> Error (Fmt.to_to_string S.TCP.pp_error e)
+          | Ok flow ->
+              Ok
+                {
+                  Lx.Net.read =
+                    (fun () ->
+                      S.TCP.read flow >|= function
+                      | Ok (`Data cs) -> `Data (Cstruct.to_string cs)
+                      | Ok `Eof -> `Eof
+                      | Error e -> `Error (Fmt.to_to_string S.TCP.pp_error e));
+                  write =
+                    (fun d ->
+                      S.TCP.write flow (Cstruct.of_string d) >|= function
+                      | Ok () -> Ok ()
+                      | Error e -> Error (Fmt.to_to_string S.TCP.pp_write_error e));
+                  close = (fun () -> S.TCP.close flow);
+                });
+      udp_send =
+        (fun ~src_port ip port d ->
+          S.UDP.write ~src_port ~dst:(ip_of ip) ~dst_port:port (S.udp s) (Cstruct.of_string d) >|= fun _ -> ());
+      udp_listen =
+        (fun port cb ->
+          S.UDP.listen (S.udp s) ~port (fun ~src ~dst:_ ~src_port buf ->
+              cb (Ipaddr.to_string src) src_port (Cstruct.to_string buf);
+              Lwt.return_unit));
+      local_ip =
+        (fun () ->
+          match S.IP.configured_ips (S.ip s) with
+          | p :: _ -> Ipaddr.Prefix.address p |> Ipaddr.to_string
+          | [] -> "0.0.0.0");
+    }
+end
+
+let egress_policy entries =
+  if entries = [] then fun _ _ -> true
+  else
+    let rules =
+      List.map
+        (fun e ->
+          match String.split_on_char ':' e with
+          | [ cidr; port ] -> (Ipaddr.V4.Prefix.of_string_exn (if String.contains cidr '/' then cidr else cidr ^ "/32"), Some (int_of_string port))
+          | _ -> (Ipaddr.V4.Prefix.of_string_exn (if String.contains e '/' then e else e ^ "/32"), None))
+        entries
+    in
+    fun ip port ->
+      match Ipaddr.V4.of_string ip with
+      | Error _ -> false
+      | Ok a -> List.exists (fun (pfx, p) -> Ipaddr.V4.Prefix.mem a pfx && (p = None || p = Some port)) rules
+
+module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
+  module N = Net_of (S)
+
+  let start b s =
+    Lx.Net.stack := Some (N.make s);
+    Lx.Net.allowed := egress_policy (allow ());
     Lx.Mem.init ();
     Lx.Vfs.now := Lx.Kernel.real_s;
     Lx.Kernel.trace := trace ();

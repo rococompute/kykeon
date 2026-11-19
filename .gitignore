@@ -15,3 +15,5 @@ unikernel/duniverse/
 unikernel/*.opam
 unikernel/Makefile.user
 .DS_Store
+payloads/fetch
+payloads/hello
