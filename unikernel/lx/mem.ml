@@ -1,0 +1,94 @@
+(* Guest "physical = virtual" memory: the identity-mapped region between 4 MiB
+   and the start of the unikernel image (which we link high, see
+   ../hvt-high.lds).  Non-PIE ELF executables are linked at 0x400000 or
+   0x1000000, so they fit below the unikernel.
+
+   Page-granular first-fit allocator over a sorted free list.  Each free range
+   remembers whether it may hold stale data ("dirty"); memory that has never
+   been handed out is known to be zero (hvt guest memory starts zeroed), so
+   large reservations (PROT_NONE arenas, thread stacks) cost nothing. *)
+
+let page = 4096
+let round_up x = (x + page - 1) land lnot (page - 1)
+let round_down x = x land lnot (page - 1)
+
+type range = { start : int; len : int; dirty : bool }
+
+let lo = 0x400000
+let hi = ref 0
+let free : range list ref = ref []
+
+let init () =
+  let text, _ = Guest.image_bounds () in
+  (* keep 1 MiB between the guest region and the unikernel *)
+  hi := round_down text - 0x100000;
+  free := [ { start = lo; len = !hi - lo; dirty = false } ]
+
+let total_free () = List.fold_left (fun a r -> a + r.len) 0 !free
+
+let zero r = if r.dirty then Guest.memset r.start 0 r.len
+
+(* Insert [start,len) back, coalescing with neighbours. *)
+let release start len =
+  let start = round_down start and len = round_up len in
+  if len > 0 then begin
+    let rec ins = function
+      | [] -> [ { start; len; dirty = true } ]
+      | r :: rest when r.start + r.len <= start -> r :: ins rest
+      | rest -> { start; len; dirty = true } :: rest
+    in
+    let rec merge = function
+      | a :: b :: rest when a.start + a.len = b.start ->
+          merge ({ start = a.start; len = a.len + b.len; dirty = a.dirty || b.dirty } :: rest)
+      | a :: rest -> a :: merge rest
+      | [] -> []
+    in
+    free := merge (ins !free)
+  end
+
+(* Take a specific range out of the free list (MAP_FIXED, ELF segments).
+   Pieces that were not free are assumed to belong to the caller already
+   (MAP_FIXED over an existing mapping), and are zeroed. *)
+let reserve_at start len =
+  let start = round_down start and stop = round_up (start + len) in
+  if start < lo || stop > !hi then false
+  else begin
+    let out = ref [] in
+    List.iter
+      (fun r ->
+        let rs = r.start and re = r.start + r.len in
+        if re <= start || rs >= stop then out := r :: !out
+        else begin
+          if rs < start then out := { r with len = start - rs } :: !out;
+          if re > stop then out := { r with start = stop; len = re - stop } :: !out;
+          let s = max rs start and e = min re stop in
+          zero { start = s; len = e - s; dirty = r.dirty }
+        end)
+      !free;
+    free := List.sort (fun a b -> compare a.start b.start) !out;
+    true
+  end
+
+(* Allocate [len] bytes anywhere, zeroed, aligned to [align]. Prefers the top
+   of the region so that brk/ELF space at the bottom stays free. *)
+let alloc ?(align = page) len =
+  let len = round_up len in
+  let fits r =
+    let s = (r.start + r.len - len) land lnot (align - 1) in
+    if s >= r.start then Some s else None
+  in
+  let rec pick = function
+    | [] -> None
+    | r :: rest -> (
+        match pick rest with
+        | Some _ as x -> x
+        | None -> ( match fits r with Some s -> Some s | None -> None))
+  in
+  match pick !free with
+  | None -> None
+  | Some s ->
+      ignore (reserve_at s len);
+      Some s
+
+let is_free start len =
+  List.exists (fun r -> r.start <= start && start + len <= r.start + r.len) !free

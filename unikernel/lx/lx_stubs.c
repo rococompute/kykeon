@@ -1,0 +1,408 @@
+/*
+ * lx: run a Linux/aarch64 ELF inside a MirageOS (solo5 hvt) unikernel.
+ *
+ * The unikernel runs at EL1 with a flat identity map (solo5 hvt aarch64). The
+ * guest program runs at EL1 too, but in "EL1t" mode, i.e. with SP_EL0 as its
+ * stack pointer.  Any synchronous exception it takes (an `svc #0` system call,
+ * a data abort, an undefined instruction) is therefore delivered to the
+ * "current EL, SP0" vector, which only the guest can hit.  We install a vector
+ * table whose SP0 entry saves the guest context and *returns from lx_enter()*
+ * to OCaml, like a coroutine switch.  OCaml then serves the system call (with
+ * Lwt, so it may take as long as it likes) and calls lx_enter() again.
+ *
+ * All other vectors branch to solo5's own table (whose address we read from
+ * VBAR_EL1 before replacing it), so the unikernel's own faults are reported as
+ * before; x16 is clobbered on that path, which only leads to solo5's panic.
+ */
+#include <stdint.h>
+#include <string.h>
+#include <stdlib.h>
+
+#include <caml/mlvalues.h>
+#include <caml/memory.h>
+#include <caml/alloc.h>
+#include <caml/fail.h>
+
+/* Must match the offsets used by the assembly below. */
+struct lx_ctx {
+    uint64_t x[31];   /*   0: x0..x30 */
+    uint64_t sp;      /* 248: SP_EL0 */
+    uint64_t pc;      /* 256: ELR_EL1 */
+    uint64_t pstate;  /* 264: SPSR_EL1 */
+    uint64_t tpidr;   /* 272: TPIDR_EL0 */
+    uint64_t fpcr;    /* 280 */
+    uint64_t fpsr;    /* 288 */
+    uint64_t esr;     /* 296 */
+    uint64_t far;     /* 304 */
+    uint64_t pad;     /* 312 */
+    __uint128_t q[32];/* 320: v0..v31 */
+};                    /* 832 */
+
+_Static_assert(__builtin_offsetof(struct lx_ctx, sp) == 248, "sp");
+_Static_assert(__builtin_offsetof(struct lx_ctx, q) == 320, "q");
+_Static_assert(sizeof(struct lx_ctx) == 832, "size");
+
+/* Shared with the assembly. */
+struct lx_ctx *lx_cur;
+uint64_t lx_host_sp;
+uint64_t lx_saved_vbar; /* solo5's table (its symbol is local) */
+static int lx_installed;
+
+extern char lx_vectors[];
+extern uint64_t lx_enter_asm(struct lx_ctx *ctx);
+
+/*
+ * Vector table.  Each entry is 0x80 bytes; the table is 2 KiB aligned.
+ *   0x000 sync  / current EL, SP0   <- the guest
+ *   0x080 irq   / current EL, SP0
+ *   0x100 fiq   / current EL, SP0
+ *   0x180 error / current EL, SP0
+ *   0x200..0x780 everything else    -> solo5
+ */
+__asm__(
+"   .text\n"
+"   .balign 2048\n"
+"   .globl lx_vectors\n"
+"lx_vectors:\n"
+"   b lx_guest_trap\n"                       /* 0x000 */
+"   .balign 0x80\n  b lx_guest_trap\n"       /* 0x080 irq from guest */
+"   .balign 0x80\n  b lx_guest_trap\n"       /* 0x100 fiq */
+"   .balign 0x80\n  b lx_guest_trap\n"       /* 0x180 serror */
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x200\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x280\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x300\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x380\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x400\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x480\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x500\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x580\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x600\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x680\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x700\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n  stp x16, x17, [sp, #-16]!\n  adrp x16, lx_saved_vbar\n  ldr x16, [x16, :lo12:lx_saved_vbar]\n  add x16, x16, #0x780\n  ldr x17, [sp, #8]\n  add sp, sp, #16\n  br x16\n"
+"   .balign 0x80\n"
+
+/*
+ * lx_enter_asm(ctx): save the host's callee-saved state on its stack,
+ * load the guest context and eret into it.
+ * Host frame (208 bytes): x19..x30, d8..d15, tpidr_el0, fpcr, fpsr.
+ */
+"   .globl lx_enter_asm\n"
+"   .type lx_enter_asm, %function\n"
+"lx_enter_asm:\n"
+"   sub sp, sp, #208\n"
+"   stp x19, x20, [sp, #0]\n"
+"   stp x21, x22, [sp, #16]\n"
+"   stp x23, x24, [sp, #32]\n"
+"   stp x25, x26, [sp, #48]\n"
+"   stp x27, x28, [sp, #64]\n"
+"   stp x29, x30, [sp, #80]\n"
+"   stp d8, d9,   [sp, #96]\n"
+"   stp d10, d11, [sp, #112]\n"
+"   stp d12, d13, [sp, #128]\n"
+"   stp d14, d15, [sp, #144]\n"
+"   mrs x9, tpidr_el0\n"
+"   str x9, [sp, #160]\n"
+"   mrs x9, fpcr\n"
+"   str x9, [sp, #168]\n"
+"   mrs x9, fpsr\n"
+"   str x9, [sp, #176]\n"
+"   adrp x9, lx_host_sp\n"
+"   mov x10, sp\n"
+"   str x10, [x9, :lo12:lx_host_sp]\n"
+"   adrp x9, lx_cur\n"
+"   str x0, [x9, :lo12:lx_cur]\n"
+"   ldr x9, [x0, #248]\n  msr sp_el0, x9\n"
+"   ldr x9, [x0, #256]\n  msr elr_el1, x9\n"
+"   ldr x9, [x0, #264]\n  msr spsr_el1, x9\n"
+"   ldr x9, [x0, #272]\n  msr tpidr_el0, x9\n"
+"   ldr x9, [x0, #280]\n  msr fpcr, x9\n"
+"   ldr x9, [x0, #288]\n  msr fpsr, x9\n"
+"   add x9, x0, #320\n"
+"   ldp q0, q1,   [x9, #0]\n"
+"   ldp q2, q3,   [x9, #32]\n"
+"   ldp q4, q5,   [x9, #64]\n"
+"   ldp q6, q7,   [x9, #96]\n"
+"   ldp q8, q9,   [x9, #128]\n"
+"   ldp q10, q11, [x9, #160]\n"
+"   ldp q12, q13, [x9, #192]\n"
+"   ldp q14, q15, [x9, #224]\n"
+"   ldp q16, q17, [x9, #256]\n"
+"   ldp q18, q19, [x9, #288]\n"
+"   ldp q20, q21, [x9, #320]\n"
+"   ldp q22, q23, [x9, #352]\n"
+"   ldp q24, q25, [x9, #384]\n"
+"   ldp q26, q27, [x9, #416]\n"
+"   ldp q28, q29, [x9, #448]\n"
+"   ldp q30, q31, [x9, #480]\n"
+"   ldp x2, x3,   [x0, #16]\n"
+"   ldp x4, x5,   [x0, #32]\n"
+"   ldp x6, x7,   [x0, #48]\n"
+"   ldp x8, x9,   [x0, #64]\n"
+"   ldp x10, x11, [x0, #80]\n"
+"   ldp x12, x13, [x0, #96]\n"
+"   ldp x14, x15, [x0, #112]\n"
+"   ldp x16, x17, [x0, #128]\n"
+"   ldp x18, x19, [x0, #144]\n"
+"   ldp x20, x21, [x0, #160]\n"
+"   ldp x22, x23, [x0, #176]\n"
+"   ldp x24, x25, [x0, #192]\n"
+"   ldp x26, x27, [x0, #208]\n"
+"   ldp x28, x29, [x0, #224]\n"
+"   ldr x30,      [x0, #240]\n"
+"   ldp x0, x1,   [x0, #0]\n"
+"   eret\n"
+"   .size lx_enter_asm, .-lx_enter_asm\n"
+
+/*
+ * A synchronous exception (or anything else) taken while the guest runs.
+ * We are on SP_EL1, which still holds the host's stack pointer from
+ * lx_enter_asm (the guest only ever used SP_EL0).
+ */
+"lx_guest_trap:\n"
+"   stp x0, x1, [sp, #-16]!\n"
+"   adrp x0, lx_cur\n"
+"   ldr x0, [x0, :lo12:lx_cur]\n"
+"   stp x2, x3,   [x0, #16]\n"
+"   stp x4, x5,   [x0, #32]\n"
+"   stp x6, x7,   [x0, #48]\n"
+"   stp x8, x9,   [x0, #64]\n"
+"   stp x10, x11, [x0, #80]\n"
+"   stp x12, x13, [x0, #96]\n"
+"   stp x14, x15, [x0, #112]\n"
+"   stp x16, x17, [x0, #128]\n"
+"   stp x18, x19, [x0, #144]\n"
+"   stp x20, x21, [x0, #160]\n"
+"   stp x22, x23, [x0, #176]\n"
+"   stp x24, x25, [x0, #192]\n"
+"   stp x26, x27, [x0, #208]\n"
+"   stp x28, x29, [x0, #224]\n"
+"   str x30,      [x0, #240]\n"
+"   ldp x2, x3, [sp], #16\n"
+"   stp x2, x3,   [x0, #0]\n"
+"   mrs x9, sp_el0\n     str x9, [x0, #248]\n"
+"   mrs x9, elr_el1\n    str x9, [x0, #256]\n"
+"   mrs x9, spsr_el1\n   str x9, [x0, #264]\n"
+"   mrs x9, tpidr_el0\n  str x9, [x0, #272]\n"
+"   mrs x9, fpcr\n       str x9, [x0, #280]\n"
+"   mrs x9, fpsr\n       str x9, [x0, #288]\n"
+"   mrs x9, esr_el1\n    str x9, [x0, #296]\n"
+"   mrs x9, far_el1\n    str x9, [x0, #304]\n"
+"   add x9, x0, #320\n"
+"   stp q0, q1,   [x9, #0]\n"
+"   stp q2, q3,   [x9, #32]\n"
+"   stp q4, q5,   [x9, #64]\n"
+"   stp q6, q7,   [x9, #96]\n"
+"   stp q8, q9,   [x9, #128]\n"
+"   stp q10, q11, [x9, #160]\n"
+"   stp q12, q13, [x9, #192]\n"
+"   stp q14, q15, [x9, #224]\n"
+"   stp q16, q17, [x9, #256]\n"
+"   stp q18, q19, [x9, #288]\n"
+"   stp q20, q21, [x9, #320]\n"
+"   stp q22, q23, [x9, #352]\n"
+"   stp q24, q25, [x9, #384]\n"
+"   stp q26, q27, [x9, #416]\n"
+"   stp q28, q29, [x9, #448]\n"
+"   stp q30, q31, [x9, #480]\n"
+"   adrp x9, lx_host_sp\n"
+"   ldr x9, [x9, :lo12:lx_host_sp]\n"
+"   mov sp, x9\n"
+"   ldr x9, [sp, #160]\n  msr tpidr_el0, x9\n"
+"   ldr x9, [sp, #168]\n  msr fpcr, x9\n"
+"   ldr x9, [sp, #176]\n  msr fpsr, x9\n"
+"   ldp x19, x20, [sp, #0]\n"
+"   ldp x21, x22, [sp, #16]\n"
+"   ldp x23, x24, [sp, #32]\n"
+"   ldp x25, x26, [sp, #48]\n"
+"   ldp x27, x28, [sp, #64]\n"
+"   ldp x29, x30, [sp, #80]\n"
+"   ldp d8, d9,   [sp, #96]\n"
+"   ldp d10, d11, [sp, #112]\n"
+"   ldp d12, d13, [sp, #128]\n"
+"   ldp d14, d15, [sp, #144]\n"
+"   add sp, sp, #208\n"
+"   mov x0, #1\n"
+"   ret\n"
+);
+
+static void lx_install(void)
+{
+    if (lx_installed)
+        return;
+    __asm__ __volatile__("mrs %0, vbar_el1" : "=r"(lx_saved_vbar));
+    __asm__ __volatile__("msr vbar_el1, %0\n isb" ::"r"((uint64_t)lx_vectors)
+                         : "memory");
+    lx_installed = 1;
+}
+
+/* ---- OCaml interface ------------------------------------------------- */
+
+static struct lx_ctx *ctx_alloc(void)
+{
+    void *p = NULL;
+    if (posix_memalign(&p, 64, sizeof(struct lx_ctx)) != 0 || !p)
+        caml_failwith("lx: out of memory for a thread context");
+    return p;
+}
+
+#define CTX(v) ((struct lx_ctx *)(uintptr_t)Long_val(v))
+
+value lx_ctx_new(value unit)
+{
+    (void)unit;
+    struct lx_ctx *c = ctx_alloc();
+    memset(c, 0, sizeof *c);
+    /* EL1t (M=0b0100), DAIF masked. */
+    c->pstate = 0x3c4;
+    return Val_long((uintptr_t)c);
+}
+
+value lx_ctx_copy(value src)
+{
+    struct lx_ctx *c = ctx_alloc();
+    memcpy(c, CTX(src), sizeof *c);
+    return Val_long((uintptr_t)c);
+}
+
+value lx_ctx_free(value c)
+{
+    free(CTX(c));
+    return Val_unit;
+}
+
+/* Registers: 0..30 = x0..x30, 31 sp, 32 pc, 33 pstate, 34 tpidr,
+ * 35 fpcr, 36 fpsr, 37 esr, 38 far. */
+value lx_ctx_get(value c, value i)
+{
+    uint64_t *r = (uint64_t *)CTX(c);
+    return Val_long((int64_t)r[Long_val(i)]);
+}
+
+value lx_ctx_set(value c, value i, value v)
+{
+    uint64_t *r = (uint64_t *)CTX(c);
+    r[Long_val(i)] = (uint64_t)(int64_t)Long_val(v);
+    return Val_unit;
+}
+
+value lx_enter(value c)
+{
+    lx_install();
+    lx_enter_asm(CTX(c));
+    return Val_unit;
+}
+
+/* ---- guest memory ----------------------------------------------------- */
+
+#define ADDR(v) ((uint8_t *)(uintptr_t)Long_val(v))
+
+value lx_peek(value addr, value len)
+{
+    CAMLparam2(addr, len);
+    CAMLlocal1(s);
+    s = caml_alloc_string(Long_val(len));
+    memcpy(Bytes_val(s), ADDR(addr), Long_val(len));
+    CAMLreturn(s);
+}
+
+value lx_poke(value addr, value buf, value off, value len)
+{
+    memcpy(ADDR(addr), Bytes_val(buf) + Long_val(off), Long_val(len));
+    return Val_unit;
+}
+
+value lx_memset(value addr, value c, value len)
+{
+    memset(ADDR(addr), Int_val(c), Long_val(len));
+    return Val_unit;
+}
+
+value lx_memmove(value dst, value src, value len)
+{
+    memmove(ADDR(dst), ADDR(src), Long_val(len));
+    return Val_unit;
+}
+
+value lx_strlen(value addr, value max)
+{
+    const uint8_t *p = ADDR(addr);
+    long m = Long_val(max), i = 0;
+    while (i < m && p[i])
+        i++;
+    return Val_long(i);
+}
+
+value lx_get_u64(value addr)
+{
+    uint64_t v;
+    memcpy(&v, ADDR(addr), 8);
+    return Val_long((int64_t)v);
+}
+
+value lx_set_u64(value addr, value v)
+{
+    uint64_t x = (uint64_t)(int64_t)Long_val(v);
+    memcpy(ADDR(addr), &x, 8);
+    return Val_unit;
+}
+
+value lx_get_u32(value addr)
+{
+    uint32_t v;
+    memcpy(&v, ADDR(addr), 4);
+    return Val_long(v);
+}
+
+value lx_set_u32(value addr, value v)
+{
+    uint32_t x = (uint32_t)Long_val(v);
+    memcpy(ADDR(addr), &x, 4);
+    return Val_unit;
+}
+
+/* Copy from a Cstruct/Bigarray (block device reads) into guest memory. */
+#include <caml/bigarray.h>
+value lx_poke_ba(value addr, value ba, value off, value len)
+{
+    memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
+           Long_val(len));
+    return Val_unit;
+}
+
+value lx_peek_ba(value addr, value ba, value off, value len)
+{
+    memcpy((uint8_t *)Caml_ba_data_val(ba) + Long_val(off), ADDR(addr),
+           Long_val(len));
+    return Val_unit;
+}
+
+/* After writing code into memory. */
+value lx_sync_icache(value unit)
+{
+    (void)unit;
+    __asm__ __volatile__("dsb ish\n ic iallu\n dsb ish\n isb" ::: "memory");
+    return Val_unit;
+}
+
+/* End of the unikernel image (solo5 heap starts after it). */
+extern char _end[];
+extern char _stext[];
+value lx_image_bounds(value unit)
+{
+    CAMLparam1(unit);
+    CAMLlocal1(r);
+    r = caml_alloc_tuple(2);
+    Store_field(r, 0, Val_long((uintptr_t)_stext));
+    Store_field(r, 1, Val_long((uintptr_t)_end));
+    CAMLreturn(r);
+}
+
+/* Raw console output, bypassing OCaml channels. */
+extern void solo5_console_write(const char *buf, size_t size);
+value lx_console_write(value buf, value off, value len)
+{
+    solo5_console_write((const char *)Bytes_val(buf) + Long_val(off),
+                        Long_val(len));
+    return Val_unit;
+}

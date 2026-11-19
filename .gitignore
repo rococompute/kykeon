@@ -1,0 +1,17 @@
+build/
+payloads/dl/
+payloads/hello
+payloads/*.elf
+unikernel/_build/
+unikernel/dist/
+unikernel/mirage/
+unikernel/dune.build
+unikernel/dune
+unikernel/dune-project
+unikernel/dune-workspace
+unikernel/dune.config
+unikernel/ldscripts/
+unikernel/duniverse/
+unikernel/*.opam
+unikernel/Makefile.user
+.DS_Store

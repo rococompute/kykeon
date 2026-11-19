@@ -1,0 +1,161 @@
+(* Boot: mount the rootfs tar, lay down the dummy system (devices, /etc,
+   the dummy shell's commands), then exec the agent CLI as PID 1 on an
+   emulated terminal, and drive that terminal from a key script. *)
+
+open Lwt.Infix
+open Cmdliner
+
+let cmd =
+  Mirage_runtime.register_arg
+    Arg.(value & opt string "/bin/sh -c 'echo hello from the dummy shell; ls /'" & info [ "cmd" ] ~doc:"Command line of the agent (PID 1).")
+
+let envs = Mirage_runtime.register_arg Arg.(value & opt_all string [] & info [ "env" ] ~doc:"KEY=VALUE for the agent's environment.")
+let cwd = Mirage_runtime.register_arg Arg.(value & opt string "/home/agent" & info [ "cwd" ])
+let rows = Mirage_runtime.register_arg Arg.(value & opt int 40 & info [ "rows" ])
+let cols = Mirage_runtime.register_arg Arg.(value & opt int 120 & info [ "cols" ])
+
+let keys =
+  Mirage_runtime.register_arg
+    Arg.(value & opt string "" & info [ "keys" ] ~doc:"Key script: steps separated by ';;' (sleep MS | type TEXT | key NAME | wait TEXT | screen).")
+
+let console =
+  Mirage_runtime.register_arg
+    Arg.(value & opt (enum [ ("raw", `Raw); ("screen", `Screen); ("quiet", `Quiet) ]) `Raw & info [ "console" ] ~doc:"raw: forward the tty to the console; screen: print the final screen; quiet: neither.")
+
+let trace = Mirage_runtime.register_arg Arg.(value & flag & info [ "trace" ] ~doc:"Log every system call.")
+let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeout" ] ~doc:"Stop after N seconds (0: never).")
+
+(* split a command line, honouring single and double quotes *)
+let words s =
+  let out = ref [] and b = Buffer.create 32 and have = ref false and q = ref None in
+  String.iter
+    (fun c ->
+      match (!q, c) with
+      | None, (' ' | '\t') -> if !have then (out := Buffer.contents b :: !out; Buffer.clear b; have := false)
+      | None, ('\'' | '"') -> q := Some c; have := true
+      | Some q', c when c = q' -> q := None
+      | _, c -> Buffer.add_char b c; have := true)
+    s;
+  if !have then out := Buffer.contents b :: !out;
+  List.rev !out
+
+let default_env =
+  [ "HOME=/home/agent"; "USER=agent"; "LOGNAME=agent"; "SHELL=/bin/bash";
+    "PATH=/usr/local/bin:/usr/bin:/bin"; "TERM=xterm-256color"; "COLORTERM=truecolor";
+    "LANG=C.UTF-8"; "TMPDIR=/tmp" ]
+
+let merge_env base extra =
+  let key e = match String.index_opt e '=' with Some i -> String.sub e 0 i | None -> e in
+  let extra_keys = List.map key extra in
+  List.filter (fun e -> not (List.mem (key e) extra_keys)) base @ extra
+
+let lay_down_system () =
+  let open Lx in
+  let chr name = Vfs.mk (Chr name) 0o666 in
+  List.iter (fun d -> ignore (Vfs.mkdir_p d)) [ "/dev"; "/etc"; "/tmp"; "/home/agent"; "/bin"; "/usr/bin"; "/proc"; "/sys"; "/var/tmp"; "/root" ];
+  (Vfs.mkdir_p "/tmp").mode <- 0o1777;
+  List.iter (fun n -> Vfs.install ("/dev/" ^ n) (chr n)) [ "null"; "zero"; "urandom"; "random"; "tty" ];
+  let ifmissing path f = if Vfs.lookup ~cwd:"/" path = None then f path in
+  ifmissing "/etc/passwd" (fun p -> Vfs.write_file p "root:x:0:0:root:/root:/bin/sh\nagent:x:1000:1000:agent:/home/agent:/bin/bash\n");
+  ifmissing "/etc/group" (fun p -> Vfs.write_file p "root:x:0:\nagent:x:1000:\n");
+  ifmissing "/etc/hosts" (fun p -> Vfs.write_file p "127.0.0.1 localhost\n");
+  ifmissing "/etc/hostname" (fun p -> Vfs.write_file p "mirage\n");
+  ifmissing "/etc/resolv.conf" (fun p -> Vfs.write_file p "nameserver 10.0.0.1\n");
+  ifmissing "/etc/os-release" (fun p -> Vfs.write_file p "NAME=\"mirage-agents\"\nID=mirage\nPRETTY_NAME=\"mirage-agents (MirageOS unikernel)\"\n");
+  (* the dummy shell and its commands *)
+  List.iter
+    (fun name ->
+      List.iter (fun dir -> ifmissing (dir ^ "/" ^ name) (fun p -> Vfs.install p (Vfs.mk (Builtin name) 0o755))) [ "/bin"; "/usr/bin" ])
+    Shell.builtins
+
+let key_name = function
+  | "enter" -> "\r" | "tab" -> "\t" | "esc" -> "\027" | "backspace" -> "\127"
+  | "up" -> "\027[A" | "down" -> "\027[B" | "right" -> "\027[C" | "left" -> "\027[D"
+  | "ctrl-c" -> "\003" | "ctrl-d" -> "\004" | s -> s
+
+let unescape s =
+  let b = Buffer.create (String.length s) in
+  let n = String.length s in
+  let rec go i =
+    if i < n then
+      if s.[i] = '\\' && i + 1 < n then (
+        (match s.[i + 1] with 'n' -> Buffer.add_char b '\n' | 'r' -> Buffer.add_char b '\r' | 't' -> Buffer.add_char b '\t' | 'e' -> Buffer.add_char b '\027' | c -> Buffer.add_char b c);
+        go (i + 2))
+      else (Buffer.add_char b s.[i]; go (i + 1))
+  in
+  go 0;
+  Buffer.contents b
+
+let show_screen tty label =
+  let text = Lx.Tty.screen_text tty in
+  Lx.Guest.console_write (Printf.sprintf "\r\n----- screen (%s) -----\r\n%s----- end of screen -----\r\n" label
+    (String.concat "\r\n" (String.split_on_char '\n' text)))
+
+(* The terminal driver: types into the agent's tty on a script. *)
+let drive tty script =
+  let steps = List.filter (( <> ) "") (List.map String.trim (Str_split.split script)) in
+  Lwt_list.iter_s
+    (fun step ->
+      let verb, arg = match String.index_opt step ' ' with Some i -> (String.sub step 0 i, String.sub step (i + 1) (String.length step - i - 1)) | None -> (step, "") in
+      match verb with
+      | "sleep" -> Mirage_sleep.ns (Duration.of_ms (int_of_string arg))
+      | "type" -> Lx.Tty.type_ tty (unescape arg); Lwt.return_unit
+      | "key" -> Lx.Tty.type_ tty (key_name arg); Lwt.return_unit
+      | "screen" -> show_screen tty "driver"; Lwt.return_unit
+      | "wait" ->
+          let rec poll n =
+            if Lx.Tty.screen_contains tty arg || n = 0 then Lwt.return_unit
+            else Mirage_sleep.ns (Duration.of_ms 100) >>= fun () -> poll (n - 1)
+          in
+          poll 600
+      | _ -> Logs.warn (fun m -> m "driver: unknown step %S" step); Lwt.return_unit)
+    steps
+
+module Main (B : Mirage_block.S) = struct
+  let start b =
+    Lx.Mem.init ();
+    Lx.Vfs.now := Lx.Kernel.real_s;
+    Lx.Kernel.trace := trace ();
+    B.get_info b >>= fun info ->
+    let sector = info.sector_size in
+    let size = Int64.to_int info.size_sectors * sector in
+    let read_sectors s buf =
+      B.read b (Int64.of_int s) [ buf ] >>= function
+      | Ok () -> Lwt.return_unit
+      | Error e -> Lwt.fail_with (Fmt.str "rootfs read: %a" B.pp_error e)
+    in
+    let disk = Lx.Blk.v ~sector ~size read_sectors in
+    Lx.Vfs.disk := Some disk;
+    Lx.Tar.load disk >>= fun n ->
+    lay_down_system ();
+    let _, img_end = Lx.Guest.image_bounds () in
+    Logs.info (fun m -> m "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x"
+      n (size lsr 20) Lx.Mem.lo !Lx.Mem.hi (Lx.Mem.total_free () lsr 20) img_end);
+    let tty = Lx.Tty.create ~rows:(rows ()) ~cols:(cols ()) () in
+    tty.on_change <- Lx.Kernel.notify;
+    (match console () with
+    | `Raw -> tty.on_output <- Lx.Guest.console_write
+    | _ -> ());
+    let argv = words (cmd ()) in
+    let env = merge_env default_env (envs ()) in
+    Logs.info (fun m -> m "exec %s" (String.concat " " argv));
+    let t0 = Lx.Kernel.mono_ns () in
+    Lwt.async (fun () -> Mirage_sleep.ns (Duration.of_ms 200) >>= fun () -> drive tty (keys ()));
+    let main = Lx.Kernel.start_init ~argv ~env ~cwd:(cwd ()) ~tty >|= fun st -> `Exit st in
+    let limit = if timeout () > 0 then [ (Mirage_sleep.ns (Duration.of_sec (timeout ())) >|= fun () -> `Timeout) ] else [] in
+    Lwt.pick (main :: limit) >>= fun r ->
+    let dt = float_of_int (Lx.Kernel.mono_ns () - t0) /. 1e9 in
+    if console () <> `Quiet then show_screen tty "final";
+    let code =
+      match r with
+      | `Exit st ->
+          let code = if st land 0x7f = 0 then (st lsr 8) land 0xff else 128 + (st land 0x7f) in
+          Logs.info (fun m -> m "agent exited with status %d after %.2fs and %d system calls" code dt !Lx.Kernel.syscalls);
+          code
+      | `Timeout ->
+          Logs.info (fun m -> m "timeout after %.2fs and %d system calls" dt !Lx.Kernel.syscalls);
+          124
+    in
+    if code <> 0 then exit code;
+    Lwt.return_unit
+end
