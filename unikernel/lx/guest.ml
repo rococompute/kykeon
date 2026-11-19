@@ -14,21 +14,103 @@ external ctx_free : ctx -> unit = "lx_ctx_free"
 external get : ctx -> int -> int = "lx_ctx_get" [@@noalloc]
 external set : ctx -> int -> int -> unit = "lx_ctx_set" [@@noalloc]
 external enter : ctx -> unit = "lx_enter"
+external enter_space : ctx -> int -> unit = "lx_enter_space"
+external space_new_ro : int -> int -> int -> int -> int -> int = "lx_space_new" "lx_space_new_native"
+let space_new lo hi priv = space_new_ro lo hi priv 0 0
+external space_free : int -> unit = "lx_space_free"
+external space_map : int -> int -> int -> bool = "lx_space_map"
+external space_unmap : int -> int -> unit = "lx_space_unmap"
 
-external peek : int -> int -> string = "lx_peek"
-external poke_sub : int -> bytes -> int -> int -> unit = "lx_poke"
-external memset : int -> int -> int -> unit = "lx_memset"
-external memmove : int -> int -> int -> unit = "lx_memmove" [@@noalloc]
-external strlen : int -> int -> int = "lx_strlen"
-external get_u64 : int -> int = "lx_get_u64"
-external set_u64 : int -> int -> unit = "lx_set_u64"
-external get_u32 : int -> int = "lx_get_u32"
-external set_u32 : int -> int -> unit = "lx_set_u32"
-external poke_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_poke_ba"
-external peek_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_peek_ba"
+external raw_peek : int -> int -> string = "lx_peek"
+external raw_poke_sub : int -> bytes -> int -> int -> unit = "lx_poke"
+external raw_memset : int -> int -> int -> unit = "lx_memset"
+external raw_memmove : int -> int -> int -> unit = "lx_memmove" [@@noalloc]
+external raw_strlen : int -> int -> int = "lx_strlen"
+external raw_get_u64 : int -> int = "lx_get_u64"
+external raw_set_u64 : int -> int -> unit = "lx_set_u64"
+external raw_get_u32 : int -> int = "lx_get_u32"
+external raw_set_u32 : int -> int -> unit = "lx_set_u32"
+external raw_poke_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_poke_ba"
+external raw_peek_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_peek_ba"
 external sync_icache : unit -> unit = "lx_sync_icache" [@@noalloc]
 external image_bounds : unit -> int * int = "lx_image_bounds"
 external console_write_sub : bytes -> int -> int -> unit = "lx_console_write" [@@noalloc]
+
+(* Address translation for processes with a private address space (see
+   lx_space_new).  [lo, hi) of the process lives at [lo + delta, ...), and
+   addresses from [high_base] up are demand-paged: [page va] returns the
+   frame holding va's page (mapping one if va is reserved) or raises Fault.
+   The current process travels with Lwt's implicit storage, so a system call
+   that blocks and resumes later still reads and writes the right process. *)
+type space = { lo : int; hi : int; delta : int; page : int -> int; cow_lo : int; cow_hi : int }
+(* [cow_lo, cow_hi): a fork child's copy-on-write view of guest memory;
+   [page] gives the child's own copy of a page (copying it on first use) *)
+
+let high_base = 0x2_0000_0000 (* 8 GiB: above RAM and solo5's MMIO window *)
+let high_top = 0x100_0000_0000 (* 1 TiB: VA_BITS = 40 *)
+
+[@@@alert "-deprecated"]
+let space_key : space Lwt.key = Lwt.new_key ()
+let with_space sp f = Lwt.with_value space_key sp f
+let current_space () = Lwt.get space_key
+[@@@alert "+deprecated"]
+
+let xl sp a =
+  if a >= high_base || (a >= sp.cow_lo && a < sp.cow_hi) then sp.page a + (a land 0xfff)
+  else if a >= sp.lo && a < sp.hi then a + sp.delta
+  else a
+
+let tr a = match current_space () with Some sp -> xl sp a | None -> a
+
+(* the end of the translation run containing [a] *)
+let run_end sp a =
+  if a >= high_base || (a >= sp.cow_lo && a < sp.cow_hi) then (a lor 0xfff) + 1
+  else List.fold_left (fun acc b -> if b > a && b < acc then b else acc) high_base [ sp.lo; sp.hi; sp.cow_lo; sp.cow_hi ]
+
+(* apply [f phys off len] to the translated pieces of [a, a+len) *)
+let pieces a len f =
+  match current_space () with
+  | None -> f a 0 len
+  | Some sp ->
+      let stop = a + len in
+      let rec go s =
+        if s < stop then begin
+          let e = min stop (run_end sp s) in
+          f (xl sp s) (s - a) (e - s);
+          go e
+        end
+      in
+      go a
+
+let peek a len =
+  if len <= 0 then ""
+  else
+    match current_space () with
+    | None -> raw_peek a len
+    | Some _ ->
+        let b = Bytes.create len in
+        pieces a len (fun x off l -> Bytes.blit_string (raw_peek x l) 0 b off l);
+        Bytes.unsafe_to_string b
+
+let poke_sub a b o len = if len > 0 then pieces a len (fun x off l -> raw_poke_sub x b (o + off) l)
+let memset a v len = if len > 0 then pieces a len (fun x _ l -> raw_memset x v l)
+let memmove d s len = raw_memmove (tr d) (tr s) len
+let strlen a max =
+  match current_space () with
+  | None -> raw_strlen a max
+  | Some sp ->
+      let rec go a acc rem =
+        let chunk = min rem (run_end sp a - a) in
+        let n = raw_strlen (xl sp a) chunk in
+        if n < chunk || chunk >= rem then acc + n else go (a + chunk) (acc + chunk) (rem - chunk)
+      in
+      go a 0 max
+let get_u64 a = raw_get_u64 (tr a)
+let set_u64 a v = raw_set_u64 (tr a) v
+let get_u32 a = raw_get_u32 (tr a)
+let set_u32 a v = raw_set_u32 (tr a) v
+let poke_ba a buf o len = if len > 0 then pieces a len (fun x off l -> raw_poke_ba x buf (o + off) l)
+let peek_ba a buf o len = if len > 0 then pieces a len (fun x off l -> raw_peek_ba x buf (o + off) l)
 
 let r_sp = 31 and r_pc = 32 and r_pstate = 33 and r_tpidr = 34
 and r_esr = 37 and r_far = 38

@@ -135,7 +135,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length else None
         headers = {k: v for k, v in self.headers.items()
                    if k.lower() not in HOP and k.lower() not in ("authorization", "x-api-key", "api-key")}
-        headers.update(creds)
+        for k, v in creds.items():
+            # merge beta flags with the agent's own instead of replacing them
+            old = next((headers.pop(h) for h in list(headers) if h.lower() == k), None)
+            headers[k] = f"{old},{v}" if k == "anthropic-beta" and old else v
         t0 = time.time()
         conn = http.client.HTTPSConnection(host, context=ssl.create_default_context(), timeout=600)
         try:

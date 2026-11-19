@@ -109,6 +109,25 @@ type proc = {
   mutable umask : int;
   mutable pgid : int;
   sigact : (int, string) Hashtbl.t; (* raw struct sigaction bytes *)
+  mutable fixed : int list; (* inodes of the fixed-address images it runs *)
+  mutable space : int; (* page table while its code runs; 0: solo5's identity map *)
+  mutable gspace : Guest.space option; (* translation of its private range *)
+  mutable owned_space : (int * int * int) option; (* (pgd, priv, len) to free *)
+  mutable hvm : hvm option; (* demand-paged memory above Guest.high_base *)
+}
+
+(* Reservations above 4 GiB (V8 reserves a sandbox of hundreds of GiB),
+   backed page by page on first touch from 2 MiB chunks of guest memory. *)
+and hvm = {
+  mutable resv : (int * int) list;
+  pages : (int, int) Hashtbl.t; (* va page -> frame *)
+  mutable chunks : (int * int) list;
+  mutable cur : int;
+  mutable cur_end : int;
+  mutable spare : int list;
+  mutable next_va : int;
+  owner : int; (* pid that frees it *)
+  cow : int * int; (* a fork child's copy-on-write range, or (0, 0) *)
 }
 
 and thread = {
@@ -572,11 +591,202 @@ let release_all p =
 
 let map_len_at p a = List.find_map (fun (s, n) -> if s = a then Some n else None) p.maps
 
+(* ---------------- fixed-address images ----------------
+
+   An ET_EXEC program must sit at its link address.  The first process to
+   run it maps it there; a later process running the same file (Bun's
+   `claude` re-executes itself, e.g. as its embedded ripgrep) shares the
+   read-only segments and gets a private page table whose writable range
+   maps to frames of its own (Guest.space_new).  The span stays reserved
+   until the last process using it is gone. *)
+
+type fimg = { span : int * int; segs : (int * int * bool) list; mutable refs : int }
+
+let fixed_images : (int, fimg) Hashtbl.t = Hashtbl.create 4
+
+let leave_fixed p =
+  List.iter
+    (fun ino ->
+      match Hashtbl.find_opt fixed_images ino with
+      | Some f ->
+          f.refs <- f.refs - 1;
+          if f.refs <= 0 then begin
+            Hashtbl.remove fixed_images ino;
+            let s, e = f.span in
+            Mem.release s (e - s)
+          end
+      | None -> ())
+    p.fixed;
+  p.fixed <- []
+
+let drop_space p =
+  (match p.hvm with
+  | Some h when h.owner = p.pid -> List.iter (fun (c, l) -> Mem.release c l) h.chunks
+  | _ -> ());
+  p.hvm <- None;
+  (match p.owned_space with
+  | Some (pgd, priv, len) -> Guest.space_free pgd; Mem.release priv len
+  | None -> ());
+  p.owned_space <- None;
+  p.space <- 0;
+  p.gspace <- None
+
+let in_resv h a = List.exists (fun (s, l) -> a >= s && a < s + l) h.resv
+
+let hvm_frame h =
+  match h.spare with
+  | f :: r -> h.spare <- r; Guest.raw_memset f 0 Mem.page; f
+  | [] ->
+      if h.cur >= h.cur_end then begin
+        match Mem.alloc ~align:0x200000 0x200000 with
+        | None -> raise Guest.Fault (* out of guest memory *)
+        | Some c -> h.chunks <- (c, 0x200000) :: h.chunks; h.cur <- c; h.cur_end <- c + 0x200000
+      end;
+      let f = h.cur in
+      h.cur <- h.cur + Mem.page;
+      f
+
+(* the frame behind high address [va] of [p], mapping one if reserved *)
+let hvm_page p va =
+  match p.hvm with
+  | None -> raise Guest.Fault
+  | Some h -> (
+      let pg = va land lnot 0xfff in
+      match Hashtbl.find_opt h.pages pg with
+      | Some f -> f
+      | None ->
+          let clo, chi = h.cow in
+          let cow = pg >= clo && pg < chi in
+          if not (cow || in_resv h pg) then raise Guest.Fault;
+          let f = hvm_frame h in
+          if cow then Guest.raw_memmove f pg Mem.page;
+          if not (Guest.space_map p.space pg f) then raise Guest.Fault;
+          Hashtbl.replace h.pages pg f;
+          f)
+
+(* drop the frames of [a, a+len): they read back as zero *)
+let hvm_release h space a len =
+  let e = a + len in
+  let drop pg f = Guest.space_unmap space pg; h.spare <- f :: h.spare in
+  if len / Mem.page < Hashtbl.length h.pages then begin
+    let pg = ref (a land lnot 0xfff) in
+    while !pg < e do
+      (match Hashtbl.find_opt h.pages !pg with Some f -> drop !pg f; Hashtbl.remove h.pages !pg | None -> ());
+      pg := !pg + Mem.page
+    done
+  end
+  else begin
+    let gone = Hashtbl.fold (fun pg f acc -> if pg >= a && pg < e then (pg, f) :: acc else acc) h.pages [] in
+    List.iter (fun (pg, f) -> drop pg f; Hashtbl.remove h.pages pg) gone
+  end
+
+let resv_remove h a len =
+  let e = a + len in
+  h.resv <-
+    List.concat_map
+      (fun (s, n) ->
+        let se = s + n in
+        if se <= a || s >= e then [ (s, n) ]
+        else (if s < a then [ (s, a - s) ] else []) @ if se > e then [ (e, se - e) ] else [])
+      h.resv
+
+let ensure_hvm p =
+  match p.hvm with
+  | Some h -> h
+  | None ->
+      if p.space = 0 then begin
+        let pgd = Guest.space_new 0 0 0 in
+        if pgd = 0 then raise Guest.Fault;
+        p.space <- pgd;
+        p.owned_space <- Some (pgd, 0, 0)
+      end;
+      let h = { resv = []; pages = Hashtbl.create 1024; chunks = []; cur = 0; cur_end = 0; spare = [];
+                next_va = Guest.high_base; owner = p.pid; cow = (0, 0) } in
+      p.hvm <- Some h;
+      let lo, hi, delta = match p.gspace with Some g -> (g.lo, g.hi, g.delta) | None -> (0, 0, 0) in
+      p.gspace <- Some { Guest.lo; hi; delta; page = hvm_page p; cow_lo = 0; cow_hi = 0 };
+      h
+
+(* A fork child (clone without CLONE_VM): guest memory read-only in its page
+   table, copied page by page on write, so that what it does before execve
+   (musl's fork-child bookkeeping, pre_exec hooks) never reaches the
+   parent, whose other threads keep running. *)
+let make_cow_child p =
+  let clo = Mem.lo and chi = !Mem.hi in
+  let pgd = Guest.space_new_ro 0 0 0 clo chi in
+  if pgd = 0 then false
+  else begin
+    p.space <- pgd;
+    p.owned_space <- Some (pgd, 0, 0);
+    let h = { resv = []; pages = Hashtbl.create 64; chunks = []; cur = 0; cur_end = 0; spare = [];
+              next_va = Guest.high_base; owner = p.pid; cow = (clo, chi) } in
+    p.hvm <- Some h;
+    p.gspace <- Some { Guest.lo = 0; hi = 0; delta = 0; page = hvm_page p; cow_lo = clo; cow_hi = chi };
+    true
+  end
+
+(* Decide where process [p]'s new fixed image goes (Elf.claim). *)
+let claim_fixed p ~ino segs =
+  let lo = List.fold_left (fun a (s, _, _) -> min a s) max_int segs in
+  let hi = List.fold_left (fun a (s, l, _) -> max a (s + l)) 0 segs in
+  match Hashtbl.find_opt fixed_images ino with
+  | Some f when f.segs = segs -> (
+      let rw = List.filter (fun (_, _, w) -> w) segs in
+      let wlo = List.fold_left (fun a (s, _, _) -> min a s) max_int rw in
+      let whi = List.fold_left (fun a (s, l, _) -> max a (s + l)) 0 rw in
+      if rw = [] then (f.refs <- f.refs + 1; p.fixed <- ino :: p.fixed; `Shared None)
+      else
+        let len = whi - wlo in
+        match Mem.alloc len with
+        | None -> raise (Elf.Bad "out of memory for a second instance's writable segments")
+        | Some priv ->
+            let pgd = Guest.space_new wlo whi priv in
+            if pgd = 0 then (Mem.release priv len; raise (Elf.Bad "out of memory for a page table"));
+            (* edge pages may hold read-only bytes of neighbouring segments *)
+            Guest.raw_memmove priv wlo Mem.page;
+            Guest.raw_memmove (priv + len - Mem.page) (whi - Mem.page) Mem.page;
+            f.refs <- f.refs + 1;
+            p.fixed <- ino :: p.fixed;
+            p.space <- pgd;
+            p.gspace <- Some { Guest.lo = wlo; hi = whi; delta = priv - wlo; page = (fun a -> hvm_page p a); cow_lo = 0; cow_hi = 0 };
+            p.owned_space <- Some (pgd, priv, len);
+            Log.info (fun m -> m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x" p.pid (len lsr 20) priv wlo whi);
+            `Shared p.gspace)
+  | _ ->
+      let busy =
+        Hashtbl.fold (fun _ f acc -> acc || (let s, e = f.span in s < hi && lo < e)) fixed_images false
+        || not (Mem.is_free lo (hi - lo))
+      in
+      if busy then begin
+        (* another program sits at these addresses: map the whole image
+           privately, and hold the free holes of its span so that this
+           process's own allocations never land under its private window *)
+        let len = hi - lo in
+        match Mem.alloc len with
+        | None -> raise (Elf.Bad "out of memory for a private image")
+        | Some priv ->
+            let pgd = Guest.space_new lo hi priv in
+            if pgd = 0 then (Mem.release priv len; raise (Elf.Bad "out of memory for a page table"));
+            List.iter (fun (a, l) -> add_map p a l) (Mem.reserve_free_in lo hi);
+            p.space <- pgd;
+            p.gspace <- Some { Guest.lo; hi; delta = priv - lo; page = (fun a -> hvm_page p a); cow_lo = 0; cow_hi = 0 };
+            p.owned_space <- Some (pgd, priv, len);
+            Log.info (fun m -> m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x" p.pid lo hi (len lsr 20) priv);
+            `Private p.gspace
+      end
+      else begin
+        ignore (Mem.reserve_at lo (hi - lo));
+        Hashtbl.replace fixed_images ino { span = (lo, hi); segs; refs = 1 };
+        p.fixed <- ino :: p.fixed;
+        `Fresh
+      end
+
 (* ---------------- process lifecycle ---------------- *)
 
 let futexes : (int, (thread * unit Lwt.u) list) Hashtbl.t = Hashtbl.create 64
 
 let futex_wake addr n =
+  let addr = Guest.tr addr in
   match Hashtbl.find_opt futexes addr with
   | None -> 0
   | Some ws ->
@@ -611,6 +821,8 @@ let proc_exit p status =
     Hashtbl.iter (fun _ f -> obj_close f.obj) p.fds;
     Hashtbl.reset p.fds;
     release_all p;
+    leave_fixed p;
+    drop_space p;
     release_vfork p;
     (* reparent children to init *)
     Hashtbl.iter (fun _ c -> if c.ppid = p.pid then c.ppid <- !init_pid) procs;
@@ -642,6 +854,12 @@ let new_proc ?(parent : proc option) () =
       umask = 0o022;
       pgid = (match parent with Some q -> q.pgid | None -> pid);
       sigact = Hashtbl.create 8;
+      fixed = [];
+      (* a vfork/fork child runs in its parent's memory until it execs *)
+      space = (match parent with Some q -> q.space | None -> 0);
+      gspace = (match parent with Some q -> q.gspace | None -> None);
+      owned_space = None;
+      hvm = (match parent with Some q -> q.hvm | None -> None);
     }
   in
   Hashtbl.replace procs pid p;
@@ -761,9 +979,14 @@ let rec do_execve th path argv env : int Lwt.t =
                    new image's maps are its own *)
                 let old_maps = p.maps in
                 p.maps <- [];
-                let* img = Elf.load ~resolve:(fun s -> Vfs.lookup ~cwd:"/" s) node in
+                leave_fixed p;
+                drop_space p;
+                (* from here on the process lives in its new image *)
+                Guest.with_space None @@ fun () ->
+                let* img = Elf.load ~claim:(claim_fixed p) ~resolve:(fun s -> Vfs.lookup ~cwd:"/" s) node in
                 List.iter (fun (a, l) -> add_map p a l) img.maps;
-                p.fmaps <- img.maps;
+                (* file-backed: MADV_DONTNEED must not zero these *)
+                p.fmaps <- img.maps @ List.map (fun (a, l, _) -> (a, l)) img.fixed;
                 let sp, (sb, sl) = Elf.setup_stack img ~argv ~envp:env ~execfn:full in
                 add_map p sb sl;
                 ignore old_maps;
@@ -828,8 +1051,9 @@ let do_clone th flags newsp ptid tls ctid =
     (* Without CLONE_VM the child would need its own copy of memory; we run it
        vfork-style and save/restore the parent's stack page range so that the
        child's writes to the shared stack do not corrupt the parent. *)
+    let cow = flags land clone_vm = 0 && parent.space = 0 && parent.hvm = None && make_cow_child p in
     let saved =
-      if flags land clone_vm = 0 then begin
+      if flags land clone_vm = 0 && not cow then begin
         let sp = Guest.get th.ctx Guest.r_sp in
         let stack = List.find_opt (fun (s, n) -> sp >= s && sp < s + n) parent.maps in
         match stack with
@@ -1048,7 +1272,10 @@ let syscall th nr : int Lwt.t =
   | 64 (* write *) -> (
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
-      | Some f -> obj_write th f.obj (Guest.peek (a 1) (a 2)))
+      | Some f ->
+          let data = Guest.peek (a 1) (a 2) in
+          if !trace && a 0 = 2 then Log.info (fun m -> m "[%d] stderr: %S" p.pid (String.sub data 0 (min 400 (String.length data))));
+          obj_write th f.obj data)
   | 65 | 66 (* readv / writev *) -> (
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
@@ -1060,7 +1287,14 @@ let syscall th nr : int Lwt.t =
               let base = Guest.get_u64 (iov + (16 * i)) and len = Guest.get_u64 (iov + (16 * i) + 8) in
               if len = 0 then go (i + 1) acc
               else
-                let* r = if nr = 65 then obj_read th f.obj base len else obj_write th f.obj (Guest.peek base len) in
+                let* r =
+                  if nr = 65 then obj_read th f.obj base len
+                  else begin
+                    let data = Guest.peek base len in
+                    if !trace && a 0 = 2 then Log.info (fun m -> m "[%d] stderr: %S" p.pid (String.sub data 0 (min 400 len)));
+                    obj_write th f.obj data
+                  end
+                in
                 if r < 0 then ret (if acc > 0 then acc else r)
                 else if r < len then ret (acc + r)
                 else go (i + 1) (acc + r)
@@ -1432,6 +1666,32 @@ let syscall th nr : int Lwt.t =
       else
         let len' = Mem.round_up len in
         let fixed = flags land 0x10 <> 0 || flags land 0x100000 <> 0 in
+        let anon = flags land 0x20 <> 0 in
+        let prot = a 2 in
+        let high_ok = anon && flags land 3 <> 1 in
+        if high_ok && fixed && addr >= Guest.high_base then begin
+          (* (re)map inside a high reservation: fresh zero pages *)
+          let h = ensure_hvm p in
+          hvm_release h p.space addr len';
+          if not (in_resv h addr && in_resv h (addr + len' - 1)) then h.resv <- (addr, len') :: h.resv;
+          ret addr
+        end
+        (* a hint inside an existing mapping is not honoured (Linux picks
+           another address; V8 relies on it to keep its trusted space out
+           of its sandbox) *)
+        else if high_ok && (not fixed) && (len' >= 0x4000_0000 || (prot = 0 && len' >= 0x400_0000)) then begin
+          (* a big reservation: high, demand-paged virtual memory *)
+          let h = ensure_hvm p in
+          let va = (h.next_va + 0x1f_ffff) land lnot 0x1f_ffff in
+          if va + len' > Guest.high_top then ret (-enomem)
+          else begin
+            h.next_va <- va + len';
+            h.resv <- (va, len') :: h.resv;
+            if !trace then Log.info (fun m -> m "[%d] high reservation %#x-%#x" p.pid va (va + len'));
+            ret va
+          end
+        end
+        else
         let shared_file =
           if flags land 3 = 1 && flags land 0x20 = 0 && fd >= 0 then
             match get_fd p fd with Some { obj = { k = Reg n; _ }; _ } -> Some n | _ -> None
@@ -1465,6 +1725,15 @@ let syscall th nr : int Lwt.t =
                   p.fmaps <- (m, len') :: p.fmaps;
                   Vfs.pread_guest n off m len >|= fun _ -> Guest.sync_icache (); m
               | _ -> ret m))
+  | 215 (* munmap *) when a 0 >= Guest.high_base -> (
+      match p.hvm with
+      | Some h -> let l = Mem.round_up (a 1) in hvm_release h p.space (a 0) l; resv_remove h (a 0) l; ret 0
+      | None -> ret (-einval))
+  | 233 (* madvise *) when a 0 >= Guest.high_base -> (
+      match (p.hvm, a 2) with
+      | Some h, (4 | 8 | 9) (* DONTNEED, FREE, REMOVE *) -> hvm_release h p.space (a 0) (Mem.round_up (a 1)); ret 0
+      | _ -> ret 0)
+  | 216 (* mremap *) when a 0 >= Guest.high_base -> ret (-enomem)
   | 215 (* munmap *) ->
       let a0 = Mem.round_down (a 0) in
       let is_shared = Hashtbl.fold (fun _ l acc -> acc || List.exists (fun (_, fl, ad) -> a0 >= ad && a0 < ad + fl) l) shared_maps false in
@@ -1643,6 +1912,7 @@ let syscall th nr : int Lwt.t =
               | Some t -> if op = 9 then (if a 1 land 256 <> 0 then mono_ns () + (t - int_of_float (real_s () *. 1e9)) else t) else mono_ns () + t
             in
             let w, u = Lwt.wait () in
+            let uaddr = Guest.tr uaddr (* key futexes by physical address *) in
             Hashtbl.replace futexes uaddr ((th, u) :: Option.value ~default:[] (Hashtbl.find_opt futexes uaddr));
             let intr, intr_u = Lwt.wait () in
             th.interrupt <- Some (fun () -> Lwt.wakeup_later intr_u ());
@@ -1827,9 +2097,11 @@ let rec run th : unit Lwt.t =
   let rec loop n =
     if not th.alive then Lwt.return_unit
     else if n = 0 then Lwt.pause () >>= fun () -> run th
-    else begin
+    else Guest.with_space th.proc.gspace (fun () -> step n)
+  and step n =
+    begin
       if th.pending <> [] then deliver_pending th;
-      Guest.enter th.ctx;
+      Guest.enter_space th.ctx th.proc.space;
       let esr = Guest.get th.ctx Guest.r_esr in
       let ec = (esr lsr 26) land 0x3f in
       if ec = 0x15 then begin
@@ -1853,8 +2125,19 @@ let rec run th : unit Lwt.t =
             if !trace then Log.info (fun m -> m "[%d/%d] blocks in sys %d(%#x, %#x, %#x)" th.proc.pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2));
             p >>= fun r -> finish r; run th
       end
-      else begin
+      else
         let far = Guest.get th.ctx Guest.r_far in
+        let populated =
+          (ec = 0x20 || ec = 0x21 || ec = 0x24 || ec = 0x25)
+          && (far >= Guest.high_base
+              || match th.proc.hvm with Some { cow = (clo, chi); _ } -> far >= clo && far < chi | None -> false)
+          && (match th.proc.hvm with
+             | Some h when not (Hashtbl.mem h.pages (far land lnot 0xfff)) ->
+                 (try ignore (hvm_page th.proc far); true with Guest.Fault -> false)
+             | _ -> false)
+        in
+        if populated then loop (n - 1)
+        else begin
         let signo, code =
           match ec with
           | 0x00 | 0x0e | 0x18 | 0x19 | 0x1c | 0x1d -> (4, 1) (* SIGILL: undefined, sysreg, SVE, FPAC, SME *)

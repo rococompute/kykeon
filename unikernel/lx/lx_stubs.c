@@ -293,6 +293,179 @@ value lx_enter(value c)
     return Val_unit;
 }
 
+/* ---- per-process address spaces ---------------------------------------
+ *
+ * Every process normally runs on solo5's identity map.  A second instance
+ * of a fixed-address (ET_EXEC) program needs its own copy of the image's
+ * writable segments at the same virtual addresses, so it gets a private
+ * page table: identical to solo5's (4 KiB granule, 2 MiB blocks, MMIO at
+ * 4 GiB) except that [lo, hi) maps to private frames at [priv, ...).  The
+ * table is active only while that process's guest code runs; the
+ * personality itself always runs on solo5's table and translates the
+ * process's pointers explicitly (Guest.tr). */
+
+#define PG_AF (1UL << 10)
+#define PG_SH (3UL << 8)
+#define PG_RO (1UL << 7)
+#define PG_PXN (1UL << 53)
+#define PG_UXN (1UL << 54)
+#define PG_NORMAL (4UL << 2)
+#define PG_DEVICE (1UL << 2)
+#define PG_TABLE 3UL
+#define PG_PAGE 3UL
+#define PG_BLOCK 1UL
+#define PG_ADDR_MASK 0x0000fffffffff000UL
+
+static uint64_t *pgt_page(void)
+{
+    void *p = NULL;
+    if (posix_memalign(&p, 4096, 4096) != 0)
+        return NULL;
+    memset(p, 0, 4096);
+    return p;
+}
+
+static uint64_t lx_default_ttbr;
+
+static void ttbr0_switch(uint64_t t)
+{
+    __asm__ __volatile__("dsb ishst\n msr ttbr0_el1, %0\n isb\n tlbi vmalle1\n dsb ish\n isb"
+                         ::"r"(t) : "memory");
+}
+
+/* lx_space_new lo hi priv rlo rhi: a page table remapping [lo, hi)
+ * (page-aligned) onto [priv, priv + hi - lo), with [rlo, rhi) mapped
+ * read-only (a fork child's copy-on-write view); 0 if out of memory. */
+value lx_space_new_native(value vlo, value vhi, value vpriv, value vrlo, value vrhi)
+{
+    uint64_t lo = Long_val(vlo), hi = Long_val(vhi), priv = Long_val(vpriv);
+    uint64_t rlo = Long_val(vrlo), rhi = Long_val(vrhi);
+    const uint64_t page_exec = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
+    const uint64_t page_ro = PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN | PG_PXN | PG_RO;
+    const uint64_t block_exec = PG_BLOCK | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
+    uint64_t *pgd = pgt_page(), *pud = pgt_page();
+    if (!pgd || !pud)
+        return Val_long(0);
+    pgd[0] = (uint64_t)pud | PG_TABLE;
+    for (uint64_t gb = 0; gb < 4; gb++) {
+        uint64_t *pmd = pgt_page();
+        if (!pmd)
+            return Val_long(0);
+        pud[gb] = (uint64_t)pmd | PG_TABLE;
+        for (uint64_t i = 0; i < 512; i++) {
+            uint64_t base = (gb << 30) | (i << 21), bend = base + (1UL << 21);
+            int first = base == 0, remap = base < hi && bend > lo;
+            int ro_all = base >= rlo && bend <= rhi, ro_some = base < rhi && bend > rlo;
+            if (!first && !remap && (ro_all || !ro_some)) {
+                pmd[i] = base | block_exec | (ro_all ? PG_RO : 0);
+                continue;
+            }
+            uint64_t *pte = pgt_page();
+            if (!pte)
+                return Val_long(0);
+            pmd[i] = (uint64_t)pte | PG_TABLE;
+            for (uint64_t j = 0; j < 512; j++) {
+                uint64_t va = base | (j << 12);
+                if (first && va < 0x10000)
+                    pte[j] = 0; /* zero page and solo5's page tables */
+                else if (first && va < 0x100000)
+                    pte[j] = va | page_ro; /* hvt boot info / cmdline */
+                else if (va >= lo && va < hi)
+                    pte[j] = (va - lo + priv) | page_exec;
+                else
+                    pte[j] = va | page_exec | (va >= rlo && va < rhi ? PG_RO : 0);
+            }
+        }
+    }
+    pud[4] = 0x100000000UL | PG_BLOCK | PG_AF | PG_SH | PG_DEVICE | PG_PXN | PG_UXN;
+    __asm__ __volatile__("dsb ishst" ::: "memory");
+    return Val_long((uint64_t)pgd);
+}
+
+static void pgt_free_level(uint64_t *t, int level)
+{
+    if (level < 3)
+        for (int i = 0; i < 512; i++)
+            if ((t[i] & 3) == PG_TABLE)
+                pgt_free_level((uint64_t *)(t[i] & PG_ADDR_MASK), level + 1);
+    free(t);
+}
+
+value lx_space_new(value *argv, int argn)
+{
+    (void)argn;
+    return lx_space_new_native(argv[0], argv[1], argv[2], argv[3], argv[4]);
+}
+
+value lx_space_free(value vpgd)
+{
+    uint64_t *pgd = (uint64_t *)(uintptr_t)Long_val(vpgd);
+    if (pgd)
+        pgt_free_level(pgd, 0);
+    return Val_unit;
+}
+
+/* The PTE slot for [va] (VA_BITS = 40: levels 0-3), allocating tables. */
+static uint64_t *pgt_slot(uint64_t *pgd, uint64_t va, int alloc)
+{
+    uint64_t *t = pgd;
+    for (int level = 0; level < 3; level++) {
+        int idx = (va >> (39 - 9 * level)) & 511;
+        if ((t[idx] & 3) != PG_TABLE) {
+            if (!alloc)
+                return NULL;
+            uint64_t *n = pgt_page();
+            if (!n)
+                return NULL;
+            if ((t[idx] & 3) == PG_BLOCK) {
+                /* split a block into the next level's entries, same attributes */
+                uint64_t blk = t[idx], size = 1UL << (39 - 9 * (level + 1));
+                uint64_t attrs = blk & ~PG_ADDR_MASK & ~3UL, base = blk & PG_ADDR_MASK;
+                uint64_t type = level + 1 == 3 ? PG_PAGE : PG_BLOCK;
+                for (int k = 0; k < 512; k++)
+                    n[k] = (base + k * size) | attrs | type;
+            }
+            t[idx] = (uint64_t)n | PG_TABLE;
+        }
+        t = (uint64_t *)(t[idx] & PG_ADDR_MASK);
+    }
+    return &t[(va >> 12) & 511];
+}
+
+/* Demand-paged high memory: map the page at [va] to frame [pa]. */
+value lx_space_map(value vpgd, value va, value pa)
+{
+    uint64_t *slot = pgt_slot((uint64_t *)(uintptr_t)Long_val(vpgd), Long_val(va), 1);
+    if (!slot)
+        return Val_false;
+    *slot = ((uint64_t)Long_val(pa) & PG_ADDR_MASK) | PG_PAGE | PG_AF | PG_SH | PG_NORMAL | PG_UXN;
+    __asm__ __volatile__("dsb ishst" ::: "memory");
+    return Val_true;
+}
+
+value lx_space_unmap(value vpgd, value va)
+{
+    uint64_t *slot = pgt_slot((uint64_t *)(uintptr_t)Long_val(vpgd), Long_val(va), 0);
+    if (slot)
+        *slot = 0;
+    return Val_unit;
+}
+
+/* Run the guest on page table [ttbr] (0: solo5's identity map). */
+value lx_enter_space(value c, value vttbr)
+{
+    uint64_t t = Long_val(vttbr);
+    lx_install();
+    if (!lx_default_ttbr)
+        __asm__ __volatile__("mrs %0, ttbr0_el1" : "=r"(lx_default_ttbr));
+    if (t)
+        ttbr0_switch(t);
+    lx_enter_asm(CTX(c));
+    if (t)
+        ttbr0_switch(lx_default_ttbr);
+    return Val_unit;
+}
+
 /* ---- guest memory ----------------------------------------------------- */
 
 #define ADDR(v) ((uint8_t *)(uintptr_t)Long_val(v))

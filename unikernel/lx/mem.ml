@@ -27,7 +27,7 @@ let init () =
 
 let total_free () = List.fold_left (fun a r -> a + r.len) 0 !free
 
-let zero r = if r.dirty then Guest.memset r.start 0 r.len
+let zero r = if r.dirty then Guest.raw_memset r.start 0 r.len (* physical *)
 
 (* Insert [start,len) back, coalescing with neighbours. *)
 let release start len =
@@ -93,3 +93,20 @@ let alloc ?(align = page) len =
 
 let is_free start len =
   List.exists (fun r -> r.start <= start && start + len <= r.start + r.len) !free
+
+(* Take every free piece of [start, stop) (no zeroing); returns the pieces. *)
+let reserve_free_in start stop =
+  let got = ref [] and out = ref [] in
+  List.iter
+    (fun r ->
+      let rs = r.start and re = r.start + r.len in
+      if re <= start || rs >= stop then out := r :: !out
+      else begin
+        if rs < start then out := { r with len = start - rs } :: !out;
+        if re > stop then out := { r with start = stop; len = re - stop } :: !out;
+        let s = max rs start and e = min re stop in
+        got := (s, e - s) :: !got
+      end)
+    !free;
+  free := List.sort (fun a b -> compare a.start b.start) !out;
+  !got

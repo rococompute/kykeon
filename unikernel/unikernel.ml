@@ -30,12 +30,15 @@ let broker =
 let trace = Mirage_runtime.register_arg Arg.(value & flag & info [ "trace" ] ~doc:"Log every system call.")
 let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeout" ] ~doc:"Stop after N seconds (0: never).")
 
-(* split a command line, honouring single and double quotes *)
+(* split a command line like sh: single and double quotes, and backslash
+   escapes outside single quotes (so 'it'\''s' works) *)
 let words s =
-  let out = ref [] and b = Buffer.create 32 and have = ref false and q = ref None in
+  let out = ref [] and b = Buffer.create 32 and have = ref false and q = ref None and esc = ref false in
   String.iter
     (fun c ->
       match (!q, c) with
+      | _, c when !esc -> Buffer.add_char b c; have := true; esc := false
+      | (None | Some '"'), '\\' -> esc := true; have := true
       | None, (' ' | '\t') -> if !have then (out := Buffer.contents b :: !out; Buffer.clear b; have := false)
       | None, ('\'' | '"') -> q := Some c; have := true
       | Some q', c when c = q' -> q := None

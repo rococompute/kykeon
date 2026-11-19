@@ -72,6 +72,10 @@ sandbox_mode = "danger-full-access"
 approval_policy = "never"
 check_for_update_on_startup = false
 
+# no PTY sessions for commands: they run as plain /bin/sh -c in the unikernel
+[features]
+unified_exec = false
+
 [model_providers.mirage]
 name = "mirage-agents broker"
 base_url = "$base/chatgpt/codex"
@@ -83,6 +87,9 @@ requires_openai_auth = false
 trust_level = "trusted"
 EOF
     files="$bin=/usr/bin/codex"
+    # codex runs tool calls through this helper (shipped beside codex)
+    cmh=$here/payloads/dl/code-mode-host/codex-code-mode-host-aarch64-unknown-linux-musl
+    [ -f "$cmh" ] && files="$files $cmh=/usr/bin/codex-code-mode-host"
     cmd="codex --no-daemon"
     ;;
   claude)
