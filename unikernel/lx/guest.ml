@@ -4,6 +4,10 @@
 
 type ctx = int
 
+exception Fault
+let () = Callback.register_exception "lx_fault" Fault
+external set_bounds : int -> int -> unit = "lx_set_bounds" [@@noalloc]
+
 external ctx_new : unit -> ctx = "lx_ctx_new"
 external ctx_copy : ctx -> ctx = "lx_ctx_copy"
 external ctx_free : ctx -> unit = "lx_ctx_free"
@@ -12,16 +16,16 @@ external set : ctx -> int -> int -> unit = "lx_ctx_set" [@@noalloc]
 external enter : ctx -> unit = "lx_enter"
 
 external peek : int -> int -> string = "lx_peek"
-external poke_sub : int -> bytes -> int -> int -> unit = "lx_poke" [@@noalloc]
-external memset : int -> int -> int -> unit = "lx_memset" [@@noalloc]
+external poke_sub : int -> bytes -> int -> int -> unit = "lx_poke"
+external memset : int -> int -> int -> unit = "lx_memset"
 external memmove : int -> int -> int -> unit = "lx_memmove" [@@noalloc]
-external strlen : int -> int -> int = "lx_strlen" [@@noalloc]
-external get_u64 : int -> int = "lx_get_u64" [@@noalloc]
-external set_u64 : int -> int -> unit = "lx_set_u64" [@@noalloc]
-external get_u32 : int -> int = "lx_get_u32" [@@noalloc]
-external set_u32 : int -> int -> unit = "lx_set_u32" [@@noalloc]
-external poke_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_poke_ba" [@@noalloc]
-external peek_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_peek_ba" [@@noalloc]
+external strlen : int -> int -> int = "lx_strlen"
+external get_u64 : int -> int = "lx_get_u64"
+external set_u64 : int -> int -> unit = "lx_set_u64"
+external get_u32 : int -> int = "lx_get_u32"
+external set_u32 : int -> int -> unit = "lx_set_u32"
+external poke_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_poke_ba"
+external peek_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_peek_ba"
 external sync_icache : unit -> unit = "lx_sync_icache" [@@noalloc]
 external image_bounds : unit -> int * int = "lx_image_bounds"
 external console_write_sub : bytes -> int -> int -> unit = "lx_console_write" [@@noalloc]

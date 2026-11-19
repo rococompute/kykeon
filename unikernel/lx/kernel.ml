@@ -96,6 +96,8 @@ and thread = {
   mutable clear_tid : int;
   mutable alive : bool;
   mutable sigmask : int;
+  mutable altstack : int * int * int; (* ss_sp, ss_flags, ss_size *)
+  mutable pending : int list; (* asynchronous signals to deliver *)
 }
 
 let procs : (int, proc) Hashtbl.t = Hashtbl.create 16
@@ -522,7 +524,7 @@ let new_proc ?(parent : proc option) () =
 
 let new_thread ?tid p ctx =
   let tid = match tid with Some t -> t | None -> incr next_pid; !next_pid in
-  let th = { tid; proc = p; ctx; clear_tid = 0; alive = true; sigmask = 0 } in
+  let th = { tid; proc = p; ctx; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = [] } in
   p.threads <- th :: p.threads;
   th
 
@@ -581,7 +583,7 @@ let run_builtin p name argv env =
         in
         go ()
   in
-  let dummy = { tid = 0; proc = p; ctx = 0; clear_tid = 0; alive = true; sigmask = 0 } in
+  let dummy = { tid = 0; proc = p; ctx = 0; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = [] } in
   let io_write fd s =
     match get_fd p fd with
     | None -> Lwt.return_unit
@@ -738,6 +740,111 @@ let epoll_collect p h evaddr maxev =
     h;
   !n
 
+
+(* ---------------- signals ----------------
+
+   Synchronous signals (SIGILL from an undefined instruction, SIGSEGV from a
+   data abort, ...) and queued asynchronous ones are delivered the Linux/arm64
+   way: an rt_sigframe (siginfo + ucontext with the general and FP/SIMD
+   registers) is built on the guest stack, or on its sigaltstack with
+   SA_ONSTACK, and the thread resumes in the handler with lr = sa_restorer.
+   rt_sigreturn restores the frame.  OpenSSL-style CPU probing (execute an
+   instruction, catch SIGILL, siglongjmp) and Rust's stack-overflow handler
+   depend on this. *)
+
+let sa_onstack = 0x08000000 and sa_restorer = 0x04000000 and sa_nodefer = 0x40000000
+and sa_resethand = 0x80000000
+
+let sigaction p signo =
+  match Hashtbl.find_opt p.sigact signo with
+  | None -> (0, 0, 0, 0)
+  | Some s ->
+      let g o = Int64.to_int (String.get_int64_le s o) in
+      (g 0, g 8, g 16, g 24)
+
+let uc_off = 128 (* ucontext within the frame *)
+let mc_off = uc_off + 176 (* sigcontext within the frame *)
+let fp_off = mc_off + 288 (* fpsimd_context *)
+let frame_size = 1184
+
+(* Returns false when the signal has no handler (caller applies the default). *)
+let deliver th signo ~code ~addr =
+  let p = th.proc in
+  let handler, flags, restorer, mask = sigaction p signo in
+  if handler = 0 || handler = 1 then false
+  else begin
+    let r i = Guest.get th.ctx i in
+    let ss_sp, ss_flags, ss_size = th.altstack in
+    let sp = r Guest.r_sp in
+    let on_alt = ss_flags land 2 = 0 && ss_size > 0 && sp >= ss_sp && sp < ss_sp + ss_size in
+    let top =
+      if flags land sa_onstack <> 0 && ss_flags land 2 = 0 && ss_size > 0 && not on_alt then ss_sp + ss_size
+      else sp
+    in
+    let f = (top - frame_size) land lnot 15 in
+    Guest.memset f 0 frame_size;
+    (* siginfo *)
+    Guest.set_u32 f signo;
+    Guest.set_u32 (f + 8) code;
+    Guest.set_u64 (f + 16) addr;
+    (* ucontext *)
+    Guest.set_u64 (f + uc_off + 16) ss_sp;
+    Guest.set_u32 (f + uc_off + 24) (if on_alt then 1 else ss_flags);
+    Guest.set_u64 (f + uc_off + 32) ss_size;
+    Guest.set_u64 (f + uc_off + 40) th.sigmask;
+    (* sigcontext *)
+    Guest.set_u64 (f + mc_off) addr;
+    for i = 0 to 30 do Guest.set_u64 (f + mc_off + 8 + (8 * i)) (r i) done;
+    Guest.set_u64 (f + mc_off + 256) sp;
+    Guest.set_u64 (f + mc_off + 264) (r Guest.r_pc);
+    Guest.set_u64 (f + mc_off + 272) (r Guest.r_pstate);
+    (* fpsimd_context: magic, size, fpsr, fpcr, v0..v31 *)
+    Guest.set_u32 (f + fp_off) 0x46508001;
+    Guest.set_u32 (f + fp_off + 4) 528;
+    Guest.set_u32 (f + fp_off + 8) (r 36);
+    Guest.set_u32 (f + fp_off + 12) (r 35);
+    Guest.memmove (f + fp_off + 16) (th.ctx + 320) 512;
+    (* frame record for unwinders *)
+    let fr = f + frame_size - 16 in
+    Guest.set_u64 fr (r 29);
+    Guest.set_u64 (fr + 8) (r Guest.r_pc);
+    th.sigmask <- th.sigmask lor mask lor (if flags land sa_nodefer = 0 then 1 lsl (signo - 1) else 0);
+    if flags land sa_resethand <> 0 then Hashtbl.remove p.sigact signo;
+    Guest.set th.ctx 0 signo;
+    Guest.set th.ctx 1 f;
+    Guest.set th.ctx 2 (f + uc_off);
+    Guest.set th.ctx 29 fr;
+    Guest.set th.ctx 30 (if flags land sa_restorer <> 0 then restorer else 0);
+    Guest.set th.ctx Guest.r_sp f;
+    Guest.set th.ctx Guest.r_pc handler;
+    true
+  end
+
+let sigreturn th =
+  let f = Guest.get th.ctx Guest.r_sp in
+  for i = 0 to 30 do Guest.set th.ctx i (Guest.get_u64 (f + mc_off + 8 + (8 * i))) done;
+  Guest.set th.ctx Guest.r_sp (Guest.get_u64 (f + mc_off + 256));
+  Guest.set th.ctx Guest.r_pc (Guest.get_u64 (f + mc_off + 264));
+  Guest.set th.ctx Guest.r_pstate ((Guest.get_u64 (f + mc_off + 272) land 0xf0000000) lor 0x3c4);
+  if Guest.get_u32 (f + fp_off) = 0x46508001 then begin
+    Guest.set th.ctx 36 (Guest.get_u32 (f + fp_off + 8));
+    Guest.set th.ctx 35 (Guest.get_u32 (f + fp_off + 12));
+    Guest.memmove (th.ctx + 320) (f + fp_off + 16) 512
+  end;
+  th.sigmask <- Guest.get_u64 (f + uc_off + 40)
+
+(* Deliver one pending, unmasked asynchronous signal, if any. *)
+let deliver_pending th =
+  match List.find_opt (fun s -> th.sigmask land (1 lsl (s - 1)) = 0 || s = 9) th.pending with
+  | None -> ()
+  | Some s ->
+      th.pending <- List.filter (( <> ) s) th.pending;
+      if not (deliver th s ~code:(-6) ~addr:0) then begin
+        let handler, _, _, _ = sigaction th.proc s in
+        (* default actions: ignore SIGCHLD/SIGWINCH/SIGURG/SIGCONT, else terminate *)
+        if handler = 0 && not (List.mem s [ 17; 28; 23; 18 ]) then proc_exit th.proc s
+      end
+
 (* ---------------- the system call table ---------------- *)
 
 let uname_buf a =
@@ -850,8 +957,9 @@ let syscall th nr : int Lwt.t =
       | Some _ -> ret (-enotdir)
       | None -> ret (-ebadf))
   | 79 | 291 (* newfstatat / statx *) -> (
-      let path = path_arg 1 and flags = a 2 in
-      let out = if nr = 79 then a 3 else a 4 in
+      let path = path_arg 1 in
+      let flags = if nr = 79 then a 3 else a 2 in
+      let out = if nr = 79 then a 2 else a 4 in
       let w = if nr = 79 then write_stat out else write_statx out in
       if path = "" && flags land 0x1000 <> 0 then
         match get_fd p (a 0) with Some f -> w (stat_of_obj f.obj); ret 0 | None -> ret (-ebadf)
@@ -1172,6 +1280,9 @@ let syscall th nr : int Lwt.t =
             match Mem.alloc nlen with
             | None -> ret (-enomem)
             | Some m -> Guest.memmove m old olen; add_map p m nlen; remove_range p old olen; ret m))
+  | 233 when a 2 = 4 (* madvise(MADV_DONTNEED): anonymous pages read back as zero *) ->
+      Guest.memset (Mem.round_down (a 0)) 0 (Mem.round_up (a 1)); ret 0
+  | 32 (* flock *) -> ret (if get_fd p (a 0) = None then -ebadf else 0)
   | 226 | 227 | 233 | 232 | 228 | 229 | 230 | 231 (* mprotect, msync, madvise, mincore, mlock... *) ->
       if nr = 226 then Guest.sync_icache ();
       ret 0
@@ -1230,10 +1341,15 @@ let syscall th nr : int Lwt.t =
         | Some q when q != p && List.mem signo [ 1; 2; 9; 15; 3; 6 ] ->
             (* no signal handlers in other processes: default action = terminate *)
             proc_exit q signo; ret 0
-        | Some _ | None ->
-            (* signals to ourselves (or unknown) are dropped; see DESIGN.md *)
-            if !trace then Log.info (fun m -> m "[%d] signal %d to %d dropped" p.pid signo pid);
-            ret 0)
+        | Some _ | None -> (
+            (* queue for a thread of ours: the named one (tgkill/tkill) or any *)
+            let target =
+              if nr = 129 then (if pid = p.pid || pid = 0 then List.nth_opt (List.rev p.threads) 0 else None)
+              else List.find_opt (fun t -> t.tid = pid) p.threads
+            in
+            match target with
+            | Some t -> t.pending <- t.pending @ [ signo ]; notify (); ret 0
+            | None -> ret (-esrch)))
   | 134 (* rt_sigaction *) ->
       let signo = a 0 in
       if a 2 <> 0 then (match Hashtbl.find_opt p.sigact signo with Some s -> Guest.poke (a 2) s | None -> Guest.memset (a 2) 0 32);
@@ -1246,11 +1362,15 @@ let syscall th nr : int Lwt.t =
         th.sigmask <- (match a 0 with 0 -> th.sigmask lor s | 1 -> th.sigmask land lnot s | _ -> s)
       end;
       ret 0
-  | 132 (* sigaltstack *) -> if a 1 <> 0 then (Guest.memset (a 1) 0 24; Guest.set_u32 (a 1 + 8) 2); ret 0
+  | 132 (* sigaltstack *) ->
+      let osp, ofl, osz = th.altstack in
+      if a 1 <> 0 then (Guest.set_u64 (a 1) osp; Guest.set_u32 (a 1 + 8) ofl; Guest.set_u32 (a 1 + 12) 0; Guest.set_u64 (a 1 + 16) osz);
+      if a 0 <> 0 then th.altstack <- (Guest.get_u64 (a 0), Guest.get_u32 (a 0 + 8), Guest.get_u64 (a 0 + 16));
+      ret 0
   | 133 (* rt_sigsuspend *) -> sleep_ns 1_000_000_000 >|= fun () -> -eintr
   | 136 (* rt_sigpending *) -> Guest.set_u64 (a 0) 0; ret 0
   | 137 (* rt_sigtimedwait *) -> (match ts_ns (a 2) with Some t -> sleep_ns t >|= fun () -> -eagain | None -> sleep_ns 1_000_000_000 >|= fun () -> -eintr)
-  | 139 (* rt_sigreturn *) -> ret (-enosys)
+  | 139 (* rt_sigreturn *) -> sigreturn th; ret min_int
   (* --- time --- *)
   | 113 (* clock_gettime *) ->
       let ns = match a 0 with 0 | 8 | 11 | 5 -> int_of_float (real_s () *. 1e9) | _ -> mono_ns () in
@@ -1353,6 +1473,7 @@ let rec run th : unit Lwt.t =
     if not th.alive then Lwt.return_unit
     else if n = 0 then Lwt.pause () >>= fun () -> run th
     else begin
+      if th.pending <> [] then deliver_pending th;
       Guest.enter th.ctx;
       let esr = Guest.get th.ctx Guest.r_esr in
       let ec = (esr lsr 26) land 0x3f in
@@ -1360,7 +1481,9 @@ let rec run th : unit Lwt.t =
         incr syscalls;
         let nr = Guest.get th.ctx 8 in
         let pc_before = Guest.get th.ctx Guest.r_pc in
-        let p = Lwt.catch (fun () -> syscall th nr) (fun e ->
+        let p = Lwt.catch (fun () -> syscall th nr) (function
+          | Guest.Fault -> Lwt.return (-efault)
+          | e ->
           Log.err (fun m -> m "[%d] syscall %d raised %s" th.proc.pid nr (Printexc.to_string e));
           Lwt.return (-eio)) in
         let finish r =
@@ -1374,10 +1497,25 @@ let rec run th : unit Lwt.t =
         | Lwt.Sleep -> p >>= fun r -> finish r; run th
       end
       else begin
-        dump th;
-        if th.proc.pid = !init_pid then Guest.console_write "\r\n[mirage-agents] guest fault; see log above\r\n";
-        proc_exit th.proc 11 (* killed by SIGSEGV *);
-        Lwt.return_unit
+        let far = Guest.get th.ctx Guest.r_far in
+        let signo, code =
+          match ec with
+          | 0x00 | 0x0e | 0x18 | 0x19 | 0x1c | 0x1d -> (4, 1) (* SIGILL: undefined, sysreg, SVE, FPAC, SME *)
+          | 0x20 | 0x21 | 0x24 | 0x25 -> (11, 1) (* SIGSEGV, SEGV_MAPERR *)
+          | 0x22 | 0x26 -> (7, 1) (* SIGBUS, BUS_ADRALN *)
+          | 0x2c -> (8, 0) (* SIGFPE *)
+          | 0x3c -> (5, 1) (* SIGTRAP *)
+          | _ -> (11, 0)
+        in
+        let addr = if signo = 4 || signo = 5 then Guest.get th.ctx Guest.r_pc else far in
+        if !trace then Log.info (fun m -> m "[%d/%d] signal %d at pc=%#x addr=%#x" th.proc.pid th.tid signo (Guest.get th.ctx Guest.r_pc) addr);
+        if th.sigmask land (1 lsl (signo - 1)) = 0 && deliver th signo ~code ~addr then loop (n - 1)
+        else begin
+          dump th;
+          if th.proc.pid = !init_pid then Guest.console_write (Printf.sprintf "\r\n[mirage-agents] guest killed by signal %d; see log above\r\n" signo);
+          proc_exit th.proc signo;
+          Lwt.return_unit
+        end
       end
     end
   in

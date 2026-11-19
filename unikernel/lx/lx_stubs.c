@@ -297,10 +297,31 @@ value lx_enter(value c)
 
 #define ADDR(v) ((uint8_t *)(uintptr_t)Long_val(v))
 
+/* Guest pointers handed to system calls must lie in guest memory: a bad
+ * pointer is EFAULT for the guest, never a fault in the unikernel. */
+#include <caml/callback.h>
+static uintptr_t lx_lo = 0x400000, lx_hi = 0;
+
+value lx_set_bounds(value lo, value hi)
+{
+    lx_lo = Long_val(lo);
+    lx_hi = Long_val(hi);
+    return Val_unit;
+}
+
+static void check(value addr, long len)
+{
+    uintptr_t a = (uintptr_t)Long_val(addr);
+    if (len < 0 || a < lx_lo || (lx_hi && (a > lx_hi || (uintptr_t)len > lx_hi - a)))
+        caml_raise_constant(*caml_named_value("lx_fault"));
+}
+#define CHECK(a, n) check((a), (n))
+
 value lx_peek(value addr, value len)
 {
     CAMLparam2(addr, len);
     CAMLlocal1(s);
+    CHECK(addr, Long_val(len));
     s = caml_alloc_string(Long_val(len));
     memcpy(Bytes_val(s), ADDR(addr), Long_val(len));
     CAMLreturn(s);
@@ -308,26 +329,32 @@ value lx_peek(value addr, value len)
 
 value lx_poke(value addr, value buf, value off, value len)
 {
+    CHECK(addr, Long_val(len));
     memcpy(ADDR(addr), Bytes_val(buf) + Long_val(off), Long_val(len));
     return Val_unit;
 }
 
 value lx_memset(value addr, value c, value len)
 {
+    CHECK(addr, Long_val(len));
     memset(ADDR(addr), Int_val(c), Long_val(len));
     return Val_unit;
 }
 
 value lx_memmove(value dst, value src, value len)
 {
+    /* the context save area (OCaml-side signal frames) lives in the heap */
     memmove(ADDR(dst), ADDR(src), Long_val(len));
     return Val_unit;
 }
 
 value lx_strlen(value addr, value max)
 {
+    CHECK(addr, 1);
     const uint8_t *p = ADDR(addr);
     long m = Long_val(max), i = 0;
+    if (lx_hi && (uintptr_t)p + m > lx_hi)
+        m = lx_hi - (uintptr_t)p;
     while (i < m && p[i])
         i++;
     return Val_long(i);
@@ -335,6 +362,7 @@ value lx_strlen(value addr, value max)
 
 value lx_get_u64(value addr)
 {
+    CHECK(addr, 8);
     uint64_t v;
     memcpy(&v, ADDR(addr), 8);
     return Val_long((int64_t)v);
@@ -342,6 +370,7 @@ value lx_get_u64(value addr)
 
 value lx_set_u64(value addr, value v)
 {
+    CHECK(addr, 8);
     uint64_t x = (uint64_t)(int64_t)Long_val(v);
     memcpy(ADDR(addr), &x, 8);
     return Val_unit;
@@ -349,6 +378,7 @@ value lx_set_u64(value addr, value v)
 
 value lx_get_u32(value addr)
 {
+    CHECK(addr, 4);
     uint32_t v;
     memcpy(&v, ADDR(addr), 4);
     return Val_long(v);
@@ -356,6 +386,7 @@ value lx_get_u32(value addr)
 
 value lx_set_u32(value addr, value v)
 {
+    CHECK(addr, 4);
     uint32_t x = (uint32_t)Long_val(v);
     memcpy(ADDR(addr), &x, 4);
     return Val_unit;
@@ -365,6 +396,7 @@ value lx_set_u32(value addr, value v)
 #include <caml/bigarray.h>
 value lx_poke_ba(value addr, value ba, value off, value len)
 {
+    CHECK(addr, Long_val(len));
     memcpy(ADDR(addr), (uint8_t *)Caml_ba_data_val(ba) + Long_val(off),
            Long_val(len));
     return Val_unit;
@@ -372,6 +404,7 @@ value lx_poke_ba(value addr, value ba, value off, value len)
 
 value lx_peek_ba(value addr, value ba, value off, value len)
 {
+    CHECK(addr, Long_val(len));
     memcpy((uint8_t *)Caml_ba_data_val(ba) + Long_val(off), ADDR(addr),
            Long_val(len));
     return Val_unit;

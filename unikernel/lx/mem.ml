@@ -22,7 +22,8 @@ let init () =
   let text, _ = Guest.image_bounds () in
   (* keep 1 MiB between the guest region and the unikernel *)
   hi := round_down text - 0x100000;
-  free := [ { start = lo; len = !hi - lo; dirty = false } ]
+  free := [ { start = lo; len = !hi - lo; dirty = false } ];
+  Guest.set_bounds lo !hi
 
 let total_free () = List.fold_left (fun a r -> a + r.len) 0 !free
 
