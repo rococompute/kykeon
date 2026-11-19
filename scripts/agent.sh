@@ -166,7 +166,13 @@ EOF
 EOF
     envs="META_API_KEY=$token"
     files="$bin=/usr/bin/muse"
-    cmd="muse"
+    # the workspace is this run's scratch copy: trust it (else the TUI stops
+    # at its trust dialog and exec turns delegation off).  The flag goes
+    # after a subcommand; muse refuses root flags in front of one.
+    case "${1:-}" in
+      ""|-*) cmd="muse --trust-workspace" ;;
+      *) sub=$1; shift; set -- "$sub" --trust-workspace "$@"; cmd="muse" ;;
+    esac
     ;;
   sh)
     # just the dummy shell: agent.sh sh -- -c 'git status; node -v'

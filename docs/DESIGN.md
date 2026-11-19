@@ -120,13 +120,27 @@ lazily from disk, and writes go to memory, so the dummy filesystem
 starts from the tar and diverges per run. `/dev`, `/proc/self`,
 `/etc/{passwd,hosts,resolv.conf}` and `/bin`, `/usr/bin` are synthesized.
 
-`/bin/sh` (and `bash`) is `shell.ml`:
-- quoting, `$VAR`, `&&`, `||`, `;`, pipes, redirections, heredocs and
-  `export`;
+`/bin/sh` (and `bash`) is `shell.ml`, a small interpreter:
+- quoting, expansions done at run time (`$VAR`, `${VAR:-x}`, `$?`, `$@`,
+  `$(...)`, backticks, `$((...))`), word splitting and globs;
+- `if`/`elif`/`else`, `for`, `while`/`until`, `case`, `{ }`, `( )`,
+  functions, `&&`, `||`, `!`, pipes, redirections (also on compound
+  commands), heredocs, `<<<`, `read`, `set --`, `shift`, `exit`, `[[ ]]`
+  and `(( ))`. Agents source their own shell scripts: Claude Code's shell
+  snapshot defines functions with `for` and `case` inside them;
 - the builtins agents reach for first: `ls`, `cat`, `head`, `tail`,
   `grep`/`rg`, `sed -n`, `find`, `wc`, `printf`, `mkdir`, `cp`, `mv`,
   `rm` and so on;
-- Codex's `apply_patch` format.
+- Codex's `apply_patch` format;
+- shims for the agents' tool wrappers that use bash beyond this (Grok
+  Build reads its command from fd 5).
+
+Programs the unikernel lacks are **stubs** (`stubs.ml`, the default
+`Kernel.action_hook`). A stub runs nothing and answers from a rule table:
+the defaults below, then `/etc/mirage/stubs` (`agent.sh --stubs FILE`).
+Each call is logged to `/var/log/mirage/stubs.log`. Without a matching rule
+the stub says "command not found (... nothing ran)", so an agent learns the
+truth instead of a fake success. `git` answers "not a git repository".
 
 ### Network
 
@@ -191,14 +205,19 @@ exists inside a unikernel.
   request upstream. For Codex that is the ChatGPT login from
   `~/.codex/auth.json`, read per request, so Codex's own refresh on the
   host keeps it valid. For Claude it is `ANTHROPIC_API_KEY` or a
-  `claude setup-token` OAuth token.
+  `claude setup-token` OAuth token, which `scripts/broker-login.py claude`
+  captures into `build/secrets/`. Grok Build takes its token from an
+  auth-provider command (`cat` of a file holding the run's token) and
+  sends requests to `/grok`, where the broker uses the host's `grok`
+  login. Muse sends `META_API_KEY` (the run's token) to `/meta`.
 - **Egress is limited to the broker.** A stolen token is useless outside
   the vmnet network and dies when it's removed from the token file.
 - **Not done yet:**
   - token expiry and scoping (per model, per budget);
   - refreshing OAuth tokens in the broker itself;
   - provider-side audit by tagging requests with a run id;
-  - routes for Grok and Muse.
+  - minting a Meta Model API key from a Meta sign-in (waiting on the
+    account owner's decision; until then Muse needs a key on the host).
 
 ## Security model, honestly
 
@@ -229,21 +248,27 @@ exists inside a unikernel.
 - **Unimplemented syscalls** return ENOSYS, and the agents cope:
   `inotify_init1` (26), `membarrier` (283), `copy_file_range` (285),
   `pidfd_open` (434), `clone3`, listening sockets, IPv6 except
-  v4-mapped addresses.
+  v4-mapped addresses. `AF_UNIX` sockets return EAFNOSUPPORT, so Muse
+  warns that local session messaging is unavailable, and continues.
+- **Signals between processes** are minimal: SIGCHLD reaches a parent with
+  a handler (Bun reaps children from it), and fatal signals to another
+  process terminate it. Other cross-process handlers don't run.
 - **TLB cost.** Processes with their own page table flush the TLB on every
   switch. That affects only the helper processes, never the main agent,
   which stays on the identity map.
 
 ## Other agents
 
-- **Grok Build and Muse** haven't been tried. Nothing here is specific to
-  Claude or Codex: any Linux/aarch64 binary that's static or links musl
-  goes into the rootfs, and `agent.sh` grows a case for its config and
-  base URL.
-  - Muse's binary lives in Pantheon's `pantheon-muse` Lima VM.
-  - A glibc-linked binary needs glibc's `ld-linux-aarch64.so.1` and libs
-    in the rootfs, the same way Claude uses musl's loader.
-  - The broker needs a route for each provider (`/xai` exists).
+- **Grok Build** (static Rust) runs end to end, tools included. It needed
+  `auth_provider_command` for login (its `auth.json` is tied to the
+  host), `GROK_CLI_CHAT_PROXY_BASE_URL` for the broker, and a shim for its
+  bash wrapper.
+- **Muse** (static Rust) runs: TUI, `exec`, and `--provider echo`. It
+  needed `rt_sigprocmask` to answer EFAULT/EINVAL for an invalid `how`
+  (libunwind probes readable addresses that way), a zoneinfo file, and
+  `--trust-workspace`. Real model calls wait on a Meta Model API key.
+- Any other Linux/aarch64 binary that's static or links musl goes into the
+  rootfs the same way. A glibc-linked one needs glibc's loader and libs.
 - **Expect the same class of issues** Claude and Codex surfaced:
   - self re-exec (handled);
   - V8 or JSC memory reservations (handled);
@@ -285,10 +310,11 @@ tar in, or a writable block device read back afterwards.
 1. **Run the guest at EL0.** This makes the personality a real sandbox
    boundary.
 2. **Preemption.** Needs a solo5 tender change for vtimer IRQ injection.
-3. **An action broker for host commands.** Today `Kernel.action_hook` is a
-   stub. Start with git and builds through a policy-checked host service.
+3. **An action broker for host commands.** Today `Kernel.action_hook` is
+   the stub table. Replace rules with a policy-checked host service,
+   starting with git and builds.
 4. **A persistent workspace.** Write file changes back to a block device
    or tar on exit, so a task's result leaves the unikernel.
-5. **Claude end-to-end with a host key.** Then add Grok Build and Muse.
+5. **Muse with a model.** Mint or provide a Meta Model API key.
 6. **Smaller gaps:** inotify (Claude watches its settings), pidfd_open,
    and `membarrier` as a no-op on one vCPU.
