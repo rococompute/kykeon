@@ -11,6 +11,9 @@
 #   --open            no egress allow-list (default: only the broker is reachable)
 #   --trace           log every system call
 #   --stubs FILE      canned answers for commands the unikernel lacks (see unikernel/lx/stubs.ml)
+#   --env K=V         extra environment for the agent (repeatable; no spaces in V)
+#   --dump PATH       print the files under PATH in the VM when the run ends
+#                     (an agent's own logs; repeatable)
 #
 # What it does: generates a one-run capability token, writes the agent's
 # config (pointing its API base URL at http://broker.internal:18790/...) into
@@ -27,7 +30,7 @@
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 agent=${1:?usage: agent.sh codex|claude [options] [-- args]}; shift
-keys="" timeout=0 console=raw open=0 trace="" stubs=""
+keys="" timeout=0 console=raw open=0 trace="" stubs="" extra_envs="" dumps=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --keys) keys=$2; shift ;;
@@ -36,6 +39,8 @@ while [ $# -gt 0 ]; do
     --open) open=1 ;;
     --trace) trace=--trace ;;
     --stubs) stubs=$2; shift ;;
+    --env) extra_envs="$extra_envs $2"; shift ;;
+    --dump) dumps="$dumps $2"; shift ;;
     --) shift; break ;;
     *) break ;;
   esac
@@ -167,11 +172,14 @@ EOF
     envs="META_API_KEY=$token"
     files="$bin=/usr/bin/muse"
     # the workspace is this run's scratch copy: trust it (else the TUI stops
-    # at its trust dialog and exec turns delegation off).  The flag goes
-    # after a subcommand; muse refuses root flags in front of one.
+    # at its trust dialog and exec turns delegation off).  The VM is the
+    # sandbox: Muse's own needs a local network proxy (a listening socket,
+    # which the unikernel lacks), so its shell tool would fail.  The flags
+    # go after a subcommand; muse refuses root flags in front of one.
+    mflags="--trust-workspace --disable-sandbox"
     case "${1:-}" in
-      ""|-*) cmd="muse --trust-workspace" ;;
-      *) sub=$1; shift; set -- "$sub" --trust-workspace "$@"; cmd="muse" ;;
+      ""|-*) cmd="muse $mflags" ;;
+      *) sub=$1; shift; set -- "$sub" $mflags "$@"; cmd="muse" ;;
     esac
     ;;
   sh)
@@ -199,5 +207,5 @@ rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 
 exec solo5-vmnet $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
   "$here/unikernel/dist/agent.hvt" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
-  --timeout="$timeout" $trace $(for e in $envs; do printf ' --env=%s' "$e"; done) \
+  --timeout="$timeout" $trace $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
   "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"

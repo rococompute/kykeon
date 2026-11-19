@@ -42,9 +42,12 @@ of its own and never prints it:
   confirm the code) and saves `build/secrets/meta-oauth.json`. **Muse's API
   refuses a sign-in token**: it wants a Model API key, which the sign-in
   can mint (Muse's own launcher does: `POST https://api.meta.ai/muse-code/key`).
-  The broker doesn't mint keys by itself yet, because that creates a key
-  on the person's Meta account and they should decide. For now, put a key
-  in `build/secrets/meta-api.key`.
+  The broker never mints keys by itself, because each one is a key on the
+  person's Meta account; minting is their decision. With their go-ahead,
+  POST `{}` to that URL with `Authorization: Bearer <access_token from
+  meta-oauth.json>` and write the response's `api_key` to
+  `build/secrets/meta-api.key` (mode 600). Revoke keys at
+  https://dev.meta.ai.
 - `scripts/broker-login.py status` lists which providers have a credential.
 
 The broker reads credentials per request, so a new one needs no restart.

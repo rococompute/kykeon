@@ -128,6 +128,8 @@ and hvm = {
   mutable next_va : int;
   owner : int; (* pid that frees it *)
   cow : int * int; (* a fork child's copy-on-write range, or (0, 0) *)
+  parent_pages : (int, int) Hashtbl.t option;
+      (* a fork child's parent's high pages, copied on first touch *)
 }
 
 and thread = {
@@ -660,9 +662,11 @@ let hvm_page p va =
       | None ->
           let clo, chi = h.cow in
           let cow = pg >= clo && pg < chi in
-          if not (cow || in_resv h pg) then raise Guest.Fault;
+          let inherited = match h.parent_pages with Some pp -> Hashtbl.find_opt pp pg | None -> None in
+          if not (cow || inherited <> None || in_resv h pg) then raise Guest.Fault;
           let f = hvm_frame h in
           if cow then Guest.raw_memmove f pg Mem.page;
+          (match inherited with Some pf -> Guest.raw_memmove f pf Mem.page | None -> ());
           if not (Guest.space_map p.space pg f) then raise Guest.Fault;
           Hashtbl.replace h.pages pg f;
           f)
@@ -704,7 +708,7 @@ let ensure_hvm p =
         p.owned_space <- Some (pgd, 0, 0)
       end;
       let h = { resv = []; pages = Hashtbl.create 1024; chunks = []; cur = 0; cur_end = 0; spare = [];
-                next_va = Guest.high_base; owner = p.pid; cow = (0, 0) } in
+                next_va = Guest.high_base; owner = p.pid; cow = (0, 0); parent_pages = None } in
       p.hvm <- Some h;
       let lo, hi, delta = match p.gspace with Some g -> (g.lo, g.hi, g.delta) | None -> (0, 0, 0) in
       p.gspace <- Some { Guest.lo; hi; delta; page = hvm_page p; cow_lo = 0; cow_hi = 0 };
@@ -712,17 +716,22 @@ let ensure_hvm p =
 
 (* A fork child (clone without CLONE_VM): guest memory read-only in its page
    table, copied page by page on write, so that what it does before execve
-   (musl's fork-child bookkeeping, pre_exec hooks) never reaches the
-   parent, whose other threads keep running. *)
-let make_cow_child p =
+   (musl's fork-child bookkeeping, pre_exec hooks, Rust setting `environ`
+   to the child's envp) never reaches the parent, whose other threads keep
+   running.  A parent with high memory (big reservations) lends its high
+   pages too: the child copies each one when it first touches it. *)
+let make_cow_child ~(parent : proc) p =
   let clo = Mem.lo and chi = !Mem.hi in
   let pgd = Guest.space_new_ro 0 0 0 clo chi in
   if pgd = 0 then false
   else begin
     p.space <- pgd;
     p.owned_space <- Some (pgd, 0, 0);
-    let h = { resv = []; pages = Hashtbl.create 64; chunks = []; cur = 0; cur_end = 0; spare = [];
-              next_va = Guest.high_base; owner = p.pid; cow = (clo, chi) } in
+    let resv, parent_pages, next_va =
+      match parent.hvm with Some ph -> (ph.resv, Some ph.pages, ph.next_va) | None -> ([], None, Guest.high_base)
+    in
+    let h = { resv; pages = Hashtbl.create 64; chunks = []; cur = 0; cur_end = 0; spare = [];
+              next_va; owner = p.pid; cow = (clo, chi); parent_pages } in
     p.hvm <- Some h;
     p.gspace <- Some { Guest.lo = 0; hi = 0; delta = 0; page = hvm_page p; cow_lo = clo; cow_hi = chi };
     true
@@ -1068,7 +1077,13 @@ let do_clone th flags newsp ptid tls ctid =
     (* Without CLONE_VM the child would need its own copy of memory; we run it
        vfork-style and save/restore the parent's stack page range so that the
        child's writes to the shared stack do not corrupt the parent. *)
-    let cow = flags land clone_vm = 0 && parent.space = 0 && parent.hvm = None && make_cow_child p in
+    let cow_ok =
+      match (parent.hvm, parent.gspace) with
+      | None, _ -> parent.space = 0
+      | Some ph, Some g -> g.Guest.lo = g.Guest.hi && ph.cow = (0, 0) && ph.parent_pages = None (* no private remap *)
+      | Some _, None -> false
+    in
+    let cow = flags land clone_vm = 0 && cow_ok && make_cow_child ~parent p in
     let saved =
       if flags land clone_vm = 0 && not cow then begin
         let sp = Guest.get th.ctx Guest.r_sp in
@@ -2070,7 +2085,16 @@ let syscall th nr : int Lwt.t =
   | 210 (* shutdown *) -> ret 0
   | 206 (* sendto *) -> (
       match get_fd p (a 0) with
-      | Some { obj = { k = Sock k; _ } as o; _ } -> sock_send th k o (Guest.peek (a 1) (a 2)) (if a 4 <> 0 then read_sockaddr (a 4) else None)
+      | Some { obj = { k = Sock k; _ } as o; _ } ->
+          let data = Guest.peek (a 1) (a 2) in
+          (* a DNS query: name it in the trace, so a lookup that fails is visible *)
+          if !trace && k.stype = 2 && String.length data > 12 then begin
+            let b = Buffer.create 64 in
+            let rec labels i = if i < String.length data then let l = Char.code data.[i] in if l > 0 && i + 1 + l <= String.length data then (if Buffer.length b > 0 then Buffer.add_char b '.'; Buffer.add_string b (String.sub data (i + 1) l); labels (i + 1 + l)) in
+            labels 12;
+            Log.info (fun m -> m "udp send: dns query %s" (Buffer.contents b))
+          end;
+          sock_send th k o data (if a 4 <> 0 then read_sockaddr (a 4) else None)
       | Some f -> obj_write th f.obj (Guest.peek (a 1) (a 2))
       | None -> ret (-ebadf))
   | 207 (* recvfrom *) -> (

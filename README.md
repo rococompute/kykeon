@@ -14,8 +14,8 @@ Status, on macOS/Apple silicon (solo5 hvt on Hypervisor.framework):
 |---|---|---|---|---|
 | boots, `--version` | yes | yes | yes | yes |
 | interactive TUI in the emulated terminal | yes | yes | yes | yes |
-| model round trip through the broker | yes (ChatGPT login) | yes (`claude setup-token`) | yes (host `grok` login) | **no**: needs a Meta Model API key, see below |
-| tool use (shell commands in the dummy fs) | yes | yes | yes | offline `--provider echo` only |
+| model round trip through the broker | yes (ChatGPT login) | yes (`claude setup-token`) | yes (host `grok` login) | yes (Meta Model API key) |
+| tool use (shell commands in the dummy fs) | yes | yes | yes | yes |
 
 Tool use means the agent's own shell tool running in the dummy `/bin/sh`:
 `ls`, `echo > file`, `cat`, `for f in *; do ...; done`, `git status` (a stub).
@@ -30,6 +30,7 @@ scripts/agent.sh codex --console screen --timeout 120 -- \
 scripts/agent.sh claude --console screen --timeout 120 \
   --keys 'wait ❯;;sleep 2000;;type run ls;;sleep 1500;;key enter;;sleep 60000;;screen'
 scripts/agent.sh grok --console screen --timeout 120 -- -p 'Run ls and report'
+scripts/agent.sh muse --console screen --timeout 120 -- exec 'Run ls and report'
 scripts/agent.sh muse -- --provider echo     # offline; no model needed
 scripts/agent.sh sh --console screen -- -c 'for f in *; do echo $f; done; git status'
 ```
@@ -47,6 +48,9 @@ Type the text and press Enter in separate steps with a sleep between them:
 TUIs ignore an Enter that arrives in the same burst as the text.
 `--trace` logs every system call and everything written to stderr.
 `--stubs FILE` adds stub rules for this run; `--env K=V` passes environment.
+`--dump PATH` prints the files under PATH inside the VM when the run ends,
+which is how to read an agent's own logs (Muse keeps its session journal
+under `/home/agent/.local/share/muse/sessions`).
 
 ## Stubs for missing commands
 
@@ -72,9 +76,10 @@ appended to `/var/log/mirage/stubs.log` inside the VM.
   `~/.grok/auth.json`). Claude and Meta need `scripts/broker-login.py
   claude|meta`, which a person approves in a browser. See
   [broker/README.md](broker/README.md).
-- **Muse has no model yet.** Its API wants a Meta Model API key. A Meta
-  sign-in alone is refused (401). Put a key in `build/secrets/meta-api.key`
-  or `$META_API_KEY`. Until then, use `--provider echo`.
+- **Muse needs a Meta Model API key.** A Meta sign-in alone is refused
+  (401). Put a key in `build/secrets/meta-api.key` or `$META_API_KEY`;
+  [broker/README.md](broker/README.md) says how to mint one. Without a
+  key, use `--provider echo`.
 - **Payloads missing.** The agent binaries are not in git. Put them under
   `payloads/dl/`:
   - `codex-aarch64-unknown-linux-musl` and

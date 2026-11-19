@@ -241,10 +241,15 @@ exists inside a unikernel.
   tender change: inject the timer interrupt and handle IRQs in the
   vectors to preempt at EL1t. That's for a solo5 branch, not this repo.
 - **Single vCPU.** Guest threads interleave at system calls.
-- **Fork deviations.** A fork child sees its parent's later writes to
-  pages it hasn't copied. That's harmless for fork-then-exec, which is
-  all the agents do. The parent of a plain fork isn't suspended. vfork
-  and posix_spawn are exact.
+- **Fork deviations.** A fork child gets its own copy of each page when it
+  first writes it (low memory) or first touches it (high memory). So it
+  sees its parent's later writes to pages it hasn't copied. That's
+  harmless for fork-then-exec, which is all the agents do. Its own writes
+  never reach the parent. That matters: Rust sets `environ` in the child
+  before exec, and when that write leaked, Muse's other threads read a
+  freed array. A parent with a private remap of a fixed image (a second
+  process of the same binary) still forks vfork-style, saving and
+  restoring only its stack. vfork and posix_spawn are exact.
 - **Unimplemented syscalls** return ENOSYS, and the agents cope:
   `inotify_init1` (26), `membarrier` (283), `copy_file_range` (285),
   `pidfd_open` (434), `clone3`, listening sockets, IPv6 except
@@ -263,10 +268,20 @@ exists inside a unikernel.
   `auth_provider_command` for login (its `auth.json` is tied to the
   host), `GROK_CLI_CHAT_PROXY_BASE_URL` for the broker, and a shim for its
   bash wrapper.
-- **Muse** (static Rust) runs: TUI, `exec`, and `--provider echo`. It
-  needed `rt_sigprocmask` to answer EFAULT/EINVAL for an invalid `how`
-  (libunwind probes readable addresses that way), a zoneinfo file, and
-  `--trust-workspace`. Real model calls wait on a Meta Model API key.
+- **Muse** (static Rust) runs end to end, tools included, in the TUI and
+  in `exec`. It needed:
+  - `rt_sigprocmask` to answer EFAULT/EINVAL for an invalid `how`
+    (libunwind probes readable addresses that way);
+  - a zoneinfo file;
+  - `--trust-workspace`;
+  - `--disable-sandbox`, since its own sandbox runs a local network proxy
+    that needs a listening socket, and the VM is the sandbox anyway;
+  - copy-on-write fork children for processes with high memory (below);
+  - a Meta Model API key on the host.
+
+  Muse also looks up `api.meta.ai` directly, for something outside its
+  endpoint settings. The lookup fails (egress reaches only the broker),
+  and Muse carries on.
 - Any other Linux/aarch64 binary that's static or links musl goes into the
   rootfs the same way. A glibc-linked one needs glibc's loader and libs.
 - **Expect the same class of issues** Claude and Codex surfaced:
@@ -315,6 +330,7 @@ tar in, or a writable block device read back afterwards.
    starting with git and builds.
 4. **A persistent workspace.** Write file changes back to a block device
    or tar on exit, so a task's result leaves the unikernel.
-5. **Muse with a model.** Mint or provide a Meta Model API key.
+5. **Listening sockets and `AF_UNIX`.** Muse's own sandbox and session
+   messaging need them, and so will dev servers.
 6. **Smaller gaps:** inotify (Claude watches its settings), pidfd_open,
    and `membarrier` as a no-op on one vCPU.

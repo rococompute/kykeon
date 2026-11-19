@@ -28,6 +28,7 @@ let broker =
     Arg.(value & opt string "" & info [ "broker" ] ~doc:"IP of the host auth broker; published as broker.internal in /etc/hosts.")
 
 let trace = Mirage_runtime.register_arg Arg.(value & flag & info [ "trace" ] ~doc:"Log every system call.")
+let dumps = Mirage_runtime.register_arg Arg.(value & opt_all string [] & info [ "dump" ] ~doc:"At the end of the run, print the files under PATH (the agent's own logs, say).")
 let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeout" ] ~doc:"Stop after N seconds (0: never).")
 
 (* split a command line like sh: single and double quotes, and backslash
@@ -237,6 +238,19 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
           Logs.info (fun m -> m "timeout after %.2fs and %d system calls" dt !Lx.Kernel.syscalls);
           124
     in
+    (* --dump PATH: files under PATH, for reading an agent's in-VM logs *)
+    let rec dump path =
+      match Lx.Vfs.lookup ~cwd:"/" path with
+      | Some ({ kind = File _; _ } as n) ->
+          Lx.Vfs.read_string n >|= fun s ->
+          Logs.info (fun m -> m "----- dump %s (%d bytes) -----" path (String.length s));
+          Lx.Guest.console_write (s ^ "\n")
+      | Some { kind = Dir h; _ } ->
+          let names = List.sort compare (Hashtbl.fold (fun k _ acc -> k :: acc) h []) in
+          Lwt_list.iter_s (fun k -> dump (path ^ "/" ^ k)) names
+      | _ -> Logs.info (fun m -> m "dump %s: nothing there" path); Lwt.return_unit
+    in
+    Lwt_list.iter_s dump (dumps ()) >>= fun () ->
     if code <> 0 then exit code;
     Lwt.return_unit
 end
