@@ -264,7 +264,10 @@ and gen_of o =
    report, plus readability again after a new event *)
 and epi_events e =
   let m = ready_mask e.eobj e.ev in
-  if e.ev land (1 lsl 31) = 0 then m
+  (* an entry with no event bits (an EPOLLONESHOT that fired) reports
+     nothing, not even hangup, until EPOLL_CTL_MOD re-arms it *)
+  if e.ev land 0x0fffffff = 0 then 0
+  else if e.ev land (1 lsl 31) = 0 then m
   else
     let fresh = if gen_of e.eobj <> e.lastgen then m land (1 lor 0x10 lor 0x2000) else 0 in
     (m land lnot e.last) lor fresh
@@ -828,6 +831,19 @@ let proc_exit p status =
     (* reparent children to init *)
     Hashtbl.iter (fun _ c -> if c.ppid = p.pid then c.ppid <- !init_pid) procs;
     if p.pid = !init_pid then Lwt.wakeup_later init_exit_u status;
+    (* SIGCHLD to a parent that handles it (Bun and tokio reap children from
+       their handlers); a thread that does not block it, woken if blocked *)
+    (match Hashtbl.find_opt procs p.ppid with
+    | Some q when q.status = None -> (
+        let handler = match Hashtbl.find_opt q.sigact 17 with Some s when String.length s >= 8 -> String.get_int64_le s 0 | _ -> 0L in
+        if Int64.compare handler 1L > 0 then
+          let open_ t = t.sigmask land (1 lsl 16) = 0 in
+          match (match List.find_opt open_ q.threads with Some t -> Some t | None -> List.nth_opt q.threads 0) with
+          | Some t ->
+              if not (List.mem 17 t.pending) then t.pending <- t.pending @ [ 17 ];
+              (match t.interrupt with Some f when open_ t -> f () | _ -> ())
+          | None -> ())
+    | _ -> ());
     notify ()
   end
 
@@ -941,7 +957,7 @@ let run_builtin p name argv env =
         go s
   in
   let envl = List.filter_map (fun e -> match String.index_opt e '=' with Some i -> Some (String.sub e 0 i, String.sub e (i + 1) (String.length e - i - 1)) | None -> None) env in
-  let io = { Shell.read = io_read; write = io_write; cwd = p.cwd; env = envl; action = !action_hook } in
+  let io = Shell.make_io ~read:io_read ~write:io_write ~cwd:p.cwd ~env:envl ~action:!action_hook in
   Lwt.async (fun () ->
       Lwt.catch (fun () -> Shell.run io (name :: List.tl argv)) (fun _ -> Lwt.return 2) >|= fun rc ->
       if !trace then Log.info (fun m -> m "[%d] builtin %s exited %d" p.pid name rc);
@@ -1858,6 +1874,11 @@ let syscall th nr : int Lwt.t =
       if a 2 <> 0 then (match Hashtbl.find_opt p.sigact signo with Some s -> Guest.poke (a 2) s | None -> Guest.memset (a 2) 0 32);
       if a 1 <> 0 then Hashtbl.replace p.sigact signo (Guest.peek (a 1) 32);
       ret 0
+  | 135 (* rt_sigprocmask *) when a 0 > 2 ->
+      (* an invalid how: Linux reads the set first, so EFAULT for an
+         unreadable one, else EINVAL; libunwind probes addresses this way *)
+      let addr = a 1 in
+      ret (if addr <> 0 && (addr < 0x10000 || (addr >= !Mem.hi && addr < Guest.high_base)) then -efault else -einval)
   | 135 (* rt_sigprocmask *) ->
       if a 2 <> 0 then Guest.set_u64 (a 2) th.sigmask;
       if a 1 <> 0 then begin

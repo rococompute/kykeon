@@ -22,17 +22,22 @@ Routes (prefix selects the upstream)
   /xai/...        -> https://api.x.ai/...            ($XAI_API_KEY)
   /grok/...       -> https://cli-chat-proxy.grok.com/... using the host's
                      Grok Build login (~/.grok/auth.json, from `grok login`)
-  /meta/...       -> https://api.meta.ai/...         ($META_API_KEY, for Muse)
+  /meta/...       -> https://api.meta.ai/...         (Muse: $META_API_KEY, or the
+                     broker's own Meta login, scripts/broker-login.py meta)
 
 Secrets may also sit in files under --secrets DIR (default build/secrets,
 mode 700), read per request; the environment wins:
   anthropic-oauth.token  (`claude setup-token`; scripts/broker-login.sh claude)
   anthropic-api.key, openai-api.key, xai-api.key, meta-api.key
+  meta-oauth.json        (scripts/broker-login.py meta; refreshed here)
 
 Usage
   auth-broker.py --listen 0.0.0.0:18790 --tokens FILE [--subnet 192.168.105.0/24]
   FILE holds one capability token per line; the launcher appends a fresh one
-  per run (scripts/agent.sh).  Requests from outside --subnet are refused.
+  per run (scripts/agent.sh).  "TOKEN ROUTE" binds a default route: a request
+  with that token whose path starts with no known route goes to ROUTE
+  unchanged (Muse keeps only the host of its base URL, so its token says
+  "meta").  Requests from outside --subnet are refused.
 
 Never logs secrets or tokens; logs method, route, status and byte counts.
 """
@@ -50,6 +55,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
+import urllib.request
 
 UPSTREAMS = {
     "anthropic": ("api.anthropic.com", ""),
@@ -60,6 +67,10 @@ UPSTREAMS = {
     "meta": ("api.meta.ai", ""),
 }
 ROUTE_NAMES = ", ".join("/" + r for r in UPSTREAMS)
+# Meta's public device-code client (as in https://api.meta.ai/muse-launcher.sh)
+META_AUTH = "https://auth.meta.com"
+META_CLIENT = "1031625952748946"
+
 HOP = {"connection", "keep-alive", "proxy-authorization", "te", "trailers",
        "transfer-encoding", "upgrade", "host", "content-length",
        "accept-encoding"}
@@ -162,9 +173,47 @@ class Creds:
             key = cls.grok_auth()
             if key:
                 return {"authorization": "Bearer " + key}
-        elif route == "meta" and cls.secret("META_API_KEY", "meta-api.key"):
-            return {"authorization": "Bearer " + cls.secret("META_API_KEY", "meta-api.key")}
+        elif route == "meta":
+            key = cls.secret("META_API_KEY", "meta-api.key") or cls.meta_oauth()
+            if key:
+                return {"authorization": "Bearer " + key}
         return None
+
+    meta_lock = threading.Lock()
+
+    @classmethod
+    def meta_oauth(cls):
+        """the access token of the broker's own Meta login, refreshed with
+        its refresh token when it is about to lapse"""
+        if not cls.secrets_dir:
+            return None
+        path = os.path.join(cls.secrets_dir, "meta-oauth.json")
+        with cls.meta_lock:
+            try:
+                with open(path) as f:
+                    rec = json.load(f)
+            except (OSError, ValueError):
+                return None
+            if rec.get("expires_at", 0) > time.time() + 120 or not rec.get("refresh_token"):
+                return rec.get("access_token")
+            body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": rec["refresh_token"],
+                                           "client_id": META_CLIENT}).encode()
+            req = urllib.request.Request(META_AUTH + "/oidc/device/token/", data=body,
+                                         headers={"Accept": "application/json", "User-Agent": "mirage-agents-broker/0.1"})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    t = json.load(r)
+            except (OSError, ValueError):
+                sys.stderr.write("broker: refreshing the Meta login failed; run scripts/broker-login.py meta\n")
+                return rec.get("access_token")
+            rec.update(access_token=t["access_token"], refresh_token=t.get("refresh_token") or rec["refresh_token"],
+                       expires_at=int(time.time()) + int(t.get("expires_in") or 3600))
+            fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                json.dump(rec, f)
+            os.replace(path + ".tmp", path)
+            sys.stderr.write("broker: refreshed the Meta login\n")
+            return rec["access_token"]
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -183,31 +232,40 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
         sys.stderr.write(f"broker: {self.command} {self.path.split('?')[0]} -> {code} ({msg})\n")
 
-    def token_ok(self):
-        presented = set()
+    def token(self):
+        """(True, default route or None) for a known capability token"""
+        presented = []
         auth = self.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
-            presented.add(auth[7:].strip())
+            presented.append(auth[7:].strip())
         for h in ("x-api-key", "api-key"):
             if self.headers.get(h):
-                presented.add(self.headers[h].strip())
-        return bool(presented & self.server.load_tokens())
+                presented.append(self.headers[h].strip())
+        known = self.server.load_tokens()
+        for t in presented:
+            if t in known:
+                return True, known[t]
+        return False, None
 
     def handle_any(self):
         peer = ipaddress.ip_address(self.client_address[0])
         if self.server.subnet and peer not in self.server.subnet:
             return self.deny(403, "client outside the agents' subnet")
+        ok, default = self.token()
+        if not ok:
+            return self.deny(401, "missing or unknown capability token")
         parts = self.path.split("/", 2)
         route = parts[1] if len(parts) > 1 else ""
-        if route not in UPSTREAMS:
+        if route in UPSTREAMS:
+            rest = "/" + (parts[2] if len(parts) > 2 else "")
+        elif default in UPSTREAMS:
+            route, rest = default, self.path
+        else:
             return self.deny(404, "unknown route; use " + ROUTE_NAMES)
-        if not self.token_ok():
-            return self.deny(401, "missing or unknown capability token")
         creds = Creds.headers(route)
         if creds is None:
             return self.deny(503, f"the host has no credential for {route}; see broker/README.md")
         host, base = UPSTREAMS[route]
-        rest = "/" + (parts[2] if len(parts) > 2 else "")
         length = int(self.headers.get("content-length") or 0)
         body = self.rfile.read(length) if length else None
         headers = {k: v for k, v in self.headers.items()
@@ -263,9 +321,10 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
         with self._lock:
             try:
                 with open(self.tokens_file) as f:
-                    return {l.strip() for l in f if l.strip()}
+                    pairs = (l.split() for l in f if l.strip())
+                    return {p[0]: (p[1] if len(p) > 1 else None) for p in pairs}
             except OSError:
-                return set()
+                return {}
 
 
 def main():

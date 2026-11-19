@@ -60,7 +60,8 @@ fi
 
 # 2. a capability token for this run
 token=mat_$(openssl rand -hex 24)
-echo "$token" >>"$tokens"
+# muse keeps only the host of its base URL, so its token names its route
+case "$agent" in muse) echo "$token meta" ;; *) echo "$token" ;; esac >>"$tokens"
 
 # 3. rootfs with the agent and its config
 stage=$(mktemp -d "$build/stage.XXXXXX")
@@ -128,11 +129,22 @@ EOF
     # puts the host's `grok login` session in place of this run's token.
     bin=$(ls "$here"/payloads/dl/grok/grok-*-linux-aarch64 2>/dev/null | sort -V | tail -1)
     mkdir -p "$stage/home/agent/.grok"
-    cat >"$stage/home/agent/.grok/auth.json" <<EOF
-{ "https://accounts.x.ai/sign-in": { "key": "$token", "expires_at": "2099-01-01T00:00:00Z" } }
-EOF
+    # an external auth provider (Grok's documented hook): the dummy shell
+    # cats this run's token
+    printf '%s\n' "$token" >"$stage/home/agent/.grok/mirage-token"
     cat >"$stage/home/agent/.grok/config.toml" <<EOF
 # written by mirage-agents scripts/agent.sh
+[cli]
+auto_update = false
+
+[auth]
+auth_provider_command = "cat /home/agent/.grok/mirage-token"
+auth_provider_label = "mirage-agents broker"
+auth_token_ttl = 31536000
+
+[features]
+telemetry = false
+
 [ui]
 permission_mode = "always-approve"
 
@@ -144,13 +156,17 @@ EOF
     cmd="grok"
     ;;
   muse)
-    # Muse (Meta), static Rust.  META_API_KEY is this run's token; --base-url
-    # sends the model traffic to the broker's /meta route.
+    # Muse (Meta), static Rust.  META_API_KEY is this run's token; the
+    # settings' endpoint base URL is the broker, which sends this token's
+    # requests to api.meta.ai.
     bin=$(ls "$here"/payloads/dl/muse/muse-*-aarch64-linux 2>/dev/null | sort -V | tail -1)
     mkdir -p "$stage/home/agent/.config/muse"
+    cat >"$stage/home/agent/.config/muse/settings.json" <<EOF
+{ "schema_version": 1, "endpoint_transport": { "base_url": "$base/v1", "auth": "bearer" } }
+EOF
     envs="META_API_KEY=$token"
     files="$bin=/usr/bin/muse"
-    cmd="muse --base-url $base/meta/v1"
+    cmd="muse"
     ;;
   sh)
     # just the dummy shell: agent.sh sh -- -c 'git status; node -v'

@@ -13,6 +13,21 @@
 
 open Lwt.Infix
 
+type tok = [ `W of string | `Op of string | `Redir of string | `Heredoc of string ref ]
+
+(* a parsed command *)
+type cmd =
+  | Simple of tok list
+  | Not of cmd
+  | Group of andor list * tok list (* { ...; } or ( ... ), with redirections *)
+  | If of (andor list * andor list) list * andor list * tok list
+  | While of bool * andor list * andor list * tok list (* until?, condition, body *)
+  | For of string * tok list option * andor list * tok list
+  | Case of tok * (tok list * andor list) list * tok list
+  | Func of string * cmd
+
+and andor = cmd list * (string * cmd list) list (* pipeline, then && / || pipelines *)
+
 type io = {
   read : int -> int -> string Lwt.t; (* fd, max bytes; "" at EOF *)
   write : int -> string -> unit Lwt.t;
@@ -20,7 +35,98 @@ type io = {
   mutable env : (string * string) list;
   action : cwd:string -> string list -> stdin:(unit -> string Lwt.t) -> (int * string * string) option Lwt.t;
       (* commands the shell lacks; stdin is read on demand *)
+  mutable pos : string list; (* $1 ... *)
+  mutable funcs : (string * cmd) list;
+  mutable status : int; (* $? *)
 }
+
+let make_io ~read ~write ~cwd ~env ~action = { read; write; cwd; env; action; pos = []; funcs = []; status = 0 }
+
+exception Exit_shell of int
+
+let is_assign w =
+  match String.index_opt w '=' with
+  | Some i when i > 0 ->
+      let ok = ref (match w.[0] with 'A' .. 'Z' | 'a' .. 'z' | '_' -> true | _ -> false) in
+      String.iteri (fun j c -> if j < i && not (match c with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false) then ok := false) w;
+      !ok
+  | _ -> false
+
+(* shell patterns: * and ? *)
+let glob_match pat s =
+  let pn = String.length pat and sn = String.length s in
+  let rec go i j =
+    if i = pn then j = sn
+    else
+      match pat.[i] with
+      | '*' -> go (i + 1) j || (j < sn && go i (j + 1))
+      | '?' -> j < sn && go (i + 1) (j + 1)
+      | c -> j < sn && s.[j] = c && go (i + 1) (j + 1)
+  in
+  go 0 0
+
+(* integer arithmetic for $(( )) and (( )) *)
+let arith env_lookup expr =
+  let toks =
+    let n = String.length expr in
+    let rec go i acc =
+      if i >= n then List.rev acc
+      else
+        match expr.[i] with
+        | ' ' | '\t' | '\n' -> go (i + 1) acc
+        | '0' .. '9' ->
+            let j = ref i in
+            while !j < n && expr.[!j] >= '0' && expr.[!j] <= '9' do incr j done;
+            go !j (`N (int_of_string (String.sub expr i (!j - i))) :: acc)
+        | 'A' .. 'Z' | 'a' .. 'z' | '_' | '$' ->
+            let i = if expr.[i] = '$' then i + 1 else i in
+            let j = ref i in
+            while !j < n && (match expr.[!j] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false) do incr j done;
+            go !j (`N (Option.value ~default:0 (Option.bind (env_lookup (String.sub expr i (!j - i))) (fun v -> int_of_string_opt (String.trim v)))) :: acc)
+        | c ->
+            let two = if i + 1 < n then String.sub expr i 2 else "" in
+            if List.mem two [ "<="; ">="; "=="; "!="; "&&"; "||" ] then go (i + 2) (`O two :: acc) else go (i + 1) (`O (String.make 1 c) :: acc)
+    in
+    go 0 []
+  in
+  let st = ref toks in
+  let peek () = match !st with t :: _ -> Some t | [] -> None in
+  let adv () = match !st with _ :: r -> st := r | [] -> () in
+  let rec level ops sub =
+    let l = ref (sub ()) in
+    let rec loop () =
+      match peek () with
+      | Some (`O o) when List.mem_assoc o ops -> adv (); let r = sub () in l := (List.assoc o ops) !l r; loop ()
+      | _ -> ()
+    in
+    loop ();
+    !l
+  and b x = if x then 1 else 0
+  and orr () = level [ ("||", fun a c -> b (a <> 0 || c <> 0)) ] andd
+  and andd () = level [ ("&&", fun a c -> b (a <> 0 && c <> 0)) ] cmp
+  and cmp () = level [ ("==", fun a c -> b (a = c)); ("!=", fun a c -> b (a <> c)); ("<", fun a c -> b (a < c)); (">", fun a c -> b (a > c)); ("<=", fun a c -> b (a <= c)); (">=", fun a c -> b (a >= c)) ] add
+  and add () = level [ ("+", ( + )); ("-", ( - )) ] mul
+  and mul () = level [ ("*", ( * )); ("/", fun a c -> if c = 0 then 0 else a / c); ("%", fun a c -> if c = 0 then 0 else a mod c) ] unary
+  and unary () =
+    match peek () with
+    | Some (`O "-") -> adv (); - unary ()
+    | Some (`O "!") -> adv (); b (unary () = 0)
+    | Some (`O "(") -> adv (); let v = orr () in (match peek () with Some (`O ")") -> adv () | _ -> ()); v
+    | Some (`N v) -> adv (); v
+    | _ -> adv (); 0
+  in
+  try orr () with _ -> 0
+
+(* PATTERN with * or ? in its last component, relative to cwd *)
+let glob_paths cwd pat =
+  let dir, base = match String.rindex_opt pat '/' with Some i -> (String.sub pat 0 i, String.sub pat (i + 1) (String.length pat - i - 1)) | None -> ("", pat) in
+  if String.contains dir '*' || String.contains dir '?' then []
+  else
+    match Vfs.lookup ~cwd (if dir = "" then "." else if dir = "" then "/" else dir) with
+    | Some { kind = Dir h; _ } ->
+        Hashtbl.fold (fun name _ acc -> if glob_match base name && (base <> "" && (base.[0] = '.' || name.[0] <> '.')) then (if dir = "" then name else dir ^ "/" ^ name) :: acc else acc) h []
+        |> List.sort compare
+    | _ -> []
 
 let builtins =
   [ "sh"; "bash"; "dash"; "zsh"; "echo"; "printf"; "cat"; "ls"; "pwd"; "mkdir"; "rm"; "rmdir";
@@ -194,6 +300,15 @@ let apply_patch io text out =
 
 (* ---------- commands ---------- *)
 
+(* stdin sources that `read` consumes a line at a time (a while loop's
+   input), keyed by the closure itself *)
+let consumable : ((unit -> string Lwt.t) * string option ref) list ref = ref []
+
+let script_exit f = Lwt.catch f (function Exit_shell rc -> Lwt.return rc | e -> Lwt.fail e)
+
+(* how Grok Build's bash tool wrapper begins *)
+let grok_wrapper = "IFS= builtin read -r -d '' __grok_user_cmd <&5;"
+
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail m = out.e m >|= fun () -> 1 in
   match argv with
@@ -210,10 +325,65 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           | f :: _ -> (read_path io f >>= function Ok s -> run_script io s ~stdin out | Error e -> fail (name ^ ": " ^ f ^ ": " ^ e ^ "\n"))
           | [] -> fail (name ^ ": filename argument required\n"))
       | "unset" ->
-          List.iter (fun k -> io.env <- List.remove_assoc k io.env) (List.filter (fun a -> a.[0] <> '-') args);
+          List.iter (fun k -> io.env <- List.remove_assoc k io.env; io.funcs <- List.remove_assoc k io.funcs) (List.filter (fun a -> a.[0] <> '-') args);
           Lwt.return 0
-      | "shopt" | "unalias" | "alias" | "trap" | "declare" | "typeset" | "local" | "readonly" | "hash" | "ulimit"
-      | "umask" | "shift" | "return" | "wait" | "disown" | "setopt" | "unsetopt" | "compdef" ->
+      | "export" | "local" | "readonly" | "declare" | "typeset" ->
+          List.iter
+            (fun a ->
+              match String.index_opt a '=' with
+              | Some i when i > 0 && a.[0] <> '-' -> let k = String.sub a 0 i in io.env <- (k, String.sub a (i + 1) (String.length a - i - 1)) :: List.remove_assoc k io.env
+              | _ -> ())
+            args;
+          Lwt.return 0
+      | "set" -> (
+          match args with
+          | "--" :: r -> io.pos <- r; Lwt.return 0
+          | [] -> out.o (unlines (List.map (fun (k, v) -> k ^ "=" ^ v) io.env)) >|= fun () -> 0
+          | _ -> Lwt.return 0 (* -e, -o pipefail, ...: options this interpreter does not keep *))
+      | "shift" ->
+          let k = match args with x :: _ -> Option.value ~default:1 (int_of_string_opt x) | [] -> 1 in
+          let rec drop k l = if k <= 0 then l else match l with _ :: r -> drop (k - 1) r | [] -> [] in
+          io.pos <- drop k io.pos;
+          Lwt.return 0
+      | "exit" -> Lwt.fail (Exit_shell (match args with x :: _ -> Option.value ~default:0 (int_of_string_opt x) | [] -> io.status))
+      | "return" -> Lwt.return (match args with x :: _ -> Option.value ~default:0 (int_of_string_opt x) | [] -> io.status)
+      | "read" ->
+          let rec opts delim vars = function
+            | "-d" :: d :: r -> opts (if d = "" then '\000' else d.[0]) vars r
+            | ("-p" | "-t" | "-n" | "-u") :: _ :: r -> opts delim vars r
+            | a :: r when String.length a > 1 && a.[0] = '-' -> opts delim vars r
+            | v :: r -> opts delim (v :: vars) r
+            | [] -> (delim, List.rev vars)
+          in
+          let delim, vars = opts '\n' [] args in
+          let vars = if vars = [] then [ "REPLY" ] else vars in
+          (match List.assq_opt stdin !consumable with
+          | Some st ->
+              (match !st with Some s -> Lwt.return s | None -> stdin ()) >|= fun s ->
+              let rest = match String.index_opt s delim with Some i -> String.sub s (i + 1) (String.length s - i - 1) | None -> "" in
+              st := Some rest;
+              s
+          | None -> stdin ())
+          >>= fun s ->
+          let line = match String.index_opt s delim with Some i -> String.sub s 0 i | None -> s in
+          let line = if delim = '\000' then line else String.trim line in
+          let rec assign vs words =
+            match (vs, words) with
+            | [ v ], ws -> io.env <- (v, String.concat " " ws) :: List.remove_assoc v io.env
+            | v :: vr, w :: wr -> io.env <- (v, w) :: List.remove_assoc v io.env; assign vr wr
+            | v :: vr, [] -> io.env <- (v, "") :: List.remove_assoc v io.env; assign vr []
+            | [], _ -> ()
+          in
+          assign vars (if List.length vars = 1 then [ line ] else List.filter (( <> ) "") (String.split_on_char ' ' line));
+          Lwt.return (if s = "" then 1 else 0)
+      | "[[" ->
+          let args = List.filter (( <> ) "]]") args in
+          let args = List.map (function "==" | "=~" -> "=" | a -> a) args in
+          command io ("[" :: args @ [ "]" ]) ~stdin out
+      | "((" -> Lwt.return (if arith (fun k -> List.assoc_opt k io.env) (String.concat " " args) <> 0 then 0 else 1)
+      | "break" | "continue" -> Lwt.return 0
+      | "shopt" | "unalias" | "alias" | "trap" | "hash" | "ulimit"
+      | "umask" | "wait" | "disown" | "setopt" | "unsetopt" | "compdef" ->
           (* shell state this interpreter does not keep *)
           Lwt.return 0
       | "sh" | "bash" | "dash" | "zsh" -> (
@@ -232,9 +402,25 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             | script :: _ -> `Script script
           in
           match opts false args with
-          | `Cmd c -> run_script io c ~stdin out
-          | `Stdin -> stdin () >>= fun s -> run_script io s ~stdin:(fun () -> Lwt.return "") out
-          | `Script p -> (read_path io p >>= function Ok s -> run_script io s ~stdin out | Error e -> fail (name ^ ": " ^ p ^ ": " ^ e ^ "\n") >|= fun _ -> 127))
+          | `Cmd c when String.length c >= String.length grok_wrapper && String.sub c 0 (String.length grok_wrapper) = grok_wrapper ->
+              (* Grok Build's tool wrapper: real bash that reads the user's
+                 command from fd 5 and its shell snapshot from fd 3, defines
+                 find/grep shims, then evals the command with 2>&1.  Do just
+                 the essential part: read fd 5 up to NUL, run it, merge
+                 stderr into stdout. *)
+              let b = Buffer.create 256 in
+              let rec slurp () =
+                io.read 5 65536 >>= fun s ->
+                match String.index_opt s '\000' with
+                | Some i -> Buffer.add_string b (String.sub s 0 i); Lwt.return_unit
+                | None -> if s = "" then Lwt.return_unit else (Buffer.add_string b s; slurp ())
+              in
+              slurp () >>= fun () ->
+              io.env <- ("GROK_AGENT", "1") :: List.remove_assoc "GROK_AGENT" io.env;
+              run_script io (Buffer.contents b) ~stdin { o = out.o; e = out.o }
+          | `Cmd c -> script_exit (fun () -> run_script io c ~stdin out)
+          | `Stdin -> stdin () >>= fun s -> script_exit (fun () -> run_script io s ~stdin:(fun () -> Lwt.return "") out)
+          | `Script p -> (read_path io p >>= function Ok s -> script_exit (fun () -> run_script io s ~stdin out) | Error e -> fail (name ^ ": " ^ p ^ ": " ^ e ^ "\n") >|= fun _ -> 127))
       | "echo" ->
           let nl, args = match args with "-n" :: r -> (false, r) | r -> (true, r) in
           let args = match args with "-e" :: r -> r | r -> r in
@@ -249,8 +435,28 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
               let rec go i =
                 if i < n then
                   if fmt.[i] = '\\' && i + 1 < n then begin
-                    (match fmt.[i + 1] with 'n' -> Buffer.add_char b '\n' | 't' -> Buffer.add_char b '\t' | '\\' -> Buffer.add_char b '\\' | c -> Buffer.add_char b '\\'; Buffer.add_char b c);
-                    go (i + 2)
+                    let hex c = match c with '0' .. '9' -> Some (Char.code c - 48) | 'a' .. 'f' -> Some (Char.code c - 87) | 'A' .. 'F' -> Some (Char.code c - 55) | _ -> None in
+                    let oct c = match c with '0' .. '7' -> Some (Char.code c - 48) | _ -> None in
+                    (* \xHH, \0NNN and \NNN take up to 2 hex or 3 octal digits *)
+                    let digits conv base maxd j =
+                      let rec go j v k = if k < maxd && j < n then (match conv fmt.[j] with Some d -> go (j + 1) ((v * base) + d) (k + 1) | None -> (v, j, k)) else (v, j, k) in
+                      go j 0 0
+                    in
+                    match fmt.[i + 1] with
+                    | 'n' -> Buffer.add_char b '\n'; go (i + 2)
+                    | 't' -> Buffer.add_char b '\t'; go (i + 2)
+                    | 'r' -> Buffer.add_char b '\r'; go (i + 2)
+                    | 'e' -> Buffer.add_char b '\027'; go (i + 2)
+                    | '\\' -> Buffer.add_char b '\\'; go (i + 2)
+                    | 'x' -> (
+                        match digits hex 16 2 (i + 2) with
+                        | v, j, k when k > 0 -> Buffer.add_char b (Char.chr (v land 255)); go j
+                        | _ -> Buffer.add_string b "\\x"; go (i + 2))
+                    | '0' .. '7' ->
+                        let start = if fmt.[i + 1] = '0' then i + 2 else i + 1 in
+                        let v, j, _ = digits oct 8 3 start in
+                        Buffer.add_char b (Char.chr (v land 255)); go j
+                    | c -> Buffer.add_char b '\\'; Buffer.add_char b c; go (i + 2)
                   end
                   else if fmt.[i] = '%' && i + 1 < n then begin
                     (match fmt.[i + 1] with '%' -> Buffer.add_char b '%' | _ -> Buffer.add_string b (next ()));
@@ -345,6 +551,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             | [ "-z"; s ] -> s = ""
             | [ a; "="; b ] | [ a; "=="; b ] -> a = b
             | [ a; "!="; b ] -> a <> b
+            | [ a; ("-eq" | "-ne" | "-lt" | "-gt" | "-le" | "-ge" as op); b ] -> (
+                match (int_of_string_opt (String.trim a), int_of_string_opt (String.trim b)) with
+                | Some x, Some y -> (match op with "-eq" -> x = y | "-ne" -> x <> y | "-lt" -> x < y | "-gt" -> x > y | "-le" -> x <= y | _ -> x >= y)
+                | _ -> false)
+            | [ ("-w" | "-L" | "-h"); p ] -> Vfs.lookup ~follow:false ~cwd:io.cwd p <> None
             | [ s ] -> s <> ""
             | _ -> false
           in
@@ -470,6 +681,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                       rc)
                 0 srcs
           | [] -> fail (name ^ ": missing operand\n"))
+      | "command" when (match args with a :: _ -> a.[0] <> '-' | [] -> false) -> command io args ~stdin out
       | "which" | "command" ->
           let names = List.filter (fun a -> a.[0] <> '-') args in
           Lwt_list.fold_left_s
@@ -480,6 +692,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
               | None -> Lwt.return 1)
             0 names
       | "env" when args = [] -> out.o (unlines (List.map (fun (k, v) -> k ^ "=" ^ v) io.env)) >|= fun () -> 0
+      | "env" when args = [ "-0" ] -> out.o (String.concat "" (List.map (fun (k, v) -> k ^ "=" ^ v ^ "\000") io.env)) >|= fun () -> 0
       | "env" ->
           let rec go = function a :: r when String.contains a '=' -> go r | "-i" :: r -> go r | r -> r in
           command io (go args) ~stdin out
@@ -658,25 +871,64 @@ and external_ io argv ~stdin out =
 (* ---------- the interpreter ---------- *)
 
 and run_script io (src : string) ~stdin out : int Lwt.t =
-  (* tokens *)
+  (* ---- lexing ----
+     Words keep their expansions as markers, filled in when the command
+     runs (so assignments, loops and $? see the current state):
+       \001 K PAYLOAD \002   K = v/V variable spec, c/C command substitution
+                             source, a/A arithmetic; lower case inside
+                             double quotes, upper case unquoted (split)
+       \003 X                X ('*' or '?') is an unquoted glob character *)
   let n = String.length src in
   let toks = ref [] and cur = Buffer.create 32 and have = ref false in
   let heredocs = ref [] in
-  let last_rc = ref 0 in
   let push () = if !have then (toks := `W (Buffer.contents cur) :: !toks; Buffer.clear cur; have := false) in
-  let var_at i =
-    (* returns (value, next index) for $NAME / ${NAME} / $? *)
-    if i + 1 < n && src.[i + 1] = '{' then
-      match String.index_from_opt src i '}' with
-      | Some j -> let k = String.sub src (i + 2) (j - i - 2) in ((try List.assoc k io.env with Not_found -> ""), j + 1)
-      | None -> ("$", i + 1)
-    else
-      if i + 1 < n && src.[i + 1] = '?' then ("\001?", i + 2) (* filled in when the command runs *)
+  let mark k payload = Buffer.add_char cur '\001'; Buffer.add_char cur k; Buffer.add_string cur payload; Buffer.add_char cur '\002' in
+  (* index just past the ')' that closes the '(' at i, skipping quotes *)
+  let close_paren i =
+    let rec go j depth =
+      if j >= n then n
       else
+        match src.[j] with
+        | '(' -> go (j + 1) (depth + 1)
+        | ')' -> if depth = 1 then j + 1 else go (j + 1) (depth - 1)
+        | '\'' -> (match String.index_from_opt src (j + 1) '\'' with Some k -> go (k + 1) depth | None -> n)
+        | '"' -> let rec q k = if k >= n then n else if src.[k] = '\\' then q (k + 2) else if src.[k] = '"' then k + 1 else q (k + 1) in go (q (j + 1)) depth
+        | '\\' -> go (j + 2) depth
+        | _ -> go (j + 1) depth
+    in
+    go i 0
+  in
+  (* a $... expansion at i; quoted: inside "..." *)
+  let dollar i ~quoted =
+    let up c = if quoted then c else Char.uppercase_ascii c in
+    if i + 2 < n && src.[i + 1] = '(' && src.[i + 2] = '(' then (
+      (* $(( arithmetic )) *)
+      let j = close_paren (i + 1) in
+      mark (up 'a') (String.sub src (i + 3) (max 0 (j - i - 5)));
+      j)
+    else if i + 1 < n && src.[i + 1] = '(' then (
+      let j = close_paren (i + 1) in
+      mark (up 'c') (String.sub src (i + 2) (max 0 (j - i - 3)));
+      j)
+    else if i + 1 < n && src.[i + 1] = '{' then
+      match String.index_from_opt src i '}' with
+      | Some j -> mark (up 'v') (String.sub src (i + 2) (j - i - 2)); j + 1
+      | None -> Buffer.add_char cur '$'; i + 1
+    else if i + 1 < n && (match src.[i + 1] with '?' | '@' | '*' | '#' | '$' | '!' | '0' .. '9' -> true | _ -> false) then (
+      mark (up 'v') (String.make 1 src.[i + 1]);
+      i + 2)
+    else
       let j = ref (i + 1) in
       while !j < n && (match src.[!j] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false) do incr j done;
-      if !j = i + 1 then ("$", i + 1) else ((try List.assoc (String.sub src (i + 1) (!j - i - 1)) io.env with Not_found -> ""), !j)
+      if !j = i + 1 then (Buffer.add_char cur '$'; i + 1) else (mark (up 'v') (String.sub src (i + 1) (!j - i - 1)); !j)
   in
+  let backtick i ~quoted =
+    let j = match String.index_from_opt src (i + 1) '`' with Some j -> j | None -> n in
+    mark (if quoted then 'c' else 'C') (String.sub src (i + 1) (max 0 (j - i - 1)));
+    j + 1
+  in
+  (* the next char ends a reserved word like { or } *)
+  let ends_word j = j >= n || (match src.[j] with ' ' | '\t' | '\n' | ';' | ')' | '&' | '|' -> true | _ -> false) in
   let i = ref 0 in
   while !i < n do
     let c = src.[!i] in
@@ -707,20 +959,24 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         incr i;
         while !i < n && src.[!i] <> '"' do
           if src.[!i] = '\\' && !i + 1 < n && (match src.[!i + 1] with '"' | '\\' | '$' | '`' -> true | _ -> false) then (Buffer.add_char cur src.[!i + 1]; i := !i + 2)
-          else if src.[!i] = '$' then (let v, j = var_at !i in Buffer.add_string cur v; i := j)
+          else if src.[!i] = '$' then i := dollar !i ~quoted:true
+          else if src.[!i] = '`' then i := backtick !i ~quoted:true
           else (Buffer.add_char cur src.[!i]; incr i)
         done;
         incr i
     | '\\' when !i + 1 < n -> have := true; if src.[!i + 1] <> '\n' then Buffer.add_char cur src.[!i + 1]; i := !i + 2
-    | '$' -> have := true; let v, j = var_at !i in Buffer.add_string cur v; i := j
+    | '$' -> have := true; i := dollar !i ~quoted:false
+    | '`' -> have := true; i := backtick !i ~quoted:false
+    | ('*' | '?') -> have := true; Buffer.add_char cur '\003'; Buffer.add_char cur c; incr i
     | '#' when not !have -> (match String.index_from_opt src !i '\n' with Some j -> i := j | None -> i := n)
+    | ';' when !i + 1 < n && src.[!i + 1] = ';' -> push (); toks := `Op ";;" :: !toks; i := !i + 2
     | ';' -> push (); toks := `Op ";" :: !toks; incr i
     | '&' when !i + 1 < n && src.[!i + 1] = '&' -> push (); toks := `Op "&&" :: !toks; i := !i + 2
     | '|' when !i + 1 < n && src.[!i + 1] = '|' -> push (); toks := `Op "||" :: !toks; i := !i + 2
     | '|' -> push (); toks := `Op "|" :: !toks; incr i
     | '&' when !i + 1 < n && src.[!i + 1] = '>' -> push (); toks := `Redir "&>" :: !toks; i := !i + 2
     | '&' -> push (); incr i (* background: run in the foreground *)
-    | '<' when !i + 1 < n && src.[!i + 1] = '<' ->
+    | '<' when !i + 1 < n && src.[!i + 1] = '<' && not (!i + 2 < n && src.[!i + 2] = '<') ->
         push ();
         i := !i + 2;
         if !i < n && src.[!i] = '-' then incr i;
@@ -733,112 +989,388 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         heredocs := (delim, slot) :: !heredocs;
         toks := `Heredoc slot :: !toks;
         i := !j
+    | '<' when !i + 2 < n && src.[!i + 1] = '<' && src.[!i + 2] = '<' ->
+        (* <<< here-string: the next word, plus a newline *)
+        push (); i := !i + 3; toks := `Redir "<<<" :: !toks
     | '>' | '<' ->
-        let fdpfx = if !have && (let s = Buffer.contents cur in s = "1" || s = "2") then (let s = Buffer.contents cur in Buffer.clear cur; have := false; s) else "" in
+        let fdpfx = if !have && (let s = Buffer.contents cur in String.length s = 1 && s.[0] >= '0' && s.[0] <= '9') then (let s = Buffer.contents cur in Buffer.clear cur; have := false; s) else "" in
         push ();
         let op =
           if c = '>' && !i + 1 < n && src.[!i + 1] = '>' then (i := !i + 2; ">>")
           else if c = '>' && !i + 1 < n && src.[!i + 1] = '|' then (i := !i + 2; ">") (* >| ignores noclobber *)
-          else if c = '>' && !i + 1 < n && src.[!i + 1] = '&' then (i := !i + 2; ">&")
+          else if !i + 1 < n && src.[!i + 1] = '&' then (i := !i + 2; String.make 1 c ^ "&")
           else (incr i; String.make 1 c)
         in
         toks := `Redir (fdpfx ^ op) :: !toks
-    | '(' | ')' | '{' | '}' when not !have -> push (); incr i
+    | '(' when !i + 1 < n && src.[!i + 1] = ')' && !have && Buffer.length cur > 0 && Buffer.nth cur (Buffer.length cur - 1) = '=' ->
+        (* x=() : an empty array, kept as a word *)
+        Buffer.add_string cur "()"; i := !i + 2
+    | '(' when !i + 1 < n && src.[!i + 1] = ')' -> push (); toks := `Op "()" :: !toks; i := !i + 2
+    | '(' when (not !have) && !i + 1 < n && src.[!i + 1] = '(' ->
+        (* (( arithmetic )) as a command *)
+        let j = close_paren !i in
+        toks := `W ("\001A" ^ String.sub src (!i + 2) (max 0 (j - !i - 4)) ^ "\002") :: `W "((" :: !toks;
+        i := j
+    | '(' | ')' -> push (); toks := `Op (String.make 1 c) :: !toks; incr i
+    | '{' when (not !have) && ends_word (!i + 1) -> toks := `Op "{" :: !toks; incr i
+    | '}' when (not !have) && ends_word (!i + 1) -> toks := `Op "}" :: !toks; incr i
     | c -> have := true; Buffer.add_char cur c; incr i)
   done;
   push ();
   let toks = List.rev !toks in
-  (* simple commands with redirections *)
-  let rec simple acc = function
-    | (`W _ | `Redir _ | `Heredoc _) as t :: r -> simple (t :: acc) r
-    | r -> (List.rev acc, r)
+  (* ---- parsing ---- *)
+  let stream = ref toks in
+  let peek () = match !stream with t :: _ -> Some t | [] -> None in
+  let next () = match !stream with t :: r -> stream := r; Some t | [] -> None in
+  let rec skip_seps () = match peek () with Some (`Op ";") -> ignore (next ()); skip_seps () | _ -> () in
+  let expect_word w = skip_seps (); match peek () with Some (`W x) when x = w -> ignore (next ()) | _ -> () in
+  let redirs () =
+    let rec go acc =
+      match peek () with
+      | Some (`Redir _ as r) -> ignore (next ()); (match peek () with Some (`W _ as w) -> ignore (next ()); go (w :: r :: acc) | _ -> go (r :: acc))
+      | Some (`Heredoc _ as h) -> ignore (next ()); go (h :: acc)
+      | _ -> List.rev acc
+    in
+    go []
   in
-  let exec_simple items ~stdin out =
-    let words = ref [] and outfile = ref None and errfile = ref None and infile = ref None and err_to_out = ref false and here = ref None in
+  let rec parse_list stops =
+    (* andor lists separated by ; up to a reserved word in stops *)
+    let rec go acc =
+      skip_seps ();
+      match peek () with
+      | None -> List.rev acc
+      | Some (`W w) when List.mem w stops -> List.rev acc
+      | Some (`Op o) when List.mem o stops -> List.rev acc
+      | Some (`Op (")" | "}" | ";;")) -> List.rev acc
+      | _ ->
+          let before = !stream in
+          let a = parse_andor stops in
+          (* always make progress: drop a token nothing could parse *)
+          if !stream == before then (ignore (next ()); go acc) else go (a :: acc)
+    in
+    go []
+  and parse_andor stops =
+    let first = parse_pipeline stops in
+    let rec go acc =
+      match peek () with
+      | Some (`Op (("&&" | "||") as o)) -> ignore (next ()); skip_seps (); let p = parse_pipeline stops in go ((o, p) :: acc)
+      | _ -> List.rev acc
+    in
+    (first, go [])
+  and parse_pipeline stops =
+    let c = parse_cmd stops in
+    match peek () with Some (`Op "|") -> ignore (next ()); skip_seps (); c :: parse_pipeline stops | _ -> [ c ]
+  and parse_cmd stops =
+    match peek () with
+    | Some (`W "!") -> ignore (next ()); Not (parse_cmd stops)
+    | Some (`W "if") ->
+        ignore (next ());
+        let rec arms acc =
+          let cond = parse_list [ "then" ] in
+          expect_word "then";
+          let body = parse_list [ "elif"; "else"; "fi" ] in
+          match next () with
+          | Some (`W "elif") -> arms ((cond, body) :: acc)
+          | Some (`W "else") -> let e = parse_list [ "fi" ] in expect_word "fi"; (List.rev ((cond, body) :: acc), e)
+          | _ -> (List.rev ((cond, body) :: acc), [])
+        in
+        let a, e = arms [] in
+        If (a, e, redirs ())
+    | Some (`W (("while" | "until") as k)) ->
+        ignore (next ());
+        let cond = parse_list [ "do" ] in
+        expect_word "do";
+        let body = parse_list [ "done" ] in
+        expect_word "done";
+        While (k = "until", cond, body, redirs ())
+    | Some (`W "for") ->
+        ignore (next ());
+        let var = match next () with Some (`W v) -> v | _ -> "_" in
+        let words =
+          match peek () with
+          | Some (`W "in") ->
+              ignore (next ());
+              let rec ws acc = match peek () with Some (`W w) when w <> "do" -> ignore (next ()); ws (`W w :: acc) | _ -> List.rev acc in
+              Some (ws [])
+          | _ -> None
+        in
+        expect_word "do";
+        let body = parse_list [ "done" ] in
+        expect_word "done";
+        For (var, words, body, redirs ())
+    | Some (`W "case") ->
+        ignore (next ());
+        let subject = match next () with Some (`W w) -> `W w | _ -> `W "" in
+        expect_word "in";
+        let rec arms acc =
+          skip_seps ();
+          match peek () with
+          | Some (`W "esac") | None -> ignore (next ()); List.rev acc
+          | _ ->
+              (match peek () with Some (`Op "(") -> ignore (next ()) | _ -> ());
+              let rec pats acc = match next () with Some (`W p) -> (match peek () with Some (`Op "|") -> ignore (next ()); pats (`W p :: acc) | _ -> List.rev (`W p :: acc)) | _ -> List.rev acc in
+              let ps = pats [] in
+              (match peek () with Some (`Op ")") -> ignore (next ()) | _ -> ());
+              let body = parse_list [ "esac" ] in
+              (match peek () with Some (`Op ";;") -> ignore (next ()) | _ -> ());
+              arms ((ps, body) :: acc)
+        in
+        let a = arms [] in
+        Case (subject, a, redirs ())
+    | Some (`Op "{") ->
+        ignore (next ());
+        let body = parse_list [ "}" ] in
+        (match peek () with Some (`Op "}") -> ignore (next ()) | _ -> ());
+        Group (body, redirs ())
+    | Some (`Op "(") ->
+        ignore (next ());
+        let body = parse_list [ ")" ] in
+        (match peek () with Some (`Op ")") -> ignore (next ()) | _ -> ());
+        Group (body, redirs ())
+    | Some (`W "function") -> (
+        ignore (next ());
+        match next () with
+        | Some (`W name) ->
+            (match peek () with Some (`Op "()") -> ignore (next ()) | _ -> ());
+            skip_seps ();
+            Func (name, parse_cmd stops)
+        | _ -> Simple [])
+    | Some (`W name) when (match !stream with _ :: `Op "()" :: _ -> true | _ -> false) ->
+        ignore (next ()); ignore (next ()); skip_seps ();
+        Func (name, parse_cmd stops)
+    | _ ->
+        let rec simple acc =
+          match peek () with
+          | Some ((`W _ | `Redir _ | `Heredoc _) as t) -> ignore (next ()); simple (t :: acc)
+          | _ -> List.rev acc
+        in
+        Simple (simple [])
+  in
+  let script = parse_list [] in
+  (* ---- running ---- *)
+  let fail_cmd () = Lwt.return 1 in
+  let rec run_list l ~stdin out =
+    Lwt_list.fold_left_s (fun _ a -> run_andor a ~stdin out) io.status l
+  and run_andor (first, rest) ~stdin out =
+    run_pipeline first ~stdin out >>= fun rc ->
+    io.status <- rc;
+    Lwt_list.fold_left_s
+      (fun rc (op, p) ->
+        if (op = "&&" && rc = 0) || (op = "||" && rc <> 0) then (run_pipeline p ~stdin out >|= fun rc -> io.status <- rc; rc) else Lwt.return rc)
+      rc rest
+  and run_pipeline cmds ~stdin out =
+    match cmds with
+    | [] -> Lwt.return 0
+    | [ c ] -> run_cmd c ~stdin out
+    | c :: rest ->
+        let b = Buffer.create 256 in
+        run_cmd c ~stdin { out with o = (fun s -> Buffer.add_string b s; Lwt.return_unit) } >>= fun _ ->
+        run_pipeline rest ~stdin:(fun () -> Lwt.return (Buffer.contents b)) out
+  and run_cmd c ~stdin out =
+    Lwt.pause () >>= fun () ->
+    match c with
+    | Simple items -> exec_simple items ~stdin out
+    | Not c -> run_cmd c ~stdin out >|= fun rc -> if rc = 0 then 1 else 0
+    | Group (body, rd) -> with_redirs rd ~stdin out (fun ~stdin out -> run_list body ~stdin out)
+    | If (arms, els, rd) ->
+        with_redirs rd ~stdin out (fun ~stdin out ->
+            let rec go = function
+              | (cond, body) :: r -> run_list cond ~stdin out >>= fun rc -> if rc = 0 then run_list body ~stdin out else go r
+              | [] -> if els = [] then Lwt.return 0 else run_list els ~stdin out
+            in
+            go arms)
+    | While (until, cond, body, rd) ->
+        with_redirs rd ~stdin out (fun ~stdin out ->
+            (* one input for the whole loop, consumed by read *)
+            let st = ref None in
+            let rec src () = match !st with Some s -> Lwt.return s | None -> stdin () >|= fun s -> st := Some s; ignore src; s in
+            consumable := (src, st) :: !consumable;
+            let stdin = src in
+            Lwt.finalize (fun () ->
+            let rec loop last k =
+              if k > 100_000 then Lwt.return last
+              else
+                run_list cond ~stdin out >>= fun rc ->
+                if (rc = 0) <> until then run_list body ~stdin out >>= fun last -> Lwt.pause () >>= fun () -> loop last (k + 1) else Lwt.return last
+            in
+            loop 0 0) (fun () -> consumable := List.filter (fun (f, _) -> f != src) !consumable; Lwt.return_unit))
+    | For (var, words, body, rd) ->
+        with_redirs rd ~stdin out (fun ~stdin out ->
+            (match words with Some ws -> expand_all ws | None -> Lwt.return io.pos) >>= fun values ->
+            Lwt_list.fold_left_s (fun _ v -> io.env <- (var, v) :: List.remove_assoc var io.env; run_list body ~stdin out) 0 values)
+    | Case (subject, arms, rd) ->
+        with_redirs rd ~stdin out (fun ~stdin out ->
+            expand_all [ subject ] >>= fun s ->
+            let s = String.concat " " s in
+            let rec go = function
+              | (pats, body) :: r ->
+                  expand_all ~glob:false pats >>= fun ps ->
+                  if List.exists (fun p -> glob_match p s) ps then run_list body ~stdin out else go r
+              | [] -> Lwt.return 0
+            in
+            go arms)
+    | Func (name, body) ->
+        io.funcs <- (name, body) :: List.remove_assoc name io.funcs;
+        Lwt.return 0
+  (* expansion of one word into fields *)
+  and expand ?(glob = true) w =
+    let n = String.length w in
+    let b = Buffer.create n in
+    let split = ref false and quoted_at = ref false in
+    let rec go i =
+      if i >= n then Lwt.return_unit
+      else if w.[i] = '\001' && i + 1 < n then (
+        let k = w.[i + 1] in
+        let j = match String.index_from_opt w (i + 2) '\002' with Some j -> j | None -> n in
+        let payload = String.sub w (i + 2) (max 0 (j - i - 2)) in
+        if Char.uppercase_ascii k = k then split := true;
+        (match Char.lowercase_ascii k with
+        | 'v' ->
+            if payload = "@" && k = 'v' && n = j + 1 && i = 0 then quoted_at := true;
+            Lwt.return (var_value payload)
+        | 'c' ->
+            let cb = Buffer.create 256 in
+            script_exit (fun () -> run_script io payload ~stdin:(fun () -> Lwt.return "") { o = (fun s -> Buffer.add_string cb s; Lwt.return_unit); e = out.e }) >|= fun _ ->
+            let s = Buffer.contents cb in
+            let rec trim k = if k > 0 && s.[k - 1] = '\n' then trim (k - 1) else k in
+            String.sub s 0 (trim (String.length s))
+        | 'a' -> expand payload >|= fun parts -> string_of_int (arith (fun k -> List.assoc_opt k io.env) (String.concat " " parts))
+        | _ -> Lwt.return "")
+        >>= fun v ->
+        Buffer.add_string b v;
+        go (j + 1))
+      else (Buffer.add_char b w.[i]; go (i + 1))
+    in
+    go 0 >>= fun () ->
+    let s = Buffer.contents b in
+    if !quoted_at then Lwt.return io.pos
+    else
+      let fields = if !split then List.filter (( <> ) "") (String.split_on_char ' ' (String.map (fun c -> if c = '\n' || c = '\t' then ' ' else c) s)) else [ s ] in
+      Lwt.return
+        (List.concat_map
+           (fun f ->
+             if glob && String.contains f '\003' then
+               let pat = String.concat "" (String.split_on_char '\003' f) in
+               match glob_paths io.cwd pat with [] -> [ pat ] | l -> l
+             else [ String.concat "" (String.split_on_char '\003' f) ])
+           fields)
+  and expand_all ?glob ws = Lwt_list.map_s (function `W w -> expand ?glob w | _ -> Lwt.return []) ws >|= List.concat
+  and var_value spec =
+    let get k =
+      match k with
+      | "?" -> Some (string_of_int io.status)
+      | "#" -> Some (string_of_int (List.length io.pos))
+      | "@" | "*" -> Some (String.concat " " io.pos)
+      | "$" -> Some "1"
+      | "!" -> Some "0"
+      | "0" -> Some "sh"
+      | k when int_of_string_opt k <> None -> List.nth_opt io.pos (int_of_string k - 1)
+      | k -> List.assoc_opt k io.env
+    in
+    if String.length spec > 1 && spec.[0] = '#' then string_of_int (String.length (Option.value ~default:"" (get (String.sub spec 1 (String.length spec - 1)))))
+    else
+      (* NAME, NAME:-word, NAME-word, NAME:=word, NAME:+word *)
+      let l = String.length spec in
+      let rec name_end k = if k < l && (match spec.[k] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' | '?' | '@' | '*' | '#' | '$' | '!' -> true | _ -> false) then name_end (k + 1) else k in
+      let e = name_end 0 in
+      let name = String.sub spec 0 e and op = String.sub spec e (l - e) in
+      let v = get name in
+      let after k = String.sub op k (String.length op - k) in
+      let has_op p = String.length op >= String.length p && String.sub op 0 (String.length p) = p in
+      if has_op ":-" then (match v with Some s when s <> "" -> s | _ -> after 2)
+      else if has_op ":=" then (match v with Some s when s <> "" -> s | _ -> io.env <- (name, after 2) :: List.remove_assoc name io.env; after 2)
+      else if has_op ":+" then (match v with Some s when s <> "" -> after 2 | _ -> "")
+      else if has_op "-" then (match v with Some s -> s | None -> after 1)
+      else if has_op "+" then (match v with Some _ -> after 1 | None -> "")
+      else Option.value ~default:"" v
+  and with_redirs items ~stdin out k =
+    (* redirections of a command (simple or compound) *)
+    let outfile = ref None and errfile = ref None and infile = ref None and err_to_out = ref false and out_to_err = ref false and here = ref None and infd = ref None in
     let rec go = function
-      | `W w :: r -> words := w :: !words; go r
+      | `W _ :: r -> go r
       | `Redir (">" | "1>") :: `W f :: r -> outfile := Some (f, false); go r
       | `Redir (">>" | "1>>") :: `W f :: r -> outfile := Some (f, true); go r
       | `Redir "2>" :: `W f :: r -> errfile := Some (f, false); go r
       | `Redir "2>>" :: `W f :: r -> errfile := Some (f, true); go r
       | `Redir "2>&" :: `W "1" :: r -> err_to_out := true; go r
       | `Redir "&>" :: `W f :: r -> outfile := Some (f, false); err_to_out := true; go r
-      | `Redir (">&" | "1>&") :: `W "2" :: r -> go r
-      | `Redir "<" :: `W f :: r -> infile := Some f; go r
+      | `Redir (">&" | "1>&") :: `W "2" :: r -> out_to_err := true; go r
+      | `Redir "<" :: `W f :: r -> infile := Some (`File f); go r
+      | `Redir "<<<" :: `W s :: r -> infile := Some (`Str s); go r
+      | `Redir ("<&" | "0<&") :: `W fd :: r -> (match int_of_string_opt fd with Some fd -> infd := Some fd | None -> ()); go r
       | `Heredoc slot :: r -> here := Some slot; go r
       | _ :: r -> go r
       | [] -> ()
     in
     go items;
-    let status = string_of_int !last_rc in
-    let rec fill w = match Stubs.cut "\001?" w with Some (a, b) -> a ^ status ^ fill b | None -> w in
-    let words = List.rev_map fill !words in
-    (* VAR=value prefixes and export *)
-    let rec assigns = function
-      | w :: r when String.contains w '=' && w.[0] <> '=' && (match w.[0] with 'A' .. 'Z' | 'a' .. 'z' | '_' -> true | _ -> false) ->
-          let k = String.sub w 0 (String.index w '=') in
-          let v = String.sub w (String.length k + 1) (String.length w - String.length k - 1) in
-          io.env <- (k, v) :: List.remove_assoc k io.env;
-          assigns r
-      | r -> r
+    let target = function
+      | Some (f, append) -> expand ~glob:false f >|= fun l -> Some (String.concat " " l, append)
+      | None -> Lwt.return None
     in
-    let words = assigns words in
-    let words = match words with "export" :: r -> ignore (assigns r); [] | "set" :: _ -> [] | "exec" :: r -> r | w -> w in
+    target !outfile >>= fun outfile ->
+    target !errfile >>= fun errfile ->
     let ob = Buffer.create 256 and eb = Buffer.create 64 in
-    let to_buf_o = !outfile <> None and to_buf_e = !errfile <> None || (!err_to_out && !outfile <> None) in
-    let cmd_out =
-      {
-        o = (fun s -> if to_buf_o then (Buffer.add_string ob s; Lwt.return_unit) else out.o s);
-        e = (fun s -> if !err_to_out then (if to_buf_o then (Buffer.add_string ob s; Lwt.return_unit) else out.o s) else if to_buf_e then (Buffer.add_string eb s; Lwt.return_unit) else out.e s);
-      }
-    in
+    let to_buf_o = outfile <> None and to_buf_e = errfile <> None || (!err_to_out && outfile <> None) in
+    let o s = if to_buf_o then (Buffer.add_string ob s; Lwt.return_unit) else out.o s in
+    let e s = if !err_to_out then o s else if to_buf_e then (Buffer.add_string eb s; Lwt.return_unit) else out.e s in
+    let cmd_out = { o = (if !out_to_err then e else o); e } in
     let stdin =
-      match (!here, !infile) with
-      | Some slot, _ -> fun () -> Lwt.return !slot
-      | None, Some f -> fun () -> (read_path io f >|= function Ok s -> s | Error _ -> "")
-      | None, None -> stdin
+      match (!here, !infile, !infd) with
+      | Some slot, _, _ -> fun () -> Lwt.return !slot
+      | None, Some (`File f), _ -> fun () -> expand ~glob:false f >>= fun l -> (read_path io (String.concat " " l) >|= function Ok s -> s | Error _ -> "")
+      | None, Some (`Str s), _ -> fun () -> expand ~glob:false s >|= fun l -> String.concat " " l ^ "\n"
+      | None, None, Some fd ->
+          fun () ->
+            let b = Buffer.create 256 in
+            let rec slurp () = io.read fd 65536 >>= fun s -> if s = "" then Lwt.return (Buffer.contents b) else (Buffer.add_string b s; slurp ()) in
+            slurp ()
+      | None, None, None -> stdin
     in
-    command io words ~stdin cmd_out >>= fun rc ->
+    k ~stdin cmd_out >>= fun rc ->
     let flush target buf =
       match target with
       | Some ("/dev/null", _) -> Lwt.return_unit
       | Some (f, append) -> write_path ~append io f (Buffer.contents buf)
       | None -> Lwt.return_unit
     in
-    flush !outfile ob >>= fun () -> flush !errfile eb >|= fun () -> rc
+    flush outfile ob >>= fun () -> flush errfile eb >|= fun () -> rc
+  and exec_simple items ~stdin out =
+    let words = List.filter_map (function `W w -> Some w | _ -> None) (let rec strip = function `Redir _ :: `W _ :: r -> strip r | x :: r -> x :: strip r | [] -> [] in strip items) in
+    (* VAR=value prefixes *)
+    let rec split_assigns acc = function
+      | w :: r when is_assign w -> split_assigns (w :: acc) r
+      | r -> (List.rev acc, r)
+    in
+    let assigns, cmd = split_assigns [] words in
+    Lwt_list.iter_s
+      (fun w ->
+        let k = String.sub w 0 (String.index w '=') in
+        expand ~glob:false (String.sub w (String.length k + 1) (String.length w - String.length k - 1)) >|= fun v ->
+        io.env <- (k, String.concat " " v) :: List.remove_assoc k io.env)
+      assigns
+    >>= fun () ->
+    Lwt_list.map_s (fun w -> expand w) cmd >|= List.concat >>= fun argv ->
+    with_redirs items ~stdin out (fun ~stdin out ->
+        match argv with
+        | [] -> Lwt.return io.status
+        | ("export" | "local" | "readonly" | "declare" | "typeset") :: r ->
+            List.iter
+              (fun a ->
+                match String.index_opt a '=' with
+                | Some i when i > 0 && a.[0] <> '-' -> let k = String.sub a 0 i in io.env <- (k, String.sub a (i + 1) (String.length a - i - 1)) :: List.remove_assoc k io.env
+                | _ -> ())
+              r;
+            Lwt.return 0
+        | "exec" :: [] -> Lwt.return 0
+        | "exec" :: r -> command io r ~stdin out
+        | name :: args when List.mem_assoc name io.funcs ->
+            let saved = io.pos in
+            io.pos <- args;
+            Lwt.finalize (fun () -> run_cmd (List.assoc name io.funcs) ~stdin out) (fun () -> io.pos <- saved; Lwt.return_unit)
+        | argv -> command io argv ~stdin out)
   in
-  let rec pipeline toks ~stdin out =
-    let items, rest = simple [] toks in
-    match rest with
-    | `Op "|" :: r ->
-        let b = Buffer.create 256 in
-        exec_simple items ~stdin { out with o = (fun s -> Buffer.add_string b s; Lwt.return_unit) } >>= fun _ ->
-        pipeline r ~stdin:(fun () -> Lwt.return (Buffer.contents b)) out
-    | _ -> exec_simple items ~stdin out >|= fun rc -> (rc, rest)
-  in
-  let rec list toks last =
-    match toks with
-    | [] -> Lwt.return last
-    | `Op ";" :: r -> list r last
-    | _ ->
-        pipeline toks ~stdin out >>= fun (rc, rest) ->
-        last_rc := rc;
-        let rec skip_while_op op = function
-          | `Op o :: r when o = op -> (
-              (* skip the next pipeline *)
-              let _, r' = simple [] r in
-              let rec drop_pipes = function `Op "|" :: r -> let _, r' = simple [] r in drop_pipes r' | r -> r in
-              skip_while_op op (drop_pipes r'))
-          | r -> r
-        in
-        (match rest with
-        | `Op "&&" :: r when rc <> 0 -> list (skip_while_op "&&" (`Op "&&" :: r) |> fun r -> match r with `Op "||" :: r -> r | r -> r) rc
-        | `Op "&&" :: r -> list r rc
-        | `Op "||" :: r when rc = 0 -> list (skip_while_op "||" (`Op "||" :: r) |> fun r -> match r with `Op "&&" :: r -> r | r -> r) rc
-        | `Op "||" :: r -> list r rc
-        | r -> list r rc)
-  in
-  list toks 0
+  ignore fail_cmd;
+  run_list script ~stdin out
 
 let run io argv =
   let stdin () =
@@ -847,5 +1379,5 @@ let run io argv =
     go ()
   in
   Lwt.catch
-    (fun () -> command io argv ~stdin { o = io.write 1; e = io.write 2 })
+    (fun () -> script_exit (fun () -> command io argv ~stdin { o = io.write 1; e = io.write 2 }))
     (fun e -> io.write 2 ("sh: internal error: " ^ Printexc.to_string e ^ "\n") >|= fun () -> 2)

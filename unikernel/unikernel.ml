@@ -50,7 +50,7 @@ let words s =
 let default_env =
   [ "HOME=/home/agent"; "USER=agent"; "LOGNAME=agent"; "SHELL=/bin/bash";
     "PATH=/usr/local/bin:/usr/bin:/bin"; "TERM=xterm-256color"; "COLORTERM=truecolor";
-    "LANG=C.UTF-8"; "TMPDIR=/tmp" ]
+    "LANG=C.UTF-8"; "TMPDIR=/tmp"; "TZ=UTC" ]
 
 let merge_env base extra =
   let key e = match String.index_opt e '=' with Some i -> String.sub e 0 i | None -> e in
@@ -69,6 +69,12 @@ let lay_down_system () =
   ifmissing "/etc/hosts" (fun p ->
       Vfs.write_file p ("127.0.0.1 localhost\n" ^ if broker () = "" then "" else broker () ^ " broker.internal\n"));
   ifmissing "/etc/hostname" (fun p -> Vfs.write_file p "mirage\n");
+  (* UTC, named the ways Linux programs look for it (Muse's cron reads the
+     /etc/localtime link) *)
+  ifmissing "/etc/timezone" (fun p -> Vfs.write_file p "Etc/UTC\n");
+  let utc = "TZif\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\001\000\000\000\004\000\000\000\000\000\000UTC\000" (* a TZif v1 file: UTC, no transitions *) in
+  List.iter (fun p -> ifmissing p (fun p -> ignore (Vfs.mkdir_p (Filename.dirname p)); Vfs.write_file p utc)) [ "/usr/share/zoneinfo/UTC"; "/usr/share/zoneinfo/Etc/UTC" ];
+  ifmissing "/etc/localtime" (fun p -> Vfs.install p (Vfs.mk (Symlink "/usr/share/zoneinfo/Etc/UTC") 0o777));
   ifmissing "/etc/resolv.conf" (fun p -> Vfs.write_file p ("nameserver " ^ nameserver () ^ "\noptions timeout:2 attempts:2\n"));
   ifmissing "/etc/os-release" (fun p -> Vfs.write_file p "NAME=\"mirage-agents\"\nID=mirage\nPRETTY_NAME=\"mirage-agents (MirageOS unikernel)\"\n");
   (* the dummy shell and its commands *)
