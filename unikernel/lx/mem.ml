@@ -14,7 +14,7 @@ let round_down x = x land lnot (page - 1)
 
 type range = { start : int; len : int; dirty : bool }
 
-let lo = 0x400000
+let lo = 0x200000 (* Bun-built CLIs (claude) link at 2 MiB *)
 let hi = ref 0
 let free : range list ref = ref []
 

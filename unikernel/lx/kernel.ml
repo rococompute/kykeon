@@ -88,6 +88,7 @@ type proc = {
   mutable reaped : bool;
   mutable vfork_waiter : unit Lwt.u option;
   mutable maps : (int * int) list;
+  mutable fmaps : (int * int) list; (* file-backed: ELF segments, file mmaps *)
   mutable umask : int;
   mutable pgid : int;
   sigact : (int, string) Hashtbl.t; (* raw struct sigaction bytes *)
@@ -102,6 +103,7 @@ and thread = {
   mutable sigmask : int;
   mutable altstack : int * int * int; (* ss_sp, ss_flags, ss_size *)
   mutable pending : int list; (* asynchronous signals to deliver *)
+  mutable interrupt : (unit -> unit) option; (* wakes a blocked syscall *)
 }
 
 let procs : (int, proc) Hashtbl.t = Hashtbl.create 16
@@ -196,11 +198,14 @@ let timer_deadline objs =
 
 (* Wait until [cond ()] returns Some, the deadline (mono ns) passes, or the
    thread dies. *)
+let deliverable th = List.exists (fun s -> th.sigmask land (1 lsl (s - 1)) = 0 || s = 9) th.pending
+
 let rec wait_until ?(deadline = max_int) th cond =
   if not th.alive then Lwt.return `Dead
   else
     match cond () with
     | Some v -> Lwt.return (`Ok v)
+    | None when deliverable th -> Lwt.return `Intr
     | None ->
         let now = mono_ns () in
         if now >= deadline then Lwt.return `Timeout
@@ -524,6 +529,7 @@ let new_proc ?(parent : proc option) () =
       reaped = false;
       vfork_waiter = None;
       maps = [];
+      fmaps = [];
       umask = 0o022;
       pgid = (match parent with Some q -> q.pgid | None -> pid);
       sigact = Hashtbl.create 8;
@@ -534,7 +540,7 @@ let new_proc ?(parent : proc option) () =
 
 let new_thread ?tid p ctx =
   let tid = match tid with Some t -> t | None -> incr next_pid; !next_pid in
-  let th = { tid; proc = p; ctx; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = [] } in
+  let th = { tid; proc = p; ctx; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = []; interrupt = None } in
   p.threads <- th :: p.threads;
   th
 
@@ -593,7 +599,7 @@ let run_builtin p name argv env =
         in
         go ()
   in
-  let dummy = { tid = 0; proc = p; ctx = 0; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = [] } in
+  let dummy = { tid = 0; proc = p; ctx = 0; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = []; interrupt = None } in
   let io_write fd s =
     match get_fd p fd with
     | None -> Lwt.return_unit
@@ -648,6 +654,7 @@ let rec do_execve th path argv env : int Lwt.t =
                 p.maps <- [];
                 let* img = Elf.load ~resolve:(fun s -> Vfs.lookup ~cwd:"/" s) node in
                 List.iter (fun (a, l) -> add_map p a l) img.maps;
+                p.fmaps <- img.maps;
                 let sp, (sb, sl) = Elf.setup_stack img ~argv ~envp:env ~execfn:full in
                 add_map p sb sl;
                 ignore old_maps;
@@ -869,7 +876,11 @@ let nsys = Hashtbl.create 64
 let syscall th nr : int Lwt.t =
   let p = th.proc in
   let a i = reg th i in
-  let path_arg i = Guest.cstring (a i) in
+  let path_arg i =
+    let s = Guest.cstring (a i) in
+    if !trace then Log.info (fun m -> m "[%d/%d] sys %d path %S" p.pid th.tid nr s);
+    s
+  in
   match nr with
   (* --- files --- *)
   | 56 (* openat *) -> (
@@ -1207,7 +1218,7 @@ let syscall th nr : int Lwt.t =
             wait_until ~deadline:(min deadline td) th (fun () -> let n = epoll_collect p h evaddr maxev in if n > 0 then Some n else None) >>= function
             | `Ok n -> ret n
             | `Timeout -> if mono_ns () >= deadline then ret 0 else loop ()
-            | `Dead -> ret (-eintr)
+            | `Dead | `Intr -> ret (-eintr)
           in
           match timeout_ns with Some 0 -> ret (epoll_collect p h evaddr maxev) | _ -> loop ())
       | _ -> ret (-ebadf))
@@ -1239,7 +1250,7 @@ let syscall th nr : int Lwt.t =
         wait_until ~deadline:(min deadline (timer_deadline objs)) th (fun () -> let n = scan () in if n > 0 then Some n else None) >>= function
         | `Ok n -> ret n
         | `Timeout -> if mono_ns () >= deadline then ret 0 else loop ()
-        | `Dead -> ret (-eintr)
+        | `Dead | `Intr -> ret (-eintr)
       in
       match timeout with Some 0 -> ret (scan ()) | _ -> loop ())
   | 72 (* pselect6 *) -> (
@@ -1281,7 +1292,9 @@ let syscall th nr : int Lwt.t =
             if flags land 0x20 <> 0 || fd < 0 then ret m
             else
               match get_fd p fd with
-              | Some { obj = { k = Reg n; _ }; _ } -> Vfs.pread_guest n off m len >|= fun _ -> Guest.sync_icache (); m
+              | Some { obj = { k = Reg n; _ }; _ } ->
+                  p.fmaps <- (m, len') :: p.fmaps;
+                  Vfs.pread_guest n off m len >|= fun _ -> Guest.sync_icache (); m
               | _ -> ret m))
   | 215 (* munmap *) -> remove_range p (Mem.round_down (a 0)) (Mem.round_up (a 1)); ret 0
   | 216 (* mremap *) -> (
@@ -1296,8 +1309,25 @@ let syscall th nr : int Lwt.t =
             match Mem.alloc nlen with
             | None -> ret (-enomem)
             | Some m -> Guest.memmove m old olen; add_map p m nlen; remove_range p old olen; ret m))
-  | 233 when a 2 = 4 (* madvise(MADV_DONTNEED): anonymous pages read back as zero *) ->
-      Guest.memset (Mem.round_down (a 0)) 0 (Mem.round_up (a 1)); ret 0
+  | 233 when a 2 = 4 ->
+      (* MADV_DONTNEED: anonymous pages read back as zero; private file pages
+         read back from the file, which (unmodified) is what they hold *)
+      let lo = Mem.round_down (a 0) in
+      let hi = lo + Mem.round_up (a 1) in
+      let pieces =
+        List.fold_left
+          (fun acc (fs, fl) ->
+            let fe = fs + fl in
+            List.concat_map (fun (x, y) -> if fe <= x || fs >= y then [ (x, y) ] else (if x < fs then [ (x, fs) ] else []) @ if y > fe then [ (fe, y) ] else []) acc)
+          [ (lo, hi) ] p.fmaps
+      in
+      List.iter (fun (x, y) -> Guest.memset x 0 (y - x)) pieces;
+      ret 0
+  | 436 (* close_range *) ->
+      let lo = u32 (a 0) and hi = u32 (a 1) and cloexec = a 2 land 4 <> 0 in
+      let fds = Hashtbl.fold (fun n _ acc -> if n >= lo && n <= hi then n :: acc else acc) p.fds [] in
+      List.iter (fun n -> if cloexec then (Hashtbl.find p.fds n).cloexec <- true else ignore (close_fd p n)) fds;
+      ret 0
   | 32 (* flock *) -> ret (if get_fd p (a 0) = None then -ebadf else 0)
   | 226 | 227 | 233 | 232 | 228 | 229 | 230 | 231 (* mprotect, msync, madvise, mincore, mlock... *) ->
       if nr = 226 then Guest.sync_icache ();
@@ -1364,7 +1394,11 @@ let syscall th nr : int Lwt.t =
               else List.find_opt (fun t -> t.tid = pid) p.threads
             in
             match target with
-            | Some t -> t.pending <- t.pending @ [ signo ]; notify (); ret 0
+            | Some t ->
+                if not (List.mem signo t.pending) then t.pending <- t.pending @ [ signo ];
+                (match t.interrupt with Some f -> f () | None -> ());
+                notify ();
+                ret 0
             | None -> ret (-esrch)))
   | 134 (* rt_sigaction *) ->
       let signo = a 0 in
@@ -1383,7 +1417,21 @@ let syscall th nr : int Lwt.t =
       if a 1 <> 0 then (Guest.set_u64 (a 1) osp; Guest.set_u32 (a 1 + 8) ofl; Guest.set_u32 (a 1 + 12) 0; Guest.set_u64 (a 1 + 16) osz);
       if a 0 <> 0 then th.altstack <- (Guest.get_u64 (a 0), Guest.get_u32 (a 0 + 8), Guest.get_u64 (a 0 + 16));
       ret 0
-  | 133 (* rt_sigsuspend *) -> sleep_ns 1_000_000_000 >|= fun () -> -eintr
+  | 133 (* rt_sigsuspend *) -> (
+      let old = th.sigmask in
+      th.sigmask <- Guest.get_u64 (a 0);
+      wait_until th (fun () -> None) >|= fun _ ->
+      (* deliver now, with the frame restoring the pre-suspend mask *)
+      match List.find_opt (fun s -> th.sigmask land (1 lsl (s - 1)) = 0 || s = 9) th.pending with
+      | Some signo ->
+          th.pending <- List.filter (( <> ) signo) th.pending;
+          Guest.set th.ctx 0 (-eintr);
+          if deliver th signo ~code:(-6) ~addr:0 then begin
+            Guest.set_u64 (Guest.get th.ctx 2 + 40) old;
+            min_int
+          end
+          else (th.sigmask <- old; -eintr)
+      | None -> th.sigmask <- old; -eintr)
   | 136 (* rt_sigpending *) -> Guest.set_u64 (a 0) 0; ret 0
   | 137 (* rt_sigtimedwait *) -> (match ts_ns (a 2) with Some t -> sleep_ns t >|= fun () -> -eagain | None -> sleep_ns 1_000_000_000 >|= fun () -> -eintr)
   | 139 (* rt_sigreturn *) -> sigreturn th; ret min_int
@@ -1397,12 +1445,15 @@ let syscall th nr : int Lwt.t =
       let t = real_s () in
       if a 0 <> 0 then (Guest.set_u64 (a 0) (int_of_float t); Guest.set_u64 (a 0 + 8) (int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e6)));
       ret 0
-  | 101 (* nanosleep *) -> (match ts_ns (a 0) with Some t -> sleep_ns t >|= fun () -> 0 | None -> ret (-efault))
+  | 101 (* nanosleep *) -> (
+      match ts_ns (a 0) with
+      | Some t -> wait_until ~deadline:(mono_ns () + t) th (fun () -> None) >|= (function `Intr -> -eintr | _ -> 0)
+      | None -> ret (-efault))
   | 115 (* clock_nanosleep *) -> (
       match ts_ns (a 2) with
       | Some t ->
           let rel = if a 1 land 1 <> 0 then (if a 0 = 1 || a 0 = 4 || a 0 = 7 then t - mono_ns () else t - int_of_float (real_s () *. 1e9)) else t in
-          sleep_ns rel >|= fun () -> 0
+          wait_until ~deadline:(mono_ns () + rel) th (fun () -> None) >|= (function `Intr -> -eintr | _ -> 0)
       | None -> ret (-efault))
   | 124 (* sched_yield *) -> Lwt.pause () >|= fun () -> 0
   | 122 | 118 | 119 | 120 | 121 | 140 | 141 (* sched_*, priorities *) -> ret 0
@@ -1420,8 +1471,13 @@ let syscall th nr : int Lwt.t =
             in
             let w, u = Lwt.wait () in
             Hashtbl.replace futexes uaddr ((th, u) :: Option.value ~default:[] (Hashtbl.find_opt futexes uaddr));
-            let timed = if deadline = max_int then (w >|= fun () -> 0) else Lwt.pick [ (w >|= fun () -> 0); (sleep_ns (deadline - mono_ns ()) >|= fun () -> -etimedout) ] in
+            let intr, intr_u = Lwt.wait () in
+            th.interrupt <- Some (fun () -> Lwt.wakeup_later intr_u ());
+            let waits = [ (w >|= fun () -> 0); (intr >|= fun () -> -eintr) ] in
+            let waits = if deadline = max_int then waits else (sleep_ns (deadline - mono_ns ()) >|= fun () -> -etimedout) :: waits in
+            let timed = if deliverable th then Lwt.return (-eintr) else Lwt.pick waits in
             timed >|= fun r ->
+            th.interrupt <- None;
             (if r <> 0 then match Hashtbl.find_opt futexes uaddr with
               | Some ws -> let ws = List.filter (fun (t, _) -> t != th) ws in if ws = [] then Hashtbl.remove futexes uaddr else Hashtbl.replace futexes uaddr ws
               | None -> ());
@@ -1510,7 +1566,9 @@ let rec run th : unit Lwt.t =
         match Lwt.state p with
         | Lwt.Return r -> finish r; loop (n - 1)
         | Lwt.Fail e -> Lwt.fail e
-        | Lwt.Sleep -> p >>= fun r -> finish r; run th
+        | Lwt.Sleep ->
+            if !trace then Log.info (fun m -> m "[%d/%d] blocks in sys %d(%#x, %#x, %#x)" th.proc.pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2));
+            p >>= fun r -> finish r; run th
       end
       else begin
         let far = Guest.get th.ctx Guest.r_far in

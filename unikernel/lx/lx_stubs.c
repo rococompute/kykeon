@@ -300,7 +300,7 @@ value lx_enter(value c)
 /* Guest pointers handed to system calls must lie in guest memory: a bad
  * pointer is EFAULT for the guest, never a fault in the unikernel. */
 #include <caml/callback.h>
-static uintptr_t lx_lo = 0x400000, lx_hi = 0;
+static uintptr_t lx_lo = 0x200000, lx_hi = 0;
 
 value lx_set_bounds(value lo, value hi)
 {
