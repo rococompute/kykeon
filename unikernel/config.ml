@@ -1,4 +1,4 @@
-(* mirage-agents: a coding-agent CLI running inside a MirageOS unikernel.
+(* eleusis: a coding-agent CLI running inside a MirageOS unikernel.
    The agent binary and its dummy filesystem come from a tar image on the
    "rootfs" block device; the Linux personality lives in ./lx. *)
 open Mirage

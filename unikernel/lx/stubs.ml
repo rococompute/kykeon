@@ -6,7 +6,7 @@
    running anything, and records the call, so an agent sees a defined,
    explanatory answer and the host can see what the agent tried to do.
 
-   Rules come from /etc/mirage/stubs (per run; scripts/agent.sh --stubs FILE)
+   Rules come from /etc/eleusis/stubs (per run; scripts/agent.sh --stubs FILE)
    and then the defaults below.  The longest matching argv prefix wins.  One
    rule per line, '#' starts a comment:
 
@@ -22,22 +22,22 @@
 
    A command no rule matches gets the shell's usual "command not found"
    (status 127), with a note that it is a stub.  Every call is appended to
-   /var/log/mirage/stubs.log as RC<TAB>CWD<TAB>ARGV. *)
+   /var/log/eleusis/stubs.log as RC<TAB>CWD<TAB>ARGV. *)
 
 open Lwt.Infix
 
 type rule = { prefix : string list; rc : int; out : string; err : string }
 
-let rules_path = "/etc/mirage/stubs"
-let log_path = "/var/log/mirage/stubs.log"
+let rules_path = "/etc/eleusis/stubs"
+let log_path = "/var/log/eleusis/stubs.log"
 
 let not_repo = "fatal: not a git repository (or any of the parent directories): .git\n"
 
 (* the defaults: honest answers for what agents probe most *)
 let defaults =
   let r prefix rc ?(err = "") out = { prefix; rc; out; err } in
-  [ r [ "git"; "--version" ] 0 "git version 2.47.0 (mirage-agents stub)\n";
-    r [ "git"; "version" ] 0 "git version 2.47.0 (mirage-agents stub)\n";
+  [ r [ "git"; "--version" ] 0 "git version 2.47.0 (eleusis stub)\n";
+    r [ "git"; "version" ] 0 "git version 2.47.0 (eleusis stub)\n";
     r [ "git"; "config" ] 1 "";
     r [ "git"; "rev-parse"; "--is-inside-work-tree" ] 128 "" ~err:not_repo;
     r [ "git" ] 128 "" ~err:not_repo;
@@ -133,12 +133,12 @@ let run ~cwd argv ~stdin:_ =
     match (r, argv) with
     | Some r, _ -> (r.rc, r.out, r.err)
     | None, name :: _ ->
-        (127, "", Printf.sprintf "sh: %s: command not found (mirage-agents: this unikernel has no %s; nothing ran)\n" name name)
+        (127, "", Printf.sprintf "sh: %s: command not found (eleusis: this unikernel has no %s; nothing ran)\n" name name)
     | None, [] -> (0, "", "")
   in
   record ~cwd argv rc >|= fun () -> Some (rc, o, e)
 
-(* put the commands /etc/mirage/stubs names on the PATH *)
+(* put the commands /etc/eleusis/stubs names on the PATH *)
 let install () =
   file_rules () >|= fun fr ->
   List.iter

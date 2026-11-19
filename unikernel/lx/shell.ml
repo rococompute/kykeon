@@ -6,7 +6,7 @@
 
    Commands it does not know go to [io.action], the asynchronous action
    hook.  By default that is [Stubs.run]: canned answers, recorded in
-   /var/log/mirage/stubs.log (see stubs.ml).  A unikernel can install a hook
+   /var/log/eleusis/stubs.log (see stubs.ml).  A unikernel can install a hook
    that forwards them to a host instead (to run in a real sandbox, or ask a
    human); the agent's process simply stays "running" until the answer
    arrives. *)
@@ -841,7 +841,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             (fun f ->
               match Vfs.resolve ~cwd:io.cwd f with
               | { kind = Dir _; _ }, _ -> out.o (f ^ ": directory\n")
-              | { kind = Builtin _; _ }, _ -> out.o (f ^ ": ELF 64-bit LSB executable, ARM aarch64 (mirage-agents builtin)\n")
+              | { kind = Builtin _; _ }, _ -> out.o (f ^ ": ELF 64-bit LSB executable, ARM aarch64 (eleusis builtin)\n")
               | n, _ ->
                   Vfs.read_string n >>= fun s ->
                   let kind =

@@ -1,4 +1,7 @@
-# mirage-agents
+# eleusis
+
+Named for the Eleusinian mysteries: the agents are initiated into a world
+whose inner workings no outsider sees.
 
 Coding-agent CLIs (Claude Code, Codex, Grok Build, Muse) running unmodified inside MirageOS
 unikernels. The unikernel *is* the machine the agent sees. It loads the
@@ -58,10 +61,10 @@ The dummy shell implements the commands agents use most, plus `sh` itself:
 `if`/`for`/`while`/`case`, functions, `$(...)`, `$((...))`, globs, `read`,
 redirections and heredocs. Anything else (git, node, python3, make, ...)
 is a stub. It runs nothing and returns a canned answer, and every call is
-appended to `/var/log/mirage/stubs.log` inside the VM.
+appended to `/var/log/eleusis/stubs.log` inside the VM.
 
 - The defaults are honest: `git` says "not a git repository" (128), and
-  other commands say `command not found (mirage-agents: this unikernel has
+  other commands say `command not found (eleusis: this unikernel has
   no X; nothing ran)` (127).
 - Override them per run with `--stubs FILE`, one rule per line:
   `ARGV PREFIX... => RC | STDOUT | STDERR`. For example,

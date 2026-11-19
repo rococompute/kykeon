@@ -21,7 +21,7 @@
 # the unikernel under solo5-vmnet with egress limited to the broker.  The
 # real API keys/logins stay on the host; see docs/DESIGN.md.
 #
-# Environment: MIRAGE_AGENTS_GATEWAY (vmnet gateway, default 192.168.105.1),
+# Environment: ELEUSIS_GATEWAY (vmnet gateway, default 192.168.105.1),
 # BROKER_PORT (18790).  The broker reads the host's credentials (see
 # broker/README.md): build/secrets/anthropic-oauth.token
 # (scripts/broker-login.sh claude) or $ANTHROPIC_API_KEY for claude;
@@ -46,7 +46,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-gw=${MIRAGE_AGENTS_GATEWAY:-192.168.105.1}
+gw=${ELEUSIS_GATEWAY:-192.168.105.1}
 port=${BROKER_PORT:-18790}
 build=$here/build
 mkdir -p "$build"
@@ -55,6 +55,12 @@ umask 077
 # 1. broker
 tokens=$build/broker.tokens
 touch "$tokens"
+# a broker left from another checkout (or before a rename) reads another
+# tokens file and would reject this run's token: replace it
+if [ -f "$build/broker.pid" ] && kill -0 "$(cat "$build/broker.pid")" 2>/dev/null \
+  && ! ps -o command= -p "$(cat "$build/broker.pid")" | grep -qF -- "--tokens $tokens"; then
+  kill "$(cat "$build/broker.pid")"; sleep 0.3
+fi
 if ! { [ -f "$build/broker.pid" ] && kill -0 "$(cat "$build/broker.pid")" 2>/dev/null; }; then
   mkdir -p "$build/secrets"; chmod 700 "$build/secrets"
   nohup python3 "$here/broker/auth-broker.py" --listen "0.0.0.0:$port" --tokens "$tokens" \
@@ -78,7 +84,7 @@ case "$agent" in
     bin=$here/payloads/dl/codex-aarch64-unknown-linux-musl
     mkdir -p "$stage/home/agent/.codex"
     cat >"$stage/home/agent/.codex/config.toml" <<EOF
-# written by mirage-agents scripts/agent.sh: the model provider is the host
+# written by eleusis scripts/agent.sh: the model provider is the host
 # broker, which swaps this run's capability token for the host's ChatGPT login
 model_provider = "mirage"
 sandbox_mode = "danger-full-access"
@@ -90,7 +96,7 @@ check_for_update_on_startup = false
 unified_exec = false
 
 [model_providers.mirage]
-name = "mirage-agents broker"
+name = "eleusis broker"
 base_url = "$base/chatgpt/codex"
 wire_api = "responses"
 experimental_bearer_token = "$token"
@@ -138,13 +144,13 @@ EOF
     # cats this run's token
     printf '%s\n' "$token" >"$stage/home/agent/.grok/mirage-token"
     cat >"$stage/home/agent/.grok/config.toml" <<EOF
-# written by mirage-agents scripts/agent.sh
+# written by eleusis scripts/agent.sh
 [cli]
 auto_update = false
 
 [auth]
 auth_provider_command = "cat /home/agent/.grok/mirage-token"
-auth_provider_label = "mirage-agents broker"
+auth_provider_label = "eleusis broker"
 auth_token_ttl = 31536000
 
 [features]
@@ -189,7 +195,7 @@ EOF
   *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, sh)" >&2; exit 2 ;;
 esac
 [ -n "$bin" ] && [ -e "$bin" ] || { echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2; exit 2; }
-if [ -n "$stubs" ]; then mkdir -p "$stage/etc/mirage"; cp "$stubs" "$stage/etc/mirage/stubs"; files="$files $stage/etc/mirage=/etc/mirage"; fi
+if [ -n "$stubs" ]; then mkdir -p "$stage/etc/eleusis"; cp "$stubs" "$stage/etc/eleusis/stubs"; files="$files $stage/etc/eleusis=/etc/eleusis"; fi
 mkdir -p "$stage/home/agent/work"
 printf '# scratch project\n\nThis directory lives in the unikernel'"'"'s dummy filesystem.\n' >"$stage/home/agent/work/README.md"
 rootfs=$build/$agent-run.tar

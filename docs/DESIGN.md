@@ -137,8 +137,8 @@ starts from the tar and diverges per run. `/dev`, `/proc/self`,
 
 Programs the unikernel lacks are **stubs** (`stubs.ml`, the default
 `Kernel.action_hook`). A stub runs nothing and answers from a rule table:
-the defaults below, then `/etc/mirage/stubs` (`agent.sh --stubs FILE`).
-Each call is logged to `/var/log/mirage/stubs.log`. Without a matching rule
+the defaults below, then `/etc/eleusis/stubs` (`agent.sh --stubs FILE`).
+Each call is logged to `/var/log/eleusis/stubs.log`. Without a matching rule
 the stub says "command not found (... nothing ran)", so an agent learns the
 truth instead of a fake success. `git` answers "not a git repository".
 

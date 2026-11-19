@@ -2,7 +2,7 @@
 """auth-broker: lend the host's model credentials to agents in unikernels.
 
 What this does
-  Agents inside mirage-agents unikernels never hold a real API key or login.
+  Agents inside eleusis unikernels never hold a real API key or login.
   Each run gets a random capability token (in its rootfs config files).  The
   agent CLI is pointed at this broker as its API base URL; the broker checks
   the token, removes it, adds the host's real credential, and streams the
@@ -199,7 +199,7 @@ class Creds:
             body = urllib.parse.urlencode({"grant_type": "refresh_token", "refresh_token": rec["refresh_token"],
                                            "client_id": META_CLIENT}).encode()
             req = urllib.request.Request(META_AUTH + "/oidc/device/token/", data=body,
-                                         headers={"Accept": "application/json", "User-Agent": "mirage-agents-broker/0.1"})
+                                         headers={"Accept": "application/json", "User-Agent": "eleusis-broker/0.1"})
             try:
                 with urllib.request.urlopen(req, timeout=30) as r:
                     t = json.load(r)
@@ -218,7 +218,7 @@ class Creds:
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "mirage-agents-broker/0.1"
+    server_version = "eleusis-broker/0.1"
 
     def log_message(self, fmt, *args):  # quiet default logging
         pass
