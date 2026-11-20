@@ -57,6 +57,12 @@ TUIs ignore an Enter that arrives in the same burst as the text.
 which is how to read an agent's own logs (Muse keeps its session journal
 under `/home/agent/.local/share/muse/sessions`).
 
+An optional [workspace/action backend](docs/WORKSPACE-PROTOCOL.md) lets a
+caller provide checkpoint storage and real command execution. Kykeon selects
+no storage library or shell implementation. Without that option, the VFS and
+stubs behave as before. `--run-dir DIR` isolates concurrent rootfs staging;
+`--stdin-null` selects null initial stdin for noninteractive turns.
+
 ## Stubs for missing commands
 
 The dummy shell implements the commands agents use most, plus `sh` itself:

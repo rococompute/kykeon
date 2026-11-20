@@ -31,7 +31,7 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 agent=${1:?usage: agent.sh codex|claude [options] [-- args]}; shift
 keys="" timeout=0 console=raw open=0 trace="" stubs="" extra_envs="" dumps=""
-run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work
+run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work stdin_null=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --keys) keys=$2; shift ;;
@@ -46,6 +46,7 @@ while [ $# -gt 0 ]; do
     --workspace-backend) workspace_backend=$2; shift ;;
     --workspace-token) workspace_token=$2; shift ;;
     --workspace-root) workspace_root=$2; shift ;;
+    --stdin-null) stdin_null=--stdin-null ;;
     --) shift; break ;;
     *) break ;;
   esac
@@ -220,5 +221,5 @@ exec solo5-vmnet $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -
   "$here/unikernel/dist/agent.hvt" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
-  --timeout="$timeout" $trace $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
+  --timeout="$timeout" $trace $stdin_null $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
   "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"

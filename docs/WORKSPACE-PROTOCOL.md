@@ -9,6 +9,10 @@ Irmin or OSH dependency. Agora provides one implementation.
 allowed by the guest network policy and the VM transport. `scripts/agent.sh`
 adds those two scoped allowances when its corresponding options are provided.
 Use `--run-dir DIR` for concurrent runs, including runs of the same provider.
+For a noninteractive turn, pass `--stdin-null` so inherited terminal input
+cannot keep a delegated command waiting for EOF. The default retains terminal
+input. Pipes and redirected files still supply their actual input; the action
+hook's stdin thunk returns the complete input in one call.
 
 Each TCP connection carries one request and response. A frame consists of a
 big-endian unsigned 32-bit payload length, followed by the payload. Payloads

@@ -30,6 +30,7 @@ let broker =
 let trace = Mirage_runtime.register_arg Arg.(value & flag & info [ "trace" ] ~doc:"Log every system call.")
 let dumps = Mirage_runtime.register_arg Arg.(value & opt_all string [] & info [ "dump" ] ~doc:"At the end of the run, print the files under PATH (the agent's own logs, say).")
 let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeout" ] ~doc:"Stop after N seconds (0: never).")
+let stdin_null = Mirage_runtime.register_arg Arg.(value & flag & info [ "stdin-null" ] ~doc:"Use /dev/null for initial stdin (noninteractive turns); default retains terminal input.")
 let workspace_backend = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-backend" ] ~doc:"Optional IPv4:port workspace/action backend; default retains local storage and command stubs.")
 let workspace_token = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-token" ] ~doc:"Capability for the optional workspace backend.")
 let workspace_root = Mirage_runtime.register_arg Arg.(value & opt string "/home/agent/work" & info [ "workspace-root" ] ~doc:"Guest subtree managed by the optional backend.")
@@ -237,7 +238,7 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
     Logs.info (fun m -> m "exec %s" (String.concat " " argv));
     let t0 = Lx.Kernel.mono_ns () in
     Lwt.async (fun () -> Mirage_sleep.ns (Duration.of_ms 200) >>= fun () -> drive tty (keys ()));
-    let main = Lx.Kernel.start_init ~argv ~env ~cwd:(cwd ()) ~tty >|= fun st -> `Exit st in
+    let main = Lx.Kernel.start_init ~argv ~env ~cwd:(cwd ()) ~tty ~stdin_null:(stdin_null ()) >|= fun st -> `Exit st in
     let limit = if timeout () > 0 then [ (Mirage_sleep.ns (Duration.of_sec (timeout ())) >|= fun () -> `Timeout) ] else [] in
     Lwt.pick (main :: limit) >>= fun r ->
     let dt = float_of_int (Lx.Kernel.mono_ns () - t0) /. 1e9 in

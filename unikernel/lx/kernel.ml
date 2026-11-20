@@ -2221,13 +2221,13 @@ let spawn_thread th = Lwt.async (fun () -> run th)
 let () = spawn_thread_ref := spawn_thread
 
 (* Start the first process: [argv.(0)] is resolved like execve does. *)
-let start_init ~argv ~env ~cwd ~tty =
+let start_init ~argv ~env ~cwd ~tty ~stdin_null =
   console_tty := Some tty;
   let p = new_proc () in
   init_pid := p.pid;
   p.cwd <- cwd;
   let o () = mkobj (Tty tty) in
-  ignore (install_fd p (o ()));
+  ignore (install_fd p (if stdin_null then mkobj Null else o ()));
   ignore (install_fd p (o ()));
   ignore (install_fd p (o ()));
   let th = new_thread ~tid:p.pid p (Guest.ctx_new ()) in

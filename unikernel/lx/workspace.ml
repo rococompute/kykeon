@@ -116,9 +116,10 @@ let action t ~cwd argv ~stdin =
   let cwd=Vfs.normalize ~cwd:"/" cwd in
   if cwd<>t.root && not (String.starts_with ~prefix:(t.root^"/") cwd) then Lwt.return_none else
   Lwt_mutex.with_lock t.lock(fun () ->
-    let rec input acc = stdin() >>= fun s -> if s="" then Lwt.return acc
-      else if String.length acc+String.length s>2*1024*1024 then Lwt.fail_with "action stdin too large" else input(acc^s) in
-    input "" >>= fun input -> snapshot t.root >>= fun bytes ->
+    (* Shell's thunk returns the complete input, not one stream chunk. *)
+    stdin() >>= fun input ->
+    if String.length input>2*1024*1024 then Lwt.fail_with "action stdin too large" else
+    snapshot t.root >>= fun bytes ->
     call t (["exec";t.token;cwd;bytes;input]@argv) >|= function
     | [code;out;err;bytes] -> apply t.root bytes;Some(int_of_string code,out,err)
     | _ -> failwith "invalid action result")
