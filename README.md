@@ -40,7 +40,10 @@ scripts/agent.sh sh --console screen -- -c 'for f in *; do echo $f; done; git st
 
 `agent.sh` does the whole setup:
 - generates a one-run capability token;
-- writes the agent's config, with its API base URL pointing at `http://broker.internal:18790/...`;
+- writes the agent's config, with its API base URL pointing at `http://broker.internal:18790/...`
+  and its approvals off (the VM is the sandbox): Codex `approval_policy = "never"` with
+  `danger-full-access`, Claude `bypassPermissions`, Grok `always-approve`, Muse
+  `--approval-mode never --disable-sandbox`;
 - builds a rootfs tar with the binary, config and a scratch project;
 - starts `broker/auth-broker.py` if needed;
 - boots `unikernel/dist/agent.hvt` under `solo5-vmnet`, with egress allowed only to the broker.

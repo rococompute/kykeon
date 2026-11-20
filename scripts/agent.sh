@@ -180,9 +180,11 @@ EOF
     # the workspace is this run's scratch copy: trust it (else the TUI stops
     # at its trust dialog and exec turns delegation off).  The VM is the
     # sandbox: Muse's own needs a local network proxy (a listening socket,
-    # which the unikernel lacks), so its shell tool would fail.  The flags
-    # go after a subcommand; muse refuses root flags in front of one.
-    mflags="--trust-workspace --disable-sandbox"
+    # which the unikernel lacks), so its shell tool would fail.  Approvals
+    # are off, as for the other agents (Codex approval_policy=never, Claude
+    # bypassPermissions, Grok always-approve).  The flags go after a
+    # subcommand; muse refuses root flags in front of one.
+    mflags="--trust-workspace --disable-sandbox --approval-mode never"
     case "${1:-}" in
       ""|-*) cmd="muse $mflags" ;;
       *) sub=$1; shift; set -- "$sub" $mflags "$@"; cmd="muse" ;;
