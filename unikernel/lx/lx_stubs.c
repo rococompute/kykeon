@@ -604,6 +604,27 @@ value lx_image_bounds(value unit)
     CAMLreturn(r);
 }
 
+/* The solo5 user memory "guest" (config.ml): Some (start, end), or None
+   with a solo5 that has none. Guest code can run only there. */
+#include <solo5.h>
+value lx_user_memory(value unit)
+{
+    CAMLparam1(unit);
+    CAMLlocal2(r, some);
+#ifdef SOLO5_HAVE_USER_MEMORY
+    struct solo5_user_memory_info info;
+    if (solo5_user_memory_acquire("guest", &info) == SOLO5_R_OK) {
+        r = caml_alloc_tuple(2);
+        Store_field(r, 0, Val_long(info.address));
+        Store_field(r, 1, Val_long(info.address + info.size));
+        some = caml_alloc_small(1, 0);
+        Field(some, 0) = r;
+        CAMLreturn(some);
+    }
+#endif
+    CAMLreturn(Val_int(0));
+}
+
 /* Raw console output, bypassing OCaml channels. */
 extern void solo5_console_write(const char *buf, size_t size);
 value lx_console_write(value buf, value off, value len)

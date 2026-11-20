@@ -101,10 +101,16 @@ appended to `/var/log/kykeon/stubs.log` inside the VM.
   - `muse/muse-1.4.24-aarch64-linux`, from the manifest that
     `https://api.meta.ai/muse-launcher.sh` reads.
   - `alpine/musl/lib/ld-musl-aarch64.so.1`, from Alpine's `musl` apk.
-- **Build environment.** The unikernel builds with `make -C unikernel` in
-  the `hvf` opam switch, which has solo5 for macOS HVF and mirage 4.
-  `solo5-hvt` and `solo5-vmnet` come from the solo5-mac checkout. Treat
-  that switch as read-only: no `make depends`, no `opam install` into it.
+- **Build environment.** `scripts/setup-toolchain.sh` creates the `kykeon`
+  opam switch (OCaml 5.5.2 with solo5, ocaml-solo5 and mirage from the
+  [rococompute/mirage-mac](https://github.com/rococompute/mirage-mac)
+  overlay), and nothing else; run it again to upgrade. It needs
+  `brew install llvm lld aarch64-elf-gcc`. Then `make -C unikernel` builds,
+  and the scripts take `solo5-hvt` and `solo5-vmnet` from that switch.
+  `KYKEON_SWITCH` names another switch with the same packages. The solo5
+  must have user memory (0.13.0+hvf.4 or later): its tender maps guest
+  memory non-executable except for the region `unikernel/config.ml`
+  declares, and an older one refuses the image.
 
 ## Layout
 

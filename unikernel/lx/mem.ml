@@ -1,6 +1,6 @@
-(* Guest "physical = virtual" memory: the identity-mapped region between 4 MiB
-   and the start of the unikernel image (which we link high, see
-   ../hvt-high.lds).  Non-PIE ELF executables are linked at 0x400000 or
+(* Guest "physical = virtual" memory: the identity-mapped solo5 user memory
+   below the unikernel image, which config.ml links high (~text_start) and
+   declares (~user_memory).  Non-PIE ELF executables are linked at 0x400000 or
    0x1000000, so they fit below the unikernel.
 
    Page-granular first-fit allocator over a sorted free list.  Each free range
@@ -19,9 +19,14 @@ let hi = ref 0
 let free : range list ref = ref []
 
 let init () =
-  let text, _ = Guest.image_bounds () in
-  (* keep 1 MiB between the guest region and the unikernel *)
-  hi := round_down text - 0x100000;
+  (match Guest.user_memory () with
+  | Some (start, stop) when start <= lo && stop > lo ->
+      (* the solo5 user memory config.ml declares: the only memory guest code
+         may run in *)
+      hi := round_down stop
+  | Some (start, stop) ->
+      failwith (Printf.sprintf "solo5 user memory [0x%x, 0x%x) does not cover 0x%x" start stop lo)
+  | None -> failwith "no solo5 user memory 'guest': build with a solo5 that has it (0.13.0+hvf.4 or later)");
   free := [ { start = lo; len = !hi - lo; dirty = false } ];
   Guest.set_bounds lo !hi
 

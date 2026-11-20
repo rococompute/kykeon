@@ -34,6 +34,7 @@ external raw_poke_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_poke_ba
 external raw_peek_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_peek_ba"
 external sync_icache : unit -> unit = "lx_sync_icache" [@@noalloc]
 external image_bounds : unit -> int * int = "lx_image_bounds"
+external user_memory : unit -> (int * int) option = "lx_user_memory"
 external console_write_sub : bytes -> int -> int -> unit = "lx_console_write" [@@noalloc]
 
 (* Address translation for processes with a private address space (see

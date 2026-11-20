@@ -214,7 +214,7 @@ if [ -n "$workspace_backend" ]; then
   allow_vmnet="$allow_vmnet --allow=$ws_host/32:$ws_port"
   allow_uk="$allow_uk --allow=$workspace_backend"
 fi
-eval "$(opam env --switch hvf --set-switch)"
+. "$here/scripts/toolchain.sh"
 rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 120)
 # shellcheck disable=SC2086
 exec solo5-vmnet $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \

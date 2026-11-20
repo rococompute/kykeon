@@ -1,35 +1,26 @@
-# Build the agent unikernel without touching the shared opam switch:
-# the duniverse is vendored (copied from solo5-mac's test matrix), so
-# `make depends` is never needed.
+# Build the agent unikernel. The duniverse is vendored (copied from
+# solo5-mac's test matrix), so `make depends` is never needed: the tools come
+# from kykeon's opam switch (../scripts/setup-toolchain.sh creates it), or
+# from PATH with OPAM_EXEC= .
 #
-# The unikernel is linked at TEXT_START (3 GiB) instead of solo5's 1 MiB so
-# that the guest's non-PIE Linux executables (linked at 0x400000 or
-# 0x1000000) fit below it.  Run with --mem=4096.
+# config.ml links the unikernel at 3 GiB (~text_start) and declares the solo5
+# user memory below it (~user_memory), where the guest's non-PIE Linux
+# executables (linked at 0x400000 or 0x1000000) are loaded and run. Run with
+# --mem=4096. Needs solo5 and mirage with user memory (solo5-mac).
 
-TEXT_START ?= 0xC0000000
-SOLO5_LIB := $(shell opam var prefix --switch hvf)/lib/aarch64-solo5-none-static
+KYKEON_SWITCH ?= kykeon
+OPAM_EXEC ?= opam exec --switch=$(KYKEON_SWITCH) --
 
 all: dist/agent.hvt
 
-# A custom solo5 "ABI" for the ld wrapper: -z solo5-abi=hvthigh makes it
-# use ldscripts/solo5_hvthigh.lds (TEXT_START moved) and the hvt bindings.
-ldscripts/solo5_hvthigh.lds: $(SOLO5_LIB)/solo5_hvt.lds
-	mkdir -p ldscripts
-	sed 's/^TEXT_START = 0x100000;/TEXT_START = $(TEXT_START);/' $< > $@
-	grep -q 'TEXT_START = $(TEXT_START);' $@
-	ln -sf $(SOLO5_LIB)/solo5_hvt.o ldscripts/solo5_hvthigh.o
-
 dune.build: config.ml
-	mirage configure -t hvt
-	# link with our high linker script instead of -z solo5-abi=hvt
-	sed -i '' 's|-cclib "-z solo5-abi=hvt"|-cclib "-z solo5-abi=hvthigh" -cclib "-L$(CURDIR)/ldscripts"|' dune.build
-	grep -q hvthigh dune.build
+	$(OPAM_EXEC) mirage configure -t hvt
 
-dist/agent.hvt: ldscripts/solo5_hvthigh.lds dune.build $(wildcard *.ml lx/*.ml lx/*.c)
-	dune build --root . --profile release ./dist/agent.hvt 2>&1 | grep -v '^\s*$$' | head -80
+dist/agent.hvt: dune.build $(wildcard *.ml lx/*.ml lx/*.c)
+	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt 2>&1 | grep -v '^\s*$$' | head -80
 	test -f dist/agent.hvt
 
 clean:
-	rm -rf _build dist dune.build mirage ldscripts
+	rm -rf _build dist/agent.hvt dune.build mirage
 
 .PHONY: all clean
