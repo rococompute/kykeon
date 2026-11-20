@@ -28,6 +28,8 @@ type cmd =
 
 and andor = cmd list * (string * cmd list) list (* pipeline, then && / || pipelines *)
 
+type channel = { input : int -> string Lwt.t; output : string -> unit Lwt.t }
+
 type io = {
   read : int -> int -> string Lwt.t; (* fd, max bytes; "" at EOF *)
   write : int -> string -> unit Lwt.t;
@@ -38,9 +40,16 @@ type io = {
   mutable pos : string list; (* $1 ... *)
   mutable funcs : (string * cmd) list;
   mutable status : int; (* $? *)
+  mutable channels : (int * channel) list; (* scoped shell descriptor aliases *)
 }
 
-let make_io ~read ~write ~cwd ~env ~action = { read; write; cwd; env; action; pos = []; funcs = []; status = 0 }
+let make_io ~read ~write ~cwd ~env ~action = { read; write; cwd; env; action; pos = []; funcs = []; status = 0; channels = [] }
+
+let channel io fd = Option.value ~default:{ input = io.read fd; output = io.write fd } (List.assoc_opt fd io.channels)
+let read_fd io fd n = (channel io fd).input n
+let write_fd io fd s = (channel io fd).output s
+let set_channel io fd value = io.channels <- (fd, value) :: List.remove_assoc fd io.channels
+let closed_channel = { input = (fun _ -> Lwt.return ""); output = (fun _ -> Lwt.return_unit) }
 
 exception Exit_shell of int
 
@@ -149,6 +158,7 @@ let abs io p = Vfs.normalize ~cwd:io.cwd p
 
 let read_path io p =
   match Vfs.resolve ~cwd:io.cwd p with
+  | { kind = Chr "null"; _ }, _ -> Lwt.return (Ok "")
   | n, _ -> (match n.kind with Dir _ -> Lwt.return (Error "Is a directory") | _ -> Vfs.read_string n >|= fun s -> Ok s)
   | exception Vfs.Err _ -> Lwt.return (Error "No such file or directory")
 
@@ -410,7 +420,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                  stderr into stdout. *)
               let b = Buffer.create 256 in
               let rec slurp () =
-                io.read 5 65536 >>= fun s ->
+                read_fd io 5 65536 >>= fun s ->
                 match String.index_opt s '\000' with
                 | Some i -> Buffer.add_string b (String.sub s 0 i); Lwt.return_unit
                 | None -> if s = "" then Lwt.return_unit else (Buffer.add_string b s; slurp ())
@@ -1283,8 +1293,9 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       else if has_op "-" then (match v with Some s -> s | None -> after 1)
       else if has_op "+" then (match v with Some _ -> after 1 | None -> "")
       else Option.value ~default:"" v
-  and with_redirs items ~stdin out k =
+  and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
     (* redirections of a command (simple or compound) *)
+    let saved_channels = io.channels and aliases = ref [] and output_fd = ref None and error_fd = ref None in
     let outfile = ref None and errfile = ref None and infile = ref None and err_to_out = ref false and out_to_err = ref false and here = ref None and infd = ref None in
     let rec go = function
       | `W _ :: r -> go r
@@ -1295,14 +1306,24 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       | `Redir "2>&" :: `W "1" :: r -> err_to_out := true; go r
       | `Redir "&>" :: `W f :: r -> outfile := Some (f, false); err_to_out := true; go r
       | `Redir (">&" | "1>&") :: `W "2" :: r -> out_to_err := true; go r
-      | `Redir "<" :: `W f :: r -> infile := Some (`File f); go r
+      | `Redir ("<" | "0<") :: `W f :: r -> infile := Some (`File f); go r
       | `Redir "<<<" :: `W s :: r -> infile := Some (`Str s); go r
       | `Redir ("<&" | "0<&") :: `W fd :: r -> (match int_of_string_opt fd with Some fd -> infd := Some fd | None -> ()); go r
+      | `Redir op :: `W source :: r when Filename.check_suffix op ">&" || Filename.check_suffix op "<&" ->
+          let prefix = String.sub op 0 (String.length op - 2) in
+          let fd = Option.value ~default:(if op.[String.length op - 2] = '<' then 0 else 1) (int_of_string_opt prefix) in
+          aliases := (fd, source) :: !aliases;
+          if fd = 1 then output_fd := Some fd;
+          if fd = 2 then error_fd := Some fd;
+          go r
       | `Heredoc slot :: r -> here := Some slot; go r
       | _ :: r -> go r
       | [] -> ()
     in
     go items;
+    List.iter (fun (fd, source) ->
+      if source = "-" then set_channel io fd closed_channel else
+      Option.iter (fun src -> set_channel io fd (channel io src)) (int_of_string_opt source)) (List.rev !aliases);
     let target = function
       | Some (f, append) -> expand ~glob:false f >|= fun l -> Some (String.concat " " l, append)
       | None -> Lwt.return None
@@ -1313,7 +1334,20 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     let to_buf_o = outfile <> None and to_buf_e = errfile <> None || (!err_to_out && outfile <> None) in
     let o s = if to_buf_o then (Buffer.add_string ob s; Lwt.return_unit) else out.o s in
     let e s = if !err_to_out then o s else if to_buf_e then (Buffer.add_string eb s; Lwt.return_unit) else out.e s in
-    let cmd_out = { o = (if !out_to_err then e else o); e } in
+    let cmd_out = {
+      o = (match !output_fd with Some fd -> write_fd io fd | None -> if !out_to_err then e else o);
+      e = (match !error_fd with Some fd -> write_fd io fd | None -> e) } in
+    (* `exec 0<file` changes subsequent commands' input; aliases such as
+       `exec 9>&0` retain the original pipe/socket after stdin is replaced. *)
+    (if persist then match !infile with
+      | Some (`File f) -> expand ~glob:false f >|= fun words ->
+          let data = lazy (read_path io (String.concat " " words) >|= function Ok s -> s | Error _ -> "") in
+          let offset = ref 0 in
+          set_channel io 0 { input = (fun n -> Lazy.force data >|= fun s ->
+            let count = min n (max 0 (String.length s - !offset)) in
+            let chunk = String.sub s !offset count in offset := !offset + count; chunk);
+            output = closed_channel.output }
+      | _ -> Lwt.return_unit else Lwt.return_unit) >>= fun () ->
     let stdin =
       match (!here, !infile, !infd) with
       | Some slot, _, _ -> fun () -> Lwt.return !slot
@@ -1322,18 +1356,24 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       | None, None, Some fd ->
           fun () ->
             let b = Buffer.create 256 in
-            let rec slurp () = io.read fd 65536 >>= fun s -> if s = "" then Lwt.return (Buffer.contents b) else (Buffer.add_string b s; slurp ()) in
+            (* read must stop at its delimiter, not wait for the peer to
+               close a full-duplex status socket (Prime's shell gate). *)
+            let rec slurp () = read_fd io fd (if line_delim = None then 65536 else 1) >>= fun s ->
+              if s = "" then Lwt.return (Buffer.contents b) else
+              (Buffer.add_string b s;
+               if Option.fold ~none:false ~some:(fun c -> String.contains s c) line_delim then Lwt.return (Buffer.contents b) else slurp ()) in
             slurp ()
       | None, None, None -> stdin
     in
-    k ~stdin cmd_out >>= fun rc ->
     let flush target buf =
       match target with
       | Some ("/dev/null", _) -> Lwt.return_unit
       | Some (f, append) -> write_path ~append io f (Buffer.contents buf)
       | None -> Lwt.return_unit
     in
-    flush outfile ob >>= fun () -> flush errfile eb >|= fun () -> rc
+    Lwt.finalize (fun () -> k ~stdin cmd_out >>= fun rc ->
+      flush outfile ob >>= fun () -> flush errfile eb >|= fun () -> rc)
+      (fun () -> if not persist then io.channels <- saved_channels; Lwt.return_unit)
   and exec_simple items ~stdin out =
     let words = List.filter_map (function `W w -> Some w | _ -> None) (let rec strip = function `Redir _ :: `W _ :: r -> strip r | x :: r -> x :: strip r | [] -> [] in strip items) in
     (* VAR=value prefixes *)
@@ -1350,7 +1390,12 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       assigns
     >>= fun () ->
     Lwt_list.map_s (fun w -> expand w) cmd >|= List.concat >>= fun argv ->
-    with_redirs items ~stdin out (fun ~stdin out ->
+    let line_delim = match argv with
+      | "read" :: args ->
+          let rec delimiter = function "-d" :: d :: _ -> if d = "" then '\000' else d.[0] | _ :: rest -> delimiter rest | [] -> '\n' in
+          Some (delimiter args)
+      | _ -> None in
+    with_redirs ~persist:(argv = ["exec"]) ?line_delim items ~stdin out (fun ~stdin out ->
         match argv with
         | [] -> Lwt.return io.status
         | ("export" | "local" | "readonly" | "declare" | "typeset") :: r ->
@@ -1375,9 +1420,9 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
 let run io argv =
   let stdin () =
     let b = Buffer.create 256 in
-    let rec go () = io.read 0 65536 >>= fun s -> if s = "" then Lwt.return (Buffer.contents b) else (Buffer.add_string b s; go ()) in
+    let rec go () = read_fd io 0 65536 >>= fun s -> if s = "" then Lwt.return (Buffer.contents b) else (Buffer.add_string b s; go ()) in
     go ()
   in
   Lwt.catch
-    (fun () -> script_exit (fun () -> command io argv ~stdin { o = io.write 1; e = io.write 2 }))
-    (fun e -> io.write 2 ("sh: internal error: " ^ Printexc.to_string e ^ "\n") >|= fun () -> 2)
+    (fun () -> script_exit (fun () -> command io argv ~stdin { o = write_fd io 1; e = write_fd io 2 }))
+    (fun e -> write_fd io 2 ("sh: internal error: " ^ Printexc.to_string e ^ "\n") >|= fun () -> 2)

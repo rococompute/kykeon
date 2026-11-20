@@ -100,6 +100,7 @@ type proc = {
   mutable brk_lo : int;
   mutable brk : int;
   mutable brk_hi : int;
+  mutable sigreturn_pc : int; (* kernel-provided fallback for sigactions without SA_RESTORER *)
   mutable threads : thread list;
   mutable status : int option; (* wait(2) status once exited *)
   mutable reaped : bool;
@@ -523,6 +524,24 @@ let dir_of p dirfd path =
     | Some _ -> Error (-enotdir)
     | None -> Error (-ebadf)
 
+let proc_maps p =
+  (* glibc's pthread_getattr_np finds the initial stack through /proc/self/maps.
+     An empty file leaves Bun/JSC's thread stack bounds unset and it aborts.
+     Merge overlap from the image/file maps and mmap bookkeeping, then report
+     the permissions this personality actually enforces (mprotect is a no-op). *)
+  let ranges =
+    List.sort compare (p.maps @ p.fmaps)
+    |> List.fold_left (fun acc (lo, len) ->
+         if len <= 0 then acc else
+         match acc with
+         | (start, stop) :: rest when lo <= stop -> (start, max stop (lo + len)) :: rest
+         | _ -> (lo, lo + len) :: acc) []
+    |> List.rev
+  in
+  String.concat "" (List.map (fun (lo, hi) ->
+    let stack = List.exists (fun t -> let sp = reg t Guest.r_sp in sp >= lo && sp < hi) p.threads in
+    Printf.sprintf "%012x-%012x rwxp 00000000 00:00 0%s\n" lo hi (if stack then " [stack]" else "")) ranges)
+
 let proc_file p path =
   (* a few synthetic files *)
   match path with
@@ -532,7 +551,8 @@ let proc_file p path =
   | "/proc/self/stat" -> Some (Printf.sprintf "%d (%s) R %d %d %d 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0\n" p.pid (Filename.basename p.exe) p.ppid p.pgid p.pgid)
   | "/proc/cpuinfo" -> Some "processor\t: 0\nBogoMIPS\t: 48.00\nFeatures\t: fp asimd aes pmull sha1 sha2 crc32 atomics\nCPU implementer\t: 0x61\n\n"
   | "/proc/meminfo" -> Some "MemTotal:        3145728 kB\nMemFree:         2097152 kB\nMemAvailable:    2097152 kB\n"
-  | "/proc/self/mountinfo" | "/proc/self/maps" | "/proc/mounts" -> Some ""
+  | "/proc/self/maps" -> Some (proc_maps p)
+  | "/proc/self/mountinfo" | "/proc/mounts" -> Some ""
   | "/proc/sys/kernel/osrelease" -> Some "6.8.0-mirage\n"
   | "/proc/loadavg" -> Some "0.00 0.00 0.00 1/1 1\n"
   | _ -> None
@@ -871,6 +891,7 @@ let new_proc ?(parent : proc option) () =
       brk_lo = 0;
       brk = 0;
       brk_hi = 0;
+      sigreturn_pc = (match parent with Some q -> q.sigreturn_pc | None -> 0);
       threads = [];
       status = None;
       reaped = false;
@@ -1015,6 +1036,14 @@ let rec do_execve th path argv env : int Lwt.t =
                 p.fmaps <- img.maps @ List.map (fun (a, l, _) -> (a, l)) img.fixed;
                 let sp, (sb, sl) = Elf.setup_stack img ~argv ~envp:env ~execfn:full in
                 add_map p sb sl;
+                (* Linux/arm64 provides a signal return trampoline when libc
+                   leaves SA_RESTORER unset. glibc relies on this; musl normally
+                   supplies its own. Keep it in this image's owned mappings. *)
+                let sr = match Mem.alloc 4096 with Some a -> a | None -> raise (Elf.Bad "out of memory for signal trampoline") in
+                add_map p sr 4096;
+                Guest.poke sr "\x68\x11\x80\xd2\x01\x00\x00\xd4"; (* mov x8,#139; svc #0 *)
+                Guest.sync_icache ();
+                p.sigreturn_pc <- sr;
                 ignore old_maps;
                 (* the calling thread becomes the only thread *)
                 List.iter (fun t -> if t != th then t.alive <- false) p.threads;
@@ -1053,6 +1082,7 @@ let do_clone th flags newsp ptid tls ctid =
   if flags land clone_settls <> 0 then Guest.set ctx Guest.r_tpidr tls;
   if flags land clone_thread <> 0 then begin
     let t = new_thread parent ctx in
+    t.sigmask <- th.sigmask;
     if flags land clone_parent_settid <> 0 then Guest.set_u32 ptid t.tid;
     if flags land clone_child_settid <> 0 then Guest.set_u32 ctid t.tid;
     if flags land clone_child_cleartid <> 0 then t.clear_tid <- ctid;
@@ -1071,6 +1101,8 @@ let do_clone th flags newsp ptid tls ctid =
     p.brk_lo <- parent.brk_lo; p.brk <- parent.brk; p.brk_hi <- parent.brk_hi;
     Hashtbl.iter (fun n f -> obj_open f.obj; Hashtbl.replace p.fds n { obj = f.obj; cloexec = f.cloexec }) parent.fds;
     let t = new_thread ~tid:p.pid p ctx in
+    t.sigmask <- th.sigmask;
+    if flags land clone_vm = 0 || flags land clone_vfork <> 0 then t.altstack <- th.altstack;
     if flags land clone_parent_settid <> 0 then Guest.set_u32 ptid p.pid;
     if flags land clone_child_settid <> 0 then Guest.set_u32 ctid p.pid;
     if flags land clone_child_cleartid <> 0 then t.clear_tid <- ctid;
@@ -1199,7 +1231,7 @@ let deliver th signo ~code ~addr =
     Guest.set th.ctx 1 f;
     Guest.set th.ctx 2 (f + uc_off);
     Guest.set th.ctx 29 fr;
-    Guest.set th.ctx 30 (if flags land sa_restorer <> 0 then restorer else 0);
+    Guest.set th.ctx 30 (if flags land sa_restorer <> 0 then restorer else p.sigreturn_pc);
     Guest.set th.ctx Guest.r_sp f;
     Guest.set th.ctx Guest.r_pc handler;
     true
@@ -1360,6 +1392,11 @@ let syscall th nr : int Lwt.t =
             if Hashtbl.mem shared_maps n.ino then shared_mirror_write n.ino (a 3) data;
             Vfs.write_bytes n (a 3) (Bytes.of_string data) 0 (a 2)
           end
+      | Some { obj = ({ k = (Null | Zero | Rand); _ } as o); _ } ->
+          (* These Linux character devices accept positional I/O. Bun reads
+             noninteractive stdin with pread even when fd 0 is /dev/null. *)
+          if nr = 67 then obj_read th o (a 1) (a 2)
+          else obj_write th o (Guest.peek (a 1) (a 2))
       | Some _ -> ret (-espipe)
       | None -> ret (-ebadf))
   | 62 (* lseek *) -> (
@@ -1368,6 +1405,7 @@ let syscall th nr : int Lwt.t =
           let base = match a 2 with 0 -> 0 | 1 -> o.pos | 2 -> Vfs.size n | _ -> -1 in
           if base < 0 then ret (-einval) else (o.pos <- base + a 1; ret o.pos)
       | Some { obj = { k = Dirh (_, snap); _ } as o; _ } -> o.pos <- a 1; if a 1 = 0 then snap := None; ret o.pos
+      | Some { obj = { k = (Null | Zero | Rand); _ }; _ } -> ret 0
       | Some _ -> ret (-espipe)
       | None -> ret (-ebadf))
   | 61 (* getdents64 *) -> (
@@ -1561,6 +1599,8 @@ let syscall th nr : int Lwt.t =
       let req = u32 (a 1) and arg = a 2 in
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
+      | Some f when req = 0x5451 || req = 0x5450 ->
+          f.cloexec <- req = 0x5451; ret 0 (* FIOCLEX / FIONCLEX, including ttys *)
       | Some { obj = { k = Tty t; _ } as o; _ } -> (
           match req with
           | 0x5401 (* TCGETS *) -> Guest.poke_sub arg t.termios 0 36; ret 0
@@ -1593,7 +1633,6 @@ let syscall th nr : int Lwt.t =
               | Reg n -> Guest.set_u32 arg (max 0 (Vfs.size n - obj.pos)); ret 0
               | _ -> Guest.set_u32 arg 0; ret 0)
           | 0x5421 -> obj.fl <- (if Guest.get_u32 arg <> 0 then obj.fl lor o_nonblock else obj.fl land lnot o_nonblock); ret 0
-          | 0x5451 | 0x5450 (* FIOCLEX / FIONCLEX *) -> ret 0
           | _ -> ret (-enotty)))
   | 19 (* eventfd2 *) ->
       let fl = a 1 in
@@ -2064,6 +2103,12 @@ let syscall th nr : int Lwt.t =
       | None, _ -> ret (-ebadf))
   | 204 | 205 (* getsockname / getpeername *) -> (
       match get_fd p (a 0) with
+      | Some { obj = { k = Sockpair _; _ }; _ } ->
+          (* An unnamed AF_UNIX socketpair has a family-only sockaddr.
+             CPython queries it when wrapping each returned descriptor. *)
+          if Guest.get_u32 (a 2) >= 2 then Guest.set_u16 (a 1) 1;
+          Guest.set_u32 (a 2) 2;
+          ret 0
       | Some { obj = { k = Sock k; _ }; _ } ->
           let ip, port =
             if nr = 204 then ((match !Net.stack with Some n -> n.local_ip () | None -> "0.0.0.0"), if k.lport = 0 then 40000 + (a 0) else k.lport)
@@ -2074,6 +2119,14 @@ let syscall th nr : int Lwt.t =
       | None -> ret (-ebadf))
   | 209 (* getsockopt *) -> (
       match get_fd p (a 0) with
+      | Some { obj = { k = Sockpair _; _ }; _ } ->
+          let v = match (a 1, a 2) with
+            | (1, 3) | (1, 39) -> 1 (* SO_TYPE=SOCK_STREAM, SO_DOMAIN=AF_UNIX *)
+            | (1, 7) | (1, 8) -> 65536
+            | _ -> 0 in
+          if a 3 <> 0 then Guest.set_u32 (a 3) v;
+          if a 4 <> 0 then Guest.set_u32 (a 4) 4;
+          ret 0
       | Some { obj = { k = Sock k; _ }; _ } ->
           let v = match (a 1, a 2) with (1, 4) -> let e = k.serr in k.serr <- 0; e | (1, 3) -> k.stype | (1, 7) | (1, 8) -> 65536 | _ -> 0 in
           if a 3 <> 0 then Guest.set_u32 (a 3) v;

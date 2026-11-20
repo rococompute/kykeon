@@ -2,7 +2,7 @@
 
 Coding agents are initiated into a world whose inner workings no outsider sees.
 
-Coding-agent CLIs (Claude Code, Codex, Grok Build, Muse) running unmodified inside MirageOS
+Coding-agent CLIs (Claude Code, Codex, Grok Build, Muse, Pi, OpenCode, Prime Agent) running unmodified inside MirageOS
 unikernels. The unikernel *is* the machine the agent sees. It loads the
 agent's own Linux/aarch64 binary and runs it on a small Linux personality
 written in OCaml: system calls, a filesystem, a terminal, processes and
@@ -12,16 +12,31 @@ broker.
 
 Status, on macOS/Apple silicon (solo5 hvt on Hypervisor.framework):
 
-| | Codex 0.169 | Claude Code 2.1.328 | Grok Build 1.0.89 | Muse 1.4.24 |
-|---|---|---|---|---|
-| boots, `--version` | yes | yes | yes | yes |
-| interactive TUI in the emulated terminal | yes | yes | yes | yes |
-| model round trip through the broker | yes (ChatGPT login) | yes (`claude setup-token`) | yes (host `grok` login) | yes (Meta Model API key) |
-| tool use (shell commands in the dummy fs) | yes | yes | yes | yes |
+| | Codex 0.169 | Claude Code 2.1.328 | Grok Build 1.0.89 | Muse 1.4.24 | Pi 1.5.2 | OpenCode 1.19.6 | Prime Agent 0.10.5 |
+|---|---|---|---|---|---|---|---|
+| boots, `--version` | yes | yes | yes | yes | yes | yes | yes |
+| interactive TUI in the emulated terminal | yes | yes | yes | yes | yes | unresolved (blank) | outside profile |
+| model round trip through the broker | yes (ChatGPT login) | yes (`claude setup-token`) | yes (host `grok` login) | yes (Meta Model API key) | yes (xAI API key) | yes (xAI API key) | yes (xAI API key) |
+| tool use (shell commands in the dummy fs) | yes | yes | yes | yes | yes | yes (`run`) | yes (Python REPL/shell) |
 
 Tool use means the agent's own shell tool running in the dummy `/bin/sh`:
 `ls`, `echo > file`, `cat`, `for f in *; do ...; done`, `git status` (a stub).
 Commands the unikernel lacks are [stubs](#stubs-for-missing-commands).
+
+The [Pi guest profile](docs/PI.md) includes a pinned payload installer and ARM64
+runtime staging. Its standard read/write/edit/bash tools, interactive TUI and
+checkpoint/restore across guests passed live checks. Pi support requires no
+changes to Pantheon, Agora, Soma or Solo5.
+
+The [OpenCode guest profile](docs/OPENCODE.md) supports headless `run` turns,
+read/write/edit/bash and workspace checkpoint/restore. Its TUI remains unresolved.
+Running it directly needs no changes outside Kykeon; the document lists the
+remaining Agora provider-selection and invocation changes without making them.
+
+The [Prime Agent profile](docs/PRIME.md) runs headless turns with a real ARM64
+Python REPL. Python edits, shell execution and workspace checkpoint/restore
+passed a live check. Its offline payload installer and runtime compatibility
+changes are confined to Kykeon; daemon/TUI operation is outside this profile.
 
 ## Run an agent
 
@@ -34,6 +49,12 @@ scripts/agent.sh claude --console screen --timeout 120 \
 scripts/agent.sh grok --console screen --timeout 120 -- -p 'Run ls and report'
 scripts/agent.sh muse --console screen --timeout 120 -- exec 'Run ls and report'
 scripts/agent.sh muse -- --provider echo     # offline; no model needed
+KYKEON_PI_PROVIDER=xai KYKEON_PI_MODEL=grok-code-fast-1 scripts/agent.sh pi \
+  --console screen --stdin-null --timeout 180 -- --print 'Write a greeting to hello.txt and read it back.'
+scripts/agent.sh opencode --console screen --stdin-null --timeout 180 -- \
+  run --format json 'Write a greeting to hello.txt and read it back.'
+scripts/agent.sh prime --console screen --stdin-null --timeout 180 -- \
+  --print 'Use Python to write a greeting to hello.txt and read it back.'
 scripts/agent.sh sh --console screen -- -c 'for f in *; do echo $f; done; git status'
 ```
 
@@ -93,6 +114,8 @@ appended to `/var/log/kykeon/stubs.log` inside the VM.
   key, use `--provider echo`.
 - **Payloads missing.** The agent binaries are not in git. Put them under
   `payloads/dl/`:
+  - Pi: `python3 scripts/pi-payload.py fetch`, then
+    `python3 scripts/fetch-pi-runtime.py`; see [Pi setup](docs/PI.md).
   - `codex-aarch64-unknown-linux-musl` and
     `code-mode-host/codex-code-mode-host-aarch64-unknown-linux-musl`, from
     the openai/codex GitHub release (`gh release download rust-v0.169.0`).

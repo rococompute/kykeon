@@ -1,0 +1,155 @@
+# Pi guest profile
+
+This profile stages **Pi 1.5.2** inside Kykeon. It changes no Pantheon, Agora,
+Soma or Solo5 code. It uses the same Linux personality, emulated terminal,
+credential broker and optional workspace backend as the other agent profiles.
+
+**Validated on 2026-11-19, macOS/Apple silicon, Solo5/HVF:** the pinned release
+boots and reports `1.5.2`; its interactive TUI renders and exits normally; a real
+`grok-code-fast-1` turn through the xAI broker completes Pi's read/write/edit/bash
+tools. A second live test checkpoints edited files, delegates a synthetic host
+action through the workspace protocol, then restores those files into a second
+guest. The tests expose only synthetic scratch data to the model.
+
+Kykeon's Linux personality needed three compatibility fixes: a nonempty
+`/proc/self/maps` for glibc stack discovery, positional I/O on null/zero devices,
+and a signal-return trampoline when glibc omits `SA_RESTORER` (with signal masks
+inherited at clone). An offline native ARM64 regression guest covers these paths.
+No Soma or Solo5 change was needed. Version smoke checks for the four existing
+agent CLIs also passed after these shared runtime changes.
+
+## Prepare the payload
+
+Run from the Kykeon checkout, in a normal macOS terminal with network access.
+Python 3.12+ is required by the archive extraction helpers.
+
+```sh
+python3 scripts/pi-payload.py fetch
+python3 scripts/fetch-pi-runtime.py
+python3 scripts/pi-payload.py check
+```
+
+The first command downloads the upstream `pi-linux-arm64.tar.gz` for v1.5.2,
+checks its pinned SHA-256, and installs the **whole distribution** under
+`payloads/dl/pi/1.5.2/`. It does not run npm or install Pi on the host. To use
+an archive downloaded elsewhere:
+
+```sh
+python3 scripts/pi-payload.py fetch --archive /path/to/pi-linux-arm64.tar.gz
+```
+
+Pi's upstream Linux binary is Bun-compiled with the ordinary Linux target;
+its loader/libraries must be supplied as well. `fetch-pi-runtime.py` downloads
+the ARM64 `libc6`, `libgcc-s1`, `libstdc++6`, `libatomic1`, `zlib1g` and the
+bundled X11 helper's `libxcb1`, `libxau6`, `libxdmcp6`, `libbsd0`, `libmd0` packages
+from Debian trixie, checks each package against the index's SHA-256, and
+extracts only library trees under `payloads/dl/pi/runtime/`. It runs no package
+scripts and installs nothing into the host system. The package index is fetched
+over HTTPS; this helper does not implement Debian's signed Release verification.
+Selected package versions, URLs and hashes are recorded in `KYKEON-RUNTIME.json`;
+the runtime versions follow trixie, while Pi's release/hash are pinned.
+
+Both installers refuse to overwrite an existing destination. Preserve the
+payload, runtime and their manifests together to reproduce a particular run.
+For an existing **Linux ARM64** sysroot instead, set `KYKEON_PI_SYSROOT` to its
+root (containing `lib/` and/or `usr/lib/`). `KYKEON_PI_PAYLOAD` selects a different
+directory containing the complete Pi 1.5.2 distribution. These paths are not
+host `/lib` or macOS libraries.
+
+The checker reads ELF headers without executing foreign code. It resolves the
+interpreter and transitive `DT_NEEDED` dependencies of Pi and the bundled native
+helpers, including `$ORIGIN` search paths. Missing/wrong-architecture libraries
+fail before the launcher starts the shared broker or adds a capability token.
+The checker proves packaging only; it cannot prove syscall compatibility or
+discover every library opened later with `dlopen`.
+
+## Run
+
+```sh
+scripts/agent.sh pi --console screen --stdin-null --timeout 120 -- --version
+scripts/agent.sh pi --console screen --stdin-null --timeout 240 -- \
+  --print 'Read README.md, write a short greeting to greeting.txt, then read it back.'
+scripts/agent.sh pi --timeout 240                 # interactive terminal
+```
+
+The default model is `anthropic/claude-sonnet-4-6`. The broker must have the
+appropriate host credential. Model availability is account-dependent; select
+another model with `KYKEON_PI_MODEL` or Pi's own `--model` option.
+
+```sh
+KYKEON_PI_PROVIDER=openai KYKEON_PI_MODEL=gpt-5.4 \
+  scripts/agent.sh pi --console screen --stdin-null --timeout 240 -- \
+  --print 'Read README.md and explain this workspace.'
+```
+
+| `KYKEON_PI_PROVIDER` | Broker base URL | Default model |
+|---|---|---|
+| `anthropic` (default) | `/anthropic` | `claude-sonnet-4-6` |
+| `openai` | `/openai/v1` | `gpt-5.4` |
+| `xai` | `/xai/v1` | `grok-4` |
+
+These profiles use Pi's built-in provider implementations and model catalog.
+Only the run's `mat_…` capability is written into the guest's `models.json`;
+the existing broker supplies the real credential. The OpenAI profile uses the
+**OpenAI API key** route, not the host's ChatGPT/Codex subscription. Pi's
+subscription transports require separate verification; sharing a broker route
+does not by itself establish subscription compatibility. Anthropic API-key
+access uses the same broker configuration. The available Anthropic credential
+reached the upstream API but returned HTTP 429 during the live check, so an
+Anthropic model reply is not certified by this validation. The xAI profile is
+the one validated end to end; the OpenAI API-key profile has offline configuration
+coverage only.
+
+Automatic model-catalog/version downloads, telemetry and cache warming are
+disabled. The launcher disables extensions (including MCP/codemode), skills,
+prompt-template discovery and trust-gated project configuration for this initial
+profile. Pi's standard `read`, `write`, `edit` and `bash` tools remain its own.
+The shell setting points to `/bin/sh`, which Kykeon implements. Existing VFS and
+command-stub behavior is unchanged; real builds/git need the optional workspace
+backend. A disabled extension is not evidence that it works inside the guest.
+The TUI may warn that `fd` is absent; automatic downloads remain disabled.
+The optional find/grep tools, extensions, MCP, images and subscription-specific
+transports are not certified by the standard four-tool check.
+
+`--run-dir`, `--workspace-backend`, `--workspace-token`, `--workspace-root`,
+`--stubs`, `--dump`, `--trace`, `--keys` and `--stdin-null` work as for the other
+profiles. Nothing makes Pi selectable in Agora yet; that is a separate change
+outside this scope.
+
+## Verification
+
+```sh
+python3 test/pi-support.py
+python3 test/pi-runtime.py
+sh test/pi-syscalls.sh
+```
+
+The two Python suites provide 17 offline checks using small ELF fixtures and a
+substituted VM command. They exercise dependency resolution, sysroot symlinks,
+archive checks, credential isolation, launcher arguments, rootfs contents and
+network allowances. The shell test uses Zig to compile a small static ARM64
+program and boots it in the real unikernel to check the syscall fixes. These
+three suites make no model calls.
+
+The opt-in live test boots Pi against an isolated, capability-protected synthetic
+workspace service, checks its coding tools and delegated command path, then boots
+a shell guest against the same checkpoint. It never executes host commands or
+loads a private repository. It requires an existing broker credential and makes
+real model calls:
+
+```sh
+python3 test/pi-guest.py --live --provider xai --model grok-code-fast-1
+```
+
+The successful run's report is retained at
+`build/pi-validation/workspace-1795152626106144000/report.json`; version, TUI,
+synthetic tool and existing-agent logs are beside it under `build/pi-validation/`.
+These artifacts are ignored by Git. The fixture service validates Kykeon's
+workspace protocol; it does not certify Agora/Irmin integration or register Pi
+with Agora. Use `--trace` to diagnose additional syscall/native-helper gaps.
+
+Upstream: [Pi v1.5.2](https://github.com/earendil-works/pi/releases/tag/v1.5.2),
+[release build](https://github.com/earendil-works/pi/blob/v1.5.2/scripts/build-binaries.sh),
+[model configuration](https://github.com/earendil-works/pi/blob/v1.5.2/packages/coding-agent/docs/models-configuration.md),
+[CLI](https://github.com/earendil-works/pi/blob/v1.5.2/packages/coding-agent/docs/cli.md),
+[environment](https://github.com/earendil-works/pi/blob/v1.5.2/packages/coding-agent/docs/environment-variables.md).

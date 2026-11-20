@@ -3,7 +3,7 @@
 #
 # Boot a coding-agent CLI inside a MirageOS unikernel, with credentials lent
 # by the host's auth broker.  AGENT is codex, claude, grok (Grok Build) or
-# muse; `sh` boots just the dummy shell (agent.sh sh -- -c 'git status').
+# muse, pi, opencode or prime; `sh` boots just the dummy shell (agent.sh sh -- -c 'git status').
 #
 #   --keys SCRIPT     drive the terminal: 'sleep MS;;type TEXT;;key enter;;wait TEXT;;screen'
 #   --timeout SEC     stop the unikernel after SEC seconds
@@ -27,9 +27,15 @@
 # (scripts/broker-login.sh claude) or $ANTHROPIC_API_KEY for claude;
 # ~/.codex/auth.json for codex; ~/.grok/auth.json (`grok login`) for grok;
 # $META_API_KEY or build/secrets/meta-api.key for muse.
+# Pi: KYKEON_PI_PROVIDER=anthropic|openai|xai (default anthropic),
+# KYKEON_PI_MODEL overrides its default model. See docs/PI.md for payload/runtime.
+# OpenCode: KYKEON_OPENCODE_PROVIDER=xai|anthropic|openai (default xai),
+# KYKEON_OPENCODE_MODEL overrides its default model. See docs/OPENCODE.md.
+# Prime: KYKEON_PRIME_PROVIDER=xai|anthropic|openai (default xai),
+# KYKEON_PRIME_MODEL overrides its default model. Headless profile: docs/PRIME.md.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
-agent=${1:?usage: agent.sh codex|claude [options] [-- args]}; shift
+agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
 keys="" timeout=0 console=raw open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work stdin_null=""
 while [ $# -gt 0 ]; do
@@ -52,6 +58,13 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# Reject a missing/incompatible payload before starting the shared broker or
+# registering a token. The checker never executes the foreign Linux binary.
+case "$agent" in
+  pi) python3 "$here/scripts/pi-payload.py" check >&2 ;;
+  opencode) python3 "$here/scripts/opencode-payload.py" check >&2 ;;
+  prime) python3 "$here/scripts/prime-payload.py" check >&2 ;;
+esac
 gw=${KYKEON_GATEWAY:-192.168.105.1}
 port=${BROKER_PORT:-18790}
 build=$here/build
@@ -188,11 +201,41 @@ EOF
       *) sub=$1; shift; set -- "$sub" $mflags "$@"; cmd="muse" ;;
     esac
     ;;
+  pi)
+    # Keep the full upstream distribution together: native helpers, themes and
+    # other assets are resolved relative to Pi's executable, not /usr/bin.
+    KYKEON_PI_RUN_TOKEN="$token" python3 "$here/scripts/pi-payload.py" stage \
+      --destination "$stage/pi-root" --base "$base"
+    bin=$stage/pi-root/opt/pi/pi
+    files="$stage/pi-root=/"
+    envs="PI_PACKAGE_DIR=/opt/pi PI_CODING_AGENT_DIR=/home/agent/.pi/agent PI_OFFLINE=1 PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0"
+    # Disable optional extension/package discovery for the initial guest
+    # profile. The four standard coding tools remain Pi's own implementation.
+    cmd="/opt/pi/pi --no-extensions --no-skills --no-prompt-templates --no-approve"
+    ;;
+  opencode)
+    KYKEON_OPENCODE_RUN_TOKEN="$token" python3 "$here/scripts/opencode-payload.py" stage \
+      --destination "$stage/opencode-root" --base "$base"
+    bin=$stage/opencode-root/opt/opencode/opencode
+    files="$stage/opencode-root=/"
+    envs="OPENCODE_CONFIG=/home/agent/.config/opencode/opencode.json OPENCODE_PURE=1 OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_FFF=1 OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=1"
+    cmd="/opt/opencode/opencode --pure"
+    ;;
+  prime)
+    KYKEON_PRIME_RUN_TOKEN="$token" python3 "$here/scripts/prime-payload.py" stage \
+      --destination "$stage/prime-root" --base "$base"
+    bin=$stage/prime-root/opt/prime/prime-agent
+    files="$stage/prime-root=/"
+    envs="PI_PACKAGE_DIR=/opt/prime PRIME_AGENT_CODING_AGENT_DIR=/home/agent/.prime/agent PRIME_AGENT_KERNEL_PYTHON=/opt/prime/python/bin/python3.11 PRIME_AGENT_BASH_SHELL=/bin/sh PI_OFFLINE=1 PRIME_AGENT_TELEMETRY=0 DO_NOT_TRACK=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1"
+    # Print/JSON mode owns its Python kernel directly; it needs no daemon
+    # listener or interactive client. Keep all runtime assets inside the guest.
+    cmd="/opt/prime/prime-agent --mode json --no-session --no-skills --no-prompt-templates --no-context-files"
+    ;;
   sh)
     # just the dummy shell: agent.sh sh -- -c 'git status; node -v'
     bin=/dev/null files="" cmd="sh"
     ;;
-  *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, sh)" >&2; exit 2 ;;
+  *) echo "agent.sh: unknown agent $agent (codex, claude, grok, muse, pi, opencode, prime, sh)" >&2; exit 2 ;;
 esac
 [ -n "$bin" ] && [ -e "$bin" ] || { echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2; exit 2; }
 if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
@@ -201,6 +244,10 @@ printf '# scratch project\n\nThis directory lives in the unikernel'"'"'s dummy f
 rootfs=$run_dir/$agent-run.tar
 # shellcheck disable=SC2086
 "$here/scripts/mkrootfs.sh" "$rootfs" $files "$stage/home/agent=/home/agent" >/dev/null
+# An EXIT trap does not run after exec. The tar now owns everything the guest
+# needs, so remove staging (including its capability) before replacing the shell.
+rm -rf "$stage"
+trap - EXIT
 
 # 4. boot: escape spaces for the solo5 command line
 for a in "$@"; do cmd="$cmd $(printf '%s' "$a" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/")"; done
