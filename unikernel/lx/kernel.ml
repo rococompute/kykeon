@@ -1271,7 +1271,7 @@ let write_sockaddr domain a lenp ip port =
 
 let uname_buf a =
   let field i s = Guest.memset (a + (65 * i)) 0 65; Guest.poke (a + (65 * i)) s in
-  List.iteri field [ "Linux"; "mirage"; "6.8.0-mirage"; "#1 SMP PREEMPT eleusis"; "aarch64"; "(none)" ]
+  List.iteri field [ "Linux"; "mirage"; "6.8.0-mirage"; "#1 SMP PREEMPT kykeon"; "aarch64"; "(none)" ]
 
 let ret v = Lwt.return v
 let nsys = Hashtbl.create 64
@@ -2208,7 +2208,7 @@ let rec run th : unit Lwt.t =
         if th.sigmask land (1 lsl (signo - 1)) = 0 && deliver th signo ~code ~addr then loop (n - 1)
         else begin
           dump th;
-          if th.proc.pid = !init_pid then Guest.console_write (Printf.sprintf "\r\n[eleusis] guest killed by signal %d; see log above\r\n" signo);
+          if th.proc.pid = !init_pid then Guest.console_write (Printf.sprintf "\r\n[kykeon] guest killed by signal %d; see log above\r\n" signo);
           proc_exit th.proc signo;
           Lwt.return_unit
         end

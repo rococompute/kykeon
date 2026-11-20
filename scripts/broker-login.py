@@ -42,7 +42,7 @@ META_AUTH = "https://auth.meta.com"
 META_CLIENT = "1031625952748946"
 META_DEVICE = "/oidc/device/authorization/"
 META_TOKEN = "/oidc/device/token/"
-UA = "eleusis-broker-login/1"
+UA = "kykeon-broker-login/1"
 
 
 def secrets_dir(d):

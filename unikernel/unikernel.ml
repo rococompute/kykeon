@@ -77,7 +77,7 @@ let lay_down_system () =
   List.iter (fun p -> ifmissing p (fun p -> ignore (Vfs.mkdir_p (Filename.dirname p)); Vfs.write_file p utc)) [ "/usr/share/zoneinfo/UTC"; "/usr/share/zoneinfo/Etc/UTC" ];
   ifmissing "/etc/localtime" (fun p -> Vfs.install p (Vfs.mk (Symlink "/usr/share/zoneinfo/Etc/UTC") 0o777));
   ifmissing "/etc/resolv.conf" (fun p -> Vfs.write_file p ("nameserver " ^ nameserver () ^ "\noptions timeout:2 attempts:2\n"));
-  ifmissing "/etc/os-release" (fun p -> Vfs.write_file p "NAME=\"eleusis\"\nID=eleusis\nPRETTY_NAME=\"eleusis (MirageOS unikernel)\"\n");
+  ifmissing "/etc/os-release" (fun p -> Vfs.write_file p "NAME=\"kykeon\"\nID=kykeon\nPRETTY_NAME=\"kykeon (MirageOS unikernel)\"\n");
   (* the dummy shell and its commands *)
   List.iter
     (fun name ->
