@@ -164,6 +164,10 @@ The offline packaging suites are `python3 test/pi-support.py`,
 `python3 test/prime-support.py`. OpenCode's interactive TUI and Prime's
 daemon/TUI remain outside the validated profiles.
 
+All seven headless profiles passed the version and live workspace matrices on
+the current Solo5 Mac stack on 2026-11-20. See the
+[validation record](docs/VALIDATION-2026-11-20.md) for stack revisions, checks and limits.
+
 ## Layout
 
 - `unikernel/`: the MirageOS unikernel (`config.ml`, `unikernel.ml`) and
