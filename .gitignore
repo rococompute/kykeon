@@ -15,5 +15,6 @@ unikernel/duniverse/
 unikernel/*.opam
 unikernel/Makefile.user
 .DS_Store
+__pycache__/
 payloads/fetch
 payloads/hello

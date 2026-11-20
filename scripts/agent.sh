@@ -31,6 +31,7 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 agent=${1:?usage: agent.sh codex|claude [options] [-- args]}; shift
 keys="" timeout=0 console=raw open=0 trace="" stubs="" extra_envs="" dumps=""
+run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work
 while [ $# -gt 0 ]; do
   case "$1" in
     --keys) keys=$2; shift ;;
@@ -41,6 +42,10 @@ while [ $# -gt 0 ]; do
     --stubs) stubs=$2; shift ;;
     --env) extra_envs="$extra_envs $2"; shift ;;
     --dump) dumps="$dumps $2"; shift ;;
+    --run-dir) run_dir=$2; shift ;;
+    --workspace-backend) workspace_backend=$2; shift ;;
+    --workspace-token) workspace_token=$2; shift ;;
+    --workspace-root) workspace_root=$2; shift ;;
     --) shift; break ;;
     *) break ;;
   esac
@@ -57,17 +62,7 @@ tokens=$build/broker.tokens
 touch "$tokens"
 # a broker left from another checkout (or before a rename) reads another
 # tokens file and would reject this run's token: replace it
-if [ -f "$build/broker.pid" ] && kill -0 "$(cat "$build/broker.pid")" 2>/dev/null \
-  && ! ps -o command= -p "$(cat "$build/broker.pid")" | grep -qF -- "--tokens $tokens"; then
-  kill "$(cat "$build/broker.pid")"; sleep 0.3
-fi
-if ! { [ -f "$build/broker.pid" ] && kill -0 "$(cat "$build/broker.pid")" 2>/dev/null; }; then
-  mkdir -p "$build/secrets"; chmod 700 "$build/secrets"
-  nohup python3 "$here/broker/auth-broker.py" --listen "0.0.0.0:$port" --tokens "$tokens" \
-    --secrets "$build/secrets" --subnet "${gw%.*}.0/24" >>"$build/broker.log" 2>&1 &
-  echo $! >"$build/broker.pid"
-  sleep 0.5
-fi
+python3 "$here/broker/ensure-running.py" "$build" "$here/broker/auth-broker.py" "$port" "${gw%.*}.0/24"
 
 # 2. a capability token for this run
 token=mat_$(openssl rand -hex 24)
@@ -75,7 +70,9 @@ token=mat_$(openssl rand -hex 24)
 case "$agent" in muse) echo "$token meta" ;; *) echo "$token" ;; esac >>"$tokens"
 
 # 3. rootfs with the agent and its config
-stage=$(mktemp -d "$build/stage.XXXXXX")
+run_dir=${run_dir:-$build}
+mkdir -p "$run_dir"
+stage=$(mktemp -d "$run_dir/stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 base="http://broker.internal:$port"
 envs=""
@@ -200,7 +197,7 @@ esac
 if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
 mkdir -p "$stage/home/agent/work"
 printf '# scratch project\n\nThis directory lives in the unikernel'"'"'s dummy filesystem.\n' >"$stage/home/agent/work/README.md"
-rootfs=$build/$agent-run.tar
+rootfs=$run_dir/$agent-run.tar
 # shellcheck disable=SC2086
 "$here/scripts/mkrootfs.sh" "$rootfs" $files "$stage/home/agent=/home/agent" >/dev/null
 
@@ -209,11 +206,19 @@ for a in "$@"; do cmd="$cmd $(printf '%s' "$a" | sed "s/'/'\\\\''/g; s/^/'/; s/\
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/ /\\ /g; s/"/\\"/g'; }
 allow_vmnet="" allow_uk=""
 if [ "$open" = 0 ]; then allow_vmnet="--allow=$gw/32:$port"; allow_uk="--allow=$gw:$port"; fi
+if [ -n "$workspace_backend" ]; then
+  case $workspace_backend in *:*) ;; *) echo 'workspace-backend requires IPv4:port' >&2; exit 2 ;; esac
+  [ -n "$workspace_token" ] || { echo 'workspace-backend needs workspace-token' >&2; exit 2; }
+  ws_host=${workspace_backend%:*} ws_port=${workspace_backend##*:}
+  allow_vmnet="$allow_vmnet --allow=$ws_host/32:$ws_port"
+  allow_uk="$allow_uk --allow=$workspace_backend"
+fi
 eval "$(opam env --switch hvf --set-switch)"
 rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 120)
 # shellcheck disable=SC2086
 exec solo5-vmnet $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
   "$here/unikernel/dist/agent.hvt" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
+  --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
   --timeout="$timeout" $trace $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
   "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"

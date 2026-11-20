@@ -30,6 +30,9 @@ let broker =
 let trace = Mirage_runtime.register_arg Arg.(value & flag & info [ "trace" ] ~doc:"Log every system call.")
 let dumps = Mirage_runtime.register_arg Arg.(value & opt_all string [] & info [ "dump" ] ~doc:"At the end of the run, print the files under PATH (the agent's own logs, say).")
 let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeout" ] ~doc:"Stop after N seconds (0: never).")
+let workspace_backend = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-backend" ] ~doc:"Optional IPv4:port workspace/action backend; default retains local storage and command stubs.")
+let workspace_token = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-token" ] ~doc:"Capability for the optional workspace backend.")
+let workspace_root = Mirage_runtime.register_arg Arg.(value & opt string "/home/agent/work" & info [ "workspace-root" ] ~doc:"Guest subtree managed by the optional backend.")
 
 (* split a command line like sh: single and double quotes, and backslash
    escapes outside single quotes (so 'it'\''s' works) *)
@@ -210,6 +213,17 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
     Lx.Tar.load disk >>= fun n ->
     lay_down_system ();
     Lx.Stubs.install () >>= fun () ->
+    (if workspace_backend () = "" then Lwt.return_none else
+       let host,port = match String.split_on_char ':' (workspace_backend ()) with
+         | [host;port] -> host,int_of_string port | _ -> failwith "workspace-backend requires IPv4:port" in
+       let workspace=Lx.Workspace.create ~host ~port ~token:(workspace_token ()) ~root:(workspace_root ()) in
+       Lx.Workspace.fetch workspace >|= fun () ->
+       let fallback= !Lx.Kernel.action_hook in
+       Lx.Kernel.action_hook := (fun ~cwd argv ~stdin ->
+         Lwt.catch (fun () -> Lx.Workspace.action workspace ~cwd argv ~stdin >>= function
+           | None -> fallback ~cwd argv ~stdin | Some r -> Lwt.return_some r)
+           (fun e -> Lwt.return_some (1,"","workspace action failed: "^Printexc.to_string e^"\n")));
+       Some workspace) >>= fun workspace ->
     let _, img_end = Lx.Guest.image_bounds () in
     Logs.info (fun m -> m "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x"
       n (size lsr 20) Lx.Mem.lo !Lx.Mem.hi (Lx.Mem.total_free () lsr 20) img_end);
@@ -238,6 +252,10 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
           Logs.info (fun m -> m "timeout after %.2fs and %d system calls" dt !Lx.Kernel.syscalls);
           124
     in
+    (match workspace with None -> Lwt.return_true | Some w ->
+      Lwt.catch (fun () -> Lx.Workspace.checkpoint w >|= fun () -> true)
+        (fun e -> Logs.err(fun m -> m "workspace checkpoint failed: %s" (Printexc.to_string e));Lwt.return_false)) >>= fun saved ->
+    let code=if not saved && code=0 then 1 else code in
     (* --dump PATH: files under PATH, for reading an agent's in-VM logs *)
     let rec dump path =
       match Lx.Vfs.lookup ~cwd:"/" path with
