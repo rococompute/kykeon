@@ -180,20 +180,24 @@ class PiSupport(unittest.TestCase):
         repo = self.root / "kykeon"
         for d in ("scripts", "broker", "bin"):
             (repo / d).mkdir(parents=True)
-        for name in ("agent.sh", "mkrootfs.sh", "pi-payload.py", "linux_payload.py"):
+        for name in ("agent.sh", "toolchain.sh", "mkrootfs.sh", "pi-payload.py", "linux_payload.py"):
             shutil.copy2(HERE / "scripts" / name, repo / "scripts" / name)
         # Isolate the shared broker and replace VM boot with an argv receipt.
         # Payload staging, JSON generation, shell quoting and rootfs tar are real.
         stubs = {
             "python3": f'#!/bin/sh\ncase "$1" in */ensure-running.py) exit 0;; esac\nexec "{sys.executable}" "$@"\n',
-            "opam": "#!/bin/sh\nexit 0\n",
+            "opam": '#!/bin/sh\ncase "$1" in switch) echo kykeon;; esac\n',
             "solo5-vmnet": f'#!{sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n',
         }
         for name, body in stubs.items():
             (repo / "bin" / name).write_text(body)
             (repo / "bin" / name).chmod(0o755)
+        headers = repo / 'switch/include/solo5'
+        headers.mkdir(parents=True)
+        (headers / 'solo5.h').write_text('#define SOLO5_HAVE_USER_MEMORY 1\n')
         env = {k: v for k, v in os.environ.items() if not k.startswith("KYKEON_PI_")}
         env.update(PATH=str(repo / "bin") + os.pathsep + os.environ["PATH"],
+                   OPAM_SWITCH_PREFIX=str(repo / "switch"), KYKEON_SWITCH="kykeon",
                    KYKEON_PI_PAYLOAD=str(self.payload), KYKEON_PI_SYSROOT=str(self.runtime))
         return repo, env
 

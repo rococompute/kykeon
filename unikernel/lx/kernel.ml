@@ -23,7 +23,7 @@ let eperm = 1 and enoent = 2 and esrch = 3 and eintr = 4 and eio = 5 and ebadf =
 and echild = 10 and eagain = 11 and enomem = 12 and eacces = 13 and efault = 14
 and eexist = 17 and enotdir = 20 and eisdir = 21 and einval = 22 and emfile = 24
 and enotty = 25 and espipe = 29 and epipe = 32 and erange = 34 and enosys = 38
-and enotempty = 39 and enotsock = 88 and eopnotsupp = 95 and eafnosupport = 97
+and enotempty = 39 and enotsock = 88 and enoprotoopt = 92 and eopnotsupp = 95 and eafnosupport = 97
 and etimedout = 110 and econnrefused = 111
 
 (* ---------------- time ---------------- *)
@@ -50,7 +50,7 @@ and okind =
   | Tty of Tty.t
   | PipeR of pipe
   | PipeW of pipe
-  | Sockpair of { rx : pipe; tx : pipe }
+  | Sockpair of { rx : pipe; tx : pipe; creator_pid : int }
   | Event of { mutable cnt : int; sema : bool; mutable egen : int }
   | Epoll of (int, epi) Hashtbl.t (* fd -> registration *)
   | Timer of { mutable next : int; mutable interval : int; mutable ticks : int } (* ns, mono *)
@@ -182,7 +182,7 @@ let obj_open o =
   (match o.k with
   | PipeR p -> p.readers <- p.readers + 1
   | PipeW p -> p.writers <- p.writers + 1
-  | Sockpair { rx; tx } -> rx.readers <- rx.readers + 1; tx.writers <- tx.writers + 1
+  | Sockpair { rx; tx; _ } -> rx.readers <- rx.readers + 1; tx.writers <- tx.writers + 1
   | _ -> ());
   o.refs <- o.refs + 1
 
@@ -194,7 +194,7 @@ let obj_close o =
       Lwt.async (fun () -> Lwt.catch (fun () -> Lwt.bind k.wq f.close) (fun _ -> Lwt.return_unit))
   | PipeR p -> p.readers <- p.readers - 1
   | PipeW p -> p.writers <- p.writers - 1; p.pgen <- p.pgen + 1
-  | Sockpair { rx; tx } -> rx.readers <- rx.readers - 1; tx.writers <- tx.writers - 1; tx.pgen <- tx.pgen + 1
+  | Sockpair { rx; tx; _ } -> rx.readers <- rx.readers - 1; tx.writers <- tx.writers - 1; tx.pgen <- tx.pgen + 1
   | _ -> ());
   notify ()
 
@@ -233,7 +233,7 @@ let rec poll_obj o =
   | Tty t -> (Tty.readable t, true, false)
   | PipeR p -> (Buffer.length p.pbuf > 0 || p.writers = 0, false, p.writers = 0)
   | PipeW p -> (false, Buffer.length p.pbuf < pipe_cap || p.readers = 0, p.readers = 0)
-  | Sockpair { rx; tx } -> (Buffer.length rx.pbuf > 0 || rx.writers = 0, Buffer.length tx.pbuf < pipe_cap, rx.writers = 0)
+  | Sockpair { rx; tx; _ } -> (Buffer.length rx.pbuf > 0 || rx.writers = 0, Buffer.length tx.pbuf < pipe_cap, rx.writers = 0)
   | Event e -> (e.cnt > 0, true, false)
   | Timer t -> (t.ticks > 0 || (t.next > 0 && mono_ns () >= t.next), false, false)
   | Epoll h -> (Hashtbl.fold (fun _ e acc -> acc || epi_events e <> 0) h false, false, false)
@@ -2040,8 +2040,8 @@ let syscall th nr : int Lwt.t =
   | 199 (* socketpair *) ->
       let x = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } and y = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
       let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
-      let s0 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = x; tx = y })) in
-      let s1 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = y; tx = x })) in
+      let s0 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = x; tx = y; creator_pid = p.pid })) in
+      let s1 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = y; tx = x; creator_pid = p.pid })) in
       Guest.set_u32 (a 3) s0; Guest.set_u32 (a 3 + 4) s1;
       ret 0
   | 198 (* socket *) -> (
@@ -2119,14 +2119,28 @@ let syscall th nr : int Lwt.t =
       | None -> ret (-ebadf))
   | 209 (* getsockopt *) -> (
       match get_fd p (a 0) with
-      | Some { obj = { k = Sockpair _; _ }; _ } ->
-          let v = match (a 1, a 2) with
-            | (1, 3) | (1, 39) -> 1 (* SO_TYPE=SOCK_STREAM, SO_DOMAIN=AF_UNIX *)
-            | (1, 7) | (1, 8) -> 65536
-            | _ -> 0 in
-          if a 3 <> 0 then Guest.set_u32 (a 3) v;
-          if a 4 <> 0 then Guest.set_u32 (a 4) 4;
-          ret 0
+      | Some { obj = { k = Sockpair s; _ }; _ } ->
+          let values = match (a 1, a 2) with
+            | (1, 3) | (1, 39) -> Some [1] (* SOCK_STREAM / AF_UNIX *)
+            | (1, 4) | (1, 30) | (1, 38) -> Some [0] (* error, acceptconn, protocol *)
+            | (1, 7) | (1, 8) -> Some [65536]
+            (* Linux captures the creator's credentials when socketpair is
+               created. They survive descriptor inheritance across fork. *)
+            | (1, 17) -> Some [s.creator_pid; 1000; 1000] (* SO_PEERCRED *)
+            | _ -> None in
+          (match values with
+          | None -> ret (-enoprotoopt)
+          | Some _ when a 4 = 0 -> ret (-efault)
+          | Some values ->
+              let bytes = Bytes.create (4 * List.length values) in
+              List.iteri (fun i v -> Bytes.set_int32_le bytes (4 * i) (Int32.of_int v)) values;
+              let len = min (Guest.get_u32 (a 4)) (Bytes.length bytes) in
+              if len > 0 && a 3 = 0 then ret (-efault)
+              else begin
+                if len > 0 then Guest.poke (a 3) (Bytes.sub_string bytes 0 len);
+                Guest.set_u32 (a 4) len;
+                ret 0
+              end)
       | Some { obj = { k = Sock k; _ }; _ } ->
           let v = match (a 1, a 2) with (1, 4) -> let e = k.serr in k.serr <- 0; e | (1, 3) -> k.stype | (1, 7) | (1, 8) -> 65536 | _ -> 0 in
           if a 3 <> 0 then Guest.set_u32 (a 3) v;

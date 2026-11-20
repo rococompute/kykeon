@@ -17,7 +17,7 @@ dune.build: config.ml
 	$(OPAM_EXEC) mirage configure -t hvt
 
 dist/agent.hvt: dune.build $(wildcard *.ml lx/*.ml lx/*.c)
-	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt 2>&1 | grep -v '^\s*$$' | head -80
+	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
 clean:

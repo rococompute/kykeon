@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t signals;
@@ -61,7 +62,30 @@ int main(void) {
     if (getsockopt(ends[i], SOL_SOCKET, SO_TYPE, &value, &length) ||
         value != SOCK_STREAM || length != sizeof value) return 14;
     if (getsockopt(ends[i], SOL_SOCKET, SO_DOMAIN, &value, &length) || value != AF_UNIX) return 15;
+    struct ucred cred;
+    length = sizeof cred;
+    if (getsockopt(ends[i], SOL_SOCKET, SO_PEERCRED, &cred, &length) ||
+        length != sizeof cred || cred.pid != getpid() || cred.uid != getuid() || cred.gid != getgid()) return 19;
+    /* A short caller buffer must not be overwritten or reported as full. */
+    unsigned char short_value[8];
+    memset(short_value, 0xcc, sizeof short_value);
+    length = 1;
+    if (getsockopt(ends[i], SOL_SOCKET, SO_TYPE, short_value, &length) ||
+        length != 1 || short_value[0] != SOCK_STREAM || short_value[1] != 0xcc) return 20;
+    length = sizeof value;
+    errno = 0;
+    if (getsockopt(ends[i], SOL_SOCKET, 0x7fffffff, &value, &length) != -1 || errno != ENOPROTOOPT) return 21;
   }
+  pid_t creator = getpid(), child = fork();
+  if (child < 0) return 22;
+  if (!child) {
+    struct ucred cred;
+    socklen_t length = sizeof cred;
+    _exit(getsockopt(ends[0], SOL_SOCKET, SO_PEERCRED, &cred, &length) ||
+          length != sizeof cred || cred.pid != creator);
+  }
+  int status;
+  if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status)) return 23;
   if (write(ends[0], "ok", 2) != 2 || read(ends[1], bytes, 2) != 2 || memcmp(bytes, "ok", 2)) return 16;
   close(ends[0]); close(ends[1]);
   /* Use the raw arm64 ABI so musl cannot add its own SA_RESTORER trampoline.

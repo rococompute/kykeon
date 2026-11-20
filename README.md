@@ -49,7 +49,7 @@ scripts/agent.sh claude --console screen --timeout 120 \
 scripts/agent.sh grok --console screen --timeout 120 -- -p 'Run ls and report'
 scripts/agent.sh muse --console screen --timeout 120 -- exec 'Run ls and report'
 scripts/agent.sh muse -- --provider echo     # offline; no model needed
-KYKEON_PI_PROVIDER=xai KYKEON_PI_MODEL=grok-code-fast-1 scripts/agent.sh pi \
+KYKEON_PI_PROVIDER=xai KYKEON_PI_MODEL=grok-4 scripts/agent.sh pi \
   --console screen --stdin-null --timeout 180 -- --print 'Write a greeting to hello.txt and read it back.'
 scripts/agent.sh opencode --console screen --stdin-null --timeout 180 -- \
   run --format json 'Write a greeting to hello.txt and read it back.'
@@ -116,6 +116,10 @@ appended to `/var/log/kykeon/stubs.log` inside the VM.
   `payloads/dl/`:
   - Pi: `python3 scripts/pi-payload.py fetch`, then
     `python3 scripts/fetch-pi-runtime.py`; see [Pi setup](docs/PI.md).
+  - OpenCode: `python3 scripts/opencode-payload.py fetch`, then
+    `python3 scripts/fetch-pi-runtime.py`; see [OpenCode setup](docs/OPENCODE.md).
+  - Prime: `python3 scripts/prime-payload.py fetch`, then
+    `python3 scripts/prime-payload.py fetch-runtime`; see [Prime setup](docs/PRIME.md).
   - `codex-aarch64-unknown-linux-musl` and
     `code-mode-host/codex-code-mode-host-aarch64-unknown-linux-musl`, from
     the openai/codex GitHub release (`gh release download rust-v0.169.0`).
@@ -134,6 +138,31 @@ appended to `/var/log/kykeon/stubs.log` inside the VM.
   must have user memory (0.13.0+hvf.4 or later): its tender maps guest
   memory non-executable except for the region `unikernel/config.ml`
   declares, and an older one refuses the image.
+
+## Verify agents
+
+Build with `make -C unikernel`, then run the guest matrix:
+
+```sh
+python3 test/agents-guest.py               # all seven versions inside real unikernels
+test/pi-syscalls.sh                       # native ARM64 syscall/peer-credential checks
+test/prime-python.sh                      # real Python imports, REPL and shell
+python3 test/agents-guest.py --live        # real model calls; synthetic files only
+```
+
+Pass agent names to select a subset, for example
+`python3 test/agents-guest.py codex muse --live`. Live checks use each original
+agent's configured provider; Pi, OpenCode and Prime default to xAI `grok-4`
+(their existing provider/model environment overrides still apply). The fixture
+offers only one fixed synthetic backend action and executes no host shell
+commands. Each agent must edit a file, run the action, checkpoint, and restore
+the files into a second guest. Logs and JSON reports stay under the gitignored
+`build/agent-validation/` directory. A timeout or failed assertion fails the run.
+
+The offline packaging suites are `python3 test/pi-support.py`,
+`python3 test/pi-runtime.py`, `python3 test/opencode-support.py` and
+`python3 test/prime-support.py`. OpenCode's interactive TUI and Prime's
+daemon/TUI remain outside the validated profiles.
 
 ## Layout
 

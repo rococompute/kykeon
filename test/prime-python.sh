@@ -11,7 +11,7 @@ mkdir -p "$stage/root/home/agent/work"
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$stage/root=/" "$here/test/prime-python.py=/usr/bin/prime-python.py"
 rm -rf "$stage"
 trap - EXIT
-eval "$(opam env --switch hvf --set-switch)"
+. "$here/scripts/toolchain.sh"
 gw=${KYKEON_GATEWAY:-192.168.105.1}
 solo5-vmnet --allow="$gw/32:18790" -- solo5-hvt --mem=4096 --block:rootfs="$run/rootfs.tar" -- \
   "$here/unikernel/dist/agent.hvt" --stdin-null --console=raw --timeout=90 \

@@ -120,10 +120,15 @@ objects, Prime session/harness state outside the workspace, or the running VM.
 The interactive TUI, daemon/attach, ACP, persistent shells, MCP, autonomous
 scheduling and subagent behavior have not been validated. No daemon/socket
 rewrite was needed for headless turns. Full daemon operation would require
-implementing filesystem Unix sockets, listening/accept and peer credentials
+implementing filesystem Unix sockets, listening/accept and named-socket peer credentials
 inside Kykeon, then validating the worker/client lifecycle. The current guest
 supports socket pairs, not the complete Unix-domain socket API. Keeping a
 Prime daemon alive also requires keeping its VM alive.
+
+Unnamed socket pairs expose Linux `SO_PEERCRED` (PID, UID, GID captured at
+creation), including after fork. Their socket options respect the caller's
+buffer length and reject unsupported options. The shared native regression
+covers this contract; Muse also relies on its 12-byte credential result.
 
 Selecting Prime from Agora would separately require provider/invocation and
 agent-event mappings there; those are optional orchestration integration,

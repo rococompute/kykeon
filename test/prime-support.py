@@ -97,17 +97,21 @@ class PrimeSupport(unittest.TestCase):
         repo = self.root / 'kykeon'
         for name in ('scripts', 'broker', 'bin'):
             (repo / name).mkdir(parents=True)
-        for name in ('agent.sh', 'mkrootfs.sh', 'prime-payload.py', 'prime-requirements.txt', 'linux_payload.py'):
+        for name in ('agent.sh', 'toolchain.sh', 'mkrootfs.sh', 'prime-payload.py', 'prime-requirements.txt', 'linux_payload.py'):
             shutil.copy2(HERE / 'scripts' / name, repo / 'scripts' / name)
         for name, body in {
             'python3': f'#!/bin/sh\ncase "$1" in */ensure-running.py) exit 0;; esac\nexec "{sys.executable}" "$@"\n',
-            'opam': '#!/bin/sh\nexit 0\n',
+            'opam': '#!/bin/sh\ncase "$1" in switch) echo kykeon;; esac\n',
             'solo5-vmnet': f'#!{sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n',
         }.items():
             (repo / 'bin' / name).write_text(body)
             (repo / 'bin' / name).chmod(0o755)
+        headers = repo / 'switch/include/solo5'
+        headers.mkdir(parents=True)
+        (headers / 'solo5.h').write_text('#define SOLO5_HAVE_USER_MEMORY 1\n')
         env = {k:v for k,v in os.environ.items() if not k.startswith('KYKEON_PRIME_')}
         env.update(PATH=str(repo / 'bin') + os.pathsep + os.environ['PATH'],
+                   OPAM_SWITCH_PREFIX=str(repo / 'switch'), KYKEON_SWITCH='kykeon',
                    KYKEON_PRIME_PAYLOAD=str(self.payload), KYKEON_PRIME_SYSROOT=str(self.runtime))
         return repo, env
 
