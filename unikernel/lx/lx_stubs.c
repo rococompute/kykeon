@@ -610,19 +610,17 @@ value lx_image_bounds(value unit)
 value lx_user_memory(value unit)
 {
     CAMLparam1(unit);
-    CAMLlocal2(r, some);
+    CAMLlocal1(r);
 #ifdef SOLO5_HAVE_USER_MEMORY
     struct solo5_user_memory_info info;
     if (solo5_user_memory_acquire("guest", &info) == SOLO5_R_OK) {
         r = caml_alloc_tuple(2);
         Store_field(r, 0, Val_long(info.address));
         Store_field(r, 1, Val_long(info.address + info.size));
-        some = caml_alloc_small(1, 0);
-        Field(some, 0) = r;
-        CAMLreturn(some);
+        CAMLreturn(caml_alloc_some(r));
     }
 #endif
-    CAMLreturn(Val_int(0));
+    CAMLreturn(Val_none);
 }
 
 /* Raw console output, bypassing OCaml channels. */

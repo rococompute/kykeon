@@ -9,11 +9,11 @@
 # not make is never changed.
 #
 # KYKEON_SWITCH   switch name (default: kykeon)
-# KYKEON_OVERLAY  overlay URL (default: the overlay's user-memory branch on GitHub)
+# KYKEON_OVERLAY  overlay URL (default: the overlay on GitHub, default branch)
 set -eu
 switch=${KYKEON_SWITCH:-kykeon}
 repo=rococompute-mirage-mac
-url=${KYKEON_OVERLAY:-git+https://github.com/rococompute/mirage-mac-opam-repository.git#user-memory}
+url=${KYKEON_OVERLAY:-git+https://github.com/rococompute/mirage-mac-opam-repository.git}
 pkgs="solo5 ocaml-solo5 mirage ocamlfind"
 
 [ "$(uname -sm)" = "Darwin arm64" ] || { echo "kykeon: needs macOS on Apple silicon" >&2; exit 2; }

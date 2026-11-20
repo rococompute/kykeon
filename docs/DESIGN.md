@@ -74,9 +74,8 @@ The unikernel is linked at 3 GiB (`~text_start` in `config.ml`), so that
 guest programs get the low 3 GiB, which `config.ml` declares as solo5 user
 memory (`~user_memory`): solo5-hvt maps the rest of guest memory
 non-executable, and grants execution there and in the unikernel's own code
-only. Codex is ET_EXEC at
-4 MiB. Claude (Bun) is ET_EXEC at 2 MiB and needs musl's dynamic loader,
-which is loaded through PT_INTERP.
+only. Codex is ET_EXEC at 4 MiB. Claude (Bun) is ET_EXEC at 2 MiB and needs
+musl's dynamic loader, which is loaded through PT_INTERP.
 
 ### Asynchronous actions
 
