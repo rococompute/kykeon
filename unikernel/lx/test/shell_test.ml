@@ -86,8 +86,85 @@ let parse file =
   finish ();
   List.rev !cases
 
+(* A fake Pantheon inbox behind Net.stack, answering as scripts/inbox-http.py
+   does, at 192.168.105.1:8787 with the token pti_test (the only address the
+   egress policy allows). What agents send it lands in the VFS under
+   /srv/inbox/WHAT-ID, for the cases to read. /srv/finished makes the
+   market's status say it finished. *)
+module Inbox = struct
+  let answer = "1700000000-aaaa" and patch = "1700000000-bbbb"
+  let requests = [ (answer, "answer", "Pick the better bid. Reply {\"pick\": N}.\n"); (patch, "patch", "Add a sub command to calc.sh.\n") ]
+  let files = [ ("calc.sh", 0o755, "#!/bin/sh\ncase $1 in\n  add) echo $(($2 + $3)) ;;\nesac\n"); ("README.md", 0o644, "A calculator.\n") ]
+  let claimed = Hashtbl.create 4 and handed = Hashtbl.create 4
+  let tar () =
+    let b = Buffer.create 4096 in
+    List.iter (fun (name, mode, data) ->
+        let h = Bytes.make 512 '\000' in
+        let put off s = Bytes.blit_string s 0 h off (String.length s) in
+        put 0 ("checkout/" ^ name); put 100 (Printf.sprintf "%07o\000" mode); put 108 "0000000\000"; put 116 "0000000\000";
+        put 124 (Printf.sprintf "%011o\000" (String.length data)); put 136 "00000000000\000"; put 148 "        "; Bytes.set h 156 '0';
+        put 257 "ustar\00000";
+        let sum = ref 0 in Bytes.iter (fun c -> sum := !sum + Char.code c) h;
+        put 148 (Printf.sprintf "%06o\000 " !sum);
+        Buffer.add_bytes b h; Buffer.add_string b data;
+        Buffer.add_string b (String.make ((512 - String.length data mod 512) mod 512) '\000'))
+      files;
+    Buffer.add_string b (String.make 1024 '\000');
+    Buffer.contents b
+  let respond ?(ctype = "application/json") code body =
+    Printf.sprintf "HTTP/1.0 %d X\r\nServer: pantheon-inbox\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s" code ctype (String.length body) body
+  let err code why next = respond code (Printf.sprintf "{\"error\": %s, \"next\": %s}" (Pinbox.quote why) (Pinbox.quote next))
+  let describe (id, kind, prompt) = Printf.sprintf "{\"id\": %s, \"kind\": %s, \"seconds_left\": 290, \"prompt\": %s, \"next\": \"...\"}" (Pinbox.quote id) (Pinbox.quote kind) (Pinbox.quote prompt)
+  let handle req =
+    let head, body = match Pinbox.find_sub req "\r\n\r\n" 0 with Some i -> (String.sub req 0 i, String.sub req (i + 4) (String.length req - i - 4)) | None -> (req, "") in
+    let lines = String.split_on_char '\n' (String.concat "" (String.split_on_char '\r' head)) in
+    let meth, path = match String.split_on_char ' ' (List.hd lines) with m :: p :: _ -> (m, p) | _ -> ("", "") in
+    let path = match String.index_opt path '?' with Some i -> String.sub path 0 i | None -> path in
+    let find id = List.find_opt (fun (i, _, _) -> i = id) requests in
+    let open_ id = match find id with Some r when not (Hashtbl.mem handed id) -> Some r | _ -> None in
+    let after p = if starts_with p path then Some (String.sub path (String.length p) (String.length path - String.length p)) else None in
+    if not (List.mem "Authorization: Bearer pti_test" lines) then err 401 "no valid token: send the header \"Authorization: Bearer <your token>\"" "GET /v1/instructions"
+    else if meth = "GET" && path = "/v1/wait" then
+      match List.find_opt (fun (id, _, _) -> not (Hashtbl.mem claimed id) && not (Hashtbl.mem handed id)) requests with
+      | Some ((id, _, _) as r) -> Hashtbl.replace claimed id (); respond 200 (describe r)
+      | None -> respond 200 "{\"id\": null, \"next\": \"no request yet: GET /v1/wait again\"}"
+    else if meth = "GET" && path = "/v1/list" then
+      respond 200 ("{\"requests\": [" ^ String.concat ", " (List.filter_map (fun (id, kind, _) -> if Hashtbl.mem handed id then None else
+        Some (Printf.sprintf "{\"id\": %s, \"kind\": %s, \"seconds_left\": 290, \"taken\": %b}" (Pinbox.quote id) (Pinbox.quote kind) (Hashtbl.mem claimed id))) requests) ^ "]}")
+    else if meth = "GET" && path = "/v1/status" then
+      respond 200 (Printf.sprintf "{\"height\": \"3\", \"status\": %s}" (Pinbox.quote ("height 3  term 1  leader claude-1\n" ^ if Vfs.lookup ~cwd:"/" "/srv/finished" <> None then "finished: every agent, as leader, found no more tasks\n" else "")))
+    else match meth, after "/v1/request/", after "/v1/checkout/", List.find_map (fun w -> Option.map (fun id -> (w, id)) (after ("/v1/" ^ w ^ "/"))) [ "reply"; "done"; "skip" ] with
+      | "GET", Some id, _, _ -> (match open_ id with Some r -> respond 200 (describe r) | None -> err 404 ("no request " ^ id ^ ": it was answered, or it expired and the node moved on") "GET /v1/wait")
+      | "GET", _, Some file, _ when Filename.check_suffix file ".tar" -> (
+          let id = Filename.chop_suffix file ".tar" in
+          match open_ id with
+          | Some (_, "patch", _) -> respond ~ctype:"application/x-tar" 200 (tar ())
+          | Some _ -> err 400 (id ^ " is not a patch request: it has no checkout") ("POST /v1/reply/" ^ id ^ " with the JSON object the prompt asks for")
+          | None -> err 404 ("no request " ^ id ^ ": it was answered, or it expired and the node moved on") "GET /v1/wait")
+      | "POST", _, _, Some (what, id) -> (
+          match open_ id with
+          | None -> err 404 ("no request " ^ id ^ ": it was answered, or it expired and the node moved on") "GET /v1/wait"
+          | Some (_, kind, _) when (what = "reply") = (kind = "patch") -> err 400 (id ^ (if kind = "patch" then " is a patch request" else " is not a patch request")) "..."
+          | Some _ -> Hashtbl.replace handed id (); Vfs.write_file ("/srv/inbox/" ^ what ^ "-" ^ id) body; respond 200 "{\"ok\": true, \"next\": \"GET /v1/wait\"}")
+      | _ -> err 404 ("no such endpoint: " ^ path) "GET /v1/instructions"
+  let stack =
+    { Net.connect = (fun _ port ->
+          if port <> 8787 then Lwt.return (Error "connection refused") else
+          let req = Buffer.create 256 and pending = ref None in
+          Lwt.return (Ok { Net.write = (fun s -> Buffer.add_string req s; pending := Some (handle (Buffer.contents req)); Lwt.return (Ok ()));
+                           read = (fun () -> match !pending with Some r -> pending := None; Lwt.return (`Data r) | None -> Lwt.return `Eof);
+                           close = (fun () -> Lwt.return_unit) }));
+      udp_send = (fun ~src_port:_ _ _ _ -> Lwt.return_unit); udp_listen = (fun _ _ -> ()); local_ip = (fun () -> "192.168.105.2") }
+  let reset () =
+    Hashtbl.reset claimed; Hashtbl.reset handed;
+    Net.stack := Some stack;
+    (Net.allowed := fun ip port -> ip = "192.168.105.1" && (port = 8787 || port = 8788));
+    (Pinbox.sleep := fun _ -> fst (Lwt.task ()))
+end
+
 (* a fresh filesystem, like the unikernel's at boot *)
 let reset () =
+  Inbox.reset ();
   Hashtbl.reset (Vfs.entries Vfs.root);
   List.iter (fun d -> ignore (Vfs.mkdir_p d)) [ "/work"; "/tmp"; "/home/agent"; "/bin"; "/usr/bin"; "/etc" ];
   List.iter

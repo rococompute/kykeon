@@ -1,12 +1,12 @@
 ; Host-side tests for the dummy shell: the same shell.ml, vfs.ml and stubs.ml
 ; the unikernel links, compiled for the build machine with fakes for the
 ; block device, guest memory and timers.  Run: make -C unikernel test
-(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,findx,textutil}.ml)
+(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,findx,textutil,net,pinbox}.ml)
 
 (executable
  (name shell_test)
  (enabled_if (= %{context_name} "default"))
- (modules shell_test vfs stubs shell glob regex cmd search sed findx textutil blk guest mirage_sleep)
+ (modules shell_test vfs stubs shell glob regex cmd search sed findx textutil net pinbox blk guest mirage_sleep)
  (libraries lwt logs unix re digestif ptime)
  (flags (:standard -w -32-27-26-37-69)))
 
