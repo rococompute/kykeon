@@ -816,3 +816,19 @@ true; echo $?; false; echo $?; :; echo $?
 0
 1
 0
+
+=== [bash] sh -n checks without running
+printf 'echo ran > marker\n' > s.sh
+bash -n s.sh; echo rc=$?
+[ -e marker ] || echo not run
+--- stdout
+rc=0
+not run
+
+=== an unknown command does not wait for an agent's open stdin
+nosuchcmd_xyz file.json 2>/dev/null; echo rc=$?
+echo after
+--- stdin open
+--- stdout
+rc=127
+after

@@ -13,6 +13,7 @@
      --- status N
      expected exit status (omitted: 0)
 
+   `--- stdin open` makes standard input a pipe that never ends.
    `--- stdout -n` drops the final newline of the expected output.  Lines
    before the first === are comments.
 
@@ -29,6 +30,7 @@ type case = {
   stdout : string;
   stderr : string option;
   status : int;
+  open_stdin : bool; (* `--- stdin open`: fd 0 never reaches its end, like a coding agent's tool pipe *)
 }
 
 let starts_with p s = String.length s >= String.length p && String.sub s 0 (String.length p) = p
@@ -68,11 +70,12 @@ let parse file =
         let t = after "===" l in
         let bash = starts_with "[bash]" t in
         let title = if bash then after "[bash]" t else t in
-        cur := Some { title; line = i + 1; bash; script = ""; stdout = ""; stderr = None; status = 0 };
+        cur := Some { title; line = i + 1; bash; script = ""; stdout = ""; stderr = None; status = 0; open_stdin = false };
         section := `Script
       end
       else if !cur = None then ()
       else if starts_with "--- stdout" l then (flush_section (); section := `Stdout (after "--- stdout" l = "-n"))
+      else if starts_with "--- stdin open" l then (flush_section (); section := `None; match !cur with Some c -> cur := Some { c with open_stdin = true } | None -> ())
       else if starts_with "--- stderr" l then (flush_section (); section := `Stderr)
       else if starts_with "--- status" l then (
         flush_section ();
@@ -99,9 +102,12 @@ let run_dummy c =
   (Vfs.now := fun () -> clock := !clock +. 1.; !clock);
   let out = Buffer.create 256 and err = Buffer.create 64 in
   let write fd s = (if fd = 1 then Buffer.add_string out s else if fd = 2 then Buffer.add_string err s); Lwt.return_unit in
-  let read _ _ = Lwt.return "" in
+  let never, _ = Lwt.task () in
+  let read fd _ = if fd = 0 && c.open_stdin then never else Lwt.return "" in
   let env = [ ("PATH", "/usr/bin:/bin"); ("HOME", "/home/agent"); ("USER", "agent") ] in
-  let io = Shell.make_io ~read ~write ~cwd:"/work" ~env ~action:Stubs.run in
+  (* like the workspace hook, read all of stdin before running the command *)
+  let action ~cwd argv ~stdin = Lwt.bind (stdin ()) (fun input -> Stubs.run ~cwd argv ~stdin:(fun () -> Lwt.return input)) in
+  let io = Shell.make_io ~read ~write ~cwd:"/work" ~env ~action in
   let p = Shell.run io [ "sh"; "-c"; c.script ] in
   let rec drive n =
     match Lwt.state p with

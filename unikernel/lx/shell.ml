@@ -1132,7 +1132,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
              CMD, bash -lc CMD), -o/+o take a value, -- ends them; then the
              command string and $0 $1..., or a script file and its
              arguments, or stdin *)
-          let c = ref false and flags = ref [] in
+          let c = ref false and flags = ref [] and noexec = ref false in
           let rec opts = function
             | (("-o" | "+o") as f) :: nm :: r -> flags := (nm, f.[0] = '-') :: !flags; opts r
             | ("-O" | "+O") :: _ :: r -> opts r
@@ -1147,6 +1147,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                       | 'e' -> flags := ("errexit", a.[0] = '-') :: !flags
                       | 'u' -> flags := ("nounset", a.[0] = '-') :: !flags
                       | 'x' -> flags := ("xtrace", a.[0] = '-') :: !flags
+                      | 'n' when a.[0] = '-' -> noexec := true
                       | _ -> ())
                   a;
                 opts r
@@ -1154,6 +1155,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           in
           let rest = opts args in
           let run_body src ~arg0 ~args ~stdin out =
+            (* -n: read the commands without running them (a syntax check; this
+               parser accepts what it cannot parse, so it always passes) *)
+            if !noexec then Lwt.return 0 else
             subshell io (fun () ->
                 io.arg0 <- arg0;
                 io.pos <- args;
@@ -1634,8 +1638,20 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | _ -> external_ io argv ~stdin out)
 
 and external_ io argv ~stdin out =
-  (* the hook reads stdin only if it needs it: a stub must not wait for the
-     end of a terminal *)
+  (* The hook may read all of stdin before it runs the command (the
+     workspace hook sends it to the host with the request).  Unless stdin is
+     a pipe, file or here-document, it is the agent's own: a terminal, or the
+     pipe a coding agent's tool keeps open, whose end never comes.  Then the
+     command gets only input that arrives promptly, as with a real program
+     that does not read stdin at all (python3 -m json.tool FILE). *)
+  let stdin =
+    if io.piped then stdin
+    else fun () ->
+      let p = stdin () in
+      match Lwt.state p with
+      | Lwt.Return _ | Lwt.Fail _ -> p
+      | Lwt.Sleep -> Lwt.pick [ p; (Mirage_sleep.ns 200_000_000L >|= fun () -> "") ]
+  in
   io.action ~cwd:io.cwd argv ~stdin >>= function
   | Some (rc, o, e) -> out.o o >>= fun () -> out.e e >|= fun () -> rc
   | None ->
