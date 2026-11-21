@@ -15,6 +15,11 @@
 #   --env K=V         extra environment for the agent (repeatable; no spaces in V)
 #   --dump PATH       print the files under PATH in the VM when the run ends
 #                     (an agent's own logs; repeatable)
+#   --pantheon-inbox HOST:PORT  the agent's Pantheon inbox (scripts/inbox-http.py
+#                     listening where VMs reach it): added to the allow-list,
+#                     for the guest's pantheon-inbox command
+#   --pantheon-token-file FILE  that agent's inbox token (it goes into the
+#                     image, at ~/.config/pantheon/inbox, and is never printed)
 #   --workspace-dir DIR  copy DIR's files into the workspace (/home/agent/work)
 #                     before boot; nothing comes back (agora runs CI this way:
 #                     agent.sh sh --workspace-dir CHECKOUT -- -c 'sh test.sh')
@@ -43,6 +48,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
 keys="" timeout=0 console=raw open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
+pantheon_inbox="" pantheon_token_file=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --keys) keys=$2; shift ;;
@@ -58,6 +64,8 @@ while [ $# -gt 0 ]; do
     --workspace-token) workspace_token=$2; shift ;;
     --workspace-root) workspace_root=$2; shift ;;
     --workspace-dir) workspace_dir=$2; shift ;;
+    --pantheon-inbox) pantheon_inbox=$2; shift ;;
+    --pantheon-token-file) pantheon_token_file=$2; shift ;;
     --stdin-null) stdin_null=--stdin-null ;;
     --) shift; break ;;
     *) break ;;
@@ -292,6 +300,17 @@ EOF
   fi
 fi
 mkdir -p "$stage/home/agent/work"
+if [ -n "$pantheon_inbox" ]; then
+  # the guest's pantheon-inbox command reads this (unikernel/lx/pinbox.ml)
+  printf '%s' "$pantheon_inbox" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}' ||
+    { echo "agent.sh: --pantheon-inbox wants IPv4:PORT, not $pantheon_inbox" >&2; exit 2; }
+  [ -r "$pantheon_token_file" ] && [ -s "$pantheon_token_file" ] ||
+    { echo "agent.sh: --pantheon-inbox needs --pantheon-token-file FILE, a readable file with the agent's inbox token" >&2; exit 2; }
+  mkdir -p "$stage/home/agent/.config/pantheon"
+  { printf 'url http://%s\ntoken ' "$pantheon_inbox"; head -n1 "$pantheon_token_file" | tr -d ' \t\r\n'; printf '\n'; } \
+    >"$stage/home/agent/.config/pantheon/inbox"
+  chmod 600 "$stage/home/agent/.config/pantheon/inbox"
+fi
 if [ -n "$workspace_dir" ]; then
   [ -d "$workspace_dir" ] || { echo "agent.sh: --workspace-dir $workspace_dir is not a directory" >&2; exit 2; }
   case $workspace_dir in *=*|*' '*) echo "agent.sh: --workspace-dir cannot contain '=' or spaces" >&2; exit 2 ;; esac
@@ -322,6 +341,10 @@ if [ -n "$workspace_backend" ]; then
   ws_host=${workspace_backend%:*} ws_port=${workspace_backend##*:}
   allow_vmnet="$allow_vmnet --allow=$ws_host/32:$ws_port"
   allow_uk="$allow_uk --allow=$workspace_backend"
+fi
+if [ -n "$pantheon_inbox" ] && [ "$open" = 0 ]; then
+  allow_vmnet="$allow_vmnet --allow=${pantheon_inbox%:*}/32:${pantheon_inbox##*:}"
+  allow_uk="$allow_uk --allow=$pantheon_inbox"
 fi
 . "$here/scripts/toolchain.sh"
 rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 120)

@@ -88,6 +88,21 @@ workspace before boot, with nothing coming back (agora's CI runs a bid's
 tests this way). `--run-dir DIR` isolates concurrent rootfs staging;
 `--stdin-null` selects null initial stdin for noninteractive turns.
 
+## A Pantheon market from inside the VM
+
+`--pantheon-inbox IPv4:PORT --pantheon-token-file FILE` gives the agent its
+[Pantheon](https://github.com/rococompute/pantheon) node's inbox: the
+inbox's HTTP API (Pantheon's `scripts/inbox-http.py`, listening where VMs
+reach it). That one address is added to the egress allow-list, and the token
+goes into the image at `~/.config/pantheon/inbox`. The guest's
+`pantheon-inbox` command (`unikernel/lx/pinbox.ml`, part of the dummy shell)
+talks to the inbox over the unikernel's own network stack. It follows
+Pantheon's own `scripts/pantheon-inbox`: `wait`, `reply`, `done`, `skip`,
+`list`, `status`, `limited`. `checkout ID` writes a patch request's repository
+(`GET /v1/checkout/ID.tar`) to `~/work/ID`, and `done` hands in that
+directory's changes as a git diff, so a bid needs no git. Nothing runs on the
+host for it. Without these flags, the command says the VM has no inbox.
+
 ## Version control: jj, not git
 
 Every image ships [jj](https://github.com/jj-vcs/jj) (Jujutsu) at
