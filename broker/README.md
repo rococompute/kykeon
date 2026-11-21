@@ -8,10 +8,12 @@ ever enters a unikernel.
 - The agent calls `http://broker.internal:18790/<route>/...`. The broker
   checks the token, strips it, adds the host's credential for that route,
   and streams the request upstream over TLS.
-- The unikernel can reach only the broker. Two layers enforce that:
-  `solo5-vmnet --allow` on the host and the unikernel's own `--allow`. So a
-  leaked token is useless anywhere else, and it stops working once it's
-  removed from the tokens file.
+- The unikernel can reach only the broker (plus a workspace backend, when
+  one is given). Two layers enforce that: `solo5-vmnet --allow` on the host
+  and the unikernel's own `--allow`. `solo5-vmnet --no-dns` also closes the
+  gateway's DNS resolver, and `--isolate` other VMs. So a leaked token is
+  useless anywhere else, and it stops working once it's removed from the
+  tokens file.
 
 | route | upstream | host credential, read per request |
 |---|---|---|
@@ -24,9 +26,38 @@ ever enters a unikernel.
 
 Secrets that the broker keeps itself live in `build/secrets/` (mode 700,
 files 600, gitignored). An environment variable with the same meaning
-always wins. A token line in `build/broker.tokens` can name a default
-route (`mat_... meta`). Muse needs one, because it keeps only the host
-part of its base URL.
+always wins.
+
+## One route per run
+
+`scripts/agent.sh` writes each run's token as `mat_... ROUTE`, bound to
+the one route its agent needs: `anthropic` (claude), `chatgpt` (codex),
+`grok` (grok), `meta` (muse), and the configured provider for pi, opencode
+and prime. The broker refuses that token on any other route (403), and a
+path naming no route goes to the bound one (Muse needs that: it keeps only
+the host part of its base URL). A `sh` run's token is bound to `none` and
+reaches nothing; its VM doesn't even have the broker on its allow-list. A
+bare `mat_...` line, from an older launcher, may still use every route.
+
+## No web access through the provider
+
+Providers can fetch from the internet for the model: hosted web search and
+web fetch, remote MCP servers, live search. That would reach the internet
+around the unikernel's allow-list, so the broker removes them from every
+JSON request body before it goes upstream:
+
+- tools whose `type` starts with `web_search`, `web_fetch`, `x_search`,
+  `url_context` or `google_search`, or is `mcp`;
+- tools named `web_search`, `web_fetch`, `WebSearch`, `WebFetch`,
+  `x_search`, `fetch_url`, `browse` or `browser`;
+- the top-level keys `mcp_servers`, `search_parameters` and
+  `web_search_options`.
+
+Each removal is logged (`removed web access (...)`). A request that forces
+one of them through `tool_choice` is refused. gzip, deflate and zstd bodies
+are decompressed to be checked and sent on uncompressed; any other
+encoding is refused. The agents' own configs turn their web tools off too
+(scripts/agent.sh), so normally there is nothing to remove.
 
 ## Giving the broker its own logins
 
@@ -60,8 +91,14 @@ To restart it anyway: `kill $(cat build/broker.pid)`. The next
   `build/broker.tokens`.
 - **403** `client outside the agents' subnet`: the request didn't come from
   the vmnet network.
+- **403** `this run's token is for /X only`: the request named a route
+  other than the one the token is bound to.
+- **403** `this run's token reaches no model route`: a `sh` run's token.
+- **403** `web access is disabled here`: the request forced a web tool.
 - **404** `unknown route`: the base URL lacks a known route, and the token
-  names no default. The message lists the routes.
+  names none (an unbound token). The message lists the routes.
+- **415**: a compressed body in an encoding other than gzip, deflate or
+  zstd.
 - **503** `the host has no credential for X`: see the table above.
 - **502** `upstream unreachable`: the host has no network.
 

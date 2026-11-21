@@ -34,10 +34,23 @@ mode 700), read per request; the environment wins:
 Usage
   auth-broker.py --listen 0.0.0.0:18790 --tokens FILE [--subnet 192.168.105.0/24]
   FILE holds one capability token per line; the launcher appends a fresh one
-  per run (scripts/agent.sh).  "TOKEN ROUTE" binds a default route: a request
-  with that token whose path starts with no known route goes to ROUTE
-  unchanged (Muse keeps only the host of its base URL, so its token says
-  "meta").  Requests from outside --subnet are refused.
+  per run (scripts/agent.sh).  "TOKEN ROUTE" binds the token to that one
+  route: a request naming another route is refused (403), and a path that
+  starts with no known route goes to ROUTE unchanged (Muse keeps only the
+  host of its base URL).  A token bound to "none" reaches no route.  A bare
+  "TOKEN" line (older launchers) may use every route.  Requests from outside
+  --subnet are refused.
+
+No web access through the provider
+  Providers can fetch from the internet on the model's behalf: hosted web
+  search/fetch tools, remote MCP servers, live search.  That would reach the
+  internet around the unikernel's allow-list, so the broker removes them
+  from every JSON request body before it goes upstream: tools whose type is
+  web_search*, web_fetch*, x_search*, mcp, url_context or google_search*,
+  tools named like web_search/web_fetch, and the top-level keys mcp_servers,
+  search_parameters and web_search_options.  A request that forces one of
+  them (tool_choice) is refused (403).  Compressed bodies (gzip, deflate,
+  zstd) are decompressed to be checked; any other encoding is refused (415).
 
 Never logs secrets or tokens; logs method, route, status and byte counts.
 """
@@ -48,6 +61,7 @@ import http.server
 import ipaddress
 import json
 import os
+import re
 import shutil
 import socketserver
 import ssl
@@ -57,6 +71,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zlib
 
 UPSTREAMS = {
     "anthropic": ("api.anthropic.com", ""),
@@ -70,6 +85,100 @@ ROUTE_NAMES = ", ".join("/" + r for r in UPSTREAMS)
 # Meta's public device-code client (as in https://api.meta.ai/muse-launcher.sh)
 META_AUTH = "https://auth.meta.com"
 META_CLIENT = "1031625952748946"
+
+# hosted tools that reach the internet from the provider's side (by type), and
+# client tools that look like web access (by name)
+WEB_TYPE = re.compile(r"^(web_search|web_fetch|x_search|mcp$|url_context|google_search)", re.I)
+WEB_NAME = re.compile(r"^(web_?search|web_?fetch|x_?search|fetch_?url|browse|browser)$", re.I)
+WEB_KEYS = ("mcp_servers", "search_parameters", "web_search_options")
+
+
+def web_tool(tool):
+    """the label of a tool definition that gives web access, or None"""
+    if not isinstance(tool, dict):
+        return None
+    kind = tool.get("type")
+    if isinstance(kind, str) and WEB_TYPE.match(kind):
+        return kind
+    fn = tool.get("function") if isinstance(tool.get("function"), dict) else {}
+    name = tool.get("name") or fn.get("name")
+    if isinstance(name, str) and WEB_NAME.match(name):
+        return name
+    return None
+
+
+def scrub(body):
+    """(body, removed labels, refusal) with web access removed from a JSON
+    request body; refusal is a message when the request can't go on"""
+    try:
+        req = json.loads(body)
+    except (ValueError, UnicodeDecodeError):
+        return body, [], None
+    if not isinstance(req, dict):
+        return body, [], None
+    removed = []
+    tools = req.get("tools")
+    if isinstance(tools, list):
+        keep = []
+        for t in tools:
+            label = web_tool(t)
+            (removed if label else keep).append(label or t)
+        if removed:
+            if keep:
+                req["tools"] = keep
+            else:
+                del req["tools"]
+    for k in WEB_KEYS:
+        if k in req:
+            removed.append(k)
+            del req[k]
+    if not removed:
+        return body, [], None
+    choice = req.get("tool_choice")
+    if isinstance(choice, dict):
+        forced = web_tool(choice) or web_tool(choice.get("function"))
+        if forced or (choice.get("name") in removed):
+            return None, removed, f"web access is disabled here; the request forces {forced or choice.get('name')}"
+        if "tools" not in req:
+            del req["tool_choice"]
+    elif choice in ("required", "any") and "tools" not in req:
+        del req["tool_choice"]
+    return json.dumps(req, separators=(",", ":")).encode(), removed, None
+
+
+def decode(body, encoding):
+    """the uncompressed body, or None for an encoding the broker can't read"""
+    encoding = (encoding or "identity").strip().lower()
+    if encoding == "identity":
+        return body
+    try:
+        if encoding in ("gzip", "x-gzip"):
+            return zlib.decompress(body, 16 + zlib.MAX_WBITS)
+        if encoding == "deflate":
+            return zlib.decompress(body)
+        if encoding == "zstd":
+            from compression import zstd  # Python 3.14+
+            return zstd.decompress(body)
+    except Exception:
+        return None
+    return None
+
+
+def plan(path, bound):
+    """(route, rest, None) for where a request goes, or (None, code, message)
+    when its token may not go there; bound is the token's route or None"""
+    parts = path.split("/", 2)
+    route = parts[1] if len(parts) > 1 else ""
+    if bound is not None and bound not in UPSTREAMS:
+        return None, 403, f"this run's token reaches no model route (bound to {bound})"
+    if route in UPSTREAMS:
+        if bound is not None and route != bound:
+            return None, 403, f"this run's token is for /{bound} only, not /{route}"
+        return route, "/" + (parts[2] if len(parts) > 2 else ""), None
+    if bound is not None:
+        return bound, path, None
+    return None, 404, "unknown route; use " + ROUTE_NAMES
+
 
 HOP = {"connection", "keep-alive", "proxy-authorization", "te", "trailers",
        "transfer-encoding", "upgrade", "host", "content-length",
@@ -251,25 +360,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
         peer = ipaddress.ip_address(self.client_address[0])
         if self.server.subnet and peer not in self.server.subnet:
             return self.deny(403, "client outside the agents' subnet")
-        ok, default = self.token()
+        ok, bound = self.token()
         if not ok:
             return self.deny(401, "missing or unknown capability token")
-        parts = self.path.split("/", 2)
-        route = parts[1] if len(parts) > 1 else ""
-        if route in UPSTREAMS:
-            rest = "/" + (parts[2] if len(parts) > 2 else "")
-        elif default in UPSTREAMS:
-            route, rest = default, self.path
-        else:
-            return self.deny(404, "unknown route; use " + ROUTE_NAMES)
+        route, rest, why = plan(self.path, bound)
+        if route is None:
+            return self.deny(rest, why)
         creds = Creds.headers(route)
         if creds is None:
             return self.deny(503, f"the host has no credential for {route}; see broker/README.md")
         host, base = UPSTREAMS[route]
         length = int(self.headers.get("content-length") or 0)
         body = self.rfile.read(length) if length else None
+        drop = ("authorization", "x-api-key", "api-key")
+        if body:
+            plain = decode(body, self.headers.get("content-encoding"))
+            if plain is None:
+                return self.deny(415, "the broker can't read this content-encoding; send gzip, deflate, zstd or none")
+            body, removed, why = scrub(plain)
+            if why:
+                return self.deny(403, why)
+            if removed:
+                sys.stderr.write(f"broker: removed web access ({', '.join(removed)}) from /{route}{rest.split('?')[0]}\n")
+            drop += ("content-encoding",)
         headers = {k: v for k, v in self.headers.items()
-                   if k.lower() not in HOP and k.lower() not in ("authorization", "x-api-key", "api-key")}
+                   if k.lower() not in HOP and k.lower() not in drop}
         for k, v in creds.items():
             # merge beta flags with the agent's own instead of replacing them
             old = next((headers.pop(h) for h in list(headers) if h.lower() == k), None)
