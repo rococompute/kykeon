@@ -1618,6 +1618,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
               match Vfs.resolve ~cwd:io.cwd f with
               | { kind = Dir _; _ }, _ -> out.o (f ^ ": directory\n")
               | { kind = Builtin _; _ }, _ -> out.o (f ^ ": ELF 64-bit LSB executable, ARM aarch64 (kykeon builtin)\n")
+              | { kind = Chr _; _ }, _ -> out.o (f ^ ": character special\n")
               | n, _ ->
                   Vfs.read_string n >>= fun s ->
                   let kind =

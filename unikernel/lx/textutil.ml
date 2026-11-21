@@ -749,7 +749,13 @@ let diff ctx args =
             if path = "-" then ctx.stdin () >|= fun s -> Ok (s, !Vfs.now (), Option.value (List.nth_opt labels label_idx) ~default:"-")
             else
               match Vfs.resolve ~cwd:ctx.cwd path with
-              | n, _ -> (match n.kind with Dir _ -> Lwt.return (Error `Dir) | _ -> Vfs.read_string n >|= fun s -> Ok (s, n.mtime, Option.value (List.nth_opt labels label_idx) ~default:path))
+              | n, _ -> (
+                  let label = Option.value (List.nth_opt labels label_idx) ~default:path in
+                  match n.kind with
+                  | Dir _ -> Lwt.return (Error `Dir)
+                  | Chr _ -> Lwt.return (Ok ("", 0., label)) (* diff /dev/null NEW: a new file *)
+                  | Builtin b -> Lwt.return (Ok (builtin_image b, n.mtime, label))
+                  | _ -> Vfs.read_string n >|= fun s -> Ok (s, n.mtime, label))
               | exception Vfs.Err _ -> if has opts "N" then Lwt.return (Ok ("", 0., Option.value (List.nth_opt labels label_idx) ~default:path)) else Lwt.return (Error `Missing)
           in
           let mk (s, t, label) =

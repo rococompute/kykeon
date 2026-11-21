@@ -746,3 +746,21 @@ d=$(mktemp -d); cp -r calc.sh tests $d/; cd $d; ls; ls tests
 calc.sh
 tests
 a.sh
+
+=== diff -u /dev/null shows a new file
+printf 'a\nb\n' > new
+diff -u /dev/null new | sed 's/\t.*//'
+echo rc=$?
+--- stdout
+--- /dev/null
++++ new
+@@ -0,0 +1,2 @@
++a
++b
+rc=0
+
+=== file on special entries
+file /dev/null /bin/sh
+--- stdout
+/dev/null: character special
+/bin/sh: ELF 64-bit LSB executable, ARM aarch64 (kykeon builtin)
