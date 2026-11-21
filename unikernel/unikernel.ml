@@ -222,6 +222,7 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
        Lx.Workspace.fetch workspace >|= fun () ->
        let fallback= !Lx.Kernel.action_hook in
        Lx.Kernel.action_hook := (fun ~cwd argv ~stdin ->
+         Logs.info (fun m -> m "host runs: %s (in %s)" (String.concat " " argv) cwd);
          Lwt.catch (fun () -> Lx.Workspace.action workspace ~cwd argv ~stdin >>= function
            | None -> fallback ~cwd argv ~stdin | Some r -> Lwt.return_some r)
            (fun e -> Lwt.return_some (1,"","workspace action failed: "^Printexc.to_string e^"\n")));
