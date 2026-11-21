@@ -2,7 +2,7 @@
  (name lx)
  (enabled_if (= %{context_name} "solo5"))
  (libraries lwt cstruct fmt logs mirage-mtime mirage-ptime mirage-sleep
-   mirage-crypto-rng ptime)
+   mirage-crypto-rng ptime re digestif)
  (flags (:standard -w -32-27-26-37-69))
  (foreign_stubs
   (language c)

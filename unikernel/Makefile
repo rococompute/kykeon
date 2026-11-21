@@ -20,7 +20,11 @@ dist/agent.hvt: dune.build $(wildcard *.ml lx/*.ml lx/*.c)
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
+# the dummy shell's cases (lx/test/*.sh), run on the host
+test:
+	$(OPAM_EXEC) dune build --root . --profile release @lx/test/runtest
+
 clean:
 	rm -rf _build dist/agent.hvt dune.build mirage
 
-.PHONY: all clean
+.PHONY: all clean test
