@@ -79,10 +79,13 @@ TUIs ignore an Enter that arrives in the same burst as the text.
 which is how to read an agent's own logs (Muse keeps its session journal
 under `/home/agent/.local/share/muse/sessions`).
 
-An optional [workspace/action backend](docs/WORKSPACE-PROTOCOL.md) lets a
-caller provide checkpoint storage and real command execution. Kykeon selects
-no storage library or shell implementation. Without that option, the VFS and
-stubs behave as before. `--run-dir DIR` isolates concurrent rootfs staging;
+An optional [workspace backend](docs/WORKSPACE-PROTOCOL.md) lets a caller
+store the workspace: its files arrive at boot and go back at exit. It never
+runs commands. Everything an agent runs executes in the unikernel, and a
+program the image lacks gets "command not found … nothing ran". Kykeon
+selects no storage library. `--workspace-dir DIR` instead copies DIR into the
+workspace before boot, with nothing coming back (agora's CI runs a bid's
+tests this way). `--run-dir DIR` isolates concurrent rootfs staging;
 `--stdin-null` selects null initial stdin for noninteractive turns.
 
 ## Version control: jj, not git
@@ -179,9 +182,9 @@ Pass agent names to select a subset, for example
 `python3 test/agents-guest.py codex muse --live`. Live checks use each original
 agent's configured provider; Pi, OpenCode and Prime default to xAI `grok-4`
 (their existing provider/model environment overrides still apply). The fixture
-offers only one fixed synthetic backend action and executes no host shell
-commands. Each agent must edit a file, run the action, checkpoint, and restore
-the files into a second guest. Logs and JSON reports stay under the gitignored
+runs no commands: each agent must edit a file, run a missing command
+(`kykeon-proof`, which must fail in the guest without reaching the backend),
+checkpoint, and restore the files into a second guest. Logs and JSON reports stay under the gitignored
 `build/agent-validation/` directory. A timeout or failed assertion fails the run.
 
 The offline packaging suites are `python3 test/pi-support.py`,
@@ -202,7 +205,7 @@ the current Solo5 Mac stack on 2026-11-20. See the
   - `shell.ml`: the dummy `/bin/sh`, a small POSIX-ish interpreter; with
     `textutil.ml`, `search.ml` (grep, rg), `sed.ml`, `findx.ml` (find,
     xargs) and `regex.ml`. `make -C unikernel test` runs its cases in `lx/test/`.
-  - `workspace.ml`: the optional Agora workspace/action transport.
+  - `workspace.ml`: the optional Agora workspace transport (files only).
   - `stubs.ml`: canned answers for the commands the shell lacks.
   - `vfs.ml`, `tar.ml`: the filesystem, loaded from a tar.
   - `elf.ml`: the ELF loader.

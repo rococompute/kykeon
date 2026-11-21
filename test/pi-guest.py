@@ -88,15 +88,9 @@ class Workspace(socketserver.ThreadingTCPServer):
                 files_in(fields[2])
                 self.snapshot = fields[2]
                 return [b"ok", str(len(self.calls)).encode()]
-            if fields[0] == b"exec" and len(fields) >= 6:
-                files_in(fields[3])
-                self.snapshot = fields[3]
-                if fields[5:] != [b"kykeon-proof"]:
-                    return [b"ok", b"127", b"", b"only the synthetic kykeon-proof action exists\n", self.snapshot]
-                entries = decode(self.snapshot)
-                entries.extend([b"backend-marker.txt", b"420", b"file", b"workspace-action-ok\n"])
-                self.snapshot = encode(entries)
-                return [b"ok", b"0", b"workspace-action-ok\n", b"", self.snapshot]
+            if fields[0] == b"exec":
+                # the guest must never ask the host to run a command
+                return [b"error", b"this backend runs no commands"]
             return [b"error", b"unexpected test operation"]
 
 
@@ -153,20 +147,20 @@ def main():
         prompt = ("Synthetic test in an empty scratch guest. Do not read any pre-existing files. "
                   "Use write to create pi-proof.txt containing alpha, then read only that file. "
                   "Use edit to replace alpha with beta. Use bash to execute exactly: "
-                  "cat pi-proof.txt; kykeon-proof. Read only backend-marker.txt after that command. "
+                  "cat pi-proof.txt; kykeon-proof. kykeon-proof is not installed; report what the shell says. "
                   "Report the observed results and stop.")
         guest(run, "pi", "pi", ["--print", "--no-session", prompt], workspace, env)
         first = files_in(workspace.snapshot)
         if first.get("pi-proof.txt", b"").strip() != b"beta":
             raise RuntimeError("Pi did not checkpoint its edited synthetic file")
-        if first.get("backend-marker.txt") != b"workspace-action-ok\n" or "exec" not in workspace.calls:
-            raise RuntimeError("Pi did not complete the synthetic workspace action")
-        log = guest(run, "restored-shell", "sh", ["-c", "cat pi-proof.txt; cat backend-marker.txt"], workspace, env)
-        if "beta" not in log or "workspace-action-ok" not in log:
+        if "exec" in workspace.calls:
+            raise RuntimeError("the guest asked the host to run a command")
+        log = guest(run, "restored-shell", "sh", ["-c", "cat pi-proof.txt"], workspace, env)
+        if "beta" not in log:
             raise RuntimeError("a second guest did not restore the checkpointed files")
         (run / "report.json").write_text(json.dumps({"passed": True, "provider": args.provider,
             "model": args.model, "operations": workspace.calls,
-            "checks": ["Pi read/write/edit/bash", "workspace action", "checkpoint", "second guest restore"]}, indent=2) + "\n")
+            "checks": ["Pi read/write/edit/bash", "no host commands", "checkpoint", "second guest restore"]}, indent=2) + "\n")
         print(f"Pi guest checks passed; report: {run / 'report.json'}")
     finally:
         workspace.shutdown()

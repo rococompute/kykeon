@@ -14,6 +14,9 @@
 #   --env K=V         extra environment for the agent (repeatable; no spaces in V)
 #   --dump PATH       print the files under PATH in the VM when the run ends
 #                     (an agent's own logs; repeatable)
+#   --workspace-dir DIR  copy DIR's files into the workspace (/home/agent/work)
+#                     before boot; nothing comes back (agora runs CI this way:
+#                     agent.sh sh --workspace-dir CHECKOUT -- -c 'sh test.sh')
 #
 # What it does: generates a one-run capability token, writes the agent's
 # config (pointing its API base URL at http://broker.internal:18790/...) into
@@ -38,7 +41,7 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
 keys="" timeout=0 console=raw open=0 trace="" stubs="" extra_envs="" dumps=""
-run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work stdin_null=""
+run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --keys) keys=$2; shift ;;
@@ -53,6 +56,7 @@ while [ $# -gt 0 ]; do
     --workspace-backend) workspace_backend=$2; shift ;;
     --workspace-token) workspace_token=$2; shift ;;
     --workspace-root) workspace_root=$2; shift ;;
+    --workspace-dir) workspace_dir=$2; shift ;;
     --stdin-null) stdin_null=--stdin-null ;;
     --) shift; break ;;
     *) break ;;
@@ -273,10 +277,18 @@ EOF
   fi
 fi
 mkdir -p "$stage/home/agent/work"
-printf '# scratch project\n\nThis directory lives in the unikernel'"'"'s dummy filesystem.\n' >"$stage/home/agent/work/README.md"
+if [ -n "$workspace_dir" ]; then
+  [ -d "$workspace_dir" ] || { echo "agent.sh: --workspace-dir $workspace_dir is not a directory" >&2; exit 2; }
+  case $workspace_dir in *=*|*' '*) echo "agent.sh: --workspace-dir cannot contain '=' or spaces" >&2; exit 2 ;; esac
+  # copied after /home/agent, so its files land in the workspace as they are
+  workspace_files="$workspace_dir=$workspace_root"
+else
+  printf '# scratch project\n\nThis directory lives in the unikernel'"'"'s dummy filesystem.\n' >"$stage/home/agent/work/README.md"
+  workspace_files=""
+fi
 rootfs=$run_dir/$agent-run.tar
 # shellcheck disable=SC2086
-"$here/scripts/mkrootfs.sh" "$rootfs" $files "$stage/home/agent=/home/agent" >/dev/null
+"$here/scripts/mkrootfs.sh" "$rootfs" $files "$stage/home/agent=/home/agent" $workspace_files >/dev/null
 # An EXIT trap does not run after exec. The tar now owns everything the guest
 # needs, so remove staging (including its capability) before replacing the shell.
 rm -rf "$stage"

@@ -33,22 +33,22 @@ def main():
         prompt = ("Synthetic test in an empty scratch guest. Do not read any pre-existing files. "
                   "Use write to create opencode-proof.txt containing alpha, then read only that file. "
                   "Use edit to replace alpha with beta. Use bash to execute exactly: "
-                  "cat opencode-proof.txt; kykeon-proof. Read only backend-marker.txt after that command. "
+                  "cat opencode-proof.txt; kykeon-proof. kykeon-proof is not installed; report what the shell says. "
                   "Report the observed results and stop. Do not delegate to another agent.")
         fixture.guest(run, "opencode", "opencode",
                       ["--print-logs", "--log-level", "ERROR", "run", "--format", "json", prompt], workspace, env)
         first = fixture.files_in(workspace.snapshot)
         if first.get("opencode-proof.txt", b"").strip() != b"beta":
             raise RuntimeError("OpenCode did not checkpoint its edited synthetic file")
-        if first.get("backend-marker.txt") != b"workspace-action-ok\n" or "exec" not in workspace.calls:
-            raise RuntimeError("OpenCode did not complete the synthetic workspace action")
+        if "exec" in workspace.calls:
+            raise RuntimeError("the guest asked the host to run a command")
         log = fixture.guest(run, "restored-shell", "sh",
-                            ["-c", "cat opencode-proof.txt; cat backend-marker.txt"], workspace, env)
-        if "beta" not in log or "workspace-action-ok" not in log:
+                            ["-c", "cat opencode-proof.txt"], workspace, env)
+        if "beta" not in log:
             raise RuntimeError("a second guest did not restore the checkpointed files")
         (run / "report.json").write_text(json.dumps({"passed": True, "provider": args.provider,
             "model": args.model, "operations": workspace.calls,
-            "checks": ["OpenCode read/write/edit/bash", "workspace action", "checkpoint", "second guest restore"]}, indent=2) + "\n")
+            "checks": ["OpenCode read/write/edit/bash", "no host commands", "checkpoint", "second guest restore"]}, indent=2) + "\n")
         print(f"OpenCode guest checks passed; report: {run / 'report.json'}")
     finally:
         workspace.shutdown()

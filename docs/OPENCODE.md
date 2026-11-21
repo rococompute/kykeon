@@ -65,7 +65,7 @@ updates, external plugins, file watching, FFF native search, LSP, formatters,
 Git snapshots, sharing, remote search/fetch and delegated subagents. Custom
 model entries permit offline startup without fetching the model catalog.
 OpenCode's own standard coding tools remain active; shell commands use
-Kykeon's `/bin/sh`, stubs and optional workspace action backend. Installing
+Kykeon's `/bin/sh`, stubs and optional workspace backend (files only; it runs no commands). Installing
 OpenCode does not supply compilers, Git, Node, Python or arbitrary host tools.
 
 The pinned release's [`run` command](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/cli/cmd/run.ts)

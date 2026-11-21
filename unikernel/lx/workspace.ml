@@ -1,5 +1,6 @@
-(* Optional, storage-neutral workspace/action transport. The default runtime
-   still uses Stubs.run. No storage implementation or shell is selected here.
+(* Optional, storage-neutral workspace transport: fetch the files at boot,
+   checkpoint them at exit. It never runs commands; every command stays in the
+   unikernel. No storage implementation is selected here.
    See docs/WORKSPACE-PROTOCOL.md. *)
 open Lwt.Infix
 let limit = 64 * 1024 * 1024
@@ -116,14 +117,3 @@ let call t fields = Lwt.pick [exchange t fields;
 let fetch t = call t ["fetch";t.token] >|= function [bytes]->apply t.root bytes|_->failwith "invalid workspace fetch"
 let checkpoint t = Lwt_mutex.with_lock t.lock(fun () -> snapshot t.root >>= fun bytes ->
   call t ["checkpoint";t.token;bytes] >|= fun _ -> ())
-let action t ~cwd argv ~stdin =
-  let cwd=Vfs.normalize ~cwd:"/" cwd in
-  if cwd<>t.root && not (String.starts_with ~prefix:(t.root^"/") cwd) then Lwt.return_none else
-  Lwt_mutex.with_lock t.lock(fun () ->
-    (* Shell's thunk returns the complete input, not one stream chunk. *)
-    stdin() >>= fun input ->
-    if String.length input>2*1024*1024 then Lwt.fail_with "action stdin too large" else
-    snapshot t.root >>= fun bytes ->
-    call t (["exec";t.token;cwd;bytes;input]@argv) >|= function
-    | [code;out;err;bytes] -> apply t.root bytes;Some(int_of_string code,out,err)
-    | _ -> failwith "invalid action result")

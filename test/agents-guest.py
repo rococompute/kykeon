@@ -58,7 +58,7 @@ def live(run, agent, env):
                   "For shell file operations use only printf and cat; sed substitutions and external editors "
                   "are unavailable in this limited guest. You can also use your native file edit tool or apply_patch. "
                   "Then run the shell command exactly: cat agent-proof.txt; kykeon-proof. "
-                  "Read only backend-marker.txt after that command. "
+                  "kykeon-proof is not installed; report what the shell says. "
                   "Report the observed results and stop. Do not delegate to another agent.")
         flags = {
             "codex": ["exec", "--skip-git-repo-check", prompt],
@@ -75,14 +75,14 @@ def live(run, agent, env):
         files = fixture.files_in(workspace.snapshot)
         if files.get("agent-proof.txt", b"").strip() != b"beta":
             raise RuntimeError(f"edited synthetic file was not checkpointed: {files.get('agent-proof.txt')!r}")
-        if files.get("backend-marker.txt") != b"workspace-action-ok\n" or "exec" not in workspace.calls:
-            raise RuntimeError("synthetic workspace action did not complete")
+        if "exec" in workspace.calls:
+            raise RuntimeError("the guest asked the host to run a command")
         restored = fixture.guest(folder, "restored-shell", "sh",
-                                 ["-c", "cat agent-proof.txt; cat backend-marker.txt"], workspace, env)
-        if "beta" not in restored or "workspace-action-ok" not in restored:
+                                 ["-c", "cat agent-proof.txt"], workspace, env)
+        if "beta" not in restored:
             raise RuntimeError("a second guest did not restore the checkpoint")
         return {"operations": workspace.calls,
-                "checks": ["live model", "file read/write/edit", "shell", "workspace action",
+                "checks": ["live model", "file read/write/edit", "shell", "no host commands",
                            "checkpoint", "second guest restore"]}
     finally:
         workspace.shutdown()

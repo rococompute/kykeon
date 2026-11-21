@@ -11,7 +11,7 @@ Validated on 2026-11-19, macOS/Apple silicon, Solo5/HVF:
 - Real REPL protocol-v3 handshake, variables retained across cells, asyncio
   subprocesses, file reads/writes/edits and Prime's own `await bash(...)` tool.
 - A live xAI `grok-4` turn using Python file edits and shell execution.
-- A synthetic workspace action, final checkpoint, and file restoration into
+- A missing command that fails in the guest (no host execution), final checkpoint, and file restoration into
   a second guest.
 
 ## Install
@@ -146,9 +146,9 @@ test/prime-python.sh                  # real Python/REPL, no model calls
 python3 test/prime-guest.py --live      # opt-in real model and workspace test
 ```
 
-The live fixture exposes only synthetic files and one fixed `kykeon-proof`
-action; it never executes arbitrary host commands. Success requires edited
-bytes, a backend marker, checkpointing and restoration in a second guest.
+The live fixture exposes only synthetic files and runs no commands: the
+missing `kykeon-proof` must fail in the guest without reaching the backend.
+Success requires edited bytes, checkpointing and restoration in a second guest.
 Reports remain under `build/prime-validation/workspace-*/report.json`.
 
 The shared runtime changes also passed the existing Pi and OpenCode live

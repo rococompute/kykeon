@@ -31,7 +31,7 @@ let trace = Mirage_runtime.register_arg Arg.(value & flag & info [ "trace" ] ~do
 let dumps = Mirage_runtime.register_arg Arg.(value & opt_all string [] & info [ "dump" ] ~doc:"At the end of the run, print the files under PATH (the agent's own logs, say).")
 let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeout" ] ~doc:"Stop after N seconds (0: never).")
 let stdin_null = Mirage_runtime.register_arg Arg.(value & flag & info [ "stdin-null" ] ~doc:"Use /dev/null for initial stdin (noninteractive turns); default retains terminal input.")
-let workspace_backend = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-backend" ] ~doc:"Optional IPv4:port workspace/action backend; default retains local storage and command stubs.")
+let workspace_backend = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-backend" ] ~doc:"Optional IPv4:port workspace backend: the workspace files come from it at boot and go back to it at exit. Commands always run in the unikernel.")
 let workspace_token = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-token" ] ~doc:"Capability for the optional workspace backend.")
 let jj_init = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "jj-init" ] ~doc:"Before the agent starts, make DIR (the workspace) a jj repository colocated with git, its files committed as the run's starting point, unless it already is one. Needs /usr/bin/jj.")
 let workspace_root = Mirage_runtime.register_arg Arg.(value & opt string "/home/agent/work" & info [ "workspace-root" ] ~doc:"Guest subtree managed by the optional backend.")
@@ -219,14 +219,9 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
        let host,port = match String.split_on_char ':' (workspace_backend ()) with
          | [host;port] -> host,int_of_string port | _ -> failwith "workspace-backend requires IPv4:port" in
        let workspace=Lx.Workspace.create ~host ~port ~token:(workspace_token ()) ~root:(workspace_root ()) in
-       Lx.Workspace.fetch workspace >|= fun () ->
-       let fallback= !Lx.Kernel.action_hook in
-       Lx.Kernel.action_hook := (fun ~cwd argv ~stdin ->
-         Logs.info (fun m -> m "host runs: %s (in %s)" (String.concat " " argv) cwd);
-         Lwt.catch (fun () -> Lx.Workspace.action workspace ~cwd argv ~stdin >>= function
-           | None -> fallback ~cwd argv ~stdin | Some r -> Lwt.return_some r)
-           (fun e -> Lwt.return_some (1,"","workspace action failed: "^Printexc.to_string e^"\n")));
-       Some workspace) >>= fun workspace ->
+       (* The backend only stores the workspace: files at boot, a checkpoint at
+          exit. Every command runs here; nothing is delegated to the host. *)
+       Lx.Workspace.fetch workspace >|= fun () -> Some workspace) >>= fun workspace ->
     let env = merge_env default_env (envs ()) in
     (* the workspace as a jj repository: jj st and jj diff then show what the
        agent changed since the run began *)
