@@ -881,3 +881,36 @@ KYK_B
 f_kyk
 KYK_A
 rc=1
+
+=== [bash] redirections apply left to right
+f() { echo out; echo err >&2; }
+a=$(f 2>&1 >/dev/null); echo "a=[$a]"
+b=$(f >/dev/null 2>&1); echo "b=[$b]"
+c=$(f 2>&1); echo "c=[$(echo $c)]"
+d=$(sh -c 'echo O; echo E >&2' 2>&1 >/dev/null); echo "d=[$d]"
+f 2>&1 >/dev/null | sed 's/^/piped:/'
+{ f 3>&1 1>&2 2>&3; } 2>/dev/null
+--- stdout
+a=[err]
+b=[]
+c=[out err]
+d=[E]
+piped:err
+err
+
+=== [bash] redirections to files in either order
+f() { echo out; echo err >&2; }
+f >both 2>&1; cat both
+f 2>&1 >only-out | sed 's/^/term:/'; cat only-out
+f &>amp; cat amp
+f 2>err-only >/dev/null; cat err-only
+(f >>log 2>&1; f >>log 2>&1); grep -c "" log
+--- stdout
+out
+err
+term:err
+out
+out
+err
+err
+4
