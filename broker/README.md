@@ -11,7 +11,8 @@ ever enters a unikernel.
 - The unikernel can reach only the broker (plus a workspace backend, when
   one is given). Two layers enforce that: `solo5-vmnet --allow` on the host
   and the unikernel's own `--allow`. `solo5-vmnet --no-dns` also closes the
-  gateway's DNS resolver, and `--isolate` other VMs. So a leaked token is
+  gateway's DNS resolver; other VMs are unreachable because the allow-list
+  holds only gateway ports. So a leaked token is
   useless anywhere else, and it stops working once it's removed from the
   tokens file.
 

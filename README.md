@@ -165,7 +165,8 @@ appended to `/var/log/kykeon/stubs.log` inside the VM.
   `KYKEON_SWITCH` names another switch with the same packages. The solo5
   must have user memory (0.13.0+hvf.4 or later): its tender maps guest
   memory non-executable except for the region `unikernel/config.ml`
-  declares, and an older one refuses the image.
+  declares, and an older one refuses the image. Agents also need its
+  `solo5-vmnet --no-dns` (0.13.0+hvf.5 or later).
 
 ## Verify agents
 

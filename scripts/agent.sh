@@ -8,7 +8,8 @@
 #   --keys SCRIPT     drive the terminal: 'sleep MS;;type TEXT;;key enter;;wait TEXT;;screen'
 #   --timeout SEC     stop the unikernel after SEC seconds
 #   --console MODE    raw (default: live TUI on this terminal), screen (print the final screen), quiet
-#   --open            no egress allow-list (default: only the broker is reachable)
+#   --open            no egress allow-list (default: only the broker, on the
+#                     agent's own model route, and --workspace-backend)
 #   --trace           log every system call
 #   --stubs FILE      canned answers for commands the unikernel lacks (see unikernel/lx/stubs.ml)
 #   --env K=V         extra environment for the agent (repeatable; no spaces in V)
@@ -87,10 +88,20 @@ touch "$tokens"
 # tokens file and would reject this run's token: replace it
 python3 "$here/broker/ensure-running.py" "$broker_home" "$here/broker/auth-broker.py" "$port" "${gw%.*}.0/24"
 
-# 2. a capability token for this run
+# 2. a capability token for this run, bound to the one model route its agent
+# needs: the broker refuses it on any other route (broker/README.md)
+case "$agent" in
+  codex) route=chatgpt ;;
+  claude) route=anthropic ;;
+  grok) route=grok ;;
+  muse) route=meta ;;
+  pi) route=${KYKEON_PI_PROVIDER:-anthropic} ;;
+  opencode) route=${KYKEON_OPENCODE_PROVIDER:-xai} ;;
+  prime) route=${KYKEON_PRIME_PROVIDER:-xai} ;;
+  *) route=none ;;  # sh: no model, and the broker is not on its allow-list
+esac
 token=mat_$(openssl rand -hex 24)
-# muse keeps only the host of its base URL, so its token names its route
-case "$agent" in muse) echo "$token meta" ;; *) echo "$token" ;; esac >>"$tokens"
+echo "$token $route" >>"$tokens"
 
 # 3. rootfs with the agent and its config
 run_dir=${run_dir:-$build}
@@ -110,6 +121,8 @@ model_provider = "mirage"
 sandbox_mode = "danger-full-access"
 approval_policy = "never"
 check_for_update_on_startup = false
+# no web: the broker strips hosted search anyway; off here so it isn't offered
+web_search = "disabled"
 
 # no PTY sessions for commands: they run as plain /bin/sh -c in the unikernel
 [features]
@@ -145,7 +158,7 @@ EOF
     "DISABLE_TELEMETRY": "1",
     "DISABLE_ERROR_REPORTING": "1"
   },
-  "permissions": { "defaultMode": "bypassPermissions" }
+  "permissions": { "defaultMode": "bypassPermissions", "deny": ["WebSearch", "WebFetch"] }
 }
 EOF
     cat >"$stage/home/agent/.claude.json" <<EOF
@@ -184,7 +197,8 @@ privacy_banner_acked = "2026-01-01T00:00:00Z"
 EOF
     envs="GROK_CLI_CHAT_PROXY_BASE_URL=$base/grok/v1"
     files="$bin=/usr/bin/grok"
-    cmd="grok"
+    # no web tools (the broker strips them from requests anyway)
+    cmd="grok --disallowed-tools web_search,web_fetch,x_search"
     ;;
   muse)
     # Muse (Meta), static Rust.  META_API_KEY is this run's token; the
@@ -193,7 +207,8 @@ EOF
     bin=$(ls "$here"/payloads/dl/muse/muse-*-aarch64-linux 2>/dev/null | sort -V | tail -1)
     mkdir -p "$stage/home/agent/.config/muse"
     cat >"$stage/home/agent/.config/muse/settings.json" <<EOF
-{ "schema_version": 1, "endpoint_transport": { "base_url": "$base/v1", "auth": "bearer" } }
+{ "schema_version": 1, "endpoint_transport": { "base_url": "$base/v1", "auth": "bearer" },
+  "tools": { "web_fetch": { "enabled": false }, "web_search": { "mode": "off" } } }
 EOF
     envs="META_API_KEY=$token"
     files="$bin=/usr/bin/muse"
@@ -298,7 +313,9 @@ trap - EXIT
 for a in "$@"; do cmd="$cmd $(printf '%s' "$a" | sed "s/'/'\\\\''/g; s/^/'/; s/\$/'/")"; done
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/ /\\ /g; s/"/\\"/g'; }
 allow_vmnet="" allow_uk=""
-if [ "$open" = 0 ]; then allow_vmnet="--allow=$gw/32:$port"; allow_uk="--allow=$gw:$port"; fi
+if [ "$open" = 0 ] && [ "$route" != none ]; then allow_vmnet="--allow=$gw/32:$port"; allow_uk="--allow=$gw:$port"; fi
+# an agent with no model and no workspace backend reaches nothing at all
+if [ "$open" = 0 ] && [ -z "$allow_vmnet" ] && [ -z "$workspace_backend" ]; then allow_vmnet="--allow=127.0.0.1/32:9"; allow_uk="--allow=127.0.0.1:9"; fi
 if [ -n "$workspace_backend" ]; then
   case $workspace_backend in *:*) ;; *) echo 'workspace-backend requires IPv4:port' >&2; exit 2 ;; esac
   [ -n "$workspace_token" ] || { echo 'workspace-backend needs workspace-token' >&2; exit 2; }
@@ -309,7 +326,17 @@ fi
 . "$here/scripts/toolchain.sh"
 rows=$(tput lines 2>/dev/null || echo 40); cols=$(tput cols 2>/dev/null || echo 120)
 # shellcheck disable=SC2086
-exec solo5-vmnet $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
+# --no-dns: no lookups through the gateway's resolver, which would forward
+# them to the internet (the guest finds the broker in its /etc/hosts). Other
+# VMs are unreachable already: the allow-list holds only gateway ports.
+# (--isolate is not used: vmnet then moves the guest to another subnet,
+# away from the gateway the broker listens on.)
+dns=""; [ -n "$allow_vmnet" ] && dns=--no-dns
+if ! grep -q -- "--no-dns" "$(command -v solo5-vmnet)" 2>/dev/null; then
+  echo "agent.sh: solo5-vmnet has no --no-dns (needs solo5 0.13.0+hvf.5 or later); update the switch: $here/scripts/setup-toolchain.sh" >&2
+  exit 2
+fi
+exec solo5-vmnet $dns $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
   "$here/unikernel/dist/agent.hvt" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \

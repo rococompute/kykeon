@@ -102,7 +102,7 @@ class PrimeSupport(unittest.TestCase):
         for name, body in {
             'python3': f'#!/bin/sh\ncase "$1" in */ensure-running.py) exit 0;; esac\nexec "{sys.executable}" "$@"\n',
             'opam': '#!/bin/sh\ncase "$1" in switch) echo kykeon;; esac\n',
-            'solo5-vmnet': f'#!{sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n',
+            'solo5-vmnet': f'#!{sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n# accepts --no-dns\n',
         }.items():
             (repo / 'bin' / name).write_text(body)
             (repo / 'bin' / name).chmod(0o755)
@@ -124,6 +124,7 @@ class PrimeSupport(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         args = json.loads(result.stdout)
         self.assertIn('--allow=192.168.105.1/32:18790', args)
+        self.assertIn('--no-dns', args)
         self.assertIn('--env=PRIME_AGENT_KERNEL_PYTHON=/opt/prime/python/bin/python3.11', args)
         self.assertIn('--env=PI_OFFLINE=1', args)
         command = next(a[len('--cmd='):] for a in args if a.startswith('--cmd='))
@@ -134,7 +135,7 @@ class PrimeSupport(unittest.TestCase):
             config = json.load(tar.extractfile('./home/agent/.prime/agent/models.json'))
             token = config['providers']['xai']['apiKey']
             self.assertTrue(token.startswith('mat_'))
-            self.assertEqual((repo / 'build/broker.tokens').read_text().strip(), token)
+            self.assertEqual((repo / 'build/broker.tokens').read_text().split(), [token, 'xai'])
         self.assertNotIn(token, result.stdout + result.stderr)
         self.assertFalse(list(run.glob('stage.*')))
 

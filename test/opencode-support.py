@@ -104,7 +104,7 @@ class OpenCodeSupport(unittest.TestCase):
         stubs = {
             'python3': f'#!/bin/sh\ncase "$1" in */ensure-running.py) exit 0;; esac\nexec "{sys.executable}" "$@"\n',
             'opam': '#!/bin/sh\ncase "$1" in switch) echo kykeon;; esac\n',
-            'solo5-vmnet': f'#!{sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n',
+            'solo5-vmnet': f'#!{sys.executable}\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n# accepts --no-dns\n',
         }
         for name, body in stubs.items():
             (repo / 'bin' / name).write_text(body)
@@ -128,6 +128,7 @@ class OpenCodeSupport(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         args = json.loads(result.stdout)
         self.assertIn('--allow=192.168.105.1/32:18790', args)
+        self.assertIn('--no-dns', args)
         self.assertIn('--stdin-null', args)
         self.assertIn('--env=OPENCODE_DISABLE_MODELS_FETCH=1', args)
         command = next(a[len('--cmd='):] for a in args if a.startswith('--cmd='))
@@ -137,7 +138,7 @@ class OpenCodeSupport(unittest.TestCase):
             config = json.load(tar.extractfile('./home/agent/.config/opencode/opencode.json'))
             token = config['provider']['xai']['options']['apiKey']
             self.assertTrue(token.startswith('mat_'))
-            self.assertEqual((repo / 'build/broker.tokens').read_text().strip(), token)
+            self.assertEqual((repo / 'build/broker.tokens').read_text().split(), [token, 'xai'])
         self.assertNotIn(token, result.stdout + result.stderr)
         self.assertFalse(list(run.glob('stage.*')))
 
