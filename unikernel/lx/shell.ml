@@ -500,8 +500,8 @@ let abs io p = Vfs.normalize ~cwd:io.cwd p
 let read_path io p =
   match Vfs.resolve ~cwd:io.cwd p with
   | { kind = Chr "null"; _ }, _ -> Lwt.return (Ok "")
-  | n, _ -> (match n.kind with Dir _ -> Lwt.return (Error "Is a directory") | _ -> Vfs.read_string n >|= fun s -> Ok s)
-  | exception Vfs.Err _ -> Lwt.return (Error "No such file or directory")
+  | n, _ -> (match n.kind with Dir _ -> Lwt.return (Error "Is a directory") | Builtin b -> Lwt.return (Ok (Cmd.builtin_image b)) | Chr _ -> Lwt.return (Ok "") | _ -> Vfs.read_string n >|= fun s -> Ok s)
+  | exception Vfs.Err e -> Lwt.return (Error (Cmd.strerror e))
 
 let write_path ?(append = false) io p data =
   let open Vfs in
@@ -2012,6 +2012,10 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       (function
         | Unbound v -> out.e ("sh: " ^ v ^ ": unbound variable\n") >>= fun () -> Lwt.fail (Exit_shell 1)
         | Cmd_failed rc -> Lwt.return rc
+        | Vfs.Err e ->
+            (* a filesystem error a command did not report itself: the command fails, the shell goes on *)
+            let name = match c with Simple (`W w :: _) -> display w ^ ": " | _ -> "" in
+            out.e ("sh: " ^ name ^ Cmd.strerror e ^ "\n") >|= fun () -> 1
         | e -> Lwt.fail e)
   (* expansion of one word: its text with the markers above kept *)
   and expand_marked ?(split = true) w =

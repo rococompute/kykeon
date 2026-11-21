@@ -304,6 +304,7 @@ let grep ctx args =
                   if o.quiet && st.selected then Lwt.return_unit
                   else match node.kind with
                     | File _ -> Vfs.read_string node >>= fun s -> search_file ctx o st m ~label ~explicit s
+                    | Builtin b -> search_file ctx o st m ~label ~explicit (builtin_image b)
                     | Chr "null" -> Lwt.return_unit
                     | _ -> Lwt.return_unit
                 in
@@ -469,7 +470,7 @@ let rg ctx args =
                     let emit_file display (node : Vfs.node) ~explicit =
                       if list_files then ctx.out (display ^ if o.null then "\000" else "\n")
                       else if o.quiet && st.selected then Lwt.return_unit
-                      else match node.kind with File _ -> Vfs.read_string node >>= fun s -> search_file ctx o st m ~label:display ~explicit s | _ -> Lwt.return_unit
+                      else match node.kind with File _ -> Vfs.read_string node >>= fun s -> search_file ctx o st m ~label:display ~explicit s | Builtin b -> search_file ctx o st m ~label:display ~explicit (builtin_image b) | _ -> Lwt.return_unit
                     in
                     (* is there a git repository at or above the search root? *)
                     let in_git abs_root =

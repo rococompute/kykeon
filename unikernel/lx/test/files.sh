@@ -712,3 +712,37 @@ A b.txt
 line1
 line two
 new
+
+=== reading a builtin's /bin entry
+head -c 4 /bin/sh | wc -c
+grep -c 'kykeon builtin' /bin/ls
+cat /bin/sh > /dev/null; echo rc=$?
+--- stdout
+4
+1
+rc=0
+
+=== filesystem errors fail the command, not the shell
+d=
+cd $d/nonexistent 2>/dev/null; echo rc=$?
+cp -r /nonexistent/x . 2>/dev/null; echo rc=$?
+echo hi > /nonexistent/dir/f; echo rc=$?
+cat /work; echo rc=$?
+echo still running
+--- stdout
+rc=1
+rc=1
+rc=1
+rc=1
+still running
+--- stderr
+sh: /nonexistent/dir/f: No such file or directory
+cat: /work: Is a directory
+
+=== mktemp -d and cp -r into it (the agent pattern)
+mkdir tests; echo t > tests/a.sh; echo c > calc.sh
+d=$(mktemp -d); cp -r calc.sh tests $d/; cd $d; ls; ls tests
+--- stdout
+calc.sh
+tests
+a.sh
