@@ -394,3 +394,30 @@ rg -m1 a f
 --- stdout
 found
 a
+
+=== Claude Code's snapshot wrappers: grep as ugrep, find as bfs
+function grep {
+  (exec -a ugrep /usr/bin/claude -G --ignore-files --hidden -I --encoding=UTF-8 --exclude-dir=.git --exclude-dir=.jj ${1+"$@"})
+}
+function find {
+  (exec -a bfs /usr/bin/claude -S dfs -regextype findutils-default ${1+"$@"})
+}
+mkdir -p d/.git; printf 'a+b\nab\n' > d/f; printf 'ab\n' > d/.git/x
+grep 'a+b' d/f
+grep -rn ab d | sort
+find d -name f
+grep -q zzz d/f; echo rc=$?
+--- stdout
+a+b
+d/f:2:ab
+d/f
+rc=1
+
+=== exec replaces the shell
+sh -c 'echo one; exec echo two; echo three'
+(exec echo sub); echo after
+--- stdout
+one
+two
+sub
+after

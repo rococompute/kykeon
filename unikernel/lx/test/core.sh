@@ -853,3 +853,17 @@ matched
 echo ~root ~agent/x
 --- stdout
 /root /home/agent/x
+
+=== [bash] sh and bash scripts do not inherit the caller's functions
+grep() { echo "wrapped"; }
+printf 'x\n' > f
+grep x f
+printf 'grep x f\n' > t.sh
+sh t.sh
+bash -c 'grep x f'
+(grep x f)
+--- stdout
+wrapped
+x
+x
+wrapped

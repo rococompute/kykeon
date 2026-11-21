@@ -1192,6 +1192,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             subshell io (fun () ->
                 io.arg0 <- arg0;
                 io.pos <- args;
+                (* a new shell process: the caller's functions are not
+                   inherited (Claude Code's snapshot defines grep as one) *)
+                io.funcs <- [];
+                io.locals <- [];
                 io.cond <- 0;
                 io.exit_trap <- None;
                 io.errexit <- false; io.nounset <- false; io.xtrace <- false; io.pipefail <- false;
@@ -1373,6 +1377,13 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | "egrep" -> Search.grep (ctx ()) ("-E" :: args)
       | "fgrep" -> Search.grep (ctx ()) ("-F" :: args)
       | "rg" -> Search.rg (ctx ()) args
+      (* Claude Code's shell snapshot runs grep and find as its embedded
+         ugrep and bfs, (exec -a ugrep /usr/bin/claude -G --ignore-files
+         ...): the same searches, with their extra options dropped *)
+      | "ugrep" -> Search.grep (ctx ()) (List.filter (fun a -> a <> "--ignore-files" && a <> "--hidden" && not (starts_with "--encoding=" a)) args)
+      | "bfs" ->
+          let rec strip = function "-S" :: _ :: r -> strip r | "-regextype" :: "findutils-default" :: r -> strip r | r -> r in
+          Findx.find (ctx ()) (strip args)
       | "sed" -> Sed.run (ctx ()) args
       | "find" -> Findx.find (ctx ()) args
       | "xargs" -> Findx.xargs (ctx ()) args
@@ -2448,7 +2459,23 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
               | [] -> Lwt.return io.status
               | ("export" | "readonly") :: r when saved <> [] -> assign_builtin io (List.hd argv) r; Lwt.return 0
               | "exec" :: [] -> Lwt.return 0
-              | "exec" :: r -> command io r ~stdin out
+              | "exec" :: r ->
+                  (* the command replaces the shell: nothing after it runs.
+                     -a NAME runs PROG as NAME: the dummy shell's own command
+                     when it has one by that name (ugrep, bfs, rg) *)
+                  let rec opts argv0 = function
+                    | "-a" :: n :: r -> opts (Some n) r
+                    | ("-c" | "-l" | "-cl" | "-lc") :: r -> opts argv0 r
+                    | "--" :: r -> (argv0, r)
+                    | r -> (argv0, r)
+                  in
+                  let argv =
+                    match opts None r with
+                    | Some n, _ :: args when List.mem n builtins || List.mem n [ "ugrep"; "bfs" ] -> n :: args
+                    | _, argv -> argv
+                  in
+                  if argv = [] then Lwt.return 0
+                  else command io argv ~stdin out >>= fun rc -> Lwt.fail (Exit_shell rc)
               | name :: args when List.mem_assoc name io.funcs ->
                   let saved_pos = io.pos in
                   io.pos <- args;
