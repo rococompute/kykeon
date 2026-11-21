@@ -515,7 +515,7 @@ let builtins =
 let shell_builtins =
   [ "cd"; "echo"; "printf"; "read"; "set"; "export"; "unset"; "source"; "."; "eval"; "exec"; "exit"; "return"; "shift"; "test"; "[";
     "true"; "false"; "pwd"; "type"; "command"; "builtin"; "let"; "local"; "declare"; "typeset"; "readonly"; "trap"; "wait"; "alias";
-    "unalias"; "hash"; "ulimit"; "umask"; "break"; "continue"; ":"; "shopt"; "times"; "jobs" ]
+    "unalias"; "hash"; "ulimit"; "umask"; "break"; "continue"; ":"; "shopt"; "times"; "jobs"; "compgen" ]
 
 (* ---------- output plumbing for one command ---------- *)
 
@@ -1155,6 +1155,30 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           | action :: sigs ->
               if List.exists (fun s -> List.mem (String.uppercase_ascii s) [ "EXIT"; "0"; "SIGEXIT" ]) sigs then io.exit_trap <- (if action = "-" || action = "" then None else Some action);
               Lwt.return 0)
+      | "compgen" ->
+          (* the completion lists scripts read: Claude Code's snapshot runs
+             compgen -e to save the exported variables *)
+          let rec go acc prefix = function
+            | ("-e" | "-v") :: r -> go (`Vars :: acc) prefix r
+            | "-A" :: ("variable" | "export") :: r -> go (`Vars :: acc) prefix r
+            | "-A" :: "function" :: r -> go (`Funcs :: acc) prefix r
+            | "-A" :: ("builtin" | "command") :: r | ("-b" | "-c") :: r -> go (`Cmds :: acc) prefix r
+            | "-k" :: r | "-A" :: "keyword" :: r -> go (`Keywords :: acc) prefix r
+            | "-A" :: _ :: r -> go acc prefix r
+            | "--" :: w :: _ -> (acc, w)
+            | a :: r when a <> "" && a.[0] = '-' -> go acc prefix r
+            | w :: _ -> (acc, w)
+            | [] -> (acc, prefix)
+          in
+          let kinds, prefix = go [] "" args in
+          let names = function
+            | `Vars -> List.map fst io.env
+            | `Funcs -> List.map fst io.funcs
+            | `Cmds -> shell_builtins @ builtins @ List.map fst io.funcs
+            | `Keywords -> [ "if"; "then"; "else"; "elif"; "fi"; "case"; "esac"; "for"; "select"; "while"; "until"; "do"; "done"; "in"; "function"; "time"; "{"; "}"; "!"; "[["; "]]" ]
+          in
+          let all = List.sort_uniq compare (List.filter (starts_with prefix) (List.concat_map names kinds)) in
+          if all = [] then Lwt.return 1 else out.o (unlines all) >|= fun () -> 0
       | "shopt" | "unalias" | "alias" | "hash" | "ulimit" | "umask" | "wait" | "disown" | "setopt" | "unsetopt" | "compdef" | "jobs" | "bind" | "complete" | "enable" ->
           (* shell state this interpreter does not keep *)
           Lwt.return 0

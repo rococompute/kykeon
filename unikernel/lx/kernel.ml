@@ -2092,7 +2092,9 @@ let syscall th nr : int Lwt.t =
             let uaddr = Guest.tr uaddr (* key futexes by physical address *) in
             Hashtbl.replace futexes uaddr ((th, u) :: Option.value ~default:[] (Hashtbl.find_opt futexes uaddr));
             let intr, intr_u = Lwt.wait () in
-            th.interrupt <- Some (fun () -> Lwt.wakeup_later intr_u ());
+            (* several signals can arrive before this wait resumes (two
+               children exiting): wake it once *)
+            th.interrupt <- Some (fun () -> if Lwt.is_sleeping intr then Lwt.wakeup_later intr_u ());
             let waits = [ (w >|= fun () -> 0); (intr >|= fun () -> -eintr) ] in
             let waits = if deadline = max_int then waits else (sleep_ns (deadline - mono_ns ()) >|= fun () -> -etimedout) :: waits in
             let timed = if deliverable th then Lwt.return (-eintr) else Lwt.pick waits in

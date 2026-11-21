@@ -867,3 +867,17 @@ wrapped
 x
 x
 wrapped
+
+=== [bash] compgen lists variables and functions
+export KYK_A=1 KYK_B=2
+f_kyk() { :; }
+compgen -e KYK_
+compgen -A function f_k
+compgen -v KYK_A
+compgen -e NO_SUCH_PREFIX_; echo rc=$?
+--- stdout
+KYK_A
+KYK_B
+f_kyk
+KYK_A
+rc=1
