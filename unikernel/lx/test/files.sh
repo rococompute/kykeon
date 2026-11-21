@@ -775,11 +775,18 @@ fatal: not a git repository (or any of the parent directories): .git
 === git with jj in the image points at jj
 printf '\177ELF' > /usr/bin/jj; chmod +x /usr/bin/jj
 git status; echo rc=$?
-command git log -1 2>&1
-/usr/bin/git diff 2>&1 | cat
+command git log -1 2>&1 | head -1
+/usr/bin/git -C . diff --cached 2>&1 | head -1
+git add -A 2>&1 | head -1
+git rev-parse HEAD 2>&1 | head -1
+git 2>&1 | head -1
 --- stdout
 rc=1
-Use `jj` not `git`
-Use `jj` not `git`
+Use `jj` not `git`: run `jj log`.
+Use `jj` not `git`: run `jj diff --git`.
+Use `jj` not `git`: there is nothing to stage: jj tracks new, changed and deleted files by itself (see `jj st`).
+Use `jj` not `git`: the commit the run began from is `jj log -r @- --no-graph -T commit_id`.
+Use `jj` not `git`: run `jj st` to see what changed.
 --- stderr
-Use `jj` not `git`
+Use `jj` not `git`: run `jj st`.
+jj equivalents: jj st (status), jj diff --git (diff), jj log, jj show --git, jj file list (ls-files); no staging.

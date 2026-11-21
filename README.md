@@ -96,8 +96,10 @@ runs the same way): pipes, `$(...)` and exit statuses behave as in bash.
   files committed as "kykeon: the workspace when this run began". `jj st`
   and `jj diff --git` show what the agent changed; `jj commit -m MSG`
   records a step.
-- `git ...` answers "Use `jj` not `git`" (status 1). There is no git
-  executable, so `jj git fetch` and `jj git push` do not work; local
+- `git ...` answers "Use `jj` not `git`" (status 1), naming the jj command
+  for the subcommand used (`git status` → `jj st`, `git diff` → `jj diff
+  --git`, `git add` → nothing to stage) and the common equivalents. There is
+  no git executable, so `jj git fetch` and `jj git push` do not work; local
   history does.
 - jj's config (`~/.config/jj/config.toml`) turns the pager off and names
   no interactive editor: `jj describe` without `-m` says to pass `-m`.
