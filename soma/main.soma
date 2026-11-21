@@ -1,0 +1,149 @@
+(** Executable boundary check, with loader, trap dispatch and scheduling in Soma.
+    This deliberately supports one ELF64 PT_LOAD for its deterministic fixture;
+    it is not the general Kykeon ELF loader or Linux personality. *)
+Require Import Sandbox.
+Require Import Soma.Word64.
+From Stdlib Require Import NArith.
+Import machine.
+
+check (ok : bool) (why : string) : io unit :=
+  if ok then ret tt else print why ;; exit 1.
+
+reg (c : context) (index : nat) : io word64 :=
+  v <- call (fun _ => register_get c index) ;;
+  match v with Some w => ret w | None => print "invalid register" ;; exit 1 end.
+
+set (c : context) (index : nat) (v : word64) : io unit :=
+  ok <- call (fun _ => register_set c index v) ;; check ok "register set".
+
+small_word (b : buffer) (offset : nat) : io nat :=
+  v <- buffer_get_word b offset ;;
+  match v with
+  | Some w =>
+    check (Word64.leb w (Word64.of_N 0xffffffff)) "ELF field exceeds fixture limits" ;;
+    ret (N.to_nat (Word64.to_N w))
+  | None => print "truncated ELF field" ;; exit 1
+  end.
+
+load_fixture : io word64 :=
+  b <- new_buffer 4096 ;;
+  ok <- disk_read_into "guest" 0 8 b 0 ;; check ok "ELF disk read" ;;
+  lead <- buffer_get b 0 ;; magic <- buffer_read b 1 3 ;;
+  class <- buffer_get b 4 ;; endian <- buffer_get b 5 ;; version <- buffer_get b 6 ;;
+  arch <- buffer_get_uint b 18 2 ;;
+  kind <- buffer_get_uint b 16 2 ;;
+  phsize <- buffer_get_uint b 54 2 ;;
+  phcount <- buffer_get_uint b 56 2 ;;
+  check (match lead, magic, class, endian, version, arch, kind, phsize, phcount with
+    | Some 127, Some "ELF", Some 2, Some 1, Some 1, Some 183, Some 2, Some 56, Some 1 => true
+    | _, _, _, _, _, _, _, _, _ => false end) "unsupported ELF fixture" ;;
+  entry <- small_word b 24 ;; ph <- small_word b 32 ;;
+  check (Nat.leb ph (4096 - 56)) "ELF program header outside file" ;;
+  load <- buffer_get_uint b ph 4 ;;
+  check (match load with Some 1 => true | _ => false end) "expected PT_LOAD" ;;
+  off <- small_word b (ph + 8) ;; va <- small_word b (ph + 16) ;;
+  size <- small_word b (ph + 32) ;; mem <- small_word b (ph + 40) ;;
+  check (Nat.leb off 4096 && Nat.leb size (4096 - off) && Nat.leb size mem
+    && Nat.leb va entry && Nat.ltb (entry - va) size && Nat.leb mem 4096) "invalid ELF segment" ;;
+  cleared <- call (fun _ => fill (Word64.of_nat va) mem 0) ;; check cleared "ELF clear" ;;
+  copied <- call (fun _ => write (Word64.of_nat va) b off size) ;; check copied "ELF load" ;;
+  call sync_icache ;;
+  ret (Word64.of_nat entry).
+
+enter_guest (c : context) (space : option address_space) : io unit :=
+  ok <- call (fun _ => match space with None => enter c | Some s => enter_space c s end) ;;
+  check ok "enter guest" ;;
+  esr <- reg c 37 ;;
+  check (Word64.eqb (Word64.shr esr 26) (Word64.of_nat 21)) "guest did not trap at svc".
+
+run_guest (key : context_key word64) (expected : word64)
+          (c : context) (space : option address_space) : io unit :=
+  enter_guest c space ;;
+  syscall <- reg c 8 ;;
+  check (Word64.eqb syscall (Word64.of_nat 64)) "expected write syscall" ;;
+  addr <- reg c 1 ;; len <- reg c 2 ;;
+  check (Word64.eqb len (Word64.of_nat 21)) "unexpected guest write length" ;;
+  b <- new_buffer 21 ;;
+  copied <- call (fun _ => read addr b 0 21) ;; check copied "guest pointer" ;;
+  text <- buffer_read b 0 21 ;;
+  check (match text with Some "hello from Soma guest" => true | _ => false end) "guest write bytes" ;;
+  set c 0 len ;;
+  sleep_ms 2%N ;; yield ;;
+  own <- get_context key ;;
+  check (match own with Some w => Word64.eqb w expected | None => false end) "guest process context lost" ;;
+  enter_guest c space ;;
+  syscall <- reg c 8 ;; status <- reg c 0 ;; bits <- reg c 20 ;;
+  saved <- new_buffer 832 ;;
+  ok <- call (fun _ => context_save c saved 0) ;; check ok "save guest context" ;;
+  low <- buffer_get_word saved 320 ;; high <- buffer_get_word saved 328 ;;
+  check (match low, high with Some l, Some h => Word64.eqb l Word64.ones && Word64.eqb h Word64.ones
+          | _, _ => false end) "guest SIMD context lost" ;;
+  check (Word64.eqb syscall (Word64.of_nat 93) && Word64.eqb status expected
+    && Word64.eqb bits Word64.ones) "guest exit, address space or register bits".
+
+main : io unit :=
+  lo <- call guest_start ;; size <- call guest_size ;;
+  text <- call image_start ;;
+  check (Word64.eqb lo (Word64.of_N 0x200000) && Word64.eqb size (Word64.of_N 0xbfd00000)
+    && Word64.leb (Word64.of_N 0xc0000000) text) "layout" ;;
+  entry <- load_fixture ;;
+  a <- call context_new ;;
+  set a 32 entry ;; set a 31 (Word64.of_N 0x800000) ;;
+  set a 3 (Word64.of_N 0x300000) ;; set a 20 Word64.ones ;;
+  snapshot <- new_buffer 832 ;;
+  saved <- call (fun _ => context_save a snapshot 0) ;; check saved "context snapshot" ;;
+  simd_lo <- buffer_set_word snapshot 320 Word64.ones ;; simd_hi <- buffer_set_word snapshot 328 Word64.ones ;;
+  check (simd_lo && simd_hi) "SIMD snapshot" ;;
+  set a 20 Word64.zero ;;
+  restored <- call (fun _ => context_restore a snapshot 0) ;; check restored "context restore" ;;
+  b <- call (fun _ => context_copy a) ;;
+  match b with
+  | None => print "context copy" ;; exit 1
+  | Some b =>
+    one <- call (fun _ => store_word (Word64.of_N 0x300000) (Word64.of_nat 101)) ;;
+    two <- call (fun _ => store_word (Word64.of_N 0x400000) (Word64.of_nat 202)) ;;
+    check (one && two) "prepare guest pages" ;;
+    space <- call (fun _ => space_new (Word64.of_N 0x300000) (Word64.of_N 0x301000)
+                      (Word64.of_N 0x400000) Word64.zero Word64.zero) ;;
+    match space with
+    | None => print "page table allocation" ;; exit 1
+    | Some space =>
+      key <- (new_context_key : io (context_key word64)) ;;
+      ta <- with_context key (Some (Word64.of_nat 101)) (fork (run_guest key (Word64.of_nat 101) a None)) ;;
+      tb <- with_context key (Some (Word64.of_nat 202)) (fork (run_guest key (Word64.of_nat 202) b (Some space))) ;;
+      ra <- await ta ;; rb <- await tb ;;
+      check (match ra, rb with Completed _, Completed _ => true | _, _ => false end) "guest task failed" ;;
+      (* A guest data fault returns to Soma too, without faulting its host. *)
+      set a 3 Word64.zero ;; set a 32 (Word64.add entry (Word64.of_nat 20)) ;;
+      trapped <- call (fun _ => enter a) ;; esr <- reg a 37 ;; far <- reg a 38 ;;
+      check (trapped && Word64.eqb (Word64.shr esr 26) (Word64.of_nat 37)
+        && Word64.eqb far Word64.zero) "guest data fault" ;;
+      identity <- call (fun _ => space_new Word64.zero Word64.zero Word64.zero
+                                      (Word64.of_N 0x200000) (Word64.of_N 0x201000)) ;;
+      match identity with
+      | None => print "identity/COW page table" ;; exit 1
+      | Some identity =>
+        low <- call (fun _ => space_map identity (Word64.of_N 0x300000) (Word64.of_N 0x400000)) ;;
+        gone <- call (fun _ => space_unmap identity (Word64.of_N 0x300000)) ;;
+        freed <- call (fun _ => space_free identity) ;;
+        check (low && gone && freed) "low COW page mapping"
+      end ;;
+      mapped <- call (fun _ => space_map space (Word64.of_N 0x200000000) (Word64.of_N 0x400000)) ;;
+      unmapped <- call (fun _ => space_unmap space (Word64.of_N 0x200000000)) ;;
+      buf <- new_buffer 8 ;;
+      too_short <- call (fun _ => context_restore a buf 0) ;;
+      bad <- call (fun _ => read text buf 0 8) ;;
+      overflow <- call (fun _ => write Word64.ones buf 0 8) ;;
+      buffer_bad <- call (fun _ => read lo buf 8 1) ;;
+      reg_bad <- call (fun _ => register_get a 39) ;;
+      fa <- call (fun _ => context_free a) ;; fb <- call (fun _ => context_free b) ;;
+      fs <- call (fun _ => space_free space) ;;
+      stale <- call (fun _ => register_get a 0) ;;
+      freed_twice <- call (fun _ => context_free a) ;;
+      free_context_key key ;;
+      check (mapped && unmapped && negb too_short && negb bad && negb overflow && negb buffer_bad
+        && fa && fb && fs && negb freed_twice &&
+        match reg_bad, stale with None, None => true | _, _ => false end) "native boundary checks" ;;
+      print "Soma loaded ELF, handled syscalls and resumed two isolated guests"
+    end
+  end.

@@ -1,0 +1,28 @@
+(** Native CPU operations only. All scheduling, loading and syscall policy is Soma. *)
+context : Type.
+address_space : Type.
+guest_start : unit -> word64.
+guest_size : unit -> word64.
+image_start : unit -> word64.
+image_end : unit -> word64.
+context_new : unit -> context.
+context_copy : context -> option context.
+context_free : context -> bool.
+register_get : context -> nat -> option word64.
+register_set : context -> nat -> word64 -> bool.
+enter : context -> bool.
+enter_space : context -> address_space -> bool.
+space_new : word64 -> word64 -> word64 -> word64 -> word64 -> option address_space.
+space_free : address_space -> bool.
+space_map : address_space -> word64 -> word64 -> bool.
+space_unmap : address_space -> word64 -> bool.
+read : word64 -> buffer -> nat -> nat -> bool.
+write : word64 -> buffer -> nat -> nat -> bool.
+fill : word64 -> nat -> nat -> bool.
+move : word64 -> word64 -> nat -> bool.
+load_word : word64 -> option word64.
+store_word : word64 -> word64 -> bool.
+sync_icache : unit -> unit.
+context_save : context -> buffer -> nat -> bool.
+context_restore : context -> buffer -> nat -> bool.
+console_write : buffer -> nat -> nat -> bool.
