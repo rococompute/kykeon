@@ -940,6 +940,97 @@ let find_exec p env path =
 
 let spawn_thread_ref : (thread -> unit) ref = ref (fun _ -> ())
 
+let do_execve_ref : (thread -> string -> string list -> string list -> int Lwt.t) ref = ref (fun _ _ _ _ -> Lwt.return (-enosys))
+
+(* The dummy shell's [spawn] hook for process [p]: run argv.(0), when it is
+   an ELF in the guest's filesystem, as a child process of [p].  Its stdout
+   and stderr are pipes drained into [out] and [err] as it writes; its stdin
+   is the given input (then end of file) or, when the shell has none of its
+   own to give, [p]'s fd 0, as a real shell's child inherits it.  The answer
+   is its exit status, or None for a name that is not such a program. *)
+let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
+  let envl = List.rev_map (fun (k, v) -> k ^ "=" ^ v) env in
+  match argv with
+  | [] -> Lwt.return_none
+  | prog :: _ -> (
+      let lookup = { p with cwd } in
+      match find_exec lookup envl prog with
+      | Some ({ kind = File _; mode; _ } as node, full) when mode land 0o111 <> 0 ->
+          Lwt.catch (fun () -> Elf.head node 4) (fun _ -> Lwt.return "") >>= fun head ->
+          if head <> "\127ELF" then Lwt.return_none
+          else begin
+            let* input = match stdin with Some f -> f () >|= Option.some | None -> Lwt.return_none in
+            let c = new_proc ~parent:p () in
+            (* its own address space from the start, like init: the shell's
+               process may still share its parent's (a vfork child) *)
+            c.space <- 0; c.gspace <- None; c.hvm <- None; c.owned_space <- None;
+            c.cwd <- Vfs.normalize ~cwd:"/" cwd;
+            (match input with
+            | Some s ->
+                let pp = { pbuf = Buffer.create (String.length s); readers = 1; writers = 0; pgen = 0 } in
+                Buffer.add_string pp.pbuf s;
+                ignore (install_fd c (mkobj ~fl:0 (PipeR pp)))
+            | None -> (
+                match get_fd p 0 with
+                | Some f -> obj_open f.obj; ignore (install_fd c f.obj)
+                | None -> ignore (install_fd c (mkobj Null))));
+            let pipe () = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
+            let po = pipe () and pe = pipe () in
+            ignore (install_fd c (mkobj ~fl:o_wronly (PipeW po)));
+            ignore (install_fd c (mkobj ~fl:o_wronly (PipeW pe)));
+            let th = new_thread ~tid:c.pid c (Guest.ctx_new ()) in
+            if !trace then Log.info (fun m -> m "[%d] shell runs %s as [%d]" p.pid (String.concat " " argv) c.pid);
+            let* r = !do_execve_ref th full argv envl in
+            if r < 0 then begin
+              proc_exit c ((126 land 0xff) lsl 8);
+              c.reaped <- true;
+              Hashtbl.remove procs c.pid;
+              err (Printf.sprintf "sh: %s: cannot execute (errno %d)\n" prog (-r)) >|= fun () -> Some 126
+            end
+            else begin
+              if c.threads <> [] then !spawn_thread_ref th;
+              let rec drain pp sink =
+                if Buffer.length pp.pbuf > 0 then begin
+                  let s = Buffer.contents pp.pbuf in
+                  Buffer.clear pp.pbuf;
+                  notify ();
+                  sink s >>= fun () -> drain pp sink
+                end
+                else if pp.writers <= 0 then Lwt.return_unit
+                else Lwt_condition.wait changed >>= fun () -> drain pp sink
+              in
+              let rec exited () = match c.status with Some st -> Lwt.return st | None -> Lwt_condition.wait changed >>= exited in
+              let finish () =
+                (* the shell gave up on it (timeout, an interrupted turn) *)
+                if c.status = None then proc_exit c 9;
+                po.readers <- 0; pe.readers <- 0;
+                c.reaped <- true;
+                Hashtbl.remove procs c.pid;
+                notify ();
+                Lwt.return_unit
+              in
+              Lwt.finalize
+                (fun () ->
+                  Lwt.both (Lwt.both (drain po out) (drain pe err)) (exited ()) >|= fun (_, st) ->
+                  Some (if st land 0x7f = 0 then (st lsr 8) land 0xff else 128 + (st land 0x7f)))
+                finish
+            end
+          end
+      | _ -> Lwt.return_none)
+
+(* Run a guest program to completion from the unikernel itself (setup at
+   boot), with no input: its exit status, stdout and stderr. *)
+let run_program ~cwd ~env argv =
+  let p = new_proc () in
+  p.cwd <- cwd;
+  let o = Buffer.create 256 and e = Buffer.create 256 in
+  let add b s = Buffer.add_string b s; Lwt.return_unit in
+  let envl = List.filter_map (fun x -> match String.index_opt x '=' with Some i -> Some (String.sub x 0 i, String.sub x (i + 1) (String.length x - i - 1)) | None -> None) env in
+  Lwt.finalize
+    (fun () -> spawn_program p ~cwd ~env:(List.rev envl) argv ~stdin:(Some (fun () -> Lwt.return "")) ~out:(add o) ~err:(add e))
+    (fun () -> p.status <- Some 0; p.reaped <- true; Hashtbl.remove procs p.pid; Lwt.return_unit)
+  >|= fun rc -> (Option.value rc ~default:127, Buffer.contents o, Buffer.contents e)
+
 (* Run a dummy-shell builtin as the body of process [p]. *)
 let run_builtin p name argv env =
   let io_read fd maxb =
@@ -987,7 +1078,7 @@ let run_builtin p name argv env =
         go s
   in
   let envl = List.filter_map (fun e -> match String.index_opt e '=' with Some i -> Some (String.sub e 0 i, String.sub e (i + 1) (String.length e - i - 1)) | None -> None) env in
-  let io = Shell.make_io ~read:io_read ~write:io_write ~cwd:p.cwd ~env:envl ~action:!action_hook in
+  let io = Shell.make_io ~spawn:(spawn_program p) ~read:io_read ~write:io_write ~cwd:p.cwd ~env:envl ~action:!action_hook () in
   Lwt.async (fun () ->
       Lwt.catch (fun () -> Shell.run io (name :: List.tl argv)) (fun _ -> Lwt.return 2) >|= fun rc ->
       if !trace then Log.info (fun m -> m "[%d] builtin %s exited %d" p.pid name rc);
@@ -2286,6 +2377,7 @@ let rec run th : unit Lwt.t =
 
 let spawn_thread th = Lwt.async (fun () -> run th)
 let () = spawn_thread_ref := spawn_thread
+let () = do_execve_ref := do_execve
 
 (* Start the first process: [argv.(0)] is resolved like execve does. *)
 let start_init ~argv ~env ~cwd ~tty ~stdin_null =

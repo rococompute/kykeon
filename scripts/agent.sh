@@ -244,6 +244,34 @@ EOF
 esac
 [ -n "$bin" ] && [ -e "$bin" ] || { echo "agent.sh: no $agent binary under payloads/dl (see README.md, What can block you)" >&2; exit 2; }
 if [ -n "$stubs" ]; then mkdir -p "$stage/etc/kykeon"; cp "$stubs" "$stage/etc/kykeon/stubs"; files="$files $stage/etc/kykeon=/etc/kykeon"; fi
+# jj in every image (scripts/jj-payload.py fetch; KYKEON_JJ=0 leaves it out).
+# The dummy shell runs it as a guest program and answers `git` with "Use
+# `jj` not `git`"; --jj-init makes the workspace a jj repo at boot.
+jj_init=""
+if [ "${KYKEON_JJ:-1}" != 0 ]; then
+  if jj=$(python3 "$here/scripts/jj-payload.py" check 2>/dev/null); then
+    files="$files $jj=/usr/bin/jj"
+    mkdir -p "$stage/home/agent/.config/jj" "$stage/jj-bin"
+    cat >"$stage/home/agent/.config/jj/config.toml" <<'EOF'
+[user]
+name = "Kykeon Agent"
+email = "agent@kykeon.invalid"
+
+[ui]
+paginate = "never"
+# no interactive editor in the guest: say so instead of hanging
+editor = "kykeon-no-editor"
+diff-editor = "kykeon-no-editor"
+merge-editor = "kykeon-no-editor"
+EOF
+    printf '#!/bin/sh\necho "kykeon: there is no interactive editor here; pass the message with -m (jj describe -m MSG, jj commit -m MSG)" >&2\nexit 1\n' >"$stage/jj-bin/kykeon-no-editor"
+    chmod 755 "$stage/jj-bin/kykeon-no-editor"
+    files="$files $stage/jj-bin/kykeon-no-editor=/usr/bin/kykeon-no-editor"
+    jj_init=$workspace_root
+  else
+    echo "agent.sh: no jj payload, so the image has no jj and git stays stubbed (python3 scripts/jj-payload.py fetch)" >&2
+  fi
+fi
 mkdir -p "$stage/home/agent/work"
 printf '# scratch project\n\nThis directory lives in the unikernel'"'"'s dummy filesystem.\n' >"$stage/home/agent/work/README.md"
 rootfs=$run_dir/$agent-run.tar
@@ -273,5 +301,5 @@ exec solo5-vmnet $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -
   "$here/unikernel/dist/agent.hvt" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
-  --timeout="$timeout" $trace $stdin_null $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
+  --timeout="$timeout" ${jj_init:+--jj-init="$jj_init"} $trace $stdin_null $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
   "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"

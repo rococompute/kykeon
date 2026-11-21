@@ -37,13 +37,17 @@ let entries bytes =
       {path;mode;data}::go (path::seen) (total+Option.fold ~none:0 ~some:String.length data) rest
     | _ -> failwith "malformed workspace" in
   match decode bytes with "workspace-v1"::xs -> go [] 0 xs | _ -> failwith "unknown workspace version"
+(* Version-control state at the top of the workspace (the guest's jj repo,
+   colocated with git) stays in the guest: snapshots leave it out and
+   applying the host's tree keeps it. *)
+let guest_only = [".jj"; ".git"]
 let snapshot root =
   let count=ref 0 and total=ref 0 in
   let rec walk rel n =
     incr count;if !count>4097 then Lwt.fail_with "workspace exceeds entry limit" else
     match n.Vfs.kind with
     | Vfs.Dir h ->
-      let names=Hashtbl.fold(fun k _ acc->k::acc) h [] |> List.sort String.compare in
+      let names=Hashtbl.fold(fun k _ acc->if rel="" && List.mem k guest_only then acc else k::acc) h [] |> List.sort String.compare in
       Lwt_list.map_s (fun name -> walk (if rel="" then name else rel^"/"^name) (Hashtbl.find h name)) names
       >|= fun children -> (if rel="" then [] else [{path=rel;mode=n.mode land 0o777;data=None}])@List.concat children
     | Vfs.File _ ->
@@ -70,16 +74,16 @@ let apply root bytes =
     | Some data -> let rev=List.rev xs in let dir=directory(List.rev(List.tl rev)) in
       let name=List.hd rev in if Hashtbl.mem (Vfs.entries dir) name then failwith "duplicate or conflicting workspace entry";
       Vfs.add dir name (Vfs.new_file ~mode:e.mode data)) es;
-  let rec update current fresh = match current.Vfs.kind,fresh.Vfs.kind with
+  let rec update ?(top=false) current fresh = match current.Vfs.kind,fresh.Vfs.kind with
     | Vfs.Dir h,Vfs.Dir h2 ->
-      let removed=Hashtbl.fold(fun k _ acc->if Hashtbl.mem h2 k then acc else k::acc) h [] in
+      let removed=Hashtbl.fold(fun k _ acc->if Hashtbl.mem h2 k || (top && List.mem k guest_only) then acc else k::acc) h [] in
       List.iter(Hashtbl.remove h) removed;
-      Hashtbl.iter(fun k n -> match Hashtbl.find_opt h k with
+      Hashtbl.iter(fun k n -> if top && List.mem k guest_only then () else match Hashtbl.find_opt h k with
         | Some old -> update old n | None -> Hashtbl.add h k n) h2;
       current.mode<-fresh.mode
     | _ -> current.kind<-fresh.kind;current.mode<-fresh.mode;current.mtime<- !Vfs.now () in
   match Vfs.lookup ~follow:false ~cwd:"/" root with
-  | Some ({kind=Vfs.Dir _;_} as current) -> update current tree
+  | Some ({kind=Vfs.Dir _;_} as current) -> update ~top:true current tree
   | None -> Vfs.install root tree
   | _ -> failwith "workspace root is not a directory"
 type t={host:string;port:int;token:string;root:string;lock:Lwt_mutex.t}

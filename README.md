@@ -20,8 +20,9 @@ Status, on macOS/Apple silicon (solo5 hvt on Hypervisor.framework):
 | tool use (shell commands in the dummy fs) | yes | yes | yes | yes | yes | yes (`run`) | yes (Python REPL/shell) |
 
 Tool use means the agent's own shell tool running in the dummy `/bin/sh`:
-`ls`, `echo > file`, `cat`, `for f in *; do ...; done`, `git status` (a stub).
-Commands the unikernel lacks are [stubs](#stubs-for-missing-commands).
+`ls`, `echo > file`, `cat`, `grep -rn`, `sed -i`, `find -exec`, `set -euo
+pipefail` scripts, and [jj](#version-control-jj-not-git) for version control.
+Other commands the unikernel lacks are [stubs](#stubs-for-missing-commands).
 
 The [Pi guest profile](docs/PI.md) includes a pinned payload installer and ARM64
 runtime staging. Its standard read/write/edit/bash tools, interactive TUI and
@@ -84,6 +85,27 @@ no storage library or shell implementation. Without that option, the VFS and
 stubs behave as before. `--run-dir DIR` isolates concurrent rootfs staging;
 `--stdin-null` selects null initial stdin for noninteractive turns.
 
+## Version control: jj, not git
+
+Every image ships [jj](https://github.com/jj-vcs/jj) (Jujutsu) at
+`/usr/bin/jj`, the static Linux build pinned by `scripts/jj-payload.py`.
+The dummy shell runs it as a real guest process (any ELF in the image
+runs the same way): pipes, `$(...)` and exit statuses behave as in bash.
+
+- At boot the workspace becomes a jj repository colocated with git, its
+  files committed as "kykeon: the workspace when this run began". `jj st`
+  and `jj diff --git` show what the agent changed; `jj commit -m MSG`
+  records a step.
+- `git ...` answers "Use `jj` not `git`" (status 1). There is no git
+  executable, so `jj git fetch` and `jj git push` do not work; local
+  history does.
+- jj's config (`~/.config/jj/config.toml`) turns the pager off and names
+  no interactive editor: `jj describe` without `-m` says to pass `-m`.
+- With an Agora workspace backend, `.jj` and `.git` stay in the guest:
+  snapshots sent to the host leave them out and the host's tree keeps them.
+- `KYKEON_JJ=0` builds an image without jj (git is then a stub again).
+  Without the payload, agent.sh says so and continues without jj.
+
 ## Stubs for missing commands
 
 The dummy shell implements the commands agents use most, plus `sh` itself:
@@ -92,7 +114,7 @@ redirections and heredocs. Anything else (git, node, python3, make, ...)
 is a stub. It runs nothing and returns a canned answer, and every call is
 appended to `/var/log/kykeon/stubs.log` inside the VM.
 
-- The defaults are honest: `git` says "not a git repository" (128), and
+- The defaults are honest: without jj in the image, `git` says "not a git repository" (128), and
   other commands say `command not found (kykeon: this unikernel has
   no X; nothing ran)` (127).
 - Override them per run with `--stubs FILE`, one rule per line:
@@ -128,6 +150,7 @@ appended to `/var/log/kykeon/stubs.log` inside the VM.
   - `muse/muse-1.4.24-aarch64-linux`, from the manifest that
     `https://api.meta.ai/muse-launcher.sh` reads.
   - `alpine/musl/lib/ld-musl-aarch64.so.1`, from Alpine's `musl` apk.
+  - jj (every agent): `python3 scripts/jj-payload.py fetch`.
 - **Build environment.** `scripts/setup-toolchain.sh` creates the `kykeon`
   opam switch (OCaml 5.5.2 with solo5, ocaml-solo5 and mirage from the
   [rococompute/mirage-mac](https://github.com/rococompute/mirage-mac)
@@ -174,7 +197,10 @@ the current Solo5 Mac stack on 2026-11-20. See the
   `lx/`, the Linux personality:
   - `kernel.ml`: system calls, processes, signals, epoll, sockets and address spaces.
   - `tty.ml`: termios and a VT100 screen model that answers terminal queries.
-  - `shell.ml`: the dummy `/bin/sh`, a small POSIX-ish interpreter.
+  - `shell.ml`: the dummy `/bin/sh`, a small POSIX-ish interpreter; with
+    `textutil.ml`, `search.ml` (grep, rg), `sed.ml`, `findx.ml` (find,
+    xargs) and `regex.ml`. `make -C unikernel test` runs its cases in `lx/test/`.
+  - `workspace.ml`: the optional Agora workspace/action transport.
   - `stubs.ml`: canned answers for the commands the shell lacks.
   - `vfs.ml`, `tar.ml`: the filesystem, loaded from a tar.
   - `elf.ml`: the ELF loader.

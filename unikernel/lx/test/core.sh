@@ -832,3 +832,24 @@ echo after
 --- stdout
 rc=127
 after
+
+=== [bash] tilde expansion
+HOME=$PWD/h; mkdir -p ~/w; cd ~/w; pwd
+echo ~ ~/a "~/q" '~' \~ a~ x=~/b ~nobody-here/x
+y=~/c:~/d; echo $y
+echo ${z:-~/e}
+cd /tmp; cd ~-; pwd; echo ~+
+case ~ in */h) echo matched ;; esac
+--- stdout
+/work/h/w
+/work/h /work/h/a ~/q ~ ~ a~ x=/work/h/b ~nobody-here/x
+/work/h/c:/work/h/d
+/work/h/e
+/work/h/w
+/work/h/w
+matched
+
+=== tilde for the guest's users
+echo ~root ~agent/x
+--- stdout
+/root /home/agent/x

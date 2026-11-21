@@ -107,7 +107,7 @@ let run_dummy c =
   let env = [ ("PATH", "/usr/bin:/bin"); ("HOME", "/home/agent"); ("USER", "agent") ] in
   (* like the workspace hook, read all of stdin before running the command *)
   let action ~cwd argv ~stdin = Lwt.bind (stdin ()) (fun input -> Stubs.run ~cwd argv ~stdin:(fun () -> Lwt.return input)) in
-  let io = Shell.make_io ~read ~write ~cwd:"/work" ~env ~action in
+  let io = Shell.make_io ~read ~write ~cwd:"/work" ~env ~action () in
   let p = Shell.run io [ "sh"; "-c"; c.script ] in
   let rec drive n =
     match Lwt.state p with

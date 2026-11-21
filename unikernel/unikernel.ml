@@ -33,6 +33,7 @@ let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeo
 let stdin_null = Mirage_runtime.register_arg Arg.(value & flag & info [ "stdin-null" ] ~doc:"Use /dev/null for initial stdin (noninteractive turns); default retains terminal input.")
 let workspace_backend = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-backend" ] ~doc:"Optional IPv4:port workspace/action backend; default retains local storage and command stubs.")
 let workspace_token = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-token" ] ~doc:"Capability for the optional workspace backend.")
+let jj_init = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "jj-init" ] ~doc:"Before the agent starts, make DIR (the workspace) a jj repository colocated with git, its files committed as the run's starting point, unless it already is one. Needs /usr/bin/jj.")
 let workspace_root = Mirage_runtime.register_arg Arg.(value & opt string "/home/agent/work" & info [ "workspace-root" ] ~doc:"Guest subtree managed by the optional backend.")
 
 (* split a command line like sh: single and double quotes, and backslash
@@ -225,6 +226,21 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
            | None -> fallback ~cwd argv ~stdin | Some r -> Lwt.return_some r)
            (fun e -> Lwt.return_some (1,"","workspace action failed: "^Printexc.to_string e^"\n")));
        Some workspace) >>= fun workspace ->
+    let env = merge_env default_env (envs ()) in
+    (* the workspace as a jj repository: jj st and jj diff then show what the
+       agent changed since the run began *)
+    (match jj_init () with
+    | "" -> Lwt.return_unit
+    | dir when Lx.Vfs.lookup ~cwd:"/" "/usr/bin/jj" = None -> Logs.warn (fun m -> m "--jj-init %s: no /usr/bin/jj" dir); Lwt.return_unit
+    | dir when Lx.Vfs.lookup ~cwd:"/" (dir ^ "/.jj") <> None || Lx.Vfs.lookup ~cwd:"/" (dir ^ "/.git") <> None -> Lwt.return_unit
+    | dir ->
+        let run argv = Lx.Kernel.run_program ~cwd:dir ~env ("/usr/bin/jj" :: argv) in
+        let t0 = Lx.Kernel.mono_ns () in
+        run [ "git"; "init"; "--colocate" ] >>= fun (rc, _, e) ->
+        (if rc <> 0 then Lwt.return (rc, "", e) else run [ "commit"; "-m"; "kykeon: the workspace when this run began" ]) >|= fun (rc, _, e) ->
+        if rc <> 0 then Logs.warn (fun m -> m "--jj-init %s: jj exited %d: %s" dir rc (String.trim e))
+        else Logs.info (fun m -> m "jj repository at %s (%.2fs)" dir (float_of_int (Lx.Kernel.mono_ns () - t0) /. 1e9)))
+    >>= fun () ->
     let _, img_end = Lx.Guest.image_bounds () in
     Logs.info (fun m -> m "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x"
       n (size lsr 20) Lx.Mem.lo !Lx.Mem.hi (Lx.Mem.total_free () lsr 20) img_end);
@@ -234,7 +250,6 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
     | `Raw -> tty.on_output <- Lx.Guest.console_write
     | _ -> ());
     let argv = words (cmd ()) in
-    let env = merge_env default_env (envs ()) in
     Logs.info (fun m -> m "exec %s" (String.concat " " argv));
     let t0 = Lx.Kernel.mono_ns () in
     Lwt.async (fun () -> Mirage_sleep.ns (Duration.of_ms 200) >>= fun () -> drive tty (keys ()));

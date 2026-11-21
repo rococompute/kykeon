@@ -764,3 +764,22 @@ file /dev/null /bin/sh
 --- stdout
 /dev/null: character special
 /bin/sh: ELF 64-bit LSB executable, ARM aarch64 (kykeon builtin)
+
+=== git without jj in the image is the stub
+git status; echo rc=$?
+--- stdout
+rc=128
+--- stderr
+fatal: not a git repository (or any of the parent directories): .git
+
+=== git with jj in the image points at jj
+printf '\177ELF' > /usr/bin/jj; chmod +x /usr/bin/jj
+git status; echo rc=$?
+command git log -1 2>&1
+/usr/bin/git diff 2>&1 | cat
+--- stdout
+rc=1
+Use `jj` not `git`
+Use `jj` not `git`
+--- stderr
+Use `jj` not `git`

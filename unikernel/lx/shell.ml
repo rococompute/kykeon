@@ -70,11 +70,22 @@ type io = {
   mutable subst_status : int; (* status of the last command substitution *)
   mutable exit_trap : string option; (* trap '...' EXIT *)
   mutable piped : bool; (* stdin is a pipe, file or here-document rather than the terminal *)
+  spawn : spawn option;
 }
 
-let make_io ~read ~write ~cwd ~env ~action =
+(* Running a real program from the guest's filesystem (an ELF such as jj):
+   the kernel starts it as a child process.  [stdin] is None when the
+   command's input is the shell's own (the child then inherits it, as a
+   real shell's child would); its output streams to [out] and [err] as it
+   is written.  The answer is None when argv.(0) is not such a program, and
+   the command goes to [io.action] instead. *)
+and spawn =
+  cwd:string -> env:(string * string) list -> string list -> stdin:(unit -> string Lwt.t) option ->
+  out:(string -> unit Lwt.t) -> err:(string -> unit Lwt.t) -> int option Lwt.t
+
+let make_io ?spawn ~read ~write ~cwd ~env ~action () =
   { read; write; cwd; env; action; pos = []; arg0 = "sh"; funcs = []; status = 0; channels = []; errexit = false; nounset = false;
-    xtrace = false; pipefail = false; cond = 0; locals = []; subst_status = 0; exit_trap = None; piped = false }
+    xtrace = false; pipefail = false; cond = 0; locals = []; subst_status = 0; exit_trap = None; piped = false; spawn }
 
 let channel io fd = Option.value ~default:{ input = io.read fd; output = io.write fd } (List.assoc_opt fd io.channels)
 let read_fd io fd n = (channel io fd).input n
@@ -395,6 +406,23 @@ let scan_dollar src i ~quoted ~mark ~add =
     while !j < n && (match src.[!j] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false) do incr j done;
     if !j = i + 1 then (add "$"; i + 1) else (mark (up 'v') (String.sub src (i + 1) (!j - i - 1)); !j)
 
+(* a tilde-prefix at src.[i] = '~': the login name after it (often "")
+   and where it ends, when it ends at a '/', the end of the word, or (in an
+   assignment's value) a ':' *)
+let tilde_prefix src i ~assignment =
+  let n = String.length src in
+  let j = ref (i + 1) in
+  while !j < n && (match src.[!j] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' | '.' | '-' | '+' -> true | _ -> false) do incr j done;
+  let user = String.sub src (i + 1) (!j - i - 1) in
+  let ends = !j >= n || (match src.[!j] with '/' | ' ' | '\t' | '\n' | ';' | '|' | '&' | ')' | '<' | '>' -> true | ':' -> assignment | _ -> false) in
+  if ends && (user = "" || user = "+" || user = "-" || not (String.contains user '+')) then Some (user, !j) else None
+
+(* the word so far is NAME= or NAME=...: (tilde-prefixes follow its = and :) *)
+let in_assignment so_far =
+  let l = String.length so_far in
+  l > 0 && (so_far.[l - 1] = '=' || so_far.[l - 1] = ':')
+  && (match String.index_opt so_far '=' with Some e -> is_name (String.sub so_far 0 e) || (e > 0 && so_far.[e - 1] = '+' && is_name (String.sub so_far 0 (e - 1))) | None -> false)
+
 (* text as one word, encoded like the lexer encodes words: for the
    operands of ${v:-word}, ${v#pattern} ... *)
 let encode src =
@@ -419,6 +447,7 @@ let encode src =
       | '$' -> go (scan_dollar src i ~quoted:false ~mark ~add)
       | '`' -> let j = match String.index_from_opt src (i + 1) '`' with Some j -> j | None -> n in mark 'C' (String.sub src (i + 1) (max 0 (j - i - 1))); go (j + 1)
       | ('*' | '?' | '[') as c -> Buffer.add_char b '\003'; Buffer.add_char b c; go (i + 1)
+      | '~' when i = 0 -> (match tilde_prefix src i ~assignment:false with Some (u, j) -> mark 't' u; go j | None -> Buffer.add_char b '~'; go (i + 1))
       | c -> Buffer.add_char b c; go (i + 1)
   in
   go 0;
@@ -1018,6 +1047,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | "true" | ":" -> Lwt.return 0
       | "false" -> Lwt.return 1
       | "builtin" -> command io args ~stdin out
+      (* images that ship jj (/usr/bin/jj) have no git: point agents at jj *)
+      | "git" when path_lookup "jj" <> None -> fail "Use `jj` not `git`\n"
       | "eval" -> run_script io (String.concat " " args) ~stdin out
       | "source" | "." -> (
           match args with
@@ -1653,10 +1684,18 @@ and external_ io argv ~stdin out =
       | Lwt.Return _ | Lwt.Fail _ -> p
       | Lwt.Sleep -> Lwt.pick [ p; (Mirage_sleep.ns 200_000_000L >|= fun () -> "") ]
   in
-  io.action ~cwd:io.cwd argv ~stdin >>= function
-  | Some (rc, o, e) -> out.o o >>= fun () -> out.e e >|= fun () -> rc
-  | None ->
-      out.e ("sh: " ^ List.hd argv ^ ": command not found\n") >|= fun () -> 127
+  let spawned =
+    match io.spawn with
+    | Some spawn -> spawn ~cwd:io.cwd ~env:io.env argv ~stdin:(if io.piped then Some stdin else None) ~out:out.o ~err:out.e
+    | None -> Lwt.return_none
+  in
+  spawned >>= function
+  | Some rc -> Lwt.return rc
+  | None -> (
+      io.action ~cwd:io.cwd argv ~stdin >>= function
+      | Some (rc, o, e) -> out.o o >>= fun () -> out.e e >|= fun () -> rc
+      | None ->
+          out.e ("sh: " ^ List.hd argv ^ ": command not found\n") >|= fun () -> 127)
 
 (* ---------- the interpreter ---------- *)
 
@@ -1726,6 +1765,12 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     | '$' -> have := true; i := dollar !i ~quoted:false
     | '`' -> have := true; i := backtick !i ~quoted:false
     | ('*' | '?' | '[') -> have := true; Buffer.add_char cur '\003'; Buffer.add_char cur c; incr i
+    | '~' when not !in_dbl && (not !have || in_assignment (Buffer.contents cur)) -> (
+        let assignment = !have in
+        have := true;
+        match tilde_prefix src !i ~assignment with
+        | Some (u, j) -> mark 't' u; i := j
+        | None -> Buffer.add_char cur '~'; incr i)
     | '#' when not !have -> (match String.index_from_opt src !i '\n' with Some j -> i := j | None -> i := n)
     | ('&' | '|') when !in_dbl && !i + 1 < n && src.[!i + 1] = c -> push (); toks := `W (String.make 2 c) :: !toks; i := !i + 2
     | ('<' | '>' | '(' | ')' | '|') when !in_dbl -> have := true; Buffer.add_char cur c; incr i
@@ -2070,6 +2115,16 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
             let s = Buffer.contents cb in
             let rec trim k = if k > 0 && s.[k - 1] = '\n' then trim (k - 1) else k in
             String.sub s 0 (trim (String.length s))
+        | 't' ->
+            let var k d = match List.assoc_opt k io.env with Some v -> v | None -> d in
+            Lwt.return
+              (match payload with
+              | "" -> var "HOME" "/home/agent"
+              | "+" -> io.cwd
+              | "-" -> var "OLDPWD" "~-"
+              | "agent" -> "/home/agent"
+              | "root" -> "/root"
+              | u -> "~" ^ u)
         | 'a' -> (
             expand ~glob:false ~split:false (encode payload) >>= fun parts ->
             match arith_io io (String.concat " " parts) with
@@ -2413,6 +2468,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   run_list script ~stdin out
 
 let run io argv =
+  (* like bash, PWD names the working directory from the start *)
+  io.env <- ("PWD", io.cwd) :: List.remove_assoc "PWD" io.env;
   let stdin () =
     let b = Buffer.create 256 in
     let rec go () = read_fd io 0 65536 >>= fun s -> if s = "" then Lwt.return (Buffer.contents b) else (Buffer.add_string b s; go ()) in
