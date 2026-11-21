@@ -8,6 +8,8 @@
 #   --keys SCRIPT     drive the terminal: 'sleep MS;;type TEXT;;key enter;;wait TEXT;;screen'
 #   --timeout SEC     stop the unikernel after SEC seconds
 #   --console MODE    raw (default: live TUI on this terminal), screen (print the final screen), quiet
+#   --logs LEVEL      the unikernel's own log lines on the console: info (default),
+#                     warning (keeps a long-lived TUI's screen clean), error, debug
 #   --open            no egress allow-list (default: only the broker, on the
 #                     agent's own model route, and --workspace-backend)
 #   --trace           log every system call
@@ -46,7 +48,7 @@
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 agent=${1:?usage: agent.sh codex|claude|grok|muse|pi|opencode|prime|sh [options] [-- args]}; shift
-keys="" timeout=0 console=raw open=0 trace="" stubs="" extra_envs="" dumps=""
+keys="" timeout=0 console=raw logs=info open=0 trace="" stubs="" extra_envs="" dumps=""
 run_dir="" workspace_backend="" workspace_token="" workspace_root=/home/agent/work workspace_dir="" stdin_null=""
 pantheon_inbox="" pantheon_token_file=""
 while [ $# -gt 0 ]; do
@@ -54,6 +56,7 @@ while [ $# -gt 0 ]; do
     --keys) keys=$2; shift ;;
     --timeout) timeout=$2; shift ;;
     --console) console=$2; shift ;;
+    --logs) logs=$2; shift ;;
     --open) open=1 ;;
     --trace) trace=--trace ;;
     --stubs) stubs=$2; shift ;;
@@ -72,6 +75,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+case $logs in debug|info|warning|error) ;; *) echo "agent.sh: --logs wants debug, info, warning or error, not $logs" >&2; exit 2 ;; esac
 # Reject a missing/incompatible payload before starting the shared broker or
 # registering a token. The checker never executes the foreign Linux binary.
 case "$agent" in
@@ -364,4 +368,4 @@ exec solo5-vmnet $dns $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$root
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
   --timeout="$timeout" ${jj_init:+--jj-init="$jj_init"} $trace $stdin_null $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
-  "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"
+  "--logs=*:$logs" "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"
