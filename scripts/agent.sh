@@ -22,7 +22,8 @@
 # real API keys/logins stay on the host; see docs/DESIGN.md.
 #
 # Environment: KYKEON_GATEWAY (vmnet gateway, default 192.168.105.1),
-# BROKER_PORT (18790).  The broker reads the host's credentials (see
+# BROKER_PORT (18790); KYKEON_BROKER_HOME=OTHER/build uses the broker another
+# checkout runs (for worktrees).  The broker reads the host's credentials (see
 # broker/README.md): build/secrets/anthropic-oauth.token
 # (scripts/broker-login.sh claude) or $ANTHROPIC_API_KEY for claude;
 # ~/.codex/auth.json for codex; ~/.grok/auth.json (`grok login`) for grok;
@@ -72,11 +73,15 @@ mkdir -p "$build"
 umask 077
 
 # 1. broker
-tokens=$build/broker.tokens
+# KYKEON_BROKER_HOME shares the broker of another checkout (its build/
+# directory): a git worktree then adds its run tokens to the broker already
+# serving that port instead of replacing it
+broker_home=${KYKEON_BROKER_HOME:-$build}
+tokens=$broker_home/broker.tokens
 touch "$tokens"
 # a broker left from another checkout (or before a rename) reads another
 # tokens file and would reject this run's token: replace it
-python3 "$here/broker/ensure-running.py" "$build" "$here/broker/auth-broker.py" "$port" "${gw%.*}.0/24"
+python3 "$here/broker/ensure-running.py" "$broker_home" "$here/broker/auth-broker.py" "$port" "${gw%.*}.0/24"
 
 # 2. a capability token for this run
 token=mat_$(openssl rand -hex 24)
