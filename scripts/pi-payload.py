@@ -23,7 +23,13 @@ PROVIDERS = {
     "anthropic": ("/anthropic", "claude-sonnet-4-6"),
     "openai": ("/openai/v1", "gpt-5.4"),
     "xai": ("/xai/v1", "grok-4"),
+    # the host's ChatGPT subscription (the route codex uses), through Pi's
+    # own ChatGPT provider; its run token is JWT-shaped (scripts/agent.sh)
+    "chatgpt": ("/chatgpt", "gpt-6.1-sol"),
 }
+# Pi's name for a provider, where it differs from the broker route's
+PI_NAMES = {"chatgpt": "openai-codex"}
+CHOICES = "KYKEON_PI_PROVIDER must be anthropic, openai, xai or chatgpt"
 
 
 def dependencies(payload, runtime):
@@ -42,8 +48,9 @@ def stage(payload, runtime, destination, base, token, provider, model):
     # Check everything before copying or writing the per-run capability.
     libs = dependencies(payload, runtime)
     if provider not in PROVIDERS:
-        raise ValueError("KYKEON_PI_PROVIDER must be anthropic, openai or xai")
+        raise ValueError(CHOICES)
     route, default_model = PROVIDERS[provider]
+    name = PI_NAMES.get(provider, provider)
     shutil.copytree(payload, destination / "opt/pi", symlinks=False)
     for guest, source in libs.items():
         target = destination / guest.lstrip("/")
@@ -51,11 +58,11 @@ def stage(payload, runtime, destination, base, token, provider, model):
         shutil.copy2(source, target)
     config = destination / "home/agent/.pi/agent"
     config.mkdir(parents=True, mode=0o700)
-    settings = {"defaultProvider": provider, "defaultModel": model or default_model,
+    settings = {"defaultProvider": name, "defaultModel": model or default_model,
                 "shellPath": "/bin/sh", "transport": "sse", "cacheWarming": "off",
                 "quietStartup": True, "enableInstallTelemetry": False}
     for name, value in {
-        "models.json": {"providers": {provider: {"baseUrl": base.rstrip("/") + route, "apiKey": token}}},
+        "models.json": {"providers": {name: {"baseUrl": base.rstrip("/") + route, "apiKey": token}}},
         "settings.json": settings,
     }.items():
         target = config / name
@@ -105,7 +112,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.action != "fetch" and os.environ.get("KYKEON_PI_PROVIDER", "anthropic") not in PROVIDERS:
-            raise ValueError("KYKEON_PI_PROVIDER must be anthropic, openai or xai")
+            raise ValueError(CHOICES)
         if args.action == "fetch":
             fetch(args.archive, args.payload)
         elif args.action == "check":
@@ -115,7 +122,8 @@ def main():
             if args.destination is None:
                 parser.error("stage requires --destination")
             token = os.environ.get("KYKEON_PI_RUN_TOKEN", "")
-            if not token.startswith("mat_"):
+            # the capability is the mat_ part (a JWT's signature for chatgpt)
+            if not token.rsplit(".", 1)[-1].startswith("mat_"):
                 raise ValueError("stage requires a per-run KYKEON_PI_RUN_TOKEN")
             stage(args.payload, args.runtime, args.destination, args.base, token,
                   os.environ.get("KYKEON_PI_PROVIDER", "anthropic"), os.environ.get("KYKEON_PI_MODEL", ""))

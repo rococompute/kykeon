@@ -87,18 +87,31 @@ KYKEON_PI_PROVIDER=openai KYKEON_PI_MODEL=gpt-5.4 \
 | `anthropic` (default) | `/anthropic` | `claude-sonnet-4-6` |
 | `openai` | `/openai/v1` | `gpt-5.4` |
 | `xai` | `/xai/v1` | `grok-4` |
+| `chatgpt` | `/chatgpt` | `gpt-6.1-sol` |
 
 These profiles use Pi's built-in provider implementations and model catalog.
 Only the run's `mat_…` capability is written into the guest's `models.json`;
 the existing broker supplies the real credential. The OpenAI profile uses the
-**OpenAI API key** route, not the host's ChatGPT/Codex subscription. Pi's
-subscription transports require separate verification; sharing a broker route
-does not by itself establish subscription compatibility. Anthropic API-key
-access uses the same broker configuration. The available Anthropic credential
-reached the upstream API but returned HTTP 429 during the live check, so an
-Anthropic model reply is not certified by this validation. The xAI profile is
-the one validated end to end; the OpenAI API-key profile has offline configuration
-coverage only.
+**OpenAI API key** route.
+
+`chatgpt` runs Pi on the host's ChatGPT subscription, the login codex uses
+(`codex login`), through Pi's own `openai-codex` provider. That provider reads
+the ChatGPT account id out of its token, a JWT, so for this profile
+`agent.sh` makes the run token JWT-shaped: a placeholder account id, with the
+`mat_…` capability as the signature. The broker matches the whole string and
+replaces both the token and the account id with the host's real ones. Verified
+live (2026-11-22): a `--print` task that wrote and ran a script on
+`gpt-6.1-sol`.
+
+The Claude subscription does not work for Pi yet. The broker's `anthropic`
+route swaps in the host's `claude setup-token` login, but Pi only speaks as a
+subscription client when its key starts with `sk-ant-oat`; with a `mat_…`
+key it sends API-style requests, which Anthropic refuses for a subscription
+token with a bare HTTP 429 (`rate_limit_error`, message "Error") even while
+Claude Code agents get answers on the same login. With an Anthropic API key
+on the broker the `anthropic` profile is an ordinary API profile. The xAI
+profile is validated end to end; the OpenAI API-key profile has offline
+configuration coverage only.
 
 Automatic model-catalog/version downloads, telemetry and cache warming are
 disabled. The launcher disables extensions (including MCP/codemode), skills,

@@ -45,7 +45,7 @@
 # login whose access token is this run's broker token, so Claude Code treats
 # it as that subscription ("Claude Ultra" rather than "API Usage Billing").
 # Unset: the token goes in as ANTHROPIC_AUTH_TOKEN, an API-style login.
-# Pi: KYKEON_PI_PROVIDER=anthropic|openai|xai (default anthropic),
+# Pi: KYKEON_PI_PROVIDER=anthropic|openai|xai|chatgpt (default anthropic),
 # KYKEON_PI_MODEL overrides its default model. See docs/PI.md for payload/runtime.
 # OpenCode: KYKEON_OPENCODE_PROVIDER=xai|anthropic|openai (default xai),
 # KYKEON_OPENCODE_MODEL overrides its default model. See docs/OPENCODE.md.
@@ -124,6 +124,14 @@ case "$agent" in
   *) route=none ;;  # sh: no model, and the broker is not on its allow-list
 esac
 token=mat_$(openssl rand -hex 24)
+if [ "$agent" = pi ] && [ "$route" = chatgpt ]; then
+  # Pi's ChatGPT provider reads the account id out of its token, a JWT, and
+  # refuses anything else: give it one whose signature is this run's token.
+  # The broker matches the whole string and swaps in the real login and
+  # account id, so the placeholder id never leaves the host.
+  b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  token="$(printf '{"alg":"none","typ":"JWT"}' | b64url).$(printf '{"https://api.openai.com/auth":{"chatgpt_account_id":"kykeon-broker"}}' | b64url).$token"
+fi
 echo "$token $route" >>"$tokens"
 
 # 3. rootfs with the agent and its config
