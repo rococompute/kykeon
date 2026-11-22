@@ -53,6 +53,18 @@ pantheon-inbox: the reply is not valid JSON: send the one JSON object the prompt
 pantheon-inbox: the reply must be one JSON object, the one the prompt asks for
 pantheon-inbox: the reply was empty: pipe in the JSON object (echo '{...}' | pantheon-inbox reply 1700000000-aaaa)
 
+=== wait: a request taken for a wait this machine never saw comes first
+export PANTHEON_INBOX_URL=http://192.168.105.1:8787 PANTHEON_INBOX_TOKEN=pti_test
+pantheon-inbox wait >/dev/null
+rm /home/agent/.pantheon/seen
+pantheon-inbox wait | head -3
+pantheon-inbox wait | head -1
+--- stdout
+request 1700000000-aaaa was taken for you before, but this machine never got it (a restart, or a dropped connection): it is still open, and yours to answer.
+request 1700000000-aaaa: answer, 290s left to answer
+answer with the JSON object the prompt asks for: pantheon-inbox reply 1700000000-aaaa < FILE   (or: echo '{...}' | pantheon-inbox reply 1700000000-aaaa)
+request 1700000000-bbbb: patch, 290s left to answer
+
 === wait: a patch request says how to get its repository
 export PANTHEON_INBOX_URL=http://192.168.105.1:8787 PANTHEON_INBOX_TOKEN=pti_test
 pantheon-inbox wait >/dev/null

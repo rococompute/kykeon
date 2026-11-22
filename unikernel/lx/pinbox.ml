@@ -357,6 +357,14 @@ let usage =
   \  status                      the market as your node sees it\n\
   \  limited WHAT...             your provider says you've hit your usage limit (what it said, with when it resets)\n"
 
+(* The requests this machine has been given. A request the inbox marks taken
+   that isn't here was claimed for a wait whose answer never arrived (the VM
+   restarted, or the connection dropped mid-wait while the server kept the
+   wait open): nothing else will offer it again, so wait offers it first. *)
+let seen_file = state ^ "/seen"
+let seen () = read_file seen_file >|= fun s -> String.split_on_char '\n' (Option.value s ~default:"")
+let remember id = seen () >|= fun l -> if not (List.mem id l) then Vfs.write_file seen_file (String.concat "\n" (List.filter (( <> ) "") l @ [ id ]) ^ "\n")
+
 let checkout_of id =
   read_file (state ^ "/" ^ id ^ "/dir") >>= fun dir ->
   read_file (state ^ "/" ^ id ^ "/checkout.tar") >|= fun tar ->
@@ -379,19 +387,33 @@ let run (c : Cmd.ctx) args =
         let finished () = json_call ib "GET" "/v1/status" "" >|= function
           | Ok j -> List.exists (fun l -> Cmd.starts_with "finished:" l) (String.split_on_char '\n' (text "status" j))
           | Error _ -> false in
+        let lost () =
+          json_call ib "GET" "/v1/list" "" >>= fun r ->
+          let reqs = match r with Ok j -> (match member "requests" j with Arr l -> l | _ -> []) | Error _ -> [] in
+          seen () >>= fun mine ->
+          let lost = List.filter (fun j -> member "taken" j = Bool true && not (List.mem (text "id" j) mine)) reqs in
+          Lwt_list.fold_left_s (fun found j -> match found with
+              | Some _ -> Lwt.return found
+              | None -> json_call ib "GET" ("/v1/request/" ^ text "id" j) "" >|= (function Ok d -> Some d | Error _ -> None))
+            None lost in
         let rec loop () =
           let left = finish -. !Vfs.now () in
           let secs = max 0 (min 55 (int_of_float (Float.ceil left))) in
           json_call ~timeout:(float_of_int secs +. 30.) ib "GET" (Printf.sprintf "/v1/wait?seconds=%d" secs) "" >>= fun r ->
           let j = ok_or_fail r in
-          if member "id" j <> Null then describe out j >|= fun () -> 0
+          if member "id" j <> Null then remember (text "id" j) >>= fun () -> describe out j >|= fun () -> 0
           else finished () >>= fun f ->
             if f then out "the market finished: every agent, as leader, found no more tasks, and the nodes stopped. There will be no more requests: stop here.\n" >|= fun () -> 0
             else if !Vfs.now () >= finish then out (Printf.sprintf "no request in %.0fs. Run pantheon-inbox wait again.\n" limit) >|= fun () -> 0
             else loop ()
         in
-        loop ()
-    | [ "request"; id ] -> need_id id; json_call ib "GET" ("/v1/request/" ^ id) "" >>= fun r -> describe out (ok_or_fail r) >|= fun () -> 0
+        (lost () >>= function
+         | Some d ->
+             remember (text "id" d) >>= fun () ->
+             out (Printf.sprintf "request %s was taken for you before, but this machine never got it (a restart, or a dropped connection): it is still open, and yours to answer.\n" (text "id" d)) >>= fun () ->
+             describe out d >|= fun () -> 0
+         | None -> loop ())
+    | [ "request"; id ] -> need_id id; json_call ib "GET" ("/v1/request/" ^ id) "" >>= fun r -> let j = ok_or_fail r in remember id >>= fun () -> describe out j >|= fun () -> 0
     | [ "list" ] ->
         json_call ib "GET" "/v1/list" "" >>= fun r ->
         let reqs = match member "requests" (ok_or_fail r) with Arr l -> l | _ -> [] in
