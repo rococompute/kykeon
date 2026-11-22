@@ -44,11 +44,8 @@ let release start len =
       | rest -> { start; len; dirty = true } :: rest
     in
     let rec merge = function
-      (* only like with like: a freed (dirty) range merged into never-used
-         memory would mark all of it dirty, and the next allocation there
-         would zero-fill, and so make resident, memory nothing ever touched *)
-      | a :: b :: rest when a.start + a.len = b.start && a.dirty = b.dirty ->
-          merge ({ start = a.start; len = a.len + b.len; dirty = a.dirty } :: rest)
+      | a :: b :: rest when a.start + a.len = b.start ->
+          merge ({ start = a.start; len = a.len + b.len; dirty = a.dirty || b.dirty } :: rest)
       | a :: rest -> a :: merge rest
       | [] -> []
     in
