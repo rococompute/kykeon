@@ -80,27 +80,33 @@ let reserve_at start len =
 
 (* Allocate [len] bytes anywhere, zeroed, aligned to [align]. Prefers the top
    of the region so that brk/ELF space at the bottom stays free. *)
+(* The free list keeps clean and dirty memory apart, so one stretch of free
+   memory can be several adjacent ranges: fitting and checking go by the
+   stretches (start, len), and reserve_at zeroes only their dirty parts. *)
+let runs () =
+  List.rev
+    (List.fold_left
+       (fun acc r ->
+         match acc with
+         | (s, l) :: rest when s + l = r.start -> (s, l + r.len) :: rest
+         | _ -> (r.start, r.len) :: acc)
+       [] !free)
+
 let alloc ?(align = page) len =
   let len = round_up len in
-  let fits r =
-    let s = (r.start + r.len - len) land lnot (align - 1) in
-    if s >= r.start then Some s else None
+  let fits (rs, rl) =
+    let s = (rs + rl - len) land lnot (align - 1) in
+    if s >= rs then Some s else None
   in
-  let rec pick = function
-    | [] -> None
-    | r :: rest -> (
-        match pick rest with
-        | Some _ as x -> x
-        | None -> ( match fits r with Some s -> Some s | None -> None))
-  in
-  match pick !free with
+  (* the highest stretch that fits *)
+  match List.fold_left (fun found r -> match fits r with Some s -> Some s | None -> found) None (runs ()) with
   | None -> None
   | Some s ->
       ignore (reserve_at s len);
       Some s
 
 let is_free start len =
-  List.exists (fun r -> r.start <= start && start + len <= r.start + r.len) !free
+  List.exists (fun (s, l) -> s <= start && start + len <= s + l) (runs ())
 
 (* Take every free piece of [start, stop) (no zeroing); returns the pieces. *)
 let reserve_free_in start stop =
