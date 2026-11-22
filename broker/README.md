@@ -69,7 +69,12 @@ of its own and never prints it:
 - `scripts/broker-login.py claude` runs `claude setup-token` (approve in
   the browser it opens) and saves the token to
   `build/secrets/anthropic-oauth.token`. `$ANTHROPIC_API_KEY` or
-  `$CLAUDE_CODE_OAUTH_TOKEN` work too.
+  `$CLAUDE_CODE_OAUTH_TOKEN` work too. A setup token can't report which
+  Claude plan it belongs to (it lacks the `user:profile` scope), so a guest's
+  Claude Code shows "API Usage Billing". Set `KYKEON_CLAUDE_PLAN` (`max`,
+  `pro`, `ultra`, ...) where `scripts/agent.sh` runs to name the plan: the
+  guest then gets a Claude login holding its run's broker token (never the
+  real one), shows "Claude Ultra" (say), and keeps Opus as its default model.
 - `scripts/broker-login.py meta` runs Meta's device sign-in (open the link,
   confirm the code) and saves `build/secrets/meta-oauth.json`. **Muse's API
   refuses a sign-in token**: it wants a Model API key, which the sign-in

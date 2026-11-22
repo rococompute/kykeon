@@ -39,6 +39,12 @@
 # (scripts/broker-login.sh claude) or $ANTHROPIC_API_KEY for claude;
 # ~/.codex/auth.json for codex; ~/.grok/auth.json (`grok login`) for grok;
 # $META_API_KEY or build/secrets/meta-api.key for muse.
+# Claude: KYKEON_CLAUDE_PLAN=PLAN (max, pro, ultra, ...) names the Claude plan
+# behind the broker's anthropic-oauth.token, which can't report it itself
+# (setup-token tokens lack the profile scope). The guest then gets a Claude
+# login whose access token is this run's broker token, so Claude Code treats
+# it as that subscription ("Claude Ultra" rather than "API Usage Billing").
+# Unset: the token goes in as ANTHROPIC_AUTH_TOKEN, an API-style login.
 # Pi: KYKEON_PI_PROVIDER=anthropic|openai|xai (default anthropic),
 # KYKEON_PI_MODEL overrides its default model. See docs/PI.md for payload/runtime.
 # OpenCode: KYKEON_OPENCODE_PROVIDER=xai|anthropic|openai (default xai),
@@ -76,6 +82,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 case $logs in debug|info|warning|error) ;; *) echo "agent.sh: --logs wants debug, info, warning or error, not $logs" >&2; exit 2 ;; esac
+claude_plan=${KYKEON_CLAUDE_PLAN:-}
+case $claude_plan in
+  "") ;;
+  [a-z]*[!a-z0-9-]*|[!a-z]*) echo "agent.sh: KYKEON_CLAUDE_PLAN wants a plan name in lowercase letters, digits and hyphens (max, pro, ultra), not $claude_plan" >&2; exit 2 ;;
+esac
 # Reject a missing/incompatible payload before starting the shared broker or
 # registering a token. The checker never executes the foreign Linux binary.
 case "$agent" in
@@ -160,22 +171,37 @@ EOF
     bin=$here/payloads/dl/claude-linux-arm64-musl
     musl=$here/payloads/dl/alpine/musl/lib/ld-musl-aarch64.so.1
     mkdir -p "$stage/home/agent/.claude"
+    auth="\"ANTHROPIC_AUTH_TOKEN\": \"$token\"," account="" model=""
+    if [ -n "$claude_plan" ]; then
+      # a subscription login holding the broker token; the broker swaps in
+      # the real one, as it does for the API-style token
+      # Claude Code picks its default model from plans it knows (Sonnet for
+      # others); keep the API-style login's default, Opus
+      model='  "model": "opus",'
+      auth="" account=", \"oauthAccount\": { \"planDisplayName\": \"$(printf %s "$claude_plan" | cut -c1 | tr a-z A-Z)$(printf %s "$claude_plan" | cut -c2-)\" }"
+      ( umask 077; cat >"$stage/home/agent/.claude/.credentials.json" <<EOF
+{ "claudeAiOauth": { "accessToken": "$token", "refreshToken": "", "expiresAt": 4102444800000,
+  "scopes": ["user:inference"], "subscriptionType": "$claude_plan" } }
+EOF
+      )
+    fi
     cat >"$stage/home/agent/.claude/settings.json" <<EOF
 {
   "env": {
     "ANTHROPIC_BASE_URL": "$base/anthropic",
-    "ANTHROPIC_AUTH_TOKEN": "$token",
+    $auth
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     "DISABLE_AUTOUPDATER": "1",
     "DISABLE_TELEMETRY": "1",
     "DISABLE_ERROR_REPORTING": "1"
   },
+$model
   "permissions": { "defaultMode": "bypassPermissions", "deny": ["WebSearch", "WebFetch"] }
 }
 EOF
     cat >"$stage/home/agent/.claude.json" <<EOF
 { "hasCompletedOnboarding": true, "theme": "dark", "bypassPermissionsModeAccepted": true, "hasSeenAutoDefaultNudge": true,
-  "projects": { "/home/agent/work": { "hasTrustDialogAccepted": true } } }
+  "projects": { "/home/agent/work": { "hasTrustDialogAccepted": true } }$account }
 EOF
     files="$bin=/usr/bin/claude $musl=/lib/ld-musl-aarch64.so.1 $musl=/lib/libc.musl-aarch64.so.1"
     cmd="claude"
