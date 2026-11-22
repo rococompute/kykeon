@@ -375,10 +375,19 @@ set -- solo5-vmnet $dns $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$ro
   "--logs=*:$logs" "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"
 if [ "$console" = raw ] && [ -t 0 ] && saved=$(stty -g 2>/dev/null); then
   stty -echo
-  trap 'stty "$saved" 2>/dev/null' EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM HUP
-  "$@"
-else
-  exec "$@"
+  # The VM runs as a child so the terminal can be restored after it. A shell
+  # defers its traps while a foreground child runs, so it runs in the
+  # background, and a hangup (tmux ending the session), interrupt or
+  # terminate goes on to solo5-vmnet, which stops the guest and releases its
+  # interface. Without this, a VM outlived its closed terminal.
+  "$@" &
+  vm=$!
+  trap 'kill -TERM "$vm" 2>/dev/null' HUP INT TERM
+  while :; do
+    status=0; wait "$vm" || status=$?   # set -e: the VM's status is not this script's error
+    kill -0 "$vm" 2>/dev/null || break
+  done
+  stty "$saved" 2>/dev/null
+  exit "$status"
 fi
+exec "$@"
