@@ -103,6 +103,16 @@ replaces both the token and the account id with the host's real ones. Verified
 live (2026-11-22): a `--print` task that wrote and ran a script on
 `gpt-6.1-sol`.
 
+The grok and Meta subscriptions don't work for Pi, and can't without Pi
+posing as another client: both upstreams admit only their own client. Tried
+2026-11-22 with Pi's `xai` provider on the broker's `/grok/v1` and its `meta`
+provider on `/meta/v1` (same Responses API the grok and muse agents use):
+grok's proxy answers 426 "Your Grok CLI version (none) is outdated", and Meta
+answers 403 `client_attestation_denied` ("Muse Code subscriptions cover
+requests from the Muse Code client only ... use a pay-as-you-go API key for
+other clients"). With an `XAI_API_KEY` or `META_API_KEY` on the host, Pi's API
+providers are the way.
+
 The Claude subscription does not work for Pi yet. The broker's `anthropic`
 route swaps in the host's `claude setup-token` login, but Pi only speaks as a
 subscription client when its key starts with `sk-ant-oat`; with a `mat_…`
