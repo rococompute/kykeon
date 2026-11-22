@@ -363,9 +363,22 @@ if ! grep -q -- "--no-dns" "$(command -v solo5-vmnet)" 2>/dev/null; then
   echo "agent.sh: solo5-vmnet has no --no-dns (needs solo5 0.13.0+hvf.5 or later); update the switch: $here/scripts/setup-toolchain.sh" >&2
   exit 2
 fi
-exec solo5-vmnet $dns $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
+# The guest gets no keyboard input from this terminal (only --keys), so its
+# own echo is off while the VM runs: with echo on, the answers a terminal
+# (tmux, say) gives to a TUI's queries are echoed over the agent's screen
+# as "^[[?1;2;4c" and the like, and never reach the guest anyway.
+set -- solo5-vmnet $dns $allow_vmnet -- solo5-hvt --mem=4096 --block:rootfs="$rootfs" -- \
   "$here/unikernel/dist/agent.hvt" --broker="$gw" $allow_uk \
   --cwd=/home/agent/work --rows="$rows" --cols="$cols" --console="$console" \
   --workspace-backend="$workspace_backend" --workspace-token="$workspace_token" --workspace-root="$workspace_root" \
   --timeout="$timeout" ${jj_init:+--jj-init="$jj_init"} $trace $stdin_null $(for e in $envs $extra_envs; do printf ' --env=%s' "$e"; done) $(for d in $dumps; do printf ' --dump=%s' "$d"; done) \
   "--logs=*:$logs" "--cmd=$(esc "$cmd")" "--keys=$(esc "$keys")"
+if [ "$console" = raw ] && [ -t 0 ] && saved=$(stty -g 2>/dev/null); then
+  stty -echo
+  trap 'stty "$saved" 2>/dev/null' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
+  "$@"
+else
+  exec "$@"
+fi
