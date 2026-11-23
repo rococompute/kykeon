@@ -1210,50 +1210,29 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   | None -> out.e "sh: parser recursion budget exhausted\n" >|= fun () -> 2
   | Some script ->
   (* ---- running ---- *)
-  let in_cond f = (io.state <- State.with_cond io.state (io.state.State.state_cond + 1)); Lwt.finalize f (fun () -> (io.state <- State.with_cond io.state (io.state.State.state_cond - 1)); Lwt.return_unit) in
+  let condition = {
+    Shell_execution_adapter.get_condition=(fun () -> io.state.State.state_cond);
+    put_condition=(fun value -> io.state <- State.with_cond io.state value);
+  } in
+  let in_cond f = Shell_execution_adapter.in_cond condition f in
   let rec run_list l ~stdin out =
-    Lwt_list.fold_left_s (fun _ a -> run_andor a ~stdin out) io.state.State.state_status l
-  and run_andor (first, rest) ~stdin out =
-    (* set -e applies to the last pipeline of an && || list, unless negated *)
-    let total = List.length rest in
-    let negated = function [ Syntax.Not _ ] -> true | _ -> false in
-    (if total > 0 then in_cond (fun () -> run_pipeline first ~stdin out) else run_pipeline first ~stdin out) >>= fun rc ->
-    (io.state <- State.with_status io.state (rc));
-    let rec go rc idx last = function
-      | [] -> Lwt.return (rc, last)
-      | (op, p) :: r ->
-          if (op = "&&" && rc = 0) || (op = "||" && rc <> 0) then
-            (if idx = total then run_pipeline p ~stdin out else in_cond (fun () -> run_pipeline p ~stdin out)) >>= fun rc ->
-            (io.state <- State.with_status io.state (rc));
-            go rc (idx + 1) (Some (idx, p)) r
-          else go rc (idx + 1) last r
-    in
-    go rc 1 (if total = 0 then Some (0, first) else None) rest >>= fun (rc, last) ->
-    match last with
-    | Some (idx, p) when rc <> 0 && io.state.State.state_errexit && io.state.State.state_cond = 0 && idx = total && not (negated p) -> Lwt.fail (Exit_shell rc)
-    | _ -> Lwt.return rc
-  and run_pipeline cmds ~stdin out =
-    match cmds with
-    | [] -> Lwt.return 0
-    | [ c ] -> run_cmd c ~stdin out
-    | _ ->
-        (* each stage runs in a subshell; a stage's whole output is the next one's input *)
-        let stage c input out =
-          subshell io (fun () ->
-              let stdin = match input with Some s -> io.piped <- true; (fun () -> Lwt.return s) | None -> stdin in
-              run_cmd c ~stdin out)
-        in
-        let rec go input statuses = function
-          | [] -> Lwt.return (List.rev statuses)
-          | [ c ] -> stage c input out >|= fun rc -> List.rev (rc :: statuses)
-          | c :: rest ->
-              let b = Buffer.create 256 in
-              stage c input { out with o = (fun s -> Buffer.add_string b s; Lwt.return_unit) } >>= fun rc ->
-              go (Some (Buffer.contents b)) (rc :: statuses) rest
-        in
-        go None [] cmds >|= fun statuses ->
-        let last = List.nth statuses (List.length statuses - 1) in
-        if io.state.State.state_pipefail then List.fold_left (fun acc rc -> if rc <> 0 then rc else acc) 0 statuses else last
+    let effects : (cmd,Buffer.t) Shell_execution_adapter.effects = {
+      condition;
+      get_status=(fun () -> io.state.State.state_status);
+      put_status=(fun value -> io.state <- State.with_status io.state value);
+      get_errexit=(fun () -> io.state.State.state_errexit);
+      get_pipefail=(fun () -> io.state.State.state_pipefail);
+      is_negated=(function Syntax.Not _ -> true | _ -> false);
+      run_command=(fun c -> run_cmd c ~stdin out);
+      stage=(fun c input capture ->
+        let out = match capture with None -> out | Some buffer ->
+          {out with o=(fun text -> Buffer.add_string buffer text; Lwt.return_unit)} in
+        subshell io (fun () ->
+          let stdin = match input with Some text -> io.piped <- true; (fun () -> Lwt.return text) | None -> stdin in
+          run_cmd c ~stdin out));
+      capture=(fun () -> Buffer.create 256);contents=Buffer.contents;
+      exit=(fun status -> Exit_shell status);
+    } in Shell_execution_adapter.run_list effects l
   and run_cmd c ~stdin out =
     Lwt.pause () >>= fun () ->
     Lwt.catch

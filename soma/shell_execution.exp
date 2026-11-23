@@ -1,0 +1,46 @@
+Theorem empty_script_keeps_status : forall C B status,
+ @list_step C B status [] = Execution_done status.
+Proof. reflexivity. Qed.
+Theorem empty_pipeline_succeeds : forall C B, @pipeline_start C B [] = Execution_done zero.
+Proof. reflexivity. Qed.
+Theorem single_command_is_direct : forall C B command,
+ @pipeline_start C B [command] = Execution_direct_command command.
+Proof. reflexivity. Qed.
+Theorem and_selects_success : selected_pipeline "&&" zero = true.
+Proof. reflexivity. Qed.
+Theorem or_skips_success : selected_pipeline "||" zero = false.
+Proof. reflexivity. Qed.
+Theorem unknown_list_operator_skips : forall status, selected_pipeline "unknown" status = false.
+Proof. reflexivity. Qed.
+Theorem no_last_pipeline_has_no_exit_check : forall C B is_negated total status,
+ @check_exit C B is_negated total status None = Execution_done status.
+Proof. reflexivity. Qed.
+Theorem successful_pipeline_has_no_exit_check : forall C B is_negated total last,
+ @check_exit C B is_negated total zero last = Execution_done zero.
+Proof. intros C B is_negated total [[index commands]|]; reflexivity. Qed.
+Theorem enter_reads_before_mutation : enter_condition tt = Condition_get (fun current => Condition_put (PrimInt63.add current one) Condition_protected).
+Proof. reflexivity. Qed.
+Theorem leave_reads_current_count : leave_condition tt = Condition_get (fun current => Condition_put (PrimInt63.sub current one) Condition_finished).
+Proof. reflexivity. Qed.
+Theorem nonfinal_stage_allocates_capture_first : forall C B input statuses command next remaining,
+ @pipeline_step C B input statuses (command::next::remaining) =
+ Execution_capture (fun capture => Execution_stage command input (Some capture) (fun rc =>
+    Execution_contents capture (fun text => Execution_pipeline_more (Some text) (rc::statuses) (next::remaining)))).
+Proof. intros; destruct remaining; reflexivity. Qed.
+Theorem final_stage_uses_mapped_boundary : forall C B input statuses command,
+ @pipeline_step C B input statuses [command] =
+ Execution_final_stage command input (fun rc => pipeline_finish (rev (rc::statuses))).
+Proof. reflexivity. Qed.
+Theorem trailing_zero_keeps_pipefail : forall statuses,
+ pipefail_status (List.app statuses [zero]) = pipefail_status statuses.
+Proof. intros statuses. unfold pipefail_status. rewrite fold_left_app. reflexivity. Qed.
+Theorem trailing_nonzero_sets_pipefail : forall statuses status,
+ PrimInt63.eqb status zero = false ->
+ pipefail_status (List.app statuses [status]) = status.
+Proof. intros statuses status H. unfold pipefail_status. rewrite fold_left_app. cbn. now rewrite H. Qed.
+Theorem empty_pipeline_is_not_negated : forall C is_negated,
+ @negated_pipeline C is_negated [] = false.
+Proof. reflexivity. Qed.
+Theorem multiple_commands_are_not_negated : forall C is_negated first second remaining,
+ @negated_pipeline C is_negated (first::second::remaining) = false.
+Proof. intros; destruct remaining; reflexivity. Qed.

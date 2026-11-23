@@ -1,0 +1,91 @@
+(** Sequential scripts, conditional lists and pipelines. Runtime handles stay
+    opaque; resumable nodes preserve unbounded iteration and ordered effects. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero := 0%uint63.
+Definition one := 1%uint63.
+Definition selected_pipeline op rc :=
+ (String.eqb op "&&" && PrimInt63.eqb rc zero) ||
+ (String.eqb op "||" && negb (PrimInt63.eqb rc zero)).
+Definition pipefail_status statuses := fold_left (fun previous rc => if PrimInt63.eqb rc zero then previous else rc) statuses zero.
+Definition last_status statuses := fold_left (fun _ rc => rc) statuses zero.
+Definition pipeline_status (pipefail : bool) statuses := if pipefail then pipefail_status statuses else last_status statuses.
+Definition negated_pipeline {C} (is_negated : C -> bool) commands := match commands with [command] => is_negated command | _ => false end.
+Definition should_exit {C} is_negated rc errexit condition total last := match last with
+| Some (index,commands) => negb (PrimInt63.eqb rc zero) && errexit && PrimInt63.eqb condition zero &&
+    PrimInt63.eqb index total && negb (@negated_pipeline C is_negated commands)
+| None => false end.
+Inductive condition_action :=
+| Condition_get (next : PrimInt63.int -> condition_action)
+| Condition_put (value : PrimInt63.int) (next : condition_action)
+| Condition_protected | Condition_finished.
+Definition enter_condition (_ : unit) := Condition_get (fun current => Condition_put (PrimInt63.add current one) Condition_protected).
+Definition leave_condition (_ : unit) := Condition_get (fun current => Condition_put (PrimInt63.sub current one) Condition_finished).
+Definition andor (C : Type) := (list C * list (string * list C))%type.
+Inductive execution_action (C B : Type) :=
+| Execution_done (status : PrimInt63.int)
+| Execution_exit (status : PrimInt63.int)
+| Execution_get_status (next : PrimInt63.int -> execution_action C B)
+| Execution_put_status (status : PrimInt63.int) (next : execution_action C B)
+| Execution_pipeline (conditional : bool) (commands : list C) (next : PrimInt63.int -> execution_action C B)
+| Execution_list (status : PrimInt63.int) (remaining : list (andor C))
+| Execution_andor (first : list C) (remaining : list (string * list C)) (next : PrimInt63.int -> execution_action C B)
+| Execution_andor_more (total status index : PrimInt63.int) (last : option (PrimInt63.int * list C)) (remaining : list (string * list C))
+| Execution_check_exit (total status : PrimInt63.int) (last : option (PrimInt63.int * list C))
+| Execution_errexit (next : bool -> execution_action C B)
+| Execution_condition (next : PrimInt63.int -> execution_action C B)
+| Execution_direct_command (command : C)
+| Execution_capture (next : B -> execution_action C B)
+| Execution_stage (command : C) (input : option string) (capture : option B) (next : PrimInt63.int -> execution_action C B)
+| Execution_final_stage (command : C) (input : option string) (next : PrimInt63.int -> execution_action C B)
+| Execution_contents (capture : B) (next : string -> execution_action C B)
+| Execution_pipeline_more (input : option string) (statuses : list PrimInt63.int) (remaining : list C)
+| Execution_pipefail (next : bool -> execution_action C B).
+Arguments Execution_done {C B} status. Arguments Execution_exit {C B} status.
+Arguments Execution_get_status {C B} next. Arguments Execution_put_status {C B} status next.
+Arguments Execution_pipeline {C B} conditional commands next. Arguments Execution_list {C B} status remaining.
+Arguments Execution_andor {C B} first remaining next. Arguments Execution_andor_more {C B} total status index last remaining.
+Arguments Execution_check_exit {C B} total status last. Arguments Execution_errexit {C B} next.
+Arguments Execution_condition {C B} next. Arguments Execution_direct_command {C B} command.
+Arguments Execution_capture {C B} next. Arguments Execution_stage {C B} command input capture next.
+Arguments Execution_final_stage {C B} command input next. Arguments Execution_contents {C B} capture next. Arguments Execution_pipeline_more {C B} input statuses remaining.
+Arguments Execution_pipefail {C B} next.
+Definition list_start {C B} (script : list (andor C)) : execution_action C B :=
+ Execution_get_status (fun current => Execution_list current script).
+Definition list_step {C B} status (script : list (andor C)) : execution_action C B :=
+ match script with [] => Execution_done status
+ | (first,rest)::remaining => Execution_andor first rest (fun status => Execution_list status remaining) end.
+Definition andor_start {C B} (word : nat -> PrimInt63.int) (first : list C) (rest : list (string * list C)) : execution_action C B :=
+ let total := word (List.length rest) in
+ Execution_pipeline (negb (PrimInt63.eqb total zero)) first (fun rc =>
+   Execution_put_status rc (Execution_andor_more total rc one
+     (if PrimInt63.eqb total zero then Some (zero,first) else None) rest)).
+Definition andor_step {C B} total rc index last (rest : list (string * list C)) : execution_action C B :=
+ match rest with
+ | [] => Execution_check_exit total rc last
+ | (op,commands)::remaining => if selected_pipeline op rc then
+   Execution_pipeline (negb (PrimInt63.eqb index total)) commands (fun result => Execution_put_status result
+     (Execution_andor_more total result (PrimInt63.add index one) (Some (index,commands)) remaining))
+   else Execution_andor_more total rc (PrimInt63.add index one) last remaining end.
+Definition check_exit {C B} (is_negated : C -> bool) total rc last : execution_action C B :=
+ match last with
+ | None => Execution_done rc
+ | Some (index,commands) =>
+   if negb (PrimInt63.eqb rc zero) then Execution_errexit (fun enabled =>
+     if enabled then Execution_condition (fun condition =>
+       if should_exit is_negated rc enabled condition total last then Execution_exit rc else Execution_done rc)
+     else Execution_done rc)
+   else Execution_done rc end.
+Definition pipeline_start {C B} (commands : list C) : execution_action C B := match commands with
+| [] => Execution_done zero | [command] => Execution_direct_command command
+| _ => Execution_pipeline_more None [] commands end.
+Definition pipeline_finish {C B} statuses : execution_action C B :=
+ Execution_pipefail (fun enabled => Execution_done (pipeline_status enabled statuses)).
+Definition pipeline_step {C B} input statuses (commands : list C) : execution_action C B := match commands with
+| [] => pipeline_finish (rev statuses)
+| [command] => Execution_final_stage command input (fun rc => pipeline_finish (rev (rc::statuses)))
+| command::remaining => Execution_capture (fun capture => Execution_stage command input (Some capture) (fun rc =>
+    Execution_contents capture (fun text => Execution_pipeline_more (Some text) (rc::statuses) remaining))) end.
+Definition main := (@list_start,@list_step,@andor_start,@andor_step,@check_exit,@pipeline_start,@pipeline_step,enter_condition,leave_condition).
