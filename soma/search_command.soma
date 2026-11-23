@@ -6,6 +6,7 @@ From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
+Local Open Scope nat_scope.
 Definition zero:=0%uint63. Definition two:=2%uint63.
 Definition join_path dir name:=if String.eqb dir ""then name else if String.eqb dir "/"then "/"++name
  else if (match String.get(String.length dir-1)dir with Some c=>byte_is 47 c|None=>false end)then dir++name else dir++"/"++name.
@@ -14,13 +15,27 @@ Definition count_list {A} (items:list A):=count_from items 0.
 Definition strip_final_empty_line parts:=match reverse parts with last::rest=>if String.eqb last ""then reverse rest else parts|_=>parts end.
 Inductive channel:=Stdout|Stderr.
 Inductive state_field:=Selected|Errors.
+Record binary_cursor:={binary_size:nat;binary_code:nat->nat}.
+Definition binary_window:nat:=65536.
+Definition binary_span cursor:=if binary_size cursor <? binary_window then binary_size cursor else binary_window.
+Fixpoint binary_scan (remaining:nat) : (nat->nat)->nat->bool:=match remaining with
+ |0=>fun _ _=>false|S rest=>fun lookup position=>if Nat.eqb(lookup position)0 then true else binary_scan rest lookup(S position)end.
+Definition binary_chunk_size:nat:=256.
+Definition binary_fuel:=repeat tt binary_chunk_size.
+Fixpoint binary_chunk (tokens:list unit) lookup position remaining:=match tokens with
+ |[]=>false|_::rest=>if Nat.eqb remaining 0 then false else
+  if Nat.eqb(lookup position)0 then true else binary_chunk rest lookup(S position)(Nat.pred remaining)end.
+Fixpoint binary_chunks (tokens:list unit) lookup position remaining:=match tokens with
+ |[]=>false|_::rest=>if binary_chunk binary_fuel lookup position remaining then true else
+  if binary_chunk_size <? remaining then binary_chunks rest lookup(position+binary_chunk_size)(remaining-binary_chunk_size)else false end.
+Definition binary_test cursor:=binary_chunks binary_fuel(binary_code cursor)0(binary_span cursor).
 Record command_intrinsics:={
  option_native:option_list->option_intrinsics;
  selection_native:selection_intrinsics;
  first_character:string->ascii;
  sort_types:list(string*list string)->list(string*list string);
  split_char:ascii->string->list string;
- string_length:string->PrimInt63.int;string_character:string->PrimInt63.int->ascii;
+ make_binary_cursor:string->binary_cursor;
  binary_index:string->PrimInt63.int;integer_format:PrimInt63.int->string
 }.
 Definition lines native text:=strip_final_empty_line(split_char native(ascii_of_nat 10)text).
@@ -86,7 +101,6 @@ Inductive action:=
 |Command_rg_file(context:rg_context)(display:string)(node:N)(explicit:bool)
 |Command_set_selected(state:S)(value:bool)(next:action)
 |Command_copy_quiet(options:O)(value:bool)(next:O->action)
-|Command_binary(flags:binary_flags)(options:O)(state:S)(matcher:M)(label:string)(explicit:bool)(text:string)(index count:PrimInt63.int)
 |Command_binary_report(flags:binary_flags)(label text:string)(hit:bool).
 Definition unit_done:=Command_done Result_unit.
 Definition status value:=Command_done(Result_status value).
@@ -183,8 +197,7 @@ Definition binary_selected flags options state matcher label explicit text binar
   (Command_copy_quiet options true(fun quiet=>Command_bind(Command_search quiet state matcher label explicit text)
    (fun _=>Command_get state Selected(fun hit=>Command_set_selected state(binary_selection before hit)(Command_binary_report flags label text hit))))))end.
 Definition binary_start native flags options state matcher label explicit text:=
- let count:=string_length native text in
- Command_binary flags options state matcher label explicit text zero(if PrimInt63.ltsb count 65536%uint63 then count else 65536%uint63).
+ binary_selected flags options state matcher label explicit text(binary_test(make_binary_cursor native text)).
 Definition step native action:=match action with
 |Command_patterns files acc next=>match files with
  |[]=>next acc
@@ -281,13 +294,8 @@ Definition step native action:=match action with
   |File_read=>Command_bind(Command_read_string node)(rg_search_text context display explicit)
   |File_builtin name=>Command_builtin name(fun text=>Command_search(rg_output_handle context)(rg_state context)(rg_matcher context)display explicit text)
   |_=>unit_done end)end)
-|Command_binary flags options state matcher label explicit text index count=>
- if PrimInt63.ltsb index count then
-  if byte_is 0(string_character native text index)then binary_selected flags options state matcher label explicit text true
-  else Command_binary flags options state matcher label explicit text(PrimInt63.add index 1%uint63)count
- else binary_selected flags options state matcher label explicit text false
 |Command_binary_report flags label text hit=>match finish_binary(fun _=>binary_index native text)(integer_format native)hit(b_binary_quiet flags)label with
  |Binary_silent=>unit_done|Binary_stdout text=>Command_emit Stdout text|Binary_stderr text=>Command_emit Stderr text end
 |_=>action end.
-Definition main:=(@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line,@count_list).
+Definition main:=(@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line,@count_list,binary_test,binary_scan,binary_span,binary_window,binary_chunk_size,binary_fuel,binary_chunk,binary_chunks).
 End Actions.

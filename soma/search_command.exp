@@ -65,9 +65,8 @@ Proof. intros. eexists. reflexivity. Qed.
 Theorem rg_final_status_is_mapped_after_iteration : forall N M O S H context,
  @rg_finish N M O S H context=Command_get(rg_state context)Errors(fun errors=>Command_get(rg_state context)Selected(fun selected=>status(rg_status(rg_list_files context)selected errors))).
 Proof. reflexivity. Qed.
-Theorem binary_limit_is_original_probe_window : forall N M O S H native flags options state matcher label explicit text,
- @binary_start N M O S H native flags options state matcher label explicit text=
- Command_binary flags options state matcher label explicit text zero(if PrimInt63.ltsb(string_length native text)65536%uint63 then string_length native text else 65536%uint63).
+Theorem binary_limit_is_original_probe_window : forall cursor,
+ binary_span cursor=(if binary_size cursor <? 65536 then binary_size cursor else 65536).
 Proof. reflexivity. Qed.
 Theorem binary_probe_reads_then_clears_selection : forall N M O S H flags options state matcher label explicit text,
  select_binary_plan true(b_text flags)(b_skip flags)explicit(b_quiet flags)(b_count flags)(b_files_with flags)(b_files_without flags)=Binary_probe ->
@@ -85,3 +84,54 @@ Lemma count_from_exact : forall A (items:list A) count,
 Proof. intros A items. induction items; intros; cbn [count_from List.length]; [lia|rewrite IHitems;lia]. Qed.
 Theorem count_list_preserves_full_length : forall A (items:list A), count_list items=List.length items.
 Proof. intros. unfold count_list. rewrite count_from_exact. reflexivity. Qed.
+
+Theorem binary_scan_matches_exact_span : forall remaining lookup position,
+ binary_scan remaining lookup position=existsb(fun index=>Nat.eqb(lookup index)0)(seq position remaining).
+Proof. induction remaining; intros; cbn [binary_scan seq existsb]; [reflexivity|]. rewrite IHremaining. destruct (Nat.eqb(lookup position)0);reflexivity. Qed.
+Theorem binary_span_within_input_and_window : forall cursor,
+ binary_span cursor<=binary_size cursor /\ binary_span cursor<=65536.
+Proof. intros. unfold binary_span, binary_window. destruct (binary_size cursor <? 65536) eqn:Span; [apply Nat.ltb_lt in Span|apply Nat.ltb_ge in Span];lia. Qed.
+Theorem binary_lookup_reads_only_input : forall cursor index,
+ In index(seq 0(binary_span cursor))->index<binary_size cursor.
+Proof. intros. apply in_seq in H. pose proof (binary_span_within_input_and_window cursor). lia. Qed.
+
+Lemma binary_chunk_matches_scan : forall tokens lookup position remaining,
+ binary_chunk tokens lookup position remaining=binary_scan(Nat.min(List.length tokens)remaining)lookup position.
+Proof.
+ induction tokens; intros; [reflexivity|]. destruct remaining; [reflexivity|].
+ cbn [binary_chunk List.length Nat.min binary_scan Nat.pred Nat.eqb].
+ rewrite IHtokens. reflexivity.
+Qed.
+Lemma binary_scan_append : forall first lookup position second,
+ binary_scan(first+second)lookup position=orb(binary_scan first lookup position)(binary_scan second lookup(position+first)).
+Proof.
+ induction first; intros; cbn [binary_scan Nat.add].
+ - now rewrite Nat.add_0_r.
+ - rewrite IHfirst. replace (S position+first)with(position+S first)by lia.
+   destruct (Nat.eqb(lookup position)0);reflexivity.
+Qed.
+Lemma binary_fuel_length : List.length binary_fuel=binary_chunk_size.
+Proof. unfold binary_fuel. apply repeat_length. Qed.
+Theorem binary_chunks_match_scan : forall tokens lookup position remaining,
+ remaining<=List.length tokens*binary_chunk_size ->
+ binary_chunks tokens lookup position remaining=binary_scan remaining lookup position.
+Proof.
+ induction tokens; intros lookup position remaining Bound.
+ - cbn in Bound. assert(remaining=0)by lia. subst. reflexivity.
+ - cbn [binary_chunks]. rewrite binary_chunk_matches_scan,binary_fuel_length.
+   destruct(binary_chunk_size <? remaining)eqn:More.
+   + apply Nat.ltb_lt in More. rewrite Nat.min_l by lia.
+     rewrite IHtokens by (cbn [List.length]in Bound;nia).
+     replace remaining with(binary_chunk_size+(remaining-binary_chunk_size))at 2 by lia.
+     rewrite binary_scan_append. destruct(binary_scan binary_chunk_size lookup position);reflexivity.
+   + apply Nat.ltb_ge in More. rewrite Nat.min_r by lia.
+     destruct(binary_scan remaining lookup position);reflexivity.
+Qed.
+Theorem binary_test_matches_exact_window : forall cursor,
+ binary_test cursor=existsb(fun index=>Nat.eqb(binary_code cursor index)0)(seq 0(binary_span cursor)).
+Proof.
+ intros. unfold binary_test. rewrite binary_chunks_match_scan.
+ - apply binary_scan_matches_exact_span.
+ - rewrite binary_fuel_length. pose proof(binary_span_within_input_and_window cursor).
+   change(binary_span cursor<=65536). lia.
+Qed.

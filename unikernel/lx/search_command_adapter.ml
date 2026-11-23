@@ -44,7 +44,8 @@ let configured (o:P.configured_options) with_name : opts={
 let native:P.command_intrinsics={
  option_native=(fun opts->{P.native_integer=int_of_string_opt;native_context=(fun key default->Cmd.int_value opts key ~default)});
  selection_native={P.native_glob=(fun slash icase pattern path->Glob.matches ~slash ~icase pattern path);native_basename=Filename.basename};
- first_character=(fun text->text.[0]);sort_types=List.sort compare;split_char=String.split_on_char;string_length=String.length;string_character=String.get;
+ first_character=(fun text->text.[0]);sort_types=List.sort compare;split_char=String.split_on_char;
+ make_binary_cursor=(fun text->{P.binary_size=String.length text;binary_code=(fun position->Char.code text.[position])});
  binary_index=(fun text->String.index text '\000');integer_format=string_of_int;
 }
 let kind(node:Vfs.node)=match node.kind with Vfs.Dir _->P.Kind_directory|File _->P.Kind_file|Symlink _->P.Kind_symlink|Builtin name->P.Kind_builtin name|Chr _->P.Kind_other

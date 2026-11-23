@@ -102,6 +102,68 @@ let binary_check ?fault ?(mode=0) ?(cancel=false) ?(position=1) bits before hit 
   List.iter(fun(label,((phase,result),events,(selected,group,first,errors,name)))->Printf.eprintf "%s %s %s state=%b,%b,%b,%b,%b\n"label phase(match result with Ok()->"ok"|Error s->s)selected group first errors name;List.iter(fun(n,vs)->Printf.eprintf "%s %s\n"n(String.concat ","(List.map(Printf.sprintf "%S")vs)))events)["old",expected;"soma",actual];failwith "binary flow differs"
  end;
  let _,events,_=expected in List.length events
+(* Exercise a pending read followed by a later pending output/diagnostic,
+   with distinct command and driver Lwt contexts. Compare phases at each gate. *)
+let staged_contexts()=
+ let key=Lwt.new_key()in
+ let compare rg target args finish=
+  let run original=
+   fixture();let events=ref[]and gates=Queue.create()and phases=ref[]in
+   let note name payload=events:=(name,payload,Lwt.get key):: !events in
+   let gate name value=
+    note name "pending";let promise,waker=Lwt.task()in
+    Lwt.on_cancel promise(fun()->note name "cancelled");
+    Queue.add(name,(fun fail->if fail then Lwt.wakeup_exn waker(Failure "staged")else Lwt.wakeup waker value))gates;promise in
+   let emit name text=note name text;if name=target then gate name()else Lwt.return_unit in
+   let ctx:Cmd.ctx={cwd="/";env=[];piped=false;out=emit "out";err=emit "err";
+    stdin=(fun()->assert false);run=(fun _ ~stdin:_ ~out:_->assert false)}in
+   let runtime:Search_walk_adapter.runtime={
+    resolve=(fun ~cwd path->note "resolve"path;Vfs.resolve ~cwd path);
+    lookup=(fun ~cwd path->note "lookup"path;Vfs.lookup ~cwd path);
+    read_string=(fun node->note "read"(string_of_int node.Vfs.ino);gate "read""a\nb\n");
+    read_path=(fun _ _->assert false)}in
+   let promise=Lwt.with_value key(Some 700)(fun()->
+    if original then(if rg then R.rg_with else R.grep_with)runtime ctx args
+    else(if rg then A.rg_with_ops else A.grep_with_ops)(A.operations runtime ctx(fun o s m label explicit text->Search.search_file ctx o s m ~label ~explicit text))args)in
+   let observe()=phases:=(match Lwt.state promise with Lwt.Sleep->"pending"|Lwt.Return n->"return:"^string_of_int n|Lwt.Fail e->"fail:"^error e):: !phases in
+   observe();
+   Lwt.with_value key(Some 999)(fun()->
+    if not(Queue.is_empty gates)&&fst(Queue.peek gates)="read"then begin let _,wake=Queue.take gates in note "driver""read";wake false;observe()end;
+    if Queue.is_empty gates then failwith "missing staged output gate";
+    let name,wake=Queue.take gates in note "driver"name;
+    (match finish with 0->wake false|1->wake true|_->Lwt.cancel promise);observe());
+   let result=match Lwt.state promise with Lwt.Sleep->failwith "staged command still pending"|Lwt.Return n->Ok n|Lwt.Fail e->Error(error e)in
+   List.rev !events,List.rev !phases,result in
+  let expected=run true and actual=run false in incr checked;
+  if expected<>actual then failwith "staged command cancellation/context/phase differs";
+  let events,phases,_=actual in
+  if not(List.mem "pending"phases)then failwith "staged command did not suspend";
+  List.iter(fun(name,_,scope)->if name<>"driver"&&scope<>Some 700 then failwith "primitive escaped command Lwt context")
+   (List.filter(fun(_,payload,_)->payload<>"cancelled")events)in
+ List.iter(fun rg->List.iter(fun finish->
+  compare rg "out"["a";"tree/a"]finish;
+  compare rg "err"["a";"tree/a";"missing"]finish;
+  compare rg "err"["--unknown"]finish)[0;1;2])[false;true];
+ List.iter(fun finish->compare true "out"["--type-list"]finish)[0;1;2];
+ Printf.printf "PASS: later output/diagnostic cancellation, rejection and Lwt contexts preserve frozen phases.\n%!"
+let scan_contracts()=
+ let compare text=
+  let indices=ref[]in let cursor:P.binary_cursor={binary_size=String.length text;binary_code=(fun index->indices:=index:: !indices;Char.code text.[index])}in
+  let actual=P.binary_test cursor and expected=Cmd.is_binary text in
+  let span=min(String.length text)65536 in
+  let consumed=match String.index_opt text '\000'with Some at when at<span->at+1|_->span in
+  incr checked;if actual<>expected || List.rev !indices<>List.init consumed Fun.id then failwith "binary cursor result/consumed span differs"in
+ for byte=0 to 255 do compare(String.make 1(Char.chr byte))done;
+ List.iter(fun size->compare(String.make size 'x');List.iter(fun at->if at<size then let text=Bytes.make size 'x'in Bytes.set text at '\000';compare(Bytes.to_string text))[0;1;65534;65535;65536;65537])
+ [0;1;2;127;65535;65536;65537;131072];
+ Printf.printf "PASS: binary cursor scans preserve exact consumed input and 64 KiB window.\n%!"
+let ()=
+ if Array.length Sys.argv=4 && Sys.argv.(1)="--bench-binary"then begin
+  let text=String.make 65536 'x'and repetitions=int_of_string Sys.argv.(3)in
+  let scan=if Sys.argv.(2)="old"then(fun()->Cmd.is_binary text)else(fun()->P.binary_test(A.native.P.make_binary_cursor text))in
+  let hits=ref 0 in Gc.full_major();let allocated=Gc.allocated_bytes()and started=Sys.time()in for _=1 to repetitions do if scan()then incr hits done;
+  Printf.printf "mode=%s iterations=%d bytes=%d hits=%d cpu=%.6f allocated=%.0f\n%!"Sys.argv.(2)repetitions(String.length text)!hits(Sys.time()-.started)(Gc.allocated_bytes()-.allocated);exit 0
+ end
 let large_operands amount=
  let operands=List.init amount(fun _->"tree/a")in
  incr checked;if P.count_list operands<>List.length operands then failwith "full operand count differs";
@@ -116,6 +178,8 @@ let ()=
   Printf.printf "lines=%d bytes=%d\n%!"(List.length result)(List.fold_left(fun n text->n+String.length text)0 result);exit 0
  end
 let ()=
+ staged_contexts();
+ scan_contracts();
  large_operands 200000;
  let flags=[[];["-r"];["-R"];["-r";"-q"];["-r";"-h"];["-r";"-H"];["-r";"--exclude-dir=skip"];["-r";"--include=a"];["-R";"--exclude=b"];
  ["-r";"-n";"-C1"];["-r";"-l"];["-r";"-L"];["-r";"-o"];["-r";"-a"];["-r";"-I"];["-r";"-m0"];["-r";"-s"]]in
