@@ -227,20 +227,19 @@ let glob_paths cwd pattern =
       | Some _ -> Some Shell_fields.Path_file)
     ~entries:(fun node -> List.map fst (Cmd.sorted_entries node))
 
+(* Compiler output from soma/shell_catalog.soma/.exp, rendered by
+   soma/render-shell-catalog.py; edit Source, not these expressions. Keeping
+   their static initializers here preserves Shell string pools and list cells. *)
+(* BEGIN SOMA GENERATED SHELL CATALOG: builtins *)
 let builtins =
-  [ "sh"; "bash"; "dash"; "zsh"; "echo"; "printf"; "cat"; "ls"; "pwd"; "mkdir"; "rm"; "rmdir";
-    "touch"; "true"; "false"; "test"; "["; "head"; "tail"; "wc"; "grep"; "egrep"; "fgrep"; "rg"; "sed"; "nl";
-    "find"; "cp"; "mv"; "which"; "env"; "printenv"; "uname"; "whoami"; "id"; "date"; "sleep"; "basename";
-    "dirname"; "apply_patch"; "applypatch"; "git"; "tee"; "sort"; "uniq"; "stat"; "realpath";
-    "readlink"; "chmod"; "ln"; "xargs"; "tr"; "cut"; "seq"; "yes"; "hostname"; "file"; "diff"; "cmp";
-    "mktemp"; "md5sum"; "sha1sum"; "sha224sum"; "sha256sum"; "sha384sum"; "sha512sum"; "b2sum";
-    "tac"; "rev"; "paste"; "comm"; "nproc"; "timeout"; "expr"; "pantheon-inbox" ]
+  "sh" :: ("bash" :: ("dash" :: ("zsh" :: ("echo" :: ("printf" :: ("cat" :: ("ls" :: ("pwd" :: ("mkdir" :: ("rm" :: ("rmdir" :: ("touch" :: ("true" :: ("false" :: ("test" :: ("[" :: ("head" :: ("tail" :: ("wc" :: ("grep" :: ("egrep" :: ("fgrep" :: ("rg" :: ("sed" :: ("nl" :: ("find" :: ("cp" :: ("mv" :: ("which" :: ("env" :: ("printenv" :: ("uname" :: ("whoami" :: ("id" :: ("date" :: ("sleep" :: ("basename" :: ("dirname" :: ("apply_patch" :: ("applypatch" :: ("git" :: ("tee" :: ("sort" :: ("uniq" :: ("stat" :: ("realpath" :: ("readlink" :: ("chmod" :: ("ln" :: ("xargs" :: ("tr" :: ("cut" :: ("seq" :: ("yes" :: ("hostname" :: ("file" :: ("diff" :: ("cmp" :: ("mktemp" :: ("md5sum" :: ("sha1sum" :: ("sha224sum" :: ("sha256sum" :: ("sha384sum" :: ("sha512sum" :: ("b2sum" :: ("tac" :: ("rev" :: ("paste" :: ("comm" :: ("nproc" :: ("timeout" :: ("expr" :: ("pantheon-inbox" :: []))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(* END SOMA GENERATED SHELL CATALOG: builtins *)
 
 (* names `type` and `command -v` report as shell builtins *)
+(* BEGIN SOMA GENERATED SHELL CATALOG: shell_builtins *)
 let shell_builtins =
-  [ "cd"; "echo"; "printf"; "read"; "set"; "export"; "unset"; "source"; "."; "eval"; "exec"; "exit"; "return"; "shift"; "test"; "[";
-    "true"; "false"; "pwd"; "type"; "command"; "builtin"; "let"; "local"; "declare"; "typeset"; "readonly"; "trap"; "wait"; "alias";
-    "unalias"; "hash"; "ulimit"; "umask"; "break"; "continue"; ":"; "shopt"; "times"; "jobs"; "compgen" ]
+  "cd" :: ("echo" :: ("printf" :: ("read" :: ("set" :: ("export" :: ("unset" :: ("source" :: ("." :: ("eval" :: ("exec" :: ("exit" :: ("return" :: ("shift" :: ("test" :: ("[" :: ("true" :: ("false" :: ("pwd" :: ("type" :: ("command" :: ("builtin" :: ("let" :: ("local" :: ("declare" :: ("typeset" :: ("readonly" :: ("trap" :: ("wait" :: ("alias" :: ("unalias" :: ("hash" :: ("ulimit" :: ("umask" :: ("break" :: ("continue" :: (":" :: ("shopt" :: ("times" :: ("jobs" :: ("compgen" :: []))))))))))))))))))))))))))))))))))))))))
+(* END SOMA GENERATED SHELL CATALOG: shell_builtins *)
 
 (* ---------- output plumbing for one command ---------- *)
 

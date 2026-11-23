@@ -1,0 +1,15 @@
+(rule
+ (targets catalog_original_shell.ml catalog_current_shell.ml catalog_original_reload.ml catalog_current_reload.ml)
+ (deps ocaml_catalog_original.txt ../../shell.ml extract-catalog.py)
+ (action (run python3 %{dep:extract-catalog.py} %{dep:ocaml_catalog_original.txt} %{dep:../../shell.ml})))
+(executable
+ (name shell_catalog_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_catalog_test catalog_original_shell catalog_current_shell catalog_original_reload catalog_current_reload)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_catalog_test.exe}) (run %{exe:shell_catalog_test.bc}))))
