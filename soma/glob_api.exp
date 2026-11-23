@@ -1,0 +1,12 @@
+Theorem negative_guard_precedes_length : forall index,
+ PrimInt63.ltsb index 0%uint63=true->start index=Invalid "glob bracket index".
+Proof. intros;unfold start;rewrite H;reflexivity. Qed.
+Theorem nonnegative_guard_reads_length : forall index,
+ PrimInt63.ltsb index 0%uint63=false->start index=Length(after_length index).
+Proof. intros;unfold start;rewrite H;reflexivity. Qed.
+Theorem upper_bound_skips_parser : forall index length,
+ PrimInt63.lesb length index=true->after_length index length=Beyond.
+Proof. intros;unfold after_length;rewrite H;reflexivity. Qed.
+Theorem valid_bound_keeps_exact_index : forall index length,
+ PrimInt63.lesb length index=false->after_length index length=Within index.
+Proof. intros;unfold after_length;rewrite H;reflexivity. Qed.

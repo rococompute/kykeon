@@ -1,0 +1,9 @@
+(** Native signed index validation before the checked shell bracket parser. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Local Open Scope string_scope.
+Inductive bound:=Beyond|Within(index:PrimInt63.int).
+Inductive guard:=Invalid(message:string)|Length(next:PrimInt63.int->bound).
+Definition after_length index length:=if PrimInt63.lesb length index then Beyond else Within index.
+Definition start index:=if PrimInt63.ltsb index 0%uint63 then Invalid "glob bracket index"else Length(after_length index).
+Definition main:=(start,after_length).
