@@ -13,6 +13,7 @@ module D = Textutil_diff
 module DA = Textutil_diff_adapter
 module DT = Textutil_date_adapter
 module SQ = Textutil_seq_adapter
+module MT = Textutil_mktemp_adapter
 
 (* inputs: operands or stdin; "-" is stdin *)
 let read_inputs ctx name files f =
@@ -387,41 +388,12 @@ let cmp ctx args =
 
 (* ---------- mktemp ---------- *)
 
-let rng = ref None
+let rng = MT.rng
 
 let mktemp ctx args =
   match getopt [ ([ "d"; "directory" ], No); ([ "u"; "dry-run" ], No); ([ "q"; "quiet" ], No); ([ "p" ], Req); ([ "tmpdir" ], Opt); ([ "t" ], No); ([ "suffix" ], Req) ] args with
   | Error e -> usage ctx "mktemp" e 1
-  | Ok (opts, operands) -> (
-      let st = match !rng with Some s -> s | None -> let s = Random.State.make [| int_of_float (!Vfs.now () *. 1000.) land 0x3fffffff; 1729 |] in rng := Some s; s in
-      let tmpdir = match (value opts "p", value opts "tmpdir") with Some d, _ | None, Some d when d <> "" -> d | _ -> Option.value (getenv ctx "TMPDIR") ~default:"/tmp" in
-      let template, in_tmp =
-        match operands with
-        | [] -> ("tmp.XXXXXXXXXX", true)
-        | [ t ] -> (t, has opts "p" || has opts "tmpdir" || has opts "t")
-        | _ -> ("", false)
-      in
-      let suffix = Option.value (value opts "suffix") ~default:"" in
-      let xs = let n = String.length template in let k = ref n in while !k > 0 && template.[!k - 1] = 'X' do decr k done; n - !k in
-      if template = "" then usage ctx "mktemp" "too many templates" 1
-      else if xs < 3 then usage ctx "mktemp" ("too few X's in template '" ^ template ^ "'") 1
-      else
-        let alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" in
-        let rec attempt k =
-          let name = String.sub template 0 (String.length template - xs) ^ String.init xs (fun _ -> alphabet.[Random.State.int st (String.length alphabet)]) ^ suffix in
-          let path = if in_tmp then join tmpdir name else name in
-          if Vfs.lookup ~cwd:ctx.cwd path <> None && k < 100 then attempt (k + 1) else path
-        in
-        let path = attempt 0 in
-        if has opts "u" then ctx.out (path ^ "\n") >|= fun () -> 0
-        else
-          match Vfs.parent ~cwd:ctx.cwd path with
-          | exception Vfs.Err _ -> if has opts "q" then Lwt.return 1 else usage ctx "mktemp" ("failed to create " ^ (if has opts "d" then "directory" else "file") ^ " via template '" ^ path ^ "': No such file or directory") 1
-          | dir, name ->
-              let node = if has opts "d" then Vfs.mk (Dir (Hashtbl.create 8)) 0o700 else Vfs.new_file ~mode:0o600 "" in
-              node.mtime <- !Vfs.now ();
-              Vfs.add dir name node;
-              ctx.out (path ^ "\n") >|= fun () -> 0)
+  | Ok (opts, operands) -> MT.run ctx opts operands
 
 (* ---------- checksums ---------- *)
 

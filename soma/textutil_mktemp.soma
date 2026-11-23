@@ -1,0 +1,108 @@
+(** Mktemp state, validation, random-name and collision policy. The original
+    counter allows 100 retries (101 generated names/lookups). Native RNG and
+    VFS operations are explicit ordered actions, including clock assignment. *)
+Import shell_words shell_scan shell_glob textutil_core.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition add := textutil_core.add.
+Definition lt := textutil_core.lt.
+Record mktemp_options := {
+  directory : bool; dry_run : bool; quiet : bool;
+  p_present : bool; tmpdir_present : bool; use_tmpdir : bool;
+  p_value : option string; tmpdir_value : option string; suffix : string
+}.
+Record mktemp_intrinsics := { strict_character : string -> PrimInt63.int -> ascii }.
+Definition alphabet := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".
+Fixpoint trailing_x_go remaining text count := match remaining with
+| 0 => count | S previous => match String.get previous text with
+  | Some c => if byte_is 88 c then trailing_x_go previous text (S count) else count
+  | None => count end end.
+Definition trailing_x text := trailing_x_go (String.length text) text 0.
+Definition join_path dir name := if String.eqb dir "" then name else
+  if String.eqb dir "/" then "/" ++ name else
+    match String.get (String.length dir - 1) dir with
+    | Some c => if byte_is 47 c then dir ++ name else dir ++ "/" ++ name
+    | None => dir ++ "/" ++ name end.
+Inductive mktemp_action (F R N : Type) :=
+| Mktemp_done (status : PrimInt63.int)
+| Mktemp_out (text : string) (next : mktemp_action F R N)
+| Mktemp_error (text : string) (next : mktemp_action F R N)
+| Mktemp_get_rng (next : option R -> mktemp_action F R N)
+| Mktemp_clock (next : F -> mktemp_action F R N)
+| Mktemp_seed (time : F) (next : R -> mktemp_action F R N)
+| Mktemp_set_rng (state : R) (next : mktemp_action F R N)
+| Mktemp_random (state : R) (bound : PrimInt63.int) (next : PrimInt63.int -> mktemp_action F R N)
+| Mktemp_environment (name : string) (next : option string -> mktemp_action F R N)
+| Mktemp_exists (path : string) (next : bool -> mktemp_action F R N)
+| Mktemp_parent (path : string) (next : option (N * string) -> mktemp_action F R N)
+| Mktemp_new_node (is_directory : bool) (next : N -> mktemp_action F R N)
+| Mktemp_set_time (node : N) (time : F) (next : mktemp_action F R N)
+| Mktemp_install (dir : N) (name : string) (node : N) (next : mktemp_action F R N)
+| Mktemp_configure (state : R) (options : mktemp_options) (operands : list string)
+| Mktemp_validate (state : R) (options : mktemp_options) (operands : list string) (tmpdir : string)
+| Mktemp_attempt (state : R) (options : mktemp_options) (tmpdir : string) (in_tmp : bool)
+    (base : string) (count : nat) (counter : PrimInt63.int).
+Arguments Mktemp_done {F R N} _.
+Arguments Mktemp_out {F R N} _ _.
+Arguments Mktemp_error {F R N} _ _.
+Arguments Mktemp_get_rng {F R N} _.
+Arguments Mktemp_clock {F R N} _.
+Arguments Mktemp_seed {F R N} _ _.
+Arguments Mktemp_set_rng {F R N} _ _.
+Arguments Mktemp_random {F R N} _ _ _.
+Arguments Mktemp_environment {F R N} _ _.
+Arguments Mktemp_exists {F R N} _ _.
+Arguments Mktemp_parent {F R N} _ _.
+Arguments Mktemp_new_node {F R N} _ _.
+Arguments Mktemp_set_time {F R N} _ _ _.
+Arguments Mktemp_install {F R N} _ _ _ _.
+Arguments Mktemp_configure {F R N} _ _ _.
+Arguments Mktemp_validate {F R N} _ _ _ _.
+Arguments Mktemp_attempt {F R N} _ _ _ _ _ _ _.
+Definition usage_error {F R N} message : mktemp_action F R N := Mktemp_error ("mktemp: " ++ message ++ singleton (ascii_of_nat 10)) (Mktemp_done one).
+Fixpoint random_name {F R N} native count (state : R) acc (next : string -> mktemp_action F R N) := match count with
+| 0 => next (string_of_list_ascii (reverse acc))
+| S count => Mktemp_random state 62%uint63 (fun selected => random_name native count state
+    (strict_character native alphabet selected::acc) next) end.
+Definition create_path {F R N} options path : mktemp_action F R N :=
+  if dry_run options then Mktemp_out (path ++ singleton (ascii_of_nat 10)) (Mktemp_done zero) else
+  Mktemp_parent path (fun parent => match parent with
+  | None => if quiet options then Mktemp_done one else usage_error
+      ("failed to create " ++ (if directory options then "directory" else "file") ++ " via template '" ++ path ++ "': No such file or directory")
+  | Some (dir,name) => Mktemp_new_node (directory options) (fun node =>
+      Mktemp_clock (fun time => Mktemp_set_time node time
+        (Mktemp_install dir name node (Mktemp_out (path ++ singleton (ascii_of_nat 10)) (Mktemp_done zero))))) end).
+Definition lookup_attempt {F R N} state options tmpdir in_tmp base count counter path : mktemp_action F R N :=
+  Mktemp_exists path (fun present =>
+    if lt counter 100%uint63 && present then Mktemp_attempt state options tmpdir in_tmp base count (add counter one)
+    else create_path options path).
+Definition mktemp_start {F R N} options operands : mktemp_action F R N :=
+  Mktemp_get_rng (fun found => match found with
+  | Some state => Mktemp_configure state options operands
+  | None => Mktemp_clock (fun time => Mktemp_seed time (fun state =>
+      Mktemp_set_rng state (Mktemp_configure state options operands))) end).
+Definition mktemp_step {F R N} native (action : mktemp_action F R N) := match action with
+| Mktemp_configure state options operands =>
+    let dir := match p_value options with Some dir => Some dir | None => tmpdir_value options end in
+    match dir with Some dir => if negb (String.eqb dir "") then Mktemp_validate state options operands dir
+      else Mktemp_environment "TMPDIR" (fun found => Mktemp_validate state options operands (match found with Some dir => dir | None => "/tmp" end))
+    | None => Mktemp_environment "TMPDIR" (fun found => Mktemp_validate state options operands (match found with Some dir => dir | None => "/tmp" end)) end
+| Mktemp_validate state options operands tmpdir =>
+    let '(template,in_tmp) := match operands with
+      | [] => ("tmp.XXXXXXXXXX",true)
+      | [template] => (template,p_present options || tmpdir_present options || use_tmpdir options)
+      | _ => ("",false) end in
+    let count := trailing_x template in
+    if String.eqb template "" then usage_error "too many templates"
+    else if count <? 3 then usage_error ("too few X's in template '" ++ template ++ "'")
+    else Mktemp_attempt state options tmpdir in_tmp (String.substring 0 (String.length template - count) template) count zero
+| Mktemp_attempt state options tmpdir in_tmp base count counter => random_name native count state [] (fun random =>
+    let name := base ++ random ++ suffix options in let path := if in_tmp then join_path tmpdir name else name in
+    lookup_attempt state options tmpdir in_tmp base count counter path)
+| _ => action end.
+Definition main := (@mktemp_start,@mktemp_step,trailing_x,join_path,@lookup_attempt,@random_name).

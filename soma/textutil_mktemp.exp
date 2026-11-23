@@ -1,0 +1,26 @@
+Theorem fresh_mktemp_reads_rng_first : forall F R N options operands,
+  @mktemp_start F R N options operands = Mktemp_get_rng (fun found => match found with
+  | Some state => Mktemp_configure state options operands
+  | None => Mktemp_clock (fun time => Mktemp_seed time (fun state => Mktemp_set_rng state (Mktemp_configure state options operands))) end).
+Proof. reflexivity. Qed.
+Theorem empty_random_name_has_no_draws : forall F R N native state next,
+  @random_name F R N native 0 state [] next = next "".
+Proof. reflexivity. Qed.
+Theorem random_name_draw_bound : forall F R N native count state acc next,
+  @random_name F R N native (S count) state acc next = Mktemp_random state 62%uint63
+    (fun selected => random_name native count state (strict_character native alphabet selected::acc) next).
+Proof. reflexivity. Qed.
+Theorem final_collision_still_looks_up : forall F R N state options tmpdir in_tmp base count path,
+  @lookup_attempt F R N state options tmpdir in_tmp base count 100%uint63 path = Mktemp_exists path (fun _ => create_path options path).
+Proof. reflexivity. Qed.
+Theorem empty_template_has_zero_suffix : trailing_x "" = 0.
+Proof. reflexivity. Qed.
+Theorem trailing_x_count_bounded : forall remaining text count,
+  trailing_x_go remaining text count <= remaining + count.
+Proof.
+  induction remaining as [|remaining IH]; intros text count; cbn [trailing_x_go Nat.add]; [lia|].
+  destruct (String.get remaining text); [destruct (byte_is 88 a)|]; try lia.
+  specialize (IH text (S count)). lia.
+Qed.
+Theorem empty_directory_join_keeps_name : forall name, join_path "" name = name.
+Proof. reflexivity. Qed.
