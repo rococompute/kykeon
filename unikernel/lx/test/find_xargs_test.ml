@@ -102,7 +102,9 @@ let ()=
  List.iter(fun result->List.iter(fun mode->ignore(scenario["-a";"file";"cmd"]""result[0]mode))[0;1;2;3;4;5])
   [Ok"a b";Error"file problem"];
  List.iter(fun(args,input)->if not(List.mem"-a"args)then ignore(scenario ~production:true args input(Ok"unused")[0;255]0))cases;
- (* Finite unfolding observes the original non-progress cases without running them. *)
+ (* Original nonpositive -L/-l and empty replacement recursion can terminate
+    via Stack_overflow. These finite observations check non-progress only;
+    they do not claim identical terminal resource failures for the drivers. *)
  List.iter(fun per->let rec unfold count state=if count=0 then state else match P.chunk_step per state with P.Chunk_more next->unfold(count-1)next|P.Chunk_quote(text,next)->unfold(count-1)(next(A.quoted_with A.bytes text))|_->failwith"nonpositive group unexpectedly finished"in
   match unfold 64(P.Chunk_descend(["line"],[]))with P.Chunk_descend(values,stack)->check "nonpositive input unchanged"["line"]values;check "nonpositive continuation growth"64(List.length stack)|_->assert false)
   [0;-1;min_int];

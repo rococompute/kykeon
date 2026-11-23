@@ -9,9 +9,12 @@ Inductive expr (P : Type) := And (lhs rhs : expr P) | Or (lhs rhs : expr P)
  | Not (body : expr P) | Comma (lhs rhs : expr P) | Prim (primitive : P).
 Arguments And {P} _ _. Arguments Or {P} _ _. Arguments Not {P} _. Arguments Comma {P} _ _. Arguments Prim {P} _.
 Fixpoint leading follow args := match args with
-| "-L"::rest => leading true rest | "-H"::rest | "-P"::rest => leading false rest
-| "-O0"::rest | "-O1"::rest | "-O2"::rest | "-O3"::rest => leading follow rest
-| "-D"::_::rest => leading follow rest | _ => (follow,args) end.
+| [] => (follow,[])
+| token::rest => if String.eqb token "-L" then leading true rest
+  else if String.eqb token "-H" || String.eqb token "-P" then leading false rest
+  else if existsb (String.eqb token) ["-O0";"-O1";"-O2";"-O3"] then leading follow rest
+  else if String.eqb token "-D" then match rest with [] => (follow,args) | _::tail => leading follow tail end
+  else (follow,args) end.
 Definition is_expr_start text := String.eqb text "(" || String.eqb text "!" || String.eqb text "," ||
  (Nat.ltb 1 (String.length text) && match String.get 0 text with Some c => byte_is 45 c | None => false end).
 Fixpoint split_paths args acc := match args with
@@ -41,19 +44,21 @@ Definition step {P} (state : parser P) : action P :=
    | Call_or => More (Parser toks (After_or::stack) (Calling Call_and))
    | Call_and => More (Parser toks (After_and::stack) (Calling Call_not))
    | Call_not => match toks with
-     | "!"::rest | "-not"::rest => More (Parser rest (Build_not::stack) (Calling Call_not))
-     | "("::rest => More (Parser rest (Close_group::stack) (Calling Call_or))
-     | _ => Primary toks (fun value remaining => Parser remaining stack (Returning value)) end end
+     | token::rest => if String.eqb token "!" || String.eqb token "-not" then More (Parser rest (Build_not::stack) (Calling Call_not))
+       else if String.eqb token "(" then More (Parser rest (Close_group::stack) (Calling Call_or))
+       else Primary toks (fun value remaining => Parser remaining stack (Returning value))
+     | [] => Primary toks (fun value remaining => Parser remaining stack (Returning value)) end end
  | Returning value => match stack with
    | [] => match toks with [] => Parsed value [] | token::_ => Bad ("unexpected `" ++ token ++ "'") toks end
    | After_or::stack => match toks with
-     | "-o"::rest | "-or"::rest => More (Parser rest (Build_or value::stack) (Calling Call_or))
-     | ","::rest => More (Parser rest (Build_comma value::stack) (Calling Call_or))
-     | _ => More (Parser toks stack (Returning value)) end
+     | token::rest => if String.eqb token "-o" || String.eqb token "-or" then More (Parser rest (Build_or value::stack) (Calling Call_or))
+       else if String.eqb token "," then More (Parser rest (Build_comma value::stack) (Calling Call_or))
+       else More (Parser toks stack (Returning value))
+     | [] => More (Parser toks stack (Returning value)) end
    | After_and::stack => match toks with
-     | "-a"::rest | "-and"::rest => More (Parser rest (Build_and value::stack) (Calling Call_and))
-     | token::_ => if negb (String.eqb token ")" || String.eqb token "-o" || String.eqb token "-or" || String.eqb token ",")
-       then More (Parser toks (Build_and value::stack) (Calling Call_and)) else More (Parser toks stack (Returning value))
+     | token::rest => if String.eqb token "-a" || String.eqb token "-and" then More (Parser rest (Build_and value::stack) (Calling Call_and))
+       else if negb (String.eqb token ")" || String.eqb token "-o" || String.eqb token "-or" || String.eqb token ",")
+         then More (Parser toks (Build_and value::stack) (Calling Call_and)) else More (Parser toks stack (Returning value))
      | [] => More (Parser toks stack (Returning value)) end
    | Build_or lhs::stack => More (Parser toks stack (Returning (Or lhs value)))
    | Build_and lhs::stack => More (Parser toks stack (Returning (And lhs value)))

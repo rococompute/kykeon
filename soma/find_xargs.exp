@@ -50,3 +50,24 @@ Theorem quoted_literal_advances : forall B (native : bytes_intrinsics B) text po
 Proof. intros B native text pos limit words buffer have c H H0 H1 H2 H3.
  unfold quote_step. cbn [quote_text quote_position quote_limit quote_words quote_buffer quote_have].
  now rewrite H,H0,H1,H2,H3. Qed.
+
+Lemma filter_acc_equivalent : forall A (predicate : A -> bool) values acc,
+ fold_left (fun acc value => if predicate value then value::acc else acc) values acc =
+ List.app (rev (List.filter predicate values)) acc.
+Proof.
+ intros A predicate values. induction values as [|value rest IH]; intro acc; cbn.
+ - reflexivity.
+ - destruct (predicate value); cbn; [rewrite IH, <- app_assoc; reflexivity|apply IH].
+Qed.
+Theorem tail_filter_equivalent : forall A (predicate : A -> bool) values,
+ filter_tail predicate values = List.filter predicate values.
+Proof.
+ intros A predicate values. unfold filter_tail, reverse.
+ rewrite filter_acc_equivalent, app_nil_r, <- rev_alt. apply rev_involutive.
+Qed.
+Theorem tail_append_equivalent : forall A (prefix suffix : list A),
+ append_tail prefix suffix = List.app prefix suffix.
+Proof.
+ intros A prefix suffix. unfold append_tail, reverse.
+ rewrite <- rev_alt, rev_append_rev, rev_involutive. reflexivity.
+Qed.

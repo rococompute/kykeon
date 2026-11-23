@@ -1,11 +1,18 @@
 (** Xargs quoting, grouping, substitution, options and invocation policy.
     Native I/O requests preserve bind/map scopes. Checked subdrivers handle
-    unbounded lexical/replacement/chunk work, including legacy non-progress. *)
+    unbounded lexical/replacement/chunk work, including legacy non-progress.
+    The original nonpositive -L/-l and empty replacement recursions can reach
+    Stack_overflow. Finite state observations establish non-progress, not an
+    equivalence of terminal resource exceptions for those divergent cases. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
 Local Open Scope string_scope.
+(** Tail-safe list construction preserves left-to-right callbacks and order. *)
+Definition filter_tail {A} (predicate : A -> bool) values :=
+ reverse (fold_left (fun acc value => if predicate value then value::acc else acc) values []).
+Definition append_tail {A} (prefix suffix : list A) := rev_append (reverse prefix) suffix.
 Definition word := PrimInt63.int.
 Definition lt := PrimInt63.ltsb. Definition eq := PrimInt63.eqb. Definition add := PrimInt63.add.
 Inductive arity := No_argument | Required_argument | Optional_argument.
@@ -77,10 +84,12 @@ Definition chunk_step per state := match state with
  | Chunk_return result stack => match stack with [] => Chunk_done result
   | current::stack => Chunk_more (Chunk_return
     (match current,result with inl words,inl rest => inl (words::rest) | inr error,_ => inr error | _,inr error => inr error end) stack) end end.
-Definition drop_last_empty parts := match reverse parts with ""::rest => reverse rest | _ => parts end.
+Definition drop_last_empty parts := match reverse parts with [] => parts | last::rest => if String.eqb last "" then reverse rest else parts end.
 Definition lines {B} (native : bytes_intrinsics B) text := drop_last_empty (byte_split native (ascii_of_nat 10) text).
 Definition delimiter {B} (native : bytes_intrinsics B) text := if String.eqb text (bytes [92;48]) then ascii_of_nat 0 else
  let expanded := byte_unescape native text in if String.eqb expanded "" then ascii_of_nat 0 else byte_get native expanded 0.
+(** This cons recursion is retained from the original local [upto], which
+    was also non-tail; it does not replace a native tail-safe combinator. *)
 Fixpoint until_eof {B} (native : bytes_intrinsics B) eof values := match values with
  | [] => [] | value::rest => if String.eqb (byte_trim native value) eof then [] else value::until_eof native eof rest end.
 Inductive groups := Items (values : list string) | Lines (values : list string) | Groups (values : list (list string)).
@@ -122,10 +131,10 @@ Definition prepare_groups {O B} (native : policy_intrinsics O B) opts (replaceme
       if Nat.ltb 0 length && Nat.eqb (byte_code bytes (byte_get bytes text (length-1))) 10 then
         if negb (Nat.eqb (byte_code bytes d) 10) then byte_sub bytes text 0 (length-1) else text else text) items in inl (Items items)
  else match replacement with
- | Some _ => inl (Lines (filter (fun text => negb (String.eqb (byte_trim bytes text) "")) (map_tail (checked_leading native) input_lines)))
+ | Some _ => inl (Lines (filter_tail (fun text => negb (String.eqb (byte_trim bytes text) "")) (map_tail (checked_leading native) input_lines)))
  | None => if policy_has native opts "L" || policy_has native opts "l" then
    let per := if policy_has native opts "L" then policy_int_value native opts "L" 1%uint63 else policy_int_value native opts "l" 1%uint63 in
-   let input_lines := filter (fun text => negb (String.eqb (byte_trim bytes text) "")) input_lines in
+   let input_lines := filter_tail (fun text => negb (String.eqb (byte_trim bytes text) "")) input_lines in
    match checked_chunks native per input_lines with inl parts => inl (Groups parts) | inr error => inr error end
    else match checked_quote native (String.concat "
 " input_lines) with inl items => inl (Items items) | inr error => inr error end end.
@@ -167,7 +176,7 @@ Definition step {O B} (native : policy_intrinsics O B) current : action O := mat
  | Execute opts command replacement remaining worst => match remaining with [] => Return worst | inv::rest =>
    let argv := match inv,replacement with
    | Replace text,Some sub => map_tail (checked_replace native sub text) command
-   | Replace text,None => List.app command [text] | Args values,_ => List.app command values end in
+   | Replace text,None => append_tail command [text] | Args values,_ => append_tail command values end in
    let verbose := if policy_has native opts "t" then Some (String.concat " " argv ++ "
 ") else None in
    Before_run verbose (Run opts command replacement argv rest worst) end

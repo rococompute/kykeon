@@ -54,50 +54,51 @@ Definition compile {N Raw R F} (native : compile_intrinsics N Raw R F) token : c
  let arg := compile_argument native in let numbers := compile_arguments native in
  let numeric build := match num_cmp numbers (arg token) with
   | inl (cmp,count) => Compiled (build cmp count) | inr message => Compile_error message end in
- match token with
- | "-name" => Compiled (Name false false (arg token))
- | "-iname" => Compiled (Name true false (arg token))
- | "-path" | "-wholename" => Compiled (Name false true (arg token))
- | "-ipath" | "-iwholename" => Compiled (Name true true (arg token))
- | "-lname" | "-ilname" => Compiled (Link_name (String.eqb token "-ilname") (arg token))
- | "-regex" | "-iregex" => let pattern := arg token in
+ if String.eqb token "-name" then Compiled (Name false false (arg token))
+ else if String.eqb token "-iname" then Compiled (Name true false (arg token))
+ else if String.eqb token "-path" || String.eqb token "-wholename" then Compiled (Name false true (arg token))
+ else if String.eqb token "-ipath" || String.eqb token "-iwholename" then Compiled (Name true true (arg token))
+ else if String.eqb token "-lname" || String.eqb token "-ilname" then Compiled (Link_name (String.eqb token "-ilname") (arg token))
+ else if String.eqb token "-regex" || String.eqb token "-iregex" then let pattern := arg token in
    match compile_pattern native (String.eqb token "-iregex") (compile_bre native tt) pattern with
    | inl raw => Compiled (Regex (compile_regex native raw))
    | inr message => Compile_error ("invalid regular expression `" ++ pattern ++ "': " ++ message) end
- | "-regextype" => let syntax := arg token in Mutate (Set_regex
+ else if String.eqb token "-regextype" then let syntax := arg token in Mutate (Set_regex
    (negb (existsb (String.eqb syntax) ["posix-extended";"egrep";"posix-egrep";"awk";"posix-awk"]))) (Compiled (Constant true))
- | "-type" | "-xtype" => let spec := arg token in
+ else if String.eqb token "-type" || String.eqb token "-xtype" then let spec := arg token in
    let kinds := map_tail (fun text => if String.eqb text "" then ascii_of_nat 32 else argument_first numbers text)
     (compile_split native (ascii_of_nat 44) spec) in Compiled (Kind (String.eqb token "-xtype") kinds)
- | "-size" => match size_units numbers (arg token) with
+ else if String.eqb token "-size" then match size_units numbers (arg token) with
    | inl (cmp,count,unit) => Compiled (Size cmp count unit) | inr message => Compile_error message end
- | "-empty" => Compiled Empty
- | "-newer" | "-anewer" | "-cnewer" => let path := arg token in match compile_lookup native path with
+ else if String.eqb token "-empty" then Compiled Empty
+ else if String.eqb token "-newer" || String.eqb token "-anewer" || String.eqb token "-cnewer" then let path := arg token in match compile_lookup native path with
    | Some node => Compiled (Newer (compile_reference_time native node))
    | None => Compile_error ("`" ++ path ++ "': No such file or directory") end
- | "-mtime" | "-atime" | "-ctime" => numeric (fun cmp count => Age cmp count true)
- | "-mmin" | "-amin" | "-cmin" => numeric (fun cmp count => Age cmp count false)
- | "-perm" => permission_compilation (permission_start numbers (arg token))
- | "-executable" => Compiled Executable
- | "-readable" | "-writable" => Compiled (Constant true)
- | "-user" | "-group" => Consume_argument token (Compiled (Constant true))
- | "-uid" | "-gid" => Compiled (Identity_value (arg token))
- | "-nouser" | "-nogroup" => Compiled (Constant false)
- | "-links" => numeric Links | "-inum" => numeric Inode
- | "-samefile" => let path := arg token in match compile_lookup native path with
+ else if String.eqb token "-mtime" || String.eqb token "-atime" || String.eqb token "-ctime" then numeric (fun cmp count => Age cmp count true)
+ else if String.eqb token "-mmin" || String.eqb token "-amin" || String.eqb token "-cmin" then numeric (fun cmp count => Age cmp count false)
+ else if String.eqb token "-perm" then permission_compilation (permission_start numbers (arg token))
+ else if String.eqb token "-executable" then Compiled Executable
+ else if String.eqb token "-readable" || String.eqb token "-writable" then Compiled (Constant true)
+ else if String.eqb token "-user" || String.eqb token "-group" then Consume_argument token (Compiled (Constant true))
+ else if String.eqb token "-uid" || String.eqb token "-gid" then Compiled (Identity_value (arg token))
+ else if String.eqb token "-nouser" || String.eqb token "-nogroup" then Compiled (Constant false)
+ else if String.eqb token "-links" then numeric Links
+ else if String.eqb token "-inum" then numeric Inode
+ else if String.eqb token "-samefile" then let path := arg token in match compile_lookup native path with
    | Some node => Compiled (Same_file node)
    | None => Compile_error ("`" ++ path ++ "': No such file or directory") end
- | "-true" => Compiled (Constant true) | "-false" => Compiled (Constant false)
- | "-maxdepth" => match argument_int numbers (arg token) with
+ else if String.eqb token "-true" then Compiled (Constant true)
+ else if String.eqb token "-false" then Compiled (Constant false)
+ else if String.eqb token "-maxdepth" then match argument_int numbers (arg token) with
    | Some value => Mutate (Set_maxdepth value) (Compiled (Constant true))
    | None => Compile_error "invalid argument to -maxdepth" end
- | "-mindepth" => match argument_int numbers (arg token) with
+ else if String.eqb token "-mindepth" then match argument_int numbers (arg token) with
    | Some value => Mutate (Set_mindepth value) (Compiled (Constant true))
    | None => Compile_error "invalid argument to -mindepth" end
- | "-depth" | "-d" => Mutate Set_depth (Compiled (Constant true))
- | "-follow" => Mutate Set_follow (Compiled (Constant true))
- | "-xdev" | "-mount" | "-noleaf" | "-ignore_readdir_race" | "-noignore_readdir_race" | "-nowarn" | "-warn" | "-daystart" => Compiled (Constant true)
- | _ => Unhandled end.
+ else if String.eqb token "-depth" || String.eqb token "-d" then Mutate Set_depth (Compiled (Constant true))
+ else if String.eqb token "-follow" then Mutate Set_follow (Compiled (Constant true))
+ else if String.eqb token "-xdev" || String.eqb token "-mount" || String.eqb token "-noleaf" || String.eqb token "-ignore_readdir_race" || String.eqb token "-noignore_readdir_race" || String.eqb token "-nowarn" || String.eqb token "-warn" || String.eqb token "-daystart" then Compiled (Constant true)
+ else Unhandled.
 Record predicate_intrinsics (E N R F : Type) := {
  predicate_display : E -> string;
  predicate_basename : string -> string;

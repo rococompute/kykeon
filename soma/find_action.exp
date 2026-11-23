@@ -27,3 +27,24 @@ Theorem failed_batch_marks_status : batch_result 1%uint63 = Fail_status.
 Proof. reflexivity. Qed.
 Theorem successful_batch_keeps_status : batch_result 0%uint63 = Keep_status.
 Proof. reflexivity. Qed.
+
+Lemma filter_acc_equivalent : forall A (predicate : A -> bool) values acc,
+ fold_left (fun acc value => if predicate value then value::acc else acc) values acc =
+ List.app (rev (List.filter predicate values)) acc.
+Proof.
+ intros A predicate values. induction values as [|value rest IH]; intro acc; cbn.
+ - reflexivity.
+ - destruct (predicate value); cbn; [rewrite IH, <- app_assoc; reflexivity|apply IH].
+Qed.
+Theorem tail_filter_equivalent : forall A (predicate : A -> bool) values,
+ filter_tail predicate values = List.filter predicate values.
+Proof.
+ intros A predicate values. unfold filter_tail, reverse.
+ rewrite filter_acc_equivalent, app_nil_r, <- rev_alt. apply rev_involutive.
+Qed.
+Theorem tail_append_equivalent : forall A (prefix suffix : list A),
+ append_tail prefix suffix = List.app prefix suffix.
+Proof.
+ intros A prefix suffix. unfold append_tail, reverse.
+ rewrite <- rev_alt, rev_append_rev, rev_involutive. reflexivity.
+Qed.
