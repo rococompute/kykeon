@@ -440,6 +440,18 @@ let parse_tokens toks =
   | Some (script, _) -> Some script
   | None -> None
 
+let command_name_native = {
+  Shell_command_envelope_adapter.contains=(fun name->String.contains name '/');
+  cwd=(fun (io:io)->io.state.State.state_cwd);lookup=(fun cwd name->Vfs.lookup ~cwd name);
+  builtin=(fun node->match node.kind with Builtin name->Some name|_->None);basename=Filename.basename;
+}
+let command_context_native = {
+  Shell_command_envelope.piped=(fun (io:io)->io.piped);error=(fun (out:out)->out.e);output=(fun (out:out)->out.o);
+  environment=(fun (io:io)->io.state.State.state_env);directory=(fun (io:io)->io.state.State.state_cwd);
+  make=(fun cwd env out err stdin piped run->{Cmd.cwd;env;out;err;stdin;piped;run});
+  pair=(fun o e->{o;e});bound_error=(fun (_,out)->out.e);owner=fst;
+}
+
 (* Native scalar and literal representations for the checked command policy. *)
 let clock_texts () = {
   Shell_clock.sysname="Linux";nodename="mirage";release="6.8.0-mirage";version="#1 SMP";machine="aarch64";operating="GNU/Linux";
@@ -463,15 +475,13 @@ let lines_text_effects = {
 
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
-  let ctx () = { Cmd.cwd = io.state.State.state_cwd; env = io.state.State.state_env; out = out.o; err = out.e; stdin; piped = io.piped;
-                 run = (fun argv ~stdin ~out:o -> command io argv ~stdin { o; e = out.e }) } in
+  let ctx () = Shell_command_envelope_adapter.context command_context_native
+    (fun io argv stdin out->command io argv ~stdin out)io stdin out in
   let path_lookup name = Shell_scope_adapter.path_lookup (scope_path_effects io) name
   in
-  match argv with
-  | [] -> Lwt.return 0
-  | name :: args -> (
-      let name = if String.contains name '/' && Vfs.lookup ~cwd:io.state.State.state_cwd name <> None then Filename.basename name else if String.contains name '/' then name else name in
-      let name = match Vfs.lookup ~cwd:io.state.State.state_cwd name with Some { kind = Builtin b; _ } when String.contains name '/' -> b | _ -> Filename.basename name in
+  match Shell_command_envelope_adapter.enter command_name_native io argv with
+  | Shell_command_envelope.Empty -> Lwt.return 0
+  | Shell_command_envelope.Selected(name,args) -> (
       match Command.classify (fun () -> path_lookup "jj" <> None) name args with
       | Command.Builtin_true -> Lwt.return 0
       | Command.Builtin_false -> Lwt.return 1

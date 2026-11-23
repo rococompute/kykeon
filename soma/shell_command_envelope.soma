@@ -1,0 +1,46 @@
+(** The public command envelope. Lookup order, repeated tests and borrowed
+    strings/lists are observable. The command table remains its checked API. *)
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Inductive entry:=Empty|Selected(name:string)(args:list string).
+Inductive name_action(I N:Type):=
+|Name_done(result:entry)
+|Name_contains(name:string)(next:bool->name_action I N)
+|Name_cwd(io:I)(next:string->name_action I N)
+|Name_lookup(cwd name:string)(next:option N->name_action I N)
+|Name_builtin(node:N)(next:option string->name_action I N)
+|Name_basename(name:string)(next:string->name_action I N).
+Arguments Name_done{I N}result. Arguments Name_contains{I N}name next.
+Arguments Name_cwd{I N}io next. Arguments Name_lookup{I N}cwd name next.
+Arguments Name_builtin{I N}node next. Arguments Name_basename{I N}name next.
+Definition identity_after_second_contains{I N}name(next:string->name_action I N):=
+ Name_contains name(fun _=>next name).
+Definition first_name{I N}(io:I)name(next:string->name_action I N):=
+ Name_contains name(fun slash=>if slash then
+  Name_cwd io(fun directory=>Name_lookup directory name(fun found=>match found with
+  |Some _=>Name_basename name next|None=>identity_after_second_contains name next end))
+ else identity_after_second_contains name next).
+Definition second_name{I N}(io:I)name(next:string->name_action I N):=
+ Name_cwd io(fun directory=>Name_lookup directory name(fun found=>match found with
+ |Some node=>Name_builtin node(fun value=>match value with
+  |Some text=>Name_contains name(fun slash=>if slash then next text else Name_basename name next)
+  |None=>Name_basename name next end)
+ |None=>Name_basename name next end)).
+Definition enter{I N}(io:I)argv:name_action I N:=match argv with
+ |[]=>Name_done Empty|name::args=>first_name io name(fun first=>second_name io first(fun selected=>Name_done(Selected selected args)))end.
+Record contexts(I O W U R C D:Type):={
+ piped:I->bool;error:O->W;output:O->W;environment:I->list(string*string);directory:I->string;
+ make:string->list(string*string)->W->W->U->bool->R->C;pair:W->W->O;bound_error:D->W;owner:D->I
+}.
+Arguments piped{I O W U R C D}_. Arguments error{I O W U R C D}_. Arguments output{I O W U R C D}_.
+Arguments environment{I O W U R C D}_. Arguments directory{I O W U R C D}_.
+Arguments make{I O W U R C D}_. Arguments pair{I O W U R C D}_.
+Arguments bound_error{I O W U R C D}_. Arguments owner{I O W U R C D}_.
+Definition context{I O W U R C D}(native:contexts I O W U R C D)io out input run:=
+ let pipe:=piped native io in let err:=error native out in let stdout:=output native out in
+ let env:=environment native io in let path:=directory native io in
+ make native path env stdout err input pipe run.
+Definition delegate{I O W U R C D A}(native:contexts I O W U R C D)(call:I->list string->U->O->A)binding argv input writer:=
+ let err:=bound_error native binding in let nested:=pair native writer err in
+ let io:=owner native binding in call io argv input nested.
+Definition main:=(enter,context,delegate).

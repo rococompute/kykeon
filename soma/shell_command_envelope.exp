@@ -1,0 +1,49 @@
+Theorem empty_entry_has_no_normalization:forall I N(io:I),@enter I N io[]=Name_done Empty.
+Proof. reflexivity. Qed.
+Theorem selected_entry_borrows_remaining_list:forall I N(io:I)name args,
+ @enter I N io(name::args)=first_name io name(fun first=>second_name io first(fun selected=>Name_done(Selected selected args))).
+Proof. reflexivity. Qed.
+Theorem repeated_contains_is_an_explicit_request:forall I N name(next:string->name_action I N),
+ identity_after_second_contains name next=Name_contains name(fun _=>next name).
+Proof. reflexivity. Qed.
+Theorem first_pass_starts_with_contains:forall I N(io:I)name(next:string->name_action I N),
+ exists step,first_name io name next=Name_contains name step.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem second_pass_always_reads_fresh_cwd:forall I N(io:I)name(next:string->name_action I N),
+ exists step,second_name io name next=Name_cwd io step.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem first_plain_branch_repeats_contains:forall I N(io:I)name(next:string->name_action I N),
+ (match first_name io name next with Name_contains _ step=>step false|other=>other end)=identity_after_second_contains name next.
+Proof. reflexivity. Qed.
+Theorem first_slash_branch_reads_cwd:forall I N(io:I)name(next:string->name_action I N),
+ (match first_name io name next with Name_contains _ step=>step true|other=>other end)=
+ Name_cwd io(fun directory=>Name_lookup directory name(fun found=>match found with Some _=>Name_basename name next|None=>identity_after_second_contains name next end)).
+Proof. reflexivity. Qed.
+Theorem context_reads_piped_before_fields:forall I O W U R C D(native:contexts I O W U R C D)io out input run,
+ context native io out input run=let pipe:=piped native io in let err:=error native out in
+ let stdout:=output native out in let env:=environment native io in let path:=directory native io in
+ make native path env stdout err input pipe run.
+Proof. reflexivity. Qed.
+Theorem nested_delegate_projects_error_before_owner:forall I O W U R C D A(native:contexts I O W U R C D)(call:I->list string->U->O->A)binding argv input writer,
+ delegate native call binding argv input writer=let err:=bound_error native binding in
+ let nested:=pair native writer err in let io:=owner native binding in call io argv input nested.
+Proof. reflexivity. Qed.
+Theorem successful_first_lookup_basename_precedes_second_pass:forall I N(io:I)name directory(node:N)(next:string->name_action I N),
+ (match first_name io name next with Name_contains _ c=>match c true with
+ |Name_cwd _ d=>match d directory with Name_lookup _ _ k=>k(Some node)|other=>other end
+ |other=>other end|other=>other end)=Name_basename name next.
+Proof. reflexivity. Qed.
+Theorem missing_first_lookup_still_repeats_contains:forall I N(io:I)name directory(next:string->name_action I N),
+ (match first_name io name next with Name_contains _ c=>match c true with
+ |Name_cwd _ d=>match d directory with Name_lookup _ _ k=>k None|other=>other end
+ |other=>other end|other=>other end)=identity_after_second_contains name next.
+Proof. reflexivity. Qed.
+Theorem second_missing_lookup_goes_directly_to_basename:forall I N(io:I)name directory(next:string->name_action I N),
+ (match second_name io name next with Name_cwd _ d=>match d directory with
+ |Name_lookup _ _ k=>k None|other=>other end|other=>other end)=Name_basename name next.
+Proof. reflexivity. Qed.
+Theorem second_builtin_target_is_borrowed_after_guard:forall I N(io:I)name directory(node:N)target(next:string->name_action I N),
+ (match second_name io name next with Name_cwd _ d=>match d directory with
+ |Name_lookup _ _ k=>match k(Some node)with Name_builtin _ b=>match b(Some target)with
+ |Name_contains _ c=>c true|other=>other end|other=>other end|other=>other end|other=>other end)=next target.
+Proof. reflexivity. Qed.
