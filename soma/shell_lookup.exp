@@ -1,0 +1,47 @@
+Theorem type_filter_precedes_flags:forall F args,@start_type F args=Filter args(fun files=>Fold(type_plan args)files).
+Proof. reflexivity. Qed.
+Theorem which_filter_precedes_flags:forall F command args,@start_which F command args=Filter args(fun files=>Fold(which_plan command args)files).
+Proof. reflexivity. Qed.
+Theorem empty_type_flags: type_plan[]=Type_plan false false.
+Proof. reflexivity. Qed.
+Theorem type_path_flags_both_spellings: type_plan["-p"]=Type_plan false true /\ type_plan["-P"]=Type_plan false true.
+Proof. split;reflexivity. Qed.
+Theorem empty_operand_never_reads_byte:forall byte,keep byte ""=false.
+Proof. reflexivity. Qed.
+Theorem type_queries_functions_even_with_path_flag:forall F name status,
+ exists next,@type_file F false true name status=Functions next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem ordinary_which_skips_function_and_builtin_queries:forall F name status,
+ @which_file F "which"false name status=Lookup name(which_result false name status).
+Proof. reflexivity. Qed.
+Theorem command_mode_reads_functions_before_builtins:forall F name status,
+ exists next,@which_file F "command"false name status=Functions next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem type_missing_is_sticky_failure:forall F name status,
+ @type_result F false false name status None=Output true("sh: type: "++name++(": not found"++bytes[10]))one.
+Proof. reflexivity. Qed.
+Theorem terse_missing_is_silent_failure:forall F paths name status,@type_result F true paths name status None=Silent one.
+Proof. reflexivity. Qed.
+Theorem which_missing_keeps_direct_return:forall F verbose name status,@which_result F verbose name status None=Done one.
+Proof. reflexivity. Qed.
+Section Replies.
+Context{F:Type}.
+Definition reply_functions(action:@action F)functions:=match action with Functions next=>next functions|_=>action end.
+Definition reply_membership(action:@action F)found:=match action with Has_function _ _ next=>next found|_=>action end.
+Definition reply_builtin(action:@action F)found:=match action with Builtin _ next=>next found|_=>action end.
+Theorem path_type_still_checks_builtin_after_function:forall functions name status,
+ reply_membership(reply_functions(type_file false true name status)functions)true=
+ Builtin name(fun found=>if found&&negb true then Output false(name++(" is a shell builtin"++bytes[10]))status else Lookup name(type_result false true name status)).
+Proof. reflexivity. Qed.
+Theorem command_function_shortcircuits_builtin:forall functions name status,
+ reply_membership(reply_functions(which_file "command"false name status)functions)true=which_known false name status.
+Proof. reflexivity. Qed.
+Theorem type_function_success_keeps_previous_status:forall functions name status,
+ reply_membership(reply_functions(type_file false false name status)functions)true=Output false(name++(" is a function"++bytes[10]))status.
+Proof. reflexivity. Qed.
+Theorem terse_path_type_renders_file_label:forall name status path,
+ @type_result F true true name status(Some path)=Output false("file"++bytes[10])status.
+Proof. reflexivity. Qed.
+Theorem path_type_missing_is_silent:forall name status,@type_result F false true name status None=Silent one.
+Proof. reflexivity. Qed.
+End Replies.

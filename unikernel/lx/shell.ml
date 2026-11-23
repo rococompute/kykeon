@@ -610,29 +610,20 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             entries=Vfs.entries;find=Hashtbl.find_opt;remove=Hashtbl.remove;add=Vfs.add;
             copy=copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=(fun text -> out.e text);
           } in Shell_transfer_adapter.run effects name args
-      | Command.Builtin_type ->
-          let names = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
-          let tflag = List.mem "-t" args and pflag = List.mem "-p" args || List.mem "-P" args in
-          Lwt_list.fold_left_s
-            (fun rc n ->
-              if List.mem_assoc n io.state.State.state_funcs && not pflag then out.o (if tflag then "function\n" else n ^ " is a function\n") >|= fun () -> rc
-              else if List.mem n shell_builtins && not pflag then out.o (if tflag then "builtin\n" else n ^ " is a shell builtin\n") >|= fun () -> rc
-              else match path_lookup n with
-                | Some p -> out.o (if tflag then "file\n" else if pflag then p ^ "\n" else n ^ " is " ^ p ^ "\n") >|= fun () -> rc
-                | None -> (if tflag || pflag then Lwt.return_unit else out.e ("sh: type: " ^ n ^ ": not found\n")) >|= fun () -> 1)
-            0 names
+      | Command.Builtin_type -> Shell_lookup_adapter.type_command {
+            Shell_lookup_adapter.byte=(fun value->value.[0]);filter=List.filter;
+            functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
+            builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
+            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
+          } args
       | Command.Builtin_command_args -> command io args ~stdin out
       | Command.Builtin_command_path -> command io (List.tl args) ~stdin out
-      | Command.Builtin_which ->
-          let names = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
-          let verbose = List.mem "-V" args in
-          Lwt_list.fold_left_s
-            (fun rc n ->
-              if name = "command" && (List.mem_assoc n io.state.State.state_funcs || List.mem n shell_builtins) then out.o (if verbose then n ^ " is a shell builtin\n" else n ^ "\n") >|= fun () -> rc
-              else match path_lookup n with
-                | Some p -> out.o ((if verbose then n ^ " is " ^ p else p) ^ "\n") >|= fun () -> rc
-                | None -> Lwt.return 1)
-            0 names
+      | Command.Builtin_which -> Shell_lookup_adapter.which_command {
+            Shell_lookup_adapter.byte=(fun value->value.[0]);filter=List.filter;
+            functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
+            builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
+            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
+          } name args
       | Command.Builtin_env -> (
           let rec go ign unsets assigns = function
             | ("-i" | "-" | "--ignore-environment") :: r -> go true unsets assigns r

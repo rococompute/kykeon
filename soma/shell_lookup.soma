@@ -1,0 +1,44 @@
+(** type/which command policy. Mutable function tables and output records are
+    opaque; reads stay at each legacy call site and native folds are unbounded. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition keep(byte:string->ascii)text:=if String.eqb text ""then false else negb(Ascii.eqb(byte text)"-"%char).
+Fixpoint flag name args:=match args with []=>false|value::remaining=>if String.eqb name value then true else flag name remaining end.
+Inductive plan:=Type_plan(terse path:bool)|Which_plan(command:string)(verbose:bool).
+Definition type_plan args:=let terse:=flag "-t"args in let paths:=flag "-p"args||flag "-P"args in Type_plan terse paths.
+Definition which_plan command args:=Which_plan command(flag "-V"args).
+Section Query.
+Context{F:Type}.
+Inductive action:=Done(status:PrimInt63.int)
+|Filter(args:list string)(next:list string->action)
+|Fold(state:plan)(files:list string)
+|Functions(next:F->action)
+|Has_function(name:string)(functions:F)(next:bool->action)
+|Builtin(name:string)(next:bool->action)
+|Lookup(name:string)(next:option string->action)
+|Output(error:bool)(text:string)(status:PrimInt63.int)
+|Silent(status:PrimInt63.int).
+Definition type_result (terse paths:bool) name status found:=match found with
+|Some path=>Output false(if terse then ("file"++bytes[10])else if paths then path++bytes[10]else name++" is "++path++bytes[10])status
+|None=>if terse||paths then Silent one else Output true("sh: type: "++name++(": not found"++bytes[10]))one end.
+Definition which_result (verbose:bool) name status found:=match found with
+|Some path=>Output false((if verbose then name++" is "++path else path)++bytes[10])status|None=>Done one end.
+Definition which_known (verbose:bool) name status:=Output false(if verbose then name++(" is a shell builtin"++bytes[10])else name++bytes[10])status.
+Definition type_file (terse paths:bool) name status:=Functions(fun functions=>Has_function name functions(fun found=>
+ if found&&negb paths then Output false(if terse then ("function"++bytes[10])else name++(" is a function"++bytes[10]))status else
+ Builtin name(fun found=>if found&&negb paths then Output false(if terse then ("builtin"++bytes[10])else name++(" is a shell builtin"++bytes[10]))status
+ else Lookup name(type_result terse paths name status)))).
+Definition which_file command (verbose:bool) name status:=if String.eqb command "command"then
+ Functions(fun functions=>Has_function name functions(fun found=>if found then which_known verbose name status else
+ Builtin name(fun found=>if found then which_known verbose name status else Lookup name(which_result verbose name status))))
+ else Lookup name(which_result verbose name status).
+Definition one_file state status name:=match state with Type_plan terse paths=>type_file terse paths name status
+ |Which_plan command verbose=>which_file command verbose name status end.
+Definition start_type args:=Filter args(fun files=>Fold(type_plan args)files).
+Definition start_which command args:=Filter args(fun files=>Fold(which_plan command args)files).
+End Query.
+Definition main:=(@start_type,@start_which,@one_file,keep,type_plan,which_plan).
