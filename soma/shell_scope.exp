@@ -25,3 +25,7 @@ Proof. intros;unfold print_entry;rewrite H;reflexivity. Qed.
 Theorem set_display_uses_borrowed_environment : forall native,
  set_start native []=Scope_display(fun environment=>variables native environment).
 Proof. reflexivity. Qed.
+
+Theorem terminal_environment_display_is_data_only : forall canonical arguments saved environment,
+ environment_ready canonical arguments [] saved environment=Scope_environment_display arguments environment.
+Proof. reflexivity. Qed.

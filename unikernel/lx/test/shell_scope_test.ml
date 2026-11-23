@@ -157,6 +157,31 @@ let callback_lifetime_check()=
    failwith"scope synchronous callback provider lifetime changed"end
  )[["set"],"quote";["export"],"unlines";["set";"--";"a"],"set arguments";["export";"A=value"],"assign builtin"];
  Printf.printf"PASS: synchronous set/export formatting/assignment provider and output-record lifetimes match raw native.\n"
+let[@inline never] environment_allocation_lifetime original=
+ T.reset();let marker=Bytes.create 2048 in let alive_input=weak marker and observed=ref[]in
+ let alive_io=ref(fun()->false)and alive_output=ref(fun()->false)in
+ let stdin()=ignore(Sys.opaque_identity marker);Lwt.return ""in
+ let environment=List.init 30000(fun n->string_of_int n,String.make 256 'v')in
+ Gc.full_major();let rendering=ref true in
+ let alarm=Gc.create_alarm(fun()->if !rendering then observed:=(alive_input(),(!alive_io)(),(!alive_output)())::!observed)in
+ let stdout _=rendering:=false;Lwt.return_unit and stderr _=Lwt.return_unit in
+ let promise=if original then
+  let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:environment~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let output={O.o=stdout;e=stderr}in alive_io:=weak io;alive_output:=weak output;O.command io["env"]~stdin output
+ else
+  let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:environment~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let output={N.o=stdout;e=stderr}in alive_io:=weak io;alive_output:=weak output;N.command io["env"]~stdin output in
+ Gc.delete_alarm alarm;ignore(Sys.opaque_identity promise);List.sort_uniq compare !observed
+let environment_allocation_lifetime_check()=
+ let settings=Gc.get()in
+ Fun.protect ~finally:(fun()->Gc.set settings)(fun()->
+  Gc.set{settings with minor_heap_size=4096;space_overhead=20};
+  for _=1 to 3 do
+   let before=environment_allocation_lifetime true and after=environment_allocation_lifetime false in
+   if not(List.mem(false,false,true)before)then failwith"raw env rendering GC alarm did not observe terminal provider release";
+   if before<>after then failwith"env rendering allocations retain state/input after the terminal decision"
+  done);
+ Printf.printf"PASS: 3 actual env rendering GC-alarm probes release input/IO and retain the output record at native allocation stages.\n"
 let canonical_alias_check()=
  let run original=
   T.reset();Hashtbl.clear(Vfs.entries Vfs.root);
@@ -203,7 +228,7 @@ let allocation_check()=
  if fresh>old*.1.25+.65536. then failwith"export formatting large-value allocation regression";
  Printf.printf "PASS: ignored 1MiB environment stays unformatted; required export allocation stays within native-sized bounds.\n"
 let ()=
- canonical_alias_check();lifetime_check();print_lifetime_check();callback_lifetime_check();allocation_check();
+ canonical_alias_check();lifetime_check();print_lifetime_check();callback_lifetime_check();environment_allocation_lifetime_check();allocation_check();
  List.iter inspect[
  ["export"];["export";"-p"];["export";"A=changed";"NEW=value"];["local";"A=value"];
  ["set"];["set";"--";"a";"b"];["set";"-eu"];["printenv"];["printenv";"A";"MISSING";"Z"];

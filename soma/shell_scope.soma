@@ -40,6 +40,7 @@ Definition environment_text canonical arguments environment:=String.concat""(map
 Inductive stream:=Scope_stdout|Scope_stderr.
 Inductive action:=Scope_done(status:PrimInt63.int)
  |Scope_display(render:list(string*string)->string)
+ |Scope_environment_display(arguments:list string)(environment:list(string*string))
  |Scope_output(which:stream)(text:string)(status:PrimInt63.int)
  |Scope_environment(next:list(string*string)->action)
  |Scope_locals_empty(next:bool->action)
@@ -68,8 +69,8 @@ Definition printenv_start native arguments:=let names:=reverse(fold_left(fun bef
  |_=>Scope_print_fold names end.
 Definition print_entry canonical name status:=Scope_environment(fun environment=>match assoc name environment with
  |None=>Scope_done 1%uint63|Some value=>Scope_output Scope_stdout(value++line_end canonical)status end).
-Definition environment_ready canonical original command saved environment:=match command with
- |[]=>Scope_output Scope_stdout(environment_text canonical original environment)0%uint63
+Definition environment_ready (canonical:canonical) original command saved environment:=match command with
+ |[]=>Scope_environment_display original environment
  |_=>Scope_put_environment environment(fun _=>Scope_environment_finally command saved)end.
 Definition options_done (original:list string)(ignore:bool)(unsets before command:list string):=
  let assignments:=reverse before in Scope_environment(fun saved=>if ignore then Scope_env_assign original command assignments saved[]
