@@ -2,9 +2,18 @@
 """Typecheck the actual production wait/futex bridges against host primitives."""
 from pathlib import Path
 import sys
+import re
 source = Path(sys.argv[1]).read_text()
 wait = source[source.index("let wait_effects ="):source.index("let apply_abi_writes")]
-futex = source[source.index("let futex_effects "):source.index("let syscall th nr")]
+# Later syscall helpers may be inserted before [syscall]; copy only this
+# top-level binding so its host fixture stays independent of their primitives.
+futex_start = source.index("let futex_effects ")
+following = re.search(r"\n(?=(?:let|module|type|exception|open)\b)", source[futex_start + 1:])
+if following is None:
+    raise RuntimeError("missing boundary after futex effects")
+futex = source[futex_start:futex_start + 1 + following.start()]
+assert "Kernel_wait_adapter.arg" in futex
+
 arm = next(line.split("->", 1)[1].strip() for line in source.splitlines()
            if line.startswith("  | Dispatch.Sys_futex ->"))
 prefix = """module O=Ocaml_kernel_wait_reference
