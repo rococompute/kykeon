@@ -1,0 +1,93 @@
+Theorem clone_reads_kind_first : forall N H B D K M source next,
+ match @clone_begin N H B D K M source next with Clone_view node _=>node|_=>source end=source.
+Proof. reflexivity. Qed.
+Theorem directory_reads_table_size_before_allocating : forall N H B D K M source next table,
+ match @clone_begin N H B D K M source next with Clone_view _ proceed=>
+ match proceed(Clone_directory table)with Clone_table_size actual _=>actual|_=>table end|_=>table end=table.
+Proof. reflexivity. Qed.
+Theorem memory_reads_mode_before_copying_bytes : forall N H B D K M source next data size,
+ match @clone_begin N H B D K M source next with Clone_view _ proceed=>
+ match proceed(Clone_memory data size)with Clone_mode actual _=>actual|_=>source end|_=>source end=source.
+Proof. reflexivity. Qed.
+Theorem copied_mtime_reads_live_source : forall N H B D K M source copied next,
+ @clone_finish N H B D K M source copied next=Clone_get_mtime source(fun time=>Clone_put_mtime copied time(next copied)).
+Proof. reflexivity. Qed.
+Theorem child_copy_precedes_insertion : forall N H B D K M table name child,
+ @clone_child N H B D K M table name child=Clone_start child(fun copied=>Clone_replace table name copied Clone_done).
+Proof. reflexivity. Qed.
+Theorem disk_handle_is_forwarded : forall N H B D K M source next disk,
+ match @clone_begin N H B D K M source next with Clone_view _ proceed=>
+ match proceed(Clone_disk disk)with Clone_mode _ read=>read 0%uint63|other=>other end|other=>other end=
+ Clone_make_disk disk 0%uint63(fun copied=>clone_finish source copied next).
+Proof. reflexivity. Qed.
+Theorem other_kind_handle_is_forwarded : forall N H B D K M source next kind,
+ match @clone_begin N H B D K M source next with Clone_view _ proceed=>
+ match proceed(Clone_other kind)with Clone_mode _ read=>read 0%uint63|other=>other end|other=>other end=
+ Clone_make_other kind 0%uint63(fun copied=>clone_finish source copied next).
+Proof. reflexivity. Qed.
+
+Theorem empty_sources_keep_status : forall N H M plan target directory status,
+ @sources_step N H M plan target directory [] status=Transfer_done status.
+Proof. reflexivity. Qed.
+Theorem source_loop_consumes_first : forall N H M plan target directory first remaining status,
+ @sources_step N H M plan target directory(first::remaining)status=
+ Transfer_source plan target directory first status(fun next=>Transfer_sources plan target directory remaining next).
+Proof. reflexivity. Qed.
+Theorem named_target_keeps_source_list : forall(target:string)(remaining:list string),
+ choose_target(Some target)remaining=(remaining,Some target).
+Proof. intros target remaining. unfold choose_target. destruct(reverse remaining); reflexivity. Qed.
+Theorem target_option_consumes_two : forall directory remaining reversed target,
+ strip_arguments("-t"::directory::remaining)reversed target=strip_arguments remaining reversed(Some directory).
+Proof. reflexivity. Qed.
+Theorem legacy_double_dash_is_discarded : forall remaining reversed target,
+ strip_arguments("--"::remaining)reversed target=strip_arguments remaining reversed target.
+Proof. reflexivity. Qed.
+Theorem single_source_is_not_many : forall(source:string), many_sources[source]=false.
+Proof. reflexivity. Qed.
+Theorem two_sources_are_many : forall(first second:string)(remaining:list string),many_sources(first::second::remaining)=true.
+Proof. reflexivity. Qed.
+Theorem file_cannot_overwrite_directory : can_overwrite Node_file Node_directory=false.
+Proof. reflexivity. Qed.
+Theorem other_kind_can_overwrite_directory : can_overwrite Node_other Node_directory=true.
+Proof. reflexivity. Qed.
+Theorem move_removes_before_adding : forall N H M recursive noclobber preserve flat source node directory name status next,
+ match @install_node N H M(Transfer_plan"mv"recursive noclobber preserve flat)source node directory name status next with Transfer_parent path _=>path|_=>""end=source.
+Proof. reflexivity. Qed.
+Theorem preserve_skips_timestamp_override : forall N H M recursive noclobber flat source node directory name status next copied,
+ match @install_node N H M(Transfer_plan"cp"recursive noclobber true flat)source node directory name status next with Transfer_copy _ proceed=>proceed copied|other=>other end=
+ Transfer_add directory name copied(next status).
+Proof. reflexivity. Qed.
+Theorem ordinary_copy_reads_clock_after_copy : forall N H M recursive noclobber flat source node directory name status next copied,
+ match @install_node N H M(Transfer_plan"cp"recursive noclobber false flat)source node directory name status next with Transfer_copy _ proceed=>proceed copied|other=>other end=
+ Transfer_now(fun now=>Transfer_mtime copied now(Transfer_add directory name copied(next status))).
+Proof. reflexivity. Qed.
+Theorem directory_copy_requires_recursive : forall N H M noclobber preserve flat source node source_absolute directory name target target_absolute status next,
+ @node_step N H M(Transfer_plan"cp"false noclobber preserve flat)source node source_absolute directory name target target_absolute status next Node_directory=
+ Transfer_report("cp: -r not specified; omitting directory '"++source++"'"++bytes[10])one.
+Proof. reflexivity. Qed.
+Theorem no_clobber_queries_before_parent : forall N H M name recursive preserve flat source target status next node absolute,
+ match @resolve_step N H M(Transfer_plan name recursive true preserve flat)source target status next with Transfer_resolve _ _ proceed=>proceed(Some(node,absolute))|other=>other end=
+ Transfer_lookup target(fun existing=>match existing with Some _=>next status|None=>parent_step(Transfer_plan name recursive true preserve flat)source node absolute target status next end).
+Proof. reflexivity. Qed.
+Theorem source_resolution_follows_only_cp : forall N H M plan destination source status,
+ match @source_start N H M plan destination false source status with Transfer_resolve follow _ _=>follow|_=>false end=String.eqb(plan_name plan)"cp".
+Proof. reflexivity. Qed.
+
+From Stdlib Require Import Lia.
+Lemma reverse_length : forall V(values:list V),List.length(reverse values)=List.length values.
+Proof. intros V values. unfold reverse. rewrite <- rev_alt. apply length_rev. Qed.
+Theorem target_strip_does_not_grow_arguments : forall remaining reversed target,
+ List.length(fst(strip_arguments remaining reversed target))<=List.length reversed+List.length remaining.
+Proof.
+ fix IH 1. intros remaining reversed target. destruct remaining as [|first tail].
+ - cbn [strip_arguments fst List.length]. rewrite reverse_length. lia.
+ - unfold strip_arguments at 1. destruct(String.eqb first "-t" || String.eqb first "--target-directory").
+   + destruct tail as [|directory rest].
+     * cbn [strip_arguments fst List.length]. rewrite reverse_length. cbn. lia.
+     * specialize(IH rest reversed(Some directory)). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
+   + destruct(String.prefix "--target-directory="first).
+     * specialize(IH tail reversed(Some(String.substring 19(String.length first-19)first))). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
+     * destruct(String.prefix "--"first).
+       -- specialize(IH tail reversed target). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
+       -- specialize(IH tail(first::reversed)target). cbn [List.length] in IH|-*. eapply Nat.le_trans; [exact IH|lia].
+Qed.

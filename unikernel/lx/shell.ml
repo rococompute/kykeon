@@ -333,16 +333,20 @@ let apply_mode spec (n : Vfs.node) =
             true)
         (String.split_on_char ',' spec)
 
-let rec copy_node (n : Vfs.node) =
-  let c =
-    match n.kind with
-    | Dir h -> let h' = Hashtbl.create (Hashtbl.length h) in Hashtbl.iter (fun k v -> Hashtbl.replace h' k (copy_node v)) h; Vfs.mk (Dir h') n.mode
-    | File { data = Vfs.Mem { b; size } } -> Vfs.mk (File { data = Vfs.Mem { b = Bytes.sub b 0 size; size } }) n.mode
-    | File { data = Vfs.Disk d } -> Vfs.mk (File { data = Vfs.Disk d }) n.mode
-    | k -> Vfs.mk k n.mode
-  in
-  c.mtime <- n.mtime;
-  c
+let copy_effects = {
+  Shell_transfer_adapter.view=(fun (node:Vfs.node) -> match node.kind with
+    | Dir table -> Shell_transfer.Clone_directory table
+    | File {data=Vfs.Mem{b;size}} -> Shell_transfer.Clone_memory(b,size)
+    | File {data=(Vfs.Disk _ as data)} -> Shell_transfer.Clone_disk data
+    | kind -> Shell_transfer.Clone_other kind);
+  table_size=Hashtbl.length;create_table=Hashtbl.create;iter=Hashtbl.iter;replace=Hashtbl.replace;
+  mode=(fun (node:Vfs.node) -> node.mode);subbytes=(fun bytes size -> Bytes.sub bytes 0 size);
+  make_directory=(fun table mode -> Vfs.mk (Dir table) mode);
+  make_memory=(fun bytes size mode -> Vfs.mk (File{data=Vfs.Mem{b=bytes;size}}) mode);
+  make_disk=(fun data mode -> Vfs.mk (File{data}) mode);make_other=Vfs.mk;
+  get_mtime=(fun (node:Vfs.node) -> node.mtime);put_mtime=(fun (node:Vfs.node) value -> node.mtime<-value);
+}
+let copy_node node = Shell_transfer_adapter.copy copy_effects node
 
 (* canonical path: [missing] components allowed at the end (0: none, 1: the last, max_int: any) *)
 let canonical io ~missing p =
@@ -752,56 +756,16 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           (match files with [] -> stdin () >|= fun s -> Ok s | f :: _ -> read_path io f) >>= function
           | Ok s -> out.o (String.concat "" (List.mapi (fun i l -> Printf.sprintf "%6d\t%s\n" (i + 1) l) (lines s))) >|= fun () -> 0
           | Error e -> fail ("nl: " ^ e ^ "\n"))
-      | Command.Builtin_cp -> (
-          let rec strip acc target = function
-            | ("-t" | "--target-directory") :: d :: r -> strip acc (Some d) r
-            | a :: r when starts_with "--target-directory=" a -> strip acc (Some (drop 19 a)) r
-            | a :: r when starts_with "--" a -> strip acc target r
-            | a :: r -> strip (a :: acc) target r
-            | [] -> (List.rev acc, target)
-          in
-          let args, target = strip [] None args in
-          let fl, rest = opt_flags args in
-          let recursive = has fl 'r' || has fl 'R' || has fl 'a' in
-          let no_clobber = has fl 'n' in
-          let srcs, dst = match (target, List.rev rest) with Some t, _ -> (rest, Some t) | None, d :: s when s <> [] -> (List.rev s, Some d) | _ -> (rest, None) in
-          match dst with
-          | None -> fail (name ^ ": missing " ^ (if rest = [] then "file operand" else "destination file operand after '" ^ List.hd rest ^ "'") ^ "\n")
-          | Some dst ->
-              let dst_is_dir = (match Vfs.lookup ~cwd:io.state.State.state_cwd dst with Some { kind = Dir _; _ } -> true | _ -> false) && not (has fl 'T') in
-              if List.length srcs > 1 && not dst_is_dir then fail (name ^ ": target '" ^ dst ^ "' is not a directory\n")
-              else
-                Lwt_list.fold_left_s
-                  (fun rc src ->
-                    let target = if dst_is_dir then Cmd.join dst (Filename.basename (if Cmd.ends_with "/" src && String.length src > 1 then String.sub src 0 (String.length src - 1) else src)) else dst in
-                    match Vfs.resolve ~follow:(name = "cp") ~cwd:io.state.State.state_cwd src with
-                    | exception Vfs.Err _ -> out.e (Printf.sprintf "%s: cannot stat '%s': No such file or directory\n" name src) >|= fun () -> 1
-                    | node, src_abs ->
-                        if no_clobber && Vfs.lookup ~cwd:io.state.State.state_cwd target <> None then Lwt.return rc
-                        else (
-                          match Vfs.parent ~cwd:io.state.State.state_cwd target with
-                          | exception Vfs.Err _ -> out.e (Printf.sprintf "%s: cannot create '%s': No such file or directory\n" name target) >|= fun () -> 1
-                          | tdir, tname -> (
-                              let target_abs = abs io target in
-                              match node.kind with
-                              | Dir _ when name = "cp" && not recursive -> out.e (Printf.sprintf "cp: -r not specified; omitting directory '%s'\n" src) >|= fun () -> 1
-                              | Dir _ when starts_with (src_abs ^ "/") (target_abs ^ "/") -> out.e (Printf.sprintf "%s: cannot %s a directory, '%s', into itself, '%s'\n" name (if name = "cp" then "copy" else "move") src target) >|= fun () -> 1
-                              | _ ->
-                                  (match (Hashtbl.find_opt (Vfs.entries tdir) tname, node.kind) with
-                                  | Some { kind = Dir _; _ }, File _ -> Error "cannot overwrite directory"
-                                  | _ -> Ok ())
-                                  |> function
-                                  | Error m -> out.e (Printf.sprintf "%s: %s '%s' with non-directory\n" name m target) >|= fun () -> 1
-                                  | Ok () ->
-                                      if name = "mv" then (
-                                        (match Vfs.parent ~cwd:io.state.State.state_cwd src with d, nm -> Hashtbl.remove (Vfs.entries d) nm | exception Vfs.Err _ -> ());
-                                        Vfs.add tdir tname node)
-                                      else (
-                                        let c = copy_node node in
-                                        if not (has fl 'p' || has fl 'a') then c.mtime <- !Vfs.now ();
-                                        Vfs.add tdir tname c);
-                                      Lwt.return rc)))
-                  0 srcs)
+      | Command.Builtin_cp ->
+          let effects = {
+            Shell_transfer_adapter.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
+            kind=(fun (node:Vfs.node) -> match node.kind with Dir _ -> Shell_transfer.Node_directory | File _ -> Shell_transfer.Node_file | _ -> Shell_transfer.Node_other);
+            resolve=(fun ~follow path -> Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path);
+            parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+            absolute=(abs io);basename=Filename.basename;join=Cmd.join;
+            entries=Vfs.entries;find=Hashtbl.find_opt;remove=Hashtbl.remove;add=Vfs.add;
+            copy=copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=out.e;
+          } in Shell_transfer_adapter.run effects name args
       | Command.Builtin_type ->
           let names = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
           let tflag = List.mem "-t" args and pflag = List.mem "-p" args || List.mem "-P" args in

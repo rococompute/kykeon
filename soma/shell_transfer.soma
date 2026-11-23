@@ -1,0 +1,146 @@
+(** Copy/move policy over opaque nodes, directories and byte storage. Native
+    iteration retains live Hashtbl order; every child copy decision is here. *)
+Import shell_words shell_output.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive clone_view(H B D K:Type):=
+|Clone_directory(table:H)|Clone_memory(data:B)(size:PrimInt63.int)|Clone_disk(data:D)|Clone_other(kind:K).
+Arguments Clone_directory{H B D K}table. Arguments Clone_memory{H B D K}data size.
+Arguments Clone_disk{H B D K}data. Arguments Clone_other{H B D K}kind.
+Inductive clone_action(N H B D K M:Type):=
+|Clone_return(node:N)
+|Clone_done
+|Clone_start(node:N)(next:N->clone_action N H B D K M)
+|Clone_view(node:N)(next:clone_view H B D K->clone_action N H B D K M)
+|Clone_table_size(table:H)(next:PrimInt63.int->clone_action N H B D K M)
+|Clone_create_table(size:PrimInt63.int)(next:H->clone_action N H B D K M)
+|Clone_iter(table:H)(each:string->N->clone_action N H B D K M)(next:clone_action N H B D K M)
+|Clone_replace(table:H)(name:string)(node:N)(next:clone_action N H B D K M)
+|Clone_mode(node:N)(next:PrimInt63.int->clone_action N H B D K M)
+|Clone_subbytes(data:B)(size:PrimInt63.int)(next:B->clone_action N H B D K M)
+|Clone_make_directory(table:H)(mode:PrimInt63.int)(next:N->clone_action N H B D K M)
+|Clone_make_memory(data:B)(size mode:PrimInt63.int)(next:N->clone_action N H B D K M)
+|Clone_make_disk(data:D)(mode:PrimInt63.int)(next:N->clone_action N H B D K M)
+|Clone_make_other(kind:K)(mode:PrimInt63.int)(next:N->clone_action N H B D K M)
+|Clone_get_mtime(node:N)(next:M->clone_action N H B D K M)
+|Clone_put_mtime(node:N)(value:M)(next:clone_action N H B D K M).
+Arguments Clone_return{N H B D K M}node. Arguments Clone_done{N H B D K M}.
+Arguments Clone_start{N H B D K M}node next. Arguments Clone_view{N H B D K M}node next.
+Arguments Clone_table_size{N H B D K M}table next. Arguments Clone_create_table{N H B D K M}size next.
+Arguments Clone_iter{N H B D K M}table each next. Arguments Clone_replace{N H B D K M}table name node next.
+Arguments Clone_mode{N H B D K M}node next. Arguments Clone_subbytes{N H B D K M}data size next.
+Arguments Clone_make_directory{N H B D K M}table mode next. Arguments Clone_make_memory{N H B D K M}data size mode next.
+Arguments Clone_make_disk{N H B D K M}data mode next. Arguments Clone_make_other{N H B D K M}kind mode next.
+Arguments Clone_get_mtime{N H B D K M}node next. Arguments Clone_put_mtime{N H B D K M}node value next.
+Definition clone_finish{N H B D K M}source copied next:clone_action N H B D K M:=
+ Clone_get_mtime source(fun time=>Clone_put_mtime copied time(next copied)).
+Definition clone_child{N H B D K M}target name child:clone_action N H B D K M:=
+ Clone_start child(fun copied=>Clone_replace target name copied Clone_done).
+Definition clone_begin{N H B D K M}source next:clone_action N H B D K M:=
+ Clone_view source(fun view=>match view with
+ |Clone_directory table=>Clone_table_size table(fun size=>Clone_create_table size(fun target=>
+  Clone_iter table(clone_child target)(Clone_mode source(fun mode=>Clone_make_directory target mode(fun copied=>clone_finish source copied next)))))
+ |Clone_memory data size=>Clone_mode source(fun mode=>Clone_subbytes data size(fun data=>
+  Clone_make_memory data size mode(fun copied=>clone_finish source copied next)))
+ |Clone_disk data=>Clone_mode source(fun mode=>Clone_make_disk data mode(fun copied=>clone_finish source copied next))
+ |Clone_other kind=>Clone_mode source(fun mode=>Clone_make_other kind mode(fun copied=>clone_finish source copied next))end).
+
+
+Definition zero:=0%uint63.
+Definition one:=1%uint63.
+Definition has flags c:=existsb(Ascii.eqb c)flags.
+Record transfer_plan:=Transfer_plan{plan_name:string;plan_recursive:bool;plan_no_clobber:bool;plan_preserve:bool;plan_flat:bool}.
+Fixpoint strip_arguments remaining reversed target:=match remaining with
+|[]=> (reverse reversed,target)
+|first::tail=>if String.eqb first"-t"||String.eqb first"--target-directory"then match tail with
+ |directory::rest=>strip_arguments rest reversed(Some directory)
+ |[]=>strip_arguments tail(first::reversed)target end
+ else if String.prefix"--target-directory="first then strip_arguments tail reversed(Some(String.substring 19(String.length first-19)first))
+ else if String.prefix"--"first then strip_arguments tail reversed target
+ else strip_arguments tail(first::reversed)target end.
+Definition choose_target target rest:=let reversed:=reverse rest in match target,reversed with
+|Some target,_=>(rest,Some target)
+|None,destination::source::remaining=>(reverse(source::remaining),Some destination)
+|_,_=>(rest,None)end.
+Inductive node_class:=Node_directory|Node_file|Node_other.
+Inductive transfer_action(N H M:Type):=
+|Transfer_done(status:PrimInt63.int)
+|Transfer_report(message:string)(status:PrimInt63.int)
+|Transfer_lookup(path:string)(next:option N->transfer_action N H M)
+|Transfer_kind(node:N)(next:node_class->transfer_action N H M)
+|Transfer_resolve(follow:bool)(path:string)(next:option(N*string)->transfer_action N H M)
+|Transfer_parent(path:string)(next:option(N*string)->transfer_action N H M)
+|Transfer_absolute(path:string)(next:string->transfer_action N H M)
+|Transfer_basename(path:string)(next:string->transfer_action N H M)
+|Transfer_join(directory name:string)(next:string->transfer_action N H M)
+|Transfer_entries(directory:N)(next:H->transfer_action N H M)
+|Transfer_find(table:H)(name:string)(next:option N->transfer_action N H M)
+|Transfer_remove(table:H)(name:string)(next:transfer_action N H M)
+|Transfer_add(directory:N)(name:string)(node:N)(next:transfer_action N H M)
+|Transfer_copy(node:N)(next:N->transfer_action N H M)
+|Transfer_now(next:M->transfer_action N H M)
+|Transfer_mtime(node:N)(value:M)(next:transfer_action N H M)
+|Transfer_install(plan:transfer_plan)(source:string)(node directory:N)(name:string)(status:PrimInt63.int)(next:PrimInt63.int->transfer_action N H M)
+|Transfer_sources(plan:transfer_plan)(destination:string)(is_directory:bool)(remaining:list string)(status:PrimInt63.int)
+|Transfer_source(plan:transfer_plan)(destination:string)(is_directory:bool)(source:string)(status:PrimInt63.int)(next:PrimInt63.int->transfer_action N H M).
+Arguments Transfer_done{N H M}status. Arguments Transfer_report{N H M}message status.
+Arguments Transfer_lookup{N H M}path next. Arguments Transfer_kind{N H M}node next.
+Arguments Transfer_resolve{N H M}follow path next. Arguments Transfer_parent{N H M}path next.
+Arguments Transfer_absolute{N H M}path next. Arguments Transfer_basename{N H M}path next. Arguments Transfer_join{N H M}directory name next.
+Arguments Transfer_entries{N H M}directory next. Arguments Transfer_find{N H M}table name next. Arguments Transfer_remove{N H M}table name next.
+Arguments Transfer_add{N H M}directory name node next. Arguments Transfer_copy{N H M}node next.
+Arguments Transfer_now{N H M}next. Arguments Transfer_mtime{N H M}node value next.
+Arguments Transfer_install{N H M}plan source node directory name status next.
+Arguments Transfer_sources{N H M}plan destination is_directory remaining status. Arguments Transfer_source{N H M}plan destination is_directory source status next.
+Definition is_directory kind:=match kind with Node_directory=>true|_=>false end.
+Definition is_file kind:=match kind with Node_file=>true|_=>false end.
+Definition can_overwrite source target:=negb(is_directory target&&is_file source).
+Definition many_sources values:=match values with _::_::_=>true|_=>false end.
+Definition destination_step{N H M}plan sources destination directory:transfer_action N H M:=
+ if many_sources sources&&negb directory then Transfer_report(plan_name plan++": target '"++destination++"' is not a directory"++bytes[10])one
+ else Transfer_sources plan destination directory sources zero.
+Definition transfer_start{N H M}name arguments:transfer_action N H M:=
+ let '(arguments,target):=strip_arguments arguments[]None in let '(flags,remaining):=shell_output.opt_flags arguments in
+ let plan:=Transfer_plan name(has flags"r"%char||has flags"R"%char||has flags"a"%char)(has flags"n"%char)(has flags"p"%char||has flags"a"%char)(has flags"T"%char)in
+ let '(sources,destination):=choose_target target remaining in match destination with
+|None=>Transfer_report(name++": missing "++(match remaining with []=>"file operand"|first::_=>"destination file operand after '"++first++"'"end)++bytes[10])one
+|Some destination=>Transfer_lookup destination(fun node=>match node with
+ |Some node=>Transfer_kind node(fun kind=>destination_step plan sources destination(is_directory kind&&negb(plan_flat plan)))
+ |None=>destination_step plan sources destination false end)end.
+Definition sources_step{N H M}plan destination directory remaining status:transfer_action N H M:=match remaining with
+|[]=>Transfer_done status|source::remaining=>Transfer_source plan destination directory source status(fun status=>Transfer_sources plan destination directory remaining status)end.
+Definition trim_source source:=if Nat.ltb 1(String.length source)then
+ match String.get(String.length source-1)source with Some c=>if Ascii.eqb c"/"%char then String.substring 0(String.length source-1)source else source|None=>source end else source.
+Definition install_node{N H M}plan source node directory name(status:PrimInt63.int)next:transfer_action N H M:=
+ if String.eqb(plan_name plan)"mv"then Transfer_parent source(fun parent=>
+  let add:=Transfer_add directory name node(next status)in match parent with None=>add|Some(source_directory,source_name)=>Transfer_entries source_directory(fun table=>Transfer_remove table source_name add)end)
+ else Transfer_copy node(fun copied=>let add:=Transfer_add directory name copied(next status)in
+  if plan_preserve plan then add else Transfer_now(fun now=>Transfer_mtime copied now add)).
+Definition overwrite_step{N H M}plan source node directory name target status next:transfer_action N H M:=
+ Transfer_entries directory(fun table=>Transfer_find table name(fun existing=>Transfer_kind node(fun source_kind=>
+  let install:=Transfer_install plan source node directory name status next in match existing with
+  |None=>install
+  |Some existing=>Transfer_kind existing(fun target_kind=>
+    if negb(can_overwrite source_kind target_kind)then Transfer_report(plan_name plan++": cannot overwrite directory '"++target++"' with non-directory"++bytes[10])one else install)end))).
+Definition node_step{N H M}plan source node source_absolute directory name target target_absolute status next kind:transfer_action N H M:=
+ if is_directory kind&&String.eqb(plan_name plan)"cp"&&negb(plan_recursive plan)then Transfer_report("cp: -r not specified; omitting directory '"++source++"'"++bytes[10])one
+ else if is_directory kind&&String.prefix(source_absolute++"/")(target_absolute++"/")then
+ Transfer_report(plan_name plan++": cannot "++(if String.eqb(plan_name plan)"cp"then"copy"else"move")++" a directory, '"++source++"', into itself, '"++target++"'"++bytes[10])one
+ else overwrite_step plan source node directory name target status next.
+Definition parent_step{N H M}plan source node source_absolute target status next:transfer_action N H M:=
+ Transfer_parent target(fun parent=>match parent with
+ |None=>Transfer_report(plan_name plan++": cannot create '"++target++"': No such file or directory"++bytes[10])one
+ |Some(directory,name)=>Transfer_absolute target(fun target_absolute=>Transfer_kind node(fun kind=>node_step plan source node source_absolute directory name target target_absolute status next kind))end).
+Definition resolve_step{N H M}plan source target status next:transfer_action N H M:=
+ Transfer_resolve(String.eqb(plan_name plan)"cp")source(fun found=>match found with
+ |None=>Transfer_report(plan_name plan++": cannot stat '"++source++"': No such file or directory"++bytes[10])one
+ |Some(node,source_absolute)=>if plan_no_clobber plan then Transfer_lookup target(fun existing=>match existing with
+  |Some _=>next status|None=>parent_step plan source node source_absolute target status next end)
+ else parent_step plan source node source_absolute target status next end).
+Definition source_start{N H M}plan destination(directory:bool)source status:transfer_action N H M:=
+ let next status:=Transfer_done status in
+ if directory then Transfer_basename(trim_source source)(fun name=>Transfer_join destination name(fun target=>resolve_step plan source target status next))
+ else resolve_step plan source destination status next.
+Definition main:=(@clone_begin,@clone_finish,@clone_child,@transfer_start,@sources_step,@source_start,@install_node).
