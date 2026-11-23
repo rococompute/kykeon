@@ -119,3 +119,99 @@ let () =
  let effects={runtime.effects with E.run_command=(fun _->promise)}in
  if E.pipeline effects [command 1 0] != promise || O.run_pipeline effects [command 1 0] != promise then failwith"single-command promise identity";
  Printf.printf "shell execution: %d results/states/ordered effects/async phases passed\n%!" !checked
+
+module P=Shell_execution
+let ast_checked=ref 0
+let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views engine =
+ let runtime=make_runtime ~initial ~fault:None ~kind in
+ let remaining=ref fault in
+ let log text=
+   runtime.events:=(Printf.sprintf "%d:%s" (Option.value ~default:(-1)(Lwt.get context)) text)::!(runtime.events);
+   match !remaining with None->()|Some 0->if kind=0 then failwith"ast primitive fault"else invalid_arg"ast primitive fault"|Some n->remaining:=Some(n-1)
+ in
+ let unit_effect mode text=
+   log text;
+   match mode with
+   |0->Lwt.return_unit
+   |1->let promise,waiter=Lwt.wait()in Queue.add(fun()->Lwt.wakeup waiter())runtime.pending;promise
+   |2->Lwt.fail(Failure"ast async fault")
+   |3->raise(Failure"ast sync fault")
+   |_->let promise,waiter=Lwt.wait()in Queue.add(fun()->Lwt.wakeup_exn waiter(Failure"ast rejected fault"))runtime.pending;promise
+ in
+ let condition={E.get_condition=(fun()->log"ast-get-condition";runtime.state.condition);
+   put_condition=(fun n->log("ast-put-condition:"^string_of_int n);runtime.state.condition<-n)}in
+ let dispatch=ref(fun _ _->assert false)in
+ let effects={E.command_condition=condition;
+   pause=(fun()->unit_effect pause_mode "pause");
+   view=(fun command->log("view:"^string_of_int command.id);Option.value ~default:(P.Command_simple_view command)(List.assoc_opt command.id views));
+   simple=(fun command channel->log(Printf.sprintf "simple:%d:ctx=%d"command.id channel);runtime.effects.run_command command);
+   command=(fun command channel->log(Printf.sprintf"nested:%d:ctx=%d"command.id channel);!dispatch channel command);
+   list=(fun body channel->log(Printf.sprintf"list:%s:ctx=%d"(String.concat","(List.map(fun(first,_)->String.concat"+"(List.map(fun c->string_of_int c.id)first))body))channel);O.run_list runtime.effects body);
+   redirect=(fun rd channel body->
+     log(Printf.sprintf"redirect:%d:ctx=%d"rd.id channel);
+     if rd.mode=3 then raise(Command_fault rd.id)else if rd.mode=2 then Lwt.fail(Command_fault rd.id)
+     else if rd.status<>0 then Lwt.return rd.status else
+      Lwt.finalize(fun()->body(channel+1))(fun()->log("redirect-clean:"^string_of_int rd.id);Lwt.return_unit));
+   subshell=(fun body->log"subshell";let condition=runtime.state.condition and errexit=runtime.state.errexit and pipefail=runtime.state.pipefail in
+      Lwt.finalize body(fun()->log"subshell-clean";runtime.state.condition<-condition;runtime.state.errexit<-errexit;runtime.state.pipefail<-pipefail;Lwt.return_unit));
+   fallback=(fun command channel->log(Printf.sprintf"fallback:%d:ctx=%d"command.id channel);runtime.effects.run_command command);
+   classify=(fun error->log("classify:"^Printexc.to_string error);match error with Command_fault id->(match id mod 4 with
+       0->P.Failure_unbound"missing"|1->P.Failure_command(id mod 7)|2->P.Failure_filesystem 2|_->P.Failure_other error)
+       |_->P.Failure_other error);
+   simple_word=(fun command->log("name:"^string_of_int command.id);if command.negated then None else Some("\001qcmd\002"^string_of_int command.id));
+   strerror=(fun code->log("strerror:"^string_of_int code);"errno "^string_of_int code);
+   report=(fun text channel->Buffer.add_string runtime.output(Printf.sprintf"err[%d]=%s"channel text);unit_effect report_mode(Printf.sprintf"report:%d:%s"channel text));
+   command_exit=(fun status->log("command-exit:"^string_of_int status);Exit status);
+ }in
+ dispatch:=(fun channel command->engine effects channel command);
+ runtime,(fun command->engine effects 10 command)
+let check_ast ?fault ?(kind=0) ?(pause_mode=0) ?(report_mode=0) ?(initial=(5,0,false,false)) views command=
+ incr ast_checked;
+ let old,startold=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views O.run_command in
+ let fresh,startnew=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views E.run_command in
+ let expected=observe old(fun()->startold command)and actual=observe fresh(fun()->startnew command)in
+ if expected<>actual then failwith(Printf.sprintf"AST mismatch case=%d command=%d pause=%d report=%d fault=%s old=%s new=%s"!ast_checked command.id pause_mode report_mode
+  (match fault with None->"none"|Some n->string_of_int n)(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
+let ()=
+ let yes=command 1 0 and no=command 2 1 and fail=command~mode:2 4 1 and delayed=command~mode:1 5 0 in
+ let script c=[([c],[])]in
+ let rd=command 100 0 in
+ let fixtures=[
+  [],yes;
+  [10,P.Command_not_view yes],command 10 0;
+  [10,P.Command_not_view no],command 10 0;
+  [10,P.Command_not_view delayed],command 10 0;
+  [10,P.Command_not_view(command~mutation:1 11 1)],command 10 0;
+  [10,P.Command_group_view(script yes,rd)],command 10 0;
+  [10,P.Command_subshell_view(script(command~mutation:2 11 1),rd)],command 10 0;
+  [10,P.Command_if_view([],[],rd)],command 10 0;
+  [10,P.Command_if_view([],script no,rd)],command 10 0;
+  [10,P.Command_if_view([script yes,script no],script fail,rd)],command 10 0;
+  [10,P.Command_if_view([script no,script fail;script delayed,script yes],script fail,rd)],command 10 0;
+  [10,P.Command_other_view fail],command 10 0;
+  [10,P.Command_group_view(script yes,command~mode:3 102 0)],command 10 0;
+  [10,P.Command_group_view(script yes,command 100 1)],command 10 0;
+  [10,P.Command_not_view(command 11 0);11,P.Command_group_view(script no,rd)],command 10 0;
+  [],command~mode:2 4 1;[],command~mode:2 5 1;[],command~mode:2 6 1;[],command~mode:2 7 1;
+  [],command~mode:3 4 1;[],command~mode:3 5 1;[],command~mode:3 6 1;[],command~mode:3 7 1;
+  [],command~mode:4 4 1;[],command~mode:4 6 1;[],command~negated:true~mode:2 6 1;
+ ]in
+ List.iter(fun(views,command)->List.iter(fun initial->List.iter(fun pause_mode->List.iter(fun report_mode->check_ast ~initial ~pause_mode ~report_mode views command)[0;1;2;3;4])[0;1;2;3;4])[(5,0,false,false);(5,0,true,true);(5,7,true,true)])fixtures;
+ List.iter(fun(views,command)->List.iter(fun kind->for fault=0 to 30 do
+  check_ast ~fault ~kind ~initial:(5,0,true,true) views command;
+  check_ast ~fault ~kind ~pause_mode:1 ~report_mode:1 ~initial:(5,0,true,true) views command
+ done)[0;1])fixtures;
+ let random=Random.State.make[|12345;67|]in
+ for _=1 to 10000 do
+  let leaf id=command ~mode:(Random.State.int random 5) ~mutation:(Random.State.int random 5) id (Random.State.int random 3)in
+  let body ()=List.init(Random.State.int random 4)(fun _->[leaf(Random.State.int random 50)],[])in
+  let arms=List.init(Random.State.int random 5)(fun _->body(),body())in
+  let view=P.Command_if_view(arms,body(),rd)in
+  check_ast ~initial:(5,Random.State.int random 5-2,Random.State.bool random,Random.State.bool random)
+   ~pause_mode:(Random.State.int random 2)~report_mode:(Random.State.int random 2)[10,view](command 10 0)
+ done;
+ let arms=List.init 10000(fun _->script no,script fail)in
+ check_ast [10,P.Command_if_view(arms,script yes,rd)](command 10 0);
+ let chain=List.init 25(fun n->1000+n,P.Command_not_view(command(1001+n)0))in
+ check_ast ~pause_mode:1 chain (command 1000 0);
+ Printf.printf"shell execution AST: %d results/states/effects/scopes/async phases passed\n%!"!ast_checked

@@ -1234,21 +1234,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       exit=(fun status -> Exit_shell status);
     } in Shell_execution_adapter.run_list effects l
   and run_cmd c ~stdin out =
-    Lwt.pause () >>= fun () ->
-    Lwt.catch
-      (fun () ->
-        match c with
-        | Syntax.Simple items -> exec_simple items ~stdin out
-        | Syntax.Not c -> in_cond (fun () -> run_cmd c ~stdin out) >|= fun rc -> if rc = 0 then 1 else 0
-        | Syntax.Group (body, rd) -> with_redirs rd ~stdin out (fun ~stdin out -> run_list body ~stdin out)
-        | Syntax.Subshell (body, rd) -> with_redirs rd ~stdin out (fun ~stdin out -> subshell io (fun () -> run_list body ~stdin out))
-        | Syntax.If (arms, els, rd) ->
-            with_redirs rd ~stdin out (fun ~stdin out ->
-                let rec go = function
-                  | (cond, body) :: r -> in_cond (fun () -> run_list cond ~stdin out) >>= fun rc -> if rc = 0 then run_list body ~stdin out else go r
-                  | [] -> if els = [] then Lwt.return 0 else run_list els ~stdin out
-                in
-                go arms)
+    let fallback c (stdin,out) = match c with
         | Syntax.While (until, cond, body, rd) ->
             with_redirs rd ~stdin out (fun ~stdin out ->
                 (* one input for the whole loop, consumed by read *)
@@ -1295,15 +1281,31 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
                 go arms)
         | Syntax.Func (name, body) ->
             (io.state <- State.with_funcs io.state ((name, body) :: List.remove_assoc name io.state.State.state_funcs));
-            Lwt.return 0)
-      (function
-        | Unbound v -> out.e ("sh: " ^ v ^ ": unbound variable\n") >>= fun () -> Lwt.fail (Exit_shell 1)
-        | Cmd_failed rc -> Lwt.return rc
-        | Vfs.Err e ->
-            (* a filesystem error a command did not report itself: the command fails, the shell goes on *)
-            let name = match c with Syntax.Simple (Syntax.W w :: _) -> display w ^ ": " | _ -> "" in
-            out.e ("sh: " ^ name ^ Cmd.strerror e ^ "\n") >|= fun () -> 1
-        | e -> Lwt.fail e)
+            Lwt.return 0
+        | _ -> assert false
+    in
+    let module P = Shell_execution in
+    let effects = {
+      Shell_execution_adapter.command_condition=condition;
+      pause=Lwt.pause;
+      view=(function
+        | Syntax.Simple items -> P.Command_simple_view items
+        | Syntax.Not command -> P.Command_not_view command
+        | Syntax.Group (body,rd) -> P.Command_group_view (body,rd)
+        | Syntax.Subshell (body,rd) -> P.Command_subshell_view (body,rd)
+        | Syntax.If (arms,otherwise,rd) -> P.Command_if_view (arms,otherwise,rd)
+        | command -> P.Command_other_view command);
+      simple=(fun items (stdin,out) -> exec_simple items ~stdin out);
+      command=(fun command (stdin,out) -> run_cmd command ~stdin out);
+      list=(fun body (stdin,out) -> run_list body ~stdin out);
+      redirect=(fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)));
+      subshell=(fun body -> subshell io body);fallback;
+      classify=(function Unbound name -> P.Failure_unbound name | Cmd_failed status -> P.Failure_command status
+        | Vfs.Err code -> P.Failure_filesystem code | error -> P.Failure_other error);
+      simple_word=(function Syntax.Simple (Syntax.W word::_) -> Some word | _ -> None);
+      strerror=Cmd.strerror;report=(fun text (_,out) -> out.e text);
+      command_exit=(fun status -> Exit_shell status);
+    } in Shell_execution_adapter.run_command effects (stdin,out) c
   (* expansion of one word: its text with the markers above kept *)
   and expand_marked ?(split = true) w =
     let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in

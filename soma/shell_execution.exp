@@ -44,3 +44,34 @@ Proof. reflexivity. Qed.
 Theorem multiple_commands_are_not_negated : forall C is_negated first second remaining,
  @negated_pipeline C is_negated (first::second::remaining) = false.
 Proof. intros; destruct remaining; reflexivity. Qed.
+
+Theorem command_pauses_before_catch : forall C I E command,
+ @command_start C I E command = Command_pause command.
+Proof. reflexivity. Qed.
+Theorem group_redirects_before_body : forall C I E body redirects,
+ @command_dispatch C I E (Command_group_view body redirects) = Command_redirect redirects (Command_list body).
+Proof. reflexivity. Qed.
+Theorem subshell_redirects_outside_scope : forall C I E body redirects,
+ @command_dispatch C I E (Command_subshell_view body redirects) = Command_redirect redirects (Command_subshell (Command_list body)).
+Proof. reflexivity. Qed.
+Theorem empty_if_succeeds_without_list : forall C I E,
+ @command_if_step C I E [] [] = Command_done zero.
+Proof. reflexivity. Qed.
+Theorem if_success_selects_body : forall C I E condition body remaining otherwise,
+ @command_if_step C I E ((condition,body)::remaining) otherwise =
+ Command_if_condition condition (fun status => if PrimInt63.eqb status zero then Command_list body else Command_if remaining otherwise).
+Proof. reflexivity. Qed.
+Theorem command_failure_returns_status : forall C I E command status,
+ @command_error C I E command (Failure_command status) = Command_done status.
+Proof. reflexivity. Qed.
+Theorem unknown_command_error_keeps_handle : forall C I E command error,
+ @command_error C I E command (Failure_other error) = Command_fail error.
+Proof. reflexivity. Qed.
+Theorem filesystem_error_asks_name_first : forall C I E command code,
+ (match @command_error C I E command (Failure_filesystem code) with Command_name _ _ => true | _ => false end) = true.
+Proof. reflexivity. Qed.
+Theorem zero_negates_to_one : negate_status zero = one.
+Proof. reflexivity. Qed.
+Theorem nonzero_negates_to_zero : forall status,
+ PrimInt63.eqb status zero = false -> negate_status status = zero.
+Proof. intros status H. unfold negate_status. now rewrite H. Qed.

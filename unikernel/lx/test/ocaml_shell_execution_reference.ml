@@ -38,3 +38,28 @@ and run_pipeline effects cmds=match cmds with
  go None [] cmds >|= fun statuses->
  let last=List.nth statuses (List.length statuses-1) in
  if effects.E.get_pipefail () then List.fold_left(fun acc rc->if rc<>0 then rc else acc)0 statuses else last
+
+(* Original command pause/catch and initial AST branches. Residual loop/case/
+   function handlers and runtime operations are opaque callbacks. *)
+let run_command effects context command =
+ effects.E.pause () >>= fun () ->
+ Lwt.catch
+  (fun () -> match effects.E.view command with
+   | Shell_execution.Command_simple_view items -> effects.E.simple items context
+   | Shell_execution.Command_not_view command -> in_cond effects.E.command_condition (fun()->effects.E.command command context) >|= fun rc->if rc=0 then 1 else 0
+   | Shell_execution.Command_group_view (body,rd) -> effects.E.redirect rd context (fun context->effects.E.list body context)
+   | Shell_execution.Command_subshell_view (body,rd) -> effects.E.redirect rd context (fun context->effects.E.subshell(fun()->effects.E.list body context))
+   | Shell_execution.Command_if_view (arms,otherwise,rd) ->
+     effects.E.redirect rd context (fun context->
+      let rec go=function
+       | (cond,body)::rest->in_cond effects.E.command_condition (fun()->effects.E.list cond context) >>= fun rc->if rc=0 then effects.E.list body context else go rest
+       | []->if otherwise=[] then Lwt.return 0 else effects.E.list otherwise context
+      in go arms)
+   | Shell_execution.Command_other_view command -> effects.E.fallback command context)
+  (fun error -> match effects.E.classify error with
+   | Shell_execution.Failure_unbound name -> effects.E.report ("sh: "^name^": unbound variable\n") context >>= fun () -> Lwt.fail(effects.E.command_exit 1)
+   | Shell_execution.Failure_command status -> Lwt.return status
+   | Shell_execution.Failure_filesystem code ->
+      let name=match effects.E.simple_word command with Some word->Shell.display word^": "|None->""in
+      effects.E.report ("sh: "^name^effects.E.strerror code^"\n") context >|= fun ()->1
+   | Shell_execution.Failure_other error -> Lwt.fail error)

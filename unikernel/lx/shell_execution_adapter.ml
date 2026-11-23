@@ -55,3 +55,41 @@ let rec execute effects = function
 and pipeline effects commands = execute effects (P.pipeline_start commands)
 and andor effects (first,remaining) = execute effects (P.andor_start Fun.id first remaining)
 let run_list effects script = execute effects (P.list_start script)
+
+type ('c,'i,'q) command_effects = {
+ command_condition : condition_effects;
+ pause : unit -> unit Lwt.t;
+ view : 'c -> ('c,'i) P.command_view;
+ simple : 'i -> 'q -> int Lwt.t;
+ command : 'c -> 'q -> int Lwt.t;
+ list : ('c list * (string * 'c list) list) list -> 'q -> int Lwt.t;
+ redirect : 'i -> 'q -> ('q -> int Lwt.t) -> int Lwt.t;
+ subshell : (unit -> int Lwt.t) -> int Lwt.t;
+ fallback : 'c -> 'q -> int Lwt.t;
+ classify : exn -> exn P.command_failure;
+ simple_word : 'c -> string option;
+ strerror : int -> string;
+ report : string -> 'q -> unit Lwt.t;
+ command_exit : int -> exn;
+}
+let rec execute_command effects context = function
+ | P.Command_done status -> Lwt.return status
+ | P.Command_pause command -> effects.pause () >>= fun () -> execute_command effects context (P.Command_protected command)
+ | P.Command_protected command -> Lwt.catch
+    (fun () -> execute_command effects context (P.command_dispatch (effects.view command)))
+    (fun error -> execute_command effects context (P.command_error command (effects.classify error)))
+ | P.Command_simple items -> effects.simple items context
+ | P.Command_negate command -> in_cond effects.command_condition (fun () -> effects.command command context) >|= P.negate_status
+ | P.Command_redirect (items,body) -> effects.redirect items context (fun context -> execute_command effects context body)
+ | P.Command_subshell body -> effects.subshell (fun () -> execute_command effects context body)
+ | P.Command_list body -> effects.list body context
+ | P.Command_if (arms,otherwise) -> execute_command effects context (P.command_if_step arms otherwise)
+ | P.Command_if_condition (body,next) ->
+    in_cond effects.command_condition (fun () -> effects.list body context) >>= fun status -> execute_command effects context (next status)
+ | P.Command_fallback command -> effects.fallback command context
+ | P.Command_name (command,next) -> let name=effects.simple_word command in execute_command effects context (next name)
+ | P.Command_strerror (code,next) -> let message=effects.strerror code in execute_command effects context (next message)
+ | P.Command_report_return (text,status) -> effects.report text context >|= fun () -> status
+ | P.Command_report_exit (text,status) -> effects.report text context >>= fun () -> Lwt.fail (effects.command_exit status)
+ | P.Command_fail error -> Lwt.fail error
+let run_command effects context command = execute_command effects context (P.command_start command)

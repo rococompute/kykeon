@@ -1,3 +1,4 @@
+Import shell_words.
 (** Sequential scripts, conditional lists and pipelines. Runtime handles stay
     opaque; resumable nodes preserve unbounded iteration and ordered effects. *)
 From Corelib Require Import PrimInt63.
@@ -88,4 +89,70 @@ Definition pipeline_step {C B} input statuses (commands : list C) : execution_ac
 | [command] => Execution_final_stage command input (fun rc => pipeline_finish (rev (rc::statuses)))
 | command::remaining => Execution_capture (fun capture => Execution_stage command input (Some capture) (fun rc =>
     Execution_contents capture (fun text => Execution_pipeline_more (Some text) (rc::statuses) remaining))) end.
-Definition main := (@list_start,@list_step,@andor_start,@andor_step,@check_exit,@pipeline_start,@pipeline_step,enter_condition,leave_condition).
+
+
+(** Initial AST dispatch and the command catch boundary. Redirection/channel
+    handles and residual loop commands remain opaque at this checkpoint. *)
+Definition script (C : Type) := list (andor C).
+Inductive command_view (C I : Type) :=
+| Command_simple_view (items : I)
+| Command_not_view (command : C)
+| Command_group_view (body : script C) (redirects : I)
+| Command_subshell_view (body : script C) (redirects : I)
+| Command_if_view (arms : list (script C * script C)) (otherwise : script C) (redirects : I)
+| Command_other_view (command : C).
+Arguments Command_simple_view {C I} items. Arguments Command_not_view {C I} command.
+Arguments Command_group_view {C I} body redirects. Arguments Command_subshell_view {C I} body redirects.
+Arguments Command_if_view {C I} arms otherwise redirects. Arguments Command_other_view {C I} command.
+Inductive command_failure (E : Type) :=
+| Failure_unbound (name : string) | Failure_command (status : PrimInt63.int)
+| Failure_filesystem (code : PrimInt63.int) | Failure_other (error : E).
+Arguments Failure_unbound {E} name. Arguments Failure_command {E} status.
+Arguments Failure_filesystem {E} code. Arguments Failure_other {E} error.
+Inductive command_action (C I E : Type) :=
+| Command_done (status : PrimInt63.int)
+| Command_pause (command : C)
+| Command_protected (command : C)
+| Command_simple (items : I)
+| Command_negate (command : C)
+| Command_redirect (items : I) (body : command_action C I E)
+| Command_subshell (body : command_action C I E)
+| Command_list (body : script C)
+| Command_if (arms : list (script C * script C)) (otherwise : script C)
+| Command_if_condition (body : script C) (next : PrimInt63.int -> command_action C I E)
+| Command_fallback (command : C)
+| Command_name (command : C) (next : option string -> command_action C I E)
+| Command_strerror (code : PrimInt63.int) (next : string -> command_action C I E)
+| Command_report_return (text : string) (status : PrimInt63.int)
+| Command_report_exit (text : string) (status : PrimInt63.int)
+| Command_fail (error : E).
+Arguments Command_done {C I E} status. Arguments Command_pause {C I E} command.
+Arguments Command_protected {C I E} command. Arguments Command_simple {C I E} items.
+Arguments Command_negate {C I E} command. Arguments Command_redirect {C I E} items body.
+Arguments Command_subshell {C I E} body. Arguments Command_list {C I E} body.
+Arguments Command_if {C I E} arms otherwise. Arguments Command_if_condition {C I E} body next.
+Arguments Command_fallback {C I E} command. Arguments Command_name {C I E} command next.
+Arguments Command_strerror {C I E} code next. Arguments Command_report_return {C I E} text status.
+Arguments Command_report_exit {C I E} text status. Arguments Command_fail {C I E} error.
+Definition command_start {C I E} command : command_action C I E := Command_pause command.
+Definition negate_status status := if PrimInt63.eqb status zero then one else zero.
+Definition command_dispatch {C I E} (view : command_view C I) : command_action C I E := match view with
+| Command_simple_view items => Command_simple items
+| Command_not_view command => Command_negate command
+| Command_group_view body redirects => Command_redirect redirects (Command_list body)
+| Command_subshell_view body redirects => Command_redirect redirects (Command_subshell (Command_list body))
+| Command_if_view arms otherwise redirects => Command_redirect redirects (Command_if arms otherwise)
+| Command_other_view command => Command_fallback command end.
+Definition command_if_step {C I E} (arms : list (script C * script C)) otherwise : command_action C I E := match arms with
+| (condition,body)::remaining => Command_if_condition condition (fun status =>
+    if PrimInt63.eqb status zero then Command_list body else Command_if remaining otherwise)
+| [] => match otherwise with [] => Command_done zero | _::_ => Command_list otherwise end end.
+Definition command_error {C I E} command (failure : command_failure E) : command_action C I E := match failure with
+| Failure_unbound name => Command_report_exit ("sh: " ++ name ++ ": unbound variable" ++ String (Ascii.ascii_of_nat 10) "") one
+| Failure_command status => Command_done status
+| Failure_filesystem code => Command_name command (fun name =>
+    let name := match name with None => "" | Some word => shell_words.display word ++ ": " end in
+    Command_strerror code (fun message => Command_report_return ("sh: " ++ name ++ message ++ String (Ascii.ascii_of_nat 10) "") one))
+| Failure_other error => Command_fail error end.
+Definition main := (@list_start,@list_step,@andor_start,@andor_step,@check_exit,@pipeline_start,@pipeline_step,
+ enter_condition,leave_condition,@command_start,@command_dispatch,@command_if_step,@command_error,negate_status).
