@@ -31,12 +31,13 @@ let replace_all sub by s =
   String.concat by (parts s)
 exception Bad of string
 
-type expr =
-  | And of expr * expr
-  | Or of expr * expr
-  | Not of expr
-  | Comma of expr * expr
-  | Prim of (entry -> bool Lwt.t)
+type 'a expression = 'a Find_expression.expr =
+  | And of 'a expression * 'a expression
+  | Or of 'a expression * 'a expression
+  | Not of 'a expression
+  | Comma of 'a expression * 'a expression
+  | Prim of 'a
+type expr = (entry -> bool Lwt.t) expression
 
 let kind_char = Find_format_adapter.kind_char
 let perm_string = Find_format_adapter.perm_string
@@ -50,19 +51,7 @@ let parse_perm = Find_format_adapter.parse_perm
 let printf_directive = Find_format_adapter.printf_directive
 
 let find ctx args =
-  (* -H -L -P before the paths *)
-  let rec leading follow = function
-    | "-L" :: r -> leading true r
-    | ("-H" | "-P") :: r -> leading (follow && false) r
-    | "-O0" :: r | "-O1" :: r | "-O2" :: r | "-O3" :: r -> leading follow r
-    | "-D" :: _ :: r -> leading follow r
-    | r -> (follow, r)
-  in
-  let follow, args = leading false args in
-  let is_expr_start a = a = "(" || a = "!" || a = "," || (String.length a > 1 && a.[0] = '-') in
-  let rec split_paths acc = function a :: r when not (is_expr_start a) -> split_paths (a :: acc) r | r -> (List.rev acc, r) in
-  let paths, toks = split_paths [] args in
-  let paths = if paths = [] then [ "." ] else paths in
+  let (follow, paths), toks = Find_expression.initial args in
   let follow = ref follow and maxdepth = ref None and mindepth = ref 0 and depth_first = ref false and regex_bre = ref true in
   let has_action = ref false in
   let status = ref 0 in
@@ -73,7 +62,6 @@ let find ctx args =
   let lookup_node p = match Vfs.resolve ~cwd:ctx.cwd p with n, _ -> Some n | exception Vfs.Err _ -> None in
   let stream = ref toks in
   let next () = match !stream with t :: r -> stream := r; Some t | [] -> None in
-  let peek () = match !stream with t :: _ -> Some t | [] -> None in
   let arg name = match next () with Some a -> a | None -> raise (Bad ("missing argument to `" ^ name ^ "'")) in
   let pure f = Prim (fun e -> Lwt.return (f e)) in
   let name_test ~icase ~whole pat = pure (fun e -> if whole then Glob.matches ~icase pat e.display else Glob.matches ~icase pat (Filename.basename e.display)) in
@@ -104,28 +92,7 @@ let find ctx args =
     end
     else Prim (fun e -> flush_out () >>= fun () -> ctx.run (wrap e (subst (target e) cmd)) ~stdin:no_input ~out:ctx.out >|= fun rc -> rc = 0)
   in
-  let rec p_or () =
-    let l = p_and () in
-    match peek () with
-    | Some ("-o" | "-or") -> ignore (next ()); Or (l, p_or ())
-    | Some "," -> ignore (next ()); Comma (l, p_or ())
-    | _ -> l
-  and p_and () =
-    let l = p_not () in
-    match peek () with
-    | Some ("-a" | "-and") -> ignore (next ()); And (l, p_and ())
-    | Some t when t <> ")" && t <> "-o" && t <> "-or" && t <> "," -> And (l, p_and ())
-    | _ -> l
-  and p_not () =
-    match peek () with
-    | Some ("!" | "-not") -> ignore (next ()); Not (p_not ())
-    | Some "(" ->
-        ignore (next ());
-        let e = p_or () in
-        if next () <> Some ")" then raise (Bad "invalid expression; I was expecting to find a ')' somewhere but did not see one.");
-        e
-    | _ -> primary ()
-  and primary () =
+  let primary () =
     match next () with
     | None -> raise (Bad "invalid expression")
     | Some t -> (
@@ -198,18 +165,12 @@ let find ctx args =
         | t when String.length t > 1 && t.[0] = '-' -> raise (Bad ("unknown predicate `" ^ t ^ "'"))
         | t -> raise (Bad ("paths must precede expression: `" ^ t ^ "'")))
   in
-  match (if toks = [] then pure (fun _ -> true) else let e = p_or () in if !stream <> [] then raise (Bad ("unexpected `" ^ List.hd !stream ^ "'")) else e) with
+  match (if toks = [] then pure (fun _ -> true) else
+    match Find_expression_adapter.parse_with primary stream with Ok tree -> tree | Error message -> raise (Bad message)) with
   | exception Bad m -> ctx.err ("find: " ^ m ^ "\n") >|= fun () -> 1
   | expr ->
-      let expr = if !has_action then expr else And (expr, Prim (fun e -> Buffer.add_string out (e.display ^ "\n"); Lwt.return true)) in
-      let rec eval x e =
-        match x with
-        | And (a, b) -> eval a e >>= fun r -> if r then eval b e else Lwt.return false
-        | Or (a, b) -> eval a e >>= fun r -> if r then Lwt.return true else eval b e
-        | Not a -> eval a e >|= not
-        | Comma (a, b) -> eval a e >>= fun _ -> eval b e
-        | Prim f -> f e
-      in
+      let expr = Find_expression.default_action !has_action expr (fun e -> Buffer.add_string out (e.display ^ "\n"); Lwt.return true) in
+      let eval = Find_expression_adapter.evaluate in
       let rec visit start display rel (lnode : Vfs.node) depth seen =
         let node = if !follow then (match lnode.kind with Symlink _ -> (match Vfs.resolve ~cwd:ctx.cwd display with n, _ -> n | exception Vfs.Err _ -> lnode) | _ -> lnode) else lnode in
         let e = { display; rel; node; lnode; depth; start; pruned = false } in

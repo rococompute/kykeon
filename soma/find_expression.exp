@@ -1,0 +1,39 @@
+Theorem empty_selection_uses_current_directory : initial [] = (false,["."],[]).
+Proof. reflexivity. Qed.
+Theorem no_follow_overrides_follow : forall args, leading false ("-L"::"-P"::args) = leading false args.
+Proof. reflexivity. Qed.
+Theorem debug_option_consumes_operand : forall follow operand args, leading follow ("-D"::operand::args) = leading follow args.
+Proof. reflexivity. Qed.
+Theorem bare_dash_is_path : is_expr_start "-" = false.
+Proof. reflexivity. Qed.
+Theorem missing_primary_is_requested : forall P stack,
+ step (@Parser P [] stack (Calling Call_not)) = Primary [] (fun value remaining => Parser remaining stack (Returning value)).
+Proof. reflexivity. Qed.
+Theorem missing_close_reports_original_error : forall P (value : expr P) stack,
+ step (Parser [] (Close_group::stack) (Returning value)) = Bad closing_error [].
+Proof. reflexivity. Qed.
+Theorem wrong_close_is_consumed : forall P (value : expr P) token rest stack,
+ String.eqb token ")" = false ->
+ step (Parser (token::rest) (Close_group::stack) (Returning value)) = Bad closing_error rest.
+Proof. intros P value token rest stack H. unfold step. cbn [tokens frames parsing]. now rewrite H. Qed.
+Theorem explicit_action_suppresses_default : forall P (tree : expr P) print, default_action true tree print = tree.
+Proof. reflexivity. Qed.
+Theorem absent_action_appends_print : forall P (tree : expr P) print, default_action false tree print = And tree (Prim print).
+Proof. reflexivity. Qed.
+Theorem primitive_evaluation_is_direct : forall P E L (native : evaluation_intrinsics P E L) primitive entry,
+ evaluate native (Prim primitive) entry = evaluate_primitive native primitive entry.
+Proof. reflexivity. Qed.
+Theorem not_uses_map : forall P E L (native : evaluation_intrinsics P E L) body entry,
+ evaluate native (Not body) entry = evaluate_map native (evaluate native body entry) negb.
+Proof. reflexivity. Qed.
+Theorem comma_sequences_with_bind : forall P E L (native : evaluation_intrinsics P E L) lhs rhs entry,
+ evaluate native (Comma lhs rhs) entry = evaluate_bind native (evaluate native lhs entry) (fun _ => evaluate native rhs entry).
+Proof. reflexivity. Qed.
+Theorem negation_consumes_token : forall P remaining stack,
+ step (@Parser P ("!"::remaining) stack (Calling Call_not)) =
+ More (Parser remaining (Build_not::stack) (Calling Call_not)).
+Proof. reflexivity. Qed.
+Theorem explicit_and_consumes_token : forall P (value : expr P) remaining stack,
+ step (Parser ("-a"::remaining) (After_and::stack) (Returning value)) =
+ More (Parser remaining (Build_and value::stack) (Calling Call_and)).
+Proof. reflexivity. Qed.

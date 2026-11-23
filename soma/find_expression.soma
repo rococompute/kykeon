@@ -1,0 +1,80 @@
+(** Find command selection, rhs-associative grammar and short-circuit
+    evaluation. Primary parsing and Lwt combinators are explicit boundaries;
+    the parser carries its unbounded continuation stack directly. *)
+Import shell_words.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive expr (P : Type) := And (lhs rhs : expr P) | Or (lhs rhs : expr P)
+ | Not (body : expr P) | Comma (lhs rhs : expr P) | Prim (primitive : P).
+Arguments And {P} _ _. Arguments Or {P} _ _. Arguments Not {P} _. Arguments Comma {P} _ _. Arguments Prim {P} _.
+Fixpoint leading follow args := match args with
+| "-L"::rest => leading true rest | "-H"::rest | "-P"::rest => leading false rest
+| "-O0"::rest | "-O1"::rest | "-O2"::rest | "-O3"::rest => leading follow rest
+| "-D"::_::rest => leading follow rest | _ => (follow,args) end.
+Definition is_expr_start text := String.eqb text "(" || String.eqb text "!" || String.eqb text "," ||
+ (Nat.ltb 1 (String.length text) && match String.get 0 text with Some c => byte_is 45 c | None => false end).
+Fixpoint split_paths args acc := match args with
+| [] => (reverse acc,[]) | token::rest => if is_expr_start token then (reverse acc,args) else split_paths rest (token::acc) end.
+Definition initial args := let '(follow,args) := leading false args in let '(paths,tokens) := split_paths args [] in
+ (follow,(match paths with [] => ["."] | _ => paths end),tokens).
+Inductive call := Call_or | Call_and | Call_not.
+Inductive frame P := After_or | After_and | Build_or (lhs : expr P) | Build_and (lhs : expr P)
+ | Build_comma (lhs : expr P) | Build_not | Close_group.
+Arguments After_or {P}. Arguments After_and {P}. Arguments Build_or {P} _.
+Arguments Build_and {P} _. Arguments Build_comma {P} _. Arguments Build_not {P}. Arguments Close_group {P}.
+Inductive phase P := Calling (target : call) | Returning (value : expr P).
+Arguments Calling {P} _. Arguments Returning {P} _.
+Record parser P := Parser { tokens : list string; frames : list (frame P); parsing : phase P }.
+Arguments Parser {P} _ _ _. Arguments tokens {P} _. Arguments frames {P} _. Arguments parsing {P} _.
+Inductive action P := More (state : parser P)
+ | Primary (remaining : list string) (continue : expr P -> list string -> parser P)
+ | Parsed (value : expr P) (remaining : list string)
+ | Bad (message : string) (remaining : list string).
+Arguments More {P} _. Arguments Primary {P} _ _. Arguments Parsed {P} _ _. Arguments Bad {P} _ _.
+Definition start {P} tokens : parser P := Parser tokens [] (Calling Call_or).
+Definition closing_error := "invalid expression; I was expecting to find a ')' somewhere but did not see one.".
+Definition step {P} (state : parser P) : action P :=
+ let toks := tokens state in let stack := frames state in
+ match parsing state with
+ | Calling target => match target with
+   | Call_or => More (Parser toks (After_or::stack) (Calling Call_and))
+   | Call_and => More (Parser toks (After_and::stack) (Calling Call_not))
+   | Call_not => match toks with
+     | "!"::rest | "-not"::rest => More (Parser rest (Build_not::stack) (Calling Call_not))
+     | "("::rest => More (Parser rest (Close_group::stack) (Calling Call_or))
+     | _ => Primary toks (fun value remaining => Parser remaining stack (Returning value)) end end
+ | Returning value => match stack with
+   | [] => match toks with [] => Parsed value [] | token::_ => Bad ("unexpected `" ++ token ++ "'") toks end
+   | After_or::stack => match toks with
+     | "-o"::rest | "-or"::rest => More (Parser rest (Build_or value::stack) (Calling Call_or))
+     | ","::rest => More (Parser rest (Build_comma value::stack) (Calling Call_or))
+     | _ => More (Parser toks stack (Returning value)) end
+   | After_and::stack => match toks with
+     | "-a"::rest | "-and"::rest => More (Parser rest (Build_and value::stack) (Calling Call_and))
+     | token::_ => if negb (String.eqb token ")" || String.eqb token "-o" || String.eqb token "-or" || String.eqb token ",")
+       then More (Parser toks (Build_and value::stack) (Calling Call_and)) else More (Parser toks stack (Returning value))
+     | [] => More (Parser toks stack (Returning value)) end
+   | Build_or lhs::stack => More (Parser toks stack (Returning (Or lhs value)))
+   | Build_and lhs::stack => More (Parser toks stack (Returning (And lhs value)))
+   | Build_comma lhs::stack => More (Parser toks stack (Returning (Comma lhs value)))
+   | Build_not::stack => More (Parser toks stack (Returning (Not value)))
+   | Close_group::stack => match toks with
+     | token::rest => if String.eqb token ")" then More (Parser rest stack (Returning value)) else Bad closing_error rest
+     | [] => Bad closing_error [] end end end.
+Definition default_action {P} (has_action : bool) (tree : expr P) (print : P) := if has_action then tree else And tree (Prim print).
+Record evaluation_intrinsics (P E L : Type) := {
+ evaluate_primitive : P -> E -> L;
+ evaluate_bind : L -> (bool -> L) -> L;
+ evaluate_map : L -> (bool -> bool) -> L;
+ evaluate_return : bool -> L
+}.
+Arguments evaluate_primitive {P E L} _ _ _. Arguments evaluate_bind {P E L} _ _ _.
+Arguments evaluate_map {P E L} _ _ _. Arguments evaluate_return {P E L} _ _.
+Fixpoint evaluate {P E L} (native : evaluation_intrinsics P E L) tree entry := match tree with
+| And lhs rhs => evaluate_bind native (evaluate native lhs entry) (fun value => if value then evaluate native rhs entry else evaluate_return native false)
+| Or lhs rhs => evaluate_bind native (evaluate native lhs entry) (fun value => if value then evaluate_return native true else evaluate native rhs entry)
+| Not body => evaluate_map native (evaluate native body entry) negb
+| Comma lhs rhs => evaluate_bind native (evaluate native lhs entry) (fun _ => evaluate native rhs entry)
+| Prim primitive => evaluate_primitive native primitive entry end.
+Definition main := (initial,@start,@step,@default_action,@evaluate).
