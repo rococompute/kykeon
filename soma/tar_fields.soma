@@ -1,0 +1,43 @@
+(** The root filesystem TAR loader's distinct strict field/PAX semantics.
+    No permissive parse fallback, record-length guard, traversal fuel or cap is
+    introduced. Native numeric conversion and strict string slices remain
+    individual primitives. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add:=PrimInt63.add.
+Definition sub:=PrimInt63.sub.
+Definition le:=PrimInt63.lesb.
+Record intrinsics := Intrinsics {
+ native_length:string->PrimInt63.int;
+ native_sub:string->PrimInt63.int->PrimInt63.int->string;
+ native_index:string->ascii->option PrimInt63.int;
+ native_index_from:string->PrimInt63.int->ascii->option PrimInt63.int;
+ native_map:(ascii->ascii)->string->string;
+ native_trim:string->string;
+ native_int:string->PrimInt63.int
+}.
+Definition octal native text :=
+ let mapped:=native_map native(fun c=>if Ascii.eqb c (ascii_of_nat 0)then ascii_of_nat 32 else c)text in
+ let text:=native_trim native mapped in
+ if String.eqb text ""then 0%uint63 else native_int native("0o"++text).
+Definition cstr native text :=match native_index native text(ascii_of_nat 0)with
+ |Some ending=>native_sub native text 0%uint63 ending|None=>text end.
+Inductive action := Pax_at(text:string)(position:PrimInt63.int)(before:list(string*string))
+ |Pax_done(value:list(string*string)).
+Definition start text:=Pax_at text 0%uint63 [].
+Definition step native current:=match current with
+ |Pax_at text position before=>if le(native_length native text)position then Pax_done before else
+  match native_index_from native text position(ascii_of_nat 32)with
+  |None=>Pax_done before
+  |Some space=>let length:=native_int native(native_sub native text position(sub space position))in
+   let record:=native_sub native text(add space 1%uint63)(sub(sub length(sub space position))2%uint63)in
+   let before:=match native_index native record(ascii_of_nat 61)with
+   |None=>before
+   |Some equal=>
+    let value:=native_sub native record(add equal 1%uint63)(sub(sub(native_length native record)equal)1%uint63)in
+    let key:=native_sub native record 0%uint63 equal in (key,value)::before end in
+   Pax_at text(add position length)before end
+ |other=>other end.
+Definition main:=(octal,cstr,start,step).

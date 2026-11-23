@@ -1,0 +1,13 @@
+Theorem pax_starts_at_zero : forall text,start text=Pax_at text 0%uint63 [].
+Proof. reflexivity. Qed.
+Theorem completed_pax_stable : forall native values,step native(Pax_done values)=Pax_done values.
+Proof. reflexivity. Qed.
+Theorem pax_stops_at_end : forall native text position before,
+ le(native_length native text)position=true->step native(Pax_at text position before)=Pax_done before.
+Proof. intros;unfold step;rewrite H;reflexivity. Qed.
+Theorem unterminated_cstr_retains_text : forall native text,
+ native_index native text(ascii_of_nat 0)=None->cstr native text=text.
+Proof. intros;unfold cstr;rewrite H;reflexivity. Qed.
+Theorem terminated_cstr_keeps_prefix : forall native text ending,
+ native_index native text(ascii_of_nat 0)=Some ending->cstr native text=native_sub native text 0%uint63 ending.
+Proof. intros;unfold cstr;rewrite H;reflexivity. Qed.
