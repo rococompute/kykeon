@@ -364,6 +364,38 @@ let run (c : Cmd.ctx) args =
 let run_configured (c:Cmd.ctx) ib args =
  let out=c.out in let body ()=c.stdin()in
  match args with
+    | "wait" :: rest ->
+        let limit = match rest with [] -> 300. | s :: _ -> (match float_of_string_opt s with Some f when f >= 0. -> f | _ -> failf "usage: pantheon-inbox wait [SECONDS]") in
+        let finish = !Vfs.now () +. limit in
+        let finished () = json_call ib "GET" "/v1/status" "" >|= function
+          | Ok j -> List.exists (fun l -> Cmd.starts_with "finished:" l) (String.split_on_char '\n' (text "status" j))
+          | Error _ -> false in
+        let lost () =
+          json_call ib "GET" "/v1/list" "" >>= fun r ->
+          let reqs = match r with Ok j -> (match member "requests" j with Arr l -> l | _ -> []) | Error _ -> [] in
+          seen () >>= fun mine ->
+          let lost = List.filter (fun j -> member "taken" j = Bool true && not (List.mem (text "id" j) mine)) reqs in
+          Lwt_list.fold_left_s (fun found j -> match found with
+              | Some _ -> Lwt.return found
+              | None -> json_call ib "GET" ("/v1/request/" ^ text "id" j) "" >|= (function Ok d -> Some d | Error _ -> None))
+            None lost in
+        let rec loop () =
+          let left = finish -. !Vfs.now () in
+          let secs = max 0 (min 55 (int_of_float (Float.ceil left))) in
+          json_call ~timeout:(float_of_int secs +. 30.) ib "GET" (Printf.sprintf "/v1/wait?seconds=%d" secs) "" >>= fun r ->
+          let j = ok_or_fail r in
+          if member "id" j <> Null then remember (text "id" j) >>= fun () -> describe out j >|= fun () -> 0
+          else finished () >>= fun f ->
+            if f then out "the market finished: every agent, as leader, found no more tasks, and the nodes stopped. There will be no more requests: stop here.\n" >|= fun () -> 0
+            else if !Vfs.now () >= finish then out (Printf.sprintf "no request in %.0fs. Run pantheon-inbox wait again.\n" limit) >|= fun () -> 0
+            else loop ()
+        in
+        (lost () >>= function
+         | Some d ->
+             remember (text "id" d) >>= fun () ->
+             out (Printf.sprintf "request %s was taken for you before, but this machine never got it (a restart, or a dropped connection): it is still open, and yours to answer.\n" (text "id" d)) >>= fun () ->
+             describe out d >|= fun () -> 0
+         | None -> loop ())
     | [ "request"; id ] -> need_id id; json_call ib "GET" ("/v1/request/" ^ id) "" >>= fun r -> let j = ok_or_fail r in remember id >>= fun () -> describe out j >|= fun () -> 0
     | [ "list" ] ->
         json_call ib "GET" "/v1/list" "" >>= fun r ->

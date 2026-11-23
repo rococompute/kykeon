@@ -1,0 +1,98 @@
+(** Live wait/recovery policy. No retry cap is added; the existing 55-second
+    long-poll clamp and 30-second timeout margin remain explicit decisions. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition newline := bytes [10].
+Record intrinsics (J F : Type) := {
+ text : string -> J -> string;
+ member : string -> J -> J;
+ is_null : J -> bool;
+ is_true : J -> bool;
+ array : J -> list J;
+ split_lines : string -> list string;
+ description : J -> string;
+ parse_limit : string -> option F;
+ nonnegative : F -> bool;
+ seconds : PrimInt63.int -> F;
+ add : F -> F -> F;
+ subtract : F -> F -> F;
+ ceiling_integer : F -> PrimInt63.int;
+ greater_equal : F -> F -> bool;
+ timeout : PrimInt63.int -> F;
+ format_limit : F -> string;
+ decimal : PrimInt63.int -> string
+}.
+Arguments text {J F} _ _ _. Arguments member {J F} _ _ _. Arguments is_null {J F} _ _.
+Arguments is_true {J F} _ _. Arguments array {J F} _ _. Arguments split_lines {J F} _ _.
+Arguments description {J F} _ _. Arguments parse_limit {J F} _ _. Arguments nonnegative {J F} _ _.
+Arguments seconds {J F} _ _. Arguments add {J F} _ _ _. Arguments subtract {J F} _ _ _.
+Arguments ceiling_integer {J F} _ _. Arguments greater_equal {J F} _ _ _.
+Arguments timeout {J F} _ _. Arguments format_limit {J F} _ _. Arguments decimal {J F} _ _.
+Definition clamp_seconds count := if PrimInt63.ltsb count 0%uint63 then 0%uint63
+ else if PrimInt63.ltsb 55%uint63 count then 55%uint63 else count.
+Inductive waiting (I J F : Type) := Wait_done (status : PrimInt63.int) | Wait_bad (message : string)
+ | Wait_clock (next : F -> waiting I J F)
+ | Wait_json (inbox : I) (timeout : option F) (meth path body : string) (next : J + string -> waiting I J F)
+ | Wait_json_found (inbox : I) (meth path body : string) (next : option J -> waiting I J F)
+ | Wait_json_finished (inbox : I) (meth path body : string) (next : bool -> waiting I J F)
+ | Wait_seen (next : list string -> waiting I J F)
+ | Wait_remember (id : string) (next : unit -> waiting I J F)
+ | Wait_out (text : string) (status : PrimInt63.int)
+ | Wait_out_bind (text : string) (next : unit -> waiting I J F)
+ | Wait_loop (inbox : I) (limit deadline : F)
+ | Wait_seek (inbox : I) (limit deadline : F) (pending : list J) (found : option J).
+Arguments Wait_done {I J F} _. Arguments Wait_bad {I J F} _. Arguments Wait_clock {I J F} _.
+Arguments Wait_json {I J F} _ _ _ _ _ _. Arguments Wait_json_found {I J F} _ _ _ _ _.
+Arguments Wait_json_finished {I J F} _ _ _ _ _. Arguments Wait_seen {I J F} _.
+Arguments Wait_remember {I J F} _ _. Arguments Wait_out {I J F} _ _.
+Arguments Wait_out_bind {I J F} _ _. Arguments Wait_loop {I J F} _ _ _.
+Arguments Wait_seek {I J F} _ _ _ _ _.
+Definition found_result {J} (result : J + string) := match result with inl json => Some json | inr _ => None end.
+Definition finished_result {J F} (native : intrinsics J F) (result : J + string) := match result with
+ | inr _ => false
+ | inl json => existsb (String.prefix "finished:") (split_lines native (text native "status" json)) end.
+Definition describe_done {I J F} (native : intrinsics J F) json : waiting I J F := Wait_out (description native json) 0%uint63.
+Definition lost_finished {I J F} (native : intrinsics J F) inbox limit deadline found : waiting I J F := match found with
+ | None => Wait_loop inbox limit deadline
+ | Some json => Wait_remember (text native "id" json) (fun _ =>
+    Wait_out_bind ("request " ++ text native "id" json ++
+     " was taken for you before, but this machine never got it (a restart, or a dropped connection): it is still open, and yours to answer." ++ newline)
+     (fun _ => describe_done native json)) end.
+Definition request_finished {I J F} (native : intrinsics J F) inbox limit deadline (finished : bool) : waiting I J F :=
+ if finished then Wait_out ("the market finished: every agent, as leader, found no more tasks, and the nodes stopped. There will be no more requests: stop here." ++ newline) 0%uint63
+ else Wait_clock (fun now => if greater_equal native now deadline then
+   Wait_out ("no request in " ++ format_limit native limit ++ "s. Run pantheon-inbox wait again." ++ newline) 0%uint63
+   else Wait_loop inbox limit deadline).
+Definition poll_received {I J F} (native : intrinsics J F) inbox limit deadline result : waiting I J F := match result with
+ | inr message => Wait_bad message
+ | inl json => if negb (is_null native (member native "id" json)) then
+    Wait_remember (text native "id" json) (fun _ => describe_done native json)
+   else Wait_json_finished inbox "GET" "/v1/status" "" (request_finished native inbox limit deadline) end.
+Definition lost_list {I J F} (native : intrinsics J F) inbox limit deadline result : waiting I J F :=
+ let requests := match result with inl json => array native (member native "requests" json) | inr _ => [] end in
+ Wait_seen (fun mine => Wait_seek inbox limit deadline
+   (reverse (fold_left (fun before json => if is_true native (member native "taken" json) &&
+      negb (existsb (String.eqb (text native "id" json)) mine) then json::before else before) requests [])) None).
+Definition begin_wait {I J F} (native : intrinsics J F) inbox limit : waiting I J F :=
+ Wait_clock (fun now => let deadline := add native now limit in
+   Wait_json inbox None "GET" "/v1/list" "" (lost_list native inbox limit deadline)).
+Definition start {I J F} (native : intrinsics J F) inbox args : waiting I J F := match args with
+ | [] => begin_wait native inbox (seconds native 300%uint63)
+ | first::_ => match parse_limit native first with
+   | None => Wait_bad "usage: pantheon-inbox wait [SECONDS]"
+   | Some limit => if nonnegative native limit then begin_wait native inbox limit else Wait_bad "usage: pantheon-inbox wait [SECONDS]" end end.
+Definition step {I J F} (native : intrinsics J F) (action : waiting I J F) := match action with
+ | Wait_loop inbox limit deadline => Wait_clock (fun now =>
+   let count := clamp_seconds (ceiling_integer native (subtract native deadline now)) in
+   Wait_json inbox (Some (timeout native count)) "GET" ("/v1/wait?seconds=" ++ decimal native count) "" (poll_received native inbox limit deadline))
+ | Wait_seek inbox limit deadline pending found => match pending with
+   | [] => lost_finished native inbox limit deadline found
+   | json::rest => match found with
+     | Some _ => Wait_seek inbox limit deadline rest found
+     | None => Wait_json_found inbox "GET" ("/v1/request/" ++ text native "id" json) ""
+       (fun found => Wait_seek inbox limit deadline rest found) end end
+ | _ => action end.
+Definition main := (@start,@step,@found_result,@finished_result,clamp_seconds).

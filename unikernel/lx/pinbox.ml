@@ -143,6 +143,16 @@ let checkout_of id =
   Pinbox_command_adapter.checkout_plan configuration_failed files_of command_native.CP.trim
     (CP.checkout_result command_native id dir tar)
 
+module WP = Pinbox_wait
+let wait_native : (json,float) WP.intrinsics = {
+ WP.text=text;member;is_null=(fun value->value=Null);is_true=(fun value->value=Bool true);
+ array=(function Arr values->values|_->[]);split_lines=String.split_on_char '\n';
+ description=CP.describe command_native;parse_limit=float_of_string_opt;nonnegative=(fun value->value>=0.);
+ seconds=float_of_int;add=(+.);subtract=(-.);ceiling_integer=(fun value->int_of_float(Float.ceil value));
+ greater_equal=(>=);timeout=(fun seconds->float_of_int seconds+.30.);
+ format_limit=Printf.sprintf "%.0f";decimal=string_of_int;
+}
+
 let run (c : Cmd.ctx) args =
   let out = c.out in
   let body () = c.stdin () in
@@ -152,38 +162,11 @@ let run (c : Cmd.ctx) args =
     | _ ->
     configured c.env >>= fun ib ->
     match args with
-    | "wait" :: rest ->
-        let limit = match rest with [] -> 300. | s :: _ -> (match float_of_string_opt s with Some f when f >= 0. -> f | _ -> failf "usage: pantheon-inbox wait [SECONDS]") in
-        let finish = !Vfs.now () +. limit in
-        let finished () = json_call ib "GET" "/v1/status" "" >|= function
-          | Ok j -> List.exists (fun l -> Cmd.starts_with "finished:" l) (String.split_on_char '\n' (text "status" j))
-          | Error _ -> false in
-        let lost () =
-          json_call ib "GET" "/v1/list" "" >>= fun r ->
-          let reqs = match r with Ok j -> (match member "requests" j with Arr l -> l | _ -> []) | Error _ -> [] in
-          seen () >>= fun mine ->
-          let lost = List.filter (fun j -> member "taken" j = Bool true && not (List.mem (text "id" j) mine)) reqs in
-          Lwt_list.fold_left_s (fun found j -> match found with
-              | Some _ -> Lwt.return found
-              | None -> json_call ib "GET" ("/v1/request/" ^ text "id" j) "" >|= (function Ok d -> Some d | Error _ -> None))
-            None lost in
-        let rec loop () =
-          let left = finish -. !Vfs.now () in
-          let secs = max 0 (min 55 (int_of_float (Float.ceil left))) in
-          json_call ~timeout:(float_of_int secs +. 30.) ib "GET" (Printf.sprintf "/v1/wait?seconds=%d" secs) "" >>= fun r ->
-          let j = ok_or_fail r in
-          if member "id" j <> Null then remember (text "id" j) >>= fun () -> describe out j >|= fun () -> 0
-          else finished () >>= fun f ->
-            if f then out "the market finished: every agent, as leader, found no more tasks, and the nodes stopped. There will be no more requests: stop here.\n" >|= fun () -> 0
-            else if !Vfs.now () >= finish then out (Printf.sprintf "no request in %.0fs. Run pantheon-inbox wait again.\n" limit) >|= fun () -> 0
-            else loop ()
-        in
-        (lost () >>= function
-         | Some d ->
-             remember (text "id" d) >>= fun () ->
-             out (Printf.sprintf "request %s was taken for you before, but this machine never got it (a restart, or a dropped connection): it is still open, and yours to answer.\n" (text "id" d)) >>= fun () ->
-             describe out d >|= fun () -> 0
-         | None -> loop ())
+    | "wait" :: rest -> Pinbox_wait_adapter.run_with wait_native {
+        Pinbox_wait_adapter.clock=(fun()-> !Vfs.now());
+        json=(fun ib timeout meth path body->json_call ?timeout ib meth path body);
+        seen;remember;out;
+      } configuration_failed ib rest
     | _ -> Pinbox_command_adapter.run_with command_native {
         Pinbox_command_adapter.out=out;json=(fun ib meth path body->json_call ib meth path body);
         raw=(fun ib timeout meth path body->call ~timeout:(float_of_int timeout)ib meth path body);

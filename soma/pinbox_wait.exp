@@ -1,0 +1,19 @@
+Theorem negative_poll_count_is_zero : clamp_seconds 9223372036854775807%uint63 = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem excessive_poll_count_is_fifty_five : clamp_seconds 100%uint63 = 55%uint63.
+Proof. reflexivity. Qed.
+Theorem exact_poll_cap_preserved : clamp_seconds 55%uint63 = 55%uint63.
+Proof. reflexivity. Qed.
+Theorem failed_recovery_has_no_request : forall J message, @found_result J (inr message) = None.
+Proof. reflexivity. Qed.
+Theorem successful_recovery_preserved : forall J json, @found_result J (inl json) = Some json.
+Proof. reflexivity. Qed.
+Theorem failed_status_is_unfinished : forall J F native message, @finished_result J F native (inr message) = false.
+Proof. reflexivity. Qed.
+Theorem finished_wait_stable : forall I J F native status,
+ @step I J F native (Wait_done status) = Wait_done status.
+Proof. reflexivity. Qed.
+Theorem initial_wait_reads_live_clock : forall I J F native inbox limit,
+ @begin_wait I J F native inbox limit = Wait_clock (fun now => let deadline := add native now limit in
+ Wait_json inbox None "GET" "/v1/list" "" (lost_list native inbox limit deadline)).
+Proof. reflexivity. Qed.
