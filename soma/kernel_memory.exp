@@ -1,0 +1,33 @@
+Theorem missing_high_page_faults : forall H space address, @page H None space address = Memory_fault.
+Proof. reflexivity. Qed.
+Theorem empty_scan_finishes : forall H A (high : H) space page stop (continue : memory_action H A),
+  lt page stop = false -> scan_step high space page stop continue = continue.
+Proof. intros. unfold scan_step. now rewrite H0. Qed.
+Theorem empty_drop_finishes : forall H A (high : H) space (continue : memory_action H A),
+  drop_step high space [] continue = continue.
+Proof. reflexivity. Qed.
+Theorem recycled_frame_removed_before_zero : forall H A (high : H) state value rest (continue : PrimInt63.int -> memory_action H A),
+  high_spare state = value::rest -> frame high state continue = Memory_spare high rest (Memory_zero value memory_page (continue value)).
+Proof. intros. unfold frame. now rewrite H0. Qed.
+Theorem failed_map_does_not_record_frame : forall H (high : H) page frame,
+  (fun (mapped : bool) => if mapped then Memory_store_page high page frame (Memory_done frame) else Memory_fault) false = @Memory_fault H PrimInt63.int.
+Proof. reflexivity. Qed.
+Theorem drop_unmaps_before_recycling : forall H A (high : H) space page frame (continue : memory_action H A),
+  drop_frame high space page frame continue = Memory_unmap space page
+    (Memory_snapshot high (fun state => Memory_spare high (frame::high_spare state) (Memory_remove_page high page continue))).
+Proof. reflexivity. Qed.
+
+Lemma selected_fold_preserved : forall address stop entries acc,
+  Forall (fun entry => release_selected address stop entry = true) acc ->
+  Forall (fun entry => release_selected address stop entry = true)
+    (fold_left (fun acc entry => if release_selected address stop entry then entry::acc else acc) entries acc).
+Proof.
+  intros address stop entries. induction entries as [|entry rest IH]; intros acc H; cbn; [exact H|].
+  destruct (release_selected address stop entry) eqn:E; apply IH; [now constructor|exact H].
+Qed.
+Theorem released_entries_in_range : forall address stop entries,
+  Forall (fun entry => release_selected address stop entry = true) (release_entries address stop entries).
+Proof.
+  intros. unfold release_entries, reverse. rewrite <- rev_alt. apply Forall_rev.
+  apply selected_fold_preserved. constructor.
+Qed.

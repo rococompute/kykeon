@@ -144,6 +144,14 @@ high remap/discard. `build/soma-kernel_mapping.json` records the audited gate.
 Storage, VFS/allocator primitives and high-frame lifecycle remain boundaries;
 these properties do not establish full VM correctness or memory safety.
 
+`kernel_memory.soma` owns demand-paged frame/page/release policies with explicit
+unbounded loop transitions. Seven local properties and 68,255 original-reference
+comparisons cover recycling, inherited/COW copies, mapping failures, both release
+paths and partial faults. A guest fork test checks inherited high-page isolation.
+Its shared primitive interpreter retains page-table operations and storage as
+runtime boundaries. The manifest is `build/soma-kernel_memory.json`; these local
+properties do not establish complete COW correctness or memory safety.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

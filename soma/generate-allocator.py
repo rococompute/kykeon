@@ -93,6 +93,10 @@ MODULES = {
         "removed_pending_has_no_selected_number", "sigchld_default_ignored",
         "sigkill_default_terminates", "binding_preserves_context_write",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_memory": ("kernel_memory", {
+        "missing_high_page_faults", "empty_scan_finishes", "empty_drop_finishes",
+        "recycled_frame_removed_before_zero", "failed_map_does_not_record_frame", "drop_unmaps_before_recycling", "released_entries_in_range",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_mapping": ("kernel_mapping", {
         "invalid_mmap_has_no_effect", "zero_break_has_no_effect", "missing_high_unmap_rejected",
         "unknown_high_advice_has_no_effect", "missing_remap_has_no_effect", "fixed_mapping_reserves_first",
@@ -128,7 +132,7 @@ DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "sh
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
                 "shell_expand": ["shell_words", "shell_scan", "shell_glob"],
-                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"], "kernel_transport": ["kernel_policy"], "kernel_vector": ["kernel_policy"], "kernel_mapping": ["kernel_policy"]}
+                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"], "kernel_transport": ["kernel_policy"], "kernel_vector": ["kernel_policy"], "kernel_mapping": ["kernel_policy"], "kernel_memory": ["kernel_policy"]}
 
 
 def compiler():

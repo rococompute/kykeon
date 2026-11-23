@@ -109,6 +109,18 @@ executor retains allocation/storage, high-frame management, memory operations
 and VFS reads as explicit boundaries. These local contracts do not prove full
 virtual-memory semantics or memory safety.
 
+`kernel_memory.soma` owns high-frame allocation/recycling, demand-page lookup,
+reservation/COW/inherited-page decisions, ordered copying/mapping/caching, and
+both release paths (page scan versus hash iteration). Loop requests retain the
+native unbounded scan, without a new budget. Seven local properties include
+range selection and fault-sensitive ordering. 68,255 original-reference
+comparisons check results, primitive traces and final allocator/page state,
+including signed edges and injected faults. The guest test forks after touching
+a high reservation: the child changes its inherited byte while the parent
+retains the original. The production interpreter shares these host tests;
+page-table operations, allocation and mutable storage remain boundaries.
+These local properties do not prove complete COW or memory safety.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
@@ -119,8 +131,8 @@ virtual-memory semantics or memory safety.
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.
-4. High-frame allocation/release, copy-on-write/fixed-image ownership and memory
-   lifecycle. Mapping syscall decisions and their ordered requests are in Soma.
+4. High-space initialization, copy-on-write/fixed-image ownership and memory
+   lifecycle. Frame allocation, page resolution and release are in Soma. Mapping syscall decisions and their ordered requests are in Soma.
 5. Scheduling/trap orchestration and the remaining mutable kernel state, with
    native guest-machine operations kept as explicit runtime boundaries.
 

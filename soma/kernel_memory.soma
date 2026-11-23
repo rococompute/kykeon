@@ -1,0 +1,104 @@
+(** Demand-paged frame allocation, page resolution and release. Explicit loop
+    transitions retain unbounded native scans and exact fault-prefix effects. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import kernel_policy.
+Import ListNotations.
+Record high_state := {
+  high_spare : list PrimInt63.int;
+  high_chunks : list (PrimInt63.int * PrimInt63.int);
+  high_current : PrimInt63.int; high_end : PrimInt63.int;
+  high_cow_low : PrimInt63.int; high_cow_high : PrimInt63.int;
+  high_reservations : list (PrimInt63.int * PrimInt63.int);
+  high_parent : bool
+}.
+Inductive memory_action (H A : Type) :=
+| Memory_done (value : A)
+| Memory_fault
+| Memory_allocate (alignment length : PrimInt63.int) (continue : option PrimInt63.int -> memory_action H A)
+| Memory_snapshot (high : H) (continue : high_state -> memory_action H A)
+| Memory_current (high : H) (value : PrimInt63.int) (continue : memory_action H A)
+| Memory_end (high : H) (value : PrimInt63.int) (continue : memory_action H A)
+| Memory_spare (high : H) (values : list PrimInt63.int) (continue : memory_action H A)
+| Memory_chunks (high : H) (values : list (PrimInt63.int * PrimInt63.int)) (continue : memory_action H A)
+| Memory_zero (address length : PrimInt63.int) (continue : memory_action H A)
+| Memory_copy (destination source length : PrimInt63.int) (continue : memory_action H A)
+| Memory_lookup (high : H) (page : PrimInt63.int) (continue : option PrimInt63.int -> memory_action H A)
+| Memory_parent_lookup (high : H) (page : PrimInt63.int) (continue : option PrimInt63.int -> memory_action H A)
+| Memory_store_page (high : H) (page frame : PrimInt63.int) (continue : memory_action H A)
+| Memory_remove_page (high : H) (page : PrimInt63.int) (continue : memory_action H A)
+| Memory_map (space page frame : PrimInt63.int) (continue : bool -> memory_action H A)
+| Memory_unmap (space page : PrimInt63.int) (continue : memory_action H A)
+| Memory_count (high : H) (continue : PrimInt63.int -> memory_action H A)
+| Memory_entries (high : H) (continue : list (PrimInt63.int * PrimInt63.int) -> memory_action H A)
+| Memory_scan (high : H) (space page stop : PrimInt63.int) (continue : memory_action H A)
+| Memory_drop_list (high : H) (space : PrimInt63.int) (entries : list (PrimInt63.int * PrimInt63.int)) (continue : memory_action H A).
+Arguments Memory_done {H A} value.
+Arguments Memory_fault {H A}.
+Arguments Memory_allocate {H A} alignment length continue.
+Arguments Memory_snapshot {H A} high continue.
+Arguments Memory_current {H A} high value continue.
+Arguments Memory_end {H A} high value continue.
+Arguments Memory_spare {H A} high values continue.
+Arguments Memory_chunks {H A} high values continue.
+Arguments Memory_zero {H A} address length continue.
+Arguments Memory_copy {H A} destination source length continue.
+Arguments Memory_lookup {H A} high page continue.
+Arguments Memory_parent_lookup {H A} high page continue.
+Arguments Memory_store_page {H A} high page frame continue.
+Arguments Memory_remove_page {H A} high page continue.
+Arguments Memory_map {H A} space page frame continue.
+Arguments Memory_unmap {H A} space page continue.
+Arguments Memory_count {H A} high continue.
+Arguments Memory_entries {H A} high continue.
+Arguments Memory_scan {H A} high space page stop continue.
+Arguments Memory_drop_list {H A} high space entries continue.
+Definition memory_page := 4096%uint63.
+Definition memory_chunk := 2097152%uint63.
+Definition frame {H A} (high : H) state (continue : PrimInt63.int -> memory_action H A) :=
+  match high_spare state with
+  | value :: rest => Memory_spare high rest (Memory_zero value memory_page (continue value))
+  | [] => if le (high_end state) (high_current state) then Memory_allocate memory_chunk memory_chunk (fun found =>
+      match found with None => Memory_fault | Some address =>
+        Memory_chunks high ((address,memory_chunk)::high_chunks state)
+          (Memory_current high address (Memory_end high (add address memory_chunk)
+            (Memory_current high (add address memory_page) (continue address)))) end)
+    else Memory_current high (add (high_current state) memory_page) (continue (high_current state)) end.
+Definition map_frame {H} (high : H) space page frame :=
+  Memory_map space page frame (fun mapped => if mapped then Memory_store_page high page frame (Memory_done frame) else Memory_fault).
+Definition resolve_page {H} (high : H) state space page inherited :=
+  let cow := le (high_cow_low state) page && lt page (high_cow_high state) in
+  if cow || (match inherited with Some _ => true | None => false end) || in_reservations page (high_reservations state) then
+    frame high state (fun value =>
+      let finish := match inherited with None => map_frame high space page value
+        | Some source => Memory_copy value source memory_page (map_frame high space page value) end in
+      if cow then Memory_copy value page memory_page finish else finish)
+  else Memory_fault.
+Definition page {H} (high : option H) space address : memory_action H PrimInt63.int :=
+  match high with None => Memory_fault | Some high =>
+    let page := PrimInt63.land address (complement 4095%uint63) in
+    Memory_lookup high page (fun found => match found with Some value => Memory_done value
+      | None => Memory_snapshot high (fun state => if high_parent state then Memory_parent_lookup high page (resolve_page high state space page)
+        else resolve_page high state space page None) end) end.
+Definition drop_frame {H A} (high : H) space page frame (continue : memory_action H A) :=
+  Memory_unmap space page (Memory_snapshot high (fun state =>
+    Memory_spare high (frame :: high_spare state) (Memory_remove_page high page continue))).
+Definition scan_step {H A} (high : H) space page stop (continue : memory_action H A) :=
+  if lt page stop then Memory_lookup high page (fun found =>
+    let next := Memory_scan high space (add page memory_page) stop continue in
+    match found with None => next | Some frame => drop_frame high space page frame next end)
+  else continue.
+Definition drop_step {H A} (high : H) space entries (continue : memory_action H A) :=
+  match entries with [] => continue | (page,frame)::rest =>
+    drop_frame high space page frame (Memory_drop_list high space rest continue) end.
+Definition release_selected address stop (entry : PrimInt63.int * PrimInt63.int) := let '(page,_) := entry in le address page && lt page stop.
+Definition release_entries address stop entries := reverse
+  (fold_left (fun acc entry => if release_selected address stop entry then entry::acc else acc) entries []).
+Definition release {H} (high : H) space address length : memory_action H unit :=
+  let stop := add address length in
+  Memory_count high (fun count =>
+    if lt (PrimInt63.divs length memory_page) count then
+      Memory_scan high space (PrimInt63.land address (complement 4095%uint63)) stop (Memory_done tt)
+    else Memory_entries high (fun entries => Memory_drop_list high space
+      (release_entries address stop entries) (Memory_done tt))).
+Definition main := (@frame,@page,@release,@scan_step,@drop_step).

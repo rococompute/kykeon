@@ -231,6 +231,15 @@ try:
     second = ctypes.c_ubyte.from_address(region + 4096)
     first.value, second.value = 17, 29
     assert (first.value, second.value) == (17, 29)
+    child = os.fork()
+    if child == 0:
+        if (first.value, second.value) != (17, 29):
+            os._exit(41)
+        first.value = 99
+        os._exit(0 if first.value == 99 else 42)
+    waited, status = os.waitpid(child, 0)
+    assert waited == child and status == 0
+    assert (first.value, second.value) == (17, 29)
     assert mapping_syscall(222, region, 4096, 3, 0x32, -1, 0) == region
     assert first.value == 0 and second.value == 29
     second.value = 31

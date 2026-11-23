@@ -20,6 +20,8 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Memory = Kernel_memory
+module Memory_runtime = Kernel_memory_adapter.Make(Guest)
 module Mapping = Kernel_mapping
 module Mapping_runtime = Kernel_mapping_adapter.Make(Guest)
 module Vector = Kernel_vector
@@ -571,54 +573,28 @@ let drop_space p =
 
 let in_resv h a = Policy.in_reservations a h.resv
 
-let hvm_frame h =
-  match h.spare with
-  | f :: r -> h.spare <- r; Guest.raw_memset f 0 Mem.page; f
-  | [] ->
-      if h.cur >= h.cur_end then begin
-        match Mem.alloc ~align:0x200000 0x200000 with
-        | None -> raise Guest.Fault (* out of guest memory *)
-        | Some c -> h.chunks <- (c, 0x200000) :: h.chunks; h.cur <- c; h.cur_end <- c + 0x200000
-      end;
-      let f = h.cur in
-      h.cur <- h.cur + Mem.page;
-      f
+let memory_effects = {
+  Memory_runtime.allocate = (fun alignment length -> Mem.alloc ~align:alignment length);
+  snapshot = (fun h -> {
+    Memory.high_spare = h.spare; high_chunks = h.chunks; high_current = h.cur; high_end = h.cur_end;
+    high_cow_low = fst h.cow; high_cow_high = snd h.cow;
+    high_reservations = h.resv; high_parent = h.parent_pages <> None
+  });
+  current = (fun h value -> h.cur <- value); set_end = (fun h value -> h.cur_end <- value);
+  spare = (fun h values -> h.spare <- values); chunks = (fun h values -> h.chunks <- values);
+  lookup = (fun h page -> Hashtbl.find_opt h.pages page);
+  parent_lookup = (fun h page -> match h.parent_pages with Some pages -> Hashtbl.find_opt pages page | None -> assert false);
+  store_page = (fun h page frame -> Hashtbl.replace h.pages page frame);
+  remove_page = (fun h page -> Hashtbl.remove h.pages page);
+  count = (fun h -> Hashtbl.length h.pages);
+  entries = (fun h -> Hashtbl.fold (fun page frame acc -> (page,frame)::acc) h.pages [])
+}
 
-(* the frame behind high address [va] of [p], mapping one if reserved *)
-let hvm_page p va =
-  match p.hvm with
-  | None -> raise Guest.Fault
-  | Some h -> (
-      let pg = va land lnot 0xfff in
-      match Hashtbl.find_opt h.pages pg with
-      | Some f -> f
-      | None ->
-          let clo, chi = h.cow in
-          let cow = pg >= clo && pg < chi in
-          let inherited = match h.parent_pages with Some pp -> Hashtbl.find_opt pp pg | None -> None in
-          if not (cow || inherited <> None || in_resv h pg) then raise Guest.Fault;
-          let f = hvm_frame h in
-          if cow then Guest.raw_memmove f pg Mem.page;
-          (match inherited with Some pf -> Guest.raw_memmove f pf Mem.page | None -> ());
-          if not (Guest.space_map p.space pg f) then raise Guest.Fault;
-          Hashtbl.replace h.pages pg f;
-          f)
+let hvm_frame h = Memory_runtime.perform memory_effects (Memory.frame h (memory_effects.snapshot h) (fun value -> Memory.Memory_done value))
 
-(* drop the frames of [a, a+len): they read back as zero *)
-let hvm_release h space a len =
-  let e = a + len in
-  let drop pg f = Guest.space_unmap space pg; h.spare <- f :: h.spare in
-  if len / Mem.page < Hashtbl.length h.pages then begin
-    let pg = ref (a land lnot 0xfff) in
-    while !pg < e do
-      (match Hashtbl.find_opt h.pages !pg with Some f -> drop !pg f; Hashtbl.remove h.pages !pg | None -> ());
-      pg := !pg + Mem.page
-    done
-  end
-  else begin
-    let gone = Hashtbl.fold (fun pg f acc -> if pg >= a && pg < e then (pg, f) :: acc else acc) h.pages [] in
-    List.iter (fun (pg, f) -> drop pg f; Hashtbl.remove h.pages pg) gone
-  end
+let hvm_page p address = Memory_runtime.perform memory_effects (Memory.page p.hvm p.space address)
+
+let hvm_release h space address length = Memory_runtime.perform memory_effects (Memory.release h space address length)
 
 let resv_remove h a len = h.resv <- Policy.remove_ranges a len h.resv
 

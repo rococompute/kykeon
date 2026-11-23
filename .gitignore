@@ -62,3 +62,6 @@ unikernel/lx/kernel_vector.mli
 
 unikernel/lx/kernel_mapping.ml
 unikernel/lx/kernel_mapping.mli
+
+unikernel/lx/kernel_memory.ml
+unikernel/lx/kernel_memory.mli
