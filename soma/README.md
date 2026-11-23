@@ -310,6 +310,17 @@ primitives remain explicit. Guest checks cover socketpair sendmsg/recvmsg
 addresses without sending packets. The audit is `build/soma-kernel_network.json`;
 complete networking correctness is not established.
 
+`kernel_events.soma` owns event/timer creation and updates, epoll registration
+and packing, and epoll/ppoll/pselect wait orchestration. Thirty local properties
+and 221,575 original-reference comparisons cover live descriptors/masks, partial
+writes, output-capacity-independent probing, timer handles and native wrapping.
+Epoll retains its initially captured timer bound; ppoll refreshes it on each
+retry over captured objects. Tests distinguish invocation throws from rejected
+promises, pending-wait cancellation and saved Lwt scope, and run 5,000 retries
+without new fuel. Native tables, refs, memory, readiness and wait primitives
+remain explicit. The audit is `build/soma-kernel_events.json`; complete scheduler
+or event correctness is not established.
+
 ## Terminal screen: used by the production image
 
 `tty_screen.soma` owns scrolling, cursor/clamp/linefeed/glyph/erase/resize,
@@ -370,6 +381,15 @@ Lwt operators and filesystem operations remain native. The standard production
 `Lwt.pick` is unchanged; differential tests control its opaque ready-tie choice.
 These contracts and tests do not establish full startup or platform correctness.
 Audits are `build/soma-boot_setup.json` and `build/soma-boot_run.json`.
+
+`boot_network.soma` owns stack request order, TCP result/flow mapping, UDP
+reply suppression and receive argument conversion, listener setup and local-IP
+selection. Seventeen local properties and 6,376 frozen-reference comparisons
+cover ordered primitive/callback faults, cancellation, promise identity/phases,
+signed ports, payloads and 20,000 configured prefixes. Stack/flow handles,
+IP/Cstruct/error conversion and native Lwt.map remain explicit primitives.
+These tests use fake stack operations; the audit is `build/soma-boot_network.json`,
+not a proof of platform/network correctness.
 
 ## Shell parser: used by the production image
 
@@ -639,8 +659,8 @@ permission bit combinations, signed overflow and empty-spec exceptions,
 directive/escape bytes, time fallbacks, same-node mutations, ordered native
 calls/fault prefixes and million-byte formats. Native VFS observations,
 string/Buffer operations and numeric/time rendering remain explicit primitives.
-Guest checks exercise printf with size predicates. Actions
-remain migration work; full find correctness is not proved.
+Guest checks exercise printf with size predicates. Full find correctness
+is not proved.
 The audit is `build/soma-find_format.json`.
 
 `find_expression.soma` owns leading/path selection, right-associated expression
@@ -667,9 +687,23 @@ checks, per-path flush/report handling and the scoped Quit catch. Ten local
 properties and 9,206 reference comparisons cover aliased/cyclic nodes,
 starting symlinks, missing paths, mutable options, signed depth edges,
 faults, delayed callbacks and cancellation. Native VFS/entry storage and exact
-Lwt combinators remain explicit; final flush/batch actions remain subsequent
-work. The audit is `build/soma-find_traversal.json`; these contracts do not
+Lwt combinators remain explicit. The audit is `build/soma-find_traversal.json`; these contracts do not
 prove complete filesystem/traversal correctness.
+
+`find_xargs.soma` owns quoting, grouping, EOF/replacement/options and invocation
+policy; `find_action.soma` owns action compilation/evaluation, exec collection,
+batching and completion. Each has fourteen local properties; 89,905 xargs and
+11,680 action comparisons check ordered faults, mutable batch snapshots,
+execdir targets, cancellation and map/bind scopes. Forty additional resource
+checks cover 64 MiB strings, retained identities, callback failure order and
+million-entry filters/argv/batch lists. Tail-safe filters/appends and String.eqb
+dispatch avoid introduced stack growth and discarded string-tail copies.
+Original nonpositive -L/-l and empty replacement recursions can reach
+Stack_overflow; finite Source-step tests establish nonprogress, not equivalence
+of terminal resource exceptions. No production quota is added. Native storage,
+formatting, checked-policy bridges and Lwt remain explicit boundaries. Audits
+are `build/soma-find_xargs.json` and `build/soma-find_action.json`; full command
+or resource equivalence is not proved.
 
 ## Regex parser: used by the production image
 
@@ -730,7 +764,7 @@ reference comparisons cover new/deleted/unchanged/mode-only files, binary/path
 errors, hunk requests/faults and large inputs. Standard sorting/search and the
 previously checked Myers/unified engine bridge remain native operations.
 The audit is `build/soma-pinbox_bid.json`; complete archive/bid equivalence is
-not proved. Directory walking remains migration work.
+not proved.
 
 `pinbox_hunks.soma` owns line/final-newline descriptors, missing-newline key
 markers, ordered invocation of the checked Myers/block/unified stages with
@@ -739,6 +773,15 @@ result/effect/fault comparisons cover every byte pair, malformed header outputs
 and 100,000-line regions. Native arrays, strict string access and bridges to
 the existing checked diff stages remain explicit operations. The audit is
 `build/soma-pinbox_hunks.json`; complete diff equivalence is not proved.
+
+`pinbox_walk.soma` owns bid-tree traversal, root-only VCS pruning, sorted
+children, path construction, missing/file/other selection and pre-read mode
+snapshots. Seven local properties and 816 unwrapped comparisons cover root
+versus child failure scopes, delayed failures, caller continuations, directory
+and mode mutations, 5,000 siblings and 1,000 nested directories. Native VFS
+handles, fold callback protection and mapped file completion remain explicit.
+No traversal cap is added. The audit is `build/soma-pinbox_walk.json`; complete
+filesystem/traversal correctness is not proved.
 
 `pinbox_command.soma` owns non-wait command dispatch and frontend/help/file
 selection, ID/argument checks, reply/checkout/diff/done/skip/limited decisions,
@@ -822,6 +865,18 @@ and path I/O remain explicit primitives. The audit is
 `build/soma-textutil_sort_command.json`; these contracts do not prove complete
 sort/runtime correctness.
 
+`textutil_stream_command.soma` owns cat/head/tail option/state/header and wc
+read-all/summary/diagnostic/render policy. Twenty-one local properties and
+7,451 original-reference comparisons cover state stores before transformation
+or output, cross-file behavior, integer wrapping, protected input callbacks,
+fault/cancellation phases and large lists. Obsolete tail count validation uses
+an opaque byte cursor with Source digit decisions, preserving the original
+substring and guard order. A reproduced 64 MiB integrated scan uses about
+210 MB peak RSS versus 208 MB originally; these are runtime measurements, not
+formal heap bounds. Native checked transforms, formatting/storage and Lwt
+remain primitives. The audit is `build/soma-textutil_stream_command.json`;
+complete command equivalence is not established.
+
 `textutil_date.soma` owns date directives, padding, relative units, absolute
 parse fallback and ordered clock/reference option selection. Twelve local
 properties and 89,724 comparisons cover every directive byte, invalid calendars,
@@ -860,8 +915,8 @@ command actions, cycle completion, byte visualization, input splitting,
 delimiter/replacement/text script scanners, complete script/address/flag parsing
 and block flattening. Thirty-one checked local properties include strict cursor
 advancement for continuing scanner/lexical steps, deferred flag completion,
-empty/default paths and effect ordering. Native regex/group access, buffers, references and the unbounded
-instruction driver remain explicit runtime primitives. These contracts do
+empty/default paths and effect ordering. Native regex/group access, buffers
+and references remain explicit runtime primitives. These contracts do
 not establish full sed correctness or regex/runtime correctness.
 
 66,816 comparisons against the original OCaml check parse trees, flattened
@@ -872,8 +927,18 @@ case conversion and each append/insert/change text form.
 Production guest scenarios exercise ranges, zero-length matches, case
 replacement, hold space, branches and file writes. The audit manifest is
 `build/soma-sed_policy.json`; normal image and test builds recheck extraction.
-The mutable storage/PC driver, AST/API conversion and asynchronous command
-wrapper remain native boundaries.
+The native storage, AST/API conversion and asynchronous command wrapper
+remain explicit boundaries.
+
+`sed_runtime.soma` owns flatten/label composition, PC/cycle scheduling, live
+input/range state, pending newline and append/write flushing, plus composition
+of checked substitution steps. Ten local properties and 2,967 additional
+state/result/effect/fault comparisons check shared instructions, repeated
+executions, callback mutation and exact stores. Stress cases cover 200,000
+labels/cycles and a 1 MiB global substitution. Opaque refs/arrays/Buffers/tables,
+individual regex/string primitives and AST conversion remain native; there is
+no new PC/cycle limit. The audit is `build/soma-sed_runtime.json`; complete
+sed/runtime correctness is not proved.
 
 ## Native machine boundary fixture
 
