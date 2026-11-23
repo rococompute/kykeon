@@ -1,0 +1,65 @@
+(** Initial startup actions. Opaque platform handles and primitive storage,
+    block, conversion and workspace calls stay native; ordering, workspace
+    selection and read-result policy are Source-owned. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive block_reply E := Block_ok | Block_error (error : E).
+Arguments Block_ok {E}. Arguments Block_error {E} _.
+Inductive read_action U E := Read_done | Read_request (index : PrimInt63.int) (buffer : U)
+  (next : block_reply E -> read_action U E)
+ | Read_format (error : E) (next : string -> read_action U E)
+ | Read_fail (message : string).
+Arguments Read_done {U E}. Arguments Read_request {U E} _ _ _.
+Arguments Read_format {U E} _ _. Arguments Read_fail {U E} _.
+Definition read_result {U E} result : read_action U E :=
+ match result with Block_ok => Read_done | Block_error error => Read_format error (fun text => Read_fail text) end.
+Definition read_sectors {U E} index buffer : read_action U E := Read_request index buffer read_result.
+Section Startup.
+Context {N A I D W : Type}.
+Inductive action :=
+ | Setup_network (next : N -> action)
+ | Setup_set_network (network : N) (next : action)
+ | Setup_allow (next : list string -> action)
+ | Setup_egress (entries : list string) (next : A -> action)
+ | Setup_set_allowed (allowed : A) (next : action)
+ | Setup_memory (next : action)
+ | Setup_clock (next : action)
+ | Setup_trace (next : bool -> action)
+ | Setup_set_trace (trace : bool) (next : action)
+ | Setup_info (next : I -> action)
+ | Setup_sector (info : I) (next : PrimInt63.int -> action)
+ | Setup_sectors (info : I) (next : PrimInt63.int -> action)
+ | Setup_disk (sector size : PrimInt63.int) (next : D -> action)
+ | Setup_set_disk (disk : D) (next : action)
+ | Setup_mount (disk : D) (next : PrimInt63.int -> action)
+ | Setup_system (next : action)
+ | Setup_stubs (next : action)
+ | Setup_workspace (size count : PrimInt63.int)
+ | Setup_backend (next : string -> action)
+ | Setup_backend_parts (text : string) (next : list string -> action)
+ | Setup_integer (text : string) (next : PrimInt63.int -> action)
+ | Setup_root (next : string -> action)
+ | Setup_token (next : string -> action)
+ | Setup_create_workspace (host : string) (port : PrimInt63.int) (token root : string) (next : W -> action)
+ | Setup_fetch (workspace : W) (next : option W -> action)
+ | Setup_return_workspace (workspace : option W) (next : option W -> action)
+ | Setup_fail (message : string)
+ | Setup_ready (size count : PrimInt63.int) (workspace : option W).
+Definition workspace_parts size count parts := match parts with
+ | [host;port] => Setup_integer port (fun port => Setup_root (fun root => Setup_token (fun token =>
+   Setup_create_workspace host port token root (fun workspace => Setup_fetch workspace (Setup_ready size count)))))
+ | _ => Setup_fail "workspace-backend requires IPv4:port" end.
+Definition workspace_step size count :=
+ Setup_backend (fun first => if String.eqb first "" then Setup_return_workspace None (Setup_ready size count)
+ else Setup_backend (fun text => Setup_backend_parts text (workspace_parts size count))).
+Definition start := Setup_network (fun network => Setup_set_network network
+ (Setup_allow (fun entries => Setup_egress entries (fun allowed => Setup_set_allowed allowed
+ (Setup_memory (Setup_clock (Setup_trace (fun trace => Setup_set_trace trace
+ (Setup_info (fun info => Setup_sector info (fun sector => Setup_sectors info (fun sectors =>
+  let size := PrimInt63.mul sectors sector in Setup_disk sector size (fun disk => Setup_set_disk disk
+  (Setup_mount disk (fun count => Setup_system (Setup_stubs (Setup_workspace size count))))))))))))))))).
+Definition step action := match action with Setup_workspace size count => workspace_step size count | _ => action end.
+Definition main := (start,step,@read_sectors,@read_result,workspace_parts,workspace_step).
+End Startup.

@@ -138,31 +138,24 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
   module N = Net_of (S)
 
   let start b s =
-    Lx.Net.stack := Some (N.make s);
-    Lx.Net.allowed := egress_policy (allow ());
-    Lx.Mem.init ();
-    Lx.Vfs.now := Lx.Kernel.real_s;
-    Lx.Kernel.trace := trace ();
-    B.get_info b >>= fun info ->
-    let sector = info.sector_size in
-    let size = Int64.to_int info.size_sectors * sector in
-    let read_sectors s buf =
-      B.read b (Int64.of_int s) [ buf ] >>= function
-      | Ok () -> Lwt.return_unit
-      | Error e -> Lwt.fail_with (Fmt.str "rootfs read: %a" B.pp_error e)
-    in
-    let disk = Lx.Blk.v ~sector ~size read_sectors in
-    Lx.Vfs.disk := Some disk;
-    Lx.Tar.load disk >>= fun n ->
-    lay_down_system ();
-    Lx.Stubs.install () >>= fun () ->
-    (if workspace_backend () = "" then Lwt.return_none else
-       let host,port = match String.split_on_char ':' (workspace_backend ()) with
-         | [host;port] -> host,int_of_string port | _ -> failwith "workspace-backend requires IPv4:port" in
-       let workspace=Lx.Workspace.create ~host ~port ~token:(workspace_token ()) ~root:(workspace_root ()) in
-       (* The backend only stores the workspace: files at boot, a checkpoint at
-          exit. Every command runs here; nothing is delegated to the host. *)
-       Lx.Workspace.fetch workspace >|= fun () -> Some workspace) >>= fun workspace ->
+    let operations = {
+      Lx.Boot_setup_adapter.network=(fun () -> N.make s);
+      set_network=(fun network -> Lx.Net.stack := Some network);allow;egress=egress_policy;
+      set_allowed=(fun allowed -> Lx.Net.allowed := allowed);memory=Lx.Mem.init;
+      clock=(fun () -> Lx.Vfs.now := Lx.Kernel.real_s);trace;
+      set_trace=(fun trace -> Lx.Kernel.trace := trace);info=(fun () -> B.get_info b);
+      sector=(fun info -> info.Mirage_block.sector_size);
+      sectors=(fun info -> Int64.to_int info.Mirage_block.size_sectors);
+      read=(fun index buffer -> B.read b (Int64.of_int index) [buffer]);
+      format_error=(fun error -> Fmt.str "rootfs read: %a" B.pp_error error);
+      disk=(fun sector size reader -> Lx.Blk.v ~sector ~size reader);
+      set_disk=(fun disk -> Lx.Vfs.disk := Some disk);mount=Lx.Tar.load;
+      system=lay_down_system;stubs=Lx.Stubs.install;backend=workspace_backend;
+      backend_parts=String.split_on_char ':';integer=int_of_string;root=workspace_root;token=workspace_token;
+      create_workspace=(fun host port token root -> Lx.Workspace.create ~host ~port ~token ~root);
+      fetch=Lx.Workspace.fetch;
+    } in
+    Lx.Boot_setup_adapter.run operations (fun size n workspace ->
     let env = merge_env default_env (envs ()) in
     (* the workspace as a jj repository: jj st and jj diff then show what the
        agent changed since the run began *)
@@ -223,5 +216,5 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
     in
     Lwt_list.iter_s dump (dumps ()) >>= fun () ->
     if code <> 0 then exit code;
-    Lwt.return_unit
+    Lwt.return_unit)
 end

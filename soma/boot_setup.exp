@@ -1,0 +1,33 @@
+Theorem startup_requests_network_first : forall N A I D W,
+ exists next, @start N A I D W = Setup_network next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem read_requests_block_before_inspecting_result : forall U E index buffer,
+ @read_sectors U E index buffer = Read_request index buffer read_result.
+Proof. reflexivity. Qed.
+Theorem successful_block_read_finishes : forall U E,
+ @read_result U E Block_ok = Read_done.
+Proof. reflexivity. Qed.
+Theorem failed_block_read_requests_formatting : forall U E error,
+ @read_result U E (Block_error error) = Read_format error (fun message => Read_fail message).
+Proof. reflexivity. Qed.
+Theorem ready_setup_keeps_handles : forall N A I D W size count workspace,
+ @step N A I D W (Setup_ready size count workspace) = Setup_ready size count workspace.
+Proof. reflexivity. Qed.
+Theorem setup_failure_is_stable : forall N A I D W message,
+ @step N A I D W (Setup_fail message) = Setup_fail message.
+Proof. reflexivity. Qed.
+Theorem missing_backend_port_rejected : forall N A I D W size count host,
+ @workspace_parts N A I D W size count [host] = Setup_fail "workspace-backend requires IPv4:port".
+Proof. reflexivity. Qed.
+Theorem extra_backend_part_rejected : forall N A I D W size count host port extra,
+ @workspace_parts N A I D W size count [host;port;extra] = Setup_fail "workspace-backend requires IPv4:port".
+Proof. reflexivity. Qed.
+Theorem backend_port_converts_before_getters : forall N A I D W size count host port,
+ @workspace_parts N A I D W size count [host;port] = Setup_integer port (fun port =>
+  Setup_root (fun root => Setup_token (fun token => Setup_create_workspace host port token root
+   (fun workspace => Setup_fetch workspace (Setup_ready size count))))).
+Proof. reflexivity. Qed.
+Theorem empty_backend_returns_none_through_return_boundary : forall N A I D W size count,
+ exists next, @workspace_step N A I D W size count = Setup_backend next /\
+  next "" = Setup_return_workspace None (Setup_ready size count).
+Proof. intros. eexists. split; reflexivity. Qed.
