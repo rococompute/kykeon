@@ -98,6 +98,27 @@ let output_compare ?fault ?(binary=false) ?(explicit=false) ?(mode=0) ?(hooks=fa
  incr checked;
  if old<>fresh || expected<> !trace || fst states<>snd states then
    fail(Printf.sprintf "output bits=%d before=%d after=%d text=%S mode=%d fault=%s"bits before after text mode(match fault with None->"none"|Some n->string_of_int n))
+let selector_compare ?fault base text rel is_dir gcase globs iglobs wanted excluded =
+ let old_rules=O.parse_ignore base text and new_rules=N.parse_ignore base text in
+ let old_shape=List.map(fun r->r.O.pat,r.neg,r.dir_only,r.anchored,r.base)old_rules in
+ let new_shape=List.map(fun r->r.N.pat,r.neg,r.dir_only,r.anchored,r.base)new_rules in
+ if old_shape<>new_shape then fail("ignore-rule parsing " ^ text);
+ let old_globs=O.rg_glob_rules gcase globs iglobs and new_globs=Search_select.glob_rules gcase globs iglobs in
+ if old_globs<>List.map(fun r->r.Search_select.glob_pattern,r.glob_negated,r.glob_icase)new_globs then fail "glob-rule parsing";
+ O.primitive_trace:=[];O.fault_after:=fault;
+ let old=observe(fun()->let ignored=O.ignore_verdict old_rules ~rel ~is_dir in
+  let file=O.rg_file_ok old_globs wanted excluded rel in let dir=O.rg_dir_ok old_globs rel in
+  let grep=O.grep_file_ok wanted excluded rel in ignored,file,dir,grep)in
+ let expected= !(O.primitive_trace)in
+ let trace=ref [] and remaining=ref fault in
+ let log event=trace:=event::!trace;match !remaining with Some 0->failwith "injected search primitive fault"|Some n->remaining:=Some(n-1)|None->()in
+ let native={Search_select.native_glob=(fun slash icase pattern path->log(Printf.sprintf "glob:%b:%b:%s:%s"slash icase pattern path);Glob.matches ~slash ~icase pattern path);
+  native_basename=(fun path->log("basename:"^path);Filename.basename path)}in
+ let fresh=observe(fun()->let ignored=Search_select_adapter.ignore_verdict_with native new_rules ~rel ~is_dir in
+  let file=Search_select_adapter.file_ok_with native new_globs wanted excluded rel in
+  let dir=Search_select_adapter.dir_ok_with native new_globs rel in
+  let grep=Search_select_adapter.grep_file_ok_with native wanted excluded rel in ignored,file,dir,grep)in
+ incr checked;if old<>fresh || expected<> !trace then fail(Printf.sprintf "selection base=%S text=%S rel=%S"base text rel)
 let () =
  List.iter(fun text->let indices=[min_int;-2;-1;0;1;String.length text;String.length text+1;max_int] in
   List.iter(fun start->List.iter(fun ending->incr checked;
@@ -131,4 +152,18 @@ let () =
    List.iter(fun text->output_compare ~binary:true ~explicit ~mode ~hooks:true (bits lor binary_bits) 1 1 None None text)
    ["";"a";"b\000b";"a\000a\n";"a\nb\000a\n"])
    [0;1;2;8;16;32;64;128;8192;32767]) [0;32768;65536;131072;196608]) [false;true]done;
+ let ignore_texts=["";"#comment";"a";"a ";"a\\ ";"a\\  ";"a\r";"a\r  ";"a  \r";"!a";"!!a";"\\!a";"\\#a";"/a/";"src/**\n!src/a\n*.txt/";"/\n//\n!\n#\n\r\n"]in
+ List.iter(fun base->List.iter(fun text->List.iter(fun rel->List.iter(fun is_dir->
+  selector_compare base text rel is_dir false ["*.txt";"!a*";"a.txt"] ["src/**"] ["*";"*.c"] ["*.tmp"])
+  [false;true])["";"a";"a.txt";"A.TXT";"src/a";"src/a.txt";"src/nested/a";"/a";"a/";"//"])
+ ignore_texts)["";"src";"src/nested";"/"];
+ let alphabet=[' ';'\\';'!';'#';'/';'a';'\r';'\n']in
+ let rec ignores depth text=selector_compare "base" text "base/a" false true ["**/a";"!/a"] [] [] [];
+  if depth>0 then List.iter(fun c->ignores(depth-1)(text^String.make 1 c))alphabet in ignores 4 "";
+ List.iter(fun rules->List.iter(fun rel->for fault=0 to 20 do
+  selector_compare ~fault "" "a\n/a/**\n!a\n"rel false false rules ["*.C"] ["*"] ["*.tmp"] done)
+  ["a";"src/a";"src/a.txt";"A.C";"/a"])
+ [ [];["a"];["!a"];["/a";"!/a";"a"];["**/a";"!src/*";"src/a"];["[a]"];["!"] ];
+ let long_rule=Search_select.parse_ignore "" ("a"^String.make 1048576 ' ')in
+ incr checked;if List.map(fun r->r.Search_select.pat)long_rule<>["a"]then fail "large ignore trailing spaces";
  Printf.printf "search: %d matching/replacement result and ordered-primitive/fault comparisons passed\n%!" !checked

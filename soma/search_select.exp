@@ -1,0 +1,25 @@
+Theorem empty_ignore_text : forall base, parse_ignore base "" = [].
+Proof. reflexivity. Qed.
+
+Theorem comment_rule_ignored : forall base, parse_rule base "#ignored" = None.
+Proof. reflexivity. Qed.
+Theorem bare_directory_marker_ignored : forall base, parse_rule base "/" = None.
+Proof. reflexivity. Qed.
+Theorem empty_ignore_verdict : forall native rel is_dir, ignore_verdict native [] rel is_dir = None.
+Proof. reflexivity. Qed.
+Theorem directory_rule_skips_file : forall native rel acc rule,
+  dir_only rule = true -> ignore_step native rel false acc rule = acc.
+Proof. intros native rel acc rule Directory. unfold ignore_step. rewrite Directory. reflexivity. Qed.
+Theorem missing_base_keeps_verdict : forall native rel is_dir acc rule,
+  relative_to (base rule) rel = None -> ignore_step native rel is_dir acc rule = acc.
+Proof. intros native rel is_dir acc rule Outside. unfold ignore_step. rewrite Outside. destruct (dir_only rule && negb is_dir); reflexivity. Qed.
+Theorem empty_globs_preserved : forall icase, glob_rules icase [] [] = [].
+Proof. reflexivity. Qed.
+Theorem positive_glob_does_not_exclude_directory : forall native rel rule,
+  glob_negated rule = false -> dir_ok native [rule] rel = true.
+Proof. intros native rel rule Positive. unfold dir_ok. cbn [existsb]. rewrite Positive. reflexivity. Qed.
+Theorem empty_grep_filters_accept : forall native name, grep_file_ok native [] [] name = true.
+Proof. reflexivity. Qed.
+Theorem space_strip_progress : forall c tail,
+  byte_is 32 c = true -> strip_spaces (c :: ascii_of_nat 97 :: tail) = strip_spaces (ascii_of_nat 97 :: tail).
+Proof. intros c tail Space. cbn [strip_spaces]. rewrite Space. reflexivity. Qed.

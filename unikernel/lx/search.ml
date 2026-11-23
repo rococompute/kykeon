@@ -150,7 +150,7 @@ let grep ctx args =
                 let st = { selected = false; printed_group = false; first_file = true; errors = false } in
                 let msg s = st.errors <- true; if has opts "s" then Lwt.return_unit else ctx.err ("grep: " ^ s ^ "\n") in
                 let includes = values opts "include" and excludes = values opts "exclude" and exclude_dirs = values opts "exclude-dir" in
-                let file_ok name = (includes = [] || List.exists (fun g -> Glob.matches g name) includes) && not (List.exists (fun g -> Glob.matches g name) excludes) in
+                let file_ok = Search_select_adapter.grep_file_ok includes excludes in
                 let stdin_label = Option.value (value opts "label") ~default:"(standard input)" in
                 let files = if files = [] then (if recursive then [ "" ] else [ "-" ]) else files in
                 o.with_name <- (if has opts "H" then true else if has opts "h" then false else List.length files > 1);
@@ -162,7 +162,7 @@ let grep ctx args =
                         (fun (name, (child : Vfs.node)) ->
                           let d = join display name in
                           match child.kind with
-                          | Dir _ -> if List.exists (fun g -> Glob.matches g name) exclude_dirs then Lwt.return_unit else walk d child false
+                          | Dir _ -> if Search_select_adapter.grep_directory_excluded exclude_dirs name then Lwt.return_unit else walk d child false
                           | Symlink _ when not follow -> Lwt.return_unit
                           | Symlink _ -> (match Vfs.resolve ~cwd:ctx.cwd (if display = "" then name else d) with n, _ -> (match n.kind with Dir _ -> walk d n false | _ -> if file_ok name then file d n false else Lwt.return_unit) | exception Vfs.Err _ -> Lwt.return_unit)
                           | _ -> if file_ok name then file d child false else Lwt.return_unit)
@@ -232,36 +232,9 @@ let rg_spec =
     ([ "h"; "help" ], No); ([ "no-ignore-parent" ], No); ([ "no-ignore-global" ], No); ([ "no-ignore-exclude" ], No); ([ "no-ignore-files" ], No) ]
 
 (* gitignore-style rules: (pattern, negated, dir_only, anchored) relative to a base dir *)
-type rule = { pat : string; neg : bool; dir_only : bool; anchored : bool; base : string }
-
-let parse_ignore base text =
-  List.filter_map
-    (fun l ->
-      let l = if ends_with "\r" l then String.sub l 0 (String.length l - 1) else l in
-      let rec rstrip s = if ends_with " " s && not (ends_with "\\ " s) then rstrip (String.sub s 0 (String.length s - 1)) else s in
-      let l = rstrip l in
-      if l = "" || l.[0] = '#' then None
-      else
-        let neg, l = if l.[0] = '!' then (true, drop 1 l) else (false, if starts_with "\\!" l || starts_with "\\#" l then drop 1 l else l) in
-        let dir_only, l = if ends_with "/" l then (true, String.sub l 0 (String.length l - 1)) else (false, l) in
-        let anchored = String.contains l '/' in
-        let l = if starts_with "/" l then drop 1 l else l in
-        if l = "" then None else Some { pat = l; neg; dir_only; anchored; base })
-    (String.split_on_char '\n' text)
-
-(* the last matching rule decides: Some true = ignored, Some false = whitelisted *)
-let ignore_verdict rules ~rel ~is_dir =
-  List.fold_left
-    (fun acc r ->
-      if r.dir_only && not is_dir then acc
-      else
-        let rel_to_base = if r.base = "" then Some rel else if starts_with (r.base ^ "/") rel then Some (drop (String.length r.base + 1) rel) else None in
-        match rel_to_base with
-        | None -> acc
-        | Some p ->
-            let hit = if r.anchored then Glob.matches ~slash:true r.pat p || Glob.matches ~slash:true (r.pat ^ "/**") p else Glob.matches r.pat (Filename.basename p) in
-            if hit then Some (not r.neg) else acc)
-    None rules
+type rule = Search_select.rule = { pat : string; neg : bool; dir_only : bool; anchored : bool; base : string }
+let parse_ignore = Search_select.parse_ignore
+let ignore_verdict = Search_select_adapter.ignore_verdict
 
 let rg ctx args =
   match getopt rg_spec args with
@@ -313,23 +286,11 @@ let rg ctx args =
                     let st = { selected = false; printed_group = false; first_file = true; errors = false } in
                     let msg s = st.errors <- true; if has opts "no-messages" then Lwt.return_unit else ctx.err ("rg: " ^ s ^ "\n") in
                     let gcase = has opts "glob-case-insensitive" in
-                    let globs = List.map (fun g -> (g, gcase)) (values opts "g") @ List.map (fun g -> (g, true)) (values opts "iglob") in
-                    let glob_rules = List.map (fun (g, ic) -> let neg = starts_with "!" g in ((if neg then drop 1 g else g), neg, ic)) globs in
-                    let whitelist = List.exists (fun (_, neg, _) -> not neg) glob_rules in
-                    let glob_hit (g, _, ic) rel = if String.contains g '/' then Glob.matches ~slash:true ~icase:ic (if starts_with "/" g then drop 1 g else g) rel || Glob.matches ~slash:true ~icase:ic (if starts_with "**/" g then g else "**/" ^ g) rel else Glob.matches ~icase:ic g (Filename.basename rel) in
+                    let glob_rules = Search_select.glob_rules gcase (values opts "g") (values opts "iglob") in
                     let type_globs ts = List.concat_map (fun t -> Option.value (List.assoc_opt t types) ~default:[]) ts in
                     let want_types = type_globs (values opts "t") and not_types = type_globs (values opts "T") in
-                    let file_ok rel =
-                      let name = Filename.basename rel in
-                      let by_glob =
-                        (* the last matching glob wins; a whitelist excludes files no glob matches *)
-                        match List.fold_left (fun acc ((_, neg, _) as r) -> if glob_hit r rel then Some (not neg) else acc) None glob_rules with
-                        | Some v -> v
-                        | None -> not whitelist
-                      in
-                      by_glob && (want_types = [] || List.exists (fun g -> Glob.matches g name) want_types) && not (List.exists (fun g -> Glob.matches g name) not_types)
-                    in
-                    let dir_ok rel = not (List.exists (fun ((_, neg, _) as r) -> neg && glob_hit r rel) glob_rules) in
+                    let file_ok = Search_select_adapter.file_ok glob_rules want_types not_types in
+                    let dir_ok = Search_select_adapter.dir_ok glob_rules in
                     let max_depth = Option.bind (value opts "d") int_of_string_opt in
                     let follow = has opts "L" in
                     let paths = if paths = [] then (if ctx.piped && not list_files then [ "-" ] else [ "" ]) else paths in

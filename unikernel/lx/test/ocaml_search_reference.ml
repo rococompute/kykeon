@@ -27,6 +27,15 @@ module Re = struct
   end
 end
 let string_of_int number = trace ("format:" ^ Stdlib.string_of_int number); Stdlib.string_of_int number
+module Filename = struct
+  include Filename
+  let basename path = trace ("basename:" ^ path); basename path
+end
+module Glob = struct
+  include Glob
+  let matches ?(slash=false) ?(icase=false) pattern path =
+    trace (Printf.sprintf "glob:%b:%b:%s:%s" slash icase pattern path); matches ~slash ~icase pattern path
+end
 (* grep and rg for the dummy shell, sharing one matcher and printer.
 
    grep follows GNU grep 3: BRE/ERE/fixed/-P patterns, -e/-f, -i -v -w -x,
@@ -548,3 +557,16 @@ let rg ctx args =
                           | n, _ -> emit_file p n ~explicit:true)
                       paths
                     >|= fun () -> if list_files then 0 else if st.errors && not st.selected then 2 else if st.selected then 0 else 1))
+
+(* Lifted unchanged local pathname predicates from the frozen rg/grep bodies. *)
+let rg_glob_rules gcase gs igs =
+ let globs = List.map (fun g -> (g, gcase)) gs @ List.map (fun g -> (g, true)) igs in
+ List.map (fun (g, ic) -> let neg = starts_with "!" g in ((if neg then drop 1 g else g), neg, ic)) globs
+let rg_glob_hit (g, _, ic) rel = if String.contains g '/' then Glob.matches ~slash:true ~icase:ic (if starts_with "/" g then drop 1 g else g) rel || Glob.matches ~slash:true ~icase:ic (if starts_with "**/" g then g else "**/" ^ g) rel else Glob.matches ~icase:ic g (Filename.basename rel)
+let rg_file_ok glob_rules want_types not_types rel =
+ let name = Filename.basename rel in
+ let whitelist = List.exists (fun (_, neg, _) -> not neg) glob_rules in
+ let by_glob = match List.fold_left (fun acc ((_, neg, _) as r) -> if rg_glob_hit r rel then Some (not neg) else acc) None glob_rules with Some v -> v | None -> not whitelist in
+ by_glob && (want_types = [] || List.exists (fun g -> Glob.matches g name) want_types) && not (List.exists (fun g -> Glob.matches g name) not_types)
+let rg_dir_ok glob_rules rel = not (List.exists (fun ((_, neg, _) as r) -> neg && rg_glob_hit r rel) glob_rules)
+let grep_file_ok includes excludes name = (includes = [] || List.exists (fun g -> Glob.matches g name) includes) && not (List.exists (fun g -> Glob.matches g name) excludes)

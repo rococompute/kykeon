@@ -1,0 +1,79 @@
+(** Ignore files and ordered grep/rg pathname selection. Glob matching and
+    platform basename are explicit runtime path primitives. *)
+Import shell_words.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Record rule := { pat : string; neg : bool; dir_only : bool; anchored : bool; base : string }.
+Definition starts_with prefix text := (String.length prefix <=? String.length text) &&
+  String.eqb (String.substring 0 (String.length prefix) text) prefix.
+Definition drop count text := String.substring count (String.length text - count) text.
+Fixpoint strip_spaces reversed := match reversed with
+| [] => []
+| c :: rest => if byte_is 32 c then match rest with
+    | previous :: tail => if byte_is 92 previous then reversed else strip_spaces rest
+    | [] => [] end else reversed end.
+Definition parse_rule base text :=
+  let reversed := reverse (list_ascii_of_string text) in
+  let reversed := match reversed with c :: rest => if byte_is 13 c then rest else reversed | [] => [] end in
+  let chars := reverse (strip_spaces reversed) in
+  match chars with
+  | [] => None
+  | first :: rest => if byte_is 35 first then None else
+    let '(neg,chars) := if byte_is 33 first then (true,rest)
+      else match chars with
+        | slash :: escaped :: tail => if byte_is 92 slash && (byte_is 33 escaped || byte_is 35 escaped)
+            then (false,escaped :: tail) else (false,chars)
+        | _ => (false,chars) end in
+    let '(directory,chars) := match reverse chars with
+      | c :: rest => if byte_is 47 c then (true,reverse rest) else (false,chars)
+      | [] => (false,chars) end in
+    let anchored := existsb (byte_is 47) chars in
+    let chars := match chars with c :: rest => if byte_is 47 c then rest else chars | [] => [] end in
+    match chars with [] => None | _ => Some {| pat := string_of_list_ascii chars;
+      neg := neg; dir_only := directory; anchored := anchored; base := base |} end end.
+Fixpoint split_lines chars current output := match chars with
+| [] => reverse (string_of_list_ascii (reverse current) :: output)
+| c :: rest => if byte_is 10 c then split_lines rest [] (string_of_list_ascii (reverse current) :: output)
+  else split_lines rest (c :: current) output end.
+Definition parse_ignore base text := reverse (fold_left (fun output line =>
+  match parse_rule base line with Some rule => rule :: output | None => output end)
+  (split_lines (list_ascii_of_string text) [] []) []).
+Record selection_intrinsics := {
+  native_glob : bool -> bool -> string -> string -> bool;
+  native_basename : string -> string
+}.
+Definition relative_to base rel := if String.eqb base "" then Some rel
+  else if starts_with (base ++ "/") rel then Some (drop (String.length base + 1) rel) else None.
+Definition ignore_step native rel is_dir acc rule :=
+  if dir_only rule && negb is_dir then acc else
+  match relative_to (base rule) rel with None => acc | Some path =>
+    let hit := if anchored rule then native_glob native true false (pat rule) path ||
+        native_glob native true false (pat rule ++ "/**") path
+      else native_glob native false false (pat rule) (native_basename native path) in
+    if hit then Some (negb (neg rule)) else acc end.
+Definition ignore_verdict native rules rel is_dir := fold_left (ignore_step native rel is_dir) rules None.
+Record glob_rule := { glob_pattern : string; glob_negated : bool; glob_icase : bool }.
+Definition parse_glob icase text := let neg := starts_with "!" text in
+  {| glob_pattern := if neg then drop 1 text else text; glob_negated := neg; glob_icase := icase |}.
+Definition glob_rules gcase globs iglobs := rev_append (reverse (map_tail (parse_glob gcase) globs)) (map_tail (parse_glob true) iglobs).
+Definition glob_hit native rule rel :=
+  let pattern := glob_pattern rule in let icase := glob_icase rule in
+  if existsb (byte_is 47) (list_ascii_of_string pattern) then
+    native_glob native true icase (if starts_with "/" pattern then drop 1 pattern else pattern) rel ||
+    native_glob native true icase (if starts_with "**/" pattern then pattern else "**/" ++ pattern) rel
+  else native_glob native false icase pattern (native_basename native rel).
+Definition file_ok native rules wanted excluded rel :=
+  let name := native_basename native rel in
+  let whitelist := existsb (fun rule => negb (glob_negated rule)) rules in
+  let selected := match fold_left (fun acc rule => if glob_hit native rule rel then Some (negb (glob_negated rule)) else acc) rules None with
+    | Some selected => selected | None => negb whitelist end in
+  selected && (match wanted with [] => true | _ => existsb (fun pattern => native_glob native false false pattern name) wanted end) &&
+    negb (existsb (fun pattern => native_glob native false false pattern name) excluded).
+Definition dir_ok native rules rel := negb (existsb (fun rule => glob_negated rule && glob_hit native rule rel) rules).
+Definition grep_file_ok native included excluded name :=
+  (match included with [] => true | _ => existsb (fun pattern => native_glob native false false pattern name) included end) &&
+  negb (existsb (fun pattern => native_glob native false false pattern name) excluded).
+Definition grep_directory_excluded native excluded name := existsb (fun pattern => native_glob native false false pattern name) excluded.
+Definition main := (parse_ignore,ignore_verdict,glob_rules,file_ok,dir_ok,grep_file_ok,grep_directory_excluded).
