@@ -55,6 +55,14 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   behavior. These contracts do not prove complete printf conformance or runtime
   correctness.
 
+`sed_policy.soma` now owns replacement expansion/substitution, address and
+range selection, ordered execution actions, cycle completion, visualization
+and input splitting. Thirteen checked local properties and 24,649 original-
+reference comparisons cover outcomes, mutable state, ordered regex/group
+calls, failure prefixes and large inputs. Native primitives retain regexes,
+buffers, references and unbounded instruction iteration. Parser/scanner and
+flattening migrations are under review; complete sed equivalence is not proved.
+
 `shell_state.soma` now owns the logical shell-state record, binding lookup and
 updates, locals, assignment/unset transitions, option bundles, shifts, exit/loop
 arguments, trap updates and scope restoration. Native I/O closures and channels

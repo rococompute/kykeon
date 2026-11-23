@@ -131,6 +131,11 @@ MODULES = {
         "dead_thread_has_no_effect", "empty_thread_list_has_no_effect", "cleanup_scoped_before_status",
         "futex_limit_preserves_remaining", "futex_wakes_before_advancing",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "sed_policy": ("sed_policy", {
+        "empty_replacement", "normal_case_preserves", "empty_once_preserved", "selection_without_address",
+        "missing_regex_fails", "zero_address_never_matches", "empty_translation", "empty_visual", "empty_input",
+        "delete_command_has_no_effect", "label_command_has_no_effect", "quiet_auto_print_has_no_effect", "quit_flushes_first",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_clone": ("kernel_clone", {
         "missing_high_zero_root_allows_cow", "high_without_translation_rejects_cow", "borrowed_pages_reject_cow",
         "zero_flags_inherit_altstack", "shared_vm_without_vfork_keeps_default_altstack", "saved_stack_requires_wait",
@@ -195,7 +200,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {"shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+DEPENDENCIES = {"sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],

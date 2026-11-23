@@ -451,6 +451,24 @@ and prefix removal, class-based case arms, find filters and tr classes.
 
 The remaining shell migration is tracked in [SHELL-REWRITE.md](SHELL-REWRITE.md).
 
+## Sed policy: used by the production image
+
+`sed_policy.soma` owns replacement case/group expansion, global and nth
+substitution iteration, address matching and mutable range transitions,
+command actions, cycle completion, byte visualization and input splitting.
+Thirteen checked local properties cover empty/default paths and effect
+ordering. Native regex/group access, buffers, references and the unbounded
+instruction driver remain explicit runtime primitives. These contracts do
+not establish full sed correctness or regex/runtime correctness.
+
+24,649 comparisons against the original OCaml check results, ordered regex/
+group effects, range state across repeated executions and injected faults.
+Large-input cases include 200,000 substitutions and 1 MiB case conversion.
+Production guest scenarios exercise ranges, zero-length matches, case
+replacement, hold space, branches and file writes. The audit manifest is
+`build/soma-sed_policy.json`; normal image and test builds recheck extraction.
+Parser dispatch and script scanners remain subsequent migration work.
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.

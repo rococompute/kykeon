@@ -95,3 +95,6 @@ unikernel/lx/shell_output.mli
 
 unikernel/lx/kernel_clone.ml
 unikernel/lx/kernel_clone.mli
+
+unikernel/lx/sed_policy.ml
+unikernel/lx/sed_policy.mli

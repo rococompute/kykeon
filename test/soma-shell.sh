@@ -154,6 +154,14 @@ test "${filename#*.}" = txt
 case "$filename" in [[:alpha:]]*.txt) : ;; *) exit 1 ;; esac
 test "$(find /tmp/globs -name '*.ml' | wc -l)" -eq 3
 test "$(printf 'aZ9' | tr '[:lower:]' '[:upper:]')" = AZ9
+test "$(printf 'a\nb\na\n' | sed -n '0,/b/p')" = $'a\nb'
+test "$(printf 'ab ab\n' | sed -E 's/(a)(b)/\U\2\1\E/g')" = 'BA BA'
+test "$(printf 'ab\n' | sed 's/x*/_/g')" = '_a_b_'
+test "$(printf 'a\nb\n' | sed -n '1h;2{H;g;p}')" = $'a\nb'
+test "$(printf 'a\nb\n' | sed -n 's/a/A/;t done;d;:done;p')" = A
+test "$(printf 'a\n' | sed -n 's/a/A/gpw /tmp/sed-written')" = A
+test "$(cat /tmp/sed-written)" = A
+test "$(printf 'a\nb\n' | sed '2c changed')" = $'a\nchanged'
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"
