@@ -1,4 +1,8 @@
 build/
+unikernel/lx/allocator_policy.ml
+unikernel/lx/allocator_policy.mli
+unikernel/lx/uint63.ml
+soma/.soma-cache/
 payloads/dl/
 payloads/hello
 payloads/*.elf

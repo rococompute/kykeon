@@ -13,10 +13,21 @@ OPAM_EXEC ?= opam exec --switch=$(KYKEON_SWITCH) --
 
 all: dist/agent.hvt
 
+# Recheck proofs and assumptions even when source mtimes/products look fresh.
+# Extraction replaces files only when their bytes change.
+soma-allocator:
+	python3 ../soma/generate-allocator.py
+
 dune.build: config.ml
 	$(OPAM_EXEC) mirage configure -t hvt
 
-dist/agent.hvt: dune.build $(wildcard *.ml lx/*.ml lx/*.c)
+lx/allocator_policy.ml: ../soma/allocator.soma ../soma/allocator.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py
+
+lx/allocator_policy.mli lx/uint63.ml: lx/allocator_policy.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py
+
+dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml $(wildcard *.ml lx/*.ml lx/*.c) | soma-allocator
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
@@ -24,7 +35,10 @@ dist/agent.hvt: dune.build $(wildcard *.ml lx/*.ml lx/*.c)
 test:
 	$(OPAM_EXEC) dune build --root . --profile release @lx/test/runtest
 
+test-soma:
+	python3 ../soma/test-allocator.py
+
 clean:
 	rm -rf _build dist/agent.hvt dune.build mirage
 
-.PHONY: all clean test
+.PHONY: all clean test test-soma soma-allocator

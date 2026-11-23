@@ -1,0 +1,90 @@
+(** These are general policy properties, not finite test expectations.
+    Native integer primitives and their specified laws remain trusted. *)
+Theorem zero_plan_only_dirty : forall taken,
+  Forall (fun r => dirty r = true) (zero_plan taken).
+Proof.
+  intros taken. unfold zero_plan, reverse. rewrite <- rev_alt. apply Forall_rev.
+  apply Forall_forall. intros r H.
+  apply filter_In in H. exact (proj2 H).
+Qed.
+
+Theorem reserve_only_zeroes_dirty : forall lo hi addr size xs out zeros,
+  reserve_at lo hi addr size xs = Some (out, zeros) ->
+  Forall (fun r => dirty r = true) zeros.
+Proof.
+  intros lo hi addr size xs out zeros H. unfold reserve_at in H.
+  destruct (within lo hi (round_down addr) (round_up (add addr size))); [|discriminate].
+  destruct (cut (round_down addr) (round_up (add addr size)) xs) as [remaining taken].
+  injection H as <- <-. apply zero_plan_only_dirty.
+Qed.
+
+Theorem outside_reservation_rejected : forall lo hi addr size xs,
+  within lo hi (round_down addr) (round_up (add addr size)) = false ->
+  reserve_at lo hi addr size xs = None.
+Proof. intros lo hi addr size xs H. unfold reserve_at. now rewrite H. Qed.
+
+Theorem coalescing_preserves_memory_class : forall a b,
+  coalesces a b = true -> dirty a = dirty b.
+Proof.
+  intros a b H. unfold coalesces in H. apply andb_true_iff in H.
+  destruct H as [_ H]. exact (proj1 (Bool.eqb_true_iff _ _) H).
+Qed.
+
+Theorem cut_keeps_ranges_sorted : forall lo hi xs,
+  Sorted.Sorted (fun a b => RangeOrder.leb a b = true) (fst (cut lo hi xs)).
+Proof.
+  intros lo hi xs. unfold cut.
+  destruct (fold_left (cut_one lo hi) xs ([], [])) as [out taken].
+  apply RangeSort.Sorted_sort.
+Qed.
+
+Theorem nonpositive_release_unchanged : forall addr size xs,
+  lt 0%uint63 (round_up size) = false -> release addr size xs = xs.
+Proof. intros addr size xs H. unfold release. now rewrite H. Qed.
+
+Lemma cut_one_taken_origin : forall lo hi out taken r piece,
+  In piece (snd (cut_one lo hi (out, taken) r)) ->
+  In piece taken \/ piece = clipped lo hi r.
+Proof.
+  intros lo hi out taken r piece H. unfold cut_one in H.
+  destruct (le (ending r) lo || le hi (start r)); cbn in H; intuition.
+Qed.
+
+Lemma cut_taken_origin : forall lo hi xs out taken piece,
+  In piece (snd (fold_left (cut_one lo hi) xs (out, taken))) ->
+  In piece taken \/ exists r, In r xs /\ piece = clipped lo hi r.
+Proof.
+  intros lo hi xs. induction xs as [|r rest IH]; intros out taken piece H.
+  - cbn in H. now left.
+  - cbn [fold_left] in H.
+    destruct (cut_one lo hi (out, taken) r) as [out' taken'] eqn:E.
+    destruct (IH out' taken' piece H) as [Here|[origin [Member Clip]]].
+    + assert (In piece (snd (cut_one lo hi (out, taken) r))) as Present by (rewrite E; exact Here).
+      destruct (cut_one_taken_origin lo hi out taken r piece Present) as [Old|Fresh].
+      * now left.
+      * right. exists r. split; [now left|exact Fresh].
+    + right. exists origin. split; [now right|exact Clip].
+Qed.
+
+(** Every native zeroing request is a clipped piece of a dirty range in the
+    original free list. This connects the effect plan to its source state. *)
+Theorem native_zero_has_dirty_source : forall lo hi addr size xs out zeros piece,
+  reserve_at lo hi addr size xs = Some (out, zeros) -> In piece zeros ->
+  exists original, In original xs /\ dirty original = true /\
+    piece = clipped (round_down addr) (round_up (add addr size)) original.
+Proof.
+  intros lo hi addr size xs out zeros piece Reserved Member.
+  unfold reserve_at in Reserved.
+  destruct (within lo hi (round_down addr) (round_up (add addr size))); [|discriminate].
+  unfold cut in Reserved.
+  destruct (fold_left (cut_one (round_down addr) (round_up (add addr size))) xs ([], []))
+    as [remaining taken] eqn:E.
+  injection Reserved as <- <-. unfold zero_plan, reverse in Member. rewrite <- rev_alt in Member.
+  apply in_rev in Member. apply filter_In in Member. destruct Member as [Present Dirty].
+  assert (In piece (snd (fold_left (cut_one (round_down addr) (round_up (add addr size))) xs ([], []))))
+    as Taken by (rewrite E; exact Present).
+  destruct (cut_taken_origin _ _ xs [] [] piece Taken) as [Empty|[original [Source Clip]]].
+  - contradiction.
+  - exists original. split; [exact Source|]. split; [|exact Clip].
+    rewrite Clip in Dirty. exact Dirty.
+Qed.

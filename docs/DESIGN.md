@@ -307,8 +307,14 @@ which fits the parts of this system that are policy rather than plumbing:
   requests (`git clone URL`, `cargo test`). A Soma program checks them
   against a policy and performs them in a build VM, with gradual types
   because commands start as `Any`.
-- **Not the personality itself.** It's systems code over raw memory and
-  is best kept in OCaml and C.
+- **The Linux personality.** Soma now has native words, mutable buffers and
+  cells, async tasks/signals, task-local context, and direct native bindings.
+  The OCaml policies can move into Soma while C/assembly remains unchanged.
+  The production allocator is the first slice: Soma computes transitions
+  and zeroing plans, and the existing native adapter applies them. Checked
+  policy properties and behavioral parity are separate requirements; the
+  full coding-agent image is not yet formally verified. The migration scope,
+  proof assumptions and build gate are recorded in [soma/README.md](../soma/README.md).
 
 ## Pantheon integration (proposed)
 

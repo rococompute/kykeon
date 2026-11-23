@@ -5,8 +5,10 @@ Coding agents are initiated into a world whose inner workings no outsider sees.
 Coding-agent CLIs (Claude Code, Codex, Grok Build, Muse, Pi, OpenCode, Prime Agent) running unmodified inside MirageOS
 unikernels. The unikernel *is* the machine the agent sees. It loads the
 agent's own Linux/aarch64 binary and runs it on a small Linux personality
-written in OCaml: system calls, a filesystem, a terminal, processes and
-sockets. There is no Linux kernel, no node process outside, and no MCP
+being migrated from OCaml to Soma: system calls, a filesystem, a terminal,
+processes and sockets. The allocator policy is already defined in Soma and
+extracted into the image; the remaining personality is still OCaml.
+There is no Linux kernel, no node process outside, and no MCP
 bridge. Model credentials stay on the host and are lent per request by a
 broker.
 
@@ -182,6 +184,14 @@ appended to `/var/log/kykeon/stubs.log` inside the VM.
   memory non-executable except for the region `unikernel/config.ml`
   declares, and an older one refuses the image. Agents also need its
   `solo5-vmnet --no-dns` (0.13.0+hvf.5 or later).
+- **Soma allocator.** `make -C unikernel` also needs the current Soma compiler.
+  It uses the sibling `../soma/_build/install/default/bin/soma`, or `SOMA`
+  when set. The allocator policy is defined in `soma/allocator.soma`, with
+  checked properties in `allocator.exp`. Each build checks the proofs and
+  audits their assumptions before extracting the OCaml compiler products
+  the image links. `mem.ml` retains the existing native memory adapter;
+  C libraries are unchanged. Run `make -C unikernel test-soma` for the
+  differential and proof-gate checks. See [the migration record](soma/README.md).
 
 ## Verify agents
 
@@ -225,7 +235,7 @@ the current Solo5 Mac stack on 2026-11-20. See the
   - `stubs.ml`: canned answers for the commands the shell lacks.
   - `vfs.ml`, `tar.ml`: the filesystem, loaded from a tar.
   - `elf.ml`: the ELF loader.
-  - `mem.ml`: guest memory.
+  - `mem.ml`: native adapter for the Soma allocator policy (`soma/allocator.soma`).
   - `lx_stubs.c`: traps, contexts and page tables.
 - `broker/auth-broker.py`: the credential-lending proxy.
 - `scripts/`: `agent.sh` (run an agent), `broker-login.py` (give the

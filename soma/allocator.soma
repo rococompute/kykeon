@@ -1,0 +1,110 @@
+(** Kykeon's allocator policy. Native memory is touched only by the caller.
+    Addresses retain OCaml's signed 63-bit arithmetic, including wrapping;
+    changing the implementation language does not change the allocator ABI. *)
+From Corelib Require Import PrimInt63 Sint63Axioms.
+From Stdlib Require Import List Bool ZArith Lia Sorting.Mergesort Structures.Orders.
+Import ListNotations.
+
+Record range := Range { start : PrimInt63.int; len : PrimInt63.int; dirty : bool }.
+Definition page := 4096%uint63.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition le := PrimInt63.lesb.
+Definition lt := PrimInt63.ltsb.
+Definition eq := PrimInt63.eqb.
+Definition max a b := if le a b then b else a.
+Definition min a b := if le a b then a else b.
+Definition mask n := PrimInt63.lxor 9223372036854775807%uint63 (sub n 1%uint63).
+Definition round_up x := PrimInt63.land (add x 4095%uint63) (mask page).
+Definition round_down x := PrimInt63.land x (mask page).
+Definition ending r := add (start r) (len r).
+Definition initial lo hi := [Range lo (sub hi lo) false].
+Definition total_free xs := fold_left (fun acc r => add acc (len r)) xs 0%uint63.
+
+Module RangeOrder <: Orders.TotalLeBool.
+  Definition t := range.
+  Definition leb a b := le (start a) (start b).
+  Definition leb_total a b : leb a b = true \/ leb b a = true :=
+    match Z.le_ge_cases (Sint63Axioms.to_Z (start a)) (Sint63Axioms.to_Z (start b)) with
+    | or_introl H => or_introl (proj2 (Sint63Axioms.leb_spec (start a) (start b)) H)
+    | or_intror H => or_intror (proj2 (Sint63Axioms.leb_spec (start b) (start a)) H)
+    end.
+End RangeOrder.
+Module RangeSort := Mergesort.Sort RangeOrder.
+
+Fixpoint insert_range (fresh : range) (xs : list range) : list range :=
+  match xs with
+  | [] => [fresh]
+  | r :: rest => if le (ending r) (start fresh)
+                 then r :: insert_range fresh rest else fresh :: xs
+  end.
+
+(** Carry one pending range so recursion decreases structurally. Clean and
+    dirty ranges remain distinct even when their physical addresses touch. *)
+Definition coalesces a b := eq (ending a) (start b) && Bool.eqb (dirty a) (dirty b).
+Fixpoint merge_from (a : range) (xs : list range) : list range :=
+  match xs with
+  | [] => [a]
+  | b :: rest => if coalesces a b
+                 then merge_from (Range (start a) (add (len a) (len b)) (dirty a)) rest
+                 else a :: merge_from b rest
+  end.
+Definition merge xs := match xs with [] => [] | a :: rest => merge_from a rest end.
+Definition release addr size xs :=
+  let size := round_up size in
+  if lt 0%uint63 size
+  then merge (insert_range (Range (round_down addr) size true) xs) else xs.
+
+(** A cut returns the remaining free ranges and the intersecting pieces.
+    Both accumulators have the same order as the original OCaml ref lists;
+    zeroing reverses the taken list to retain native-write order. *)
+Definition clipped lo hi r :=
+  let s := max (start r) lo in let e := min (ending r) hi in
+  Range s (sub e s) (dirty r).
+Definition cut_one lo hi (acc : list range * list range) r :=
+  let '(out, taken) := acc in
+  let rs := start r in let re := ending r in
+  if le re lo || le hi rs then (r :: out, taken)
+  else
+    let out := if lt rs lo then Range rs (sub lo rs) (dirty r) :: out else out in
+    let out := if lt hi re then Range hi (sub re hi) (dirty r) :: out else out in
+    (out, clipped lo hi r :: taken).
+Definition cut lo hi xs :=
+  let '(out, taken) := fold_left (cut_one lo hi) xs ([], []) in
+  (RangeSort.sort out, taken).
+Definition reverse {A} (xs : list A) := rev_append xs [].
+Definition zero_plan (taken : list range) := reverse (filter dirty taken).
+Definition within lo hi addr stop := negb (lt addr lo || lt hi stop).
+Definition reserve_at lo hi addr size xs :=
+  let stop := round_up (add addr size) in
+  let addr := round_down addr in
+  if within lo hi addr stop then
+    let '(out, taken) := cut addr stop xs in Some (out, zero_plan taken)
+  else None.
+
+(** Fitting uses whole adjacent stretches, even across clean/dirty splits. *)
+Definition run_one (acc : list (PrimInt63.int * PrimInt63.int)) r :=
+  match acc with
+  | (s, n) :: rest => if eq (add s n) (start r)
+                      then (s, add n (len r)) :: rest else (start r, len r) :: acc
+  | [] => [(start r, len r)]
+  end.
+Definition runs xs := reverse (fold_left run_one xs []).
+Definition fits align size (run : PrimInt63.int * PrimInt63.int) :=
+  let '(rs, rl) := run in
+  let addr := PrimInt63.land (sub (add rs rl) size) (mask align) in
+  if le rs addr then Some addr else None.
+Definition allocation align size xs :=
+  fold_left (fun found run => match fits align (round_up size) run with
+                             | Some addr => Some addr | None => found end)
+    (runs xs) None.
+Definition is_free addr size xs :=
+  existsb (fun run => let '(s, n) := run in le s addr && le (add addr size) (add s n)) (runs xs).
+Definition reserve_free_in lo hi xs :=
+  let '(out, taken) := cut lo hi xs in
+  (out, map (fun r => (start r, len r)) taken).
+
+(** Extraction roots; the generated module exposes the named operations too. *)
+Definition main :=
+  (page, initial, round_up, round_down, total_free, release, reserve_at,
+   runs, allocation, is_free, reserve_free_in).
