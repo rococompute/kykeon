@@ -1056,6 +1056,274 @@ let jj_for_git args =
 (* how Grok Build's bash tool wrapper begins *)
 let grok_wrapper = "IFS= builtin read -r -d '' __grok_user_cmd <&5;"
 
+(* Lexing and parsing are explicit boundaries for the Soma migration.
+   Heredoc slots remain shared with the executor. *)
+let lex src =
+  (* ---- lexing ---- (markers: see "words" above) *)
+  let n = String.length src in
+  let toks = ref [] and cur = Buffer.create 32 and have = ref false in
+  let heredocs = ref [] in
+  (* inside [[ ]]: && || < > ( ) are words *)
+  let in_dbl = ref false in
+  let push () =
+    if !have then begin
+      let w = Buffer.contents cur in
+      if w = "\003[\003[" && not !in_dbl then in_dbl := true else if w = "]]" then in_dbl := false;
+      toks := `W w :: !toks;
+      Buffer.clear cur;
+      have := false
+    end
+  in
+  let mark k payload = Buffer.add_char cur '\001'; Buffer.add_char cur k; Buffer.add_string cur payload; Buffer.add_char cur '\002' in
+  let add s = Buffer.add_string cur s in
+  let dollar i ~quoted = scan_dollar src i ~quoted ~mark ~add in
+  let backtick i ~quoted =
+    let j = match String.index_from_opt src (i + 1) '`' with Some j -> j | None -> n in
+    mark (if quoted then 'c' else 'C') (String.sub src (i + 1) (max 0 (j - i - 1)));
+    j + 1
+  in
+  (* the next char ends a reserved word like { or } *)
+  let ends_word j = j >= n || (match src.[j] with ' ' | '\t' | '\n' | ';' | ')' | '&' | '|' -> true | _ -> false) in
+  let i = ref 0 in
+  while !i < n do
+    let c = src.[!i] in
+    (match c with
+    | ' ' | '\t' -> push (); incr i
+    | '\n' -> push (); toks := `Op ";" :: !toks; incr i;
+        (* collect pending heredoc bodies *)
+        List.iter
+          (fun (delim, strip_tabs, slot) ->
+            let b = Buffer.create 256 in
+            let fin = ref false in
+            while (not !fin) && !i < n do
+              let e = match String.index_from_opt src !i '\n' with Some e -> e | None -> n in
+              let line = String.sub src !i (e - !i) in
+              i := e + 1;
+              let line = if strip_tabs then (let k = ref 0 in while !k < String.length line && line.[!k] = '\t' do incr k done; drop !k line) else line in
+              if line = delim || (String.trim line = delim && not strip_tabs) then fin := true else (Buffer.add_string b line; Buffer.add_char b '\n')
+            done;
+            slot := Buffer.contents b)
+          (List.rev !heredocs);
+        heredocs := []
+    | '\'' ->
+        have := true;
+        let j = try String.index_from src (!i + 1) '\'' with Not_found -> n in
+        Buffer.add_string cur (String.sub src (!i + 1) (max 0 (j - !i - 1)));
+        i := j + 1
+    | '"' ->
+        have := true;
+        incr i;
+        while !i < n && src.[!i] <> '"' do
+          if src.[!i] = '\\' && !i + 1 < n && (match src.[!i + 1] with '"' | '\\' | '$' | '`' -> true | '\n' -> true | _ -> false) then (if src.[!i + 1] <> '\n' then Buffer.add_char cur src.[!i + 1]; i := !i + 2)
+          else if src.[!i] = '$' then i := dollar !i ~quoted:true
+          else if src.[!i] = '`' then i := backtick !i ~quoted:true
+          else (Buffer.add_char cur src.[!i]; incr i)
+        done;
+        incr i
+    | '\\' when !i + 1 < n -> if src.[!i + 1] <> '\n' then (have := true; Buffer.add_char cur src.[!i + 1]); i := !i + 2
+    | '$' -> have := true; i := dollar !i ~quoted:false
+    | '`' -> have := true; i := backtick !i ~quoted:false
+    | ('*' | '?' | '[') -> have := true; Buffer.add_char cur '\003'; Buffer.add_char cur c; incr i
+    | '~' when not !in_dbl && (not !have || in_assignment (Buffer.contents cur)) -> (
+        let assignment = !have in
+        have := true;
+        match tilde_prefix src !i ~assignment with
+        | Some (u, j) -> mark 't' u; i := j
+        | None -> Buffer.add_char cur '~'; incr i)
+    | '#' when not !have -> (match String.index_from_opt src !i '\n' with Some j -> i := j | None -> i := n)
+    | ('&' | '|') when !in_dbl && !i + 1 < n && src.[!i + 1] = c -> push (); toks := `W (String.make 2 c) :: !toks; i := !i + 2
+    | ('<' | '>' | '(' | ')' | '|') when !in_dbl -> have := true; Buffer.add_char cur c; incr i
+    | ';' when !i + 1 < n && src.[!i + 1] = ';' -> push (); toks := `Op ";;" :: !toks; i := !i + 2
+    | ';' -> push (); toks := `Op ";" :: !toks; incr i
+    | '&' when !i + 1 < n && src.[!i + 1] = '&' -> push (); toks := `Op "&&" :: !toks; i := !i + 2
+    | '|' when !i + 1 < n && src.[!i + 1] = '|' -> push (); toks := `Op "||" :: !toks; i := !i + 2
+    | '|' when !i + 1 < n && src.[!i + 1] = '&' -> push (); toks := `Redir "2>&" :: !toks; toks := `W "1" :: List.tl !toks |> (fun l -> `Op "|" :: `W "1" :: `Redir "2>&" :: List.tl l) |> (fun l -> l); i := !i + 2
+    | '|' -> push (); toks := `Op "|" :: !toks; incr i
+    | '&' when !i + 1 < n && src.[!i + 1] = '>' -> push (); (if !i + 2 < n && src.[!i + 2] = '>' then (toks := `Redir "&>>" :: !toks; i := !i + 3) else (toks := `Redir "&>" :: !toks; i := !i + 2))
+    | '&' -> push (); incr i (* background: run in the foreground *)
+    | '<' when !i + 1 < n && src.[!i + 1] = '<' && not (!i + 2 < n && src.[!i + 2] = '<') ->
+        push ();
+        i := !i + 2;
+        let strip_tabs = !i < n && src.[!i] = '-' in
+        if strip_tabs then incr i;
+        while !i < n && src.[!i] = ' ' do incr i done;
+        let j = ref !i in
+        while !j < n && src.[!j] <> '\n' && src.[!j] <> ' ' && src.[!j] <> ';' && src.[!j] <> '|' && src.[!j] <> '&' && src.[!j] <> ')' && src.[!j] <> '>' && src.[!j] <> '<' do incr j done;
+        let raw = String.sub src !i (!j - !i) in
+        let quoted = String.contains raw '\'' || String.contains raw '"' || String.contains raw '\\' in
+        let delim = String.concat "" (String.split_on_char '\\' (String.concat "" (String.split_on_char '\'' (String.concat "" (String.split_on_char '"' raw))))) in
+        let slot = ref "" in
+        heredocs := (delim, strip_tabs, slot) :: !heredocs;
+        toks := `Heredoc slot :: !toks;
+        (* an unquoted delimiter means the body expands $ and ` *)
+        if not quoted then toks := `W "\001H\002" :: !toks;
+        i := !j
+    | '<' when !i + 2 < n && src.[!i + 1] = '<' && src.[!i + 2] = '<' ->
+        (* <<< here-string: the next word, plus a newline *)
+        push (); i := !i + 3; toks := `Redir "<<<" :: !toks
+    | '>' | '<' ->
+        let fdpfx = if !have && (let s = Buffer.contents cur in String.length s = 1 && s.[0] >= '0' && s.[0] <= '9') then (let s = Buffer.contents cur in Buffer.clear cur; have := false; s) else "" in
+        push ();
+        let op =
+          if c = '>' && !i + 1 < n && src.[!i + 1] = '>' then (i := !i + 2; ">>")
+          else if c = '>' && !i + 1 < n && src.[!i + 1] = '|' then (i := !i + 2; ">") (* >| ignores noclobber *)
+          else if !i + 1 < n && src.[!i + 1] = '&' then (i := !i + 2; String.make 1 c ^ "&")
+          else (incr i; String.make 1 c)
+        in
+        toks := `Redir (fdpfx ^ op) :: !toks
+    | '(' when !i + 1 < n && src.[!i + 1] = ')' && !have && Buffer.length cur > 0 && Buffer.nth cur (Buffer.length cur - 1) = '=' ->
+        (* x=() : an empty array, kept as a word *)
+        Buffer.add_string cur "()"; i := !i + 2
+    | '(' when !have && Buffer.length cur > 0 && Buffer.nth cur (Buffer.length cur - 1) = '=' ->
+        (* x=(a b c): an array, kept as the words' text *)
+        let j = close_paren src !i in
+        Buffer.add_string cur (String.sub src (!i + 1) (max 0 (j - !i - 2))); i := j
+    | '(' when !i + 1 < n && src.[!i + 1] = ')' -> push (); toks := `Op "()" :: !toks; i := !i + 2
+    | '(' when (not !have) && !i + 1 < n && src.[!i + 1] = '(' ->
+        (* (( arithmetic )) as a command *)
+        let j = close_paren src !i in
+        toks := `W ("\001A" ^ String.sub src (!i + 2) (max 0 (j - !i - 4)) ^ "\002") :: `W "((" :: !toks;
+        i := j
+    | '(' | ')' -> push (); toks := `Op (String.make 1 c) :: !toks; incr i
+    | '{' when (not !have) && ends_word (!i + 1) -> toks := `Op "{" :: !toks; incr i
+    | '}' when (not !have) && ends_word (!i + 1) -> toks := `Op "}" :: !toks; incr i
+    | c -> have := true; Buffer.add_char cur c; incr i)
+  done;
+  push ();
+  List.rev !toks
+
+let parse_tokens toks =
+  let stream = ref toks in
+  let peek () = match !stream with t :: _ -> Some t | [] -> None in
+  let next () = match !stream with t :: r -> stream := r; Some t | [] -> None in
+  let rec skip_seps () = match peek () with Some (`Op ";") -> ignore (next ()); skip_seps () | _ -> () in
+  let expect_word w = skip_seps (); match peek () with Some (`W x) when x = w -> ignore (next ()) | _ -> () in
+  let redirs () =
+    let rec go acc =
+      match peek () with
+      | Some (`Redir _ as r) -> ignore (next ()); (match peek () with Some (`W _ as w) -> ignore (next ()); go (w :: r :: acc) | _ -> go (r :: acc))
+      | Some (`Heredoc _ as h) -> ignore (next ()); (match peek () with Some (`W "\001H\002" as w) -> ignore (next ()); go (w :: h :: acc) | _ -> go (h :: acc))
+      | _ -> List.rev acc
+    in
+    go []
+  in
+  let rec parse_list stops =
+    (* andor lists separated by ; up to a reserved word in stops *)
+    let rec go acc =
+      skip_seps ();
+      match peek () with
+      | None -> List.rev acc
+      | Some (`W w) when List.mem w stops -> List.rev acc
+      | Some (`Op o) when List.mem o stops -> List.rev acc
+      | Some (`Op (")" | "}" | ";;")) -> List.rev acc
+      | _ ->
+          let before = !stream in
+          let a = parse_andor stops in
+          (* always make progress: drop a token nothing could parse *)
+          if !stream == before then (ignore (next ()); go acc) else go (a :: acc)
+    in
+    go []
+  and parse_andor stops =
+    let first = parse_pipeline stops in
+    let rec go acc =
+      match peek () with
+      | Some (`Op (("&&" | "||") as o)) -> ignore (next ()); skip_seps (); let p = parse_pipeline stops in go ((o, p) :: acc)
+      | _ -> List.rev acc
+    in
+    (first, go [])
+  and parse_pipeline stops =
+    let c = parse_cmd stops in
+    match peek () with Some (`Op "|") -> ignore (next ()); skip_seps (); c :: parse_pipeline stops | _ -> [ c ]
+  and parse_cmd stops =
+    match peek () with
+    | Some (`W "!") -> ignore (next ()); Not (parse_cmd stops)
+    | Some (`W "time") when (match !stream with _ :: `W _ :: _ -> true | _ -> false) -> ignore (next ()); parse_cmd stops
+    | Some (`W "if") ->
+        ignore (next ());
+        let rec arms acc =
+          let cond = parse_list [ "then" ] in
+          expect_word "then";
+          let body = parse_list [ "elif"; "else"; "fi" ] in
+          match next () with
+          | Some (`W "elif") -> arms ((cond, body) :: acc)
+          | Some (`W "else") -> let e = parse_list [ "fi" ] in expect_word "fi"; (List.rev ((cond, body) :: acc), e)
+          | _ -> (List.rev ((cond, body) :: acc), [])
+        in
+        let a, e = arms [] in
+        If (a, e, redirs ())
+    | Some (`W (("while" | "until") as k)) ->
+        ignore (next ());
+        let cond = parse_list [ "do" ] in
+        expect_word "do";
+        let body = parse_list [ "done" ] in
+        expect_word "done";
+        While (k = "until", cond, body, redirs ())
+    | Some (`W "for") ->
+        ignore (next ());
+        let var = match next () with Some (`W v) -> v | _ -> "_" in
+        skip_seps ();
+        let words =
+          match peek () with
+          | Some (`W "in") ->
+              ignore (next ());
+              let rec ws acc = match peek () with Some (`W w) when w <> "do" -> ignore (next ()); ws (`W w :: acc) | _ -> List.rev acc in
+              Some (ws [])
+          | _ -> None
+        in
+        expect_word "do";
+        let body = parse_list [ "done" ] in
+        expect_word "done";
+        For (var, words, body, redirs ())
+    | Some (`W "case") ->
+        ignore (next ());
+        let subject = match next () with Some (`W w) -> `W w | _ -> `W "" in
+        expect_word "in";
+        let rec arms acc =
+          skip_seps ();
+          match peek () with
+          | Some (`W "esac") | None -> ignore (next ()); List.rev acc
+          | _ ->
+              (match peek () with Some (`Op "(") -> ignore (next ()) | _ -> ());
+              let rec pats acc = match next () with Some (`W p) -> (match peek () with Some (`Op "|") -> ignore (next ()); pats (`W p :: acc) | _ -> List.rev (`W p :: acc)) | _ -> List.rev acc in
+              let ps = pats [] in
+              (match peek () with Some (`Op ")") -> ignore (next ()) | _ -> ());
+              let body = parse_list [ "esac" ] in
+              (match peek () with Some (`Op ";;") -> ignore (next ()) | _ -> ());
+              arms ((ps, body) :: acc)
+        in
+        let a = arms [] in
+        Case (subject, a, redirs ())
+    | Some (`Op "{") ->
+        ignore (next ());
+        let body = parse_list [ "}" ] in
+        (match peek () with Some (`Op "}") -> ignore (next ()) | _ -> ());
+        Group (body, redirs ())
+    | Some (`Op "(") ->
+        ignore (next ());
+        let body = parse_list [ ")" ] in
+        (match peek () with Some (`Op ")") -> ignore (next ()) | _ -> ());
+        Subshell (body, redirs ())
+    | Some (`W "function") -> (
+        ignore (next ());
+        match next () with
+        | Some (`W name) ->
+            (match peek () with Some (`Op "()") -> ignore (next ()) | _ -> ());
+            skip_seps ();
+            Func (name, parse_cmd stops)
+        | _ -> Simple [])
+    | Some (`W name) when (match !stream with _ :: `Op "()" :: _ -> true | _ -> false) ->
+        ignore (next ()); ignore (next ()); skip_seps ();
+        Func (name, parse_cmd stops)
+    | _ ->
+        let rec simple acc =
+          match peek () with
+          | Some ((`W _ | `Redir _ | `Heredoc _) as t) -> ignore (next ()); simple (t :: acc)
+          | _ -> List.rev acc
+        in
+        Simple (simple [])
+  in
+  parse_list []
+
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = { Cmd.cwd = io.cwd; env = io.env; out = out.o; err = out.e; stdin; piped = io.piped;
@@ -1763,269 +2031,7 @@ and external_ io argv ~stdin out =
 (* ---------- the interpreter ---------- *)
 
 and run_script io (src : string) ~stdin out : int Lwt.t =
-  (* ---- lexing ---- (markers: see "words" above) *)
-  let n = String.length src in
-  let toks = ref [] and cur = Buffer.create 32 and have = ref false in
-  let heredocs = ref [] in
-  (* inside [[ ]]: && || < > ( ) are words *)
-  let in_dbl = ref false in
-  let push () =
-    if !have then begin
-      let w = Buffer.contents cur in
-      if w = "\003[\003[" && not !in_dbl then in_dbl := true else if w = "]]" then in_dbl := false;
-      toks := `W w :: !toks;
-      Buffer.clear cur;
-      have := false
-    end
-  in
-  let mark k payload = Buffer.add_char cur '\001'; Buffer.add_char cur k; Buffer.add_string cur payload; Buffer.add_char cur '\002' in
-  let add s = Buffer.add_string cur s in
-  let dollar i ~quoted = scan_dollar src i ~quoted ~mark ~add in
-  let backtick i ~quoted =
-    let j = match String.index_from_opt src (i + 1) '`' with Some j -> j | None -> n in
-    mark (if quoted then 'c' else 'C') (String.sub src (i + 1) (max 0 (j - i - 1)));
-    j + 1
-  in
-  (* the next char ends a reserved word like { or } *)
-  let ends_word j = j >= n || (match src.[j] with ' ' | '\t' | '\n' | ';' | ')' | '&' | '|' -> true | _ -> false) in
-  let i = ref 0 in
-  while !i < n do
-    let c = src.[!i] in
-    (match c with
-    | ' ' | '\t' -> push (); incr i
-    | '\n' -> push (); toks := `Op ";" :: !toks; incr i;
-        (* collect pending heredoc bodies *)
-        List.iter
-          (fun (delim, strip_tabs, slot) ->
-            let b = Buffer.create 256 in
-            let fin = ref false in
-            while (not !fin) && !i < n do
-              let e = match String.index_from_opt src !i '\n' with Some e -> e | None -> n in
-              let line = String.sub src !i (e - !i) in
-              i := e + 1;
-              let line = if strip_tabs then (let k = ref 0 in while !k < String.length line && line.[!k] = '\t' do incr k done; drop !k line) else line in
-              if line = delim || (String.trim line = delim && not strip_tabs) then fin := true else (Buffer.add_string b line; Buffer.add_char b '\n')
-            done;
-            slot := Buffer.contents b)
-          (List.rev !heredocs);
-        heredocs := []
-    | '\'' ->
-        have := true;
-        let j = try String.index_from src (!i + 1) '\'' with Not_found -> n in
-        Buffer.add_string cur (String.sub src (!i + 1) (max 0 (j - !i - 1)));
-        i := j + 1
-    | '"' ->
-        have := true;
-        incr i;
-        while !i < n && src.[!i] <> '"' do
-          if src.[!i] = '\\' && !i + 1 < n && (match src.[!i + 1] with '"' | '\\' | '$' | '`' -> true | '\n' -> true | _ -> false) then (if src.[!i + 1] <> '\n' then Buffer.add_char cur src.[!i + 1]; i := !i + 2)
-          else if src.[!i] = '$' then i := dollar !i ~quoted:true
-          else if src.[!i] = '`' then i := backtick !i ~quoted:true
-          else (Buffer.add_char cur src.[!i]; incr i)
-        done;
-        incr i
-    | '\\' when !i + 1 < n -> if src.[!i + 1] <> '\n' then (have := true; Buffer.add_char cur src.[!i + 1]); i := !i + 2
-    | '$' -> have := true; i := dollar !i ~quoted:false
-    | '`' -> have := true; i := backtick !i ~quoted:false
-    | ('*' | '?' | '[') -> have := true; Buffer.add_char cur '\003'; Buffer.add_char cur c; incr i
-    | '~' when not !in_dbl && (not !have || in_assignment (Buffer.contents cur)) -> (
-        let assignment = !have in
-        have := true;
-        match tilde_prefix src !i ~assignment with
-        | Some (u, j) -> mark 't' u; i := j
-        | None -> Buffer.add_char cur '~'; incr i)
-    | '#' when not !have -> (match String.index_from_opt src !i '\n' with Some j -> i := j | None -> i := n)
-    | ('&' | '|') when !in_dbl && !i + 1 < n && src.[!i + 1] = c -> push (); toks := `W (String.make 2 c) :: !toks; i := !i + 2
-    | ('<' | '>' | '(' | ')' | '|') when !in_dbl -> have := true; Buffer.add_char cur c; incr i
-    | ';' when !i + 1 < n && src.[!i + 1] = ';' -> push (); toks := `Op ";;" :: !toks; i := !i + 2
-    | ';' -> push (); toks := `Op ";" :: !toks; incr i
-    | '&' when !i + 1 < n && src.[!i + 1] = '&' -> push (); toks := `Op "&&" :: !toks; i := !i + 2
-    | '|' when !i + 1 < n && src.[!i + 1] = '|' -> push (); toks := `Op "||" :: !toks; i := !i + 2
-    | '|' when !i + 1 < n && src.[!i + 1] = '&' -> push (); toks := `Redir "2>&" :: !toks; toks := `W "1" :: List.tl !toks |> (fun l -> `Op "|" :: `W "1" :: `Redir "2>&" :: List.tl l) |> (fun l -> l); i := !i + 2
-    | '|' -> push (); toks := `Op "|" :: !toks; incr i
-    | '&' when !i + 1 < n && src.[!i + 1] = '>' -> push (); (if !i + 2 < n && src.[!i + 2] = '>' then (toks := `Redir "&>>" :: !toks; i := !i + 3) else (toks := `Redir "&>" :: !toks; i := !i + 2))
-    | '&' -> push (); incr i (* background: run in the foreground *)
-    | '<' when !i + 1 < n && src.[!i + 1] = '<' && not (!i + 2 < n && src.[!i + 2] = '<') ->
-        push ();
-        i := !i + 2;
-        let strip_tabs = !i < n && src.[!i] = '-' in
-        if strip_tabs then incr i;
-        while !i < n && src.[!i] = ' ' do incr i done;
-        let j = ref !i in
-        while !j < n && src.[!j] <> '\n' && src.[!j] <> ' ' && src.[!j] <> ';' && src.[!j] <> '|' && src.[!j] <> '&' && src.[!j] <> ')' && src.[!j] <> '>' && src.[!j] <> '<' do incr j done;
-        let raw = String.sub src !i (!j - !i) in
-        let quoted = String.contains raw '\'' || String.contains raw '"' || String.contains raw '\\' in
-        let delim = String.concat "" (String.split_on_char '\\' (String.concat "" (String.split_on_char '\'' (String.concat "" (String.split_on_char '"' raw))))) in
-        let slot = ref "" in
-        heredocs := (delim, strip_tabs, slot) :: !heredocs;
-        toks := `Heredoc slot :: !toks;
-        (* an unquoted delimiter means the body expands $ and ` *)
-        if not quoted then toks := `W "\001H\002" :: !toks;
-        i := !j
-    | '<' when !i + 2 < n && src.[!i + 1] = '<' && src.[!i + 2] = '<' ->
-        (* <<< here-string: the next word, plus a newline *)
-        push (); i := !i + 3; toks := `Redir "<<<" :: !toks
-    | '>' | '<' ->
-        let fdpfx = if !have && (let s = Buffer.contents cur in String.length s = 1 && s.[0] >= '0' && s.[0] <= '9') then (let s = Buffer.contents cur in Buffer.clear cur; have := false; s) else "" in
-        push ();
-        let op =
-          if c = '>' && !i + 1 < n && src.[!i + 1] = '>' then (i := !i + 2; ">>")
-          else if c = '>' && !i + 1 < n && src.[!i + 1] = '|' then (i := !i + 2; ">") (* >| ignores noclobber *)
-          else if !i + 1 < n && src.[!i + 1] = '&' then (i := !i + 2; String.make 1 c ^ "&")
-          else (incr i; String.make 1 c)
-        in
-        toks := `Redir (fdpfx ^ op) :: !toks
-    | '(' when !i + 1 < n && src.[!i + 1] = ')' && !have && Buffer.length cur > 0 && Buffer.nth cur (Buffer.length cur - 1) = '=' ->
-        (* x=() : an empty array, kept as a word *)
-        Buffer.add_string cur "()"; i := !i + 2
-    | '(' when !have && Buffer.length cur > 0 && Buffer.nth cur (Buffer.length cur - 1) = '=' ->
-        (* x=(a b c): an array, kept as the words' text *)
-        let j = close_paren src !i in
-        Buffer.add_string cur (String.sub src (!i + 1) (max 0 (j - !i - 2))); i := j
-    | '(' when !i + 1 < n && src.[!i + 1] = ')' -> push (); toks := `Op "()" :: !toks; i := !i + 2
-    | '(' when (not !have) && !i + 1 < n && src.[!i + 1] = '(' ->
-        (* (( arithmetic )) as a command *)
-        let j = close_paren src !i in
-        toks := `W ("\001A" ^ String.sub src (!i + 2) (max 0 (j - !i - 4)) ^ "\002") :: `W "((" :: !toks;
-        i := j
-    | '(' | ')' -> push (); toks := `Op (String.make 1 c) :: !toks; incr i
-    | '{' when (not !have) && ends_word (!i + 1) -> toks := `Op "{" :: !toks; incr i
-    | '}' when (not !have) && ends_word (!i + 1) -> toks := `Op "}" :: !toks; incr i
-    | c -> have := true; Buffer.add_char cur c; incr i)
-  done;
-  push ();
-  let toks = List.rev !toks in
-  (* ---- parsing ---- *)
-  let stream = ref toks in
-  let peek () = match !stream with t :: _ -> Some t | [] -> None in
-  let next () = match !stream with t :: r -> stream := r; Some t | [] -> None in
-  let rec skip_seps () = match peek () with Some (`Op ";") -> ignore (next ()); skip_seps () | _ -> () in
-  let expect_word w = skip_seps (); match peek () with Some (`W x) when x = w -> ignore (next ()) | _ -> () in
-  let redirs () =
-    let rec go acc =
-      match peek () with
-      | Some (`Redir _ as r) -> ignore (next ()); (match peek () with Some (`W _ as w) -> ignore (next ()); go (w :: r :: acc) | _ -> go (r :: acc))
-      | Some (`Heredoc _ as h) -> ignore (next ()); (match peek () with Some (`W "\001H\002" as w) -> ignore (next ()); go (w :: h :: acc) | _ -> go (h :: acc))
-      | _ -> List.rev acc
-    in
-    go []
-  in
-  let rec parse_list stops =
-    (* andor lists separated by ; up to a reserved word in stops *)
-    let rec go acc =
-      skip_seps ();
-      match peek () with
-      | None -> List.rev acc
-      | Some (`W w) when List.mem w stops -> List.rev acc
-      | Some (`Op o) when List.mem o stops -> List.rev acc
-      | Some (`Op (")" | "}" | ";;")) -> List.rev acc
-      | _ ->
-          let before = !stream in
-          let a = parse_andor stops in
-          (* always make progress: drop a token nothing could parse *)
-          if !stream == before then (ignore (next ()); go acc) else go (a :: acc)
-    in
-    go []
-  and parse_andor stops =
-    let first = parse_pipeline stops in
-    let rec go acc =
-      match peek () with
-      | Some (`Op (("&&" | "||") as o)) -> ignore (next ()); skip_seps (); let p = parse_pipeline stops in go ((o, p) :: acc)
-      | _ -> List.rev acc
-    in
-    (first, go [])
-  and parse_pipeline stops =
-    let c = parse_cmd stops in
-    match peek () with Some (`Op "|") -> ignore (next ()); skip_seps (); c :: parse_pipeline stops | _ -> [ c ]
-  and parse_cmd stops =
-    match peek () with
-    | Some (`W "!") -> ignore (next ()); Not (parse_cmd stops)
-    | Some (`W "time") when (match !stream with _ :: `W _ :: _ -> true | _ -> false) -> ignore (next ()); parse_cmd stops
-    | Some (`W "if") ->
-        ignore (next ());
-        let rec arms acc =
-          let cond = parse_list [ "then" ] in
-          expect_word "then";
-          let body = parse_list [ "elif"; "else"; "fi" ] in
-          match next () with
-          | Some (`W "elif") -> arms ((cond, body) :: acc)
-          | Some (`W "else") -> let e = parse_list [ "fi" ] in expect_word "fi"; (List.rev ((cond, body) :: acc), e)
-          | _ -> (List.rev ((cond, body) :: acc), [])
-        in
-        let a, e = arms [] in
-        If (a, e, redirs ())
-    | Some (`W (("while" | "until") as k)) ->
-        ignore (next ());
-        let cond = parse_list [ "do" ] in
-        expect_word "do";
-        let body = parse_list [ "done" ] in
-        expect_word "done";
-        While (k = "until", cond, body, redirs ())
-    | Some (`W "for") ->
-        ignore (next ());
-        let var = match next () with Some (`W v) -> v | _ -> "_" in
-        skip_seps ();
-        let words =
-          match peek () with
-          | Some (`W "in") ->
-              ignore (next ());
-              let rec ws acc = match peek () with Some (`W w) when w <> "do" -> ignore (next ()); ws (`W w :: acc) | _ -> List.rev acc in
-              Some (ws [])
-          | _ -> None
-        in
-        expect_word "do";
-        let body = parse_list [ "done" ] in
-        expect_word "done";
-        For (var, words, body, redirs ())
-    | Some (`W "case") ->
-        ignore (next ());
-        let subject = match next () with Some (`W w) -> `W w | _ -> `W "" in
-        expect_word "in";
-        let rec arms acc =
-          skip_seps ();
-          match peek () with
-          | Some (`W "esac") | None -> ignore (next ()); List.rev acc
-          | _ ->
-              (match peek () with Some (`Op "(") -> ignore (next ()) | _ -> ());
-              let rec pats acc = match next () with Some (`W p) -> (match peek () with Some (`Op "|") -> ignore (next ()); pats (`W p :: acc) | _ -> List.rev (`W p :: acc)) | _ -> List.rev acc in
-              let ps = pats [] in
-              (match peek () with Some (`Op ")") -> ignore (next ()) | _ -> ());
-              let body = parse_list [ "esac" ] in
-              (match peek () with Some (`Op ";;") -> ignore (next ()) | _ -> ());
-              arms ((ps, body) :: acc)
-        in
-        let a = arms [] in
-        Case (subject, a, redirs ())
-    | Some (`Op "{") ->
-        ignore (next ());
-        let body = parse_list [ "}" ] in
-        (match peek () with Some (`Op "}") -> ignore (next ()) | _ -> ());
-        Group (body, redirs ())
-    | Some (`Op "(") ->
-        ignore (next ());
-        let body = parse_list [ ")" ] in
-        (match peek () with Some (`Op ")") -> ignore (next ()) | _ -> ());
-        Subshell (body, redirs ())
-    | Some (`W "function") -> (
-        ignore (next ());
-        match next () with
-        | Some (`W name) ->
-            (match peek () with Some (`Op "()") -> ignore (next ()) | _ -> ());
-            skip_seps ();
-            Func (name, parse_cmd stops)
-        | _ -> Simple [])
-    | Some (`W name) when (match !stream with _ :: `Op "()" :: _ -> true | _ -> false) ->
-        ignore (next ()); ignore (next ()); skip_seps ();
-        Func (name, parse_cmd stops)
-    | _ ->
-        let rec simple acc =
-          match peek () with
-          | Some ((`W _ | `Redir _ | `Heredoc _) as t) -> ignore (next ()); simple (t :: acc)
-          | _ -> List.rev acc
-        in
-        Simple (simple [])
-  in
-  let script = parse_list [] in
+  let script = parse_tokens (lex src) in
   (* ---- running ---- *)
   let in_cond f = io.cond <- io.cond + 1; Lwt.finalize f (fun () -> io.cond <- io.cond - 1; Lwt.return_unit) in
   let rec run_list l ~stdin out =
