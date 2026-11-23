@@ -2,8 +2,8 @@
 
 The active objective is to migrate all handwritten production OCaml into
 Soma, selecting the largest remaining portion by its share of remaining native
-source. At the sixth parallel checkpoint (`2aad233`), `kernel.ml` is 1,519 lines
-(18.24% of the 8,329 remaining native lines); `shell.ml` is 1,541 (18.50%).
+source. At the seventh parallel checkpoint (`96ef05d`), `kernel.ml` is 1,483 lines
+(17.83% of the 8,317 remaining native lines); `shell.ml` is 1,501 (18.05%).
 Continue kernel lifecycle/wait/scheduling/syscall work and re-rank after each
 validated slice.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
@@ -264,12 +264,18 @@ correctness is not proved.
 
 `kernel_network.soma` owns socketpair/socket creation, bind/name handlers,
 connect checks, completion updates, nonblocking detach and the unbounded
-background read pump. Eighteen local properties and 108,323 original-reference
+background read pump, sendto/recvfrom/message I/O and DNS diagnostics.
+Thirty-three local properties and 176,537 original-reference
 comparisons cover descriptor/address ordering, fake network/state effects,
 resolved/delayed failures, callback scope and 100,000 continuation steps.
+Data checks include iovec size-before-base order, gather/read source snapshots,
+late object/peer reads, native List.init errors and 25,000 DNS labels. DNS
+separator execution precedes strict slicing; a second-slice fault retains the
+dot and prevents append/log/send, while disabled logging avoids reading contents.
 Completion changes stay inside the original Lwt.map; native handles, storage,
 network primitives, Lwt and scheduling remain explicit boundaries. Guest tests
-cover socketpair, IPv4/IPv6 UDP bind/peer/name and socket options without sending
+cover socketpair sendmsg/recvmsg (including the original first-iovec-only
+receive behavior), IPv4/IPv6 UDP bind/peer/name and socket options without sending
 packets. The audit is `build/soma-kernel_network.json`; complete network
 correctness is not proved.
 
@@ -279,8 +285,8 @@ correctness is not proved.
    and syscall handler bodies. Number selection, aliases, guarded cases,
    compatibility returns, stat/statx/timespec/uname and socket address/option
    layouts are in Soma.
-2. Remaining descriptor and positional/message I/O policies,
-   send/receive handlers, epoll updates and guest-structure layouts.
+2. Remaining descriptor and positional I/O policies,
+   epoll updates and guest-structure layouts.
    Installation, reference lifetime, duplication, fcntl, ioctl, seek and range-close
    policies are in Soma; runtime storage and iteration still need migration.
 3. Remaining process/thread resource creation, wait and signal syscall handlers;

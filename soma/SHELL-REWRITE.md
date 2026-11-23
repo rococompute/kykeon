@@ -67,6 +67,13 @@ later arms stay lazy; function replacement retains body/suffix identity.
 Redirections, expansion, simple-command internals, channels/storage and Lwt
 remain native boundaries.
 
+`shell_redirection.soma` owns left-to-right token scanning, sink/input/alias
+selection and ordered file-buffer plans. Fifteen local properties and 23,461
+reference checks preserve descriptor parsing, malformed tokens, heredoc slot
+identity, first-file append flags, shared buffers and expansion fault phases.
+File-name expansion/allocation stays inside the original map boundary; channel
+setup, input validation, precreation, body/flush/finally remain subsequent work.
+
 `search_match.soma`, `search_output.soma`, `search_select.soma`,
 `search_options.soma` and `search_walk.soma` own matching, replacement, output/context/binary
 decisions, ignore/path predicates, option/type tables, normalization and initial
@@ -87,7 +94,13 @@ faults, right association, map/bind phases and async scope.
 `find_predicate.soma` adds all primary predicate and global-option decisions:
 twelve local properties and 89,573 compilation/state/fault/phase checks retain
 late-bound options, numeric/regex errors, permissions, reference identity and
-exact native scalar age expressions. Actions and traversal remain migration work.
+exact native scalar age expressions. Actions remain migration work.
+`find_traversal.soma` adds starting-point and visit/child traversal, live
+depth/follow/prune decisions, physical seen checks, flush/report ordering and
+scoped Quit handling. Ten local properties and 9,206 reference comparisons
+cover cyclic/aliased nodes, signed bounds, mutations, faults, delayed callbacks
+and cancellation. Native VFS observations, entry storage, Lwt and final batching
+remain explicit boundaries.
 
 `regex_parser.soma` owns named classes, simple/class/hex escapes, bracket/range/
 collation/equivalence scanners and intervals. Nine local properties include
@@ -120,7 +133,11 @@ dimensions, signed bounds, large parameters and production output streams.
 input/echo/editing, read-buffer consumption and query reply ordering. Ten local
 properties and 174,619 checks cover Buffer identity, live flags, stale parser
 states, faults, reentrant callbacks and large inputs. Native arrays/Bytes/
-Buffer/storage remain primitives; initialization and screen text helpers remain.
+Buffer/storage remain primitives. `tty_policy.soma` adds default termios byte
+plans, ordered initialization, flags/readability and screen rendering/search.
+Eleven local properties and 14,312 reference checks cover allocation/byte-write
+fault prefixes, invalid dimensions, live rows/grid aliases and large strings.
+TTY logical policy is in Source; native storage/API/interpreters remain explicit.
 
 `shell_predicates.soma` owns `expr`, `test` and `[[` parsing and predicate
 policy, including ordered VFS/environment/regex/arithmetic actions. Twenty
@@ -210,15 +227,15 @@ contracts while migrating the remaining policies, before work on C libraries.
 
 ## Project-wide ordering
 
-The active objective covers all handwritten production OCaml. At the sixth
-parallel checkpoint (`2aad233`), tracked production `.ml` files under
-`unikernel/`, excluding tests and generated products, total 8,329 lines.
+The active objective covers all handwritten production OCaml. At the seventh
+parallel checkpoint (`96ef05d`), tracked production `.ml` files under
+`unikernel/`, excluding tests and generated products, total 8,317 lines.
 New native adapters are included. The original `b10edaf` baseline is 10,412:
-a 20.01% net line reduction, measuring source volume rather than semantic or
+a 20.12% net line reduction, measuring source volume rather than semantic or
 formal-verification coverage.
 
-Largest remaining files: `shell.ml` 1,541 (18.50% of remaining OCaml),
-`kernel.ml` 1,519 (18.24%), `textutil.ml` 345 (4.14%), `search.ml` 315 (3.78%).
+Largest remaining files: `shell.ml` 1,501 (18.05% of remaining OCaml),
+`kernel.ml` 1,483 (17.83%), `textutil.ml` 345 (4.15%), `search.ml` 315 (3.79%).
 Continue kernel/syscall and shell execution work with independent file owners;
 re-rank after validated slices and review/integrate before publication.
 C/assembly remain unchanged.

@@ -294,13 +294,19 @@ is not proved.
 The audit is `build/soma-kernel_filesystem.json`.
 
 `kernel_network.soma` owns socketpair/socket creation, connect/bind/name
-handlers, connect completion/nonblocking decisions and detached read pumping.
-Eighteen local properties and 108,323 fake-network reference comparisons
+handlers, connect completion/nonblocking decisions, detached read pumping,
+sendto/recvfrom/message I/O and DNS diagnostics.
+Thirty-three local properties and 176,537 fake-network reference comparisons
 cover descriptor/address order, egress checks, mutable state, callback scope,
 resolved/delayed failures and 100,000 unbounded pump continuation steps.
+Data cases check iovec size-before-base order, source snapshots/live peer and
+object reads, native List.init failures, large vectors and DNS labels. DNS
+separators precede strict slicing; a failed second slice leaves the emitted
+dot and prevents append/log/send. Disabled logging avoids reading the builder.
 Connection updates retain the original map boundary, and the pump retains
 bind/async execution. Native flow/stack handles, storage and scheduler/network
-primitives remain explicit. Guest checks cover socketpair and IPv4/IPv6 UDP
+primitives remain explicit. Guest checks cover socketpair sendmsg/recvmsg
+(retaining first-iovec-only receive behavior) and IPv4/IPv6 UDP
 addresses without sending packets. The audit is `build/soma-kernel_network.json`;
 complete networking correctness is not established.
 
@@ -323,9 +329,19 @@ opaque Buffer aliases, live termios reads, signed counters, partial faults,
 reentrant output/readiness callbacks and stale UTF8/parser quirks. Production
 API checks include 1 MiB raw input and 100,000-byte output; prior screen cases
 also pass through this bridge. Native Bytes/Buffer/record storage remains
-explicit; initialization and screen-text helpers remain subsequent work.
+explicit.
 The audit is `build/soma-tty_stream.json`; complete terminal correctness is
 not established.
+
+`tty_policy.soma` owns default termios byte plans, ordered allocations and
+initial field values, optional dimension defaults, feature flags/readability
+and screen rendering/trimming/search. Eleven local properties and 14,312
+reference comparisons check all default bytes, partial allocation/byte-write
+faults, invalid/signed dimensions, live grid/row mutations, large strings and
+public APIs. All 431,340 cases across the three TTY modules pass. Native
+records/API aliases, arrays/Bytes/Buffer operations and primitive interpreters
+remain explicit boundaries. The audit is `build/soma-tty_policy.json`; complete
+runtime correctness is not established.
 
 ## Shell parser: used by the production image
 
@@ -539,6 +555,17 @@ Lwt, channels, buffers and mutable storage
 remain runtime boundaries; full shell equivalence is not established. The
 audit is `build/soma-shell_execution.json`.
 
+`shell_redirection.soma` owns token scanning, left-to-right output/input/alias
+selection and ordered file-buffer plans. Fifteen local properties and 23,461
+reference comparisons cover descriptor-byte prefixes, malformed redirects,
+shared buffers, append precedence, heredoc slot identity, expansion faults
+and resolved/delayed promise phases. Expansion/allocation stays inside the
+original map; later scanning resumes outside it. Guest checks cover sink
+duplication order and shared stdout/stderr files. Native token/Buffer handles,
+post-scan channel/input setup, validation, precreation and body/flush/finally
+remain subsequent work. The audit is `build/soma-shell_redirection.json`;
+complete redirection equivalence is not proved.
+
 ## Shell predicates: used by the production image
 
 `shell_predicates.soma` owns `expr`, `test`, `[` and `[[` grammars and
@@ -585,7 +612,7 @@ directive/escape bytes, time fallbacks, same-node mutations, ordered native
 calls/fault prefixes and million-byte formats. Native VFS observations,
 string/Buffer operations and numeric/time rendering remain explicit primitives.
 Guest checks exercise printf with size predicates. Actions
-and traversal remain migration work; full find correctness is not proved.
+remain migration work; full find correctness is not proved.
 The audit is `build/soma-find_format.json`.
 
 `find_expression.soma` owns leading/path selection, right-associated expression
@@ -605,6 +632,16 @@ captured reference times and exact scalar float age expressions. Native
 string/number/regex/VFS observations remain primitives. The audit is
 `build/soma-find_predicate.json`; these local properties do not prove complete
 find correctness.
+
+`find_traversal.soma` owns starting-point resolution, visit/child traversal,
+pre/post-order evaluation, live follow/depth/prune decisions, physical seen
+checks, per-path flush/report handling and the scoped Quit catch. Ten local
+properties and 9,206 reference comparisons cover aliased/cyclic nodes,
+starting symlinks, missing paths, mutable options, signed depth edges,
+faults, delayed callbacks and cancellation. Native VFS/entry storage and exact
+Lwt combinators remain explicit; final flush/batch actions remain subsequent
+work. The audit is `build/soma-find_traversal.json`; these contracts do not
+prove complete filesystem/traversal correctness.
 
 ## Regex scanners: used by the production image
 

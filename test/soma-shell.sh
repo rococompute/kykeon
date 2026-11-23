@@ -159,6 +159,11 @@ esac
 test "$case_result" = matched
 test "$(cat /tmp/case-expanded)" = ab
 test ! -e /tmp/case-unvisited
+redirect_output=$({ printf out; printf err >&2; } 2>&1 > /tmp/redirect-order)
+test "$redirect_output" = err
+test "$(cat /tmp/redirect-order)" = out
+{ printf out; printf err >&2; } > /tmp/redirect-shared 2>&1
+test "$(cat /tmp/redirect-shared)" = outerr
 test "$(find /tmp/globs -name '*.ml' | wc -l)" -eq 3
 test "$(printf 'aZ9' | tr '[:lower:]' '[:upper:]')" = AZ9
 test "$(printf 'a\nb\na\n' | sed -n '0,/b/p')" = $'a\nb'

@@ -127,6 +127,13 @@ try:
         assert events(poller, right.fileno()) & select.EPOLLIN
         assert right.recv(4) == b"pair"
         assert poller.poll(0) == []
+        assert left.sendmsg([b"ab", b"", b"cde"]) == 5
+        buffers = [bytearray(b"??"), bytearray(b"???")]
+        count, ancillary, flags, address = right.recvmsg_into(buffers)
+        # Preserve this personality's first-iovec-only receive behavior.
+        assert count == 2 and buffers == [b"ab", b"???"]
+        assert ancillary == [] and flags == 0 and not address
+        assert right.recv(3) == b"cde"
         left.close()
         assert events(poller, right.fileno()) & select.EPOLLHUP
         assert right.recv(1) == b""

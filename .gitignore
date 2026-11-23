@@ -173,3 +173,10 @@ unikernel/lx/pinbox_bid.ml
 unikernel/lx/pinbox_bid.mli
 unikernel/lx/textutil_diff_command.ml
 unikernel/lx/textutil_diff_command.mli
+
+unikernel/lx/shell_redirection.ml
+unikernel/lx/shell_redirection.mli
+unikernel/lx/tty_policy.ml
+unikernel/lx/tty_policy.mli
+unikernel/lx/find_traversal.ml
+unikernel/lx/find_traversal.mli
