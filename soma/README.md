@@ -1415,6 +1415,64 @@ Typed socket/filesystem views remain canonical. The argument phase drops
 consumed process/fd lookup captures, and separate static no-op roles preserve
 the original native/bytecode callback identity relations.
 
+`shell_checks.soma` owns the test, double-test, arithmetic, let and expr
+wrappers (20 contracts, 17,340 native/bytecode observations). Checked
+evaluators remain canonical primitives. Numeric catches cover only their
+original scrutinee; expr reads its borrowed result after output completion.
+
+`shell_scanner_api.soma` owns public signed-index guards and dollar-emission
+selection (10 contracts, over a million comparisons per backend). Paren's
+out-of-range result still performs its second length read. Canonical scanner
+results, options and payloads stay borrowed, and dollar_next is read after
+the callback. Complete-shell tests retain backend-specific error literal
+sharing. Genuine tailcaller probes distinguish the original bytecode entry
+frame from native pruning; a separate borrowed output projection preserves
+the original emission union's lifetime through raw callback mutation.
+
+`shell_lexical.soma` owns materialization of checked lexer results (9
+contracts, 20,179 comparisons per backend). Native arrays, refs, list
+collectors and Syntax constructors remain typed primitives. A Shell-local
+empty-ref constructor preserves empty-slot string aliases with channel,
+timeout and path-read helpers while keeping the cells distinct. A million
+tokens add about 16 MB transient view allocation without copying the list
+spine or adding a traversal bound.
+
+`kernel_creation.soma` owns identifier selection, table/parent snapshot
+order, process registration, thread defaults and thread-list publication
+(15 contracts, 6,916 comparisons per backend). Canonical Process constructors
+and mutable records remain opaque. Large registry/thread-tail cases add fixed
+overhead; the original tail is reused. Entry-frame tests preserve bytecode's
+parent/optional-tid retention and native's earlier release. The native
+altstack tuple is cached once from Source defaults, retaining shared identity.
+
+`kernel_flow.soma` owns deferred close and serialized-write sequencing
+(11 contracts, 496 close and 5,118 queue comparisons per backend). It selects
+the exact close callback before reading the queue, prepares write callbacks
+and result mappers at their original points, and publishes the resulting
+queue promise after bind. Native Lwt operations, sockets and flow records
+remain boundaries. Actual extracted closures are compared against frozen
+original expressions, including reentry, cancellation and pending captures.
+
+`kernel_object_io.soma` owns object direction/readiness selection, ordered
+live observations and entry into canonical I/O/transport programs (17
+contracts, 21,659 checks per backend). Source refreshes the view on retries,
+retains the network snapshot, and reads flags in their original order. Typed
+constructor conversion preserves canonical action types; VFS, terminal,
+network and memory effects remain native primitives. Independent genuine
+tailcaller probes cover entry, pending retries and cancellation.
+
+`shell_scope.soma` owns environment, PATH search, sourcing and directory-state
+policy. Terminal render plans drop consumed providers, tuple components are
+borrowed before formatting callbacks, and source cleanup restores the exact
+late positional snapshot. Native state/storage, scalar helpers and promise
+boundaries remain explicit. `shell_lines.soma` owns nl input selection and
+numbered output plus yes's existing 1,000-line output policy (14 contracts,
+2,871 base comparisons per backend). Native formatting and collectors retain
+distinct append allocations and the original literal occurrence sites.
+
+These are local policy contracts and behavioral regression suites, not an
+end-to-end verification of the native adapters, runtime or complete unikernel.
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.

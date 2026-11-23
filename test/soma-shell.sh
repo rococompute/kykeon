@@ -156,6 +156,24 @@ test "$(printf first | tee /tmp/soma-tee)" = first
 printf second | tee -a /tmp/soma-tee > /tmp/soma-tee-output
 test "$(cat /tmp/soma-tee)" = firstsecond
 test "$(cat /tmp/soma-tee-output)" = second
+printf 'one\ntwo\n' > /tmp/soma-numbered
+test "$(nl /tmp/soma-numbered)" = $'     1\tone\n     2\ttwo'
+test "$(yes repeated | wc -l)" -eq 1000
+source_before=outside
+test "$(env -i source_before=inside printenv source_before)" = inside
+test "$source_before" = outside
+printf 'source_value=$1; return 3\n' > /tmp/soma-source
+set -- saved-position
+set +e
+source /tmp/soma-source sourced-position
+source_status=$?
+set -e
+test "$source_status" -eq 3
+test "$source_value" = sourced-position
+test "$1" = saved-position
+mkdir -p /tmp/soma-directory/child
+test "$(cd /tmp/soma-directory; cd child; pwd)" = /tmp/soma-directory/child
+test "$(cd /tmp/soma-directory; cd child; cd -)" = /tmp/soma-directory
 test "$(uname -s)" = Linux
 test "$(uname -m)" = aarch64
 test "$(whoami)" = agent
