@@ -2,6 +2,39 @@ open Lwt.Infix
 module P=Shell_patch
 module A=Shell_patch_adapter
 module O=Ocaml_shell_patch_reference
+let ()=
+ if Array.length Sys.argv=3 && String.starts_with~prefix:"--heap-"Sys.argv.(1)then begin
+  let size=int_of_string Sys.argv.(2)and native=A.native_strings in
+  let payload=String.make size 'x'in
+  let text=if Sys.argv.(1)="--heap-patch"then "*** Begin Patch\n*** Add File: large\n+"^payload^"\n*** End Patch\n"else payload in
+  Gc.full_major();let before=Gc.allocated_bytes()in
+  if Sys.argv.(1)="--heap-lines"then begin
+   (match P.lines native text with [line]when line=payload->()|_->failwith"large split result changed");
+   if P.trim native text!=text then failwith"unchanged trim identity changed"
+  end else begin
+   match P.patch_start native text with
+   |P.Patch_operations([(name,body)],_,_)->
+    (match P.operation_step native name body(fun rc changed->P.Patch_operation_done(rc,changed))[]with
+    |P.Patch_absolute(_,next)->(match next"/large"with P.Patch_dirname(_,next)->(match next"/"with P.Patch_mkdir(_,P.Patch_add_record(_,content,_,_))when content=payload^"\n"->()|_->assert false)|_->assert false)
+    |_->assert false)
+   |_->assert false
+  end;
+  let allocated=Gc.allocated_bytes()-.before in
+  if allocated>float_of_int(8*size+4194304)then failwith"patch allocated a byte-list-sized heap";
+  Printf.printf"patch heap probe: operation=%s bytes=%d allocated=%.0f\n%!"Sys.argv.(1)size allocated;exit 0
+ end;
+ if Array.length Sys.argv=3 && Sys.argv.(1)="--hunk-count"then begin
+  let count=int_of_string Sys.argv.(2)in
+  let values=List.init count(fun _->"")in
+  if P.count_values values<>count then failwith"tail count wrong";
+  (match P.hunks_step A.native_strings Fun.id "a"None[values][]0 true[](fun rc changed->P.Patch_operation_done(rc,changed))with
+  |P.Patch_array(_,next)->(match next()with P.Patch_search(_,_,_,actual,_,_,_,_)when actual=count->()|_->failwith"large old context count wrong")|_->assert false);
+  let rec run=function
+   |P.Patch_slice(_,_,_,next)->run(next())|P.Patch_values(_,next)->run(next[])|P.Patch_length(_,next)->run(next 0)
+   |P.Patch_done actual when actual=count->()|_->failwith"large replacement count wrong"in
+  run(P.found_hunk Fun.id()values 0(Some 0)[]0 true(fun _ position _->P.Patch_done position));
+  Printf.printf"patch tail-safe hunk counts: %d old/replacement entries\n%!"count;exit 0
+ end
 exception Vfs_error of int
 let context=Lwt.new_key()
 type world={files:(string,string)Hashtbl.t;directories:(string,unit)Hashtbl.t;mutable cwd:string;
@@ -26,7 +59,7 @@ let make ~mode ~fault ~kind ~mutation initial=
  in
  let identify array=fst(List.find(fun(_,value)->value==array)!arrays)in
  let register array=incr serial;arrays:=( !serial,array)::!arrays;if kind>=3 then log"array-created";array in
- let effects={A.absolute=(fun path->log("absolute:"^path);absolute path);
+ let effects={A.strings={P.native_trim=(fun text->log("trim:"^text);String.trim text);native_split=(fun text->log("split:"^text);String.split_on_char '\n' text);native_starts=(fun prefix text->log("starts:"^prefix^":"^text);Cmd.starts_with prefix text)};absolute=(fun path->log("absolute:"^path);absolute path);
   dirname=(fun path->log("dirname:"^path);Filename.dirname path);
   mkdir=(fun path->log("mkdir:"^path);Hashtbl.replace directories path();if mutation=2 then world.cwd<-"/next";if kind>=3 then log"mkdir-written");
   parent=(fun path->log("parent:"^path);let path=absolute path in let directory=Filename.dirname path in if not(Hashtbl.mem directories directory)then raise(Vfs_error 2);directory,Filename.basename path);
@@ -127,3 +160,11 @@ let ()=
  apply(patch"*** Delete File: b\n");
  if Vfs.lookup~cwd:"/""b"<>None || Buffer.contents errors<>""then failwith"production patch delete/diagnostics differed";
  Printf.printf"shell patch: production add/update/move/delete and diagnostics passed\n%!"
+
+let ()=
+ let probe argument size=
+  let pid=Unix.create_process Sys.executable_name[|Sys.executable_name;argument;string_of_int size|]Unix.stdin Unix.stdout Unix.stderr in
+  let rec wait()=try snd(Unix.waitpid[]pid)with Unix.Unix_error(Unix.EINTR,_,_)->wait()in
+  match wait()with Unix.WEXITED 0->()|_->failwith"patch large-input probe failed"in
+ List.iter(fun size->probe"--heap-lines"size;probe"--heap-patch"size)[16777216;67108864];
+ probe"--hunk-count"1000000

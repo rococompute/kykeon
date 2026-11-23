@@ -295,7 +295,7 @@ let expr_eval = Shell_predicates_adapter.expr_eval
 
 let patch_effects io out stdin =
   {
-    Shell_patch_adapter.absolute=(abs io);dirname=Filename.dirname;mkdir=(fun path -> ignore (Vfs.mkdir_p path));
+    Shell_patch_adapter.strings=Shell_patch_adapter.native_strings;absolute=(abs io);dirname=Filename.dirname;mkdir=(fun path -> ignore (Vfs.mkdir_p path));
     parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
     remove=(fun directory name -> Hashtbl.remove (Vfs.entries directory) name);
     read=(read_path io);write=(write_path io);array=Array.of_list;values=Array.to_list;length=Array.length;get=Array.get;slice=Array.sub;

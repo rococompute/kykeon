@@ -1,18 +1,21 @@
-(* Frozen apply_patch from d934b56; only IO/array primitives are hooked. *)
+(* Frozen apply_patch from d934b56; only IO/array/string primitives are hooked. *)
 open Lwt.Infix
 module A=Shell_patch_adapter
 let lines=Cmd.lines
 let unlines=Cmd.unlines
 let apply_patch effects text =
+  let strings=effects.A.strings in
+  let trim_string=strings.Shell_patch.native_trim in
+  let lines text=let values=strings.Shell_patch.native_split text in match List.rev values with ""::rest->List.rev rest|_->values in
   let ls = lines text in
   let err m = effects.A.stderr ("apply_patch: " ^ m ^ "\n") >|= fun () -> 1 in
   let rec find_start = function
-    | l :: r when String.trim l = "*** Begin Patch" -> Some r
+    | l :: r when trim_string l = "*** Begin Patch" -> Some r
     | _ :: r -> find_start r
     | [] -> None
   in
-  let starts_with p s = String.length s >= String.length p && String.sub s 0 (String.length p) = p in
-  let after p s = String.trim (String.sub s (String.length p) (String.length s - String.length p)) in
+  let starts_with = strings.Shell_patch.native_starts in
+  let after p s = trim_string (String.sub s (String.length p) (String.length s - String.length p)) in
   match find_start ls with
   | None -> err "missing *** Begin Patch"
   | Some body ->
@@ -78,7 +81,7 @@ let apply_patch effects text =
                     let matches i trim =
                       let rec go j = function
                         | [] -> true
-                        | x :: r -> i + j < effects.A.length arr && (if trim then String.trim (effects.A.get arr (i+j)) = String.trim x else (effects.A.get arr (i+j)) = x) && go (j + 1) r
+                        | x :: r -> i + j < effects.A.length arr && (if trim then trim_string (effects.A.get arr (i+j)) = trim_string x else (effects.A.get arr (i+j)) = x) && go (j + 1) r
                       in
                       go 0 old_
                     in

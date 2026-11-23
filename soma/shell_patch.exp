@@ -1,15 +1,15 @@
-Theorem missing_begin_rejected : forall D A, @patch_start D A "" = Patch_error "missing *** Begin Patch".
-Proof. reflexivity. Qed.
-Theorem empty_patch_success : forall D A, @patch_start D A "*** Begin Patch" = Patch_operations [] [] zero.
-Proof. reflexivity. Qed.
+Theorem missing_begin_rejected : forall D A native text, find_start native (lines native text) = None -> @patch_start D A native text = Patch_error "missing *** Begin Patch".
+Proof. intros D A native text H. unfold patch_start. now rewrite H. Qed.
+Theorem empty_patch_success : forall D A native text, find_start native (lines native text) = Some [] -> @patch_start D A native text = Patch_operations [] [] zero.
+Proof. intros D A native text H. unfold patch_start. now rewrite H. Qed.
 Theorem failed_operations_keep_status : forall D A remaining changed status,
  PrimInt63.eqb status zero = false -> @operations_step D A remaining changed status = Patch_done status.
 Proof. intros D A remaining changed status H. unfold operations_step. now rewrite H. Qed.
 Theorem empty_operations_report_changes : forall D A changed,
  @operations_step D A [] changed zero = Patch_success changed.
 Proof. reflexivity. Qed.
-Theorem empty_context_matches_without_array : forall D A array start offset trimmed next,
- @match_step D A array [] start offset trimmed next = next true.
+Theorem empty_context_matches_without_array : forall D A native array start offset trimmed next,
+ @match_step D A native array [] start offset trimmed next = next true.
 Proof. reflexivity. Qed.
 Theorem exact_search_falls_back_to_trimmed : forall D A array old replacement count position next,
  @search_failure D A array old replacement count position Search_exact next = Patch_search array old replacement count position zero Search_trimmed next.
@@ -20,14 +20,14 @@ Proof. reflexivity. Qed.
 Theorem missing_context_skips_write : forall D A path move current changed next,
  @update_finish D A path move current false changed next = Patch_error ("failed to find context in "++path).
 Proof. reflexivity. Qed.
-Theorem command_reads_stdin_without_arguments : forall D A, @patch_command D A [] = Patch_stdin.
+Theorem command_reads_stdin_without_arguments : forall D A native, @patch_command D A native [] = Patch_stdin.
 Proof. reflexivity. Qed.
-Theorem command_uses_first_argument : forall D A text remaining,
- @patch_command D A (text::remaining) = patch_start text.
+Theorem command_uses_first_argument : forall D A native text remaining,
+ @patch_command D A native (text::remaining) = patch_start native text.
 Proof. reflexivity. Qed.
-Theorem end_patch_stops_parsing : forall remaining,
- operations ("*** End Patch"::remaining) = [].
-Proof. reflexivity. Qed.
+Theorem end_patch_stops_parsing : forall native line remaining, starts native "*** End Patch" line = true ->
+ operations native (line::remaining) = [].
+Proof. intros native line remaining H. unfold operations. cbn. now rewrite H. Qed.
 Theorem failed_hunk_keeps_private_content : forall D A word array replacement count current position valid next,
  @found_hunk D A word array replacement count None current position valid next = next current position false.
 Proof. reflexivity. Qed.
@@ -40,6 +40,12 @@ Proof. reflexivity. Qed.
 Theorem position_search_retries_from_zero : forall D A array old replacement count position next,
  @search_failure D A array old replacement count position Search_position next = Patch_search array old replacement count position zero Search_exact next.
 Proof. reflexivity. Qed.
-Theorem add_prepares_directory_before_recording : forall D A body changed next,
- (match @operation_step D A "*** Add File: f" body next changed with Patch_absolute _ _ => true | _ => false end) = true.
-Proof. reflexivity. Qed.
+Theorem add_prepares_directory_before_recording : forall D A native name body changed next, starts native "*** Add File:" name = true ->
+ (match @operation_step D A native name body next changed with Patch_absolute _ _ => true | _ => false end) = true.
+Proof. intros D A native name body changed next H. unfold operation_step. now rewrite H. Qed.
+
+From Stdlib Require Import Lia.
+Lemma count_values_go_length : forall V (values:list V) count, count_values_go values count = count + List.length values.
+Proof. intros V values. induction values as [|value remaining IH]; intros count; cbn; [lia|rewrite IH; lia]. Qed.
+Theorem tail_count_matches_length : forall V (values:list V), count_values values = List.length values.
+Proof. intros V values. unfold count_values. now rewrite count_values_go_length. Qed.
