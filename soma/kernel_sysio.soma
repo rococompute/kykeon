@@ -1,0 +1,146 @@
+(** Syscall I/O control over opaque descriptors, storage and guest memory.
+    Vector traversal composes the checked kernel_vector policy; terminal
+    object/VFS calls keep their native promise, while vector calls bind. *)
+Import kernel_policy kernel_vector.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition word:=PrimInt63.int.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition band:=PrimInt63.land. Definition bor:=PrimInt63.lor.
+Definition eq:=PrimInt63.eqb. Definition lt:=PrimInt63.ltsb.
+Definition error value:=PrimInt63.sub zero value.
+Inductive mirror_action:=
+|Mirror_done
+|Mirror_length(text:string)(next:word->mirror_action)
+|Mirror_ranges(inode:word)(next:list(word*word*word)->mirror_action)
+|Mirror_sub(text:string)(offset size:word)(next:string->mirror_action)
+|Mirror_poke(address:word)(text:string)(next:unit->mirror_action).
+Fixpoint mirror_items text plans:=match plans with
+|[]=>Mirror_done|((address,offset),size)::rest=>Mirror_sub text offset size(fun slice=>Mirror_poke address slice(fun _=>mirror_items text rest))end.
+Definition mirror_start inode position text:=Mirror_length text(fun length=>Mirror_ranges inode(fun ranges=>
+ mirror_items text(kernel_policy.mirror_plan ranges position length))).
+Inductive log_action(P:Type):=
+|Log_done(pid:word)(preview:string)
+|Log_length(text:string)(next:word->log_action P)
+|Log_sub(text:string)(length:word)(next:string->log_action P)
+|Log_pid(process:P)(next:word->log_action P).
+Arguments Log_done{P}_ _. Arguments Log_length{P}_ _. Arguments Log_sub{P}_ _ _. Arguments Log_pid{P}_ _.
+Definition log_start{P}(process:P)text:=Log_length text(fun length=>
+ Log_sub text(if lt length 400%uint63 then length else 400%uint63)(fun preview=>Log_pid process(fun pid=>Log_done pid preview))).
+Inductive object_view(N S:Type):=Object_regular(node:N)|Object_directory(node:N)(snapshot:S)|Object_null|Object_zero|Object_random|Object_other.
+Arguments Object_regular{N S}_. Arguments Object_directory{N S}_ _. Arguments Object_null{N S}. Arguments Object_zero{N S}. Arguments Object_random{N S}. Arguments Object_other{N S}.
+Inductive vector_context(F O C V:Type):=Vector_fd(fd:F)(slot:V)|Vector_entries(object:O)(entries:C)(slot:V).
+Arguments Vector_fd{F O C V}_ _. Arguments Vector_entries{F O C V}_ _ _.
+Definition directory_pair{N}name(node:N)(before:list(string*N)):list(string*N):=(name,node)::before.
+Section Control.
+Context{P F O N S C H Q V B X:Type}.
+Inductive action:=
+|Done(value:word)|Impossible
+|Arg(index:word)(next:word->action)
+|Descriptor(process:P)(number:word)(next:option F->action)
+|Object(fd:F)(next:O->action)
+|View(object:O)(next:object_view N S->action)
+|Position(object:O)(next:word->action)
+|Set_position(object:O)(value:word)(next:unit->action)
+|Peek(address length:word)(next:string->action)
+|Trace(next:bool->action)
+|Log(render:unit->log_action P)(next:unit->action)
+|Read(object:O)(address length:word)
+|Write(object:O)(text:string)
+|Read_bind(object:O)(address length:word)(next:word->action)
+|Write_bind(object:O)(text:string)(next:word->action)
+|Pread(node:N)(offset address length:word)
+|Bytes(text:string)(next:X->action)
+|Pwrite(node:N)(offset:word)(bytes:X)(count:word)
+|Inode(node:N)(next:word->action)
+|Dtype(node:N)(next:word->action)
+|Shared(inode:word)(next:bool->action)
+|Mirror(inode position:word)(text:string)(next:unit->action)
+|Snapshot_get(snapshot:S)(next:option C->action)
+|Snapshot_set(snapshot:S)(entries:C)(next:unit->action)
+|Entries(node:N)(next:H->action)
+|Fold(table:H)(next:list(string*N)->action)
+|Sort(entries:list(string*N))(next:list(string*N)->action)
+|Array_new(entries:list(string*N))(next:C->action)
+|Array_length(entries:C)(next:word->action)
+|Array_get(entries:C)(position:word)(next:string*N->action)
+|Slot_new(next:V->action)
+|Slot_get(slot:V)(next:option B->action)
+|Slot_set(slot:V)(buffer:B)(next:unit->action)
+|Buffer_new(capacity:word)(next:B->action)
+|Buffer_add(buffer:B)(text:string)(next:unit->action)
+|Buffer_contents(buffer:B)(next:string->action)
+|Read64(address:word)(next:word->action)
+|Zero(address length:word)(next:unit->action)
+|Store64(address value:word)(next:unit->action)
+|Store16(address value:word)(next:unit->action)
+|Store32(address value:word)(next:unit->action)
+|Char(address value:word)(next:unit->action)
+|Poke(address:word)(text:string)(next:unit->action)
+|Vector(context:vector_context F O C V)(current:vector_action)
+|Pipe_buffer(capacity:word)(next:B->action)
+|Pipe_new(buffer:B)(readers writers generation:word)(next:Q->action)
+|Pipe_object(pipe:Q)(writer:bool)(flags:word)(next:O->action)
+|Install(cloexec:bool)(process:P)(object:O)(next:word->action).
+Definition sys_read process:=Arg zero(fun number=>Descriptor process number(fun found=>match found with
+|None=>Done(error 9%uint63)|Some fd=>Arg 2%uint63(fun length=>Arg one(fun address=>Object fd(fun object=>Read object address length)))end)).
+Definition sys_write process:=Arg zero(fun number=>Descriptor process number(fun found=>match found with
+|None=>Done(error 9%uint63)|Some fd=>Arg 2%uint63(fun length=>Arg one(fun address=>Peek address length(fun text=>
+ let write (_:unit):=Object fd(fun object=>Write object text)in
+ Trace(fun enabled=>if enabled then Arg zero(fun number=>if eq number 2%uint63 then Log(fun _=>log_start process text)write else write tt)else write tt))))end)).
+Definition vector_start fd write_mode:=Arg 2%uint63(fun count=>Arg one(fun iov=>
+ let initial:=begin_vector write_mode iov count in Slot_new(fun slot=>Vector(Vector_fd fd slot)initial))).
+Definition sys_vector process write_mode:=Arg zero(fun number=>Descriptor process number(fun found=>match found with
+|None=>Done(error 9%uint63)|Some fd=>vector_start fd write_mode end)).
+Definition positional_write node:=Arg 2%uint63(fun length=>Arg one(fun address=>Peek address length(fun text=>
+ let write (_:unit):=Arg 2%uint63(fun count=>Bytes text(fun bytes=>Arg 3%uint63(fun offset=>Pwrite node offset bytes count)))in
+ Inode node(fun inode=>Shared inode(fun shared=>if shared then Arg 3%uint63(fun position=>Inode node(fun inode=>Mirror inode position text write))else write tt))))).
+Definition sys_positional process (read_mode:bool):=Arg zero(fun number=>Descriptor process number(fun found=>match found with
+|None=>Done(error 9%uint63)|Some fd=>Object fd(fun object=>View object(fun kind=>match kind with
+ |Object_regular node=>if read_mode then Arg 2%uint63(fun length=>Arg one(fun address=>Arg 3%uint63(fun offset=>Pread node offset address length)))else positional_write node
+ |Object_null|Object_zero|Object_random=>if read_mode then Arg 2%uint63(fun length=>Arg one(fun address=>Read object address length))
+   else Arg 2%uint63(fun length=>Arg one(fun address=>Peek address length(fun text=>Write object text)))
+ |_=>Done(error 29%uint63)end))end)).
+Definition directory_start object entries:=Position object(fun position=>Array_length entries(fun count=>
+ Arg 2%uint63(fun capacity=>Arg one(fun address=>let initial:=begin_directory address capacity count position in
+ Slot_new(fun slot=>Vector(Vector_entries object entries slot)initial))))).
+Definition directory_snapshot object node snapshot:=Snapshot_get snapshot(fun cached=>match cached with
+|Some entries=>directory_start object entries
+|None=>Entries node(fun table=>Fold table(fun entries=>Sort entries(fun entries=>
+ Array_new((".",node)::("..",node)::entries)(fun entries=>Snapshot_set snapshot entries(fun _=>directory_start object entries)))))end).
+Definition sys_getdents process:=Arg zero(fun number=>Descriptor process number(fun found=>match found with
+|None=>Done(error 9%uint63)|Some fd=>Object fd(fun object=>View object(fun kind=>match kind with
+ |Object_directory node snapshot=>directory_snapshot object node snapshot|_=>Done(error 20%uint63)end))end)).
+Definition sys_pipe process:=Pipe_buffer 4096%uint63(fun buffer=>Pipe_new buffer one one zero(fun pipe=>
+ Arg one(fun close_flags=>Arg one(fun flags=>let close:=negb(eq(band close_flags 524288%uint63)zero)in let nonblock:=band flags 2048%uint63 in
+ Pipe_object pipe false nonblock(fun read_object=>Install close process read_object(fun reader=>
+ Pipe_object pipe true(bor one nonblock)(fun write_object=>Install close process write_object(fun writer=>
+ Arg zero(fun address=>Store32 address reader(fun _=>Arg zero(fun address=>Store32(add address 4%uint63)writer(fun _=>Done zero)))))))))))).
+Definition with_buffer slot(next:B->action):action:=Slot_get slot(fun found=>match found with Some buffer=>next buffer|None=>Impossible end).
+Definition vector_step_action length_of(context:vector_context F O C V)(current:vector_action):action:=
+ let resume current:=Vector context current in
+ let slot:=match context with Vector_fd _ slot=>slot|Vector_entries _ _ slot=>slot end in
+ match current with
+|Vector_done value=>Done value
+|Vector_continue state=>resume(vector_step length_of state)
+|Vector_read64 address next=>Read64 address(fun value=>resume(next value))
+|Vector_peek address length next=>Peek address length(fun text=>resume(next text))
+|Vector_read_into address length next=>match context with Vector_fd fd _=>Object fd(fun object=>Read_bind object address length(fun value=>resume(next value)))|_=>Impossible end
+|Vector_write text next=>match context with Vector_fd fd _=>Object fd(fun object=>Write_bind object text(fun value=>resume(next value)))|_=>Impossible end
+|Vector_buffer_create next=>Buffer_new 256%uint63(fun buffer=>Slot_set slot buffer(fun _=>resume next))
+|Vector_buffer_add text next=>with_buffer slot(fun buffer=>Buffer_add buffer text(fun _=>resume next))
+|Vector_buffer_contents next=>with_buffer slot(fun buffer=>Buffer_contents buffer(fun text=>resume(next text)))
+|Vector_entry position next=>match context with
+ |Vector_entries _ entries _=>Array_get entries position(fun entry=>let '(name,node):=entry in Dtype node(fun dtype=>Inode node(fun inode=>resume(next(name,inode,dtype)))))
+ |_=>Impossible end
+|Vector_set_position position next=>match context with Vector_entries object _ _=>Set_position object position(fun _=>resume next)|_=>Impossible end
+|Vector_zero address length next=>Zero address length(fun _=>resume next)
+|Vector_store64 address value next=>Store64 address value(fun _=>resume next)
+|Vector_store16 address value next=>Store16 address value(fun _=>resume next)
+|Vector_char address value next=>Char address value(fun _=>resume next)
+|Vector_bytes address text next=>Poke address text(fun _=>resume next)end.
+End Control.
+Definition main:=(@sys_read,@sys_write,@sys_vector,@sys_positional,@sys_getdents,@sys_pipe,@vector_step_action,
+ mirror_start,mirror_items,@log_start,@directory_pair).

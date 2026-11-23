@@ -223,9 +223,14 @@ let shared_ranges ino =
 
 let shared_lookup ino off len = Policy.shared_lookup (shared_ranges ino) off len
 
-let shared_mirror_write ino pos (data : string) =
-  List.iter (fun ((address, offset), size) -> Guest.poke address (String.sub data offset size))
-    (Policy.mirror_plan (shared_ranges ino) pos (String.length data))
+module Sysio = Kernel_sysio
+module Sysio_runtime = Kernel_sysio_adapter
+let sysio_mirror_effects = {
+  Sysio_runtime.mirror_length=String.length;mirror_ranges=shared_ranges;
+  mirror_sub=String.sub;mirror_poke=Guest.poke;
+}
+let shared_mirror_write inode position data =
+  Sysio_runtime.mirror sysio_mirror_effects (Sysio.mirror_start inode position data)
 
 (* Live object fields and native table observation; readiness policy is Source. *)
 let readiness_effects = {
@@ -359,6 +364,35 @@ and sock_send _ k _ data destination =
 (* ---------------- filesystem primitives ---------------- *)
 
 module Filesystem = Kernel_filesystem
+(* Individual effects for syscall I/O; control and Vector policy compose in Source. *)
+let sysio_effects th arg = {
+  Sysio_runtime.arg;descriptor=get_fd;object_=(fun (fd:fd)->fd.obj);
+  view=(fun object_->match object_.k with
+    |Reg node->Sysio.Object_regular node|Dirh(node,snapshot)->Sysio.Object_directory(node,snapshot)
+    |Null->Sysio.Object_null|Zero->Sysio.Object_zero|Rand->Sysio.Object_random|_->Sysio.Object_other);
+  position=(fun object_->object_.pos);set_position=(fun object_ position->object_.pos<-position);
+  peek=Guest.peek;trace=(fun()-> !trace);pid=(fun process->process.process_state.Process.proc_pid);
+  length=String.length;substring=String.sub;
+  log=(fun render->Log.info(fun m->let pid,text=render()in m "[%d] stderr: %S" pid text));
+  read=(fun object_ address length->obj_read th object_ address length);
+  write=(fun object_ data->obj_write th object_ data);
+  pread=Vfs.pread_guest;bytes=Bytes.of_string;
+  pwrite=(fun node offset data count->Vfs.write_bytes node offset data 0 count);
+  inode=(fun node->node.Vfs.ino);dtype=Vfs.dtype;shared=(Hashtbl.mem shared_maps);mirror=sysio_mirror_effects;
+  snapshot_get=( ! );snapshot_set=(fun snapshot entries->snapshot:=Some entries);
+  entries=Vfs.entries;fold=Hashtbl.fold;sort=(List.sort compare);
+  array_new=Array.of_list;array_length=Array.length;array_get=Array.get;
+  slot_new=(fun()->ref None);slot_get=( ! );slot_set=(fun slot buffer->slot:=Some buffer);
+  buffer_new=Buffer.create;buffer_add=Buffer.add_string;buffer_contents=Buffer.contents;
+  read64=Guest.get_u64;zero=(fun address length->Guest.memset address 0 length);
+  store64=Guest.set_u64;store16=Guest.set_u16;store32=Guest.set_u32;
+  char=(fun address value->Guest.poke address (String.make 1 (Char.chr value)));poke=Guest.poke;
+  pipe_buffer=Buffer.create;
+  pipe_new=(fun pbuf readers writers pgen->{pbuf;readers;writers;pgen});
+  pipe_object=(fun pipe writer flags->mkobj ~fl:flags (if writer then PipeW pipe else PipeR pipe));
+  install=(fun cloexec process object_->install_fd ~cloexec process object_);
+}
+
 module Filesystem_runtime = Kernel_filesystem_adapter
 let filesystem_native = {
   Filesystem.parse_int=int_of_string_opt; length=String.length; substring=String.sub; basename=Filename.basename;
@@ -932,60 +966,12 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_return value -> ret value
   | Dispatch.Sys_openat -> filesystem (Filesystem.sys_openat filesystem_native p)
   | Dispatch.Sys_close -> ret (close_fd p (a 0))
-  | Dispatch.Sys_read -> (
-      match get_fd p (a 0) with None -> ret (-ebadf) | Some f -> obj_read th f.obj (a 1) (a 2))
-  | Dispatch.Sys_write -> (
-      match get_fd p (a 0) with
-      | None -> ret (-ebadf)
-      | Some f ->
-          let data = Guest.peek (a 1) (a 2) in
-          if !trace && a 0 = 2 then Log.info (fun m -> m "[%d] stderr: %S" (p).process_state.Process.proc_pid (String.sub data 0 (min 400 (String.length data))));
-          obj_write th f.obj data)
-  | Dispatch.Sys_vector_io write_mode -> (
-      match get_fd p (a 0) with
-      | None -> ret (-ebadf)
-      | Some f ->
-          Vector_runtime.perform {
-            Vector_runtime.read = (fun base length -> obj_read th f.obj base length);
-            write = (fun data -> obj_write th f.obj data);
-            entry = (fun _ -> assert false); set_position = (fun _ -> assert false)
-          } (Vector.begin_vector write_mode (a 1) (a 2)))
-  | Dispatch.Sys_positional_io read_mode -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Reg n; _ }; _ } ->
-          if read_mode then Vfs.pread_guest n (a 3) (a 1) (a 2)
-          else begin
-            let data = Guest.peek (a 1) (a 2) in
-            if Hashtbl.mem shared_maps n.ino then shared_mirror_write n.ino (a 3) data;
-            Vfs.write_bytes n (a 3) (Bytes.of_string data) 0 (a 2)
-          end
-      | Some { obj = ({ k = (Null | Zero | Rand); _ } as o); _ } ->
-          (* These Linux character devices accept positional I/O. Bun reads
-             noninteractive stdin with pread even when fd 0 is /dev/null. *)
-          if read_mode then obj_read th o (a 1) (a 2)
-          else obj_write th o (Guest.peek (a 1) (a 2))
-      | Some _ -> ret (-espipe)
-      | None -> ret (-ebadf))
+  | Dispatch.Sys_read -> Sysio_runtime.perform (sysio_effects th a) (Sysio.sys_read p)
+  | Dispatch.Sys_write -> Sysio_runtime.perform (sysio_effects th a) (Sysio.sys_write p)
+  | Dispatch.Sys_vector_io write_mode -> Sysio_runtime.perform (sysio_effects th a) (Sysio.sys_vector p write_mode)
+  | Dispatch.Sys_positional_io read_mode -> Sysio_runtime.perform (sysio_effects th a) (Sysio.sys_positional p read_mode)
   | Dispatch.Sys_seek -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.seek)
-  | Dispatch.Sys_getdents -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Dirh (n, snap); _ } as o; _ } ->
-          let ents =
-            match !snap with
-            | Some e -> e
-            | None ->
-                let h = Vfs.entries n in
-                let e = Array.of_list ((".", n) :: ("..", n) :: List.sort compare (Hashtbl.fold (fun k v acc -> (k, v) :: acc) h [])) in
-                snap := Some e;
-                e
-          in
-          Vector_runtime.perform {
-            Vector_runtime.read = (fun _ _ -> assert false); write = (fun _ -> assert false);
-            entry = (fun position -> let name,node = ents.(position) in name,node.Vfs.ino,Vfs.dtype node);
-            set_position = (fun position -> o.pos <- position)
-          } (Vector.begin_directory (a 1) (a 2) (Array.length ents) o.pos)
-      | Some _ -> ret (-enotdir)
-      | None -> ret (-ebadf))
+  | Dispatch.Sys_getdents -> Sysio_runtime.perform (sysio_effects th a) (Sysio.sys_getdents p)
   | Dispatch.Sys_stat_at legacy_stat -> filesystem (Filesystem.sys_stat_at filesystem_native p legacy_stat)
   | Dispatch.Sys_stat -> filesystem (Filesystem.sys_stat filesystem_native p)
   | Dispatch.Sys_access_at -> filesystem (Filesystem.sys_access filesystem_native p)
@@ -1003,14 +989,7 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_dup -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.duplicate)
   | Dispatch.Sys_dup3 -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.duplicate_to)
   | Dispatch.Sys_fcntl -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) (Descriptor.control pipe_cap))
-  | Dispatch.Sys_pipe ->
-      let pp = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
-      let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
-      let r = install_fd ~cloexec:ce p (mkobj ~fl:nb (PipeR pp)) in
-      let w = install_fd ~cloexec:ce p (mkobj ~fl:(o_wronly lor nb) (PipeW pp)) in
-      Guest.set_u32 (a 0) r;
-      Guest.set_u32 (a 0 + 4) w;
-      ret 0
+  | Dispatch.Sys_pipe -> Sysio_runtime.perform (sysio_effects th a) (Sysio.sys_pipe p)
   | Dispatch.Sys_ioctl -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) (Descriptor.ioctl ()))
   | Dispatch.Sys_eventfd -> ret (events (Events.sys_eventfd p))
   | Dispatch.Sys_timer_create -> ret (events (Events.sys_timer_create p))

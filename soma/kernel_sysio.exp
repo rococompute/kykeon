@@ -1,0 +1,71 @@
+Theorem mirror_lengths_before_ranges : forall inode position text,
+ mirror_start inode position text=Mirror_length text(fun length=>Mirror_ranges inode(fun ranges=>mirror_items text(kernel_policy.mirror_plan ranges position length))).
+Proof. reflexivity. Qed.
+Theorem empty_mirror_plan_has_no_write : forall text,mirror_items text []=Mirror_done.
+Proof. reflexivity. Qed.
+Theorem directory_pair_preserves_handles : forall N name(node:N)before,@directory_pair N name node before=(name,node)::before.
+Proof. reflexivity. Qed.
+Theorem mirror_slice_precedes_write : forall text address offset size rest,
+ mirror_items text(((address,offset),size)::rest)=Mirror_sub text offset size(fun slice=>Mirror_poke address slice(fun _=>mirror_items text rest)).
+Proof. reflexivity. Qed.
+Theorem stderr_preview_is_lazy_and_before_pid : forall P(process:P)text,
+ log_start process text=Log_length text(fun length=>Log_sub text(if lt length 400%uint63 then length else 400%uint63)(fun preview=>Log_pid process(fun pid=>Log_done pid preview))).
+Proof. reflexivity. Qed.
+Section ControlFacts.
+Context{P F O N S C H Q V B X:Type}.
+Theorem read_starts_with_fd_argument : forall(process:P),
+ exists next,@sys_read P F O N S C H Q V B X process=Arg zero next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem write_starts_with_fd_argument : forall(process:P),
+ exists next,@sys_write P F O N S C H Q V B X process=Arg zero next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem missing_read_has_no_data_primitive : forall(process:P)number,
+ match @sys_read P F O N S C H Q V B X process with Arg _ next=>
+ match next number with Descriptor _ _ found=>found None|other=>other end|other=>other end=Done(error 9%uint63).
+Proof. reflexivity. Qed.
+Theorem found_read_reads_length_before_address : forall(process:P)number fd,
+ match @sys_read P F O N S C H Q V B X process with Arg _ next=>
+ match next number with Descriptor _ _ found=>found(Some fd)|other=>other end|other=>other end=
+ Arg 2%uint63(fun length=>Arg one(fun address=>Object fd(fun object=>Read object address length))).
+Proof. reflexivity. Qed.
+Theorem positional_regular_write_copies_guest_before_shared_lookup : forall(node:N),
+ @positional_write P F O N S C H Q V B X node=Arg 2%uint63(fun length=>Arg one(fun address=>Peek address length(fun text=>
+ let write (_:unit):=Arg 2%uint63(fun count=>Bytes text(fun bytes=>Arg 3%uint63(fun offset=>Pwrite node offset bytes count)))in
+ Inode node(fun inode=>Shared inode(fun shared=>if shared then Arg 3%uint63(fun position=>Inode node(fun inode=>Mirror inode position text write))else write tt))))).
+Proof. reflexivity. Qed.
+Theorem directory_reads_live_position_before_capacity : forall(object:O)(entries:C),
+ @directory_start P F O N S C H Q V B X object entries=Position object(fun position=>Array_length entries(fun count=>
+ Arg 2%uint63(fun capacity=>Arg one(fun address=>let initial:=begin_directory address capacity count position in
+ Slot_new(fun slot=>Vector(Vector_entries object entries slot)initial))))).
+Proof. reflexivity. Qed.
+Theorem directory_cache_hit_reuses_array : forall(object:O)(node:N)(snapshot:S)(entries:C),
+ exists next,@directory_snapshot P F O N S C H Q V B X object node snapshot=Snapshot_get snapshot next /\
+ next(Some entries)=directory_start object entries.
+Proof. intros. eexists. split;reflexivity. Qed.
+Theorem directory_cache_miss_reads_entries : forall(object:O)(node:N)(snapshot:S),
+ exists next,@directory_snapshot P F O N S C H Q V B X object node snapshot=Snapshot_get snapshot next /\
+ exists continue,next None=Entries node continue.
+Proof. intros. eexists. split;[reflexivity|eexists;reflexivity]. Qed.
+Theorem vector_object_reads_bind : forall length_of fd slot address length next,
+ @vector_step_action P F O N S C H Q V B X length_of(Vector_fd fd slot)(Vector_read_into address length next)=
+ Object fd(fun object=>Read_bind object address length(fun result=>Vector(Vector_fd fd slot)(next result))).
+Proof. reflexivity. Qed.
+Theorem vector_object_writes_bind : forall length_of fd slot text next,
+ @vector_step_action P F O N S C H Q V B X length_of(Vector_fd fd slot)(Vector_write text next)=
+ Object fd(fun object=>Write_bind object text(fun result=>Vector(Vector_fd fd slot)(next result))).
+Proof. reflexivity. Qed.
+Theorem directory_dtype_read_before_inode : forall length_of object entries slot position next,
+ @vector_step_action P F O N S C H Q V B X length_of(Vector_entries object entries slot)(Vector_entry position next)=
+ Array_get entries position(fun entry=>let '(name,node):=entry in Dtype node(fun dtype=>Inode node(fun inode=>Vector(Vector_entries object entries slot)(next(name,inode,dtype))))).
+Proof. reflexivity. Qed.
+Theorem completed_vector_returns_without_extra_effect : forall length_of context value,
+ @vector_step_action P F O N S C H Q V B X length_of context(Vector_done value)=Done value.
+Proof. reflexivity. Qed.
+Theorem pipe_allocates_original_buffer_capacity : forall(process:P),
+ exists next,@sys_pipe P F O N S C H Q V B X process=Pipe_buffer 4096%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem pipe_initial_counts_and_generation : forall(process:P)(buffer:B),
+ exists next,@sys_pipe P F O N S C H Q V B X process=Pipe_buffer 4096%uint63 next /\
+ exists continue,next buffer=Pipe_new buffer one one zero continue.
+Proof. intros. eexists. split;[reflexivity|eexists;reflexivity]. Qed.
+End ControlFacts.
