@@ -8,10 +8,11 @@ let failf fmt=Printf.ksprintf(fun message->raise(Failed message))fmt
 let events=ref []
 let serial=ref 0
 let fault=ref None
-type timing=Return|Throw|Fail|Delay|Delay_fail
+type timing=Return|Throw|Fail|Delay|Delay_fail|Pending
+let pending_read : string Lwt.t option ref=ref None
 let timing=ref Return
 let on_read=ref(fun(_ : Vfs.node)->())
-let reset ?at ?(mode=Return) ?(mutate=(fun(_ : Vfs.node)->())) ()=events:=[];serial:=0;fault:=at;timing:=mode;on_read:=mutate
+let reset ?at ?(mode=Return) ?(mutate=(fun(_ : Vfs.node)->())) ()=events:=[];serial:=0;fault:=at;timing:=mode;on_read:=mutate;pending_read:=None
 let emit name args=events:=(name,args)::!events;let i= !serial in incr serial;
  if !fault=Some i then raise(Primitive_fault name)
 module List=struct include List
@@ -24,6 +25,8 @@ module Vfs=struct include Vfs
   |Return->let response=Vfs.read_string node in !on_read node;response
   |Delay->let response=Vfs.read_string node in Lwt.pause()>>=fun()->emit "read completion"[]; !on_read node;response
   |Delay_fail->Lwt.pause()>>=fun()->emit "read completion"[];Lwt.fail(Primitive_fault "read fail")
+  |Pending->let promise,_=Lwt.task()in pending_read:=Some promise;
+    Lwt.on_cancel promise(fun()->events:=("read canceled",[])::!events);promise
 end
 let rec walk dir rel acc =
   match Vfs.lookup ~follow:false ~cwd:"/" (if rel = "" then dir else dir ^ "/" ^ rel) with

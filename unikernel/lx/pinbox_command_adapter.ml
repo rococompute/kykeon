@@ -52,3 +52,5 @@ let read_file_with lookup read path =
  |P.File_node node->Lwt.map Option.some(read node)
  |P.File_lookup(cwd,path,next)->run(next(lookup cwd path))
  in run(P.read_start path)
+
+let need_id failure id=match P.identifier_check id with None->()|Some message->raise(failure message)

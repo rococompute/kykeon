@@ -38,3 +38,13 @@ Proof. reflexivity. Qed.
 Theorem timeout_message_is_deferred : forall F D P native timeout,
  @timer_complete F D P native timeout = Race_bad ("the inbox didn't answer in " ++ native_timeout_format native timeout ++ "s").
 Proof. reflexivity. Qed.
+Theorem successful_reply_keeps_decoded_value : forall J native body json,
+ native_reply_decode native body = Some json -> @json_reply J native 200%uint63 body = inl json.
+Proof. intros J native body json Parsed. unfold json_reply. now rewrite Parsed. Qed.
+Theorem malformed_success_reply_keeps_trimmed_error_object : forall J native body,
+ native_reply_decode native body = None -> @json_reply J native 200%uint63 body =
+ inl (native_reply_error native (native_reply_trim native body)).
+Proof. intros J native body Failed. unfold json_reply. now rewrite Failed. Qed.
+Theorem parse_failure_keeps_position_message : forall decimal position,
+ json_parse_error decimal position = "the inbox sent JSON this command can't read (at byte " ++ decimal position ++ ")".
+Proof. reflexivity. Qed.

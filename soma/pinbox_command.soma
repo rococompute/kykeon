@@ -29,6 +29,8 @@ Definition initial args := match args with
  | [] => Invocation_help 1%uint63
  | [argument] => if existsb (String.eqb argument) ["-h";"--help";"help"] then Invocation_help 0%uint63 else Invocation_configure
  | _ => Invocation_configure end.
+Inductive selected := Selected_wait (arguments : list string) | Selected_command (arguments : list string).
+Definition select_command args := match args with "wait"::rest => Selected_wait rest | _ => Selected_command args end.
 Definition caught message := ("pantheon-inbox: " ++ message ++ newline,1%uint63).
 Inductive reply_kind := Reply_object | Reply_other | Reply_invalid.
 Inductive node_kind N := Node_missing | Node_file (node : N) | Node_directory (node : N) | Node_other.
@@ -44,7 +46,8 @@ Record intrinsics (J E : Type) := {
  array : J -> list J;
  json_object : list (string * string) -> string;
  parse_reply : string -> reply_kind;
- parse_error_body : string -> J;
+ parse_error_body : string -> option J;
+ empty_object : unit -> J;
  trim : string -> string;
  split_lines : string -> list string;
  length : string -> PrimInt63.int;
@@ -57,12 +60,14 @@ Record intrinsics (J E : Type) := {
 }.
 Arguments text {J E} _ _ _. Arguments member {J E} _ _ _. Arguments is_true {J E} _ _.
 Arguments array {J E} _ _. Arguments json_object {J E} _ _. Arguments parse_reply {J E} _ _.
-Arguments parse_error_body {J E} _ _. Arguments trim {J E} _ _. Arguments split_lines {J E} _ _.
+Arguments parse_error_body {J E} _ _. Arguments empty_object {J E} _ _. Arguments trim {J E} _ _. Arguments split_lines {J E} _ _.
 Arguments length {J E} _ _. Arguments get {J E} _ _ _. Arguments decimal {J E} _ _.
 Arguments entry_path {J E} _ _. Arguments entry_mode {J E} _ _. Arguments entry_data {J E} _ _. Arguments entry_count {J E} _ _.
 Definition identifier_error id := "no request " ++ id ++ ": ids look like 1794091815-1a2b3c4d (pantheon-inbox list)".
 Definition seen_values {J E} (native : intrinsics J E) found := split_lines native (match found with Some text => text | None => "" end).
 Definition nonempty_values mine := reverse (fold_left (fun before item => if String.eqb item "" then before else item::before) mine []).
+Definition error_body {J E} (native : intrinsics J E) body := match parse_error_body native body with
+ | Some json => json | None => empty_object native tt end.
 Definition remember_write id mine := if existsb (String.eqb id) mine then None else
  Some (seen_file,String.concat newline (rev_append (reverse (nonempty_values mine)) [id]) ++ newline).
 Inductive checkout_plan := Checkout_missing (message : string) | Checkout_parse (directory tar : string).
@@ -111,8 +116,9 @@ Arguments Command_mkdir {I J N E} _ _. Arguments Command_new_file {I J N E} _ _ 
 Arguments Command_install {I J N E} _ _ _. Arguments Command_write {I J N E} _ _ _.
 Arguments Command_checkout {I J N E} _ _. Arguments Command_walk {I J N E} _ _.
 Arguments Command_diff {I J N E} _ _ _. Arguments Command_install_files {I J N E} _ _ _.
+Definition identifier_check id := if pinbox_config.valid_id id then None else Some (identifier_error id).
 Definition need_id {I J N E} id (next : unit -> command I J N E) :=
- if pinbox_config.valid_id id then next tt else Command_bad (identifier_error id).
+ match identifier_check id with None => next tt | Some message => Command_bad message end.
 Definition ok {I J N E} result (next : J -> command I J N E) := match result with
  | inl json => next json | inr message => Command_bad message end.
 Definition describe_done {I J N E} (native : intrinsics J E) json : command I J N E := Command_out (describe native json) 0%uint63.
@@ -129,7 +135,7 @@ Definition reply_after {I J N E} (native : intrinsics J E) inbox id reply : comm
    Command_out ("answered " ++ id ++ ". Next: pantheon-inbox wait" ++ newline) 0%uint63)) end.
 Definition checkout_received {I J N E} (native : intrinsics J E) inbox id directory status tar : command I J N E :=
  if negb (PrimInt63.eqb status 200%uint63) then
-  let json := parse_error_body native tar in
+  let json := error_body native tar in
   let next := text native "next" json in let error := text native "error" json in
   Command_bad ((if String.eqb error "" then "the inbox answered " ++ decimal native status ++ " for the checkout" else error) ++
    (if String.eqb next "" then "" else newline ++ "next: " ++ next))
@@ -186,4 +192,4 @@ Definition step {I J N E} (native : intrinsics J E) (action : command I J N E) :
      Command_new_file mode (entry_data native file) (fun node => Command_install (directory ++ "/" ++ entry_path native file) node
        (fun _ => Command_install_files directory rest next)) end
  | _ => action end.
-Definition main := (@start,@step,@read_start,initial,caught,usage,@seen_values,remember_write,@checkout_result,@describe,@list_text,@reply_after,@checkout_received).
+Definition main := (@start,@step,@error_body,identifier_check,@read_start,initial,select_command,caught,usage,@seen_values,remember_write,@checkout_result,@describe,@list_text,@reply_after,@checkout_received).

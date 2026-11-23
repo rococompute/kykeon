@@ -11,9 +11,9 @@
    diff, so the agent needs no git or jj for a bid. *)
 open Lwt.Infix
 
-let state = "/home/agent/.pantheon"
+let state = Pinbox_command.state
 let config_file = "/home/agent/.config/pantheon/inbox"
-let max_body = 64 * 1024 * 1024
+let max_body = Pinbox_protocol.max_body
 let skipped = [ ".git"; ".jj" ]
 
 exception Failed of string
@@ -29,7 +29,7 @@ type json = float json_value
 let utf8 = Pinbox_json_adapter.utf8
 let parse_json s = match Pinbox_json_adapter.parse_json s with
   | Ok value -> value
-  | Error position -> failf "the inbox sent JSON this command can't read (at byte %d)" position
+  | Error position -> raise(Failed(Pinbox_protocol.json_parse_error string_of_int position))
 let quote = Pinbox_json_adapter.quote
 let obj = Pinbox_json_adapter.obj
 let member = Pinbox_json.member
@@ -57,28 +57,29 @@ let call ?(timeout = 30.) ib meth path body =
   } configuration_failed timeout
 
 (* a JSON answer: Ok for 2xx, else the inbox's error and its next step *)
+let reply_native : json Pinbox_protocol.reply_intrinsics = {
+ Pinbox_protocol.native_reply_decode=(fun body->try Some(parse_json body)with Failed _->None);
+ native_reply_error=(fun message->Obj["error",Str message]);native_reply_trim=String.trim;
+ native_reply_text=text;native_reply_decimal=string_of_int;
+}
 let json_call ?timeout ib meth path body =
-  call ?timeout ib meth path body >|= fun (status, b) ->
-  let j = try parse_json b with Failed _ -> Obj [ ("error", Str (String.trim b)) ] in
-  if Pinbox_protocol.json_status status then Ok j
-  else
-    let why = text "error" j in
-    let next = text "next" j in
-    Error (Pinbox_protocol.json_error Pinbox_protocol_adapter.native status why next)
+  call ?timeout ib meth path body >|= fun (status,body) ->
+  match Pinbox_protocol.json_reply reply_native status body with
+  |Pinbox_protocol.Inl json->Ok json|Pinbox_protocol.Inr message->Error message
 
 let ok_or_fail = function Ok j -> j | Error e -> raise (Failed e)
 
 (* ---------- a request ---------- *)
 let valid_id = Pinbox_config.valid_id
-let need_id id = if not (valid_id id) then failf "no request %s: ids look like 1794091815-1a2b3c4d (pantheon-inbox list)" id
-let default_dir id = "/home/agent/work/" ^ id
+let need_id = Pinbox_command_adapter.need_id configuration_failed
+let default_dir = Pinbox_command.default_dir
 
 module CP = Pinbox_command
 let command_native : (json,Pinbox_archive.entry) CP.intrinsics = {
  CP.text=text;member;is_true=(fun value->value=Bool true);
  array=(function Arr values->values|_->[]);json_object=obj;
  parse_reply=(fun reply->match parse_json reply with Obj _->CP.Reply_object|_->CP.Reply_other|exception Failed _->CP.Reply_invalid);
- parse_error_body=(fun body->try parse_json body with Failed _->Obj []);
+ parse_error_body=reply_native.Pinbox_protocol.native_reply_decode;empty_object=(fun()->Obj []);
  trim=String.trim;split_lines=String.split_on_char '\n';length=String.length;get=String.get;decimal=string_of_int;
  entry_path=(fun entry->entry.Pinbox_archive.path);entry_mode=(fun entry->entry.Pinbox_archive.mode);
  entry_data=(fun entry->entry.Pinbox_archive.data);entry_count=List.length;
@@ -106,7 +107,7 @@ let usage = CP.usage
    that isn't here was claimed for a wait whose answer never arrived (the VM
    restarted, or the connection dropped mid-wait while the server kept the
    wait open): nothing else will offer it again, so wait offers it first. *)
-let seen_file = state ^ "/seen"
+let seen_file = CP.seen_file
 let seen () = read_file seen_file >|= CP.seen_values command_native
 let remember id = seen () >|= fun mine -> Pinbox_command_adapter.write_plan Vfs.write_file (CP.remember_write id mine)
 
@@ -134,13 +135,13 @@ let run (c : Cmd.ctx) args =
     | CP.Invocation_help status -> out usage >|= fun () -> status
     | CP.Invocation_configure ->
     configured c.env >>= fun ib ->
-    match args with
-    | "wait" :: rest -> Pinbox_wait_adapter.run_with wait_native {
+    match CP.select_command args with
+    | CP.Selected_wait rest -> Pinbox_wait_adapter.run_with wait_native {
         Pinbox_wait_adapter.clock=(fun()-> !Vfs.now());
         json=(fun ib timeout meth path body->json_call ?timeout ib meth path body);
         seen;remember;out;
       } configuration_failed ib rest
-    | _ -> Pinbox_command_adapter.run_with command_native {
+    | CP.Selected_command args -> Pinbox_command_adapter.run_with command_native {
         Pinbox_command_adapter.out=out;json=(fun ib meth path body->json_call ib meth path body);
         raw=(fun ib timeout meth path body->call ~timeout:(float_of_int timeout)ib meth path body);
         remember;stdin=body;

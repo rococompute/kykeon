@@ -110,6 +110,10 @@ let file_read_phases ()=
  )modes)[false;true])kinds
 let ()=
  file_read_phases();
+ List.iter(fun id->let run original=try(if original then O.need_id else Pinbox.need_id)id;`Value with exn->`Error(show exn)in
+  incr checks;if run true<>run false then failwith "public identifier helper differs"
+ )["";"invalid";"-";"1794091815-1a2b3c4d";"ABC-def";"0-0"];
+
  if P.usage<>O.usage then failwith "usage text differs";
  let json="{\"id\":\""^identifier^"\",\"kind\":\"patch\",\"seconds_left\":42,\"prompt\":\"change this\",\"status\":\"ready\"}"in
  List.iter(fun args->inspect ~response:json args)

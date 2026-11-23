@@ -168,4 +168,29 @@ Definition timer_complete {F D P} (native : race_intrinsics F D) timeout : race 
  Race_bad ("the inbox didn't answer in " ++ native_timeout_format native timeout ++ "s").
 Definition race_main := (@call_start,@timer_complete,@after_timer).
 
-Definition main (_ : unit) := (protocol_main,race_main).
+
+(** JSON completion decisions; the codec adapter alone catches its specific
+    parse-failure exception. The surrounding runtime map retains error phase. *)
+Record reply_intrinsics (J : Type) := {
+ native_reply_decode : string -> option J;
+ native_reply_error : string -> J;
+ native_reply_trim : string -> string;
+ native_reply_text : string -> J -> string;
+ native_reply_decimal : PrimInt63.int -> string
+}.
+Arguments native_reply_decode {J} _ _. Arguments native_reply_error {J} _ _.
+Arguments native_reply_trim {J} _ _. Arguments native_reply_text {J} _ _ _.
+Arguments native_reply_decimal {J} _ _.
+Definition json_parse_error (decimal : PrimInt63.int -> string) position :=
+ "the inbox sent JSON this command can't read (at byte " ++ decimal position ++ ")".
+Definition json_reply {J} (native : reply_intrinsics J) status body :=
+ let json := match native_reply_decode native body with Some json => json
+ | None => native_reply_error native (native_reply_trim native body) end in
+ if json_status status then inl json else
+ let why := native_reply_text native "error" json in
+ let message := if String.eqb why "" then "the inbox answered " ++ native_reply_decimal native status else why in
+ let next := native_reply_text native "next" json in
+ inr (message ++ if String.eqb next "" then "" else bytes [10] ++ "next: " ++ next).
+Definition reply_main := (@json_reply,json_parse_error).
+
+Definition main (_ : unit) := (protocol_main,race_main,reply_main).

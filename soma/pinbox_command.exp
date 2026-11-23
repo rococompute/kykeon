@@ -17,7 +17,7 @@ Proof. reflexivity. Qed.
 Theorem invalid_identifier_skips_actions : forall I J N E id next,
  pinbox_config.valid_id id = false ->
  @need_id I J N E id next = Command_bad (identifier_error id).
-Proof. intros I J N E id next Invalid. unfold need_id. now rewrite Invalid. Qed.
+Proof. intros I J N E id next Invalid. unfold need_id,identifier_check. now rewrite Invalid. Qed.
 Theorem remembered_identifier_does_not_write : forall id mine,
  existsb (String.eqb id) mine = true -> remember_write id mine = None.
 Proof. intros id mine Found. unfold remember_write. now rewrite Found. Qed.
@@ -37,4 +37,17 @@ Theorem read_file_looks_up_from_root : forall N path,
 Proof. reflexivity. Qed.
 Theorem caught_failure_keeps_prefix_and_status : forall message,
  caught message = ("pantheon-inbox: " ++ message ++ newline,1%uint63).
+Proof. reflexivity. Qed.
+
+Theorem malformed_checkout_error_uses_empty_object : forall J E native body,
+ parse_error_body native body = None -> @error_body J E native body = empty_object native tt.
+Proof. intros J E native body Invalid. unfold error_body. now rewrite Invalid. Qed.
+Theorem decoded_checkout_error_is_preserved : forall J E native body json,
+ parse_error_body native body = Some json -> @error_body J E native body = json.
+Proof. intros J E native body json Parsed. unfold error_body. now rewrite Parsed. Qed.
+Theorem valid_identifier_has_no_error : forall id,
+ pinbox_config.valid_id id = true -> identifier_check id = None.
+Proof. intros id Valid. unfold identifier_check. now rewrite Valid. Qed.
+
+Theorem wait_selection_keeps_arguments : forall rest, select_command ("wait"::rest) = Selected_wait rest.
 Proof. reflexivity. Qed.
