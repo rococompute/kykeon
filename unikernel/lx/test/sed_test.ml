@@ -143,6 +143,7 @@ let () =
        ["&";"\\1";"\\U&\\E";"\\u\\9Ab";"a\\nb\\tc";"\\" ^ d;"\\\n"])
      ["a";"[a]";"[]a]";"[^]a]";"a*";"\\" ^ d])
    (List.init 256 Char.chr);
+ List.iter (fun kind -> run_script ~reuse:1 (String.make 1 kind ^ " " ^ String.make 1048576 'x') "a\n" true '\n') ['a';'i';'c'];
  let large_replacement=String.make 1048576 'x' in
  run_script ~reuse:1 ("s/a/" ^ large_replacement ^ "/") "a\n" true '\n';
  let big=String.make 200000 'a' in

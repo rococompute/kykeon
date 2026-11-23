@@ -2,7 +2,7 @@
     handles are runtime values; all iteration is exposed as unbounded steps. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
 Local Open Scope nat_scope.
@@ -369,12 +369,12 @@ Definition text_start position := {| text_position := position; text_fragments :
 Definition text_parse_step script state : parser_step string text_parse_state :=
   let position := text_position state in
   let more next text := Parse_more {| text_position := next; text_fragments := text :: text_fragments state |} in
-  let finish := Parse_done position (String.concat "" (reverse (text_fragments state))) in
+  let finish (_ : unit) := Parse_done position (String.concat "" (reverse (text_fragments state))) in
   match peek_at script position with
-  | None => finish
+  | None => finish tt
   | Some c => if byte_is 92 c && (S position <? String.length script) then
       more (position + 2) (singleton (ascii_of_nat (byte_at script (S position))))
-    else if byte_is 10 c then finish
+    else if byte_is 10 c then finish tt
     else more (S position) (singleton c) end.
 (** Flatten block trees with an explicit work stack. Native target references
     preserve the public instruction identity used by mutable range state. *)

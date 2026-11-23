@@ -58,3 +58,33 @@ Theorem flatten_inspects_before_allocating : forall I T instruction tail rest ou
       | None => Flatten_more {| flatten_work := Visit tail :: rest; flatten_output := Flat_instruction instruction :: output; flatten_position := PrimInt63.add position 1%uint63 |}
       | Some body => Flatten_target (fun target => Flatten_more {| flatten_work := Visit body :: Complete target :: Visit tail :: rest; flatten_output := Flat_open instruction target :: output; flatten_position := PrimInt63.add position 1%uint63 |}) end).
 Proof. reflexivity. Qed.
+
+Theorem delimiter_step_advances : forall ere regex delimiter script state next,
+  delimiter_step ere regex delimiter script state = Parse_more next ->
+  delimiter_position state < delimiter_position next.
+Proof.
+  intros ere regex delimiter script state next Result.
+  unfold delimiter_step in Result.
+  destruct (peek_at script (delimiter_position state)) as [c|]; try discriminate.
+  repeat match type of Result with
+  | context [if ?condition then _ else _] => destruct condition
+  | context [match peek_at ?text ?position with Some _ => _ | None => _ end] => destruct (peek_at text position)
+  end; inversion Result; subst; cbn [delimiter_next delimiter_position]; lia.
+Qed.
+Theorem replacement_step_advances : forall delimiter script state next,
+  replacement_parse_step delimiter script state = Parse_more next ->
+  replacement_position state < replacement_position next.
+Proof.
+  intros delimiter script state next Result. unfold replacement_parse_step in Result.
+  destruct (peek_at script (replacement_position state)) as [c|]; try discriminate.
+  repeat match type of Result with context [if ?condition then _ else _] => destruct condition end;
+    inversion Result; subst; cbn [replacement_position]; lia.
+Qed.
+Theorem text_step_advances : forall script state next,
+  text_parse_step script state = Parse_more next -> text_position state < text_position next.
+Proof.
+  intros script state next Result. unfold text_parse_step in Result.
+  destruct (peek_at script (text_position state)) as [c|]; try discriminate.
+  repeat match type of Result with context [if ?condition then _ else _] => destruct condition end;
+    inversion Result; subst; cbn [text_position]; lia.
+Qed.
