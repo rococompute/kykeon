@@ -1,0 +1,64 @@
+Theorem missing_handler_disabled : sigchld_handled None = false.
+Proof. reflexivity. Qed.
+Theorem short_handler_disabled : sigchld_handled (Some "abc") = false.
+Proof. reflexivity. Qed.
+Theorem default_handler_disabled : sigchld_handled (Some (string_of_list_ascii (repeat (ascii_of_nat 0) 8))) = false.
+Proof. reflexivity. Qed.
+Theorem ignored_handler_disabled : sigchld_handled (Some (string_of_list_ascii (ascii_of_nat 1::repeat (ascii_of_nat 0) 7))) = false.
+Proof. reflexivity. Qed.
+Theorem negative_handler_disabled : sigchld_handled (Some (string_of_list_ascii (repeat (ascii_of_nat 255) 8))) = false.
+Proof. reflexivity. Qed.
+Theorem user_handler_enabled : sigchld_handled (Some (string_of_list_ascii (ascii_of_nat 2::repeat (ascii_of_nat 0) 7))) = true.
+Proof. reflexivity. Qed.
+Theorem zero_mask_unblocked : sigchld_open zero = true.
+Proof. reflexivity. Qed.
+Theorem futex_translates_before_lookup : forall P T W I A address limit (continue : PrimInt63.int -> @lifecycle_action P T W I A),
+  exists next, futex_wake address limit continue = Lifecycle_translate address next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem futex_empty_removes_entry : forall P T W I A address limit count (continue : PrimInt63.int -> @lifecycle_action P T W I A),
+  futex_scan_step address limit count [] continue = Lifecycle_futex_remove address (continue count).
+Proof. reflexivity. Qed.
+Section Replies.
+Context {P T W I A : Type}.
+Definition reply_process (action : @lifecycle_action P T W I A) value := match action with
+| Lifecycle_process _ next => next value | _ => action end.
+Definition reply_thread (action : @lifecycle_action P T W I A) value := match action with
+| Lifecycle_thread _ next => next value | _ => action end.
+End Replies.
+Theorem exited_process_has_no_effect : forall P T W I same process status pid ppid previous waiter,
+  reply_process (@process_exit P T W I same process status)
+    {| lifecycle_pid := pid; lifecycle_ppid := ppid; lifecycle_status := Some previous; lifecycle_vfork := waiter |} = Lifecycle_done tt.
+Proof. reflexivity. Qed.
+Theorem vfork_clears_before_wakeup : forall P T W I A process pid ppid status waiter (continue : @lifecycle_action P T W I A),
+  reply_process (release_vfork process continue)
+    {| lifecycle_pid := pid; lifecycle_ppid := ppid; lifecycle_status := status; lifecycle_vfork := Some waiter |} =
+    Lifecycle_clear_vfork process (Lifecycle_wake waiter continue).
+Proof. reflexivity. Qed.
+Theorem dead_thread_has_no_effect : forall P T W I A same thread address owner mask pending interrupt (continue : @lifecycle_action P T W I A),
+  reply_thread (thread_exit same thread continue)
+    {| lifecycle_alive := false; lifecycle_clear_tid := address; lifecycle_owner := owner;
+       lifecycle_mask := mask; lifecycle_pending := pending; lifecycle_interrupt := interrupt |} = continue.
+Proof. reflexivity. Qed.
+Theorem empty_thread_list_has_no_effect : forall P T W I same, @exit_threads P T W I same [] = Lifecycle_done tt.
+Proof. reflexivity. Qed.
+Theorem cleanup_scoped_before_status : forall P T W I same process status pid ppid waiter,
+  reply_process (@process_exit P T W I same process status)
+    {| lifecycle_pid := pid; lifecycle_ppid := ppid; lifecycle_status := None; lifecycle_vfork := waiter |} =
+    Lifecycle_with_translation process (Lifecycle_threads process (fun threads => exit_threads same threads))
+      (Lifecycle_status process status (Lifecycle_close_descriptors process (Lifecycle_reset_descriptors process
+      (Lifecycle_release_maps process (Lifecycle_leave_images process (Lifecycle_drop_space process
+      (release_vfork process (Lifecycle_processes (reparent process)
+      (Lifecycle_init_pid (fun init => Lifecycle_process process (fun view =>
+        let finish := notify_parent process (Lifecycle_notify (Lifecycle_done tt)) in
+        if eq (lifecycle_pid view) init then Lifecycle_init_exit status finish else finish))))))))))).
+Proof. reflexivity. Qed.
+Theorem futex_limit_preserves_remaining : forall P T W I A address limit count thread waiter rest
+  (continue : PrimInt63.int -> @lifecycle_action P T W I A), le limit count = true ->
+  futex_scan_step address limit count ((thread,waiter)::rest) continue =
+    Lifecycle_futex_store address (reverse ((thread,waiter)::rest)) (continue count).
+Proof. intros P T W I A address limit count thread waiter rest continue H. cbn [futex_scan_step]. now rewrite H. Qed.
+Theorem futex_wakes_before_advancing : forall P T W I A address limit count thread waiter rest
+  (continue : PrimInt63.int -> @lifecycle_action P T W I A), le limit count = false ->
+  futex_scan_step address limit count ((thread,waiter)::rest) continue =
+    Lifecycle_wake waiter (Lifecycle_futex_scan address limit (add count one) rest continue).
+Proof. intros P T W I A address limit count thread waiter rest continue H. cbn [futex_scan_step]. now rewrite H. Qed.

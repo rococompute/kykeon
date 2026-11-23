@@ -1,0 +1,188 @@
+(** Process/thread exit, futex wake and SIGCHLD sequencing. Runtime resources
+    are opaque; scoped translation and live table iteration remain explicit. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import kernel_policy.
+Import ListNotations.
+Record process_view (W : Type) := {
+  lifecycle_pid : PrimInt63.int; lifecycle_ppid : PrimInt63.int;
+  lifecycle_status : option PrimInt63.int; lifecycle_vfork : option W
+}.
+Arguments lifecycle_pid {W} _.
+Arguments lifecycle_ppid {W} _.
+Arguments lifecycle_status {W} _.
+Arguments lifecycle_vfork {W} _.
+Record thread_view (P I : Type) := {
+  lifecycle_alive : bool; lifecycle_clear_tid : PrimInt63.int; lifecycle_owner : P;
+  lifecycle_mask : PrimInt63.int; lifecycle_pending : list PrimInt63.int; lifecycle_interrupt : option I
+}.
+Arguments lifecycle_alive {P I} _.
+Arguments lifecycle_clear_tid {P I} _.
+Arguments lifecycle_owner {P I} _.
+Arguments lifecycle_mask {P I} _.
+Arguments lifecycle_pending {P I} _.
+Arguments lifecycle_interrupt {P I} _.
+Definition sigchld_handled data := match data with None => false | Some data =>
+  match list_ascii_of_string data with a::b::c::d::e::f::g::h::_ =>
+    (nat_of_ascii h <? 128) && ((1 <? nat_of_ascii a) ||
+      existsb (fun c => negb (Nat.eqb (nat_of_ascii c) 0)) [b;c;d;e;f;g;h])
+  | _ => false end end.
+Definition sigchld_open mask := eq (PrimInt63.land mask 65536%uint63) zero.
+Section Actions.
+Context {P T W I : Type}.
+Inductive lifecycle_action (A : Type) :=
+| Lifecycle_done (value : A)
+| Lifecycle_process (process : P) (continue : process_view W -> lifecycle_action A)
+| Lifecycle_thread (thread : T) (continue : thread_view P I -> lifecycle_action A)
+| Lifecycle_threads (process : P) (continue : list T -> lifecycle_action A)
+| Lifecycle_set_threads (process : P) (threads : list T) (continue : lifecycle_action A)
+| Lifecycle_alive (thread : T) (alive : bool) (continue : lifecycle_action A)
+| Lifecycle_pending (thread : T) (pending : list PrimInt63.int) (continue : lifecycle_action A)
+| Lifecycle_interrupt (interrupt : I) (continue : lifecycle_action A)
+| Lifecycle_translate (address : PrimInt63.int) (continue : PrimInt63.int -> lifecycle_action A)
+| Lifecycle_waiters (address : PrimInt63.int) (continue : option (list (T*W)) -> lifecycle_action A)
+| Lifecycle_futex_remove (address : PrimInt63.int) (continue : lifecycle_action A)
+| Lifecycle_futex_store (address : PrimInt63.int) (waiters : list (T*W)) (continue : lifecycle_action A)
+| Lifecycle_wake (waiter : W) (continue : lifecycle_action A)
+| Lifecycle_write32 (address value : PrimInt63.int) (continue : lifecycle_action A)
+| Lifecycle_clear_vfork (process : P) (continue : lifecycle_action A)
+| Lifecycle_with_translation (process : P) (body : lifecycle_action unit) (continue : lifecycle_action A)
+| Lifecycle_status (process : P) (status : PrimInt63.int) (continue : lifecycle_action A)
+| Lifecycle_close_descriptors (process : P) (continue : lifecycle_action A)
+| Lifecycle_reset_descriptors (process : P) (continue : lifecycle_action A)
+| Lifecycle_release_maps (process : P) (continue : lifecycle_action A)
+| Lifecycle_leave_images (process : P) (continue : lifecycle_action A)
+| Lifecycle_drop_space (process : P) (continue : lifecycle_action A)
+| Lifecycle_processes (body : P -> lifecycle_action unit) (continue : lifecycle_action A)
+| Lifecycle_parent (process : P) (pid : PrimInt63.int) (continue : lifecycle_action A)
+| Lifecycle_init_pid (continue : PrimInt63.int -> lifecycle_action A)
+| Lifecycle_init_exit (status : PrimInt63.int) (continue : lifecycle_action A)
+| Lifecycle_find_process (pid : PrimInt63.int) (continue : option P -> lifecycle_action A)
+| Lifecycle_sigaction (process : P) (signo : PrimInt63.int) (continue : option string -> lifecycle_action A)
+| Lifecycle_notify (continue : lifecycle_action A)
+| Lifecycle_exit_threads (same : T -> T -> bool) (threads : list T) (continue : lifecycle_action A)
+| Lifecycle_futex_scan (address limit count : PrimInt63.int) (waiters : list (T*W)) (continue : PrimInt63.int -> lifecycle_action A).
+Arguments Lifecycle_done {A} value.
+Arguments Lifecycle_process {A} process continue.
+Arguments Lifecycle_thread {A} thread continue.
+Arguments Lifecycle_threads {A} process continue.
+Arguments Lifecycle_set_threads {A} process threads continue.
+Arguments Lifecycle_alive {A} thread alive continue.
+Arguments Lifecycle_pending {A} thread pending continue.
+Arguments Lifecycle_interrupt {A} interrupt continue.
+Arguments Lifecycle_translate {A} address continue.
+Arguments Lifecycle_waiters {A} address continue.
+Arguments Lifecycle_futex_remove {A} address continue.
+Arguments Lifecycle_futex_store {A} address waiters continue.
+Arguments Lifecycle_wake {A} waiter continue.
+Arguments Lifecycle_write32 {A} address value continue.
+Arguments Lifecycle_clear_vfork {A} process continue.
+Arguments Lifecycle_with_translation {A} process body continue.
+Arguments Lifecycle_status {A} process status continue.
+Arguments Lifecycle_close_descriptors {A} process continue.
+Arguments Lifecycle_reset_descriptors {A} process continue.
+Arguments Lifecycle_release_maps {A} process continue.
+Arguments Lifecycle_leave_images {A} process continue.
+Arguments Lifecycle_drop_space {A} process continue.
+Arguments Lifecycle_processes {A} body continue.
+Arguments Lifecycle_parent {A} process pid continue.
+Arguments Lifecycle_init_pid {A} continue.
+Arguments Lifecycle_init_exit {A} status continue.
+Arguments Lifecycle_find_process {A} pid continue.
+Arguments Lifecycle_sigaction {A} process signo continue.
+Arguments Lifecycle_notify {A} continue.
+Arguments Lifecycle_exit_threads {A} same threads continue.
+Arguments Lifecycle_futex_scan {A} address limit count waiters continue.
+Definition futex_scan_step {A} address limit count waiters (continue : PrimInt63.int -> lifecycle_action A) :=
+  let finish remaining := match remaining with
+    | [] => Lifecycle_futex_remove address (continue count)
+    | _ => Lifecycle_futex_store address (reverse remaining) (continue count) end in
+  match waiters with [] => finish []
+  | (_,waiter)::rest => if le limit count then finish waiters else
+      Lifecycle_wake waiter (Lifecycle_futex_scan address limit (add count one) rest continue) end.
+Definition futex_wake {A} address limit (continue : PrimInt63.int -> lifecycle_action A) :=
+  Lifecycle_translate address (fun physical => Lifecycle_waiters physical (fun found => match found with
+  | None => continue zero
+  | Some waiters => Lifecycle_futex_scan physical limit zero (reverse waiters) continue end)).
+Definition thread_exit {A} (same : T -> T -> bool) thread (continue : lifecycle_action A) :=
+  Lifecycle_thread thread (fun view => if lifecycle_alive view then Lifecycle_alive thread false
+    (Lifecycle_thread thread (fun view =>
+      let finish := Lifecycle_thread thread (fun view =>
+        let owner := lifecycle_owner view in Lifecycle_threads owner (fun threads =>
+          Lifecycle_set_threads owner (filter (fun candidate => negb (same candidate thread)) threads) continue)) in
+      if eq (lifecycle_clear_tid view) zero then finish else
+        Lifecycle_write32 (lifecycle_clear_tid view) zero (Lifecycle_thread thread (fun view =>
+          futex_wake (lifecycle_clear_tid view) signed_max (fun _ => finish))))) else continue).
+Definition exit_threads_step {A} same threads (continue : lifecycle_action A) := match threads with
+| [] => continue
+| thread::rest => thread_exit same thread (Lifecycle_exit_threads same rest continue) end.
+Definition exit_threads same threads : lifecycle_action unit := exit_threads_step same threads (Lifecycle_done tt).
+Definition release_vfork {A} process (continue : lifecycle_action A) :=
+  Lifecycle_process process (fun view => match lifecycle_vfork view with
+  | None => continue | Some waiter => Lifecycle_clear_vfork process (Lifecycle_wake waiter continue) end).
+Definition queue_sigchld {A} thread (continue : lifecycle_action A) :=
+  let interrupt := Lifecycle_thread thread (fun view => match lifecycle_interrupt view with
+    | None => continue
+    | Some interrupt => Lifecycle_thread thread (fun view => if sigchld_open (lifecycle_mask view)
+        then Lifecycle_interrupt interrupt continue else continue) end) in
+  Lifecycle_thread thread (fun view => if existsb (eq 17%uint63) (lifecycle_pending view) then interrupt
+    else Lifecycle_pending thread (lifecycle_pending view ++ [17%uint63]) interrupt).
+Fixpoint select_sigchld {A} process threads (continue : lifecycle_action A) := match threads with
+| [] => Lifecycle_threads process (fun threads => match threads with
+    | [] => continue | thread::_ => queue_sigchld thread continue end)
+| thread::rest => Lifecycle_thread thread (fun view => if sigchld_open (lifecycle_mask view)
+    then queue_sigchld thread continue else select_sigchld process rest continue) end.
+Definition notify_parent {A} process (continue : lifecycle_action A) :=
+  Lifecycle_process process (fun view => Lifecycle_find_process (lifecycle_ppid view) (fun found => match found with
+  | None => continue
+  | Some parent => Lifecycle_process parent (fun view => match lifecycle_status view with
+    | Some _ => continue
+    | None => Lifecycle_sigaction parent 17%uint63 (fun data => if sigchld_handled data then
+        Lifecycle_threads parent (fun threads => select_sigchld parent threads continue) else continue) end) end)).
+Definition reparent process child := Lifecycle_process process (fun parent_view => Lifecycle_process child (fun child_view =>
+  if eq (lifecycle_ppid child_view) (lifecycle_pid parent_view) then Lifecycle_init_pid (fun pid =>
+    Lifecycle_parent child pid (Lifecycle_done tt)) else Lifecycle_done tt)).
+Definition process_exit same process status : lifecycle_action unit :=
+  Lifecycle_process process (fun view => match lifecycle_status view with
+  | Some _ => Lifecycle_done tt
+  | None => Lifecycle_with_translation process
+      (Lifecycle_threads process (fun threads => exit_threads same threads))
+      (Lifecycle_status process status (Lifecycle_close_descriptors process (Lifecycle_reset_descriptors process
+      (Lifecycle_release_maps process (Lifecycle_leave_images process (Lifecycle_drop_space process
+      (release_vfork process (Lifecycle_processes (reparent process)
+      (Lifecycle_init_pid (fun init => Lifecycle_process process (fun view =>
+        let finish := notify_parent process (Lifecycle_notify (Lifecycle_done tt)) in
+        if eq (lifecycle_pid view) init then Lifecycle_init_exit status finish else finish))))))))))) end).
+End Actions.
+Arguments Lifecycle_done {P T W I A} value.
+Arguments Lifecycle_process {P T W I A} process continue.
+Arguments Lifecycle_thread {P T W I A} thread continue.
+Arguments Lifecycle_threads {P T W I A} process continue.
+Arguments Lifecycle_set_threads {P T W I A} process threads continue.
+Arguments Lifecycle_alive {P T W I A} thread alive continue.
+Arguments Lifecycle_pending {P T W I A} thread pending continue.
+Arguments Lifecycle_interrupt {P T W I A} interrupt continue.
+Arguments Lifecycle_translate {P T W I A} address continue.
+Arguments Lifecycle_waiters {P T W I A} address continue.
+Arguments Lifecycle_futex_remove {P T W I A} address continue.
+Arguments Lifecycle_futex_store {P T W I A} address waiters continue.
+Arguments Lifecycle_wake {P T W I A} waiter continue.
+Arguments Lifecycle_write32 {P T W I A} address value continue.
+Arguments Lifecycle_clear_vfork {P T W I A} process continue.
+Arguments Lifecycle_with_translation {P T W I A} process body continue.
+Arguments Lifecycle_status {P T W I A} process status continue.
+Arguments Lifecycle_close_descriptors {P T W I A} process continue.
+Arguments Lifecycle_reset_descriptors {P T W I A} process continue.
+Arguments Lifecycle_release_maps {P T W I A} process continue.
+Arguments Lifecycle_leave_images {P T W I A} process continue.
+Arguments Lifecycle_drop_space {P T W I A} process continue.
+Arguments Lifecycle_processes {P T W I A} body continue.
+Arguments Lifecycle_parent {P T W I A} process pid continue.
+Arguments Lifecycle_init_pid {P T W I A} continue.
+Arguments Lifecycle_init_exit {P T W I A} status continue.
+Arguments Lifecycle_find_process {P T W I A} pid continue.
+Arguments Lifecycle_sigaction {P T W I A} process signo continue.
+Arguments Lifecycle_notify {P T W I A} continue.
+Arguments Lifecycle_exit_threads {P T W I A} same threads continue.
+Arguments Lifecycle_futex_scan {P T W I A} address limit count waiters continue.
+Definition main := (sigchld_handled,sigchld_open,@futex_scan_step,@futex_wake,@thread_exit,@exit_threads_step,@exit_threads,@release_vfork,@queue_sigchld,@select_sigchld,@notify_parent,@reparent,@process_exit).

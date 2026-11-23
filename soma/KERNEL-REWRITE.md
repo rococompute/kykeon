@@ -2,9 +2,9 @@
 
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. After the descriptor/
-ioctl checkpoint it is 1,846 lines; `shell.ml` is 1,841 lines. Resume kernel
-creation/lifecycle/syscall work, re-ranking after validated slices to follow
+at 2,403 lines after the parameter-expansion checkpoint. After the exit/futex
+checkpoint it is 1,819 lines; `shell.ml` at 1,841 lines is now largest. Resume
+shell execution/builtin work, re-ranking after validated slices to follow
 largest-first.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
@@ -194,6 +194,29 @@ Native termios byte copying, terminal resizing and memory primitives remain
 boundaries. The polymorphic root takes unit to keep generated OCaml generalizable;
 generated products are never hand-edited.
 
+`kernel_lifecycle.soma` owns thread/process exit, futex wake iteration, vfork
+release, reparenting and parent SIGCHLD selection/queueing. It scopes thread
+cleanup under the exiting process's translation, then publishes status, closes
+and resets descriptors, releases mappings/images/address space, releases vfork,
+reparents children, wakes init if applicable and notifies the parent. Handler
+classification preserves the signed 64-bit byte interpretation without adding
+a native comparison policy. Thread masks/callbacks are re-read after pending
+updates. Futex scanning and thread cleanup use explicit iteration states without
+a new limit or a recursively prebuilt action chain. Futex table updates follow
+the wakeup prefix, retaining original partial-failure behavior.
+
+Sixteen local properties cover guards, scoped cleanup ordering, clearing vfork
+before wakeup, and wake-loop stopping/advance order. 246,817 original-reference
+comparisons cover signed handler bytes, translated effects/context restoration,
+physical thread identity, duplicate waiters/threads, reparenting, callback/mask
+changes, injected failures and a 250,000-thread cleanup list. Guest checks verify child pipe closure/status/
+SIGCHLD and a Python worker's event/join/futex/thread-exit path, alongside the
+existing COW, exec, shell/syscall and seven-agent boot regressions. Production
+and tests share the action executor. Live table iteration, scoped runtime
+translation, resource primitives and actual scheduler wakeups remain explicit
+boundaries. `build/soma-kernel_lifecycle.json` records the audit; these contracts
+do not establish complete lifecycle, scheduler or ownership correctness.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
@@ -204,8 +227,9 @@ generated products are never hand-edited.
    connect/receive handlers, epoll updates and guest-structure layouts.
    Installation, reference lifetime, duplication, fcntl, ioctl, seek and range-close
    policies are in Soma; runtime storage and iteration still need migration.
-3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
-   Delivery/return/pending policies are in Soma.
+3. Process/thread creation, clone/exec/wait and signal syscall handlers.
+   Exit, futex wake, vfork release, reparenting, parent notification and
+   delivery/return/pending policies are in Soma.
 4. Remaining high-space integration with clone/exec and resource lifecycle.
    High-space initialization/fork state, frame/page/release, fixed-image
    placement/ownership and memory teardown policies are in Soma. Mapping

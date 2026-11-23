@@ -87,8 +87,8 @@ contracts while migrating the remaining policies, before work on C libraries.
 The active objective covers all handwritten production OCaml. Continue by the
 largest remaining production portion, excluding generated products and test
 oracles. The kernel was selected at 2,403 lines after parameter expansion;
-after the descriptor/ioctl checkpoint, `kernel.ml` (1,846 lines) is larger
-than `shell.ml` (1,841 lines), followed by `textutil.ml` (1,011 lines). Resume
-kernel creation/lifecycle/syscall work next, re-ranking after validated slices.
+after the exit/futex checkpoint, `shell.ml` (1,841 lines) is larger than
+`kernel.ml` (1,819 lines), followed by `textutil.ml` (1,011 lines). Resume
+shell execution/builtin work next, re-ranking after validated slices.
 Remaining kernel lifecycle and syscall work stays in the full
 objective. C/assembly remain unchanged.

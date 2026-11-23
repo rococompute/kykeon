@@ -86,3 +86,6 @@ unikernel/lx/shell_fields.mli
 
 unikernel/lx/kernel_descriptor.ml
 unikernel/lx/kernel_descriptor.mli
+
+unikernel/lx/kernel_lifecycle.ml
+unikernel/lx/kernel_lifecycle.mli

@@ -5,12 +5,14 @@ import errno
 import fcntl
 import os
 import select
+import signal
 import socket
 import stat
 import struct
 import subprocess
 import sys
 import time
+import threading
 
 
 def events(epoll, descriptor, timeout=0):
@@ -26,6 +28,43 @@ os.setpgid(0, 0)
 assert os.getpgid(0) == identity
 os.setsid()
 assert os.getpgid(0) == identity
+
+# Child cleanup releases pipe writers, publishes status and queues SIGCHLD.
+child_notifications = []
+previous_sigchld = signal.signal(signal.SIGCHLD, lambda number, frame: child_notifications.append(number))
+read_end, write_end = os.pipe()
+try:
+    child = os.fork()
+    if child == 0:
+        os.close(read_end)
+        os.write(write_end, b"child exit")
+        os._exit(23)
+    os.close(write_end)
+    write_end = None
+    assert os.read(read_end, 10) == b"child exit"
+    assert os.read(read_end, 1) == b""
+    waited, status = os.waitpid(child, 0)
+    assert waited == child and os.WIFEXITED(status) and os.WEXITSTATUS(status) == 23
+    assert child_notifications == [signal.SIGCHLD]
+finally:
+    signal.signal(signal.SIGCHLD, previous_sigchld)
+    os.close(read_end)
+    if write_end is not None:
+        os.close(write_end)
+
+# Python's event/join path uses futex wakeups and thread-exit clear_tid.
+worker_ready, release_worker = threading.Event(), threading.Event()
+worker_results = []
+def lifecycle_worker():
+    worker_ready.set()
+    release_worker.wait()
+    worker_results.append("finished")
+worker = threading.Thread(target=lifecycle_worker)
+worker.start()
+assert worker_ready.wait(1)
+release_worker.set()
+worker.join(1)
+assert not worker.is_alive() and worker_results == ["finished"]
 
 read_fd, write_fd = os.pipe()
 try:

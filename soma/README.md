@@ -229,6 +229,18 @@ descriptor controls and verify pipe/file byte counts. Five of the eighteen
 local properties cover ioctl guards and ordering; byte copying, terminal
 resizing and machine-memory access remain explicit native primitives.
 
+`kernel_lifecycle.soma` owns thread/process exit, futex wake iteration, vfork
+release, reparenting and parent SIGCHLD notification. Sixteen local properties
+and 246,817 original-reference comparisons cover guards and effect ordering,
+translation scope/restoration, signed handler bytes, physical identity,
+callback/mask changes and partial faults. Futex/thread iteration adds no limit;
+host coverage includes a 250,000-thread cleanup list.
+Guest checks exercise child cleanup/status/SIGCHLD and Python event/join/thread
+exit, while COW/exec and all seven agent boots still pass. The primitive executor
+is shared with host tests. Runtime iteration, translation scopes, resource
+primitives and scheduler wakeups remain boundaries; complete lifecycle safety
+is not proven. The audit is `build/soma-kernel_lifecycle.json`.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

@@ -22,6 +22,8 @@ module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
 module Descriptor = Kernel_descriptor
 module Descriptor_runtime = Kernel_descriptor_adapter
+module Lifecycle = Kernel_lifecycle
+module Lifecycle_runtime = Kernel_lifecycle_adapter
 module Process = Kernel_process
 module Image = Kernel_image
 module Image_runtime = Kernel_image_adapter.Make(struct
@@ -647,64 +649,35 @@ let mapping_effects p =
 
 let futexes : (int, (thread * unit Lwt.u) list) Hashtbl.t = Hashtbl.create 64
 
-let futex_wake addr n =
-  let addr = Guest.tr addr in
-  match Hashtbl.find_opt futexes addr with
-  | None -> 0
-  | Some ws ->
-      let rec go k = function
-        | [] -> ([], k)
-        | ws when k >= n -> (ws, k)
-        | (_, u) :: r -> Lwt.wakeup_later u (); go (k + 1) r
-      in
-      let rest, woke = go 0 (List.rev ws) in
-      if rest = [] then Hashtbl.remove futexes addr else Hashtbl.replace futexes addr (List.rev rest);
-      woke
-
-let thread_exit th =
-  if th.alive then begin
-    th.alive <- false;
-    if th.clear_tid <> 0 then begin
-      Guest.set_u32 th.clear_tid 0;
-      ignore (futex_wake th.clear_tid max_int)
-    end;
-    (let __kykeon_process_value = (List.filter (fun t -> t != th) (th.proc).process_state.Process.proc_threads) in let __kykeon_process_target = (th.proc) in __kykeon_process_target.process_state <- Process.with_threads __kykeon_process_target.process_state __kykeon_process_value)
-  end
-
-let release_vfork p =
-  match (p).process_state.Process.proc_vfork_waiter with
-  | Some u -> (let __kykeon_process_value = (None) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_vfork_waiter __kykeon_process_target.process_state __kykeon_process_value); Lwt.wakeup_later u ()
-  | None -> ()
-
-let proc_exit p status =
-  if (p).process_state.Process.proc_status = None then begin
-    (* may run on behalf of another process (kill): use p's translation *)
-    Guest.with_space (p).process_state.Process.proc_gspace (fun () -> List.iter thread_exit (p).process_state.Process.proc_threads);
-    (let __kykeon_process_value = (Some status) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_status __kykeon_process_target.process_state __kykeon_process_value);
-    Hashtbl.iter (fun _ f -> obj_close f.obj) (p).process_state.Process.proc_fds;
-    Hashtbl.reset (p).process_state.Process.proc_fds;
-    release_all p;
-    leave_fixed p;
-    drop_space p;
-    release_vfork p;
-    (* reparent children to init *)
-    Hashtbl.iter (fun _ c -> if (c).process_state.Process.proc_ppid = (p).process_state.Process.proc_pid then (let __kykeon_process_value = (!init_pid) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_ppid __kykeon_process_target.process_state __kykeon_process_value)) procs;
-    if (p).process_state.Process.proc_pid = !init_pid then Lwt.wakeup_later init_exit_u status;
-    (* SIGCHLD to a parent that handles it (Bun and tokio reap children from
-       their handlers); a thread that does not block it, woken if blocked *)
-    (match Hashtbl.find_opt procs (p).process_state.Process.proc_ppid with
-    | Some q when (q).process_state.Process.proc_status = None -> (
-        let handler = match Hashtbl.find_opt (q).process_state.Process.proc_sigact 17 with Some s when String.length s >= 8 -> String.get_int64_le s 0 | _ -> 0L in
-        if Int64.compare handler 1L > 0 then
-          let open_ t = t.sigmask land (1 lsl 16) = 0 in
-          match (match List.find_opt open_ (q).process_state.Process.proc_threads with Some t -> Some t | None -> List.nth_opt (q).process_state.Process.proc_threads 0) with
-          | Some t ->
-              if not (List.mem 17 t.pending) then t.pending <- t.pending @ [ 17 ];
-              (match t.interrupt with Some f when open_ t -> f () | _ -> ())
-          | None -> ())
-    | _ -> ());
-    notify ()
-  end
+let lifecycle_effects = {
+  Lifecycle_runtime.process=(fun p -> {Lifecycle.lifecycle_pid=p.process_state.Process.proc_pid;
+    lifecycle_ppid=p.process_state.Process.proc_ppid; lifecycle_status=p.process_state.Process.proc_status;
+    lifecycle_vfork=p.process_state.Process.proc_vfork_waiter});
+  thread=(fun t -> {Lifecycle.lifecycle_alive=t.alive; lifecycle_clear_tid=t.clear_tid; lifecycle_owner=t.proc;
+    lifecycle_mask=t.sigmask; lifecycle_pending=t.pending; lifecycle_interrupt=t.interrupt});
+  threads=(fun p -> p.process_state.Process.proc_threads);
+  set_threads=(fun p threads -> p.process_state <- Process.with_threads p.process_state threads);
+  alive=(fun t value -> t.alive <- value); pending=(fun t pending -> t.pending <- pending); interrupt=(fun f -> f ());
+  translate=Guest.tr; waiters=(fun a -> Hashtbl.find_opt futexes a);
+  futex_remove=(fun a -> Hashtbl.remove futexes a); futex_store=(fun a values -> Hashtbl.replace futexes a values);
+  wake=(fun u -> Lwt.wakeup_later u ()); write32=Guest.set_u32;
+  clear_vfork=(fun p -> p.process_state <- Process.with_vfork_waiter p.process_state None);
+  with_translation=(fun p f -> Guest.with_space p.process_state.Process.proc_gspace f);
+  status=(fun p status -> p.process_state <- Process.with_status p.process_state (Some status));
+  close_descriptors=(fun p -> Hashtbl.iter (fun _ f -> obj_close f.obj) p.process_state.Process.proc_fds);
+  reset_descriptors=(fun p -> Hashtbl.reset p.process_state.Process.proc_fds);
+  release_maps=release_all; leave_images=leave_fixed; drop_space;
+  processes=(fun f -> Hashtbl.iter (fun _ p -> f p) procs);
+  parent=(fun p pid -> p.process_state <- Process.with_ppid p.process_state pid);
+  init_pid=(fun () -> !init_pid); init_exit=(fun status -> Lwt.wakeup_later init_exit_u status);
+  find_process=(fun pid -> Hashtbl.find_opt procs pid);
+  sigaction=(fun p signo -> Hashtbl.find_opt p.process_state.Process.proc_sigact signo);
+  notify
+}
+let futex_wake address count = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.futex_wake address count (fun n -> Lifecycle.Lifecycle_done n))
+let thread_exit th = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.thread_exit (==) th (Lifecycle.Lifecycle_done ()))
+let release_vfork p = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.release_vfork p (Lifecycle.Lifecycle_done ()))
+let proc_exit p status = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.process_exit (==) p status)
 
 let new_proc ?(parent : proc option) () =
   next_pid := Process.next_identifier !next_pid;
