@@ -112,11 +112,11 @@ Theorem rust_compile_keeps_preference : forall A (native : intrinsics A) value, 
 Proof. reflexivity. Qed.
 Theorem fixed_literal_without_case : forall A (native : intrinsics A) text, fixed_ast native false text = r_literal native text.
 Proof. reflexivity. Qed.
-Theorem finish_flags_advances : forall A (native : intrinsics A) text state start items alternatives next,
-  forward_finds native text -> finish_flags native text state start items alternatives = Scanner_more next ->
+Theorem finish_flags_advances : forall A (native : intrinsics A) text state flags items alternatives next,
+  forward_finds native text -> finish_flags native text state flags items alternatives = Scanner_more next ->
   parser_position state < parser_position next.
 Proof.
- intros A native text state start items alternatives next Forward Result.
+ intros A native text state flags items alternatives next Forward Result.
  unfold finish_flags in Result.
  repeat match type of Result with
  | context [if ?condition then _ else _] => destruct condition
@@ -127,13 +127,45 @@ Proof.
    pose proof (Forward position delimiter ending Find) as Bound end;
  inversion Result; subst; cbn [enter_group parser_position]; lia.
 Qed.
-Theorem flags_step_advances : forall A (native : intrinsics A) syntax text state start items alternatives next,
-  forward_finds native text -> parser_mode state = Grammar_flags start items alternatives ->
+Theorem flags_step_advances : forall A (native : intrinsics A) syntax text state flags items alternatives next,
+  forward_finds native text -> parser_mode state = Grammar_flags flags items alternatives ->
   parser_step native syntax text state = Scanner_more next -> parser_position state < parser_position next.
 Proof.
- intros A native syntax text state start items alternatives next Forward Mode Result.
+ intros A native syntax text state flags items alternatives next Forward Mode Result.
  unfold parser_step in Result. rewrite Mode in Result.
- destruct (match peek text (parser_position state) with Some c => shell_words.between 97 122 c || byte_is 45 c | None => false end).
- - inversion Result; subst; cbn [parser_more parser_position]; lia.
+ destruct (peek text (parser_position state)) as [c|].
+ - destruct (shell_words.between 97 122 c || byte_is 45 c).
+   + inversion Result; subst; cbn [parser_more parser_position]; lia.
+   + eapply finish_flags_advances; eauto.
  - eapply finish_flags_advances; eauto.
 Qed.
+Theorem flags_fold_tracks_i : forall chars flags,
+  flags_i (fold_left add_flag chars flags) = flags_i flags || existsb (byte_is 105) chars.
+Proof.
+ intros chars; induction chars as [|c rest IH]; intros flags; cbn [fold_left existsb].
+ - destruct (flags_i flags); reflexivity.
+ - rewrite IH. cbn [add_flag flags_i].
+   destruct (flags_i flags), (byte_is 105 c), (existsb (byte_is 105) rest); reflexivity.
+Qed.
+Theorem flags_fold_tracks_dash : forall chars flags,
+  flags_dash (fold_left add_flag chars flags) = flags_dash flags || existsb (byte_is 45) chars.
+Proof.
+ intros chars; induction chars as [|c rest IH]; intros flags; cbn [fold_left existsb].
+ - destruct (flags_dash flags); reflexivity.
+ - rewrite IH. cbn [add_flag flags_dash].
+   destruct (flags_dash flags), (byte_is 45 c), (existsb (byte_is 45) rest); reflexivity.
+Qed.
+Theorem flags_nonempty_preserved : forall chars flags,
+  flags_nonempty flags = true -> flags_nonempty (fold_left add_flag chars flags) = true.
+Proof.
+ intros chars; induction chars as [|c rest IH]; intros flags Seen; cbn [fold_left].
+ - exact Seen.
+ - apply IH. reflexivity.
+Qed.
+Theorem nonempty_flag_prefix_marked : forall first rest,
+  flags_nonempty (fold_left add_flag (first :: rest) empty_flags) = true.
+Proof. intros first rest. cbn [fold_left]. apply flags_nonempty_preserved. reflexivity. Qed.
+Theorem flags_case_summary_equivalent : forall chars,
+  flags_icase (fold_left add_flag chars empty_flags) =
+  existsb (byte_is 105) chars && negb (existsb (byte_is 45) chars).
+Proof. intros chars. unfold flags_icase. rewrite flags_fold_tracks_i, flags_fold_tracks_dash. reflexivity. Qed.

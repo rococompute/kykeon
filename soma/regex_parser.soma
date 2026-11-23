@@ -184,15 +184,20 @@ Record group_frame (A : Type) := {
   group_items : list A; group_alternatives : list A; group_closing : group_close; group_wrapping : group_wrap
 }.
 Arguments group_items {A} _. Arguments group_alternatives {A} _. Arguments group_closing {A} _. Arguments group_wrapping {A} _.
+Record flag_summary := { flags_nonempty : bool; flags_i : bool; flags_dash : bool }.
+Definition empty_flags := {| flags_nonempty := false; flags_i := false; flags_dash := false |}.
+Definition add_flag flags c := {| flags_nonempty := true;
+  flags_i := flags_i flags || byte_is 105 c; flags_dash := flags_dash flags || byte_is 45 c |}.
+Definition flags_icase flags := flags_i flags && negb (flags_dash flags).
 Inductive grammar_mode (A : Type) :=
 | Grammar_sequence (items alternatives : list A) (at_start : bool)
 | Grammar_quantify (value : A) (items alternatives : list A)
 | Grammar_bracket (scanner : bracket_state A) (items alternatives : list A)
 | Grammar_interval (scanner : interval_state) (value : A) (items alternatives : list A) (opening : nat) (escaped : bool)
-| Grammar_flags (start : nat) (items alternatives : list A).
+| Grammar_flags (flags : flag_summary) (items alternatives : list A).
 Arguments Grammar_sequence {A} items alternatives at_start. Arguments Grammar_quantify {A} value items alternatives.
 Arguments Grammar_bracket {A} scanner items alternatives. Arguments Grammar_interval {A} scanner value items alternatives opening escaped.
-Arguments Grammar_flags {A} start items alternatives.
+Arguments Grammar_flags {A} flags items alternatives.
 Record parser_state (A : Type) := {
   parser_position : nat; parser_groups : PrimInt63.int; parser_mode : grammar_mode A; parser_frames : list (group_frame A)
 }.
@@ -257,7 +262,7 @@ Definition atom_step {A} (native : intrinsics A) syntax text (state : parser_sta
     else if byte_is 91 c then
       let scanner := bracket_start text (S position) in parser_more state (bracket_position scanner) (Grammar_bracket scanner items alternatives)
     else if byte_is 40 c && negb (bre syntax) then
-      if rust syntax && peek_is text (S position) 63 then parser_more state (position + 2) (Grammar_flags (position + 2) items alternatives)
+      if rust syntax && peek_is text (S position) 63 then parser_more state (position + 2) (Grammar_flags empty_flags items alternatives)
       else enter_group state (S position) items alternatives Close_ere Wrap_capture true
     else if byte_is 41 c && negb (bre syntax) then parser_error position "unmatched )"
     else if byte_is 92 c then match peek text (S position) with
@@ -281,14 +286,13 @@ Definition atom_step {A} (native : intrinsics A) syntax text (state : parser_sta
           | Some value => atom next value
           | None => literal next (match simple_escape syntax escaped with Some decoded => decoded | None => escaped end) end end
     else literal (S position) c end.
-Definition finish_flags {A} (native : intrinsics A) text (state : parser_state A) start items alternatives :=
+Definition finish_flags {A} (native : intrinsics A) text (state : parser_state A) flags items alternatives :=
   let position := parser_position state in
-  let flags := String.substring start (position - start) text in
-  let icase := existsb (byte_is 105) (list_ascii_of_string flags) && negb (existsb (byte_is 45) (list_ascii_of_string flags)) in
-  if peek_is text position 41 && negb (String.eqb flags "") then
+  let icase := flags_icase flags in
+  if peek_is text position 41 && flags_nonempty flags then
     enter_group state (S position) items alternatives Close_rest (Wrap_flags icase) false
   else if peek_is text position 58 then enter_group state (S position) items alternatives Close_ere (Wrap_flags icase) false
-  else if (peek_is text position 80 || peek_is text position 60) && String.eqb flags "" then
+  else if (peek_is text position 80 || peek_is text position 60) && negb (flags_nonempty flags) then
     let position := if peek_is text position 80 then S position else position in
     if peek_is text position 61 || peek_is text position 33 then parser_error position "lookbehind is not supported"
     else if negb (peek_is text position 60) then parser_error position "bad group"
@@ -332,10 +336,11 @@ Definition parser_step {A} (native : intrinsics A) syntax text (state : parser_s
       else parser_more state opening (Grammar_sequence (value :: items) alternatives false)
     | Scanner_done (Parsed (Some (lower,upper)) next) => let value := r_repeat_count native value lower upper in
       apply_quantifier native syntax text state next items alternatives value end
-  | Grammar_flags start items alternatives =>
-    if match peek text position with Some c => shell_words.between 97 122 c || byte_is 45 c | None => false end then
-      parser_more state (S position) (Grammar_flags start items alternatives)
-    else finish_flags native text state start items alternatives end.
+  | Grammar_flags flags items alternatives => match peek text position with
+    | Some c => if shell_words.between 97 122 c || byte_is 45 c then
+        parser_more state (S position) (Grammar_flags (add_flag flags c) items alternatives)
+      else finish_flags native text state flags items alternatives
+    | None => finish_flags native text state flags items alternatives end end.
 Definition apply_icase {A} (native : intrinsics A) (icase : bool) value := if icase then r_nocase native value else value.
 Definition prepare_compile {A} (native : intrinsics A) syntax value := match syntax with Rust => value | _ => r_longest native value end.
 Definition fixed_ast {A} (native : intrinsics A) icase text := let value := r_literal native text in apply_icase native icase value.

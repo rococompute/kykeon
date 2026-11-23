@@ -1,5 +1,14 @@
 module O=Ocaml_regex_reference
 module N=Regex
+(* Standalone RSS probe: run this executable under /usr/bin/time -l. *)
+let ()=if Array.length Sys.argv=4 && Sys.argv.(1)="--memory-benchmark" then begin
+ let mode=Sys.argv.(2) and length=int_of_string Sys.argv.(3)in
+ let bytes=Bytes.make(length+4)'i'in
+ Bytes.set bytes 0 '(';Bytes.set bytes 1 '?';Bytes.set bytes(length+2)')';Bytes.set bytes(length+3)'a';
+ let text=Bytes.unsafe_to_string bytes in O.tracing:=false;
+ let groups=match mode with "old"->snd(O.parse O.Rust text)|"new"->snd(N.parse N.Rust text)|_->invalid_arg "benchmark mode"in
+ Printf.printf "%s flags=%d groups=%d\n%!"mode length groups;exit 0
+end
 let checked=ref 0
 let fail message=failwith("regex differential: "^message)
 let error = function O.Bad message|N.Bad message->"Bad:"^message|e->Printexc.to_string e
@@ -78,6 +87,9 @@ let ()=
  List.iter(fun name->incr checked;let old=observe(fun()->O.posix_class name)and fresh=observe(fun()->N.posix_class name)in
    match old,fresh with Ok a,Ok b when a==b->()|Error a,Error b when a=b->()|_->fail "named class")
   ["alpha";"digit";"alnum";"upper";"lower";"space";"blank";"punct";"print";"graph";"cntrl";"xdigit";"word";"";"Alpha";"\000"];
+ List.iter(fun flags->compare N.Rust("(?"^flags^")a|b");
+  compare N.Rust("(?"^flags^":a)b");compare N.Rust("(?"^flags^"P<x>a)"))
+  ["";"i";"-";"-i";"i-";"ii-i";"aia";"unknown";"i-a";"a-i";"i--i"];
  O.tracing:=false;
  let large syntax text = let old_syntax=match syntax with N.Bre->O.Bre|N.Ere->O.Ere|N.Rust->O.Rust in
   let old=observe(fun()->snd(O.parse old_syntax text))in let fresh=observe(fun()->snd(N.parse syntax text))in
