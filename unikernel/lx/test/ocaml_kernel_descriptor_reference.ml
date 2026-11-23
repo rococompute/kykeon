@@ -14,9 +14,10 @@ module Lwt=struct
 end
 type pipe={id:int;pbuf:Buffer.t;mutable readers:int;mutable writers:int;mutable pgen:int}
 type flow={id:int;close:unit->unit}
-type sock={id:int;mutable flow:flow option;mutable wq:int}
+type terminal={termios:Bytes.t;mutable ws_rows:int;mutable ws_cols:int;mutable pgrp:int;input:Buffer.t}
+type sock={rx:Buffer.t;id:int;mutable flow:flow option;mutable wq:int}
 type obj={id:int;mutable k:okind;mutable fl:int;mutable pos:int;mutable refs:int;mutable opath:string}
-and okind=Reg of int|Dirh of int*int option ref|Tty|PipeR of pipe|PipeW of pipe|Sockpair of{rx:pipe;tx:pipe;creator_pid:int}|Sock of sock|Null|Zero|Rand|Other
+and okind=Reg of int|Dirh of int*int option ref|Tty of terminal|PipeR of pipe|PipeW of pipe|Sockpair of{rx:pipe;tx:pipe;creator_pid:int}|Sock of sock|Null|Zero|Rand|Other
 type fd={obj:obj;mutable cloexec:bool}
 type proc={fds:(int,fd)Stdlib.Hashtbl.t}
 module Hashtbl=struct
@@ -27,10 +28,20 @@ module Hashtbl=struct
  let remove h n=emit "remove" [n];Stdlib.Hashtbl.remove h n
  let fold f h acc=emit "keys" [];Stdlib.Hashtbl.fold f h acc
 end
-module Guest=struct let set_u16 a v=emit "write16" [a;v]end
+module Guest=struct
+ let set_u16 a v=emit "write16" [a;v]
+ let set_u32 a v=emit "write32" [a;v]
+ let get_u32 a=emit "read32" [a];Kernel_policy.u32(a lxor(!index lsl 16))
+ let peek a length=emit "peek" [a;length];String.init length(fun i->Char.chr((a+i)land 255))
+ let poke_sub a bytes offset length=emit "poke-sub"(a::offset::length::List.init length(fun i->Char.code(Bytes.get bytes(offset+i))))
+end
+module Tty=struct let resize t rows cols=emit "resize" [rows;cols];t.ws_rows<-rows;t.ws_cols<-cols end
+let termios_copy t value=emit "termios-copy"(List.init(String.length value)(fun i->Char.code value.[i]));Bytes.blit_string value 0 t.termios 0 36
+let set_group t v=emit "group" [v];t.pgrp<-v
+
 module Vfs=struct let size n=emit "size" [n];n end
 let notify()=emit "notify" []
-let ebadf=9 and einval=22 and espipe=29
+let ebadf=9 and einval=22 and espipe=29 and enotty=25
 let o_cloexec=0o2000000 and o_nonblock=0o4000 and o_append=0o2000
 let pipe_cap=Kernel_policy.pipe_capacity
 let u32=Kernel_policy.u32
@@ -129,3 +140,44 @@ let syscall p a = function
 let filter_entry f=if f.cloexec then(obj_close f.obj;None)else Some f
 let copy_entry p number f=obj_open f.obj;Hashtbl.replace p.fds number{obj=f.obj;cloexec=f.cloexec}
 let schedule(k:sock)(f:flow)=Lwt.async(fun()->Lwt.catch(fun()->Lwt.bind k.wq f.close)(fun _->Lwt.return_unit))
+
+(* Ioctl handler frozen at eafb778; terminal/memory primitives instrumented. *)
+let ioctl p a = (
+      let req = u32 (a 1) and arg = a 2 in
+      match get_fd p (a 0) with
+      | None -> ret (-ebadf)
+      | Some f when req = 0x5451 || req = 0x5450 ->
+          set_cloexec f (req = 0x5451); ret 0 (* FIOCLEX / FIONCLEX, including ttys *)
+      | Some { obj = { k = Tty t; _ } as o; _ } -> (
+          match req with
+          | 0x5401 (* TCGETS *) -> Guest.poke_sub arg t.termios 0 36; ret 0
+          | 0x5402 | 0x5403 | 0x5404 (* TCSETS* *) ->
+              let b = Guest.peek arg 36 in
+              termios_copy t b;
+              ret 0
+          | 0x802c542a (* TCGETS2: termios + c_ispeed/c_ospeed *) ->
+              Guest.poke_sub arg t.termios 0 36; Guest.set_u32 (arg + 36) 38400; Guest.set_u32 (arg + 40) 38400; ret 0
+          | 0x402c542b | 0x402c542c | 0x402c542d (* TCSETS2, TCSETSW2, TCSETSF2 *) ->
+              termios_copy t (Guest.peek arg 36); ret 0
+          | 0x5413 (* TIOCGWINSZ *) ->
+              Guest.set_u16 arg t.ws_rows; Guest.set_u16 (arg + 2) t.ws_cols;
+              Guest.set_u16 (arg + 4) 0; Guest.set_u16 (arg + 6) 0; ret 0
+          | 0x5414 (* TIOCSWINSZ *) -> Tty.resize t (Guest.get_u32 arg land 0xffff) (Guest.get_u32 arg lsr 16); ret 0
+          | 0x540f (* TIOCGPGRP *) -> Guest.set_u32 arg t.pgrp; ret 0
+          | 0x5410 (* TIOCSPGRP *) -> set_group t (Guest.get_u32 arg); ret 0
+          | 0x5429 (* TIOCGSID *) -> Guest.set_u32 arg 1; ret 0
+          | 0x541b (* FIONREAD *) -> Guest.set_u32 arg (Buffer.length t.input); ret 0
+          | 0x540e | 0x5422 | 0x540b | 0x5409 (* TIOCSCTTY, TIOCNOTTY, TCFLSH, TCSBRK *) -> ret 0
+          | 0x5421 (* FIONBIO *) -> set_flags o (if Guest.get_u32 arg <> 0 then o.fl lor o_nonblock else o.fl land lnot o_nonblock); ret 0
+          | 0x5430 (* TIOCGPTN *) -> ret (-enotty)
+          | _ -> ret (-einval))
+      | Some { obj; _ } -> (
+          match req with
+          | 0x541b -> (
+              match obj.k with
+              | PipeR pp -> Guest.set_u32 arg (Buffer.length pp.pbuf); ret 0
+              | Sock k -> Guest.set_u32 arg (Buffer.length k.rx); ret 0
+              | Reg n -> Guest.set_u32 arg (max 0 (Vfs.size n - obj.pos)); ret 0
+              | _ -> Guest.set_u32 arg 0; ret 0)
+          | 0x5421 -> set_flags obj (if Guest.get_u32 arg <> 0 then obj.fl lor o_nonblock else obj.fl land lnot o_nonblock); ret 0
+          | _ -> ret (-enotty)))

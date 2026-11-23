@@ -178,6 +178,7 @@ let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () = {
   set=(fun o field value -> match field with Descriptor.Object_refs -> o.refs <- value | Descriptor.Object_flags -> o.fl <- value | Descriptor.Object_position -> o.pos <- value);
   kind=(fun o -> match o.k with
     | Reg _ -> Descriptor.Descriptor_regular | Dirh _ -> Descriptor.Descriptor_directory
+    | Tty _ -> Descriptor.Descriptor_terminal
     | Null | Zero | Rand -> Descriptor.Descriptor_character
     | PipeR p -> Descriptor.Descriptor_reader p | PipeW p -> Descriptor.Descriptor_writer p
     | Sockpair {rx;tx;_} -> Descriptor.Descriptor_pair (rx,tx)
@@ -189,7 +190,13 @@ let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () = {
   notify;
   size=(fun o -> match o.k with Reg n -> Vfs.size n | _ -> assert false);
   clear_directory=(fun o -> match o.k with Dirh (_,snapshot) -> snapshot := None | _ -> assert false);
-  write16=Guest.set_u16;
+  write16=Guest.set_u16; read32=Guest.get_u32; write32=Guest.set_u32;
+  termios_out=(fun o address length -> match o.k with Tty t -> Guest.poke_sub address t.termios 0 length | _ -> assert false);
+  termios_in=(fun o address length -> match o.k with Tty t -> Bytes.blit_string (Guest.peek address length) 0 t.termios 0 length | _ -> assert false);
+  terminal_get=(fun o field -> match o.k with Tty t -> (match field with Descriptor.Terminal_rows -> t.ws_rows | Descriptor.Terminal_columns -> t.ws_cols | Descriptor.Terminal_group -> t.pgrp) | _ -> assert false);
+  terminal_group=(fun o group -> match o.k with Tty t -> t.pgrp <- group | _ -> assert false);
+  terminal_resize=(fun o rows columns -> match o.k with Tty t -> Tty.resize t rows columns | _ -> assert false);
+  buffer_length=(fun o -> match o.k with Tty t -> Buffer.length t.input | PipeR p -> Buffer.length p.pbuf | Sock s -> Buffer.length s.rx | _ -> assert false);
   keys=(fun () -> Hashtbl.fold (fun n _ acc -> n::acc) (Option.get table) [])
 }
 let fd_effects ?arg p = descriptor_effects ~table:p.process_state.Process.proc_fds ?arg ()
@@ -1302,45 +1309,7 @@ let syscall th nr : int Lwt.t =
       Guest.set_u32 (a 0) r;
       Guest.set_u32 (a 0 + 4) w;
       ret 0
-  | Dispatch.Sys_ioctl -> (
-      let req = u32 (a 1) and arg = a 2 in
-      match get_fd p (a 0) with
-      | None -> ret (-ebadf)
-      | Some f when req = 0x5451 || req = 0x5450 ->
-          f.cloexec <- req = 0x5451; ret 0 (* FIOCLEX / FIONCLEX, including ttys *)
-      | Some { obj = { k = Tty t; _ } as o; _ } -> (
-          match req with
-          | 0x5401 (* TCGETS *) -> Guest.poke_sub arg t.termios 0 36; ret 0
-          | 0x5402 | 0x5403 | 0x5404 (* TCSETS* *) ->
-              let b = Guest.peek arg 36 in
-              Bytes.blit_string b 0 t.termios 0 36;
-              ret 0
-          | 0x802c542a (* TCGETS2: termios + c_ispeed/c_ospeed *) ->
-              Guest.poke_sub arg t.termios 0 36; Guest.set_u32 (arg + 36) 38400; Guest.set_u32 (arg + 40) 38400; ret 0
-          | 0x402c542b | 0x402c542c | 0x402c542d (* TCSETS2, TCSETSW2, TCSETSF2 *) ->
-              Bytes.blit_string (Guest.peek arg 36) 0 t.termios 0 36; ret 0
-          | 0x5413 (* TIOCGWINSZ *) ->
-              Guest.set_u16 arg t.ws_rows; Guest.set_u16 (arg + 2) t.ws_cols;
-              Guest.set_u16 (arg + 4) 0; Guest.set_u16 (arg + 6) 0; ret 0
-          | 0x5414 (* TIOCSWINSZ *) -> Tty.resize t (Guest.get_u32 arg land 0xffff) (Guest.get_u32 arg lsr 16); ret 0
-          | 0x540f (* TIOCGPGRP *) -> Guest.set_u32 arg t.pgrp; ret 0
-          | 0x5410 (* TIOCSPGRP *) -> t.pgrp <- Guest.get_u32 arg; ret 0
-          | 0x5429 (* TIOCGSID *) -> Guest.set_u32 arg 1; ret 0
-          | 0x541b (* FIONREAD *) -> Guest.set_u32 arg (Buffer.length t.input); ret 0
-          | 0x540e | 0x5422 | 0x540b | 0x5409 (* TIOCSCTTY, TIOCNOTTY, TCFLSH, TCSBRK *) -> ret 0
-          | 0x5421 (* FIONBIO *) -> o.fl <- (if Guest.get_u32 arg <> 0 then o.fl lor o_nonblock else o.fl land lnot o_nonblock); ret 0
-          | 0x5430 (* TIOCGPTN *) -> ret (-enotty)
-          | _ -> ret (-einval))
-      | Some { obj; _ } -> (
-          match req with
-          | 0x541b -> (
-              match obj.k with
-              | PipeR pp -> Guest.set_u32 arg (Buffer.length pp.pbuf); ret 0
-              | Sock k -> Guest.set_u32 arg (Buffer.length k.rx); ret 0
-              | Reg n -> Guest.set_u32 arg (max 0 (Vfs.size n - obj.pos)); ret 0
-              | _ -> Guest.set_u32 arg 0; ret 0)
-          | 0x5421 -> obj.fl <- (if Guest.get_u32 arg <> 0 then obj.fl lor o_nonblock else obj.fl land lnot o_nonblock); ret 0
-          | _ -> ret (-enotty)))
+  | Dispatch.Sys_ioctl -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) (Descriptor.ioctl ()))
   | Dispatch.Sys_eventfd ->
       let fl = a 1 in
       ret (install_fd ~cloexec:(fl land o_cloexec <> 0) p (mkobj ~fl:(fl land o_nonblock) (Event { cnt = a 0; sema = fl land 1 <> 0; egen = 0 })))

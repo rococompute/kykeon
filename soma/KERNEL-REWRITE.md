@@ -2,9 +2,9 @@
 
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. After the descriptor
-checkpoint it is 1,877 lines; `shell.ml` is 1,841 lines. Resume kernel
-creation/ioctl/lifecycle/syscall work, re-ranking after validated slices to follow
+at 2,403 lines after the parameter-expansion checkpoint. After the descriptor/
+ioctl checkpoint it is 1,846 lines; `shell.ml` is 1,841 lines. Resume kernel
+creation/lifecycle/syscall work, re-ranking after validated slices to follow
 largest-first.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
@@ -169,7 +169,7 @@ updates, final socket-flow release ordering, dup/dup3/fcntl, seek, range closes,
 exec-entry filtering and clone-entry copying. Actions preserve register-read
 order, signed/wrapping words, per-fd cloexec flags, shared-object identity,
 table removal before close, and queueing socket shutdown after clearing the
-flow. Thirteen local properties cover early-error suppression, search steps
+flow. Eighteen local properties cover early-error suppression, search steps
 and ordering; the duplicate-equality property explicitly assumes the primitive
 comparison reports equality. 415,460 original-reference comparisons check
 results, argument/primitive traces, final tables/objects/pipes, deferred close
@@ -181,15 +181,28 @@ table iteration, queued network execution and guest-memory writes remain
 runtime primitives. `build/soma-kernel_descriptor.json` records the audited
 contracts; these are not a complete descriptor or resource-ownership proof.
 
+The same module now owns every ioctl handler decision: descriptor cloexec,
+terminal termios/termios2, window-size layout and resize reads, process groups,
+session constants, available-byte counts, nonblocking flags and error returns.
+159,947 additional original-handler comparisons cover all low-16-bit requests,
+signed aliases, terminal state/layout, successive reads of changing guest words
+and fault prefixes. Resize retains the original two reads, columns first.
+Guest regressions roundtrip terminal attributes/window/group data, descriptor
+and status flags, and pipe/file byte counts. The added local properties cover
+missing descriptors, unknown requests, cloexec ordering and resize-read order.
+Native termios byte copying, terminal resizing and memory primitives remain
+boundaries. The polymorphic root takes unit to keep generated OCaml generalizable;
+generated products are never hand-edited.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
    and syscall handler bodies. Number selection, aliases, guarded cases,
    compatibility returns, stat/statx/timespec/uname and socket address/option
    layouts are in Soma.
-2. Descriptor creation/open paths and ioctl, positional/message I/O and
+2. Descriptor creation/open paths, positional/message I/O and
    connect/receive handlers, epoll updates and guest-structure layouts.
-   Installation, reference lifetime, duplication, fcntl, seek and range-close
+   Installation, reference lifetime, duplication, fcntl, ioctl, seek and range-close
    policies are in Soma; runtime storage and iteration still need migration.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.

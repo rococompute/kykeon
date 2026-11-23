@@ -114,6 +114,8 @@ MODULES = {
         "missing_dup_has_no_mutation", "missing_control_has_no_mutation", "missing_seek_has_no_mutation",
         "clear_cloexec_keeps_entry", "empty_range_has_no_effect", "close_removes_before_object_release",
         "socket_final_close_clears_flow_before_queueing",
+        "missing_ioctl_has_no_mutation", "unknown_terminal_ioctl_rejected", "unknown_other_ioctl_rejected",
+        "ioctl_cloexec_precedes_kind_lookup", "terminal_resize_keeps_read_order",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_process": ("kernel_process", {
         "initial_pid_selected", "initial_descriptors_fresh", "initial_signal_table_fresh", "initial_owned_space_empty",

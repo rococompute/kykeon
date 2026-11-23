@@ -126,6 +126,42 @@ finally:
     os.close(read_fd)
     os.close(write_fd)
 
+# Terminal ioctl layouts, metadata and per-fd/status controls roundtrip.
+terminal = os.open("/dev/tty", os.O_RDWR)
+try:
+    saved_attributes = fcntl.ioctl(terminal, 0x5401, bytes(36))
+    saved_window = fcntl.ioctl(terminal, 0x5413, bytes(8))
+    saved_group = fcntl.ioctl(terminal, 0x540f, bytes(4))
+    changed_attributes = bytearray(saved_attributes)
+    changed_attributes[12] ^= 8
+    try:
+        assert fcntl.ioctl(terminal, 0x5402, bytes(changed_attributes)) == bytes(changed_attributes)
+        assert fcntl.ioctl(terminal, 0x5401, bytes(36)) == bytes(changed_attributes)
+        extended = fcntl.ioctl(terminal, 0x802c542a, bytes(44))
+        assert extended[:36] == bytes(changed_attributes)
+        assert struct.unpack_from("<II", extended, 36) == (38400, 38400)
+        fcntl.ioctl(terminal, 0x402c542b, saved_attributes + bytes(8))
+        assert fcntl.ioctl(terminal, 0x5401, bytes(36)) == saved_attributes
+        fcntl.ioctl(terminal, 0x5414, struct.pack("<HHHH", 37, 101, 0, 0))
+        assert fcntl.ioctl(terminal, 0x5413, bytes(8)) == struct.pack("<HHHH", 37, 101, 0, 0)
+        fcntl.ioctl(terminal, 0x5410, struct.pack("<I", identity))
+        assert struct.unpack("<I", fcntl.ioctl(terminal, 0x540f, bytes(4)))[0] == identity
+        assert struct.unpack("<I", fcntl.ioctl(terminal, 0x5429, bytes(4)))[0] == 1
+        fcntl.ioctl(terminal, 0x5450, 0)
+        assert fcntl.fcntl(terminal, fcntl.F_GETFD) == 0
+        fcntl.ioctl(terminal, 0x5451, 0)
+        assert fcntl.fcntl(terminal, fcntl.F_GETFD) & fcntl.FD_CLOEXEC
+        fcntl.ioctl(terminal, 0x5421, struct.pack("<I", 1))
+        assert fcntl.fcntl(terminal, fcntl.F_GETFL) & os.O_NONBLOCK
+        fcntl.ioctl(terminal, 0x5421, struct.pack("<I", 0))
+        assert fcntl.fcntl(terminal, fcntl.F_GETFL) & os.O_NONBLOCK == 0
+    finally:
+        fcntl.ioctl(terminal, 0x5402, saved_attributes)
+        fcntl.ioctl(terminal, 0x5414, saved_window)
+        fcntl.ioctl(terminal, 0x5410, saved_group)
+finally:
+    os.close(terminal)
+
 # Duplicates share open-object position/status but retain per-fd cloexec flags.
 libc_descriptor = ctypes.CDLL(None, use_errno=True)
 libc_descriptor.syscall.restype = ctypes.c_long
@@ -141,6 +177,7 @@ try:
     assert os.lseek(original, 2, os.SEEK_SET) == 2
     assert os.read(duplicate, 2) == b"cd"
     assert os.lseek(original, 0, os.SEEK_CUR) == 4
+    assert struct.unpack("<I", fcntl.ioctl(original, 0x541b, bytes(4)))[0] == 2
     flags = fcntl.fcntl(original, fcntl.F_GETFL)
     assert fcntl.fcntl(duplicate, fcntl.F_SETFL, flags | os.O_APPEND | os.O_NONBLOCK) == 0
     assert fcntl.fcntl(original, fcntl.F_GETFL) & (os.O_APPEND | os.O_NONBLOCK) == os.O_APPEND | os.O_NONBLOCK
@@ -171,6 +208,7 @@ extra_writer = os.dup(write_end)
 os.close(write_end)
 try:
     assert os.write(extra_writer, b"retained") == 8
+    assert struct.unpack("<I", fcntl.ioctl(read_end, 0x541b, bytes(4)))[0] == 8
     assert os.read(read_end, 8) == b"retained"
     os.close(extra_writer)
     extra_writer = None

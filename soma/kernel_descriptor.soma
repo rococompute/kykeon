@@ -5,15 +5,17 @@ From Stdlib Require Import List Bool.
 Import kernel_policy.
 Import ListNotations.
 Inductive object_field := Object_refs | Object_flags | Object_position.
+Inductive terminal_field := Terminal_rows | Terminal_columns | Terminal_group.
 Inductive pipe_field := Pipe_readers | Pipe_writers | Pipe_generation.
 Inductive descriptor_kind (P S : Type) :=
-| Descriptor_regular | Descriptor_directory | Descriptor_character | Descriptor_other
+| Descriptor_regular | Descriptor_directory | Descriptor_character | Descriptor_terminal | Descriptor_other
 | Descriptor_reader (pipe : P) | Descriptor_writer (pipe : P)
 | Descriptor_pair (receive transmit : P) | Descriptor_socket (socket : S).
 Arguments Descriptor_regular {P S}.
 Arguments Descriptor_directory {P S}.
 Arguments Descriptor_character {P S}.
 Arguments Descriptor_other {P S}.
+Arguments Descriptor_terminal {P S}.
 Arguments Descriptor_reader {P S} pipe.
 Arguments Descriptor_writer {P S} pipe.
 Arguments Descriptor_pair {P S} receive transmit.
@@ -43,6 +45,14 @@ Inductive descriptor_action (A : Type) :=
 | Descriptor_size (object : O) (continue : PrimInt63.int -> descriptor_action A)
 | Descriptor_clear_directory (object : O) (continue : descriptor_action A)
 | Descriptor_write16 (address value : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_read32 (address : PrimInt63.int) (continue : PrimInt63.int -> descriptor_action A)
+| Descriptor_write32 (address value : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_termios_out (object : O) (address length : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_termios_in (object : O) (address length : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_terminal_get (object : O) (field : terminal_field) (continue : PrimInt63.int -> descriptor_action A)
+| Descriptor_terminal_group (object : O) (group : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_terminal_resize (object : O) (rows columns : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_buffer_length (object : O) (continue : PrimInt63.int -> descriptor_action A)
 | Descriptor_keys (continue : list PrimInt63.int -> descriptor_action A)
 | Descriptor_scan (number : PrimInt63.int) (continue : PrimInt63.int -> descriptor_action A).
 Arguments Descriptor_done {A} value.
@@ -67,6 +77,14 @@ Arguments Descriptor_notify {A} continue.
 Arguments Descriptor_size {A} object continue.
 Arguments Descriptor_clear_directory {A} object continue.
 Arguments Descriptor_write16 {A} address value continue.
+Arguments Descriptor_read32 {A} address continue.
+Arguments Descriptor_write32 {A} address value continue.
+Arguments Descriptor_termios_out {A} object address length continue.
+Arguments Descriptor_termios_in {A} object address length continue.
+Arguments Descriptor_terminal_get {A} object field continue.
+Arguments Descriptor_terminal_group {A} object group continue.
+Arguments Descriptor_terminal_resize {A} object rows columns continue.
+Arguments Descriptor_buffer_length {A} object continue.
 Arguments Descriptor_keys {A} continue.
 Arguments Descriptor_scan {A} number continue.
 Definition scan_step {A} number (continue : PrimInt63.int -> descriptor_action A) :=
@@ -156,6 +174,49 @@ Definition close_range := Descriptor_arg 0 (fun lo => Descriptor_arg 1 (fun hi =
     let selected := filter (fun n => le (u32 lo) n && le n (u32 hi)) numbers in
     let cloexec := negb (eq (PrimInt63.land flags 4%uint63) zero) in
     range_entries cloexec selected (Descriptor_done zero))))).
+Definition ioctl_nonblock object address := Descriptor_read32 address (fun value =>
+  Descriptor_get object Object_flags (fun flags => Descriptor_set object Object_flags
+    (if eq value zero then PrimInt63.land flags (complement 2048%uint63) else PrimInt63.lor flags 2048%uint63)
+    (Descriptor_done zero))).
+Definition ioctl_terminal request object address :=
+  let finish := Descriptor_done zero in
+  if eq request 21505%uint63 then Descriptor_termios_out object address 36%uint63 finish
+  else if existsb (eq request) [21506%uint63;21507%uint63;21508%uint63;1076646955%uint63;1076646956%uint63;1076646957%uint63]
+    then Descriptor_termios_in object address 36%uint63 finish
+  else if eq request 2150388778%uint63 then Descriptor_termios_out object address 36%uint63
+    (Descriptor_write32 (add address 36%uint63) 38400%uint63 (Descriptor_write32 (add address 40%uint63) 38400%uint63 finish))
+  else if eq request 21523%uint63 then Descriptor_terminal_get object Terminal_rows (fun rows =>
+    Descriptor_write16 address rows (Descriptor_terminal_get object Terminal_columns (fun columns =>
+    Descriptor_write16 (add address 2%uint63) columns (Descriptor_write16 (add address 4%uint63) zero
+      (Descriptor_write16 (add address 6%uint63) zero finish)))))
+  else if eq request 21524%uint63 then Descriptor_read32 address (fun columns => Descriptor_read32 address (fun rows =>
+    Descriptor_terminal_resize object (PrimInt63.land rows 65535%uint63) (PrimInt63.lsr columns 16%uint63) finish))
+  else if eq request 21519%uint63 then Descriptor_terminal_get object Terminal_group (fun group => Descriptor_write32 address group finish)
+  else if eq request 21520%uint63 then Descriptor_read32 address (fun group => Descriptor_terminal_group object group finish)
+  else if eq request 21545%uint63 then Descriptor_write32 address one finish
+  else if eq request 21531%uint63 then Descriptor_buffer_length object (fun length => Descriptor_write32 address length finish)
+  else if existsb (eq request) [21518%uint63;21538%uint63;21515%uint63;21513%uint63] then finish
+  else if eq request 21537%uint63 then ioctl_nonblock object address
+  else if eq request 21552%uint63 then Descriptor_done (sub zero 25%uint63)
+  else Descriptor_done (sub zero 22%uint63).
+Definition ioctl_other request object (kind : descriptor_kind P S) address :=
+  if eq request 21531%uint63 then
+    let finish value := Descriptor_write32 address value (Descriptor_done zero) in
+    match kind with
+    | Descriptor_reader _ | Descriptor_socket _ => Descriptor_buffer_length object finish
+    | Descriptor_regular => Descriptor_get object Object_position (fun position => Descriptor_size object (fun size => finish (if lt (sub size position) zero then zero else sub size position)))
+    | _ => finish zero end
+  else if eq request 21537%uint63 then ioctl_nonblock object address
+  else Descriptor_done (sub zero 25%uint63).
+Definition ioctl (_ : unit) := Descriptor_arg 1 (fun request => Descriptor_arg 2 (fun address =>
+  Descriptor_arg 0 (fun number => Descriptor_lookup number (fun found => match found with
+  | None => Descriptor_done (sub zero 9%uint63)
+  | Some fd => let request := u32 request in
+    if eq request 21585%uint63 || eq request 21584%uint63 then
+      Descriptor_set_cloexec fd (eq request 21585%uint63) (Descriptor_done zero)
+    else Descriptor_object fd (fun object => Descriptor_kind object (fun kind => match kind with
+      | Descriptor_terminal => ioctl_terminal request object address
+      | _ => ioctl_other request object kind address end)) end)))).
 End Actions.
 Arguments Descriptor_done {F O P S Flow A} value.
 Arguments Descriptor_arg {F O P S Flow A} index continue.
@@ -179,6 +240,14 @@ Arguments Descriptor_notify {F O P S Flow A} continue.
 Arguments Descriptor_size {F O P S Flow A} object continue.
 Arguments Descriptor_clear_directory {F O P S Flow A} object continue.
 Arguments Descriptor_write16 {F O P S Flow A} address value continue.
+Arguments Descriptor_read32 {F O P S Flow A} address continue.
+Arguments Descriptor_write32 {F O P S Flow A} address value continue.
+Arguments Descriptor_termios_out {F O P S Flow A} object address length continue.
+Arguments Descriptor_termios_in {F O P S Flow A} object address length continue.
+Arguments Descriptor_terminal_get {F O P S Flow A} object field continue.
+Arguments Descriptor_terminal_group {F O P S Flow A} object group continue.
+Arguments Descriptor_terminal_resize {F O P S Flow A} object rows columns continue.
+Arguments Descriptor_buffer_length {F O P S Flow A} object continue.
 Arguments Descriptor_keys {F O P S Flow A} continue.
 Arguments Descriptor_scan {F O P S Flow A} number continue.
-Definition main := (@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range).
+Definition main := (@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range,@ioctl,@ioctl_terminal,@ioctl_other,@ioctl_nonblock).

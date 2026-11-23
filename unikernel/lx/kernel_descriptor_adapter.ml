@@ -23,6 +23,14 @@ type ('f,'o,'p,'s,'flow) effects = {
   size : 'o -> int;
   clear_directory : 'o -> unit;
   write16 : int -> int -> unit;
+  read32 : int -> int;
+  write32 : int -> int -> unit;
+  termios_out : 'o -> int -> int -> unit;
+  termios_in : 'o -> int -> int -> unit;
+  terminal_get : 'o -> D.terminal_field -> int;
+  terminal_group : 'o -> int -> unit;
+  terminal_resize : 'o -> int -> int -> unit;
+  buffer_length : 'o -> int;
   keys : unit -> int list;
 }
 let rec perform : type f o p s flow a. (f,o,p,s,flow) effects -> (f,o,p,s,flow,a) D.descriptor_action -> a = fun e -> function
@@ -50,3 +58,12 @@ let rec perform : type f o p s flow a. (f,o,p,s,flow) effects -> (f,o,p,s,flow,a
   | D.Descriptor_write16 (address,value,next) -> e.write16 address value; perform e next
   | D.Descriptor_keys next -> perform e (next (e.keys ()))
   | D.Descriptor_scan (number,next) -> perform e (D.scan_step number next)
+
+  | D.Descriptor_read32 (address,next) -> perform e (next (e.read32 address))
+  | D.Descriptor_write32 (address,value,next) -> e.write32 address value; perform e next
+  | D.Descriptor_termios_out (obj,address,length,next) -> e.termios_out obj address length; perform e next
+  | D.Descriptor_termios_in (obj,address,length,next) -> e.termios_in obj address length; perform e next
+  | D.Descriptor_terminal_get (obj,field,next) -> perform e (next (e.terminal_get obj field))
+  | D.Descriptor_terminal_group (obj,group,next) -> e.terminal_group obj group; perform e next
+  | D.Descriptor_terminal_resize (obj,rows,columns,next) -> e.terminal_resize obj rows columns; perform e next
+  | D.Descriptor_buffer_length (obj,next) -> perform e (next (e.buffer_length obj))

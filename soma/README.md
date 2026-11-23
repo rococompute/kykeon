@@ -211,7 +211,7 @@ properties do not prove complete shell semantics or filesystem correctness.
 `kernel_descriptor.soma` owns slot allocation/installation, reference lifetime,
 pipe/socketpair counters and final socket close ordering, dup/dup3/fcntl, seek,
 close ranges, exec filtering and clone copying. Its primitive executor is shared
-by production and host tests. Thirteen local properties and 415,460 original
+by production and host tests. Eighteen local properties and 415,460 original
 comparisons cover argument/effect ordering, signed bounds, table/object state,
 aliasing, deferred closes and partial faults. Guest regressions verify shared
 positions/status, per-descriptor flags, replacement-pipe EOF, range controls
@@ -219,6 +219,15 @@ and directory snapshot reset. Search remains unbounded. Native storage,
 iteration, queued network execution and guest writes remain runtime boundaries;
 full resource-ownership verification is outstanding. The audit is recorded in
 `build/soma-kernel_descriptor.json`.
+
+The descriptor module also owns all ioctl decisions and layouts, including
+termios/termios2, window-size and process-group data, cloexec/nonblocking flags,
+available-byte counts and errors. Another 159,947 original-handler comparisons
+cover every low-16-bit request, signed aliases, successive changing resize reads,
+terminal state and fault prefixes. Actual guest checks roundtrip terminal and
+descriptor controls and verify pipe/file byte counts. Five of the eighteen
+local properties cover ioctl guards and ordering; byte copying, terminal
+resizing and machine-memory access remain explicit native primitives.
 
 ## Shell parser: used by the production image
 

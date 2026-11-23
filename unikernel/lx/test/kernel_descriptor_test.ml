@@ -10,22 +10,30 @@ let effects p arg={
  get=(fun o->function D.Object_refs->o.refs|D.Object_flags->o.fl|D.Object_position->o.pos);
  set=(fun o field v->match field with D.Object_refs->R.set_refs o v|D.Object_flags->R.set_flags o v|D.Object_position->R.set_position o v);
  kind=(fun o->match o.k with Reg _->D.Descriptor_regular|Dirh _->D.Descriptor_directory
-  |Null|Zero|Rand->D.Descriptor_character|PipeR p->D.Descriptor_reader p|PipeW p->D.Descriptor_writer p
+  |Tty _->D.Descriptor_terminal|Null|Zero|Rand->D.Descriptor_character|PipeR p->D.Descriptor_reader p|PipeW p->D.Descriptor_writer p
   |Sockpair{rx;tx;_}->D.Descriptor_pair(rx,tx)|Sock s->D.Descriptor_socket s|_->D.Descriptor_other);
  pipe_get=(fun p->function D.Pipe_readers->p.readers|D.Pipe_writers->p.writers|D.Pipe_generation->p.pgen);
  pipe_set=(fun p field v->match field with D.Pipe_readers->R.set_readers p v|D.Pipe_writers->R.set_writers p v|D.Pipe_generation->R.set_generation p v);
  flow=(fun s->s.flow);clear_flow=R.clear_flow;async_close=R.schedule;notify=R.notify;
  size=(fun o->match o.k with Reg n->R.Vfs.size n|_->assert false);clear_directory=R.clear_directory;
- write16=R.Guest.set_u16;keys=(fun()->R.Hashtbl.fold(fun n _ acc->n::acc)p.fds[])
+ write16=R.Guest.set_u16;read32=R.Guest.get_u32;write32=R.Guest.set_u32;
+ termios_out=(fun o a n->match o.k with Tty t->R.Guest.poke_sub a t.termios 0 n|_->assert false);
+ termios_in=(fun o a n->match o.k with Tty t->R.termios_copy t(R.Guest.peek a n)|_->assert false);
+ terminal_get=(fun o field->match o.k with Tty t->(match field with D.Terminal_rows->t.ws_rows|D.Terminal_columns->t.ws_cols|D.Terminal_group->t.pgrp)|_->assert false);
+ terminal_group=(fun o v->match o.k with Tty t->R.set_group t v|_->assert false);
+ terminal_resize=(fun o r c->match o.k with Tty t->R.Tty.resize t r c|_->assert false);
+ buffer_length=(fun o->match o.k with Tty t->Buffer.length t.input|PipeR p->Buffer.length p.pbuf|Sock s->Buffer.length s.rx|_->assert false);
+ keys=(fun()->R.Hashtbl.fold(fun n _ acc->n::acc)p.fds[])
 }
 let done_value value=D.Descriptor_done value
 let make kind word cloexec=
- let pipe id={R.id;pbuf=Buffer.create 0;readers=word;writers=word lxor 7;pgen=word lxor 13}in
+ let buffer text=let b=Buffer.create 16 in Buffer.add_string b text;b in
+ let pipe id={R.id;pbuf=buffer "pipe";readers=word;writers=word lxor 7;pgen=word lxor 13}in
  let rx=pipe 1 and tx=pipe 2 in
  let flow={R.id=4;close=(fun()->R.emit "flow-close" [4])}in
- let sock={R.id=3;flow=(if kind=9 then None else Some flow);wq=word}in
+ let sock={R.rx=buffer "network";id=3;flow=(if kind=9 then None else Some flow);wq=word}in
  let k=match kind with 0->R.Reg word|1->R.Dirh(7,ref(Some 81))|2->R.Null|3->R.Other|4->R.PipeR rx
-   |5->R.PipeW tx|6->R.Sockpair{rx;tx;creator_pid=1}|7->R.Sockpair{rx;tx=rx;creator_pid=1}|_->R.Sock sock in
+   |5->R.PipeW tx|6->R.Sockpair{rx;tx;creator_pid=1}|7->R.Sockpair{rx;tx=rx;creator_pid=1}|10->R.Tty{termios=Bytes.init 36(fun i->Char.chr((word+i)land 255));ws_rows=word;ws_cols=word lxor 57;pgrp=word lxor 13;input=buffer "terminal"}|_->R.Sock sock in
  let first={R.id=1;k;fl=word;pos=word lxor 23;refs=word;opath="/one"}in
  let second={R.id=2;k=R.Sock sock;fl=0;pos=0;refs=1;opath="/two"}in
  let source={R.obj=first;cloexec}in
@@ -34,7 +42,7 @@ let make kind word cloexec=
  p,source,[first;second],[rx;tx],sock
 let snapshot p objs pipes sock=
  let table=Stdlib.Hashtbl.fold(fun n f acc->(n,f.obj.id,f.cloexec)::acc)p.fds[]|>List.sort compare in
- let objects=List.map(fun o->o.id,o.fl,o.pos,o.refs,(match o.k with Dirh(_,s)-> !s|_->None))objs in
+ let objects=List.map(fun o->o.id,o.fl,o.pos,o.refs,(match o.k with Dirh(_,s)-> !s|_->None),(match o.k with Tty t->Some(Bytes.to_string t.termios,t.ws_rows,t.ws_cols,t.pgrp)|_->None))objs in
  let pipes=List.map(fun(p:R.pipe)->p.id,p.readers,p.writers,p.pgen)pipes in
  table,objects,pipes,Option.map(fun(f:R.flow)->f.id)sock.flow,sock.wq
 let capture ?failure kind word cloexec args op original=
@@ -43,6 +51,7 @@ let capture ?failure kind word cloexec args op original=
  let arg n=R.emit "arg" [n];args.(n)in
  let e=effects p arg in
  let run()=match op with
+ |`ioctl->if original then R.ioctl p arg else A.perform e (D.ioctl ())
  |`open_object->if original then(R.obj_open source.obj;0)else A.perform e(D.open_object source.obj(D.Descriptor_done 0))
  |`close_object->if original then(R.obj_close source.obj;0)else A.perform e(D.close_object source.obj(D.Descriptor_done 0))
  |`close->if original then R.close_fd p args.(0)else A.perform e(D.close args.(0)done_value)
@@ -86,3 +95,20 @@ let ()=
   List.iter(fun op->check kind value ce args op)operations
  done;
  Printf.printf "PASS: %d descriptor allocation/lifetime/duplication/control/seek/range comparisons match original OCaml, including argument order, aliasing, deferred closes and injected-fault prefixes.\n" !checked
+
+let ()=
+ let before= !checked in
+ let requests=[0x5401;0x5402;0x5403;0x5404;0x802c542a;0x402c542b;0x402c542c;0x402c542d;
+  0x5413;0x5414;0x540f;0x5410;0x5429;0x541b;0x540e;0x5422;0x540b;0x5409;0x5421;0x5430;0x5451;0x5450;0;min_int;max_int]in
+ List.iter(fun kind->List.iter(fun request->List.iter(fun word->
+  let args=[|0;request;word|]in
+  check kind word true args `ioctl;
+  for failure=0 to 11 do check ~failure kind word false args `ioctl done;
+  check kind word true [|77;request;word|]`ioctl;
+  check kind word false [|0;request lor(-1 lsl 32);word|]`ioctl
+ )[min_int;max_int;-1;0;1;393216;0xffff0000])(List.rev requests))(List.init 11 Fun.id);
+ for request=0 to 65535 do
+   check 10 1 false [|0;request;0|]`ioctl;
+   check 0 1 true [|0;request;0|]`ioctl
+ done;
+ Printf.printf "PASS: %d ioctl result/state/ordered-primitive comparisons match original OCaml, including all low-16-bit requests, signed aliases, terminal structures, repeated resize reads and injected faults.\n"(!checked-before)

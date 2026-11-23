@@ -58,3 +58,24 @@ Theorem socket_final_close_clears_flow_before_queueing : forall F O P S Flow A o
   reply_get (reply_flow (reply_kind (after_set (reply_get (close_object object continue) one)) (Descriptor_socket socket)) (Some flow)) zero =
     Descriptor_clear_flow socket (Descriptor_async_close socket flow (Descriptor_notify continue)).
 Proof. reflexivity. Qed.
+Section IoctlReplies.
+Context {F O P S Flow A : Type}.
+Definition reply_read32 (action : @descriptor_action F O P S Flow A) value :=
+  match action with Descriptor_read32 _ next => next value | _ => action end.
+End IoctlReplies.
+Theorem missing_ioctl_has_no_mutation : forall F O P S Flow request address number,
+  reply_lookup (reply_arg (reply_arg (reply_arg (@ioctl F O P S Flow tt) request) address) number) None = Descriptor_done (sub zero 9%uint63).
+Proof. reflexivity. Qed.
+Theorem unknown_terminal_ioctl_rejected : forall F O P S Flow object address,
+  @ioctl_terminal F O P S Flow zero object address = Descriptor_done (sub zero 22%uint63).
+Proof. reflexivity. Qed.
+Theorem unknown_other_ioctl_rejected : forall F O P S Flow object kind address,
+  @ioctl_other F O P S Flow zero object kind address = Descriptor_done (sub zero 25%uint63).
+Proof. reflexivity. Qed.
+Theorem ioctl_cloexec_precedes_kind_lookup : forall F O P S Flow address number (fd : F),
+  reply_lookup (reply_arg (reply_arg (reply_arg (@ioctl F O P S Flow tt) 21585%uint63) address) number) (Some fd) = Descriptor_set_cloexec fd true (Descriptor_done zero).
+Proof. reflexivity. Qed.
+Theorem terminal_resize_keeps_read_order : forall F O P S Flow object address first second,
+  reply_read32 (reply_read32 (@ioctl_terminal F O P S Flow 21524%uint63 object address) first) second =
+    Descriptor_terminal_resize object (PrimInt63.land second 65535%uint63) (PrimInt63.lsr first 16%uint63) (Descriptor_done zero).
+Proof. reflexivity. Qed.
