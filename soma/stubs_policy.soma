@@ -1,0 +1,76 @@
+(** Stub rule grammar, exact byte escapes, stable longest-prefix selection and
+    git global-option removal. Allocation/access stay explicit primitives. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub.
+Definition eq:=PrimInt63.eqb. Definition lt:=PrimInt63.ltsb.
+Record rule:={prefix:list string;rc:PrimInt63.int;out:string;err:string}.
+Record intrinsics:={
+ length:string->PrimInt63.int;code:string->PrimInt63.int->PrimInt63.int;
+ substring:string->PrimInt63.int->PrimInt63.int->string;trim:string->string;
+ split:ascii->string->list string;integer:string->option PrimInt63.int;contains:string->ascii->bool
+}.
+Definition strip native text:=if lt zero(length native text)&&eq(code native text zero)32%uint63
+ then substring native text one(sub(length native text)one)else text.
+Definition strip_end native text:=let count:=length native text in
+ if lt zero count&&eq(code native text(sub count one))32%uint63 then substring native text zero(sub count one)else text.
+Definition escaped value:=if eq value 110%uint63 then 10%uint63 else if eq value 116%uint63 then 9%uint63 else if eq value 101%uint63 then 27%uint63 else value.
+Fixpoint keep_words items acc:=match items with []=>reverse acc|text::rest=>keep_words rest(if String.eqb text ""then acc else text::acc)end.
+Fixpoint count_from {A}(items:list A) count:=match items with []=>count|_::rest=>count_from rest(S count)end.
+Definition count {A}(items:list A):=count_from items 0.
+Fixpoint matches pattern argv:=match pattern,argv with
+ |[],_=>true|word::rest,arg::args=>(String.eqb word "*"||String.eqb word arg)&&matches rest args|_,[]=>false end.
+Definition better argv best candidate:=if matches(prefix candidate)argv then match best with
+ |Some previous=>if Nat.leb(count(prefix candidate))(count(prefix previous))then best else Some candidate
+ |None=>Some candidate end else best.
+Definition find rules argv:=fold_left(better argv)rules None.
+Definition paired_option word:=existsb(String.eqb word)["-c";"-C";"--git-dir";"--work-tree";"--namespace"].
+Definition flag_option word:=existsb(String.eqb word)["--no-pager";"-P";"--paginate";"-p";"--bare";"--no-replace-objects";"--literal-pathspecs";"--no-optional-locks"].
+Definition skip_flag native word:=lt one(length native word)&&eq(code native word zero)45%uint63&&(contains native word(ascii_of_nat 61)||flag_option word).
+Fixpoint git_args native argv:=match argv with
+ |word::rest=>match rest with
+  |_::tail=>if paired_option word then git_args native tail else if skip_flag native word then git_args native rest else argv
+  |[]=>if skip_flag native word then git_args native rest else argv end
+ |[]=>argv end.
+Section Actions.
+Context {B:Type}.
+Inductive result:=Text(value:string)|Cut(value:option(string*string))|Parsed(value:option rule).
+Inductive action:=
+|Done(value:result)
+|Buffer(capacity:PrimInt63.int)(next:B->action)
+|Add(buffer:B)(value:PrimInt63.int)(next:unit->action)
+|Contents(buffer:B)(next:string->action)
+|Escape(buffer:B)(text:string)(position size:PrimInt63.int)(next:string->action)
+|Find(separator text:string)(position size count:PrimInt63.int)(next:option(string*string)->action).
+Definition unescape native text next:=Buffer(length native text)(fun buffer=>let count:=length native text in Escape buffer text zero count next).
+Definition cut native separator text next:=let size:=length native separator in let count:=length native text in Find separator text zero size count next.
+Definition parse_parts native lhs rhs next:=
+ let words:=keep_words(split native(ascii_of_nat 32)(trim native lhs))[]in
+ cut native "|"rhs(fun first=>let '(status,rest):=match first with Some(a,b)=>(a,Some b)|None=>(rhs,None)end in
+ let finish output error:=match integer native(trim native status),words with
+ |Some status,_::_=>let error:=strip native error in unescape native error(fun error=>
+   let output:=strip native(strip_end native output)in unescape native output(fun output=>
+   next(Some{|prefix:=words;rc:=status;out:=output;err:=error|})))
+ |_,_=>next None end in
+ match rest with None=>finish "" ""|Some tail=>cut native "|"tail(fun second=>match second with Some(output,error)=>finish output error|None=>finish tail ""end)end).
+Definition parse_line native line next:=let line:=trim native line in
+ if String.eqb line ""then next None else if eq(code native line zero)35%uint63 then next None else
+ cut native "=>"line(fun pair=>match pair with None=>next None|Some(lhs,rhs)=>parse_parts native lhs rhs next end).
+Definition step native action:=match action with
+|Escape buffer text position size next=>if lt position size then
+ if eq(code native text position)92%uint63&&lt(add position one)size then
+  Add buffer(escaped(code native text(add position one)))(fun _=>Escape buffer text(add position 2%uint63)size next)
+ else Add buffer(code native text position)(fun _=>Escape buffer text(add position one)size next)
+ else Contents buffer next
+|Find separator text position size count next=>if lt count(add position size)then next None else
+ if String.eqb(substring native text position size)separator then
+  let right:=substring native text(add position size)(sub(sub count position)size)in
+  let left:=substring native text zero position in next(Some(left,right))
+ else Find separator text(add position one)size count next
+|_=>action end.
+Definition main:=(@unescape,@cut,@parse_line,@step,matches,find,git_args,strip,strip_end,escaped,@count).
+End Actions.

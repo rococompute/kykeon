@@ -26,7 +26,7 @@
 
 open Lwt.Infix
 
-type rule = { prefix : string list; rc : int; out : string; err : string }
+type rule = Stubs_policy_adapter.rule = { prefix : string list; rc : int; out : string; err : string }
 
 let rules_path = "/etc/kykeon/stubs"
 let log_path = "/var/log/kykeon/stubs.log"
@@ -50,39 +50,9 @@ let defaults =
     r [ "stty" ] 0 "";
     r [ "clear" ] 0 "\027[H\027[2J" ]
 
-let unescape s =
-  let b = Buffer.create (String.length s) and n = String.length s in
-  let rec go i =
-    if i < n then
-      if s.[i] = '\\' && i + 1 < n then (
-        (match s.[i + 1] with 'n' -> Buffer.add_char b '\n' | 't' -> Buffer.add_char b '\t' | 'e' -> Buffer.add_char b '\027' | c -> Buffer.add_char b c);
-        go (i + 2))
-      else (Buffer.add_char b s.[i]; go (i + 1))
-  in
-  go 0;
-  Buffer.contents b
-
-(* split s at the first occurrence of sep *)
-let cut sep s =
-  let n = String.length sep and l = String.length s in
-  let rec find i = if i + n > l then None else if String.sub s i n = sep then Some i else find (i + 1) in
-  match find 0 with Some i -> Some (String.sub s 0 i, String.sub s (i + n) (l - i - n)) | None -> None
-
-let parse_line line =
-  let line = String.trim line in
-  if line = "" || line.[0] = '#' then None
-  else
-    match cut "=>" line with
-    | None -> None
-    | Some (lhs, rhs) -> (
-        let prefix = List.filter (( <> ) "") (String.split_on_char ' ' (String.trim lhs)) in
-        let rc, rest = match cut "|" rhs with Some (a, b) -> (a, Some b) | None -> (rhs, None) in
-        let out, err = match rest with None -> ("", "") | Some r -> (match cut "|" r with Some (o, e) -> (o, e) | None -> (r, "")) in
-        let strip s = if String.length s > 0 && s.[0] = ' ' then String.sub s 1 (String.length s - 1) else s in
-        let strip_end s = let n = String.length s in if n > 0 && s.[n - 1] = ' ' then String.sub s 0 (n - 1) else s in
-        match (prefix, int_of_string_opt (String.trim rc)) with
-        | _ :: _, Some rc -> Some { prefix; rc; out = unescape (strip (strip_end out)); err = unescape (strip err) }
-        | _ -> None)
+let unescape = Stubs_policy_adapter.unescape
+let cut = Stubs_policy_adapter.cut
+let parse_line = Stubs_policy_adapter.parse_line
 
 let file_rules () =
   match Vfs.lookup ~cwd:"/" rules_path with
@@ -90,20 +60,8 @@ let file_rules () =
       Vfs.read_string n >|= fun s -> List.filter_map parse_line (String.split_on_char '\n' s)
   | _ -> Lwt.return []
 
-let rec matches prefix argv =
-  match (prefix, argv) with
-  | [], _ -> true
-  | "*" :: p, _ :: a -> matches p a
-  | w :: p, a :: r -> w = a && matches p r
-  | _ :: _, [] -> false
-
-let find rules argv =
-  List.fold_left
-    (fun best r ->
-      if matches r.prefix argv then
-        match best with Some b when List.length b.prefix >= List.length r.prefix -> best | _ -> Some r
-      else best)
-    None rules
+let matches = Stubs_policy_adapter.matches
+let find = Stubs_policy_adapter.find
 
 let record ~cwd argv rc =
   let line = Printf.sprintf "%d\t%s\t%s\n" rc cwd (String.concat " " argv) in
@@ -118,10 +76,7 @@ let record ~cwd argv rc =
 (* the action hook: always answers *)
 (* git's global options come before its subcommand: drop them so rules can
    say `git status` (Claude Code runs git -c k=v -c k=v ... status) *)
-let rec git_args = function
-  | ("-c" | "-C" | "--git-dir" | "--work-tree" | "--namespace") :: _ :: r -> git_args r
-  | a :: r when String.length a > 1 && a.[0] = '-' && (String.contains a '=' || List.mem a [ "--no-pager"; "-P"; "--paginate"; "-p"; "--bare"; "--no-replace-objects"; "--literal-pathspecs"; "--no-optional-locks" ]) -> git_args r
-  | r -> r
+let git_args = Stubs_policy_adapter.git_args
 
 let run ~cwd argv ~stdin:_ =
   let argv = match argv with n :: r -> Filename.basename n :: r | [] -> [] in

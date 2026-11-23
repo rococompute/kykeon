@@ -1,0 +1,54 @@
+Theorem empty_prefix_matches : forall argv,matches [] argv=true.
+Proof. reflexivity. Qed.
+Theorem nonempty_prefix_rejects_empty_argv : forall word rest,matches(word::rest)[]=false.
+Proof. reflexivity. Qed.
+Theorem wildcard_consumes_one_word : forall rest arg args,matches("*"::rest)(arg::args)=matches rest args.
+Proof. reflexivity. Qed.
+Theorem empty_rule_table_has_no_match : forall argv,find [] argv=None.
+Proof. reflexivity. Qed.
+Theorem equal_length_keeps_first_rule : forall argv previous candidate,
+ matches(prefix candidate)argv=true -> count(prefix candidate)=count(prefix previous)->
+ better argv(Some previous)candidate=Some previous.
+Proof. intros. unfold better. rewrite H,H0,Nat.leb_refl. reflexivity. Qed.
+Theorem nonmatching_rule_keeps_previous : forall argv best candidate,matches(prefix candidate)argv=false->better argv best candidate=best.
+Proof. intros. unfold better. rewrite H. reflexivity. Qed.
+Lemma count_from_exact : forall A(items:list A) initial,count_from items initial=List.length items+initial.
+Proof. intros A items. induction items;intros;cbn [count_from List.length];[lia|rewrite IHitems;lia]. Qed.
+Theorem full_prefix_count_preserved : forall A(items:list A),count items=List.length items.
+Proof. intros. unfold count. rewrite count_from_exact. lia. Qed.
+Theorem newline_escape_preserved : escaped 110%uint63=10%uint63.
+Proof. reflexivity. Qed.
+Theorem tab_escape_preserved : escaped 116%uint63=9%uint63.
+Proof. reflexivity. Qed.
+Theorem escape_escape_preserved : escaped 101%uint63=27%uint63.
+Proof. reflexivity. Qed.
+Theorem comment_line_has_no_buffer_effect : forall B native line next,
+ eq(code native(trim native line)zero)35%uint63=true ->
+ @parse_line B native line next=next None.
+Proof. intros. unfold parse_line. destruct(String.eqb(trim native line)"");[reflexivity|rewrite H;reflexivity]. Qed.
+Theorem unescape_allocates_original_capacity : forall B native text next,
+ @unescape B native text next=Buffer(length native text)(fun buffer=>Escape buffer text zero(length native text)next).
+Proof. reflexivity. Qed.
+Theorem completed_unescape_reads_buffer : forall B native buffer text position size next,
+ lt position size=false->@step B native(Escape buffer text position size next)=Contents buffer next.
+Proof. intros. cbn [step]. rewrite H. reflexivity. Qed.
+Theorem cut_outside_input_has_no_substring_effect : forall B native separator text position size count next,
+ lt count(add position size)=true -> @step B native(Find separator text position size count next)=next None.
+Proof. intros. cbn [step]. rewrite H. reflexivity. Qed.
+Theorem paired_git_option_consumes_two_words : forall native word argument rest,
+ paired_option word=true -> git_args native(word::argument::rest)=git_args native rest.
+Proof. intros. cbn [git_args]. rewrite H. reflexivity. Qed.
+Theorem nonoption_git_suffix_is_unchanged : forall native word rest,
+ paired_option word=false -> skip_flag native word=false -> git_args native(word::rest)=word::rest.
+Proof. intros. destruct rest;cbn [git_args];[rewrite H0|rewrite H,H0];reflexivity. Qed.
+Lemma keep_words_exact : forall items acc,
+ keep_words items acc=List.app(List.rev acc)(List.filter(fun text=>negb(String.eqb text ""))items).
+Proof.
+ induction items;intros;cbn [keep_words List.filter];unfold reverse in *.
+ - rewrite rev_append_rev,app_nil_r. reflexivity.
+ - destruct(String.eqb a "")eqn:Empty;cbn;rewrite IHitems;[reflexivity|].
+   cbn [List.rev]. rewrite <-app_assoc. reflexivity.
+Qed.
+Theorem prefix_words_preserve_filter_order : forall items,
+ keep_words items []=List.filter(fun text=>negb(String.eqb text ""))items.
+Proof. intros. rewrite keep_words_exact. reflexivity. Qed.
