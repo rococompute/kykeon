@@ -345,8 +345,11 @@ let rec transport_effects k network =
         Transport_runtime.perform (transport_effects k network) (Transport.received k.sgen ip port data)));
     send = (fun source_port ip port data -> match network with None -> assert false | Some net ->
       Lwt.async (fun () -> net.Net.udp_send ~src_port:source_port ip port data));
-    queue_write = (fun data complete -> match k.flow with None -> assert false | Some flow ->
-      k.wq <- Lwt.bind k.wq (fun () -> flow.write data >|= fun result -> complete (Result.is_ok result)));
+    queue_write = (fun data complete -> Kernel_flow_adapter.queue_write {
+      Kernel_flow_adapter.queue_flow=(fun (socket:sock)->socket.flow);
+      queue_current=(fun (socket:sock)->socket.wq);queue_publish=(fun (socket:sock) promise->socket.wq<-promise);
+      flow_write=(fun (flow:Net.flow) data->flow.Net.write data);no_flow=(fun()->assert false);
+    } k data complete);
     enqueue = (fun ip port data -> Queue.add (ip,port,data) k.udpq);
     notify }
 

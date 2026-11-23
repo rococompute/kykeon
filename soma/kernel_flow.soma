@@ -1,4 +1,5 @@
-(** Deferred flow teardown: exact callback selection and promise boundaries. *)
+(** Deferred flow teardown and serialized writes with exact promise boundaries. *)
+From Stdlib Require Import Strings.String.
 Inductive close_action S F C P:=
  |Close_async(body:close_action S F C P)
  |Close_catch(body handler:close_action S F C P)
@@ -13,4 +14,31 @@ Definition close_bound{S F C P}(socket:S)(flow:F):close_action S F C P:=
  Close_function flow(fun callback=>Close_queue socket(fun previous=>Close_bind previous callback)).
 Definition close_start{S F C P}(socket:S)(flow:F):close_action S F C P:=
  Close_async(Close_catch(close_bound socket flow)Close_return).
-Definition main:=(@close_bound,@close_start).
+Inductive write_result:=Write_ok|Write_error.
+Inductive completion C:=Write_complete(callback:C)(success:bool).
+Arguments Write_complete{C}_ _.
+Definition write_status result:=match result with Write_ok=>true|Write_error=>false end.
+Definition write_finished{C}(callback:C)result:=Write_complete callback(write_status result).
+Inductive write_action F C M W:=Write_prepare(complete:C)(next:M->write_action F C M W)
+ |Write_call(flow:F)(data:string)(next:W->write_action F C M W)
+ |Write_map(promise:W)(mapper:M).
+Arguments Write_prepare{F C M W}_ _. Arguments Write_call{F C M W}_ _ _. Arguments Write_map{F C M W}_ _.
+Definition write_start{F C M W}(flow:F)(data:string)(complete:C):write_action F C M W:=
+ Write_prepare complete(fun mapper=>Write_call flow data(fun promise=>Write_map promise mapper)).
+Inductive queue_action S F Q C M W B:=
+ |Queue_flow(socket:S)(next:option F->queue_action S F Q C M W B)
+ |Queue_prepare(body:write_action F C M W)(next:B->queue_action S F Q C M W B)
+ |Queue_current(socket:S)(next:Q->queue_action S F Q C M W B)
+ |Queue_bind(previous:Q)(callback:B)(next:Q->queue_action S F Q C M W B)
+ |Queue_publish(socket:S)(promise:Q)(next:queue_action S F Q C M W B)
+ |Queue_missing|Queue_done.
+Arguments Queue_flow{S F Q C M W B}_ _. Arguments Queue_prepare{S F Q C M W B}_ _.
+Arguments Queue_current{S F Q C M W B}_ _. Arguments Queue_bind{S F Q C M W B}_ _ _.
+Arguments Queue_publish{S F Q C M W B}_ _ _. Arguments Queue_missing{S F Q C M W B}. Arguments Queue_done{S F Q C M W B}.
+Definition queue_bound{S F Q C M W B}(socket:S)(previous:Q)(callback:B):queue_action S F Q C M W B:=
+ Queue_bind previous callback(fun promise=>Queue_publish socket promise Queue_done).
+Definition queue_selected{S F Q C M W B}(socket:S)(data:string)(complete:C)(found:option F):queue_action S F Q C M W B:=match found with
+ |None=>Queue_missing
+ |Some flow=>Queue_prepare(write_start flow data complete)(fun callback=>Queue_current socket(fun previous=>queue_bound socket previous callback))end.
+Definition queue_start{S F Q C M W B}(socket:S)(data:string)(complete:C):queue_action S F Q C M W B:=Queue_flow socket(queue_selected socket data complete).
+Definition main:=(@close_bound,@close_start,@queue_start,@queue_selected,@queue_bound,@write_start,@write_finished,write_status).
