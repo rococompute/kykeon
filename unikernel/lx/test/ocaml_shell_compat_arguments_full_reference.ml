@@ -281,7 +281,7 @@ let scope_native : Shell_scope.intrinsics = {
     Some{Shell_scope.assignment_name=key;assignment_append=append;assignment_value=value});
   native_quote=shell_quote;native_unlines=unlines;native_sort=List.sort compare;
 }
-let scope_environment_effects io out run_command : Shell_scope_adapter.environment_effects = {
+let scope_environment_effects io out run_command : Ocaml_scope_adapter_reference.environment_effects = {
   native=scope_native;canonical=scope_canonical;
   environment=(fun()->io.state.State.state_env);locals_empty=(fun()->io.state.State.state_locals=[]);
   assign=(assign_builtin io);set_arguments=(fun args->io.state<-State.set_arguments io.state args);
@@ -289,12 +289,12 @@ let scope_environment_effects io out run_command : Shell_scope_adapter.environme
   stdout=(fun text->out.o text);stderr=(fun text->out.e text);command=run_command;
 }
 
-let scope_path_effects io : Vfs.node Shell_scope_adapter.path_effects = {
+let scope_path_effects io : Vfs.node Ocaml_scope_adapter_reference.path_effects = {
   path_native=scope_native;path_canonical=scope_canonical;
   path_environment=(fun()->io.state.State.state_env);cwd=(fun()->io.state.State.state_cwd);
   lookup=(fun cwd path->Vfs.lookup ~cwd path);
 }
-let scope_source_effects io out run_source : Vfs.node Shell_scope_adapter.source_effects = {
+let scope_source_effects io out run_source : Vfs.node Ocaml_scope_adapter_reference.source_effects = {
   paths=scope_path_effects io;read=(read_path io);positions=(fun()->io.state.State.state_pos);
   put_positions=(fun values->io.state<-State.with_pos io.state values);script=run_source;
   returned=(function Return status->Some status|_->None);report=(fun text->out.e text);
@@ -465,7 +465,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = { Cmd.cwd = io.state.State.state_cwd; env = io.state.State.state_env; out = out.o; err = out.e; stdin; piped = io.piped;
                  run = (fun argv ~stdin ~out:o -> command io argv ~stdin { o; e = out.e }) } in
-  let path_lookup name = Shell_scope_adapter.path_lookup (scope_path_effects io) name
+  let path_lookup name = Ocaml_scope_adapter_reference.path_lookup (scope_path_effects io) name
   in
   match argv with
   | [] -> Lwt.return 0
@@ -484,30 +484,30 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_source ->
           let module P=Shell_scope in
           let effects=scope_source_effects io out (fun text->run_script io text ~stdin out)in
-          let run=Shell_scope_adapter.source_runner effects in
-          let initial=Shell_scope_adapter.source_prepare effects(P.source_start effects.paths.path_native effects.paths.path_canonical name args)in
+          let run=Ocaml_scope_adapter_reference.source_runner effects in
+          let initial=Ocaml_scope_adapter_reference.source_prepare effects(P.source_start effects.paths.path_native effects.paths.path_canonical name args)in
           (match initial with
           |P.Source_read(path,next)->
              let canonical=effects.paths.path_canonical and report=effects.report and read=effects.read in
              (* The old >>= prepares its right-hand callback before the read. *)
-             let callback=Shell_scope_adapter.source_callback canonical report run next in
+             let callback=Ocaml_scope_adapter_reference.source_callback canonical report run next in
              let promise=read path in
              Lwt.bind promise callback
           |P.Source_report problem->
              let canonical=effects.paths.path_canonical and report=effects.report in
              let text,status=P.source_report canonical problem in
-             Shell_scope_adapter.source_output report text status
+             Ocaml_scope_adapter_reference.source_output report text status
           |other->run other)
       | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
       | Command.Builtin_export ->
           let module P=Shell_scope in
-          let effects=Shell_scope_adapter.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
-          let initial=Shell_scope_adapter.export_prepare effects(P.export_start effects.native effects.canonical name args)in
+          let effects=Ocaml_scope_adapter_reference.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
+          let initial=Ocaml_scope_adapter_reference.export_prepare effects(P.export_start effects.native effects.canonical name args)in
           (match initial with
-          |P.Scope_output(which,text,status)->let write=match which with P.Scope_stdout->effects.stdout|P.Scope_stderr->effects.stderr in Shell_scope_adapter.output write text status
-          |other->Fun.id(Shell_scope_adapter.run_scoped effects other))
+          |P.Scope_output(which,text,status)->let write=match which with P.Scope_stdout->effects.stdout|P.Scope_stderr->effects.stderr in Ocaml_scope_adapter_reference.output write text status
+          |other->Fun.id(Ocaml_scope_adapter_reference.run_scoped effects other))
       | Command.Builtin_set ->
-          Fun.id(Shell_scope_adapter.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args)
+          Fun.id(Ocaml_scope_adapter_reference.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args)
       | Command.Builtin_shift ->
           let state, result = State.shift_positions int_of_string_opt Fun.id io.state args in
           io.state <- state; Lwt.return result
@@ -572,14 +572,14 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
       | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
       | Command.Builtin_cd ->
-          let effects : Vfs.node Shell_scope_adapter.cd_effects = {
+          let effects : Vfs.node Ocaml_scope_adapter_reference.cd_effects = {
             cd_canonical=scope_canonical;cd_environment=(fun()->io.state.State.state_env);
             cd_cwd=(fun()->io.state.State.state_cwd);resolve=(fun cwd path->Vfs.resolve ~cwd path);
             directory=(fun node->match node.Vfs.kind with Dir _->true|_->false);
             missing=(function Vfs.Err _->true|_->false);set_variable=(set_var io);
             put_cwd=(fun path->io.state<-State.with_cwd io.state path);
             cd_stdout=(fun text->out.o text);cd_stderr=(fun text->out.e text);
-          }in let initial=Shell_scope_adapter.cd_prepare effects(Shell_scope.cd_start effects.cd_canonical args)in
+          }in let initial=Ocaml_scope_adapter_reference.cd_prepare effects(Shell_scope.cd_start effects.cd_canonical args)in
           (match initial with
           |Shell_scope.Cd_report plan->
              (* Formatting still belongs to this command frame; terminal
@@ -587,8 +587,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
              let canonical=effects.cd_canonical and stdout=effects.cd_stdout and stderr=effects.cd_stderr in
              let{Shell_scope.cd_stream;cd_text;cd_status}=Shell_scope.cd_report canonical plan in
              let write=match cd_stream with Shell_scope.Scope_stdout->stdout|Shell_scope.Scope_stderr->stderr in
-             Shell_scope_adapter.output write cd_text cd_status
-          |other->Fun.id(Shell_scope_adapter.cd_resume effects other))
+             Ocaml_scope_adapter_reference.output write cd_text cd_status
+          |other->Fun.id(Ocaml_scope_adapter_reference.cd_resume effects other))
       | Command.Builtin_tee ->
           Shell_path_io_adapter.tee path_io_native io out args stdin
       | Command.Builtin_ls ->
@@ -681,16 +681,16 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_env ->
           let module P=Shell_scope in
           let effects=scope_environment_effects io out (fun args->command io args ~stdin out)in
-          let initial=Shell_scope_adapter.environment_prepare effects(P.environment_start args)in
-          (match initial with P.Scope_environment_display _->Fun.id(Shell_scope_adapter.run_environment effects initial)
-          |other->Shell_scope_adapter.run_environment effects other)
+          let initial=Ocaml_scope_adapter_reference.environment_prepare effects(P.environment_start args)in
+          (match initial with P.Scope_environment_display _->Fun.id(Ocaml_scope_adapter_reference.run_environment effects initial)
+          |other->Ocaml_scope_adapter_reference.run_environment effects other)
       | Command.Builtin_printenv ->
           let module P=Shell_scope in
-          let effects=Shell_scope_adapter.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
+          let effects=Ocaml_scope_adapter_reference.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
           let initial=P.printenv_start effects.native args in
           (match initial with
-          |P.Scope_print_fold _->Shell_scope_adapter.run_scoped effects initial
-          |other->Fun.id(Shell_scope_adapter.run_scoped effects other))
+          |P.Scope_print_fold _->Ocaml_scope_adapter_reference.run_scoped effects initial
+          |other->Fun.id(Ocaml_scope_adapter_reference.run_scoped effects other))
       | (Command.Builtin_uname | Command.Builtin_whoami | Command.Builtin_hostname | Command.Builtin_nproc | Command.Builtin_id) as compatibility ->
           let operation = match compatibility with Command.Builtin_uname -> Shell_clock.Uname | Command.Builtin_whoami -> Shell_clock.Whoami | Command.Builtin_hostname -> Shell_clock.Hostname | Command.Builtin_nproc -> Shell_clock.Nproc | _ -> Shell_clock.Id in
           Shell_clock_adapter.compatibility (fun text -> out.o text) (clock_texts ()) operation args

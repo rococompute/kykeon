@@ -300,7 +300,7 @@ let scope_environment_effects io out run_command : Shell_scope_adapter.environme
   stdout=(fun text->out.o text);stderr=(fun text->out.e text);command=run_command;
 }
 
-let scope_path_effects io : Vfs.node Shell_scope_adapter.path_effects = {
+let scope_path_effects io : Vfs.node Shell_scope.path_effects = {
   path_native=scope_native;path_canonical=scope_canonical;
   path_environment=(fun()->io.state.State.state_env);cwd=(fun()->io.state.State.state_cwd);
   lookup=(fun cwd path->Vfs.lookup ~cwd path);
@@ -487,7 +487,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = Shell_command_envelope_adapter.context command_context_native
     (fun io argv stdin out->command io argv ~stdin out)io stdin out in
-  let path_lookup name = Shell_scope_adapter.path_lookup (scope_path_effects io) name
+  let path_lookup name = Shell_scope.path_lookup (scope_path_effects io) name
   in
   match Shell_command_envelope_adapter.enter command_name_native io argv with
   | Shell_command_envelope.Empty -> Lwt.return 0

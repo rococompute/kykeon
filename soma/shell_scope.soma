@@ -3,6 +3,7 @@
     choices live here. There is no new argument/environment/traversal bound. *)
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+From Soma Require Native.
 Import ListNotations.
 Local Open Scope string_scope.
 Definition reverse {A}(values:list A):=fold_left(fun before value=>value::before)values[].
@@ -195,5 +196,29 @@ Definition cd_enter {N} canonical (back:bool) path:cd_action N:=Cd_cwd(fun old=>
 Definition cd_after_resolve {N} canonical back target(result:cd_resolution N):cd_action N:=match result with
  |Cd_noent=>Cd_report(Cd_missing target)
  |Cd_resolved node path=>Cd_directory node(fun directory=>if directory then cd_enter canonical back path else Cd_report(Cd_not_directory target))end.
+(** The synchronous PATH executor is Source, with native execution generated
+    at the library entry. Project fields before building the loop so the
+    initial string intrinsics are not retained by later native callbacks. *)
+Record path_effects(N:Type):=Path_effects{
+ path_native:intrinsics;path_canonical:canonical;
+ path_environment:unit->list(string*string);cwd:unit->string;
+ lookup:string->string->option N
+}.
+Arguments Path_effects {N} _ _ _ _ _.
+Definition path_execute_step{N} canonical environment cwd lookup(current:path_action N)
+ :Native.program(Native.progress(path_action N)(option string)):=match current with
+ |Path_environment next=>Native.Invoke environment(fun values=>Native.Return(Native.Continue(next values)))
+ |Path_cwd next=>Native.Invoke cwd(fun value=>Native.Return(Native.Continue(next value)))
+ |Path_lookup directory candidate next=>Native.Invoke(fun _=>lookup directory candidate)
+   (fun value=>Native.Return(Native.Continue(next value)))
+ |Path_done result=>Native.Return(Native.Finish result)
+ |other=>Native.Return(Native.Continue(path_step canonical other))
+ end.
+Definition path_program{N}(effects:path_effects N)name:Native.program(option string):=
+ let '(Path_effects native canonical environment cwd lookup):=effects in
+ Native.Loop (path_execute_step canonical environment cwd lookup)(path_start native canonical name).
+Definition path_lookup{N}(effects:path_effects N)name:Native.entry(option string):=
+ Native.Export(path_program effects name).
 Definition main:=(export_start,set_start,printenv_start,print_entry,environment_start,step,environment_cleanup,remove_first,without_keys,environment_text,
+ @path_program,@path_lookup,
  @path_start,@path_step,@source_start,source_cleanup,@source_catch,source_report,@cd_start,@cd_after_resolve,cd_report).

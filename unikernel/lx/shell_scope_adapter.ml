@@ -80,18 +80,7 @@ let printenv effects arguments=printenv_scoped(scoped_effects effects)arguments
 let environment effects arguments=run_environment effects(P.environment_start arguments)
 
 
-type 'node path_effects={path_native:P.intrinsics;path_canonical:P.canonical;
- path_environment:unit->(string*string)list;cwd:unit->string;lookup:string->string->'node option}
-let path_lookup effects name=
- let {path_native;path_canonical;path_environment;cwd;lookup}=effects in
- let rec run=function
- |P.Path_environment next->run(next(path_environment()))
- |P.Path_cwd next->run(next(cwd()))
- |P.Path_lookup(cwd,path,next)->run(next(lookup cwd path))
- |P.Path_done result->result
- |action->run(P.path_step path_canonical action)
- in run(P.path_start path_native path_canonical name)
-type 'node source_effects={paths:'node path_effects;read:string->(string,string)result Lwt.t;
+type 'node source_effects={paths:'node P.path_effects;read:string->(string,string)result Lwt.t;
  positions:unit->string list;put_positions:string list->unit;script:string->int Lwt.t;
  returned:exn->int option;report:string->unit Lwt.t}
 let source_output report text status=Lwt.map(fun()->status)(report text)
@@ -114,7 +103,7 @@ let source_runner effects=
  let catch error=match P.source_catch(returned error)error with
  |P.Source_return status->Lwt.return status|P.Source_rethrow error->Lwt.fail error in
  let rec run=function
- |P.Source_path(name,next)->run(next(path_lookup paths name))
+ |P.Source_path(name,next)->run(next(P.path_lookup paths name))
  |P.Source_local(path,next)->run(next(paths.lookup(paths.cwd())path))
  |P.Source_read(path,next)->
     let callback=source_callback canonical report run next in
@@ -130,7 +119,7 @@ let source effects name arguments=
 (* Source chooses the path/read/report action; only the synchronous path
    primitives run before the public command read/bind handoff. *)
 let rec source_prepare effects current=match current with
- |P.Source_path(name,next)->source_prepare effects(next(path_lookup effects.paths name))
+ |P.Source_path(name,next)->source_prepare effects(next(P.path_lookup effects.paths name))
  |P.Source_local(path,next)->source_prepare effects(next(effects.paths.lookup(effects.paths.cwd())path))
  |other->other
 

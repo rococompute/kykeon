@@ -1290,6 +1290,12 @@ soma-shell dist/agent.hvt test: soma-shell-catalog
 
 .PHONY: soma-shell-catalog
 
+# Shared library execution support is generated with the Source scope module.
+lx/soma_effect.ml lx/soma_handles.ml: lx/shell_scope.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_scope
+
+dist/agent.hvt test: lx/soma_effect.ml lx/soma_handles.ml
+
 lx/shell_compat_arguments.ml: ../soma/shell_compat_arguments.soma ../soma/shell_compat_arguments.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_compat_arguments
 

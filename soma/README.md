@@ -1474,6 +1474,18 @@ numbered output plus yes's existing 1,000-line output policy (14 contracts,
 2,871 base comparisons per backend). Native formatting and collectors retain
 distinct append allocations and the original literal occurrence sites.
 
+The PATH effect record and executor now also live in `shell_scope.soma`
+(33 total scope contracts). They use `Soma.Native` library entries, preserving
+synchronous return/throw behavior and returning the original candidate string.
+The handwritten PATH interpreter has been removed from the production adapter.
+This requires Soma's native-library support (`f5ade128d9`, on its default
+branch). The normal generator and Make rules emit `soma_effect.ml` and
+`soma_handles.ml` as compiler products and include their hashes in the proof
+receipt. These files are generated shared runtime support, not project-owned
+handwritten adapters. The previous executor remains only as a frozen test
+reference. Native and bytecode scope/phase/render/compatibility checks cover
+live cwd and environment reads, exceptions, aliases and resource lifetimes.
+
 `vfs_creation.soma` owns inode increment, store-before-construction order and
 node defaults (6 contracts, 40,960 base comparisons per backend). Storage
 returns the original counter handle: the native constructor dereferences it

@@ -250,6 +250,10 @@ MODULES = {
         'terminal_environment_display_is_data_only',
         'empty_path_scan_fails',
         'completed_path_stable',
+        'path_executor_returns_original_result',
+        'path_executor_reads_live_environment',
+        'path_executor_reads_live_cwd',
+        'path_executor_forwards_native_lookup',
         'empty_source_arguments_report_missing',
         'sourcing_without_position_arguments_skips_restore',
         'sourcing_with_position_arguments_restores_snapshot',
@@ -2417,6 +2421,11 @@ def generate(destination, module="allocator"):
             product + ".mli": banner + (native / "prog.mli").read_bytes(),
             product + ".ml": banner + (native / "prog.ml").read_bytes(),
         }
+        # Shared execution code is compiler output, never a handwritten
+        # project adapter. Bind it to the same checked product receipt.
+        for support in ("soma_effect.ml", "soma_handles.ml"):
+            if (native / support).is_file():
+                products[support] = (native / support).read_bytes()
         for name, data in products.items():
             replace_if_changed(destination / name, data)
         manifest = {

@@ -414,6 +414,23 @@ apply_patch <<'SOMA_PATCH_DELETE' >> /tmp/soma-patch-output
 *** End Patch
 SOMA_PATCH_DELETE
 test ! -e /tmp/soma-patch-moved
+# Exercise the Source-native PATH executor through actual guest consumers.
+saved_path=$PATH
+saved_cwd=$PWD
+mkdir -p /tmp/soma-path-first /tmp/soma-path-second
+printf 'return 17\n' > /tmp/soma-path-second/scope-probe
+PATH=/tmp/soma-path-first:/tmp/soma-path-second
+test "$(command -v scope-probe)" = /tmp/soma-path-second/scope-probe
+set +e
+source scope-probe
+scope_status=$?
+set -e
+test "$scope_status" -eq 17
+cd /tmp/soma-path-second
+PATH=:/tmp/soma-path-first
+test "$(command -v scope-probe)" = ./scope-probe
+cd "$saved_cwd"
+PATH=$saved_path
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"
