@@ -18,6 +18,7 @@ module CS = Textutil_checksum_adapter
 module DC = Textutil_diff_command_adapter
 module SC = Textutil_sort_command_adapter
 module ST = Textutil_stream_command_adapter
+module TC = Textutil_transform_command_adapter
 
 (* inputs: operands or stdin; "-" is stdin *)
 let read_inputs = SC.read_inputs
@@ -83,20 +84,7 @@ let uniq ctx args =
   match getopt ~numeric:"f" [ ([ "c"; "count" ], No); ([ "d"; "repeated" ], No); ([ "D"; "all-repeated" ], Opt); ([ "u"; "unique" ], No); ([ "i"; "ignore-case" ], No);
                               ([ "f"; "skip-fields" ], Req); ([ "s"; "skip-chars" ], Req); ([ "w"; "check-chars" ], Req); ([ "z"; "zero-terminated" ], No); ([ "group" ], Opt) ] args with
   | Error e -> usage ctx "uniq" e 1
-  | Ok (opts, operands) -> (
-      let input, output = match operands with [] -> ("-", None) | [ i ] -> (i, None) | i :: o :: _ -> (i, Some o) in
-      read_path ctx input >>= function
-      | Error e -> usage ctx "uniq" (input ^ ": " ^ e) 1
-      | Ok s ->
-          let sep = if has opts "z" then '\000' else '\n' in
-          let ls = fst (split_keep_last sep s) in
-          let skipf = int_value opts "f" ~default:0 and skipc = int_value opts "s" ~default:0 and w = Option.bind (value opts "w") int_of_string_opt in
-          let keyed = List.map (fun line ->
-              line, A.uniq_key ~icase:(has opts "i") ~skip_fields:skipf ~skip_chars:skipc ~width:w line) ls in
-          let text = P.uniq_text A.native (has opts "c") (has opts "d") (has opts "D") (has opts "u") sep keyed in
-          match output with
-          | Some f -> write_path ctx f text >|= fun _ -> 0
-          | None -> ctx.out text >|= fun () -> 0)
+  | Ok (opts, operands) -> TC.run ctx Textutil_transform_command.Uniq opts operands
 
 (* ---------- cut ---------- *)
 
@@ -107,20 +95,7 @@ let cut ctx args =
   match getopt [ ([ "b"; "bytes" ], Req); ([ "c"; "characters" ], Req); ([ "f"; "fields" ], Req); ([ "d"; "delimiter" ], Req); ([ "s"; "only-delimited" ], No);
                  ([ "complement" ], No); ([ "output-delimiter" ], Req); ([ "n" ], No); ([ "z"; "zero-terminated" ], No) ] args with
   | Error e -> usage ctx "cut" e 1
-  | Ok (opts, files) -> (
-      let spec = match (value opts "f", value opts "c", value opts "b") with Some f, _, _ -> Some (`F, f) | None, Some c, _ -> Some (`C, c) | None, None, Some b -> Some (`C, b) | _ -> None in
-      match spec with
-      | None -> usage ctx "cut" "you must specify a list of bytes, characters, or fields" 1
-      | Some (mode, list) -> (
-          match A.parse_list list with
-          | Error e -> usage ctx "cut" e 1
-          | Ok ranges ->
-              let delim = match value opts "d" with Some d when d <> "" -> d.[0] | _ -> '\t' in
-              let odelim = Option.value (value opts "output-delimiter") ~default:(String.make 1 delim) in
-              let sep = if has opts "z" then '\000' else '\n' in
-              read_inputs ctx "cut" files (fun _ s ->
-                  let out = P.cut_text A.native (mode = `F) (has opts "s") (has opts "complement") ranges delim odelim sep s in
-                  ctx.out out >|= fun () -> 0)))
+  | Ok (opts, files) -> TC.run ctx Textutil_transform_command.Cut opts files
 
 (* ---------- tr ---------- *)
 
@@ -129,16 +104,7 @@ let tr_set = P.tr_set
 let tr ctx args =
   match getopt [ ([ "d"; "delete" ], No); ([ "s"; "squeeze-repeats" ], No); ([ "c"; "C"; "complement" ], No); ([ "t"; "truncate-set1" ], No) ] args with
   | Error e -> usage ctx "tr" e 1
-  | Ok (opts, sets) -> (
-      let s1, s2 = match sets with [ a ] -> (tr_set a, None) | [ a; b ] -> (tr_set a, Some (tr_set b)) | _ -> ([], None) in
-      if sets = [] || List.length sets > 2 then usage ctx "tr" "missing operand" 1
-      else
-        ctx.stdin () >>= fun input ->
-        let delete = has opts "d" and squeeze = has opts "s" in
-        match (delete, s2) with
-        | false, None when not squeeze -> usage ctx "tr" ("missing operand after '" ^ List.hd sets ^ "'") 1
-        | _ ->
-            ctx.out (P.tr_text delete squeeze (has opts "c") (has opts "t") s1 s2 input) >|= fun () -> 0)
+  | Ok (opts, sets) -> TC.run ctx Textutil_transform_command.Tr opts sets
 
 (* ---------- seq ---------- *)
 
@@ -158,24 +124,12 @@ let rev ctx files =
 let paste ctx args =
   match getopt [ ([ "d"; "delimiters" ], Req); ([ "s"; "serial" ], No); ([ "z"; "zero-terminated" ], No) ] args with
   | Error e -> usage ctx "paste" e 1
-  | Ok (opts, files) ->
-      let delims = match value opts "d" with Some d -> (match Stubs.unescape (String.concat "\000" (String.split_on_char '\000' (if d = "\\0" then "" else d))) with "" -> [ "" ] | u -> List.map (String.make 1) (List.of_seq (String.to_seq u))) | None -> [ "\t" ] in
-      let files = if files = [] then [ "-" ] else files in
-      Lwt_list.map_s (fun f -> read_path ctx f >|= function Ok s -> fst (split_keep_last '\n' s) | Error _ -> []) files >>= fun cols ->
-      ctx.out (P.paste_text (has opts "s") delims cols) >|= fun () -> 0
+  | Ok (opts, files) -> TC.run ctx Textutil_transform_command.Paste opts files
 
 let comm ctx args =
   match getopt [ ([ "1" ], No); ([ "2" ], No); ([ "3" ], No); ([ "output-delimiter" ], Req); ([ "check-order" ], No); ([ "nocheck-order" ], No); ([ "total" ], No) ] args with
   | Error e -> usage ctx "comm" e 1
-  | Ok (opts, [ a; b ]) -> (
-      read_path ctx a >>= fun ra -> read_path ctx b >>= fun rb ->
-      match (ra, rb) with
-      | Ok sa, Ok sb ->
-          let d = Option.value (value opts "output-delimiter") ~default:"\t" in
-          ctx.out (P.comm_text A.comparison (has opts "1") (has opts "2") (has opts "3") d sa sb) >|= fun () -> 0
-      | Error e, _ -> usage ctx "comm" (a ^ ": " ^ e) 1
-      | _, Error e -> usage ctx "comm" (b ^ ": " ^ e) 1)
-  | Ok _ -> usage ctx "comm" "missing operand" 1
+  | Ok (opts, operands) -> TC.run ctx Textutil_transform_command.Comm opts operands
 
 (* ---------- diff ---------- *)
 
@@ -211,23 +165,7 @@ let diff ctx args =
 let cmp ctx args =
   match getopt [ ([ "s"; "quiet"; "silent" ], No); ([ "l"; "verbose" ], No); ([ "b"; "print-bytes" ], No); ([ "n"; "bytes" ], Req); ([ "i"; "ignore-initial" ], Req) ] args with
   | Error e -> usage ctx "cmp" e 2
-  | Ok (opts, [ a; b ]) -> (
-      read_path ctx a >>= fun ra -> read_path ctx b >>= fun rb ->
-      match (ra, rb) with
-      | Ok x, Ok y ->
-          let n = min (String.length x) (String.length y) in
-          (match P.cmp_difference A.native x y with
-          | Some (i, line) -> if has opts "s" then Lwt.return 1 else ctx.out (Printf.sprintf "%s %s differ: byte %d, line %d\n" a b (i + 1) line) >|= fun () -> 1
-          | None ->
-              if String.length x = String.length y then Lwt.return 0
-              else
-                let short = if String.length x < String.length y then a else b in
-                let lines = String.fold_left (fun acc c -> if c = '\n' then acc + 1 else acc) 0 (String.sub x 0 n) in
-                if has opts "s" then Lwt.return 1 else ctx.err (Printf.sprintf "cmp: EOF on %s after byte %d, line %d\n" short n (lines + if n > 0 && x.[n - 1] <> '\n' then 1 else 0)) >|= fun () -> 1)
-      | Error e, _ -> usage ctx "cmp" (a ^ ": " ^ e) 2
-      | _, Error e -> usage ctx "cmp" (b ^ ": " ^ e) 2)
-  | Ok (_, [ a ]) -> usage ctx "cmp" ("missing operand after '" ^ a ^ "'") 2
-  | Ok _ -> usage ctx "cmp" "missing operand" 2
+  | Ok (opts, operands) -> TC.run ctx Textutil_transform_command.Cmp opts operands
 
 (* ---------- mktemp ---------- *)
 

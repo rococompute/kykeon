@@ -1,0 +1,124 @@
+(** Remaining transform command control. Checked byte algorithms are explicit
+    primitives; Source owns operand/option choices and I/O phase transitions. *)
+Import shell_words shell_scan shell_glob textutil_core.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero:=textutil_core.zero.
+Definition one:=textutil_core.one.
+Definition two:=2%uint63.
+Definition add:=PrimInt63.add.
+Definition eq:=PrimInt63.eqb.
+Definition lt:=PrimInt63.ltsb.
+Definition newline:=singleton(ascii_of_nat 10).
+Definition has(options:list(string*option string))key:=existsb(fun pair=>String.eqb(fst pair)key)options.
+Definition value(options:list(string*option string))key:=fold_left(fun found pair=>if String.eqb(fst pair)key then snd pair else found)options None.
+Definition separator options:=if has options "z"then ascii_of_nat 0 else ascii_of_nat 10.
+Definition default_value options key fallback:=match value options key with Some text=>text|None=>fallback end.
+Record byte_cursor:={cursor_size:nat;cursor_code:nat->nat}.
+Fixpoint newline_cursor lookup position remaining count:=match remaining with
+|0=>count|S remaining=>newline_cursor lookup(S position)remaining
+ (if Nat.eqb(lookup position)10 then add count one else count)end.
+Definition count_newlines cursor:=newline_cursor(cursor_code cursor)0(cursor_size cursor)zero.
+Record intrinsics:={
+ parse_integer:string->option PrimInt63.int;trim:string->string;
+ split_lines:ascii->string->list string*bool;
+ uniq_key:bool->PrimInt63.int->PrimInt63.int->option PrimInt63.int->string->string;
+ uniq_render:bool->bool->bool->bool->ascii->list(string*string)->string;
+ parse_ranges:string->list(PrimInt63.int*PrimInt63.int)+string;
+ cut_render:bool->bool->bool->list(PrimInt63.int*PrimInt63.int)->ascii->string->ascii->string->string;
+ expand_set:string->list ascii;
+ tr_render:bool->bool->bool->bool->list ascii->option(list ascii)->string->string;
+ split_char:ascii->string->list string;unescape:string->string;delimiter_bytes:string->list string;
+ paste_render:bool->list string->list(list string)->string;
+ comm_render:bool->bool->bool->string->string->string->string;
+ difference:string->string->option(PrimInt63.int*PrimInt63.int);
+ native_length:string->PrimInt63.int;native_substring:string->PrimInt63.int->PrimInt63.int->string;
+ native_code:string->PrimInt63.int->PrimInt63.int;make_cursor:string->byte_cursor;
+ difference_report:string->string->PrimInt63.int->PrimInt63.int->string;
+ eof_report:string->PrimInt63.int->PrimInt63.int->string
+}.
+Definition integer_value native options key fallback:=match value options key with
+|None=>fallback|Some text=>match parse_integer native(trim native text)with Some n=>n|None=>fallback end end.
+Inductive command:=Uniq|Cut|Tr|Paste|Comm|Cmp.
+Record cut_config:={cut_fields:bool;cut_suppress:bool;cut_complement:bool;
+ cut_ranges:list(PrimInt63.int*PrimInt63.int);cut_delimiter:ascii;cut_output_delimiter:string;cut_separator:ascii}.
+Inductive action:=
+|Done(status:PrimInt63.int)
+|Out(text:string)(status:PrimInt63.int)
+|Error(text:string)(status:PrimInt63.int)
+|Read(path:string)(next:string+string->action)
+|Stdin(next:string->action)
+|Write(path text:string)(status:PrimInt63.int)
+|Inputs(config:cut_config)(files:list string)
+|Read_columns(files:list string)(next:list(list string)->action)
+|Start(which:command)(options:list(string*option string))(operands:list string)
+|Uniq_read(options:list(string*option string))(input:string)(output:option string)(result:string+string)
+|Cmp_compare(options:list(string*option string))(left_file right_file x y:string).
+Definition usage name text status:=Error(name++": "++text++newline)status.
+Definition uniq_operands operands:=match operands with []=>("-",None)|[input]=>(input,None)|input::output::_=>(input,Some output)end.
+Definition cut_spec options:=match value options "f"with Some text=>Some(true,text)|None=>
+ match value options "c"with Some text=>Some(false,text)|None=>
+ match value options "b"with Some text=>Some(false,text)|None=>None end end end.
+Definition cut_input native config text:=cut_render native(cut_fields config)(cut_suppress config)(cut_complement config)
+ (cut_ranges config)(cut_delimiter config)(cut_output_delimiter config)(cut_separator config)text.
+Definition cut_action native config text:=Out(cut_input native config text)zero.
+Definition paste_column native(result:string+string):=match result with inl text=>fst(split_lines native(ascii_of_nat 10)text)|inr _=>[]end.
+Definition paste_delimiters native options:=match value options "d"with
+|None=>[singleton(ascii_of_nat 9)]
+|Some text=>let normalized:=String.concat(singleton(ascii_of_nat 0))
+ (split_char native(ascii_of_nat 0)(if String.eqb text(bytes[92;48])then ""else text))in
+ let escaped:=unescape native normalized in if String.eqb escaped ""then[""]else delimiter_bytes native escaped end.
+Definition two_inputs name operands compare_:=match operands with
+|[left_file;right_file]=>Read left_file(fun first=>Read right_file(fun second=>match first,second with
+ |inl x,inl y=>compare_ left_file right_file x y
+ |inr error,_=>usage name(left_file++": "++error)(if String.eqb name "cmp"then two else one)
+ |_,inr error=>usage name(right_file++": "++error)(if String.eqb name "cmp"then two else one)end))
+|[left_file]=>if String.eqb name "cmp"then usage name("missing operand after '"++left_file++"'")two else usage name "missing operand"one
+|_=>usage name "missing operand"(if String.eqb name "cmp"then two else one)end.
+Definition uniq_output output text:=match output with Some file=>Write file text zero|None=>Out text zero end.
+Definition step native action:=match action with
+|Start Uniq options operands=>let '(input,output):=uniq_operands operands in Read input(fun result=>Uniq_read options input output result)
+|Uniq_read options input output result=>match result with
+ |inr error=>usage "uniq"(input++": "++error)one
+ |inl text=>let sep:=separator options in let lines:=fst(split_lines native sep text)in
+  let fields:=integer_value native options "f"zero in let chars:=integer_value native options "s"zero in
+  let width:=match value options "w"with Some text=>parse_integer native text|None=>None end in
+  let keyed:=map_tail(fun line=>(line,uniq_key native(has options "i")fields chars width line))lines in
+  let text:=uniq_render native(has options "c")(has options "d")(has options "D")(has options "u")sep keyed in
+  uniq_output output text end
+|Start Cut options files=>match cut_spec options with
+ |None=>usage "cut" "you must specify a list of bytes, characters, or fields"one
+ |Some(fields,text)=>match parse_ranges native text with
+  |inr error=>usage "cut"error one
+  |inl ranges=>let delimiter:=match value options "d"with Some text=>match String.get 0 text with Some c=>c|None=>ascii_of_nat 9 end|None=>ascii_of_nat 9 end in
+   Inputs {|cut_fields:=fields;cut_suppress:=has options "s";cut_complement:=has options "complement";cut_ranges:=ranges;
+    cut_delimiter:=delimiter;cut_output_delimiter:=default_value options "output-delimiter"(singleton delimiter);cut_separator:=separator options|}files end end
+|Start Tr options sets=>
+ let run first second original:=Stdin(fun text=>let delete:=has options "d"in let squeeze:=has options "s"in
+  match delete,second with false,None=>if squeeze then Out(tr_render native delete squeeze(has options "c")(has options "t")first second text)zero
+   else usage "tr"("missing operand after '"++original++"'")one
+  |_,_=>Out(tr_render native delete squeeze(has options "c")(has options "t")first second text)zero end)in
+ match sets with
+ |[first]=>let expanded:=expand_set native first in run expanded None first
+ |[first;second]=>let right_file:=expand_set native second in let left_file:=expand_set native first in run left_file(Some right_file)first
+ |_=>usage "tr" "missing operand"one end
+|Start Paste options files=>let delimiters:=paste_delimiters native options in
+ Read_columns(match files with []=>["-"]|_=>files end)(fun columns=>Out(paste_render native(has options "s")delimiters columns)zero)
+|Start Comm options operands=>two_inputs "comm"operands(fun _ _ x y=>
+ Out(comm_render native(has options "1")(has options "2")(has options "3")(default_value options "output-delimiter"(singleton(ascii_of_nat 9)))x y)zero)
+|Start Cmp options operands=>two_inputs "cmp"operands(fun left_file right_file x y=>Cmp_compare options left_file right_file x y)
+|Cmp_compare options left_file right_file x y=>let n:=wmin(native_length native x)(native_length native y)in
+ match difference native x y with
+ |Some(index,line)=>if has options "s"then Done one else Out(difference_report native left_file right_file(add index one)line)one
+ |None=>if eq(native_length native x)(native_length native y)then Done zero else
+  let short:=if lt(native_length native x)(native_length native y)then left_file else right_file in
+  let lines:=count_newlines(make_cursor native(native_substring native x zero n))in
+  if has options "s"then Done one else
+   let lines:=add lines(if lt zero n && negb(eq(native_code native x(PrimInt63.sub n one))10%uint63)then one else zero)in
+   Error(eof_report native short n lines)one end
+|_=>action end.
+Definition start which options operands:=Start which options operands.
+Definition main:=(start,step,paste_column,cut_action,count_newlines).

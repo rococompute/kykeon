@@ -1,0 +1,79 @@
+Theorem default_uniq_input_is_stdin : uniq_operands []=("-",None).
+Proof. reflexivity. Qed.
+Theorem uniq_ignores_extra_operands : forall input output rest, uniq_operands(input::output::rest)=(input,Some output).
+Proof. reflexivity. Qed.
+Theorem uniq_reads_before_transform : forall native options operands,
+ step native(Start Uniq options operands)=let '(input,output):=uniq_operands operands in Read input(fun result=>Uniq_read options input output result).
+Proof. reflexivity. Qed.
+Theorem uniq_read_error_precedes_options : forall native options input output error,
+ step native(Uniq_read options input output(inr error))=usage "uniq"(input++": "++error)one.
+Proof. reflexivity. Qed.
+Theorem cut_fields_have_precedence : forall options text,
+ value options "f"=Some text -> cut_spec options=Some(true,text).
+Proof. intros. unfold cut_spec. now rewrite H. Qed.
+Theorem missing_cut_selection_precedes_reads : forall native options files,
+ cut_spec options=None -> step native(Start Cut options files)=usage "cut" "you must specify a list of bytes, characters, or fields"one.
+Proof. intros. cbn [step]. now rewrite H. Qed.
+Theorem too_many_tr_sets_precede_stdin : forall native options first second third rest,
+ step native(Start Tr options(first::second::third::rest))=usage "tr" "missing operand"one.
+Proof. reflexivity. Qed.
+Theorem empty_tr_sets_precede_stdin : forall native options,
+ step native(Start Tr options [])=usage "tr" "missing operand"one.
+Proof. reflexivity. Qed.
+Theorem paste_read_errors_become_empty_columns : forall native error, paste_column native(inr error)=[].
+Proof. reflexivity. Qed.
+Theorem cmp_reads_both_before_error_decision : forall native options left_file right_file,
+ step native(Start Cmp options[left_file;right_file])=Read left_file(fun first=>Read right_file(fun second=>match first,second with
+ |inl x,inl y=>Cmp_compare options left_file right_file x y
+ |inr error,_=>usage "cmp"(left_file++": "++error)two
+ |_,inr error=>usage "cmp"(right_file++": "++error)two end)).
+Proof. reflexivity. Qed.
+Theorem cmp_single_operand_names_missing_input : forall native options input,
+ step native(Start Cmp options[input])=usage "cmp"("missing operand after '"++input++"'")two.
+Proof. reflexivity. Qed.
+Theorem completed_command_stable : forall native status, step native(Done status)=Done status.
+Proof. reflexivity. Qed.
+Theorem newline_cursor_matches_fold : forall remaining lookup position count,
+ newline_cursor lookup position remaining count = fold_left(fun count position=>if Nat.eqb(lookup position)10 then add count one else count)(seq position remaining)count.
+Proof. induction remaining; intros; cbn [newline_cursor seq fold_left]; [reflexivity|apply IHremaining]. Qed.
+Theorem newline_cursor_reads_only_prefix : forall position remaining size index,
+ position+remaining<=size -> In index(seq position remaining)->index<size.
+Proof. intros. apply in_seq in H0. lia. Qed.
+Theorem empty_newline_cursor_keeps_count : forall lookup position count, newline_cursor lookup position 0 count=count.
+Proof. reflexivity. Qed.
+Theorem comm_reads_both_before_error_decision : forall native options left_file right_file,
+ step native(Start Comm options[left_file;right_file])=Read left_file(fun first=>Read right_file(fun second=>match first,second with
+ |inl x,inl y=>Out(comm_render native(has options "1")(has options "2")(has options "3")(default_value options "output-delimiter"(singleton(ascii_of_nat 9)))x y)zero
+ |inr error,_=>usage "comm"(left_file++": "++error)one
+ |_,inr error=>usage "comm"(right_file++": "++error)one end)).
+Proof. reflexivity. Qed.
+Theorem paste_reads_all_before_rendering : forall native options files,
+ step native(Start Paste options files)=let delimiters:=paste_delimiters native options in
+ Read_columns(match files with []=>["-"]|_=>files end)(fun columns=>Out(paste_render native(has options "s")delimiters columns)zero).
+Proof. reflexivity. Qed.
+Theorem tr_single_set_rejection_follows_stdin : forall native options original,
+ has options "d"=false -> has options "s"=false ->
+ step native(Start Tr options[original])=Stdin(fun _=>usage "tr"("missing operand after '"++original++"'")one).
+Proof. intros. cbn [step]. now rewrite H,H0. Qed.
+Theorem quiet_cmp_difference_skips_report : forall native options left_file right_file x y index line,
+ difference native x y=Some(index,line) -> has options "s"=true ->
+ step native(Cmp_compare options left_file right_file x y)=Done one.
+Proof. intros. cbn [step]. now rewrite H,H0. Qed.
+Theorem equal_cmp_data_skips_eof_report : forall native options left_file right_file x y,
+ difference native x y=None -> eq(native_length native x)(native_length native y)=true ->
+ step native(Cmp_compare options left_file right_file x y)=Done zero.
+Proof. intros. cbn [step]. now rewrite H,H0. Qed.
+Theorem newline_count_uses_exact_cursor_length : forall cursor,
+ count_newlines cursor=fold_left(fun count position=>if Nat.eqb(cursor_code cursor position)10 then add count one else count)(seq 0(cursor_size cursor))zero.
+Proof. intros. unfold count_newlines. apply newline_cursor_matches_fold. Qed.
+Theorem integer_fields_trim_before_conversion : forall native options key text fallback,
+ value options key=Some text -> integer_value native options key fallback=match parse_integer native(trim native text)with Some n=>n|None=>fallback end.
+Proof. intros. unfold integer_value. now rewrite H. Qed.
+
+Theorem cut_success_reports_zero : forall native config text,
+ cut_action native config text=Out(cut_input native config text)zero.
+Proof. reflexivity. Qed.
+Theorem uniq_write_status_is_zero : forall file text, uniq_output(Some file)text=Write file text zero.
+Proof. reflexivity. Qed.
+Theorem uniq_stdout_status_is_zero : forall text, uniq_output None text=Out text zero.
+Proof. reflexivity. Qed.
