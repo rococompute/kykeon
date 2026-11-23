@@ -1,0 +1,143 @@
+(** Search command orchestration. Apply nodes retain Lwt_list callback scopes;
+    mapped continuations retain Lwt.map exception phases. Resolve catches are
+    restricted to the primitive lookup, never its continuation. *)
+Import shell_words search_options search_select search_walk.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition two:=2%uint63.
+Definition join_path dir name:=if String.eqb dir ""then name else if String.eqb dir "/"then "/"++name
+ else if (match String.get(String.length dir-1)dir with Some c=>byte_is 47 c|None=>false end)then dir++name else dir++"/"++name.
+Definition lines text:=let parts:=split_lines(list_ascii_of_string text)[][] in
+ match reverse parts with ""::rest=>reverse rest|_=>parts end.
+Inductive channel:=Stdout|Stderr.
+Inductive state_field:=Selected|Errors.
+Record command_intrinsics:={
+ option_native:option_list->option_intrinsics;
+ selection_native:selection_intrinsics;
+ first_character:string->ascii
+}.
+Section Actions.
+Context {N M O S:Type}.
+Record grep_context:={
+ grep_options:option_list;grep_matcher:M;grep_output_options:configured_options;
+ grep_output:O;grep_state:S;grep_is_recursive:bool;grep_should_follow:bool;
+ grep_includes:list string;grep_excludes:list string;grep_excluded_directories:list string;
+ grep_input_label:string;grep_files:list string;grep_explicit_name:bool
+}.
+Inductive result:=Result_unit|Result_status(status:PrimInt63.int)|Result_read(value:string+string)|Result_patterns(value:list(list string)+string).
+Inductive action:=
+|Command_done(value:result)
+|Command_invalid
+|Command_bind(first:action)(next:result->action)
+|Command_map(first:action)(next:result->action)
+|Command_apply(body:unit->action)
+|Command_getopt(numeric:option string)(spec:list(list string*option_argument))(args:list string)(next:((option_list*list string)+string)->action)
+|Command_emit(destination:channel)(text:string)
+|Command_read_path(path:string)
+|Command_read_string(node:N)
+|Command_stdin
+|Command_kind(node:N)(next:node_kind->action)
+|Command_resolve(path:string)(next:option(N*string)->action)
+|Command_entries(node:N)(next:list(string*N)->action)
+|Command_builtin(name:string)(next:string->action)
+|Command_build(options:matching_options)(patterns:list string)(next:M+string->action)
+|Command_options(options:configured_options)(with_name:bool)(next:O->action)
+|Command_state(selected group first errors:bool)(next:S->action)
+|Command_get(state:S)(field:state_field)(next:bool->action)
+|Command_set_error(state:S)(value:bool)(next:action)
+|Command_set_name(options:O)(value:bool)(next:action)
+|Command_search(options:O)(state:S)(matcher:M)(label:string)(explicit:bool)(text:string)
+|Command_patterns(files:list string)(acc:list(list string)+string)(next:(list(list string)+string)->action)
+|Command_grep_walk(context:grep_context)(display:string)(node:N)(top:bool)
+|Command_grep_file(context:grep_context)(label:string)(node:N)(explicit:bool)
+|Command_grep_children(context:grep_context)(display:string)(children:list(string*N))
+|Command_grep_child(context:grep_context)(display name:string)(child:N)
+|Command_grep_operands(context:grep_context)(files:list string)
+|Command_grep_operand(context:grep_context)(file:string).
+Definition unit_done:=Command_done Result_unit.
+Definition status value:=Command_done(Result_status value).
+Definition write_return destination text value:=Command_map(Command_emit destination text)(fun _=>status value).
+Definition usage message:=write_return Stderr("grep: "++message++bytes[10])two.
+Definition set_name options value next:=match value with Some value=>Command_set_name options value next|None=>next end.
+Definition search_text context label explicit result:=match result with
+|Result_read(inl text)=>Command_search(grep_output context)(grep_state context)(grep_matcher context)label explicit text
+|_=>Command_invalid end.
+Definition grep_message context message:=Command_set_error(grep_state context)true
+ (match diagnostic(has(grep_options context)"s")"grep"message with None=>unit_done|Some text=>Command_emit Stderr text end).
+Definition grep_child_native native context name:walk_intrinsics:={|
+ native_first:=first_character native;native_ignored:=fun _=>None;native_directory_ok:=fun _=>true;
+ native_file_ok:=fun _=>grep_file_ok(selection_native native)(grep_includes context)(grep_excludes context)name;
+ native_directory_excluded:=fun _=>grep_directory_excluded(selection_native native)(grep_excluded_directories context)name
+|}.
+Definition grep_finish context:=Command_get(grep_state context)Errors(fun errors=>Command_get(grep_state context)Selected(fun selected=>
+ status(grep_status selected(q_quiet(grep_output_options context))errors))).
+Definition grep_configure native opts files matcher:=
+ let recursive:=grep_recursive opts in let follow:=grep_follow opts in
+ let output:=search_options.grep_output(option_native native opts)opts in
+ Command_options output false(fun options=>Command_state false false true false(fun state=>
+ let context:={|grep_options:=opts;grep_matcher:=matcher;grep_output_options:=output;grep_output:=options;grep_state:=state;
+ grep_is_recursive:=recursive;grep_should_follow:=follow;grep_includes:=values opts "include";grep_excludes:=values opts "exclude";
+ grep_excluded_directories:=values opts "exclude-dir";grep_input_label:=grep_stdin_label opts;
+ grep_files:=default_grep_files opts files;grep_explicit_name:=grep_name_given opts|}in
+ Command_set_name options(grep_with_name opts(List.length(grep_files context)))
+  (Command_map(Command_grep_operands context(grep_files context))(fun _=>grep_finish context)))).
+Definition grep_patterns native opts operands result:=match result with
+|inr error=>usage error
+|inl from_files=>let '(patterns,files):=choose_patterns false opts(flatten_pattern_files from_files)operands in
+ if missing_patterns false opts patterns then write_return Stderr grep_missing_pattern two
+ else Command_build(grep_matching opts)patterns(fun result=>match result with
+ |inr error=>usage error|inl matcher=>grep_configure native opts files matcher end)end.
+Definition grep_start native args:=Command_getopt(Some "C")grep_spec args(fun result=>match result with
+|inr error=>write_return Stderr(grep_getopt_error error)two
+|inl(opts,operands)=>match grep_initial opts with
+ |Reply_output text=>write_return Stdout text zero|Reply_error text=>write_return Stderr text two
+ |Reply_ready=>Command_patterns(values opts "f")(inl[])(grep_patterns native opts operands)end end).
+Definition step native action:=match action with
+|Command_patterns files acc next=>match files with
+ |[]=>next acc
+ |file::rest=>Command_bind(Command_apply(fun _=>match acc with
+  |inr error=>Command_done(Result_patterns(inr error))
+  |inl previous=>Command_map(Command_read_path file)(fun result=>match result with
+   |Result_read(inl text)=>Command_done(Result_patterns(inl(lines text::previous)))
+   |Result_read(inr error)=>Command_done(Result_patterns(inr(pattern_file_error file error)))
+   |_=>Command_invalid end)end))
+  (fun result=>match result with Result_patterns acc=>Command_patterns rest acc next|_=>Command_invalid end)end
+|Command_grep_operands context files=>match files with []=>unit_done|file::rest=>
+ Command_bind(Command_apply(fun _=>Command_grep_operand context file))(fun _=>Command_grep_operands context rest)end
+|Command_grep_operand context file=>Command_get(grep_state context)Selected(fun selected=>
+ match operand_start(q_quiet(grep_output_options context))selected file with
+ |Operand_skip=>unit_done
+ |Operand_stdin=>Command_bind Command_stdin(search_text context(grep_input_label context)true)
+ |Operand_resolve path=>Command_resolve path(fun found=>match found with
+  |None=>grep_message context(missing_path false file)
+  |Some(node,_)=>Command_kind node(fun kind=>match kind with
+   |Kind_directory=>match grep_directory(grep_is_recursive context)(grep_explicit_name context)file with
+    |None=>grep_message context(rejected_directory file)
+    |Some plan=>set_name(grep_output context)(directory_with_name plan)(Command_grep_walk context(directory_display plan)node true)end
+   |_=>set_name(grep_output context)(grep_regular_name(grep_is_recursive context)(List.length(grep_files context))(grep_explicit_name context))
+    (Command_grep_file context file node true)end)end)end)
+|Command_grep_walk context display node top=>Command_kind node(fun kind=>match kind with
+ |Kind_directory=>Command_entries node(fun children=>Command_grep_children context display children)
+ |_=>Command_grep_file context display node top end)
+|Command_grep_children context display children=>match children with []=>unit_done|(name,child)::rest=>
+ Command_bind(Command_apply(fun _=>Command_grep_child context display name child))(fun _=>Command_grep_children context display rest)end
+|Command_grep_child context display name child=>let joined:=join_path display name in
+ Command_kind child(fun kind=>let child_native:=grep_child_native native context name in
+ match grep_child child_native kind(grep_should_follow context)with
+ |Child_directory=>Command_grep_walk context joined child false
+ |Child_file=>Command_grep_file context joined child false
+ |Child_resolve=>Command_resolve(symlink_path display name joined)(fun found=>match found with
+  |None=>unit_done|Some(node,_)=>Command_kind node(fun kind=>match grep_resolved_child child_native kind with
+   |Child_directory=>Command_grep_walk context joined node false|Child_file=>Command_grep_file context joined node false|_=>unit_done end)end)
+ |_=>unit_done end)
+|Command_grep_file context label node explicit=>Command_get(grep_state context)Selected(fun selected=>
+ match file_start false(q_null(grep_output_options context))(q_quiet(grep_output_options context))selected label with
+ |File_skip=>unit_done|_=>Command_kind node(fun kind=>match file_kind kind with
+  |File_read=>Command_bind(Command_read_string node)(search_text context label explicit)
+  |File_builtin name=>Command_builtin name(fun text=>Command_search(grep_output context)(grep_state context)(grep_matcher context)label explicit text)
+  |_=>unit_done end)end)
+|_=>action end.
+Definition main:=(@grep_start,@step,join_path,lines).
+End Actions.

@@ -1,0 +1,36 @@
+Theorem empty_patterns_continue : forall N M O S native acc next,
+ @step N M O S native(Command_patterns [] acc next)=next acc.
+Proof. reflexivity. Qed.
+Theorem empty_operands_finish : forall N M O S native context,
+ @step N M O S native(Command_grep_operands context [])=unit_done.
+Proof. reflexivity. Qed.
+Theorem empty_directory_children_finish : forall N M O S native context display,
+ @step N M O S native(Command_grep_children context display [])=unit_done.
+Proof. reflexivity. Qed.
+Theorem grep_parses_numeric_context : forall N M O S native args,
+ exists next, @grep_start N M O S native args=Command_getopt(Some "C")grep_spec args next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem first_operand_has_apply_scope : forall N M O S native context file rest,
+ @step N M O S native(Command_grep_operands context(file::rest))=
+ Command_bind(Command_apply(fun _=>Command_grep_operand context file))(fun _=>Command_grep_operands context rest).
+Proof. reflexivity. Qed.
+Theorem first_child_has_apply_scope : forall N M O S native context display name child rest,
+ @step N M O S native(Command_grep_children context display((name,child)::rest))=
+ Command_bind(Command_apply(fun _=>Command_grep_child context display name child))(fun _=>Command_grep_children context display rest).
+Proof. reflexivity. Qed.
+Theorem diagnostic_sets_error_first : forall N M O S context message,
+ exists next, @grep_message N M O S context message=Command_set_error(grep_state context)true next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem file_selection_is_live : forall N M O S native context label node explicit,
+ exists next, @step N M O S native(Command_grep_file context label node explicit)=Command_get(grep_state context)Selected next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem final_status_reads_errors_then_selection : forall N M O S context,
+ @grep_finish N M O S context=Command_get(grep_state context)Errors(fun errors=>Command_get(grep_state context)Selected(fun selected=>status(grep_status selected(q_quiet(grep_output_options context))errors))).
+Proof. reflexivity. Qed.
+Theorem finished_status_stable : forall N M O S native value,
+ @step N M O S native(Command_done(Result_status value))=Command_done(Result_status value).
+Proof. reflexivity. Qed.
+Theorem empty_input_has_no_lines : lines ""=[].
+Proof. reflexivity. Qed.
+Theorem trailing_newline_removed_once : lines ("a"++bytes[10])=["a"].
+Proof. reflexivity. Qed.

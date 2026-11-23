@@ -15,6 +15,7 @@
 open Lwt.Infix
 open Cmd
 module W = Search_walk
+module Command = Search_command_adapter
 
 (* ---------- matching ---------- *)
 
@@ -27,7 +28,7 @@ let replace_line = Search_match_adapter.replace_line
 
 (* ---------- output ---------- *)
 
-type opts = {
+type opts = Command.opts = {
   invert : bool;
   count : bool;
   count_zero : bool; (* -c prints files with no match (grep) *)
@@ -60,7 +61,7 @@ let configured (o : Search_options.configured_options) = {
   binary_text=o.q_binary_text;binary_skip=o.q_binary_skip;binary_quiet=o.q_binary_quiet
 }
 
-type state = {
+type state = Command.state = {
   mutable selected : bool; (* any line selected anywhere: exit 0 *)
   mutable printed_group : bool; (* for "--" separators across files *)
   mutable first_file : bool; (* rg --heading blank lines *)
@@ -109,86 +110,8 @@ let search_file = search_file_with ~search_text ~format:string_of_int ~index:(fu
 
 let grep_spec = Search_options_adapter.spec Search_options.grep_spec
 
-let grep_with (runtime : Search_walk_adapter.runtime) ctx args =
-  match getopt ~numeric:"C" grep_spec args with
-  | Error e -> ctx.err (Search_options.grep_getopt_error e) >|= fun () -> 2
-  | Ok (opts, operands) -> (match Search_options.grep_initial opts with
-    | Search_options.Reply_output text -> ctx.out text >|= fun () -> 0
-    | Search_options.Reply_error text -> ctx.err text >|= fun () -> 2
-    | Search_options.Reply_ready -> (
-      (* -f FILE patterns *)
-      Lwt_list.fold_left_s
-        (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (runtime.read_path ctx f >|= function Ok s -> Ok (lines s :: l) | Error e -> Error (Search_options.pattern_file_error f e)))
-        (Ok []) (values opts "f")
-      >>= function
-      | Error e -> usage ctx "grep" e 2
-      | Ok from_files -> (
-          let from_files = Search_options.flatten_pattern_files from_files in
-          let patterns, files = Search_options.choose_patterns false opts from_files operands in
-          if Search_options.missing_patterns false opts patterns then ctx.err Search_options.grep_missing_pattern >|= fun () -> 2
-          else
-            let matching = Search_options.grep_matching opts in
-            match build ~syntax:(Search_options_adapter.syntax matching.match_syntax) ~fixed:matching.match_fixed
-              ~icase:matching.match_icase ~word:matching.match_word ~line:matching.match_line ~smart:matching.match_smart patterns with
-            | Error e -> usage ctx "grep" e 2
-            | Ok m ->
-                let recursive = Search_options.grep_recursive opts in
-                let follow = Search_options.grep_follow opts in
-                let o = configured (Search_options.grep_output (Search_options_adapter.intrinsics opts) opts) in
-                let st = { selected = false; printed_group = false; first_file = true; errors = false } in
-                let msg s = st.errors <- true; match W.diagnostic (has opts "s") "grep" s with None -> Lwt.return_unit | Some text -> ctx.err text in
-                let includes = values opts "include" and excludes = values opts "exclude" and exclude_dirs = values opts "exclude-dir" in
-                let file_ok = Search_select_adapter.grep_file_ok includes excludes in
-                let stdin_label = Search_options.grep_stdin_label opts in
-                let files = Search_options.default_grep_files opts files in
-                o.with_name <- Search_options.grep_with_name opts (List.length files);
-                let name_given = Search_options.grep_name_given opts in
-                let rec walk display (node : Vfs.node) top =
-                  match node.kind with
-                  | Dir _ ->
-                      Lwt_list.iter_s
-                        (fun (name, (child : Vfs.node)) ->
-                          let d = join display name in
-                          let native = Search_walk_adapter.intrinsics ~ignored:(fun () -> None) ~directory_ok:(fun () -> true)
-                            ~file_ok:(fun () -> file_ok name) ~directory_excluded:(fun () -> Search_select_adapter.grep_directory_excluded exclude_dirs name) in
-                          let execute = function
-                            | W.Child_directory -> walk d child false
-                            | W.Child_file -> file d child false
-                            | _ -> Lwt.return_unit
-                          in
-                          match W.grep_child native (Search_walk_adapter.kind child) follow with
-                          | W.Child_resolve ->
-                              (match runtime.resolve ~cwd:ctx.cwd (W.symlink_path display name d) with
-                              | n, _ -> (match W.grep_resolved_child native (Search_walk_adapter.kind n) with
-                                | W.Child_directory -> walk d n false | W.Child_file -> file d n false | _ -> Lwt.return_unit)
-                              | exception Vfs.Err _ -> Lwt.return_unit)
-                          | plan -> execute plan)
-                        (sorted_entries node)
-                  | _ -> file display node top
-                and file label (node : Vfs.node) explicit =
-                  match W.file_start false o.null o.quiet st.selected label with
-                  | W.File_skip -> Lwt.return_unit
-                  | _ -> (match W.file_kind (Search_walk_adapter.kind node) with
-                    | W.File_read -> runtime.read_string node >>= fun s -> search_file ctx o st m ~label ~explicit s
-                    | W.File_builtin b -> search_file ctx o st m ~label ~explicit (builtin_image b)
-                    | _ -> Lwt.return_unit)
-                in
-                Lwt_list.iter_s
-                  (fun f ->
-                    match W.operand_start o.quiet st.selected f with
-                    | W.Operand_skip -> Lwt.return_unit
-                    | W.Operand_stdin -> ctx.stdin () >>= fun s -> search_file ctx o st m ~label:stdin_label ~explicit:true s
-                    | W.Operand_resolve path ->
-                      match runtime.resolve ~cwd:ctx.cwd path with
-                      | exception Vfs.Err _ -> msg (W.missing_path false f)
-                      | ({ kind = Dir _; _ } as n), _ -> (match W.grep_directory recursive name_given f with
-                          | Some plan -> Option.iter (fun value -> o.with_name <- value) plan.directory_with_name;
-                            walk plan.directory_display n true
-                          | None -> msg (W.rejected_directory f))
-                      | n, _ -> Option.iter (fun value -> o.with_name <- value) (W.grep_regular_name recursive (List.length files) name_given); file f n true)
-                  files
-                >|= fun () ->
-                Search_options.grep_status st.selected o.quiet st.errors)))
+let grep_with runtime ctx args =
+  Command.grep runtime ctx (fun o st matcher label explicit text -> search_file ctx o st matcher ~label ~explicit text) args
 
 (* ---------- rg ---------- *)
 
