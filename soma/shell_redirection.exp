@@ -97,3 +97,25 @@ Proof. reflexivity. Qed.
 Theorem file_writer_keeps_buffer_handle : forall B name append buffer remaining,
  @writer_for B (Sink_file name) ((name,(append,buffer))::remaining) = Writer_buffer buffer.
 Proof. intros B name append buffer remaining. unfold writer_for. cbn -[String.eqb]. now rewrite String.eqb_refl. Qed.
+
+Theorem persistent_allocation_and_channel_order:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)effects path,
+ persistent_make native effects path=
+ let data:=persistent_lazy native(fun _=>persistent_load native effects path)in
+ let offset:=persistent_offset native 0%uint63 in
+ let context:=persistent_context native offset in
+ persistent_channel native effects(persistent_read native data context).
+Proof. reflexivity. Qed.
+Theorem persistent_thunk_defers_path:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)effects path,
+ (fun _ : unit=>persistent_load native effects path)=(fun _=>let name:=persistent_path native path in persistent_file native effects name).
+Proof. reflexivity. Qed.
+Theorem persistent_read_prepares_mapper_before_force:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)data context count,
+ persistent_read native data context count=
+ let mapper:=fun text=>persistent_chunk native context count text in
+ let promise:=persistent_force native data in persistent_map native mapper promise.
+Proof. reflexivity. Qed.
+Theorem persistent_read_reuses_selected_lazy_handle:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)data context count,
+ persistent_read native data context count=persistent_map native(fun text=>persistent_chunk native context count text)(persistent_force native data).
+Proof. reflexivity. Qed.
+Theorem persistent_reader_forwards_original_count:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)context count text,
+ (fun value=>persistent_chunk native context count value)text=persistent_chunk native context count text.
+Proof. reflexivity. Qed.

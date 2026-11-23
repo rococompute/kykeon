@@ -250,6 +250,40 @@ Inductive precreate_action := Precreate_done | Precreate_lookup (path : string) 
 Definition precreate_start path := Precreate_lookup path (fun present => if present then Precreate_done else Precreate_write path).
 Definition missing_input_message path := "sh: " ++ path ++ ": No such file or directory" ++ bytes [10].
 
+(** Persistent descriptors retain one native lazy promise and one offset.
+    Native allocation/storage and generic promise operators remain opaque. *)
+Record persistent_primitives(E Path L O S C D:Type):={
+ persistent_lazy:(unit->D)->L;
+ persistent_offset:PrimInt63.int->O;
+ persistent_context:O->S;
+ persistent_path:Path->string;
+ persistent_file:E->string->D;
+ persistent_force:L->D;
+ persistent_map:(string->string)->D->D;
+ persistent_chunk:S->PrimInt63.int->string->string;
+ persistent_channel:E->(PrimInt63.int->D)->C
+}.
+Arguments persistent_lazy{E Path L O S C D}_ _.
+Arguments persistent_offset{E Path L O S C D}_ _.
+Arguments persistent_context{E Path L O S C D}_ _.
+Arguments persistent_path{E Path L O S C D}_ _.
+Arguments persistent_file{E Path L O S C D}_ _ _.
+Arguments persistent_force{E Path L O S C D}_ _.
+Arguments persistent_map{E Path L O S C D}_ _ _.
+Arguments persistent_chunk{E Path L O S C D}_ _ _ _.
+Arguments persistent_channel{E Path L O S C D}_ _ _.
+Definition persistent_load{E Path L O S C D}(native:persistent_primitives E Path L O S C D)(effects:E)(path:Path):D:=
+ let name:=persistent_path native path in persistent_file native effects name.
+Definition persistent_read{E Path L O S C D}(native:persistent_primitives E Path L O S C D)(data:L)(context:S)(count:PrimInt63.int):D:=
+ let mapper:=fun text=>persistent_chunk native context count text in
+ let promise:=persistent_force native data in persistent_map native mapper promise.
+Definition persistent_make{E Path L O S C D}(native:persistent_primitives E Path L O S C D)(effects:E)(path:Path):C:=
+ let data:=persistent_lazy native(fun _=>persistent_load native effects path)in
+ let offset:=persistent_offset native 0%uint63 in
+ let context:=persistent_context native offset in
+ persistent_channel native effects(persistent_read native data context).
+
 Definition main := (@initial,@scan_step,@scanned_file,@record_file,@ordered_files,@writer_for,@post_start,@alias_step,
  @validation_step,@exists_input_step,@parent_step,@precreate_step,@flush_step,@cleanup_start,
+ @persistent_load,@persistent_read,@persistent_make,
  @precreate_start,missing_input_message,@read_step,@persistent_slice,joined_input,contents_or_empty,words_path,persistent_descriptor).
