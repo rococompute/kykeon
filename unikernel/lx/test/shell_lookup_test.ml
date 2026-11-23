@@ -174,3 +174,39 @@ let ()=
  run true;run false;
  Printf.printf"PASS: consumed table-body Weak pruning,1M options,100001 file folds passed (%d total)\n%!" !checked
 let ()=Printf.printf"PASS: shell lookup %d differential observations +%d explicit/actual/resource/stress contracts =%d total checks; pending remains explicitly labeled\n%!" !comparisons(!checked - !comparisons)!checked
+let ()=
+ let sample original operand=
+  prepare_actual();let io=actual_io()and texts=ref[]in
+  let out={Shell.o=(fun text->texts:=text::!texts;Lwt.return_unit);e=(fun _->raise(Harness_failure"unexpected terse diagnostic"))}in
+  let result=actual_run original"type"["-t";operand]io out in
+  ensure"terse reply probe did not complete"(phase result=`Return 0);
+  match !texts with [text]->text|_->raise(Harness_failure"missing terse reply")in
+ Stdlib.List.iter(fun(operand,expected)->Stdlib.List.iter(fun original->
+  let first=sample original operand and second=sample original operand in
+  ensure(Printf.sprintf"terse reply lost canonical identity original=%b operand=%s"original operand)(first==second && first=expected);
+  let saved=first.[0]in let changed=if saved='X' then 'Y' else 'X' in
+  Bytes.set(Bytes.unsafe_of_string first)0 changed;
+  let third=sample original operand in let mutation_visible=third==first && third.[0]=changed in
+  Bytes.set(Bytes.unsafe_of_string first)0 saved;
+  ensure"terse canonical reply mutation did not persist"mutation_visible
+ )[true;false])["function","function\n";"pwd","builtin\n";"path","file\n"];
+ Printf.printf"PASS: actual/raw terse type function/builtin/file reply canonical identities and unsafe mutations (%d total)\n%!" !checked
+let ()=
+ let sample original command args status error_output=
+  prepare_actual();let io=actual_io()and texts=ref[]in
+  let write is_error text=if is_error<>error_output then raise(Harness_failure"unexpected dynamic output channel");texts:=text::!texts;Lwt.return_unit in
+  let result=actual_run original command args io{Shell.o=write false;e=write true}in
+  ensure"dynamic reply probe did not complete"(phase result=`Return status);
+  match !texts with [text]->text|_->raise(Harness_failure"missing dynamic reply")in
+ Stdlib.List.iter(fun(command,args,status,error_output)->Stdlib.List.iter(fun original->
+  let first=sample original command args status error_output and second=sample original command args status error_output in
+  ensure"dynamic lookup reply became a cached whole literal"(first<>"" && first=second && first!=second);
+  let expected=Bytes.to_string(Bytes.of_string first)and saved=first.[0]in
+  Bytes.set(Bytes.unsafe_of_string first)0(if saved='X' then 'Y' else 'X');
+  let third=sample original command args status error_output in
+  let fresh=third=expected && third!=first in Bytes.set(Bytes.unsafe_of_string first)0 saved;
+  ensure"dynamic lookup reply retained a previous output mutation"fresh
+ )[true;false])[
+  "type",["function"],0,false;"type",["pwd"],0,false;"type",["path"],0,false;"type",["-p";"path"],0,false;
+  "type",["missing"],1,true;"which",["path"],0,false;"command",["-v";"function"],0,false;"command",["-V";"function"],0,false];
+ Printf.printf"PASS: static terse labels stay canonical while name/path/which/diagnostic replies stay fresh (%d differential +%d contracts =%d total)\n%!" !comparisons(!checked - !comparisons)!checked

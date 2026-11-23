@@ -45,3 +45,10 @@ Proof. reflexivity. Qed.
 Theorem path_type_missing_is_silent:forall name status,@type_result F false true name status None=Silent one.
 Proof. reflexivity. Qed.
 End Replies.
+
+Theorem canonical_terse_function_reply: label_function="function"++bytes[10].
+Proof. reflexivity. Qed.
+Theorem canonical_terse_builtin_reply: label_builtin="builtin"++bytes[10].
+Proof. reflexivity. Qed.
+Theorem canonical_terse_file_reply: label_file="file"++bytes[10].
+Proof. reflexivity. Qed.

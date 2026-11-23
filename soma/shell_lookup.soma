@@ -11,6 +11,10 @@ Fixpoint flag name args:=match args with []=>false|value::remaining=>if String.e
 Inductive plan:=Type_plan(terse path:bool)|Which_plan(command:string)(verbose:bool).
 Definition type_plan args:=let terse:=flag "-t"args in let paths:=flag "-p"args||flag "-P"args in Type_plan terse paths.
 Definition which_plan command args:=Which_plan command(flag "-V"args).
+(** Whole terse replies are canonical values, as in the original literals. *)
+Definition label_function:="function"++bytes[10].
+Definition label_builtin:="builtin"++bytes[10].
+Definition label_file:="file"++bytes[10].
 Section Query.
 Context{F:Type}.
 Inductive action:=Done(status:PrimInt63.int)
@@ -23,14 +27,14 @@ Inductive action:=Done(status:PrimInt63.int)
 |Output(error:bool)(text:string)(status:PrimInt63.int)
 |Silent(status:PrimInt63.int).
 Definition type_result (terse paths:bool) name status found:=match found with
-|Some path=>Output false(if terse then ("file"++bytes[10])else if paths then path++bytes[10]else name++" is "++path++bytes[10])status
+|Some path=>Output false(if terse then label_file else if paths then path++bytes[10]else name++" is "++path++bytes[10])status
 |None=>if terse||paths then Silent one else Output true("sh: type: "++name++(": not found"++bytes[10]))one end.
 Definition which_result (verbose:bool) name status found:=match found with
 |Some path=>Output false((if verbose then name++" is "++path else path)++bytes[10])status|None=>Done one end.
 Definition which_known (verbose:bool) name status:=Output false(if verbose then name++(" is a shell builtin"++bytes[10])else name++bytes[10])status.
 Definition type_file (terse paths:bool) name status:=Functions(fun functions=>Has_function name functions(fun found=>
- if found&&negb paths then Output false(if terse then ("function"++bytes[10])else name++(" is a function"++bytes[10]))status else
- Builtin name(fun found=>if found&&negb paths then Output false(if terse then ("builtin"++bytes[10])else name++(" is a shell builtin"++bytes[10]))status
+ if found&&negb paths then Output false(if terse then label_function else name++(" is a function"++bytes[10]))status else
+ Builtin name(fun found=>if found&&negb paths then Output false(if terse then label_builtin else name++(" is a shell builtin"++bytes[10]))status
  else Lookup name(type_result terse paths name status)))).
 Definition which_file command (verbose:bool) name status:=if String.eqb command "command"then
  Functions(fun functions=>Has_function name functions(fun found=>if found then which_known verbose name status else
