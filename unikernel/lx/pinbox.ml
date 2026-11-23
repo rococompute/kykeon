@@ -95,14 +95,7 @@ let git_mode = Pinbox_config.git_mode
 
 let hunks = Pinbox_hunks_adapter.hunks
 
-let rec walk dir rel acc =
-  match Vfs.lookup ~follow:false ~cwd:"/" (if rel = "" then dir else dir ^ "/" ^ rel) with
-  | Some ({ kind = Dir h; _ }) ->
-      let names = List.sort compare (Hashtbl.fold (fun k _ l -> if rel = "" && List.mem k skipped then l else k :: l) h []) in
-      Lwt_list.fold_left_s (fun acc nm -> walk dir (if rel = "" then nm else rel ^ "/" ^ nm) acc) acc names
-  | Some ({ kind = File _; mode; _ } as node) -> Vfs.read_string node >|= fun data -> { path = rel; mode; data } :: acc
-  | Some _ -> failf "%s/%s is not a regular file: bids carry regular files only" dir rel
-  | None -> Lwt.return acc
+let walk = Pinbox_walk_adapter.walk configuration_failed
 
 let diff base current = Pinbox_bid_adapter.diff configuration_failed hunks base current
 

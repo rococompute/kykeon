@@ -1,0 +1,16 @@
+Theorem empty_relative_uses_root_directory : forall directory, lookup_path directory "" = directory.
+Proof. reflexivity. Qed.
+Theorem root_child_uses_name : forall name, child_path "" name = name.
+Proof. reflexivity. Qed.
+Theorem root_vcs_names_are_skipped : names "" [".git";".jj"] = [].
+Proof. reflexivity. Qed.
+Theorem nested_vcs_names_are_kept : names "nested" [".git";".jj"] = [".git";".jj"].
+Proof. reflexivity. Qed.
+Theorem empty_name_list_stays_empty : forall relative, names relative [] = [].
+Proof. reflexivity. Qed.
+Theorem completed_walk_stable : forall N E native entries,
+ @step N E native (Walk_done entries) = Walk_done entries.
+Proof. reflexivity. Qed.
+Theorem read_completion_prepends_captured_mode : forall N E native node relative mode before data,
+ @read_result N E native node relative mode before data = native_entry native relative mode data::before.
+Proof. reflexivity. Qed.

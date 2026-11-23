@@ -1,0 +1,40 @@
+(** Bid-tree traversal decisions. Runtime fold/map keep their original callback
+    and failure boundaries; there is no new directory-depth or file-count cap. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive node_kind N := Node_missing | Node_file (node : N) | Node_directory (node : N) | Node_other.
+Arguments Node_missing {N}. Arguments Node_file {N} _. Arguments Node_directory {N} _. Arguments Node_other {N}.
+Record intrinsics (E : Type) := {
+ native_sort : list string -> list string;
+ native_entry : string -> PrimInt63.int -> string -> E
+}.
+Arguments native_sort {E} _ _. Arguments native_entry {E} _ _ _ _.
+Inductive walking (N E : Type) := Walk_done (entries : list E) | Walk_bad (message : string)
+ | Walk_lookup (cwd path : string) (next : node_kind N -> walking N E)
+ | Walk_names (node : N) (next : list string -> walking N E)
+ | Walk_mode (node : N) (next : PrimInt63.int -> walking N E)
+ | Walk_read_map (node : N) (relative : string) (mode : PrimInt63.int) (before : list E)
+ | Walk_fold (names : list string) (before : list E) (child : list E -> string -> walking N E)
+ | Walk_more (directory relative : string) (before : list E).
+Arguments Walk_done {N E} _. Arguments Walk_bad {N E} _.
+Arguments Walk_lookup {N E} _ _ _. Arguments Walk_names {N E} _ _.
+Arguments Walk_mode {N E} _ _. Arguments Walk_read_map {N E} _ _ _ _.
+Arguments Walk_fold {N E} _ _ _. Arguments Walk_more {N E} _ _ _.
+Definition lookup_path directory relative := if String.eqb relative "" then directory else directory ++ "/" ++ relative.
+Definition child_path relative name := if String.eqb relative "" then name else relative ++ "/" ++ name.
+Definition names relative entries := reverse (fold_left (fun before name =>
+ if String.eqb relative "" && (String.eqb name ".git" || String.eqb name ".jj") then before else name::before) entries []).
+Definition start {N E} directory relative (before : list E) : walking N E := Walk_more directory relative before.
+Definition step {N E} (native : intrinsics E) (current : walking N E) := match current with
+ | Walk_more directory relative before => Walk_lookup "/" (lookup_path directory relative) (fun found => match found with
+   | Node_missing => Walk_done before
+   | Node_file node => Walk_mode node (fun mode => Walk_read_map node relative mode before)
+   | Node_directory node => Walk_names node (fun entries => Walk_fold (native_sort native (names relative entries)) before
+      (fun before name => Walk_more directory (child_path relative name) before))
+   | Node_other => Walk_bad (directory ++ "/" ++ relative ++ " is not a regular file: bids carry regular files only") end)
+ | _ => current end.
+Definition read_result {N E} (native : intrinsics E) (node : N) relative mode before data := native_entry native relative mode data::before.
+Definition main := (@start,@step,@read_result,lookup_path,child_path,names).
