@@ -25,7 +25,7 @@ Theorem flatten_rereads_key:forall K V R ranges append(key:K)(value:V)acc,
  @flatten_step K V R ranges append key value acc=append(ranges key)acc.
 Proof. reflexivity. Qed.
 Theorem unmap_flattens_before_arguments:forall R M E,@unmap_start R M E tt=
- Unmap_flatten(fun shared=>Unmap_argument one(fun length=>Unmap_argument zero(fun address=>
+ Unmap_flatten(fun shared=>Unmap_length one(fun length=>Unmap_address zero(fun address=>
  Unmap_plan shared address length(fun plan=>Unmap_effects(fun effects=>Unmap_perform effects plan))))).
 Proof. reflexivity. Qed.
 Theorem flock_argument_before_lookup:forall D bad,@flock_start D bad=Flock_argument(fun descriptor=>Flock_lookup descriptor(flock_result bad)).

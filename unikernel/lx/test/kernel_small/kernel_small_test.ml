@@ -91,6 +91,42 @@ let test_promises()=
  reset();Mirage_sleep.result:=Lwt.return_unit;Mapping_runtime.result:=Lwt.return 0
 let collect()=Gc.full_major();Gc.full_major()
 let weak value=let w=Weak.create 1 in Weak.set w 0(Some value);w
+let provider_slot:Bytes.t Weak.t=Weak.create 1
+let[@inline never] invoke_provider unmap()=
+ let token=Bytes.make 100000 'a'in Weak.set provider_slot 0(Some token);
+ let argument index=ignore(Sys.opaque_identity token);event("arg:"^string_of_int index);index in
+ unmap(proc 4)argument
+let provider_phases unmap=
+ reset();seed();let states=ref[]in
+ mutation:=(fun phase->if phase="arg:1"||phase="arg:0"||phase="effects"||
+  String.starts_with ~prefix:"plan:"phase||String.starts_with ~prefix:"perform:"phase then
+  (collect();states:=(phase,Weak.check provider_slot 0)::!states));
+ ignore(invoke_provider unmap());reset();List.rev !states
+let test_provider_phases()=
+ let original=provider_phases Old.unmap and actual=provider_phases New.unmap in
+ let expected=match Sys.backend_type with
+ |Native->[true;false;false;false;false]
+ |Bytecode->[true;true;true;true;false]
+ |Other _->List.map snd original in
+ check"original five-phase provider contract"(List.map fst original=["arg:1";"arg:0";"plan:0:1";"effects";"perform:4"] && List.map snd original=expected);
+ check"actual production five-phase provider lifetime"(actual=original);
+ Printf.printf"unmap provider phases: old=%s Source=%s\n%!"
+  (String.concat","(List.map(fun(_,alive)->string_of_bool alive)original))
+  (String.concat","(List.map(fun(_,alive)->string_of_bool alive)actual))
+let flock_provider_phases flock=
+ reset();let states=ref[]in
+ mutation:=(fun phase->if phase="arg:0"||String.starts_with ~prefix:"fd:"phase||
+  String.starts_with ~prefix:"return:"phase then
+  (collect();states:=(phase,Weak.check provider_slot 0)::!states));
+ ignore(invoke_provider flock());reset();List.rev !states
+let test_flock_provider_phases()=
+ let original=flock_provider_phases Old.flock and actual=flock_provider_phases New.flock in
+ let expected=match Sys.backend_type with Native->[false;false;false]|Bytecode->[true;true;false]|Other _->List.map snd original in
+ check"original three-phase flock provider contract"(List.map fst original=["arg:0";"fd:0";"return:-9"] && List.map snd original=expected);
+ check"actual production three-phase flock provider lifetime"(actual=original);
+ Printf.printf"flock provider phases: old=%s Source=%s\n%!"
+  (String.concat","(List.map(fun(_,alive)->string_of_bool alive)original))
+  (String.concat","(List.map(fun(_,alive)->string_of_bool alive)actual))
 let test_lifetime()=
  (* Strong tail callers: consumed argument closure must not be retained by a
     new interpreter frame at the final native perform boundary. *)
@@ -164,6 +200,6 @@ let test_large()=
  let ranges=Kernel_small.shared_ranges(fun()->Some[ref 1])List.map(fun Kernel_small.Shared_range_layout x->x)()in
  check"generic projection capability"(List.length ranges=1)
 let ()=
- test_differential();test_record_identity();test_log();test_promises();test_lifetime();test_capabilities();test_large();
+ test_differential();test_record_identity();test_log();test_promises();test_provider_phases();test_flock_provider_phases();test_lifetime();test_capabilities();test_large();
  Printf.printf"kernel small: %d strict comparisons/contracts passed (%s)\n%!"!checks
  (match Sys.backend_type with Native->"native"|Bytecode->"bytecode"|Other name->name)

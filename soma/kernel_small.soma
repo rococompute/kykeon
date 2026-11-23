@@ -28,21 +28,24 @@ Definition record_start{N V}(node:N)offset length address:record_action N V:=
 (** The enumerated value is deliberately ignored: lookup by key is live. *)
 Definition flatten_step{K V R}(ranges:K->list R)(rev_append:list R->list R->list R)(key:K)(_ : V)(acc:list R):=
  rev_append(ranges key)acc.
-Inductive unmap_action R M E:=
- |Unmap_flatten(next:list R->unmap_action R M E)
- |Unmap_argument(index:PrimInt63.int)(next:PrimInt63.int->unmap_action R M E)
- |Unmap_plan(shared:list R)(address length:PrimInt63.int)(next:M->unmap_action R M E)
- |Unmap_effects(next:E->unmap_action R M E)
- |Unmap_perform(effects:E)(plan:M).
-Arguments Unmap_flatten{R M E}_. Arguments Unmap_argument{R M E}_ _.
-Arguments Unmap_plan{R M E}_ _ _ _. Arguments Unmap_effects{R M E}_. Arguments Unmap_perform{R M E}_ _.
+(** Distinct stages let the native interpreter consume each provider at its
+    final call while bytecode retains the original evaluating entry frame. *)
+Inductive unmap_finish M E:=Unmap_perform(effects:E)(plan:M).
+Inductive unmap_effects M E:=Unmap_effects(next:E->unmap_finish M E).
+Inductive unmap_plan R M E:=Unmap_plan(shared:list R)(address length:PrimInt63.int)(next:M->unmap_effects M E).
+Inductive unmap_address R M E:=Unmap_address(index:PrimInt63.int)(next:PrimInt63.int->unmap_plan R M E).
+Inductive unmap_length R M E:=Unmap_length(index:PrimInt63.int)(next:PrimInt63.int->unmap_address R M E).
+Inductive unmap_action R M E:=Unmap_flatten(next:list R->unmap_length R M E).
+Arguments Unmap_flatten{R M E}_. Arguments Unmap_length{R M E}_ _. Arguments Unmap_address{R M E}_ _.
+Arguments Unmap_plan{R M E}_ _ _ _. Arguments Unmap_effects{M E}_. Arguments Unmap_perform{M E}_ _.
 Definition unmap_start{R M E}(_ : unit):unmap_action R M E:=
- Unmap_flatten(fun shared=>Unmap_argument one(fun length=>Unmap_argument zero(fun address=>
+ Unmap_flatten(fun shared=>Unmap_length one(fun length=>Unmap_address zero(fun address=>
  Unmap_plan shared address length(fun plan=>Unmap_effects(fun effects=>Unmap_perform effects plan))))).
-Inductive flock_action D:=Flock_argument(next:PrimInt63.int->flock_action D)
- |Flock_lookup(descriptor:PrimInt63.int)(next:option D->flock_action D)|Flock_result(value:PrimInt63.int).
-Arguments Flock_argument{D}_. Arguments Flock_lookup{D}_ _. Arguments Flock_result{D}_.
-Definition flock_result{D}bad(found:option D):flock_action D:=Flock_result(match found with None=>PrimInt63.sub zero bad|Some _=>zero end).
+Inductive flock_finish:=Flock_result(value:PrimInt63.int).
+Inductive flock_lookup D:=Flock_lookup(descriptor:PrimInt63.int)(next:option D->flock_finish).
+Inductive flock_action D:=Flock_argument(next:PrimInt63.int->flock_lookup D).
+Arguments Flock_argument{D}_. Arguments Flock_lookup{D}_ _.
+Definition flock_result{D}bad(found:option D):flock_finish:=Flock_result(match found with None=>PrimInt63.sub zero bad|Some _=>zero end).
 Definition flock_start{D}bad:flock_action D:=Flock_argument(fun descriptor=>Flock_lookup descriptor(flock_result bad)).
 Definition high_log{P R}(enabled:bool)(emit:P->PrimInt63.int->PrimInt63.int->R)(skip:unit->R)(process:P)address stop:=
  if enabled then emit process address stop else skip tt.

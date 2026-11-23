@@ -15,17 +15,26 @@ let rec record_run lookup materialize replace=function
 let record lookup materialize replace node offset length address=
  record_run lookup materialize replace(P.record_start node offset length address)
 let flatten fold ranges=fold(P.flatten_step ranges List.rev_append)[]
-let rec unmap_run flatten argument plan effects perform=function
- |P.Unmap_flatten next->let shared=flatten()in unmap_run flatten argument plan effects perform(next shared)
- |P.Unmap_argument(index,next)->let value=argument index in unmap_run flatten argument plan effects perform(next value)
- |P.Unmap_plan(shared,address,length,next)->let value=plan shared address length in unmap_run flatten argument plan effects perform(next value)
- |P.Unmap_effects next->let value=effects()in unmap_run flatten argument plan effects perform(next value)
- |P.Unmap_perform(effects,plan)->perform effects plan
+(* Keep a single native evaluation frame, as in the original expression.
+   Providers are not threaded through later stages: native drops them at the
+   final invocation; bytecode keeps its evaluating frame until tail perform. *)
 let unmap flatten argument plan effects perform=
- unmap_run flatten argument plan effects perform(P.unmap_start())
-let rec flock_run argument lookup=function
- |P.Flock_argument next->let value=argument 0 in flock_run argument lookup(next value)
- |P.Flock_lookup(descriptor,next)->let value=lookup descriptor in flock_run argument lookup(next value)
- |P.Flock_result value->value
-let flock argument lookup bad=flock_run argument lookup(P.flock_start bad)
+ let next=P.unmap_start()in
+ let shared=flatten()in
+ let P.Unmap_length(index,next)=next shared in
+ let length=argument index in
+ let P.Unmap_address(index,next)=next length in
+ let address=argument index in
+ let P.Unmap_plan(shared,address,length,next)=next address in
+ let value=plan shared address length in
+ let next=next value in
+ let value=effects()in
+ let P.Unmap_perform(effects,plan)=next value in
+ perform effects plan
+let flock argument lookup bad=
+ let next=P.flock_start bad in
+ let descriptor=argument 0 in
+ let P.Flock_lookup(descriptor,next)=next descriptor in
+ let found=lookup descriptor in
+ next found
 let high_log enabled emit process address stop=P.high_log enabled emit(fun()->())process address stop
