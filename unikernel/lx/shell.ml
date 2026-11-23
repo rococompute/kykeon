@@ -516,24 +516,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             report=(fun (_,out) text -> out.e text);
           } in Shell_launch_adapter.run effects name args (stdin,out)
       | Command.Builtin_echo ->
-          let rec flags n e = function
-            | a :: r when String.length a > 1 && a.[0] = '-' && String.for_all (fun c -> c = 'n' || c = 'e' || c = 'E') (drop 1 a) ->
-                flags (n || String.contains a 'n') (if String.contains a 'e' then true else if String.contains a 'E' then false else e) r
-            | r -> (n, e, r)
-          in
-          let no_nl, esc, words = flags false false args in
-          let s = String.concat " " words in
-          let s, stop = if esc then echo_escapes s else (s, false) in
-          out.o (s ^ if no_nl || stop then "" else "\n") >|= fun () -> 0
-      | Command.Builtin_printf -> (
-          let var, args = match args with "-v" :: v :: r -> (Some v, r) | r -> (None, r) in
-          let args = match args with "--" :: r -> r | r -> r in
-          match args with
-          | [] -> fail ~rc:2 "printf: usage: printf [-v var] format [arguments]\n"
-          | fmt :: rest ->
-              let s, errors = printf_format fmt rest in
-              (match var with Some v -> set_var io v s; Lwt.return_unit | None -> out.o s) >>= fun () ->
-              Lwt_list.iter_s (fun e -> out.e ("printf: " ^ e ^ "\n")) errors >|= fun () -> if errors = [] then 0 else 1)
+          Shell_utilities_adapter.echo Shell_utilities_adapter.native_strings echo_escapes ~stdout:(fun text -> out.o text) args
+      | Command.Builtin_printf ->
+          Shell_utilities_adapter.printf printf_format ~assign:(set_var io)
+            ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
       | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
       | Command.Builtin_cd -> (
           let args = List.filter (fun a -> a <> "-L" && a <> "-P" && a <> "-e" && a <> "-@") args in
@@ -702,33 +688,12 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           match expr_eval args with
           | Ok v -> out.o (v ^ "\n") >|= fun () -> if v = "" || v = "0" then 1 else 0
           | Error m -> fail ~rc:2 ("expr: " ^ m ^ "\n"))
-      | Command.Builtin_basename -> (
-          let strip_slash s = let k = ref (String.length s) in while !k > 1 && s.[!k - 1] = '/' do decr k done; String.sub s 0 !k in
-          let base s = let s = strip_slash s in if s = "/" then "/" else match String.rindex_opt s '/' with Some i -> drop (i + 1) s | None -> s in
-          let cut_suffix sfx b = if sfx <> "" && b <> sfx && Cmd.ends_with sfx b then String.sub b 0 (String.length b - String.length sfx) else b in
-          let rec opts multi sfx zero = function
-            | "-a" :: r | "--multiple" :: r -> opts true sfx zero r
-            | "-s" :: s :: r -> opts true s zero r
-            | a :: r when starts_with "--suffix=" a -> opts true (drop 9 a) zero r
-            | "-z" :: r -> opts multi sfx true r
-            | "--" :: r -> (multi, sfx, zero, r)
-            | r -> (multi, sfx, zero, r)
-          in
-          match opts false "" false args with
-          | _, _, _, [] -> fail "basename: missing operand\n"
-          | false, _, zero, [ n ] -> out.o (base n ^ if zero then "\000" else "\n") >|= fun () -> 0
-          | false, _, zero, [ n; sfx ] -> out.o (cut_suffix sfx (base n) ^ if zero then "\000" else "\n") >|= fun () -> 0
-          | false, _, _, _ :: _ :: extra :: _ -> fail ("basename: extra operand '" ^ extra ^ "'\n")
-          | true, sfx, zero, names -> out.o (String.concat "" (List.map (fun n -> cut_suffix sfx (base n) ^ if zero then "\000" else "\n") names)) >|= fun () -> 0)
-      | Command.Builtin_dirname -> (
-          let dir s =
-            let strip s = let k = ref (String.length s) in while !k > 1 && s.[!k - 1] = '/' do decr k done; String.sub s 0 !k in
-            let s = strip s in
-            match String.rindex_opt s '/' with None -> "." | Some 0 -> "/" | Some i -> strip (String.sub s 0 i)
-          in
-          match List.filter (fun a -> a <> "-z" && a <> "--zero" && a <> "--") args with
-          | [] -> fail "dirname: missing operand\n"
-          | names -> out.o (String.concat "" (List.map (fun n -> dir n ^ "\n") names)) >|= fun () -> 0)
+      | Command.Builtin_basename ->
+          Shell_utilities_adapter.basename Shell_utilities_adapter.native_strings
+            ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
+      | Command.Builtin_dirname ->
+          Shell_utilities_adapter.dirname Shell_utilities_adapter.native_strings
+            ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
       | Command.Builtin_realpath ->
           let effects = {
             Shell_paths_adapter.core=path_core io;maximum=max_int;

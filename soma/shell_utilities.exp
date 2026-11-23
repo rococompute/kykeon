@@ -1,0 +1,84 @@
+Theorem echo_accepts_n : echo_flag flag_n=true. Proof. reflexivity. Qed.
+Theorem echo_accepts_e : echo_flag flag_e=true. Proof. reflexivity. Qed.
+Theorem echo_accepts_E : echo_flag flag_E=true. Proof. reflexivity. Qed.
+Theorem echo_rejects_dash : echo_flag dash=false. Proof. reflexivity. Qed.
+Theorem empty_echo_flags : forall native no_nl escaped,
+ echo_flags native no_nl escaped []=(no_nl,escaped,[]). Proof. reflexivity. Qed.
+Theorem empty_chunk_keeps_position : forall lookup position,
+ strip_chunk [] lookup position=position. Proof. reflexivity. Qed.
+Theorem strip_checks_lower_bound_before_byte : forall lookup,
+ strip_chunk [tt] lookup one=one. Proof. reflexivity. Qed.
+Theorem slash_chunk_consumes_one : forall lookup position,
+ PrimInt63.ltsb one position=true -> lookup(PrimInt63.sub position one)=slash ->
+ strip_chunk [tt] lookup position=PrimInt63.sub position one.
+Proof. intros lookup position H G. unfold strip_chunk. rewrite H,G. reflexivity. Qed.
+Theorem slash_chunk_stops_on_non_slash : forall lookup position,
+ PrimInt63.ltsb one position=true -> Ascii.eqb(lookup(PrimInt63.sub position one))slash=false ->
+ strip_chunk [tt] lookup position=position.
+Proof. intros lookup position H G. unfold strip_chunk. rewrite H,G. reflexivity. Qed.
+Theorem empty_base_flags : forall native multi suffix_text zero_terminated,
+ base_flags native multi suffix_text zero_terminated []=Base_options multi suffix_text zero_terminated [].
+Proof. reflexivity. Qed.
+Theorem multiple_option_is_tail_call : forall native multi suffix_text zero_terminated tail,
+ base_flags native multi suffix_text zero_terminated("-a"::tail)=base_flags native true suffix_text zero_terminated tail.
+Proof. reflexivity. Qed.
+Theorem suffix_option_consumes_two : forall native multi suffix_text zero_terminated value tail,
+ base_flags native multi suffix_text zero_terminated("-s"::value::tail)=base_flags native true value zero_terminated tail.
+Proof. reflexivity. Qed.
+Theorem dirname_zero_option_is_filtered : dirname_keep "--zero"=false. Proof. reflexivity. Qed.
+Theorem dirname_short_zero_is_filtered : dirname_keep "-z"=false. Proof. reflexivity. Qed.
+Theorem dirname_separator_is_filtered : dirname_keep "--"=false. Proof. reflexivity. Qed.
+Theorem dirname_dash_is_operand : dirname_keep "-"=true. Proof. reflexivity. Qed.
+Theorem printf_empty_is_usage : printf_start []=Printf_usage. Proof. reflexivity. Qed.
+Theorem dangling_printf_v_is_format : printf_start ["-v"]=Printf_format None "-v" []. Proof. reflexivity. Qed.
+Theorem printf_variable_precedes_separator : forall variable format rest,
+ printf_start("-v"::variable::"--"::format::rest)=Printf_format(Some variable)format rest.
+Proof. reflexivity. Qed.
+Theorem printf_removes_only_one_separator : printf_start ["--";"--"]=Printf_format None "--"[]. Proof. reflexivity. Qed.
+Theorem printf_variable_is_assignment : forall name text,printf_destination(Some name)text=Printf_assign name text.
+Proof. reflexivity. Qed.
+Theorem printf_no_variable_is_output : forall text,printf_destination None text=Printf_stdout text. Proof. reflexivity. Qed.
+Theorem printf_empty_errors_success : printf_status []=zero. Proof. reflexivity. Qed.
+Theorem printf_any_error_fails : forall first rest,printf_status(first::rest)=one. Proof. reflexivity. Qed.
+Theorem output_mapper_is_closed : forall value,success value=zero. Proof. reflexivity. Qed.
+
+Theorem full_chunk_continues_without_a_budget : forall previous current,
+ PrimInt63.sub previous current=strip_size -> strip_continue previous current=true.
+Proof. intros previous current H. unfold strip_continue. rewrite H. reflexivity. Qed.
+Theorem zero_length_ends_scan : strip_continue zero zero=false.
+Proof. reflexivity. Qed.
+Theorem shared_chunk_has_exact_size : List.length strip_tokens=256. Proof. reflexivity. Qed.
+Theorem printf_usage_is_two : printf_usage_status=two. Proof. reflexivity. Qed.
+
+(** Every chunk result has an exact consumed-byte trace. The only early exit is
+    the original k<=1 guard or a non-slash byte; token exhaustion yields another
+    chunk in the native-index driver, never an input-wide budget. *)
+Inductive strip_trace (lookup:PrimInt63.int->ascii):nat->PrimInt63.int->PrimInt63.int->Prop:=
+|Trace_zero:forall position,strip_trace lookup 0 position position
+|Trace_slash:forall count position final,
+ PrimInt63.ltsb one position=true ->
+ Ascii.eqb(lookup(PrimInt63.sub position one))slash=true ->
+ strip_trace lookup count(PrimInt63.sub position one)final ->
+ strip_trace lookup(S count)position final.
+Theorem chunk_consumes_only_checked_slashes : forall tokens lookup position,
+ exists consumed,
+ (consumed<=List.length tokens)%nat /\
+ strip_trace lookup consumed position(strip_chunk tokens lookup position) /\
+ (consumed=List.length tokens \/
+ PrimInt63.ltsb one(strip_chunk tokens lookup position)=false \/
+ Ascii.eqb(lookup(PrimInt63.sub(strip_chunk tokens lookup position)one))slash=false).
+Proof.
+ induction tokens as [|token tail IH];intros lookup position.
+ - exists 0%nat. split;[apply Nat.le_refl|]. split;[constructor|]. left. reflexivity.
+ - unfold strip_chunk;fold strip_chunk.
+   destruct(PrimInt63.ltsb one position)eqn:H.
+   + destruct(Ascii.eqb(lookup(PrimInt63.sub position one))slash)eqn:G.
+     * destruct(IH lookup(PrimInt63.sub position one))as[count[bound[trace stopped]]].
+       exists(S count). split;[apply le_n_S;exact bound|]. split.
+       { apply Trace_slash;assumption. }
+       destruct stopped as[equal|stop].
+       { left. now rewrite equal. }
+       { right. exact stop. }
+     * exists 0%nat. split;[apply Nat.le_0_l|]. split;[constructor|]. right. right. exact G.
+   + exists 0%nat. split;[apply Nat.le_0_l|]. split;[constructor|]. right. left. exact H.
+Qed.

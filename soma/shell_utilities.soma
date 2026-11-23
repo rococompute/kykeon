@@ -1,0 +1,105 @@
+(** Shell utility argument/path decisions. Native strings, checked renderers,
+    TMC list traversals, and the original Lwt operators remain explicit. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63. Definition two:=2%uint63.
+Definition nine:=9%uint63.
+Definition printf_usage_status:=two.
+Definition slash:ascii:="/"%char. Definition dash:ascii:="-"%char.
+Definition flag_n:ascii:="n"%char. Definition flag_e:ascii:="e"%char. Definition flag_E:ascii:="E"%char.
+Definition newline:=String (ascii_of_nat 10) EmptyString.
+Definition nul:=String (ascii_of_nat 0) EmptyString.
+Record strings:=Strings{
+ length:string->PrimInt63.int;get:string->PrimInt63.int->ascii;
+ slice:string->PrimInt63.int->PrimInt63.int->string;
+ drop:PrimInt63.int->string->string;rindex:string->ascii->option PrimInt63.int;
+ prefix:string->string->bool;suffix:string->string->bool;
+ all:(ascii->bool)->string->bool;contains:string->ascii->bool;
+ concat:string->list string->string;
+ map:(string->string)->list string->list string;
+ filter:(string->bool)->list string->list string}.
+Definition echo_flag c:=Ascii.eqb c flag_n||Ascii.eqb c flag_e||Ascii.eqb c flag_E.
+Fixpoint echo_flags native no_nl escaped args:=match args with
+ |[] =>(no_nl,escaped,args)
+ |first::rest=>if PrimInt63.ltsb one(length native first)then
+ if Ascii.eqb(get native first zero)dash then
+ if all native echo_flag(drop native one first)then
+ (** Preserve right-to-left recursive-argument evaluation: e/E before n. *)
+ let escaped:=if contains native first flag_e then true else if contains native first flag_E then false else escaped in
+ let no_nl:=no_nl||contains native first flag_n in echo_flags native no_nl escaped rest
+ else(no_nl,escaped,args)else(no_nl,escaped,args)else(no_nl,escaped,args)end.
+Definition echo native escapes args:=
+ let '(no_nl,escaped,words):=echo_flags native false false args in
+ let text:=concat native " " words in
+ let '(text,stop):=if escaped then escapes text else(text,false)in
+ text++(if no_nl||stop then "" else newline).
+(** A shared token list makes each pure block structurally tail recursive.
+    Exhaustion requests another block, never truncates the input. *)
+Definition strip_size:=256%uint63.
+Definition strip_tokens:=repeat tt 256.
+Fixpoint strip_chunk(tokens:list unit)(lookup:PrimInt63.int->ascii)position:=match tokens with
+ |[]=>position|_::rest=>if PrimInt63.ltsb one position then
+ let previous:=PrimInt63.sub position one in
+ if Ascii.eqb(lookup previous)slash then strip_chunk rest lookup previous else position
+ else position end.
+(** A full 256-byte descent continues with the returned native index. No result
+    box is allocated per block and there is no input-wide fuel counter. *)
+Definition strip_continue previous current:=PrimInt63.eqb(PrimInt63.sub previous current)strip_size.
+Definition basename native strip text:=let text:=strip text in
+ if String.eqb text "/"then"/"else match rindex native text slash with
+ |None=>text|Some index=>drop native(PrimInt63.add index one)text end.
+Definition cut_suffix native suffix_text text:=
+ if negb(String.eqb suffix_text "")&&negb(String.eqb text suffix_text)&&suffix native suffix_text text
+ then slice native text zero(PrimInt63.sub(length native text)(length native suffix_text))else text.
+Record base_options:=Base_options{multiple:bool;suffix_text:string;zero_terminated:bool;names:list string}.
+Fixpoint base_flags native multi suffix_text zero_terminated args:=match args with
+ |[]=>Base_options multi suffix_text zero_terminated args
+ |first::rest=>if String.eqb first "-a"||String.eqb first "--multiple"then base_flags native true suffix_text zero_terminated rest
+ else if String.eqb first "-s" then match rest with
+ |value::tail=>base_flags native true value zero_terminated tail
+ |[]=>if prefix native "--suffix=" first then base_flags native true(drop native nine first)zero_terminated rest else Base_options multi suffix_text zero_terminated args end
+ else if prefix native "--suffix=" first then base_flags native true(drop native nine first)zero_terminated rest
+ else if String.eqb first "-z"then base_flags native multi suffix_text true rest
+ else if String.eqb first "--"then Base_options multi suffix_text zero_terminated rest
+ else Base_options multi suffix_text zero_terminated args end.
+Definition basename_missing:="basename: missing operand"++newline.
+Definition dirname_missing:="dirname: missing operand"++newline.
+Definition printf_missing:="printf: usage: printf [-v var] format [arguments]"++newline.
+Inductive output:=Output(text:string)|Failure(text:string)(status:PrimInt63.int).
+Definition terminator (zero_terminated:bool):=if zero_terminated then nul else newline.
+(** Project the per-name rendering environment before native List.map. The
+    callback must not retain the options record and its consumed path list. *)
+Definition base_lines native strip suffix_text ending names:=concat native ""(map native
+ (fun name=>cut_suffix native suffix_text(basename native strip name)++ending)names).
+Definition basename_output native strip args:=let options:=base_flags native false "" false args in
+ let ending:=terminator(zero_terminated options)in match names options with
+ |[]=>Failure basename_missing one
+ |first::rest=>if multiple options then Output(base_lines native strip(suffix_text options)ending(names options))
+ else match rest with
+ |[]=>Output(basename native strip first++ending)
+ |second::tail=>match tail with
+ |[]=>Output(cut_suffix native second(basename native strip first)++ending)
+ |extra::_=>Failure("basename: extra operand '"++extra++"'"++newline)one end end end.
+Definition dirname native strip text:=let text:=strip text in match rindex native text slash with
+ |None=>"."|Some index=>if PrimInt63.eqb index zero then"/"else strip(slice native text zero index)end.
+Definition dirname_keep text:=negb(String.eqb text "-z")&&negb(String.eqb text "--zero")&&negb(String.eqb text "--").
+Definition dirname_output native strip args:=match filter native dirname_keep args with
+ |[]=>Failure dirname_missing one|names=>Output(concat native ""(map native(fun name=>dirname native strip name++newline)names))end.
+Inductive printf_plan:=Printf_usage|Printf_format(variable:option string)(format:string)(arguments:list string).
+Definition printf_arguments variable args:=match args with
+ |[]=>Printf_usage|format::rest=>Printf_format variable format rest end.
+Definition printf_separator variable args:=match args with
+ |first::rest=>if String.eqb first "--"then printf_arguments variable rest else printf_arguments variable args
+ |[]=>printf_arguments variable args end.
+Definition printf_start args:=match args with
+ |first::second::rest=>if String.eqb first "-v"then printf_separator(Some second)rest else printf_separator None args
+ |_=>printf_separator None args end.
+Inductive printf_target:=Printf_assign(name text:string)|Printf_stdout(text:string).
+Definition printf_destination variable text:=match variable with Some name=>Printf_assign name text|None=>Printf_stdout text end.
+Definition printf_error text:="printf: "++text++newline.
+Definition printf_status(errors:list string):=match errors with []=>zero|_=>one end.
+Definition success(_ : unit):=zero.
+Definition main:=(echo_flag,echo_flags,echo,strip_tokens,strip_chunk,strip_continue,basename,cut_suffix,base_flags,basename_output,
+ dirname,dirname_keep,dirname_output,printf_start,printf_destination,printf_error,printf_status,success,printf_missing,printf_usage_status).
