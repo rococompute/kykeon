@@ -31,10 +31,13 @@ Arguments Parsed{O}_ _. Arguments Parse_error{O}_.
 Inductive text_result:=Text_ok(text:string)|Text_error(message:string).
 Inductive date_result T:=Date_ok(format:string)(time:T)|Date_error(message:string).
 Arguments Date_ok{T}_ _. Arguments Date_error{T}_.
+(** Rewrite/parse opcodes keep one native preparation frame over both leaf
+    calls. This preserves bytecode's original-argv lifetime while allowing
+    native compilation to drop consumed values before parser allocation. *)
 Inductive action(C S F R O T:Type):=
 |Getopt(table:S)(arguments:list string)(next:parsed O->action C S F R O T)
-|Head_arguments(tail:bool)(arguments:list string)(next:list string->action C S F R O T)
-|Diff_arguments(arguments:list string)(next:list string->action C S F R O T)
+|Head_parse(tail:bool)(arguments:list string)(table:S)(next:parsed O->action C S F R O T)
+|Diff_parse(arguments:list string)(table:S)(next:parsed O->action C S F R O T)
 |Run(context:C)(runner:R)(options:O)(operands:list string)
 |Usage(context:C)(name message:string)(status:PrimInt63.int)
 |Diff_error(context:C)(formatter:F)(message:string)
@@ -42,7 +45,7 @@ Inductive action(C S F R O T:Type):=
 |Date_options(context:C)(arguments:list string)(next:date_result T->action C S F R O T)
 |Inputs(context:C)(name:string)(files:list string)(process:string->action C S F R O T)
 |Output(context:C)(text:string)(status:PrimInt63.int).
-Arguments Getopt{C S F R O T}_ _ _. Arguments Head_arguments{C S F R O T}_ _ _. Arguments Diff_arguments{C S F R O T}_ _.
+Arguments Getopt{C S F R O T}_ _ _. Arguments Head_parse{C S F R O T}_ _ _ _. Arguments Diff_parse{C S F R O T}_ _ _.
 Arguments Run{C S F R O T}_ _ _ _. Arguments Usage{C S F R O T}_ _ _ _. Arguments Diff_error{C S F R O T}_ _ _.
 Arguments Sequence{C S F R O T}_ _. Arguments Date_options{C S F R O T}_ _ _. Arguments Inputs{C S F R O T}_ _ _ _. Arguments Output{C S F R O T}_ _ _.
 Definition parsed_step{C S F R O T}(context:C)name code(runner:unit->R)(result:parsed O):action C S F R O T:=match result with
@@ -59,7 +62,7 @@ Definition start{C S F R O T}(api:interface S F R T)(operation:command F)(contex
  let names:=api_names api in let codes:=api_codes api in let tables:=api_tables api in let runners:=api_runners api in
  match operation with
  |Cat=>Getopt(table_cat tables)arguments(parsed_step context(name_cat names)(default_error codes)(fun _=>runner_cat runners))
- |Head_tail tail=>let name:=name_head names tail in Head_arguments tail arguments(fun arguments=>Getopt(table_head tables)arguments(parsed_step context name(default_error codes)(fun _=>runner_head runners tail)))
+ |Head_tail tail=>let name:=name_head names tail in Head_parse tail arguments(table_head tables)(parsed_step context name(default_error codes)(fun _=>runner_head runners tail))
  |Wc=>Getopt(table_wc tables)arguments(parsed_step context(name_wc names)(default_error codes)(fun _=>runner_wc runners))
  |Sort=>Getopt(table_sort tables)arguments(parsed_step context(name_sort names)(sort_error codes)(fun _=>runner_sort runners))
  |Uniq=>Getopt(table_uniq tables)arguments(parsed_step context(name_uniq names)(default_error codes)(fun _=>runner_uniq runners))
@@ -67,7 +70,7 @@ Definition start{C S F R O T}(api:interface S F R T)(operation:command F)(contex
  |Tr=>Getopt(table_tr tables)arguments(parsed_step context(name_tr names)(default_error codes)(fun _=>runner_tr runners))
  |Paste=>Getopt(table_paste tables)arguments(parsed_step context(name_paste names)(default_error codes)(fun _=>runner_paste runners))
  |Comm=>Getopt(table_comm tables)arguments(parsed_step context(name_comm names)(default_error codes)(fun _=>runner_comm runners))
- |Diff formatter=>Diff_arguments arguments(fun arguments=>Getopt(table_diff tables)arguments(diff_step context formatter(fun _=>runner_diff runners formatter)))
+ |Diff formatter=>Diff_parse arguments(table_diff tables)(diff_step context formatter(fun _=>runner_diff runners formatter))
  |Cmp=>Getopt(table_cmp tables)arguments(parsed_step context(name_cmp names)(cmp_error codes)(fun _=>runner_cmp runners))
  |Mktemp=>Getopt(table_mktemp tables)arguments(parsed_step context(name_mktemp names)(default_error codes)(fun _=>runner_mktemp runners))
  |Checksum algorithm=>let name:=name_checksum names algorithm in Getopt(table_checksum tables)arguments(parsed_step context name(default_error codes)(fun _=>runner_checksum runners algorithm))

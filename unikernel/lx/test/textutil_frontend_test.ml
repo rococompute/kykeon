@@ -192,7 +192,32 @@ let diff_snapshot_and_live_numeric()=
   let old=run true["-3";"/file";"/other"]and current=run false["-3";"/file";"/other"]in
   if old<>current then failwith"diff numeric projection changed from the original per-call expression";
   (match old with `Return(1|2),_,_->()|_->failwith"diff numeric mutation fixture failed"))
-let contracts()=canonical_leaves();driver_canaries();context_lifetimes();input_progress();date_literal_roles();date_result_lifetime();diff_snapshot_and_live_numeric()
+let genuine_phase_scopes()=
+ let module W=Textutil_frontend_scope in
+ let run old kind=
+  H.reset();reset_fs();
+  Fun.protect~finally:W.stop(fun()->
+   let result=if old then Ocaml_textutil_frontend_plain.frontend_scope_start kind()else Textutil_frontend_plain.frontend_scope_start kind()in
+   let outcome=status result in
+   if kind>=6 then begin
+    if outcome<>`Sleep then raise(Driver_failure"plain output witness did not stay pending");
+    W.observe"pending-return";Lwt.cancel result;W.observe"cancelled-return"
+   end else(match outcome with `Sleep->raise(Driver_failure"plain phase fixture unexpectedly pending")|_->());
+   outcome,List.rev !W.sampled,List.rev !W.states)in
+ for kind=0 to 7 do
+  let old=run true kind and current=run false kind in
+  if old<>current then failwith(Printf.sprintf"genuine frontend GC phase mismatch kind%d old=%s new=%s"kind(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string current[])));
+  let _,samples,callbacks=old in
+  if samples=[]then failwith"plain phase fixture did not observe a natural GC alarm";
+  (match Sys.backend_type with
+  |Sys.Native->if not(List.exists(fun state->state=[true;true;true;false;false;true])samples)then failwith"native consumed-argv phase guard lost sensitivity"
+  |Sys.Bytecode when kind=1||kind=2||kind>=6->if List.assoc_opt"public-out"callbacks<>Some[true;true;true;true;true;true]then failwith"bytecode terminal argv guard lost sensitivity"
+  |Sys.Bytecode->if not(List.mem[true;true;true;true;true;true]samples)then failwith"bytecode parser argv guard lost sensitivity"
+  |_->());
+  if kind>=6 then List.iter(fun phase->if List.assoc_opt phase callbacks<>Some[false;false;false;false;false;false]then failwith"terminal promise retained consumed entry frame")["pending-return";"cancelled-return"];
+  Printf.printf"frontend genuine phase kind%d: natural-GC and public callback vectors match\n%!"kind
+ done
+let contracts()=canonical_leaves();driver_canaries();context_lifetimes();input_progress();date_literal_roles();date_result_lifetime();diff_snapshot_and_live_numeric();genuine_phase_scopes()
 let ()=if Array.length Sys.argv=2&&Sys.argv.(1)="--contracts"then(contracts();exit 0)
 let ()=
  contracts();real_cases();resources();

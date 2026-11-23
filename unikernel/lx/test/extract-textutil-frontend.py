@@ -8,4 +8,8 @@ prefix='\n'.join('module '+name+'=Textutil_frontend_probe.'+replacement for name
  ('Textutil_transform_command_adapter','Transform'),('Textutil_diff_command_adapter','Diff'),
  ('Textutil_diff_command','Diff_policy'),('Textutil_mktemp_adapter','Mktemp'),
  ('Textutil_checksum_adapter','Checksum'),('Textutil_seq_adapter','Seq'),('Textutil_date_adapter','Date')])+'\n'
-Path(sys.argv[2]).write_text(prefix+Path(sys.argv[1]).read_text())
+tail=''
+if len(sys.argv)>3:
+ if sys.argv[3]!='--plain':raise SystemExit('unknown fixture mode')
+ prefix='';tail=Path(sys.argv[4]).read_text()
+Path(sys.argv[2]).write_text(prefix+Path(sys.argv[1]).read_text()+tail)

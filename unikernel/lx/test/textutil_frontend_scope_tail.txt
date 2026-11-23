@@ -1,0 +1,19 @@
+
+(* Same-unit genuine tail caller, appended identically to the complete frozen
+   original and current public modules. It exposes no replacement primitives. *)
+let[@inline never] frontend_scope_start kind ()=
+ let module W=Textutil_frontend_scope in
+ let input=Bytes.make 1000000 'i'and peer=Bytes.make 1000000 'e'in
+ let parked,_=Lwt.task()in
+ let stdin()=ignore(Sys.opaque_identity input);Lwt.return"unused"in
+ let out _=W.before_output:=false;W.observe"public-out";if kind>=6 then parked else Lwt.return_unit in
+ let err _=ignore(Sys.opaque_identity peer);W.before_output:=false;W.observe"public-error";Lwt.return_unit in
+ let env=Bytes.to_string(Bytes.of_string"environment")in
+ let ctx={Cmd.cwd="/";env=["K",env];out;err;stdin;piped=true;run=(fun _~stdin:_~out:_->Lwt.return 0)}in
+ let args=List.map(fun text->Bytes.to_string(Bytes.of_string text))(match kind with
+ |0|3|4|5->["--"^String.make(16*1024*1024)'x']
+ |1|6->["1";"100000"]|_->["+"^String.make(1024*1024)'x'])in
+ W.watch[Obj.repr ctx;Obj.repr input;Obj.repr peer;Obj.repr args;Obj.repr(List.hd args);Obj.repr env];
+ Gc.full_major();W.before_output:=true;W.sampled:=[];
+ W.alarm:=Some(Gc.create_alarm W.sample);
+ match kind with 0->cat ctx args|1|6->seq ctx args|2|7->date ctx args|3->head_tail~tail:false ctx args|4->diff ctx args|_->head_tail~tail:true ctx args

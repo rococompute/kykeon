@@ -53,10 +53,10 @@ Theorem mktemp_uses_canonical_table_and_arguments : forall C S F R O T(api:inter
  match @start C S F R O T api Mktemp context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_mktemp(api_tables api),arguments).
 Proof. reflexivity. Qed.
 Theorem head_rewrite_keeps_tail_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)tail arguments,
- match @start C S F R O T api(Head_tail tail)context arguments with Head_arguments observed seen _=>Some(observed,seen)|_=>None end=Some(tail,arguments).
+ match @start C S F R O T api(Head_tail tail)context arguments with Head_parse observed seen _ _=>Some(observed,seen)|_=>None end=Some(tail,arguments).
 Proof. reflexivity. Qed.
 Theorem diff_rewrite_precedes_getopt : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments,
- match @start C S F R O T api(Diff formatter)context arguments with Diff_arguments seen _=>Some seen|_=>None end=Some arguments.
+ match @start C S F R O T api(Diff formatter)context arguments with Diff_parse seen _ _=>Some seen|_=>None end=Some arguments.
 Proof. reflexivity. Qed.
 Theorem checksum_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)algorithm arguments,
  match @start C S F R O T api(Checksum algorithm)context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_checksum(api_tables api),arguments).
@@ -139,15 +139,15 @@ Proof. reflexivity. Qed.
 Theorem checksum_success_keeps_algorithm_runner : forall C S F R O T(api:interface S F R T)(context:C)algorithm arguments options operands,
  match @start C S F R O T api(Checksum algorithm)context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_checksum(api_runners api)algorithm)options operands).
 Proof. reflexivity. Qed.
-Theorem head_error_keeps_early_name_after_rewrite : forall C S F R O T(api:interface S F R T)(context:C)tail arguments rewritten message,
- match @start C S F R O T api(Head_tail tail)context arguments with Head_arguments _ _ rewrite=>match rewrite rewritten with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end|_=>None end=Some(Usage context(name_head(api_names api)tail)message(default_error(api_codes api))).
+Theorem head_error_keeps_early_name_after_rewrite : forall C S F R O T(api:interface S F R T)(context:C)tail arguments message,
+ match @start C S F R O T api(Head_tail tail)context arguments with Head_parse _ _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_head(api_names api)tail)message(default_error(api_codes api))).
 Proof. reflexivity. Qed.
-Theorem head_success_keeps_tail_runner : forall C S F R O T(api:interface S F R T)(context:C)tail arguments rewritten options operands,
- match @start C S F R O T api(Head_tail tail)context arguments with Head_arguments _ _ rewrite=>match rewrite rewritten with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end|_=>None end=Some(Run context(runner_head(api_runners api)tail)options operands).
+Theorem head_success_keeps_tail_runner : forall C S F R O T(api:interface S F R T)(context:C)tail arguments options operands,
+ match @start C S F R O T api(Head_tail tail)context arguments with Head_parse _ _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_head(api_runners api)tail)options operands).
 Proof. reflexivity. Qed.
-Theorem diff_error_keeps_formatter_after_rewrite : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments rewritten message,
- match @start C S F R O T api(Diff formatter)context arguments with Diff_arguments _ rewrite=>match rewrite rewritten with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end|_=>None end=Some(Diff_error context formatter message).
+Theorem diff_error_keeps_formatter_after_rewrite : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments message,
+ match @start C S F R O T api(Diff formatter)context arguments with Diff_parse _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Diff_error context formatter message).
 Proof. reflexivity. Qed.
-Theorem diff_start_success_keeps_formatter_runner : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments rewritten options operands,
- match @start C S F R O T api(Diff formatter)context arguments with Diff_arguments _ rewrite=>match rewrite rewritten with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end|_=>None end=Some(Run context(runner_diff(api_runners api)formatter)options operands).
+Theorem diff_start_success_keeps_formatter_runner : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments options operands,
+ match @start C S F R O T api(Diff formatter)context arguments with Diff_parse _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_diff(api_runners api)formatter)options operands).
 Proof. reflexivity. Qed.
