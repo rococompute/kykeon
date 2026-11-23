@@ -16,17 +16,23 @@ Inductive state_field:=Selected|Errors.
 Record command_intrinsics:={
  option_native:option_list->option_intrinsics;
  selection_native:selection_intrinsics;
- first_character:string->ascii
+ first_character:string->ascii;
+ sort_types:list(string*list string)->list(string*list string)
 }.
 Section Actions.
-Context {N M O S:Type}.
+Context {N M O S H:Type}.
 Record grep_context:={
  grep_options:option_list;grep_matcher:M;grep_output_options:configured_options;
  grep_output:O;grep_state:S;grep_is_recursive:bool;grep_should_follow:bool;
  grep_includes:list string;grep_excludes:list string;grep_excluded_directories:list string;
  grep_input_label:string;grep_files:list string;grep_explicit_name:bool
 }.
-Inductive result:=Result_unit|Result_status(status:PrimInt63.int)|Result_read(value:string+string)|Result_patterns(value:list(list string)+string).
+Record rg_context:={
+ rg_options:option_list;rg_matcher:M;rg_output_options:configured_options;rg_output_handle:O;rg_state:S;
+ rg_list_files:bool;rg_no_ignore:bool;rg_hidden:bool;rg_globs:list glob_rule;rg_wanted:list string;rg_excluded:list string;
+ rg_max_depth:option PrimInt63.int;rg_follow:bool;rg_paths:list string;rg_explicit_name:bool
+}.
+Inductive result:=Result_unit|Result_status(status:PrimInt63.int)|Result_read(value:string+string)|Result_patterns(value:list(list string)+string)|Result_rules(value:list rule)|Result_rule_groups(value:list(list rule)).
 Inductive action:=
 |Command_done(value:result)
 |Command_invalid
@@ -55,7 +61,23 @@ Inductive action:=
 |Command_grep_children(context:grep_context)(display:string)(children:list(string*N))
 |Command_grep_child(context:grep_context)(display name:string)(child:N)
 |Command_grep_operands(context:grep_context)(files:list string)
-|Command_grep_operand(context:grep_context)(file:string).
+|Command_grep_operand(context:grep_context)(file:string)
+|Command_piped(next:bool->action)
+|Command_directory(node:N)(next:option H->action)
+|Command_child(table:H)(name:string)(next:option N->action)
+|Command_lookup_root(path:string)(next:option N->action)
+|Command_dirname(path:string)(next:string->action)
+|Command_extra_rules(files:list string)(reversed:list(list rule))
+|Command_rule_names(node:N)(rel:string)(names:list string)(reversed:list(list rule))
+|Command_rule(node:N)(rel name:string)
+|Command_git(context:rg_context)(path:string)(next:bool->action)
+|Command_rg_operands(context:rg_context)(extra:list rule)(paths:list string)
+|Command_rg_operand(context:rg_context)(extra:list rule)(path:string)
+|Command_rg_walk(context:rg_context)(display rel:string)(node:N)(depth:PrimInt63.int)(rules:list rule)(git:bool)
+|Command_rg_children(context:rg_context)(display rel:string)(depth:PrimInt63.int)(rules:list rule)(git:bool)(children:list(string*N))
+|Command_rg_child(context:rg_context)(display rel name:string)(node:N)(depth:PrimInt63.int)(rules:list rule)(git:bool)
+|Command_rg_filtered_child(context:rg_context)(display rel name:string)(node:N)(depth:PrimInt63.int)(rules:list rule)(git:bool)
+|Command_rg_file(context:rg_context)(display:string)(node:N)(explicit:bool).
 Definition unit_done:=Command_done Result_unit.
 Definition status value:=Command_done(Result_status value).
 Definition write_return destination text value:=Command_map(Command_emit destination text)(fun _=>status value).
@@ -94,6 +116,55 @@ Definition grep_start native args:=Command_getopt(Some "C")grep_spec args(fun re
 |inl(opts,operands)=>match grep_initial opts with
  |Reply_output text=>write_return Stdout text zero|Reply_error text=>write_return Stderr text two
  |Reply_ready=>Command_patterns(values opts "f")(inl[])(grep_patterns native opts operands)end end).
+Definition flatten_rules groups:=reverse(fold_left(fun previous group=>rev_append group previous)groups[]).
+Definition rg_usage message:=write_return Stderr("rg: "++message++bytes[10])two.
+Definition rg_message context message:=Command_set_error(rg_state context)true
+ (match diagnostic(has(rg_options context)"no-messages")"rg"message with None=>unit_done|Some text=>Command_emit Stderr text end).
+Definition rg_search_text context label explicit result:=match result with
+|Result_read(inl text)=>Command_search(rg_output_handle context)(rg_state context)(rg_matcher context)label explicit text
+|_=>Command_invalid end.
+Definition rg_child_native native context rules rel is_dir:walk_intrinsics:={|
+ native_first:=first_character native;
+ native_ignored:=fun _=>ignore_verdict(selection_native native)rules rel is_dir;
+ native_directory_ok:=fun _=>dir_ok(selection_native native)(rg_globs context)rel;
+ native_file_ok:=fun _=>file_ok(selection_native native)(rg_globs context)(rg_wanted context)(rg_excluded context)rel;
+ native_directory_excluded:=fun _=>false
+|}.
+Definition rg_finish context:=Command_get(rg_state context)Errors(fun errors=>Command_get(rg_state context)Selected(fun selected=>
+ status(rg_status(rg_list_files context)selected errors))).
+Definition read_rules context node rel git:=if rg_no_ignore context then Command_done(Result_rules[])else
+ Command_map(Command_rule_names node rel(ignore_names(rg_options context)(rg_no_ignore context)git)[])
+  (fun result=>match result with Result_rule_groups groups=>Command_done(Result_rules(flatten_rules groups))|_=>Command_invalid end).
+Definition rg_configure native opts paths types matcher:=
+ let no_ignore:=search_options.rg_no_ignore opts in let hidden:=search_options.rg_hidden opts in
+ let output:=search_options.rg_output(option_native native opts)opts in
+ Command_options output false(fun options=>Command_state false false true false(fun state=>
+ let globs:=glob_rules(has opts "glob-case-insensitive")(values opts "g")(values opts "iglob")in
+ let wanted:=type_globs types(values opts "t")in let excluded:=type_globs types(values opts "T")in
+ let maximum:=parsed_depth(option_native native opts)opts in
+ Command_piped(fun piped=>let context:={|
+ rg_options:=opts;rg_matcher:=matcher;rg_output_options:=output;rg_output_handle:=options;rg_state:=state;
+ rg_list_files:=has opts "files";rg_no_ignore:=no_ignore;rg_hidden:=hidden;rg_globs:=globs;rg_wanted:=wanted;rg_excluded:=excluded;
+ rg_max_depth:=maximum;rg_follow:=search_options.rg_follow opts;rg_paths:=default_rg_paths piped(has opts "files")paths;rg_explicit_name:=rg_name_given opts
+ |}in Command_set_name options(rg_with_name opts(List.length(rg_paths context)))
+ (Command_bind(Command_map(Command_extra_rules(values opts "ignore-file")[])(fun result=>match result with
+  |Result_rule_groups groups=>Command_done(Result_rules(flatten_rules groups))|_=>Command_invalid end))
+ (fun result=>match result with Result_rules extra=>Command_map(Command_rg_operands context extra(rg_paths context))(fun _=>rg_finish context)|_=>Command_invalid end))))).
+Definition rg_patterns native opts operands types result:=match result with
+|inr error=>rg_usage error
+|inl from_files=>let list_files:=has opts "files"in let '(patterns,paths):=choose_patterns list_files opts(flatten_pattern_files from_files)operands in
+ if missing_patterns list_files opts patterns then write_return Stderr rg_missing_pattern two
+ else match unknown_type types(rev_append(reverse(values opts "t"))(values opts "T"))with
+ |Some name=>rg_usage(rg_unknown_type name)
+ |None=>Command_build(rg_matching opts)patterns(fun result=>match result with
+  |inr error=>rg_usage(rg_regex_error error)|inl matcher=>rg_configure native opts paths types matcher end)end end.
+Definition rg_start native args:=Command_getopt None rg_spec args(fun result=>match result with
+|inr error=>write_return Stderr(rg_getopt_error error)two
+|inl(opts,operands)=>match rg_initial opts with
+ |Reply_output text=>write_return Stdout text zero|Reply_error text=>write_return Stderr text two
+ |Reply_ready=>let types:=added_types(values opts "type-add")in
+  if has opts "type-list"then write_return Stdout(listing_types(sort_types native)types)zero
+  else Command_patterns(values opts "f")(inl[])(rg_patterns native opts operands types)end end).
 Definition step native action:=match action with
 |Command_patterns files acc next=>match files with
  |[]=>next acc
@@ -138,6 +209,58 @@ Definition step native action:=match action with
   |File_read=>Command_bind(Command_read_string node)(search_text context label explicit)
   |File_builtin name=>Command_builtin name(fun text=>Command_search(grep_output context)(grep_state context)(grep_matcher context)label explicit text)
   |_=>unit_done end)end)
+|Command_extra_rules files reversed=>match files with []=>Command_done(Result_rule_groups(reverse reversed))|file::rest=>
+ Command_bind(Command_apply(fun _=>Command_map(Command_read_path file)(fun result=>match result with
+  |Result_read(inl text)=>Command_done(Result_rules(parse_ignore "" text))|Result_read(inr _)=>Command_done(Result_rules[])|_=>Command_invalid end)))
+  (fun result=>match result with Result_rules rules=>Command_extra_rules rest(rules::reversed)|_=>Command_invalid end)end
+|Command_rule_names node rel names reversed=>match names with []=>Command_done(Result_rule_groups(reverse reversed))|name::rest=>
+ Command_bind(Command_apply(fun _=>Command_rule node rel name))
+  (fun result=>match result with Result_rules rules=>Command_rule_names node rel rest(rules::reversed)|_=>Command_invalid end)end
+|Command_rule node rel name=>Command_directory node(fun directory=>match directory with
+ |None=>Command_done(Result_rules[])|Some table=>Command_child table name(fun found=>match found with
+  |None=>Command_done(Result_rules[])|Some file=>Command_kind file(fun kind=>match kind with
+   |Kind_file=>Command_map(Command_read_string file)(fun result=>match result with
+    |Result_read(inl text)=>Command_done(Result_rules(parse_ignore rel text))|_=>Command_invalid end)
+   |_=>Command_done(Result_rules[])end)end)end)
+|Command_git context path next=>Command_lookup_root(join_path path ".git")(fun found=>
+ match git_after path(match found with Some _=>true|None=>false end)with
+ |Git_found present=>next present|Git_parent=>Command_dirname path(fun parent=>Command_git context parent next)|_=>Command_invalid end)
+|Command_rg_operands context extra paths=>match paths with []=>unit_done|path::rest=>
+ Command_bind(Command_apply(fun _=>Command_rg_operand context extra path))(fun _=>Command_rg_operands context extra rest)end
+|Command_rg_operand context extra path=>Command_get(rg_state context)Selected(fun selected=>
+ match operand_start(q_quiet(rg_output_options context))selected path with
+ |Operand_skip=>unit_done
+ |Operand_stdin=>Command_bind Command_stdin(rg_search_text context rg_stdin_label true)
+ |Operand_resolve resolved=>Command_resolve resolved(fun found=>match found with None=>rg_message context(missing_path true path)
+  |Some(node,absolute)=>Command_kind node(fun kind=>match kind with
+   |Kind_directory=>let plan:=rg_directory(rg_max_depth context)(rg_explicit_name context)path in
+    set_name(rg_output_handle context)(directory_with_name plan)
+     (if directory_walk plan then
+      let start git:=Command_rg_walk context(directory_display plan)""node zero extra git in
+      match git_start(has(rg_options context)"no-require-git")with Git_found present=>start present|Git_lookup=>Command_git context absolute start|_=>Command_invalid end
+     else unit_done)
+   |_=>Command_rg_file context path node true end)end)end)
+|Command_rg_walk context display rel node depth rules git=>Command_bind(read_rules context node rel git)(fun result=>match result with
+ |Result_rules mine=>let rules:=rev_append(reverse rules)mine in Command_entries node(fun children=>Command_rg_children context display rel depth rules git children)
+ |_=>Command_invalid end)
+|Command_rg_children context display rel depth rules git children=>match children with []=>unit_done|(name,node)::rest=>
+ Command_bind(Command_apply(fun _=>Command_rg_child context display rel name node depth rules git))(fun _=>Command_rg_children context display rel depth rules git rest)end
+|Command_rg_child context display rel name node depth rules git=>let joined:=join_path display name in let relative:=join_path rel name in
+ Command_kind node(fun kind=>if follow_child kind(rg_follow context)then Command_resolve(symlink_path display name joined)(fun found=>
+  Command_rg_filtered_child context joined relative name(match found with Some(node,_)=>node|None=>node end)depth rules git)
+ else Command_rg_filtered_child context joined relative name node depth rules git)
+|Command_rg_filtered_child context display rel name node depth rules git=>Command_kind node(fun kind=>
+ let native:=rg_child_native native context rules rel(match kind with Kind_directory=>true|_=>false end)in
+ match rg_child_start native(rg_hidden context)(rg_no_ignore context)name with
+ |Child_skip=>unit_done|_=>Command_kind node(fun kind=>match rg_child_kind native kind depth(rg_max_depth context)with
+  |Child_walk next=>Command_rg_walk context display rel node next rules git
+  |Child_emit=>Command_rg_file context display node false|_=>unit_done end)end)
+|Command_rg_file context display node explicit=>Command_get(rg_state context)Selected(fun selected=>
+ match file_start(rg_list_files context)(q_null(rg_output_options context))(q_quiet(rg_output_options context))selected display with
+ |File_listing text=>Command_emit Stdout text|File_skip=>unit_done|_=>Command_kind node(fun kind=>match file_kind kind with
+  |File_read=>Command_bind(Command_read_string node)(rg_search_text context display explicit)
+  |File_builtin name=>Command_builtin name(fun text=>Command_search(rg_output_handle context)(rg_state context)(rg_matcher context)display explicit text)
+  |_=>unit_done end)end)
 |_=>action end.
-Definition main:=(@grep_start,@step,join_path,lines).
+Definition main:=(@grep_start,@rg_start,@step,join_path,lines).
 End Actions.

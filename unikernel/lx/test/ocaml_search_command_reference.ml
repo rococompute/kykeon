@@ -17,6 +17,32 @@ module Search_options_adapter=struct
  let intrinsics opts={Search_options.native_integer=(fun text->emit "integer"[text];int_of_string_opt text);
  native_context=(fun key default->emit "context"[key;string_of_int default];Cmd.int_value opts key ~default)}
 end
+module Filename=struct
+ include Filename
+ let dirname path=emit "dirname"[path];dirname path
+ let basename path=emit "basename"[path];basename path
+end
+module Hashtbl=struct
+ include Hashtbl
+ let find_opt table name=emit "child"[name];find_opt table name
+end
+module Search_select_adapter=struct
+ include Search_select_adapter
+ let intrinsics:Search_select.selection_intrinsics={
+  Search_select.native_glob=(fun slash icase pattern path->emit "glob"[string_of_bool slash;string_of_bool icase;pattern;path];Glob.matches ~slash ~icase pattern path);
+  native_basename=Filename.basename}
+ let ignore_verdict=ignore_verdict_with intrinsics
+ let file_ok=file_ok_with intrinsics
+ let dir_ok=dir_ok_with intrinsics
+ let grep_file_ok=grep_file_ok_with intrinsics
+ let grep_directory_excluded=grep_directory_excluded_with intrinsics
+end
+module Search_walk_adapter=struct
+ include Search_walk_adapter
+ let intrinsics ~ignored ~directory_ok ~file_ok ~directory_excluded={
+  Search_walk.native_first=(fun name->emit "first"[name];name.[0]);native_ignored=ignored;
+  native_directory_ok=directory_ok;native_file_ok=file_ok;native_directory_excluded=directory_excluded}
+end
 (* grep and rg for the dummy shell, sharing one matcher and printer.
 
    grep follows GNU grep 3: BRE/ERE/fixed/-P patterns, -e/-f, -i -v -w -x,

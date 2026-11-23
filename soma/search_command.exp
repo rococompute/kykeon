@@ -1,36 +1,67 @@
-Theorem empty_patterns_continue : forall N M O S native acc next,
- @step N M O S native(Command_patterns [] acc next)=next acc.
+Theorem empty_patterns_continue : forall N M O S H native acc next,
+ @step N M O S H native(Command_patterns [] acc next)=next acc.
 Proof. reflexivity. Qed.
-Theorem empty_operands_finish : forall N M O S native context,
- @step N M O S native(Command_grep_operands context [])=unit_done.
+Theorem empty_operands_finish : forall N M O S H native context,
+ @step N M O S H native(Command_grep_operands context [])=unit_done.
 Proof. reflexivity. Qed.
-Theorem empty_directory_children_finish : forall N M O S native context display,
- @step N M O S native(Command_grep_children context display [])=unit_done.
+Theorem empty_directory_children_finish : forall N M O S H native context display,
+ @step N M O S H native(Command_grep_children context display [])=unit_done.
 Proof. reflexivity. Qed.
-Theorem grep_parses_numeric_context : forall N M O S native args,
- exists next, @grep_start N M O S native args=Command_getopt(Some "C")grep_spec args next.
+Theorem grep_parses_numeric_context : forall N M O S H native args,
+ exists next, @grep_start N M O S H native args=Command_getopt(Some "C")grep_spec args next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem first_operand_has_apply_scope : forall N M O S native context file rest,
- @step N M O S native(Command_grep_operands context(file::rest))=
+Theorem first_operand_has_apply_scope : forall N M O S H native context file rest,
+ @step N M O S H native(Command_grep_operands context(file::rest))=
  Command_bind(Command_apply(fun _=>Command_grep_operand context file))(fun _=>Command_grep_operands context rest).
 Proof. reflexivity. Qed.
-Theorem first_child_has_apply_scope : forall N M O S native context display name child rest,
- @step N M O S native(Command_grep_children context display((name,child)::rest))=
+Theorem first_child_has_apply_scope : forall N M O S H native context display name child rest,
+ @step N M O S H native(Command_grep_children context display((name,child)::rest))=
  Command_bind(Command_apply(fun _=>Command_grep_child context display name child))(fun _=>Command_grep_children context display rest).
 Proof. reflexivity. Qed.
-Theorem diagnostic_sets_error_first : forall N M O S context message,
- exists next, @grep_message N M O S context message=Command_set_error(grep_state context)true next.
+Theorem diagnostic_sets_error_first : forall N M O S H context message,
+ exists next, @grep_message N M O S H context message=Command_set_error(grep_state context)true next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem file_selection_is_live : forall N M O S native context label node explicit,
- exists next, @step N M O S native(Command_grep_file context label node explicit)=Command_get(grep_state context)Selected next.
+Theorem file_selection_is_live : forall N M O S H native context label node explicit,
+ exists next, @step N M O S H native(Command_grep_file context label node explicit)=Command_get(grep_state context)Selected next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem final_status_reads_errors_then_selection : forall N M O S context,
- @grep_finish N M O S context=Command_get(grep_state context)Errors(fun errors=>Command_get(grep_state context)Selected(fun selected=>status(grep_status selected(q_quiet(grep_output_options context))errors))).
+Theorem final_status_reads_errors_then_selection : forall N M O S H context,
+ @grep_finish N M O S H context=Command_get(grep_state context)Errors(fun errors=>Command_get(grep_state context)Selected(fun selected=>status(grep_status selected(q_quiet(grep_output_options context))errors))).
 Proof. reflexivity. Qed.
-Theorem finished_status_stable : forall N M O S native value,
- @step N M O S native(Command_done(Result_status value))=Command_done(Result_status value).
+Theorem finished_status_stable : forall N M O S H native value,
+ @step N M O S H native(Command_done(Result_status value))=Command_done(Result_status value).
 Proof. reflexivity. Qed.
 Theorem empty_input_has_no_lines : lines ""=[].
 Proof. reflexivity. Qed.
 Theorem trailing_newline_removed_once : lines ("a"++bytes[10])=["a"].
+Proof. reflexivity. Qed.
+Theorem rg_has_no_numeric_alias : forall N M O S H native args,
+ exists next, @rg_start N M O S H native args=Command_getopt None rg_spec args next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_extra_rule_files_finish : forall N M O S H native reversed,
+ @step N M O S H native(Command_extra_rules [] reversed)=Command_done(Result_rule_groups(reverse reversed)).
+Proof. reflexivity. Qed.
+Theorem empty_rule_names_finish : forall N M O S H native node rel reversed,
+ @step N M O S H native(Command_rule_names node rel [] reversed)=Command_done(Result_rule_groups(reverse reversed)).
+Proof. reflexivity. Qed.
+Theorem rule_directory_is_live : forall N M O S H native node rel name,
+ exists next, @step N M O S H native(Command_rule node rel name)=Command_directory node next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem git_lookup_precedes_parent : forall N M O S H native context path next,
+ exists k, @step N M O S H native(Command_git context path next)=Command_lookup_root(join_path path ".git")k.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_rg_operands_finish : forall N M O S H native context extra,
+ @step N M O S H native(Command_rg_operands context extra [])=unit_done.
+Proof. reflexivity. Qed.
+Theorem first_rg_operand_has_apply_scope : forall N M O S H native context extra path rest,
+ @step N M O S H native(Command_rg_operands context extra(path::rest))=
+ Command_bind(Command_apply(fun _=>Command_rg_operand context extra path))(fun _=>Command_rg_operands context extra rest).
+Proof. reflexivity. Qed.
+Theorem empty_rg_children_finish : forall N M O S H native context display rel depth rules git,
+ @step N M O S H native(Command_rg_children context display rel depth rules git [])=unit_done.
+Proof. reflexivity. Qed.
+Theorem rg_file_selection_is_live : forall N M O S H native context display node explicit,
+ exists next, @step N M O S H native(Command_rg_file context display node explicit)=Command_get(rg_state context)Selected next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem rg_final_status_is_mapped_after_iteration : forall N M O S H context,
+ @rg_finish N M O S H context=Command_get(rg_state context)Errors(fun errors=>Command_get(rg_state context)Selected(fun selected=>status(rg_status(rg_list_files context)selected errors))).
 Proof. reflexivity. Qed.

@@ -44,7 +44,7 @@ let configured (o:P.configured_options) with_name : opts={
 let native:P.command_intrinsics={
  option_native=(fun opts->{P.native_integer=int_of_string_opt;native_context=(fun key default->Cmd.int_value opts key ~default)});
  selection_native={P.native_glob=(fun slash icase pattern path->Glob.matches ~slash ~icase pattern path);native_basename=Filename.basename};
- first_character=(fun text->text.[0]);
+ first_character=(fun text->text.[0]);sort_types=List.sort compare;
 }
 let kind(node:Vfs.node)=match node.kind with Vfs.Dir _->P.Kind_directory|File _->P.Kind_file|Symlink _->P.Kind_symlink|Builtin name->P.Kind_builtin name|Chr _->P.Kind_other
 let spec values=List.map(fun(names,arg)->names,match arg with P.Option_none->Cmd.No|P.Option_required->Cmd.Req|P.Option_optional->Cmd.Opt)values
@@ -58,6 +58,8 @@ type operations={
  build:P.matching_options->string list->(matcher,string)result;options:P.configured_options->bool->opts;
  state:bool->bool->bool->bool->state;get:state->P.state_field->bool;set_error:state->bool->unit;set_name:opts->bool->unit;
  search:opts->state->matcher->string->bool->string->unit Lwt.t;
+ piped:unit->bool;directory:Vfs.node->(string,Vfs.node)Hashtbl.t option;child:(string,Vfs.node)Hashtbl.t->string->Vfs.node option;
+ lookup_root:string->Vfs.node option;dirname:string->string;
 }
 let sum=function Ok value->P.Inl value|Error message->P.Inr message
 let run_with ?(native=native) ops action=
@@ -83,6 +85,11 @@ let run_with ?(native=native) ops action=
  |P.Command_set_error(state,value,next)->ops.set_error state value;loop next
  |P.Command_set_name(options,value,next)->ops.set_name options value;loop next
  |P.Command_search(options,state,matcher,label,explicit,text)->ops.search options state matcher label explicit text >|=fun()->P.Result_unit
+ |P.Command_piped next->loop(next(ops.piped()))
+ |P.Command_directory(node,next)->loop(next(ops.directory node))
+ |P.Command_child(table,name,next)->loop(next(ops.child table name))
+ |P.Command_lookup_root(path,next)->loop(next(ops.lookup_root path))
+ |P.Command_dirname(path,next)->loop(next(ops.dirname path))
  |phase->loop(P.step native phase)
  in loop action
 let operations runtime ctx search={
@@ -91,7 +98,10 @@ let operations runtime ctx search={
  read_string=runtime.read_string;stdin=ctx.stdin;kind;resolve=(fun path->runtime.resolve ~cwd:ctx.cwd path);entries=Cmd.sorted_entries;builtin=Cmd.builtin_image;
  build;options=configured;state=(fun selected printed_group first_file errors->{selected;printed_group;first_file;errors});
  get=(fun state->function P.Selected->state.selected|P.Errors->state.errors);set_error=(fun state value->state.errors<-value);set_name=(fun options value->options.with_name<-value);
- search;
+ search;piped=(fun()->ctx.piped);directory=(fun node->match node.Vfs.kind with Vfs.Dir table->Some table|_->None);child=Hashtbl.find_opt;
+ lookup_root=(fun path->runtime.lookup ~cwd:"/"path);dirname=Filename.dirname;
 }
 let grep_with_ops ?(native=native) ops args=run_with ~native ops(P.grep_start native args) >|=function P.Result_status status->status|_->assert false
 let grep runtime ctx search args=grep_with_ops(operations runtime ctx search)args
+let rg_with_ops ?(native=native) ops args=run_with ~native ops(P.rg_start native args) >|=function P.Result_status status->status|_->assert false
+let rg runtime ctx search args=rg_with_ops(operations runtime ctx search)args
