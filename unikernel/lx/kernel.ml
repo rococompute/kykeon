@@ -950,13 +950,11 @@ let syscall th nr : int Lwt.t =
   let p = th.proc in
   let a i = reg th i in
   let path_arg i =
-    let s = Guest.cstring (a i) in
-    if !trace then Log.info (fun m -> m "[%d/%d] sys %d path %S" (p).process_state.Process.proc_pid th.tid nr s);
-    (* /proc/self/fd/N/REST (or /proc/PID/fd/N/REST) goes through the
-       directory fd N names, as on Linux; Claude Code makes its temp dirs
-       relative to an O_PATH fd this way.  A bare /proc/self/fd/N stays
-       itself (readlinkat answers it). *)
-    filesystem_perform (Filesystem.expand_path filesystem_native p s (fun value -> Filesystem.Fs_done value))
+    Kernel_envelope_adapter.path_arg {
+      arg=a;cstring=Guest.cstring;trace=(fun () -> !trace);
+      info=(fun s -> Log.info (fun m -> m "[%d/%d] sys %d path %S" (p).process_state.Process.proc_pid th.tid nr s));
+      expand=(fun s -> filesystem_perform (Filesystem.expand_path filesystem_native p s (fun value -> Filesystem.Fs_done value)));
+    } i
   in
   let filesystem action = Filesystem_runtime.syscall {filesystem_effects with arg=a; path_arg} action in
   let events action = Events_runtime.perform (events_effects ~arg:a ()) action in
@@ -1068,21 +1066,25 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_bind -> Network_runtime.perform (network_effects th a) (Network.sys_bind p)
   | Dispatch.Sys_sockname local_name -> Network_runtime.perform (network_effects th a) (Network.sys_sockname p local_name)
   | Dispatch.Sys_getsockopt ->
-      let view, clear_error = match get_fd p (a 0) with
-        | Some { obj = { k = Sockpair s; _ }; _ } -> Socket.Socket_pair s.creator_pid, (fun () -> ())
-        | Some { obj = { k = Sock k; _ }; _ } -> Socket.Socket_internet (k.stype, k.serr), (fun () -> k.serr <- 0)
-        | Some _ -> Socket.Socket_other, (fun () -> ())
-        | None -> Socket.Socket_missing, (fun () -> ()) in
-      ret (Socket_memory.perform ~clear_error (Socket.get_option view (a 1) (a 2) (a 3) (a 4)))
+      let effects = {
+        Kernel_envelope_adapter.arg=a;lookup=get_fd p;
+        inspect=(fun descriptor ~pair ~internet ~other -> match descriptor.obj.k with
+          | Sockpair s -> pair s.creator_pid | Sock socket -> internet socket | _ -> other ());
+        error=(fun socket -> socket.serr);kind=(fun socket -> socket.stype);
+        pair=(fun creator -> Socket.Socket_pair creator);internet=(fun kind error -> Socket.Socket_internet (kind,error));
+        missing=(fun () -> Socket.Socket_missing);other=(fun () -> Socket.Socket_other);
+        noop=(fun () -> fun () -> ());clear=(fun socket -> fun () -> socket.serr <- 0);
+        perform=(fun view clear_error level option data length -> Socket_memory.perform ~clear_error (Socket.get_option view level option data length));
+      } in
+      ret (Kernel_envelope_adapter.getsockopt effects)
   | Dispatch.Sys_sendto -> Network_runtime.perform (network_effects th a) (Network.sys_sendto network_native p)
   | Dispatch.Sys_recvfrom -> Network_runtime.perform (network_effects th a) (Network.sys_recvfrom p)
   | Dispatch.Sys_message_io send_mode -> Network_runtime.perform (network_effects th a) (Network.sys_message_io p send_mode)
   | Dispatch.Sys_unknown ->
-      if not (Hashtbl.mem nsys nr) then begin
-        Hashtbl.replace nsys nr ();
-        Log.warn (fun m -> m "[%d] unimplemented syscall %d" (p).process_state.Process.proc_pid nr)
-      end;
-      ret (-enosys)
+      ret (Kernel_envelope_adapter.unimplemented {
+        mem=(fun () -> Hashtbl.mem nsys nr);replace=(fun () -> Hashtbl.replace nsys nr ());
+        warn=(fun () -> Log.warn (fun m -> m "[%d] unimplemented syscall %d" (p).process_state.Process.proc_pid nr));
+      } enosys)
 
 (* ---------------- the thread loop ---------------- *)
 
