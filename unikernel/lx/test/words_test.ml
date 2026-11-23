@@ -47,6 +47,31 @@ let () =
   List.iter (fun raw -> check_tilde ("~" ^ raw) 0; check_tilde ("prefix~" ^ raw) 6)
     [""; "user/path"; "+"; "++"; "-"; ":/"; "a:b"; "a+b/"; "a-b/"; "a.b/";
      "a b"; "0/"; "π"; "🦉"; String.make 65536 'a'];
+  let dollars = ref 0 in
+  let check_dollar src index =
+    List.iter (fun quoted ->
+      let capture scan =
+        let output = ref [] in
+        let mark kind text = output := (`Marker (kind, text)) :: !output in
+        let add text = output := (`Literal text) :: !output in
+        let result = try Ok (scan src index ~quoted ~mark ~add) with Invalid_argument _ -> Error () in
+        result, List.rev !output
+      in
+      let expected = capture R.scan_dollar and actual = capture Shell.scan_dollar in
+      if expected <> actual then failwith ("dollar differs for " ^ String.escaped src);
+      (match fst actual with Ok ending -> assert (ending <= String.length src + 1) | Error () -> ());
+      incr dollars) [false; true]
+  in
+  List.iter (fun raw -> check_dollar ("$" ^ raw) 0; check_dollar ("prefix$" ^ raw) 6)
+    [""; "((1+2))"; "(("; "(echo hi)"; "(\"nested)\")"; "{x:-${y}}"; "{x";
+     "'abc'"; "'"; "'abc\\"; "'\\x41'"; "'a\\'b'"; "?"; "@"; "9"; "variable/path";
+     "π"; String.make 65536 'a'];
+  for a = 0 to 255 do
+    check_dollar ("$" ^ String.make 1 (Char.chr a)) 0;
+    for b = 0 to 255 do
+      check_dollar ("$" ^ String.init 2 (function 0 -> Char.chr a | _ -> Char.chr b)) 0
+    done
+  done;
   let scans = ref 0 in
   let check_scan raw =
     let parens = "prefix (" ^ raw ^ ") suffix" in
@@ -57,6 +82,7 @@ let () =
     assert (b = R.close_brace braces 2);
     Option.iter (fun index -> assert (index < String.length braces)) b;
     check_tilde ("~" ^ raw) 0;
+    check_dollar ("$" ^ raw) 0;
     scans := !scans + 2
   in
   List.iter check_scan [""; "(nested)"; "\"a)\""; "'a)'"; "\\)"; "${one:-${two}}";
@@ -72,5 +98,9 @@ let () =
   List.iter (fun index ->
     assert (try ignore (Shell.tilde_prefix "~" index ~assignment:false); false with Invalid_argument _ -> true))
     [-1; 1; max_int];
+  List.iter (fun index ->
+    assert (try ignore (Shell.scan_dollar "$" index ~quoted:false ~mark:(fun _ _ -> ()) ~add:ignore); false with Invalid_argument _ -> true))
+    [-1; 1; max_int];
+  Printf.printf "PASS: %d dollar scans match OCaml emissions, positions and malformed-input errors.\n" !dollars;
   Printf.printf "PASS: %d tilde scans match OCaml with bounded results and checked native indices.\n" !tildes;
   Printf.printf "PASS: %d substitution scans match OCaml; returned indices are bounded and negative native indices rejected.\n" !scans

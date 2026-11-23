@@ -317,32 +317,12 @@ let ansi_c = Words.ansi_c
 (* a $... expansion at src.[i]: [mark] adds a marker (or [add] the plain
    text); returns the index after it *)
 let scan_dollar src i ~quoted ~mark ~add =
-  let n = String.length src in
-  let up c = if quoted then c else Char.uppercase_ascii c in
-  if i + 2 < n && src.[i + 1] = '(' && src.[i + 2] = '(' then (
-    let j = close_paren src (i + 1) in
-    mark (up 'a') (String.sub src (i + 3) (max 0 (j - i - 5)));
-    j)
-  else if i + 1 < n && src.[i + 1] = '(' then (
-    let j = close_paren src (i + 1) in
-    mark (up 'c') (String.sub src (i + 2) (max 0 (j - i - 3)));
-    j)
-  else if i + 1 < n && src.[i + 1] = '{' then
-    match close_brace src i with
-    | Some j -> mark (up 'v') (String.sub src (i + 2) (j - i - 2)); j + 1
-    | None -> add "$"; i + 1
-  else if i + 1 < n && src.[i + 1] = '\'' && not quoted then (
-    let rec close k = if k >= n then n else if src.[k] = '\\' then close (k + 2) else if src.[k] = '\'' then k else close (k + 1) in
-    let j = close (i + 2) in
-    add (ansi_c (String.sub src (i + 2) (max 0 (j - i - 2))));
-    j + 1)
-  else if i + 1 < n && (match src.[i + 1] with '?' | '@' | '*' | '#' | '$' | '!' | '-' | '0' .. '9' -> true | _ -> false) then (
-    mark (up 'v') (String.make 1 src.[i + 1]);
-    i + 2)
-  else
-    let j = ref (i + 1) in
-    while !j < n && (match src.[!j] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false) do incr j done;
-    if !j = i + 1 then (add "$"; i + 1) else (mark (up 'v') (String.sub src (i + 1) (!j - i - 1)); !j)
+  if i < 0 || i >= String.length src then invalid_arg "shell dollar index";
+  let result = Scan.scan_dollar quoted src i in
+  (match result.Scan.dollar_output with
+  | Scan.Dollar_literal text -> add text
+  | Scan.Dollar_marker (kind, payload) -> mark kind payload);
+  result.Scan.dollar_next
 
 (* a tilde-prefix at src.[i] = '~': the login name after it (often "")
    and where it ends, when it ends at a '/', the end of the word, or (in an

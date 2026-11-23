@@ -72,3 +72,39 @@ Proof.
   - assert (B : S start <= String.length src) by lia.
     exact (scan_while_in_bounds (S (String.length src)) src (S start) tilde_character B).
 Qed.
+
+
+Theorem ansi_quote_end_in_bounds : forall fuel src pos,
+  ansi_quote_end fuel src pos <= String.length src.
+Proof.
+  induction fuel as [|fuel IH]; intros src pos; cbn [ansi_quote_end]; [lia|].
+  destruct (pos <? String.length src) eqn:B; [|lia].
+  destruct (byte_is 92 (ascii_of_nat (byte_at src pos))); [apply IH|].
+  destruct (byte_is 39 (ascii_of_nat (byte_at src pos))); [apply Nat.ltb_lt in B; lia|apply IH].
+Qed.
+Theorem scan_dollar_in_bounds : forall quoted src start,
+  start < String.length src ->
+  dollar_next (scan_dollar quoted src start) <= S (String.length src).
+Proof.
+  intros quoted src start Bound. unfold scan_dollar.
+  destruct ((start + 2 <? String.length src) && Nat.eqb (byte_at src (start + 1)) 40 && Nat.eqb (byte_at src (start + 2)) 40).
+  - change (close_paren src (start + 1) <= S (String.length src)).
+    pose proof (close_paren_in_bounds src (start + 1)). lia.
+  - destruct ((start + 1 <? String.length src) && Nat.eqb (byte_at src (start + 1)) 40).
+    + change (close_paren src (start + 1) <= S (String.length src)).
+      pose proof (close_paren_in_bounds src (start + 1)). lia.
+    + destruct ((start + 1 <? String.length src) && Nat.eqb (byte_at src (start + 1)) 123).
+      * destruct (close_brace src start) as [ending|] eqn:E.
+        -- cbn [marker_result dollar_next]. apply close_brace_in_bounds in E. lia.
+        -- cbn [literal_result dollar_next]. lia.
+      * destruct ((start + 1 <? String.length src) && Nat.eqb (byte_at src (start + 1)) 39 && negb quoted).
+        -- change (S (ansi_quote_end (S (String.length src)) src (start + 2)) <= S (String.length src)).
+           pose proof (ansi_quote_end_in_bounds (S (String.length src)) src (start + 2)). lia.
+        -- destruct ((start + 1 <? String.length src) && dollar_special (ascii_of_nat (byte_at src (start + 1)))) eqn:E.
+           ++ cbn [marker_result dollar_next]. apply andb_true_iff in E. destruct E as [E _]. apply Nat.ltb_lt in E. lia.
+           ++ destruct (Nat.eqb (scan_while (S (String.length src)) src (S start) name_character) (S start)).
+              ** cbn [literal_result dollar_next]. lia.
+              ** change (scan_while (S (String.length src)) src (S start) name_character <= S (String.length src)).
+                 assert (B : S start <= String.length src) by lia.
+                 pose proof (scan_while_in_bounds (S (String.length src)) src (S start) name_character B). lia.
+Qed.

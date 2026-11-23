@@ -110,8 +110,9 @@ with `generate-allocator.py --module shell_words`, and records
 
 `shell_scan.soma` supplies closing-parenthesis and closing-brace scans for
 command/arithmetic and parameter substitutions, plus tilde/login-prefix scans
-with assignment-aware colon handling. Six checked properties bound quote-end,
-parenthesis-end and successful byte/brace/tilde results, and establish forward
+with assignment-aware colon handling, plus dollar-expansion marker/literal
+selection and ANSI-quote closure. Eight checked properties bound quote-end,
+parenthesis-end and successful byte/brace/tilde/dollar results, and establish forward
 progress for prefix scanning. No
 additional logical assumptions are accepted. These are bounds guarantees,
 not a complete proof of shell matching semantics.
@@ -121,7 +122,9 @@ source before calling the extracted code. This protects the natural-number
 ABI against negative/overflowing native inputs. The differential suite compares
 20,024 substitution scans and 20,084 tilde scans with the original implementation on its lexer calling domain,
 including arbitrary bytes, malformed quoting, nested delimiters and long
-inputs. Dependency source/proof hashes are included in
+inputs. Dollar scanning is also compared for literal/marker emissions, quoted
+and unquoted modes, indices and malformed-input behavior across 151,680
+cases, including every one/two-byte suffix. Dependency source/proof hashes are included in
 `build/soma-shell_scan.json`.
 
 `sh test/soma-shell.sh` boots the compiled image offline and exercises actual

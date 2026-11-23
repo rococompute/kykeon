@@ -43,6 +43,7 @@ MODULES = {
         "quote_end_in_bounds", "close_paren_in_bounds", "close_brace_in_bounds",
         "find_byte_in_bounds",
         "scan_while_monotone", "tilde_prefix_bounds",
+        "ansi_quote_end_in_bounds", "scan_dollar_in_bounds",
     }, set()),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
