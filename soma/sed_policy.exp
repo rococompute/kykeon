@@ -1,0 +1,16 @@
+Theorem empty_replacement : forall get, expand_replacement get [] = "".
+Proof. reflexivity. Qed.
+Theorem normal_case_preserves : forall text, apply_case Case_normal text = text.
+Proof. reflexivity. Qed.
+Theorem empty_once_preserved : forall mode kind output,
+  replacement_once (replacement_add {| replacement_output := output; replacement_mode := mode; replacement_once := Some kind |} "") = Some kind.
+Proof. intros; destruct mode; reflexivity. Qed.
+Theorem selection_without_address : forall R neg line last state regex,
+  @select_instruction R None None neg line last state regex = Selection_done (xorb true neg) state regex.
+Proof. reflexivity. Qed.
+Theorem missing_regex_fails : forall R line last next,
+  @match_address R (Re None) line last None next = Selection_error "no previous regular expression".
+Proof. reflexivity. Qed.
+Theorem zero_address_never_matches : forall R line last regex next,
+  @match_address R Zero line last regex next = next false regex.
+Proof. reflexivity. Qed.

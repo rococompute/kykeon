@@ -1,0 +1,157 @@
+(** sed replacement/substitution and address-range policy. Regexes and group
+    handles are runtime values; all iteration is exposed as unbounded steps. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+
+Inductive address (R : Type) :=
+| Line (number : PrimInt63.int) | Last | Re (regex : option R)
+| Step (first step : PrimInt63.int) | Zero.
+Arguments Line {R} number. Arguments Last {R}. Arguments Re {R} regex.
+Arguments Step {R} first step. Arguments Zero {R}.
+Inductive second_address (R : Type) :=
+| A (addr : address R) | Plus (count : PrimInt63.int) | Mult (count : PrimInt63.int).
+Arguments A {R} addr. Arguments Plus {R} count. Arguments Mult {R} count.
+Inductive piece := Lit (text : string) | Group (number : PrimInt63.int) | Case (kind : ascii).
+Inductive case_mode := Case_normal | Case_upper | Case_lower.
+Definition lower c := if shell_words.between 65 90 c then ascii_of_nat (nat_of_ascii c + 32) else c.
+Definition upper c := if shell_words.between 97 122 c then ascii_of_nat (nat_of_ascii c - 32) else c.
+Definition apply_case mode text := match mode with
+| Case_normal => text | Case_upper => string_of_list_ascii (map upper (list_ascii_of_string text))
+| Case_lower => string_of_list_ascii (map lower (list_ascii_of_string text)) end.
+Record replacement_state := {
+  replacement_output : string; replacement_mode : case_mode; replacement_once : option ascii
+}.
+Definition replacement_add state text :=
+  let text := apply_case (replacement_mode state) text in
+  match replacement_once state, text with
+  | Some kind, String first rest =>
+      {| replacement_output := replacement_output state ++ String (if byte_is 117 kind then upper first else lower first) rest;
+         replacement_mode := replacement_mode state; replacement_once := None |}
+  | _, _ => {| replacement_output := replacement_output state ++ text;
+      replacement_mode := replacement_mode state; replacement_once := replacement_once state |} end.
+Definition replacement_piece (get_group : PrimInt63.int -> string) state part := match part with
+| Lit text => replacement_add state text
+| Group number => replacement_add state (get_group number)
+| Case kind => if byte_is 85 kind then
+    {| replacement_output := replacement_output state; replacement_mode := Case_upper; replacement_once := None |}
+  else if byte_is 76 kind then
+    {| replacement_output := replacement_output state; replacement_mode := Case_lower; replacement_once := None |}
+  else if byte_is 69 kind then
+    {| replacement_output := replacement_output state; replacement_mode := Case_normal; replacement_once := None |}
+  else {| replacement_output := replacement_output state; replacement_mode := replacement_mode state; replacement_once := Some kind |}
+end.
+Definition expand_replacement get_group parts := replacement_output
+  (fold_left (replacement_piece get_group) parts
+    {| replacement_output := ""; replacement_mode := Case_normal; replacement_once := None |}).
+
+Record substitution_intrinsics (R G : Type) := {
+  regex_exec : PrimInt63.int -> R -> string -> option G;
+  group_offset : G -> PrimInt63.int * PrimInt63.int;
+  group_text : G -> PrimInt63.int -> string;
+  native_length : string -> PrimInt63.int;
+  native_substring : string -> PrimInt63.int -> PrimInt63.int -> string;
+  native_character : string -> PrimInt63.int -> string
+}.
+Arguments regex_exec {R G} _ _ _ _. Arguments group_offset {R G} _ _.
+Arguments group_text {R G} _ _ _. Arguments native_length {R G} _ _.
+Arguments native_substring {R G} _ _ _ _. Arguments native_character {R G} _ _ _.
+Record substitution_state := {
+  sub_position : PrimInt63.int; sub_count : PrimInt63.int;
+  sub_replaced : bool; sub_previous_end : PrimInt63.int; sub_output : string
+}.
+Inductive substitution_result :=
+| Substitute_more (state : substitution_state) | Substitute_done (text : string) (replaced : bool).
+Definition substitution_start (_ : unit) :=
+  {| sub_position := 0%uint63; sub_count := 0%uint63; sub_replaced := false;
+     sub_previous_end := 9223372036854775807%uint63; sub_output := "" |}.
+Definition substitution_finish {R G} (native : substitution_intrinsics R G) text ending replaced output :=
+  let n := native_length native text in
+  Substitute_done (if PrimInt63.ltsb ending n then output ++ native_substring native text ending (PrimInt63.sub n ending) else output) replaced.
+Definition substitution_step {R G} (native : substitution_intrinsics R G) regex parts global nth text state :=
+  let n := native_length native text in
+  let pos := sub_position state in
+  if PrimInt63.ltsb n pos then substitution_finish native text pos (sub_replaced state) (sub_output state)
+  else match regex_exec native pos regex text with
+  | None => substitution_finish native text pos (sub_replaced state) (sub_output state)
+  | Some groups =>
+    let '(start, ending) := group_offset native groups in
+    if PrimInt63.eqb start ending && PrimInt63.eqb start (sub_previous_end state) then
+      Substitute_more {| sub_position := PrimInt63.add start 1%uint63; sub_count := sub_count state;
+        sub_replaced := sub_replaced state; sub_previous_end := sub_previous_end state;
+        sub_output := sub_output state ++ (if PrimInt63.ltsb start n then native_character native text start else "") |}
+    else
+      let count := PrimInt63.add (sub_count state) 1%uint63 in
+      let prefix := native_substring native text pos (PrimInt63.sub start pos) in
+      let doit := PrimInt63.lesb nth count && (global || PrimInt63.eqb count nth) in
+      let replacement := if doit then expand_replacement (group_text native groups) parts
+        else native_substring native text start (PrimInt63.sub ending start) in
+      let output := sub_output state ++ prefix ++ replacement in
+      let replaced := sub_replaced state || doit in
+      if replaced && negb global then substitution_finish native text ending true output
+      else if PrimInt63.eqb start ending then
+        Substitute_more {| sub_position := PrimInt63.add start 1%uint63; sub_count := count;
+          sub_replaced := replaced; sub_previous_end := ending;
+          sub_output := output ++ (if PrimInt63.ltsb start n then native_character native text start else "") |}
+      else Substitute_more {| sub_position := ending; sub_count := count; sub_replaced := replaced;
+        sub_previous_end := ending; sub_output := output |}
+  end.
+
+Record range_state := { range_active : bool; range_end : PrimInt63.int }.
+Inductive selection_action (R : Type) :=
+| Selection_done (selected : bool) (state : range_state) (last_regex : option R)
+| Selection_error (message : string)
+| Selection_store (state : range_state) (continue : selection_action R)
+| Selection_match (regex : R) (continue : bool -> selection_action R).
+Arguments Selection_done {R} selected state last_regex.
+Arguments Selection_error {R} message. Arguments Selection_store {R} state continue. Arguments Selection_match {R} regex continue.
+Definition match_address {R} (addr : address R) line last last_regex
+    (next : bool -> option R -> selection_action R) := match addr with
+| Line number => next (PrimInt63.eqb line number) last_regex
+| Last => next last last_regex
+| Zero => next false last_regex
+| Step first step => next (if PrimInt63.lesb step 0%uint63 then PrimInt63.eqb line first
+    else PrimInt63.lesb first line && PrimInt63.eqb (PrimInt63.mods (PrimInt63.sub line first) step) 0%uint63) last_regex
+| Re regex => match regex with
+  | Some regex => Selection_match regex (fun hit => next hit (Some regex))
+  | None => match last_regex with
+    | Some regex => Selection_match regex (fun hit => next hit last_regex)
+    | None => Selection_error "no previous regular expression" end end end.
+Definition finish_selection {R} neg state last_regex hit : selection_action R := Selection_done (xorb hit neg) state last_regex.
+Definition active_selection {R} (addr : second_address R) line last state last_regex next := match addr with
+| A (Line number) => next {| range_active := negb (PrimInt63.lesb number line); range_end := range_end state |} last_regex
+| A Last => next {| range_active := negb last; range_end := range_end state |} last_regex
+| A other => match_address other line last last_regex (fun hit regex =>
+    next {| range_active := negb hit; range_end := range_end state |} regex)
+| Plus _ | Mult _ => next {| range_active := negb (PrimInt63.lesb (range_end state) line); range_end := range_end state |} last_regex end.
+Definition start_selection {R} (first : address R) (second : second_address R) line last state last_regex next :=
+  let zero := match first with Zero => true | _ => false end in
+  let ending := if zero then 9223372036854775807%uint63 else range_end state in
+  let result := match second with
+  | A (Line number) => next {| range_active := PrimInt63.ltsb line number; range_end := ending |} last_regex
+  | A Last => next {| range_active := negb last; range_end := ending |} last_regex
+  | A other => if zero then match_address other line last last_regex (fun hit regex =>
+      next {| range_active := negb hit; range_end := ending |} regex)
+    else next {| range_active := true; range_end := ending |} last_regex
+  | Plus count => next {| range_active := PrimInt63.ltsb 0%uint63 count; range_end := PrimInt63.add line count |} last_regex
+  | Mult count => let ending := if PrimInt63.lesb count 0%uint63 then line
+      else PrimInt63.mul (PrimInt63.divs (PrimInt63.sub (PrimInt63.add line count) 1%uint63) count) count in
+      next {| range_active := PrimInt63.ltsb line ending; range_end := ending |} last_regex end in
+  if zero then Selection_store {| range_active := range_active state; range_end := ending |} result else result.
+Definition select_instruction {R} (first : option (address R)) (second : option (second_address R))
+    neg line last state last_regex : selection_action R :=
+  match first, second with
+  | None, _ => finish_selection neg state last_regex true
+  | Some addr, None => match_address addr line last last_regex (fun hit regex => finish_selection neg state regex hit)
+  | Some first, Some second =>
+    if range_active state then active_selection second line last state last_regex (fun state regex => finish_selection neg state regex true)
+    else let start (hit : bool) (regex : option R) := if hit then start_selection first second line last state regex
+          (fun state regex => finish_selection neg state regex true)
+        else finish_selection neg state regex false in
+      match first with Zero => if PrimInt63.eqb (range_end state) 0%uint63 then start true last_regex
+          else match_address first line last last_regex start
+      | _ => match_address first line last last_regex start end end.
+Definition main := (@select_instruction, @substitution_step, @expand_replacement, substitution_start, apply_case).

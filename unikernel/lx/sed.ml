@@ -12,11 +12,15 @@ open Cmd
 
 exception Sed_error of string
 
-type addr = Line of int | Last | Re of Regex.t option (* None: the last regex used *) | Step of int * int | Zero
+type 'r address = 'r Sed_policy.address = Line of int | Last | Re of 'r option (* None: the last regex used *) | Step of int * int | Zero
 
-type addr2 = A of addr | Plus of int | Mult of int
+type addr = Regex.t address
 
-type piece = Lit of string | Group of int | Case of char (* U L u l E *)
+type 'r second_address = 'r Sed_policy.second_address = A of 'r address | Plus of int | Mult of int
+
+type addr2 = Regex.t second_address
+
+type piece = Sed_policy.piece = Lit of string | Group of int | Case of char (* U L u l E *)
 
 type cmd =
   | Block of instr list
@@ -275,64 +279,10 @@ let visual s width =
   Buffer.contents b
 
 let apply_case mode s =
-  match mode with
-  | `U -> String.uppercase_ascii s
-  | `L -> String.lowercase_ascii s
-  | `N -> s
+  Sed_policy.apply_case (match mode with `U -> Sed_policy.Case_upper | `L -> Sed_policy.Case_lower | `N -> Sed_policy.Case_normal) s
 
-(* replacement text for one match *)
-let expand_repl repl g =
-  let b = Buffer.create 32 in
-  let mode = ref `N and once = ref None in
-  let add s =
-    let s = apply_case !mode s in
-    match (!once, s) with
-    | Some c, s when s <> "" ->
-        once := None;
-        Buffer.add_char b (if c = 'u' then Char.uppercase_ascii s.[0] else Char.lowercase_ascii s.[0]);
-        Buffer.add_string b (String.sub s 1 (String.length s - 1))
-    | _ -> Buffer.add_string b s
-  in
-  List.iter
-    (function
-      | Lit s -> add s
-      | Group k -> add (try Re.Group.get g k with _ -> "")
-      | Case 'U' -> mode := `U; once := None
-      | Case 'L' -> mode := `L; once := None
-      | Case 'E' -> mode := `N; once := None
-      | Case c -> once := Some c)
-    repl;
-  Buffer.contents b
-
-let substitute (re : Regex.t) repl ~global ~nth ps =
-  let n = String.length ps in
-  let b = Buffer.create (n + 16) in
-  let rec go pos count replaced prev_end =
-    if pos > n then (pos, replaced)
-    else
-      match Regex.exec ~pos re ps with
-      | None -> (pos, replaced)
-      | Some g ->
-          let a, e = Re.Group.offset g 0 in
-          if a = e && a = prev_end then begin
-            (* no empty match right after the previous match *)
-            if a < n then Buffer.add_char b ps.[a];
-            go (a + 1) count replaced prev_end
-          end
-          else begin
-            let count = count + 1 in
-            Buffer.add_string b (String.sub ps pos (a - pos));
-            let doit = count >= nth && (global || count = nth) in
-            Buffer.add_string b (if doit then expand_repl repl g else String.sub ps a (e - a));
-            let replaced = replaced || doit in
-            if replaced && not global then (e, true)
-            else if a = e then (if a < n then Buffer.add_char b ps.[a]; go (a + 1) count replaced e)
-            else go e count replaced e
-          end
-  in
-  let stop, replaced = go 0 0 false (-1) in
-  if stop < n then Buffer.add_string b (String.sub ps stop (n - stop));
-  (Buffer.contents b, replaced)
+let expand_repl repl g = Sed_adapter.expand_repl repl g
+let substitute re repl ~global ~nth ps = Sed_adapter.substitute re repl ~global ~nth ps
 
 type result = { output : string; status : int; writes : (string * string) list }
 
@@ -363,41 +313,12 @@ let execute prog ~quiet ~sep ~read_file ~filename (inp : input) =
   in
   let last_re = ref None in
   let use_re = function Some r -> last_re := Some r; r | None -> (match !last_re with Some r -> r | None -> raise (Sed_error "no previous regular expression")) in
-  let rec matches_addr ps = function
-    | Line k -> !lineno = k
-    | Last -> last_line ()
-    | Re r -> Regex.matches (use_re r) ps
-    | Step (f, s) -> if s <= 0 then !lineno = f else !lineno >= f && (!lineno - f) mod s = 0
-    | Zero -> false
-  in
   let selected ins ps =
-    let hit =
-      match (ins.a1, ins.a2) with
-      | None, _ -> true
-      | Some a, None -> matches_addr ps a
-      | Some a1, Some a2 ->
-          if ins.active then begin
-            (match a2 with
-            | A (Line k) -> if !lineno >= k then ins.active <- false
-            | A Last -> if last_line () then ins.active <- false
-            | A a -> if matches_addr ps a then ins.active <- false
-            | Plus _ | Mult _ -> if !lineno >= ins.range_end then ins.active <- false);
-            true
-          end
-          else if (a1 = Zero && (ins.range_end = 0)) || matches_addr ps a1 then begin
-            (* 0,/re/ is active from the start and can end on line 1 *)
-            if a1 = Zero then ins.range_end <- -1;
-            (match a2 with
-            | A (Line k) -> ins.active <- !lineno < k
-            | A Last -> ins.active <- not (last_line ())
-            | A a -> ins.active <- (if a1 = Zero then not (matches_addr ps a) else true)
-            | Plus k -> ins.range_end <- !lineno + k; ins.active <- k > 0
-            | Mult k -> ins.range_end <- (if k <= 0 then !lineno else ((!lineno + k - 1) / k) * k); ins.active <- !lineno < ins.range_end);
-            true
-          end
-          else false
-    in
-    hit <> ins.neg
+    Sed_adapter.selected ~a1:ins.a1 ~a2:ins.a2 ~neg:ins.neg
+      ~line:!lineno ~last:(last_line ()) ~last_re
+      ~state:{ Sed_policy.range_active = ins.active; range_end = ins.range_end }
+      ~store:(fun state -> ins.active <- state.Sed_policy.range_active; ins.range_end <- state.range_end)
+      ~fail:(fun message -> raise (Sed_error message)) ps
   in
   let status = ref 0 in
   let ps = ref "" and hs = ref "" in
