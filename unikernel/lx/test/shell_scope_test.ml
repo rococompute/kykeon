@@ -109,28 +109,54 @@ let[@inline never] prepare_print_lifetime original names=
  T.reset();Hashtbl.clear(Vfs.entries Vfs.root);
  let input_marker=Bytes.create 2048 and error_marker=Bytes.create 2048 in
  let wi=weak input_marker and we=weak error_marker in
+ let wo=ref(fun()->false)in
  let stdin()=ignore(Sys.opaque_identity input_marker);Lwt.return ""in
  let stdout _=fst(Lwt.task())in
  let stderr _=ignore(Sys.opaque_identity error_marker);Lwt.return_unit in
  let promise=if original then
   let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
-  O.command io("printenv"::names)~stdin{O.o=stdout;e=stderr}
+  let output={O.o=stdout;e=stderr}in wo:=weak output;O.command io("printenv"::names)~stdin output
  else
   let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
-  N.command io("printenv"::names)~stdin{N.o=stdout;e=stderr}in
- T.events:=[];wi,we,promise
+  let output={N.o=stdout;e=stderr}in wo:=weak output;N.command io("printenv"::names)~stdin output in
+ T.events:=[];wi,we,!wo,promise
 let print_lifetime_check()=
  List.iter(fun names->
-  let oi,oe,op=prepare_print_lifetime true names and ni,ne,np=prepare_print_lifetime false names in
+  let oi,oe,oo,op=prepare_print_lifetime true names and ni,ne,no,np=prepare_print_lifetime false names in
   Gc.full_major();Gc.full_major();
-  let old=oi(),oe()and fresh=ni(),ne()in
-  if old<>(false,true)then failwith"raw printenv lifetime probe lost sensitivity";
+  let old=oi(),oe(),oo()and fresh=ni(),ne(),no()in
+  if old<>(false,true,true)then failwith"raw printenv lifetime probe lost sensitivity";
   if old<>fresh then failwith"printenv retains unused stdin or drops the shared output record";
   Lwt.cancel op;Lwt.cancel np;Gc.full_major();Gc.full_major();
-  if oi()||oe()||ni()||ne()then failwith"printenv retains providers after cancellation";
+  if oi()||oe()||oo()||ni()||ne()||no()then failwith"printenv retains providers after cancellation";
   ignore(Sys.opaque_identity op);ignore(Sys.opaque_identity np)
  )[["A";"Z"];["A"]];
  Printf.printf "PASS: printenv fold drops unused stdin and retains the native output record only until cancellation.\n"
+let[@inline never] callback_lifetime original arguments event=
+ T.reset();let marker=Bytes.create 2048 in let wi=weak marker and observed=ref[]in
+ let stdin()=ignore(Sys.opaque_identity marker);Lwt.return ""in
+ let alive_output=ref(fun()->false)in
+ T.hook:=(fun name->if name=event then begin Gc.full_major();Gc.full_major();observed:=(wi(),(!alive_output)())::!observed end);
+ let stdout _=Lwt.return_unit and stderr _=Lwt.return_unit in
+ let promise=if original then
+  let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let output={O.o=stdout;e=stderr}in alive_output:=weak output;O.command io arguments ~stdin output
+ else
+  let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let output={N.o=stdout;e=stderr}in alive_output:=weak output;N.command io arguments ~stdin output in
+ T.hook:=(fun _->());ignore(Sys.opaque_identity promise);List.rev !observed
+let callback_lifetime_check()=
+ List.iter(fun(arguments,event)->
+  let before=callback_lifetime true arguments event and after=callback_lifetime false arguments event in
+  if before=[]then failwith"scope synchronous callback lifetime probe did not run";
+  if not(List.for_all(fun(input,output)->not input && output=(event="quote"||event="unlines"))before)then
+   failwith"raw synchronous callback lifetime probe lost sensitivity";
+  if before<>after then begin
+   let show values=String.concat","(List.map(fun(a,b)->Printf.sprintf"%b/%b"a b)values)in
+   Printf.eprintf"callback lifetime %s@%s old=%s new=%s\n"(String.concat" "arguments)event(show before)(show after);
+   failwith"scope synchronous callback provider lifetime changed"end
+ )[["set"],"quote";["export"],"unlines";["set";"--";"a"],"set arguments";["export";"A=value"],"assign builtin"];
+ Printf.printf"PASS: synchronous set/export formatting/assignment provider and output-record lifetimes match raw native.\n"
 let canonical_alias_check()=
  let run original=
   T.reset();Hashtbl.clear(Vfs.entries Vfs.root);
@@ -177,7 +203,7 @@ let allocation_check()=
  if fresh>old*.1.25+.65536. then failwith"export formatting large-value allocation regression";
  Printf.printf "PASS: ignored 1MiB environment stays unformatted; required export allocation stays within native-sized bounds.\n"
 let ()=
- canonical_alias_check();lifetime_check();print_lifetime_check();allocation_check();
+ canonical_alias_check();lifetime_check();print_lifetime_check();callback_lifetime_check();allocation_check();
  List.iter inspect[
  ["export"];["export";"-p"];["export";"A=changed";"NEW=value"];["local";"A=value"];
  ["set"];["set";"--";"a";"b"];["set";"-eu"];["printenv"];["printenv";"A";"MISSING";"Z"];

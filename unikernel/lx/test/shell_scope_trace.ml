@@ -1,6 +1,7 @@
 module Raw_state=Shell_state
 module Raw_words=Shell_words
 module Raw_vfs=Vfs
+module Raw_cmd=Cmd
 exception Fault of string
 let context:int Lwt.key=Lwt.new_key()
 let events:(string*string list*int option)list ref=ref[]
@@ -27,4 +28,8 @@ end
 module Vfs=struct include Raw_vfs
  let lookup ?(follow=true) ~cwd path=record "lookup"[string_of_bool follow;cwd;path];Raw_vfs.lookup ~follow ~cwd path
  let resolve ?(follow=true) ~cwd path=record "resolve"[string_of_bool follow;cwd;path];Raw_vfs.resolve ~follow ~cwd path
+end
+
+module Cmd=struct include Raw_cmd
+ let unlines values=record "unlines"values;Raw_cmd.unlines values
 end

@@ -2,6 +2,7 @@
 module Vfs=Shell_scope_trace.Vfs
 module Shell_state=Shell_scope_trace.State
 module Shell_words=Shell_scope_trace.Words
+module Cmd=Shell_scope_trace.Cmd
 (* The dummy shell.  When the agent executes /bin/sh, /bin/bash, ls, cat ...
    the kernel runs this OCaml code in place of an ELF.  It scaffolds the
    interactions an agent has with a host: a POSIX/bash-style `sh -c`

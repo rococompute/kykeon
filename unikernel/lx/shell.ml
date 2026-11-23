@@ -286,7 +286,7 @@ let scope_environment_effects io out run_command : Shell_scope_adapter.environme
   environment=(fun()->io.state.State.state_env);locals_empty=(fun()->io.state.State.state_locals=[]);
   assign=(assign_builtin io);set_arguments=(fun args->io.state<-State.set_arguments io.state args);
   put_environment=(fun values->io.state<-State.with_env io.state values);
-  stdout=out.o;stderr=out.e;command=run_command;
+  stdout=(fun text->out.o text);stderr=(fun text->out.e text);command=run_command;
 }
 
 (* printf FORMAT ARGS: the format is reused while arguments remain *)

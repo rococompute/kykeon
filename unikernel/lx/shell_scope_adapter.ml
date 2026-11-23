@@ -32,7 +32,22 @@ let run_environment effects initial=
  |P.Scope_print_fold names->print_fold names
  |action->run(P.step native canonical action)
  in run initial
-let export effects name arguments=run_environment effects(P.export_start effects.native effects.canonical name arguments)
-let set effects arguments=run_environment effects(P.set_start effects.native arguments)
-let printenv effects arguments=run_environment effects(P.printenv_start effects.native arguments)
+(* These starts cannot install an environment or invoke a recursive command.
+   Their synchronous formatting/assignment callbacks must therefore never
+   retain the unrelated command provider, even before they return a promise. *)
+let run_scoped effects initial=
+ let {native;canonical;environment;locals_empty;assign;set_arguments;stdout;stderr;_}=effects in
+ let rec run=function
+ |P.Scope_done status->Lwt.return status
+ |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
+ |P.Scope_environment next->run(next(environment()))
+ |P.Scope_locals_empty next->run(next(locals_empty()))
+ |P.Scope_assign(name,arguments)->assign name arguments;Lwt.return 0
+ |P.Scope_set_arguments arguments->set_arguments arguments;Lwt.return 0
+ |P.Scope_print_fold names->Lwt_list.fold_left_s(fun status name->run(P.print_entry canonical name status))0 names
+ |action->run(P.step native canonical action)
+ in run initial
+let export effects name arguments=run_scoped effects(P.export_start effects.native effects.canonical name arguments)
+let set effects arguments=run_scoped effects(P.set_start effects.native arguments)
+let printenv effects arguments=run_scoped effects(P.printenv_start effects.native arguments)
 let environment effects arguments=run_environment effects(P.environment_start arguments)
