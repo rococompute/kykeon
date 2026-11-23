@@ -35,11 +35,14 @@ let effects={
 module String=Stdlib.String
 module Hashtbl=Stdlib.Hashtbl
 let count=ref 0
+exception Harness_failure of string
+let harness_failures=ref 0
+let harness_failure message=incr harness_failures;raise(Harness_failure message)
 let err=function Fault->"fault"|Foreign n->"foreign:"^string_of_int n|e->Printexc.to_string e
 type config={run:bool;argv:string list;env:(string*string)list;rawenv:string list;node:int;mode:int;head:string;input:int;parentfd:bool;
- hm:delivery;im:delivery;em:delivery;sm:delivery;result:int;status:int option;out:string;stderr:string;threads:bool;trace:bool;log:bool;mutation:int;cancel:int option}
+ hm:delivery;im:delivery;em:delivery;sm:delivery;result:int;status:int option;out:string;stderr:string;threads:bool;trace:bool;log:bool;mutation:int;cancel:int option;external_exit_after:int option;observe_pending_after:int option}
 let base={run=false;argv=["prog";"arg"];env=["A","1";"PATH","/bin"];rawenv=["A=1";"bad";"=empty";"K=a=b"];node=1;mode=0o755;head="\127ELF";
- input=2;parentfd=true;hm=Now;im=Now;em=Now;sm=Now;result=0;status=Some 0;out="stdout";stderr="stderr";threads=true;trace=false;log=true;mutation=0;cancel=None}
+ input=2;parentfd=true;hm=Now;im=Now;em=Now;sm=Now;result=0;status=Some 0;out="stdout";stderr="stderr";threads=true;trace=false;log=true;mutation=0;cancel=None;external_exit_after=Some 2;observe_pending_after=None}
 let capture ?failure ?(error=Fault)c original=
  R.fault_at:=None;R.fault:=error;R.hook:=(fun _->());R.events:=[];R.index:=0;R.fresh:=100;R.children:=[];R.pipes:=[];R.Buffer.all:=[];R.pending:=[];R.spawned:=0;
  Hashtbl.clear R.procs;R.trace:=c.trace;R.log_enabled:=c.log;Elf.text:=c.head;R.head_mode:=c.hm;R.input_mode:=c.im;R.exec_mode:=c.em;R.sink_mode:=c.sm;
@@ -73,24 +76,36 @@ let capture ?failure ?(error=Fault)c original=
  R.fault_at:=failure;R.events:=[];R.index:=0;
  let marker name texts=R.events:=(name,[],texts,Lwt.get R.scope)::!(R.events)in
  let old_async= !(Lwt.async_exception_hook)in Lwt.async_exception_hook:=(fun e->marker"driver.async"[err e]);
- let stages=ref[]in
+ let stages=ref[]and observed_pending=ref false and external_exit_sent=ref false in
+ let planned_advances=100+max(Option.value ~default:0 c.external_exit_after)(Option.value ~default:0 c.observe_pending_after)in
  let drive promise normalize=
   let rec go advances cancelled=
    let state=match Lwt.state promise with Lwt.Sleep->`Sleep|Lwt.Fail e->`Fail(err e)|Lwt.Return value->`Return(normalize value)in
    stages:=state::!stages;
    match state with `Fail _|`Return _->()|`Sleep->
-    if advances>100 then failwith"fake program did not converge"else
+    if c.observe_pending_after=Some advances then(observed_pending:=true;marker"driver.observe_pending"[])
+    else if advances>planned_advances then harness_failure(Printf.sprintf"program did not converge: original=%b run=%b mutation=%d status=%s"original c.run c.mutation(match c.status with None->"none"|Some n->string_of_int n))else
     if c.cancel=Some advances&&not cancelled then(Lwt.with_value R.scope(Some 999)(fun()->marker"driver.cancel"[];Lwt.cancel promise);go advances true)
-    else match !(R.pending)with []->failwith"pending without fake resolver"|(label,wake)::rest->R.pending:=rest;
-     Lwt.with_value R.scope(Some 999)(fun()->marker"driver.wake"[label];if c.mutation=5 then close_children();wake());go(advances+1)cancelled in go 0 false in
+    else match !(R.pending)with []->harness_failure"program pending without fake resolver"|(label,wake)::rest->R.pending:=rest;
+     Lwt.with_value R.scope(Some 999)(fun()->marker"driver.wake"[label];
+      (* A fake guest exits independently of the adapter being compared. This
+         is a script event, not a driver timeout or a production limit. *)
+      (match c.external_exit_after with Some after when label="wait"&&advances>=after&&not !external_exit_sent->
+       external_exit_sent:=true;marker"driver.child_exit"[];
+       List.iter(fun child->if Hashtbl.fold(fun _ fd found->found||(match fd.obj.k with PipeW _->true|_->false))child.process_state.P.proc_fds false then begin
+        if child.process_state.P.proc_status=None then child.process_state<-P.with_status child.process_state(Some 0);
+        Hashtbl.iter(fun _ fd->match fd.obj.k with PipeW pipe->pipe.writers<-0|_->())child.process_state.P.proc_fds
+       end)!(R.children)
+       |_->());
+      if c.mutation=5 then close_children();wake());go(advances+1)cancelled in go 0 false in
  let result=try Lwt.with_value R.scope(Some 700)(fun()->if c.run then
   let promise=if original then R.run_program ~cwd:"/cwd" ~env:c.rawenv c.argv else A.run_program effects "/cwd" c.rawenv c.argv(fun()->Lwt.return"")in
   drive promise(fun(code,out,stderr)->`Run(code,out,stderr))
  else let input=if c.input=0 then None else Some R.input in
   let promise=if original then R.spawn_program parent ~cwd:"/cwd" ~env:c.env c.argv ~stdin:input ~out:(R.sink"out") ~err:(R.sink"err")
    else A.perform effects(S.spawn_program parent "/cwd" c.env c.argv input(R.sink"out")(R.sink"err"))in
-  drive promise(fun value->`Spawn value));`Promise
- with e->`Thrown(err e)in
+  drive promise(fun value->`Spawn value));(if !observed_pending then `Observed_pending else `Promise)
+ with Harness_failure _ as e->Lwt.async_exception_hook:=old_async;raise e|e->`Thrown(err e)in
  Lwt.async_exception_hook:=old_async;
  let obj o=o.oid,(match o.k with Null->`Null|PipeR pp->`Read(R.pipe_id pp)|PipeW pp->`Write(R.pipe_id pp)|Sockpair{rx=pp}->`Pair(R.pipe_id pp)|Tty tty->`Tty(tty.id,tty.ready,tty.text)|Reg node->`Reg(node.Vfs.id,node.contents)),o.fl,o.refs,o.pos in
  let ps p=let s=p.process_state in
@@ -106,7 +121,7 @@ let check ?failure ?error c=
  let expected=capture ?failure ?error c true in let actual=capture ?failure ?error c false in incr count;
  if expected<>actual then begin
   Printf.eprintf"Program mismatch #%d run=%b mutation=%d result=%d failure=%s\n" !count c.run c.mutation c.result(match failure with None->"none"|Some n->string_of_int n);
-  let dump((result,stages),events,_)=Printf.eprintf"%s stages=%s\n"(match result with `Promise->"promise"|`Thrown e->"thrown:"^e)(String.concat","(List.map(function `Sleep->"sleep"|`Fail e->"fail:"^e|`Return(`Spawn None)->"none"|`Return(`Spawn(Some n))->"some:"^string_of_int n|`Return(`Run(n,o,e))->Printf.sprintf"run:%d:%S:%S"n o e)stages));
+  let dump((result,stages),events,_)=Printf.eprintf"%s stages=%s\n"(match result with `Promise->"promise"|`Observed_pending->"observed-pending"|`Thrown e->"thrown:"^e)(String.concat","(List.map(function `Sleep->"sleep"|`Fail e->"fail:"^e|`Return(`Spawn None)->"none"|`Return(`Spawn(Some n))->"some:"^string_of_int n|`Return(`Run(n,o,e))->Printf.sprintf"run:%d:%S:%S"n o e)stages));
    List.iter(fun(name,ints,texts,scope)->Printf.eprintf" %s [%s] [%s] scope=%s\n"name(String.concat","(List.map string_of_int ints))(String.concat","texts)(match scope with None->"none"|Some n->string_of_int n))events in
   dump expected;dump actual;failwith"program policy differs"end;expected
 let ()=ignore(check base);ignore(check{base with run=true})
@@ -117,6 +132,8 @@ let contracts()=
  contract"native parallel start reads exit then drains stderr before stdout"(stages=[`Return(`Spawn(Some 0))]&&List.map(fun(_,ints,_,_)->ints)(named"buffer.contents"events)=[[104];[103]]);
  let((_,stages),events,_)=check{base with hm=Later;cancel=Some 0}in
  contract"ELF probe catch swallows cancellation before child creation"(stages=[`Sleep;`Return(`Spawn None)]&&named"process.new"events=[]&&named"head.cancel"events<>[]);
+ let((_,stages),events,_)=check{base with im=Later;cancel=Some 0}in
+ contract"pending input cancellation propagates before child creation"(stages=[`Sleep;`Fail(err Lwt.Canceled)]&&named"input.cancel"events<>[]&&named"process.new"events=[]&&named"head.cancel"events=[]);
  let((_,stages),events,_)=check{base with em=Later;cancel=Some 0}in
  contract"cancelled exec has not entered drain finalizer"(List.hd stages=`Sleep&&named"process.new"events<>[]&&named"process.exit"events=[]&&named"process.reaped"events=[]);
  let((_,stages),events,_)=check{base with status=None;out="";stderr="";cancel=Some 0}in
@@ -155,7 +172,7 @@ let ()=
  List.iter(fun c->ignore(check c))(List.rev !cases);
  let targeted=List.filteri(fun i _->i mod 701=0)(List.rev !cases)@
   List.concat_map(fun c->List.init 18(fun mutation->{c with mutation}))[base;{base with run=true};{base with result=(-9)};{base with run=true;result=(-9)};
-   {base with hm=Later;im=Later;em=Later;sm=Later};{base with status=None;mutation=5};
+   {base with hm=Later;im=Later;em=Later;sm=Later};{base with status=None;mutation=5};{base with status=None;mutation=0;external_exit_after=Some 120};
    {base with status=None;out="";stderr="";cancel=Some 0};{base with run=true;em=Later;cancel=Some 0};{base with trace=true}]in
  List.iter(fun c->let(_,events,_)=check c in
   List.iteri(fun failure _->List.iter(fun error->ignore(check ~failure ~error c))[Fault;Foreign 17;Failure"primitive fault"])
@@ -212,6 +229,8 @@ let capture_builtin ?failure ?(error=Fault)c original=
  |17,"async"->p.process_state<-P.with_cwd p.process_state"/async"
  |_->());
  R.Shell.body:=(fun io _->match c.operation with
+ (* Isolated callback cases park the fake Shell primitive. The selected IO
+    promise is driven to completion; Script cases drive the detached body. *)
  |`Read|`Write->fst(Lwt.wait())
  |`Script->R.deliver c.shellmode "shell"() >>=fun()->
   (if c.spawn then io.R.Shell.spawn ~cwd:"/callback" ~env:["CALLBACK","1"] ["missing"] ~stdin:None ~out:(R.sink"out") ~err:(R.sink"err") >|=fun result->R.emit"shell.got_spawn"[Option.value ~default:127 result][] else Lwt.return_unit) >>=fun()->
@@ -224,17 +243,18 @@ let capture_builtin ?failure ?(error=Fault)c original=
  let drive promise normalize=
   let rec go advances cancelled=
    let state=match Lwt.state promise with Lwt.Sleep->`Sleep|Lwt.Fail e->`Fail(err e)|Lwt.Return value->`Return(normalize value)in stages:=state::!stages;
-   match state with `Return _|`Fail _->()|`Sleep->if advances>100 then failwith"builtin fake wait did not converge"else
+   match state with `Return _|`Fail _->()|`Sleep->if advances>100 then harness_failure"builtin fake wait did not converge"else
     if c.cancel=Some advances&&not cancelled then(Lwt.with_value R.scope(Some 999)(fun()->marker"driver.cancel"[];Lwt.cancel promise);go advances true)
-    else match !(R.pending)with []->failwith"builtin pending without resolver"|(label,wake)::rest->R.pending:=rest;
+    else match !(R.pending)with []->harness_failure"builtin pending without resolver"|(label,wake)::rest->R.pending:=rest;
      Lwt.with_value R.scope(Some 999)(fun()->marker"driver.wake"[label];
       if label="wait"then(begin if Stdlib.Buffer.length buffer.data=0 then Stdlib.Buffer.add_string buffer.data"wake";pipe.writers<-0;tty.ready<-true;if tty.text=""then tty.text<-"wake"end);
       wake());go(advances+1)cancelled in go 0 false in
- let setup=try Lwt.with_value R.scope(Some 700)(fun()->if original then R.run_builtin p "builtin" c.argv c.envs else A.run_builtin effects p 0 "builtin" c.argv c.envs);`Started with e->`Thrown(err e)in
+ let require_io()=match !(R.Shell.last_io)with Some io->io|None->harness_failure"builtin started without observable IO"in
+ let setup=try Lwt.with_value R.scope(Some 700)(fun()->if original then R.run_builtin p "builtin" c.argv c.envs else A.run_builtin effects p 0 "builtin" c.argv c.envs);`Started with Harness_failure _ as e->Lwt.async_exception_hook:=old_async;raise e|e->`Thrown(err e)in
  let result=if setup<>`Started then `No_callback else try Lwt.with_value R.scope(Some 700)(fun()->match c.operation with
-  |`Read->let io=Option.get !(R.Shell.last_io)in drive(io.R.Shell.read c.fd c.maximum)(fun text->`Text text)
-  |`Write->let io=Option.get !(R.Shell.last_io)in drive(io.R.Shell.write c.fd c.data)(fun()->`Unit)
-  |`Script->(match !(R.detached)with []->()|promise::_->drive promise(fun()->`Unit)));`Promise with e->`Thrown(err e)in
+  |`Read->let io=require_io()in drive(io.R.Shell.read c.fd c.maximum)(fun text->`Text text)
+  |`Write->let io=require_io()in drive(io.R.Shell.write c.fd c.data)(fun()->`Unit)
+  |`Script->(match !(R.detached)with []->harness_failure"builtin async start produced no observable promise"|promise::_->drive promise(fun()->`Unit)));`Promise with Harness_failure _ as e->Lwt.async_exception_hook:=old_async;raise e|e->`Thrown(err e)in
  let detached=List.map(fun promise->match Lwt.state promise with Lwt.Sleep->`Sleep|Lwt.Return()->`Return|Lwt.Fail e->`Fail(err e))!(R.detached)in
  Lwt.async_exception_hook:=old_async;
  let kind=function Null->`Null|PipeR pp->`Read(R.pipe_id pp)|PipeW pp->`Write(R.pipe_id pp)|Sockpair{rx=pp}->`Pair(R.pipe_id pp)|Tty tty->`Tty(tty.id,tty.ready,tty.text)|Reg n->`Reg(n.Vfs.id,n.contents)in
@@ -310,3 +330,19 @@ let ()=
  let(_,events,_)=check_builtin{b with operation=`Write;data=String.make 5000 'x';counts=[1]}in
  contract"partial write loop continues without fixed fuel"(List.length(named"object.write"events)=5000);
  Printf.printf"PASS: %d cumulative shell launch/builtin IO comparisons: captured descriptors and live kinds/offsets, pipe/tty/regular reads, partial and oversized writes, empty argv catch, detach/map/bind phases, cancellation, scope, faults and 5000 unbounded write steps.\n" !count
+
+let ()=
+ List.iter(fun run->
+  let((result,stages),events,_)=check{base with run;status=None;mutation=0;external_exit_after=None;observe_pending_after=Some 102}in
+  contract"explicit pending witness stays pending through spurious notifications"(result=`Observed_pending&&List.length stages=103&&List.for_all((=)`Sleep)stages&&named"driver.child_exit"events=[]&&named"process.reaped"events=[]);
+  let((result,stages),events,_)=check{base with run;status=None;mutation=0;external_exit_after=Some 2}in
+  contract"ordinary delayed child cases finish after explicit external exit"(result=`Promise&&List.exists(function `Return _->true|_->false)stages&&named"driver.child_exit"events<>[])
+ )[false;true];
+ List.iter(fun run->
+  let((result,stages),events,_)=check{base with run;status=None;mutation=0;external_exit_after=Some 5000}in
+  contract"joined child wait remains unbounded past former driver cap"(result=`Promise&&List.length stages>5000&&List.exists(function `Return _->true|_->false)stages&&List.length(named"wait"events)>5000)
+ )[false;true];
+ contract"all ordinary corpus executions completed without driver errors"(!harness_failures=0);
+ let escaped=try ignore(capture{base with status=None;external_exit_after=None;observe_pending_after=None}true);false with Harness_failure _->true in
+ contract"driver failure escapes program exception observation"(escaped&& !harness_failures=1);
+ Printf.printf"PASS: %d comparisons/contracts after strict driver validation; two explicitly labeled pending witnesses, zero unexpected driver failures, and one guard-escape probe.\n" !count
