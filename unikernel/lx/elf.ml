@@ -30,34 +30,23 @@ let u16 s o = String.get_uint16_le s o
 let u32 s o = Int32.to_int (String.get_int32_le s o) land 0xffffffff
 let u64 s o = Int64.to_int (String.get_int64_le s o)
 
-let head node len =
-  match node.Vfs.kind with
-  | File { data = Disk { off; size } } -> (
-      match !Vfs.disk with
-      | Some d -> Blk.read_string d off (min len size)
-      | None -> Lwt.fail (Bad "no disk"))
-  | File { data = Mem { b; size } } -> Lwt.return (Bytes.sub_string b 0 (min len size))
-  | _ -> Lwt.fail (Bad "not a file")
+let head node length =
+  Elf_header_adapter.head_with {
+    Elf_header_adapter.inspect=(fun node->match node.Vfs.kind with
+      |File{data=Disk{off;size}}->Elf_header.Back_disk(off,size)
+      |File{data=Mem{b;size}}->Elf_header.Back_memory(b,size)
+      |_->Elf_header.Back_other);
+    disk=(fun()-> !Vfs.disk);read=Blk.read_string;memory=Bytes.sub_string;
+  }(fun message->Bad message)node length
 
 type phdr = Elf_segments.phdr = { typ : int; flags : int; off : int; vaddr : int; filesz : int; memsz : int }
 
 let parse node =
-  head node 4096 >>= fun h ->
-  if String.length h < 64 || String.sub h 0 4 <> "\127ELF" then Lwt.fail (Bad "not an ELF file")
-  else if h.[4] <> '\002' || u16 h 18 <> 183 then Lwt.fail (Bad "not ELF64 aarch64")
-  else
-    let etype = u16 h 16 and entry = u64 h 24 and phoff = u64 h 32 in
-    let phentsize = u16 h 54 and phnum = u16 h 56 in
-    (if phoff + (phnum * phentsize) <= String.length h then Lwt.return h
-     else head node (phoff + (phnum * phentsize)))
-    >|= fun h ->
-    let ph =
-      List.init phnum (fun i ->
-          let o = phoff + (i * phentsize) in
-          { typ = u32 h o; flags = u32 h (o + 4); off = u64 h (o + 8); vaddr = u64 h (o + 16);
-            filesz = u64 h (o + 32); memsz = u64 h (o + 40) })
-    in
-    (etype, entry, phoff, phnum, ph)
+  Elf_header_adapter.parse_with {
+    Elf_header_adapter.head;length=String.length;sub=String.sub;
+    byte=(fun text offset->Char.code text.[offset]);u16;u32;u64;
+    header=(fun typ flags off vaddr filesz memsz->{typ;flags;off;vaddr;filesz;memsz});
+  }(fun message->Bad message)node
 
 let pt_load = 1 and pt_interp = 3 and pt_phdr = 6
 

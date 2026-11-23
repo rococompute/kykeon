@@ -1,0 +1,86 @@
+(** ELF backing selection and header policy. Each byte/numeric read stays an
+    individual primitive; bind/map protection is explicit in the interpreter. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition mul := PrimInt63.mul.
+Definition eq := PrimInt63.eqb.
+Definition le := PrimInt63.lesb.
+Definition lt := PrimInt63.ltsb.
+Definition reverse {A} (values : list A) := fold_left (fun before value => value::before) values [].
+Inductive backing B := Back_disk (offset size : PrimInt63.int) | Back_memory (buffer : B) (size : PrimInt63.int) | Back_other.
+Arguments Back_disk {B} _ _. Arguments Back_memory {B} _ _. Arguments Back_other {B}.
+Inductive head_action (N D B : Type) :=
+ | Head_inspect (node : N) (length : PrimInt63.int)
+ | Head_disk (offset length : PrimInt63.int)
+ | Head_read (disk : D) (offset length : PrimInt63.int)
+ | Head_memory (buffer : B) (length : PrimInt63.int)
+ | Head_fail (message : string).
+Arguments Head_inspect {N D B} _ _. Arguments Head_disk {N D B} _ _.
+Arguments Head_read {N D B} _ _ _. Arguments Head_memory {N D B} _ _.
+Arguments Head_fail {N D B} _.
+Definition head_view {N D B} (length : PrimInt63.int) (view : backing B) : head_action N D B :=
+ match view with
+ | Back_disk offset size => Head_disk offset (if le length size then length else size)
+ | Back_memory buffer size => Head_memory buffer (if le length size then length else size)
+ | Back_other => Head_fail "not a file" end.
+Definition head_disk {N D B} offset length (disk : option D) : head_action N D B :=
+ match disk with Some handle => Head_read handle offset length | None => Head_fail "no disk" end.
+Record metadata := Metadata { meta_type : PrimInt63.int; meta_entry : PrimInt63.int; meta_offset : PrimInt63.int;
+ meta_stride : PrimInt63.int; meta_count : PrimInt63.int }.
+Record parsed H := Parsed { parsed_type : PrimInt63.int; parsed_entry : PrimInt63.int;
+ parsed_offset : PrimInt63.int; parsed_count : PrimInt63.int; parsed_headers : list H }.
+Arguments Parsed {H} _ _ _ _ _.
+Inductive parse_action N :=
+ | Parse_first (node : N) (length : PrimInt63.int)
+ | Parse_length (text : string) (next : PrimInt63.int -> parse_action N)
+ | Parse_sub (text : string) (offset length : PrimInt63.int) (next : string -> parse_action N)
+ | Parse_byte (text : string) (offset : PrimInt63.int) (next : PrimInt63.int -> parse_action N)
+ | Parse_u16 (text : string) (offset : PrimInt63.int) (next : PrimInt63.int -> parse_action N)
+ | Parse_u64 (text : string) (offset : PrimInt63.int) (next : PrimInt63.int -> parse_action N)
+ | Parse_cached (meta : metadata) (text : string)
+ | Parse_again (node : N) (length : PrimInt63.int) (meta : metadata)
+ | Parse_fail (message : string).
+Arguments Parse_first {N} _ _. Arguments Parse_length {N} _ _. Arguments Parse_sub {N} _ _ _ _.
+Arguments Parse_byte {N} _ _ _. Arguments Parse_u16 {N} _ _ _. Arguments Parse_u64 {N} _ _ _.
+Arguments Parse_cached {N} _ _. Arguments Parse_again {N} _ _ _. Arguments Parse_fail {N} _.
+Definition header_fields {N} (node : N) (text : string) : parse_action N :=
+ Parse_u16 text 16%uint63 (fun etype => Parse_u64 text 24%uint63 (fun entry =>
+ Parse_u64 text 32%uint63 (fun offset => Parse_u16 text 54%uint63 (fun stride =>
+ Parse_u16 text 56%uint63 (fun count => Parse_length text (fun length =>
+ let meta := Metadata etype entry offset stride count in
+ let required := add offset (mul count stride) in
+ if le required length then Parse_cached meta text else Parse_again node required meta)))))).
+Definition machine {N} (node : N) (text : string) : parse_action N :=
+ Parse_byte text 4%uint63 (fun class => if negb (eq class 2%uint63) then Parse_fail "not ELF64 aarch64" else
+ Parse_u16 text 18%uint63 (fun machine => if negb (eq machine 183%uint63) then Parse_fail "not ELF64 aarch64" else header_fields node text)).
+Definition parse_header {N} (node : N) (text : string) : parse_action N :=
+ Parse_length text (fun length => if lt length 64%uint63 then Parse_fail "not an ELF file" else
+ Parse_sub text 0%uint63 4%uint63 (fun magic => if String.eqb magic (String.String (Ascii.ascii_of_nat 127) "ELF") then machine node text else Parse_fail "not an ELF file")).
+Definition start {N} (node : N) : parse_action N := Parse_first node 4096%uint63.
+Inductive table_action H :=
+ | Table_next (meta : metadata) (text : string) (index : PrimInt63.int) (before : list H)
+ | Table_u32 (text : string) (offset : PrimInt63.int) (next : PrimInt63.int -> table_action H)
+ | Table_u64 (text : string) (offset : PrimInt63.int) (next : PrimInt63.int -> table_action H)
+ | Table_make (typ flags offset vaddr filesz memsz : PrimInt63.int) (next : H -> table_action H)
+ | Table_done (result : parsed H).
+Arguments Table_next {H} _ _ _ _. Arguments Table_u32 {H} _ _ _. Arguments Table_u64 {H} _ _ _.
+Arguments Table_make {H} _ _ _ _ _ _ _. Arguments Table_done {H} _.
+Definition table_step {H} (action : table_action H) := match action with
+ | Table_next meta text index before =>
+   if eq index (meta_count meta) then Table_done (Parsed (meta_type meta) (meta_entry meta) (meta_offset meta) (meta_count meta) (reverse before)) else
+   let offset := add (meta_offset meta) (mul index (meta_stride meta)) in
+   Table_u64 text (add offset 40%uint63) (fun memsz =>
+   Table_u64 text (add offset 32%uint63) (fun filesz =>
+   Table_u64 text (add offset 16%uint63) (fun vaddr =>
+   Table_u64 text (add offset 8%uint63) (fun file_offset =>
+   Table_u32 text (add offset 4%uint63) (fun flags =>
+   Table_u32 text offset (fun typ =>
+   Table_make typ flags file_offset vaddr filesz memsz (fun header =>
+    Table_next meta text (add index 1%uint63) (header::before))))))))
+ | other => other end.
+Definition table_start {H} meta text : table_action H := Table_next meta text 0%uint63 [].
+Definition main := (@head_view,@head_disk,@start,@parse_header,@table_start,@table_step).

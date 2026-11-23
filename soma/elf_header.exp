@@ -1,0 +1,14 @@
+Theorem initial_read_size : forall N (node:N), start node = Parse_first node 4096%uint63.
+Proof. reflexivity. Qed.
+Theorem absent_disk_fails : forall N D B offset length, @head_disk N D B offset length None = Head_fail "no disk".
+Proof. reflexivity. Qed.
+Theorem other_backing_fails : forall N D B length, @head_view N D B length Back_other = Head_fail "not a file".
+Proof. reflexivity. Qed.
+Theorem memory_length_uses_signed_minimum : forall N D B length buffer size,
+ @head_view N D B length (Back_memory buffer size) = Head_memory buffer (if le length size then length else size).
+Proof. reflexivity. Qed.
+Theorem zero_headers_complete : forall H etype entry offset stride text,
+ @table_step H (Table_next (Metadata etype entry offset stride 0%uint63) text 0%uint63 []) = Table_done (Parsed etype entry offset 0%uint63 []).
+Proof. reflexivity. Qed.
+Theorem completed_table_stable : forall H (result:parsed H), table_step (Table_done result) = Table_done result.
+Proof. reflexivity. Qed.
