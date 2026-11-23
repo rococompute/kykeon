@@ -187,6 +187,16 @@ if [[ '' && eager_predicate=7 -eq 7 ]]; then exit 1; fi
 test "$eager_predicate" -eq 7
 test -f /tmp/literal
 test /tmp/literal -ef /tmp/literal
+printf 'a\nb\nc\n' > /tmp/diff-old
+printf 'a\nB\nc\n' > /tmp/diff-new
+set +e
+diff_output=$(diff /tmp/diff-old /tmp/diff-new)
+diff_status=$?
+set -e
+test "$diff_status" -eq 1
+test "$diff_output" = $'2c2\n< b\n---\n> B'
+test "$(diff -U0 /tmp/diff-old /tmp/diff-new | grep '^@@')" = '@@ -2 +2 @@'
+test "$(diff -i /tmp/diff-old /tmp/diff-new)" = ''
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"

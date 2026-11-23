@@ -131,6 +131,14 @@ MODULES = {
         "dead_thread_has_no_effect", "empty_thread_list_has_no_effect", "cleanup_scoped_before_status",
         "futex_limit_preserves_remaining", "futex_wakes_before_advancing",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "textutil_diff": ("textutil_diff", {
+        "finished_myers_stable", "myers_requests_lengths_first", "failed_prefix_enters_suffix",
+        "exhausted_backtrack_finishes", "prefix_comparison_guarded", "search_lower_boundary_uses_right",
+        "search_upper_boundary_uses_left", "completed_snake_commits_before_backtrack", "backtrack_keep_precedes_existing_edits",
+        "backtrack_insertion_uses_new_coordinate", "finished_format_stable", "empty_format_range_skipped",
+        "final_format_range_does_not_increment", "empty_normal_format", "empty_blocks",
+        "unchanged_edits_have_no_blocks", "no_key_options_preserve_text", "hunks_are_nonempty",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "textutil_core": ("textutil_core", {
         "byte_identity_preserves_character", "byte_members_bounded", "byte_put_get", "byte_put_preserves_size",
         "comm_fuel_adequate", "empty_comparison", "empty_ranges_reject", "empty_reverse", "empty_tac",
@@ -239,7 +247,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {"kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+DEPENDENCIES = {"textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],

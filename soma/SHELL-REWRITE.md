@@ -64,10 +64,15 @@ storage/regex/numeric operations and the unbounded driver remain native.
 `textutil_core.soma` and `textutil_sort.soma` own cat/head/tail/wc/uniq/cut/tr/
 rev/tac/paste/comm/cmp transformations and sort parsing/comparison/grouping.
 Twenty-eight checked local properties include input progress, fuel adequacy
-and bounded byte-table behavior; 304,232 original-reference comparisons check
+and bounded byte-table behavior; 317,758 original-reference comparisons check
 native command outcomes, ordered effects and failures. Command I/O/options,
 numeric conversion and stable sorting remain explicit native boundaries.
-Diff/Myers, seq, mktemp, checksum and date policy remain migration work.
+`textutil_diff.soma` additionally owns Myers, blocks/hunks, normal/unified
+formatting/ranges and normalization: eighteen local properties and 2,114,133
+exact algorithm/format/array/time/fault comparisons pass. Native arrays/time
+rendering/buffers remain explicit primitives; complete equivalence is unproved.
+Diff command/VFS/directory orchestration, seq, mktemp, checksum and date policy
+remain migration work.
 
 `sed_policy.soma` now owns replacement expansion/substitution, address and
 range selection, ordered execution actions, cycle completion, visualization
@@ -125,14 +130,14 @@ contracts while migrating the remaining policies, before work on C libraries.
 ## Project-wide ordering
 
 The active objective covers all handwritten production OCaml. At the
-exec/predicate checkpoint (`baf76e4`), the remaining tracked production `.ml`
-files under `unikernel/`, excluding tests and generated products, total 8,914
+diff checkpoint (`0d551f2`), the remaining tracked production `.ml`
+files under `unikernel/`, excluding tests and generated products, total 8,848
 lines. New native adapters are included. The original `b10edaf` baseline is
-10,412 lines: a 14.39% net line reduction. This measures source volume, not
+10,412 lines: a 15.02% net line reduction. This measures source volume, not
 semantic coverage or a percentage of formal verification.
 
-Largest remaining files: `kernel.ml` 1,740 lines (19.52% of remaining OCaml),
-`shell.ml` 1,593 (17.87%), `textutil.ml` 725 (8.13%), `search.ml` 521 (5.84%).
+Largest remaining files: `kernel.ml` 1,740 lines (19.67% of remaining OCaml),
+`shell.ml` 1,593 (18.00%), `textutil.ml` 592 (6.69%), `search.ml` 521 (5.89%).
 Continue kernel lifecycle/wait/scheduling/syscall work next, with isolated
 parallel work in independent files and review/integration before publication.
 Re-rank after validated slices; C/assembly remain unchanged.

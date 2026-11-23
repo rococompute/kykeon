@@ -497,12 +497,23 @@ membership bound. Original ordered sets, truncation, complement and last-wins
 translation are retained. These local contracts do not establish full utility
 semantics or correctness of native primitives and extraction.
 
-304,232 original-reference comparisons cover command outputs/status/errors,
+317,758 original-reference comparisons cover command outputs/status/errors,
 VFS effects, asynchronous I/O and fault prefixes, byte/numeric boundaries,
 large inputs and repeated-set/unmapped-input tr stress. Image and test builds
 recheck both manifests, `build/soma-textutil_core.json` and
-`build/soma-textutil_sort.json`. Myers/diff, sequence generation, temporary
-files, checksums, dates and remaining command orchestration still need migration.
+`build/soma-textutil_sort.json`.
+
+`textutil_diff.soma` owns Myers diagonal search/snapshot backtracking, change
+blocks, unified hunk grouping, normal/unified output/ranges, missing-newline
+markers and whitespace/case/CR normalization. Unbounded states preserve the
+original array access/copy order and edit tie choices. Eighteen local properties
+cover state/effect order, guarded comparisons, ranges and nonempty hunks;
+2,114,133 original-reference checks compare edits, formats, native array/time
+traces and faults, including 100,000-line regions and signed range boundaries.
+Native array bounds, time rendering and buffers remain runtime primitives.
+The audit is `build/soma-textutil_diff.json`; complete Myers/format equivalence
+is not proved. Remaining work includes diff option/VFS/directory orchestration,
+blank-block filtering, sequence generation, temporary files, checksums and dates.
 
 ## Sed policy: used by the production image
 
