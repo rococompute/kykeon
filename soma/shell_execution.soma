@@ -305,7 +305,7 @@ Definition execution_dispatch {C B} (self : Native.callback (execution_action C 
      (fun status => Native.Export (Native.Promise_catch
        (fun _ => Native.Export (Native.Call_callback self (next status)))
        (fun error => Native.Export (Native.Promise_fail error))))
- | _ => Native.Assert_failure "lx/shell_execution_adapter.ml" 132 5 end.
+ | other => Native.Call_callback self other end.
 Definition execution_program {C B} (effects : effects C B) initial :=
  Native.Bind (Native.New_callback (fun self current =>
    Native.Bind (Native.Loop (execution_step effects) current) (execution_dispatch self effects)))
@@ -427,7 +427,7 @@ Definition command_executor_dispatch {C I T Q}
  | Command_report_exit text status => Native.Promise_bind (fun _ => report effects text context)
     (fun _ => Native.Export (Native.Invoke (fun _ => command_exit effects status) Native.Promise_fail))
  | Command_fail error => Native.Promise_fail error
- | _ => Native.Assert_failure "lx/shell_execution_adapter.ml" 132 5 end.
+ | other => Native.Call_callback self (context,other) end.
 Definition command_program {C I T Q} (effects : command_effects C I T Q) context initial :=
  Native.Bind (Native.New_callback (fun self invocation => let '(context,current) := invocation in
    Native.Bind (Native.Loop (command_executor_step effects) current) (command_executor_dispatch self effects context)))

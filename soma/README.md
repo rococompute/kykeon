@@ -606,7 +606,7 @@ Unbounded states retain large scripts and pipelines. Native effects preserve
 single-command promise identity, pause/catch placement, final-stage mapped
 failure behavior, live conditional counts and redirected output context.
 
-Sixty-one local properties and 77,781 original-reference comparisons per backend
+Sixty-three local properties and 77,781 original-reference comparisons per backend
 cover results, complete state, ordered effects, before/after delayed promise phases,
 fault prefixes and caller scope. Guest checks exercise multistage pipelines,
 conditional errexit, negation and nested break/continue. Loop tests preserve

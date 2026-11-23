@@ -226,3 +226,10 @@ Theorem native_report_exit_follows_output : forall C I T Q self (effects : comma
  Native.Promise_bind (fun _ => report effects text context)
    (fun _ => Native.Export (Native.Invoke (fun _ => command_exit effects status) Native.Promise_fail)).
 Proof. reflexivity. Qed.
+
+Theorem native_sync_execution_dispatch_reenters_loop : forall C B self (effects : effects C B) next,
+ execution_dispatch self effects (Execution_get_status next) = Native.Call_callback self (Execution_get_status next).
+Proof. reflexivity. Qed.
+Theorem native_sync_command_dispatch_reenters_loop : forall C I T Q self (effects : command_effects C I T Q) context next,
+ command_executor_dispatch self effects context (Command_positions next) = Native.Call_callback self (context,Command_positions next).
+Proof. reflexivity. Qed.

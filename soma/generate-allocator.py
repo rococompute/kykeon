@@ -2348,6 +2348,7 @@ MODULES = {
         "native_command_pause_precedes_catch", "native_command_redirect_owns_context_callback",
         "native_command_consumable_installs_finalizer_after_preparation", "native_pattern_expansion_uses_apply",
         "native_report_maps_return_status", "native_report_exit_follows_output",
+        "native_sync_execution_dispatch_reenters_loop", "native_sync_command_dispatch_reenters_loop",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_state": ("shell_state", {
         "initial_status_zero", "initial_functions_empty", "env_update_preserves_status", "scope_restores_environment",
