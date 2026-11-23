@@ -482,7 +482,22 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_pantheon_inbox -> Pinbox.run (ctx ()) args
       | Command.Builtin_eval -> run_script io (String.concat " " args) ~stdin out
       | Command.Builtin_source ->
-          Shell_scope_adapter.source (scope_source_effects io out (fun text->run_script io text ~stdin out)) name args
+          let module P=Shell_scope in
+          let effects=scope_source_effects io out (fun text->run_script io text ~stdin out)in
+          let run=Shell_scope_adapter.source_runner effects in
+          let initial=Shell_scope_adapter.source_prepare effects(P.source_start effects.paths.path_native effects.paths.path_canonical name args)in
+          (match initial with
+          |P.Source_read(path,next)->
+             let canonical=effects.paths.path_canonical and report=effects.report and read=effects.read in
+             (* The old >>= prepares its right-hand callback before the read. *)
+             let callback=Shell_scope_adapter.source_callback canonical report run next in
+             let promise=read path in
+             Lwt.bind promise callback
+          |P.Source_report problem->
+             let canonical=effects.paths.path_canonical and report=effects.report in
+             let text,status=P.source_report canonical problem in
+             Shell_scope_adapter.source_output report text status
+          |other->run other)
       | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
       | Command.Builtin_export ->
           let module P=Shell_scope in
@@ -566,7 +581,13 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             cd_stdout=(fun text->out.o text);cd_stderr=(fun text->out.e text);
           }in let initial=Shell_scope_adapter.cd_prepare effects(Shell_scope.cd_start effects.cd_canonical args)in
           (match initial with
-          |Shell_scope.Cd_report plan->Shell_scope_adapter.cd_output effects.cd_canonical effects.cd_stdout effects.cd_stderr plan
+          |Shell_scope.Cd_report plan->
+             (* Formatting still belongs to this command frame; terminal
+                reporting must release it before invoking the writer. *)
+             let canonical=effects.cd_canonical and stdout=effects.cd_stdout and stderr=effects.cd_stderr in
+             let{Shell_scope.cd_stream;cd_text;cd_status}=Shell_scope.cd_report canonical plan in
+             let write=match cd_stream with Shell_scope.Scope_stdout->stdout|Shell_scope.Scope_stderr->stderr in
+             Shell_scope_adapter.output write cd_text cd_status
           |other->Fun.id(Shell_scope_adapter.cd_resume effects other))
       | Command.Builtin_tee ->
           Shell_path_io_adapter.tee path_io_native io out args stdin
