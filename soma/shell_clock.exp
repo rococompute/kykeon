@@ -1,0 +1,72 @@
+(** Local policy/sequence contracts. Native scalar, literal-pool and Lwt
+    semantics are primitive obligations checked against exact original arms. *)
+Theorem whoami_keeps_raw_literal : forall texts args,compat texts Whoami args=whoami_line texts.
+Proof. reflexivity. Qed.
+Theorem hostname_keeps_raw_literal : forall texts args,compat texts Hostname args=hostname_line texts.
+Proof. reflexivity. Qed.
+Theorem nproc_keeps_raw_literal : forall texts args,compat texts Nproc args=nproc_line texts.
+Proof. reflexivity. Qed.
+Theorem default_uname_is_system : uname_flags []=["s"%char].
+Proof. reflexivity. Qed.
+Theorem all_uname_omits_duplicate_machine_fields : uname_flags ["a"%char]=["s"%char;"n"%char;"r"%char;"v"%char;"m"%char;"o"%char].
+Proof. reflexivity. Qed.
+Theorem timeout_signal_consumes_exactly_two : forall signal remaining,
+ timeout_start("-s"::signal::remaining)=Timeout_strip remaining.
+Proof. reflexivity. Qed.
+Theorem timeout_kill_after_consumes_exactly_two : forall duration remaining,
+ timeout_start("--kill-after"::duration::remaining)=Timeout_strip remaining.
+Proof. reflexivity. Qed.
+Theorem timeout_double_dash_is_stripped : timeout_length "--" [] 2%uint63=Timeout_numeric "--" one [].
+Proof. reflexivity. Qed.
+Theorem negative_numeric_duration_keeps_command_tail : forall first remaining,
+ timeout_numeric(first::remaining)true=Timeout_delegate(first::remaining).
+Proof. reflexivity. Qed.
+Theorem timeout_non_numeric_flag_retries_tail : forall remaining,
+ timeout_numeric remaining false=Timeout_strip remaining.
+Proof. reflexivity. Qed.
+Theorem timeout_requires_command : timeout_numeric []true=Timeout_missing.
+Proof. reflexivity. Qed.
+Theorem timeout_delegates_original_tail : forall first remaining,
+ timeout_after_duration(first::remaining)=Timeout_delegate(first::remaining).
+Proof. reflexivity. Qed.
+Theorem dot_is_duration_character : duration_character "."%char=true.
+Proof. reflexivity. Qed.
+Theorem minus_is_not_duration_character : duration_character "-"%char=false.
+Proof. reflexivity. Qed.
+Theorem parse_reads_length_before_last : forall text,
+ match parse_text text with Parse_length actual _=>actual|_=>""end=text.
+Proof. reflexivity. Qed.
+Theorem single_suffix_is_not_removed : forall text,
+ match parse_text text with Parse_length _ next=>next one|other=>other end=Parse_done text.
+Proof. reflexivity. Qed.
+Theorem sleep_m_uses_minutes : suffix_scale "m"%char=Minutes.
+Proof. reflexivity. Qed.
+Theorem sleep_h_uses_hours : suffix_scale "h"%char=Hours.
+Proof. reflexivity. Qed.
+Theorem sleep_d_uses_days : suffix_scale "d"%char=Days.
+Proof. reflexivity. Qed.
+Theorem sleep_unknown_suffix_uses_seconds : suffix_scale "X"%char=Seconds.
+Proof. reflexivity. Qed.
+Theorem sleep_parses_before_multiplier_scan : forall F acc text,
+ match @sleep_item F acc text with Sleep_parse actual _=>actual|_=>""end=text.
+Proof. reflexivity. Qed.
+Theorem sleep_multiplies_before_adding : forall F acc value unit multiplier,
+ match @sleep_finish_step F acc value unit with Sleep_constant _ next=>next multiplier|other=>other end=
+ Sleep_multiply value multiplier(fun product=>Sleep_add acc product Sleep_value).
+Proof. reflexivity. Qed.
+Theorem duration_scales_to_nanoseconds : forall F total,
+ @sleep_duration F total=Sleep_constant Nanoseconds(fun multiplier=>Sleep_multiply total multiplier Sleep_value).
+Proof. reflexivity. Qed.
+Theorem time_p_strips_only_first_option : forall remaining,time_command("-p"::remaining)=remaining.
+Proof. reflexivity. Qed.
+Theorem time_nonoption_keeps_list : forall remaining,time_command("cmd"::remaining)="cmd"::remaining.
+Proof. reflexivity. Qed.
+Theorem time_reads_start_clock_first : forall F args,
+ match @time_start F args with Time_clock _=>true|_=>false end=true.
+Proof. reflexivity. Qed.
+Theorem empty_time_still_binds_zero : forall F start,
+ match @time_start F []with Time_clock next=>next start|other=>other end=Time_pure zero(time_after start).
+Proof. reflexivity. Qed.
+Theorem time_end_clock_precedes_subtraction : forall F start status,
+ @time_after F start status=Time_clock(fun now=>Time_subtract now start(fun duration=>Time_render duration(fun text=>Time_emit text status))).
+Proof. reflexivity. Qed.

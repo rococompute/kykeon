@@ -409,6 +409,18 @@ let parse_tokens toks =
   | Some (script, _) -> Some script
   | None -> None
 
+(* Native scalar and literal representations for the checked command policy. *)
+let clock_texts () = {
+  Shell_clock.sysname="Linux";nodename="mirage";release="6.8.0-mirage";version="#1 SMP";machine="aarch64";operating="GNU/Linux";
+  user="agent";identifier="1000";identity="uid=1000(agent) gid=1000(agent) groups=1000(agent)";
+  whoami_line="agent\n";hostname_line="mirage\n";nproc_line="1\n";timeout_missing="timeout: missing operand\n";newline="\n";
+}
+let sleep_clock_effects = {
+  Shell_clock_adapter.fold=List.fold_left;length=String.length;last=String.get;substring=String.sub;parse=float_of_string;zero=(fun () -> 0.);
+  constant=(function Shell_clock.Seconds -> 1. | Shell_clock.Minutes -> 60. | Shell_clock.Hours -> 3600. | Shell_clock.Days -> 86400. | Shell_clock.Nanoseconds -> 1e9);
+  multiply=(fun a b -> a *. b);add=(fun a b -> a +. b);
+}
+
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = { Cmd.cwd = io.state.State.state_cwd; env = io.state.State.state_env; out = out.o; err = out.e; stdin; piped = io.piped;
@@ -637,31 +649,22 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           match List.filter (fun a -> a <> "" && a.[0] <> '-') args with
           | [] -> out.o (unlines (List.rev_map (fun (k, v) -> k ^ "=" ^ v) io.state.State.state_env)) >|= fun () -> 0
           | names -> Lwt_list.fold_left_s (fun rc k -> match List.assoc_opt k io.state.State.state_env with Some v -> out.o (v ^ "\n") >|= fun () -> rc | None -> Lwt.return 1) 0 names)
-      | Command.Builtin_uname ->
-          let fl, _ = opt_flags args in
-          let fl = if fl = [] then [ 's' ] else if has fl 'a' then [ 's'; 'n'; 'r'; 'v'; 'm'; 'o' ] else fl in
-          let part = function 's' -> Some "Linux" | 'n' -> Some "mirage" | 'r' -> Some "6.8.0-mirage" | 'v' -> Some "#1 SMP" | 'm' | 'p' | 'i' -> Some "aarch64" | 'o' -> Some "GNU/Linux" | _ -> None in
-          out.o (String.concat " " (List.filter_map part (List.filter (fun c -> List.mem c fl) [ 's'; 'n'; 'r'; 'v'; 'm'; 'p'; 'i'; 'o' ])) ^ "\n") >|= fun () -> 0
-      | Command.Builtin_whoami -> out.o "agent\n" >|= fun () -> 0
-      | Command.Builtin_hostname -> out.o "mirage\n" >|= fun () -> 0
-      | Command.Builtin_nproc -> out.o "1\n" >|= fun () -> 0
-      | Command.Builtin_id ->
-          let fl, _ = opt_flags args in
-          out.o ((if has fl 'u' then (if has fl 'n' then "agent" else "1000") else if has fl 'g' then (if has fl 'n' then "agent" else "1000") else if has fl 'G' then (if has fl 'n' then "agent" else "1000") else "uid=1000(agent) gid=1000(agent) groups=1000(agent)") ^ "\n") >|= fun () -> 0
-      | Command.Builtin_sleep ->
-          let s = List.fold_left (fun acc x -> let v = try float_of_string (let k = String.length x in if k > 1 && String.contains "smhd" x.[k - 1] then String.sub x 0 (k - 1) else x) with _ -> 0. in let mult = let k = String.length x in if k > 0 then (match x.[k - 1] with 'm' -> 60. | 'h' -> 3600. | 'd' -> 86400. | _ -> 1.) else 1. in acc +. (v *. mult)) 0. args in
-          Mirage_sleep.ns (Int64.of_float (s *. 1e9)) >|= fun () -> 0
-      | Command.Builtin_timeout -> (
-          let rec strip = function ("-s" | "--signal" | "-k" | "--kill-after") :: _ :: r -> strip r | a :: r when starts_with "-" a && String.length a > 1 && not (String.for_all (function '0' .. '9' | '.' -> true | _ -> false) (drop 1 a)) -> strip r | r -> r in
-          match strip args with
-          | _duration :: (_ :: _ as cmd) -> command io cmd ~stdin out
-          | _ -> fail ~rc:125 "timeout: missing operand\n")
-      | Command.Builtin_time -> (
-          let t0 = !Vfs.now () in
-          let cmd = match args with "-p" :: r -> r | r -> r in
-          (if cmd = [] then Lwt.return 0 else command io cmd ~stdin out) >>= fun rc ->
-          let dt = !Vfs.now () -. t0 in
-          out.e (Printf.sprintf "\nreal\t%dm%.3fs\nuser\t0m0.000s\nsys\t0m0.000s\n" (int_of_float (dt /. 60.)) (Float.rem dt 60.)) >|= fun () -> rc)
+      | (Command.Builtin_uname | Command.Builtin_whoami | Command.Builtin_hostname | Command.Builtin_nproc | Command.Builtin_id) as compatibility ->
+          let operation = match compatibility with Command.Builtin_uname -> Shell_clock.Uname | Command.Builtin_whoami -> Shell_clock.Whoami | Command.Builtin_hostname -> Shell_clock.Hostname | Command.Builtin_nproc -> Shell_clock.Nproc | _ -> Shell_clock.Id in
+          Shell_clock_adapter.compatibility (fun text -> out.o text) (clock_texts ()) operation args
+      | Command.Builtin_sleep -> Shell_clock_adapter.sleep sleep_clock_effects 0. Int64.of_float Mirage_sleep.ns args
+      | Command.Builtin_timeout ->
+          Shell_clock_adapter.timeout_command {
+            length=String.length;drop=Cmd.drop;all=String.for_all;
+            delegate=(fun cmd -> command io cmd ~stdin out);
+            missing=(fun () -> fail ~rc:125 (clock_texts ()).Shell_clock.timeout_missing);
+          } args
+      | Command.Builtin_time ->
+          Shell_clock_adapter.time (fun () -> !Vfs.now ()) (fun cmd -> command io cmd ~stdin out) {
+            now=(fun () -> !Vfs.now ());subtract=(fun now start -> now -. start);
+            render=(fun dt -> Printf.sprintf "\nreal\t%dm%.3fs\nuser\t0m0.000s\nsys\t0m0.000s\n" (int_of_float (dt /. 60.)) (Float.rem dt 60.));
+            emit=(fun text -> out.e text);
+          } args
       | Command.Builtin_expr -> (
           match expr_eval args with
           | Ok v -> out.o (v ^ "\n") >|= fun () -> if v = "" || v = "0" then 1 else 0

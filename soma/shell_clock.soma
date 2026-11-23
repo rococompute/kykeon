@@ -1,0 +1,73 @@
+(** Compatibility and timing command policy. Native literal pools, floating
+    scalars and promise interpreters retain their original representations. *)
+Import shell_output.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition has flags char:=existsb(Ascii.eqb char)flags.
+Record text_pool:=Texts{
+ sysname:string;nodename:string;release:string;version:string;machine:string;operating:string;
+ user:string;identifier:string;identity:string;whoami_line:string;hostname_line:string;nproc_line:string;timeout_missing:string;newline:string
+}.
+Inductive compatibility:=Uname|Whoami|Hostname|Nproc|Id.
+Definition uname_flags flags:=match flags with []=>["s"%char]|_=>if has flags "a"%char then["s"%char;"n"%char;"r"%char;"v"%char;"m"%char;"o"%char]else flags end.
+Definition uname_part texts char:=
+ if Ascii.eqb char "s"%char then sysname texts else if Ascii.eqb char "n"%char then nodename texts
+ else if Ascii.eqb char "r"%char then release texts else if Ascii.eqb char "v"%char then version texts
+ else if Ascii.eqb char "o"%char then operating texts else machine texts.
+Definition uname_order:=["s"%char;"n"%char;"r"%char;"v"%char;"m"%char;"p"%char;"i"%char;"o"%char].
+Definition compat texts op args:=match op with
+|Whoami=>whoami_line texts|Hostname=>hostname_line texts|Nproc=>nproc_line texts
+|Uname=>let flags:=uname_flags(fst(shell_output.opt_flags args))in
+ String.concat " "(map(uname_part texts)(filter(fun char=>has flags char)uname_order))++newline texts
+|Id=>let flags:=fst(shell_output.opt_flags args)in
+ (if has flags "u"%char||has flags "g"%char||has flags "G"%char then if has flags "n"%char then user texts else identifier texts else identity texts)++newline texts end.
+Definition duration_character c:=Ascii.eqb c "0"%char||Ascii.eqb c "1"%char||Ascii.eqb c "2"%char||Ascii.eqb c "3"%char||Ascii.eqb c "4"%char||Ascii.eqb c "5"%char||Ascii.eqb c "6"%char||Ascii.eqb c "7"%char||Ascii.eqb c "8"%char||Ascii.eqb c "9"%char||Ascii.eqb c "."%char.
+Definition signal_option text:=String.eqb text "-s"||String.eqb text "--signal"||String.eqb text "-k"||String.eqb text "--kill-after".
+Inductive timeout_action:=Timeout_strip(args:list string)|Timeout_length(text:string)(tail:list string)|Timeout_numeric(text:string)(offset:PrimInt63.int)(tail:list string)|Timeout_delegate(command:list string)|Timeout_missing.
+Definition timeout_after_duration tail:=match tail with []=>Timeout_missing|_=>Timeout_delegate tail end.
+Definition timeout_candidate text tail:=if String.prefix "-"text then Timeout_length text tail else timeout_after_duration tail.
+Definition timeout_start args:=match args with
+|[]=>Timeout_missing
+|first::tail=>if signal_option first then match tail with value::rest=>Timeout_strip rest|[]=>timeout_candidate first tail end
+ else timeout_candidate first tail end.
+Definition timeout_length text tail length:=if PrimInt63.ltsb one length then Timeout_numeric text one tail else timeout_after_duration tail.
+Definition timeout_numeric tail (numeric:bool):=if numeric then match tail with []=>Timeout_missing|_=>Timeout_delegate tail end else Timeout_strip tail.
+(** The complete parse-string selection is interpreted under the native
+    try/with around float_of_string, and nowhere else. *)
+Inductive parse_action:=Parse_done(text:string)|Parse_length(text:string)(next:PrimInt63.int->parse_action)|Parse_last(text:string)(index:PrimInt63.int)(next:ascii->parse_action)|Parse_substring(text:string)(length:PrimInt63.int).
+Definition sleep_suffix c:=Ascii.eqb c "s"%char||Ascii.eqb c "m"%char||Ascii.eqb c "h"%char||Ascii.eqb c "d"%char.
+Definition parse_text text:=Parse_length text(fun length=>if PrimInt63.ltsb one length then
+ Parse_last text(PrimInt63.sub length one)(fun char=>if sleep_suffix char then Parse_substring text(PrimInt63.sub length one)else Parse_done text)else Parse_done text).
+Inductive scale:=Seconds|Minutes|Hours|Days|Nanoseconds.
+Definition suffix_scale c:=if Ascii.eqb c "m"%char then Minutes else if Ascii.eqb c "h"%char then Hours else if Ascii.eqb c "d"%char then Days else Seconds.
+Inductive sleep_step(F:Type):=
+|Sleep_parse(text:string)(next:F->sleep_step F)
+|Sleep_length(text:string)(next:PrimInt63.int->sleep_step F)
+|Sleep_last(text:string)(index:PrimInt63.int)(next:ascii->sleep_step F)
+|Sleep_constant(unit:scale)(next:F->sleep_step F)
+|Sleep_multiply(left right:F)(next:F->sleep_step F)
+|Sleep_add(left right:F)(next:F->sleep_step F)
+|Sleep_value(value:F).
+Arguments Sleep_parse{F}text next. Arguments Sleep_length{F}text next. Arguments Sleep_last{F}text index next.
+Arguments Sleep_constant{F}unit next. Arguments Sleep_multiply{F}left right next. Arguments Sleep_add{F}left right next. Arguments Sleep_value{F}value.
+Definition sleep_finish_step{F}acc value unit:sleep_step F:=Sleep_constant unit(fun multiplier=>Sleep_multiply value multiplier(fun product=>Sleep_add acc product Sleep_value)).
+Definition sleep_item{F}acc text:sleep_step F:=Sleep_parse text(fun value=>Sleep_length text(fun length=>
+ if PrimInt63.ltsb zero length then Sleep_last text(PrimInt63.sub length one)(fun char=>sleep_finish_step acc value(suffix_scale char))else sleep_finish_step acc value Seconds)).
+Definition sleep_duration{F}total:sleep_step F:=Sleep_constant Nanoseconds(fun multiplier=>Sleep_multiply total multiplier Sleep_value).
+Inductive time_action(F:Type):=
+|Time_clock(next:F->time_action F)
+|Time_call(command:list string)(next:PrimInt63.int->time_action F)
+|Time_pure(status:PrimInt63.int)(next:PrimInt63.int->time_action F)
+|Time_subtract(now start:F)(next:F->time_action F)
+|Time_render(duration:F)(next:string->time_action F)
+|Time_emit(text:string)(status:PrimInt63.int).
+Arguments Time_clock{F}next. Arguments Time_call{F}command next. Arguments Time_pure{F}status next.
+Arguments Time_subtract{F}now start next. Arguments Time_render{F}duration next. Arguments Time_emit{F}text status.
+Definition time_after{F}start status:time_action F:=Time_clock(fun now=>Time_subtract now start(fun duration=>Time_render duration(fun text=>Time_emit text status))).
+Definition time_command args:=match args with first::tail=>if String.eqb first "-p"then tail else args|[]=>[]end.
+Definition time_start{F}args:time_action F:=Time_clock(fun start=>let command:=time_command args in match command with
+|[]=>Time_pure zero(time_after start)|_=>Time_call command(time_after start)end).
+Definition main:=(compat,duration_character,timeout_start,timeout_length,timeout_numeric,parse_text,@sleep_item,@sleep_duration,@time_start).
