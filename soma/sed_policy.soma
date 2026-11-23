@@ -414,7 +414,221 @@ Definition flatten_step {I T} (state : flatten_state I T) : flatten_action I T :
           flatten_position := PrimInt63.add (flatten_position state) 1%uint63 |}) end)
   | Complete target :: rest => let position := PrimInt63.add (flatten_position state) 1%uint63 in
       Flatten_set target position (Flatten_more {| flatten_work := rest; flatten_output := Flat_close :: flatten_output state; flatten_position := position |}) end.
+(** Complete script parser. Lexical/scanner actions expose unbounded steps;
+    strict native integer parsing, regex compilation and byte unescaping are
+    explicit primitives with their original exception behavior. *)
+Inductive script_command (R : Type) :=
+| Script_block (body : list (script_instruction R))
+| Script_execute (command : execution_command R)
+| Script_label (name : string)
+with script_instruction (R : Type) :=
+| Script_instruction (first : option (address R)) (second : option (second_address R))
+    (negated : bool) (command : script_command R).
+Arguments Script_block {R} body. Arguments Script_execute {R} command.
+Arguments Script_label {R} name. Arguments Script_instruction {R} first second negated command.
+Record program_frame (R : Type) := {
+  frame_first : option (address R); frame_second : option (second_address R);
+  frame_negated : bool; frame_output : list (script_instruction R)
+}.
+Record program_state (R : Type) := {
+  program_position : nat; program_output : list (script_instruction R);
+  program_frames : list (program_frame R)
+}.
+Arguments program_position {R} _. Arguments program_output {R} _. Arguments program_frames {R} _.
+Arguments frame_first {R} _. Arguments frame_second {R} _. Arguments frame_negated {R} _. Arguments frame_output {R} _.
+Inductive lexical_mode := Lex_whitespace | Lex_separators | Lex_digits | Lex_line | Lex_label | Lex_negation | Lex_regex_flags.
+Definition lexical_accept mode c := match mode with
+| Lex_whitespace => byte_is 32 c || byte_is 9 c
+| Lex_separators => existsb (fun n => byte_is n c) [32;9;10;59]
+| Lex_digits => shell_words.between 48 57 c
+| Lex_line => negb (byte_is 10 c)
+| Lex_label => negb (byte_is 10 c || byte_is 59 c)
+| Lex_negation => existsb (fun n => byte_is n c) [32;9;33]
+| Lex_regex_flags => byte_is 73 c || byte_is 77 c end.
+Definition lexical_step mode script position := match peek_at script position with
+| Some c => if lexical_accept mode c then Some (S position) else None
+| None => None end.
+Record substitution_flags := {
+  flags_position : nat; flags_global : bool; flags_nth : PrimInt63.int;
+  flags_print : bool; flags_icase : bool; flags_file : option string
+}.
+Definition flags_start position := {| flags_position := position; flags_global := false;
+  flags_nth := 1%uint63; flags_print := false; flags_icase := false; flags_file := None |}.
+Inductive compile_result (R : Type) := Compiled (regex : R) | Compile_failed (message : string).
+Arguments Compiled {R} regex. Arguments Compile_failed {R} message.
+Record parser_intrinsics (R : Type) := {
+  parse_native_integer : string -> PrimInt63.int;
+  parse_native_regex : bool -> bool -> string -> compile_result R;
+  parse_native_unescape : string -> string;
+  parse_native_trim : string -> string
+}.
+Arguments parse_native_integer {R} _ _. Arguments parse_native_regex {R} _ _ _ _.
+Arguments parse_native_unescape {R} _ _. Arguments parse_native_trim {R} _ _.
+Inductive program_action (R : Type) :=
+| Program_done (instructions : list (script_instruction R))
+| Program_more (state : program_state R)
+| Program_failed (position : nat) (message : string)
+| Program_scan (mode : lexical_mode) (position : nat) (continue : nat -> program_action R)
+| Program_delimiter (regex : bool) (delimiter : ascii) (position : nat) (continue : string -> nat -> program_action R)
+| Program_replacement (delimiter : ascii) (position : nat) (continue : list piece -> nat -> program_action R)
+| Program_text (position : nat) (continue : string -> nat -> program_action R)
+| Program_flags (flags : substitution_flags) (continue : substitution_flags -> program_action R).
+Arguments Program_done {R} instructions. Arguments Program_more {R} state.
+Arguments Program_failed {R} position message. Arguments Program_scan {R} mode position continue.
+Arguments Program_delimiter {R} regex delimiter position continue.
+Arguments Program_replacement {R} delimiter position continue. Arguments Program_text {R} position continue.
+Arguments Program_flags {R} flags continue.
+Definition parse_number {R} (native : parser_intrinsics R) script position next :=
+  Program_scan Lex_digits position (fun ending =>
+    let value := parse_native_integer native (String.substring position (ending - position) script) in next value ending).
+Definition parse_compile {R} (native : parser_intrinsics R) ere icase source position next : program_action R :=
+  if String.eqb source "" then next None else
+  match parse_native_regex native ere icase source with
+  | Compiled regex => next (Some regex) | Compile_failed message => Program_failed position message end.
+Definition parse_regex_address {R} (native : parser_intrinsics R) ere script delimiter position next :=
+  Program_delimiter true delimiter position (fun source position =>
+    Program_scan Lex_regex_flags position (fun ending =>
+      let icase := existsb (byte_is 73) (list_ascii_of_string (String.substring position (ending - position) script)) in
+      parse_compile native ere icase source ending (fun regex => next (Re regex) ending))).
+Definition parse_address {R} (native : parser_intrinsics R) ere script position next : program_action R :=
+  match peek_at script position with
+  | None => next None position
+  | Some c => if shell_words.between 48 57 c then parse_number native script position (fun number position =>
+      match peek_at script position with
+      | Some c => if byte_is 126 c then parse_number native script (S position) (fun step position => next (Some (Step number step)) position)
+          else next (Some (if PrimInt63.eqb number 0%uint63 then Zero else Line number)) position
+      | None => next (Some (if PrimInt63.eqb number 0%uint63 then Zero else Line number)) position end)
+    else if byte_is 36 c then next (Some Last) (S position)
+    else if byte_is 47 c then parse_regex_address native ere script (ascii_of_nat 47) (S position) (fun addr pos => next (Some addr) pos)
+    else if byte_is 92 c then match peek_at script (S position) with
+      | Some delimiter => parse_regex_address native ere script delimiter (position + 2) (fun addr pos => next (Some addr) pos)
+      | None => Program_failed (S position) "unexpected end" end
+    else next None position end.
+Definition parse_second_address {R} (native : parser_intrinsics R) ere script (first : option (address R)) position next :=
+  match first, peek_at script position with
+  | Some _, Some c => if byte_is 44 c then Program_scan Lex_whitespace (S position) (fun position =>
+      match peek_at script position with
+      | Some c => if byte_is 43 c then parse_number native script (S position) (fun count pos => next (Some (Plus count)) pos)
+        else if byte_is 126 c then parse_number native script (S position) (fun count pos => next (Some (Mult count)) pos)
+        else parse_address native ere script position (fun addr pos => match addr with
+          | Some addr => next (Some (A addr)) pos | None => Program_failed pos "unexpected `,'" end)
+      | None => Program_failed position "unexpected `,'" end)
+    else next None position
+  | _, _ => next None position end.
+Definition parse_line {R} script position (next : string -> nat -> program_action R) :=
+  Program_scan Lex_line position (fun ending => next (String.substring position (ending - position) script) ending).
+Definition parse_label {R} (native : parser_intrinsics R) script position (next : string -> nat -> program_action R) :=
+  Program_scan Lex_whitespace position (fun position => Program_scan Lex_label position (fun ending =>
+    next (parse_native_trim native (String.substring position (ending - position) script)) ending)).
+Definition parse_text_argument {R} script position (next : string -> nat -> program_action R) :=
+  Program_scan Lex_whitespace position (fun position =>
+    match peek_at script position with
+    | Some c => if byte_is 92 c then match peek_at script (S position) with
+      | Some c => if byte_is 10 c then Program_text (position + 2) next
+        else Program_scan Lex_whitespace (S position) (fun position => Program_text position next)
+      | None => Program_scan Lex_whitespace (S position) (fun position => Program_text position next) end
+      else Program_text position next
+    | None => Program_text position next end).
+Definition flags_step {R} (native : parser_intrinsics R) script state next : program_action R :=
+  let position := flags_position state in
+  let finish (_ : unit) := next state in
+  let more position global nth print icase file := Program_flags
+    {| flags_position := position; flags_global := global; flags_nth := nth;
+       flags_print := print; flags_icase := icase; flags_file := file |} next in
+  let same position := more position (flags_global state) (flags_nth state) (flags_print state) (flags_icase state) (flags_file state) in
+  match peek_at script position with
+  | None => finish tt
+  | Some c => if byte_is 103 c then more (S position) true (flags_nth state) (flags_print state) (flags_icase state) (flags_file state)
+    else if byte_is 112 c then more (S position) (flags_global state) (flags_nth state) true (flags_icase state) (flags_file state)
+    else if byte_is 105 c || byte_is 73 c then more (S position) (flags_global state) (flags_nth state) (flags_print state) true (flags_file state)
+    else if byte_is 109 c || byte_is 77 c then same (S position)
+    else if byte_is 101 c then Program_failed position "the `e' flag is not supported"
+    else if shell_words.between 48 57 c then parse_number native script position (fun nth pos =>
+      more pos (flags_global state) nth (flags_print state) (flags_icase state) (flags_file state))
+    else if byte_is 119 c then Program_scan Lex_whitespace (S position) (fun position => parse_line script position (fun file ending =>
+      next {| flags_position := ending; flags_global := flags_global state; flags_nth := flags_nth state;
+        flags_print := flags_print state; flags_icase := flags_icase state; flags_file := Some file |}))
+    else finish tt end.
+Definition parse_script_command {R} (native : parser_intrinsics R) ere script (addressed : bool) kind position
+    (next : script_command R -> nat -> program_action R) : program_action R :=
+  let execute command pos := next (Script_execute command) pos in
+  if byte_is 115 kind then
+    match peek_at script position with
+    | Some delimiter => if byte_is 10 delimiter || byte_is 92 delimiter then Program_failed position "unterminated `s' command"
+      else Program_delimiter true delimiter (S position) (fun source position =>
+        Program_replacement delimiter position (fun replacement position =>
+          Program_flags (flags_start position) (fun flags =>
+            parse_compile native ere (flags_icase flags) source (flags_position flags) (fun regex =>
+              execute (Execute_substitute regex replacement (flags_global flags)
+                (if PrimInt63.ltsb (flags_nth flags) 1%uint63 then 1%uint63 else flags_nth flags)
+                (flags_print flags) (flags_file flags)) (flags_position flags)))))
+    | None => Program_failed position "unterminated `s' command" end
+  else if byte_is 121 kind then match peek_at script position with
+    | Some delimiter => Program_delimiter false delimiter (S position) (fun source position =>
+        let source := parse_native_unescape native source in
+        Program_delimiter false delimiter position (fun target position =>
+          let target := parse_native_unescape native target in
+          if Nat.eqb (String.length source) (String.length target) then execute (Execute_translate source target) position
+          else Program_failed position "strings for `y' command are different lengths"))
+    | None => Program_failed position "unterminated `y' command" end
+  else if existsb (fun n => byte_is n kind) [97;105;99] then parse_text_argument script position (fun text position => execute (Execute_text kind text) position)
+  else if existsb (fun n => byte_is n kind) [100;68;112;80;110;78;104;72;103;71;120;122;61;70] then execute (Execute_simple kind) position
+  else if byte_is 108 kind then Program_scan Lex_whitespace position (fun position =>
+    match peek_at script position with
+    | Some c => if shell_words.between 48 57 c then parse_number native script position (fun ignored position => execute (Execute_simple kind) position)
+      else execute (Execute_simple kind) position
+    | None => execute (Execute_simple kind) position end)
+  else if byte_is 113 kind || byte_is 81 kind then Program_scan Lex_whitespace position (fun position =>
+    match peek_at script position with
+    | Some c => if shell_words.between 48 57 c then parse_number native script position (fun status position => execute (Execute_quit (byte_is 113 kind) status) position)
+      else execute (Execute_quit (byte_is 113 kind) 0%uint63) position
+    | None => execute (Execute_quit (byte_is 113 kind) 0%uint63) position end)
+  else if byte_is 58 kind then if addressed then Program_failed position ": doesn't want any addresses"
+    else parse_label native script position (fun label position =>
+      if String.eqb label "" then Program_failed position (bytes [34;58;34] ++ " lacks a label") else next (Script_label label) position)
+  else if existsb (fun n => byte_is n kind) [98;116;84] then parse_label native script position (fun label position => execute (Execute_branch kind label) position)
+  else if byte_is 114 kind || byte_is 82 kind then Program_scan Lex_whitespace position (fun position => parse_line script position (fun file position => execute (Execute_read file) position))
+  else if byte_is 119 kind || byte_is 87 kind then Program_scan Lex_whitespace position (fun position => parse_line script position (fun file position => execute (Execute_write file) position))
+  else if byte_is 101 kind then Program_failed position "the `e' command is not supported"
+  else Program_failed position ("unknown command: `" ++ singleton kind ++ "'").
+Definition accept_instruction {R} script state first second neg command position : program_action R :=
+  Program_scan Lex_whitespace position (fun position =>
+    let accepted := Program_more {| program_position := position;
+      program_output := Script_instruction first second neg command :: program_output state;
+      program_frames := program_frames state |} in
+    match peek_at script position with
+    | None => accepted
+    | Some c => if existsb (fun n => byte_is n c) [59;10;125;35] then accepted
+      else Program_failed position "extra characters after command" end).
+Definition program_start {R} (_ : unit) : program_state R :=
+  {| program_position := 0; program_output := []; program_frames := [] |}.
+Definition program_step {R} (native : parser_intrinsics R) ere script state : program_action R :=
+  Program_scan Lex_separators (program_position state) (fun position =>
+    match peek_at script position with
+    | None => match program_frames state with
+      | [] => Program_done (reverse (program_output state))
+      | _ => Program_failed position "unmatched `{'" end
+    | Some c => if byte_is 125 c then match program_frames state with
+      | [] => Program_failed position "unexpected `}'"
+      | frame :: rest => Program_more {| program_position := S position;
+          program_output := Script_instruction (frame_first frame) (frame_second frame) (frame_negated frame)
+            (Script_block (reverse (program_output state))) :: frame_output frame; program_frames := rest |} end
+      else if byte_is 35 c then parse_line script position (fun ignored position =>
+        Program_more {| program_position := position; program_output := program_output state; program_frames := program_frames state |})
+      else parse_address native ere script position (fun first position =>
+        parse_second_address native ere script first position (fun second position =>
+          Program_scan Lex_whitespace position (fun position =>
+            let neg := match peek_at script position with Some c => byte_is 33 c | None => false end in
+            Program_scan Lex_negation position (fun position =>
+              match peek_at script position with
+              | None => Program_failed position "missing command"
+              | Some kind => let position := S position in
+                if byte_is 123 kind then Program_more {| program_position := position; program_output := [];
+                  program_frames := {| frame_first := first; frame_second := second; frame_negated := neg;
+                    frame_output := program_output state |} :: program_frames state |}
+                else parse_script_command native ere script (match first with Some _ => true | None => false end) kind position
+                  (fun command position => accept_instruction script state first second neg command position) end)))) end).
 Definition main := (@select_instruction, @substitution_step, @expand_replacement, substitution_start, apply_case,
   translation_index, visual, split_input, @execute_command, @cycle_outcome,
   delimiter_start, delimiter_step, replacement_start, replacement_parse_step, text_start, text_parse_step,
-  @flatten_start, @flatten_step).
+  @flatten_start, @flatten_step, @program_start, @program_step, @flags_step, lexical_step).

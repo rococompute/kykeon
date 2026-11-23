@@ -88,3 +88,37 @@ Proof.
   repeat match type of Result with context [if ?condition then _ else _] => destruct condition end;
     inversion Result; subst; cbn [text_position]; lia.
 Qed.
+
+Theorem lexical_step_advances : forall mode script position next,
+  lexical_step mode script position = Some next -> position < next.
+Proof.
+  intros mode script position next Result. unfold lexical_step in Result.
+  destruct (peek_at script position); try discriminate.
+  destruct (lexical_accept mode a); inversion Result; lia.
+Qed.
+Theorem empty_lexical_scan_terminal : forall mode position, lexical_step mode "" position = None.
+Proof. intros; unfold lexical_step, peek_at; destruct position; reflexivity. Qed.
+Theorem empty_regex_skips_compilation : forall R (native : parser_intrinsics R) ere icase position next,
+  parse_compile native ere icase "" position next = next None.
+Proof. reflexivity. Qed.
+Theorem empty_address_keeps_position : forall R (native : parser_intrinsics R) ere position next,
+  parse_address native ere "" position next = next None position.
+Proof. intros; unfold parse_address, peek_at; destruct position; reflexivity. Qed.
+Theorem empty_flags_finish : forall R (native : parser_intrinsics R) state next,
+  flags_step native "" state next = next state.
+Proof. intros; unfold flags_step, peek_at; destruct (flags_position state); reflexivity. Qed.
+Theorem empty_program_finishes : forall R (native : parser_intrinsics R) ere,
+  match program_step native ere "" (program_start tt) with
+  | Program_scan _ _ next => next 0 | action => action end = Program_done [].
+Proof. reflexivity. Qed.
+Theorem empty_unclosed_block_fails : forall R (native : parser_intrinsics R) ere frame,
+  match program_step native ere ""
+    {| program_position := 0; program_output := []; program_frames := [frame] |} with
+  | Program_scan _ _ next => next 0 | action => action end = Program_failed 0 "unmatched `{'".
+Proof. reflexivity. Qed.
+Theorem global_flag_defers_completion : forall R (native : parser_intrinsics R) script state next,
+  peek_at script (flags_position state) = Some (ascii_of_nat 103) ->
+  flags_step native script state next = Program_flags
+    {| flags_position := S (flags_position state); flags_global := true; flags_nth := flags_nth state;
+       flags_print := flags_print state; flags_icase := flags_icase state; flags_file := flags_file state |} next.
+Proof. intros R native script state next Peek. unfold flags_step. rewrite Peek. reflexivity. Qed.

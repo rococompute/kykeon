@@ -7,8 +7,20 @@ let trace event =
   | Some 0 -> failwith "injected sed primitive fault"
   | Some n -> fault_after := Some (n - 1)
   | None -> ()
+let int_of_string source = trace ("integer:" ^ source); int_of_string source
+module String = struct
+  include String
+  let trim source = trace ("trim:" ^ source); trim source
+end
+module Stubs = struct
+  include Stubs
+  let unescape source = trace ("unescape:" ^ source); unescape source
+end
 module Regex = struct
   include Regex
+  let compile ?(icase=false) syntax source =
+    trace (Printf.sprintf "compile:%b:%s:%s" icase (match syntax with Bre->"bre"|Ere->"ere"|Rust->"rust") source);
+    compile ~icase syntax source
   let exec ~pos regex text = trace ("exec:" ^ string_of_int pos); exec ~pos regex text
   let matches regex text = trace "matches"; matches regex text
 end

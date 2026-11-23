@@ -38,139 +38,28 @@ and instr = { a1 : addr option; a2 : addr2 option; neg : bool; cmd : cmd; mutabl
 
 (* ---------- parsing ---------- *)
 
-let parse ~ere script =
-  let n = String.length script in
-  let i = ref 0 in
-  let fail m = raise (Sed_error (Printf.sprintf "-e expression #1, char %d: %s" (min n (!i + 1)) m)) in
-  let peek () = if !i < n then Some script.[!i] else None in
-  let adv () = incr i in
-  let skip_ws () = while !i < n && (script.[!i] = ' ' || script.[!i] = '\t') do adv () done in
-  let skip_seps () = while !i < n && (match script.[!i] with ' ' | '\t' | '\n' | ';' -> true | _ -> false) do adv () done in
-  (* text up to an unescaped delimiter; \delim becomes delim, \n a newline
-     (outside brackets in a regex), other escapes stay for the regex *)
-  let delimited ~regex d = Sed_adapter.delimited ~ere ~regex d script ~position:i ~fail in
-  let compile_re ~icase src =
-    if src = "" then None
-    else match Regex.compile ~icase (if ere then Regex.Ere else Regex.Bre) src with Ok r -> Some r | Error m -> fail m
+let parse_with native ~ere script =
+  let module P = Sed_policy in
+  let rec instruction (P.Script_instruction (a1, a2, neg, parsed)) =
+    let cmd = match parsed with
+      | P.Script_block body -> Block (List.rev (List.rev_map instruction body))
+      | P.Script_label name -> Label name
+      | P.Script_execute command -> (match command with
+        | P.Execute_substitute (re, repl, global, nth, print, wfile) -> Subst { re; repl; global; nth; print; wfile }
+        | P.Execute_translate (a, b) -> Trans (a, b)
+        | P.Execute_text (kind, text) -> Text (kind, text)
+        | P.Execute_simple kind -> Simple kind
+        | P.Execute_quit (print, status) -> Quit (print, status)
+        | P.Execute_label -> Label ""
+        | P.Execute_branch (kind, label) -> Branch (kind, label)
+        | P.Execute_read file -> ReadFile file
+        | P.Execute_write file -> WriteFile file)
+    in { a1; a2; neg; cmd; active = false; range_end = 0 }
   in
-  let number () =
-    let s = !i in
-    while !i < n && script.[!i] >= '0' && script.[!i] <= '9' do adv () done;
-    int_of_string (String.sub script s (!i - s))
-  in
-  let regex_addr d =
-    let src = delimited ~regex:true d in
-    let icase = ref false in
-    while (match peek () with Some ('I' | 'M') -> true | _ -> false) do (if peek () = Some 'I' then icase := true); adv () done;
-    Re (compile_re ~icase:!icase src)
-  in
-  let address () =
-    match peek () with
-    | Some ('0' .. '9') ->
-        let a = number () in
-        if peek () = Some '~' then (adv (); let s = number () in Some (Step (a, s))) else Some (if a = 0 then Zero else Line a)
-    | Some '$' -> adv (); Some Last
-    | Some '/' -> adv (); Some (regex_addr '/')
-    | Some '\\' -> adv (); (match peek () with Some d -> adv (); Some (regex_addr d) | None -> fail "unexpected end")
-    | _ -> None
-  in
-  let rest_of_line () =
-    let s = !i in
-    while !i < n && script.[!i] <> '\n' do adv () done;
-    String.sub script s (!i - s)
-  in
-  let label () =
-    skip_ws ();
-    let s = !i in
-    while !i < n && script.[!i] <> '\n' && script.[!i] <> ';' do adv () done;
-    String.trim (String.sub script s (!i - s))
-  in
-  (* a/i/c text: either the rest of the line (a text), or after a backslash
-     and newline, lines of text where a trailing backslash continues *)
-  let text_arg () =
-    skip_ws ();
-    if peek () = Some '\\' then (adv (); if peek () = Some '\n' then adv () else skip_ws ());
-    Sed_adapter.text_argument script ~position:i ~fail
-  in
-  let replacement d = Sed_adapter.replacement d script ~position:i ~fail in
-  let rec commands ~in_block =
-    let acc = ref [] in
-    let rec loop () =
-      skip_seps ();
-      match peek () with
-      | None -> if in_block then fail "unmatched `{'"
-      | Some '}' -> if in_block then adv () else fail "unexpected `}'"
-      | Some '#' -> ignore (rest_of_line ()); loop ()
-      | Some _ ->
-          let a1 = address () in
-          let a2 =
-            if a1 <> None && peek () = Some ',' then begin
-              adv ();
-              skip_ws ();
-              match peek () with
-              | Some '+' -> adv (); Some (Plus (number ()))
-              | Some '~' -> adv (); Some (Mult (number ()))
-              | _ -> (match address () with Some a -> Some (A a) | None -> fail "unexpected `,'")
-            end
-            else None
-          in
-          skip_ws ();
-          let neg = ref false in
-          while peek () = Some '!' do adv (); neg := true; skip_ws () done;
-          let c = match peek () with Some c -> adv (); c | None -> fail "missing command" in
-          let cmd =
-            match c with
-            | '{' -> Block (commands ~in_block:true)
-            | 's' ->
-                let d = match peek () with Some d when d <> '\n' && d <> '\\' -> adv (); d | _ -> fail "unterminated `s' command" in
-                let src = delimited ~regex:true d in
-                let repl = replacement d in
-                let global = ref false and nth = ref 1 and print = ref false and icase = ref false and wfile = ref None in
-                let rec flags () =
-                  match peek () with
-                  | Some 'g' -> adv (); global := true; flags ()
-                  | Some 'p' -> adv (); print := true; flags ()
-                  | Some ('i' | 'I') -> adv (); icase := true; flags ()
-                  | Some ('m' | 'M') -> adv (); flags ()
-                  | Some 'e' -> fail "the `e' flag is not supported"
-                  | Some ('0' .. '9') -> nth := number (); flags ()
-                  | Some 'w' -> adv (); skip_ws (); wfile := Some (rest_of_line ())
-                  | _ -> ()
-                in
-                flags ();
-                Subst { re = compile_re ~icase:!icase src; repl; global = !global; nth = max 1 !nth; print = !print; wfile = !wfile }
-            | 'y' ->
-                let d = match peek () with Some d -> adv (); d | None -> fail "unterminated `y' command" in
-                let unesc s = Stubs.unescape s in
-                let a = unesc (delimited ~regex:false d) in
-                let b = unesc (delimited ~regex:false d) in
-                if String.length a <> String.length b then fail "strings for `y' command are different lengths";
-                Trans (a, b)
-            | 'a' | 'i' | 'c' -> Text (c, text_arg ())
-            | 'd' | 'D' | 'p' | 'P' | 'n' | 'N' | 'h' | 'H' | 'g' | 'G' | 'x' | 'z' | '=' | 'F' -> Simple c
-            | 'l' -> skip_ws (); (match peek () with Some '0' .. '9' -> ignore (number ()) | _ -> ()); Simple 'l'
-            | 'q' | 'Q' -> skip_ws (); let code = match peek () with Some '0' .. '9' -> number () | _ -> 0 in Quit (c = 'q', code)
-            | ':' -> if a1 <> None then fail ": doesn't want any addresses"; let l = label () in if l = "" then fail "\":\" lacks a label"; Label l
-            | 'b' | 't' | 'T' -> Branch (c, label ())
-            | 'r' | 'R' -> skip_ws (); ReadFile (rest_of_line ())
-            | 'w' | 'W' -> skip_ws (); WriteFile (rest_of_line ())
-            | 'e' -> fail "the `e' command is not supported"
-            | c -> fail (Printf.sprintf "unknown command: `%c'" c)
-          in
-          acc := { a1; a2; neg = !neg; cmd; active = false; range_end = 0 } :: !acc;
-          (* after a command: ; } newline # or spaces *)
-          skip_ws ();
-          (match peek () with
-          | None | Some (';' | '\n' | '}' | '#') -> ()
-          | Some ch -> (match cmd with Block _ -> () | _ -> fail (Printf.sprintf "extra characters after command")));
-          loop ()
-    in
-    loop ();
-    List.rev !acc
-  in
-  let prog = commands ~in_block:false in
-  if !i < n then fail "unexpected `}'";
-  prog
+  let fail position message = raise (Sed_error (Printf.sprintf "-e expression #1, char %d: %s" (min (String.length script) (position + 1)) message)) in
+  let parsed = Sed_adapter.parse_with native ~ere script ~fail in
+  List.rev (List.rev_map instruction parsed)
+let parse = parse_with Sed_adapter.parser_intrinsics
 
 (* ---------- running ---------- *)
 

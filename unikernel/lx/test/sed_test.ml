@@ -58,9 +58,20 @@ and new_command = function
  | N.Simple c -> "simple" ^ String.make 1 c | N.Quit(p,c) -> "quit" ^ Marshal.to_string(p,c) []
  | N.Label l -> "label" ^ l | N.Branch(k,l) -> "branch" ^ Marshal.to_string(k,l) []
  | N.ReadFile f -> "read" ^ f | N.WriteFile f -> "write" ^ f
-let run_script ?(reuse=2) ?fault script text quiet sep =
-  let old = observe (fun () -> O.parse ~ere:true script) in
-  let fresh = observe (fun () -> N.parse ~ere:true script) in
+let run_script ?(reuse=2) ?(ere=true) ?fault ?parser_fault script text quiet sep =
+  O.primitive_trace := []; O.fault_after := parser_fault;
+  let old = observe (fun () -> O.parse ~ere script) in
+  let old_parse_trace = !(O.primitive_trace) in
+  let trace = ref [] and remaining = ref parser_fault in
+  let log event = trace := event :: !trace;
+    match !remaining with Some 0 -> failwith "injected sed primitive fault" | Some n -> remaining := Some (n-1) | None -> () in
+  let native = {Sed_policy.parse_native_integer=(fun source->log ("integer:" ^ source);int_of_string source);
+    parse_native_regex=(fun ere icase source->log (Printf.sprintf "compile:%b:%s:%s" icase (if ere then "ere" else "bre") source);
+      Sed_adapter.parser_intrinsics.Sed_policy.parse_native_regex ere icase source);
+    parse_native_unescape=(fun source->log ("unescape:" ^ source);Stubs.unescape source);
+    parse_native_trim=(fun source->log ("trim:" ^ source);String.trim source)} in
+  let fresh = observe (fun () -> N.parse_with native ~ere script) in
+  if old_parse_trace <> !trace then fail ("parser ordered native primitive trace " ^ script);
   match old, fresh with
   | Error a, Error b when a = b -> incr checked
   | Ok old, Ok fresh ->
@@ -90,6 +101,12 @@ let run_script ?(reuse=2) ?fault script text quiet sep =
         fail (Printf.sprintf "execution script=%S text=%S quiet=%b" script text quiet)
     done
   | _ -> fail ("parser mismatch " ^ script)
+let parse_only ere script =
+  O.primitive_trace := []; O.fault_after := None;
+  let old = observe (fun () -> List.map old_shape (O.parse ~ere script)) in
+  let fresh = observe (fun () -> List.map new_shape (N.parse ~ere script)) in
+  incr checked;
+  if old <> fresh then fail ("parser-only tree/error " ^ script)
 let check_faults () =
  let re=compile true "(a*)" in
  let parts=[O.Group 0;O.Case 'u';O.Group 1;O.Lit "x"] in
@@ -110,6 +127,17 @@ let check_faults () =
  O.fault_after:=None
 let () =
  check_faults ();
+ let random=Random.State.make [|0x5ed;0x2026|] in
+ for _=1 to 10000 do
+   let text=String.init (Random.State.int random 200) (fun _->Char.chr (Random.State.int random 256)) in
+   parse_only false text;parse_only true text
+ done;
+ List.iter (fun script -> parse_only false script;parse_only true script)
+ ["}";"{{}}p";"{{p}";"1:label";":";"1,!p";"1,+p";"1,~p";"1~p";
+  "4611686018427387903p";"4611686018427387904p";"s/a/x/0g2g3pIIMMw file";
+  "s/a/x/gp2e";"s/a/x/w file;still filename";"y/ab/a/";"l 99p";"q 9p";
+  ":x;b x;t x;T x";"\\#a\\#b#IMp";"/[]a]/I,/[^]b]/Mp";"a\\\nfirst\\\nsecond\n p"];
+
  let patterns = [""; "a"; "a*"; "x*"; ".*"; "^"; "$"; "a|b"; "()"; "(a*)(b*)"; "[ab]+"; "[^x]*"; "\\b"; "(.*)(.*)"] in
  let texts = [""; "a"; "b"; "aa"; "ab"; "aba"; "xabcx"; "\n"; "a\nb"; "AbBa"; "\000\255a"; String.make 1000 'a'] in
  let replacements = [[]; [O.Group 0]; [O.Lit "x"]; [O.Group 1;O.Group 2]; [O.Group 9;O.Lit "a"]; [O.Case 'U';O.Group 0;O.Case 'E';O.Lit "x"];
@@ -126,12 +154,17 @@ let () =
  List.iter (fun script -> for fault=0 to 12 do
    run_script ~reuse:2 ~fault script "a\nb\na\n" false '\n'
  done) ["0,/a/p"; "0,//p"; "/a/,/b/{s/(a)/\\U\\1/gp;w result}"; "s/a/A/g;T out;N;s//X/g;:out;p"; "r before\n/a/p\nr after"];
+ List.iter (fun script -> for parser_fault=0 to 12 do
+   run_script ~reuse:1 ~parser_fault script "a\nb\n" true '\n'
+ done) ["1~2,/a/IM{s/a/x/g2I;:label}"; "1,+3s/a/x/2gpw file"; "y/a/\\t/;p"; "s/a/x/eeee"; "b label ;: label "; "2,~3q 9"; "0,//p"; "l 9999999999999999999999999"; "s/a/x/9999999999999999999999999"];
  O.fault_after := None;
  let alphabet=['s';'y';'p';'d';'h';'a';'i';'c';'/';'&';'\\';'[';']';'^';'0';'1';';';'\n';' ';'{';'}';'!'] in
  let rec scripts length prefix =
    run_script ~reuse:1 prefix "a\nb\n" true '\n';
    if length>0 then List.iter (fun c->scripts (length-1) (prefix ^ String.make 1 c)) alphabet in
  scripts 3 "";
+ List.iter (fun script -> run_script ~ere:false script "a\nb\na\n" false '\n')
+   ["s/\\(a\\)/[\\1]/gp";"s/a\\|b/X/g";"s/\\+a/literal/g";"\\#a#IMp";"0,/a/p";"s#a\\#b#X#g";"s/[a]/\\U&/Ig";"1,~3{p;s/a/A/}"];
  run_script ~reuse:1 ":again;s/x//;t again;p" (String.make 5000 'x' ^ "\n") true '\n';
  for depth=1 to 40 do
    run_script ~reuse:2 (String.make depth '{' ^ "s/a/A/g;p" ^ String.make depth '}') "a\nb\n" true '\n'

@@ -1,5 +1,5 @@
-(* Native regex/group/string primitives and unbounded iteration. sed-specific
-   replacement and range decisions are generated from Soma. *)
+(* Native regex/group/string primitives, mutable storage and unbounded
+   stepping. sed parsing/substitution/execution decisions are generated Soma. *)
 module P = Sed_policy
 let group_text groups number = try Re.Group.get groups number with _ -> ""
 let intrinsics : (Regex.t, Re.Group.t) P.substitution_intrinsics = {
@@ -27,7 +27,6 @@ let selected_with matches ~a1 ~a2 ~neg ~line ~last ~last_re ~state ~store ~fail 
         let matched = matches regex text in
         run (next matched)
   in run (P.select_instruction a1 a2 neg line last state !last_re)
-
 
 (* Mutable references and buffers are the runtime storage boundary. *)
 type action_result = Outcome of P.execution_outcome | Jump of string
@@ -59,7 +58,6 @@ let execute_action_with substitute ~ps ~hs ~tflag ~quit ~status ~write_out ~writ
     | P.Execution_filename next -> run (next filename)
   in run action
 
-
 let scan ~position ~step ~start ~fail =
   let rec run state = match step state with
     | P.Parse_more state -> run state
@@ -84,3 +82,34 @@ let flatten ~body ~instruction ~opening ~closing program =
     | P.Flatten_target next -> run (next (ref 0))
     | P.Flatten_set (target, position, next) -> target := position; run next
   in run (P.flatten_step (P.flatten_start program))
+
+let parser_intrinsics : Regex.t P.parser_intrinsics = {
+  P.parse_native_integer = int_of_string;
+  parse_native_regex = (fun ere icase source ->
+    match Regex.compile ~icase (if ere then Regex.Ere else Regex.Bre) source with
+    | Ok regex -> P.Compiled regex | Error message -> P.Compile_failed message);
+  parse_native_unescape = Stubs.unescape;
+  parse_native_trim = String.trim;
+}
+let parse_with native ~ere script ~fail =
+  let rec lexical mode position = match P.lexical_step mode script position with
+    | Some next -> lexical mode next | None -> position in
+  let rec run = function
+    | P.Program_done instructions -> instructions
+    | P.Program_more state -> run (P.program_step native ere script state)
+    | P.Program_failed (position, message) -> fail position message; assert false
+    | P.Program_scan (mode, position, next) -> run (next (lexical mode position))
+    | P.Program_delimiter (regex, delimiter, start, next) ->
+        let position = ref start in
+        let text = delimited ~ere ~regex delimiter script ~position ~fail:(fun message -> fail !position message; assert false) in
+        run (next text !position)
+    | P.Program_replacement (delimiter, start, next) ->
+        let position = ref start in
+        let pieces = replacement delimiter script ~position ~fail:(fun message -> fail !position message; assert false) in
+        run (next pieces !position)
+    | P.Program_text (start, next) ->
+        let position = ref start in
+        let text = text_argument script ~position ~fail:(fun message -> fail !position message; assert false) in
+        run (next text !position)
+    | P.Program_flags (flags, next) -> run (P.flags_step native script flags next)
+  in run (P.program_step native ere script (P.program_start ()))
