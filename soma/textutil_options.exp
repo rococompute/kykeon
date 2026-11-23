@@ -1,0 +1,229 @@
+Theorem cat_entry_count : forall A(none required optional:A),
+ List.length(options(cat none required optional))=10%nat.
+Proof. reflexivity. Qed.
+Theorem head_tail_entry_count : forall A(none required optional:A),
+ List.length(options(head_tail none required optional))=10%nat.
+Proof. reflexivity. Qed.
+Theorem wc_entry_count : forall A(none required optional:A),
+ List.length(options(wc none required optional))=7%nat.
+Proof. reflexivity. Qed.
+Theorem sort_entry_count : forall A(none required optional:A),
+ List.length(options(sort none required optional))=24%nat.
+Proof. reflexivity. Qed.
+Theorem uniq_entry_count : forall A(none required optional:A),
+ List.length(options(uniq none required optional))=10%nat.
+Proof. reflexivity. Qed.
+Theorem cut_entry_count : forall A(none required optional:A),
+ List.length(options(cut none required optional))=9%nat.
+Proof. reflexivity. Qed.
+Theorem tr_entry_count : forall A(none required optional:A),
+ List.length(options(tr none required optional))=4%nat.
+Proof. reflexivity. Qed.
+Theorem paste_entry_count : forall A(none required optional:A),
+ List.length(options(paste none required optional))=3%nat.
+Proof. reflexivity. Qed.
+Theorem comm_entry_count : forall A(none required optional:A),
+ List.length(options(comm none required optional))=7%nat.
+Proof. reflexivity. Qed.
+Theorem cmp_entry_count : forall A(none required optional:A),
+ List.length(options(cmp none required optional))=5%nat.
+Proof. reflexivity. Qed.
+Theorem mktemp_entry_count : forall A(none required optional:A),
+ List.length(options(mktemp none required optional))=7%nat.
+Proof. reflexivity. Qed.
+Theorem checksum_entry_count : forall A(none required optional:A),
+ List.length(options(checksum none required optional))=11%nat.
+Proof. reflexivity. Qed.
+Theorem diff_entry_count : forall A(none required optional:A),
+ List.length(options(diff none required optional))=31%nat.
+Proof. reflexivity. Qed.
+Theorem head_tail_numeric_key : forall A(none required optional:A),
+ numeric(head_tail none required optional)=Some "n".
+Proof. reflexivity. Qed.
+Theorem uniq_numeric_key : forall A(none required optional:A),
+ numeric(uniq none required optional)=Some "f".
+Proof. reflexivity. Qed.
+Theorem diff_numeric_key : forall A(none required optional:A),
+ numeric(diff none required optional)=Some "U".
+Proof. reflexivity. Qed.
+Theorem head_label : head_name false="head".
+Proof. reflexivity. Qed.
+Theorem tail_label : head_name true="tail".
+Proof. reflexivity. Qed.
+Theorem checksum_suffix : forall algorithm,checksum_name algorithm=algorithm++"sum".
+Proof. reflexivity. Qed.
+Theorem ordinary_usage_status : default_error=1%uint63.
+Proof. reflexivity. Qed.
+Theorem sort_usage_status : sort_error=2%uint63.
+Proof. reflexivity. Qed.
+Theorem cmp_usage_status : cmp_error=2%uint63.
+Proof. reflexivity. Qed.
+Theorem output_success_status : success=0%uint63.
+Proof. reflexivity. Qed.
+Theorem cat_declared_options : forall A(none required optional:A),
+ options(cat none required optional)=[ ([ "n"; "number" ], none);
+  ([ "b"; "number-nonblank" ], none);
+  ([ "s"; "squeeze-blank" ], none);
+  ([ "E"; "show-ends" ], none);
+  ([ "T"; "show-tabs" ], none);
+  ([ "v"; "show-nonprinting" ], none);
+  ([ "A"; "show-all" ], none);
+  ([ "e" ], none);
+  ([ "t" ], none);
+  ([ "u" ], none) ].
+Proof. reflexivity. Qed.
+Theorem head_tail_declared_options : forall A(none required optional:A),
+ options(head_tail none required optional)=[ ([ "n"; "lines" ], required);
+  ([ "c"; "bytes" ], required);
+  ([ "q"; "quiet"; "silent" ], none);
+  ([ "v"; "verbose" ], none);
+  ([ "f"; "follow" ], optional);
+  ([ "F" ], none);
+  ([ "s"; "sleep-interval" ], required);
+  ([ "pid" ], required);
+  ([ "retry" ], none);
+  ([ "z"; "zero-terminated" ], none) ].
+Proof. reflexivity. Qed.
+Theorem wc_declared_options : forall A(none required optional:A),
+ options(wc none required optional)=[ ([ "l"; "lines" ], none);
+  ([ "w"; "words" ], none);
+  ([ "c"; "bytes" ], none);
+  ([ "m"; "chars" ], none);
+  ([ "L"; "max-line-length" ], none);
+  ([ "files0-from" ], required);
+  ([ "total" ], required) ].
+Proof. reflexivity. Qed.
+Theorem sort_declared_options : forall A(none required optional:A),
+ options(sort none required optional)=[ ([ "n"; "numeric-sort" ], none);
+  ([ "r"; "reverse" ], none);
+  ([ "u"; "unique" ], none);
+  ([ "f"; "ignore-case" ], none);
+  ([ "b"; "ignore-leading-blanks" ], none);
+  ([ "d"; "dictionary-order" ], none);
+  ([ "g"; "general-numeric-sort" ], none);
+  ([ "h"; "human-numeric-sort" ], none);
+  ([ "V"; "version-sort" ], none);
+  ([ "M"; "month-sort" ], none);
+  ([ "R"; "random-sort" ], none);
+  ([ "k"; "key" ], required);
+  ([ "t"; "field-separator" ], required);
+  ([ "o"; "output" ], required);
+  ([ "s"; "stable" ], none);
+  ([ "c"; "check" ], optional);
+  ([ "C" ], none);
+  ([ "z"; "zero-terminated" ], none);
+  ([ "S"; "buffer-size" ], required);
+  ([ "T"; "temporary-directory" ], required);
+  ([ "parallel" ], required);
+  ([ "i"; "ignore-nonprinting" ], none);
+  ([ "m"; "merge" ], none);
+  ([ "sort" ], required) ].
+Proof. reflexivity. Qed.
+Theorem uniq_declared_options : forall A(none required optional:A),
+ options(uniq none required optional)=[ ([ "c"; "count" ], none);
+  ([ "d"; "repeated" ], none);
+  ([ "D"; "all-repeated" ], optional);
+  ([ "u"; "unique" ], none);
+  ([ "i"; "ignore-case" ], none);
+  ([ "f"; "skip-fields" ], required);
+  ([ "s"; "skip-chars" ], required);
+  ([ "w"; "check-chars" ], required);
+  ([ "z"; "zero-terminated" ], none);
+  ([ "group" ], optional) ].
+Proof. reflexivity. Qed.
+Theorem cut_declared_options : forall A(none required optional:A),
+ options(cut none required optional)=[ ([ "b"; "bytes" ], required);
+  ([ "c"; "characters" ], required);
+  ([ "f"; "fields" ], required);
+  ([ "d"; "delimiter" ], required);
+  ([ "s"; "only-delimited" ], none);
+  ([ "complement" ], none);
+  ([ "output-delimiter" ], required);
+  ([ "n" ], none);
+  ([ "z"; "zero-terminated" ], none) ].
+Proof. reflexivity. Qed.
+Theorem tr_declared_options : forall A(none required optional:A),
+ options(tr none required optional)=[ ([ "d"; "delete" ], none);
+  ([ "s"; "squeeze-repeats" ], none);
+  ([ "c"; "C"; "complement" ], none);
+  ([ "t"; "truncate-set1" ], none) ].
+Proof. reflexivity. Qed.
+Theorem paste_declared_options : forall A(none required optional:A),
+ options(paste none required optional)=[ ([ "d"; "delimiters" ], required);
+  ([ "s"; "serial" ], none);
+  ([ "z"; "zero-terminated" ], none) ].
+Proof. reflexivity. Qed.
+Theorem comm_declared_options : forall A(none required optional:A),
+ options(comm none required optional)=[ ([ "1" ], none);
+  ([ "2" ], none);
+  ([ "3" ], none);
+  ([ "output-delimiter" ], required);
+  ([ "check-order" ], none);
+  ([ "nocheck-order" ], none);
+  ([ "total" ], none) ].
+Proof. reflexivity. Qed.
+Theorem cmp_declared_options : forall A(none required optional:A),
+ options(cmp none required optional)=[ ([ "s"; "quiet"; "silent" ], none);
+  ([ "l"; "verbose" ], none);
+  ([ "b"; "print-bytes" ], none);
+  ([ "n"; "bytes" ], required);
+  ([ "i"; "ignore-initial" ], required) ].
+Proof. reflexivity. Qed.
+Theorem mktemp_declared_options : forall A(none required optional:A),
+ options(mktemp none required optional)=[ ([ "d"; "directory" ], none);
+  ([ "u"; "dry-run" ], none);
+  ([ "q"; "quiet" ], none);
+  ([ "p" ], required);
+  ([ "tmpdir" ], optional);
+  ([ "t" ], none);
+  ([ "suffix" ], required) ].
+Proof. reflexivity. Qed.
+Theorem checksum_declared_options : forall A(none required optional:A),
+ options(checksum none required optional)=[ ([ "c"; "check" ], none);
+  ([ "b"; "binary" ], none);
+  ([ "t"; "text" ], none);
+  ([ "tag" ], none);
+  ([ "quiet" ], none);
+  ([ "status" ], none);
+  ([ "strict" ], none);
+  ([ "w"; "warn" ], none);
+  ([ "z"; "zero" ], none);
+  ([ "ignore-missing" ], none);
+  ([ "l"; "length" ], required) ].
+Proof. reflexivity. Qed.
+Theorem diff_declared_options : forall A(none required optional:A),
+ options(diff none required optional)=[ ([ "u" ], none);
+  ([ "U"; "unified" ], required);
+  ([ "c" ], none);
+  ([ "C"; "context" ], required);
+  ([ "q"; "brief" ], none);
+  ([ "s"; "report-identical-files" ], none);
+  ([ "r"; "recursive" ], none);
+  ([ "N"; "new-file" ], none);
+  ([ "i"; "ignore-case" ], none);
+  ([ "w"; "ignore-all-space" ], none);
+  ([ "b"; "ignore-space-change" ], none);
+  ([ "B"; "ignore-blank-lines" ], none);
+  ([ "E"; "ignore-tab-expansion" ], none);
+  ([ "Z"; "ignore-trailing-space" ], none);
+  ([ "strip-trailing-cr" ], none);
+  ([ "a"; "text" ], none);
+  ([ "label" ], required);
+  ([ "color" ], optional);
+  ([ "p"; "show-c-function" ], none);
+  ([ "t"; "expand-tabs" ], none);
+  ([ "T"; "initial-tab" ], none);
+  ([ "y"; "side-by-side" ], none);
+  ([ "e"; "ed" ], none);
+  ([ "normal" ], none);
+  ([ "no-dereference" ], none);
+  ([ "x"; "exclude" ], required);
+  ([ "d"; "minimal" ], none);
+  ([ "speed-large-files" ], none);
+  ([ "unidirectional-new-file" ], none);
+  ([ "version"; "v" ], none);
+  ([ "help" ], none) ].
+Proof. reflexivity. Qed.
+Theorem ordinary_numeric_defaults : forall A(none required optional:A),
+ [numeric(cat none required optional);numeric(wc none required optional);numeric(sort none required optional);numeric(cut none required optional);numeric(tr none required optional);numeric(paste none required optional);numeric(comm none required optional);numeric(cmp none required optional);numeric(mktemp none required optional);numeric(checksum none required optional)]=[None;None;None;None;None;None;None;None;None;None].
+Proof. reflexivity. Qed.

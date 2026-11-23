@@ -1,0 +1,180 @@
+(** Ordered textutil option/arity and naming configuration. Native arity
+    values are abstract parameters so the public Cmd.arg type stays intact. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Record configuration(A:Type):=Configuration{options:list(list string*A);numeric:option string}.
+Arguments Configuration {A} _ _.
+Arguments options {A} _. Arguments numeric {A} _.
+Definition cat {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "n"; "number" ], none);
+  ([ "b"; "number-nonblank" ], none);
+  ([ "s"; "squeeze-blank" ], none);
+  ([ "E"; "show-ends" ], none);
+  ([ "T"; "show-tabs" ], none);
+  ([ "v"; "show-nonprinting" ], none);
+  ([ "A"; "show-all" ], none);
+  ([ "e" ], none);
+  ([ "t" ], none);
+  ([ "u" ], none) ] None.
+Definition head_tail {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "n"; "lines" ], required);
+  ([ "c"; "bytes" ], required);
+  ([ "q"; "quiet"; "silent" ], none);
+  ([ "v"; "verbose" ], none);
+  ([ "f"; "follow" ], optional);
+  ([ "F" ], none);
+  ([ "s"; "sleep-interval" ], required);
+  ([ "pid" ], required);
+  ([ "retry" ], none);
+  ([ "z"; "zero-terminated" ], none) ] (Some "n").
+Definition wc {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "l"; "lines" ], none);
+  ([ "w"; "words" ], none);
+  ([ "c"; "bytes" ], none);
+  ([ "m"; "chars" ], none);
+  ([ "L"; "max-line-length" ], none);
+  ([ "files0-from" ], required);
+  ([ "total" ], required) ] None.
+Definition sort {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "n"; "numeric-sort" ], none);
+  ([ "r"; "reverse" ], none);
+  ([ "u"; "unique" ], none);
+  ([ "f"; "ignore-case" ], none);
+  ([ "b"; "ignore-leading-blanks" ], none);
+  ([ "d"; "dictionary-order" ], none);
+  ([ "g"; "general-numeric-sort" ], none);
+  ([ "h"; "human-numeric-sort" ], none);
+  ([ "V"; "version-sort" ], none);
+  ([ "M"; "month-sort" ], none);
+  ([ "R"; "random-sort" ], none);
+  ([ "k"; "key" ], required);
+  ([ "t"; "field-separator" ], required);
+  ([ "o"; "output" ], required);
+  ([ "s"; "stable" ], none);
+  ([ "c"; "check" ], optional);
+  ([ "C" ], none);
+  ([ "z"; "zero-terminated" ], none);
+  ([ "S"; "buffer-size" ], required);
+  ([ "T"; "temporary-directory" ], required);
+  ([ "parallel" ], required);
+  ([ "i"; "ignore-nonprinting" ], none);
+  ([ "m"; "merge" ], none);
+  ([ "sort" ], required) ] None.
+Definition uniq {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "c"; "count" ], none);
+  ([ "d"; "repeated" ], none);
+  ([ "D"; "all-repeated" ], optional);
+  ([ "u"; "unique" ], none);
+  ([ "i"; "ignore-case" ], none);
+  ([ "f"; "skip-fields" ], required);
+  ([ "s"; "skip-chars" ], required);
+  ([ "w"; "check-chars" ], required);
+  ([ "z"; "zero-terminated" ], none);
+  ([ "group" ], optional) ] (Some "f").
+Definition cut {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "b"; "bytes" ], required);
+  ([ "c"; "characters" ], required);
+  ([ "f"; "fields" ], required);
+  ([ "d"; "delimiter" ], required);
+  ([ "s"; "only-delimited" ], none);
+  ([ "complement" ], none);
+  ([ "output-delimiter" ], required);
+  ([ "n" ], none);
+  ([ "z"; "zero-terminated" ], none) ] None.
+Definition tr {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "d"; "delete" ], none);
+  ([ "s"; "squeeze-repeats" ], none);
+  ([ "c"; "C"; "complement" ], none);
+  ([ "t"; "truncate-set1" ], none) ] None.
+Definition paste {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "d"; "delimiters" ], required);
+  ([ "s"; "serial" ], none);
+  ([ "z"; "zero-terminated" ], none) ] None.
+Definition comm {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "1" ], none);
+  ([ "2" ], none);
+  ([ "3" ], none);
+  ([ "output-delimiter" ], required);
+  ([ "check-order" ], none);
+  ([ "nocheck-order" ], none);
+  ([ "total" ], none) ] None.
+Definition cmp {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "s"; "quiet"; "silent" ], none);
+  ([ "l"; "verbose" ], none);
+  ([ "b"; "print-bytes" ], none);
+  ([ "n"; "bytes" ], required);
+  ([ "i"; "ignore-initial" ], required) ] None.
+Definition mktemp {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "d"; "directory" ], none);
+  ([ "u"; "dry-run" ], none);
+  ([ "q"; "quiet" ], none);
+  ([ "p" ], required);
+  ([ "tmpdir" ], optional);
+  ([ "t" ], none);
+  ([ "suffix" ], required) ] None.
+Definition checksum {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "c"; "check" ], none);
+  ([ "b"; "binary" ], none);
+  ([ "t"; "text" ], none);
+  ([ "tag" ], none);
+  ([ "quiet" ], none);
+  ([ "status" ], none);
+  ([ "strict" ], none);
+  ([ "w"; "warn" ], none);
+  ([ "z"; "zero" ], none);
+  ([ "ignore-missing" ], none);
+  ([ "l"; "length" ], required) ] None.
+Definition diff {A}(none required optional:A):configuration A:=
+ Configuration [ ([ "u" ], none);
+  ([ "U"; "unified" ], required);
+  ([ "c" ], none);
+  ([ "C"; "context" ], required);
+  ([ "q"; "brief" ], none);
+  ([ "s"; "report-identical-files" ], none);
+  ([ "r"; "recursive" ], none);
+  ([ "N"; "new-file" ], none);
+  ([ "i"; "ignore-case" ], none);
+  ([ "w"; "ignore-all-space" ], none);
+  ([ "b"; "ignore-space-change" ], none);
+  ([ "B"; "ignore-blank-lines" ], none);
+  ([ "E"; "ignore-tab-expansion" ], none);
+  ([ "Z"; "ignore-trailing-space" ], none);
+  ([ "strip-trailing-cr" ], none);
+  ([ "a"; "text" ], none);
+  ([ "label" ], required);
+  ([ "color" ], optional);
+  ([ "p"; "show-c-function" ], none);
+  ([ "t"; "expand-tabs" ], none);
+  ([ "T"; "initial-tab" ], none);
+  ([ "y"; "side-by-side" ], none);
+  ([ "e"; "ed" ], none);
+  ([ "normal" ], none);
+  ([ "no-dereference" ], none);
+  ([ "x"; "exclude" ], required);
+  ([ "d"; "minimal" ], none);
+  ([ "speed-large-files" ], none);
+  ([ "unidirectional-new-file" ], none);
+  ([ "version"; "v" ], none);
+  ([ "help" ], none) ] (Some "U").
+Definition cat_name:="cat".
+Definition wc_name:="wc".
+Definition sort_name:="sort".
+Definition uniq_name:="uniq".
+Definition cut_name:="cut".
+Definition tr_name:="tr".
+Definition seq_name:="seq".
+Definition tac_name:="tac".
+Definition rev_name:="rev".
+Definition paste_name:="paste".
+Definition comm_name:="comm".
+Definition cmp_name:="cmp".
+Definition mktemp_name:="mktemp".
+Definition date_name:="date".
+Definition head_name(tail:bool):=if tail then "tail"else"head".
+Definition checksum_name algorithm:=algorithm++"sum".
+Definition default_error:=1%uint63.
+Definition sort_error:=2%uint63. Definition cmp_error:=2%uint63.
+Definition success:=0%uint63.
+Definition main:=(@cat,@head_tail,@wc,@sort,@uniq,@cut,@tr,@paste,@comm,@cmp,@mktemp,@checksum,@diff,cat_name,wc_name,sort_name,uniq_name,cut_name,tr_name,seq_name,tac_name,rev_name,paste_name,comm_name,cmp_name,mktemp_name,date_name,head_name,checksum_name,default_error,sort_error,cmp_error,success).

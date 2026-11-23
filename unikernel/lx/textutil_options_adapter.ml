@@ -1,0 +1,36 @@
+(* Instantiate each Source table once. No per-call rebuilding or nominal
+   enum conversion: every arity is the original public Cmd.arg value. *)
+module P=Textutil_options
+let cat=P.cat Cmd.No Cmd.Req Cmd.Opt
+let head_tail=P.head_tail Cmd.No Cmd.Req Cmd.Opt
+let wc=P.wc Cmd.No Cmd.Req Cmd.Opt
+let sort=P.sort Cmd.No Cmd.Req Cmd.Opt
+let uniq=P.uniq Cmd.No Cmd.Req Cmd.Opt
+let cut=P.cut Cmd.No Cmd.Req Cmd.Opt
+let tr=P.tr Cmd.No Cmd.Req Cmd.Opt
+let paste=P.paste Cmd.No Cmd.Req Cmd.Opt
+let comm=P.comm Cmd.No Cmd.Req Cmd.Opt
+let cmp=P.cmp Cmd.No Cmd.Req Cmd.Opt
+let mktemp=P.mktemp Cmd.No Cmd.Req Cmd.Opt
+let checksum=P.checksum Cmd.No Cmd.Req Cmd.Opt
+let diff=P.diff Cmd.No Cmd.Req Cmd.Opt
+let cat_name=P.cat_name
+let wc_name=P.wc_name
+let sort_name=P.sort_name
+let uniq_name=P.uniq_name
+let cut_name=P.cut_name
+let tr_name=P.tr_name
+let seq_name=P.seq_name
+let tac_name=P.tac_name
+let rev_name=P.rev_name
+let paste_name=P.paste_name
+let comm_name=P.comm_name
+let cmp_name=P.cmp_name
+let mktemp_name=P.mktemp_name
+let date_name=P.date_name
+let head_name=P.head_name
+let checksum_name=P.checksum_name
+let default_error=P.default_error
+let sort_error=P.sort_error
+let cmp_error=P.cmp_error
+let success=P.success
