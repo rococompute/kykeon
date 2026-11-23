@@ -390,9 +390,7 @@ and sock_send _ k _ data destination =
     (network <> None) k.peer destination data (String.length data) in
   Lwt.return (Transport_runtime.perform (transport_effects k network) plan)
 
-(* ---------------- stat ---------------- *)
-
-let dev_ino = ref 1_000_000
+(* ---------------- filesystem primitives ---------------- *)
 
 module Filesystem = Kernel_filesystem
 module Filesystem_runtime = Kernel_filesystem_adapter
@@ -425,28 +423,21 @@ let filesystem_effects = {
   make=(fun flags path kind -> mkobj ~fl:flags ~path (match kind with
     | Filesystem.Make_regular node -> Reg node | Filesystem.Make_directory node -> Dirh (node,ref None)
     | Filesystem.Make_terminal terminal -> Tty terminal | Filesystem.Make_null -> Null | Filesystem.Make_zero -> Zero | Filesystem.Make_random -> Rand));
-  console=(fun () -> !console_tty); add=Vfs.add
+  console=(fun () -> !console_tty); add=Vfs.add;
+  arg=(fun _ -> assert false); path_arg=(fun _ -> assert false);
+  lookup=(fun follow cwd path -> Vfs.lookup ~follow ~cwd path);
+  directory=(fun mode -> Vfs.mk (Dir (Hashtbl.create 8)) mode); symlink=(fun target mode -> Vfs.mk (Symlink target) mode);
+  entries=Vfs.entries; find=Hashtbl.find_opt; table_length=Hashtbl.length; remove=Hashtbl.remove;
+  now=real_s; mtime=(fun node time -> node.Vfs.mtime <- time);
+  set_cwd=(fun p cwd -> p.process_state <- Process.with_cwd p.process_state cwd);
+  install=(fun p obj cloexec -> install_fd ~cloexec p obj);
+  poke=Guest.poke; zero=(fun address size -> Guest.memset address 0 size); write64=Guest.set_u64;
+  write_stat=(fun legacy address value ->
+    apply_abi_writes (fun () -> int_of_float value.Filesystem.stat_time)
+      ((if legacy then Abi.stat_plan else Abi.statx_plan) address value.Filesystem.stat_mode value.Filesystem.stat_ino value.Filesystem.stat_size value.Filesystem.stat_device));
+  truncate=Vfs.truncate
 }
 let filesystem_perform action = Filesystem_runtime.perform filesystem_effects action
-let stat_tuple stat = stat.Filesystem.stat_mode,stat.Filesystem.stat_ino,stat.Filesystem.stat_size,stat.Filesystem.stat_time,stat.Filesystem.stat_device
-let stat_of_obj o = stat_tuple (filesystem_perform (Filesystem.stat_object filesystem_native o (fun value -> Filesystem.Fs_done value)))
-let stat_of_node n = stat_tuple (filesystem_perform (Filesystem.stat_node filesystem_native n (fun value -> Filesystem.Fs_done value)))
-
-let write_stat a (mode, ino, size, mtime, rdev) =
-  apply_abi_writes (fun () -> int_of_float mtime) (Abi.stat_plan a mode ino size rdev)
-
-let write_statx a (mode, ino, size, mtime, rdev) =
-  apply_abi_writes (fun () -> int_of_float mtime) (Abi.statx_plan a mode ino size rdev)
-
-(* ---------------- paths ---------------- *)
-
-let dir_of p dirfd path = match filesystem_perform (Filesystem.dir_of p dirfd path (fun value -> Filesystem.Fs_done value)) with
-  | Filesystem.Fs_ok base -> Ok base | Filesystem.Fs_error error -> Error error
-let proc_maps p = filesystem_perform (Filesystem.proc_maps filesystem_native p (fun value -> Filesystem.Fs_done value))
-let proc_file p path = filesystem_perform (Filesystem.proc_file filesystem_native p path (fun value -> Filesystem.Fs_done value))
-let open_path p ~base path flags mode = match filesystem_perform (Filesystem.open_path filesystem_native p base path flags mode (fun value -> Filesystem.Fs_done value)) with
-  | Filesystem.Fs_ok obj -> Ok obj | Filesystem.Fs_error error -> Error error
-
 (* ---------------- memory ---------------- *)
 
 let add_map p a l = (let __kykeon_process_value = ((a, l) :: (p).process_state.Process.proc_maps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value)
@@ -948,20 +939,10 @@ let syscall th nr : int Lwt.t =
        itself (readlinkat answers it). *)
     filesystem_perform (Filesystem.expand_path filesystem_native p s (fun value -> Filesystem.Fs_done value))
   in
+  let filesystem action = Filesystem_runtime.syscall {filesystem_effects with arg=a; path_arg} action in
   match Dispatch.classify Guest.high_base a nr with
   | Dispatch.Sys_return value -> ret value
-  | Dispatch.Sys_openat -> (
-      let path = path_arg 1 and flags = u32 (a 2) and mode = a 3 in
-      match dir_of p (a 0) path with
-      | Error e -> ret e
-      | Ok base -> (
-          match open_path p ~base path flags mode with
-          | Ok o ->
-              (match o.k with
-              | Reg n when flags land o_trunc <> 0 && flags land 3 <> 0 -> Vfs.truncate n 0
-              | _ -> Lwt.return_unit)
-              >|= fun () -> install_fd ~cloexec:(flags land o_cloexec <> 0) p o
-          | Error e -> ret e))
+  | Dispatch.Sys_openat -> filesystem (Filesystem.sys_openat filesystem_native p)
   | Dispatch.Sys_close -> ret (close_fd p (a 0))
   | Dispatch.Sys_read -> (
       match get_fd p (a 0) with None -> ret (-ebadf) | Some f -> obj_read th f.obj (a 1) (a 2))
@@ -1017,121 +998,20 @@ let syscall th nr : int Lwt.t =
           } (Vector.begin_directory (a 1) (a 2) (Array.length ents) o.pos)
       | Some _ -> ret (-enotdir)
       | None -> ret (-ebadf))
-  | Dispatch.Sys_stat_at legacy_stat -> (
-      let path = path_arg 1 in
-      let flags = if legacy_stat then a 3 else a 2 in
-      let out = if legacy_stat then a 2 else a 4 in
-      let w = if legacy_stat then write_stat out else write_statx out in
-      if path = "" && flags land 0x1000 <> 0 then
-        match get_fd p (a 0) with Some f -> w (stat_of_obj f.obj); ret 0 | None -> ret (-ebadf)
-      else
-        match dir_of p (a 0) path with
-        | Error e -> ret e
-        | Ok base -> (
-            let full = Vfs.normalize ~cwd:base path in
-            match proc_file p full with
-            | Some s -> w (0o100444, 99, String.length s, 0., 0); ret 0
-            | None -> (
-                match Vfs.resolve ~follow:(flags land 0x100 = 0) ~cwd:"/" full with
-                | n, _ -> w (stat_of_node n); ret 0
-                | exception Vfs.Err e -> ret (-e))))
-  | Dispatch.Sys_stat -> (
-      match get_fd p (a 0) with Some f -> write_stat (a 1) (stat_of_obj f.obj); ret 0 | None -> ret (-ebadf))
-  | Dispatch.Sys_access_at -> (
-      let path = path_arg 1 in
-      match dir_of p (a 0) path with
-      | Error e -> ret e
-      | Ok base ->
-          let full = Vfs.normalize ~cwd:base path in
-          if proc_file p full <> None then ret 0
-          else (match Vfs.resolve ~cwd:"/" full with _ -> ret 0 | exception Vfs.Err e -> ret (-e)))
-  | Dispatch.Sys_readlink_at -> (
-      let path = path_arg 1 in
-      let reply s = let s = String.sub s 0 (min (String.length s) (a 3)) in Guest.poke (a 2) s; ret (String.length s) in
-      match path with
-      | "/proc/self/exe" | "/proc/thread-self/exe" -> reply (p).process_state.Process.proc_exe
-      | _ when String.length path > 14 && String.sub path 0 14 = "/proc/self/fd/" -> (
-          match int_of_string_opt (String.sub path 14 (String.length path - 14)) with
-          | Some fd -> (match get_fd p fd with Some { obj = { opath; k; _ }; _ } -> reply (if opath <> "" then opath else match k with Tty _ -> "/dev/pts/0" | PipeR _ | PipeW _ -> "pipe:[1]" | _ -> "anon_inode:[x]") | None -> ret (-ebadf))
-          | None -> ret (-enoent))
-      | _ -> (
-          match dir_of p (a 0) path with
-          | Error e -> ret e
-          | Ok base -> (
-              match Vfs.resolve ~follow:false ~cwd:base path with
-              | { kind = Symlink s; _ }, _ -> reply s
-              | _ -> ret (-einval)
-              | exception Vfs.Err e -> ret (-e))))
-  | Dispatch.Sys_getcwd ->
-      let s = (p).process_state.Process.proc_cwd ^ "\000" in
-      if String.length s > a 1 then ret (-erange) else (Guest.poke (a 0) s; ret (String.length s))
-  | Dispatch.Sys_chdir -> (
-      match Vfs.resolve ~cwd:(p).process_state.Process.proc_cwd (path_arg 0) with
-      | { kind = Dir _; _ }, canon -> (let __kykeon_process_value = (canon) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value); ret 0
-      | _ -> ret (-enotdir)
-      | exception Vfs.Err e -> ret (-e))
-  | Dispatch.Sys_fchdir -> (
-      match get_fd p (a 0) with Some { obj = { k = Dirh _; opath; _ }; _ } -> (let __kykeon_process_value = (opath) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value); ret 0 | _ -> ret (-enotdir))
-  | Dispatch.Sys_mkdir_at -> (
-      let path = path_arg 1 in
-      match dir_of p (a 0) path with
-      | Error e -> ret e
-      | Ok base -> (
-          match Vfs.lookup ~follow:false ~cwd:base path with
-          | Some _ -> ret (-eexist)
-          | None -> (
-              match Vfs.parent ~cwd:base path with
-              | dir, name -> let d = Vfs.mk (Dir (Hashtbl.create 8)) (a 2 land 0o7777) in d.mtime <- real_s (); Vfs.add dir name d; ret 0
-              | exception Vfs.Err e -> ret (-e))))
-  | Dispatch.Sys_unlink_at -> (
-      let path = path_arg 1 in
-      match dir_of p (a 0) path with
-      | Error e -> ret e
-      | Ok base -> (
-          match Vfs.parent ~cwd:base path with
-          | dir, name -> (
-              let h = Vfs.entries dir in
-              match Hashtbl.find_opt h name with
-              | None -> ret (-enoent)
-              | Some { kind = Dir d; _ } when a 2 land 0x200 = 0 -> ret (-eisdir)
-              | Some { kind = Dir d; _ } when Hashtbl.length d > 0 -> ret (-enotempty)
-              | Some _ -> Hashtbl.remove h name; ret 0)
-          | exception Vfs.Err e -> ret (-e)))
-  | Dispatch.Sys_rename_at -> (
-      let op = path_arg 1 and np = path_arg 3 in
-      match (dir_of p (a 0) op, dir_of p (a 2) np) with
-      | Ok ob, Ok nb -> (
-          match (Vfs.parent ~cwd:ob op, Vfs.parent ~cwd:nb np) with
-          | (od, on), (nd, nn) -> (
-              match Hashtbl.find_opt (Vfs.entries od) on with
-              | None -> ret (-enoent)
-              | Some n -> Hashtbl.remove (Vfs.entries od) on; Vfs.add nd nn n; ret 0)
-          | exception Vfs.Err e -> ret (-e))
-      | Error e, _ | _, Error e -> ret e)
-  | Dispatch.Sys_symlink_at -> (
-      let target = path_arg 0 and path = path_arg 2 in
-      match dir_of p (a 1) path with
-      | Error e -> ret e
-      | Ok base -> (match Vfs.parent ~cwd:base path with dir, name -> Vfs.add dir name (Vfs.mk (Symlink target) 0o777); ret 0 | exception Vfs.Err e -> ret (-e)))
-  | Dispatch.Sys_link_at -> (
-      let op = path_arg 1 and np = path_arg 3 in
-      match (dir_of p (a 0) op, dir_of p (a 2) np) with
-      | Ok ob, Ok nb -> (
-          match (Vfs.resolve ~cwd:ob op, Vfs.parent ~cwd:nb np) with
-          | (n, _), (nd, nn) -> Vfs.add nd nn n; ret 0
-          | exception Vfs.Err e -> ret (-e))
-      | Error e, _ | _, Error e -> ret e)
-  | Dispatch.Sys_truncate -> (
-      match get_fd p (a 0) with Some { obj = { k = Reg n; _ }; _ } -> Vfs.truncate n (a 1) >|= fun () -> 0 | _ -> ret (-einval))
-  | Dispatch.Sys_statfs ->
-      let b = a 1 in
-      Guest.memset b 0 120;
-      Guest.set_u64 b 0x01021994;
-      Guest.set_u64 (b + 8) 4096;
-      Guest.set_u64 (b + 16) 1_000_000;
-      Guest.set_u64 (b + 24) 500_000;
-      Guest.set_u64 (b + 32) 500_000;
-      ret 0
+  | Dispatch.Sys_stat_at legacy_stat -> filesystem (Filesystem.sys_stat_at filesystem_native p legacy_stat)
+  | Dispatch.Sys_stat -> filesystem (Filesystem.sys_stat filesystem_native p)
+  | Dispatch.Sys_access_at -> filesystem (Filesystem.sys_access filesystem_native p)
+  | Dispatch.Sys_readlink_at -> filesystem (Filesystem.sys_readlink filesystem_native p)
+  | Dispatch.Sys_getcwd -> filesystem (Filesystem.sys_getcwd filesystem_native p)
+  | Dispatch.Sys_chdir -> filesystem (Filesystem.sys_chdir p)
+  | Dispatch.Sys_fchdir -> filesystem (Filesystem.sys_fchdir p)
+  | Dispatch.Sys_mkdir_at -> filesystem (Filesystem.sys_mkdir p)
+  | Dispatch.Sys_unlink_at -> filesystem (Filesystem.sys_unlink p)
+  | Dispatch.Sys_rename_at -> filesystem (Filesystem.sys_rename p)
+  | Dispatch.Sys_symlink_at -> filesystem (Filesystem.sys_symlink p)
+  | Dispatch.Sys_link_at -> filesystem (Filesystem.sys_link p)
+  | Dispatch.Sys_truncate -> filesystem (Filesystem.sys_truncate p)
+  | Dispatch.Sys_statfs -> filesystem (Filesystem.sys_statfs ())
   | Dispatch.Sys_dup -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.duplicate)
   | Dispatch.Sys_dup3 -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.duplicate_to)
   | Dispatch.Sys_fcntl -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) (Descriptor.control pipe_cap))
@@ -1162,9 +1042,7 @@ let syscall th nr : int Lwt.t =
           ret 0
       | _ -> ret (-einval))
   | Dispatch.Sys_timer_get -> Guest.memset (a 1) 0 32; ret 0
-  | Dispatch.Sys_memfd ->
-      let n = Vfs.new_file "" in
-      ret (install_fd ~cloexec:(a 1 land 1 <> 0) p (mkobj ~path:("/memfd:" ^ path_arg 0) (Reg n)))
+  | Dispatch.Sys_memfd -> filesystem (Filesystem.sys_memfd p)
   | Dispatch.Sys_epoll_create -> ret (install_fd ~cloexec:(a 0 land o_cloexec <> 0) p (mkobj (Epoll (Hashtbl.create 8))))
   | Dispatch.Sys_epoll_ctl -> (
       match (get_fd p (a 0), get_fd p (a 2)) with

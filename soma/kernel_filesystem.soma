@@ -72,7 +72,24 @@ Inductive filesystem_action(A:Type):=
 | Fs_console(continue:option H->filesystem_action A)
 | Fs_add(directory:N)(name:string)(node:N)(continue:filesystem_action A)
 | Fs_map_lines(native:filesystem_intrinsics F)(process:P)(ranges:list(PrimInt63.int*PrimInt63.int))(lines:list string)(continue:string->filesystem_action A)
-| Fs_stack_scan(low high:PrimInt63.int)(threads:list T)(continue:bool->filesystem_action A).
+| Fs_stack_scan(low high:PrimInt63.int)(threads:list T)(continue:bool->filesystem_action A)
+| Fs_arg(index:nat)(continue:PrimInt63.int->filesystem_action A)
+| Fs_path(index:nat)(continue:string->filesystem_action A)
+| Fs_lookup(follow:bool)(cwd path:string)(continue:option N->filesystem_action A)
+| Fs_directory(mode:PrimInt63.int)(continue:N->filesystem_action A)
+| Fs_symlink(target:string)(mode:PrimInt63.int)(continue:N->filesystem_action A)
+| Fs_entries(node:N)(continue:D->filesystem_action A)
+| Fs_find(table:D)(name:string)(continue:option N->filesystem_action A)
+| Fs_table_length(table:D)(continue:PrimInt63.int->filesystem_action A)
+| Fs_remove(table:D)(name:string)(continue:filesystem_action A)
+| Fs_now(continue:F->filesystem_action A)
+| Fs_mtime(node:N)(time:F)(continue:filesystem_action A)
+| Fs_set_cwd(process:P)(cwd:string)(continue:filesystem_action A)
+| Fs_install(process:P)(object:O)(cloexec:bool)(continue:PrimInt63.int->filesystem_action A)
+| Fs_poke(address:PrimInt63.int)(contents:string)(continue:filesystem_action A)
+| Fs_zero(address size:PrimInt63.int)(continue:filesystem_action A)
+| Fs_write64(address value:PrimInt63.int)(continue:filesystem_action A)
+| Fs_write_stat(legacy:bool)(address:PrimInt63.int)(value:stat_value F)(continue:filesystem_action A).
 Arguments Fs_done {A} value. Arguments Fs_text {A} process field continue. Arguments Fs_texts {A} process field continue.
 Arguments Fs_word {A} process field continue. Arguments Fs_ranges {A} process file_ranges continue.
 Arguments Fs_threads {A} process continue. Arguments Fs_sp {A} thread continue. Arguments Fs_fd {A} process number continue.
@@ -82,6 +99,12 @@ Arguments Fs_node_type {A} node continue. Arguments Fs_normalize {A} cwd path co
 Arguments Fs_parent {A} cwd path continue. Arguments Fs_file {A} mode contents continue. Arguments Fs_make {A} flags path kind continue.
 Arguments Fs_console {A} continue. Arguments Fs_add {A} directory name node continue.
 Arguments Fs_map_lines {A} native process ranges lines continue. Arguments Fs_stack_scan {A} low high threads continue.
+Arguments Fs_arg {A} index continue. Arguments Fs_path {A} index continue. Arguments Fs_lookup {A} follow cwd path continue.
+Arguments Fs_directory {A} mode continue. Arguments Fs_symlink {A} target mode continue. Arguments Fs_entries {A} node continue.
+Arguments Fs_find {A} table name continue. Arguments Fs_table_length {A} table continue. Arguments Fs_remove {A} table name continue.
+Arguments Fs_now {A} continue. Arguments Fs_mtime {A} node time continue. Arguments Fs_set_cwd {A} process cwd continue.
+Arguments Fs_install {A} process object cloexec continue. Arguments Fs_poke {A} address contents continue.
+Arguments Fs_zero {A} address size continue. Arguments Fs_write64 {A} address value continue. Arguments Fs_write_stat {A} legacy address value continue.
 Definition dir_of {A} process dirfd path (continue:fs_result string->filesystem_action A):=
  if absolute path then continue(Fs_ok "/")else if eq(s32 dirfd)(sub zero 100%uint63)then Fs_text process Process_cwd(fun cwd=>continue(Fs_ok cwd))
  else Fs_fd process(s32 dirfd)(fun found=>match found with
@@ -164,6 +187,90 @@ Definition open_path {A}native process base path flags mode(continue:fs_result O
   |Fs_ok(node,canon)=>open_existing node canon flags continue
   |Fs_error error=>if eq error 2%uint63&&negb(eq(PrimInt63.land flags 64%uint63)zero)then create_missing process full flags mode continue
     else continue(Fs_error(sub zero error))end)end)).
+Inductive filesystem_completion:=Fs_return(value:PrimInt63.int)|Fs_after_unit(node:option N)(size:PrimInt63.int)(continue:filesystem_action PrimInt63.int).
+Definition finish value:=Fs_done(Fs_return value).
+Definition sys_openat native process:=
+ Fs_path 1(fun path=>Fs_arg 2(fun flags=>let flags:=u32 flags in Fs_arg 3(fun mode=>Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
+ |Fs_error error=>finish error|Fs_ok base=>open_path native process base path flags mode(fun opened=>match opened with
+ |Fs_error error=>finish error|Fs_ok object=>Fs_object object(fun view=>
+  let next:=Fs_install process object(negb(eq(PrimInt63.land flags 524288%uint63)zero))(fun fd=>Fs_done fd)in
+  let node:=match object_type view with Object_regular node=>if negb(eq(PrimInt63.land flags 512%uint63)zero)&&negb(eq(PrimInt63.land flags 3%uint63)zero)then Some node else None|_=>None end in
+  Fs_done(Fs_after_unit node zero next))end)end))))).
+Definition write_node native legacy out node:=stat_node native node(fun value=>Fs_write_stat legacy out value(finish zero)).
+Definition sys_stat_at native process (legacy:bool):=
+ Fs_path 1(fun path=>Fs_arg(if legacy then 3 else 2)(fun flags=>Fs_arg(if legacy then 2 else 4)(fun out=>
+ if String.eqb path ""&&negb(eq(PrimInt63.land flags 4096%uint63)zero)then Fs_arg 0(fun fd=>Fs_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 9%uint63)|Some object=>stat_object native object(fun value=>Fs_write_stat legacy out value(finish zero))end))
+ else Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
+ |Fs_error error=>finish error|Fs_ok base=>Fs_normalize base path(fun full=>proc_file native process full(fun contents=>match contents with
+ |Some text=>Fs_write_stat legacy out(constant_stat(time_zero native)33060%uint63 99%uint63(length native text)zero)(finish zero)
+ |None=>Fs_resolve(eq(PrimInt63.land flags 256%uint63)zero)"/"full(fun found=>match found with
+  |Fs_error error=>finish(sub zero error)|Fs_ok(node,_)=>write_node native legacy out node end)end))end))))) .
+Definition sys_stat native process:=Fs_arg 0(fun fd=>Fs_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 9%uint63)|Some object=>stat_object native object(fun value=>Fs_arg 1(fun out=>Fs_write_stat true out value(finish zero)))end)).
+Definition sys_access native process:=Fs_path 1(fun path=>Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
+ |Fs_error error=>finish error|Fs_ok base=>Fs_normalize base path(fun full=>proc_file native process full(fun contents=>match contents with
+ |Some _=>finish zero|None=>Fs_resolve true "/"full(fun found=>match found with Fs_ok _=>finish zero|Fs_error error=>finish(sub zero error)end)end))end))).
+Definition readlink_reply (native:filesystem_intrinsics F) text:=Fs_arg 3(fun capacity=>let text:=substring native text zero(word_min(length native text)capacity)in
+ Fs_arg 2(fun out=>Fs_poke out text(finish(length native text)))).
+Definition readlink_path native process path:=Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
+ |Fs_error error=>finish error|Fs_ok base=>Fs_resolve false base path(fun found=>match found with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(node,_)=>Fs_node node(fun kind=>match kind with Node_symlink target=>readlink_reply native target|_=>finish(sub zero 22%uint63)end)end)end)).
+Definition sys_readlink native process:=Fs_path 1(fun path=>
+ if String.eqb path "/proc/self/exe"||String.eqb path "/proc/thread-self/exe"then Fs_text process Process_exe(readlink_reply native)
+ else if lt 14%uint63(length native path)&&starts "/proc/self/fd/"path then
+ match parse_int native(substring native path 14%uint63(sub(length native path)14%uint63))with
+ |None=>finish(sub zero 2%uint63)|Some fd=>Fs_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 9%uint63)|Some object=>Fs_object object(fun view=>readlink_reply native(if negb(String.eqb(object_path view)"")then object_path view else match object_type view with
+ |Object_terminal=>"/dev/pts/0"|Object_pipe=>"pipe:[1]"|_=>"anon_inode:[x]"end))end)end
+ else readlink_path native process path).
+Definition sys_getcwd (native:filesystem_intrinsics F) process:=Fs_text process Process_cwd(fun cwd=>let text:=cwd++nul in Fs_arg 1(fun capacity=>
+ if lt capacity(length native text)then finish(sub zero 34%uint63)else Fs_arg 0(fun out=>Fs_poke out text(finish(length native text))))).
+Definition sys_chdir process:=Fs_path 0(fun path=>Fs_text process Process_cwd(fun cwd=>Fs_resolve true cwd path(fun found=>match found with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(node,canon)=>Fs_node node(fun kind=>match kind with
+ |Node_directory _=>Fs_set_cwd process canon(finish zero)|_=>finish(sub zero 20%uint63)end)end))).
+Definition sys_fchdir process:=Fs_arg 0(fun fd=>Fs_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 20%uint63)|Some object=>Fs_object object(fun view=>match object_type view with
+ |Object_directory _=>Fs_set_cwd process(object_path view)(finish zero)|_=>finish(sub zero 20%uint63)end)end)).
+Definition sys_mkdir process:=Fs_path 1(fun path=>Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
+ |Fs_error error=>finish error|Fs_ok base=>Fs_lookup false base path(fun found=>match found with
+ |Some _=>finish(sub zero 17%uint63)|None=>Fs_parent base path(fun parent=>match parent with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(directory,name)=>Fs_arg 2(fun mode=>Fs_directory(PrimInt63.land mode 4095%uint63)(fun node=>
+  Fs_now(fun time=>Fs_mtime node time(Fs_add directory name node(finish zero)))))end)end)end))).
+Definition sys_unlink process:=Fs_path 1(fun path=>Fs_arg 0(fun fd=>dir_of process fd path(fun base=>match base with
+ |Fs_error error=>finish error|Fs_ok base=>Fs_parent base path(fun parent=>match parent with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(directory,name)=>Fs_entries directory(fun table=>Fs_find table name(fun found=>match found with
+ |None=>finish(sub zero 2%uint63)|Some node=>Fs_node node(fun kind=>let remove:=Fs_remove table name(finish zero)in match kind with
+ |Node_directory entries=>Fs_arg 2(fun flags=>if eq(PrimInt63.land flags 512%uint63)zero then finish(sub zero 21%uint63)
+  else Fs_table_length entries(fun size=>if lt zero size then finish(sub zero 39%uint63)else remove))
+ |_=>remove end)end))end)end))).
+(** The original compiled directory-check match evaluates old then new;
+    the subsequent parent/resolve tuples evaluate new then old. *)
+Definition two_directories {A}process old_path new_path(continue:fs_result string->fs_result string->filesystem_action A):=
+ Fs_arg 0(fun fd=>dir_of process fd old_path(fun old_base=>Fs_arg 2(fun fd=>dir_of process fd new_path(fun new_base=>continue old_base new_base)))).
+Definition sys_rename process:=Fs_path 1(fun old_path=>Fs_path 3(fun new_path=>two_directories process old_path new_path(fun old_base new_base=>match old_base,new_base with
+ |Fs_error error,_|_,Fs_error error=>finish error
+ |Fs_ok old_base,Fs_ok new_base=>Fs_parent new_base new_path(fun new_parent=>match new_parent with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(new_dir,new_name)=>Fs_parent old_base old_path(fun old_parent=>match old_parent with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(old_dir,old_name)=>Fs_entries old_dir(fun table=>Fs_find table old_name(fun found=>match found with
+ |None=>finish(sub zero 2%uint63)|Some node=>Fs_entries old_dir(fun table=>Fs_remove table old_name(Fs_add new_dir new_name node(finish zero)))end))end)end)end))).
+Definition sys_symlink process:=Fs_path 0(fun target=>Fs_path 2(fun path=>Fs_arg 1(fun fd=>dir_of process fd path(fun base=>match base with
+ |Fs_error error=>finish error|Fs_ok base=>Fs_parent base path(fun parent=>match parent with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(directory,name)=>Fs_symlink target 511%uint63(fun node=>Fs_add directory name node(finish zero))end)end)))).
+Definition sys_link process:=Fs_path 1(fun old_path=>Fs_path 3(fun new_path=>two_directories process old_path new_path(fun old_base new_base=>match old_base,new_base with
+ |Fs_error error,_|_,Fs_error error=>finish error
+ |Fs_ok old_base,Fs_ok new_base=>Fs_parent new_base new_path(fun new_parent=>match new_parent with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(new_dir,new_name)=>Fs_resolve true old_base old_path(fun found=>match found with
+ |Fs_error error=>finish(sub zero error)|Fs_ok(node,_)=>Fs_add new_dir new_name node(finish zero)end)end)end))).
+Definition sys_truncate process:=Fs_arg 0(fun fd=>Fs_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 22%uint63)|Some object=>Fs_object object(fun view=>match object_type view with
+ |Object_regular node=>Fs_arg 1(fun size=>Fs_done(Fs_after_unit(Some node)size(Fs_done zero)))|_=>finish(sub zero 22%uint63)end)end)).
+Definition sys_statfs (_:unit):=Fs_arg 1(fun out=>Fs_zero out 120%uint63(Fs_write64 out 16914836%uint63
+ (Fs_write64(add out 8%uint63)4096%uint63(Fs_write64(add out 16%uint63)1000000%uint63
+ (Fs_write64(add out 24%uint63)500000%uint63(Fs_write64(add out 32%uint63)500000%uint63(finish zero))))))).
+Definition sys_memfd process:=Fs_file None ""(fun node=>Fs_path 0(fun path=>Fs_make 2%uint63("/memfd:"++path)(Make_regular node)(fun object=>
+ Fs_arg 1(fun flags=>Fs_install process object(negb(eq(PrimInt63.land flags one)zero))(fun fd=>finish fd))))).
+
 End Actions.
 Arguments Fs_done {P T N O D H F A} value.
 Arguments Fs_text {P T N O D H F A} process field continue. Arguments Fs_texts {P T N O D H F A} process field continue.
@@ -178,4 +285,11 @@ Arguments Fs_parent {P T N O D H F A} cwd path continue. Arguments Fs_file {P T 
 Arguments Fs_make {P T N O D H F A} flags path kind continue. Arguments Fs_console {P T N O D H F A} continue.
 Arguments Fs_add {P T N O D H F A} directory name node continue.
 Arguments Fs_map_lines {P T N O D H F A} native process ranges lines continue. Arguments Fs_stack_scan {P T N O D H F A} low high threads continue.
-Definition main:=(@dir_of,@expand_path,@rewrite_proc,@map_ranges,@proc_maps,@proc_file,@stat_node,@stat_object,@open_path,@lines_step,@stack_step).
+Arguments Fs_arg {P T N O D H F A} index continue. Arguments Fs_path {P T N O D H F A} index continue. Arguments Fs_lookup {P T N O D H F A} follow cwd path continue.
+Arguments Fs_directory {P T N O D H F A} mode continue. Arguments Fs_symlink {P T N O D H F A} target mode continue. Arguments Fs_entries {P T N O D H F A} node continue.
+Arguments Fs_find {P T N O D H F A} table name continue. Arguments Fs_table_length {P T N O D H F A} table continue. Arguments Fs_remove {P T N O D H F A} table name continue.
+Arguments Fs_now {P T N O D H F A} continue. Arguments Fs_mtime {P T N O D H F A} node time continue. Arguments Fs_set_cwd {P T N O D H F A} process cwd continue.
+Arguments Fs_install {P T N O D H F A} process object cloexec continue. Arguments Fs_poke {P T N O D H F A} address contents continue.
+Arguments Fs_zero {P T N O D H F A} address size continue. Arguments Fs_write64 {P T N O D H F A} address value continue. Arguments Fs_write_stat {P T N O D H F A} legacy address value continue.
+Arguments Fs_return {P T N O D H F} value. Arguments Fs_after_unit {P T N O D H F} node size continue.
+Definition main:=(@dir_of,@expand_path,@rewrite_proc,@map_ranges,@proc_maps,@proc_file,@stat_node,@stat_object,@open_path,@lines_step,@stack_step,@sys_openat,@sys_stat_at,@sys_stat,@sys_access,@sys_readlink,@sys_getcwd,@sys_chdir,@sys_fchdir,@sys_mkdir,@sys_unlink,@sys_rename,@sys_symlink,@sys_link,@sys_truncate,@sys_statfs,@sys_memfd).

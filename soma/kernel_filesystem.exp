@@ -26,3 +26,58 @@ Proof. reflexivity. Qed.
 Theorem open_starts_by_normalizing : forall P T N O D H F A native process base path flags mode(next:fs_result O->@filesystem_action P T N O D H F A),
  exists continue,open_path native process base path flags mode next=Fs_normalize base path continue.
 Proof. intros. eexists. reflexivity. Qed.
+Theorem open_syscall_reads_path_first : forall P T N O D H F native process,
+ exists next,@sys_openat P T N O D H F native process=Fs_path 1 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem stat_syscall_reads_path_first : forall P T N O D H F native process legacy,
+ exists next,@sys_stat_at P T N O D H F native process legacy=Fs_path 1 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem readlink_capacity_precedes_output_pointer : forall P T N O D H F native text,
+ @readlink_reply P T N O D H F native text=Fs_arg 3(fun capacity=>let text:=substring native text zero(word_min(length native text)capacity)in
+ Fs_arg 2(fun out=>Fs_poke out text(finish(length native text)))).
+Proof. reflexivity. Qed.
+Theorem two_directory_arguments_read_old_first : forall P T N O D H F A process old_path new_path(next:fs_result string->fs_result string->@filesystem_action P T N O D H F A),
+ exists continue,two_directories process old_path new_path next=Fs_arg 0 continue.
+Proof. intros. eexists. reflexivity. Qed.
+Section Replies.
+Context {P T N O D H F A:Type}.
+Definition reply_arg(action:@filesystem_action P T N O D H F A)value:=match action with Fs_arg _ next=>next value|_=>action end.
+Definition reply_fd(action:@filesystem_action P T N O D H F A)value:=match action with Fs_fd _ _ next=>next value|_=>action end.
+End Replies.
+Theorem absolute_two_directory_reads_new_second : forall P T N O D H F A process fd(next:fs_result string->fs_result string->@filesystem_action P T N O D H F A),
+ reply_arg(two_directories process "/old" "/new"next)fd=Fs_arg 2(fun _=>next(Fs_ok "/")(Fs_ok "/")).
+Proof. reflexivity. Qed.
+Theorem missing_fchdir_is_not_directory : forall P T N O D H F process fd,
+ reply_fd(reply_arg(@sys_fchdir P T N O D H F process)fd)None=finish(sub zero 20%uint63).
+Proof. reflexivity. Qed.
+Theorem mkdir_reads_path_first : forall P T N O D H F process,
+ exists next,@sys_mkdir P T N O D H F process=Fs_path 1 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem unlink_reads_path_first : forall P T N O D H F process,
+ exists next,@sys_unlink P T N O D H F process=Fs_path 1 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem symlink_reads_target_first : forall P T N O D H F process,
+ exists next,@sys_symlink P T N O D H F process=Fs_path 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem truncate_reads_descriptor_argument_first : forall P T N O D H F process,
+ exists next,@sys_truncate P T N O D H F process=Fs_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem statfs_preserves_complete_write_order : forall P T N O D H F,
+ @sys_statfs P T N O D H F tt=Fs_arg 1(fun out=>Fs_zero out 120%uint63(Fs_write64 out 16914836%uint63
+ (Fs_write64(add out 8%uint63)4096%uint63(Fs_write64(add out 16%uint63)1000000%uint63
+ (Fs_write64(add out 24%uint63)500000%uint63(Fs_write64(add out 32%uint63)500000%uint63(finish zero))))))).
+Proof. reflexivity. Qed.
+Theorem memfd_creates_node_before_reading_name : forall P T N O D H F process,
+ exists next,@sys_memfd P T N O D H F process=Fs_file None "" next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem finish_is_immediate_return : forall P T N O D H F value,
+ @finish P T N O D H F value=Fs_done(Fs_return value).
+Proof. reflexivity. Qed.
+
+Section PathReply.
+Context {P T N O D H F A:Type}.
+Definition reply_path(action:@filesystem_action P T N O D H F A)value:=match action with Fs_path _ next=>next value|_=>action end.
+End PathReply.
+Theorem chdir_reads_cwd_after_path_expansion : forall P T N O D H F process path,
+ exists next,reply_path(@sys_chdir P T N O D H F process)path=Fs_text process Process_cwd next.
+Proof. intros. eexists. reflexivity. Qed.
