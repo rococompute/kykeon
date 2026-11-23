@@ -131,6 +131,12 @@ MODULES = {
         "dead_thread_has_no_effect", "empty_thread_list_has_no_effect", "cleanup_scoped_before_status",
         "futex_limit_preserves_remaining", "futex_wakes_before_advancing",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_clone": ("kernel_clone", {
+        "missing_high_zero_root_allows_cow", "high_without_translation_rejects_cow", "borrowed_pages_reject_cow",
+        "zero_flags_inherit_altstack", "shared_vm_without_vfork_keeps_default_altstack", "saved_stack_requires_wait",
+        "zero_flags_no_saved_stack_does_not_wait", "empty_maps_have_no_stack", "empty_inheritance_has_no_effect",
+        "clone_reads_parent_first", "thread_spawn_precedes_id_result", "waiter_stored_before_spawn",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_process": ("kernel_process", {
         "initial_pid_selected", "initial_descriptors_fresh", "initial_signal_table_fresh", "initial_owned_space_empty",
         "initial_status_empty", "initial_threads_empty", "initial_maps_empty", "parent_identity_inherited",
@@ -194,7 +200,7 @@ DEPENDENCIES = {"shell_output": ["shell_words"], "shell_fields": ["shell_words",
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
                 "shell_expand": ["shell_words", "shell_scan", "shell_glob"],
-                "kernel_lifecycle": ["kernel_policy"], "kernel_descriptor": ["kernel_policy"], "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"], "kernel_transport": ["kernel_policy"], "kernel_vector": ["kernel_policy"], "kernel_mapping": ["kernel_policy"], "kernel_memory": ["kernel_policy", "kernel_space"], "kernel_image": ["kernel_policy"]}
+                "kernel_clone": ["kernel_policy"], "kernel_lifecycle": ["kernel_policy"], "kernel_descriptor": ["kernel_policy"], "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"], "kernel_transport": ["kernel_policy"], "kernel_vector": ["kernel_policy"], "kernel_mapping": ["kernel_policy"], "kernel_memory": ["kernel_policy", "kernel_space"], "kernel_image": ["kernel_policy"]}
 
 
 def compiler():

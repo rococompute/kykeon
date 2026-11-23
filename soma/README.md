@@ -253,6 +253,17 @@ no new iteration or allocation quota is imposed. Current quirks are retained.
 The audit is `build/soma-shell_output.json`; full printf/runtime correctness is
 not established by these local contracts.
 
+`kernel_clone.soma` owns clone/fork/vfork sequencing, inherited state and TID/
+register setup, COW and fallback stack choices, waiter/spawn/restore ordering
+and parent results. Twelve local properties and 115,882 original-reference
+comparisons cover flags, aliasing, signed stack edges, mutation hooks, ordered
+faults and immediate/delayed/rejected waits. The shared executor preserves
+post-wait failed-promise behavior and caller translation scope. Guest fork,
+COW, thread/join and subprocess scenarios and all seven agent boots pass.
+Resource creation, context/memory access, descriptor iteration and scheduling
+remain explicit runtime primitives. `build/soma-kernel_clone.json` records the
+audit; complete clone/COW/scheduler correctness is not established.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

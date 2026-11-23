@@ -1,0 +1,48 @@
+Theorem missing_high_zero_root_allows_cow : forall translation low high borrowed,
+  cow_allowed {|clone_has_high:=false;clone_translation:=translation;clone_space:=zero;
+    clone_cow_low:=low;clone_cow_high:=high;clone_borrowed_pages:=borrowed|}=true.
+Proof. reflexivity. Qed.
+Theorem high_without_translation_rejects_cow : forall space low high borrowed,
+  cow_allowed {|clone_has_high:=true;clone_translation:=None;clone_space:=space;
+    clone_cow_low:=low;clone_cow_high:=high;clone_borrowed_pages:=borrowed|}=false.
+Proof. reflexivity. Qed.
+Theorem borrowed_pages_reject_cow : forall translation space low high,
+  cow_allowed {|clone_has_high:=true;clone_translation:=translation;clone_space:=space;
+    clone_cow_low:=low;clone_cow_high:=high;clone_borrowed_pages:=true|}=false.
+Proof. intros [pair|] space low high; [destruct pair as [a b]|];cbn;repeat rewrite andb_false_r;reflexivity. Qed.
+Theorem zero_flags_inherit_altstack : inherited_altstack zero=true.
+Proof. reflexivity. Qed.
+Theorem shared_vm_without_vfork_keeps_default_altstack : inherited_altstack clone_vm=false.
+Proof. reflexivity. Qed.
+Theorem saved_stack_requires_wait : forall flags, parent_waits flags true=true.
+Proof. intros. unfold parent_waits. now rewrite orb_true_r. Qed.
+Theorem zero_flags_no_saved_stack_does_not_wait : parent_waits zero false=false.
+Proof. reflexivity. Qed.
+Theorem empty_maps_have_no_stack : forall pointer, stack_mapping pointer []=None.
+Proof. reflexivity. Qed.
+Theorem empty_inheritance_has_no_effect : forall P T C Q W A source target (continue : @clone_action P T C Q W A),
+  inherit_fields source target [] continue=continue.
+Proof. reflexivity. Qed.
+Theorem clone_reads_parent_first : forall P T C Q W sp tls original flags newsp ptid value ctid,
+  exists next, @begin_clone P T C Q W sp tls original flags newsp ptid value ctid=Clone_parent original next.
+Proof. intros. eexists. reflexivity. Qed.
+Section Replies.
+Context {P T C Q W A : Type}.
+Definition reply_waiter (action : @clone_action P T C Q W A) promise waiter := match action with Clone_waiter next=>next promise waiter|_=>action end.
+End Replies.
+Theorem waiter_stored_before_spawn : forall P T C Q W process thread flags saved promise waiter,
+  exists next, reply_waiter (@child_wait P T C Q W process thread flags saved) promise waiter=
+    Clone_store_waiter process waiter (Clone_spawn thread next).
+Proof. intros. eexists. reflexivity. Qed.
+
+Section ThreadReply.
+Context {P T C Q W A : Type}.
+Definition reply_thread (action : @clone_action P T C Q W A) thread := match action with
+| Clone_new_thread _ _ _ next => next thread | _ => action end.
+End ThreadReply.
+Theorem thread_spawn_precedes_id_result : forall P T C Q W original parent context flags ptid ctid thread,
+  flag_set flags clone_child_cleartid=false -> flag_set flags clone_child_settid=false -> flag_set flags clone_parent_settid=false ->
+  reply_thread (@new_shared_thread P T C Q W original parent context flags ptid ctid) thread =
+    Clone_copy_mask original thread (Clone_spawn thread (Clone_thread_id thread Clone_done)).
+Proof. intros P T C Q W original parent context flags ptid ctid thread Hclear Hchild Hparent.
+  unfold new_shared_thread,reply_thread. now rewrite Hclear,Hchild,Hparent. Qed.

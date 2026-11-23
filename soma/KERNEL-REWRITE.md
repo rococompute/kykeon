@@ -2,9 +2,9 @@
 
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. After the output
-formatting checkpoint it is 1,819 lines; `shell.ml` is 1,700 lines. Resume
-kernel creation/clone/exec/wait/syscall work, re-ranking after validated slices to follow
+at 2,403 lines after the parameter-expansion checkpoint. After the clone
+checkpoint it is 1,785 lines; `shell.ml` is 1,700 lines. Resume
+kernel creation/exec/wait/syscall work, re-ranking after validated slices to follow
 largest-first.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
@@ -217,6 +217,25 @@ translation, resource primitives and actual scheduler wakeups remain explicit
 boundaries. `build/soma-kernel_lifecycle.json` records the audit; these contracts
 do not establish complete lifecycle, scheduler or ownership correctness.
 
+`kernel_clone.soma` owns clone/fork/vfork orchestration: context/register setup,
+process/thread selection, ordered inheritance and descriptor copying, mask/
+altstack/TID setup, COW eligibility/attempts, fallback stack span/bytes, waiter
+registration, spawn, optional waiting, restoration and late PID/TID results.
+The existing CLONE_FILES behavior (copying entries) and unmapped non-COW
+fork immediate return are retained. Twelve local properties cover COW guards,
+altstack/wait decisions, empty cases and ordering. 115,882 original-reference
+comparisons include every combination of eight flags, signed/wrapping stack
+edges, descriptor identity, live state mutation, fault prefixes and pending/
+completed/rejected promises. The executor preserves the original failed-promise
+behavior for post-wait faults, including already-resolved waits, and retains
+the caller's translation context when resolution occurs elsewhere.
+
+Guest fork/COW, Python thread/event/join, subprocess/retained-image and existing
+shell/syscall regressions plus all seven agent boots pass. Runtime resource
+creation, context/memory operations, descriptor iteration and actual scheduling
+remain explicit primitives. These local contracts do not prove complete clone,
+COW or scheduler correctness. The audit is `build/soma-kernel_clone.json`.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
@@ -227,8 +246,8 @@ do not establish complete lifecycle, scheduler or ownership correctness.
    connect/receive handlers, epoll updates and guest-structure layouts.
    Installation, reference lifetime, duplication, fcntl, ioctl, seek and range-close
    policies are in Soma; runtime storage and iteration still need migration.
-3. Process/thread creation, clone/exec/wait and signal syscall handlers.
-   Exit, futex wake, vfork release, reparenting, parent notification and
+3. Process/thread resource creation, exec/wait and signal syscall handlers.
+   Clone orchestration, exit, futex wake, vfork release, reparenting, parent notification and
    delivery/return/pending policies are in Soma.
 4. Remaining high-space integration with clone/exec and resource lifecycle.
    High-space initialization/fork state, frame/page/release, fixed-image

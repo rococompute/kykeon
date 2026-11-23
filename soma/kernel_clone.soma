@@ -1,0 +1,159 @@
+(** Clone/fork/vfork orchestration. Resource handles are opaque; all flag,
+    COW/stack and parent-wait decisions and ordered requests are defined here. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import kernel_policy.
+Import ListNotations.
+Definition clone_vm := 256%uint63.
+Definition clone_vfork := 16384%uint63.
+Definition clone_thread := 65536%uint63.
+Definition clone_settls := 524288%uint63.
+Definition clone_parent_settid := 1048576%uint63.
+Definition clone_child_cleartid := 2097152%uint63.
+Definition clone_child_settid := 16777216%uint63.
+Definition flag_set flags mask := negb (eq (PrimInt63.land flags mask) zero).
+Inductive inherited_field := Inherit_exe | Inherit_cmdline | Inherit_env | Inherit_umask | Inherit_brk_low | Inherit_brk | Inherit_brk_high.
+Record cow_view := {
+  clone_has_high : bool;
+  clone_translation : option (PrimInt63.int*PrimInt63.int);
+  clone_space : PrimInt63.int;
+  clone_cow_low : PrimInt63.int; clone_cow_high : PrimInt63.int;
+  clone_borrowed_pages : bool
+}.
+Definition cow_allowed view :=
+  if clone_has_high view then match clone_translation view with
+    | None => false
+    | Some (low,high) => eq low high && eq (clone_cow_low view) zero && eq (clone_cow_high view) zero && negb (clone_borrowed_pages view) end
+  else eq (clone_space view) zero.
+Definition inherited_altstack flags := negb (flag_set flags clone_vm) || flag_set flags clone_vfork.
+Definition parent_waits flags saved := flag_set flags (PrimInt63.lor clone_vfork clone_vm) || saved.
+Fixpoint stack_mapping pointer maps := match maps with
+| [] => None
+| (start,length)::rest => if le start pointer && lt pointer (add start length) then Some (start,length)
+  else stack_mapping pointer rest end.
+Definition stack_span pointer start length :=
+  let low := word_max start (sub pointer 4096%uint63) in (low,sub (add start length) low).
+Section Actions.
+Context {P T C Q W : Type}.
+Inductive clone_action (A : Type) :=
+| Clone_done (value : A)
+| Clone_parent (thread : T) (continue : P -> clone_action A)
+| Clone_copy_context (thread : T) (continue : C -> clone_action A)
+| Clone_register (context : C) (index : nat) (value : PrimInt63.int) (continue : clone_action A)
+| Clone_new_thread (process : P) (tid : option PrimInt63.int) (context : C) (continue : T -> clone_action A)
+| Clone_copy_mask (source target : T) (continue : clone_action A)
+| Clone_copy_altstack (source target : T) (continue : clone_action A)
+| Clone_thread_id (thread : T) (continue : PrimInt63.int -> clone_action A)
+| Clone_process_id (process : P) (continue : PrimInt63.int -> clone_action A)
+| Clone_write32 (address value : PrimInt63.int) (continue : clone_action A)
+| Clone_clear_tid (thread : T) (address : PrimInt63.int) (continue : clone_action A)
+| Clone_spawn (thread : T) (continue : clone_action A)
+| Clone_new_process (parent : P) (continue : P -> clone_action A)
+| Clone_inherit (source target : P) (field : inherited_field) (continue : clone_action A)
+| Clone_descriptors (source target : P) (continue : clone_action A)
+| Clone_cow_state (process : P) (continue : cow_view -> clone_action A)
+| Clone_make_cow (parent child : P) (continue : bool -> clone_action A)
+| Clone_stack_pointer (thread : T) (index : nat) (continue : PrimInt63.int -> clone_action A)
+| Clone_maps (process : P) (continue : list (PrimInt63.int*PrimInt63.int) -> clone_action A)
+| Clone_peek (address length : PrimInt63.int) (continue : string -> clone_action A)
+| Clone_waiter (continue : Q -> W -> clone_action A)
+| Clone_store_waiter (process : P) (waiter : W) (continue : clone_action A)
+| Clone_await (promise : Q) (continue : clone_action A)
+| Clone_poke (address : PrimInt63.int) (data : string) (continue : clone_action A).
+Arguments Clone_done {A} value.
+Arguments Clone_parent {A} thread continue.
+Arguments Clone_copy_context {A} thread continue.
+Arguments Clone_register {A} context index value continue.
+Arguments Clone_new_thread {A} process tid context continue.
+Arguments Clone_copy_mask {A} source target continue.
+Arguments Clone_copy_altstack {A} source target continue.
+Arguments Clone_thread_id {A} thread continue.
+Arguments Clone_process_id {A} process continue.
+Arguments Clone_write32 {A} address value continue.
+Arguments Clone_clear_tid {A} thread address continue.
+Arguments Clone_spawn {A} thread continue.
+Arguments Clone_new_process {A} parent continue.
+Arguments Clone_inherit {A} source target field continue.
+Arguments Clone_descriptors {A} source target continue.
+Arguments Clone_cow_state {A} process continue.
+Arguments Clone_make_cow {A} parent child continue.
+Arguments Clone_stack_pointer {A} thread index continue.
+Arguments Clone_maps {A} process continue.
+Arguments Clone_peek {A} address length continue.
+Arguments Clone_waiter {A} continue.
+Arguments Clone_store_waiter {A} process waiter continue.
+Arguments Clone_await {A} promise continue.
+Arguments Clone_poke {A} address data continue.
+Fixpoint inherit_fields {A} source target fields (continue : clone_action A) := match fields with
+| [] => continue | field::rest => Clone_inherit source target field (inherit_fields source target rest continue) end.
+Definition child_wait process thread flags (saved : option (PrimInt63.int*string)) :=
+  Clone_waiter (fun promise waiter => Clone_store_waiter process waiter (Clone_spawn thread
+    (let result := Clone_process_id process Clone_done in
+    if parent_waits flags (match saved with Some _ => true | None => false end) then
+      Clone_await promise (match saved with None => result | Some (address,data) => Clone_poke address data result end)
+    else result))).
+Definition save_stack sp_register original parent process thread flags cow :=
+  let finish := child_wait process thread flags in
+  if negb (flag_set flags clone_vm) && negb cow then
+    Clone_stack_pointer original sp_register (fun pointer => Clone_maps parent (fun maps =>
+      match stack_mapping pointer maps with
+      | None => finish None
+      | Some (start,length) => let '(low,size) := stack_span pointer start length in
+          Clone_peek low size (fun data => finish (Some (low,data))) end))
+  else finish None.
+Definition select_cow sp_register original parent process thread flags :=
+  Clone_cow_state parent (fun view =>
+    if negb (flag_set flags clone_vm) && cow_allowed view then Clone_make_cow parent process
+      (fun cow => save_stack sp_register original parent process thread flags cow)
+    else save_stack sp_register original parent process thread flags false).
+Definition process_tids sp_register original parent process thread flags ptid ctid :=
+  let finish := select_cow sp_register original parent process thread flags in
+  let finish := if flag_set flags clone_child_cleartid then Clone_clear_tid thread ctid finish else finish in
+  let finish := if flag_set flags clone_child_settid then Clone_process_id process (fun pid => Clone_write32 ctid pid finish) else finish in
+  if flag_set flags clone_parent_settid then Clone_process_id process (fun pid => Clone_write32 ptid pid finish) else finish.
+Definition new_process sp_register original parent context flags ptid ctid :=
+  Clone_new_process parent (fun process => inherit_fields parent process
+    [Inherit_exe;Inherit_cmdline;Inherit_env;Inherit_umask;Inherit_brk_low;Inherit_brk;Inherit_brk_high]
+    (Clone_descriptors parent process (Clone_process_id process (fun pid => Clone_new_thread process (Some pid) context (fun thread =>
+      Clone_copy_mask original thread
+        (let finish := process_tids sp_register original parent process thread flags ptid ctid in
+        if inherited_altstack flags then Clone_copy_altstack original thread finish else finish)))))).
+Definition new_shared_thread original parent context flags ptid ctid :=
+  Clone_new_thread parent None context (fun thread => Clone_copy_mask original thread
+    (let finish := Clone_spawn thread (Clone_thread_id thread Clone_done) in
+    let finish := if flag_set flags clone_child_cleartid then Clone_clear_tid thread ctid finish else finish in
+    let finish := if flag_set flags clone_child_settid then Clone_thread_id thread (fun tid => Clone_write32 ctid tid finish) else finish in
+    if flag_set flags clone_parent_settid then Clone_thread_id thread (fun tid => Clone_write32 ptid tid finish) else finish)).
+Definition begin_clone sp_register tls_register original flags newsp ptid tls ctid :=
+  Clone_parent original (fun parent => Clone_copy_context original (fun context =>
+    Clone_register context 0 zero
+      (let finish := if flag_set flags clone_thread then new_shared_thread original parent context flags ptid ctid
+        else new_process sp_register original parent context flags ptid ctid in
+      let finish := if flag_set flags clone_settls then Clone_register context tls_register tls finish else finish in
+      if eq newsp zero then finish else Clone_register context sp_register newsp finish))).
+End Actions.
+Arguments Clone_done {P T C Q W A} value.
+Arguments Clone_parent {P T C Q W A} thread continue.
+Arguments Clone_copy_context {P T C Q W A} thread continue.
+Arguments Clone_register {P T C Q W A} context index value continue.
+Arguments Clone_new_thread {P T C Q W A} process tid context continue.
+Arguments Clone_copy_mask {P T C Q W A} source target continue.
+Arguments Clone_copy_altstack {P T C Q W A} source target continue.
+Arguments Clone_thread_id {P T C Q W A} thread continue.
+Arguments Clone_process_id {P T C Q W A} process continue.
+Arguments Clone_write32 {P T C Q W A} address value continue.
+Arguments Clone_clear_tid {P T C Q W A} thread address continue.
+Arguments Clone_spawn {P T C Q W A} thread continue.
+Arguments Clone_new_process {P T C Q W A} parent continue.
+Arguments Clone_inherit {P T C Q W A} source target field continue.
+Arguments Clone_descriptors {P T C Q W A} source target continue.
+Arguments Clone_cow_state {P T C Q W A} process continue.
+Arguments Clone_make_cow {P T C Q W A} parent child continue.
+Arguments Clone_stack_pointer {P T C Q W A} thread index continue.
+Arguments Clone_maps {P T C Q W A} process continue.
+Arguments Clone_peek {P T C Q W A} address length continue.
+Arguments Clone_waiter {P T C Q W A} continue.
+Arguments Clone_store_waiter {P T C Q W A} process waiter continue.
+Arguments Clone_await {P T C Q W A} promise continue.
+Arguments Clone_poke {P T C Q W A} address data continue.
+Definition main := (cow_allowed,inherited_altstack,parent_waits,stack_mapping,stack_span,@child_wait,@save_stack,@select_cow,@process_tids,@new_process,@new_shared_thread,@begin_clone).

@@ -22,6 +22,8 @@ module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
 module Descriptor = Kernel_descriptor
 module Descriptor_runtime = Kernel_descriptor_adapter
+module Clone = Kernel_clone
+module Clone_runtime = Kernel_clone_adapter
 module Lifecycle = Kernel_lifecycle
 module Lifecycle_runtime = Kernel_lifecycle_adapter
 module Process = Kernel_process
@@ -936,71 +938,35 @@ let rec do_execve th path argv env : int Lwt.t =
 
 (* ---------------- clone ---------------- *)
 
-let clone_vm = 0x100 and clone_files = 0x400 and clone_vfork = 0x4000 and clone_thread = 0x10000
-and clone_settls = 0x80000 and clone_parent_settid = 0x100000
-and clone_child_cleartid = 0x200000 and clone_child_settid = 0x1000000
-
+let clone_effects = {
+  Clone_runtime.parent=(fun t -> t.proc); copy_context=(fun t -> Guest.ctx_copy t.ctx); register=Guest.set;
+  new_thread=(fun p tid context -> new_thread ?tid p context);
+  copy_mask=(fun source target -> target.sigmask <- source.sigmask);
+  copy_altstack=(fun source target -> target.altstack <- source.altstack);
+  thread_id=(fun t -> t.tid); process_id=(fun p -> p.process_state.Process.proc_pid);
+  write32=Guest.set_u32; clear_tid=(fun t address -> t.clear_tid <- address);
+  spawn=(fun t -> !spawn_thread_ref t); new_process=(fun parent -> new_proc ~parent ());
+  inherit_field=(fun source target -> function
+    | Clone.Inherit_exe -> target.process_state <- Process.with_exe target.process_state source.process_state.Process.proc_exe
+    | Clone.Inherit_cmdline -> target.process_state <- Process.with_cmdline target.process_state source.process_state.Process.proc_cmdline
+    | Clone.Inherit_env -> target.process_state <- Process.with_env target.process_state source.process_state.Process.proc_env
+    | Clone.Inherit_umask -> target.process_state <- Process.with_umask target.process_state source.process_state.Process.proc_umask
+    | Clone.Inherit_brk_low -> target.process_state <- Process.with_brk_lo target.process_state source.process_state.Process.proc_brk_lo
+    | Clone.Inherit_brk -> target.process_state <- Process.with_brk target.process_state source.process_state.Process.proc_brk
+    | Clone.Inherit_brk_high -> target.process_state <- Process.with_brk_hi target.process_state source.process_state.Process.proc_brk_hi);
+  descriptors=(fun source target -> Hashtbl.iter (fun n f -> Descriptor_runtime.perform (fd_effects target) (Descriptor.copy_entry n f)) source.process_state.Process.proc_fds);
+  cow_state=(fun p -> let high=p.process_state.Process.proc_hvm in
+    let low,upper,borrowed=match high with None -> 0,0,false | Some h ->
+      let lo,hi=h.high_state.Memory.space_cow in lo,hi,Option.is_some h.high_state.Memory.space_parent_pages in
+    {Clone.clone_has_high=Option.is_some high; clone_translation=Option.map (fun g -> g.Guest.lo,g.Guest.hi) p.process_state.Process.proc_gspace;
+      clone_space=p.process_state.Process.proc_space; clone_cow_low=low; clone_cow_high=upper; clone_borrowed_pages=borrowed});
+  make_cow=(fun parent child -> make_cow_child ~parent child);
+  stack_pointer=(fun t index -> Guest.get t.ctx index); maps=(fun p -> p.process_state.Process.proc_maps); peek=Guest.peek;
+  waiter=Lwt.wait; store_waiter=(fun p waiter -> p.process_state <- Process.with_vfork_waiter p.process_state (Some waiter));
+  await=(fun promise -> promise); poke=Guest.poke
+}
 let do_clone th flags newsp ptid tls ctid =
-  let parent = th.proc in
-  let ctx = Guest.ctx_copy th.ctx in
-  Guest.set ctx 0 0;
-  if newsp <> 0 then Guest.set ctx Guest.r_sp newsp;
-  if flags land clone_settls <> 0 then Guest.set ctx Guest.r_tpidr tls;
-  if flags land clone_thread <> 0 then begin
-    let t = new_thread parent ctx in
-    t.sigmask <- th.sigmask;
-    if flags land clone_parent_settid <> 0 then Guest.set_u32 ptid t.tid;
-    if flags land clone_child_settid <> 0 then Guest.set_u32 ctid t.tid;
-    if flags land clone_child_cleartid <> 0 then t.clear_tid <- ctid;
-    !spawn_thread_ref t;
-    Lwt.return t.tid
-  end
-  else begin
-    (* A new process in the same address space.  With CLONE_VM|CLONE_VFORK
-       (posix_spawn) that is exactly right.  A plain fork is treated like
-       vfork; see docs/DESIGN.md. *)
-    let p = new_proc ~parent () in
-    (let __kykeon_process_value = ((parent).process_state.Process.proc_exe) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_exe __kykeon_process_target.process_state __kykeon_process_value);
-    (let __kykeon_process_value = ((parent).process_state.Process.proc_cmdline) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cmdline __kykeon_process_target.process_state __kykeon_process_value);
-    (let __kykeon_process_value = ((parent).process_state.Process.proc_env) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_env __kykeon_process_target.process_state __kykeon_process_value);
-    (let __kykeon_process_value = ((parent).process_state.Process.proc_umask) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_umask __kykeon_process_target.process_state __kykeon_process_value);
-    (let __kykeon_process_value = ((parent).process_state.Process.proc_brk_lo) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_lo __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = ((parent).process_state.Process.proc_brk) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = ((parent).process_state.Process.proc_brk_hi) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value);
-    Hashtbl.iter (fun n f -> Descriptor_runtime.perform (fd_effects p) (Descriptor.copy_entry n f)) (parent).process_state.Process.proc_fds;
-    let t = new_thread ~tid:(p).process_state.Process.proc_pid p ctx in
-    t.sigmask <- th.sigmask;
-    if flags land clone_vm = 0 || flags land clone_vfork <> 0 then t.altstack <- th.altstack;
-    if flags land clone_parent_settid <> 0 then Guest.set_u32 ptid (p).process_state.Process.proc_pid;
-    if flags land clone_child_settid <> 0 then Guest.set_u32 ctid (p).process_state.Process.proc_pid;
-    if flags land clone_child_cleartid <> 0 then t.clear_tid <- ctid;
-    (* Without CLONE_VM the child would need its own copy of memory; we run it
-       vfork-style and save/restore the parent's stack page range so that the
-       child's writes to the shared stack do not corrupt the parent. *)
-    let cow_ok =
-      match ((parent).process_state.Process.proc_hvm, (parent).process_state.Process.proc_gspace) with
-      | None, _ -> (parent).process_state.Process.proc_space = 0
-      | Some ph, Some g -> g.Guest.lo = g.Guest.hi && (ph).high_state.Memory.space_cow = (0, 0) && (ph).high_state.Memory.space_parent_pages = None (* no private remap *)
-      | Some _, None -> false
-    in
-    let cow = flags land clone_vm = 0 && cow_ok && make_cow_child ~parent p in
-    let saved =
-      if flags land clone_vm = 0 && not cow then begin
-        let sp = Guest.get th.ctx Guest.r_sp in
-        let stack = List.find_opt (fun (s, n) -> sp >= s && sp < s + n) (parent).process_state.Process.proc_maps in
-        match stack with
-        | Some (s, n) -> let lo = max s (sp - 4096) in Some (lo, Guest.peek lo (s + n - lo))
-        | None -> None
-      end
-      else None
-    in
-    let waiter, u = Lwt.wait () in
-    (let __kykeon_process_value = (Some u) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_vfork_waiter __kykeon_process_target.process_state __kykeon_process_value);
-    !spawn_thread_ref t;
-    if flags land (clone_vfork lor clone_vm) <> 0 || saved <> None then
-      waiter >|= fun () ->
-      (match saved with Some (lo, data) -> Guest.poke lo data | None -> ());
-      (p).process_state.Process.proc_pid
-    else Lwt.return (p).process_state.Process.proc_pid
-  end
+  Clone_runtime.perform clone_effects (Clone.begin_clone Guest.r_sp Guest.r_tpidr th flags newsp ptid tls ctid)
 
 (* ---------------- epoll / poll ---------------- *)
 
