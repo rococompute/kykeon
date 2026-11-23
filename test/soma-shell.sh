@@ -220,6 +220,23 @@ printf 'needle\n' > /tmp/search-select/keep.ml
 printf 'needle\n' > /tmp/search-select/skip.txt
 printf '*.txt\n' > /tmp/search-select/.ignore
 test "$(rg --files -g '*.ml' /tmp/search-select)" = /tmp/search-select/keep.ml
+temporary_file=$(mktemp /tmp/soma-temp.XXX)
+test -f "$temporary_file"
+temporary_directory=$(mktemp -d /tmp/soma-temp-dir.XXX)
+test -d "$temporary_directory"
+rm "$temporary_file"
+rmdir "$temporary_directory"
+printf abc > /tmp/checksum-input
+test "$(md5sum /tmp/checksum-input)" = '900150983cd24fb0d6963f7d28e17f72  /tmp/checksum-input'
+md5sum /tmp/checksum-input > /tmp/checksum-list
+test "$(md5sum -c /tmp/checksum-list)" = '/tmp/checksum-input: OK'
+printf 'wrong  /tmp/checksum-absent\n' > /tmp/checksum-list
+set +e
+checksum_output=$(md5sum -c --status /tmp/checksum-list)
+checksum_status=$?
+set -e
+test "$checksum_status" -eq 1
+test "$checksum_output" = '/tmp/checksum-absent: FAILED open or read'
 unset PANTHEON_INBOX_URL PANTHEON_INBOX_TOKEN
 set +e
 pantheon-inbox status > /tmp/pinbox-out 2> /tmp/pinbox-err

@@ -62,10 +62,11 @@ complete state/effects and async phases, including direct promise identity
 and mapped final-stage errors. Native loop/case/function bodies, redirections,
 expansion, channels/storage and Lwt remain boundaries.
 
-`search_match.soma`, `search_output.soma`, `search_select.soma` own matching,
-replacement, output/context/binary decisions and ignore/path predicates.
-Thirty-four local properties and 180,915 differential checks cover ordered
-primitive calls/faults and output phases. Options/VFS traversal remain native.
+`search_match.soma`, `search_output.soma`, `search_select.soma` and
+`search_options.soma` own matching, replacement, output/context/binary
+decisions, ignore/path predicates, option/type tables, normalization and initial
+dispatch. Forty-seven local properties and 192,029 differential checks cover
+ordered primitive calls/faults and output phases. VFS traversal remains native.
 
 `pinbox_json.soma` and `pinbox_config.soma` own inbox JSON/quoting/member and
 config/address/ID/mode policies: twenty-four local properties, 294,834 JSON
@@ -93,7 +94,12 @@ rendering/buffers remain explicit primitives; complete equivalence is unproved.
 89,724 date and 28,117 sequence comparisons, preserving exact native scalar
 float expressions and the original sequence counter check. Runtime Ptime,
 Scanf, float/rendering primitives remain explicit. Diff command/VFS/directory
-orchestration, mktemp and checksum policy remain migration work.
+orchestration remains migration work. `textutil_mktemp.soma` and
+`textutil_checksum.soma` own temporary-name/RNG/collision/create decisions and
+checksum listing, verification and reporting. Fifteen local properties and
+4,952 mktemp plus 80,044 checksum comparisons preserve ordered faults, RNG/VFS
+state, 101 collision attempts, ignored flags, status quirks and large inputs.
+Native RNG, crypto, storage and I/O remain explicit primitives.
 
 `sed_policy.soma` now owns replacement expansion/substitution, address and
 range selection, ordered execution actions, cycle completion, visualization
@@ -150,15 +156,15 @@ contracts while migrating the remaining policies, before work on C libraries.
 
 ## Project-wide ordering
 
-The active objective covers all handwritten production OCaml. At the second
-parallel checkpoint (`678efa3`), tracked production `.ml` files under
-`unikernel/`, excluding tests and generated products, total 8,684 lines.
+The active objective covers all handwritten production OCaml. At the third
+parallel checkpoint (`a05e888`), tracked production `.ml` files under
+`unikernel/`, excluding tests and generated products, total 8,546 lines.
 New native adapters are included. The original `b10edaf` baseline is 10,412:
-a 16.60% net line reduction, measuring source volume rather than semantic or
+a 17.92% net line reduction, measuring source volume rather than semantic or
 formal-verification coverage.
 
-Largest remaining files: `kernel.ml` 1,680 (19.35% of remaining OCaml),
-`shell.ml` 1,574 (18.13%), `textutil.ml` 489 (5.63%), `findx.ml` 445 (5.12%).
+Largest remaining files: `shell.ml` 1,574 (18.42% of remaining OCaml),
+`kernel.ml` 1,558 (18.23%), `findx.ml` 445 (5.21%), `textutil.ml` 420 (4.91%).
 Continue kernel/syscall and shell execution work with independent file owners;
 re-rank after validated slices and review/integrate before publication.
 C/assembly remain unchanged.

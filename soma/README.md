@@ -278,14 +278,19 @@ exec or loader correctness is not proved. The audit is
 
 `kernel_filesystem.soma` owns object/node stat selection, directory-fd bases,
 proc path expansion and synthetic files/maps, open flags/devices and create
-policy. Resolve/parent error handlers stay scoped to the native operation;
+policy and filesystem syscall orchestration (stat/statx/access/readlink, cwd,
+directory edits, rename/link/symlink, truncate, statfs and memfd).
+Resolve/parent error handlers stay scoped to the native operation;
 proc map rendering retains live thread/register reads and native signed range
-sorting/merging. Thirteen local properties and 112,521 original-reference
+sorting/merging. Twenty-seven local properties and 193,764 original-reference
 comparisons cover flags, exact error prefixes, live mutations, first pathname
 tails, 200,000 arguments/environment entries/thread scans and 100,000 maps.
 Guest checks cover proc-fd first components/trailing slashes and synthetic
-cmdline aliases. Native storage/VFS/formatting remains explicit; syscall
-orchestration and complete filesystem correctness remain migration work.
+cmdline aliases, directory-relative edits, links/rename/truncate, cwd and memfd.
+Syscall checks include ordered register reads, live descriptor state, delayed
+truncate completion and exact synchronous/rejected failure scope.
+Native storage/VFS/formatting remains explicit; complete filesystem correctness
+is not proved.
 The audit is `build/soma-kernel_filesystem.json`.
 
 ## Shell parser: used by the production image
@@ -512,17 +517,20 @@ not prove complete grammar equivalence or runtime correctness.
 
 ## Search policies: used by the production image
 
-`search_match.soma`, `search_output.soma` and `search_select.soma` own grep/rg
+`search_match.soma`, `search_output.soma`, `search_select.soma` and
+`search_options.soma` own grep/rg
 matcher construction and iteration, smart-case/word/whole-line decisions,
 capture replacement, counting/context/heading/vimgrep output and binary-file
-selection, ignore parsing and ordered glob/type/path predicates. Thirty-four
+selection, ignore parsing, ordered glob/type/path predicates, declared option
+and type tables, option precedence/normalization and initial dispatch. Forty-seven
 local properties include strict scan progress and effect-order/default cases.
-180,915 original-reference comparisons check bytes/results, mutable state,
+192,029 original-reference comparisons check bytes/results, mutable state,
 regex/glob call order, fault prefixes and output promise phases. Regex engines,
-platform basename, buffers and storage remain native primitives. Option and
-recursive VFS orchestration still need migration; complete search correctness
+platform basename, integer conversion, buffers and storage remain native primitives.
+Recursive VFS orchestration still needs migration; complete search correctness
 is not proved. Audits are `build/soma-search_match.json`,
-`build/soma-search_output.json` and `build/soma-search_select.json`.
+`build/soma-search_output.json`, `build/soma-search_select.json` and
+`build/soma-search_options.json`.
 
 ## Inbox JSON and configuration: used by the production image
 
@@ -575,8 +583,8 @@ cover state/effect order, guarded comparisons, ranges and nonempty hunks;
 traces and faults, including 100,000-line regions and signed range boundaries.
 Native array bounds, time rendering and buffers remain runtime primitives.
 The audit is `build/soma-textutil_diff.json`; complete Myers/format equivalence
-is not proved. Remaining work includes diff option/VFS/directory orchestration,
-blank-block filtering, temporary files and checksums.
+is not proved. Remaining work includes diff option/VFS/directory orchestration
+and blank-block filtering.
 
 `textutil_date.soma` owns date directives, padding, relative units, absolute
 parse fallback and ordered clock/reference option selection. Twelve local
@@ -591,6 +599,22 @@ float bits/rendering failures, stop conditions and the existing counter test
 `k > 10_000_000`; no new cap is introduced. Native conversion/rendering and
 exact scalar evaluation remain primitives. The audit is
 `build/soma-textutil_seq.json`. Complete date/sequence equivalence is not proved.
+
+`textutil_mktemp.soma` owns RNG initialization, template/directory selection,
+random byte requests, collision retries and file/directory creation policy.
+Seven local properties and 4,952 reference comparisons cover RNG/clock/VFS
+traces and state, initialization before validation, 101 collision lookups,
+quiet errors and large templates. Native RNG/storage/clock operations remain
+primitives. The audit is `build/soma-textutil_mktemp.json`.
+
+`textutil_checksum.soma` owns digest selection, listing parsing, ordered reads,
+verification, warnings and final statuses. Eight local properties and 80,044
+reference comparisons cover all algorithms, asynchronous file mutation,
+fault prefixes, signed counters and large inputs. Historical quirks remain:
+`--status` prints failed opens and `--ignore-missing` still increments the
+failure count. Native crypto and I/O remain primitives. The audit is
+`build/soma-textutil_checksum.json`. Neither module proves complete command
+equivalence or correctness of native primitives.
 
 ## Sed policy: used by the production image
 

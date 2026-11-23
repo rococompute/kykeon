@@ -477,6 +477,50 @@ os.unlink(fs_directory + "/first-tail")
 os.rmdir(fs_directory + "/child")
 os.rmdir(fs_directory)
 
+# Filesystem syscall actions preserve directory-relative paths and fd state.
+fs_directory = "/tmp/soma-filesystem-actions"
+os.mkdir(fs_directory)
+directory_fd = os.open(fs_directory, os.O_RDONLY | os.O_DIRECTORY)
+original_directory = os.getcwd()
+try:
+    os.mkdir("child", dir_fd=directory_fd)
+    descriptor = os.open("file", os.O_CREAT | os.O_RDWR, 0o640, dir_fd=directory_fd)
+    try:
+        assert os.write(descriptor, b"abcdef") == 6
+        os.ftruncate(descriptor, 3)
+        assert os.fstat(descriptor).st_size == 3
+    finally:
+        os.close(descriptor)
+    os.symlink("file", "symlink", dir_fd=directory_fd)
+    assert os.readlink("symlink", dir_fd=directory_fd) == "file"
+    assert stat.S_ISLNK(os.stat("symlink", dir_fd=directory_fd, follow_symlinks=False).st_mode)
+    assert os.stat("symlink", dir_fd=directory_fd).st_size == 3
+    os.link("file", "hardlink", src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+    assert os.stat("file", dir_fd=directory_fd).st_ino == os.stat("hardlink", dir_fd=directory_fd).st_ino
+    os.rename("file", "renamed", src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+    with open(fs_directory + "/renamed", "rb") as stream:
+        assert stream.read() == b"abc"
+    os.fchdir(directory_fd)
+    assert os.getcwd() == fs_directory
+    os.chdir("child")
+    assert os.getcwd() == fs_directory + "/child"
+    os.chdir(original_directory)
+    for name in ("renamed", "hardlink", "symlink"):
+        os.unlink(name, dir_fd=directory_fd)
+    os.rmdir("child", dir_fd=directory_fd)
+finally:
+    os.chdir(original_directory)
+    os.close(directory_fd)
+os.rmdir(fs_directory)
+descriptor = os.memfd_create("soma-filesystem", os.MFD_CLOEXEC)
+try:
+    assert fcntl.fcntl(descriptor, fcntl.F_GETFD) & fcntl.FD_CLOEXEC
+    assert os.write(descriptor, b"memory file") == 11
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    assert os.read(descriptor, 11) == b"memory file"
+finally:
+    os.close(descriptor)
+
 path = "/tmp/soma-kernel-stat"
 with open(path, "wb") as stream:
     stream.write(b"x" * 513)

@@ -26,6 +26,23 @@ REQUIRED_PROPERTIES = {
     "native_zero_has_dirty_source",
 }
 MODULES = {
+    "search_options": ("search_options", {
+        "absent_option", "absent_value", "absent_values",
+        "grep_defaults_basic", "rg_defaults_sensitive", "explicit_heading_disabled_by_vimgrep",
+        "quiet_match_overrides_grep_errors", "list_files_status_zero", "type_without_separator_unchanged",
+        "empty_type_request_has_no_globs", "empty_type_request_has_no_unknown", "disabled_ignores_read_no_rule_files",
+        "list_files_needs_no_pattern",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "textutil_checksum": ("textutil_checksum", {
+        "empty_listing_ignored", "binary_listing_marker_removed", "extra_listing_space_kept",
+        "unknown_digest_is_blake2b", "default_inputs_read_stdin", "finished_checksum_stable",
+        "missing_status_does_not_suppress_output", "ignored_missing_still_increments",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "textutil_mktemp": ("textutil_mktemp", {
+        "fresh_mktemp_reads_rng_first", "empty_random_name_has_no_draws", "random_name_draw_bound",
+        "final_collision_still_looks_up", "empty_template_has_zero_suffix", "trailing_x_count_bounded",
+        "empty_directory_join_keeps_name",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "textutil_seq": ("textutil_seq", {
         "finished_sequence_stable", "failed_sequence_stable", "empty_sequence_has_no_output",
         "first_dot_controls_decimals", "missing_sequence_argument_message", "original_sequence_limit_retained",
@@ -65,7 +82,11 @@ MODULES = {
         "proc_descriptor_tail_preserved", "negative_range_sorts_before_zero", "nonpositive_map_ignored",
         "first_positive_map_ends_with_native_add", "absolute_directory_ignores_descriptor", "empty_stack_list_does_not_read_registers",
         "empty_map_lines_finish", "proc_self_exe_has_no_synthetic_contents", "proc_thread_self_exe_has_no_synthetic_contents",
-        "open_starts_by_normalizing",
+        "open_starts_by_normalizing", "open_syscall_reads_path_first", "stat_syscall_reads_path_first",
+        "readlink_capacity_precedes_output_pointer", "two_directory_arguments_read_old_first", "absolute_two_directory_reads_new_second",
+        "missing_fchdir_is_not_directory", "mkdir_reads_path_first", "unlink_reads_path_first",
+        "symlink_reads_target_first", "truncate_reads_descriptor_argument_first", "statfs_preserves_complete_write_order",
+        "memfd_creates_node_before_reading_name", "finish_is_immediate_return", "chdir_reads_cwd_after_path_expansion",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "pinbox_json": ("pinbox_json", {
         "end_of_input_rejected", "empty_object", "missing_member",
@@ -305,7 +326,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {"textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+DEPENDENCIES = {'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],

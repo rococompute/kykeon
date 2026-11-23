@@ -138,3 +138,10 @@ unikernel/lx/search_select.mli
 
 unikernel/lx/pinbox_config.ml
 unikernel/lx/pinbox_config.mli
+
+unikernel/lx/textutil_mktemp.ml
+unikernel/lx/textutil_mktemp.mli
+unikernel/lx/textutil_checksum.ml
+unikernel/lx/textutil_checksum.mli
+unikernel/lx/search_options.ml
+unikernel/lx/search_options.mli
