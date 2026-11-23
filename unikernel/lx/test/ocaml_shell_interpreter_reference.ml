@@ -79,14 +79,14 @@ let make_io ?spawn ~read ~write ~cwd ~env ~action () =
   { read; write; state = State.initial cwd env; action; channels = []; piped = false; spawn }
 
 let channel_effects = {
-  Shell_channel_adapter.writer=(fun (io:io) fd->io.write fd);reader=(fun (io:io) fd->io.read fd);
+  Ocaml_shell_channel_adapter_reference.writer=(fun (io:io) fd->io.write fd);reader=(fun (io:io) fd->io.read fd);
   default=(fun input output->{input;output});channels=(fun (io:io)->io.channels);
   input=(fun (channel:channel)->channel.input);output=(fun (channel:channel)->channel.output);
   call_read=(fun reader length->reader length);call_write=(fun writer text->writer text);
 }
-let channel io fd = Shell_channel_adapter.channel channel_effects io fd
-let read_fd io fd n = Shell_channel_adapter.read channel_effects io fd n
-let write_fd io fd s = Shell_channel_adapter.write channel_effects io fd s
+let channel io fd = Ocaml_shell_channel_adapter_reference.channel channel_effects io fd
+let read_fd io fd n = Ocaml_shell_channel_adapter_reference.read channel_effects io fd n
+let write_fd io fd s = Ocaml_shell_channel_adapter_reference.write channel_effects io fd s
 let set_channel io fd value = io.channels <- (fd, value) :: List.remove_assoc fd io.channels
 let closed_channel = { input = (fun _ -> Lwt.return ""); output = (fun _ -> Lwt.return_unit) }
 

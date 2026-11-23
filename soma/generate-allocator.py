@@ -433,6 +433,10 @@ MODULES = {
         'setter_reads_removes_then_stores',
         'removed_result_is_installed',
         'setter_returns_native_store_result',
+        'executor_done_identity',
+        'executor_channel_selection',
+        'executor_read_returns_provider_result',
+        'executor_write_returns_provider_result',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_lookup': ('shell_lookup', {
         'type_filter_precedes_flags',

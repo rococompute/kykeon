@@ -62,3 +62,22 @@ Theorem setter_returns_native_store_result:forall(native:setter_primitives I F C
  set_channel native io fd value=result.
 Proof. intros;unfold set_channel;exact H. Qed.
 End Setter_facts.
+
+Section Executor_facts.
+Context{I C R W PR PW:Type}.
+Variable e:@effects I C R W PR PW.
+Theorem executor_done_identity:forall A(value:A),run e(Done value)=value.
+Proof. reflexivity. Qed.
+Theorem executor_channel_selection:forall io fd,
+ channel e io fd=
+ let w:=writer e io fd in let r:=reader e io fd in
+ let fallback:=default e r w in
+ match find fd(channels e io)with Some selected=>selected|None=>fallback end.
+Proof. reflexivity. Qed.
+Theorem executor_read_returns_provider_result:forall io fd count,
+ read e io fd count=call_read e(input e(channel e io fd))count.
+Proof. reflexivity. Qed.
+Theorem executor_write_returns_provider_result:forall io fd text,
+ write e io fd text=call_write e(output e(channel e io fd))text.
+Proof. reflexivity. Qed.
+End Executor_facts.

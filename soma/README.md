@@ -1543,10 +1543,18 @@ uncapped leading bfs option removal and checksum-name derivation (13 contracts,
 16,013 comparisons per backend). Preparation retains the original command
 frame until the canonical delegate is tail-called. Native generic filtering
 prunes consumed inputs during traversal, and bfs returns the original suffix.
-`shell_channel.soma` also owns live channel replacement (17 total contracts),
+`shell_channel.soma` also owns live channel replacement (21 total contracts),
 retaining the exact stdlib removal semantics, borrowed tail/pair identities and
 store result. Setter tests include 6,252 public comparisons and allocation-time
 GC observations in both ordinary and genuine tail callers.
+
+The complete channel executor and its effect record now live in
+`shell_channel.soma`; production calls the generated module directly and
+`lx/shell_channel_adapter.ml` has been removed. Its recursion is checked
+structurally, with no fuel bound or disabled guard check. Four executor
+contracts establish channel selection and the unwrapped provider results.
+The former OCaml executor is retained only as a frozen test reference, so
+older differential fixtures continue to exercise their original boundary.
 
 `textutil_diff_command.soma` now also owns option construction, key-array and
 Myers/block sequencing, blank-range scanning and render selection (34 total

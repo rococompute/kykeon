@@ -44,4 +44,32 @@ Arguments setter_store{I F C U}_ _ _.
 Definition installed{F C}(fd:F)(value:C)tail:=(fd,value)::tail.
 Definition set_channel{I F C U}(native:setter_primitives I F C U)io fd value:=
  setter_store native io(installed fd value(setter_remove native fd(setter_channels native io))).
-Definition main:=(@channel_start,@read_start,@write_start,@set_channel).
+(** The channel executor is ordinary structurally recursive Soma. Provider
+    results (including promises) remain opaque and are returned without a bind,
+    map, wrapper or exception handler. *)
+Section Execute.
+Context{I C R W PR PW:Type}.
+Record effects:=Effects{
+ writer:I->word->W;reader:I->word->R;default:R->W->C;
+ channels:I->list(word*C);input:C->R;output:C->W;
+ call_read:R->word->PR;call_write:W->string->PW
+}.
+Fixpoint run{A}(e:effects)(current:@action I C R W PR PW A):A:=
+ match current with
+ |Done value=>value
+ |Writer io fd next=>run e(next(writer e io fd))
+ |Reader io fd next=>run e(next(reader e io fd))
+ |Default r w next=>run e(next(default e r w))
+ |Channels io next=>run e(next(channels e io))
+ |Input c next=>run e(next(input e c))
+ |Output c next=>run e(next(output e c))
+ |Call_read r count next=>run e(next(call_read e r count))
+ |Call_write w text next=>run e(next(call_write e w text))
+ end.
+Definition channel(e:effects)io fd:=run e(channel_start io fd).
+Definition read(e:effects)io fd count:=run e(read_start io fd count).
+Definition write(e:effects)io fd text:=run e(write_start io fd text).
+End Execute.
+Definition set:=@set_channel.
+Definition main:=(@channel_start,@read_start,@write_start,@set_channel,
+ @run,@channel,@read,@write,@set).

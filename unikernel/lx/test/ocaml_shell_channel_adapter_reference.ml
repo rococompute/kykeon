@@ -1,3 +1,4 @@
+(* Frozen pre-migration executor, test-only differential reference. *)
 (* Native channel records and function application. Promises are opaque values;
    this synchronous interpreter neither maps nor binds provider/caller results. *)
 module P=Shell_channel

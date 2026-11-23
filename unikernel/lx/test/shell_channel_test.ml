@@ -1,6 +1,6 @@
 module O=Ocaml_shell_channel_reference
 module P=Shell_channel
-module A=Shell_channel_adapter
+module A=Shell_channel
 exception Fault of string
 let scope=Lwt.new_key()
 let checked=ref 0

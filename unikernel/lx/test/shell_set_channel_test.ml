@@ -1,6 +1,6 @@
 module O=Ocaml_shell_set_channel_reference
 module P=Shell_channel
-module A=Shell_channel_adapter
+module A=Shell_channel
 module N=Shell_set_channel_production
 module R=Ocaml_shell_set_channel_trace_reference
 module T=Shell_set_channel_trace
