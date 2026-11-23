@@ -1,0 +1,97 @@
+(** Checkout tar/PAX and path policy, retaining strict native string slices,
+    permissive integer conversion, signed arithmetic and unbounded iteration. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Record entry := Entry { path : string; mode : PrimInt63.int; data : string }.
+Record intrinsics := {
+ native_length : string -> PrimInt63.int;
+ native_sub : string -> PrimInt63.int -> PrimInt63.int -> string;
+ native_get : string -> PrimInt63.int -> ascii;
+ native_index : string -> PrimInt63.int -> ascii -> option PrimInt63.int;
+ native_parse : string -> option PrimInt63.int
+}.
+Definition zero_block := string_of_list_ascii (repeat (ascii_of_nat 0) 512).
+Definition field native text offset count :=
+ let full := native_sub native text offset count in
+ match native_index native full 0%uint63 (ascii_of_nat 0) with
+ | None => full | Some ending => native_sub native full 0%uint63 ending end.
+Definition white c := existsb (fun n => byte_is n c) [32;12;10;13;9].
+Fixpoint trim_front chars := match chars with
+| [] => [] | c::rest => if white c then trim_front rest else chars end.
+Definition trim_field text := string_of_list_ascii (reverse (trim_front (reverse (trim_front (list_ascii_of_string text))))).
+Definition octal native text offset count :=
+ match native_parse native ("0o" ++ trim_field (field native text offset count)) with Some value => value | None => 0%uint63 end.
+Definition next_block offset size := add (add offset 512%uint63)
+ (PrimInt63.mul (PrimInt63.divs (add size 511%uint63) 512%uint63) 512%uint63).
+Inductive action (A : Type) := Archive_done (value : A) | Archive_bad (message : string)
+ | Archive_pax (text : string) (position : PrimInt63.int) (name : option string) (next : option string -> action A)
+ | Archive_tar (text : string) (limit offset : PrimInt63.int) (name : option string) (before : list entry) (next : list entry -> action A)
+ | Archive_filter (entries before : list entry) (next : list entry -> action A)
+ | Archive_parts (original : entry) (text : string) (start : PrimInt63.int) (first : bool) (skipped : bool)
+    (entries before : list entry) (next : list entry -> action A).
+Arguments Archive_done {A} _. Arguments Archive_bad {A} _.
+Arguments Archive_pax {A} _ _ _ _. Arguments Archive_tar {A} _ _ _ _ _ _.
+Arguments Archive_filter {A} _ _ _. Arguments Archive_parts {A} _ _ _ _ _ _ _ _.
+Definition unsafe {A} name : action A := Archive_bad ("the checkout has an unsafe path: " ++ name).
+Definition tar_entry {A} native text limit offset size typ data prefix long before (next : list entry -> action A) :=
+ let name := match long with Some name => name | None => if String.eqb prefix "" then field native text offset 100%uint63
+   else prefix ++ "/" ++ field native text offset 100%uint63 end in
+ let after := next_block offset size in
+ if Ascii.eqb typ (ascii_of_nat 120) then Archive_pax data 0%uint63 None
+   (fun long => Archive_tar text limit after long before next)
+ else if Ascii.eqb typ (ascii_of_nat 76) then Archive_tar text limit after (Some (field native text (add offset 512%uint63) size)) before next
+ else if Ascii.eqb typ (ascii_of_nat 103) then Archive_tar text limit after long before next
+ else if Ascii.eqb typ (ascii_of_nat 48) || Ascii.eqb typ (ascii_of_nat 0) || Ascii.eqb typ (ascii_of_nat 55)
+ then let mode := octal native text (add offset 100%uint63) 8%uint63 in
+   Archive_tar text limit after None (Entry name mode data::before) next
+ else Archive_tar text limit after None before next.
+Definition filter_part {A} native original text start first skipped entries before (next : list entry -> action A) ending (more : bool) :=
+ let part := native_sub native text start (sub ending start) in
+ if String.eqb part ".." then unsafe (path original)
+ else let skipped := skipped || (first && (String.eqb part ".git" || String.eqb part ".jj")) in
+ if more then Archive_parts original text (add ending 1%uint63) false skipped entries before next
+ else Archive_filter entries (if skipped then before else Entry text (mode original) (data original)::before) next.
+Definition step {A} native (current : action A) := match current with
+| Archive_pax text position name next =>
+ if le (native_length native text) position then next name else
+ match native_index native text position (ascii_of_nat 32) with None => next name
+ | Some space => match native_parse native (native_sub native text position (sub space position)) with
+   | Some count => if lt 0%uint63 count && le (add position count) (native_length native text) then
+     let record := native_sub native text (add space 1%uint63) (sub (sub (add position count) space) 2%uint63) in
+     Archive_pax text (add position count) (if String.prefix "path=" record then
+       Some (native_sub native record 5%uint63 (sub (native_length native record) 5%uint63)) else name) next
+     else next name
+   | None => next name end end
+| Archive_tar text limit offset long before next =>
+ if lt limit (add offset 512%uint63) then next (reverse before)
+ else if String.eqb (native_sub native text offset 512%uint63) zero_block then next (reverse before)
+ else let size := octal native text (add offset 124%uint63) 12%uint63 in
+   let typ := native_get native text (add offset 156%uint63) in
+   if lt limit (add (add offset 512%uint63) size) then Archive_bad "the checkout tar is cut short"
+   else let data := native_sub native text (add offset 512%uint63) size in
+     let prefix := if String.eqb (native_sub native text (add offset 257%uint63) 5%uint63) "ustar"
+       then field native text (add offset 345%uint63) 155%uint63 else "" in
+     tar_entry native text limit offset size typ data prefix long before next
+| Archive_filter entries before next => match entries with
+  | [] => next (reverse before)
+  | original::rest => let text := if String.prefix "checkout/" (path original) then
+      native_sub native (path original) 9%uint63 (sub (native_length native (path original)) 9%uint63) else path original in
+    if String.eqb text "" then unsafe (path original)
+    else if Ascii.eqb (native_get native text 0%uint63) (ascii_of_nat 47) then unsafe (path original)
+    else Archive_parts original text 0%uint63 true false rest before next end
+| Archive_parts original text start first skipped entries before next =>
+ match native_index native text start (ascii_of_nat 47) with
+ | None => filter_part native original text start first skipped entries before next (native_length native text) false
+ | Some ending => filter_part native original text start first skipped entries before next ending true end
+| _ => current end.
+Definition untar native text := Archive_tar text (native_length native text) 0%uint63 None [] (fun entries => Archive_done entries).
+Definition files_of native text := Archive_tar text (native_length native text) 0%uint63 None []
+ (fun entries => Archive_filter entries [] (fun selected => Archive_done selected)).
+Definition main := (@step,untar,files_of,field,octal,next_block).
