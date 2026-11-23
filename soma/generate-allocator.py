@@ -2323,6 +2323,12 @@ MODULES = {
         "empty_lexical_scan_terminal", "empty_regex_skips_compilation", "empty_address_keeps_position",
         "empty_flags_finish", "empty_program_finishes", "empty_unclosed_block_fails",
         "global_flag_defers_completion",
+        "native_substitution_invokes_checked_step", "native_substitution_uses_original_start",
+        "native_replacement_composes_canonical_group", "native_flatten_body_before_resumption",
+        "native_flatten_target_starts_zero", "native_flatten_stores_before_resumption",
+        "native_flatten_finish_borrows_operations", "native_flatten_array_precedes_mapper",
+        "native_flatten_instruction_returns_provider_value", "native_flatten_open_borrows_target_reference",
+        "native_flatten_close_borrows_canonical_value",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_clone": ("kernel_clone", {
         "missing_high_zero_root_allows_cow", "high_without_translation_rejects_cow", "borrowed_pages_reject_cow",

@@ -57,16 +57,16 @@ let parse_with native ~ere script =
     in { a1; a2; neg; cmd; active = false; range_end = 0 }
   in
   let fail position message = raise (Sed_error (Printf.sprintf "-e expression #1, char %d: %s" (min (String.length script) (position + 1)) message)) in
-  let parsed = Sed_adapter.parse_with native ~ere script ~fail in
+  let parsed = Ocaml_sed_adapter_reference.parse_with native ~ere script ~fail in
   List.rev (List.rev_map instruction parsed)
-let parse = parse_with Sed_adapter.parser_intrinsics
+let parse = parse_with Ocaml_sed_adapter_reference.parser_intrinsics
 
 (* ---------- running ---------- *)
 
 (* the flattened program: blocks become jumps *)
 type op = I of instr | Open of instr * int ref (* index after the matching close *) | Close
 
-let flatten prog = Sed_adapter.flatten prog
+let flatten prog = Ocaml_sed_adapter_reference.flatten prog
   ~body:(fun ins -> match ins.cmd with Block body -> Some body | _ -> None)
   ~instruction:(fun ins -> I ins) ~opening:(fun ins target -> Open (ins, target)) ~closing:Close
 
@@ -81,8 +81,8 @@ let visual = Sed_policy.visual
 let apply_case mode s =
   Sed_policy.apply_case (match mode with `U -> Sed_policy.Case_upper | `L -> Sed_policy.Case_lower | `N -> Sed_policy.Case_normal) s
 
-let expand_repl repl g = Sed_adapter.expand_repl repl g
-let substitute re repl ~global ~nth ps = Sed_adapter.substitute re repl ~global ~nth ps
+let expand_repl repl g = Ocaml_sed_adapter_reference.expand_repl repl g
+let substitute re repl ~global ~nth ps = Ocaml_sed_adapter_reference.substitute re repl ~global ~nth ps
 
 type result = { output : string; status : int; writes : (string * string) list }
 
@@ -114,7 +114,7 @@ let execute_with ~regex_matches ~substitute prog ~quiet ~sep ~read_file ~filenam
   let last_re = ref None in
   let use_re = function Some r -> last_re := Some r; r | None -> (match !last_re with Some r -> r | None -> raise (Sed_error "no previous regular expression")) in
   let selected ins ps =
-    Sed_adapter.selected_with regex_matches ~a1:ins.a1 ~a2:ins.a2 ~neg:ins.neg
+    Ocaml_sed_adapter_reference.selected_with regex_matches ~a1:ins.a1 ~a2:ins.a2 ~neg:ins.neg
       ~line:!lineno ~last:(last_line ()) ~last_re
       ~state:{ Sed_policy.range_active = ins.active; range_end = ins.range_end }
       ~store:(fun state -> ins.active <- state.Sed_policy.range_active; ins.range_end <- state.range_end)
@@ -130,7 +130,7 @@ let execute_with ~regex_matches ~substitute prog ~quiet ~sep ~read_file ~filenam
   let read_next () = if !idx < total then (ps := lines.(!idx); incr idx; incr lineno; true) else false in
   let quit = ref false in
   let tflag = ref false in
-  let action = Sed_adapter.execute_action_with substitute ~ps ~hs ~tflag ~quit ~status
+  let action = Ocaml_sed_adapter_reference.execute_action_with substitute ~ps ~hs ~tflag ~quit ~status
     ~write_out ~write_raw:(Buffer.add_string out) ~wfile
     ~append:(fun file text -> append_q := (if file then `File text else `Text text) :: !append_q)
     ~flush:flush_appends ~last_line ~read_next ~use_re ~line_number:(fun () -> !lineno) ~filename in
@@ -153,9 +153,9 @@ let execute_with ~regex_matches ~substitute prog ~quiet ~sep ~read_file ~filenam
     | I ins ->
         if not (selected ins !ps) then run (pc + 1)
         else match action (Sed_policy.execute_command (command ins.cmd) quiet (Option.is_some ins.a2) ins.active ins.neg) with
-        | Sed_adapter.Outcome Sed_policy.Command_continue -> run (pc + 1)
-        | Sed_adapter.Outcome outcome -> outcome
-        | Sed_adapter.Jump label ->
+        | Ocaml_sed_adapter_reference.Outcome Sed_policy.Command_continue -> run (pc + 1)
+        | Ocaml_sed_adapter_reference.Outcome outcome -> outcome
+        | Ocaml_sed_adapter_reference.Jump label ->
             (match List.assoc_opt label labels with Some target -> run target
              | None -> raise (Sed_error ("can't find label for jump to `" ^ label ^ "'")))
   in
@@ -178,7 +178,7 @@ let execute_with ~regex_matches ~substitute prog ~quiet ~sep ~read_file ~filenam
   if !pending_nl then ();
   { output = Buffer.contents out; status = !status; writes = List.rev_map (fun f -> (f, Buffer.contents (Hashtbl.find writes f))) !worder }
 
-let execute = execute_with ~regex_matches:Regex.matches ~substitute:Sed_adapter.substitute
+let execute = execute_with ~regex_matches:Regex.matches ~substitute:Ocaml_sed_adapter_reference.substitute
 
 (* ---------- the command ---------- *)
 

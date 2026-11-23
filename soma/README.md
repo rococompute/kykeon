@@ -1046,11 +1046,29 @@ equivalence or correctness of native primitives.
 substitution iteration, address matching and mutable range transitions,
 command actions, cycle completion, byte visualization, input splitting,
 delimiter/replacement/text script scanners, complete script/address/flag parsing
-and block flattening. Thirty-one checked local properties include strict cursor
+and block flattening. Forty-two checked local properties include strict cursor
 advancement for continuing scanner/lexical steps, deferred flag completion,
 empty/default paths and effect ordering. Native regex/group access, buffers
 and references remain explicit runtime primitives. These contracts do
 not establish full sed correctness or regex/runtime correctness.
+
+The reachable substitution loop and public flatten executor also live in Source.
+Substitution invokes the existing checked step until its terminal pair; flattening
+owns the target references, stores, ordered operation array and exact native
+`Array.map` callback boundary. A fused native terminal scope releases consumed
+input list cells before later traversal callbacks. This requires Soma default
+`5eea239ad0`. The existing public Sed helpers delegate directly
+to these generated entries. An exact full old adapter is retained only for the
+frozen sed runtime oracle; its legacy selection/action/scanner/parser runners
+are no longer in the production adapter. The production `sed_adapter.ml` is
+reduced from 111 to 20 nonblank lines of existing regex/group/string/parser
+primitive defaults. Completing those defaults requires canonical native ABI
+bindings; no replacement primitive factory or handwritten wrapper was added.
+
+Focused native/bytecode tests retain canonical node/closing/reference aliases,
+callback fault prefixes and mutations, provider and consumed-program Weak
+lifetimes, and 25,000 nested blocks without a new execution bound. The existing
+complete sed differential suite remains independent.
 
 66,816 comparisons against the original OCaml check parse trees, flattened
 branch targets, results, ordered regex/

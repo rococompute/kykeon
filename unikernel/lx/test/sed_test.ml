@@ -1,5 +1,6 @@
 module N = Sed
 module O = Ocaml_sed_reference
+let generated_substitute native re parts ~global ~nth text = Sed_policy.substitute_with native re parts global nth text
 let checked = ref 0
 let fail message = failwith ("sed differential: " ^ message)
 let error_message = function
@@ -19,7 +20,7 @@ let check_sub re parts global nth text =
     Sed_policy.regex_exec = (fun pos re text -> log ("exec:" ^ string_of_int pos); Regex.exec ~pos re text);
     group_offset = (fun g -> log "offset:0"; Re.Group.offset g 0);
     group_text = (fun g k -> log ("group:" ^ string_of_int k); Sed_adapter.group_text g k)} in
-  let fresh = observe (fun () -> Sed_adapter.substitute_with native re (List.map convert_piece parts) ~global ~nth text) in
+  let fresh = observe (fun () -> generated_substitute native re (List.map convert_piece parts) ~global ~nth text) in
   if expected_trace <> !trace then fail "substitution ordered primitive trace";
   if old <> fresh then fail (Printf.sprintf "substitution text=%S nth=%d global=%b" text nth global)
 let rec old_state = function [] -> [] | i :: rest ->
@@ -93,7 +94,7 @@ let run_script ?(reuse=2) ?(ere=true) ?fault ?parser_fault script text quiet sep
         group_offset=(fun groups->log "offset:0";Re.Group.offset groups 0);
         group_text=(fun groups number->try log ("group:" ^ string_of_int number);Re.Group.get groups number with _->"")} in
       let regex_matches regex text = log "matches"; Regex.matches regex text in
-      let substitute = Sed_adapter.substitute_with native in
+      let substitute = generated_substitute native in
       let n = observe (fun () -> let r = N.execute_with ~regex_matches ~substitute fresh ~quiet ~sep ~read_file:(read reads_new) ~filename:"fixture" (N.split_input ~sep text) in r.N.output,r.status,r.writes) in
       incr checked;
       if !(O.primitive_trace) <> !trace then fail ("execution ordered regex/group trace " ^ script);
@@ -120,7 +121,7 @@ let check_faults () =
     Sed_policy.regex_exec=(fun pos re text->log("exec:"^string_of_int pos);Regex.exec ~pos re text);
     group_offset=(fun g->log "offset:0";Re.Group.offset g 0);
     group_text=(fun g k->try log("group:"^string_of_int k); Re.Group.get g k with _->"")} in
-  let fresh=observe(fun()->Sed_adapter.substitute_with native re (List.map convert_piece parts) ~global:true ~nth:1 "aa bb") in
+  let fresh=observe(fun()->generated_substitute native re (List.map convert_piece parts) ~global:true ~nth:1 "aa bb") in
   incr checked;
   if old<>fresh || expected_trace<> !trace then fail ("substitution fault prefix " ^ string_of_int fault)
  done;

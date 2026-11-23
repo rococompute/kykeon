@@ -2,6 +2,7 @@
     handles are runtime values; all iteration is exposed as unbounded steps. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -628,7 +629,40 @@ Definition program_step {R} (native : parser_intrinsics R) ere script state : pr
                     frame_output := program_output state |} :: program_frames state |}
                 else parse_script_command native ere script (match first with Some _ => true | None => false end) kind position
                   (fun command position => accept_instruction script state first second neg command position) end)))) end).
-Definition main := (@select_instruction, @substitution_step, @expand_replacement, substitution_start, apply_case,
+(** Native library execution of the reachable substitution and flatten loops.
+    Regex/group defaults remain canonical primitive providers. *)
+Definition expand_repl {G} (get : G -> PrimInt63.int -> string) parts groups :=
+ expand_replacement (get groups) parts.
+Definition substitute_executor_step {R G} (native : substitution_intrinsics R G) regex parts global nth text state
+ : Native.program (Native.progress substitution_state (string * bool)) :=
+ Native.Invoke (fun _ => substitution_step native regex parts global nth text state)
+   (fun result => match result with
+    | Substitute_more state => Native.Return (Native.Continue state)
+    | Substitute_done text replaced => Native.Return (Native.Finish (text,replaced)) end).
+Definition substitute_with {R G} (native : substitution_intrinsics R G) regex parts global nth text :=
+ Native.Export (Native.Loop (substitute_executor_step native regex parts global nth text) (substitution_start tt)).
+Definition flatten_executor_step {I} body (current : flatten_action I (Soma.Handles.reference PrimInt63.int))
+ : Native.program (Native.progress (flatten_action I (Soma.Handles.reference PrimInt63.int))
+     (list (flattened_operation I (Soma.Handles.reference PrimInt63.int)))) := match current with
+ | Flatten_done operations => Native.Return (Native.Finish operations)
+ | Flatten_more state => Native.Return (Native.Continue (flatten_step state))
+ | Flatten_inspect instruction next => Native.Invoke (fun _ => body instruction) (fun children => Native.Return (Native.Continue (next children)))
+ | Flatten_target next => Native.Bind (Native.New_reference 0%uint63) (fun target => Native.Return (Native.Continue (next target)))
+ | Flatten_set target position next => Native.Bind (Native.Write_reference target position) (fun _ => Native.Return (Native.Continue next)) end.
+Definition flatten_operation {I O} instruction opening (closing : O)
+ (operation : flattened_operation I (Soma.Handles.reference PrimInt63.int)) : Native.program O := match operation with
+ | Flat_instruction value => Native.Invoke (fun _ => instruction value) Native.Return
+ | Flat_open value target => Native.Invoke (fun _ => opening value target) Native.Return
+ | Flat_close => Native.Return closing end.
+Definition flatten_program {I O} body instruction opening (closing : O) (program : list I) :=
+ Native.loop_then (flatten_executor_step body) (flatten_step (flatten_start program)) (fun operations =>
+ Native.Bind (Native.Vector_of_list operations) (fun values =>
+ Native.Bind (Native.New_callback (fun _ operation => flatten_operation instruction opening closing operation))
+   (fun mapper => Native.Vector_map mapper values))).
+Definition flatten {I O} body instruction opening (closing : O) (program : list I) :=
+ Native.Export (flatten_program body instruction opening closing program).
+
+Definition main := (@substitute_with,@expand_repl,@flatten,@select_instruction, @substitution_step, @expand_replacement, substitution_start, apply_case,
   translation_index, visual, split_input, @execute_command, @cycle_outcome,
   delimiter_start, delimiter_step, replacement_start, replacement_parse_step, text_start, text_parse_step,
   @flatten_start, @flatten_step, @program_start, @program_step, @flags_step, lexical_step).

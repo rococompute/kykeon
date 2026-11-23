@@ -86,9 +86,9 @@ let parse = parse_with Sed_adapter.parser_intrinsics
 (* the flattened program: blocks become jumps *)
 type op = I of instr | Open of instr * int ref (* index after the matching close *) | Close
 
-let flatten prog = Sed_adapter.flatten prog
-  ~body:(fun ins -> match ins.cmd with Block body -> Some body | _ -> None)
-  ~instruction:(fun ins -> I ins) ~opening:(fun ins target -> Open (ins, target)) ~closing:Close
+let flatten prog = Sed_policy.flatten
+  (fun ins -> match ins.cmd with Block body -> Some body | _ -> None)
+  (fun ins -> I ins) (fun ins target -> Open (ins, target)) Close prog
 
 type input = { lines : string array; last_missing_nl : bool }
 
@@ -101,8 +101,8 @@ let visual = Sed_policy.visual
 let apply_case mode s =
   Sed_policy.apply_case (match mode with `U -> Sed_policy.Case_upper | `L -> Sed_policy.Case_lower | `N -> Sed_policy.Case_normal) s
 
-let expand_repl repl g = Sed_adapter.expand_repl repl g
-let substitute re repl ~global ~nth ps = Sed_adapter.substitute re repl ~global ~nth ps
+let expand_repl repl g = Sed_policy.expand_repl Sed_adapter.group_text repl g
+let substitute re repl ~global ~nth ps = Sed_policy.substitute_with Sed_adapter.intrinsics re repl global nth ps
 
 type result = { output : string; status : int; writes : (string * string) list }
 
@@ -114,10 +114,10 @@ let execute_runtime ~supplied ~(regex_matches:Regex.t->string->bool) ~substitute
     (execution_bindings substitute) regex_matches read_file (fun message -> raise (Sed_error message)) (Sed_runtime.begin_execution prog spec) in
   { output = result.Sed_runtime.result_output; status = result.Sed_runtime.result_status; writes = result.Sed_runtime.result_writes }
 let execute_with = execute_runtime ~supplied:true
-let execute = execute_runtime ~supplied:false ~regex_matches:Regex.matches ~substitute:Sed_adapter.substitute
+let execute = execute_runtime ~supplied:false ~regex_matches:Regex.matches ~substitute
 
 let spec = Sed_runtime_adapter.option_spec
 let run_with operations args = Sed_runtime.run_command_native Sed_runtime_adapter.intrinsics Sed_runtime_adapter.parser_intrinsics
-  (execution_bindings Sed_adapter.substitute) Regex.matches (fun message -> raise (Sed_error message))
+  (execution_bindings substitute) Regex.matches (fun message -> raise (Sed_error message))
   (function Sed_error message -> Some message | _ -> None) operations (Sed_runtime.begin_command args)
 let run ctx args = run_with (Sed_runtime_adapter.operations ctx) args

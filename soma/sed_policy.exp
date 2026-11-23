@@ -122,3 +122,48 @@ Theorem global_flag_defers_completion : forall R (native : parser_intrinsics R) 
     {| flags_position := S (flags_position state); flags_global := true; flags_nth := flags_nth state;
        flags_print := flags_print state; flags_icase := flags_icase state; flags_file := flags_file state |} next.
 Proof. intros R native script state next Peek. unfold flags_step. rewrite Peek. reflexivity. Qed.
+
+Theorem native_substitution_invokes_checked_step : forall R G (native : substitution_intrinsics R G) regex parts global nth text state,
+ substitute_executor_step native regex parts global nth text state =
+ Native.Invoke (fun _ => substitution_step native regex parts global nth text state)
+ (fun result => match result with Substitute_more state => Native.Return (Native.Continue state)
+ | Substitute_done text replaced => Native.Return (Native.Finish (text,replaced)) end).
+Proof. reflexivity. Qed.
+Theorem native_substitution_uses_original_start : forall R G (native : substitution_intrinsics R G) regex parts global nth text,
+ substitute_with native regex parts global nth text =
+ Native.Export (Native.Loop (substitute_executor_step native regex parts global nth text) (substitution_start tt)).
+Proof. reflexivity. Qed.
+Theorem native_replacement_composes_canonical_group : forall G (get : G -> PrimInt63.int -> string) parts groups,
+ expand_repl get parts groups = expand_replacement (get groups) parts.
+Proof. reflexivity. Qed.
+Theorem native_flatten_body_before_resumption : forall I body (instruction : I) next,
+ flatten_executor_step body (Flatten_inspect instruction next) =
+ Native.Invoke (fun _ => body instruction) (fun children => Native.Return (Native.Continue (next children))).
+Proof. reflexivity. Qed.
+Theorem native_flatten_target_starts_zero : forall I body next,
+ @flatten_executor_step I body (Flatten_target next) =
+ Native.Bind (Native.New_reference 0%uint63) (fun target => Native.Return (Native.Continue (next target))).
+Proof. reflexivity. Qed.
+Theorem native_flatten_stores_before_resumption : forall I body target position next,
+ @flatten_executor_step I body (Flatten_set target position next) =
+ Native.Bind (Native.Write_reference target position) (fun _ => Native.Return (Native.Continue next)).
+Proof. reflexivity. Qed.
+Theorem native_flatten_finish_borrows_operations : forall I body operations,
+ @flatten_executor_step I body (Flatten_done operations) = Native.Return (Native.Finish operations).
+Proof. reflexivity. Qed.
+Theorem native_flatten_array_precedes_mapper : forall I O body instruction opening (closing : O) (program : list I),
+ flatten_program body instruction opening closing program =
+ Native.Bind (Native.Loop (flatten_executor_step body) (flatten_step (flatten_start program))) (fun operations =>
+ Native.Bind (Native.Vector_of_list operations) (fun values =>
+ Native.Bind (Native.New_callback (fun _ operation => flatten_operation instruction opening closing operation))
+ (fun mapper => Native.Vector_map mapper values))).
+Proof. reflexivity. Qed.
+Theorem native_flatten_instruction_returns_provider_value : forall I O (instruction : I -> O) opening closing value,
+ flatten_operation instruction opening closing (Flat_instruction value) = Native.Invoke (fun _ => instruction value) Native.Return.
+Proof. reflexivity. Qed.
+Theorem native_flatten_open_borrows_target_reference : forall I O instruction (opening : I -> Soma.Handles.reference PrimInt63.int -> O) closing value target,
+ flatten_operation instruction opening closing (Flat_open value target) = Native.Invoke (fun _ => opening value target) Native.Return.
+Proof. reflexivity. Qed.
+Theorem native_flatten_close_borrows_canonical_value : forall I O instruction opening (closing : O),
+ @flatten_operation I O instruction opening closing Flat_close = Native.Return closing.
+Proof. reflexivity. Qed.
