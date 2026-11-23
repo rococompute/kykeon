@@ -50,11 +50,23 @@ alternate stacks, SIMD copies, malformed action bytes and partial faults.
 The native signal-return fixture and all seven agent boots pass. Signal syscall
 handler bodies and process-exit internals remain separate migration work.
 
+`kernel_socket.soma` owns sockaddr reading/writing (IPv4 and IPv4-mapped IPv6,
+including the loopback translation), option selection/packing, pointer checks
+and SO_ERROR clearing order. The shared primitive adapter retains exact-length
+memory reads and native integer parsing/decimal formatting as runtime boundaries.
+Six local properties cover null-address effect suppression, option errors and
+all 256 byte conversions; they do not prove full socket semantics. 53,004
+original-reference cases compare results, memory, ordered primitive requests,
+parse failures and injected faults. The guest test covers IPv4/IPv6 address
+roundtrips without sending packets, plus socket options. Internet transport
+and descriptor lifecycle remain separate kernel work.
+
 ## Remaining kernel scope
 
-1. Remaining scalar/ABI policies (including socket layouts)
+1. Remaining scalar/ABI policies
    and syscall handler bodies. Number selection, aliases, guarded cases,
-   compatibility returns and stat/statx/timespec/uname layouts are in Soma.
+   compatibility returns, stat/statx/timespec/uname and socket address/option
+   layouts are in Soma.
 2. Descriptor installation/lifetime, read/write and socket policies, epoll
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.

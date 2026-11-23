@@ -93,6 +93,10 @@ MODULES = {
         "removed_pending_has_no_selected_number", "sigchld_default_ignored",
         "sigkill_default_terminates", "binding_preserves_context_write",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_socket": ("kernel_socket", {
+        "null_address_has_no_read", "null_address_skips_parsing", "missing_option_has_no_effect",
+        "unknown_pair_option_has_no_effect", "known_pair_requires_length", "byte_conversion_roundtrip",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
@@ -103,7 +107,7 @@ DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "sh
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
                 "shell_expand": ["shell_words", "shell_scan", "shell_glob"],
-                "kernel_signal": ["kernel_policy"]}
+                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"]}
 
 
 def compiler():

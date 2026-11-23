@@ -81,6 +81,25 @@ finally:
     left.close()
     right.close()
 
+# UDP connect sets only the peer; these address roundtrips send no packets.
+for family, address in [(socket.AF_INET, "127.0.0.1"),
+                        (socket.AF_INET6, "::1"),
+                        (socket.AF_INET6, "::ffff:127.0.0.2")]:
+    with socket.socket(family, socket.SOCK_DGRAM) as endpoint:
+        endpoint.bind((address, 32123))
+        assert endpoint.getsockname()[1] == 32123
+        endpoint.connect((address, 23456))
+        peer = endpoint.getpeername()
+        assert peer[1] == 23456
+        expected = "127.0.0.1" if address == "::1" else address.removeprefix("::ffff:")
+        if family == socket.AF_INET6:
+            assert socket.inet_pton(family, peer[0]) == b"\x00"*10 + b"\xff\xff" + socket.inet_aton(expected)
+        else:
+            assert peer[0] == expected
+        assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) == socket.SOCK_DGRAM
+        assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0
+        assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF) == 65536
+
 for _ in range(8):
     with mmap.mmap(-1, 8192) as mapping:
         mapping[4094:4100] = b"mapped"
@@ -114,4 +133,4 @@ os.unlink(path)
 assert os.uname() == ("Linux", "mirage", "6.8.0-mirage", "#1 SMP PREEMPT kykeon", "aarch64")
 time.sleep(0.001)
 
-print("soma-kernel: ok (pipes, epoll edges, eventfd, waits, socketpairs, mappings, stat/statx, uname)", flush=True)
+print("soma-kernel: ok (pipes, epoll edges, eventfd, waits, socketpairs, IPv4/IPv6 addresses, socket options, mappings, stat/statx, uname)", flush=True)

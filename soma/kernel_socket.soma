@@ -1,0 +1,120 @@
+(** Socket address/option policies. Peek replies obey the guest-memory
+    primitive's exact-length-or-fault contract. All effects are requests. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import kernel_policy.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition byte_string values := string_of_list_ascii (map ascii_of_nat values).
+Definition byte_at text index := match String.get index text with Some c => c | None => ascii_of_nat 0 end.
+Definition ascii_word c := let '(Ascii a b c d e f g h) := c in
+  add (if a then 1%uint63 else zero) (add (if b then 2%uint63 else zero)
+    (add (if c then 4%uint63 else zero) (add (if d then 8%uint63 else zero)
+    (add (if e then 16%uint63 else zero) (add (if f then 32%uint63 else zero)
+    (add (if g then 64%uint63 else zero) (if h then 128%uint63 else zero))))))).
+Fixpoint byte_nat fuel value := match fuel with 0 => 0 | S fuel =>
+  (if eq (PrimInt63.land value one) zero then 0 else 1) +
+    2 * byte_nat fuel (PrimInt63.lsr value one) end.
+Definition word_byte value := ascii_of_nat (byte_nat 8 (PrimInt63.land value 255%uint63)).
+Definition packed32 value := [word_byte value; word_byte (PrimInt63.lsr value 8%uint63);
+  word_byte (PrimInt63.lsr value 16%uint63); word_byte (PrimInt63.lsr value 24%uint63)].
+Definition pack_options values := string_of_list_ascii (flat_map packed32 values).
+Definition quad format text offset :=
+  format (nat_of_ascii (byte_at text offset)) ++ "." ++
+  format (nat_of_ascii (byte_at text (offset+1))) ++ "." ++
+  format (nat_of_ascii (byte_at text (offset+2))) ++ "." ++
+  format (nat_of_ascii (byte_at text (offset+3))).
+Definition mapped_prefix := byte_string [0;0;0;0;0;0;0;0;0;0;255;255].
+Definition ipv6_loopback := byte_string [0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;1].
+Definition split_ip text :=
+  let '(part, parts) := fold_left (fun acc c => let '(part, parts) := acc in
+    if Nat.eqb (nat_of_ascii c) 46 then ([], string_of_list_ascii (reverse part) :: parts)
+    else (c :: part, parts)) (list_ascii_of_string text) ([], []) in
+  reverse (string_of_list_ascii (reverse part) :: parts).
+Inductive socket_action (A : Type) :=
+| Socket_done (value : A)
+| Socket_read32 (address : PrimInt63.int) (continue : PrimInt63.int -> socket_action A)
+| Socket_peek (address : PrimInt63.int) (size : nat) (continue : string -> socket_action A)
+| Socket_zero (address : PrimInt63.int) (size : nat) (continue : socket_action A)
+| Socket_store16 (address value : PrimInt63.int) (continue : socket_action A)
+| Socket_store32 (address value : PrimInt63.int) (continue : socket_action A)
+| Socket_poke (address : PrimInt63.int) (value : string) (continue : socket_action A)
+| Socket_parse (text : string) (continue : option PrimInt63.int -> socket_action A)
+| Socket_clear_error (continue : socket_action A)
+| Socket_invalid (message : string)
+| Socket_failure (message : string).
+Arguments Socket_done {A} value.
+Arguments Socket_read32 {A} address continue.
+Arguments Socket_peek {A} address size continue.
+Arguments Socket_zero {A} address size continue.
+Arguments Socket_store16 {A} address value continue.
+Arguments Socket_store32 {A} address value continue.
+Arguments Socket_poke {A} address value continue.
+Arguments Socket_parse {A} text continue.
+Arguments Socket_clear_error {A} continue.
+Arguments Socket_invalid {A} message.
+Arguments Socket_failure {A} message.
+Definition read_sockaddr format address :=
+  if eq address zero then Socket_done None else Socket_read32 address (fun family =>
+    let family := PrimInt63.land family 65535%uint63 in
+    Socket_peek (add address 2%uint63) 2 (fun bytes =>
+      let port := PrimInt63.lor (PrimInt63.lsl (ascii_word (byte_at bytes 0)) 8%uint63) (ascii_word (byte_at bytes 1)) in
+      if eq family 2%uint63 then Socket_peek (add address 4%uint63) 4
+        (fun bytes => Socket_done (Some (quad format bytes 0, port)))
+      else if eq family 10%uint63 then Socket_peek (add address 8%uint63) 16 (fun bytes =>
+        if String.eqb (String.substring 0 12 bytes) mapped_prefix then Socket_done (Some (quad format bytes 12, port))
+        else if String.eqb bytes ipv6_loopback then Socket_done (Some ("127.0.0.1", port)) else Socket_done None)
+      else Socket_done None)).
+Fixpoint encode_ip_parts values acc := match values with
+| [] => Some (string_of_list_ascii (reverse acc))
+| value :: rest => if le zero value && le value 255%uint63 then encode_ip_parts rest (word_byte value :: acc) else None end.
+Definition write_address domain address length_pointer port parts :=
+  if le zero port && le port 65535%uint63 then
+    let port_bytes := string_of_list_ascii [word_byte (PrimInt63.lsr port 8%uint63); word_byte port] in
+    match encode_ip_parts parts [] with None => Socket_invalid "Char.chr" | Some quad =>
+      let '(family, size, offset, bytes) := if eq domain 10%uint63 then (10%uint63, 28, 8%uint63, mapped_prefix ++ quad)
+        else (2%uint63, 16, 4%uint63, quad) in
+      Socket_zero address size (Socket_store16 address family
+        (Socket_poke (add address 2%uint63) port_bytes (Socket_poke (add address offset) bytes
+          (if eq length_pointer zero then Socket_done tt else
+            Socket_store32 length_pointer (if eq domain 10%uint63 then 28%uint63 else 16%uint63) (Socket_done tt))))) end
+  else Socket_invalid "Char.chr".
+Fixpoint parse_ip_parts domain address length_pointer port parts acc := match parts with
+| [] => write_address domain address length_pointer port (reverse acc)
+| part :: rest => Socket_parse part (fun found => match found with None => Socket_failure "int_of_string"
+    | Some value => parse_ip_parts domain address length_pointer port rest (value :: acc) end) end.
+Definition write_sockaddr domain address length_pointer ip port :=
+  if eq address zero then Socket_done tt else parse_ip_parts domain address length_pointer port (split_ip ip) [].
+Inductive socket_view := Socket_missing | Socket_pair (creator : PrimInt63.int)
+| Socket_internet (kind error : PrimInt63.int) | Socket_other.
+Definition pair_options creator level option :=
+  if eq level one then
+    if eq option 3%uint63 || eq option 39%uint63 then Some [one]
+    else if eq option 4%uint63 || eq option 30%uint63 || eq option 38%uint63 then Some [zero]
+    else if eq option 7%uint63 || eq option 8%uint63 then Some [65536%uint63]
+    else if eq option 17%uint63 then Some [creator;1000%uint63;1000%uint63] else None
+  else None.
+Definition get_option view level option data_pointer length_pointer := match view with
+| Socket_missing => Socket_done (sub zero 9%uint63)
+| Socket_pair creator => match pair_options creator level option with
+    | None => Socket_done (sub zero 92%uint63)
+    | Some values => if eq length_pointer zero then Socket_done (sub zero 14%uint63) else
+        let bytes := pack_options values in
+        Socket_read32 length_pointer (fun size =>
+          let available := if Nat.eqb (List.length values) 3 then 12%uint63 else 4%uint63 in
+          let size := word_min size available in
+          if lt zero size && eq data_pointer zero then Socket_done (sub zero 14%uint63) else
+          let finish := Socket_store32 length_pointer size (Socket_done zero) in
+          if lt zero size then Socket_poke data_pointer (String.substring 0 (byte_nat 8 size) bytes) finish else finish)
+    end
+| Socket_internet kind error =>
+    let value := if eq level one && eq option 4%uint63 then error
+      else if eq level one && eq option 3%uint63 then kind
+      else if eq level one && (eq option 7%uint63 || eq option 8%uint63) then 65536%uint63 else zero in
+    let finish := if eq length_pointer zero then Socket_done zero else Socket_store32 length_pointer 4%uint63 (Socket_done zero) in
+    let finish := if eq data_pointer zero then finish else Socket_store32 data_pointer value finish in
+    if eq level one && eq option 4%uint63 then Socket_clear_error finish else finish
+| Socket_other => if eq data_pointer zero then Socket_done zero else Socket_store32 data_pointer zero (Socket_done zero)
+end.
+Definition main := (read_sockaddr, write_sockaddr, get_option).

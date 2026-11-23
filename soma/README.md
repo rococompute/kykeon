@@ -102,6 +102,15 @@ syscall/process machinery is still part of the kernel migration.
 
 
 
+`kernel_socket.soma` owns socket address conversion and option selection,
+packing, pointer handling and error clearing as ordered requests. Six local
+properties and 53,004 original-reference comparisons cover nulls, byte
+conversions, malformed IPs, signed boundaries and partial faults using the
+production primitive adapter. Guest address/option checks use no network
+traffic. Native integer parsing, decimal formatting and guest-memory primitives
+remain trusted runtime boundaries; transport policy is still being migrated.
+The audited manifest is `build/soma-kernel_socket.json`.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

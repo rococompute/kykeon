@@ -1,0 +1,17 @@
+Theorem null_address_has_no_read : forall format,
+  read_sockaddr format zero = Socket_done None.
+Proof. reflexivity. Qed.
+Theorem null_address_skips_parsing : forall domain length_pointer ip port,
+  write_sockaddr domain zero length_pointer ip port = Socket_done tt.
+Proof. reflexivity. Qed.
+Theorem missing_option_has_no_effect : forall level option data_pointer length_pointer,
+  get_option Socket_missing level option data_pointer length_pointer = Socket_done (sub zero 9%uint63).
+Proof. reflexivity. Qed.
+Theorem unknown_pair_option_has_no_effect : forall creator data_pointer length_pointer,
+  get_option (Socket_pair creator) zero zero data_pointer length_pointer = Socket_done (sub zero 92%uint63).
+Proof. reflexivity. Qed.
+Theorem known_pair_requires_length : forall creator data_pointer,
+  get_option (Socket_pair creator) one 17%uint63 data_pointer zero = Socket_done (sub zero 14%uint63).
+Proof. reflexivity. Qed.
+Theorem byte_conversion_roundtrip : forall c, ascii_of_nat (byte_nat 8 (ascii_word c)) = c.
+Proof. intros [a b c d e f g h]. destruct a,b,c,d,e,f,g,h; reflexivity. Qed.

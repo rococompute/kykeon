@@ -20,6 +20,8 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Socket = Kernel_socket
+module Socket_memory = Kernel_socket_adapter.Make(Guest)
 module Signal = Kernel_signal
 module Signal_memory = Kernel_signal_adapter.Make(Guest)
 
@@ -1236,40 +1238,10 @@ let deliver_pending th =
   Signal_memory.perform (signal_effects th) (Signal.deliver_pending (signal_state th) th.pending)
 
 (* sockaddr_in / sockaddr_in6 (v4-mapped) <-> dotted quad *)
-let read_sockaddr a =
-  if a = 0 then None
-  else
-    let fam = Guest.get_u32 a land 0xffff in
-    let port = let b = Guest.peek (a + 2) 2 in (Char.code b.[0] lsl 8) lor Char.code b.[1] in
-    let quad s o = Printf.sprintf "%d.%d.%d.%d" (Char.code s.[o]) (Char.code s.[o + 1]) (Char.code s.[o + 2]) (Char.code s.[o + 3]) in
-    if fam = 2 then Some (quad (Guest.peek (a + 4) 4) 0, port)
-    else if fam = 10 then
-      let b = Guest.peek (a + 8) 16 in
-      if String.sub b 0 12 = "\000\000\000\000\000\000\000\000\000\000\255\255" then Some (quad b 12, port)
-      else if b = String.make 15 '\000' ^ "\001" then Some ("127.0.0.1", port)
-      else None
-    else None
+let read_sockaddr address = Socket_memory.perform (Socket.read_sockaddr string_of_int address)
 
-let write_sockaddr domain a lenp ip port =
-  if a <> 0 then begin
-    let parts = List.map int_of_string (String.split_on_char '.' ip) in
-    let pb = Printf.sprintf "%c%c" (Char.chr (port lsr 8)) (Char.chr (port land 255)) in
-    let q = String.concat "" (List.map (fun x -> String.make 1 (Char.chr x)) parts) in
-    if domain = 10 then begin
-      Guest.memset a 0 28;
-      Guest.set_u16 a 10;
-      Guest.poke (a + 2) pb;
-      Guest.poke (a + 8) ("\000\000\000\000\000\000\000\000\000\000\255\255" ^ q);
-      if lenp <> 0 then Guest.set_u32 lenp 28
-    end
-    else begin
-      Guest.memset a 0 16;
-      Guest.set_u16 a 2;
-      Guest.poke (a + 2) pb;
-      Guest.poke (a + 4) q;
-      if lenp <> 0 then Guest.set_u32 lenp 16
-    end
-  end
+let write_sockaddr domain address length_pointer ip port =
+  Socket_memory.perform (Socket.write_sockaddr domain address length_pointer ip port)
 
 (* ---------------- the system call table ---------------- *)
 
@@ -2073,37 +2045,13 @@ let syscall th nr : int Lwt.t =
           if (not local_name) && k.peer = None then ret (-107) else (write_sockaddr k.domain (a 1) (a 2) ip port; ret 0)
       | Some _ -> ret (-enotsock)
       | None -> ret (-ebadf))
-  | Dispatch.Sys_getsockopt -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Sockpair s; _ }; _ } ->
-          let values = match (a 1, a 2) with
-            | (1, 3) | (1, 39) -> Some [1] (* SOCK_STREAM / AF_UNIX *)
-            | (1, 4) | (1, 30) | (1, 38) -> Some [0] (* error, acceptconn, protocol *)
-            | (1, 7) | (1, 8) -> Some [65536]
-            (* Linux captures the creator's credentials when socketpair is
-               created. They survive descriptor inheritance across fork. *)
-            | (1, 17) -> Some [s.creator_pid; 1000; 1000] (* SO_PEERCRED *)
-            | _ -> None in
-          (match values with
-          | None -> ret (-enoprotoopt)
-          | Some _ when a 4 = 0 -> ret (-efault)
-          | Some values ->
-              let bytes = Bytes.create (4 * List.length values) in
-              List.iteri (fun i v -> Bytes.set_int32_le bytes (4 * i) (Int32.of_int v)) values;
-              let len = min (Guest.get_u32 (a 4)) (Bytes.length bytes) in
-              if len > 0 && a 3 = 0 then ret (-efault)
-              else begin
-                if len > 0 then Guest.poke (a 3) (Bytes.sub_string bytes 0 len);
-                Guest.set_u32 (a 4) len;
-                ret 0
-              end)
-      | Some { obj = { k = Sock k; _ }; _ } ->
-          let v = match (a 1, a 2) with (1, 4) -> let e = k.serr in k.serr <- 0; e | (1, 3) -> k.stype | (1, 7) | (1, 8) -> 65536 | _ -> 0 in
-          if a 3 <> 0 then Guest.set_u32 (a 3) v;
-          if a 4 <> 0 then Guest.set_u32 (a 4) 4;
-          ret 0
-      | Some _ -> if a 3 <> 0 then Guest.set_u32 (a 3) 0; ret 0
-      | None -> ret (-ebadf))
+  | Dispatch.Sys_getsockopt ->
+      let view, clear_error = match get_fd p (a 0) with
+        | Some { obj = { k = Sockpair s; _ }; _ } -> Socket.Socket_pair s.creator_pid, (fun () -> ())
+        | Some { obj = { k = Sock k; _ }; _ } -> Socket.Socket_internet (k.stype, k.serr), (fun () -> k.serr <- 0)
+        | Some _ -> Socket.Socket_other, (fun () -> ())
+        | None -> Socket.Socket_missing, (fun () -> ()) in
+      ret (Socket_memory.perform ~clear_error (Socket.get_option view (a 1) (a 2) (a 3) (a 4)))
   | Dispatch.Sys_sendto -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Sock k; _ } as o; _ } ->
