@@ -1,0 +1,69 @@
+(** Shared command path I/O policy. Only resolve and parent expressions have
+    VFS-error catches. Native effects and exact Lwt bind/map boundaries are
+    separate actions; terminal mapper continuations carry no context. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition noent := "No such file or directory".
+Definition isdir := "Is a directory".
+Definition strerror (render:PrimInt63.int->string) code :=
+ if PrimInt63.eqb code 2%uint63 then noent else
+ if PrimInt63.eqb code 13%uint63 then "Permission denied" else
+ if PrimInt63.eqb code 17%uint63 then "File exists" else
+ if PrimInt63.eqb code 20%uint63 then "Not a directory" else
+ if PrimInt63.eqb code 21%uint63 then isdir else
+ if PrimInt63.eqb code 22%uint63 then "Invalid argument" else
+ if PrimInt63.eqb code 39%uint63 then "Directory not empty" else
+ if PrimInt63.eqb code 40%uint63 then "Too many levels of symbolic links" else "error "++render code.
+Definition builtin_header := fold_right(fun byte text=>String(ascii_of_nat byte)text)""[127;69;76;70;2;1;1;0]++"kykeon builtin ".
+Definition builtin_end := " (implemented by the dummy shell)"++String(ascii_of_nat 10)"".
+Definition builtin_image name := builtin_header++name++builtin_end.
+Inductive kind := Character | Directory | Builtin(name:string) | Other.
+Inductive read_action N :=
+| Read_done(result:string+string)
+| Read_stdin(map:string->string+string)
+| Read_resolve(path:string)(next:PrimInt63.int+N->read_action N)
+| Read_kind(node:N)(next:kind->read_action N)
+| Read_string(node:N)(map:string->string+string).
+Arguments Read_done {N} _. Arguments Read_stdin {N} _. Arguments Read_resolve {N} _ _.
+Arguments Read_kind {N} _ _. Arguments Read_string {N} _ _.
+Definition read_ok text : string+string := inl text.
+Definition read_kind {N}node found:read_action N:=match found with
+| Character=>Read_done(inl "")|Directory=>Read_done(inr isdir)
+| Builtin name=>Read_done(inl(builtin_image name))|Other=>Read_string node read_ok end.
+Definition read_resolved {N}render(result:PrimInt63.int+N):read_action N:=match result with
+| inl code=>Read_done(inr(strerror render code))
+| inr node=>Read_kind node(read_kind node)end.
+Definition read_start {N}render path:read_action N:=if String.eqb path "-"then Read_stdin read_ok
+ else Read_resolve path(read_resolved render).
+Definition written (_:PrimInt63.int):unit+string:=inl tt.
+Inductive write_map N := Write_request(node:N)(position:PrimInt63.int)(text:string)(offset length:nat)(map:PrimInt63.int->unit+string).
+Arguments Write_request {N} _ _ _ _ _ _.
+Inductive preparation N := Ready | Truncate(node:N)(length:PrimInt63.int).
+Arguments Ready {N}. Arguments Truncate {N} _ _.
+Inductive write_action N :=
+| Write_done(result:unit+string)
+| Write_resolve(path:string)(next:option N->write_action N)
+| Write_kind(node:N)(next:kind->write_action N)
+| Write_size(node:N)(next:PrimInt63.int->write_action N)
+| Write_bind(before:preparation N)(next:unit->write_map N)
+| Write_parent(path:string)(next:option(N*string)->write_action N)
+| Write_new(text:string)(next:N->write_action N)
+| Write_add(parent:N)(name:string)(node:N)(next:unit->write_action N).
+Arguments Write_done {N} _. Arguments Write_resolve {N} _ _. Arguments Write_kind {N} _ _.
+Arguments Write_size {N} _ _. Arguments Write_bind {N} _ _. Arguments Write_parent {N} _ _.
+Arguments Write_new {N} _ _. Arguments Write_add {N} _ _ _ _.
+Definition write_after {N}node position text (_:unit):write_map N:=Write_request node position text 0(String.length text)written.
+Definition write_kind {N}(append:bool) node text found:write_action N:=match found with
+| Character=>Write_done(inl tt)|Directory=>Write_done(inr isdir)
+| _=>if append then Write_size node(fun position=>Write_bind Ready(write_after node position text))
+ else Write_bind(Truncate node 0%uint63)(write_after node 0%uint63 text)end.
+Definition write_parent {N}text(result:option(N*string)):write_action N:=match result with
+| None=>Write_done(inr noent)
+| Some(parent,name)=>Write_new text(fun node=>Write_add parent name node(fun _=>Write_done(inl tt)))end.
+Definition write_resolved {N}append path text(result:option N):write_action N:=match result with
+| None=>Write_parent path(write_parent text)
+| Some node=>Write_kind node(write_kind append node text)end.
+Definition write_start {N}append path text:write_action N:=Write_resolve path(write_resolved append path text).
+Definition main:=(@read_start,@read_resolved,@read_kind,read_ok,@write_start,@write_resolved,@write_parent,@write_kind,@write_after,written,strerror,builtin_image).

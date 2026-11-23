@@ -1,0 +1,43 @@
+Theorem stdin_read_skips_resolution : forall N render,
+ @read_start N render "-"=Read_stdin read_ok.
+Proof. reflexivity. Qed.
+Theorem read_other_path_resolves_first : forall N render path,
+ String.eqb path "-"=false -> @read_start N render path=Read_resolve path(read_resolved render).
+Proof. intros. unfold read_start. now rewrite H. Qed.
+Theorem read_error_formats_only_resolve_failure : forall N render code,
+ @read_resolved N render(inl code)=Read_done(inr(strerror render code)).
+Proof. reflexivity. Qed.
+Theorem read_character_is_empty : forall N(node:N), read_kind node Character=Read_done(inl "").
+Proof. reflexivity. Qed.
+Theorem read_directory_reports_error : forall N(node:N), read_kind node Directory=Read_done(inr isdir).
+Proof. reflexivity. Qed.
+Theorem read_builtin_uses_image : forall N(node:N)name, read_kind node(Builtin name)=Read_done(inl(builtin_image name)).
+Proof. reflexivity. Qed.
+Theorem ordinary_read_has_closed_mapper : forall N(node:N), read_kind node Other=Read_string node read_ok.
+Proof. reflexivity. Qed.
+Theorem writes_resolve_before_classification : forall N append path text,
+ @write_start N append path text=Write_resolve path(write_resolved append path text).
+Proof. reflexivity. Qed.
+Theorem failed_write_resolve_tries_parent : forall N append path text,
+ @write_resolved N append path text None=Write_parent path(write_parent text).
+Proof. reflexivity. Qed.
+Theorem failed_parent_is_noent : forall N text, @write_parent N text None=Write_done(inr noent).
+Proof. reflexivity. Qed.
+Theorem create_allocates_before_add : forall N text(parent:N)name,
+ write_parent text(Some(parent,name))=Write_new text(fun node=>Write_add parent name node(fun _=>Write_done(inl tt))).
+Proof. reflexivity. Qed.
+Theorem character_write_has_no_effect : forall N append(node:N)text,
+ write_kind append node text Character=Write_done(inl tt).
+Proof. reflexivity. Qed.
+Theorem truncate_precedes_bound_write : forall N(node:N)text,
+ write_kind false node text Other=Write_bind(Truncate node 0%uint63)(write_after node 0%uint63 text).
+Proof. reflexivity. Qed.
+Theorem append_reads_size_then_binds : forall N(node:N)text,
+ write_kind true node text Other=Write_size node(fun position=>Write_bind Ready(write_after node position text)).
+Proof. reflexivity. Qed.
+Theorem full_write_has_closed_mapper : forall N(node:N)position text,
+ write_after node position text tt=Write_request node position text 0(String.length text)written.
+Proof. reflexivity. Qed.
+Theorem builtin_image_keeps_binary_header : forall name,
+ builtin_image name=builtin_header++name++builtin_end.
+Proof. reflexivity. Qed.
