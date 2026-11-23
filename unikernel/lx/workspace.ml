@@ -39,27 +39,16 @@ type t={host:string;port:int;token:string;root:string;lock:Lwt_mutex.t}
 let create ~host ~port ~token ~root =
   if token="" || root="/" || root="" then failwith "workspace requires a capability and a non-root directory";
   {host;port;token;root=Vfs.normalize ~cwd:"/" root;lock=Lwt_mutex.create()}
-let exchange t fields =
-  if not (!Net.allowed t.host t.port) then Lwt.fail_with "workspace endpoint is outside egress policy" else
-  let stack=match !Net.stack with Some s->s|None->failwith "no network stack" in
-  stack.connect t.host t.port >>= function
-  | Error e->Lwt.fail_with e
-  | Ok flow -> Lwt.finalize(fun () ->
-      let request=encode fields in let h=Buffer.create 4 in put_int h (String.length request);
-      flow.write (Buffer.contents h^request) >>= function
-      | Error e->Lwt.fail_with e
-      | Ok () ->
-        let pending=ref "" in
-        let rec exactly n =
-          if String.length !pending>=n then (let x=String.sub !pending 0 n in pending:=String.sub !pending n (String.length !pending-n);Lwt.return x)
-          else flow.read() >>= function
-            | `Data s when String.length !pending+String.length s<=limit+4 -> pending:= !pending^s;exactly n
-            | _ -> Lwt.fail_with "workspace transport ended or exceeded limit" in
-        exactly 4 >>= fun h -> let n=ref 0 in String.iter(fun c->n:=(!n lsl 8) lor Char.code c) h;
-        if !n<0 || !n>limit then Lwt.fail_with "workspace frame exceeds limit" else
-        exactly !n >|= fun s -> match decode s with
-        | "ok"::result->result | "error"::why::_->failwith ("workspace backend: "^why)
-        | _->failwith "invalid workspace response") flow.close
+let exchange_operations () = {
+  Workspace_exchange_adapter.port=(fun workspace -> workspace.port);host=(fun workspace -> workspace.host);
+  allowed=(fun host port -> !Net.allowed host port);stack=(fun () -> !Net.stack);
+  connect=(fun stack host port -> stack.Net.connect host port);cleanup=(fun flow -> flow.Net.close);
+  encode;create=Buffer.create;length=String.length;put=put_int;contents=Buffer.contents;
+  write=(fun flow text -> flow.Net.write text);read=(fun flow -> flow.Net.read ());
+  substring=String.sub;get=String.get;byte_value=Char.code;decode;
+}
+let exchange workspace fields = Workspace_exchange_adapter.run (exchange_operations ()) workspace fields
+
 let call t fields = Lwt.pick [exchange t fields;
   (Mirage_sleep.ns 150_000_000_000L >>= fun () -> Lwt.fail_with "workspace backend timeout")]
 let fetch t = call t ["fetch";t.token] >|= function [bytes]->apply t.root bytes|_->failwith "invalid workspace fetch"

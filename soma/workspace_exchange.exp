@@ -1,0 +1,61 @@
+Theorem historical_frame_bound : frame_limit=67108864%uint63.
+Proof. reflexivity. Qed.
+Theorem historical_pending_bound : pending_limit=67108868%uint63.
+Proof. reflexivity. Qed.
+Theorem empty_frame_size_is_allowed : frame_selection zero=Frame_read zero.
+Proof. reflexivity. Qed.
+Theorem exact_frame_bound_is_allowed : frame_selection frame_limit=Frame_read frame_limit.
+Proof. reflexivity. Qed.
+Theorem excessive_frame_size_is_rejected : frame_selection 67108865%uint63=Frame_failed "workspace frame exceeds limit".
+Proof. reflexivity. Qed.
+Theorem negative_frame_size_is_rejected : frame_selection(PrimInt63.sub zero one)=Frame_failed "workspace frame exceeds limit".
+Proof. reflexivity. Qed.
+Theorem success_response_keeps_original_tail : forall fields, response_fields("ok"::fields)=Response_return fields.
+Proof. reflexivity. Qed.
+Theorem backend_error_keeps_first_reason : forall why rest,
+ response_fields("error"::why::rest)=Response_failed("workspace backend: "++why).
+Proof. reflexivity. Qed.
+Theorem backend_error_requires_reason : response_fields["error"]=Response_failed "invalid workspace response".
+Proof. reflexivity. Qed.
+Theorem response_is_decoded_before_classification : forall text,
+ response_start text=Response_decode text response_fields.
+Proof. reflexivity. Qed.
+Theorem ended_transport_uses_original_error : forall F flow wanted,
+ @read_reply F flow wanted Read_ended=Exact_failed "workspace transport ended or exceeded limit".
+Proof. reflexivity. Qed.
+Theorem chunk_length_precedes_pending_length : forall F flow wanted chunk,
+ @read_reply F flow wanted(Read_chunk chunk)=Exact_length chunk(fun size=>Exact_pending(fun pending=>Exact_length pending(fun before=>
+ if PrimInt63.ltsb pending_limit(PrimInt63.add before size)then Exact_failed "workspace transport ended or exceeded limit"
+ else Exact_pending(fun current=>Exact_set(current++chunk)(fun _=>Exact_again flow wanted))))).
+Proof. reflexivity. Qed.
+Theorem exact_read_checks_pending_first : forall F flow wanted,
+ exists next, @exact_start F flow wanted=Exact_pending next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem successful_write_allocates_receive_state_next : forall B, @written B None=Body_receive.
+Proof. reflexivity. Qed.
+Theorem failed_write_keeps_error_string : forall B error, @written B(Some error)=Body_failed error.
+Proof. reflexivity. Qed.
+Theorem request_encodes_before_header_allocation : forall B fields,
+ @body_start B fields=Body_encode fields(fun request=>Body_buffer four(fun header=>Body_length request(fun size=>
+ Body_put header size(fun _=>Body_contents header(fun header=>Body_write(header++request)written))))).
+Proof. reflexivity. Qed.
+Theorem connected_flow_enters_finalizer_before_body : forall W S F B fields flow,
+ @connected W S F B fields(inl flow)=Exchange_finalize flow(body_start fields).
+Proof. reflexivity. Qed.
+Theorem connection_error_creates_failed_promise : forall W S F B fields error,
+ @connected W S F B fields(inr error)=Exchange_failed error.
+Proof. reflexivity. Qed.
+Theorem denied_endpoint_never_reads_stack : forall W S F B workspace fields,
+ @permitted W S F B workspace fields false=Exchange_failed "workspace endpoint is outside egress policy".
+Proof. reflexivity. Qed.
+Theorem missing_stack_raises_synchronously : forall W S F B workspace fields,
+ @selected_stack W S F B workspace fields None=Exchange_raise "no network stack".
+Proof. reflexivity. Qed.
+Theorem permitted_stack_rereads_workspace_fields : forall W S F B workspace fields stack,
+ @selected_stack W S F B workspace fields(Some stack)=Exchange_port workspace(fun port=>
+ Exchange_host workspace(fun host=>Exchange_connect stack host port(connected fields))).
+Proof. reflexivity. Qed.
+Theorem port_is_read_before_host_and_egress : forall W S F B workspace fields,
+ @exchange_start W S F B workspace fields=Exchange_port workspace(fun port=>Exchange_host workspace(fun host=>
+ Exchange_allowed host port(permitted workspace fields))).
+Proof. reflexivity. Qed.

@@ -1,0 +1,86 @@
+(** Workspace endpoint, framing, exact-read and response policy. Native
+    bind/finalize scopes and callback identities stay in the adapter. The
+    pending-byte guard is historical; empty reads have no new poll budget. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63. Definition four:=4%uint63.
+Definition frame_limit:=67108864%uint63. Definition pending_limit:=67108868%uint63.
+Record words:=Words{get:string->PrimInt63.int->ascii;byte_value:ascii->PrimInt63.int}.
+Definition shift value byte:=PrimInt63.lor(PrimInt63.lsl value 8%uint63)byte.
+Definition header_word native text:=
+ let first:=byte_value native(get native text zero)in
+ let second:=byte_value native(get native text one)in
+ let third:=byte_value native(get native text 2%uint63)in
+ let fourth:=byte_value native(get native text 3%uint63)in
+ shift(shift(shift(shift zero first)second)third)fourth.
+Inductive frame:=Frame_failed(message:string)|Frame_read(size:PrimInt63.int).
+Definition frame_selection size:=if PrimInt63.ltsb size zero || PrimInt63.ltsb frame_limit size
+ then Frame_failed "workspace frame exceeds limit"else Frame_read size.
+Inductive reply:=Read_chunk(text:string)|Read_ended.
+Inductive exact F:=Exact_pending(next:string->exact F)
+ |Exact_length(text:string)(next:PrimInt63.int->exact F)
+ |Exact_substring(text:string)(offset size:PrimInt63.int)(next:string->exact F)
+ |Exact_set(text:string)(next:unit->exact F)
+ |Exact_read(flow:F)(next:reply->exact F)
+ |Exact_again(flow:F)(wanted:PrimInt63.int)
+ |Exact_return(text:string)|Exact_failed(message:string).
+Arguments Exact_pending {F} _. Arguments Exact_length {F} _ _.
+Arguments Exact_substring {F} _ _ _ _. Arguments Exact_set {F} _ _.
+Arguments Exact_read {F} _ _. Arguments Exact_again {F} _ _.
+Arguments Exact_return {F} _. Arguments Exact_failed {F} _.
+Definition read_reply {F:Type}(flow:F)wanted reply:exact F:=match reply with
+ |Read_ended=>Exact_failed "workspace transport ended or exceeded limit"
+ |Read_chunk chunk=>Exact_length chunk(fun size=>Exact_pending(fun pending=>Exact_length pending(fun before=>
+  if PrimInt63.ltsb pending_limit(PrimInt63.add before size)then Exact_failed "workspace transport ended or exceeded limit"
+  else Exact_pending(fun current=>Exact_set(current++chunk)(fun _=>Exact_again flow wanted)))))end.
+Definition exact_start {F:Type}(flow:F)wanted:exact F:=Exact_pending(fun pending=>Exact_length pending(fun size=>
+ if negb(PrimInt63.ltsb size wanted)then Exact_pending(fun current=>Exact_substring current zero wanted(fun value=>
+ Exact_pending(fun current=>Exact_length current(fun size=>Exact_pending(fun current=>
+ Exact_substring current wanted(PrimInt63.sub size wanted)(fun rest=>Exact_set rest(fun _=>Exact_return value)))))))
+ else Exact_read flow(read_reply flow wanted))).
+Inductive response:=Response_decode(text:string)(next:list string->response)
+ |Response_return(fields:list string)|Response_failed(message:string).
+Definition response_fields fields:=match fields with
+ |status::rest=>if String.eqb status "ok"then Response_return rest
+  else if String.eqb status "error"then match rest with why::_=>Response_failed("workspace backend: "++why)
+   |_=>Response_failed "invalid workspace response"end
+  else Response_failed "invalid workspace response"
+ |_=>Response_failed "invalid workspace response"end.
+Definition response_start text:=Response_decode text response_fields.
+Inductive body B:=Body_encode(fields:list string)(next:string->body B)
+ |Body_buffer(capacity:PrimInt63.int)(next:B->body B)
+ |Body_length(text:string)(next:PrimInt63.int->body B)
+ |Body_put(buffer:B)(value:PrimInt63.int)(next:unit->body B)
+ |Body_contents(buffer:B)(next:string->body B)
+ |Body_write(text:string)(next:option string->body B)
+ |Body_receive|Body_failed(message:string).
+Arguments Body_encode {B} _ _. Arguments Body_buffer {B} _ _. Arguments Body_length {B} _ _.
+Arguments Body_put {B} _ _ _. Arguments Body_contents {B} _ _. Arguments Body_write {B} _ _.
+Arguments Body_receive {B}. Arguments Body_failed {B} _.
+Definition written {B:Type}error:body B:=match error with None=>Body_receive|Some error=>Body_failed error end.
+Definition body_start {B:Type}fields:body B:=Body_encode fields(fun request=>Body_buffer four(fun header=>
+ Body_length request(fun size=>Body_put header size(fun _=>Body_contents header(fun header=>Body_write(header++request)written))))).
+Inductive exchange W S F B:=Exchange_port(workspace:W)(next:PrimInt63.int->exchange W S F B)
+ |Exchange_host(workspace:W)(next:string->exchange W S F B)
+ |Exchange_allowed(host:string)(port:PrimInt63.int)(next:bool->exchange W S F B)
+ |Exchange_stack(next:option S->exchange W S F B)
+ |Exchange_connect(stack:S)(host:string)(port:PrimInt63.int)(next:F+string->exchange W S F B)
+ |Exchange_finalize(flow:F)(program:body B)
+ |Exchange_failed(message:string)|Exchange_raise(message:string).
+Arguments Exchange_port {W S F B} _ _. Arguments Exchange_host {W S F B} _ _.
+Arguments Exchange_allowed {W S F B} _ _ _. Arguments Exchange_stack {W S F B} _.
+Arguments Exchange_connect {W S F B} _ _ _ _. Arguments Exchange_finalize {W S F B} _ _.
+Arguments Exchange_failed {W S F B} _. Arguments Exchange_raise {W S F B} _.
+Definition connected {W S F B:Type}fields(reply:F+string):exchange W S F B:=match reply with
+ |inl flow=>Exchange_finalize flow(body_start fields)|inr error=>Exchange_failed error end.
+Definition selected_stack {W S F B:Type}(workspace:W)fields(stack:option S):exchange W S F B:=match stack with
+ |None=>Exchange_raise "no network stack"
+ |Some stack=>Exchange_port workspace(fun port=>Exchange_host workspace(fun host=>Exchange_connect stack host port(connected fields)))end.
+Definition permitted {W S F B:Type}(workspace:W)fields(allowed:bool):exchange W S F B:=if allowed
+ then Exchange_stack(selected_stack workspace fields)else Exchange_failed "workspace endpoint is outside egress policy".
+Definition exchange_start {W S F B:Type}(workspace:W)fields:exchange W S F B:=
+ Exchange_port workspace(fun port=>Exchange_host workspace(fun host=>Exchange_allowed host port(permitted workspace fields))).
+Definition main:=(@exchange_start,@body_start,@written,@exact_start,@read_reply,response_start,response_fields,
+ frame_selection,header_word,@connected,@permitted,@selected_stack,frame_limit,pending_limit,four).
