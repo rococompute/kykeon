@@ -230,3 +230,37 @@ let ()=List.iter(fun(category,args)->
  if old<>fresh then failwith(Printf.sprintf"raw public output/peer retention mismatch old=%s new=%s"(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])));
  Printf.printf"mutation raw output lifetime: pending-record=%b pending-peer=%b cancelled-record=%b cancelled-peer=%b\n%!"(fst(fst fresh))(snd(fst fresh))(fst(snd fresh))(snd(snd fresh))
  )[Shell.Command.Builtin_mkdir,["file"];Shell.Command.Builtin_mkdir,["file";"next"];Shell.Command.Builtin_rm,["missing"];Shell.Command.Builtin_rm,["missing";"next"];Shell.Command.Builtin_touch,["missing/new"];Shell.Command.Builtin_touch,["missing/new";"next"]]
+
+let raw_mutable_diagnostic engine=
+ Vfs.now:=(fun()->0.);Vfs.next_ino:=Vfs.root.Vfs.ino;Vfs.root.Vfs.kind<-Vfs.Dir(Hashtbl.create 4);
+ let io=Shell.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+ let path=Bytes.to_string(Bytes.of_string"missing")and name=Bytes.to_string(Bytes.of_string"rm")in
+ let messages=Buffer.create 64 in
+ let out={Shell.o=(fun _->assert false);e=(fun text->Buffer.add_string messages text;Lwt.return_unit)}in
+ Shell_mutation_native_probe.parent_hook:=(fun actual->
+  if actual!=path then failwith"rm copied path before parent";
+  Bytes.set(Bytes.unsafe_of_string path)0 'X';Bytes.set(Bytes.unsafe_of_string name)0 'z';raise(Vfs.Err 2));
+ let result=try Lwt_main.run(engine io out Shell.Command.Builtin_rm name [path])with error->Shell_mutation_native_probe.parent_hook:=(fun _->());raise error in
+ Shell_mutation_native_probe.parent_hook:=(fun _->());result,Buffer.contents messages
+
+let successful_large_remove engine path=
+ let table=Hashtbl.create 1 in let node=ref 0 in
+ let effects={A.lookup=(fun _->None);parent=(fun _->node,"child");absolute=(fun s->s);mkdir_p=(fun _->node);
+  is_vfs_error=(function Vfs.Err _->true|_->false);entries=(fun _->table);member=(fun _ _->true);find=(fun _ _->node);
+  kind=(fun _->P.Other);length=Hashtbl.length;remove=(fun _ _->());create_table=(fun _->table);make_node=(fun _ _->node);
+  now=(fun()->0);mtime=(fun _ _->());add=(fun _ _ _->());write=(fun _ _->assert false);report=(fun _->failwith"successful rm constructed a diagnostic")}in
+ let args=["--";path]in Gc.full_major();let before=Gc.allocated_bytes()in
+ let p=engine effects P.Remove "rm" args in let allocated=Gc.allocated_bytes()-.before in
+ if Lwt.state p<>Lwt.Return 0 then failwith"large successful rm did not finish";allocated
+let ()=List.iter(fun size->let path=String.make size 'x'in
+ let old=successful_large_remove O.run path in let fresh=successful_large_remove A.run path in
+ if fresh>old+.65536. then failwith(Printf.sprintf"successful rm eagerly copies diagnostic path size=%d old=%.0f source=%.0f"size old fresh);
+ Printf.printf"mutation successful rm allocation: size=%d old=%.0f source=%.0f\n%!"size old fresh
+ )[16*1024*1024;64*1024*1024]
+
+let ()=
+ let old=raw_mutable_diagnostic Ocaml_shell_mutation_native_reference.run in
+ let fresh=raw_mutable_diagnostic Shell_mutation_bindings.run in
+ if old<>fresh then failwith(Printf.sprintf"raw rm mutable diagnostic mismatch old=%s new=%s"(snd old)(snd fresh));
+ if old<>(1,"zm: cannot remove 'Xissing': No such file or directory\n")then failwith"mutable diagnostic witness ineffective";
+ Printf.printf"mutation raw mutable name/path diagnostic matches live original\n%!"

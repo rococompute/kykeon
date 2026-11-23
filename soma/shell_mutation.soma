@@ -69,10 +69,10 @@ Definition remove_kind{N H M}name flags path directory child status view:action 
   else remove
  |Other=>if String.eqb name "rmdir" then Report("rmdir: failed to remove '"++path++"': Not a directory"++bytes[10])one else remove end.
 Definition rm_step{N H M}name flags path status:action N H M:=
- let absent:=if has flags "f"%char then Done status else Report(absent_error name path)one in
- Parent path(fun parent=>match parent with None=>absent|Some(directory,child)=>
+ let absent (_:unit):=if has flags "f"%char then Done status else Report(absent_error name path)one in
+ Parent path(fun parent=>match parent with None=>absent tt|Some(directory,child)=>
  Entries directory(fun table=>Member table child(fun present=>if present then
- Entries directory(fun table=>Find table child(fun node=>Kind node(fun view=>remove_kind name flags path directory child status view)))else absent))end).
+ Entries directory(fun table=>Find table child(fun node=>Kind node(fun view=>remove_kind name flags path directory child status view)))else absent tt))end).
 Definition touch_step{N H M}flags path status:action N H M:=Lookup path(fun found=>match found with
  |Some node=>Now(fun now=>Mtime node now(Done status))
  |None=>if has flags "c"%char then Done status else Parent path(fun parent=>match parent with

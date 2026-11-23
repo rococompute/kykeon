@@ -1,6 +1,7 @@
 (* Exact a688eac command branches, in their original native runtime. *)
 open Shell
 open Lwt.Infix
+module Vfs=Shell_mutation_native_probe.Vfs
 let run io out mutation name args=
  let fail message=out.e message >|= fun ()->1 in
  match mutation with
