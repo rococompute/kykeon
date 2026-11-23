@@ -1360,14 +1360,60 @@ Source action stepping has higher transient allocation and CPU cost; measured
 16.78/67.11 MB originally, with similar peak RSS. This is not a cost-equivalence
 or termination proof.
 
-`shell_runtime.soma` owns external-command and prompt-input sequencing
-(7 contracts, 2,228 comparisons plus four public native/bytecode lifetime
-cases). It preserves initial versus later piped reads, spawn argument order,
-action fallback, stdout then stderr, the raw settled input promise, and the
-shared boxed 200 ms timer literal. Native hooks/Lwt remain boundaries; a
-million arguments with an 8 MiB first word add fixed overhead without copying.
-The remaining scope restoration and top-level runner are separate work in
-progress.
+`shell_runtime.soma` owns external-command/prompt-input sequencing, scoped
+restoration, exit/trap handling and the top-level runner (19 contracts, 3,965
+comparisons plus public lifetime checks). It preserves initial versus later
+piped reads, spawn argument order, action fallback, stdout then stderr, the
+raw settled input promise and shared boxed 200 ms timer. A Shell-local mapper
+preserves the empty timeout payload's native versus bytecode sharing with
+`closed_channel`; 27 additional provider/promise/context/cancellation cases
+and sensitive Weak probes cover this boundary. Native hooks/Lwt remain
+boundaries; large argument and input-chunk cases do not add a new bound.
+
+`shell_utilities.soma` owns echo/printf/basename/dirname command decisions
+(30 contracts, 49,780 native/bytecode comparisons), including per-item pruning,
+borrowed arguments, mutable aliases and pending-output lifetimes. Native list
+collectors and string primitives remain boundaries. Slash-heavy 64 MiB paths
+take about four times the original CPU time with fixed extra allocation.
+`shell_git.soma` owns git-to-jj guidance selection and messages (10 contracts,
+104,071 helper comparisons plus 371 actual command cases), without an adapter
+or trusted proof assumptions.
+
+`shell_heredoc.soma` owns unquoted heredoc framing, escape and cursor decisions
+(12 contracts, 15,472 native/bytecode comparisons). Native scanning and buffers
+remain boundaries. Raw provider/buffer lifetimes and actual script execution
+are covered. A 64 MiB input uses about 1.75 GB transient allocation versus
+134 MB originally, with similar peak RSS; finite nonprogress prefixes are
+not eventual termination or cost-equivalence proofs.
+
+`shell_permissions.soma` owns the nine permission-bit rendering decisions
+(6 contracts, 14,103 native/bytecode comparisons). `shell_channel.soma` owns
+eager default construction, association selection and read/write invocation
+(11 contracts, 1,522 comparisons). The original writer-before-reader order,
+live channel table, borrowed records and raw promise identities are preserved.
+
+`shell_lookup.soma` owns type/which filtering, lookup and reporting policy
+(19 contracts, 24,289 native/bytecode observations). Canonical terse replies
+retain repeated-call identity and unsafe mutation; dynamic replies remain
+fresh. `shell_path_io.soma` owns public path read/write and tee staging
+(26 contracts, 55,318 comparisons), including narrowly scoped VFS catches,
+post-input tee filtering and pending capabilities. Shell-local literal sites
+retain backend-specific null/character/directory result sharing and aliases
+with other public helpers. Native `List.filter` keeps the original tee list
+spine allocation; strict driver sentinels cannot be accepted as program errors.
+
+`shell_clock.soma` owns compatibility, sleep, timeout-option and time-command
+policy (28 contracts, 2,231 cases plus all 65,536 two-byte timeout candidates
+in each backend). Native floats, rendering and promise operations preserve
+NaNs, signed zero, boxed scalars, exact catch scopes and delayed callback
+lifetimes. Timeout retains its existing behavior of delegating the command
+without enforcing the duration.
+
+`kernel_envelope.soma` owns path-argument staging, getsockopt setup and
+unknown-syscall warning policy (18 contracts, 13,074 actual-bridge observations).
+Typed socket/filesystem views remain canonical. The argument phase drops
+consumed process/fd lookup captures, and separate static no-op roles preserve
+the original native/bytecode callback identity relations.
 
 ## Native machine boundary fixture
 

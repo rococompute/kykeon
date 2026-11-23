@@ -141,6 +141,31 @@ cat <<'EOF' > /tmp/literal
 literal ${value} )
 EOF
 test "$(cat /tmp/literal)" = 'literal ${value} )'
+heredoc_value=expanded
+cat <<EOF > /tmp/soma-unquoted-heredoc
+$heredoc_value \$heredoc_value
+EOF
+test "$(cat /tmp/soma-unquoted-heredoc)" = 'expanded $heredoc_value'
+test "$(basename -s .txt /tmp/example.txt)" = example
+test "$(dirname /tmp/example.txt)" = /tmp
+test "$(type -t printf)" = builtin
+soma_lookup_function() { :; }
+test "$(type -t soma_lookup_function)" = function
+test -e "$(which sh)"
+test "$(printf first | tee /tmp/soma-tee)" = first
+printf second | tee -a /tmp/soma-tee > /tmp/soma-tee-output
+test "$(cat /tmp/soma-tee)" = firstsecond
+test "$(cat /tmp/soma-tee-output)" = second
+test "$(uname -s)" = Linux
+test "$(uname -m)" = aarch64
+test "$(whoami)" = agent
+test "$(hostname)" = mirage
+test "$(nproc)" = 1
+test "$(id -un)" = agent
+test "$(timeout -s TERM 1 printf timed)" = timed
+test "$(command time -p printf measured 2>/tmp/soma-time)" = measured
+grep -q real /tmp/soma-time
+sleep 0
 mkdir -p /tmp/globs/sub
 touch /tmp/globs/one.ml /tmp/globs/two.txt /tmp/globs/sub/deep.ml
 test "$(printf '%s' /tmp/globs/*.ml)" = /tmp/globs/one.ml
