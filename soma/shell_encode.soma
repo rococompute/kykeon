@@ -1,0 +1,61 @@
+(** Pure encoding of one expansion operand. This shares the lexer's marker
+    format but does not split words, emit tokens or collect heredocs. *)
+Import shell_words.
+Import shell_scan.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+
+Definition marker_text kind payload := bytes [1] ++ singleton kind ++ payload ++ bytes [2].
+Definition emission_text emission := match emission with
+| Dollar_literal text => text
+| Dollar_marker kind payload => marker_text kind payload end.
+Definition finish_output (acc : list string) := String.concat "" (reverse acc).
+Definition quoted_escape c := existsb (fun code => byte_is code c) [34; 92; 36; 96].
+Definition backtick_result (quoted : bool) src pos :=
+  let ending := match find_byte (S (String.length src)) src (S pos) 96 with
+    Some ending => ending | None => String.length src end in
+  marker_result quoted 99 (String.substring (S pos) (ending - S pos) src) (S ending).
+
+Fixpoint encode_go fuel src pos (quoted : bool) acc :=
+  match fuel with 0 => None | S fuel =>
+    if pos <? String.length src then
+      let c := ascii_of_nat (byte_at src pos) in
+      let next := ascii_of_nat (byte_at src (S pos)) in
+      if quoted then
+        if byte_is 34 c then encode_go fuel src (S pos) false acc
+        else if byte_is 92 c && (S pos <? String.length src) && quoted_escape next then
+          encode_go fuel src (pos + 2) true (singleton next :: acc)
+        else if byte_is 36 c then
+          let result := scan_dollar true src pos in
+          encode_go fuel src (dollar_next result) true (emission_text (dollar_output result) :: acc)
+        else if byte_is 96 c then
+          let result := backtick_result true src pos in
+          encode_go fuel src (dollar_next result) true (emission_text (dollar_output result) :: acc)
+        else encode_go fuel src (S pos) true (singleton c :: acc)
+      else
+        if byte_is 39 c then
+          match find_byte (S (String.length src)) src (S pos) 39 with
+          | Some ending => encode_go fuel src (S ending) false
+              (String.substring (S pos) (ending - S pos) src :: acc)
+          | None => Some (finish_output (String.substring (S pos) (String.length src - S pos) src :: acc)) end
+        else if byte_is 34 c then encode_go fuel src (S pos) true acc
+        else if byte_is 92 c && (S pos <? String.length src) then
+          encode_go fuel src (pos + 2) false (singleton next :: acc)
+        else if byte_is 36 c then
+          let result := scan_dollar false src pos in
+          encode_go fuel src (dollar_next result) false (emission_text (dollar_output result) :: acc)
+        else if byte_is 96 c then
+          let result := backtick_result false src pos in
+          encode_go fuel src (dollar_next result) false (emission_text (dollar_output result) :: acc)
+        else if existsb (fun code => byte_is code c) [42; 63; 91] then
+          encode_go fuel src (S pos) false ((bytes [3] ++ singleton c) :: acc)
+        else if byte_is 126 c && Nat.eqb pos 0 then
+          match tilde_prefix false src pos with
+          | Some (user, ending) => encode_go fuel src ending false (marker_text (ascii_of_nat 116) user :: acc)
+          | None => encode_go fuel src (S pos) false (singleton c :: acc) end
+        else encode_go fuel src (S pos) false (singleton c :: acc)
+    else Some (finish_output acc) end.
+Definition encode src := encode_go (S (String.length src)) src 0 false [].
+Definition main := encode.

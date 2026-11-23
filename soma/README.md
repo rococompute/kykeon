@@ -100,11 +100,29 @@ local claims are not a proof that all quoting/expansion behavior is correct.
 
 Conversions use native byte-string/list operations and tail-safe folds/maps.
 The host regression compares all nine public operations with the original
-OCaml on 80,828 strings, including all one/two-byte inputs, randomized
+OCaml on 80,846 strings, including all one/two-byte inputs, randomized
 assignments and one-megabyte words. Parser comparisons and all 268 shell cases
 run against these same extracted policies. `make` generates/audits this module
 with `generate-allocator.py --module shell_words`, and records
 `build/soma-shell_words.json`.
+
+## Operand encoding: used by the production image
+
+`shell_encode.soma` owns the complete `encode` word policy for parameter
+expansion operands: single/double quotes, escaped bytes, dollar/backtick
+substitutions, glob markers and initial tilde prefixes. It reuses the checked
+word/scanner policies. The native shell unwraps the result; fuel exhaustion is
+an error before any expansion effects. Tail recursion and reversed output
+chunks keep large inputs stack safe.
+
+Five local properties cover empty input, zero-fuel rejection, completed-output
+preservation at end of input and literal/marker emission. No additional
+logical assumptions are accepted. These do not yet prove complete encoding
+semantics or fuel sufficiency. Differential tests compare the original encoder
+and all nine word operations on 80,846 strings, including every one/two-byte
+input, random bytes/assignments, quoted expansions, malformed quotes and large
+words. The generator audits dependencies and records
+`build/soma-shell_encode.json`; the normal image/test targets include it.
 
 ## Nested substitution scanners: used by the production image
 

@@ -13,11 +13,16 @@ let check input =
   compare "backslash_quote" (R.backslash_quote input) (Shell.backslash_quote input);
   compare "ansi_c" (R.ansi_c input) (Shell.ansi_c input);
   compare "in_assignment" (R.in_assignment input) (Shell.in_assignment input);
+  compare "encode" (R.encode input) (Shell.encode input);
   incr checked
 let () =
   List.iter check [""; "name"; "_"; "x9"; "9x"; "a=b"; "a+=b=c"; "+=x";
     "a++=b"; "a.b=c"; "a=hello world"; "x=\000\255"; "a'b"; "a\\b";
     "\003"; "\004"; "\005"; "\003*\004?\005x"; "line\n\t\r\127"; "π"; "🦉"];
+  List.iter check ["$name"; "${name:-value}"; "$(echo hi)"; "$((1+2))";
+    "'literal $name'"; "\"quoted $name\""; "\"$(echo hi)\""; "`echo hi`";
+    "~user/path"; "~+/path"; "a~user"; "*?[a-z]"; "\\*"; "\"\\\n\"";
+    "'unterminated"; "\"unterminated"; "$'unterminated\\"; "$'\\x41'" ];
   List.iter check ["\\x"; "\\x00"; "\\xFF"; "\\xfg"; "\\777"; "\\0123";
     "\\q"; "\\"; "\\n\\t\\r\\a\\b\\e\\E\\f\\v\\\\\\'\\\""; "a=:"; "a+=x:"; "1a=:"];
   check (String.init 256 Char.chr);
@@ -34,7 +39,7 @@ let () =
   (* Exercise linear, stack-safe conversion of large words. *)
   List.iter check [String.make (1024 * 1024) 'a';
                   String.init 65536 (fun i -> Char.chr (i mod 256))];
-  Printf.printf "PASS: %d byte strings match OCaml for nine word policies, including all one/two-byte inputs and large words.\n" !checked;
+  Printf.printf "PASS: %d byte strings match OCaml for ten word policies, including all one/two-byte inputs and large words.\n" !checked;
   let tildes = ref 0 in
   let check_tilde src index =
     List.iter (fun assignment ->

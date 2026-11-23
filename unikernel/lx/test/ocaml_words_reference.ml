@@ -142,3 +142,31 @@ let scan_dollar src i ~quoted ~mark ~add =
     let j = ref (i + 1) in
     while !j < n && (match src.[!j] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false) do incr j done;
     if !j = i + 1 then (add "$"; i + 1) else (mark (up 'v') (String.sub src (i + 1) (!j - i - 1)); !j)
+
+let encode src =
+  let n = String.length src in
+  let b = Buffer.create n in
+  let mark k p = Buffer.add_char b '\001'; Buffer.add_char b k; Buffer.add_string b p; Buffer.add_char b '\002' in
+  let add s = Buffer.add_string b s in
+  let rec dq i =
+    if i >= n then n
+    else if src.[i] = '"' then i + 1
+    else if src.[i] = '\\' && i + 1 < n && (match src.[i + 1] with '"' | '\\' | '$' | '`' -> true | _ -> false) then (Buffer.add_char b src.[i + 1]; dq (i + 2))
+    else if src.[i] = '$' then dq (scan_dollar src i ~quoted:true ~mark ~add)
+    else if src.[i] = '`' then (let j = match String.index_from_opt src (i + 1) '`' with Some j -> j | None -> n in mark 'c' (String.sub src (i + 1) (max 0 (j - i - 1))); dq (j + 1))
+    else (Buffer.add_char b src.[i]; dq (i + 1))
+  in
+  let rec go i =
+    if i < n then
+      match src.[i] with
+      | '\'' -> (match String.index_from_opt src (i + 1) '\'' with Some j -> add (String.sub src (i + 1) (j - i - 1)); go (j + 1) | None -> add (drop (i + 1) src))
+      | '"' -> go (dq (i + 1))
+      | '\\' when i + 1 < n -> Buffer.add_char b src.[i + 1]; go (i + 2)
+      | '$' -> go (scan_dollar src i ~quoted:false ~mark ~add)
+      | '`' -> let j = match String.index_from_opt src (i + 1) '`' with Some j -> j | None -> n in mark 'C' (String.sub src (i + 1) (max 0 (j - i - 1))); go (j + 1)
+      | ('*' | '?' | '[') as c -> Buffer.add_char b '\003'; Buffer.add_char b c; go (i + 1)
+      | '~' when i = 0 -> (match tilde_prefix src i ~assignment:false with Some (u, j) -> mark 't' u; go j | None -> Buffer.add_char b '~'; go (i + 1))
+      | c -> Buffer.add_char b c; go (i + 1)
+  in
+  go 0;
+  Buffer.contents b

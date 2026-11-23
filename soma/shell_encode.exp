@@ -1,0 +1,18 @@
+Theorem empty_encoding : encode "" = Some "".
+Proof. reflexivity. Qed.
+Theorem zero_encoding_budget_rejected : forall src pos quoted acc,
+  encode_go 0 src pos quoted acc = None.
+Proof. reflexivity. Qed.
+Theorem terminal_encoding_preserves_output : forall fuel src pos quoted acc,
+  String.length src <= pos ->
+  encode_go (S fuel) src pos quoted acc = Some (finish_output acc).
+Proof.
+  intros fuel src pos quoted acc Bound. cbn [encode_go].
+  destruct (pos <? String.length src) eqn:B; [apply Nat.ltb_lt in B; lia|reflexivity].
+Qed.
+Theorem literal_emission_preserved : forall text,
+  emission_text (Dollar_literal text) = text.
+Proof. reflexivity. Qed.
+Theorem marker_emission_enclosed : forall kind payload,
+  emission_text (Dollar_marker kind payload) = bytes [1] ++ singleton kind ++ payload ++ bytes [2].
+Proof. reflexivity. Qed.

@@ -45,12 +45,17 @@ MODULES = {
         "scan_while_monotone", "tilde_prefix_bounds",
         "ansi_quote_end_in_bounds", "scan_dollar_in_bounds",
     }, set()),
+    "shell_encode": ("shell_encode", {
+        "empty_encoding", "zero_encoding_budget_rejected", "terminal_encoding_preserves_output",
+        "literal_emission_preserved", "marker_emission_enclosed",
+    }, set()),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"]}
+DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+                "shell_encode": ["shell_words", "shell_scan"]}
 
 
 def compiler():
