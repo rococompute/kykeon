@@ -1,0 +1,34 @@
+Theorem unknown_predicate_is_unhandled : forall N Raw R F (native : compile_intrinsics N Raw R F), compile native "-unknown" = Unhandled.
+Proof. reflexivity. Qed.
+Theorem true_predicate : forall E N R F (native : predicate_intrinsics E N R F) entry, evaluate native (Constant true) entry = true.
+Proof. reflexivity. Qed.
+Theorem false_predicate : forall E N R F (native : predicate_intrinsics E N R F) entry, evaluate native (Constant false) entry = false.
+Proof. reflexivity. Qed.
+Theorem follow_mutation_is_explicit : forall N Raw R F (native : compile_intrinsics N Raw R F),
+ compile native "-follow" = Mutate Set_follow (Compiled (Constant true)).
+Proof. reflexivity. Qed.
+Theorem depth_mutation_is_explicit : forall N Raw R F (native : compile_intrinsics N Raw R F),
+ compile native "-depth" = Mutate Set_depth (Compiled (Constant true)).
+Proof. reflexivity. Qed.
+Theorem any_zero_permission_matches : forall E N R F (native : predicate_intrinsics E N R F) entry,
+ evaluate native (Permission Any 0%uint63) entry = true.
+Proof. reflexivity. Qed.
+Theorem missing_reference_has_original_error : forall N Raw R F (native : compile_intrinsics N Raw R F) path,
+ compile_argument native "-samefile" = path -> compile_lookup native path = None ->
+ compile native "-samefile" = Compile_error ("`" ++ path ++ "': No such file or directory").
+Proof. intros N Raw R F native path H H0. unfold compile. now rewrite H,H0. Qed.
+Theorem inode_is_observed_at_evaluation : forall E N R F (native : predicate_intrinsics E N R F) entry cmp count,
+ evaluate native (Inode cmp count) entry = cmp_ok cmp (predicate_ino native entry) count.
+Proof. reflexivity. Qed.
+Theorem age_conversion_is_one_native_expression : forall E N R F (native : predicate_intrinsics E N R F) entry cmp count days,
+ evaluate native (Age cmp count days) entry = cmp_ok cmp (predicate_age native entry days) count.
+Proof. reflexivity. Qed.
+Theorem directory_executable_skips_mode : forall E N R F (native : predicate_intrinsics E N R F) entry,
+ predicate_kind native entry false = Directory -> evaluate native Executable entry = true.
+Proof. intros E N R F native entry H. unfold evaluate. now rewrite H. Qed.
+Theorem user_argument_consumption_is_explicit : forall N Raw R F (native : compile_intrinsics N Raw R F),
+ compile native "-user" = Consume_argument "-user" (Compiled (Constant true)).
+Proof. reflexivity. Qed.
+Theorem group_argument_consumption_is_explicit : forall N Raw R F (native : compile_intrinsics N Raw R F),
+ compile native "-group" = Consume_argument "-group" (Compiled (Constant true)).
+Proof. reflexivity. Qed.

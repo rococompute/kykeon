@@ -1,0 +1,150 @@
+(** Primary find predicate compilation and evaluation. Mutable global options
+    are explicit mutation requests. Regex/VFS/string/numeric/time operations
+    remain native primitives; predicates contain no evaluation effects. *)
+Import shell_words find_format.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive predicate (N R F : Type) :=
+ | Constant (value : bool)
+ | Name (icase whole : bool) (pattern : string)
+ | Link_name (icase : bool) (pattern : string)
+ | Regex (compiled : R)
+ | Kind (xtype : bool) (kinds : list ascii)
+ | Size (cmp : comparison) (count unit : word)
+ | Empty | Newer (reference : F)
+ | Age (cmp : comparison) (count : word) (days : bool)
+ | Permission (how : permission_mode) (bits : word)
+ | Executable | Identity_value (value : string)
+ | Links (cmp : comparison) (count : word)
+ | Inode (cmp : comparison) (count : word)
+ | Same_file (reference : N).
+Arguments Constant {N R F} _. Arguments Name {N R F} _ _ _. Arguments Link_name {N R F} _ _.
+Arguments Regex {N R F} _. Arguments Kind {N R F} _ _. Arguments Size {N R F} _ _ _.
+Arguments Empty {N R F}. Arguments Newer {N R F} _. Arguments Age {N R F} _ _ _.
+Arguments Permission {N R F} _ _. Arguments Executable {N R F}. Arguments Identity_value {N R F} _.
+Arguments Links {N R F} _ _. Arguments Inode {N R F} _ _. Arguments Same_file {N R F} _.
+Inductive option_change := Set_regex (bre : bool) | Set_follow | Set_depth | Set_maxdepth (value : word) | Set_mindepth (value : word).
+Inductive compilation N R F :=
+ | Compiled (test : predicate N R F) | Unhandled | Compile_error (message : string)
+ | Mutate (change : option_change) (next : compilation N R F)
+ | Compile_permission (state : permission_state)
+ | Consume_argument (name : string) (next : compilation N R F).
+Arguments Compiled {N R F} _. Arguments Unhandled {N R F}. Arguments Compile_error {N R F} _.
+Arguments Mutate {N R F} _ _. Arguments Compile_permission {N R F} _. Arguments Consume_argument {N R F} _ _.
+Record compile_intrinsics (N Raw R F : Type) := {
+ compile_argument : string -> string;
+ compile_lookup : string -> option N;
+ compile_reference_time : N -> F;
+ compile_bre : unit -> bool;
+ compile_pattern : bool -> bool -> string -> Raw + string;
+ compile_regex : Raw -> R;
+ compile_split : ascii -> string -> list string;
+ compile_arguments : argument_intrinsics
+}.
+Arguments compile_argument {N Raw R F} _ _. Arguments compile_lookup {N Raw R F} _ _.
+Arguments compile_reference_time {N Raw R F} _ _. Arguments compile_bre {N Raw R F} _ _.
+Arguments compile_pattern {N Raw R F} _ _ _ _. Arguments compile_regex {N Raw R F} _ _.
+Arguments compile_split {N Raw R F} _ _ _. Arguments compile_arguments {N Raw R F} _.
+Definition permission_compilation {N R F} action : compilation N R F := match action with
+ | Permission_done how bits => Compiled (Permission how bits)
+ | Permission_more state => Compile_permission state end.
+Definition compile {N Raw R F} (native : compile_intrinsics N Raw R F) token : compilation N R F :=
+ let arg := compile_argument native in let numbers := compile_arguments native in
+ let numeric build := match num_cmp numbers (arg token) with
+  | inl (cmp,count) => Compiled (build cmp count) | inr message => Compile_error message end in
+ match token with
+ | "-name" => Compiled (Name false false (arg token))
+ | "-iname" => Compiled (Name true false (arg token))
+ | "-path" | "-wholename" => Compiled (Name false true (arg token))
+ | "-ipath" | "-iwholename" => Compiled (Name true true (arg token))
+ | "-lname" | "-ilname" => Compiled (Link_name (String.eqb token "-ilname") (arg token))
+ | "-regex" | "-iregex" => let pattern := arg token in
+   match compile_pattern native (String.eqb token "-iregex") (compile_bre native tt) pattern with
+   | inl raw => Compiled (Regex (compile_regex native raw))
+   | inr message => Compile_error ("invalid regular expression `" ++ pattern ++ "': " ++ message) end
+ | "-regextype" => let syntax := arg token in Mutate (Set_regex
+   (negb (existsb (String.eqb syntax) ["posix-extended";"egrep";"posix-egrep";"awk";"posix-awk"]))) (Compiled (Constant true))
+ | "-type" | "-xtype" => let spec := arg token in
+   let kinds := map_tail (fun text => if String.eqb text "" then ascii_of_nat 32 else argument_first numbers text)
+    (compile_split native (ascii_of_nat 44) spec) in Compiled (Kind (String.eqb token "-xtype") kinds)
+ | "-size" => match size_units numbers (arg token) with
+   | inl (cmp,count,unit) => Compiled (Size cmp count unit) | inr message => Compile_error message end
+ | "-empty" => Compiled Empty
+ | "-newer" | "-anewer" | "-cnewer" => let path := arg token in match compile_lookup native path with
+   | Some node => Compiled (Newer (compile_reference_time native node))
+   | None => Compile_error ("`" ++ path ++ "': No such file or directory") end
+ | "-mtime" | "-atime" | "-ctime" => numeric (fun cmp count => Age cmp count true)
+ | "-mmin" | "-amin" | "-cmin" => numeric (fun cmp count => Age cmp count false)
+ | "-perm" => permission_compilation (permission_start numbers (arg token))
+ | "-executable" => Compiled Executable
+ | "-readable" | "-writable" => Compiled (Constant true)
+ | "-user" | "-group" => Consume_argument token (Compiled (Constant true))
+ | "-uid" | "-gid" => Compiled (Identity_value (arg token))
+ | "-nouser" | "-nogroup" => Compiled (Constant false)
+ | "-links" => numeric Links | "-inum" => numeric Inode
+ | "-samefile" => let path := arg token in match compile_lookup native path with
+   | Some node => Compiled (Same_file node)
+   | None => Compile_error ("`" ++ path ++ "': No such file or directory") end
+ | "-true" => Compiled (Constant true) | "-false" => Compiled (Constant false)
+ | "-maxdepth" => match argument_int numbers (arg token) with
+   | Some value => Mutate (Set_maxdepth value) (Compiled (Constant true))
+   | None => Compile_error "invalid argument to -maxdepth" end
+ | "-mindepth" => match argument_int numbers (arg token) with
+   | Some value => Mutate (Set_mindepth value) (Compiled (Constant true))
+   | None => Compile_error "invalid argument to -mindepth" end
+ | "-depth" | "-d" => Mutate Set_depth (Compiled (Constant true))
+ | "-follow" => Mutate Set_follow (Compiled (Constant true))
+ | "-xdev" | "-mount" | "-noleaf" | "-ignore_readdir_race" | "-noignore_readdir_race" | "-nowarn" | "-warn" | "-daystart" => Compiled (Constant true)
+ | _ => Unhandled end.
+Record predicate_intrinsics (E N R F : Type) := {
+ predicate_display : E -> string;
+ predicate_basename : string -> string;
+ predicate_glob : bool -> string -> string -> bool;
+ predicate_regex : R -> string -> bool;
+ predicate_kind : E -> bool -> node_kind;
+ predicate_follow : unit -> bool;
+ predicate_size : E -> word;
+ predicate_empty_directory : E -> bool;
+ predicate_mtime : E -> F;
+ predicate_newer : F -> F -> bool;
+ predicate_age : E -> bool -> word;
+ predicate_mode : E -> word;
+ predicate_links : E -> word;
+ predicate_ino : E -> word;
+ predicate_same : E -> N -> bool
+}.
+Arguments predicate_display {E N R F} _ _. Arguments predicate_basename {E N R F} _ _.
+Arguments predicate_glob {E N R F} _ _ _ _. Arguments predicate_regex {E N R F} _ _ _.
+Arguments predicate_kind {E N R F} _ _ _. Arguments predicate_follow {E N R F} _ _.
+Arguments predicate_size {E N R F} _ _. Arguments predicate_empty_directory {E N R F} _ _.
+Arguments predicate_mtime {E N R F} _ _. Arguments predicate_newer {E N R F} _ _ _.
+Arguments predicate_age {E N R F} _ _ _. Arguments predicate_mode {E N R F} _ _.
+Arguments predicate_links {E N R F} _ _. Arguments predicate_ino {E N R F} _ _.
+Arguments predicate_same {E N R F} _ _ _.
+Definition evaluate {E N R F} (native : predicate_intrinsics E N R F) test entry := match test with
+ | Constant value => value
+ | Name icase whole pattern => predicate_glob native icase pattern
+   (if whole then predicate_display native entry else predicate_basename native (predicate_display native entry))
+ | Link_name icase pattern => match predicate_kind native entry true with
+   | Link target => predicate_glob native icase pattern target | _ => false end
+ | Regex compiled => predicate_regex native compiled (predicate_display native entry)
+ | Kind xtype kinds => let kind := predicate_kind native entry (negb (xtype || predicate_follow native tt)) in
+   existsb (Ascii.eqb (kind_char kind)) kinds
+ | Size cmp count unit => let size := predicate_size native entry in
+   cmp_ok cmp (PrimInt63.divs (sub (add size unit) 1%uint63) unit) count
+ | Empty => match predicate_kind native entry false with
+   | Directory => predicate_empty_directory native entry
+   | Ordinary => eq (predicate_size native entry) 0%uint63 | _ => false end
+ | Newer reference => predicate_newer native (predicate_mtime native entry) reference
+ | Age cmp count days => cmp_ok cmp (predicate_age native entry days) count
+ | Permission how bits => let mode := band (predicate_mode native entry) 4095%uint63 in
+   match how with Exact => eq mode bits | All => eq (band mode bits) bits | Any => eq bits 0%uint63 || negb (eq (band mode bits) 0%uint63) end
+ | Executable => match predicate_kind native entry false with
+   | Builtin | Directory => true | _ => negb (eq (band (predicate_mode native entry) 73%uint63) 0%uint63) end
+ | Identity_value value => String.eqb value "1000" || String.eqb value "+0" || String.eqb value "-1001"
+ | Links cmp count => cmp_ok cmp (predicate_links native entry) count
+ | Inode cmp count => cmp_ok cmp (predicate_ino native entry) count
+ | Same_file reference => predicate_same native entry reference end.
+Definition main := (@compile,@permission_compilation,permission_step,@evaluate).
