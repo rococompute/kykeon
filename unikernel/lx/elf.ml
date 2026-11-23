@@ -39,7 +39,7 @@ let head node len =
   | File { data = Mem { b; size } } -> Lwt.return (Bytes.sub_string b 0 (min len size))
   | _ -> Lwt.fail (Bad "not a file")
 
-type phdr = { typ : int; flags : int; off : int; vaddr : int; filesz : int; memsz : int }
+type phdr = Elf_segments.phdr = { typ : int; flags : int; off : int; vaddr : int; filesz : int; memsz : int }
 
 let parse node =
   head node 4096 >>= fun h ->
@@ -63,55 +63,17 @@ let pt_load = 1 and pt_interp = 3 and pt_phdr = 6
 
 (* Map the PT_LOAD segments; returns (bias, phdr address, maps, brk). *)
 let map_segments ?(claim : claim = fun ~ino:_ _ -> `Fresh) node etype phoff ph =
-  let loads = List.filter (fun p -> p.typ = pt_load) ph in
-  if loads = [] then Lwt.fail (Bad "no PT_LOAD")
-  else
-    let lo = List.fold_left (fun a p -> min a (Mem.round_down p.vaddr)) max_int loads in
-    let hi = List.fold_left (fun a p -> max a (Mem.round_up (p.vaddr + p.memsz))) 0 loads in
-    let bias =
-      if etype = 3 (* ET_DYN *) then
-        match Mem.alloc ~align:0x10000 (hi - lo) with
-        | Some base -> base - lo
-        | None -> raise (Bad "out of memory for ET_DYN image")
-      else 0
-    in
-    let ranges =
-      List.map (fun p -> (Mem.round_down (p.vaddr + bias), Mem.round_up (p.vaddr + bias + p.memsz), p)) loads
-    in
-    let how =
-      if etype = 3 then `Fresh
-      else claim ~ino:node.Vfs.ino (List.map (fun (s, e, p) -> (s, e - s, p.flags land 2 <> 0)) ranges)
-    in
-    (* reserve everything before copying, so that a page shared by two
-       segments is not zeroed after the first one is copied *)
-    let fresh, all, space =
-      match how with `Fresh -> (true, true, None) | `Shared sp -> (false, false, sp) | `Private sp -> (false, true, sp)
-    in
-    if etype <> 3 && fresh then
-      List.iter
-        (fun (s, e, _) ->
-          if not (Mem.reserve_at s (e - s)) then
-            raise (Bad (Printf.sprintf "segment 0x%x-0x%x outside guest memory" s e)))
-        ranges;
-    let maps = List.map (fun (s, e, _) -> (s, e - s)) ranges in
-    Guest.with_space space (fun () ->
-        Lwt_list.iter_s
-          (fun p ->
-            if (not all) && p.flags land 2 = 0 then Lwt.return_unit
-            else
-              Vfs.pread_guest node p.off (p.vaddr + bias) p.filesz >|= fun _ ->
-              if (not fresh) && p.memsz > p.filesz then Guest.memset (p.vaddr + bias + p.filesz) 0 (p.memsz - p.filesz))
-          loads)
-    >|= fun () ->
-    let phdr =
-      match List.find_opt (fun p -> p.typ = pt_phdr) ph with
-      | Some p -> p.vaddr + bias
-      | None -> (
-          match List.find_opt (fun p -> p.off <= phoff && phoff < p.off + p.filesz) loads with
-          | Some p -> p.vaddr + bias + (phoff - p.off)
-          | None -> 0)
-    in
-    (bias, phdr, maps, hi + bias)
+  Elf_segments_adapter.map_segments_with {
+    Elf_segments_adapter.round_down=Mem.round_down;round_up=Mem.round_up;
+    allocate=(fun alignment length->Mem.alloc ~align:alignment length);
+    inode=(fun node->node.Vfs.ino);
+    claim=(fun ino ranges->match claim ~ino ranges with
+      |`Fresh->Elf_segments.Claim_fresh|`Shared space->Elf_segments.Claim_shared space
+      |`Private space->Elf_segments.Claim_private space);
+    reserve=Mem.reserve_at;with_space=(fun space body->Guest.with_space space body);
+    pread=Vfs.pread_guest;memset=Guest.memset;
+    format_range=(fun start stop->Printf.sprintf "segment 0x%x-0x%x outside guest memory"start stop);
+  }(fun message->Bad message)node etype phoff ph
 
 let load ?claim ~resolve node =
   parse node >>= fun (etype, entry, phoff, phnum, ph) ->

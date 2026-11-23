@@ -1,0 +1,22 @@
+Theorem no_headers_fail_without_effects : forall N S node etype phoff,
+ @start N S node etype phoff [] = Segment_fail "no PT_LOAD".
+Proof. reflexivity. Qed.
+Theorem empty_load_selection : load_headers [] = [].
+Proof. reflexivity. Qed.
+Theorem empty_claim_ranges : claim_ranges [] = [].
+Proof. reflexivity. Qed.
+Theorem empty_map_ranges : map_ranges [] = [].
+Proof. reflexivity. Qed.
+Theorem missing_phdr_address_is_zero : forall phoff bias, phdr_address [] [] phoff bias = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem explicit_phdr_uses_its_address : forall flags offset address filesz memsz rest loads phoff bias,
+ phdr_address (Phdr 6%uint63 flags offset address filesz memsz::rest) loads phoff bias = add address bias.
+Proof. reflexivity. Qed.
+Theorem fresh_copy_never_zeroes_after_read : forall bias header, copy_after true bias header = None.
+Proof. reflexivity. Qed.
+Theorem shared_readonly_copy_skipped : forall N node bias offset address filesz memsz,
+ @copy_start N node false false bias (Phdr 1%uint63 0%uint63 offset address filesz memsz) = Copy_skip.
+Proof. reflexivity. Qed.
+Theorem final_result_keeps_bias_and_break : forall headers loads phoff high bias maps,
+ finish headers loads phoff high bias maps = Segment_result bias (phdr_address headers loads phoff bias) maps (add high bias).
+Proof. reflexivity. Qed.

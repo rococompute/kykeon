@@ -1,0 +1,101 @@
+(** ELF segment placement/copy policy, preserving signed native-width arithmetic,
+    reserve-before-copy order and the existing unbounded per-segment traversal. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Definition eq := PrimInt63.eqb.
+Definition minimum a b := if le a b then a else b.
+Definition maximum a b := if le a b then b else a.
+Definition reverse {A} (values : list A) := fold_left (fun before value => value::before) values [].
+Record phdr := Phdr { typ : PrimInt63.int; flags : PrimInt63.int; off : PrimInt63.int;
+ vaddr : PrimInt63.int; filesz : PrimInt63.int; memsz : PrimInt63.int }.
+Record segment_range := Segment_range { range_start : PrimInt63.int; range_end : PrimInt63.int; range_header : phdr }.
+Record segment_result := Segment_result { result_bias : PrimInt63.int; result_phdr : PrimInt63.int;
+ result_maps : list (PrimInt63.int * PrimInt63.int); result_brk : PrimInt63.int }.
+Definition writable header := negb (eq (PrimInt63.land (flags header) 2%uint63) 0%uint63).
+Definition load_headers headers := reverse (fold_left (fun before header => if eq (typ header) 1%uint63 then header::before else before) headers []).
+Definition claim_ranges ranges := reverse (fold_left (fun before range =>
+ ((range_start range,sub (range_end range) (range_start range)),writable (range_header range))::before) ranges []).
+Definition map_ranges ranges := reverse (fold_left (fun before range => (range_start range,sub (range_end range) (range_start range))::before) ranges []).
+Fixpoint first_phdr headers := match headers with [] => None | header::rest => if eq (typ header) 6%uint63 then Some header else first_phdr rest end.
+Fixpoint containing_header phoff headers := match headers with [] => None | header::rest =>
+ if le (off header) phoff && lt phoff (add (off header) (filesz header)) then Some header else containing_header phoff rest end.
+Definition phdr_address headers loads phoff bias := match first_phdr headers with
+ | Some header => add (vaddr header) bias
+ | None => match containing_header phoff loads with Some header => add (add (vaddr header) bias) (sub phoff (off header)) | None => 0%uint63 end end.
+Definition finish headers loads phoff high bias maps := Segment_result bias (phdr_address headers loads phoff bias) maps (add high bias).
+Inductive claim S := Claim_fresh | Claim_shared (space : option S) | Claim_private (space : option S).
+Arguments Claim_fresh {S}. Arguments Claim_shared {S} _. Arguments Claim_private {S} _.
+Inductive action (N S : Type) := Segment_fail (message : string) | Segment_raise (message : string)
+ | Segment_round_down (address : PrimInt63.int) (next : PrimInt63.int -> action N S)
+ | Segment_round_up (address : PrimInt63.int) (next : PrimInt63.int -> action N S)
+ | Segment_allocate (alignment length : PrimInt63.int) (next : option PrimInt63.int -> action N S)
+ | Segment_inode (node : N) (next : PrimInt63.int -> action N S)
+ | Segment_claim (inode : PrimInt63.int) (ranges : list ((PrimInt63.int * PrimInt63.int) * bool)) (next : claim S -> action N S)
+ | Segment_reserve (address length : PrimInt63.int) (next : bool -> action N S)
+ | Segment_load (space : option S) (node : N) (fresh all : bool) (bias phoff high : PrimInt63.int)
+    (headers loads : list phdr) (maps : list (PrimInt63.int * PrimInt63.int))
+ | Segment_low (node : N) (etype phoff : PrimInt63.int) (headers loads pending : list phdr) (low : PrimInt63.int)
+ | Segment_high (node : N) (etype phoff : PrimInt63.int) (headers loads pending : list phdr) (low high : PrimInt63.int)
+ | Segment_ranges (node : N) (etype phoff : PrimInt63.int) (headers loads pending : list phdr)
+    (high bias : PrimInt63.int) (before : list segment_range)
+ | Segment_reserving (node : N) (space : option S) (fresh all : bool) (phoff high bias : PrimInt63.int)
+    (headers loads : list phdr) (ranges pending : list segment_range).
+Arguments Segment_fail {N S} _. Arguments Segment_raise {N S} _.
+Arguments Segment_round_down {N S} _ _. Arguments Segment_round_up {N S} _ _.
+Arguments Segment_allocate {N S} _ _ _. Arguments Segment_inode {N S} _ _.
+Arguments Segment_claim {N S} _ _ _. Arguments Segment_reserve {N S} _ _ _.
+Arguments Segment_load {N S} _ _ _ _ _ _ _ _ _ _.
+Arguments Segment_low {N S} _ _ _ _ _ _ _. Arguments Segment_high {N S} _ _ _ _ _ _ _ _.
+Arguments Segment_ranges {N S} _ _ _ _ _ _ _ _ _.
+Arguments Segment_reserving {N S} _ _ _ _ _ _ _ _ _ _ _.
+Definition loading {N S} node space fresh all phoff high bias headers loads ranges : action N S :=
+ Segment_load space node fresh all bias phoff high headers loads (map_ranges ranges).
+Definition claimed {N S} node etype phoff high bias headers loads ranges (how : claim S) : action N S :=
+ let '(fresh,all,space) := match how with
+ | Claim_fresh => (true,true,None) | Claim_shared space => (false,false,space) | Claim_private space => (false,true,space) end in
+ if negb (eq etype 3%uint63) && fresh then Segment_reserving node space fresh all phoff high bias headers loads ranges ranges
+ else loading node space fresh all phoff high bias headers loads ranges.
+Definition ranges_ready {N S} node etype phoff high bias headers loads ranges : action N S :=
+ if eq etype 3%uint63 then claimed node etype phoff high bias headers loads ranges Claim_fresh
+ else Segment_inode node (fun inode => Segment_claim inode (claim_ranges ranges) (claimed node etype phoff high bias headers loads ranges)).
+Definition start {N S} node etype phoff headers : action N S := let loads := load_headers headers in
+ match loads with [] => Segment_fail "no PT_LOAD"
+ | _ => Segment_low node etype phoff headers loads loads 4611686018427387903%uint63 end.
+Definition step {N S} (format_range : PrimInt63.int -> PrimInt63.int -> string) (current : action N S) := match current with
+ | Segment_low node etype phoff headers loads pending low => match pending with
+   | [] => Segment_high node etype phoff headers loads loads low 0%uint63
+   | header::rest => Segment_round_down (vaddr header) (fun address => Segment_low node etype phoff headers loads rest (minimum low address)) end
+ | Segment_high node etype phoff headers loads pending low high => match pending with
+   | [] => if eq etype 3%uint63 then Segment_allocate 65536%uint63 (sub high low) (fun found => match found with
+      | None => Segment_raise "out of memory for ET_DYN image"
+      | Some base => Segment_ranges node etype phoff headers loads loads high (sub base low) [] end)
+     else Segment_ranges node etype phoff headers loads loads high 0%uint63 []
+   | header::rest => Segment_round_up (add (vaddr header) (memsz header))
+       (fun address => Segment_high node etype phoff headers loads rest low (maximum high address)) end
+ | Segment_ranges node etype phoff headers loads pending high bias before => match pending with
+   | [] => ranges_ready node etype phoff high bias headers loads (reverse before)
+   | header::rest => Segment_round_up (add (add (vaddr header) bias) (memsz header)) (fun ending =>
+     Segment_round_down (add (vaddr header) bias) (fun beginning =>
+      Segment_ranges node etype phoff headers loads rest high bias (Segment_range beginning ending header::before))) end
+ | Segment_reserving node space fresh all phoff high bias headers loads ranges pending => match pending with
+   | [] => loading node space fresh all phoff high bias headers loads ranges
+   | range::rest => Segment_reserve (range_start range) (sub (range_end range) (range_start range)) (fun reserved =>
+     if reserved then Segment_reserving node space fresh all phoff high bias headers loads ranges rest
+     else Segment_raise (format_range (range_start range) (range_end range))) end
+ | _ => current end.
+Record zero := Zero { zero_address : PrimInt63.int; zero_value : PrimInt63.int; zero_length : PrimInt63.int }.
+Definition copy_after (fresh : bool) bias header :=
+ if negb fresh && lt (filesz header) (memsz header) then
+ Some (Zero (add (add (vaddr header) bias) (filesz header)) 0%uint63 (sub (memsz header) (filesz header))) else None.
+Inductive copying N := Copy_skip | Copy_read (node : N) (offset address length : PrimInt63.int) (next : unit -> option zero).
+Arguments Copy_skip {N}. Arguments Copy_read {N} _ _ _ _ _.
+Definition copy_start {N} node (fresh all : bool) bias header : copying N :=
+ if negb all && negb (writable header) then Copy_skip
+ else Copy_read node (off header) (add (vaddr header) bias) (filesz header) (fun _ => copy_after fresh bias header).
+Definition main := (@start,@step,@copy_start,copy_after,finish,load_headers,claim_ranges,map_ranges,phdr_address).
