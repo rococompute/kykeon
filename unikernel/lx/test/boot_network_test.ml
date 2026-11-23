@@ -68,6 +68,56 @@ let check ?fault ?kind ?mode ?reply ?ip ?port ?prefixes ?data ?immediate ?reentr
   let _,_,_,_,_,_,oe,_,_,_=old and _,_,_,_,_,_,ne,_,_,_=fresh in
   let rec first i left right=match left,right with a::aa,b::bb when a=b->first(i+1)aa bb|a::_,b::_->Printf.eprintf"event %d old=%s new=%s\n"i a b|_->Printf.eprintf"event lengths old=%d new=%d\n"(List.length oe)(List.length ne)in first 0 oe ne;
   failwith"network differs"end
+(* A retained flow, registered listener or pending connect mapper must
+   release Net.t's unrelated stack accessors. The oracle body is frozen. *)
+let gc_listener:(Ipaddr.t->int->Cstruct.t->unit Lwt.t)option ref=ref None
+let gc_operations marker promise : O.operations={
+ A.address=Ipaddr.of_string_exn;address_text=Ipaddr.to_string;
+ to_buffer=Cstruct.of_string;to_text=Cstruct.to_string;
+ tcp=(fun()->Bytes.length marker);connect=(fun _ _->promise);
+ read=(fun _->Lwt.return(Ok(`Data(Cstruct.of_string "data"))));
+ write=(fun _ _->Lwt.return(Ok()));close=(fun _->Lwt.return_unit);
+ error=Fun.id;write_error=Fun.id;
+ udp=(fun()->Bytes.length marker);send=(fun _ _ _ _ _->Lwt.return(Ok()));
+ listen=(fun _ _ callback->gc_listener:=Some callback);
+ ip=(fun()->Bytes.length marker);prefixes=(fun _->[]);prefix_address=Ipaddr.Prefix.address;
+}
+let gc_baseline=gc_operations(Bytes.create 0)(Lwt.return(Ok 7))
+let[@inline never] retained_flow original=
+ let marker=Bytes.make(1024*1024)'x'in let weak=Weak.create 1 in Weak.set weak 0(Some marker);
+ let ops=gc_operations marker(Lwt.return(Ok 7))in O.effects:=Some ops;
+ let net=if original then O.make marker else A.make ops in
+ let flow=match Lwt_main.run(net.Net.connect "127.0.0.1"1)with Ok flow->flow|Error _->assert false in
+ O.effects:=Some gc_baseline;weak,flow
+let[@inline never] retained_listener original=
+ let marker=Bytes.make(1024*1024)'x'in let weak=Weak.create 1 in Weak.set weak 0(Some marker);
+ let ops=gc_operations marker(Lwt.return(Ok 7))in O.effects:=Some ops;
+ let net=if original then O.make marker else A.make ops in
+ net.Net.udp_listen 1(fun _ _ _->());let callback=Option.get !gc_listener in gc_listener:=None;
+ O.effects:=Some gc_baseline;weak,callback
+let[@inline never] retained_connect original=
+ let marker=Bytes.make(1024*1024)'x'in let weak=Weak.create 1 in Weak.set weak 0(Some marker);
+ let promise,wake=Lwt.task()in let ops=gc_operations marker promise in O.effects:=Some ops;
+ let net=if original then O.make marker else A.make ops in
+ let mapped=net.Net.connect "127.0.0.1"1 in O.effects:=Some gc_baseline;weak,mapped,wake
+let gc_regression ()=
+ let old,old_flow=retained_flow true and fresh,new_flow=retained_flow false in
+ Gc.full_major();Gc.full_major();
+ if Weak.check old 0 || Weak.check fresh 0 then failwith "retained flow keeps unrelated stack";
+ ignore(Lwt_main.run(old_flow.Net.read()));ignore(Lwt_main.run(new_flow.Net.read()));
+ let old,old_callback=retained_listener true and fresh,new_callback=retained_listener false in
+ Gc.full_major();Gc.full_major();
+ if Weak.check old 0 || Weak.check fresh 0 then failwith "retained listener keeps unrelated stack";
+ let address=Ipaddr.of_string_exn "127.0.0.1"and buffer=Cstruct.of_string "data"in
+ ignore(Lwt_main.run(old_callback address 1 buffer));ignore(Lwt_main.run(new_callback address 1 buffer));
+ let old,old_pending,old_wake=retained_connect true and fresh,new_pending,new_wake=retained_connect false in
+ Gc.full_major();Gc.full_major();
+ if Weak.check old 0 || Weak.check fresh 0 then failwith "pending connect mapper keeps unrelated stack";
+ if not(Lwt.is_sleeping old_pending && Lwt.is_sleeping new_pending)then failwith "pending connect resolved early";
+ Lwt.wakeup old_wake(Ok 7);Lwt.wakeup new_wake(Ok 7);
+ let flow pending=match Lwt_main.run pending with Ok flow->flow|Error _->assert false in
+ ignore(Lwt_main.run((flow old_pending).Net.read()));ignore(Lwt_main.run((flow new_pending).Net.read()));
+ Printf.printf "PASS: frozen-reference Weak/GC regressions release stacks with retained flow, listener and pending connect mapper\n"
 let ()=
  List.iter(fun mode->List.iter(fun reply->List.iter(fun ip->List.iter(fun prefixes->
   check ~mode ~reply ~ip ~prefixes();check ~mode ~reply ~ip ~prefixes ~immediate:true ~reentrant:true()
@@ -86,4 +136,5 @@ let ()=
    ~immediate:(Random.State.bool random)~reentrant:(Random.State.bool random)~callback_fail:(Random.State.bool random)()
  done;
  check ~data:(String.make(1024*1024)'x')~mode:1~prefixes:(List.init 20000(fun _->"10.0.0.0/8"))();
+ gc_regression();
  Printf.printf"PASS: %d boot stack/flow/UDP/local-IP primitive, callback, state, fault/cancellation and promise-phase cases matched\n" !checked
