@@ -223,3 +223,12 @@ unikernel/lx/cmd_getopt.ml
 unikernel/lx/cmd_getopt.mli
 unikernel/lx/kernel_program.ml
 unikernel/lx/kernel_program.mli
+
+unikernel/lx/shell_patch.ml
+unikernel/lx/shell_patch.mli
+
+unikernel/lx/shell_simple.ml
+unikernel/lx/shell_simple.mli
+
+unikernel/lx/shell_launch.ml
+unikernel/lx/shell_launch.mli

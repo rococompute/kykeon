@@ -615,21 +615,47 @@ consumable input closure/ref identity and cleanup even on cancellation.
 Case checks retain eager expansion of all patterns within an arm, later-arm
 laziness, first-match selection and exact faults. Function-table updates
 preserve body/suffix identity and first-binding removal, including large tables.
-Redirection, expansion and simple-command internals remain native.
+Expansion internals remain in their separately migrated modules; redirection
+and simple-command orchestration are described below.
 Lwt, channels, buffers and mutable storage
 remain runtime boundaries; full shell equivalence is not established. The
 audit is `build/soma-shell_execution.json`.
 
 `shell_redirection.soma` owns token scanning, left-to-right output/input/alias
-selection and ordered file-buffer plans. Fifteen local properties and 23,461
-reference comparisons cover descriptor-byte prefixes, malformed redirects,
-shared buffers, append precedence, heredoc slot identity, expansion faults
-and resolved/delayed promise phases. Expansion/allocation stays inside the
-original map; later scanning resumes outside it. Guest checks cover sink
-duplication order and shared stdout/stderr files. Native token/Buffer handles,
-post-scan channel/input setup, validation, precreation and body/flush/finally
-remain subsequent work. The audit is `build/soma-shell_redirection.json`;
-complete redirection equivalence is not proved.
+selection, ordered file-buffer plans, input setup/validation, file precreation,
+and body/flush/finally orchestration. Thirty-one local properties and the
+frozen-reference suites cover descriptor prefixes, malformed redirects, shared
+buffers, heredoc slot identity, expansion faults, lazy persistent input paths,
+append-before-delimiter ordering, and resolved/delayed promise phases.
+Native token/Buffer handles, channel storage, VFS calls, single string operations
+and Lwt scopes remain primitive boundaries. The audit is
+`build/soma-shell_redirection.json`; complete shell equivalence is not proved.
+
+`shell_patch.soma` owns apply_patch parsing, exact/trimmed context search,
+hunk replacement and add/update/move/delete decisions. Seventeen local
+properties and 26,090 comparisons cover results, ordered effects, async phases,
+malformed byte strings, production file operations and diagnostics. Original
+stdlib trim/split operations avoid whole-input byte lists; a tail-safe count
+handles large hunks. Buffer/array/string/VFS primitives and Lwt scopes remain
+native. The audit is `build/soma-shell_patch.json`.
+
+`shell_simple.soma` owns simple-command word filtering, assignment splitting,
+expansion order, live environment saves/restoration, tracing, exec dispatch,
+function/local/positional scopes, and double-bracket test orchestration.
+Twenty-six local properties and 49,880 comparisons include delayed faults,
+cleanup frames, persistence decisions after tracing and read-delimiter snapshots.
+Native word expansion/test execution and generic Lwt maps/finalizers remain
+boundaries. The audit is `build/soma-shell_simple.json`.
+
+`shell_launch.soma` owns sh/bash option scanning, source selection, subshell
+state initialization, exit traps and the Grok fd5 wrapper route. Twenty-five
+local properties and 54,384 comparisons cover pending/cancelled operations,
+strict substring faults, positional suffix and retained environment tuple
+identity, including an explicit bytecode probe. Native String.iteri supplies
+bounded traversal while Source selects each option effect; Buffer, storage and
+Lwt scopes remain native. A 64 MiB Grok input allocates about 201 MB for the
+three original required copies. These checks do not establish general heap or
+whole-shell equivalence. The audit is `build/soma-shell_launch.json`.
 
 ## Shell predicates: used by the production image
 

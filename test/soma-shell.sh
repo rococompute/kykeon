@@ -274,6 +274,40 @@ pinbox_status=$?
 set -e
 test "$pinbox_status" -eq 1
 grep -qF 'pantheon-inbox: this VM has no Pantheon inbox' /tmp/pinbox-err
+# Exercise newly migrated simple-command, launch, input and patch policies.
+scoped_launch=outside
+scoped_launch=inside sh -c 'test "$scoped_launch" = inside'
+test "$scoped_launch" = outside
+test "$(sh -c 'printf before; exec printf after; printf skipped')" = beforeafter
+printf 'first:second' > /tmp/soma-delimited
+read -d : delimited < /tmp/soma-delimited
+test "$delimited" = first
+apply_patch <<'SOMA_PATCH_ADD' > /tmp/soma-patch-output
+*** Begin Patch
+*** Add File: /tmp/soma-patch-created
++one
++two
+*** End Patch
+SOMA_PATCH_ADD
+test "$(cat /tmp/soma-patch-created)" = $'one\ntwo'
+apply_patch <<'SOMA_PATCH_MOVE' >> /tmp/soma-patch-output
+*** Begin Patch
+*** Update File: /tmp/soma-patch-created
+*** Move to: /tmp/soma-patch-moved
+@@
+ one
+-two
++three
+*** End Patch
+SOMA_PATCH_MOVE
+test ! -e /tmp/soma-patch-created
+test "$(cat /tmp/soma-patch-moved)" = $'one\nthree'
+apply_patch <<'SOMA_PATCH_DELETE' >> /tmp/soma-patch-output
+*** Begin Patch
+*** Delete File: /tmp/soma-patch-moved
+*** End Patch
+SOMA_PATCH_DELETE
+test ! -e /tmp/soma-patch-moved
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"
