@@ -1026,7 +1026,7 @@ remain explicit boundaries.
 
 `sed_runtime.soma` owns flatten/label composition, PC/cycle scheduling, live
 input/range state, pending newline and append/write flushing, plus composition
-of checked substitution steps. Twenty-one local properties and 2,972 additional
+of checked substitution steps. Thirty-two local properties and 2,972 additional
 state/result/effect/fault comparisons check shared instructions, repeated
 executions, callback mutation and exact stores. Stress cases cover 200,000
 labels/cycles and a 1 MiB global substitution. Opaque refs/arrays/Buffers/tables,
@@ -1046,6 +1046,17 @@ seconds; Source still allocates about 6.04 GB transiently versus 134 MB original
 These measurements and allocation guards do not establish formal heap bounds.
 Large cases also cover 200,000 queued appends, 50,000 ordered writes, 150,001
 branch iterations and original replacement-list identity.
+
+Both runtime interpreters are now Soma library programs, including allocation,
+mutable storage, unbounded action iteration, fused primitive read/write/emit
+map/bind callbacks, callback-only apply and the invocation-only core catch.
+They use Soma default `943e94e980` native storage and `f7fd1e4127` entry
+composition support. Native signed indices, missing-table exceptions and
+borrowed ref/array/table payloads retain their original ABI. The existing sed
+and runtime suites now run in both native and bytecode modes. The remaining
+`sed_runtime_adapter.ml` contains existing primitive bindings and conversion
+between separately generated module schemas; it contains no runtime interpreter.
+No native driver or forwarding wrapper was added elsewhere.
 
 ## Filesystem, shared helpers and image startup
 

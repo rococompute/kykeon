@@ -39,7 +39,7 @@ and instr = { a1 : addr option; a2 : addr2 option; neg : bool; cmd : cmd; mutabl
 let execution_bindings substitute =
   let module R = Sed_runtime in
   let module A = Sed_runtime_adapter in
-  { A.make = (fun header content ->
+  { R.RuntimeBindings.make = (fun header content ->
       let cmd = match content with
       | R.Native_block body -> Block body
       | R.Native_label name -> Label name
@@ -69,15 +69,15 @@ let execution_bindings substitute =
       | WriteFile file -> R.Execute_write file);
     active = (fun ins active -> ins.active <- active);
     ending = (fun ins ending -> ins.range_end <- ending);
-    supplied = (fun ins regex ~global ~nth text -> match ins.cmd with
+    supplied = (fun ins regex global nth text -> match ins.cmd with
       | Subst s -> substitute regex s.repl ~global ~nth text | _ -> assert false) }
 
 (* ---------- parsing ---------- *)
 
 let parse_with native ~ere script =
-  Sed_runtime_adapter.run ~parser:(Sed_runtime_adapter.parser_from native)
-    (execution_bindings (fun _ _ ~global:_ ~nth:_ _ -> assert false)) ~regex_matches:Regex.matches
-    ~read_file:(fun _ -> assert false) ~fail:(fun message -> raise (Sed_error message))
+  Sed_runtime.run_native Sed_runtime_adapter.intrinsics (Sed_runtime_adapter.parser_from native)
+    (execution_bindings (fun _ _ ~global:_ ~nth:_ _ -> assert false)) Regex.matches
+    (fun _ -> assert false) (fun message -> raise (Sed_error message))
     (Sed_runtime.begin_parse ere script (fun instructions -> Sed_runtime.Runtime_done instructions))
 let parse = parse_with Sed_adapter.parser_intrinsics
 
@@ -107,18 +107,17 @@ let substitute re repl ~global ~nth ps = Sed_adapter.substitute re repl ~global 
 type result = { output : string; status : int; writes : (string * string) list }
 
 (* run the program over one input stream; [filename] for F *)
-let execute_runtime ~supplied ~regex_matches ~substitute prog ~quiet ~sep ~read_file ~filename (inp : input) =
+let execute_runtime ~supplied ~(regex_matches:Regex.t->string->bool) ~substitute (prog:instr list) ~quiet ~sep ~(read_file:string->string option) ~filename (inp : input) =
   let spec = { Sed_runtime.input_lines = inp.lines; input_missing_newline = inp.last_missing_nl;
     input_quiet = quiet; input_separator = sep; input_filename = filename; input_supplied_substitution = supplied; input_preloaded = None } in
-  let result = Sed_runtime_adapter.run (execution_bindings substitute) ~regex_matches ~read_file
-    ~fail:(fun message -> raise (Sed_error message)) (Sed_runtime.begin_execution prog spec) in
-  { output = result.Sed_runtime.result_output; status = result.result_status; writes = result.result_writes }
+  let result = Sed_runtime.run_native Sed_runtime_adapter.intrinsics Sed_runtime_adapter.parser_intrinsics
+    (execution_bindings substitute) regex_matches read_file (fun message -> raise (Sed_error message)) (Sed_runtime.begin_execution prog spec) in
+  { output = result.Sed_runtime.result_output; status = result.Sed_runtime.result_status; writes = result.Sed_runtime.result_writes }
 let execute_with = execute_runtime ~supplied:true
 let execute = execute_runtime ~supplied:false ~regex_matches:Regex.matches ~substitute:Sed_adapter.substitute
 
 let spec = Sed_runtime_adapter.option_spec
-let run_with operations args = Sed_runtime_adapter.run_command (execution_bindings Sed_adapter.substitute)
-  ~fail:(fun message -> raise (Sed_error message))
-  ~classify_error:(function Sed_error message -> Some message | _ -> None)
-  operations (Sed_runtime.begin_command args)
+let run_with operations args = Sed_runtime.run_command_native Sed_runtime_adapter.intrinsics Sed_runtime_adapter.parser_intrinsics
+  (execution_bindings Sed_adapter.substitute) Regex.matches (fun message -> raise (Sed_error message))
+  (function Sed_error message -> Some message | _ -> None) operations (Sed_runtime.begin_command args)
 let run ctx args = run_with (Sed_runtime_adapter.operations ctx) args

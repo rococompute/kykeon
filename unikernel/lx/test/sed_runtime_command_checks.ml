@@ -45,7 +45,7 @@ let command args mode fault =
       run=(fun _ ~stdin:_ ~out:_->failwith "unexpected run primitive")} in
     let result=phase mode (fun () -> if old then
       O.run_with ~getopt ~read_path:(fun _->read) ~write_path:(fun _->write) ctx args
-      else N.run_with {Sed_runtime_adapter.getopt=(fun args -> match getopt N.spec args with
+      else N.run_with {Sed_runtime.CommandIO.getopt=(fun args -> match getopt N.spec args with
         | Ok (opts,operands)->R.Options_ok(opts,operands)|Error message->R.Options_error message);read;write;out;error=err} args) in
     result,List.rev !trace,List.sort compare (Hashtbl.fold (fun k v acc->(k,v)::acc) files []) in
   let old=execute true and fresh=execute false in
@@ -68,7 +68,7 @@ let joined_alias_regressions () =
         run=(fun _ ~stdin:_ ~out:_->assert false)} in
       let status=Lwt_main.run (if old then O.run_with ~getopt:Cmd.getopt ~read_path:(fun _->read)
         ~write_path:(fun _ _ _->assert false) ctx ["p";"a";"b"] else
-        N.run_with {Sed_runtime_adapter.getopt=(fun args->match Cmd.getopt N.spec args with
+        N.run_with {Sed_runtime.CommandIO.getopt=(fun args->match Cmd.getopt N.spec args with
           |Ok(opts,operands)->R.Options_ok(opts,operands)|Error message->R.Options_error message);
           read;write=(fun _ _->assert false);out;error=out} ["p";"a";"b"]) in
       status,!outputs,List.map (fun text->text==raw) !outputs in

@@ -4,6 +4,7 @@
 Import shell_words.
 Import sed_policy.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -624,4 +625,143 @@ Definition begin_command args := Command_getopt args (fun result => match result
   if has_option opts "help" then emit_status false (usage_line ++ "(kykeon dummy shell: see unikernel/lx/sed.ml)" ++ singleton (ascii_of_nat 10)) zero else
   Command_bind (Command_again (Work_scripts opts (Scripts_ok []))) (finish_scripts opts operands) end).
 End Command.
-Definition main := (@runtime_step,@begin_execution,@begin_parse,@command_step,@begin_command,option_spec).
+(** Native storage and synchronous execution, shared by parser and commands. *)
+Definition native_cell R:=Soma.Handles.reference(runtime_value R).
+Definition native_code R I:=Native.vector(flattened_operation I(native_cell R)).
+Definition native_lines:=Native.vector string.
+Inductive native_table R:=Native_writes(entries:Native.table string Native.text_buffer)
+ |Native_commands(entries:Native.table PrimInt63.int(execution_command R)).
+Arguments Native_writes {R} _. Arguments Native_commands {R} _.
+Module RuntimeBindings.
+Record effects(R I:Type):=Effects{
+ body:I->option(list I);readfile:I->option string;
+ make:instruction_header R->native_content R I->I;
+ label:I->option string;meta:I->instruction_meta R;flags:I->instruction_flags;
+ command:I->execution_command R;active:I->bool->unit;ending:I->PrimInt63.int->unit;
+ supplied:I->R->bool->PrimInt63.int->string->string*bool
+}.
+End RuntimeBindings.
+Definition native_action R I A:=@runtime_action R I(native_cell R)(native_code R I)native_lines Native.text_buffer(native_table R)A.
+Definition native_writes_table{R}(table:native_table R):Native.program(Native.table string Native.text_buffer):=match table with
+ |Native_writes entries=>Native.Return entries
+ |_=>Native.Assert_failure "lx/sed_runtime_adapter.ml" 15 43 end.
+Definition native_commands_table{R}(table:native_table R):Native.program(Native.table PrimInt63.int(execution_command R)):=match table with
+ |Native_commands entries=>Native.Return entries
+ |_=>Native.Assert_failure "lx/sed_runtime_adapter.ml" 16 47 end.
+Inductive native_terminal A:=Native_done(value:A)|Native_failed(message:string).
+Arguments Native_done {A} _. Arguments Native_failed {A} _.
+Definition native_continue{R I A V}(operation:Native.program V)(next:V->native_action R I A)
+ :Native.program(Native.progress(native_action R I A)(native_terminal A)):=
+ Native.Bind operation(fun value=>Native.Return(Native.Continue(next value))).
+Definition native_runtime_step{R I G A}(native:substitution_intrinsics R G)(parser:parser_intrinsics R)
+ (bindings:RuntimeBindings.effects R I)(regex_matches:R->string->bool)(read_file:Native.callback string(option string))
+ (current:native_action R I A):Native.program(Native.progress(native_action R I A)(native_terminal A)):=match current with
+ |Runtime_done value=>Native.Return(Native.Finish(Native_done value))
+ |Runtime_failed message=>Native.Return(Native.Finish(Native_failed message))
+ |Runtime_impossible=>Native.Assert_failure "lx/sed_runtime_adapter.ml" 47 28
+ |Runtime_again work=>Native.Invoke(fun _=>runtime_step native parser work)(fun next=>Native.Return(Native.Continue next))
+ |Runtime_alloc_ref value next=>native_continue(Native.New_reference value)next
+ |Runtime_get_ref cell next=>native_continue(Native.Read_reference cell)next
+ |Runtime_set_ref cell value next=>native_continue(Native.Write_reference cell value)next
+ |Runtime_alloc_buffer size next=>native_continue(Native.New_text_buffer size)next
+ |Runtime_buffer_text buffer text next=>native_continue(Native.Text_buffer_append buffer text)next
+ |Runtime_buffer_char buffer character next=>native_continue(Native.Text_buffer_char buffer character)next
+ |Runtime_buffer_contents buffer next=>native_continue(Native.Text_buffer_contents buffer)next
+ |Runtime_alloc_writes size next=>native_continue(Native.Bind(Native.New_table size)(fun table=>Native.Return(Native_writes table)))next
+ |Runtime_alloc_commands size next=>native_continue(Native.Bind(Native.New_table size)(fun table=>Native.Return(Native_commands table)))next
+ |Runtime_write_member table file next=>native_continue(Native.Bind(native_writes_table table)(fun entries=>Native.Table_mem entries file))next
+ |Runtime_write_set table file buffer next=>native_continue(Native.Bind(native_writes_table table)(fun entries=>Native.Table_replace entries file buffer))next
+ |Runtime_write_find table file next=>native_continue(Native.Bind(native_writes_table table)(fun entries=>Native.Table_find entries file))next
+ |Runtime_command_find table pc next=>native_continue(Native.Bind(native_commands_table table)(fun entries=>Native.Table_find_opt entries pc))next
+ |Runtime_command_set table pc command next=>native_continue(Native.Bind(native_commands_table table)(fun entries=>Native.Table_replace entries pc command))next
+ |Runtime_alloc_code operations next=>native_continue(Native.Vector_of_list operations)next
+ |Runtime_code_snapshot code next=>native_continue(Native.Vector_to_list code)next
+ |Runtime_code_length code next=>native_continue(Native.Vector_length code)next
+ |Runtime_code_get code pc next=>native_continue(Native.Vector_get code pc)next
+ |Runtime_lines_length lines next=>native_continue(Native.Vector_length lines)next
+ |Runtime_line_get lines index next=>native_continue(Native.Vector_get lines index)next
+ |Runtime_instruction_body instruction next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.body _ _ bindings instruction)Native.Return)next
+ |Runtime_instruction_readfile instruction next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.readfile _ _ bindings instruction)Native.Return)next
+ |Runtime_instruction_label instruction next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.label _ _ bindings instruction)Native.Return)next
+ |Runtime_instruction_meta instruction next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.meta _ _ bindings instruction)Native.Return)next
+ |Runtime_instruction_flags instruction next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.flags _ _ bindings instruction)Native.Return)next
+ |Runtime_instruction_command instruction next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.command _ _ bindings instruction)Native.Return)next
+ |Runtime_instruction_active instruction value next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.active _ _ bindings instruction value)Native.Return)next
+ |Runtime_instruction_end instruction value next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.ending _ _ bindings instruction value)Native.Return)next
+ |Runtime_regex_matches regex text next=>native_continue(Native.Invoke(fun _=>regex_matches regex text)Native.Return)next
+ |Runtime_read_file file next=>native_continue(Native.Call_callback read_file file)next
+ |Runtime_supplied_substitute instruction regex global nth text next=>
+   Native.Invoke(fun _=>RuntimeBindings.supplied _ _ bindings instruction regex global nth text)(fun result=>
+   let '(text,did):=result in Native.Return(Native.Continue(next text did)))
+ |Runtime_translate source target text next=>native_continue(
+   Native.Bind(Native.New_callback(fun _ c=>match translation_index source c with
+   |Some index=>Native.String_get_nat target index|None=>Native.Return c end))(fun mapper=>Native.String_map mapper text))next
+ |Runtime_format_word number next=>native_continue(Native.Word_decimal number)next
+ |Runtime_format_nat number next=>native_continue(Native.Nat_decimal number)next
+ |Runtime_make_instruction header content next=>native_continue(Native.Invoke(fun _=>RuntimeBindings.make _ _ bindings header content)Native.Return)next
+ |Runtime_alloc_lines lines next=>native_continue(Native.Vector_of_list lines)next
+ |Runtime_basename path next=>native_continue(Native.Path_basename path)next
+ |Runtime_dirname path next=>native_continue(Native.Path_dirname path)next
+ |Runtime_concat_path directory file next=>native_continue(Native.Path_concat directory file)next
+ end.
+Definition native_runtime_program{R I G A}(native:substitution_intrinsics R G)(parser:parser_intrinsics R)
+ (bindings:RuntimeBindings.effects R I)regex_matches read_file(fail:string->A)(initial:native_action R I A):=
+ Native.Bind(Native.Loop(native_runtime_step native parser bindings regex_matches read_file)initial)
+ (fun ready=>match ready with Native_done value=>Native.Return value|Native_failed message=>Native.Invoke(fun _=>fail message)Native.Return end).
+Definition run_native{R I G A}(native:substitution_intrinsics R G)(parser:parser_intrinsics R)
+ (bindings:RuntimeBindings.effects R I)regex_matches read_file(fail:string->A)(initial:native_action R I A):=
+ Native.Export(native_runtime_program native parser bindings regex_matches read_file fail initial).
+
+Definition native_command R I:=@command_action R I(native_cell R)(native_code R I)native_lines Native.text_buffer(native_table R).
+Definition native_command_value R I:=command_value I(native_cell R).
+Module CommandIO.
+Record effects:=Effects{
+ getopt:list string->option_result;
+ read:string->Soma.Handles.promise(Native.result string string);
+ write:string->string->Soma.Handles.promise(Native.result unit string);
+ out:string->Soma.Handles.promise unit;error:string->Soma.Handles.promise unit
+}.
+End CommandIO.
+Definition native_path_value{R I}(result:Native.result string string):native_command_value R I:=
+ Command_path(match result with Native.Ok text=>Path_ok text|Native.Error message=>Path_error message end).
+Definition native_emit(ops:CommandIO.effects)error text:=
+ match error with true=>CommandIO.error ops text|false=>CommandIO.out ops text end.
+Definition native_command_program{R I G}(native:substitution_intrinsics R G)(parser:parser_intrinsics R)
+ (bindings:RuntimeBindings.effects R I)(regex_matches:R->string->bool)
+ (fail:string->native_command_value R I)(classify_error:Soma.Handles.exception_value->option string)
+ (ops:CommandIO.effects)(read_file:Native.callback string(option string))(self:Native.callback(native_command R I)(Soma.Handles.promise(native_command_value R I)))
+ (current:native_command R I):Native.program(Soma.Handles.promise(native_command_value R I)):=
+ let core:=fun action=>native_runtime_program native parser bindings regex_matches read_file fail action in
+ match current with
+ |Command_return value=>Native.Promise_return value
+ |Command_again work=>Native.Invoke(fun _=>command_step work)(fun action=>Native.Call_callback self action)
+ |Command_getopt args next=>Native.Invoke(fun _=>CommandIO.getopt ops args)(fun result=>Native.Call_callback self(next result))
+ |Command_sync action next=>Native.Bind(core action)(fun value=>Native.Call_callback self(next value))
+ |Command_try action next=>Native.Bind(Native.Protect(core action)(fun error=>
+   Native.Invoke(fun _=>classify_error error)(fun result=>match result with
+   |Some message=>Native.Return(Command_error message)|None=>Native.Throw error end)))
+   (fun value=>Native.Call_callback self(next value))
+ |Command_apply action=>Native.Promise_apply(fun _=>Native.Export(
+   Native.Invoke(fun _=>action tt)(fun next=>Native.Call_callback self next)))
+ |Command_bind action next=>match action with
+   |Command_read path=>Native.Promise_bind(fun _=>CommandIO.read ops path)(fun result=>Native.Export(Native.Call_callback self(next(native_path_value result))))
+   |Command_emit error text=>Native.Promise_bind(fun _=>native_emit ops error text)(fun _=>Native.Export(Native.Call_callback self(next Command_unit)))
+   |other=>Native.Promise_bind_entry(fun _=>Native.Export(Native.Call_callback self other))(fun value=>Native.Export(Native.Call_callback self(next value)))end
+ |Command_map action next=>match action with
+   |Command_read path=>Native.Promise_map(fun _=>CommandIO.read ops path)(fun result=>Native.Export(core(next(native_path_value result))))
+   |Command_emit error text=>Native.Promise_map(fun _=>native_emit ops error text)(fun _=>Native.Export(core(next Command_unit)))
+   |Command_write path text=>Native.Promise_map(fun _=>CommandIO.write ops path text)(fun _=>Native.Export(core(next Command_unit)))
+   |other=>Native.Promise_map_entry(fun _=>Native.Export(Native.Call_callback self other))(fun value=>Native.Export(core(next value)))end
+ |Command_read path=>Native.Promise_map(fun _=>CommandIO.read ops path)(fun result=>Native.Export(Native.Return(native_path_value result)))
+ |Command_write path text=>Native.Promise_map(fun _=>CommandIO.write ops path text)(fun _=>Native.Export(Native.Return Command_unit))
+ |Command_emit error text=>Native.Promise_map(fun _=>native_emit ops error text)(fun _=>Native.Export(Native.Return Command_unit))
+ end.
+Definition run_command_native{R I G}(native:substitution_intrinsics R G)(parser:parser_intrinsics R)
+ (bindings:RuntimeBindings.effects R I)regex_matches(fail:string->native_command_value R I)classify_error ops(initial:native_command R I):=
+ Native.Export(Native.Bind(Native.New_callback(fun _ _=>Native.Assert_failure "lx/sed_runtime_adapter.ml" 113 83))(fun read_file=>
+ Native.Bind(Native.New_callback(native_command_program native parser bindings regex_matches fail classify_error ops read_file))
+ (fun self=>Native.Promise_map_entry(fun _=>Native.Export(Native.Call_callback self initial))
+ (fun value=>Native.Export(match value with Command_status status=>Native.Return status
+ |_=>Native.Assert_failure "lx/sed_runtime_adapter.ml" 138 68 end))))).
+
+Definition main := (@run_command_native,@run_native,@native_runtime_program,@runtime_step,@begin_execution,@begin_parse,@command_step,@begin_command,option_spec).

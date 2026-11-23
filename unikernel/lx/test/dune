@@ -329,6 +329,7 @@
 
 (executable
  (name sed_test)
+ (modes exe byte)
  (enabled_if (= %{context_name} "default"))
  (modules sed_test ocaml_sed_reference)
  (libraries shell_test_support)
@@ -336,7 +337,7 @@
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
- (action (run %{exe:sed_test.exe})))
+ (action (progn (run %{exe:sed_test.exe}) (run %{exe:sed_test.bc}))))
 
 (executable
  (name textutil_core_test)
@@ -742,6 +743,7 @@
 
 (executable
  (name sed_runtime_test)
+ (modes exe byte)
  (enabled_if (= %{context_name} "default"))
  (modules sed_runtime_test sed_runtime_command_checks ocaml_sed_runtime_reference)
  (libraries shell_test_support lwt.unix)
@@ -749,7 +751,7 @@
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
- (action (run %{exe:sed_runtime_test.exe})))
+ (action (progn (run %{exe:sed_runtime_test.exe}) (run %{exe:sed_runtime_test.bc}))))
 
 (executable
  (name pinbox_walk_test)

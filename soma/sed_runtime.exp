@@ -96,3 +96,72 @@ Proof.
   intros [b0 b1 b2 b3 b4 b5 b6 b7].
   destruct b0,b1,b2,b3,b4,b5,b6,b7; reflexivity.
 Qed.
+
+Section NativeExecution.
+Context {R I G A:Type}.
+Variable native:substitution_intrinsics R G.
+Variable parser:parser_intrinsics R.
+Variable bindings:RuntimeBindings.effects R I.
+Variable regex_matches:R->string->bool.
+Variable read_file:Native.callback string(option string).
+Theorem native_done_borrows_original_result : forall value,
+ native_runtime_step native parser bindings regex_matches read_file(Runtime_done value:native_action R I A)=
+ Native.Return(Native.Finish(Native_done value)).
+Proof. reflexivity. Qed.
+Theorem native_failure_drops_providers_before_callback : forall message,
+ native_runtime_step native parser bindings regex_matches read_file(Runtime_failed message:native_action R I A)=
+ Native.Return(Native.Finish(Native_failed message)).
+Proof. reflexivity. Qed.
+Theorem native_reference_store_precedes_continuation : forall cell value next,
+ native_runtime_step native parser bindings regex_matches read_file(Runtime_set_ref cell value next:native_action R I A)=
+ native_continue(Native.Write_reference cell value)next.
+Proof. reflexivity. Qed.
+Theorem native_code_get_preserves_signed_index : forall code index next,
+ native_runtime_step native parser bindings regex_matches read_file(Runtime_code_get code index next:native_action R I A)=
+ native_continue(Native.Vector_get code index)next.
+Proof. reflexivity. Qed.
+Theorem native_table_find_keeps_native_lookup : forall table file next,
+ native_runtime_step native parser bindings regex_matches read_file(Runtime_write_find table file next:native_action R I A)=
+ native_continue(Native.Bind(native_writes_table table)(fun entries=>Native.Table_find entries file))next.
+Proof. reflexivity. Qed.
+Theorem native_buffer_append_precedes_continuation : forall buffer text next,
+ native_runtime_step native parser bindings regex_matches read_file(Runtime_buffer_text buffer text next:native_action R I A)=
+ native_continue(Native.Text_buffer_append buffer text)next.
+Proof. reflexivity. Qed.
+End NativeExecution.
+
+Section NativeCommandExecution.
+Context {R I G:Type}.
+Variable native:substitution_intrinsics R G.
+Variable parser:parser_intrinsics R.
+Variable bindings:RuntimeBindings.effects R I.
+Variable regex_matches:R->string->bool.
+Variable fail:string->native_command_value R I.
+Variable classify_error:Soma.Handles.exception_value->option string.
+Variable ops:CommandIO.effects.
+Variable read_file:Native.callback string(option string).
+Variable self:Native.callback(native_command R I)(Soma.Handles.promise(native_command_value R I)).
+Theorem native_command_getopt_stays_synchronous : forall args next,
+ native_command_program native parser bindings regex_matches fail classify_error ops read_file self(Command_getopt args next)=
+ Native.Invoke(fun _=>CommandIO.getopt ops args)(fun result=>Native.Call_callback self(next result)).
+Proof. reflexivity. Qed.
+Theorem native_command_read_bind_keeps_one_scope : forall path next,
+ native_command_program native parser bindings regex_matches fail classify_error ops read_file self(Command_bind(Command_read path)next)=
+ Native.Promise_bind(fun _=>CommandIO.read ops path)(fun result=>Native.Export(Native.Call_callback self(next(native_path_value result)))).
+Proof. reflexivity. Qed.
+Theorem native_command_write_map_ignores_original_result : forall path text next,
+ native_command_program native parser bindings regex_matches fail classify_error ops read_file self(Command_map(Command_write path text)next)=
+ Native.Promise_map(fun _=>CommandIO.write ops path text)(fun _=>Native.Export(native_runtime_program native parser bindings regex_matches read_file fail(next Command_unit))).
+Proof. reflexivity. Qed.
+Theorem native_command_apply_covers_action_invocation : forall action,
+ native_command_program native parser bindings regex_matches fail classify_error ops read_file self(Command_apply action)=
+ Native.Promise_apply(fun _=>Native.Export(Native.Invoke(fun _=>action tt)(fun next=>Native.Call_callback self next))).
+Proof. reflexivity. Qed.
+Theorem native_command_try_excludes_continuation : forall action next,
+ native_command_program native parser bindings regex_matches fail classify_error ops read_file self(Command_try action next)=
+ Native.Bind(Native.Protect(native_runtime_program native parser bindings regex_matches read_file fail action)(fun error=>
+ Native.Invoke(fun _=>classify_error error)(fun result=>match result with
+ |Some message=>Native.Return(Command_error message)|None=>Native.Throw error end)))
+ (fun value=>Native.Call_callback self(next value)).
+Proof. reflexivity. Qed.
+End NativeCommandExecution.
