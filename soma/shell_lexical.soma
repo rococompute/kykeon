@@ -11,7 +11,7 @@ Inductive token_view:=Word(text:string)|Operator(text:string)|Redirect(text:stri
 Record primitives(R T H A O:Type):=Primitives{
  count:R->PrimInt63.int;
  initialize:PrimInt63.int->(PrimInt63.int->H)->A;
- reference:string->H;
+ empty_reference:unit->H;
  bodies:R->list(PrimInt63.int*string);
  iterate:((PrimInt63.int*string)->H)->list(PrimInt63.int*string)->A->A;
  get:A->PrimInt63.int->H;
@@ -22,7 +22,7 @@ Record primitives(R T H A O:Type):=Primitives{
  word:string->O;operator:string->O;redirect:string->O;heredoc:H->O
 }.
 Arguments count{R T H A O}_ _. Arguments initialize{R T H A O}_ _ _.
-Arguments reference{R T H A O}_ _. Arguments bodies{R T H A O}_ _.
+Arguments empty_reference{R T H A O}_ _. Arguments bodies{R T H A O}_ _.
 Arguments iterate{R T H A O}_ _ _ _. Arguments get{R T H A O}_ _ _.
 Arguments assign{R T H A O}_ _ _. Arguments tokens{R T H A O}_ _.
 Arguments mapping{R T H A O}_ _ _. Arguments view{R T H A O}_ _.
@@ -35,7 +35,7 @@ Definition convert{R T H A O}(native:primitives R T H A O)slots token:=
  |Redirect text=>redirect native text|Heredoc index=>let target:=get native slots index in heredoc native target end.
 Definition materialize{R T H A O}(native:primitives R T H A O)result:=
  let size:=count native result in
- let slots:=initialize native size(fun _=>reference native ""%string)in
+ let slots:=initialize native size(fun _=>empty_reference native tt)in
  let entries:=bodies native result in
  let slots:=iterate native(body_write native slots)entries slots in
  let values:=tokens native result in mapping native(convert native slots)values.

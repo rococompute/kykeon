@@ -5,7 +5,7 @@ Proof. reflexivity. Qed.
 Theorem lexer_budget_message_is_canonical:budget_error="shell lexer budget exhausted"%string.
 Proof. reflexivity. Qed.
 Theorem materialization_preserves_phase_order:forall R T H A O(native:primitives R T H A O)result,
- materialize native result=let size:=count native result in let slots:=initialize native size(fun _=>reference native ""%string)in
+ materialize native result=let size:=count native result in let slots:=initialize native size(fun _=>empty_reference native tt)in
  let entries:=bodies native result in let slots:=iterate native(body_write native slots)entries slots in
  let values:=tokens native result in mapping native(convert native slots)values.
 Proof. reflexivity. Qed.

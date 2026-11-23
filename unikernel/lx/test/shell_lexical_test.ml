@@ -7,7 +7,7 @@ module R=Ocaml_shell_lexical_production_reference
 let checked=ref 0
 let ensure label value=incr checked;if not value then failwith label
 let error_text=function O.Harness_failure _ as error->raise error|error->Printexc.to_string error
-let native={A.native with P.initialize=O.Array.init;reference=O.reference;
+let native={A.native with P.initialize=O.Array.init;empty_reference=(fun()->O.reference "");
  iterate=(fun callback bodies slots->O.List.iter(fun entry->ignore(callback entry))bodies;slots);
  get=O.Array.get;assign=(fun slot text->O.assign slot text;slot);mapping=O.List.map}
 let capture original count indices token_indices mutation fail_at fault=
