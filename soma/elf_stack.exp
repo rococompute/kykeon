@@ -1,0 +1,23 @@
+Theorem original_stack_size_retained : stack_size = 8388608%uint63.
+Proof. reflexivity. Qed.
+Theorem empty_aux_flattening : flatten_auxv [] = [].
+Proof. reflexivity. Qed.
+Theorem empty_word_count : word_count [] = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem empty_argv_moves_to_environment : forall I native image base pointer execfn platform random envp before argc,
+ @step I native (Stack_argv image base pointer execfn platform random [] envp before argc) =
+ Stack_env image base pointer execfn platform random (reverse before) argc envp [].
+Proof. reflexivity. Qed.
+Theorem empty_environment_moves_to_fields : forall I native image base pointer execfn platform random argv argc before,
+ @step I native (Stack_env image base pointer execfn platform random argv argc [] before) =
+ Stack_fields image base pointer execfn platform random argv argc (reverse before).
+Proof. reflexivity. Qed.
+Theorem completed_words_keep_stack_mapping : forall I native base pointer index,
+ @step I native (Stack_words base pointer index []) = Stack_done pointer base stack_size.
+Proof. reflexivity. Qed.
+Theorem finished_stack_stable : forall I native pointer base length,
+ @step I native (Stack_done pointer base length) = Stack_done pointer base length.
+Proof. reflexivity. Qed.
+Theorem auxv_ends_with_null_entry : forall phdr phnum interp entry random execfn platform,
+ last (auxv phdr phnum interp entry random execfn platform) (1%uint63,1%uint63) = (0%uint63,0%uint63).
+Proof. reflexivity. Qed.

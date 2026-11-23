@@ -1,0 +1,78 @@
+(** Initial stack construction: byte pushes, pointer order, auxv, word packing
+    and alignment. Individual memory/RNG/image-field operations remain native. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition mul := PrimInt63.mul.
+Definition reverse {A} (values : list A) := fold_left (fun before value => value::before) values [].
+Definition append {A} (left right : list A) := rev_append (reverse left) right.
+Definition nul := String (ascii_of_nat 0) EmptyString.
+Definition stack_size := 8388608%uint63.
+Definition hwcap := fold_left (fun bits shift => PrimInt63.lor bits (PrimInt63.lsl 1%uint63 shift))
+ [0%uint63;1%uint63;3%uint63;4%uint63;5%uint63;6%uint63;7%uint63;8%uint63;9%uint63;
+ 10%uint63;11%uint63;12%uint63;13%uint63;14%uint63;15%uint63;16%uint63;17%uint63;
+ 20%uint63;21%uint63;23%uint63;24%uint63;25%uint63;26%uint63;27%uint63;28%uint63;29%uint63] 0%uint63.
+Inductive image_field := Image_phdr | Image_phnum | Image_interp | Image_entry.
+Record intrinsics := { native_length : string -> PrimInt63.int }.
+Inductive action (I : Type) := Stack_raise (message : string)
+ | Stack_allocate (length : PrimInt63.int) (next : option PrimInt63.int -> action I)
+ | Stack_poke (address : PrimInt63.int) (data : string) (next : unit -> action I)
+ | Stack_random (length : PrimInt63.int) (next : string -> action I)
+ | Stack_image (image : I) (field : image_field) (next : PrimInt63.int -> action I)
+ | Stack_word (address value : PrimInt63.int) (next : unit -> action I)
+ | Stack_done (pointer base length : PrimInt63.int)
+ | Stack_argv (image : I) (base pointer execfn platform random : PrimInt63.int)
+    (pending envp : list string) (before : list PrimInt63.int) (argc : PrimInt63.int)
+ | Stack_env (image : I) (base pointer execfn platform random : PrimInt63.int)
+    (argv : list PrimInt63.int) (argc : PrimInt63.int) (pending : list string) (before : list PrimInt63.int)
+ | Stack_fields (image : I) (base pointer execfn platform random : PrimInt63.int)
+    (argv : list PrimInt63.int) (argc : PrimInt63.int) (envp : list PrimInt63.int)
+ | Stack_words (base pointer index : PrimInt63.int) (pending : list PrimInt63.int).
+Arguments Stack_raise {I} _. Arguments Stack_allocate {I} _ _.
+Arguments Stack_poke {I} _ _ _. Arguments Stack_random {I} _ _.
+Arguments Stack_image {I} _ _ _. Arguments Stack_word {I} _ _ _.
+Arguments Stack_done {I} _ _ _. Arguments Stack_argv {I} _ _ _ _ _ _ _ _ _ _.
+Arguments Stack_env {I} _ _ _ _ _ _ _ _ _ _. Arguments Stack_fields {I} _ _ _ _ _ _ _ _ _.
+Arguments Stack_words {I} _ _ _ _.
+Definition push_bytes {I} native data pointer (next : PrimInt63.int -> action I) :=
+ let address := sub pointer (native_length native data) in Stack_poke address data (fun _ => next address).
+Definition push_string {I} native data pointer (next : PrimInt63.int -> action I) := push_bytes native (data ++ nul) pointer next.
+Definition auxv phdr phnum interp entry random execfn platform :=
+ [(3%uint63,phdr);(4%uint63,56%uint63);(5%uint63,phnum);(6%uint63,4096%uint63);(7%uint63,interp);(8%uint63,0%uint63);
+  (9%uint63,entry);(11%uint63,1000%uint63);(12%uint63,1000%uint63);(13%uint63,1000%uint63);(14%uint63,1000%uint63);
+  (16%uint63,hwcap);(17%uint63,100%uint63);(23%uint63,0%uint63);(25%uint63,random);(26%uint63,0%uint63);
+  (31%uint63,execfn);(15%uint63,platform);(51%uint63,5120%uint63);(0%uint63,0%uint63)].
+Definition flatten_auxv (fields : list (PrimInt63.int * PrimInt63.int)) := reverse (fold_left (fun before field => snd field::fst field::before) fields []).
+Definition words argc argv envp fields := append (argc::argv) (append [0%uint63] (append envp (0%uint63::flatten_auxv fields))).
+Definition word_count (values : list PrimInt63.int) := fold_left (fun count _ => add count 1%uint63) values 0%uint63.
+Definition aligned_pointer pointer values := PrimInt63.land (sub pointer (mul 8%uint63 (word_count values))) 9223372036854775792%uint63.
+Definition start {I} native image argv envp execfn : action I :=
+ Stack_allocate stack_size (fun allocated => match allocated with
+ | None => Stack_raise "out of memory for stack"
+ | Some base => push_string native execfn (add base stack_size) (fun execfn =>
+   push_string native "aarch64" execfn (fun platform =>
+   Stack_random 16%uint63 (fun data => push_bytes native data platform (fun random =>
+    Stack_argv image base random execfn platform random argv envp [] 0%uint63)))) end).
+Definition step {I} native (current : action I) := match current with
+ | Stack_argv image base pointer execfn platform random pending envp before argc => match pending with
+   | [] => Stack_env image base pointer execfn platform random (reverse before) argc envp []
+   | text::rest => push_string native text pointer (fun address =>
+     Stack_argv image base address execfn platform random rest envp (address::before) (add argc 1%uint63)) end
+ | Stack_env image base pointer execfn platform random argv argc pending before => match pending with
+   | [] => Stack_fields image base pointer execfn platform random argv argc (reverse before)
+   | text::rest => push_string native text pointer (fun address =>
+     Stack_env image base address execfn platform random argv argc rest (address::before)) end
+ | Stack_fields image base pointer execfn platform random argv argc envp =>
+   Stack_image image Image_entry (fun entry => Stack_image image Image_interp (fun interp =>
+   Stack_image image Image_phnum (fun phnum => Stack_image image Image_phdr (fun phdr =>
+    let values := words argc argv envp (auxv phdr phnum interp entry random execfn platform) in
+    Stack_words base (aligned_pointer pointer values) 0%uint63 values))))
+ | Stack_words base pointer index pending => match pending with
+   | [] => Stack_done pointer base stack_size
+   | value::rest => Stack_word (add pointer (mul 8%uint63 index)) value
+      (fun _ => Stack_words base pointer (add index 1%uint63) rest) end
+ | _ => current end.
+Definition main (_ : unit) := (@start,@step,stack_size,hwcap,auxv,words,word_count,aligned_pointer).
