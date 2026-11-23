@@ -239,7 +239,10 @@ let unlines = Cmd.unlines
 let abs io p = Vfs.normalize ~cwd:io.state.State.state_cwd p
 
 let path_io_native = {
- Shell_path_io_adapter.cwd=(fun (io:io)->io.state.State.state_cwd);
+ (* Original literal occurrences stay in this compilation unit so native and
+    bytecode result/string sharing with closed_channel remains unchanged. *)
+ Shell_path_io_adapter.literals={Shell_path_io_adapter.null_content=Ok "";empty_content=Ok "";directory_content=Error "Is a directory"};
+ cwd=(fun (io:io)->io.state.State.state_cwd);
  resolve=(fun cwd path->fst(Vfs.resolve ~cwd path));classify=(function Vfs.Err code->Some code|_->None);
  kind=(fun node->match node.Vfs.kind with Vfs.Dir _->Shell_path_io.Directory|Vfs.Builtin name->Shell_path_io.Builtin name|Vfs.Chr name->Shell_path_io.Character name|_->Shell_path_io.Other);
  image=Cmd.builtin_image;strerror=Cmd.strerror;read_string=Vfs.read_string;

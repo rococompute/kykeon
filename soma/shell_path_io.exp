@@ -26,7 +26,7 @@ Proof. reflexivity. Qed.
 Theorem literal_directory_message : directory_text="Is a directory".
 Proof. reflexivity. Qed.
 Theorem null_read_keeps_shared_empty_result : forall D N(node:N),
- match @read_found D N node with Read_kind _ next=>next(Character"null")|other=>other end=Read_return Empty_content.
+ match @read_found D N node with Read_kind _ next=>next(Character"null")|other=>other end=Read_return Null_content.
 Proof. reflexivity. Qed.
 Theorem nonnull_read_reloads_kind : forall D N(node:N),
  match @read_found D N node with Read_kind _ next=>next Other|other=>other end=Read_kind node(read_other node).

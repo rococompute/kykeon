@@ -11,9 +11,10 @@ Arguments Found{N}_. Arguments Absent{N}_.
 Inductive node_kind:=Directory|Builtin(name:string)|Character(name:string)|Other.
 Definition empty_text:="".
 Definition directory_text:="Is a directory".
-(* The two literal results are shared in the original native code. Other
-   result wrappers are allocated per read, even if their strings are empty. *)
-Inductive answer:=Content(text:string)|Read_error(text:string)|Empty_content|Directory_content.
+(* Native literal providers preserve occurrence sharing and same-unit string
+   aliases. Source selects null, other character and directory occurrences;
+   dynamic result wrappers remain fresh, even for empty strings. *)
+Inductive answer:=Content(text:string)|Read_error(text:string)|Null_content|Empty_content|Directory_content.
 Inductive read_action(D N:Type):=
 |Read_return(value:answer)
 |Read_cwd(io:D)(next:resolved string->read_action D N)
@@ -30,7 +31,7 @@ Definition read_other{D N}(node:N)kind:read_action D N:=match kind with
 |Character _=>Read_return Empty_content
 |Other=>Read_data node Content end.
 Definition read_found{D N}(node:N):read_action D N:=Read_kind node(fun kind=>match kind with
-|Character name=>if String.eqb name"null"then Read_return Empty_content else Read_kind node(read_other node)
+|Character name=>if String.eqb name"null"then Read_return Null_content else Read_kind node(read_other node)
 |_=>Read_kind node(read_other node)end).
 Definition read_missing{D N}code:read_action D N:=Read_strerror code(fun text=>Read_return(Read_error text)).
 Definition read_start{D N}(io:D)path:read_action D N:=Read_cwd io(fun current=>match current with

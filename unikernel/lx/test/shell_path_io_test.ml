@@ -176,6 +176,26 @@ let aliases()=
   let shared engine=let get()=match Lwt.state(engine(io())path)with Lwt.Return result->result|_->failwith"constant read failed"in let first=get()and second=get()in first==second in
   let old=shared O.raw_read and fresh=shared Shell.read_path in if old<>fresh then failwith("read literal result sharing changed for "^path)
  )["/null";"/tty";"/dir";"/file";"/builtin";"/missing"];
+ let cross_branch engine=
+  reset();Vfs.install"/null"(Vfs.mk(Vfs.Chr"null")0o666);Vfs.install"/tty"(Vfs.mk(Vfs.Chr"tty")0o666);Vfs.install"/empty"(Vfs.new_file"");ignore(Vfs.mkdir_p"/dir");
+  let get name=match Lwt.state(engine(io())name)with Lwt.Return result->result|_->failwith"literal branch read failed"in
+  let null=get"/null"and tty=get"/tty"and empty=get"/empty"and directory=get"/dir"in
+  null==get"/null",tty==get"/tty",null==tty,null==empty,empty==get"/empty",directory==get"/dir"in
+ let old=cross_branch O.raw_read and fresh=cross_branch Shell.read_path in
+ if old<>fresh then failwith"read null/other-character/dynamic/directory wrapper sites changed";
+ (match old,Sys.backend_type with
+ |(true,true,true,false,false,true),Sys.Native->()
+ |(true,true,false,false,false,true),Sys.Bytecode->()
+ |_,Sys.Other _->()
+ |_->failwith"literal constructor-site identity fixture lost sensitivity");
+ let cross_closed engine(channel:Shell.channel)=
+  reset();Vfs.install"/null"(Vfs.mk(Vfs.Chr"null")0o666);Vfs.install"/tty"(Vfs.mk(Vfs.Chr"tty")0o666);
+  let get name=match Lwt.state(engine(io())name)with Lwt.Return(Ok text)->text|_->failwith"cross-channel read failed"in
+  let closed=match Lwt.state(channel.input 0)with Lwt.Return text->text|_->failwith"closed input failed"in
+  get"/null"==closed,get"/tty"==closed in
+ let old=cross_closed O.raw_read O.raw_closed_channel and fresh=cross_closed Shell.read_path Shell.closed_channel in
+ if old<>fresh then failwith"read literal payload lost same-unit closed-channel sharing";
+ (match old,Sys.backend_type with (true,true),Sys.Native|(false,false),Sys.Bytecode|_,Sys.Other _->()|_->failwith"cross-channel literal fixture lost sensitivity");
  let first=Bytes.to_string(Bytes.of_string"path")in
  (match P.tee_paths_go(fun text->text.[0])["";"-a";first][]with[found]when found==first->()|_->failwith"tee rebuilt path string");
  List.iter(fun original->

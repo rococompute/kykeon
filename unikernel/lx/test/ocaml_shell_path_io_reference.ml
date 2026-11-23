@@ -2,6 +2,9 @@
 open Lwt.Infix
 open Vfs
 module State=Shell.State
+(* Co-located unchanged public literal provider: separate compilation of only
+   read_path would otherwise hide the original same-unit empty-string alias. *)
+let raw_closed_channel:Shell.channel={input=(fun _->Lwt.return "");output=(fun _->Lwt.return_unit)}
 let raw_read (io:Shell.io) p =
   match Vfs.resolve ~cwd:io.state.State.state_cwd p with
   | { kind = Chr "null"; _ }, _ -> Lwt.return (Ok "")

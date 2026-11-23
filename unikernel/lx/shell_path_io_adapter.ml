@@ -1,7 +1,9 @@
 (* VFS/storage primitives and the original native catch/map/bind scopes. *)
 open Lwt.Infix
 module P=Shell_path_io
+type literal_answers={null_content:(string,string)result;empty_content:(string,string)result;directory_content:(string,string)result}
 type ('d,'n,'b,'o,'i)effects={
+ literals:literal_answers;
  cwd:'d->string;resolve:string->string->'n;classify:exn->int option;kind:'n->P.node_kind;
  image:string->string;strerror:int->string;read_string:'n->string Lwt.t;
  size:'n->int;truncate:'n->int->unit Lwt.t;length:string->int;bytes:string->'b;
@@ -14,18 +16,18 @@ let protect effects body=match body()with
  |exception error->match effects.classify error with Some code->P.Absent code|None->raise error
 let resolve effects cwd path=protect effects(fun()->effects.resolve cwd path)
 let lookup_cwd effects io=protect effects(fun()->effects.cwd io)
-let empty_content=Ok P.empty_text
-let directory_content=Error P.directory_text
-let answer=function P.Content text->Ok text|P.Read_error text->Error text
- |P.Empty_content->empty_content|P.Directory_content->directory_content
+let answer literals=function P.Content text->Ok text|P.Read_error text->Error text
+ |P.Null_content->literals.null_content|P.Empty_content->literals.empty_content|P.Directory_content->literals.directory_content
 let rec read_execute effects=function
- |P.Read_return result->Lwt.return(answer result)
+ |P.Read_return result->Lwt.return(answer effects.literals result)
  |P.Read_cwd(io,next)->let cwd=lookup_cwd effects io in read_execute effects(next cwd)
  |P.Read_resolve(cwd,path,next)->let found=resolve effects cwd path in read_execute effects(next found)
  |P.Read_kind(node,next)->let kind=effects.kind node in read_execute effects(next kind)
  |P.Read_image(name,next)->let text=effects.image name in read_execute effects(next text)
  |P.Read_strerror(code,next)->let text=effects.strerror code in read_execute effects(next text)
- |P.Read_data(node,next)->effects.read_string node>|=fun text->answer(next text)
+ |P.Read_data(node,next)->
+  (* Keep only literal values, not the consumed operations/provider record. *)
+  let literals=effects.literals in effects.read_string node>|=fun text->answer literals(next text)
 let rec write_execute effects=function
  |P.Write_done->Lwt.return_unit
  |P.Write_lookup_cwd(io,next)->let cwd=lookup_cwd effects io in write_execute effects(next cwd)
