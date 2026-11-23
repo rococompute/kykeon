@@ -1,0 +1,49 @@
+Theorem empty_environment_remains_empty : environment_pairs []=[].
+Proof. reflexivity. Qed.
+Theorem environment_bindings_are_reversed : forall a b c d,
+ environment_pairs[(a,b);(c,d)]=[c++"="++d;a++"="++b].
+Proof. reflexivity. Qed.
+Theorem normal_exit_code : exit_code 32256%uint63=126%uint63.
+Proof. reflexivity. Qed.
+Theorem signal_exit_code : exit_code 9%uint63=137%uint63.
+Proof. reflexivity. Qed.
+Theorem empty_argv_does_not_find_program : forall P T N B O C I K parent cwd env input out err,
+ @spawn_program P T N B O C I K parent cwd env [] input out err=Program_done None.
+Proof. reflexivity. Qed.
+Theorem drain_probes_live_buffer_before_writer_count : forall P T N B O C I K A pipe sink(next:unit->@program_action P T N B O C I K A),
+ exists continue,drain_step pipe sink next=Program_size pipe continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem exited_probes_live_status : forall P T N B O C I K A process(next:PrimInt63.int->@program_action P T N B O C I K A),
+ exited_step process next=Program_status process(fun status=>match status with Some status=>next status|None=>Program_wait(fun _=>Program_exited process next)end).
+Proof. reflexivity. Qed.
+Theorem cleanup_checks_live_status_before_killing : forall P T N B O C I K child out err,
+ exists next,@finish_child P T N B O C I K child out err=Program_status child next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem reaping_precedes_live_identifier_lookup : forall P T N B O C I K A process(next:@program_action P T N B O C I K A),
+ remove_process process next=Program_reaped process(Program_pid process(fun pid=>Program_remove pid next)).
+Proof. reflexivity. Qed.
+Theorem child_space_is_reset_before_inherited_input : forall P T N B O C I K parent prog full argv env cwd input out err,
+ exists next,@prepare_child P T N B O C I K parent prog full argv env cwd input out err=Program_new(Some parent)next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem inherited_stdin_reads_parent_fd_zero : forall P T N B O C I K A parent child(next:@program_action P T N B O C I K A),
+ exists continue,inherit_input parent child None next=Program_fd parent zero continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem explicit_stdin_measures_before_pipe_allocation : forall P T N B O C I K A parent child text(next:@program_action P T N B O C I K A),
+ inherit_input parent child(Some text)next=Program_length text(fun length=>Program_pipe length one zero zero(fun pipe=>Program_append pipe text
+ (Program_object_new zero(Program_pipe_read pipe)(fun object=>Program_install child object next)))).
+Proof. reflexivity. Qed.
+Theorem output_pipe_allocates_stdout_first : forall P T N B O C I K parent child prog full argv env out err,
+ exists next,@child_outputs P T N B O C I K parent child prog full argv env out err=Program_pipe 4096%uint63 one one zero next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem run_child_probes_trace_before_exec : forall P T N B O C I K parent child thread prog full argv env out err sink_out sink_err,
+ exists next,@run_child P T N B O C I K parent child thread prog full argv env out err sink_out sink_err=Program_trace next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem env_parser_checks_first_equals_before_slicing : forall P T N B O C I K A text rest rev(next:list(string*string)->@program_action P T N B O C I K A),
+ exists continue,env_step(text::rest)rev next=Program_index text continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_env_parser_restores_original_order : forall P T N B O C I K A rev(next:list(string*string)->@program_action P T N B O C I K A),
+ env_step [] rev next=next(reverse rev).
+Proof. reflexivity. Qed.
+Theorem standalone_run_creates_parent_before_buffers : forall P T N B O C I K cwd env argv input,
+ exists next,@run_program P T N B O C I K cwd env argv input=Program_new None next.
+Proof. intros. eexists. reflexivity. Qed.

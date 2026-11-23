@@ -652,88 +652,44 @@ let do_execve_ref : (thread -> string -> string list -> string list -> int Lwt.t
    is the given input (then end of file) or, when the shell has none of its
    own to give, [p]'s fd 0, as a real shell's child inherits it.  The answer
    is its exit status, or None for a name that is not such a program. *)
+module Program = Kernel_program
+module Program_runtime = Kernel_program_adapter
+let program_effects = {
+  Program_runtime.find=(fun p cwd env path -> let lookup={process_state=Process.with_cwd p.process_state cwd} in find_exec lookup env path);
+  mode=(fun node -> match node.Vfs.kind with File _ -> Some node.mode | _ -> None);
+  head=Elf.head;input=(fun input -> input ());make_sink=Fun.id;
+  new_process=(fun parent -> new_proc ?parent ());pid=(fun p -> p.process_state.Process.proc_pid);
+  space=(fun p value -> p.process_state <- Process.with_space p.process_state value);
+  reset=(fun p field -> p.process_state <- match field with
+    | Program.Program_gspace -> Process.with_gspace p.process_state None
+    | Program.Program_hvm -> Process.with_hvm p.process_state None
+    | Program.Program_owned -> Process.with_owned_space p.process_state None);
+  cwd=(fun p cwd -> p.process_state <- Process.with_cwd p.process_state cwd);
+  normalize=(fun cwd path -> Vfs.normalize ~cwd path);length=String.length;
+  buffer=(fun capacity -> {pbuf=Buffer.create capacity;readers=0;writers=0;pgen=0});
+  pipe=(fun capacity readers writers pgen -> {pbuf=Buffer.create capacity;readers;writers;pgen});
+  append=(fun buffer text -> Buffer.add_string buffer.pbuf text);
+  object_new=(fun fl kind -> mkobj ~fl (match kind with Program.Program_null -> Null | Program.Program_pipe_read p -> PipeR p | Program.Program_pipe_write p -> PipeW p));
+  install=(fun p object_ -> ignore (install_fd p object_));fd=(fun p number -> Option.map (fun fd -> fd.obj) (get_fd p number));open_object=obj_open;
+  context=Guest.ctx_new;thread=(fun p tid ctx -> new_thread ~tid p ctx);
+  trace=(fun () -> !trace);
+  log_spawn=(fun p argv child -> Log.info (fun m -> m "[%d] shell runs %s as [%d]" p.process_state.Process.proc_pid (String.concat " " argv) child.process_state.Process.proc_pid));
+  exec=(fun th path argv env -> !do_execve_ref th path argv env);exit=proc_exit;
+  reaped=(fun p -> p.process_state <- Process.with_reaped p.process_state true);
+  remove=(fun pid -> Hashtbl.remove procs pid);
+  error_text=(fun path errno -> Printf.sprintf "sh: %s: cannot execute (errno %d)\n" path errno);
+  sink=(fun sink text -> sink text);threads=(fun p -> p.process_state.Process.proc_threads);spawn=(fun thread -> !spawn_thread_ref thread);
+  contents=(fun buffer -> Buffer.contents buffer.pbuf);size=(fun buffer -> Buffer.length buffer.pbuf);clear=(fun buffer -> Buffer.clear buffer.pbuf);
+  writers=(fun pipe -> pipe.writers);readers=(fun pipe value -> pipe.readers <- value);
+  status=(fun p -> p.process_state.Process.proc_status);set_status=(fun p value -> p.process_state <- Process.with_status p.process_state (Some value));
+  notify;wait=(fun () -> Lwt_condition.wait changed);
+  index=(fun text -> String.index_opt text '=');slice=String.sub
+}
 let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
-  let envl = List.rev_map (fun (k, v) -> k ^ "=" ^ v) env in
-  match argv with
-  | [] -> Lwt.return_none
-  | prog :: _ -> (
-      let lookup = { process_state = Process.with_cwd p.process_state cwd } in
-      match find_exec lookup envl prog with
-      | Some ({ kind = File _; mode; _ } as node, full) when mode land 0o111 <> 0 ->
-          Lwt.catch (fun () -> Elf.head node 4) (fun _ -> Lwt.return "") >>= fun head ->
-          if head <> "\127ELF" then Lwt.return_none
-          else begin
-            let* input = match stdin with Some f -> f () >|= Option.some | None -> Lwt.return_none in
-            let c = new_proc ~parent:p () in
-            (* its own address space from the start, like init: the shell's
-               process may still share its parent's (a vfork child) *)
-            (let __kykeon_process_value = (0) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_space __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = (None) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = (None) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_hvm __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = (None) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value));
-            (let __kykeon_process_value = (Vfs.normalize ~cwd:"/" cwd) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value);
-            (match input with
-            | Some s ->
-                let pp = { pbuf = Buffer.create (String.length s); readers = 1; writers = 0; pgen = 0 } in
-                Buffer.add_string pp.pbuf s;
-                ignore (install_fd c (mkobj ~fl:0 (PipeR pp)))
-            | None -> (
-                match get_fd p 0 with
-                | Some f -> obj_open f.obj; ignore (install_fd c f.obj)
-                | None -> ignore (install_fd c (mkobj Null))));
-            let pipe () = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
-            let po = pipe () and pe = pipe () in
-            ignore (install_fd c (mkobj ~fl:o_wronly (PipeW po)));
-            ignore (install_fd c (mkobj ~fl:o_wronly (PipeW pe)));
-            let th = new_thread ~tid:(c).process_state.Process.proc_pid c (Guest.ctx_new ()) in
-            if !trace then Log.info (fun m -> m "[%d] shell runs %s as [%d]" (p).process_state.Process.proc_pid (String.concat " " argv) (c).process_state.Process.proc_pid);
-            let* r = !do_execve_ref th full argv envl in
-            if r < 0 then begin
-              proc_exit c ((126 land 0xff) lsl 8);
-              (let __kykeon_process_value = (true) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_reaped __kykeon_process_target.process_state __kykeon_process_value);
-              Hashtbl.remove procs (c).process_state.Process.proc_pid;
-              err (Printf.sprintf "sh: %s: cannot execute (errno %d)\n" prog (-r)) >|= fun () -> Some 126
-            end
-            else begin
-              if (c).process_state.Process.proc_threads <> [] then !spawn_thread_ref th;
-              let rec drain pp sink =
-                if Buffer.length pp.pbuf > 0 then begin
-                  let s = Buffer.contents pp.pbuf in
-                  Buffer.clear pp.pbuf;
-                  notify ();
-                  sink s >>= fun () -> drain pp sink
-                end
-                else if pp.writers <= 0 then Lwt.return_unit
-                else Lwt_condition.wait changed >>= fun () -> drain pp sink
-              in
-              let rec exited () = match (c).process_state.Process.proc_status with Some st -> Lwt.return st | None -> Lwt_condition.wait changed >>= exited in
-              let finish () =
-                (* the shell gave up on it (timeout, an interrupted turn) *)
-                if (c).process_state.Process.proc_status = None then proc_exit c 9;
-                po.readers <- 0; pe.readers <- 0;
-                (let __kykeon_process_value = (true) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_reaped __kykeon_process_target.process_state __kykeon_process_value);
-                Hashtbl.remove procs (c).process_state.Process.proc_pid;
-                notify ();
-                Lwt.return_unit
-              in
-              Lwt.finalize
-                (fun () ->
-                  Lwt.both (Lwt.both (drain po out) (drain pe err)) (exited ()) >|= fun (_, st) ->
-                  Some (if st land 0x7f = 0 then (st lsr 8) land 0xff else 128 + (st land 0x7f)))
-                finish
-            end
-          end
-      | _ -> Lwt.return_none)
+  Program_runtime.perform program_effects (Program.spawn_program p cwd env argv stdin out err)
 
-(* Run a guest program to completion from the unikernel itself (setup at
-   boot), with no input: its exit status, stdout and stderr. *)
 let run_program ~cwd ~env argv =
-  let p = new_proc () in
-  (let __kykeon_process_value = (cwd) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value);
-  let o = Buffer.create 256 and e = Buffer.create 256 in
-  let add b s = Buffer.add_string b s; Lwt.return_unit in
-  let envl = List.filter_map (fun x -> match String.index_opt x '=' with Some i -> Some (String.sub x 0 i, String.sub x (i + 1) (String.length x - i - 1)) | None -> None) env in
-  Lwt.finalize
-    (fun () -> spawn_program p ~cwd ~env:(List.rev envl) argv ~stdin:(Some (fun () -> Lwt.return "")) ~out:(add o) ~err:(add e))
-    (fun () -> (let __kykeon_process_value = (Some 0) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_status __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = (true) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_reaped __kykeon_process_target.process_state __kykeon_process_value); Hashtbl.remove procs (p).process_state.Process.proc_pid; Lwt.return_unit)
-  >|= fun rc -> (Option.value rc ~default:127, Buffer.contents o, Buffer.contents e)
+  Program_runtime.run_program program_effects cwd env argv (fun () -> Lwt.return "")
 
 (* Run a dummy-shell builtin as the body of process [p]. *)
 let run_builtin p name argv env =

@@ -1,0 +1,167 @@
+module S=Kernel_program
+module A=Kernel_program_adapter
+module R=Ocaml_kernel_program_reference
+module P=Kernel_process
+open R
+let effects={
+ A.find=(fun p cwd env path->R.find_exec {process_state=P.with_cwd p.process_state cwd}env path);
+ mode=(fun n->match n.Vfs.kind with File _->Some n.mode|_->None);
+ head=Elf.head;input=(fun input->input());make_sink=Fun.id;new_process=(fun parent->new_proc ?parent());pid=R.pid;
+ space=(fun p v->assign"space"p(fun state->P.with_space state v));
+ reset=(fun p field->match field with S.Program_gspace->assign"gspace"p(fun s->P.with_gspace s None)|S.Program_hvm->assign"hvm"p(fun s->P.with_hvm s None)|S.Program_owned->assign"owned_space"p(fun s->P.with_owned_space s None));
+ cwd=(fun p value->assign"cwd"p(fun state->P.with_cwd state value));normalize=(fun cwd path->Vfs.normalize ~cwd path);length=String.length;
+ buffer=(fun capacity->{pbuf=Buffer.create capacity;readers=0;writers=0;pgen=0});
+ pipe=(fun capacity readers writers pgen->{pbuf=Buffer.create capacity;readers;writers;pgen});
+ append=(fun p text->Buffer.add_string p.pbuf text);object_new=(fun fl kind->mkobj ~fl(match kind with S.Program_null->Null|S.Program_pipe_read p->PipeR p|S.Program_pipe_write p->PipeW p));
+ install=(fun p obj->ignore(install_fd p obj));fd=(fun p fd->Option.map(fun f->f.obj)(get_fd p fd));open_object=obj_open;
+ context=Guest.ctx_new;thread=(fun p tid ctx->new_thread ~tid p ctx);trace=R.get_trace;
+ log_spawn=(fun p argv c->Log.info(fun m->m "[%d] shell runs %s as [%d]"(pid p)(String.concat" "argv)(pid c)));
+ exec=(fun th path argv env-> !do_execve_ref th path argv env);exit=proc_exit;
+ reaped=(fun p->assign"reaped"p(fun state->P.with_reaped state true));remove=R.remove;error_text=R.error_text;
+ sink=(fun sink text->sink text);threads=R.threads;spawn=(fun th-> !spawn_thread_ref th);
+ contents=(fun p->Buffer.contents p.pbuf);size=(fun p->Buffer.length p.pbuf);clear=(fun p->Buffer.clear p.pbuf);writers=R.writers;readers=R.set_readers;
+ status=R.status;set_status=(fun p value->assign"status"p(fun state->P.with_status state(Some value)));notify;wait=(fun()->Lwt_condition.wait changed);
+ index=(fun text->String.index_opt text '=');slice=String.sub
+}
+module String=Stdlib.String
+module Hashtbl=Stdlib.Hashtbl
+let count=ref 0
+let err=function Fault->"fault"|Foreign n->"foreign:"^string_of_int n|e->Printexc.to_string e
+type config={run:bool;argv:string list;env:(string*string)list;rawenv:string list;node:int;mode:int;head:string;input:int;parentfd:bool;
+ hm:delivery;im:delivery;em:delivery;sm:delivery;result:int;status:int option;out:string;stderr:string;threads:bool;trace:bool;log:bool;mutation:int;cancel:int option}
+let base={run=false;argv=["prog";"arg"];env=["A","1";"PATH","/bin"];rawenv=["A=1";"bad";"=empty";"K=a=b"];node=1;mode=0o755;head="\127ELF";
+ input=2;parentfd=true;hm=Now;im=Now;em=Now;sm=Now;result=0;status=Some 0;out="stdout";stderr="stderr";threads=true;trace=false;log=true;mutation=0;cancel=None}
+let capture ?failure ?(error=Fault)c original=
+ R.fault_at:=None;R.fault:=error;R.hook:=(fun _->());R.events:=[];R.index:=0;R.fresh:=100;R.children:=[];R.pipes:=[];R.Buffer.all:=[];R.pending:=[];R.spawned:=0;
+ Hashtbl.clear R.procs;R.trace:=c.trace;R.log_enabled:=c.log;Elf.text:=c.head;R.head_mode:=c.hm;R.input_mode:=c.im;R.exec_mode:=c.em;R.sink_mode:=c.sm;
+ R.input_text:=(if c.input=1 then ""else "input\000bytes");R.exec_result:=c.result;R.exit_status:=c.status;R.initial_out:=c.out;R.initial_err:=c.stderr;R.has_threads:=c.threads;
+ R.found:=(if c.node=0 then None else Some({Vfs.id=77;kind=(if c.node=1 then Vfs.File()else Vfs.Other);mode=c.mode},"/full/prog"));
+ let parent={process_state=P.initial 7 None(Hashtbl.create 8)()}in
+ parent.process_state<-{parent.process_state with P.proc_cwd="/parent";proc_space=91;proc_gspace=Some 92;proc_hvm=Some 93;proc_owned_space=Some((94,95),96);proc_pgid=97};
+ let inherited={oid=80;k=Null;fl=0;refs=3;pos=13}in if c.parentfd then Hashtbl.replace parent.process_state.P.proc_fds 0{obj=inherited};
+ Hashtbl.replace R.procs 7 parent;
+ let close_children()=List.iter(fun p->p.process_state<-P.with_status p.process_state(Some 0))!(R.children);List.iter(fun pp->pp.writers<-0)!(R.pipes)in
+ let once=ref false in
+ R.hook:=(fun name->match c.mutation,name with
+ |1,"context.new"->List.iter(fun p->p.process_state<-{p.process_state with P.proc_pid=99})!(R.children)
+ |2,("sink.out"|"sink.err")->close_children()
+ |3,"notify" when not !once->once:=true;List.iter(fun pp->Stdlib.Buffer.add_string pp.pbuf.data"+late")!(R.pipes)
+ |4,"wait"->close_children()
+ |6,"process.reaped"->List.iter(fun p->p.process_state<-{p.process_state with P.proc_pid=99})!(R.children)
+ |7,"process.exit"->List.iter(fun p->p.process_state<-P.with_cwd p.process_state"/exit")!(R.children)
+ |8,"log.info"->R.log_enabled:=false
+ |9,"descriptor"->Hashtbl.remove parent.process_state.P.proc_fds 0
+ |10,"object.open"->Hashtbl.replace parent.process_state.P.proc_fds 0{obj={inherited with oid=81}}
+ |11,"input"->parent.process_state<-{parent.process_state with P.proc_pid=123;proc_cwd="/mutated";proc_space=199}
+ |12,"exec"->R.has_threads:=false
+ |13,"process.threads"->close_children()
+ |14,"buffer.contents" when not !once->once:=true;List.iter(fun b->Stdlib.Buffer.add_string b.R.Buffer.data"+contents")!(R.Buffer.all)
+ |15,"buffer.size"->List.iter(fun pp->pp.writers<-0)!(R.pipes)
+ |16,"process.status" when not !once->once:=true;List.iter(fun p->p.process_state<-P.with_status p.process_state(Some 9))!(R.children)
+ |17,"text.slice"->parent.process_state<-P.with_cwd parent.process_state"/slice"
+ |18,"notify"->if !R.spawned<5000 then(List.iter(fun pp->if pp.pbuf.id=104 then Stdlib.Buffer.add_string pp.pbuf.data"+")!(R.pipes);incr R.spawned)
+ |_->());
+ R.fault_at:=failure;R.events:=[];R.index:=0;
+ let marker name texts=R.events:=(name,[],texts,Lwt.get R.scope)::!(R.events)in
+ let old_async= !(Lwt.async_exception_hook)in Lwt.async_exception_hook:=(fun e->marker"driver.async"[err e]);
+ let stages=ref[]in
+ let drive promise normalize=
+  let rec go advances cancelled=
+   let state=match Lwt.state promise with Lwt.Sleep->`Sleep|Lwt.Fail e->`Fail(err e)|Lwt.Return value->`Return(normalize value)in
+   stages:=state::!stages;
+   match state with `Fail _|`Return _->()|`Sleep->
+    if advances>100 then failwith"fake program did not converge"else
+    if c.cancel=Some advances&&not cancelled then(Lwt.with_value R.scope(Some 999)(fun()->marker"driver.cancel"[];Lwt.cancel promise);go advances true)
+    else match !(R.pending)with []->failwith"pending without fake resolver"|(label,wake)::rest->R.pending:=rest;
+     Lwt.with_value R.scope(Some 999)(fun()->marker"driver.wake"[label];if c.mutation=5 then close_children();wake());go(advances+1)cancelled in go 0 false in
+ let result=try Lwt.with_value R.scope(Some 700)(fun()->if c.run then
+  let promise=if original then R.run_program ~cwd:"/cwd" ~env:c.rawenv c.argv else A.run_program effects "/cwd" c.rawenv c.argv(fun()->Lwt.return"")in
+  drive promise(fun(code,out,stderr)->`Run(code,out,stderr))
+ else let input=if c.input=0 then None else Some R.input in
+  let promise=if original then R.spawn_program parent ~cwd:"/cwd" ~env:c.env c.argv ~stdin:input ~out:(R.sink"out") ~err:(R.sink"err")
+   else A.perform effects(S.spawn_program parent "/cwd" c.env c.argv input(R.sink"out")(R.sink"err"))in
+  drive promise(fun value->`Spawn value));`Promise
+ with e->`Thrown(err e)in
+ Lwt.async_exception_hook:=old_async;
+ let obj o=o.oid,(match o.k with Null->`Null|PipeR pp->`Read(R.pipe_id pp)|PipeW pp->`Write(R.pipe_id pp)),o.fl,o.refs,o.pos in
+ let ps p=let s=p.process_state in
+  let fds=Hashtbl.fold(fun fd f xs->(fd,obj f.obj)::xs)s.P.proc_fds[]|>List.sort compare in
+  s.proc_pid,s.proc_ppid,s.proc_cwd,s.proc_space,s.proc_gspace,s.proc_hvm,s.proc_owned_space,s.proc_status,s.proc_reaped,s.proc_pgid,
+  List.map(fun t->t.tid,t.ctx)s.proc_threads,fds in
+ let procs=Hashtbl.fold(fun id p xs->(id,ps p)::xs)R.procs[]|>List.sort compare in
+ let children=List.map ps !(R.children)in
+ let pipes=List.map(fun pp->R.pipe_id pp,pp.readers,pp.writers,pp.pgen)!(R.pipes)|>List.sort compare in
+ let buffers=List.map(fun b->b.R.Buffer.id,Stdlib.Buffer.contents b.data)!(R.Buffer.all)|>List.sort compare in
+ (result,List.rev !stages),List.rev !(R.events),(ps parent,obj inherited,procs,children,pipes,buffers,!(R.spawned),!(R.fresh),!(R.index))
+let check ?failure ?error c=
+ let expected=capture ?failure ?error c true in let actual=capture ?failure ?error c false in incr count;
+ if expected<>actual then begin
+  Printf.eprintf"Program mismatch #%d run=%b mutation=%d result=%d failure=%s\n" !count c.run c.mutation c.result(match failure with None->"none"|Some n->string_of_int n);
+  let dump((result,stages),events,_)=Printf.eprintf"%s stages=%s\n"(match result with `Promise->"promise"|`Thrown e->"thrown:"^e)(String.concat","(List.map(function `Sleep->"sleep"|`Fail e->"fail:"^e|`Return(`Spawn None)->"none"|`Return(`Spawn(Some n))->"some:"^string_of_int n|`Return(`Run(n,o,e))->Printf.sprintf"run:%d:%S:%S"n o e)stages));
+   List.iter(fun(name,ints,texts,scope)->Printf.eprintf" %s [%s] [%s] scope=%s\n"name(String.concat","(List.map string_of_int ints))(String.concat","texts)(match scope with None->"none"|Some n->string_of_int n))events in
+  dump expected;dump actual;failwith"program policy differs"end;expected
+let ()=ignore(check base);ignore(check{base with run=true})
+let contract label condition=incr count;if not condition then failwith("program contract: "^label)
+let named name events=List.filter(fun(n,_,_,_)->n=name)events
+let contracts()=
+ let((_,stages),events,_)=check base in
+ contract"native parallel start reads exit then drains stderr before stdout"(stages=[`Return(`Spawn(Some 0))]&&List.map(fun(_,ints,_,_)->ints)(named"buffer.contents"events)=[[104];[103]]);
+ let((_,stages),events,_)=check{base with hm=Later;cancel=Some 0}in
+ contract"ELF probe catch swallows cancellation before child creation"(stages=[`Sleep;`Return(`Spawn None)]&&named"process.new"events=[]&&named"head.cancel"events<>[]);
+ let((_,stages),events,_)=check{base with em=Later;cancel=Some 0}in
+ contract"cancelled exec has not entered drain finalizer"(List.hd stages=`Sleep&&named"process.new"events<>[]&&named"process.exit"events=[]&&named"process.reaped"events=[]);
+ let((_,stages),events,_)=check{base with status=None;out="";stderr="";cancel=Some 0}in
+ contract"cancelled joined wait kills and reaps child exactly once"(List.hd stages=`Sleep&&List.map(fun(_,v,_,_)->v)(named"process.exit"events)=[[9]]&&List.length(named"process.reaped"events)=1&&List.length(named"pipe.readers"events)=2);
+ let(_,events,_)=check{base with input=0;parentfd=true}in
+ contract"inherited stdin opens before installing child descriptors"(named"object.open"events<>[]&&named"input"events=[]&&not(List.exists(fun(_,v,_,_)->v=[0;101])(named"object.new"events)));
+ let((_,stages),events,_)=check{base with result=(-9)}in
+ contract"exec failure reaps then writes one diagnostic and returns126"(stages=[`Return(`Spawn(Some 126))]&&named"process.spawn"events=[]&&List.length(named"error.text"events)=1&&List.length(named"sink.err"events)=1);
+ let(_,events,_)=check{base with trace=true;log=false}in
+ contract"disabled log leaves lazy identifiers unread"(List.length(named"process.pid"events)=2&&named"log.info"events<>[]&&named"log.text"events=[]);
+ let primitive_number events wanted=
+  let rec find i=function []->failwith("missing "^wanted)|(name,_,_,_)::rest->
+   if name=wanted then i else find(if String.starts_with ~prefix:"driver."name then i else i+1)rest in find 0 events in
+ let(_,events,_)=check base in let failure=primitive_number events "process.new"in
+ let((result,stages),_,_)=check ~failure base in
+ contract"post-probe fault throws synchronously with resolved probe"(result=`Thrown"fault"&&stages=[]);
+ let delayed={base with hm=Later}in let(_,events,_)=check delayed in let failure=primitive_number events "process.new"in
+ let((result,stages),_,_)=check ~failure delayed in
+ contract"post-probe fault rejects after pending probe"(result=`Promise&&stages=[`Sleep;`Fail"fault"]);
+ let((_,stages),events,_)=check{base with em=Later;status=None;mutation=5}in
+ contract"delayed exec is pending and resumed callbacks keep caller scope"(List.hd stages=`Sleep&&List.for_all(fun(n,_,_,scope)->String.starts_with ~prefix:"driver."n||scope=Some 700)events)
+let ()=
+ contracts();
+ let cases=ref[]in let add c=cases:=c::!cases in
+ List.iter(fun run->List.iter(fun hm->List.iter(fun im->List.iter(fun em->List.iter(fun sm->List.iter(fun result->List.iter(fun status->
+  add{base with run;hm;im;em;sm;result;status;mutation=(if status=None then 5 else 0)}
+ )[None;Some 0;Some 0x2300;Some 9])[-9;0;min_int;max_int])[Now;Failed;Thrown;Later])[Now;Failed;Thrown;Later])[Now;Failed;Thrown;Later])[Now;Failed;Thrown;Later])[false;true];
+ List.iter(fun run->List.iter(fun node->List.iter(fun mode->List.iter(fun head->List.iter(fun argv->List.iter(fun input->List.iter(fun parentfd->
+  add{base with run;node;mode;head;argv;input;parentfd}
+ )[false;true])[0;1;2])[[];["p";"x"]])["";"#!";"\127ELF";"\127ELFx";"\000ELF"])[0;1;73;0o755;min_int;max_int])[0;1;2])[false;true];
+ List.iter(fun run->List.iter(fun mutation->List.iter(fun trace->List.iter(fun log->List.iter(fun result->List.iter(fun status->List.iter(fun cancel->
+  add{base with run;mutation;trace;log;result;status;cancel;hm=Later;em=Later;sm=Later}
+ )[None;Some 0;Some 1;Some 2])[Some 0;Some 9])[-9;0])[false;true])[false;true])(List.init 18 Fun.id))[false;true];
+ List.iter(fun status->add{base with status=Some status};add{base with run=true;status=Some status})[min_int;max_int;-1;0x7f;0x80;0x100;0xff00;0x100000000];
+ List.iter(fun rawenv->add{base with run=true;rawenv})[[];[""];["="];["=="];["a=b=c";"a=";"a";"=b"];["PATH=";"PATH=/bin";"X=\000\255"]];
+ List.iter(fun c->ignore(check c))(List.rev !cases);
+ let targeted=List.filteri(fun i _->i mod 701=0)(List.rev !cases)@
+  List.concat_map(fun c->List.init 18(fun mutation->{c with mutation}))[base;{base with run=true};{base with result=(-9)};{base with run=true;result=(-9)};
+   {base with hm=Later;im=Later;em=Later;sm=Later};{base with status=None;mutation=5};
+   {base with status=None;out="";stderr="";cancel=Some 0};{base with run=true;em=Later;cancel=Some 0};{base with trace=true}]in
+ List.iter(fun c->let(_,events,_)=check c in
+  List.iteri(fun failure _->List.iter(fun error->ignore(check ~failure ~error c))[Fault;Foreign 17;Failure"primitive fault"])
+   (List.filter(fun(n,_,_,_)->not(String.starts_with ~prefix:"driver."n))events))targeted;
+ Printf.printf"PASS: %d program launch comparisons match frozen OCaml: ELF/catch eligibility, inherited/explicit stdin, setup and drain order, live cleanup fields, bind/map phases, partial output, failed/thrown/pending primitives, cancellation and saved scopes.\n" !count
+
+let ()=
+ let(_,events,_)=check{base with mutation=18}in
+ contract"drain continues beyond fixed fuel"(List.length(named"sink.err"events)=5000);
+ let env=List.init 100000(fun i->string_of_int i,"=value")in
+ contract"100k environment bindings preserve reverse map order"(S.environment_pairs env=List.rev_map(fun(k,v)->k^"="^v)env);
+ let entries=List.init 20000(fun i->if i mod 7=0 then "bad"else "K=value=tail")in
+ R.fault_at:=None;R.hook:=(fun _->());R.events:=[];R.index:=0;
+ let reference=Lwt.with_value R.scope(Some 700)(fun()->List.filter_map(fun text->match R.String.index_opt text '='with None->None|Some i->Some(R.String.sub text 0 i,R.String.sub text(i+1)(R.String.length text-i-1)))entries)in
+ let events=List.rev !(R.events)in R.events:=[];R.index:=0;
+ let actual=Lwt.with_value R.scope(Some 700)(fun()->A.perform effects(S.Program_env(entries,[],fun env->S.Program_done env)))in
+ contract"20k environment entries preserve native slice ordering without a cap"(Lwt.state actual=Lwt.Return reference&&events=List.rev !(R.events));
+ Printf.printf"PASS: %d total program launch comparisons, including 5000 drain iterations, 100k environment bindings and 20k ordered environment parse steps.\n" !count
