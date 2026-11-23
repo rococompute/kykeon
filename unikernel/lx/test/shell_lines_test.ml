@@ -134,3 +134,36 @@ let ()=
  let old=separator_relations original and fresh=separator_relations complete_production_probe in
  if old<>fresh then failwith"complete-Shell nl/yes join literal occurrence sharing changed";
  Printf.printf"shell lines: complete-Shell nl/yes join literal occurrence sharing matches\n%!"
+
+let frame_run start mode delay=
+ let module P=Shell_lines_frame_probe in
+ P.reset();complete_fixture();
+ let input,iw=Lwt.task()and output,ow=Lwt.task()and read,rw=Lwt.task()in
+ P.stdin_impl:=(fun()->if delay=1 then input else Lwt.return"one\ntwo");
+ P.output_impl:=(fun()->if delay=2 then output else Lwt.return_unit);
+ P.read_gate:=(if delay=1 then Some read else None);
+ let promise=start mode()in
+ let at_return= !(P.states)in
+ P.observe"pending";
+ if delay=1 then(if Lwt.is_sleeping input then Lwt.wakeup iw"one\ntwo";if Lwt.is_sleeping read then Lwt.wakeup rw());
+ if delay=2 then Lwt.cancel promise;
+ if Lwt.is_sleeping output then Lwt.wakeup ow();
+ let result=try string_of_int(Lwt_main.run promise)with error->Printexc.to_string error in
+ P.observe"finished";let value=result,at_return,!(P.states)in P.reset();value
+let ()=
+ List.iter(fun ordinary->List.iter(fun mode->List.iter(fun delay->
+  let old_start=if ordinary then F.__frame_ordinary else F.__frame_tail in
+  let new_start=if ordinary then Complete_production.__frame_ordinary else Complete_production.__frame_tail in
+  let old=frame_run old_start mode delay and fresh=frame_run new_start mode delay in
+  if old<>fresh then failwith(Printf.sprintf"complete-Shell public call-frame lifetime mismatch ordinary=%b mode=%d delay=%d old=%s new=%s"ordinary mode delay(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])))
+ )[0;1;2])[0;1;2;3;4])[false;true];
+ Printf.printf"shell lines: genuine tail/ordinary callers preserve complete formatting/append/join/output/pending/cancel frames\n%!"
+
+let plain_alarm start=
+ let module P=Shell_lines_frame_probe in
+ P.reset();ignore(Lwt_main.run(start()));Option.iter Gc.delete_alarm !(P.alarm);P.alarm:=None;
+ let result= !(P.sampled)in P.reset();result
+let ()=
+ let old=plain_alarm Shell_lines_plain_reference.__frame_plain and fresh=plain_alarm Shell_lines_plain_production.__frame_plain in
+ if old<>fresh||old=[]then failwith(Printf.sprintf"unmodified-namespace natural GC alarm frame witness differs old=%s new=%s"(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])));
+ Printf.printf"shell lines: plain complete-source natural GC alarm witness matches without namespace replacements\n%!"

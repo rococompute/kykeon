@@ -741,7 +741,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           } args
       | Command.Builtin_yes ->
           (* A pipe holds the command's whole output: retain the original 1000 lines. *)
-          Shell_lines_adapter.yes lines_text_effects (fun text -> out.o text) (lines_literals ()) args
+          Fun.id (Shell_lines_adapter.yes lines_text_effects (fun text -> out.o text) (lines_literals ()) args)
       | Command.Builtin_external -> external_ io argv ~stdin out)
 
 and external_ io argv ~stdin out =
