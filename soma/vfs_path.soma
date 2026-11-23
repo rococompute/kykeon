@@ -1,0 +1,93 @@
+(** Path namespace policy. Nodes/tables/timestamps are opaque native storage.
+    Byte access/substrings, single table/field operations, allocation and
+    exception injection remain primitives. Normalization/traversal/creation
+    and all recursion/guard/error choices are Source-owned. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Arith.PeanoNat Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Fixpoint reverse_acc {A:Type}(xs:list A)(before:list A):list A:=match xs with
+ |[]=>before|head::tail=>reverse_acc tail(head::before)end.
+Definition reverse {A:Type}(xs:list A):list A:=reverse_acc xs [].
+Record strings:=Strings{length:string->nat;get:string->nat->ascii;text_sub:string->nat->nat->string}.
+Record scan:=Scan{text:string;position:nat;beginning:nat;limit:nat;before:list string}.
+Inductive scan_action:=Scan_more(next:scan)|Scan_done(parts:list string).
+Definition component native input start stop before:=
+ let part:=text_sub native input start (stop-start)in
+ if String.eqb part "" || String.eqb part "." then before else part::before.
+Definition split_start native input:=Scan input 0 0(length native input)[].
+Definition split_step native s:=if Nat.ltb s.(position)s.(limit)then
+ let next:=S s.(position)in
+ if Ascii.eqb(get native s.(text)s.(position))(ascii_of_nat 47)then
+ Scan_more(Scan s.(text)next next s.(limit)(component native s.(text)s.(beginning)s.(position)s.(before)))
+ else Scan_more(Scan s.(text)next s.(beginning)s.(limit)s.(before))
+ else Scan_done(reverse(component native s.(text)s.(beginning)s.(position)s.(before))).
+Definition absolute native cwd path:=if Nat.ltb 0(length native path)then
+ if Ascii.eqb(get native path 0)(ascii_of_nat 47)then path else cwd++"/"++path
+ else cwd++"/"++path.
+Definition normalize_parts parts:=let result:=fold_left(fun before part=>if String.eqb part ".."then
+ match before with []=>[]|_::tail=>tail end else part::before)parts []in
+ "/"++String.concat "/"(reverse result).
+Inductive view H:=Directory(table:H)|Link(target:string)|Other.
+Arguments Directory {H} _. Arguments Link {H} _. Arguments Other {H}.
+Inductive action N H C R:=
+ |Return(result:R)
+ |Error(code:PrimInt63.int)
+ |Failure(message:string)
+ |Kind(node:N)(next:view H->action N H C R)
+ |Find(table:H)(name:string)(next:option N->action N H C R)
+ |Replace(table:H)(name:string)(node:N)(next:unit->action N H C R)
+ |Allocate(capacity:nat)(next:H->action N H C R)
+ |Make(table:H)(mode:PrimInt63.int)(next:N->action N H C R)
+ |Clock(next:C->action N H C R)
+ |Set_mtime(node:N)(time:C)(next:unit->action N H C R)
+ |Split(path:string)(next:list string->action N H C R)
+ |Normalize(cwd path:string)(next:string->action N H C R)
+ |Resolve(follow:bool)(depth:PrimInt63.int)(cwd path:string)(next:N*string->action N H C R)
+ |Mkdir(path:string)(next:N->action N H C R)
+ |Catch(body:unit->action N H C R)(handler:PrimInt63.int->action N H C R).
+Arguments Return {N H C R} _. Arguments Error {N H C R} _. Arguments Failure {N H C R} _.
+Arguments Kind {N H C R} _ _. Arguments Find {N H C R} _ _ _. Arguments Replace {N H C R} _ _ _ _.
+Arguments Allocate {N H C R} _ _. Arguments Make {N H C R} _ _ _. Arguments Clock {N H C R} _.
+Arguments Set_mtime {N H C R} _ _ _. Arguments Split {N H C R} _ _. Arguments Normalize {N H C R} _ _ _.
+Arguments Resolve {N H C R} _ _ _ _ _. Arguments Mkdir {N H C R} _ _. Arguments Catch {N H C R} _ _.
+Definition canonical path:=if String.eqb path ""then "/"else path.
+Fixpoint walk {N H C R:Type}follow depth(dir:N)dpath(parts:list string)(k:N*string->action N H C R):action N H C R:=
+ match parts with []=>k(dir,dpath)|p::rest=>
+ if negb follow && match rest with []=>true|_=>false end then
+ Kind dir(fun kind=>match kind with Directory table=>Find table p(fun found=>match found with
+  Some node=>k(node,dpath++"/"++p)|None=>Error 2%uint63 end)|_=>Error 20%uint63 end)
+ else Kind dir(fun kind=>match kind with Directory table=>Find table p(fun found=>match found with
+ |None=>Error 2%uint63|Some node=>Kind node(fun kind=>match kind with
+ |Link target=>let base:=if String.eqb dpath ""then "/"else dpath in
+  Normalize base target(fun target=>let suffix:=String.concat "/"rest in
+  let full:=match rest with []=>target|_=>target++"/"++suffix end in
+  if match rest with []=>true|_=>false end && negb follow then Error 22%uint63
+  else Resolve follow(PrimInt63.add depth 1%uint63)"/"full k)
+ |_=>walk follow depth node(dpath++"/"++p)rest k end)end)|_=>Error 20%uint63 end)
+ end.
+Definition resolve_start {N H C R:Type}(root:N)follow depth cwd path(k:N*string->action N H C R):action N H C R:=
+ if PrimInt63.ltsb 40%uint63 depth then Error 40%uint63
+ else Normalize cwd path(fun normalized=>Split normalized(fun parts=>
+ walk follow depth root ""parts(fun pair=>let '(node,path):=pair in k(node,canonical path)))).
+Definition lookup_start {N H C:Type}(root:N)follow cwd path:action N H C(option N):=
+ Catch(fun _=>resolve_start root follow 0%uint63 cwd path(fun pair=>Return(Some(fst pair))))(fun _=>Return None).
+Definition parent_start {N H C:Type}cwd path:action N H C(N*string):=
+ Normalize cwd path(fun abs=>Split abs(fun parts=>match reverse parts with []=>Error 17%uint63|name::rest=>
+ Resolve true 0%uint63 "/"("/"++String.concat "/"(reverse rest))(fun pair=>let '(dir,_):=pair in
+ Kind dir(fun kind=>match kind with Directory _=>Return(dir,name)|_=>Error 20%uint63 end))end)).
+Definition entries_start {N H C:Type}(dir:N):action N H C H:=Kind dir(fun kind=>match kind with Directory table=>Return table|_=>Error 20%uint63 end).
+Definition add_start {N H C R:Type}(dir:N)name node(k:unit->action N H C R):action N H C R:=
+ Kind dir(fun kind=>match kind with Directory table=>Replace table name node k|_=>Error 20%uint63 end).
+Fixpoint mkdir_walk {N H C R:Type}(parts:list string)(dir:N)(k:N->action N H C R):action N H C R:=match parts with
+ |[]=>k dir|p::rest=>Kind dir(fun kind=>match kind with Directory table=>Find table p(fun found=>match found with
+ |Some node=>Kind node(fun kind=>match kind with Directory _=>mkdir_walk rest node k
+  |Link target=>Resolve true 0%uint63 "/"target(fun pair=>mkdir_walk rest(fst pair)k)
+  |Other=>Error 20%uint63 end)
+ |None=>Allocate 8(fun fresh=>Make fresh 493%uint63(fun node=>Clock(fun time=>Set_mtime node time(fun _=>
+  Replace table p node(fun _=>mkdir_walk rest node k)))))end)|_=>Error 20%uint63 end)end.
+Definition mkdir_start {N H C R:Type}(root:N)path(k:N->action N H C R):action N H C R:=Split path(fun parts=>mkdir_walk parts root k).
+Definition install_start {N H C:Type}path(node:N):action N H C unit:=Split path(fun parts=>
+ match reverse parts with []=>Failure "hd"|name::rest=>Mkdir(String.concat "/"(reverse rest))(fun dir=>add_start dir name node(fun _=>Return tt))end).
+Definition main:=(split_start,split_step,absolute,normalize_parts,@resolve_start,@lookup_start,@parent_start,
+ @entries_start,@add_start,@mkdir_start,@install_start,@walk,@mkdir_walk,canonical).

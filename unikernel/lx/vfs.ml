@@ -56,94 +56,29 @@ let dtype n =
   | Symlink _ -> 10
   | Chr _ -> 2
 
-let split path = List.filter (fun s -> s <> "" && s <> ".") (String.split_on_char '/' path)
-
-let normalize ~cwd path =
-  let abs = if String.length path > 0 && path.[0] = '/' then path else cwd ^ "/" ^ path in
-  let parts =
-    List.fold_left
-      (fun acc p -> if p = ".." then (match acc with [] -> [] | _ :: r -> r) else p :: acc)
-      [] (split abs)
-  in
-  "/" ^ String.concat "/" (List.rev parts)
-
 exception Err of int (* errno *)
 
 let enoent = 2 and enotdir = 20 and eexist = 17 and eloop = 40 and eisdir = 21
 and enotempty = 39 and einval = 22
 
-(* Resolve [path] relative to [cwd].  Returns the node and its canonical
-   absolute path.  [follow] controls the last component. *)
-let rec resolve ?(follow = true) ?(depth = 0) ~cwd path =
-  if depth > 40 then raise (Err eloop);
-  let parts = split (normalize ~cwd path) in
-  let rec walk dir dpath = function
-    | [] -> (dir, dpath)
-    | [ last ] when not follow -> (
-        match dir.kind with
-        | Dir h -> (
-            match Hashtbl.find_opt h last with
-            | Some n -> (n, dpath ^ "/" ^ last)
-            | None -> raise (Err enoent))
-        | _ -> raise (Err enotdir))
-    | p :: rest -> (
-        match dir.kind with
-        | Dir h -> (
-            match Hashtbl.find_opt h p with
-            | None -> raise (Err enoent)
-            | Some ({ kind = Symlink target; _ }) ->
-                let base = if dpath = "" then "/" else dpath in
-                let tgt = normalize ~cwd:base target in
-                let rest_path = String.concat "/" rest in
-                let full = if rest = [] then tgt else tgt ^ "/" ^ rest_path in
-                if rest = [] && not follow then raise (Err einval);
-                resolve ~follow ~depth:(depth + 1) ~cwd:"/" full
-            | Some n -> walk n (dpath ^ "/" ^ p) rest)
-        | _ -> raise (Err enotdir))
-  in
-  let n, p = walk root "" parts in
-  (n, if p = "" then "/" else p)
-
-let lookup ?follow ~cwd path =
-  match resolve ?follow ~cwd path with n, _ -> Some n | exception Err _ -> None
-
-(* Parent directory node and the last component name. *)
-let parent ~cwd path =
-  let abs = normalize ~cwd path in
-  let parts = split abs in
-  match List.rev parts with
-  | [] -> raise (Err eexist)
-  | name :: rrest ->
-      let ppath = "/" ^ String.concat "/" (List.rev rrest) in
-      let dir, _ = resolve ~cwd:"/" ppath in
-      (match dir.kind with Dir _ -> () | _ -> raise (Err enotdir));
-      (dir, name)
-
-let entries dir = match dir.kind with Dir h -> h | _ -> raise (Err enotdir)
-
-let add dir name node = Hashtbl.replace (entries dir) name node
-
-let rec mkdir_p path =
-  let parts = split path in
-  List.fold_left
-    (fun dir p ->
-      let h = entries dir in
-      match Hashtbl.find_opt h p with
-      | Some ({ kind = Dir _; _ } as d) -> d
-      | Some { kind = Symlink t; _ } ->
-          (* follow symlinked directories while creating *)
-          fst (resolve ~cwd:"/" t)
-      | Some _ -> raise (Err enotdir)
-      | None ->
-          let d = mk (Dir (Hashtbl.create 8)) 0o755 in
-          d.mtime <- !now ();
-          Hashtbl.replace h p d;
-          d)
-    root parts
-
-let install path node =
-  let dir, name = (fun l -> (mkdir_p (String.concat "/" (List.rev (List.tl l))), List.hd l)) (List.rev (split path)) in
-  add dir name node
+let path_operations () = {
+  Vfs_path_adapter.root;
+  kind=(fun node -> match node.kind with
+    |Dir table -> Vfs_path.Directory table |Symlink target -> Vfs_path.Link target |_->Vfs_path.Other);
+  find=Hashtbl.find_opt;replace=Hashtbl.replace;allocate=Hashtbl.create;
+  make=(fun table mode -> mk (Dir table) mode);clock=(fun () -> !now ());
+  set_mtime=(fun node time -> node.mtime <- time);
+  error=(fun code -> Err code);classify=(function Err code -> Some code |_->None);
+}
+let split = Vfs_path_adapter.split
+let normalize = Vfs_path_adapter.normalize
+let resolve ?follow ?depth ~cwd path = Vfs_path_adapter.resolve (path_operations ()) ?follow ?depth ~cwd path
+let lookup ?follow ~cwd path = Vfs_path_adapter.lookup (path_operations ()) ?follow ~cwd path
+let parent ~cwd path = Vfs_path_adapter.parent (path_operations ()) ~cwd path
+let entries dir = Vfs_path_adapter.entries (path_operations ()) dir
+let add dir name node = Vfs_path_adapter.add (path_operations ()) dir name node
+let mkdir_p path = Vfs_path_adapter.mkdir_p (path_operations ()) path
+let install path node = Vfs_path_adapter.install (path_operations ()) path node
 
 (* Contents *)
 

@@ -1,0 +1,67 @@
+Theorem reverse_acc_preserves_list_order : forall A (xs before:list A),
+ reverse_acc xs before = List.app (List.rev xs) before.
+Proof. intros A xs. induction xs; intros before; simpl.
+ - reflexivity.
+ - rewrite IHxs. now rewrite <- List.app_assoc. Qed.
+Theorem reverse_matches_original : forall A (xs:list A), reverse xs = List.rev xs.
+Proof. intros. unfold reverse. rewrite reverse_acc_preserves_list_order. now rewrite List.app_nil_r. Qed.
+Theorem empty_parts_normalize_to_root : normalize_parts [] = "/".
+Proof. reflexivity. Qed.
+Theorem parent_steps_clamp_at_root : normalize_parts ["..";".."] = "/".
+Proof. reflexivity. Qed.
+Theorem parent_step_removes_previous_component : normalize_parts ["a";"..";"b"] = "/b".
+Proof. reflexivity. Qed.
+Theorem scan_starts_at_zero : forall native text,
+ position(split_start native text)=0 /\ beginning(split_start native text)=0.
+Proof. intros. split; reflexivity. Qed.
+Theorem finished_scan_needs_no_byte_access : forall native state,
+ Nat.ltb state.(position)state.(limit)=false -> split_step native state =
+ Scan_done(reverse(component native state.(text)state.(beginning)state.(position)state.(before))).
+Proof. intros. unfold split_step. now rewrite H. Qed.
+Theorem active_scan_advances_one_byte : forall native state,
+ Nat.ltb state.(position)state.(limit)=true -> exists next,
+ split_step native state = Scan_more next /\ position next = S(position state).
+Proof. intros. unfold split_step. rewrite H.
+ destruct(Ascii.eqb(get native(text state)(position state))(ascii_of_nat 47));eexists;split;reflexivity. Qed.
+Theorem empty_canonical_path_is_root : canonical "" = "/".
+Proof. reflexivity. Qed.
+Theorem nonempty_canonical_path_is_unchanged : forall path,
+ String.eqb path ""=false -> canonical path = path.
+Proof. intros. unfold canonical. now rewrite H. Qed.
+Theorem exceeded_depth_precedes_normalization : forall N H C R root follow depth cwd path k,
+ PrimInt63.ltsb 40%uint63 depth=true -> @resolve_start N H C R root follow depth cwd path k = Error 40%uint63.
+Proof. intros. unfold resolve_start. now rewrite H0. Qed.
+Theorem depth_forty_is_still_allowed : forall N H C R root follow cwd path k,
+ exists next, @resolve_start N H C R root follow 40%uint63 cwd path k = Normalize cwd path next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_walk_returns_current_node : forall N H C R follow depth dir path k,
+ @walk N H C R follow depth dir path [] k = k(dir,path).
+Proof. reflexivity. Qed.
+Theorem unfollowed_final_component_is_not_inspected : forall N H C R depth dir path name k,
+ @walk N H C R false depth dir path [name] k = Kind dir(fun kind=>match kind with
+ Directory table=>Find table name(fun found=>match found with Some node=>k(node,path++"/"++name)|None=>Error 2%uint63 end)
+ |_=>Error 20%uint63 end).
+Proof. reflexivity. Qed.
+Theorem lookup_catches_only_at_resolve_boundary : forall N H C root follow cwd path,
+ @lookup_start N H C root follow cwd path = Catch
+ (fun _=>resolve_start root follow 0%uint63 cwd path(fun pair=>Return(Some(fst pair))))(fun _=>Return None).
+Proof. reflexivity. Qed.
+Theorem entries_reject_non_directories : forall N H C dir,
+ exists next, @entries_start N H C dir = Kind dir next /\ next Other = Error 20%uint63.
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem add_reads_directory_before_replace : forall N H C R dir name node k,
+ @add_start N H C R dir name node k = Kind dir(fun kind=>match kind with Directory table=>Replace table name node k|_=>Error 20%uint63 end).
+Proof. reflexivity. Qed.
+Theorem empty_mkdir_returns_current_node : forall N H C R dir k,
+ @mkdir_walk N H C R [] dir k = k dir.
+Proof. reflexivity. Qed.
+Theorem mkdir_does_not_normalize_dotdot : forall N H C R root path k,
+ @mkdir_start N H C R root path k = Split path(fun parts=>mkdir_walk parts root k).
+Proof. reflexivity. Qed.
+Theorem install_splits_before_creating_parent : forall N H C path node,
+ @install_start N H C path node = Split path(fun parts=>match reverse parts with []=>Failure "hd"
+ |name::rest=>Mkdir(String.concat "/"(reverse rest))(fun dir=>add_start dir name node(fun _=>Return tt))end).
+Proof. reflexivity. Qed.
+Theorem empty_install_fails_before_mkdir : forall N H C path node,
+ match @install_start N H C path node with Split _ next=>next []|_=>Return tt end = Failure "hd".
+Proof. reflexivity. Qed.
