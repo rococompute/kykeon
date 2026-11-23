@@ -89,3 +89,6 @@ unikernel/lx/kernel_descriptor.mli
 
 unikernel/lx/kernel_lifecycle.ml
 unikernel/lx/kernel_lifecycle.mli
+
+unikernel/lx/shell_output.ml
+unikernel/lx/shell_output.mli

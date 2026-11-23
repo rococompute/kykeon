@@ -1,0 +1,60 @@
+Theorem empty_options : opt_flags [] = ([],[]).
+Proof. reflexivity. Qed.
+Theorem option_terminator_consumed : forall args, opt_flags ("--"::args) = ([],args).
+Proof. reflexivity. Qed.
+Theorem empty_echo : echo_step (echo_start "") = Echo_done "" false.
+Proof. reflexivity. Qed.
+Theorem echo_stop_preserves_prefix : forall acc rest,
+  echo_step {|echo_remaining := ascii_of_nat 92::ascii_of_nat 99::rest;echo_output := acc|} = Echo_done (String.concat "" (reverse acc)) true.
+Proof. reflexivity. Qed.
+Theorem unknown_echo_escape_preserved : output_escape false [ascii_of_nat 113] = Escape_text (bytes [92;113]) [].
+Proof. reflexivity. Qed.
+Theorem printf_stop_preserves_output : forall F (native : output_intrinsics F) format remaining args consumed errors output,
+  printf_step native format {|printf_remaining := remaining;printf_args := args;printf_consumed := consumed;
+    printf_stopped := true;printf_errors := errors;printf_output := output|} = Printf_done (String.concat "" (reverse output)) (reverse errors).
+Proof. reflexivity. Qed.
+Theorem empty_printf : forall F (native : output_intrinsics F), printf_step native "" (printf_start "" []) = Printf_done "" [].
+Proof. reflexivity. Qed.
+Theorem unconsumed_format_finishes : forall F (native : output_intrinsics F) format args errors output,
+  printf_step native format {|printf_remaining := [];printf_args := args;printf_consumed := false;
+    printf_stopped := false;printf_errors := errors;printf_output := output|} = Printf_done (String.concat "" (reverse output)) (reverse errors).
+Proof. intros F native format [|x args] errors output; reflexivity. Qed.
+Theorem empty_integer_is_zero : forall F (native : output_intrinsics F), output_integer native "" = Some word_zero.
+Proof. reflexivity. Qed.
+Theorem quoted_integer_is_byte : forall F (native : output_intrinsics F) text c rest,
+  trim_text text = string_of_list_ascii (ascii_of_nat 39::c::rest) ->
+  output_integer native text = Some (native_word native (nat_of_ascii c)).
+Proof. intros F native text c rest H. unfold output_integer. rewrite H. reflexivity. Qed.
+Theorem absent_integer_is_zero : forall F (native : output_intrinsics F) state,
+  integer_arg native state None = (word_zero,state).
+Proof. reflexivity. Qed.
+Theorem missing_string_argument_empty : forall F (native : output_intrinsics F) flags,
+  printf_body native flags None (ascii_of_nat 115) (printf_start "" []) = Body_value "" (printf_start "" []).
+Proof. reflexivity. Qed.
+Theorem negative_string_precision_rejected : forall F (native : output_intrinsics F) flags count text,
+  word_lt count (native_word native (String.length text)) = true -> word_lt count word_zero = true ->
+  printf_body native flags (Some count) (ascii_of_nat 115) (printf_start "" [text]) = Body_invalid "String.sub / Bytes.sub".
+Proof.
+ intros F native flags count text H Hneg.
+ change ((if word_lt count (native_word native (String.length text)) then
+   if word_lt count word_zero then Body_invalid "String.sub / Bytes.sub" else
+   Body_value (String.substring 0 (native_nat native count) text)
+     (printf_continue (printf_start "" [text]) [] [] true false [] [])
+   else Body_value text (printf_continue (printf_start "" [text]) [] [] true false [] [])) = Body_invalid "String.sub / Bytes.sub").
+ now rewrite H, Hneg.
+Qed.
+Theorem left_pad_keeps_text_first : forall F (native : output_intrinsics F) zero width text,
+  word_le width (native_word native (String.length text)) = false ->
+  pad_output native true zero width text = text ++ native_make native (word_sub width (native_word native (String.length text))) (ascii_of_nat 32).
+Proof. intros F native zero width text H. unfold pad_output. now rewrite H. Qed.
+Theorem option_bundle_keeps_first_flag : forall c tail args acc,
+  String.eqb (String (ascii_of_nat 45) (String c tail)) "--" = false ->
+  options_go (String (ascii_of_nat 45) (String c tail)::args) acc =
+    options_go args (rev_append (c::list_ascii_of_string tail) acc).
+Proof.
+ intros c tail args acc H.
+ change ((if String.eqb (String (ascii_of_nat 45) (String c tail)) "--" then (reverse acc,args)
+   else options_go args (rev_append (c::list_ascii_of_string tail) acc)) =
+   options_go args (rev_append (c::list_ascii_of_string tail) acc)).
+ now rewrite H.
+Qed.

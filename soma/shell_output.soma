@@ -1,0 +1,230 @@
+(** Echo/printf and option parsing. Native number conversion, numeric rendering
+    and string allocation are explicit pure intrinsics; shell policy is here. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition word_zero := 0%uint63.
+Definition word_lt := PrimInt63.ltsb.
+Definition word_le := PrimInt63.lesb.
+Definition word_eq := PrimInt63.eqb.
+Definition word_sub := PrimInt63.sub.
+Definition has_char text c := existsb (Ascii.eqb c) (list_ascii_of_string text).
+Definition char_in codes c := existsb (fun n => byte_is n c) codes.
+Definition trim_character c := char_in [32;12;10;13;9] c.
+Fixpoint trim_front chars := match chars with [] => [] | c::rest =>
+  if trim_character c then trim_front rest else chars end.
+Definition trim_text text := string_of_list_ascii (reverse (trim_front (reverse (trim_front (list_ascii_of_string text))))).
+Fixpoint span_chars (predicate : ascii -> bool) (chars acc : list ascii) := match chars with
+| [] => (reverse acc,[]) | c::rest => if predicate c then span_chars predicate rest (c::acc) else (reverse acc,chars) end.
+Fixpoint options_go (args : list string) (acc : list ascii) := match args with
+| [] => (reverse acc,[])
+| text::rest => if String.eqb text "--" then (reverse acc,rest) else
+  match list_ascii_of_string text with
+  | c::next::flags => if byte_is 45 c then options_go rest (rev_append (next::flags) acc) else (reverse acc,args)
+  | _ => (reverse acc,args) end end.
+Definition opt_flags args := options_go args [].
+Definition output_simple c :=
+  if byte_is 110 c then Some 10 else if byte_is 116 c then Some 9 else if byte_is 114 c then Some 13
+  else if byte_is 97 c then Some 7 else if byte_is 98 c then Some 8
+  else if byte_is 101 c || byte_is 69 c then Some 27 else if byte_is 102 c then Some 12
+  else if byte_is 118 c then Some 11 else if byte_is 92 c then Some 92 else None.
+Inductive escape_piece := Escape_text (text : string) (remaining : list ascii) | Escape_stop.
+Definition output_escape (format : bool) chars := match chars with
+| [] => Escape_text (bytes [92]) []
+| c::rest => if byte_is 99 c then Escape_stop else
+    if byte_is 48 c || (format && between 49 55 c) then
+      let start := if byte_is 48 c then rest else chars in
+      let '(value,remaining) := read_digits 3 8 octal_value start 0 in
+      Escape_text (singleton (ascii_of_nat (value mod 256))) remaining
+    else if byte_is 120 c then match rest with
+      | next::_ => match hex_value next with
+        | Some _ => let '(value,remaining) := read_digits 2 16 hex_value rest 0 in
+          Escape_text (singleton (ascii_of_nat (value mod 256))) remaining
+        | None => Escape_text (bytes [92;120]) rest end
+      | [] => Escape_text (bytes [92;120]) [] end
+    else if format && byte_is 34 c then Escape_text (singleton c) rest else
+      match output_simple c with
+      | Some code => Escape_text (singleton (ascii_of_nat code)) rest
+      | None => Escape_text (bytes [92] ++ singleton c) rest end
+end.
+Record echo_state := { echo_remaining : list ascii; echo_output : list string }.
+Inductive echo_action := Echo_more (state : echo_state) | Echo_done (text : string) (stopped : bool).
+Definition echo_start text := {| echo_remaining := list_ascii_of_string text; echo_output := [] |}.
+Definition echo_step state :=
+  let acc := echo_output state in
+  match echo_remaining state with
+  | [] => Echo_done (String.concat "" (reverse acc)) false
+  | c::rest => if byte_is 92 c then match output_escape false rest with
+      | Escape_stop => Echo_done (String.concat "" (reverse acc)) true
+      | Escape_text text remaining => Echo_more {|echo_remaining := remaining; echo_output := text::acc|} end
+    else let '(literal,remaining) := span_chars (fun c => negb (byte_is 92 c)) (echo_remaining state) [] in
+      Echo_more {|echo_remaining := remaining;echo_output := string_of_list_ascii literal::acc|} end.
+Inductive integer_format := Integer_decimal | Integer_octal | Integer_hex | Integer_upper_hex.
+Inductive floating_format := Floating_fixed | Floating_scientific | Floating_general.
+Record output_intrinsics (F : Type) := {
+  native_int : string -> option PrimInt63.int;
+  native_strict_int : string -> PrimInt63.int;
+  native_format_int : integer_format -> PrimInt63.int -> string;
+  native_float : string -> option F;
+  native_float_of_word : PrimInt63.int -> F;
+  native_float_zero : F;
+  native_nonnegative : F -> bool;
+  native_format_float : floating_format -> PrimInt63.int -> F -> string;
+  native_make : PrimInt63.int -> ascii -> string;
+  native_word : nat -> PrimInt63.int;
+  native_nat : PrimInt63.int -> nat
+}.
+Arguments native_int {F} _ _.
+Arguments native_strict_int {F} _ _.
+Arguments native_format_int {F} _ _ _.
+Arguments native_float {F} _ _.
+Arguments native_float_of_word {F} _ _.
+Arguments native_float_zero {F} _.
+Arguments native_nonnegative {F} _ _.
+Arguments native_format_float {F} _ _ _ _.
+Arguments native_make {F} _ _ _.
+Arguments native_word {F} _ _.
+Arguments native_nat {F} _ _.
+Definition output_integer {F} (native : output_intrinsics F) text :=
+  let text := trim_text text in
+  if String.eqb text "" then Some word_zero else
+  match list_ascii_of_string text with
+  | c::next::_ => if byte_is 39 c || byte_is 34 c then Some (native_word native (nat_of_ascii next)) else
+      match native_int native text with Some value => Some value | None => native_int native
+        (if byte_is 48 c then "0o" ++ String.substring 1 (String.length text - 1) text else text) end
+  | _ => match native_int native text with Some value => Some value | None => native_int native text end end.
+Record printf_state := {
+  printf_remaining : list ascii; printf_args : list string; printf_consumed : bool;
+  printf_stopped : bool; printf_errors : list string; printf_output : list string
+}.
+Definition printf_start format args := {|printf_remaining := list_ascii_of_string format;printf_args := args;
+  printf_consumed := false;printf_stopped := false;printf_errors := [];printf_output := []|}.
+Definition printf_continue (state : printf_state) remaining args consumed stopped errors output := {|
+  printf_remaining := remaining;printf_args := args;printf_consumed := consumed;
+  printf_stopped := stopped;printf_errors := errors;printf_output := output|}.
+Definition pop_arg state := match printf_args state with
+| [] => (None,state)
+| value::rest => (Some value,printf_continue state (printf_remaining state) rest true (printf_stopped state) (printf_errors state) (printf_output state)) end.
+Definition invalid_number state text := printf_continue state (printf_remaining state) (printf_args state) (printf_consumed state)
+  (printf_stopped state) ((text ++ ": invalid number")::printf_errors state) (printf_output state).
+Definition integer_arg {F} (native : output_intrinsics F) state found := match found with
+| None => (word_zero,state)
+| Some text => match output_integer native text with Some value => (value,state) | None => (word_zero,invalid_number state text) end end.
+Definition float_arg {F} (native : output_intrinsics F) state found := match found with
+| None => (native_float_zero native,state)
+| Some text => match native_float native (trim_text text) with
+  | Some value => (value,state)
+  | None => match output_integer native text with
+    | Some value => (native_float_of_word native value,state)
+    | None => (native_float_zero native,invalid_number state text) end end end.
+Definition parse_size {F} (native : output_intrinsics F) state chars := match chars with
+| c::rest => if byte_is 42 c then
+    let '(value,state) := pop_arg state in let '(value,state) := integer_arg native state value in (Some value,rest,state)
+  else let '(digits,rest) := span_chars (between 48 57) chars [] in match digits with
+    | [] => (None,rest,state)
+    | _ => let value := native_strict_int native (string_of_list_ascii digits) in (Some value,rest,state) end
+| [] => (None,[],state) end.
+Definition min_digits {F} (native : output_intrinsics F) precision text := match precision with
+| None => text
+| Some count => let length := native_word native (String.length text) in
+  if word_lt length count then native_make native (word_sub count length) (ascii_of_nat 48) ++ text else text end.
+Definition pad_output {F} (native : output_intrinsics F) (left zero : bool) width text :=
+  let length := native_word native (String.length text) in
+  if word_le width length then text
+  else if left then text ++ native_make native (word_sub width length) (ascii_of_nat 32)
+  else if zero then
+    let '(sign,rest) := match String.get 0 text with
+      | Some c => if char_in [45;43;32] c then (singleton c,String.substring 1 (String.length text - 1) text) else ("",text)
+      | None => ("",text) end in
+    let '(prefix,rest) := if String.prefix "0x" rest || String.prefix "0X" rest
+      then (String.substring 0 2 rest,String.substring 2 (String.length rest - 2) rest) else ("",rest) in
+    sign ++ prefix ++ native_make native (word_sub width length) (ascii_of_nat 48) ++ rest
+  else native_make native (word_sub width length) (ascii_of_nat 32) ++ text.
+Definition uppercase_text text := string_of_list_ascii (map_tail (fun c => if between 97 122 c then ascii_of_nat (nat_of_ascii c - 32) else c) (list_ascii_of_string text)).
+Inductive body_result := Body_value (text : string) (state : printf_state) | Body_invalid (message : string).
+Definition signed_output {F} (native : output_intrinsics F) flags value :=
+  let text := native_format_int native Integer_decimal value in
+  if word_le word_zero value && has_char flags (ascii_of_nat 43) then "+" ++ text
+  else if word_le word_zero value && has_char flags (ascii_of_nat 32) then " " ++ text else text.
+Definition printf_body {F} (native : output_intrinsics F) flags precision conversion state :=
+  if char_in [115;98;113;99;100;105;117;111;120;88;102;70;101;69;103;71] conversion then
+    let '(found,state) := pop_arg state in
+    let text := match found with Some text => text | None => "" end in
+    if byte_is 115 conversion then match precision with
+      | Some count => if word_lt count (native_word native (String.length text)) then
+          if word_lt count word_zero then Body_invalid "String.sub / Bytes.sub"
+          else Body_value (String.substring 0 (native_nat native count) text) state
+        else Body_value text state
+      | None => Body_value text state end
+    else if byte_is 113 conversion then Body_value (backslash_quote text) state
+    else if byte_is 99 conversion then Body_value (match String.get 0 text with Some c => singleton c | None => "" end) state
+    else if byte_is 98 conversion then Body_value text state (* echo is resumed separately below *)
+    else if char_in [100;105;117;111;120;88] conversion then
+      let '(value,state) := integer_arg native state found in
+      let output := if char_in [100;105;117] conversion then
+          let signed := signed_output native flags value in
+          if word_lt value word_zero then "-" ++ min_digits native precision (String.substring 1 (String.length signed - 1) signed)
+          else min_digits native precision signed
+        else let kind := if byte_is 111 conversion then Integer_octal else if byte_is 120 conversion then Integer_hex else Integer_upper_hex in
+          let text := native_format_int native kind value in
+          let prefix := if has_char flags (ascii_of_nat 35) && negb (word_eq value word_zero) then
+            if byte_is 111 conversion then "0" else if byte_is 120 conversion then "0x" else "0X" else "" in
+          prefix ++ min_digits native precision text in Body_value output state
+    else let '(value,state) := float_arg native state found in
+      let count := match precision with Some count => count | None => 6%uint63 end in
+      let kind := if char_in [102;70] conversion then Floating_fixed else if char_in [101;69] conversion then Floating_scientific else Floating_general in
+      let text := native_format_float native kind count value in
+      let text := if char_in [102;70] conversion then
+        if native_nonnegative native value && has_char flags (ascii_of_nat 43) then "+" ++ text else text
+        else if char_in [69;71] conversion then uppercase_text text else text in
+      Body_value text state
+  else Body_value "" (printf_continue state (printf_remaining state) (printf_args state) (printf_consumed state) (printf_stopped state)
+    (("%" ++ singleton conversion ++ ": invalid directive")::printf_errors state) (printf_output state)).
+Inductive printf_action :=
+| Printf_more (state : printf_state)
+| Printf_done (text : string) (errors : list string)
+| Printf_invalid (message : string)
+| Printf_echo (echo : echo_state) (continue : string -> bool -> printf_state).
+Definition append_output state remaining text := printf_continue state remaining (printf_args state) (printf_consumed state)
+  (printf_stopped state) (printf_errors state) (text::printf_output state).
+Definition printf_directive {F} (native : output_intrinsics F) state chars :=
+  let '(flags,rest) := span_chars (char_in [45;43;32;35;48]) chars [] in
+  let '(width,rest,state) := parse_size native state rest in
+  let '(precision,rest,state) := match rest with
+    | c::tail => if byte_is 46 c then let '(count,rest,state) := parse_size native state tail in
+        (Some (match count with Some count => count | None => word_zero end),rest,state)
+      else (None,rest,state)
+    | [] => (None,[],state) end in
+  let '(_,rest) := span_chars (char_in [104;108;76;106;122;116]) rest [] in
+  match rest with
+  | [] => Printf_more (append_output state [] (string_of_list_ascii (printf_remaining state)))
+  | conversion::remaining =>
+      let flags := string_of_list_ascii flags in
+      let left := has_char flags (ascii_of_nat 45) in
+      let width := match width with None => word_zero | Some width => if word_lt width word_zero then word_sub word_zero width else width end in
+      let padded text state := append_output state remaining
+        (pad_output native left (has_char flags (ascii_of_nat 48) && char_in [100;105;117;111;120;88;102;70;101;69;103;71] conversion && negb left) width text) in
+      match printf_body native flags precision conversion state with
+      | Body_invalid message => Printf_invalid message
+      | Body_value text state => if byte_is 98 conversion then Printf_echo (echo_start text) (fun text stopped =>
+          padded text (printf_continue state (printf_remaining state) (printf_args state) (printf_consumed state) stopped (printf_errors state) (printf_output state)))
+        else Printf_more (padded text state) end end.
+Definition printf_step {F} (native : output_intrinsics F) format state :=
+  if printf_stopped state then Printf_done (String.concat "" (reverse (printf_output state))) (reverse (printf_errors state)) else
+  match printf_remaining state with
+  | [] => match printf_args state with
+      | [] => Printf_done (String.concat "" (reverse (printf_output state))) (reverse (printf_errors state))
+      | _ => if printf_consumed state then Printf_more (printf_continue state (list_ascii_of_string format) (printf_args state) false false (printf_errors state) (printf_output state))
+        else Printf_done (String.concat "" (reverse (printf_output state))) (reverse (printf_errors state)) end
+  | c::rest => match rest with
+    | next::tail => if byte_is 92 c then match output_escape true rest with
+        | Escape_stop => Printf_done (String.concat "" (reverse (printf_output state))) (reverse (printf_errors state))
+        | Escape_text text remaining => Printf_more (append_output state remaining text) end
+      else if byte_is 37 c then if byte_is 37 next then Printf_more (append_output state tail (bytes [37]))
+        else printf_directive native state rest
+      else let '(literal,remaining) := span_chars (fun c => negb (char_in [92;37] c)) (printf_remaining state) [] in
+        Printf_more (append_output state remaining (string_of_list_ascii literal))
+    | [] => Printf_more (append_output state [] (singleton c)) end end.
+Definition main := (opt_flags,echo_start,echo_step,@output_integer,@printf_start,@printf_step,@pad_output,@min_digits,trim_text).

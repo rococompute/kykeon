@@ -10,6 +10,22 @@ test "$(command echo direct)" = direct
 test "$(command -p echo via-path)" = via-path
 test "$(command -v printf)" = printf
 test "$(command -V printf)" = 'printf is a shell builtin'
+test "$(printf '%*.*s' 5 2 abcdef)" = '   ab'
+test "$(printf '%*s' -4 x)" = '   x'
+test "$(printf '%+05d:%#06x' 3 15)" = '+0003:0x000f'
+test "$(printf '%s,' one two three)" = 'one,two,three,'
+test "$(printf '%b ignored' 'done\cafter')" = done
+test "$(printf 'done\cafter %s' ignored)" = done
+test "$(printf '%u' -1)" = -1
+test "$(printf '%.2f:%.2E:%.2G' 1.25 1.25 1.25)" = '1.25:1.25E+00:1.2'
+test "$(printf '\123\0123\x41')" = SSA
+set +e
+numeric_output=$(printf '%d:%d' nope 2 2>/tmp/printf-errors)
+numeric_status=$?
+set -e
+test "$numeric_output" = '0:2'
+test "$numeric_status" -eq 1
+test "$(cat /tmp/printf-errors)" = 'printf: nope: invalid number'
 command -p
 command ''
 scoped=outside

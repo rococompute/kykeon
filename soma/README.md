@@ -241,6 +241,18 @@ is shared with host tests. Runtime iteration, translation scopes, resource
 primitives and scheduler wakeups remain boundaries; complete lifecycle safety
 is not proven. The audit is `build/soma-kernel_lifecycle.json`.
 
+`shell_output.soma` owns printf directives, argument consumption, width/precision,
+padding, repetition, diagnostics, echo/printf escapes and option bundles.
+Fifteen local properties and 432,047 original-reference comparisons cover output,
+conversion-call order, diagnostics and exceptions, including signed/float edges,
+dynamic widths, malformed formats, stop escapes and large inputs. Runtime guest
+checks cover padding, repetition, floats, escapes and error status/text; all 268
+shell cases and seven agent boots pass. The shared native executor only iterates
+states and supplies numeric conversion/rendering and string allocation intrinsics;
+no new iteration or allocation quota is imposed. Current quirks are retained.
+The audit is `build/soma-shell_output.json`; full printf/runtime correctness is
+not established by these local contracts.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

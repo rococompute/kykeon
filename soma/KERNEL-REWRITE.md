@@ -2,9 +2,9 @@
 
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. After the exit/futex
-checkpoint it is 1,819 lines; `shell.ml` at 1,841 lines is now largest. Resume
-shell execution/builtin work, re-ranking after validated slices to follow
+at 2,403 lines after the parameter-expansion checkpoint. After the output
+formatting checkpoint it is 1,819 lines; `shell.ml` is 1,700 lines. Resume
+kernel creation/clone/exec/wait/syscall work, re-ranking after validated slices to follow
 largest-first.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
