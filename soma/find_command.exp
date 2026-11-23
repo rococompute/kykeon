@@ -1,0 +1,30 @@
+Theorem empty_stream_reports_invalid_expression : forall S F R X B A U L (native : intrinsics S F R X B A U L) state now stream,
+ native_pop native stream = None -> primary native state now stream = native_bad native "invalid expression".
+Proof. intros S F R X B A U L native state now stream H. unfold primary. now rewrite H. Qed.
+Theorem predicate_precedes_action : forall S F R X B A U L (native : intrinsics S F R X B A U L) state now stream token primitive,
+ native_pop native stream = Some token -> checked_predicate native state now stream token = inl (Some primitive) ->
+ primary native state now stream = native_primitive native primitive.
+Proof. intros S F R X B A U L native state now stream token primitive H H0. unfold primary. now rewrite H,H0. Qed.
+Theorem predicate_error_raises_bad : forall S F R X B A U L (native : intrinsics S F R X B A U L) state now stream token message,
+ native_pop native stream = Some token -> checked_predicate native state now stream token = inr message ->
+ primary native state now stream = native_bad native message.
+Proof. intros S F R X B A U L native state now stream token message H H0. unfold primary. now rewrite H,H0. Qed.
+Theorem action_fallback_preserves_handle : forall S F R X B A U L (native : intrinsics S F R X B A U L) state now stream token action,
+ native_pop native stream = Some token -> checked_predicate native state now stream token = inl None ->
+ checked_action native state stream token = inl action ->
+ primary native state now stream = native_primitive native (checked_evaluate native state action).
+Proof. intros S F R X B A U L native state now stream token action H H0 H1. unfold primary. now rewrite H,H0,H1. Qed.
+Theorem empty_expression_is_true_without_parse : forall S F R X B A U L (native : intrinsics S F R X B A U L) state now stream,
+ setup native state now stream [] = native_primitive native (checked_constant native state true).
+Proof. reflexivity. Qed.
+Theorem setup_failure_maps_report_to_one : forall S F R X B A U L (native : intrinsics S F R X B A U L) state paths message,
+ after_setup native state paths (inr message) = native_map_status native (native_report native (setup_error message)) 1%uint63.
+Proof. reflexivity. Qed.
+Theorem completion_is_deferred_to_traversal_bind : forall S F R X B A U L (native : intrinsics S F R X B A U L) state paths expression,
+ after_setup native state paths (inl expression) =
+ let print := checked_print native state (bytes [10]) in
+ let expression := checked_default native (native_has_action native state) expression print in
+ native_bind native (checked_traverse native state paths expression) (fun _ => checked_finish native state).
+Proof. reflexivity. Qed.
+Theorem error_prefix_is_find : setup_error "bad" = "find: bad" ++ bytes [10].
+Proof. reflexivity. Qed.

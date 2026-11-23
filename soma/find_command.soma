@@ -1,0 +1,71 @@
+(** Top-level find orchestration. Checked policies stay opaque callable
+    boundaries here; only the synchronous setup expression is under the
+    Bad-only catch. State, stream and expression handles retain identity. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Record intrinsics (S F R X B A U L : Type) := {
+ checked_selection : list string -> (bool * list string) * list string;
+ native_create : bool -> S;
+ native_now : unit -> F;
+ native_stream : list string -> R;
+ native_pop : R -> option string;
+ checked_predicate : S -> F -> R -> string -> option B + string;
+ checked_action : S -> R -> string -> A + string;
+ checked_evaluate : S -> A -> B;
+ checked_constant : S -> bool -> B;
+ checked_print : S -> string -> B;
+ native_primitive : B -> X;
+ checked_parse : R -> (unit -> X) -> X + string;
+ native_bad : string -> X;
+ native_catch_bad : (unit -> X) -> X + string;
+ native_has_action : S -> bool;
+ checked_default : bool -> X -> B -> X;
+ checked_traverse : S -> list string -> X -> U;
+ checked_finish : S -> L;
+ native_bind : U -> (unit -> L) -> L;
+ native_report : string -> U;
+ native_map_status : U -> PrimInt63.int -> L
+}.
+Arguments checked_selection {S F R X B A U L} _ _. Arguments native_create {S F R X B A U L} _ _.
+Arguments native_now {S F R X B A U L} _ _. Arguments native_stream {S F R X B A U L} _ _.
+Arguments native_pop {S F R X B A U L} _ _.
+Arguments checked_predicate {S F R X B A U L} _ _ _ _ _. Arguments checked_action {S F R X B A U L} _ _ _ _.
+Arguments checked_evaluate {S F R X B A U L} _ _ _. Arguments checked_constant {S F R X B A U L} _ _ _.
+Arguments checked_print {S F R X B A U L} _ _ _. Arguments native_primitive {S F R X B A U L} _ _.
+Arguments checked_parse {S F R X B A U L} _ _ _. Arguments native_bad {S F R X B A U L} _ _.
+Arguments native_catch_bad {S F R X B A U L} _ _. Arguments native_has_action {S F R X B A U L} _ _.
+Arguments checked_default {S F R X B A U L} _ _ _ _. Arguments checked_traverse {S F R X B A U L} _ _ _ _.
+Arguments checked_finish {S F R X B A U L} _ _. Arguments native_bind {S F R X B A U L} _ _ _.
+Arguments native_report {S F R X B A U L} _ _. Arguments native_map_status {S F R X B A U L} _ _ _.
+Definition primary {S F R X B A U L} (native : intrinsics S F R X B A U L) state now stream :=
+ match native_pop native stream with
+ | None => native_bad native "invalid expression"
+ | Some token => match checked_predicate native state now stream token with
+   | inr message => native_bad native message
+   | inl (Some primitive) => native_primitive native primitive
+   | inl None => match checked_action native state stream token with
+     | inr message => native_bad native message
+     | inl action => native_primitive native (checked_evaluate native state action) end end end.
+Definition setup {S F R X B A U L} (native : intrinsics S F R X B A U L) state now stream (tokens : list string) :=
+ match tokens with
+ | [] => native_primitive native (checked_constant native state true)
+ | _ => match checked_parse native stream (fun _ => primary native state now stream) with
+   | inl expression => expression | inr message => native_bad native message end end.
+Definition setup_error message := "find: " ++ message ++ bytes [10].
+Definition after_setup {S F R X B A U L} (native : intrinsics S F R X B A U L) state paths result := match result with
+ | inr message => native_map_status native (native_report native (setup_error message)) 1%uint63
+ | inl expression =>
+   let print := checked_print native state (bytes [10]) in
+   let expression := checked_default native (native_has_action native state) expression print in
+   native_bind native (checked_traverse native state paths expression) (fun _ => checked_finish native state) end.
+Definition run {S F R X B A U L} (native : intrinsics S F R X B A U L) args :=
+ let '((follow,paths),tokens) := checked_selection native args in
+ let state := native_create native follow in
+ let now := native_now native tt in
+ let stream := native_stream native tokens in
+ let result := native_catch_bad native (fun _ => setup native state now stream tokens) in
+ after_setup native state paths result.
+Definition main := (@primary,@setup,setup_error,@after_setup,@run).
