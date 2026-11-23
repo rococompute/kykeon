@@ -1,0 +1,58 @@
+(** Socket send, UDP binding and network completion policies. Runtime
+    primitives preserve the existing immediate-success queued-write API. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.String.
+Import kernel_policy.
+Inductive transport_field := Transport_port | Transport_error | Transport_eof | Transport_generation.
+Inductive transport_action (A : Type) :=
+| Transport_done (result : A)
+| Transport_allowed (ip : string) (port : PrimInt63.int) (continue : bool -> transport_action A)
+| Transport_random_byte (continue : PrimInt63.int -> transport_action A)
+| Transport_get_port (continue : PrimInt63.int -> transport_action A)
+| Transport_set (field : transport_field) (value : PrimInt63.int) (continue : transport_action A)
+| Transport_listen (port : PrimInt63.int) (continue : transport_action A)
+| Transport_send (source_port : PrimInt63.int) (ip : string) (port : PrimInt63.int) (data : string) (continue : transport_action A)
+| Transport_queue_write (data : string) (complete : bool -> transport_action unit) (continue : transport_action A)
+| Transport_enqueue (ip : string) (port : PrimInt63.int) (data : string) (continue : transport_action A)
+| Transport_notify (continue : transport_action A).
+Arguments Transport_done {A} result.
+Arguments Transport_allowed {A} ip port continue.
+Arguments Transport_random_byte {A} continue.
+Arguments Transport_get_port {A} continue.
+Arguments Transport_set {A} field value continue.
+Arguments Transport_listen {A} port continue.
+Arguments Transport_send {A} source_port ip port data continue.
+Arguments Transport_queue_write {A} data complete continue.
+Arguments Transport_enqueue {A} ip port data continue.
+Arguments Transport_notify {A} continue.
+Definition bind_udp {A} local_port (continue : transport_action A) :=
+  if eq local_port zero then
+    (* OCaml evaluates the right operand first: low six random bits precede
+       the high eight bits. Each primitive returns one byte or faults. *)
+    Transport_random_byte (fun low => Transport_random_byte (fun high =>
+      let port := add (add 32768%uint63 (PrimInt63.lsl high 6%uint63)) (PrimInt63.land low 63%uint63) in
+      Transport_set Transport_port port (Transport_listen port continue)))
+  else continue.
+Definition write_complete (success : bool) :=
+  if success then Transport_done tt else
+    Transport_set Transport_error 104%uint63 (Transport_set Transport_eof one (Transport_notify (Transport_done tt))).
+Definition received generation ip port data :=
+  Transport_enqueue ip port data (Transport_set Transport_generation (add generation one) (Transport_notify (Transport_done tt))).
+Definition datagram_send ip port data length :=
+  Transport_allowed ip port (fun allowed => if allowed then
+    Transport_get_port (fun local_port => bind_udp local_port
+      (Transport_get_port (fun local_port => Transport_send local_port ip port data (Transport_done length))))
+    else Transport_done (sub zero one)).
+Definition send_plan kind error (connecting flow eof network : bool) peer destination data length :=
+  if eq kind 2%uint63 then
+    if network then match destination, peer with
+      | Some (ip, port), _ | None, Some (ip, port) => datagram_send ip port data length
+      | None, None => Transport_done (sub zero 89%uint63) end
+    else Transport_done (sub zero 101%uint63)
+  else if flow then
+    if eof then Transport_done (sub zero 32%uint63)
+    else Transport_queue_write data write_complete (Transport_done length)
+  else if negb (eq error zero) then Transport_set Transport_error zero (Transport_done (sub zero error))
+  else if connecting then Transport_done (sub zero 11%uint63)
+  else Transport_done (sub zero 32%uint63).
+Definition main := (send_plan, bind_udp, received, write_complete).

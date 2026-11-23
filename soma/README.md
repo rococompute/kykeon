@@ -118,7 +118,14 @@ against the original, including partial faults, wait/retry state and suspended
 file-position updates. Ten local properties and the assumption audit are
 recorded in `build/soma-kernel_io.json`. Guest regressions drain a semaphore
 eventfd and wait on a one-shot timer. Mutable object storage, VFS primitives,
-transport sending and scheduler execution remain migration work.
+network scheduling and scheduler execution remain migration work.
+
+`kernel_transport.soma` owns socket-send/UDP-binding decisions, random request
+order, queued-write completion updates and UDP receive updates. Seven local
+properties and 88,736 original-reference comparisons cover all random-byte
+pairs, delayed queues, receive callbacks and fault prefixes. Native network
+scheduling and socket storage remain runtime boundaries. Its audited manifest
+is `build/soma-kernel_transport.json`. Guest checks make no outbound packets.
 
 ## Shell parser: used by the production image
 

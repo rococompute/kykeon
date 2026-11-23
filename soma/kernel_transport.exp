@@ -1,0 +1,24 @@
+Theorem bound_udp_has_no_binding_effect : forall A port (continue : transport_action A),
+  eq port zero = false -> bind_udp port continue = continue.
+Proof. intros. unfold bind_udp. now rewrite H. Qed.
+Theorem unbound_udp_requests_low_random_first : forall A (continue : transport_action A),
+  bind_udp zero continue = Transport_random_byte (fun low => Transport_random_byte (fun high =>
+    let port := add (add 32768%uint63 (PrimInt63.lsl high 6%uint63)) (PrimInt63.land low 63%uint63) in
+    Transport_set Transport_port port (Transport_listen port continue))).
+Proof. reflexivity. Qed.
+Theorem successful_write_completion_has_no_effect : write_complete true = Transport_done tt.
+Proof. reflexivity. Qed.
+Theorem failed_write_records_error_before_eof : write_complete false =
+  Transport_set Transport_error 104%uint63 (Transport_set Transport_eof one (Transport_notify (Transport_done tt))).
+Proof. reflexivity. Qed.
+Theorem unavailable_datagram_network_rejected : forall error connecting flow eof peer destination data length,
+  send_plan 2%uint63 error connecting flow eof false peer destination data length = Transport_done (sub zero 101%uint63).
+Proof. reflexivity. Qed.
+Theorem missing_datagram_destination_rejected : forall error connecting flow eof data length,
+  send_plan 2%uint63 error connecting flow eof true None None data length = Transport_done (sub zero 89%uint63).
+Proof. reflexivity. Qed.
+Theorem pending_stream_error_cleared_first : forall error connecting network peer destination data length,
+  eq error zero = false ->
+  send_plan one error connecting false false network peer destination data length =
+  Transport_set Transport_error zero (Transport_done (sub zero error)).
+Proof. intros. unfold send_plan. rewrite H. reflexivity. Qed.

@@ -72,8 +72,19 @@ closed/empty pipes, clock ordering and wait readiness. 199,634 comparisons
 check primitive traces/results and final mutable states, including injected
 faults and position changes across genuinely suspended file operations.
 Guest regressions cover eventfd semaphore draining and a blocking one-shot
-timer read. Object storage, VFS operations, transport sends and scheduler
+timer read. Object storage, VFS operations, network scheduling and scheduler
 execution remain native boundaries pending their own migration.
+
+`kernel_transport.soma` owns UDP destination/egress decisions, ephemeral-port
+selection and binding, stream-send errors, immediate-success write queueing,
+failed-write completion updates and UDP receive enqueue/generation/notification
+order. Random low bits are requested before high bits, retaining native OCaml
+evaluation order. Seven local properties and 88,736 reference comparisons
+cover every random-byte pair, initial/final states, delayed queue completions,
+receive callbacks and partial faults. The production interpreter is shared by
+these tests. Actual network scheduling, flow handles and mutable socket storage
+remain runtime boundaries. Guest send-error cases make no packets; native
+regressions and all seven agent boots pass.
 
 ## Remaining kernel scope
 
@@ -81,7 +92,7 @@ execution remain native boundaries pending their own migration.
    and syscall handler bodies. Number selection, aliases, guarded cases,
    compatibility returns, stat/statx/timespec/uname and socket address/option
    layouts are in Soma.
-2. Descriptor installation/lifetime, vector/positional I/O and transport, epoll
+2. Descriptor installation/lifetime, vector/positional I/O and connect/receive handlers, epoll
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.

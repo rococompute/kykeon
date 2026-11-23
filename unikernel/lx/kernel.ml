@@ -20,6 +20,8 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Transport = Kernel_transport
+module Transport_runtime = Kernel_transport_adapter
 module Io = Kernel_io
 module Io_runtime = Kernel_io_adapter.Make(Guest)
 module Socket = Kernel_socket
@@ -360,6 +362,25 @@ let io_effects th o ~write ~send ~retry =
       >|= function `Ok () -> true | _ -> false);
     retry }
 
+let rec transport_effects k network =
+  { Transport_runtime.allowed = (fun ip port -> !Net.allowed ip port);
+    random_byte = (fun () -> Char.code (Mirage_crypto_rng.generate 1).[0]);
+    port = (fun () -> k.lport);
+    set = (fun field value -> match field with
+      | Transport.Transport_port -> k.lport <- value
+      | Transport.Transport_error -> k.serr <- value
+      | Transport.Transport_eof -> k.eof <- value <> 0
+      | Transport.Transport_generation -> k.sgen <- value);
+    listen = (fun port -> match network with None -> assert false | Some net ->
+      net.Net.udp_listen port (fun ip port data ->
+        Transport_runtime.perform (transport_effects k network) (Transport.received k.sgen ip port data)));
+    send = (fun source_port ip port data -> match network with None -> assert false | Some net ->
+      Lwt.async (fun () -> net.Net.udp_send ~src_port:source_port ip port data));
+    queue_write = (fun data complete -> match k.flow with None -> assert false | Some flow ->
+      k.wq <- Lwt.bind k.wq (fun () -> flow.write data >|= fun result -> complete (Result.is_ok result)));
+    enqueue = (fun ip port data -> Queue.add (ip,port,data) k.udpq);
+    notify }
+
 let rec obj_read th o address length : int Lwt.t =
   let source = io_source ~write:false o in
   Io_runtime.perform (io_effects th o ~write:false ~send:(fun _ -> assert false)
@@ -373,36 +394,11 @@ let rec obj_write th o data : int Lwt.t =
     ~retry:(fun () -> obj_write th o data))
     (Io.write_object String.length source (o.fl land o_nonblock <> 0) (o.fl land o_append <> 0) data)
 
-and sock_send th k o s dest =
-  let len = String.length s in
-  if k.stype = 2 then
-    match (dest, k.peer, !Net.stack) with
-    | Some (ip, port), _, Some net | None, Some (ip, port), Some net ->
-        if not (!Net.allowed ip port) then Lwt.return (-eperm)
-        else begin
-          sock_bind_udp k net;
-          Lwt.async (fun () -> net.udp_send ~src_port:k.lport ip port s);
-          Lwt.return len
-        end
-    | _, _, None -> Lwt.return (-101 (* ENETUNREACH *))
-    | None, None, _ -> Lwt.return (-89 (* EDESTADDRREQ *))
-  else
-    match k.flow with
-    | None -> if k.serr <> 0 then (let e = k.serr in k.serr <- 0; Lwt.return (-e)) else if k.connecting then Lwt.return (-eagain) else Lwt.return (-epipe)
-    | Some f ->
-        if k.eof then Lwt.return (-epipe)
-        else begin
-          (* queue behind earlier writes; report success immediately *)
-          k.wq <- Lwt.bind k.wq (fun () ->
-            f.write s >|= function Ok () -> () | Error _ -> k.serr <- 104 (* ECONNRESET *); k.eof <- true; notify ());
-          Lwt.return len
-        end
-
-and sock_bind_udp k (net : Net.t) =
-  if k.lport = 0 then begin
-    k.lport <- 32768 + (Char.code (Mirage_crypto_rng.generate 1).[0] lsl 6) + (Char.code (Mirage_crypto_rng.generate 1).[0] land 63);
-    net.udp_listen k.lport (fun ip port data -> Queue.add (ip, port, data) k.udpq; k.sgen <- k.sgen + 1; notify ())
-  end
+and sock_send _ k _ data destination =
+  let network = !Net.stack in
+  let plan = Transport.send_plan k.stype k.serr k.connecting (k.flow <> None) k.eof
+    (network <> None) k.peer destination data (String.length data) in
+  Lwt.return (Transport_runtime.perform (transport_effects k network) plan)
 
 (* ---------------- stat ---------------- *)
 

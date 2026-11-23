@@ -101,6 +101,20 @@ for family, address in [(socket.AF_INET, "127.0.0.1"),
         assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0
         assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF) == 65536
 
+# Error-only send paths make no network requests or packets.
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as endpoint:
+    try:
+        endpoint.send(b"unconnected")
+        raise AssertionError("unconnected stream send succeeded")
+    except OSError as error:
+        assert error.errno == errno.EPIPE
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as endpoint:
+    try:
+        endpoint.send(b"no destination")
+        raise AssertionError("destination-free datagram send succeeded")
+    except OSError as error:
+        assert error.errno in (errno.EDESTADDRREQ, errno.ENETUNREACH)
+
 # Eventfd semaphore reads decrement one at a time, then become nonblocking.
 descriptor = os.eventfd(2, os.EFD_SEMAPHORE | os.EFD_NONBLOCK)
 try:

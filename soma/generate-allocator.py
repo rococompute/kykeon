@@ -93,6 +93,11 @@ MODULES = {
         "removed_pending_has_no_selected_number", "sigchld_default_ignored",
         "sigkill_default_terminates", "binding_preserves_context_write",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_transport": ("kernel_transport", {
+        "bound_udp_has_no_binding_effect", "unbound_udp_requests_low_random_first",
+        "successful_write_completion_has_no_effect", "failed_write_records_error_before_eof",
+        "unavailable_datagram_network_rejected", "missing_datagram_destination_rejected", "pending_stream_error_cleared_first",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_io": ("kernel_io", {
         "directory_read_has_no_effect", "invalid_write_has_no_effect", "event_zero_length_has_no_effect",
         "closed_pipe_read_finishes", "closed_pipe_write_rejects_empty", "empty_nonblocking_pipe_read",
@@ -112,7 +117,7 @@ DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "sh
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
                 "shell_expand": ["shell_words", "shell_scan", "shell_glob"],
-                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"]}
+                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"], "kernel_transport": ["kernel_policy"]}
 
 
 def compiler():
