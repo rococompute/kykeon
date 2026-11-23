@@ -1,0 +1,28 @@
+Theorem directory_read_has_no_effect : forall length_of nonblock address length,
+  read_object length_of Io_directory nonblock address length = Io_done (sub zero 21%uint63).
+Proof. reflexivity. Qed.
+Theorem invalid_write_has_no_effect : forall length_of nonblock append data,
+  write_object length_of Io_bad nonblock append data = Io_done (sub zero 9%uint63).
+Proof. reflexivity. Qed.
+Theorem event_zero_length_has_no_effect : forall length_of nonblock address count semaphore generation,
+  read_object length_of (Io_event count semaphore generation) nonblock address zero = Io_done (sub zero 22%uint63).
+Proof. reflexivity. Qed.
+Theorem closed_pipe_read_finishes : forall length_of nonblock address length,
+  read_object length_of (Io_pipe_read zero zero) nonblock address length = Io_done zero.
+Proof. reflexivity. Qed.
+Theorem closed_pipe_write_rejects_empty : forall length_of nonblock append data queued generation,
+  write_object length_of (Io_pipe_write queued zero generation) nonblock append data = Io_done (sub zero 32%uint63).
+Proof. reflexivity. Qed.
+Theorem empty_nonblocking_pipe_read : forall length_of address length,
+  read_object length_of (Io_pipe_read zero one) true address length = Io_done (sub zero 11%uint63).
+Proof. reflexivity. Qed.
+Theorem timer_requests_clock_first : forall length_of nonblock address length ticks next interval,
+  read_object length_of (Io_timer ticks next interval) nonblock address length =
+    Io_clock (timer_read nonblock address ticks next interval).
+Proof. reflexivity. Qed.
+Theorem failed_wait_is_interrupted : (fun (success : bool) => if success then Io_retry else Io_done (sub zero 4%uint63)) false = Io_done (sub zero 4%uint63).
+Proof. reflexivity. Qed.
+Theorem empty_pipe_wait_not_ready : wait_ready (Io_pipe_read zero one) = false.
+Proof. reflexivity. Qed.
+Theorem closed_pipe_wait_ready : wait_ready (Io_pipe_read zero zero) = true.
+Proof. reflexivity. Qed.

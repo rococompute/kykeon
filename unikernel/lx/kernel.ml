@@ -20,6 +20,8 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Io = Kernel_io
+module Io_runtime = Kernel_io_adapter.Make(Guest)
 module Socket = Kernel_socket
 module Socket_memory = Kernel_socket_adapter.Make(Guest)
 module Signal = Kernel_signal
@@ -308,121 +310,68 @@ let write_ts a ns = apply_abi_writes (fun () -> 0) (Abi.timespec_plan a ns)
 
 let tty_write t s = Tty.write t s
 
-let rec obj_read th o addr len : int Lwt.t =
-  let nonblock = o.fl land o_nonblock <> 0 in
-  let from_buffer b n =
-    let n = min n (Buffer.length b) in
-    let s = Buffer.sub b 0 n in
-    let rest = Buffer.sub b n (Buffer.length b - n) in
-    Buffer.clear b;
-    Buffer.add_string b rest;
-    Guest.poke addr s;
-    notify ();
-    n
-  in
-  match o.k with
-  | Reg n ->
-      let* r = Vfs.pread_guest n o.pos addr len in
-      o.pos <- o.pos + r;
-      Lwt.return r
-  | Dirh _ -> Lwt.return (-eisdir)
-  | Null -> Lwt.return 0
-  | Zero -> Guest.memset addr 0 len; Lwt.return len
-  | Rand -> Guest.poke addr (Mirage_crypto_rng.generate len); Lwt.return len
-  | Tty t ->
-      if Tty.readable t then (let s = Tty.read t len in Guest.poke addr s; Lwt.return (String.length s))
-      else if nonblock then Lwt.return (-eagain)
-      else (
-        wait_until th (fun () -> if Tty.readable t then Some () else None) >>= function
-        | `Ok () -> obj_read th o addr len
-        | _ -> Lwt.return (-eintr))
-  | PipeR p | Sockpair { rx = p; _ } ->
-      if Buffer.length p.pbuf > 0 then Lwt.return (from_buffer p.pbuf len)
-      else if p.writers <= 0 then Lwt.return 0
-      else if nonblock then Lwt.return (-eagain)
-      else (
-        wait_until th (fun () -> if Buffer.length p.pbuf > 0 || p.writers <= 0 then Some () else None) >>= function
-        | `Ok () -> obj_read th o addr len
-        | _ -> Lwt.return (-eintr))
-  | Event e ->
-      if len < 8 then Lwt.return (-einval)
-      else if e.cnt > 0 then begin
-        let v = if e.sema then 1 else e.cnt in
-        e.cnt <- e.cnt - v;
-        Guest.set_u64 addr v;
-        notify ();
-        Lwt.return 8
-      end
-      else if nonblock then Lwt.return (-eagain)
-      else (
-        wait_until th (fun () -> if e.cnt > 0 then Some () else None) >>= function
-        | `Ok () -> obj_read th o addr len
-        | _ -> Lwt.return (-eintr))
-  | Timer t ->
-      let fire () =
-        let now = mono_ns () in
-        if t.next > 0 && now >= t.next then begin
-          if t.interval > 0 then begin
-            let n = 1 + ((now - t.next) / t.interval) in
-            t.ticks <- t.ticks + n;
-            t.next <- t.next + (n * t.interval)
-          end
-          else (t.ticks <- t.ticks + 1; t.next <- 0)
-        end
-      in
-      fire ();
-      if t.ticks > 0 then (Guest.set_u64 addr t.ticks; t.ticks <- 0; Lwt.return 8)
-      else if nonblock then Lwt.return (-eagain)
-      else (
-        wait_until ~deadline:(if t.next > 0 then t.next else max_int) th (fun () -> None) >>= fun _ ->
-        obj_read th o addr len)
-  | Sock k when k.stype = 2 -> (
-      match Queue.take_opt k.udpq with
-      | Some (_, _, d) -> let n = min len (String.length d) in Guest.poke addr (String.sub d 0 n); Lwt.return n
-      | None when nonblock -> Lwt.return (-eagain)
-      | None -> (wait_until th (fun () -> if Queue.is_empty k.udpq then None else Some ()) >>= function `Ok () -> obj_read th o addr len | _ -> Lwt.return (-eintr)))
-  | Sock k ->
-      if Buffer.length k.rx > 0 then Lwt.return (from_buffer k.rx len)
-      else if k.serr <> 0 then (let e = k.serr in k.serr <- 0; Lwt.return (-e))
-      else if k.eof then Lwt.return 0
-      else if k.flow = None && not k.connecting then Lwt.return (-107 (* ENOTCONN *))
-      else if nonblock then Lwt.return (-eagain)
-      else (
-        wait_until th (fun () -> if Buffer.length k.rx > 0 || k.eof || k.serr <> 0 then Some () else None) >>= function
-        | `Ok () -> obj_read th o addr len
-        | _ -> Lwt.return (-eintr))
-  | PipeW _ | Epoll _ -> Lwt.return (-ebadf)
+let io_source ~write o = match o.k with
+  | Reg _ -> Io.Io_file
+  | Dirh _ -> Io.Io_directory
+  | Null -> Io.Io_null | Zero -> Io.Io_zero | Rand -> Io.Io_random
+  | Tty t -> Io.Io_tty (if write then false else Tty.readable t)
+  | PipeR p when not write -> Io.Io_pipe_read (Buffer.length p.pbuf, p.writers)
+  | PipeW p when write -> Io.Io_pipe_write (Buffer.length p.pbuf, p.readers, p.pgen)
+  | Sockpair {rx;tx;_} -> if write then Io.Io_pipe_write (Buffer.length tx.pbuf, tx.readers, tx.pgen)
+      else Io.Io_pipe_read (Buffer.length rx.pbuf, rx.writers)
+  | Event e -> Io.Io_event (e.cnt,e.sema,e.egen)
+  | Timer t -> Io.Io_timer (t.ticks,t.next,t.interval)
+  | Sock k -> if k.stype=2 then Io.Io_datagram (not (Queue.is_empty k.udpq))
+      else Io.Io_stream (Buffer.length k.rx,k.serr,k.eof,k.flow<>None,k.connecting)
+  | _ -> Io.Io_bad
 
-let rec obj_write th o (s : string) : int Lwt.t =
-  let len = String.length s in
-  match o.k with
-  | Reg n ->
-      let pos = if o.fl land o_append <> 0 then Vfs.size n else o.pos in
-      if Hashtbl.mem shared_maps n.ino then shared_mirror_write n.ino pos s;
-      let* r = Vfs.write_bytes n pos (Bytes.unsafe_of_string s) 0 len in
-      o.pos <- pos + r;
-      Lwt.return r
-  | Tty t -> tty_write t s; Lwt.return len
-  | Null | Zero | Rand -> Lwt.return len
-  | PipeW p | Sockpair { tx = p; _ } ->
-      if p.readers <= 0 then Lwt.return (-epipe)
-      else if Buffer.length p.pbuf < pipe_cap || len = 0 then begin
-        let n = min len (max 1 (pipe_cap - Buffer.length p.pbuf)) in
-        Buffer.add_string p.pbuf (String.sub s 0 n);
-        p.pgen <- p.pgen + 1;
-        notify ();
-        Lwt.return n
-      end
-      else if o.fl land o_nonblock <> 0 then Lwt.return (-eagain)
-      else (
-        wait_until th (fun () -> if Buffer.length p.pbuf < pipe_cap || p.readers <= 0 then Some () else None) >>= function
-        | `Ok () -> obj_write th o s
-        | _ -> Lwt.return (-eintr))
-  | Event e ->
-      if len < 8 then Lwt.return (-einval)
-      else (e.cnt <- e.cnt + Int64.to_int (String.get_int64_le s 0); e.egen <- e.egen + 1; notify (); Lwt.return 8)
-  | Sock k -> sock_send th k o s None
-  | _ -> Lwt.return (-ebadf)
+let io_effects th o ~write ~send ~retry =
+  let buffer () = match o.k with
+    | PipeR p | PipeW p -> p.pbuf
+    | Sockpair {rx;tx;_} -> (if write then tx else rx).pbuf
+    | Sock k -> k.rx | _ -> assert false in
+  { Io_runtime.read_file = (fun address length -> match o.k with
+      | Reg n -> Vfs.pread_guest n o.pos address length | _ -> assert false);
+    write_file = (fun position data -> match o.k with
+      | Reg n -> Vfs.write_bytes n position (Bytes.unsafe_of_string data) 0 (String.length data) | _ -> assert false);
+    position = (fun () -> o.pos);
+    file_size = (fun () -> match o.k with Reg n -> Vfs.size n | _ -> assert false);
+    shared = (fun () -> match o.k with Reg n -> Hashtbl.mem shared_maps n.ino | _ -> assert false);
+    mirror = (fun position data -> match o.k with Reg n -> shared_mirror_write n.ino position data | _ -> assert false);
+    set = (fun field value -> match field, o.k with
+      | Io.Io_position, _ -> o.pos <- value
+      | Io.Io_count, Event e -> e.cnt <- value
+      | Io.Io_generation, Event e -> e.egen <- value
+      | Io.Io_generation, PipeW p -> p.pgen <- value
+      | Io.Io_generation, Sockpair {tx;_} -> tx.pgen <- value
+      | Io.Io_ticks, Timer t -> t.ticks <- value
+      | Io.Io_next, Timer t -> t.next <- value
+      | Io.Io_error, Sock k -> k.serr <- value
+      | _ -> assert false);
+    random = (fun length -> Mirage_crypto_rng.generate length);
+    tty_read = (fun length -> match o.k with Tty t -> Tty.read t length | _ -> assert false);
+    tty_write = (fun data -> match o.k with Tty t -> tty_write t data | _ -> assert false);
+    buffer_sub = (fun offset length -> Buffer.sub (buffer ()) offset length);
+    buffer_clear = (fun () -> Buffer.clear (buffer ()));
+    buffer_add = (fun data -> Buffer.add_string (buffer ()) data);
+    take_datagram = (fun () -> match o.k with Sock k -> Option.map (fun (_,_,data) -> data) (Queue.take_opt k.udpq) | _ -> assert false);
+    send; clock = mono_ns; notify;
+    wait = (fun deadline -> wait_until ~deadline th (fun () -> if Io.wait_ready (io_source ~write o) then Some () else None)
+      >|= function `Ok () -> true | _ -> false);
+    retry }
+
+let rec obj_read th o address length : int Lwt.t =
+  let source = io_source ~write:false o in
+  Io_runtime.perform (io_effects th o ~write:false ~send:(fun _ -> assert false)
+    ~retry:(fun () -> obj_read th o address length))
+    (Io.read_object String.length source (o.fl land o_nonblock <> 0) address length)
+
+let rec obj_write th o data : int Lwt.t =
+  let source = io_source ~write:true o in
+  Io_runtime.perform (io_effects th o ~write:true
+    ~send:(fun data -> match o.k with Sock k -> sock_send th k o data None | _ -> assert false)
+    ~retry:(fun () -> obj_write th o data))
+    (Io.write_object String.length source (o.fl land o_nonblock <> 0) (o.fl land o_append <> 0) data)
 
 and sock_send th k o s dest =
   let len = String.length s in

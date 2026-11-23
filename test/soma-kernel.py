@@ -1,6 +1,7 @@
 """Runs inside the guest. No model calls, services or real credentials."""
 import mmap
 import ctypes
+import errno
 import os
 import select
 import socket
@@ -100,6 +101,36 @@ for family, address in [(socket.AF_INET, "127.0.0.1"),
         assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0
         assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF) == 65536
 
+# Eventfd semaphore reads decrement one at a time, then become nonblocking.
+descriptor = os.eventfd(2, os.EFD_SEMAPHORE | os.EFD_NONBLOCK)
+try:
+    assert os.eventfd_read(descriptor) == 1
+    assert os.eventfd_read(descriptor) == 1
+    try:
+        os.eventfd_read(descriptor)
+        raise AssertionError("empty eventfd unexpectedly readable")
+    except BlockingIOError as error:
+        assert error.errno == errno.EAGAIN
+finally:
+    os.close(descriptor)
+
+# A blocking timer read waits, fires once, then a nonblocking read is empty.
+libc_timer = ctypes.CDLL(None, use_errno=True)
+descriptor = libc_timer.syscall(85, 1, 0)
+assert descriptor >= 0
+try:
+    spec = ctypes.create_string_buffer(struct.pack("<qqqq", 0, 0, 0, 1000000))
+    assert libc_timer.syscall(86, descriptor, 0, ctypes.cast(spec, ctypes.c_void_p), 0) == 0
+    assert struct.unpack("<Q", os.read(descriptor, 8))[0] == 1
+    os.set_blocking(descriptor, False)
+    try:
+        os.read(descriptor, 8)
+        raise AssertionError("disarmed timer unexpectedly readable")
+    except BlockingIOError as error:
+        assert error.errno == errno.EAGAIN
+finally:
+    os.close(descriptor)
+
 for _ in range(8):
     with mmap.mmap(-1, 8192) as mapping:
         mapping[4094:4100] = b"mapped"
@@ -133,4 +164,4 @@ os.unlink(path)
 assert os.uname() == ("Linux", "mirage", "6.8.0-mirage", "#1 SMP PREEMPT kykeon", "aarch64")
 time.sleep(0.001)
 
-print("soma-kernel: ok (pipes, epoll edges, eventfd, waits, socketpairs, IPv4/IPv6 addresses, socket options, mappings, stat/statx, uname)", flush=True)
+print("soma-kernel: ok (pipes, epoll edges, eventfd semaphore, timer waits, socketpairs, IPv4/IPv6 addresses, socket options, mappings, stat/statx, uname)", flush=True)

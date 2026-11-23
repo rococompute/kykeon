@@ -1,0 +1,121 @@
+(** Object I/O decisions and ordered primitive effects. Retry is a scheduler
+    request, allowing unbounded waiting without inventing a finite I/O budget. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.String.
+Import kernel_policy.
+Inductive io_source :=
+| Io_file | Io_directory | Io_null | Io_zero | Io_random
+| Io_tty (ready : bool)
+| Io_pipe_read (queued writers : PrimInt63.int)
+| Io_pipe_write (queued readers generation : PrimInt63.int)
+| Io_event (count : PrimInt63.int) (semaphore : bool) (generation : PrimInt63.int)
+| Io_timer (ticks next interval : PrimInt63.int)
+| Io_datagram (queued : bool)
+| Io_stream (queued error : PrimInt63.int) (eof connected connecting : bool)
+| Io_bad.
+Inductive io_field := Io_position | Io_count | Io_generation | Io_ticks | Io_next | Io_error.
+Inductive io_action :=
+| Io_done (result : PrimInt63.int)
+| Io_retry
+| Io_read_file (address length : PrimInt63.int) (continue : PrimInt63.int -> io_action)
+| Io_write_file (position : PrimInt63.int) (data : string) (continue : PrimInt63.int -> io_action)
+| Io_get_position (continue : PrimInt63.int -> io_action)
+| Io_file_size (continue : PrimInt63.int -> io_action)
+| Io_shared (continue : bool -> io_action)
+| Io_mirror (position : PrimInt63.int) (data : string) (continue : io_action)
+| Io_set (field : io_field) (value : PrimInt63.int) (continue : io_action)
+| Io_zero_memory (address length : PrimInt63.int) (continue : io_action)
+| Io_poke (address : PrimInt63.int) (data : string) (continue : io_action)
+| Io_store64 (address value : PrimInt63.int) (continue : io_action)
+| Io_random_bytes (length : PrimInt63.int) (continue : string -> io_action)
+| Io_tty_read (length : PrimInt63.int) (continue : string -> io_action)
+| Io_tty_write (data : string) (continue : io_action)
+| Io_buffer_sub (offset length : PrimInt63.int) (continue : string -> io_action)
+| Io_buffer_clear (continue : io_action)
+| Io_buffer_add (data : string) (continue : io_action)
+| Io_slice (data : string) (offset length : PrimInt63.int) (continue : string -> io_action)
+| Io_decode64 (data : string) (continue : PrimInt63.int -> io_action)
+| Io_take_datagram (continue : option string -> io_action)
+| Io_send (data : string)
+| Io_clock (continue : PrimInt63.int -> io_action)
+| Io_notify (continue : io_action)
+| Io_wait (deadline : PrimInt63.int) (continue : bool -> io_action).
+Definition wait_ready source := match source with
+| Io_tty ready => ready
+| Io_pipe_read queued writers => lt zero queued || le writers zero
+| Io_pipe_write queued readers _ => lt queued pipe_capacity || le readers zero
+| Io_event count _ _ => lt zero count
+| Io_datagram queued => queued
+| Io_stream queued error eof _ _ => lt zero queued || eof || negb (eq error zero)
+| _ => false end.
+Definition wait_retry := Io_wait signed_max (fun success => if success then Io_retry else Io_done (sub zero 4%uint63)).
+Definition buffer_read available address requested :=
+  let n := word_min requested available in
+  Io_buffer_sub zero n (fun data => Io_buffer_sub n (sub available n) (fun rest =>
+    Io_buffer_clear (Io_buffer_add rest (Io_poke address data (Io_notify (Io_done n)))))).
+Definition timer_result (nonblock : bool) address ticks next :=
+  if lt zero ticks then Io_store64 address ticks (Io_set Io_ticks zero (Io_done 8%uint63))
+  else if nonblock then Io_done (sub zero 11%uint63)
+  else Io_wait (if lt zero next then next else signed_max) (fun _ => Io_retry).
+Definition timer_read nonblock address ticks next interval now :=
+  if lt zero next && le next now then
+    let '(ticks, next) := if lt zero interval then
+      let n := add one (PrimInt63.divs (sub now next) interval) in
+      (add ticks n, add next (PrimInt63.mul n interval))
+      else (add ticks one, zero) in
+    Io_set Io_ticks ticks (Io_set Io_next next (timer_result nonblock address ticks next))
+  else timer_result nonblock address ticks next.
+Definition read_object length_of source (nonblock : bool) address length := match source with
+| Io_file => Io_read_file address length (fun result =>
+    Io_get_position (fun position => Io_set Io_position (add position result) (Io_done result)))
+| Io_directory => Io_done (sub zero 21%uint63)
+| Io_null => Io_done zero
+| Io_zero => Io_zero_memory address length (Io_done length)
+| Io_random => Io_random_bytes length (fun data => Io_poke address data (Io_done length))
+| Io_tty ready => if ready then Io_tty_read length (fun data => Io_poke address data (Io_done (length_of data)))
+    else if nonblock then Io_done (sub zero 11%uint63) else wait_retry
+| Io_pipe_read queued writers =>
+    if lt zero queued then buffer_read queued address length
+    else if le writers zero then Io_done zero
+    else if nonblock then Io_done (sub zero 11%uint63) else wait_retry
+| Io_event count semaphore _ =>
+    if lt length 8%uint63 then Io_done (sub zero 22%uint63)
+    else if lt zero count then let value := if semaphore then one else count in
+      Io_set Io_count (sub count value) (Io_store64 address value (Io_notify (Io_done 8%uint63)))
+    else if nonblock then Io_done (sub zero 11%uint63) else wait_retry
+| Io_timer ticks next interval => Io_clock (timer_read nonblock address ticks next interval)
+| Io_datagram _ => Io_take_datagram (fun found => match found with
+    | Some data => let n := word_min length (length_of data) in
+        Io_slice data zero n (fun prefix => Io_poke address prefix (Io_done n))
+    | None => if nonblock then Io_done (sub zero 11%uint63) else wait_retry end)
+| Io_stream queued error eof connected connecting =>
+    if lt zero queued then buffer_read queued address length
+    else if negb (eq error zero) then Io_set Io_error zero (Io_done (sub zero error))
+    else if eof then Io_done zero
+    else if negb connected && negb connecting then Io_done (sub zero 107%uint63)
+    else if nonblock then Io_done (sub zero 11%uint63) else wait_retry
+| _ => Io_done (sub zero 9%uint63) end.
+Definition file_write position data :=
+  Io_shared (fun shared =>
+    let finish := Io_write_file position data (fun result => Io_set Io_position (add position result) (Io_done result)) in
+    if shared then Io_mirror position data finish else finish).
+Definition write_object length_of source (nonblock append : bool) data :=
+  let length := length_of data in match source with
+| Io_file => if append then Io_file_size (fun position => file_write position data)
+    else Io_get_position (fun position => file_write position data)
+| Io_tty _ => Io_tty_write data (Io_done length)
+| Io_null | Io_zero | Io_random => Io_done length
+| Io_pipe_write queued readers generation =>
+    if le readers zero then Io_done (sub zero 32%uint63)
+    else if lt queued pipe_capacity || eq length zero then
+      let n := word_min length (word_max one (sub pipe_capacity queued)) in
+      Io_slice data zero n (fun prefix => Io_buffer_add prefix
+        (Io_set Io_generation (add generation one) (Io_notify (Io_done n))))
+    else if nonblock then Io_done (sub zero 11%uint63) else wait_retry
+| Io_event count _ generation =>
+    if lt length 8%uint63 then Io_done (sub zero 22%uint63)
+    else Io_decode64 data (fun value => Io_set Io_count (add count value)
+      (Io_set Io_generation (add generation one) (Io_notify (Io_done 8%uint63))))
+| Io_datagram _ | Io_stream _ _ _ _ _ => Io_send data
+| _ => Io_done (sub zero 9%uint63) end.
+Definition main := (read_object, write_object, wait_ready).

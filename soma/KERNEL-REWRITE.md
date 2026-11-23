@@ -61,13 +61,27 @@ parse failures and injected faults. The guest test covers IPv4/IPv6 address
 roundtrips without sending packets, plus socket options. Internet transport
 and descriptor lifecycle remain separate kernel work.
 
+`kernel_io.soma` owns object read/write policy for files, devices, terminals,
+pipes/socketpairs, eventfds, timers and socket receives. Ordered actions cover
+position updates after asynchronous reads, shared-write mirroring, buffer
+consumption, counter/generation changes, timer firing, memory writes and wait
+retries. Retry requests preserve the existing unbounded scheduler behavior;
+there is no new finite I/O budget. The production primitive interpreter is
+also used by differential tests. Ten local properties cover early returns,
+closed/empty pipes, clock ordering and wait readiness. 199,634 comparisons
+check primitive traces/results and final mutable states, including injected
+faults and position changes across genuinely suspended file operations.
+Guest regressions cover eventfd semaphore draining and a blocking one-shot
+timer read. Object storage, VFS operations, transport sends and scheduler
+execution remain native boundaries pending their own migration.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
    and syscall handler bodies. Number selection, aliases, guarded cases,
    compatibility returns, stat/statx/timespec/uname and socket address/option
    layouts are in Soma.
-2. Descriptor installation/lifetime, read/write and socket policies, epoll
+2. Descriptor installation/lifetime, vector/positional I/O and transport, epoll
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.

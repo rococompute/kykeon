@@ -93,6 +93,11 @@ MODULES = {
         "removed_pending_has_no_selected_number", "sigchld_default_ignored",
         "sigkill_default_terminates", "binding_preserves_context_write",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_io": ("kernel_io", {
+        "directory_read_has_no_effect", "invalid_write_has_no_effect", "event_zero_length_has_no_effect",
+        "closed_pipe_read_finishes", "closed_pipe_write_rejects_empty", "empty_nonblocking_pipe_read",
+        "timer_requests_clock_first", "failed_wait_is_interrupted", "empty_pipe_wait_not_ready", "closed_pipe_wait_ready",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_socket": ("kernel_socket", {
         "null_address_has_no_read", "null_address_skips_parsing", "missing_option_has_no_effect",
         "unknown_pair_option_has_no_effect", "known_pair_requires_length", "byte_conversion_roundtrip",
@@ -107,7 +112,7 @@ DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "sh
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
                 "shell_expand": ["shell_words", "shell_scan", "shell_glob"],
-                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"]}
+                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"]}
 
 
 def compiler():

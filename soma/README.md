@@ -111,6 +111,15 @@ traffic. Native integer parsing, decimal formatting and guest-memory primitives
 remain trusted runtime boundaries; transport policy is still being migrated.
 The audited manifest is `build/soma-kernel_socket.json`.
 
+`kernel_io.soma` owns object read/write decisions and ordered effects for
+files, devices, terminals, pipes/socketpairs, eventfds, timers and socket
+receives. Its native primitive interpreter is shared by 199,634 comparisons
+against the original, including partial faults, wait/retry state and suspended
+file-position updates. Ten local properties and the assumption audit are
+recorded in `build/soma-kernel_io.json`. Guest regressions drain a semaphore
+eventfd and wait on a one-shot timer. Mutable object storage, VFS primitives,
+transport sending and scheduler execution remain migration work.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

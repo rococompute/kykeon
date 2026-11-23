@@ -50,3 +50,6 @@ payloads/hello
 
 unikernel/lx/kernel_socket.ml
 unikernel/lx/kernel_socket.mli
+
+unikernel/lx/kernel_io.ml
+unikernel/lx/kernel_io.mli
