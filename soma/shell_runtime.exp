@@ -1,0 +1,20 @@
+Theorem ready_input_preserves_promise : forall I P U(promise:P),@prompt_state I P U promise true=Input_return promise.
+Proof. reflexivity. Qed.
+Theorem pending_input_has_original_timeout : forall I P U(promise:P),@prompt_state I P U promise false=
+ Input_sleep 200000000%uint63(fun timer=>Input_empty timer(fun empty=>Input_pick[promise;empty])).
+Proof. reflexivity. Qed.
+Theorem external_reads_piped_first : forall D Q I H K W(io:D)(output:Q)args(input:I),
+ exists next,@external_start D Q I H K W io output args input=External_piped io next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem spawn_success_has_no_fallback : forall D Q I H K W io output input args status,
+ @external_after_spawn D Q I H K W io output input args(Some status)=External_done status.
+Proof. reflexivity. Qed.
+Theorem fallback_reads_live_cwd_first : forall D Q I H K W io output input args,
+ exists next,@external_after_spawn D Q I H K W io output input args None=External_cwd io next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem action_success_writes_stdout_first : forall D Q I H K W output args status text error,
+ exists next,@external_after_action D Q I H K W output args(Action_answer status text error)=External_output output next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem missing_action_defers_native_head : forall D Q I H K W output args,
+ exists next,@external_after_action D Q I H K W output args Action_missing=External_head args next.
+Proof. intros;eexists;reflexivity. Qed.

@@ -1,0 +1,65 @@
+(** Shell runtime composition. Native handles/storage and Lwt operators remain
+    explicit; the Source program owns branch, argument and effect ordering. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive prompt I P U:=
+ |Input_call(input:I)(next:P->prompt I P U)
+ |Input_state(promise:P)(next:bool->prompt I P U)
+ |Input_return(promise:P)
+ |Input_sleep(duration:PrimInt63.int)(next:U->prompt I P U)
+ |Input_empty(timer:U)(next:P->prompt I P U)
+ |Input_pick(promises:list P).
+Arguments Input_call{I P U}_ _. Arguments Input_state{I P U}_ _. Arguments Input_return{I P U}_.
+Arguments Input_sleep{I P U}_ _. Arguments Input_empty{I P U}_ _. Arguments Input_pick{I P U}_.
+Definition prompt_state{I P U}(promise:P)(ready:bool):prompt I P U:=if ready then Input_return promise
+ else Input_sleep 200000000%uint63(fun timer=>Input_empty timer(fun empty=>Input_pick[promise;empty])).
+Definition prompt_start{I P U}(input:I):prompt I P U:=Input_call input(fun promise=>Input_state promise(prompt_state promise)).
+Inductive action_answer:=Action_missing|Action_answer(status:PrimInt63.int)(text error:string).
+Inductive external_action D Q I H K W:=
+ |External_done(status:PrimInt63.int)
+ |External_piped(io:D)(next:bool->external_action D Q I H K W)
+ |External_wrap(input:I)(next:I->external_action D Q I H K W)
+ |External_spawn(io:D)(next:option H->external_action D Q I H K W)
+ |External_error(output:Q)(next:W->external_action D Q I H K W)
+ |External_output(output:Q)(next:W->external_action D Q I H K W)
+ |External_environment(io:D)(next:list(string*string)->external_action D Q I H K W)
+ |External_cwd(io:D)(next:string->external_action D Q I H K W)
+ |External_invoke_spawn(hook:H)(cwd:string)(env:list(string*string))(args:list string)(input:option I)(out err:W)
+   (next:option PrimInt63.int->external_action D Q I H K W)
+ |External_no_spawn(next:option PrimInt63.int->external_action D Q I H K W)
+ |External_action(io:D)(next:K->external_action D Q I H K W)
+ |External_invoke_action(hook:K)(cwd:string)(args:list string)(input:I)
+   (next:action_answer->external_action D Q I H K W)
+ |External_stdout(writer:W)(text:string)(next:unit->external_action D Q I H K W)
+ |External_stderr(writer:W)(text:string)(next:unit->external_action D Q I H K W)
+ |External_head(args:list string)(next:string->external_action D Q I H K W).
+Arguments External_done{D Q I H K W}_. Arguments External_piped{D Q I H K W}_ _.
+Arguments External_wrap{D Q I H K W}_ _. Arguments External_spawn{D Q I H K W}_ _.
+Arguments External_error{D Q I H K W}_ _. Arguments External_output{D Q I H K W}_ _.
+Arguments External_environment{D Q I H K W}_ _. Arguments External_cwd{D Q I H K W}_ _.
+Arguments External_invoke_spawn{D Q I H K W}_ _ _ _ _ _ _ _. Arguments External_no_spawn{D Q I H K W}_.
+Arguments External_action{D Q I H K W}_ _. Arguments External_invoke_action{D Q I H K W}_ _ _ _ _.
+Arguments External_stdout{D Q I H K W}_ _ _. Arguments External_stderr{D Q I H K W}_ _ _.
+Arguments External_head{D Q I H K W}_ _.
+Definition external_after_action{D Q I H K W}output args(result:action_answer):external_action D Q I H K W:=match result with
+ |Action_answer status text error=>External_output output(fun writer=>External_stdout writer text(fun _=>
+   External_error output(fun writer=>External_stderr writer error(fun _=>External_done status))))
+ |Action_missing=>External_head args(fun name=>External_error output(fun writer=>
+   External_stderr writer("sh: "++name++": command not found"++String(ascii_of_nat 10)EmptyString)(fun _=>External_done 127%uint63)))end.
+Definition external_after_spawn{D Q I H K W}(io:D)(output:Q)(input:I)args result:external_action D Q I H K W:=match result with
+ |Some status=>External_done status
+ |None=>External_cwd io(fun cwd=>External_action io(fun hook=>External_invoke_action hook cwd args input(external_after_action output args)))end.
+Definition external_spawned{D Q I H K W}(io:D)(output:Q)(input:I)args hook:external_action D Q I H K W:=
+ let after:=external_after_spawn io output input args in match hook with
+ |None=>External_no_spawn after
+ |Some hook=>External_error output(fun error=>External_output output(fun out=>External_piped io(fun piped=>
+  External_environment io(fun env=>External_cwd io(fun cwd=>External_invoke_spawn hook cwd env args
+   (if piped then Some input else None)out error after)))))end.
+Definition external_prepared{D Q I H K W}(io:D)(output:Q)args(input:I):external_action D Q I H K W:=
+ External_spawn io(external_spawned io output input args).
+Definition external_start{D Q I H K W}(io:D)(output:Q)args(input:I):external_action D Q I H K W:=
+ External_piped io(fun piped=>if piped then external_prepared io output args input
+ else External_wrap input(external_prepared io output args)).
+Definition main:=(@prompt_start,@prompt_state,@external_start,@external_prepared,@external_spawned,@external_after_spawn,@external_after_action).

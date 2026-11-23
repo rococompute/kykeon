@@ -364,6 +364,16 @@ let relative_to ~base path = Shell_paths_adapter.relative ~base path
    input), keyed by the closure itself *)
 let consumable : ((unit -> string Lwt.t) * string option ref) list ref = ref []
 
+let runtime_external_native = {
+ Shell_runtime_adapter.piped=(fun (io:io)->io.piped);
+ wrap=(Shell_runtime_adapter.prompt_input Mirage_sleep.ns);
+ spawn=(fun (io:io)->io.spawn);error=(fun output->output.e);output=(fun output->output.o);
+ environment=(fun (io:io)->io.state.State.state_env);cwd=(fun (io:io)->io.state.State.state_cwd);
+ invoke_spawn=(fun hook cwd env args stdin out err->hook ~cwd ~env args ~stdin ~out ~err);
+ action=(fun (io:io)->io.action);invoke_action=(fun hook cwd args stdin->hook ~cwd args ~stdin);
+ write=(fun writer text->writer text);head=List.hd;
+}
+
 let script_exit f = Lwt.catch f (function Exit_shell rc -> Lwt.return rc | Return rc -> Lwt.return rc | Break _ | Continue _ -> Lwt.return 0 | e -> Lwt.fail e)
 
 (* run [f] with the shell state it may change restored afterwards *)
@@ -829,32 +839,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_external -> external_ io argv ~stdin out)
 
 and external_ io argv ~stdin out =
-  (* The hook may read all of stdin before it runs the command (the
-     workspace hook sends it to the host with the request).  Unless stdin is
-     a pipe, file or here-document, it is the agent's own: a terminal, or the
-     pipe a coding agent's tool keeps open, whose end never comes.  Then the
-     command gets only input that arrives promptly, as with a real program
-     that does not read stdin at all (python3 -m json.tool FILE). *)
-  let stdin =
-    if io.piped then stdin
-    else fun () ->
-      let p = stdin () in
-      match Lwt.state p with
-      | Lwt.Return _ | Lwt.Fail _ -> p
-      | Lwt.Sleep -> Lwt.pick [ p; (Mirage_sleep.ns 200_000_000L >|= fun () -> "") ]
-  in
-  let spawned =
-    match io.spawn with
-    | Some spawn -> spawn ~cwd:io.state.State.state_cwd ~env:io.state.State.state_env argv ~stdin:(if io.piped then Some stdin else None) ~out:out.o ~err:out.e
-    | None -> Lwt.return_none
-  in
-  spawned >>= function
-  | Some rc -> Lwt.return rc
-  | None -> (
-      io.action ~cwd:io.state.State.state_cwd argv ~stdin >>= function
-      | Some (rc, o, e) -> out.o o >>= fun () -> out.e e >|= fun () -> rc
-      | None ->
-          out.e ("sh: " ^ List.hd argv ^ ": command not found\n") >|= fun () -> 127)
+  Shell_runtime_adapter.external_with runtime_external_native io out argv stdin
 
 (* ---------- the interpreter ---------- *)
 
