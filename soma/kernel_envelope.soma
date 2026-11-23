@@ -10,6 +10,12 @@ Inductive path_action:=
 |Path_expand(text:string).
 Definition path index:=Path_arg index(fun address=>Path_cstring address(fun text=>Path_trace(fun enabled=>
  if enabled then Path_info text(Path_expand text)else Path_expand text))).
+Inductive argument_action(V C:Type):=
+|Option_arg(index:PrimInt63.int)(next:PrimInt63.int->argument_action V C)
+|Option_perform(view:V)(clear:C)(level option data length:PrimInt63.int).
+Arguments Option_arg{V C}index next. Arguments Option_perform{V C}view clear level option data length.
+Definition argument_start{V C}view clear:argument_action V C:=
+ Option_arg 4%uint63(fun length=>Option_arg 3%uint63(fun data=>Option_arg 2%uint63(fun option=>Option_arg 1%uint63(fun level=>Option_perform view clear level option data length)))).
 Inductive socket_action(D S V C:Type):=
 |Sock_arg(index:PrimInt63.int)(next:PrimInt63.int->socket_action D S V C)
 |Sock_lookup(number:PrimInt63.int)(next:option D->socket_action D S V C)
@@ -22,15 +28,14 @@ Inductive socket_action(D S V C:Type):=
 |Sock_other(next:V->socket_action D S V C)
 |Sock_noop(next:C->socket_action D S V C)
 |Sock_clear(socket:S)(next:C->socket_action D S V C)
-|Sock_perform(view:V)(clear:C)(level option data length:PrimInt63.int).
+|Sock_arguments(view:V)(clear:C).
 Arguments Sock_arg{D S V C}index next. Arguments Sock_lookup{D S V C}number next.
 Arguments Sock_inspect{D S V C}descriptor pair internet other. Arguments Sock_error{D S V C}socket next.
 Arguments Sock_type{D S V C}socket next. Arguments Sock_pair{D S V C}creator next.
 Arguments Sock_internet{D S V C}kind error next. Arguments Sock_missing{D S V C}next.
 Arguments Sock_other{D S V C}next. Arguments Sock_noop{D S V C}next. Arguments Sock_clear{D S V C}socket next.
-Arguments Sock_perform{D S V C}view clear level option data length.
-Definition arguments{D S V C}view clear:socket_action D S V C:=
- Sock_arg 4%uint63(fun length=>Sock_arg 3%uint63(fun data=>Sock_arg 2%uint63(fun option=>Sock_arg 1%uint63(fun level=>Sock_perform view clear level option data length)))).
+Arguments Sock_arguments{D S V C}view clear.
+Definition arguments{D S V C}view clear:socket_action D S V C:=Sock_arguments view clear.
 Definition internet{D S V C}socket:socket_action D S V C:=
  Sock_clear socket(fun clear=>Sock_error socket(fun error=>Sock_type socket(fun kind=>Sock_internet kind error(fun view=>arguments view clear)))).
 Definition selected{D S V C}(found:option D):socket_action D S V C:=match found with
@@ -41,4 +46,4 @@ Definition getsockopt{D S V C}(_:unit):socket_action D S V C:=Sock_arg 0%uint63(
 Inductive unknown_action:=Unknown_mem(next:bool->unknown_action)|Unknown_replace(next:unknown_action)|Unknown_warn(next:unknown_action)|Unknown_done(status:PrimInt63.int).
 Definition unknown enosys:=let finish:=Unknown_done(PrimInt63.sub 0%uint63 enosys)in
  Unknown_mem(fun present=>if present then finish else Unknown_replace(Unknown_warn finish)).
-Definition main:= (path,@getsockopt,unknown).
+Definition main:= (path,@getsockopt,@argument_start,unknown).

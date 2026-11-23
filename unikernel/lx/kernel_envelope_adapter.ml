@@ -15,6 +15,12 @@ type ('d,'s,'v,'c) socket_effects={
  error:'s->int;kind:'s->int;pair:int->'v;internet:int->int->'v;missing:unit->'v;other:unit->'v;
  noop:unit->'c;clear:'s->'c;perform:'v->'c->int->int->int->int->int;
 }
+(* Once a canonical view and its clear closure exist, descriptor lookup and
+   projection operations must not survive into the argument-reading phase. *)
+type ('v,'c) argument_effects={read_arg:int->int;perform_option:'v->'c->int->int->int->int->int}
+let rec arguments e=function
+ |P.Option_arg(index,next)->arguments e(next(e.read_arg index))
+ |P.Option_perform(view,clear,level,option,data,length)->e.perform_option view clear level option data length
 let rec socket e=function
  |P.Sock_arg(index,next)->socket e(next(e.arg index))
  |P.Sock_lookup(number,next)->socket e(next(e.lookup number))
@@ -27,7 +33,7 @@ let rec socket e=function
  |P.Sock_other next->socket e(next(e.other()))
  |P.Sock_noop next->socket e(next(e.noop()))
  |P.Sock_clear(payload,next)->socket e(next(e.clear payload))
- |P.Sock_perform(view,clear,level,option,data,length)->e.perform view clear level option data length
+ |P.Sock_arguments(view,clear)->let args={read_arg=e.arg;perform_option=e.perform}in arguments args(P.argument_start view clear)
 let getsockopt e=socket e(P.getsockopt())
 type unknown_effects={mem:unit->bool;replace:unit->unit;warn:unit->unit}
 let rec unknown e=function

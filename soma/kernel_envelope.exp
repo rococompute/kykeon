@@ -16,8 +16,11 @@ Proof. reflexivity. Qed.
 Theorem socket_reads_fd_argument_first : forall D S V C,
  @getsockopt D S V C tt=Sock_arg 0%uint63(fun number=>Sock_lookup number selected).
 Proof. reflexivity. Qed.
-Theorem socket_arguments_read_right_to_left : forall D S V C view clear,
- @arguments D S V C view clear=Sock_arg 4%uint63(fun length=>Sock_arg 3%uint63(fun data=>Sock_arg 2%uint63(fun option=>Sock_arg 1%uint63(fun level=>Sock_perform view clear level option data length)))).
+Theorem socket_arguments_read_right_to_left : forall V C view clear,
+ @argument_start V C view clear=Option_arg 4%uint63(fun length=>Option_arg 3%uint63(fun data=>Option_arg 2%uint63(fun option=>Option_arg 1%uint63(fun level=>Option_perform view clear level option data length)))).
+Proof. reflexivity. Qed.
+Theorem socket_enters_pruned_argument_phase : forall D S V C view clear,
+ @arguments D S V C view clear=Sock_arguments view clear.
 Proof. reflexivity. Qed.
 Theorem internet_captures_clear_before_snapshot : forall D S V C socket,
  match @internet D S V C socket with Sock_clear actual _=>actual|_=>socket end=socket.

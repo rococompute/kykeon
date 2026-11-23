@@ -152,3 +152,19 @@ let ()=
  let old=socket_mid_argument_lifetime O.syscall and fresh=socket_mid_argument_lifetime B.syscall in
  if old<>fresh || fresh<>(false,true)then failwith"socket snapshot retains descriptor or loses selected payload before arg4";
  N.reset();Printf.printf"kernel envelope: at arg4 detached descriptor freed, captured socket payload retained\n%!"
+
+(* Replacing the thread's process during arg0 drops the original process owner.
+   After lookup/snapshot, only the selected Internet payload may remain live. *)
+let swapped_process_lifetime engine internet=
+ N.reset();let original=Weak.create 1 and descriptor=Weak.create 1 and payload=Weak.create 1 and observed=ref None in
+ let th=(fun()->let p=N.process 17 in
+  let kind=if internet then(let socket={N.stype=1;serr=8;token=Bytes.make(1024*1024)'s'}in Weak.set payload 0(Some socket);N.Sock socket)else N.Other in
+  let fd=N.install p 7 kind "/socket"in Weak.set original 0(Some p);Weak.set descriptor 0(Some fd);N.thread p)()in
+ N.hook:=(fun event->if event="arg:0"then th.N.proc<-N.process 999
+  else if event="arg:4"then begin Gc.full_major();Gc.full_major();observed:=Some(Weak.check original 0,Weak.check descriptor 0,Weak.check payload 0)end);
+ ignore(engine th 123 N.Dispatch.Sys_getsockopt);N.hook:=(fun _->());Option.get !observed
+let ()=List.iter(fun internet->
+ let old=swapped_process_lifetime O.syscall internet and fresh=swapped_process_lifetime B.syscall internet in
+ if old<>fresh || fresh<>(false,false,internet)then failwith(Printf.sprintf"socket argument phase retains old process/descriptor internet=%b old=%s new=%s"internet(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])));
+ Printf.printf"kernel envelope: replaced process and fd released before arg4; internet payload retained=%b\n%!"internet
+ )[false;true]
