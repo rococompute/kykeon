@@ -6,12 +6,12 @@ Theorem first_identifier_is_two:next 1%uint63=2%uint63.
 Proof. reflexivity. Qed.
 Theorem identifier_wraps:next 9223372036854775807%uint63=0%uint63.
 Proof. reflexivity. Qed.
-Theorem counter_store_precedes_reread:forall K N(native:primitives K N)kind mode,
+Theorem counter_store_precedes_construction:forall K N H(native:primitives K N H)kind mode,
  make native kind mode=
- let before:=counter native tt in let written:=store native(next before)in
- let identifier:=current native written in construct native defaults identifier kind mode.
+ let before:=counter native tt in let handle:=store native(next before)in
+ construct native defaults handle kind mode.
 Proof. reflexivity. Qed.
-Theorem stored_token_reaches_current:forall K N(native:primitives K N)kind mode before,
+Theorem stored_handle_reaches_construction:forall K N H(native:primitives K N H)kind mode before,
  counter native tt=before->make native kind mode=
- let written:=store native(next before)in construct native defaults(current native written)kind mode.
-Proof. intros;unfold make;rewrite H;reflexivity. Qed.
+ construct native defaults(store native(next before))kind mode.
+Proof. intros;unfold make;rewrite H0;reflexivity. Qed.

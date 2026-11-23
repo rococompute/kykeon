@@ -1,22 +1,20 @@
 (** VFS node allocation policy. Counter storage and canonical node records
-    remain opaque native primitives. The write token forces read-after-store
-    sequencing without allocating a per-call action program. *)
+    remain opaque native primitives. Storage returns the borrowed counter
+    handle so its field can be read at the original allocation boundary. *)
 From Corelib Require Import PrimInt63.
 Inductive initial_time:=Zero_time.
 Record configuration:=Configuration{initial_links:PrimInt63.int;initial_timestamp:initial_time}.
 Definition defaults:=Configuration 1%uint63 Zero_time.
-Record primitives(K N:Type):=Primitives{
+Record primitives(K N H:Type):=Primitives{
  counter:unit->PrimInt63.int;
- store:PrimInt63.int->PrimInt63.int;
- current:PrimInt63.int->PrimInt63.int;
- construct:configuration->PrimInt63.int->K->PrimInt63.int->N
+ store:PrimInt63.int->H;
+ construct:configuration->H->K->PrimInt63.int->N
 }.
-Arguments counter{K N}_ _. Arguments store{K N}_ _.
-Arguments current{K N}_ _. Arguments construct{K N}_ _ _ _ _.
+Arguments counter{K N H}_ _. Arguments store{K N H}_ _.
+Arguments construct{K N H}_ _ _ _ _.
 Definition next value:=PrimInt63.add value 1%uint63.
-Definition make{K N}(native:primitives K N)kind mode:=
+Definition make{K N H}(native:primitives K N H)kind mode:=
  let before:=counter native tt in
- let written:=store native(next before)in
- let identifier:=current native written in
- construct native defaults identifier kind mode.
+ let handle:=store native(next before)in
+ construct native defaults handle kind mode.
 Definition main:=(@make,next,defaults).

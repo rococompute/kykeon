@@ -28,9 +28,10 @@ let next_ino = ref 1
 
 let creation_native = {
   Vfs_creation.counter=(fun()-> !next_ino);
-  store=(fun value->next_ino:=value;value);
-  current=(fun _written-> !next_ino);
-  construct=(fun defaults ino kind mode->{ino;kind;mode;
+  store=(fun value->next_ino:=value;next_ino);
+  (* Keep the counter dereference in the record field: native allocation GC
+     can run before that read, whereas bytecode reads before allocation. *)
+  construct=(fun defaults counter kind mode->{ino= !counter;kind;mode;
     mtime=(match defaults.Vfs_creation.initial_timestamp with Vfs_creation.Zero_time->Sys.opaque_identity 0.);
     nlink=defaults.initial_links});
 }
