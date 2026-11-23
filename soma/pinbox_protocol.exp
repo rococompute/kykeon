@@ -1,0 +1,31 @@
+Theorem empty_response_starts_with_boundary_scan : forall B A (native : intrinsics B) buffer (next : option PrimInt63.int -> query B A),
+ expected native buffer next = Query_find (native_contents native buffer) boundary_marker 0%uint63
+  (fun found => match found with None => next None | Some boundary => Query_headers (native_contents native buffer) boundary 0%uint63 (native_buffer native 2%uint63) next end).
+Proof. reflexivity. Qed.
+Theorem eof_finishes_collection : forall F B native flow buffer,
+ @receive F B native flow buffer Read_eof = Collect_done.
+Proof. reflexivity. Qed.
+Theorem read_error_keeps_message : forall F B native flow buffer error,
+ @receive F B native flow buffer (Read_error error) = Collect_bad (connection_error error).
+Proof. reflexivity. Qed.
+Theorem completed_collection_stable : forall F B native,
+ @collect_step F B native Collect_done = Query_done Collect_done.
+Proof. reflexivity. Qed.
+Theorem exchange_checks_egress_first : forall S F B native address host port token meth path body,
+ @exchange S F B native address host port token meth path body = Protocol_allowed address port
+ (fun allowed => if allowed then Protocol_stack (fun found => match found with None => Protocol_bad "this VM has no network"
+ | Some stack => Protocol_connect stack address port (fun result => match result with
+ | inr error => Protocol_bad ("can't reach the inbox at " ++ address ++ ":" ++ native_decimal native port ++ ": " ++ error)
+ | inl flow => Protocol_finalize flow (fun _ => Protocol_write flow (request native meth path host port token body)
+ (fun result => match result with inr error => Protocol_bad (connection_error error)
+ | inl _ => Protocol_collect flow (native_buffer native 4096%uint63) end)) end) end)
+ else Protocol_bad (address ++ ":" ++ native_decimal native port ++ " is outside this VM's egress allow-list")).
+Proof. reflexivity. Qed.
+Theorem original_maximum_retained : max_body = 67108864%uint63.
+Proof. reflexivity. Qed.
+Theorem informational_status_rejected : json_status 199%uint63 = false.
+Proof. reflexivity. Qed.
+Theorem success_status_accepted : json_status 200%uint63 = true.
+Proof. reflexivity. Qed.
+Theorem redirect_status_rejected : json_status 300%uint63 = false.
+Proof. reflexivity. Qed.

@@ -1,0 +1,149 @@
+(** HTTP framing and exchange policy. Native strings and buffers retain bounded
+    storage; all scans and asynchronous decisions are explicit unbounded steps. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Definition eq := PrimInt63.eqb.
+Definition minimum a b := if le a b then a else b.
+Definition crlf := bytes [13;10].
+Definition boundary_marker := bytes [13;10;13;10].
+Definition max_body := 67108864%uint63.
+Record intrinsics (B : Type) := {
+ native_length : string -> PrimInt63.int;
+ native_get : string -> PrimInt63.int -> ascii;
+ native_sub : string -> PrimInt63.int -> PrimInt63.int -> string;
+ native_parse : string -> option PrimInt63.int;
+ native_code : ascii -> PrimInt63.int;
+ native_chr : PrimInt63.int -> ascii;
+ native_decimal : PrimInt63.int -> string;
+ native_buffer : PrimInt63.int -> B;
+ native_append : B -> string -> B;
+ native_byte : B -> ascii -> B;
+ native_contents : B -> string;
+ native_size : B -> PrimInt63.int;
+ native_clear : B -> B
+}.
+Arguments native_length {B} _ _. Arguments native_get {B} _ _ _.
+Arguments native_sub {B} _ _ _ _. Arguments native_parse {B} _ _.
+Arguments native_code {B} _ _. Arguments native_chr {B} _ _.
+Arguments native_decimal {B} _ _. Arguments native_buffer {B} _ _.
+Arguments native_append {B} _ _ _. Arguments native_byte {B} _ _ _.
+Arguments native_contents {B} _ _. Arguments native_size {B} _ _.
+Arguments native_clear {B} _ _.
+Definition lower {B} (native : intrinsics B) c := let code := native_code native c in
+ if le 65%uint63 code && le code 90%uint63 then native_chr native (add code 32%uint63) else c.
+Definition byte_eq {B} (native : intrinsics B) n c := eq (native_code native c) n.
+Definition white {B} (native : intrinsics B) c := existsb (fun n => byte_eq native n c) [32%uint63;12%uint63;10%uint63;13%uint63;9%uint63].
+Inductive query (B A : Type) := Query_done (value : A) | Query_bad (message : string)
+ | Query_find (text needle : string) (position : PrimInt63.int) (next : option PrimInt63.int -> query B A)
+ | Query_headers (text : string) (boundary position : PrimInt63.int) (line : B) (next : option PrimInt63.int -> query B A)
+ | Query_trim_left (text : string) (position limit : PrimInt63.int) (next : string -> query B A)
+ | Query_trim_right (text : string) (beginning limit : PrimInt63.int) (next : string -> query B A).
+Arguments Query_done {B A} _. Arguments Query_bad {B A} _.
+Arguments Query_find {B A} _ _ _ _. Arguments Query_headers {B A} _ _ _ _ _.
+Arguments Query_trim_left {B A} _ _ _ _. Arguments Query_trim_right {B A} _ _ _ _.
+Definition trim {B A} (native : intrinsics B) text (next : string -> query B A) := Query_trim_left text 0%uint63 (native_length native text) next.
+Definition header_value {B A} (native : intrinsics B) line boundary (next : option PrimInt63.int -> query B A) :=
+ if String.prefix "content-length:" line then
+   trim native (native_sub native line 15%uint63 (sub (native_length native line) 15%uint63))
+    (fun value => next (match native_parse native value with Some n => Some (add (add boundary 4%uint63) n) | None => None end))
+ else next None.
+Definition expected {B A} (native : intrinsics B) buffer (next : option PrimInt63.int -> query B A) :=
+ Query_find (native_contents native buffer) boundary_marker 0%uint63 (fun found => match found with
+ | None => next None
+ | Some boundary => Query_headers (native_contents native buffer) boundary 0%uint63 (native_buffer native 2%uint63) next end).
+Definition query_step {B A} (native : intrinsics B) (action : query B A) := match action with
+| Query_find text needle position next =>
+ let n := native_length native text in let m := native_length native needle in
+ if lt n (add position m) then next None
+ else if String.eqb (native_sub native text position m) needle then next (Some position)
+ else Query_find text needle (add position 1%uint63) next
+| Query_headers text boundary position line next =>
+ if le boundary position then header_value native (native_contents native line) boundary next
+ else let c := native_get native text position in
+   if byte_eq native 13%uint63 c then Query_headers text boundary (add position 1%uint63) line next
+   else if byte_eq native 10%uint63 c then header_value native (native_contents native line) boundary (fun found => match found with
+      | Some _ => next found
+      | None => Query_headers text boundary (add position 1%uint63) (native_clear native line) next end)
+   else Query_headers text boundary (add position 1%uint63) (native_byte native line (lower native c)) next
+| Query_trim_left text position limit next =>
+ if lt position limit then if white native (native_get native text position)
+   then Query_trim_left text (add position 1%uint63) limit next
+   else Query_trim_right text position limit next
+ else next ""
+| Query_trim_right text beginning limit next =>
+ if lt beginning limit then if white native (native_get native text (sub limit 1%uint63))
+   then Query_trim_right text beginning (sub limit 1%uint63) next
+   else next (native_sub native text beginning (sub limit beginning))
+ else next ""
+| _ => action end.
+Definition request {B} (native : intrinsics B) meth path host port token body :=
+ meth ++ " " ++ path ++ " HTTP/1.1" ++ crlf ++ "Host: " ++ host ++ ":" ++ native_decimal native port ++
+ crlf ++ "Authorization: Bearer " ++ token ++ crlf ++ "User-Agent: kykeon-pantheon-inbox" ++ crlf ++
+ "Accept: */*" ++ crlf ++ "Connection: close" ++ crlf ++
+ (if String.eqb body "" then "" else "Content-Type: application/json" ++ crlf) ++
+ "Content-Length: " ++ native_decimal native (native_length native body) ++ crlf ++ crlf ++ body.
+Definition decode {B} (native : intrinsics B) buffer : query B (PrimInt63.int * string) :=
+ let raw := native_contents native buffer in
+ Query_find raw boundary_marker 0%uint63 (fun found => match found with
+ | None => Query_bad "the inbox's answer was cut short"
+ | Some boundary =>
+   let head := native_sub native raw 0%uint63 (minimum boundary (native_length native raw)) in
+   Query_find head " " 0%uint63 (fun first =>
+   let after_status status := expected native buffer (fun found =>
+     let total := match found with Some total => minimum total (native_length native raw) | None => native_length native raw end in
+     Query_done (status,native_sub native raw (add boundary 4%uint63) (sub (sub total boundary) 4%uint63))) in
+   match first with None => after_status 0%uint63
+   | Some first => Query_find head " " (add first 1%uint63) (fun second =>
+     let ending := match second with Some ending => ending | None => native_length native head end in
+     after_status (match native_parse native (native_sub native head (add first 1%uint63) (sub (sub ending first) 1%uint63)) with
+       | Some status => status | None => 0%uint63 end)) end) end).
+Inductive read_result := Read_data (text : string) | Read_eof | Read_error (message : string).
+Inductive collecting (F B : Type) := Collect_done | Collect_bad (message : string)
+ | Collect_read (flow : F) (next : read_result -> collecting F B)
+ | Collect_more (flow : F) (buffer : B).
+Arguments Collect_done {F B}. Arguments Collect_bad {F B} _.
+Arguments Collect_read {F B} _ _. Arguments Collect_more {F B} _ _.
+Definition connection_error error := "the inbox connection failed: " ++ error.
+Definition receive {F B} (native : intrinsics B) flow buffer result : collecting F B := match result with
+| Read_eof => Collect_done
+| Read_error error => Collect_bad (connection_error error)
+| Read_data data => let size := native_length native data in let current := native_size native buffer in
+ if lt max_body (add current size) then Collect_bad ("the inbox's answer is over " ++ native_decimal native max_body ++ " bytes")
+ else Collect_more flow (native_append native buffer data) end.
+Definition collect_step {F B} (native : intrinsics B) (action : collecting F B) := match action with
+| Collect_more flow buffer => expected native buffer (fun total => Query_done (match total with
+   | Some total => if le total (native_size native buffer) then Collect_done else Collect_read flow (receive native flow buffer)
+   | None => Collect_read flow (receive native flow buffer) end))
+| _ => Query_done action end.
+Inductive protocol (S F B : Type) := Protocol_bad (message : string)
+ | Protocol_allowed (address : string) (port : PrimInt63.int) (next : bool -> protocol S F B)
+ | Protocol_stack (next : option S -> protocol S F B)
+ | Protocol_connect (stack : S) (address : string) (port : PrimInt63.int) (next : F + string -> protocol S F B)
+ | Protocol_finalize (flow : F) (body : unit -> protocol S F B)
+ | Protocol_write (flow : F) (text : string) (next : bool + string -> protocol S F B)
+ | Protocol_collect (flow : F) (buffer : B).
+Arguments Protocol_bad {S F B} _. Arguments Protocol_allowed {S F B} _ _ _.
+Arguments Protocol_stack {S F B} _. Arguments Protocol_connect {S F B} _ _ _ _.
+Arguments Protocol_finalize {S F B} _ _. Arguments Protocol_write {S F B} _ _ _.
+Arguments Protocol_collect {S F B} _ _.
+Definition exchange {S F B} (native : intrinsics B) address host port token meth path body : protocol S F B :=
+ Protocol_allowed address port (fun allowed => if allowed then Protocol_stack (fun found => match found with
+ | None => Protocol_bad "this VM has no network"
+ | Some stack => Protocol_connect stack address port (fun result => match result with
+   | inr error => Protocol_bad ("can't reach the inbox at " ++ address ++ ":" ++ native_decimal native port ++ ": " ++ error)
+   | inl flow => Protocol_finalize flow (fun _ => Protocol_write flow (request native meth path host port token body) (fun result => match result with
+     | inr error => Protocol_bad (connection_error error)
+     | inl _ => Protocol_collect flow (native_buffer native 4096%uint63) end)) end) end)
+ else Protocol_bad (address ++ ":" ++ native_decimal native port ++ " is outside this VM's egress allow-list")).
+Definition json_status status := le 200%uint63 status && lt status 300%uint63.
+Definition json_error {B} (native : intrinsics B) status why next :=
+ (if String.eqb why "" then "the inbox answered " ++ native_decimal native status else why) ++
+ (if String.eqb next "" then "" else bytes [10] ++ "next: " ++ next).
+Definition main := (@query_step,@expected,@decode,@request,@receive,@collect_step,@exchange,json_status,@json_error).

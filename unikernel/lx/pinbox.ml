@@ -44,50 +44,8 @@ let resolve = Pinbox_config_adapter.resolve read_file configuration_failed
 let configured = Pinbox_config_adapter.configured read_file configuration_failed
 
 (* ---------- HTTP/1.1, one request per connection ---------- *)
-let find_sub s sub from =
-  let n = String.length s and m = String.length sub in
-  let rec go i = if i + m > n then None else if String.sub s i m = sub then Some i else go (i + 1) in
-  go from
-
-let exchange ib meth path body =
-  if not (!Net.allowed ib.addr ib.port) then failf "%s:%d is outside this VM's egress allow-list" ib.addr ib.port;
-  let stack = match !Net.stack with Some s -> s | None -> failf "this VM has no network" in
-  stack.Net.connect ib.addr ib.port >>= function
-  | Error e -> failf "can't reach the inbox at %s:%d: %s" ib.addr ib.port e
-  | Ok flow ->
-      Lwt.finalize
-        (fun () ->
-          let req = Printf.sprintf "%s %s HTTP/1.1\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\nUser-Agent: kykeon-pantheon-inbox\r\nAccept: */*\r\nConnection: close\r\n%sContent-Length: %d\r\n\r\n%s"
-              meth path ib.host ib.port ib.token (if body = "" then "" else "Content-Type: application/json\r\n") (String.length body) body in
-          flow.Net.write req >>= function
-          | Error e -> failf "the inbox connection failed: %s" e
-          | Ok () ->
-              let buf = Buffer.create 4096 in
-              (* the body's length, once the headers are in *)
-              let expected () = match find_sub (Buffer.contents buf) "\r\n\r\n" 0 with
-                | None -> None
-                | Some h ->
-                    let head = String.lowercase_ascii (String.sub (Buffer.contents buf) 0 h) in
-                    List.find_map (fun l -> if Cmd.starts_with "content-length:" l then int_of_string_opt (String.trim (String.sub l 15 (String.length l - 15))) |> Option.map (fun n -> h + 4 + n) else None)
-                      (String.split_on_char '\n' (String.concat "" (String.split_on_char '\r' head))) in
-              let rec read () =
-                match expected () with
-                | Some total when Buffer.length buf >= total -> Lwt.return_unit
-                | _ -> flow.Net.read () >>= function
-                    | `Data d -> if Buffer.length buf + String.length d > max_body then failf "the inbox's answer is over %d bytes" max_body;
-                        Buffer.add_string buf d; read ()
-                    | `Eof -> Lwt.return_unit
-                    | `Error e -> failf "the inbox connection failed: %s" e in
-              read () >|= fun () ->
-              let r = Buffer.contents buf in
-              match find_sub r "\r\n\r\n" 0 with
-              | None -> failf "the inbox's answer was cut short"
-              | Some h ->
-                  let status = match String.split_on_char ' ' (String.sub r 0 (min h (String.length r))) with
-                    | _ :: code :: _ -> Option.value (int_of_string_opt code) ~default:0 | _ -> 0 in
-                  let total = match expected () with Some t -> min t (String.length r) | None -> String.length r in
-                  (status, String.sub r (h + 4) (total - h - 4)))
-        flow.Net.close
+let find_sub = Pinbox_protocol_adapter.find_sub
+let exchange ib meth path body = Pinbox_protocol_adapter.exchange configuration_failed ib meth path body
 
 (* the timer requests race against (tests put in one that never fires) *)
 let sleep = ref Mirage_sleep.ns
@@ -100,10 +58,11 @@ let call ?(timeout = 30.) ib meth path body =
 let json_call ?timeout ib meth path body =
   call ?timeout ib meth path body >|= fun (status, b) ->
   let j = try parse_json b with Failed _ -> Obj [ ("error", Str (String.trim b)) ] in
-  if status >= 200 && status < 300 then Ok j
+  if Pinbox_protocol.json_status status then Ok j
   else
-    let why = match text "error" j with "" -> Printf.sprintf "the inbox answered %d" status | e -> e in
-    Error (why ^ match text "next" j with "" -> "" | n -> "\nnext: " ^ n)
+    let why = text "error" j in
+    let next = text "next" j in
+    Error (Pinbox_protocol.json_error Pinbox_protocol_adapter.native status why next)
 
 let ok_or_fail = function Ok j -> j | Error e -> raise (Failed e)
 
