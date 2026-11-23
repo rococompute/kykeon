@@ -1,0 +1,156 @@
+(** grep/rg count, context and output state machine. Ordered state/buffer
+    actions preserve partial effects on matcher faults; final writes retain
+    their native asynchronous boundary. All stream iteration is unbounded. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := 0%uint63. Definition one := 1%uint63.
+Definition minus_one := 9223372036854775807%uint63.
+Definition maximum := 4611686018427387903%uint63.
+Definition add := PrimInt63.add. Definition sub := PrimInt63.sub.
+Definition eq := PrimInt63.eqb. Definition lt := PrimInt63.ltsb. Definition le := PrimInt63.lesb.
+Definition wmax a b := if lt a b then b else a.
+Record output_options := {
+  o_invert : bool; o_count : bool; o_count_zero : bool; o_count_matches : bool;
+  o_files_with : bool; o_files_without : bool; o_max_count : option PrimInt63.int;
+  o_only : bool; o_quiet : bool; o_line_number : bool; o_column : bool; o_vimgrep : bool;
+  o_after : PrimInt63.int; o_before : PrimInt63.int; o_null : bool; o_heading : bool;
+  o_replace : option string; o_passthru : bool
+}.
+Record output_intrinsics (G : Type) := {
+  output_test : string -> bool;
+  output_groups : string -> list G;
+  output_spans : string -> list (PrimInt63.int * PrimInt63.int);
+  output_expand : string -> G -> string;
+  output_replace : string -> string -> string;
+  output_offsets : G -> PrimInt63.int * PrimInt63.int;
+  output_substring : string -> PrimInt63.int -> PrimInt63.int -> string;
+  output_format : PrimInt63.int -> string;
+  output_word : nat -> PrimInt63.int;
+  output_line : PrimInt63.int -> string;
+  output_line_count : nat;
+  output_with_name : unit -> bool
+}.
+Arguments output_test {G} _ _. Arguments output_groups {G} _ _. Arguments output_spans {G} _ _.
+Arguments output_expand {G} _ _ _. Arguments output_replace {G} _ _ _.
+Arguments output_offsets {G} _ _. Arguments output_substring {G} _ _ _ _.
+Arguments output_format {G} _ _. Arguments output_word {G} _ _.
+Arguments output_line {G} _ _. Arguments output_line_count {G} _. Arguments output_with_name {G} _ _.
+Inductive output_field := Selected | Printed_group | First_file.
+Record format_state := {
+  format_index : nat; format_last : PrimInt63.int;
+  format_pending : PrimInt63.int; format_count : PrimInt63.int; format_any : bool
+}.
+Inductive output_work := Quiet_work (index : nat)
+| Count_work (index : nat) (count : PrimInt63.int) | Format_work (state : format_state).
+Inductive output_action :=
+| Text_done | Text_more (work : output_work)
+| Text_read (field : output_field) (continue : bool -> output_action)
+| Text_set (field : output_field) (value : bool) (continue : unit -> output_action)
+| Text_emit (text : string) (continue : unit -> output_action)
+| Text_write (text : string) | Text_flush
+| Text_before (index ending : PrimInt63.int) (any : bool) (continue : bool -> output_action).
+Definition selected {G} (native : output_intrinsics G) opts text := o_passthru opts || xorb (output_test native text) (o_invert opts).
+Definition limit opts := match o_max_count opts with Some count => count | None => maximum end.
+Definition prefix {G} (native : output_intrinsics G) opts label separator index column :=
+  let col := match column with Some col => output_format native (add col one) ++ separator | None => "" end in
+  let line := if o_line_number opts then output_format native (add index one) ++ separator else "" in
+  let name := if output_with_name native tt && negb (o_heading opts) then label ++ (if o_null opts then bytes [0] else separator) else "" in
+  name ++ line ++ col.
+Fixpoint emit_spans {G} (native : output_intrinsics G) opts label index shown (spans : list (PrimInt63.int * PrimInt63.int)) (next : unit -> output_action) := match spans with
+| [] => next tt
+| (start,ending) :: rest => Text_emit (prefix native opts label ":" index (Some start) ++ shown ++ bytes [10])
+    (fun _ => emit_spans native opts label index shown rest next) end.
+Fixpoint emit_groups {G} (native : output_intrinsics G) opts label index line groups next := match groups with
+| [] => next tt
+| group :: rest => let '(start,ending) := output_offsets native group in
+    if lt start ending then
+      let text := match o_replace opts with Some template => output_expand native template group
+        | None => output_substring native line start (sub ending start) end in
+      Text_emit (prefix native opts label ":" index (if o_column opts then Some start else None) ++ text ++ bytes [10])
+        (fun _ => emit_groups native opts label index line rest next)
+    else emit_groups native opts label index line rest next end.
+Definition print_body {G} (native : output_intrinsics G) opts label separator index next :=
+  let line := output_line native index in
+  let shown := match o_replace opts with Some template =>
+      if String.eqb separator ":" && negb (o_invert opts) then output_replace native template line else line
+    | None => line end in
+  if o_vimgrep opts && String.eqb separator ":" then
+    emit_spans native opts label index shown (output_spans native line) (fun _ => next true)
+  else if o_only opts && String.eqb separator ":" then
+    emit_groups native opts label index line (if o_invert opts then [] else output_groups native line) (fun _ => next true)
+  else if o_only opts then next true
+  else let column := if o_column opts && String.eqb separator ":" then
+      match output_spans native line with (start,_) :: _ => Some start | [] => Some zero end else None in
+    Text_emit (prefix native opts label separator index column ++ shown ++ bytes [10]) (fun _ => next true).
+Definition print_line {G} (native : output_intrinsics G) opts label separator index any next :=
+  if o_heading opts && negb any then Text_read First_file (fun first =>
+    let header (_ : unit) := Text_set First_file false (fun _ =>
+      Text_emit (label ++ bytes [10]) (fun _ => print_body native opts label separator index next)) in
+    if first then header tt else Text_emit (bytes [10]) header)
+  else print_body native opts label separator index next.
+Definition before_step {G} (native : output_intrinsics G) opts label index ending any next :=
+  if le index ending then print_line native opts label "-" index any (fun any =>
+    if eq index ending then next any else Text_before (add index one) ending any next)
+  else next any.
+Definition finish_count {G} (native : output_intrinsics G) opts label count :=
+  let finish (_ : unit) :=
+    if o_files_with opts then if lt zero count then Text_write (label ++ if o_null opts then bytes [0] else bytes [10]) else Text_done
+    else if o_files_without opts then if eq count zero then Text_write (label ++ if o_null opts then bytes [0] else bytes [10]) else Text_done
+    else if eq count zero && negb (o_count_zero opts) then Text_done
+    else let number := output_format native count in
+      Text_write ((if output_with_name native tt then label ++ (if o_null opts then bytes [0] else ":") else "") ++ number ++ bytes [10]) in
+  if xorb (lt zero count) (o_files_without opts) then Text_set Selected true finish else finish tt.
+Definition output_start opts :=
+  if o_quiet opts then Quiet_work 0
+  else if o_files_with opts || o_files_without opts || o_count opts then Count_work 0 zero
+  else Format_work {| format_index := 0; format_last := minus_one; format_pending := zero; format_count := zero; format_any := false |}.
+Definition output_step {G} (native : output_intrinsics G) opts label work := match work with
+| Quiet_work index => if index <? output_line_count native then
+    if selected native opts (output_line native (output_word native index)) then Text_set Selected true (fun _ => Text_done)
+    else Text_more (Quiet_work (S index))
+  else Text_done
+| Count_work index count => if (output_line_count native <=? index) || le (limit opts) count then finish_count native opts label count
+  else let count := if selected native opts (output_line native (output_word native index)) then add count
+      (if o_count_matches opts then wmax one (output_word native (List.length (output_spans native (output_line native (output_word native index))))) else one) else count in
+    Text_more (Count_work (S index) count)
+| Format_work state =>
+  let position := format_index state in
+  let index := output_word native position in
+  if position <? output_line_count native then
+    if lt (format_count state) (limit opts) && selected native opts (output_line native index) then
+      let count := add (format_count state) one in
+      Text_set Selected true (fun _ =>
+        let from := wmax (add (format_last state) one) (sub index (o_before opts)) in
+        let lines (_ : unit) := Text_before from (sub index one) (format_any state) (fun any =>
+          print_line native opts label ":" index any (fun any => Text_set Printed_group true (fun _ =>
+            Text_more (Format_work {| format_index := S position; format_last := index;
+              format_pending := o_after opts; format_count := count; format_any := any |})))) in
+        if lt zero (o_after opts) || lt zero (o_before opts) then Text_read Printed_group (fun printed =>
+          if printed && (lt (add (format_last state) one) from || lt (format_last state) zero) then Text_emit ("--" ++ bytes [10]) lines
+          else lines tt)
+        else lines tt)
+    else if lt zero (format_pending state) then print_line native opts label "-" index (format_any state) (fun any =>
+      Text_more (Format_work {| format_index := S position; format_last := index;
+        format_pending := sub (format_pending state) one; format_count := format_count state; format_any := any |}))
+    else if le (limit opts) (format_count state) then Text_flush
+    else Text_more (Format_work {| format_index := S position; format_last := format_last state;
+      format_pending := format_pending state; format_count := format_count state; format_any := format_any state |})
+  else Text_flush end.
+Inductive binary_plan := Binary_skip | Binary_search | Binary_probe.
+Definition select_binary_plan binary text skip explicit quiet count files_with files_without :=
+  if binary && negb text then if skip && negb explicit then Binary_skip
+    else if quiet || count || files_with || files_without then Binary_search else Binary_probe
+  else Binary_search.
+Inductive binary_result := Binary_silent | Binary_stdout (text : string) | Binary_stderr (text : string).
+Definition binary_selection before hit := before || hit.
+Definition finish_binary (position : unit -> PrimInt63.int) (format : PrimInt63.int -> string) (hit quiet : bool) label :=
+  if hit then if quiet then
+    let offset := position tt in let number := format offset in
+    Binary_stdout (label ++ ": binary file matches (found " ++ bytes [34;92;48;34] ++ " byte around offset " ++ number ++ ")" ++ bytes [10])
+    else Binary_stderr ("grep: " ++ label ++ ": binary file matches" ++ bytes [10])
+  else Binary_silent.
+Definition main := (@output_step,@before_step,output_start,select_binary_plan,binary_selection,finish_binary).

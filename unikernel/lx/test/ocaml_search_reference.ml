@@ -26,6 +26,7 @@ module Re = struct
     let get group number = trace ("group:" ^ string_of_int number); get group number
   end
 end
+let string_of_int number = trace ("format:" ^ Stdlib.string_of_int number); Stdlib.string_of_int number
 (* grep and rg for the dummy shell, sharing one matcher and printer.
 
    grep follows GNU grep 3: BRE/ERE/fixed/-P patterns, -e/-f, -i -v -w -x,

@@ -58,106 +58,43 @@ type state = {
   mutable errors : bool;
 }
 
-let search_text ctx (o : opts) st m ~label text =
+let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) st m ~label text =
+  let module P = Search_output in
   let ls = Array.of_list (lines text) in
-  let n = Array.length ls in
-  let sep_name = if o.null then "\000" else ":" in
-  let prefix ~sep i col =
-    (if o.with_name && not o.heading then label ^ (if o.null then "\000" else sep) else "")
-    ^ (if o.line_number then string_of_int (i + 1) ^ sep else "")
-    ^ match col with Some c -> string_of_int (c + 1) ^ sep | None -> ""
-  in
-  let selected i = o.passthru || (m.test ls.(i) <> o.invert) in
-  if o.quiet then begin
-    let rec any i = i < n && (selected i || any (i + 1)) in
-    if any 0 then st.selected <- true;
-    Lwt.return_unit
-  end
-  else if o.files_with || o.files_without || o.count then begin
-    let limit = Option.value o.max_count ~default:max_int in
-    let rec cnt i k = if i >= n || k >= limit then k else cnt (i + 1) (if selected i then k + (if o.count_matches then max 1 (List.length (spans m ls.(i))) else 1) else k) in
-    let k = cnt 0 0 in
-    (* -L succeeds when it lists a file *)
-    if (k > 0) <> o.files_without then st.selected <- true;
-    if o.files_with then (if k > 0 then ctx.out (label ^ if o.null then "\000" else "\n") else Lwt.return_unit)
-    else if o.files_without then (if k = 0 then ctx.out (label ^ if o.null then "\000" else "\n") else Lwt.return_unit)
-    else if k = 0 && not o.count_zero then Lwt.return_unit
-    else ctx.out ((if o.with_name then label ^ sep_name else "") ^ string_of_int k ^ "\n")
-  end
-  else begin
-    let buf = Buffer.create 1024 in
-    let emit s = Buffer.add_string buf s in
-    let context = o.after > 0 || o.before > 0 in
-    let last = ref (-1) and pending = ref 0 and k = ref 0 in
-    let limit = Option.value o.max_count ~default:max_int in
-    let any_in_file = ref false in
-    let print_line ~sep i =
-      if o.heading && not !any_in_file then begin
-        if not st.first_file then emit "\n";
-        st.first_file <- false;
-        emit (label ^ "\n")
-      end;
-      any_in_file := true;
-      let l = ls.(i) in
-      let shown = match o.replace with Some r when sep = ":" && not o.invert -> replace_line m r l | _ -> l in
-      if o.vimgrep && sep = ":" then List.iter (fun (a, _) -> emit (prefix ~sep i (Some a) ^ shown ^ "\n")) (spans m l)
-      else if o.only && sep = ":" then
-        List.iter
-          (fun g ->
-            let a, b = Re.Group.offset g 0 in
-            if b > a then
-              let s = match o.replace with Some r -> expand_replacement r g | None -> String.sub l a (b - a) in
-              emit (prefix ~sep i (if o.column then Some a else None) ^ s ^ "\n"))
-          (if o.invert then [] else m.groups l)
-      else if o.only then ()
-      else
-        let col = if o.column && sep = ":" then (match spans m l with (a, _) :: _ -> Some a | [] -> Some 0) else None in
-        emit (prefix ~sep i col ^ shown ^ "\n")
-    in
-    let rec go i =
-      if i < n then begin
-        if !k < limit && selected i then begin
-          incr k;
-          st.selected <- true;
-          let from = max (!last + 1) (i - o.before) in
-          if context && st.printed_group && (from > !last + 1 || !last < 0) then emit "--\n";
-          for j = from to i - 1 do print_line ~sep:"-" j done;
-          print_line ~sep:":" i;
-          st.printed_group <- true;
-          last := i;
-          pending := o.after;
-          go (i + 1)
-        end
-        else if !pending > 0 then begin
-          print_line ~sep:"-" i;
-          last := i;
-          decr pending;
-          go (i + 1)
-        end
-        else if !k >= limit then ()
-        else go (i + 1)
-      end
-    in
-    go 0;
-    ctx.out (Buffer.contents buf)
-  end
+  let native : Re.Group.t P.output_intrinsics = {
+    P.output_test = m.test; output_groups = m.groups; output_spans = spans m;
+    output_expand = expand; output_replace = replace m;
+    output_offsets = offsets; output_substring = String.sub; output_format = format;
+    output_word = Fun.id; output_line = Array.get ls; output_line_count = Array.length ls;
+    output_with_name = (fun () -> o.with_name)
+  } in
+  let options : P.output_options = {
+    P.o_invert=o.invert; o_count=o.count; o_count_zero=o.count_zero; o_count_matches=o.count_matches;
+    o_files_with=o.files_with; o_files_without=o.files_without; o_max_count=o.max_count;
+    o_only=o.only; o_quiet=o.quiet; o_line_number=o.line_number; o_column=o.column; o_vimgrep=o.vimgrep;
+    o_after=o.after; o_before=o.before; o_null=o.null; o_heading=o.heading; o_replace=o.replace; o_passthru=o.passthru
+  } in
+  let get = function P.Selected -> st.selected | P.Printed_group -> st.printed_group | P.First_file -> st.first_file in
+  let set field value = match field with P.Selected -> st.selected <- value | P.Printed_group -> st.printed_group <- value | P.First_file -> st.first_file <- value in
+  Search_output_adapter.run ~out:ctx.out ~get ~set native options label
+let search_text = search_text_with ~offsets:(fun group -> Re.Group.offset group 0) ~format:string_of_int ~spans ~expand:expand_replacement ~replace:replace_line
 
-let search_file ctx o st m ~label ~explicit text =
-  if is_binary text && not o.binary_text then begin
-    if o.binary_skip && not explicit then Lwt.return_unit
-    else if o.quiet || o.count || o.files_with || o.files_without then search_text ctx o st m ~label text
-    else
-      (* matches decide the status; the lines are not printed *)
+let search_file_with ~search_text ~format ~index ctx o st m ~label ~explicit text =
+  let module P = Search_output in
+  match P.select_binary_plan (is_binary text) o.binary_text o.binary_skip explicit o.quiet o.count o.files_with o.files_without with
+  | P.Binary_skip -> Lwt.return_unit
+  | P.Binary_search -> search_text ctx o st m ~label text
+  | P.Binary_probe ->
       let before = st.selected in
       st.selected <- false;
       search_text ctx { o with quiet = true } st m ~label text >>= fun () ->
       let hit = st.selected in
-      st.selected <- before || hit;
-      if not hit then Lwt.return_unit
-      else if o.binary_quiet then ctx.out (Printf.sprintf "%s: binary file matches (found \"\\0\" byte around offset %d)\n" label (String.index text '\000'))
-      else ctx.err (Printf.sprintf "grep: %s: binary file matches\n" label)
-  end
-  else search_text ctx o st m ~label text
+      st.selected <- P.binary_selection before hit;
+      match P.finish_binary (fun () -> index text) format hit o.binary_quiet label with
+      | P.Binary_silent -> Lwt.return_unit
+      | P.Binary_stdout text -> ctx.out text
+      | P.Binary_stderr text -> ctx.err text
+let search_file = search_file_with ~search_text ~format:string_of_int ~index:(fun text -> String.index text '\000')
 
 (* ---------- grep ---------- *)
 

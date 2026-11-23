@@ -1,0 +1,50 @@
+Theorem passthru_skips_matcher : forall G (native : output_intrinsics G) opts text,
+  o_passthru opts = true -> selected native opts text = true.
+Proof. intros G native opts text Pass. unfold selected. rewrite Pass. reflexivity. Qed.
+Theorem explicit_limit_preserved : forall opts count, o_max_count opts = Some count -> limit opts = count.
+Proof. intros opts count Bound. unfold limit. rewrite Bound. reflexivity. Qed.
+Theorem quiet_start_selected : forall opts, o_quiet opts = true -> output_start opts = Quiet_work 0.
+Proof. intros opts Quiet. unfold output_start. rewrite Quiet. reflexivity. Qed.
+Theorem empty_quiet_finishes : forall G (native : output_intrinsics G) opts label index,
+  (index <? output_line_count native) = false -> output_step native opts label (Quiet_work index) = Text_done.
+Proof. intros G native opts label index End. cbn [output_step]. rewrite End. reflexivity. Qed.
+
+Theorem quiet_step_advances : forall G (native : output_intrinsics G) opts label index next,
+  output_step native opts label (Quiet_work index) = Text_more (Quiet_work next) -> index < next.
+Proof.
+  intros G native opts label index next Result. cbn [output_step] in Result.
+  destruct (index <? output_line_count native); try discriminate.
+  destruct (selected native opts (output_line native (output_word native index))); inversion Result; lia.
+Qed.
+Theorem count_step_advances : forall G (native : output_intrinsics G) opts label index count next final,
+  output_step native opts label (Count_work index count) = Text_more (Count_work next final) -> index < next.
+Proof.
+  intros G native opts label index count next final Result. cbn [output_step] in Result.
+  destruct ((output_line_count native <=? index) || le (limit opts) count).
+  - unfold finish_count in Result.
+    repeat match type of Result with context [if ?condition then _ else _] => destruct condition end; discriminate.
+  - inversion Result; lia.
+Qed.
+Theorem reached_count_limit_skips_matcher : forall G (native : output_intrinsics G) opts label index count,
+  le (limit opts) count = true ->
+  output_step native opts label (Count_work index count) = finish_count native opts label count.
+Proof.
+  intros G native opts label index count Bound. cbn [output_step]. rewrite Bound.
+  destruct (output_line_count native <=? index); reflexivity.
+Qed.
+Theorem completed_format_flushes : forall G (native : output_intrinsics G) opts label state,
+  (format_index state <? output_line_count native) = false ->
+  output_step native opts label (Format_work state) = Text_flush.
+Proof. intros G native opts label state End. cbn [output_step]. rewrite End. reflexivity. Qed.
+Theorem completed_before_range_has_no_effect : forall G (native : output_intrinsics G) opts label index ending any next,
+  le index ending = false -> before_step native opts label index ending any next = next any.
+Proof. intros G native opts label index ending any next End. unfold before_step. rewrite End. reflexivity. Qed.
+
+Theorem text_files_bypass_binary_probe : forall binary skip explicit quiet count with_files without_files,
+  select_binary_plan binary true skip explicit quiet count with_files without_files = Binary_search.
+Proof. intros; unfold select_binary_plan. destruct binary; reflexivity. Qed.
+Theorem unmatched_binary_has_no_message : forall position format quiet label,
+  finish_binary position format false quiet label = Binary_silent.
+Proof. reflexivity. Qed.
+Theorem previous_selection_survives_binary : forall hit, binary_selection true hit = true.
+Proof. reflexivity. Qed.
