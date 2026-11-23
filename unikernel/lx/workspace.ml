@@ -3,41 +3,13 @@
    unikernel. No storage implementation is selected here.
    See docs/WORKSPACE-PROTOCOL.md. *)
 open Lwt.Infix
-let limit = 64 * 1024 * 1024
-let put_int b n = List.iter (fun k -> Buffer.add_char b (Char.chr ((n lsr k) land 255))) [24;16;8;0]
-let encode fields =
-  let b=Buffer.create 256 in put_int b (List.length fields);
-  List.iter (fun s -> put_int b (String.length s); Buffer.add_string b s) fields;
-  if Buffer.length b > limit then failwith "workspace frame too large";
-  Buffer.contents b
-let decode s =
-  let off=ref 0 in
-  let number () =
-    if !off+4 > String.length s then failwith "truncated workspace frame";
-    let n=ref 0 in for _=1 to 4 do n:=(!n lsl 8) lor Char.code s.[!off]; incr off done;
-    if !n<0 || !n>limit then failwith "invalid workspace length"; !n in
-  let count=number () in if count>32768 then failwith "too many workspace fields";
-  let fields=List.init count (fun _ -> let n=number () in
-    if n > String.length s - !off then failwith "truncated workspace value";
-    let v=String.sub s !off n in off:=!off+n;v) in
-  if !off<>String.length s then failwith "trailing workspace bytes"; fields
-let parts p =
-  let xs=String.split_on_char '/' p in
-  if p="" || String.contains p '\000' || List.exists (fun x->x=""||x="."||x="..") xs
-  then failwith "invalid workspace path";xs
-type entry = { path:string; mode:int; data:string option }
-let entries bytes =
-  let rec go seen total = function
-    | [] -> []
-    | path::mode::kind::data::rest ->
-      ignore(parts path);
-      if List.mem path seen || List.length seen>=4096 || String.length data>8*1024*1024 || total+String.length data>48*1024*1024
-      then failwith "invalid or oversized workspace";
-      let mode=int_of_string mode in if mode<0 || mode land (lnot 0o777)<>0 then failwith "invalid workspace mode";
-      let data=match kind with "file"->Some data|"directory" when data=""->None|_->failwith "unsupported workspace entry" in
-      {path;mode;data}::go (path::seen) (total+Option.fold ~none:0 ~some:String.length data) rest
-    | _ -> failwith "malformed workspace" in
-  match decode bytes with "workspace-v1"::xs -> go [] 0 xs | _ -> failwith "unknown workspace version"
+let limit = Workspace_protocol.frame_limit
+let put_int = Workspace_protocol_adapter.put_int
+let encode = Workspace_protocol_adapter.encode
+let decode = Workspace_protocol_adapter.decode
+let parts = Workspace_protocol_adapter.parts
+type entry = Workspace_protocol.entry = {path:string;mode:int;data:string option}
+let entries = Workspace_protocol_adapter.entries
 (* Version-control state at the top of the workspace (the guest's jj repo,
    colocated with git) stays in the guest: snapshots leave it out and
    applying the host's tree keeps it. *)

@@ -1,0 +1,92 @@
+(** Workspace binary wire/path/entry policy. Original limits are native-word
+    constants. Strings remain native strings; scans use native-word cursors,
+    never whole-string byte lists or Source numeric ASCII conversion. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63. Definition four:=4%uint63.
+Definition frame_limit:=67108864%uint63. Definition field_limit:=32768%uint63.
+Definition entry_limit:=4096%uint63. Definition file_limit:=8388608%uint63.
+Definition total_limit:=50331648%uint63. Definition mode_mask:=511%uint63.
+Definition nul:=Ascii false false false false false false false false.
+Definition slash:="/"%char.
+Record primitives B:=Primitives{length:string->PrimInt63.int;get:string->PrimInt63.int->ascii;
+ substring:string->PrimInt63.int->PrimInt63.int->string;
+ byte_value:ascii->PrimInt63.int;word_byte:PrimInt63.int->ascii;
+ create:PrimInt63.int->B;add_byte:B->ascii->B;add_text:B->string->B;
+ buffer_length:B->PrimInt63.int;contents:B->string}.
+Arguments length {B} _ _. Arguments get {B} _ _ _. Arguments substring {B} _ _ _ _.
+Arguments byte_value {B} _ _. Arguments word_byte {B} _ _. Arguments create {B} _ _.
+Arguments add_byte {B} _ _ _. Arguments add_text {B} _ _ _. Arguments buffer_length {B} _ _. Arguments contents {B} _ _.
+Fixpoint reverse_acc {A:Type}(xs:list A)(before:list A):list A:=match xs with []=>before|head::tail=>reverse_acc tail(head::before)end.
+Definition reverse {A:Type}(xs:list A):list A:=reverse_acc xs [].
+Fixpoint count_fields {A:Type}(fields:list A)count:=match fields with []=>count|_::tail=>count_fields tail(PrimInt63.add count one)end.
+Definition put_byte {B:Type}(native:primitives B)buffer value shift:=
+ add_byte native buffer(word_byte native(PrimInt63.land(PrimInt63.lsr value shift)255%uint63)).
+Definition put_int {B:Type}(native:primitives B)buffer value:=
+ let buffer:=put_byte native buffer value 24%uint63 in
+ let buffer:=put_byte native buffer value 16%uint63 in
+ let buffer:=put_byte native buffer value 8%uint63 in put_byte native buffer value zero.
+Fixpoint encode_fields {B:Type}(native:primitives B)(fields:list string)(buffer:B):B:=match fields with
+ |[]=>buffer|field::tail=>let buffer:=put_int native buffer(length native field)in
+ let buffer:=add_text native buffer field in encode_fields native tail buffer end.
+Inductive encoded:=Encoded(text:string)|Encode_failed(message:string).
+Definition encode {B:Type}(native:primitives B)fields:=
+ let buffer:=create native 256%uint63 in let buffer:=put_int native buffer(count_fields fields zero)in
+ let buffer:=encode_fields native fields buffer in if PrimInt63.ltsb frame_limit(buffer_length native buffer)
+ then Encode_failed "workspace frame too large"else Encoded(contents native buffer).
+Inductive number_result:=Number(value next:PrimInt63.int)|Number_failed(message:string).
+Definition next_number value byte:=PrimInt63.lor(PrimInt63.lsl value 8%uint63)byte.
+Definition number {B:Type}(native:primitives B)text offset:=
+ if PrimInt63.ltsb(length native text)(PrimInt63.add offset four)then Number_failed "truncated workspace frame"else
+ let first:=byte_value native(get native text offset)in let offset:=PrimInt63.add offset one in
+ let second:=byte_value native(get native text offset)in let offset:=PrimInt63.add offset one in
+ let third:=byte_value native(get native text offset)in let offset:=PrimInt63.add offset one in
+ let fourth:=byte_value native(get native text offset)in let offset:=PrimInt63.add offset one in
+ let value:=next_number(next_number(next_number(next_number zero first)second)third)fourth in
+ if PrimInt63.ltsb value zero || PrimInt63.ltsb frame_limit value then Number_failed "invalid workspace length"else Number value offset.
+Record decoder:=Decoder{input:string;offset:PrimInt63.int;remaining:PrimInt63.int;before:list string}.
+Inductive decoded:=Decode_more(state:decoder)|Decode_done(fields:list string)|Decode_failed(message:string).
+Definition decode_start {B:Type}(native:primitives B)text:=match number native text zero with
+ |Number_failed message=>Decode_failed message|Number count offset=>if PrimInt63.ltsb field_limit count
+ then Decode_failed "too many workspace fields"else Decode_more(Decoder text offset count [])end.
+Definition decode_step {B:Type}(native:primitives B)state:=if PrimInt63.eqb state.(remaining)zero then
+ if PrimInt63.eqb state.(offset)(length native state.(input))then Decode_done(reverse state.(before))
+ else Decode_failed "trailing workspace bytes"
+ else match number native state.(input)state.(offset)with Number_failed message=>Decode_failed message
+ |Number size offset=>if PrimInt63.ltsb(PrimInt63.sub(length native state.(input))offset)size
+ then Decode_failed "truncated workspace value"else
+ let value:=substring native state.(input)offset size in
+ Decode_more(Decoder state.(input)(PrimInt63.add offset size)(PrimInt63.sub state.(remaining)one)(value::state.(before)))end.
+Inductive path_action:=Path_split(path:string)(next:list string->path_action)
+ |Path_contains_nul(path:string)(next:bool->path_action)
+ |Path_done(parts:list string)|Path_failed(message:string).
+Definition invalid_component part:=String.eqb part "" || String.eqb part "." || String.eqb part "..".
+Definition parts_start path:=Path_split path(fun parts=>
+ if String.eqb path ""then Path_failed "invalid workspace path"else
+ Path_contains_nul path(fun contains=>if contains || existsb invalid_component parts
+ then Path_failed "invalid workspace path"else Path_done parts)).
+Record entry:=Entry{path:string;mode:PrimInt63.int;data:option string}.
+Inductive entries_action:=Entries_decode(text:string)(next:list string->entries_action)
+ |Entries_parts(path:string)(next:list string->entries_action)
+ |Entries_length(text:string)(next:PrimInt63.int->entries_action)
+ |Entries_integer(text:string)(next:PrimInt63.int->entries_action)
+ |Entries_done(entries:list entry)|Entries_failed(message:string).
+Definition valid_mode mode:=negb(PrimInt63.ltsb mode zero)&&PrimInt63.eqb(PrimInt63.land mode(PrimInt63.lxor mode_mask(PrimInt63.sub zero one)))zero.
+Fixpoint entries_walk(fields:list string)(seen:list string)count total(before:list entry):entries_action:=match fields with
+ |[]=>Entries_done(reverse before)
+ |path::mode::kind::data::rest=>Entries_parts path(fun _=>
+ if existsb(String.eqb path)seen || negb(PrimInt63.ltsb count entry_limit)then Entries_failed "invalid or oversized workspace"else
+ Entries_length data(fun size=>if PrimInt63.ltsb file_limit size then Entries_failed "invalid or oversized workspace"else
+ Entries_length data(fun size=>if PrimInt63.ltsb total_limit(PrimInt63.add total size)then Entries_failed "invalid or oversized workspace"else
+ Entries_integer mode(fun mode=>if negb(valid_mode mode)then Entries_failed "invalid workspace mode"else
+ if String.eqb kind "file"then Entries_length data(fun size=>entries_walk rest(path::seen)(PrimInt63.add count one)(PrimInt63.add total size)(Entry path mode(Some data)::before))
+ else if String.eqb kind "directory" && String.eqb data ""then entries_walk rest(path::seen)(PrimInt63.add count one)total(Entry path mode None::before)
+ else Entries_failed "unsupported workspace entry"))))
+ |_=>Entries_failed "malformed workspace"end.
+Definition entries_start text:=Entries_decode text(fun fields=>match fields with
+ |version::rest=>if String.eqb version "workspace-v1"then entries_walk rest []zero zero []else Entries_failed "unknown workspace version"
+ |_=>Entries_failed "unknown workspace version"end).
+Definition main:=(@encode,@put_int,@decode_start,@decode_step,@number,parts_start,entries_start,entries_walk,
+ frame_limit,field_limit,entry_limit,file_limit,total_limit,valid_mode,@reverse,invalid_component).

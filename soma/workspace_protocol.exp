@@ -1,0 +1,82 @@
+Theorem historical_frame_limit : frame_limit=67108864%uint63.
+Proof. reflexivity. Qed.
+Theorem historical_field_limit : field_limit=32768%uint63.
+Proof. reflexivity. Qed.
+Theorem historical_entry_limit : entry_limit=4096%uint63.
+Proof. reflexivity. Qed.
+Theorem historical_file_limit : file_limit=8388608%uint63.
+Proof. reflexivity. Qed.
+Theorem historical_total_limit : total_limit=50331648%uint63.
+Proof. reflexivity. Qed.
+Theorem field_count_preserves_each_element : forall A (field:A)rest count,
+ count_fields(field::rest)count=count_fields rest(PrimInt63.add count one).
+Proof. reflexivity. Qed.
+Theorem integer_bytes_are_big_endian : forall B native buffer value,
+ @put_int B native buffer value =
+ let buffer:=put_byte native buffer value 24%uint63 in
+ let buffer:=put_byte native buffer value 16%uint63 in
+ let buffer:=put_byte native buffer value 8%uint63 in put_byte native buffer value zero.
+Proof. reflexivity. Qed.
+Theorem truncated_number_needs_no_byte_read : forall B native text offset,
+ PrimInt63.ltsb(length native text)(PrimInt63.add offset four)=true ->
+ @number B native text offset=Number_failed "truncated workspace frame".
+Proof. intros. unfold number. now rewrite H. Qed.
+Theorem excessive_count_stops_before_fields : forall B native text count offset,
+ @number B native text zero=Number count offset -> PrimInt63.ltsb field_limit count=true ->
+ decode_start native text=Decode_failed "too many workspace fields".
+Proof. intros. unfold decode_start. rewrite H,H0. reflexivity. Qed.
+Theorem valid_count_starts_at_header_end : forall B native text count offset,
+ @number B native text zero=Number count offset -> PrimInt63.ltsb field_limit count=false ->
+ decode_start native text=Decode_more(Decoder text offset count []).
+Proof. intros. unfold decode_start. rewrite H,H0. reflexivity. Qed.
+Theorem complete_decoder_rejects_trailing_bytes : forall B native state,
+ PrimInt63.eqb state.(remaining)zero=true -> PrimInt63.eqb state.(offset)(length native state.(input))=false ->
+ @decode_step B native state=Decode_failed "trailing workspace bytes".
+Proof. intros. unfold decode_step. rewrite H,H0. reflexivity. Qed.
+Theorem complete_decoder_keeps_field_order : forall B native state,
+ PrimInt63.eqb state.(remaining)zero=true -> PrimInt63.eqb state.(offset)(length native state.(input))=true ->
+ @decode_step B native state=Decode_done(reverse state.(before)).
+Proof. intros. unfold decode_step. rewrite H,H0. reflexivity. Qed.
+Theorem path_splits_before_validation : forall path,
+ parts_start path=Path_split path(fun parts=>
+ if String.eqb path ""then Path_failed "invalid workspace path"else
+ Path_contains_nul path(fun contains=>if contains || existsb invalid_component parts
+ then Path_failed "invalid workspace path"else Path_done parts)).
+Proof. reflexivity. Qed.
+Theorem empty_path_is_rejected_before_nul_check :
+ exists next, parts_start ""=Path_split ""next /\ forall parts,next parts=Path_failed "invalid workspace path".
+Proof. eexists. split;reflexivity. Qed.
+Theorem nonempty_path_checks_nul_before_components : forall path,
+ String.eqb path ""=false -> exists next, parts_start path=Path_split path next /\
+ forall parts,next parts=Path_contains_nul path(fun contains=>if contains || existsb invalid_component parts
+ then Path_failed "invalid workspace path"else Path_done parts).
+Proof. intros. eexists. split.
+ - reflexivity.
+ - intros. now rewrite H. Qed.
+Theorem empty_component_is_invalid : invalid_component ""=true.
+Proof. reflexivity. Qed.
+Theorem dot_component_is_invalid : invalid_component "."=true.
+Proof. reflexivity. Qed.
+Theorem dotdot_component_is_invalid : invalid_component ".."=true.
+Proof. reflexivity. Qed.
+Theorem ordinary_component_is_valid : invalid_component "component"=false.
+Proof. reflexivity. Qed.
+Theorem zero_permissions_are_valid : valid_mode zero=true.
+Proof. reflexivity. Qed.
+Theorem all_permission_bits_are_valid : valid_mode 511%uint63=true.
+Proof. reflexivity. Qed.
+Theorem non_permission_bits_are_rejected : valid_mode 512%uint63=false.
+Proof. reflexivity. Qed.
+Theorem negative_permissions_are_rejected : valid_mode(PrimInt63.sub zero one)=false.
+Proof. reflexivity. Qed.
+Theorem entries_decode_before_version_check : forall text,
+ entries_start text=Entries_decode text(fun fields=>match fields with
+ |version::rest=>if String.eqb version "workspace-v1"then entries_walk rest []zero zero []else Entries_failed "unknown workspace version"
+ |_=>Entries_failed "unknown workspace version"end).
+Proof. reflexivity. Qed.
+Theorem finished_entries_keep_order : forall seen count total before,
+ entries_walk []seen count total before=Entries_done(reverse before).
+Proof. reflexivity. Qed.
+Theorem incomplete_entry_is_rejected : forall path seen count total before,
+ entries_walk [path]seen count total before=Entries_failed "malformed workspace".
+Proof. reflexivity. Qed.
