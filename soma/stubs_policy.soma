@@ -81,9 +81,10 @@ Definition rules_path:="/etc/kykeon/stubs".
 Definition log_path:="/var/log/kykeon/stubs.log".
 Definition not_repo:="fatal: not a git repository (or any of the parent directories): .git"++bytes[10].
 Definition default_rule words status output error:rule:={|prefix:=words;rc:=status;out:=output;err:=error|}.
+Definition git_version:="git version 2.47.0 (kykeon stub)"++bytes[10].
 Definition defaults:list rule:=[
- default_rule["git";"--version"]zero("git version 2.47.0 (kykeon stub)"++bytes[10])"";
- default_rule["git";"version"]zero("git version 2.47.0 (kykeon stub)"++bytes[10])"";
+ default_rule["git";"--version"]zero git_version "";
+ default_rule["git";"version"]zero git_version "";
  default_rule["git";"config"]one "" "";
  default_rule["git";"rev-parse";"--is-inside-work-tree"]128%uint63 ""not_repo;
  default_rule["git"]128%uint63 ""not_repo;
@@ -148,4 +149,4 @@ Definition runtime_step native action:=match action with
 End Runtime.
 
 Definition main:=(@unescape,@cut,@parse_line,@step,matches,find,git_args,strip,strip_end,escaped,@count,
- @file_rules,@record,@run,@install,@runtime_step,defaults,rules_path,log_path,not_repo).
+ @file_rules,@record,@run,@install,@runtime_step,defaults,rules_path,log_path,not_repo,git_version).

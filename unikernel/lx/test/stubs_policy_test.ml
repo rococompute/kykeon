@@ -179,3 +179,23 @@ let ()=
   incr checked;if expected<>actual then failwith "public Stubs ABI/result/effects differ")
   [[];["/bin/git";"--version"];["git";"-c";"x=y";"status"];["unknown"]])[0;1;2])[0;1;2])["rules";"record";"install";"run"];
  Printf.printf "PASS: %d total stub comparisons include the public production primitive bridge and flat reply-tuple ABI.\n%!" !checked
+
+(* The original two version rules use the same literal object. Preserve that
+   alias even when a caller exposes its bytes through the unsafe string API. *)
+let ()=
+ let old_first=List.nth O.defaults 0 and old_second=List.nth O.defaults 1 in
+ let new_first=List.nth Stubs.defaults 0 and new_second=List.nth Stubs.defaults 1 in
+ if old_first.O.out!=old_second.out||new_first.P.out!=new_second.out then failwith "git version default output alias changed";
+ let exercise original =
+  let first,second=if original then old_first.O.out,old_second.O.out else new_first.P.out,new_second.P.out in
+  let saved=first.[0]in let bytes=Bytes.unsafe_of_string first in
+  Fun.protect(fun()->
+   fixture 0 0;O.reset();O.observing:=false;O.debug_mode:=0;
+   let run argv=Lwt_main.run(if original then O.run ~cwd:"/"argv~stdin:(fun()->assert false)
+    else Stubs.run ~cwd:"/"argv~stdin:(fun()->assert false))in
+   (match run["git";"--version"]with Some(0,output,"")when output==first->()|_->failwith "first version reply copied its default output");
+   Bytes.set bytes 0 'G';let reply=run["git";"version"]in
+   match reply with Some(0,output,"")when output==second&&output.[0]='G'->()|_->failwith "version alias was not observable through run")
+   ~finally:(fun()->Bytes.set bytes 0 saved;O.observing:=true)
+ in exercise true;exercise false;
+ Printf.printf "PASS: shared git version default strings retain direct and run-path alias identity.\n%!"
