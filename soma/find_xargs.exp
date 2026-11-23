@@ -1,0 +1,52 @@
+Theorem nonpositive_line_group_does_not_progress : forall per values stack,
+ lt 0%uint63 per = false -> values <> [] ->
+ chunk_step per (Chunk_descend values stack) = Chunk_quote "" (fun current => Chunk_descend values (current::stack)).
+Proof. intros per [|value rest] stack H H0; [contradiction|]. unfold chunk_step,take_lines. now rewrite H. Qed.
+Theorem chunk_quotes_before_recursing : forall per value rest stack,
+ chunk_step per (Chunk_descend (value::rest) stack) =
+ let '(part,remaining) := take_lines per 0%uint63 [] (value::rest) in
+ Chunk_quote (String.concat "
+" part) (fun current => Chunk_descend remaining (current::stack)).
+Proof. reflexivity. Qed.
+Theorem chunk_unwinds_saved_current_result : forall per current stack result,
+ chunk_step per (Chunk_return result (current::stack)) = Chunk_more (Chunk_return
+ (match current,result with inl words,inl rest => inl (words::rest)|inr error,_=>inr error|_,inr error=>inr error end) stack).
+Proof. reflexivity. Qed.
+Theorem empty_chunk_finishes : forall per, chunk_step per (Chunk_return (inl []) []) = Chunk_done (inl []).
+Proof. reflexivity. Qed.
+Theorem completed_invocations_keep_status : forall O B (native : policy_intrinsics O B) opts command replacement worst,
+ step native (Execute opts command replacement [] worst) = Return worst.
+Proof. reflexivity. Qed.
+Theorem run_uses_command_callback : forall O B (native : policy_intrinsics O B) opts command replacement argv rest worst,
+ step native (Run opts command replacement argv rest worst) = Invoke argv (fun status => Completed opts command replacement argv rest worst status).
+Proof. reflexivity. Qed.
+Theorem status_127_stops : forall O B (native : policy_intrinsics O B) opts command replacement argv rest worst,
+ step native (Completed opts command replacement argv rest worst 127%uint63) = Return 127%uint63.
+Proof. reflexivity. Qed.
+Theorem status_126_stops : forall O B (native : policy_intrinsics O B) opts command replacement argv rest worst,
+ step native (Completed opts command replacement argv rest worst 126%uint63) = Return 126%uint63.
+Proof. reflexivity. Qed.
+Theorem status_255_reports_with_map : forall O B (native : policy_intrinsics O B) opts command replacement argv rest worst,
+ step native (Completed opts command replacement argv rest worst 255%uint63) = Map_report ("xargs: " ++ policy_head native argv ++ ": exited with status 255; aborting
+") 124%uint63.
+Proof. reflexivity. Qed.
+Theorem explicit_nul_delimiter_skips_unescape : forall B (native : bytes_intrinsics B), delimiter native (bytes [92;48]) = ascii_of_nat 0.
+Proof. reflexivity. Qed.
+Theorem empty_replacement_cut_keeps_input : forall B (native : bytes_intrinsics B) text parts,
+ byte_cut native "" text = Some ("",text) ->
+ replacement_step native "" "x" (Replacement_state text parts) = Replacement_more (Replacement_state text (""::parts)).
+Proof. intros B native text parts H.
+ change ((match byte_cut native "" text with
+ | Some (before,after) => Replacement_more (Replacement_state after (before::parts))
+ | None => Replacement_done (String.concat "x" (reverse (text::parts))) end) = Replacement_more (Replacement_state text (""::parts))).
+ now rewrite H. Qed.
+Theorem quoted_literal_advances : forall B (native : bytes_intrinsics B) text pos limit words buffer have c,
+ Nat.ltb pos limit = true -> byte_get native text pos = c ->
+ existsb (Nat.eqb (byte_code native c)) [32;9;10] = false ->
+ (Nat.eqb (byte_code native c) 39 || Nat.eqb (byte_code native c) 34) = false ->
+ Nat.eqb (byte_code native c) 92 = false ->
+ quote_step native (Quote_state text pos limit words buffer have) =
+ Quote_more (Quote_state text (S pos) limit words (byte_add native buffer c) true).
+Proof. intros B native text pos limit words buffer have c H H0 H1 H2 H3.
+ unfold quote_step. cbn [quote_text quote_position quote_limit quote_words quote_buffer quote_have].
+ now rewrite H,H0,H1,H2,H3. Qed.

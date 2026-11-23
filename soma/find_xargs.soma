@@ -1,0 +1,181 @@
+(** Xargs quoting, grouping, substitution, options and invocation policy.
+    Native I/O requests preserve bind/map scopes. Checked subdrivers handle
+    unbounded lexical/replacement/chunk work, including legacy non-progress. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition word := PrimInt63.int.
+Definition lt := PrimInt63.ltsb. Definition eq := PrimInt63.eqb. Definition add := PrimInt63.add.
+Inductive arity := No_argument | Required_argument | Optional_argument.
+Definition option_spec := [(["0";"null"],No_argument);(["d";"delimiter"],Required_argument);(["n";"max-args"],Required_argument);
+ (["L";"max-lines"],Required_argument);(["l"],Optional_argument);(["I";"replace"],Required_argument);(["i"],Optional_argument);
+ (["r";"no-run-if-empty"],No_argument);(["t";"verbose"],No_argument);(["a";"arg-file"],Required_argument);
+ (["P";"max-procs"],Required_argument);(["s";"max-chars"],Required_argument);(["x";"exit"],No_argument);
+ (["p";"interactive"],No_argument);(["o";"open-tty"],No_argument);(["E"],Required_argument);(["e";"eof"],Optional_argument);
+ (["process-slot-var"],Required_argument);(["show-limits"],No_argument);(["help"],No_argument);(["version"],No_argument)].
+Record bytes_intrinsics B := {
+ byte_length : string -> nat; byte_get : string -> nat -> ascii; byte_sub : string -> nat -> nat -> string;
+ byte_code : ascii -> nat; byte_index : string -> nat -> ascii -> option nat;
+ byte_trim : string -> string; byte_split : ascii -> string -> list string; byte_unescape : string -> string;
+ byte_cut : string -> string -> option (string * string);
+ byte_buffer : nat -> B; byte_add : B -> ascii -> B; byte_append : B -> string -> B;
+ byte_clear : B -> B; byte_contents : B -> string
+}.
+Arguments byte_length {B} _ _. Arguments byte_get {B} _ _ _. Arguments byte_sub {B} _ _ _ _.
+Arguments byte_code {B} _ _. Arguments byte_index {B} _ _ _ _. Arguments byte_trim {B} _ _.
+Arguments byte_split {B} _ _ _. Arguments byte_unescape {B} _ _. Arguments byte_cut {B} _ _ _.
+Arguments byte_buffer {B} _ _. Arguments byte_add {B} _ _ _. Arguments byte_append {B} _ _ _.
+Arguments byte_clear {B} _ _. Arguments byte_contents {B} _ _.
+Record quote_state B := Quote_state { quote_text : string; quote_position : nat; quote_limit : nat;
+ quote_words : list string; quote_buffer : B; quote_have : bool }.
+Arguments Quote_state {B} _ _ _ _ _ _.
+Arguments quote_text {B} _. Arguments quote_position {B} _. Arguments quote_limit {B} _.
+Arguments quote_words {B} _. Arguments quote_buffer {B} _. Arguments quote_have {B} _.
+Inductive quote_action B := Quote_more (next : quote_state B) | Quote_done (words : list string) | Quote_error (message : string).
+Arguments Quote_more {B} _. Arguments Quote_done {B} _. Arguments Quote_error {B} _.
+Definition quote_start {B} (native : bytes_intrinsics B) text := Quote_state text 0 (byte_length native text) [] (byte_buffer native 32) false.
+Definition push_word {B} (native : bytes_intrinsics B) (words : list string) (buffer : B) (have : bool) :=
+ if have then let text := byte_contents native buffer in let buffer := byte_clear native buffer in (text::words,buffer) else (words,buffer).
+Definition quote_step {B} (native : bytes_intrinsics B) (state : quote_state B) :=
+ let text := quote_text state in let pos := quote_position state in let limit := quote_limit state in
+ let words := quote_words state in let buffer := quote_buffer state in
+ let continue pos words buffer have := Quote_more (Quote_state text pos limit words buffer have) in
+ if Nat.ltb pos limit then let c := byte_get native text pos in let code := byte_code native c in
+ if existsb (Nat.eqb code) [32;9;10] then let '(words,buffer) := push_word native words buffer (quote_have state) in continue (S pos) words buffer false
+ else if Nat.eqb code 39 || Nat.eqb code 34 then match byte_index native text (S pos) c with
+  | Some finish => continue (S finish) words (byte_append native buffer (byte_sub native text (S pos) (finish-pos-1))) true
+  | None => Quote_error ("unmatched " ++ (if Nat.eqb code 34 then "double" else "single") ++ " quote; by default quotes are special to xargs unless you use the -0 option") end
+ else if Nat.eqb code 92 && Nat.ltb (S pos) limit then continue (pos+2) words (byte_add native buffer (byte_get native text (S pos))) true
+ else continue (S pos) words (byte_add native buffer c) true
+ else let '(words,_) := push_word native words buffer (quote_have state) in Quote_done (reverse words).
+Inductive leading_action := Leading_more (position : nat) | Leading_done (text : string).
+Definition leading_step {B} (native : bytes_intrinsics B) text pos :=
+ if Nat.ltb pos (byte_length native text) then let code := byte_code native (byte_get native text pos) in
+ if Nat.eqb code 32 || Nat.eqb code 9 then Leading_more (S pos) else Leading_done (byte_sub native text pos (byte_length native text-pos))
+ else Leading_done (byte_sub native text pos (byte_length native text-pos)).
+Record replacement_state := Replacement_state { replacement_remaining : string; replacement_parts : list string }.
+Inductive replacement_action := Replacement_more (next : replacement_state) | Replacement_done (text : string).
+Definition replacement_step {B} (native : bytes_intrinsics B) sub replacement state :=
+ match byte_cut native sub (replacement_remaining state) with
+ | Some (before,after) => Replacement_more (Replacement_state after (before::replacement_parts state))
+ | None => Replacement_done (String.concat replacement (reverse (replacement_remaining state::replacement_parts state))) end.
+Fixpoint take_lines (per count : word) (acc values : list string) := match values with
+ | [] => (reverse acc,[])
+ | value::rest => if lt count per then take_lines per (add count 1%uint63) (value::acc) rest else (reverse acc,values) end.
+Inductive chunk_state := Chunk_descend (remaining : list string) (stack : list (list string + string))
+ | Chunk_return (result : list (list string) + string) (stack : list (list string + string)).
+Inductive chunk_action := Chunk_more (next : chunk_state) | Chunk_done (result : list (list string) + string)
+ | Chunk_quote (text : string) (continue : list string + string -> chunk_state).
+Definition chunk_step per state := match state with
+ | Chunk_descend remaining stack => match remaining with
+  | [] => Chunk_more (Chunk_return (inl []) stack)
+  | _ => let '(part,rest) := take_lines per 0%uint63 [] remaining in
+    Chunk_quote (String.concat "
+" part) (fun current => Chunk_descend rest (current::stack)) end
+ | Chunk_return result stack => match stack with [] => Chunk_done result
+  | current::stack => Chunk_more (Chunk_return
+    (match current,result with inl words,inl rest => inl (words::rest) | inr error,_ => inr error | _,inr error => inr error end) stack) end end.
+Definition drop_last_empty parts := match reverse parts with ""::rest => reverse rest | _ => parts end.
+Definition lines {B} (native : bytes_intrinsics B) text := drop_last_empty (byte_split native (ascii_of_nat 10) text).
+Definition delimiter {B} (native : bytes_intrinsics B) text := if String.eqb text (bytes [92;48]) then ascii_of_nat 0 else
+ let expanded := byte_unescape native text in if String.eqb expanded "" then ascii_of_nat 0 else byte_get native expanded 0.
+Fixpoint until_eof {B} (native : bytes_intrinsics B) eof values := match values with
+ | [] => [] | value::rest => if String.eqb (byte_trim native value) eof then [] else value::until_eof native eof rest end.
+Inductive groups := Items (values : list string) | Lines (values : list string) | Groups (values : list (list string)).
+Inductive invocation := Replace (text : string) | Args (values : list string).
+Fixpoint item_chunks per values count current acc := match values with
+ | [] => reverse (match current with [] => acc | _ => Args (reverse current)::acc end)
+ | value::rest => if lt count per then item_chunks per rest (add count 1%uint63) (value::current) acc
+   else item_chunks per rest 1%uint63 [value] (Args (reverse current)::acc) end.
+Record policy_intrinsics O B := {
+ policy_bytes : bytes_intrinsics B;
+ policy_getopt : list string -> (O * list string) + string;
+ policy_has : O -> string -> bool; policy_value : O -> string -> option string;
+ policy_int_value : O -> string -> word -> word; policy_int : string -> option word;
+ policy_required : option string -> string; policy_head : list string -> string;
+ checked_quote : string -> list string + string;
+ checked_leading : string -> string;
+ checked_replace : string -> string -> string -> string;
+ checked_chunks : word -> list string -> list (list string) + string
+}.
+Arguments policy_bytes {O B} _. Arguments policy_getopt {O B} _ _.
+Arguments policy_has {O B} _ _ _. Arguments policy_value {O B} _ _ _.
+Arguments policy_int_value {O B} _ _ _ _. Arguments policy_int {O B} _ _.
+Arguments policy_required {O B} _ _. Arguments policy_head {O B} _ _.
+Arguments checked_quote {O B} _ _. Arguments checked_leading {O B} _ _.
+Arguments checked_replace {O B} _ _ _ _. Arguments checked_chunks {O B} _ _ _.
+Definition replacement_option {O B} (native : policy_intrinsics O B) opts :=
+ let required := policy_value native opts "I" in let optional := policy_has native opts "i" in
+ match required with Some text => Some text | None => if optional then Some (match policy_value native opts "i" with Some text => text | None => "{}" end) else None end.
+Definition prepare_groups {O B} (native : policy_intrinsics O B) opts (replacement : option string) input :=
+ let bytes := policy_bytes native in
+ let long_eof := policy_value native opts "E" in let short_eof := policy_value native opts "e" in
+ let eof := match long_eof with Some text => Some text | None => short_eof end in
+ let input_lines := lines bytes input in let input_lines := match eof with Some text => until_eof bytes text input_lines | None => input_lines end in
+ if policy_has native opts "0" || policy_has native opts "d" then
+   let d := if policy_has native opts "0" then ascii_of_nat 0 else delimiter bytes (policy_required native (policy_value native opts "d")) in
+   let items := drop_last_empty (byte_split bytes d input) in
+   let items := if Nat.eqb (byte_code bytes d) 0 then items else map_tail (fun text =>
+      let length := byte_length bytes text in
+      if Nat.ltb 0 length && Nat.eqb (byte_code bytes (byte_get bytes text (length-1))) 10 then
+        if negb (Nat.eqb (byte_code bytes d) 10) then byte_sub bytes text 0 (length-1) else text else text) items in inl (Items items)
+ else match replacement with
+ | Some _ => inl (Lines (filter (fun text => negb (String.eqb (byte_trim bytes text) "")) (map_tail (checked_leading native) input_lines)))
+ | None => if policy_has native opts "L" || policy_has native opts "l" then
+   let per := if policy_has native opts "L" then policy_int_value native opts "L" 1%uint63 else policy_int_value native opts "l" 1%uint63 in
+   let input_lines := filter (fun text => negb (String.eqb (byte_trim bytes text) "")) input_lines in
+   match checked_chunks native per input_lines with inl parts => inl (Groups parts) | inr error => inr error end
+   else match checked_quote native (String.concat "
+" input_lines) with inl items => inl (Items items) | inr error => inr error end end.
+Definition invocations {O B} (native : policy_intrinsics O B) opts (replacement : option string) group :=
+ let maximum := match policy_value native opts "n" with Some text => policy_int native text | None => None end in
+ let values := match group with
+ | Lines values => map_tail Replace values | Groups groups => map_tail Args groups
+ | Items values => match maximum with
+  | Some per => if lt 0%uint63 per then item_chunks per values 0%uint63 [] [] else match values with [] => [] | _ => [Args values] end
+  | None => match values with [] => [] | _ => [Args values] end end end in
+ match values,replacement with [],None => if policy_has native opts "r" then [] else [Args []] | _,_ => values end.
+Inductive work O := Start (args : list string)
+ | Input (opts : O) (command : list string) (replacement : option string) (result : string + string)
+ | Execute (opts : O) (command : list string) (replacement : option string) (remaining : list invocation) (worst : word)
+ | Run (opts : O) (command : list string) (replacement : option string) (argv : list string) (remaining : list invocation) (worst : word)
+ | Completed (opts : O) (command : list string) (replacement : option string) (argv : list string) (remaining : list invocation) (worst status : word).
+Arguments Start {O} _. Arguments Input {O} _ _ _ _. Arguments Execute {O} _ _ _ _ _.
+Arguments Run {O} _ _ _ _ _ _. Arguments Completed {O} _ _ _ _ _ _ _.
+Inductive action O := More (next : work O) | Return (status : word)
+ | Read_file (path : string) (next : string + string -> work O)
+ | Read_stdin (next : string + string -> work O)
+ | Before_run (verbose : option string) (next : work O)
+ | Invoke (argv : list string) (next : word -> work O)
+ | Map_output (text : string) (status : word) | Map_report (text : string) (status : word).
+Arguments More {O} _. Arguments Return {O} _. Arguments Read_file {O} _ _. Arguments Read_stdin {O} _.
+Arguments Before_run {O} _ _. Arguments Invoke {O} _ _. Arguments Map_output {O} _ _. Arguments Map_report {O} _ _.
+Definition usage {O} message : action O := Map_report ("xargs: " ++ message ++ "
+") 1%uint63.
+Definition step {O B} (native : policy_intrinsics O B) current : action O := match current with
+ | Start args => match policy_getopt native args with
+  | inr error => usage error
+  | inl (opts,command) => if policy_has native opts "version" then Map_output "xargs (GNU findutils) 4.10.0 (kykeon dummy shell)
+" 0%uint63 else
+   let command := match command with [] => ["echo"] | _ => command end in
+   let replacement := replacement_option native opts in let next := fun input => Input opts command replacement input in
+   match policy_value native opts "a" with Some path => Read_file path next | None => Read_stdin next end end
+ | Input opts command replacement result => match result with inr error => usage error | inl input =>
+   match prepare_groups native opts replacement input with inr error => usage error | inl groups => More (Execute opts command replacement (invocations native opts replacement groups) 0%uint63) end end
+ | Execute opts command replacement remaining worst => match remaining with [] => Return worst | inv::rest =>
+   let argv := match inv,replacement with
+   | Replace text,Some sub => map_tail (checked_replace native sub text) command
+   | Replace text,None => List.app command [text] | Args values,_ => List.app command values end in
+   let verbose := if policy_has native opts "t" then Some (String.concat " " argv ++ "
+") else None in
+   Before_run verbose (Run opts command replacement argv rest worst) end
+ | Run opts command replacement argv rest worst => Invoke argv (fun status => Completed opts command replacement argv rest worst status)
+ | Completed opts command replacement argv rest worst status =>
+   if eq status 0%uint63 then More (Execute opts command replacement rest worst)
+   else if eq status 127%uint63 then Return 127%uint63 else if eq status 126%uint63 then Return 126%uint63
+   else if eq status 255%uint63 then Map_report ("xargs: " ++ policy_head native argv ++ ": exited with status 255; aborting
+") 124%uint63
+   else More (Execute opts command replacement rest (if lt status 126%uint63 then 123%uint63 else worst)) end.
+Definition main := (option_spec,@quote_start,@quote_step,@leading_step,@replacement_step,chunk_step,@delimiter,@step).
