@@ -15,6 +15,7 @@ let wakes:(unit->unit)list ref=ref []
 let expected_args:string list option ref=ref None
 let expected_usage:string option ref=ref None
 let inbox=ref(ref 17)
+let on_configuration=ref(fun()->())
 let invoke name args value=
  emit name args;let index= !calls in incr calls;
  let mode=try List.nth !selected index with _->Value in
@@ -30,7 +31,7 @@ let invoke name args value=
     (* Only the fake native completion is protected here; Source continuations
        run outside this try, through the runtime's own bind/map callbacks. *)
     match completion with Ok value->Lwt.wakeup wake value|Error error->Lwt.wakeup_exn wake error end];promise
-let configure()=invoke "configure"[](fun()-> !inbox)
+let configure()=invoke "configure"[](fun()-> !on_configuration();!inbox)
 let out text=emit "out identity"[string_of_bool(Option.fold ~none:false ~some:(fun original->original==text)!expected_usage)];invoke "out"[text](fun()->())
 let backend name node args=
  let original=Option.get !expected_args in
@@ -43,18 +44,20 @@ let new_ops: int ref A.operations={A.configure;out;wait=backend"wait";command=ba
  classify=(function O.Failed message->P.Frontend_failed message|error->P.Frontend_other error)}
 let show=function O.Failed text->"failed:"^text|O.Fault text->"fault:"^text|exn->Printexc.to_string exn
 let state promise=match Lwt.state promise with Lwt.Return value->`Value value|Lwt.Fail exn->`Fail(show exn)|Lwt.Sleep->`Sleep
-let run ?at ?(failed=false) ?(modes=[]) original usage args=
+let run ?at ?(failed=false) ?(modes=[]) ?(mutate_wait=false) original usage args=
+ let args=if mutate_wait then List.map(fun text->Bytes.to_string(Bytes.of_string text))args else args in
  let old_hook= !Lwt.async_exception_hook in let async_errors=ref []in Lwt.async_exception_hook:=(fun exn->async_errors:=show exn::!async_errors);
  events:=[];serial:=0;fault:=at;fault_failed:=failed;selected:=modes;calls:=0;wakes:=[];expected_args:=Some args;expected_usage:=Some usage;inbox:=ref 17;
+ on_configuration:=(if mutate_wait then(fun()->Bytes.blit_string "wait"0(Bytes.unsafe_of_string(List.hd args))0 4)else(fun()->()));
  let invoked=try `Promise(if original then O.run_with old_ops usage args else A.run_with new_ops usage args)with exn->`Throw(show exn)in
  let snapshot()=(match invoked with `Throw error->`Throw error|`Promise promise->`Promise(state promise)),List.rev !events in
  let before=snapshot()in
  let rec wake()=match !wakes with []->()|next::rest->wakes:=rest;(try next()with exn->async_errors:=show exn::!async_errors);wake()in
  wake();let after=snapshot()in
  (match invoked with `Promise promise when Lwt.is_sleeping promise->Lwt.cancel promise|_->());let cancelled=snapshot()in
- expected_args:=None;expected_usage:=None;Lwt.async_exception_hook:=old_hook;before,after,cancelled,List.rev !async_errors
-let compare ?at ?failed ?modes usage args=
- let expected=run ?at ?failed ?modes true usage args in let actual=run ?at ?failed ?modes false usage args in incr checked;
+ expected_args:=None;expected_usage:=None;on_configuration:=(fun()->());Lwt.async_exception_hook:=old_hook;before,after,cancelled,List.rev !async_errors
+let compare ?at ?failed ?modes ?mutate_wait usage args=
+ let expected=run ?at ?failed ?modes ?mutate_wait true usage args in let actual=run ?at ?failed ?modes ?mutate_wait false usage args in incr checked;
  if expected<>actual then begin Printf.eprintf "frontend mismatch #%d\n" !checked;
  let dump(a,b,c,errors)=let one(status,entries)=Printf.eprintf"status %s\n"(match status with `Throw e->"throw:"^e|`Promise(`Fail e)->"fail:"^e|`Promise `Sleep->"sleep"|`Promise(`Value n)->"value:"^string_of_int n);
  List.iter(fun(name,args)->Printf.eprintf"%s %s\n"name(String.concat","(List.map(Printf.sprintf"%S")args)))entries in one a;one b;one c;List.iter(Printf.eprintf"async %s\n")errors in dump expected;dump actual;failwith"frontend differs"end
@@ -103,6 +106,9 @@ let ()=
  let usage="test usage\n"in
  let corpus=[[];["-h"];["--help"];["help"];["wait"];["wait";"3"];["status"];["unknown";"operand"];["help";"extra"];[""];["waix"]]in
  List.iter(inspect usage)corpus;
+ (* Selection must read the borrowed word after configuration, rather than
+    caching a backend choice while the configuration read is pending. *)
+ List.iter(fun modes->compare ~mutate_wait:true ~modes usage["xxxx";"3"])[[Value];[Later]];
  let modes=[Value;Throw_failed;Throw_other;Reject_failed;Reject_other;Later;Later_failed;Later_other;Pending]in
  List.iter(fun first->List.iter(fun second->List.iter(fun args->inspect ~modes:[first;second]usage args)corpus)modes)modes;
  (* Reporting failures must never re-enter the outer report handler. *)
