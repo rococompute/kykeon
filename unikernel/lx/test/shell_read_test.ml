@@ -11,6 +11,30 @@ let ()=if Array.length Sys.argv=3 && (Sys.argv.(1)="--heap-read"||Sys.argv.(1)="
  if status<>1 || !result<>Some text || allocated>float_of_int((if Sys.argv.(1)="--heap-span"then 2 else 6)*size+1048576)then failwith"read allocated per-byte lists or changed large record";
  Printf.printf"read heap probe: kind=%s bytes=%d allocated=%.0f\n%!"Sys.argv.(1)size allocated;exit 0
 end
+let[@inline never] pending_provider engine registered=
+ let marker=Bytes.make(1024*1024)'a'in let weak=Weak.create 1 in Weak.set weak 0(Some marker);
+ let pending,resolver=Lwt.wait()in
+ let stdin()=if Bytes.length(Sys.opaque_identity marker)=1024*1024 then pending else Lwt.return"bad"in
+ if registered then O.raw_consumable:=(stdin,ref None)::!(O.raw_consumable);
+ let io:O.raw_io={env=[]}in let promise=engine io~stdin["-r";"value"]in weak,promise,resolver,io
+let provider_retention ()=
+ let source io~stdin args=
+  let effects={A.strings=A.native_strings;consumable=(fun()->List.assq_opt stdin !(O.raw_consumable));get_cache=(fun state-> !state);put_cache=(fun state value->state:=value);stdin;
+   buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;environment=(fun()->io.O.env);set=(O.raw_set_var io)}in A.run effects args in
+ List.iter(fun registered->
+  O.raw_consumable:=[];
+  let old,op,ow,oi=pending_provider O.raw_native registered and fresh,np,nw,ni=pending_provider source registered in
+  Gc.full_major();Gc.full_major();
+  if not(Lwt.is_sleeping op && Lwt.is_sleeping np) || Weak.check old 0<>registered || Weak.check fresh 0<>registered then failwith"pending read provider lifetime differs from raw original";
+  O.raw_consumable:=[];Gc.full_major();Gc.full_major();
+  if Weak.check old 0 || Weak.check fresh 0 then failwith"read retained provider after registry release";
+  Lwt.wakeup ow"value\n";Lwt.wakeup nw"value\n";Gc.full_major();Gc.full_major();
+  if Weak.check old 0 || Weak.check fresh 0 || oi.O.env<>ni.O.env then failwith"provider release changed resolved state"
+ )[false;true];
+ Printf.printf"shell read: raw-original pending provider release, intentional registry retention and post-resolution state matched\n%!"
+
+let ()=if Array.length Sys.argv=2 && Sys.argv.(1)="--provider-retention"then(provider_retention();exit 0)
+
 exception Native_error of int
 let context=Lwt.new_key()
 type world={mutable env:(string*string)list;cache:string option ref;input:Bytes.t;ifs:Bytes.t option;
@@ -144,3 +168,6 @@ let ()=
   let rec wait()=try snd(Unix.waitpid[]pid)with Unix.Unix_error(Unix.EINTR,_,_)->wait()in
   match wait()with Unix.WEXITED 0->()|_->failwith"read span heap probe failed"
  )[16777216;67108864]
+
+
+let ()=provider_retention()
