@@ -695,6 +695,9 @@ MODULES = {
         'nonnegative_guard_reads_length',
         'upper_bound_skips_parser',
         'valid_bound_keeps_exact_index',
+        'negative_executor_skips_length',
+        'outside_executor_skips_parser',
+        'inside_executor_returns_original_result',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_stat': ('shell_stat', {
         'paired_format_wins',

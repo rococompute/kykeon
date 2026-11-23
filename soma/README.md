@@ -1286,9 +1286,13 @@ cons. A million offset outputs allocate 24 MB originally versus 44 MB Source
 including short-lived plans; this does not establish resource equivalence.
 
 `glob_api.soma` owns the signed negative-index and upper-bound checks before
-the existing checked bracket parser (4 contracts, 1,800 native/bytecode checks).
+the existing checked bracket parser (7 contracts, 1,800 native/bytecode checks).
 A rejected negative index does not read the string length; long rejected
 patterns retain native-sized fixed overhead.
+The wrapper executor is now also Soma and `lx/glob_api_adapter.ml` is removed.
+The generated module accepts the typed native failure, length and parser
+primitives directly; no handwritten interpreter or exception scope remains
+between the public wrapper and its checked control flow.
 
 `shell_stat.soma` owns stat option/file selection, live metadata reads, default
 format assembly and unbounded native-word percent/escape scanning (13 contracts,

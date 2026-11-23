@@ -10,3 +10,19 @@ Proof. intros;unfold after_length;rewrite H;reflexivity. Qed.
 Theorem valid_bound_keeps_exact_index : forall index length,
  PrimInt63.lesb length index=false->after_length index length=Within index.
 Proof. intros;unfold after_length;rewrite H;reflexivity. Qed.
+Section Executor.
+Context{P A:Type}.
+Variables(invalid:string->option A)(length:P->PrimInt63.int)(parse:P->PrimInt63.int->option A).
+Theorem negative_executor_skips_length:forall pattern index,
+ PrimInt63.ltsb index 0%uint63=true->
+ bracket_with invalid length parse pattern index=invalid "glob bracket index".
+Proof. intros;unfold bracket_with,start;rewrite H;reflexivity. Qed.
+Theorem outside_executor_skips_parser:forall pattern index,
+ PrimInt63.ltsb index 0%uint63=false->PrimInt63.lesb(length pattern)index=true->
+ bracket_with invalid length parse pattern index=None.
+Proof. intros;unfold bracket_with,start,after_length;rewrite H,H0;reflexivity. Qed.
+Theorem inside_executor_returns_original_result:forall pattern index,
+ PrimInt63.ltsb index 0%uint63=false->PrimInt63.lesb(length pattern)index=false->
+ bracket_with invalid length parse pattern index=parse pattern index.
+Proof. intros;unfold bracket_with,start,after_length;rewrite H,H0;reflexivity. Qed.
+End Executor.

@@ -1,11 +1,11 @@
 module O=Ocaml_glob_api_reference
-module A=Glob_api_adapter
+module A=Glob_api
 let checked=ref 0
 let view value=match value with None->None|Some(pred,index)->Some(index,List.init 256(fun i->pred(Char.chr i)))
 let run ?at ?(fake=false) ?(size=0) original pattern index=
  O.events:=[];O.serial:=0;O.fault:=at;O.expected:=pattern;O.fake:=fake;O.size:=size;
  let result=try let value=if original then O.bracket pattern index
-  else A.bracket_with O.String.length O.Policy.bracket pattern index in
+  else A.bracket_with invalid_arg O.String.length O.Policy.bracket pattern index in
   Ok(view value,value==O.returned,(match value with Some pair->pair==O.preset|_->false))
  with error->Error(Printexc.to_string error)in result,List.rev !(O.events)
 let compare ?at ?fake ?size pattern index=
@@ -27,7 +27,7 @@ let ()=
  let huge=Bytes.to_string(Bytes.make(8*1024*1024)'x')in
  List.iter(fun original->List.iter(fun index->
   let before=Gc.allocated_bytes()in
-  let result=try ignore(if original then O.bracket huge index else A.bracket_with O.String.length O.Policy.bracket huge index);"ok"with Invalid_argument text->text in
+  let result=try ignore(if original then O.bracket huge index else A.bracket_with invalid_arg O.String.length O.Policy.bracket huge index);"ok"with Invalid_argument text->text in
   let allocated=Gc.allocated_bytes()-.before in
   if allocated>65536.||(index<0&&result<>"glob bracket index")then failwith "glob rejected index copied input or changed fault";
   Printf.printf "glob guard %s: 8 MiB input index%d, %.0f bytes allocated\n%!"(if original then "old"else "Source")index allocated

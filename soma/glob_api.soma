@@ -6,4 +6,13 @@ Inductive bound:=Beyond|Within(index:PrimInt63.int).
 Inductive guard:=Invalid(message:string)|Length(next:PrimInt63.int->bound).
 Definition after_length index length:=if PrimInt63.lesb length index then Beyond else Within index.
 Definition start index:=if PrimInt63.ltsb index 0%uint63 then Invalid "glob bracket index"else Length(after_length index).
-Definition main:=(start,after_length).
+(** Primitive failures and parsing remain typed callbacks; validation and
+    callback order, including skipping length on a negative index, are Soma. *)
+Definition bracket_with{P A}(invalid:string->option A)(length:P->PrimInt63.int)
+ (parse:P->PrimInt63.int->option A)(pattern:P)index:option A:=
+ match start index with
+ |Invalid message=>invalid message
+ |Length next=>match next(length pattern)with
+   |Beyond=>None|Within position=>parse pattern position end
+ end.
+Definition main:=(start,after_length,@bracket_with).
