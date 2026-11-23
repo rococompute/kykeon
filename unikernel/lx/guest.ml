@@ -56,32 +56,15 @@ let with_space sp f = Lwt.with_value space_key sp f
 let current_space () = Lwt.get space_key
 [@@@alert "+deprecated"]
 
-let xl sp a =
-  if a >= high_base || (a >= sp.cow_lo && a < sp.cow_hi) then sp.page a + (a land 0xfff)
-  else if a >= sp.lo && a < sp.hi then a + sp.delta
-  else a
-
-let tr a = match current_space () with Some sp -> xl sp a | None -> a
-
-(* the end of the translation run containing [a] *)
-let run_end sp a =
-  if a >= high_base || (a >= sp.cow_lo && a < sp.cow_hi) then (a lor 0xfff) + 1
-  else List.fold_left (fun acc b -> if b > a && b < acc then b else acc) high_base [ sp.lo; sp.hi; sp.cow_lo; sp.cow_hi ]
-
-(* apply [f phys off len] to the translated pieces of [a, a+len) *)
-let pieces a len f =
-  match current_space () with
-  | None -> f a 0 len
-  | Some sp ->
-      let stop = a + len in
-      let rec go s =
-        if s < stop then begin
-          let e = min stop (run_end sp s) in
-          f (xl sp s) (s - a) (e - s);
-          go e
-        end
-      in
-      go a
+module Policy=Guest_memory
+module Memory=Guest_memory_adapter
+let native:space Policy.intrinsics={Policy.current=current_space;native_lo=(fun sp->sp.lo);native_hi=(fun sp->sp.hi);
+ native_delta=(fun sp->sp.delta);native_cow_lo=(fun sp->sp.cow_lo);native_cow_hi=(fun sp->sp.cow_hi);native_page=(fun sp address->sp.page address)}
+let memory_ops={Memory.strlen=raw_strlen}
+let xl sp address=Policy.xl native sp address
+let tr address=Policy.tr native address
+let run_end sp address=Policy.run_end native sp address
+let pieces address length callback=Memory.pieces native memory_ops address length callback
 
 let peek a len =
   if len <= 0 then ""
@@ -96,16 +79,7 @@ let peek a len =
 let poke_sub a b o len = if len > 0 then pieces a len (fun x off l -> raw_poke_sub x b (o + off) l)
 let memset a v len = if len > 0 then pieces a len (fun x _ l -> raw_memset x v l)
 let memmove d s len = raw_memmove (tr d) (tr s) len
-let strlen a max =
-  match current_space () with
-  | None -> raw_strlen a max
-  | Some sp ->
-      let rec go a acc rem =
-        let chunk = min rem (run_end sp a - a) in
-        let n = raw_strlen (xl sp a) chunk in
-        if n < chunk || chunk >= rem then acc + n else go (a + chunk) (acc + chunk) (rem - chunk)
-      in
-      go a 0 max
+let strlen address maximum=Memory.strlen native memory_ops address maximum
 let get_u64 a = raw_get_u64 (tr a)
 let set_u64 a v = raw_set_u64 (tr a) v
 let get_u32 a = raw_get_u32 (tr a)

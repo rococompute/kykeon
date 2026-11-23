@@ -1,0 +1,54 @@
+(** Address translation and captured-space memory traversal. Native spaces,
+    storage, callbacks and raw memory operations are explicit boundaries. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub.
+Definition lt:=PrimInt63.ltsb. Definition le:=PrimInt63.lesb.
+Definition minimum a b:=if le a b then a else b.
+Definition high_base:=8589934592%uint63.
+Definition high_top:=1099511627776%uint63.
+Record intrinsics S:={
+ current:unit->option S;native_lo:S->PrimInt63.int;native_hi:S->PrimInt63.int;
+ native_delta:S->PrimInt63.int;native_cow_lo:S->PrimInt63.int;native_cow_hi:S->PrimInt63.int;
+ native_page:S->PrimInt63.int->PrimInt63.int
+}.
+Arguments current{S} _ _. Arguments native_lo{S} _ _. Arguments native_hi{S} _ _.
+Arguments native_delta{S} _ _. Arguments native_cow_lo{S} _ _. Arguments native_cow_hi{S} _ _.
+Arguments native_page{S} _ _ _.
+Definition paged {S} native(sp:S)address:=le high_base address||(le(native_cow_lo native sp)address&&lt address(native_cow_hi native sp)).
+Definition xl {S} native(sp:S)address:=if paged native sp address then add(native_page native sp address)(PrimInt63.land address 4095%uint63)
+ else if le(native_lo native sp)address&&lt address(native_hi native sp)then add address(native_delta native sp)else address.
+Definition tr {S} native address:=match @current S native tt with None=>address|Some sp=>xl native sp address end.
+Definition boundary address before candidate:=if lt address candidate&&lt candidate before then candidate else before.
+Definition run_end {S} native(sp:S)address:=if paged native sp address then add(PrimInt63.lor address 4095%uint63)one
+ else fold_left(boundary address)[native_lo native sp;native_hi native sp;native_cow_lo native sp;native_cow_hi native sp]high_base.
+Inductive result:=Memory_unit|Memory_word(value:PrimInt63.int).
+Inductive action S:=
+|Done(value:result)
+|Apply(callback:PrimInt63.int->PrimInt63.int->PrimInt63.int->unit)(physical offset count:PrimInt63.int)(next:unit->action S)
+|Pieces(space:S)(beginning stop position:PrimInt63.int)(callback:PrimInt63.int->PrimInt63.int->PrimInt63.int->unit)(next:unit->action S)
+|Raw_strlen(address maximum:PrimInt63.int)(next:PrimInt63.int->action S)
+|String_length(space:S)(address count remaining:PrimInt63.int)(next:PrimInt63.int->action S).
+Arguments Done{S}value. Arguments Apply{S}callback physical offset count next.
+Arguments Pieces{S}space beginning stop position callback next.
+Arguments Raw_strlen{S}address maximum next. Arguments String_length{S}space address count remaining next.
+Definition pieces {S} native beginning length callback next:action S:=match current native tt with
+|None=>Apply callback beginning zero length next
+|Some space=>Pieces space beginning(add beginning length)beginning callback next end.
+Definition strlen {S} native address maximum next:action S:=match current native tt with
+|None=>Raw_strlen address maximum next|Some space=>String_length space address zero maximum next end.
+Definition step {S} native (work:action S):action S:=match work with
+|Pieces space beginning stop position callback next=>if lt position stop then
+ let ending:=minimum stop(run_end native space position)in
+ let physical:=xl native space position in Apply callback physical(sub position beginning)(sub ending position)
+ (fun _=>Pieces space beginning stop ending callback next)
+ else next tt
+|String_length space address count remaining next=>
+ let chunk:=minimum remaining(sub(run_end native space address)address)in
+ Raw_strlen(xl native space address)chunk(fun found=>
+ if lt found chunk||le remaining chunk then next(add count found)
+ else String_length space(add address chunk)(add count chunk)(sub remaining chunk)next)
+|_=>work end.
+Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top).
