@@ -63,3 +63,36 @@ let export effects name arguments=run_scoped effects(P.export_start effects.nati
 let set effects arguments=run_scoped effects(P.set_start effects.native arguments)
 let printenv effects arguments=run_scoped effects(P.printenv_start effects.native arguments)
 let environment effects arguments=run_environment effects(P.environment_start arguments)
+
+
+type 'node path_effects={path_native:P.intrinsics;path_canonical:P.canonical;
+ path_environment:unit->(string*string)list;cwd:unit->string;lookup:string->string->'node option}
+let path_lookup effects name=
+ let {path_native;path_canonical;path_environment;cwd;lookup}=effects in
+ let rec run=function
+ |P.Path_environment next->run(next(path_environment()))
+ |P.Path_cwd next->run(next(cwd()))
+ |P.Path_lookup(cwd,path,next)->run(next(lookup cwd path))
+ |P.Path_done result->result
+ |action->run(P.path_step path_canonical action)
+ in run(P.path_start path_native path_canonical name)
+type 'node source_effects={paths:'node path_effects;read:string->(string,string)result Lwt.t;
+ positions:unit->string list;put_positions:string list->unit;script:string->int Lwt.t;
+ returned:exn->int option;report:string->unit Lwt.t}
+let source effects name arguments=
+ let {paths;read;positions;put_positions;script;returned;report}=effects in
+ let canonical=paths.path_canonical in
+ let output problem=let(text,status)=P.source_report canonical problem in Lwt.map(fun()->status)(report text)in
+ let cleanup=function P.Source_cleanup_done->Lwt.return_unit
+ |P.Source_cleanup_positions saved->put_positions saved;Lwt.return_unit in
+ let catch error=match P.source_catch(returned error)error with
+ |P.Source_return status->Lwt.return status|P.Source_rethrow error->Lwt.fail error in
+ let rec run=function
+ |P.Source_path(name,next)->run(next(path_lookup paths name))
+ |P.Source_local(path,next)->run(next(paths.lookup(paths.cwd())path))
+ |P.Source_read(path,next)->Lwt.bind(read path)(fun result->run(next(match result with Ok text->P.Source_text text|Error error->P.Source_error error)))
+ |P.Source_positions next->run(next(positions()))
+ |P.Source_put_positions(values,next)->put_positions values;run(next())
+ |P.Source_finally(text,arguments,saved)->Lwt.finalize(fun()->Lwt.catch(fun()->script text)catch)(fun()->cleanup(P.source_cleanup arguments saved))
+ |P.Source_report problem->output problem
+ in run(P.source_start paths.path_native paths.path_canonical name arguments)

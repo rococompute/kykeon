@@ -29,3 +29,26 @@ Proof. reflexivity. Qed.
 Theorem terminal_environment_display_is_data_only : forall canonical arguments saved environment,
  environment_ready canonical arguments [] saved environment=Scope_environment_display arguments environment.
 Proof. reflexivity. Qed.
+Theorem empty_path_scan_fails : forall N canonical name,@path_step N canonical(Path_scan name[])=Path_done None.
+Proof. reflexivity. Qed.
+Theorem completed_path_stable : forall N canonical result,@path_step N canonical(Path_done result)=Path_done result.
+Proof. reflexivity. Qed.
+Theorem empty_source_arguments_report_missing : forall N native canonical name,
+ @source_start N native canonical name[]=Source_report(Source_missing name).
+Proof. reflexivity. Qed.
+Theorem sourcing_without_position_arguments_skips_restore : forall saved,source_cleanup [] saved=Source_cleanup_done.
+Proof. reflexivity. Qed.
+Theorem sourcing_with_position_arguments_restores_snapshot : forall first rest saved,
+ source_cleanup(first::rest)saved=Source_cleanup_positions saved.
+Proof. reflexivity. Qed.
+Theorem source_return_is_caught : forall E status(error:E),source_catch(Some status)error=Source_return status.
+Proof. reflexivity. Qed.
+Theorem source_other_errors_keep_identity : forall E(error:E),source_catch None error=Source_rethrow error.
+Proof. reflexivity. Qed.
+
+Theorem missing_source_report_keeps_status_two : forall canonical name,
+ source_report canonical(Source_missing name)=(name++source_missing_suffix canonical,2%uint63).
+Proof. reflexivity. Qed.
+Theorem source_read_report_keeps_status_one : forall canonical name filename error,
+ source_report canonical(Source_read_error name filename error)=(name++": "++filename++": "++error++line_end canonical,1%uint63).
+Proof. reflexivity. Qed.

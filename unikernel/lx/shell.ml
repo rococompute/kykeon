@@ -273,10 +273,10 @@ let backslash_quote = Words.backslash_quote
 let scope_canonical : Shell_scope.canonical = {
   local_name="local";local_error="sh: local: can only be used in a function\n";
   path_key="PATH";home_key="HOME";oldpwd_key="OLDPWD";pwd_key="PWD";
-  default_path="/usr/bin:/bin";root_path="/";line_end="\n";zero_end="\000";zero_flag="-0";
+  default_path="/usr/bin:/bin";root_path="/";dot_path=".";source_missing_suffix=": filename argument required\n";line_end="\n";zero_end="\000";zero_flag="-0";
 }
 let scope_native : Shell_scope.intrinsics = {
-  native_byte=String.get;native_assign=is_assign;
+  native_byte=String.get;native_contains=String.contains;native_split=String.split_on_char;native_assign=is_assign;
   native_assignment=(fun text->match assign_parts text with None->None|Some(key,append,value)->
     Some{Shell_scope.assignment_name=key;assignment_append=append;assignment_value=value});
   native_quote=shell_quote;native_unlines=unlines;native_sort=List.sort compare;
@@ -287,6 +287,17 @@ let scope_environment_effects io out run_command : Shell_scope_adapter.environme
   assign=(assign_builtin io);set_arguments=(fun args->io.state<-State.set_arguments io.state args);
   put_environment=(fun values->io.state<-State.with_env io.state values);
   stdout=(fun text->out.o text);stderr=(fun text->out.e text);command=run_command;
+}
+
+let scope_path_effects io : Vfs.node Shell_scope_adapter.path_effects = {
+  path_native=scope_native;path_canonical=scope_canonical;
+  path_environment=(fun()->io.state.State.state_env);cwd=(fun()->io.state.State.state_cwd);
+  lookup=(fun cwd path->Vfs.lookup ~cwd path);
+}
+let scope_source_effects io out run_source : Vfs.node Shell_scope_adapter.source_effects = {
+  paths=scope_path_effects io;read=(read_path io);positions=(fun()->io.state.State.state_pos);
+  put_positions=(fun values->io.state<-State.with_pos io.state values);script=run_source;
+  returned=(function Return status->Some status|_->None);report=(fun text->out.e text);
 }
 
 (* printf FORMAT ARGS: the format is reused while arguments remain *)
@@ -445,9 +456,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = { Cmd.cwd = io.state.State.state_cwd; env = io.state.State.state_env; out = out.o; err = out.e; stdin; piped = io.piped;
                  run = (fun argv ~stdin ~out:o -> command io argv ~stdin { o; e = out.e }) } in
-  let path_lookup n =
-    let path = try List.assoc "PATH" io.state.State.state_env with Not_found -> "/usr/bin:/bin" in
-    List.find_map (fun d -> let p = (if d = "" then "." else d) ^ "/" ^ n in if Vfs.lookup ~cwd:io.state.State.state_cwd p <> None then Some p else None) (String.split_on_char ':' path)
+  let path_lookup name = Shell_scope_adapter.path_lookup (scope_path_effects io) name
   in
   match argv with
   | [] -> Lwt.return 0
@@ -463,17 +472,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       (* the agent's side of its Pantheon node (lx/pinbox.ml) *)
       | Command.Builtin_pantheon_inbox -> Pinbox.run (ctx ()) args
       | Command.Builtin_eval -> run_script io (String.concat " " args) ~stdin out
-      | Command.Builtin_source -> (
-          match args with
-          | f :: rest -> (
-              let f = if String.contains f '/' then f else match path_lookup f with Some p when Vfs.lookup ~cwd:io.state.State.state_cwd f = None -> p | _ -> f in
-              read_path io f >>= function
-              | Ok s ->
-                  let saved = io.state.State.state_pos in
-                  if rest <> [] then (io.state <- State.with_pos io.state (rest));
-                  Lwt.finalize (fun () -> Lwt.catch (fun () -> run_script io s ~stdin out) (function Return rc -> Lwt.return rc | e -> Lwt.fail e)) (fun () -> if rest <> [] then (io.state <- State.with_pos io.state (saved)); Lwt.return_unit)
-              | Error e -> fail (name ^ ": " ^ f ^ ": " ^ e ^ "\n"))
-          | [] -> fail ~rc:2 (name ^ ": filename argument required\n"))
+      | Command.Builtin_source ->
+          Shell_scope_adapter.source (scope_source_effects io out (fun text->run_script io text ~stdin out)) name args
       | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
       | Command.Builtin_export ->
           Shell_scope_adapter.export (scope_environment_effects io out (fun args->command io args ~stdin out)) name args

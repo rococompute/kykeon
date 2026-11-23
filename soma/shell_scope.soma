@@ -17,11 +17,12 @@ Definition remove_first key values:=remove_first_go key[]values.
 Definition without_keys keys values:=reverse(fold_left(fun before entry=>if mem_string(fst entry)keys then before else entry::before)values[]).
 Record canonical:=Canonical{
  local_name:string;local_error:string;path_key:string;home_key:string;oldpwd_key:string;pwd_key:string;
- default_path:string;root_path:string;line_end:string;zero_end:string;zero_flag:string
+ default_path:string;root_path:string;dot_path:string;source_missing_suffix:string;line_end:string;zero_end:string;zero_flag:string
 }.
 Record assignment:=Assignment{assignment_name:string;assignment_append:bool;assignment_value:string}.
 Record intrinsics:=Intrinsics{
  native_byte:string->PrimInt63.int->ascii;
+ native_contains:string->ascii->bool;native_split:ascii->string->list string;
  native_assign:string->bool;
  native_assignment:string->option assignment;
  native_quote:string->string;
@@ -99,4 +100,56 @@ Definition step native canonical current:=match current with
  |_=>current end.
 Inductive cleanup:=Scope_cleanup_environment(saved:list(string*string)).
 Definition environment_cleanup saved:=Scope_cleanup_environment saved.
-Definition main:=(export_start,set_start,printenv_start,print_entry,environment_start,step,environment_cleanup,remove_first,without_keys,environment_text).
+(** The shared synchronous PATH search reads cwd separately for each lookup. *)
+Inductive path_action N:=Path_environment(next:list(string*string)->path_action N)
+ |Path_cwd(next:string->path_action N)
+ |Path_lookup(cwd candidate:string)(next:option N->path_action N)
+ |Path_scan(name:string)(directories:list string)
+ |Path_done(result:option string).
+Arguments Path_environment {N} _. Arguments Path_cwd {N} _.
+Arguments Path_lookup {N} _ _ _. Arguments Path_scan {N} _ _. Arguments Path_done {N} _.
+Definition path_start {N} native canonical name:path_action N:=Path_environment(fun environment=>
+ let value:=match assoc(path_key canonical)environment with Some value=>value|None=>default_path canonical end in
+ Path_scan name(native_split native ":"%char value)).
+Definition path_step {N} canonical(current:path_action N):path_action N:=match current with
+ |Path_scan name directories=>match directories with
+  |[]=>Path_done None
+  |directory::rest=>let candidate:=(if String.eqb directory ""then dot_path canonical else directory)++"/"++name in
+   Path_cwd(fun cwd=>Path_lookup cwd candidate(fun found=>match found with
+    |Some _=>Path_done(Some candidate)|None=>Path_scan name rest end))end
+ |_=>current end.
+Inductive source_read:=Source_text(text:string)|Source_error(message:string).
+Inductive source_report_plan:=Source_missing(name:string)|Source_read_error(name filename error:string).
+Definition source_report canonical plan:=match plan with
+ |Source_missing name=>(name++source_missing_suffix canonical,2%uint63)
+ |Source_read_error name filename error=>(name++": "++filename++": "++error++line_end canonical,1%uint63)end.
+Inductive source_action N:=Source_path(name:string)(next:option string->source_action N)
+ |Source_local(path:string)(next:option N->source_action N)
+ |Source_read(path:string)(next:source_read->source_action N)
+ |Source_positions(next:list string->source_action N)
+ |Source_put_positions(values:list string)(next:unit->source_action N)
+ |Source_finally(text:string)(arguments saved:list string)
+ |Source_report(plan:source_report_plan).
+Arguments Source_path {N} _ _. Arguments Source_local {N} _ _. Arguments Source_read {N} _ _.
+Arguments Source_positions {N} _. Arguments Source_put_positions {N} _ _.
+Arguments Source_finally {N} _ _ _. Arguments Source_report {N} _.
+Definition source_after_read {N} (canonical:canonical) name filename arguments result:source_action N:=match result with
+ |Source_error error=>Source_report(Source_read_error name filename error)
+ |Source_text text=>Source_positions(fun saved=>match arguments with
+  |[]=>Source_finally text arguments saved
+  |_=>Source_put_positions arguments(fun _=>Source_finally text arguments saved)end)end.
+Definition source_start {N} native canonical name arguments:source_action N:=match arguments with
+ |[]=>Source_report(Source_missing name)
+ |filename::rest=>if native_contains native filename "/"%char then Source_read filename(source_after_read canonical name filename rest)
+ else Source_path filename(fun candidate=>match candidate with
+  |None=>Source_read filename(source_after_read canonical name filename rest)
+  |Some candidate=>Source_local filename(fun local=>let chosen:=match local with None=>candidate|Some _=>filename end in
+    Source_read chosen(source_after_read canonical name chosen rest))end)end.
+Inductive position_cleanup:=Source_cleanup_done|Source_cleanup_positions(saved:list string).
+Definition source_cleanup (arguments saved:list string):=match arguments with []=>Source_cleanup_done|_=>Source_cleanup_positions saved end.
+Inductive source_exception E:=Source_return(status:PrimInt63.int)|Source_rethrow(error:E).
+Arguments Source_return {E} _. Arguments Source_rethrow {E} _.
+Definition source_catch {E}(status:option PrimInt63.int)(error:E):source_exception E:=match status with
+ |Some status=>Source_return status|None=>Source_rethrow error end.
+Definition main:=(export_start,set_start,printenv_start,print_entry,environment_start,step,environment_cleanup,remove_first,without_keys,environment_text,
+ @path_start,@path_step,@source_start,source_cleanup,@source_catch,source_report).

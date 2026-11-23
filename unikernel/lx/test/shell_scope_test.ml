@@ -25,9 +25,25 @@ let normalize=function
  |O.Continue status|N.Continue status->"Continue:"^string_of_int status
  |T.Fault name->"fault:"^name|error->Printexc.to_string error
 let initial_environment=["A","one";"A","two";"EMPTY","";"Z","last"]
-let run ?at ?(mode=0)?(mutation=0)?(locals=false)original arguments=
+let seed_sources()=
+ List.iter(fun(path,text)->Vfs.write_file path text)[
+ "/scripts/plain","export FROM_SOURCE=1; return 7\n";
+ "/scripts/positions","set -- body; export OTHER=body; return 9\n";
+ "/scripts/body","probe argument\n";
+ "/scripts/exit","exit 6\n";
+ "/scripts/break","break 2\n";
+ "/scripts/nested","source /scripts/positions inner; return 8\n";
+ "/override","return 2\n";"/scripts/override","return 3\n";
+ "/usr/bin/default","return 4\n";
+ "/two/scripts/live","return 5\n";
+ "/one/relative","return 6\n"];
+ ignore(Vfs.mkdir_p "/scripts/directory");ignore(Vfs.mkdir_p "/late")
+let run ?at ?(mode=0)?(mutation=0)?(locals=false)?(sources=false)?path ?env original arguments=
  T.reset ?at();modes:=mode;Queue.clear pending;
  Hashtbl.clear(Vfs.entries Vfs.root);
+ if sources then seed_sources();
+ let environment=Option.value ~default:(if sources then ("PATH",Option.value~default:"/scripts:/bin"path)::initial_environment else initial_environment)env in
+ T.read_hook:=(fun native node->response "file read"[](fun()->match Lwt.state(native node)with Lwt.Return text->text|Lwt.Fail error->raise error|Lwt.Sleep->failwith"source fixture unexpectedly uses external I/O"));
  let original_arguments=arguments in
  let expected_tail=let rec find=function []->None|("probe"::_ as tail)->Some tail|_::rest->find rest in find arguments in
  let async_errors=ref[]in let old_hook= !Lwt.async_exception_hook in Lwt.async_exception_hook:=(fun error->async_errors:=normalize error::!async_errors);
@@ -37,7 +53,9 @@ let run ?at ?(mode=0)?(mutation=0)?(locals=false)original arguments=
   T.record "body argument identity"[string_of_bool(Option.fold~none:true~some:(fun expected->expected==arguments)expected_tail)];
   response "body"(cwd::arguments)(fun()->Option.iter(fun mutate->mutate())!world;Some(7,"BODY\n","ERR\n"))in
  let snap,invoke,mutate=if original then
-  let io=O.make_io ~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action()in
+  let io=O.make_io ~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:environment ~action()in
+  if sources then io.state<-S.with_pos io.state["initial";"positions"];
+  if mutation=5 then io.state<-S.with_cwd io.state"/one";
   if locals then io.state<-S.with_locals io.state[["A",Some"saved"]];
   let saved=io.state.S.state_env in
   let snapshot()=let s=io.state in s.S.state_env,s.state_cwd,s.state_pos,s.state_locals,s.state_status,(s.state_errexit,s.state_nounset,s.state_xtrace,s.state_pipefail,s.state_cond),s.state_env==saved in
@@ -45,11 +63,15 @@ let run ?at ?(mode=0)?(mutation=0)?(locals=false)original arguments=
    |1,"is assignment"->io.state<-S.with_env io.state["M","before-read"]
    |2,"assignment parts"->io.state<-S.with_cwd(S.with_env io.state["M","during-parse"])"/parse"
    |3,"stdout"->io.state<-S.with_env io.state["A","changed";"B","second"]
+   |4,"file read complete"->io.state<-S.with_cwd(S.with_pos io.state["late-read"] )"/late"
+   |5,"lookup"->(match !T.events with (_,[_;_;"missing/live"],_)::_->io.state<-S.with_cwd io.state"/two"|_->())
    |_->()in
   world:=Some(fun()->let s=io.state in T.record "body environment"(T.env s.S.state_env);io.state<-S.with_pos(S.with_cwd(S.with_env s["M","body"])"/body")["body-pos"]);
   snapshot,(fun()->O.command io arguments ~stdin:(fun()->Lwt.return""){O.o=output"stdout";e=output"stderr"}),mutate
  else
-  let io=N.make_io ~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action()in
+  let io=N.make_io ~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:environment ~action()in
+  if sources then io.state<-S.with_pos io.state["initial";"positions"];
+  if mutation=5 then io.state<-S.with_cwd io.state"/one";
   if locals then io.state<-S.with_locals io.state[["A",Some"saved"]];
   let saved=io.state.S.state_env in
   let snapshot()=let s=io.state in s.S.state_env,s.state_cwd,s.state_pos,s.state_locals,s.state_status,(s.state_errexit,s.state_nounset,s.state_xtrace,s.state_pipefail,s.state_cond),s.state_env==saved in
@@ -57,6 +79,8 @@ let run ?at ?(mode=0)?(mutation=0)?(locals=false)original arguments=
    |1,"is assignment"->io.state<-S.with_env io.state["M","before-read"]
    |2,"assignment parts"->io.state<-S.with_cwd(S.with_env io.state["M","during-parse"])"/parse"
    |3,"stdout"->io.state<-S.with_env io.state["A","changed";"B","second"]
+   |4,"file read complete"->io.state<-S.with_cwd(S.with_pos io.state["late-read"] )"/late"
+   |5,"lookup"->(match !T.events with (_,[_;_;"missing/live"],_)::_->io.state<-S.with_cwd io.state"/two"|_->())
    |_->()in
   world:=Some(fun()->let s=io.state in T.record "body environment"(T.env s.S.state_env);io.state<-S.with_pos(S.with_cwd(S.with_env s["M","body"])"/body")["body-pos"]);
   snapshot,(fun()->N.command io arguments ~stdin:(fun()->Lwt.return""){N.o=output"stdout";e=output"stderr"}),mutate in
@@ -68,15 +92,15 @@ let run ?at ?(mode=0)?(mutation=0)?(locals=false)original arguments=
   (try Lwt.with_value T.context(Some 999)resolve with error->async_errors:=normalize error::!async_errors);states:=snapshot()::!states done;
  (match result with `Promise promise when Lwt.is_sleeping promise->Lwt.with_value T.context(Some 555)(fun()->Lwt.cancel promise);states:=snapshot()::!states|_->());
  T.hook:=(fun _->());Lwt.async_exception_hook:=old_hook;ignore(Sys.opaque_identity original_arguments);List.rev !states,List.rev !async_errors
-let check ?at ?mode ?mutation ?locals arguments=
- let before=run ?at ?mode ?mutation ?locals true arguments in let after=run ?at ?mode ?mutation ?locals false arguments in incr checks;
+let check ?at ?mode ?mutation ?locals ?sources ?path ?env arguments=
+ let before=run ?at ?mode ?mutation ?locals ?sources ?path ?env true arguments in let after=run ?at ?mode ?mutation ?locals ?sources ?path ?env false arguments in incr checks;
  if before<>after then begin Printf.eprintf "scope mismatch #%d args=%s fault=%s\n" !checks(String.concat"|"arguments)(match at with None->"none"|Some n->string_of_int n);
  let dump(states,errors)=List.iter(fun(result,(env,cwd,pos,_,_,_,same),events)->Printf.eprintf"%s cwd=%s env=%s pos=%s same=%b\n"(match result with`Thrown e->"throw:"^e|`Return n->"return:"^string_of_int n|`Fail e->"fail:"^e|`Sleep->"sleep")cwd(String.concat";"(T.env env))(String.concat","pos)same;
   List.iter(fun(name,args,scope)->Printf.eprintf"%s [%s] @%s\n"name(String.concat";"args)(Option.fold~none:"none"~some:string_of_int scope))events)states;List.iter(Printf.eprintf"async %s\n")errors in dump before;dump after;failwith"scope result/state/effect/phase changed"end
-let inspect ?mutation ?locals arguments=
- for mode=0 to 5 do check ~mode ?mutation ?locals arguments done;
- let states,_=run true arguments in let _,_,events=List.hd(List.rev states)in
- for at=0 to List.length events do check ~at ?mutation ?locals arguments;check ~at ~mode:3 ?mutation ?locals arguments done
+let inspect ?mutation ?locals ?sources ?path ?env arguments=
+ for mode=0 to 5 do check ~mode ?mutation ?locals ?sources ?path ?env arguments done;
+ let states,_=run ?mutation ?locals ?sources ?path ?env true arguments in let _,_,events=List.hd(List.rev states)in
+ for at=0 to List.length events do check ~at ?mutation ?locals ?sources ?path ?env arguments;check ~at ~mode:3 ?mutation ?locals ?sources ?path ?env arguments done
 let weak value=let handle=Weak.create 1 in Weak.set handle 0(Some value);fun()->Weak.check handle 0
 let[@inline never] prepare_lifetime original scenario=
  T.reset();Hashtbl.clear(Vfs.entries Vfs.root);
@@ -227,6 +251,84 @@ let allocation_check()=
  let fresh=measure false["export"]["LARGE",huge]false in
  if fresh>old*.1.25+.65536. then failwith"export formatting large-value allocation regression";
  Printf.printf "PASS: ignored 1MiB environment stays unformatted; required export allocation stays within native-sized bounds.\n"
+let source_alias_check()=
+ let run original=
+  T.reset();Hashtbl.clear(Vfs.entries Vfs.root);Vfs.write_file "/x/alias" "return 11\n";
+  let names=if original then O.shell_builtins else N.shell_builtins in
+  let dot=List.find((=)".")names in let saved=dot.[0]in
+  Fun.protect ~finally:(fun()->Bytes.set(Bytes.unsafe_of_string dot)0 saved)(fun()->
+   Bytes.set(Bytes.unsafe_of_string dot)0 'x';
+   let output _=Lwt.return_unit in
+   if original then let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["PATH",""]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+    Lwt_main.run(O.command io["source";"alias"]~stdin:(fun()->Lwt.return ""){O.o=output;e=output})
+   else let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["PATH",""]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+    Lwt_main.run(N.command io["source";"alias"]~stdin:(fun()->Lwt.return ""){N.o=output;e=output}))in
+ let old=run true and fresh=run false in
+ if old<>11||fresh<>old then failwith"empty PATH segment lost the public dot-name string alias";
+ Printf.printf"PASS: empty PATH component retains the raw public dot-name alias.\n"
+let[@inline never] prepare_source_lifetime original stage positions=
+ T.reset();Hashtbl.clear(Vfs.entries Vfs.root);Vfs.write_file "/scripts/life" "placeholder";
+ let marker=Bytes.create 2048 in let wi=weak marker in
+ let filename=Bytes.to_string(Bytes.of_string "/scripts/life")in let wf=weak filename in
+ let text=Bytes.to_string(Bytes.of_string "probe\n")in let wt=weak text in
+ let wio=ref(fun()->false)and wo=ref(fun()->false)in
+ let stdin()=ignore(Sys.opaque_identity marker);Lwt.return ""in
+ let stdout _=if stage=3 then fst(Lwt.task())else Lwt.return_unit in
+ let stderr _=if stage=2 then fst(Lwt.task())else Lwt.return_unit in
+ let action ~cwd:_ _ ~stdin:_=if stage=1 then fst(Lwt.task())else Lwt.return(Some(0,"OUT","ERR"))in
+ T.read_hook:=(if stage=0 then(fun _ _->fst(Lwt.task()))else(fun _ _->Lwt.return text));
+ let arguments=["source";filename]@(if positions then["ARG"]else[])in
+ let promise=if original then
+  let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action()in
+  let output={O.o=stdout;e=stderr}in wio:=weak io;wo:=weak output;O.command io arguments ~stdin output
+ else
+  let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action()in
+  let output={N.o=stdout;e=stderr}in wio:=weak io;wo:=weak output;N.command io arguments ~stdin output in
+ T.events:=[];T.read_hook:=(fun native node->native node);Hashtbl.clear(Vfs.entries Vfs.root);
+ wi,!wio,!wo,wf,wt,promise
+let source_lifetime_check()=
+ List.iter(fun positions->for stage=0 to 3 do
+  let oi,os,oo,ofn,ot,op=prepare_source_lifetime true stage positions
+  and ni,ns,no,nfn,nt,np=prepare_source_lifetime false stage positions in
+  Gc.full_major();Gc.full_major();
+  let old=oi(),os(),oo(),ofn(),ot()and fresh=ni(),ns(),no(),nfn(),nt()in
+  let expected=if stage=0 then true,true,true,true,false else true,true,true,false,false in
+  if old<>expected then begin
+   let a,b,c,d,e=old in Printf.eprintf"raw source stage%d=%b/%b/%b/%b/%b\n"stage a b c d e;
+   failwith"raw source lifetime probe lost sensitivity"end;
+  if old<>fresh then begin
+   let show(a,b,c,d,e)=Printf.sprintf"%b/%b/%b/%b/%b"a b c d e in
+   Printf.eprintf"source lifetime stage%d args=%b old=%s new=%s\n"stage positions(show old)(show fresh);
+   failwith"source read/body/output retains different providers or borrowed words"end;
+  if not(os())then failwith"raw source finalizer IO lifetime probe lost sensitivity";
+  Lwt.cancel op;Lwt.cancel np;Gc.full_major();Gc.full_major();
+  if oi()||os()||oo()||ofn()||ot()||ni()||ns()||no()||nfn()||nt()then failwith"source retains providers/words after cancellation";
+  ignore(Sys.opaque_identity op);ignore(Sys.opaque_identity np)
+ done)[false;true];
+ Printf.printf"PASS: 8 source read/body/output Weak stages preserve IO/provider/word/text lifetimes and cancellation.\n"
+let source_position_identity_check()=
+ let run original late=
+  T.reset();modes:=0;Hashtbl.clear(Vfs.entries Vfs.root);Vfs.write_file "/body" "probe\n";
+  let saved=List.init 3(fun n->string_of_int n)and arguments=List.init 20000(fun n->string_of_int n)in
+  let late_saved=List.init 2(fun n->"late"^string_of_int n)in
+  let inspect=ref(fun()->false)in
+  let action ~cwd:_ _ ~stdin:_=if not(!inspect())then failwith"source copied or replaced the borrowed positional tail";Lwt.return(Some(0,"",""))in
+  let output _=Lwt.return_unit in
+  let result=if original then
+   let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action()in
+   io.state<-S.with_pos io.state saved;inspect:=(fun()->io.state.S.state_pos==arguments);
+   T.hook:=(fun name->if late&&name="resolve"then io.state<-S.with_pos io.state late_saved);
+   let status=Lwt_main.run(O.command io("source"::"/body"::arguments)~stdin:(fun()->Lwt.return ""){O.o=output;e=output})in
+   status,io.state.S.state_pos==(if late then late_saved else saved)
+  else
+   let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action()in
+   io.state<-S.with_pos io.state saved;inspect:=(fun()->io.state.S.state_pos==arguments);
+   T.hook:=(fun name->if late&&name="resolve"then io.state<-S.with_pos io.state late_saved);
+   let status=Lwt_main.run(N.command io("source"::"/body"::arguments)~stdin:(fun()->Lwt.return ""){N.o=output;e=output})in
+   status,io.state.S.state_pos==(if late then late_saved else saved)in
+  T.hook:=(fun _->());result in
+ List.iter(fun late->if run true late<>(0,true)||run false late<>(0,true)then failwith"source cleanup failed to restore the exact live saved positional list")[false;true];
+ Printf.printf"PASS: source borrows 20k positional arguments and restores the exact late-read snapshot.\n"
 let ()=
  canonical_alias_check();lifetime_check();print_lifetime_check();callback_lifetime_check();environment_allocation_lifetime_check();allocation_check();
  List.iter inspect[
@@ -244,4 +346,25 @@ let ()=
  let words=["-i";"-";"--ignore-environment";"-u";"--unset";"-0";"--";"A=1";"A+=two";"X=3";"probe";"arg";"";"A";"B"]in
  for _=1 to 300 do let args=List.init(Random.State.int rng 9)(fun _->List.nth words(Random.State.int rng(List.length words)))in
  check ~mode:(Random.State.int rng 5)("env"::args)done;
+ source_alias_check();source_lifetime_check();source_position_identity_check();
+ List.iter(inspect ~sources:true)[
+ ["source"];["."];["source";"/scripts/plain"];[".";"/scripts/plain"];
+ ["source";"plain"];["source";"override"];["source";"missing"];
+ ["source";"scripts/plain"];["source";"/scripts/directory"];
+ ["source";"positions";"a";"b"];["source";"body";"arg"];
+ ["source";"exit";"arg"];["source";"break";"arg"];
+ ["source";"nested";"outer"]];
+ inspect ~sources:true ~mutation:4["source";"positions";"arg"];
+ inspect ~sources:true ~mutation:4["source";"positions"];
+ inspect ~sources:true ~env:initial_environment["source";"default"];
+ inspect ~sources:true ~path:"/missing:/scripts"["source";"plain"];
+ inspect ~sources:true ~path:""["source";"override"];
+ inspect ~sources:true ~path:"/missing"["source";"plain"];
+ inspect ~sources:true ~path:"missing:scripts" ~mutation:5["source";"live"];
+ let filenames=["plain";"positions";"body";"exit";"break";"nested";"override";"missing";"/scripts/directory";"/scripts/plain"]in
+ for _=1 to 200 do
+  let filename=List.nth filenames(Random.State.int rng(List.length filenames))in
+  let rest=List.init(Random.State.int rng 5)(fun _->List.nth words(Random.State.int rng(List.length words)))in
+  check ~sources:true ~mode:(Random.State.int rng 6)("source"::filename::rest)
+ done;
  Printf.printf "PASS: %d raw-native/actual-production environment state/effect/identity/fault/scope comparisons match.\n" !checks
