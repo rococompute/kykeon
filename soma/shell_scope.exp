@@ -74,3 +74,12 @@ Theorem single_variable_uses_borrowed_components : forall native key value,
  native_sort native[(key,value)]=[(key,value)]->
  variables native[(key,value)]=native_unlines native[key++"="++native_quote native value].
 Proof. intros;unfold variables;rewrite H0;cbn[map_tail reverse fold_left];repeat rewrite H;reflexivity. Qed.
+
+Theorem cd_minus_uses_oldpwd_lookup_role : forall N canonical,
+ @cd_start N canonical ["-"]=Cd_environment(fun environment=>match assoc(oldpwd_lookup canonical)environment with
+ |Some target=>cd_target true target|None=>Cd_cwd(fun cwd=>cd_target true cwd)end).
+Proof. reflexivity. Qed.
+Theorem cd_entry_uses_oldpwd_store_role : forall N canonical back path,
+ @cd_enter N canonical back path=Cd_cwd(fun old=>Cd_set_variable(oldpwd_store canonical)old(fun _=>
+ Cd_put_cwd path(fun _=>Cd_set_variable(pwd_key canonical)path(fun _=>if back then Cd_report(Cd_back path)else Cd_done 0%uint63)))).
+Proof. reflexivity. Qed.

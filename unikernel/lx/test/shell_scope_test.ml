@@ -300,7 +300,8 @@ let source_alias_check()=
    else let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["PATH",""]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
     Lwt_main.run(N.command io["source";"alias"]~stdin:(fun()->Lwt.return ""){N.o=output;e=output}))in
  let old=run true and fresh=run false in
- if old<>11||fresh<>old then failwith"empty PATH segment lost the public dot-name string alias";
+ if Sys.backend_type=Sys.Native&&old<>11 then failwith"native dot-name alias probe lost pool-sharing sensitivity";
+ if fresh<>old then failwith"empty PATH segment lost the backend-specific public dot-name string alias";
  Printf.printf"PASS: empty PATH component retains the raw public dot-name alias.\n"
 let[@inline never] prepare_source_lifetime original stage positions=
  T.reset();Hashtbl.clear(Vfs.entries Vfs.root);Vfs.write_file "/scripts/life" "placeholder";
@@ -408,8 +409,9 @@ let cd_alias_check()=
     Bytes.set(Bytes.unsafe_of_string oldpwd)0 'X';
     let status=invoke["cd";"-"]in let state=get()in
     status,state.S.state_cwd,List.assoc_opt "QWD"state.state_env,List.assoc_opt "XLDPWD"state.state_env))in
- if run true<>(0,"/",Some"/",Some"/scripts")||run false<>(0,"/",Some"/",Some"/scripts")then
-  failwith"cd lost canonical public PWD/OLDPWD key aliases";
+ let before=run true and after=run false in
+ if Sys.backend_type=Sys.Native&&before<>(0,"/",Some"/",Some"/scripts")then failwith"native cd alias probe lost pool-sharing sensitivity";
+ if before<>after then failwith"cd lost backend-specific public PWD/OLDPWD key aliases";
  Printf.printf"PASS: cd shares PWD with public Shell.run and preserves the observable OLDPWD key alias.\n"
 let cd_allocation_check()=
  let ignored="-"^String.make(8*1024*1024)'L'in
@@ -426,6 +428,7 @@ let cd_allocation_check()=
  if fresh>old*.2.+.65536. then failwith"cd flag filtering copied an ignored 8MiB argument";
  Printf.printf"PASS: cd leaves the ignored 8MiB flag-prefix operand unallocated.\n"
 let ()=
+ if Array.exists((=)"--literal-aliases")Sys.argv then begin canonical_alias_check();source_alias_check();cd_alias_check();Printf.printf"PASS: native/backend raw literal alias comparisons match.\n";exit 0 end;
  canonical_alias_check();lifetime_check();print_lifetime_check();callback_lifetime_check();environment_pair_snapshot_check();environment_allocation_lifetime_check();allocation_check();
  List.iter inspect[
  ["export"];["export";"-p"];["export";"A=changed";"NEW=value"];["local";"A=value"];

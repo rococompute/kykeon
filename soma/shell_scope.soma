@@ -16,7 +16,7 @@ Fixpoint remove_first_go key before(values:list(string*string)):=match values wi
 Definition remove_first key values:=remove_first_go key[]values.
 Definition without_keys keys values:=reverse(fold_left(fun before entry=>if mem_string(fst entry)keys then before else entry::before)values[]).
 Record canonical:=Canonical{
- local_name:string;local_error:string;path_key:string;home_key:string;oldpwd_key:string;pwd_key:string;
+ local_name:string;local_error:string;path_key:string;home_key:string;oldpwd_lookup:string;oldpwd_store:string;pwd_key:string;
  default_path:string;root_path:string;dot_path:string;source_missing_suffix:string;line_end:string;zero_end:string;zero_flag:string
 }.
 Record assignment:=Assignment{assignment_name:string;assignment_append:bool;assignment_value:string}.
@@ -187,10 +187,10 @@ Definition cd_target {N} back target:cd_action N:=Cd_cwd(fun cwd=>Cd_resolve cwd
 Definition cd_start {N} canonical arguments:cd_action N:=let arguments:=cd_arguments arguments in let back:=cd_back arguments in
  match arguments with
  |[]=>Cd_environment(fun environment=>cd_target back(match assoc(home_key canonical)environment with Some target=>target|None=>root_path canonical end))
- |first::_=>if String.eqb first "-"then Cd_environment(fun environment=>match assoc(oldpwd_key canonical)environment with
+ |first::_=>if String.eqb first "-"then Cd_environment(fun environment=>match assoc(oldpwd_lookup canonical)environment with
   |Some target=>cd_target back target|None=>Cd_cwd(fun cwd=>cd_target back cwd)end)
  else cd_target back first end.
-Definition cd_enter {N} canonical (back:bool) path:cd_action N:=Cd_cwd(fun old=>Cd_set_variable(oldpwd_key canonical)old(fun _=>
+Definition cd_enter {N} canonical (back:bool) path:cd_action N:=Cd_cwd(fun old=>Cd_set_variable(oldpwd_store canonical)old(fun _=>
  Cd_put_cwd path(fun _=>Cd_set_variable(pwd_key canonical)path(fun _=>if back then Cd_report(Cd_back path)else Cd_done 0%uint63)))).
 Definition cd_after_resolve {N} canonical back target(result:cd_resolution N):cd_action N:=match result with
  |Cd_noent=>Cd_report(Cd_missing target)

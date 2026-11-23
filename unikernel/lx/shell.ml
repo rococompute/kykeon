@@ -272,7 +272,7 @@ let backslash_quote = Words.backslash_quote
    public builtin-name strings keep the aliases existing callers can observe. *)
 let scope_canonical : Shell_scope.canonical = {
   local_name="local";local_error="sh: local: can only be used in a function\n";
-  path_key="PATH";home_key="HOME";oldpwd_key="OLDPWD";pwd_key="PWD";
+  path_key="PATH";home_key="HOME";oldpwd_lookup="OLDPWD";oldpwd_store="OLDPWD";pwd_key="PWD";
   default_path="/usr/bin:/bin";root_path="/";dot_path=".";source_missing_suffix=": filename argument required\n";line_end="\n";zero_end="\000";zero_flag="-0";
 }
 let scope_native : Shell_scope.intrinsics = {
