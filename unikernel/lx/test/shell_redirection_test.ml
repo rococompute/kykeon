@@ -80,3 +80,211 @@ let ()=
  check(List.concat(List.init 1000(fun id->[S.Redir ">";S.W("file"^string_of_int id)]))@List.concat(List.init 10000(fun _->[S.Redir ">>";S.W"file0"])));
  check(List.init 100000(fun _->S.W"ignored"));
  Printf.printf"shell redirection scans: %d plans/handle identities/ordered primitive effects/async phases passed\n%!"!checked
+
+module Full=struct
+ exception Vfs of int
+ type writer={name:string;write:string->unit Lwt.t}
+ type channel={id:int;input_id:int;read:int->string Lwt.t;output:writer}
+ type world={mutable channels:(int*channel)list;initial:(int*channel)list;mutable piped:bool;files:(string,string)Hashtbl.t;
+  events:string list ref;buffers:(int*Buffer.t)list ref;pending:(unit->unit)Queue.t;output:Buffer.t;mutable bodies:int;counts:(string,int)Hashtbl.t;mutable source:(unit->string Lwt.t)option}
+ let make ~mode ~body_mode ~fault ~kind ~piped ~vfs slots=
+  let events=ref[]and remaining=ref fault and pending=Queue.create()and buffers=ref[]and next_buffer=ref 0 and next_channel=ref 10 and output=Buffer.create 32 in
+  let error ()=if vfs then Vfs 5 else if kind mod 2=0 then Failure"post primitive fault"else Invalid_argument"post primitive fault"in
+  let log event=events:=(Printf.sprintf"%d:%s"(Option.value~default:(-1)(Lwt.get context))event)::!events;
+   match !remaining with None->()|Some 0->raise(error())|Some n->remaining:=Some(n-1)in
+  let io event action=
+   log event;
+   let active=if mode=5 then (if String.starts_with~prefix:"write-file:"event then 5 else 0)else mode in
+   match active with
+   |0->Lwt.return(action())
+   |1->let p,w=Lwt.wait()in Queue.add(fun()->try let value=action()in Lwt.wakeup w value with error->Lwt.wakeup_exn w error)pending;p
+   |2->Lwt.fail(error())|3->raise(error())
+   |5->fst(Lwt.task())
+   |_->let p,w=Lwt.wait()in Queue.add(fun()->Lwt.wakeup_exn w(error()))pending;p
+  in
+  let raw_writer name={name;write=(fun text->io("write:"^name^":"^text)(fun()->Buffer.add_string output(name^"="^text^";")))}in
+  let stdout=raw_writer"out"and stderr=raw_writer"err"and null={name="null";write=(fun text->log("write:null:"^text);Lwt.return_unit)}in
+  let closed={id=0;input_id=0;read=(fun n->log("read:closed:"^string_of_int n);Lwt.return"");output=null}in
+  let input text id=
+   let offset=ref 0 in
+   fun count->io(Printf.sprintf"read:initial%d:%d"id count)(fun()->let n=min count(max 0(String.length text- !offset))in let chunk=String.sub text !offset n in offset:= !offset+n;chunk)
+  in
+  let first={id=1;input_id=1;read=input"OLD\n"1;output=stdout}and second={id=2;input_id=2;read=input"SIDE\n"2;output=stderr}in
+  let initial=[0,first;1,first;2,second;3,second]in
+  let files=Hashtbl.create 8 in List.iter(fun(p,s)->Hashtbl.add files p s)["in","abcdef\n";"in1","FIRST";"in2","SECOND";"existing","OLD";"read-error",""];
+  let world={channels=initial;initial;piped;files;events;buffers;pending;output;bodies=0;counts=Hashtbl.create 8;source=None}in
+  let get fd=log("channel:"^string_of_int fd);Option.value~default:closed(List.assoc_opt fd world.channels)in
+  let put fd channel=log(Printf.sprintf"set-channel:%d:%d"fd channel.id);world.channels<-(fd,channel)::List.remove_assoc fd world.channels;if kind>=2 then log"channel-written"in
+  let buffer()=log"buffer";incr next_buffer;let buffer= !next_buffer,Buffer.create 16 in buffers:=buffer::!buffers;if kind>=2 then log"buffer-created";buffer in
+  let expand word=
+   let count=Option.value~default:0(Hashtbl.find_opt world.counts word)in Hashtbl.replace world.counts word(count+1);
+   io(Printf.sprintf"expand:%s:%d"word count)(fun()->List.iter(fun slot->slot:= !slot^"!")slots;
+    if word="dynamic"then[if count mod 2=0 then"in1"else"in2"]else if word="join"then["two";"words"]else[word])
+  in
+  let scanner={A.view=(function S.W text->P.Word text|S.Redir op->P.Redirect op|S.Heredoc slot->P.Heredoc slot|_->P.Other);
+   expand;buffer;parse=(fun text->log("parse:"^text);int_of_string_opt text)}in
+  let effects={A.scanner;
+   channels=(fun()->log"channels";world.channels);put_channels=(fun channels->log("put-channels:"^string_of_bool(channels==world.initial));world.channels<-channels;if kind>=2 then log"channels-written");
+   piped=(fun()->log"piped";world.piped);put_piped=(fun value->log("put-piped:"^string_of_bool value);world.piped<-value;if kind>=2 then log"piped-written");
+   channel=get;set_channel=put;closed=(fun()->log"closed";closed);
+   channel_output=(fun channel output->log(Printf.sprintf"channel-output:%d:%s"channel.id output.name);incr next_channel;{channel with id= !next_channel;output});
+   stdout=(fun()->log"stdout";stdout);stderr=(fun()->log"stderr";stderr);null_writer=(fun()->log"null";null);
+   descriptor_writer=(fun fd->log("descriptor-writer:"^string_of_int fd);{name="fd"^string_of_int fd;write=(fun text->(get fd).output.write text)});
+   buffer_writer=(fun(id,b)->log("buffer-writer:"^string_of_int id);{name="buffer"^string_of_int id;write=(fun text->log("write-buffer:"^string_of_int id^":"^text);Buffer.add_string b text;Lwt.return_unit)});
+   stdin=(fun()->io"outer-stdin"(fun()->"OUTER\n"));
+   read_file=(fun path->io("read-file:"^path)(fun()->if path="read-error"then Error"read failure"else match Hashtbl.find_opt files path with Some text->Ok text|None->Error"missing"));
+   write_file=(fun append path text->io(Printf.sprintf"write-file:%b:%s:%s"append path text)(fun()->if String.starts_with~prefix:"write-vfs"path then raise(Vfs 5);
+    Hashtbl.replace files path((if append then Option.value~default:""(Hashtbl.find_opt files path)else"")^text);if kind>=2 then log"file-written"));
+   present=(fun path->log("present:"^path);Hashtbl.mem files path);
+   parent=(fun path->log("parent:"^path);if String.starts_with~prefix:"missing/"path then raise(Vfs 2));is_vfs_error=(function Vfs _->true|_->false);
+   slot=(fun slot->log"slot"; !slot);encode=(fun text->log("encode:"^text);text);
+   read_descriptor=(fun fd count->log(Printf.sprintf"read-fd:%d:%d"fd count);(get fd).read count);
+   append=(fun(id,b)text->log("append:"^string_of_int id^":"^text);Buffer.add_string b text);
+   contents=(fun(id,b)->log("contents:"^string_of_int id);Buffer.contents b);
+   read_channel=(fun read->log"read-channel";incr next_channel;{id= !next_channel;input_id= !next_channel;read;output=null});
+   report=(fun text->io("report:"^text)(fun()->Buffer.add_string output("report="^text^";")));
+   body=(fun source out err->log("body:"^out.name^":"^err.name);world.bodies<-world.bodies+1;world.source<-Some source;
+    let action()=out.write"O">>=fun()->err.write"E">>=fun()->
+      (if body_mode=1 then source()>>=fun a->source()>|=fun b->a^"|"^b
+       else if body_mode=2 then(get 0).read 2>>=fun a->(get 0).read 3>>=fun b->(get 9).read 2>|=fun c->a^"|"^b^"|"^c
+       else if body_mode=7 then(get 0).read(-1)
+       else Lwt.return"")>>=fun text->out.write text>|=fun()->7
+    in
+    if body_mode=3 then Lwt.fail(Failure"body failed")else if body_mode=4 then raise(Failure"body threw")
+    else if body_mode=5 then let p,w=Lwt.wait()in Queue.add(fun()->Lwt.wakeup_exn w(Failure"body rejected"))pending;p
+    else if body_mode=6 then fst(Lwt.task())else (if body_mode=8 then(world.piped<-not world.piped;put 99 (get 0);put 3 closed);action()));
+  }in world,effects
+ let snapshot world result=
+  let status=match result with`Thrown error->"Throw:"^Printexc.to_string error|`Promise p->match Lwt.state p with
+   Lwt.Return status->"Return:"^string_of_int status|Lwt.Fail error->"Fail:"^Printexc.to_string error|Lwt.Sleep->"Sleep"in
+  status,world.piped,world.channels==world.initial,List.map(fun(fd,c)->fd,c.id,c.input_id,c.output.name)world.channels,
+   Hashtbl.to_seq world.files|>List.of_seq|>List.sort compare,
+   List.rev !(world.events),List.map(fun(id,b)->id,Buffer.contents b)!(world.buffers),Buffer.contents world.output,world.bodies,
+   Hashtbl.to_seq world.counts|>List.of_seq|>List.sort compare,Queue.length world.pending
+ let observe world start=
+  let result=try`Promise(Lwt.with_value context(Some 777)start)with error->`Thrown error in
+  let states=ref[snapshot world result]in
+  while not(Queue.is_empty world.pending)do
+   let resolve=Queue.take world.pending in
+   (try Lwt.with_value context(Some 999)resolve with error->world.events:=("resolver-error:"^Printexc.to_string error)::!(world.events));
+   states:=snapshot world result::!states
+  done;
+  (match result with`Promise p when Lwt.state p=Lwt.Sleep->Lwt.cancel p;states:=snapshot world result::!states|_->());
+  List.rev !states
+ let checked=ref 0
+ let check ?(mode=0)?(body_mode=0)?fault?(kind=0)?(piped=false)?(vfs=false) ~persist ~delimiter tokens=
+  incr checked;
+  let slots=List.filter_map(function S.Heredoc slot->Some slot|_->None)tokens in
+  let original=List.map(fun slot-> !slot)slots in
+  let old,oe=make~mode~body_mode~fault~kind~piped~vfs slots in
+  let expected=observe old(fun()->O.redirect oe~persist~delimiter tokens)in
+  List.iter2(fun slot value->slot:=value)slots original;
+  let fresh,ne=make~mode~body_mode~fault~kind~piped~vfs slots in
+  let actual=observe fresh(fun()->A.redirect ne~persist~delimiter tokens)in
+  if expected<>actual then failwith(Printf.sprintf"post mismatch case=%d mode=%d body=%d fault=%s old=%s new=%s"!checked mode body_mode
+   (match fault with None->"none"|Some n->string_of_int n)(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
+end
+
+let ()=
+ let h1=ref"H\n"and h2=ref"other"in
+ let fixtures=[[];
+  [S.Redir">";S.W"out"];
+  [S.Redir">>";S.W"existing";S.Redir"2>&";S.W"1"];
+  [S.Redir"3>&";S.W"1";S.Redir">";S.W"out";S.Redir"2>&";S.W"3"];
+  [S.Redir"9<&";S.W"0";S.Redir"0<";S.W"in"];
+  [S.Redir"9<&";S.W"0";S.Redir"0<";S.W"dynamic"];
+  [S.Redir"<";S.W"in";S.Redir">";S.W"out"];
+  [S.Redir"<";S.W"existing";S.Redir">";S.W"existing"];
+  [S.Redir"<";S.W"read-error"];
+  [S.Redir"2>&";S.W"3"];
+  [S.Redir"<";S.W"missing";S.Redir">";S.W"out"];
+  [S.Redir"<";S.W"missing";S.Redir">";S.W"missing/out"];
+  [S.Redir">";S.W"missing/out"];
+  [S.Redir">";S.W"write-vfs-out"];
+  [S.Redir"<<<";S.W"join"];
+  [S.Redir"<&";S.W"0"];
+  [S.Heredoc h1];[S.Heredoc h1;S.W"\001H\002"];
+  [S.Redir"<";S.W"in";S.Heredoc h2;S.Redir">";S.W"out"];
+  [S.Redir"3>&";S.W"-";S.Redir"4>&";S.W"3";S.Redir"2>&";S.W"4"];
+  [S.Redir"&>";S.W"out";S.Redir">>";S.W"other";S.Redir"2>";S.W"out"]]
+ in
+ List.iter(fun tokens->List.iter(fun persist->List.iter(fun delimiter->List.iter(fun body_mode->List.iter(fun mode->
+  Full.check~mode~body_mode~persist~delimiter tokens
+  )[0;1;2;3;4;5])[0;1;2;3;4;5;6;7;8])[None;Some '\n';Some '\000'])[false;true])fixtures;
+ List.iter(fun tokens->List.iter(fun kind->for fault=0 to 70 do List.iter(fun mode->
+  Full.check~mode~body_mode:1~kind~fault~persist:true~delimiter:(Some '\n')tokens
+ )[0;1]done)[0;1;2;3])fixtures;
+ let random=Random.State.make[|2026;11;23|]in
+ let operators=[">";">>";"2>";"2>&";"3>&";"9<&";"<";"<<<";"<&"]and words=["out";"in";"existing";"missing";"missing/out";"dynamic";"1";"2";"3";"-";"0"]in
+ for _=1 to 3000 do
+  let tokens=List.concat(List.init(Random.State.int random 6)(fun _->[S.Redir(List.nth operators(Random.State.int random(List.length operators)));S.W(List.nth words(Random.State.int random(List.length words)))]))in
+  Full.check~mode:(Random.State.int random 2)~body_mode:(Random.State.int random 9)~piped:(Random.State.bool random)~persist:(Random.State.bool random)~delimiter:None tokens
+ done;
+ Printf.printf"shell redirection orchestration: %d values/states/ordered primitive effects/async phases passed\n%!"!(Full.checked)
+
+let ()=
+ let tested=ref 0 in
+ let old native count text=
+  let count=min count(max 0(String.length text-native.A.get_offset()))in
+  let chunk=native.A.substring text(native.A.get_offset())count in
+  native.A.put_offset(native.A.get_offset()+count);chunk
+ in
+ let check text initial count mutation fault mapped=
+  incr tested;
+  let run operation=
+   let offset=ref initial and events=ref[]and remaining=ref fault in
+   let log event=events:=event::!events;match !remaining with None->()|Some 0->failwith"slice primitive fault"|Some n->remaining:=Some(n-1)in
+   let native={A.get_offset=(fun()->log("get:"^string_of_int !offset);let value= !offset in if mutation=2 then incr offset;value);
+    put_offset=(fun value->log("put:"^string_of_int value);offset:=value);
+    substring=(fun text start count->log(Printf.sprintf"substring:%d:%d"start count);if mutation=1 then offset:= !offset+7;String.sub text start count)}in
+   let result=if mapped then
+     let p=Lwt.return text>|=fun text->operation native count text in
+     (match Lwt.state p with Lwt.Return text->`Return text|Lwt.Fail e->`Fail(Printexc.to_string e)|Lwt.Sleep->`Sleep)
+    else try`Return(operation native count text)with e->`Throw(Printexc.to_string e)in
+   result,!offset,List.rev !events
+  in
+  let expected=run old and actual=run(fun native count text->A.run_slice native(P.persistent_slice Fun.id count text))in
+  if expected<>actual then failwith"persistent slice result/offset/effect order differed"
+ in
+ List.iter(fun text->List.iter(fun offset->List.iter(fun count->List.iter(fun mutation->List.iter(fun mapped->
+  check text offset count mutation None mapped;
+  for fault=0 to 5 do check text offset count mutation(Some fault)mapped done
+ )[false;true])[0;1;2])[min_int;-1;0;1;2;3;8;max_int])[min_int;-1;0;1;3;4;max_int])["";"abc";"a\000b"];
+ Printf.printf"shell redirection persistent slices: %d results/offsets/effect-prefix/map-boundary comparisons passed\n%!"!tested
+
+let ()=
+ let tokens=[S.Redir"9<&";S.W"0";S.Redir"0<";S.W"dynamic"]in
+ let run engine persist=
+  let world,effects=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+  let before=Full.observe world(fun()->engine effects~persist~delimiter:None tokens)in
+  if List.exists(fun event->String.contains event ':' && String.ends_with~suffix:"read-file:in1"event)!(world.Full.events)then failwith"persistent file read was not lazy";
+  let follow()=
+   let channel=List.assoc 0 world.Full.channels in
+   channel.Full.read 2>>=fun a->channel.Full.read 3>>=fun b->channel.Full.read 2>|=fun c->
+   Buffer.add_string world.Full.output("follow="^a^"|"^b^"|"^c);0
+  in before,Full.observe world follow
+ in
+ List.iter(fun persist->if run O.redirect persist<>run A.redirect persist then failwith"persistent input after-return lazy data/offsets differed")[false;true];
+ List.iter(fun engine->
+  let world,effects=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+  ignore(Full.observe world(fun()->engine effects~persist:false~delimiter:None[]));
+  match world.Full.source with Some source when source==effects.A.stdin->()|_->failwith"outer stdin closure identity changed"
+ )[O.redirect;A.redirect];
+ Printf.printf"shell redirection: after-return lazy persistent input/offsets and outer stdin identity passed\n%!"
+
+let ()=
+ let output=Buffer.create 32 and errors=Buffer.create 32 and original=ref"OLD\n"in
+ Vfs.root.Vfs.kind<-Vfs.Dir(Hashtbl.create 8);
+ Vfs.add Vfs.root"in"(Vfs.new_file"a\nb\n");
+ let read fd count=if fd<>0 then Lwt.return""else
+  let n=min count(String.length !original)in let chunk=String.sub !original 0 n in original:=String.sub !original n(String.length !original-n);Lwt.return chunk in
+ let write fd text=Buffer.add_string(if fd=2 then errors else output)text;Lwt.return_unit in
+ let io=Shell.make_io~read~write~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+ let script="exec 9<&0 0</in; IFS= read -r first <&0; IFS= read -r second <&0; IFS= read -r old <&9; printf '%s:%s:%s' \"$first\" \"$second\" \"$old\""in
+ let status=Lwt_main.run(Shell.run io["sh";"-c";script])in
+ if status<>0 || Buffer.contents output<>"a:b:OLD" || Buffer.contents errors<>""then failwith"production persistent-input offsets or saved alias identity changed";
+ let direct=Shell.make_io~read~write~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+ let out={Shell.o=(fun text->write 1 text);e=(fun text->write 2 text)}in
+ let status=Lwt_main.run(Shell.run_script direct "printf ignored </missing >/missing/out"~stdin:Cmd.no_input out)in
+ if status<>1 || not direct.Shell.piped || direct.Shell.channels<>[]then failwith"production missing-parent restoration precedence changed";
+ Printf.printf"shell redirection: production persistent stdin, saved descriptor alias and missing-parent restoration passed\n%!"

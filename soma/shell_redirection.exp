@@ -48,3 +48,52 @@ Theorem expanded_heredoc_keeps_slot_handle : forall T H B parse state slot token
   Scan_inspect _ next => next (Word (bytes [1;72;2])) | other => other end) =
  Scan_more (with_here state (Some (slot,true))) [].
 Proof. reflexivity. Qed.
+
+Theorem heredoc_input_has_precedence : forall H slot expand file descriptor delimiter,
+ @input_for H {|input_file:=file;input_here:=Some(slot,expand);input_descriptor:=descriptor|} delimiter = Input_slot slot expand.
+Proof. reflexivity. Qed.
+Theorem descriptor_only_keeps_piped_flag : forall H number,
+ @input_marks_pipe H {|input_file:=None;input_here:=None;input_descriptor:=Some number|} = false.
+Proof. reflexivity. Qed.
+Theorem missing_contents_are_empty : contents_or_empty None = "".
+Proof. reflexivity. Qed.
+Theorem persist_keeps_channels_on_cleanup : forall K channels piped,
+ @cleanup_start K true channels piped = Cleanup_piped piped Cleanup_done.
+Proof. reflexivity. Qed.
+Theorem ordinary_cleanup_restores_channels_first : forall K channels piped,
+ @cleanup_start K false channels piped = Cleanup_channels channels (Cleanup_piped piped Cleanup_done).
+Proof. reflexivity. Qed.
+Theorem missing_parent_keeps_legacy_piped_behavior : forall T H B K C W I persist channels piped input stdout stderr files input_ok path,
+ @after_parents T H B K C W I persist channels piped input stdout stderr files input_ok (Some path) =
+ Post_put_channels channels (Post_report ("sh: " ++ path ++ ": No such file or directory" ++ bytes [10]) 1%uint63).
+Proof. reflexivity. Qed.
+Theorem missing_input_restores_both_fields : forall T H B K C W I persist channels piped input stdout stderr files,
+ @after_parents T H B K C W I persist channels piped input stdout stderr files false None =
+ Post_put_channels channels (Post_put_piped piped (Post_done 1%uint63)).
+Proof. reflexivity. Qed.
+Theorem append_skips_precreation : forall T H B K C W I path buffer remaining next,
+ @precreate_step T H B K C W I ((path,(true,buffer))::remaining) next = Post_precreate remaining next.
+Proof. reflexivity. Qed.
+Theorem empty_flush_keeps_body_status : forall T H B K C W I status,
+ @flush_step T H B K C W I [] status = Post_done status.
+Proof. reflexivity. Qed.
+Theorem flush_visits_first_buffer_first : forall T H B K C W I path append buffer remaining status,
+ @flush_step T H B K C W I ((path,(append,buffer))::remaining) status = Post_flush_file path append buffer (Post_flush remaining status).
+Proof. reflexivity. Qed.
+Theorem delimited_descriptor_reads_one_byte : forall B buffer number delimiter,
+ (match @read_step B buffer number (Some delimiter) with Read_descriptor _ count _ => count | _ => 0%uint63 end) = 1%uint63.
+Proof. reflexivity. Qed.
+Theorem undelimited_descriptor_reads_chunk : forall B buffer number,
+ (match @read_step B buffer number None with Read_descriptor _ count _ => count | _ => 0%uint63 end) = 65536%uint63.
+Proof. reflexivity. Qed.
+Theorem persistent_read_gets_offset_first : forall word count text,
+ (match persistent_slice word count text with Slice_get _ => true | _ => false end) = true.
+Proof. reflexivity. Qed.
+Theorem persistent_input_targets_stdin : persistent_descriptor tt = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem input_file_validation_reexpands : forall T H B K C W I word next,
+ @validation_step T H B K C W I (Some(Input_file word)) next = Post_expand_check word next.
+Proof. reflexivity. Qed.
+Theorem file_writer_keeps_buffer_handle : forall B name append buffer remaining,
+ @writer_for B (Sink_file name) ((name,(append,buffer))::remaining) = Writer_buffer buffer.
+Proof. intros B name append buffer remaining. unfold writer_for. cbn -[String.eqb]. now rewrite String.eqb_refl. Qed.

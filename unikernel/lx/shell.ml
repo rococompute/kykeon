@@ -1305,82 +1305,27 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     parameter_value ~nounset:io.state.State.state_nounset ~pos:io.state.State.state_pos ~get:(io_get io) ~set:(set_var io)
       ~word ~pattern ~arith:(arith_io io) ~report_error:out.e spec
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
-    let saved_channels = io.channels and saved_piped = io.piped in
     let module P = Shell_redirection in
-    let effects = {
+    let scanner = {
       Shell_redirection_adapter.view=(function Syntax.W word -> P.Word word | Syntax.Redir operator -> P.Redirect operator | Syntax.Heredoc slot -> P.Heredoc slot | _ -> P.Other);
       expand=(fun word -> expand ~glob:false ~split:false word);
       buffer=(fun () -> Buffer.create 256);parse=int_of_string_opt;
     } in
-    Shell_redirection_adapter.scan effects items >>= fun state ->
-    let input=state.P.plan_input and output=state.P.plan_output in
-    let infile=input.P.input_file and here=input.P.input_here and infd=input.P.input_descriptor in
-    let fd1=output.P.output_one and fd2=output.P.output_two and files=P.ordered_files state and aliases=state.P.plan_aliases in
-    let writer = function
-      | P.Sink_out -> out.o
-      | P.Sink_err -> out.e
-      | P.Sink_null -> fun _ -> Lwt.return_unit
-      | P.Sink_descriptor m -> write_fd io m
-      | P.Sink_file f -> let _, b = List.assoc f files in fun s -> Buffer.add_string b s; Lwt.return_unit
-    in
-    (* other descriptors (3>&1, 9<&0): shell channel aliases *)
-    List.iter (fun (fd, a) ->
-      match a with
-      | P.Alias_value v -> set_channel io fd { (channel io fd) with output = writer v }
-      | P.Alias_source "-" -> set_channel io fd closed_channel
-      | P.Alias_source source -> Option.iter (fun src -> set_channel io fd (channel io src)) (int_of_string_opt source)) (List.rev aliases);
-    let cmd_out = { o = writer fd1; e = writer fd2 } in
-    (* `exec 0<file` changes subsequent commands' input; aliases such as
-       `exec 9>&0` retain the original pipe/socket after stdin is replaced. *)
-    (if persist then match infile with
-      | Some (P.Input_file f) -> expand ~glob:false ~split:false f >|= fun words ->
-          let data = lazy (read_path io (String.concat " " words) >|= function Ok s -> s | Error _ -> "") in
-          let offset = ref 0 in
-          set_channel io 0 { input = (fun n -> Lazy.force data >|= fun s ->
-            let count = min n (max 0 (String.length s - !offset)) in
-            let chunk = String.sub s !offset count in offset := !offset + count; chunk);
-            output = closed_channel.output }
-      | _ -> Lwt.return_unit else Lwt.return_unit) >>= fun () ->
-    if here <> None || infile <> None then io.piped <- true;
-    let stdin =
-      match (here, infile, infd) with
-      | Some (slot, true), _, _ -> fun () -> expand ~glob:false ~split:false (encode_heredoc !slot) >|= String.concat ""
-      | Some (slot, false), _, _ -> fun () -> Lwt.return !slot
-      | None, Some (P.Input_file f), _ -> fun () -> expand ~glob:false ~split:false f >>= fun l -> (read_path io (String.concat " " l) >|= function Ok s -> s | Error _ -> "")
-      | None, Some (P.Input_string s), _ -> fun () -> expand ~glob:false ~split:false s >|= fun l -> String.concat " " l ^ "\n"
-      | None, None, Some fd ->
-          fun () ->
-            let b = Buffer.create 256 in
-            (* read must stop at its delimiter, not wait for the peer to
-               close a full-duplex status socket (Prime's shell gate). *)
-            let rec slurp () = read_fd io fd (if line_delim = None then 65536 else 1) >>= fun s ->
-              if s = "" then Lwt.return (Buffer.contents b) else
-              (Buffer.add_string b s;
-               if Option.fold ~none:false ~some:(fun c -> String.contains s c) line_delim then Lwt.return (Buffer.contents b) else slurp ()) in
-            slurp ()
-      | None, None, None -> stdin
-    in
-    (* a missing input file fails the command *)
-    (match infile with
-     | Some (P.Input_file f) -> expand ~glob:false ~split:false f >>= fun l -> let p = String.concat " " l in (match Vfs.lookup ~cwd:io.state.State.state_cwd p with None -> out.e ("sh: " ^ p ^ ": No such file or directory\n") >|= fun () -> false | Some _ -> Lwt.return true)
-     | _ -> Lwt.return true)
-    >>= fun input_ok ->
-    let flush_all () = Lwt_list.iter_s (fun (f, (append, b)) -> write_path ~append io f (Buffer.contents b)) files in
-    (* an output file exists (empty) before the command runs, like a real shell *)
-    let precreate () =
-      Lwt_list.iter_s (fun (f, (append, _)) ->
-        if append then Lwt.return_unit
-        else match Vfs.lookup ~cwd:io.state.State.state_cwd f with None -> (try write_path io f "" with Vfs.Err _ -> Lwt.return_unit) | Some _ -> Lwt.return_unit) files
-    in
-    let missing_dir = List.find_map (fun (f, _) -> match Vfs.parent ~cwd:io.state.State.state_cwd f with _ -> None | exception Vfs.Err _ -> Some f) files in
-    match missing_dir with
-    | Some f -> io.channels <- saved_channels; out.e ("sh: " ^ f ^ ": No such file or directory\n") >|= fun () -> 1
-    | None ->
-        if not input_ok then (io.channels <- saved_channels; io.piped <- saved_piped; Lwt.return 1)
-        else
-        precreate () >>= fun () ->
-        Lwt.finalize (fun () -> k ~stdin cmd_out >>= fun rc -> flush_all () >|= fun () -> rc)
-          (fun () -> if not persist then io.channels <- saved_channels; io.piped <- saved_piped; Lwt.return_unit)
+    let effects = {
+      Shell_redirection_adapter.scanner;
+      channels=(fun () -> io.channels);put_channels=(fun value -> io.channels <- value);
+      piped=(fun () -> io.piped);put_piped=(fun value -> io.piped <- value);
+      channel=(channel io);set_channel=(set_channel io);closed=(fun () -> closed_channel);
+      channel_output=(fun channel output -> {channel with output});
+      stdout=(fun () -> out.o);stderr=(fun () -> out.e);null_writer=(fun () -> fun _ -> Lwt.return_unit);
+      descriptor_writer=(fun fd -> write_fd io fd);buffer_writer=(fun buffer -> fun text -> Buffer.add_string buffer text;Lwt.return_unit);
+      stdin;read_file=(read_path io);write_file=(fun append path text -> write_path ~append io path text);
+      present=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path <> None);
+      parent=(fun path -> ignore (Vfs.parent ~cwd:io.state.State.state_cwd path));is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+      slot=(fun slot -> !slot);encode=encode_heredoc;read_descriptor=(read_fd io);
+      append=Buffer.add_string;contents=Buffer.contents;read_channel=(fun input -> {input;output=closed_channel.output});
+      report=out.e;body=(fun stdin stdout stderr -> k ~stdin {o=stdout;e=stderr});
+    } in Shell_redirection_adapter.redirect effects ~persist ~delimiter:line_delim items
   (* a here-document body with an unquoted delimiter: $ ` and \ are special *)
   and encode_heredoc body =
     let n = String.length body in

@@ -109,4 +109,147 @@ Definition scan_after_first {T H B} parse (state : plan H B) (view : token_view 
  | Other => Scan_more state remaining end.
 Definition scan_step {T H B} parse (state : plan H B) (remaining : list T) : scan_action T H B :=
  match remaining with [] => Scan_done state | token::remaining => Scan_inspect token (fun view => scan_after_first parse state view remaining) end.
-Definition main := (@initial,@scan_step,@scanned_file,@record_file,@ordered_files).
+
+
+(** Post-scan policy. Channel tables, channels, writers and stdin closures are
+    borrowed handles; only storage and IO operations are interpreted natively. *)
+Inductive writer_view (B : Type) := Writer_out | Writer_err | Writer_null | Writer_descriptor (number : PrimInt63.int) | Writer_buffer (buffer : B) | Writer_missing.
+Arguments Writer_out {B}. Arguments Writer_err {B}. Arguments Writer_null {B}.
+Arguments Writer_descriptor {B} number. Arguments Writer_buffer {B} buffer. Arguments Writer_missing {B}.
+Fixpoint find_buffer {B} name (files : list (string * (bool * B))) := match files with
+| [] => None | (key,(_,buffer))::remaining => if String.eqb name key then Some buffer else find_buffer name remaining end.
+Definition writer_for {B} value files : writer_view B := match value with
+| Sink_out => Writer_out | Sink_err => Writer_err | Sink_null => Writer_null | Sink_descriptor number => Writer_descriptor number
+| Sink_file name => match find_buffer name files with Some buffer => Writer_buffer buffer | None => Writer_missing end end.
+Inductive input_view (H : Type) := Input_outer | Input_slot (slot : H) (expand : bool) | Input_file_word (word : string) | Input_here_string (word : string) | Input_fd (number : PrimInt63.int) (delimiter : option ascii).
+Arguments Input_outer {H}. Arguments Input_slot {H} slot expand. Arguments Input_file_word {H} word.
+Arguments Input_here_string {H} word. Arguments Input_fd {H} number delimiter.
+Definition input_for {H} (state : input_state H) delimiter := match input_here state,input_file state,input_descriptor state with
+| Some (slot,expand),_,_ => Input_slot slot expand
+| None,Some (Input_file word),_ => Input_file_word word
+| None,Some (Input_string word),_ => Input_here_string word
+| None,None,Some number => Input_fd number delimiter
+| None,None,None => Input_outer end.
+Definition input_marks_pipe {H} (state : input_state H) := match input_here state,input_file state with None,None => false | _,_ => true end.
+Definition contents_or_empty value := match value with Some text => text | None => "" end.
+Definition words_path words := String.concat " " words.
+Definition persistent_descriptor (_ : unit) := 0%uint63.
+Inductive slice_action := Slice_get (next : PrimInt63.int -> slice_action)
+| Slice_substring (text : string) (offset count : PrimInt63.int) (next : string -> slice_action)
+| Slice_put (offset : PrimInt63.int) (next : slice_action) | Slice_done (text : string).
+Definition persistent_slice word count text := Slice_get (fun previous =>
+ let remaining := PrimInt63.sub (word (String.length text)) previous in
+ let available := if PrimInt63.ltsb remaining 0%uint63 then 0%uint63 else remaining in
+ let count := if PrimInt63.ltsb count available then count else available in
+ Slice_get (fun offset => Slice_substring text offset count (fun chunk =>
+   Slice_get (fun previous => Slice_put (PrimInt63.add previous count) (Slice_done chunk))))).
+Inductive read_action (B : Type) :=
+| Read_done (text : string)
+| Read_expand_file (word : string)
+| Read_expand_final (word : string) (join : string) (newline : bool)
+| Read_file (path : string)
+| Read_buffer (number : PrimInt63.int) (delimiter : option ascii)
+| Read_more (buffer : B) (number : PrimInt63.int) (delimiter : option ascii)
+| Read_descriptor (number count : PrimInt63.int) (next : string -> read_action B)
+| Read_append (buffer : B) (text : string) (next : read_action B)
+| Read_contents (buffer : B).
+Arguments Read_done {B} text. Arguments Read_expand_file {B} word.
+Arguments Read_expand_final {B} word join newline. Arguments Read_file {B} path.
+Arguments Read_buffer {B} number delimiter. Arguments Read_more {B} buffer number delimiter.
+Arguments Read_descriptor {B} number count next. Arguments Read_append {B} buffer text next.
+Arguments Read_contents {B} buffer.
+Definition joined_input join (newline : bool) words := String.concat join words ++ if newline then bytes [10] else "".
+Definition delimiter_hit delimiter text := match delimiter with None => false | Some delimiter => existsb (Ascii.eqb delimiter) (list_ascii_of_string text) end.
+Definition read_step {B} buffer number delimiter : read_action B :=
+ Read_descriptor number (match delimiter with None => 65536%uint63 | Some _ => 1%uint63 end) (fun text =>
+  if String.eqb text "" then Read_contents buffer
+  else Read_append buffer text (if delimiter_hit delimiter text then Read_contents buffer else Read_more buffer number delimiter)).
+Inductive cleanup_action (K : Type) := Cleanup_channels (channels : K) (next : cleanup_action K) | Cleanup_piped (piped : bool) (next : cleanup_action K) | Cleanup_done.
+Arguments Cleanup_channels {K} channels next. Arguments Cleanup_piped {K} piped next. Arguments Cleanup_done {K}.
+Definition cleanup_start {K} (persist : bool) channels piped : cleanup_action K :=
+ if persist then Cleanup_piped piped Cleanup_done else Cleanup_channels channels (Cleanup_piped piped Cleanup_done).
+Inductive post_action (T H B K C W I : Type) :=
+| Post_done (status : PrimInt63.int)
+| Post_channels (next : K -> post_action T H B K C W I)
+| Post_piped (next : bool -> post_action T H B K C W I)
+| Post_scan (tokens : list T) (next : plan H B -> post_action T H B K C W I)
+| Post_aliases (remaining : list (PrimInt63.int * alias)) (files : list (string * (bool * B))) (next : post_action T H B K C W I)
+| Post_channel (number : PrimInt63.int) (next : C -> post_action T H B K C W I)
+| Post_closed (next : C -> post_action T H B K C W I)
+| Post_writer (sink : sink) (files : list (string * (bool * B))) (next : W -> post_action T H B K C W I)
+| Post_channel_output (channel : C) (writer : W) (next : C -> post_action T H B K C W I)
+| Post_set_channel (number : PrimInt63.int) (channel : C) (next : post_action T H B K C W I)
+| Post_parse (text : string) (next : option PrimInt63.int -> post_action T H B K C W I)
+| Post_persist_input (word : string) (next : post_action T H B K C W I)
+| Post_put_piped (piped : bool) (next : post_action T H B K C W I)
+| Post_input (view : input_view H) (next : I -> post_action T H B K C W I)
+| Post_validate (input : option input) (next : bool -> post_action T H B K C W I)
+| Post_expand_check (word : string) (next : bool -> post_action T H B K C W I)
+| Post_exists_input (path : string) (next : bool -> post_action T H B K C W I)
+| Post_missing_input (path : string) (next : bool -> post_action T H B K C W I)
+| Post_parents (remaining : list (string * (bool * B))) (next : option string -> post_action T H B K C W I)
+| Post_parent (path : string) (next : bool -> post_action T H B K C W I)
+| Post_put_channels (channels : K) (next : post_action T H B K C W I)
+| Post_report (text : string) (status : PrimInt63.int)
+| Post_precreate (remaining : list (string * (bool * B))) (next : post_action T H B K C W I)
+| Post_precreate_file (path : string) (next : post_action T H B K C W I)
+| Post_finalize (body : post_action T H B K C W I) (cleanup : cleanup_action K)
+| Post_body (input : I) (stdout stderr : W) (next : PrimInt63.int -> post_action T H B K C W I)
+| Post_flush (remaining : list (string * (bool * B))) (status : PrimInt63.int)
+| Post_flush_file (path : string) (append : bool) (buffer : B) (next : post_action T H B K C W I).
+Arguments Post_done {T H B K C W I} status. Arguments Post_channels {T H B K C W I} next.
+Arguments Post_piped {T H B K C W I} next. Arguments Post_scan {T H B K C W I} tokens next.
+Arguments Post_aliases {T H B K C W I} remaining files next. Arguments Post_channel {T H B K C W I} number next.
+Arguments Post_closed {T H B K C W I} next. Arguments Post_writer {T H B K C W I} sink files next.
+Arguments Post_channel_output {T H B K C W I} channel writer next. Arguments Post_set_channel {T H B K C W I} number channel next.
+Arguments Post_parse {T H B K C W I} text next. Arguments Post_persist_input {T H B K C W I} word next.
+Arguments Post_put_piped {T H B K C W I} piped next. Arguments Post_input {T H B K C W I} view next.
+Arguments Post_validate {T H B K C W I} input next. Arguments Post_expand_check {T H B K C W I} word next.
+Arguments Post_exists_input {T H B K C W I} path next. Arguments Post_missing_input {T H B K C W I} path next.
+Arguments Post_parents {T H B K C W I} remaining next. Arguments Post_parent {T H B K C W I} path next.
+Arguments Post_put_channels {T H B K C W I} channels next. Arguments Post_report {T H B K C W I} text status.
+Arguments Post_precreate {T H B K C W I} remaining next. Arguments Post_precreate_file {T H B K C W I} path next.
+Arguments Post_finalize {T H B K C W I} body cleanup. Arguments Post_body {T H B K C W I} input stdout stderr next.
+Arguments Post_flush {T H B K C W I} remaining status. Arguments Post_flush_file {T H B K C W I} path append buffer next.
+Definition alias_step {T H B K C W I} remaining files next : post_action T H B K C W I := match remaining with
+| [] => next
+| (number,value)::remaining => let next := Post_aliases remaining files next in match value with
+  | Alias_value value => Post_channel number (fun channel => Post_writer value files (fun writer => Post_channel_output channel writer (fun channel => Post_set_channel number channel next)))
+  | Alias_source source => if String.eqb source "-" then Post_closed (fun channel => Post_set_channel number channel next)
+    else Post_parse source (fun parsed => match parsed with None => next | Some source => Post_channel source (fun channel => Post_set_channel number channel next) end) end end.
+Definition validation_step {T H B K C W I} input next : post_action T H B K C W I := match input with
+| Some (Input_file word) => Post_expand_check word next | _ => next true end.
+Definition exists_input_step {T H B K C W I} path (present : bool) next : post_action T H B K C W I :=
+ if present then next true else Post_missing_input path next.
+Definition parent_step {T H B K C W I} remaining next : post_action T H B K C W I := match remaining with
+| [] => next None | (path,_)::remaining => Post_parent path (fun present => if present then Post_parents remaining next else next (Some path)) end.
+Definition precreate_step {T H B K C W I} (remaining : list (string * (bool * B))) next : post_action T H B K C W I := match remaining with
+| [] => next | (path,(append,_))::remaining => if append then Post_precreate remaining next else Post_precreate_file path (Post_precreate remaining next) end.
+Definition flush_step {T H B K C W I} remaining status : post_action T H B K C W I := match remaining with
+| [] => Post_done status | (path,(append,buffer))::remaining => Post_flush_file path append buffer (Post_flush remaining status) end.
+Definition after_parents {T H B K C W I} persist saved piped input stdout stderr files (input_ok : bool) missing : post_action T H B K C W I := match missing with
+| Some path => Post_put_channels saved (Post_report ("sh: " ++ path ++ ": No such file or directory" ++ bytes [10]) 1%uint63)
+| None => if input_ok then Post_precreate files (Post_finalize (Post_body input stdout stderr (fun status => Post_flush files status)) (cleanup_start persist saved piped))
+    else Post_put_channels saved (Post_put_piped piped (Post_done 1%uint63)) end.
+Definition after_persist {T H B K C W I} persist delimiter saved piped (state : plan H B) stdout stderr : post_action T H B K C W I :=
+ let source := Post_input (input_for (plan_input state) delimiter) (fun input =>
+   Post_validate (input_file (plan_input state)) (fun input_ok =>
+     let files := ordered_files state in Post_parents files (after_parents persist saved piped input stdout stderr files input_ok))) in
+ if input_marks_pipe (plan_input state) then Post_put_piped true source else source.
+Definition after_writers {T H B K C W I} (persist : bool) delimiter saved piped (state : plan H B) stdout stderr : post_action T H B K C W I :=
+ let next := after_persist persist delimiter saved piped state stdout stderr in
+ if persist then match input_file (plan_input state) with Some (Input_file word) => Post_persist_input word next | _ => next end else next.
+Definition after_scan {T H B K C W I} persist delimiter saved piped (state : plan H B) : post_action T H B K C W I :=
+ let files := ordered_files state in
+ Post_aliases (reverse (plan_aliases state)) files
+   (Post_writer (output_two (plan_output state)) files (fun stderr =>
+     Post_writer (output_one (plan_output state)) files (fun stdout => after_writers persist delimiter saved piped state stdout stderr))).
+Definition post_start {T H B K C W I} persist delimiter tokens : post_action T H B K C W I :=
+ Post_channels (fun saved => Post_piped (fun piped => Post_scan tokens (after_scan persist delimiter saved piped))).
+Inductive precreate_action := Precreate_done | Precreate_lookup (path : string) (next : bool -> precreate_action) | Precreate_write (path : string).
+Definition precreate_start path := Precreate_lookup path (fun present => if present then Precreate_done else Precreate_write path).
+Definition missing_input_message path := "sh: " ++ path ++ ": No such file or directory" ++ bytes [10].
+
+Definition main := (@initial,@scan_step,@scanned_file,@record_file,@ordered_files,@writer_for,@post_start,@alias_step,
+ @validation_step,@exists_input_step,@parent_step,@precreate_step,@flush_step,@cleanup_start,
+ @precreate_start,missing_input_message,@read_step,@persistent_slice,joined_input,contents_or_empty,words_path,persistent_descriptor).
