@@ -145,3 +145,8 @@ unikernel/lx/textutil_checksum.ml
 unikernel/lx/textutil_checksum.mli
 unikernel/lx/search_options.ml
 unikernel/lx/search_options.mli
+
+unikernel/lx/find_format.ml
+unikernel/lx/find_format.mli
+unikernel/lx/search_walk.ml
+unikernel/lx/search_walk.mli

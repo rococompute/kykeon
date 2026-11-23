@@ -485,15 +485,18 @@ The remaining shell migration is tracked in [SHELL-REWRITE.md](SHELL-REWRITE.md)
 `shell_execution.soma` owns sequential lists, `&&`/`||`, pipeline capture/input/
 status/pipefail selection, conditional scopes and errexit checks. It also owns
 initial AST dispatch for simple commands, negation, groups, subshells and
-conditional arms, plus command-error classification/reporting decisions.
+conditional arms, While/For loops, plus command-error classification/reporting decisions.
 Unbounded states retain large scripts and pipelines. Native effects preserve
 single-command promise identity, pause/catch placement, final-stage mapped
 failure behavior, live conditional counts and redirected output context.
 
-Twenty-six local properties and 48,429 original-reference comparisons cover
+Thirty-seven local properties and 67,541 original-reference comparisons cover
 results, complete state, ordered effects, before/after delayed promise phases,
 fault prefixes and caller scope. Guest checks exercise multistage pipelines,
-conditional errexit and negation. Loop/case/function bodies, redirection and
+conditional errexit, negation and nested break/continue. Loop tests preserve
+the original 100,001-iteration guard, exact last status/depth propagation,
+consumable input closure/ref identity and cleanup even on cancellation.
+Case/function bodies, redirection and
 expansion execution remain native. Lwt, channels, buffers and mutable storage
 remain runtime boundaries; full shell equivalence is not established. The
 audit is `build/soma-shell_execution.json`.
@@ -518,19 +521,34 @@ not prove complete grammar equivalence or runtime correctness.
 ## Search policies: used by the production image
 
 `search_match.soma`, `search_output.soma`, `search_select.soma` and
-`search_options.soma` own grep/rg
+`search_options.soma` and `search_walk.soma` own grep/rg
 matcher construction and iteration, smart-case/word/whole-line decisions,
 capture replacement, counting/context/heading/vimgrep output and binary-file
 selection, ignore parsing, ordered glob/type/path predicates, declared option
-and type tables, option precedence/normalization and initial dispatch. Forty-seven
+and type tables, option precedence/normalization, initial dispatch, recursive
+traversal/operand plans, git-parent stopping and diagnostics. Sixty-two
 local properties include strict scan progress and effect-order/default cases.
-192,029 original-reference comparisons check bytes/results, mutable state,
+224,015 original-reference comparisons check bytes/results, mutable state,
 regex/glob call order, fault prefixes and output promise phases. Regex engines,
 platform basename, integer conversion, buffers and storage remain native primitives.
-Recursive VFS orchestration still needs migration; complete search correctness
-is not proved. Audits are `build/soma-search_match.json`,
+Native VFS/storage primitives and original async iteration/map/bind execution
+remain explicit boundaries; complete search correctness is not proved.
+Audits are `build/soma-search_match.json`,
 `build/soma-search_output.json`, `build/soma-search_select.json` and
-`build/soma-search_options.json`.
+`build/soma-search_options.json` and `build/soma-search_walk.json`.
+
+## Find formatting: used by the production image
+
+`find_format.soma` owns numeric/size comparison arguments, symbolic/octal
+permissions, kind/permission strings and find printf scanning/directive policy.
+Twelve local properties and 193,299 original-reference comparisons cover
+permission bit combinations, signed overflow and empty-spec exceptions,
+directive/escape bytes, time fallbacks, same-node mutations, ordered native
+calls/fault prefixes and million-byte formats. Native VFS observations,
+string/Buffer operations and numeric/time rendering remain explicit primitives.
+Guest checks exercise printf with size predicates. Expression grammar, actions
+and traversal remain migration work; full find correctness is not proved.
+The audit is `build/soma-find_format.json`.
 
 ## Inbox JSON and configuration: used by the production image
 

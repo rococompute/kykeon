@@ -2,8 +2,8 @@
 
 The active objective is to migrate all handwritten production OCaml into
 Soma, selecting the largest remaining portion by its share of remaining native
-source. At the third parallel checkpoint (`a05e888`), `kernel.ml` is 1,558 lines
-(18.23% of the 8,546 remaining native lines); `shell.ml` is 1,574 (18.42%).
+source. At the fourth parallel checkpoint (`326357d`), `kernel.ml` is 1,558 lines
+(18.24% of the 8,543 remaining native lines); `shell.ml` is 1,552 (18.17%).
 Continue kernel lifecycle/wait/scheduling/syscall work and re-rank after each
 validated slice.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay

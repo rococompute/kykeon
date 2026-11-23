@@ -206,6 +206,8 @@ sh -e -c 'true && false'
 conditional_failure=$?
 set -e
 test "$conditional_failure" -eq 1
+test "$(printf 'a\nb\n' | while read line; do for item in 1 2; do printf '%s%s' "$line" "$item"; continue 2; done; done)" = a1b1
+test "$(printf 'a\nb\n' | while read line; do for item in 1 2; do if test "$line" = b; then break 2; fi; printf '%s%s' "$line" "$item"; done; done)" = a1a2
 test "$(date -d '@0' '+%Y-%m-%d %H:%M:%S %j')" = '1970-01-01 00:00:00 001'
 test "$(date -d '@1.125' '+%s:%N')" = '1:125000000'
 test "$(date -d '2000-02-29 12:34:56' '+%F %T %j %A')" = '2000-02-29 12:34:56 060 Tuesday'
@@ -227,6 +229,7 @@ test -d "$temporary_directory"
 rm "$temporary_file"
 rmdir "$temporary_directory"
 printf abc > /tmp/checksum-input
+test "$(find /tmp/checksum-input -size 3c -printf '%f:%s:%y:%Y')" = 'checksum-input:3:f:f'
 test "$(md5sum /tmp/checksum-input)" = '900150983cd24fb0d6963f7d28e17f72  /tmp/checksum-input'
 md5sum /tmp/checksum-input > /tmp/checksum-list
 test "$(md5sum -c /tmp/checksum-list)" = '/tmp/checksum-input: OK'

@@ -56,17 +56,28 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   correctness.
 
 `shell_execution.soma` now owns lists, conditional lists/scopes, pipelines,
-status/pipefail/errexit, initial AST dispatch and command-error decisions.
-Twenty-six local properties and 48,429 original-reference comparisons retain
+status/pipefail/errexit, initial AST dispatch, command-error and While/For
+loop decisions. Thirty-seven local properties and 67,541 original-reference comparisons retain
 complete state/effects and async phases, including direct promise identity
-and mapped final-stage errors. Native loop/case/function bodies, redirections,
-expansion, channels/storage and Lwt remain boundaries.
+and mapped final-stage errors. Loop cases check the original 100,001-iteration
+guard, last status, depth propagation and consumable input identity/cleanup,
+including cancellation. Case/function bodies, redirections, expansion,
+channels/storage and Lwt remain native boundaries.
 
 `search_match.soma`, `search_output.soma`, `search_select.soma` and
-`search_options.soma` own matching, replacement, output/context/binary
+`search_options.soma` and `search_walk.soma` own matching, replacement, output/context/binary
 decisions, ignore/path predicates, option/type tables, normalization and initial
-dispatch. Forty-seven local properties and 192,029 differential checks cover
-ordered primitive calls/faults and output phases. VFS traversal remains native.
+dispatch, recursive traversal/operand plans and diagnostics. Sixty-two local
+properties and 224,015 differential checks cover ordered primitive calls/faults,
+complete command outcomes, mutable state and output phases. Native VFS/storage
+and async iteration/map/bind execution remain explicit boundaries.
+
+`find_format.soma` owns find permission/numeric argument policy and printf
+format scanning/selection. Twelve local properties and 193,299 comparisons
+cover signed bounds, all directive/escape bytes, permission bits, ordered
+VFS/time/rendering calls and faults, live mutations and large formats. Native
+string/Buffer/storage/rendering operations remain primitives; find expression,
+action and traversal policies still need migration.
 
 `pinbox_json.soma` and `pinbox_config.soma` own inbox JSON/quoting/member and
 config/address/ID/mode policies: twenty-four local properties, 294,834 JSON
@@ -156,15 +167,15 @@ contracts while migrating the remaining policies, before work on C libraries.
 
 ## Project-wide ordering
 
-The active objective covers all handwritten production OCaml. At the third
-parallel checkpoint (`a05e888`), tracked production `.ml` files under
-`unikernel/`, excluding tests and generated products, total 8,546 lines.
+The active objective covers all handwritten production OCaml. At the fourth
+parallel checkpoint (`326357d`), tracked production `.ml` files under
+`unikernel/`, excluding tests and generated products, total 8,543 lines.
 New native adapters are included. The original `b10edaf` baseline is 10,412:
-a 17.92% net line reduction, measuring source volume rather than semantic or
+a 17.95% net line reduction, measuring source volume rather than semantic or
 formal-verification coverage.
 
-Largest remaining files: `shell.ml` 1,574 (18.42% of remaining OCaml),
-`kernel.ml` 1,558 (18.23%), `findx.ml` 445 (5.21%), `textutil.ml` 420 (4.91%).
+Largest remaining files: `kernel.ml` 1,558 (18.24% of remaining OCaml),
+`shell.ml` 1,552 (18.17%), `textutil.ml` 420 (4.92%), `tty.ml` 395 (4.62%).
 Continue kernel/syscall and shell execution work with independent file owners;
 re-rank after validated slices and review/integrate before publication.
 C/assembly remain unchanged.
