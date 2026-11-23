@@ -28,3 +28,6 @@ Theorem split_empty_has_one_part : forall delimiter, split delimiter "" = [""].
 Proof. reflexivity. Qed.
 Theorem config_key_requires_space : config_line "url" = None.
 Proof. reflexivity. Qed.
+Theorem configured_reads_canonical_file : forall parse env,
+ configured parse env=Read_file config_file(configured_after parse env).
+Proof. reflexivity. Qed.

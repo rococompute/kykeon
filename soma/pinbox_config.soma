@@ -66,7 +66,8 @@ Definition configured_after (parse : parse_int) env conf :=
  match configured_value env conf "PANTHEON_INBOX_URL" "url",configured_value env conf "PANTHEON_INBOX_TOKEN" "token" with
  | Some url,Some token => endpoint parse url token
  | _,_ => Failed "this VM has no Pantheon inbox: it was started without one (scripts/agent.sh --pantheon-inbox HOST:PORT --pantheon-token-file FILE), so there is no market to talk to" end.
-Definition configured parse env := Read_file "/home/agent/.config/pantheon/inbox" (configured_after parse env).
+Definition config_file := "/home/agent/.config/pantheon/inbox".
+Definition configured parse env := Read_file config_file (configured_after parse env).
 Definition valid_id id :=
  let chars := list_ascii_of_string id in
  negb (String.eqb id "") && forallb (fun c => shell_words.between 48 57 c || shell_words.between 97 102 c || byte_is 45 c) chars && existsb (byte_is 45) chars.

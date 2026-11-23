@@ -12,7 +12,7 @@
 open Lwt.Infix
 
 let state = Pinbox_command.state
-let config_file = "/home/agent/.config/pantheon/inbox"
+let config_file = Pinbox_config.config_file
 let max_body = Pinbox_protocol.max_body
 let skipped = Pinbox_walk.skipped
 
