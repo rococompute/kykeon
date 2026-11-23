@@ -1543,13 +1543,26 @@ Source routing adds small fixed action/continuation allocation per invocation.
 `shell_interpreter.soma` owns capture/status sequencing, arithmetic expansion
 and its narrow numeric catch, live IFS/position snapshots, word/pattern/test
 operands, pipeline input/output selection, consumable-input caching and script
-entry (35 contracts, 6,905 base comparisons per backend). Canonical syntax,
+entry (43 contracts, 6,905 base comparisons per backend). Canonical syntax,
 marked words, field plans and promises remain opaque. Cleanup requests a live
 native filter without carrying its input spine in an action, so discarded
 entries can be collected even when an alarm clears the public registry during
 filtering. Entry phases similarly project consumed source/tokens before their
 native primitives. Full public regressions distinguish native source release
 at lexer completion from bytecode's original caller retention.
+
+The complete interpreter executor and its effect records are now also Source;
+`lx/shell_interpreter_adapter.ml` is removed. `Soma.Native` supplies native
+map/bind/sequential-map/failure boundaries, ordinary entry calls, collected
+callback handles and a consuming list filter. Source selects every operation,
+including capture status writes, arithmetic diagnostics, pipeline input bodies,
+cache completion stores and cleanup publication. The cache callback keeps its
+own physical function identity while pending, allows overlapping input reads,
+and collects after completion or cancellation; it does not memoize a promise.
+No entry evaluator or new proof assumption was added. This needs Soma default
+commits `51922b4a77` and `0515e162a3`. The frozen full-shell/private-callback
+oracle and its native/bytecode lifetime, fault and large-registry probes remain
+independent of the generated executor.
 
 `kernel_small.soma` owns sleep clamping, shared-range projection/defaults,
 shared-map registration, munmap/flock staging and the high-log guard (19

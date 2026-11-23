@@ -799,7 +799,7 @@ and external_ io argv ~stdin out =
 (* ---------- the interpreter ---------- *)
 
 and run_script io (src : string) ~stdin out : int Lwt.t =
-  match Shell_interpreter_adapter.script_prepare lex parse_tokens "sh: parser recursion budget exhausted\n" src with
+  match Shell_interpreter.script_prepare lex parse_tokens "sh: parser recursion budget exhausted\n" src with
   | Shell_interpreter.Script_report text -> out.e text >|= Shell_interpreter.script_reported
   | Shell_interpreter.Script_lex _|Shell_interpreter.Script_parse _ -> assert false
   | Shell_interpreter.Script_run script ->
@@ -818,8 +818,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       get_pipefail=(fun () -> io.state.State.state_pipefail);
       is_negated=(function Syntax.Not _ -> true | _ -> false);
       run_command=(fun c -> run_cmd c ~stdin out);
-      stage=(fun c input capture ->Shell_interpreter_adapter.stage {
-        stage_append=Buffer.add_string;override_output=(fun out writer->{out with o=writer});
+      stage=(fun c input capture ->Shell_interpreter.stage {
+        Shell_interpreter.Stage.stage_append=Buffer.add_string;override_output=(fun out writer->{out with o=writer});
         stage_scope=(subshell io);put_piped=(fun value->io.piped<-value);
         run_stage=(fun c stdin out->run_cmd c ~stdin out);
       }stdin out c input capture);
@@ -846,8 +846,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       list=(fun body (stdin,out) -> run_list body ~stdin out);
       redirect=(fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)));
       subshell=(fun body -> subshell io body);
-      consumable=(Shell_interpreter_adapter.consumable {
-        make_cache=ref;read_cache=(!);write_cache=(:=);registry=(fun()-> !consumable);
+      consumable=(Shell_interpreter.consumable {
+        Shell_interpreter.Cache.make_cache=ref;read_cache=(!);write_cache=(:=);registry=(fun()-> !consumable);
         publish=(fun entries->consumable:=entries);same_source=(==);
       });
       expand_values=(fun words _ -> expand_all words);positions=(fun () -> io.state.State.state_pos);
@@ -867,23 +867,23 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     } in Shell_execution_adapter.run_command effects (stdin,out) c
   (* expansion of one word: its text with the markers above kept *)
   and expand_marked ?(split = true) w =
-    Shell_interpreter_adapter.marked {
-      marked_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
+    Shell_interpreter.marked {
+      Shell_interpreter.Marked.marked_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
       marked_environment=(fun()->io.state.State.state_env);
       invoke_marked=(fun split ifs word->Shell_fields_adapter.marked ~split ~ifs word
       ~environment:(fun () -> io.state.State.state_cwd,io.state.State.state_env)
       ~variable:var_value
       ~command:(fun payload ->
-        Shell_interpreter_adapter.capture {
-          allocate=Buffer.create;append=Buffer.add_string;contents=Buffer.contents;
+        Shell_interpreter.capture {
+          Shell_interpreter.Capture.allocate=Buffer.create;append=Buffer.add_string;contents=Buffer.contents;
           stderr=(fun()->out.e);output=(fun stdout stderr->{o=stdout;e=stderr});
           no_input=Cmd.no_input;script=(fun payload stdin output->run_script io payload ~stdin output);
           subshell=(subshell io);put_subst=(fun rc->io.state<-State.with_subst_status io.state rc);
           put_status=(fun rc->io.state<-State.with_status io.state rc);
         }payload)
       ~arithmetic:(fun payload ->
-        Shell_interpreter_adapter.arithmetic {
-          canonical={Shell_interpreter.arithmetic_space=" ";arithmetic_prefix="sh: ";arithmetic_separator=": ";arithmetic_newline="\n"};
+        Shell_interpreter.arithmetic {
+          Shell_interpreter.Arithmetic.canonical={Shell_interpreter.arithmetic_space=" ";arithmetic_prefix="sh: ";arithmetic_separator=": ";arithmetic_newline="\n"};
           strings={native_encode=encode;native_join=String.concat;native_trim=String.trim;native_decimal=string_of_int};
           expand=(fun glob split word->expand ~glob ~split word);number=(arith_io io);
           numeric=(fun body->match body()with value->Shell_interpreter.Arithmetic_value value
@@ -892,29 +892,29 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         }payload))
     }split w
   and expand ?(glob = true) ?(split = true) ?(pattern = false) w =
-    Shell_interpreter_adapter.expand {
-      post_fields={fields_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
+    Shell_interpreter.expand_word {
+      Shell_interpreter.Expansion.post_fields={Shell_interpreter.Fields.fields_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
         fields_environment=(fun()->io.state.State.state_env);fields_positions=(fun()->io.state.State.state_pos);
         prepare_fields=Shell_fields.expand_fields;
         resolve_fields=(fun plan->Shell_fields_adapter.fields(fun pattern->glob_paths io.state.State.state_cwd pattern)plan)};
       expand_marked=(fun split word->expand_marked ~split word);
     }glob split pattern w
-  and expand_all ?glob ws = Shell_interpreter_adapter.all {
-    word=(function Syntax.W word->Some word|_->None);expand_all_word=(fun glob word->expand ?glob word);flatten=List.concat;
+  and expand_all ?glob ws = Shell_interpreter.all {
+    Shell_interpreter.All.word=(function Syntax.W word->Some word|_->None);expand_all_word=(fun glob word->expand ?glob word);flatten=List.concat;
   }glob ws
   (* operands of ${...} operators: expanded words and patterns *)
-  and word s = Shell_interpreter_adapter.operand {
-    op_origin={Shell_interpreter.operand_space=" ";operand_empty=""};op_encode=encode;
+  and word s = Shell_interpreter.operand {
+    Shell_interpreter.Operand.op_origin={Shell_interpreter.operand_space=" ";operand_empty=""};op_encode=encode;
     op_expand=(fun glob split pattern word->expand ~glob ~split ~pattern word);op_join=String.concat;
   }Shell_interpreter.Operand_word s
-  and pattern s = Shell_interpreter_adapter.operand {
-    op_origin={Shell_interpreter.operand_space=" ";operand_empty=""};op_encode=encode;
+  and pattern s = Shell_interpreter.operand {
+    Shell_interpreter.Operand.op_origin={Shell_interpreter.operand_space=" ";operand_empty=""};op_encode=encode;
     op_expand=(fun glob split pattern word->expand ~glob ~split ~pattern word);op_join=String.concat;
   }Shell_interpreter.Operand_pattern s
   and var_value spec =
     let invoke=parameter_value ~get:(io_get io) ~set:(set_var io) ~word ~pattern ~arith:(arith_io io) ~report_error:out.e in
-    Shell_interpreter_adapter.parameter {
-      parameter_positions=(fun()->io.state.State.state_pos);parameter_nounset=(fun()->io.state.State.state_nounset);
+    Shell_interpreter.parameter {
+      Shell_interpreter.Parameter_exec.parameter_positions=(fun()->io.state.State.state_pos);parameter_nounset=(fun()->io.state.State.state_nounset);
       invoke_parameter=(fun nounset positions spec->invoke ~nounset ~pos:positions spec);
     }spec
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
@@ -946,8 +946,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       Shell_simple_adapter.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
       reset=(fun () -> io.state <- State.with_subst_status io.state 0);
       expand=(fun word -> expand word);expand_assignment=(fun word -> expand ~glob:false ~split:false word);
-      expand_test=(fun word -> Shell_interpreter_adapter.test {
-        test_marked=(fun split word->expand_marked ~split word);
+      expand_test=(fun word -> Shell_interpreter.test {
+        Shell_interpreter.Test.test_marked=(fun split word->expand_marked ~split word);
         test_text=(fun value->value.Shell_fields.marked_text);test_pattern=to_pattern;test_display=display;
       }word);
       environment=(fun () -> io.state.State.state_env);variable=(io_get io);set=(set_var io);unset=(unset_var io);

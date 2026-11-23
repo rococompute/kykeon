@@ -1,6 +1,7 @@
 (** Interpreter callback policy. Runtime buffer, output and promise handles stay
     abstract; Source selects stages and keeps terminal success/error data small. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -129,5 +130,252 @@ Arguments Test_pattern {V} _ _. Arguments Test_display {V} _ _ _. Arguments Test
 Definition test_after {V} text:test_action V:=Test_pattern text(fun pattern=>Test_display text pattern(fun display=>Test_done display pattern)).
 Definition test_start {V} word:test_action V:=Test_marked false word(fun value=>Test_text value test_after).
 
-Definition main:=(@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text,
+(** Native library execution. Primitive providers retain native types and the
+    checked action policies above remain the only command decisions. *)
+Definition interpreter_status:=PrimInt63.int.
+Definition interpreter_input:=unit->Soma.Handles.promise string.
+Definition interpreter_writer:=string->Soma.Handles.promise unit.
+(** Retain the native diagnostic provenance for malformed internal states. *)
+Definition interpreter_assert{A} line column:Native.program A:=Native.Assert_failure "lx/shell_interpreter_adapter.ml" line column.
+Module Capture.
+Record effects(B O:Type):=Effects{
+ allocate:interpreter_status->B;append:B->string->unit;contents:B->string;
+ stderr:unit->interpreter_writer;
+ output:(Native.callback string(Soma.Handles.promise unit))->interpreter_writer->O;
+ no_input:interpreter_input;script:string->interpreter_input->O->Soma.Handles.promise interpreter_status;
+ subshell:(Native.callback unit(Soma.Handles.promise interpreter_status))->Soma.Handles.promise interpreter_status;
+ put_subst:interpreter_status->unit;put_status:interpreter_status->unit}.
+Record post(B:Type):=Post{capture_contents:B->string;capture_subst:interpreter_status->unit;capture_status:interpreter_status->unit}.
+End Capture.
+Definition captured_step{B}(post:Capture.post B)(current:capture_action B):Native.program(Native.progress(capture_action B)B):=match current with
+ |Capture_put_subst status next=>Native.Invoke(fun _=>Capture.capture_subst _ post status)(fun _=>Native.Return(Native.Continue(next tt)))
+ |Capture_put_status status next=>Native.Invoke(fun _=>Capture.capture_status _ post status)(fun _=>Native.Return(Native.Continue(next tt)))
+ |Capture_contents buffer=>Native.Return(Native.Finish buffer)
+ |_=>interpreter_assert 14 45 end.
+Definition captured_program{B}(post:Capture.post B)initial:=
+ let contents:=Capture.capture_contents _ post in
+ Native.Bind(Native.Loop(captured_step post)initial)(fun buffer=>Native.Invoke(fun _=>contents buffer)Native.Return).
+Definition capture_body{B O}(append:B->string->unit)stderr output no_input script(buffer:B)payload:Native.program(Soma.Handles.promise interpreter_status):=
+ Native.Invoke stderr(fun error=>
+ Native.Bind(Native.New_callback(fun _ text=>Native.Invoke(fun _=>append buffer text)(fun _=>Native.Promise_return tt)))(fun write=>
+ Native.Invoke(fun _=>output write error)(fun out:O=>Native.Invoke(fun _=>script payload no_input out)Native.Return))).
+Definition capture_step{B} allocate(current:capture_action B):Native.program(Native.progress(capture_action B)(B*string*(interpreter_status->capture_action B))):=match current with
+ |Capture_allocate size next=>Native.Invoke(fun _=>allocate size)(fun buffer=>Native.Return(Native.Continue(next buffer)))
+ |Capture_subshell buffer payload next=>Native.Return(Native.Finish(buffer,payload,next))
+ |_=>interpreter_assert 23 5 end.
+Definition capture{B O}(e:Capture.effects B O)payload:=
+ let '(Capture.Effects _ _ allocate append contents stderr output no_input script subshell put_subst put_status):=e in
+ let post:=Capture.Post B contents put_subst put_status in
+ Native.Export(Native.Bind(Native.Loop(capture_step allocate)(capture_start payload))
+ (fun ready=>let '(buffer,payload,next):=ready in
+ Native.Bind(Native.New_callback(fun _ _=>capture_body append stderr output no_input script buffer payload))(fun body=>
+ Native.Promise_map(fun _=>subshell body)
+ (fun status=>Native.Export(captured_program post(next status)))))).
+Module Arithmetic.
+Record effects:=Effects{canonical:canonical;strings:strings;
+ expand:bool->bool->string->Soma.Handles.promise(list string);number:string->interpreter_status;
+ numeric:(unit->interpreter_status)->arithmetic_result;report:interpreter_writer;failed:interpreter_status->Soma.Handles.exception_value}.
+End Arithmetic.
+Module Arithmetic_error.
+Record errors:=Errors{error_canonical:canonical;error_trim:string->string;error_report:interpreter_writer;error_failed:interpreter_status->Soma.Handles.exception_value}.
+End Arithmetic_error.
+Definition decimal_program convert value:Native.program(Soma.Handles.promise string):=Native.Invoke(fun _=>convert value)Native.Promise_return.
+Definition arithmetic_report(e:Arithmetic_error.errors)context payload message status:=
+ let '(Arithmetic_error.Errors canonical trim report failed):=e in
+ Native.Invoke(fun _=>arithmetic_error_text canonical trim payload message)(fun text=>
+ Native.Invoke(fun _=>Native.opaque context)(fun _=>
+ Native.Promise_bind(fun _=>report text)(fun _=>Native.Export(Native.Invoke(fun _=>failed status)Native.Promise_fail)))).
+Definition arithmetic_numbered_program decimal errors context payload result:=match arithmetic_numbered payload result with
+ |Arithmetic_decimal value=>decimal_program decimal value
+ |Arithmetic_report payload message status=>arithmetic_report errors context payload message status
+ |_=>interpreter_assert 41 5 end.
+Definition arithmetic_complete decimal errors number numeric join(current:arithmetic_action):Native.entry(Soma.Handles.promise string):=match current with
+ |Arithmetic_number payload separator parts=>Native.ordinary(Native.Export(
+ Native.Invoke(fun _=>numeric(fun _=>number(join separator parts)))
+ (fun result=>arithmetic_numbered_program decimal errors number payload result)))
+ |_=>Native.Export(interpreter_assert 50 5)end.
+Definition arithmetic_step strings current:Native.program(Native.progress arithmetic_action(string*string*bool*bool)):=match current with
+ |Arithmetic_encode payload=>Native.Invoke(fun _=>arithmetic_encode strings payload)(fun next=>Native.Return(Native.Continue next))
+ |Arithmetic_expand payload encoded glob split=>Native.Return(Native.Finish(payload,encoded,glob,split))
+ |_=>interpreter_assert 54 5 end.
+Definition arithmetic(e:Arithmetic.effects)payload:=
+ let '(Arithmetic.Effects canonical strings expand number numeric report failed):=e in
+ let '(Strings _ join trim decimal):=strings in
+ let errors:=Arithmetic_error.Errors canonical trim report failed in
+ Native.Export(Native.Bind(Native.Loop(arithmetic_step strings)(arithmetic_start payload))
+ (fun ready=>let '(payload,encoded,glob,split):=ready in
+ Native.Promise_bind(fun _=>expand glob split encoded)(fun parts=>
+ arithmetic_complete decimal errors number numeric join(arithmetic_expanded canonical payload parts)))).
+
+Definition interpreter_entry_input:=Native.callback unit(Soma.Handles.promise string).
+Module Stage.
+Record effects(C O B:Type):=Effects{stage_append:B->string->unit;
+ override_output:O->(Native.callback string(Soma.Handles.promise unit))->O;
+ stage_scope:(Native.callback unit(Soma.Handles.promise interpreter_status))->Soma.Handles.promise interpreter_status;
+ put_piped:bool->unit;run_stage:C->interpreter_entry_input->O->Soma.Handles.promise interpreter_status}.
+Record body_effects(C O:Type):=Body_effects{body_piped:bool->unit;body_run:C->interpreter_entry_input->O->Soma.Handles.promise interpreter_status}.
+End Stage.
+Definition stage_body_step{C O}(piped:bool->unit)(current:stage_body C interpreter_entry_input O)
+ :Native.program(Native.progress(stage_body C interpreter_entry_input O)(C*interpreter_entry_input*O)):=match current with
+ |Stage_piped value next=>Native.Invoke(fun _=>piped value)(fun _=>Native.Return(Native.Continue(next tt)))
+ |Stage_input text next=>Native.Bind(Native.New_callback(fun _ _=>Native.Promise_return text))(fun input=>Native.Return(Native.Continue(next input)))
+ |Stage_command command stdin output=>Native.Return(Native.Finish(command,stdin,output))end.
+Definition stage_body_program{C O}(e:Stage.body_effects C O)initial:=
+ let '(Stage.Body_effects _ _ piped run):=e in
+ Native.Bind(Native.Loop(stage_body_step piped)initial)(fun ready=>let '(command,stdin,out):=ready in Native.Invoke(fun _=>run command stdin out)Native.Return).
+Definition stage_step{C O B}(append:B->string->unit)(override:O->Native.callback string(Soma.Handles.promise unit)->O)(current:stage_action C interpreter_entry_input O B)
+ :Native.program(Native.progress(stage_action C interpreter_entry_input O B)(C*option string*interpreter_entry_input*O)):=match current with
+ |Stage_override out buffer next=>
+   Native.Bind(Native.New_callback(fun _ text=>Native.Invoke(fun _=>append buffer text)(fun _=>Native.Promise_return tt)))(fun write=>
+   Native.Invoke(fun _=>override out write)(fun out=>Native.Return(Native.Continue(next out))))
+ |Stage_subshell command input stdin out=>Native.Return(Native.Finish(command,input,stdin,out))end.
+Definition stage{C O B}(e:Stage.effects C O B)stdin out command input capture:=
+ let '(Stage.Effects _ _ _ append override scope piped run):=e in
+ let body:=Stage.Body_effects C O piped run in
+ Native.Export(Native.Bind(Native.Loop(stage_step append override)(stage_start command input capture stdin out))
+ (fun ready=>let '(command,input,stdin,out):=ready in
+ Native.Bind(Native.New_callback(fun _ _=>stage_body_program body(stage_body_start command input stdin out)))(fun invoke=>
+ Native.Invoke(fun _=>scope invoke)Native.Return))).
+Module Cache.
+Record effects(H:Type):=Effects{make_cache:option string->H;read_cache:H->option string;write_cache:H->option string->unit;
+ registry:unit->list(interpreter_entry_input*H);publish:list(interpreter_entry_input*H)->unit;
+ same_source:interpreter_entry_input->interpreter_entry_input->bool}.
+End Cache.
+Inductive cache_ready H:=Cache_value(text:string)|Cache_wait(next:string->cache_action H).
+Arguments Cache_value {H} _. Arguments Cache_wait {H} _.
+Definition cache_record_step{H}(write:H->option string->unit)(current:cache_action H):Native.program(Native.progress(cache_action H)string):=match current with
+ |Cache_write handle value next=>Native.Invoke(fun _=>write handle value)(fun _=>Native.Return(Native.Continue(next tt)))
+ |Cache_done text=>Native.Return(Native.Finish text)
+ |_=>interpreter_assert 132 58 end.
+Definition cache_read_step{H} read(current:cache_action H):Native.program(Native.progress(cache_action H)(cache_ready H)):=match current with
+ |Cache_read handle next=>Native.Invoke(fun _=>read handle)(fun value=>Native.Return(Native.Continue(next value)))
+ |Cache_done text=>Native.Return(Native.Finish(Cache_value text))
+ |Cache_input next=>Native.Return(Native.Finish(Cache_wait next))
+ |_=>interpreter_assert 139 20 end.
+Definition cache_program{H} read write(handle:H)(stdin:interpreter_input)(self:interpreter_entry_input):=
+ Native.Bind(Native.Loop(cache_read_step read)(cache_start handle))(fun ready=>match ready with
+ |Cache_value text=>Native.Promise_return text
+ |Cache_wait next=>Native.Promise_map stdin(fun text=>Native.Export(
+   Native.Bind(Native.Loop(cache_record_step write)(next text))(fun value=>
+   Native.Invoke(fun _=>Native.opaque self)(fun _=>Native.Return value))))end).
+Definition cache_source_program{H} read write(handle:H)stdin:=
+ Native.New_callback(fun self _=>cache_program read write handle stdin self).
+Definition cache_source{H} read write(handle:H)stdin:=Native.Export(cache_source_program read write handle stdin).
+Definition cache_filter{H} registry same(source:interpreter_entry_input):Native.program(list(interpreter_entry_input*H)):=
+ Native.Invoke registry(fun entries=>Native.Filter(cache_keep same source)entries).
+Definition cache_cleanup_step{H}(registry:unit->list(interpreter_entry_input*H))(publish:list(interpreter_entry_input*H)->unit)(same:interpreter_entry_input->interpreter_entry_input->bool)(current:cache_cleanup interpreter_entry_input H)
+ :Native.program(Native.progress(cache_cleanup interpreter_entry_input H)unit):=match current with
+ |Cache_filter_live source next=>Native.Bind(cache_filter registry same source)(fun entries=>Native.Return(Native.Continue(next entries)))
+ |Cache_publish entries next=>Native.Invoke(fun _=>publish entries)(fun _=>Native.Return(Native.Continue(next tt)))
+ |Cache_cleaned=>Native.Return(Native.Finish tt)end.
+Definition cache_cleanup_program{H}(registry:unit->list(interpreter_entry_input*H))(publish:list(interpreter_entry_input*H)->unit)(same:interpreter_entry_input->interpreter_entry_input->bool)(source:interpreter_entry_input):=
+ Native.Bind(Native.Loop(@cache_cleanup_step H registry publish same)(cache_cleanup_start source))Native.Promise_return.
+Definition consumable{H O}(e:Cache.effects H)(context:interpreter_input*O)
+ :Native.entry((interpreter_entry_input*O)*Native.callback unit(Soma.Handles.promise unit)):=
+ let '(Cache.Effects _ make read write registry publish same):=e in
+ let '(stdin,out):=context in
+ Native.Export(Native.Invoke(fun _=>make(cache_initial tt))(fun handle=>
+ Native.Bind(cache_source_program read write handle stdin)(fun source=>
+ Native.Invoke registry(fun entries=>
+ Native.Invoke(fun _=>publish(cache_register source handle entries))(fun _=>
+ Native.Bind(Native.New_callback(fun _ _=>cache_cleanup_program registry publish same source))(fun cleanup=>
+ Native.Return(cache_context source out,cleanup))))))).
+
+Module Marked.
+Record effects(V:Type):=Effects{marked_origin:ifs_origin;
+ marked_environment:unit->list(string*string);invoke_marked:bool->string->string->Soma.Handles.promise V}.
+End Marked.
+Definition marked_step environment current:Native.program(Native.progress marked_action(bool*string*string)):=match current with
+ |Marked_environment next=>Native.Invoke environment(fun values=>Native.Return(Native.Continue(next values)))
+ |Marked_call split ifs word=>Native.Return(Native.Finish(split,ifs,word))end.
+Definition marked_program{V}(e:Marked.effects V)split word:=
+ let '(Marked.Effects _ origin environment invoke):=e in
+ Native.Bind(Native.Loop(marked_step environment)(marked_start origin split word))
+ (fun ready=>let '(split,ifs,word):=ready in Native.Invoke(fun _=>invoke split ifs word)Native.Return).
+Definition marked{V}(e:Marked.effects V)split word:=Native.Export(marked_program e split word).
+Module Fields.
+Record effects(V F:Type):=Effects{fields_origin:ifs_origin;
+ fields_environment:unit->list(string*string);fields_positions:unit->list string;
+ prepare_fields:bool->bool->bool->list string->string->V->F;resolve_fields:F->list string}.
+End Fields.
+Module Expansion.
+Record effects(V F:Type):=Effects{post_fields:Fields.effects V F;expand_marked:bool->string->Soma.Handles.promise V}.
+End Expansion.
+Definition fields_step{V F}(e:Fields.effects V F)(current:expansion_action V F)
+ :Native.program(Native.progress(expansion_action V F)F):=match current with
+ |Expansion_environment next=>Native.Invoke(Fields.fields_environment _ _ e)(fun values=>Native.Return(Native.Continue(next values)))
+ |Expansion_positions next=>Native.Invoke(Fields.fields_positions _ _ e)(fun values=>Native.Return(Native.Continue(next values)))
+ |Expansion_prepare glob split pattern positions ifs value next=>Native.Invoke(fun _=>Fields.prepare_fields _ _ e glob split pattern positions ifs value)
+   (fun plan=>Native.Return(Native.Continue(next plan)))
+ |Expansion_resolve plan=>Native.Return(Native.Finish plan)
+ |Expansion_marked _ _ _=>interpreter_assert 76 24 end.
+Definition fields_program{V F}(e:Fields.effects V F)initial:=
+ let resolve:=Fields.resolve_fields _ _ e in
+ Native.Bind(Native.Loop(fields_step e)initial)(fun plan=>Native.Invoke(fun _=>resolve plan)Native.Return).
+Definition fields{V F}(e:Fields.effects V F)initial:=Native.Export(fields_program e initial).
+Definition expand_word{V F}(e:Expansion.effects V F)glob split pattern word:=
+ let '(Expansion.Effects _ _ post expand):=e in
+ Native.Export(match expansion_start(Fields.fields_origin _ _ post)glob split pattern word with
+ |Expansion_marked split word next=>Native.Promise_map(fun _=>expand split word)(fun value=>Native.Export(fields_program post(next value)))
+ |_=>interpreter_assert 81 5 end).
+Module Operand.
+Record effects:=Effects{op_origin:operand_origin;op_encode:string->string;
+ op_expand:bool->bool->bool->string->Soma.Handles.promise(list string);op_join:string->list string->string}.
+End Operand.
+Definition operand_step origin encode current:Native.program(Native.progress operand_action(bool*bool*bool*string*string)):=match current with
+ |Operand_encode mode text=>Native.Invoke(fun _=>encode text)(fun encoded=>Native.Return(Native.Continue(operand_encoded origin mode encoded)))
+ |Operand_expand glob split pattern encoded separator=>Native.Return(Native.Finish(glob,split,pattern,encoded,separator))end.
+Definition operand(e:Operand.effects)mode text:=
+ let '(Operand.Effects origin encode expand join):=e in
+ Native.Export(Native.Bind(Native.Loop(operand_step origin encode)(operand_start mode text))
+ (fun ready=>let '(glob,split,pattern,encoded,separator):=ready in
+ Native.Promise_map(fun _=>expand glob split pattern encoded)(fun parts=>Native.Export(Native.Invoke(fun _=>join separator parts)Native.Return)))).
+Module Parameter_exec.
+Record effects:=Effects{parameter_positions:unit->list string;parameter_nounset:unit->bool;
+ invoke_parameter:bool->list string->string->Soma.Handles.promise string}.
+End Parameter_exec.
+Definition parameter_step positions nounset current:Native.program(Native.progress parameter_action(bool*list string*string)):=match current with
+ |Parameter_positions _ next=>Native.Invoke positions(fun values=>Native.Return(Native.Continue(next values)))
+ |Parameter_nounset _ _ next=>Native.Invoke nounset(fun value=>Native.Return(Native.Continue(next value)))
+ |Parameter_call nounset positions spec=>Native.Return(Native.Finish(nounset,positions,spec))end.
+Definition parameter(e:Parameter_exec.effects)spec:=
+ let '(Parameter_exec.Effects positions nounset invoke):=e in
+ Native.Export(Native.Bind(Native.Loop(parameter_step positions nounset)(parameter_start spec))
+ (fun ready=>let '(nounset,positions,spec):=ready in Native.Invoke(fun _=>invoke nounset positions spec)Native.Return)).
+Module All.
+Record effects(T:Type):=Effects{word:T->option string;expand_all_word:option bool->string->Soma.Handles.promise(list string);
+ flatten:list(list string)->list string}.
+End All.
+Definition all{T}(e:All.effects T)glob tokens:=
+ let '(All.Effects _ word expand flatten):=e in
+ let entry:=fun token=>Native.Export(Native.Invoke(fun _=>word token)(fun found=>match all_word glob found with
+ |All_skip=>Native.Promise_return []|All_word glob word=>Native.Invoke(fun _=>expand glob word)Native.Return end))in
+ Native.Export(match all_start glob tokens with
+ |All_traverse _ tokens next=>Native.Bind(Native.Promise_map_s entry tokens)(fun pending=>
+   Native.Promise_map(fun _=>pending)(fun values=>Native.Export(match next values with
+   |All_flatten values=>Native.Invoke(fun _=>flatten values)Native.Return|_=>interpreter_assert 106 76 end)))
+ |All_flatten _=>interpreter_assert 109 19 end).
+Definition script_step{T S} lex parse(current:script_action T S):Native.program(Native.progress(script_action T S)(script_action T S)):=match current with
+ |Script_lex source next=>Native.Invoke(fun _=>lex source)(fun tokens=>Native.Return(Native.Continue(next tokens)))
+ |Script_parse tokens next=>Native.Invoke(fun _=>parse tokens)(fun result=>Native.Return(Native.Continue(next result)))
+ |other=>Native.Return(Native.Finish other)end.
+Definition script_prepare{T S} lex parse diagnostic source:=Native.Export(Native.Loop(@script_step T S lex parse)(script_start diagnostic source)).
+Module Test.
+Record effects(V:Type):=Effects{test_marked:bool->string->Soma.Handles.promise V;
+ test_text:V->string;test_pattern:string->string;test_display:string->string}.
+End Test.
+Definition test_step{V} text pattern display(current:test_action V):Native.program(Native.progress(test_action V)(string*string)):=match current with
+ |Test_text value next=>Native.Invoke(fun _=>text value)(fun text=>Native.Return(Native.Continue(next text)))
+ |Test_pattern text next=>Native.Invoke(fun _=>pattern text)(fun pattern=>Native.Return(Native.Continue(next pattern)))
+ |Test_display text _ next=>Native.Invoke(fun _=>display text)(fun display=>Native.Return(Native.Continue(next display)))
+ |Test_done display pattern=>Native.Return(Native.Finish(display,pattern))
+ |Test_marked _ _ _=>interpreter_assert 176 19 end.
+Definition test{V}(e:Test.effects V)word:=
+ let '(Test.Effects _ marked text pattern display):=e in
+ Native.Export(match test_start word with
+ |Test_marked split word next=>Native.Promise_map(fun _=>marked split word)
+  (fun value=>Native.ordinary(Native.Export(Native.Loop(test_step text pattern display)(next value))))
+ |_=>interpreter_assert 183 5 end).
+
+Definition main:=(@stage,@consumable,@capture,arithmetic,@marked,@fields,@expand_word,operand,parameter,@all,@script_prepare,@test,@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text,
  marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start,@script_start,script_reported,@test_start).

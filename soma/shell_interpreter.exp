@@ -104,3 +104,28 @@ Proof. reflexivity. Qed.
 Theorem test_pattern_is_rendered_before_display : forall V text,
  @test_after V text=Test_pattern text(fun pattern=>Test_display text pattern(fun display=>Test_done display pattern)).
 Proof. reflexivity. Qed.
+
+Theorem marked_executor_reads_environment_first : forall environment next,
+ marked_step environment(Marked_environment next)=Native.Invoke environment(fun values=>Native.Return(Native.Continue(next values))).
+Proof. reflexivity. Qed.
+Theorem parameter_executor_reads_positions_first : forall positions nounset spec next,
+ parameter_step positions nounset(Parameter_positions spec next)=Native.Invoke positions(fun values=>Native.Return(Native.Continue(next values))).
+Proof. reflexivity. Qed.
+Theorem capture_executor_writes_subst_before_resuming : forall B(post:Capture.post B) status next,
+ captured_step post(Capture_put_subst status next)=Native.Invoke(fun _=>Capture.capture_subst _ post status)(fun _=>Native.Return(Native.Continue(next tt))).
+Proof. reflexivity. Qed.
+Theorem cached_executor_returns_borrowed_text : forall H read text,
+ @cache_read_step H read(Cache_done text)=Native.Return(Native.Finish(Cache_value text)).
+Proof. reflexivity. Qed.
+Theorem cache_executor_stores_before_resuming : forall H write(handle:H)value next,
+ cache_record_step write(Cache_write handle value next)=Native.Invoke(fun _=>write handle value)(fun _=>Native.Return(Native.Continue(next tt))).
+Proof. reflexivity. Qed.
+Theorem cache_executor_filters_the_live_registry : forall H registry same source,
+ @cache_filter H registry same source=Native.Invoke registry(fun entries=>Native.Filter(cache_keep same source)entries).
+Proof. reflexivity. Qed.
+Theorem piped_executor_borrows_original_text : forall C O piped text next,
+ @stage_body_step C O piped(Stage_input text next)=Native.Bind(Native.New_callback(fun _ _=>Native.Promise_return text))(fun input=>Native.Return(Native.Continue(next input))).
+Proof. reflexivity. Qed.
+Theorem test_executor_converts_pattern_before_display : forall V text pattern display value next,
+ @test_step V text pattern display(Test_pattern value next)=Native.Invoke(fun _=>pattern value)(fun converted=>Native.Return(Native.Continue(next converted))).
+Proof. reflexivity. Qed.
