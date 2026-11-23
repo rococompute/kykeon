@@ -182,6 +182,17 @@ Definition grep_follow opts := has opts "R".
 Definition grep_name_given opts := has opts "H" || has opts "h".
 Definition rg_follow opts := has opts "L".
 Definition rg_name_given opts := has opts "H" || has opts "I" || has opts "vimgrep".
+Definition flatten_pattern_files (reversed : list (list string)) :=
+  fold_left (fun output chunk => rev_append (reverse chunk) output) reversed [].
+Definition pattern_file_error path message := path ++ ": " ++ message.
+Definition grep_getopt_error message := "grep: " ++ message ++ bytes [10] ++ "Usage: grep [OPTION]... PATTERNS [FILE]..." ++ bytes [10].
+Definition rg_getopt_error message := "rg: " ++ message ++ bytes [10].
+Definition grep_missing_pattern := "Usage: grep [OPTION]... PATTERNS [FILE]..." ++ bytes [10] ++ "Try 'grep --help' for more information." ++ bytes [10].
+Definition rg_missing_pattern := "rg: no pattern given (usage: rg [OPTIONS] PATTERN [PATH ...])" ++ bytes [10].
+Definition rg_regex_error message := "regex parse error: " ++ message.
+Definition rg_unknown_type name := "unrecognized file type: " ++ name.
+Definition grep_stdin_label opts := match value opts "label" with Some label => label | None => "(standard input)" end.
+Definition rg_stdin_label := "<stdin>".
 Definition main := (grep_spec,rg_spec,rg_types,grep_matching,rg_matching,grep_output,rg_output,choose_patterns,
   default_grep_files,default_rg_paths,grep_with_name,rg_with_name,rg_hidden,rg_no_ignore,grep_status,rg_status,
-  added_types,type_globs,unknown_type,listing_types,parsed_depth,ignore_names,missing_patterns,grep_initial,rg_initial,grep_recursive,grep_follow,grep_name_given,rg_follow,rg_name_given).
+  added_types,type_globs,unknown_type,listing_types,parsed_depth,ignore_names,missing_patterns,grep_initial,rg_initial,grep_recursive,grep_follow,grep_name_given,rg_follow,rg_name_given,flatten_pattern_files,pattern_file_error,grep_getopt_error,rg_getopt_error,grep_missing_pattern,rg_missing_pattern,rg_regex_error,rg_unknown_type,grep_stdin_label,rg_stdin_label).

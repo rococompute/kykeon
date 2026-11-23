@@ -60,5 +60,7 @@ Inductive git_plan := Git_found (present : bool) | Git_lookup | Git_parent.
 Definition git_start (no_require : bool) := if no_require then Git_found true else Git_lookup.
 Definition git_after path (found : bool) := if found then Git_found true else if String.eqb path "/" then Git_found false else Git_parent.
 Definition diagnostic (suppressed : bool) tool message := if suppressed then None else Some (tool ++ ": " ++ message ++ bytes [10]).
+Definition missing_path (rg : bool) path := path ++ if rg then ": No such file or directory (os error 2)" else ": No such file or directory".
+Definition rejected_directory path := path ++ ": Is a directory".
 Definition main := (file_start,file_kind,grep_child,grep_resolved_child,rg_child_start,rg_child_kind,follow_child,
-  symlink_path,operand_start,grep_directory,rg_directory,grep_regular_name,git_start,git_after,diagnostic).
+  symlink_path,operand_start,grep_directory,rg_directory,grep_regular_name,git_start,git_after,diagnostic,missing_path,rejected_directory).

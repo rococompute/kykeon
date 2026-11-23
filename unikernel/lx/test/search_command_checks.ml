@@ -13,7 +13,7 @@ let fixture ()=
   "/tree/.git/config","a\n";"/tree/hidden_by_git.txt","a\n";
   "/tree/.ignore","skip*\n!skip_keep.txt\n";"/tree/.rgignore","*.log\n";
   "/tree/.gitignore","hidden_by_git.txt\n";"/tree/src/.ignore","*.tmp\n!keep.tmp\n";
-  "/tree/extra.rules","*.c\n!src/ok.c\n";"/tree/patterns","a\nbeta\n"];
+  "/tree/extra.rules","*.c\n!src/ok.c\n";"/tree/patterns","a\nbeta\n";"/tree/empty.patterns",""];
  Vfs.install "/tree/link_src"(Vfs.mk(Vfs.Symlink "src")0o777);
  Vfs.install "/tree/link_file"(Vfs.mk(Vfs.Symlink "a.txt")0o777);
  Vfs.install "/tree/.hidden_link"(Vfs.mk(Vfs.Symlink "a.txt")0o777);
@@ -101,6 +101,11 @@ let run ()=
   [[];["--help"];["--version"];["-e"];["--unknown"];["-f";"missing"];["-f";"-"];["-e";"["];["-e";""]]) [false;true];
  List.iter(fun args->command true args)
  [["--json"];["-U"];["--type-list"];["--type-add";"x:*.x";"--type-list"];["-t";"unknown";"a"];["--files";"tree"]];
+ List.iter(fun rg->List.iter(fun args->command rg args)
+ [["-f";"tree/patterns";"-f";"tree/a.txt";"tree/src/ok.c"];
+  ["-f";"tree/a.txt";"-f";"tree/patterns";"-o";"tree/src/ok.c"];
+  ["-f";"tree/empty.patterns";"tree/a.txt"];
+  ["-f";"tree/empty.patterns";"-f";"tree/patterns";"tree/a.txt"]]) [false;true];
  List.iter(fun rg->List.iter(fun piped->command ~cwd:"/tree" ~piped rg["a"]) [false;true])[false;true];
  for mode=0 to 4 do List.iter(fun rg->List.iter(fun args->command ~mode rg args)
   [["-r";"a";"tree"];["a";"tree/a.txt"];["-f";"tree/patterns";"tree/a.txt"];["a";"-"];["--help"];["-e";"["]]) [false;true]done;

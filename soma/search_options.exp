@@ -30,3 +30,8 @@ Theorem disabled_ignores_read_no_rule_files : forall opts git, ignore_names opts
 Proof. reflexivity. Qed.
 Theorem list_files_needs_no_pattern : forall opts patterns, missing_patterns true opts patterns = false.
 Proof. intros opts patterns; destruct patterns; reflexivity. Qed.
+
+Theorem empty_pattern_files : flatten_pattern_files [] = [].
+Proof. reflexivity. Qed.
+Theorem one_pattern_file_keeps_lines : forall lines, flatten_pattern_files [lines] = lines.
+Proof. intros lines. unfold flatten_pattern_files. cbn [fold_left]. unfold reverse. repeat rewrite rev_append_rev. repeat rewrite app_nil_r. apply rev_involutive. Qed.

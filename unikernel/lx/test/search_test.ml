@@ -207,5 +207,8 @@ let () =
    if unknown<>Search_options.unknown_type fresh names then fail "unknown type selection")
    [[];["py"];["unknown";"py"];["custom";"py";"custom"];["";"!x"]])
    [[];specifications;List.rev specifications;["a:one";"a:two";"a:three"]];
+ List.iter(fun files->incr checked;
+  let old=List.concat files in let fresh=Search_options.flatten_pattern_files(List.rev files)in
+  if old<>fresh then fail "linear pattern file order") [[];[[]];[["a"]];[["a";"b"];[];["c";"d"]]];
  checked := !checked + Search_command_checks.run ();
  Printf.printf "search: %d policy/command result, state, effect and fault comparisons passed\n%!" !checked

@@ -111,20 +111,21 @@ let grep_spec = Search_options_adapter.spec Search_options.grep_spec
 
 let grep_with (runtime : Search_walk_adapter.runtime) ctx args =
   match getopt ~numeric:"C" grep_spec args with
-  | Error e -> ctx.err ("grep: " ^ e ^ "\nUsage: grep [OPTION]... PATTERNS [FILE]...\n") >|= fun () -> 2
+  | Error e -> ctx.err (Search_options.grep_getopt_error e) >|= fun () -> 2
   | Ok (opts, operands) -> (match Search_options.grep_initial opts with
     | Search_options.Reply_output text -> ctx.out text >|= fun () -> 0
     | Search_options.Reply_error text -> ctx.err text >|= fun () -> 2
     | Search_options.Reply_ready -> (
       (* -f FILE patterns *)
       Lwt_list.fold_left_s
-        (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (runtime.read_path ctx f >|= function Ok s -> Ok (l @ lines s) | Error e -> Error (f ^ ": " ^ e)))
+        (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (runtime.read_path ctx f >|= function Ok s -> Ok (lines s :: l) | Error e -> Error (Search_options.pattern_file_error f e)))
         (Ok []) (values opts "f")
       >>= function
       | Error e -> usage ctx "grep" e 2
       | Ok from_files -> (
+          let from_files = Search_options.flatten_pattern_files from_files in
           let patterns, files = Search_options.choose_patterns false opts from_files operands in
-          if Search_options.missing_patterns false opts patterns then ctx.err "Usage: grep [OPTION]... PATTERNS [FILE]...\nTry 'grep --help' for more information.\n" >|= fun () -> 2
+          if Search_options.missing_patterns false opts patterns then ctx.err Search_options.grep_missing_pattern >|= fun () -> 2
           else
             let matching = Search_options.grep_matching opts in
             match build ~syntax:(Search_options_adapter.syntax matching.match_syntax) ~fixed:matching.match_fixed
@@ -138,7 +139,7 @@ let grep_with (runtime : Search_walk_adapter.runtime) ctx args =
                 let msg s = st.errors <- true; match W.diagnostic (has opts "s") "grep" s with None -> Lwt.return_unit | Some text -> ctx.err text in
                 let includes = values opts "include" and excludes = values opts "exclude" and exclude_dirs = values opts "exclude-dir" in
                 let file_ok = Search_select_adapter.grep_file_ok includes excludes in
-                let stdin_label = Option.value (value opts "label") ~default:"(standard input)" in
+                let stdin_label = Search_options.grep_stdin_label opts in
                 let files = Search_options.default_grep_files opts files in
                 o.with_name <- Search_options.grep_with_name opts (List.length files);
                 let name_given = Search_options.grep_name_given opts in
@@ -179,11 +180,11 @@ let grep_with (runtime : Search_walk_adapter.runtime) ctx args =
                     | W.Operand_stdin -> ctx.stdin () >>= fun s -> search_file ctx o st m ~label:stdin_label ~explicit:true s
                     | W.Operand_resolve path ->
                       match runtime.resolve ~cwd:ctx.cwd path with
-                      | exception Vfs.Err _ -> msg (f ^ ": No such file or directory")
+                      | exception Vfs.Err _ -> msg (W.missing_path false f)
                       | ({ kind = Dir _; _ } as n), _ -> (match W.grep_directory recursive name_given f with
                           | Some plan -> Option.iter (fun value -> o.with_name <- value) plan.directory_with_name;
                             walk plan.directory_display n true
-                          | None -> msg (f ^ ": Is a directory"))
+                          | None -> msg (W.rejected_directory f))
                       | n, _ -> Option.iter (fun value -> o.with_name <- value) (W.grep_regular_name recursive (List.length files) name_given); file f n true)
                   files
                 >|= fun () ->
@@ -201,7 +202,7 @@ let ignore_verdict = Search_select_adapter.ignore_verdict
 
 let rg_with (runtime : Search_walk_adapter.runtime) ctx args =
   match getopt rg_spec args with
-  | Error e -> ctx.err ("rg: " ^ e ^ "\n") >|= fun () -> 2
+  | Error e -> ctx.err (Search_options.rg_getopt_error e) >|= fun () -> 2
   | Ok (opts, operands) -> (match Search_options.rg_initial opts with
     | Search_options.Reply_output text -> ctx.out text >|= fun () -> 0
     | Search_options.Reply_error text -> ctx.err text >|= fun () -> 2
@@ -210,22 +211,23 @@ let rg_with (runtime : Search_walk_adapter.runtime) ctx args =
       if has opts "type-list" then ctx.out (Search_options.listing_types (List.sort compare) types) >|= fun () -> 0
       else
         Lwt_list.fold_left_s
-          (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (runtime.read_path ctx f >|= function Ok s -> Ok (l @ lines s) | Error e -> Error (f ^ ": " ^ e)))
+          (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (runtime.read_path ctx f >|= function Ok s -> Ok (lines s :: l) | Error e -> Error (Search_options.pattern_file_error f e)))
           (Ok []) (values opts "f")
         >>= function
         | Error e -> usage ctx "rg" e 2
         | Ok from_files -> (
+          let from_files = Search_options.flatten_pattern_files from_files in
             let list_files = has opts "files" in
             let patterns, paths = Search_options.choose_patterns list_files opts from_files operands in
-            if Search_options.missing_patterns list_files opts patterns then ctx.err "rg: no pattern given (usage: rg [OPTIONS] PATTERN [PATH ...])\n" >|= fun () -> 2
+            if Search_options.missing_patterns list_files opts patterns then ctx.err Search_options.rg_missing_pattern >|= fun () -> 2
             else
               match Search_options.unknown_type types (values opts "t" @ values opts "T") with
-              | Some name -> usage ctx "rg" ("unrecognized file type: " ^ name) 2
+              | Some name -> usage ctx "rg" (Search_options.rg_unknown_type name) 2
               | None ->
                 let matching = Search_options.rg_matching opts in
                 match build ~syntax:(Search_options_adapter.syntax matching.match_syntax) ~fixed:matching.match_fixed
                   ~icase:matching.match_icase ~word:matching.match_word ~line:matching.match_line ~smart:matching.match_smart patterns with
-                | Error e -> usage ctx "rg" ("regex parse error: " ^ e) 2
+                | Error e -> usage ctx "rg" (Search_options.rg_regex_error e) 2
                 | Ok m ->
                     let no_ignore = Search_options.rg_no_ignore opts in
                     let hidden = Search_options.rg_hidden opts in
@@ -297,10 +299,10 @@ let rg_with (runtime : Search_walk_adapter.runtime) ctx args =
                       (fun p ->
                         match W.operand_start o.quiet st.selected p with
                         | W.Operand_skip -> Lwt.return_unit
-                        | W.Operand_stdin -> ctx.stdin () >>= fun s -> search_file ctx o st m ~label:"<stdin>" ~explicit:true s
+                        | W.Operand_stdin -> ctx.stdin () >>= fun s -> search_file ctx o st m ~label:Search_options.rg_stdin_label ~explicit:true s
                         | W.Operand_resolve path ->
                           match runtime.resolve ~cwd:ctx.cwd path with
-                          | exception Vfs.Err _ -> msg (p ^ ": No such file or directory (os error 2)")
+                          | exception Vfs.Err _ -> msg (W.missing_path true p)
                           | ({ kind = Dir _; _ } as n), abs_path ->
                               let plan = W.rg_directory max_depth name_given p in
                               Option.iter (fun value -> o.with_name <- value) plan.directory_with_name;
