@@ -26,12 +26,48 @@ let rec old_state = function [] -> [] | i :: rest ->
   (i.O.active, i.O.range_end) :: (match i.O.cmd with O.Block b -> old_state b | _ -> []) @ old_state rest
 let rec new_state = function [] -> [] | i :: rest ->
   (i.N.active, i.N.range_end) :: (match i.N.cmd with N.Block b -> new_state b | _ -> []) @ new_state rest
+let regex_shape = function
+ | None -> "previous"
+ | Some regex -> Marshal.to_string (regex.Regex.groups, List.map (fun text ->
+     match Regex.exec regex text with None -> None | Some groups ->
+       Some (List.init (regex.groups + 1) (fun k -> observe (fun () -> Re.Group.offset groups k,Re.Group.get groups k))))
+     ["";"a";"b";"ab";"a\nb";"[]^";"a/a";"A";"\000\255"]) []
+let old_address = function
+ | O.Line k -> "line" ^ string_of_int k | O.Last -> "last" | O.Re r -> "regex" ^ regex_shape r
+ | O.Step(a,b) -> Printf.sprintf "step:%d:%d" a b | O.Zero -> "zero"
+let old_second = function O.A a -> "a" ^ old_address a | O.Plus k -> "+" ^ string_of_int k | O.Mult k -> "~" ^ string_of_int k
+let old_piece = function O.Lit s -> "lit" ^ s | O.Group k -> "group" ^ string_of_int k | O.Case c -> "case" ^ String.make 1 c
+let rec old_shape ins = Marshal.to_string (Option.map old_address ins.O.a1,Option.map old_second ins.O.a2,ins.O.neg,old_command ins.O.cmd) []
+and old_command = function
+ | O.Block body -> "block" ^ Marshal.to_string (List.map old_shape body) []
+ | O.Subst s -> "subst" ^ Marshal.to_string (regex_shape s.re,List.map old_piece s.repl,s.global,s.nth,s.print,s.wfile) []
+ | O.Trans(a,b) -> "trans" ^ Marshal.to_string (a,b) [] | O.Text(c,t) -> "text" ^ Marshal.to_string(c,t) []
+ | O.Simple c -> "simple" ^ String.make 1 c | O.Quit(p,c) -> "quit" ^ Marshal.to_string(p,c) []
+ | O.Label l -> "label" ^ l | O.Branch(k,l) -> "branch" ^ Marshal.to_string(k,l) []
+ | O.ReadFile f -> "read" ^ f | O.WriteFile f -> "write" ^ f
+let new_address = function
+ | N.Line k -> "line" ^ string_of_int k | N.Last -> "last" | N.Re r -> "regex" ^ regex_shape r
+ | N.Step(a,b) -> Printf.sprintf "step:%d:%d" a b | N.Zero -> "zero"
+let new_second = function N.A a -> "a" ^ new_address a | N.Plus k -> "+" ^ string_of_int k | N.Mult k -> "~" ^ string_of_int k
+let new_piece = function N.Lit s -> "lit" ^ s | N.Group k -> "group" ^ string_of_int k | N.Case c -> "case" ^ String.make 1 c
+let rec new_shape ins = Marshal.to_string (Option.map new_address ins.N.a1,Option.map new_second ins.N.a2,ins.N.neg,new_command ins.N.cmd) []
+and new_command = function
+ | N.Block body -> "block" ^ Marshal.to_string (List.map new_shape body) []
+ | N.Subst s -> "subst" ^ Marshal.to_string (regex_shape s.re,List.map new_piece s.repl,s.global,s.nth,s.print,s.wfile) []
+ | N.Trans(a,b) -> "trans" ^ Marshal.to_string (a,b) [] | N.Text(c,t) -> "text" ^ Marshal.to_string(c,t) []
+ | N.Simple c -> "simple" ^ String.make 1 c | N.Quit(p,c) -> "quit" ^ Marshal.to_string(p,c) []
+ | N.Label l -> "label" ^ l | N.Branch(k,l) -> "branch" ^ Marshal.to_string(k,l) []
+ | N.ReadFile f -> "read" ^ f | N.WriteFile f -> "write" ^ f
 let run_script ?(reuse=2) ?fault script text quiet sep =
   let old = observe (fun () -> O.parse ~ere:true script) in
   let fresh = observe (fun () -> N.parse ~ere:true script) in
   match old, fresh with
   | Error a, Error b when a = b -> incr checked
   | Ok old, Ok fresh ->
+    if List.map old_shape old <> List.map new_shape fresh then fail ("parse tree " ^ script);
+    let flat_old=Array.map (function O.I ins -> "I" ^ old_shape ins | O.Open(ins,t)->"Open" ^ string_of_int !t ^ old_shape ins | O.Close -> "Close") (O.flatten old) in
+    let flat_new=Array.map (function N.I ins -> "I" ^ new_shape ins | N.Open(ins,t)->"Open" ^ string_of_int !t ^ new_shape ins | N.Close -> "Close") (N.flatten fresh) in
+    if flat_old<>flat_new then fail ("flattened program " ^ script);
     for _ = 1 to reuse do
       let reads_old = ref [] and reads_new = ref [] in
       let read trace file = trace := !trace @ [file]; if file = "missing" then None else Some ("[" ^ file ^ "]") in
@@ -91,6 +127,24 @@ let () =
    run_script ~reuse:2 ~fault script "a\nb\na\n" false '\n'
  done) ["0,/a/p"; "0,//p"; "/a/,/b/{s/(a)/\\U\\1/gp;w result}"; "s/a/A/g;T out;N;s//X/g;:out;p"; "r before\n/a/p\nr after"];
  O.fault_after := None;
+ let alphabet=['s';'y';'p';'d';'h';'a';'i';'c';'/';'&';'\\';'[';']';'^';'0';'1';';';'\n';' ';'{';'}';'!'] in
+ let rec scripts length prefix =
+   run_script ~reuse:1 prefix "a\nb\n" true '\n';
+   if length>0 then List.iter (fun c->scripts (length-1) (prefix ^ String.make 1 c)) alphabet in
+ scripts 3 "";
+ run_script ~reuse:1 ":again;s/x//;t again;p" (String.make 5000 'x' ^ "\n") true '\n';
+ for depth=1 to 40 do
+   run_script ~reuse:2 (String.make depth '{' ^ "s/a/A/g;p" ^ String.make depth '}') "a\nb\n" true '\n'
+ done;
+ List.iter (fun delimiter ->
+   let d=String.make 1 delimiter in
+   List.iter (fun pattern -> List.iter (fun replacement ->
+     run_script ~reuse:1 ("s" ^ d ^ pattern ^ d ^ replacement ^ d ^ "gp") "a\nb\n" true '\n')
+       ["&";"\\1";"\\U&\\E";"\\u\\9Ab";"a\\nb\\tc";"\\" ^ d;"\\\n"])
+     ["a";"[a]";"[]a]";"[^]a]";"a*";"\\" ^ d])
+   (List.init 256 Char.chr);
+ let large_replacement=String.make 1048576 'x' in
+ run_script ~reuse:1 ("s/a/" ^ large_replacement ^ "/") "a\n" true '\n';
  let big=String.make 200000 'a' in
  check_sub (compile true "a") [O.Lit "xyz"] true 1 big;
  check_sub (compile true "a*") [O.Case 'U';O.Group 0] true 1 (String.make 1048576 'a');

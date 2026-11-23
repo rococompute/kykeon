@@ -48,34 +48,7 @@ let parse ~ere script =
   let skip_seps () = while !i < n && (match script.[!i] with ' ' | '\t' | '\n' | ';' -> true | _ -> false) do adv () done in
   (* text up to an unescaped delimiter; \delim becomes delim, \n a newline
      (outside brackets in a regex), other escapes stay for the regex *)
-  let delimited ~regex d =
-    let b = Buffer.create 16 in
-    let rec go in_bracket =
-      match peek () with
-      | None -> fail ("unterminated `s' command")
-      | Some '\\' when !i + 1 < n ->
-          let c = script.[!i + 1] in
-          i := !i + 2;
-          (* an escaped delimiter is that character, literally *)
-          let special = match c with '.' | '*' | '[' | ']' | '^' | '$' -> true | '+' | '?' | '(' | ')' | '{' | '}' | '|' -> ere | _ -> false in
-          if c = d && d <> '\n' then (if regex && special then Buffer.add_char b '\\'; Buffer.add_char b c)
-          else if c = 'n' then Buffer.add_char b '\n'
-          else if c = 't' then Buffer.add_char b '\t'
-          else if c = '\n' then Buffer.add_char b '\n'
-          else (Buffer.add_char b '\\'; Buffer.add_char b c);
-          go in_bracket
-      | Some '[' when regex && not in_bracket ->
-          adv (); Buffer.add_char b '[';
-          (* a ] right after [ or [^ is literal *)
-          if peek () = Some '^' then (adv (); Buffer.add_char b '^');
-          if peek () = Some ']' then (adv (); Buffer.add_char b ']');
-          go true
-      | Some ']' when in_bracket -> adv (); Buffer.add_char b ']'; go false
-      | Some c when c = d && not in_bracket -> adv (); Buffer.contents b
-      | Some c -> adv (); Buffer.add_char b c; go in_bracket
-    in
-    go false
-  in
+  let delimited ~regex d = Sed_adapter.delimited ~ere ~regex d script ~position:i ~fail in
   let compile_re ~icase src =
     if src = "" then None
     else match Regex.compile ~icase (if ere then Regex.Ere else Regex.Bre) src with Ok r -> Some r | Error m -> fail m
@@ -116,43 +89,10 @@ let parse ~ere script =
      and newline, lines of text where a trailing backslash continues *)
   let text_arg () =
     skip_ws ();
-    let b = Buffer.create 32 in
     if peek () = Some '\\' then (adv (); if peek () = Some '\n' then adv () else skip_ws ());
-    let rec go () =
-      match peek () with
-      | None -> ()
-      | Some '\\' when !i + 1 < n && script.[!i + 1] = '\n' -> Buffer.add_char b '\n'; i := !i + 2; go ()
-      | Some '\\' when !i + 1 < n -> Buffer.add_char b script.[!i + 1]; i := !i + 2; go ()
-      | Some '\n' -> ()
-      | Some c -> Buffer.add_char b c; adv (); go ()
-    in
-    go ();
-    Buffer.contents b
+    Sed_adapter.text_argument script ~position:i ~fail
   in
-  let replacement d =
-    let pieces = ref [] and b = Buffer.create 16 in
-    let flush () = if Buffer.length b > 0 then (pieces := Lit (Buffer.contents b) :: !pieces; Buffer.clear b) in
-    let rec go () =
-      match peek () with
-      | None -> fail "unterminated `s' command"
-      | Some '\\' when !i + 1 < n ->
-          let c = script.[!i + 1] in
-          i := !i + 2;
-          (match c with
-          | '0' .. '9' -> flush (); pieces := Group (Char.code c - 48) :: !pieces
-          | 'n' -> Buffer.add_char b '\n'
-          | 't' -> Buffer.add_char b '\t'
-          | '&' -> Buffer.add_char b '&'
-          | 'U' | 'L' | 'u' | 'l' | 'E' -> flush (); pieces := Case c :: !pieces
-          | '\n' -> Buffer.add_char b '\n'
-          | c -> Buffer.add_char b c);
-          go ()
-      | Some '&' -> adv (); flush (); pieces := Group 0 :: !pieces; go ()
-      | Some c when c = d -> adv (); flush (); List.rev !pieces
-      | Some c -> adv (); Buffer.add_char b c; go ()
-    in
-    go ()
-  in
+  let replacement d = Sed_adapter.replacement d script ~position:i ~fail in
   let rec commands ~in_block =
     let acc = ref [] in
     let rec loop () =
@@ -237,23 +177,9 @@ let parse ~ere script =
 (* the flattened program: blocks become jumps *)
 type op = I of instr | Open of instr * int ref (* index after the matching close *) | Close
 
-let flatten prog =
-  let out = ref [] in
-  let rec go l =
-    List.iter
-      (fun ins ->
-        match ins.cmd with
-        | Block body ->
-            let target = ref 0 in
-            out := Open (ins, target) :: !out;
-            go body;
-            out := Close :: !out;
-            target := List.length !out
-        | _ -> out := I ins :: !out)
-      l
-  in
-  go prog;
-  Array.of_list (List.rev !out)
+let flatten prog = Sed_adapter.flatten prog
+  ~body:(fun ins -> match ins.cmd with Block body -> Some body | _ -> None)
+  ~instruction:(fun ins -> I ins) ~opening:(fun ins target -> Open (ins, target)) ~closing:Close
 
 type input = { lines : string array; last_missing_nl : bool }
 

@@ -32,3 +32,29 @@ Proof. reflexivity. Qed.
 Theorem quit_flushes_first : forall R quiet,
   @cycle_outcome R quiet Cycle_quit = Execution_flush (Execution_done Cycle_quit).
 Proof. reflexivity. Qed.
+
+Theorem missing_delimiter_fails : forall ere regex delimiter state,
+  delimiter_step ere regex delimiter "" state = Parse_failed (delimiter_position state) "unterminated `s' command".
+Proof. intros. unfold delimiter_step, peek_at. destruct (delimiter_position state); reflexivity. Qed.
+Theorem empty_literal_flush_unchanged : forall pieces, flush_replacement pieces [] = pieces.
+Proof. reflexivity. Qed.
+Theorem missing_replacement_fails : forall delimiter state,
+  replacement_parse_step delimiter "" state = Parse_failed (replacement_position state) "unterminated `s' command".
+Proof. intros. unfold replacement_parse_step, peek_at. destruct (replacement_position state); reflexivity. Qed.
+Theorem empty_text_finishes : forall state,
+  text_parse_step "" state = Parse_done (text_position state) (String.concat "" (reverse (text_fragments state))).
+Proof. intros. unfold text_parse_step, peek_at. destruct (text_position state); reflexivity. Qed.
+
+Theorem empty_flatten_work_finishes : forall I T operations position,
+  @flatten_step I T {| flatten_work := []; flatten_output := operations; flatten_position := position |}
+  = Flatten_done (reverse operations).
+Proof. reflexivity. Qed.
+Theorem empty_flatten_input_advances : forall I T,
+  @flatten_step I T (flatten_start []) = Flatten_more {| flatten_work := []; flatten_output := []; flatten_position := 0%uint63 |}.
+Proof. reflexivity. Qed.
+Theorem flatten_inspects_before_allocating : forall I T instruction tail rest output position,
+  @flatten_step I T {| flatten_work := Visit (instruction :: tail) :: rest; flatten_output := output; flatten_position := position |}
+  = Flatten_inspect instruction (fun body => match body with
+      | None => Flatten_more {| flatten_work := Visit tail :: rest; flatten_output := Flat_instruction instruction :: output; flatten_position := PrimInt63.add position 1%uint63 |}
+      | Some body => Flatten_target (fun target => Flatten_more {| flatten_work := Visit body :: Complete target :: Visit tail :: rest; flatten_output := Flat_open instruction target :: output; flatten_position := PrimInt63.add position 1%uint63 |}) end).
+Proof. reflexivity. Qed.

@@ -59,3 +59,28 @@ let execute_action_with substitute ~ps ~hs ~tflag ~quit ~status ~write_out ~writ
     | P.Execution_filename next -> run (next filename)
   in run action
 
+
+let scan ~position ~step ~start ~fail =
+  let rec run state = match step state with
+    | P.Parse_more state -> run state
+    | P.Parse_done (next, value) -> position := next; value
+    | P.Parse_failed (next, message) -> position := next; fail message
+  in run (start !position)
+let delimited ~ere ~regex delimiter script ~position ~fail =
+  scan ~position ~step:(P.delimiter_step ere regex delimiter script) ~start:P.delimiter_start ~fail
+let replacement delimiter script ~position ~fail =
+  scan ~position ~step:(P.replacement_parse_step delimiter script) ~start:P.replacement_start ~fail
+let text_argument script ~position ~fail =
+  scan ~position ~step:(P.text_parse_step script) ~start:P.text_start ~fail
+
+let flatten ~body ~instruction ~opening ~closing program =
+  let rec run = function
+    | P.Flatten_done operations ->
+        Array.map (function P.Flat_instruction ins -> instruction ins
+          | P.Flat_open (ins, target) -> opening ins target | P.Flat_close -> closing)
+          (Array.of_list operations)
+    | P.Flatten_more state -> run (P.flatten_step state)
+    | P.Flatten_inspect (ins, next) -> run (next (body ins))
+    | P.Flatten_target next -> run (next (ref 0))
+    | P.Flatten_set (target, position, next) -> target := position; run next
+  in run (P.flatten_step (P.flatten_start program))

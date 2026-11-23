@@ -290,5 +290,131 @@ Definition cycle_outcome {R} quiet outcome : execution_action R := match outcome
 | Cycle_restart => Execution_flush (Execution_done Cycle_restart)
 | Cycle_quit => Execution_flush (Execution_done Cycle_quit)
 | Command_continue => advance end.
+(** Parser scanner steps consume script bytes without any artificial budget. *)
+Definition byte_at script position := match String.get position script with Some c => nat_of_ascii c | None => 0 end.
+Definition peek_at script position := if position <? String.length script
+  then Some (ascii_of_nat (byte_at script position)) else None.
+Inductive parser_step (A S : Type) :=
+| Parse_more (state : S) | Parse_done (position : nat) (value : A)
+| Parse_failed (position : nat) (message : string).
+Arguments Parse_more {A S} state. Arguments Parse_done {A S} position value.
+Arguments Parse_failed {A S} position message.
+Record delimiter_state := { delimiter_position : nat; delimiter_fragments : list string; delimiter_bracket : bool }.
+Definition delimiter_start position := {| delimiter_position := position; delimiter_fragments := []; delimiter_bracket := false |}.
+Definition delimiter_next state position text bracket :=
+  {| delimiter_position := position; delimiter_fragments := text :: delimiter_fragments state; delimiter_bracket := bracket |}.
+Definition regex_special ere c := existsb (fun n => byte_is n c) [46;42;91;93;94;36] ||
+  (ere && existsb (fun n => byte_is n c) [43;63;40;41;123;125;124]).
+Definition delimiter_step ere regex delimiter script state : parser_step string delimiter_state :=
+  let position := delimiter_position state in
+  let bracket := delimiter_bracket state in
+  match peek_at script position with
+  | None => Parse_failed position "unterminated `s' command"
+  | Some c =>
+    if byte_is 92 c && (S position <? String.length script) then
+      let c := ascii_of_nat (byte_at script (S position)) in
+      let text := if Ascii.eqb c delimiter && negb (byte_is 10 delimiter) then
+        if regex && regex_special ere c then bytes [92] ++ singleton c else singleton c
+      else if byte_is 110 c then bytes [10]
+      else if byte_is 116 c then bytes [9]
+      else if byte_is 10 c then bytes [10]
+      else bytes [92] ++ singleton c in
+      Parse_more (delimiter_next state (position + 2) text bracket)
+    else if byte_is 91 c && regex && negb bracket then
+      let position := S position in
+      let '(position,text) := match peek_at script position with
+        | Some c => if byte_is 94 c then (S position,bytes [91;94]) else (position,bytes [91])
+        | None => (position,bytes [91]) end in
+      let '(position,text) := match peek_at script position with
+        | Some c => if byte_is 93 c then (S position,text ++ bytes [93]) else (position,text)
+        | None => (position,text) end in
+      Parse_more (delimiter_next state position text true)
+    else if byte_is 93 c && bracket then Parse_more (delimiter_next state (S position) (bytes [93]) false)
+    else if Ascii.eqb c delimiter && negb bracket then
+      Parse_done (S position) (String.concat "" (reverse (delimiter_fragments state)))
+    else Parse_more (delimiter_next state (S position) (singleton c) bracket)
+  end.
+Record replacement_parse_state := {
+  replacement_position : nat; replacement_pieces : list piece; replacement_literal : list string
+}.
+Definition replacement_start position := {| replacement_position := position; replacement_pieces := []; replacement_literal := [] |}.
+Definition flush_replacement pieces literal := match literal with
+| [] => pieces | _ => Lit (String.concat "" (reverse literal)) :: pieces end.
+Definition replacement_parse_step delimiter script state : parser_step (list piece) replacement_parse_state :=
+  let position := replacement_position state in
+  let pieces := replacement_pieces state in let literal := replacement_literal state in
+  let text next text := Parse_more {| replacement_position := next;
+    replacement_pieces := pieces; replacement_literal := text :: literal |} in
+  let part next part := Parse_more {| replacement_position := next;
+    replacement_pieces := part :: flush_replacement pieces literal; replacement_literal := [] |} in
+  match peek_at script position with
+  | None => Parse_failed position "unterminated `s' command"
+  | Some c =>
+    if byte_is 92 c && (S position <? String.length script) then
+      let c := ascii_of_nat (byte_at script (S position)) in
+      let next := position + 2 in
+      if shell_words.between 48 57 c then part next (Group (small_word (nat_of_ascii c - 48)))
+      else if byte_is 110 c then text next (bytes [10])
+      else if byte_is 116 c then text next (bytes [9])
+      else if byte_is 38 c then text next (bytes [38])
+      else if existsb (fun n => byte_is n c) [85;76;117;108;69] then part next (Case c)
+      else if byte_is 10 c then text next (bytes [10])
+      else text next (singleton c)
+    else if byte_is 38 c then part (S position) (Group 0%uint63)
+    else if Ascii.eqb c delimiter then Parse_done (S position) (reverse (flush_replacement pieces literal))
+    else text (S position) (singleton c)
+  end.
+Record text_parse_state := { text_position : nat; text_fragments : list string }.
+Definition text_start position := {| text_position := position; text_fragments := [] |}.
+Definition text_parse_step script state : parser_step string text_parse_state :=
+  let position := text_position state in
+  let more next text := Parse_more {| text_position := next; text_fragments := text :: text_fragments state |} in
+  let finish := Parse_done position (String.concat "" (reverse (text_fragments state))) in
+  match peek_at script position with
+  | None => finish
+  | Some c => if byte_is 92 c && (S position <? String.length script) then
+      more (position + 2) (singleton (ascii_of_nat (byte_at script (S position))))
+    else if byte_is 10 c then finish
+    else more (S position) (singleton c) end.
+(** Flatten block trees with an explicit work stack. Native target references
+    preserve the public instruction identity used by mutable range state. *)
+Inductive flattened_operation (I T : Type) :=
+| Flat_instruction (instruction : I) | Flat_open (instruction : I) (target : T) | Flat_close.
+Arguments Flat_instruction {I T} instruction. Arguments Flat_open {I T} instruction target.
+Arguments Flat_close {I T}.
+Inductive flatten_task (I T : Type) := Visit (instructions : list I) | Complete (target : T).
+Arguments Visit {I T} instructions. Arguments Complete {I T} target.
+Record flatten_state (I T : Type) := {
+  flatten_work : list (flatten_task I T); flatten_output : list (flattened_operation I T);
+  flatten_position : PrimInt63.int
+}.
+Arguments flatten_work {I T} _. Arguments flatten_output {I T} _. Arguments flatten_position {I T} _.
+Inductive flatten_action (I T : Type) :=
+| Flatten_done (operations : list (flattened_operation I T))
+| Flatten_more (state : flatten_state I T)
+| Flatten_inspect (instruction : I) (continue : option (list I) -> flatten_action I T)
+| Flatten_target (continue : T -> flatten_action I T)
+| Flatten_set (target : T) (position : PrimInt63.int) (continue : flatten_action I T).
+Arguments Flatten_done {I T} operations. Arguments Flatten_more {I T} state.
+Arguments Flatten_inspect {I T} instruction continue. Arguments Flatten_target {I T} continue.
+Arguments Flatten_set {I T} target position continue.
+Definition flatten_start {I T} (instructions : list I) : flatten_state I T :=
+  {| flatten_work := [Visit instructions]; flatten_output := []; flatten_position := 0%uint63 |}.
+Definition flatten_step {I T} (state : flatten_state I T) : flatten_action I T :=
+  match flatten_work state with
+  | [] => Flatten_done (reverse (flatten_output state))
+  | Visit [] :: rest => Flatten_more {| flatten_work := rest; flatten_output := flatten_output state; flatten_position := flatten_position state |}
+  | Visit (instruction :: tail) :: rest => Flatten_inspect instruction (fun body =>
+      match body with
+      | None => Flatten_more {| flatten_work := Visit tail :: rest;
+          flatten_output := Flat_instruction instruction :: flatten_output state;
+          flatten_position := PrimInt63.add (flatten_position state) 1%uint63 |}
+      | Some body => Flatten_target (fun target => Flatten_more {| flatten_work := Visit body :: Complete target :: Visit tail :: rest;
+          flatten_output := Flat_open instruction target :: flatten_output state;
+          flatten_position := PrimInt63.add (flatten_position state) 1%uint63 |}) end)
+  | Complete target :: rest => let position := PrimInt63.add (flatten_position state) 1%uint63 in
+      Flatten_set target position (Flatten_more {| flatten_work := rest; flatten_output := Flat_close :: flatten_output state; flatten_position := position |}) end.
 Definition main := (@select_instruction, @substitution_step, @expand_replacement, substitution_start, apply_case,
-  translation_index, visual, split_input, @execute_command, @cycle_outcome).
+  translation_index, visual, split_input, @execute_command, @cycle_outcome,
+  delimiter_start, delimiter_step, replacement_start, replacement_parse_step, text_start, text_parse_step,
+  @flatten_start, @flatten_step).
