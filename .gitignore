@@ -212,3 +212,14 @@ unikernel/lx/kernel_events.ml
 unikernel/lx/kernel_events.mli
 unikernel/lx/boot_network.ml
 unikernel/lx/boot_network.mli
+
+unikernel/lx/search_command.ml
+unikernel/lx/search_command.mli
+unikernel/lx/find_command.ml
+unikernel/lx/find_command.mli
+unikernel/lx/textutil_transform_command.ml
+unikernel/lx/textutil_transform_command.mli
+unikernel/lx/cmd_getopt.ml
+unikernel/lx/cmd_getopt.mli
+unikernel/lx/kernel_program.ml
+unikernel/lx/kernel_program.mli

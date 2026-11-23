@@ -20,6 +20,12 @@ if sys.argv[1:] == ["--driver-check"]:
     print("soma-driver: ok", flush=True)
     sys.exit(0)
 
+if sys.argv[1:] == ["--program-check"]:
+    assert os.read(0, 1024) == b"program-input\n"
+    os.write(1, b"soma-program: stdout\n")
+    os.write(2, b"soma-program: stderr\n")
+    sys.exit(7)
+
 
 def events(epoll, descriptor, timeout=0):
     return dict(epoll.poll(timeout)).get(descriptor, 0)

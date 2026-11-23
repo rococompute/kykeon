@@ -321,6 +321,20 @@ without new fuel. Native tables, refs, memory, readiness and wait primitives
 remain explicit. The audit is `build/soma-kernel_events.json`; complete scheduler
 or event correctness is not established.
 
+`kernel_program.soma` owns shell child selection/setup, launch/drain/finalize
+and builtin descriptor I/O, detached execution and status policy. Thirty-two
+local properties and 110,700 strict comparisons/contracts check ordered
+primitive effects, live descriptors/offsets, thrown/failed/pending/cancelled
+phases and saved Lwt scopes. Driver failures escape program observation;
+intentional pending witnesses are labeled separately, with completed waits and
+partial writes exceeding 5,000 wake/iteration steps. The original ELF-probe
+catch, exec-before-drain-finalizer behavior and cleanup order are retained.
+Native process/thread/buffer storage, existing exec/read/write and scheduler
+primitives remain explicit. A real guest shell pipes bytes into an ELF Python
+child, drains stdout/stderr and verifies exit 7 before completing its parent.
+The audit is `build/soma-kernel_program.json`; complete process/kernel or native
+resource correctness is not proved.
+
 ## Terminal screen: used by the production image
 
 `tty_screen.soma` owns scrolling, cursor/clamp/linefeed/glyph/erase/resize,
@@ -634,6 +648,19 @@ numeric conversions and the unbounded action driver remain explicit native
 boundaries. The audit is `build/soma-shell_predicates.json`; these contracts do
 not prove complete grammar equivalence or runtime correctness.
 
+## Shared command option parsing
+
+`cmd_getopt.soma` owns GNU long/short/cluster/numeric option parsing, operand
+stopping, unique-prefix ambiguity, argument consumption and exact error text.
+Fifteen axiom-free local properties and 56,948 reference comparisons cover all
+byte values, aliased versus structurally equal spec entries, returned cons/tail
+sharing and large inputs. Spec tuples remain opaque identity handles; physical
+equality, original standard-library indexing/forall and scalar byte conversion
+are explicit native primitives. A reproduced 64 MiB check matches original
+allocation/live memory; the numeric Source predicate takes about 2.6 times the
+CPU time. The audit is `build/soma-cmd_getopt.json`; complete native-parser
+or resource equivalence is not proved.
+
 ## Search policies: used by the production image
 
 `search_match.soma`, `search_output.soma`, `search_select.soma`,
@@ -642,9 +669,9 @@ matcher construction and iteration, smart-case/word/whole-line decisions,
 capture replacement, counting/context/heading/vimgrep output and binary-file
 selection, ignore parsing, ordered glob/type/path predicates, declared option
 and type tables, option precedence/normalization, initial dispatch, recursive
-traversal/operand plans, git-parent stopping and diagnostics. Sixty-two
-local properties include strict scan progress and effect-order/default cases.
-224,015 original-reference comparisons check bytes/results, mutable state,
+traversal/operand plans, git-parent stopping and diagnostics. Local properties
+include strict scan progress and effect-order/default cases.
+224,023 original-reference comparisons check bytes/results, mutable state,
 regex/glob call order, fault prefixes and output promise phases. Regex engines,
 platform basename, integer conversion, buffers and storage remain native primitives.
 Native VFS/storage primitives and original async iteration/map/bind execution
@@ -652,6 +679,20 @@ remain explicit boundaries; complete search correctness is not proved.
 Audits are `build/soma-search_match.json`,
 `build/soma-search_output.json`, `build/soma-search_select.json` and
 `build/soma-search_options.json` and `build/soma-search_walk.json`.
+
+`search_command.soma` owns complete grep/rg setup, pattern-file folding,
+recursive operand/rule execution and binary-probe orchestration. Thirty-two
+local properties and 19,718 additional comparisons check state/option identity,
+scoped resolve catches, callback-only application, mapped versus bound faults,
+staged output cancellation and saved Lwt context. Input scanning keeps the
+original 65,536-byte binary window; shared Source chunks and opaque indexed
+byte access avoid per-byte action allocation. A reproduced 100-scan check
+allocates 5,696 bytes versus 4,096 originally, taking about 0.039 versus 0.0044
+CPU seconds. Pattern splitting retains constant-memory native string primitives.
+Full match/operand counts use proven tail-safe collectors, with million-span
+and 200,000-operand checks. Native records, regex/VFS/storage and exact promise
+operators remain explicit. Audits are `build/soma-search_command.json` and
+`build/soma-search_output.json`; full search/performance equivalence is not proved.
 
 ## Find formatting: used by the production image
 
@@ -707,6 +748,15 @@ of terminal resource exceptions. No production quota is added. Native storage,
 formatting, checked-policy bridges and Lwt remain explicit boundaries. Audits
 are `build/soma-find_xargs.json` and `build/soma-find_action.json`; full command
 or resource equivalence is not proved.
+
+`find_command.soma` owns top-level setup, primary predicate/action dispatch,
+empty/default expression decisions, the setup-only Bad catch, traversal and
+completion sequencing. Eight local properties and 209,246 comparisons check
+retained state/stream/primary handles, captured clock, exception/promise phases,
+cancellation and post-return callbacks. Native storage, clock and exact Lwt
+bind/map/catch operations remain explicit; the other find policies are checked
+stage calls. The audit is `build/soma-find_command.json`; full command or VFS
+correctness is not established.
 
 ## Regex parser: used by the production image
 
@@ -880,6 +930,17 @@ formal heap bounds. Native checked transforms, formatting/storage and Lwt
 remain primitives. The audit is `build/soma-textutil_stream_command.json`;
 complete command equivalence is not established.
 
+`textutil_transform_command.soma` owns uniq/cut/tr/paste/comm/cmp operand,
+option, validation, read/write/output and status policy. Twenty-five local
+properties and 6,677 original-reference comparisons preserve read-before-parse
+quirks, tr's second-set-first expansion, both comm/cmp reads before error
+selection, ignored uniq write results and protected paste callbacks. Staged
+second-read/output/error/write cancellation checks observe underlying tasks.
+The cmp newline cursor reads bytes without character-list materialization,
+including 16/64 MiB cases. Checked transforms, native byte/render/conversion
+operations and Lwt remain explicit primitives. The audit is
+`build/soma-textutil_transform_command.json`; full command equivalence is not proved.
+
 `textutil_date.soma` owns date directives, padding, relative units, absolute
 parse fallback and ordered clock/reference option selection. Twelve local
 properties and 89,724 comparisons cover every directive byte, invalid calendars,
@@ -930,18 +991,31 @@ case conversion and each append/insert/change text form.
 Production guest scenarios exercise ranges, zero-length matches, case
 replacement, hold space, branches and file writes. The audit manifest is
 `build/soma-sed_policy.json`; normal image and test builds recheck extraction.
-The native storage, AST/API conversion and asynchronous command wrapper
+The native storage, AST/API conversion and primitive promise operations
 remain explicit boundaries.
 
 `sed_runtime.soma` owns flatten/label composition, PC/cycle scheduling, live
 input/range state, pending newline and append/write flushing, plus composition
-of checked substitution steps. Ten local properties and 2,967 additional
+of checked substitution steps. Twenty-one local properties and 2,972 additional
 state/result/effect/fault comparisons check shared instructions, repeated
 executions, callback mutation and exact stores. Stress cases cover 200,000
 labels/cycles and a 1 MiB global substitution. Opaque refs/arrays/Buffers/tables,
 individual regex/string primitives and AST conversion remain native; there is
 no new PC/cycle limit. The audit is `build/soma-sed_runtime.json`; complete
 sed/runtime correctness is not proved.
+
+The same module owns parser/scanner/materialization stepping and asynchronous
+script-file, preload, separate/joined, backup/write and result orchestration.
+Another 4,766 comparisons distinguish invocation throws from failed/pending
+promises and retain callback-only application and Sed_error-only catches.
+Joined inputs keep the original eager right-associated copies on every read;
+38 alias/identity cases prevent deferred-copy regressions. Backup suffix scans
+use hoisted character comparisons, not per-byte numeric conversion. At 64 MiB,
+reproduced native/Source peak RSS is 206.5/208.5 MB and CPU time is 0.045/0.294
+seconds; Source still allocates about 6.04 GB transiently versus 134 MB originally.
+These measurements and allocation guards do not establish formal heap bounds.
+Large cases also cover 200,000 queued appends, 50,000 ordered writes, 150,001
+branch iterations and original replacement-list identity.
 
 ## Native machine boundary fixture
 
