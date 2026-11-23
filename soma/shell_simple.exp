@@ -1,0 +1,86 @@
+Theorem empty_scan_prepares : forall T C items words,
+ @scan_step T C items [] words = Simple_prepare items (reverse words).
+Proof. reflexivity. Qed.
+Theorem reset_precedes_dispatch : forall T C items words,
+ match @prepare T C items words with Simple_reset _ _ _ => true | _ => false end = true.
+Proof. intros T C items words. unfold prepare. destruct (split_assignments words []); reflexivity. Qed.
+Theorem empty_commands_still_expand_assignments : forall T C items assignments,
+ @choose T C items assignments [] = begin_expansion items assignments [].
+Proof. reflexivity. Qed.
+Theorem assignment_only_applies_before_trace : forall T C items assignments,
+ @after_expansion T C items [] assignments = Simple_apply assignments (Simple_assignment_trace items assignments).
+Proof. reflexivity. Qed.
+Theorem command_saves_before_applying : forall T C items first rest assignments,
+ @after_expansion T C items (first::rest) assignments = Simple_save items (first::rest) (read_delimiter(first::rest)) assignments assignments [].
+Proof. reflexivity. Qed.
+Theorem append_reads_live_variable : forall T C name value rest next,
+ match @apply_step T C ((name,true,value)::rest) next with Simple_variable key _ => key | _ => "" end = name.
+Proof. reflexivity. Qed.
+Theorem assignment_trace_outside_finalizer : forall T C items assignments,
+ match @assignment_trace_step T C items assignments with Simple_trace _ _ => true | _ => false end = true.
+Proof. reflexivity. Qed.
+Theorem disabled_trace_does_not_write : forall T C words next,
+ match @trace_step T C words next with Simple_trace_flag proceed => proceed false | other => other end = next.
+Proof. reflexivity. Qed.
+Theorem empty_exec_does_not_exit : forall T C builtins,
+ @exec_step T C builtins [] = Simple_done zero.
+Proof. reflexivity. Qed.
+Theorem function_reads_positions_before_changing : forall T C name args,
+ match @function_start T C name args with Simple_positions _ => true | _ => false end = true.
+Proof. reflexivity. Qed.
+Theorem absent_function_raises_not_found : forall T C name,
+ @lookup_step T C name [] = Simple_not_found.
+Proof. reflexivity. Qed.
+Theorem missing_local_frames_do_not_restore : local_cleanup [] = Clean_done.
+Proof. reflexivity. Qed.
+Theorem saved_missing_binding_is_unset : forall name rest next,
+ restore_step ((name,None)::rest) next = Clean_unset name (Clean_restore rest next).
+Proof. reflexivity. Qed.
+Theorem saved_existing_binding_is_restored : forall name value rest next,
+ restore_step ((name,Some value)::rest) next = Clean_set name value (Clean_restore rest next).
+Proof. reflexivity. Qed.
+Theorem read_empty_delimiter_is_nul : read_delimiter ["read";"-d";""] = Some(ascii_of_nat 0).
+Proof. reflexivity. Qed.
+Theorem plain_exec_persists : persist_command ["exec"] = true.
+Proof. reflexivity. Qed.
+Theorem exec_with_program_does_not_persist : forall program rest, persist_command ("exec"::program::rest) = false.
+Proof. reflexivity. Qed.
+Theorem test_failure_reports_status_two : forall T C message,
+ @test_result T C (inl message) = Simple_report ("sh: [[: "++message++bytes[10]) two.
+Proof. reflexivity. Qed.
+Theorem test_success_boolean_status : forall T C value,
+ @test_result T C (inr value) = Simple_done(if value then zero else one).
+Proof. reflexivity. Qed.
+
+From Stdlib Require Import Lia.
+Lemma reverse_length : forall V (values:list V), List.length(reverse values)=List.length values.
+Proof. intros V values. unfold reverse. rewrite <- rev_alt. apply length_rev. Qed.
+Theorem assignment_split_preserves_word_count : forall words before,
+ let '(assignments,commands):=split_assignments words before in
+ List.length assignments+List.length commands=List.length before+List.length words.
+Proof.
+ induction words as [|word remaining IH]; intros before; cbn [split_assignments].
+ - cbn. rewrite reverse_length. lia.
+ - destruct (shell_words.is_assign word) eqn:E.
+   + specialize(IH(word::before)). destruct(split_assignments remaining(word::before)) as [assignments commands]. cbn in IH|-*. lia.
+   + cbn. rewrite reverse_length. lia.
+Qed.
+Theorem assignment_split_retains_first_command : forall word remaining before,
+ shell_words.is_assign word=false -> split_assignments(word::remaining)before=(reverse before,word::remaining).
+Proof. intros word remaining before H. cbn [split_assignments]. now rewrite H. Qed.
+Theorem accepted_assignment_step_consumes_word : forall word remaining before,
+ shell_words.is_assign word=true -> split_assignments(word::remaining)before=split_assignments remaining(word::before).
+Proof. intros word remaining before H. cbn [split_assignments]. now rewrite H. Qed.
+Theorem exec_flag_step_consumes_word : forall replacement remaining,
+ exec_options replacement("-c"::remaining)=exec_options replacement remaining.
+Proof. reflexivity. Qed.
+
+Theorem command_word_scan_consumes_token : forall T C original word remaining reversed,
+ @scan_first T C original reversed (Token_word word) remaining=Simple_scan original remaining(word::reversed).
+Proof. reflexivity. Qed.
+Theorem function_cleanup_restores_positions_before_locals : forall saved,
+ match Clean_positions saved Clean_locals with Clean_positions actual next => (actual,next) | _ => ([],Clean_done) end=(saved,Clean_locals).
+Proof. reflexivity. Qed.
+Theorem local_restore_keeps_captured_tail : forall frame remaining,
+ local_cleanup(frame::remaining)=Clean_restore frame(Clean_put_locals remaining Clean_done).
+Proof. reflexivity. Qed.

@@ -1247,94 +1247,23 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     go 0;
     Buffer.contents b
   and exec_simple items ~stdin out =
-    let words = List.filter_map (function Syntax.W w -> Some w | _ -> None) (let rec strip = function Syntax.Redir _ :: Syntax.W _ :: r -> strip r | Syntax.Heredoc _ :: Syntax.W "\001H\002" :: r -> strip r | x :: r -> x :: strip r | [] -> [] in strip items) in
-    (* VAR=value prefixes *)
-    let rec split_assigns acc = function
-      | w :: r when is_assign w -> split_assigns (w :: acc) r
-      | r -> (List.rev acc, r)
-    in
-    let assigns, cmd = split_assigns [] words in
-    (io.state <- State.with_subst_status io.state (0));
-    let trace argv = if io.state.State.state_xtrace then out.e ("+ " ^ String.concat " " (List.map shell_quote argv) ^ "\n") else Lwt.return_unit in
-    match cmd with
-    | w :: rest when display w = "[[" ->
-        (* [[ ... ]]: no splitting or globbing; == and != take patterns *)
-        let rest = match List.rev rest with "]]" :: r -> List.rev r | _ -> rest in
-        Lwt_list.map_s (fun w -> expand_marked ~split:false w >|= fun {Shell_fields.marked_text=s;_} -> (display s, to_pattern s)) rest >>= fun args ->
-        with_redirs items ~stdin out (fun ~stdin out ->
-            trace ("[[" :: List.map fst args @ [ "]]" ]) >>= fun () ->
-            match test_eval io ~dbl:true args with
-            | Ok b -> Lwt.return (if b then 0 else 1)
-            | Error m -> out.e ("sh: [[: " ^ m ^ "\n") >|= fun () -> 2)
-    | _ ->
-    (* the command's words expand before its assignments take effect *)
-    Lwt_list.map_s (fun w -> expand w) cmd >|= List.concat >>= fun argv ->
-    Lwt_list.map_s
-      (fun w ->
-        match assign_parts w with
-        | Some (k, append, value) ->
-            (* x=(a b c): the words, joined *)
-            let value = if String.length value > 0 && false then value else value in
-            expand ~glob:false ~split:false value >|= fun v -> (k, append, String.concat " " v)
-        | None -> Lwt.return ("_", false, ""))
-      assigns
-    >>= fun assignments ->
-    let assign (k, append, v) = set_var io k (if append then Option.value (io_get io k) ~default:"" ^ v else v) in
-    let line_delim = match argv with
-      | "read" :: args ->
-          let rec delimiter = function "-d" :: d :: _ -> if d = "" then '\000' else d.[0] | _ :: rest -> delimiter rest | [] -> '\n' in
-          Some (delimiter args)
-      | _ -> None in
-    if argv = [] then begin
-      List.iter assign assignments;
-      trace (List.map (fun (k, a, v) -> k ^ (if a then "+=" else "=") ^ v) assignments) >>= fun () ->
-      with_redirs items ~stdin out (fun ~stdin out -> Lwt.return io.state.State.state_subst_status)
-    end
-    else begin
-      (* NAME=value cmd: the assignment lasts for this command only *)
-      let saved = List.map (fun (k, _, _) -> (k, List.assoc_opt k io.state.State.state_env)) assignments in
-      List.iter assign assignments;
-      trace argv >>= fun () ->
-      let restore () = List.iter (fun (k, old) -> match old with Some v -> set_var io k v | None -> unset_var io k) saved; Lwt.return_unit in
-      Lwt.finalize
-        (fun () ->
-          with_redirs ~persist:(argv = [ "exec" ]) ?line_delim items ~stdin out (fun ~stdin out ->
-              match argv with
-              | [] -> Lwt.return io.state.State.state_status
-              | ("export" | "readonly") :: r when saved <> [] -> assign_builtin io (List.hd argv) r; Lwt.return 0
-              | "exec" :: [] -> Lwt.return 0
-              | "exec" :: r ->
-                  (* the command replaces the shell: nothing after it runs.
-                     -a NAME runs PROG as NAME: the dummy shell's own command
-                     when it has one by that name (ugrep, bfs, rg) *)
-                  let rec opts argv0 = function
-                    | "-a" :: n :: r -> opts (Some n) r
-                    | ("-c" | "-l" | "-cl" | "-lc") :: r -> opts argv0 r
-                    | "--" :: r -> (argv0, r)
-                    | r -> (argv0, r)
-                  in
-                  let argv =
-                    match opts None r with
-                    | Some n, _ :: args when List.mem n builtins || List.mem n [ "ugrep"; "bfs" ] -> n :: args
-                    | _, argv -> argv
-                  in
-                  if argv = [] then Lwt.return 0
-                  else command io argv ~stdin out >>= fun rc -> Lwt.fail (Exit_shell rc)
-              | name :: args when List.mem_assoc name io.state.State.state_funcs ->
-                  let saved_pos = io.state.State.state_pos in
-                  (io.state <- State.with_pos io.state (args));
-                  (io.state <- State.with_locals io.state ([] :: io.state.State.state_locals));
-                  Lwt.finalize
-                    (fun () -> Lwt.catch (fun () -> run_cmd (List.assoc name io.state.State.state_funcs) ~stdin out) (function Return rc -> Lwt.return rc | e -> Lwt.fail e))
-                    (fun () ->
-                      (io.state <- State.with_pos io.state (saved_pos));
-                      (match io.state.State.state_locals with
-                      | frame :: rest -> List.iter (fun (k, old) -> match old with Some v -> set_var io k v | None -> unset_var io k) frame; (io.state <- State.with_locals io.state (rest))
-                      | [] -> ());
-                      Lwt.return_unit)
-              | argv -> command io argv ~stdin out))
-        restore
-    end
+    let effects = {
+      Shell_simple_adapter.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
+      reset=(fun () -> io.state <- State.with_subst_status io.state 0);
+      expand=(fun word -> expand word);expand_assignment=(fun word -> expand ~glob:false ~split:false word);
+      expand_test=(fun word -> expand_marked ~split:false word >|= fun {Shell_fields.marked_text=text;_} -> (display text,to_pattern text));
+      environment=(fun () -> io.state.State.state_env);variable=(io_get io);set=(set_var io);unset=(unset_var io);
+      xtrace=(fun () -> io.state.State.state_xtrace);trace_output=out.e;
+      redirect=(fun ~persist ~delimiter items (stdin,out) body -> with_redirs ~persist ?line_delim:delimiter items ~stdin out (fun ~stdin out -> body (stdin,out)));
+      substitution_status=(fun () -> io.state.State.state_subst_status);status=(fun () -> io.state.State.state_status);
+      assign_builtin=(assign_builtin io);builtins;
+      command=(fun argv (stdin,out) -> command io argv ~stdin out);exit=(fun status -> Exit_shell status);
+      functions=(fun () -> io.state.State.state_funcs);positions=(fun () -> io.state.State.state_pos);
+      put_positions=(fun values -> io.state <- State.with_pos io.state values);
+      locals=(fun () -> io.state.State.state_locals);put_locals=(fun values -> io.state <- State.with_locals io.state values);
+      run_function=(fun body (stdin,out) -> run_cmd body ~stdin out);return_status=(function Return status -> Some status | _ -> None);
+      test=(test_eval io ~dbl:true);report=(fun (_,out) text -> out.e text);
+    } in Shell_simple_adapter.run effects items (stdin,out)
   in
   run_list script ~stdin out
 

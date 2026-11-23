@@ -1,0 +1,146 @@
+(** Simple-command orchestration. Generic async maps and scoped cleanup are
+    runtime effects; command/assignment/function decisions are checked here. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Inductive token_view:=Token_word(text:string)|Token_redirect|Token_heredoc|Token_other.
+Definition zero:=0%uint63.
+Definition one:=1%uint63.
+Definition two:=2%uint63.
+Fixpoint find_binding{V} name(values:list(string*V)):=match values with []=>None|(key,value)::remaining=>if String.eqb name key then Some value else find_binding name remaining end.
+Fixpoint split_assignments words reversed:=match words with
+|word::remaining=>if shell_words.is_assign word then split_assignments remaining(word::reversed)else(reverse reversed,words)
+|[]=> (reverse reversed,[])end.
+Definition assignment:=(string*bool*string)%type.
+Definition saved_binding:=(string*option string)%type.
+Inductive assignment_input:=Assignment_empty|Assignment_expand(name:string)(append:bool)(value:string).
+Definition assignment_word word:=match shell_words.assign_parts word with None=>Assignment_empty
+|Some value=>Assignment_expand(assignment_name value)(assignment_append value)(shell_words.assignment_value value)end.
+Definition empty_assignment:assignment:=("_",false,"").
+Definition assemble_assignment name append words:assignment:=(name,append,String.concat" "words).
+Definition trace_message words:="+ "++String.concat" "(map_tail shell_words.shell_quote words)++bytes[10].
+Definition assignment_trace(values:list assignment):=map_tail(fun (value:assignment)=>let '(name,append,text):=value in name++(if append then "+="else"=")++text)values.
+Definition test_trace values:="[["::rev_append(reverse(map_tail(@fst string string)values))["]]"].
+Definition double_words words:=match reverse words with
+|last::remaining=>if String.eqb last"]]"then reverse remaining else words|[]=>[]end.
+Fixpoint delimiter_words args:=match args with
+|first::remaining=>if String.eqb first"-d"then match remaining with value::_=>match String.get 0 value with Some c=>c|None=>ascii_of_nat 0 end|[]=>ascii_of_nat 10 end
+ else delimiter_words remaining
+|[]=>ascii_of_nat 10 end.
+Definition read_delimiter argv:=match argv with name::args=>if String.eqb name"read"then Some(delimiter_words args)else None|[]=>None end.
+Definition persist_command argv:=match argv with [name]=>String.eqb name"exec"|_=>false end.
+Fixpoint exec_options replacement args:=match args with
+|first::remaining=>if String.eqb first"-a"then match remaining with name::rest=>exec_options(Some name)rest|[]=> (replacement,args)end
+ else if existsb(String.eqb first)["-c";"-l";"-cl";"-lc"]then exec_options replacement remaining
+ else if String.eqb first"--"then(replacement,remaining)else(replacement,args)
+|[]=> (replacement,[])end.
+Definition exec_arguments builtins args:=let '(replacement,args):=exec_options None args in
+ match replacement,args with Some name,_::remaining=>if existsb(String.eqb name)builtins||String.eqb name"ugrep"||String.eqb name"bfs"then name::remaining else args|_,_=>args end.
+Inductive cleanup_action:=
+|Clean_done
+|Clean_restore(remaining:list saved_binding)(next:cleanup_action)
+|Clean_set(name value:string)(next:cleanup_action)
+|Clean_unset(name:string)(next:cleanup_action)
+|Clean_positions(values:list string)(next:cleanup_action)
+|Clean_locals
+|Clean_put_locals(values:list(list saved_binding))(next:cleanup_action).
+Definition restore_step remaining next:=match remaining with []=>next|(name,old)::remaining=>
+ let next:=Clean_restore remaining next in match old with Some value=>Clean_set name value next|None=>Clean_unset name next end end.
+Definition local_cleanup values:=match values with []=>Clean_done|frame::remaining=>Clean_restore frame(Clean_put_locals remaining Clean_done)end.
+Inductive simple_action(T C:Type):=
+|Simple_done(status:PrimInt63.int)
+|Simple_scan(original remaining:list T)(words:list string)
+|Simple_inspect(token:T)(next:token_view->simple_action T C)
+|Simple_prepare(items:list T)(words:list string)
+|Simple_reset(items:list T)(assignments commands:list string)
+|Simple_choose(items:list T)(assignments commands:list string)
+|Simple_expand_commands(commands:list string)(next:list string->simple_action T C)
+|Simple_expand_assignments(assignments:list string)(next:list assignment->simple_action T C)
+|Simple_after_expansion(items:list T)(argv:list string)(assignments:list assignment)
+|Simple_save(items:list T)(argv:list string)(delimiter:option ascii)(assignments remaining:list assignment)(reversed:list saved_binding)
+|Simple_environment(next:list(string*string)->simple_action T C)
+|Simple_apply(remaining:list assignment)(next:simple_action T C)
+|Simple_variable(name:string)(next:option string->simple_action T C)
+|Simple_set(name value:string)(next:simple_action T C)
+|Simple_assignment_trace(items:list T)(assignments:list assignment)
+|Simple_trace(words:list string)(next:simple_action T C)
+|Simple_trace_flag(next:bool->simple_action T C)
+|Simple_trace_output(text:string)(next:simple_action T C)
+|Simple_redirect(persist:bool)(delimiter:option ascii)(items:list T)(body:simple_action T C)
+|Simple_command_redirect(items:list T)(argv:list string)(delimiter:option ascii)(temporary:bool)
+|Simple_substitution_status
+|Simple_status
+|Simple_finalize(body:simple_action T C)(cleanup:cleanup_action)
+|Simple_dispatch(argv:list string)(temporary:bool)
+|Simple_assign_builtin(name:string)(args:list string)(next:simple_action T C)
+|Simple_exec(args:list string)
+|Simple_command(argv:list string)(exit:bool)
+|Simple_functions(next:list(string*C)->simple_action T C)
+|Simple_function(name:string)(args:list string)
+|Simple_positions(next:list string->simple_action T C)
+|Simple_put_positions(values:list string)(next:simple_action T C)
+|Simple_locals(next:list(list saved_binding)->simple_action T C)
+|Simple_put_locals(values:list(list saved_binding))(next:simple_action T C)
+|Simple_catch_return(body:simple_action T C)
+|Simple_lookup_function(name:string)
+|Simple_run_function(body:C)
+|Simple_not_found
+|Simple_expand_tests(words:list string)(next:list(string*string)->simple_action T C)
+|Simple_trace_tests(values:list(string*string))
+|Simple_test(values:list(string*string))
+|Simple_report(text:string)(status:PrimInt63.int).
+Arguments Simple_done{T C}status. Arguments Simple_scan{T C}original remaining words. Arguments Simple_inspect{T C}token next.
+Arguments Simple_prepare{T C}items words. Arguments Simple_reset{T C}items assignments commands. Arguments Simple_choose{T C}items assignments commands.
+Arguments Simple_expand_commands{T C}commands next. Arguments Simple_expand_assignments{T C}assignments next.
+Arguments Simple_after_expansion{T C}items argv assignments. Arguments Simple_save{T C}items argv delimiter assignments remaining reversed.
+Arguments Simple_environment{T C}next. Arguments Simple_apply{T C}remaining next. Arguments Simple_variable{T C}name next. Arguments Simple_set{T C}name value next.
+Arguments Simple_assignment_trace{T C}items assignments. Arguments Simple_trace{T C}words next. Arguments Simple_trace_flag{T C}next. Arguments Simple_trace_output{T C}text next.
+Arguments Simple_redirect{T C}persist delimiter items body. Arguments Simple_command_redirect{T C}items argv delimiter temporary. Arguments Simple_substitution_status{T C}. Arguments Simple_status{T C}.
+Arguments Simple_finalize{T C}body cleanup. Arguments Simple_dispatch{T C}argv temporary. Arguments Simple_assign_builtin{T C}name args next. Arguments Simple_exec{T C}args.
+Arguments Simple_command{T C}argv exit. Arguments Simple_functions{T C}next. Arguments Simple_function{T C}name args.
+Arguments Simple_positions{T C}next. Arguments Simple_put_positions{T C}values next. Arguments Simple_locals{T C}next. Arguments Simple_put_locals{T C}values next.
+Arguments Simple_catch_return{T C}body. Arguments Simple_lookup_function{T C}name. Arguments Simple_run_function{T C}body.
+Arguments Simple_not_found{T C}. Arguments Simple_expand_tests{T C}words next. Arguments Simple_trace_tests{T C}values. Arguments Simple_test{T C}values. Arguments Simple_report{T C}text status.
+Definition start{T C}items:simple_action T C:=Simple_scan items items [].
+Definition scan_first{T C}original reversed view remaining:simple_action T C:=match view with
+|Token_word word=>Simple_scan original remaining(word::reversed)
+|Token_redirect=>match remaining with []=>Simple_scan original [] reversed|token::tail=>Simple_inspect token(fun view=>match view with Token_word _=>Simple_scan original tail reversed|_=>Simple_scan original remaining reversed end)end
+|Token_heredoc=>match remaining with []=>Simple_scan original [] reversed|token::tail=>Simple_inspect token(fun view=>match view with
+ Token_word word=>if String.eqb word(bytes[1;72;2])then Simple_scan original tail reversed else Simple_scan original remaining reversed|_=>Simple_scan original remaining reversed end)end
+|Token_other=>Simple_scan original remaining reversed end.
+Definition scan_step{T C}original remaining reversed:simple_action T C:=match remaining with []=>Simple_prepare original(reverse reversed)|token::remaining=>Simple_inspect token(fun view=>scan_first original reversed view remaining)end.
+Definition prepare{T C}items words:simple_action T C:=let '(assignments,commands):=split_assignments words []in Simple_reset items assignments commands.
+Definition begin_expansion{T C}items assignments commands:simple_action T C:=Simple_expand_commands commands(fun argv=>Simple_expand_assignments assignments(fun assignments=>Simple_after_expansion items argv assignments)).
+Definition choose{T C}items assignments commands:simple_action T C:=match commands with
+|first::remaining=>if String.eqb(shell_words.display first)"[["then Simple_expand_tests(double_words remaining)(fun values=>Simple_redirect false None items(Simple_trace_tests values))else begin_expansion items assignments commands
+|[]=>begin_expansion items assignments []end.
+Definition after_expansion{T C}items argv assignments:simple_action T C:=let delimiter:=read_delimiter argv in match argv with
+|[]=>Simple_apply assignments(Simple_assignment_trace items assignments)
+|_::_=>Simple_save items argv delimiter assignments assignments []end.
+Definition assignment_trace_step{T C}items assignments:simple_action T C:=Simple_trace(assignment_trace assignments)(Simple_redirect false None items Simple_substitution_status).
+Definition save_step{T C}items argv delimiter assignments remaining reversed:simple_action T C:=match remaining with
+|[]=>let saved:=reverse reversed in Simple_apply assignments(Simple_trace argv(Simple_finalize(Simple_command_redirect items argv delimiter(match saved with []=>false|_::_=>true end))(Clean_restore saved Clean_done)))
+|(name,_,_)::remaining=>Simple_environment(fun environment=>Simple_save items argv delimiter assignments remaining((name,find_binding name environment)::reversed))end.
+Definition command_redirect{T C}items argv delimiter temporary:simple_action T C:=Simple_redirect(persist_command argv)delimiter items(Simple_dispatch argv temporary).
+Definition apply_step{T C}remaining next:simple_action T C:=match remaining with
+|[]=>next|(name,append,value)::remaining=>let next:=Simple_apply remaining next in
+ if append then Simple_variable name(fun old=>Simple_set name((match old with Some old=>old|None=>""end)++value)next)else Simple_set name value next end.
+Definition trace_step{T C}words next:simple_action T C:=Simple_trace_flag(fun enabled=>if enabled then Simple_trace_output(trace_message words)next else next).
+Definition dispatch{T C}argv(temporary:bool):simple_action T C:=match argv with
+|[]=>Simple_status
+|name::args=>if(String.eqb name"export"||String.eqb name"readonly")&&temporary then Simple_assign_builtin name args(Simple_done zero)
+ else if String.eqb name"exec"then match args with []=>Simple_done zero|_::_=>Simple_exec args end
+ else Simple_functions(fun functions=>match find_binding name functions with Some _=>Simple_function name args|None=>Simple_command argv false end)end.
+Definition exec_step{T C}builtins args:simple_action T C:=let argv:=exec_arguments builtins args in match argv with []=>Simple_done zero|_::_=>Simple_command argv true end.
+Definition function_start{T C}name args:simple_action T C:=Simple_positions(fun saved=>Simple_put_positions args(Simple_locals(fun frames=>Simple_put_locals([]::frames)
+ (Simple_finalize(Simple_catch_return(Simple_lookup_function name))(Clean_positions saved Clean_locals))))).
+Definition lookup_step{T C}name functions:simple_action T C:=match find_binding name functions with None=>Simple_not_found|Some body=>Simple_run_function body end.
+Definition test_trace_step{T C}values:simple_action T C:=Simple_trace(test_trace values)(Simple_test values).
+Definition test_result{T C}(value:string+bool):simple_action T C:=match value with
+|inl message=>Simple_report("sh: [[: "++message++bytes[10])two
+|inr matched=>Simple_done(if matched then zero else one)end.
+Definition main:=(@start,@scan_step,@prepare,@choose,@after_expansion,@assignment_trace_step,@save_step,@apply_step,
+ @trace_step,@command_redirect,@dispatch,@exec_step,@function_start,@lookup_step,@test_trace_step,@test_result,assignment_word,empty_assignment,assemble_assignment,@restore_step,local_cleanup).
