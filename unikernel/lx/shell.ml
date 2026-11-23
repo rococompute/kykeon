@@ -956,16 +956,9 @@ let lex src =
         (* collect pending heredoc bodies *)
         List.iter
           (fun (delim, strip_tabs, slot) ->
-            let b = Buffer.create 256 in
-            let fin = ref false in
-            while (not !fin) && !i < n do
-              let e = match String.index_from_opt src !i '\n' with Some e -> e | None -> n in
-              let line = String.sub src !i (e - !i) in
-              i := e + 1;
-              let line = if strip_tabs then (let k = ref 0 in while !k < String.length line && line.[!k] = '\t' do incr k done; drop !k line) else line in
-              if line = delim || (String.trim line = delim && not strip_tabs) then fin := true else (Buffer.add_string b line; Buffer.add_char b '\n')
-            done;
-            slot := Buffer.contents b)
+            let body = Shell_lexer.read_body strip_tabs delim src !i in
+            i := body.Shell_lexer.body_next;
+            slot := body.Shell_lexer.body_text)
           (List.rev !heredocs);
         heredocs := []
     | '\'' ->
@@ -1013,8 +1006,8 @@ let lex src =
         let j = ref !i in
         while !j < n && src.[!j] <> '\n' && src.[!j] <> ' ' && src.[!j] <> ';' && src.[!j] <> '|' && src.[!j] <> '&' && src.[!j] <> ')' && src.[!j] <> '>' && src.[!j] <> '<' do incr j done;
         let raw = String.sub src !i (!j - !i) in
-        let quoted = String.contains raw '\'' || String.contains raw '"' || String.contains raw '\\' in
-        let delim = String.concat "" (String.split_on_char '\\' (String.concat "" (String.split_on_char '\'' (String.concat "" (String.split_on_char '"' raw))))) in
+        let quoted = Shell_lexer.delimiter_quoted raw in
+        let delim = Shell_lexer.delimiter_text raw in
         let slot = ref "" in
         heredocs := (delim, strip_tabs, slot) :: !heredocs;
         toks := Syntax.Heredoc slot :: !toks;

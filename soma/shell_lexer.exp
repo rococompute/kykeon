@@ -1,0 +1,33 @@
+Theorem delimiter_empty_unquoted : delimiter_quoted "" = false.
+Proof. reflexivity. Qed.
+Theorem delimiter_empty_text : delimiter_text "" = "".
+Proof. reflexivity. Qed.
+Theorem trim_end_in_bounds : forall fuel src ending,
+  trim_end fuel src ending <= ending.
+Proof.
+  induction fuel as [|fuel IH]; intros src ending; cbn [trim_end]; [lia|].
+  destruct ending; [lia|]. destruct (trim_space (ascii_of_nat (byte_at src ending))); [specialize (IH src ending); lia|lia].
+Qed.
+Theorem collect_body_in_bounds : forall fuel strip_tabs delim src pos acc,
+  pos <= S (String.length src) ->
+  body_next (collect_body fuel strip_tabs delim src pos acc) <= S (String.length src).
+Proof.
+  induction fuel as [|fuel IH]; intros strip_tabs delim src pos acc Bound; cbn [collect_body]; [exact Bound|].
+  destruct (pos <? String.length src); [|exact Bound].
+  destruct (find_byte (S (String.length src)) src pos 10) as [ending|] eqn:E.
+  - apply find_byte_in_bounds in E.
+    destruct (String.eqb (if strip_tabs then strip_line_tabs (String.substring pos (ending - pos) src)
+      else String.substring pos (ending - pos) src) delim ||
+      (String.eqb (trim_line (if strip_tabs then strip_line_tabs (String.substring pos (ending - pos) src)
+      else String.substring pos (ending - pos) src)) delim && negb strip_tabs)); [cbn [finish_body body_next]; lia|apply IH; lia].
+  - destruct (String.eqb (if strip_tabs then strip_line_tabs (String.substring pos (String.length src - pos) src)
+      else String.substring pos (String.length src - pos) src) delim ||
+      (String.eqb (trim_line (if strip_tabs then strip_line_tabs (String.substring pos (String.length src - pos) src)
+      else String.substring pos (String.length src - pos) src)) delim && negb strip_tabs)); [cbn [finish_body body_next]; lia|apply IH; lia].
+Qed.
+Theorem body_after_input_empty : forall strip_tabs delim src pos,
+  String.length src <= pos -> read_body strip_tabs delim src pos = finish_body pos [].
+Proof.
+  intros strip_tabs delim src pos Bound. unfold read_body. cbn [collect_body].
+  destruct (pos <? String.length src) eqn:B; [apply Nat.ltb_lt in B; lia|reflexivity].
+Qed.

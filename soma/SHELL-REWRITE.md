@@ -16,6 +16,8 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   eight local bounds/progress properties.
 - `shell_encode.soma`: complete operand word encoding and marker emission;
   five local output/fuel properties.
+- `shell_lexer.soma`: heredoc delimiter/body collection; five local input/cursor
+  properties.
 - `shell_glob.soma`: complete glob policy and prefix/suffix removal; five local
   properties.
 
@@ -26,8 +28,8 @@ existing shell cases plus differential parser, word, scanner and glob suites.
 
 ## Remaining OCaml slices
 
-1. Lexer orchestration: quoted token words, heredoc collection, operators and
-   token emission. Operand word encoding and its shared scanners are in Soma.
+1. Lexer orchestration: quoted token words, operators and token emission.
+   Heredoc delimiter/body collection is in Soma. Operand word encoding and its shared scanners are in Soma.
 2. Arithmetic parsing/evaluation, including ordered assignment effects and
    signed-machine-integer behavior.
 3. Stateful expansion: parameter operators, command/arithmetic substitution,

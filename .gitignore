@@ -13,6 +13,8 @@ unikernel/lx/shell_glob.ml
 unikernel/lx/shell_glob.mli
 unikernel/lx/shell_encode.ml
 unikernel/lx/shell_encode.mli
+unikernel/lx/shell_lexer.ml
+unikernel/lx/shell_lexer.mli
 soma/.soma-cache/
 payloads/dl/
 payloads/hello

@@ -1,0 +1,43 @@
+(** Lexical policies. Source and marker payloads are byte strings. Heredoc
+    bodies are collected without effects; native slots are populated by the
+    adapter until the complete token loop is migrated. *)
+Import shell_words.
+Import shell_scan.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+
+Definition delimiter_quote c := byte_is 34 c || byte_is 39 c || byte_is 92 c.
+Definition delimiter_quoted raw := existsb delimiter_quote (list_ascii_of_string raw).
+Definition delimiter_text raw := string_of_list_ascii
+  (reverse (fold_left (fun acc c => if delimiter_quote c then acc else c :: acc)
+    (list_ascii_of_string raw) [])).
+Definition trim_space c := existsb (fun code => byte_is code c) [32; 12; 10; 13; 9].
+Fixpoint trim_end fuel src ending :=
+  match fuel with 0 => ending | S fuel =>
+    match ending with 0 => 0 | S before =>
+      if trim_space (ascii_of_nat (byte_at src before)) then trim_end fuel src before else ending end end.
+Definition trim_line line :=
+  let start := scan_while (S (String.length line)) line 0 trim_space in
+  let ending := trim_end (S (String.length line)) line (String.length line) in
+  String.substring start (ending - start) line.
+Definition strip_line_tabs line :=
+  let start := scan_while (S (String.length line)) line 0 (byte_is 9) in
+  String.substring start (String.length line - start) line.
+Record heredoc_body := { body_next : nat; body_text : string }.
+Definition finish_body pos acc := {| body_next := pos; body_text := String.concat "" (reverse acc) |}.
+Fixpoint collect_body fuel (strip_tabs : bool) delim src pos acc :=
+  match fuel with 0 => finish_body pos acc | S fuel =>
+    if pos <? String.length src then
+      let ending := match find_byte (S (String.length src)) src pos 10 with
+        Some ending => ending | None => String.length src end in
+      let raw := String.substring pos (ending - pos) src in
+      let line := if strip_tabs then strip_line_tabs raw else raw in
+      if String.eqb line delim || (String.eqb (trim_line line) delim && negb strip_tabs)
+      then finish_body (S ending) acc
+      else collect_body fuel strip_tabs delim src (S ending) ((line ++ bytes [10]) :: acc)
+    else finish_body pos acc end.
+Definition read_body strip_tabs delim src pos :=
+  collect_body (S (String.length src)) strip_tabs delim src pos [].
+Definition main := (delimiter_quoted, delimiter_text, read_body).
