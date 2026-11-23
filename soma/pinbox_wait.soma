@@ -36,7 +36,7 @@ Definition clamp_seconds count := if PrimInt63.ltsb count 0%uint63 then 0%uint63
 Inductive waiting (I J F : Type) := Wait_done (status : PrimInt63.int) | Wait_bad (message : string)
  | Wait_clock (next : F -> waiting I J F)
  | Wait_json (inbox : I) (timeout : option F) (meth path body : string) (next : J + string -> waiting I J F)
- | Wait_json_found (inbox : I) (meth path body : string) (next : option J -> waiting I J F)
+ | Wait_json_found (inbox : I) (meth : string) (path : unit -> string) (body : string) (next : option J -> waiting I J F)
  | Wait_json_finished (inbox : I) (meth path body : string) (next : bool -> waiting I J F)
  | Wait_seen (next : list string -> waiting I J F)
  | Wait_remember (id : string) (next : unit -> waiting I J F)
@@ -92,7 +92,7 @@ Definition step {I J F} (native : intrinsics J F) (action : waiting I J F) := ma
    | [] => lost_finished native inbox limit deadline found
    | json::rest => match found with
      | Some _ => Wait_seek inbox limit deadline rest found
-     | None => Wait_json_found inbox "GET" ("/v1/request/" ++ text native "id" json) ""
+     | None => Wait_json_found inbox "GET" (fun _ => "/v1/request/" ++ text native "id" json) ""
        (fun found => Wait_seek inbox limit deadline rest found) end end
  | _ => action end.
 Definition main := (@start,@step,@found_result,@finished_result,clamp_seconds).

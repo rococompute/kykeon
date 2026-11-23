@@ -5,15 +5,16 @@ type ('inbox,'json,'time) operations={
  seen:unit->string list Lwt.t;remember:string->unit Lwt.t;out:string->unit Lwt.t;
 }
 let result=function Ok value->P.Inl value|Error message->P.Inr message
-let run_with native ops failure inbox args=
+let run_from_with native ops failure action=
  let rec run=function
  |P.Wait_done status->Lwt.return status
  |P.Wait_bad message->raise(failure message)
  |P.Wait_clock next->run(next(ops.clock()))
  |P.Wait_json(inbox,timeout,meth,path,body,next)->Lwt.bind(ops.json inbox timeout meth path body)(fun value->run(next(result value)))
  |P.Wait_json_found(inbox,meth,path,body,next)->
-   let response=ops.json inbox None meth path body in
-   let mapped=Lwt.map(fun value->P.found_result(result value))response in
+   let mapped=Lwt.apply (fun()->
+    let response=ops.json inbox None meth(path())body in
+    Lwt.map(fun value->P.found_result(result value))response)() in
    Lwt.bind mapped(fun value->run(next value))
  |P.Wait_json_finished(inbox,meth,path,body,next)->
    let response=ops.json inbox None meth path body in
@@ -24,4 +25,5 @@ let run_with native ops failure inbox args=
  |P.Wait_out(text,status)->Lwt.map(fun()->status)(ops.out text)
  |P.Wait_out_bind(text,next)->Lwt.bind(ops.out text)(fun()->run(next()))
  |action->run(P.step native action)
- in run(P.start native inbox args)
+ in run action
+let run_with native ops failure inbox args=run_from_with native ops failure(P.start native inbox args)
