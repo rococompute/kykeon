@@ -702,18 +702,13 @@ let close_cloexec p =
 
 let builtin_of_node (n : Vfs.node) = match n.kind with Builtin b -> Some b | _ -> None
 
-(* Resolve an executable path (PATH lookup when no slash). *)
-let find_exec p env path =
-  if String.contains path '/' then Vfs.lookup ~cwd:(p).process_state.Process.proc_cwd path |> Option.map (fun n -> (n, Vfs.normalize ~cwd:(p).process_state.Process.proc_cwd path))
-  else
-    let pathvar =
-      match List.find_opt (fun e -> String.length e > 5 && String.sub e 0 5 = "PATH=") env with
-      | Some e -> String.sub e 5 (String.length e - 5)
-      | None -> "/usr/local/bin:/usr/bin:/bin"
-    in
-    List.find_map
-      (fun d -> let f = d ^ "/" ^ path in Vfs.lookup ~cwd:"/" f |> Option.map (fun n -> (n, f)))
-      (String.split_on_char ':' pathvar)
+module Exec = Kernel_exec
+module Exec_runtime = Kernel_exec_adapter
+let exec_search_effects = {
+  Exec_runtime.cwd=(fun p -> p.process_state.Process.proc_cwd);
+  lookup=(fun ~cwd path -> Vfs.lookup ~cwd path); normalize=Vfs.normalize
+}
+let find_exec p env path = Exec_runtime.find_exec exec_search_effects p env path
 
 let spawn_thread_ref : (thread -> unit) ref = ref (fun _ -> ())
 
@@ -861,80 +856,40 @@ let run_builtin p name argv env =
       if !trace then Log.info (fun m -> m "[%d] builtin %s exited %d" (p).process_state.Process.proc_pid name rc);
       proc_exit p ((rc land 0xff) lsl 8))
 
-let rec do_execve th path argv env : int Lwt.t =
-  let p = th.proc in
-  match find_exec p env path with
-  | None -> Lwt.return (-enoent)
-  | Some (node, full) -> (
-      match builtin_of_node node with
-      | Some name ->
-          (* the process becomes an OCaml builtin; its guest threads end *)
-          List.iter (fun t -> t.alive <- false) (p).process_state.Process.proc_threads;
-          (let __kykeon_process_value = ([]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_threads __kykeon_process_target.process_state __kykeon_process_value);
-          close_cloexec p;
-          (let __kykeon_process_value = (full) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_exe __kykeon_process_target.process_state __kykeon_process_value);
-          (let __kykeon_process_value = (argv) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cmdline __kykeon_process_target.process_state __kykeon_process_value);
-          release_vfork p;
-          run_builtin p name argv env;
-          Lwt.return 0
-      | None ->
-          Lwt.catch
-            (fun () ->
-              (* #! scripts *)
-              let* head = Elf.head node 256 in
-              if String.length head > 2 && String.sub head 0 2 = "#!" then begin
-                let line = match String.index_opt head '\n' with Some i -> String.sub head 2 (i - 2) | None -> String.sub head 2 (String.length head - 2) in
-                let parts = List.filter (( <> ) "") (String.split_on_char ' ' (String.trim line)) in
-                match parts with
-                | interp :: iargs -> do_execve th interp ((interp :: iargs) @ (full :: List.tl argv)) env
-                | [] -> Lwt.return (-8)
-              end
-              else begin
-                (* a vfork child shares its parent's maps until exec; the
-                   new image's maps are its own *)
-                let old_maps = (p).process_state.Process.proc_maps in
-                (let __kykeon_process_value = ([]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value);
-                leave_fixed p;
-                drop_space p;
-                (* from here on the process lives in its new image *)
-                Guest.with_space None @@ fun () ->
-                let* img = Elf.load ~claim:(claim_fixed p) ~resolve:(fun s -> Vfs.lookup ~cwd:"/" s) node in
-                List.iter (fun (a, l) -> add_map p a l) img.maps;
-                (* file-backed: MADV_DONTNEED must not zero these *)
-                (let __kykeon_process_value = (img.maps @ List.map (fun (a, l, _) -> (a, l)) img.fixed) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fmaps __kykeon_process_target.process_state __kykeon_process_value);
-                let sp, (sb, sl) = Elf.setup_stack img ~argv ~envp:env ~execfn:full in
-                add_map p sb sl;
-                (* Linux/arm64 provides a signal return trampoline when libc
-                   leaves SA_RESTORER unset. glibc relies on this; musl normally
-                   supplies its own. Keep it in this image's owned mappings. *)
-                let sr = match Mem.alloc 4096 with Some a -> a | None -> raise (Elf.Bad "out of memory for signal trampoline") in
-                add_map p sr 4096;
-                Guest.poke sr "\x68\x11\x80\xd2\x01\x00\x00\xd4"; (* mov x8,#139; svc #0 *)
-                Guest.sync_icache ();
-                (let __kykeon_process_value = (sr) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_sigreturn_pc __kykeon_process_target.process_state __kykeon_process_value);
-                ignore old_maps;
-                (* the calling thread becomes the only thread *)
-                List.iter (fun t -> if t != th then t.alive <- false) (p).process_state.Process.proc_threads;
-                (let __kykeon_process_value = ([ th ]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_threads __kykeon_process_target.process_state __kykeon_process_value);
-                close_cloexec p;
-                (let __kykeon_process_value = (full) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_exe __kykeon_process_target.process_state __kykeon_process_value);
-                (let __kykeon_process_value = (argv) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cmdline __kykeon_process_target.process_state __kykeon_process_value);
-                (let __kykeon_process_value = (env) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_env __kykeon_process_target.process_state __kykeon_process_value);
-                (let __kykeon_process_value = (Mem.round_up img.brk) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_lo __kykeon_process_target.process_state __kykeon_process_value);
-                (let __kykeon_process_value = ((p).process_state.Process.proc_brk_lo) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value);
-                (let __kykeon_process_value = ((p).process_state.Process.proc_brk_lo) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value);
-                for i = 0 to 30 do set_reg th i 0 done;
-                set_reg th Guest.r_sp sp;
-                set_reg th Guest.r_pc img.entry;
-                set_reg th Guest.r_pstate 0x3c4;
-                set_reg th Guest.r_tpidr 0;
-                release_vfork p;
-                Lwt.return 0
-              end)
-            (function
-              | Elf.Bad m -> Log.warn (fun f -> f "execve %s: %s" full m); Lwt.return (-8)
-              | Vfs.Err e -> Lwt.return (-e)
-              | e -> Lwt.fail e))
+let exec_effects = {
+  Exec_runtime.search=exec_search_effects;
+  sp_register=Guest.r_sp; pc_register=Guest.r_pc; pstate_register=Guest.r_pstate; tls_register=Guest.r_tpidr;
+  parent=(fun th -> th.proc); builtin=builtin_of_node;
+  threads=(fun p -> p.process_state.Process.proc_threads); same_thread=(==);
+  alive=(fun th value -> th.alive <- value);
+  set_threads=(fun p threads -> p.process_state <- Process.with_threads p.process_state threads);
+  close=close_cloexec;
+  text=(fun p Exec.Exec_exe value -> p.process_state <- Process.with_exe p.process_state value);
+  texts=(fun p field value -> p.process_state <- (match field with
+    | Exec.Exec_cmdline -> Process.with_cmdline p.process_state value
+    | Exec.Exec_env -> Process.with_env p.process_state value));
+  word=(fun p field value -> p.process_state <- (match field with
+    | Exec.Exec_sigreturn -> Process.with_sigreturn_pc p.process_state value
+    | Exec.Exec_brk_low -> Process.with_brk_lo p.process_state value
+    | Exec.Exec_brk -> Process.with_brk p.process_state value
+    | Exec.Exec_brk_high -> Process.with_brk_hi p.process_state value));
+  brk_read=(fun p -> p.process_state.Process.proc_brk_lo);
+  release=release_vfork; run_builtin;
+  classify=(function Elf.Bad message -> Exec.Exec_bad_error message | Vfs.Err errno -> Exec.Exec_fs_error errno
+    | error -> Exec.Exec_unknown_error error);
+  head=Elf.head;
+  clear_maps=(fun p -> p.process_state <- Process.with_maps p.process_state []);
+  leave_fixed; drop_space;
+  without_translation=(fun body -> Guest.with_space None body);
+  load=(fun p node -> Elf.load ~claim:(claim_fixed p) ~resolve:(fun path -> Vfs.lookup ~cwd:"/" path) node);
+  image=(fun img -> {Exec.exec_maps=img.Elf.maps; exec_fixed=List.map (fun (address,length,_) -> address,length) img.Elf.fixed;
+    exec_break=img.Elf.brk; exec_entry=img.Elf.entry});
+  add_map; file_maps=(fun p maps -> p.process_state <- Process.with_fmaps p.process_state maps);
+  stack=(fun img argv env full -> Elf.setup_stack img ~argv ~envp:env ~execfn:full);
+  allocate=Mem.alloc; bad=(fun message -> Elf.Bad message); poke=Guest.poke; sync=Guest.sync_icache;
+  register=set_reg; warn=(fun full message -> Log.warn (fun f -> f "execve %s: %s" full message))
+}
+let do_execve th path argv env = Exec_runtime.execute exec_effects th path argv env
 
 (* ---------------- clone ---------------- *)
 

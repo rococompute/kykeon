@@ -1,0 +1,83 @@
+Theorem empty_path_environment_uses_default : path_variable [] = "/usr/local/bin:/usr/bin:/bin".
+Proof. reflexivity. Qed.
+Theorem empty_path_assignment_ignored : path_variable ["PATH="] = "/usr/local/bin:/usr/bin:/bin".
+Proof. reflexivity. Qed.
+Theorem first_nonempty_path_assignment_selected : path_variable ["PATH=";"PATH=first";"PATH=second"] = "first".
+Proof. reflexivity. Qed.
+Theorem empty_split_has_one_component : split_on 58 "" = [""].
+Proof. reflexivity. Qed.
+Theorem path_empty_components_preserved : split_on 58 ":a:" = ["";"a";""].
+Proof. reflexivity. Qed.
+Theorem bare_hashbang_is_not_script : hashbang "#!" = false.
+Proof. reflexivity. Qed.
+Theorem empty_hashbang_parts : interpreter_parts (string_of_list_ascii(map ascii_of_nat [35;33;32;9;13;10;120])) = [].
+Proof. reflexivity. Qed.
+Theorem tab_inside_interpreter_is_preserved : interpreter_parts (string_of_list_ascii(map ascii_of_nat [35;33;32;47;97;9;45;98;32;120;10])) = [string_of_list_ascii(map ascii_of_nat [47;97;9;45;98]);"x"].
+Proof. reflexivity. Qed.
+Theorem page_up_zero : page_up zero = zero.
+Proof. reflexivity. Qed.
+Theorem sigreturn_has_eight_bytes : String.length sigreturn_code = 8.
+Proof. reflexivity. Qed.
+Theorem empty_directory_search_finishes : forall P N path, @directories_step P N path [] = Find_done None.
+Proof. reflexivity. Qed.
+Theorem empty_directory_searches_root : forall P N path,
+ @directories_step P N path [""] = Find_lookup "/" ("/"++path) (fun found=>match found with Some node=>Find_done(Some(node,"/"++path))|None=>Find_directories path [] end).
+Proof. reflexivity. Qed.
+Theorem exec_reads_parent_first : forall P T N I X sp pc ps tls thread path argv env,
+ exists next, @begin_exec P T N I X sp pc ps tls thread path argv env = Exec_parent thread next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_thread_work_finishes : forall P T N I X keep (next:@exec_action P T N I X), end_threads_step keep [] next = next.
+Proof. reflexivity. Qed.
+Theorem builtin_thread_work_marks_dead_first : forall P T N I X thread rest (next:@exec_action P T N I X),
+ end_threads_step None (thread::rest) next = Exec_alive thread false (Exec_end_threads None rest next).
+Proof. reflexivity. Qed.
+Theorem empty_mapping_work_finishes : forall P T N I X process (next:@exec_action P T N I X), maps_step process [] next = next.
+Proof. reflexivity. Qed.
+Theorem mapping_work_preserves_order : forall P T N I X process address length rest (next:@exec_action P T N I X),
+ maps_step process ((address,length)::rest) next = Exec_add_map process address length (Exec_map_list process rest next).
+Proof. reflexivity. Qed.
+Theorem zero_register_work_finishes : forall P T N I X index thread (next:@exec_action P T N I X), clear_registers 0 index thread next = next.
+Proof. reflexivity. Qed.
+Theorem bad_loader_warns_before_error : forall P T N I X full message,
+ @loader_handler P T N I X full (Exec_bad_error message) = Exec_warn full message (Exec_done (sub zero 8%uint63)).
+Proof. reflexivity. Qed.
+Theorem filesystem_loader_negates_errno : forall P T N I X full errno,
+ @loader_handler P T N I X full (Exec_fs_error errno) = Exec_done (sub zero errno).
+Proof. reflexivity. Qed.
+Theorem unknown_loader_failure_keeps_error : forall P T N I X full error,
+ @loader_handler P T N I X full (Exec_unknown_error error) = Exec_fail error.
+Proof. reflexivity. Qed.
+Theorem slash_path_looks_up_before_normalizing : forall P N process env path,
+ contains_slash path = true ->
+ @find_exec P N process env path = Find_cwd process (fun cwd=>Find_lookup cwd path(fun found=>match found with
+ |None=>Find_done None|Some node=>Find_cwd process(fun cwd=>Find_normalize cwd path(fun full=>Find_done(Some(node,full))))end)).
+Proof. intros. unfold find_exec. now rewrite H. Qed.
+Theorem empty_script_has_no_image_teardown : forall P T N I X sp pc ps tls thread process node argv env full head,
+ hashbang head = true -> interpreter_parts head = [] ->
+ @after_head P T N I X sp pc ps tls thread process node argv env full head = Exec_done(sub zero 8%uint63).
+Proof. intros. unfold after_head. now rewrite H,H0. Qed.
+Theorem script_empty_argv_preserves_tail_failure : forall P T N I X sp pc ps tls thread process node env full head interpreter args,
+ hashbang head = true -> interpreter_parts head = interpreter::args ->
+ @after_head P T N I X sp pc ps tls thread process node [] env full head = Exec_tl_failure.
+Proof. intros. unfold after_head. now rewrite H,H0. Qed.
+Theorem script_dispatch_has_no_recursion_budget : forall P T N I X sp pc ps tls thread process node arg argv env full head interpreter args,
+ hashbang head = true -> interpreter_parts head = interpreter::args ->
+ @after_head P T N I X sp pc ps tls thread process node (arg::argv) env full head =
+ Exec_recur thread interpreter ((interpreter::args)++full::argv) env.
+Proof. intros. unfold after_head. now rewrite H,H0. Qed.
+Section Replies.
+Context {P T N I X:Type}.
+Definition reply_builtin (action:@exec_action P T N I X) value := match action with Exec_builtin _ next=>next value|_=>action end.
+End Replies.
+Theorem builtin_threads_outside_loader_catch : forall P T N I X sp pc ps tls thread process node full argv env name,
+ reply_builtin (@selected_exec P T N I X sp pc ps tls thread process node full argv env)(Some name) =
+ Exec_threads process(fun threads=>Exec_end_threads None threads
+  (Exec_set_threads process[](Exec_close process(Exec_text process Exec_exe full
+  (Exec_texts process Exec_cmdline argv(Exec_release process(Exec_run_builtin process name argv env(Exec_done zero)))))))).
+Proof. reflexivity. Qed.
+Theorem nonbuiltin_establishes_loader_catch : forall P T N I X sp pc ps tls thread process node full argv env,
+ exists body, reply_builtin (@selected_exec P T N I X sp pc ps tls thread process node full argv env)None = Exec_catch body (loader_handler full).
+Proof. intros. eexists. reflexivity. Qed.
+Theorem first_register_zeroed_before_rest : forall P T N I X count index thread (next:@exec_action P T N I X),
+ clear_registers (S count) index thread next = Exec_register thread index zero (clear_registers count (S index) thread next).
+Proof. reflexivity. Qed.

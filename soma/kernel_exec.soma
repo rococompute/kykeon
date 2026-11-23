@@ -1,0 +1,190 @@
+(** Executable search and replacement policy. Handles are opaque; recursive
+    hashbang dispatch and variable-size work use explicit unbounded steps. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import kernel_policy.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition byte_is n c := Nat.eqb (nat_of_ascii c) n.
+Definition contains_slash s := existsb (byte_is 47) (list_ascii_of_string s).
+Fixpoint split_bytes separator chars current parts := match chars with
+| [] => reverse (string_of_list_ascii (reverse current)::parts)
+| c::rest => if byte_is separator c then split_bytes separator rest [] (string_of_list_ascii(reverse current)::parts)
+  else split_bytes separator rest (c::current) parts end.
+Definition split_on separator s := split_bytes separator (list_ascii_of_string s) [] [].
+Fixpoint path_variable env := match env with
+| [] => "/usr/local/bin:/usr/bin:/bin"
+| entry::rest => if Nat.ltb 5 (String.length entry) && String.eqb (String.substring 0 5 entry) "PATH="
+    then String.substring 5 (String.length entry-5) entry else path_variable rest end.
+Definition trim_space c := existsb (fun n=>byte_is n c) [32;12;10;13;9].
+Fixpoint trim_left chars := match chars with []=>[]|c::rest=>if trim_space c then trim_left rest else chars end.
+Definition trim s := string_of_list_ascii(reverse(trim_left(reverse(trim_left(list_ascii_of_string s))))).
+Fixpoint before_newline chars := match chars with []=>[]|c::rest=>if byte_is 10 c then [] else c::before_newline rest end.
+Definition hashbang head := Nat.ltb 2 (String.length head) && String.eqb (String.substring 0 2 head) "#!".
+Definition interpreter_parts head :=
+ filter (fun part=>negb(String.eqb part ""))
+   (split_on 32 (trim(string_of_list_ascii(before_newline(list_ascii_of_string(String.substring 2 (String.length head-2) head)))))).
+Definition page_up n := PrimInt63.land (add n 4095%uint63) (complement 4095%uint63).
+Definition sigreturn_code := string_of_list_ascii(map ascii_of_nat [104;17;128;210;1;0;0;212]).
+Section Search.
+Context {P N : Type}.
+Inductive find_action :=
+| Find_done (result : option (N*string))
+| Find_cwd (process : P) (continue : string -> find_action)
+| Find_lookup (cwd path : string) (continue : option N -> find_action)
+| Find_normalize (cwd path : string) (continue : string -> find_action)
+| Find_directories (path : string) (directories : list string).
+Definition directories_step path directories := match directories with
+| []=>Find_done None
+| directory::rest=>let full:=directory++"/"++path in Find_lookup "/" full (fun found=>match found with
+  | Some node=>Find_done(Some(node,full))|None=>Find_directories path rest end) end.
+Definition find_exec process env path :=
+ if contains_slash path then Find_cwd process (fun cwd=>Find_lookup cwd path (fun found=>match found with
+ | None=>Find_done None
+ | Some node=>Find_cwd process(fun cwd=>Find_normalize cwd path(fun full=>Find_done(Some(node,full)))) end))
+ else Find_directories path (split_on 58(path_variable env)).
+End Search.
+Arguments Find_done {P N} result.
+Arguments Find_cwd {P N} process continue.
+Arguments Find_lookup {P N} cwd path continue.
+Arguments Find_normalize {P N} cwd path continue.
+Arguments Find_directories {P N} path directories.
+Inductive exec_error (X:Type) := Exec_bad_error(message:string)|Exec_fs_error(errno:PrimInt63.int)|Exec_unknown_error(error:X).
+Arguments Exec_bad_error {X} message.
+Arguments Exec_fs_error {X} errno.
+Arguments Exec_unknown_error {X} error.
+Inductive exec_word := Exec_sigreturn | Exec_brk_low | Exec_brk | Exec_brk_high.
+Inductive exec_text := Exec_exe.
+Inductive exec_texts := Exec_cmdline | Exec_env.
+Record image_view := {exec_maps:list(PrimInt63.int*PrimInt63.int);exec_fixed:list(PrimInt63.int*PrimInt63.int);
+ exec_break:PrimInt63.int;exec_entry:PrimInt63.int}.
+Section Exec.
+Context {P T N I X : Type}.
+Inductive exec_action :=
+| Exec_done(value:PrimInt63.int)
+| Exec_parent(thread:T)(continue:P->exec_action)
+| Exec_find(process:P)(env:list string)(path:string)(continue:option(N*string)->exec_action)
+| Exec_builtin(node:N)(continue:option string->exec_action)
+| Exec_threads(process:P)(continue:list T->exec_action)
+| Exec_end_threads(keep:option T)(threads:list T)(continue:exec_action)
+| Exec_same_thread(first second:T)(continue:bool->exec_action)
+| Exec_alive(thread:T)(value:bool)(continue:exec_action)
+| Exec_set_threads(process:P)(threads:list T)(continue:exec_action)
+| Exec_close(process:P)(continue:exec_action)
+| Exec_text(process:P)(field:exec_text)(value:string)(continue:exec_action)
+| Exec_texts(process:P)(field:exec_texts)(value:list string)(continue:exec_action)
+| Exec_word(process:P)(field:exec_word)(value:PrimInt63.int)(continue:exec_action)
+| Exec_brk_read(process:P)(continue:PrimInt63.int->exec_action)
+| Exec_release(process:P)(continue:exec_action)
+| Exec_run_builtin(process:P)(name:string)(argv env:list string)(continue:exec_action)
+| Exec_catch(body:unit->exec_action)(handler:exec_error X->exec_action)
+| Exec_head(node:N)(length:nat)(continue:string->exec_action)
+| Exec_recur(thread:T)(path:string)(argv env:list string)
+| Exec_tl_failure
+| Exec_clear_maps(process:P)(continue:exec_action)
+| Exec_leave_fixed(process:P)(continue:exec_action)
+| Exec_drop_space(process:P)(continue:exec_action)
+| Exec_without_translation(body:exec_action)
+| Exec_load(process:P)(node:N)(continue:I->exec_action)
+| Exec_image(image:I)(continue:image_view->exec_action)
+| Exec_map_list(process:P)(maps:list(PrimInt63.int*PrimInt63.int))(continue:exec_action)
+| Exec_add_map(process:P)(address length:PrimInt63.int)(continue:exec_action)
+| Exec_file_maps(process:P)(maps:list(PrimInt63.int*PrimInt63.int))(continue:exec_action)
+| Exec_stack(image:I)(argv env:list string)(full:string)(continue:PrimInt63.int->PrimInt63.int->PrimInt63.int->exec_action)
+| Exec_allocate(length:PrimInt63.int)(continue:option PrimInt63.int->exec_action)
+| Exec_bad(message:string)
+| Exec_poke(address:PrimInt63.int)(data:string)(continue:exec_action)
+| Exec_sync(continue:exec_action)
+| Exec_register(thread:T)(index:nat)(value:PrimInt63.int)(continue:exec_action)
+| Exec_warn(full message:string)(continue:exec_action)
+| Exec_fail(error:X).
+Definition end_threads_step keep threads continue := match threads with
+| []=>continue|thread::rest=>let next:=Exec_end_threads keep rest continue in match keep with
+ |None=>Exec_alive thread false next
+ |Some current=>Exec_same_thread thread current(fun same=>if same then next else Exec_alive thread false next)end end.
+Definition maps_step process maps continue := match maps with
+| []=>continue|(address,length)::rest=>Exec_add_map process address length (Exec_map_list process rest continue)end.
+Fixpoint clear_registers count index thread continue := match count with
+| 0=>continue|S rest=>Exec_register thread index zero(clear_registers rest(S index)thread continue)end.
+Definition finish_image sp_register pc_register pstate_register tls_register thread process image view argv env full sp sr :=
+ Exec_word process Exec_sigreturn sr
+ (Exec_threads process(fun threads=>Exec_end_threads(Some thread)threads
+ (Exec_set_threads process[thread](Exec_close process
+ (Exec_text process Exec_exe full(Exec_texts process Exec_cmdline argv(Exec_texts process Exec_env env
+ (Exec_word process Exec_brk_low(page_up(exec_break view))
+ (Exec_brk_read process(fun low=>Exec_word process Exec_brk low
+ (Exec_brk_read process(fun low=>Exec_word process Exec_brk_high low
+ (clear_registers 31 0 thread
+ (Exec_register thread sp_register sp(Exec_register thread pc_register(exec_entry view)
+ (Exec_register thread pstate_register 964%uint63(Exec_register thread tls_register zero
+ (Exec_release process(Exec_done zero))))))))))))))))))).
+Definition install_image sp_register pc_register pstate_register tls_register thread process image view argv env full :=
+ Exec_map_list process(exec_maps view)
+ (Exec_file_maps process(exec_maps view++exec_fixed view)
+ (Exec_stack image argv env full(fun sp sb sl=>Exec_add_map process sb sl
+ (Exec_allocate 4096%uint63(fun allocated=>match allocated with
+ |None=>Exec_bad "out of memory for signal trampoline"
+ |Some sr=>Exec_add_map process sr 4096%uint63(Exec_poke sr sigreturn_code(Exec_sync
+ (finish_image sp_register pc_register pstate_register tls_register thread process image view argv env full sp sr)))end))))).
+Definition load_image sp_register pc_register pstate_register tls_register thread process node argv env full :=
+ Exec_clear_maps process(Exec_leave_fixed process(Exec_drop_space process
+ (Exec_without_translation(Exec_load process node(fun image=>Exec_image image(fun view=>
+ install_image sp_register pc_register pstate_register tls_register thread process image view argv env full)))))).
+Definition after_head sp_register pc_register pstate_register tls_register thread process node argv env full head :=
+ if hashbang head then match interpreter_parts head with
+ | []=>Exec_done(sub zero 8%uint63)
+ |interp::iargs=>match argv with []=>Exec_tl_failure|_::args=>Exec_recur thread interp((interp::iargs)++full::args)env end end
+ else load_image sp_register pc_register pstate_register tls_register thread process node argv env full.
+Definition loader_handler full error := match error with
+|Exec_bad_error message=>Exec_warn full message(Exec_done(sub zero 8%uint63))
+|Exec_fs_error errno=>Exec_done(sub zero errno)
+|Exec_unknown_error error=>Exec_fail error end.
+Definition selected_exec sp_register pc_register pstate_register tls_register thread process node full argv env :=
+ Exec_builtin node(fun builtin=>match builtin with
+ |Some name=>Exec_threads process(fun threads=>Exec_end_threads None threads
+  (Exec_set_threads process[](Exec_close process(Exec_text process Exec_exe full
+  (Exec_texts process Exec_cmdline argv(Exec_release process(Exec_run_builtin process name argv env(Exec_done zero))))))))
+ |None=>Exec_catch(fun _=>Exec_head node 256(fun head=>after_head sp_register pc_register pstate_register tls_register thread process node argv env full head))(loader_handler full)end).
+Definition begin_exec sp_register pc_register pstate_register tls_register thread path argv env :=
+ Exec_parent thread(fun process=>Exec_find process env path(fun found=>match found with
+ |None=>Exec_done(sub zero 2%uint63)
+ |Some(node,full)=>selected_exec sp_register pc_register pstate_register tls_register thread process node full argv env end)).
+End Exec.
+Arguments Exec_done {P T N I X} value.
+Arguments Exec_parent {P T N I X} thread continue.
+Arguments Exec_find {P T N I X} process env path continue.
+Arguments Exec_builtin {P T N I X} node continue.
+Arguments Exec_threads {P T N I X} process continue.
+Arguments Exec_end_threads {P T N I X} keep threads continue.
+Arguments Exec_same_thread {P T N I X} first second continue.
+Arguments Exec_alive {P T N I X} thread value continue.
+Arguments Exec_set_threads {P T N I X} process threads continue.
+Arguments Exec_close {P T N I X} process continue.
+Arguments Exec_text {P T N I X} process field value continue.
+Arguments Exec_texts {P T N I X} process field value continue.
+Arguments Exec_word {P T N I X} process field value continue.
+Arguments Exec_brk_read {P T N I X} process continue.
+Arguments Exec_release {P T N I X} process continue.
+Arguments Exec_run_builtin {P T N I X} process name argv env continue.
+Arguments Exec_catch {P T N I X} body handler.
+Arguments Exec_head {P T N I X} node length continue.
+Arguments Exec_recur {P T N I X} thread path argv env.
+Arguments Exec_tl_failure {P T N I X}.
+Arguments Exec_clear_maps {P T N I X} process continue.
+Arguments Exec_leave_fixed {P T N I X} process continue.
+Arguments Exec_drop_space {P T N I X} process continue.
+Arguments Exec_without_translation {P T N I X} body.
+Arguments Exec_load {P T N I X} process node continue.
+Arguments Exec_image {P T N I X} image continue.
+Arguments Exec_map_list {P T N I X} process maps continue.
+Arguments Exec_add_map {P T N I X} process address length continue.
+Arguments Exec_file_maps {P T N I X} process maps continue.
+Arguments Exec_stack {P T N I X} image argv env full continue.
+Arguments Exec_allocate {P T N I X} length continue.
+Arguments Exec_bad {P T N I X} message.
+Arguments Exec_poke {P T N I X} address data continue.
+Arguments Exec_sync {P T N I X} continue.
+Arguments Exec_register {P T N I X} thread index value continue.
+Arguments Exec_warn {P T N I X} full message continue.
+Arguments Exec_fail {P T N I X} error.
+Definition main := (@find_exec,@directories_step,@begin_exec,@selected_exec,@after_head,@load_image,@install_image,@finish_image,@end_threads_step,@maps_step,@clear_registers,hashbang,interpreter_parts,path_variable,split_on,page_up,sigreturn_code).
