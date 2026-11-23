@@ -42,3 +42,33 @@ Qed.
 Theorem close_brace_in_bounds : forall src start ending,
   close_brace src start = Some ending -> ending < String.length src.
 Proof. intros src start ending H. now apply brace_end_in_bounds in H. Qed.
+
+Theorem scan_while_monotone : forall fuel src pos pred, pos <= scan_while fuel src pos pred.
+Proof.
+  induction fuel as [|fuel IH]; intros src pos pred; cbn [scan_while]; [lia|].
+  destruct (pos <? String.length src); [|lia].
+  destruct (String.get pos src) as [c|]; [|lia].
+  destruct (pred c); [specialize (IH src (S pos) pred); lia|lia].
+Qed.
+Lemma scan_while_in_bounds : forall fuel src pos pred,
+  pos <= String.length src -> scan_while fuel src pos pred <= String.length src.
+Proof.
+  induction fuel as [|fuel IH]; intros src pos pred Bound; cbn [scan_while]; [exact Bound|].
+  destruct (pos <? String.length src) eqn:B; [|exact Bound].
+  destruct (String.get pos src) as [c|]; [|exact Bound].
+  destruct (pred c); [apply IH; apply Nat.ltb_lt in B; lia|exact Bound].
+Qed.
+Theorem tilde_prefix_bounds : forall assignment src start user ending,
+  start < String.length src -> tilde_prefix assignment src start = Some (user, ending) ->
+  S start <= ending /\ ending <= String.length src.
+Proof.
+  intros assignment src start user ending Bound H. unfold tilde_prefix in H.
+  destruct (tilde_accepted assignment src
+    (scan_while (S (String.length src)) src (S start) tilde_character)
+    (String.substring (S start)
+      (scan_while (S (String.length src)) src (S start) tilde_character - S start) src)); [|discriminate].
+  injection H as _ <-. split.
+  - exact (scan_while_monotone (S (String.length src)) src (S start) tilde_character).
+  - assert (B : S start <= String.length src) by lia.
+    exact (scan_while_in_bounds (S (String.length src)) src (S start) tilde_character B).
+Qed.

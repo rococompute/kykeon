@@ -75,4 +75,47 @@ Definition backslash_quote s :=
   match chars with [] => "''" | _ =>
     if existsb control_character chars then "$'" ++ String.concat "" (map_tail control_quote_piece chars) ++ "'"
     else String.concat "" (map_tail backslash_piece chars) end.
-Definition main := (is_name, assign_parts, is_assign, display, to_pattern, shell_quote, backslash_quote).
+Definition in_assignment s :=
+  match String.get (String.length s - 1) s with None => false | Some c =>
+    (byte_is 61 c || byte_is 58 c) && is_assign s end.
+
+(** ANSI-C quoting consumes at most two hex or three octal digits. Unknown
+    escapes retain their backslash, including a final unpaired backslash. *)
+Definition hex_value c :=
+  let n := nat_of_ascii c in
+  if between 48 57 c then Some (n - 48)
+  else if between 97 102 c then Some (n - 87)
+  else if between 65 70 c then Some (n - 55) else None.
+Definition octal_value c := if between 48 55 c then Some (nat_of_ascii c - 48) else None.
+Fixpoint read_digits (count base : nat) (parser : ascii -> option nat) (chars : list ascii) (value : nat) :=
+  match count with 0 => (value, chars) | S count =>
+    match chars with [] => (value, []) | c :: rest =>
+      match parser c with None => (value, chars)
+      | Some digit => read_digits count base parser rest (value * base + digit) end end end.
+Definition simple_escape c :=
+  let n := nat_of_ascii c in
+  if Nat.eqb n 110 then Some 10 else if Nat.eqb n 116 then Some 9
+  else if Nat.eqb n 114 then Some 13 else if Nat.eqb n 97 then Some 7
+  else if Nat.eqb n 98 then Some 8 else if Nat.eqb n 101 || Nat.eqb n 69 then Some 27
+  else if Nat.eqb n 102 then Some 12 else if Nat.eqb n 118 then Some 11
+  else if Nat.eqb n 92 || Nat.eqb n 39 || Nat.eqb n 34 then Some n else None.
+Fixpoint ansi_chars fuel chars acc :=
+  match fuel with 0 => reverse acc | S fuel =>
+    match chars with [] => reverse acc | c :: rest =>
+      if byte_is 92 c then match rest with
+      | [] => reverse (c :: acc)
+      | escaped :: tail =>
+          match simple_escape escaped with
+          | Some code => ansi_chars fuel tail (ascii_of_nat code :: acc)
+          | None => if byte_is 120 escaped then
+              let '(value, rest) := read_digits 2 16 hex_value tail 0 in
+              ansi_chars fuel rest (ascii_of_nat (value mod 256) :: acc)
+            else if between 48 55 escaped then
+              let '(value, rest) := read_digits 3 8 octal_value rest 0 in
+              ansi_chars fuel rest (ascii_of_nat (value mod 256) :: acc)
+            else ansi_chars fuel tail (escaped :: c :: acc) end
+      end else ansi_chars fuel rest (c :: acc) end end.
+Definition ansi_c s :=
+  let chars := list_ascii_of_string s in string_of_list_ascii (ansi_chars (List.length chars) chars []).
+Definition main := (is_name, assign_parts, is_assign, display, to_pattern, shell_quote, backslash_quote,
+                    in_assignment, ansi_c).

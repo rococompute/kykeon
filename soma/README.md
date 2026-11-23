@@ -87,18 +87,20 @@ token streams. The original 268 shell regressions remain part of `runtest`.
 
 `shell_words.soma` owns ASCII variable-name validation, `NAME=value` and
 `NAME+=value` recognition, display/pattern marker conversion, shell quoting,
-and printf `%q` backslash/control-character quoting. `shell.ml` retains only
+printf `%q` backslash/control-character quoting, ANSI-C escape decoding and
+assignment-value context recognition. `shell.ml` retains only
 aliases and an assignment-record adapter for these operations. Inputs remain
 byte strings, including NUL, non-ASCII bytes and dangling expansion markers.
 
-Nine checked properties cover valid assignment names, name-character inclusion,
+Thirteen checked properties cover valid assignment names, name-character inclusion,
 empty inputs, per-character display stability and equivalence of the tail-safe
-map to ordinary map. The audit accepts no extra logical assumptions. These
+map to ordinary map, assignment context, single-byte ANSI decoding and zero
+digit budgets. The audit accepts no extra logical assumptions. These
 local claims are not a proof that all quoting/expansion behavior is correct.
 
 Conversions use native byte-string/list operations and tail-safe folds/maps.
-The host regression compares all seven public operations with the original
-OCaml on 80,816 strings, including all one/two-byte inputs, randomized
+The host regression compares all nine public operations with the original
+OCaml on 80,828 strings, including all one/two-byte inputs, randomized
 assignments and one-megabyte words. Parser comparisons and all 268 shell cases
 run against these same extracted policies. `make` generates/audits this module
 with `generate-allocator.py --module shell_words`, and records
@@ -107,16 +109,17 @@ with `generate-allocator.py --module shell_words`, and records
 ## Nested substitution scanners: used by the production image
 
 `shell_scan.soma` supplies closing-parenthesis and closing-brace scans for
-command/arithmetic and parameter substitutions, including the existing quote,
-escape and nested-brace rules. Four checked properties bound quote-end and
-parenthesis-end indices and every successful byte/brace search result. No
+command/arithmetic and parameter substitutions, plus tilde/login-prefix scans
+with assignment-aware colon handling. Six checked properties bound quote-end,
+parenthesis-end and successful byte/brace/tilde results, and establish forward
+progress for prefix scanning. No
 additional logical assumptions are accepted. These are bounds guarantees,
 not a complete proof of shell matching semantics.
 
 The native adapters reject negative indices and handle indices beyond the
 source before calling the extracted code. This protects the natural-number
 ABI against negative/overflowing native inputs. The differential suite compares
-20,024 scans with the original implementation on its lexer calling domain,
+20,024 substitution scans and 20,084 tilde scans with the original implementation on its lexer calling domain,
 including arbitrary bytes, malformed quoting, nested delimiters and long
 inputs. Dependency source/proof hashes are included in
 `build/soma-shell_scan.json`.

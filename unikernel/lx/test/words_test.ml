@@ -11,11 +11,15 @@ let check input =
   compare "to_pattern" (R.to_pattern input) (Shell.to_pattern input);
   compare "shell_quote" (R.shell_quote input) (Shell.shell_quote input);
   compare "backslash_quote" (R.backslash_quote input) (Shell.backslash_quote input);
+  compare "ansi_c" (R.ansi_c input) (Shell.ansi_c input);
+  compare "in_assignment" (R.in_assignment input) (Shell.in_assignment input);
   incr checked
 let () =
   List.iter check [""; "name"; "_"; "x9"; "9x"; "a=b"; "a+=b=c"; "+=x";
     "a++=b"; "a.b=c"; "a=hello world"; "x=\000\255"; "a'b"; "a\\b";
     "\003"; "\004"; "\005"; "\003*\004?\005x"; "line\n\t\r\127"; "π"; "🦉"];
+  List.iter check ["\\x"; "\\x00"; "\\xFF"; "\\xfg"; "\\777"; "\\0123";
+    "\\q"; "\\"; "\\n\\t\\r\\a\\b\\e\\E\\f\\v\\\\\\'\\\""; "a=:"; "a+=x:"; "1a=:"];
   check (String.init 256 Char.chr);
   for a = 0 to 255 do
     check (String.make 1 (Char.chr a));
@@ -30,7 +34,19 @@ let () =
   (* Exercise linear, stack-safe conversion of large words. *)
   List.iter check [String.make (1024 * 1024) 'a';
                   String.init 65536 (fun i -> Char.chr (i mod 256))];
-  Printf.printf "PASS: %d byte strings match OCaml for seven word policies, including all one/two-byte inputs and large words.\n" !checked;
+  Printf.printf "PASS: %d byte strings match OCaml for nine word policies, including all one/two-byte inputs and large words.\n" !checked;
+  let tildes = ref 0 in
+  let check_tilde src index =
+    List.iter (fun assignment ->
+      let actual = Shell.tilde_prefix src index ~assignment in
+      if actual <> R.tilde_prefix src index ~assignment then
+        failwith ("tilde differs for " ^ String.escaped src);
+      Option.iter (fun (_, ending) -> assert (index + 1 <= ending && ending <= String.length src)) actual;
+      incr tildes) [false; true]
+  in
+  List.iter (fun raw -> check_tilde ("~" ^ raw) 0; check_tilde ("prefix~" ^ raw) 6)
+    [""; "user/path"; "+"; "++"; "-"; ":/"; "a:b"; "a+b/"; "a-b/"; "a.b/";
+     "a b"; "0/"; "π"; "🦉"; String.make 65536 'a'];
   let scans = ref 0 in
   let check_scan raw =
     let parens = "prefix (" ^ raw ^ ") suffix" in
@@ -40,6 +56,7 @@ let () =
     let b = Shell.close_brace braces 2 in
     assert (b = R.close_brace braces 2);
     Option.iter (fun index -> assert (index < String.length braces)) b;
+    check_tilde ("~" ^ raw) 0;
     scans := !scans + 2
   in
   List.iter check_scan [""; "(nested)"; "\"a)\""; "'a)'"; "\\)"; "${one:-${two}}";
@@ -52,4 +69,8 @@ let () =
   assert (try ignore (Shell.close_brace "${}" (-1)); false with Invalid_argument _ -> true);
   assert (Shell.close_paren "(" max_int = 1);
   assert (Shell.close_brace "${}" max_int = None);
+  List.iter (fun index ->
+    assert (try ignore (Shell.tilde_prefix "~" index ~assignment:false); false with Invalid_argument _ -> true))
+    [-1; 1; max_int];
+  Printf.printf "PASS: %d tilde scans match OCaml with bounded results and checked native indices.\n" !tildes;
   Printf.printf "PASS: %d substitution scans match OCaml; returned indices are bounded and negative native indices rejected.\n" !scans

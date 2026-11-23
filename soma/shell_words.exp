@@ -55,3 +55,21 @@ Proof.
   intros A B f xs. unfold map_tail, reverse. rewrite map_acc_spec, app_nil_r, <- rev_alt.
   apply rev_involutive.
 Qed.
+
+Theorem in_assignment_requires_assignment : forall text,
+  in_assignment text = true -> is_assign text = true.
+Proof.
+  intros text H. unfold in_assignment in H.
+  destruct (String.get (String.length text - 1) text); [|discriminate].
+  apply andb_true_iff in H. exact (proj2 H).
+Qed.
+Theorem ansi_empty : ansi_c "" = "".
+Proof. reflexivity. Qed.
+Theorem ansi_single_byte : forall c, ansi_c (singleton c) = singleton c.
+Proof.
+  intro c. unfold ansi_c, singleton. rewrite list_ascii_of_string_of_list_ascii.
+  cbn [List.length ansi_chars]. destruct (byte_is 92 c); reflexivity.
+Qed.
+Theorem zero_digit_budget_unchanged : forall base parser chars value,
+  read_digits 0 base parser chars value = (value, chars).
+Proof. reflexivity. Qed.

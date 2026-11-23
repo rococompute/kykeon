@@ -17,6 +17,15 @@ test "$answer" = nested
 quote=$(printf '%q' "$value")
 eval "roundtrip=$quote"
 test "$roundtrip" = "$value"
+value=$(printf 'line\n\ttab\047quote\\slash')
+quote=$(printf '%q' "$value")
+eval "roundtrip=$quote"
+test "$roundtrip" = "$value"
+test $'\x41\101' = AA
+HOME=/tmp
+test ~ = /tmp
+value=~:/bin
+test "$value" = /tmp:/bin
 emit() {
   for item in one two; do
     case "$item" in

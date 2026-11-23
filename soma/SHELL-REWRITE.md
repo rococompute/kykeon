@@ -11,8 +11,8 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
 - `shell_parser.soma`: token/command syntax and command-list/pipeline/control
   parsing; seven local stream/fuel properties.
 - `shell_words.soma`: variable/assignment recognition, display/pattern markers
-  and quoting; nine local properties.
-- `shell_scan.soma`: nested substitution delimiter scans; four bounds properties.
+  quoting, ANSI-C decoding and assignment-value context; thirteen local properties.
+- `shell_scan.soma`: nested substitution and tilde-prefix scans; six local bounds/progress properties.
 - `shell_glob.soma`: complete glob policy and prefix/suffix removal; five local
   properties.
 
@@ -23,7 +23,7 @@ existing shell cases plus differential parser, word, scanner and glob suites.
 
 ## Remaining OCaml slices
 
-1. Lexer orchestration and word encoding: ANSI-C escapes, dollar/tilde scanning,
+1. Lexer orchestration and word encoding: dollar scanning,
    marker generation, heredoc collection and token emission.
 2. Arithmetic parsing/evaluation, including ordered assignment effects and
    signed-machine-integer behavior.

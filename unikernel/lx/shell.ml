@@ -312,31 +312,7 @@ let close_brace src i =
   if i >= String.length src then None else Scan.close_brace src i
 
 (* $'...': ANSI-C quoting *)
-let ansi_c s =
-  let b = Buffer.create (String.length s) and n = String.length s in
-  let rec go i =
-    if i < n then
-      if s.[i] = '\\' && i + 1 < n then begin
-        let hex c = match c with '0' .. '9' -> Char.code c - 48 | 'a' .. 'f' -> Char.code c - 87 | 'A' .. 'F' -> Char.code c - 55 | _ -> -1 in
-        match s.[i + 1] with
-        | 'n' -> Buffer.add_char b '\n'; go (i + 2) | 't' -> Buffer.add_char b '\t'; go (i + 2) | 'r' -> Buffer.add_char b '\r'; go (i + 2)
-        | 'a' -> Buffer.add_char b '\007'; go (i + 2) | 'b' -> Buffer.add_char b '\b'; go (i + 2) | 'e' | 'E' -> Buffer.add_char b '\027'; go (i + 2)
-        | 'f' -> Buffer.add_char b '\012'; go (i + 2) | 'v' -> Buffer.add_char b '\011'; go (i + 2)
-        | '\\' -> Buffer.add_char b '\\'; go (i + 2) | '\'' -> Buffer.add_char b '\''; go (i + 2) | '"' -> Buffer.add_char b '"'; go (i + 2)
-        | 'x' ->
-            let j = ref (i + 2) and v = ref 0 in
-            while !j < n && !j < i + 4 && hex s.[!j] >= 0 do v := (!v * 16) + hex s.[!j]; incr j done;
-            Buffer.add_char b (Char.chr (!v land 255)); go !j
-        | '0' .. '7' ->
-            let j = ref (i + 1) and v = ref 0 in
-            while !j < n && !j < i + 4 && s.[!j] >= '0' && s.[!j] <= '7' do v := (!v * 8) + Char.code s.[!j] - 48; incr j done;
-            Buffer.add_char b (Char.chr (!v land 255)); go !j
-        | c -> Buffer.add_char b '\\'; Buffer.add_char b c; go (i + 2)
-      end
-      else (Buffer.add_char b s.[i]; go (i + 1))
-  in
-  go 0;
-  Buffer.contents b
+let ansi_c = Words.ansi_c
 
 (* a $... expansion at src.[i]: [mark] adds a marker (or [add] the plain
    text); returns the index after it *)
@@ -372,18 +348,11 @@ let scan_dollar src i ~quoted ~mark ~add =
    and where it ends, when it ends at a '/', the end of the word, or (in an
    assignment's value) a ':' *)
 let tilde_prefix src i ~assignment =
-  let n = String.length src in
-  let j = ref (i + 1) in
-  while !j < n && (match src.[!j] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' | '.' | '-' | '+' -> true | _ -> false) do incr j done;
-  let user = String.sub src (i + 1) (!j - i - 1) in
-  let ends = !j >= n || (match src.[!j] with '/' | ' ' | '\t' | '\n' | ';' | '|' | '&' | ')' | '<' | '>' -> true | ':' -> assignment | _ -> false) in
-  if ends && (user = "" || user = "+" || user = "-" || not (String.contains user '+')) then Some (user, !j) else None
+  if i < 0 || i >= String.length src then invalid_arg "shell tilde index";
+  Scan.tilde_prefix assignment src i
 
 (* the word so far is NAME= or NAME=...: (tilde-prefixes follow its = and :) *)
-let in_assignment so_far =
-  let l = String.length so_far in
-  l > 0 && (so_far.[l - 1] = '=' || so_far.[l - 1] = ':')
-  && (match String.index_opt so_far '=' with Some e -> is_name (String.sub so_far 0 e) || (e > 0 && so_far.[e - 1] = '+' && is_name (String.sub so_far 0 (e - 1))) | None -> false)
+let in_assignment = Words.in_assignment
 
 (* text as one word, encoded like the lexer encodes words: for the
    operands of ${v:-word}, ${v#pattern} ... *)

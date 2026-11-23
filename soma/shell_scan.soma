@@ -2,6 +2,9 @@
     through the shell adapter, which checks their nonnegative input domain. *)
 Import shell_words.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
 Definition byte_at src pos := match String.get pos src with Some c => nat_of_ascii c | None => 0 end.
 Fixpoint find_byte fuel src pos code :=
   match fuel with 0 => None | S fuel =>
@@ -39,4 +42,20 @@ Fixpoint brace_end fuel src pos depth :=
       else brace_end fuel src (S pos) depth
     else None end.
 Definition close_brace src start := brace_end (S (String.length src)) src (start + 2) 0.
-Definition main := (close_paren, close_brace).
+Fixpoint scan_while fuel (src : string) (pos : nat) (pred : ascii -> bool) :=
+  match fuel with 0 => pos | S fuel =>
+    if pos <? String.length src then match String.get pos src with
+      Some c => if pred c then scan_while fuel src (S pos) pred else pos
+    | None => pos end else pos end.
+Definition tilde_character c := name_character c || byte_is 46 c || byte_is 45 c || byte_is 43 c.
+Definition tilde_accepted (assignment : bool) src ending user :=
+  let ends := match String.get ending src with None => true | Some c =>
+    existsb (fun code => byte_is code c) [47; 32; 9; 10; 59; 124; 38; 41; 60; 62] ||
+      (byte_is 58 c && assignment) end in
+  ends && (String.eqb user "" || String.eqb user "+" || String.eqb user "-" ||
+    negb (existsb (byte_is 43) (list_ascii_of_string user))).
+Definition tilde_prefix assignment src start :=
+  let ending := scan_while (S (String.length src)) src (S start) tilde_character in
+  let user := String.substring (S start) (ending - S start) src in
+  if tilde_accepted assignment src ending user then Some (user, ending) else None.
+Definition main := (close_paren, close_brace, tilde_prefix).

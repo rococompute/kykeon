@@ -37,10 +37,12 @@ MODULES = {
         "empty_assignment_rejected", "display_character_stable", "display_empty",
         "empty_shell_quote", "empty_backslash_quote",
         "map_tail_equivalent",
+        "in_assignment_requires_assignment", "ansi_empty", "ansi_single_byte", "zero_digit_budget_unchanged",
     }, set()),
     "shell_scan": ("shell_scan", {
         "quote_end_in_bounds", "close_paren_in_bounds", "close_brace_in_bounds",
         "find_byte_in_bounds",
+        "scan_while_monotone", "tilde_prefix_bounds",
     }, set()),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
