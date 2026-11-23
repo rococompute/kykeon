@@ -3,6 +3,8 @@ module P=Shell_ls
 module A=Shell_ls_adapter
 module O=Ocaml_shell_ls_reference
 exception Primitive_fault of int
+exception Driver_failure of string
+let reject_driver = function Driver_failure _ as error -> raise error | _ -> ()
 let context=Lwt.new_key()
 let checked=ref 0
 let perms=Shell.perm_bits
@@ -69,15 +71,29 @@ let run_world engine args ~fixture ~fault ~phase ~mutation=
  let immediate=ref""in
  let result=try
   let promise=Lwt.with_value context(Some"initial")(fun()->engine runtime~resolve~is_vfs_error args)in
-  immediate:=(match Lwt.state promise with Lwt.Sleep->"sleep"|Lwt.Return n->"return:"^string_of_int n|Lwt.Fail e->"fail:"^Printexc.to_string e);
-  let limit=ref 0 in while Lwt.is_sleeping promise &&not(Queue.is_empty pending)do incr limit;if !limit>1000 then failwith"pending loop";Lwt.with_value context(Some"resume")(Queue.take pending)done;
-  (match Lwt.state promise with Lwt.Return n->`Return n|Lwt.Fail e->`Fail(Printexc.to_string e)|Lwt.Sleep->`Sleep)
- with error->immediate:="throw";`Throw(Printexc.to_string error)in
+  immediate:=(match Lwt.state promise with Lwt.Sleep->"sleep"|Lwt.Return n->"return:"^string_of_int n|Lwt.Fail e->reject_driver e;"fail:"^Printexc.to_string e);
+  let limit=ref 0 in while Lwt.is_sleeping promise &&not(Queue.is_empty pending)do incr limit;if !limit>1000 then raise(Driver_failure "pending loop");Lwt.with_value context(Some"resume")(Queue.take pending)done;
+  (match Lwt.state promise with Lwt.Return n->`Return n|Lwt.Fail e->reject_driver e;`Fail(Printexc.to_string e)|Lwt.Sleep->`Sleep)
+ with Driver_failure _ as error->raise error
+ | error->immediate:="throw";`Throw(Printexc.to_string error)in
  let shape node=node.Vfs.ino,node.mode,node.nlink,timestamp node,(match node.kind with Vfs.Dir table->`Dir(List.sort compare(List.of_seq(Hashtbl.to_seq table)|>List.map(fun(k,v)->k,v.Vfs.ino)))|Vfs.File{data=Vfs.Disk{off;size}}->`Disk(off,size)|Vfs.File{data=Vfs.Mem{b;size}}->`Memory(Bytes.to_string b,size)|Vfs.Symlink s->`Link s|Vfs.Chr s->`Chr s|Vfs.Builtin s->`Builtin s)in
  let seen=Hashtbl.create 32 and reachable=ref[]in
  let rec discover node=if not(Hashtbl.mem seen node.Vfs.ino)then(Hashtbl.add seen node.ino();reachable:=node::!reachable;match node.kind with Vfs.Dir table->List.iter(fun(_,child)->discover child)(List.sort(fun(a,_)(b,_)->compare a b)(List.of_seq(Hashtbl.to_seq table)))|_->())in
  List.iter discover(Vfs.root::nodes);
  result,!immediate,Buffer.contents output,Buffer.contents errors,List.rev !events,List.map shape(List.rev !reachable)
+(* A broken driver is never a native exception outcome, even when Lwt turns
+   a callback throw into a rejected promise. *)
+let ()=
+ let expect label engine=
+  let escaped=try ignore(run_world engine [] ~fixture:0 ~fault:None ~phase:1 ~mutation:0);false
+   with Driver_failure _->true in
+  if not escaped then failwith("ls observer swallowed driver failure: "^label)in
+ expect "synchronous" (fun _ ~resolve:_ ~is_vfs_error:_ _->raise(Driver_failure "synchronous"));
+ expect "rejected" (fun _ ~resolve:_ ~is_vfs_error:_ _->Lwt.fail(Driver_failure "rejected"));
+ expect "queued callback" (fun runtime ~resolve:_ ~is_vfs_error:_ _->runtime.A.stdout "probe" >>=fun()->raise(Driver_failure "callback"));
+ expect "pending-loop limit" (fun runtime ~resolve:_ ~is_vfs_error:_ _->
+  let rec repeat count=if count=0 then Lwt.return 0 else runtime.A.stdout "probe" >>=fun()->repeat(count-1)in repeat 1002);
+ Printf.printf"PASS: ls observer propagates synchronous/rejected/queued/loop driver failures outside native outcomes\n%!"
 let check ?(fixture=0)?fault?(phase=0)?(mutation=0)args=
  incr checked;let old=run_world O.run args~fixture~fault~phase~mutation and fresh=run_world A.run args~fixture~fault~phase~mutation in
  if old<>fresh then failwith(Printf.sprintf"ls mismatch #%d args=%s fixture=%d phase=%d mutation=%d fault=%s\nold=%s\nnew=%s"!checked(String.concat","args)fixture phase mutation(match fault with None->"none"|Some n->string_of_int n)(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])))
