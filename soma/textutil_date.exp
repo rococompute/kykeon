@@ -41,3 +41,19 @@ Proof.
   destruct a,b,c,d,e,f,g,h; vm_compute in H;
     try discriminate; reflexivity.
 Qed.
+
+Theorem calendar_missing_time_borrows_epoch:forall T(epoch:T),calendar_time epoch None=epoch. Proof. reflexivity. Qed.
+Theorem calendar_present_time_borrows_handle:forall T(epoch time:T),calendar_time epoch(Some time)=time. Proof. reflexivity. Qed.
+Theorem weekday_sunday_is_zero:sunday_code weekdays=0%uint63. Proof. reflexivity. Qed.
+Theorem weekday_monday_is_one:monday_code weekdays=1%uint63. Proof. reflexivity. Qed.
+Theorem weekday_tuesday_is_two:tuesday_code weekdays=2%uint63. Proof. reflexivity. Qed.
+Theorem weekday_wednesday_is_three:wednesday_code weekdays=3%uint63. Proof. reflexivity. Qed.
+Theorem weekday_thursday_is_four:thursday_code weekdays=4%uint63. Proof. reflexivity. Qed.
+Theorem weekday_friday_is_five:friday_code weekdays=5%uint63. Proof. reflexivity. Qed.
+Theorem weekday_saturday_is_six:saturday_code weekdays=6%uint63. Proof. reflexivity. Qed.
+Theorem weekday_schema_preserves_order:weekdays=Weekday_codes 0%uint63 1%uint63 2%uint63 3%uint63 4%uint63 5%uint63 6%uint63. Proof. reflexivity. Qed.
+Theorem missing_january_first_is_one:forall T index(time:T),calendar_yearday index time None=one. Proof. reflexivity. Qed.
+Theorem present_january_first_adds_wrapping_one:forall T index(time first:T),calendar_yearday index time(Some first)=add(index time first)one. Proof. reflexivity. Qed.
+Theorem absolute_seconds_selects_only_seconds:forall T R(seconds minutes day:T->R),absolute_select seconds minutes day Absolute_seconds=seconds. Proof. reflexivity. Qed.
+Theorem absolute_minutes_selects_only_minutes:forall T R(seconds minutes day:T->R),absolute_select seconds minutes day Absolute_minutes=minutes. Proof. reflexivity. Qed.
+Theorem absolute_day_selects_only_day:forall T R(seconds minutes day:T->R),absolute_select seconds minutes day Absolute_day=day. Proof. reflexivity. Qed.

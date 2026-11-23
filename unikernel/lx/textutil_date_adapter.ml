@@ -3,17 +3,20 @@
 module P=Textutil_date
 let days=[|"Sunday";"Monday";"Tuesday";"Wednesday";"Thursday";"Friday";"Saturday"|]
 let months_long=[|"January";"February";"March";"April";"May";"June";"July";"August";"September";"October";"November";"December"|]
+let day_index p jan1=int_of_float(Ptime.Span.to_float_s(Ptime.diff p jan1)/.86400.)
 let calendar t =
-  let p=match Ptime.of_float_s t with Some p->p|None->Ptime.epoch in
+  let p=P.calendar_time Ptime.epoch(Ptime.of_float_s t)in
   let (y,mo,d),((h,mi,s),_)=Ptime.to_date_time p in
-  let wd=match Ptime.weekday p with `Sun->0|`Mon->1|`Tue->2|`Wed->3|`Thu->4|`Fri->5|`Sat->6 in
-  let yday=match Ptime.of_date(y,1,1)with Some jan1->int_of_float(Ptime.Span.to_float_s(Ptime.diff p jan1)/.86400.)+1|None->1 in
+  let wd=match Ptime.weekday p with
+    |`Sun->P.weekdays.P.sunday_code|`Mon->P.weekdays.P.monday_code|`Tue->P.weekdays.P.tuesday_code
+    |`Wed->P.weekdays.P.wednesday_code|`Thu->P.weekdays.P.thursday_code|`Fri->P.weekdays.P.friday_code|`Sat->P.weekdays.P.saturday_code in
+  let yday=P.calendar_yearday day_index p(Ptime.of_date(y,1,1))in
   {P.year=y;month=mo;day=d;hour=h;minute=mi;second=s;weekday=wd;yearday=yday}
+let scan_seconds text=Scanf.sscanf text "%d-%d-%d %d:%d:%d"(fun y mo d h mi sec->Option.map Ptime.to_float_s(Ptime.of_date_time((y,mo,d),((h,mi,sec),0))))
+let scan_minutes text=Scanf.sscanf text "%d-%d-%d %d:%d"(fun y mo d h mi->Option.map Ptime.to_float_s(Ptime.of_date_time((y,mo,d),((h,mi,0),0))))
+let scan_day text=Scanf.sscanf text "%d-%d-%d%!"(fun y mo d->Option.map Ptime.to_float_s(Ptime.of_date_time((y,mo,d),((0,0,0),0))))
 let absolute shape text =
-  try Some(match shape with
-    |P.Absolute_seconds->Scanf.sscanf text "%d-%d-%d %d:%d:%d"(fun y mo d h mi sec->Option.map Ptime.to_float_s(Ptime.of_date_time((y,mo,d),((h,mi,sec),0))))
-    |P.Absolute_minutes->Scanf.sscanf text "%d-%d-%d %d:%d"(fun y mo d h mi->Option.map Ptime.to_float_s(Ptime.of_date_time((y,mo,d),((h,mi,0),0))))
-    |P.Absolute_day->Scanf.sscanf text "%d-%d-%d%!"(fun y mo d->Option.map Ptime.to_float_s(Ptime.of_date_time((y,mo,d),((0,0,0),0)))))
+  try Some(P.absolute_select scan_seconds scan_minutes scan_day shape text)
   with _->None
 let native : float P.date_intrinsics = {
   P.civil=calendar;
