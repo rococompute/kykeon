@@ -1,0 +1,20 @@
+Theorem empty_operand_never_reads_first:forall native,operand native ""=false.
+Proof. reflexivity. Qed.
+Theorem file_resolves_before_inspection:forall N path,@file_start N path=Resolve path(fun found=>match found with Some node=>View node(viewed node path)|None=>Write(path++": cannot open `"++path++"' (No such file or directory)"++newline)end).
+Proof. reflexivity. Qed.
+Theorem directory_skips_content_read:forall N(node:N)path,viewed node path Directory=Write(message path "directory").
+Proof. reflexivity. Qed.
+Theorem builtin_skips_content_read:forall N(node:N)path,viewed node path Builtin=Write(message path "ELF 64-bit LSB executable, ARM aarch64 (kykeon builtin)").
+Proof. reflexivity. Qed.
+Theorem character_skips_content_read:forall N(node:N)path,viewed node path Character=Write(message path "character special").
+Proof. reflexivity. Qed.
+Theorem generic_binds_native_content_read:forall N(node:N)path,viewed node path Generic=Read node path.
+Proof. reflexivity. Qed.
+Theorem empty_content_skips_shebang_and_binary:forall native,other_kind native ""="empty".
+Proof. reflexivity. Qed.
+Theorem final_mapping_returns_zero:final_status tt=0%uint63.
+Proof. reflexivity. Qed.
+Theorem binary_control_nul:forall native char,code native char=0%uint63->binary native char=true.
+Proof. intros. unfold binary. now rewrite H. Qed.
+Theorem binary_space_is_text:forall native char,code native char=32%uint63->binary native char=false.
+Proof. intros. unfold binary. now rewrite H. Qed.

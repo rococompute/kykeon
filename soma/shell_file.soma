@@ -1,0 +1,42 @@
+(** file operand selection, classification and per-file control. String/list
+    primitives keep original byte cursors, copying and exception order. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition newline:=String(ascii_of_nat 10)"".
+Definition lf:=ascii_of_nat 10. Definition space:=ascii_of_nat 32. Definition dash:=ascii_of_nat 45.
+Definition magic:=String(ascii_of_nat 127)"ELF".
+Record strings:={length:string->PrimInt63.int;sub:string->PrimInt63.int->PrimInt63.int->string;
+ starts:string->string->bool;split:ascii->string->list string;head:list string->string;
+ drop:PrimInt63.int->string->string;trim:string->string;reverse:list string->list string;
+ basename:string->string;any_byte:(ascii->bool)->string->bool;code:ascii->PrimInt63.int;first:string->ascii}.
+Definition operand native text:=if String.eqb text ""then false else negb(Ascii.eqb(first native text)dash).
+Definition binary native char:=if PrimInt63.ltsb(code native char)9%uint63 then true
+ else if PrimInt63.ltsb 13%uint63(code native char)then PrimInt63.ltsb(code native char)32%uint63 else false.
+Definition other_kind native text:=if String.eqb text ""then "empty"else if starts native "#!" text then
+ let lines:=split native lf text in let line:=head native lines in
+ let line:=drop native 2%uint63 line in let line:=trim native line in
+ let words:=split native space line in let words:=reverse native words in let last:=head native words in
+ let interpreter:=basename native last in interpreter++" script, ASCII text executable"
+ else let size:=length native text in let size:=if PrimInt63.ltsb size 512%uint63 then size else 512%uint63 in
+ let prefix:=sub native text 0%uint63 size in if any_byte native(binary native)prefix then "data"else"ASCII text".
+Definition classify native text:=let size:=length native text in
+ if PrimInt63.lesb 4%uint63 size then let first:=sub native text 0%uint63 4%uint63 in
+ if String.eqb first magic then "ELF 64-bit LSB executable, ARM aarch64"else other_kind native text
+ else other_kind native text.
+Definition message path kind:=path++": "++kind++newline.
+Definition after_read native path text:=message path(classify native text).
+Inductive view:=Directory|Builtin|Character|Generic.
+Inductive action N:=Write(text:string)|Read(node:N)(path:string)
+|Resolve(path:string)(next:option N->action N)|View(node:N)(next:view->action N).
+Arguments Write {N} _. Arguments Read {N} _ _. Arguments Resolve {N} _ _. Arguments View {N} _ _.
+Definition viewed {N}(node:N)path kind:action N:=match kind with
+|Directory=>Write(message path "directory")
+|Builtin=>Write(message path "ELF 64-bit LSB executable, ARM aarch64 (kykeon builtin)")
+|Character=>Write(message path "character special")|Generic=>Read node path end.
+Definition file_start {N}path:action N:=Resolve path(fun found=>match found with
+|Some node=>View node(viewed node path)
+|None=>Write(path++": cannot open `"++path++"' (No such file or directory)"++newline)end).
+Definition final_status(_:unit):PrimInt63.int:=0%uint63.
+Definition main:=(operand,binary,classify,after_read,@file_start,@viewed,final_status).
