@@ -1,43 +1,39 @@
-Theorem empty_input_rejected : forall F (native : intrinsics F), step native (start "") = Bad 0.
-Proof. reflexivity. Qed.
-Theorem empty_quote : quote "" = bytes [34;34].
-Proof. reflexivity. Qed.
-Theorem empty_object : obj [] = "{}".
+Theorem end_of_input_rejected : forall F B (native : intrinsics F B) source pos stack,
+ step native (Parser (Cursor source pos pos) stack Value_phase) = Bad pos.
+Proof. intros. unfold step,syntax_step,peek. cbn [input parsing position limit]. now rewrite Nat.ltb_irrefl. Qed.
+Theorem empty_object : forall quote, obj quote [] = "{}".
 Proof. reflexivity. Qed.
 Theorem missing_member : forall F key, member key (@Obj F []) = Null.
 Proof. reflexivity. Qed.
 Theorem first_duplicate_selected : forall F key (value : json F) rest,
  lookup key ((key,value)::rest) = value.
 Proof. intros. simpl. now rewrite String.eqb_refl. Qed.
-Theorem incomplete_hex_does_not_advance : forall F (native : intrinsics F) pos,
- hex4 native (Cursor [] pos) = inr pos.
+Theorem incomplete_hex_does_not_advance : forall F B (native : intrinsics F B) cur,
+ Nat.leb (position cur + 4) (limit cur) = false -> hex4 native cur = inr (position cur).
+Proof. intros F B native cur H. unfold hex4. now rewrite H. Qed.
+Theorem invalid_hex_advances_four : forall F B (native : intrinsics F B) cur,
+ Nat.leb (position cur + 4) (limit cur) = true ->
+ native_hex native ("0x" ++ native_sub native (source cur) (position cur) 4) = None ->
+ hex4 native cur = inr (position cur+4).
+Proof. intros F B native cur H H0. unfold hex4. now rewrite H,H0. Qed.
+Theorem ordinary_string_byte_advances : forall F B (native : intrinsics F B) cur stack output keys c,
+ peek native cur = Some c -> byte_eq native 34 c = false -> byte_eq native 92 c = false ->
+ string_step native cur stack output keys =
+ More (Parser (advance cur 1) stack (String_phase (native_add native output c) keys)).
+Proof. intros F B native cur stack output keys c H H0 H1. unfold string_step. now rewrite H,H0,H1. Qed.
+Theorem number_byte_advances : forall F B (native : intrinsics F B) cur stack beginning c,
+ peek native cur = Some c -> number_character native c = true ->
+ number_step native cur stack beginning = More (Parser (advance cur 1) stack (Number_phase beginning)).
+Proof. intros F B native cur stack beginning c H H0. unfold number_step. now rewrite H,H0. Qed.
+Theorem advance_preserves_source : forall cur n, source (advance cur n) = source cur.
 Proof. reflexivity. Qed.
-Theorem invalid_hex_advances_four : forall F (native : intrinsics F) a b c d rest pos,
- native_hex native ("0x" ++ string_of_list_ascii [a;b;c;d]) = None ->
- hex4 native (Cursor (a::b::c::d::rest) pos) = inr (pos+4).
-Proof. intros F native a b c d rest pos H.
- change ((match native_hex native ("0x" ++ string_of_list_ascii [a;b;c;d]) with
- | Some value => inl (value,Cursor rest (pos+4)) | None => inr (pos+4) end) = inr (pos+4)).
- now rewrite H. Qed.
-Theorem dangling_escape_keeps_position : forall F (native : intrinsics F) stack output keys pos,
- @string_step F native (Cursor [ascii_of_nat 92] pos) stack output keys = Bad pos.
-Proof. reflexivity. Qed.
-Theorem ordinary_string_byte_advances : forall F (native : intrinsics F) c rest pos stack output keys,
- byte_is 34 c = false -> byte_is 92 c = false ->
- @string_step F native (Cursor (c::rest) pos) stack output keys =
- More (Parser (Cursor rest (S pos)) stack (String_phase (c::output) keys)).
-Proof. intros F native c rest pos stack output keys H H0. cbn [string_step remaining position]. now rewrite H,H0. Qed.
-Theorem skip_space_position_monotone : forall chars pos,
- pos <= position (skip_space chars pos).
-Proof. induction chars as [|c rest IH]; intro pos; simpl; [apply Nat.le_refl|].
- destruct (whitespace c); [eapply Nat.le_trans; [apply Nat.le_succ_diag_r|apply IH]|apply Nat.le_refl]. Qed.
-Theorem number_position_monotone : forall chars pos acc,
- pos <= position (snd (span_number chars pos acc)).
-Proof. induction chars as [|c rest IH]; intros pos acc.
- - apply Nat.le_refl.
- - change (pos <= position (snd (if shell_words.between 48 57 c || existsb (fun n => byte_is n c) [45;43;46;101;69]
-    then span_number rest (S pos) (c::acc) else (reverse acc,Cursor (c::rest) pos)))).
-   destruct (shell_words.between 48 57 c || existsb (fun n => byte_is n c) [45;43;46;101;69]);
-   [eapply Nat.le_trans; [apply Nat.le_succ_diag_r|apply IH]|apply Nat.le_refl]. Qed.
+Theorem advance_position_monotone : forall cur n, position cur <= position (advance cur n).
+Proof. intros. unfold advance. simpl. apply Nat.le_add_r. Qed.
 Theorem ascii_utf8_single_byte : forall c, PrimInt63.ltsb c 128%uint63 = true -> utf8_codes c = [c].
 Proof. intros c H. unfold utf8_codes. now rewrite H. Qed.
+Theorem quote_plain_byte_advances : forall F B (native : intrinsics F B) state c,
+ peek native (quote_input state) = Some c ->
+ (Nat.ltb (native_code native c) 32 || Nat.eqb (native_code native c) 34 || Nat.eqb (native_code native c) 92) = false ->
+ quote_step native state = Quote_more (Quote_state (advance (quote_input state) 1)
+  (native_add native (quote_output state) c)).
+Proof. intros F B native state c H H0. unfold quote_step. now rewrite H,H0. Qed.

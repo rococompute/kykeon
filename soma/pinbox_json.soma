@@ -1,6 +1,7 @@
-(** Inbox JSON byte syntax. Native int/float parsing, numeric formatting and
-    checked byte conversion are explicit intrinsics. Parsing is an unbounded
-    small-step machine, with reversed accumulators and explicit container frames. *)
+(** Inbox JSON byte syntax. Native numeric/byte conversions, string access and
+    opaque Buffer operations are explicit primitives. All syntax and escaping
+    decisions live here; the unbounded state machine retains the source bytes
+    directly and accumulates string bytes in one native Buffer. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
@@ -10,147 +11,180 @@ Inductive json (F : Type) := Null | Bool (value : bool) | Num (value : F)
  | Str (value : string) | Arr (values : list (json F)) | Obj (fields : list (string * json F)).
 Arguments Null {F}. Arguments Bool {F} _. Arguments Num {F} _.
 Arguments Str {F} _. Arguments Arr {F} _. Arguments Obj {F} _.
-Record intrinsics (F : Type) := {
+Record intrinsics (F B : Type) := {
  native_hex : string -> option PrimInt63.int;
  native_float : string -> option F;
  native_chr : PrimInt63.int -> ascii;
- native_format_float : F -> string
+ native_code : ascii -> nat;
+ native_format_float : F -> string;
+ native_length : string -> nat;
+ native_get : string -> nat -> ascii;
+ native_sub : string -> nat -> nat -> string;
+ native_buffer : nat -> B;
+ native_add : B -> ascii -> B;
+ native_append : B -> string -> B;
+ native_contents : B -> string
 }.
-Arguments native_hex {F} _ _. Arguments native_float {F} _ _.
-Arguments native_chr {F} _ _. Arguments native_format_float {F} _ _.
+Arguments native_hex {F B} _ _. Arguments native_float {F B} _ _.
+Arguments native_chr {F B} _ _. Arguments native_code {F B} _ _. Arguments native_format_float {F B} _ _.
+Arguments native_length {F B} _ _. Arguments native_get {F B} _ _ _.
+Arguments native_sub {F B} _ _ _ _. Arguments native_buffer {F B} _ _.
+Arguments native_add {F B} _ _ _. Arguments native_append {F B} _ _ _.
+Arguments native_contents {F B} _ _.
 Definition utf8_codes c :=
  let continuation shift := PrimInt63.lor 128%uint63 (PrimInt63.land (PrimInt63.lsr c shift) 63%uint63) in
  if PrimInt63.ltsb c 128%uint63 then [c]
  else if PrimInt63.ltsb c 2048%uint63 then [PrimInt63.lor 192%uint63 (PrimInt63.lsr c 6%uint63);continuation 0%uint63]
  else if PrimInt63.ltsb c 65536%uint63 then [PrimInt63.lor 224%uint63 (PrimInt63.lsr c 12%uint63);continuation 6%uint63;continuation 0%uint63]
  else [PrimInt63.lor 240%uint63 (PrimInt63.lsr c 18%uint63);continuation 12%uint63;continuation 6%uint63;continuation 0%uint63].
-Record cursor := Cursor { remaining : list ascii; position : nat }.
-Definition advance chars pos := Cursor chars pos.
-Definition consume cur := match remaining cur with [] => cur | _::rest => Cursor rest (S (position cur)) end.
-Definition whitespace c := byte_is 32 c || byte_is 10 c || byte_is 13 c || byte_is 9 c.
-Fixpoint skip_space chars pos := match chars with
-| [] => Cursor [] pos | c::rest => if whitespace c then skip_space rest (S pos) else Cursor chars pos end.
-Definition ws cur := skip_space (remaining cur) (position cur).
-Fixpoint span_number chars pos acc := match chars with
-| [] => (reverse acc,Cursor [] pos)
-| c::rest => if shell_words.between 48 57 c || existsb (fun n => byte_is n c) [45;43;46;101;69]
- then span_number rest (S pos) (c::acc) else (reverse acc,Cursor chars pos) end.
-Definition hex4 {F} (native : intrinsics F) cur := match remaining cur with
-| a::b::c::d::rest => let next := Cursor rest (position cur + 4) in
-  match native_hex native ("0x" ++ string_of_list_ascii [a;b;c;d]) with
+Record cursor := Cursor { source : string; position : nat; limit : nat }.
+Definition advance cur amount := Cursor (source cur) (position cur + amount) (limit cur).
+Definition peek {F B} (native : intrinsics F B) cur :=
+ if Nat.ltb (position cur) (limit cur) then Some (native_get native (source cur) (position cur)) else None.
+Definition byte_eq {F B} (native : intrinsics F B) n c := Nat.eqb (native_code native c) n.
+Definition whitespace {F B} (native : intrinsics F B) c := byte_eq native 32 c || byte_eq native 10 c || byte_eq native 13 c || byte_eq native 9 c.
+Definition number_character {F B} (native : intrinsics F B) c :=
+ let code := native_code native c in (Nat.leb 48 code && Nat.leb code 57) || existsb (Nat.eqb code) [45;43;46;101;69].
+Definition hex4 {F B} (native : intrinsics F B) cur :=
+ if Nat.leb (position cur + 4) (limit cur) then
+  let next := advance cur 4 in
+  match native_hex native ("0x" ++ native_sub native (source cur) (position cur) 4) with
   | Some value => inl (value,next) | None => inr (position next) end
-| _ => inr (position cur) end.
-Definition unicode_escape {F} (native : intrinsics F) cur :=
+ else inr (position cur).
+Definition unicode_escape {F B} (native : intrinsics F B) cur :=
  match hex4 native cur with
  | inr pos => inr pos
  | inl (c,next) =>
-   if PrimInt63.lesb 55296%uint63 c && PrimInt63.ltsb c 56320%uint63 then
-    match remaining next with
-    | slash::u::a::b::d::e::rest => if byte_is 92 slash && byte_is 117 u then
-      match hex4 native (Cursor (a::b::d::e::rest) (position next + 2)) with
+   if PrimInt63.lesb 55296%uint63 c && PrimInt63.ltsb c 56320%uint63 && Nat.leb (position next + 6) (limit next) then
+    if byte_eq native 92 (native_get native (source next) (position next)) && byte_eq native 117 (native_get native (source next) (position next + 1)) then
+      match hex4 native (advance next 2) with
       | inr pos => inr pos
       | inl (lo,after) => inl (PrimInt63.add 65536%uint63
         (PrimInt63.add (PrimInt63.lsl (PrimInt63.sub c 55296%uint63) 10%uint63)
           (PrimInt63.sub lo 56320%uint63)),after) end
-      else inl (c,next)
-    | _ => inl (c,next) end
+    else inl (c,next)
    else inl (c,next) end.
 Inductive frame F := Array_frame (values : list (json F)) | Object_frame (key : string) (fields : list (string * json F)).
 Arguments Array_frame {F} _. Arguments Object_frame {F} _ _.
-Inductive phase F := Value_phase | Key_phase (fields : list (string * json F))
- | String_phase (output : list ascii) (key_fields : option (list (string * json F)))
- | Complete_phase (value : json F).
-Arguments Value_phase {F}. Arguments Key_phase {F} _.
-Arguments String_phase {F} _ _. Arguments Complete_phase {F} _.
-Record parser F := Parser { input : cursor; context : list (frame F); parsing : phase F }.
-Arguments Parser {F} _ _ _. Arguments input {F} _. Arguments context {F} _. Arguments parsing {F} _.
-Inductive action F := More (state : parser F) | Done (value : json F) | Bad (position : nat).
-Arguments More {F} _. Arguments Done {F} _. Arguments Bad {F} _.
-Definition start {F} text : parser F := Parser (Cursor (list_ascii_of_string text) 0) [] Value_phase.
-Fixpoint prefix_chars wanted chars := match wanted,chars with
- | [],_ => true | c::rest,d::tail => Ascii.eqb c d && prefix_chars rest tail | _,_ => false end.
-Definition literal {F} word (value : json F) cur stack :=
- if prefix_chars (list_ascii_of_string word) (remaining cur)
- then More (Parser (Cursor (skipn (String.length word) (remaining cur)) (position cur + String.length word)) stack (Complete_phase value))
+Inductive phase F B := Value_phase | Array_start_phase | Object_start_phase
+ | Key_phase (fields : list (string * json F))
+ | Colon_phase (key : string) (fields : list (string * json F))
+ | String_phase (output : B) (key_fields : option (list (string * json F)))
+ | Number_phase (beginning : nat) | Complete_phase (value : json F).
+Arguments Value_phase {F B}. Arguments Array_start_phase {F B}. Arguments Object_start_phase {F B}.
+Arguments Key_phase {F B} _. Arguments Colon_phase {F B} _ _.
+Arguments String_phase {F B} _ _. Arguments Number_phase {F B} _. Arguments Complete_phase {F B} _.
+Record parser F B := Parser { input : cursor; context : list (frame F); parsing : phase F B }.
+Arguments Parser {F B} _ _ _. Arguments input {F B} _. Arguments context {F B} _. Arguments parsing {F B} _.
+Inductive action F B := More (state : parser F B) | Done (value : json F) | Bad (position : nat).
+Arguments More {F B} _. Arguments Done {F B} _. Arguments Bad {F B} _.
+Definition start {F B} (native : intrinsics F B) text : parser F B := Parser (Cursor text 0 (native_length native text)) [] Value_phase.
+Definition literal {F B} (native : intrinsics F B) word (value : json F) cur stack : action F B :=
+ let length := String.length word in
+ if Nat.leb (position cur + length) (limit cur) then
+  if String.eqb (native_sub native (source cur) (position cur) length) word
+  then More (Parser (advance cur length) stack (Complete_phase value)) else Bad (position cur)
  else Bad (position cur).
-Definition string_step {F} (native : intrinsics F) (cur : cursor) (stack : list (frame F)) (output : list ascii) (keys : option (list (string * json F))) : action F :=
- match remaining cur with
- | [] => Bad (position cur)
- | c::rest => if byte_is 34 c then
-    let next := Cursor rest (S (position cur)) in
-    let text := string_of_list_ascii (reverse output) in
-    match keys with
-    | None => More (Parser next stack (Complete_phase (Str text)))
-    | Some fields => let next := ws next in match remaining next with
-      | colon::tail => if byte_is 58 colon then More (Parser (Cursor tail (S (position next))) (Object_frame text fields::stack) Value_phase)
-        else Bad (position next)
-      | [] => Bad (position next) end end
-   else if byte_is 92 c then match rest with
-    | [] => Bad (position cur)
-    | escaped::tail => let next := Cursor tail (position cur + 2) in
-      if byte_is 117 escaped then match unicode_escape native next with
-       | inr pos => Bad pos
-       | inl (code,after) => More (Parser after stack (String_phase
-         (fold_left (fun acc n => native_chr native n::acc) (utf8_codes code) output) keys)) end
-      else let escaped := if byte_is 110 escaped then ascii_of_nat 10 else if byte_is 116 escaped then ascii_of_nat 9
-        else if byte_is 114 escaped then ascii_of_nat 13 else if byte_is 98 escaped then ascii_of_nat 8
-        else if byte_is 102 escaped then ascii_of_nat 12 else escaped in
-       More (Parser next stack (String_phase (escaped::output) keys)) end
-   else More (Parser (Cursor rest (S (position cur))) stack (String_phase (c::output) keys)) end.
-Definition step {F} (native : intrinsics F) (state : parser F) : action F :=
- let stack := context state in
+Definition string_step {F B} (native : intrinsics F B) cur (stack : list (frame F)) (output : B) keys : action F B :=
+ match peek native cur with
+ | None => Bad (position cur)
+ | Some c => if byte_eq native 34 c then
+    let text := native_contents native output in
+    More (Parser (advance cur 1) stack (match keys with
+      | None => Complete_phase (Str text) | Some fields => Colon_phase text fields end))
+   else if byte_eq native 92 c then
+    if Nat.ltb (position cur + 1) (limit cur) then
+     let escaped := native_get native (source cur) (position cur + 1) in
+     let next := advance cur 2 in
+     if byte_eq native 117 escaped then match unicode_escape native next with
+      | inr pos => Bad pos
+      | inl (code,after) => let output := fold_left (fun acc n => native_add native acc (native_chr native n)) (utf8_codes code) output in
+        More (Parser after stack (String_phase output keys)) end
+     else let escaped := if byte_eq native 110 escaped then ascii_of_nat 10 else if byte_eq native 116 escaped then ascii_of_nat 9
+       else if byte_eq native 114 escaped then ascii_of_nat 13 else if byte_eq native 98 escaped then ascii_of_nat 8
+       else if byte_eq native 102 escaped then ascii_of_nat 12 else escaped in
+      More (Parser next stack (String_phase (native_add native output escaped) keys))
+    else Bad (position cur)
+   else More (Parser (advance cur 1) stack (String_phase (native_add native output c) keys)) end.
+Definition number_step {F B} (native : intrinsics F B) cur stack beginning : action F B :=
+ let finish := fun _ => match native_float native (native_sub native (source cur) beginning (position cur - beginning)) with
+  | Some number => More (Parser cur stack (Complete_phase (Num number))) | None => Bad (position cur) end in
+ match peek native cur with
+ | Some c => if number_character native c then More (Parser (advance cur 1) stack (Number_phase beginning)) else finish tt
+ | None => finish tt end.
+Definition syntax_step {F B} (native : intrinsics F B) (state : parser F B) : action F B :=
+ let cur := input state in let stack := context state in let next := advance cur 1 in
  match parsing state with
- | String_phase output keys => string_step native (input state) stack output keys
- | Key_phase fields => let cur := ws (input state) in match remaining cur with
-   | c::rest => if byte_is 34 c then More (Parser (Cursor rest (S (position cur))) stack (String_phase [] (Some fields))) else Bad (position cur)
-   | [] => Bad (position cur) end
- | Complete_phase value => let cur := ws (input state) in match stack with
-   | [] => match remaining cur with [] => Done value | _ => Bad (position cur) end
-   | Array_frame values::stack => match remaining cur with
-     | c::rest => let next := Cursor rest (S (position cur)) in
-       if byte_is 44 c then More (Parser next (Array_frame (value::values)::stack) Value_phase)
-       else if byte_is 93 c then More (Parser next stack (Complete_phase (Arr (reverse (value::values)))))
+ | String_phase output keys => string_step native cur stack output keys
+ | Number_phase beginning => number_step native cur stack beginning
+ | Key_phase fields => match peek native cur with
+   | Some c => if byte_eq native 34 c then More (Parser next stack (String_phase (native_buffer native 64) (Some fields))) else Bad (position cur)
+   | None => Bad (position cur) end
+ | Colon_phase key fields => match peek native cur with
+   | Some c => if byte_eq native 58 c then More (Parser next (Object_frame key fields::stack) Value_phase) else Bad (position cur)
+   | None => Bad (position cur) end
+ | Array_start_phase => match peek native cur with
+   | Some c => if byte_eq native 93 c then More (Parser next stack (Complete_phase (Arr [])))
+     else More (Parser cur (Array_frame []::stack) Value_phase)
+   | None => Bad (position cur) end
+ | Object_start_phase => match peek native cur with
+   | Some c => if byte_eq native 125 c then More (Parser next stack (Complete_phase (Obj [])))
+     else More (Parser cur stack (Key_phase []))
+   | None => Bad (position cur) end
+ | Complete_phase value => match stack with
+   | [] => match peek native cur with None => Done value | _ => Bad (position cur) end
+   | Array_frame values::stack => match peek native cur with
+     | Some c => if byte_eq native 44 c then More (Parser next (Array_frame (value::values)::stack) Value_phase)
+       else if byte_eq native 93 c then More (Parser next stack (Complete_phase (Arr (reverse (value::values)))))
        else Bad (position cur)
-     | [] => Bad (position cur) end
-   | Object_frame key fields::stack => match remaining cur with
-     | c::rest => let next := Cursor rest (S (position cur)) in
-       if byte_is 44 c then More (Parser next stack (Key_phase ((key,value)::fields)))
-       else if byte_is 125 c then More (Parser next stack (Complete_phase (Obj (reverse ((key,value)::fields)))))
+     | None => Bad (position cur) end
+   | Object_frame key fields::stack => match peek native cur with
+     | Some c => if byte_eq native 44 c then More (Parser next stack (Key_phase ((key,value)::fields)))
+       else if byte_eq native 125 c then More (Parser next stack (Complete_phase (Obj (reverse ((key,value)::fields)))))
        else Bad (position cur)
-     | [] => Bad (position cur) end end
- | Value_phase => let cur := ws (input state) in match remaining cur with
-   | [] => Bad (position cur)
-   | c::rest => let next := Cursor rest (S (position cur)) in
-     if byte_is 123 c then let next := ws next in match remaining next with
-       | close::tail => if byte_is 125 close then More (Parser (Cursor tail (S (position next))) stack (Complete_phase (Obj [])))
-          else More (Parser next stack (Key_phase []))
-       | [] => More (Parser next stack (Key_phase [])) end
-     else if byte_is 91 c then let next := ws next in match remaining next with
-       | close::tail => if byte_is 93 close then More (Parser (Cursor tail (S (position next))) stack (Complete_phase (Arr [])))
-          else More (Parser next (Array_frame []::stack) Value_phase)
-       | [] => More (Parser next (Array_frame []::stack) Value_phase) end
-     else if byte_is 34 c then More (Parser next stack (String_phase [] None))
-     else if byte_is 116 c then literal "true" (Bool true) cur stack
-     else if byte_is 102 c then literal "false" (Bool false) cur stack
-     else if byte_is 110 c then literal "null" Null cur stack
-     else let '(digits,after) := span_number (remaining cur) (position cur) [] in
-       match native_float native (string_of_list_ascii digits) with
-       | Some number => More (Parser after stack (Complete_phase (Num number)))
-       | None => Bad (position after) end end end.
-Definition quote_piece c :=
- if byte_is 34 c then bytes [92;34] else if byte_is 92 c then bytes [92;92]
- else if byte_is 10 c then bytes [92;110] else if byte_is 13 c then bytes [92;114]
- else if byte_is 9 c then bytes [92;116]
- else if Nat.ltb (nat_of_ascii c) 32 then
+     | None => Bad (position cur) end end
+ | Value_phase => match peek native cur with
+   | None => Bad (position cur)
+   | Some c => if byte_eq native 123 c then More (Parser next stack Object_start_phase)
+     else if byte_eq native 91 c then More (Parser next stack Array_start_phase)
+     else if byte_eq native 34 c then More (Parser next stack (String_phase (native_buffer native 64) None))
+     else if byte_eq native 116 c then literal native "true" (Bool true) cur stack
+     else if byte_eq native 102 c then literal native "false" (Bool false) cur stack
+     else if byte_eq native 110 c then literal native "null" Null cur stack
+     else number_step native cur stack (position cur) end end.
+Definition step {F B} (native : intrinsics F B) state :=
+ match parsing state with
+ | String_phase _ _ | Number_phase _ => syntax_step native state
+ | _ => match peek native (input state) with
+   | Some c => if whitespace native c then More (Parser (advance (input state) 1) (context state) (parsing state)) else syntax_step native state
+   | None => syntax_step native state end end.
+Definition quote_piece {F B} (native : intrinsics F B) c :=
+ if byte_eq native 34 c then bytes [92;34] else if byte_eq native 92 c then bytes [92;92]
+ else if byte_eq native 10 c then bytes [92;110] else if byte_eq native 13 c then bytes [92;114]
+ else if byte_eq native 9 c then bytes [92;116]
+ else if Nat.ltb (native_code native c) 32 then
    let digit n := ascii_of_nat (if Nat.ltb n 10 then 48+n else 87+n) in
-   bytes [92;117;48;48] ++ string_of_list_ascii [digit (nat_of_ascii c / 16);digit (nat_of_ascii c mod 16)]
+   bytes [92;117;48;48] ++ string_of_list_ascii [digit (native_code native c / 16);digit (native_code native c mod 16)]
  else singleton c.
-Definition quote text := bytes [34] ++ String.concat "" (map_tail quote_piece (list_ascii_of_string text)) ++ bytes [34].
-Definition obj fields := "{" ++ String.concat ", " (map_tail (fun '(key,value) => quote key ++ ": " ++ quote value) fields) ++ "}".
+Record quote_state B := Quote_state { quote_input : cursor; quote_output : B }.
+Arguments Quote_state {B} _ _. Arguments quote_input {B} _. Arguments quote_output {B} _.
+Inductive quote_action B := Quote_more (state : quote_state B) | Quote_done (text : string).
+Arguments Quote_more {B} _. Arguments Quote_done {B} _.
+Definition quote_start {F B} (native : intrinsics F B) text := Quote_state (Cursor text 0 (native_length native text))
+ (native_add native (native_buffer native 64) (ascii_of_nat 34)).
+Definition quote_step {F B} (native : intrinsics F B) state :=
+ let cur := quote_input state in let output := quote_output state in
+ match peek native cur with
+ | None => Quote_done (native_contents native (native_add native output (ascii_of_nat 34)))
+ | Some c => let code := native_code native c in
+   let output := if Nat.ltb code 32 || Nat.eqb code 34 || Nat.eqb code 92
+     then native_append native output (quote_piece native c) else native_add native output c in
+   Quote_more (Quote_state (advance cur 1) output) end.
 Fixpoint lookup {F} key fields : json F := match fields with
  | [] => Null | (k,v)::rest => if String.eqb key k then v else lookup key rest end.
 Definition member {F} key (value : json F) := match value with Obj fields => lookup key fields | _ => Null end.
-Definition text {F} (native : intrinsics F) key value := match member key value with
+Definition text {F B} (native : intrinsics F B) key value := match member key value with
  | Str value => value | Num value => native_format_float native value
  | Bool value => if value then "true" else "false" | _ => "" end.
-Definition main := (@start,@step,utf8_codes,quote,obj,@member,@text).
+Definition obj (quote : string -> string) fields := "{" ++ String.concat ", " (map_tail (fun '(key,value) => quote key ++ ": " ++ quote value) fields) ++ "}".
+Definition main := (@start,@step,utf8_codes,@quote_start,@quote_step,obj,@member,@text).
