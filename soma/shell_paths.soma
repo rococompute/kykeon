@@ -1,0 +1,77 @@
+(** Canonical/relative path and realpath/readlink policy. Native VFS resolves
+    remain explicit, with strict failure boundaries and no traversal quota. *)
+Import shell_words shell_output.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63.
+Definition one:=1%uint63.
+Record strings:=Strings{split:string->list string;drop:PrimInt63.int->string->string}.
+Definition components text:=reverse(fold_left(fun result item=>if String.eqb item""then result else item::result)text[]).
+Definition extend base name:=if String.eqb base"/"then"/"++name else base++"/"++name.
+Fixpoint count_parts(remaining:list string)count:=match remaining with []=>count|_::remaining=>count_parts remaining(PrimInt63.add count one)end.
+(** Walk suffixes come from components and contain no empty strings. *)
+Definition append_remaining candidate remaining:=match remaining with
+|[]=>candidate|_::_=>let suffix:=String.concat"/"remaining in if String.eqb candidate"/"then"/"++suffix else candidate++"/"++suffix end.
+Inductive canonical_action:=
+|Canonical_done(value:option string)
+|Canonical_normalize(path:string)(next:string->canonical_action)
+|Canonical_resolve(path:string)(next:option string->canonical_action)
+|Canonical_walk(missing:PrimInt63.int)(resolved:string)(remaining:list string).
+Definition canonical_start native missing path:=Canonical_normalize path(fun absolute=>Canonical_walk missing"/"(components(split native absolute))).
+Definition canonical_step missing resolved remaining:=match remaining with
+|[]=>Canonical_done(Some resolved)
+|name::remaining=>let candidate:=extend resolved name in Canonical_resolve candidate(fun found=>match found with
+ |Some real=>Canonical_walk missing real remaining
+ |None=>Canonical_done(if PrimInt63.ltsb(count_parts remaining zero)missing then Some(append_remaining candidate remaining)else None)end)end.
+Fixpoint common left right:=match left,right with
+|first::a,second::b=>if String.eqb first second then common a b else(left,right)
+|_,_=>(left,right)end.
+Fixpoint up_parts(base remaining:list string):=match base with []=>remaining|_::base=>up_parts base(".."::remaining)end.
+Definition relative native base path:=
+ let paths:=components(split native path)in let bases:=components(split native base)in
+ let '(bases,paths):=common bases paths in
+ match up_parts bases paths with []=>"."|values=>String.concat"/"values end.
+Inductive mode:=Mode_link|Mode_exist|Mode_last|Mode_missing.
+Definition has flags c:=existsb(Ascii.eqb c)flags.
+Definition relative_option first:=String.prefix"--relative-to="first||String.prefix"--relative-base="first.
+Definition without_relative args:=reverse(fold_left(fun result item=>if relative_option item then result else item::result)args[]).
+Fixpoint first_relative native args:=match args with
+|[]=>None|first::remaining=>if String.prefix"--relative-to="first then Some(drop native 14%uint63 first)else first_relative native remaining end.
+Record plan:=Plan{name:string;path_mode:mode;quiet:bool;strip_links:bool;relative_base:option string;maximum:PrimInt63.int}.
+Definition make_plan native max name args:=let '(flags,files):=shell_output.opt_flags(without_relative args)in
+ let relative:=first_relative native args in
+ let mode:=if has flags"m"%char then Mode_missing else if has flags"e"%char then Mode_exist else if has flags"f"%char||String.eqb name"realpath"then Mode_last else Mode_link in
+ (Plan name mode(has flags"q"%char)(has flags"s"%char)relative max,files).
+Inductive node_view:=Path_symlink(target:string)|Path_other.
+Inductive path_action(N:Type):=
+|Path_done(status:PrimInt63.int)
+|Path_sources(state:plan)(remaining:list string)(status:PrimInt63.int)
+|Path_source(state:plan)(file:string)(status:PrimInt63.int)(next:PrimInt63.int->path_action N)
+|Path_lookup(file:string)(next:option N->path_action N)
+|Path_view(node:N)(next:node_view->path_action N)
+|Path_normalize(file:string)(next:string->path_action N)
+|Path_canonical(missing:PrimInt63.int)(file:string)(next:option string->path_action N)
+|Path_result(state:plan)(file:string)(status:PrimInt63.int)(resolved:option string)
+|Path_output(text:string)(status:PrimInt63.int)
+|Path_error(text:string)(status:PrimInt63.int)
+|Path_silent_error(status:PrimInt63.int).
+Arguments Path_done{N}status. Arguments Path_sources{N}state remaining status. Arguments Path_source{N}state file status next.
+Arguments Path_lookup{N}file next. Arguments Path_view{N}node next. Arguments Path_normalize{N}file next. Arguments Path_canonical{N}missing file next.
+Arguments Path_result{N}state file status resolved. Arguments Path_output{N}text status. Arguments Path_error{N}text status. Arguments Path_silent_error{N}status.
+Definition start{N}native max name args:path_action N:=let '(state,files):=make_plan native max name args in Path_sources state files zero.
+Definition sources_step{N}state files status:path_action N:=match files with
+|[]=>Path_done status|file::remaining=>Path_source state file status(fun status=>Path_sources state remaining status)end.
+Definition file_start{N}state file status:path_action N:=let next resolved:=Path_result state file status resolved in match path_mode state with
+|Mode_link=>Path_lookup file(fun node=>match node with None=>next None|Some node=>Path_view node(fun view=>next(match view with Path_symlink target=>Some target|Path_other=>None end))end)
+|Mode_exist=>Path_canonical zero file next
+|Mode_last=>if strip_links state then Path_normalize file(fun path=>next(Some path))else Path_canonical one file next
+|Mode_missing=>Path_canonical(maximum state)file next end.
+Definition result_step{N}native state file status resolved:path_action N:=match resolved with
+|Some path=>match relative_base state with
+ |None=>Path_output(path++bytes[10])status
+ |Some base=>Path_canonical(maximum state)base(fun real=>let base:=match real with None=>base|Some real=>real end in
+  Path_output(relative native base path++bytes[10])status)end
+|None=>match path_mode state with Mode_link=>Path_silent_error one|_=>if quiet state then Path_silent_error one else Path_error(name state++": "++file++": No such file or directory"++bytes[10])one end end.
+Definition main:=(canonical_start,canonical_step,relative,@start,@sources_step,@file_start,@result_step,count_parts,append_remaining).

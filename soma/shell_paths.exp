@@ -1,0 +1,87 @@
+Theorem completed_canonical_forwards_resolved_string : forall missing resolved,
+ canonical_step missing resolved[]=Canonical_done(Some resolved).
+Proof. reflexivity. Qed.
+Theorem empty_missing_suffix_is_identity : forall candidate,append_remaining candidate[]=candidate.
+Proof. reflexivity. Qed.
+Theorem canonical_starts_with_normalization : forall native missing path,
+ match canonical_start native missing path with Canonical_normalize actual _=>actual|_=>""end=path.
+Proof. reflexivity. Qed.
+Theorem canonical_success_consumes_component : forall missing resolved name remaining real,
+ match canonical_step missing resolved(name::remaining)with Canonical_resolve _ next=>next(Some real)|other=>other end=Canonical_walk missing real remaining.
+Proof. reflexivity. Qed.
+Theorem canonical_failure_counts_only_suffix : forall missing resolved name remaining,
+ match canonical_step missing resolved(name::remaining)with Canonical_resolve _ next=>next None|other=>other end=
+ Canonical_done(if PrimInt63.ltsb(count_parts remaining zero)missing then Some(append_remaining(extend resolved name)remaining)else None).
+Proof. reflexivity. Qed.
+Theorem empty_count_keeps_accumulator : forall count,count_parts[]count=count.
+Proof. reflexivity. Qed.
+Theorem count_consumes_component : forall first remaining count,
+ count_parts(first::remaining)count=count_parts remaining(PrimInt63.add count one).
+Proof. reflexivity. Qed.
+Theorem common_empty_keeps_other_path : forall paths,common[]paths=([],paths).
+Proof. reflexivity. Qed.
+Theorem different_components_keep_original_tails : forall first left second right,
+ String.eqb first second=false -> common(first::left)(second::right)=(first::left,second::right).
+Proof. intros first left second right H. cbn [common]. now rewrite H. Qed.
+Theorem parent_prefix_keeps_path_suffix : forall paths,up_parts[]paths=paths.
+Proof. reflexivity. Qed.
+Theorem no_files_keep_previous_status : forall N state status,@sources_step N state[]status=Path_done status.
+Proof. reflexivity. Qed.
+Theorem file_loop_consumes_first : forall N state first remaining status,
+ @sources_step N state(first::remaining)status=Path_source state first status(fun status=>Path_sources state remaining status).
+Proof. reflexivity. Qed.
+Theorem link_mode_uses_unfollowed_lookup : forall N name quiet strip relative maximum file status,
+ match @file_start N(Plan name Mode_link quiet strip relative maximum)file status with Path_lookup actual _=>actual|_=>""end=file.
+Proof. reflexivity. Qed.
+Theorem exist_mode_requires_all_components : forall N name quiet strip relative maximum file status,
+ @file_start N(Plan name Mode_exist quiet strip relative maximum)file status=
+ Path_canonical zero file(fun resolved=>Path_result(Plan name Mode_exist quiet strip relative maximum)file status resolved).
+Proof. reflexivity. Qed.
+Theorem strip_bypass_only_in_last_mode : forall N name quiet relative maximum file status,
+ @file_start N(Plan name Mode_last quiet true relative maximum)file status=
+ Path_normalize file(fun path=>Path_result(Plan name Mode_last quiet true relative maximum)file status(Some path)).
+Proof. reflexivity. Qed.
+Theorem relative_base_resolves_after_file_success : forall N native name mode quiet strip base maximum file status path,
+ match @result_step N native(Plan name mode quiet strip(Some base)maximum)file status(Some path)with Path_canonical missing actual _=>(missing,actual)|_=>(zero,"")end=(maximum,base).
+Proof. reflexivity. Qed.
+Theorem link_failure_is_silent : forall N native name quiet strip relative maximum file status,
+ @result_step N native(Plan name Mode_link quiet strip relative maximum)file status None=Path_silent_error one.
+Proof. reflexivity. Qed.
+
+Theorem single_missing_component_matches_extension : forall candidate item,
+ append_remaining candidate[item]=extend candidate item.
+Proof. intros candidate item. unfold append_remaining,extend. cbn. destruct(String.eqb candidate"/"); reflexivity. Qed.
+Theorem quiet_failures_do_not_report : forall N native name mode strip relative maximum file status,
+ @result_step N native(Plan name mode true strip relative maximum)file status None=Path_silent_error one.
+Proof. intros N native command which strip relative maximum file status. destruct which; reflexivity. Qed.
+Theorem missing_mode_uses_native_maximum : forall N name quiet strip relative maximum file status,
+ @file_start N(Plan name Mode_missing quiet strip relative maximum)file status=
+ Path_canonical maximum file(fun resolved=>Path_result(Plan name Mode_missing quiet strip relative maximum)file status resolved).
+Proof. reflexivity. Qed.
+Theorem missing_flag_wins_over_existing_and_follow : forall native maximum name,
+ path_mode(fst(make_plan native maximum name["-mef"]))=Mode_missing.
+Proof. reflexivity. Qed.
+Theorem ignored_relative_base_is_not_relative_to : forall native remaining,
+ first_relative native("--relative-base=value"::remaining)=first_relative native remaining.
+Proof. reflexivity. Qed.
+
+From Stdlib Require Import Lia.
+Lemma component_accumulator_nonempty : forall values reversed,
+ Forall(fun item=>item<>"")reversed ->
+ Forall(fun item=>item<>"")(fold_left(fun result item=>if String.eqb item""then result else item::result)values reversed).
+Proof.
+ induction values as [|value remaining IH]; intros reversed H; cbn; [exact H|].
+ destruct(String.eqb value"")eqn:E.
+ - apply IH. exact H.
+ - apply IH. constructor; [now apply String.eqb_neq in E|exact H].
+Qed.
+Lemma nonempty_rev_append : forall values reversed,
+ Forall(fun item=>item<>"")values -> Forall(fun item=>item<>"")reversed ->
+ Forall(fun item=>item<>"")(rev_append values reversed).
+Proof. induction values as [|value remaining IH]; intros reversed A B; cbn; [exact B|]. inversion A; subst. apply IH; [assumption|constructor; assumption]. Qed.
+Theorem components_have_no_empty_suffix_items : forall values,
+ Forall(fun item=>item<>"")(components values).
+Proof. intros. unfold components,reverse. apply nonempty_rev_append; [apply component_accumulator_nonempty;constructor|constructor]. Qed.
+Theorem parent_components_match_removed_base_count : forall base path,
+ List.length(up_parts base path)=List.length base+List.length path.
+Proof. induction base as[|first remaining IH];intros path;cbn;[lia|rewrite IH;cbn;lia]. Qed.

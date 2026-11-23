@@ -348,25 +348,15 @@ let copy_effects = {
 }
 let copy_node node = Shell_transfer_adapter.copy copy_effects node
 
-(* canonical path: [missing] components allowed at the end (0: none, 1: the last, max_int: any) *)
-let canonical io ~missing p =
-  let abs = Vfs.normalize ~cwd:io.state.State.state_cwd p in
-  let parts = List.filter (( <> ) "") (String.split_on_char '/' abs) in
-  let rec go resolved = function
-    | [] -> Some resolved
-    | name :: rest -> (
-        let cand = if resolved = "/" then "/" ^ name else resolved ^ "/" ^ name in
-        match Vfs.resolve ~cwd:"/" cand with
-        | _, real -> go real rest
-        | exception Vfs.Err _ -> if List.length rest < missing then Some (List.fold_left (fun acc x -> if acc = "/" then "/" ^ x else acc ^ "/" ^ x) cand rest) else None)
-  in
-  go "/" parts
-
-let relative_to ~base p =
-  let split s = List.filter (( <> ) "") (String.split_on_char '/' s) in
-  let rec common a b = match (a, b) with x :: r, y :: s when x = y -> common r s | _ -> (a, b) in
-  let a, b = common (split base) (split p) in
-  match List.map (fun _ -> "..") a @ b with [] -> "." | l -> String.concat "/" l
+(* Canonical path keeps the public missing-component threshold. *)
+let path_core io = {
+  Shell_paths_adapter.strings=Shell_paths_adapter.native_strings;
+  normalize=(fun path -> Vfs.normalize ~cwd:io.state.State.state_cwd path);
+  resolve_root=(fun path -> snd(Vfs.resolve ~cwd:"/" path));
+  is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+}
+let canonical io ~missing path = Shell_paths_adapter.canonical (path_core io) ~missing path
+let relative_to ~base path = Shell_paths_adapter.relative ~base path
 
 (* ---------- commands ---------- *)
 
@@ -826,28 +816,12 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           | [] -> fail "dirname: missing operand\n"
           | names -> out.o (String.concat "" (List.map (fun n -> dir n ^ "\n") names)) >|= fun () -> 0)
       | Command.Builtin_realpath ->
-          let fl, files = opt_flags (List.filter (fun a -> not (starts_with "--relative-to=" a || starts_with "--relative-base=" a)) args) in
-          let rel = List.find_map (fun a -> if starts_with "--relative-to=" a then Some (drop 14 a) else None) args in
-          let mode =
-            if has fl 'm' then `Missing_any
-            else if has fl 'e' then `Exist
-            else if has fl 'f' || name = "realpath" then `Last
-            else `Link
-          in
-          let quiet = has fl 'q' in
-          Lwt_list.fold_left_s
-            (fun rc f ->
-              let res =
-                match mode with
-                | `Link -> (match Vfs.lookup ~follow:false ~cwd:io.state.State.state_cwd f with Some { kind = Symlink t; _ } -> Some t | _ -> None)
-                | `Exist -> canonical io ~missing:0 f
-                | `Last -> if has fl 's' then Some (Vfs.normalize ~cwd:io.state.State.state_cwd f) else canonical io ~missing:1 f
-                | `Missing_any -> canonical io ~missing:max_int f
-              in
-              match res with
-              | Some p -> let p = match rel with Some base -> relative_to ~base:(Option.value (canonical io ~missing:max_int base) ~default:base) p | None -> p in out.o (p ^ "\n") >|= fun () -> rc
-              | None -> (if mode = `Link || quiet then Lwt.return_unit else out.e (name ^ ": " ^ f ^ ": No such file or directory\n")) >|= fun () -> 1)
-            0 files
+          let effects = {
+            Shell_paths_adapter.core=path_core io;maximum=max_int;
+            lookup=(fun path -> Vfs.lookup ~follow:false ~cwd:io.state.State.state_cwd path);
+            view=(fun (node:Vfs.node) -> match node.kind with Symlink target -> Shell_paths.Path_symlink target | _ -> Shell_paths.Path_other);
+            stdout=out.o;stderr=out.e;
+          } in Shell_paths_adapter.run effects name args
       | Command.Builtin_chmod -> (
           let fl, rest = opt_flags (List.filter (fun a -> a <> "-R" && a <> "--recursive" && a <> "-v" && a <> "-f" && a <> "-c") args) in
           ignore fl;
