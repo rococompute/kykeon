@@ -110,5 +110,24 @@ Arguments Cache_filter_live {I H} _ _. Arguments Cache_publish {I H} _ _. Argume
 Definition cache_cleanup_start {I H}(source:I):cache_cleanup I H:=
  Cache_filter_live source(fun filtered=>Cache_publish filtered(fun _=>Cache_cleaned)).
 
+(** Entry failure and test operands keep canonical native syntax/marked values. *)
+Inductive script_action T S:=Script_lex(source:string)(next:T->script_action T S)
+ |Script_parse(tokens:T)(next:option S->script_action T S)
+ |Script_run(script:S)|Script_report(text:string).
+Arguments Script_lex {T S} _ _. Arguments Script_parse {T S} _ _.
+Arguments Script_run {T S} _. Arguments Script_report {T S} _.
+Definition script_start {T S} diagnostic source:script_action T S:=Script_lex source(fun tokens=>
+ Script_parse tokens(fun result=>match result with Some script=>Script_run script|None=>Script_report diagnostic end)).
+Definition script_reported(_:unit):PrimInt63.int:=2%uint63.
+Inductive test_action V:=Test_marked(split:bool)(word:string)(next:V->test_action V)
+ |Test_text(value:V)(next:string->test_action V)
+ |Test_pattern(text:string)(next:string->test_action V)
+ |Test_display(text pattern:string)(next:string->test_action V)
+ |Test_done(display pattern:string).
+Arguments Test_marked {V} _ _ _. Arguments Test_text {V} _ _.
+Arguments Test_pattern {V} _ _. Arguments Test_display {V} _ _ _. Arguments Test_done {V} _ _.
+Definition test_after {V} text:test_action V:=Test_pattern text(fun pattern=>Test_display text pattern(fun display=>Test_done display pattern)).
+Definition test_start {V} word:test_action V:=Test_marked false word(fun value=>Test_text value test_after).
+
 Definition main:=(@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text,
- marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start).
+ marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start,@script_start,script_reported,@test_start).

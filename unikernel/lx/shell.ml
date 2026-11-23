@@ -799,9 +799,10 @@ and external_ io argv ~stdin out =
 (* ---------- the interpreter ---------- *)
 
 and run_script io (src : string) ~stdin out : int Lwt.t =
-  match parse_tokens (lex src) with
-  | None -> out.e "sh: parser recursion budget exhausted\n" >|= fun () -> 2
-  | Some script ->
+  match Shell_interpreter_adapter.script_prepare lex parse_tokens "sh: parser recursion budget exhausted\n" src with
+  | Shell_interpreter.Script_report text -> out.e text >|= Shell_interpreter.script_reported
+  | Shell_interpreter.Script_lex _|Shell_interpreter.Script_parse _ -> assert false
+  | Shell_interpreter.Script_run script ->
   (* ---- running ---- *)
   let condition = {
     Shell_execution_adapter.get_condition=(fun () -> io.state.State.state_cond);
@@ -945,7 +946,10 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       Shell_simple_adapter.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
       reset=(fun () -> io.state <- State.with_subst_status io.state 0);
       expand=(fun word -> expand word);expand_assignment=(fun word -> expand ~glob:false ~split:false word);
-      expand_test=(fun word -> expand_marked ~split:false word >|= fun {Shell_fields.marked_text=text;_} -> (display text,to_pattern text));
+      expand_test=(fun word -> Shell_interpreter_adapter.test {
+        test_marked=(fun split word->expand_marked ~split word);
+        test_text=(fun value->value.Shell_fields.marked_text);test_pattern=to_pattern;test_display=display;
+      }word);
       environment=(fun () -> io.state.State.state_env);variable=(io_get io);set=(set_var io);unset=(unset_var io);
       xtrace=(fun () -> io.state.State.state_xtrace);trace_output=out.e;
       redirect=(fun ~persist ~delimiter items (stdin,out) body -> with_redirs ~persist ?line_delim:delimiter items ~stdin out (fun ~stdin out -> body (stdin,out)));

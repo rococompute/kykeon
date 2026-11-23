@@ -36,4 +36,5 @@ else:
  end=source.index('      expand_values=',begin)
  expression=source[begin+len('consumable='):end].rstrip().removesuffix(';')
  output+='let consumable_callback context =\n'+expression+' context\n'
+output+='let test_callback expand_marked word =\n'+body('expand_test=(fun word ->',0)+'\n'
 Path(sys.argv[2]).write_text(output)

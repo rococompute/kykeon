@@ -86,3 +86,21 @@ Proof. reflexivity. Qed.
 Theorem cache_cleanup_uses_supplied_identity : forall I H same(source:I)(entry:I*H),
  cache_keep same source entry=negb(same(fst entry)source).
 Proof. reflexivity. Qed.
+
+Theorem script_lex_precedes_parse : forall T S diagnostic source,
+ @script_start T S diagnostic source=Script_lex source(fun tokens=>Script_parse tokens(fun result=>match result with Some script=>Script_run script|None=>Script_report diagnostic end)).
+Proof. reflexivity. Qed.
+Theorem missing_script_reports_canonical_diagnostic : forall T S diagnostic source(tokens:T),
+ (match @script_start T S diagnostic source with Script_lex _ next=>match next tokens with Script_parse _ finish=>finish None|other=>other end|other=>other end)=Script_report diagnostic.
+Proof. reflexivity. Qed.
+Theorem parsed_script_is_borrowed : forall T S diagnostic source(tokens:T)(script:S),
+ (match @script_start T S diagnostic source with Script_lex _ next=>match next tokens with Script_parse _ finish=>finish(Some script)|other=>other end|other=>other end)=Script_run script.
+Proof. reflexivity. Qed.
+Theorem script_report_completion_is_two : script_reported tt=2%uint63.
+Proof. reflexivity. Qed.
+Theorem test_operand_disables_splitting : forall V word,
+ @test_start V word=Test_marked false word(fun value=>Test_text value test_after).
+Proof. reflexivity. Qed.
+Theorem test_pattern_is_rendered_before_display : forall V text,
+ @test_after V text=Test_pattern text(fun pattern=>Test_display text pattern(fun display=>Test_done display pattern)).
+Proof. reflexivity. Qed.

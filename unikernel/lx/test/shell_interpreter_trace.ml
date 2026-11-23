@@ -1,9 +1,14 @@
+module Raw_lexer=Shell_lexer
+module Raw_parser=Shell_parser
+module Raw_words=Shell_words
 module Raw_state=Shell_state
 module Raw_encode=Shell_encode
 module Raw_runtime=Shell_runtime_adapter
 module Raw_fields=Shell_fields
 module Raw_field_adapter=Shell_fields_adapter
 exception Fault of string
+let force_parse_none=ref false
+let conversion_hook:(string->string->unit)ref=ref(fun _ _->())
 let context:int Lwt.key=Lwt.new_key()
 let events:(string*string list*int option)list ref=ref[]
 let serial=ref 0
@@ -47,4 +52,15 @@ module Field_adapter=struct include Raw_field_adapter
   record"marked"[string_of_bool split;ifs;text];!ifs_hook "marked" ifs;
   Raw_field_adapter.marked ~variable ~command ~arithmetic ~environment ~split ~ifs text
  let fields glob plan=record"resolve fields"[];Raw_field_adapter.fields glob plan
+end
+
+module Lexer=struct include Raw_lexer
+ let lex text=record"lex"[text];let value=Raw_lexer.lex text in record"lex done"[];value
+end
+module Parser=struct include Raw_parser
+ let parse tokens=record"parse"[];if !force_parse_none then None else Raw_parser.parse tokens
+end
+module Words=struct include Raw_words
+ let display text=record"display"[text];!conversion_hook "display" text;Raw_words.display text
+ let to_pattern text=record"pattern"[text];!conversion_hook "pattern" text;Raw_words.to_pattern text
 end

@@ -152,3 +152,25 @@ let consumable effects(stdin,output)=
  let source=cache_source read_cache write_cache handle stdin in
  publish(P.cache_register source handle(registry()));
  P.cache_context source output,(fun()->cache_cleanup registry publish same_source(P.cache_cleanup_start source))
+
+let script_prepare lex parse diagnostic source=
+ let rec run=function
+ |P.Script_lex(source,next)->run(next(lex source))
+ |P.Script_parse(tokens,next)->run(next(parse tokens))
+ |(P.Script_run _|P.Script_report _)as ready->ready
+ in run(P.script_start diagnostic source)
+type 'value test_effects={test_marked:bool->string->'value Lwt.t;
+ test_text:'value->string;test_pattern:string->string;test_display:string->string}
+let rec test_result text pattern display=function
+ |P.Test_text(value,next)->test_result text pattern display(next(text value))
+ |P.Test_pattern(value,next)->test_result text pattern display(next(pattern value))
+ |P.Test_display(value,_,next)->test_result text pattern display(next(display value))
+ |P.Test_done(display,pattern)->display,pattern
+ |P.Test_marked _->assert false
+let test effects word=
+ let{test_marked;test_text;test_pattern;test_display}=effects in
+ match P.test_start word with
+ |P.Test_marked(split,word,next)->
+  let complete value=Fun.id(test_result test_text test_pattern test_display(next value))in
+  let promise=test_marked split word in Lwt.map complete promise
+ |_->assert false

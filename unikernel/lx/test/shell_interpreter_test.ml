@@ -513,3 +513,105 @@ let ()=
  let rows,count=before in
  if not(List.mem[false;false;false]rows)||count<>200000 then failwith"raw cleanup GC oracle did not observe removed payload release and preserved publication";
  Printf.printf"PASS: plain GC alarm through 200,000-entry live filter releases the removed entry/ref/1MiB payload exactly as the raw callback.\n"
+let ()=
+ T.force_parse_none:=true;
+ inspect"echo not executed";
+ T.force_parse_none:=false;
+ List.iter inspect["[[ A = A ]]";"[[ \"a b\" = a* ]]";"[[ $A = \"$A\" ]]";"[[ \"$(probe)\" = * ]]";"[[ ${MISSING:-fallback} = f* ]]"];
+ Printf.printf"PASS: %d parser/report/test-operand plus existing exact state/effect/fault comparisons.\n" !checks
+let script_weak_handles=ref(fun()->[||])
+let script_weak_seen=ref[]
+let script_weak_wake:unit Lwt.u option ref=ref None
+let script_weak_construct original pending=
+ T.reset();T.force_parse_none:=true;
+ let weak value=let cell=Weak.create 1 in Weak.set cell 0(Some value);fun()->Weak.check cell 0 in
+ let input_marker=ref"INPUT"and peer=ref"STDOUT"in
+ let src=Bytes.to_string(Bytes.of_string"true")in
+ let stdin()=ignore(Sys.opaque_identity input_marker);Lwt.return"INPUT"in
+ let stdout _=ignore(Sys.opaque_identity peer);Lwt.return_unit in
+ let promise,wake=Lwt.task()in script_weak_wake:=Some wake;
+ let stderr _=Gc.full_major();Gc.full_major();script_weak_seen:=(!script_weak_handles)()::!script_weak_seen;if pending then promise else Lwt.return_unit in
+ let roots=[weak stdin;weak input_marker;weak peer;weak src]in
+ if original then begin
+  let io=O.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let out={O.o=stdout;e=stderr}in let all=weak io::weak out::roots in
+  script_weak_handles:=(fun()->Array.of_list(List.map(fun check->check())all));
+  O.run_script io src ~stdin out
+ end else begin
+  let io=N.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let out={N.o=stdout;e=stderr}in let all=weak io::weak out::roots in
+  script_weak_handles:=(fun()->Array.of_list(List.map(fun check->check())all));
+  N.run_script io src ~stdin out
+ end
+let script_weak_sample original pending finish=
+ script_weak_seen:=[];let promise=script_weak_construct original pending in
+ let wake=Option.get !script_weak_wake in script_weak_wake:=None;
+ T.events:=[];Gc.full_major();Gc.full_major();let waiting=(!script_weak_handles)()in
+ if pending then(if finish then Lwt.wakeup wake()else Lwt.cancel promise);
+ Gc.full_major();Gc.full_major();let terminal=(!script_weak_handles)()in
+ ignore(Sys.opaque_identity promise);ignore(Sys.opaque_identity wake);
+ T.force_parse_none:=false;List.rev !script_weak_seen,waiting,terminal,channel_state promise
+let ()=
+ List.iter(fun(pending,finish)->
+  let before=script_weak_sample true pending finish and after=script_weak_sample false pending finish in
+  let rows,waiting,terminal,result=before in
+  let empty=Array.make 6 false in
+  let callback=Array.make 6(Sys.backend_type=Sys.Bytecode)in
+  if rows<>[callback]||waiting<>empty||terminal<>empty then failwith"raw syntax-reporter Weak oracle lost backend sensitivity";
+  if (not pending||finish)&&result<>`Return 2 then failwith"raw syntax reporter did not complete with status two";
+  if before<>after then begin
+   let show(rows,waiting,terminal,_)=let flags a=String.concat"/"(Array.to_list(Array.map string_of_bool a))in
+    String.concat","(List.map flags rows)^" waiting="^flags waiting^" terminal="^flags terminal in
+   Printf.eprintf"script report lifetime raw=%s Source=%s\n%!"(show before)(show after);failwith"script report source/IO/input/output literal lifetimes changed"end
+ )[false,true;true,true;true,false];
+ Printf.printf"PASS: forced native-parser None follows actual public syntax reporter/map/cancel with raw IO/source/input/output Weak lifetimes.\n"
+let test_operand_sample original behavior at mutate=
+ T.reset ?at();mode:=behavior;selected:="test expand";Queue.clear delayed;
+ let text=Bytes.to_string(Bytes.of_string"A\004?\003x\005B")in
+ let value={Shell_fields.marked_text=text;marked_unquoted=false;marked_literal=false;marked_at=false}in
+ let expand ~split word=T.record"test flags"[string_of_bool split;word];response"test expand"[](fun()->value)in
+ T.conversion_hook:=(fun name _->if mutate&&name="pattern"then Obj.set_field(Obj.repr value)0(Obj.repr"CHANGED"));
+ let result=try`Promise((if original then RO.test_callback else RN.test_callback)expand"BORROWED WORD")with error->`Thrown(normalize error)in
+ let snapshot()=(match result with`Promise promise->channel_state promise|`Thrown error->`Thrown error),List.rev !T.events in
+ let barriers=ref[snapshot()]in
+ while not(Queue.is_empty delayed)do(Queue.take delayed)();barriers:=snapshot()::!barriers done;
+ T.fault:=None;
+ (match result with`Promise promise when Lwt.is_sleeping promise->Lwt.cancel promise;barriers:=snapshot()::!barriers|_->());
+ T.conversion_hook:=(fun _ _->());List.rev !barriers
+let ()=
+ List.iter(fun mutate->for behavior=0 to 5 do for at= -1 to 5 do
+  let at=if at<0 then None else Some at in
+  let before=test_operand_sample true behavior at mutate and after=test_operand_sample false behavior at mutate in
+  incr checks;if before<>after then failwith"test operand flags/record snapshot/conversion order/map/fault phase changed"
+ done done)[false;true];
+ Printf.printf"PASS: test operands preserve false split, borrowed marked text snapshot, pattern-before-display and protected map invocation/deferred faults.\n"
+let test_weak_handles=ref(fun()->[||])
+let test_weak_seen=ref[]
+let test_weak_construct original=
+ T.reset();
+ let weak value=let cell=Weak.create 1 in Weak.set cell 0(Some value);fun()->Weak.check cell 0 in
+ let text=Bytes.to_string(Bytes.of_string"A\004?\003x\005B")and word=Bytes.to_string(Bytes.of_string"BORROWED WORD")and marker=ref"PROVIDER"in
+ let value={Shell_fields.marked_text=text;marked_unquoted=false;marked_literal=false;marked_at=false}in
+ let expand ~split:_ _=ignore(Sys.opaque_identity marker);Lwt.return value in
+ let roots=[weak value;weak text;weak word;weak expand;weak marker]in
+ test_weak_handles:=(fun()->Array.of_list(List.map(fun check->check())roots));
+ T.conversion_hook:=(fun name _->Gc.full_major();Gc.full_major();test_weak_seen:=(name,(!test_weak_handles)())::!test_weak_seen);
+ if original then RO.test_callback expand word else RN.test_callback expand word
+let test_weak_sample original=
+ test_weak_seen:=[];let promise=test_weak_construct original in
+ T.conversion_hook:=(fun _ _->());T.events:=[];
+ Gc.full_major();Gc.full_major();let after=(!test_weak_handles)()in
+ ignore(Sys.opaque_identity promise);List.rev !test_weak_seen,after,channel_state promise
+let ()=
+ let before=test_weak_sample true and after=test_weak_sample false in
+ if before<>after then begin
+  let show(rows,terminal,_)=let flags a=String.concat"/"(Array.to_list(Array.map string_of_bool a))in
+   String.concat","(List.map(fun(name,row)->name^":"^flags row)rows)^" terminal="^flags terminal in
+  Printf.eprintf"test operand lifetime raw=%s Source=%s\n%!"(show before)(show after);failwith"test operand provider/marked-record/text snapshot lifetime changed"end;
+ let rows,terminal,_=before in
+ let expected=[|Sys.backend_type=Sys.Bytecode;true;false;false;false|]in
+ if List.exists(fun(_,row)->row<>expected)rows||Array.exists Fun.id terminal then failwith"raw test conversion Weak oracle lost backend sensitivity";
+ if List.map fst rows<>["pattern";"display"]then failwith"raw tuple projection ordering probe lost sensitivity";
+ Printf.printf"PASS: genuine-tail test operand conversion callbacks retain the same marked record/text/provider objects on each backend.\n"
+
+let ()=Printf.printf"PASS: final total %d exact differential comparisons.\n" !checks

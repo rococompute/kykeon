@@ -1,3 +1,6 @@
+module Shell_lexer=Shell_interpreter_trace.Lexer
+module Shell_parser=Shell_interpreter_trace.Parser
+module Shell_words=Shell_interpreter_trace.Words
 module Shell_state=Shell_interpreter_trace.State
 module Shell_encode=Shell_interpreter_trace.Encode
 module Shell_runtime_adapter=Shell_interpreter_trace.Runtime
