@@ -19,3 +19,4 @@ let rec run : 'i 'c 'r 'w 'pr 'pw 'a. ('i,'c,'r,'w,'pr,'pw)effects->('i,'c,'r,'w
 let channel e io fd=run e(P.channel_start io fd)
 let read e io fd length=run e(P.read_start io fd length)
 let write e io fd text=run e(P.write_start io fd text)
+let set native io fd value=P.set_channel native io fd value

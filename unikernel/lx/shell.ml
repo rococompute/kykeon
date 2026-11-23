@@ -75,7 +75,12 @@ let channel_effects = {
 let channel io fd = Shell_channel_adapter.channel channel_effects io fd
 let read_fd io fd n = Shell_channel_adapter.read channel_effects io fd n
 let write_fd io fd s = Shell_channel_adapter.write channel_effects io fd s
-let set_channel io fd value = io.channels <- (fd, value) :: List.remove_assoc fd io.channels
+let channel_setter = {
+  Shell_channel.setter_channels=(fun (io:io)->io.channels);
+  setter_remove=List.remove_assoc;
+  setter_store=(fun (io:io) channels->io.channels<-channels);
+}
+let set_channel io fd value = Shell_channel_adapter.set channel_setter io fd value
 let closed_channel = { input = (fun _ -> Lwt.return ""); output = (fun _ -> Lwt.return_unit) }
 
 exception Exit_shell of int

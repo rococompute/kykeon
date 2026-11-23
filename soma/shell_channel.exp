@@ -37,3 +37,28 @@ Theorem write_promise_is_opaque_and_returned : forall(writer:W)text(promise:PW),
  match @Call_write I C R W PR PW PW writer text Done with Call_write _ _ next=>next promise|other=>other end=Done promise.
 Proof. reflexivity. Qed.
 End Facts.
+Section Setter_facts.
+Context{I F C U:Type}.
+Theorem installed_keeps_key:forall(fd:F)(value:C)tail,
+ fst(hd(fd,value)(installed fd value tail))=fd.
+Proof. reflexivity. Qed.
+Theorem installed_keeps_value:forall(fd:F)(value:C)tail,
+ snd(hd(fd,value)(installed fd value tail))=value.
+Proof. reflexivity. Qed.
+Theorem installed_keeps_tail:forall(fd:F)(value:C)tail,
+ tl(installed fd value tail)=tail.
+Proof. reflexivity. Qed.
+Theorem setter_reads_removes_then_stores:forall(native:setter_primitives I F C U)io fd value,
+ set_channel native io fd value=
+ let before:=setter_channels native io in let remaining:=setter_remove native fd before in
+ setter_store native io((fd,value)::remaining).
+Proof. reflexivity. Qed.
+Theorem removed_result_is_installed:forall(native:setter_primitives I F C U)io fd value before remaining,
+ setter_channels native io=before->setter_remove native fd before=remaining->
+ set_channel native io fd value=setter_store native io((fd,value)::remaining).
+Proof. intros;unfold set_channel;rewrite H,H0;reflexivity. Qed.
+Theorem setter_returns_native_store_result:forall(native:setter_primitives I F C U)io fd value(result:U),
+ setter_store native io(installed fd value(setter_remove native fd(setter_channels native io)))=result->
+ set_channel native io fd value=result.
+Proof. intros;unfold set_channel;exact H. Qed.
+End Setter_facts.

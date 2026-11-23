@@ -32,4 +32,16 @@ Arguments Writer{I C R W PR PW A}_ _ _. Arguments Reader{I C R W PR PW A}_ _ _.
 Arguments Default{I C R W PR PW A}_ _ _. Arguments Channels{I C R W PR PW A}_ _.
 Arguments Input{I C R W PR PW A}_ _. Arguments Output{I C R W PR PW A}_ _.
 Arguments Call_read{I C R W PR PW A}_ _ _. Arguments Call_write{I C R W PR PW A}_ _ _.
-Definition main:=(@channel_start,@read_start,@write_start).
+(** Setter storage and the exact stdlib association removal stay opaque.
+    A generic store result keeps the terminal write from unit erasure. *)
+Record setter_primitives(I F C U:Type):=Setter_primitives{
+ setter_channels:I->list(F*C);
+ setter_remove:F->list(F*C)->list(F*C);
+ setter_store:I->list(F*C)->U
+}.
+Arguments setter_channels{I F C U}_ _. Arguments setter_remove{I F C U}_ _ _.
+Arguments setter_store{I F C U}_ _ _.
+Definition installed{F C}(fd:F)(value:C)tail:=(fd,value)::tail.
+Definition set_channel{I F C U}(native:setter_primitives I F C U)io fd value:=
+ setter_store native io(installed fd value(setter_remove native fd(setter_channels native io))).
+Definition main:=(@channel_start,@read_start,@write_start,@set_channel).
