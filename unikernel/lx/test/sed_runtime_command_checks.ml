@@ -53,7 +53,43 @@ let command args mode fault =
   if old<>fresh then (
     let show (result,trace,_) = Printf.sprintf "%s %s\n%s" (fst result) (match snd result with Ok n->string_of_int n|Error e->e) (String.concat " | " trace) in
     failwith (Printf.sprintf "sed command args=%S mode=%d fault=%d\nOLD %s\nNEW %s" (String.concat " " args) mode fault (show old) (show fresh)))
+let joined_alias_regressions () =
+  List.iter (fun initial -> List.iter (fun failed -> List.iter (fun delayed ->
+    let execute old =
+      let earlier=Bytes.of_string initial in let raw=Bytes.unsafe_to_string earlier in
+      let outputs=ref [] in
+      let read path =
+        let result () = if path="a" then Ok raw else (
+          Bytes.fill earlier 0 (Bytes.length earlier) 'x';
+          if failed then Error "absent" else Ok "b") in
+        if delayed then Lwt.bind (Lwt.pause ()) (fun () -> Lwt.return (result ())) else Lwt.return (result ()) in
+      let out text=outputs:=text::!outputs;Lwt.return_unit in
+      let ctx={Cmd.cwd="/";env=[];out;err=out;stdin=(fun()->assert false);piped=false;
+        run=(fun _ ~stdin:_ ~out:_->assert false)} in
+      let status=Lwt_main.run (if old then O.run_with ~getopt:Cmd.getopt ~read_path:(fun _->read)
+        ~write_path:(fun _ _ _->assert false) ctx ["p";"a";"b"] else
+        N.run_with {Sed_runtime_adapter.getopt=(fun args->match Cmd.getopt N.spec args with
+          |Ok(opts,operands)->R.Options_ok(opts,operands)|Error message->R.Options_error message);
+          read;write=(fun _ _->assert false);out;error=out} ["p";"a";"b"]) in
+      status,!outputs,List.map (fun text->text==raw) !outputs in
+    incr checked;
+    if execute true<>execute false then failwith "joined input retained earlier returned string"
+  ) [false;true]) [false;true]) ["";"a";"a\n";"a\000";"a\nb"];
+  List.iter (fun prefix -> List.iter (fun text -> List.iter (fun sep ->
+    let previous_bytes=Bytes.of_string prefix and raw_bytes=Bytes.of_string text in
+    let previous=Bytes.unsafe_to_string previous_bytes and raw=Bytes.unsafe_to_string raw_bytes in
+    let separator=if previous<>"" && not (Cmd.ends_with (String.make 1 sep) previous) then String.make 1 sep else "" in
+    (* Compiler AST and an operator-order probe establish right association. *)
+    let old=previous ^ separator ^ raw in
+    let fresh=R.join_input sep previous raw in
+    incr checked;
+    if (old,old==raw,old==previous)<>(fresh,fresh==raw,fresh==previous) then failwith "joined input copy identity";
+    Bytes.fill previous_bytes 0 (Bytes.length previous_bytes) 'y';
+    Bytes.fill raw_bytes 0 (Bytes.length raw_bytes) 'x';
+    if old<>fresh then failwith "joined input copied accumulator alias"
+  ) ['\n';'\000']) ["";"a";"b\n"]) ["";"prior";"prior\n"]
 let run () =
+  joined_alias_regressions ();
   let scenarios =
    [[];["--bad"];["--help"];["--version"];["--version";"--bad"];
     ["p"];["#n\np";"data"];["#n";"data"];["s/a/A/g";"data";"empty";"other"];
@@ -72,7 +108,7 @@ let run () =
     ["-s";"r rfile\na tail\nw result\nw /dev/stdout";"data";"other"];
     ["-i.bak";"r rfile\nw result\nq 2";"data";"other"]] in
   List.iter (fun args -> for mode=0 to 8 do for fault=0 to 14 do command args mode fault done done) scenarios;
-  (* Linear joined-input accumulation and resumable suffix scans. *)
+  (* Long joined-input folds and resumable suffix scans. *)
   command (["p"] @ List.init 10000 (fun _->"data")) 0 (-1);
   command ["-i" ^ String.make 1048576 'x';"p";"data"] 0 (-1);
   Printf.printf "sed command: %d results/bytes/state/primitive/fault/async/cancel comparisons passed\n" !checked

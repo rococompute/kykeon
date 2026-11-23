@@ -49,11 +49,11 @@ Theorem preloaded_first_entry_wins : forall file text rest,
   lookup_readfile file ((file,text) :: rest) = text.
 Proof. intros. cbn [lookup_readfile]. rewrite String.eqb_refl. reflexivity. Qed.
 Theorem joined_empty_file_adds_pending_separator : forall sep state,
-  joined_nonempty state = true -> joined_terminated state = false ->
-  joined_fragments (join_input sep state "") = "" :: singleton sep :: joined_fragments state.
+  String.eqb (joined_text state) "" = false -> last_is sep (joined_text state) = false ->
+  joined_text (join_input sep state "") = String.append (joined_text state) (String.append (singleton sep) "").
 Proof. intros sep state H E. unfold join_input. rewrite H,E. reflexivity. Qed.
 Theorem empty_joined_input_is_empty : forall sep,
-  joined_nonempty (join_input sep empty_joined "") = false.
+  joined_text (join_input sep empty_joined "") = "".
 Proof. reflexivity. Qed.
 Theorem lexical_cursor_progress : forall mode script position next,
   lexical_step mode script position = Some next -> position < next.

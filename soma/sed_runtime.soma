@@ -434,13 +434,16 @@ Definition contains c text := contains_at c text 0 (String.length text).
 Inductive path_result := Path_ok (text : string) | Path_error (message : string).
 Inductive script_result := Scripts_ok (scripts : list string) | Scripts_error (message : string).
 Inductive option_result := Options_ok (opts : options) (operands : list string) | Options_error (message : string).
-Record joined_input := { joined_fragments : list string; joined_nonempty : bool; joined_terminated : bool }.
+Record joined_input := { joined_text : string }.
 Definition join_input sep state text :=
-  let separator := joined_nonempty state && negb (joined_terminated state) in
-  {| joined_fragments := text :: (if separator then singleton sep :: joined_fragments state else joined_fragments state);
-     joined_nonempty := joined_nonempty state || separator || negb (String.eqb text "");
-     joined_terminated := if String.eqb text "" then separator || joined_terminated state else last_is sep text |}.
-Definition empty_joined := {| joined_fragments := []; joined_nonempty := false; joined_terminated := false |}.
+  let previous := joined_text state in
+  let separator := if negb (String.eqb previous "") && negb (last_is sep previous) then singleton sep else "" in
+  (* Both appends are eager, as in the original right-associated acc ^ (sep ^
+     text). A later read may mutate an unsafe alias of an earlier read string;
+     retaining fragments would change the copied accumulator's contents. *)
+  let ending := String.append separator text in
+  {| joined_text := String.append previous ending |}.
+Definition empty_joined := {| joined_text := "" |}.
 Inductive command_value (I U : Type) :=
 | Command_unit | Command_status (status : PrimInt63.int) | Command_path (result : path_result)
 | Command_scripts (result : script_result) | Command_read_item (file : string) (text : option string)
@@ -534,7 +537,7 @@ Definition joined_file env state file := Command_bind (Command_read file) (fun v
 | _ => Command_return Command_unit end).
 Definition finish_joined env := Command_bind (Command_again (Work_joined env (command_files env) empty_joined)) (fun value => match value with
 | Command_joined state =>
-  let text := String.concat "" (reverse (joined_fragments state)) in
+  let text := joined_text state in
   let filename := match command_files env with [file] => file | _ => "-" end in
   Command_try (core_execution env filename text) (fun value => match value with
   | Command_error message => emit_status true ("sed: " ++ message ++ singleton (ascii_of_nat 10)) 4%uint63
