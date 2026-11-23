@@ -1,0 +1,33 @@
+(** Numbered/repeated output policy. Native literal sites, canonical Cmd.lines,
+    collection callbacks, formatting and promise boundaries remain explicit. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Definition zero:=0%uint63. Definition one:=1%uint63. Definition yes_count:=1000%uint63.
+Record literals:=Literals{default_word:string;word_separator:string;yes_newline:string;number_separator:string;yes_separator:string;error_prefix:string;error_newline:string}.
+Record string_ops:=Strings{nonempty:string->bool;get:string->PrimInt63.int->ascii}.
+Definition candidate strings text:=if nonempty strings text then negb(Ascii.eqb(get strings text zero)"-"%char)else false.
+Inductive input_choice:=From_stdin|From_path(path:string).
+Definition choose_input files:=match files with []=>From_stdin|first::_=>From_path first end.
+Inductive line_request:=Line_request(index:PrimInt63.int)(text:string).
+Inductive append_request:=Append_request(left right:string).
+Definition number_line index text:=Line_request(PrimInt63.add index one)text.
+Definition yes_line word newline (_:PrimInt63.int):=Append_request word newline.
+Inductive build_action:=
+|Built(text:string)
+|Concat(separator:string)(items:list string)(next:string->build_action)
+|Append(left right:string)(next:string->build_action)
+|Lines(text:string)(next:list string->build_action)
+|Mapi(items:list string)(each:PrimInt63.int->string->line_request)(next:list string->build_action)
+|Init(count:PrimInt63.int)(each:PrimInt63.int->append_request)(next:list string->build_action).
+Definition numbered texts text:=Lines text(fun lines=>Mapi lines number_line(fun rows=>Concat(number_separator texts)rows Built)).
+Definition error_text texts error:=Append error(error_newline texts)(fun suffix=>Append(error_prefix texts)suffix Built).
+Definition repeat_word texts word:=Init yes_count(yes_line word(yes_newline texts))(fun rows=>Concat(yes_separator texts)rows Built).
+Definition yes_text texts args:=match args with []=>repeat_word texts(default_word texts)|_=>Concat(word_separator texts)args(repeat_word texts)end.
+Inductive output_action(R:Type):=
+|Result_case(reply:R)(ok:string->output_action R)(error:string->output_action R)
+|Stdout(program:build_action)(status:PrimInt63.int)
+|Stderr(program:build_action)(status:PrimInt63.int).
+Arguments Result_case{R}reply ok error. Arguments Stdout{R}program status. Arguments Stderr{R}program status.
+Definition nl_after{R}texts reply:output_action R:=Result_case reply(fun text=>Stdout(numbered texts text)zero)(fun error=>Stderr(error_text texts error)one).
+Definition main:=(candidate,choose_input,yes_text,@nl_after).

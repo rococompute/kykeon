@@ -452,6 +452,15 @@ let sleep_clock_effects = {
   multiply=(fun a b -> a *. b);add=(fun a b -> a +. b);
 }
 
+(* Original literal sites and scalar/string/list operations for nl/yes. *)
+let lines_literals () = {
+  Shell_lines.default_word="y";word_separator=" ";yes_newline="\n";number_separator="";yes_separator="";error_prefix="nl: ";error_newline="\n";
+}
+let lines_text_effects = {
+  Shell_lines_adapter.concat=String.concat;append=( ^ );lines=Cmd.lines;mapi=List.mapi;init=List.init;
+  render=(fun index text -> Printf.sprintf "%6d\t%s\n" index text);
+}
+
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = { Cmd.cwd = io.state.State.state_cwd; env = io.state.State.state_env; out = out.o; err = out.e; stdin; piped = io.piped;
@@ -607,11 +616,15 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_mktemp -> Textutil.mktemp (ctx ()) args
       | Command.Builtin_md5sum -> Textutil.checksum (String.sub name 0 (String.length name - 3)) (ctx ()) args
       | Command.Builtin_date -> Textutil.date (ctx ()) args
-      | Command.Builtin_nl -> (
-          let files = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
-          (match files with [] -> stdin () >|= fun s -> Ok s | f :: _ -> read_path io f) >>= function
-          | Ok s -> out.o (String.concat "" (List.mapi (fun i l -> Printf.sprintf "%6d\t%s\n" (i + 1) l) (lines s))) >|= fun () -> 0
-          | Error e -> fail ("nl: " ^ e ^ "\n"))
+      | Command.Builtin_nl ->
+          Shell_lines_adapter.nl {
+            strings={Shell_lines.nonempty=(fun text -> text <> "");get=String.get};filter=List.filter;stdin;
+            read_path=(fun path -> read_path io path);
+          } {
+            text=lines_text_effects;literals=lines_literals ();
+            case=(fun reply ~ok ~error -> match reply with Ok text -> ok text | Error text -> error text);
+            stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
+          } args
       | Command.Builtin_cp ->
           let effects = {
             Shell_transfer_adapter.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
@@ -710,9 +723,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             read=Vfs.read_string;stdout=(fun text -> out.o text);
           } args
       | Command.Builtin_yes ->
-          (* a pipe here holds a command's whole output, so stop at 1000 lines *)
-          let w = match args with [] -> "y" | l -> String.concat " " l in
-          out.o (String.concat "" (List.init 1000 (fun _ -> w ^ "\n"))) >|= fun () -> 0
+          (* A pipe holds the command's whole output: retain the original 1000 lines. *)
+          Shell_lines_adapter.yes lines_text_effects (fun text -> out.o text) (lines_literals ()) args
       | Command.Builtin_external -> external_ io argv ~stdin out)
 
 and external_ io argv ~stdin out =

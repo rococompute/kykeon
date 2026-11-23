@@ -1,0 +1,41 @@
+(** Local construction/choice contracts. Native string, list, formatting and
+    Lwt obligations are validated against complete original command arms. *)
+Theorem empty_files_select_stdin : choose_input []=From_stdin.
+Proof. reflexivity. Qed.
+Theorem first_file_only_is_selected : forall first remaining,choose_input(first::remaining)=From_path first.
+Proof. reflexivity. Qed.
+Theorem empty_candidate_skips_get : forall text get,
+ candidate(Strings(fun _=>false)get)text=false.
+Proof. reflexivity. Qed.
+Theorem dash_candidate_is_rejected : forall text,
+ candidate(Strings(fun _=>true)(fun _ _=>"-"%char))text=false.
+Proof. reflexivity. Qed.
+Theorem line_indices_are_incremented_once : forall index text,
+ number_line index text=Line_request(PrimInt63.add index one)text.
+Proof. reflexivity. Qed.
+Theorem numbered_text_splits_before_mapping : forall texts text,
+ numbered texts text=Lines text(fun lines=>Mapi lines number_line(fun rows=>Concat(number_separator texts)rows Built)).
+Proof. reflexivity. Qed.
+Theorem error_suffix_is_built_before_prefix : forall texts error,
+ error_text texts error=Append error(error_newline texts)(fun suffix=>Append(error_prefix texts)suffix Built).
+Proof. reflexivity. Qed.
+Theorem original_yes_count_is_preserved : yes_count=1000%uint63.
+Proof. reflexivity. Qed.
+Theorem each_yes_line_requests_a_separate_append : forall word newline index,
+ yes_line word newline index=Append_request word newline.
+Proof. reflexivity. Qed.
+Theorem empty_yes_uses_raw_default_literal : forall texts,
+ yes_text texts []=repeat_word texts(default_word texts).
+Proof. reflexivity. Qed.
+Theorem nonempty_yes_joins_original_argument_list : forall texts first remaining,
+ yes_text texts(first::remaining)=Concat(word_separator texts)(first::remaining)(repeat_word texts).
+Proof. reflexivity. Qed.
+Theorem yes_initialization_precedes_output_join : forall texts word,
+ repeat_word texts word=Init yes_count(yes_line word(yes_newline texts))(fun rows=>Concat(yes_separator texts)rows Built).
+Proof. reflexivity. Qed.
+Theorem successful_read_selects_stdout_zero : forall R texts reply text,
+ match @nl_after R texts reply with Result_case _ ok _=>ok text|other=>other end=Stdout(numbered texts text)zero.
+Proof. reflexivity. Qed.
+Theorem failed_read_selects_stderr_one : forall R texts reply error,
+ match @nl_after R texts reply with Result_case _ _ fail=>fail error|other=>other end=Stderr(error_text texts error)one.
+Proof. reflexivity. Qed.
