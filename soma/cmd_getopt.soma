@@ -1,0 +1,95 @@
+(** GNU option parsing. Original spec tuples are opaque identity handles;
+    physical equality is the only native ambiguity primitive. All loops are
+    unbounded, tail-stepped or accumulator-based, with indexed byte access. *)
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive arg := No | Req | Opt.
+Record entry E := Entry { names : list string; requirement : arg; identity : E }.
+Arguments Entry {E} _ _ _. Arguments names {E} _. Arguments requirement {E} _. Arguments identity {E} _.
+Definition reverse {A} (xs:list A) := rev_append xs [].
+Definition drop position text := String.substring position (String.length text - position) text.
+Definition starts prefix text := String.prefix prefix text.
+Definition key {E} (item:entry E) := hd "" (names item).
+Definition digits := list_ascii_of_string "0123456789".
+Definition digit c := existsb (Ascii.eqb c) digits.
+Fixpoint short {E} name (spec:list(entry E)) := match spec with
+| [] => None | item::rest => if existsb (String.eqb name) (names item) then Some item else short name rest end.
+Fixpoint exact_long {E} name (longs:list(string*entry E)) := match longs with
+| [] => None | (candidate,item)::rest => if String.eqb name candidate then Some item else exact_long name rest end.
+Fixpoint matching {E} name (longs:list(string*entry E)) acc := match longs with
+| [] => reverse acc | (candidate,item)::rest => matching name rest (if starts name candidate then item::acc else acc) end.
+Fixpoint same_entries {E} (same:E->E->bool) item (rest:list(entry E)) := match rest with
+| [] => true | other::rest => if same (identity other) (identity item) then same_entries same item rest else false end.
+Definition unknown name := "unrecognized option '--" ++ name ++ "'".
+Definition ambiguous name := "option '--" ++ name ++ "' is ambiguous".
+Definition find_long {E} same name longs : string + entry E := match exact_long name longs with
+| Some item => inr item | None => match matching name longs [] with
+  | [] => inl (unknown name) | item::rest => if same_entries same item rest then inr item else inl (ambiguous name) end end.
+Definition selected := list (string * option string).
+Record environment E := Environment { specification:list(entry E); long_names:list(string*entry E);
+ stop_at_operand:bool; numeric:option string }.
+Arguments Environment {E} _ _ _ _. Arguments specification {E} _. Arguments long_names {E} _.
+Arguments stop_at_operand {E} _. Arguments numeric {E} _.
+Inductive work E :=
+| Build_spec (spec remaining:list(entry E)) (longs:list(string*entry E)) (stop:bool) (number:option string) (args:list string)
+| Build_names (spec:list(entry E)) (item:entry E) (remaining:list string) (tail:list(entry E))
+    (longs:list(string*entry E)) (stop:bool) (number:option string) (args:list string)
+| Go (env:environment E) (opts:selected) (operands args:list string)
+| Long_split (env:environment E) (opts:selected) (operands rest:list string) (body:string) (position:nat)
+| Numeric_scan (env:environment E) (opts:selected) (operands rest:list string) (text name:string) (position:nat)
+| Cluster (env:environment E) (opts:selected) (operands rest:list string) (text:string) (position:nat).
+Arguments Build_spec {E} _ _ _ _ _ _. Arguments Build_names {E} _ _ _ _ _ _ _ _.
+Arguments Go {E} _ _ _ _. Arguments Long_split {E} _ _ _ _ _ _.
+Arguments Numeric_scan {E} _ _ _ _ _ _ _. Arguments Cluster {E} _ _ _ _ _ _.
+Inductive action E := More (state:work E) | Parsed (opts:selected) (operands:list string) | Failed (message:string).
+Arguments More {E} _. Arguments Parsed {E} _ _. Arguments Failed {E} _.
+Definition finish {E} opts operands : action E := Parsed (reverse opts) (reverse operands).
+Definition long_option {E} same env opts operands rest name value : action E := match find_long same name (long_names env) with
+| inl message => Failed message
+| inr item => match requirement item with
+  | No => match value with Some _ => Failed ("option '--" ++ name ++ "' doesn't allow an argument")
+      | None => More (Go env ((key item,None)::opts) operands rest) end
+  | Opt => More (Go env ((key item,value)::opts) operands rest)
+  | Req => match value,rest with
+    | Some text,_ => More (Go env ((key item,Some text)::opts) operands rest)
+    | None,text::tail => More (Go env ((key item,Some text)::opts) operands tail)
+    | None,[] => Failed ("option '--" ++ name ++ "' requires an argument") end end end.
+Definition step {E} (same:E->E->bool) (state:work E) : action E := match state with
+| Build_spec spec remaining longs stop number args => match remaining with
+  | [] => More (Go (Environment spec (reverse longs) stop number) [] [] args)
+  | item::tail => More (Build_names spec item (names item) tail longs stop number args) end
+| Build_names spec item remaining tail longs stop number args => match remaining with
+  | [] => More (Build_spec spec tail longs stop number args)
+  | name::rest => More (Build_names spec item rest tail
+      (if Nat.ltb 1 (String.length name) then (name,item)::longs else longs) stop number args) end
+| Go env opts operands args => match args with
+  | [] => finish opts operands
+  | text::rest => if String.eqb text "--" then Parsed (reverse opts) (rev_append operands rest)
+    else if starts "--" text then More (Long_split env opts operands rest (drop 2 text) 0)
+    else if Nat.ltb 1 (String.length text) && match String.get 0 text with Some c => Ascii.eqb c (ascii_of_nat 45) | None => false end
+      then match numeric env with Some name => More (Numeric_scan env opts operands rest text name 1)
+        | None => More (Cluster env opts operands rest text 1) end
+    else if stop_at_operand env then Parsed (reverse opts) (rev_append operands args)
+      else More (Go env opts (text::operands) rest) end
+| Long_split env opts operands rest body position => match String.get position body with
+  | None => long_option same env opts operands rest body None
+  | Some c => if Ascii.eqb c (ascii_of_nat 61) then
+      long_option same env opts operands rest (String.substring 0 position body) (Some (drop (S position) body))
+    else More (Long_split env opts operands rest body (S position)) end
+| Numeric_scan env opts operands rest text name position => match String.get position text with
+  | None => More (Go env ((name,Some (drop 1 text))::opts) operands rest)
+  | Some c => if digit c then More (Numeric_scan env opts operands rest text name (S position))
+    else More (Cluster env opts operands rest text 1) end
+| Cluster env opts operands rest text position => match String.get position text with
+  | None => More (Go env opts operands rest)
+  | Some c => let character := String c "" in match short character (specification env) with
+    | None => Failed ("invalid option -- '" ++ character ++ "'")
+    | Some item => match requirement item with
+      | No => More (Cluster env ((key item,None)::opts) operands rest text (S position))
+      | Opt => More (Go env ((key item,if Nat.ltb (S position) (String.length text) then Some (drop (S position) text) else None)::opts) operands rest)
+      | Req => if Nat.ltb (S position) (String.length text) then More (Go env ((key item,Some (drop (S position) text))::opts) operands rest)
+        else match rest with value::tail => More (Go env ((key item,Some value)::opts) operands tail)
+          | [] => Failed ("option requires an argument -- '" ++ character ++ "'") end end end end end.
+Definition start {E} spec stop number args : work E := Build_spec spec spec [] stop number args.
+Definition main := (@start,@step,@find_long,@same_entries,@matching,@short,@exact_long,digit).
