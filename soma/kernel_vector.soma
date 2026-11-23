@@ -1,0 +1,72 @@
+(** Iovec traversal/gathering and getdents record packing. Continue requests
+    are loop transitions interpreted by the runtime, not finite fuel. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.String.
+Import kernel_policy.
+Inductive vector_state :=
+| Vector_read (iov count index total : PrimInt63.int)
+| Vector_gather (iov last index : PrimInt63.int)
+| Vector_directory (buffer capacity count position offset : PrimInt63.int).
+Inductive vector_action :=
+| Vector_done (value : PrimInt63.int)
+| Vector_continue (state : vector_state)
+| Vector_read64 (address : PrimInt63.int) (continue : PrimInt63.int -> vector_action)
+| Vector_peek (address length : PrimInt63.int) (continue : string -> vector_action)
+| Vector_read_into (address length : PrimInt63.int) (continue : PrimInt63.int -> vector_action)
+| Vector_write (data : string) (continue : PrimInt63.int -> vector_action)
+| Vector_buffer_create (continue : vector_action)
+| Vector_buffer_add (data : string) (continue : vector_action)
+| Vector_buffer_contents (continue : string -> vector_action)
+| Vector_entry (position : PrimInt63.int) (continue : string * PrimInt63.int * PrimInt63.int -> vector_action)
+| Vector_set_position (position : PrimInt63.int) (continue : vector_action)
+| Vector_zero (address length : PrimInt63.int) (continue : vector_action)
+| Vector_store64 (address value : PrimInt63.int) (continue : vector_action)
+| Vector_store16 (address value : PrimInt63.int) (continue : vector_action)
+| Vector_char (address value : PrimInt63.int) (continue : vector_action)
+| Vector_bytes (address : PrimInt63.int) (data : string) (continue : vector_action).
+Definition gather_finish := Vector_buffer_contents (fun data => Vector_write data Vector_done).
+Definition gather_next iov last index :=
+  if eq index last then gather_finish else Vector_continue (Vector_gather iov last (add index one)).
+Definition read_result iov count index total length result :=
+  if lt result zero then Vector_done (if lt zero total then total else result)
+  else if lt result length then Vector_done (add total result)
+  else Vector_continue (Vector_read iov count (add index one) (add total result)).
+Definition directory_finish count position offset :=
+  Vector_done (if eq offset zero && lt position count then sub zero 22%uint63 else offset).
+Definition directory_step length_of buffer capacity count position offset :=
+  if lt position count then Vector_entry position (fun entry =>
+    let '(name, inode, dtype) := entry in
+    let reclen := PrimInt63.land (add (add (add 19%uint63 (length_of name)) one) 7%uint63) (complement 7%uint63) in
+    if le (add offset reclen) capacity then
+      let address := add buffer offset in
+      let next_position := add position one in
+      Vector_zero address reclen
+        (Vector_store64 address inode
+        (Vector_store64 (add address 8%uint63) next_position
+        (Vector_store16 (add address 16%uint63) reclen
+        (Vector_char (add address 18%uint63) dtype
+        (Vector_bytes (add address 19%uint63) name
+        (Vector_set_position next_position (Vector_continue
+          (Vector_directory buffer capacity count next_position (add offset reclen)))))))))
+    else directory_finish count position offset)
+  else directory_finish count position offset.
+Definition vector_step length_of state := match state with
+| Vector_read iov count index total =>
+    if le count index then Vector_done total else
+    let address := add iov (PrimInt63.mul 16%uint63 index) in
+    Vector_read64 address (fun base => Vector_read64 (add address 8%uint63) (fun length =>
+      if eq length zero then Vector_continue (Vector_read iov count (add index one) total)
+      else Vector_read_into base length (read_result iov count index total length)))
+| Vector_gather iov last index =>
+    if lt last index then gather_finish else
+    let address := add iov (PrimInt63.mul 16%uint63 index) in
+    Vector_read64 address (fun base => Vector_read64 (add address 8%uint63) (fun length =>
+      if lt zero length then Vector_peek base length (fun data => Vector_buffer_add data (gather_next iov last index))
+      else gather_next iov last index))
+| Vector_directory buffer capacity count position offset => directory_step length_of buffer capacity count position offset
+end.
+Definition begin_vector (write_mode : bool) iov count :=
+  if write_mode then Vector_buffer_create (Vector_continue (Vector_gather iov (sub count one) zero))
+  else Vector_continue (Vector_read iov count zero zero).
+Definition begin_directory buffer capacity count position := Vector_continue (Vector_directory buffer capacity count position zero).
+Definition main := (begin_vector, begin_directory, vector_step).

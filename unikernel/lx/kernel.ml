@@ -20,6 +20,8 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Vector = Kernel_vector
+module Vector_runtime = Kernel_vector_adapter.Make(Guest)
 module Transport = Kernel_transport
 module Transport_runtime = Kernel_transport_adapter
 module Io = Kernel_io
@@ -1241,35 +1243,11 @@ let syscall th nr : int Lwt.t =
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
       | Some f ->
-          let iov = a 1 and cnt = a 2 in
-          let rec go i acc =
-            if i >= cnt then ret acc
-            else
-              let base = Guest.get_u64 (iov + (16 * i)) and len = Guest.get_u64 (iov + (16 * i) + 8) in
-              if len = 0 then go (i + 1) acc
-              else
-                let* r =
-                  if (not write_mode) then obj_read th f.obj base len
-                  else begin
-                    let data = Guest.peek base len in
-                    if !trace && a 0 = 2 then Log.info (fun m -> m "[%d] stderr: %S" p.pid (String.sub data 0 (min 400 len)));
-                    obj_write th f.obj data
-                  end
-                in
-                if r < 0 then ret (if acc > 0 then acc else r)
-                else if r < len then ret (acc + r)
-                else go (i + 1) (acc + r)
-          in
-          if write_mode then begin
-            (* gather into one write so that tty output stays atomic *)
-            let b = Buffer.create 256 in
-            for i = 0 to cnt - 1 do
-              let base = Guest.get_u64 (iov + (16 * i)) and len = Guest.get_u64 (iov + (16 * i) + 8) in
-              if len > 0 then Buffer.add_string b (Guest.peek base len)
-            done;
-            obj_write th f.obj (Buffer.contents b)
-          end
-          else go 0 0)
+          Vector_runtime.perform {
+            Vector_runtime.read = (fun base length -> obj_read th f.obj base length);
+            write = (fun data -> obj_write th f.obj data);
+            entry = (fun _ -> assert false); set_position = (fun _ -> assert false)
+          } (Vector.begin_vector write_mode (a 1) (a 2)))
   | Dispatch.Sys_positional_io read_mode -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Reg n; _ }; _ } ->
@@ -1307,28 +1285,11 @@ let syscall th nr : int Lwt.t =
                 snap := Some e;
                 e
           in
-          let buf = a 1 and cap = a 2 in
-          let off = ref 0 in
-          let rec go () =
-            if o.pos < Array.length ents then begin
-              let name, node = ents.(o.pos) in
-              let reclen = (19 + String.length name + 1 + 7) land lnot 7 in
-              if !off + reclen <= cap then begin
-                let e = buf + !off in
-                Guest.memset e 0 reclen;
-                Guest.set_u64 e node.Vfs.ino;
-                Guest.set_u64 (e + 8) (o.pos + 1);
-                Guest.set_u16 (e + 16) reclen;
-                Guest.poke (e + 18) (String.make 1 (Char.chr (Vfs.dtype node)));
-                Guest.poke (e + 19) name;
-                off := !off + reclen;
-                o.pos <- o.pos + 1;
-                go ()
-              end
-            end
-          in
-          go ();
-          ret (if !off = 0 && o.pos < Array.length ents then -einval else !off)
+          Vector_runtime.perform {
+            Vector_runtime.read = (fun _ _ -> assert false); write = (fun _ -> assert false);
+            entry = (fun position -> let name,node = ents.(position) in name,node.Vfs.ino,Vfs.dtype node);
+            set_position = (fun position -> o.pos <- position)
+          } (Vector.begin_directory (a 1) (a 2) (Array.length ents) o.pos)
       | Some _ -> ret (-enotdir)
       | None -> ret (-ebadf))
   | Dispatch.Sys_stat_at legacy_stat -> (

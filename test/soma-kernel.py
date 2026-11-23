@@ -101,6 +101,48 @@ for family, address in [(socket.AF_INET, "127.0.0.1"),
         assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0
         assert endpoint.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF) == 65536
 
+# Gather writes once and return readv progress before an eventual EAGAIN.
+read_fd, write_fd = os.pipe()
+try:
+    os.set_blocking(read_fd, False)
+    assert os.writev(write_fd, [b"a", b"", b"bc"]) == 3
+    buffers = [bytearray(1), bytearray(2), bytearray(b"????")]
+    assert os.readv(read_fd, buffers) == 3
+    assert buffers == [b"a", b"bc", b"????"]
+finally:
+    os.close(read_fd)
+    os.close(write_fd)
+
+# A too-small dirent buffer must leave the entry available for the next call.
+directory = "/tmp/soma-vector-directory"
+os.mkdir(directory)
+with open(directory + "/alpha", "wb") as stream:
+    stream.write(b"entry")
+descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+try:
+    libc_vector = ctypes.CDLL(None, use_errno=True)
+    libc_vector.syscall.restype = ctypes.c_long
+    raw_entry = ctypes.create_string_buffer(64)
+    def getdents(capacity):
+        return libc_vector.syscall(61, descriptor, ctypes.cast(raw_entry, ctypes.c_void_p), capacity)
+    assert getdents(23) == -1 and ctypes.get_errno() == errno.EINVAL
+    for expected_position, expected_name in [(1, b"."), (2, b"..")]:
+        assert getdents(24) == 24
+        assert struct.unpack_from("<Q", raw_entry.raw, 8)[0] == expected_position
+        assert raw_entry.raw[18] == 4
+        assert raw_entry.raw[19:].split(b"\x00", 1)[0] == expected_name
+    assert getdents(24) == -1 and ctypes.get_errno() == errno.EINVAL
+    assert getdents(64) == 32
+    assert struct.unpack_from("<Q", raw_entry.raw, 8)[0] == 3
+    assert struct.unpack_from("<H", raw_entry.raw, 16)[0] == 32
+    assert raw_entry.raw[18] == 8
+    assert raw_entry.raw[19:].split(b"\x00", 1)[0] == b"alpha"
+    assert getdents(64) == 0
+finally:
+    os.close(descriptor)
+os.unlink(directory + "/alpha")
+os.rmdir(directory)
+
 # Error-only send paths make no network requests or packets.
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as endpoint:
     try:
@@ -178,4 +220,4 @@ os.unlink(path)
 assert os.uname() == ("Linux", "mirage", "6.8.0-mirage", "#1 SMP PREEMPT kykeon", "aarch64")
 time.sleep(0.001)
 
-print("soma-kernel: ok (pipes, epoll edges, eventfd semaphore, timer waits, socketpairs, IPv4/IPv6 addresses, socket options, mappings, stat/statx, uname)", flush=True)
+print("soma-kernel: ok (pipes, epoll edges, eventfd semaphore, timer waits, socketpairs, IPv4/IPv6 addresses, socket options, vectored I/O, directory records, mappings, stat/statx, uname)", flush=True)

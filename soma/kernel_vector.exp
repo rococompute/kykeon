@@ -1,0 +1,22 @@
+Theorem zero_read_vector_finishes : forall length_of iov,
+  vector_step length_of (Vector_read iov zero zero zero) = Vector_done zero.
+Proof. reflexivity. Qed.
+Theorem read_error_after_progress_preserves_total : forall iov count index total length result,
+  lt result zero = true -> lt zero total = true ->
+  read_result iov count index total length result = Vector_done total.
+Proof. intros. unfold read_result. now rewrite H,H0. Qed.
+Theorem empty_directory_has_no_effect : forall length_of buffer capacity,
+  directory_step length_of buffer capacity zero zero zero = Vector_done zero.
+Proof. reflexivity. Qed.
+Theorem full_gather_finishes_once : forall iov last,
+  eq last last = true -> gather_next iov last last = gather_finish.
+Proof. intros. unfold gather_next. now rewrite H. Qed.
+Theorem write_vector_initializes_buffer : forall iov count,
+  begin_vector true iov count = Vector_buffer_create (Vector_continue (Vector_gather iov (sub count one) zero)).
+Proof. reflexivity. Qed.
+Theorem directory_without_room_returns_einval : forall count position,
+  lt position count = true -> directory_finish count position zero = Vector_done (sub zero 22%uint63).
+Proof. intros. unfold directory_finish. rewrite H. reflexivity. Qed.
+Theorem zero_gather_count_still_writes : forall length_of iov,
+  vector_step length_of (Vector_gather iov (sub zero one) zero) = gather_finish.
+Proof. reflexivity. Qed.

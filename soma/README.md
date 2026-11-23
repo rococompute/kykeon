@@ -127,6 +127,14 @@ pairs, delayed queues, receive callbacks and fault prefixes. Native network
 scheduling and socket storage remain runtime boundaries. Its audited manifest
 is `build/soma-kernel_transport.json`. Guest checks make no outbound packets.
 
+`kernel_vector.soma` owns readv/writev traversal and getdents packing/position
+updates. The shared interpreter executes explicit loop transitions without a
+new iteration budget. Seven local properties and 49,997 original-reference
+comparisons cover signed boundaries, partial progress, atomic gathered writes
+and directory fault prefixes. Guest checks cover small directory buffers and
+readv progress before EAGAIN. The manifest is `build/soma-kernel_vector.json`.
+Directory snapshots and underlying VFS primitives remain migration work.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

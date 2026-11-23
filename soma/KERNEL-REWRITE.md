@@ -86,13 +86,23 @@ these tests. Actual network scheduling, flow handles and mutable socket storage
 remain runtime boundaries. Guest send-error cases make no packets; native
 regressions and all seven agent boots pass.
 
+`kernel_vector.soma` owns iovec traversal, atomic write gathering, partial
+read/error results, native signed-counter boundary behavior and getdents
+alignment/field layout/position updates. Loop continuation requests carry the
+next state; the native interpreter adds no fuel limit. Seven local properties
+and 49,997 original-reference trace comparisons cover empty/negative counts,
+wrapping arithmetic, partial progress, memory faults and directory positions.
+Guest checks verify gathered writes, a readv result that precedes EAGAIN,
+small dirent buffers and subsequent directory reads. Directory snapshot
+construction and underlying object/VFS primitives remain migration work.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
    and syscall handler bodies. Number selection, aliases, guarded cases,
    compatibility returns, stat/statx/timespec/uname and socket address/option
    layouts are in Soma.
-2. Descriptor installation/lifetime, vector/positional I/O and connect/receive handlers, epoll
+2. Descriptor installation/lifetime, positional/message I/O and connect/receive handlers, epoll
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.
