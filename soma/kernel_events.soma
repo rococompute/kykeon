@@ -1,4 +1,4 @@
-(** Event/timer setup, epoll registration and packing. Readiness and clock/
+(** Event/timer setup, epoll registration/packing, and poll wait policy. Readiness and clock/
     guest operations are opaque primitives; all decisions and live re-reads
     are explicit actions. Native table iteration preserves callback order. *)
 From Corelib Require Import PrimInt63.
@@ -6,6 +6,7 @@ From Stdlib Require Import List Bool.
 Import kernel_policy.
 Import ListNotations.
 Inductive entry_field:=Entry_mask|Entry_data|Entry_last|Entry_generation.
+Inductive wait_reply:=Wait_ready(count:PrimInt63.int)|Wait_timeout|Wait_dead|Wait_interrupted.
 Inductive timer_field:=Timer_next|Timer_interval|Timer_ticks.
 Inductive object_view(H M:Type):=Object_epoll(table:H)|Object_timer(timer:M)|Object_other.
 Arguments Object_epoll {H M} table. Arguments Object_timer {H M} timer. Arguments Object_other {H M}.
@@ -48,7 +49,16 @@ Inductive event_action(A:Type):=
 | Events_counter_get(counter:C)(continue:PrimInt63.int->event_action A)
 | Events_counter_set(counter:C)(value:PrimInt63.int)(continue:event_action A)
 | Events_iter(table:H)(body:E->event_action unit)(continue:event_action A)
-| Events_timer_fold(objects:list O)(deadline:PrimInt63.int)(continue:PrimInt63.int->event_action A).
+| Events_timer_fold(objects:list O)(deadline:PrimInt63.int)(continue:PrimInt63.int->event_action A)
+| Events_filter(table:H)(keep:E->event_action bool)(continue:event_action A)
+| Events_objects(table:H)(continue:list O->event_action A)
+| Events_refs(object:O)(continue:PrimInt63.int->event_action A)
+| Events_read_i32(address:PrimInt63.int)(continue:PrimInt63.int->event_action A)
+| Events_write16(address value:PrimInt63.int)(continue:event_action A)
+| Events_indices(count:PrimInt63.int)(continue:list PrimInt63.int->event_action A)
+| Events_poll(object:O)(continue:bool->bool->bool->event_action A)
+| Events_poll_objects(process:P)(address:PrimInt63.int)(indices:list PrimInt63.int)(objects:list O)(continue:list O->event_action A)
+| Events_poll_scan(process:P)(address index count total:PrimInt63.int)(continue:PrimInt63.int->event_action A).
 Arguments Events_done {A} value. Arguments Events_arg {A} index continue. Arguments Events_fd {A} process number continue.
 Arguments Events_object {A} object continue. Arguments Events_table {A} capacity continue. Arguments Events_resource {A} request continue.
 Arguments Events_make {A} flags kind continue. Arguments Events_install {A} process object cloexec continue.
@@ -61,6 +71,10 @@ Arguments Events_generation {A} object continue. Arguments Events_ready {A} obje
 Arguments Events_read32 {A} address continue. Arguments Events_read64 {A} address continue. Arguments Events_write32 {A} address value continue.
 Arguments Events_write64 {A} address value continue. Arguments Events_counter {A} value continue. Arguments Events_counter_get {A} counter continue.
 Arguments Events_counter_set {A} counter value continue. Arguments Events_iter {A} table body continue. Arguments Events_timer_fold {A} objects deadline continue.
+Arguments Events_filter {A} table keep continue. Arguments Events_objects {A} table continue. Arguments Events_refs {A} object continue.
+Arguments Events_read_i32 {A} address continue. Arguments Events_write16 {A} address value continue. Arguments Events_indices {A} count continue.
+Arguments Events_poll {A} object continue. Arguments Events_poll_objects {A} process address indices objects continue.
+Arguments Events_poll_scan {A} process address index count total continue.
 Definition timer_fold_step {A}objects deadline(continue:PrimInt63.int->event_action A):=match objects with
  |[]=>continue deadline|object::rest=>Events_object object(fun kind=>match kind with
  |Object_timer timer=>Events_timer_get timer Timer_next(fun next=>Events_timer_fold rest(timer_deadline_step deadline next)continue)
@@ -110,6 +124,67 @@ Definition sys_epoll_ctl process:=Events_arg 0(fun fd=>Events_fd process fd(fun 
  |None=>Events_done(sub zero 9%uint63)|Some object=>Events_object object(fun view=>match view with
  |Object_epoll table=>match target with Some target=>control_existing table target|None=>control_missing table end
  |_=>Events_done(sub zero 9%uint63)end)end)))).
+(* wait_until retains its checked readiness/wakeup machinery. These programs
+   own the retry policy: epoll captures its timer bound before the first wait;
+   ppoll captures membership once but recomputes live timer fields each retry.
+   Loop nodes are unbounded and expose the original bind continuation scope. *)
+Inductive event_program:=
+| Program_return(value:PrimInt63.int)
+| Program_clock(continue:PrimInt63.int->event_program)
+| Program_timer_bound(objects:list O)(continue:PrimInt63.int->event_program)
+| Program_wait(deadline:PrimInt63.int)(condition:event_action(option PrimInt63.int))(continue:wait_reply->event_program)
+| Program_sleep(duration:PrimInt63.int)
+| Program_epoll_loop(table:H)(address maximum deadline bound:PrimInt63.int)
+| Program_poll_loop(process:P)(address count:PrimInt63.int)(objects:list O)(deadline:PrimInt63.int).
+Definition return_action value:=Events_done(Program_return value).
+Definition poll_objects_step {A}process address indices objects(continue:list O->event_action A):=match indices with
+ |[]=>continue(reverse objects)
+ |index::rest=>Events_read_i32(add address(PrimInt63.mul 8%uint63 index))(fun fd=>Events_fd process fd(fun found=>
+ Events_poll_objects process address rest(match found with None=>objects|Some object=>object::objects end)continue))end.
+Definition poll_scan_step {A}process address index count total(continue:PrimInt63.int->event_action A):=
+ if lt index count then let slot:=add address(PrimInt63.mul 8%uint63 index)in
+ Events_read_i32 slot(fun fd=>Events_read32(add slot 4%uint63)(fun events=>let events:=PrimInt63.land events 65535%uint63 in
+ let finish rev:=Events_write16(add slot 6%uint63)rev(Events_poll_scan process address(add index one)count
+  (if eq rev zero then total else add total one)continue)in
+ if lt fd zero then finish zero else Events_fd process fd(fun found=>match found with
+ |None=>finish 32%uint63|Some object=>Events_poll object(fun read write hangup=>finish
+ (PrimInt63.lor(PrimInt63.lor(if read&&negb(eq(PrimInt63.land events one)zero)then one else zero)
+ (if write&&negb(eq(PrimInt63.land events 4%uint63)zero)then 4%uint63 else zero))(if hangup then 16%uint63 else zero)))end)))
+ else continue total.
+Definition epoll_loop_step table address maximum deadline bound:=Program_wait(word_min deadline bound)
+ (collect table address maximum(fun count=>Events_done(if lt zero count then Some count else None)))
+ (fun reply=>match reply with
+ |Wait_ready count=>Program_return count
+ |Wait_timeout=>Program_clock(fun now=>if le deadline now then Program_return zero else Program_epoll_loop table address maximum deadline bound)
+ |Wait_dead|Wait_interrupted=>Program_return(sub zero 4%uint63)end).
+Definition poll_loop_step process address count objects deadline:=Program_timer_bound objects(fun bound=>Program_wait(word_min deadline bound)(Events_poll_scan process address zero count zero(fun count=>Events_done(if lt zero count then Some count else None)))
+ (fun reply=>match reply with
+ |Wait_ready count=>Program_return count
+ |Wait_timeout=>Program_clock(fun now=>if le deadline now then Program_return zero else Program_poll_loop process address count objects deadline)
+ |Wait_dead|Wait_interrupted=>Program_return(sub zero 4%uint63)end)).
+Definition epoll_timed table address maximum timeout:=Events_filter table(fun entry=>Events_entry_object entry(fun object=>Events_refs object(fun refs=>Events_done(lt zero refs))))
+ (Events_objects table(fun objects=>let finish deadline:=timer_deadline objects(fun bound=>
+ match timeout with
+ |Some duration=>if eq duration zero then collect table address maximum(fun count=>return_action count)
+  else Events_done(Program_epoll_loop table address maximum deadline bound)
+ |None=>Events_done(Program_epoll_loop table address maximum deadline bound)end)in
+ match timeout with None=>finish signed_max|Some duration=>Events_clock(fun now=>finish(add now duration))end)).
+Definition sys_epoll_wait process(legacy:bool):=Events_arg 0(fun fd=>Events_fd process fd(fun found=>match found with
+ |None=>return_action(sub zero 9%uint63)|Some object=>Events_object object(fun kind=>match kind with
+ |Object_epoll table=>Events_arg 1(fun address=>Events_arg 2(fun maximum=>Events_arg 3(fun timeout=>if legacy then
+  let timeout:=s32 timeout in epoll_timed table address maximum(if lt timeout zero then None else Some(PrimInt63.mul timeout 1000000%uint63))
+  else Events_timespec timeout(epoll_timed table address maximum))))
+ |_=>return_action(sub zero 9%uint63)end)end)).
+Definition poll_timed process address count timeout:=Events_indices count(fun indices=>Events_poll_objects process address indices[](fun objects=>
+ let finish deadline:=match timeout with
+ |Some duration=>if eq duration zero then Events_poll_scan process address zero count zero return_action
+  else Events_done(Program_poll_loop process address count objects deadline)
+ |None=>Events_done(Program_poll_loop process address count objects deadline)end in
+ match timeout with None=>finish signed_max|Some duration=>Events_clock(fun now=>finish(add now duration))end)).
+Definition sys_ppoll process:=Events_arg 0(fun address=>Events_arg 1(fun count=>Events_arg 2(fun pointer=>Events_timespec pointer(poll_timed process address count)))).
+Definition sys_pselect (_:unit):=Events_arg 4(fun pointer=>Events_timespec pointer(fun timeout=>match timeout with
+ |None=>return_action(sub zero 38%uint63)|Some duration=>Events_done(Program_sleep duration)end)).
+
 End Actions.
 Arguments Events_done {P O H E C M A} value. Arguments Events_arg {P O H E C M A} index continue.
 Arguments Events_fd {P O H E C M A} process number continue. Arguments Events_object {P O H E C M A} object continue.
@@ -128,4 +203,13 @@ Arguments Events_read64 {P O H E C M A} address continue. Arguments Events_write
 Arguments Events_write64 {P O H E C M A} address value continue. Arguments Events_counter {P O H E C M A} value continue.
 Arguments Events_counter_get {P O H E C M A} counter continue. Arguments Events_counter_set {P O H E C M A} counter value continue.
 Arguments Events_iter {P O H E C M A} table body continue. Arguments Events_timer_fold {P O H E C M A} objects deadline continue.
-Definition main:=(@collect,@collect_entry,@packed,@rearm,@timer_deadline,@timer_fold_step,@sys_eventfd,@sys_timer_create,@sys_timer_set,@sys_timer_get,@sys_epoll_create,@sys_epoll_ctl).
+Arguments Events_filter {P O H E C M A} table keep continue. Arguments Events_objects {P O H E C M A} table continue. Arguments Events_refs {P O H E C M A} object continue.
+Arguments Events_read_i32 {P O H E C M A} address continue. Arguments Events_write16 {P O H E C M A} address value continue. Arguments Events_indices {P O H E C M A} count continue.
+Arguments Events_poll {P O H E C M A} object continue. Arguments Events_poll_objects {P O H E C M A} process address indices objects continue.
+Arguments Events_poll_scan {P O H E C M A} process address index count total continue.
+Arguments Program_return {P O H E C M} value. Arguments Program_clock {P O H E C M} continue.
+Arguments Program_timer_bound {P O H E C M} objects continue.
+Arguments Program_wait {P O H E C M} deadline condition continue. Arguments Program_sleep {P O H E C M} duration.
+Arguments Program_epoll_loop {P O H E C M} table address maximum deadline bound.
+Arguments Program_poll_loop {P O H E C M} process address count objects deadline.
+Definition main:=(@collect,@collect_entry,@packed,@rearm,@timer_deadline,@timer_fold_step,@sys_eventfd,@sys_timer_create,@sys_timer_set,@sys_timer_get,@sys_epoll_create,@sys_epoll_ctl,@sys_epoll_wait,@sys_ppoll,@sys_pselect,@epoll_loop_step,@poll_loop_step,@poll_objects_step,@poll_scan_step).

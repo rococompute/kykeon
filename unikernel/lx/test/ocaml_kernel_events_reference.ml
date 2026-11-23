@@ -20,6 +20,8 @@ module Guest=struct
  let memory:(int,string)Hashtbl.t=Hashtbl.create 16
  let get ctx i=emit "register"[i][];ctx.registers.(i)
  let get_u32 address=emit "read32"[address][];Option.value ~default:0(Hashtbl.find_opt words address)
+ let get_i32 address=emit "read_i32"[address][];Policy.s32(Option.value ~default:0(Hashtbl.find_opt words address))
+ let set_u16 address value=emit "write16"[address;value][];Hashtbl.replace memory address("16:"^string_of_int value)
  let get_u64 address=emit "read64"[address][];Option.value ~default:0(Hashtbl.find_opt words address)
  let set_u32 address value=emit "write32"[address;value][];Hashtbl.replace memory address("32:"^string_of_int value)
  let set_u64 address value=emit "write64"[address;value][];Hashtbl.replace memory address("64:"^string_of_int value)
@@ -57,6 +59,8 @@ let clocks=ref[0]
 let mono_ns()=emit "clock"[][];match !clocks with []->0|[value]->value|value::rest->clocks:=rest;value
 let notify()=emit "notify"[][]
 let ready_mask object_ mask=emit "ready"[object_.oid;mask][];let r,w,h=object_.readiness in Policy.ready_mask r w h mask
+let get_refs object_=emit "refs"[object_.oid][];object_.refs
+let poll_obj object_=emit "poll"[object_.oid][];object_.readiness
 let gen_of object_=emit "generation"[object_.oid][];object_.gen
 let epi_events e=let current=ready_mask e.eobj e.ev in Policy.epoll_events e.ev current e.last(gen_of e.eobj)e.lastgen
 let timer_deadline objs=List.fold_left(fun acc o->match o.k with Timer t->Policy.timer_deadline_step acc(get_timer t E.Timer_next)|_->acc)Policy.signed_max objs
@@ -66,6 +70,8 @@ module Hashtbl=struct
  let mem table number=emit "table.member"[table_id table;number][];Stdlib.Hashtbl.mem table number
  let find_opt table number=emit "table.find"[table_id table;number][];Stdlib.Hashtbl.find_opt table number
  let remove table number=emit "table.remove"[table_id table;number][];Stdlib.Hashtbl.remove table number
+ let filter_map_inplace fn table=emit "table.filter"[table_id table][];Stdlib.Hashtbl.filter_map_inplace fn table
+ let fold fn table initial=emit "table.fold"[table_id table][];Stdlib.Hashtbl.fold fn table initial
  let replace table number entry=emit "table.insert"[table_id table;number;entry_id entry;entry.ev;entry.data;entry.last;entry.lastgen;entry.eobj.oid][];Stdlib.Hashtbl.replace table number entry
 end
 let u32=Policy.u32
@@ -129,3 +135,93 @@ let syscall th kind=let p=th.proc in let a i=reg th i in match kind with
       | Some { obj = { k = Epoll h; _ }; _ }, None -> if a 1 = 2 then (Hashtbl.remove h (a 2); ret 0) else ret (-ebadf)
       | _ -> ret (-ebadf))
  |_->failwith"unsupported event control syscall"
+
+module List=struct
+ include List
+ let init count fn=emit "indices"[count][];List.init count fn
+end
+open Lwt.Infix
+let wait_calls=ref 0
+let wait_delay=ref false
+let wait_error:exn option ref=ref None
+let outcomes:[ `Timeout|`Dead|`Intr ]list ref=ref[]
+let pending:(unit->unit)list ref=ref[]
+let wait_until ~deadline _thread condition=
+ incr wait_calls;emit "wait"[deadline;!wait_calls][];
+ let outcome=match !outcomes with []->`Timeout|[value]->value|value::rest->outcomes:=rest;value in
+ if outcome=`Dead then Lwt.return `Dead else match condition()with
+ |Some count->Lwt.return(`Ok count)
+ |None->(match !wait_error with Some error->Lwt.fail error|None->
+  if not !wait_delay then Lwt.return(outcome:>[ `Ok of int|`Timeout|`Dead|`Intr ])
+  else let gate,resolver=Lwt.task()in
+   Lwt.on_cancel gate(fun()->emit "wait.cancel"[][]);
+   pending:= !pending@[fun()->if Lwt.is_sleeping gate then Lwt.wakeup_later resolver()];
+   gate >>=fun()->emit "wait.resume"[][];match condition()with
+   |Some count->Lwt.return(`Ok count)|None->Lwt.return(outcome:>[ `Ok of int|`Timeout|`Dead|`Intr ]))
+let sleep_ns duration=emit "sleep"[duration][];match !wait_error with Some error->Lwt.fail error|None->
+ if not !wait_delay then Lwt.return_unit else let gate,resolver=Lwt.task()in
+ Lwt.on_cancel gate(fun()->emit "sleep.cancel"[][]);
+ pending:= !pending@[fun()->if Lwt.is_sleeping gate then Lwt.wakeup_later resolver()];gate
+let eintr=4 and enosys=38
+
+(* Original wait branches; only the refs read uses an instrumented getter. *)
+let wait_syscall th kind=let p=th.proc in let a i=reg th i in match kind with
+  | Dispatch.Sys_epoll_wait legacy_wait -> (
+      match get_fd p (a 0) with
+      | Some { obj = { k = Epoll h; _ }; _ } -> (
+          let evaddr = a 1 and maxev = a 2 in
+          let timeout_ns =
+            if legacy_wait then (let t = s32 (a 3) in if t < 0 then None else Some (t * 1_000_000))
+            else ts_ns (a 3)
+          in
+          (* drop entries whose fd was closed *)
+          Hashtbl.filter_map_inplace (fun _ e -> if get_refs e.eobj <= 0 then None else Some e) h;
+          let objs = Hashtbl.fold (fun _ e acc -> e.eobj :: acc) h [] in
+          let deadline = match timeout_ns with None -> max_int | Some t -> mono_ns () + t in
+          let td = timer_deadline objs in
+          let rec loop () =
+            wait_until ~deadline:(min deadline td) th (fun () -> let n = epoll_collect p h evaddr maxev in if n > 0 then Some n else None) >>= function
+            | `Ok n -> ret n
+            | `Timeout -> if mono_ns () >= deadline then ret 0 else loop ()
+            | `Dead | `Intr -> ret (-eintr)
+          in
+          match timeout_ns with Some 0 -> ret (epoll_collect p h evaddr maxev) | _ -> loop ())
+      | _ -> ret (-ebadf))
+  | Dispatch.Sys_ppoll -> (
+      let fds = a 0 and nfds = a 1 in
+      let timeout = ts_ns (a 2) in
+      let scan () =
+        let n = ref 0 in
+        for i = 0 to nfds - 1 do
+          let e = fds + (8 * i) in
+          let fd = Guest.get_i32 e and events = Guest.get_u32 (e + 4) land 0xffff in
+          let rev =
+            if fd < 0 then 0
+            else
+              match get_fd p fd with
+              | None -> 0x20
+              | Some f ->
+                  let r, w, hup = poll_obj f.obj in
+                  (if r && events land 1 <> 0 then 1 else 0) lor (if w && events land 4 <> 0 then 4 else 0) lor if hup then 0x10 else 0
+          in
+          Guest.set_u16 (e + 6) rev;
+          if rev <> 0 then incr n
+        done;
+        !n
+      in
+      let objs = List.filter_map (fun i -> match get_fd p (Guest.get_i32 (fds + (8 * i))) with Some f -> Some f.obj | None -> None) (List.init nfds Fun.id) in
+      let deadline = match timeout with None -> max_int | Some t -> mono_ns () + t in
+      let rec loop () =
+        wait_until ~deadline:(min deadline (timer_deadline objs)) th (fun () -> let n = scan () in if n > 0 then Some n else None) >>= function
+        | `Ok n -> ret n
+        | `Timeout -> if mono_ns () >= deadline then ret 0 else loop ()
+        | `Dead | `Intr -> ret (-eintr)
+      in
+      match timeout with Some 0 -> ret (scan ()) | _ -> loop ())
+  | Dispatch.Sys_pselect -> (
+      (* only used as a sleep in practice *)
+      match ts_ns (a 4) with
+      | Some t -> sleep_ns t >|= fun () -> 0
+      | None -> ret (-enosys))
+  (* --- memory --- *)
+ |_->failwith"unsupported wait syscall"

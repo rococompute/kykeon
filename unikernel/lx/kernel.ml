@@ -270,11 +270,6 @@ and epi_events e =
   let current = ready_mask e.eobj e.ev in
   Policy.epoll_events e.ev current e.last (gen_of e.eobj) e.lastgen
 
-(* earliest timer deadline among objects, to bound waits *)
-let timer_deadline objs =
-  List.fold_left (fun acc o -> match o.k with
-    | Timer t -> Policy.timer_deadline_step acc t.next | _ -> acc) Policy.signed_max objs
-
 let deliverable th = Policy.signals_deliverable th.sigmask th.pending
 
 let rec wait_until ?(deadline = max_int) th cond =
@@ -864,7 +859,7 @@ let do_clone th flags newsp ptid tls ctid =
 
 module Events = Kernel_events
 module Events_runtime = Kernel_events_adapter
-let events_effects ?(arg=(fun _ -> assert false)) () = {
+let events_effects ?(arg=(fun _ -> assert false)) ?(wait=(fun _ _ -> assert false)) () = {
   Events_runtime.arg;fd=(fun p number -> Option.map (fun f -> f.obj) (get_fd p number));
   view=(fun object_ -> let kind=object_.k in match kind with Epoll table -> Events.Object_epoll table | Timer _ -> Events.Object_timer kind | _ -> Events.Object_other);
   table=(fun capacity -> Hashtbl.create capacity);
@@ -881,9 +876,12 @@ let events_effects ?(arg=(fun _ -> assert false)) () = {
   generation=gen_of;ready=ready_mask;report=epi_events;
   read32=Guest.get_u32;read64=Guest.get_u64;write32=Guest.set_u32;write64=Guest.set_u64;
   counter=ref;counter_get=(fun counter -> !counter);counter_set=(fun counter value -> counter:=value);
-  iter=(fun table body -> Hashtbl.iter (fun _ entry -> body entry) table)
+  iter=(fun table body -> Hashtbl.iter (fun _ entry -> body entry) table);
+  filter=(fun table keep -> Hashtbl.filter_map_inplace (fun _ entry -> if keep entry then Some entry else None) table);
+  objects=(fun table -> Hashtbl.fold (fun _ entry objects -> entry.eobj::objects) table []);refs=(fun object_ -> object_.refs);
+  read_i32=Guest.get_i32;write16=Guest.set_u16;indices=(fun count -> List.init count Fun.id);poll=poll_obj;
+  wait;sleep=sleep_ns
 }
-let epoll_collect _p table address maximum = Events_runtime.perform (events_effects ()) (Events.collect table address maximum (fun count -> Events.Events_done count))
 
 (* ---------------- signals ----------------
 
@@ -991,6 +989,7 @@ let syscall th nr : int Lwt.t =
   in
   let filesystem action = Filesystem_runtime.syscall {filesystem_effects with arg=a; path_arg} action in
   let events action = Events_runtime.perform (events_effects ~arg:a ()) action in
+  let event_wait action = Events_runtime.syscall (events_effects ~arg:a ~wait:(fun deadline condition -> wait_until ~deadline th condition) ()) action in
   match Dispatch.classify Guest.high_base a nr with
   | Dispatch.Sys_return value -> ret value
   | Dispatch.Sys_openat -> filesystem (Filesystem.sys_openat filesystem_native p)
@@ -1082,63 +1081,9 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_memfd -> filesystem (Filesystem.sys_memfd p)
   | Dispatch.Sys_epoll_create -> ret (events (Events.sys_epoll_create p))
   | Dispatch.Sys_epoll_ctl -> ret (events (Events.sys_epoll_ctl p))
-  | Dispatch.Sys_epoll_wait legacy_wait -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Epoll h; _ }; _ } -> (
-          let evaddr = a 1 and maxev = a 2 in
-          let timeout_ns =
-            if legacy_wait then (let t = s32 (a 3) in if t < 0 then None else Some (t * 1_000_000))
-            else ts_ns (a 3)
-          in
-          (* drop entries whose fd was closed *)
-          Hashtbl.filter_map_inplace (fun _ e -> if e.eobj.refs <= 0 then None else Some e) h;
-          let objs = Hashtbl.fold (fun _ e acc -> e.eobj :: acc) h [] in
-          let deadline = match timeout_ns with None -> max_int | Some t -> mono_ns () + t in
-          let td = timer_deadline objs in
-          let rec loop () =
-            wait_until ~deadline:(min deadline td) th (fun () -> let n = epoll_collect p h evaddr maxev in if n > 0 then Some n else None) >>= function
-            | `Ok n -> ret n
-            | `Timeout -> if mono_ns () >= deadline then ret 0 else loop ()
-            | `Dead | `Intr -> ret (-eintr)
-          in
-          match timeout_ns with Some 0 -> ret (epoll_collect p h evaddr maxev) | _ -> loop ())
-      | _ -> ret (-ebadf))
-  | Dispatch.Sys_ppoll -> (
-      let fds = a 0 and nfds = a 1 in
-      let timeout = ts_ns (a 2) in
-      let scan () =
-        let n = ref 0 in
-        for i = 0 to nfds - 1 do
-          let e = fds + (8 * i) in
-          let fd = Guest.get_i32 e and events = Guest.get_u32 (e + 4) land 0xffff in
-          let rev =
-            if fd < 0 then 0
-            else
-              match get_fd p fd with
-              | None -> 0x20
-              | Some f ->
-                  let r, w, hup = poll_obj f.obj in
-                  (if r && events land 1 <> 0 then 1 else 0) lor (if w && events land 4 <> 0 then 4 else 0) lor if hup then 0x10 else 0
-          in
-          Guest.set_u16 (e + 6) rev;
-          if rev <> 0 then incr n
-        done;
-        !n
-      in
-      let objs = List.filter_map (fun i -> match get_fd p (Guest.get_i32 (fds + (8 * i))) with Some f -> Some f.obj | None -> None) (List.init nfds Fun.id) in
-      let deadline = match timeout with None -> max_int | Some t -> mono_ns () + t in
-      let rec loop () =
-        wait_until ~deadline:(min deadline (timer_deadline objs)) th (fun () -> let n = scan () in if n > 0 then Some n else None) >>= function
-        | `Ok n -> ret n
-        | `Timeout -> if mono_ns () >= deadline then ret 0 else loop ()
-        | `Dead | `Intr -> ret (-eintr)
-      in
-      match timeout with Some 0 -> ret (scan ()) | _ -> loop ())
-  | Dispatch.Sys_pselect -> (
-      (* only used as a sleep in practice *)
-      match ts_ns (a 4) with
-      | Some t -> sleep_ns t >|= fun () -> 0
-      | None -> ret (-enosys))
+  | Dispatch.Sys_epoll_wait legacy_wait -> event_wait (Events.sys_epoll_wait p legacy_wait)
+  | Dispatch.Sys_ppoll -> event_wait (Events.sys_ppoll p)
+  | Dispatch.Sys_pselect -> event_wait (Events.sys_pselect ())
   (* --- memory --- *)
   | Dispatch.Sys_brk -> Mapping_runtime.perform (mapping_effects p) (Mapping.brk (mapping_state p) (a 0))
   | Dispatch.Sys_mmap ->

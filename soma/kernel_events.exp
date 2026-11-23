@@ -56,3 +56,51 @@ Proof. reflexivity. Qed.
 Theorem missing_target_control_reads_operation_first : forall P O H E C M table,
  exists next,@control_missing P O H E C M table=Events_arg 1 next.
 Proof. intros. eexists. reflexivity. Qed.
+
+Theorem epoll_wait_reads_descriptor_first : forall P O H E C M process legacy,
+ exists next,@sys_epoll_wait P O H E C M process legacy=Events_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem ppoll_reads_array_argument_first : forall P O H E C M process,
+ exists next,@sys_ppoll P O H E C M process=Events_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem pselect_only_requests_timespec_argument : forall P O H E C M,
+ @sys_pselect P O H E C M tt=Events_arg 4(fun pointer=>Events_timespec pointer(fun timeout=>match timeout with
+ |None=>return_action(sub zero 38%uint63)|Some duration=>Events_done(Program_sleep duration)end)).
+Proof. reflexivity. Qed.
+Theorem epoll_filters_before_collecting_objects : forall P O H E C M table address maximum timeout,
+ exists keep next,@epoll_timed P O H E C M table address maximum timeout=Events_filter table keep next.
+Proof. intros. eexists. eexists. reflexivity. Qed.
+Theorem ppoll_allocates_indices_before_object_reads : forall P O H E C M process address count timeout,
+ exists next,@poll_timed P O H E C M process address count timeout=Events_indices count next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem epoll_retry_keeps_captured_timer_bound : forall P O H E C M table address maximum deadline bound,
+ exists condition next,@epoll_loop_step P O H E C M table address maximum deadline bound=Program_wait(word_min deadline bound)condition next.
+Proof. intros. eexists. eexists. reflexivity. Qed.
+Theorem ppoll_retry_refreshes_captured_objects_timer_bound : forall P O H E C M process address count objects deadline,
+ exists next,@poll_loop_step P O H E C M process address count objects deadline=Program_timer_bound objects next.
+Proof. intros. eexists. reflexivity. Qed.
+Section ProgramReplies.
+Context {P O H E C M:Type}.
+Definition reply_wait(program:@event_program P O H E C M)reply:=match program with Program_wait _ _ next=>next reply|_=>program end.
+Definition reply_bound(program:@event_program P O H E C M)bound:=match program with Program_timer_bound _ next=>next bound|_=>program end.
+End ProgramReplies.
+Theorem epoll_dead_wait_returns_intr : forall P O H E C M table address maximum deadline bound,
+ reply_wait(@epoll_loop_step P O H E C M table address maximum deadline bound)Wait_dead=Program_return(sub zero 4%uint63).
+Proof. reflexivity. Qed.
+Theorem epoll_interrupted_wait_returns_intr : forall P O H E C M table address maximum deadline bound,
+ reply_wait(@epoll_loop_step P O H E C M table address maximum deadline bound)Wait_interrupted=Program_return(sub zero 4%uint63).
+Proof. reflexivity. Qed.
+Theorem ppoll_timeout_retries_without_new_object_membership : forall P O H E C M process address count objects deadline bound,
+ reply_wait(reply_bound(@poll_loop_step P O H E C M process address count objects deadline)bound)Wait_timeout=
+ Program_clock(fun now=>if le deadline now then Program_return zero else Program_poll_loop process address count objects deadline).
+Proof. reflexivity. Qed.
+Theorem epoll_timeout_retries_without_new_timer_bound : forall P O H E C M table address maximum deadline bound,
+ reply_wait(@epoll_loop_step P O H E C M table address maximum deadline bound)Wait_timeout=
+ Program_clock(fun now=>if le deadline now then Program_return zero else Program_epoll_loop table address maximum deadline bound).
+Proof. reflexivity. Qed.
+Theorem empty_poll_objects_finishes_in_original_order : forall P O H E C M A process address objects(next:list O->@event_action P O H E C M A),
+ poll_objects_step process address [] objects next=next(reverse objects).
+Proof. reflexivity. Qed.
+Theorem empty_poll_scan_has_no_memory_effect : forall P O H E C M A process address total(next:PrimInt63.int->@event_action P O H E C M A),
+ poll_scan_step process address zero zero total next=next total.
+Proof. reflexivity. Qed.
