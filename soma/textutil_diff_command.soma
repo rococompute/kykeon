@@ -150,6 +150,32 @@ Definition directory_header options path_a path_b := "diff " ++ (if String.eqb (
 Definition ordinary_header path_a path_b := "diff " ++ path_a ++ " " ++ path_b ++ newline.
 Definition comparison_key options last missing text := normalize_key options text ++ (if last && missing then nul else "").
 Definition blank_line text := String.eqb (trim text) "".
+(** Generic native arrays and the canonical checked diff/formatters remain
+    opaque. Field reads stay inside each native mapi callback. *)
+Definition is_last index count := eq index (sub count one).
+Definition keyed_line options index count missing line :=
+  comparison_key options (is_last index count) missing line.
+Definition mapped_keys {F A} (get_lines:F->A)
+  (fields:key_options->F->PrimInt63.int->string->string)
+  (mapi:(PrimInt63.int->string->string)->A->A) options file :=
+  let lines := get_lines file in
+  mapi (fun index line => fields options file index line) lines.
+Definition prepare_changes {F A E B} (get_lines:F->A)
+  (fields:key_options->F->PrimInt63.int->string->string)
+  (mapi:(PrimInt63.int->string->string)->A->A)
+  (myers:A->A->E) (blocks:E->list B) (convert:list B->list change_block) options a b :=
+  let ka := mapped_keys get_lines fields mapi options a in
+  let kb := mapped_keys get_lines fields mapi options b in
+  let edits := myers ka kb in let result := blocks edits in convert result.
+Definition prepare_blank {F A} (get_lines:F->A)
+  (slice:A->PrimInt63.int->PrimInt63.int->A) (all:(string->bool)->A->bool) file start count :=
+  let lines := get_lines file in let selected := slice lines start count in all blank_line selected.
+Definition prepare_render {I F B} (convert:list change_block->list B)
+  (format_unified:I->PrimInt63.int->F->F->list B->string)
+  (format_normal:F->F->list B->string) iso_time (unified:bool) context a b blocks :=
+  let native_blocks := convert blocks in
+  if unified then format_unified iso_time context a b native_blocks
+  else format_normal a b native_blocks.
 Definition names_action {F N H} path (next : list string -> command_action F N H) :=
   Command_lookup path (fun found => match found with Some node => Command_entries (node_handle node) next | None => next [] end).
 Definition compare_entry {F N H} options d1 d2 name tasks status : command_action F N H :=
@@ -237,4 +263,4 @@ Definition command_start {F N H} options operands : command_action F N H :=
     | [] | [_] => Command_error ("diff: missing operand after '" ++ String.concat " " operands ++ "'" ++ newline ++
         "diff: Try 'diff --help' for more information." ++ newline) (Command_done two)
     | _::_::extra::_ => Command_error ("diff: extra operand '" ++ extra ++ "'" ++ newline) (Command_done two) end.
-Definition main := (@command_start,@command_step,@getopt_error,rewrite_arguments,directory_flags,comparison_key,blank_line,@prepare_options).
+Definition main := (@command_start,@command_step,@getopt_error,rewrite_arguments,directory_flags,comparison_key,blank_line,@prepare_options,is_last,keyed_line,@mapped_keys,@prepare_changes,@prepare_blank,@prepare_render).

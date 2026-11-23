@@ -99,3 +99,29 @@ Proof. reflexivity. Qed.
 Theorem prepared_key_trailing_space_uses_native_leaf : forall O(native:option_intrinsics O) opts,
  trailing_space(key_flags(prepare_options native opts))=opt_Z _ native opts.
 Proof. reflexivity. Qed.
+
+Theorem keyed_line_preserves_last_line_test : forall options index count missing line,
+ keyed_line options index count missing line=
+ comparison_key options(eq index(sub count one))missing line.
+Proof. reflexivity. Qed.
+Theorem mapped_keys_keep_generic_mapi : forall F A(get_lines:F->A)fields mapi options file,
+ mapped_keys get_lines fields mapi options file=
+ mapi(fun index line=>fields options file index line)(get_lines file).
+Proof. reflexivity. Qed.
+Theorem prepared_changes_preserve_pipeline : forall F A E B(get_lines:F->A)fields mapi
+ (myers:A->A->E)(blocks:E->list B)convert options a b,
+ prepare_changes get_lines fields mapi myers blocks convert options a b=
+ convert(blocks(myers(mapped_keys get_lines fields mapi options a)
+ (mapped_keys get_lines fields mapi options b))).
+Proof. reflexivity. Qed.
+Theorem prepared_blank_slices_before_scan : forall F A(get_lines:F->A)slice all file start count,
+ prepare_blank get_lines slice all file start count=all blank_line(slice(get_lines file)start count).
+Proof. reflexivity. Qed.
+Theorem prepared_unified_render_uses_converted_blocks : forall I F B(convert:list change_block->list B)
+ (unified:I->PrimInt63.int->F->F->list B->string)normal iso context a b blocks,
+ prepare_render convert unified normal iso true context a b blocks=unified iso context a b(convert blocks).
+Proof. reflexivity. Qed.
+Theorem prepared_normal_render_uses_converted_blocks : forall I F B(convert:list change_block->list B)
+ (unified:I->PrimInt63.int->F->F->list B->string)normal iso context a b blocks,
+ prepare_render convert unified normal iso false context a b blocks=normal a b(convert blocks).
+Proof. reflexivity. Qed.

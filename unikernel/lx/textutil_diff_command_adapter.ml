@@ -6,14 +6,19 @@ let view node={P.node_handle=node;kind=(match node.Vfs.kind with Vfs.Dir _->P.No
 let policy_block(os,ol,ns,nl)={P.old_start=os;old_count=ol;new_start=ns;new_count=nl}
 let native_block b=b.P.old_start,b.old_count,b.new_start,b.new_count
 let make_file label lines missing time : D.dfile={D.label;lines=Array.of_list lines;missing_nl=missing;time}
-let changes options (a:D.dfile) (b:D.dfile)=
- let ka=Array.mapi(fun i line->P.comparison_key options (i=Array.length a.lines-1) a.missing_nl line)a.lines in
- let kb=Array.mapi(fun i line->P.comparison_key options (i=Array.length b.lines-1) b.missing_nl line)b.lines in
- List.map policy_block(D.blocks(D.myers ka kb))
-let blank (file:D.dfile) start count=Array.for_all P.blank_line(Array.sub file.lines start count)
+let file_lines (file:D.dfile)=file.lines
+(* Projection argument shape preserves native/bytecode scheduling of the
+   immutable missing_nl load around Array.length, including live file aliases. *)
+let line_fields options (file:D.dfile) index line=
+ P.comparison_key options (P.is_last index (Array.length file.lines)) file.missing_nl line
+let map_policy_blocks blocks=List.map policy_block blocks
+let map_native_blocks blocks=List.map native_block blocks
+let unified_native iso_time context a b blocks=D.format_unified iso_time ~context a b blocks
+let changes options a b=
+ P.prepare_changes file_lines line_fields Array.mapi D.myers D.blocks map_policy_blocks options a b
+let blank file start count=P.prepare_blank file_lines Array.sub Array.for_all file start count
 let render iso_time unified context a b blocks=
- let blocks=List.map native_block blocks in
- if unified then D.format_unified iso_time ~context a b blocks else D.format_normal a b blocks
+ P.prepare_render map_native_blocks unified_native D.format_normal iso_time unified context a b blocks
 
 type ('time,'node,'file) operations={
  lookup:string->'node P.node_view option;resolve:string->'node P.node_view option;
