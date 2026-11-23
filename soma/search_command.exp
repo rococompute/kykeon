@@ -135,3 +135,39 @@ Proof.
  - rewrite binary_fuel_length. pose proof(binary_span_within_input_and_window cursor).
    change(binary_span cursor<=65536). lia.
 Qed.
+
+(** Native scope contracts are about executed programs, independent of the
+    extracted Lwt representation. *)
+Theorem native_done_has_no_callback : forall N M O S H value,
+ @dispatch N M O S H(Ready_done value)=Native.Promise_return value.
+Proof. reflexivity. Qed.
+Theorem native_bind_leaves_continuation_unprotected : forall N M O S H self first next,
+ @dispatch N M O S H(Ready_bind self first next)=Native.Promise_bind_entry
+ (fun _=>Native.Export(Native.Call_callback self first))
+ (fun value=>Native.Export(Native.Call_callback self(next value))).
+Proof. reflexivity. Qed.
+Theorem native_map_catches_only_continuation : forall N M O S H self first next,
+ @dispatch N M O S H(Ready_map self first next)=Native.Promise_bind_entry
+ (fun _=>Native.Export(Native.Call_callback self first))
+ (fun value=>Native.Export(Native.Promise_catch
+   (fun _=>Native.Export(Native.Call_callback self(next value)))
+   (fun error=>Native.Export(Native.Promise_fail error)))).
+Proof. reflexivity. Qed.
+Theorem native_apply_defers_action_body : forall N M O S H self body,
+ @dispatch N M O S H(Ready_apply self body)=Native.Promise_apply
+ (fun _=>Native.Export(Native.Call_callback self(body tt))).
+Proof. reflexivity. Qed.
+Theorem native_resolve_continuation_outside_catch : forall N M O S H native ops self path next,
+ @execute_step N M O S H native ops self(Command_resolve path next)=Native.Bind
+ (Native.Protect(Native.Invoke(fun _=>op_resolve ops path)(fun value=>Native.Return(Some value)))
+   (fun error=>if op_resolve_error ops error then Native.Return None else Native.Throw error))
+ (fun value=>Native.Return(Native.Continue(next value))).
+Proof. reflexivity. Qed.
+Theorem native_emit_drops_unrelated_providers : forall N M O S H native ops self destination text,
+ @execute_step N M O S H native ops self(Command_emit destination text)=
+ let output:=op_emit ops in Native.Return(Native.Finish(Ready_unit(fun _=>output destination text))).
+Proof. reflexivity. Qed.
+Theorem native_read_drops_unrelated_providers : forall N M O S H native ops self node,
+ @execute_step N M O S H native ops self(Command_read_string node)=
+ let read:=op_read_string ops in Native.Return(Native.Finish(Ready_read(fun _=>read node))).
+Proof. reflexivity. Qed.

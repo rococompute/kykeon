@@ -821,6 +821,7 @@
 
 (executable
  (name search_command_test)
+ (modes byte exe)
  (enabled_if (= %{context_name} "default"))
  (modules search_command_test ocaml_search_command_reference)
  (libraries shell_test_support lwt.unix)

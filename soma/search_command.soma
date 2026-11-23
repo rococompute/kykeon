@@ -3,6 +3,7 @@
     restricted to the primitive lookup, never its continuation. *)
 Import shell_words search_options search_select search_walk search_output.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -297,5 +298,94 @@ Definition step native action:=match action with
 |Command_binary_report flags label text hit=>match finish_binary(fun _=>binary_index native text)(integer_format native)hit(b_binary_quiet flags)label with
  |Binary_silent=>unit_done|Binary_stdout text=>Command_emit Stdout text|Binary_stderr text=>Command_emit Stderr text end
 |_=>action end.
-Definition main:=(@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line,@count_list,binary_test,binary_scan,binary_span,binary_window,binary_chunk_size,binary_fuel,binary_chunk,binary_chunks).
+(** Native command executor. Primitive providers are projected before pending
+    scopes; a recursive owned callback retains the environment only when a
+    command continuation still needs it. *)
+Record operations:={
+ op_getopt:option string->list(list string*option_argument)->list string->Native.result(option_list*list string)string;
+ op_emit:channel->string->Soma.Handles.promise unit;
+ op_read_path:string->Soma.Handles.promise(Native.result string string);
+ op_read_string:N->Soma.Handles.promise string;op_stdin:unit->Soma.Handles.promise string;
+ op_kind:N->node_kind;op_resolve:string->N*string;op_resolve_error:Soma.Handles.exception_value->bool;
+ op_entries:N->list(string*N);op_builtin:string->string;
+ op_build:matching_options->list string->Native.result M string;op_options:configured_options->bool->O;
+ op_state:bool->bool->bool->bool->S;op_get:S->state_field->bool;op_set_error:S->bool->unit;op_set_name:O->bool->unit;
+ op_search:O->S->M->string->bool->string->Soma.Handles.promise unit;
+ op_piped:unit->bool;op_directory:N->option H;op_child:H->string->option N;
+ op_lookup_root:string->option N;op_dirname:string->string;op_set_selected:S->bool->unit;op_copy_quiet:O->bool->O
+}.
+Definition result_sum {A E}(value:Native.result A E):=match value with Native.Ok value=>inl value|Native.Error error=>inr error end.
+Inductive ready:=
+ |Ready_done(value:result)|Ready_invalid
+ |Ready_bind(self:Native.callback action(Soma.Handles.promise result))(first:action)(next:result->action)
+ |Ready_map(self:Native.callback action(Soma.Handles.promise result))(first:action)(next:result->action)
+ |Ready_apply(self:Native.callback action(Soma.Handles.promise result))(body:unit->action)
+ |Ready_unit(body:unit->Soma.Handles.promise unit)
+ |Ready_read_path(body:unit->Soma.Handles.promise(Native.result string string))
+ |Ready_read(body:unit->Soma.Handles.promise string).
+Definition dispatch(plan:ready):Native.program(Soma.Handles.promise result):=match plan with
+ |Ready_done value=>Native.Promise_return value
+ |Ready_invalid=>Native.Assert_failure "search_command.soma" 0 0
+ |Ready_bind self first next=>Native.Promise_bind_entry
+   (fun _=>Native.Export(Native.Call_callback self first))
+   (fun value=>Native.Export(Native.Call_callback self(next value)))
+ |Ready_map self first next=>Native.Promise_bind_entry
+   (fun _=>Native.Export(Native.Call_callback self first))
+   (fun value=>Native.Export(Native.Promise_catch
+     (fun _=>Native.Export(Native.Call_callback self(next value)))
+     (fun error=>Native.Export(Native.Promise_fail error))))
+ |Ready_apply self body=>Native.Promise_apply(fun _=>Native.Export(Native.Call_callback self(body tt)))
+ |Ready_unit body=>Native.Promise_map body(fun _=>Native.Export(Native.Return Result_unit))
+ |Ready_read_path body=>Native.Promise_map body(fun value=>Native.Export(Native.Return(Result_read(result_sum value))))
+ |Ready_read body=>Native.Promise_map body(fun text=>Native.Export(Native.Return(Result_read(inl text))))end.
+Definition execute_step native(ops:operations)self(current:action):Native.program(Native.progress action ready):=match current with
+ |Command_done value=>Native.Return(Native.Finish(Ready_done value))
+ |Command_invalid=>Native.Return(Native.Finish Ready_invalid)
+ |Command_bind first next=>Native.Return(Native.Finish(Ready_bind self first next))
+ |Command_map first next=>Native.Return(Native.Finish(Ready_map self first next))
+ |Command_apply body=>Native.Return(Native.Finish(Ready_apply self body))
+ |Command_emit channel text=>let output:=op_emit ops in Native.Return(Native.Finish(Ready_unit(fun _=>output channel text)))
+ |Command_read_path path=>let read:=op_read_path ops in Native.Return(Native.Finish(Ready_read_path(fun _=>read path)))
+ |Command_read_string node=>let read:=op_read_string ops in Native.Return(Native.Finish(Ready_read(fun _=>read node)))
+ |Command_stdin=>Native.Return(Native.Finish(Ready_read(op_stdin ops)))
+ |Command_search options state matcher label explicit text=>let run:=op_search ops in
+   Native.Return(Native.Finish(Ready_unit(fun _=>run options state matcher label explicit text)))
+ |Command_getopt numeric spec args next=>Native.Invoke(fun _=>op_getopt ops numeric spec args)(fun value=>Native.Return(Native.Continue(next(result_sum value))))
+ |Command_kind node next=>Native.Invoke(fun _=>op_kind ops node)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_resolve path next=>Native.Bind
+   (Native.Protect(Native.Invoke(fun _=>op_resolve ops path)(fun value=>Native.Return(Some value)))
+     (fun error=>if op_resolve_error ops error then Native.Return None else Native.Throw error))
+   (fun value=>Native.Return(Native.Continue(next value)))
+ |Command_entries node next=>Native.Invoke(fun _=>op_entries ops node)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_builtin name next=>Native.Invoke(fun _=>op_builtin ops name)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_build options patterns next=>Native.Invoke(fun _=>op_build ops options patterns)(fun value=>Native.Return(Native.Continue(next(result_sum value))))
+ |Command_options config with_name next=>Native.Invoke(fun _=>op_options ops config with_name)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_state selected group first errors next=>Native.Invoke(fun _=>op_state ops selected group first errors)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_get state field next=>Native.Invoke(fun _=>op_get ops state field)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_set_error state value next=>Native.Invoke(fun _=>op_set_error ops state value)(fun _=>Native.Return(Native.Continue next))
+ |Command_set_name options value next=>Native.Invoke(fun _=>op_set_name ops options value)(fun _=>Native.Return(Native.Continue next))
+ |Command_piped next=>Native.Invoke(op_piped ops)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_directory node next=>Native.Invoke(fun _=>op_directory ops node)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_child table name next=>Native.Invoke(fun _=>op_child ops table name)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_lookup_root path next=>Native.Invoke(fun _=>op_lookup_root ops path)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_dirname path next=>Native.Invoke(fun _=>op_dirname ops path)(fun value=>Native.Return(Native.Continue(next value)))
+ |Command_set_selected state value next=>Native.Invoke(fun _=>op_set_selected ops state value)(fun _=>Native.Return(Native.Continue next))
+ |Command_copy_quiet options value next=>Native.Invoke(fun _=>op_copy_quiet ops options value)(fun value=>Native.Return(Native.Continue(next value)))
+ |phase=>Native.Return(Native.Continue(step native phase))end.
+Definition run_program native ops initial:=Native.Bind
+ (Native.New_callback(fun self current=>Native.Bind(Native.Loop(execute_step native ops self)current)dispatch))
+ (fun self=>Native.Call_callback self initial).
+Definition run native ops initial:=Native.Export(run_program native ops initial).
+Definition command_status value:Native.program PrimInt63.int:=match value with
+ |Result_status value=>Native.Return value|_=>Native.Assert_failure "search_command.soma" 0 0 end.
+Definition grep native ops args:=Native.Export(Native.Promise_map_entry
+ (fun _=>Native.Export(run_program native ops(grep_start native args)))
+ (fun value=>Native.Export(command_status value))).
+Definition rg native ops args:=Native.Export(Native.Promise_map_entry
+ (fun _=>Native.Export(run_program native ops(rg_start native args)))
+ (fun value=>Native.Export(command_status value))).
+Definition binary native ops flags options state matcher label explicit text:=Native.Export(Native.Promise_map_entry
+ (fun _=>Native.Export(run_program native ops(binary_start native flags options state matcher label explicit text)))
+ (fun value=>Native.Export(match value with Result_unit=>Native.Return tt|_=>Native.Assert_failure "search_command.soma" 0 0 end))).
+Definition main:=(@run,@grep,@rg,@binary,@execute_step,@dispatch,@run_program,@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line,@count_list,binary_test,binary_scan,binary_span,binary_window,binary_chunk_size,binary_fuel,binary_chunk,binary_chunks).
 End Actions.

@@ -707,8 +707,9 @@ Audits are `build/soma-search_match.json`,
 `build/soma-search_options.json` and `build/soma-search_walk.json`.
 
 `search_command.soma` owns complete grep/rg setup, pattern-file folding,
-recursive operand/rule execution and binary-probe orchestration. Thirty-two
-local properties and 19,718 additional comparisons check state/option identity,
+recursive operand/rule execution, binary-probe orchestration and the native
+action executor. Thirty-nine local properties and 19,718 additional comparisons
+check state/option identity,
 scoped resolve catches, callback-only application, mapped versus bound faults,
 staged output cancellation and saved Lwt context. Input scanning keeps the
 original 65,536-byte binary window; shared Source chunks and opaque indexed
@@ -716,8 +717,13 @@ byte access avoid per-byte action allocation. A reproduced 100-scan check
 allocates 5,696 bytes versus 4,096 originally, taking about 0.039 versus 0.0044
 CPU seconds. Pattern splitting retains constant-memory native string primitives.
 Full match/operand counts use proven tail-safe collectors, with million-span
-and 200,000-operand checks. Native records, regex/VFS/storage and exact promise
-operators remain explicit. Audits are `build/soma-search_command.json` and
+and 200,000-operand checks. The generated executor uses owned recursive
+callbacks, scopes resolve recovery
+to primitive lookup, and releases unrelated providers before terminal promise
+callbacks. The existing adapter now supplies native records and primitive
+regex/VFS/storage bindings; its 72 nonblank lines remain pending generated
+record, variant, exception and labeled-call ABI declarations. No adapter code
+has moved into `search.ml`. Audits are `build/soma-search_command.json` and
 `build/soma-search_output.json`; full search/performance equivalence is not proved.
 
 ## Find formatting: used by the production image

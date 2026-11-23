@@ -53,11 +53,11 @@ let check ?fault ?(mode=0) ?(mutate=false) ?(stub=false) ?(cycle=false) ?(rg=fal
     io mode "search_io"(fun()->ctx.Cmd.out(label^":"^text))
    end else Search.search_file ctx o s m ~label ~explicit text in
   let base=A.operations runtime ctx new_search in
-  let ops={base with A.getopt=(fun numeric spec args->R.Cmd.getopt ?numeric(A.spec spec)args);
-   entries=R.Cmd.sorted_entries;builtin=R.Cmd.builtin_image;child=R.Hashtbl.find_opt;dirname=R.Filename.dirname;
-   build=(fun options patterns->let syntax=match options.P.match_syntax with P.Match_bre->Regex.Bre|P.Match_ere->Regex.Ere|P.Match_rust->Regex.Rust in
+  let ops={base with P.op_getopt=(fun numeric spec args->R.Cmd.getopt ?numeric(A.spec spec)args);
+   P.op_entries=R.Cmd.sorted_entries;P.op_builtin=R.Cmd.builtin_image;P.op_child=R.Hashtbl.find_opt;P.op_dirname=R.Filename.dirname;
+   P.op_build=(fun options patterns->let syntax=match options.P.match_syntax with P.Match_bre->Regex.Bre|P.Match_ere->Regex.Ere|P.Match_rust->Regex.Rust in
     R.build ~syntax ~fixed:options.match_fixed ~icase:options.match_icase ~word:options.match_word ~line:options.match_line ~smart:options.match_smart patterns);
-   options=(fun output with_name->R.emit "options"[];A.configured output with_name)}in
+   P.op_options=(fun output with_name->R.emit "options"[];A.configured output with_name)}in
   R.search_hook:=Some old_search;
   R.reset ?fault();let result=phase ~cancel(fun()->if original then (if rg then R.rg_with else R.grep_with)runtime ctx args else (if rg then A.rg_with_ops else A.grep_with_ops) ~native ops args)in
   let events=List.rev !(R.events)and snapshots=List.rev !snapshots in R.reset();result,events,snapshots,!input,!out_count in

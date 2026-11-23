@@ -1576,6 +1576,13 @@ MODULES = {
         'binary_lookup_reads_only_input',
         'binary_chunks_match_scan',
         'binary_test_matches_exact_window',
+        'native_done_has_no_callback',
+        'native_bind_leaves_continuation_unprotected',
+        'native_map_catches_only_continuation',
+        'native_apply_defers_action_body',
+        'native_resolve_continuation_outside_catch',
+        'native_emit_drops_unrelated_providers',
+        'native_read_drops_unrelated_providers',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'find_command': ('find_command', {
         'empty_stream_reports_invalid_expression',
