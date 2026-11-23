@@ -19,9 +19,15 @@ Record image F := Image { image_entry:PrimInt63.int;image_prog_entry:PrimInt63.i
  image_phnum:PrimInt63.int;image_interp_base:PrimInt63.int;image_break:PrimInt63.int;
  image_maps:list(PrimInt63.int*PrimInt63.int);image_fixed:list F }.
 Arguments Image {F} _ _ _ _ _ _ _ _.
-Record context H F := Context { main_parsed:parsed H; main_mapping:mapping;main_fixed:list F;
- main_maps:list(PrimInt63.int*PrimInt63.int) }.
-Arguments Context {H F} _ _ _ _.
+(** Once segment conversion finishes, the original loader retains only these
+    scalars and returned lists across interpreter awaits. The pending scan list
+    remains separate, so unrelated headers/consumed ET_EXEC ranges can die. *)
+Record context (H F:Type) := Context { context_entry:PrimInt63.int;context_bias:PrimInt63.int;
+ context_phdr:PrimInt63.int;context_phnum:PrimInt63.int;context_break:PrimInt63.int;
+ context_fixed:list F;context_maps:list(PrimInt63.int*PrimInt63.int) }.
+Arguments Context {H F} _ _ _ _ _ _ _.
+Definition compact {H F} (parsed:parsed H) mapped (fixed:list F) maps :context H F:=
+ Context(parsed_entry H parsed)(map_bias mapped)(map_phdr mapped)(parsed_count H parsed)(map_break mapped)fixed maps.
 Inductive resolved N := Resolved_node(node:N)|Resolved_fail(message:string).
 Arguments Resolved_node {N} _. Arguments Resolved_fail {N} _.
 Definition resolve_result {N} path (node:option N) := match node with
@@ -29,14 +35,13 @@ Definition resolve_result {N} path (node:option N) := match node with
 Inductive completion F := Complete_sync(next:unit->completion F)|Complete_image(value:image F).
 Arguments Complete_sync {F} _. Arguments Complete_image {F} _.
 Definition no_interpreter {H F} (current:context H F) : completion F :=
- Complete_sync(fun _=>let parsed:=main_parsed H F current in let mapped:=main_mapping H F current in
- Complete_image(Image(add(parsed_entry H parsed)(map_bias mapped))(add(parsed_entry H parsed)(map_bias mapped))
- (map_phdr mapped)(parsed_count H parsed)0%uint63(map_break mapped)(main_maps H F current)(main_fixed H F current))).
+ Complete_sync(fun _=>Complete_image(Image(add(context_entry H F current)(context_bias H F current))
+ (add(context_entry H F current)(context_bias H F current))(context_phdr H F current)(context_phnum H F current)
+ 0%uint63(context_break H F current)(context_maps H F current)(context_fixed H F current))).
 Definition interpreter_image {H F} (current:context H F) (entry:PrimInt63.int) (mapped:mapping) : completion F :=
- Complete_sync(fun _=>let parsed:=main_parsed H F current in let main:=main_mapping H F current in
- Complete_image(Image(add entry(map_bias mapped))(add(parsed_entry H parsed)(map_bias main))
- (map_phdr main)(parsed_count H parsed)(map_bias mapped)(map_break main)
- (append(main_maps H F current)(map_ranges mapped))(main_fixed H F current))).
+ Complete_sync(fun _=>Complete_image(Image(add entry(map_bias mapped))(add(context_entry H F current)(context_bias H F current))
+ (context_phdr H F current)(context_phnum H F current)(map_bias mapped)(context_break H F current)
+ (append(context_maps H F current)(map_ranges mapped))(context_fixed H F current))).
 Inductive action (N H F:Type) :=
  | Load_parse(node:N)(next:parsed H->action N H F)
  | Load_map(node:N)(etype offset:PrimInt63.int)(headers:list H)(next:mapping->action N H F)
@@ -58,16 +63,17 @@ Arguments Load_fixed {N H F} _ _ _ _ _ _. Arguments Load_find {N H F} _ _ _.
 Arguments Load_head {N H F} _ _ _. Arguments Load_sub {N H F} _ _ _ _.
 Arguments Load_resolve {N H F} _ _. Arguments Load_map_last {N H F} _ _ _ _ _.
 Arguments Load_complete {N H F} _.
+Definition last_mapping {N H F} (current:context H F) inode entry offset headers :action N H F:=
+ Load_map_last inode 3%uint63 offset headers(fun mapped=>interpreter_image current entry mapped).
 Definition after_interpreter_head {N H F} (header:H) (current:context H F) text : action N H F :=
  Load_field header Header_filesz(fun size=>Load_field header Header_offset(fun offset=>
  Load_sub text offset(sub size 1%uint63)(fun path=>Load_resolve path(fun inode=>
- Load_parse inode(fun parsed=>Load_map_last inode 3%uint63(parsed_offset H parsed)(parsed_headers H parsed)
- (fun mapped=>interpreter_image current(parsed_entry H parsed)mapped)))))).
+ Load_parse inode(fun parsed=>last_mapping current inode(parsed_entry H parsed)(parsed_offset H parsed)(parsed_headers H parsed)))))).
 Definition with_interpreter {N H F} node (header:H) (current:context H F) : action N H F :=
  Load_field header Header_filesz(fun size=>Load_field header Header_offset(fun offset=>
  Load_head node(add offset size)(fun text=>after_interpreter_head header current text))).
 Definition after_main_mapping {N H F} node (parsed:parsed H) mapped : action N H F :=
- if eq(parsed_type H parsed)3%uint63 then Load_find node(Context parsed mapped [](map_ranges mapped))(parsed_headers H parsed)
+ if eq(parsed_type H parsed)3%uint63 then Load_find node(compact parsed mapped [](map_ranges mapped))(parsed_headers H parsed)
  else Load_select node parsed mapped(parsed_headers H parsed)[].
 Definition start {N H F} (node:N) : action N H F :=
  Load_parse node(fun parsed=>Load_map node(parsed_type H parsed)(parsed_offset H parsed)(parsed_headers H parsed)
@@ -77,7 +83,7 @@ Definition step {N H F} (current:action N H F) : action N H F :=match current wi
   |[]=>Load_fixed node parsed mapped(map_ranges mapped)(reverse before)[]
   |header::rest=>Load_field header Header_type(fun typ=>Load_select node parsed mapped rest(if eq typ 1%uint63 then header::before else before))end
  |Load_fixed node parsed mapped ranges headers before=>match ranges,headers with
-  |[],[]=>Load_find node(Context parsed mapped(reverse before)[])(parsed_headers H parsed)
+  |[],[]=>Load_find node(compact parsed mapped(reverse before)[])(parsed_headers H parsed)
   |[(start,length)],[header]=>Load_field header Header_flags(fun flags=>
     Load_range start length(negb(eq(PrimInt63.land flags 2%uint63)0%uint63))
     (fun range=>Load_fixed node parsed mapped [] [] (range::before)))

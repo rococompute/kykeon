@@ -67,8 +67,8 @@ let map_segments ?(claim : claim = fun ~ino:_ _ -> `Fresh) node etype phoff ph =
 let load ?claim ~resolve node =
   Elf_load_adapter.load_with {
     Elf_load_adapter.parse;
-    map=(fun forward node etype offset headers->
-      if forward then map_segments ?claim node etype offset headers else map_segments node etype offset headers);
+    map_main=(fun node etype offset headers->map_segments ?claim node etype offset headers);
+    map_interpreter=(fun node etype offset headers->map_segments node etype offset headers);
     field=(fun header field->match field with
       |Elf_load.Header_type->header.typ|Elf_load.Header_flags->header.flags
       |Elf_load.Header_offset->header.off|Elf_load.Header_filesz->header.filesz);

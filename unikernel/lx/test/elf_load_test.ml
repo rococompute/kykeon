@@ -4,7 +4,8 @@ module O=Ocaml_elf_load_reference
 let checked=ref 0
 let show=function O.Bad message->"bad:"^message|O.Fault message->"fault:"^message|exn->Printexc.to_string exn
 let ops claim={A.parse=O.parse;
- map=(fun forward node etype offset headers->if forward then O.map_segments ?claim node etype offset headers else O.map_segments node etype offset headers);
+ map_main=(fun node etype offset headers->O.map_segments ?claim node etype offset headers);
+ map_interpreter=(fun node etype offset headers->O.map_segments node etype offset headers);
  field=O.field;range=(fun s n w->s,n,w);head=O.head;sub=O.String.sub;resolve=O.resolve;sync=O.Guest.sync_icache;
  image=(fun image->({O.entry=image.P.image_entry;prog_entry=image.image_prog_entry;phdr=image.image_phdr;
  phnum=image.image_phnum;interp_base=image.image_interp_base;brk=image.image_break;maps=image.image_maps;fixed=image.image_fixed}:O.image))}
@@ -37,7 +38,54 @@ let inspect ?modes ?changing ?target ?claim ?scalar etype specs ranges=
  compare ?modes ?changing ?target ?claim ?scalar etype specs ranges;
  let _,_,(_,events,_),_=run ?modes ?changing ?target ?claim ?scalar true etype specs ranges in
  for fault=0 to List.length events do compare ~fault ?modes ?changing ?target ?claim ?scalar etype specs ranges done
+let weak value=let handle=Weak.create 1 in Weak.set handle 0(Some value);fun()->Weak.check handle 0
+let[@inline never] lifetime_prepare original etype stage=
+ O.events:=[];O.serial:=0;O.fault:=None;O.calls:=0;O.wakes:=[];
+ O.modes:=List.init(stage+1)(fun index->if index=stage then O.Pending else O.Value);
+ O.target:=Some 2;O.changing:=false;
+ let unused=header 10 0 0 0 0 and load=header 11 1 2 0 0 and ip=header 12 3 0 4 4 in
+ let interpreter_header=header 20 1 2 0 0 in
+ let main_headers=[unused;load;ip]and interpreter_headers=[interpreter_header]in
+ let base=Sys.opaque_identity 4096 in let range=(base,base)in let ranges=List.init 1(fun _->range)in
+ let claim_marker=ref 0 and resolver_marker=ref 0 in
+ let claim()=incr claim_marker in
+ let resolve path=incr resolver_marker;O.resolve path in
+ let handles=["unused",weak unused;"load",weak load;"ip",weak ip;
+  "main-list",weak main_headers;"interpreter-header",weak interpreter_header;
+  "interpreter-list",weak interpreter_headers;"ranges",weak ranges;
+  "range-pair",weak range;"claim",weak claim_marker;"resolver",weak resolver_marker]in
+ O.main:=(etype,100,64,3,main_headers);O.main_map:=(10,20,ranges,30);
+ O.interpreter:=(42,300,96,1,interpreter_headers);O.interp_map:=(40,50,[],60);
+ O.path_header:=Some ip;
+ let operations={(ops(Some claim))with A.resolve=resolve}in
+ let promise=if original then O.load ~claim ~resolve 1 else A.load_with operations(fun message->O.Bad message)1 in
+ O.main:=(0,0,0,0,[]);O.main_map:=(0,0,[],0);O.interpreter:=(0,0,0,0,[]);O.path_header:=None;
+ handles,promise
+let lifetime_check()=
+ let cases=ref 0 in
+ List.iter(fun etype->List.iter(fun stage->
+  let old_handles,old_promise=lifetime_prepare true etype stage in
+  let new_handles,new_promise=lifetime_prepare false etype stage in
+  let snapshot handles=Gc.full_major();Gc.full_major();List.map(fun(name,check)->name,check())handles in
+  let expected=snapshot old_handles and actual=snapshot new_handles in
+  List.iter(fun(name,alive)->let retained=match name with
+   |"ip"|"resolver"->stage=2|"ranges"->etype=3&&stage<> -1|"range-pair"->etype=3|_->false in
+   if alive<>retained then failwith("original pending lifetime probe lost sensitivity: "^name))expected;
+  if expected<>actual then begin
+   Printf.eprintf "ELF lifetime mismatch type=%d stage=%d\n"etype stage;
+   List.iter(fun(name,alive)->Printf.eprintf "old %s=%b\n"name alive)expected;
+   List.iter(fun(name,alive)->Printf.eprintf "new %s=%b\n"name alive)actual;
+   failwith "ELF pending phase retains consumed state"end;
+  Lwt.cancel old_promise;Lwt.cancel new_promise;
+  let expected=snapshot old_handles and actual=snapshot new_handles in
+  if List.exists(fun(name,alive)->alive<>(stage= -1&&etype=3&&name="range-pair"))expected then failwith "original cancellation/completion probe unexpectedly retains state";
+  if expected<>actual then failwith "ELF cancelled phase retains consumed state";
+  ignore(Sys.opaque_identity old_promise);ignore(Sys.opaque_identity new_promise);
+  incr cases
+ )[-1;2;3;4])[2;3];
+ Printf.printf "PASS: %d ELF pending/completed/cancelled phase header/range/claim/resolver Weak lifetime comparisons match original OCaml.\n" !cases
 let ()=
+ lifetime_check();
  let load=(1,2,0,0)and interp=(3,0,4,4)in
  let variants=[[];[load];[interp];[load;interp];[interp;load];[load;interp;interp];[(6,0,0,0);load;interp;load];[(42,3,0,0)]]in
  List.iter(fun specs->List.iter(fun etype->List.iter(fun ranges->List.iter(fun claim->List.iter(fun target->inspect ~claim ~target etype specs ranges)[None;Some 2])[false;true])
