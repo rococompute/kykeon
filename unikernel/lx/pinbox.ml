@@ -107,27 +107,7 @@ let rec walk dir rel acc =
   | Some _ -> failf "%s/%s is not a regular file: bids carry regular files only" dir rel
   | None -> Lwt.return acc
 
-let diff base current =
-  let paths = List.sort_uniq compare (List.map (fun e -> e.path) base @ List.map (fun e -> e.path) current) in
-  let find l p = List.find_opt (fun e -> e.path = p) l in
-  String.concat ""
-    (List.filter_map (fun p ->
-         if String.exists (fun c -> c = '\t' || c = '\n' || c = '"' || c = '\\') p then failf "%s: bids can't carry a path with tabs, newlines, quotes or backslashes" p;
-         let text_only e = if String.contains e.data '\000' then failf "%s is binary: bids carry text files" p in
-         let head = Printf.sprintf "diff --git a/%s b/%s\n" p p in
-         match find base p, find current p with
-         | Some o, Some n ->
-             text_only n;
-             let modes = if git_mode o.mode <> git_mode n.mode then Printf.sprintf "old mode %s\nnew mode %s\n" (git_mode o.mode) (git_mode n.mode) else "" in
-             let body = if o.data = n.data then "" else Printf.sprintf "--- a/%s\n+++ b/%s\n%s" p p (hunks o.data n.data) in
-             if modes = "" && body = "" then None else Some (head ^ modes ^ body)
-         | None, Some n ->
-             text_only n;
-             Some (head ^ Printf.sprintf "new file mode %s\n" (git_mode n.mode) ^ if n.data = "" then "" else Printf.sprintf "--- /dev/null\n+++ b/%s\n%s" p (hunks "" n.data))
-         | Some o, None ->
-             Some (head ^ Printf.sprintf "deleted file mode %s\n" (git_mode o.mode) ^ if o.data = "" then "" else Printf.sprintf "--- a/%s\n+++ /dev/null\n%s" p (hunks o.data ""))
-         | None, None -> None)
-       paths)
+let diff base current = Pinbox_bid_adapter.diff configuration_failed hunks base current
 
 (* ---------- the commands ---------- *)
 let usage =

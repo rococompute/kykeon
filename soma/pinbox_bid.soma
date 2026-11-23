@@ -1,0 +1,54 @@
+(** Bid path validation, mode/content selection and git-diff framing. The
+    existing checked Myers/unified implementation is an explicit hunk action. *)
+Import shell_words pinbox_config.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Record bid_entry := Bid_entry { path : string; mode : PrimInt63.int; data : string }.
+Record intrinsics := {
+ native_sort : list string -> list string;
+ native_exists : (ascii -> bool) -> string -> bool;
+ native_contains : string -> ascii -> bool;
+ native_code : ascii -> PrimInt63.int
+}.
+Definition newline := bytes [10].
+Definition unsafe_character native c := let code := native_code native c in
+ existsb (PrimInt63.eqb code) [9%uint63;10%uint63;34%uint63;92%uint63].
+Fixpoint find_path name entries := match entries with [] => None
+ | entry::rest => if String.eqb (path entry) name then Some entry else find_path name rest end.
+Definition paths entries := reverse (fold_left (fun acc entry => path entry::acc) entries []).
+Inductive action := Bid_done (text : string) | Bid_bad (message : string)
+ | Bid_files (pending : list string) (base current : list bid_entry) (before : list string)
+ | Bid_hunks (old_text new_text : string) (next : string -> action).
+Definition path_error name := Bid_bad (name ++ ": bids can't carry a path with tabs, newlines, quotes or backslashes").
+Definition binary_error name := Bid_bad (name ++ " is binary: bids carry text files").
+Definition head name := "diff --git a/" ++ name ++ " b/" ++ name ++ newline.
+Definition file_result rest base current before text := Bid_files rest base current (text::before).
+Definition select native name rest base current before :=
+ if native_exists native (unsafe_character native) name then path_error name else
+ let next := file_result rest base current before in
+ match find_path name base,find_path name current with
+ | Some old,Some new =>
+   if native_contains native (data new) (ascii_of_nat 0) then binary_error name else
+   let old_mode := pinbox_config.git_mode (mode old) in let new_mode := pinbox_config.git_mode (mode new) in
+   let modes := if String.eqb old_mode new_mode then "" else "old mode " ++ old_mode ++ newline ++ "new mode " ++ new_mode ++ newline in
+   if String.eqb (data old) (data new) then
+     if String.eqb modes "" then Bid_files rest base current before else next (head name ++ modes)
+   else Bid_hunks (data old) (data new) (fun hunks => next (head name ++ modes ++ "--- a/" ++ name ++ newline ++ "+++ b/" ++ name ++ newline ++ hunks))
+ | None,Some new =>
+   if native_contains native (data new) (ascii_of_nat 0) then binary_error name else
+   let prefix := head name ++ "new file mode " ++ pinbox_config.git_mode (mode new) ++ newline in
+   if String.eqb (data new) "" then next prefix
+   else Bid_hunks "" (data new) (fun hunks => next (prefix ++ "--- /dev/null" ++ newline ++ "+++ b/" ++ name ++ newline ++ hunks))
+ | Some old,None =>
+   let prefix := head name ++ "deleted file mode " ++ pinbox_config.git_mode (mode old) ++ newline in
+   if String.eqb (data old) "" then next prefix
+   else Bid_hunks (data old) "" (fun hunks => next (prefix ++ "--- a/" ++ name ++ newline ++ "+++ /dev/null" ++ newline ++ hunks))
+ | None,None => Bid_files rest base current before end.
+Definition start native base current := Bid_files (native_sort native (rev_append (reverse (paths base)) (paths current))) base current [].
+Definition step native action := match action with
+ | Bid_files [] _ _ before => Bid_done (String.concat "" (reverse before))
+ | Bid_files (name::rest) base current before => select native name rest base current before
+ | _ => action end.
+Definition main := (start,step,unsafe_character,find_path,paths).

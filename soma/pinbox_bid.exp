@@ -1,0 +1,18 @@
+Theorem empty_path_lookup : forall name, find_path name [] = None.
+Proof. reflexivity. Qed.
+Theorem first_duplicate_path_selected : forall name mode data rest,
+ find_path name (Bid_entry name mode data::rest) = Some (Bid_entry name mode data).
+Proof. intros name mode data rest. cbn [find_path path]. now rewrite String.eqb_refl. Qed.
+Theorem empty_path_list : paths [] = [].
+Proof. reflexivity. Qed.
+Theorem completed_bid_stable : forall native text, step native (Bid_done text) = Bid_done text.
+Proof. reflexivity. Qed.
+Theorem failed_bid_stable : forall native message, step native (Bid_bad message) = Bid_bad message.
+Proof. reflexivity. Qed.
+Theorem finished_files_keep_order : forall native base current before,
+ step native (Bid_files [] base current before) = Bid_done (String.concat "" (reverse before)).
+Proof. reflexivity. Qed.
+Theorem rejected_path_skips_contents : forall native name rest base current before,
+ native_exists native (unsafe_character native) name = true ->
+ select native name rest base current before = path_error name.
+Proof. intros native name rest base current before Unsafe. unfold select. now rewrite Unsafe. Qed.
