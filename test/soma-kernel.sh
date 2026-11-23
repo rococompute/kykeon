@@ -11,3 +11,7 @@ sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$stage/root=/" "$here/test/som
 sh "$here/scripts/run.sh" "$run/rootfs.tar" --stdin-null --console=screen --timeout=30 \
   --cmd='"/opt/prime/python/bin/python3.11 /usr/bin/soma-kernel.py"' > "$run/console.log" 2>&1
 rg -F 'soma-kernel: ok' "$run/console.log"
+sh "$here/scripts/run.sh" "$run/rootfs.tar" --console=screen --timeout=15 \
+  --keys='"wait driver-ready;;type driver-policy\\r;;wait soma-driver: ok"' \
+  --cmd='"/opt/prime/python/bin/python3.11 /usr/bin/soma-kernel.py --driver-check"' > "$run/driver-console.log" 2>&1
+rg -F 'soma-driver: ok' "$run/driver-console.log"

@@ -14,6 +14,12 @@ import sys
 import time
 import threading
 
+if sys.argv[1:] == ["--driver-check"]:
+    print("driver-ready", flush=True)
+    assert os.read(0, 1024) == b"driver-policy\n"
+    print("soma-driver: ok", flush=True)
+    sys.exit(0)
+
 
 def events(epoll, descriptor, timeout=0):
     return dict(epoll.poll(timeout)).get(descriptor, 0)

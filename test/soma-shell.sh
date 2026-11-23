@@ -238,6 +238,7 @@ test "$(seq -w -s, -2 2)" = '-2,-1,00,01,02'
 test "$(seq -f '%04.1f' -s : 1 .5 2)" = '01.0:01.5:02.0'
 test "$(printf 'cat scatter\nCat cat\n' | grep -iw cat)" = $'cat scatter\nCat cat'
 test "$(printf 'abc123\nno\n' | rg '^[a-z]+\d{3}$')" = abc123
+test "$(printf 'abAB\n' | rg -o '(?i:ab)')" = $'ab\nAB'
 test "$(printf 'aZ9\n' | grep '^[[:alpha:]]*[[:digit:]]$')" = aZ9
 test "$(printf 'a\nmatch\nc\nskip1\nskip2\nx\nmatch\nz\n' | grep -n -C1 match)" = $'1-a\n2:match\n3-c\n--\n6-x\n7:match\n8-z'
 printf 'ab\n' > /tmp/search-replace

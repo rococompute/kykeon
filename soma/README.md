@@ -343,6 +343,20 @@ records/API aliases, arrays/Bytes/Buffer operations and primitive interpreters
 remain explicit boundaries. The audit is `build/soma-tty_policy.json`; complete
 runtime correctness is not established.
 
+## Boot configuration and driver: used by the production image
+
+`boot_policy.soma` owns command quoting, default/environment merging, key-name
+and escape handling, raw `;;` splitting, egress rule construction/membership
+decisions and terminal-driver step/wait control. Fourteen local properties
+and 286,594 reference comparisons cover byte pairs, malformed quoting, split
+edges, environment suffix identity, numeric-before-prefix failures, IP rules,
+callback/fault/cancellation phases and the original 601 screen checks/600 sleeps.
+The raw splitter keeps its existing public bridge. Platform IP/string/Buffer,
+terminal and Lwt operations remain primitives; startup/system/network adapter
+policy is subsequent work. A real guest Python read receives scripted keyboard
+input through the new driver. The audit is `build/soma-boot_policy.json`;
+complete boot or egress correctness is not proved.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command
@@ -643,16 +657,26 @@ Lwt combinators remain explicit; final flush/batch actions remain subsequent
 work. The audit is `build/soma-find_traversal.json`; these contracts do not
 prove complete filesystem/traversal correctness.
 
-## Regex scanners: used by the production image
+## Regex parser: used by the production image
 
 `regex_parser.soma` owns named classes, class/simple/hex escapes, brackets,
-ranges, collation/equivalence forms and interval scanning. Nine local contracts
-include interval progress and bracket progress under an explicit native
-forward-find contract. 10,932 original-reference comparisons check constructor
-graphs/order, grammar outcomes and injected native errors. Native Re AST
-construction/execution, strict scalar conversions and the remaining recursive
-expression grammar remain boundaries. The audit is `build/soma-regex_parser.json`;
+ranges, collation/equivalence forms, intervals and the complete BRE/ERE/Rust
+expression/group/flag/quantifier grammar, capture counting and AST case/compile
+preferences. Twenty-five local contracts include scanner progress under an
+explicit native forward-find contract and flag-summary equivalence.
+98,883 original-reference comparisons check constructor/return graphs/order,
+grammar outcomes, engine results and to_re/compile/fixed native error scopes.
+Cases include arbitrary bytes, 1 MiB flags/digits, 300 groups and 20,000
+alternatives. Native Re AST construction/execution and strict scalar conversions
+remain boundaries. The audit is `build/soma-regex_parser.json`;
 complete grammar or engine correctness is not proved.
+
+Flags use three booleans and a cursor, avoiding retained flag text/byte lists.
+Integrated host probes on 16 MiB flags measured 73,334,784 bytes peak RSS and
+0.08 seconds for the original parser versus 26,001,408 bytes and 6.42 seconds
+for the Source parser. This is a memory improvement with a substantial scan
+time cost, not a claim of performance parity. Logs are
+`build/soma-eighth-wave-regex16-{old,new}.log`.
 
 ## Inbox JSON and configuration: used by the production image
 
@@ -689,8 +713,27 @@ reference comparisons cover new/deleted/unchanged/mode-only files, binary/path
 errors, hunk requests/faults and large inputs. Standard sorting/search and the
 previously checked Myers/unified engine bridge remain native operations.
 The audit is `build/soma-pinbox_bid.json`; complete archive/bid equivalence is
-not proved. Command/wait policy, timeout/pick, hunk preparation and directory
-walking remain migration work.
+not proved. Timeout/pick, hunk preparation and directory walking remain migration work.
+
+`pinbox_command.soma` owns non-wait command dispatch and frontend/help/file
+selection, ID/argument checks, reply/checkout/diff/done/skip/limited decisions,
+remember/checkout-result and description plans. Thirteen local properties and
+the 1,984 combined command/wait comparisons check complete VFS state, HTTP/
+input/output effects, failures, delayed operations and unwrapped public/read
+boundaries. Large remembered-ID lists use a tail fold; checkout retains archive
+parsing before directory trimming. Native checked policy bridges, individual
+service/storage operations and exact map/bind/catch execution remain explicit.
+The audit is `build/soma-pinbox_command.json`.
+
+`pinbox_wait.soma` owns deadline/remaining time and the original 55-second
+clamp, taken-request recovery order, seen/remember/description/output handling,
+finished-status checks and unbounded retries. Eight local properties and
+7,997 additional unwrapped phase/fault comparisons preserve callback-only
+application protection: recovery path/request/map construction is protected,
+while later remember/output invocations remain outside that boundary. Scalar
+float conversions/arithmetic, HTTP and live clock/storage/Lwt remain primitives.
+The audit is `build/soma-pinbox_wait.json`; complete command/service correctness
+is not established.
 
 The JSON parser retains its source string and uses opaque native buffers;
 no input limit is added. Isolated host benchmarks on the integrated binary
@@ -743,6 +786,16 @@ timestamps, empty-directory barriers, 20,000 siblings, deep trees and cyclic
 prefixes. Native VFS, arrays, checked diff-engine calls and Lwt remain explicit
 primitives. The audit is `build/soma-textutil_diff_command.json`; full command
 equivalence is not established.
+
+`textutil_sort_command.soma` owns shared input sequencing/state and sort option,
+key validation, check/random/stable/unique, diagnostic and output decisions.
+Thirteen local properties and 4,809 reference comparisons preserve stdin order,
+callback protection, error reset versus max status, validation timing and exact
+native sorting expressions. Tail-safe collectors/counts handle 200,000 repeated
+flags and keys. Standard stable/hash sorting, checked comparison/disorder/dedup
+and path I/O remain explicit primitives. The audit is
+`build/soma-textutil_sort_command.json`; these contracts do not prove complete
+sort/runtime correctness.
 
 `textutil_date.soma` owns date directives, padding, relative units, absolute
 parse fallback and ordered clock/reference option selection. Twelve local

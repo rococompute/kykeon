@@ -103,11 +103,15 @@ and cancellation. Native VFS observations, entry storage, Lwt and final batching
 remain explicit boundaries.
 
 `regex_parser.soma` owns named classes, simple/class/hex escapes, bracket/range/
-collation/equivalence scanners and intervals. Nine local properties include
-strict scanner progress (brackets under a forward-find contract); 10,932
-reference comparisons cover constructor graphs/order and native failures.
-Native Re construction/execution and the remaining expression grammar stay
-explicit boundaries; complete regex equivalence is not proved.
+collation/equivalence scanners, intervals and the complete BRE/ERE/Rust grammar,
+groups/flags/quantifiers, capture counts and AST case/compile preferences.
+Twenty-five local properties include strict scanner progress (under explicit
+forward-find contracts) and equivalence of a constant-memory flag summary.
+98,883 reference comparisons cover constructor/return graphs/order, engine
+results and exact native failure scopes. Native Re construction/execution and
+strict conversions remain boundaries; complete regex equivalence is not proved.
+Host 16 MiB flag probes use about 25 MiB RSS versus 70 MiB originally, although
+the Source scan is slower (6.42 s versus 0.08 s in the measured case).
 
 `pinbox_json.soma` and `pinbox_config.soma` own inbox JSON/quoting/member and
 config/address/ID/mode policies: twenty-four local properties, 294,834 JSON
@@ -122,8 +126,15 @@ eight local properties and 8,654 result/conversion/fault checks.
 `pinbox_bid.soma` adds path union/validation, mode/content selection and git-diff
 framing, with seven local properties and 20,556 hunk-effect/fault checks.
 Strict malformed/negative slices and historical header/name-reset quirks remain.
-Timeout/pick, command orchestration, hunk preparation and directory walking
-still need migration. No complete equivalence is claimed.
+`pinbox_command.soma` and `pinbox_wait.soma` add non-wait commands, frontend/
+file selection, checkout/remember/description, wait deadlines/clamping and
+lost-request recovery. Twenty-one local properties, 1,984 command/state/effect
+comparisons and 7,997 unwrapped recovery phase checks retain request/output
+order, original limits, only-Failed handling and callback-only application
+scope. Deferred paths keep request faults protected while later remember/output
+throws remain outside that protection; large seen/request lists use tail folds.
+Timeout/pick, hunk preparation and directory walking still need migration.
+No complete equivalence is claimed.
 
 `tty_screen.soma` owns VT scroll/cursor/erase/resize, CSI parameter/dispatch,
 OSC query and alternate-grid policy. Twelve local properties and 242,409
@@ -165,6 +176,12 @@ output decisions. Twelve local properties and 70,141 comparisons preserve
 lookup/render/fault order, post-read timestamps, map/bind/application scope,
 resolved/delayed promises and wide/deep/cyclic directory prefixes. Native VFS,
 arrays, checked diff-engine calls and Lwt remain primitives.
+`textutil_sort_command.soma` owns the shared sequential input fold and sort
+option/validation/check/output control. Thirteen local properties and 4,809
+comparisons preserve default/repeated stdin, callback application boundaries,
+error-reset-to-one versus successful max status, stable/hash-sort choices and
+output-file/stdout results. Tail folds handle 200,000 flags and key options;
+sorting/comparison bridges and I/O remain explicit primitives.
 `textutil_mktemp.soma` and
 `textutil_checksum.soma` own temporary-name/RNG/collision/create decisions and
 checksum listing, verification and reporting. Fifteen local properties and
@@ -225,17 +242,25 @@ runtime, native machine layer and external agent binaries remain trusted
 boundaries at this stage. The objective is to strengthen and compose the
 contracts while migrating the remaining policies, before work on C libraries.
 
+`boot_policy.soma` owns command quoting, default/environment merging, key and
+escape handling, raw driver splitting, egress rules and driver steps/waits.
+Fourteen local properties and 286,594 reference comparisons preserve ordered
+numeric/IP failures, environment suffix identity, async/cancellation scope and
+the original 601 screen checks/600 sleeps. A native guest Python fixture receives
+scripted keyboard input. Startup/system/network adapter policy remains separate;
+platform IP, Buffer/string, terminal and Lwt operations remain primitives.
+
 ## Project-wide ordering
 
-The active objective covers all handwritten production OCaml. At the seventh
-parallel checkpoint (`96ef05d`), tracked production `.ml` files under
-`unikernel/`, excluding tests and generated products, total 8,317 lines.
+The active objective covers all handwritten production OCaml. At the eighth
+parallel checkpoint (`5fd1288`), tracked production `.ml` files under
+`unikernel/`, excluding tests and generated products, total 8,181 lines.
 New native adapters are included. The original `b10edaf` baseline is 10,412:
-a 20.12% net line reduction, measuring source volume rather than semantic or
+a 21.43% net line reduction, measuring source volume rather than semantic or
 formal-verification coverage.
 
-Largest remaining files: `shell.ml` 1,501 (18.05% of remaining OCaml),
-`kernel.ml` 1,483 (17.83%), `textutil.ml` 345 (4.15%), `search.ml` 315 (3.79%).
+Largest remaining files: `shell.ml` 1,501 (18.35% of remaining OCaml),
+`kernel.ml` 1,483 (18.13%), `textutil.ml` 316 (3.86%), `search.ml` 315 (3.85%).
 Continue kernel/syscall and shell execution work with independent file owners;
 re-rank after validated slices and review/integrate before publication.
 C/assembly remain unchanged.

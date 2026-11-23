@@ -180,3 +180,13 @@ unikernel/lx/tty_policy.ml
 unikernel/lx/tty_policy.mli
 unikernel/lx/find_traversal.ml
 unikernel/lx/find_traversal.mli
+
+unikernel/lx/boot_policy.ml
+unikernel/lx/boot_policy.mli
+unikernel/lx/pinbox_command.ml
+unikernel/lx/pinbox_command.mli
+
+unikernel/lx/textutil_sort_command.ml
+unikernel/lx/textutil_sort_command.mli
+unikernel/lx/pinbox_wait.ml
+unikernel/lx/pinbox_wait.mli

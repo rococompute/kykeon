@@ -26,6 +26,32 @@ REQUIRED_PROPERTIES = {
     "native_zero_has_dirty_source",
 }
 MODULES = {
+    "pinbox_wait": ("pinbox_wait", {
+        "negative_poll_count_is_zero", "excessive_poll_count_is_fifty_five", "exact_poll_cap_preserved",
+        "failed_recovery_has_no_request", "successful_recovery_preserved", "failed_status_is_unfinished",
+        "finished_wait_stable", "initial_wait_reads_live_clock",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "textutil_sort_command": ("textutil_sort_command", {
+        "default_input_is_stdin", "input_errors_reset_status", "successful_input_uses_max",
+        "input_iteration_is_protected", "completed_inputs_stable", "last_option_value_wins",
+        "collect_empty_input_unchanged", "finished_sort_stable", "check_ignores_input_status_when_ordered",
+        "successful_output_file_retains_input_status", "stdout_translates_input_error_to_two", "global_key_collection_preserves_order",
+        "tail_list_count_exact",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "pinbox_command": ("pinbox_command", {
+        "known_identifier_error_keeps_id", "empty_seen_list_remembers", "missing_checkout_is_rejected",
+        "completed_command_stable", "empty_install_has_no_vfs_effect", "invalid_identifier_skips_actions",
+        "remembered_identifier_does_not_write", "empty_reply_skips_json_parse", "empty_arguments_show_help_with_failure",
+        "explicit_help_has_success", "command_arguments_require_configuration", "read_file_looks_up_from_root",
+        "caught_failure_keeps_prefix_and_status",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "boot_policy": ("boot_policy", {
+        "completed_words_do_not_read_buffer", "words_more_advances", "escape_more_advances",
+        "completed_escape_reads_contents", "empty_base_preserves_extra", "enter_key_is_carriage_return",
+        "default_environment_has_ten_bindings", "unrestricted_egress_skips_address", "empty_rules_have_no_conversions",
+        "split_more_advances", "empty_step_list_stays_empty", "wait_at_zero_still_reads_screen",
+        "successful_wait_needs_no_sleep", "original_wait_guard_retained",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "find_traversal": ("find_traversal", {
         "roots_use_ordered_iteration", "traversal_establishes_catch_first", "missing_path_sets_status_before_flush",
         "failed_check_skips_evaluation", "depth_first_skips_before_check", "depth_first_checks_after_children",
@@ -77,6 +103,12 @@ MODULES = {
         "absent_class_rejected", "lowercase_hex_digit", "ordinary_escape_absent",
         "rust_only_digit_class", "empty_bracket_fails", "interval_digit_step_advances",
         "hex_escape_does_not_rewind", "bracket_element_advances", "bracket_step_advances",
+        "capturing_group_increments_count", "noncapturing_group_keeps_count", "group_entry_saves_outer_context",
+        "empty_regex_builds_sequence", "rust_lazy_quantifier_advances", "bre_quantifier_keeps_question_literal",
+        "case_disabled_keeps_ast", "rust_compile_keeps_preference", "fixed_literal_without_case",
+        "finish_flags_advances", "flags_step_advances", "flags_fold_tracks_i",
+        "flags_fold_tracks_dash", "flags_nonempty_preserved", "nonempty_flag_prefix_marked",
+        "flags_case_summary_equivalent",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_network": ("kernel_network", {
         "initial_socket_has_no_flow", "initial_socket_has_no_peer", "initial_socket_is_disconnected",
@@ -430,7 +462,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {'find_traversal': [], 'tty_policy': ['shell_words'], 'shell_redirection': ['shell_words'], 'textutil_diff_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_diff'], 'pinbox_bid': ['shell_words', 'pinbox_config'], 'tty_stream': ['shell_words'], 'find_predicate': ['shell_words', 'find_format'], 'pinbox_archive': ['shell_words'], 'regex_parser': ['shell_words'], 'kernel_network': ['kernel_policy'], 'pinbox_protocol': ['shell_words'], 'tty_screen': ['shell_words'], 'find_expression': ['shell_words'], 'search_walk': ['shell_words'], 'find_format': ['shell_words'], 'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+DEPENDENCIES = {'pinbox_wait': ['shell_words'], 'textutil_sort_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_sort'], 'pinbox_command': ['shell_words', 'pinbox_config'], 'boot_policy': ['shell_words'], 'find_traversal': [], 'tty_policy': ['shell_words'], 'shell_redirection': ['shell_words'], 'textutil_diff_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_diff'], 'pinbox_bid': ['shell_words', 'pinbox_config'], 'tty_stream': ['shell_words'], 'find_predicate': ['shell_words', 'find_format'], 'pinbox_archive': ['shell_words'], 'regex_parser': ['shell_words'], 'kernel_network': ['kernel_policy'], 'pinbox_protocol': ['shell_words'], 'tty_screen': ['shell_words'], 'find_expression': ['shell_words'], 'search_walk': ['shell_words'], 'find_format': ['shell_words'], 'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
