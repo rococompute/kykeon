@@ -1,0 +1,78 @@
+(** Pure word policies. Inputs and outputs are byte strings, as in the
+    original shell; model/variable lookup and expansion effects stay outside. *)
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition reverse {A} (xs : list A) := rev_append xs [].
+Definition map_tail {A B} (f : A -> B) (xs : list A) :=
+  reverse (fold_left (fun acc x => f x :: acc) xs []).
+Definition byte_is n c := Nat.eqb (nat_of_ascii c) n.
+Definition between lo hi c := Nat.leb lo (nat_of_ascii c) && Nat.leb (nat_of_ascii c) hi.
+Definition name_start c := between 65 90 c || between 97 122 c || byte_is 95 c.
+Definition name_character c := name_start c || between 48 57 c.
+Definition valid_name chars :=
+  match chars with [] => false | c :: rest => name_start c && forallb name_character rest end.
+Definition is_name s := valid_name (list_ascii_of_string s).
+Record assignment := Assignment {
+  assignment_name : string; assignment_append : bool; assignment_value : string
+}.
+Definition finish_assignment before value :=
+  let '(name, append) := match before with
+    | c :: rest => if byte_is 43 c then (reverse rest, true) else (reverse before, false)
+    | [] => ([], false) end in
+  let name := string_of_list_ascii name in
+  if is_name name then Some (Assignment name append (string_of_list_ascii value)) else None.
+Fixpoint find_assignment before chars :=
+  match chars with [] => None | c :: rest =>
+    if byte_is 61 c then finish_assignment before rest else find_assignment (c :: before) rest end.
+Definition assign_parts s := find_assignment [] (list_ascii_of_string s).
+Definition is_assign s := match assign_parts s with Some _ => true | None => false end.
+
+(** Markers 3/4 disappear from display, while field marker 5 becomes space. *)
+Definition display_character c :=
+  if byte_is 3 c || byte_is 4 c then None
+  else Some (if byte_is 5 c then " "%char else c).
+Definition display s :=
+  string_of_list_ascii (reverse (fold_left (fun acc c => match display_character c with
+    None => acc | Some c => c :: acc end) (list_ascii_of_string s) [])).
+
+(** Pattern conversion preserves a dangling marker, as the original does. *)
+Fixpoint pattern_chars chars acc :=
+  match chars with
+  | [] => reverse acc
+  | c :: rest =>
+      match rest with
+      | next :: tail => if byte_is 3 c then pattern_chars tail (next :: acc)
+          else if byte_is 4 c then pattern_chars tail (next :: ascii_of_nat 92 :: acc)
+          else pattern_chars rest ((if byte_is 5 c then " "%char else c) :: acc)
+      | [] => reverse ((if byte_is 5 c then " "%char else c) :: acc)
+      end end.
+Definition to_pattern s := string_of_list_ascii (pattern_chars (list_ascii_of_string s) []).
+
+Definition safe_character c := name_character c ||
+  existsb (fun code => byte_is code c) [45; 46; 47; 44; 58; 61; 43; 64; 37].
+Definition control_character c := Nat.ltb (nat_of_ascii c) 32 || byte_is 127 c.
+Definition bytes values := string_of_list_ascii (map_tail ascii_of_nat values).
+Definition singleton c := string_of_list_ascii [c].
+Definition single_quote_piece c := if byte_is 39 c then bytes [39; 92; 39; 39] else singleton c.
+Definition shell_quote s :=
+  let chars := list_ascii_of_string s in
+  match chars with [] => "''" | _ => if forallb safe_character chars then s
+    else "'" ++ String.concat "" (map_tail single_quote_piece chars) ++ "'" end.
+Definition octal_escape c :=
+  let n := nat_of_ascii c in
+  bytes [92; 48 + n / 64; 48 + (n / 8) mod 8; 48 + n mod 8].
+Definition control_quote_piece c :=
+  if byte_is 10 c then bytes [92; 110]
+  else if byte_is 9 c then bytes [92; 116]
+  else if byte_is 13 c then bytes [92; 114]
+  else if byte_is 39 c then bytes [92; 39]
+  else if byte_is 92 c then bytes [92; 92]
+  else if control_character c then octal_escape c else singleton c.
+Definition backslash_piece c := if safe_character c then singleton c else bytes [92] ++ singleton c.
+Definition backslash_quote s :=
+  let chars := list_ascii_of_string s in
+  match chars with [] => "''" | _ =>
+    if existsb control_character chars then "$'" ++ String.concat "" (map_tail control_quote_piece chars) ++ "'"
+    else String.concat "" (map_tail backslash_piece chars) end.
+Definition main := (is_name, assign_parts, is_assign, display, to_pattern, shell_quote, backslash_quote).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check allocator.soma/.exp and extract the policy used by the unikernel.
+"""Check a Soma policy/.exp, audit assumptions and extract native code.
 
 Generated OCaml is a compiler product. No native C files or libraries change.
 Only replace products after checking the complete source and its proofs.
@@ -31,6 +31,12 @@ MODULES = {
         "take_preserves_suffix", "take_advances_position", "take_empty_unchanged",
         "skip_separators_suffix", "redirections_suffix", "zero_fuel_rejects_command",
         "zero_fuel_rejects_script",
+    }, set()),
+    "shell_words": ("shell_words", {
+        "empty_name_rejected", "name_start_is_name_character", "assignment_name_valid",
+        "empty_assignment_rejected", "display_character_stable", "display_empty",
+        "empty_shell_quote", "empty_backslash_quote",
+        "map_tail_equivalent",
     }, set()),
 }
 
@@ -77,7 +83,7 @@ def generate(destination, module="allocator"):
         missing = {module + "." + name for name in required} - definitions.keys()
         unexpected = assumptions - trusted
         if missing or unexpected:
-            raise RuntimeError(f"Allocator proof audit failed: missing={sorted(missing)}, untrusted={sorted(unexpected)}")
+            raise RuntimeError(f"Soma policy proof audit failed: missing={sorted(missing)}, untrusted={sorted(unexpected)}")
         banner = f"(* Generated from soma/{module}.soma and its checked .exp; do not edit. *)\n".encode()
         products = {
             "uint63.ml": (native / "uint63.ml").read_bytes(),

@@ -6,9 +6,9 @@ Coding-agent CLIs (Claude Code, Codex, Grok Build, Muse, Pi, OpenCode, Prime Age
 unikernels. The unikernel *is* the machine the agent sees. It loads the
 agent's own Linux/aarch64 binary and runs it on a small Linux personality
 being migrated from OCaml to Soma: system calls, a filesystem, a terminal,
-processes and sockets. The allocator policy and shell parser are already
-defined in Soma and extracted into the image; the remaining personality is
-still OCaml.
+processes and sockets. The allocator policy, shell parser, assignment/word
+marker handling and quoting policies are already defined in Soma and
+extracted into the image; the remaining personality is still OCaml.
 There is no Linux kernel, no node process outside, and no MCP
 bridge. Model credentials stay on the host and are lent per request by a
 broker.

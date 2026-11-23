@@ -62,8 +62,8 @@ this phase; the complete coding-agent image is not yet formally verified.
 `shell_parser.soma` defines the shell token/command syntax and parses command
 lists, pipelines, `&&`/`||`, conditionals, loops, functions, groups, subshells,
 case arms and attached redirections. Heredoc slots are opaque parameters and
-retain the lexer's shared references. The lexer, expansion and executor stay
-in OCaml for the next migration slices; they use the extracted syntax types.
+retain the lexer's shared references. Lexer orchestration, effectful expansion
+and execution stay in OCaml for the next slices; they use the extracted syntax.
 
 The parser carries an explicit token position instead of comparing mutable
 list pointers. Recursion is bounded by fuel derived from the token count;
@@ -82,6 +82,27 @@ gate and records `build/soma-shell_parser.json`. `make -C unikernel` and
 production lexer and compare 3,037 trees/remaining streams with the preserved
 OCaml parser; they also exercise heredoc identity, deep nesting and arbitrary
 token streams. The original 268 shell regressions remain part of `runtest`.
+
+## Shell word policies: used by the production image
+
+`shell_words.soma` owns ASCII variable-name validation, `NAME=value` and
+`NAME+=value` recognition, display/pattern marker conversion, shell quoting,
+and printf `%q` backslash/control-character quoting. `shell.ml` retains only
+aliases and an assignment-record adapter for these operations. Inputs remain
+byte strings, including NUL, non-ASCII bytes and dangling expansion markers.
+
+Nine checked properties cover valid assignment names, name-character inclusion,
+empty inputs, per-character display stability and equivalence of the tail-safe
+map to ordinary map. The audit accepts no extra logical assumptions. These
+local claims are not a proof that all quoting/expansion behavior is correct.
+
+Conversions use native byte-string/list operations and tail-safe folds/maps.
+The host regression compares all seven public operations with the original
+OCaml on 80,816 strings, including all one/two-byte inputs, randomized
+assignments and one-megabyte words. Parser comparisons and all 268 shell cases
+run against these same extracted policies. `make` generates/audits this module
+with `generate-allocator.py --module shell_words`, and records
+`build/soma-shell_words.json`.
 
 ## Native machine boundary fixture
 

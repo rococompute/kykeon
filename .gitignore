@@ -5,6 +5,8 @@ unikernel/lx/uint63.ml
 unikernel/lx/soma_nat.ml
 unikernel/lx/shell_parser.ml
 unikernel/lx/shell_parser.mli
+unikernel/lx/shell_words.ml
+unikernel/lx/shell_words.mli
 soma/.soma-cache/
 payloads/dl/
 payloads/hello

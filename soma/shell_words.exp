@@ -1,0 +1,57 @@
+Theorem empty_name_rejected : is_name "" = false.
+Proof. reflexivity. Qed.
+Theorem name_start_is_name_character : forall c, name_start c = true -> name_character c = true.
+Proof. intros c H. unfold name_character. now rewrite H. Qed.
+
+Lemma finish_assignment_name_valid : forall before value result,
+  finish_assignment before value = Some result -> is_name (assignment_name result) = true.
+Proof.
+  intros before value result H. unfold finish_assignment in H.
+  destruct before as [|c rest].
+  - discriminate.
+  - destruct (byte_is 43 c);
+      destruct (is_name (string_of_list_ascii (reverse _))) eqn:E; try discriminate;
+      injection H as <-; exact E.
+Qed.
+Lemma find_assignment_name_valid : forall chars before result,
+  find_assignment before chars = Some result -> is_name (assignment_name result) = true.
+Proof.
+  induction chars as [|c rest IH]; intros before result H; [discriminate|].
+  cbn [find_assignment] in H. destruct (byte_is 61 c).
+  - now apply finish_assignment_name_valid in H.
+  - now apply (IH (c :: before) result).
+Qed.
+Theorem assignment_name_valid : forall text result,
+  assign_parts text = Some result -> is_name (assignment_name result) = true.
+Proof. intros text result H. now apply find_assignment_name_valid in H. Qed.
+Theorem empty_assignment_rejected : assign_parts "" = None.
+Proof. reflexivity. Qed.
+
+Theorem display_character_stable : forall c d,
+  display_character c = Some d -> display_character d = Some d.
+Proof.
+  intros c d H. unfold display_character in H.
+  destruct (byte_is 3 c || byte_is 4 c) eqn:A; [discriminate|].
+  destruct (byte_is 5 c) eqn:B.
+  - injection H as <-. reflexivity.
+  - injection H as <-. unfold display_character. now rewrite A, B.
+Qed.
+Theorem display_empty : display "" = "".
+Proof. reflexivity. Qed.
+Theorem empty_shell_quote : shell_quote "" = "''".
+Proof. reflexivity. Qed.
+Theorem empty_backslash_quote : backslash_quote "" = "''".
+Proof. reflexivity. Qed.
+
+Lemma map_acc_spec : forall A B (f : A -> B) xs acc,
+  fold_left (fun acc x => f x :: acc) xs acc = List.app (rev (map f xs)) acc.
+Proof.
+  intros A B f xs. induction xs as [|x rest IH]; intros acc; cbn.
+  - reflexivity.
+  - rewrite IH, <- app_assoc. reflexivity.
+Qed.
+Theorem map_tail_equivalent : forall A B (f : A -> B) xs, map_tail f xs = map f xs.
+Proof.
+  intros A B f xs. unfold map_tail, reverse. rewrite map_acc_spec, app_nil_r, <- rev_alt.
+  apply rev_involutive.
+Qed.
