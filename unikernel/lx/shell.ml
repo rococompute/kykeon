@@ -299,7 +299,7 @@ let patch_effects io out stdin =
     parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
     remove=(fun directory name -> Hashtbl.remove (Vfs.entries directory) name);
     read=(read_path io);write=(write_path io);array=Array.of_list;values=Array.to_list;length=Array.length;get=Array.get;slice=Array.sub;
-    stdout=out.o;stderr=out.e;stdin;
+    stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);stdin;
   }
 
 let apply_patch io text out = Shell_patch_adapter.apply (patch_effects io out Cmd.no_input) text
@@ -700,7 +700,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
             absolute=(abs io);basename=Filename.basename;join=Cmd.join;
             entries=Vfs.entries;find=Hashtbl.find_opt;remove=Hashtbl.remove;add=Vfs.add;
-            copy=copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=out.e;
+            copy=copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=(fun text -> out.e text);
           } in Shell_transfer_adapter.run effects name args
       | Command.Builtin_type ->
           let names = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
@@ -806,7 +806,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             Shell_paths_adapter.core=path_core io;maximum=max_int;
             lookup=(fun path -> Vfs.lookup ~follow:false ~cwd:io.state.State.state_cwd path);
             view=(fun (node:Vfs.node) -> match node.kind with Symlink target -> Shell_paths.Path_symlink target | _ -> Shell_paths.Path_other);
-            stdout=out.o;stderr=out.e;
+            stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
           } in Shell_paths_adapter.run effects name args
       | Command.Builtin_chmod -> (
           let fl, rest = opt_flags (List.filter (fun a -> a <> "-R" && a <> "--recursive" && a <> "-v" && a <> "-f" && a <> "-c") args) in
