@@ -105,6 +105,32 @@ let lifetime_check()=
   ignore(Sys.opaque_identity op);ignore(Sys.opaque_identity np)
  done;
  Printf.printf "PASS: 4 raw-native/production stdin/output/consumed-assignment Weak lifetimes match.\n"
+let[@inline never] prepare_print_lifetime original names=
+ T.reset();Hashtbl.clear(Vfs.entries Vfs.root);
+ let input_marker=Bytes.create 2048 and error_marker=Bytes.create 2048 in
+ let wi=weak input_marker and we=weak error_marker in
+ let stdin()=ignore(Sys.opaque_identity input_marker);Lwt.return ""in
+ let stdout _=fst(Lwt.task())in
+ let stderr _=ignore(Sys.opaque_identity error_marker);Lwt.return_unit in
+ let promise=if original then
+  let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  O.command io("printenv"::names)~stdin{O.o=stdout;e=stderr}
+ else
+  let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  N.command io("printenv"::names)~stdin{N.o=stdout;e=stderr}in
+ T.events:=[];wi,we,promise
+let print_lifetime_check()=
+ List.iter(fun names->
+  let oi,oe,op=prepare_print_lifetime true names and ni,ne,np=prepare_print_lifetime false names in
+  Gc.full_major();Gc.full_major();
+  let old=oi(),oe()and fresh=ni(),ne()in
+  if old<>(false,true)then failwith"raw printenv lifetime probe lost sensitivity";
+  if old<>fresh then failwith"printenv retains unused stdin or drops the shared output record";
+  Lwt.cancel op;Lwt.cancel np;Gc.full_major();Gc.full_major();
+  if oi()||oe()||ni()||ne()then failwith"printenv retains providers after cancellation";
+  ignore(Sys.opaque_identity op);ignore(Sys.opaque_identity np)
+ )[["A";"Z"];["A"]];
+ Printf.printf "PASS: printenv fold drops unused stdin and retains the native output record only until cancellation.\n"
 let canonical_alias_check()=
  let run original=
   T.reset();Hashtbl.clear(Vfs.entries Vfs.root);
@@ -151,7 +177,7 @@ let allocation_check()=
  if fresh>old*.1.25+.65536. then failwith"export formatting large-value allocation regression";
  Printf.printf "PASS: ignored 1MiB environment stays unformatted; required export allocation stays within native-sized bounds.\n"
 let ()=
- canonical_alias_check();lifetime_check();allocation_check();
+ canonical_alias_check();lifetime_check();print_lifetime_check();allocation_check();
  List.iter inspect[
  ["export"];["export";"-p"];["export";"A=changed";"NEW=value"];["local";"A=value"];
  ["set"];["set";"--";"a";"b"];["set";"-eu"];["printenv"];["printenv";"A";"MISSING";"Z"];

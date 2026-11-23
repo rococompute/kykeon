@@ -10,6 +10,16 @@ type environment_effects={
 let run_environment effects initial=
  let {native;canonical;environment;locals_empty;assign;set_arguments;put_environment;stdout;stderr;command}=effects in
  let cleanup saved=put_environment saved;Lwt.return_unit in
+ (* The native printenv fold closes over io and the whole output record, but
+    does not close over recursive command/stdin.  Keep this runner separate
+    from the interpreter which owns those providers. *)
+ let rec print_entry=function
+ |P.Scope_done status->Lwt.return status
+ |P.Scope_environment next->print_entry(next(environment()))
+ |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
+ |action->print_entry(P.step native canonical action)
+ in
+ let print_fold names=Lwt_list.fold_left_s(fun status name->print_entry(P.print_entry canonical name status))0 names in
  let rec run=function
  |P.Scope_done status->Lwt.return status
  |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
@@ -19,7 +29,7 @@ let run_environment effects initial=
  |P.Scope_set_arguments arguments->set_arguments arguments;Lwt.return 0
  |P.Scope_put_environment(value,next)->put_environment value;run(next())
  |P.Scope_environment_finally(arguments,saved)->Lwt.finalize(fun()->command arguments)(fun()->cleanup(P.environment_cleanup saved))
- |P.Scope_print_fold names->Lwt_list.fold_left_s(fun status name->run(P.print_entry canonical name status))0 names
+ |P.Scope_print_fold names->print_fold names
  |action->run(P.step native canonical action)
  in run initial
 let export effects name arguments=run_environment effects(P.export_start effects.native effects.canonical name arguments)
