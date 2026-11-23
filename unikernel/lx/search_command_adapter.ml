@@ -44,7 +44,8 @@ let configured (o:P.configured_options) with_name : opts={
 let native:P.command_intrinsics={
  option_native=(fun opts->{P.native_integer=int_of_string_opt;native_context=(fun key default->Cmd.int_value opts key ~default)});
  selection_native={P.native_glob=(fun slash icase pattern path->Glob.matches ~slash ~icase pattern path);native_basename=Filename.basename};
- first_character=(fun text->text.[0]);sort_types=List.sort compare;
+ first_character=(fun text->text.[0]);sort_types=List.sort compare;split_char=String.split_on_char;string_length=String.length;string_character=String.get;
+ binary_index=(fun text->String.index text '\000');integer_format=string_of_int;
 }
 let kind(node:Vfs.node)=match node.kind with Vfs.Dir _->P.Kind_directory|File _->P.Kind_file|Symlink _->P.Kind_symlink|Builtin name->P.Kind_builtin name|Chr _->P.Kind_other
 let spec values=List.map(fun(names,arg)->names,match arg with P.Option_none->Cmd.No|P.Option_required->Cmd.Req|P.Option_optional->Cmd.Opt)values
@@ -59,7 +60,7 @@ type operations={
  state:bool->bool->bool->bool->state;get:state->P.state_field->bool;set_error:state->bool->unit;set_name:opts->bool->unit;
  search:opts->state->matcher->string->bool->string->unit Lwt.t;
  piped:unit->bool;directory:Vfs.node->(string,Vfs.node)Hashtbl.t option;child:(string,Vfs.node)Hashtbl.t->string->Vfs.node option;
- lookup_root:string->Vfs.node option;dirname:string->string;
+ lookup_root:string->Vfs.node option;dirname:string->string;set_selected:state->bool->unit;copy_quiet:opts->bool->opts;
 }
 let sum=function Ok value->P.Inl value|Error message->P.Inr message
 let run_with ?(native=native) ops action=
@@ -90,6 +91,8 @@ let run_with ?(native=native) ops action=
  |P.Command_child(table,name,next)->loop(next(ops.child table name))
  |P.Command_lookup_root(path,next)->loop(next(ops.lookup_root path))
  |P.Command_dirname(path,next)->loop(next(ops.dirname path))
+ |P.Command_set_selected(state,value,next)->ops.set_selected state value;loop next
+ |P.Command_copy_quiet(options,value,next)->loop(next(ops.copy_quiet options value))
  |phase->loop(P.step native phase)
  in loop action
 let operations runtime ctx search={
@@ -99,9 +102,14 @@ let operations runtime ctx search={
  build;options=configured;state=(fun selected printed_group first_file errors->{selected;printed_group;first_file;errors});
  get=(fun state->function P.Selected->state.selected|P.Errors->state.errors);set_error=(fun state value->state.errors<-value);set_name=(fun options value->options.with_name<-value);
  search;piped=(fun()->ctx.piped);directory=(fun node->match node.Vfs.kind with Vfs.Dir table->Some table|_->None);child=Hashtbl.find_opt;
- lookup_root=(fun path->runtime.lookup ~cwd:"/"path);dirname=Filename.dirname;
+ lookup_root=(fun path->runtime.lookup ~cwd:"/"path);dirname=Filename.dirname;set_selected=(fun state value->state.selected<-value);copy_quiet=(fun options quiet->{options with quiet});
 }
 let grep_with_ops ?(native=native) ops args=run_with ~native ops(P.grep_start native args) >|=function P.Result_status status->status|_->assert false
 let grep runtime ctx search args=grep_with_ops(operations runtime ctx search)args
 let rg_with_ops ?(native=native) ops args=run_with ~native ops(P.rg_start native args) >|=function P.Result_status status->status|_->assert false
 let rg runtime ctx search args=rg_with_ops(operations runtime ctx search)args
+let search_file_with ~search_text ~format ~index ctx options state matcher ~label ~explicit text=
+ let native={native with P.binary_index=index;integer_format=format}in
+ let ops=operations Search_walk_adapter.runtime ctx(fun options state matcher label _ text->search_text ctx options state matcher ~label text)in
+ let flags:P.binary_flags={b_text=options.binary_text;b_skip=options.binary_skip;b_quiet=options.quiet;b_count=options.count;b_files_with=options.files_with;b_files_without=options.files_without;b_binary_quiet=options.binary_quiet}in
+ run_with ~native ops(P.binary_start native flags options state matcher label explicit text) >|=function P.Result_unit->()|_->assert false

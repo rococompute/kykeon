@@ -1,7 +1,7 @@
 (** Search command orchestration. Apply nodes retain Lwt_list callback scopes;
     mapped continuations retain Lwt.map exception phases. Resolve catches are
     restricted to the primitive lookup, never its continuation. *)
-Import shell_words search_options search_select search_walk.
+Import shell_words search_options search_select search_walk search_output.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
@@ -9,16 +9,20 @@ Local Open Scope string_scope.
 Definition zero:=0%uint63. Definition two:=2%uint63.
 Definition join_path dir name:=if String.eqb dir ""then name else if String.eqb dir "/"then "/"++name
  else if (match String.get(String.length dir-1)dir with Some c=>byte_is 47 c|None=>false end)then dir++name else dir++"/"++name.
-Definition lines text:=let parts:=split_lines(list_ascii_of_string text)[][] in
- match reverse parts with ""::rest=>reverse rest|_=>parts end.
+Definition strip_final_empty_line parts:=match reverse parts with last::rest=>if String.eqb last ""then reverse rest else parts|_=>parts end.
 Inductive channel:=Stdout|Stderr.
 Inductive state_field:=Selected|Errors.
 Record command_intrinsics:={
  option_native:option_list->option_intrinsics;
  selection_native:selection_intrinsics;
  first_character:string->ascii;
- sort_types:list(string*list string)->list(string*list string)
+ sort_types:list(string*list string)->list(string*list string);
+ split_char:ascii->string->list string;
+ string_length:string->PrimInt63.int;string_character:string->PrimInt63.int->ascii;
+ binary_index:string->PrimInt63.int;integer_format:PrimInt63.int->string
 }.
+Definition lines native text:=strip_final_empty_line(split_char native(ascii_of_nat 10)text).
+Record binary_flags:={b_text:bool;b_skip:bool;b_quiet:bool;b_count:bool;b_files_with:bool;b_files_without:bool;b_binary_quiet:bool}.
 Section Actions.
 Context {N M O S H:Type}.
 Record grep_context:={
@@ -77,7 +81,11 @@ Inductive action:=
 |Command_rg_children(context:rg_context)(display rel:string)(depth:PrimInt63.int)(rules:list rule)(git:bool)(children:list(string*N))
 |Command_rg_child(context:rg_context)(display rel name:string)(node:N)(depth:PrimInt63.int)(rules:list rule)(git:bool)
 |Command_rg_filtered_child(context:rg_context)(display rel name:string)(node:N)(depth:PrimInt63.int)(rules:list rule)(git:bool)
-|Command_rg_file(context:rg_context)(display:string)(node:N)(explicit:bool).
+|Command_rg_file(context:rg_context)(display:string)(node:N)(explicit:bool)
+|Command_set_selected(state:S)(value:bool)(next:action)
+|Command_copy_quiet(options:O)(value:bool)(next:O->action)
+|Command_binary(flags:binary_flags)(options:O)(state:S)(matcher:M)(label:string)(explicit:bool)(text:string)(index count:PrimInt63.int)
+|Command_binary_report(flags:binary_flags)(label text:string)(hit:bool).
 Definition unit_done:=Command_done Result_unit.
 Definition status value:=Command_done(Result_status value).
 Definition write_return destination text value:=Command_map(Command_emit destination text)(fun _=>status value).
@@ -165,13 +173,23 @@ Definition rg_start native args:=Command_getopt None rg_spec args(fun result=>ma
  |Reply_ready=>let types:=added_types(values opts "type-add")in
   if has opts "type-list"then write_return Stdout(listing_types(sort_types native)types)zero
   else Command_patterns(values opts "f")(inl[])(rg_patterns native opts operands types)end end).
+Definition binary_selected flags options state matcher label explicit text binary:=
+ match select_binary_plan binary(b_text flags)(b_skip flags)explicit(b_quiet flags)(b_count flags)(b_files_with flags)(b_files_without flags)with
+ |Binary_skip=>unit_done
+ |Binary_search=>Command_search options state matcher label explicit text
+ |Binary_probe=>Command_get state Selected(fun before=>Command_set_selected state false
+  (Command_copy_quiet options true(fun quiet=>Command_bind(Command_search quiet state matcher label explicit text)
+   (fun _=>Command_get state Selected(fun hit=>Command_set_selected state(binary_selection before hit)(Command_binary_report flags label text hit))))))end.
+Definition binary_start native flags options state matcher label explicit text:=
+ let count:=string_length native text in
+ Command_binary flags options state matcher label explicit text zero(if PrimInt63.ltsb count 65536%uint63 then count else 65536%uint63).
 Definition step native action:=match action with
 |Command_patterns files acc next=>match files with
  |[]=>next acc
  |file::rest=>Command_bind(Command_apply(fun _=>match acc with
   |inr error=>Command_done(Result_patterns(inr error))
   |inl previous=>Command_map(Command_read_path file)(fun result=>match result with
-   |Result_read(inl text)=>Command_done(Result_patterns(inl(lines text::previous)))
+   |Result_read(inl text)=>Command_done(Result_patterns(inl(lines native text::previous)))
    |Result_read(inr error)=>Command_done(Result_patterns(inr(pattern_file_error file error)))
    |_=>Command_invalid end)end))
   (fun result=>match result with Result_patterns acc=>Command_patterns rest acc next|_=>Command_invalid end)end
@@ -261,6 +279,13 @@ Definition step native action:=match action with
   |File_read=>Command_bind(Command_read_string node)(rg_search_text context display explicit)
   |File_builtin name=>Command_builtin name(fun text=>Command_search(rg_output_handle context)(rg_state context)(rg_matcher context)display explicit text)
   |_=>unit_done end)end)
+|Command_binary flags options state matcher label explicit text index count=>
+ if PrimInt63.ltsb index count then
+  if byte_is 0(string_character native text index)then binary_selected flags options state matcher label explicit text true
+  else Command_binary flags options state matcher label explicit text(PrimInt63.add index 1%uint63)count
+ else binary_selected flags options state matcher label explicit text false
+|Command_binary_report flags label text hit=>match finish_binary(fun _=>binary_index native text)(integer_format native)hit(b_binary_quiet flags)label with
+ |Binary_silent=>unit_done|Binary_stdout text=>Command_emit Stdout text|Binary_stderr text=>Command_emit Stderr text end
 |_=>action end.
-Definition main:=(@grep_start,@rg_start,@step,join_path,lines).
+Definition main:=(@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line).
 End Actions.

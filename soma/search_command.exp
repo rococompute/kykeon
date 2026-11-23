@@ -30,9 +30,9 @@ Proof. reflexivity. Qed.
 Theorem finished_status_stable : forall N M O S H native value,
  @step N M O S H native(Command_done(Result_status value))=Command_done(Result_status value).
 Proof. reflexivity. Qed.
-Theorem empty_input_has_no_lines : lines ""=[].
+Theorem empty_input_has_no_lines : strip_final_empty_line [""]=[].
 Proof. reflexivity. Qed.
-Theorem trailing_newline_removed_once : lines ("a"++bytes[10])=["a"].
+Theorem trailing_newline_removed_once : strip_final_empty_line ["a";""]=["a"].
 Proof. reflexivity. Qed.
 Theorem rg_has_no_numeric_alias : forall N M O S H native args,
  exists next, @rg_start N M O S H native args=Command_getopt None rg_spec args next.
@@ -64,4 +64,18 @@ Theorem rg_file_selection_is_live : forall N M O S H native context display node
 Proof. intros. eexists. reflexivity. Qed.
 Theorem rg_final_status_is_mapped_after_iteration : forall N M O S H context,
  @rg_finish N M O S H context=Command_get(rg_state context)Errors(fun errors=>Command_get(rg_state context)Selected(fun selected=>status(rg_status(rg_list_files context)selected errors))).
+Proof. reflexivity. Qed.
+Theorem binary_limit_is_original_probe_window : forall N M O S H native flags options state matcher label explicit text,
+ @binary_start N M O S H native flags options state matcher label explicit text=
+ Command_binary flags options state matcher label explicit text zero(if PrimInt63.ltsb(string_length native text)65536%uint63 then string_length native text else 65536%uint63).
+Proof. reflexivity. Qed.
+Theorem binary_probe_reads_then_clears_selection : forall N M O S H flags options state matcher label explicit text,
+ select_binary_plan true(b_text flags)(b_skip flags)explicit(b_quiet flags)(b_count flags)(b_files_with flags)(b_files_without flags)=Binary_probe ->
+ @binary_selected N M O S H flags options state matcher label explicit text true=
+ Command_get state Selected(fun before=>Command_set_selected state false(Command_copy_quiet options true(fun quiet=>Command_bind(Command_search quiet state matcher label explicit text)(fun _=>Command_get state Selected(fun hit=>Command_set_selected state(binary_selection before hit)(Command_binary_report flags label text hit)))))).
+Proof. intros N M O S H flags options state matcher label explicit text Probe. unfold binary_selected. rewrite Probe. reflexivity. Qed.
+Theorem failed_binary_probe_has_no_message : forall N M O S H native flags label text,
+ @step N M O S H native(Command_binary_report flags label text false)=unit_done.
+Proof. reflexivity. Qed.
+Theorem empty_split_list_unchanged : strip_final_empty_line []=[].
 Proof. reflexivity. Qed.

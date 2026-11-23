@@ -89,21 +89,7 @@ let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) st 
   Search_output_adapter.run ~out:ctx.out ~get ~set native options label
 let search_text = search_text_with ~offsets:(fun group -> Re.Group.offset group 0) ~format:string_of_int ~spans ~expand:expand_replacement ~replace:replace_line
 
-let search_file_with ~search_text ~format ~index ctx o st m ~label ~explicit text =
-  let module P = Search_output in
-  match P.select_binary_plan (is_binary text) o.binary_text o.binary_skip explicit o.quiet o.count o.files_with o.files_without with
-  | P.Binary_skip -> Lwt.return_unit
-  | P.Binary_search -> search_text ctx o st m ~label text
-  | P.Binary_probe ->
-      let before = st.selected in
-      st.selected <- false;
-      search_text ctx { o with quiet = true } st m ~label text >>= fun () ->
-      let hit = st.selected in
-      st.selected <- P.binary_selection before hit;
-      match P.finish_binary (fun () -> index text) format hit o.binary_quiet label with
-      | P.Binary_silent -> Lwt.return_unit
-      | P.Binary_stdout text -> ctx.out text
-      | P.Binary_stderr text -> ctx.err text
+let search_file_with = Command.search_file_with
 let search_file = search_file_with ~search_text ~format:string_of_int ~index:(fun text -> String.index text '\000')
 
 (* ---------- grep ---------- *)

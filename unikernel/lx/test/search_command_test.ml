@@ -67,6 +67,47 @@ let check ?fault ?(mode=0) ?(mutate=false) ?(stub=false) ?(cycle=false) ?(rg=fal
   List.iter(fun(label,((phase,result),events,_,_,_))->Printf.eprintf "%s %s %s\n"label phase(match result with Ok n->string_of_int n|Error s->s);List.iter(fun(n,vs)->Printf.eprintf "%s %s\n"n(String.concat ","(List.map(Printf.sprintf "%S")vs)))events)["old",expected;"soma",actual];failwith "search command differs"
  end;
  let _,events,_,_,_=expected in List.length events
+let binary_check ?fault ?(mode=0) ?(cancel=false) ?(position=1) bits before hit explicit text =
+ let run original=
+  let flag n=bits land(1 lsl n)<>0 in
+  R.reset();let q=Search_options.grep_output(Search_options_adapter.intrinsics[])[]in
+  let old=R.configured_unhooked q and fresh=Search.configured q in
+  let old={old with R.binary_text=flag 0;binary_skip=flag 1;quiet=flag 2;count=flag 3;files_with=flag 4;files_without=flag 5;binary_quiet=flag 6;with_name=true}
+  and fresh={fresh with A.binary_text=flag 0;binary_skip=flag 1;quiet=flag 2;count=flag 3;files_with=flag 4;files_without=flag 5;binary_quiet=flag 6;with_name=true}in
+  let rs:R.state={selected=before;printed_group=false;first_file=true;errors=false}
+  and ns:A.state={selected=before;printed_group=false;first_file=true;errors=false}in
+  let matcher:Search_match_adapter.matcher={test=(fun _->hit);groups=(fun _->[])}in
+  let selected()=if original then rs.selected else ns.selected in
+  let ctx:Cmd.ctx={cwd="/";env=[];piped=false;out=(fun message->R.emit "binary-out"[message;string_of_bool(selected())];Lwt.return_unit);
+   err=(fun message->R.emit "binary-err"[message;string_of_bool(selected())];Lwt.return_unit);
+   stdin=(fun()->assert false);run=(fun _ ~stdin:_ ~out:_->assert false)}in
+  let out_log opts same st_same m_same label text=R.emit "binary-text"[opts;string_of_bool same;string_of_bool st_same;string_of_bool m_same;label;text]in
+  let search_old ctx(o:R.opts)(state:R.state)m ~label text=
+   out_log(old_options o)(o==old)(state==rs)(m==matcher)label text;
+   old.with_name<-not old.with_name;o.with_name<-not o.with_name;state.selected<-hit;state.printed_group<-true;state.first_file<-false;state.errors<-true;
+   io mode "binary-io"(fun()->ctx.Cmd.out text)in
+  let search_new ctx(o:A.opts)(state:A.state)m ~label text=
+   out_log(options o)(o==fresh)(state==ns)(m==matcher)label text;
+   fresh.with_name<-not fresh.with_name;o.with_name<-not o.with_name;state.selected<-hit;state.printed_group<-true;state.first_file<-false;state.errors<-true;
+   io mode "binary-io"(fun()->ctx.Cmd.out text)in
+  let index text=R.emit "binary-index"[text;string_of_bool(selected())];position
+  and format number=R.emit "binary-format"[string_of_int number;string_of_bool(selected())];string_of_int number in
+  R.reset ?fault();let result=phase ~cancel(fun()->if original then R.search_file_with ~search_text:search_old ~format ~index ctx old rs matcher ~label:"fixture" ~explicit text
+   else Search.search_file_with ~search_text:search_new ~format ~index ctx fresh ns matcher ~label:"fixture" ~explicit text)in
+  let state=if original then rs.selected,rs.printed_group,rs.first_file,rs.errors,old.with_name else ns.selected,ns.printed_group,ns.first_file,ns.errors,fresh.with_name in
+  let events=List.rev !(R.events)in R.reset();result,events,state in
+ let expected=run true and actual=run false in incr checked;
+ if expected<>actual then begin
+  Printf.eprintf "Binary flow mismatch #%d bits=%d before=%b hit=%b explicit=%b bytes=%d mode=%d fault=%s\n" !checked bits before hit explicit(String.length text)mode(match fault with None->"none"|Some n->string_of_int n);
+  List.iter(fun(label,((phase,result),events,(selected,group,first,errors,name)))->Printf.eprintf "%s %s %s state=%b,%b,%b,%b,%b\n"label phase(match result with Ok()->"ok"|Error s->s)selected group first errors name;List.iter(fun(n,vs)->Printf.eprintf "%s %s\n"n(String.concat ","(List.map(Printf.sprintf "%S")vs)))events)["old",expected;"soma",actual];failwith "binary flow differs"
+ end;
+ let _,events,_=expected in List.length events
+let ()=
+ if Array.length Sys.argv=4 && Sys.argv.(1)="--bench-lines"then begin
+  let text=String.make(int_of_string Sys.argv.(3))'a'in
+  let result=if Sys.argv.(2)="old"then Cmd.lines text else P.lines A.native text in
+  Printf.printf "lines=%d bytes=%d\n%!"(List.length result)(List.fold_left(fun n text->n+String.length text)0 result);exit 0
+ end
 let ()=
  let flags=[[];["-r"];["-R"];["-r";"-q"];["-r";"-h"];["-r";"-H"];["-r";"--exclude-dir=skip"];["-r";"--include=a"];["-R";"--exclude=b"];
  ["-r";"-n";"-C1"];["-r";"-l"];["-r";"-L"];["-r";"-o"];["-r";"-a"];["-r";"-I"];["-r";"-m0"];["-r";"-s"]]in
@@ -94,4 +135,13 @@ let ()=
  for fault=0 to 120 do ignore(check ~rg:true ~fault ~cycle:true ~stub:true["-L";"a";"tree"])done;
  for _=1 to 3000 do let opts=List.nth rg_flags(Random.State.int rng(List.length rg_flags))and path=List.nth paths(Random.State.int rng(List.length paths))in
   ignore(check ~rg:true ~stub:(Random.State.bool rng) ~mutate:(Random.State.bool rng) ~mode:(Random.State.int rng 5)(opts@["a"]@path))done;
- Printf.printf "PASS: %d grep/rg command sequencing/state/ordered primitive/fault/Lwt-phase comparisons match frozen OCaml, including short-circuit pattern files, mutable names/selections, live VFS nodes and bounded cycle observations.\n" !checked
+ for bits=0 to 127 do List.iter(fun before->List.iter(fun hit->List.iter(fun explicit->List.iter(fun text->
+  ignore(binary_check bits before hit explicit text))["";"a";"b\000a";"\000";"a\000\nb\n"])[false;true])[false;true])[false;true]done;
+ List.iter(fun bits->List.iter(fun before->List.iter(fun hit->List.iter(fun explicit->for mode=0 to 4 do
+  let count=binary_check ~mode bits before hit explicit "a\000b\n"in
+  for fault=0 to count do ignore(binary_check ~fault ~mode bits before hit explicit "a\000b\n")done
+ done;ignore(binary_check ~mode:5 ~cancel:true bits before hit explicit "a\000b\n"))[false;true])[false;true])[false;true])[0;1;2;4;8;16;32;64;66;127];
+ List.iter(fun position->ignore(binary_check ~position 64 true true true "a\000b"))[min_int;-1;0;1;max_int];
+ List.iter(fun text->List.iter(fun bits->ignore(binary_check bits true true false text))[0;2;64;66])
+  [String.make 65535 'a'^"\000";String.make 65536 'a'^"\000";String.make 65537 'a'^"\000";String.make 65536 'a'];
+ Printf.printf "PASS: %d grep/rg command and binary flow sequencing/state/ordered primitive/fault/Lwt-phase comparisons match frozen OCaml, including short-circuit pattern files, mutable names/selections, live VFS nodes and bounded cycle observations.\n" !checked
