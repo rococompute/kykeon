@@ -150,3 +150,13 @@ unikernel/lx/find_format.ml
 unikernel/lx/find_format.mli
 unikernel/lx/search_walk.ml
 unikernel/lx/search_walk.mli
+
+unikernel/lx/find_expression.ml
+unikernel/lx/find_expression.mli
+unikernel/lx/tty_screen.ml
+unikernel/lx/tty_screen.mli
+unikernel/lx/pinbox_protocol.ml
+unikernel/lx/pinbox_protocol.mli
+
+unikernel/lx/kernel_network.ml
+unikernel/lx/kernel_network.mli

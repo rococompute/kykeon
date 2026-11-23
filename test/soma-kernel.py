@@ -198,6 +198,13 @@ try:
         fcntl.ioctl(terminal, 0x5402, saved_attributes)
         fcntl.ioctl(terminal, 0x5414, saved_window)
         fcntl.ioctl(terminal, 0x5410, saved_group)
+    # VT query replies use the same screen policy as terminal rendering.
+    rows, columns, _, _ = struct.unpack("<HHHH", saved_window)
+    queries = b"\x1b7\x1b[2;3H\x1b[6n\x1b[18t\x1b]11;?\x07\x1b8"
+    assert os.write(terminal, queries) == len(queries)
+    expected = (b"\x1b[2;3R" + ("\x1b[8;%d;%dt" % (rows, columns)).encode()
+                + b"\x1b]11;rgb:0000/0000/0000\x1b\\")
+    assert os.read(terminal, 256) == expected
 finally:
     os.close(terminal)
 

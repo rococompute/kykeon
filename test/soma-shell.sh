@@ -152,6 +152,13 @@ filename=abc.txt
 test "${filename%.*}" = abc
 test "${filename#*.}" = txt
 case "$filename" in [[:alpha:]]*.txt) : ;; *) exit 1 ;; esac
+case x in
+  "$(printf x; printf a > /tmp/case-expanded)"|"$(printf y; printf b >> /tmp/case-expanded)") case_result=matched ;;
+  "$(touch /tmp/case-unvisited; printf x)") exit 1 ;;
+esac
+test "$case_result" = matched
+test "$(cat /tmp/case-expanded)" = ab
+test ! -e /tmp/case-unvisited
 test "$(find /tmp/globs -name '*.ml' | wc -l)" -eq 3
 test "$(printf 'aZ9' | tr '[:lower:]' '[:upper:]')" = AZ9
 test "$(printf 'a\nb\na\n' | sed -n '0,/b/p')" = $'a\nb'

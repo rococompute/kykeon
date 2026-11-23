@@ -2,8 +2,8 @@
 
 The active objective is to migrate all handwritten production OCaml into
 Soma, selecting the largest remaining portion by its share of remaining native
-source. At the fourth parallel checkpoint (`326357d`), `kernel.ml` is 1,558 lines
-(18.24% of the 8,543 remaining native lines); `shell.ml` is 1,552 (18.17%).
+source. At the fifth parallel checkpoint (`2cfb50d`), `kernel.ml` is 1,519 lines
+(17.92% of the 8,475 remaining native lines); `shell.ml` is 1,541 (18.18%).
 Continue kernel lifecycle/wait/scheduling/syscall work and re-rank after each
 validated slice.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
@@ -262,14 +262,25 @@ failures. Guest checks exercise relative directory operations, links, rename,
 truncate, cwd and memfd. The audit is `build/soma-kernel_filesystem.json`; complete filesystem
 correctness is not proved.
 
+`kernel_network.soma` owns socketpair/socket creation, bind/name handlers,
+connect checks, completion updates, nonblocking detach and the unbounded
+background read pump. Eighteen local properties and 108,323 original-reference
+comparisons cover descriptor/address ordering, fake network/state effects,
+resolved/delayed failures, callback scope and 100,000 continuation steps.
+Completion changes stay inside the original Lwt.map; native handles, storage,
+network primitives, Lwt and scheduling remain explicit boundaries. Guest tests
+cover socketpair, IPv4/IPv6 UDP bind/peer/name and socket options without sending
+packets. The audit is `build/soma-kernel_network.json`; complete network
+correctness is not proved.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
    and syscall handler bodies. Number selection, aliases, guarded cases,
    compatibility returns, stat/statx/timespec/uname and socket address/option
    layouts are in Soma.
-2. Descriptor creation/open paths, positional/message I/O and
-   connect/receive handlers, epoll updates and guest-structure layouts.
+2. Remaining descriptor and positional/message I/O policies,
+   send/receive handlers, epoll updates and guest-structure layouts.
    Installation, reference lifetime, duplication, fcntl, ioctl, seek and range-close
    policies are in Soma; runtime storage and iteration still need migration.
 3. Remaining process/thread resource creation, wait and signal syscall handlers;

@@ -26,6 +26,32 @@ REQUIRED_PROPERTIES = {
     "native_zero_has_dirty_source",
 }
 MODULES = {
+    "kernel_network": ("kernel_network", {
+        "initial_socket_has_no_flow", "initial_socket_has_no_peer", "initial_socket_is_disconnected",
+        "initial_socket_error_zero", "initial_socket_generation_zero", "socketpair_allocates_buffer_before_registers",
+        "socket_reads_domain_first", "connect_reads_descriptor_argument_first", "bind_reads_descriptor_argument_first",
+        "pump_error_sets_error_before_eof", "pump_data_appends_before_generation", "pump_has_unbounded_read_step",
+        "connection_failure_logs_before_mutation", "connection_success_stores_flow_first", "initial_socket_port_zero",
+        "initial_socket_not_eof", "blocking_connect_returns_original_promise", "nonblocking_connect_detaches_before_einprogress",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "pinbox_protocol": ("pinbox_protocol", {
+        "empty_response_starts_with_boundary_scan", "eof_finishes_collection", "read_error_keeps_message",
+        "completed_collection_stable", "exchange_checks_egress_first", "original_maximum_retained",
+        "informational_status_rejected", "success_status_accepted", "redirect_status_rejected",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "tty_screen": ("tty_screen", {
+        "clamp_reads_current_state", "zero_scroll_has_no_effect", "negative_scroll_has_no_effect",
+        "empty_modes_finish", "finished_screen_stable", "empty_params",
+        "empty_osc_unanswered", "erase_last_cell_finishes", "glyph_reads_wrap_before_storage",
+        "resize_allocates_before_state", "copy_reads_source_before_target", "private_keyboard_query_unanswered",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "find_expression": ("find_expression", {
+        "empty_selection_uses_current_directory", "no_follow_overrides_follow", "debug_option_consumes_operand",
+        "bare_dash_is_path", "missing_primary_is_requested", "missing_close_reports_original_error",
+        "wrong_close_is_consumed", "explicit_action_suppresses_default", "absent_action_appends_print",
+        "primitive_evaluation_is_direct", "not_uses_map", "comma_sequences_with_bind",
+        "negation_consumes_token", "explicit_and_consumes_token",
+    }, set()),
     "search_walk": ("search_walk", {
         "quiet_selected_skips_file", "list_files_precedes_quiet", "regular_file_requests_read",
         "unfollowed_symlink_skipped", "resolved_directory_skips_name_filters", "other_rg_nodes_skipped",
@@ -290,7 +316,11 @@ MODULES = {
         "while_at_limit_still_tests_condition", "while_next_pauses", "while_continue_keeps_zero_last",
         "while_outer_break_decrements", "for_empty_keeps_last", "for_sets_before_body",
         "for_continue_keeps_zero_last", "unknown_loop_error_propagates", "while_redirects_before_consumable",
-        "for_expands_before_loop",
+        "for_expands_before_loop", "case_redirects_before_subject", "empty_case_succeeds",
+        "empty_patterns_produce_original_order", "pattern_step_consumes_token", "nonword_pattern_has_no_expansion",
+        "word_pattern_requests_expansion", "empty_match_patterns_is_false", "first_pattern_controls_remainder",
+        "function_registration_reads_current_table", "function_empty_table_is_singleton", "function_replaces_first_binding",
+        "function_newest_binding_first",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_state": ("shell_state", {
         "initial_status_zero", "initial_functions_empty", "env_update_preserves_status", "scope_restores_environment",
@@ -343,7 +373,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {'search_walk': ['shell_words'], 'find_format': ['shell_words'], 'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+DEPENDENCIES = {'kernel_network': ['kernel_policy'], 'pinbox_protocol': ['shell_words'], 'tty_screen': ['shell_words'], 'find_expression': ['shell_words'], 'search_walk': ['shell_words'], 'find_format': ['shell_words'], 'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],

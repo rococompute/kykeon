@@ -293,6 +293,30 @@ Native storage/VFS/formatting remains explicit; complete filesystem correctness
 is not proved.
 The audit is `build/soma-kernel_filesystem.json`.
 
+`kernel_network.soma` owns socketpair/socket creation, connect/bind/name
+handlers, connect completion/nonblocking decisions and detached read pumping.
+Eighteen local properties and 108,323 fake-network reference comparisons
+cover descriptor/address order, egress checks, mutable state, callback scope,
+resolved/delayed failures and 100,000 unbounded pump continuation steps.
+Connection updates retain the original map boundary, and the pump retains
+bind/async execution. Native flow/stack handles, storage and scheduler/network
+primitives remain explicit. Guest checks cover socketpair and IPv4/IPv6 UDP
+addresses without sending packets. The audit is `build/soma-kernel_network.json`;
+complete networking correctness is not established.
+
+## Terminal screen: used by the production image
+
+`tty_screen.soma` owns scrolling, cursor/clamp/linefeed/glyph/erase/resize,
+CSI parameter parsing/dispatch, OSC replies and alternate-screen decisions.
+The native screen record is shared with existing callers; row/grid aliases
+and partial read/write/allocation effects remain intact. Twelve local
+properties and 242,409 original-reference checks cover state, aliases,
+array/integer fault order, invalid dimensions, signed extrema, large parameters
+and production output/query/chunked-UTF8 streams. Native arrays, storage,
+rendering and callbacks remain primitives; byte-parser/slave input policy is
+subsequent work. The audit is `build/soma-tty_screen.json`; these local
+contracts do not prove complete terminal correctness.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command
@@ -484,20 +508,24 @@ The remaining shell migration is tracked in [SHELL-REWRITE.md](SHELL-REWRITE.md)
 
 `shell_execution.soma` owns sequential lists, `&&`/`||`, pipeline capture/input/
 status/pipefail selection, conditional scopes and errexit checks. It also owns
-initial AST dispatch for simple commands, negation, groups, subshells and
-conditional arms, While/For loops, plus command-error classification/reporting decisions.
+all AST dispatch for simple commands, negation, groups, subshells,
+conditional arms, While/For loops, case selection and function registration,
+plus command-error classification/reporting decisions.
 Unbounded states retain large scripts and pipelines. Native effects preserve
 single-command promise identity, pause/catch placement, final-stage mapped
 failure behavior, live conditional counts and redirected output context.
 
-Thirty-seven local properties and 67,541 original-reference comparisons cover
+Forty-nine local properties and 77,781 original-reference comparisons cover
 results, complete state, ordered effects, before/after delayed promise phases,
 fault prefixes and caller scope. Guest checks exercise multistage pipelines,
 conditional errexit, negation and nested break/continue. Loop tests preserve
 the original 100,001-iteration guard, exact last status/depth propagation,
 consumable input closure/ref identity and cleanup even on cancellation.
-Case/function bodies, redirection and
-expansion execution remain native. Lwt, channels, buffers and mutable storage
+Case checks retain eager expansion of all patterns within an arm, later-arm
+laziness, first-match selection and exact faults. Function-table updates
+preserve body/suffix identity and first-binding removal, including large tables.
+Redirection, expansion and simple-command internals remain native.
+Lwt, channels, buffers and mutable storage
 remain runtime boundaries; full shell equivalence is not established. The
 audit is `build/soma-shell_execution.json`.
 
@@ -520,7 +548,7 @@ not prove complete grammar equivalence or runtime correctness.
 
 ## Search policies: used by the production image
 
-`search_match.soma`, `search_output.soma`, `search_select.soma` and
+`search_match.soma`, `search_output.soma`, `search_select.soma`,
 `search_options.soma` and `search_walk.soma` own grep/rg
 matcher construction and iteration, smart-case/word/whole-line decisions,
 capture replacement, counting/context/heading/vimgrep output and binary-file
@@ -546,9 +574,18 @@ permission bit combinations, signed overflow and empty-spec exceptions,
 directive/escape bytes, time fallbacks, same-node mutations, ordered native
 calls/fault prefixes and million-byte formats. Native VFS observations,
 string/Buffer operations and numeric/time rendering remain explicit primitives.
-Guest checks exercise printf with size predicates. Expression grammar, actions
+Guest checks exercise printf with size predicates. Primary predicates, actions
 and traversal remain migration work; full find correctness is not proved.
 The audit is `build/soma-find_format.json`.
+
+`find_expression.soma` owns leading/path selection, right-associated expression
+grammar, default-action wrapping and short-circuit evaluation. Its unbounded
+parser stack preserves primary callback order, remaining tokens and original
+errors. Fourteen local properties have no assumptions; 138,503 comparisons
+cover grammar, mutation/fault prefixes, map-versus-bind evaluation, promise
+states and caller scope. Native primary callbacks and Lwt combinators remain
+explicit boundaries. The audit is `build/soma-find_expression.json`; complete
+expression/runtime equivalence remains unproved.
 
 ## Inbox JSON and configuration: used by the production image
 
@@ -560,7 +597,17 @@ comparisons cover exact errors, byte positions, conversion faults, partial
 UTF8 writes, duplicate keys, file-read order and immediate/delayed promise
 failure scope. String/Buffer and numeric primitives, file I/O and Lwt remain
 explicit native boundaries; complete parser or protocol verification is not
-established. HTTP, tar and command orchestration remain migration work.
+established. Tar and command orchestration remain migration work.
+
+`pinbox_protocol.soma` owns HTTP request/response framing, status parsing,
+content-length/body collection, egress/connect/write/read choices and JSON
+status/error policy. Nine local properties and 75,615 fake-network reference
+comparisons check ordered effects and promise phases, cleanup failures,
+negative/wrapping lengths, chunk boundaries, large headers, exact 64 MiB
+answers and rejection above the original cap. Native strings/Buffers avoid
+whole-response byte lists. Network handles, I/O, numeric rendering, Lwt and
+the unchanged timeout/pick implementation remain native boundaries. The audit
+is `build/soma-pinbox_protocol.json`; complete protocol correctness is not proved.
 
 The JSON parser retains its source string and uses opaque native buffers;
 no input limit is added. Isolated host benchmarks on the integrated binary
