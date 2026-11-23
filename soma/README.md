@@ -386,8 +386,11 @@ Audits are `build/soma-boot_setup.json` and `build/soma-boot_run.json`.
 reply suppression and receive argument conversion, listener setup and local-IP
 selection. Seventeen local properties and 6,376 frozen-reference comparisons
 cover ordered primitive/callback faults, cancellation, promise identity/phases,
-signed ports, payloads and 20,000 configured prefixes. Stack/flow handles,
-IP/Cstruct/error conversion and native Lwt.map remain explicit primitives.
+signed ports, payloads and 20,000 configured prefixes. Retained flows,
+listeners and pending connection maps capture only their required primitives;
+frozen-reference Weak/GC regressions check that unrelated stack handles are
+released. Stack/flow handles, IP/Cstruct/error conversion and native Lwt.map
+remain explicit primitives.
 These tests use fake stack operations; the audit is `build/soma-boot_network.json`,
 not a proof of platform/network correctness.
 
