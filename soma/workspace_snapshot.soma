@@ -1,0 +1,76 @@
+(** Workspace snapshot walk/count/serialization policy. Native word bounds
+    are historical limits. Native map_s/map callbacks retain their exact
+    scopes; node/table handles and counter cells are live storage. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition node_limit:=4097%uint63. Definition file_limit:=8388608%uint63.
+Definition total_limit:=50331648%uint63. Definition permissions:=511%uint63.
+Definition guest exclusions name:=existsb(String.eqb name)exclusions.
+Definition name_step exclusions rel name before:=if String.eqb rel "" && guest exclusions name then before else name::before.
+Definition child_path rel name:=if String.eqb rel ""then name else rel++"/"++name.
+Record entry:=Entry{path:string;mode:PrimInt63.int;data:option string}.
+Inductive view H:=Directory(table:H)|File|Other.
+Arguments Directory {H} _. Arguments File {H}. Arguments Other {H}.
+Inductive mapped N:=Mapped_done(entries:list entry)|Mapped_failed(message:string)
+ |Mapped_length(text:string)(next:PrimInt63.int->mapped N)
+ |Mapped_total(next:PrimInt63.int->mapped N)
+ |Mapped_set_total(value:PrimInt63.int)(next:unit->mapped N)
+ |Mapped_mode(node:N)(next:PrimInt63.int->mapped N)
+ |Mapped_flatten(children:list(list entry))(next:list entry->mapped N).
+Arguments Mapped_done {N} _. Arguments Mapped_failed {N} _.
+Arguments Mapped_length {N} _ _. Arguments Mapped_total {N} _. Arguments Mapped_set_total {N} _ _.
+Arguments Mapped_mode {N} _ _. Arguments Mapped_flatten {N} _ _.
+Definition file_done {N:Type}rel(node:N)text:mapped N:=Mapped_length text(fun size=>Mapped_total(fun total=>
+ let total:=PrimInt63.add total size in Mapped_set_total total(fun _=>if PrimInt63.ltsb total_limit total
+ then Mapped_failed "workspace exceeds 48 MiB"else Mapped_mode node(fun mode=>
+ Mapped_done[Entry rel(PrimInt63.land mode permissions)(Some text)])))).
+Definition directory_done {N:Type}rel(node:N)children:mapped N:=Mapped_flatten children(fun children=>
+ if String.eqb rel ""then Mapped_done children else Mapped_mode node(fun mode=>
+ Mapped_done(Entry rel(PrimInt63.land mode permissions)None::children))).
+Inductive walk N H:=
+ |Walk_count(next:PrimInt63.int->walk N H)
+ |Walk_set_count(value:PrimInt63.int)(next:unit->walk N H)
+ |Walk_kind(node:N)(next:view H->walk N H)
+ |Walk_names(table:H)(rel:string)(next:list string->walk N H)
+ |Walk_sort(names:list string)(next:list string->walk N H)
+ |Walk_find(table:H)(name:string)(next:N->walk N H)
+ |Walk_size(node:N)(next:PrimInt63.int->walk N H)
+ |Walk_read(node:N)(map:string->mapped N)
+ |Walk_children(names:list string)(callback:string->walk N H)(map:list(list entry)->mapped N)
+ |Walk_descend(rel:string)(node:N)
+ |Walk_failed(message:string).
+Arguments Walk_count {N H} _. Arguments Walk_set_count {N H} _ _. Arguments Walk_kind {N H} _ _.
+Arguments Walk_names {N H} _ _ _. Arguments Walk_sort {N H} _ _. Arguments Walk_find {N H} _ _ _.
+Arguments Walk_size {N H} _ _. Arguments Walk_read {N H} _ _. Arguments Walk_children {N H} _ _ _.
+Arguments Walk_failed {N H} _.
+Arguments Walk_descend {N H} _ _.
+Definition child_start {N H:Type}(table:H)rel name:walk N H:=
+ Walk_find table name(fun node=>Walk_descend(child_path rel name)node).
+Definition walk_start {N H:Type}rel(node:N):walk N H:=Walk_count(fun count=>
+ let count:=PrimInt63.add count one in Walk_set_count count(fun _=>if PrimInt63.ltsb node_limit count
+ then Walk_failed "workspace exceeds entry limit"else Walk_kind node(fun kind=>match kind with
+ |Directory table=>Walk_names table rel(fun names=>Walk_sort names(fun names=>
+  Walk_children names(child_start table rel)(directory_done rel node)))
+ |File=>Walk_size node(fun size=>if PrimInt63.ltsb file_limit size then Walk_failed "workspace file exceeds 8 MiB"
+  else Walk_read node(file_done rel node))
+ |Other=>Walk_failed "workspace supports regular files and directories only"end))).
+Inductive serialized:=Serialized_print(mode:PrimInt63.int)(next:string->serialized)|Serialized_encode(fields:list string).
+Fixpoint serialize(entries:list entry)(before:list string):serialized:=match entries with
+ |[]=>Serialized_encode("workspace-v1"::(let fix reverse_acc xs before:=match xs with []=>before|head::tail=>reverse_acc tail(head::before)end in reverse_acc before []))
+ |entry::tail=>Serialized_print entry.(mode)(fun mode=>serialize tail
+ ((match entry.(data)with None=>""|Some data=>data end)::
+ (match entry.(data)with None=>"directory"|Some _=>"file"end)::mode::entry.(path)::before))end.
+Inductive root_action N H:=Root_lookup(path:string)(next:option N->root_action N H)
+ |Root_kind(node:N)(next:view H->root_action N H)
+ |Root_walk(program:walk N H)(map:list entry->serialized)|Root_failed(message:string).
+Arguments Root_lookup {N H} _ _. Arguments Root_kind {N H} _ _.
+Arguments Root_walk {N H} _ _. Arguments Root_failed {N H} _.
+Definition start {N H:Type}root:root_action N H:=Root_lookup root(fun current=>match current with
+ |None=>Root_failed "workspace root must be a directory"
+ |Some node=>Root_kind node(fun kind=>match kind with Directory _=>Root_walk(walk_start ""node)(fun entries=>serialize entries [])
+  |_=>Root_failed "workspace root must be a directory"end)end).
+Definition main:=(@start,@walk_start,@child_start,@file_done,@directory_done,serialize,name_step,child_path,
+ node_limit,file_limit,total_limit,permissions,zero,guest).

@@ -1,0 +1,62 @@
+Theorem original_node_limit_is_retained : node_limit=4097%uint63.
+Proof. reflexivity. Qed.
+Theorem original_file_limit_is_retained : file_limit=8388608%uint63.
+Proof. reflexivity. Qed.
+Theorem original_total_limit_is_retained : total_limit=50331648%uint63.
+Proof. reflexivity. Qed.
+Theorem exclusions_are_caller_data : forall name, guest []name=false.
+Proof. reflexivity. Qed.
+Theorem supplied_name_is_excluded : forall name, guest [name]name=true.
+Proof. intros. unfold guest. simpl. now rewrite String.eqb_refl. Qed.
+Theorem empty_exclusion_list_keeps_metadata : forall before,
+ name_step [] "" ".jj" before = ".jj"::before.
+Proof. reflexivity. Qed.
+Theorem nested_names_ignore_top_exclusions : forall exclusions name before,
+ name_step exclusions "nested"name before=name::before.
+Proof. reflexivity. Qed.
+Theorem root_name_uses_supplied_exclusions : forall exclusions name before,
+ name_step exclusions ""name before=if guest exclusions name then before else name::before.
+Proof. reflexivity. Qed.
+Theorem root_child_keeps_name_verbatim : forall name, child_path ""name=name.
+Proof. reflexivity. Qed.
+Theorem child_lookup_precedes_path_construction : forall N H table rel name,
+ @child_start N H table rel name=Walk_find table name(fun node=>Walk_descend(child_path rel name)node).
+Proof. reflexivity. Qed.
+Theorem root_directory_flattens_without_mode_read : forall N node children,
+ @directory_done N ""node children=Mapped_flatten children(fun flat=>Mapped_done flat).
+Proof. reflexivity. Qed.
+Theorem directory_mode_is_read_after_children_flatten : forall N rel node children,
+ String.eqb rel ""=false -> @directory_done N rel node children=Mapped_flatten children(fun flat=>
+ Mapped_mode node(fun mode=>Mapped_done(Entry rel(PrimInt63.land mode permissions)None::flat))).
+Proof. intros. unfold directory_done. now rewrite H. Qed.
+Theorem file_length_precedes_total_update : forall N rel node text,
+ @file_done N rel node text=Mapped_length text(fun size=>Mapped_total(fun total=>
+ let total:=PrimInt63.add total size in Mapped_set_total total(fun _=>if PrimInt63.ltsb total_limit total
+ then Mapped_failed "workspace exceeds 48 MiB"else Mapped_mode node(fun mode=>Mapped_done[Entry rel(PrimInt63.land mode permissions)(Some text)])))).
+Proof. reflexivity. Qed.
+Theorem traversal_increments_count_before_kind : forall N H rel node,
+ exists next, @walk_start N H rel node=Walk_count next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem exceeded_count_stops_before_kind : forall N H rel node count,
+ PrimInt63.ltsb node_limit(PrimInt63.add count one)=true ->
+ exists next, @walk_start N H rel node=Walk_count next /\ exists after,
+ next count=Walk_set_count(PrimInt63.add count one)after /\ after tt=Walk_failed "workspace exceeds entry limit".
+Proof. intros N H rel node count Excess. eexists. split.
+ - reflexivity.
+ - eexists. split.
+   + reflexivity.
+   + simpl. now rewrite Excess. Qed.
+Theorem empty_snapshot_encodes_version_only : serialize [][]=Serialized_encode["workspace-v1"].
+Proof. reflexivity. Qed.
+Theorem directory_wire_fields_are_ordered : forall path mode,
+ serialize[Entry path mode None][]=Serialized_print mode(fun printed=>Serialized_encode["workspace-v1";path;printed;"directory";""]).
+Proof. reflexivity. Qed.
+Theorem file_wire_fields_keep_raw_data : forall path mode data,
+ serialize[Entry path mode(Some data)][]=Serialized_print mode(fun printed=>Serialized_encode["workspace-v1";path;printed;"file";data]).
+Proof. reflexivity. Qed.
+Theorem root_lookup_precedes_walk : forall N H root,
+ exists next, @start N H root=Root_lookup root next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem missing_root_returns_failed_promise : forall N H root,
+ exists next, @start N H root=Root_lookup root next /\ next None=Root_failed "workspace root must be a directory".
+Proof. intros. eexists. split;reflexivity. Qed.

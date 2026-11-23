@@ -14,25 +14,14 @@ let entries = Workspace_protocol_adapter.entries
    colocated with git) stays in the guest: snapshots leave it out and
    applying the host's tree keeps it. *)
 let guest_only = Workspace_apply.guest_only
-let snapshot root =
-  let count=ref 0 and total=ref 0 in
-  let rec walk rel n =
-    incr count;if !count>4097 then Lwt.fail_with "workspace exceeds entry limit" else
-    match n.Vfs.kind with
-    | Vfs.Dir h ->
-      let names=Hashtbl.fold(fun k _ acc->if rel="" && List.mem k guest_only then acc else k::acc) h [] |> List.sort String.compare in
-      Lwt_list.map_s (fun name -> walk (if rel="" then name else rel^"/"^name) (Hashtbl.find h name)) names
-      >|= fun children -> (if rel="" then [] else [{path=rel;mode=n.mode land 0o777;data=None}])@List.concat children
-    | Vfs.File _ ->
-      if Vfs.size n>8*1024*1024 then Lwt.fail_with "workspace file exceeds 8 MiB" else
-      Vfs.read_string n >|= fun data -> total:=!total+String.length data;
-      if !total>48*1024*1024 then failwith "workspace exceeds 48 MiB";
-      [{path=rel;mode=n.mode land 0o777;data=Some data}]
-    | _ -> Lwt.fail_with "workspace supports regular files and directories only" in
-  match Vfs.lookup ~follow:false ~cwd:"/" root with
-  | Some ({kind=Vfs.Dir _;_} as n) -> walk "" n >|= fun es ->
-      encode ("workspace-v1"::List.concat_map(fun e->[e.path;string_of_int e.mode;(if e.data=None then "directory" else "file");Option.value ~default:"" e.data]) es)
-  | _ -> Lwt.fail_with "workspace root must be a directory"
+let snapshot root = Workspace_snapshot_adapter.snapshot {
+  guest_only;lookup=Vfs.lookup ~follow:false ~cwd:"/";
+  kind=(fun node -> match node.Vfs.kind with Vfs.Dir table -> Workspace_snapshot.Directory table |Vfs.File _ -> Workspace_snapshot.File |_->Workspace_snapshot.Other);
+  fold=(fun table callback before -> Hashtbl.fold (fun name _ acc -> callback name acc) table before);
+  sort=List.sort String.compare;find=Hashtbl.find;size=Vfs.size;read=Vfs.read_string;
+  mode=(fun node -> node.Vfs.mode);length=String.length;print=string_of_int;encode;
+} root
+
 let apply root bytes = Workspace_apply_adapter.apply {
   parse=entries;parts;entry_path=(fun entry -> entry.path);entry_mode=(fun entry -> entry.mode);entry_data=(fun entry -> entry.data);
   allocate=Hashtbl.create;make_directory=(fun table mode -> Vfs.mk (Vfs.Dir table) mode);
