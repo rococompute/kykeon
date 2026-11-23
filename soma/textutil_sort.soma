@@ -67,13 +67,14 @@ Definition parse_key native text := match split_text (ascii_of_nat 44) text with
   | Some field => Some {|field1 := field;character1 := default_word one character;
       field2 := last;character2 := default_word zero ending;key_options := opts ++ opts2|} | None => None end
 | _ => None end.
-Fixpoint fields_go fuel chars acc := match fuel with 0 => reverse acc | S fuel => match chars with
-| [] => reverse acc | _ =>
+Definition fields_step chars :=
   let '(leading,remaining) := span_chars blank chars [] in
   let '(body,remaining) := span_chars (fun c => negb (blank c)) remaining [] in
-  fields_go fuel remaining (string_of_list_ascii (List.app leading body)::acc) end end.
+  (string_of_list_ascii (List.app leading body),remaining).
+Fixpoint fields_go fuel chars acc := match fuel with 0 => reverse acc | S fuel => match chars with
+| [] => reverse acc | _::_ => let '(field,remaining) := fields_step chars in fields_go fuel remaining (field::acc) end end.
 Definition fields tab line := match tab with Some delimiter => split_text delimiter line
-| None => fields_go (String.length line) (list_ascii_of_string line) [] end.
+| None => let chars := list_ascii_of_string line in fields_go (List.length chars) chars [] end.
 Definition skip_blanks text := let '(_,rest) := span_chars blank (list_ascii_of_string text) [] in string_of_list_ascii rest.
 Definition key_text {F} (native : sort_intrinsics F) tab key line :=
   let fs := fields tab line in let nf := word (base native) (List.length fs) in
@@ -122,8 +123,9 @@ Fixpoint version_go fuel compare_text left right := match fuel with 0 => zero | 
     if eq c zero then version_go fuel compare_text resta restb else c
   else if Ascii.eqb a b then version_go fuel compare_text ra rb
   else if nat_of_ascii a <? nat_of_ascii b then sub zero one else one end end.
-Definition version_compare compare_text left right := version_go (S (String.length left + String.length right)) compare_text
-  (list_ascii_of_string left) (list_ascii_of_string right).
+Definition version_compare compare_text left right :=
+  let left := list_ascii_of_string left in let right := list_ascii_of_string right in
+  version_go (S (List.length left + List.length right)) compare_text left right.
 Definition dictionary text := string_of_list_ascii (filter (fun c => alnum c || blank c) (list_ascii_of_string text)).
 Definition uppercase text := string_of_list_ascii (map_tail upper (list_ascii_of_string text)).
 Definition compare_by {F} (native : sort_intrinsics F) opts a b :=

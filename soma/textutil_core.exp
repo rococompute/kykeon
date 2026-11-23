@@ -20,3 +20,120 @@ Theorem empty_reverse : reverse_text "" = "".
 Proof. reflexivity. Qed.
 Theorem empty_tac : tac_text "" = "".
 Proof. reflexivity. Qed.
+
+Lemma span_remaining_bound : forall pred chars acc,
+  List.length (snd (span_chars pred chars acc)) <= List.length chars.
+Proof.
+  intros pred chars. induction chars as [|c rest IH]; intros acc; cbn [span_chars snd List.length]; [lia|].
+  destruct (pred c); [specialize (IH (c::acc)); lia|cbn; lia].
+Qed.
+Lemma digits_remaining_bound : forall count base parser chars value,
+  List.length (snd (read_digits count base parser chars value)) <= List.length chars.
+Proof.
+  induction count as [|count IH]; intros base parser chars value; cbn [read_digits snd List.length]; [lia|].
+  destruct chars as [|c rest]; [cbn; lia|].
+  destruct (parser c); [specialize (IH base parser rest (value * base + n)); cbn in *; lia|cbn; lia].
+Qed.
+Lemma tr_char_remaining_bound : forall chars,
+  List.length (snd (tr_char chars)) <= List.length (tl chars).
+Proof.
+  intros [|c chars]; [reflexivity|].
+  destruct chars as [|next tail].
+  - cbn [tr_char]. destruct (byte_is 92 c); reflexivity.
+  - cbn [tr_char]. destruct (byte_is 92 c); [|cbn; lia].
+    repeat match goal with |- context [if ?b then _ else _] => destruct b end;
+      try (cbn; lia).
+    pose proof (digits_remaining_bound 2 8 octal_value tail (nat_of_ascii next - 48)) as B.
+    destruct (read_digits 2 8 octal_value tail (nat_of_ascii next - 48)) as [value rest] eqn:E.
+    cbn in *. lia.
+Qed.
+Lemma tr_class_remaining_bound : forall chars pred remaining,
+  tr_class chars = Some (pred,remaining) -> List.length remaining < List.length chars.
+Proof.
+  intros [|c [|next tail]] pred remaining H; cbn [tr_class] in H; try discriminate.
+  destruct (byte_is 91 c && byte_is 58 next); [|discriminate].
+  pose proof (span_remaining_bound (fun c => negb (byte_is 58 c)) tail []) as B.
+  destruct (span_chars (fun c => negb (byte_is 58 c)) tail []) as [name rest] eqn:E.
+  destruct rest as [|colon [|closing rest]]; try discriminate.
+  destruct (byte_is 93 closing); [|discriminate].
+  destruct (class_pred (string_of_list_ascii name)); [|discriminate].
+  injection H as _ <-. cbn in *. lia.
+Qed.
+Theorem tr_set_step_consumes_input : forall c chars,
+  List.length (snd (tr_set_step (c::chars))) < List.length (c::chars).
+Proof.
+  intros c chars. unfold tr_set_step.
+  destruct (tr_class (c::chars)) as [[pred rest]|] eqn:C.
+  - exact (tr_class_remaining_bound (c::chars) pred rest C).
+  - pose proof (tr_char_remaining_bound (c::chars)) as B.
+    destruct (tr_char (c::chars)) as [value rest] eqn:E. cbn [snd tl] in B.
+    destruct rest as [|dash [|next tail]]; cbn [snd tl List.length] in *; try lia.
+    destruct (byte_is 45 dash); [|cbn [snd tl List.length]; lia].
+    pose proof (tr_char_remaining_bound (next::tail)) as D.
+    destruct (tr_char (next::tail)) as [ending remaining] eqn:R.
+    cbn [snd tl List.length] in *. lia.
+Qed.
+Theorem tr_set_fuel_adequate : forall fuel chars acc extra,
+  List.length chars <= fuel -> tr_set_go fuel chars acc = tr_set_go (fuel + extra) chars acc.
+Proof.
+  induction fuel as [|fuel IH]; intros chars acc extra B.
+  - destruct chars; [destruct extra; reflexivity|cbn in B; lia].
+  - destruct chars as [|c chars]; [destruct extra; reflexivity|].
+    cbn [Nat.add tr_set_go].
+    pose proof (tr_set_step_consumes_input c chars) as Step.
+    destruct (tr_set_step (c::chars)) as [added remaining] eqn:E.
+    cbn in Step. apply IH. cbn in B. lia.
+Qed.
+Lemma uniq_take_remaining_bound : forall native key lines count more,
+  List.length (snd (uniq_take native key lines count more)) <= List.length lines.
+Proof.
+  intros native key lines. induction lines as [|[line k] rest IH]; intros count more; cbn [uniq_take]; [cbn; lia|].
+  destruct (String.eqb k key); [specialize (IH (add count one) (line::more)); cbn in *; lia|cbn; lia].
+Qed.
+Theorem uniq_groups_fuel_adequate : forall fuel native lines acc extra,
+  List.length lines <= fuel -> uniq_groups fuel native lines acc = uniq_groups (fuel + extra) native lines acc.
+Proof.
+  induction fuel as [|fuel IH]; intros native lines acc extra B.
+  - destruct lines; [destruct extra; reflexivity|cbn in B; lia].
+  - destruct lines as [|[line key] rest]; [destruct extra; reflexivity|].
+    cbn [Nat.add uniq_groups].
+    pose proof (uniq_take_remaining_bound native key rest one []) as Step.
+    destruct (uniq_take native key rest one []) as [[count more] remaining] eqn:E.
+    cbn in Step. apply IH. cbn in B. lia.
+Qed.
+Theorem comm_fuel_adequate : forall fuel compare_text s1 s2 s3 delimiter left right acc extra,
+  List.length left + List.length right <= fuel ->
+  comm_go fuel compare_text s1 s2 s3 delimiter left right acc =
+  comm_go (fuel + extra) compare_text s1 s2 s3 delimiter left right acc.
+Proof.
+  induction fuel as [|fuel IH]; intros compare_text s1 s2 s3 delimiter left right acc extra B.
+  - destruct left,right; cbn in B; try lia; destruct extra; reflexivity.
+  - destruct left as [|a left],right as [|b right]; cbn [Nat.add comm_go]; try reflexivity;
+      try (apply IH; cbn in *; lia).
+    destruct (compare_text a b); apply IH; cbn in *; lia.
+Qed.
+Theorem byte_put_get : forall A (table : byte_table A) code value,
+  byte_get code (byte_put code value table) = value.
+Proof.
+  intros A table. induction table as [old|even IHe odd IHo]; intros code value; cbn [byte_get byte_put]; [reflexivity|].
+  destruct (Nat.even code) eqn:E; cbn [byte_get]; rewrite E; [apply IHe|apply IHo].
+Qed.
+Theorem byte_put_preserves_size : forall A (table : byte_table A) code value,
+  byte_nodes (byte_put code value table) = byte_nodes table.
+Proof.
+  intros A table. induction table as [old|even IHe odd IHo]; intros code value; cbn [byte_put byte_nodes]; [reflexivity|].
+  destruct (Nat.even code); cbn [byte_nodes]; rewrite ?IHe, ?IHo; reflexivity.
+Qed.
+Lemma byte_members_fold_size : forall chars table,
+  byte_nodes (fold_left (fun table c => byte_put (nat_of_ascii c) true table) chars table) = byte_nodes table.
+Proof.
+  induction chars as [|c rest IH]; intros table; cbn [fold_left]; [reflexivity|].
+  rewrite IH, byte_put_preserves_size. reflexivity.
+Qed.
+Theorem byte_members_bounded : forall chars, byte_nodes (byte_members chars) = 511.
+Proof. intros. unfold byte_members. rewrite byte_members_fold_size. reflexivity. Qed.
+Theorem byte_identity_preserves_character : forall c,
+  byte_get (nat_of_ascii c) (byte_identity 8 0 1) = c.
+Proof.
+  intros [a b c d e f g h]. destruct a,b,c,d,e,f,g,h; reflexivity.
+Qed.

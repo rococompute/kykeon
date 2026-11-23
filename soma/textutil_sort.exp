@@ -10,3 +10,62 @@ Theorem empty_disorder : forall native cmp unique pos, disorder native cmp uniqu
 Proof. reflexivity. Qed.
 Theorem singleton_disorder : forall native cmp unique pos line, disorder native cmp unique pos [line] = None.
 Proof. reflexivity. Qed.
+Lemma sort_span_remaining_bound : forall pred chars acc,
+  List.length (snd (span_chars pred chars acc)) <= List.length chars.
+Proof. exact textutil_core.span_remaining_bound. Qed.
+Lemma sort_span_consumes_true : forall pred c chars acc,
+  pred c = true -> List.length (snd (span_chars pred (c::chars) acc)) < List.length (c::chars).
+Proof.
+  intros pred c chars acc H. cbn [span_chars textutil_core.span_chars]. rewrite H.
+  pose proof (sort_span_remaining_bound pred chars (c::acc)) as B. cbn [List.length]. lia.
+Qed.
+Theorem fields_step_consumes_input : forall c chars,
+  List.length (snd (fields_step (c::chars))) < List.length (c::chars).
+Proof.
+  intros c chars. unfold fields_step.
+  destruct (blank c) eqn:B.
+  - pose proof (sort_span_consumes_true blank c chars [] B) as First.
+    destruct (span_chars blank (c::chars) []) as [leading remaining] eqn:E.
+    pose proof (sort_span_remaining_bound (fun c => negb (blank c)) remaining []) as Second.
+    destruct (span_chars (fun c => negb (blank c)) remaining []) as [body rest] eqn:R.
+    cbn [snd List.length] in *. lia.
+  - cbn [span_chars textutil_core.span_chars]. rewrite B.
+    cbn [span_chars textutil_core.span_chars negb]. rewrite B. cbn [negb].
+    pose proof (sort_span_remaining_bound (fun c => negb (blank c)) chars [c]) as Remaining.
+    destruct (span_chars (fun c => negb (blank c)) chars [c]) as [body rest] eqn:R.
+    cbn [snd List.length] in *. lia.
+Qed.
+Theorem fields_fuel_adequate : forall fuel chars acc extra,
+  List.length chars <= fuel -> fields_go fuel chars acc = fields_go (fuel + extra) chars acc.
+Proof.
+  induction fuel as [|fuel IH]; intros chars acc extra B.
+  - destruct chars; [destruct extra; reflexivity|cbn in B; lia].
+  - destruct chars as [|c chars]; [destruct extra; reflexivity|].
+    cbn [Nat.add fields_go].
+    pose proof (fields_step_consumes_input c chars) as Step.
+    destruct (fields_step (c::chars)) as [field remaining] eqn:E.
+    cbn [snd] in Step. apply IH. cbn [List.length] in B,Step. lia.
+Qed.
+Theorem digit_span_consumes_input : forall c chars,
+  digit c = true -> List.length (snd (span_chars digit (c::chars) [])) < List.length (c::chars).
+Proof. intros. now apply sort_span_consumes_true. Qed.
+Theorem version_fuel_adequate : forall fuel compare_text left right extra,
+  List.length left + List.length right <= fuel ->
+  version_go fuel compare_text left right = version_go (fuel + extra) compare_text left right.
+Proof.
+  induction fuel as [|fuel IH]; intros compare_text left right extra B.
+  - destruct left,right; cbn in B; try lia; destruct extra; reflexivity.
+  - destruct left as [|a left],right as [|b right]; cbn [Nat.add version_go]; try reflexivity.
+    destruct (digit a && digit b) eqn:D.
+    + apply Bool.andb_true_iff in D as [Da Db].
+      pose proof (digit_span_consumes_input a left Da) as A.
+      pose proof (digit_span_consumes_input b right Db) as C.
+      destruct (span_chars digit (a::left) []) as [na resta] eqn:LA.
+      destruct (span_chars digit (b::right) []) as [nb restb] eqn:LB.
+      destruct (eq (if List.length (strip_zeroes na) <? List.length (strip_zeroes nb) then sub zero one
+        else if List.length (strip_zeroes nb) <? List.length (strip_zeroes na) then one
+        else compare_text (string_of_list_ascii (strip_zeroes na)) (string_of_list_ascii (strip_zeroes nb))) zero).
+      * apply IH. cbn [snd List.length] in A,C,B. lia.
+      * reflexivity.
+    + destruct (Ascii.eqb a b); [apply IH; cbn [List.length] in *; lia|reflexivity].
+Qed.

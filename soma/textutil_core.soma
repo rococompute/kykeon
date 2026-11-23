@@ -68,7 +68,7 @@ Definition cat_line native opts last (final : bool) counter previous text :=
     (if cat_ends opts && newline then "$" else "") ++ (if newline then singleton (ascii_of_nat 10) else "")).
 Fixpoint cat_lines native opts final counter previous lines acc := match lines with
 | [] => (counter,previous,String.concat "" (reverse acc))
-| text::rest => let '(counter,previous,output) := cat_line native opts (Nat.eqb (List.length rest) 0) final counter previous text in
+| text::rest => let '(counter,previous,output) := cat_line native opts (match rest with [] => true | _ => false end) final counter previous text in
   cat_lines native opts final counter previous rest (output::acc) end.
 Definition cat_text native opts counter previous text := let '(lines,final) := split_keep_last (ascii_of_nat 10) text in
   cat_lines native opts final counter previous lines [].
@@ -168,42 +168,66 @@ Definition tr_char chars := match chars with
     else if byte_is 114 next then (ascii_of_nat 13,tail) else if byte_is 92 next then (ascii_of_nat 92,tail)
     else if byte_is 97 next then (ascii_of_nat 7,tail) else if byte_is 98 next then (ascii_of_nat 8,tail)
     else if byte_is 102 next then (ascii_of_nat 12,tail) else if byte_is 118 next then (ascii_of_nat 11,tail)
-    else if shell_words.between 48 55 next then let '(value,rest) := read_digits 3 8 octal_value rest 0 in (ascii_of_nat (value mod 256),rest)
+    else if shell_words.between 48 55 next then let '(value,rest) := read_digits 2 8 octal_value tail (nat_of_ascii next - 48) in (ascii_of_nat (value mod 256),rest)
     else (next,tail) end else (c,rest) end.
-Fixpoint tr_set_go fuel chars acc := match fuel with 0 => reverse acc | S fuel => match chars with
-| [] => reverse acc
-| c::rest =>
-  let class := match rest with next::tail => if byte_is 91 c && byte_is 58 next then
-      match span_chars (fun c => negb (byte_is 58 c)) tail [] with
-      | (name,colon::closing::remaining) => if byte_is 93 closing then
-          match class_pred (string_of_list_ascii name) with Some pred => Some (pred,remaining) | None => None end
-        else None
-      | _ => None end else None
-    | [] => None end in
-  match class with
-  | Some (pred,remaining) => tr_set_go fuel remaining (rev_append (filter pred (map_tail ascii_of_nat (seq 0 256))) acc)
-  | None => let '(c,remaining) := tr_char chars in
-    match remaining with
+Definition tr_class chars := match chars with
+| c::next::tail => if byte_is 91 c && byte_is 58 next then
+    let '(name,remaining) := span_chars (fun c => negb (byte_is 58 c)) tail [] in
+    match remaining with colon::closing::rest => if byte_is 93 closing then
+      match class_pred (string_of_list_ascii name) with Some pred => Some (pred,rest) | None => None end
+      else None | _ => None end else None
+| _ => None end.
+Definition tr_set_step chars := match chars with
+| [] => ([],[])
+| _::_ => match tr_class chars with
+  | Some (pred,remaining) => (filter pred (map_tail ascii_of_nat (seq 0 256)),remaining)
+  | None => let '(c,remaining) := tr_char chars in match remaining with
     | dash::next::tail => if byte_is 45 dash then let '(d,remaining) := tr_char (next::tail) in
         let lo := nat_of_ascii c in let hi := nat_of_ascii d in
-        tr_set_go fuel remaining (rev_append (map_tail ascii_of_nat (seq lo (if lo <=? hi then S hi - lo else 0))) acc)
-      else tr_set_go fuel remaining (c::acc)
-    | _ => tr_set_go fuel remaining (c::acc) end end end end.
-Definition tr_set text := tr_set_go (String.length text) (list_ascii_of_string text) [].
-Fixpoint tr_mapping (first second : list ascii) (last : ascii) (mapping : list (ascii * ascii)) := match first with
+        (map_tail ascii_of_nat (seq lo (if lo <=? hi then S hi - lo else 0)),remaining)
+      else ([c],remaining)
+    | _ => ([c],remaining) end end end.
+Fixpoint tr_set_go fuel chars acc := match fuel with 0 => reverse acc | S fuel => match chars with
+| [] => reverse acc
+| _::_ => let '(added,remaining) := tr_set_step chars in tr_set_go fuel remaining (rev_append added acc) end end.
+Definition tr_set text := let chars := list_ascii_of_string text in tr_set_go (List.length chars) chars [].
+(** A fixed byte trie gives bounded lookup/update cost even when sets contain
+    arbitrarily many repeated bytes. Ordered mapping still makes the last
+    occurrence win, as in the original 256-entry translation array. *)
+Inductive byte_table (A : Type) := Byte_leaf (value : A) | Byte_branch (even odd : byte_table A).
+Arguments Byte_leaf {A} _.
+Arguments Byte_branch {A} _ _.
+Fixpoint byte_repeat {A} depth (value : A) := match depth with
+| 0 => Byte_leaf value | S depth => let child := byte_repeat depth value in Byte_branch child child end.
+Fixpoint byte_get {A} code (table : byte_table A) := match table with
+| Byte_leaf value => value
+| Byte_branch even odd => if Nat.even code then byte_get (code / 2) even else byte_get (code / 2) odd end.
+Fixpoint byte_put {A} code value (table : byte_table A) := match table with
+| Byte_leaf _ => Byte_leaf value
+| Byte_branch even odd => if Nat.even code then Byte_branch (byte_put (code / 2) value even) odd
+  else Byte_branch even (byte_put (code / 2) value odd) end.
+Fixpoint byte_identity depth base stride := match depth with
+| 0 => Byte_leaf (ascii_of_nat base)
+| S depth => Byte_branch (byte_identity depth base (2 * stride)) (byte_identity depth (base + stride) (2 * stride)) end.
+Fixpoint byte_nodes {A} (table : byte_table A) := match table with
+| Byte_leaf _ => 1 | Byte_branch even odd => S (byte_nodes even + byte_nodes odd) end.
+Definition byte_members chars := fold_left (fun table c => byte_put (nat_of_ascii c) true table) chars (byte_repeat 8 false).
+Fixpoint tr_mapping (first second : list ascii) (last : ascii) mapping := match first with
 | [] => mapping | c::rest => let '(value,remaining) := match second with [] => (last,[]) | x::xs => (x,xs) end in
-  tr_mapping rest remaining value ((c,value)::mapping) end.
-Fixpoint lookup_char c mapping := match mapping with [] => c | (key,value)::rest => if Ascii.eqb key c then value else lookup_char c rest end.
+  tr_mapping rest remaining value (byte_put (nat_of_ascii c) value mapping) end.
 Definition tr_text (delete squeeze complement truncate : bool) first second text :=
-  let first := if complement then filter (fun c => negb (existsb (Ascii.eqb c) first)) (map_tail ascii_of_nat (seq 0 256)) else first in
+  let members := byte_members first in
+  let first := if complement then filter (fun c => negb (byte_get (nat_of_ascii c) members)) (map_tail ascii_of_nat (seq 0 256)) else first in
+  let members := if complement then byte_members first else members in
+  let identity := byte_identity 8 0 1 in
   let mapping := match second with
-    | Some (x::xs) => if delete then [] else tr_mapping (if truncate then firstn (List.length (x::xs)) first else first) (x::xs) x []
-    | _ => [] end in
-  let squeeze_set := match second with Some second => second | None => first end in
+    | Some (x::xs) => if delete then identity else tr_mapping (if truncate then firstn (List.length (x::xs)) first else first) (x::xs) x identity
+    | _ => identity end in
+  let squeeze_set := byte_members (match second with Some second => second | None => first end) in
   let '(_,output) := fold_left (fun state c => let '(last,acc) := state in
-    if delete && existsb (Ascii.eqb c) first then (last,acc) else
-    let c := if delete then c else lookup_char c mapping in
-    if squeeze && existsb (Ascii.eqb c) squeeze_set && (match last with Some last => Ascii.eqb last c | None => false end)
+    if delete && byte_get (nat_of_ascii c) members then (last,acc) else
+    let c := if delete then c else byte_get (nat_of_ascii c) mapping in
+    if squeeze && byte_get (nat_of_ascii c) squeeze_set && (match last with Some last => Ascii.eqb last c | None => false end)
     then (last,acc) else (Some c,c::acc)) (list_ascii_of_string text) (None,[]) in
   string_of_list_ascii (reverse output).
 

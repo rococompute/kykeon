@@ -150,6 +150,13 @@ let () =
       command ~fault ~async:true name r t opts input []
     done
   done;
+  (* Repeated set bytes must keep bounded per-input-byte lookup work. The old
+     implementation used 256-entry arrays, independent of operand length. *)
+  let repeated=String.make 200000 'a'^"b" in
+  let replacement=String.make 199999 'x'^"yz" in
+  let substantial=String.make 400000 'q'^"aabbaa" in
+  List.iter (fun opts -> command "tr repeated-set stress" R.tr T.tr (opts@[repeated;replacement]) substantial [])
+    [[];["-s"];["-t"];["-ds"];["-cs"]];
   List.iter (fun (name,r,t,opts) -> List.iter (fun input ->
     command name r t opts input []
   ) [String.make (1024*1024) 'a';String.init 65536(fun i->Char.chr(i mod 256));String.make 50000 '\n'])
