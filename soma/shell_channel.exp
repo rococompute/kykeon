@@ -1,0 +1,39 @@
+Theorem empty_association : forall C fd,@find C fd[]=None.
+Proof. reflexivity. Qed.
+Theorem first_association_wins : forall C fd(channel:C)rest,
+ PrimInt63.eqb fd fd=true -> find fd((fd,channel)::rest)=Some channel.
+Proof. intros;simpl;rewrite H;reflexivity. Qed.
+Theorem unequal_association_advances : forall C fd number(channel:C)rest,
+ PrimInt63.eqb fd number=false -> find fd((number,channel)::rest)=find fd rest.
+Proof. intros;simpl;rewrite H;reflexivity. Qed.
+Section Facts.
+Context{I C R W PR PW:Type}.
+Theorem default_writer_before_reader : forall(io:I)fd,
+ @channel_start I C R W PR PW io fd=Writer io fd(fun writer=>Reader io fd(fun reader=>Default reader writer(fun fallback=>Channels io(fun channels=>Done(match find fd channels with Some selected=>selected|None=>fallback end))))).
+Proof. reflexivity. Qed.
+Theorem default_constructed_before_channels : forall A(io:I)fd reader writer(next:C->@action I C R W PR PW A),
+ exists after_write,choose io fd next=Writer io fd after_write /\
+ exists after_read,after_write writer=Reader io fd after_read /\
+ after_read reader=Default reader writer(fun fallback=>Channels io(fun channels=>next(match find fd channels with Some selected=>selected|None=>fallback end))).
+Proof. intros;eexists;split;[reflexivity|eexists;split;reflexivity]. Qed.
+Theorem read_selects_field_then_invokes : forall(io:I)fd length,
+ @read_start I C R W PR PW io fd length=choose io fd(fun selected=>Input selected(fun reader=>Call_read reader length Done)).
+Proof. reflexivity. Qed.
+Theorem write_selects_field_then_invokes : forall(io:I)fd text,
+ @write_start I C R W PR PW io fd text=choose io fd(fun selected=>Output selected(fun writer=>Call_write writer text Done)).
+Proof. reflexivity. Qed.
+Theorem borrowed_channel_is_not_reconstructed : forall(io:I)fd reader writer fallback channels(selected:C),
+ find fd channels=Some selected ->
+ match @channel_start I C R W PR PW io fd with Writer _ _ w=>match w writer with Reader _ _ r=>match r reader with Default _ _ d=>match d fallback with Channels _ lookup=>lookup channels|other=>other end|other=>other end|other=>other end|other=>other end=Done selected.
+Proof. intros;unfold channel_start,choose;rewrite H;reflexivity. Qed.
+Theorem absent_channel_returns_constructed_default : forall(io:I)fd reader writer(fallback:C)channels,
+ find fd channels=None ->
+ match @channel_start I C R W PR PW io fd with Writer _ _ w=>match w writer with Reader _ _ r=>match r reader with Default _ _ d=>match d fallback with Channels _ lookup=>lookup channels|other=>other end|other=>other end|other=>other end|other=>other end=Done fallback.
+Proof. intros;unfold channel_start,choose;rewrite H;reflexivity. Qed.
+Theorem read_promise_is_opaque_and_returned : forall(reader:R)length(promise:PR),
+ match @Call_read I C R W PR PW PR reader length Done with Call_read _ _ next=>next promise|other=>other end=Done promise.
+Proof. reflexivity. Qed.
+Theorem write_promise_is_opaque_and_returned : forall(writer:W)text(promise:PW),
+ match @Call_write I C R W PR PW PW writer text Done with Call_write _ _ next=>next promise|other=>other end=Done promise.
+Proof. reflexivity. Qed.
+End Facts.

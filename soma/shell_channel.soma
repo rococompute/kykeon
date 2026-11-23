@@ -1,0 +1,35 @@
+(** Public channel selection/invocation. The eager default argument is built
+    before association lookup, following native Option.value label ordering. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Definition word:=PrimInt63.int.
+Fixpoint find{C}(fd:word)(channels:list(word*C)):=match channels with
+|[]=>None|(number,channel)::rest=>if PrimInt63.eqb fd number then Some channel else find fd rest end.
+Section Channel.
+Context{I C R W PR PW:Type}.
+Inductive action(A:Type):=
+|Done(value:A)
+|Writer(io:I)(fd:word)(next:W->action A)
+|Reader(io:I)(fd:word)(next:R->action A)
+|Default(reader:R)(writer:W)(next:C->action A)
+|Channels(io:I)(next:list(word*C)->action A)
+|Input(channel:C)(next:R->action A)
+|Output(channel:C)(next:W->action A)
+|Call_read(reader:R)(length:word)(next:PR->action A)
+|Call_write(writer:W)(text:string)(next:PW->action A).
+Arguments Done{A}_. Arguments Writer{A}_ _ _. Arguments Reader{A}_ _ _.
+Arguments Default{A}_ _ _. Arguments Channels{A}_ _. Arguments Input{A}_ _. Arguments Output{A}_ _.
+Arguments Call_read{A}_ _ _. Arguments Call_write{A}_ _ _.
+Definition choose{A}io fd(next:C->action A):action A:=Writer io fd(fun writer=>Reader io fd(fun reader=>
+ Default reader writer(fun fallback=>Channels io(fun channels=>next(match find fd channels with Some selected=>selected|None=>fallback end))))).
+Definition channel_start io fd:action C:=choose io fd Done.
+Definition read_start io fd length:action PR:=choose io fd(fun selected=>Input selected(fun reader=>Call_read reader length Done)).
+Definition write_start io fd text:action PW:=choose io fd(fun selected=>Output selected(fun writer=>Call_write writer text Done)).
+End Channel.
+Arguments Done{I C R W PR PW A}_.
+Arguments Writer{I C R W PR PW A}_ _ _. Arguments Reader{I C R W PR PW A}_ _ _.
+Arguments Default{I C R W PR PW A}_ _ _. Arguments Channels{I C R W PR PW A}_ _.
+Arguments Input{I C R W PR PW A}_ _. Arguments Output{I C R W PR PW A}_ _.
+Arguments Call_read{I C R W PR PW A}_ _ _. Arguments Call_write{I C R W PR PW A}_ _ _.
+Definition main:=(@channel_start,@read_start,@write_start).
