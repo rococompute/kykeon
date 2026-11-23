@@ -876,6 +876,23 @@ let network_effects th arg = {
 
 (* ---------------- the system call table ---------------- *)
 
+module Signal_calls = Kernel_signal_calls
+module Signal_calls_runtime = Kernel_signal_calls_adapter
+let signal_call_effects arg = {
+  Signal_calls_runtime.arg;process_member=(fun pid -> Hashtbl.mem procs pid);process_find=(fun pid -> Hashtbl.find_opt procs pid);same=(==);
+  pid=(fun p -> p.process_state.Process.proc_pid);threads=(fun p -> p.process_state.Process.proc_threads);tid=(fun th -> th.tid);
+  pending=(fun th -> th.pending);pending_set=(fun th values -> th.pending <- values);append=List.append;filter=List.filter;
+  interrupt=(fun th -> th.interrupt);interrupt_call=(fun interrupt -> interrupt ());notify;exit=proc_exit;
+  lookup=(fun p number -> Hashtbl.find_opt p.process_state.Process.proc_sigact number);
+  replace=(fun p number bytes -> Hashtbl.replace p.process_state.Process.proc_sigact number bytes);
+  peek=Guest.peek;poke=Guest.poke;zero=(fun address length -> Guest.memset address 0 length);hi=(fun () -> !Mem.hi);
+  read32=Guest.get_u32;read64=Guest.get_u64;write32=Guest.set_u32;write64=Guest.set_u64;
+  mask=(fun th -> th.sigmask);mask_set=(fun th mask -> th.sigmask <- mask);stack=(fun th -> th.altstack);stack_set=(fun th pointer flags size -> th.altstack <- (pointer,flags,size));
+  wait=(fun th -> wait_until th (fun () -> (None:unit option)));
+  get=(fun th index -> Guest.get th.ctx index);set=(fun th index value -> Guest.set th.ctx index value);
+  deliver=(fun th number code address -> deliver th number ~code ~addr:address);timespec=ts_ns;sleep=sleep_ns;sigreturn
+}
+
 let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
 
 let ret v = Lwt.return v
@@ -905,6 +922,7 @@ let syscall th nr : int Lwt.t =
   let filesystem action = Filesystem_runtime.syscall {filesystem_effects with arg=a; path_arg} action in
   let events action = Events_runtime.perform (events_effects ~arg:a ()) action in
   let event_wait action = Events_runtime.syscall (events_effects ~arg:a ~wait:(fun deadline condition -> wait_until ~deadline th condition) ()) action in
+  let signal_calls action = Signal_calls_runtime.perform (signal_call_effects a) action in
   match Dispatch.classify Guest.high_base a nr with
   | Dispatch.Sys_return value -> ret value
   | Dispatch.Sys_openat -> filesystem (Filesystem.sys_openat filesystem_native p)
@@ -1064,67 +1082,15 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_umask ->
       let state, previous = Process.set_umask p.process_state (a 0) in p.process_state <- state; ret previous
   | Dispatch.Sys_prctl -> (match a 0 with 15 | 16 | 38 | 4 | 3 | 36 | 1 | 59 | 0x53564d41 -> ret 0 | _ -> ret (-einval))
-  | Dispatch.Sys_signal (is_tgkill, is_kill) -> (
-      let pid, signo = if is_tgkill then (a 1, a 2) else (s32 (a 0), a 1) in
-      if signo = 0 then ret (if Hashtbl.mem procs pid || List.exists (fun t -> t.tid = pid) (p).process_state.Process.proc_threads then 0 else -esrch)
-      else
-        match Hashtbl.find_opt procs pid with
-        | Some q when q != p && List.mem signo [ 1; 2; 9; 15; 3; 6 ] ->
-            (* no signal handlers in other processes: default action = terminate *)
-            proc_exit q signo; ret 0
-        | Some _ | None -> (
-            (* queue for a thread of ours: the named one (tgkill/tkill) or any *)
-            let target =
-              if is_kill then (if pid = (p).process_state.Process.proc_pid || pid = 0 then List.nth_opt (List.rev (p).process_state.Process.proc_threads) 0 else None)
-              else List.find_opt (fun t -> t.tid = pid) (p).process_state.Process.proc_threads
-            in
-            match target with
-            | Some t ->
-                if not (List.mem signo t.pending) then t.pending <- t.pending @ [ signo ];
-                (match t.interrupt with Some f -> f () | None -> ());
-                notify ();
-                ret 0
-            | None -> ret (-esrch)))
-  | Dispatch.Sys_sigaction ->
-      let signo = a 0 in
-      if a 2 <> 0 then (match Hashtbl.find_opt (p).process_state.Process.proc_sigact signo with Some s -> Guest.poke (a 2) s | None -> Guest.memset (a 2) 0 32);
-      if a 1 <> 0 then Hashtbl.replace (p).process_state.Process.proc_sigact signo (Guest.peek (a 1) 32);
-      ret 0
-  | Dispatch.Sys_invalid_sigprocmask ->
-      (* an invalid how: Linux reads the set first, so EFAULT for an
-         unreadable one, else EINVAL; libunwind probes addresses this way *)
-      let addr = a 1 in
-      ret (if addr <> 0 && (addr < 0x10000 || (addr >= !Mem.hi && addr < Guest.high_base)) then -efault else -einval)
-  | Dispatch.Sys_sigprocmask ->
-      if a 2 <> 0 then Guest.set_u64 (a 2) th.sigmask;
-      if a 1 <> 0 then begin
-        let s = Guest.get_u64 (a 1) in
-        th.sigmask <- (match a 0 with 0 -> th.sigmask lor s | 1 -> th.sigmask land lnot s | _ -> s)
-      end;
-      ret 0
-  | Dispatch.Sys_sigaltstack ->
-      let osp, ofl, osz = th.altstack in
-      if a 1 <> 0 then (Guest.set_u64 (a 1) osp; Guest.set_u32 (a 1 + 8) ofl; Guest.set_u32 (a 1 + 12) 0; Guest.set_u64 (a 1 + 16) osz);
-      if a 0 <> 0 then th.altstack <- (Guest.get_u64 (a 0), Guest.get_u32 (a 0 + 8), Guest.get_u64 (a 0 + 16));
-      ret 0
-  | Dispatch.Sys_sigsuspend -> (
-      let old = th.sigmask in
-      th.sigmask <- Guest.get_u64 (a 0);
-      wait_until th (fun () -> None) >|= fun _ ->
-      (* deliver now, with the frame restoring the pre-suspend mask *)
-      match List.find_opt (fun s -> th.sigmask land (1 lsl (s - 1)) = 0 || s = 9) th.pending with
-      | Some signo ->
-          th.pending <- List.filter (( <> ) signo) th.pending;
-          Guest.set th.ctx 0 (-eintr);
-          if deliver th signo ~code:(-6) ~addr:0 then begin
-            Guest.set_u64 (Guest.get th.ctx 2 + 40) old;
-            min_int
-          end
-          else (th.sigmask <- old; -eintr)
-      | None -> th.sigmask <- old; -eintr)
-  | Dispatch.Sys_sigpending -> Guest.set_u64 (a 0) 0; ret 0
-  | Dispatch.Sys_sigtimedwait -> (match ts_ns (a 2) with Some t -> sleep_ns t >|= fun () -> -eagain | None -> sleep_ns 1_000_000_000 >|= fun () -> -eintr)
-  | Dispatch.Sys_sigreturn -> sigreturn th; ret min_int
+  | Dispatch.Sys_signal (is_tgkill, is_kill) -> signal_calls (Signal_calls.sys_signal p is_tgkill is_kill)
+  | Dispatch.Sys_sigaction -> signal_calls (Signal_calls.sys_sigaction p)
+  | Dispatch.Sys_invalid_sigprocmask -> signal_calls (Signal_calls.sys_invalid_sigprocmask Guest.high_base)
+  | Dispatch.Sys_sigprocmask -> signal_calls (Signal_calls.sys_sigprocmask th)
+  | Dispatch.Sys_sigaltstack -> signal_calls (Signal_calls.sys_sigaltstack th)
+  | Dispatch.Sys_sigsuspend -> signal_calls (Signal_calls.sys_sigsuspend th)
+  | Dispatch.Sys_sigpending -> signal_calls (Signal_calls.sys_sigpending ())
+  | Dispatch.Sys_sigtimedwait -> signal_calls (Signal_calls.sys_sigtimedwait ())
+  | Dispatch.Sys_sigreturn -> signal_calls (Signal_calls.sys_sigreturn th)
   (* --- time --- *)
   | Dispatch.Sys_clock_gettime ->
       let ns = match a 0 with 0 | 8 | 11 | 5 -> int_of_float (real_s () *. 1e9) | _ -> mono_ns () in

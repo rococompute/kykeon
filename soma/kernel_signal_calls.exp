@@ -1,0 +1,78 @@
+Theorem pending_query_reads_only_pointer_first : forall P T I,exists next,@sys_sigpending P T I tt=Calls_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem tgkill_reads_signal_before_tid : forall P T I process kill,
+ exists next,@sys_signal P T I process true kill=Calls_arg 2 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem other_signal_reads_signal_before_pid : forall P T I process kill,
+ exists next,@sys_signal P T I process false kill=Calls_arg 1 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem queue_probes_pending_before_interrupt : forall P T I thread number,
+ exists next,@queue P T I thread number=Calls_pending thread next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem thread_search_preserves_first_match_order : forall P T I pid thread rest(next:option T->@calls_action P T I),
+ find_thread_step pid(thread::rest)next=Calls_tid thread(fun tid=>if eq tid pid then next(Some thread)else Calls_find_thread pid rest next).
+Proof. reflexivity. Qed.
+Theorem empty_thread_search_has_no_field_effect : forall P T I pid(next:option T->@calls_action P T I),
+ find_thread_step pid[]next=next None.
+Proof. reflexivity. Qed.
+Theorem suspend_search_reads_live_mask_per_signal : forall P T I thread number rest(next:option PrimInt63.int->@calls_action P T I),
+ exists continue,find_signal_step thread(number::rest)next=Calls_mask thread continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_suspend_search_finishes_without_mask_probe : forall P T I thread(next:option PrimInt63.int->@calls_action P T I),
+ find_signal_step thread[]next=next None.
+Proof. reflexivity. Qed.
+Theorem zero_signal_checks_process_membership_first : forall P T I process pid kill,
+ exists next,@send P T I process pid zero kill=Calls_process_member pid next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem sigaction_captures_signo_before_pointers : forall P T I process,
+ exists next,@sys_sigaction P T I process=Calls_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem invalid_mask_reads_only_set_pointer_first : forall P T I high_base,
+ exists next,@sys_invalid_sigprocmask P T I high_base=Calls_arg 1 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem mask_output_precedes_new_mask_input : forall P T I thread,
+ exists next,@sys_sigprocmask P T I thread=Calls_arg 2 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem altstack_snapshots_old_tuple_before_pointer_checks : forall P T I thread,
+ exists next,@sys_sigaltstack P T I thread=Calls_stack thread next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem suspend_captures_old_mask_before_memory_read : forall P T I thread,
+ exists next,@sys_sigsuspend P T I thread=Calls_mask thread next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem resumed_suspend_reads_fresh_pending_list : forall P T I thread old,
+ exists next,@after_suspend P T I thread old=Calls_pending thread next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem pending_query_writes_zero : forall P T I,
+ @sys_sigpending P T I tt=Calls_arg 0(fun pointer=>Calls_write64 pointer zero(Calls_done zero)).
+Proof. reflexivity. Qed.
+Theorem timed_wait_ignores_other_arguments : forall P T I,
+ exists next,@sys_sigtimedwait P T I tt=Calls_arg 2 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem sigreturn_uses_existing_frame_primitive : forall P T I thread,
+ @sys_sigreturn P T I thread=Calls_sigreturn thread(Calls_done calls_no_result).
+Proof. reflexivity. Qed.
+Section Replies.
+Context {P T I:Type}.
+Definition reply_pending(action:@calls_action P T I)values:=match action with Calls_pending _ next=>next values|_=>action end.
+Definition reply_arg(action:@calls_action P T I)value:=match action with Calls_arg _ next=>next value|_=>action end.
+Definition reply_find_signal(action:@calls_action P T I)value:=match action with Calls_find_signal _ _ next=>next value|_=>action end.
+Definition reply_mask(action:@calls_action P T I)value:=match action with Calls_mask _ next=>next value|_=>action end.
+End Replies.
+Theorem absent_signal_is_restored_to_old_mask : forall P T I thread old values,
+ reply_find_signal(reply_pending(@after_suspend P T I thread old)values)None=Calls_mask_set thread old(Calls_done(sub zero 4%uint63)).
+Proof. reflexivity. Qed.
+Theorem selected_signal_rereads_pending_before_filter : forall P T I thread old values number,
+ exists next,reply_find_signal(reply_pending(@after_suspend P T I thread old)values)(Some number)=Calls_pending thread next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem null_invalid_mask_does_not_probe_heap_bound : forall P T I high_base,
+ reply_arg(@sys_invalid_sigprocmask P T I high_base)zero=Calls_done(sub zero 22%uint63).
+Proof. reflexivity. Qed.
+Theorem low_invalid_mask_does_not_probe_heap_bound : forall P T I high_base,
+ reply_arg(@sys_invalid_sigprocmask P T I high_base)one=Calls_done(sub zero 14%uint63).
+Proof. reflexivity. Qed.
+Theorem sigkill_still_reads_mask_before_selection : forall P T I thread rest(next:option PrimInt63.int->@calls_action P T I),
+ reply_mask(find_signal_step thread(9%uint63::rest)next)zero=next(Some 9%uint63).
+Proof. reflexivity. Qed.
+Theorem missing_new_mask_pointer_skips_how : forall P T I thread,
+ reply_arg(reply_arg(@sys_sigprocmask P T I thread)zero)zero=Calls_done zero.
+Proof. reflexivity. Qed.

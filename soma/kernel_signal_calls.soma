@@ -1,0 +1,141 @@
+(** Signal syscall orchestration. Process/thread/table/memory handles remain
+    native. Source owns targeting, live reads, memory order and map scopes.
+    Generic native list append/filter preserve OCaml5 tail-mod-cons behavior. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import kernel_policy.
+Import ListNotations.
+Definition calls_no_result:=PrimInt63.lsl one 62%uint63.
+Section Calls.
+Context {P T I:Type}.
+Inductive calls_action:=
+| Calls_done(value:PrimInt63.int)
+| Calls_arg(index:nat)(continue:PrimInt63.int->calls_action)
+| Calls_process_member(pid:PrimInt63.int)(continue:bool->calls_action)
+| Calls_process_find(pid:PrimInt63.int)(continue:option P->calls_action)
+| Calls_same(first second:P)(continue:bool->calls_action)
+| Calls_pid(process:P)(continue:PrimInt63.int->calls_action)
+| Calls_threads(process:P)(continue:list T->calls_action)
+| Calls_tid(thread:T)(continue:PrimInt63.int->calls_action)
+| Calls_pending(thread:T)(continue:list PrimInt63.int->calls_action)
+| Calls_pending_set(thread:T)(values:list PrimInt63.int)(continue:calls_action)
+| Calls_append(first second:list PrimInt63.int)(continue:list PrimInt63.int->calls_action)
+| Calls_filter(values:list PrimInt63.int)(keep:PrimInt63.int->bool)(continue:list PrimInt63.int->calls_action)
+| Calls_interrupt(thread:T)(continue:option I->calls_action)
+| Calls_interrupt_call(interrupt:I)(continue:calls_action)
+| Calls_notify(continue:calls_action)
+| Calls_exit(process:P)(status:PrimInt63.int)(continue:calls_action)
+| Calls_lookup(process:P)(number:PrimInt63.int)(continue:option string->calls_action)
+| Calls_replace(process:P)(number:PrimInt63.int)(bytes:string)(continue:calls_action)
+| Calls_peek(address length:PrimInt63.int)(continue:string->calls_action)
+| Calls_poke(address:PrimInt63.int)(bytes:string)(continue:calls_action)
+| Calls_zero(address length:PrimInt63.int)(continue:calls_action)
+| Calls_hi(continue:PrimInt63.int->calls_action)
+| Calls_read32(address:PrimInt63.int)(continue:PrimInt63.int->calls_action)
+| Calls_read64(address:PrimInt63.int)(continue:PrimInt63.int->calls_action)
+| Calls_write32(address value:PrimInt63.int)(continue:calls_action)
+| Calls_write64(address value:PrimInt63.int)(continue:calls_action)
+| Calls_mask(thread:T)(continue:PrimInt63.int->calls_action)
+| Calls_mask_set(thread:T)(mask:PrimInt63.int)(continue:calls_action)
+| Calls_stack(thread:T)(continue:PrimInt63.int->PrimInt63.int->PrimInt63.int->calls_action)
+| Calls_stack_set(thread:T)(pointer flags size:PrimInt63.int)(continue:calls_action)
+| Calls_wait_map(thread:T)(continue:calls_action)
+| Calls_get(thread:T)(register:PrimInt63.int)(continue:PrimInt63.int->calls_action)
+| Calls_set(thread:T)(register value:PrimInt63.int)(continue:calls_action)
+| Calls_deliver(thread:T)(number code address:PrimInt63.int)(continue:bool->calls_action)
+| Calls_timespec(address:PrimInt63.int)(continue:option PrimInt63.int->calls_action)
+| Calls_sleep(duration result:PrimInt63.int)
+| Calls_sigreturn(thread:T)(continue:calls_action)
+| Calls_find_thread(pid:PrimInt63.int)(threads:list T)(continue:option T->calls_action)
+| Calls_find_signal(thread:T)(numbers:list PrimInt63.int)(continue:option PrimInt63.int->calls_action).
+Definition find_thread_step pid threads(continue:option T->calls_action):=match threads with []=>continue None
+ |thread::rest=>Calls_tid thread(fun tid=>if eq tid pid then continue(Some thread)else Calls_find_thread pid rest continue)end.
+Definition find_signal_step thread numbers(continue:option PrimInt63.int->calls_action):=match numbers with []=>continue None
+ |number::rest=>Calls_mask thread(fun mask=>if eq(PrimInt63.land mask(shift_left one(sub number one)))zero||eq number 9%uint63
+ then continue(Some number)else Calls_find_signal thread rest continue)end.
+Definition queue thread number:=
+ let interrupt:=Calls_interrupt thread(fun found=>match found with None=>Calls_notify(Calls_done zero)
+ |Some interrupt=>Calls_interrupt_call interrupt(Calls_notify(Calls_done zero))end)in
+ Calls_pending thread(fun values=>if existsb(eq number)values then interrupt else Calls_pending thread(fun values=>
+ Calls_append values[number](fun values=>Calls_pending_set thread values interrupt))).
+Definition target process pid(kill:bool)(continue:option T->calls_action):=if kill then Calls_pid process(fun self=>
+ if eq pid self||eq pid zero then Calls_threads process(fun threads=>continue(match reverse threads with []=>None|thread::_=>Some thread end))else continue None)
+ else Calls_threads process(fun threads=>Calls_find_thread pid threads continue).
+Definition send process pid number kill:=if eq number zero then Calls_process_member pid(fun member=>if member then Calls_done zero
+ else Calls_threads process(fun threads=>Calls_find_thread pid threads(fun found=>Calls_done(match found with None=>sub zero 3%uint63|Some _=>zero end))))
+ else Calls_process_find pid(fun found=>let own:=target process pid kill(fun found=>match found with None=>Calls_done(sub zero 3%uint63)|Some thread=>queue thread number end)in
+ match found with None=>own|Some other=>Calls_same other process(fun same=>if negb same&&existsb(eq number)[one;2%uint63;9%uint63;15%uint63;3%uint63;6%uint63]
+ then Calls_exit other number(Calls_done zero)else own)end).
+Definition sys_signal process(tgkill kill:bool):=if tgkill then Calls_arg 2(fun number=>Calls_arg 1(fun pid=>send process pid number kill))
+ else Calls_arg 1(fun number=>Calls_arg 0(fun pid=>send process(s32 pid)number kill)).
+Definition sys_sigaction process:=Calls_arg 0(fun number=>
+ let set:=Calls_arg 1(fun pointer=>if eq pointer zero then Calls_done zero else Calls_arg 1(fun pointer=>Calls_peek pointer 32%uint63(fun bytes=>Calls_replace process number bytes(Calls_done zero))))in
+ Calls_arg 2(fun pointer=>if eq pointer zero then set else Calls_lookup process number(fun found=>match found with
+ |Some bytes=>Calls_arg 2(fun pointer=>Calls_poke pointer bytes set)|None=>Calls_arg 2(fun pointer=>Calls_zero pointer 32%uint63 set)end))).
+Definition sys_invalid_sigprocmask high_base:=Calls_arg 1(fun address=>if eq address zero then Calls_done(sub zero 22%uint63)
+ else if lt address 65536%uint63 then Calls_done(sub zero 14%uint63)else Calls_hi(fun high=>Calls_done(sub zero(if le high address&&lt address high_base then 14%uint63 else 22%uint63)))).
+Definition sys_sigprocmask thread:=let set:=Calls_arg 1(fun pointer=>if eq pointer zero then Calls_done zero else Calls_arg 1(fun pointer=>Calls_read64 pointer(fun bits=>
+ Calls_arg 0(fun how=>if eq how zero then Calls_mask thread(fun mask=>Calls_mask_set thread(PrimInt63.lor mask bits)(Calls_done zero))
+ else if eq how one then Calls_mask thread(fun mask=>Calls_mask_set thread(PrimInt63.land mask(complement bits))(Calls_done zero))
+ else Calls_mask_set thread bits(Calls_done zero)))))in
+ Calls_arg 2(fun pointer=>if eq pointer zero then set else Calls_mask thread(fun mask=>Calls_arg 2(fun pointer=>Calls_write64 pointer mask set))).
+Definition sys_sigaltstack thread:=Calls_stack thread(fun old_pointer old_flags old_size=>
+ let set:=Calls_arg 0(fun pointer=>if eq pointer zero then Calls_done zero else
+ Calls_arg 0(fun pointer=>Calls_read64(add pointer 16%uint63)(fun size=>Calls_arg 0(fun pointer=>Calls_read32(add pointer 8%uint63)(fun flags=>
+ Calls_arg 0(fun pointer=>Calls_read64 pointer(fun pointer=>Calls_stack_set thread pointer flags size(Calls_done zero))))))))in
+ Calls_arg 1(fun pointer=>if eq pointer zero then set else Calls_arg 1(fun pointer=>Calls_write64 pointer old_pointer
+ (Calls_arg 1(fun pointer=>Calls_write32(add pointer 8%uint63)old_flags(Calls_arg 1(fun pointer=>Calls_write32(add pointer 12%uint63)zero
+ (Calls_arg 1(fun pointer=>Calls_write64(add pointer 16%uint63)old_size set))))))))).
+Definition after_suspend thread old:=Calls_pending thread(fun values=>Calls_find_signal thread values(fun found=>match found with
+ |None=>Calls_mask_set thread old(Calls_done(sub zero 4%uint63))
+ |Some number=>Calls_pending thread(fun values=>Calls_filter values(fun value=>negb(eq value number))(fun values=>Calls_pending_set thread values
+ (Calls_set thread zero(sub zero 4%uint63)(Calls_deliver thread number(sub zero 6%uint63)zero(fun delivered=>if delivered then
+ Calls_get thread 2%uint63(fun frame=>Calls_write64(add frame 40%uint63)old(Calls_done calls_no_result))
+ else Calls_mask_set thread old(Calls_done(sub zero 4%uint63)))))))end)).
+Definition sys_sigsuspend thread:=Calls_mask thread(fun old=>Calls_arg 0(fun pointer=>Calls_read64 pointer(fun mask=>
+ Calls_mask_set thread mask(Calls_wait_map thread(after_suspend thread old))))).
+Definition sys_sigpending (_:unit):=Calls_arg 0(fun pointer=>Calls_write64 pointer zero(Calls_done zero)).
+Definition sys_sigtimedwait (_:unit):=Calls_arg 2(fun pointer=>Calls_timespec pointer(fun timeout=>match timeout with
+ |Some duration=>Calls_sleep duration(sub zero 11%uint63)|None=>Calls_sleep 1000000000%uint63(sub zero 4%uint63)end)).
+Definition sys_sigreturn thread:=Calls_sigreturn thread(Calls_done calls_no_result).
+End Calls.
+Arguments Calls_done {P T I} value.
+Arguments Calls_arg {P T I} index continue.
+Arguments Calls_process_member {P T I} pid continue.
+Arguments Calls_process_find {P T I} pid continue.
+Arguments Calls_same {P T I} first second continue.
+Arguments Calls_pid {P T I} process continue.
+Arguments Calls_threads {P T I} process continue.
+Arguments Calls_tid {P T I} thread continue.
+Arguments Calls_pending {P T I} thread continue.
+Arguments Calls_pending_set {P T I} thread values continue.
+Arguments Calls_append {P T I} first second continue.
+Arguments Calls_filter {P T I} values keep continue.
+Arguments Calls_interrupt {P T I} thread continue.
+Arguments Calls_interrupt_call {P T I} interrupt continue.
+Arguments Calls_notify {P T I} continue.
+Arguments Calls_exit {P T I} process status continue.
+Arguments Calls_lookup {P T I} process number continue.
+Arguments Calls_replace {P T I} process number bytes continue.
+Arguments Calls_peek {P T I} address length continue.
+Arguments Calls_poke {P T I} address bytes continue.
+Arguments Calls_zero {P T I} address length continue.
+Arguments Calls_hi {P T I} continue.
+Arguments Calls_read32 {P T I} address continue.
+Arguments Calls_read64 {P T I} address continue.
+Arguments Calls_write32 {P T I} address value continue.
+Arguments Calls_write64 {P T I} address value continue.
+Arguments Calls_mask {P T I} thread continue.
+Arguments Calls_mask_set {P T I} thread mask continue.
+Arguments Calls_stack {P T I} thread continue.
+Arguments Calls_stack_set {P T I} thread pointer flags size continue.
+Arguments Calls_wait_map {P T I} thread continue.
+Arguments Calls_get {P T I} thread register continue.
+Arguments Calls_set {P T I} thread register value continue.
+Arguments Calls_deliver {P T I} thread number code address continue.
+Arguments Calls_timespec {P T I} address continue.
+Arguments Calls_sleep {P T I} duration result.
+Arguments Calls_sigreturn {P T I} thread continue.
+Arguments Calls_find_thread {P T I} pid threads continue.
+Arguments Calls_find_signal {P T I} thread numbers continue.
+Definition main:=(@sys_signal,@sys_sigaction,@sys_invalid_sigprocmask,@sys_sigprocmask,@sys_sigaltstack,@sys_sigsuspend,@sys_sigpending,@sys_sigtimedwait,@sys_sigreturn,@find_thread_step,@find_signal_step,@after_suspend).
