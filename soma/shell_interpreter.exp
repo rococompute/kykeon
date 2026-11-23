@@ -80,8 +80,8 @@ Theorem cache_registration_prepends : forall I H(source:I)(handle:H) current,
 Proof. reflexivity. Qed.
 Theorem cache_context_borrows_output : forall I O(source:I)(output:O),cache_context source output=(source,output).
 Proof. reflexivity. Qed.
-Theorem cache_cleanup_reads_live_registry : forall I H(source:I),
- @cache_cleanup_start I H source=Cache_registry(fun entries=>Cache_filter source entries(fun filtered=>Cache_publish filtered(fun _=>Cache_cleaned))).
+Theorem cache_cleanup_requests_live_filter : forall I H(source:I),
+ @cache_cleanup_start I H source=Cache_filter_live source(fun filtered=>Cache_publish filtered(fun _=>Cache_cleaned)).
 Proof. reflexivity. Qed.
 Theorem cache_cleanup_uses_supplied_identity : forall I H same(source:I)(entry:I*H),
  cache_keep same source entry=negb(same(fst entry)source).

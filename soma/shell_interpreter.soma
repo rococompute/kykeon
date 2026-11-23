@@ -101,13 +101,14 @@ Definition cache_start {H}(handle:H):cache_action H:=Cache_read handle(fun curre
 Definition cache_register {I H}(source:I)(handle:H)current:=(source,handle)::current.
 Definition cache_context {I O}(source:I)(output:O):=(source,output).
 Definition cache_keep {I H}(same:I->I->bool)source(entry:I*H):=negb(same(fst entry)source).
-Inductive cache_cleanup I H:=Cache_registry(next:list(I*H)->cache_cleanup I H)
- |Cache_filter(source:I)(entries:list(I*H))(next:list(I*H)->cache_cleanup I H)
+(** The live registry is read inside the native filter primitive. Carrying its
+    input spine through an action would retain already-discarded entries. *)
+Inductive cache_cleanup I H:=Cache_filter_live(source:I)(next:list(I*H)->cache_cleanup I H)
  |Cache_publish(entries:list(I*H))(next:unit->cache_cleanup I H)
  |Cache_cleaned.
-Arguments Cache_registry {I H} _. Arguments Cache_filter {I H} _ _ _. Arguments Cache_publish {I H} _ _. Arguments Cache_cleaned {I H}.
-Definition cache_cleanup_start {I H}(source:I):cache_cleanup I H:=Cache_registry(fun entries=>
- Cache_filter source entries(fun filtered=>Cache_publish filtered(fun _=>Cache_cleaned))).
+Arguments Cache_filter_live {I H} _ _. Arguments Cache_publish {I H} _ _. Arguments Cache_cleaned {I H}.
+Definition cache_cleanup_start {I H}(source:I):cache_cleanup I H:=
+ Cache_filter_live source(fun filtered=>Cache_publish filtered(fun _=>Cache_cleaned)).
 
 Definition main:=(@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text,
  marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start).

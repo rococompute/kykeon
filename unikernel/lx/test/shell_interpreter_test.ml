@@ -470,3 +470,46 @@ let ()=
  let a,b,before=large true and c,d,after=large false in
  if not(a&&b&&c&&d)||after>before+.65536. then failwith"cache large payload alias or unbounded native cleanup changed";
  Printf.printf"PASS: 1MiB cache values stay borrowed and native cleanup handles 100,000 live registry entries without a new bound.\n"
+
+(* The alarm observes the real native filter after clearing the public root.
+   No predicate, ref operation, allocation primitive or GC operation is replaced. *)
+let cleanup_gc_cells:Obj.t Weak.t list ref=ref[]
+let cleanup_gc_seen:bool list list ref=ref[]
+let cleanup_gc_clear=ref(fun()->())
+let cleanup_gc_alarm:Gc.alarm option ref=ref None
+let cleanup_gc_sample()=
+ (!cleanup_gc_clear)();
+ let row=List.map(fun cell->Weak.check cell 0)!cleanup_gc_cells in
+ if not(List.mem row !cleanup_gc_seen)then cleanup_gc_seen:= !cleanup_gc_seen@[row]
+let[@inline never] cleanup_gc_construct create publish=
+ publish[];
+ let(source,_),cleanup=create((fun()->Lwt.return"input"),())in
+ let payload=Bytes.to_string(Bytes.make(1024*1024)'x')in
+ let removed=source,ref(Some payload)in
+ let other()=Lwt.return"other"in let kept=other,ref None in
+ publish(removed::List.init 200000(fun _->kept));
+ let weak value=let cell=Weak.create 1 in Weak.set cell 0(Some(Obj.repr value));cell in
+ cleanup_gc_cells:=[weak removed;weak(snd removed);weak payload];
+ cleanup_gc_clear:=(fun()->publish[]);
+ Gc.full_major();
+ cleanup_gc_alarm:=Some(Gc.create_alarm cleanup_gc_sample);
+ cleanup()
+let cleanup_gc_sample_backend original=
+ let create,registry,publish=cache_operations original in
+ cleanup_gc_cells:=[];cleanup_gc_seen:=[];
+ let result=cleanup_gc_construct create publish in
+ Option.iter Gc.delete_alarm !cleanup_gc_alarm;cleanup_gc_alarm:=None;
+ let seen= !cleanup_gc_seen and count=List.length(registry())in
+ cleanup_gc_clear:=(fun()->());cleanup_gc_cells:=[];publish[];
+ if Lwt.state result<>Lwt.Return()then failwith"cleanup GC regression requires synchronous successful cleanup";
+ seen,count
+let ()=
+ let saved=Gc.get()in
+ Gc.set{saved with space_overhead=1;minor_heap_size=4096;major_heap_increment=1};
+ let before=cleanup_gc_sample_backend true and after=cleanup_gc_sample_backend false in
+ Gc.set saved;
+ let show(rows,count)=String.concat";"(List.map(fun row->String.concat"/"(List.map string_of_bool row))rows)^" count="^string_of_int count in
+ if before<>after then begin Printf.eprintf"cleanup GC raw=%s Source=%s\n%!"(show before)(show after);failwith"cleanup retains consumed registry entry/ref/payload during actual filtering"end;
+ let rows,count=before in
+ if not(List.mem[false;false;false]rows)||count<>200000 then failwith"raw cleanup GC oracle did not observe removed payload release and preserved publication";
+ Printf.printf"PASS: plain GC alarm through 200,000-entry live filter releases the removed entry/ref/1MiB payload exactly as the raw callback.\n"

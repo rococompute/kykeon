@@ -139,9 +139,11 @@ let cache_source read write handle stdin=
   |P.Cache_write _->assert false
   in run(P.cache_start handle)
  in source
+(* Tail-call the list primitive without a packed action or parameter holding
+   its input spine. This matters in bytecode as well as native code. *)
+let cache_filter registry same source=List.filter(P.cache_keep same source)(registry())
 let rec cache_cleanup registry publish same=function
- |P.Cache_registry next->cache_cleanup registry publish same(next(registry()))
- |P.Cache_filter(source,entries,next)->cache_cleanup registry publish same(next(List.filter(P.cache_keep same source)entries))
+ |P.Cache_filter_live(source,next)->cache_cleanup registry publish same(next(cache_filter registry same source))
  |P.Cache_publish(entries,next)->publish entries;cache_cleanup registry publish same(next())
  |P.Cache_cleaned->Lwt.return_unit
 let consumable effects(stdin,output)=
