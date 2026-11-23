@@ -1,0 +1,100 @@
+(** Public chmod mode application and recursive command control. Storage,
+    native numeric/string operations and generic folds/iteration are effects. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition word:=PrimInt63.int.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition band:=PrimInt63.land. Definition bor:=PrimInt63.lor.
+Definition bnot value:=PrimInt63.lxor value 9223372036854775807%uint63.
+Definition eq:=PrimInt63.eqb. Definition lt:=PrimInt63.ltsb.
+Definition rwx:=73%uint63. Definition all:=4095%uint63.
+Definition who_character c:=existsb(Ascii.eqb c)["u"%char;"g"%char;"o"%char;"a"%char].
+Definition operator_character c:=existsb(Ascii.eqb c)["+"%char;"-"%char;"="%char].
+Definition who_bits c:=if Ascii.eqb c "u"%char then 2496%uint63 else if Ascii.eqb c "g"%char then 1080%uint63 else if Ascii.eqb c "o"%char then 519%uint63 else all.
+Definition update op current who bits:=if Ascii.eqb op "+"%char then bor current bits else if Ascii.eqb op "-"%char then band current(bnot bits)else bor(band current(bnot(band who all)))bits.
+Section Mode.
+Context{N:Type}.
+Inductive mode_action(A:Type):=
+|Mode_done(value:A)
+|Parse(text:string)(next:option word->mode_action A)
+|Split(separator:ascii)(text:string)(next:list string->mode_action A)
+|Length(text:string)(next:word->mode_action A)
+|Get(text:string)(index:word)(next:ascii->mode_action A)
+|Drop(index:word)(text:string)(next:string->mode_action A)
+|Read(node:N)(next:word->mode_action A)
+|Put(node:N)(value:word)(next:unit->mode_action A)
+|Directory(node:N)(next:bool->mode_action A)
+|Fold_perms(node:N)(text:string)(next:word->mode_action A)
+|Clauses(node:N)(remaining:list string)(next:bool->mode_action A)
+|Who(node:N)(clause:string)(index who:word)(next:bool->mode_action A).
+Arguments Mode_done{A}_. Arguments Parse{A}_ _. Arguments Split{A}_ _ _.
+Arguments Length{A}_ _. Arguments Get{A}_ _ _. Arguments Drop{A}_ _ _.
+Arguments Read{A}_ _. Arguments Put{A}_ _ _. Arguments Directory{A}_ _.
+Arguments Fold_perms{A}_ _ _. Arguments Clauses{A}_ _ _. Arguments Who{A}_ _ _ _ _.
+Definition permission node before character:mode_action word:=
+ let finish bits:=Mode_done(bor before bits)in
+ if Ascii.eqb character "r"%char then finish 292%uint63 else
+ if Ascii.eqb character "w"%char then finish 146%uint63 else
+ if Ascii.eqb character "x"%char then finish rwx else
+ if Ascii.eqb character "X"%char then Directory node(fun directory=>if directory then finish rwx else Read node(fun mode=>finish(if eq(band mode rwx)zero then zero else rwx)))else
+ if Ascii.eqb character "s"%char then finish 3072%uint63 else
+ if Ascii.eqb character "t"%char then finish 512%uint63 else finish zero.
+Definition apply_bits{A}node who op perms(next:bool->mode_action A):mode_action A:=
+ let bits:=band perms who in Read node(fun current=>Put node(update op current who bits)(fun _=>next true)).
+Definition operator{A}node clause index who(next:bool->mode_action A):mode_action A:=
+ Length clause(fun length=>if negb(lt index length)then next false else Get clause index(fun character=>
+ if negb(operator_character character)then next false else Get clause index(fun op=>
+ Drop(add index one)clause(fun text=>Fold_perms node text(fun perms=>apply_bits node who op perms next))))).
+Definition who_step{A}node clause index who(next:bool->mode_action A):mode_action A:=
+ let finish (_:unit):=operator node clause index(if eq who zero then all else who)next in
+ Length clause(fun length=>if lt index length then Get clause index(fun first=>
+ if who_character first then Get clause index(fun character=>Who node clause(add index one)(bor who(who_bits character))next)else finish tt)else finish tt).
+Definition clauses_step{A}node remaining(next:bool->mode_action A):mode_action A:=match remaining with
+|[]=>next true|clause::rest=>Who node clause zero zero(fun okay=>if okay then Clauses node rest next else next false)end.
+Definition mode_start spec node:mode_action bool:=Parse("0o"++spec)(fun numeric=>match numeric with
+|Some value=>Put node value(fun _=>Mode_done true)
+|None=>Split(ascii_of_nat 44)spec(fun clauses=>Clauses node clauses Mode_done)end).
+End Mode.
+Arguments Mode_done{N A}_. Arguments Parse{N A}_ _. Arguments Split{N A}_ _ _.
+Arguments Length{N A}_ _. Arguments Get{N A}_ _ _. Arguments Drop{N A}_ _ _.
+Arguments Read{N A}_ _. Arguments Put{N A}_ _ _. Arguments Directory{N A}_ _.
+Arguments Fold_perms{N A}_ _ _. Arguments Clauses{N A}_ _ _. Arguments Who{N A}_ _ _ _ _.
+Definition ignored_option text:=existsb(String.eqb text)["-R";"--recursive";"-v";"-f";"-c"].
+Definition filtered args:=reverse(fold_left(fun before text=>if ignored_option text then before else text::before)args []).
+Definition recursive args:=existsb(String.eqb "-R")args||existsb(String.eqb "--recursive")args.
+Definition newline:=bytes[10].
+Definition invalid spec:="chmod: invalid mode: '"++spec++"'"++newline.
+Definition inaccessible path:="chmod: cannot access '"++path++"': No such file or directory"++newline.
+Definition missing:="chmod: missing operand"++newline.
+Section Tree.
+Context{N H:Type}.
+Inductive tree_action:=
+|Tree_done
+|Tree_node(spec:string)(recurse:bool)(node:N)
+|Tree_mode(spec:string)(node:N)(next:bool->tree_action)
+|Tree_kind(node:N)(next:option H->tree_action)
+|Tree_iter(table:H)(child:N->tree_action).
+Definition tree_step spec (recurse:bool)(node:N):tree_action:=Tree_mode spec node(fun _=>if recurse then Tree_kind node(fun table=>match table with
+|None=>Tree_done|Some table=>Tree_iter table(fun child=>Tree_node spec recurse child)end)else Tree_done).
+Inductive action:=
+|Done(status:word)
+|Options(args:list string)(next:unit->action)
+|Fold(spec:string)(recurse:bool)(files:list string)
+|Resolve(path:string)(next:option N->action)
+|Dummy(next:N->action)
+|Validate(spec:string)(node:N)(next:bool->action)
+|Tree(tree:tree_action)(status:word)
+|Error(text:string)(status:word).
+Definition one_file spec recurse status path:=Resolve path(fun found=>match found with
+|None=>Error(inaccessible path)one|Some node=>Dummy(fun dummy=>Validate spec dummy(fun okay=>
+ if okay then Tree(Tree_node spec recurse node)status else Error(invalid spec)one))end).
+Definition after_options args:=let values:=filtered args in
+ let '(spec,files):=match values with []=>("",[])|spec::files=>(spec,files)end in
+ let recurse:=recursive args in
+ if String.eqb spec ""then Error missing one else match files with []=>Error missing one|_=>Fold spec recurse files end.
+Definition start args:=Options(filtered args)(fun _=>after_options args).
+End Tree.
+Definition main:=(@mode_start,@permission,@who_step,@clauses_step,@tree_step,@one_file,@start).

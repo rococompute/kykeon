@@ -311,27 +311,13 @@ let perm_bits (n : Vfs.node) =
   let b i c = if m land (1 lsl i) <> 0 then c else '-' in
   Printf.sprintf "%c%c%c%c%c%c%c%c%c" (b 8 'r') (b 7 'w') (b 6 'x') (b 5 'r') (b 4 'w') (b 3 'x') (b 2 'r') (b 1 'w') (b 0 'x')
 
-(* chmod MODE: octal or symbolic ([ugoa]*[+-=][rwxX]*, comma separated) *)
-let apply_mode spec (n : Vfs.node) =
-  match int_of_string_opt ("0o" ^ spec) with
-  | Some m -> n.mode <- m; true
-  | None ->
-      List.for_all
-        (fun clause ->
-          let i = ref 0 and who = ref 0 in
-          while !i < String.length clause && String.contains "ugoa" clause.[!i] do
-            (who := !who lor match clause.[!i] with 'u' -> 0o4700 | 'g' -> 0o2070 | 'o' -> 0o1007 | _ -> 0o7777);
-            incr i
-          done;
-          let who = if !who = 0 then 0o7777 else !who in
-          if !i >= String.length clause || not (String.contains "+-=" clause.[!i]) then false
-          else
-            let op = clause.[!i] in
-            let perms = String.fold_left (fun a c -> a lor match c with 'r' -> 0o444 | 'w' -> 0o222 | 'x' -> 0o111 | 'X' -> (match n.kind with Dir _ -> 0o111 | _ -> if n.mode land 0o111 <> 0 then 0o111 else 0) | 's' -> 0o6000 | 't' -> 0o1000 | _ -> 0) 0 (drop (!i + 1) clause) in
-            let bits = perms land who in
-            (match op with '+' -> n.mode <- n.mode lor bits | '-' -> n.mode <- n.mode land lnot bits | _ -> n.mode <- (n.mode land lnot (who land 0o7777)) lor bits);
-            true)
-        (String.split_on_char ',' spec)
+(* Public mode application retains the original synchronous API. *)
+let mode_effects = {
+  Shell_chmod_adapter.integer=int_of_string_opt;split=String.split_on_char;length=String.length;get=String.get;drop;
+  read=(fun (node:Vfs.node)->node.mode);put=(fun (node:Vfs.node) value->node.mode<-value);
+  directory=(fun (node:Vfs.node)->match node.kind with Dir _->true|_->false);fold=String.fold_left;
+}
+let apply_mode spec node = Shell_chmod_adapter.apply_mode mode_effects spec node
 
 let copy_effects = {
   Shell_transfer_adapter.view=(fun (node:Vfs.node) -> match node.kind with
@@ -750,23 +736,15 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             view=(fun (node:Vfs.node) -> match node.kind with Symlink target -> Shell_paths.Path_symlink target | _ -> Shell_paths.Path_other);
             stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
           } in Shell_paths_adapter.run effects name args
-      | Command.Builtin_chmod -> (
-          let fl, rest = opt_flags (List.filter (fun a -> a <> "-R" && a <> "--recursive" && a <> "-v" && a <> "-f" && a <> "-c") args) in
-          ignore fl;
-          let mode, files = match args |> List.filter (fun a -> a <> "-R" && a <> "--recursive" && a <> "-v" && a <> "-f" && a <> "-c") with m :: fs -> (m, fs) | [] -> ("", []) in
-          ignore rest;
-          let recursive = List.mem "-R" args || List.mem "--recursive" args in
-          if mode = "" || files = [] then fail "chmod: missing operand\n"
-          else
-            Lwt_list.fold_left_s
-              (fun rc f ->
-                match Vfs.resolve ~cwd:io.state.State.state_cwd f with
-                | n, _ ->
-                    let rec apply (n : Vfs.node) = ignore (apply_mode mode n); if recursive then match n.kind with Dir h -> Hashtbl.iter (fun _ c -> apply c) h | _ -> () in
-                    if apply_mode mode (Vfs.mk (File { data = Vfs.Mem { b = Bytes.empty; size = 0 } }) 0) then (apply n; Lwt.return rc)
-                    else out.e ("chmod: invalid mode: '" ^ mode ^ "'\n") >|= fun () -> 1
-                | exception Vfs.Err _ -> out.e ("chmod: cannot access '" ^ f ^ "': No such file or directory\n") >|= fun () -> 1)
-              0 files)
+      | Command.Builtin_chmod -> Shell_chmod_adapter.run {
+          Shell_chmod_adapter.modes=mode_effects;
+          options=(fun args->ignore(opt_flags args));
+          resolve=(fun path->fst(Vfs.resolve ~cwd:io.state.State.state_cwd path));
+          is_vfs_error=(function Vfs.Err _->true|_->false);
+          dummy=(fun()->Vfs.mk(File{data=Vfs.Mem{b=Bytes.empty;size=0}})0);
+          view=(fun (node:Vfs.node)->match node.kind with Dir table->Some table|_->None);
+          iter=Hashtbl.iter;stderr=(fun text->out.e text);
+        } args
       | Command.Builtin_apply_patch -> Shell_patch_adapter.command (patch_effects io out stdin) args
       | Command.Builtin_stat -> Shell_stat_adapter.run {
           Shell_stat_adapter.strings={Shell_stat.starts=starts_with;drop;get=String.get};
