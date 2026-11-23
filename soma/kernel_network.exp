@@ -1,0 +1,49 @@
+Theorem initial_socket_has_no_flow : forall F domain kind,socket_flow(@initial_socket F domain kind)=None.
+Proof. reflexivity. Qed.
+Theorem initial_socket_has_no_peer : forall F domain kind,socket_peer(@initial_socket F domain kind)=None.
+Proof. reflexivity. Qed.
+Theorem initial_socket_is_disconnected : forall F domain kind,socket_connecting(@initial_socket F domain kind)=false.
+Proof. reflexivity. Qed.
+Theorem initial_socket_error_zero : forall F domain kind,socket_error(@initial_socket F domain kind)=zero.
+Proof. reflexivity. Qed.
+Theorem initial_socket_generation_zero : forall F domain kind,socket_generation(@initial_socket F domain kind)=zero.
+Proof. reflexivity. Qed.
+Theorem socketpair_allocates_buffer_before_registers : forall P O K B F N Q process,
+ exists next,@sys_socketpair P O K B F N Q process=Network_pipe 4096%uint63 one one zero next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem socket_reads_domain_first : forall P O K B F N Q process,
+ exists next,@sys_socket P O K B F N Q process=Network_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem connect_reads_descriptor_argument_first : forall P O K B F N Q process,
+ exists next,@sys_connect P O K B F N Q process=Network_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem bind_reads_descriptor_argument_first : forall P O K B F N Q process,
+ exists next,@sys_bind P O K B F N Q process=Network_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem pump_error_sets_error_before_eof : forall K F socket flow message,
+ exists next,@received K F socket flow(Read_error message)=Pump_set socket Socket_error 104%uint63(Pump_set socket Socket_eof one next).
+Proof. intros. eexists. reflexivity. Qed.
+Theorem pump_data_appends_before_generation : forall K F socket flow data,
+ exists next,@received K F socket flow(Read_data data)=Pump_append socket data next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem pump_has_unbounded_read_step : forall K F socket flow,
+ @pump_step K F socket flow=Pump_read flow(received socket flow).
+Proof. reflexivity. Qed.
+Theorem connection_failure_logs_before_mutation : forall P K F process socket ip port message,
+ @connected P K F process socket ip port(Connect_error message)=Connection_failed process ip port message
+ (Connection_set socket Socket_connecting zero(Connection_set socket Socket_error 111%uint63(Connection_notify(Connection_done(sub zero 111%uint63))))).
+Proof. reflexivity. Qed.
+Theorem connection_success_stores_flow_first : forall P K F process socket ip port flow,
+ exists next,@connected P K F process socket ip port(Connect_ok flow)=Connection_flow socket flow next.
+Proof. intros. eexists. reflexivity. Qed.
+
+Theorem initial_socket_port_zero : forall F domain kind,socket_port(@initial_socket F domain kind)=zero.
+Proof. reflexivity. Qed.
+Theorem initial_socket_not_eof : forall F domain kind,socket_eof(@initial_socket F domain kind)=false.
+Proof. reflexivity. Qed.
+Theorem blocking_connect_returns_original_promise : forall P O K B F N Q promise,
+ @connection_result P O K B F N Q zero promise=Network_done(Network_wait promise).
+Proof. reflexivity. Qed.
+Theorem nonblocking_connect_detaches_before_einprogress : forall P O K B F N Q promise,
+ @connection_result P O K B F N Q 2048%uint63 promise=Network_detach promise(finish(sub zero 115%uint63)).
+Proof. reflexivity. Qed.

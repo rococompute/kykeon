@@ -1,0 +1,157 @@
+(** Socket syscall control policy. Kernel objects, buffers, stack/flow and
+    promises are opaque. Completion updates and detached read pumping are
+    explicit source actions, including unbounded pump continuation steps. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import kernel_policy.
+Inductive socket_field:=Socket_type|Socket_domain|Socket_connecting|Socket_eof|Socket_error|Socket_port|Socket_generation.
+Record socket_view(F:Type):={socket_domain:PrimInt63.int;socket_type:PrimInt63.int;socket_flow:option F;
+ socket_connecting:bool;socket_eof:bool;socket_error:PrimInt63.int;socket_port:PrimInt63.int;
+ socket_peer:option(string*PrimInt63.int);socket_generation:PrimInt63.int}.
+Arguments socket_domain {F} _. Arguments socket_type {F} _. Arguments socket_flow {F} _.
+Arguments socket_connecting {F} _. Arguments socket_eof {F} _. Arguments socket_error {F} _.
+Arguments socket_port {F} _. Arguments socket_peer {F} _. Arguments socket_generation {F} _.
+Inductive object_kind(K:Type):=Object_socket(socket:K)|Object_pair|Object_other.
+Arguments Object_socket {K} socket. Arguments Object_pair {K}. Arguments Object_other {K}.
+Record object_view(K:Type):={object_type:object_kind K;object_flags:PrimInt63.int}.
+Arguments object_type {K} _. Arguments object_flags {K} _.
+Inductive read_reply:=Read_data(data:string)|Read_eof|Read_error(message:string).
+Inductive connect_reply(F:Type):=Connect_ok(flow:F)|Connect_error(message:string).
+Arguments Connect_ok {F} flow. Arguments Connect_error {F} message.
+Definition initial_socket {F} domain kind:socket_view F:={|socket_domain:=domain;socket_type:=kind;
+ socket_flow:=None;socket_connecting:=false;socket_eof:=false;socket_error:=zero;socket_port:=zero;
+ socket_peer:=None;socket_generation:=zero|}.
+Section Pump.
+Context {K F:Type}.
+Inductive pump_action:=
+| Pump_done
+| Pump_read(flow:F)(continue:read_reply->pump_action)
+| Pump_append(socket:K)(data:string)(continue:pump_action)
+| Pump_get(socket:K)(field:socket_field)(continue:PrimInt63.int->pump_action)
+| Pump_set(socket:K)(field:socket_field)(value:PrimInt63.int)(continue:pump_action)
+| Pump_notify(continue:pump_action)
+| Pump_again(socket:K)(flow:F).
+Definition received socket flow reply:=let finish:=match reply with Read_data _=>Pump_again socket flow|_=>Pump_done end in
+ let advance:=Pump_get socket Socket_generation(fun generation=>Pump_set socket Socket_generation(add generation one)(Pump_notify finish))in
+ match reply with
+ |Read_data data=>Pump_append socket data advance
+ |Read_eof=>Pump_set socket Socket_eof one advance
+ |Read_error _=>Pump_set socket Socket_error 104%uint63(Pump_set socket Socket_eof one advance)end.
+Definition pump_step socket flow:=Pump_read flow(received socket flow).
+End Pump.
+Arguments Pump_done {K F}. Arguments Pump_read {K F} flow continue. Arguments Pump_append {K F} socket data continue.
+Arguments Pump_get {K F} socket field continue. Arguments Pump_set {K F} socket field value continue.
+Arguments Pump_notify {K F} continue. Arguments Pump_again {K F} socket flow.
+Section Connection.
+Context {P K F:Type}.
+Inductive connection_action:=
+| Connection_done(value:PrimInt63.int)
+| Connection_flow(socket:K)(flow:F)(continue:connection_action)
+| Connection_get(socket:K)(field:socket_field)(continue:PrimInt63.int->connection_action)
+| Connection_set(socket:K)(field:socket_field)(value:PrimInt63.int)(continue:connection_action)
+| Connection_notify(continue:connection_action)
+| Connection_pump(socket:K)(flow:F)(continue:connection_action)
+| Connection_failed(process:P)(ip:string)(port:PrimInt63.int)(message:string)(continue:connection_action).
+Definition connected process socket ip port reply:=match reply with
+ |Connect_ok flow=>Connection_flow socket flow(Connection_set socket Socket_connecting zero
+  (Connection_get socket Socket_generation(fun generation=>Connection_set socket Socket_generation(add generation one)
+   (Connection_notify(Connection_pump socket flow(Connection_done zero))))))
+ |Connect_error message=>Connection_failed process ip port message(Connection_set socket Socket_connecting zero
+  (Connection_set socket Socket_error 111%uint63(Connection_notify(Connection_done(sub zero 111%uint63)))))end.
+End Connection.
+Arguments Connection_done {P K F} value. Arguments Connection_flow {P K F} socket flow continue.
+Arguments Connection_get {P K F} socket field continue. Arguments Connection_set {P K F} socket field value continue.
+Arguments Connection_notify {P K F} continue. Arguments Connection_pump {P K F} socket flow continue.
+Arguments Connection_failed {P K F} process ip port message continue.
+Section Control.
+Context {P O K B F N Q:Type}.
+Inductive network_action:=
+| Network_done(value:network_finish)
+| Network_arg(index:nat)(continue:PrimInt63.int->network_action)
+| Network_pid(process:P)(continue:PrimInt63.int->network_action)
+| Network_pipe(capacity readers writers generation:PrimInt63.int)(continue:B->network_action)
+| Network_pair(flags creator:PrimInt63.int)(rx tx:B)(continue:O->network_action)
+| Network_socket(capacity:PrimInt63.int)(initial:socket_view F)(continue:K->network_action)
+| Network_object(flags:PrimInt63.int)(socket:K)(continue:O->network_action)
+| Network_install(process:P)(object:O)(cloexec:bool)(continue:PrimInt63.int->network_action)
+| Network_write16(address value:PrimInt63.int)(continue:network_action)
+| Network_write32(address value:PrimInt63.int)(continue:network_action)
+| Network_read32(address:PrimInt63.int)(continue:PrimInt63.int->network_action)
+| Network_fd(process:P)(number:PrimInt63.int)(continue:option O->network_action)
+| Network_view(object:O)(continue:object_view K->network_action)
+| Network_state(socket:K)(continue:socket_view F->network_action)
+| Network_get(socket:K)(field:socket_field)(continue:PrimInt63.int->network_action)
+| Network_set(socket:K)(field:socket_field)(value:PrimInt63.int)(continue:network_action)
+| Network_peer(socket:K)(peer:string*PrimInt63.int)(continue:network_action)
+| Network_read_address(address:PrimInt63.int)(continue:option(string*PrimInt63.int)->network_action)
+| Network_write_address(domain address length_pointer:PrimInt63.int)(ip:string)(port:PrimInt63.int)(continue:network_action)
+| Network_stack(continue:option N->network_action)
+| Network_local_ip(network:N)(continue:string->network_action)
+| Network_allowed(ip:string)(port:PrimInt63.int)(continue:bool->network_action)
+| Network_denied(process:P)(ip:string)(port:PrimInt63.int)(continue:network_action)
+| Network_trace(continue:bool->network_action)
+| Network_log_connect(process:P)(ip:string)(port:PrimInt63.int)(continue:network_action)
+| Network_connect(network:N)(ip:string)(port:PrimInt63.int)(handler:connect_reply F->@connection_action P K F)(continue:Q->network_action)
+| Network_detach(promise:Q)(continue:network_action)
+with network_finish:=Network_return(value:PrimInt63.int)|Network_wait(promise:Q).
+Definition finish value:=Network_done(Network_return value).
+Definition sys_socketpair process:=Network_pipe 4096%uint63 one one zero(fun x=>Network_pipe 4096%uint63 one one zero(fun y=>
+ Network_arg 1(fun flags=>let ce:=negb(eq(PrimInt63.land flags 524288%uint63)zero)in Network_arg 1(fun flags=>let nb:=PrimInt63.land flags 2048%uint63 in
+ Network_pid process(fun pid=>Network_pair(PrimInt63.lor 2%uint63 nb)pid x y(fun first=>Network_install process first ce(fun s0=>
+ Network_pid process(fun pid=>Network_pair(PrimInt63.lor 2%uint63 nb)pid y x(fun second=>Network_install process second ce(fun s1=>
+ Network_arg 3(fun out=>Network_write32 out s0(Network_arg 3(fun out=>Network_write32(add out 4%uint63)s1(finish zero)))))))))))))).
+Definition sys_socket process:=Network_arg 0(fun domain=>Network_arg 1(fun kind=>let kind:=PrimInt63.land kind 15%uint63 in
+ if(negb(eq domain 2%uint63)&&negb(eq domain 10%uint63))||(negb(eq kind one)&&negb(eq kind 2%uint63))then finish(sub zero 97%uint63)
+ else Network_socket 4096%uint63(initial_socket domain kind)(fun socket=>Network_arg 1(fun flags=>Network_object(PrimInt63.lor 2%uint63(PrimInt63.land flags 2048%uint63))socket(fun object=>
+ Network_arg 1(fun flags=>Network_install process object(negb(eq(PrimInt63.land flags 524288%uint63)zero))finish)))))).
+Definition connection_result object_flags promise:=
+ if negb(eq(PrimInt63.land object_flags 2048%uint63)zero)then Network_detach promise(finish(sub zero 115%uint63))else Network_done(Network_wait promise).
+Definition begin_connection process object_flags socket ip port network:=
+ Network_set socket Socket_connecting one(Network_peer socket(ip,port)(Network_trace(fun trace=>
+ let connect:=Network_connect network ip port(connected process socket ip port)(connection_result object_flags)in
+ if trace then Network_log_connect process ip port connect else connect))).
+Definition connect_socket process object_flags socket ip port:=Network_state socket(fun state=>
+ if eq(socket_type state)2%uint63 then Network_peer socket(ip,port)(finish zero)
+ else match socket_flow state with Some _=>finish(sub zero 106%uint63)|None=>
+ if socket_connecting state then finish(sub zero 114%uint63)else Network_stack(fun network=>match network with
+ |None=>finish(sub zero 101%uint63)|Some network=>Network_allowed ip port(fun allowed=>if allowed then begin_connection process object_flags socket ip port network
+ else Network_denied process ip port(finish(sub zero 13%uint63)))end)end).
+Definition sys_connect process:=Network_arg 0(fun fd=>Network_fd process fd(fun found=>Network_arg 1(fun address=>Network_read_address address(fun destination=>
+ match found with None=>finish(sub zero 9%uint63)|Some object=>Network_view object(fun view=>match object_type view with
+ |Object_socket socket=>match destination with None=>finish(sub zero 97%uint63)|Some(ip,port)=>connect_socket process(object_flags view)socket ip port end
+ |_=>finish(sub zero 88%uint63)end)end)))).
+Definition sys_bind process:=Network_arg 0(fun fd=>Network_fd process fd(fun found=>Network_arg 1(fun address=>Network_read_address address(fun destination=>
+ match found with None=>finish(sub zero 9%uint63)|Some object=>Network_view object(fun view=>match object_type view with
+ |Object_socket socket=>match destination with None=>finish zero|Some(_,port)=>if eq port zero then finish zero else Network_set socket Socket_port port(finish zero)end
+ |_=>finish(sub zero 88%uint63)end)end)))).
+Definition write_name socket domain ip port:=Network_arg 2(fun size=>Network_arg 1(fun address=>Network_write_address domain address size ip port(finish zero))).
+Definition local_name socket state:=
+ let with_port port:=Network_stack(fun network=>match network with
+ |None=>write_name socket(socket_domain state)"0.0.0.0"port
+ |Some network=>Network_local_ip network(fun ip=>write_name socket(socket_domain state)ip port)end)in
+ if eq(socket_port state)zero then Network_arg 0(fun fd=>with_port(add 40000%uint63 fd))else with_port(socket_port state).
+Definition sys_sockname process(local:bool):=Network_arg 0(fun fd=>Network_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 9%uint63)|Some object=>Network_view object(fun view=>match object_type view with
+ |Object_pair=>Network_arg 2(fun address=>Network_read32 address(fun size=>
+  let finish:=Network_arg 2(fun address=>Network_write32 address 2%uint63(finish zero))in
+  if le 2%uint63 size then Network_arg 1(fun address=>Network_write16 address one finish)else finish))
+ |Object_socket socket=>Network_state socket(fun state=>if local then local_name socket state else match socket_peer state with
+  |None=>finish(sub zero 107%uint63)|Some(ip,port)=>write_name socket(socket_domain state)ip port end)
+ |_=>finish(sub zero 88%uint63)end)end)).
+End Control.
+Arguments Network_done {P O K B F N Q} value. Arguments Network_return {P O K B F N Q} value. Arguments Network_wait {P O K B F N Q} promise.
+Arguments Network_arg {P O K B F N Q} index continue. Arguments Network_pid {P O K B F N Q} process continue.
+Arguments Network_pipe {P O K B F N Q} capacity readers writers generation continue.
+Arguments Network_pair {P O K B F N Q} flags creator rx tx continue. Arguments Network_socket {P O K B F N Q} capacity initial continue.
+Arguments Network_object {P O K B F N Q} flags socket continue. Arguments Network_install {P O K B F N Q} process object cloexec continue.
+Arguments Network_write16 {P O K B F N Q} address value continue. Arguments Network_write32 {P O K B F N Q} address value continue.
+Arguments Network_read32 {P O K B F N Q} address continue. Arguments Network_fd {P O K B F N Q} process number continue.
+Arguments Network_view {P O K B F N Q} object continue. Arguments Network_state {P O K B F N Q} socket continue.
+Arguments Network_get {P O K B F N Q} socket field continue. Arguments Network_set {P O K B F N Q} socket field value continue.
+Arguments Network_peer {P O K B F N Q} socket peer continue. Arguments Network_read_address {P O K B F N Q} address continue.
+Arguments Network_write_address {P O K B F N Q} domain address length_pointer ip port continue.
+Arguments Network_stack {P O K B F N Q} continue. Arguments Network_local_ip {P O K B F N Q} network continue.
+Arguments Network_allowed {P O K B F N Q} ip port continue. Arguments Network_denied {P O K B F N Q} process ip port continue.
+Arguments Network_trace {P O K B F N Q} continue. Arguments Network_log_connect {P O K B F N Q} process ip port continue.
+Arguments Network_connect {P O K B F N Q} network ip port handler continue. Arguments Network_detach {P O K B F N Q} promise continue.
+Definition main:=(@sys_socketpair,@sys_socket,@sys_connect,@sys_bind,@sys_sockname,@connected,@pump_step,@received, @initial_socket).

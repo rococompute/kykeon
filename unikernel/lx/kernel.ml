@@ -920,6 +920,42 @@ let read_sockaddr address = Socket_memory.perform (Socket.read_sockaddr string_o
 let write_sockaddr domain address length_pointer ip port =
   Socket_memory.perform (Socket.write_sockaddr domain address length_pointer ip port)
 
+module Network = Kernel_network
+module Network_runtime = Kernel_network_adapter
+let network_effects arg = {
+  Network_runtime.arg; pid=(fun p -> p.process_state.Process.proc_pid);
+  pipe=(fun capacity readers writers generation -> {pbuf=Buffer.create capacity;readers;writers;pgen=generation});
+  pair=(fun flags creator rx tx -> mkobj ~fl:flags (Sockpair {rx;tx;creator_pid=creator}));
+  socket=(fun capacity initial -> {
+    domain=initial.Network.socket_domain; stype=initial.Network.socket_type; flow=initial.Network.socket_flow;
+    connecting=initial.Network.socket_connecting; rx=Buffer.create capacity; eof=initial.Network.socket_eof;
+    serr=initial.Network.socket_error; lport=initial.Network.socket_port; peer=initial.Network.socket_peer;
+    udpq=Queue.create (); wq=Lwt.return_unit; sgen=initial.Network.socket_generation});
+  object_=(fun flags socket -> mkobj ~fl:flags (Sock socket));
+  install=(fun p object_ cloexec -> install_fd ~cloexec p object_);
+  write16=Guest.set_u16; write32=Guest.set_u32; read32=Guest.get_u32;
+  fd=(fun p number -> Option.map (fun f -> f.obj) (get_fd p number));
+  view=(fun o -> {Network.object_flags=o.fl;object_type=(match o.k with Sock k -> Network.Object_socket k | Sockpair _ -> Network.Object_pair | _ -> Network.Object_other)});
+  state=(fun k -> {Network.socket_domain=k.domain;socket_type=k.stype;socket_flow=k.flow;socket_connecting=k.connecting;
+    socket_eof=k.eof;socket_error=k.serr;socket_port=k.lport;socket_peer=k.peer;socket_generation=k.sgen});
+  get=(fun k -> function Network.Socket_type -> k.stype | Network.Socket_domain -> k.domain
+    | Network.Socket_connecting -> Bool.to_int k.connecting | Network.Socket_eof -> Bool.to_int k.eof
+    | Network.Socket_error -> k.serr | Network.Socket_port -> k.lport | Network.Socket_generation -> k.sgen);
+  set=(fun k field value -> match field with Network.Socket_connecting -> k.connecting <- value <> 0
+    | Network.Socket_eof -> k.eof <- value <> 0 | Network.Socket_error -> k.serr <- value | Network.Socket_port -> k.lport <- value
+    | Network.Socket_generation -> k.sgen <- value | Network.Socket_type | Network.Socket_domain -> assert false);
+  peer=(fun k peer -> k.peer <- Some peer);
+  read_address=read_sockaddr; write_address=write_sockaddr;
+  stack=(fun () -> !Net.stack); local_ip=(fun net -> net.Net.local_ip ()); allowed=(fun ip port -> !Net.allowed ip port);
+  denied=(fun p ip port -> Log.info (fun m -> m "[%d] connect to %s:%d denied by egress policy" p.process_state.Process.proc_pid ip port));
+  trace=(fun () -> !trace);
+  log_connect=(fun p ip port -> Log.info (fun m -> m "[%d] connect %s:%d" p.process_state.Process.proc_pid ip port));
+  connect=(fun net ip port -> net.Net.connect ip port); async=Lwt.async;
+  flow=(fun k flow -> k.flow <- Some flow); append=(fun k data -> Buffer.add_string k.rx data); read=(fun flow -> flow.Net.read ());
+  notify;
+  log_failed=(fun p ip port message -> Log.info (fun m -> m "[%d] connect %s:%d failed: %s" p.process_state.Process.proc_pid ip port message))
+}
+
 (* ---------------- the system call table ---------------- *)
 
 let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
@@ -1312,86 +1348,11 @@ let syscall th nr : int Lwt.t =
       ret 0
   | Dispatch.Sys_getrandom -> Guest.poke (a 0) (Mirage_crypto_rng.generate (a 1)); ret (a 1)
   (* --- sockets: only AF_UNIX socketpair so far; see DESIGN.md --- *)
-  | Dispatch.Sys_socketpair ->
-      let x = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } and y = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
-      let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
-      let s0 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = x; tx = y; creator_pid = (p).process_state.Process.proc_pid })) in
-      let s1 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = y; tx = x; creator_pid = (p).process_state.Process.proc_pid })) in
-      Guest.set_u32 (a 3) s0; Guest.set_u32 (a 3 + 4) s1;
-      ret 0
-  | Dispatch.Sys_socket -> (
-      let domain = a 0 and ty = a 1 land 0xf in
-      if (domain <> 2 && domain <> 10) || (ty <> 1 && ty <> 2) then ret (-eafnosupport)
-      else
-        let k = { domain; stype = ty; flow = None; connecting = false; rx = Buffer.create 4096; eof = false; serr = 0;
-                  lport = 0; peer = None; udpq = Queue.create (); wq = Lwt.return_unit; sgen = 0 } in
-        ret (install_fd ~cloexec:(a 1 land o_cloexec <> 0) p (mkobj ~fl:(o_rdwr lor (a 1 land o_nonblock)) (Sock k))))
-  | Dispatch.Sys_connect -> (
-      match (get_fd p (a 0), read_sockaddr (a 1)) with
-      | None, _ -> ret (-ebadf)
-      | Some { obj = { k = Sock k; fl; _ }; _ }, Some (ip, port) -> (
-          if k.stype = 2 then (k.peer <- Some (ip, port); ret 0)
-          else if k.flow <> None then ret (-106 (* EISCONN *))
-          else if k.connecting then ret (-114 (* EALREADY *))
-          else
-            match !Net.stack with
-            | None -> ret (-101 (* ENETUNREACH *))
-            | Some _ when not (!Net.allowed ip port) ->
-                Log.info (fun m -> m "[%d] connect to %s:%d denied by egress policy" (p).process_state.Process.proc_pid ip port);
-                ret (-eacces)
-            | Some net ->
-                k.connecting <- true;
-                k.peer <- Some (ip, port);
-                if !trace then Log.info (fun m -> m "[%d] connect %s:%d" (p).process_state.Process.proc_pid ip port);
-                let conn =
-                  net.connect ip port >|= function
-                  | Ok f ->
-                      k.flow <- Some f;
-                      k.connecting <- false;
-                      k.sgen <- k.sgen + 1;
-                      notify ();
-                      Lwt.async (fun () ->
-                          let rec rd () =
-                            f.read () >>= function
-                            | `Data d -> Buffer.add_string k.rx d; k.sgen <- k.sgen + 1; notify (); rd ()
-                            | `Eof -> k.eof <- true; k.sgen <- k.sgen + 1; notify (); Lwt.return_unit
-                            | `Error _ -> k.serr <- 104; k.eof <- true; k.sgen <- k.sgen + 1; notify (); Lwt.return_unit
-                          in
-                          rd ());
-                      0
-                  | Error e ->
-                      Log.info (fun m -> m "[%d] connect %s:%d failed: %s" (p).process_state.Process.proc_pid ip port e);
-                      k.connecting <- false;
-                      k.serr <- econnrefused;
-                      notify ();
-                      -econnrefused
-                in
-                if fl land o_nonblock <> 0 then (Lwt.async (fun () -> conn >|= ignore); ret (-115 (* EINPROGRESS *)))
-                else conn)
-      | Some { obj = { k = Sock _; _ }; _ }, None -> ret (-eafnosupport)
-      | Some _, _ -> ret (-enotsock))
-  | Dispatch.Sys_bind -> (
-      match (get_fd p (a 0), read_sockaddr (a 1)) with
-      | Some { obj = { k = Sock k; _ }; _ }, Some (_, port) -> if port <> 0 then k.lport <- port; ret 0
-      | Some { obj = { k = Sock _; _ }; _ }, None -> ret 0
-      | Some _, _ -> ret (-enotsock)
-      | None, _ -> ret (-ebadf))
-  | Dispatch.Sys_sockname local_name -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Sockpair _; _ }; _ } ->
-          (* An unnamed AF_UNIX socketpair has a family-only sockaddr.
-             CPython queries it when wrapping each returned descriptor. *)
-          if Guest.get_u32 (a 2) >= 2 then Guest.set_u16 (a 1) 1;
-          Guest.set_u32 (a 2) 2;
-          ret 0
-      | Some { obj = { k = Sock k; _ }; _ } ->
-          let ip, port =
-            if local_name then ((match !Net.stack with Some n -> n.local_ip () | None -> "0.0.0.0"), if k.lport = 0 then 40000 + (a 0) else k.lport)
-            else Option.value k.peer ~default:("0.0.0.0", 0)
-          in
-          if (not local_name) && k.peer = None then ret (-107) else (write_sockaddr k.domain (a 1) (a 2) ip port; ret 0)
-      | Some _ -> ret (-enotsock)
-      | None -> ret (-ebadf))
+  | Dispatch.Sys_socketpair -> Network_runtime.perform (network_effects a) (Network.sys_socketpair p)
+  | Dispatch.Sys_socket -> Network_runtime.perform (network_effects a) (Network.sys_socket p)
+  | Dispatch.Sys_connect -> Network_runtime.perform (network_effects a) (Network.sys_connect p)
+  | Dispatch.Sys_bind -> Network_runtime.perform (network_effects a) (Network.sys_bind p)
+  | Dispatch.Sys_sockname local_name -> Network_runtime.perform (network_effects a) (Network.sys_sockname p local_name)
   | Dispatch.Sys_getsockopt ->
       let view, clear_error = match get_fd p (a 0) with
         | Some { obj = { k = Sockpair s; _ }; _ } -> Socket.Socket_pair s.creator_pid, (fun () -> ())
