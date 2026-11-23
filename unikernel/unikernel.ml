@@ -5,36 +5,40 @@
 open Lwt.Infix
 open Cmdliner
 
-let cmd =
-  Mirage_runtime.register_arg
-    Arg.(value & opt string "/bin/sh -c 'echo hello from the dummy shell; ls /'" & info [ "cmd" ] ~doc:"Command line of the agent (PID 1).")
+(* Source selects each next schema, while the original native declarations
+   publish the exact registered getter before the following callback runs. *)
+let boot_arguments =
+  let module B = Lx.Boot_arguments in
+  Lx.Boot_arguments_adapter.create {
+    string_option=(fun spec -> let metadata=spec.B.string_info in
+      Mirage_runtime.register_arg Arg.(value & opt string spec.B.string_default & info metadata.B.option_names ?doc:metadata.B.option_doc));
+    strings_option=(fun spec -> let metadata=spec.B.strings_info in
+      Mirage_runtime.register_arg Arg.(value & opt_all string spec.B.strings_default & info metadata.B.option_names ?doc:metadata.B.option_doc));
+    integer_option=(fun spec -> let metadata=spec.B.integer_info in
+      Mirage_runtime.register_arg Arg.(value & opt int spec.B.integer_default & info metadata.B.option_names ?doc:metadata.B.option_doc));
+    flag_false=(fun metadata ->
+      Mirage_runtime.register_arg Arg.(value & flag & info metadata.B.option_names ?doc:metadata.B.option_doc));
+    console_option=(fun spec -> let metadata=spec.B.console_info in
+      Mirage_runtime.register_arg Arg.(value & opt (enum spec.B.console_values) spec.B.console_default & info metadata.B.option_names ?doc:metadata.B.option_doc));
+  } ~raw:`Raw ~screen:`Screen ~quiet:`Quiet
 
-let envs = Mirage_runtime.register_arg Arg.(value & opt_all string [] & info [ "env" ] ~doc:"KEY=VALUE for the agent's environment.")
-let cwd = Mirage_runtime.register_arg Arg.(value & opt string "/home/agent" & info [ "cwd" ])
-let rows = Mirage_runtime.register_arg Arg.(value & opt int 40 & info [ "rows" ])
-let cols = Mirage_runtime.register_arg Arg.(value & opt int 120 & info [ "cols" ])
-
-let keys =
-  Mirage_runtime.register_arg
-    Arg.(value & opt string "" & info [ "keys" ] ~doc:"Key script: steps separated by ';;' (sleep MS | type TEXT | key NAME | wait TEXT | screen).")
-
-let console =
-  Mirage_runtime.register_arg
-    Arg.(value & opt (enum [ ("raw", `Raw); ("screen", `Screen); ("quiet", `Quiet) ]) `Raw & info [ "console" ] ~doc:"raw: forward the tty to the console; screen: print the final screen; quiet: neither.")
-
-let nameserver = Mirage_runtime.register_arg Arg.(value & opt string "1.1.1.1" & info [ "nameserver" ] ~doc:"Written to /etc/resolv.conf.")
-let broker =
-  Mirage_runtime.register_arg
-    Arg.(value & opt string "" & info [ "broker" ] ~doc:"IP of the host auth broker; published as broker.internal in /etc/hosts.")
-
-let trace = Mirage_runtime.register_arg Arg.(value & flag & info [ "trace" ] ~doc:"Log every system call.")
-let dumps = Mirage_runtime.register_arg Arg.(value & opt_all string [] & info [ "dump" ] ~doc:"At the end of the run, print the files under PATH (the agent's own logs, say).")
-let timeout = Mirage_runtime.register_arg Arg.(value & opt int 0 & info [ "timeout" ] ~doc:"Stop after N seconds (0: never).")
-let stdin_null = Mirage_runtime.register_arg Arg.(value & flag & info [ "stdin-null" ] ~doc:"Use /dev/null for initial stdin (noninteractive turns); default retains terminal input.")
-let workspace_backend = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-backend" ] ~doc:"Optional IPv4:port workspace backend: the workspace files come from it at boot and go back to it at exit. Commands always run in the unikernel.")
-let workspace_token = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "workspace-token" ] ~doc:"Capability for the optional workspace backend.")
-let jj_init = Mirage_runtime.register_arg Arg.(value & opt string "" & info [ "jj-init" ] ~doc:"Before the agent starts, make DIR (the workspace) a jj repository colocated with git, its files committed as the run's starting point, unless it already is one. Needs /usr/bin/jj.")
-let workspace_root = Mirage_runtime.register_arg Arg.(value & opt string "/home/agent/work" & info [ "workspace-root" ] ~doc:"Guest subtree managed by the optional backend.")
+let cmd = Lx.Boot_arguments_adapter.string boot_arguments
+let envs = Lx.Boot_arguments_adapter.strings boot_arguments
+let cwd = Lx.Boot_arguments_adapter.string boot_arguments
+let rows = Lx.Boot_arguments_adapter.integer boot_arguments
+let cols = Lx.Boot_arguments_adapter.integer boot_arguments
+let keys = Lx.Boot_arguments_adapter.string boot_arguments
+let console = Lx.Boot_arguments_adapter.console boot_arguments
+let nameserver = Lx.Boot_arguments_adapter.string boot_arguments
+let broker = Lx.Boot_arguments_adapter.string boot_arguments
+let trace = Lx.Boot_arguments_adapter.flag boot_arguments
+let dumps = Lx.Boot_arguments_adapter.strings boot_arguments
+let timeout = Lx.Boot_arguments_adapter.integer boot_arguments
+let stdin_null = Lx.Boot_arguments_adapter.flag boot_arguments
+let workspace_backend = Lx.Boot_arguments_adapter.string boot_arguments
+let workspace_token = Lx.Boot_arguments_adapter.string boot_arguments
+let jj_init = Lx.Boot_arguments_adapter.string boot_arguments
+let workspace_root = Lx.Boot_arguments_adapter.string boot_arguments
 
 (* split a command line like sh: single and double quotes, and backslash
    escapes outside single quotes (so 'it'\''s' works) *)
@@ -67,9 +71,7 @@ let drive tty script = Lx.Boot_policy_adapter.drive {
   unknown=(fun step -> Logs.warn (fun m -> m "driver: unknown step %S" step));
 } script
 
-let allow =
-  Mirage_runtime.register_arg
-    Arg.(value & opt_all string [] & info [ "allow" ] ~doc:"Egress allow-list entry IP[:PORT] (default: allow all). The host's solo5-vmnet --allow should match.")
+let allow = Lx.Boot_arguments_adapter.strings boot_arguments
 
 module Net_of (S : Tcpip.Stack.V4V6) = struct
   let make s : Lx.Net.t = Lx.Boot_network_adapter.make {

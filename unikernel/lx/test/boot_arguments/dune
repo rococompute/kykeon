@@ -1,0 +1,15 @@
+(copy_files# ../../{boot_arguments,boot_arguments_adapter,uint63}.ml)
+(rule
+ (target arguments_production.ml)
+ (deps extract-arguments.py ../../../unikernel.ml)
+ (action (run python3 %{dep:extract-arguments.py} %{dep:../../../unikernel.ml} %{target})))
+(executable
+ (name boot_arguments_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules boot_arguments boot_arguments_adapter uint63 boot_arguments_probe ocaml_arguments_reference arguments_production boot_arguments_test)
+ (libraries cmdliner))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:boot_arguments_test.exe}) (run %{exe:boot_arguments_test.bc}))))
