@@ -22,6 +22,13 @@ let ()=if Array.length Sys.argv=3 && Sys.argv.(1)="--heap-grok"then begin
  let allocated=Gc.allocated_bytes()-.before in if allocated>float_of_int(4*size+4194304)then failwith"Grok slurp allocated per byte";
  Printf.printf"launch Grok probe: bytes=%d allocated=%.0f\n%!"size allocated;exit 0
 end
+let ()=if Array.length Sys.argv=2 && Sys.argv.(1)="--identity-environment"then begin
+ let first=("first","value")and marker=("GROK_AGENT","old")and last=("last","value")in
+ let suffix=[last]in let values=first::marker::suffix in
+ (match P.remove_binding"GROK_AGENT"values[]with retained::tail when retained==first && tail==suffix->()|_->failwith"bytecode environment alias mismatch");
+ (match P.remove_binding"missing"values[]with a::b::c::[]when a==first && b==marker && c==last->()|_->failwith"bytecode missing-key environment alias mismatch");
+ Printf.printf"shell launch: bytecode retained environment pairs and suffix passed\n%!";exit 0
+end
 exception Exit of int
 exception Return of int
 exception Break of int
@@ -210,3 +217,26 @@ let ()=
   in if run O.run<>run A.run then failwith"strict native NUL substring errors differed"
  )[min_int;-1;0;3;4;max_int];
  Printf.printf"shell launch: strict substring native faults matched\n%!"
+
+let ()=
+ let first=("first","kept")and second=("second","kept")and marker=("GROK_AGENT","old")and tail=("tail","kept")in
+ List.iter(fun environment->
+  let expected=List.remove_assoc"GROK_AGENT"environment and actual=P.remove_binding"GROK_AGENT"environment[]in
+  List.iter2(fun old fresh->if old!=fresh then failwith"remove_binding copied retained environment pair")expected actual;
+  let rec removed_prefix length=function []->None|(name,_)::remaining->if name="GROK_AGENT"then Some(length,remaining)else removed_prefix(length+1)remaining in
+  let rec drop count values=if count=0 then values else match values with _::remaining->drop(count-1)remaining|[]->assert false in
+  let check_suffix values=match removed_prefix 0 environment with None->()|Some(prefix,suffix)->if drop prefix values!=suffix then failwith"retained environment suffix identity changed"in
+  check_suffix actual;
+  List.iter(fun engine->
+   let world,effects=make~mode:0~target:"none"~fault:None~kind:0~mutation:0~result:0~chunks:["\000"]()in
+   world.state<-St.with_env world.state environment;
+   let put=effects.A.put_environment in
+   let effects={effects with A.put_environment=(fun values->
+    (match values with _::remaining->List.iter2(fun old fresh->if old!=fresh then failwith"Grok copied retained environment pair")expected remaining;check_suffix remaining|_->assert false);
+    put values)}in
+   ignore(observe world(fun()->engine effects"bash"["-c";Shell.grok_wrapper]{source=1;output=2;errors=3}))
+  )[O.run;A.run]
+ )[ [first;marker;second;tail];[first;second;tail];[marker;first;second;tail];[first;second;marker;tail] ];
+ let suffix=[second;tail]in let original=first::marker::suffix in
+ (match P.remove_binding"GROK_AGENT"original[]with preserved::remaining when preserved==first && remaining==suffix->()|_->failwith"remove_binding prefix pair/suffix identity changed");
+ Printf.printf"shell launch: retained environment pair and suffix identities matched native removal and Grok path\n%!"

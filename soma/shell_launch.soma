@@ -107,7 +107,7 @@ Definition trap_step{B}status trap:launch_action B:=match trap with
 |None=>Launch_done status
 |Some source=>Launch_put_trap None(Launch_status status(Launch_trap source status))end.
 Fixpoint remove_binding name(remaining reversed:list(string*string)):=match remaining with
-|[]=>reverse reversed|(key,value)::tail=>if String.eqb name key then rev_append reversed tail else remove_binding name tail((key,value)::reversed)end.
+|[]=>reverse reversed|item::tail=>if String.eqb name(fst item)then rev_append reversed tail else remove_binding name tail(item::reversed)end.
 Definition grok_finish{B}buffer:launch_action B:=Launch_environment(fun values=>Launch_put_environment(("GROK_AGENT","1")::remove_binding"GROK_AGENT"values[])
  (Launch_context Input_merged(Launch_contents buffer(fun source=>Launch_direct_script source Input_current)))).
 Inductive slurp_action(B:Type):=
