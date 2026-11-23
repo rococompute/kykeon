@@ -37,8 +37,9 @@ Arguments length {J E} _ _. Arguments get {J E} _ _ _. Arguments decimal {J E} _
 Arguments entry_path {J E} _ _. Arguments entry_mode {J E} _ _. Arguments entry_data {J E} _ _. Arguments entry_count {J E} _ _.
 Definition identifier_error id := "no request " ++ id ++ ": ids look like 1794091815-1a2b3c4d (pantheon-inbox list)".
 Definition seen_values {J E} (native : intrinsics J E) found := split_lines native (match found with Some text => text | None => "" end).
+Definition nonempty_values mine := reverse (fold_left (fun before item => if String.eqb item "" then before else item::before) mine []).
 Definition remember_write id mine := if existsb (String.eqb id) mine then None else
- Some (seen_file,String.concat newline (rev_append (reverse (filter (fun item => negb (String.eqb item "")) mine)) [id]) ++ newline).
+ Some (seen_file,String.concat newline (rev_append (reverse (nonempty_values mine)) [id]) ++ newline).
 Inductive checkout_plan := Checkout_missing (message : string) | Checkout_parse (directory tar : string).
 Definition checkout_result {J E} (native : intrinsics J E) id directory tar := match directory,tar with
  | Some directory,Some tar => Checkout_parse directory tar

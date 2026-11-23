@@ -100,4 +100,6 @@ let ()=
  let unchanged=List.map(fun(p,d)->if p="/work/checkout/file"then p,"base\n"else p,d)stored in inspect ~files:unchanged["done";identifier;"note"];
  List.iter(fun prior->inspect ~files:[P.seen_file,prior]~response:json["request";identifier])
  ["";"\n";identifier;identifier^"\n";"old\n\nother\n"];
+ let large_seen=String.concat "\n"(List.init 200000(fun i->if i mod 3=0 then ""else "old"))in
+ compare ~files:[P.seen_file,large_seen]~response:json["request";identifier];
  Printf.printf "PASS: %d inbox non-wait command result/state/effect/fault/async comparisons match original OCaml.\n" !checks
