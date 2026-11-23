@@ -93,16 +93,7 @@ let files_of text = Pinbox_archive_adapter.files_of configuration_failed text
 (* ---------- the bid: a git diff of the checkout against the tar ---------- *)
 let git_mode = Pinbox_config.git_mode
 
-let hunks old_s new_s =
-  let mk s = let ls, final = Textutil.split_keep_last '\n' s in
-    { Textutil.label = ""; lines = Array.of_list ls; missing_nl = (not final) && ls <> []; time = 0. } in
-  let a = mk old_s and b = mk new_s in
-  let key (f : Textutil.dfile) = Array.mapi (fun i l -> l ^ if i = Array.length f.lines - 1 && f.missing_nl then "\000" else "") f.lines in
-  let u = Textutil.format_unified ~context:3 a b (Textutil.blocks (Textutil.myers (key a) (key b))) in
-  (* drop format_unified's ---/+++ lines: git's own go before *)
-  match String.index_opt u '\n' with
-  | Some i -> (match String.index_from_opt u (i + 1) '\n' with Some j -> String.sub u (j + 1) (String.length u - j - 1) | None -> "")
-  | None -> ""
+let hunks = Pinbox_hunks_adapter.hunks
 
 let rec walk dir rel acc =
   match Vfs.lookup ~follow:false ~cwd:"/" (if rel = "" then dir else dir ^ "/" ^ rel) with

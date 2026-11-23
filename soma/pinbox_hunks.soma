@@ -1,0 +1,51 @@
+(** Preparation and composition of the existing checked diff stages, retaining
+    strict array/string boundaries and the original native evaluation order. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Record intrinsics (A D E B F : Type) := {
+ native_split : ascii -> string -> list string * bool;
+ native_array : list string -> A;
+ native_file : string -> A -> bool -> F -> D;
+ native_zero_time : F;
+ native_lines : D -> A;
+ native_missing : D -> bool;
+ native_map : (PrimInt63.int -> string -> string) -> A -> A;
+ native_size : A -> PrimInt63.int;
+ native_myers : A -> A -> list E;
+ native_blocks : list E -> list B;
+ native_format : PrimInt63.int -> D -> D -> list B -> string;
+ native_index : string -> PrimInt63.int -> ascii -> option PrimInt63.int;
+ native_length : string -> PrimInt63.int;
+ native_sub : string -> PrimInt63.int -> PrimInt63.int -> string
+}.
+Arguments native_split {A D E B F} _ _ _. Arguments native_array {A D E B F} _ _.
+Arguments native_file {A D E B F} _ _ _ _ _. Arguments native_zero_time {A D E B F} _.
+Arguments native_lines {A D E B F} _ _. Arguments native_missing {A D E B F} _ _.
+Arguments native_map {A D E B F} _ _ _. Arguments native_size {A D E B F} _ _.
+Arguments native_myers {A D E B F} _ _ _. Arguments native_blocks {A D E B F} _ _.
+Arguments native_format {A D E B F} _ _ _ _ _. Arguments native_index {A D E B F} _ _ _ _.
+Arguments native_length {A D E B F} _ _. Arguments native_sub {A D E B F} _ _ _ _.
+Definition prepare {A D E B F} (native : intrinsics A D E B F) text :=
+ let '(lines,final) := native_split native (ascii_of_nat 10) text in
+ native_file native "" (native_array native lines)
+   (negb final && match lines with [] => false | _ => true end) (native_zero_time native).
+Definition key_line {A D E B F} (native : intrinsics A D E B F) file index line :=
+ line ++ if PrimInt63.eqb index (PrimInt63.sub (native_size native (native_lines native file)) 1%uint63) && native_missing native file
+   then bytes [0] else "".
+Definition keys {A D E B F} (native : intrinsics A D E B F) file := native_map native (key_line native file) (native_lines native file).
+Definition strip_headers {A D E B F} (native : intrinsics A D E B F) rendered :=
+ match native_index native rendered 0%uint63 (ascii_of_nat 10) with None => ""
+ | Some first => match native_index native rendered (PrimInt63.add first 1%uint63) (ascii_of_nat 10) with
+   | None => ""
+   | Some second => native_sub native rendered (PrimInt63.add second 1%uint63)
+       (PrimInt63.sub (PrimInt63.sub (native_length native rendered) second) 1%uint63) end end.
+Definition hunks {A D E B F} (native : intrinsics A D E B F) old_text new_text :=
+ let old := prepare native old_text in let new := prepare native new_text in
+ let right := keys native new in let left := keys native old in
+ let edits := native_myers native left right in
+ let blocks := native_blocks native edits in
+ strip_headers native (native_format native 3%uint63 old new blocks).
+Definition main := (@hunks,@prepare,@key_line,@keys,@strip_headers).

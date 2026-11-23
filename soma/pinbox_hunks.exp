@@ -1,0 +1,27 @@
+Theorem no_first_header_has_empty_hunks : forall A D E B F native rendered,
+ native_index native rendered 0%uint63 (ascii_of_nat 10) = None ->
+ @strip_headers A D E B F native rendered = "".
+Proof. intros A D E B F native rendered Missing. unfold strip_headers. now rewrite Missing. Qed.
+Theorem no_second_header_has_empty_hunks : forall A D E B F native rendered first,
+ native_index native rendered 0%uint63 (ascii_of_nat 10) = Some first ->
+ native_index native rendered (PrimInt63.add first 1%uint63) (ascii_of_nat 10) = None ->
+ @strip_headers A D E B F native rendered = "".
+Proof. intros A D E B F native rendered first First Second. unfold strip_headers. now rewrite First,Second. Qed.
+Theorem two_headers_keep_exact_suffix : forall A D E B F native rendered first second,
+ native_index native rendered 0%uint63 (ascii_of_nat 10) = Some first ->
+ native_index native rendered (PrimInt63.add first 1%uint63) (ascii_of_nat 10) = Some second ->
+ @strip_headers A D E B F native rendered = native_sub native rendered (PrimInt63.add second 1%uint63)
+  (PrimInt63.sub (PrimInt63.sub (native_length native rendered) second) 1%uint63).
+Proof. intros A D E B F native rendered first second First Second. unfold strip_headers. now rewrite First,Second. Qed.
+Theorem last_missing_line_has_marker : forall A D E B F native file index line,
+ PrimInt63.eqb index (PrimInt63.sub (native_size native (native_lines native file)) 1%uint63) = true ->
+ native_missing native file = true ->
+ @key_line A D E B F native file index line = line ++ bytes [0].
+Proof. intros A D E B F native file index line Last Missing. unfold key_line. now rewrite Last,Missing. Qed.
+Theorem hunk_stages_retain_order_and_context : forall A D E B F native old_text new_text,
+ @hunks A D E B F native old_text new_text =
+ let old := prepare native old_text in let new := prepare native new_text in
+ let right := keys native new in let left := keys native old in
+ let edits := native_myers native left right in let blocks := native_blocks native edits in
+ strip_headers native (native_format native 3%uint63 old new blocks).
+Proof. reflexivity. Qed.
