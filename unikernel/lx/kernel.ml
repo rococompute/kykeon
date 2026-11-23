@@ -608,19 +608,26 @@ let thread_exit th = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.thre
 let release_vfork p = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.release_vfork p (Lifecycle.Lifecycle_done ()))
 let proc_exit p status = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.process_exit (==) p status)
 
-let new_proc ?(parent : proc option) () =
-  next_pid := Process.next_identifier !next_pid;
-  let pid = !next_pid in
-  let p = { process_state = Process.initial pid (Option.map (fun p -> p.process_state) parent)
-    (Hashtbl.create 8) (Hashtbl.create 8) } in
-  Hashtbl.replace procs pid p;
-  p
-
-let new_thread ?tid p ctx =
-  let tid = match tid with Some t -> t | None -> next_pid := Process.next_identifier !next_pid; !next_pid in
-  let th = { tid; proc = p; ctx; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = []; interrupt = None } in
-  (let __kykeon_process_value = (th :: (p).process_state.Process.proc_threads) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_threads __kykeon_process_target.process_state __kykeon_process_value);
-  th
+module Creation=Kernel_creation
+module Creation_runtime=Kernel_creation_adapter
+(* Cache the native triple once, as the original literal was shared by all
+   newly allocated threads. Its field values remain Source configuration. *)
+let creation_stack=let defaults=Creation.defaults in
+ (defaults.Creation.default_stack_pointer,defaults.default_stack_flags,defaults.default_stack_size)
+let creation_effects={
+ Creation_runtime.counter=(fun()-> !next_pid);next_identifier=Process.next_identifier;
+ set_counter=(fun value->next_pid:=value);
+ signal_table=Hashtbl.create;descriptor_table=Hashtbl.create;
+ snapshot=(fun (parent:proc)->parent.process_state);initial=Process.initial;
+ process_record=(fun state->{process_state=state});register=(fun identifier process->Hashtbl.replace procs identifier process);
+ thread_record=(fun defaults tid proc ctx->{tid;proc;ctx;clear_tid=defaults.Creation.default_clear_tid;
+  alive=defaults.default_alive;sigmask=defaults.default_mask;altstack=creation_stack;
+  pending=defaults.default_pending;interrupt=defaults.default_interrupt});
+ threads=(fun process->process.process_state.Process.proc_threads);
+ publish=(fun process threads->process.process_state<-Process.with_threads process.process_state threads);
+}
+let new_proc ?parent ()=Creation_runtime.process creation_effects parent
+let new_thread ?tid process context=Creation_runtime.thread creation_effects tid process context
 
 (* ---------------- exec ---------------- *)
 

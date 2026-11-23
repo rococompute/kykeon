@@ -1,0 +1,55 @@
+(** Process/thread creation sequencing. Canonical process states, public mutable
+    records, native tables and counter storage remain opaque runtime handles. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import ListNotations.
+Definition zero:=0%uint63. Definition two:=2%uint63.
+Definition table_capacity:=8%uint63.
+Record thread_defaults:=Defaults{
+ default_clear_tid:PrimInt63.int;default_alive:bool;default_mask:PrimInt63.int;
+ default_stack_pointer:PrimInt63.int;default_stack_flags:PrimInt63.int;default_stack_size:PrimInt63.int;
+ default_pending:list PrimInt63.int;default_interrupt:option(unit->unit)}.
+Definition defaults:=Defaults zero true zero zero two zero[]None.
+Section Creation.
+Context{P T S F H C R:Type}.
+Inductive action:=
+|Done(value:R)
+|Counter(next:PrimInt63.int->action)
+|Next_identifier(value:PrimInt63.int)(next:PrimInt63.int->action)
+|Set_counter(value:PrimInt63.int)(next:action)
+|Signal_table(capacity:PrimInt63.int)(next:H->action)
+|Descriptor_table(capacity:PrimInt63.int)(next:F->action)
+|Snapshot(parent:P)(next:S->action)
+|Initial(identifier:PrimInt63.int)(parent:option S)(descriptors:F)(signals:H)(next:S->action)
+|Process_record(state:S)(next:P->action)
+|Register(identifier:PrimInt63.int)(process:P)(next:action)
+|Thread_record(configuration:thread_defaults)(identifier:PrimInt63.int)(process:P)(context:C)(next:T->action)
+|Threads(process:P)(next:list T->action)
+|Publish(process:P)(threads:list T)(next:action).
+End Creation.
+Arguments Done{P T S F H C R}_. Arguments Counter{P T S F H C R}_. Arguments Next_identifier{P T S F H C R}_ _.
+Arguments Set_counter{P T S F H C R}_ _. Arguments Signal_table{P T S F H C R}_ _. Arguments Descriptor_table{P T S F H C R}_ _.
+Arguments Snapshot{P T S F H C R}_ _. Arguments Initial{P T S F H C R}_ _ _ _ _.
+Arguments Process_record{P T S F H C R}_ _. Arguments Register{P T S F H C R}_ _ _.
+Arguments Thread_record{P T S F H C R}_ _ _ _ _. Arguments Threads{P T S F H C R}_ _. Arguments Publish{P T S F H C R}_ _ _.
+Definition process_finish{P T S F H C}identifier(state:S):@action P T S F H C P:=
+ Process_record state(fun process=>Register identifier process(Done process)).
+Definition process_initial{P T S F H C}identifier(parent:option S)(descriptors:F)(signals:H):@action P T S F H C P:=
+ Initial identifier parent descriptors signals(process_finish identifier).
+Definition process_parent{P T S F H C}identifier(parent:option P)(descriptors:F)(signals:H):@action P T S F H C P:=
+ match parent with None=>process_initial identifier None descriptors signals
+ |Some parent=>Snapshot parent(fun state=>process_initial identifier(Some state)descriptors signals)end.
+Definition process_tables{P T S F H C}identifier(parent:option P):@action P T S F H C P:=
+ (** Native right-to-left evaluation: signal table, descriptor table, then the
+     live optional parent snapshot, before canonical Process.initial. *)
+ Signal_table table_capacity(fun signals=>Descriptor_table table_capacity(fun descriptors=>process_parent identifier parent descriptors signals)).
+Definition process_start{P T S F H C}(parent:option P):@action P T S F H C P:=
+ Counter(fun previous=>Next_identifier previous(fun identifier=>Set_counter identifier(Counter(fun identifier=>process_tables identifier parent)))).
+Definition thread_finish{P T S F H C}(process:P)(thread:T):@action P T S F H C T:=
+ Threads process(fun existing=>Publish process(thread::existing)(Done thread)).
+Definition thread_record{P T S F H C}identifier(process:P)(context:C):@action P T S F H C T:=
+ Thread_record defaults identifier process context(thread_finish process).
+Definition thread_start{P T S F H C}(identifier:option PrimInt63.int)(process:P)(context:C):@action P T S F H C T:=
+ match identifier with Some identifier=>thread_record identifier process context
+ |None=>Counter(fun previous=>Next_identifier previous(fun identifier=>Set_counter identifier(Counter(fun identifier=>thread_record identifier process context))))end.
+Definition main:=(defaults,table_capacity,@process_start,@thread_start,@process_tables,@process_parent,@process_initial,@process_finish,@thread_record,@thread_finish).

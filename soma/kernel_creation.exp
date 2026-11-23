@@ -1,0 +1,44 @@
+Theorem original_table_capacity:table_capacity=8%uint63. Proof. reflexivity. Qed.
+Theorem original_thread_defaults:defaults=Defaults 0%uint63 true 0%uint63 0%uint63 2%uint63 0%uint63 [] None.
+Proof. reflexivity. Qed.
+Theorem process_reads_counter_first:forall P T S F H C(parent:option P),
+ match @process_start P T S F H C parent with Counter _=>True|_=>False end.
+Proof. intros. exact I. Qed.
+Theorem process_advances_before_allocating:forall P T S F H C(parent:option P)previous,
+ match @process_start P T S F H C parent with Counter next=>next previous|other=>other end=
+ Next_identifier previous(fun identifier=>Set_counter identifier(Counter(fun identifier=>process_tables identifier parent))).
+Proof. reflexivity. Qed.
+Theorem process_rereads_after_counter_store:forall P T S F H C(parent:option P)previous identifier,
+ match @process_start P T S F H C parent with Counter next=>match next previous with Next_identifier _ next=>next identifier|other=>other end|other=>other end=
+ Set_counter identifier(Counter(fun captured=>process_tables captured parent)).
+Proof. reflexivity. Qed.
+Theorem process_allocates_signal_table_first:forall P T S F H C identifier(parent:option P),
+ @process_tables P T S F H C identifier parent=Signal_table table_capacity(fun signals=>Descriptor_table table_capacity(fun descriptors=>process_parent identifier parent descriptors signals)).
+Proof. reflexivity. Qed.
+Theorem no_parent_never_reads_snapshot:forall P T S F H C identifier(descriptors:F)(signals:H),
+ @process_parent P T S F H C identifier None descriptors signals=process_initial identifier None descriptors signals.
+Proof. reflexivity. Qed.
+Theorem parent_snapshot_is_late:forall P T S F H C identifier(parent:P)(descriptors:F)(signals:H),
+ @process_parent P T S F H C identifier(Some parent)descriptors signals=Snapshot parent(fun state=>process_initial identifier(Some state)descriptors signals).
+Proof. reflexivity. Qed.
+Theorem initial_receives_opaque_state_and_tables:forall P T S F H C identifier(parent:option S)(descriptors:F)(signals:H),
+ @process_initial P T S F H C identifier parent descriptors signals=Initial identifier parent descriptors signals(process_finish identifier).
+Proof. reflexivity. Qed.
+Theorem process_registers_exact_constructor_result:forall P T S F H C identifier(state:S)(process:P),
+ match @process_finish P T S F H C identifier state with Process_record _ next=>next process|other=>other end=Register identifier process(Done process).
+Proof. reflexivity. Qed.
+Theorem supplied_tid_skips_counter:forall P T S F H C identifier(process:P)(context:C),
+ @thread_start P T S F H C(Some identifier)process context=thread_record identifier process context.
+Proof. reflexivity. Qed.
+Theorem absent_tid_uses_counter:forall P T S F H C(process:P)(context:C),
+ @thread_start P T S F H C None process context=Counter(fun previous=>Next_identifier previous(fun identifier=>Set_counter identifier(Counter(fun captured=>thread_record captured process context)))).
+Proof. reflexivity. Qed.
+Theorem thread_uses_shared_default_configuration:forall P T S F H C identifier(process:P)(context:C),
+ @thread_record P T S F H C identifier process context=Thread_record defaults identifier process context(thread_finish process).
+Proof. reflexivity. Qed.
+Theorem thread_reads_live_list_after_construction:forall P T S F H C(process:P)(thread:T),
+ @thread_finish P T S F H C process thread=Threads process(fun existing=>Publish process(thread::existing)(Done thread)).
+Proof. reflexivity. Qed.
+Theorem thread_publishes_exact_constructor_head:forall P T S F H C(process:P)(thread:T)existing,
+ match @thread_finish P T S F H C process thread with Threads _ next=>next existing|other=>other end=Publish process(thread::existing)(Done thread).
+Proof. reflexivity. Qed.

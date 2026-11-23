@@ -1,0 +1,18 @@
+(rule
+ (target creation_fixture.ml)
+ (deps extract-creation.py creation_fixture_prefix.ml creation_fixture_suffix.ml ../../kernel.ml)
+ (action (run python3 %{dep:extract-creation.py} %{dep:../../kernel.ml} types %{dep:creation_fixture_prefix.ml} %{dep:creation_fixture_suffix.ml} %{target})))
+(rule
+ (target creation_production.ml)
+ (deps extract-creation.py ../../kernel.ml)
+ (action (run python3 %{dep:extract-creation.py} %{dep:../../kernel.ml} production %{target})))
+(executable
+ (name kernel_creation_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules creation_fixture creation_production ocaml_creation_reference kernel_creation_test)
+ (libraries shell_test_support lwt.unix))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_creation_test.exe}) (run %{exe:kernel_creation_test.bc}))))
