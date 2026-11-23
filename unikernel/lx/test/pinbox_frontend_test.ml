@@ -40,7 +40,7 @@ let backend name node args=
  invoke name args(fun()->37)
 let err text=invoke "err"[text](fun()->())
 let old_ops: int ref O.operations={O.configure;out;wait=backend"wait";command=backend"command";err}
-let new_ops: int ref A.operations={A.configure;out;wait=backend"wait";command=backend"command";err;
+let new_ops: int ref A.operations={A.configure;out;wait=backend"wait";command=backend"command";err;caught=O.CP.caught;
  classify=(function O.Failed message->P.Frontend_failed message|error->P.Frontend_other error)}
 let show=function O.Failed text->"failed:"^text|O.Fault text->"fault:"^text|exn->Printexc.to_string exn
 let state promise=match Lwt.state promise with Lwt.Return value->`Value value|Lwt.Fail exn->`Fail(show exn)|Lwt.Sleep->`Sleep
@@ -83,6 +83,19 @@ let lifetime_check()=
  ignore(Sys.opaque_identity op);ignore(Sys.opaque_identity np)
  )[0,false;1,false;0,true];
  Printf.printf"PASS: 3 frontend configuration/backend/help pending-cancelled argument/usage Weak lifetimes match original.\n"
+let canonical_report_check()=
+ let newline=Pinbox_command.newline in
+ let saved=Bytes.to_string(Bytes.of_string newline)in
+ Fun.protect ~finally:(fun()->Bytes.blit_string saved 0(Bytes.unsafe_of_string newline)0(String.length saved))
+ (fun()->Bytes.set(Bytes.unsafe_of_string newline)0 'X';
+  let captured=ref ""in
+  let context:Cmd.ctx={cwd="/";env=[];out=(fun _->raise(Pinbox.Failed "problem"));
+   err=(fun text->captured:=text;Lwt.return_unit);stdin=(fun()->assert false);piped=false;
+   run=(fun _ ~stdin:_ ~out:_->assert false)}in
+  let expected,status=Pinbox_command.caught "problem"in
+  let actual=Lwt_main.run(Pinbox.run context["--help"])in
+  if actual<>status|| !captured<>expected then failwith "public frontend report lost canonical newline alias");
+ Printf.printf "PASS: public frontend reporting preserves the canonical checked formatter's newline alias.\n"
 let phase_check()=
  List.iter(fun original->
   let before,_,_,_=run ~modes:[Throw_failed;Throw_other]original "usage"["status"]in
@@ -101,6 +114,7 @@ let phase_check()=
  )[true;false];
  Printf.printf "PASS: frontend error callbacks stay outside catch and unhandled exceptions retain identity.\n"
 let ()=
+ canonical_report_check();
  phase_check();
  lifetime_check();
  let usage="test usage\n"in

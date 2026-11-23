@@ -143,6 +143,6 @@ let run (c : Cmd.ctx) args =
         new_file=(fun mode data->Vfs.new_file ~mode data);install=Vfs.install;write=Vfs.write_file;
         checkout=checkout_of;walk=(fun directory->walk directory "" []);diff;
       } configuration_failed usage c.cwd ib args);
-    err=(fun text->c.err text);
+    err=(fun text->c.err text);caught=CP.caught;
     classify=(function Failed message->Pinbox_frontend.Frontend_failed message|error->Pinbox_frontend.Frontend_other error);
   } usage args

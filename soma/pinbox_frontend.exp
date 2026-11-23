@@ -11,8 +11,8 @@ Proof. intros;unfold after_configure;rewrite H;reflexivity. Qed.
 Theorem command_selection_keeps_arguments : forall I args original(inbox:I),
  select_command args=Selected_command original->after_configure args inbox=Frontend_command inbox original.
 Proof. intros;unfold after_configure;rewrite H;reflexivity. Qed.
-Theorem other_exceptions_are_rethrown : forall E(error:E),handle(Frontend_other error)=Frontend_rethrow error.
+Theorem other_exceptions_are_rethrown : forall E render(error:E),handle render(Frontend_other error)=Frontend_rethrow error.
 Proof. reflexivity. Qed.
-Theorem failed_report_uses_checked_message : forall E message,
- @handle E(Frontend_failed message)=let '(text,status):=caught message in Frontend_report text status.
+Theorem failed_report_uses_checked_message : forall E render message,
+ @handle E render(Frontend_failed message)=let '(text,status):=render message in Frontend_report text status.
 Proof. reflexivity. Qed.

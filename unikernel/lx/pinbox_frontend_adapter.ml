@@ -4,10 +4,10 @@ module P=Pinbox_frontend
 type 'inbox operations={
  configure:unit->'inbox Lwt.t;out:string->unit Lwt.t;
  wait:'inbox->string list->int Lwt.t;command:'inbox->string list->int Lwt.t;
- err:string->unit Lwt.t;classify:exn->exn P.problem;
+ err:string->unit Lwt.t;caught:string->string*int;classify:exn->exn P.problem;
 }
 let run_with ops usage arguments=
- let {configure;out;wait;command;err;classify}=ops in
+ let {configure;out;wait;command;err;caught;classify}=ops in
  let terminal=function
  |P.Frontend_wait(inbox,args)->wait inbox args
  |P.Frontend_command(inbox,args)->command inbox args
@@ -18,7 +18,7 @@ let run_with ops usage arguments=
  |P.Frontend_configure next->Lwt.bind(configure())(fun inbox->terminal(next inbox))
  |_->invalid_arg "inbox frontend initial phase"
  in
- let handler error=match P.handle(classify error)with
+ let handler error=match P.handle caught(classify error)with
  |P.Frontend_report(text,status)->Lwt.map(fun()->status)(err text)
  |P.Frontend_rethrow error->Lwt.fail error
  in Lwt.catch(fun()->begin_(P.start usage arguments))handler

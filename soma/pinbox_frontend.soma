@@ -21,7 +21,7 @@ Inductive problem E:=Frontend_failed(message:string)|Frontend_other(error:E).
 Arguments Frontend_failed {E} _. Arguments Frontend_other {E} _.
 Inductive handling E:=Frontend_report(text:string)(status:PrimInt63.int)|Frontend_rethrow(error:E).
 Arguments Frontend_report {E} _ _. Arguments Frontend_rethrow {E} _.
-Definition handle {E}(problem:problem E):handling E:=match problem with
- |Frontend_failed message=>let '(text,status):=caught message in Frontend_report text status
+Definition handle {E}(render:string->string*PrimInt63.int)(problem:problem E):handling E:=match problem with
+ |Frontend_failed message=>let '(text,status):=render message in Frontend_report text status
  |Frontend_other error=>Frontend_rethrow error end.
 Definition main:=(@start,@after_configure,@handle).
