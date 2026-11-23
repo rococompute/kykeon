@@ -13,7 +13,7 @@ let entries = Workspace_protocol_adapter.entries
 (* Version-control state at the top of the workspace (the guest's jj repo,
    colocated with git) stays in the guest: snapshots leave it out and
    applying the host's tree keeps it. *)
-let guest_only = [".jj"; ".git"]
+let guest_only = Workspace_apply.guest_only
 let snapshot root =
   let count=ref 0 and total=ref 0 in
   let rec walk rel n =

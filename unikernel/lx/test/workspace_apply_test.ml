@@ -85,6 +85,17 @@ let cases=[[];["same","420",Some"after"];["nested","448",None;"nested/new","420"
  ["same/child","420",Some"replace file with dir";"nested","420",Some"replace dir with file"];
  ["a","493",None;"a/b","420",Some"child";"a","493",None];
  ["a","420",Some"file";"a/b","420",Some"bad child"];["a/b","420",Some"first";"a","420",Some"conflict"]]
+let guest_alias_regression ()=
+ let mutate exclusions run=
+  let entry=List.hd exclusions in let saved=Bytes.of_string entry in
+  Fun.protect ~finally:(fun()->Bytes.blit saved 0(Bytes.unsafe_of_string entry)0(Bytes.length saved))
+   (fun()->let bytes=Bytes.unsafe_of_string entry in Bytes.set bytes 1 'x';Bytes.set bytes 2 'x';run())in
+ if Workspace.guest_only != Workspace_apply.guest_only then failwith "public exclusion list is not the apply policy list";
+ let bytes=frame []in
+ let old=mutate O.guest_only(fun()->run bytes true)
+ and fresh=mutate Workspace.guest_only(fun()->run bytes false)in
+ incr checked;if old<>fresh then failwith "public guest exclusion mutation changed apply policy";
+ Printf.printf "PASS: public workspace exclusion identity and mutation match frozen apply\n"
 let ()=
  List.iter(fun entries->let bytes=frame entries in for root_kind=0 to 3 do for mutation=0 to 11 do check ~root_kind ~mutation bytes done done)cases;
  List.iter(fun entries->let bytes=frame entries in for mutation=0 to 11 do
@@ -100,4 +111,5 @@ let ()=
  done;
  check(frame(List.init 500(fun i->"wide/p"^string_of_int i,"420",Some"data")));
  check(frame[String.concat"/"(List.init 200(fun _->"deep")),"420",Some"deep data"]);
+ guest_alias_regression();
  Printf.printf"PASS: %d workspace apply ordered tree/state/alias/live-callback/fault comparisons matched\n" !checked
