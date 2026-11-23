@@ -22,19 +22,19 @@ let callback_case script fault =
   let old = O.parse ~ere:true script and fresh = N.parse ~ere:true script in
   let oi = O.split_input ~sep:'\n' "a\nb\na" and ni = N.split_input ~sep:'\n' "a\nb\na" in
   let ot = ref [] and nt = ref [] and oc = ref 0 and nc = ref 0 in
-  let event trace counter lines name =
-    trace := (name,Array.to_list lines) :: !trace;
+  let event trace counter lines state name =
+    trace := (name,Array.to_list lines,state ()) :: !trace;
     if !counter = fault then failwith "injected runtime fault";
     incr counter;
     (* A regex/read callback can replace future input elements. *)
     lines.(min 2 !counter) <- "a changed"
   in
-  let orx regex text = event ot oc oi.lines ("match:" ^ text); Regex.matches regex text in
-  let nrx regex text = event nt nc ni.lines ("match:" ^ text); Regex.matches regex text in
-  let ord file = event ot oc oi.lines ("read:" ^ file); Some "raw" in
-  let nrd file = event nt nc ni.lines ("read:" ^ file); Some "raw" in
-  let os regex parts ~global ~nth text = event ot oc oi.lines ("sub:" ^ text); O.substitute regex parts ~global ~nth text in
-  let ns regex parts ~global ~nth text = event nt nc ni.lines ("sub:" ^ text); N.substitute regex parts ~global ~nth text in
+  let orx regex text = event ot oc oi.lines (fun () -> old_state old) ("match:" ^ text); Regex.matches regex text in
+  let nrx regex text = event nt nc ni.lines (fun () -> new_state fresh) ("match:" ^ text); Regex.matches regex text in
+  let ord file = event ot oc oi.lines (fun () -> old_state old) ("read:" ^ file); Some "raw" in
+  let nrd file = event nt nc ni.lines (fun () -> new_state fresh) ("read:" ^ file); Some "raw" in
+  let os regex parts ~global ~nth text = event ot oc oi.lines (fun () -> old_state old) ("sub:" ^ text); O.substitute regex parts ~global ~nth text in
+  let ns regex parts ~global ~nth text = event nt nc ni.lines (fun () -> new_state fresh) ("sub:" ^ text); N.substitute regex parts ~global ~nth text in
   let a = observe (fun () -> old_result (O.execute_with ~regex_matches:orx ~substitute:os old ~quiet:false ~sep:'\n' ~read_file:ord ~filename:"x" oi)) in
   let b = observe (fun () -> new_result (N.execute_with ~regex_matches:nrx ~substitute:ns fresh ~quiet:false ~sep:'\n' ~read_file:nrd ~filename:"x" ni)) in
   check ("callbacks " ^ script) (a,!ot,old_state old,Array.to_list oi.lines) (b,!nt,new_state fresh,Array.to_list ni.lines)
@@ -55,6 +55,15 @@ let () =
   let a=O.execute [oi;oi] ~quiet:true ~sep:'\n' ~read_file:(fun _->None) ~filename:"x" (O.split_input ~sep:'\n' "a\nb\nc") in
   let b=N.execute [ni;ni] ~quiet:true ~sep:'\n' ~read_file:(fun _->None) ~filename:"x" (N.split_input ~sep:'\n' "a\nb\nc") in
   check "aliased instruction" (old_result a,old_state [oi;oi]) (new_result b,new_state [ni;ni]);
+  let looping_old=O.parse ~ere:true ":loop;s/a/a/;t loop;p" and looping_new=N.parse ~ere:true ":loop;s/a/a/;t loop;p" in
+  let oc=ref 0 and nc=ref 0 in
+  let original_old = match (List.nth looping_old 1).O.cmd with O.Subst s -> s.repl | _ -> assert false in
+  let original_new = match (List.nth looping_new 1).N.cmd with N.Subst s -> s.repl | _ -> assert false in
+  let os _ parts ~global:_ ~nth:_ text = if parts != original_old then failwith "oracle replacement identity"; incr oc; text, !oc <= 150000 in
+  let ns _ parts ~global:_ ~nth:_ text = if parts != original_new then failwith "runtime replacement identity"; incr nc; text, !nc <= 150000 in
+  let a=O.execute_with ~regex_matches:Regex.matches ~substitute:os looping_old ~quiet:true ~sep:'\n' ~read_file:(fun _->None) ~filename:"x" (O.split_input ~sep:'\n' "a\n") in
+  let b=N.execute_with ~regex_matches:Regex.matches ~substitute:ns looping_new ~quiet:true ~sep:'\n' ~read_file:(fun _->None) ~filename:"x" (N.split_input ~sep:'\n' "a\n") in
+  check "unbounded branch loop and replacement identity" (old_result a,!oc) (new_result b,!nc);
   (* Large linear paths: labels/PC, cycles, writes and queued append flushing. *)
   let label = List.hd (N.parse ~ere:true ":label") in
   let code = List.init 200000 (fun _ -> label) in
@@ -65,4 +74,14 @@ let () =
   let lines=Array.make 200000 "a" in
   let r=N.execute [] ~quiet:false ~sep:'\n' ~read_file:(fun _->None) ~filename:"x" {N.lines;last_missing_nl=false} in
   check "large cycle stream" 400000 (String.length r.output);
+  let append = List.hd (N.parse ~ere:true "a tail") in
+  let r=N.execute (List.init 200000 (fun _ -> append)) ~quiet:true ~sep:'\n' ~read_file:(fun _->None) ~filename:"x" (N.split_input ~sep:'\n' "a\n") in
+  check "large append queue" 1000000 (String.length r.output);
+  let writes=List.init 50000 (fun n -> {N.a1=None;a2=None;neg=false;cmd=N.WriteFile ("file" ^ string_of_int n);active=false;range_end=0}) in
+  let r=N.execute writes ~quiet:true ~sep:'\n' ~read_file:(fun _->None) ~filename:"x" (N.split_input ~sep:'\n' "a\n") in
+  check "large write list" 50000 (List.length r.writes);
+  check "large writes order" ("file0","a\n") (List.hd r.writes);
+  check "large writes tail" ("file49999","a\n") (List.hd (List.rev r.writes));
   Printf.printf "sed runtime: %d state/trace/result/fault comparisons passed\n" !count
+
+let () = Sed_runtime_command_checks.run ()

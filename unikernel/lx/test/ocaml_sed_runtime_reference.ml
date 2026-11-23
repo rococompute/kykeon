@@ -187,7 +187,8 @@ let spec =
     ([ "i"; "in-place" ], Opt); ([ "s"; "separate" ], No); ([ "z"; "null-data" ], No); ([ "u"; "unbuffered" ], No); ([ "l"; "line-length" ], Req);
     ([ "posix" ], No); ([ "debug" ], No); ([ "sandbox" ], No); ([ "follow-symlinks" ], No); ([ "b"; "binary" ], No); ([ "help" ], No); ([ "version" ], No) ]
 
-let run ctx args =
+(* Only primitive injection is added to the frozen command implementation. *)
+let run_with ~getopt ~read_path ~write_path ctx args =
   match getopt spec args with
   | Error e -> ctx.err ("sed: " ^ e ^ "\nUsage: sed [OPTION]... {script-only-if-no-other-script} [input-file]...\n") >|= fun () -> 1
   | Ok (opts, _) when has opts "version" -> ctx.out "sed (GNU sed) 4.9 (kykeon dummy shell)\n" >|= fun () -> 0
@@ -262,3 +263,5 @@ let run ctx args =
                   match run_on ~filename:(match files with [ f ] -> f | _ -> "-") text with
                   | Error m -> ctx.err ("sed: " ^ m ^ "\n") >|= fun () -> 4
                   | Ok r -> flush_writes r.writes >>= fun () -> ctx.out r.output >|= fun () -> if r.status <> 0 then r.status else !status)))
+
+let run ctx args = run_with ~getopt:Cmd.getopt ~read_path:Cmd.read_path ~write_path:Cmd.write_path ctx args

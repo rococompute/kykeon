@@ -20,7 +20,7 @@ Arguments Value_regex {R} value. Arguments Value_appends {R} value. Arguments Va
 Record runtime_result := { result_output : string; result_status : PrimInt63.int; result_writes : list (string * string) }.
 Record input_spec (L : Type) := {
   input_lines : L; input_missing_newline : bool; input_quiet : bool; input_separator : ascii;
-  input_filename : string; input_supplied_substitution : bool
+  input_filename : string; input_supplied_substitution : bool; input_preloaded : option (list (string * option string))
 }.
 Record runtime_refs (U : Type) := {
   ref_pending : U; ref_order : U; ref_index : U; ref_line : U; ref_regex : U;
@@ -36,7 +36,7 @@ Arguments runtime_labels {U C L B T} _. Arguments runtime_output {U C L B T} _.
 Arguments runtime_writes {U C L B T} _. Arguments runtime_commands {U C L B T} _.
 Arguments runtime_references {U C L B T} _. Arguments runtime_total {U C L B T} _.
 Arguments input_lines {L} _. Arguments input_missing_newline {L} _. Arguments input_quiet {L} _.
-Arguments input_separator {L} _. Arguments input_filename {L} _. Arguments input_supplied_substitution {L} _.
+Arguments input_preloaded {L} _. Arguments input_separator {L} _. Arguments input_filename {L} _. Arguments input_supplied_substitution {L} _.
 Arguments ref_pending {U} _. Arguments ref_order {U} _. Arguments ref_index {U} _. Arguments ref_line {U} _. Arguments ref_regex {U} _.
 Arguments ref_status {U} _. Arguments ref_pattern {U} _. Arguments ref_hold {U} _. Arguments ref_appends {U} _. Arguments ref_quit {U} _. Arguments ref_flag {U} _.
 Record instruction_meta (R : Type) := {
@@ -45,6 +45,15 @@ Record instruction_meta (R : Type) := {
 }.
 Arguments meta_first {R} _. Arguments meta_second {R} _. Arguments meta_negated {R} _. Arguments meta_active {R} _. Arguments meta_ending {R} _.
 Record instruction_flags := { flag_second : bool; flag_active : bool; flag_negated : bool }.
+Record instruction_header (R : Type) := { header_first : option (address R); header_second : option (second_address R); header_negated : bool }.
+Arguments header_first {R} _. Arguments header_second {R} _. Arguments header_negated {R} _.
+Inductive native_content (R I : Type) :=
+| Native_block (body : list I) | Native_label (name : string) | Native_execute (command : execution_command R).
+Arguments Native_block {R I} body. Arguments Native_label {R I} name. Arguments Native_execute {R I} command.
+Record materialize_frame (R I : Type) := {
+  materialize_remaining : list (script_instruction R); materialize_built : list I; materialize_header : option (instruction_header R)
+}.
+Arguments materialize_remaining {R I} _. Arguments materialize_built {R I} _. Arguments materialize_header {R I} _.
 Section Control.
 Context {R I U C L B T : Type}.
 Inductive runtime_action (A : Type) :=
@@ -74,6 +83,7 @@ Inductive runtime_action (A : Type) :=
 | Runtime_line_get (lines : L) (index : PrimInt63.int) (continue : string -> runtime_action A)
 | Runtime_instruction_body (instruction : I) (continue : option (list I) -> runtime_action A)
 | Runtime_instruction_label (instruction : I) (continue : option string -> runtime_action A)
+| Runtime_instruction_readfile (instruction : I) (continue : option string -> runtime_action A)
 | Runtime_instruction_meta (instruction : I) (continue : instruction_meta R -> runtime_action A)
 | Runtime_instruction_flags (instruction : I) (continue : instruction_flags -> runtime_action A)
 | Runtime_instruction_command (instruction : I) (continue : execution_command R -> runtime_action A)
@@ -84,12 +94,25 @@ Inductive runtime_action (A : Type) :=
 | Runtime_supplied_substitute (instruction : I) (regex : R) (global : bool) (nth : PrimInt63.int) (text : string) (continue : string -> bool -> runtime_action A)
 | Runtime_translate (source target text : string) (continue : string -> runtime_action A)
 | Runtime_format_word (value : PrimInt63.int) (continue : string -> runtime_action A)
+| Runtime_format_nat (value : nat) (continue : string -> runtime_action A)
+| Runtime_make_instruction (header : instruction_header R) (content : native_content R I) (continue : I -> runtime_action A)
+| Runtime_alloc_lines (lines : list string) (continue : L -> runtime_action A)
+| Runtime_basename (path : string) (continue : string -> runtime_action A)
+| Runtime_dirname (path : string) (continue : string -> runtime_action A)
+| Runtime_concat_path (directory file : string) (continue : string -> runtime_action A)
 with runtime_work (A : Type) :=
 | Work_flatten (spec : input_spec L) (state : flatten_state I U) (continue : runtime_result -> runtime_action A)
 | Work_cycle (env : runtime_env U C L B T) (fresh : bool) (continue : runtime_result -> runtime_action A)
 | Work_pc (env : runtime_env U C L B T) (pc : PrimInt63.int) (continue : execution_outcome -> runtime_action A)
 | Work_substitution (regex : R) (parts : list piece) (global : bool) (nth : PrimInt63.int) (text : string)
-    (state : substitution_state) (continue : string -> bool -> runtime_action A).
+    (state : substitution_state) (continue : string -> bool -> runtime_action A)
+| Work_program (ere : bool) (script : string) (action : program_action R) (continue : list (script_instruction R) -> runtime_action A)
+| Work_lexical (mode : lexical_mode) (script : string) (position : nat) (continue : nat -> runtime_action A)
+| Work_delimiter (ere regex : bool) (delimiter : ascii) (script : string) (state : delimiter_state) (continue : string -> nat -> runtime_action A)
+| Work_replacement (delimiter : ascii) (script : string) (state : replacement_parse_state) (continue : list piece -> nat -> runtime_action A)
+| Work_text (script : string) (state : text_parse_state) (continue : string -> nat -> runtime_action A)
+| Work_materialize (frames : list (materialize_frame R I)) (continue : list I -> runtime_action A)
+| Work_readfiles (pending : list (list I)) (files : list string) (continue : list string -> runtime_action A).
 Arguments Runtime_done {A} value. Arguments Runtime_failed {A} message. Arguments Runtime_impossible {A}.
 Arguments Runtime_again {A} work. Arguments Runtime_alloc_ref {A} value continue. Arguments Runtime_get_ref {A} reference continue.
 Arguments Runtime_set_ref {A} reference value continue. Arguments Runtime_alloc_buffer {A} size continue.
@@ -101,14 +124,20 @@ Arguments Runtime_command_find {A} table pc continue. Arguments Runtime_command_
 Arguments Runtime_alloc_code {A} operations continue. Arguments Runtime_code_snapshot {A} code continue.
 Arguments Runtime_code_length {A} code continue. Arguments Runtime_code_get {A} code pc continue.
 Arguments Runtime_lines_length {A} lines continue. Arguments Runtime_line_get {A} lines index continue.
-Arguments Runtime_instruction_body {A} instruction continue. Arguments Runtime_instruction_label {A} instruction continue.
+Arguments Runtime_instruction_body {A} instruction continue. Arguments Runtime_instruction_label {A} instruction continue. Arguments Runtime_instruction_readfile {A} instruction continue.
 Arguments Runtime_instruction_meta {A} instruction continue. Arguments Runtime_instruction_flags {A} instruction continue.
 Arguments Runtime_instruction_command {A} instruction continue. Arguments Runtime_instruction_active {A} instruction value continue.
 Arguments Runtime_instruction_end {A} instruction value continue. Arguments Runtime_regex_matches {A} regex text continue.
 Arguments Runtime_read_file {A} path continue. Arguments Runtime_supplied_substitute {A} instruction regex global nth text continue.
 Arguments Runtime_translate {A} source target text continue. Arguments Runtime_format_word {A} value continue.
+Arguments Runtime_format_nat {A} value continue. Arguments Runtime_make_instruction {A} header content continue.
+Arguments Runtime_alloc_lines {A} lines continue. Arguments Runtime_basename {A} path continue.
+Arguments Runtime_dirname {A} path continue. Arguments Runtime_concat_path {A} directory file continue.
 Arguments Work_flatten {A} spec state continue. Arguments Work_cycle {A} env fresh continue. Arguments Work_pc {A} env pc continue.
 Arguments Work_substitution {A} regex parts global nth text state continue.
+Arguments Work_program {A} ere script action continue. Arguments Work_lexical {A} mode script position continue.
+Arguments Work_delimiter {A} ere regex delimiter script state continue. Arguments Work_replacement {A} delimiter script state continue.
+Arguments Work_text {A} script state continue. Arguments Work_materialize {A} frames continue. Arguments Work_readfiles {A} pending files continue.
 Definition get_word {A} reference (next : PrimInt63.int -> runtime_action A) := Runtime_get_ref reference (fun value =>
   match value with Value_word value => next value | _ => Runtime_impossible end).
 Definition get_bool {A} reference (next : bool -> runtime_action A) := Runtime_get_ref reference (fun value =>
@@ -148,10 +177,14 @@ Definition write_file {A} (env : runtime_env U C L B T) file text (next : unit -
   Runtime_write_member (runtime_writes env) file (fun present => if present then append tt else
     get_files (ref_order refs) (fun files => Runtime_set_ref (ref_order refs) (Value_files (file :: files)) (fun _ =>
       Runtime_alloc_buffer 64%uint63 (fun buffer => Runtime_write_set (runtime_writes env) file buffer append)))).
+Fixpoint lookup_readfile file (contents : list (string * option string)) := match contents with
+| [] => None | (name,text) :: rest => if String.eqb file name then text else lookup_readfile file rest end.
+Definition appended_file {A} (env : runtime_env U C L B T) file (next : option string -> runtime_action A) :=
+  match input_preloaded (runtime_input env) with Some contents => next (lookup_readfile file contents) | None => Runtime_read_file file next end.
 Fixpoint flush_items {A} (env : runtime_env U C L B T) items (next : unit -> runtime_action A) := match items with
 | [] => next tt
 | Append_text text :: rest => write_out env text (fun _ => flush_items env rest next)
-| Append_file file :: rest => Runtime_read_file file (fun data => match data with
+| Append_file file :: rest => appended_file env file (fun data => match data with
   | None => flush_items env rest next
   | Some text => Runtime_buffer_text (runtime_output env) text (fun _ => flush_items env rest next) end) end.
 Definition flush_appends {A} (env : runtime_env U C L B T) (next : unit -> runtime_action A) :=
@@ -279,13 +312,77 @@ Fixpoint lift_flatten {A} spec (action : flatten_action I U) (next : runtime_res
 | Flatten_inspect instruction continue => Runtime_instruction_body instruction (fun body => lift_flatten spec (continue body) next)
 | Flatten_target continue => Runtime_alloc_ref (Value_word zero) (fun target => lift_flatten spec (continue target) next)
 | Flatten_set target position action => Runtime_set_ref target (Value_word position) (fun _ => lift_flatten spec action next) end.
-Definition runtime_step {G A} (native : substitution_intrinsics R G) (work : runtime_work A) := match work with
+Definition parse_failure {A} script position message : runtime_action A :=
+  Runtime_format_nat (Nat.min (String.length script) (S position)) (fun number =>
+    Runtime_failed ("-e expression #1, char " ++ number ++ ": " ++ message)).
+Definition lift_program {A} ere script (action : program_action R) (next : list (script_instruction R) -> runtime_action A) :=
+  match action with
+  | Program_done instructions => next instructions
+  | Program_failed position message => parse_failure script position message
+  | Program_scan mode position continue => Runtime_again (Work_lexical mode script position
+      (fun position => Runtime_again (Work_program ere script (continue position) next)))
+  | Program_delimiter regex delimiter position continue => Runtime_again (Work_delimiter ere regex delimiter script (delimiter_start position)
+      (fun text position => Runtime_again (Work_program ere script (continue text position) next)))
+  | Program_replacement delimiter position continue => Runtime_again (Work_replacement delimiter script (replacement_start position)
+      (fun parts position => Runtime_again (Work_program ere script (continue parts position) next)))
+  | Program_text position continue => Runtime_again (Work_text script (text_start position)
+      (fun text position => Runtime_again (Work_program ere script (continue text position) next)))
+  | _ => Runtime_again (Work_program ere script action next) end.
+Definition materialize_step {A} (frames : list (materialize_frame R I)) (next : list I -> runtime_action A) := match frames with
+| [] => Runtime_impossible
+| frame :: parents => match materialize_remaining frame with
+  | [] => let built := reverse (materialize_built frame) in match materialize_header frame, parents with
+    | None, [] => next built
+    | Some header, parent :: rest => Runtime_make_instruction header (Native_block built) (fun instruction =>
+        Runtime_again (Work_materialize ({| materialize_remaining := materialize_remaining parent;
+          materialize_built := instruction :: materialize_built parent; materialize_header := materialize_header parent |} :: rest) next))
+    | _, _ => Runtime_impossible end
+  | Script_instruction first second negated command :: remaining =>
+    let header := {| header_first := first; header_second := second; header_negated := negated |} in
+    let parent := {| materialize_remaining := remaining; materialize_built := materialize_built frame; materialize_header := materialize_header frame |} in
+    match command with
+    | Script_block body => Runtime_again (Work_materialize
+        ({| materialize_remaining := body; materialize_built := []; materialize_header := Some header |} :: parent :: parents) next)
+    | Script_label name => Runtime_make_instruction header (Native_label name) (fun instruction =>
+        Runtime_again (Work_materialize ({| materialize_remaining := remaining;
+          materialize_built := instruction :: materialize_built frame; materialize_header := materialize_header frame |} :: parents) next))
+    | Script_execute command => Runtime_make_instruction header (Native_execute command) (fun instruction =>
+        Runtime_again (Work_materialize ({| materialize_remaining := remaining;
+          materialize_built := instruction :: materialize_built frame; materialize_header := materialize_header frame |} :: parents) next)) end end end.
+Definition begin_parse {A} ere script (next : list I -> runtime_action A) := Runtime_again
+  (Work_program ere script (Program_more (program_start tt)) (fun instructions => Runtime_again
+    (Work_materialize [{| materialize_remaining := instructions; materialize_built := []; materialize_header := None |}] next))).
+Definition runtime_step {G A} (native : substitution_intrinsics R G) (parser : parser_intrinsics R) (work : runtime_work A) := match work with
 | Work_flatten spec state next => lift_flatten spec (flatten_step state) next
 | Work_cycle env fresh next => begin_cycle env fresh next
 | Work_pc env pc next => run_pc env pc next
 | Work_substitution regex parts global nth text state next => match substitution_step native regex parts global nth text state with
     | Substitute_more state => Runtime_again (Work_substitution regex parts global nth text state next)
-    | Substitute_done text did => next text did end end.
+    | Substitute_done text did => next text did end
+| Work_program ere script action next => match action with
+    | Program_more state => lift_program ere script (program_step parser ere script state) next
+    | Program_flags state continue => lift_program ere script (flags_step parser script state continue) next
+    | _ => lift_program ere script action next end
+| Work_lexical mode script position next => match lexical_step mode script position with
+    | Some position => Runtime_again (Work_lexical mode script position next) | None => next position end
+| Work_delimiter ere regex delimiter script state next => match delimiter_step ere regex delimiter script state with
+    | Parse_more state => Runtime_again (Work_delimiter ere regex delimiter script state next)
+    | Parse_done position text => next text position | Parse_failed position message => parse_failure script position message end
+| Work_replacement delimiter script state next => match replacement_parse_step delimiter script state with
+    | Parse_more state => Runtime_again (Work_replacement delimiter script state next)
+    | Parse_done position parts => next parts position | Parse_failed position message => parse_failure script position message end
+| Work_text script state next => match text_parse_step script state with
+    | Parse_more state => Runtime_again (Work_text script state next)
+    | Parse_done position text => next text position | Parse_failed position message => parse_failure script position message end
+| Work_materialize frames next => materialize_step frames next
+| Work_readfiles pending files next => match pending with
+    | [] => next (reverse files)
+    | [] :: rest => Runtime_again (Work_readfiles rest files next)
+    | (instruction :: remaining) :: rest => Runtime_instruction_readfile instruction (fun file =>
+        match file with
+        | Some file => Runtime_again (Work_readfiles (remaining :: rest) (file :: files) next)
+        | None => Runtime_instruction_body instruction (fun body => Runtime_again
+            (Work_readfiles (match body with Some body => body :: remaining :: rest | None => remaining :: rest end) files next)) end) end end.
 Definition begin_execution instructions spec : runtime_action runtime_result :=
   Runtime_again (Work_flatten spec (flatten_start instructions) Runtime_done).
 End Control.
@@ -300,12 +397,226 @@ Arguments Runtime_command_find {R I U C L B T A} table pc continue. Arguments Ru
 Arguments Runtime_alloc_code {R I U C L B T A} operations continue. Arguments Runtime_code_snapshot {R I U C L B T A} code continue.
 Arguments Runtime_code_length {R I U C L B T A} code continue. Arguments Runtime_code_get {R I U C L B T A} code pc continue.
 Arguments Runtime_lines_length {R I U C L B T A} lines continue. Arguments Runtime_line_get {R I U C L B T A} lines index continue.
-Arguments Runtime_instruction_body {R I U C L B T A} instruction continue. Arguments Runtime_instruction_label {R I U C L B T A} instruction continue.
+Arguments Runtime_instruction_body {R I U C L B T A} instruction continue. Arguments Runtime_instruction_label {R I U C L B T A} instruction continue. Arguments Runtime_instruction_readfile {R I U C L B T A} instruction continue.
 Arguments Runtime_instruction_meta {R I U C L B T A} instruction continue. Arguments Runtime_instruction_flags {R I U C L B T A} instruction continue.
 Arguments Runtime_instruction_command {R I U C L B T A} instruction continue. Arguments Runtime_instruction_active {R I U C L B T A} instruction value continue.
 Arguments Runtime_instruction_end {R I U C L B T A} instruction value continue. Arguments Runtime_regex_matches {R I U C L B T A} regex text continue.
 Arguments Runtime_read_file {R I U C L B T A} path continue. Arguments Runtime_supplied_substitute {R I U C L B T A} instruction regex global nth text continue.
 Arguments Runtime_translate {R I U C L B T A} source target text continue. Arguments Runtime_format_word {R I U C L B T A} value continue.
+Arguments Runtime_format_nat {R I U C L B T A} value continue. Arguments Runtime_make_instruction {R I U C L B T A} header content continue.
+Arguments Runtime_alloc_lines {R I U C L B T A} lines continue. Arguments Runtime_basename {R I U C L B T A} path continue.
+Arguments Runtime_dirname {R I U C L B T A} path continue. Arguments Runtime_concat_path {R I U C L B T A} directory file continue.
 Arguments Work_flatten {R I U C L B T A} spec state continue. Arguments Work_cycle {R I U C L B T A} env fresh continue. Arguments Work_pc {R I U C L B T A} env pc continue.
 Arguments Work_substitution {R I U C L B T A} regex parts global nth text state continue.
-Definition main := (@runtime_step,@begin_execution).
+Arguments Work_program {R I U C L B T A} ere script action continue. Arguments Work_lexical {R I U C L B T A} mode script position continue.
+Arguments Work_delimiter {R I U C L B T A} ere regex delimiter script state continue. Arguments Work_replacement {R I U C L B T A} delimiter script state continue.
+Arguments Work_text {R I U C L B T A} script state continue. Arguments Work_materialize {R I U C L B T A} frames continue. Arguments Work_readfiles {R I U C L B T A} pending files continue.
+
+(** Command orchestration mirrors native Lwt.return, map, bind and apply
+    boundaries. Synchronous core effects remain outside promise boundaries
+    unless explicitly enclosed by Command_try or an iteration's apply. *)
+Inductive option_requirement := Option_none | Option_required | Option_optional.
+Definition option_spec :=
+ [ (["n";"quiet";"silent"],Option_none); (["e";"expression"],Option_required); (["f";"file"],Option_required);
+   (["E";"r";"regexp-extended"],Option_none); (["i";"in-place"],Option_optional); (["s";"separate"],Option_none);
+   (["z";"null-data"],Option_none); (["u";"unbuffered"],Option_none); (["l";"line-length"],Option_required);
+   (["posix"],Option_none); (["debug"],Option_none); (["sandbox"],Option_none); (["follow-symlinks"],Option_none);
+   (["b";"binary"],Option_none); (["help"],Option_none); (["version"],Option_none) ].
+Definition options := list (string * option string).
+Definition has_option (opts : options) key := existsb (fun entry => String.eqb (fst entry) key) opts.
+Definition option_value (opts : options) key := fold_left (fun acc entry => if String.eqb (fst entry) key then snd entry else acc) opts None.
+Definition starts prefix text := String.prefix prefix text.
+Definition last_is c text := match String.get (String.length text - 1) text with Some last => Ascii.eqb c last | None => false end.
+Fixpoint contains_at c text position remaining := match remaining with
+| O => false | S remaining => match String.get position text with
+    | Some found => if Ascii.eqb c found then true else contains_at c text (S position) remaining | None => false end end.
+Definition contains c text := contains_at c text 0 (String.length text).
+Inductive path_result := Path_ok (text : string) | Path_error (message : string).
+Inductive script_result := Scripts_ok (scripts : list string) | Scripts_error (message : string).
+Inductive option_result := Options_ok (opts : options) (operands : list string) | Options_error (message : string).
+Record joined_input := { joined_fragments : list string; joined_nonempty : bool; joined_terminated : bool }.
+Definition join_input sep state text :=
+  let separator := joined_nonempty state && negb (joined_terminated state) in
+  {| joined_fragments := text :: (if separator then singleton sep :: joined_fragments state else joined_fragments state);
+     joined_nonempty := joined_nonempty state || separator || negb (String.eqb text "");
+     joined_terminated := if String.eqb text "" then separator || joined_terminated state else last_is sep text |}.
+Definition empty_joined := {| joined_fragments := []; joined_nonempty := false; joined_terminated := false |}.
+Inductive command_value (I U : Type) :=
+| Command_unit | Command_status (status : PrimInt63.int) | Command_path (result : path_result)
+| Command_scripts (result : script_result) | Command_read_item (file : string) (text : option string)
+| Command_reads (contents : list (string * option string)) | Command_program (instructions : list I)
+| Command_cell (reference : U) | Command_files (files : list string) | Command_text (text : string)
+| Command_execution (result : runtime_result) | Command_error (message : string) | Command_joined (state : joined_input).
+Arguments Command_unit {I U}. Arguments Command_status {I U} status. Arguments Command_path {I U} result.
+Arguments Command_scripts {I U} result. Arguments Command_read_item {I U} file text. Arguments Command_reads {I U} contents.
+Arguments Command_program {I U} instructions. Arguments Command_execution {I U} result. Arguments Command_error {I U} message.
+Arguments Command_joined {I U} state. Arguments Command_cell {I U} reference. Arguments Command_files {I U} files. Arguments Command_text {I U} text.
+Record command_env (I U : Type) := {
+  command_program : list I; command_quiet : bool; command_separator : ascii; command_in_place : bool;
+  command_suffix : option string; command_files : list string; command_status : U;
+  command_contents : list (string * option string)
+}.
+Arguments command_program {I U} _. Arguments command_quiet {I U} _. Arguments command_separator {I U} _.
+Arguments command_in_place {I U} _. Arguments command_suffix {I U} _. Arguments command_files {I U} _.
+Arguments command_status {I U} _. Arguments command_contents {I U} _.
+Section Command.
+Context {R I U C L B T : Type}.
+Definition core := @runtime_action R I U C L B T (command_value I U).
+Inductive command_action :=
+| Command_return (value : command_value I U)
+| Command_again (work : command_work)
+| Command_bind (action : command_action) (continue : command_value I U -> command_action)
+| Command_map (action : command_action) (continue : command_value I U -> core)
+| Command_apply (action : unit -> command_action)
+| Command_sync (action : core) (continue : command_value I U -> command_action)
+| Command_try (action : core) (continue : command_value I U -> command_action)
+| Command_getopt (args : list string) (continue : option_result -> command_action)
+| Command_read (path : string)
+| Command_write (path text : string)
+| Command_emit (error : bool) (text : string)
+with command_work :=
+| Work_scripts (remaining : options) (result : script_result)
+| Work_preload (remaining : list string) (contents : list (string * option string))
+| Work_writes (remaining : list (string * string))
+| Work_separate (env : command_env I U) (remaining : list string)
+| Work_joined (env : command_env I U) (remaining : list string) (state : joined_input)
+| Work_backup (suffix basename : string) (position start : nat) (fragments : list string) (continue : string -> command_action).
+Definition map_constant action value := Command_map action (fun _ => Runtime_done value).
+Definition emit_status error text status := map_constant (Command_emit error text) (Command_status status).
+Definition usage message status := emit_status true ("sed: " ++ message ++ singleton (ascii_of_nat 10)) status.
+Definition usage_line := "Usage: sed [OPTION]... {script-only-if-no-other-script} [input-file]..." ++ singleton (ascii_of_nat 10).
+Definition read_error file message := "sed: can't read " ++ file ++ ": " ++ message ++ singleton (ascii_of_nat 10).
+Definition read_status {A} (env : command_env I U) (next : PrimInt63.int -> @runtime_action R I U C L B T A) := get_word (command_status env) next.
+Definition set_status env value := @Runtime_set_ref R I U C L B T (command_value I U) (command_status env) (Value_word value) (fun _ => Runtime_done Command_unit).
+Definition core_execution env filename text : core :=
+  let '(lines, missing) := split_input (command_separator env) text in
+  Runtime_alloc_lines lines (fun lines =>
+    let spec := {| input_lines := lines; input_missing_newline := missing; input_quiet := command_quiet env;
+      input_separator := command_separator env; input_filename := filename; input_supplied_substitution := false;
+      input_preloaded := Some (command_contents env) |} in
+    Runtime_again (Work_flatten spec (flatten_start (command_program env)) (fun result => Runtime_done (Command_execution result)))).
+Definition finish_separate env := Command_map (Command_again (Work_separate env (command_files env)))
+  (fun _ => read_status env (fun status => Runtime_done (Command_status status))).
+Definition backup_path file suffix (next : string -> command_action) :=
+  if contains (ascii_of_nat 42) suffix then
+    Command_sync (Runtime_basename file (fun basename => Runtime_done (Command_text basename))) (fun value => match value with
+    | Command_text basename => Command_again (Work_backup suffix basename 0 0 [] (fun backup =>
+        if contains (ascii_of_nat 47) suffix then next backup else
+        Command_sync (Runtime_dirname file (fun directory => Runtime_concat_path directory backup
+          (fun path => Runtime_done (Command_text path)))) (fun value => match value with Command_text path => next path | _ => Command_return Command_unit end)))
+    | _ => Command_return Command_unit end)
+  else next (file ++ suffix).
+Definition write_in_place env file original result :=
+  let backup := match command_suffix env with
+    | Some suffix => if String.eqb suffix "" then Command_return Command_unit else
+        backup_path file suffix (fun path => map_constant (Command_write path original) Command_unit)
+    | None => Command_return Command_unit end in
+  Command_bind backup (fun _ => map_constant (Command_write file (result_output result)) Command_unit).
+Definition separate_result env file text result :=
+  let output (_ : command_value I U) := Command_bind (Command_again (Work_writes (result_writes result)))
+    (fun _ => if command_in_place env then write_in_place env file text result else Command_emit false (result_output result)) in
+  if eq (result_status result) zero then output Command_unit
+  else Command_sync (set_status env (result_status result)) output.
+Definition separate_file env file := Command_sync (read_status env (fun status => Runtime_done (Command_status status))) (fun value => match value with
+| Command_status status => if eq status one then Command_return Command_unit else
+  Command_bind (Command_read file) (fun value => match value with
+  | Command_path (Path_error message) => Command_sync (set_status env 2%uint63) (fun _ => Command_emit true (read_error file message))
+  | Command_path (Path_ok text) => Command_try (core_execution env file text) (fun value => match value with
+      | Command_error message => Command_sync (set_status env one) (fun _ => Command_emit true ("sed: " ++ message ++ singleton (ascii_of_nat 10)))
+      | Command_execution result => separate_result env file text result
+      | _ => Command_return Command_unit end)
+  | _ => Command_return Command_unit end)
+| _ => Command_return Command_unit end).
+Definition joined_file env state file := Command_bind (Command_read file) (fun value => match value with
+| Command_path (Path_ok text) => Command_return (Command_joined (join_input (command_separator env) state text))
+| Command_path (Path_error message) => Command_sync (set_status env 2%uint63) (fun _ =>
+    map_constant (Command_emit true (read_error file message)) (Command_joined state))
+| _ => Command_return Command_unit end).
+Definition finish_joined env := Command_bind (Command_again (Work_joined env (command_files env) empty_joined)) (fun value => match value with
+| Command_joined state =>
+  let text := String.concat "" (reverse (joined_fragments state)) in
+  let filename := match command_files env with [file] => file | _ => "-" end in
+  Command_try (core_execution env filename text) (fun value => match value with
+  | Command_error message => emit_status true ("sed: " ++ message ++ singleton (ascii_of_nat 10)) 4%uint63
+  | Command_execution result => Command_bind (Command_again (Work_writes (result_writes result))) (fun _ =>
+      Command_map (Command_emit false (result_output result)) (fun _ =>
+        if eq (result_status result) zero then read_status env (fun status => Runtime_done (Command_status status))
+        else Runtime_done (Command_status (result_status result))))
+  | _ => Command_return Command_unit end)
+| _ => Command_return Command_unit end).
+Definition setup_program opts files quiet separator in_place suffix program :=
+  Command_sync (Runtime_alloc_ref (Value_word zero) (fun status => Runtime_done (Command_cell status))) (fun value => match value with
+  | Command_cell status => Command_sync (Runtime_again (Work_readfiles [program] [] (fun files => Runtime_done (Command_files files)))) (fun value => match value with
+    | Command_files readfiles => Command_bind (Command_again (Work_preload readfiles [])) (fun value => match value with
+      | Command_reads contents =>
+        let env := {| command_program := program; command_quiet := quiet; command_separator := separator;
+          command_in_place := in_place; command_suffix := suffix; command_files := files;
+          command_status := status; command_contents := contents |} in
+        if in_place || has_option opts "s" then finish_separate env else finish_joined env
+      | _ => Command_return Command_unit end)
+    | _ => Command_return Command_unit end)
+  | _ => Command_return Command_unit end).
+Definition finish_scripts opts operands value := match value with
+| Command_scripts (Scripts_error message) => usage message one
+| Command_scripts (Scripts_ok scripts) =>
+  let '(scripts,files) := match scripts with
+    | [] => match operands with [] => ([],[]) | script :: files => ([script],files) end
+    | _ => (reverse scripts,operands) end in
+  match scripts with
+  | [] => emit_status true usage_line one
+  | _ => let script := String.concat (singleton (ascii_of_nat 10)) scripts in
+    let quiet := has_option opts "n" || starts ("#n" ++ singleton (ascii_of_nat 10)) script || String.eqb script "#n" in
+    Command_try (begin_parse (has_option opts "E") script (fun program => Runtime_done (Command_program program))) (fun value => match value with
+    | Command_error message => usage message one
+    | Command_program program =>
+      let separator := ascii_of_nat (if has_option opts "z" then 0 else 10) in
+      let in_place := has_option opts "i" in let suffix := option_value opts "i" in
+      let files := match files with [] => ["-"] | _ => files end in
+      setup_program opts files quiet separator in_place suffix program
+    | _ => Command_return Command_unit end) end
+| _ => Command_return Command_unit end.
+Definition script_option result entry := match result, entry with
+| Scripts_ok scripts, (key,Some text) =>
+  if String.eqb key "e" then Command_return (Command_scripts (Scripts_ok (text :: scripts))) else
+  if String.eqb key "f" then Command_map (Command_read text) (fun value => Runtime_done (Command_scripts (match value with
+    | Command_path (Path_ok source) => Scripts_ok ((if last_is (ascii_of_nat 10) source
+        then String.substring 0 (String.length source - 1) source else source) :: scripts)
+    | Command_path (Path_error message) => Scripts_error ("couldn't open file " ++ text ++ ": " ++ message)
+    | _ => result end)))
+  else Command_return (Command_scripts result)
+| _,_ => Command_return (Command_scripts result) end.
+Definition command_step (work : command_work) : command_action := match work with
+| Work_scripts remaining result => match remaining with
+  | [] => Command_return (Command_scripts result)
+  | entry :: rest => Command_bind (Command_apply (fun _ => script_option result entry)) (fun value => match value with
+      | Command_scripts result => Command_again (Work_scripts rest result) | _ => Command_return Command_unit end) end
+| Work_preload remaining contents => match remaining with
+  | [] => Command_return (Command_reads (reverse contents))
+  | file :: rest => Command_bind (Command_apply (fun _ => Command_map (Command_read file) (fun value => Runtime_done
+      (Command_read_item file (match value with Command_path (Path_ok text) => Some text | _ => None end)))))
+      (fun value => match value with Command_read_item file text => Command_again (Work_preload rest ((file,text) :: contents))
+        | _ => Command_return Command_unit end) end
+| Work_writes remaining => match remaining with
+  | [] => Command_return Command_unit
+  | (file,text) :: rest => Command_bind (Command_apply (fun _ => map_constant (Command_write file text) Command_unit))
+      (fun _ => Command_again (Work_writes rest)) end
+| Work_separate env remaining => match remaining with
+  | [] => Command_return Command_unit
+  | file :: rest => Command_bind (Command_apply (fun _ => separate_file env file)) (fun _ => Command_again (Work_separate env rest)) end
+| Work_joined env remaining state => match remaining with
+  | [] => Command_return (Command_joined state)
+  | file :: rest => Command_bind (Command_apply (fun _ => joined_file env state file)) (fun value => match value with
+      | Command_joined state => Command_again (Work_joined env rest state) | _ => Command_return Command_unit end) end
+| Work_backup suffix basename position start fragments next => match String.get position suffix with
+  | None => next (String.concat "" (reverse (String.substring start (position - start) suffix :: fragments)))
+  | Some c => if byte_is 42 c then Command_again (Work_backup suffix basename (S position) (S position)
+      (basename :: String.substring start (position - start) suffix :: fragments) next)
+    else Command_again (Work_backup suffix basename (S position) start fragments next) end end.
+Definition begin_command args := Command_getopt args (fun result => match result with
+| Options_error message => emit_status true ("sed: " ++ message ++ singleton (ascii_of_nat 10) ++ usage_line) one
+| Options_ok opts operands =>
+  if has_option opts "version" then emit_status false ("sed (GNU sed) 4.9 (kykeon dummy shell)" ++ singleton (ascii_of_nat 10)) zero else
+  if has_option opts "help" then emit_status false (usage_line ++ "(kykeon dummy shell: see unikernel/lx/sed.ml)" ++ singleton (ascii_of_nat 10)) zero else
+  Command_bind (Command_again (Work_scripts opts (Scripts_ok []))) (finish_scripts opts operands) end).
+End Command.
+Definition main := (@runtime_step,@begin_execution,@begin_parse,@command_step,@begin_command,option_spec).

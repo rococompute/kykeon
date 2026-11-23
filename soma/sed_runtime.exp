@@ -45,3 +45,48 @@ Theorem empty_flush_clears_after_snapshot : forall (env : runtime_env U C L B T)
   Runtime_set_ref (ref_appends (runtime_references env)) (Value_appends []) next.
 Proof. reflexivity. Qed.
 End Effects.
+Theorem preloaded_first_entry_wins : forall file text rest,
+  lookup_readfile file ((file,text) :: rest) = text.
+Proof. intros. cbn [lookup_readfile]. rewrite String.eqb_refl. reflexivity. Qed.
+Theorem joined_empty_file_adds_pending_separator : forall sep state,
+  joined_nonempty state = true -> joined_terminated state = false ->
+  joined_fragments (join_input sep state "") = "" :: singleton sep :: joined_fragments state.
+Proof. intros sep state H E. unfold join_input. rewrite H,E. reflexivity. Qed.
+Theorem empty_joined_input_is_empty : forall sep,
+  joined_nonempty (join_input sep empty_joined "") = false.
+Proof. reflexivity. Qed.
+Theorem lexical_cursor_progress : forall mode script position next,
+  lexical_step mode script position = Some next -> position < next.
+Proof. exact sed_policy.lexical_step_advances. Qed.
+Section CommandEffects.
+Context {R I U C L B T : Type}.
+Theorem script_error_is_sticky : forall message entry,
+  @script_option R I U C L B T (Scripts_error message) entry =
+    @Command_return R I U C L B T (Command_scripts (Scripts_error message)).
+Proof. intros message [key value]. reflexivity. Qed.
+Theorem scripts_iteration_has_apply : forall entry rest result,
+  exists body continue, @command_step R I U C L B T (@Work_scripts R I U C L B T (entry :: rest) result) =
+    @Command_bind R I U C L B T (@Command_apply R I U C L B T body) continue.
+Proof. intros. eexists. eexists. reflexivity. Qed.
+Theorem preload_iteration_has_apply : forall file rest contents,
+  exists body continue, @command_step R I U C L B T (@Work_preload R I U C L B T (file :: rest) contents) =
+    @Command_bind R I U C L B T (@Command_apply R I U C L B T body) continue.
+Proof. intros. eexists. eexists. reflexivity. Qed.
+Theorem writes_iteration_has_apply : forall file text rest,
+  exists body continue, @command_step R I U C L B T (@Work_writes R I U C L B T ((file,text) :: rest)) =
+    @Command_bind R I U C L B T (@Command_apply R I U C L B T body) continue.
+Proof. intros. eexists. eexists. reflexivity. Qed.
+Theorem backup_without_star_appends : forall file suffix (next : string -> @command_action R I U C L B T),
+  contains (ascii_of_nat 42) suffix = false -> backup_path file suffix next = next (file ++ suffix).
+Proof. intros file suffix next H. unfold backup_path. rewrite H. reflexivity. Qed.
+Theorem backup_cursor_progress : forall suffix basename position start fragments c
+  (next : string -> @command_action R I U C L B T),
+  String.get position suffix = Some c ->
+  exists next_start next_fragments,
+  command_step (@Work_backup R I U C L B T suffix basename position start fragments next) =
+    @Command_again R I U C L B T (@Work_backup R I U C L B T suffix basename (S position) next_start next_fragments next).
+Proof.
+  intros suffix basename position start fragments c next H.
+  cbn [command_step]. rewrite H. destruct (byte_is 42 c); eexists; eexists; reflexivity.
+Qed.
+End CommandEffects.
