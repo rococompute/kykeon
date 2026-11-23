@@ -16,6 +16,16 @@ def events(epoll, descriptor, timeout=0):
     return dict(epoll.poll(timeout)).get(descriptor, 0)
 
 
+# This personality's process identity, group/session and umask bookkeeping.
+identity = os.getpid()
+assert identity > 0 and os.getppid() >= 0
+previous_mask = os.umask(0o077)
+assert os.umask(previous_mask) == 0o077
+os.setpgid(0, 0)
+assert os.getpgid(0) == identity
+os.setsid()
+assert os.getpgid(0) == identity
+
 read_fd, write_fd = os.pipe()
 try:
     with select.epoll() as poller:

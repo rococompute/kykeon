@@ -1,0 +1,713 @@
+(** Process state and initialization. F/T/W/G/H/S are existing runtime
+    descriptor/thread/waiter/translation/high-memory/signal-table handles.
+    Record updates preserve every unmodified field. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Record process_state (F T W G H S : Type) := {
+  proc_pid : PrimInt63.int;
+  proc_ppid : PrimInt63.int;
+  proc_fds : F;
+  proc_cwd : string;
+  proc_exe : string;
+  proc_cmdline : list string;
+  proc_env : list string;
+  proc_brk_lo : PrimInt63.int;
+  proc_brk : PrimInt63.int;
+  proc_brk_hi : PrimInt63.int;
+  proc_sigreturn_pc : PrimInt63.int;
+  proc_threads : list T;
+  proc_status : option PrimInt63.int;
+  proc_reaped : bool;
+  proc_vfork_waiter : option W;
+  proc_maps : list (PrimInt63.int * PrimInt63.int);
+  proc_fmaps : list (PrimInt63.int * PrimInt63.int);
+  proc_umask : PrimInt63.int;
+  proc_pgid : PrimInt63.int;
+  proc_sigact : S;
+  proc_fixed : list PrimInt63.int;
+  proc_space : PrimInt63.int;
+  proc_gspace : option G;
+  proc_owned_space : option (PrimInt63.int * PrimInt63.int * PrimInt63.int);
+  proc_hvm : option H
+}.
+Arguments proc_pid {F T W G H S} _.
+Arguments proc_ppid {F T W G H S} _.
+Arguments proc_fds {F T W G H S} _.
+Arguments proc_cwd {F T W G H S} _.
+Arguments proc_exe {F T W G H S} _.
+Arguments proc_cmdline {F T W G H S} _.
+Arguments proc_env {F T W G H S} _.
+Arguments proc_brk_lo {F T W G H S} _.
+Arguments proc_brk {F T W G H S} _.
+Arguments proc_brk_hi {F T W G H S} _.
+Arguments proc_sigreturn_pc {F T W G H S} _.
+Arguments proc_threads {F T W G H S} _.
+Arguments proc_status {F T W G H S} _.
+Arguments proc_reaped {F T W G H S} _.
+Arguments proc_vfork_waiter {F T W G H S} _.
+Arguments proc_maps {F T W G H S} _.
+Arguments proc_fmaps {F T W G H S} _.
+Arguments proc_umask {F T W G H S} _.
+Arguments proc_pgid {F T W G H S} _.
+Arguments proc_sigact {F T W G H S} _.
+Arguments proc_fixed {F T W G H S} _.
+Arguments proc_space {F T W G H S} _.
+Arguments proc_gspace {F T W G H S} _.
+Arguments proc_owned_space {F T W G H S} _.
+Arguments proc_hvm {F T W G H S} _.
+Definition initial {F T W G H S} pid (parent : option (process_state F T W G H S)) (fds : F) (sigact : S) : process_state F T W G H S := {|
+  proc_pid := pid;
+  proc_ppid := match parent with Some p => proc_pid p | None => 0%uint63 end;
+  proc_fds := fds;
+  proc_cwd := match parent with Some p => proc_cwd p | None => "/" end;
+  proc_exe := "";
+  proc_cmdline := [];
+  proc_env := [];
+  proc_brk_lo := 0%uint63;
+  proc_brk := 0%uint63;
+  proc_brk_hi := 0%uint63;
+  proc_sigreturn_pc := match parent with Some p => proc_sigreturn_pc p | None => 0%uint63 end;
+  proc_threads := [];
+  proc_status := None;
+  proc_reaped := false;
+  proc_vfork_waiter := None;
+  proc_maps := [];
+  proc_fmaps := [];
+  proc_umask := 18%uint63;
+  proc_pgid := match parent with Some p => proc_pgid p | None => pid end;
+  proc_sigact := sigact;
+  proc_fixed := [];
+  proc_space := match parent with Some p => proc_space p | None => 0%uint63 end;
+  proc_gspace := match parent with Some p => proc_gspace p | None => None end;
+  proc_owned_space := None;
+  proc_hvm := match parent with Some p => proc_hvm p | None => None end
+|}.
+Definition with_ppid {F T W G H S} (state : process_state F T W G H S) (value : PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := value;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_fds {F T W G H S} (state : process_state F T W G H S) (value : F) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := value;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_cwd {F T W G H S} (state : process_state F T W G H S) (value : string) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := value;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_exe {F T W G H S} (state : process_state F T W G H S) (value : string) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := value;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_cmdline {F T W G H S} (state : process_state F T W G H S) (value : list string) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := value;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_env {F T W G H S} (state : process_state F T W G H S) (value : list string) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := value;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_brk_lo {F T W G H S} (state : process_state F T W G H S) (value : PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := value;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_brk {F T W G H S} (state : process_state F T W G H S) (value : PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := value;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_brk_hi {F T W G H S} (state : process_state F T W G H S) (value : PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := value;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_sigreturn_pc {F T W G H S} (state : process_state F T W G H S) (value : PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := value;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_threads {F T W G H S} (state : process_state F T W G H S) (value : list T) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := value;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_status {F T W G H S} (state : process_state F T W G H S) (value : option PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := value;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_reaped {F T W G H S} (state : process_state F T W G H S) (value : bool) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := value;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_vfork_waiter {F T W G H S} (state : process_state F T W G H S) (value : option W) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := value;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_maps {F T W G H S} (state : process_state F T W G H S) (value : list (PrimInt63.int * PrimInt63.int)) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := value;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_fmaps {F T W G H S} (state : process_state F T W G H S) (value : list (PrimInt63.int * PrimInt63.int)) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := value;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_umask {F T W G H S} (state : process_state F T W G H S) (value : PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := value;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_pgid {F T W G H S} (state : process_state F T W G H S) (value : PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := value;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_fixed {F T W G H S} (state : process_state F T W G H S) (value : list PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := value;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_space {F T W G H S} (state : process_state F T W G H S) (value : PrimInt63.int) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := value;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_gspace {F T W G H S} (state : process_state F T W G H S) (value : option G) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := value;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_owned_space {F T W G H S} (state : process_state F T W G H S) (value : option (PrimInt63.int * PrimInt63.int * PrimInt63.int)) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := value;
+  proc_hvm := proc_hvm state
+|}.
+Definition with_hvm {F T W G H S} (state : process_state F T W G H S) (value : option H) : process_state F T W G H S := {|
+  proc_pid := proc_pid state;
+  proc_ppid := proc_ppid state;
+  proc_fds := proc_fds state;
+  proc_cwd := proc_cwd state;
+  proc_exe := proc_exe state;
+  proc_cmdline := proc_cmdline state;
+  proc_env := proc_env state;
+  proc_brk_lo := proc_brk_lo state;
+  proc_brk := proc_brk state;
+  proc_brk_hi := proc_brk_hi state;
+  proc_sigreturn_pc := proc_sigreturn_pc state;
+  proc_threads := proc_threads state;
+  proc_status := proc_status state;
+  proc_reaped := proc_reaped state;
+  proc_vfork_waiter := proc_vfork_waiter state;
+  proc_maps := proc_maps state;
+  proc_fmaps := proc_fmaps state;
+  proc_umask := proc_umask state;
+  proc_pgid := proc_pgid state;
+  proc_sigact := proc_sigact state;
+  proc_fixed := proc_fixed state;
+  proc_space := proc_space state;
+  proc_gspace := proc_gspace state;
+  proc_owned_space := proc_owned_space state;
+  proc_hvm := value
+|}.
+Definition next_identifier value := PrimInt63.add value 1%uint63.
+Definition select_pid pid argument := if PrimInt63.eqb argument 0%uint63 then pid else argument.
+Definition select_group pid argument := if PrimInt63.eqb argument 0%uint63 then pid else argument.
+Definition masked_umask value := PrimInt63.land value 511%uint63.
+Definition set_umask {F T W G H S} (state : process_state F T W G H S) value := (with_umask state (masked_umask value),proc_umask state).
+Definition create_session {F T W G H S} (state : process_state F T W G H S) := with_pgid state (proc_pid state).
+Definition main := (@initial,@with_ppid,@with_fds,@with_cwd,@with_exe,@with_cmdline,@with_env,@with_brk_lo,@with_brk,@with_brk_hi,@with_sigreturn_pc,@with_threads,@with_status,@with_reaped,@with_vfork_waiter,@with_maps,@with_fmaps,@with_umask,@with_pgid,@with_fixed,@with_space,@with_gspace,@with_owned_space,@with_hvm,next_identifier,select_pid,select_group,masked_umask,@set_umask,@create_session).

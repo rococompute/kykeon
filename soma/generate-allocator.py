@@ -93,6 +93,13 @@ MODULES = {
         "removed_pending_has_no_selected_number", "sigchld_default_ignored",
         "sigkill_default_terminates", "binding_preserves_context_write",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_process": ("kernel_process", {
+        "initial_pid_selected", "initial_descriptors_fresh", "initial_signal_table_fresh", "initial_owned_space_empty",
+        "initial_status_empty", "initial_threads_empty", "initial_maps_empty", "parent_identity_inherited",
+        "parent_working_directory_inherited", "parent_translation_inherited", "parent_high_memory_inherited",
+        "map_update_preserves_pid", "zero_pid_selects_current", "zero_group_selects_pid",
+        "session_uses_own_pid", "umask_returns_previous",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_state": ("shell_state", {
         "initial_status_zero", "initial_functions_empty", "env_update_preserves_status", "scope_restores_environment",
         "scope_retains_status", "scope_retains_substitution_status", "newest_binding_selected",

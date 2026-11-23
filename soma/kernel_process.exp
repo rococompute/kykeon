@@ -1,0 +1,46 @@
+Theorem initial_pid_selected : forall F T W G H S pid parent fds sigact,
+  proc_pid (@initial F T W G H S pid parent fds sigact) = pid.
+Proof. reflexivity. Qed.
+Theorem initial_descriptors_fresh : forall F T W G H S pid parent fds sigact,
+  proc_fds (@initial F T W G H S pid parent fds sigact) = fds.
+Proof. reflexivity. Qed.
+Theorem initial_signal_table_fresh : forall F T W G H S pid parent fds sigact,
+  proc_sigact (@initial F T W G H S pid parent fds sigact) = sigact.
+Proof. reflexivity. Qed.
+Theorem initial_owned_space_empty : forall F T W G H S pid parent fds sigact,
+  proc_owned_space (@initial F T W G H S pid parent fds sigact) = None.
+Proof. reflexivity. Qed.
+Theorem initial_status_empty : forall F T W G H S pid parent fds sigact,
+  proc_status (@initial F T W G H S pid parent fds sigact) = None.
+Proof. reflexivity. Qed.
+Theorem initial_threads_empty : forall F T W G H S pid parent fds sigact,
+  proc_threads (@initial F T W G H S pid parent fds sigact) = [].
+Proof. reflexivity. Qed.
+Theorem initial_maps_empty : forall F T W G H S pid parent fds sigact,
+  proc_maps (@initial F T W G H S pid parent fds sigact) = [].
+Proof. reflexivity. Qed.
+Theorem parent_identity_inherited : forall F T W G H S pid parent fds sigact,
+  proc_ppid (@initial F T W G H S pid (Some parent) fds sigact) = proc_pid parent.
+Proof. reflexivity. Qed.
+Theorem parent_working_directory_inherited : forall F T W G H S pid parent fds sigact,
+  proc_cwd (@initial F T W G H S pid (Some parent) fds sigact) = proc_cwd parent.
+Proof. reflexivity. Qed.
+Theorem parent_translation_inherited : forall F T W G H S pid parent fds sigact,
+  proc_gspace (@initial F T W G H S pid (Some parent) fds sigact) = proc_gspace parent.
+Proof. reflexivity. Qed.
+Theorem parent_high_memory_inherited : forall F T W G H S pid parent fds sigact,
+  proc_hvm (@initial F T W G H S pid (Some parent) fds sigact) = proc_hvm parent.
+Proof. reflexivity. Qed.
+Theorem map_update_preserves_pid : forall F T W G H S (state : process_state F T W G H S) value,
+  proc_pid (with_maps state value) = proc_pid state.
+Proof. reflexivity. Qed.
+Theorem zero_pid_selects_current : forall pid, select_pid pid 0%uint63 = pid.
+Proof. reflexivity. Qed.
+Theorem zero_group_selects_pid : forall pid, select_group pid 0%uint63 = pid.
+Proof. reflexivity. Qed.
+Theorem session_uses_own_pid : forall F T W G H S (state : process_state F T W G H S),
+  proc_pgid (create_session state) = proc_pid state.
+Proof. reflexivity. Qed.
+Theorem umask_returns_previous : forall F T W G H S (state : process_state F T W G H S) value,
+  snd (set_umask state value) = proc_umask state.
+Proof. reflexivity. Qed.

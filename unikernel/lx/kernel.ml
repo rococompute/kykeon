@@ -20,6 +20,7 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Process = Kernel_process
 module Image = Kernel_image
 module Image_runtime = Kernel_image_adapter.Make(struct
   exception Bad = Elf.Bad
@@ -117,31 +118,7 @@ let mkobj ?(fl = o_rdwr) ?(path = "") k = { k; fl; pos = 0; refs = 1; opath = pa
 (* ---------------- processes and threads ---------------- *)
 
 type proc = {
-  pid : int;
-  mutable ppid : int;
-  mutable fds : (int, fd) Hashtbl.t;
-  mutable cwd : string;
-  mutable exe : string;
-  mutable cmdline : string list;
-  mutable env : string list;
-  mutable brk_lo : int;
-  mutable brk : int;
-  mutable brk_hi : int;
-  mutable sigreturn_pc : int; (* kernel-provided fallback for sigactions without SA_RESTORER *)
-  mutable threads : thread list;
-  mutable status : int option; (* wait(2) status once exited *)
-  mutable reaped : bool;
-  mutable vfork_waiter : unit Lwt.u option;
-  mutable maps : (int * int) list;
-  mutable fmaps : (int * int) list; (* file-backed: ELF segments, file mmaps *)
-  mutable umask : int;
-  mutable pgid : int;
-  sigact : (int, string) Hashtbl.t; (* raw struct sigaction bytes *)
-  mutable fixed : int list; (* inodes of the fixed-address images it runs *)
-  mutable space : int; (* page table while its code runs; 0: solo5's identity map *)
-  mutable gspace : Guest.space option; (* translation of its private range *)
-  mutable owned_space : (int * int * int) option; (* (pgd, priv, len) to free *)
-  mutable hvm : hvm option; (* demand-paged memory above Guest.high_base *)
+  mutable process_state : ((int,fd) Hashtbl.t, thread, unit Lwt.u, Guest.space, hvm, (int,string) Hashtbl.t) Process.process_state
 }
 
 (* Reservations above 4 GiB (V8 reserves a sandbox of hundreds of GiB),
@@ -172,6 +149,9 @@ and thread = {
   mutable interrupt : (unit -> unit) option; (* wakes a blocked syscall *)
 }
 
+let process_owned p = Option.map (fun ((root,private_address),length) -> root,private_address,length)
+  p.process_state.Process.proc_owned_space
+
 let procs : (int, proc) Hashtbl.t = Hashtbl.create 16
 let next_pid = ref 1
 let changed : unit Lwt_condition.t = Lwt_condition.create ()
@@ -194,15 +174,15 @@ let set_reg th i v = Guest.set th.ctx i v
 let u32 = Policy.u32
 let s32 = Policy.s32
 
-let get_fd p n = Hashtbl.find_opt p.fds n
+let get_fd p n = Hashtbl.find_opt (p).process_state.Process.proc_fds n
 
 let alloc_fd ?(min = 0) p =
-  let rec go i = if Hashtbl.mem p.fds i then go (i + 1) else i in
+  let rec go i = if Hashtbl.mem (p).process_state.Process.proc_fds i then go (i + 1) else i in
   go min
 
 let install_fd ?(cloexec = false) ?min p obj =
   let n = alloc_fd ?min p in
-  Hashtbl.replace p.fds n { obj; cloexec };
+  Hashtbl.replace (p).process_state.Process.proc_fds n { obj; cloexec };
   n
 
 let obj_open o =
@@ -226,10 +206,10 @@ let obj_close o =
   notify ()
 
 let close_fd p n =
-  match Hashtbl.find_opt p.fds n with
+  match Hashtbl.find_opt (p).process_state.Process.proc_fds n with
   | None -> -ebadf
   | Some f ->
-      Hashtbl.remove p.fds n;
+      Hashtbl.remove (p).process_state.Process.proc_fds n;
       obj_close f.obj;
       0
 
@@ -445,7 +425,7 @@ let at_fdcwd = -100
 (* Base directory for *at() calls. *)
 let dir_of p dirfd path =
   if String.length path > 0 && path.[0] = '/' then Ok "/"
-  else if s32 dirfd = at_fdcwd then Ok p.cwd
+  else if s32 dirfd = at_fdcwd then Ok (p).process_state.Process.proc_cwd
   else
     match get_fd p (s32 dirfd) with
     | Some { obj = { k = Dirh _; opath; _ }; _ } -> Ok opath
@@ -459,7 +439,7 @@ let proc_maps p =
      Merge overlap from the image/file maps and mmap bookkeeping, then report
      the permissions this personality actually enforces (mprotect is a no-op). *)
   let ranges =
-    List.sort compare (p.maps @ p.fmaps)
+    List.sort compare ((p).process_state.Process.proc_maps @ (p).process_state.Process.proc_fmaps)
     |> List.fold_left (fun acc (lo, len) ->
          if len <= 0 then acc else
          match acc with
@@ -468,16 +448,16 @@ let proc_maps p =
     |> List.rev
   in
   String.concat "" (List.map (fun (lo, hi) ->
-    let stack = List.exists (fun t -> let sp = reg t Guest.r_sp in sp >= lo && sp < hi) p.threads in
+    let stack = List.exists (fun t -> let sp = reg t Guest.r_sp in sp >= lo && sp < hi) (p).process_state.Process.proc_threads in
     Printf.sprintf "%012x-%012x rwxp 00000000 00:00 0%s\n" lo hi (if stack then " [stack]" else "")) ranges)
 
 let proc_file p path =
   (* a few synthetic files *)
   match path with
   | "/proc/self/exe" | "/proc/thread-self/exe" -> None
-  | "/proc/self/cmdline" -> Some (String.concat "" (List.map (fun a -> a ^ "\000") p.cmdline))
-  | "/proc/self/environ" -> Some (String.concat "" (List.map (fun a -> a ^ "\000") p.env))
-  | "/proc/self/stat" -> Some (Printf.sprintf "%d (%s) R %d %d %d 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0\n" p.pid (Filename.basename p.exe) p.ppid p.pgid p.pgid)
+  | "/proc/self/cmdline" -> Some (String.concat "" (List.map (fun a -> a ^ "\000") (p).process_state.Process.proc_cmdline))
+  | "/proc/self/environ" -> Some (String.concat "" (List.map (fun a -> a ^ "\000") (p).process_state.Process.proc_env))
+  | "/proc/self/stat" -> Some (Printf.sprintf "%d (%s) R %d %d %d 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0\n" (p).process_state.Process.proc_pid (Filename.basename (p).process_state.Process.proc_exe) (p).process_state.Process.proc_ppid (p).process_state.Process.proc_pgid (p).process_state.Process.proc_pgid)
   | "/proc/cpuinfo" -> Some "processor\t: 0\nBogoMIPS\t: 48.00\nFeatures\t: fp asimd aes pmull sha1 sha2 crc32 atomics\nCPU implementer\t: 0x61\n\n"
   | "/proc/meminfo" -> Some "MemTotal:        3145728 kB\nMemFree:         2097152 kB\nMemAvailable:    2097152 kB\n"
   | "/proc/self/maps" -> Some (proc_maps p)
@@ -518,7 +498,7 @@ let open_path p ~base path flags mode =
       | exception Vfs.Err e when e = enoent && flags land o_creat <> 0 -> (
           match Vfs.parent ~cwd:"/" full with
           | dir, name ->
-              let n = Vfs.new_file ~mode:(mode land 0o7777 land lnot p.umask) "" in
+              let n = Vfs.new_file ~mode:(mode land 0o7777 land lnot (p).process_state.Process.proc_umask) "" in
               Vfs.add dir name n;
               Ok (mkobj ~fl:flags ~path:full (Reg n))
           | exception Vfs.Err e -> Error (-e))
@@ -526,13 +506,13 @@ let open_path p ~base path flags mode =
 
 (* ---------------- memory ---------------- *)
 
-let add_map p a l = p.maps <- (a, l) :: p.maps
+let add_map p a l = (let __kykeon_process_value = ((a, l) :: (p).process_state.Process.proc_maps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value)
 
 let remove_range p a l =
-  p.maps <- Policy.remove_ranges a l p.maps;
+  (let __kykeon_process_value = (Policy.remove_ranges a l (p).process_state.Process.proc_maps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value);
   Mem.release a l
 
-let map_len_at p a = Policy.map_len_at p.maps a
+let map_len_at p a = Policy.map_len_at (p).process_state.Process.proc_maps a
 
 (* ---------------- fixed-address images ----------------
 
@@ -568,27 +548,27 @@ let memory_effects = {
 
 let hvm_frame h = Memory_runtime.perform memory_effects (Memory.frame h (memory_effects.snapshot h) (fun value -> Memory.Memory_done value))
 
-let hvm_page p address = Memory_runtime.perform memory_effects (Memory.page p.hvm p.space address)
+let hvm_page p address = Memory_runtime.perform memory_effects (Memory.page (p).process_state.Process.proc_hvm (p).process_state.Process.proc_space address)
 
 let hvm_release h space address length = Memory_runtime.perform memory_effects (Memory.release h space address length)
 
 let resv_remove h a len = h.resv <- Policy.remove_ranges a len h.resv
 
 let ensure_hvm p =
-  match p.hvm with
+  match (p).process_state.Process.proc_hvm with
   | Some h -> h
   | None ->
-      if p.space = 0 then begin
+      if (p).process_state.Process.proc_space = 0 then begin
         let pgd = Guest.space_new 0 0 0 in
         if pgd = 0 then raise Guest.Fault;
-        p.space <- pgd;
-        p.owned_space <- Some (pgd, 0, 0)
+        (let __kykeon_process_value = (pgd) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_space __kykeon_process_target.process_state __kykeon_process_value);
+        (let __kykeon_process_value = (Some (pgd, 0, 0)) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value))
       end;
       let h = { resv = []; pages = Hashtbl.create 1024; chunks = []; cur = 0; cur_end = 0; spare = [];
-                next_va = Guest.high_base; owner = p.pid; cow = (0, 0); parent_pages = None } in
-      p.hvm <- Some h;
-      let lo, hi, delta = match p.gspace with Some g -> (g.lo, g.hi, g.delta) | None -> (0, 0, 0) in
-      p.gspace <- Some { Guest.lo; hi; delta; page = hvm_page p; cow_lo = 0; cow_hi = 0 };
+                next_va = Guest.high_base; owner = (p).process_state.Process.proc_pid; cow = (0, 0); parent_pages = None } in
+      (let __kykeon_process_value = (Some h) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_hvm __kykeon_process_target.process_state __kykeon_process_value);
+      let lo, hi, delta = match (p).process_state.Process.proc_gspace with Some g -> (g.lo, g.hi, g.delta) | None -> (0, 0, 0) in
+      (let __kykeon_process_value = (Some { Guest.lo; hi; delta; page = hvm_page p; cow_lo = 0; cow_hi = 0 }) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value);
       h
 
 (* A fork child (clone without CLONE_VM): guest memory read-only in its page
@@ -602,15 +582,15 @@ let make_cow_child ~(parent : proc) p =
   let pgd = Guest.space_new_ro 0 0 0 clo chi in
   if pgd = 0 then false
   else begin
-    p.space <- pgd;
-    p.owned_space <- Some (pgd, 0, 0);
+    (let __kykeon_process_value = (pgd) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_space __kykeon_process_target.process_state __kykeon_process_value);
+    (let __kykeon_process_value = (Some (pgd, 0, 0)) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value));
     let resv, parent_pages, next_va =
-      match parent.hvm with Some ph -> (ph.resv, Some ph.pages, ph.next_va) | None -> ([], None, Guest.high_base)
+      match (parent).process_state.Process.proc_hvm with Some ph -> (ph.resv, Some ph.pages, ph.next_va) | None -> ([], None, Guest.high_base)
     in
     let h = { resv; pages = Hashtbl.create 64; chunks = []; cur = 0; cur_end = 0; spare = [];
-              next_va; owner = p.pid; cow = (clo, chi); parent_pages } in
-    p.hvm <- Some h;
-    p.gspace <- Some { Guest.lo = 0; hi = 0; delta = 0; page = hvm_page p; cow_lo = clo; cow_hi = chi };
+              next_va; owner = (p).process_state.Process.proc_pid; cow = (clo, chi); parent_pages } in
+    (let __kykeon_process_value = (Some h) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_hvm __kykeon_process_target.process_state __kykeon_process_value);
+    (let __kykeon_process_value = (Some { Guest.lo = 0; hi = 0; delta = 0; page = hvm_page p; cow_lo = clo; cow_hi = chi }) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value);
     true
   end
 
@@ -626,39 +606,39 @@ let image_effects p = {
   reserve = Mem.reserve_at; holes = Mem.reserve_free_in;
   refs = (fun f refs -> f.refs <- refs); remove = (fun inode -> Hashtbl.remove fixed_images inode);
   register = (fun inode low high segments -> Hashtbl.replace fixed_images inode {span=(low,high);segs=segments;refs=1});
-  add_fixed = (fun inode -> p.fixed <- inode::p.fixed); clear_fixed = (fun () -> p.fixed <- []);
+  add_fixed = (fun inode -> (let __kykeon_process_value = (inode::(p).process_state.Process.proc_fixed) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fixed __kykeon_process_target.process_state __kykeon_process_value)); clear_fixed = (fun () -> (let __kykeon_process_value = ([]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fixed __kykeon_process_target.process_state __kykeon_process_value));
   add_maps = (fun ranges -> List.iter (fun (address,length) -> add_map p address length) ranges);
-  clear_maps = (fun () -> p.maps <- []); space = (fun space -> p.space <- space);
-  window = (fun lo hi delta -> p.gspace <- Some {Guest.lo;hi;delta;page=(fun address -> hvm_page p address);cow_lo=0;cow_hi=0});
-  clear_window = (fun () -> p.gspace <- None);
-  owned = (fun space private_address length -> p.owned_space <- Some (space,private_address,length));
-  clear_owned = (fun () -> p.owned_space <- None); clear_high = (fun () -> p.hvm <- None);
-  log_shared = (fun length private_address low high -> Log.info (fun m -> m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x" p.pid (length lsr 20) private_address low high));
-  log_private = (fun low high length private_address -> Log.info (fun m -> m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x" p.pid low high (length lsr 20) private_address))
+  clear_maps = (fun () -> (let __kykeon_process_value = ([]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value)); space = (fun space -> (let __kykeon_process_value = (space) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_space __kykeon_process_target.process_state __kykeon_process_value));
+  window = (fun lo hi delta -> (let __kykeon_process_value = (Some {Guest.lo;hi;delta;page=(fun address -> hvm_page p address);cow_lo=0;cow_hi=0}) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value));
+  clear_window = (fun () -> (let __kykeon_process_value = (None) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value));
+  owned = (fun space private_address length -> (let __kykeon_process_value = (Some (space,private_address,length)) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value)));
+  clear_owned = (fun () -> (let __kykeon_process_value = (None) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value))); clear_high = (fun () -> (let __kykeon_process_value = (None) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_hvm __kykeon_process_target.process_state __kykeon_process_value));
+  log_shared = (fun length private_address low high -> Log.info (fun m -> m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x" (p).process_state.Process.proc_pid (length lsr 20) private_address low high));
+  log_private = (fun low high length private_address -> Log.info (fun m -> m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x" (p).process_state.Process.proc_pid low high (length lsr 20) private_address))
 }
 
-let release_all p = Image_runtime.perform (image_effects p) (Image.release_all p.maps)
-let leave_fixed p = Image_runtime.perform (image_effects p) (Image.leave p.fixed)
+let release_all p = Image_runtime.perform (image_effects p) (Image.release_all (p).process_state.Process.proc_maps)
+let leave_fixed p = Image_runtime.perform (image_effects p) (Image.leave (p).process_state.Process.proc_fixed)
 let drop_space p =
-  let high = Option.map (fun h -> h.owner,h.chunks) p.hvm in
-  let owned = Option.map (fun (space,private_address,length) -> ((space,private_address),length)) p.owned_space in
-  Image_runtime.perform (image_effects p) (Image.drop_space p.pid high owned)
+  let high = Option.map (fun h -> h.owner,h.chunks) (p).process_state.Process.proc_hvm in
+  let owned = Option.map (fun (space,private_address,length) -> ((space,private_address),length)) (process_owned (p)) in
+  Image_runtime.perform (image_effects p) (Image.drop_space (p).process_state.Process.proc_pid high owned)
 
 let claim_fixed p ~ino segs =
   match Image_runtime.perform (image_effects p) (Image.claim ino (image_segments segs)) with
   | Image.Image_fresh -> `Fresh
   | Image.Image_shared false -> `Shared None
-  | Image.Image_shared true -> `Shared p.gspace
-  | Image.Image_private -> `Private p.gspace
+  | Image.Image_shared true -> `Shared (p).process_state.Process.proc_gspace
+  | Image.Image_private -> `Private (p).process_state.Process.proc_gspace
 
 let mapping_state p = {
-  Mapping.map_ranges = p.maps; file_ranges = p.fmaps;
-  break_lower = p.brk_lo; break_current = p.brk; break_upper = p.brk_hi;
-  has_high = p.hvm <> None
+  Mapping.map_ranges = (p).process_state.Process.proc_maps; file_ranges = (p).process_state.Process.proc_fmaps;
+  break_lower = (p).process_state.Process.proc_brk_lo; break_current = (p).process_state.Process.proc_brk; break_upper = (p).process_state.Process.proc_brk_hi;
+  has_high = (p).process_state.Process.proc_hvm <> None
 }
 
 let mapping_effects p =
-  let high () = match p.hvm with Some h -> h | None -> assert false in
+  let high () = match (p).process_state.Process.proc_hvm with Some h -> h | None -> assert false in
   { Mapping_runtime.is_free = Mem.is_free;
     reserve = Mem.reserve_at; allocate = (fun length -> Mem.alloc length);
     file = (fun fd -> match get_fd p fd with Some {obj={k=Reg n;_};_} -> Some n | _ -> None);
@@ -667,14 +647,14 @@ let mapping_effects p =
       Hashtbl.replace shared_maps n.Vfs.ino ((offset,length,address)::Option.value ~default:[] (Hashtbl.find_opt shared_maps n.Vfs.ino)));
     read_file = Vfs.pread_guest;
     add = add_map p; remove = remove_range p;
-    file_add = (fun address length -> p.fmaps <- (address,length)::p.fmaps);
+    file_add = (fun address length -> (let __kykeon_process_value = ((address,length)::(p).process_state.Process.proc_fmaps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fmaps __kykeon_process_target.process_state __kykeon_process_value));
     ensure_high = (fun () -> let h=ensure_hvm p in h.next_va,h.resv);
-    high_release = (fun address length -> hvm_release (high ()) p.space address length);
+    high_release = (fun address length -> hvm_release (high ()) (p).process_state.Process.proc_space address length);
     high_add = (fun address length -> let h=high () in h.resv <- (address,length)::h.resv);
     high_remove = (fun address length -> resv_remove (high ()) address length);
     high_next = (fun address -> (high ()).next_va <- address);
-    high_log = (fun address stop -> if !trace then Log.info (fun m -> m "[%d] high reservation %#x-%#x" p.pid address stop));
-    set_break = (fun value -> p.brk <- value); set_break_upper = (fun value -> p.brk_hi <- value)
+    high_log = (fun address stop -> if !trace then Log.info (fun m -> m "[%d] high reservation %#x-%#x" (p).process_state.Process.proc_pid address stop));
+    set_break = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value)); set_break_upper = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value))
   }
 
 (* ---------------- process lifecycle ---------------- *)
@@ -702,36 +682,36 @@ let thread_exit th =
       Guest.set_u32 th.clear_tid 0;
       ignore (futex_wake th.clear_tid max_int)
     end;
-    th.proc.threads <- List.filter (fun t -> t != th) th.proc.threads
+    (let __kykeon_process_value = (List.filter (fun t -> t != th) (th.proc).process_state.Process.proc_threads) in let __kykeon_process_target = (th.proc) in __kykeon_process_target.process_state <- Process.with_threads __kykeon_process_target.process_state __kykeon_process_value)
   end
 
 let release_vfork p =
-  match p.vfork_waiter with
-  | Some u -> p.vfork_waiter <- None; Lwt.wakeup_later u ()
+  match (p).process_state.Process.proc_vfork_waiter with
+  | Some u -> (let __kykeon_process_value = (None) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_vfork_waiter __kykeon_process_target.process_state __kykeon_process_value); Lwt.wakeup_later u ()
   | None -> ()
 
 let proc_exit p status =
-  if p.status = None then begin
+  if (p).process_state.Process.proc_status = None then begin
     (* may run on behalf of another process (kill): use p's translation *)
-    Guest.with_space p.gspace (fun () -> List.iter thread_exit p.threads);
-    p.status <- Some status;
-    Hashtbl.iter (fun _ f -> obj_close f.obj) p.fds;
-    Hashtbl.reset p.fds;
+    Guest.with_space (p).process_state.Process.proc_gspace (fun () -> List.iter thread_exit (p).process_state.Process.proc_threads);
+    (let __kykeon_process_value = (Some status) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_status __kykeon_process_target.process_state __kykeon_process_value);
+    Hashtbl.iter (fun _ f -> obj_close f.obj) (p).process_state.Process.proc_fds;
+    Hashtbl.reset (p).process_state.Process.proc_fds;
     release_all p;
     leave_fixed p;
     drop_space p;
     release_vfork p;
     (* reparent children to init *)
-    Hashtbl.iter (fun _ c -> if c.ppid = p.pid then c.ppid <- !init_pid) procs;
-    if p.pid = !init_pid then Lwt.wakeup_later init_exit_u status;
+    Hashtbl.iter (fun _ c -> if (c).process_state.Process.proc_ppid = (p).process_state.Process.proc_pid then (let __kykeon_process_value = (!init_pid) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_ppid __kykeon_process_target.process_state __kykeon_process_value)) procs;
+    if (p).process_state.Process.proc_pid = !init_pid then Lwt.wakeup_later init_exit_u status;
     (* SIGCHLD to a parent that handles it (Bun and tokio reap children from
        their handlers); a thread that does not block it, woken if blocked *)
-    (match Hashtbl.find_opt procs p.ppid with
-    | Some q when q.status = None -> (
-        let handler = match Hashtbl.find_opt q.sigact 17 with Some s when String.length s >= 8 -> String.get_int64_le s 0 | _ -> 0L in
+    (match Hashtbl.find_opt procs (p).process_state.Process.proc_ppid with
+    | Some q when (q).process_state.Process.proc_status = None -> (
+        let handler = match Hashtbl.find_opt (q).process_state.Process.proc_sigact 17 with Some s when String.length s >= 8 -> String.get_int64_le s 0 | _ -> 0L in
         if Int64.compare handler 1L > 0 then
           let open_ t = t.sigmask land (1 lsl 16) = 0 in
-          match (match List.find_opt open_ q.threads with Some t -> Some t | None -> List.nth_opt q.threads 0) with
+          match (match List.find_opt open_ (q).process_state.Process.proc_threads with Some t -> Some t | None -> List.nth_opt (q).process_state.Process.proc_threads 0) with
           | Some t ->
               if not (List.mem 17 t.pending) then t.pending <- t.pending @ [ 17 ];
               (match t.interrupt with Some f when open_ t -> f () | _ -> ())
@@ -741,57 +721,29 @@ let proc_exit p status =
   end
 
 let new_proc ?(parent : proc option) () =
-  incr next_pid;
+  next_pid := Process.next_identifier !next_pid;
   let pid = !next_pid in
-  let p =
-    {
-      pid;
-      ppid = (match parent with Some q -> q.pid | None -> 0);
-      fds = Hashtbl.create 8;
-      cwd = (match parent with Some q -> q.cwd | None -> "/");
-      exe = "";
-      cmdline = [];
-      env = [];
-      brk_lo = 0;
-      brk = 0;
-      brk_hi = 0;
-      sigreturn_pc = (match parent with Some q -> q.sigreturn_pc | None -> 0);
-      threads = [];
-      status = None;
-      reaped = false;
-      vfork_waiter = None;
-      maps = [];
-      fmaps = [];
-      umask = 0o022;
-      pgid = (match parent with Some q -> q.pgid | None -> pid);
-      sigact = Hashtbl.create 8;
-      fixed = [];
-      (* a vfork/fork child runs in its parent's memory until it execs *)
-      space = (match parent with Some q -> q.space | None -> 0);
-      gspace = (match parent with Some q -> q.gspace | None -> None);
-      owned_space = None;
-      hvm = (match parent with Some q -> q.hvm | None -> None);
-    }
-  in
+  let p = { process_state = Process.initial pid (Option.map (fun p -> p.process_state) parent)
+    (Hashtbl.create 8) (Hashtbl.create 8) } in
   Hashtbl.replace procs pid p;
   p
 
 let new_thread ?tid p ctx =
-  let tid = match tid with Some t -> t | None -> incr next_pid; !next_pid in
+  let tid = match tid with Some t -> t | None -> next_pid := Process.next_identifier !next_pid; !next_pid in
   let th = { tid; proc = p; ctx; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = []; interrupt = None } in
-  p.threads <- th :: p.threads;
+  (let __kykeon_process_value = (th :: (p).process_state.Process.proc_threads) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_threads __kykeon_process_target.process_state __kykeon_process_value);
   th
 
 (* ---------------- exec ---------------- *)
 
 let close_cloexec p =
-  Hashtbl.filter_map_inplace (fun _ f -> if f.cloexec then (obj_close f.obj; None) else Some f) p.fds
+  Hashtbl.filter_map_inplace (fun _ f -> if f.cloexec then (obj_close f.obj; None) else Some f) (p).process_state.Process.proc_fds
 
 let builtin_of_node (n : Vfs.node) = match n.kind with Builtin b -> Some b | _ -> None
 
 (* Resolve an executable path (PATH lookup when no slash). *)
 let find_exec p env path =
-  if String.contains path '/' then Vfs.lookup ~cwd:p.cwd path |> Option.map (fun n -> (n, Vfs.normalize ~cwd:p.cwd path))
+  if String.contains path '/' then Vfs.lookup ~cwd:(p).process_state.Process.proc_cwd path |> Option.map (fun n -> (n, Vfs.normalize ~cwd:(p).process_state.Process.proc_cwd path))
   else
     let pathvar =
       match List.find_opt (fun e -> String.length e > 5 && String.sub e 0 5 = "PATH=") env with
@@ -817,7 +769,7 @@ let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
   match argv with
   | [] -> Lwt.return_none
   | prog :: _ -> (
-      let lookup = { p with cwd } in
+      let lookup = { process_state = Process.with_cwd p.process_state cwd } in
       match find_exec lookup envl prog with
       | Some ({ kind = File _; mode; _ } as node, full) when mode land 0o111 <> 0 ->
           Lwt.catch (fun () -> Elf.head node 4) (fun _ -> Lwt.return "") >>= fun head ->
@@ -827,8 +779,8 @@ let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
             let c = new_proc ~parent:p () in
             (* its own address space from the start, like init: the shell's
                process may still share its parent's (a vfork child) *)
-            c.space <- 0; c.gspace <- None; c.hvm <- None; c.owned_space <- None;
-            c.cwd <- Vfs.normalize ~cwd:"/" cwd;
+            (let __kykeon_process_value = (0) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_space __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = (None) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = (None) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_hvm __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = (None) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value));
+            (let __kykeon_process_value = (Vfs.normalize ~cwd:"/" cwd) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value);
             (match input with
             | Some s ->
                 let pp = { pbuf = Buffer.create (String.length s); readers = 1; writers = 0; pgen = 0 } in
@@ -842,17 +794,17 @@ let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
             let po = pipe () and pe = pipe () in
             ignore (install_fd c (mkobj ~fl:o_wronly (PipeW po)));
             ignore (install_fd c (mkobj ~fl:o_wronly (PipeW pe)));
-            let th = new_thread ~tid:c.pid c (Guest.ctx_new ()) in
-            if !trace then Log.info (fun m -> m "[%d] shell runs %s as [%d]" p.pid (String.concat " " argv) c.pid);
+            let th = new_thread ~tid:(c).process_state.Process.proc_pid c (Guest.ctx_new ()) in
+            if !trace then Log.info (fun m -> m "[%d] shell runs %s as [%d]" (p).process_state.Process.proc_pid (String.concat " " argv) (c).process_state.Process.proc_pid);
             let* r = !do_execve_ref th full argv envl in
             if r < 0 then begin
               proc_exit c ((126 land 0xff) lsl 8);
-              c.reaped <- true;
-              Hashtbl.remove procs c.pid;
+              (let __kykeon_process_value = (true) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_reaped __kykeon_process_target.process_state __kykeon_process_value);
+              Hashtbl.remove procs (c).process_state.Process.proc_pid;
               err (Printf.sprintf "sh: %s: cannot execute (errno %d)\n" prog (-r)) >|= fun () -> Some 126
             end
             else begin
-              if c.threads <> [] then !spawn_thread_ref th;
+              if (c).process_state.Process.proc_threads <> [] then !spawn_thread_ref th;
               let rec drain pp sink =
                 if Buffer.length pp.pbuf > 0 then begin
                   let s = Buffer.contents pp.pbuf in
@@ -863,13 +815,13 @@ let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
                 else if pp.writers <= 0 then Lwt.return_unit
                 else Lwt_condition.wait changed >>= fun () -> drain pp sink
               in
-              let rec exited () = match c.status with Some st -> Lwt.return st | None -> Lwt_condition.wait changed >>= exited in
+              let rec exited () = match (c).process_state.Process.proc_status with Some st -> Lwt.return st | None -> Lwt_condition.wait changed >>= exited in
               let finish () =
                 (* the shell gave up on it (timeout, an interrupted turn) *)
-                if c.status = None then proc_exit c 9;
+                if (c).process_state.Process.proc_status = None then proc_exit c 9;
                 po.readers <- 0; pe.readers <- 0;
-                c.reaped <- true;
-                Hashtbl.remove procs c.pid;
+                (let __kykeon_process_value = (true) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_reaped __kykeon_process_target.process_state __kykeon_process_value);
+                Hashtbl.remove procs (c).process_state.Process.proc_pid;
                 notify ();
                 Lwt.return_unit
               in
@@ -886,13 +838,13 @@ let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
    boot), with no input: its exit status, stdout and stderr. *)
 let run_program ~cwd ~env argv =
   let p = new_proc () in
-  p.cwd <- cwd;
+  (let __kykeon_process_value = (cwd) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value);
   let o = Buffer.create 256 and e = Buffer.create 256 in
   let add b s = Buffer.add_string b s; Lwt.return_unit in
   let envl = List.filter_map (fun x -> match String.index_opt x '=' with Some i -> Some (String.sub x 0 i, String.sub x (i + 1) (String.length x - i - 1)) | None -> None) env in
   Lwt.finalize
     (fun () -> spawn_program p ~cwd ~env:(List.rev envl) argv ~stdin:(Some (fun () -> Lwt.return "")) ~out:(add o) ~err:(add e))
-    (fun () -> p.status <- Some 0; p.reaped <- true; Hashtbl.remove procs p.pid; Lwt.return_unit)
+    (fun () -> (let __kykeon_process_value = (Some 0) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_status __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = (true) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_reaped __kykeon_process_target.process_state __kykeon_process_value); Hashtbl.remove procs (p).process_state.Process.proc_pid; Lwt.return_unit)
   >|= fun rc -> (Option.value rc ~default:127, Buffer.contents o, Buffer.contents e)
 
 (* Run a dummy-shell builtin as the body of process [p]. *)
@@ -942,10 +894,10 @@ let run_builtin p name argv env =
         go s
   in
   let envl = List.filter_map (fun e -> match String.index_opt e '=' with Some i -> Some (String.sub e 0 i, String.sub e (i + 1) (String.length e - i - 1)) | None -> None) env in
-  let io = Shell.make_io ~spawn:(spawn_program p) ~read:io_read ~write:io_write ~cwd:p.cwd ~env:envl ~action:!action_hook () in
+  let io = Shell.make_io ~spawn:(spawn_program p) ~read:io_read ~write:io_write ~cwd:(p).process_state.Process.proc_cwd ~env:envl ~action:!action_hook () in
   Lwt.async (fun () ->
       Lwt.catch (fun () -> Shell.run io (name :: List.tl argv)) (fun _ -> Lwt.return 2) >|= fun rc ->
-      if !trace then Log.info (fun m -> m "[%d] builtin %s exited %d" p.pid name rc);
+      if !trace then Log.info (fun m -> m "[%d] builtin %s exited %d" (p).process_state.Process.proc_pid name rc);
       proc_exit p ((rc land 0xff) lsl 8))
 
 let rec do_execve th path argv env : int Lwt.t =
@@ -956,11 +908,11 @@ let rec do_execve th path argv env : int Lwt.t =
       match builtin_of_node node with
       | Some name ->
           (* the process becomes an OCaml builtin; its guest threads end *)
-          List.iter (fun t -> t.alive <- false) p.threads;
-          p.threads <- [];
+          List.iter (fun t -> t.alive <- false) (p).process_state.Process.proc_threads;
+          (let __kykeon_process_value = ([]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_threads __kykeon_process_target.process_state __kykeon_process_value);
           close_cloexec p;
-          p.exe <- full;
-          p.cmdline <- argv;
+          (let __kykeon_process_value = (full) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_exe __kykeon_process_target.process_state __kykeon_process_value);
+          (let __kykeon_process_value = (argv) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cmdline __kykeon_process_target.process_state __kykeon_process_value);
           release_vfork p;
           run_builtin p name argv env;
           Lwt.return 0
@@ -979,8 +931,8 @@ let rec do_execve th path argv env : int Lwt.t =
               else begin
                 (* a vfork child shares its parent's maps until exec; the
                    new image's maps are its own *)
-                let old_maps = p.maps in
-                p.maps <- [];
+                let old_maps = (p).process_state.Process.proc_maps in
+                (let __kykeon_process_value = ([]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value);
                 leave_fixed p;
                 drop_space p;
                 (* from here on the process lives in its new image *)
@@ -988,7 +940,7 @@ let rec do_execve th path argv env : int Lwt.t =
                 let* img = Elf.load ~claim:(claim_fixed p) ~resolve:(fun s -> Vfs.lookup ~cwd:"/" s) node in
                 List.iter (fun (a, l) -> add_map p a l) img.maps;
                 (* file-backed: MADV_DONTNEED must not zero these *)
-                p.fmaps <- img.maps @ List.map (fun (a, l, _) -> (a, l)) img.fixed;
+                (let __kykeon_process_value = (img.maps @ List.map (fun (a, l, _) -> (a, l)) img.fixed) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fmaps __kykeon_process_target.process_state __kykeon_process_value);
                 let sp, (sb, sl) = Elf.setup_stack img ~argv ~envp:env ~execfn:full in
                 add_map p sb sl;
                 (* Linux/arm64 provides a signal return trampoline when libc
@@ -998,18 +950,18 @@ let rec do_execve th path argv env : int Lwt.t =
                 add_map p sr 4096;
                 Guest.poke sr "\x68\x11\x80\xd2\x01\x00\x00\xd4"; (* mov x8,#139; svc #0 *)
                 Guest.sync_icache ();
-                p.sigreturn_pc <- sr;
+                (let __kykeon_process_value = (sr) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_sigreturn_pc __kykeon_process_target.process_state __kykeon_process_value);
                 ignore old_maps;
                 (* the calling thread becomes the only thread *)
-                List.iter (fun t -> if t != th then t.alive <- false) p.threads;
-                p.threads <- [ th ];
+                List.iter (fun t -> if t != th then t.alive <- false) (p).process_state.Process.proc_threads;
+                (let __kykeon_process_value = ([ th ]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_threads __kykeon_process_target.process_state __kykeon_process_value);
                 close_cloexec p;
-                p.exe <- full;
-                p.cmdline <- argv;
-                p.env <- env;
-                p.brk_lo <- Mem.round_up img.brk;
-                p.brk <- p.brk_lo;
-                p.brk_hi <- p.brk_lo;
+                (let __kykeon_process_value = (full) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_exe __kykeon_process_target.process_state __kykeon_process_value);
+                (let __kykeon_process_value = (argv) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cmdline __kykeon_process_target.process_state __kykeon_process_value);
+                (let __kykeon_process_value = (env) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_env __kykeon_process_target.process_state __kykeon_process_value);
+                (let __kykeon_process_value = (Mem.round_up img.brk) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_lo __kykeon_process_target.process_state __kykeon_process_value);
+                (let __kykeon_process_value = ((p).process_state.Process.proc_brk_lo) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value);
+                (let __kykeon_process_value = ((p).process_state.Process.proc_brk_lo) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value);
                 for i = 0 to 30 do set_reg th i 0 done;
                 set_reg th Guest.r_sp sp;
                 set_reg th Guest.r_pc img.entry;
@@ -1049,24 +1001,24 @@ let do_clone th flags newsp ptid tls ctid =
        (posix_spawn) that is exactly right.  A plain fork is treated like
        vfork; see docs/DESIGN.md. *)
     let p = new_proc ~parent () in
-    p.exe <- parent.exe;
-    p.cmdline <- parent.cmdline;
-    p.env <- parent.env;
-    p.umask <- parent.umask;
-    p.brk_lo <- parent.brk_lo; p.brk <- parent.brk; p.brk_hi <- parent.brk_hi;
-    Hashtbl.iter (fun n f -> obj_open f.obj; Hashtbl.replace p.fds n { obj = f.obj; cloexec = f.cloexec }) parent.fds;
-    let t = new_thread ~tid:p.pid p ctx in
+    (let __kykeon_process_value = ((parent).process_state.Process.proc_exe) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_exe __kykeon_process_target.process_state __kykeon_process_value);
+    (let __kykeon_process_value = ((parent).process_state.Process.proc_cmdline) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cmdline __kykeon_process_target.process_state __kykeon_process_value);
+    (let __kykeon_process_value = ((parent).process_state.Process.proc_env) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_env __kykeon_process_target.process_state __kykeon_process_value);
+    (let __kykeon_process_value = ((parent).process_state.Process.proc_umask) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_umask __kykeon_process_target.process_state __kykeon_process_value);
+    (let __kykeon_process_value = ((parent).process_state.Process.proc_brk_lo) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_lo __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = ((parent).process_state.Process.proc_brk) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = ((parent).process_state.Process.proc_brk_hi) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value);
+    Hashtbl.iter (fun n f -> obj_open f.obj; Hashtbl.replace (p).process_state.Process.proc_fds n { obj = f.obj; cloexec = f.cloexec }) (parent).process_state.Process.proc_fds;
+    let t = new_thread ~tid:(p).process_state.Process.proc_pid p ctx in
     t.sigmask <- th.sigmask;
     if flags land clone_vm = 0 || flags land clone_vfork <> 0 then t.altstack <- th.altstack;
-    if flags land clone_parent_settid <> 0 then Guest.set_u32 ptid p.pid;
-    if flags land clone_child_settid <> 0 then Guest.set_u32 ctid p.pid;
+    if flags land clone_parent_settid <> 0 then Guest.set_u32 ptid (p).process_state.Process.proc_pid;
+    if flags land clone_child_settid <> 0 then Guest.set_u32 ctid (p).process_state.Process.proc_pid;
     if flags land clone_child_cleartid <> 0 then t.clear_tid <- ctid;
     (* Without CLONE_VM the child would need its own copy of memory; we run it
        vfork-style and save/restore the parent's stack page range so that the
        child's writes to the shared stack do not corrupt the parent. *)
     let cow_ok =
-      match (parent.hvm, parent.gspace) with
-      | None, _ -> parent.space = 0
+      match ((parent).process_state.Process.proc_hvm, (parent).process_state.Process.proc_gspace) with
+      | None, _ -> (parent).process_state.Process.proc_space = 0
       | Some ph, Some g -> g.Guest.lo = g.Guest.hi && ph.cow = (0, 0) && ph.parent_pages = None (* no private remap *)
       | Some _, None -> false
     in
@@ -1074,7 +1026,7 @@ let do_clone th flags newsp ptid tls ctid =
     let saved =
       if flags land clone_vm = 0 && not cow then begin
         let sp = Guest.get th.ctx Guest.r_sp in
-        let stack = List.find_opt (fun (s, n) -> sp >= s && sp < s + n) parent.maps in
+        let stack = List.find_opt (fun (s, n) -> sp >= s && sp < s + n) (parent).process_state.Process.proc_maps in
         match stack with
         | Some (s, n) -> let lo = max s (sp - 4096) in Some (lo, Guest.peek lo (s + n - lo))
         | None -> None
@@ -1082,13 +1034,13 @@ let do_clone th flags newsp ptid tls ctid =
       else None
     in
     let waiter, u = Lwt.wait () in
-    p.vfork_waiter <- Some u;
+    (let __kykeon_process_value = (Some u) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_vfork_waiter __kykeon_process_target.process_state __kykeon_process_value);
     !spawn_thread_ref t;
     if flags land (clone_vfork lor clone_vm) <> 0 || saved <> None then
       waiter >|= fun () ->
       (match saved with Some (lo, data) -> Guest.poke lo data | None -> ());
-      p.pid
-    else Lwt.return p.pid
+      (p).process_state.Process.proc_pid
+    else Lwt.return (p).process_state.Process.proc_pid
   end
 
 (* ---------------- epoll / poll ---------------- *)
@@ -1127,13 +1079,13 @@ let epoll_collect p h evaddr maxev =
 let signal_state th =
   let sp, flags, size = th.altstack in
   { Signal.context_address = th.ctx; current_mask = th.sigmask; alternate_sp = sp;
-    alternate_flags = flags; alternate_size = size; return_pc = th.proc.sigreturn_pc }
+    alternate_flags = flags; alternate_size = size; return_pc = (th.proc).process_state.Process.proc_sigreturn_pc }
 
 let signal_effects th =
   { Signal_memory.context = th.ctx;
-    lookup = (fun number -> Hashtbl.find_opt th.proc.sigact number);
+    lookup = (fun number -> Hashtbl.find_opt (th.proc).process_state.Process.proc_sigact number);
     set_mask = (fun value -> th.sigmask <- value);
-    reset = (fun number -> Hashtbl.remove th.proc.sigact number);
+    reset = (fun number -> Hashtbl.remove (th.proc).process_state.Process.proc_sigact number);
     set_pending = (fun numbers -> th.pending <- numbers);
     exit = (fun status -> proc_exit th.proc status) }
 
@@ -1163,7 +1115,7 @@ let syscall th nr : int Lwt.t =
   let a i = reg th i in
   let path_arg i =
     let s = Guest.cstring (a i) in
-    if !trace then Log.info (fun m -> m "[%d/%d] sys %d path %S" p.pid th.tid nr s);
+    if !trace then Log.info (fun m -> m "[%d/%d] sys %d path %S" (p).process_state.Process.proc_pid th.tid nr s);
     (* /proc/self/fd/N/REST (or /proc/PID/fd/N/REST) goes through the
        directory fd N names, as on Linux; Claude Code makes its temp dirs
        relative to an O_PATH fd this way.  A bare /proc/self/fd/N stays
@@ -1198,7 +1150,7 @@ let syscall th nr : int Lwt.t =
       | None -> ret (-ebadf)
       | Some f ->
           let data = Guest.peek (a 1) (a 2) in
-          if !trace && a 0 = 2 then Log.info (fun m -> m "[%d] stderr: %S" p.pid (String.sub data 0 (min 400 (String.length data))));
+          if !trace && a 0 = 2 then Log.info (fun m -> m "[%d] stderr: %S" (p).process_state.Process.proc_pid (String.sub data 0 (min 400 (String.length data))));
           obj_write th f.obj data)
   | Dispatch.Sys_vector_io write_mode -> (
       match get_fd p (a 0) with
@@ -1285,7 +1237,7 @@ let syscall th nr : int Lwt.t =
       let path = path_arg 1 in
       let reply s = let s = String.sub s 0 (min (String.length s) (a 3)) in Guest.poke (a 2) s; ret (String.length s) in
       match path with
-      | "/proc/self/exe" | "/proc/thread-self/exe" -> reply p.exe
+      | "/proc/self/exe" | "/proc/thread-self/exe" -> reply (p).process_state.Process.proc_exe
       | _ when String.length path > 14 && String.sub path 0 14 = "/proc/self/fd/" -> (
           match int_of_string_opt (String.sub path 14 (String.length path - 14)) with
           | Some fd -> (match get_fd p fd with Some { obj = { opath; k; _ }; _ } -> reply (if opath <> "" then opath else match k with Tty _ -> "/dev/pts/0" | PipeR _ | PipeW _ -> "pipe:[1]" | _ -> "anon_inode:[x]") | None -> ret (-ebadf))
@@ -1299,15 +1251,15 @@ let syscall th nr : int Lwt.t =
               | _ -> ret (-einval)
               | exception Vfs.Err e -> ret (-e))))
   | Dispatch.Sys_getcwd ->
-      let s = p.cwd ^ "\000" in
+      let s = (p).process_state.Process.proc_cwd ^ "\000" in
       if String.length s > a 1 then ret (-erange) else (Guest.poke (a 0) s; ret (String.length s))
   | Dispatch.Sys_chdir -> (
-      match Vfs.resolve ~cwd:p.cwd (path_arg 0) with
-      | { kind = Dir _; _ }, canon -> p.cwd <- canon; ret 0
+      match Vfs.resolve ~cwd:(p).process_state.Process.proc_cwd (path_arg 0) with
+      | { kind = Dir _; _ }, canon -> (let __kykeon_process_value = (canon) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value); ret 0
       | _ -> ret (-enotdir)
       | exception Vfs.Err e -> ret (-e))
   | Dispatch.Sys_fchdir -> (
-      match get_fd p (a 0) with Some { obj = { k = Dirh _; opath; _ }; _ } -> p.cwd <- opath; ret 0 | _ -> ret (-enotdir))
+      match get_fd p (a 0) with Some { obj = { k = Dirh _; opath; _ }; _ } -> (let __kykeon_process_value = (opath) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value); ret 0 | _ -> ret (-enotdir))
   | Dispatch.Sys_mkdir_at -> (
       let path = path_arg 1 in
       match dir_of p (a 0) path with
@@ -1379,7 +1331,7 @@ let syscall th nr : int Lwt.t =
         | Some f ->
             ignore (close_fd p n);
             obj_open f.obj;
-            Hashtbl.replace p.fds n { obj = f.obj; cloexec = a 2 land o_cloexec <> 0 };
+            Hashtbl.replace (p).process_state.Process.proc_fds n { obj = f.obj; cloexec = a 2 land o_cloexec <> 0 };
             ret n)
   | Dispatch.Sys_fcntl -> (
       match get_fd p (a 0) with
@@ -1550,33 +1502,33 @@ let syscall th nr : int Lwt.t =
       Mapping_runtime.perform (mapping_effects p) (Mapping.dontneed (mapping_state p) (a 0) (a 1))
   | Dispatch.Sys_close_range ->
       let lo = u32 (a 0) and hi = u32 (a 1) and cloexec = a 2 land 4 <> 0 in
-      let fds = Hashtbl.fold (fun n _ acc -> if n >= lo && n <= hi then n :: acc else acc) p.fds [] in
-      List.iter (fun n -> if cloexec then (Hashtbl.find p.fds n).cloexec <- true else ignore (close_fd p n)) fds;
+      let fds = Hashtbl.fold (fun n _ acc -> if n >= lo && n <= hi then n :: acc else acc) (p).process_state.Process.proc_fds [] in
+      List.iter (fun n -> if cloexec then (Hashtbl.find (p).process_state.Process.proc_fds n).cloexec <- true else ignore (close_fd p n)) fds;
       ret 0
   | Dispatch.Sys_flock -> ret (if get_fd p (a 0) = None then -ebadf else 0)
   | Dispatch.Sys_sync_cache -> Guest.sync_icache (); ret 0
   | Dispatch.Sys_clone -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)
   | Dispatch.Sys_execve ->
       let path = path_arg 0 and argv = Guest.cstring_array (a 1) and env = Guest.cstring_array (a 2) in
-      if !trace then Log.info (fun m -> m "[%d] execve %s %s" p.pid path (String.concat " " argv));
+      if !trace then Log.info (fun m -> m "[%d] execve %s %s" (p).process_state.Process.proc_pid path (String.concat " " argv));
       do_execve th path argv env >|= fun r -> if r = 0 then min_int else r
   | Dispatch.Sys_exit ->
       thread_exit th;
-      if th.proc.threads = [] then proc_exit th.proc ((a 0 land 0xff) lsl 8);
+      if (th.proc).process_state.Process.proc_threads = [] then proc_exit th.proc ((a 0 land 0xff) lsl 8);
       ret min_int
   | Dispatch.Sys_exit_group -> proc_exit p ((a 0 land 0xff) lsl 8); ret min_int
   | Dispatch.Sys_wait4 -> (
       let want = s32 (a 0) and status = a 1 and opts = a 2 in
-      let mine c = c.ppid = p.pid && not c.reaped && (want = -1 || want = c.pid || (want = 0 && c.pgid = p.pgid) || (want < -1 && c.pgid = -want)) in
+      let mine c = (c).process_state.Process.proc_ppid = (p).process_state.Process.proc_pid && not (c).process_state.Process.proc_reaped && (want = -1 || want = (c).process_state.Process.proc_pid || (want = 0 && (c).process_state.Process.proc_pgid = (p).process_state.Process.proc_pgid) || (want < -1 && (c).process_state.Process.proc_pgid = -want)) in
       let children () = Hashtbl.fold (fun _ c acc -> if mine c then c :: acc else acc) procs [] in
       if children () = [] then ret (-echild)
       else
-        let find () = List.find_opt (fun c -> c.status <> None) (children ()) in
+        let find () = List.find_opt (fun c -> (c).process_state.Process.proc_status <> None) (children ()) in
         let reap c =
-          c.reaped <- true;
-          Hashtbl.remove procs c.pid;
-          if status <> 0 then Guest.set_u32 status (Option.get c.status);
-          c.pid
+          (let __kykeon_process_value = (true) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_reaped __kykeon_process_target.process_state __kykeon_process_value);
+          Hashtbl.remove procs (c).process_state.Process.proc_pid;
+          if status <> 0 then Guest.set_u32 status (Option.get (c).process_state.Process.proc_status);
+          (c).process_state.Process.proc_pid
         in
         match find () with
         | Some c -> ret (reap c)
@@ -1584,19 +1536,26 @@ let syscall th nr : int Lwt.t =
         | None -> (
             wait_until th find >>= function `Ok c -> ret (reap c) | _ -> ret (-eintr)))
   | Dispatch.Sys_set_tid_address -> th.clear_tid <- a 0; ret th.tid
-  | Dispatch.Sys_getpid -> ret p.pid
-  | Dispatch.Sys_getppid -> ret p.ppid
+  | Dispatch.Sys_getpid -> ret (p).process_state.Process.proc_pid
+  | Dispatch.Sys_getppid -> ret (p).process_state.Process.proc_ppid
   | Dispatch.Sys_gettid -> ret th.tid
   | Dispatch.Sys_getresid -> List.iter (fun i -> if a i <> 0 then Guest.set_u32 (a i) 1000) [ 0; 1; 2 ]; ret 0
   | Dispatch.Sys_getgroups -> if a 0 > 0 then Guest.set_u32 (a 1) 1000; ret 1
-  | Dispatch.Sys_setpgid -> (let pid = if a 0 = 0 then p.pid else a 0 in match Hashtbl.find_opt procs pid with Some q -> q.pgid <- (if a 1 = 0 then pid else a 1); ret 0 | None -> ret (-esrch))
-  | Dispatch.Sys_getpgid -> (match Hashtbl.find_opt procs (if a 0 = 0 then p.pid else a 0) with Some q -> ret q.pgid | None -> ret (-esrch))
-  | Dispatch.Sys_setsid -> p.pgid <- p.pid; ret p.pid
-  | Dispatch.Sys_umask -> let o = p.umask in p.umask <- a 0 land 0o777; ret o
+  | Dispatch.Sys_setpgid ->
+      let pid = Process.select_pid p.process_state.Process.proc_pid (a 0) in
+      (match Hashtbl.find_opt procs pid with
+      | Some q -> q.process_state <- Process.with_pgid q.process_state (Process.select_group pid (a 1)); ret 0
+      | None -> ret (-esrch))
+  | Dispatch.Sys_getpgid ->
+      (match Hashtbl.find_opt procs (Process.select_pid p.process_state.Process.proc_pid (a 0)) with
+      | Some q -> ret q.process_state.Process.proc_pgid | None -> ret (-esrch))
+  | Dispatch.Sys_setsid -> p.process_state <- Process.create_session p.process_state; ret p.process_state.Process.proc_pid
+  | Dispatch.Sys_umask ->
+      let state, previous = Process.set_umask p.process_state (a 0) in p.process_state <- state; ret previous
   | Dispatch.Sys_prctl -> (match a 0 with 15 | 16 | 38 | 4 | 3 | 36 | 1 | 59 | 0x53564d41 -> ret 0 | _ -> ret (-einval))
   | Dispatch.Sys_signal (is_tgkill, is_kill) -> (
       let pid, signo = if is_tgkill then (a 1, a 2) else (s32 (a 0), a 1) in
-      if signo = 0 then ret (if Hashtbl.mem procs pid || List.exists (fun t -> t.tid = pid) p.threads then 0 else -esrch)
+      if signo = 0 then ret (if Hashtbl.mem procs pid || List.exists (fun t -> t.tid = pid) (p).process_state.Process.proc_threads then 0 else -esrch)
       else
         match Hashtbl.find_opt procs pid with
         | Some q when q != p && List.mem signo [ 1; 2; 9; 15; 3; 6 ] ->
@@ -1605,8 +1564,8 @@ let syscall th nr : int Lwt.t =
         | Some _ | None -> (
             (* queue for a thread of ours: the named one (tgkill/tkill) or any *)
             let target =
-              if is_kill then (if pid = p.pid || pid = 0 then List.nth_opt (List.rev p.threads) 0 else None)
-              else List.find_opt (fun t -> t.tid = pid) p.threads
+              if is_kill then (if pid = (p).process_state.Process.proc_pid || pid = 0 then List.nth_opt (List.rev (p).process_state.Process.proc_threads) 0 else None)
+              else List.find_opt (fun t -> t.tid = pid) (p).process_state.Process.proc_threads
             in
             match target with
             | Some t ->
@@ -1617,8 +1576,8 @@ let syscall th nr : int Lwt.t =
             | None -> ret (-esrch)))
   | Dispatch.Sys_sigaction ->
       let signo = a 0 in
-      if a 2 <> 0 then (match Hashtbl.find_opt p.sigact signo with Some s -> Guest.poke (a 2) s | None -> Guest.memset (a 2) 0 32);
-      if a 1 <> 0 then Hashtbl.replace p.sigact signo (Guest.peek (a 1) 32);
+      if a 2 <> 0 then (match Hashtbl.find_opt (p).process_state.Process.proc_sigact signo with Some s -> Guest.poke (a 2) s | None -> Guest.memset (a 2) 0 32);
+      if a 1 <> 0 then Hashtbl.replace (p).process_state.Process.proc_sigact signo (Guest.peek (a 1) 32);
       ret 0
   | Dispatch.Sys_invalid_sigprocmask ->
       (* an invalid how: Linux reads the set first, so EFAULT for an
@@ -1732,8 +1691,8 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_socketpair ->
       let x = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } and y = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
       let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
-      let s0 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = x; tx = y; creator_pid = p.pid })) in
-      let s1 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = y; tx = x; creator_pid = p.pid })) in
+      let s0 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = x; tx = y; creator_pid = (p).process_state.Process.proc_pid })) in
+      let s1 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = y; tx = x; creator_pid = (p).process_state.Process.proc_pid })) in
       Guest.set_u32 (a 3) s0; Guest.set_u32 (a 3 + 4) s1;
       ret 0
   | Dispatch.Sys_socket -> (
@@ -1754,12 +1713,12 @@ let syscall th nr : int Lwt.t =
             match !Net.stack with
             | None -> ret (-101 (* ENETUNREACH *))
             | Some _ when not (!Net.allowed ip port) ->
-                Log.info (fun m -> m "[%d] connect to %s:%d denied by egress policy" p.pid ip port);
+                Log.info (fun m -> m "[%d] connect to %s:%d denied by egress policy" (p).process_state.Process.proc_pid ip port);
                 ret (-eacces)
             | Some net ->
                 k.connecting <- true;
                 k.peer <- Some (ip, port);
-                if !trace then Log.info (fun m -> m "[%d] connect %s:%d" p.pid ip port);
+                if !trace then Log.info (fun m -> m "[%d] connect %s:%d" (p).process_state.Process.proc_pid ip port);
                 let conn =
                   net.connect ip port >|= function
                   | Ok f ->
@@ -1777,7 +1736,7 @@ let syscall th nr : int Lwt.t =
                           rd ());
                       0
                   | Error e ->
-                      Log.info (fun m -> m "[%d] connect %s:%d failed: %s" p.pid ip port e);
+                      Log.info (fun m -> m "[%d] connect %s:%d failed: %s" (p).process_state.Process.proc_pid ip port e);
                       k.connecting <- false;
                       k.serr <- econnrefused;
                       notify ();
@@ -1869,7 +1828,7 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_unknown ->
       if not (Hashtbl.mem nsys nr) then begin
         Hashtbl.replace nsys nr ();
-        Log.warn (fun m -> m "[%d] unimplemented syscall %d" p.pid nr)
+        Log.warn (fun m -> m "[%d] unimplemented syscall %d" (p).process_state.Process.proc_pid nr)
       end;
       ret (-enosys)
 
@@ -1878,18 +1837,18 @@ let syscall th nr : int Lwt.t =
 let dump th =
   let r i = Guest.get th.ctx i in
   Log.err (fun m ->
-      m "[%d/%d] fault: esr=%#x far=%#x pc=%#x sp=%#x lr=%#x x0=%#x x1=%#x x2=%#x" th.proc.pid th.tid
+      m "[%d/%d] fault: esr=%#x far=%#x pc=%#x sp=%#x lr=%#x x0=%#x x1=%#x x2=%#x" (th.proc).process_state.Process.proc_pid th.tid
         (r Guest.r_esr) (r Guest.r_far) (r Guest.r_pc) (r Guest.r_sp) (r 30) (r 0) (r 1) (r 2))
 
 let rec run th : unit Lwt.t =
   let rec loop n =
     if not th.alive then Lwt.return_unit
     else if n = 0 then Lwt.pause () >>= fun () -> run th
-    else Guest.with_space th.proc.gspace (fun () -> step n)
+    else Guest.with_space (th.proc).process_state.Process.proc_gspace (fun () -> step n)
   and step n =
     begin
       if th.pending <> [] then deliver_pending th;
-      Guest.enter_space th.ctx th.proc.space;
+      Guest.enter_space th.ctx (th.proc).process_state.Process.proc_space;
       let esr = Guest.get th.ctx Guest.r_esr in
       let ec = (esr lsr 26) land 0x3f in
       if ec = 0x15 then begin
@@ -1899,10 +1858,10 @@ let rec run th : unit Lwt.t =
         let p = Lwt.catch (fun () -> syscall th nr) (function
           | Guest.Fault -> Lwt.return (-efault)
           | e ->
-          Log.err (fun m -> m "[%d] syscall %d raised %s" th.proc.pid nr (Printexc.to_string e));
+          Log.err (fun m -> m "[%d] syscall %d raised %s" (th.proc).process_state.Process.proc_pid nr (Printexc.to_string e));
           Lwt.return (-eio)) in
         let finish r =
-          if !trace then Log.info (fun m -> m "[%d/%d] sys %d(%#x, %#x, %#x) = %d" th.proc.pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2) r);
+          if !trace then Log.info (fun m -> m "[%d/%d] sys %d(%#x, %#x, %#x) = %d" (th.proc).process_state.Process.proc_pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2) r);
           (* min_int: no return value (execve replaced the image, or exit) *)
           if r <> min_int && Guest.get th.ctx Guest.r_pc = pc_before then Guest.set th.ctx 0 r
         in
@@ -1910,7 +1869,7 @@ let rec run th : unit Lwt.t =
         | Lwt.Return r -> finish r; loop (n - 1)
         | Lwt.Fail e -> Lwt.fail e
         | Lwt.Sleep ->
-            if !trace then Log.info (fun m -> m "[%d/%d] blocks in sys %d(%#x, %#x, %#x)" th.proc.pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2));
+            if !trace then Log.info (fun m -> m "[%d/%d] blocks in sys %d(%#x, %#x, %#x)" (th.proc).process_state.Process.proc_pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2));
             p >>= fun r -> finish r; run th
       end
       else
@@ -1918,8 +1877,8 @@ let rec run th : unit Lwt.t =
         let populated =
           (ec = 0x20 || ec = 0x21 || ec = 0x24 || ec = 0x25)
           && (far >= Guest.high_base
-              || match th.proc.hvm with Some { cow = (clo, chi); _ } -> far >= clo && far < chi | None -> false)
-          && (match th.proc.hvm with
+              || match (th.proc).process_state.Process.proc_hvm with Some { cow = (clo, chi); _ } -> far >= clo && far < chi | None -> false)
+          && (match (th.proc).process_state.Process.proc_hvm with
              | Some h when not (Hashtbl.mem h.pages (far land lnot 0xfff)) ->
                  (try ignore (hvm_page th.proc far); true with Guest.Fault -> false)
              | _ -> false)
@@ -1936,11 +1895,11 @@ let rec run th : unit Lwt.t =
           | _ -> (11, 0)
         in
         let addr = if signo = 4 || signo = 5 then Guest.get th.ctx Guest.r_pc else far in
-        if !trace then Log.info (fun m -> m "[%d/%d] signal %d at pc=%#x addr=%#x" th.proc.pid th.tid signo (Guest.get th.ctx Guest.r_pc) addr);
+        if !trace then Log.info (fun m -> m "[%d/%d] signal %d at pc=%#x addr=%#x" (th.proc).process_state.Process.proc_pid th.tid signo (Guest.get th.ctx Guest.r_pc) addr);
         if th.sigmask land (1 lsl (signo - 1)) = 0 && deliver th signo ~code ~addr then loop (n - 1)
         else begin
           dump th;
-          if th.proc.pid = !init_pid then Guest.console_write (Printf.sprintf "\r\n[kykeon] guest killed by signal %d; see log above\r\n" signo);
+          if (th.proc).process_state.Process.proc_pid = !init_pid then Guest.console_write (Printf.sprintf "\r\n[kykeon] guest killed by signal %d; see log above\r\n" signo);
           proc_exit th.proc signo;
           Lwt.return_unit
         end
@@ -1957,19 +1916,19 @@ let () = do_execve_ref := do_execve
 let start_init ~argv ~env ~cwd ~tty ~stdin_null =
   console_tty := Some tty;
   let p = new_proc () in
-  init_pid := p.pid;
-  p.cwd <- cwd;
+  init_pid := (p).process_state.Process.proc_pid;
+  (let __kykeon_process_value = (cwd) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value);
   let o () = mkobj (Tty tty) in
   ignore (install_fd p (if stdin_null then mkobj Null else o ()));
   ignore (install_fd p (o ()));
   ignore (install_fd p (o ()));
-  let th = new_thread ~tid:p.pid p (Guest.ctx_new ()) in
+  let th = new_thread ~tid:(p).process_state.Process.proc_pid p (Guest.ctx_new ()) in
   do_execve th (List.hd argv) argv env >>= fun r ->
   if r < 0 then begin
     Log.err (fun m -> m "cannot execute %s: errno %d" (List.hd argv) (-r));
     Lwt.return (127 lsl 8)
   end
   else begin
-    if p.threads <> [] then spawn_thread th;
+    if (p).process_state.Process.proc_threads <> [] then spawn_thread th;
     init_exit
   end

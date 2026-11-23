@@ -3,8 +3,9 @@
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
 at 2,403 lines after the parameter-expansion checkpoint. After the image
-ownership checkpoint it is 1,975 lines. The shell-state migration reduced
-`shell.ml` to 1,917 lines, so kernel process/state work is selected next. Re-rank after validated slices to follow largest-first.
+process-state checkpoint it is 1,934 lines, still the largest individual
+production file; `shell.ml` is 1,917 lines. Continue high-space/COW initialization
+and lifecycle work while re-ranking after validated slices. Re-rank after validated slices to follow largest-first.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
 
@@ -133,6 +134,19 @@ while its parent retains the image, then execute a copied inode at an overlappin
 link address; both shared/private paths and cleanup pass. Image/storage and
 machine primitives remain runtime boundaries; these are local properties, not
 a full ownership or loader-safety proof.
+
+`kernel_process.soma` owns the shared process-state record, fresh-process
+defaults and parent inheritance, identifier increments, zero-argument PID/group
+selection, session groups and umask transitions. Native process objects retain
+one mutable state value; descriptor/thread/waiter/translation/high-memory and
+signal-table handles remain opaque runtime resources. Native field writes
+explicitly evaluate the RHS before selecting the target and current state,
+matching the original evaluation order. Sixteen local properties and 540,649
+reference comparisons cover all setters, complete initialization, handle
+allocation/registration order and signed boundaries. Guest group/session/umask,
+fork/COW and executable-placement regressions plus all seven boots pass.
+Resource contents and asynchronous lifecycle orchestration still need migration;
+this does not prove complete process or resource-ownership correctness.
 
 ## Remaining kernel scope
 

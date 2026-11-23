@@ -176,6 +176,15 @@ flags, pipefail and trap/exit status. The audit manifest is
 `build/soma-shell_state.json`. Runtime parsing/formatting/nat bridges and async
 I/O remain boundaries; full shell verification is still outstanding.
 
+`kernel_process.soma` owns the process-state representation, defaults and
+parent inheritance, identifier increments, PID/group selection, sessions and
+umask transitions. Sixteen local properties and 540,649 reference comparisons
+cover complete state and handle allocation order, including signed bounds.
+The native object stores a shared Soma state value while runtime resources stay
+opaque. Guest process/COW/exec regressions and seven agent boots pass. The
+manifest is `build/soma-kernel_process.json`. Asynchronous lifecycle and resource
+contents remain migration work, outside these local proof claims.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command
