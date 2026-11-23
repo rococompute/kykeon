@@ -187,7 +187,9 @@ let ansi_c = Words.ansi_c
 (* a $... expansion at src.[i]: [mark] adds a marker (or [add] the plain
    text); returns the index after it *)
 let scan_dollar src i ~quoted ~mark ~add =
-  Shell_scanner_api_adapter.scan_dollar scanner_api_native src i ~quoted ~mark ~add
+  (* Preserve the original non-tail frame in bytecode. Native optimization
+     still releases consumed input and the unused callback before emission. *)
+  Fun.id (Shell_scanner_api_adapter.scan_dollar scanner_api_native src i ~quoted ~mark ~add)
 
 (* a tilde-prefix at src.[i] = '~': the login name after it (often "")
    and where it ends, when it ends at a '/', the end of the word, or (in an

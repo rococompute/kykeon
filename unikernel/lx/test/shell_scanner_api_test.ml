@@ -83,7 +83,7 @@ let ()=
  Printf.printf "PASS: complete-shell exception literal identity matrices and unsafe mutation match each backend.\n%!"
 let weak value=let w=Weak.create 1 in Weak.set w 0(Some value);fun()->Weak.check w 0
 let[@inline never] callback_lifetime original marker tail=
- let text=Bytes.to_string(Bytes.of_string(if marker then "$name"else"plain"))in
+ let text=Bytes.to_string(Bytes.of_string(if marker then "$name"else"$'plain'"))in
  let mark_token=Bytes.create 4096 and add_token=Bytes.create 4096 in
  let wt=weak text and wm=weak mark_token and wa=weak add_token in
  let seen=ref None in
@@ -102,3 +102,36 @@ let ()=
    (let a,_,_=current in a)(let _,b,_=current in b)(let _,_,c=current in c);
   ensure "raw public scanner callback retains consumed text or unused peer"(old=current)
  )[false;true])[false;true]
+(* This entry genuinely tailcalls the public API. An ordinary caller keeps
+   its own bytecode arguments alive and would mask a lost API entry frame. *)
+let tail_seen=ref None
+let tail_weak=ref(fun()->false,false,false)
+let[@inline never] mark_before token sample=fun _ _->ignore(Sys.opaque_identity token);sample()
+let[@inline never] add_before token sample=fun _->ignore(Sys.opaque_identity token);sample()
+let[@inline never] mark_after token sample=fun _ _->sample();ignore(Sys.opaque_identity token)
+let[@inline never] add_after token sample=fun _->sample();ignore(Sys.opaque_identity token)
+let[@inline never] tail_invoke original marker after=
+ let text=Bytes.to_string(Bytes.of_string(if marker then "$name"else"$'plain'"))in
+ let mark_token=Bytes.create 4096 and add_token=Bytes.create 4096 in
+ let wt=weak text and wm=weak mark_token and wa=weak add_token in
+ let state()=wt(),wm(),wa()in tail_weak:=state;
+ let sample()=Gc.full_major();Gc.full_major();tail_seen:=Some(state())in
+ let mark=(if after then mark_after else mark_before)mark_token sample in
+ let add=(if after then add_after else add_before)add_token sample in
+ let scan=if original then O.scan_dollar else Shell.scan_dollar in
+ scan text 0~quoted:false~mark~add
+let ()=
+ List.iter(fun after->List.iter(fun marker->
+  let run original=
+   ignore(tail_invoke original marker after);
+   let seen=Option.get !tail_seen in
+   Gc.full_major();Gc.full_major();
+   ensure "tail-called scanner leaks consumed capabilities after return"((!tail_weak)()=(false,false,false));seen in
+  let old=run true and current=run false in
+  let expected=match Sys.backend_type with
+   |Sys.Native->false,(after&&marker),(after&&not marker)
+   |Sys.Bytecode->true,true,true|Sys.Other _->old in
+  ensure "raw tail-call scanner fixture lost backend/selected-token sensitivity"(old=expected);
+  ensure "public scanner non-tail bytecode frame or native callback pruning changed"(old=current)
+ )[false;true])[false;true];
+ Printf.printf "PASS: genuine tail-called literal/marker callbacks retain the original backend frame and only required native tokens.\n%!"
