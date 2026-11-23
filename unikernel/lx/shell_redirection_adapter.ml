@@ -47,7 +47,7 @@ type ('t,'h,'b,'k,'c,'w) post_effects={
 }
 let file_data effects path=effects.read_file path >|=fun result->P.contents_or_empty(match result with Ok text->Some text|Error _->None)
 let persistent_channel effects path=
- let data=lazy(file_data effects path)and offset=ref 0 in
+ let data=lazy(file_data effects(path()))and offset=ref 0 in
  let native={get_offset=(fun()-> !offset);put_offset=(fun value->offset:=value);substring=String.sub}in
  let read count=Lazy.force data >|=fun text->run_slice native(P.persistent_slice Fun.id count text)in
  effects.read_channel read
@@ -93,7 +93,7 @@ let rec execute_post effects=function
  |P.Post_set_channel(number,channel,next)->effects.set_channel number channel;execute_post effects next
  |P.Post_parse(text,next)->let value=effects.scanner.parse text in execute_post effects(next value)
  |P.Post_persist_input(word,next)->
-   (effects.scanner.expand word >|=fun words->let channel=persistent_channel effects(P.words_path words)in effects.set_channel(P.persistent_descriptor())channel)
+   (effects.scanner.expand word >|=fun words->let channel=persistent_channel effects(fun()->P.words_path words)in effects.set_channel(P.persistent_descriptor())channel)
    >>=fun()->execute_post effects next
  |P.Post_put_piped(piped,next)->effects.put_piped piped;execute_post effects next
  |P.Post_input(view,next)->let source=input effects view in execute_post effects(next source)

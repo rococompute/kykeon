@@ -288,3 +288,28 @@ let ()=
  let status=Lwt_main.run(Shell.run_script direct "printf ignored </missing >/missing/out"~stdin:Cmd.no_input out)in
  if status<>1 || not direct.Shell.piped || direct.Shell.channels<>[]then failwith"production missing-parent restoration precedence changed";
  Printf.printf"shell redirection: production persistent stdin, saved descriptor alias and missing-parent restoration passed\n%!"
+
+let ()=
+ let _,effects=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+ let words=ref["prefix";"before"]and paths=ref[]and joins=ref 0 in
+ let effects={effects with A.read_file=(fun path->paths:=path::!paths;Lwt.return(Ok path))}in
+ let channel=A.persistent_channel effects(fun()->incr joins;P.words_path !words)in
+ if !joins<>0 || !paths<>[]then failwith"unused persistent channel allocated its path";
+ words:=["prefix";"after"];
+ let first=Lwt_main.run(channel.Full.read 4)and second=Lwt_main.run(channel.Full.read 100)in
+ if first^second<>"prefix after" || !joins<>1 || !paths<>["prefix after"]then failwith"after-return persistent path was not joined lazily once";
+ let joins=ref 0 in
+ let never=A.persistent_channel effects(fun()->incr joins;raise(Invalid_argument"simulated path allocation failure"))in
+ if !joins<>0 then failwith"unused persistent path failure was evaluated";
+ List.iter(fun()->
+  let error=try ignore(never.Full.read 1);None with error->Some(Printexc.to_string error)in
+  if error<>Some"Invalid_argument(\"simulated path allocation failure\")"then failwith"lazy path failure moved across its native call boundary"
+ )[();()];
+ if !joins<>1 then failwith"lazy path failure was not memoized";
+ let bytes=Bytes.of_string"before"in
+ let words=["prefix";Bytes.unsafe_to_string bytes]in
+ let channel=A.persistent_channel effects(fun()->P.words_path words)in
+ Bytes.blit_string"AFTER!"0 bytes 0 6;
+ let observed=Lwt_main.run(channel.Full.read 100)in
+ if observed<>"prefix AFTER!"then failwith"path words were copied before lazy construction";
+ Printf.printf"shell redirection: unused/after-return path construction, allocation failure memoization and word identity passed\n%!"
