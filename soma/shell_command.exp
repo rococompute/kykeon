@@ -1,0 +1,22 @@
+Fixpoint command_entries tree := match tree with
+| Command_empty => [] | Command_node name kind before after => command_entries before ++ [(name,kind)] ++ command_entries after end.
+Theorem tree_exactly_declared : command_entries commands = command_declarations.
+Proof. reflexivity. Qed.
+Theorem declared_commands_selected : Forall (fun entry => let '(name,kind) := entry in command_lookup name commands = Some kind) command_declarations.
+Proof. repeat constructor; reflexivity. Qed.
+Theorem echo_has_no_path_query : forall has_jj args, classify has_jj "echo" args = Builtin_echo.
+Proof. reflexivity. Qed.
+Theorem empty_name_is_external : forall has_jj args, classify has_jj "" args = Builtin_external.
+Proof. reflexivity. Qed.
+Theorem git_without_jj_is_external : forall args, classify (fun _ => false) "git" args = Builtin_external.
+Proof. reflexivity. Qed.
+Theorem git_with_jj_uses_wrapper : forall args, classify (fun _ => true) "git" args = Builtin_git.
+Proof. reflexivity. Qed.
+Theorem bare_command_uses_lookup : command_options [] = Builtin_which.
+Proof. reflexivity. Qed.
+Theorem command_operand_recurses : command_options ["echo"] = Builtin_command_args.
+Proof. reflexivity. Qed.
+Theorem command_path_operand_recurses : command_options ["-p";"echo"] = Builtin_command_path.
+Proof. reflexivity. Qed.
+Theorem command_empty_operand_uses_lookup : command_options [""] = Builtin_which.
+Proof. reflexivity. Qed.

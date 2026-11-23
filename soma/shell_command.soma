@@ -1,0 +1,466 @@
+(** Shell command-name dispatch. Filesystem normalization and builtin bodies
+    remain separate boundaries; only git asks the PATH callback for jj. *)
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Inductive builtin_kind :=
+| Builtin_true
+| Builtin_false
+| Builtin_builtin
+| Builtin_git
+| Builtin_pantheon_inbox
+| Builtin_eval
+| Builtin_source
+| Builtin_unset
+| Builtin_export
+| Builtin_set
+| Builtin_shift
+| Builtin_exit
+| Builtin_return
+| Builtin_break
+| Builtin_continue
+| Builtin_read
+| Builtin_double_test
+| Builtin_arithmetic
+| Builtin_let
+| Builtin_trap
+| Builtin_compgen
+| Builtin_shopt
+| Builtin_sh
+| Builtin_echo
+| Builtin_printf
+| Builtin_pwd
+| Builtin_cd
+| Builtin_tee
+| Builtin_ls
+| Builtin_mkdir
+| Builtin_rm
+| Builtin_touch
+| Builtin_test
+| Builtin_cat
+| Builtin_head
+| Builtin_tail
+| Builtin_wc
+| Builtin_grep
+| Builtin_egrep
+| Builtin_fgrep
+| Builtin_rg
+| Builtin_ugrep
+| Builtin_bfs
+| Builtin_sed
+| Builtin_find
+| Builtin_xargs
+| Builtin_sort
+| Builtin_uniq
+| Builtin_cut
+| Builtin_tr
+| Builtin_seq
+| Builtin_tac
+| Builtin_rev
+| Builtin_paste
+| Builtin_comm
+| Builtin_diff
+| Builtin_cmp
+| Builtin_mktemp
+| Builtin_md5sum
+| Builtin_date
+| Builtin_nl
+| Builtin_cp
+| Builtin_type
+| Builtin_command_args
+| Builtin_command_path
+| Builtin_which
+| Builtin_env
+| Builtin_printenv
+| Builtin_uname
+| Builtin_whoami
+| Builtin_hostname
+| Builtin_nproc
+| Builtin_id
+| Builtin_sleep
+| Builtin_timeout
+| Builtin_time
+| Builtin_expr
+| Builtin_basename
+| Builtin_dirname
+| Builtin_realpath
+| Builtin_chmod
+| Builtin_apply_patch
+| Builtin_stat
+| Builtin_ln
+| Builtin_file
+| Builtin_yes
+| Builtin_external.
+Inductive command_tree := Command_empty | Command_node (name : string) (kind : builtin_kind) (before after : command_tree).
+Definition command_declarations : list (string * builtin_kind) := [
+  ("((", Builtin_arithmetic);
+  (".", Builtin_source);
+  (":", Builtin_true);
+  ("[", Builtin_test);
+  ("[[", Builtin_double_test);
+  ("alias", Builtin_shopt);
+  ("apply_patch", Builtin_apply_patch);
+  ("applypatch", Builtin_apply_patch);
+  ("b2sum", Builtin_md5sum);
+  ("basename", Builtin_basename);
+  ("bash", Builtin_sh);
+  ("bfs", Builtin_bfs);
+  ("bind", Builtin_shopt);
+  ("break", Builtin_break);
+  ("builtin", Builtin_builtin);
+  ("cat", Builtin_cat);
+  ("cd", Builtin_cd);
+  ("chmod", Builtin_chmod);
+  ("cmp", Builtin_cmp);
+  ("comm", Builtin_comm);
+  ("command", Builtin_which);
+  ("compdef", Builtin_shopt);
+  ("compgen", Builtin_compgen);
+  ("complete", Builtin_shopt);
+  ("continue", Builtin_continue);
+  ("cp", Builtin_cp);
+  ("cut", Builtin_cut);
+  ("dash", Builtin_sh);
+  ("date", Builtin_date);
+  ("declare", Builtin_export);
+  ("diff", Builtin_diff);
+  ("dirname", Builtin_dirname);
+  ("disown", Builtin_shopt);
+  ("echo", Builtin_echo);
+  ("egrep", Builtin_egrep);
+  ("enable", Builtin_shopt);
+  ("env", Builtin_env);
+  ("eval", Builtin_eval);
+  ("exit", Builtin_exit);
+  ("export", Builtin_export);
+  ("expr", Builtin_expr);
+  ("false", Builtin_false);
+  ("fgrep", Builtin_fgrep);
+  ("file", Builtin_file);
+  ("find", Builtin_find);
+  ("git", Builtin_git);
+  ("grep", Builtin_grep);
+  ("hash", Builtin_shopt);
+  ("head", Builtin_head);
+  ("hostname", Builtin_hostname);
+  ("id", Builtin_id);
+  ("jobs", Builtin_shopt);
+  ("let", Builtin_let);
+  ("ln", Builtin_ln);
+  ("local", Builtin_export);
+  ("ls", Builtin_ls);
+  ("md5sum", Builtin_md5sum);
+  ("mkdir", Builtin_mkdir);
+  ("mktemp", Builtin_mktemp);
+  ("mv", Builtin_cp);
+  ("nl", Builtin_nl);
+  ("nproc", Builtin_nproc);
+  ("pantheon-inbox", Builtin_pantheon_inbox);
+  ("paste", Builtin_paste);
+  ("printenv", Builtin_printenv);
+  ("printf", Builtin_printf);
+  ("pwd", Builtin_pwd);
+  ("read", Builtin_read);
+  ("readlink", Builtin_realpath);
+  ("readonly", Builtin_export);
+  ("realpath", Builtin_realpath);
+  ("return", Builtin_return);
+  ("rev", Builtin_rev);
+  ("rg", Builtin_rg);
+  ("rm", Builtin_rm);
+  ("rmdir", Builtin_rm);
+  ("sed", Builtin_sed);
+  ("seq", Builtin_seq);
+  ("set", Builtin_set);
+  ("setopt", Builtin_shopt);
+  ("sh", Builtin_sh);
+  ("sha1sum", Builtin_md5sum);
+  ("sha224sum", Builtin_md5sum);
+  ("sha256sum", Builtin_md5sum);
+  ("sha384sum", Builtin_md5sum);
+  ("sha512sum", Builtin_md5sum);
+  ("shift", Builtin_shift);
+  ("shopt", Builtin_shopt);
+  ("sleep", Builtin_sleep);
+  ("sort", Builtin_sort);
+  ("source", Builtin_source);
+  ("stat", Builtin_stat);
+  ("tac", Builtin_tac);
+  ("tail", Builtin_tail);
+  ("tee", Builtin_tee);
+  ("test", Builtin_test);
+  ("time", Builtin_time);
+  ("timeout", Builtin_timeout);
+  ("touch", Builtin_touch);
+  ("tr", Builtin_tr);
+  ("trap", Builtin_trap);
+  ("true", Builtin_true);
+  ("type", Builtin_type);
+  ("typeset", Builtin_export);
+  ("ugrep", Builtin_ugrep);
+  ("ulimit", Builtin_shopt);
+  ("umask", Builtin_shopt);
+  ("unalias", Builtin_shopt);
+  ("uname", Builtin_uname);
+  ("uniq", Builtin_uniq);
+  ("unset", Builtin_unset);
+  ("unsetopt", Builtin_shopt);
+  ("wait", Builtin_shopt);
+  ("wc", Builtin_wc);
+  ("which", Builtin_which);
+  ("whoami", Builtin_whoami);
+  ("xargs", Builtin_xargs);
+  ("yes", Builtin_yes);
+  ("zsh", Builtin_sh)].
+Definition commands := (Command_node "mv" Builtin_cp
+  (Command_node "declare" Builtin_export
+  (Command_node "builtin" Builtin_builtin
+  (Command_node "applypatch" Builtin_apply_patch
+  (Command_node "[" Builtin_test
+  (Command_node "." Builtin_source
+  (Command_node "((" Builtin_arithmetic
+  Command_empty
+  Command_empty)
+  (Command_node ":" Builtin_true
+  Command_empty
+  Command_empty))
+  (Command_node "alias" Builtin_shopt
+  (Command_node "[[" Builtin_double_test
+  Command_empty
+  Command_empty)
+  (Command_node "apply_patch" Builtin_apply_patch
+  Command_empty
+  Command_empty)))
+  (Command_node "bfs" Builtin_bfs
+  (Command_node "basename" Builtin_basename
+  (Command_node "b2sum" Builtin_md5sum
+  Command_empty
+  Command_empty)
+  (Command_node "bash" Builtin_sh
+  Command_empty
+  Command_empty))
+  (Command_node "break" Builtin_break
+  (Command_node "bind" Builtin_shopt
+  Command_empty
+  Command_empty)
+  Command_empty)))
+  (Command_node "compgen" Builtin_compgen
+  (Command_node "cmp" Builtin_cmp
+  (Command_node "cd" Builtin_cd
+  (Command_node "cat" Builtin_cat
+  Command_empty
+  Command_empty)
+  (Command_node "chmod" Builtin_chmod
+  Command_empty
+  Command_empty))
+  (Command_node "command" Builtin_which
+  (Command_node "comm" Builtin_comm
+  Command_empty
+  Command_empty)
+  (Command_node "compdef" Builtin_shopt
+  Command_empty
+  Command_empty)))
+  (Command_node "cut" Builtin_cut
+  (Command_node "continue" Builtin_continue
+  (Command_node "complete" Builtin_shopt
+  Command_empty
+  Command_empty)
+  (Command_node "cp" Builtin_cp
+  Command_empty
+  Command_empty))
+  (Command_node "date" Builtin_date
+  (Command_node "dash" Builtin_sh
+  Command_empty
+  Command_empty)
+  Command_empty))))
+  (Command_node "find" Builtin_find
+  (Command_node "eval" Builtin_eval
+  (Command_node "echo" Builtin_echo
+  (Command_node "dirname" Builtin_dirname
+  (Command_node "diff" Builtin_diff
+  Command_empty
+  Command_empty)
+  (Command_node "disown" Builtin_shopt
+  Command_empty
+  Command_empty))
+  (Command_node "enable" Builtin_shopt
+  (Command_node "egrep" Builtin_egrep
+  Command_empty
+  Command_empty)
+  (Command_node "env" Builtin_env
+  Command_empty
+  Command_empty)))
+  (Command_node "false" Builtin_false
+  (Command_node "export" Builtin_export
+  (Command_node "exit" Builtin_exit
+  Command_empty
+  Command_empty)
+  (Command_node "expr" Builtin_expr
+  Command_empty
+  Command_empty))
+  (Command_node "file" Builtin_file
+  (Command_node "fgrep" Builtin_fgrep
+  Command_empty
+  Command_empty)
+  Command_empty)))
+  (Command_node "let" Builtin_let
+  (Command_node "head" Builtin_head
+  (Command_node "grep" Builtin_grep
+  (Command_node "git" Builtin_git
+  Command_empty
+  Command_empty)
+  (Command_node "hash" Builtin_shopt
+  Command_empty
+  Command_empty))
+  (Command_node "id" Builtin_id
+  (Command_node "hostname" Builtin_hostname
+  Command_empty
+  Command_empty)
+  (Command_node "jobs" Builtin_shopt
+  Command_empty
+  Command_empty)))
+  (Command_node "md5sum" Builtin_md5sum
+  (Command_node "local" Builtin_export
+  (Command_node "ln" Builtin_ln
+  Command_empty
+  Command_empty)
+  (Command_node "ls" Builtin_ls
+  Command_empty
+  Command_empty))
+  (Command_node "mktemp" Builtin_mktemp
+  (Command_node "mkdir" Builtin_mkdir
+  Command_empty
+  Command_empty)
+  Command_empty)))))
+  (Command_node "sort" Builtin_sort
+  (Command_node "rm" Builtin_rm
+  (Command_node "read" Builtin_read
+  (Command_node "paste" Builtin_paste
+  (Command_node "nproc" Builtin_nproc
+  (Command_node "nl" Builtin_nl
+  Command_empty
+  Command_empty)
+  (Command_node "pantheon-inbox" Builtin_pantheon_inbox
+  Command_empty
+  Command_empty))
+  (Command_node "printf" Builtin_printf
+  (Command_node "printenv" Builtin_printenv
+  Command_empty
+  Command_empty)
+  (Command_node "pwd" Builtin_pwd
+  Command_empty
+  Command_empty)))
+  (Command_node "return" Builtin_return
+  (Command_node "readonly" Builtin_export
+  (Command_node "readlink" Builtin_realpath
+  Command_empty
+  Command_empty)
+  (Command_node "realpath" Builtin_realpath
+  Command_empty
+  Command_empty))
+  (Command_node "rg" Builtin_rg
+  (Command_node "rev" Builtin_rev
+  Command_empty
+  Command_empty)
+  Command_empty)))
+  (Command_node "sha224sum" Builtin_md5sum
+  (Command_node "set" Builtin_set
+  (Command_node "sed" Builtin_sed
+  (Command_node "rmdir" Builtin_rm
+  Command_empty
+  Command_empty)
+  (Command_node "seq" Builtin_seq
+  Command_empty
+  Command_empty))
+  (Command_node "sh" Builtin_sh
+  (Command_node "setopt" Builtin_shopt
+  Command_empty
+  Command_empty)
+  (Command_node "sha1sum" Builtin_md5sum
+  Command_empty
+  Command_empty)))
+  (Command_node "shift" Builtin_shift
+  (Command_node "sha384sum" Builtin_md5sum
+  (Command_node "sha256sum" Builtin_md5sum
+  Command_empty
+  Command_empty)
+  (Command_node "sha512sum" Builtin_md5sum
+  Command_empty
+  Command_empty))
+  (Command_node "sleep" Builtin_sleep
+  (Command_node "shopt" Builtin_shopt
+  Command_empty
+  Command_empty)
+  Command_empty))))
+  (Command_node "ugrep" Builtin_ugrep
+  (Command_node "timeout" Builtin_timeout
+  (Command_node "tail" Builtin_tail
+  (Command_node "stat" Builtin_stat
+  (Command_node "source" Builtin_source
+  Command_empty
+  Command_empty)
+  (Command_node "tac" Builtin_tac
+  Command_empty
+  Command_empty))
+  (Command_node "test" Builtin_test
+  (Command_node "tee" Builtin_tee
+  Command_empty
+  Command_empty)
+  (Command_node "time" Builtin_time
+  Command_empty
+  Command_empty)))
+  (Command_node "true" Builtin_true
+  (Command_node "tr" Builtin_tr
+  (Command_node "touch" Builtin_touch
+  Command_empty
+  Command_empty)
+  (Command_node "trap" Builtin_trap
+  Command_empty
+  Command_empty))
+  (Command_node "typeset" Builtin_export
+  (Command_node "type" Builtin_type
+  Command_empty
+  Command_empty)
+  Command_empty)))
+  (Command_node "wait" Builtin_shopt
+  (Command_node "uname" Builtin_uname
+  (Command_node "umask" Builtin_shopt
+  (Command_node "ulimit" Builtin_shopt
+  Command_empty
+  Command_empty)
+  (Command_node "unalias" Builtin_shopt
+  Command_empty
+  Command_empty))
+  (Command_node "unset" Builtin_unset
+  (Command_node "uniq" Builtin_uniq
+  Command_empty
+  Command_empty)
+  (Command_node "unsetopt" Builtin_shopt
+  Command_empty
+  Command_empty)))
+  (Command_node "xargs" Builtin_xargs
+  (Command_node "which" Builtin_which
+  (Command_node "wc" Builtin_wc
+  Command_empty
+  Command_empty)
+  (Command_node "whoami" Builtin_whoami
+  Command_empty
+  Command_empty))
+  (Command_node "zsh" Builtin_sh
+  (Command_node "yes" Builtin_yes
+  Command_empty
+  Command_empty)
+  Command_empty)))))).
+Fixpoint command_lookup name tree := match tree with
+| Command_empty => None
+| Command_node key kind before after => match String.compare name key with
+  | Eq => Some kind | Lt => command_lookup name before | Gt => command_lookup name after end end.
+Definition command_options args := match args with
+| first::_ => if negb (String.eqb first "") && negb (String.prefix "-" first) then Builtin_command_args
+    else match args with "-p"::_::_ => Builtin_command_path | _ => Builtin_which end
+| [] => Builtin_which end.
+Definition classify (has_jj : unit -> bool) name args := match command_lookup name commands with
+| None => Builtin_external
+| Some Builtin_git => if has_jj tt then Builtin_git else Builtin_external
+| Some Builtin_which => if String.eqb name "command" then command_options args else Builtin_which
+| Some kind => kind end.
+Definition main := classify.

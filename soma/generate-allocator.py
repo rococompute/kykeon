@@ -93,6 +93,11 @@ MODULES = {
         "removed_pending_has_no_selected_number", "sigchld_default_ignored",
         "sigkill_default_terminates", "binding_preserves_context_write",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "shell_command": ("shell_command", {
+        "tree_exactly_declared", "declared_commands_selected", "echo_has_no_path_query", "empty_name_is_external",
+        "git_without_jj_is_external", "git_with_jj_uses_wrapper", "bare_command_uses_lookup",
+        "command_operand_recurses", "command_path_operand_recurses", "command_empty_operand_uses_lookup",
+    }, set()),
     "kernel_image": ("kernel_image", {
         "empty_segment_bounds", "empty_writable_segments", "empty_segment_lists_equal",
         "readonly_share_increments_before_recording", "failed_page_table_releases_private_memory",

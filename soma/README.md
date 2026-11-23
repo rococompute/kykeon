@@ -160,6 +160,13 @@ another inode at an overlapping link address. Its audited manifest is
 `build/soma-kernel_image.json`. Native image storage and machine primitives
 remain boundaries; this is not a complete loader/ownership-safety proof.
 
+`shell_command.soma` owns command-name selection through a balanced tree with
+119 names and 87 typed actions. Ten local properties check tree declarations,
+every declared lookup and guarded cases. 262,647 original-match comparisons
+check selections and PATH-query traces/failures, and all 268 shell cases pass.
+The manifest is `build/soma-shell_command.json`. Builtin bodies, filesystem
+name normalization and execution remain migration work.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

@@ -6,6 +6,12 @@ run=$here/build/soma-shell-native
 mkdir -p "$run"
 cat > "$run/check.sh" <<'GUEST'
 set -eu
+test "$(command echo direct)" = direct
+test "$(command -p echo via-path)" = via-path
+test "$(command -v printf)" = printf
+test "$(command -V printf)" = 'printf is a shell builtin'
+command -p
+command ''
 value='a b'
 value+=' c'
 test "$value" = 'a b c'

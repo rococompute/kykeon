@@ -68,3 +68,6 @@ unikernel/lx/kernel_memory.mli
 
 unikernel/lx/kernel_image.ml
 unikernel/lx/kernel_image.mli
+
+unikernel/lx/shell_command.ml
+unikernel/lx/shell_command.mli

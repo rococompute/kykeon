@@ -24,6 +24,11 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   eleven local syntax/matching/default properties.
 - `shell_glob.soma`: complete glob policy and prefix/suffix removal; five local
   properties.
+- `shell_command.soma`: balanced dispatch for 119 names and 87 typed command
+  actions, including git/jj and command-option guards; ten local properties.
+  Builtin bodies, filesystem name normalization and execution remain separate
+  migration work. 262,647 original-reference comparisons cover selections,
+  PATH-query order/failures, arbitrary short bytes and option guards.
 
 The native adapters retain existing shell APIs, shared heredoc slots and effect
 boundaries. A standalone offline guest scenario checks these policies together
