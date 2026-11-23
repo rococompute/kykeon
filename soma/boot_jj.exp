@@ -1,0 +1,40 @@
+Theorem startup_reads_setting_first : forall N E (env:E), @start N E env = Setting(choose env).
+Proof. reflexivity. Qed.
+Theorem empty_setting_skips_lookup : forall N E (env:E), @choose N E env "" = Return_unit.
+Proof. reflexivity. Qed.
+Theorem nonempty_setting_checks_executable : forall N E (env:E) dir,
+ String.eqb dir "" = false -> @choose N E env dir = Lookup "/usr/bin/jj"
+ (fun executable=>match executable with None=>Missing dir|Some _=>jj_guard dir env end).
+Proof. intros. unfold choose. now rewrite H. Qed.
+Theorem missing_executable_warns : forall N E (env:E) dir,
+ String.eqb dir "" = false ->
+ match @choose N E env dir with Lookup _ next=>next None|_=>Return_unit end = Missing dir.
+Proof. intros. unfold choose. now rewrite H. Qed.
+Theorem jj_is_checked_before_git : forall N E dir (env:E), @jj_guard N E dir env = Lookup(dir++"/.jj")
+ (fun present=>match present with Some _=>Return_unit|None=>git_guard dir env end).
+Proof. reflexivity. Qed.
+Theorem existing_jj_skips_git_check : forall N E dir (env:E) (node:N),
+ match @jj_guard N E dir env with Lookup _ next=>next(Some node)|_=>Return_unit end = Return_unit.
+Proof. reflexivity. Qed.
+Theorem existing_git_skips_initialization : forall N E dir (env:E) (node:N),
+ match @git_guard N E dir env with Lookup _ next=>next(Some node)|_=>Return_unit end = Return_unit.
+Proof. reflexivity. Qed.
+Theorem absent_git_initializes : forall N E dir (env:E),
+ match @git_guard N E dir env with Lookup _ next=>next None|_=>Return_unit end = initialize dir env.
+Proof. reflexivity. Qed.
+Theorem initialization_reads_clock_before_run : forall N E dir (env:E), @initialize N E dir env = Clock(fun time=>
+ Initial dir env ["/usr/bin/jj";"git";"init";"--colocate"](after_initial dir env)(completed dir time)).
+Proof. reflexivity. Qed.
+Theorem successful_init_runs_commit : forall E dir (env:E) out err,
+ after_initial dir env (Reply 0%uint63 out err) = Execute dir env
+ ["/usr/bin/jj";"commit";"-m";"kykeon: the workspace when this run began"].
+Proof. reflexivity. Qed.
+Theorem failed_init_drops_unused_output : forall E dir (env:E) code out err,
+ PrimInt63.eqb code 0%uint63 = false -> after_initial dir env (Reply code out err) = Return_reply (Reply code "" err).
+Proof. intros. unfold after_initial. simpl. now rewrite H. Qed.
+Theorem successful_completion_keeps_original_start : forall dir time out err,
+ completed dir time (Reply 0%uint63 out err) = Ready dir time.
+Proof. reflexivity. Qed.
+Theorem failed_completion_keeps_error_untrimmed : forall dir time code out err,
+ PrimInt63.eqb code 0%uint63 = false -> completed dir time (Reply code out err) = Failed dir code err.
+Proof. intros. unfold completed. simpl. now rewrite H. Qed.

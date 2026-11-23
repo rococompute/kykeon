@@ -1,0 +1,35 @@
+(** Optional initial JJ repository policy. Native operations retain VFS and
+    program execution, Lwt.bind/map and lazy logging callback semantics. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Record reply:=Reply{status:PrimInt63.int;output:string;error:string}.
+Inductive command E:=Return_reply(result:reply)|Execute(dir:string)(env:E)(argv:list string).
+Arguments Return_reply {E} _. Arguments Execute {E} _ _ _.
+Inductive mapped:=Failed(dir:string)(status:PrimInt63.int)(error:string)|Ready(dir:string)(start:PrimInt63.int).
+Inductive action N E:=
+ |Return_unit
+ |Setting(next:string->action N E)
+ |Lookup(path:string)(next:option N->action N E)
+ |Missing(dir:string)
+ |Clock(next:PrimInt63.int->action N E)
+ |Initial(dir:string)(env:E)(argv:list string)(next:reply->command E)(map:reply->mapped).
+Arguments Return_unit {N E}. Arguments Setting {N E} _. Arguments Lookup {N E} _ _.
+Arguments Missing {N E} _. Arguments Clock {N E} _. Arguments Initial {N E} _ _ _ _ _.
+Definition after_initial {E:Type}dir(env:E)(result:reply):command E:=
+ if PrimInt63.eqb result.(status)0%uint63 then
+ Execute dir env ["/usr/bin/jj";"commit";"-m";"kykeon: the workspace when this run began"]
+ else Return_reply(Reply result.(status) "" result.(error)).
+Definition completed dir start(result:reply):mapped:=if PrimInt63.eqb result.(status)0%uint63
+ then Ready dir start else Failed dir result.(status) result.(error).
+Definition initialize {N E:Type}dir(env:E):action N E:=Clock(fun start=>
+ Initial dir env ["/usr/bin/jj";"git";"init";"--colocate"](after_initial dir env)(completed dir start)).
+Definition git_guard {N E:Type}dir(env:E):action N E:=Lookup(dir++"/.git")
+ (fun present=>match present with Some _=>Return_unit|None=>initialize dir env end).
+Definition jj_guard {N E:Type}dir(env:E):action N E:=Lookup(dir++"/.jj")
+ (fun present=>match present with Some _=>Return_unit|None=>git_guard dir env end).
+Definition choose {N E:Type}(env:E)dir:action N E:=if String.eqb dir "" then Return_unit
+ else Lookup "/usr/bin/jj"(fun executable=>match executable with None=>Missing dir|Some _=>jj_guard dir env end).
+Definition start {N E:Type}(env:E):action N E:=Setting(choose env).
+Definition main:=(@start,@choose,@jj_guard,@git_guard,@initialize,@after_initial,completed).

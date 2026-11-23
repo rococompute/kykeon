@@ -117,17 +117,13 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
     let env = merge_env default_env (envs ()) in
     (* the workspace as a jj repository: jj st and jj diff then show what the
        agent changed since the run began *)
-    (match jj_init () with
-    | "" -> Lwt.return_unit
-    | dir when Lx.Vfs.lookup ~cwd:"/" "/usr/bin/jj" = None -> Logs.warn (fun m -> m "--jj-init %s: no /usr/bin/jj" dir); Lwt.return_unit
-    | dir when Lx.Vfs.lookup ~cwd:"/" (dir ^ "/.jj") <> None || Lx.Vfs.lookup ~cwd:"/" (dir ^ "/.git") <> None -> Lwt.return_unit
-    | dir ->
-        let run argv = Lx.Kernel.run_program ~cwd:dir ~env ("/usr/bin/jj" :: argv) in
-        let t0 = Lx.Kernel.mono_ns () in
-        run [ "git"; "init"; "--colocate" ] >>= fun (rc, _, e) ->
-        (if rc <> 0 then Lwt.return (rc, "", e) else run [ "commit"; "-m"; "kykeon: the workspace when this run began" ]) >|= fun (rc, _, e) ->
-        if rc <> 0 then Logs.warn (fun m -> m "--jj-init %s: jj exited %d: %s" dir rc (String.trim e))
-        else Logs.info (fun m -> m "jj repository at %s (%.2fs)" dir (float_of_int (Lx.Kernel.mono_ns () - t0) /. 1e9)))
+    Lx.Boot_jj_adapter.run {
+      setting=jj_init;lookup=Lx.Vfs.lookup ~cwd:"/";clock=Lx.Kernel.mono_ns;
+      run=(fun cwd env argv -> Lx.Kernel.run_program ~cwd ~env argv);
+      missing=(fun dir -> Logs.warn (fun m -> m "--jj-init %s: no /usr/bin/jj" dir));
+      failed=(fun dir rc error -> Logs.warn (fun m -> m "--jj-init %s: jj exited %d: %s" dir rc (String.trim error)));
+      ready=(fun dir start -> Logs.info (fun m -> m "jj repository at %s (%.2fs)" dir (float_of_int (Lx.Kernel.mono_ns () - start) /. 1e9)));
+    } env
     >>= fun () ->
     let module R = Lx.Boot_run in
     let operations = {
