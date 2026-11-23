@@ -1,0 +1,47 @@
+Theorem test_no_bracket_preserves_input_before_pairing:forall args,
+ test_start "test"args=tested false "test"args.
+Proof. reflexivity. Qed.
+Theorem bracket_starts_with_reverse:forall args,exists next,test_start "["args=Reverse args next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem double_always_reverses_first:forall name args,exists next,double_start name args=Reverse args next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem empty_arithmetic_skips_evaluator:arithmetic_start[]=Done one.
+Proof. reflexivity. Qed.
+Theorem nonempty_arithmetic_protects_join_and_evaluator:forall first rest,
+ arithmetic_start(first::rest)=Number_catch(Number_join " "(first::rest)(fun text=>Number_arithmetic text Number_done))arithmetic_reply.
+Proof. reflexivity. Qed.
+Theorem arithmetic_error_is_silent:forall message,arithmetic_reply(Numeric_error message)=Done one.
+Proof. reflexivity. Qed.
+Theorem empty_let_reports_canonical_usage:let_start[]=report let_missing two.
+Proof. reflexivity. Qed.
+Theorem let_protects_whole_native_fold:forall first rest,
+ let_start(first::rest)=Number_catch(Number_fold zero(first::rest)(fun _ text=>Number_arithmetic text Number_done))let_reply.
+Proof. reflexivity. Qed.
+Theorem let_error_reports_status_one:forall message,let_reply(Numeric_error message)=report("sh: let: "++message++newline)one.
+Proof. reflexivity. Qed.
+Theorem test_false_status_one:forall double name,test_reply double name(Test_ok false)=Done one.
+Proof. reflexivity. Qed.
+Theorem test_true_status_zero:forall double name,test_reply double name(Test_ok true)=Done zero.
+Proof. reflexivity. Qed.
+Theorem pair_borrows_both_fields:forall text,pair text=(text,text).
+Proof. reflexivity. Qed.
+Theorem expr_success_defers_status_until_output_map:forall value,
+ expression_reply(Expression_ok value)=Output false(value++newline)(fun _=>expression_status value).
+Proof. reflexivity. Qed.
+Theorem expr_error_reports_status_two:forall message,expression_reply(Expression_error message)=report("expr: "++message++newline)two.
+Proof. reflexivity. Qed.
+Theorem double_missing_closer_keeps_original_input:forall name,
+ (match double_start name ["x"]with Reverse _ next=>next["x"]|other=>other end)=tested true name ["x"].
+Proof. reflexivity. Qed.
+Theorem bracket_empty_reports_missing_closer:
+ (match test_start "["[]with Reverse _ next=>next[]|other=>other end)=report("sh: "++"[: missing `]'"++newline)two.
+Proof. reflexivity. Qed.
+Theorem expression_zero_is_failure:expression_status "0"=one.
+Proof. reflexivity. Qed.
+Theorem expression_empty_is_failure:expression_status ""=one.
+Proof. reflexivity. Qed.
+Theorem numeric_nonzero_is_success:numeric_status one=zero.
+Proof. reflexivity. Qed.
+Theorem let_empty_map_captures_only_scalar_status:
+ let_start[]=Output true let_missing(fun _=>two).
+Proof. reflexivity. Qed.

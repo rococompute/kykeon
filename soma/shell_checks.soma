@@ -1,0 +1,56 @@
+(** Legacy test/[ /[[, arithmetic/let and expr command wrappers. Evaluators
+    remain checked public primitives; list operations and protected numeric
+    scrutinees keep their original synchronous boundaries. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63. Definition two:=2%uint63.
+Definition newline:=bytes[10].
+Definition let_missing:="sh: let: expression expected"++newline.
+Inductive operation:=Check_test|Check_double|Check_arithmetic|Check_let|Check_expr.
+Inductive test_answer:=Test_ok(value:bool)|Test_error(message:string).
+Inductive expression_answer:=Expression_ok(value:string)|Expression_error(message:string).
+Inductive numeric_answer:=Numeric_ok(value:PrimInt63.int)|Numeric_error(message:string).
+Inductive numeric_program:=Number_done(value:PrimInt63.int)
+|Number_join(separator:string)(args:list string)(next:string->numeric_program)
+|Number_arithmetic(text:string)(next:PrimInt63.int->numeric_program)
+|Number_fold(initial:PrimInt63.int)(args:list string)(body:PrimInt63.int->string->numeric_program).
+Inductive action:=Done(status:PrimInt63.int)
+|Reverse(args:list string)(next:list string->action)
+|Pairs(args:list string)(next:list(string*string)->action)
+|Test(double:bool)(pairs:list(string*string))(next:test_answer->action)
+|Expression(args:list string)(next:expression_answer->action)
+|Number_catch(program:numeric_program)(next:numeric_answer->action)
+|Output(error:bool)(text:string)(next:unit->PrimInt63.int).
+Definition report text status:=Output true text(fun _=>status).
+Definition bool_status (value:bool):=if value then zero else one.
+Definition numeric_status value:=if PrimInt63.eqb value zero then one else zero.
+Definition expression_status value:=if String.eqb value ""||String.eqb value "0"then one else zero.
+Definition pair (text:string):=(text,text).
+Definition test_reply (double:bool) name answer:=match answer with
+|Test_ok value=>Done(bool_status value)
+|Test_error message=>report(if double then "sh: [[: "++message++newline else "sh: "++name++": "++message++newline)two end.
+Definition tested double name args:=Pairs args(fun pairs=>Test double pairs(test_reply double name)).
+Definition double_start name args:=Reverse args(fun reversed=>match reversed with
+|last::remaining=>if String.eqb last "]]"then Reverse remaining(tested true name)else tested true name args
+|[]=>tested true name args end).
+Definition test_start name args:=if String.eqb name "["then Reverse args(fun reversed=>match reversed with
+|last::remaining=>if String.eqb last "]"then Reverse remaining(tested false name)else report("sh: "++"[: missing `]'"++newline)two
+|[]=>report("sh: "++"[: missing `]'"++newline)two end)else tested false name args.
+Definition arithmetic_reply answer:=match answer with Numeric_ok value=>Done(numeric_status value)|Numeric_error _=>Done one end.
+Definition arithmetic_start args:=match args with []=>Done one|_::_=>
+ Number_catch(Number_join " "args(fun text=>Number_arithmetic text Number_done))arithmetic_reply end.
+Definition let_reply answer:=match answer with Numeric_ok value=>Done(numeric_status value)
+|Numeric_error message=>report("sh: let: "++message++newline)one end.
+Definition let_start args:=match args with []=>report let_missing two|_::_=>
+ Number_catch(Number_fold zero args(fun _ text=>Number_arithmetic text Number_done))let_reply end.
+Definition expression_reply answer:=match answer with
+|Expression_ok value=>Output false(value++newline)(fun _=>expression_status value)
+|Expression_error message=>report("expr: "++message++newline)two end.
+Definition start operation name args:=match operation with
+|Check_test=>test_start name args|Check_double=>double_start name args
+|Check_arithmetic=>arithmetic_start args|Check_let=>let_start args
+|Check_expr=>Expression args expression_reply end.
+Definition main:=(start,pair,let_missing,expression_status).

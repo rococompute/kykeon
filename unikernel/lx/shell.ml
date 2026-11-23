@@ -477,14 +477,17 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;
             environment=(fun () -> io.state.State.state_env);set=(set_var io);
           } in Shell_read_adapter.run effects args
-      | Command.Builtin_double_test -> (
-          let args = match List.rev args with "]]" :: r -> List.rev r | _ -> args in
-          match test_eval io ~dbl:true (List.map (fun a -> (a, a)) args) with Ok b -> Lwt.return (if b then 0 else 1) | Error m -> fail ~rc:2 ("sh: [[: " ^ m ^ "\n"))
-      | Command.Builtin_arithmetic -> Lwt.return (match args with [] -> 1 | l -> if (try arith_io io (String.concat " " l) with Arith_error _ -> 0) <> 0 then 0 else 1)
-      | Command.Builtin_let -> (
-          match args with
-          | [] -> fail ~rc:2 "sh: let: expression expected\n"
-          | l -> (match List.fold_left (fun _ a -> arith_io io a) 0 l with v -> Lwt.return (if v <> 0 then 0 else 1) | exception Arith_error m -> fail ("sh: let: " ^ m ^ "\n")))
+      | (Command.Builtin_double_test | Command.Builtin_test | Command.Builtin_arithmetic | Command.Builtin_let | Command.Builtin_expr as checked) ->
+          let operation = match checked with
+            | Command.Builtin_test -> Shell_checks.Check_test | Command.Builtin_double_test -> Shell_checks.Check_double
+            | Command.Builtin_arithmetic -> Shell_checks.Check_arithmetic | Command.Builtin_let -> Shell_checks.Check_let
+            | _ -> Shell_checks.Check_expr in
+          Shell_checks_adapter.run {
+            reverse=List.rev;pairs=List.map;test=(fun dbl args->test_eval io ~dbl args);expression=expr_eval;
+            join=String.concat;arithmetic=(arith_io io);fold=List.fold_left;
+            arithmetic_error=(function Arith_error message->Some message|_->None);output=out;
+            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
+          } operation name args
       | Command.Builtin_trap -> io.state <- State.trap io.state args; Lwt.return 0
       | Command.Builtin_compgen ->
           (* Completion lists, including compgen -e for exported variables. *)
@@ -560,14 +563,6 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           } in
           let operation = match mutation with Command.Builtin_mkdir -> Shell_mutation.Make_directory | Command.Builtin_rm -> Shell_mutation.Remove | _ -> Shell_mutation.Touch in
           Shell_mutation_adapter.run effects operation name args
-      | Command.Builtin_test -> (
-          let args = if name = "[" then (match List.rev args with "]" :: r -> Ok (List.rev r) | _ -> Error "[: missing `]'") else Ok args in
-          match args with
-          | Error m -> fail ~rc:2 ("sh: " ^ m ^ "\n")
-          | Ok args -> (
-              match test_eval io ~dbl:false (List.map (fun a -> (a, a)) args) with
-              | Ok b -> Lwt.return (if b then 0 else 1)
-              | Error m -> fail ~rc:2 ("sh: " ^ name ^ ": " ^ m ^ "\n")))
       | Command.Builtin_cat -> Textutil.cat (ctx ()) args
       | Command.Builtin_head -> Textutil.head_tail ~tail:false (ctx ()) args
       | Command.Builtin_tail -> Textutil.head_tail ~tail:true (ctx ()) args
@@ -665,10 +660,6 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             render=(fun dt -> Printf.sprintf "\nreal\t%dm%.3fs\nuser\t0m0.000s\nsys\t0m0.000s\n" (int_of_float (dt /. 60.)) (Float.rem dt 60.));
             emit=(fun text -> out.e text);
           } args
-      | Command.Builtin_expr -> (
-          match expr_eval args with
-          | Ok v -> out.o (v ^ "\n") >|= fun () -> if v = "" || v = "0" then 1 else 0
-          | Error m -> fail ~rc:2 ("expr: " ^ m ^ "\n"))
       | Command.Builtin_basename ->
           Shell_utilities_adapter.basename Shell_utilities_adapter.native_strings
             ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
