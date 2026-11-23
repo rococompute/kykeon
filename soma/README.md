@@ -126,6 +126,27 @@ shell execution through the migrated parser, words and scanners: assignments,
 substitutions, nested defaults, printf quoting/eval, functions, loops, case
 arms and literal heredocs. It makes no model calls and needs no credentials.
 
+## Glob matching: used by the production image
+
+`shell_glob.soma` replaces the complete `glob.ml` policy: named byte classes,
+bracket/range expressions and negation, ASCII case folding, escapes, `*`/`?`,
+pathname `**`, wildcard detection, and longest/shortest prefix/suffix stripping.
+`glob.ml` retains the existing optional/labeled API as an adapter. Shell case
+arms/path expansion, find, grep/rg include filters and tr classes share it.
+
+Five checked local properties establish lowercase idempotence, bracket-result
+bounds, empty-pattern behavior and zero-fuel rejection. No additional logical
+assumptions are accepted. Recursion has token/string-derived fuel; full
+matching equivalence and adequacy of that bound remain proof work.
+
+The differential oracle preserves the original complete module. Tests compare
+25,972 match results across both pathname/case modes, 25,972 prefix/suffix
+operations, wildcard detection, all named byte classes and bracket predicates.
+The native offline scenario additionally exercises filename expansion, suffix
+and prefix removal, class-based case arms, find filters and tr classes.
+
+The remaining shell migration is tracked in [SHELL-REWRITE.md](SHELL-REWRITE.md).
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.

@@ -42,8 +42,12 @@ MODULES = {
         "quote_end_in_bounds", "close_paren_in_bounds", "close_brace_in_bounds",
         "find_byte_in_bounds",
     }, set()),
+    "shell_glob": ("shell_glob", {
+        "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
+        "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
+    }, set()),
 }
-DEPENDENCIES = {"shell_scan": ["shell_words"]}
+DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"]}
 
 
 def compiler():

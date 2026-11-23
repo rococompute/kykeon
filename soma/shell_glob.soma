@@ -1,0 +1,132 @@
+(** Byte-oriented fnmatch policy: the original shell's classes, escapes,
+    pathname globstar rules and prefix/suffix stripping. No I/O or native
+    regex engine participates in matching. *)
+Import shell_words shell_scan.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Definition alpha c := shell_words.between 65 90 c || shell_words.between 97 122 c.
+Definition digit c := shell_words.between 48 57 c.
+Definition alnum c := alpha c || digit c.
+Definition class_pred (name : string) : option (ascii -> bool) :=
+  match name with
+  | "alpha" => Some alpha | "digit" => Some digit | "alnum" => Some alnum
+  | "upper" => Some (shell_words.between 65 90) | "lower" => Some (shell_words.between 97 122)
+  | "space" => Some (fun c => existsb (fun n => byte_is n c) [32; 9; 10; 13; 11; 12])
+  | "blank" => Some (fun c => byte_is 32 c || byte_is 9 c)
+  | "punct" => Some (fun c => shell_words.between 33 126 c && negb (alnum c))
+  | "print" => Some (shell_words.between 32 126) | "graph" => Some (shell_words.between 33 126)
+  | "cntrl" => Some control_character
+  | "xdigit" => Some (fun c => digit c || shell_words.between 97 102 c || shell_words.between 65 70 c)
+  | "word" => Some name_character
+  | _ => None end.
+Definition lower c := if shell_words.between 65 90 c then ascii_of_nat (nat_of_ascii c + 32) else c.
+Definition upper c := if shell_words.between 97 122 c then ascii_of_nat (nat_of_ascii c - 32) else c.
+Definition char_at src pos := match String.get pos src with Some c => c | None => ascii_of_nat 0 end.
+Definition code_at := byte_at.
+Definition escaped_at pat pos :=
+  if Nat.eqb (code_at pat pos) 92 && (pos + 1 <? String.length pat)
+  then (char_at pat (pos + 1), pos + 2) else (char_at pat pos, S pos).
+Definition singleton_pred c := fun x => Ascii.eqb x c.
+Definition bracket_char pat pos :=
+  let '(c, next) := escaped_at pat pos in
+  if (next + 1 <? String.length pat) && Nat.eqb (code_at pat next) 45 &&
+      negb (Nat.eqb (code_at pat (next + 1)) 93) then
+    let '(d, ending) := escaped_at pat (next + 1) in
+    ((fun x => shell_words.between (nat_of_ascii c) (nat_of_ascii d) x), ending)
+  else (singleton_pred c, next).
+Definition posix_class pat pos :=
+  if Nat.eqb (code_at pat pos) 91 && (pos + 1 <? String.length pat) &&
+      Nat.eqb (code_at pat (pos + 1)) 58 then
+    match find_byte (S (String.length pat)) pat (pos + 2) 58 with
+    | Some ending => if (ending + 1 <? String.length pat) && Nat.eqb (code_at pat (ending + 1)) 93
+        then match class_pred (String.substring (pos + 2) (ending - pos - 2) pat) with
+             | Some pred => Some (pred, ending + 2) | None => None end
+        else None
+    | None => None end
+  else None.
+Fixpoint bracket_items fuel pat pos first items : option (list (ascii -> bool) * nat) :=
+  match fuel with 0 => None | S fuel =>
+    if pos <? String.length pat then
+      if Nat.eqb (code_at pat pos) 93 && negb first then Some (items, S pos)
+      else if Nat.eqb (code_at pat pos) 91 && (pos + 1 <? String.length pat) &&
+          Nat.eqb (code_at pat (pos + 1)) 58 then
+        match posix_class pat pos with
+        | Some (pred, next) => bracket_items fuel pat next false (pred :: items)
+        | None => bracket_items fuel pat (S pos) false (singleton_pred "["%char :: items) end
+      else let '(pred, next) := bracket_char pat pos in bracket_items fuel pat next false (pred :: items)
+    else None end.
+Definition bracket pat start :=
+  let pos := S start in
+  let negative := (pos <? String.length pat) &&
+      (Nat.eqb (code_at pat pos) 33 || Nat.eqb (code_at pat pos) 94) in
+  let pos := if negative then S pos else pos in
+  match bracket_items (S (String.length pat)) pat pos true [] with
+  | None => None | Some (items, ending) =>
+      Some ((fun c => xorb (existsb (fun pred => pred c) items) negative), ending) end.
+Definition equal_char (icase : bool) a b := if icase then Ascii.eqb (lower a) (lower b) else Ascii.eqb a b.
+Definition pred_ok (icase : bool) pred c := if icase then pred (lower c) || pred (upper c) else pred c.
+Definition wildcard_char slash text pos := (pos <? String.length text) &&
+  negb (slash && Nat.eqb (code_at text pos) 47).
+Definition globstar slash pat pos := slash && (pos + 1 <? String.length pat) &&
+  Nat.eqb (code_at pat (pos + 1)) 42 &&
+  (Nat.eqb pos 0 || Nat.eqb (code_at pat (pos - 1)) 47) &&
+  (Nat.eqb (pos + 2) (String.length pat) || Nat.eqb (code_at pat (pos + 2)) 47).
+
+Fixpoint match_go fuel slash icase pat text pos text_pos : bool :=
+  match fuel with 0 => false | S fuel =>
+    if Nat.eqb pos (String.length pat) then Nat.eqb text_pos (String.length text)
+    else if pos <? String.length pat then
+      let c := code_at pat pos in
+      if Nat.eqb c 42 then
+        if globstar slash pat pos then
+          if Nat.eqb (pos + 2) (String.length pat) then true
+          else match_globstar fuel slash icase pat text (pos + 3) text_pos
+        else match_star fuel slash icase pat text (S pos) text_pos
+      else if Nat.eqb c 63 then wildcard_char slash text text_pos && match_go fuel slash icase pat text (S pos) (S text_pos)
+      else if Nat.eqb c 91 then
+        match bracket pat pos with
+        | Some (pred, ending) => wildcard_char slash text text_pos && pred_ok icase pred (char_at text text_pos) &&
+            match_go fuel slash icase pat text ending (S text_pos)
+        | None => (text_pos <? String.length text) && Nat.eqb (code_at text text_pos) 91 &&
+            match_go fuel slash icase pat text (S pos) (S text_pos) end
+      else if Nat.eqb c 92 && (pos + 1 <? String.length pat) then
+        (text_pos <? String.length text) && equal_char icase (char_at text text_pos) (char_at pat (pos + 1)) &&
+            match_go fuel slash icase pat text (pos + 2) (S text_pos)
+      else (text_pos <? String.length text) && equal_char icase (char_at text text_pos) (char_at pat pos) &&
+          match_go fuel slash icase pat text (S pos) (S text_pos)
+    else false end
+with match_star fuel slash icase pat text pos text_pos : bool :=
+  match fuel with 0 => false | S fuel =>
+    match_go fuel slash icase pat text pos text_pos ||
+      (wildcard_char slash text text_pos && match_star fuel slash icase pat text pos (S text_pos)) end
+with match_globstar fuel slash icase pat text pos text_pos : bool :=
+  match fuel with 0 => false | S fuel =>
+    match_go fuel slash icase pat text pos text_pos ||
+      match find_byte (S (String.length text)) text text_pos 47 with
+      | Some ending => match_globstar fuel slash icase pat text pos (S ending)
+      | None => false end end.
+Definition matches slash icase pat text :=
+  if String.eqb pat "" then String.eqb text "" else
+    match_go (2 * (String.length pat + String.length text + 2)) slash icase pat text 0 0.
+Fixpoint pattern_go fuel pat pos :=
+  match fuel with 0 => false | S fuel =>
+    if pos <? String.length pat then
+      if Nat.eqb (code_at pat pos) 42 || Nat.eqb (code_at pat pos) 63 then true
+      else if Nat.eqb (code_at pat pos) 91 then match bracket pat pos with Some _ => true | None => false end
+      else if Nat.eqb (code_at pat pos) 92 then pattern_go fuel pat (pos + 2)
+      else pattern_go fuel pat (S pos)
+    else false end.
+Definition is_pattern pat := pattern_go (S (String.length pat)) pat 0.
+Fixpoint strip_walk fuel (prefix descending : bool) pat text pos :=
+  match fuel with 0 => text | S fuel =>
+    let candidate := if prefix then String.substring 0 pos text
+                     else String.substring pos (String.length text - pos) text in
+    if matches false false pat candidate then
+      if prefix then String.substring pos (String.length text - pos) text else String.substring 0 pos text
+    else if descending then match pos with 0 => text | S pos => strip_walk fuel prefix descending pat text pos end
+    else strip_walk fuel prefix descending pat text (S pos) end.
+Definition strip_prefix longest pat text :=
+  strip_walk (S (String.length text)) true longest pat text (if longest then String.length text else 0).
+Definition strip_suffix longest pat text :=
+  strip_walk (S (String.length text)) false (negb longest) pat text (if longest then 0 else String.length text).
+Definition main := (class_pred, lower, bracket, matches, is_pattern, strip_prefix, strip_suffix).

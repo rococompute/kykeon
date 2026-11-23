@@ -1,0 +1,35 @@
+Theorem lower_idempotent : forall c, lower (lower c) = lower c.
+Proof.
+  intros [a b c d e f g h].
+  destruct a, b, c, d, e, f, g, h; reflexivity.
+Qed.
+Lemma bracket_items_in_bounds : forall fuel pat pos first items result ending,
+  bracket_items fuel pat pos first items = Some (result, ending) -> ending <= String.length pat.
+Proof.
+  induction fuel as [|fuel IH]; intros pat pos first items result ending H; [discriminate|].
+  cbn [bracket_items] in H. destruct (pos <? String.length pat) eqn:B; [|discriminate].
+  destruct (Nat.eqb (code_at pat pos) 93 && negb first).
+  - injection H as _ <-. apply Nat.ltb_lt in B. lia.
+  - destruct (Nat.eqb (code_at pat pos) 91 && (pos + 1 <? String.length pat) &&
+      Nat.eqb (code_at pat (pos + 1)) 58).
+    + destruct (posix_class pat pos) as [[pred next]|]; eauto.
+    + destruct (bracket_char pat pos) as [pred next]. eauto.
+Qed.
+Theorem bracket_result_in_bounds : forall pat start pred ending,
+  bracket pat start = Some (pred, ending) -> ending <= String.length pat.
+Proof.
+  intros pat start pred ending H. unfold bracket in H.
+  destruct (bracket_items (S (String.length pat)) pat
+    (if (S start <? String.length pat) &&
+        (Nat.eqb (code_at pat (S start)) 33 || Nat.eqb (code_at pat (S start)) 94)
+     then S (S start) else S start) true []) as [[items stop]|] eqn:E; [|discriminate].
+  injection H as _ <-. now apply bracket_items_in_bounds in E.
+Qed.
+Theorem empty_pattern_characterization : forall slash icase text,
+  matches slash icase "" text = String.eqb text "".
+Proof. reflexivity. Qed.
+Theorem zero_fuel_match_rejected : forall slash icase pat text pos text_pos,
+  match_go 0 slash icase pat text pos text_pos = false.
+Proof. reflexivity. Qed.
+Theorem zero_fuel_pattern_rejected : forall pat pos, pattern_go 0 pat pos = false.
+Proof. reflexivity. Qed.

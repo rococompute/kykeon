@@ -30,6 +30,15 @@ cat <<'EOF' > /tmp/literal
 literal ${value} )
 EOF
 test "$(cat /tmp/literal)" = 'literal ${value} )'
+mkdir -p /tmp/globs/sub
+touch /tmp/globs/one.ml /tmp/globs/two.txt /tmp/globs/sub/deep.ml
+test "$(printf '%s' /tmp/globs/*.ml)" = /tmp/globs/one.ml
+filename=abc.txt
+test "${filename%.*}" = abc
+test "${filename#*.}" = txt
+case "$filename" in [[:alpha:]]*.txt) : ;; *) exit 1 ;; esac
+test "$(find /tmp/globs -name '*.ml' | wc -l)" -eq 2
+test "$(printf 'aZ9' | tr '[:lower:]' '[:upper:]')" = AZ9
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"

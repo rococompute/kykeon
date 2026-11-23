@@ -9,6 +9,8 @@ unikernel/lx/shell_words.ml
 unikernel/lx/shell_words.mli
 unikernel/lx/shell_scan.ml
 unikernel/lx/shell_scan.mli
+unikernel/lx/shell_glob.ml
+unikernel/lx/shell_glob.mli
 soma/.soma-cache/
 payloads/dl/
 payloads/hello
