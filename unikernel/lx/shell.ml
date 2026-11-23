@@ -163,13 +163,23 @@ let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error 
      \004 X                X is a quoted * ? [ or \ (a literal in patterns)
      \005                  a field separator from an unquoted expansion *)
 
+let scanner_api_native = {
+  Shell_scanner_api_adapter.length=String.length;paren=Scan.close_paren;brace=Scan.close_brace;
+  dollar=Scan.scan_dollar;tilde=Scan.tilde_prefix;
+  view=(fun result->match result.Scan.dollar_output with
+    |Scan.Dollar_literal text->Shell_scanner_api.Literal text
+    |Scan.Dollar_marker(kind,payload)->Shell_scanner_api.Marker(kind,payload));
+  next=(fun result->result.Scan.dollar_next);
+  (* Separate occurrences retain native pooling and bytecode separation. *)
+  message=(function Shell_scanner_api.Paren->"shell scanner index"
+    |Shell_scanner_api.Brace->"shell scanner index"
+    |Shell_scanner_api.Dollar->"shell dollar index"
+    |Shell_scanner_api.Tilde->"shell tilde index");
+}
+
 (* index just past the ')' that closes the '(' at i, skipping quotes *)
-let close_paren src i =
-  if i < 0 then invalid_arg "shell scanner index";
-  if i >= String.length src then String.length src else Scan.close_paren src i
-let close_brace src i =
-  if i < 0 then invalid_arg "shell scanner index";
-  if i >= String.length src then None else Scan.close_brace src i
+let close_paren src i = Shell_scanner_api_adapter.close_paren scanner_api_native src i
+let close_brace src i = Shell_scanner_api_adapter.close_brace scanner_api_native src i
 
 (* $'...': ANSI-C quoting *)
 let ansi_c = Words.ansi_c
@@ -177,19 +187,13 @@ let ansi_c = Words.ansi_c
 (* a $... expansion at src.[i]: [mark] adds a marker (or [add] the plain
    text); returns the index after it *)
 let scan_dollar src i ~quoted ~mark ~add =
-  if i < 0 || i >= String.length src then invalid_arg "shell dollar index";
-  let result = Scan.scan_dollar quoted src i in
-  (match result.Scan.dollar_output with
-  | Scan.Dollar_literal text -> add text
-  | Scan.Dollar_marker (kind, payload) -> mark kind payload);
-  result.Scan.dollar_next
+  Shell_scanner_api_adapter.scan_dollar scanner_api_native src i ~quoted ~mark ~add
 
 (* a tilde-prefix at src.[i] = '~': the login name after it (often "")
    and where it ends, when it ends at a '/', the end of the word, or (in an
    assignment's value) a ':' *)
 let tilde_prefix src i ~assignment =
-  if i < 0 || i >= String.length src then invalid_arg "shell tilde index";
-  Scan.tilde_prefix assignment src i
+  Shell_scanner_api_adapter.tilde_prefix scanner_api_native src i ~assignment
 
 (* the word so far is NAME= or NAME=...: (tilde-prefixes follow its = and :) *)
 let in_assignment = Words.in_assignment

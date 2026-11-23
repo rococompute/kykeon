@@ -1,0 +1,41 @@
+(** Public signed-index guards and dollar-emission sequencing. The checked
+    scanners and their nominal result records remain typed native leaves. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Inductive site:=Paren|Brace|Dollar|Tilde.
+Inductive emission:=Literal(text:string)|Marker(kind:ascii)(payload:string).
+Section Calls.
+Context{D:Type}.
+Inductive action(A:Type):=
+|Done(value:A)
+|Invalid(location:site)
+|Length(text:string)(next:PrimInt63.int->action A)
+|Call_paren(text:string)(position:PrimInt63.int)(next:PrimInt63.int->action A)
+|Call_brace(text:string)(position:PrimInt63.int)(next:option PrimInt63.int->action A)
+|Call_dollar(quoted:bool)(text:string)(position:PrimInt63.int)(next:D->action A)
+|Call_tilde(assignment:bool)(text:string)(position:PrimInt63.int)(next:option(string*PrimInt63.int)->action A).
+Arguments Done{A}_. Arguments Invalid{A}_. Arguments Length{A}_ _.
+Arguments Call_paren{A}_ _ _. Arguments Call_brace{A}_ _ _.
+Arguments Call_dollar{A}_ _ _ _. Arguments Call_tilde{A}_ _ _ _.
+Definition negative position:=PrimInt63.ltsb position 0%uint63.
+Definition paren_start text position:action PrimInt63.int:=
+ if negative position then Invalid Paren else Length text(fun size=>
+ if PrimInt63.ltsb position size then Call_paren text position Done else Length text Done).
+Definition brace_start text position:action(option PrimInt63.int):=
+ if negative position then Invalid Brace else Length text(fun size=>
+ if PrimInt63.ltsb position size then Call_brace text position Done else Done None).
+Definition dollar_start quoted text position:action D:=
+ if negative position then Invalid Dollar else Length text(fun size=>
+ if PrimInt63.ltsb position size then Call_dollar quoted text position Done else Invalid Dollar).
+Definition tilde_start assignment text position:action(option(string*PrimInt63.int)):=
+ if negative position then Invalid Tilde else Length text(fun size=>
+ if PrimInt63.ltsb position size then Call_tilde assignment text position Done else Invalid Tilde).
+Inductive emission_plan:=Emit_literal(text:string)(result:D)|Emit_marker(kind:ascii)(payload:string)(result:D).
+Definition finish result output:=match output with
+ |Literal text=>Emit_literal text result|Marker kind payload=>Emit_marker kind payload result end.
+End Calls.
+Arguments Done{D A}_. Arguments Invalid{D A}_. Arguments Length{D A}_ _.
+Arguments Call_paren{D A}_ _ _. Arguments Call_brace{D A}_ _ _.
+Arguments Call_dollar{D A}_ _ _ _. Arguments Call_tilde{D A}_ _ _ _.
+Arguments Emit_literal{D}_ _. Arguments Emit_marker{D}_ _ _.
+Definition main:=(@paren_start,@brace_start,@dollar_start,@tilde_start,@finish).

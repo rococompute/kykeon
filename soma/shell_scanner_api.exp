@@ -1,0 +1,29 @@
+Theorem negative_paren_skips_length:forall D text,
+ @paren_start D text 9223372036854775807%uint63=Invalid Paren.
+Proof. reflexivity. Qed.
+Theorem negative_brace_skips_length:forall D text,
+ @brace_start D text 9223372036854775807%uint63=Invalid Brace.
+Proof. reflexivity. Qed.
+Theorem negative_dollar_skips_length:forall D quoted text,
+ @dollar_start D quoted text 9223372036854775807%uint63=Invalid Dollar.
+Proof. reflexivity. Qed.
+Theorem negative_tilde_skips_length:forall D assignment text,
+ @tilde_start D assignment text 9223372036854775807%uint63=Invalid Tilde.
+Proof. reflexivity. Qed.
+Theorem paren_past_end_rereads_length:forall D text,
+ @paren_start D text 0%uint63=Length text(fun size=>
+ if PrimInt63.ltsb 0%uint63 size then Call_paren text 0%uint63 Done else Length text Done).
+Proof. reflexivity. Qed.
+Theorem brace_past_end_is_none:forall D text,
+ match @brace_start D text 0%uint63 with Length _ next=>next 0%uint63|other=>other end=Done None.
+Proof. reflexivity. Qed.
+Theorem dollar_past_end_is_invalid:forall D quoted text,
+ match @dollar_start D quoted text 0%uint63 with Length _ next=>next 0%uint63|other=>other end=Invalid Dollar.
+Proof. reflexivity. Qed.
+Theorem tilde_past_end_is_invalid:forall D assignment text,
+ match @tilde_start D assignment text 0%uint63 with Length _ next=>next 0%uint63|other=>other end=Invalid Tilde.
+Proof. reflexivity. Qed.
+Theorem literal_keeps_text_and_result:forall D text(result:D),finish result(Literal text)=Emit_literal text result.
+Proof. reflexivity. Qed.
+Theorem marker_keeps_payload_and_result:forall D kind payload(result:D),finish result(Marker kind payload)=Emit_marker kind payload result.
+Proof. reflexivity. Qed.

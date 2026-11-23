@@ -1,0 +1,104 @@
+module O=Ocaml_shell_scanner_api_reference
+module N=Shell_scanner_api_production
+module A=Shell_scanner_api_adapter
+module P=Shell_scanner_api
+exception Token
+let cases=ref 0
+let ensure message value=if not value then failwith message
+let observe f=try Ok(f())with Invalid_argument text->Error(`Invalid text)|error->Error(`Other(Printexc.to_string error))
+let compare text position=
+ let equal label old current=incr cases;ensure(Printf.sprintf "%s at %d in %S"label position text)(observe old=observe current)in
+ equal "paren"(fun()->O.close_paren text position)(fun()->Shell.close_paren text position);
+ equal "brace"(fun()->O.close_brace text position)(fun()->Shell.close_brace text position);
+ List.iter(fun assignment->equal "tilde"(fun()->O.tilde_prefix text position~assignment)(fun()->Shell.tilde_prefix text position~assignment))[false;true];
+ List.iter(fun quoted->
+  let run scan fault=
+   let events=ref[]in
+   let emit event=events:=event:: !events;if fault then raise Token in
+   let result=observe(fun()->scan text position~quoted~mark:(fun kind payload->emit(`Mark(kind,payload)))~add:(fun text->emit(`Add text)))in
+   result,List.rev !events in
+  List.iter(fun fault->incr cases;ensure "public dollar emission, callback throw or return differs"(run O.scan_dollar fault=run Shell.scan_dollar fault))[false;true]
+ )[false;true]
+let ()=
+ List.iter(fun text->List.iter(compare text)[min_int;-1;0;1;2;String.length text;max_int])
+  ["";"x";"()";"${x}";"$((1+2))";"$(echo x)";"$'a\\n'";"~name/file";"~+/x";"~a+b/x";"${x:-${y}}";"(\"(x)\")";"\\}";"${unterminated";"'quoted'"];
+ for first=0 to 255 do for second=0 to 255 do
+  let text=String.init 2(fun i->Char.chr(if i=0 then first else second))in
+  compare text 0;compare text 1
+ done done;
+ Printf.printf "PASS: %d public scanner guard/value/emission/fault comparisons, including every two-byte input.\n%!" !cases
+let length_trace original operation position sequence fail_at=
+ let trace=ref[]and left=ref sequence and calls=ref 0 in
+ let hook text=incr calls;trace:=text:: !trace;
+  if !calls=fail_at then raise Token;
+  match !left with value::rest->left:=rest;value|[]->String.length text in
+ let previous=if original then !O.String.length_hook else !N.String.length_hook in
+ if original then O.String.length_hook:=hook else N.String.length_hook:=hook;
+ let result=observe(fun()->match operation with
+  |0->`Int((if original then O.close_paren else N.close_paren)"x"position)
+  |1->`Option((if original then O.close_brace else N.close_brace)"x"position)
+  |2->`Int((if original then O.scan_dollar else N.scan_dollar)"x"position~quoted:false~mark:(fun _ _->())~add:(fun _->()))
+  |_->`Tilde((if original then O.tilde_prefix else N.tilde_prefix)"x"position~assignment:false))in
+ if original then O.String.length_hook:=previous else N.String.length_hook:=previous;
+ result,List.rev !trace
+let ()=
+ for operation=0 to 3 do
+  List.iter(fun position->List.iter(fun lengths->for fault=0 to 2 do
+   incr cases;ensure "native length read count/order, short circuit or fault changed"
+    (length_trace true operation position lengths fault=length_trace false operation position lengths fault)
+  done)[[0;7];[0;0];[1;1]])[min_int;-1;0;1;max_int]
+ done;
+ (* The checked leaf results stay borrowed: no reconstruction of option,
+    payload or scanner result records at this boundary. *)
+ let brace=Some 7 and tilde=Some("user",9)in
+ let result={Shell_scan.dollar_next=4;dollar_output=Shell_scan.Dollar_marker('v',"payload")}in
+ let e={Shell.scanner_api_native with A.brace=(fun _ _->brace);tilde=(fun _ _ _->tilde);dollar=(fun _ _ _->result)}in
+ ensure "brace option reconstructed"(A.close_brace e "x"0==brace);
+ ensure "tilde option reconstructed"(A.tilde_prefix e "x"0~assignment:true==tilde);
+ let seen=ref false in
+ let next=A.scan_dollar e "$x"0~quoted:true~mark:(fun kind payload->
+  seen:=kind='v'&&payload==(match result.dollar_output with Shell_scan.Dollar_marker(_,text)->text|_->assert false);
+  (* The original reads dollar_next after invoking the selected callback. *)
+  Obj.set_field(Obj.repr result)0(Obj.repr 19))~add:(fun _->failwith "wrong emission")in
+ ensure "next index was snapshotted before callback or payload copied"(!seen&&next=19);
+ Printf.printf "PASS: primitive fault/read order and borrowed results; dollar next remains a post-callback read (%d total).\n%!" !cases
+let message original operation=
+ try (match operation with
+ |0->ignore((if original then O.close_paren else Shell.close_paren)""(-1))
+ |1->ignore((if original then O.close_brace else Shell.close_brace)""(-1))
+ |2->ignore((if original then O.scan_dollar else Shell.scan_dollar)""(-1)~quoted:false~mark:(fun _ _->())~add:(fun _->()))
+ |_->ignore((if original then O.tilde_prefix else Shell.tilde_prefix)""(-1)~assignment:false));failwith "missing scanner error"
+ with Invalid_argument text->text
+let ()=
+ let matrix original=let samples=Array.init 8(fun i->message original(i mod 4))in
+  Array.to_list(Array.map(fun a->Array.to_list(Array.map(fun b->a==b)samples))samples)in
+ ensure "native/bytecode error literal occurrence sharing changed"(matrix true=matrix false);
+ List.iter(fun original->for operation=0 to 3 do
+  let first=message original operation in let saved=first.[0]in
+  Bytes.set(Bytes.unsafe_of_string first)0 'X';
+  let again=message original operation in let visible=again==first&&again.[0]='X'in
+  Bytes.set(Bytes.unsafe_of_string first)0 saved;
+  ensure "error message mutation lost canonical literal"visible
+ done)[true;false];
+ Printf.printf "PASS: complete-shell exception literal identity matrices and unsafe mutation match each backend.\n%!"
+let weak value=let w=Weak.create 1 in Weak.set w 0(Some value);fun()->Weak.check w 0
+let[@inline never] callback_lifetime original marker tail=
+ let text=Bytes.to_string(Bytes.of_string(if marker then "$name"else"plain"))in
+ let mark_token=Bytes.create 4096 and add_token=Bytes.create 4096 in
+ let wt=weak text and wm=weak mark_token and wa=weak add_token in
+ let seen=ref None in
+ let sample()=Gc.full_major();Gc.full_major();seen:=Some(wt(),wm(),wa())in
+ let mark _ _=ignore(Sys.opaque_identity mark_token);sample()in
+ let add _=ignore(Sys.opaque_identity add_token);sample()in
+ let scan=if original then O.scan_dollar else Shell.scan_dollar in
+ (if tail then ignore(scan text 0~quoted:false~mark~add)
+ else let next=scan text 0~quoted:false~mark~add in ignore(Sys.opaque_identity next));
+ Option.get !seen
+let ()=
+ List.iter(fun marker->List.iter(fun tail->
+  let old=callback_lifetime true marker tail and current=callback_lifetime false marker tail in
+  Printf.printf "scanner callback Weak marker=%b tail=%b old=(%b,%b,%b) Source=(%b,%b,%b)\n%!"marker tail
+   (let a,_,_=old in a)(let _,b,_=old in b)(let _,_,c=old in c)
+   (let a,_,_=current in a)(let _,b,_=current in b)(let _,_,c=current in c);
+  ensure "raw public scanner callback retains consumed text or unused peer"(old=current)
+ )[false;true])[false;true]
