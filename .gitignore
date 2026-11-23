@@ -2,6 +2,9 @@ build/
 unikernel/lx/allocator_policy.ml
 unikernel/lx/allocator_policy.mli
 unikernel/lx/uint63.ml
+unikernel/lx/soma_nat.ml
+unikernel/lx/shell_parser.ml
+unikernel/lx/shell_parser.mli
 soma/.soma-cache/
 payloads/dl/
 payloads/hello

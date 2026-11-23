@@ -25,6 +25,14 @@ REQUIRED_PROPERTIES = {
     "coalescing_preserves_memory_class", "cut_keeps_ranges_sorted", "nonpositive_release_unchanged",
     "native_zero_has_dirty_source",
 }
+MODULES = {
+    "allocator": ("allocator_policy", REQUIRED_PROPERTIES, TRUSTED_ASSUMPTIONS),
+    "shell_parser": ("shell_parser", {
+        "take_preserves_suffix", "take_advances_position", "take_empty_unchanged",
+        "skip_separators_suffix", "redirections_suffix", "zero_fuel_rejects_command",
+        "zero_fuel_rejects_script",
+    }, set()),
+}
 
 
 def compiler():
@@ -46,14 +54,16 @@ def replace_if_changed(path, data):
     temporary.replace(path)
 
 
-def generate(destination):
-    with tempfile.TemporaryDirectory(prefix="kykeon-soma-allocator-") as temporary:
+def generate(destination, module="allocator"):
+    product, required, trusted = MODULES[module]
+    with tempfile.TemporaryDirectory(prefix="kykeon-soma-" + module + "-") as temporary:
         work = Path(temporary)
-        for name in ("allocator.soma", "allocator.exp"):
+        names = (module + ".soma", module + ".exp")
+        for name in names:
             shutil.copyfile(ROOT / "soma" / name, work / name)
         native = work / "native"
-        subprocess.run([compiler(), "extract", "allocator.soma", "-o", str(native)], cwd=work, check=True)
-        hashes = subprocess.check_output([compiler(), "hash", "allocator.soma"], cwd=work, text=True)
+        subprocess.run([compiler(), "extract", module + ".soma", "-o", str(native)], cwd=work, check=True)
+        hashes = subprocess.check_output([compiler(), "hash", module + ".soma"], cwd=work, text=True)
         definitions = {}
         assumptions = set()
         for line in hashes.splitlines():
@@ -64,34 +74,36 @@ def generate(destination):
             definitions[name] = {"contract": contract, "witness": witness}
             if assumed:
                 assumptions.update(assumed.split(", "))
-        missing = {"allocator." + name for name in REQUIRED_PROPERTIES} - definitions.keys()
-        unexpected = assumptions - TRUSTED_ASSUMPTIONS
+        missing = {module + "." + name for name in required} - definitions.keys()
+        unexpected = assumptions - trusted
         if missing or unexpected:
             raise RuntimeError(f"Allocator proof audit failed: missing={sorted(missing)}, untrusted={sorted(unexpected)}")
-        banner = b"(* Generated from soma/allocator.soma and its checked .exp; do not edit. *)\n"
+        banner = f"(* Generated from soma/{module}.soma and its checked .exp; do not edit. *)\n".encode()
         products = {
             "uint63.ml": (native / "uint63.ml").read_bytes(),
-            "allocator_policy.mli": banner + (native / "prog.mli").read_bytes(),
-            "allocator_policy.ml": banner + (native / "prog.ml").read_bytes(),
+            "soma_nat.ml": (native / "soma_nat.ml").read_bytes(),
+            product + ".mli": banner + (native / "prog.mli").read_bytes(),
+            product + ".ml": banner + (native / "prog.ml").read_bytes(),
         }
         for name, data in products.items():
             replace_if_changed(destination / name, data)
         manifest = {
             "source": {name: hashlib.sha256((work / name).read_bytes()).hexdigest()
-                       for name in ("allocator.soma", "allocator.exp")},
+                       for name in names},
             "products": {name: hashlib.sha256(data).hexdigest() for name, data in products.items()},
-            "properties": {name: definitions["allocator." + name] for name in sorted(REQUIRED_PROPERTIES)},
+            "properties": {name: definitions[module + "." + name] for name in sorted(required)},
             "assumptions": sorted(assumptions),
         }
-        replace_if_changed(ROOT / "build/soma-allocator.json", (json.dumps(manifest, indent=2) + "\n").encode())
-    print("Soma allocator: proofs checked, assumptions audited and native policy extracted.")
+        replace_if_changed(ROOT / f"build/soma-{module}.json", (json.dumps(manifest, indent=2) + "\n").encode())
+    print(f"Soma {module}: proofs checked, assumptions audited and native policy extracted.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "unikernel/lx")
+    parser.add_argument("--module", choices=MODULES, default="allocator")
     args = parser.parse_args()
     (ROOT / "build").mkdir(exist_ok=True)
     with (ROOT / "build/soma-allocator.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        generate(args.output.resolve())
+        generate(args.output.resolve(), args.module)
