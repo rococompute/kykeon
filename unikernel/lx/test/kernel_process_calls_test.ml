@@ -216,3 +216,16 @@ let ()=
  Printf.printf"kernel process calls: raw-original startup argv/env pending/joined lifetime guards passed (%d total)\n%!" !count
 
 let ()=Printf.printf"PASS: kernel process calls %d differential observations +%d explicit/stress/resource/bridge contracts =%d total checks; pending states remain explicitly labeled\n%!" !comparisons (!count - !comparisons) !count
+let ()=
+ let module B=Production_process_calls_binding in
+ fault_at:=None;hook:=(fun _->());events:=[];queue:=[];trace:=false;exec_mode:=Later;exec_result:=0;
+ let redirected=ref 0 in
+ B.spawn_thread_ref:=(fun th->incr redirected;emit"redirected-spawn"[th.tid]);
+ let promise=Lwt.with_value context(Some"direct-startup")(fun()->B.start_init~argv:["/program"]~env:[]~cwd:"/"~tty:3~stdin_null:false)in
+ ensure"delayed production startup spawned before exec completion"(Lwt.is_sleeping promise && !redirected=0 && not(List.exists(fun(n,_,_,_)->n="spawn")!events));
+ Lwt.with_value context(Some"other-resolver")(fun()->List.iter(fun(_,wake)->wake())!queue);
+ let ordered=List.rev !events in
+ ensure"production startup used mutable spawn ref"(!redirected=0 && not(List.exists(fun(n,_,_,_)->n="redirected-spawn")ordered));
+ ensure"production startup direct spawn order or caller scope changed"(List.filter_map(fun(n,_,_,scope)->if n="exec"||n="spawn"then Some(n,scope)else None)ordered=["exec",Some"direct-startup";"spawn",Some"direct-startup"] && state promise=`Return 77);
+ B.spawn_thread_ref:=R.spawn_thread;
+ Printf.printf"PASS: production startup uses direct spawn despite mutable ref override; delayed exec/caller scope preserved (%d differential +%d contracts =%d total)\n%!" !comparisons (!count - !comparisons) !count

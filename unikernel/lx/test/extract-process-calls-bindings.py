@@ -22,6 +22,7 @@ let thread_exit=R.thread_exit
 let proc_exit=R.proc_exit
 let do_execve=R.do_execve
 let wait_until=R.wait_until
+let spawn_thread=R.spawn_thread
 let spawn_thread_ref=ref R.spawn_thread
 let install_fd p obj=R.install p obj;0
 type obj_kind=Null|Tty of int

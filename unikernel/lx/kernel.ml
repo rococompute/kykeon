@@ -1171,5 +1171,6 @@ let () = do_execve_ref := do_execve
 
 (* Start the first process: [argv.(0)] is resolved like execve does. *)
 let start_init ~argv ~env ~cwd ~tty ~stdin_null =
-  Process_calls_runtime.start_init (process_call_effects ~arg:(fun _ -> assert false) ~path:(fun _ -> assert false))
-    ~argv ~env ~cwd ~tty ~stdin_null
+  let effects = process_call_effects ~arg:(fun _ -> assert false) ~path:(fun _ -> assert false) in
+  let initialization = {effects.Process_calls_runtime.initialization with spawn=spawn_thread} in
+  Process_calls_runtime.start_init {effects with initialization} ~argv ~env ~cwd ~tty ~stdin_null
