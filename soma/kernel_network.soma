@@ -4,6 +4,9 @@
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String.
 Import kernel_policy.
+Import ListNotations.
+Local Open Scope string_scope.
+Record network_intrinsics:={data_length:string->PrimInt63.int;data_byte:string->PrimInt63.int->PrimInt63.int;data_slice:string->PrimInt63.int->PrimInt63.int->string}.
 Inductive socket_field:=Socket_type|Socket_domain|Socket_connecting|Socket_eof|Socket_error|Socket_port|Socket_generation.
 Record socket_view(F:Type):={socket_domain:PrimInt63.int;socket_type:PrimInt63.int;socket_flow:option F;
  socket_connecting:bool;socket_eof:bool;socket_error:PrimInt63.int;socket_port:PrimInt63.int;
@@ -64,7 +67,7 @@ Arguments Connection_get {P K F} socket field continue. Arguments Connection_set
 Arguments Connection_notify {P K F} continue. Arguments Connection_pump {P K F} socket flow continue.
 Arguments Connection_failed {P K F} process ip port message continue.
 Section Control.
-Context {P O K B F N Q:Type}.
+Context {P O K B F N Q S:Type}.
 Inductive network_action:=
 | Network_done(value:network_finish)
 | Network_arg(index:nat)(continue:PrimInt63.int->network_action)
@@ -93,7 +96,25 @@ Inductive network_action:=
 | Network_log_connect(process:P)(ip:string)(port:PrimInt63.int)(continue:network_action)
 | Network_connect(network:N)(ip:string)(port:PrimInt63.int)(handler:connect_reply F->@connection_action P K F)(continue:Q->network_action)
 | Network_detach(promise:Q)(continue:network_action)
-with network_finish:=Network_return(value:PrimInt63.int)|Network_wait(promise:Q).
+| Network_peek(address size:PrimInt63.int)(continue:string->network_action)
+| Network_read64(address:PrimInt63.int)(continue:PrimInt63.int->network_action)
+| Network_write64(address value:PrimInt63.int)(continue:network_action)
+| Network_queue_empty(socket:K)(continue:bool->network_action)
+| Network_queue_peek(socket:K)(continue:string*PrimInt63.int*string->network_action)
+| Network_queue_peek_opt(socket:K)(continue:option(string*PrimInt63.int*string)->network_action)
+| Network_builder(capacity:PrimInt63.int)(continue:S->network_action)
+| Network_builder_length(builder:S)(continue:PrimInt63.int->network_action)
+| Network_builder_append(builder:S)(data:string)(continue:network_action)
+| Network_builder_char(builder:S)(byte:PrimInt63.int)(continue:network_action)
+| Network_log_dns(builder:S)(continue:network_action)
+| Network_dns(native:network_intrinsics)(data:string)(builder:S)(offset:PrimInt63.int)(continue:network_action)
+| Network_iovs(pointer index count:PrimInt63.int)(pairs:list(PrimInt63.int*PrimInt63.int))(continue:list(PrimInt63.int*PrimInt63.int)->network_action)
+| Network_gather(pairs:list(PrimInt63.int*PrimInt63.int))(parts:list string)(continue:string->network_action)
+| Network_invalid_argument(message:string)
+with network_finish:=Network_return(value:PrimInt63.int)|Network_wait(promise:Q)
+| Network_read(object:O)(address size:PrimInt63.int)(continue:PrimInt63.int->network_action)
+| Network_write(object:O)(data:string)
+| Network_send(socket:K)(object:O)(data:string)(destination:option(string*PrimInt63.int)).
 Definition finish value:=Network_done(Network_return value).
 Definition sys_socketpair process:=Network_pipe 4096%uint63 one one zero(fun x=>Network_pipe 4096%uint63 one one zero(fun y=>
  Network_arg 1(fun flags=>let ce:=negb(eq(PrimInt63.land flags 524288%uint63)zero)in Network_arg 1(fun flags=>let nb:=PrimInt63.land flags 2048%uint63 in
@@ -138,20 +159,83 @@ Definition sys_sockname process(local:bool):=Network_arg 0(fun fd=>Network_fd pr
  |Object_socket socket=>Network_state socket(fun state=>if local then local_name socket state else match socket_peer state with
   |None=>finish(sub zero 107%uint63)|Some(ip,port)=>write_name socket(socket_domain state)ip port end)
  |_=>finish(sub zero 88%uint63)end)end)).
+Definition dns_step native data builder offset continue:=
+ if lt offset(data_length native data)then let size:=data_byte native data offset in let end_:=add(add offset one)size in
+ if lt zero size&&le end_(data_length native data)then Network_builder_length builder(fun current=>
+  let next:=Network_builder_append builder(data_slice native data(add offset one)size)(Network_dns native data builder end_ continue)in
+  if lt zero current then Network_builder_char builder 46%uint63 next else next)
+ else continue else continue.
+Definition iov_step pointer index count pairs continue:=if eq count zero then continue(reverse pairs)else
+ let address:=add pointer(PrimInt63.mul 16%uint63 index)in
+ Network_read64(add address 8%uint63)(fun size=>Network_read64 address(fun base=>
+ Network_iovs pointer(add index one)(sub count one)((base,size)::pairs)continue)).
+Definition gather_step pairs parts continue:=match pairs with
+ |[]=>continue(String.concat ""(reverse parts))
+ |(base,size)::rest=>Network_peek base size(fun data=>Network_gather rest(data::parts)continue)end.
+Definition collect_iovs pointer count continue:=if lt count zero then Network_invalid_argument "List.init"else Network_iovs pointer zero count[]continue.
+Definition send_destination socket object data:=Network_arg 4(fun address=>if eq address zero then Network_done(Network_send socket object data None)
+ else Network_arg 4(fun address=>Network_read_address address(fun destination=>Network_done(Network_send socket object data destination)))).
+Definition send_trace native socket data continue:=Network_trace(fun trace=>if trace then Network_get socket Socket_type(fun kind=>
+ if eq kind 2%uint63&&lt 12%uint63(data_length native data)then Network_builder 64%uint63(fun builder=>
+ Network_dns native data builder 12%uint63(Network_log_dns builder continue))else continue)else continue).
+Definition sys_sendto native process:=Network_arg 0(fun fd=>Network_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 9%uint63)
+ |Some object=>Network_view object(fun view=>Network_arg 2(fun size=>Network_arg 1(fun address=>Network_peek address size(fun data=>match object_type view with
+ |Object_socket socket=>send_trace native socket data(send_destination socket object data)
+ |_=>Network_done(Network_write object data)end))))end)).
+Definition reply_received socket ip port result:=Network_arg 4(fun pointer=>if eq pointer zero then finish result else
+ Network_arg 5(fun size=>Network_arg 4(fun address=>Network_get socket Socket_domain(fun domain=>Network_write_address domain address size ip port(finish result))))).
+Definition received_plain object result:=Network_view object(fun view=>match object_type view with
+ |Object_socket socket=>Network_state socket(fun state=>if eq(socket_type state)2%uint63 then match socket_peer state with
+  |Some(ip,port)=>reply_received socket ip port result|None=>finish result end else finish result)
+ |_=>finish result end).
+Definition receive_object object continue:=Network_arg 2(fun size=>Network_arg 1(fun address=>Network_done(Network_read object address size continue))).
+Definition sys_recvfrom process:=Network_arg 0(fun fd=>Network_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 9%uint63)|Some object=>Network_view object(fun view=>match object_type view with
+ |Object_socket socket=>Network_get socket Socket_type(fun kind=>if eq kind 2%uint63 then Network_queue_empty socket(fun empty=>
+  if empty then receive_object object(received_plain object)else Network_queue_peek socket(fun packet=>let '(ip,port,_):=packet in receive_object object(reply_received socket ip port)))
+  else receive_object object(received_plain object))
+ |_=>receive_object object(received_plain object)end)end)).
+Definition message_sent object name data:=Network_view object(fun view=>match object_type view with
+ |Object_socket socket=>if eq name zero then Network_done(Network_send socket object data None)else Network_read_address name(fun destination=>Network_done(Network_send socket object data destination))
+ |_=>Network_done(Network_write object data)end).
+Definition message_received source name message result:=match source with
+ |Some(domain,ip,port)=>if eq name zero then finish result else Network_write_address domain name(add message 8%uint63)ip port(finish result)
+ |None=>if eq name zero then finish result else Network_write32(add message 8%uint63)zero(finish result)end.
+Definition message_receive object name message pairs:=Network_write64(add message 40%uint63)zero(Network_write32(add message 48%uint63)zero
+ (Network_view object(fun view=>let perform source:=match pairs with []=>finish zero|(base,size)::_=>Network_done(Network_read object base size(message_received source name message))end in
+ match object_type view with
+ |Object_socket socket=>Network_state socket(fun state=>if eq(socket_type state)2%uint63 then Network_queue_peek_opt socket(fun packet=>
+  perform(match packet with None=>None|Some(ip,port,_)=>Some(socket_domain state,ip,port)end))else perform None)
+ |_=>perform None end))).
+Definition sys_message_io process(send:bool):=Network_arg 0(fun fd=>Network_fd process fd(fun found=>match found with
+ |None=>finish(sub zero 9%uint63)|Some object=>Network_arg 1(fun message=>Network_read64 message(fun name=>Network_read64(add message 16%uint63)(fun pointer=>
+ Network_read64(add message 24%uint63)(fun count=>collect_iovs pointer count(fun pairs=>if send then Network_gather pairs[](message_sent object name)
+ else message_receive object name message pairs)))))end)).
+
 End Control.
-Arguments Network_done {P O K B F N Q} value. Arguments Network_return {P O K B F N Q} value. Arguments Network_wait {P O K B F N Q} promise.
-Arguments Network_arg {P O K B F N Q} index continue. Arguments Network_pid {P O K B F N Q} process continue.
-Arguments Network_pipe {P O K B F N Q} capacity readers writers generation continue.
-Arguments Network_pair {P O K B F N Q} flags creator rx tx continue. Arguments Network_socket {P O K B F N Q} capacity initial continue.
-Arguments Network_object {P O K B F N Q} flags socket continue. Arguments Network_install {P O K B F N Q} process object cloexec continue.
-Arguments Network_write16 {P O K B F N Q} address value continue. Arguments Network_write32 {P O K B F N Q} address value continue.
-Arguments Network_read32 {P O K B F N Q} address continue. Arguments Network_fd {P O K B F N Q} process number continue.
-Arguments Network_view {P O K B F N Q} object continue. Arguments Network_state {P O K B F N Q} socket continue.
-Arguments Network_get {P O K B F N Q} socket field continue. Arguments Network_set {P O K B F N Q} socket field value continue.
-Arguments Network_peer {P O K B F N Q} socket peer continue. Arguments Network_read_address {P O K B F N Q} address continue.
-Arguments Network_write_address {P O K B F N Q} domain address length_pointer ip port continue.
-Arguments Network_stack {P O K B F N Q} continue. Arguments Network_local_ip {P O K B F N Q} network continue.
-Arguments Network_allowed {P O K B F N Q} ip port continue. Arguments Network_denied {P O K B F N Q} process ip port continue.
-Arguments Network_trace {P O K B F N Q} continue. Arguments Network_log_connect {P O K B F N Q} process ip port continue.
-Arguments Network_connect {P O K B F N Q} network ip port handler continue. Arguments Network_detach {P O K B F N Q} promise continue.
-Definition main:=(@sys_socketpair,@sys_socket,@sys_connect,@sys_bind,@sys_sockname,@connected,@pump_step,@received, @initial_socket).
+Arguments Network_done {P O K B F N Q S} value. Arguments Network_return {P O K B F N Q S} value. Arguments Network_wait {P O K B F N Q S} promise.
+Arguments Network_arg {P O K B F N Q S} index continue. Arguments Network_pid {P O K B F N Q S} process continue.
+Arguments Network_pipe {P O K B F N Q S} capacity readers writers generation continue.
+Arguments Network_pair {P O K B F N Q S} flags creator rx tx continue. Arguments Network_socket {P O K B F N Q S} capacity initial continue.
+Arguments Network_object {P O K B F N Q S} flags socket continue. Arguments Network_install {P O K B F N Q S} process object cloexec continue.
+Arguments Network_write16 {P O K B F N Q S} address value continue. Arguments Network_write32 {P O K B F N Q S} address value continue.
+Arguments Network_read32 {P O K B F N Q S} address continue. Arguments Network_fd {P O K B F N Q S} process number continue.
+Arguments Network_view {P O K B F N Q S} object continue. Arguments Network_state {P O K B F N Q S} socket continue.
+Arguments Network_get {P O K B F N Q S} socket field continue. Arguments Network_set {P O K B F N Q S} socket field value continue.
+Arguments Network_peer {P O K B F N Q S} socket peer continue. Arguments Network_read_address {P O K B F N Q S} address continue.
+Arguments Network_write_address {P O K B F N Q S} domain address length_pointer ip port continue.
+Arguments Network_stack {P O K B F N Q S} continue. Arguments Network_local_ip {P O K B F N Q S} network continue.
+Arguments Network_allowed {P O K B F N Q S} ip port continue. Arguments Network_denied {P O K B F N Q S} process ip port continue.
+Arguments Network_trace {P O K B F N Q S} continue. Arguments Network_log_connect {P O K B F N Q S} process ip port continue.
+Arguments Network_connect {P O K B F N Q S} network ip port handler continue. Arguments Network_detach {P O K B F N Q S} promise continue.
+Arguments Network_peek {P O K B F N Q S} address size continue. Arguments Network_read64 {P O K B F N Q S} address continue.
+Arguments Network_write64 {P O K B F N Q S} address value continue. Arguments Network_queue_empty {P O K B F N Q S} socket continue.
+Arguments Network_queue_peek {P O K B F N Q S} socket continue. Arguments Network_queue_peek_opt {P O K B F N Q S} socket continue.
+Arguments Network_builder {P O K B F N Q S} capacity continue. Arguments Network_builder_length {P O K B F N Q S} builder continue.
+Arguments Network_builder_append {P O K B F N Q S} builder data continue. Arguments Network_builder_char {P O K B F N Q S} builder byte continue.
+Arguments Network_log_dns {P O K B F N Q S} builder continue. Arguments Network_dns {P O K B F N Q S} native data builder offset continue.
+Arguments Network_iovs {P O K B F N Q S} pointer index count pairs continue. Arguments Network_gather {P O K B F N Q S} pairs parts continue.
+Arguments Network_invalid_argument {P O K B F N Q S} message. Arguments Network_read {P O K B F N Q S} object address size continue.
+Arguments Network_write {P O K B F N Q S} object data. Arguments Network_send {P O K B F N Q S} socket object data destination.
+Definition main:=(@sys_socketpair,@sys_socket,@sys_connect,@sys_bind,@sys_sockname,@connected,@pump_step,@received, @initial_socket,@sys_sendto,@sys_recvfrom,@sys_message_io,@dns_step,@iov_step,@gather_step).

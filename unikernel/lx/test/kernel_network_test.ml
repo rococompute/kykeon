@@ -5,6 +5,7 @@ module P=Kernel_process
 module D=Kernel_syscall
 open R
 open Lwt.Infix
+let native={N.data_length=String.length;data_byte=(fun text offset->Char.code text.[offset]);data_slice=String.sub}
 let effects arg={
  A.arg;pid=(fun p->p.process_state.P.proc_pid);
  pipe=(fun capacity readers writers generation->{pbuf=Buffer.create capacity;readers;writers;pgen=generation});
@@ -24,23 +25,31 @@ let effects arg={
  trace=(fun()-> !(R.trace));log_connect=(fun p ip port->Log.info(fun m->m "[%d] connect %s:%d"p.process_state.P.proc_pid ip port));
  connect=(fun net ip port->net.Net.connect ip port);async=R.Lwt.async;flow=R.set_flow;append=(fun k data->Buffer.add_string k.rx data);
  read=(fun flow->flow.Net.read());notify=R.notify;
- log_failed=(fun p ip port message->Log.info(fun m->m "[%d] connect %s:%d failed: %s"p.process_state.P.proc_pid ip port message))
+ log_failed=(fun p ip port message->Log.info(fun m->m "[%d] connect %s:%d failed: %s"p.process_state.P.proc_pid ip port message));
+ peek=Guest.peek;read64=Guest.get_u64;write64=Guest.set_u64;
+ queue_empty=(fun k->Queue.is_empty k.udpq);
+ queue_peek=(fun k->let ip,port,data=Queue.peek k.udpq in(ip,port),data);
+ queue_peek_opt=(fun k->Option.map(fun(ip,port,data)->(ip,port),data)(Queue.peek_opt k.udpq));
+ builder=Buffer.create;builder_length=Buffer.length;builder_append=Buffer.add_string;builder_char=(fun b byte->Buffer.add_char b(Char.chr byte));
+ log_dns=(fun b->Log.info(fun m->m "udp send: dns query %s"(Buffer.contents b)));
+ read_object=(fun o address size->R.obj_read()o address size);write_object=(fun o data->R.obj_write()o data);
+ send=(fun k o data destination->R.sock_send()k o data destination)
 }
-let action p=function D.Sys_socketpair->N.sys_socketpair p|D.Sys_socket->N.sys_socket p|D.Sys_connect->N.sys_connect p|D.Sys_bind->N.sys_bind p|D.Sys_sockname local->N.sys_sockname p local|_->assert false
+let action p=function D.Sys_socketpair->N.sys_socketpair p|D.Sys_socket->N.sys_socket p|D.Sys_connect->N.sys_connect p|D.Sys_bind->N.sys_bind p|D.Sys_sockname local->N.sys_sockname p local|D.Sys_sendto->N.sys_sendto native p|D.Sys_recvfrom->N.sys_recvfrom p|D.Sys_message_io send->N.sys_message_io p send|_->assert false
 let err=function R.Fault->"fault"|R.Foreign n->"foreign:"^string_of_int n|e->Printexc.to_string e
 let promise_state unitpromise=match Real_lwt.state unitpromise with Real_lwt.Sleep->`Sleep|Real_lwt.Return()->`Return|Real_lwt.Fail e->`Fail(err e)
 let int_state promise=match Real_lwt.state promise with Real_lwt.Sleep->`Sleep|Real_lwt.Return n->`Return n|Real_lwt.Fail e->`Fail(err e)
 type config={args:int array;object_kind:int;stype:int;domain:int;flags:int;flow:bool;connecting:bool;eof:bool;serr:int;lport:int;peer:(string*int)option;
  generation:int;network:bool;allowed:bool;destination:(string*int)option;capacity:int;delay:int;connect_error:string option;connect_reject:exn option;
- read_replies:[`Data of string|`Eof|`Error of string]list;read_reject:exn option;trace:bool;mutation:int}
+ read_replies:[`Data of string|`Eof|`Error of string]list;read_reject:exn option;trace:bool;mutation:int;log_enabled:bool;io_result:int;io_error:exn option;data:string;packets:(string*int*string)list;words:(int*int)list;buffers:(int*string)list}
 let base={args=[|0;0x1000;0x2000;0x3000;0;0|];object_kind=0;stype=1;domain=2;flags=0;flow=false;connecting=false;eof=false;serr=0;lport=0;peer=None;
  generation=max_int;network=true;allowed=true;destination=Some("192.0.2.1",443);capacity=128;delay=0;connect_error=None;connect_reject=None;
- read_replies=[`Data"hello";`Data"\000world";`Eof];read_reject=None;trace=false;mutation=0}
+ read_replies=[`Data"hello";`Data"\000world";`Eof];read_reject=None;trace=false;mutation=0;log_enabled=true;io_result=5;io_error=None;data="payload";packets=[];words=[];buffers=[]}
 let count=ref 0
 let capture ?failure ?(error=R.Fault)c kind original=
  R.failure:=None;R.error:=error;R.hook:=(fun _->());R.events:=[];R.index:=0;R.jobs:=[];R.sockets:=[];
- R.next_object:=100;R.Buffer.next:=0;R.Queue.next:=0;Hashtbl.clear Guest.memory;Hashtbl.clear Guest.words;Hashtbl.clear R.addresses;
- let pending:(unit->unit)list ref=ref[]in
+ R.next_object:=100;R.Buffer.next:=0;R.Buffer.allocated:=[];R.Queue.next:=0;Hashtbl.clear Guest.memory;Hashtbl.clear Guest.words;Hashtbl.clear Guest.bytes;Hashtbl.clear R.addresses;
+ let pending=R.pending in pending:=[];R.io_delay:=(c.delay land 4<>0);R.io_error:=c.io_error;R.io_result:=c.io_result;R.Log.enabled:=c.log_enabled;
  let defer bit promise=if c.delay land bit=0 then promise else let gate,resolver=Real_lwt.wait()in
   pending:= !pending@[fun()->Real_lwt.on_any promise(fun value->Real_lwt.wakeup_later resolver value)(fun e->Real_lwt.wakeup_later_exn resolver e)];gate in
  let replies=ref c.read_replies in
@@ -49,13 +58,19 @@ let capture ?failure ?(error=R.Fault)c kind original=
   write=(fun _->Lwt.return(Ok()));close=(fun()->Lwt.return_unit)}in
  let k={domain=c.domain;stype=c.stype;flow=(if c.flow then Some flow else None);connecting=c.connecting;rx=Buffer.create 4096;eof=c.eof;serr=c.serr;
   lport=c.lport;peer=c.peer;udpq=Queue.create();wq=Lwt.return_unit;sgen=c.generation}in ignore(R.socket_id k);
+ List.iter(fun packet->Real_queue.add packet k.udpq.raw)c.packets;
  let second={k with rx=Buffer.create 4096;flow=None;sgen=17}in ignore(R.socket_id second);
  let x={pbuf=Buffer.create 4096;readers=3;writers=4;pgen=5}and y={pbuf=Buffer.create 4096;readers=6;writers=7;pgen=8}in
  let obj={oid=10;k=(match c.object_kind with 0->Sock k|1->Sockpair{rx=x;tx=y;creator_pid=7}|_->Other);fl=c.flags;pos=11;refs=12;opath="/original"}in
  let p={process_state=P.initial 7 None(Hashtbl.create 8)()}in
  if c.object_kind<>3 then Hashtbl.replace p.process_state.P.proc_fds c.args.(0){obj;cloexec=false};
  let th={proc=p;ctx={Guest.id=9;registers=Array.make 40 0}}in Array.iteri(fun i value->th.ctx.registers.(i)<-value)c.args;
- Hashtbl.replace Guest.words c.args.(2)c.capacity;Hashtbl.replace R.addresses c.args.(1)c.destination;
+ Hashtbl.replace Guest.words c.args.(2)c.capacity;
+ List.iter(fun(address,value)->Hashtbl.replace Guest.words address value)c.words;
+ Hashtbl.replace Guest.bytes c.args.(1)c.data;
+ List.iter(fun(address,data)->Hashtbl.replace Guest.bytes address data)c.buffers;
+ Hashtbl.replace R.addresses c.args.(1)c.destination;Hashtbl.replace R.addresses c.args.(4)c.destination;
+ let name=Option.value ~default:0(Hashtbl.find_opt Guest.words c.args.(1))in if name<>0 then Hashtbl.replace R.addresses name c.destination;
  let net={Net.id=2;connect=(fun ip port->R.emit "connect"[port][ip];let result=match c.connect_reject with Some e->Lwt.fail e|None->Lwt.return(match c.connect_error with None->Ok flow|Some message->Error message)in defer 1 result);
   local_ip=(fun()->R.emit "local.ip"[][];"192.0.2.9")}in
  R.Net.stack:=(if c.network then Some net else None);R.Net.allowed:=(fun ip port->R.emit "allowed"[port][ip];c.allowed);R.trace:=c.trace;
@@ -82,6 +97,16 @@ let capture ?failure ?(error=R.Fault)c kind original=
  |18,"allowed"->k.connecting<-true
  |19,"notify"->th.ctx.registers.(1)<-0x9999;p.process_state<-{p.process_state with P.proc_pid=31}
  |20,"address.read"->Hashtbl.replace p.process_state.P.proc_fds c.args.(0){obj={obj with oid=99;k=Other};cloexec=true}
+ |21,"buffer.create"->R.trace:=false
+ |23,"buffer.append"->(match !(Buffer.allocated)with b::_->Real_buffer.clear b.raw|[]->())
+ |24,"read64"->(match !(R.events)with (_,address::_,_,_)::_ when address=0x2008->Hashtbl.replace Guest.words 0x2000 0x9000|_->())
+ |25,"object.read"->obj.k<-Other
+ |27,"peek"->obj.k<-Other
+ |28,"peek"->R.trace:=true
+ |29,"queue.peek_opt"->Real_queue.clear k.udpq.raw;Real_queue.add("shifted",66,"changed")k.udpq.raw
+ |30,"write64"->Hashtbl.replace p.process_state.P.proc_fds c.args.(0){obj={obj with oid=99;k=Other};cloexec=true}
+ |31,"object.read"->th.ctx.registers.(4)<-0x6000;th.ctx.registers.(5)<-0x7000
+ |32,"peek"->k.peer<-Some("new-peer",55)
  |_->());
  R.events:=[];R.index:=0;R.failure:=failure;
  let run()=if original then R.syscall th kind else A.perform(effects(R.reg th))(action p kind)in
@@ -97,16 +122,21 @@ let capture ?failure ?(error=R.Fault)c kind original=
   let sockets=List.map(fun(k,id)->id,sock_snapshot k)!(R.sockets)|>List.sort compare in
   let memory=Hashtbl.fold(fun address text xs->(address,text)::xs)Guest.memory[]|>List.sort compare in
   status,List.rev !(R.events),(p.process_state.P.proc_pid,fds,sockets,object_snapshot obj,pipe_snapshot x,pipe_snapshot y,memory,Array.to_list th.ctx.registers,
-   List.map promise_state !(R.jobs),!replies,!(R.next_object),!(R.Buffer.next),!(R.Queue.next),Option.map(fun n->n.Net.id)!(R.Net.stack),!(R.trace))in
+   List.map promise_state !(R.jobs),!replies,!(R.next_object),!(R.Buffer.next),!(R.Queue.next),Option.map(fun n->n.Net.id)!(R.Net.stack),!(R.trace),
+   List.map(fun b->b.Buffer.bid,Real_buffer.contents b.raw)!(R.Buffer.allocated),
+   (Hashtbl.fold(fun address value xs->(address,value)::xs)Guest.words[]|>List.sort compare))in
  let phases=ref[snap()]in
  let rec drain limit=if limit=0 then failwith"fake network queue did not quiesce"else match !pending with []->()|wake::rest->pending:=rest;
-  Real_lwt.with_value R.scope(Some 999)(fun()->R.events:=("wake",[],[],Real_lwt.get R.scope)::!(R.events);wake());
+  Real_lwt.with_value R.scope(Some 999)(fun()->
+   if c.mutation=22 then k.peer<-Some("wake-peer",88);
+   if c.mutation=26 then(second.peer<-Some("other-socket-peer",77);obj.k<-Sock second);
+   R.events:=("wake",[],[],Real_lwt.get R.scope)::!(R.events);wake());
   phases:=snap()::!phases;drain(limit-1)in drain 1000;List.rev !phases
 let check ?failure ?error c kind=
  let expected=capture ?failure ?error c kind true in let actual=capture ?failure ?error c kind false in incr count;
  if expected<>actual then begin
  Printf.eprintf"Network mismatch #%d kind=%s obj=%d stype=%d flags=%#x mutation=%d delay=%d failure=%s\n" !count
-  (match kind with D.Sys_socketpair->"socketpair"|D.Sys_socket->"socket"|D.Sys_connect->"connect"|D.Sys_bind->"bind"|D.Sys_sockname b->if b then"getsockname"else"getpeername"|_->"?")c.object_kind c.stype c.flags c.mutation c.delay(match failure with None->"none"|Some n->string_of_int n);
+  (match kind with D.Sys_socketpair->"socketpair"|D.Sys_socket->"socket"|D.Sys_connect->"connect"|D.Sys_bind->"bind"|D.Sys_sockname b->if b then"getsockname"else"getpeername"|D.Sys_sendto->"sendto"|D.Sys_recvfrom->"recvfrom"|D.Sys_message_io b->if b then"sendmsg"else"recvmsg"|_->"?")c.object_kind c.stype c.flags c.mutation c.delay(match failure with None->"none"|Some n->string_of_int n);
  let dump phases=List.iteri(fun i(status,events,_)->Printf.eprintf"phase=%d status=%s\n"i(match status with `Sleep->"sleep"|`Return n->"return:"^string_of_int n|`Fail e->"fail:"^e|`Throw e->"throw:"^e);
   List.iter(fun(name,values,strings,scope)->Printf.eprintf" %s [%s] [%s] scope=%s\n"name(String.concat","(List.map string_of_int values))(String.concat","(List.map String.escaped strings))(match scope with None->"none"|Some n->string_of_int n))events)phases in
  dump expected;dump actual;failwith"network policy differs"end;expected
@@ -192,3 +222,75 @@ let ()=
  done;
  large_pump();
  Printf.printf"PASS: %d socket-control comparisons match original OCaml, including creation/defaults, descriptor/address order, bind/names, egress and nonblocking connect, scoped detached pumps, live state, async exceptions, fault prefixes and100k unbounded read steps.\n" !count
+
+let send_base={base with args=[|0;0x1000;7;0;0x4000;0x5000|];stype=2}
+let message_base={base with args=[|0;0x1000;0;0;0;0|];stype=2;
+ words=[0x1000,0x7000;0x1010,0x2000;0x1018,2;0x2000,0x3000;0x2008,3;0x2010,0x4000;0x2018,4];buffers=[0x3000,"abc";0x4000,"defg"]}
+let message_case count name pointer fields=
+ {message_base with words=[0x1000,name;0x1010,pointer;0x1018,count]@fields}
+let data_contracts()=
+ let c={send_base with packets=["source",123,"packet"]}in
+ let phases=capture{c with delay=4;mutation=22}D.Sys_recvfrom true in
+ let(before,events,_)=List.hd phases and(after,after_events,_)=last phases in
+ assert_contract "recvfrom suspends after queue-source snapshot"(before=`Sleep&&has"queue.peek"events&&not(has"address.write"events));
+ assert_contract "queued source retained across peer changes while waiting"(after=`Return 5&&List.exists(fun(name,values,strings,scope)->name="address.write"&&List.mem 123 values&&strings=["source"]&&scope=Some 700)after_events);
+ let phases=capture{send_base with delay=4;mutation=22;peer=None}D.Sys_recvfrom true in
+ let(_,events,_)=last phases in
+ assert_contract "ordinary datagram recv reads peer after await"(List.exists(fun(name,values,strings,_)->name="address.write"&&List.mem 88 values&&strings=["wake-peer"])events);
+ let(_,events,_)=last(capture(message_case 0 0x7000 0x2000[])(D.Sys_message_io false)true)in
+ assert_contract "zero-iov recvmsg still clears control fields and probes source"(has"write64"events&&has"write32"events&&has"queue.peek_opt"events&&not(has"object.read"events));
+ let(status,events,_)=last(capture(message_case(-1)0 0x2000[])(D.Sys_message_io false)true)in
+ assert_contract "negative iov count throws after headers before control writes"(status=`Throw"Invalid_argument(\"List.init\")"&&not(has"write64"events)&&not(has"write32"events));
+ let(_,events,_)=last(capture message_base(D.Sys_message_io false)true)in
+ let iov_reads=List.filter_map(fun(name,values,_,_)->if name="read64"then Some values else None)events in
+ assert_contract "iov size read precedes base for each ascending slot"(iov_reads=[[0x1000];[0x1010];[0x1018];[0x2008];[0x2000];[0x2018];[0x2010]])
+let data_cases()=
+ let cases=ref[]in let add kind c=cases:=(kind,c)::!cases in
+ for object_kind=0 to 3 do List.iter(fun stype->List.iter(fun count->List.iter(fun destination->List.iter(fun trace->List.iter(fun log_enabled->
+  add D.Sys_sendto{send_base with object_kind;stype;args=[|0;0x1000;count;0;0x4000;0x5000|];destination;trace;log_enabled;
+   data=String.make 12 '\000'^"\003www\007example\003com\000"}
+ )[false;true])[false;true])[None;Some("peer",53)])[-1;0;1;12;13;29;64;65537])[0;1;2;17]done;
+ for object_kind=0 to 3 do List.iter(fun stype->List.iter(fun peer->List.iter(fun packets->List.iter(fun pointer->List.iter(fun io_result->for delay=0 to 1 do
+  add D.Sys_recvfrom{send_base with object_kind;stype;peer;packets;args=[|0;0x1000;7;0;pointer;0x5000|];io_result;delay=delay*4}
+ done)[-11;0;1;5])[0;0x4000]) [ [];["first",17,"one";"second",18,"two"]])[None;Some("peer",53)])[1;2]done;
+ let vectors=[-1,[];0,[];1,[0x2000,0x3000;0x2008,0];1,[0x2000,0x3000;0x2008,3];
+  2,[0x2000,0x3000;0x2008,3;0x2010,0x4000;0x2018,4];3,[0x2000,0x3000;0x2008,3;0x2010,0x4000;0x2018,4;0x2020,0x9000;0x2028,2];
+  1,[0x2000,max_int;0x2008,4];1,[0x2000,0x3000;0x2008,(-1)]]in
+ for object_kind=0 to 3 do List.iter(fun stype->List.iter(fun send->List.iter(fun(name,pointer)->List.iter(fun(count,fields)->List.iter(fun packets->for delay=0 to 1 do
+  let c=message_case count name pointer fields in
+  add(D.Sys_message_io send){c with object_kind;stype;packets;delay=delay*4}
+ done)[ [];["first",17,"one";"second",18,"two"]])vectors)[0,0x2000;0x7000,0x2000;0x7000,max_int-16]) [false;true])[1;2]done;
+ (* Every DNS length byte in a complete and truncated packet. *)
+ for byte=0 to 255 do List.iter(fun suffix->let data=String.make 12 '\000'^String.make 1(Char.chr byte)^suffix in
+  add D.Sys_sendto{send_base with args=[|0;0x1000;String.length data;0;0;0|];data;trace=true}
+ ) ["";String.make 255 'x']done;
+ List.iter(fun io_error->List.iter(fun delay->List.iter(fun kind->add kind{message_base with io_error;delay})
+  [D.Sys_sendto;D.Sys_recvfrom;D.Sys_message_io true;D.Sys_message_io false])[0;4])[Some R.Fault;Some(R.Foreign 17);Some(Failure"I/O failure")];
+ List.rev !cases
+let large_vectors_and_dns()=
+ let pointer=0x2000 in
+ let fields=List.init 100000(fun i->[pointer+i*16,0x900000+i;pointer+i*16+8,0])|>List.concat in
+ ignore(check(message_case 100000 0 pointer fields)(D.Sys_message_io true));
+ let label=String.make 1(Char.chr 1)^"x"in
+ let data=String.make 12 '\000'^String.concat""(List.init 25000(fun _->label))^"\000"in
+ ignore(check{send_base with args=[|0;0x1000;String.length data;0;0;0|];data;trace=true}D.Sys_sendto)
+let ()=
+ data_contracts();let cases=data_cases()in List.iter(fun(kind,c)->ignore(check c kind))cases;
+ let targeted=List.filteri(fun i _->i mod 61=0)cases@
+ [D.Sys_recvfrom,{send_base with packets=["source",53,"packet"];delay=4};
+  D.Sys_recvfrom,{send_base with peer=Some("source",53);delay=4};
+  D.Sys_message_io false,{message_base with packets=["source",53,"packet"];delay=4};
+  D.Sys_message_io true,message_base;
+  D.Sys_sendto,{send_base with data=String.make 12 '\000'^"\001a\001b\001c\000";args=[|0;0x1000;19;0;0x4000;0x5000|];trace=true}]in
+ let errors=[R.Fault;R.Foreign 17;Failure"primitive failure"]in
+ List.iter(fun(kind,c)->for mutation=0 to 32 do let c={c with mutation}in let(_,events,_)=last(check c kind)in
+  List.iteri(fun failure _->List.iter(fun error->ignore(check ~failure ~error c kind))errors)
+   (List.filter(fun(name,_,_,_)->name<>"wake"&&name<>"async.error")events)
+ done)targeted;
+ let rng=Random.State.make[|0x4e455444;0x534f4d41|]in
+ for _=1 to 10000 do let kind,c=List.nth cases(Random.State.int rng(List.length cases))in
+  ignore(check{c with mutation=Random.State.int rng 33;io_result=(if Random.State.bool rng then -11 else Random.State.bits rng);delay=Random.State.int rng 2*4;
+   peer=(if Random.State.bool rng then None else Some("random-peer",Random.State.bits rng))}kind)
+ done;
+ large_vectors_and_dns();
+ Printf.printf"PASS: %d total socket control/data comparisons match original OCaml, including send/receive/message I/O, complete iov reads, DNS bytes/builders, scopes, callback faults and unbounded vectors/labels.\n" !count

@@ -2,7 +2,7 @@
    completion and the bind/async boundaries of the detached read pump. *)
 open Lwt.Infix
 module N=Kernel_network
-type ('p,'o,'k,'b,'f,'n) effects={
+type ('p,'o,'k,'b,'f,'n,'s) effects={
  arg:int->int;pid:'p->int;
  pipe:int->int->int->int->'b;
  pair:int->int->'b->'b->'o;
@@ -22,6 +22,10 @@ type ('p,'o,'k,'b,'f,'n) effects={
  async:(unit->unit Lwt.t)->unit;
  flow:'k->'f->unit;append:'k->string->unit;read:'f-> [ `Data of string|`Eof|`Error of string ] Lwt.t;
  notify:unit->unit;log_failed:'p->string->int->string->unit;
+ peek:int->int->string;read64:int->int;write64:int->int->unit;
+ queue_empty:'k->bool;queue_peek:'k->(string*int)*string;queue_peek_opt:'k->((string*int)*string)option;
+ builder:int->'s;builder_length:'s->int;builder_append:'s->string->unit;builder_char:'s->int->unit;log_dns:'s->unit;
+ read_object:'o->int->int->int Lwt.t;write_object:'o->string->int Lwt.t;send:'k->'o->string->(string*int)option->int Lwt.t;
 }
 let rec pump e=function
  |N.Pump_done->Lwt.return_unit
@@ -69,4 +73,24 @@ let rec control e=function
   let promise=e.connect network ip port >|=fun reply->complete e(handler(match reply with Ok flow->N.Connect_ok flow|Error message->N.Connect_error message))in
   control e(next promise)
  |N.Network_detach(promise,next)->e.async(fun()->promise >|=ignore);control e next
-let perform e action=match control e action with N.Network_return value->Lwt.return value|N.Network_wait promise->promise
+ |N.Network_peek(address,size,next)->control e(next(e.peek address size))
+ |N.Network_read64(address,next)->control e(next(e.read64 address))
+ |N.Network_write64(address,value,next)->e.write64 address value;control e next
+ |N.Network_queue_empty(socket,next)->control e(next(e.queue_empty socket))
+ |N.Network_queue_peek(socket,next)->control e(next(e.queue_peek socket))
+ |N.Network_queue_peek_opt(socket,next)->control e(next(e.queue_peek_opt socket))
+ |N.Network_builder(capacity,next)->control e(next(e.builder capacity))
+ |N.Network_builder_length(builder,next)->control e(next(e.builder_length builder))
+ |N.Network_builder_append(builder,data,next)->e.builder_append builder data;control e next
+ |N.Network_builder_char(builder,byte,next)->e.builder_char builder byte;control e next
+ |N.Network_log_dns(builder,next)->e.log_dns builder;control e next
+ |N.Network_dns(native,data,builder,offset,next)->control e(N.dns_step native data builder offset next)
+ |N.Network_iovs(pointer,index,count,pairs,next)->control e(N.iov_step pointer index count pairs next)
+ |N.Network_gather(pairs,parts,next)->control e(N.gather_step pairs parts next)
+ |N.Network_invalid_argument message->invalid_arg message
+let rec perform e action=match control e action with
+ |N.Network_return value->Lwt.return value
+ |N.Network_wait promise->promise
+ |N.Network_read(object_,address,size,next)->e.read_object object_ address size >>=fun result->perform e(next result)
+ |N.Network_write(object_,data)->e.write_object object_ data
+ |N.Network_send(socket,object_,data,destination)->e.send socket object_ data destination

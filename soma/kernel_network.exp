@@ -8,17 +8,17 @@ Theorem initial_socket_error_zero : forall F domain kind,socket_error(@initial_s
 Proof. reflexivity. Qed.
 Theorem initial_socket_generation_zero : forall F domain kind,socket_generation(@initial_socket F domain kind)=zero.
 Proof. reflexivity. Qed.
-Theorem socketpair_allocates_buffer_before_registers : forall P O K B F N Q process,
- exists next,@sys_socketpair P O K B F N Q process=Network_pipe 4096%uint63 one one zero next.
+Theorem socketpair_allocates_buffer_before_registers : forall P O K B F N Q S process,
+ exists next,@sys_socketpair P O K B F N Q S process=Network_pipe 4096%uint63 one one zero next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem socket_reads_domain_first : forall P O K B F N Q process,
- exists next,@sys_socket P O K B F N Q process=Network_arg 0 next.
+Theorem socket_reads_domain_first : forall P O K B F N Q S process,
+ exists next,@sys_socket P O K B F N Q S process=Network_arg 0 next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem connect_reads_descriptor_argument_first : forall P O K B F N Q process,
- exists next,@sys_connect P O K B F N Q process=Network_arg 0 next.
+Theorem connect_reads_descriptor_argument_first : forall P O K B F N Q S process,
+ exists next,@sys_connect P O K B F N Q S process=Network_arg 0 next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem bind_reads_descriptor_argument_first : forall P O K B F N Q process,
- exists next,@sys_bind P O K B F N Q process=Network_arg 0 next.
+Theorem bind_reads_descriptor_argument_first : forall P O K B F N Q S process,
+ exists next,@sys_bind P O K B F N Q S process=Network_arg 0 next.
 Proof. intros. eexists. reflexivity. Qed.
 Theorem pump_error_sets_error_before_eof : forall K F socket flow message,
  exists next,@received K F socket flow(Read_error message)=Pump_set socket Socket_error 104%uint63(Pump_set socket Socket_eof one next).
@@ -41,9 +41,61 @@ Theorem initial_socket_port_zero : forall F domain kind,socket_port(@initial_soc
 Proof. reflexivity. Qed.
 Theorem initial_socket_not_eof : forall F domain kind,socket_eof(@initial_socket F domain kind)=false.
 Proof. reflexivity. Qed.
-Theorem blocking_connect_returns_original_promise : forall P O K B F N Q promise,
- @connection_result P O K B F N Q zero promise=Network_done(Network_wait promise).
+Theorem blocking_connect_returns_original_promise : forall P O K B F N Q S promise,
+ @connection_result P O K B F N Q S zero promise=Network_done(Network_wait promise).
 Proof. reflexivity. Qed.
-Theorem nonblocking_connect_detaches_before_einprogress : forall P O K B F N Q promise,
- @connection_result P O K B F N Q 2048%uint63 promise=Network_detach promise(finish(sub zero 115%uint63)).
+Theorem nonblocking_connect_detaches_before_einprogress : forall P O K B F N Q S promise,
+ @connection_result P O K B F N Q S 2048%uint63 promise=Network_detach promise(finish(sub zero 115%uint63)).
+Proof. reflexivity. Qed.
+Theorem sendto_reads_descriptor_first : forall P O K B F N Q S native process,
+ exists next,@sys_sendto P O K B F N Q S native process=Network_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem recvfrom_reads_descriptor_first : forall P O K B F N Q S process,
+ exists next,@sys_recvfrom P O K B F N Q S process=Network_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem message_reads_descriptor_first : forall P O K B F N Q S process send,
+ exists next,@sys_message_io P O K B F N Q S process send=Network_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem negative_iov_count_keeps_native_failure : forall P O K B F N Q S pointer count next,
+ lt count zero=true -> @collect_iovs P O K B F N Q S pointer count next=Network_invalid_argument "List.init".
+Proof. intros. unfold collect_iovs. now rewrite H. Qed.
+Theorem first_iov_size_precedes_base : forall P O K B F N Q S pointer index pairs next,
+ @iov_step P O K B F N Q S pointer index one pairs next=
+ Network_read64(add(add pointer(PrimInt63.mul 16%uint63 index))8%uint63)(fun size=>
+ Network_read64(add pointer(PrimInt63.mul 16%uint63 index))(fun base=>
+ Network_iovs pointer(add index one)zero((base,size)::pairs)next)).
+Proof. reflexivity. Qed.
+Theorem empty_gather_is_empty : forall P O K B F N Q S next,
+ @gather_step P O K B F N Q S [][]next=next "".
+Proof. reflexivity. Qed.
+Theorem gather_reads_first_buffer_before_rest : forall P O K B F N Q S base size rest parts next,
+ @gather_step P O K B F N Q S ((base,size)::rest)parts next=
+ Network_peek base size(fun data=>Network_gather rest(data::parts)next).
+Proof. reflexivity. Qed.
+Theorem dns_at_end_does_not_read_byte : forall P O K B F N Q S native data builder offset next,
+ lt offset(data_length native data)=false -> @dns_step P O K B F N Q S native data builder offset next=next.
+Proof. intros. unfold dns_step. now rewrite H. Qed.
+Theorem dns_zero_label_stops : forall P O K B F N Q S native data builder offset next,
+ lt offset(data_length native data)=true -> data_byte native data offset=zero ->
+ @dns_step P O K B F N Q S native data builder offset next=next.
+Proof. intros. unfold dns_step. now rewrite H,H0. Qed.
+Theorem no_message_source_clears_name_length : forall P O K B F N Q S message result,
+ @message_received P O K B F N Q S None one message result=Network_write32(add message 8%uint63)zero(finish result).
+Proof. reflexivity. Qed.
+Theorem empty_message_receive_still_clears_control_and_probes_object : forall P O K B F N Q S object name message,
+ exists next,@message_receive P O K B F N Q S object name message[]=
+ Network_write64(add message 40%uint63)zero(Network_write32(add message 48%uint63)zero(Network_view object next)).
+Proof. intros. eexists. reflexivity. Qed.
+Section ArgumentReplies.
+Context {P O K B F N Q S:Type}.
+Definition reply_arg(action:@network_action P O K B F N Q S)value:=match action with Network_arg _ next=>next value|_=>action end.
+End ArgumentReplies.
+Theorem zero_send_destination_skips_address_decode : forall P O K B F N Q S socket object data,
+ reply_arg(@send_destination P O K B F N Q S socket object data)zero=Network_done(Network_send socket object data None).
+Proof. reflexivity. Qed.
+Theorem ordinary_receive_rechecks_object_after_read : forall P O K B F N Q S object result,
+ exists next,@received_plain P O K B F N Q S object result=Network_view object next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem zero_receive_destination_skips_reply : forall P O K B F N Q S socket ip port result,
+ reply_arg(@reply_received P O K B F N Q S socket ip port result)zero=finish result.
 Proof. reflexivity. Qed.

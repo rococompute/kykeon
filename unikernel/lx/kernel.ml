@@ -922,7 +922,8 @@ let write_sockaddr domain address length_pointer ip port =
 
 module Network = Kernel_network
 module Network_runtime = Kernel_network_adapter
-let network_effects arg = {
+let network_native = {Network.data_length=String.length;data_byte=(fun text offset -> Char.code text.[offset]);data_slice=String.sub}
+let network_effects th arg = {
   Network_runtime.arg; pid=(fun p -> p.process_state.Process.proc_pid);
   pipe=(fun capacity readers writers generation -> {pbuf=Buffer.create capacity;readers;writers;pgen=generation});
   pair=(fun flags creator rx tx -> mkobj ~fl:flags (Sockpair {rx;tx;creator_pid=creator}));
@@ -953,7 +954,17 @@ let network_effects arg = {
   connect=(fun net ip port -> net.Net.connect ip port); async=Lwt.async;
   flow=(fun k flow -> k.flow <- Some flow); append=(fun k data -> Buffer.add_string k.rx data); read=(fun flow -> flow.Net.read ());
   notify;
-  log_failed=(fun p ip port message -> Log.info (fun m -> m "[%d] connect %s:%d failed: %s" p.process_state.Process.proc_pid ip port message))
+  log_failed=(fun p ip port message -> Log.info (fun m -> m "[%d] connect %s:%d failed: %s" p.process_state.Process.proc_pid ip port message));
+  peek=Guest.peek;read64=Guest.get_u64;write64=Guest.set_u64;
+  queue_empty=(fun k -> Queue.is_empty k.udpq);
+  queue_peek=(fun k -> let ip,port,data=Queue.peek k.udpq in (ip,port),data);
+  queue_peek_opt=(fun k -> Option.map (fun (ip,port,data) -> (ip,port),data) (Queue.peek_opt k.udpq));
+  builder=Buffer.create;builder_length=Buffer.length;builder_append=Buffer.add_string;
+  builder_char=(fun builder byte -> Buffer.add_char builder (Char.chr byte));
+  log_dns=(fun builder -> Log.info (fun m -> m "udp send: dns query %s" (Buffer.contents builder)));
+  read_object=(fun object_ address size -> obj_read th object_ address size);
+  write_object=(fun object_ data -> obj_write th object_ data);
+  send=(fun k object_ data destination -> sock_send th k object_ data destination)
 }
 
 (* ---------------- the system call table ---------------- *)
@@ -1348,11 +1359,11 @@ let syscall th nr : int Lwt.t =
       ret 0
   | Dispatch.Sys_getrandom -> Guest.poke (a 0) (Mirage_crypto_rng.generate (a 1)); ret (a 1)
   (* --- sockets: only AF_UNIX socketpair so far; see DESIGN.md --- *)
-  | Dispatch.Sys_socketpair -> Network_runtime.perform (network_effects a) (Network.sys_socketpair p)
-  | Dispatch.Sys_socket -> Network_runtime.perform (network_effects a) (Network.sys_socket p)
-  | Dispatch.Sys_connect -> Network_runtime.perform (network_effects a) (Network.sys_connect p)
-  | Dispatch.Sys_bind -> Network_runtime.perform (network_effects a) (Network.sys_bind p)
-  | Dispatch.Sys_sockname local_name -> Network_runtime.perform (network_effects a) (Network.sys_sockname p local_name)
+  | Dispatch.Sys_socketpair -> Network_runtime.perform (network_effects th a) (Network.sys_socketpair p)
+  | Dispatch.Sys_socket -> Network_runtime.perform (network_effects th a) (Network.sys_socket p)
+  | Dispatch.Sys_connect -> Network_runtime.perform (network_effects th a) (Network.sys_connect p)
+  | Dispatch.Sys_bind -> Network_runtime.perform (network_effects th a) (Network.sys_bind p)
+  | Dispatch.Sys_sockname local_name -> Network_runtime.perform (network_effects th a) (Network.sys_sockname p local_name)
   | Dispatch.Sys_getsockopt ->
       let view, clear_error = match get_fd p (a 0) with
         | Some { obj = { k = Sockpair s; _ }; _ } -> Socket.Socket_pair s.creator_pid, (fun () -> ())
@@ -1360,56 +1371,9 @@ let syscall th nr : int Lwt.t =
         | Some _ -> Socket.Socket_other, (fun () -> ())
         | None -> Socket.Socket_missing, (fun () -> ()) in
       ret (Socket_memory.perform ~clear_error (Socket.get_option view (a 1) (a 2) (a 3) (a 4)))
-  | Dispatch.Sys_sendto -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Sock k; _ } as o; _ } ->
-          let data = Guest.peek (a 1) (a 2) in
-          (* a DNS query: name it in the trace, so a lookup that fails is visible *)
-          if !trace && k.stype = 2 && String.length data > 12 then begin
-            let b = Buffer.create 64 in
-            let rec labels i = if i < String.length data then let l = Char.code data.[i] in if l > 0 && i + 1 + l <= String.length data then (if Buffer.length b > 0 then Buffer.add_char b '.'; Buffer.add_string b (String.sub data (i + 1) l); labels (i + 1 + l)) in
-            labels 12;
-            Log.info (fun m -> m "udp send: dns query %s" (Buffer.contents b))
-          end;
-          sock_send th k o data (if a 4 <> 0 then read_sockaddr (a 4) else None)
-      | Some f -> obj_write th f.obj (Guest.peek (a 1) (a 2))
-      | None -> ret (-ebadf))
-  | Dispatch.Sys_recvfrom -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Sock ({ stype = 2; _ } as k); _ } as o; _ } when not (Queue.is_empty k.udpq) ->
-          let ip, port, _ = Queue.peek k.udpq in
-          let* r = obj_read th o (a 1) (a 2) in
-          if a 4 <> 0 then write_sockaddr k.domain (a 4) (a 5) ip port;
-          ret r
-      | Some f ->
-          let* r = obj_read th f.obj (a 1) (a 2) in
-          (match f.obj.k with Sock { stype = 2; peer = Some (ip, port); domain; _ } when a 4 <> 0 -> write_sockaddr domain (a 4) (a 5) ip port | _ -> ());
-          ret r
-      | None -> ret (-ebadf))
-  | Dispatch.Sys_message_io send_mode -> (
-      match get_fd p (a 0) with
-      | None -> ret (-ebadf)
-      | Some f ->
-          let msg = a 1 in
-          let name = Guest.get_u64 msg and iov = Guest.get_u64 (msg + 16) and iovlen = Guest.get_u64 (msg + 24) in
-          let iovs = List.init iovlen (fun i -> (Guest.get_u64 (iov + (16 * i)), Guest.get_u64 (iov + (16 * i) + 8))) in
-          if send_mode then begin
-            let data = String.concat "" (List.map (fun (b, l) -> Guest.peek b l) iovs) in
-            match f.obj.k with
-            | Sock k -> sock_send th k f.obj data (if name <> 0 then read_sockaddr name else None)
-            | _ -> obj_write th f.obj data
-          end
-          else begin
-            Guest.set_u64 (msg + 40) 0; (* no control data *)
-            Guest.set_u32 (msg + 48) 0;
-            let src = match f.obj.k with Sock ({ stype = 2; _ } as k) -> (match Queue.peek_opt k.udpq with Some (ip, port, _) -> Some (k.domain, ip, port) | None -> None) | _ -> None in
-            match iovs with
-            | (b, l) :: _ ->
-                let* r = obj_read th f.obj b l in
-                (match src with Some (d, ip, port) when name <> 0 -> write_sockaddr d name (msg + 8) ip port | _ -> if name <> 0 then Guest.set_u32 (msg + 8) 0);
-                ret r
-            | [] -> ret 0
-          end)
+  | Dispatch.Sys_sendto -> Network_runtime.perform (network_effects th a) (Network.sys_sendto network_native p)
+  | Dispatch.Sys_recvfrom -> Network_runtime.perform (network_effects th a) (Network.sys_recvfrom p)
+  | Dispatch.Sys_message_io send_mode -> Network_runtime.perform (network_effects th a) (Network.sys_message_io p send_mode)
   | Dispatch.Sys_unknown ->
       if not (Hashtbl.mem nsys nr) then begin
         Hashtbl.replace nsys nr ();
