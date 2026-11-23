@@ -56,7 +56,7 @@ Fixpoint strip_arguments remaining reversed target:=match remaining with
 |[]=> (reverse reversed,target)
 |first::tail=>if String.eqb first"-t"||String.eqb first"--target-directory"then match tail with
  |directory::rest=>strip_arguments rest reversed(Some directory)
- |[]=>strip_arguments tail(first::reversed)target end
+ |[]=>if String.prefix"--"first then strip_arguments tail reversed target else strip_arguments tail(first::reversed)target end
  else if String.prefix"--target-directory="first then strip_arguments tail reversed(Some(String.substring 19(String.length first-19)first))
  else if String.prefix"--"first then strip_arguments tail reversed target
  else strip_arguments tail(first::reversed)target end.

@@ -150,11 +150,11 @@ let ()=
   ["-n";"src";"dir"];["-T";"src";"dir"];["-r";"tree";"dir"];["tree";"dir"];["-a";"tree";"dest"];["-p";"src";"dest"];
   ["-r";"tree";"tree/inside"];["-r";"tree";"tree"];["link";"dest"];["tree/";"dir"];["src";"missing/dest"];
   ["-t";"dir";"src";"other"];["--target-directory=dir";"src"];["-t";"dir"];["--";"-r";"tree";"dir"];["-t"];
-  ["--target-directory=";"src"];["--unknown";"src";"dir"]]in
+  ["--target-directory=";"src"];["--unknown";"src";"dir"];["--target-directory"];["src";"--target-directory"];["src";"dest";"--target-directory"];["-t";"dir";"src";"--target-directory"]]in
  List.iter(fun name->List.iter(fun args->for fixture=0 to 2 do List.iter(fun mutation->check_transfer~fixture~mutation name args)[0;1;2;3;4;5;6;7;8;9;10]done)fixtures)["cp";"mv"];
  List.iter(fun name->List.iter(fun args->List.iter(fun kind->for fault=0 to 50 do List.iter(fun mode->check_transfer~kind~fault~mode~mutation:7 name args)[0;1]done)[0;1;2;3;4;5;6;7])fixtures)["cp";"mv"];
  List.iter(fun args->List.iter(fun mode->check_transfer~mode "cp"args)[0;1;2;3;4])fixtures;
- let random=Random.State.make[|72;925|]in let atoms=["";"src";"dir";"dest";"other";"tree";"tree/";"tree/child";"link";"missing";"missing/out";"-r";"-n";"-a";"-T";"-t";"--target-directory=dir";"--";"--unknown"]in
+ let random=Random.State.make[|72;925|]in let atoms=["";"src";"dir";"dest";"other";"tree";"tree/";"tree/child";"link";"missing";"missing/out";"-r";"-n";"-a";"-T";"-t";"--target-directory=dir";"--target-directory";"--";"--unknown"]in
  for _=1 to 5000 do let args=List.init(Random.State.int random 9)(fun _->List.nth atoms(Random.State.int random(List.length atoms)))in
   check_transfer~mode:(Random.State.int random 2)~fixture:(Random.State.int random 3)~mutation:(Random.State.int random 11)(if Random.State.bool random then"cp"else"mv")args done;
  Printf.printf"shell transfer: %d full filesystem/outcome/effect/async phase comparisons passed\n%!"!transfers
@@ -218,3 +218,17 @@ let ()=
   let before=transfer_snapshot world(`Promise promise)in Lwt.cancel promise;before,transfer_snapshot world(`Promise promise)in
  if run O.copy O.run<>run A.copy A.run then failwith"report cancellation rolled back prior copies or continued later sources";
  Printf.printf"shell transfer: pending diagnostic cancellation retained prior filesystem effects and stopped later sources\n%!"
+
+let ()=
+ List.iter(fun args->
+  let run copier engine=
+   let world,effects=transfer_world~engine:copier~mode:0~fault:None~kind:0~mutation:0 0 in
+   let rc=Lwt_main.run(engine effects"cp"args)in
+   rc,Buffer.contents world.errors,Vfs.lookup~cwd:"/""/--target-directory"<>None,Vfs.lookup~cwd:"/""/dest"<>None
+  in
+  let old=run O.copy O.run and fresh=run A.copy A.run in
+  if old<>fresh then failwith"dangling long target option changed exact original behavior";
+  let status,_,created,destination=fresh in
+  if created || (args=["src";"--target-directory"] && (status<>1 || destination)) || (args=["src";"dest";"--target-directory"] && (status<>0 || not destination))then failwith"dangling long target option created wrong file/status"
+ )[ ["src";"--target-directory"];["src";"dest";"--target-directory"] ];
+ Printf.printf"shell transfer: dangling long target option exact reference statuses/files passed\n%!"

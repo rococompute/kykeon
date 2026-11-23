@@ -83,7 +83,7 @@ Proof.
  - cbn [strip_arguments fst List.length]. rewrite reverse_length. lia.
  - unfold strip_arguments at 1. destruct(String.eqb first "-t" || String.eqb first "--target-directory").
    + destruct tail as [|directory rest].
-     * cbn [strip_arguments fst List.length]. rewrite reverse_length. cbn. lia.
+     * destruct(String.prefix "--"first); cbn [strip_arguments fst List.length]; rewrite reverse_length; cbn; lia.
      * specialize(IH rest reversed(Some directory)). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
    + destruct(String.prefix "--target-directory="first).
      * specialize(IH tail reversed(Some(String.substring 19(String.length first-19)first))). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
@@ -91,3 +91,10 @@ Proof.
        -- specialize(IH tail reversed target). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
        -- specialize(IH tail(first::reversed)target). cbn [List.length] in IH|-*. eapply Nat.le_trans; [exact IH|lia].
 Qed.
+
+Theorem dangling_long_target_is_discarded : forall reversed target,
+ strip_arguments["--target-directory"]reversed target=(reverse reversed,target).
+Proof. reflexivity. Qed.
+Theorem dangling_short_target_is_retained : forall reversed target,
+ strip_arguments["-t"]reversed target=(reverse("-t"::reversed),target).
+Proof. reflexivity. Qed.
