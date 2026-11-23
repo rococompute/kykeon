@@ -20,7 +20,7 @@ let catalog_execute argv script =
   outcome,Buffer.contents stdout,Buffer.contents stderr,List.rev !actions
 '''
 if __name__=='__main__':
- original=Path(sys.argv[1]).read_text();current=Path(sys.argv[2]).read_text()
+ original='module Shell_runtime_adapter=Ocaml_shell_runtime_adapter_reference\n'+Path(sys.argv[1]).read_text();current=Path(sys.argv[2]).read_text()
  for text,prefix in [(original,'catalog_original'),(current,'catalog_current')]:
   Path(prefix+'_shell.ml').write_text(text+FOOTER)
   Path(prefix+'_reload.ml').write_text('module Make()=struct\n'+text+'\nend\n')
