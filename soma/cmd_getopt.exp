@@ -1,14 +1,14 @@
 Theorem empty_start_builds_spec : forall E (spec:list(entry E)) stop number,
  start spec stop number [] = Build_spec spec spec [] stop number [].
 Proof. reflexivity. Qed.
-Theorem empty_spec_starts_scan : forall E same stop number args,
- @step E same (Build_spec [] [] [] stop number args) = More(Go(Environment [] [] stop number)[][]args).
+Theorem empty_spec_starts_scan : forall E native same stop number args,
+ @step E native same (Build_spec [] [] [] stop number args) = More(Go(Environment [] [] stop number)[][]args).
 Proof. reflexivity. Qed.
 Theorem finished_preserves_option_and_operand_order : forall E (opts:selected) operands,
  @finish E opts operands = Parsed(reverse opts)(reverse operands).
 Proof. reflexivity. Qed.
-Theorem terminator_keeps_remaining_operands : forall E same (env:environment E) opts operands rest,
- step same(Go env opts operands("--"::rest))=Parsed(reverse opts)(rev_append operands rest).
+Theorem terminator_keeps_remaining_operands : forall E native same (env:environment E) opts operands rest,
+ step native same(Go env opts operands("--"::rest))=Parsed(reverse opts)(rev_append operands rest).
 Proof. reflexivity. Qed.
 Theorem empty_identity_suffix_agrees : forall E same (item:entry E), same_entries same item []=true.
 Proof. reflexivity. Qed.
@@ -24,22 +24,26 @@ Proof. intros. unfold find_long. rewrite exact_long_first_wins. reflexivity. Qed
 Theorem no_prefix_match_is_unknown : forall E same name (longs:list(string*entry E)),
  exact_long name longs=None -> matching name longs []=[] -> find_long same name longs=inl(unknown name).
 Proof. intros. unfold find_long. now rewrite H,H0. Qed.
-Theorem numeric_accepts_only_exact_tail : forall E same (env:environment E) opts operands rest text name position,
- String.get position text=None -> step same(Numeric_scan env opts operands rest text name position)=
+Theorem numeric_acceptance_uses_original_tail : forall E native same (env:environment E) opts operands rest text name,
+ native_for_all native (digit native) (drop 1 text)=true ->
+ step native same(Numeric_scan env opts operands rest text name)=
  More(Go env((name,Some(drop 1 text))::opts)operands rest).
 Proof. intros. cbn [step]. now rewrite H. Qed.
-Theorem numeric_digit_advances : forall E same (env:environment E) opts operands rest text name position c,
- String.get position text=Some c -> digit c=true -> step same(Numeric_scan env opts operands rest text name position)=
- More(Numeric_scan env opts operands rest text name(S position)).
-Proof. intros. cbn [step]. now rewrite H,H0. Qed.
-Theorem numeric_failure_restarts_cluster : forall E same (env:environment E) opts operands rest text name position c,
- String.get position text=Some c -> digit c=false -> step same(Numeric_scan env opts operands rest text name position)=
- More(Cluster env opts operands rest text 1).
-Proof. intros. cbn [step]. now rewrite H,H0. Qed.
-Theorem completed_cluster_continues_arguments : forall E same (env:environment E) opts operands rest text position,
- String.get position text=None -> step same(Cluster env opts operands rest text position)=More(Go env opts operands rest).
+Theorem numeric_failure_restarts_cluster : forall E native same (env:environment E) opts operands rest text name,
+ native_for_all native (digit native) (drop 1 text)=false ->
+ step native same(Numeric_scan env opts operands rest text name)=More(Cluster env opts operands rest text 1).
 Proof. intros. cbn [step]. now rewrite H. Qed.
-Theorem long_cursor_advances_without_equals : forall E same (env:environment E) opts operands rest body position c,
- String.get position body=Some c -> Ascii.eqb c(ascii_of_nat 61)=false ->
- step same(Long_split env opts operands rest body position)=More(Long_split env opts operands rest body(S position)).
-Proof. intros. cbn [step]. now rewrite H,H0. Qed.
+Theorem completed_cluster_continues_arguments : forall E native same (env:environment E) opts operands rest text position,
+ String.get position text=None -> step native same(Cluster env opts operands rest text position)=More(Go env opts operands rest).
+Proof. intros. cbn [step]. now rewrite H. Qed.
+Theorem long_without_equals_keeps_complete_name : forall E native same (env:environment E) opts operands rest body,
+ native_index native body equals=None -> step native same(Long_split env opts operands rest body)=
+ long_option same env opts operands rest body None.
+Proof. intros. cbn [step]. now rewrite H. Qed.
+Theorem long_equals_splits_at_native_index : forall E native same (env:environment E) opts operands rest body position,
+ native_index native body equals=Some position -> step native same(Long_split env opts operands rest body)=
+ long_option same env opts operands rest (String.substring 0 position body) (Some(drop(S position)body)).
+Proof. intros. cbn [step]. now rewrite H. Qed.
+Theorem digit_keeps_native_byte_range : forall native c,
+ digit native c = Nat.leb digit_zero(native_byte native c) && Nat.leb(native_byte native c)digit_nine.
+Proof. reflexivity. Qed.

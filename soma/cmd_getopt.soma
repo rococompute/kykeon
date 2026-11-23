@@ -1,6 +1,7 @@
 (** GNU option parsing. Original spec tuples are opaque identity handles;
     physical equality is the only native ambiguity primitive. All loops are
-    unbounded, tail-stepped or accumulator-based, with indexed byte access. *)
+    unbounded and accumulator-based. The original standard-library index and
+    forall loops, and scalar byte conversion, are explicit native primitives. *)
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -11,8 +12,17 @@ Definition reverse {A} (xs:list A) := rev_append xs [].
 Definition drop position text := String.substring position (String.length text - position) text.
 Definition starts prefix text := String.prefix prefix text.
 Definition key {E} (item:entry E) := hd "" (names item).
-Definition digits := list_ascii_of_string "0123456789".
-Definition digit c := existsb (Ascii.eqb c) digits.
+Record string_intrinsics := Strings {
+ native_index : string -> ascii -> option nat;
+ native_for_all : (ascii -> bool) -> string -> bool;
+ native_byte : ascii -> nat
+}.
+Definition dash := ascii_of_nat 45.
+Definition equals := ascii_of_nat 61.
+Definition digit_zero := 48.
+Definition digit_nine := 57.
+Definition digit native c := let byte := native_byte native c in
+ Nat.leb digit_zero byte && Nat.leb byte digit_nine.
 Fixpoint short {E} name (spec:list(entry E)) := match spec with
 | [] => None | item::rest => if existsb (String.eqb name) (names item) then Some item else short name rest end.
 Fixpoint exact_long {E} name (longs:list(string*entry E)) := match longs with
@@ -36,12 +46,12 @@ Inductive work E :=
 | Build_names (spec:list(entry E)) (item:entry E) (remaining:list string) (tail:list(entry E))
     (longs:list(string*entry E)) (stop:bool) (number:option string) (args:list string)
 | Go (env:environment E) (opts:selected) (operands args:list string)
-| Long_split (env:environment E) (opts:selected) (operands rest:list string) (body:string) (position:nat)
-| Numeric_scan (env:environment E) (opts:selected) (operands rest:list string) (text name:string) (position:nat)
+| Long_split (env:environment E) (opts:selected) (operands rest:list string) (body:string)
+| Numeric_scan (env:environment E) (opts:selected) (operands rest:list string) (text name:string)
 | Cluster (env:environment E) (opts:selected) (operands rest:list string) (text:string) (position:nat).
 Arguments Build_spec {E} _ _ _ _ _ _. Arguments Build_names {E} _ _ _ _ _ _ _ _.
-Arguments Go {E} _ _ _ _. Arguments Long_split {E} _ _ _ _ _ _.
-Arguments Numeric_scan {E} _ _ _ _ _ _ _. Arguments Cluster {E} _ _ _ _ _ _.
+Arguments Go {E} _ _ _ _. Arguments Long_split {E} _ _ _ _ _.
+Arguments Numeric_scan {E} _ _ _ _ _ _. Arguments Cluster {E} _ _ _ _ _ _.
 Inductive action E := More (state:work E) | Parsed (opts:selected) (operands:list string) | Failed (message:string).
 Arguments More {E} _. Arguments Parsed {E} _ _. Arguments Failed {E} _.
 Definition finish {E} opts operands : action E := Parsed (reverse opts) (reverse operands).
@@ -55,7 +65,7 @@ Definition long_option {E} same env opts operands rest name value : action E := 
     | Some text,_ => More (Go env ((key item,Some text)::opts) operands rest)
     | None,text::tail => More (Go env ((key item,Some text)::opts) operands tail)
     | None,[] => Failed ("option '--" ++ name ++ "' requires an argument") end end end.
-Definition step {E} (same:E->E->bool) (state:work E) : action E := match state with
+Definition step {E} (native:string_intrinsics) (same:E->E->bool) (state:work E) : action E := match state with
 | Build_spec spec remaining longs stop number args => match remaining with
   | [] => More (Go (Environment spec (reverse longs) stop number) [] [] args)
   | item::tail => More (Build_names spec item (names item) tail longs stop number args) end
@@ -66,21 +76,20 @@ Definition step {E} (same:E->E->bool) (state:work E) : action E := match state w
 | Go env opts operands args => match args with
   | [] => finish opts operands
   | text::rest => if String.eqb text "--" then Parsed (reverse opts) (rev_append operands rest)
-    else if starts "--" text then More (Long_split env opts operands rest (drop 2 text) 0)
-    else if Nat.ltb 1 (String.length text) && match String.get 0 text with Some c => Ascii.eqb c (ascii_of_nat 45) | None => false end
-      then match numeric env with Some name => More (Numeric_scan env opts operands rest text name 1)
+    else if starts "--" text then More (Long_split env opts operands rest (drop 2 text))
+    else if Nat.ltb 1 (String.length text) && match String.get 0 text with Some c => Ascii.eqb c dash | None => false end
+      then match numeric env with Some name => More (Numeric_scan env opts operands rest text name)
         | None => More (Cluster env opts operands rest text 1) end
-    else if stop_at_operand env then Parsed (reverse opts) (rev_append operands args)
+    else if stop_at_operand env then Parsed (reverse opts) (rev_append operands (text::rest))
       else More (Go env opts (text::operands) rest) end
-| Long_split env opts operands rest body position => match String.get position body with
+| Long_split env opts operands rest body => match native_index native body equals with
   | None => long_option same env opts operands rest body None
-  | Some c => if Ascii.eqb c (ascii_of_nat 61) then
-      long_option same env opts operands rest (String.substring 0 position body) (Some (drop (S position) body))
-    else More (Long_split env opts operands rest body (S position)) end
-| Numeric_scan env opts operands rest text name position => match String.get position text with
-  | None => More (Go env ((name,Some (drop 1 text))::opts) operands rest)
-  | Some c => if digit c then More (Numeric_scan env opts operands rest text name (S position))
-    else More (Cluster env opts operands rest text 1) end
+  | Some position => long_option same env opts operands rest
+      (String.substring 0 position body) (Some (drop (S position) body)) end
+| Numeric_scan env opts operands rest text name =>
+  if native_for_all native (digit native) (drop 1 text)
+  then More (Go env ((name,Some (drop 1 text))::opts) operands rest)
+  else More (Cluster env opts operands rest text 1)
 | Cluster env opts operands rest text position => match String.get position text with
   | None => More (Go env opts operands rest)
   | Some c => let character := String c "" in match short character (specification env) with
