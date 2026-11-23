@@ -104,6 +104,28 @@ run against these same extracted policies. `make` generates/audits this module
 with `generate-allocator.py --module shell_words`, and records
 `build/soma-shell_words.json`.
 
+## Nested substitution scanners: used by the production image
+
+`shell_scan.soma` supplies closing-parenthesis and closing-brace scans for
+command/arithmetic and parameter substitutions, including the existing quote,
+escape and nested-brace rules. Four checked properties bound quote-end and
+parenthesis-end indices and every successful byte/brace search result. No
+additional logical assumptions are accepted. These are bounds guarantees,
+not a complete proof of shell matching semantics.
+
+The native adapters reject negative indices and handle indices beyond the
+source before calling the extracted code. This protects the natural-number
+ABI against negative/overflowing native inputs. The differential suite compares
+20,024 scans with the original implementation on its lexer calling domain,
+including arbitrary bytes, malformed quoting, nested delimiters and long
+inputs. Dependency source/proof hashes are included in
+`build/soma-shell_scan.json`.
+
+`sh test/soma-shell.sh` boots the compiled image offline and exercises actual
+shell execution through the migrated parser, words and scanners: assignments,
+substitutions, nested defaults, printf quoting/eval, functions, loops, case
+arms and literal heredocs. It makes no model calls and needs no credentials.
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.

@@ -1,0 +1,44 @@
+Theorem find_byte_in_bounds : forall fuel src pos code ending,
+  find_byte fuel src pos code = Some ending -> ending < String.length src.
+Proof.
+  induction fuel as [|fuel IH]; intros src pos code ending H; [discriminate|].
+  cbn [find_byte] in H. destruct (pos <? String.length src) eqn:B; [|discriminate].
+  destruct (Nat.eqb (byte_at src pos) code).
+  - injection H as <-. now apply Nat.ltb_lt.
+  - now apply (IH src (S pos) code).
+Qed.
+Theorem quote_end_in_bounds : forall fuel src pos, quote_end fuel src pos <= String.length src.
+Proof.
+  induction fuel as [|fuel IH]; intros src pos; cbn [quote_end]; [lia|].
+  destruct (pos <? String.length src) eqn:B; [|lia].
+  destruct (Nat.eqb (byte_at src pos) 92); [apply IH|].
+  destruct (Nat.eqb (byte_at src pos) 34); [apply Nat.ltb_lt in B; lia|apply IH].
+Qed.
+Lemma paren_end_in_bounds : forall fuel src pos depth, paren_end fuel src pos depth <= String.length src.
+Proof.
+  induction fuel as [|fuel IH]; intros src pos depth; cbn [paren_end]; [lia|].
+  destruct (pos <? String.length src) eqn:B; [|lia].
+  destruct (Nat.eqb (byte_at src pos) 40); [apply IH|].
+  destruct (Nat.eqb (byte_at src pos) 41).
+  - destruct (Nat.eqb depth 1); [apply Nat.ltb_lt in B; lia|apply IH].
+  - destruct (Nat.eqb (byte_at src pos) 39).
+    + destruct (find_byte (S (String.length src)) src (S pos) 39); [apply IH|lia].
+    + destruct (Nat.eqb (byte_at src pos) 34); [apply IH|].
+      destruct (Nat.eqb (byte_at src pos) 92); apply IH.
+Qed.
+Theorem close_paren_in_bounds : forall src start, close_paren src start <= String.length src.
+Proof. intros. apply paren_end_in_bounds. Qed.
+Lemma brace_end_in_bounds : forall fuel src pos depth ending,
+  brace_end fuel src pos depth = Some ending -> ending < String.length src.
+Proof.
+  induction fuel as [|fuel IH]; intros src pos depth ending H; [discriminate|].
+  cbn [brace_end] in H. destruct (pos <? String.length src) eqn:B; [|discriminate].
+  destruct (Nat.eqb (byte_at src pos) 125).
+  - destruct (Nat.eqb depth 0); [injection H as <-; now apply Nat.ltb_lt|eauto].
+  - destruct (Nat.eqb (byte_at src pos) 123 && (0 <? pos) && Nat.eqb (byte_at src (pos - 1)) 36); [eauto|].
+    destruct (Nat.eqb (byte_at src pos) 92); [eauto|].
+    destruct (Nat.eqb (byte_at src pos) 34); eauto.
+Qed.
+Theorem close_brace_in_bounds : forall src start ending,
+  close_brace src start = Some ending -> ending < String.length src.
+Proof. intros src start ending H. now apply brace_end_in_bounds in H. Qed.

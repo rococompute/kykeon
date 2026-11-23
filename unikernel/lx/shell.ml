@@ -33,6 +33,7 @@ and node = Vfs.node = { ino : int; mutable kind : kind; mutable mode : int; muta
 
 module Syntax = Shell_parser
 module Words = Shell_words
+module Scan = Shell_scan
 
 type tok = string ref Syntax.token
 type cmd = string ref Syntax.command
@@ -304,34 +305,11 @@ let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
 
 (* index just past the ')' that closes the '(' at i, skipping quotes *)
 let close_paren src i =
-  let n = String.length src in
-  let rec go j depth =
-    if j >= n then n
-    else
-      match src.[j] with
-      | '(' -> go (j + 1) (depth + 1)
-      | ')' -> if depth = 1 then j + 1 else go (j + 1) (depth - 1)
-      | '\'' -> (match String.index_from_opt src (j + 1) '\'' with Some k -> go (k + 1) depth | None -> n)
-      | '"' -> let rec q k = if k >= n then n else if src.[k] = '\\' then q (k + 2) else if src.[k] = '"' then k + 1 else q (k + 1) in go (q (j + 1)) depth
-      | '\\' -> go (j + 2) depth
-      | _ -> go (j + 1) depth
-  in
-  go i 0
-
-(* index of the '}' closing the "${" at i, past nested ${...} and quotes *)
+  if i < 0 then invalid_arg "shell scanner index";
+  if i >= String.length src then String.length src else Scan.close_paren src i
 let close_brace src i =
-  let n = String.length src in
-  let rec go j depth =
-    if j >= n then None
-    else
-      match src.[j] with
-      | '}' -> if depth = 0 then Some j else go (j + 1) (depth - 1)
-      | '{' when j > 0 && src.[j - 1] = '$' -> go (j + 1) (depth + 1)
-      | '\\' -> go (j + 2) depth
-      | '"' -> let rec q k = if k >= n then n else if src.[k] = '\\' then q (k + 2) else if src.[k] = '"' then k + 1 else q (k + 1) in go (q (j + 1)) depth
-      | _ -> go (j + 1) depth
-  in
-  go (i + 2) 0
+  if i < 0 then invalid_arg "shell scanner index";
+  if i >= String.length src then None else Scan.close_brace src i
 
 (* $'...': ANSI-C quoting *)
 let ansi_c s =

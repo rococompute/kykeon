@@ -38,7 +38,12 @@ MODULES = {
         "empty_shell_quote", "empty_backslash_quote",
         "map_tail_equivalent",
     }, set()),
+    "shell_scan": ("shell_scan", {
+        "quote_end_in_bounds", "close_paren_in_bounds", "close_brace_in_bounds",
+        "find_byte_in_bounds",
+    }, set()),
 }
+DEPENDENCIES = {"shell_scan": ["shell_words"]}
 
 
 def compiler():
@@ -64,7 +69,8 @@ def generate(destination, module="allocator"):
     product, required, trusted = MODULES[module]
     with tempfile.TemporaryDirectory(prefix="kykeon-soma-" + module + "-") as temporary:
         work = Path(temporary)
-        names = (module + ".soma", module + ".exp")
+        names = tuple(name + suffix for name in [*DEPENDENCIES.get(module, []), module]
+                      for suffix in (".soma", ".exp"))
         for name in names:
             shutil.copyfile(ROOT / "soma" / name, work / name)
         native = work / "native"

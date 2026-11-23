@@ -1,0 +1,38 @@
+#!/bin/sh
+# Model-free native coverage of the migrated parser, words and scanners.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+run=$here/build/soma-shell-native
+mkdir -p "$run"
+cat > "$run/check.sh" <<'GUEST'
+set -eu
+value='a b'
+value+=' c'
+test "$value" = 'a b c'
+answer=$(printf '%s' 'quoted ) ${literal}')
+test "$answer" = 'quoted ) ${literal}'
+unset outer inner
+answer=${outer:-${inner:-nested}}
+test "$answer" = nested
+quote=$(printf '%q' "$value")
+eval "roundtrip=$quote"
+test "$roundtrip" = "$value"
+emit() {
+  for item in one two; do
+    case "$item" in
+      one) printf '%s' A ;;
+      two) printf '%s' B ;;
+    esac
+  done
+}
+test "$(emit)" = AB
+cat <<'EOF' > /tmp/literal
+literal ${value} )
+EOF
+test "$(cat /tmp/literal)" = 'literal ${value} )'
+printf '%s\n' 'soma-shell: ok'
+GUEST
+sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"
+sh "$here/scripts/run.sh" "$run/rootfs.tar" --stdin-null --console=screen --timeout=15 \
+  --cmd='"/bin/sh /home/agent/check.sh"' > "$run/console.log" 2>&1
+rg -F 'soma-shell: ok' "$run/console.log"

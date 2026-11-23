@@ -1,0 +1,42 @@
+(** Bounded scanners for nested substitutions. Indices cross into OCaml only
+    through the shell adapter, which checks their nonnegative input domain. *)
+Import shell_words.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Definition byte_at src pos := match String.get pos src with Some c => nat_of_ascii c | None => 0 end.
+Fixpoint find_byte fuel src pos code :=
+  match fuel with 0 => None | S fuel =>
+    if pos <? String.length src then
+      if Nat.eqb (byte_at src pos) code then Some pos else find_byte fuel src (S pos) code
+    else None end.
+Fixpoint quote_end fuel src pos :=
+  match fuel with 0 => String.length src | S fuel =>
+    if pos <? String.length src then
+      if Nat.eqb (byte_at src pos) 92 then quote_end fuel src (pos + 2)
+      else if Nat.eqb (byte_at src pos) 34 then S pos else quote_end fuel src (S pos)
+    else String.length src end.
+Fixpoint paren_end fuel src pos depth :=
+  match fuel with 0 => String.length src | S fuel =>
+    if pos <? String.length src then
+      let c := byte_at src pos in
+      if Nat.eqb c 40 then paren_end fuel src (S pos) (S depth)
+      else if Nat.eqb c 41 then if Nat.eqb depth 1 then S pos else paren_end fuel src (S pos) (depth - 1)
+      else if Nat.eqb c 39 then match find_byte (S (String.length src)) src (S pos) 39 with
+        Some ending => paren_end fuel src (S ending) depth | None => String.length src end
+      else if Nat.eqb c 34 then paren_end fuel src (quote_end (S (String.length src)) src (S pos)) depth
+      else if Nat.eqb c 92 then paren_end fuel src (pos + 2) depth
+      else paren_end fuel src (S pos) depth
+    else String.length src end.
+Definition close_paren src start := paren_end (S (String.length src)) src start 0.
+Fixpoint brace_end fuel src pos depth :=
+  match fuel with 0 => None | S fuel =>
+    if pos <? String.length src then
+      let c := byte_at src pos in
+      if Nat.eqb c 125 then if Nat.eqb depth 0 then Some pos else brace_end fuel src (S pos) (depth - 1)
+      else if Nat.eqb c 123 && (0 <? pos) && Nat.eqb (byte_at src (pos - 1)) 36
+        then brace_end fuel src (S pos) (S depth)
+      else if Nat.eqb c 92 then brace_end fuel src (pos + 2) depth
+      else if Nat.eqb c 34 then brace_end fuel src (quote_end (S (String.length src)) src (S pos)) depth
+      else brace_end fuel src (S pos) depth
+    else None end.
+Definition close_brace src start := brace_end (S (String.length src)) src (start + 2) 0.
+Definition main := (close_paren, close_brace).
