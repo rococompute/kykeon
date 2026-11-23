@@ -74,16 +74,17 @@ Definition write_start{D N B}(append:bool)(io:D)path text:write_action D N B:=Wr
 |Absent _=>write_missing io path text end).
 Definition tee_append args:=existsb(fun name=>String.eqb name"-a")args||existsb(fun name=>String.eqb name"--append")args.
 Definition tee_path(first:string->ascii)path:=if String.eqb path""then false else negb(Ascii.eqb(first path)"-"%char).
-Fixpoint tee_paths_go first remaining reversed:=match remaining with
-|[]=>reverse reversed|path::remaining=>tee_paths_go first remaining(if tee_path first path then path::reversed else reversed)end.
+(* Keep the native TMC collector: Source owns its predicate and when it runs,
+   while the collector preserves the original single retained-path spine. *)
+Definition tee_paths first(collect:(string->bool)->list string->list string)remaining:=collect(tee_path first)remaining.
 Inductive tee_action(D O I:Type):=
 |Tee_input(input:I)(next:string->tee_action D O I)
 |Tee_files(io:D)(append:bool)(text:string)(paths:list string)(next:unit->tee_action D O I)
 |Tee_output(output:O)(text:string)(status:PrimInt63.int).
 Arguments Tee_input{D O I}_ _. Arguments Tee_files{D O I}_ _ _ _ _. Arguments Tee_output{D O I}_ _ _.
-Definition tee_after_input{D O I}first(io:D)(output:O)args text:tee_action D O I:=
- let append:=tee_append args in let paths:=tee_paths_go first args[]in
+Definition tee_after_input{D O I}first collect(io:D)(output:O)args text:tee_action D O I:=
+ let append:=tee_append args in let paths:=tee_paths first collect args in
  Tee_files io append text paths(fun _=>Tee_output output text zero).
-Definition tee_start{D O I}first(io:D)(output:O)args(input:I):tee_action D O I:=
- Tee_input input(tee_after_input first io output args).
-Definition main:=(empty_text,directory_text,@read_start,@read_missing,@read_found,@read_other,@write_start,@write_found,@write_position,@write_invocation,@write_missing,@tee_start,@tee_after_input,tee_paths_go,tee_path,tee_append).
+Definition tee_start{D O I}first collect(io:D)(output:O)args(input:I):tee_action D O I:=
+ Tee_input input(tee_after_input first collect io output args).
+Definition main:=(empty_text,directory_text,@read_start,@read_missing,@read_found,@read_other,@write_start,@write_found,@write_position,@write_invocation,@write_missing,@tee_start,@tee_after_input,tee_paths,tee_path,tee_append).

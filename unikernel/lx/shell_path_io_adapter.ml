@@ -9,7 +9,7 @@ type ('d,'n,'b,'o,'i)effects={
  size:'n->int;truncate:'n->int->unit Lwt.t;length:string->int;bytes:string->'b;
  write_bytes:'n->int->'b->int->int->int Lwt.t;parent:string->string->'n*string;
  new_file:string->'n;add:'n->string->'n->unit;
- input:'i->string Lwt.t;stdout:'o->string->unit Lwt.t;first:string->char;
+ input:'i->string Lwt.t;stdout:'o->string->unit Lwt.t;first:string->char;filter:(string->bool)->string list->string list;
 }
 let protect effects body=match body()with
  |node->P.Found node
@@ -52,4 +52,4 @@ let rec tee_execute effects=function
  |P.Tee_output(output,text,status)->tee_output effects.stdout output text status
 and tee_input effects input next=let promise=effects.input input in promise >>=fun text->tee_execute effects(next text)
 and tee_output stdout output text status=let promise=stdout output text in promise>|=fun()->status
-let tee effects io output args input=tee_execute effects(P.tee_start effects.first io output args input)
+let tee effects io output args input=tee_execute effects(P.tee_start effects.first effects.filter io output args input)

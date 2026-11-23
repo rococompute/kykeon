@@ -3,6 +3,12 @@ module P=Shell_path_io
 module A=Shell_path_io_adapter
 module O=Ocaml_shell_path_io_reference
 exception Fault of int
+exception Driver_failure of string
+let primitive_result promise=match Lwt.state promise with
+ |Lwt.Return value->Ok value
+ |Lwt.Fail(Driver_failure _ as error)->raise error
+ |Lwt.Fail error->Error error
+ |Lwt.Sleep->raise(Driver_failure"unexpected nested primitive pending")
 let context=Lwt.new_key()
 let count=ref 0
 let io()=Shell.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()
@@ -41,9 +47,9 @@ let make ~mode ~fault ~fault_kind ~mutation fixture=
   |3->raise(Fault 3)
   |_->let promise,wake=Lwt.task()in
    if mode<>5 then Queue.add(fun()->
-    if mode=4 then Lwt.wakeup_exn wake(Fault 4)else try match Lwt.state(run())with
-    |Lwt.Return result->Lwt.wakeup wake result|Lwt.Fail error->Lwt.wakeup_exn wake error|Lwt.Sleep->failwith"unexpected nested primitive pending"
-    with error->if Lwt.is_sleeping promise then Lwt.wakeup_exn wake error else raise error)pending;
+    if mode=4 then Lwt.wakeup_exn wake(Fault 4)else try match primitive_result(run())with
+    |Ok result->Lwt.wakeup wake result|Error error->Lwt.wakeup_exn wake error
+    with Driver_failure _ as error->raise error|error->if Lwt.is_sleeping promise then Lwt.wakeup_exn wake error else raise error)pending;
    promise in
  let base=Shell.path_io_native and payload=Bytes.to_string(Bytes.of_string"payload\000data")in
  let effects={base with A.cwd=(fun io->log("cwd:"^io.Shell.state.Shell_state.state_cwd);io.state.Shell_state.state_cwd);
@@ -72,7 +78,16 @@ let make ~mode ~fault ~fault_kind ~mutation fixture=
   value,initial,List.rev !events,io.Shell.state.Shell_state.state_cwd,Buffer.contents out,
   List.sort compare(List.map shape !nodes),List.map(fun table->List.sort compare(List.of_seq(Hashtbl.to_seq table)|>List.map(fun(name,node)->name,node.Vfs.ino)))!tables,List.map Bytes.to_string !bytes
  in effects,io,output,payload,pending,snapshot
-let state promise=match Lwt.state promise with Lwt.Return value->`Return value|Lwt.Fail error->`Fail(Printexc.to_string error)|Lwt.Sleep->`Sleep
+let state promise=match Lwt.state promise with
+ |Lwt.Return value->`Return value|Lwt.Fail(Driver_failure _ as error)->raise error
+ |Lwt.Fail error->`Fail(Printexc.to_string error)|Lwt.Sleep->`Sleep
+let drive mode pending promise=
+ while Lwt.is_sleeping promise&&not(Queue.is_empty pending)do Lwt.with_value context(Some"resume")(Queue.take pending)done;
+ if Lwt.is_sleeping promise then
+  if mode=5 then begin
+   Lwt.with_value context(Some"cancel")(fun()->Lwt.cancel promise);
+   if Lwt.is_sleeping promise then raise(Driver_failure"explicit pending witness did not cancel")
+  end else raise(Driver_failure"unscripted program pending")
 let run original operation args ~mode ~fault ~fault_kind ~mutation fixture=
  let effects,io,output,payload,pending,snapshot=make~mode~fault~fault_kind~mutation fixture in
  let call()=match operation,args with
@@ -82,9 +97,8 @@ let run original operation args ~mode ~fault ~fault_kind ~mutation fixture=
  |_->(if original then O.tee else A.tee)effects io output args(fun()->Lwt.return payload)>|=fun code->`Tee code in
  let initial=ref `Sleep in
  let outcome=try let promise=Lwt.with_value context(Some"initial")call in initial:=state promise;
-  while Lwt.is_sleeping promise&&not(Queue.is_empty pending)do Lwt.with_value context(Some"resume")(Queue.take pending)done;
-  if Lwt.is_sleeping promise then Lwt.with_value context(Some"cancel")(fun()->Lwt.cancel promise);
-  state promise with error->`Throw(Printexc.to_string error)in snapshot outcome !initial
+  drive mode pending promise;
+  state promise with Driver_failure _ as error->raise error|error->`Throw(Printexc.to_string error)in snapshot outcome !initial
 let check ?(mode=0)?fault?(fault_kind=0)?(mutation=0)?(fixture=0)operation args=
  incr count;let old=run true operation args~mode~fault~fault_kind~mutation fixture and fresh=run false operation args~mode~fault~fault_kind~mutation fixture in
  if old<>fresh then failwith(Printf.sprintf"path IO mismatch #%d op=%d args=%s mode=%d fault=%s fk=%d mut=%d fixture=%d\nold=%s\nnew=%s"!count operation(String.concat","args)mode(match fault with None->"none"|Some n->string_of_int n)fault_kind mutation fixture(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])))
@@ -163,8 +177,28 @@ let numeric_edges()=
    state((if original then O.read else A.read)effects(io())"missing")in
   if invoke true<>invoke false then failwith"native errno boundary changed"
  )[min_int;max_int;(-1);0;1]
+let driver_canaries()=
+ let expect body message=let escaped=try ignore(body());false with Driver_failure _->true in if not escaped then failwith message in
+ expect(fun()->primitive_result(fst(Lwt.task())))"nested primitive sleep was converted into a program outcome";
+ expect(fun()->primitive_result(Lwt.fail(Driver_failure"canary")))"nested driver failure was converted into a program outcome";
+ expect(fun()->state(Lwt.fail(Driver_failure"canary")))"failed-promise driver guard was observed as a program failure";
+ expect(fun()->drive 0(Queue.create())(fst(Lwt.task())))"unexpected program sleep was silently cancelled";
+ let pending=Queue.create()in Queue.add(fun()->raise(Driver_failure"queued canary"))pending;
+ expect(fun()->drive 1 pending(fst(Lwt.task())))"queued driver guard was observed as a program failure";
+ let promise,_=Lwt.task()in drive 5(Queue.create())promise;
+ (match Lwt.state promise with Lwt.Fail Lwt.Canceled->()|_->failwith"intentional pending witness was not cancelled")
+let collector_allocation()=
+ let path=Bytes.to_string(Bytes.of_string"accepted-path")in let arguments=List.init 1000000(fun _->path)in
+ let measure collect=
+  Gc.full_major();let before=Gc.allocated_bytes()in let names=collect arguments in let allocated=Gc.allocated_bytes()-.before in
+  if List.length names<>1000000||not(List.for_all(fun name->name==path)names)then failwith"tee accepted collector changed path aliases/order";
+  ignore(Sys.opaque_identity names);allocated in
+ let old=measure(List.filter(fun text->text<>""&&text.[0]<>'-'))in
+ let current=measure(P.tee_paths(fun text->text.[0])List.filter)in
+ if current>old+.65536. then failwith"tee accepted paths allocated a second list spine";
+ Printf.printf"tee accepted collector: 1M paths old=%.0f Source=%.0f bytes\n%!"old current
 let aliases()=
- numeric_edges();
+ numeric_edges();driver_canaries();collector_allocation();
  let image=Bytes.to_string(Bytes.of_string"image")and contents=Bytes.to_string(Bytes.of_string"contents")in
  reset();let builtin=Vfs.mk(Vfs.Builtin"name")0o755 and file=Vfs.new_file"file"in
  List.iter(fun original->
@@ -197,7 +231,7 @@ let aliases()=
  if old<>fresh then failwith"read literal payload lost same-unit closed-channel sharing";
  (match old,Sys.backend_type with (true,true),Sys.Native|(false,false),Sys.Bytecode|_,Sys.Other _->()|_->failwith"cross-channel literal fixture lost sensitivity");
  let first=Bytes.to_string(Bytes.of_string"path")in
- (match P.tee_paths_go(fun text->text.[0])["";"-a";first][]with[found]when found==first->()|_->failwith"tee rebuilt path string");
+ (match P.tee_paths(fun text->text.[0])List.filter["";"-a";first]with[found]when found==first->()|_->failwith"tee rebuilt path string");
  List.iter(fun original->
   reset();let io=io()and supplied=Bytes.to_string(Bytes.make 2048 'x')in
   let output={Shell.o=(fun text->if text!=supplied then failwith"tee copied original input string";Lwt.return_unit);e=(fun _->Lwt.return_unit)}in

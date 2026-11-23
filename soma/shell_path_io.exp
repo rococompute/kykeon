@@ -21,7 +21,7 @@ Proof. reflexivity. Qed.
 Theorem long_append_is_selected : tee_append["--append"]=true.
 Proof. reflexivity. Qed.
 Theorem empty_tee_arguments_still_output : forall D O I first(io:D)(output:O)text,
- @tee_after_input D O I first io output[]text=Tee_files io false text[](fun _=>Tee_output output text zero).
+ @tee_after_input D O I first(@filter string)io output[]text=Tee_files io false text[](fun _=>Tee_output output text zero).
 Proof. reflexivity. Qed.
 Theorem literal_directory_message : directory_text="Is a directory".
 Proof. reflexivity. Qed.
@@ -43,28 +43,20 @@ Proof. reflexivity. Qed.
 Theorem append_observes_size_before_bind : forall D N B(node:N)text,
  match @write_found D N B true node text with Write_kind _ next=>next Other|other=>other end=Write_size node(fun position=>write_position true node text position).
 Proof. reflexivity. Qed.
-Theorem tee_defers_flags_and_paths_until_input : forall D O I first(io:D)(output:O)args(input:I),
- @tee_start D O I first io output args input=Tee_input input(tee_after_input first io output args).
+Theorem tee_defers_flags_and_paths_until_input : forall D O I first collect(io:D)(output:O)args(input:I),
+ @tee_start D O I first collect io output args input=Tee_input input(tee_after_input first collect io output args).
 Proof. reflexivity. Qed.
 Theorem dash_tee_argument_is_excluded : forall first,
  first"-"="-"%char -> tee_path first"-"=false.
 Proof. intros first E. unfold tee_path. now rewrite E. Qed.
-Lemma reverse_is_rev : forall A(values:list A),reverse values=rev values.
-Proof. intros A values. unfold reverse. now rewrite <- rev_alt. Qed.
-Theorem tee_filter_preserves_argument_order : forall first remaining reversed,
- tee_paths_go first remaining reversed=List.app(rev reversed)(filter(tee_path first)remaining).
-Proof.
- intros first remaining. induction remaining as [|path remaining IH];intros reversed.
- - cbn [tee_paths_go filter]. rewrite reverse_is_rev,app_nil_r. reflexivity.
- - cbn [tee_paths_go filter]. destruct(tee_path first path).
-   + rewrite IH. cbn [rev]. rewrite <- app_assoc. reflexivity.
-   + apply IH.
-Qed.
+Theorem tee_filter_preserves_argument_order : forall first remaining,
+ tee_paths first(@filter string)remaining=filter(tee_path first)remaining.
+Proof. reflexivity. Qed.
 Theorem tee_filter_does_not_grow_arguments : forall first remaining,
- List.length(tee_paths_go first remaining[])<=List.length remaining.
-Proof. intros. rewrite tee_filter_preserves_argument_order. cbn. apply filter_length_le. Qed.
-Theorem tee_filter_consumes_one_argument : forall first path remaining reversed,
- tee_paths_go first(path::remaining)reversed=tee_paths_go first remaining(if tee_path first path then path::reversed else reversed).
+ List.length(tee_paths first(@filter string)remaining)<=List.length remaining.
+Proof. intros. unfold tee_paths. apply filter_length_le. Qed.
+Theorem tee_filter_consumes_one_argument : forall first path remaining,
+ tee_paths first(@filter string)(path::remaining)=if tee_path first path then path::tee_paths first(@filter string)remaining else tee_paths first(@filter string)remaining.
 Proof. reflexivity. Qed.
 Theorem initial_read_cwd_error_uses_strerror : forall D N(io:D)path code,
  match @read_start D N io path with Read_cwd _ next=>next(Absent code)|other=>other end=read_missing code.

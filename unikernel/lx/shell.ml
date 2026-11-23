@@ -248,7 +248,7 @@ let path_io_native = {
  image=Cmd.builtin_image;strerror=Cmd.strerror;read_string=Vfs.read_string;
  size=Vfs.size;truncate=Vfs.truncate;length=String.length;bytes=Bytes.of_string;write_bytes=Vfs.write_bytes;
  parent=(fun cwd path->Vfs.parent ~cwd path);new_file=(fun data->Vfs.new_file data);add=Vfs.add;
- input=(fun source->source());stdout=(fun (output:out)text->output.o text);first=(fun text->text.[0]);
+ input=(fun source->source());stdout=(fun (output:out)text->output.o text);first=(fun text->text.[0]);filter=List.filter;
 }
 let read_path io p = Shell_path_io_adapter.read path_io_native io p
 let write_path ?(append=false) io p data = Shell_path_io_adapter.write path_io_native ~append io p data
