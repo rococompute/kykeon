@@ -31,6 +31,7 @@ type kind = Vfs.kind =
 
 and node = Vfs.node = { ino : int; mutable kind : kind; mutable mode : int; mutable mtime : float; mutable nlink : int }
 
+module State = Shell_state
 module Command = Shell_command
 module Syntax = Shell_parser
 module Words = Shell_words
@@ -43,26 +44,12 @@ type andor = cmd list * (string * cmd list) list
 type channel = { input : int -> string Lwt.t; output : string -> unit Lwt.t }
 
 type io = {
-  read : int -> int -> string Lwt.t; (* fd, max bytes; "" at EOF *)
+  read : int -> int -> string Lwt.t;
   write : int -> string -> unit Lwt.t;
-  mutable cwd : string;
-  mutable env : (string * string) list;
+  mutable state : cmd State.shell_state;
   action : cwd:string -> string list -> stdin:(unit -> string Lwt.t) -> (int * string * string) option Lwt.t;
-      (* commands the shell lacks; stdin is read on demand *)
-  mutable pos : string list; (* $1 ... *)
-  mutable arg0 : string; (* $0 *)
-  mutable funcs : (string * cmd) list;
-  mutable status : int; (* $? *)
-  mutable channels : (int * channel) list; (* scoped shell descriptor aliases *)
-  mutable errexit : bool; (* set -e *)
-  mutable nounset : bool; (* set -u *)
-  mutable xtrace : bool; (* set -x *)
-  mutable pipefail : bool; (* set -o pipefail *)
-  mutable cond : int; (* > 0 while running a condition, where set -e does not apply *)
-  mutable locals : (string * string option) list list; (* globals that `local` shadows, a frame per function call *)
-  mutable subst_status : int; (* status of the last command substitution *)
-  mutable exit_trap : string option; (* trap '...' EXIT *)
-  mutable piped : bool; (* stdin is a pipe, file or here-document rather than the terminal *)
+  mutable channels : (int * channel) list;
+  mutable piped : bool;
   spawn : spawn option;
 }
 
@@ -77,8 +64,7 @@ and spawn =
   out:(string -> unit Lwt.t) -> err:(string -> unit Lwt.t) -> int option Lwt.t
 
 let make_io ?spawn ~read ~write ~cwd ~env ~action () =
-  { read; write; cwd; env; action; pos = []; arg0 = "sh"; funcs = []; status = 0; channels = []; errexit = false; nounset = false;
-    xtrace = false; pipefail = false; cond = 0; locals = []; subst_status = 0; exit_trap = None; piped = false; spawn }
+  { read; write; state = State.initial cwd env; action; channels = []; piped = false; spawn }
 
 let channel io fd = Option.value ~default:{ input = io.read fd; output = io.write fd } (List.assoc_opt fd io.channels)
 let read_fd io fd n = (channel io fd).input n
@@ -105,38 +91,17 @@ let assign_parts word =
 let is_assign = Words.is_assign
 
 (* the shell's own parameters, then variables *)
-let io_get io k =
-  match k with
-  | "?" -> Some (string_of_int io.status)
-  | "#" -> Some (string_of_int (List.length io.pos))
-  | "@" | "*" -> Some (String.concat " " io.pos)
-  | "$" -> Some "1"
-  | "!" -> Some "0"
-  | "-" -> Some ((if io.errexit then "e" else "") ^ (if io.nounset then "u" else "") ^ (if io.xtrace then "x" else "") ^ "hB")
-  | "0" -> Some io.arg0
-  | k when k <> "" && String.for_all (function '0' .. '9' -> true | _ -> false) k -> List.nth_opt io.pos (int_of_string k - 1)
-  | k -> List.assoc_opt k io.env
+let natural_index value = if value < 0 then invalid_arg "negative shell index" else value
+let io_get io key =
+  match State.value_get int_of_string_opt string_of_int Fun.id natural_index io.state key with
+  | State.Value_found value -> value
+  | State.Value_failure message -> failwith message
+  | State.Value_invalid message -> invalid_arg message
 
-let set_var io k v = io.env <- (k, v) :: List.remove_assoc k io.env
-let unset_var io k = io.env <- List.remove_assoc k io.env
-
-(* `local NAME` in a function: remember the global it shadows *)
-let make_local io k =
-  match io.locals with
-  | frame :: rest when not (List.mem_assoc k frame) -> io.locals <- ((k, List.assoc_opt k io.env) :: frame) :: rest
-  | _ -> ()
-
-(* export/local/readonly/declare/typeset NAME[=VALUE]... *)
-let assign_builtin io name args =
-  List.iter
-    (fun a ->
-      if a <> "" && a.[0] <> '-' && a.[0] <> '+' then
-        match assign_parts a with
-        | Some (k, append, v) ->
-            if name = "local" || ((name = "declare" || name = "typeset") && io.locals <> []) then make_local io k;
-            set_var io k (if append then Option.value (List.assoc_opt k io.env) ~default:"" ^ v else v)
-        | None -> if (name = "local" || name = "declare" || name = "typeset") && io.locals <> [] && is_name a then (make_local io a; if not (List.mem_assoc a io.env) then ()))
-    args
+let set_var io name value = io.state <- State.set_var io.state name value
+let unset_var io name = io.state <- State.unset_var io.state name
+let make_local io name = io.state <- State.make_local io.state name
+let assign_builtin io name args = io.state <- State.assign_builtin io.state name args
 
 (* ---------- arithmetic: $(( )), (( )), let ---------- *)
 
@@ -286,24 +251,24 @@ type out = { o : string -> unit Lwt.t; e : string -> unit Lwt.t }
 let lines = Cmd.lines
 let unlines = Cmd.unlines
 
-let abs io p = Vfs.normalize ~cwd:io.cwd p
+let abs io p = Vfs.normalize ~cwd:io.state.State.state_cwd p
 
 let read_path io p =
-  match Vfs.resolve ~cwd:io.cwd p with
+  match Vfs.resolve ~cwd:io.state.State.state_cwd p with
   | { kind = Chr "null"; _ }, _ -> Lwt.return (Ok "")
   | n, _ -> (match n.kind with Dir _ -> Lwt.return (Error "Is a directory") | Builtin b -> Lwt.return (Ok (Cmd.builtin_image b)) | Chr _ -> Lwt.return (Ok "") | _ -> Vfs.read_string n >|= fun s -> Ok s)
   | exception Vfs.Err e -> Lwt.return (Error (Cmd.strerror e))
 
 let write_path ?(append = false) io p data =
   let open Vfs in
-  match resolve ~cwd:io.cwd p with
+  match resolve ~cwd:io.state.State.state_cwd p with
   | { kind = Chr _; _ }, _ -> Lwt.return_unit
   | n, _ ->
       let pos = if append then size n else 0 in
       (if append then Lwt.return_unit else truncate n 0) >>= fun () ->
       write_bytes n pos (Bytes.of_string data) 0 (String.length data) >|= ignore
   | exception Err _ ->
-      let dir, name = parent ~cwd:io.cwd p in
+      let dir, name = parent ~cwd:io.state.State.state_cwd p in
       add dir name (new_file data);
       Lwt.return_unit
 
@@ -464,7 +429,7 @@ let test_eval io ~dbl (args : (string * string) list) =
   let st = ref args in
   let peek k = Option.map fst (List.nth_opt !st k) in
   let consume k = for _ = 1 to k do match !st with _ :: r -> st := r | [] -> () done in
-  let lookup ?follow p = Vfs.lookup ?follow ~cwd:io.cwd p in
+  let lookup ?follow p = Vfs.lookup ?follow ~cwd:io.state.State.state_cwd p in
   let int_of ~op s =
     if dbl then (try arith_io io s with Arith_error m -> raise (Failure m))
     else match int_of_string_opt (String.trim s) with Some v -> v | None -> raise (Failure (s ^ ": integer expression expected"))
@@ -483,7 +448,7 @@ let test_eval io ~dbl (args : (string * string) list) =
     | "-n" -> x <> ""
     | "-z" -> x = ""
     | "-v" -> io_get io x <> None
-    | "-o" -> (match x with "errexit" -> io.errexit | "nounset" -> io.nounset | "xtrace" -> io.xtrace | "pipefail" -> io.pipefail | _ -> false)
+    | "-o" -> (match x with "errexit" -> io.state.State.state_errexit | "nounset" -> io.state.State.state_nounset | "xtrace" -> io.state.State.state_xtrace | "pipefail" -> io.state.State.state_pipefail | _ -> false)
     | _ -> false
   in
   let binary a op b bp =
@@ -502,7 +467,7 @@ let test_eval io ~dbl (args : (string * string) list) =
     | "-ot" -> (match (lookup a, lookup b) with Some x, Some y -> x.mtime < y.mtime | None, Some _ -> true | _ -> false)
     | "-ef" -> (match (lookup a, lookup b) with Some x, Some y -> x == y | _ -> false)
     | "=~" -> (
-        io.env <- List.filter (fun (k, _) -> not (starts_with "BASH_REMATCH" k)) io.env;
+        (io.state <- State.with_env io.state (List.filter (fun (k, _) -> not (starts_with "BASH_REMATCH" k)) io.state.State.state_env));
         match Regex.compile Regex.Ere b with
         | Error m -> raise (Failure ("invalid regular expression: " ^ m))
         | Ok re -> (
@@ -634,7 +599,7 @@ let apply_patch io text out =
           end
           else if starts_with "*** Delete File:" h then begin
             let p = after "*** Delete File:" h in
-            (match Vfs.parent ~cwd:io.cwd p with
+            (match Vfs.parent ~cwd:io.state.State.state_cwd p with
             | dir, name -> Hashtbl.remove (Vfs.entries dir) name
             | exception Vfs.Err _ -> ());
             changed := ("D " ^ p) :: !changed;
@@ -689,7 +654,7 @@ let apply_patch io text out =
                 if not !ok then err ("failed to find context in " ^ p)
                 else begin
                   let target = Option.value move_to ~default:p in
-                  if move_to <> None then (match Vfs.parent ~cwd:io.cwd p with dir, name -> Hashtbl.remove (Vfs.entries dir) name | exception Vfs.Err _ -> ());
+                  if move_to <> None then (match Vfs.parent ~cwd:io.state.State.state_cwd p with dir, name -> Hashtbl.remove (Vfs.entries dir) name | exception Vfs.Err _ -> ());
                   changed := ("M " ^ target) :: !changed;
                   write_path io target (unlines !cur) >|= fun () -> 0
                 end
@@ -742,7 +707,7 @@ let rec copy_node (n : Vfs.node) =
 
 (* canonical path: [missing] components allowed at the end (0: none, 1: the last, max_int: any) *)
 let canonical io ~missing p =
-  let abs = Vfs.normalize ~cwd:io.cwd p in
+  let abs = Vfs.normalize ~cwd:io.state.State.state_cwd p in
   let parts = List.filter (( <> ) "") (String.split_on_char '/' abs) in
   let rec go resolved = function
     | [] -> Some resolved
@@ -770,13 +735,10 @@ let script_exit f = Lwt.catch f (function Exit_shell rc -> Lwt.return rc | Retur
 
 (* run [f] with the shell state it may change restored afterwards *)
 let subshell io f =
-  let cwd = io.cwd and env = io.env and pos = io.pos and arg0 = io.arg0 and funcs = io.funcs and channels = io.channels in
-  let errexit = io.errexit and nounset = io.nounset and xtrace = io.xtrace and pipefail = io.pipefail in
-  let locals = io.locals and trap = io.exit_trap and piped = io.piped and cond = io.cond in
+  let saved = io.state and channels = io.channels and piped = io.piped in
   Lwt.finalize (fun () -> script_exit f) (fun () ->
-      io.cwd <- cwd; io.env <- env; io.pos <- pos; io.arg0 <- arg0; io.funcs <- funcs; io.channels <- channels;
-      io.errexit <- errexit; io.nounset <- nounset; io.xtrace <- xtrace; io.pipefail <- pipefail;
-      io.locals <- locals; io.exit_trap <- trap; io.piped <- piped; io.cond <- cond;
+      io.state <- State.restore_scope saved io.state;
+      io.channels <- channels; io.piped <- piped;
       Lwt.return_unit)
 
 (* Images that ship jj (/usr/bin/jj) have no git. The answer names the jj
@@ -830,17 +792,17 @@ let parse_tokens toks =
 
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
-  let ctx () = { Cmd.cwd = io.cwd; env = io.env; out = out.o; err = out.e; stdin; piped = io.piped;
+  let ctx () = { Cmd.cwd = io.state.State.state_cwd; env = io.state.State.state_env; out = out.o; err = out.e; stdin; piped = io.piped;
                  run = (fun argv ~stdin ~out:o -> command io argv ~stdin { o; e = out.e }) } in
   let path_lookup n =
-    let path = try List.assoc "PATH" io.env with Not_found -> "/usr/bin:/bin" in
-    List.find_map (fun d -> let p = (if d = "" then "." else d) ^ "/" ^ n in if Vfs.lookup ~cwd:io.cwd p <> None then Some p else None) (String.split_on_char ':' path)
+    let path = try List.assoc "PATH" io.state.State.state_env with Not_found -> "/usr/bin:/bin" in
+    List.find_map (fun d -> let p = (if d = "" then "." else d) ^ "/" ^ n in if Vfs.lookup ~cwd:io.state.State.state_cwd p <> None then Some p else None) (String.split_on_char ':' path)
   in
   match argv with
   | [] -> Lwt.return 0
   | name :: args -> (
-      let name = if String.contains name '/' && Vfs.lookup ~cwd:io.cwd name <> None then Filename.basename name else if String.contains name '/' then name else name in
-      let name = match Vfs.lookup ~cwd:io.cwd name with Some { kind = Builtin b; _ } when String.contains name '/' -> b | _ -> Filename.basename name in
+      let name = if String.contains name '/' && Vfs.lookup ~cwd:io.state.State.state_cwd name <> None then Filename.basename name else if String.contains name '/' then name else name in
+      let name = match Vfs.lookup ~cwd:io.state.State.state_cwd name with Some { kind = Builtin b; _ } when String.contains name '/' -> b | _ -> Filename.basename name in
       match Command.classify (fun () -> path_lookup "jj" <> None) name args with
       | Command.Builtin_true -> Lwt.return 0
       | Command.Builtin_false -> Lwt.return 1
@@ -853,47 +815,30 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_source -> (
           match args with
           | f :: rest -> (
-              let f = if String.contains f '/' then f else match path_lookup f with Some p when Vfs.lookup ~cwd:io.cwd f = None -> p | _ -> f in
+              let f = if String.contains f '/' then f else match path_lookup f with Some p when Vfs.lookup ~cwd:io.state.State.state_cwd f = None -> p | _ -> f in
               read_path io f >>= function
               | Ok s ->
-                  let saved = io.pos in
-                  if rest <> [] then io.pos <- rest;
-                  Lwt.finalize (fun () -> Lwt.catch (fun () -> run_script io s ~stdin out) (function Return rc -> Lwt.return rc | e -> Lwt.fail e)) (fun () -> if rest <> [] then io.pos <- saved; Lwt.return_unit)
+                  let saved = io.state.State.state_pos in
+                  if rest <> [] then (io.state <- State.with_pos io.state (rest));
+                  Lwt.finalize (fun () -> Lwt.catch (fun () -> run_script io s ~stdin out) (function Return rc -> Lwt.return rc | e -> Lwt.fail e)) (fun () -> if rest <> [] then (io.state <- State.with_pos io.state (saved)); Lwt.return_unit)
               | Error e -> fail (name ^ ": " ^ f ^ ": " ^ e ^ "\n"))
           | [] -> fail ~rc:2 (name ^ ": filename argument required\n"))
-      | Command.Builtin_unset ->
-          let funcs = List.mem "-f" args in
-          List.iter (fun k -> if funcs then io.funcs <- List.remove_assoc k io.funcs else (unset_var io k; if not (List.mem "-v" args) then io.funcs <- List.remove_assoc k io.funcs)) (List.filter (fun a -> a <> "" && a.[0] <> '-') args);
-          Lwt.return 0
+      | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
       | Command.Builtin_export ->
-          if name = "local" && io.locals = [] then fail "sh: local: can only be used in a function\n"
-          else if args = [] || args = [ "-p" ] then out.o (unlines (List.map (fun (k, v) -> "declare -x " ^ k ^ "=\"" ^ v ^ "\"") (List.sort compare io.env))) >|= fun () -> 0
+          if name = "local" && io.state.State.state_locals = [] then fail "sh: local: can only be used in a function\n"
+          else if args = [] || args = [ "-p" ] then out.o (unlines (List.map (fun (k, v) -> "declare -x " ^ k ^ "=\"" ^ v ^ "\"") (List.sort compare io.state.State.state_env))) >|= fun () -> 0
           else (assign_builtin io name args; Lwt.return 0)
-      | Command.Builtin_set -> (
-          let setopt on nm = match nm with "errexit" -> io.errexit <- on | "nounset" -> io.nounset <- on | "xtrace" -> io.xtrace <- on | "pipefail" -> io.pipefail <- on | _ -> () in
-          let rec go = function
-            | [] -> ()
-            | "--" :: r -> io.pos <- r
-            | ("-o" | "+o") :: [] -> ()
-            | (("-o" | "+o") as f) :: nm :: r -> setopt (f.[0] = '-') nm; go r
-            | a :: r when String.length a > 1 && (a.[0] = '-' || a.[0] = '+') ->
-                let on = a.[0] = '-' in
-                let r = ref r in
-                String.iteri (fun i ch -> if i > 0 then match ch with 'e' -> io.errexit <- on | 'u' -> io.nounset <- on | 'x' -> io.xtrace <- on | 'o' -> (match !r with nm :: rest -> setopt on nm; r := rest | [] -> ()) | _ -> ()) a;
-                go !r
-            | r -> io.pos <- r
-          in
-          match args with
-          | [] -> out.o (unlines (List.map (fun (k, v) -> k ^ "=" ^ shell_quote v) (List.sort compare io.env))) >|= fun () -> 0
-          | _ -> go args; Lwt.return 0)
+      | Command.Builtin_set ->
+          (match args with
+          | [] -> out.o (unlines (List.map (fun (k,v) -> k ^ "=" ^ shell_quote v) (List.sort compare io.state.State.state_env))) >|= fun () -> 0
+          | _ -> io.state <- State.set_arguments io.state args; Lwt.return 0)
       | Command.Builtin_shift ->
-          let k = match args with x :: _ -> Option.value ~default:1 (int_of_string_opt x) | [] -> 1 in
-          if k > List.length io.pos then Lwt.return 1
-          else (let rec drop k l = if k <= 0 then l else match l with _ :: r -> drop (k - 1) r | [] -> [] in io.pos <- drop k io.pos; Lwt.return 0)
-      | Command.Builtin_exit -> Lwt.fail (Exit_shell (match args with x :: _ -> Option.value ~default:2 (int_of_string_opt x) land 255 | [] -> io.status))
-      | Command.Builtin_return -> Lwt.fail (Return (match args with x :: _ -> Option.value ~default:2 (int_of_string_opt x) land 255 | [] -> io.status))
-      | Command.Builtin_break -> Lwt.fail (Break (match args with x :: _ -> max 1 (Option.value ~default:1 (int_of_string_opt x)) | [] -> 1))
-      | Command.Builtin_continue -> Lwt.fail (Continue (match args with x :: _ -> max 1 (Option.value ~default:1 (int_of_string_opt x)) | [] -> 1))
+          let state, result = State.shift_positions int_of_string_opt Fun.id io.state args in
+          io.state <- state; Lwt.return result
+      | Command.Builtin_exit -> Lwt.fail (Exit_shell (State.exit_status int_of_string_opt io.state.State.state_status args))
+      | Command.Builtin_return -> Lwt.fail (Return (State.exit_status int_of_string_opt io.state.State.state_status args))
+      | Command.Builtin_break -> Lwt.fail (Break (State.loop_levels int_of_string_opt args))
+      | Command.Builtin_continue -> Lwt.fail (Continue (State.loop_levels int_of_string_opt args))
       | Command.Builtin_read ->
           let rec opts delim raw vars nchars = function
             | "-d" :: d :: r -> opts (if d = "" then '\000' else d.[0]) raw vars nchars r
@@ -923,7 +868,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           | None -> stdin () >|= fun s -> let line, _, found = take s in (line, found))
           >>= fun (line, found) ->
           let line = if raw then line else (let b = Buffer.create (String.length line) in let n = String.length line in let rec go i = if i < n then if line.[i] = '\\' && i + 1 < n then (Buffer.add_char b line.[i + 1]; go (i + 2)) else if line.[i] = '\\' then go (i + 1) else (Buffer.add_char b line.[i]; go (i + 1)) in go 0; Buffer.contents b) in
-          let ifs = Option.value (List.assoc_opt "IFS" io.env) ~default:" \t\n" in
+          let ifs = Option.value (List.assoc_opt "IFS" io.state.State.state_env) ~default:" \t\n" in
           let is_ifs c = String.contains ifs c and is_ws c = (c = ' ' || c = '\t' || c = '\n') && String.contains ifs c in
           let n = String.length line in
           let skip_ws i = let i = ref i in while !i < n && is_ws line.[!i] do incr i done; !i in
@@ -949,12 +894,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           match args with
           | [] -> fail ~rc:2 "sh: let: expression expected\n"
           | l -> (match List.fold_left (fun _ a -> arith_io io a) 0 l with v -> Lwt.return (if v <> 0 then 0 else 1) | exception Arith_error m -> fail ("sh: let: " ^ m ^ "\n")))
-      | Command.Builtin_trap -> (
-          match args with
-          | [] | [ "-p" ] | [ "-l" ] -> Lwt.return 0
-          | action :: sigs ->
-              if List.exists (fun s -> List.mem (String.uppercase_ascii s) [ "EXIT"; "0"; "SIGEXIT" ]) sigs then io.exit_trap <- (if action = "-" || action = "" then None else Some action);
-              Lwt.return 0)
+      | Command.Builtin_trap -> io.state <- State.trap io.state args; Lwt.return 0
       | Command.Builtin_compgen ->
           (* the completion lists scripts read: Claude Code's snapshot runs
              compgen -e to save the exported variables *)
@@ -972,9 +912,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           in
           let kinds, prefix = go [] "" args in
           let names = function
-            | `Vars -> List.map fst io.env
-            | `Funcs -> List.map fst io.funcs
-            | `Cmds -> shell_builtins @ builtins @ List.map fst io.funcs
+            | `Vars -> List.map fst io.state.State.state_env
+            | `Funcs -> List.map fst io.state.State.state_funcs
+            | `Cmds -> shell_builtins @ builtins @ List.map fst io.state.State.state_funcs
             | `Keywords -> [ "if"; "then"; "else"; "elif"; "fi"; "case"; "esac"; "for"; "select"; "while"; "until"; "do"; "done"; "in"; "function"; "time"; "{"; "}"; "!"; "[["; "]]" ]
           in
           let all = List.sort_uniq compare (List.filter (starts_with prefix) (List.concat_map names kinds)) in
@@ -1014,21 +954,21 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                parser accepts what it cannot parse, so it always passes) *)
             if !noexec then Lwt.return 0 else
             subshell io (fun () ->
-                io.arg0 <- arg0;
-                io.pos <- args;
+                (io.state <- State.with_arg0 io.state (arg0));
+                (io.state <- State.with_pos io.state (args));
                 (* a new shell process: the caller's functions are not
                    inherited (Claude Code's snapshot defines grep as one) *)
-                io.funcs <- [];
-                io.locals <- [];
-                io.cond <- 0;
-                io.exit_trap <- None;
-                io.errexit <- false; io.nounset <- false; io.xtrace <- false; io.pipefail <- false;
-                List.iter (fun (nm, on) -> match nm with "errexit" -> io.errexit <- on | "nounset" -> io.nounset <- on | "xtrace" -> io.xtrace <- on | "pipefail" -> io.pipefail <- on | _ -> ()) (List.rev !flags);
+                (io.state <- State.with_funcs io.state ([]));
+                (io.state <- State.with_locals io.state ([]));
+                (io.state <- State.with_cond io.state (0));
+                (io.state <- State.with_exit_trap io.state (None));
+                (io.state <- State.with_errexit io.state (false)); (io.state <- State.with_nounset io.state (false)); (io.state <- State.with_xtrace io.state (false)); (io.state <- State.with_pipefail io.state (false));
+                List.iter (fun (nm, on) -> match nm with "errexit" -> (io.state <- State.with_errexit io.state (on)) | "nounset" -> (io.state <- State.with_nounset io.state (on)) | "xtrace" -> (io.state <- State.with_xtrace io.state (on)) | "pipefail" -> (io.state <- State.with_pipefail io.state (on)) | _ -> ()) (List.rev !flags);
                 script_exit (fun () -> run_script io src ~stdin out) >>= fun rc ->
-                match io.exit_trap with
+                match io.state.State.state_exit_trap with
                 | Some t ->
-                    io.exit_trap <- None;
-                    io.status <- rc;
+                    (io.state <- State.with_exit_trap io.state (None));
+                    (io.state <- State.with_status io.state (rc));
                     script_exit (fun () -> run_script io t ~stdin:Cmd.no_input out) >|= fun _ -> rc
                 | None -> Lwt.return rc)
           in
@@ -1048,7 +988,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                 | None -> if s = "" then Lwt.return_unit else (Buffer.add_string b s; slurp ())
               in
               slurp () >>= fun () ->
-              io.env <- ("GROK_AGENT", "1") :: List.remove_assoc "GROK_AGENT" io.env;
+              (io.state <- State.with_env io.state (("GROK_AGENT", "1") :: List.remove_assoc "GROK_AGENT" io.state.State.state_env));
               run_script io (Buffer.contents b) ~stdin { o = out.o; e = out.o }
           | true, cmd :: more -> run_body cmd ~arg0:(match more with a :: _ -> a | [] -> name) ~args:(match more with _ :: r -> r | [] -> []) ~stdin out
           | true, [] -> fail ~rc:2 (name ^ ": -c: option requires an argument\n")
@@ -1076,16 +1016,16 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
               let s, errors = printf_format fmt rest in
               (match var with Some v -> set_var io v s; Lwt.return_unit | None -> out.o s) >>= fun () ->
               Lwt_list.iter_s (fun e -> out.e ("printf: " ^ e ^ "\n")) errors >|= fun () -> if errors = [] then 0 else 1)
-      | Command.Builtin_pwd -> out.o (io.cwd ^ "\n") >|= fun () -> 0
+      | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
       | Command.Builtin_cd -> (
           let args = List.filter (fun a -> a <> "-L" && a <> "-P" && a <> "-e" && a <> "-@") args in
           let args = match args with "--" :: r -> r | r -> r in
           let back = args = [ "-" ] in
-          let target = match args with [] -> (try List.assoc "HOME" io.env with Not_found -> "/") | "-" :: _ -> (try List.assoc "OLDPWD" io.env with Not_found -> io.cwd) | d :: _ -> d in
-          match Vfs.resolve ~cwd:io.cwd target with
+          let target = match args with [] -> (try List.assoc "HOME" io.state.State.state_env with Not_found -> "/") | "-" :: _ -> (try List.assoc "OLDPWD" io.state.State.state_env with Not_found -> io.state.State.state_cwd) | d :: _ -> d in
+          match Vfs.resolve ~cwd:io.state.State.state_cwd target with
           | { kind = Dir _; _ }, p ->
-              set_var io "OLDPWD" io.cwd;
-              io.cwd <- p;
+              set_var io "OLDPWD" io.state.State.state_cwd;
+              (io.state <- State.with_cwd io.state (p));
               set_var io "PWD" p;
               if back then out.o (p ^ "\n") >|= fun () -> 0 else Lwt.return 0
           | _ -> fail ("sh: cd: " ^ target ^ ": Not a directory\n")
@@ -1121,7 +1061,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             (total ^ String.concat "" (List.map line entries), List.filter_map (fun (k, (v : Vfs.node)) -> match v.kind with Dir _ when k <> "." && k <> ".." -> Some (Cmd.join display k, v) | _ -> None) entries)
           in
           let paths = if paths = [] then [ "." ] else paths in
-          let resolved = List.map (fun p -> (p, match Vfs.resolve ~cwd:io.cwd p with n, _ -> Some n | exception Vfs.Err _ -> None)) paths in
+          let resolved = List.map (fun p -> (p, match Vfs.resolve ~cwd:io.state.State.state_cwd p with n, _ -> Some n | exception Vfs.Err _ -> None)) paths in
           let missing = List.filter (fun (_, n) -> n = None) resolved in
           let files = List.filter_map (fun (p, n) -> match n with Some ({ kind = Dir _; _ }) when not dir_itself -> None | Some n -> Some (p, n) | None -> None) resolved in
           let dirs = List.filter_map (fun (p, n) -> match n with Some ({ kind = Dir _; _ } as d) when not dir_itself -> Some (p, d) | _ -> None) resolved in
@@ -1147,10 +1087,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                 | _ -> Lwt.return rc
                 | exception Vfs.Err _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': Not a directory\n") >|= fun () -> 1
               else
-                match Vfs.lookup ~cwd:io.cwd p with
+                match Vfs.lookup ~cwd:io.state.State.state_cwd p with
                 | Some _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': File exists\n") >|= fun () -> 1
                 | None -> (
-                    match Vfs.parent ~cwd:io.cwd p with
+                    match Vfs.parent ~cwd:io.state.State.state_cwd p with
                     | dir, nm -> let d = Vfs.mk (Dir (Hashtbl.create 8)) 0o755 in d.mtime <- !Vfs.now (); Vfs.add dir nm d; Lwt.return rc
                     | exception Vfs.Err _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1))
             0 paths
@@ -1160,7 +1100,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           else
           Lwt_list.fold_left_s
             (fun rc p ->
-              match Vfs.parent ~cwd:io.cwd p with
+              match Vfs.parent ~cwd:io.state.State.state_cwd p with
               | dir, nm when Hashtbl.mem (Vfs.entries dir) nm ->
                   let n = Hashtbl.find (Vfs.entries dir) nm in
                   (match n.kind with
@@ -1177,11 +1117,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           let fl, files = opt_flags (strip args) in
           Lwt_list.fold_left_s
             (fun rc p ->
-              match Vfs.lookup ~cwd:io.cwd p with
+              match Vfs.lookup ~cwd:io.state.State.state_cwd p with
               | Some n -> n.mtime <- !Vfs.now (); Lwt.return rc
               | None ->
                   if has fl 'c' then Lwt.return rc
-                  else match Vfs.parent ~cwd:io.cwd p with
+                  else match Vfs.parent ~cwd:io.state.State.state_cwd p with
                     | _ -> write_path io p "" >|= fun () -> rc
                     | exception Vfs.Err _ -> out.e ("touch: cannot touch '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1)
             0 files
@@ -1246,18 +1186,18 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           match dst with
           | None -> fail (name ^ ": missing " ^ (if rest = [] then "file operand" else "destination file operand after '" ^ List.hd rest ^ "'") ^ "\n")
           | Some dst ->
-              let dst_is_dir = (match Vfs.lookup ~cwd:io.cwd dst with Some { kind = Dir _; _ } -> true | _ -> false) && not (has fl 'T') in
+              let dst_is_dir = (match Vfs.lookup ~cwd:io.state.State.state_cwd dst with Some { kind = Dir _; _ } -> true | _ -> false) && not (has fl 'T') in
               if List.length srcs > 1 && not dst_is_dir then fail (name ^ ": target '" ^ dst ^ "' is not a directory\n")
               else
                 Lwt_list.fold_left_s
                   (fun rc src ->
                     let target = if dst_is_dir then Cmd.join dst (Filename.basename (if Cmd.ends_with "/" src && String.length src > 1 then String.sub src 0 (String.length src - 1) else src)) else dst in
-                    match Vfs.resolve ~follow:(name = "cp") ~cwd:io.cwd src with
+                    match Vfs.resolve ~follow:(name = "cp") ~cwd:io.state.State.state_cwd src with
                     | exception Vfs.Err _ -> out.e (Printf.sprintf "%s: cannot stat '%s': No such file or directory\n" name src) >|= fun () -> 1
                     | node, src_abs ->
-                        if no_clobber && Vfs.lookup ~cwd:io.cwd target <> None then Lwt.return rc
+                        if no_clobber && Vfs.lookup ~cwd:io.state.State.state_cwd target <> None then Lwt.return rc
                         else (
-                          match Vfs.parent ~cwd:io.cwd target with
+                          match Vfs.parent ~cwd:io.state.State.state_cwd target with
                           | exception Vfs.Err _ -> out.e (Printf.sprintf "%s: cannot create '%s': No such file or directory\n" name target) >|= fun () -> 1
                           | tdir, tname -> (
                               let target_abs = abs io target in
@@ -1272,7 +1212,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                                   | Error m -> out.e (Printf.sprintf "%s: %s '%s' with non-directory\n" name m target) >|= fun () -> 1
                                   | Ok () ->
                                       if name = "mv" then (
-                                        (match Vfs.parent ~cwd:io.cwd src with d, nm -> Hashtbl.remove (Vfs.entries d) nm | exception Vfs.Err _ -> ());
+                                        (match Vfs.parent ~cwd:io.state.State.state_cwd src with d, nm -> Hashtbl.remove (Vfs.entries d) nm | exception Vfs.Err _ -> ());
                                         Vfs.add tdir tname node)
                                       else (
                                         let c = copy_node node in
@@ -1285,7 +1225,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           let tflag = List.mem "-t" args and pflag = List.mem "-p" args || List.mem "-P" args in
           Lwt_list.fold_left_s
             (fun rc n ->
-              if List.mem_assoc n io.funcs && not pflag then out.o (if tflag then "function\n" else n ^ " is a function\n") >|= fun () -> rc
+              if List.mem_assoc n io.state.State.state_funcs && not pflag then out.o (if tflag then "function\n" else n ^ " is a function\n") >|= fun () -> rc
               else if List.mem n shell_builtins && not pflag then out.o (if tflag then "builtin\n" else n ^ " is a shell builtin\n") >|= fun () -> rc
               else match path_lookup n with
                 | Some p -> out.o (if tflag then "file\n" else if pflag then p ^ "\n" else n ^ " is " ^ p ^ "\n") >|= fun () -> rc
@@ -1298,7 +1238,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           let verbose = List.mem "-V" args in
           Lwt_list.fold_left_s
             (fun rc n ->
-              if name = "command" && (List.mem_assoc n io.funcs || List.mem n shell_builtins) then out.o (if verbose then n ^ " is a shell builtin\n" else n ^ "\n") >|= fun () -> rc
+              if name = "command" && (List.mem_assoc n io.state.State.state_funcs || List.mem n shell_builtins) then out.o (if verbose then n ^ " is a shell builtin\n" else n ^ "\n") >|= fun () -> rc
               else match path_lookup n with
                 | Some p -> out.o ((if verbose then n ^ " is " ^ p else p) ^ "\n") >|= fun () -> rc
                 | None -> Lwt.return 1)
@@ -1313,16 +1253,16 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             | r -> (ign, unsets, List.rev assigns, r)
           in
           let ign, unsets, assigns, cmd = go false [] [] args in
-          let saved = io.env in
-          let env = if ign then [] else List.filter (fun (k, _) -> not (List.mem k unsets)) io.env in
+          let saved = io.state.State.state_env in
+          let env = if ign then [] else List.filter (fun (k, _) -> not (List.mem k unsets)) io.state.State.state_env in
           let env = List.fold_left (fun env a -> match assign_parts a with Some (k, _, v) -> (k, v) :: List.remove_assoc k env | None -> env) env assigns in
           match cmd with
           | [] -> out.o (String.concat "" (List.map (fun (k, v) -> k ^ "=" ^ v ^ if List.mem "-0" args then "\000" else "\n") (List.rev env))) >|= fun () -> 0
-          | cmd -> io.env <- env; Lwt.finalize (fun () -> command io cmd ~stdin out) (fun () -> io.env <- saved; Lwt.return_unit))
+          | cmd -> (io.state <- State.with_env io.state (env)); Lwt.finalize (fun () -> command io cmd ~stdin out) (fun () -> (io.state <- State.with_env io.state (saved)); Lwt.return_unit))
       | Command.Builtin_printenv -> (
           match List.filter (fun a -> a <> "" && a.[0] <> '-') args with
-          | [] -> out.o (unlines (List.rev_map (fun (k, v) -> k ^ "=" ^ v) io.env)) >|= fun () -> 0
-          | names -> Lwt_list.fold_left_s (fun rc k -> match List.assoc_opt k io.env with Some v -> out.o (v ^ "\n") >|= fun () -> rc | None -> Lwt.return 1) 0 names)
+          | [] -> out.o (unlines (List.rev_map (fun (k, v) -> k ^ "=" ^ v) io.state.State.state_env)) >|= fun () -> 0
+          | names -> Lwt_list.fold_left_s (fun rc k -> match List.assoc_opt k io.state.State.state_env with Some v -> out.o (v ^ "\n") >|= fun () -> rc | None -> Lwt.return 1) 0 names)
       | Command.Builtin_uname ->
           let fl, _ = opt_flags args in
           let fl = if fl = [] then [ 's' ] else if has fl 'a' then [ 's'; 'n'; 'r'; 'v'; 'm'; 'o' ] else fl in
@@ -1393,9 +1333,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             (fun rc f ->
               let res =
                 match mode with
-                | `Link -> (match Vfs.lookup ~follow:false ~cwd:io.cwd f with Some { kind = Symlink t; _ } -> Some t | _ -> None)
+                | `Link -> (match Vfs.lookup ~follow:false ~cwd:io.state.State.state_cwd f with Some { kind = Symlink t; _ } -> Some t | _ -> None)
                 | `Exist -> canonical io ~missing:0 f
-                | `Last -> if has fl 's' then Some (Vfs.normalize ~cwd:io.cwd f) else canonical io ~missing:1 f
+                | `Last -> if has fl 's' then Some (Vfs.normalize ~cwd:io.state.State.state_cwd f) else canonical io ~missing:1 f
                 | `Missing_any -> canonical io ~missing:max_int f
               in
               match res with
@@ -1412,7 +1352,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           else
             Lwt_list.fold_left_s
               (fun rc f ->
-                match Vfs.resolve ~cwd:io.cwd f with
+                match Vfs.resolve ~cwd:io.state.State.state_cwd f with
                 | n, _ ->
                     let rec apply (n : Vfs.node) = ignore (apply_mode mode n); if recursive then match n.kind with Dir h -> Hashtbl.iter (fun _ c -> apply c) h | _ -> () in
                     if apply_mode mode (Vfs.mk (File { data = Vfs.Mem { b = Bytes.empty; size = 0 } }) 0) then (apply n; Lwt.return rc)
@@ -1429,7 +1369,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           let follow = List.mem "-L" args in
           Lwt_list.fold_left_s
             (fun rc f ->
-              match Vfs.resolve ~follow ~cwd:io.cwd f with
+              match Vfs.resolve ~follow ~cwd:io.state.State.state_cwd f with
               | n, _ ->
                   let ty = match n.kind with Dir _ -> "directory" | Symlink _ -> "symbolic link" | Chr _ -> "character special file" | _ -> if Vfs.size n = 0 then "regular empty file" else "regular file" in
                   let t = Textutil.strftime "%Y-%m-%d %H:%M:%S.000000000 +0000" n.mtime in
@@ -1469,19 +1409,19 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           let fl, rest = opt_flags args in
           match rest with
           | [ target; link ] | [ target; link; _ ] when List.length rest = 2 ->
-              let link = match Vfs.lookup ~cwd:io.cwd link with Some { kind = Dir _; _ } when not (has fl 'n' || has fl 'T') -> Cmd.join link (Filename.basename target) | _ -> link in
-              (match Vfs.parent ~cwd:io.cwd link with
+              let link = match Vfs.lookup ~cwd:io.state.State.state_cwd link with Some { kind = Dir _; _ } when not (has fl 'n' || has fl 'T') -> Cmd.join link (Filename.basename target) | _ -> link in
+              (match Vfs.parent ~cwd:io.state.State.state_cwd link with
               | dir, nm ->
                   if Hashtbl.mem (Vfs.entries dir) nm && not (has fl 'f') then fail ("ln: failed to create " ^ (if has fl 's' then "symbolic " else "hard ") ^ "link '" ^ link ^ "': File exists\n")
                   else if has fl 's' then (Vfs.add dir nm (Vfs.mk (Symlink target) 0o777); Lwt.return 0)
-                  else (match Vfs.resolve ~cwd:io.cwd target with n, _ -> n.nlink <- n.nlink + 1; Vfs.add dir nm n; Lwt.return 0 | exception Vfs.Err _ -> fail ("ln: failed to access '" ^ target ^ "': No such file or directory\n"))
+                  else (match Vfs.resolve ~cwd:io.state.State.state_cwd target with n, _ -> n.nlink <- n.nlink + 1; Vfs.add dir nm n; Lwt.return 0 | exception Vfs.Err _ -> fail ("ln: failed to access '" ^ target ^ "': No such file or directory\n"))
               | exception Vfs.Err _ -> fail ("ln: failed to create link '" ^ link ^ "': No such file or directory\n"))
           | [ target ] -> command io ("ln" :: args @ [ "." ]) ~stdin out
           | _ -> fail "ln: missing file operand\n")
       | Command.Builtin_file ->
           Lwt_list.iter_s
             (fun f ->
-              match Vfs.resolve ~cwd:io.cwd f with
+              match Vfs.resolve ~cwd:io.state.State.state_cwd f with
               | { kind = Dir _; _ }, _ -> out.o (f ^ ": directory\n")
               | { kind = Builtin _; _ }, _ -> out.o (f ^ ": ELF 64-bit LSB executable, ARM aarch64 (kykeon builtin)\n")
               | { kind = Chr _; _ }, _ -> out.o (f ^ ": character special\n")
@@ -1521,13 +1461,13 @@ and external_ io argv ~stdin out =
   in
   let spawned =
     match io.spawn with
-    | Some spawn -> spawn ~cwd:io.cwd ~env:io.env argv ~stdin:(if io.piped then Some stdin else None) ~out:out.o ~err:out.e
+    | Some spawn -> spawn ~cwd:io.state.State.state_cwd ~env:io.state.State.state_env argv ~stdin:(if io.piped then Some stdin else None) ~out:out.o ~err:out.e
     | None -> Lwt.return_none
   in
   spawned >>= function
   | Some rc -> Lwt.return rc
   | None -> (
-      io.action ~cwd:io.cwd argv ~stdin >>= function
+      io.action ~cwd:io.state.State.state_cwd argv ~stdin >>= function
       | Some (rc, o, e) -> out.o o >>= fun () -> out.e e >|= fun () -> rc
       | None ->
           out.e ("sh: " ^ List.hd argv ^ ": command not found\n") >|= fun () -> 127)
@@ -1539,27 +1479,27 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   | None -> out.e "sh: parser recursion budget exhausted\n" >|= fun () -> 2
   | Some script ->
   (* ---- running ---- *)
-  let in_cond f = io.cond <- io.cond + 1; Lwt.finalize f (fun () -> io.cond <- io.cond - 1; Lwt.return_unit) in
+  let in_cond f = (io.state <- State.with_cond io.state (io.state.State.state_cond + 1)); Lwt.finalize f (fun () -> (io.state <- State.with_cond io.state (io.state.State.state_cond - 1)); Lwt.return_unit) in
   let rec run_list l ~stdin out =
-    Lwt_list.fold_left_s (fun _ a -> run_andor a ~stdin out) io.status l
+    Lwt_list.fold_left_s (fun _ a -> run_andor a ~stdin out) io.state.State.state_status l
   and run_andor (first, rest) ~stdin out =
     (* set -e applies to the last pipeline of an && || list, unless negated *)
     let total = List.length rest in
     let negated = function [ Syntax.Not _ ] -> true | _ -> false in
     (if total > 0 then in_cond (fun () -> run_pipeline first ~stdin out) else run_pipeline first ~stdin out) >>= fun rc ->
-    io.status <- rc;
+    (io.state <- State.with_status io.state (rc));
     let rec go rc idx last = function
       | [] -> Lwt.return (rc, last)
       | (op, p) :: r ->
           if (op = "&&" && rc = 0) || (op = "||" && rc <> 0) then
             (if idx = total then run_pipeline p ~stdin out else in_cond (fun () -> run_pipeline p ~stdin out)) >>= fun rc ->
-            io.status <- rc;
+            (io.state <- State.with_status io.state (rc));
             go rc (idx + 1) (Some (idx, p)) r
           else go rc (idx + 1) last r
     in
     go rc 1 (if total = 0 then Some (0, first) else None) rest >>= fun (rc, last) ->
     match last with
-    | Some (idx, p) when rc <> 0 && io.errexit && io.cond = 0 && idx = total && not (negated p) -> Lwt.fail (Exit_shell rc)
+    | Some (idx, p) when rc <> 0 && io.state.State.state_errexit && io.state.State.state_cond = 0 && idx = total && not (negated p) -> Lwt.fail (Exit_shell rc)
     | _ -> Lwt.return rc
   and run_pipeline cmds ~stdin out =
     match cmds with
@@ -1582,7 +1522,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         in
         go None [] cmds >|= fun statuses ->
         let last = List.nth statuses (List.length statuses - 1) in
-        if io.pipefail then List.fold_left (fun acc rc -> if rc <> 0 then rc else acc) 0 statuses else last
+        if io.state.State.state_pipefail then List.fold_left (fun acc rc -> if rc <> 0 then rc else acc) 0 statuses else last
   and run_cmd c ~stdin out =
     Lwt.pause () >>= fun () ->
     Lwt.catch
@@ -1621,7 +1561,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
                 loop 0 0) (fun () -> consumable := List.filter (fun (f, _) -> f != src) !consumable; Lwt.return_unit))
         | Syntax.For (var, words, body, rd) ->
             with_redirs rd ~stdin out (fun ~stdin out ->
-                (match words with Some ws -> expand_all ws | None -> Lwt.return io.pos) >>= fun values ->
+                (match words with Some ws -> expand_all ws | None -> Lwt.return io.state.State.state_pos) >>= fun values ->
                 let rec loop last = function
                   | [] -> Lwt.return last
                   | v :: rest -> (
@@ -1644,7 +1584,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
                 in
                 go arms)
         | Syntax.Func (name, body) ->
-            io.funcs <- (name, body) :: List.remove_assoc name io.funcs;
+            (io.state <- State.with_funcs io.state ((name, body) :: List.remove_assoc name io.state.State.state_funcs));
             Lwt.return 0)
       (function
         | Unbound v -> out.e ("sh: " ^ v ^ ": unbound variable\n") >>= fun () -> Lwt.fail (Exit_shell 1)
@@ -1659,7 +1599,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     let n = String.length w in
     let b = Buffer.create n in
     let had_unquoted = ref false and literal = ref false and quoted_at = ref false in
-    let ifs = match List.assoc_opt "IFS" io.env with Some s -> s | None -> " \t\n" in
+    let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
     let special c = c = '*' || c = '?' || c = '[' || c = '\\' in
     let add_value ~quoted v =
       String.iter
@@ -1685,17 +1625,17 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         | 'c' ->
             let cb = Buffer.create 256 in
             subshell io (fun () -> run_script io payload ~stdin:Cmd.no_input { o = (fun s -> Buffer.add_string cb s; Lwt.return_unit); e = out.e }) >|= fun rc ->
-            io.subst_status <- rc;
-            io.status <- rc;
+            (io.state <- State.with_subst_status io.state (rc));
+            (io.state <- State.with_status io.state (rc));
             let s = Buffer.contents cb in
             let rec trim k = if k > 0 && s.[k - 1] = '\n' then trim (k - 1) else k in
             String.sub s 0 (trim (String.length s))
         | 't' ->
-            let var k d = match List.assoc_opt k io.env with Some v -> v | None -> d in
+            let var k d = match List.assoc_opt k io.state.State.state_env with Some v -> v | None -> d in
             Lwt.return
               (match payload with
               | "" -> var "HOME" "/home/agent"
-              | "+" -> io.cwd
+              | "+" -> io.state.State.state_cwd
               | "-" -> var "OLDPWD" "~-"
               | "agent" -> "/home/agent"
               | "root" -> "/root"
@@ -1715,12 +1655,12 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     go 0 >|= fun () -> (Buffer.contents b, !had_unquoted, !literal, !quoted_at)
   and expand ?(glob = true) ?(split = true) ?(pattern = false) w =
     expand_marked ~split:(split && not pattern) w >|= fun (s, had_unquoted, literal, quoted_at) ->
-    if quoted_at then io.pos
+    if quoted_at then io.state.State.state_pos
     else if pattern then [ to_pattern s ]
     else
       let fields =
         if had_unquoted && split then
-          let ifs = match List.assoc_opt "IFS" io.env with Some s -> s | None -> " \t\n" in
+          let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
           let ws_ifs = String.exists (fun c -> c = ' ' || c = '\t' || c = '\n') ifs in
           let parts = String.split_on_char '\005' s in
           let parts = if ws_ifs then List.filter (( <> ) "") parts else (match List.rev parts with "" :: r -> List.rev r | _ -> parts) in
@@ -1730,7 +1670,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       List.concat_map
         (fun f ->
           if glob && String.contains f '\003' then
-            match glob_paths io.cwd (to_pattern f) with [] -> [ display f ] | l -> l
+            match glob_paths io.state.State.state_cwd (to_pattern f) with [] -> [ display f ] | l -> l
           else [ display f ])
         fields
   and expand_all ?glob ws = Lwt_list.map_s (function Syntax.W w -> expand ?glob w | _ -> Lwt.return []) ws >|= List.concat
@@ -1738,7 +1678,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   and word s = expand ~glob:false ~split:false (encode s) >|= String.concat " "
   and pattern s = expand ~pattern:true (encode s) >|= String.concat ""
   and var_value spec =
-    parameter_value ~nounset:io.nounset ~pos:io.pos ~get:(io_get io) ~set:(set_var io)
+    parameter_value ~nounset:io.state.State.state_nounset ~pos:io.state.State.state_pos ~get:(io_get io) ~set:(set_var io)
       ~word ~pattern ~arith:(arith_io io) ~report_error:out.e spec
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
     (* redirections of a command (simple or compound) *)
@@ -1838,7 +1778,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     in
     (* a missing input file fails the command *)
     (match !infile with
-     | Some (`File f) -> expand ~glob:false ~split:false f >>= fun l -> let p = String.concat " " l in (match Vfs.lookup ~cwd:io.cwd p with None -> out.e ("sh: " ^ p ^ ": No such file or directory\n") >|= fun () -> false | Some _ -> Lwt.return true)
+     | Some (`File f) -> expand ~glob:false ~split:false f >>= fun l -> let p = String.concat " " l in (match Vfs.lookup ~cwd:io.state.State.state_cwd p with None -> out.e ("sh: " ^ p ^ ": No such file or directory\n") >|= fun () -> false | Some _ -> Lwt.return true)
      | _ -> Lwt.return true)
     >>= fun input_ok ->
     let flush_all () = Lwt_list.iter_s (fun (f, (append, b)) -> write_path ~append io f (Buffer.contents b)) !files in
@@ -1846,9 +1786,9 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     let precreate () =
       Lwt_list.iter_s (fun (f, (append, _)) ->
         if append then Lwt.return_unit
-        else match Vfs.lookup ~cwd:io.cwd f with None -> (try write_path io f "" with Vfs.Err _ -> Lwt.return_unit) | Some _ -> Lwt.return_unit) !files
+        else match Vfs.lookup ~cwd:io.state.State.state_cwd f with None -> (try write_path io f "" with Vfs.Err _ -> Lwt.return_unit) | Some _ -> Lwt.return_unit) !files
     in
-    let missing_dir = List.find_map (fun (f, _) -> match Vfs.parent ~cwd:io.cwd f with _ -> None | exception Vfs.Err _ -> Some f) !files in
+    let missing_dir = List.find_map (fun (f, _) -> match Vfs.parent ~cwd:io.state.State.state_cwd f with _ -> None | exception Vfs.Err _ -> Some f) !files in
     match missing_dir with
     | Some f -> io.channels <- saved_channels; out.e ("sh: " ^ f ^ ": No such file or directory\n") >|= fun () -> 1
     | None ->
@@ -1880,8 +1820,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       | r -> (List.rev acc, r)
     in
     let assigns, cmd = split_assigns [] words in
-    io.subst_status <- 0;
-    let trace argv = if io.xtrace then out.e ("+ " ^ String.concat " " (List.map shell_quote argv) ^ "\n") else Lwt.return_unit in
+    (io.state <- State.with_subst_status io.state (0));
+    let trace argv = if io.state.State.state_xtrace then out.e ("+ " ^ String.concat " " (List.map shell_quote argv) ^ "\n") else Lwt.return_unit in
     match cmd with
     | w :: rest when display w = "[[" ->
         (* [[ ... ]]: no splitting or globbing; == and != take patterns *)
@@ -1914,11 +1854,11 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     if argv = [] then begin
       List.iter assign assignments;
       trace (List.map (fun (k, a, v) -> k ^ (if a then "+=" else "=") ^ v) assignments) >>= fun () ->
-      with_redirs items ~stdin out (fun ~stdin out -> Lwt.return io.subst_status)
+      with_redirs items ~stdin out (fun ~stdin out -> Lwt.return io.state.State.state_subst_status)
     end
     else begin
       (* NAME=value cmd: the assignment lasts for this command only *)
-      let saved = List.map (fun (k, _, _) -> (k, List.assoc_opt k io.env)) assignments in
+      let saved = List.map (fun (k, _, _) -> (k, List.assoc_opt k io.state.State.state_env)) assignments in
       List.iter assign assignments;
       trace argv >>= fun () ->
       let restore () = List.iter (fun (k, old) -> match old with Some v -> set_var io k v | None -> unset_var io k) saved; Lwt.return_unit in
@@ -1926,7 +1866,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         (fun () ->
           with_redirs ~persist:(argv = [ "exec" ]) ?line_delim items ~stdin out (fun ~stdin out ->
               match argv with
-              | [] -> Lwt.return io.status
+              | [] -> Lwt.return io.state.State.state_status
               | ("export" | "readonly") :: r when saved <> [] -> assign_builtin io (List.hd argv) r; Lwt.return 0
               | "exec" :: [] -> Lwt.return 0
               | "exec" :: r ->
@@ -1946,16 +1886,16 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
                   in
                   if argv = [] then Lwt.return 0
                   else command io argv ~stdin out >>= fun rc -> Lwt.fail (Exit_shell rc)
-              | name :: args when List.mem_assoc name io.funcs ->
-                  let saved_pos = io.pos in
-                  io.pos <- args;
-                  io.locals <- [] :: io.locals;
+              | name :: args when List.mem_assoc name io.state.State.state_funcs ->
+                  let saved_pos = io.state.State.state_pos in
+                  (io.state <- State.with_pos io.state (args));
+                  (io.state <- State.with_locals io.state ([] :: io.state.State.state_locals));
                   Lwt.finalize
-                    (fun () -> Lwt.catch (fun () -> run_cmd (List.assoc name io.funcs) ~stdin out) (function Return rc -> Lwt.return rc | e -> Lwt.fail e))
+                    (fun () -> Lwt.catch (fun () -> run_cmd (List.assoc name io.state.State.state_funcs) ~stdin out) (function Return rc -> Lwt.return rc | e -> Lwt.fail e))
                     (fun () ->
-                      io.pos <- saved_pos;
-                      (match io.locals with
-                      | frame :: rest -> List.iter (fun (k, old) -> match old with Some v -> set_var io k v | None -> unset_var io k) frame; io.locals <- rest
+                      (io.state <- State.with_pos io.state (saved_pos));
+                      (match io.state.State.state_locals with
+                      | frame :: rest -> List.iter (fun (k, old) -> match old with Some v -> set_var io k v | None -> unset_var io k) frame; (io.state <- State.with_locals io.state (rest))
                       | [] -> ());
                       Lwt.return_unit)
               | argv -> command io argv ~stdin out))
@@ -1966,7 +1906,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
 
 let run io argv =
   (* like bash, PWD names the working directory from the start *)
-  io.env <- ("PWD", io.cwd) :: List.remove_assoc "PWD" io.env;
+  (io.state <- State.with_env io.state (("PWD", io.state.State.state_cwd) :: List.remove_assoc "PWD" io.state.State.state_env));
   let stdin () =
     let b = Buffer.create 256 in
     let rec go () = read_fd io 0 65536 >>= fun s -> if s = "" then Lwt.return (Buffer.contents b) else (Buffer.add_string b s; go ()) in

@@ -30,7 +30,20 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   migration work. 262,647 original-reference comparisons cover selections,
   PATH-query order/failures, arbitrary short bytes and option guards.
 
-The native adapters retain existing shell APIs, shared heredoc slots and effect
+`shell_state.soma` now owns the logical shell-state record, binding lookup and
+updates, locals, assignment/unset transitions, option bundles, shifts, exit/loop
+arguments, trap updates and scope restoration. Native I/O closures and channels
+remain outside the logical state. Scope restoration retains the current command
+and substitution statuses while restoring the saved environment/options.
+Fifteen local properties and 552,149 original-reference comparisons cover full
+state transitions, values/errors, duplicate bindings, absent locals, arbitrary
+bytes, option consumption and numeric bounds. All 268 shell cases pass. The
+native image tests combine locals, subshell flags, pipefail, trap output/status
+and negative exit/shift arguments. Integer parsing/formatting and bounded native
+nat/word conversions remain runtime intrinsics. Async execution policies still
+need migration; these are not proofs of the complete shell or runtime.
+
+The native boundaries retain shell execution APIs, shared heredoc slots and effect
 boundaries. A standalone offline guest scenario checks these policies together
 in the actual image (`sh test/soma-shell.sh`). Host regressions include all 268
 existing shell cases plus differential parser, word, scanner and glob suites.
@@ -62,8 +75,8 @@ contracts while migrating the remaining policies, before work on C libraries.
 The active objective covers all handwritten production OCaml. Continue by the
 largest remaining production portion, excluding generated products and test
 oracles. The kernel was selected at 2,403 lines after parameter expansion;
-after the kernel image/cleanup checkpoint, `shell.ml` (1,976 lines) is now
-larger than `kernel.ml` (1,975 lines), followed by `textutil.ml` (1,011 lines).
-Resume shell command/execution policy next, re-ranking after validated slices.
+after the shell-state checkpoint, `kernel.ml` (1,975 lines) is again larger
+than `shell.ml` (1,917 lines), followed by `textutil.ml` (1,011 lines). Resume
+kernel process/state work next, re-ranking after validated slices.
 Remaining kernel initialization, lifecycle and syscall work stays in the full
 objective. C/assembly remain unchanged.

@@ -1,0 +1,396 @@
+(** Logical shell state, bindings, scope restoration and stateful builtin
+    transitions. Fn is the existing opaque command-tree value; runtime I/O
+    closures remain outside this state. Machine integers retain native bounds. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Record shell_state (Fn : Type) := {
+  state_cwd : string;
+  state_env : list (string * string);
+  state_pos : list string;
+  state_arg0 : string;
+  state_funcs : list (string * Fn);
+  state_status : PrimInt63.int;
+  state_errexit : bool;
+  state_nounset : bool;
+  state_xtrace : bool;
+  state_pipefail : bool;
+  state_cond : PrimInt63.int;
+  state_locals : list (list (string * option string));
+  state_subst_status : PrimInt63.int;
+  state_exit_trap : option string
+}.
+Arguments state_cwd {Fn} _.
+Arguments state_env {Fn} _.
+Arguments state_pos {Fn} _.
+Arguments state_arg0 {Fn} _.
+Arguments state_funcs {Fn} _.
+Arguments state_status {Fn} _.
+Arguments state_errexit {Fn} _.
+Arguments state_nounset {Fn} _.
+Arguments state_xtrace {Fn} _.
+Arguments state_pipefail {Fn} _.
+Arguments state_cond {Fn} _.
+Arguments state_locals {Fn} _.
+Arguments state_subst_status {Fn} _.
+Arguments state_exit_trap {Fn} _.
+Definition initial {Fn} cwd env : shell_state Fn := {|
+  state_cwd := cwd;
+  state_env := env;
+  state_pos := [];
+  state_arg0 := "sh";
+  state_funcs := [];
+  state_status := 0%uint63;
+  state_errexit := false;
+  state_nounset := false;
+  state_xtrace := false;
+  state_pipefail := false;
+  state_cond := 0%uint63;
+  state_locals := [];
+  state_subst_status := 0%uint63;
+  state_exit_trap := None
+|}.
+Definition with_cwd {Fn} (state : shell_state Fn) (value : string) : shell_state Fn := {|
+  state_cwd := value;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_env {Fn} (state : shell_state Fn) (value : list (string * string)) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := value;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_pos {Fn} (state : shell_state Fn) (value : list string) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := value;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_arg0 {Fn} (state : shell_state Fn) (value : string) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := value;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_funcs {Fn} (state : shell_state Fn) (value : list (string * Fn)) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := value;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_status {Fn} (state : shell_state Fn) (value : PrimInt63.int) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := value;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_errexit {Fn} (state : shell_state Fn) (value : bool) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := value;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_nounset {Fn} (state : shell_state Fn) (value : bool) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := value;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_xtrace {Fn} (state : shell_state Fn) (value : bool) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := value;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_pipefail {Fn} (state : shell_state Fn) (value : bool) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := value;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_cond {Fn} (state : shell_state Fn) (value : PrimInt63.int) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := value;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_locals {Fn} (state : shell_state Fn) (value : list (list (string * option string))) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := value;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_subst_status {Fn} (state : shell_state Fn) (value : PrimInt63.int) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := value;
+  state_exit_trap := state_exit_trap state
+|}.
+Definition with_exit_trap {Fn} (state : shell_state Fn) (value : option string) : shell_state Fn := {|
+  state_cwd := state_cwd state;
+  state_env := state_env state;
+  state_pos := state_pos state;
+  state_arg0 := state_arg0 state;
+  state_funcs := state_funcs state;
+  state_status := state_status state;
+  state_errexit := state_errexit state;
+  state_nounset := state_nounset state;
+  state_xtrace := state_xtrace state;
+  state_pipefail := state_pipefail state;
+  state_cond := state_cond state;
+  state_locals := state_locals state;
+  state_subst_status := state_subst_status state;
+  state_exit_trap := value
+|}.
+Definition restore_scope {Fn} (saved current : shell_state Fn) : shell_state Fn := {|
+  state_cwd := state_cwd saved;
+  state_env := state_env saved;
+  state_pos := state_pos saved;
+  state_arg0 := state_arg0 saved;
+  state_funcs := state_funcs saved;
+  state_status := state_status current;
+  state_errexit := state_errexit saved;
+  state_nounset := state_nounset saved;
+  state_xtrace := state_xtrace saved;
+  state_pipefail := state_pipefail saved;
+  state_cond := state_cond saved;
+  state_locals := state_locals saved;
+  state_subst_status := state_subst_status current;
+  state_exit_trap := state_exit_trap saved
+|}.
+Fixpoint find_binding {A} name (bindings : list (string * A)) := match bindings with
+| [] => None | (key,value)::rest => if String.eqb name key then Some value else find_binding name rest end.
+Fixpoint remove_binding_loop {A} name (bindings prefix : list (string * A)) := match bindings with
+| [] => reverse prefix | (key,value)::rest => if String.eqb name key then rev_append prefix rest
+    else remove_binding_loop name rest ((key,value)::prefix) end.
+Definition remove_binding {A} name (bindings : list (string * A)) := remove_binding_loop name bindings [].
+Definition set_binding {A} name value (bindings : list (string * A)) := (name,value)::remove_binding name bindings.
+Definition set_var {Fn} (state : shell_state Fn) name value := with_env state (set_binding name value (state_env state)).
+Definition unset_var {Fn} (state : shell_state Fn) name := with_env state (remove_binding name (state_env state)).
+Definition make_local {Fn} (state : shell_state Fn) name := match state_locals state with
+| [] => state
+| frame::rest => match find_binding name frame with Some _ => state | None =>
+    with_locals state (((name,find_binding name (state_env state))::frame)::rest) end end.
+Inductive value_result := Value_found (value : option string) | Value_failure (message : string) | Value_invalid (message : string).
+Definition value_get {Fn} (parse : string -> option PrimInt63.int) (format : PrimInt63.int -> string)
+  (from_nat : nat -> PrimInt63.int) (to_nat : PrimInt63.int -> nat) (state : shell_state Fn) key :=
+  if String.eqb key "?" then Value_found (Some (format (state_status state)))
+  else if String.eqb key "#" then Value_found (Some (format (from_nat (List.length (state_pos state)))))
+  else if String.eqb key "@" || String.eqb key "*" then Value_found (Some (String.concat " " (state_pos state)))
+  else if String.eqb key "$" then Value_found (Some "1")
+  else if String.eqb key "!" then Value_found (Some "0")
+  else if String.eqb key "-" then Value_found (Some ((if state_errexit state then "e" else "") ++
+    (if state_nounset state then "u" else "") ++ (if state_xtrace state then "x" else "") ++ "hB"))
+  else if String.eqb key "0" then Value_found (Some (state_arg0 state))
+  else if negb (String.eqb key "") && forallb (between 48 57) (list_ascii_of_string key) then
+    match parse key with None => Value_failure "int_of_string" | Some value =>
+      let index := PrimInt63.sub value 1%uint63 in
+      if PrimInt63.ltsb index 0%uint63 then Value_invalid "List.nth"
+      else Value_found (nth_error (state_pos state) (to_nat index)) end
+  else Value_found (find_binding key (state_env state)).
+Definition starts_option text := String.prefix "-" text || String.prefix "+" text.
+Definition assign_argument {Fn} name (state : shell_state Fn) argument :=
+  if negb (String.eqb argument "") && negb (starts_option argument) then
+    match assign_parts argument with
+    | Some parts =>
+      let key := assignment_name parts in
+      let state := if String.eqb name "local" || ((String.eqb name "declare" || String.eqb name "typeset") &&
+        match state_locals state with [] => false | _ => true end) then make_local state key else state in
+      let value := if assignment_append parts then
+        (match find_binding key (state_env state) with Some value => value | None => "" end) ++ assignment_value parts
+        else assignment_value parts in set_var state key value
+    | None => if (String.eqb name "local" || String.eqb name "declare" || String.eqb name "typeset") &&
+        (match state_locals state with [] => false | _ => true end) && is_name argument
+      then make_local state argument else state end
+  else state.
+Definition assign_builtin {Fn} (state : shell_state Fn) name arguments := fold_left (assign_argument name) arguments state.
+Definition unset_builtin {Fn} (state : shell_state Fn) arguments :=
+  let functions := existsb (String.eqb "-f") arguments in
+  let variables := existsb (String.eqb "-v") arguments in
+  fold_left (fun (state : shell_state Fn) name => if negb (String.eqb name "") && negb (String.prefix "-" name) then
+    if functions then with_funcs state (remove_binding name (state_funcs state))
+    else let state := unset_var state name in if variables then state else with_funcs state (remove_binding name (state_funcs state))
+    else state) arguments state.
+Definition named_option {Fn} (state : shell_state Fn) (on : bool) name :=
+  if String.eqb name "errexit" then with_errexit state on
+  else if String.eqb name "nounset" then with_nounset state on
+  else if String.eqb name "xtrace" then with_xtrace state on
+  else if String.eqb name "pipefail" then with_pipefail state on else state.
+Fixpoint set_bundle {Fn} (state : shell_state Fn) (on : bool) arguments used chars := match chars with
+| [] => (state,used)
+| c::rest =>
+  if byte_is 101 c then set_bundle (with_errexit state on) on arguments used rest
+  else if byte_is 117 c then set_bundle (with_nounset state on) on arguments used rest
+  else if byte_is 120 c then set_bundle (with_xtrace state on) on arguments used rest
+  else if byte_is 111 c then match arguments with
+    | [] => set_bundle state on arguments used rest
+    | name::arguments => set_bundle (named_option state on name) on arguments (S used) rest end
+  else set_bundle state on arguments used rest end.
+Fixpoint set_loop {Fn} (state : shell_state Fn) skip arguments := match arguments with
+| [] => state
+| argument::rest => match skip with S skip => set_loop state skip rest | O =>
+    if String.eqb argument "--" then with_pos state rest
+    else if String.eqb argument "-o" || String.eqb argument "+o" then match rest with
+      | [] => state | name::_ => set_loop (named_option state (String.eqb argument "-o") name) 1 rest end
+    else if Nat.ltb 1 (String.length argument) && starts_option argument then
+      let '(state,used) := set_bundle state (String.prefix "-" argument) rest 0
+        (list_ascii_of_string (String.substring 1 (String.length argument - 1) argument)) in
+      set_loop state used rest
+    else with_pos state arguments end end.
+Definition set_arguments {Fn} (state : shell_state Fn) arguments := set_loop state 0 arguments.
+Fixpoint drop_positions {A} count (positions : list A) := match positions with
+| [] => [] | _::rest => if PrimInt63.lesb count 0%uint63 then positions
+    else drop_positions (PrimInt63.sub count 1%uint63) rest end.
+Definition shift_positions {Fn} (parse : string -> option PrimInt63.int) (from_nat : nat -> PrimInt63.int)
+  (state : shell_state Fn) arguments :=
+  let count := match arguments with [] => 1%uint63 | value::_ => match parse value with Some n => n | None => 1%uint63 end end in
+  if PrimInt63.ltsb (from_nat (List.length (state_pos state))) count then (state,1%uint63)
+  else (with_pos state (drop_positions count (state_pos state)),0%uint63).
+Definition exit_status (parse : string -> option PrimInt63.int) current arguments := match arguments with
+| [] => current | value::_ => PrimInt63.land (match parse value with Some n => n | None => 2%uint63 end) 255%uint63 end.
+Definition loop_levels (parse : string -> option PrimInt63.int) arguments := match arguments with
+| [] => 1%uint63 | value::_ => let count := match parse value with Some n => n | None => 1%uint63 end in
+  if PrimInt63.ltsb count 1%uint63 then 1%uint63 else count end.
+Definition upper_ascii text := string_of_list_ascii (map_tail (fun c =>
+  if between 97 122 c then ascii_of_nat (nat_of_ascii c - 32) else c) (list_ascii_of_string text)).
+Definition trap {Fn} (state : shell_state Fn) arguments := match arguments with
+| [] => state | action::signals =>
+    if existsb (fun signal => let signal := upper_ascii signal in
+      String.eqb signal "EXIT" || String.eqb signal "0" || String.eqb signal "SIGEXIT") signals
+    then with_exit_trap state (if String.eqb action "-" || String.eqb action "" then None else Some action) else state end.
+Definition main := (@initial,@value_get,@set_var,@unset_var,@make_local,@assign_builtin,@unset_builtin,
+  @set_arguments,@shift_positions,exit_status,loop_levels,@trap,@restore_scope,@with_cwd,@with_env,@with_pos,@with_arg0,@with_funcs,@with_status,@with_errexit,@with_nounset,@with_xtrace,@with_pipefail,@with_cond,@with_locals,@with_subst_status,@with_exit_trap).

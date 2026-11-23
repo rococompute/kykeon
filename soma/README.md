@@ -167,6 +167,15 @@ check selections and PATH-query traces/failures, and all 268 shell cases pass.
 The manifest is `build/soma-shell_command.json`. Builtin bodies, filesystem
 name normalization and execution remain migration work.
 
+`shell_state.soma` owns the logical shell-state representation and variable,
+local-scope, option/shift/control-argument, trap and scope-restoration policies.
+It replaces per-field native storage with one shared Soma state value; no new
+OCaml adapter module is needed. Fifteen local properties, 552,149 reference
+comparisons and all 268 shell cases pass. Native tests combine locals, scoped
+flags, pipefail and trap/exit status. The audit manifest is
+`build/soma-shell_state.json`. Runtime parsing/formatting/nat bridges and async
+I/O remain boundaries; full shell verification is still outstanding.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

@@ -1,0 +1,37 @@
+Theorem initial_status_zero : forall Fn cwd env, state_status (@initial Fn cwd env) = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem initial_functions_empty : forall Fn cwd env, state_funcs (@initial Fn cwd env) = [].
+Proof. reflexivity. Qed.
+Theorem env_update_preserves_status : forall Fn (state : shell_state Fn) value,
+  state_status (with_env state value) = state_status state.
+Proof. reflexivity. Qed.
+Theorem scope_restores_environment : forall Fn (saved current : shell_state Fn),
+  state_env (restore_scope saved current) = state_env saved.
+Proof. reflexivity. Qed.
+Theorem scope_retains_status : forall Fn (saved current : shell_state Fn),
+  state_status (restore_scope saved current) = state_status current.
+Proof. reflexivity. Qed.
+Theorem scope_retains_substitution_status : forall Fn (saved current : shell_state Fn),
+  state_subst_status (restore_scope saved current) = state_subst_status current.
+Proof. reflexivity. Qed.
+Theorem newest_binding_selected : forall A name (value : A) rest,
+  find_binding name ((name,value)::rest) = Some value.
+Proof. intros. cbn. now rewrite String.eqb_refl. Qed.
+Theorem removing_first_binding_preserves_tail : forall A name (value : A) rest,
+  remove_binding name ((name,value)::rest) = rest.
+Proof. intros. unfold remove_binding. cbn. now rewrite String.eqb_refl. Qed.
+Theorem local_without_frame_unchanged : forall Fn (state : shell_state Fn) name,
+  state_locals state = [] -> make_local state name = state.
+Proof. intros. unfold make_local. now rewrite H. Qed.
+Theorem empty_assign_unchanged : forall Fn (state : shell_state Fn) name, assign_builtin state name [] = state.
+Proof. reflexivity. Qed.
+Theorem empty_unset_unchanged : forall Fn (state : shell_state Fn), unset_builtin state [] = state.
+Proof. reflexivity. Qed.
+Theorem empty_set_unchanged : forall Fn (state : shell_state Fn), set_arguments state [] = state.
+Proof. reflexivity. Qed.
+Theorem negative_shift_count_keeps_positions : forall A (positions : list A), drop_positions (PrimInt63.sub 0%uint63 1%uint63) positions = positions.
+Proof. intros A [|item rest]; reflexivity. Qed.
+Theorem default_exit_status_unmasked : forall parse current, exit_status parse current [] = current.
+Proof. reflexivity. Qed.
+Theorem empty_trap_unchanged : forall Fn (state : shell_state Fn), trap state [] = state.
+Proof. reflexivity. Qed.

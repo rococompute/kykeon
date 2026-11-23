@@ -12,6 +12,38 @@ test "$(command -v printf)" = printf
 test "$(command -V printf)" = 'printf is a shell builtin'
 command -p
 command ''
+scoped=outside
+scoped_function() {
+  local scoped=inside temporary_local
+  temporary_local=created
+  test "$scoped" = inside
+  test "$temporary_local" = created
+}
+scoped_function
+test "$scoped" = outside
+test "${temporary_local+present}" = ''
+saved_flags=$-
+(set +eu; set -o pipefail; :)
+test "$-" = "$saved_flags"
+set -- one 'two words' three
+shift -1
+test "$#" -eq 3
+shift 1
+test "$1" = 'two words'
+set +e
+set -o pipefail
+false | true
+pipeline_status=$?
+set +o pipefail
+test "$pipeline_status" -eq 1
+trap_output=$(sh -c 'trap "printf trapped" EXIT; exit 5')
+trap_status=$?
+test "$trap_output" = trapped
+test "$trap_status" -eq 5
+sh -c 'exit -1'
+negative_exit=$?
+test "$negative_exit" -eq 255
+set -e
 value='a b'
 value+=' c'
 test "$value" = 'a b c'

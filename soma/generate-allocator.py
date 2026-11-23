@@ -93,6 +93,13 @@ MODULES = {
         "removed_pending_has_no_selected_number", "sigchld_default_ignored",
         "sigkill_default_terminates", "binding_preserves_context_write",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "shell_state": ("shell_state", {
+        "initial_status_zero", "initial_functions_empty", "env_update_preserves_status", "scope_restores_environment",
+        "scope_retains_status", "scope_retains_substitution_status", "newest_binding_selected",
+        "removing_first_binding_preserves_tail", "local_without_frame_unchanged", "empty_assign_unchanged",
+        "empty_unset_unchanged", "empty_set_unchanged", "negative_shift_count_keeps_positions",
+        "default_exit_status_unmasked", "empty_trap_unchanged",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_command": ("shell_command", {
         "tree_exactly_declared", "declared_commands_selected", "echo_has_no_path_query", "empty_name_is_external",
         "git_without_jj_is_external", "git_with_jj_uses_wrapper", "bare_command_uses_lookup",
@@ -137,7 +144,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+DEPENDENCIES = {"shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
