@@ -1,0 +1,51 @@
+(** Unquoted heredoc encoder. Scalar cursor transitions call native byte and
+    Buffer operations directly; write primitives return the same opaque buffer
+    so their effects are sequenced without per-byte action chains. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.String Strings.Ascii.
+Definition zero:=0%uint63. Definition one:=1%uint63. Definition two:=2%uint63.
+Definition slash:=ascii_of_nat 92. Definition dollar:=ascii_of_nat 36.
+Definition tick:=ascii_of_nat 96. Definition lf:=ascii_of_nat 10.
+Definition open_marker:=ascii_of_nat 1. Definition close_marker:=ascii_of_nat 2.
+Definition command_marker:=ascii_of_nat 99.
+Record writes(B:Type):=Writes{put:B->ascii->B;append:B->string->B}.
+Arguments put{B}_ _ _. Arguments append{B}_ _ _.
+Definition marker{B}(native:writes B)buffer kind payload:=
+ let buffer:=put native buffer open_marker in let buffer:=put native buffer kind in
+ let buffer:=append native buffer payload in put native buffer close_marker.
+Record primitives(B C:Type):=Primitives{write_ops:writes B;length:string->PrimInt63.int;buffer:PrimInt63.int->B;
+ make_callbacks:B->C;get:string->PrimInt63.int->ascii;index:string->PrimInt63.int->ascii->option PrimInt63.int;
+ sub:string->PrimInt63.int->PrimInt63.int->string;scan:string->PrimInt63.int->bool->C->PrimInt63.int;contents:B->string}.
+Arguments write_ops{B C}_. Arguments length{B C}_ _. Arguments buffer{B C}_ _. Arguments make_callbacks{B C}_ _. Arguments get{B C}_ _ _.
+Arguments index{B C}_ _ _ _. Arguments sub{B C}_ _ _ _. Arguments scan{B C}_ _ _ _ _. Arguments contents{B C}_ _.
+Inductive cursor(B:Type):=Stop(handle:B)|Continue(handle:B)(position:PrimInt63.int).
+Arguments Stop{B}_. Arguments Continue{B}_ _.
+Record state(B C:Type):=State{limit:PrimInt63.int;handle:B;callbacks:C;position:PrimInt63.int}.
+Arguments State{B C}_ _ _ _. Arguments limit{B C}_. Arguments handle{B C}_. Arguments callbacks{B C}_. Arguments position{B C}_.
+Definition start{B C}(native:primitives B C)body:=let size:=length native body in let handle:=buffer native size in let callbacks:=make_callbacks native handle in State size handle callbacks zero.
+Definition allowed char:=Ascii.eqb char dollar||Ascii.eqb char tick||Ascii.eqb char slash||Ascii.eqb char lf.
+Definition ordinary{B C}(native:primitives B C)body handle callbacks size position:=
+ let char:=get native body position in if Ascii.eqb char dollar then Continue handle(scan native body position true callbacks)else
+ let char:=get native body position in if Ascii.eqb char tick then
+ let ending:=match index native body(PrimInt63.add position one)tick with Some ending=>ending|None=>size end in
+ let count:=PrimInt63.sub(PrimInt63.sub ending position)one in
+ let count:=if PrimInt63.ltsb zero count then count else zero in
+ let payload:=sub native body(PrimInt63.add position one)count in
+ let handle:=marker(write_ops native)handle command_marker payload in Continue handle(PrimInt63.add ending one)
+ else let char:=get native body position in let handle:=put(write_ops native)handle char in Continue handle(PrimInt63.add position one).
+Definition escaped{B C}(native:primitives B C)body handle position:=
+ let char:=get native body(PrimInt63.add position one)in
+ if Ascii.eqb char lf then Continue handle(PrimInt63.add position two)else
+ let char:=get native body(PrimInt63.add position one)in
+ let handle:=put(write_ops native)handle char in Continue handle(PrimInt63.add position two).
+Definition step{B C}(native:primitives B C)body size handle callbacks position:=
+ if PrimInt63.ltsb position size then
+ let char:=get native body position in
+ if Ascii.eqb char slash then
+  if PrimInt63.ltsb(PrimInt63.add position one)size then
+   let char:=get native body(PrimInt63.add position one)in
+   if allowed char then escaped native body handle position else ordinary native body handle callbacks size position
+  else ordinary native body handle callbacks size position
+ else ordinary native body handle callbacks size position
+ else Stop handle.
+Definition main:=(@start,@step,@ordinary,@escaped,@marker,allowed).

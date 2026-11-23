@@ -1,0 +1,32 @@
+Theorem empty_cursor_stops_without_byte_read:forall B C(native:primitives B C)body handle callbacks,step native body zero handle callbacks zero=Stop handle.
+Proof. reflexivity. Qed.
+Theorem start_snapshots_length_before_buffer:forall B C(native:primitives B C)body,
+ start native body=let size:=length native body in let handle:=buffer native size in let callbacks:=make_callbacks native handle in State size handle callbacks zero.
+Proof. reflexivity. Qed.
+Theorem framing_writes_open_kind_payload_close:forall B(native:writes B)handle kind payload,
+ marker native handle kind payload=let handle:=put native handle open_marker in let handle:=put native handle kind in let handle:=append native handle payload in put native handle close_marker.
+Proof. reflexivity. Qed.
+Theorem newline_can_be_escaped:allowed lf=true.
+Proof. reflexivity. Qed.
+Theorem dollar_can_be_escaped:allowed dollar=true.
+Proof. reflexivity. Qed.
+Theorem tick_can_be_escaped:allowed tick=true.
+Proof. reflexivity. Qed.
+Theorem slash_can_be_escaped:allowed slash=true.
+Proof. reflexivity. Qed.
+Theorem ordinary_letter_is_not_an_escape:allowed(ascii_of_nat 120)=false.
+Proof. reflexivity. Qed.
+Theorem escape_rechecks_next_byte:forall B C(native:primitives B C)body handle position,
+ escaped native body handle position=let char:=get native body(PrimInt63.add position one)in
+ if Ascii.eqb char lf then Continue handle(PrimInt63.add position two)else
+ let char:=get native body(PrimInt63.add position one)in let handle:=put(write_ops native)handle char in Continue handle(PrimInt63.add position two).
+Proof. reflexivity. Qed.
+Theorem dollar_cursor_is_delegated:forall B C(native:primitives B C)body handle callbacks size position,
+ get native body position=dollar->ordinary native body handle callbacks size position=Continue handle(scan native body position true callbacks).
+Proof. intros. unfold ordinary. now rewrite H. Qed.
+Theorem escaped_newline_drops_byte:forall B C(native:primitives B C)body handle position,
+ get native body(PrimInt63.add position one)=lf->escaped native body handle position=Continue handle(PrimInt63.add position two).
+Proof. intros. unfold escaped. now rewrite H. Qed.
+Theorem ordinary_byte_advances_one:forall B C(native:primitives B C)body handle callbacks size position,
+ get native body position=ascii_of_nat 120->ordinary native body handle callbacks size position=Continue(put(write_ops native)handle(ascii_of_nat 120))(PrimInt63.add position one).
+Proof. intros. unfold ordinary. now rewrite H. Qed.

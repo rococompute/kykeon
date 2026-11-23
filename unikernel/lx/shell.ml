@@ -852,20 +852,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       report=out.e;body=(fun stdin stdout stderr -> k ~stdin {o=stdout;e=stderr});
     } in Shell_redirection_adapter.redirect effects ~persist ~delimiter:line_delim items
   (* a here-document body with an unquoted delimiter: $ ` and \ are special *)
-  and encode_heredoc body =
-    let n = String.length body in
-    let b = Buffer.create n in
-    let mark k p = Buffer.add_char b '\001'; Buffer.add_char b k; Buffer.add_string b p; Buffer.add_char b '\002' in
-    let add s = Buffer.add_string b s in
-    let rec go i =
-      if i < n then
-        if body.[i] = '\\' && i + 1 < n && (match body.[i + 1] with '$' | '`' | '\\' -> true | '\n' -> true | _ -> false) then ((if body.[i + 1] <> '\n' then Buffer.add_char b body.[i + 1]); go (i + 2))
-        else if body.[i] = '$' then go (scan_dollar body i ~quoted:true ~mark ~add)
-        else if body.[i] = '`' then (let j = match String.index_from_opt body (i + 1) '`' with Some j -> j | None -> n in mark 'c' (String.sub body (i + 1) (max 0 (j - i - 1))); go (j + 1))
-        else (Buffer.add_char b body.[i]; go (i + 1))
-    in
-    go 0;
-    Buffer.contents b
+  and encode_heredoc body = Shell_heredoc_adapter.encode scan_dollar body
   and exec_simple items ~stdin out =
     let effects = {
       Shell_simple_adapter.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
