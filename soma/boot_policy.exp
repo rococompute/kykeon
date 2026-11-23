@@ -1,0 +1,59 @@
+Theorem completed_words_do_not_read_buffer : forall B (native : strings B) text buffer quote escaped before,
+ words_step native (Word_state text 0 0 buffer false quote escaped before) = Words_done (reverse before).
+Proof. reflexivity. Qed.
+Theorem words_more_advances : forall B (native : strings B) state next,
+ words_step native state = Words_more next -> word_position next = S (word_position state).
+Proof.
+ intros B native state next. unfold words_step.
+ destruct (word_position state <? word_limit state); [|discriminate].
+ destruct (word_escaped state); [intro H; injection H as <-; reflexivity|].
+ destruct (word_quote state) as [quote|];
+ repeat match goal with |- context [if ?b then _ else _] => destruct b end;
+ intro H; injection H as <-; reflexivity.
+Qed.
+Theorem escape_more_advances : forall B (native : strings B) state next,
+ unescape_step native state = Escape_more next -> escape_position state < escape_position next.
+Proof.
+ intros B native state next. unfold unescape_step.
+ destruct (escape_position state <? escape_limit state); [|discriminate].
+ destruct (byte_is 92 (text_get native (escape_input state) (escape_position state)) &&
+  (S (escape_position state) <? escape_limit state)); intro H; injection H as <-; cbn; lia.
+Qed.
+Theorem completed_escape_reads_contents : forall B (native : strings B) text buffer,
+ unescape_step native (Escape_state text 0 0 buffer) = Escape_done (buffer_text native buffer).
+Proof. reflexivity. Qed.
+Theorem empty_base_preserves_extra : forall B (native : strings B) extra, merge_env native [] extra = extra.
+Proof. reflexivity. Qed.
+Theorem enter_key_is_carriage_return : key_name "enter" = bytes [13].
+Proof. reflexivity. Qed.
+Theorem default_environment_has_ten_bindings : List.length default_env = 10.
+Proof. reflexivity. Qed.
+Theorem unrestricted_egress_skips_address : forall P A (native : egress_intrinsics P A) rules address port,
+ egress_allowed native true rules address port = true.
+Proof. reflexivity. Qed.
+Theorem empty_rules_have_no_conversions : forall B P A (native : strings B) (network : egress_intrinsics P A),
+ egress_rules native network [] = [].
+Proof. reflexivity. Qed.
+Theorem split_more_advances : forall B (native : strings B) state next,
+ split_step native state = Split_more next -> split_position state < split_position next.
+Proof.
+ intros B native state next. unfold split_step.
+ destruct (S (split_position state) <? split_limit state); [|discriminate].
+ destruct (byte_is 59 (text_get native (split_input state) (split_position state)) &&
+   byte_is 59 (text_get native (split_input state) (S (split_position state))));
+ intro H; injection H as <-; cbn; lia.
+Qed.
+Theorem empty_step_list_stays_empty : forall B (native : strings B), trim_steps native [] = [].
+Proof. reflexivity. Qed.
+Theorem wait_at_zero_still_reads_screen : forall text,
+ exists next, wait_step text 0%uint63 = Driver_contains text next /\
+   forall present, next present = Driver_done.
+Proof. intro text. eexists. split; [reflexivity|]. intro present. destruct present; reflexivity. Qed.
+Theorem successful_wait_needs_no_sleep : forall text remaining,
+ (fun present => if present || PrimInt63.eqb remaining 0%uint63 then Driver_done
+  else Driver_sleep_then 100%uint63 (Driver_wait text (PrimInt63.sub remaining 1%uint63))) true = Driver_done.
+Proof. reflexivity. Qed.
+Theorem original_wait_guard_retained : forall text,
+ exists next, wait_step text 600%uint63 = Driver_contains text next /\
+  next false = Driver_sleep_then 100%uint63 (Driver_wait text 599%uint63).
+Proof. intro text. eexists. split; reflexivity. Qed.

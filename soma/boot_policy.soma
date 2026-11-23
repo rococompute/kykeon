@@ -1,0 +1,148 @@
+(** Boot command/environment/egress and terminal-driver policy. Platform
+    strings, Buffer storage, numeric/IP conversion and callbacks are explicit
+    primitives. Scanners and waits retain the original unbounded iteration
+    and the driver's existing 600-sleep guard. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Record strings (B : Type) := {
+  text_length : string -> nat; text_get : string -> nat -> ascii;
+  text_sub : string -> nat -> nat -> string;
+  text_trim : string -> string; text_index : string -> ascii -> option nat;
+  text_colons : string -> list string; text_has_slash : string -> bool;
+  buffer_new : nat -> B; buffer_add : B -> ascii -> B;
+  buffer_text : B -> string; buffer_clear : B -> B;
+  text_integer : string -> PrimInt63.int
+}.
+Arguments text_length {B} _ _. Arguments text_get {B} _ _ _.
+Arguments text_sub {B} _ _ _ _. Arguments text_trim {B} _ _.
+Arguments text_index {B} _ _ _. Arguments text_colons {B} _ _.
+Arguments text_has_slash {B} _ _. Arguments buffer_new {B} _ _.
+Arguments buffer_add {B} _ _ _. Arguments buffer_text {B} _ _.
+Arguments buffer_clear {B} _ _. Arguments text_integer {B} _ _.
+Record word_state (B : Type) := Word_state {
+  word_input : string; word_position : nat; word_limit : nat;
+  word_buffer : B; word_have : bool; word_quote : option ascii;
+  word_escaped : bool; word_before : list string
+}.
+Arguments Word_state {B} _ _ _ _ _ _ _ _.
+Arguments word_input {B} _. Arguments word_position {B} _.
+Arguments word_limit {B} _. Arguments word_buffer {B} _.
+Arguments word_have {B} _. Arguments word_quote {B} _.
+Arguments word_escaped {B} _. Arguments word_before {B} _.
+Inductive word_action B := Words_more (state : word_state B) | Words_done (words : list string).
+Arguments Words_more {B} _. Arguments Words_done {B} _.
+Definition words_start {B} (native : strings B) text :=
+  let buffer := buffer_new native 32 in Word_state text 0 (text_length native text) buffer false None false [].
+Definition words_step {B} (native : strings B) state :=
+  let pos := word_position state in let buffer := word_buffer state in
+  if pos <? word_limit state then
+    let c := text_get native (word_input state) pos in
+    let more buffer have quote escaped before := Words_more
+      (Word_state (word_input state) (S pos) (word_limit state) buffer have quote escaped before) in
+    if word_escaped state then more (buffer_add native buffer c) true (word_quote state) false (word_before state)
+    else if byte_is 92 c && match word_quote state with None => true | Some q => byte_is 34 q end
+      then more buffer true (word_quote state) true (word_before state)
+    else match word_quote state with
+      | None => if byte_is 32 c || byte_is 9 c then
+          if word_have state then let text := buffer_text native buffer in
+            more (buffer_clear native buffer) false None false (text::word_before state)
+          else more buffer false None false (word_before state)
+        else if byte_is 39 c || byte_is 34 c then more buffer true (Some c) false (word_before state)
+        else more (buffer_add native buffer c) true None false (word_before state)
+      | Some quote => if Ascii.eqb quote c then more buffer (word_have state) None false (word_before state)
+        else more (buffer_add native buffer c) true (Some quote) false (word_before state) end
+  else Words_done (reverse (if word_have state then buffer_text native buffer::word_before state else word_before state)).
+Definition default_env :=
+  ["HOME=/home/agent";"USER=agent";"LOGNAME=agent";"SHELL=/bin/bash";
+   "PATH=/usr/local/bin:/usr/bin:/bin";"TERM=xterm-256color";"COLORTERM=truecolor";
+   "LANG=C.UTF-8";"TMPDIR=/tmp";"TZ=UTC"].
+Definition environment_key {B} (native : strings B) text :=
+  match text_index native text (ascii_of_nat 61) with Some ending => text_sub native text 0 ending | None => text end.
+Definition merge_env {B} (native : strings B) base extra :=
+  let keys := map_tail (environment_key native) extra in
+  rev_append (fold_left (fun kept text =>
+    if existsb (String.eqb (environment_key native text)) keys then kept else text::kept) base []) extra.
+Definition key_name text := match text with
+  |"enter"=>bytes[13]|"tab"=>bytes[9]|"esc"=>bytes[27]|"backspace"=>bytes[127]
+  |"up"=>bytes[27]++"[A"|"down"=>bytes[27]++"[B"|"right"=>bytes[27]++"[C"|"left"=>bytes[27]++"[D"
+  |"ctrl-c"=>bytes[3]|"ctrl-d"=>bytes[4]|_=>text end.
+Record escape_state (B : Type) := Escape_state {
+  escape_input : string; escape_position : nat; escape_limit : nat; escape_buffer : B
+}.
+Arguments Escape_state {B} _ _ _ _. Arguments escape_input {B} _.
+Arguments escape_position {B} _. Arguments escape_limit {B} _. Arguments escape_buffer {B} _.
+Inductive escape_action B := Escape_more (state : escape_state B) | Escape_done (text : string).
+Arguments Escape_more {B} _. Arguments Escape_done {B} _.
+Definition unescape_start {B} (native : strings B) text :=
+  let buffer := buffer_new native (text_length native text) in Escape_state text 0 (text_length native text) buffer.
+Definition escaped c := if byte_is 110 c then ascii_of_nat 10 else if byte_is 114 c then ascii_of_nat 13
+  else if byte_is 116 c then ascii_of_nat 9 else if byte_is 101 c then ascii_of_nat 27 else c.
+Definition unescape_step {B} (native : strings B) state :=
+  let pos := escape_position state in
+  if pos <? escape_limit state then
+    let c := text_get native (escape_input state) pos in
+    let '(c,next) := if byte_is 92 c && (S pos <? escape_limit state)
+      then (escaped (text_get native (escape_input state) (S pos)),pos+2) else (c,S pos) in
+    Escape_more (Escape_state (escape_input state) next (escape_limit state) (buffer_add native (escape_buffer state) c))
+  else Escape_done (buffer_text native (escape_buffer state)).
+Record egress_intrinsics P A := {
+  parse_prefix : string -> P; parse_address : string -> option A;
+  prefix_contains : A -> P -> bool
+}.
+Arguments parse_prefix {P A} _ _. Arguments parse_address {P A} _ _.
+Arguments prefix_contains {P A} _ _ _.
+Definition prefix_text {B} (native : strings B) text := if text_has_slash native text then text else text++"/32".
+Definition egress_rule {B P A} (native : strings B) (network : egress_intrinsics P A) text :=
+  match text_colons native text with
+  |[address;port] => let port := text_integer native port in
+      let prefix := parse_prefix network (prefix_text native address) in (prefix,Some port)
+  |_=> (parse_prefix network (prefix_text native text),None) end.
+Definition egress_rules {B P A} (native : strings B) (network : egress_intrinsics P A) entries :=
+  map_tail (egress_rule native network) entries.
+Definition egress_allowed {P A} (network : egress_intrinsics P A) (unrestricted : bool)
+  (rules : list (P * option PrimInt63.int)) (address : string) (port : PrimInt63.int) :=
+  if unrestricted then true else match parse_address network address with
+  |None=>false|Some address=>existsb (fun rule=>prefix_contains network address (fst rule) &&
+     match snd rule with None=>true|Some required=>PrimInt63.eqb required port end) rules end.
+Record split_state := Split_state { split_input : string; split_position : nat;
+  split_beginning : nat; split_limit : nat; split_before : list string }.
+Inductive split_action := Split_more (state : split_state) | Split_done (parts : list string).
+Definition split_start {B} (native : strings B) text :=
+  if Nat.eqb (text_length native text) 0 then Split_done [] else
+  Split_more (Split_state text 0 0 (text_length native text) []).
+Definition split_step {B} (native : strings B) state :=
+ let pos:=split_position state in let begin:=split_beginning state in let limit:=split_limit state in
+ if S pos <? limit then
+   if byte_is 59 (text_get native (split_input state) pos) && byte_is 59 (text_get native (split_input state) (S pos))
+   then Split_more (Split_state (split_input state) (pos+2) (pos+2) limit
+     (text_sub native (split_input state) begin (pos-begin)::split_before state))
+   else Split_more (Split_state (split_input state) (S pos) begin limit (split_before state))
+ else Split_done (reverse (text_sub native (split_input state) begin (limit-begin)::split_before state)).
+Definition trim_steps {B} (native : strings B) parts :=
+  reverse (fold_left (fun kept part => let part:=text_trim native part in
+    if String.eqb part "" then kept else part::kept) parts []).
+Inductive driver_action := Driver_done | Driver_sleep (milliseconds : PrimInt63.int)
+ | Driver_type (text : string) | Driver_screen | Driver_unknown (step : string)
+ | Driver_wait (text : string) (remaining : PrimInt63.int)
+ | Driver_contains (text : string) (next : bool -> driver_action)
+ | Driver_sleep_then (milliseconds : PrimInt63.int) (next : driver_action).
+Definition wait_step text remaining := Driver_contains text (fun present =>
+ if present || PrimInt63.eqb remaining 0%uint63 then Driver_done
+ else Driver_sleep_then 100%uint63 (Driver_wait text (PrimInt63.sub remaining 1%uint63))).
+Definition driver_step {B} (native : strings B) step unescaped :=
+ let '(verb,arg):= match text_index native step (ascii_of_nat 32) with
+  |Some ending=>(text_sub native step 0 ending,text_sub native step (S ending) (text_length native step-S ending))
+  |None=>(step,"")end in
+ match verb with
+ |"sleep"=>Driver_sleep (text_integer native arg)
+ |"type"=>Driver_type (unescaped arg)
+ |"key"=>Driver_type (key_name arg)
+ |"screen"=>Driver_screen
+ |"wait"=>Driver_wait arg 600%uint63
+ |_=>Driver_unknown step end.
+Definition main := (@words_start,@words_step,default_env,@merge_env,key_name,@unescape_start,@unescape_step,
+ @egress_rules,@egress_allowed,@split_start,@split_step,@trim_steps,@driver_step,wait_step).

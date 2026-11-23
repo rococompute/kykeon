@@ -38,30 +38,9 @@ let workspace_root = Mirage_runtime.register_arg Arg.(value & opt string "/home/
 
 (* split a command line like sh: single and double quotes, and backslash
    escapes outside single quotes (so 'it'\''s' works) *)
-let words s =
-  let out = ref [] and b = Buffer.create 32 and have = ref false and q = ref None and esc = ref false in
-  String.iter
-    (fun c ->
-      match (!q, c) with
-      | _, c when !esc -> Buffer.add_char b c; have := true; esc := false
-      | (None | Some '"'), '\\' -> esc := true; have := true
-      | None, (' ' | '\t') -> if !have then (out := Buffer.contents b :: !out; Buffer.clear b; have := false)
-      | None, ('\'' | '"') -> q := Some c; have := true
-      | Some q', c when c = q' -> q := None
-      | _, c -> Buffer.add_char b c; have := true)
-    s;
-  if !have then out := Buffer.contents b :: !out;
-  List.rev !out
-
-let default_env =
-  [ "HOME=/home/agent"; "USER=agent"; "LOGNAME=agent"; "SHELL=/bin/bash";
-    "PATH=/usr/local/bin:/usr/bin:/bin"; "TERM=xterm-256color"; "COLORTERM=truecolor";
-    "LANG=C.UTF-8"; "TMPDIR=/tmp"; "TZ=UTC" ]
-
-let merge_env base extra =
-  let key e = match String.index_opt e '=' with Some i -> String.sub e 0 i | None -> e in
-  let extra_keys = List.map key extra in
-  List.filter (fun e -> not (List.mem (key e) extra_keys)) base @ extra
+let words = Lx.Boot_policy_adapter.words
+let default_env = Lx.Boot_policy.default_env
+let merge_env = Lx.Boot_policy_adapter.merge_env
 
 let lay_down_system () =
   let open Lx in
@@ -89,23 +68,8 @@ let lay_down_system () =
       List.iter (fun dir -> ifmissing (dir ^ "/" ^ name) (fun p -> Vfs.install p (Vfs.mk (Builtin name) 0o755))) [ "/bin"; "/usr/bin" ])
     Shell.builtins
 
-let key_name = function
-  | "enter" -> "\r" | "tab" -> "\t" | "esc" -> "\027" | "backspace" -> "\127"
-  | "up" -> "\027[A" | "down" -> "\027[B" | "right" -> "\027[C" | "left" -> "\027[D"
-  | "ctrl-c" -> "\003" | "ctrl-d" -> "\004" | s -> s
-
-let unescape s =
-  let b = Buffer.create (String.length s) in
-  let n = String.length s in
-  let rec go i =
-    if i < n then
-      if s.[i] = '\\' && i + 1 < n then (
-        (match s.[i + 1] with 'n' -> Buffer.add_char b '\n' | 'r' -> Buffer.add_char b '\r' | 't' -> Buffer.add_char b '\t' | 'e' -> Buffer.add_char b '\027' | c -> Buffer.add_char b c);
-        go (i + 2))
-      else (Buffer.add_char b s.[i]; go (i + 1))
-  in
-  go 0;
-  Buffer.contents b
+let key_name = Lx.Boot_policy.key_name
+let unescape = Lx.Boot_policy_adapter.unescape
 
 let show_screen tty label =
   let text = Lx.Tty.screen_text tty in
@@ -113,25 +77,12 @@ let show_screen tty label =
     (String.concat "\r\n" (String.split_on_char '\n' text)))
 
 (* The terminal driver: types into the agent's tty on a script. *)
-let drive tty script =
-  let steps = List.filter (( <> ) "") (List.map String.trim (Str_split.split script)) in
-  Lwt_list.iter_s
-    (fun step ->
-      let verb, arg = match String.index_opt step ' ' with Some i -> (String.sub step 0 i, String.sub step (i + 1) (String.length step - i - 1)) | None -> (step, "") in
-      match verb with
-      | "sleep" -> Mirage_sleep.ns (Duration.of_ms (int_of_string arg))
-      | "type" -> Lx.Tty.type_ tty (unescape arg); Lwt.return_unit
-      | "key" -> Lx.Tty.type_ tty (key_name arg); Lwt.return_unit
-      | "screen" -> show_screen tty "driver"; Lwt.return_unit
-      | "wait" ->
-          let rec poll n =
-            if Lx.Tty.screen_contains tty arg || n = 0 then Lwt.return_unit
-            else Mirage_sleep.ns (Duration.of_ms 100) >>= fun () -> poll (n - 1)
-          in
-          poll 600
-      | _ -> Logs.warn (fun m -> m "driver: unknown step %S" step); Lwt.return_unit)
-    steps
-
+let drive tty script = Lx.Boot_policy_adapter.drive {
+  sleep=(fun ms -> Mirage_sleep.ns (Duration.of_ms ms));
+  type_=(Lx.Tty.type_ tty);screen=(fun () -> show_screen tty "driver");
+  contains=(Lx.Tty.screen_contains tty);
+  unknown=(fun step -> Logs.warn (fun m -> m "driver: unknown step %S" step));
+} script
 
 let allow =
   Mirage_runtime.register_arg
@@ -177,21 +128,11 @@ module Net_of (S : Tcpip.Stack.V4V6) = struct
     }
 end
 
-let egress_policy entries =
-  if entries = [] then fun _ _ -> true
-  else
-    let rules =
-      List.map
-        (fun e ->
-          match String.split_on_char ':' e with
-          | [ cidr; port ] -> (Ipaddr.V4.Prefix.of_string_exn (if String.contains cidr '/' then cidr else cidr ^ "/32"), Some (int_of_string port))
-          | _ -> (Ipaddr.V4.Prefix.of_string_exn (if String.contains e '/' then e else e ^ "/32"), None))
-        entries
-    in
-    fun ip port ->
-      match Ipaddr.V4.of_string ip with
-      | Error _ -> false
-      | Ok a -> List.exists (fun (pfx, p) -> Ipaddr.V4.Prefix.mem a pfx && (p = None || p = Some port)) rules
+let egress_policy entries = Lx.Boot_policy_adapter.egress_policy {
+  Lx.Boot_policy.parse_prefix=Ipaddr.V4.Prefix.of_string_exn;
+  parse_address=(fun text -> match Ipaddr.V4.of_string text with Ok address -> Some address | Error _ -> None);
+  prefix_contains=Ipaddr.V4.Prefix.mem;
+} entries
 
 module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
   module N = Net_of (S)
