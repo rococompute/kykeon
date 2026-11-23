@@ -1,0 +1,106 @@
+(** Rootfs TAR load control. Preserve live device bounds, exact pending PAX/GNU
+    override rules, signed offset/padding arithmetic and narrow VFS protection.
+    Every VFS operation stays individually visible in the install plan. *)
+Import tar_fields.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add:=PrimInt63.add.
+Definition sub:=PrimInt63.sub.
+Definition eq:=PrimInt63.eqb.
+Definition lt:=PrimInt63.ltsb.
+Record intrinsics F := Intrinsics {
+ native_fields:tar_fields.intrinsics;
+ native_byte:string->PrimInt63.int->ascii;
+ native_make:PrimInt63.int->ascii->string;
+ native_float:PrimInt63.int->F
+}.
+Arguments native_fields {F} _. Arguments native_byte {F} _ _ _.
+Arguments native_make {F} _ _ _. Arguments native_float {F} _ _.
+Record header F := Header { header_name:string;header_mode:PrimInt63.int;header_size:PrimInt63.int;
+ header_mtime:F;header_type:ascii;header_link:string;header_prefix:string }.
+Arguments Header {F} _ _ _ _ _ _ _.
+Arguments header_name {F} _. Arguments header_mode {F} _. Arguments header_size {F} _.
+Arguments header_mtime {F} _. Arguments header_type {F} _. Arguments header_link {F} _. Arguments header_prefix {F} _.
+Definition parse_header {F} (native:intrinsics F) text :=
+ let strings:=native_fields native in
+ let name:=cstr strings(native_sub strings text 0%uint63 100%uint63)in
+ let mode:=octal strings(native_sub strings text 100%uint63 8%uint63)in
+ let size:=octal strings(native_sub strings text 124%uint63 12%uint63)in
+ let mtime:=native_float native(octal strings(native_sub strings text 136%uint63 12%uint63))in
+ let typ:=native_byte native text 156%uint63 in
+ let link:=cstr strings(native_sub strings text 157%uint63 100%uint63)in
+ let prefix:=if String.eqb(native_sub strings text 257%uint63 5%uint63)"ustar"
+  then cstr strings(native_sub strings text 345%uint63 155%uint63)else ""in
+ Header name mode size mtime typ link prefix.
+Definition padded size:=PrimInt63.mul(PrimInt63.divs(add size 511%uint63)512%uint63)512%uint63.
+Definition next_offset data size:=add data(padded size).
+Fixpoint assoc (key:string) (values:list(string*string)) :option string:=match values with []=>None|(name,value)::rest=>if String.eqb name key then Some value else assoc key rest end.
+Inductive kind := Kind_symlink(target:string)|Kind_file(offset size:PrimInt63.int).
+Inductive install (N F:Type) :=
+ |Install_mkdir(path:string)(next:N->install N F)
+ |Install_mode(node:N)(mode:PrimInt63.int)(next:unit->install N F)
+ |Install_make(kind:kind)(mode:PrimInt63.int)(next:N->install N F)
+ |Install_mtime(node:N)(time:F)(next:unit->install N F)
+ |Install_lookup(path:string)(next:option N->install N F)
+ |Install_link(path:string)(node:N)(next:unit->install N F)
+ |Install_done.
+Arguments Install_mkdir {N F} _ _. Arguments Install_mode {N F} _ _ _.
+Arguments Install_make {N F} _ _ _. Arguments Install_mtime {N F} _ _ _.
+Arguments Install_lookup {N F} _ _. Arguments Install_link {N F} _ _ _.
+Arguments Install_done {N F}.
+Definition file_install {N F} path (original:header F) kind mode :install N F:=
+ Install_make kind mode(fun node=>Install_mtime node(header_mtime original)(fun _=>Install_link path node(fun _=>Install_done))).
+Definition installation {N F} path link data size (original:header F) :install N F:=
+ let typ:=header_type original in
+ if Ascii.eqb typ(ascii_of_nat 53)then Install_mkdir path(fun node=>Install_mode node(PrimInt63.land(header_mode original)4095%uint63)(fun _=>Install_done))
+ else if Ascii.eqb typ(ascii_of_nat 50)then file_install path original(Kind_symlink link)511%uint63
+ else if Ascii.eqb typ(ascii_of_nat 49)then Install_lookup link(fun node=>match node with
+   |Some value=>Install_link path value(fun _=>Install_done)|None=>Install_done end)
+ else if Ascii.eqb typ(ascii_of_nat 48)||Ascii.eqb typ(ascii_of_nat 0)||Ascii.eqb typ(ascii_of_nat 55)
+ then file_install path original(Kind_file data size)(PrimInt63.land(header_mode original)4095%uint63)
+ else Install_done.
+Inductive action(D N F:Type) :=
+ |Tar_go(device:D)(offset count:PrimInt63.int)(pending:list(string*string))
+ |Tar_size(device:D)(offset count:PrimInt63.int)(pending:list(string*string))(size:PrimInt63.int)
+ |Tar_read(device:D)(offset length:PrimInt63.int)(next:string->action D N F)
+ |Tar_header(device:D)(offset count:PrimInt63.int)(pending:list(string*string))(text:string)
+ |Tar_pax(device:D)(offset count:PrimInt63.int)(state:tar_fields.action)
+ |Tar_normalize(path:string)(next:string->action D N F)
+ |Tar_install(plan:install N F)(next:unit->action D N F)
+ |Tar_done(count:PrimInt63.int).
+Arguments Tar_go {D N F} _ _ _ _. Arguments Tar_size {D N F} _ _ _ _ _.
+Arguments Tar_read {D N F} _ _ _ _. Arguments Tar_header {D N F} _ _ _ _ _.
+Arguments Tar_pax {D N F} _ _ _ _. Arguments Tar_normalize {D N F} _ _.
+Arguments Tar_install {D N F} _ _. Arguments Tar_done {D N F} _.
+Definition ordinary {D N F} (native:intrinsics F) device count pending data next (original:header F):action D N F:=
+ let path:=match assoc "path" pending with Some value=>value|None=>
+  if String.eqb(header_prefix original)""then header_name original else header_prefix original++"/"++header_name original end in
+ let link:=match assoc "linkpath" pending with Some value=>value|None=>header_link original end in
+ let size:=match assoc "size" pending with Some text=>native_int(native_fields native)text|None=>header_size original end in
+ let next:=match assoc "size" pending with Some _=>next_offset data size|None=>next end in
+ Tar_normalize path(fun path=>Tar_install(installation path link data size original)
+ (fun _=>Tar_go device next(add count 1%uint63)[])).
+Definition dispatch {D N F} (native:intrinsics F) device offset count pending (original:header F):action D N F:=
+ let data:=add offset 512%uint63 in let next:=next_offset data(header_size original)in
+ let typ:=header_type original in
+ if Ascii.eqb typ(ascii_of_nat 120)then Tar_read device data(header_size original)(fun text=>Tar_pax device next count(start text))
+ else if Ascii.eqb typ(ascii_of_nat 103)then Tar_go device next count pending
+ else if Ascii.eqb typ(ascii_of_nat 76)then Tar_read device data(header_size original)(fun text=>
+  Tar_go device next count[("path",cstr(native_fields native)text)])
+ else if Ascii.eqb typ(ascii_of_nat 75)then Tar_read device data(header_size original)(fun text=>
+  Tar_go device next count(("linkpath",cstr(native_fields native)text)::pending))
+ else ordinary native device count pending data next original.
+Definition step {D N F} (native:intrinsics F) (current:action D N F):action D N F:=match current with
+ |Tar_size device offset count pending size=>if lt size(add offset 512%uint63)then Tar_done count
+  else Tar_read device offset 512%uint63(fun text=>Tar_header device offset count pending text)
+ |Tar_header device offset count pending text=>
+  if String.eqb text(native_make native 512%uint63(ascii_of_nat 0))then Tar_done count
+  else dispatch native device offset count pending(parse_header native text)
+ |Tar_pax device offset count state=>match state with
+  |Pax_done values=>Tar_go device offset count values
+  |_=>Tar_pax device offset count(tar_fields.step(native_fields native)state)end
+ |other=>other end.
+Definition load_start {D N F} (device:D):action D N F:=Tar_go device 0%uint63 0%uint63 [].
+Definition main:=(@load_start,@step,@installation,@parse_header,padded,next_offset,assoc).

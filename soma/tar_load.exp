@@ -1,0 +1,13 @@
+Theorem load_starts_at_zero : forall D N F(device:D),@load_start D N F device=Tar_go device 0%uint63 0%uint63 [].
+Proof. reflexivity. Qed.
+Theorem done_load_stable : forall D N F native count,@step D N F native(Tar_done count)=Tar_done count.
+Proof. reflexivity. Qed.
+Theorem completed_pax_replaces_pending : forall D N F native device offset count values,
+ @step D N F native(Tar_pax device offset count(Pax_done values))=Tar_go device offset count values.
+Proof. reflexivity. Qed.
+Theorem empty_association : forall key,assoc key []=None.
+Proof. reflexivity. Qed.
+Theorem zero_size_has_no_padding : padded 0%uint63=0%uint63.
+Proof. reflexivity. Qed.
+Theorem exact_block_padding : padded 512%uint63=512%uint63.
+Proof. reflexivity. Qed.
