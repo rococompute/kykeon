@@ -352,10 +352,24 @@ and 286,594 reference comparisons cover byte pairs, malformed quoting, split
 edges, environment suffix identity, numeric-before-prefix failures, IP rules,
 callback/fault/cancellation phases and the original 601 screen checks/600 sleeps.
 The raw splitter keeps its existing public bridge. Platform IP/string/Buffer,
-terminal and Lwt operations remain primitives; startup/system/network adapter
+terminal and Lwt operations remain primitives; system/network adapter
 policy is subsequent work. A real guest Python read receives scripted keyboard
 input through the new driver. The audit is `build/soma-boot_policy.json`;
 complete boot or egress correctness is not proved.
+
+`boot_setup.soma` owns startup ordering, block geometry and read-result policy,
+disk/mount/system/stub sequencing and workspace backend selection. Ten local
+properties and 14,150 reference comparisons cover wrapping sizes, repeated
+CLI getters, stored-reader caller scopes, ordered faults and cancellation.
+`boot_run.soma` owns terminal/run setup, detached driver scheduling, timeout
+selection, wait-status decoding, checkpoint result policy and dump traversal.
+Sixteen local properties and 70,826 comparisons cover every low 16-bit wait
+status, live getters, promise phases/cancellation, lazy logging, sorted dumps
+and large directories. Actual platform handles, scalar conversions, logging,
+Lwt operators and filesystem operations remain native. The standard production
+`Lwt.pick` is unchanged; differential tests control its opaque ready-tie choice.
+These contracts and tests do not establish full startup or platform correctness.
+Audits are `build/soma-boot_setup.json` and `build/soma-boot_run.json`.
 
 ## Shell parser: used by the production image
 
@@ -688,17 +702,20 @@ comparisons cover exact errors, byte positions, conversion faults, partial
 UTF8 writes, duplicate keys, file-read order and immediate/delayed promise
 failure scope. String/Buffer and numeric primitives, file I/O and Lwt remain
 explicit native boundaries; complete parser or protocol verification is not
-established. Tar and command orchestration remain migration work.
+established. Service I/O and command policies are described below.
 
 `pinbox_protocol.soma` owns HTTP request/response framing, status parsing,
 content-length/body collection, egress/connect/write/read choices and JSON
-status/error policy. Nine local properties and 75,615 fake-network reference
-comparisons check ordered effects and promise phases, cleanup failures,
+status/error policy and timer/exchange race construction. Twelve local
+properties and 75,615 fake-network reference comparisons check ordered effects and promise phases, cleanup failures,
 negative/wrapping lengths, chunk boundaries, large headers, exact 64 MiB
 answers and rejection above the original cap. Native strings/Buffers avoid
 whole-response byte lists. Network handles, I/O, numeric rendering, Lwt and
-the unchanged timeout/pick implementation remain native boundaries. The audit
-is `build/soma-pinbox_protocol.json`; complete protocol correctness is not proved.
+the unchanged native `Lwt.pick` remain explicit boundaries. Another 8,217
+race comparisons cover invocation failures, pending/failed promises, exact
+construction order, formatting and cancellation; ready ties are checked against
+the ordered resolved input set. The audit is `build/soma-pinbox_protocol.json`;
+complete protocol correctness is not proved.
 
 `pinbox_archive.soma` owns tar/PAX/GNU-long-name parsing, mode/type selection
 and checkout path/VCS filtering. Eight local properties and 8,654 reference
@@ -713,7 +730,15 @@ reference comparisons cover new/deleted/unchanged/mode-only files, binary/path
 errors, hunk requests/faults and large inputs. Standard sorting/search and the
 previously checked Myers/unified engine bridge remain native operations.
 The audit is `build/soma-pinbox_bid.json`; complete archive/bid equivalence is
-not proved. Timeout/pick, hunk preparation and directory walking remain migration work.
+not proved. Directory walking remains migration work.
+
+`pinbox_hunks.soma` owns line/final-newline descriptors, missing-newline key
+markers, ordered invocation of the checked Myers/block/unified stages with
+context 3, and removal of the two headers. Five local properties and 115,834
+result/effect/fault comparisons cover every byte pair, malformed header outputs
+and 100,000-line regions. Native arrays, strict string access and bridges to
+the existing checked diff stages remain explicit operations. The audit is
+`build/soma-pinbox_hunks.json`; complete diff equivalence is not proved.
 
 `pinbox_command.soma` owns non-wait command dispatch and frontend/help/file
 selection, ID/argument checks, reply/checkout/diff/done/skip/limited decisions,

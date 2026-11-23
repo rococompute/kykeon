@@ -190,3 +190,10 @@ unikernel/lx/textutil_sort_command.ml
 unikernel/lx/textutil_sort_command.mli
 unikernel/lx/pinbox_wait.ml
 unikernel/lx/pinbox_wait.mli
+
+unikernel/lx/boot_setup.ml
+unikernel/lx/boot_setup.mli
+unikernel/lx/boot_run.ml
+unikernel/lx/boot_run.mli
+unikernel/lx/pinbox_hunks.ml
+unikernel/lx/pinbox_hunks.mli
