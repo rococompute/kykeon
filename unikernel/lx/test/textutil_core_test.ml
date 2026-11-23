@@ -163,4 +163,18 @@ let () =
   ["cat",R.cat,T.cat,["-A"];"head",R.head_tail ~tail:false,T.head_tail ~tail:false,["-n2"];
    "wc",R.wc,T.wc,["-lwmcL"];"rev",R.rev,T.rev,[];"cut",R.cut,T.cut,["-c1-"];
    "tr",R.tr,T.tr,["-s";"a"]];
+  let diff_options=[[];["-u"];["-u0"];["-U";"2"];["-U";"-1"];["-U";string_of_int max_int];["-U";string_of_int min_int];
+    ["-q"];["-s"];["-i"];["-w"];["-b"];["-Z"];["-B"];["--strip-trailing-cr"];["-iwu"];
+    ["-U";"2";"--label";"old label";"--label";"new label"];["-c"];["-y"];["-e"];["--version"];["--bad"]]in
+  List.iter(fun left->List.iter(fun right->List.iter(fun opts->
+    List.iter(fun operands->command "diff" R.diff T.diff (opts@operands) left
+      ["a",left;"b",right;"dir/a",left;"other/a",right;"other/b","extra\n"])
+      [["a";"b"];["-";"b"];["a";"missing"];["dir";"b"];["dir";"other"]]
+  )diff_options)data)data;
+  List.iter(fun opts->List.iter(fun operands->
+    command "diff dirs" R.diff T.diff (opts@operands) "" ["dir/a","a\nb\nc\n";"other/a","a\nB\nc";"other/b","extra\n"];
+    for fault=0 to 4 do command ~fault ~async:true "diff effects" R.diff T.diff (opts@operands) "x\ny\n"
+      ["dir/a","a\nb\nc\n";"other/a","a\nB\nc";"other/b","extra\n"]done
+  )[["dir";"other"];["dir";"missing"];["-";"other/a"];[];["a"];["a";"b";"c"]])
+    [["-r"];["-ru"];["-Nru"];["-qNr"];["-Bsru"];["-U";"0";"-r"]];
   Printf.printf "PASS: %d textutil differential comparisons match the original OCaml, including byte sets, range/count overflow, native exceptions, command effects, asynchronous faults, file errors and large inputs.\n" !checked

@@ -1,0 +1,265 @@
+(** Myers' original diagonal search and snapshot backtracking as an unbounded
+    state machine. Array allocation/access/copy are explicit native actions;
+    search choices, edit ordering, and reconstruction remain pure policy. *)
+Import shell_words shell_scan shell_glob textutil_core.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition add := textutil_core.add.
+Definition sub := textutil_core.sub.
+Definition mul := textutil_core.mul.
+Definition eq := textutil_core.eq.
+Definition lt := textutil_core.lt.
+Definition le := textutil_core.le.
+Definition wmin := textutil_core.wmin.
+Definition wmax := textutil_core.wmax.
+Inductive edit := Keep (old new : PrimInt63.int) | Del (old : PrimInt63.int) | Ins (new : PrimInt63.int).
+Record middle (K V : Type) := {
+  old_keys : K; new_keys : K; prefix : PrimInt63.int; suffix : PrimInt63.int;
+  original_old : PrimInt63.int; original_new : PrimInt63.int;
+  old_size : PrimInt63.int; new_size : PrimInt63.int;
+  maximum : PrimInt63.int; offset : PrimInt63.int; frontier : V
+}.
+Arguments old_keys {K V} _.
+Arguments new_keys {K V} _.
+Arguments prefix {K V} _.
+Arguments suffix {K V} _.
+Arguments original_old {K V} _.
+Arguments original_new {K V} _.
+Arguments old_size {K V} _.
+Arguments new_size {K V} _.
+Arguments maximum {K V} _.
+Arguments offset {K V} _.
+Arguments frontier {K V} _.
+Inductive diff_state (K V : Type) :=
+| Diff_done (edits : list edit)
+| Diff_key_lengths (a b : K) (next : PrimInt63.int -> PrimInt63.int -> diff_state K V)
+| Diff_key_equal (left : K) (i : PrimInt63.int) (right : K) (j : PrimInt63.int) (next : bool -> diff_state K V)
+| Diff_key_slices (a b : K) (start count_a count_b : PrimInt63.int) (next : K -> K -> diff_state K V)
+| Diff_vector_new (count : PrimInt63.int) (next : V -> diff_state K V)
+| Diff_vector_get (vector : V) (pos : PrimInt63.int) (next : PrimInt63.int -> diff_state K V)
+| Diff_vector_set (vector : V) (pos value : PrimInt63.int) (next : diff_state K V)
+| Diff_vector_sub (vector : V) (start count : PrimInt63.int) (next : V -> diff_state K V)
+| Diff_prefix (a b : K) (n m pre : PrimInt63.int)
+| Diff_suffix (a b : K) (n m pre suf : PrimInt63.int)
+| Diff_prepare (a b : K) (n m pre suf : PrimInt63.int)
+| Diff_middle (a b : K) (n m pre suf size_a size_b : PrimInt63.int)
+| Diff_distance (data : middle K V) (trace : list V) (distance : PrimInt63.int)
+| Diff_diagonal (data : middle K V) (trace : list V) (distance diagonal : PrimInt63.int)
+| Diff_snake (data : middle K V) (trace : list V) (distance diagonal x y : PrimInt63.int)
+| Diff_backtrack (data : middle K V) (trace : list V) (distance x y : PrimInt63.int) (edits : list edit)
+| Diff_back_snake (data : middle K V) (trace : list V) (distance diagonal previous px py x y : PrimInt63.int) (edits : list edit)
+| Diff_back_initial (data : middle K V) (trace : list V) (distance x y : PrimInt63.int) (edits : list edit).
+Arguments Diff_done {K V} _.
+Arguments Diff_key_lengths {K V} _ _ _.
+Arguments Diff_key_equal {K V} _ _ _ _ _.
+Arguments Diff_key_slices {K V} _ _ _ _ _ _.
+Arguments Diff_vector_new {K V} _ _.
+Arguments Diff_vector_get {K V} _ _ _.
+Arguments Diff_vector_set {K V} _ _ _ _.
+Arguments Diff_vector_sub {K V} _ _ _ _.
+Arguments Diff_prefix {K V} _ _ _ _ _.
+Arguments Diff_suffix {K V} _ _ _ _ _ _.
+Arguments Diff_prepare {K V} _ _ _ _ _ _.
+Arguments Diff_middle {K V} _ _ _ _ _ _ _ _.
+Arguments Diff_distance {K V} _ _ _.
+Arguments Diff_diagonal {K V} _ _ _ _.
+Arguments Diff_snake {K V} _ _ _ _ _ _.
+Arguments Diff_backtrack {K V} _ _ _ _ _ _.
+Arguments Diff_back_snake {K V} _ _ _ _ _ _ _ _ _ _.
+Arguments Diff_back_initial {K V} _ _ _ _ _ _.
+Fixpoint word_sequence_go count current acc := match count with
+| 0 => reverse acc | S count => word_sequence_go count (add current one) (current::acc) end.
+Definition word_sequence native count := word_sequence_go (textutil_core.index native count) zero [].
+Definition finish_edits native n m pre suf edits :=
+  let before := map_tail (fun i => Keep i i) (word_sequence native pre) in
+  let changed := map_tail (fun e => match e with Keep i j => Keep (add i pre) (add j pre)
+    | Del i => Del (add i pre) | Ins j => Ins (add j pre) end) edits in
+  let after := map_tail (fun k => Keep (add (sub n suf) k) (add (sub m suf) k)) (word_sequence native suf) in
+  rev_append (reverse before) (rev_append (reverse changed) after).
+Definition finish_middle {K V} native (data : middle K V) edits :=
+  Diff_done (finish_edits native (original_old data) (original_new data) (prefix data) (suffix data) edits).
+Definition choose_search {K V} (data : middle K V) distance diagonal (next : PrimInt63.int -> diff_state K V) :=
+  let right := add (add (offset data) diagonal) one in
+  let left := sub (add (offset data) diagonal) one in
+  let from_right := Diff_vector_get (frontier data) right next in
+  let from_left := Diff_vector_get (frontier data) left (fun x => next (add x one)) in
+  if eq diagonal (sub zero distance) then from_right
+  else if negb (eq diagonal distance) then
+    Diff_vector_get (frontier data) right (fun r => Diff_vector_get (frontier data) left (fun l => if lt l r then from_right else from_left))
+  else from_left.
+Definition choose_previous {K V} (snapshot : V) distance diagonal (next : PrimInt63.int -> diff_state K V) :=
+  let get := fun k next => Diff_vector_get snapshot (add (add k distance) one) next in
+  if eq diagonal (sub zero distance) then next (add diagonal one)
+  else if negb (eq diagonal distance) then get (add diagonal one) (fun r => get (sub diagonal one) (fun l =>
+    next (if lt l r then add diagonal one else sub diagonal one)))
+  else next (sub diagonal one).
+Definition myers_start {K V} (a b : K) (_ : unit) : diff_state K V :=
+  Diff_key_lengths a b (fun n m => Diff_prefix a b n m zero).
+Definition myers_step {K V} native (state : diff_state K V) := match state with
+| Diff_prefix a b n m pre =>
+    if lt pre n && lt pre m then Diff_key_equal a pre b pre (fun same =>
+      if same then Diff_prefix a b n m (add pre one) else Diff_suffix a b n m pre zero)
+    else Diff_suffix a b n m pre zero
+| Diff_suffix a b n m pre suf =>
+    if lt suf (sub n pre) && lt suf (sub m pre) then
+      Diff_key_equal a (sub (sub n one) suf) b (sub (sub m one) suf) (fun same =>
+        if same then Diff_suffix a b n m pre (add suf one) else Diff_prepare a b n m pre suf)
+    else Diff_prepare a b n m pre suf
+| Diff_prepare a b n m pre suf =>
+    Diff_key_slices a b pre (sub (sub n pre) suf) (sub (sub m pre) suf) (fun a b =>
+      Diff_key_lengths a b (fun size_a size_b => Diff_middle a b n m pre suf size_a size_b))
+| Diff_middle a b n m pre suf size_a size_b =>
+    let maximum := add size_a size_b in
+    if eq size_a zero then Diff_done (finish_edits native n m pre suf (map_tail Ins (word_sequence native size_b)))
+    else if eq size_b zero then Diff_done (finish_edits native n m pre suf (map_tail Del (word_sequence native size_a)))
+    else Diff_vector_new (add (mul 2%uint63 maximum) 3%uint63) (fun vector =>
+      Diff_distance {|old_keys := a;new_keys := b;prefix := pre;suffix := suf;original_old := n;original_new := m;
+        old_size := size_a;new_size := size_b;maximum := maximum;offset := add maximum one;frontier := vector|} [] zero)
+| Diff_distance data trace distance =>
+    if le distance (maximum data) then
+      Diff_vector_sub (frontier data) (sub (sub (offset data) distance) one) (add (mul 2%uint63 distance) 3%uint63)
+        (fun snapshot => Diff_diagonal data (snapshot::trace) distance (sub zero distance))
+    else Diff_backtrack data trace (sub zero one) (old_size data) (new_size data) []
+| Diff_diagonal data trace distance diagonal =>
+    if le diagonal distance then choose_search data distance diagonal (fun x => Diff_snake data trace distance diagonal x (sub x diagonal))
+    else Diff_distance data trace (add distance one)
+| Diff_snake data trace distance diagonal x y =>
+    let finish := Diff_vector_set (frontier data) (add (offset data) diagonal) x
+      (if le (old_size data) x && le (new_size data) y then Diff_backtrack data trace distance (old_size data) (new_size data) []
+       else Diff_diagonal data trace distance (add diagonal 2%uint63)) in
+    if lt x (old_size data) && lt y (new_size data) then
+      Diff_key_equal (old_keys data) x (new_keys data) y (fun same =>
+        if same then Diff_snake data trace distance diagonal (add x one) (add y one) else finish)
+    else finish
+| Diff_backtrack data trace distance x y edits => match trace with
+    | [] => finish_middle native data edits
+    | snapshot::rest => if lt zero distance then let diagonal := sub x y in
+        choose_previous snapshot distance diagonal (fun previous =>
+          Diff_vector_get snapshot (add (add previous distance) one) (fun px =>
+            Diff_back_snake data rest distance diagonal previous px (sub px previous) x y edits))
+      else Diff_back_initial data rest distance x y edits end
+| Diff_back_snake data trace distance diagonal previous px py x y edits =>
+    if lt px x && lt py y then
+      Diff_back_snake data trace distance diagonal previous px py (sub x one) (sub y one) (Keep (sub x one) (sub y one)::edits)
+    else let edits := if eq previous (add diagonal one) then Ins (sub y one)::edits else Del (sub x one)::edits in
+      Diff_backtrack data trace (sub distance one) px py edits
+| Diff_back_initial data trace distance x y edits =>
+    if lt zero x && lt zero y then Diff_back_initial data trace distance (sub x one) (sub y one) (Keep (sub x one) (sub y one)::edits)
+    else Diff_backtrack data trace (sub distance one) x y edits
+| _ => state end.
+
+Record change_block := { old_start : PrimInt63.int; old_count : PrimInt63.int;
+  new_start : PrimInt63.int; new_count : PrimInt63.int }.
+Record block_state := { old_position : PrimInt63.int; new_position : PrimInt63.int;
+  pending_block : option change_block; completed_blocks : list change_block }.
+Definition flush_block state := match pending_block state with Some block => block::completed_blocks state | None => completed_blocks state end.
+Definition add_change state old_increment new_increment :=
+  let block := match pending_block state with
+    | Some block => {|old_start := old_start block;old_count := add (old_count block) old_increment;
+        new_start := new_start block;new_count := add (new_count block) new_increment|}
+    | None => {|old_start := old_position state;old_count := old_increment;
+        new_start := new_position state;new_count := new_increment|} end in
+  {|old_position := add (old_position state) old_increment;new_position := add (new_position state) new_increment;
+    pending_block := Some block;completed_blocks := completed_blocks state|}.
+Definition block_step state edit := match edit with
+| Keep i j => {|old_position := add i one;new_position := add j one;pending_block := None;completed_blocks := flush_block state|}
+| Del _ => add_change state one zero | Ins _ => add_change state zero one end.
+Definition blocks edits :=
+  let state := fold_left block_step edits {|old_position := zero;new_position := zero;pending_block := None;completed_blocks := []|} in
+  reverse (flush_block state).
+Definition range_u native start count := if eq count one then decimal native (add start one) else
+  decimal native (if eq count zero then start else add start one) ++ "," ++ decimal native count.
+Definition range_n native start count := if le count one then decimal native (add start (if eq count zero then zero else one)) else
+  decimal native (add start one) ++ "," ++ decimal native (add start count).
+Record diff_file (K : Type) := {
+  file_label : string; file_lines : K; file_missing_newline : bool; file_time : string
+}.
+Arguments file_label {K} _.
+Arguments file_lines {K} _.
+Arguments file_missing_newline {K} _.
+Arguments file_time {K} _.
+Definition line_text count (missing : bool) prefix pos text := prefix ++ text ++ singleton (ascii_of_nat 10) ++
+  (if eq pos (sub count one) && missing then bytes [92;32] ++ "No newline at end of file" ++ singleton (ascii_of_nat 10) else "").
+Record hunk_state := { pending_hunk : list change_block; completed_hunks : list (list change_block) }.
+Definition hunk_step context state block := match pending_hunk state with
+| previous::_ => if le (sub (old_start block) (add (old_start previous) (old_count previous))) (mul 2%uint63 context) then
+    {|pending_hunk := block::pending_hunk state;completed_hunks := completed_hunks state|}
+  else {|pending_hunk := [block];completed_hunks := reverse (pending_hunk state)::completed_hunks state|}
+| [] => {|pending_hunk := [block];completed_hunks := completed_hunks state|} end.
+Definition hunks context blocks :=
+  let state := fold_left (hunk_step context) blocks {|pending_hunk := [];completed_hunks := []|} in
+  reverse (match pending_hunk state with [] => completed_hunks state | h => reverse h::completed_hunks state end).
+Fixpoint final_block (first : change_block) rest := match rest with [] => first | next::rest => final_block next rest end.
+Inductive format_state (K : Type) :=
+| Format_done
+| Format_text (text : string) (next : format_state K)
+| Format_lengths (a b : K) (next : PrimInt63.int -> PrimInt63.int -> format_state K)
+| Format_line (file : diff_file K) (prefix : string) (pos : PrimInt63.int) (next : format_state K)
+| Format_range (file : diff_file K) (prefix : string) (pos ending : PrimInt63.int) (next : format_state K)
+| Format_normal (a b : diff_file K) (blocks : list change_block)
+| Format_hunks (context : PrimInt63.int) (a b : diff_file K) (na nb : PrimInt63.int) (hunks : list (list change_block))
+| Format_hunk_blocks (a b : diff_file K) (blocks : list change_block) (i j ending : PrimInt63.int) (next : format_state K).
+Arguments Format_done {K}.
+Arguments Format_text {K} _ _.
+Arguments Format_lengths {K} _ _ _.
+Arguments Format_line {K} _ _ _ _.
+Arguments Format_range {K} _ _ _ _ _.
+Arguments Format_normal {K} _ _ _.
+Arguments Format_hunks {K} _ _ _ _ _ _.
+Arguments Format_hunk_blocks {K} _ _ _ _ _ _ _.
+Definition normal_start {K} (a b : diff_file K) blocks := Format_normal a b blocks.
+Definition unified_start {K} context (a b : diff_file K) blocks :=
+  Format_text ("--- " ++ file_label a ++ singleton (ascii_of_nat 9) ++ file_time a ++ singleton (ascii_of_nat 10) ++
+    "+++ " ++ file_label b ++ singleton (ascii_of_nat 9) ++ file_time b ++ singleton (ascii_of_nat 10))
+    (Format_lengths (file_lines a) (file_lines b) (fun na nb => Format_hunks context a b na nb (hunks context blocks))).
+Definition format_step {K} native (state : format_state K) := match state with
+| Format_range file prefix pos ending next => if le pos ending then
+    Format_line file prefix pos (if eq pos ending then next else Format_range file prefix (add pos one) ending next)
+  else next
+| Format_normal a b blocks => match blocks with
+    | [] => Format_done
+    | block::rest =>
+      let old := old_count block in let new := new_count block in
+      let change := lt zero old && lt zero new in
+      let command := if change then "c" else if lt zero old then "d" else "a" in
+      let left := if String.eqb command "a" then decimal native (old_start block) else range_n native (old_start block) old in
+      let right := if String.eqb command "d" then decimal native (new_start block) else range_n native (new_start block) new in
+      let after_old := Format_range b "> " (new_start block) (sub (add (new_start block) new) one) (Format_normal a b rest) in
+      Format_text (left ++ command ++ right ++ singleton (ascii_of_nat 10))
+        (Format_range a "< " (old_start block) (sub (add (old_start block) old) one)
+          (if change then Format_text ("---" ++ singleton (ascii_of_nat 10)) after_old else after_old)) end
+| Format_hunks context a b na nb groups => match groups with
+    | [] => Format_done
+    | []::rest => Format_hunks context a b na nb rest
+    | (first::tail)::rest =>
+      let last := final_block first tail in
+      let s1 := wmax zero (sub (old_start first) context) in
+      let e1 := wmin na (add (add (old_start last) (old_count last)) context) in
+      let s2 := wmax zero (sub (new_start first) context) in
+      let e2 := wmin nb (add (add (new_start last) (new_count last)) context) in
+      Format_text ("@@ -" ++ range_u native s1 (sub e1 s1) ++ " +" ++ range_u native s2 (sub e2 s2) ++ " @@" ++ singleton (ascii_of_nat 10))
+        (Format_hunk_blocks a b (first::tail) s1 s2 e1 (Format_hunks context a b na nb rest)) end
+| Format_hunk_blocks a b blocks i j ending next => match blocks with
+    | [] => if lt i ending then Format_line a " " i (Format_hunk_blocks a b [] (add i one) (add j one) ending next) else next
+    | block::rest => if lt i (old_start block) then Format_line a " " i
+        (Format_hunk_blocks a b blocks (add i one) (add j one) ending next)
+      else Format_range a "-" (old_start block) (sub (add (old_start block) (old_count block)) one)
+        (Format_range b "+" (new_start block) (sub (add (new_start block) (new_count block)) one)
+          (Format_hunk_blocks a b rest (add (old_start block) (old_count block)) (add (new_start block) (new_count block)) ending next)) end
+| _ => state end.
+Record key_options := { strip_cr : bool; ignore_case : bool; all_space : bool; space_change : bool; trailing_space : bool }.
+Definition normalize_key opts text :=
+  let text := if strip_cr opts && (match String.get (String.length text - 1) text with Some c => byte_is 13 c | None => false end)
+    then String.substring 0 (String.length text - 1) text else text in
+  let text := if ignore_case opts then lower_text text else text in
+  let text := if all_space opts then string_of_list_ascii (filter (fun c => negb (byte_is 32 c || byte_is 9 c)) (list_ascii_of_string text)) else text in
+  if space_change opts || trailing_space opts then
+    String.concat " " (filter (fun text => negb (String.eqb text ""))
+      (split_text (ascii_of_nat 32) (string_of_list_ascii (map_tail (fun c => if byte_is 9 c then ascii_of_nat 32 else c) (list_ascii_of_string text)))))
+  else text.
+Definition main := (@myers_start,@myers_step,blocks,range_u,range_n,@normal_start,@unified_start,@format_step,normalize_key,line_text).

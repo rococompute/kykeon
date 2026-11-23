@@ -1,0 +1,109 @@
+Theorem finished_myers_stable : forall K V native edits,
+  myers_step native (@Diff_done K V edits) = Diff_done edits.
+Proof. reflexivity. Qed.
+Theorem myers_requests_lengths_first : forall K V (a b : K),
+  @myers_start K V a b tt = Diff_key_lengths a b (fun n m => Diff_prefix a b n m zero).
+Proof. reflexivity. Qed.
+Theorem failed_prefix_enters_suffix : forall K V native a b n m pre,
+  lt pre n && lt pre m = false ->
+  myers_step native (@Diff_prefix K V a b n m pre) = Diff_suffix a b n m pre zero.
+Proof. intros. cbn [myers_step]. now rewrite H. Qed.
+Theorem exhausted_backtrack_finishes : forall K V native data distance x y edits,
+  myers_step native (@Diff_backtrack K V data [] distance x y edits) = finish_middle native data edits.
+Proof. reflexivity. Qed.
+
+Theorem prefix_comparison_guarded : forall K V native a b n m pre,
+  lt pre n && lt pre m = true ->
+  myers_step native (@Diff_prefix K V a b n m pre) =
+    Diff_key_equal a pre b pre (fun same => if same then Diff_prefix a b n m (add pre one) else Diff_suffix a b n m pre zero).
+Proof. intros. cbn [myers_step]. now rewrite H. Qed.
+Theorem search_lower_boundary_uses_right : forall K V (data : middle K V) distance diagonal next,
+  eq diagonal (sub zero distance) = true ->
+  choose_search data distance diagonal next =
+    Diff_vector_get (frontier data) (add (add (offset data) diagonal) one) next.
+Proof. intros. unfold choose_search. now rewrite H. Qed.
+Theorem search_upper_boundary_uses_left : forall K V (data : middle K V) distance diagonal next,
+  eq diagonal (sub zero distance) = false -> eq diagonal distance = true ->
+  choose_search data distance diagonal next =
+    Diff_vector_get (frontier data) (sub (add (offset data) diagonal) one) (fun x => next (add x one)).
+Proof. intros. unfold choose_search. now rewrite H,H0. Qed.
+Theorem completed_snake_commits_before_backtrack : forall K V native data trace distance diagonal x y,
+  lt x (old_size data) && lt y (new_size data) = false ->
+  le (old_size data) x && le (new_size data) y = true ->
+  myers_step native (@Diff_snake K V data trace distance diagonal x y) =
+    Diff_vector_set (frontier data) (add (offset data) diagonal) x
+      (Diff_backtrack data trace distance (old_size data) (new_size data) []).
+Proof. intros. cbn [myers_step]. now rewrite H,H0. Qed.
+Theorem backtrack_keep_precedes_existing_edits : forall K V native data trace distance diagonal previous px py x y edits,
+  lt px x && lt py y = true ->
+  myers_step native (@Diff_back_snake K V data trace distance diagonal previous px py x y edits) =
+    Diff_back_snake data trace distance diagonal previous px py (sub x one) (sub y one) (Keep (sub x one) (sub y one)::edits).
+Proof. intros. cbn [myers_step]. now rewrite H. Qed.
+Theorem backtrack_insertion_uses_new_coordinate : forall K V native data trace distance diagonal previous px py x y edits,
+  lt px x && lt py y = false -> eq previous (add diagonal one) = true ->
+  myers_step native (@Diff_back_snake K V data trace distance diagonal previous px py x y edits) =
+    Diff_backtrack data trace (sub distance one) px py (Ins (sub y one)::edits).
+Proof. intros. cbn [myers_step]. now rewrite H,H0. Qed.
+Theorem finished_format_stable : forall K native,
+  format_step native (@Format_done K) = Format_done.
+Proof. reflexivity. Qed.
+Theorem empty_format_range_skipped : forall K native file prefix pos ending next,
+  le pos ending = false ->
+  format_step native (@Format_range K file prefix pos ending next) = next.
+Proof. intros. cbn [format_step]. now rewrite H. Qed.
+Theorem final_format_range_does_not_increment : forall K native file prefix pos ending next,
+  le pos ending = true -> eq pos ending = true ->
+  format_step native (@Format_range K file prefix pos ending next) = Format_line file prefix pos next.
+Proof. intros. cbn [format_step]. now rewrite H,H0. Qed.
+Theorem empty_normal_format : forall K native a b,
+  format_step native (@Format_normal K a b []) = Format_done.
+Proof. reflexivity. Qed.
+Theorem empty_blocks : blocks [] = [].
+Proof. reflexivity. Qed.
+Lemma keeps_fold_has_no_blocks : forall pairs pi pj,
+  flush_block (fold_left block_step (map (fun pair => Keep (fst pair) (snd pair)) pairs)
+    {|old_position := pi;new_position := pj;pending_block := None;completed_blocks := []|}) = [].
+Proof.
+  induction pairs as [|[i j] rest IH]; intros pi pj; cbn [map fold_left block_step flush_block]; [reflexivity|apply IH].
+Qed.
+Theorem unchanged_edits_have_no_blocks : forall pairs,
+  blocks (map (fun pair => Keep (fst pair) (snd pair)) pairs) = [].
+Proof. intros. unfold blocks. rewrite keeps_fold_has_no_blocks. reflexivity. Qed.
+Theorem no_key_options_preserve_text : forall text,
+  normalize_key {|strip_cr := false;ignore_case := false;all_space := false;space_change := false;trailing_space := false|} text = text.
+Proof. reflexivity. Qed.
+Lemma reverse_cons_nonempty : forall A (first : A) rest, reverse (first::rest) <> [].
+Proof.
+  intros A first rest H. unfold reverse in H. rewrite <- rev_alt in H.
+  apply (f_equal (@List.length A)) in H. rewrite length_rev in H. cbn [List.length] in H. lia.
+Qed.
+Lemma reverse_preserves_Forall : forall A (predicate : A -> Prop) values,
+  Forall predicate values -> Forall predicate (reverse values).
+Proof. intros. unfold reverse. rewrite <- rev_alt. apply Forall_rev. exact H. Qed.
+Lemma hunk_step_completed_nonempty : forall context state block,
+  Forall (fun h => h <> []) (completed_hunks state) ->
+  Forall (fun h => h <> []) (completed_hunks (hunk_step context state block)).
+Proof.
+  intros context state block H. unfold hunk_step.
+  destruct (pending_hunk state) as [|previous rest]; [exact H|].
+  destruct (le (sub (old_start block) (add (old_start previous) (old_count previous))) (mul 2%uint63 context)); cbn [completed_hunks]; [exact H|].
+  constructor; [apply reverse_cons_nonempty|exact H].
+Qed.
+Lemma hunk_fold_completed_nonempty : forall blocks context state,
+  Forall (fun h => h <> []) (completed_hunks state) ->
+  Forall (fun h => h <> []) (completed_hunks (fold_left (hunk_step context) blocks state)).
+Proof.
+  intros values. induction values as [|block rest IH]; intros context state H; cbn [fold_left]; [exact H|].
+  apply IH. now apply hunk_step_completed_nonempty.
+Qed.
+Theorem hunks_are_nonempty : forall context blocks,
+  Forall (fun h => h <> []) (hunks context blocks).
+Proof.
+  intros context blocks. unfold hunks.
+  pose proof (hunk_fold_completed_nonempty blocks context
+    {|pending_hunk := [];completed_hunks := []|} (Forall_nil _)) as H.
+  set (state := fold_left (hunk_step context) blocks {|pending_hunk := [];completed_hunks := []|}) in *.
+  apply reverse_preserves_Forall.
+  destruct (pending_hunk state) as [|first rest]; [exact H|].
+  constructor; [apply reverse_cons_nonempty|exact H].
+Qed.
