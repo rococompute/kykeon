@@ -1,0 +1,153 @@
+Theorem parse_error_uses_supplied_status : forall C S F R O T(context:C)name code runner message,
+ @parsed_step C S F R O T context name code runner(Parse_error message)=Usage context name message code.
+Proof. reflexivity. Qed.
+Theorem parse_success_forwards_original_handles : forall C S F R O T(context:C)name code runner options operands,
+ @parsed_step C S F R O T context name code runner(Parsed options operands)=Run context(runner tt)options operands.
+Proof. reflexivity. Qed.
+Theorem diff_error_uses_checked_diff_handler : forall C S F R O T(context:C)formatter runner message,
+ @diff_step C S F R O T context formatter runner(Parse_error message)=Diff_error context formatter message.
+Proof. reflexivity. Qed.
+Theorem diff_success_keeps_formatter_runner : forall C S F R O T(context:C)formatter runner options operands,
+ @diff_step C S F R O T context formatter runner(Parsed options operands)=Run context(runner tt)options operands.
+Proof. reflexivity. Qed.
+Theorem seq_success_outputs_without_rewriting : forall C S F R O T(api:interface S F R T)(context:C)text,
+ @sequence_step C S F R O T api context(Text_ok text)=Output context text(success(api_codes api)).
+Proof. reflexivity. Qed.
+Theorem seq_error_uses_default_code : forall C S F R O T(api:interface S F R T)(context:C)message,
+ @sequence_step C S F R O T api context(Text_error message)=Usage context(name_seq(api_names api))message(default_error(api_codes api)).
+Proof. reflexivity. Qed.
+Theorem date_error_skips_renderer : forall C S F R O T(api:interface S F R T)(context:C)message,
+ @date_step C S F R O T api context(Date_error message)=Usage context(name_date(api_names api))message(default_error(api_codes api)).
+Proof. reflexivity. Qed.
+Theorem date_success_appends_one_newline : forall C S F R O T(api:interface S F R T)(context:C)format time,
+ @date_step C S F R O T api context(Date_ok format time)=Output context(strftime api format time++newline)(success(api_codes api)).
+Proof. reflexivity. Qed.
+Theorem cat_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Cat context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_cat(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem wc_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Wc context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_wc(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem sort_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Sort context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_sort(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem uniq_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Uniq context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_uniq(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem cut_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Cut context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_cut(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem tr_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Tr context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_tr(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem paste_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Paste context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_paste(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem comm_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Comm context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_comm(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem cmp_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Cmp context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_cmp(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem mktemp_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ match @start C S F R O T api Mktemp context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_mktemp(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem head_rewrite_keeps_tail_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)tail arguments,
+ match @start C S F R O T api(Head_tail tail)context arguments with Head_arguments observed seen _=>Some(observed,seen)|_=>None end=Some(tail,arguments).
+Proof. reflexivity. Qed.
+Theorem diff_rewrite_precedes_getopt : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments,
+ match @start C S F R O T api(Diff formatter)context arguments with Diff_arguments seen _=>Some seen|_=>None end=Some arguments.
+Proof. reflexivity. Qed.
+Theorem checksum_uses_canonical_table_and_arguments : forall C S F R O T(api:interface S F R T)(context:C)algorithm arguments,
+ match @start C S F R O T api(Checksum algorithm)context arguments with Getopt table seen _=>Some(table,seen)|_=>None end=Some(table_checksum(api_tables api),arguments).
+Proof. reflexivity. Qed.
+Theorem seq_calls_checked_sequence : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ @start C S F R O T api Seq context arguments=Sequence arguments(sequence_step api context).
+Proof. reflexivity. Qed.
+Theorem date_passes_borrowed_context_to_options : forall C S F R O T(api:interface S F R T)(context:C)arguments,
+ @start C S F R O T api Date context arguments=Date_options context arguments(date_step api context).
+Proof. reflexivity. Qed.
+Theorem tac_keeps_borrowed_context_for_callback : forall C S F R O T(api:interface S F R T)(context:C)files,
+ @start C S F R O T api Tac context files=Inputs context(name_tac(api_names api))files(fun text=>Output context(tac_text api text)(success(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem rev_keeps_borrowed_context_for_callback : forall C S F R O T(api:interface S F R T)(context:C)files,
+ @start C S F R O T api Rev context files=Inputs context(name_rev(api_names api))files(fun text=>Output context(reverse_text api text)(success(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem cat_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Cat context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_cat(api_names api))message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem cat_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Cat context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_cat(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem wc_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Wc context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_wc(api_names api))message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem wc_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Wc context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_wc(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem sort_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Sort context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_sort(api_names api))message(sort_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem sort_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Sort context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_sort(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem uniq_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Uniq context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_uniq(api_names api))message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem uniq_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Uniq context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_uniq(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem cut_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Cut context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_cut(api_names api))message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem cut_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Cut context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_cut(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem tr_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Tr context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_tr(api_names api))message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem tr_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Tr context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_tr(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem paste_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Paste context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_paste(api_names api))message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem paste_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Paste context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_paste(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem comm_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Comm context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_comm(api_names api))message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem comm_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Comm context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_comm(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem cmp_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Cmp context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_cmp(api_names api))message(cmp_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem cmp_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Cmp context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_cmp(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem mktemp_routes_parser_error_name_and_code : forall C S F R O T(api:interface S F R T)(context:C)arguments message,
+ match @start C S F R O T api Mktemp context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_mktemp(api_names api))message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem mktemp_routes_success_to_checked_runner : forall C S F R O T(api:interface S F R T)(context:C)arguments options operands,
+ match @start C S F R O T api Mktemp context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_mktemp(api_runners api))options operands).
+Proof. reflexivity. Qed.
+Theorem checksum_error_keeps_early_name : forall C S F R O T(api:interface S F R T)(context:C)algorithm arguments message,
+ match @start C S F R O T api(Checksum algorithm)context arguments with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end=Some(Usage context(name_checksum(api_names api)algorithm)message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem checksum_success_keeps_algorithm_runner : forall C S F R O T(api:interface S F R T)(context:C)algorithm arguments options operands,
+ match @start C S F R O T api(Checksum algorithm)context arguments with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_checksum(api_runners api)algorithm)options operands).
+Proof. reflexivity. Qed.
+Theorem head_error_keeps_early_name_after_rewrite : forall C S F R O T(api:interface S F R T)(context:C)tail arguments rewritten message,
+ match @start C S F R O T api(Head_tail tail)context arguments with Head_arguments _ _ rewrite=>match rewrite rewritten with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end|_=>None end=Some(Usage context(name_head(api_names api)tail)message(default_error(api_codes api))).
+Proof. reflexivity. Qed.
+Theorem head_success_keeps_tail_runner : forall C S F R O T(api:interface S F R T)(context:C)tail arguments rewritten options operands,
+ match @start C S F R O T api(Head_tail tail)context arguments with Head_arguments _ _ rewrite=>match rewrite rewritten with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end|_=>None end=Some(Run context(runner_head(api_runners api)tail)options operands).
+Proof. reflexivity. Qed.
+Theorem diff_error_keeps_formatter_after_rewrite : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments rewritten message,
+ match @start C S F R O T api(Diff formatter)context arguments with Diff_arguments _ rewrite=>match rewrite rewritten with Getopt _ _ next=>Some(next(Parse_error message))|_=>None end|_=>None end=Some(Diff_error context formatter message).
+Proof. reflexivity. Qed.
+Theorem diff_start_success_keeps_formatter_runner : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments rewritten options operands,
+ match @start C S F R O T api(Diff formatter)context arguments with Diff_arguments _ rewrite=>match rewrite rewritten with Getopt _ _ next=>Some(next(Parsed options operands))|_=>None end|_=>None end=Some(Run context(runner_diff(api_runners api)formatter)options operands).
+Proof. reflexivity. Qed.

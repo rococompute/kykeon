@@ -27,31 +27,49 @@ let read_inputs = SC.read_inputs
 let split_keep_last = P.split_keep_last
 let join_lines ~sep ~final lines = P.join_lines sep final lines
 
+(* Canonical checked leaves: tables, names, callbacks and parsed handles are
+   passed without enum/list/context rebuilding. Source chooses each route. *)
+let frontend_native = {
+ Textutil_frontend_adapter.api={
+  Textutil_frontend.api_names={
+   Textutil_frontend.name_cat=O.cat_name;name_wc=O.wc_name;name_sort=O.sort_name;name_uniq=O.uniq_name;name_cut=O.cut_name;name_tr=O.tr_name;
+   name_seq=O.seq_name;name_tac=O.tac_name;name_rev=O.rev_name;name_paste=O.paste_name;name_comm=O.comm_name;name_cmp=O.cmp_name;name_mktemp=O.mktemp_name;name_date=O.date_name;
+   name_head=O.head_name;name_checksum=O.checksum_name};
+  api_codes={Textutil_frontend.default_error=O.default_error;sort_error=O.sort_error;cmp_error=O.cmp_error;success=O.success};
+  api_tables={Textutil_frontend.table_cat=O.cat;table_head=O.head_tail;table_wc=O.wc;table_sort=O.sort;table_uniq=O.uniq;table_cut=O.cut;table_tr=O.tr;
+   table_paste=O.paste;table_comm=O.comm;table_diff=O.diff;table_cmp=O.cmp;table_mktemp=O.mktemp;table_checksum=O.checksum};
+  api_runners={Textutil_frontend.runner_cat=ST.run_cat;runner_head=(fun tail ctx opts files->ST.run_head ctx tail opts files);runner_wc=ST.run_wc;runner_sort=SC.run;
+   runner_uniq=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Uniq opts operands);
+   runner_cut=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Cut opts operands);
+   runner_tr=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Tr opts operands);
+   runner_paste=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Paste opts operands);
+   runner_comm=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Comm opts operands);
+   runner_diff=(fun formatter ctx opts operands->DC.run ctx formatter opts operands);
+   runner_cmp=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Cmp opts operands);runner_mktemp=MT.run;
+   runner_checksum=(fun algorithm ctx opts files->CS.run ctx algorithm opts files)};
+  tac_text=P.tac_text;reverse_text=P.reverse_text;strftime=DT.strftime};
+ getopt=(fun table args->getopt ?numeric:table.Textutil_options.numeric table.Textutil_options.options args);
+ head_arguments=ST.head_arguments;diff_arguments=Textutil_diff_command.rewrite_arguments;
+ invoke=(fun runner ctx opts operands->runner ctx opts operands);usage;diff_error=DC.error;sequence=SQ.run;
+ date_options=(fun ctx args->DT.options ~clock:(fun()-> !Vfs.now())
+  ~reference:(fun path->Option.map(fun node->node.Vfs.mtime)(Vfs.lookup ~cwd:ctx.cwd path))args);
+ inputs=read_inputs;output=(fun ctx text->ctx.out text);
+}
+
 (* ---------- cat ---------- *)
 
 let cat ctx args =
-  match getopt ?numeric:O.cat.numeric O.cat.options args with
-  | Error e -> usage ctx O.cat_name e O.default_error
-  | Ok (opts, files) ->
-      ST.run_cat ctx opts files
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Cat ctx args
 
 (* ---------- head / tail ---------- *)
 
 let head_tail ~tail ctx args =
-  let name = O.head_name tail in
-  (* tail +N and -N obsolete forms *)
-  let args = ST.head_arguments tail args in
-  match getopt ?numeric:O.head_tail.numeric O.head_tail.options args with
-  | Error e -> usage ctx name e O.default_error
-  | Ok (opts, files) -> ST.run_head ctx tail opts files
+  Textutil_frontend_adapter.run frontend_native (Textutil_frontend.Head_tail tail) ctx args
 
 (* ---------- wc ---------- *)
 
 let wc ctx args =
-  match getopt ?numeric:O.wc.numeric O.wc.options args with
-  | Error e -> usage ctx O.wc_name e O.default_error
-  | Ok (opts, files) ->
-      ST.run_wc ctx opts files
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Wc ctx args
 
 (* ---------- sort ---------- *)
 
@@ -66,19 +84,12 @@ let version_compare = SA.version_compare
 let compare_by = SA.compare_by
 
 let sort ctx args =
-  let spec =
-    O.sort.options
-  in
-  match getopt ?numeric:O.sort.numeric spec args with
-  | Error e -> usage ctx O.sort_name e O.sort_error
-  | Ok (opts, files) -> SC.run ctx opts files
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Sort ctx args
 
 (* ---------- uniq ---------- *)
 
 let uniq ctx args =
-  match getopt ?numeric:O.uniq.numeric O.uniq.options args with
-  | Error e -> usage ctx O.uniq_name e O.default_error
-  | Ok (opts, operands) -> TC.run ctx Textutil_transform_command.Uniq opts operands
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Uniq ctx args
 
 (* ---------- cut ---------- *)
 
@@ -86,43 +97,33 @@ let parse_list spec =
   Result.map (fun ranges k -> P.range_pick ranges k) (A.parse_list spec)
 
 let cut ctx args =
-  match getopt ?numeric:O.cut.numeric O.cut.options args with
-  | Error e -> usage ctx O.cut_name e O.default_error
-  | Ok (opts, files) -> TC.run ctx Textutil_transform_command.Cut opts files
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Cut ctx args
 
 (* ---------- tr ---------- *)
 
 let tr_set = P.tr_set
 
 let tr ctx args =
-  match getopt ?numeric:O.tr.numeric O.tr.options args with
-  | Error e -> usage ctx O.tr_name e O.default_error
-  | Ok (opts, sets) -> TC.run ctx Textutil_transform_command.Tr opts sets
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Tr ctx args
 
 (* ---------- seq ---------- *)
 
 let seq ctx args =
-  match SQ.run args with
-  | Error error -> usage ctx O.seq_name error O.default_error
-  | Ok text -> ctx.out text >|= fun () -> O.success
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Seq ctx args
 
 (* ---------- tac / rev / paste / comm ---------- *)
 
 let tac ctx files =
-  read_inputs ctx O.tac_name files (fun _ s -> ctx.out (P.tac_text s) >|= fun () -> O.success)
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Tac ctx files
 
 let rev ctx files =
-  read_inputs ctx O.rev_name files (fun _ s -> ctx.out (P.reverse_text s) >|= fun () -> O.success)
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Rev ctx files
 
 let paste ctx args =
-  match getopt ?numeric:O.paste.numeric O.paste.options args with
-  | Error e -> usage ctx O.paste_name e O.default_error
-  | Ok (opts, files) -> TC.run ctx Textutil_transform_command.Paste opts files
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Paste ctx args
 
 let comm ctx args =
-  match getopt ?numeric:O.comm.numeric O.comm.options args with
-  | Error e -> usage ctx O.comm_name e O.default_error
-  | Ok (opts, operands) -> TC.run ctx Textutil_transform_command.Comm opts operands
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Comm ctx args
 
 (* ---------- diff ---------- *)
 
@@ -146,33 +147,24 @@ let diff_spec =
   O.diff.options
 
 let diff ctx args =
-  match getopt ?numeric:O.diff.numeric diff_spec (Textutil_diff_command.rewrite_arguments args) with
-  | Error error -> DC.error ctx iso_time error
-  | Ok (opts, operands) -> DC.run ctx iso_time opts operands
+  Textutil_frontend_adapter.run frontend_native (Textutil_frontend.Diff iso_time) ctx args
 
 let cmp ctx args =
-  match getopt ?numeric:O.cmp.numeric O.cmp.options args with
-  | Error e -> usage ctx O.cmp_name e O.cmp_error
-  | Ok (opts, operands) -> TC.run ctx Textutil_transform_command.Cmp opts operands
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Cmp ctx args
 
 (* ---------- mktemp ---------- *)
 
 let rng = MT.rng
 
 let mktemp ctx args =
-  match getopt ?numeric:O.mktemp.numeric O.mktemp.options args with
-  | Error e -> usage ctx O.mktemp_name e O.default_error
-  | Ok (opts, operands) -> MT.run ctx opts operands
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Mktemp ctx args
 
 (* ---------- checksums ---------- *)
 
 let digest = CS.digest
 
 let checksum algo ctx args =
-  let name = O.checksum_name algo in
-  match getopt ?numeric:O.checksum.numeric O.checksum.options args with
-  | Error e -> usage ctx name e O.default_error
-  | Ok (opts, files) -> CS.run ctx algo opts files
+  Textutil_frontend_adapter.run frontend_native (Textutil_frontend.Checksum algo) ctx args
 
 (* ---------- date ---------- *)
 
@@ -181,7 +173,4 @@ let months_long = DT.months_long
 let strftime = DT.strftime
 let parse_date = DT.parse_date
 let date ctx args =
-  match DT.options ~clock:(fun () -> !Vfs.now ())
-      ~reference:(fun path -> Option.map (fun n -> n.Vfs.mtime) (Vfs.lookup ~cwd:ctx.cwd path)) args with
-  | Error error -> usage ctx O.date_name error O.default_error
-  | Ok (format, time) -> ctx.out (strftime format time ^ "\n") >|= fun () -> O.success
+  Textutil_frontend_adapter.run frontend_native Textutil_frontend.Date ctx args

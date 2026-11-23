@@ -1,0 +1,79 @@
+(** Front-end routing over canonical checked parser tables, names and runners.
+    Contexts, option lists, formatters and times are borrowed opaque handles. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Local Open Scope string_scope.
+Definition newline:=String(ascii_of_nat 10)EmptyString.
+Record names:=Names{
+ name_cat:string;name_wc:string;name_sort:string;name_uniq:string;name_cut:string;name_tr:string;
+ name_seq:string;name_tac:string;name_rev:string;name_paste:string;name_comm:string;name_cmp:string;name_mktemp:string;name_date:string;
+ name_head:bool->string;name_checksum:string->string}.
+Record codes:=Codes{default_error:PrimInt63.int;sort_error:PrimInt63.int;cmp_error:PrimInt63.int;success:PrimInt63.int}.
+Record tables(S:Type):=Tables{
+ table_cat:S;table_head:S;table_wc:S;table_sort:S;table_uniq:S;table_cut:S;table_tr:S;
+ table_paste:S;table_comm:S;table_diff:S;table_cmp:S;table_mktemp:S;table_checksum:S}.
+Arguments table_cat{S}_. Arguments table_head{S}_. Arguments table_wc{S}_. Arguments table_sort{S}_. Arguments table_uniq{S}_. Arguments table_cut{S}_. Arguments table_tr{S}_.
+Arguments table_paste{S}_. Arguments table_comm{S}_. Arguments table_diff{S}_. Arguments table_cmp{S}_. Arguments table_mktemp{S}_. Arguments table_checksum{S}_.
+Record runners(F R:Type):=Runners{
+ runner_cat:R;runner_head:bool->R;runner_wc:R;runner_sort:R;runner_uniq:R;runner_cut:R;runner_tr:R;
+ runner_paste:R;runner_comm:R;runner_diff:F->R;runner_cmp:R;runner_mktemp:R;runner_checksum:string->R}.
+Arguments runner_cat{F R}_. Arguments runner_head{F R}_ _. Arguments runner_wc{F R}_. Arguments runner_sort{F R}_. Arguments runner_uniq{F R}_. Arguments runner_cut{F R}_. Arguments runner_tr{F R}_.
+Arguments runner_paste{F R}_. Arguments runner_comm{F R}_. Arguments runner_diff{F R}_ _. Arguments runner_cmp{F R}_. Arguments runner_mktemp{F R}_. Arguments runner_checksum{F R}_ _.
+Record interface(S F R T:Type):=Interface{
+ api_names:names;api_codes:codes;api_tables:tables S;api_runners:runners F R;
+ tac_text:string->string;reverse_text:string->string;strftime:string->T->string}.
+Arguments api_names{S F R T}_. Arguments api_codes{S F R T}_. Arguments api_tables{S F R T}_. Arguments api_runners{S F R T}_.
+Arguments tac_text{S F R T}_ _. Arguments reverse_text{S F R T}_ _. Arguments strftime{S F R T}_ _ _.
+Inductive command F:=Cat|Head_tail(tail:bool)|Wc|Sort|Uniq|Cut|Tr|Paste|Comm|Diff(formatter:F)|Cmp|Mktemp|Checksum(algorithm:string)|Seq|Tac|Rev|Date.
+Arguments Cat{F}. Arguments Head_tail{F}_. Arguments Wc{F}. Arguments Sort{F}. Arguments Uniq{F}. Arguments Cut{F}. Arguments Tr{F}. Arguments Paste{F}. Arguments Comm{F}. Arguments Diff{F}_. Arguments Cmp{F}. Arguments Mktemp{F}. Arguments Checksum{F}_. Arguments Seq{F}. Arguments Tac{F}. Arguments Rev{F}. Arguments Date{F}.
+Inductive parsed O:=Parsed(options:O)(operands:list string)|Parse_error(message:string).
+Arguments Parsed{O}_ _. Arguments Parse_error{O}_.
+Inductive text_result:=Text_ok(text:string)|Text_error(message:string).
+Inductive date_result T:=Date_ok(format:string)(time:T)|Date_error(message:string).
+Arguments Date_ok{T}_ _. Arguments Date_error{T}_.
+Inductive action(C S F R O T:Type):=
+|Getopt(table:S)(arguments:list string)(next:parsed O->action C S F R O T)
+|Head_arguments(tail:bool)(arguments:list string)(next:list string->action C S F R O T)
+|Diff_arguments(arguments:list string)(next:list string->action C S F R O T)
+|Run(context:C)(runner:R)(options:O)(operands:list string)
+|Usage(context:C)(name message:string)(status:PrimInt63.int)
+|Diff_error(context:C)(formatter:F)(message:string)
+|Sequence(arguments:list string)(next:text_result->action C S F R O T)
+|Date_options(context:C)(arguments:list string)(next:date_result T->action C S F R O T)
+|Inputs(context:C)(name:string)(files:list string)(process:string->action C S F R O T)
+|Output(context:C)(text:string)(status:PrimInt63.int).
+Arguments Getopt{C S F R O T}_ _ _. Arguments Head_arguments{C S F R O T}_ _ _. Arguments Diff_arguments{C S F R O T}_ _.
+Arguments Run{C S F R O T}_ _ _ _. Arguments Usage{C S F R O T}_ _ _ _. Arguments Diff_error{C S F R O T}_ _ _.
+Arguments Sequence{C S F R O T}_ _. Arguments Date_options{C S F R O T}_ _ _. Arguments Inputs{C S F R O T}_ _ _ _. Arguments Output{C S F R O T}_ _ _.
+Definition parsed_step{C S F R O T}(context:C)name code(runner:unit->R)(result:parsed O):action C S F R O T:=match result with
+|Parse_error message=>Usage context name message code|Parsed options operands=>Run context(runner tt)options operands end.
+Definition diff_step{C S F R O T}(context:C)(formatter:F)(runner:unit->R)(result:parsed O):action C S F R O T:=match result with
+|Parse_error message=>Diff_error context formatter message|Parsed options operands=>Run context(runner tt)options operands end.
+Definition sequence_step{C S F R O T}(api:interface S F R T)(context:C)result:action C S F R O T:=match result with
+|Text_error message=>Usage context(name_seq(api_names api))message(default_error(api_codes api))
+|Text_ok text=>Output context text(success(api_codes api))end.
+Definition date_step{C S F R O T}(api:interface S F R T)(context:C)result:action C S F R O T:=match result with
+|Date_error message=>Usage context(name_date(api_names api))message(default_error(api_codes api))
+|Date_ok format time=>let text:=strftime api format time in Output context(text++newline)(success(api_codes api))end.
+Definition start{C S F R O T}(api:interface S F R T)(operation:command F)(context:C)arguments:action C S F R O T:=
+ let names:=api_names api in let codes:=api_codes api in let tables:=api_tables api in let runners:=api_runners api in
+ match operation with
+ |Cat=>Getopt(table_cat tables)arguments(parsed_step context(name_cat names)(default_error codes)(fun _=>runner_cat runners))
+ |Head_tail tail=>let name:=name_head names tail in Head_arguments tail arguments(fun arguments=>Getopt(table_head tables)arguments(parsed_step context name(default_error codes)(fun _=>runner_head runners tail)))
+ |Wc=>Getopt(table_wc tables)arguments(parsed_step context(name_wc names)(default_error codes)(fun _=>runner_wc runners))
+ |Sort=>Getopt(table_sort tables)arguments(parsed_step context(name_sort names)(sort_error codes)(fun _=>runner_sort runners))
+ |Uniq=>Getopt(table_uniq tables)arguments(parsed_step context(name_uniq names)(default_error codes)(fun _=>runner_uniq runners))
+ |Cut=>Getopt(table_cut tables)arguments(parsed_step context(name_cut names)(default_error codes)(fun _=>runner_cut runners))
+ |Tr=>Getopt(table_tr tables)arguments(parsed_step context(name_tr names)(default_error codes)(fun _=>runner_tr runners))
+ |Paste=>Getopt(table_paste tables)arguments(parsed_step context(name_paste names)(default_error codes)(fun _=>runner_paste runners))
+ |Comm=>Getopt(table_comm tables)arguments(parsed_step context(name_comm names)(default_error codes)(fun _=>runner_comm runners))
+ |Diff formatter=>Diff_arguments arguments(fun arguments=>Getopt(table_diff tables)arguments(diff_step context formatter(fun _=>runner_diff runners formatter)))
+ |Cmp=>Getopt(table_cmp tables)arguments(parsed_step context(name_cmp names)(cmp_error codes)(fun _=>runner_cmp runners))
+ |Mktemp=>Getopt(table_mktemp tables)arguments(parsed_step context(name_mktemp names)(default_error codes)(fun _=>runner_mktemp runners))
+ |Checksum algorithm=>let name:=name_checksum names algorithm in Getopt(table_checksum tables)arguments(parsed_step context name(default_error codes)(fun _=>runner_checksum runners algorithm))
+ |Seq=>Sequence arguments(sequence_step api context)
+ |Tac=>Inputs context(name_tac names)arguments(fun text=>let text:=tac_text api text in Output context text(success codes))
+ |Rev=>Inputs context(name_rev names)arguments(fun text=>let text:=reverse_text api text in Output context text(success codes))
+ |Date=>Date_options context arguments(date_step api context)
+ end.
+Definition main:=(@start,@parsed_step,@diff_step,@sequence_step,@date_step).
