@@ -65,31 +65,19 @@ let map_segments ?(claim : claim = fun ~ino:_ _ -> `Fresh) node etype phoff ph =
   }(fun message->Bad message)node etype phoff ph
 
 let load ?claim ~resolve node =
-  parse node >>= fun (etype, entry, phoff, phnum, ph) ->
-  map_segments ?claim node etype phoff ph >>= fun (bias, phdr, maps, brk) ->
-  let fixed, maps =
-    if etype = 3 then ([], maps)
-    else
-      let loads = List.filter (fun p -> p.typ = pt_load) ph in
-      (List.map2 (fun (s, l) p -> (s, l, p.flags land 2 <> 0)) maps loads, [])
-  in
-  match List.find_opt (fun p -> p.typ = pt_interp) ph with
-  | None ->
-      Guest.sync_icache ();
-      Lwt.return
-        { entry = entry + bias; prog_entry = entry + bias; phdr; phnum; interp_base = 0; brk; maps; fixed }
-  | Some ip ->
-      head node (ip.off + ip.filesz) >>= fun h ->
-      let path = String.sub h ip.off (ip.filesz - 1) in
-      (match resolve path with
-      | Some n -> Lwt.return n
-      | None -> Lwt.fail (Bad ("interpreter not found: " ^ path)))
-      >>= fun inode ->
-      parse inode >>= fun (_, ientry, iphoff, _, iph) ->
-      map_segments inode 3 iphoff iph >|= fun (ibias, _, imaps, _) ->
-      Guest.sync_icache ();
-      { entry = ientry + ibias; prog_entry = entry + bias; phdr; phnum;
-        interp_base = ibias; brk; maps = maps @ imaps; fixed }
+  Elf_load_adapter.load_with {
+    Elf_load_adapter.parse;
+    map=(fun forward node etype offset headers->
+      if forward then map_segments ?claim node etype offset headers else map_segments node etype offset headers);
+    field=(fun header field->match field with
+      |Elf_load.Header_type->header.typ|Elf_load.Header_flags->header.flags
+      |Elf_load.Header_offset->header.off|Elf_load.Header_filesz->header.filesz);
+    range=(fun start length writable->start,length,writable);
+    head;sub=String.sub;resolve;sync=Guest.sync_icache;
+    image=(fun image->{entry=image.Elf_load.image_entry;prog_entry=image.image_prog_entry;
+      phdr=image.image_phdr;phnum=image.image_phnum;interp_base=image.image_interp_base;
+      brk=image.image_break;maps=image.image_maps;fixed=image.image_fixed});
+  }(fun message->Bad message)node
 
 (* Initial-stack policy is checked Source; scalar/memory operations stay native. *)
 let hwcap = Elf_stack.hwcap

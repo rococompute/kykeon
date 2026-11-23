@@ -1,0 +1,15 @@
+Theorem missing_interpreter_fails : forall N path, @resolve_result N path None = Resolved_fail ("interpreter not found: "++path).
+Proof. reflexivity. Qed.
+Theorem found_interpreter_retains_node : forall N path (node:N), resolve_result path (Some node)=Resolved_node node.
+Proof. reflexivity. Qed.
+Theorem no_headers_complete : forall N H F node context,
+ @step N H F (Load_find node context [])=Load_complete(no_interpreter context).
+Proof. reflexivity. Qed.
+Theorem mismatched_ranges_fail : forall N H F node parsed mapped header headers before,
+ @step N H F(Load_fixed node parsed mapped [] (header::headers) before)=Load_invalid "List.map2".
+Proof. reflexivity. Qed.
+Theorem mismatched_headers_fail : forall N H F node parsed mapped start length ranges before,
+ @step N H F(Load_fixed node parsed mapped ((start,length)::ranges) [] before)=Load_invalid "List.map2".
+Proof. intros N H F node parsed mapped start length ranges before. destruct ranges as [|[a b] rest]; reflexivity. Qed.
+Theorem empty_append_retains_right : forall A (right:list A), append [] right=right.
+Proof. reflexivity. Qed.

@@ -1,0 +1,95 @@
+(** Whole-image/interpreter orchestration. Headers and VFS nodes are opaque;
+    Source selects/maps ranges, finds the first interpreter and constructs the
+    resulting image. Each native field/read/resolve/cache operation is explicit. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition eq := PrimInt63.eqb.
+Definition reverse {A} (values : list A) := fold_left (fun before value => value::before) values [].
+Definition append {A} (left right:list A) := fold_left (fun before value=>value::before) (reverse left) right.
+Inductive field := Header_type | Header_flags | Header_offset | Header_filesz.
+Record parsed H := Parsed { parsed_type:PrimInt63.int;parsed_entry:PrimInt63.int;parsed_offset:PrimInt63.int;
+ parsed_count:PrimInt63.int;parsed_headers:list H }.
+Arguments Parsed {H} _ _ _ _ _.
+Record mapping := Mapping { map_bias:PrimInt63.int;map_phdr:PrimInt63.int;map_ranges:list(PrimInt63.int*PrimInt63.int);map_break:PrimInt63.int }.
+Record image F := Image { image_entry:PrimInt63.int;image_prog_entry:PrimInt63.int;image_phdr:PrimInt63.int;
+ image_phnum:PrimInt63.int;image_interp_base:PrimInt63.int;image_break:PrimInt63.int;
+ image_maps:list(PrimInt63.int*PrimInt63.int);image_fixed:list F }.
+Arguments Image {F} _ _ _ _ _ _ _ _.
+Record context H F := Context { main_parsed:parsed H; main_mapping:mapping;main_fixed:list F;
+ main_maps:list(PrimInt63.int*PrimInt63.int) }.
+Arguments Context {H F} _ _ _ _.
+Inductive resolved N := Resolved_node(node:N)|Resolved_fail(message:string).
+Arguments Resolved_node {N} _. Arguments Resolved_fail {N} _.
+Definition resolve_result {N} path (node:option N) := match node with
+ |Some value=>Resolved_node value|None=>Resolved_fail("interpreter not found: "++path)end.
+Inductive completion F := Complete_sync(next:unit->completion F)|Complete_image(value:image F).
+Arguments Complete_sync {F} _. Arguments Complete_image {F} _.
+Definition no_interpreter {H F} (current:context H F) : completion F :=
+ Complete_sync(fun _=>let parsed:=main_parsed H F current in let mapped:=main_mapping H F current in
+ Complete_image(Image(add(parsed_entry H parsed)(map_bias mapped))(add(parsed_entry H parsed)(map_bias mapped))
+ (map_phdr mapped)(parsed_count H parsed)0%uint63(map_break mapped)(main_maps H F current)(main_fixed H F current))).
+Definition interpreter_image {H F} (current:context H F) (entry:PrimInt63.int) (mapped:mapping) : completion F :=
+ Complete_sync(fun _=>let parsed:=main_parsed H F current in let main:=main_mapping H F current in
+ Complete_image(Image(add entry(map_bias mapped))(add(parsed_entry H parsed)(map_bias main))
+ (map_phdr main)(parsed_count H parsed)(map_bias mapped)(map_break main)
+ (append(main_maps H F current)(map_ranges mapped))(main_fixed H F current))).
+Inductive action (N H F:Type) :=
+ | Load_parse(node:N)(next:parsed H->action N H F)
+ | Load_map(node:N)(etype offset:PrimInt63.int)(headers:list H)(next:mapping->action N H F)
+ | Load_field(header:H)(which:field)(next:PrimInt63.int->action N H F)
+ | Load_range(start length:PrimInt63.int)(writable:bool)(next:F->action N H F)
+ | Load_invalid(message:string)
+ | Load_select(node:N)(parsed:parsed H)(mapped:mapping)(pending before:list H)
+ | Load_fixed(node:N)(parsed:parsed H)(mapped:mapping)(ranges:list(PrimInt63.int*PrimInt63.int))(headers:list H)(before:list F)
+ | Load_find(node:N)(current:context H F)(pending:list H)
+ | Load_head(node:N)(length:PrimInt63.int)(next:string->action N H F)
+ | Load_sub(text:string)(offset length:PrimInt63.int)(next:string->action N H F)
+ | Load_resolve(path:string)(next:N->action N H F)
+ | Load_map_last(node:N)(etype offset:PrimInt63.int)(headers:list H)(next:mapping->completion F)
+ | Load_complete(plan:completion F).
+Arguments Load_parse {N H F} _ _. Arguments Load_map {N H F} _ _ _ _ _.
+Arguments Load_field {N H F} _ _ _. Arguments Load_range {N H F} _ _ _ _.
+Arguments Load_invalid {N H F} _. Arguments Load_select {N H F} _ _ _ _ _.
+Arguments Load_fixed {N H F} _ _ _ _ _ _. Arguments Load_find {N H F} _ _ _.
+Arguments Load_head {N H F} _ _ _. Arguments Load_sub {N H F} _ _ _ _.
+Arguments Load_resolve {N H F} _ _. Arguments Load_map_last {N H F} _ _ _ _ _.
+Arguments Load_complete {N H F} _.
+Definition after_interpreter_head {N H F} (header:H) (current:context H F) text : action N H F :=
+ Load_field header Header_filesz(fun size=>Load_field header Header_offset(fun offset=>
+ Load_sub text offset(sub size 1%uint63)(fun path=>Load_resolve path(fun inode=>
+ Load_parse inode(fun parsed=>Load_map_last inode 3%uint63(parsed_offset H parsed)(parsed_headers H parsed)
+ (fun mapped=>interpreter_image current(parsed_entry H parsed)mapped)))))).
+Definition with_interpreter {N H F} node (header:H) (current:context H F) : action N H F :=
+ Load_field header Header_filesz(fun size=>Load_field header Header_offset(fun offset=>
+ Load_head node(add offset size)(fun text=>after_interpreter_head header current text))).
+Definition after_main_mapping {N H F} node (parsed:parsed H) mapped : action N H F :=
+ if eq(parsed_type H parsed)3%uint63 then Load_find node(Context parsed mapped [](map_ranges mapped))(parsed_headers H parsed)
+ else Load_select node parsed mapped(parsed_headers H parsed)[].
+Definition start {N H F} (node:N) : action N H F :=
+ Load_parse node(fun parsed=>Load_map node(parsed_type H parsed)(parsed_offset H parsed)(parsed_headers H parsed)
+ (fun mapped=>after_main_mapping node parsed mapped)).
+Definition step {N H F} (current:action N H F) : action N H F :=match current with
+ |Load_select node parsed mapped pending before=>match pending with
+  |[]=>Load_fixed node parsed mapped(map_ranges mapped)(reverse before)[]
+  |header::rest=>Load_field header Header_type(fun typ=>Load_select node parsed mapped rest(if eq typ 1%uint63 then header::before else before))end
+ |Load_fixed node parsed mapped ranges headers before=>match ranges,headers with
+  |[],[]=>Load_find node(Context parsed mapped(reverse before)[])(parsed_headers H parsed)
+  |[(start,length)],[header]=>Load_field header Header_flags(fun flags=>
+    Load_range start length(negb(eq(PrimInt63.land flags 2%uint63)0%uint63))
+    (fun range=>Load_fixed node parsed mapped [] [] (range::before)))
+  |(start,length)::(next_start,next_length)::ranges,header::next_header::headers=>
+    Load_field header Header_flags(fun flags=>
+    Load_range start length(negb(eq(PrimInt63.land flags 2%uint63)0%uint63))
+    (fun range=>Load_field next_header Header_flags(fun next_flags=>
+    Load_range next_start next_length(negb(eq(PrimInt63.land next_flags 2%uint63)0%uint63))
+    (fun next_range=>Load_fixed node parsed mapped ranges headers(next_range::range::before)))))
+  |_,_=>Load_invalid "List.map2" end
+ |Load_find node context pending=>match pending with
+  |[]=>Load_complete(no_interpreter context)
+  |header::rest=>Load_field header Header_type(fun typ=>if eq typ 3%uint63 then with_interpreter node header context else Load_find node context rest)end
+ |other=>other end.
+Definition main := (@start,@step,@resolve_result,@no_interpreter,@interpreter_image,append).

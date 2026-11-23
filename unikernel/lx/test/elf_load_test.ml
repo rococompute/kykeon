@@ -1,0 +1,65 @@
+module P=Elf_load
+module A=Elf_load_adapter
+module O=Ocaml_elf_load_reference
+let checked=ref 0
+let show=function O.Bad message->"bad:"^message|O.Fault message->"fault:"^message|exn->Printexc.to_string exn
+let ops claim={A.parse=O.parse;
+ map=(fun forward node etype offset headers->if forward then O.map_segments ?claim node etype offset headers else O.map_segments node etype offset headers);
+ field=O.field;range=(fun s n w->s,n,w);head=O.head;sub=O.String.sub;resolve=O.resolve;sync=O.Guest.sync_icache;
+ image=(fun image->({O.entry=image.P.image_entry;prog_entry=image.image_prog_entry;phdr=image.image_phdr;
+ phnum=image.image_phnum;interp_base=image.image_interp_base;brk=image.image_break;maps=image.image_maps;fixed=image.image_fixed}:O.image))}
+let state promise=match Lwt.state promise with Lwt.Return value->`Value value|Lwt.Fail exn->`Fail(show exn)|Lwt.Sleep->`Sleep
+let header id typ flags off filesz:O.phdr={id;typ;flags;off;filesz}
+let run ?fault ?(modes=[]) ?(changing=false) ?(target=Some 2) ?(claim=false) ?(scalar=100) original etype specs ranges=
+ let old_hook= !Lwt.async_exception_hook in let async_errors=ref []in Lwt.async_exception_hook:=(fun exn->async_errors:=show exn::!async_errors);
+ O.events:=[];O.serial:=0;O.fault:=fault;O.modes:=modes;O.calls:=0;O.wakes:=[];
+ O.target:=target;O.changing:=changing;
+ let headers=List.mapi(fun id(typ,flags,off,filesz)->header id typ flags off filesz)specs in
+ O.path_header:=List.find_opt(fun h->h.O.typ=3)headers;
+ O.main:=(etype,scalar,64,List.length headers,headers);O.interpreter:=(42,scalar+200,96,8,[]);
+ O.main_map:=(scalar+10,scalar+20,ranges,scalar+30);O.interp_map:=(scalar+40,scalar+50,[(scalar+60,4096);(scalar+70,8192)],scalar+80);
+ let claim=if claim then Some(fun()->())else None in
+ let invoked=try `Promise(if original then O.load ?claim ~resolve:O.resolve 1 else A.load_with(ops claim)(fun message->O.Bad message)1)with exn->`Throw(show exn)in
+ let snap()=(match invoked with `Throw error->`Throw error|`Promise promise->`Promise(state promise)),List.rev !(O.events),List.map(fun h->h.O.id,h.typ,h.flags,h.off,h.filesz)headers in
+ let before=snap()in
+ let rec wake()=match !(O.wakes)with []->()|next::rest->O.wakes:=rest;next();wake()in wake();let after=snap()in
+ (match invoked with `Promise promise when Lwt.is_sleeping promise->Lwt.cancel promise|_->());
+ let cancelled=snap()in Lwt.async_exception_hook:=old_hook;before,after,cancelled,List.rev !async_errors
+let compare ?fault ?modes ?changing ?target ?claim ?scalar etype specs ranges=
+ let expected=run ?fault ?modes ?changing ?target ?claim ?scalar true etype specs ranges in
+ let actual=run ?fault ?modes ?changing ?target ?claim ?scalar false etype specs ranges in
+ incr checked;if expected<>actual then begin
+ Printf.eprintf "ELF load mismatch #%d fault=%s\n" !checked(match fault with None->"none"|Some n->string_of_int n);
+ let dump(a,b,c,errors)=let one(status,events,_)=Printf.eprintf"status %s\n"(match status with `Throw e->"throw:"^e|`Promise(`Fail e)->"fail:"^e|`Promise `Sleep->"sleep"|`Promise(`Value _)->"value");
+ List.iter(fun(name,args,text)->Printf.eprintf"%s %s %S\n"name(String.concat","(List.map string_of_int args))text)events in one a;one b;one c;List.iter(Printf.eprintf"async %s\n")errors in
+ dump expected;dump actual;failwith"ELF load differs"end
+let inspect ?modes ?changing ?target ?claim ?scalar etype specs ranges=
+ compare ?modes ?changing ?target ?claim ?scalar etype specs ranges;
+ let _,_,(_,events,_),_=run ?modes ?changing ?target ?claim ?scalar true etype specs ranges in
+ for fault=0 to List.length events do compare ~fault ?modes ?changing ?target ?claim ?scalar etype specs ranges done
+let ()=
+ let load=(1,2,0,0)and interp=(3,0,4,4)in
+ let variants=[[];[load];[interp];[load;interp];[interp;load];[load;interp;interp];[(6,0,0,0);load;interp;load];[(42,3,0,0)]]in
+ List.iter(fun specs->List.iter(fun etype->List.iter(fun ranges->List.iter(fun claim->List.iter(fun target->inspect ~claim ~target etype specs ranges)[None;Some 2])[false;true])
+ [[];[(4096,4096)];[(4096,4096);(8192,8192)]])[0;2;3;42])variants;
+ let modes=[O.Value;O.Throw;O.Reject;O.Later;O.Later_reject;O.Pending]in
+ List.iter(fun mode->for index=0 to 4 do
+ let selected=List.init 5(fun i->if i=index then mode else O.Value)in
+ inspect ~modes:selected 2[load;interp][(4096,4096)];
+ inspect ~modes:selected 3[load;interp][(4096,4096)]
+ done)modes;
+ List.iter(fun first->List.iter(fun second->inspect ~modes:[first;O.Value;second;O.Value;O.Value] 2[load;interp][(4096,4096)])modes)modes;
+ inspect ~changing:true 2[load;interp][(4096,4096)];
+ List.iter(fun off->List.iter(fun filesz->inspect 3[load;(3,0,off,filesz)][(4096,4096)])
+ [min_int;-1;0;1;4;max_int]) [min_int;-1;0;1;4;max_int];
+ List.iter(fun scalar->inspect ~scalar 2[load;interp][(scalar,scalar)];inspect ~scalar 3[load;interp][(scalar,scalar)]) [min_int;min_int+1;-1;0;1;max_int];
+ let rng=Random.State.make[|0x4c4f4144;0x454c46|]in
+ for _=1 to 2000 do
+ let n=Random.State.int rng 12 in let specs=List.init n(fun _->List.nth[0;1;3;6;42](Random.State.int rng 5),Random.State.int rng 8,Random.State.int rng 18-3,Random.State.int rng 18-3)in
+ let count=List.fold_left(fun n(t,_,_,_)->if t=1 then n+1 else n)0 specs in
+ let ranges=List.init count(fun i->i*4096,4096)in
+ compare ~modes:(List.init 5(fun _->List.nth modes(Random.State.int rng 6)))~claim:(Random.State.bool rng)
+ (List.nth[0;2;3;42](Random.State.int rng 4))specs ranges
+ done;
+ compare 2(List.init 20000(fun _->load))(List.init 20000(fun i->i*4096,4096));
+ Printf.printf"PASS: %d ELF load/interpreter state/effect/order/sync-map-bind/cancellation/fault comparisons match original OCaml.\n" !checked
