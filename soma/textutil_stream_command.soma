@@ -1,0 +1,113 @@
+(** Cat/head/tail state and wc's read-all, diagnostic and output phases.
+    Native transforms are the already checked textutil_core policies; the
+    actions retain state stores and native Lwt map/iteration boundaries. *)
+Import shell_words shell_scan shell_glob textutil_core.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition lt := textutil_core.lt.
+Definition add := textutil_core.add.
+Definition length := textutil_core.length.
+Definition has (options : list (string * option string)) key := existsb (fun pair => String.eqb (fst pair) key) options.
+Definition value (options : list (string * option string)) key := fold_left (fun found pair => if String.eqb (fst pair) key then snd pair else found) options None.
+Definition count_list {A} (items : list A) := fold_left (fun n _ => S n) items 0.
+Definition multiple {A} (items : list A) := match items with _::_::_ => true | _ => false end.
+Definition single {A} (items : list A) := match items with [_] => true | _ => false end.
+Definition default_files files := match files with [] => ["-"] | _ => files end.
+Definition newline := singleton (ascii_of_nat 10).
+Definition diagnostic name text := name ++ ": " ++ text ++ newline.
+Definition digit c := (48 <=? nat_of_ascii c) && (nat_of_ascii c <=? 57).
+Definition obsolete_tail_argument tail prev arg := tail && (1 <? String.length arg) &&
+ (match String.get 0 arg with Some c => byte_is 43 c | None => false end) &&
+ forallb digit (list_ascii_of_string (String.substring 1 (String.length arg - 1) arg)) &&
+ negb (existsb (String.eqb prev) ["-n";"-c";"--lines";"--bytes"]).
+Definition rewrite_args tail args := snd (fold_left (fun state arg =>
+ (arg,(if obsolete_tail_argument tail (fst state) arg then "-n" ++ arg else arg)::snd state)) args ("",[])).
+Definition head_arguments tail args := reverse (rewrite_args tail args).
+Record stream_state := { counter : PrimInt63.int; last_blank : bool; first : bool }.
+Definition initial_state := {|counter := zero;last_blank := false;first := true|}.
+Inductive stream_config :=
+| Cat_config (plain : bool) (options : cat_options)
+| Head_config (tail bytes from_start negative : bool) (count : PrimInt63.int) (separator : ascii) (headers : bool).
+Definition cat_config options := Cat_config (forallb (fun pair => String.eqb (fst pair) "u") options)
+ {|cat_number := has options "n";cat_nonblank := has options "b";cat_squeeze := has options "s";
+ cat_ends := has options "E" || has options "A" || has options "e";
+ cat_tabs := has options "T" || has options "A" || has options "t";
+ cat_nonprint := has options "v" || has options "A" || has options "e" || has options "t"|}.
+Record stream_intrinsics := {
+ base : text_intrinsics;
+ strict_option : option string -> string;
+ apply_cat : cat_options -> PrimInt63.int -> bool -> string -> PrimInt63.int * bool * string;
+ apply_head : bool -> bool -> bool -> bool -> PrimInt63.int -> ascii -> string -> string;
+ apply_wc : list string -> string -> list PrimInt63.int
+}.
+Definition head_headers options files := has options "v" || (multiple (default_files files) && negb (has options "q")).
+Definition head_config native tail options files :=
+ let bytes := has options "c" in
+ let spec := if bytes then strict_option native (value options "c") else match value options "n" with Some text => text | None => "10" end in
+ let '(from_start,negative,count) := parse_count (base native) spec in
+ if lt count zero then inr ("invalid number of " ++ (if bytes then "bytes" else "lines") ++ ": '" ++ spec ++ "'")
+ else inl (Head_config tail bytes from_start negative count (if has options "z" then ascii_of_nat 0 else ascii_of_nat 10)
+   (head_headers options files)).
+Definition header (headers first : bool) file := if headers then (if first then "" else newline) ++ "==> " ++
+ (if String.eqb file "-" then "standard input" else file) ++ " <==" ++ newline else "".
+Inductive process_action :=
+| Process_out (text : string)
+| Process_store (state : stream_state) (next : unit -> process_action).
+Definition process_input native config state file text := match config with
+| Cat_config plain options => if plain then Process_out text else
+  let '(next,blank,output) := apply_cat native options (counter state) (last_blank state) text in
+  Process_store {|counter := next;last_blank := blank;first := first state|} (fun _ => Process_out output)
+| Head_config tail bytes from_start negative count sep headers =>
+  let hdr := header headers (first state) file in
+  Process_store {|counter := counter state;last_blank := last_blank state;first := false|}
+   (fun _ => Process_out (hdr ++ apply_head native tail bytes from_start negative count sep text)) end.
+Definition wc_selected options :=
+ let selected := reverse (fold_left (fun selected key => if has options key then key::selected else selected) ["l";"w";"m";"c";"L"] []) in
+ match selected with [] => ["l";"w";"c"] | _ => selected end.
+Definition wc_error file error := diagnostic "wc" (file ++ ": " ++ error).
+Fixpoint add_counts left right := match left,right with
+| x::xs,y::ys => add x y::add_counts xs ys | _,_ => [] end.
+Record wc_summary := { rows_reversed : list (list PrimInt63.int * string);
+ totals : list PrimInt63.int; bytes_total : PrimInt63.int; successes : nat }.
+Definition summarize native selected (implicit : bool) (results : list (string * (string + string))) :=
+ fold_left (fun state entry => match snd entry with
+ | inr _ => state
+ | inl text => let counts := apply_wc native selected text in
+   {|rows_reversed := (counts,if implicit && String.eqb (fst entry) "-" then "" else fst entry)::rows_reversed state;
+   totals := add_counts (totals state) counts;
+   bytes_total := add (bytes_total state) (length (base native) text);successes := S (successes state)|} end)
+ results {|rows_reversed := [];totals := map_tail (fun _ => zero) selected;bytes_total := zero;successes := 0|}.
+Definition wc_width native selected files summary :=
+ if single selected && single files then zero else
+ let width := length native (decimal native (bytes_total summary)) in
+ if existsb (String.eqb "-") files then wmax width 7%uint63 else width.
+Definition wc_rows files summary := reverse (if multiple files then (totals summary,"total")::rows_reversed summary else rows_reversed summary).
+Definition render_row native width row := String.concat " " (map_tail (padded_decimal native width) (fst row)) ++
+ (if String.eqb (snd row) "" then "" else " " ++ snd row) ++ newline.
+Definition wc_render native width rows := String.concat "" (map_tail (render_row native width) rows).
+Inductive wc_action :=
+| Wc_done (status : PrimInt63.int)
+| Wc_read_all (files : list string) (next : list (string * (string + string)) -> wc_action)
+| Wc_errors (results : list (string * (string + string))) (next : unit -> wc_action)
+| Wc_out (text : string) (status : PrimInt63.int)
+| Wc_summarize (selected files : list string) (implicit : bool) (results : list (string * (string + string)))
+| Wc_render (width : PrimInt63.int) (rows : list (list PrimInt63.int * string)) (status : PrimInt63.int).
+Definition wc_start options files := let selected := wc_selected options in
+ Wc_read_all (default_files files) (fun results => Wc_summarize selected (default_files files)
+  (match files with [] => true | _ => false end) results).
+Definition wc_step native action := match action with
+| Wc_summarize selected files implicit results =>
+ let summary := summarize native selected implicit results in
+ let rows := wc_rows files summary in
+ let width := wc_width (base native) selected files summary in
+ let status := if Nat.eqb (successes summary) (count_list files) then zero else one in
+ Wc_errors results (fun _ => Wc_render width rows status)
+| Wc_render width rows status => Wc_out (wc_render (base native) width rows) status
+| _ => action end.
+Definition main := (cat_config,head_config,head_arguments,initial_state,process_input,wc_start,wc_step,wc_error,diagnostic,
+ cat_text,head_tail_text,wc_count).

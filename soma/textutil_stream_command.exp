@@ -1,0 +1,73 @@
+Theorem plain_cat_has_no_state_store : forall native options state file text,
+ process_input native (Cat_config true options) state file text = Process_out text.
+Proof. reflexivity. Qed.
+Theorem head_stores_before_transform : forall native tail bytes start negative count sep headers state file text,
+ process_input native (Head_config tail bytes start negative count sep headers) state file text =
+ Process_store {|counter:=counter state;last_blank:=last_blank state;first:=false|}
+  (fun _ => Process_out (header headers (first state) file ++ apply_head native tail bytes start negative count sep text)).
+Proof. reflexivity. Qed.
+Theorem empty_files_read_stdin : forall options,
+ wc_start options [] = Wc_read_all ["-"] (fun results => Wc_summarize (wc_selected options) ["-"] true results).
+Proof. reflexivity. Qed.
+Theorem render_follows_diagnostics : forall native width rows status,
+ wc_step native (Wc_render width rows status) = Wc_out (wc_render (base native) width rows) status.
+Proof. reflexivity. Qed.
+Theorem completed_wc_stable : forall native status, wc_step native (Wc_done status) = Wc_done status.
+Proof. reflexivity. Qed.
+Theorem missing_reads_keep_summary : forall native selected implicit results file error,
+ summarize native selected implicit (List.app results [(file,inr error)]) = summarize native selected implicit results.
+Proof. intros. unfold summarize. rewrite fold_left_app. reflexivity. Qed.
+Theorem verbose_header_overrides_quiet : forall options files,
+ has options "v" = true -> head_headers options files = true.
+Proof. intros. unfold head_headers. now rewrite H. Qed.
+Theorem quiet_suppresses_automatic_headers : forall options files,
+ has options "v" = false -> has options "q" = true -> head_headers options files = false.
+Proof. intros. unfold head_headers. rewrite H,H0. now destruct (multiple (default_files files)). Qed.
+Theorem cat_stores_transformation_state : forall native options state file text next blank output,
+ apply_cat native options (counter state) (last_blank state) text = (next,blank,output) ->
+ process_input native (Cat_config false options) state file text =
+ Process_store {|counter:=next;last_blank:=blank;first:=first state|} (fun _ => Process_out output).
+Proof. intros. cbn [process_input]. now rewrite H. Qed.
+Theorem wc_diagnostics_precede_rendering : forall native selected files implicit results,
+ exists width rows status,
+ wc_step native (Wc_summarize selected files implicit results) = Wc_errors results (fun _ => Wc_render width rows status).
+Proof. intros. cbn [wc_step]. do 3 eexists. reflexivity. Qed.
+Lemma count_accumulator : forall A (items : list A) n,
+ fold_left (fun n _ => S n) items n = List.length items + n.
+Proof. intros A items. induction items; intros; cbn; [reflexivity|rewrite IHitems;lia]. Qed.
+Theorem tail_count_exact : forall A (items : list A), count_list items = List.length items.
+Proof. intros. unfold count_list. rewrite count_accumulator. lia. Qed.
+Theorem multiple_is_length_test : forall A (items : list A), multiple items = (1 <? List.length items).
+Proof. intros A [|a [|b rest]]; reflexivity. Qed.
+Theorem single_is_length_test : forall A (items : list A), single items = Nat.eqb (List.length items) 1.
+Proof. intros A [|a [|b rest]]; reflexivity. Qed.
+Theorem error_names_preserved : forall file error, wc_error file error = "wc: " ++ file ++ ": " ++ error ++ newline.
+Proof. intros. unfold wc_error, diagnostic. repeat rewrite Strings.append_assoc. reflexivity. Qed.
+
+Fixpoint argument_spec tail prev args := match args with
+| [] => []
+| arg::rest => (if obsolete_tail_argument tail prev arg then "-n" ++ arg else arg)::argument_spec tail arg rest end.
+Lemma argument_accumulator : forall args tail prev acc,
+ snd (fold_left (fun state arg => (arg,(if obsolete_tail_argument tail (fst state) arg then "-n" ++ arg else arg)::snd state)) args (prev,acc)) =
+ rev_append (argument_spec tail prev args) acc.
+Proof.
+ intros args. induction args as [|arg rest IH]; intros; cbn [fold_left argument_spec snd fst rev_append]; [reflexivity|apply IH].
+Qed.
+Theorem argument_rewrite_preserves_order : forall tail args,
+ head_arguments tail args = argument_spec tail "" args.
+Proof.
+ intros. unfold head_arguments, rewrite_args. rewrite argument_accumulator. unfold reverse.
+ rewrite <-rev_alt, <-rev_alt, rev_involutive. reflexivity.
+Qed.
+Theorem selected_count_bounded : forall options, List.length (wc_selected options) <= 5.
+Proof.
+ intros. unfold wc_selected. cbn [fold_left].
+ destruct (has options "l"), (has options "w"), (has options "m"), (has options "c"), (has options "L");
+ cbn [fold_left reverse rev_append List.length]; lia.
+Qed.
+Theorem checked_count_vector_length : forall native selected text,
+ List.length (wc_count native selected text) = List.length selected.
+Proof. intros. unfold wc_count. rewrite map_tail_equivalent, map_length. reflexivity. Qed.
+Theorem checked_count_vector_bounded : forall native options text,
+ List.length (wc_count native (wc_selected options) text) <= 5.
+Proof. intros. rewrite checked_count_vector_length. apply selected_count_bounded. Qed.

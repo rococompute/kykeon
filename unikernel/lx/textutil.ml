@@ -17,6 +17,7 @@ module MT = Textutil_mktemp_adapter
 module CS = Textutil_checksum_adapter
 module DC = Textutil_diff_command_adapter
 module SC = Textutil_sort_command_adapter
+module ST = Textutil_stream_command_adapter
 
 (* inputs: operands or stdin; "-" is stdin *)
 let read_inputs = SC.read_inputs
@@ -31,55 +32,18 @@ let cat ctx args =
                  ([ "T"; "show-tabs" ], No); ([ "v"; "show-nonprinting" ], No); ([ "A"; "show-all" ], No); ([ "e" ], No); ([ "t" ], No); ([ "u" ], No) ] args with
   | Error e -> usage ctx "cat" e 1
   | Ok (opts, files) ->
-      let plain = List.for_all (fun (k, _) -> k = "u") opts in
-      let policy : P.cat_options = {
-        cat_number = has opts "n"; cat_nonblank = has opts "b";
-        cat_squeeze = has opts "s"; cat_ends = has opts "E" || has opts "A" || has opts "e";
-        cat_tabs = has opts "T" || has opts "A" || has opts "t";
-        cat_nonprint = has opts "v" || has opts "A" || has opts "e" || has opts "t";
-      } in
-      let counter = ref 0 and last_blank = ref false in
-      read_inputs ctx "cat" files (fun _ s ->
-          if plain then ctx.out s >|= fun () -> 0
-          else
-            let (next, blank), text = P.cat_text A.native policy !counter !last_blank s in
-            counter := next; last_blank := blank;
-            ctx.out text >|= fun () -> 0)
+      ST.run_cat ctx opts files
 
 (* ---------- head / tail ---------- *)
 
 let head_tail ~tail ctx args =
   let name = if tail then "tail" else "head" in
   (* tail +N and -N obsolete forms *)
-  let args =
-    let rec fix prev = function
-      | a :: r when tail && String.length a > 1 && a.[0] = '+' && String.for_all (function '0' .. '9' -> true | _ -> false) (drop 1 a)
-                    && not (List.mem prev [ "-n"; "-c"; "--lines"; "--bytes" ]) -> ("-n" ^ a) :: fix a r
-      | a :: r -> a :: fix a r
-      | [] -> []
-    in
-    fix "" args
-  in
+  let args = ST.head_arguments tail args in
   match getopt ~numeric:"n" [ ([ "n"; "lines" ], Req); ([ "c"; "bytes" ], Req); ([ "q"; "quiet"; "silent" ], No); ([ "v"; "verbose" ], No);
                               ([ "f"; "follow" ], Opt); ([ "F" ], No); ([ "s"; "sleep-interval" ], Req); ([ "pid" ], Req); ([ "retry" ], No); ([ "z"; "zero-terminated" ], No) ] args with
   | Error e -> usage ctx name e 1
-  | Ok (opts, files) -> (
-      let bytes = has opts "c" && (match List.rev opts with (k, _) :: _ -> true | [] -> true) in
-      let spec = if has opts "c" then Option.get (value opts "c") else Option.value (value opts "n") ~default:"10" in
-      let mode = if has opts "c" then `Bytes else `Lines in
-      ignore bytes;
-      let sep = if has opts "z" then '\000' else '\n' in
-      let (from_start, neg), n = P.parse_count A.native spec in
-      if n < 0 then usage ctx name ("invalid number of " ^ (if mode = `Bytes then "bytes" else "lines") ^ ": '" ^ spec ^ "'") 1
-      else
-        let files' = if files = [] then [ "-" ] else files in
-        let headers = has opts "v" || (List.length files' > 1 && not (has opts "q")) in
-        let first = ref true in
-        read_inputs ctx name files (fun f s ->
-            let hdr = if headers then (if !first then "" else "\n") ^ "==> " ^ (if f = "-" then "standard input" else f) ^ " <==\n" else "" in
-            first := false;
-            let body = P.head_tail_text A.native tail (mode = `Bytes) from_start neg n sep s in
-            ctx.out (hdr ^ body) >|= fun () -> 0))
+  | Ok (opts, files) -> ST.run_head ctx tail opts files
 
 (* ---------- wc ---------- *)
 
@@ -87,25 +51,7 @@ let wc ctx args =
   match getopt [ ([ "l"; "lines" ], No); ([ "w"; "words" ], No); ([ "c"; "bytes" ], No); ([ "m"; "chars" ], No); ([ "L"; "max-line-length" ], No); ([ "files0-from" ], Req); ([ "total" ], Req) ] args with
   | Error e -> usage ctx "wc" e 1
   | Ok (opts, files) ->
-      let sel = List.filter (fun k -> has opts k) [ "l"; "w"; "m"; "c"; "L" ] in
-      let sel = if sel = [] then [ "l"; "w"; "c" ] else sel in
-      let count = P.wc_count A.native sel in
-      let files' = if files = [] then [ "-" ] else files in
-      Lwt_list.map_s (fun f -> read_path ctx f >|= fun r -> (f, r)) files' >>= fun results ->
-      let ok = List.filter_map (fun (f, r) -> match r with Ok s -> Some (f, count s) | Error _ -> None) results in
-      let total = match ok with [] -> List.map (fun _ -> 0) sel | (_, c) :: _ -> List.fold_left (fun acc (_, c) -> List.map2 ( + ) acc c) (List.map (fun _ -> 0) c) ok in
-      let rows = List.map (fun (f, c) -> (c, if f = "-" && files = [] then "" else f)) ok @ (if List.length files' > 1 then [ (total, "total") ] else []) in
-      (* GNU sizes the columns from the files' total byte count (at least 7
-         wide with standard input), except a lone count of a lone file *)
-      let stdin_only = List.exists (fun f -> f = "-") files' in
-      let total_bytes = List.fold_left (fun a (_, r) -> match r with Ok s -> a + String.length s | Error _ -> a) 0 results in
-      let width =
-        if List.length sel = 1 && List.length files' = 1 then 0
-        else let w = String.length (string_of_int total_bytes) in if stdin_only then max w 7 else w
-      in
-      Lwt_list.iter_s (fun (f, r) -> match r with Error e -> ctx.err (Printf.sprintf "wc: %s: %s\n" f e) | Ok _ -> Lwt.return_unit) results >>= fun () ->
-      ctx.out (String.concat "" (List.map (fun (c, f) -> String.concat " " (List.map (fun v -> Printf.sprintf "%*d" width v) c) ^ (if f = "" then "" else " " ^ f) ^ "\n") rows))
-      >|= fun () -> if List.length ok = List.length files' then 0 else 1
+      ST.run_wc ctx opts files
 
 (* ---------- sort ---------- *)
 
