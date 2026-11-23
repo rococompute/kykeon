@@ -1,0 +1,81 @@
+(** Stack-to-agent network policy. IP/Cstruct conversion, raw stack/flow
+    operations, error printing and Lwt.map are native primitives. Source
+    owns request order, reply selection and callback/local-address policy. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive connection_mapping F E R :=
+ |Connection_done(result:R+string)
+ |Connection_wrap(flow:F)(next:R->connection_mapping F E R)
+ |Connection_format(error:E)(next:string->connection_mapping F E R).
+Arguments Connection_done {F E R} _. Arguments Connection_wrap {F E R} _ _. Arguments Connection_format {F E R} _ _.
+Definition connection_result {F E R:Type}(reply:F+E):connection_mapping F E R:=match reply with
+ |inl flow=>Connection_wrap flow(fun wrapped=>Connection_done(inl wrapped))
+ |inr error=>Connection_format error(fun text=>Connection_done(inr text))end.
+Inductive connect_action A T F E R:=
+ |Connect_address(text:string)(next:A->connect_action A T F E R)
+ |Connect_stack(next:T->connect_action A T F E R)
+ |Connect_request(stack:T)(address:A)(port:PrimInt63.int)(next:F+E->connection_mapping F E R).
+Arguments Connect_address {A T F E R} _ _. Arguments Connect_stack {A T F E R} _.
+Arguments Connect_request {A T F E R} _ _ _ _.
+Definition connect_start {A T F E R:Type} ip port:connect_action A T F E R:=
+ Connect_address ip(fun address=>Connect_stack(fun stack=>Connect_request stack address port connection_result)).
+Inductive read_reply C E:=Read_data(buffer:C)|Read_eof|Read_error(error:E).
+Arguments Read_data {C E} _. Arguments Read_eof {C E}. Arguments Read_error {C E} _.
+Inductive read_output:=Output_data(text:string)|Output_eof|Output_error(text:string).
+Inductive read_mapping C E:=
+ |Read_done(output:read_output)
+ |Read_copy(buffer:C)(next:string->read_mapping C E)
+ |Read_format(error:E)(next:string->read_mapping C E).
+Arguments Read_done {C E} _. Arguments Read_copy {C E} _ _. Arguments Read_format {C E} _ _.
+Definition read_result {C E:Type}(reply:read_reply C E):read_mapping C E:=match reply with
+ |Read_data buffer=>Read_copy buffer(fun text=>Read_done(Output_data text))
+ |Read_eof=>Read_done Output_eof
+ |Read_error error=>Read_format error(fun text=>Read_done(Output_error text))end.
+Inductive write_mapping E:=Write_done(error:option string)|Write_format(error:E)(next:string->write_mapping E).
+Arguments Write_done {E} _. Arguments Write_format {E} _ _.
+Definition write_result {E:Type}(reply:bool+E):write_mapping E:=match reply with
+ |inl _=>Write_done None|inr error=>Write_format error(fun text=>Write_done(Some text))end.
+Inductive write_action F C E:=
+ |Write_buffer(text:string)(next:C->write_action F C E)
+ |Write_request(flow:F)(buffer:C)(next:bool+E->write_mapping E).
+Arguments Write_buffer {F C E} _ _. Arguments Write_request {F C E} _ _ _.
+Definition write_start {F C E:Type}(flow:F)text:write_action F C E:=Write_buffer text(fun buffer=>Write_request flow buffer write_result).
+Inductive close_action F:=Close_request(flow:F).
+Arguments Close_request {F} _.
+Definition close_start {F:Type}(flow:F):close_action F:=Close_request flow.
+Definition close_value {F:Type}(action:close_action F):F:=match action with Close_request flow=>flow end.
+Inductive udp_action A U C:=
+ |Udp_buffer(text:string)(next:C->udp_action A U C)
+ |Udp_stack(next:U->udp_action A U C)
+ |Udp_address(text:string)(next:A->udp_action A U C)
+ |Udp_write(stack:U)(source:PrimInt63.int)(address:A)(port:PrimInt63.int)(buffer:C).
+Arguments Udp_buffer {A U C} _ _. Arguments Udp_stack {A U C} _. Arguments Udp_address {A U C} _ _.
+Arguments Udp_write {A U C} _ _ _ _ _.
+Definition udp_start {A U C:Type} source ip port text:udp_action A U C:=
+ Udp_buffer text(fun buffer=>Udp_stack(fun stack=>Udp_address ip(fun address=>Udp_write stack source address port buffer))).
+Definition ignore_udp_reply {R:Type}(_ : R):unit:=tt.
+Inductive receive_action A C B:=
+ |Receive_copy(buffer:C)(next:string->receive_action A C B)
+ |Receive_address(address:A)(next:string->receive_action A C B)
+ |Receive_callback(callback:B)(address:string)(port:PrimInt63.int)(text:string).
+Arguments Receive_copy {A C B} _ _. Arguments Receive_address {A C B} _ _. Arguments Receive_callback {A C B} _ _ _ _.
+Definition receive_start {A C B:Type}(address:A)port(buffer:C)(callback:B):receive_action A C B:=
+ Receive_copy buffer(fun text=>Receive_address address(fun address=>Receive_callback callback address port text)).
+Inductive listen_action U B:=Listen_stack(next:U->listen_action U B)|Listen_request(stack:U)(port:PrimInt63.int)(callback:B).
+Arguments Listen_stack {U B} _. Arguments Listen_request {U B} _ _ _.
+Definition listen_start {U B:Type}port(callback:B):listen_action U B:=Listen_stack(fun stack=>Listen_request stack port callback).
+Inductive local_action I P A:=
+ |Local_stack(next:I->local_action I P A)
+ |Local_prefixes(stack:I)(next:list P->local_action I P A)
+ |Local_address(prefix:P)(next:A->local_action I P A)
+ |Local_format(address:A)(next:string->local_action I P A)
+ |Local_done(text:string).
+Arguments Local_stack {I P A} _. Arguments Local_prefixes {I P A} _ _. Arguments Local_address {I P A} _ _.
+Arguments Local_format {I P A} _ _. Arguments Local_done {I P A} _.
+Definition local_choose {I P A:Type}(prefixes:list P):local_action I P A:=match prefixes with
+ |[]=>Local_done "0.0.0.0"|prefix::_=>Local_address prefix(fun address=>Local_format address Local_done)end.
+Definition local_start {I P A:Type}:local_action I P A:=Local_stack(fun stack=>Local_prefixes stack local_choose).
+Definition main:=(@connect_start,@connection_result,@read_result,@write_start,@write_result,@close_start,@close_value,
+ @udp_start,@ignore_udp_reply,@receive_start,@listen_start,@local_start,@local_choose).

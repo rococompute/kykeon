@@ -1,0 +1,52 @@
+Theorem connect_parses_before_stack : forall A T F E R ip port,
+ @connect_start A T F E R ip port = Connect_address ip
+ (fun address => Connect_stack (fun stack => Connect_request stack address port connection_result)).
+Proof. reflexivity. Qed.
+Theorem connection_success_wraps_flow : forall F E R (flow:F),
+ @connection_result F E R (inl flow) = Connection_wrap flow (fun wrapped => Connection_done (inl wrapped)).
+Proof. reflexivity. Qed.
+Theorem connection_failure_formats_error : forall F E R (error:E),
+ @connection_result F E R (inr error) = Connection_format error (fun text => Connection_done (inr text)).
+Proof. reflexivity. Qed.
+Theorem read_data_copies_before_return : forall C E (buffer:C),
+ @read_result C E (Read_data buffer) = Read_copy buffer (fun text => Read_done (Output_data text)).
+Proof. reflexivity. Qed.
+Theorem read_eof_returns_without_conversion : forall C E,
+ @read_result C E Read_eof = Read_done Output_eof.
+Proof. reflexivity. Qed.
+Theorem read_failure_formats_error : forall C E (error:E),
+ @read_result C E (Read_error error) = Read_format error (fun text => Read_done (Output_error text)).
+Proof. reflexivity. Qed.
+Theorem write_copies_before_request : forall F C E (flow:F) text,
+ @write_start F C E flow text = Write_buffer text (fun buffer => Write_request flow buffer write_result).
+Proof. reflexivity. Qed.
+Theorem write_success_skips_error_format : forall E flag,
+ @write_result E (inl flag) = Write_done None.
+Proof. reflexivity. Qed.
+Theorem write_failure_formats_error : forall E (error:E),
+ @write_result E (inr error) = Write_format error (fun text => Write_done (Some text)).
+Proof. reflexivity. Qed.
+Theorem close_preserves_flow_handle : forall F (flow:F), close_value (close_start flow) = flow.
+Proof. reflexivity. Qed.
+Theorem udp_copies_then_reads_stack_then_parses : forall A U C source ip port text,
+ @udp_start A U C source ip port text = Udp_buffer text
+ (fun buffer => Udp_stack (fun stack => Udp_address ip (fun address => Udp_write stack source address port buffer))).
+Proof. reflexivity. Qed.
+Theorem udp_reply_is_ignored : forall R (reply:R), ignore_udp_reply reply = tt.
+Proof. reflexivity. Qed.
+Theorem receive_copies_before_address_conversion : forall A C B (address:A) port (buffer:C) (callback:B),
+ receive_start address port buffer callback = Receive_copy buffer
+ (fun text => Receive_address address (fun address => Receive_callback callback address port text)).
+Proof. reflexivity. Qed.
+Theorem listen_reads_stack_before_registration : forall U B port (callback:B),
+ @listen_start U B port callback = Listen_stack (fun stack => Listen_request stack port callback).
+Proof. reflexivity. Qed.
+Theorem local_reads_stack_before_prefixes : forall I P A,
+ @local_start I P A = Local_stack (fun stack => Local_prefixes stack local_choose).
+Proof. reflexivity. Qed.
+Theorem empty_prefixes_use_zero_address : forall I P A,
+ @local_choose I P A [] = Local_done "0.0.0.0".
+Proof. reflexivity. Qed.
+Theorem first_prefix_ignores_tail : forall I P A (prefix:P) tail,
+ @local_choose I P A (prefix::tail) = Local_address prefix (fun address => Local_format address Local_done).
+Proof. reflexivity. Qed.

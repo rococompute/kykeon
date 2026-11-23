@@ -1,0 +1,89 @@
+open Lwt.Infix
+module O=Ocaml_boot_network_reference
+module A=Boot_network_adapter
+let checked=ref 0
+let observe f=try Ok(f())with e->Error(Printexc.to_string e)
+let phase ?(cancel=false) f render=match try `Promise(f())with e->`Thrown(Printexc.to_string e)with
+ |`Thrown e->"throw",Error e
+ |`Promise promise->let state=match Lwt.state promise with Lwt.Return _->"return"|Lwt.Fail e->"fail:"^Printexc.to_string e|Lwt.Sleep->"sleep"in
+  (if cancel then Lwt.cancel promise);
+  state,observe(fun()->render(Lwt_main.run promise))
+let run ?fault ?(kind=0) ?(mode=0) ?(reply=0) ?(ip="127.0.0.1") ?(port=443) ?(prefixes=["10.0.0.1/8";"::1/64"])
+ ?(data="payload\000\255") ?(immediate=false) ?(reentrant=false) ?(callback_fail=false) ?connect_mode ?flow_mode ?udp_mode original=
+ O.reset ?after:fault ~kind();let reads=ref 0 and close_promise=ref None and callbacks=ref[]and received=ref[]in
+ let pending=ref[]in
+ let selected name=Option.value (if String.starts_with ~prefix:"connect"name then connect_mode else if String.starts_with ~prefix:"send"name then udp_mode else flow_mode)~default:mode in
+ let buffers=ref[] in let buffer_id buffer=match List.find_opt(fun(_,old)->old==buffer)!buffers with
+  |Some(id,_)->id|None->let id=List.length !buffers in buffers:=(id,buffer)::!buffers;id in
+ let perform name compute=
+  O.emit(name^".start");let finish()=O.emit(name^".finish");compute()in
+  let promise=match selected name with 0->Lwt.return(finish())|1->Lwt.pause()>|=finish|2->Lwt.fail(Failure(name^" failed"))
+  |3->failwith(name^" threw")|5->let promise,_=Lwt.task()in promise
+  |_->Lwt.pause() >>=fun()->O.emit(name^".finish");Lwt.fail(Failure(name^" rejected"))in
+  pending:=(name,(fun()->match Lwt.state promise with Lwt.Return _->"return"|Lwt.Fail e->Printexc.to_string e|Lwt.Sleep->"sleep"))::!pending;promise in
+ let packet=Cstruct.of_string "packet"and address=Ipaddr.of_string_exn "::1"in
+ let invoke callback=callback address (-1)packet in
+ let ops:O.operations={
+  A.address=(fun text->O.emit("address:"^text);incr O.generation;Ipaddr.of_string_exn text);
+  address_text=(fun address->O.emit("address-text:"^Ipaddr.to_string address);incr O.generation;Ipaddr.to_string address);
+  to_buffer=(fun text->O.emit("buffer:"^text);incr O.generation;let buffer=Cstruct.of_string text in ignore(buffer_id buffer);buffer);
+  to_text=(fun buffer->O.emit("text:"^string_of_int(buffer_id buffer));incr O.generation;Cstruct.to_string buffer);
+  tcp=(fun()->O.emit"tcp";100+ !(O.generation));
+  connect=(fun stack(address,port)->perform(Printf.sprintf"connect:%d:%s:%d"stack(Ipaddr.to_string address)port)(fun()->if reply=1 then Error"connect error"else Ok 77));
+  read=(fun flow->perform("read:"^string_of_int flow)(fun()->let n= !reads in incr reads;
+   match n mod 3 with 0->Ok(`Data packet)|1->Ok`Eof|_->Error"read error"));
+  write=(fun flow buffer->perform(Printf.sprintf"write:%d:%d:%s"flow(buffer_id buffer)(Cstruct.to_string buffer))(fun()->if reply=2 then Error"write error"else Ok()));
+  close=(fun flow->let promise=perform("close:"^string_of_int flow)(fun()->())in close_promise:=Some promise;promise);
+  error=Fmt.to_to_string O.S.TCP.pp_error;write_error=Fmt.to_to_string O.S.TCP.pp_write_error;
+  udp=(fun()->O.emit"udp";200+ !(O.generation));
+  send=(fun stack source address port buffer->perform(Printf.sprintf"send:%d:%d:%s:%d:%d:%s"stack source(Ipaddr.to_string address)port(buffer_id buffer)(Cstruct.to_string buffer))
+   (fun()->if reply=3 then Error"udp ignored"else Ok()));
+  listen=(fun stack port callback->O.emit(Printf.sprintf"listen:%d:%d"stack port);callbacks:=callback::!callbacks;if immediate then ignore(Lwt_main.run(invoke callback)));
+  ip=(fun()->O.emit"ip";300+ !(O.generation));
+  prefixes=(fun stack->O.emit("prefixes:"^string_of_int stack);List.map Ipaddr.Prefix.of_string_exn prefixes);
+  prefix_address=(fun prefix->O.emit("prefix-address:"^Ipaddr.Prefix.to_string prefix);incr O.generation;Ipaddr.Prefix.address prefix);
+ }in
+ O.effects:=Some ops;let net=if original then O.make()else A.make ops in
+ let flow=ref None in
+ let connection=Lwt.with_value O.context(Some 42)(fun()->phase ~cancel:(selected "connect"=5)(fun()->net.Net.connect ip port)(function Ok value->flow:=Some value;Ok()|Error e->Error e))in
+ let flow_results=match !flow with None->None|Some flow->
+  Some(Lwt.with_value O.context(Some 99)(fun()->
+   let reads=List.init 3(fun _->phase ~cancel:(selected "read"=5)flow.Net.read Fun.id)in
+   let written=phase ~cancel:(selected "write"=5)(fun()->flow.write data)Fun.id in
+   let close_alias=ref false in
+   let closed=phase ~cancel:(selected "close"=5)(fun()->let promise=flow.close()in close_alias:=(match !close_promise with Some raw->promise==raw|None->false);promise)Fun.id in
+   reads,written,closed,!close_alias))in
+ let udp=Lwt.with_value O.context(Some 19)(fun()->phase ~cancel:(selected "send"=5)(fun()->net.udp_send ~src_port:(-7)ip port data)Fun.id)in
+ let callback address source text=O.emit(Printf.sprintf"callback:%s:%d:%s"address source text);received:=(address,source,text)::!received;
+  if reentrant then ignore(net.local_ip());if callback_fail then failwith"user callback"in
+ let listened=Lwt.with_value O.context(Some 23)(fun()->observe(fun()->net.udp_listen port callback))in
+ let replay=List.map(fun callback->Lwt.with_value O.context(Some 71)(fun()->phase(fun()->invoke callback)Fun.id))!callbacks in
+ let local=Lwt.with_value O.context(Some 13)(fun()->observe net.local_ip)in
+ connection,flow_results,udp,listened,replay,local,List.rev !(O.events),!(O.generation),!received,List.rev_map(fun(name,view)->name,view())!pending
+let check ?fault ?kind ?mode ?reply ?ip ?port ?prefixes ?data ?immediate ?reentrant ?callback_fail ?connect_mode ?flow_mode ?udp_mode ()=
+ let old=run ?fault ?kind ?mode ?reply ?ip ?port ?prefixes ?data ?immediate ?reentrant ?callback_fail ?connect_mode ?flow_mode ?udp_mode true in
+ let fresh=run ?fault ?kind ?mode ?reply ?ip ?port ?prefixes ?data ?immediate ?reentrant ?callback_fail ?connect_mode ?flow_mode ?udp_mode false in
+ incr checked;if old<>fresh then begin
+  Printf.eprintf"Boot network mismatch #%d fault=%s mode=%d\n" !checked(match fault with None->"none"|Some n->string_of_int n)(Option.value mode~default:0);
+  let _,_,_,_,_,_,oe,_,_,_=old and _,_,_,_,_,_,ne,_,_,_=fresh in
+  let rec first i left right=match left,right with a::aa,b::bb when a=b->first(i+1)aa bb|a::_,b::_->Printf.eprintf"event %d old=%s new=%s\n"i a b|_->Printf.eprintf"event lengths old=%d new=%d\n"(List.length oe)(List.length ne)in first 0 oe ne;
+  failwith"network differs"end
+let ()=
+ List.iter(fun mode->List.iter(fun reply->List.iter(fun ip->List.iter(fun prefixes->
+  check ~mode ~reply ~ip ~prefixes();check ~mode ~reply ~ip ~prefixes ~immediate:true ~reentrant:true()
+ )[[];["1.2.3.4/32"];["10.0.0.0/8";"::/0"]])["127.0.0.1";"::1";"bad"]) [0;1;2;3])[0;1;2;3;4];
+ List.iter(fun mode->List.iter(fun reply->let _,_,_,_,_,_,events,_,_,_=run ~mode ~reply ~immediate:true ~reentrant:true true in
+  for kind=0 to 2 do for fault=0 to List.length events do check ~fault ~kind ~mode ~reply ~immediate:true ~reentrant:true()done done
+ )[0;1;2;3])[0;1];
+ List.iter(fun flow_mode->check ~connect_mode:0 ~flow_mode ~udp_mode:flow_mode ~callback_fail:true ~immediate:true ~reentrant:true())[0;1;2;3;4;5];
+ check ~connect_mode:5 ~flow_mode:0 ~udp_mode:0();
+ List.iter(fun port->List.iter(fun ip->check ~port ~ip ~mode:1~reply:3~reentrant:true())
+  ["";"bad";"0.0.0.0";"255.255.255.255";"::1";"::ffff:127.0.0.1"])[min_int;-1;0;1;65535;65536;max_int];
+ let random=Random.State.make[|1729;0x4e4554|]in
+ for _=1 to 5000 do
+  let data=String.init(Random.State.int random 100)(fun _->Char.chr(Random.State.int random 256))in
+  check ~data ~port:(Random.State.bits random)~mode:(Random.State.int random 6)~reply:(Random.State.int random 4)
+   ~immediate:(Random.State.bool random)~reentrant:(Random.State.bool random)~callback_fail:(Random.State.bool random)()
+ done;
+ check ~data:(String.make(1024*1024)'x')~mode:1~prefixes:(List.init 20000(fun _->"10.0.0.0/8"))();
+ Printf.printf"PASS: %d boot stack/flow/UDP/local-IP primitive, callback, state, fault/cancellation and promise-phase cases matched\n" !checked

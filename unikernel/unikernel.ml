@@ -89,43 +89,17 @@ let allow =
     Arg.(value & opt_all string [] & info [ "allow" ] ~doc:"Egress allow-list entry IP[:PORT] (default: allow all). The host's solo5-vmnet --allow should match.")
 
 module Net_of (S : Tcpip.Stack.V4V6) = struct
-  let make s : Lx.Net.t =
-    let ip_of str = Ipaddr.of_string_exn str in
-    {
-      connect =
-        (fun ip port ->
-          S.TCP.create_connection (S.tcp s) (ip_of ip, port) >|= function
-          | Error e -> Error (Fmt.to_to_string S.TCP.pp_error e)
-          | Ok flow ->
-              Ok
-                {
-                  Lx.Net.read =
-                    (fun () ->
-                      S.TCP.read flow >|= function
-                      | Ok (`Data cs) -> `Data (Cstruct.to_string cs)
-                      | Ok `Eof -> `Eof
-                      | Error e -> `Error (Fmt.to_to_string S.TCP.pp_error e));
-                  write =
-                    (fun d ->
-                      S.TCP.write flow (Cstruct.of_string d) >|= function
-                      | Ok () -> Ok ()
-                      | Error e -> Error (Fmt.to_to_string S.TCP.pp_write_error e));
-                  close = (fun () -> S.TCP.close flow);
-                });
-      udp_send =
-        (fun ~src_port ip port d ->
-          S.UDP.write ~src_port ~dst:(ip_of ip) ~dst_port:port (S.udp s) (Cstruct.of_string d) >|= fun _ -> ());
-      udp_listen =
-        (fun port cb ->
-          S.UDP.listen (S.udp s) ~port (fun ~src ~dst:_ ~src_port buf ->
-              cb (Ipaddr.to_string src) src_port (Cstruct.to_string buf);
-              Lwt.return_unit));
-      local_ip =
-        (fun () ->
-          match S.IP.configured_ips (S.ip s) with
-          | p :: _ -> Ipaddr.Prefix.address p |> Ipaddr.to_string
-          | [] -> "0.0.0.0");
-    }
+  let make s : Lx.Net.t = Lx.Boot_network_adapter.make {
+    address=Ipaddr.of_string_exn;address_text=Ipaddr.to_string;
+    to_buffer=Cstruct.of_string;to_text=Cstruct.to_string;
+    tcp=(fun () -> S.tcp s);connect=S.TCP.create_connection;
+    read=S.TCP.read;write=S.TCP.write;close=S.TCP.close;
+    error=Fmt.to_to_string S.TCP.pp_error;write_error=Fmt.to_to_string S.TCP.pp_write_error;
+    udp=(fun () -> S.udp s);
+    send=(fun stack source address port buffer -> S.UDP.write ~src_port:source ~dst:address ~dst_port:port stack buffer);
+    listen=(fun stack port callback -> S.UDP.listen stack ~port (fun ~src ~dst:_ ~src_port buffer -> callback src src_port buffer));
+    ip=(fun () -> S.ip s);prefixes=S.IP.configured_ips;prefix_address=Ipaddr.Prefix.address;
+  }
 end
 
 let egress_policy entries = Lx.Boot_policy_adapter.egress_policy {
