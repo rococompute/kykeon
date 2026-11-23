@@ -55,10 +55,9 @@ let lay_down_system () = Lx.Boot_layout_adapter.run {
 let key_name = Lx.Boot_policy.key_name
 let unescape = Lx.Boot_policy_adapter.unescape
 
-let show_screen tty label =
-  let text = Lx.Tty.screen_text tty in
-  Lx.Guest.console_write (Printf.sprintf "\r\n----- screen (%s) -----\r\n%s----- end of screen -----\r\n" label
-    (String.concat "\r\n" (String.split_on_char '\n' text)))
+let show_screen tty label = Lx.Boot_screen_adapter.show {
+  screen=(fun () -> Lx.Tty.screen_text tty);write=Lx.Guest.console_write;
+} label
 
 (* The terminal driver: types into the agent's tty on a script. *)
 let drive tty script = Lx.Boot_policy_adapter.drive {

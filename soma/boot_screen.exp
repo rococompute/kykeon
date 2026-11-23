@@ -1,0 +1,20 @@
+Theorem newline_appends_cr_then_lf : forall B native (buf:B),
+ append native buf lf = add native(add native buf cr)lf.
+Proof. reflexivity. Qed.
+Theorem other_bytes_are_preserved : forall B native (buf:B)byte,
+ Ascii.eqb byte lf = false -> append native buf byte = add native buf byte.
+Proof. intros. unfold append. now rewrite H. Qed.
+Theorem scan_advances_one_byte : forall B native (s:state B),
+ Nat.ltb(position s)(limit s)=true ->
+ step native s = More(State(input s)(label s)(S(position s))(limit s)
+ (append native(buffer s)(get native(input s)(position s)))).
+Proof. intros. unfold step. now rewrite H. Qed.
+Theorem completed_screen_does_not_read_input : forall B native (s:state B),
+ Nat.ltb(position s)(limit s)=false -> step native s = Done(frame(label s)(contents native(buffer s))).
+Proof. intros. unfold step. now rewrite H. Qed.
+Theorem initial_screen_begins_at_zero : forall B native name text,
+ position(@start B native name text)=0.
+Proof. reflexivity. Qed.
+Theorem frame_keeps_label_verbatim : forall name text,
+ frame name text = crlf++"----- screen ("++name++") -----"++crlf++text++"----- end of screen -----"++crlf.
+Proof. reflexivity. Qed.

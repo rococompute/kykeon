@@ -1,0 +1,26 @@
+(** Screen presentation byte policy. The native adapter supplies one-byte
+    access and buffer primitives, plus the terminal read and console write. *)
+From Stdlib Require Import Arith.PeanoNat Strings.String Strings.Ascii.
+Local Open Scope string_scope.
+Record strings B:=Strings{length:string->nat;get:string->nat->ascii;
+ create:nat->B;add:B->ascii->B;contents:B->string}.
+Arguments length {B} _ _. Arguments get {B} _ _ _.
+Arguments create {B} _ _. Arguments add {B} _ _ _. Arguments contents {B} _ _.
+Definition cr:=ascii_of_nat 13. Definition lf:=ascii_of_nat 10.
+Definition crlf:=String cr(String lf "").
+Definition frame label text:=crlf++"----- screen ("++label++") -----"++crlf++text++"----- end of screen -----"++crlf.
+Record state B:=State{input:string;label:string;position:nat;limit:nat;buffer:B}.
+Arguments State {B} _ _ _ _ _. Arguments input {B} _. Arguments label {B} _.
+Arguments position {B} _. Arguments limit {B} _. Arguments buffer {B} _.
+Inductive action B:=More(next:state B)|Done(text:string).
+Arguments More {B} _. Arguments Done {B} _.
+Definition start {B:Type}(native:strings B)name text:=
+ let size:=length native text in State text name 0 size(create native size).
+Definition append {B:Type}(native:strings B)(buf:B)c:=if Ascii.eqb c lf
+ then let first:=add native buf cr in add native first lf else add native buf c.
+Definition step {B:Type}(native:strings B)(s:state B):action B:=
+ if Nat.ltb (position s) (limit s) then
+ let byte:=get native(input s)(position s)in
+ More(State(input s)(label s)(S(position s))(limit s)(append native(buffer s)byte))
+ else Done(frame(label s)(contents native(buffer s))).
+Definition main:=(@start,@step,@append,frame,crlf).
