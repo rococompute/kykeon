@@ -1,0 +1,42 @@
+(** Materialize checked lexer output through opaque canonical Lexer/Syntax
+    handles. Native Array.init/List.iter/List.map retain their standard order
+    and tail-safe behavior; no nominal imported representation is copied. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Definition budget_error:="shell lexer budget exhausted"%string.
+Inductive outcome(R:Type):=Exhausted|Ready(result:R).
+Arguments Exhausted{R}. Arguments Ready{R}_.
+Definition after_lex{R}(result:option R):outcome R:=match result with None=>Exhausted|Some result=>Ready result end.
+Inductive token_view:=Word(text:string)|Operator(text:string)|Redirect(text:string)|Heredoc(index:PrimInt63.int).
+Record primitives(R T H A O:Type):=Primitives{
+ count:R->PrimInt63.int;
+ initialize:PrimInt63.int->(PrimInt63.int->H)->A;
+ reference:string->H;
+ bodies:R->list(PrimInt63.int*string);
+ iterate:((PrimInt63.int*string)->H)->list(PrimInt63.int*string)->A->A;
+ get:A->PrimInt63.int->H;
+ assign:H->string->H;
+ tokens:R->list T;
+ mapping:(T->O)->list T->list O;
+ view:T->token_view;
+ word:string->O;operator:string->O;redirect:string->O;heredoc:H->O
+}.
+Arguments count{R T H A O}_ _. Arguments initialize{R T H A O}_ _ _.
+Arguments reference{R T H A O}_ _. Arguments bodies{R T H A O}_ _.
+Arguments iterate{R T H A O}_ _ _ _. Arguments get{R T H A O}_ _ _.
+Arguments assign{R T H A O}_ _ _. Arguments tokens{R T H A O}_ _.
+Arguments mapping{R T H A O}_ _ _. Arguments view{R T H A O}_ _.
+Arguments word{R T H A O}_ _. Arguments operator{R T H A O}_ _.
+Arguments redirect{R T H A O}_ _. Arguments heredoc{R T H A O}_ _.
+Definition body_write{R T H A O}(native:primitives R T H A O)slots entry:=
+ let '(index,body):=entry in let target:=get native slots index in assign native target body.
+Definition convert{R T H A O}(native:primitives R T H A O)slots token:=
+ match view native token with Word text=>word native text|Operator text=>operator native text
+ |Redirect text=>redirect native text|Heredoc index=>let target:=get native slots index in heredoc native target end.
+Definition materialize{R T H A O}(native:primitives R T H A O)result:=
+ let size:=count native result in
+ let slots:=initialize native size(fun _=>reference native ""%string)in
+ let entries:=bodies native result in
+ let slots:=iterate native(body_write native slots)entries slots in
+ let values:=tokens native result in mapping native(convert native slots)values.
+Definition main:=(@after_lex,@materialize,@body_write,@convert,budget_error).

@@ -1,0 +1,26 @@
+Theorem absent_lexer_result_exhausts:forall R,@after_lex R None=Exhausted.
+Proof. reflexivity. Qed.
+Theorem present_lexer_result_keeps_handle:forall R(result:R),after_lex(Some result)=Ready result.
+Proof. reflexivity. Qed.
+Theorem lexer_budget_message_is_canonical:budget_error="shell lexer budget exhausted"%string.
+Proof. reflexivity. Qed.
+Theorem materialization_preserves_phase_order:forall R T H A O(native:primitives R T H A O)result,
+ materialize native result=let size:=count native result in let slots:=initialize native size(fun _=>reference native ""%string)in
+ let entries:=bodies native result in let slots:=iterate native(body_write native slots)entries slots in
+ let values:=tokens native result in mapping native(convert native slots)values.
+Proof. reflexivity. Qed.
+Theorem body_lookup_precedes_reference_assignment:forall R T H A O(native:primitives R T H A O)slots index body,
+ body_write native slots(index,body)=let target:=get native slots index in assign native target body.
+Proof. reflexivity. Qed.
+Section Replies.
+Context{R T H A O:Type}.
+Variable native:primitives R T H A O.
+Theorem word_uses_canonical_handler:forall slots token text,view native token=Word text->convert native slots token=word native text.
+Proof. intros. unfold convert. now rewrite H0. Qed.
+Theorem operator_uses_canonical_handler:forall slots token text,view native token=Operator text->convert native slots token=operator native text.
+Proof. intros. unfold convert. now rewrite H0. Qed.
+Theorem redirect_uses_canonical_handler:forall slots token text,view native token=Redirect text->convert native slots token=redirect native text.
+Proof. intros. unfold convert. now rewrite H0. Qed.
+Theorem heredoc_uses_current_array_reference:forall slots token index,view native token=Heredoc index->convert native slots token=heredoc native(get native slots index).
+Proof. intros. unfold convert. now rewrite H0. Qed.
+End Replies.

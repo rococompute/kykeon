@@ -395,18 +395,7 @@ let grok_wrapper = "IFS= builtin read -r -d '' __grok_user_cmd <&5;"
 
 (* Lexing and parsing are explicit boundaries for the Soma migration.
    Heredoc slots remain shared with the executor. *)
-let lex src =
-  let module L = Shell_lexer in
-  match L.lex src with
-  | None -> invalid_arg "shell lexer budget exhausted"
-  | Some result ->
-      let slots = Array.init result.L.lexical_slots (fun _ -> ref "") in
-      List.iter (fun (index, body) -> slots.(index) := body) result.L.lexical_bodies;
-      List.map (function
-        | L.Lex_word text -> Syntax.W text
-        | L.Lex_op text -> Syntax.Op text
-        | L.Lex_redir text -> Syntax.Redir text
-        | L.Lex_heredoc index -> Syntax.Heredoc slots.(index)) result.L.lexical_tokens
+let lex src = Shell_lexical_adapter.lex src
 
 let parse_tokens toks =
   match Syntax.parse toks with
