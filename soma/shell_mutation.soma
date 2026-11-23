@@ -1,0 +1,84 @@
+(** Namespace mutation decisions. Native VFS operations remain opaque and the
+    adapter keeps each original fold/map and exception-scrutinee boundary. *)
+Import shell_words shell_output.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63.
+Definition one:=1%uint63.
+Definition has flags c:=existsb(Ascii.eqb c)flags.
+Inductive operation:=Make_directory|Remove|Touch.
+Record plan:=Plan{operation_of:operation;name_of:string;flags_of:list ascii;paths_of:list string}.
+Fixpoint strip_mkdir args:=match args with
+|[]=>[]|first::tail=>if String.eqb first "-m" then match tail with value::rest=>strip_mkdir rest|[]=>[first]end
+else if String.prefix "--mode=" first then strip_mkdir tail else first::strip_mkdir tail end.
+Fixpoint strip_touch args:=match args with
+|[]=>[]|first::tail=>match tail with
+|second::rest=>if String.eqb first "-d"||String.eqb first "-t"||String.eqb first "-r" then strip_touch rest else first::strip_touch tail
+|[]=>[first]end end.
+Definition prepare op name args:=let '(flags,paths):=shell_output.opt_flags(match op with Make_directory=>strip_mkdir args|Touch=>strip_touch args|Remove=>args end)in Plan op name flags paths.
+Inductive kind(H:Type):=Directory(table:H)|Other.
+Arguments Directory{H}table. Arguments Other{H}.
+Inductive action(N H M:Type):=
+|Done(status:PrimInt63.int)
+|Report(message:string)(status:PrimInt63.int)
+|Fold(configuration:plan)
+|Lookup(path:string)(next:option N->action N H M)
+|Parent(path:string)(next:option(N*string)->action N H M)
+|Mkdir_parents(path:string)(next:bool->action N H M)
+|Entries(node:N)(next:H->action N H M)
+|Member(table:H)(name:string)(next:bool->action N H M)
+|Find(table:H)(name:string)(next:N->action N H M)
+|Kind(node:N)(next:kind H->action N H M)
+|Length(table:H)(next:PrimInt63.int->action N H M)
+|Remove_entry(table:H)(name:string)(next:action N H M)
+|Create_table(size:PrimInt63.int)(next:H->action N H M)
+|Make_node(table:H)(mode:PrimInt63.int)(next:N->action N H M)
+|Now(next:M->action N H M)
+|Mtime(node:N)(time:M)(next:action N H M)
+|Add(directory:N)(name:string)(node:N)(next:action N H M)
+|Write(path data:string)(status:PrimInt63.int).
+Arguments Done{N H M}status. Arguments Report{N H M}message status. Arguments Fold{N H M}configuration.
+Arguments Lookup{N H M}path next. Arguments Parent{N H M}path next. Arguments Mkdir_parents{N H M}path next.
+Arguments Entries{N H M}node next. Arguments Member{N H M}table name next. Arguments Find{N H M}table name next.
+Arguments Kind{N H M}node next. Arguments Length{N H M}table next. Arguments Remove_entry{N H M}table name next.
+Arguments Create_table{N H M}size next. Arguments Make_node{N H M}table mode next. Arguments Now{N H M}next.
+Arguments Mtime{N H M}node time next. Arguments Add{N H M}directory name node next. Arguments Write{N H M}path data status.
+Definition missing := ": missing operand"++bytes[10].
+Definition mkdir_error path text:="mkdir: cannot create directory '"++path++"': "++text++bytes[10].
+Definition absent_error name path:=name++": cannot remove '"++path++"': No such file or directory"++bytes[10].
+Definition start{N H M}op name args:action N H M:=let config:=prepare op name args in
+ match paths_of config with []=>match op with
+ |Make_directory=>Report("mkdir"++missing)one
+ |Remove=>if has(flags_of config)"f"%char then Fold config else Report(name++missing)one
+ |Touch=>Fold config end|_=>Fold config end.
+Definition mkdir_step{N H M}flags path status:action N H M:=
+ if has flags "p"%char then Mkdir_parents path(fun success=>if success then Done status else Report(mkdir_error path "Not a directory")one)
+ else Lookup path(fun found=>match found with Some _=>Report(mkdir_error path "File exists")one
+ |None=>Parent path(fun parent=>match parent with None=>Report(mkdir_error path "No such file or directory")one
+ |Some(directory,name)=>Create_table 8%uint63(fun table=>Make_node table 493%uint63(fun node=>Now(fun now=>Mtime node now(Add directory name node(Done status)))))end)end).
+Definition remove_node{N H M}directory name status:action N H M:=Entries directory(fun table=>Remove_entry table name(Done status)).
+Definition remove_kind{N H M}name flags path directory child status view:action N H M:=
+ let remove:=remove_node directory child status in match view with
+ |Directory table=>if String.eqb name "rm" then
+   if has flags "r"%char||has flags "R"%char then remove
+   else if has flags "d"%char then Length table(fun length=>if PrimInt63.eqb length zero then remove else Report("rm: cannot remove '"++path++"': Is a directory"++bytes[10])one)
+   else Report("rm: cannot remove '"++path++"': Is a directory"++bytes[10])one
+  else if String.eqb name "rmdir" then Length table(fun length=>if PrimInt63.ltsb zero length then Report("rmdir: failed to remove '"++path++"': Directory not empty"++bytes[10])one else remove)
+  else remove
+ |Other=>if String.eqb name "rmdir" then Report("rmdir: failed to remove '"++path++"': Not a directory"++bytes[10])one else remove end.
+Definition rm_step{N H M}name flags path status:action N H M:=
+ let absent:=if has flags "f"%char then Done status else Report(absent_error name path)one in
+ Parent path(fun parent=>match parent with None=>absent|Some(directory,child)=>
+ Entries directory(fun table=>Member table child(fun present=>if present then
+ Entries directory(fun table=>Find table child(fun node=>Kind node(fun view=>remove_kind name flags path directory child status view)))else absent))end).
+Definition touch_step{N H M}flags path status:action N H M:=Lookup path(fun found=>match found with
+ |Some node=>Now(fun now=>Mtime node now(Done status))
+ |None=>if has flags "c"%char then Done status else Parent path(fun parent=>match parent with
+ |Some _=>Write path "" status|None=>Report("touch: cannot touch '"++path++"': No such file or directory"++bytes[10])one end)end).
+Definition item{N H M}config status path:action N H M:=match operation_of config with
+ |Make_directory=>mkdir_step(flags_of config)path status
+ |Remove=>rm_step(name_of config)(flags_of config)path status
+ |Touch=>touch_step(flags_of config)path status end.
+Definition main:=(@start,@item).

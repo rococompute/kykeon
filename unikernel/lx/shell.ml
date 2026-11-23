@@ -598,55 +598,21 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             out.o (hdr ^ text) >>= fun () -> if recursive then Lwt_list.iter_s show subdirs else Lwt.return_unit
           in
           Lwt_list.iter_s show dirs >|= fun () -> if missing = [] then 0 else 2
-      | Command.Builtin_mkdir ->
-          let fl, paths = opt_flags (let rec strip = function "-m" :: _ :: r -> strip r | a :: r when starts_with "--mode=" a -> strip r | a :: r -> a :: strip r | [] -> [] in strip args) in
-          if paths = [] then fail "mkdir: missing operand\n"
-          else
-          Lwt_list.fold_left_s
-            (fun rc p ->
-              if has fl 'p' then
-                match Vfs.mkdir_p (abs io p) with
-                | _ -> Lwt.return rc
-                | exception Vfs.Err _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': Not a directory\n") >|= fun () -> 1
-              else
-                match Vfs.lookup ~cwd:io.state.State.state_cwd p with
-                | Some _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': File exists\n") >|= fun () -> 1
-                | None -> (
-                    match Vfs.parent ~cwd:io.state.State.state_cwd p with
-                    | dir, nm -> let d = Vfs.mk (Dir (Hashtbl.create 8)) 0o755 in d.mtime <- !Vfs.now (); Vfs.add dir nm d; Lwt.return rc
-                    | exception Vfs.Err _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1))
-            0 paths
-      | Command.Builtin_rm ->
-          let fl, paths = opt_flags args in
-          if paths = [] && not (has fl 'f') then fail (name ^ ": missing operand\n")
-          else
-          Lwt_list.fold_left_s
-            (fun rc p ->
-              match Vfs.parent ~cwd:io.state.State.state_cwd p with
-              | dir, nm when Hashtbl.mem (Vfs.entries dir) nm ->
-                  let n = Hashtbl.find (Vfs.entries dir) nm in
-                  (match n.kind with
-                  | Dir h when name = "rm" && not (has fl 'r' || has fl 'R' || (has fl 'd' && Hashtbl.length h = 0)) -> out.e ("rm: cannot remove '" ^ p ^ "': Is a directory\n") >|= fun () -> 1
-                  | Dir h when name = "rmdir" && Hashtbl.length h > 0 -> out.e ("rmdir: failed to remove '" ^ p ^ "': Directory not empty\n") >|= fun () -> 1
-                  | Dir _ -> Hashtbl.remove (Vfs.entries dir) nm; Lwt.return rc
-                  | _ when name = "rmdir" -> out.e ("rmdir: failed to remove '" ^ p ^ "': Not a directory\n") >|= fun () -> 1
-                  | _ -> Hashtbl.remove (Vfs.entries dir) nm; Lwt.return rc)
-              | _ -> if has fl 'f' then Lwt.return rc else out.e (name ^ ": cannot remove '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1
-              | exception Vfs.Err _ -> if has fl 'f' then Lwt.return rc else out.e (name ^ ": cannot remove '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1)
-            0 paths
-      | Command.Builtin_touch ->
-          let rec strip = function ("-d" | "-t" | "-r") :: _ :: r -> strip r | a :: r -> a :: strip r | [] -> [] in
-          let fl, files = opt_flags (strip args) in
-          Lwt_list.fold_left_s
-            (fun rc p ->
-              match Vfs.lookup ~cwd:io.state.State.state_cwd p with
-              | Some n -> n.mtime <- !Vfs.now (); Lwt.return rc
-              | None ->
-                  if has fl 'c' then Lwt.return rc
-                  else match Vfs.parent ~cwd:io.state.State.state_cwd p with
-                    | _ -> write_path io p "" >|= fun () -> rc
-                    | exception Vfs.Err _ -> out.e ("touch: cannot touch '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1)
-            0 files
+      | (Command.Builtin_mkdir | Command.Builtin_rm | Command.Builtin_touch) as mutation ->
+          let effects = {
+            Shell_mutation_adapter.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
+            parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);
+            absolute=abs io;mkdir_p=Vfs.mkdir_p;
+            is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+            entries=Vfs.entries;member=Hashtbl.mem;find=Hashtbl.find;
+            kind=(fun (node:Vfs.node) -> match node.kind with Dir table -> Shell_mutation.Directory table | _ -> Shell_mutation.Other);
+            length=Hashtbl.length;remove=Hashtbl.remove;
+            create_table=Hashtbl.create;make_node=(fun table mode -> Vfs.mk (Dir table) mode);
+            now=(fun () -> !Vfs.now ());mtime=(fun (node:Vfs.node) time -> node.mtime <- time);
+            add=Vfs.add;write=(fun path data -> write_path io path data);report=(fun text -> out.e text);
+          } in
+          let operation = match mutation with Command.Builtin_mkdir -> Shell_mutation.Make_directory | Command.Builtin_rm -> Shell_mutation.Remove | _ -> Shell_mutation.Touch in
+          Shell_mutation_adapter.run effects operation name args
       | Command.Builtin_test -> (
           let args = if name = "[" then (match List.rev args with "]" :: r -> Ok (List.rev r) | _ -> Error "[: missing `]'") else Ok args in
           match args with

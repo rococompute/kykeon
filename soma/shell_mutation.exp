@@ -1,0 +1,69 @@
+(** Local action/grammar contracts; native VFS correctness and Lwt semantics
+    are explicit runtime obligations, checked separately against frozen code. *)
+Theorem mode_option_consumes_exactly_two : forall value tail,
+ strip_mkdir("-m"::value::tail)=strip_mkdir tail.
+Proof. reflexivity. Qed.
+Theorem dangling_mode_option_is_retained : strip_mkdir["-m"]=["-m"].
+Proof. reflexivity. Qed.
+Theorem long_mode_option_is_discarded : forall tail,
+ strip_mkdir("--mode=700"::tail)=strip_mkdir tail.
+Proof. reflexivity. Qed.
+Theorem touch_date_consumes_exactly_two : forall value tail,
+ strip_touch("-d"::value::tail)=strip_touch tail.
+Proof. reflexivity. Qed.
+Theorem touch_reference_consumes_exactly_two : forall value tail,
+ strip_touch("-r"::value::tail)=strip_touch tail.
+Proof. reflexivity. Qed.
+Theorem dangling_touch_date_is_retained : strip_touch["-d"]=["-d"].
+Proof. reflexivity. Qed.
+Theorem mkdir_missing_operand_reports_one : forall N H M,
+ @start N H M Make_directory "mkdir" []=Report("mkdir"++missing)one.
+Proof. reflexivity. Qed.
+Theorem forced_empty_remove_keeps_fold : forall N H M,
+ @start N H M Remove "rm" ["-f"]=Fold(prepare Remove "rm" ["-f"]).
+Proof. reflexivity. Qed.
+Theorem empty_touch_keeps_fold : forall N H M,
+ @start N H M Touch "touch" []=Fold(prepare Touch "touch" []).
+Proof. reflexivity. Qed.
+Theorem mkdir_parent_flag_uses_caught_composition : forall N H M path status,
+ @mkdir_step N H M ["p"%char]path status=
+ Mkdir_parents path(fun success=>if success then Done status else Report(mkdir_error path "Not a directory")one).
+Proof. reflexivity. Qed.
+Theorem mkdir_without_parent_flag_probes_lookup : forall N H M path status,
+ match @mkdir_step N H M []path status with Lookup actual _=>actual|_=>""end=path.
+Proof. reflexivity. Qed.
+Theorem rm_probes_parent_before_tables : forall N H M name flags path status,
+ match @rm_step N H M name flags path status with Parent actual _=>actual|_=>""end=path.
+Proof. reflexivity. Qed.
+Theorem remove_rereads_live_directory_entries : forall N H M directory child status,
+ @remove_node N H M directory child status=Entries directory(fun table=>Remove_entry table child(Done status)).
+Proof. reflexivity. Qed.
+Theorem recursive_rm_skips_directory_length : forall N H M directory child path status table,
+ @remove_kind N H M "rm" ["r"%char]path directory child status(Directory table)=remove_node directory child status.
+Proof. reflexivity. Qed.
+Theorem capital_recursive_rm_skips_directory_length : forall N H M directory child path status table,
+ @remove_kind N H M "rm" ["R"%char]path directory child status(Directory table)=remove_node directory child status.
+Proof. reflexivity. Qed.
+Theorem rmdir_other_kind_reports_error : forall N H M flags path directory child status,
+ @remove_kind N H M "rmdir" flags path directory child status Other=
+ Report("rmdir: failed to remove '"++path++"': Not a directory"++bytes[10])one.
+Proof. reflexivity. Qed.
+Theorem touch_reads_lookup_before_clock : forall N H M flags path status,
+ match @touch_step N H M flags path status with Lookup actual _=>actual|_=>""end=path.
+Proof. reflexivity. Qed.
+Theorem touch_existing_node_reads_live_clock : forall N H M flags path status node,
+ match @touch_step N H M flags path status with Lookup _ next=>next(Some node)|other=>other end=
+ Now(fun now=>Mtime node now(Done status)).
+Proof. reflexivity. Qed.
+Theorem touch_no_create_skips_parent_and_write : forall N H M path status,
+ match @touch_step N H M ["c"%char]path status with Lookup _ next=>next None|other=>other end=Done status.
+Proof. reflexivity. Qed.
+Theorem rmdir_empty_test_precedes_removal : forall N H M table path directory child status,
+ match @remove_kind N H M "rmdir" []path directory child status(Directory table)with Length actual _=>actual|_=>table end=table.
+Proof. reflexivity. Qed.
+
+Theorem directory_allocation_uses_original_capacity_and_mode : forall N H M path status directory name,
+ match @mkdir_step N H M []path status with Lookup _ lookup=>
+ match lookup None with Parent _ parent=>parent(Some(directory,name))|other=>other end|other=>other end=
+ Create_table 8%uint63(fun table=>Make_node table 493%uint63(fun node=>Now(fun now=>Mtime node now(Add directory name node(Done status))))).
+Proof. reflexivity. Qed.
