@@ -1,0 +1,311 @@
+(** sed runtime control. Native storage is opaque: refs, arrays, buffers and
+    tables are individual effects. Existing sed_policy decisions are composed
+    here, including every unbounded PC/cycle/substitution iteration. *)
+Import shell_words.
+Import sed_policy.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := 0%uint63. Definition one := 1%uint63.
+Definition add := PrimInt63.add. Definition eq := PrimInt63.eqb.
+Definition lt := PrimInt63.ltsb. Definition le := PrimInt63.lesb.
+Inductive append_item := Append_text (text : string) | Append_file (path : string).
+Inductive runtime_value (R : Type) :=
+| Value_word (value : PrimInt63.int) | Value_bool (value : bool) | Value_text (value : string)
+| Value_regex (value : option R) | Value_appends (value : list append_item) | Value_files (value : list string).
+Arguments Value_word {R} value. Arguments Value_bool {R} value. Arguments Value_text {R} value.
+Arguments Value_regex {R} value. Arguments Value_appends {R} value. Arguments Value_files {R} value.
+Record runtime_result := { result_output : string; result_status : PrimInt63.int; result_writes : list (string * string) }.
+Record input_spec (L : Type) := {
+  input_lines : L; input_missing_newline : bool; input_quiet : bool; input_separator : ascii;
+  input_filename : string; input_supplied_substitution : bool
+}.
+Record runtime_refs (U : Type) := {
+  ref_pending : U; ref_order : U; ref_index : U; ref_line : U; ref_regex : U;
+  ref_status : U; ref_pattern : U; ref_hold : U; ref_appends : U; ref_quit : U; ref_flag : U
+}.
+Record runtime_env (U C L B T : Type) := {
+  runtime_input : input_spec L; runtime_code : C; runtime_labels : list (string * PrimInt63.int);
+  runtime_output : B; runtime_writes : T; runtime_commands : T;
+  runtime_references : runtime_refs U; runtime_total : PrimInt63.int
+}.
+Arguments runtime_input {U C L B T} _. Arguments runtime_code {U C L B T} _.
+Arguments runtime_labels {U C L B T} _. Arguments runtime_output {U C L B T} _.
+Arguments runtime_writes {U C L B T} _. Arguments runtime_commands {U C L B T} _.
+Arguments runtime_references {U C L B T} _. Arguments runtime_total {U C L B T} _.
+Arguments input_lines {L} _. Arguments input_missing_newline {L} _. Arguments input_quiet {L} _.
+Arguments input_separator {L} _. Arguments input_filename {L} _. Arguments input_supplied_substitution {L} _.
+Arguments ref_pending {U} _. Arguments ref_order {U} _. Arguments ref_index {U} _. Arguments ref_line {U} _. Arguments ref_regex {U} _.
+Arguments ref_status {U} _. Arguments ref_pattern {U} _. Arguments ref_hold {U} _. Arguments ref_appends {U} _. Arguments ref_quit {U} _. Arguments ref_flag {U} _.
+Record instruction_meta (R : Type) := {
+  meta_first : option (address R); meta_second : option (second_address R); meta_negated : bool;
+  meta_active : bool; meta_ending : PrimInt63.int
+}.
+Arguments meta_first {R} _. Arguments meta_second {R} _. Arguments meta_negated {R} _. Arguments meta_active {R} _. Arguments meta_ending {R} _.
+Record instruction_flags := { flag_second : bool; flag_active : bool; flag_negated : bool }.
+Section Control.
+Context {R I U C L B T : Type}.
+Inductive runtime_action (A : Type) :=
+| Runtime_done (value : A)
+| Runtime_failed (message : string)
+| Runtime_impossible
+| Runtime_again (work : runtime_work A)
+| Runtime_alloc_ref (value : runtime_value R) (continue : U -> runtime_action A)
+| Runtime_get_ref (reference : U) (continue : runtime_value R -> runtime_action A)
+| Runtime_set_ref (reference : U) (value : runtime_value R) (continue : unit -> runtime_action A)
+| Runtime_alloc_buffer (size : PrimInt63.int) (continue : B -> runtime_action A)
+| Runtime_buffer_text (buffer : B) (text : string) (continue : unit -> runtime_action A)
+| Runtime_buffer_char (buffer : B) (character : ascii) (continue : unit -> runtime_action A)
+| Runtime_buffer_contents (buffer : B) (continue : string -> runtime_action A)
+| Runtime_alloc_writes (size : PrimInt63.int) (continue : T -> runtime_action A)
+| Runtime_alloc_commands (size : PrimInt63.int) (continue : T -> runtime_action A)
+| Runtime_write_member (table : T) (file : string) (continue : bool -> runtime_action A)
+| Runtime_write_set (table : T) (file : string) (buffer : B) (continue : unit -> runtime_action A)
+| Runtime_write_find (table : T) (file : string) (continue : B -> runtime_action A)
+| Runtime_command_find (table : T) (pc : PrimInt63.int) (continue : option (execution_command R) -> runtime_action A)
+| Runtime_command_set (table : T) (pc : PrimInt63.int) (command : execution_command R) (continue : unit -> runtime_action A)
+| Runtime_alloc_code (operations : list (flattened_operation I U)) (continue : C -> runtime_action A)
+| Runtime_code_snapshot (code : C) (continue : list (flattened_operation I U) -> runtime_action A)
+| Runtime_code_length (code : C) (continue : PrimInt63.int -> runtime_action A)
+| Runtime_code_get (code : C) (pc : PrimInt63.int) (continue : flattened_operation I U -> runtime_action A)
+| Runtime_lines_length (lines : L) (continue : PrimInt63.int -> runtime_action A)
+| Runtime_line_get (lines : L) (index : PrimInt63.int) (continue : string -> runtime_action A)
+| Runtime_instruction_body (instruction : I) (continue : option (list I) -> runtime_action A)
+| Runtime_instruction_label (instruction : I) (continue : option string -> runtime_action A)
+| Runtime_instruction_meta (instruction : I) (continue : instruction_meta R -> runtime_action A)
+| Runtime_instruction_flags (instruction : I) (continue : instruction_flags -> runtime_action A)
+| Runtime_instruction_command (instruction : I) (continue : execution_command R -> runtime_action A)
+| Runtime_instruction_active (instruction : I) (value : bool) (continue : unit -> runtime_action A)
+| Runtime_instruction_end (instruction : I) (value : PrimInt63.int) (continue : unit -> runtime_action A)
+| Runtime_regex_matches (regex : R) (text : string) (continue : bool -> runtime_action A)
+| Runtime_read_file (path : string) (continue : option string -> runtime_action A)
+| Runtime_supplied_substitute (instruction : I) (regex : R) (global : bool) (nth : PrimInt63.int) (text : string) (continue : string -> bool -> runtime_action A)
+| Runtime_translate (source target text : string) (continue : string -> runtime_action A)
+| Runtime_format_word (value : PrimInt63.int) (continue : string -> runtime_action A)
+with runtime_work (A : Type) :=
+| Work_flatten (spec : input_spec L) (state : flatten_state I U) (continue : runtime_result -> runtime_action A)
+| Work_cycle (env : runtime_env U C L B T) (fresh : bool) (continue : runtime_result -> runtime_action A)
+| Work_pc (env : runtime_env U C L B T) (pc : PrimInt63.int) (continue : execution_outcome -> runtime_action A)
+| Work_substitution (regex : R) (parts : list piece) (global : bool) (nth : PrimInt63.int) (text : string)
+    (state : substitution_state) (continue : string -> bool -> runtime_action A).
+Arguments Runtime_done {A} value. Arguments Runtime_failed {A} message. Arguments Runtime_impossible {A}.
+Arguments Runtime_again {A} work. Arguments Runtime_alloc_ref {A} value continue. Arguments Runtime_get_ref {A} reference continue.
+Arguments Runtime_set_ref {A} reference value continue. Arguments Runtime_alloc_buffer {A} size continue.
+Arguments Runtime_buffer_text {A} buffer text continue. Arguments Runtime_buffer_char {A} buffer character continue.
+Arguments Runtime_buffer_contents {A} buffer continue. Arguments Runtime_alloc_writes {A} size continue.
+Arguments Runtime_alloc_commands {A} size continue. Arguments Runtime_write_member {A} table file continue.
+Arguments Runtime_write_set {A} table file buffer continue. Arguments Runtime_write_find {A} table file continue.
+Arguments Runtime_command_find {A} table pc continue. Arguments Runtime_command_set {A} table pc command continue.
+Arguments Runtime_alloc_code {A} operations continue. Arguments Runtime_code_snapshot {A} code continue.
+Arguments Runtime_code_length {A} code continue. Arguments Runtime_code_get {A} code pc continue.
+Arguments Runtime_lines_length {A} lines continue. Arguments Runtime_line_get {A} lines index continue.
+Arguments Runtime_instruction_body {A} instruction continue. Arguments Runtime_instruction_label {A} instruction continue.
+Arguments Runtime_instruction_meta {A} instruction continue. Arguments Runtime_instruction_flags {A} instruction continue.
+Arguments Runtime_instruction_command {A} instruction continue. Arguments Runtime_instruction_active {A} instruction value continue.
+Arguments Runtime_instruction_end {A} instruction value continue. Arguments Runtime_regex_matches {A} regex text continue.
+Arguments Runtime_read_file {A} path continue. Arguments Runtime_supplied_substitute {A} instruction regex global nth text continue.
+Arguments Runtime_translate {A} source target text continue. Arguments Runtime_format_word {A} value continue.
+Arguments Work_flatten {A} spec state continue. Arguments Work_cycle {A} env fresh continue. Arguments Work_pc {A} env pc continue.
+Arguments Work_substitution {A} regex parts global nth text state continue.
+Definition get_word {A} reference (next : PrimInt63.int -> runtime_action A) := Runtime_get_ref reference (fun value =>
+  match value with Value_word value => next value | _ => Runtime_impossible end).
+Definition get_bool {A} reference (next : bool -> runtime_action A) := Runtime_get_ref reference (fun value =>
+  match value with Value_bool value => next value | _ => Runtime_impossible end).
+Definition get_text {A} reference (next : string -> runtime_action A) := Runtime_get_ref reference (fun value =>
+  match value with Value_text value => next value | _ => Runtime_impossible end).
+Definition get_regex {A} reference (next : option R -> runtime_action A) := Runtime_get_ref reference (fun value =>
+  match value with Value_regex value => next value | _ => Runtime_impossible end).
+Definition get_appends {A} reference (next : list append_item -> runtime_action A) := Runtime_get_ref reference (fun value =>
+  match value with Value_appends value => next value | _ => Runtime_impossible end).
+Definition get_files {A} reference (next : list string -> runtime_action A) := Runtime_get_ref reference (fun value =>
+  match value with Value_files value => next value | _ => Runtime_impossible end).
+Definition increment {A} reference (next : unit -> runtime_action A) := get_word reference (fun value =>
+  Runtime_set_ref reference (Value_word (add value one)) next).
+Definition last_line {A} (env : runtime_env U C L B T) (next : bool -> runtime_action A) := get_word (ref_index (runtime_references env))
+  (fun index => next (le (runtime_total env) index)).
+Definition read_next {A} (env : runtime_env U C L B T) (next : bool -> runtime_action A) :=
+  let refs := runtime_references env in get_word (ref_index refs) (fun index =>
+  if lt index (runtime_total env) then get_word (ref_index refs) (fun index =>
+    Runtime_line_get (input_lines (runtime_input env)) index (fun text =>
+      Runtime_set_ref (ref_pattern refs) (Value_text text) (fun _ =>
+        increment (ref_index refs) (fun _ => increment (ref_line refs) (fun _ => next true)))))
+  else next false).
+Definition write_out {A} (env : runtime_env U C L B T) text (next : unit -> runtime_action A) :=
+  let refs := runtime_references env in let spec := runtime_input env in
+  let output (_ : unit) := Runtime_buffer_text (runtime_output env) text (fun _ => last_line env (fun last =>
+    if last && input_missing_newline spec then Runtime_set_ref (ref_pending refs) (Value_bool true) next
+    else Runtime_buffer_char (runtime_output env) (input_separator spec) next)) in
+  get_bool (ref_pending refs) (fun pending => if pending then
+    Runtime_buffer_char (runtime_output env) (input_separator spec) (fun _ => Runtime_set_ref (ref_pending refs) (Value_bool false) output)
+    else output tt).
+Definition write_file {A} (env : runtime_env U C L B T) file text (next : unit -> runtime_action A) :=
+  if String.eqb file "/dev/stdout" then write_out env text next else
+  let refs := runtime_references env in
+  let append (_ : unit) := Runtime_write_find (runtime_writes env) file (fun buffer =>
+    Runtime_buffer_text buffer text (fun _ => Runtime_buffer_char buffer (input_separator (runtime_input env)) next)) in
+  Runtime_write_member (runtime_writes env) file (fun present => if present then append tt else
+    get_files (ref_order refs) (fun files => Runtime_set_ref (ref_order refs) (Value_files (file :: files)) (fun _ =>
+      Runtime_alloc_buffer 64%uint63 (fun buffer => Runtime_write_set (runtime_writes env) file buffer append)))).
+Fixpoint flush_items {A} (env : runtime_env U C L B T) items (next : unit -> runtime_action A) := match items with
+| [] => next tt
+| Append_text text :: rest => write_out env text (fun _ => flush_items env rest next)
+| Append_file file :: rest => Runtime_read_file file (fun data => match data with
+  | None => flush_items env rest next
+  | Some text => Runtime_buffer_text (runtime_output env) text (fun _ => flush_items env rest next) end) end.
+Definition flush_appends {A} (env : runtime_env U C L B T) (next : unit -> runtime_action A) :=
+  get_appends (ref_appends (runtime_references env)) (fun items => flush_items env (reverse items)
+    (fun _ => Runtime_set_ref (ref_appends (runtime_references env)) (Value_appends []) next)).
+Definition use_regex {A} (env : runtime_env U C L B T) regex (next : R -> runtime_action A) := match regex with
+| Some regex => Runtime_set_ref (ref_regex (runtime_references env)) (Value_regex (Some regex)) (fun _ => next regex)
+| None => get_regex (ref_regex (runtime_references env)) (fun regex => match regex with
+  | Some regex => next regex | None => Runtime_failed "no previous regular expression" end) end.
+Fixpoint lift_selection {A} (env : runtime_env U C L B T) instruction text (action : selection_action R) (next : bool -> runtime_action A) :=
+  let store state (next : unit -> runtime_action A) := Runtime_instruction_active instruction (range_active state)
+    (fun _ => Runtime_instruction_end instruction (range_end state) next) in
+  match action with
+  | Selection_done selected state regex => store state (fun _ => Runtime_set_ref (ref_regex (runtime_references env)) (Value_regex regex) (fun _ => next selected))
+  | Selection_error message => Runtime_failed message
+  | Selection_store state action => store state (fun _ => lift_selection env instruction text action next)
+  | Selection_match regex continue => Runtime_set_ref (ref_regex (runtime_references env)) (Value_regex (Some regex))
+      (fun _ => Runtime_regex_matches regex text (fun hit => lift_selection env instruction text (continue hit) next)) end.
+Definition selected {A} (env : runtime_env U C L B T) instruction text (next : bool -> runtime_action A) :=
+  Runtime_instruction_meta instruction (fun meta => last_line env (fun last =>
+    get_word (ref_line (runtime_references env)) (fun line => get_regex (ref_regex (runtime_references env)) (fun regex =>
+      lift_selection env instruction text (select_instruction (meta_first meta) (meta_second meta) (meta_negated meta) line last
+        {| range_active := meta_active meta; range_end := meta_ending meta |} regex) next)))).
+Fixpoint find_label name (labels : list (string * PrimInt63.int)) := match labels with
+| [] => None | (label,pc) :: rest => if String.eqb name label then Some pc else find_label name rest end.
+Inductive command_result := Command_outcome (outcome : execution_outcome) | Command_jump (pc : PrimInt63.int).
+Fixpoint lift_execution {A} (env : runtime_env U C L B T) (owner : option I) (action : execution_action R) (next : command_result -> runtime_action A) :=
+  let refs := runtime_references env in
+  match action with
+  | Execution_done outcome => next (Command_outcome outcome)
+  | Execution_get field continue => get_text (match field with Pattern_space => ref_pattern refs | Hold_space => ref_hold refs end)
+      (fun text => lift_execution env owner (continue text) next)
+  | Execution_put field text action => Runtime_set_ref (match field with Pattern_space => ref_pattern refs | Hold_space => ref_hold refs end)
+      (Value_text text) (fun _ => lift_execution env owner action next)
+  | Execution_print text action => write_out env text (fun _ => lift_execution env owner action next)
+  | Execution_raw text action => Runtime_buffer_text (runtime_output env) text (fun _ => lift_execution env owner action next)
+  | Execution_write file text action => write_file env file text (fun _ => lift_execution env owner action next)
+  | Execution_queue file text action => get_appends (ref_appends refs) (fun items =>
+      Runtime_set_ref (ref_appends refs) (Value_appends ((if file then Append_file text else Append_text text) :: items))
+        (fun _ => lift_execution env owner action next))
+  | Execution_flush action => flush_appends env (fun _ => lift_execution env owner action next)
+  | Execution_last continue => last_line env (fun last => lift_execution env owner (continue last) next)
+  | Execution_read_next action => read_next env (fun _ => lift_execution env owner action next)
+  | Execution_flag continue => get_bool (ref_flag refs) (fun flag => lift_execution env owner (continue flag) next)
+  | Execution_set_flag flag action => Runtime_set_ref (ref_flag refs) (Value_bool flag) (fun _ => lift_execution env owner action next)
+  | Execution_quit status action => let quit (_ : unit) := Runtime_set_ref (ref_quit refs) (Value_bool true) (fun _ => lift_execution env owner action next) in
+      match status with Some status => Runtime_set_ref (ref_status refs) (Value_word status) quit | None => quit tt end
+  | Execution_jump label => match find_label label (runtime_labels env) with
+      | Some pc => next (Command_jump pc) | None => Runtime_failed ("can't find label for jump to `" ++ label ++ "'") end
+  | Execution_regex regex continue => use_regex env regex (fun regex => lift_execution env owner (continue regex) next)
+  | Execution_substitute regex parts global nth text continue =>
+      let resume text did := lift_execution env owner (continue text did) next in
+      if input_supplied_substitution (runtime_input env) then match owner with
+        | Some instruction => Runtime_supplied_substitute instruction regex global nth text resume | None => Runtime_impossible end
+      else Runtime_again (Work_substitution regex parts global nth text (substitution_start tt) resume)
+  | Execution_translate source target text continue => Runtime_translate source target text (fun text => lift_execution env owner (continue text) next)
+  | Execution_line_number continue => get_word (ref_line refs) (fun line => lift_execution env owner (continue line) next)
+  | Execution_format_number number continue => Runtime_format_word number (fun text => lift_execution env owner (continue text) next)
+  | Execution_filename continue => lift_execution env owner (continue (input_filename (runtime_input env))) next end.
+Fixpoint collect_writes {A} (env : runtime_env U C L B T) files output (next : list (string * string) -> runtime_action A) := match files with
+| [] => next output
+| file :: rest => Runtime_write_find (runtime_writes env) file (fun buffer => Runtime_buffer_contents buffer
+    (fun text => collect_writes env rest ((file,text) :: output) next)) end.
+Definition build_result {A} (env : runtime_env U C L B T) (next : runtime_result -> runtime_action A) :=
+  get_files (ref_order (runtime_references env)) (fun files => collect_writes env files [] (fun writes =>
+    get_word (ref_status (runtime_references env)) (fun status => Runtime_buffer_contents (runtime_output env)
+      (fun output => next {| result_output := output; result_status := status; result_writes := writes |})))).
+Definition finish_execution {A} (env : runtime_env U C L B T) (next : runtime_result -> runtime_action A) :=
+  get_bool (ref_pending (runtime_references env)) (fun _ => build_result env next).
+Definition after_cycle {A} (env : runtime_env U C L B T) outcome (next : runtime_result -> runtime_action A) :=
+  lift_execution env None (cycle_outcome (input_quiet (runtime_input env)) outcome) (fun _ => match outcome with
+  | Cycle_end => get_bool (ref_quit (runtime_references env)) (fun quit => if quit then finish_execution env next else Runtime_again (Work_cycle env true next))
+  | Cycle_delete => Runtime_again (Work_cycle env true next)
+  | Cycle_restart => Runtime_again (Work_cycle env false next)
+  | Cycle_quit => finish_execution env next
+  | Command_continue => Runtime_impossible end).
+Definition begin_cycle {A} (env : runtime_env U C L B T) (fresh : bool) (next : runtime_result -> runtime_action A) :=
+  let refs := runtime_references env in
+  let run flag := Runtime_set_ref (ref_flag refs) (Value_bool flag) (fun _ => Runtime_again (Work_pc env zero (fun outcome => after_cycle env outcome next))) in
+  let reset (_ : unit) := if fresh then run false else get_bool (ref_flag refs) run in
+  get_bool (ref_quit refs) (fun quit => if quit then finish_execution env next
+    else if fresh then read_next env (fun read => if read then reset tt else finish_execution env next) else reset tt).
+Definition run_instruction {A} (env : runtime_env U C L B T) pc instruction (next : execution_outcome -> runtime_action A) :=
+  Runtime_instruction_flags instruction (fun flags =>
+    let execute command := lift_execution env (Some instruction)
+      (execute_command command (input_quiet (runtime_input env)) (flag_second flags) (flag_active flags) (flag_negated flags))
+      (fun result => match result with
+       | Command_outcome Command_continue => Runtime_again (Work_pc env (add pc one) next)
+       | Command_outcome outcome => next outcome | Command_jump target => Runtime_again (Work_pc env target next) end) in
+    Runtime_command_find (runtime_commands env) pc (fun cached => match cached with
+    | Some command => execute command
+    | None => Runtime_instruction_command instruction (fun command => Runtime_command_set (runtime_commands env) pc command (fun _ => execute command)) end)).
+Definition run_pc {A} (env : runtime_env U C L B T) pc (next : execution_outcome -> runtime_action A) :=
+  Runtime_code_length (runtime_code env) (fun length => if le length pc then next Cycle_end else
+    Runtime_code_get (runtime_code env) pc (fun operation => match operation with
+    | Flat_close => Runtime_again (Work_pc env (add pc one) next)
+    | Flat_open instruction target => get_text (ref_pattern (runtime_references env)) (fun text => selected env instruction text (fun hit =>
+        if hit then Runtime_again (Work_pc env (add pc one) next)
+        else get_word target (fun target => Runtime_again (Work_pc env target next))))
+    | Flat_instruction instruction => get_text (ref_pattern (runtime_references env)) (fun text => selected env instruction text (fun hit =>
+        if hit then run_instruction env pc instruction next else Runtime_again (Work_pc env (add pc one) next))) end)).
+Definition start_storage {A} spec code labels (next : runtime_result -> runtime_action A) :=
+  Runtime_alloc_buffer 4096%uint63 (fun output => Runtime_alloc_ref (Value_bool false) (fun pending =>
+  Runtime_alloc_writes 4%uint63 (fun writes => Runtime_alloc_ref (Value_files []) (fun order =>
+  Runtime_lines_length (input_lines spec) (fun total =>
+  Runtime_alloc_ref (Value_word zero) (fun index => Runtime_alloc_ref (Value_word zero) (fun line =>
+  Runtime_alloc_ref (Value_regex None) (fun regex => Runtime_alloc_ref (Value_word zero) (fun status =>
+  Runtime_alloc_ref (Value_text "") (fun pattern => Runtime_alloc_ref (Value_text "") (fun hold =>
+  Runtime_alloc_ref (Value_appends []) (fun appends => Runtime_alloc_ref (Value_bool false) (fun quit =>
+  Runtime_alloc_ref (Value_bool false) (fun flag => Runtime_alloc_commands 4%uint63 (fun commands =>
+    let refs := {| ref_pending := pending; ref_order := order; ref_index := index; ref_line := line; ref_regex := regex;
+      ref_status := status; ref_pattern := pattern; ref_hold := hold; ref_appends := appends; ref_quit := quit; ref_flag := flag |} in
+    let env := {| runtime_input := spec; runtime_code := code; runtime_labels := labels; runtime_output := output;
+      runtime_writes := writes; runtime_commands := commands; runtime_references := refs; runtime_total := total |} in
+    Runtime_again (Work_cycle env true next)))))))))))))))).
+Fixpoint collect_labels {A} (operations : list (flattened_operation I U)) pc labels (next : list (string * PrimInt63.int) -> runtime_action A) := match operations with
+| [] => next (reverse labels)
+| Flat_instruction instruction :: rest => Runtime_instruction_label instruction (fun label =>
+    collect_labels rest (add pc one) (match label with Some label => (label,pc) :: labels | None => labels end) next)
+| _ :: rest => collect_labels rest (add pc one) labels next end.
+Fixpoint lift_flatten {A} spec (action : flatten_action I U) (next : runtime_result -> runtime_action A) := match action with
+| Flatten_done operations => Runtime_alloc_code operations (fun code => Runtime_code_snapshot code
+    (fun operations => collect_labels operations zero [] (fun labels => start_storage spec code labels next)))
+| Flatten_more state => Runtime_again (Work_flatten spec state next)
+| Flatten_inspect instruction continue => Runtime_instruction_body instruction (fun body => lift_flatten spec (continue body) next)
+| Flatten_target continue => Runtime_alloc_ref (Value_word zero) (fun target => lift_flatten spec (continue target) next)
+| Flatten_set target position action => Runtime_set_ref target (Value_word position) (fun _ => lift_flatten spec action next) end.
+Definition runtime_step {G A} (native : substitution_intrinsics R G) (work : runtime_work A) := match work with
+| Work_flatten spec state next => lift_flatten spec (flatten_step state) next
+| Work_cycle env fresh next => begin_cycle env fresh next
+| Work_pc env pc next => run_pc env pc next
+| Work_substitution regex parts global nth text state next => match substitution_step native regex parts global nth text state with
+    | Substitute_more state => Runtime_again (Work_substitution regex parts global nth text state next)
+    | Substitute_done text did => next text did end end.
+Definition begin_execution instructions spec : runtime_action runtime_result :=
+  Runtime_again (Work_flatten spec (flatten_start instructions) Runtime_done).
+End Control.
+Arguments Runtime_done {R I U C L B T A} value. Arguments Runtime_failed {R I U C L B T A} message. Arguments Runtime_impossible {R I U C L B T A}.
+Arguments Runtime_again {R I U C L B T A} work. Arguments Runtime_alloc_ref {R I U C L B T A} value continue. Arguments Runtime_get_ref {R I U C L B T A} reference continue.
+Arguments Runtime_set_ref {R I U C L B T A} reference value continue. Arguments Runtime_alloc_buffer {R I U C L B T A} size continue.
+Arguments Runtime_buffer_text {R I U C L B T A} buffer text continue. Arguments Runtime_buffer_char {R I U C L B T A} buffer character continue.
+Arguments Runtime_buffer_contents {R I U C L B T A} buffer continue. Arguments Runtime_alloc_writes {R I U C L B T A} size continue.
+Arguments Runtime_alloc_commands {R I U C L B T A} size continue. Arguments Runtime_write_member {R I U C L B T A} table file continue.
+Arguments Runtime_write_set {R I U C L B T A} table file buffer continue. Arguments Runtime_write_find {R I U C L B T A} table file continue.
+Arguments Runtime_command_find {R I U C L B T A} table pc continue. Arguments Runtime_command_set {R I U C L B T A} table pc command continue.
+Arguments Runtime_alloc_code {R I U C L B T A} operations continue. Arguments Runtime_code_snapshot {R I U C L B T A} code continue.
+Arguments Runtime_code_length {R I U C L B T A} code continue. Arguments Runtime_code_get {R I U C L B T A} code pc continue.
+Arguments Runtime_lines_length {R I U C L B T A} lines continue. Arguments Runtime_line_get {R I U C L B T A} lines index continue.
+Arguments Runtime_instruction_body {R I U C L B T A} instruction continue. Arguments Runtime_instruction_label {R I U C L B T A} instruction continue.
+Arguments Runtime_instruction_meta {R I U C L B T A} instruction continue. Arguments Runtime_instruction_flags {R I U C L B T A} instruction continue.
+Arguments Runtime_instruction_command {R I U C L B T A} instruction continue. Arguments Runtime_instruction_active {R I U C L B T A} instruction value continue.
+Arguments Runtime_instruction_end {R I U C L B T A} instruction value continue. Arguments Runtime_regex_matches {R I U C L B T A} regex text continue.
+Arguments Runtime_read_file {R I U C L B T A} path continue. Arguments Runtime_supplied_substitute {R I U C L B T A} instruction regex global nth text continue.
+Arguments Runtime_translate {R I U C L B T A} source target text continue. Arguments Runtime_format_word {R I U C L B T A} value continue.
+Arguments Work_flatten {R I U C L B T A} spec state continue. Arguments Work_cycle {R I U C L B T A} env fresh continue. Arguments Work_pc {R I U C L B T A} env pc continue.
+Arguments Work_substitution {R I U C L B T A} regex parts global nth text state continue.
+Definition main := (@runtime_step,@begin_execution).

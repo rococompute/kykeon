@@ -1,0 +1,47 @@
+Theorem empty_label_lookup : forall name, find_label name [] = None.
+Proof. reflexivity. Qed.
+Theorem first_label_wins : forall name pc rest, find_label name ((name,pc) :: rest) = Some pc.
+Proof. intros name pc rest. cbn [find_label]. rewrite String.eqb_refl. reflexivity. Qed.
+Theorem label_lookup_member : forall name labels pc,
+  find_label name labels = Some pc -> In (name,pc) labels.
+Proof.
+  intros name labels. induction labels as [|[label position] rest IH]; intros pc H.
+  - discriminate.
+  - cbn [find_label] in H. destruct (String.eqb name label) eqn:E.
+    + apply String.eqb_eq in E. inversion H; subst. left. reflexivity.
+    + right. apply IH. exact H.
+Qed.
+Section Effects.
+Context {R I U C L B T A : Type}.
+Theorem pc_checks_live_length : forall (env : runtime_env U C L B T) pc
+  (next : execution_outcome -> @runtime_action R I U C L B T A),
+  exists continue, run_pc env pc next = Runtime_code_length (runtime_code env) continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem input_rechecks_live_index : forall (env : runtime_env U C L B T)
+  (next : bool -> @runtime_action R I U C L B T A),
+  exists continue, read_next env next = Runtime_get_ref (ref_index (runtime_references env)) continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem flush_snapshots_queue : forall (env : runtime_env U C L B T)
+  (next : unit -> @runtime_action R I U C L B T A),
+  exists continue, flush_appends env next = Runtime_get_ref (ref_appends (runtime_references env)) continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem output_reads_pending : forall (env : runtime_env U C L B T) text
+  (next : unit -> @runtime_action R I U C L B T A),
+  exists continue, write_out env text next = Runtime_get_ref (ref_pending (runtime_references env)) continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem final_writes_before_status : forall (env : runtime_env U C L B T)
+  (next : runtime_result -> @runtime_action R I U C L B T A),
+  exists continue, build_result env next = Runtime_get_ref (ref_order (runtime_references env)) continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem range_store_active_before_end : forall (env : runtime_env U C L B T) ins text state action
+  (next : bool -> @runtime_action R I U C L B T A),
+  lift_selection env ins text (Selection_store state action) next =
+    Runtime_instruction_active ins (range_active state) (fun _ =>
+      Runtime_instruction_end ins (range_end state) (fun _ => lift_selection env ins text action next)).
+Proof. reflexivity. Qed.
+Theorem empty_flush_clears_after_snapshot : forall (env : runtime_env U C L B T)
+  (next : unit -> @runtime_action R I U C L B T A),
+  flush_items env [] (fun _ => Runtime_set_ref (ref_appends (runtime_references env)) (Value_appends []) next) =
+  Runtime_set_ref (ref_appends (runtime_references env)) (Value_appends []) next.
+Proof. reflexivity. Qed.
+End Effects.

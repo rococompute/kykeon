@@ -87,98 +87,37 @@ let substitute re repl ~global ~nth ps = Sed_adapter.substitute re repl ~global 
 type result = { output : string; status : int; writes : (string * string) list }
 
 (* run the program over one input stream; [filename] for F *)
-let execute_with ~regex_matches ~substitute prog ~quiet ~sep ~read_file ~filename (inp : input) =
-  let code = flatten prog in
-  let labels = Array.to_list code |> List.mapi (fun k op -> match op with I { cmd = Label l; _ } -> Some (l, k) | _ -> None) |> List.filter_map Fun.id in
-  let out = Buffer.create 4096 in
-  let pending_nl = ref false in
-  let writes = Hashtbl.create 4 and worder = ref [] in
-  let lines = inp.lines in
-  let total = Array.length lines in
-  let idx = ref 0 (* next line to read *) and lineno = ref 0 in
-  let last_line () = !idx >= total in
-  let write_out s =
-    (* print one line; the last input line keeps its missing newline *)
-    if !pending_nl then (Buffer.add_char out sep; pending_nl := false);
-    Buffer.add_string out s;
-    if last_line () && inp.last_missing_nl then pending_nl := true else Buffer.add_char out sep
-  in
-  let wfile f s =
-    if f = "/dev/stdout" then write_out s
-    else begin
-      if not (Hashtbl.mem writes f) then (worder := f :: !worder; Hashtbl.replace writes f (Buffer.create 64));
-      let b = Hashtbl.find writes f in
-      Buffer.add_string b s; Buffer.add_char b sep
-    end
-  in
-  let last_re = ref None in
-  let use_re = function Some r -> last_re := Some r; r | None -> (match !last_re with Some r -> r | None -> raise (Sed_error "no previous regular expression")) in
-  let selected ins ps =
-    Sed_adapter.selected_with regex_matches ~a1:ins.a1 ~a2:ins.a2 ~neg:ins.neg
-      ~line:!lineno ~last:(last_line ()) ~last_re
-      ~state:{ Sed_policy.range_active = ins.active; range_end = ins.range_end }
-      ~store:(fun state -> ins.active <- state.Sed_policy.range_active; ins.range_end <- state.range_end)
-      ~fail:(fun message -> raise (Sed_error message)) ps
-  in
-  let status = ref 0 in
-  let ps = ref "" and hs = ref "" in
-  let append_q = ref [] in
-  let flush_appends () =
-    List.iter (function `Text t -> write_out t | `File f -> (match read_file f with Some s -> Buffer.add_string out s | None -> ())) (List.rev !append_q);
-    append_q := []
-  in
-  let read_next () = if !idx < total then (ps := lines.(!idx); incr idx; incr lineno; true) else false in
-  let quit = ref false in
-  let tflag = ref false in
-  let action = Sed_adapter.execute_action_with substitute ~ps ~hs ~tflag ~quit ~status
-    ~write_out ~write_raw:(Buffer.add_string out) ~wfile
-    ~append:(fun file text -> append_q := (if file then `File text else `Text text) :: !append_q)
-    ~flush:flush_appends ~last_line ~read_next ~use_re ~line_number:(fun () -> !lineno) ~filename in
-  let command = function
-    | Block _ | Label _ -> Sed_policy.Execute_label
-    | Subst s -> Sed_policy.Execute_substitute (s.re, s.repl, s.global, s.nth, s.print, s.wfile)
-    | Trans (a, b) -> Sed_policy.Execute_translate (a, b)
-    | Text (c, text) -> Sed_policy.Execute_text (c, text)
-    | Simple c -> Sed_policy.Execute_simple c
-    | Quit (print, status) -> Sed_policy.Execute_quit (print, status)
-    | Branch (kind, label) -> Sed_policy.Execute_branch (kind, label)
-    | ReadFile file -> Sed_policy.Execute_read file
-    | WriteFile file -> Sed_policy.Execute_write file
-  in
-  let rec run pc =
-    if pc >= Array.length code then Sed_policy.Cycle_end
-    else match code.(pc) with
-    | Close -> run (pc + 1)
-    | Open (ins, target) -> if selected ins !ps then run (pc + 1) else run !target
-    | I ins ->
-        if not (selected ins !ps) then run (pc + 1)
-        else match action (Sed_policy.execute_command (command ins.cmd) quiet (Option.is_some ins.a2) ins.active ins.neg) with
-        | Sed_adapter.Outcome Sed_policy.Command_continue -> run (pc + 1)
-        | Sed_adapter.Outcome outcome -> outcome
-        | Sed_adapter.Jump label ->
-            (match List.assoc_opt label labels with Some target -> run target
-             | None -> raise (Sed_error ("can't find label for jump to `" ^ label ^ "'")))
-  in
-  let rec cycle ~fresh =
-    if !quit then ()
-    else if fresh && not (read_next ()) then ()
-    else begin
-      tflag := (if fresh then false else !tflag);
-      let outcome = run 0 in
-      ignore (action (Sed_policy.cycle_outcome quiet outcome));
-      match outcome with
-      | Sed_policy.Cycle_end -> if not !quit then cycle ~fresh:true
-      | Sed_policy.Cycle_delete -> cycle ~fresh:true
-      | Sed_policy.Cycle_restart -> cycle ~fresh:false
-      | Sed_policy.Cycle_quit -> ()
-      | Sed_policy.Command_continue -> assert false
-    end
-  in
-  cycle ~fresh:true;
-  if !pending_nl then ();
-  { output = Buffer.contents out; status = !status; writes = List.rev_map (fun f -> (f, Buffer.contents (Hashtbl.find writes f))) !worder }
+let execution_bindings substitute =
+  let module R = Sed_runtime in
+  let module A = Sed_runtime_adapter in
+  { A.body = (fun ins -> match ins.cmd with Block body -> Some body | _ -> None);
+    label = (fun ins -> match ins.cmd with Label name -> Some name | _ -> None);
+    meta = (fun ins -> { R.meta_first = Option.map A.address ins.a1; meta_second = Option.map A.second_address ins.a2;
+      meta_negated = ins.neg; meta_active = ins.active; meta_ending = ins.range_end });
+    flags = (fun ins -> { R.flag_second = Option.is_some ins.a2; flag_active = ins.active; flag_negated = ins.neg });
+    command = (fun ins -> match ins.cmd with
+      | Block _ | Label _ -> R.Execute_label
+      | Subst s -> R.Execute_substitute (s.re, A.pieces s.repl, s.global, s.nth, s.print, s.wfile)
+      | Trans (a, b) -> R.Execute_translate (a, b)
+      | Text (kind, text) -> R.Execute_text (kind, text)
+      | Simple kind -> R.Execute_simple kind
+      | Quit (print, status) -> R.Execute_quit (print, status)
+      | Branch (kind, label) -> R.Execute_branch (kind, label)
+      | ReadFile file -> R.Execute_read file
+      | WriteFile file -> R.Execute_write file);
+    active = (fun ins active -> ins.active <- active);
+    ending = (fun ins ending -> ins.range_end <- ending);
+    supplied = (fun ins regex ~global ~nth text -> match ins.cmd with
+      | Subst s -> substitute regex s.repl ~global ~nth text | _ -> assert false) }
 
-let execute = execute_with ~regex_matches:Regex.matches ~substitute:Sed_adapter.substitute
+let execute_runtime ~supplied ~regex_matches ~substitute prog ~quiet ~sep ~read_file ~filename (inp : input) =
+  let spec = { Sed_runtime.input_lines = inp.lines; input_missing_newline = inp.last_missing_nl;
+    input_quiet = quiet; input_separator = sep; input_filename = filename; input_supplied_substitution = supplied } in
+  let result = Sed_runtime_adapter.run (execution_bindings substitute) ~regex_matches ~read_file
+    ~fail:(fun message -> raise (Sed_error message)) (Sed_runtime.begin_execution prog spec) in
+  { output = result.Sed_runtime.result_output; status = result.result_status; writes = result.result_writes }
+let execute_with = execute_runtime ~supplied:true
+let execute = execute_runtime ~supplied:false ~regex_matches:Regex.matches ~substitute:Sed_adapter.substitute
 
 (* ---------- the command ---------- *)
 
