@@ -1,0 +1,35 @@
+Theorem closed_pipe_read_hangup : forall queued,
+  snd (poll_state (Poll_pipe_read queued zero)) = true.
+Proof. reflexivity. Qed.
+Theorem regular_object_ready : poll_state Poll_always = ((true, true), false).
+Proof. reflexivity. Qed.
+Theorem timer_with_ticks_avoids_clock : forall ticks deadline,
+  lt zero ticks = true -> timer_needs_clock ticks deadline = false.
+Proof. intros ticks deadline H. unfold timer_needs_clock. now rewrite H. Qed.
+Theorem disarmed_epoll_quiet : forall events current previous generation previous_generation,
+  eq (PrimInt63.land events 268435455%uint63) zero = true ->
+  epoll_events events current previous generation previous_generation = zero.
+Proof. intros events current previous generation previous_generation H. unfold epoll_events. now rewrite H. Qed.
+Theorem dead_wait_has_no_effect : forall A deadline, @wait_step A false deadline = Wait_dead.
+Proof. reflexivity. Qed.
+Theorem empty_shared_lookup : forall offset size, shared_lookup [] offset size = None.
+Proof. reflexivity. Qed.
+Theorem empty_mirror_plan : forall position size, mirror_plan [] position size = [].
+Proof. reflexivity. Qed.
+Theorem empty_range_removal : forall address size, remove_ranges address size [] = [].
+Proof. reflexivity. Qed.
+Theorem empty_reservations_reject : forall address, in_reservations address [] = false.
+Proof. reflexivity. Qed.
+Theorem ready_wait_condition_has_no_further_effect : forall A deadline continue (value : A),
+  wait_step true deadline = Wait_condition continue -> continue (Some value) = Wait_result value.
+Proof.
+  intros A deadline continue value H. unfold wait_step in H. injection H as <-. reflexivity.
+Qed.
+Theorem interrupted_wait_has_no_clock_effect : forall A deadline
+  (condition : option A -> wait_plan A) signals,
+  wait_step true deadline = Wait_condition condition -> condition None = Wait_signals signals ->
+  signals true = Wait_interrupted.
+Proof.
+  intros A deadline condition signals H E. unfold wait_step in H. injection H as <-.
+  injection E as <-. reflexivity.
+Qed.

@@ -1,13 +1,13 @@
 ; Host-side tests for the dummy shell: the same shell.ml, vfs.ml and stubs.ml
 ; the unikernel links, compiled for the build machine with fakes for the
 ; block device, guest memory and timers.  Run: make -C unikernel test
-(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,findx,textutil,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,soma_nat,uint63}.ml)
+(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,findx,textutil,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,kernel_policy,soma_nat,uint63}.ml)
 
 (library
  (name shell_test_support)
  (wrapped false)
  (enabled_if (= %{context_name} "default"))
- (modules vfs stubs shell glob regex cmd search sed findx textutil net pinbox blk guest mirage_sleep shell_parser shell_words shell_scan shell_glob shell_encode shell_lexer shell_arith shell_expand soma_nat uint63)
+ (modules vfs stubs shell glob regex cmd search sed findx textutil net pinbox blk guest mirage_sleep shell_parser shell_words shell_scan shell_glob shell_encode shell_lexer shell_arith shell_expand kernel_policy soma_nat uint63)
  (libraries lwt logs unix re digestif ptime)
  (flags (:standard -w -32-27-26-37-69)))
 
@@ -98,3 +98,14 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (run %{exe:expand_test.exe})))
+
+(executable
+ (name kernel_policy_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_policy_test ocaml_kernel_reference)
+ (libraries shell_test_support))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:kernel_policy_test.exe})))

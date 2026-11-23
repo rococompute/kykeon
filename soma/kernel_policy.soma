@@ -1,0 +1,118 @@
+(** Linux-personality policies. Native object handles, guest memory and Lwt
+    wakeups stay in the adapter; decisions and effect order are defined here.
+    Every scalar retains the original signed 63-bit machine arithmetic. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Arith Lia.
+Import ListNotations.
+Definition zero := 0%uint63.
+Definition one := 1%uint63.
+Definition signed_max := 4611686018427387903%uint63.
+Definition eq := PrimInt63.eqb.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition word_min a b := if le a b then a else b.
+Definition word_max a b := if le a b then b else a.
+Definition complement value := PrimInt63.lxor value 9223372036854775807%uint63.
+Definition shift_left value count := PrimInt63.lsl value (PrimInt63.land count 63%uint63).
+Definition u32 value := PrimInt63.land value 4294967295%uint63.
+Definition s32 value := let value := u32 value in
+  if eq (PrimInt63.land value 2147483648%uint63) zero then value else sub value 4294967296%uint63.
+Definition reverse {A} (items : list A) := rev_append items [].
+Definition pipe_capacity := 65536%uint63.
+Inductive poll_source :=
+| Poll_always
+| Poll_tty (readable : bool)
+| Poll_pipe_read (queued writers : PrimInt63.int)
+| Poll_pipe_write (queued readers : PrimInt63.int)
+| Poll_socketpair (rx_queued rx_writers tx_queued : PrimInt63.int)
+| Poll_event (count : PrimInt63.int)
+| Poll_timer (ticks deadline now : PrimInt63.int)
+| Poll_epoll (ready : bool)
+| Poll_datagram (queued : bool)
+| Poll_stream (queued : PrimInt63.int) (eof : bool) (error : PrimInt63.int) (connected : bool).
+Definition poll_state source := match source with
+| Poll_always => ((true, true), false)
+| Poll_tty readable => ((readable, true), false)
+| Poll_pipe_read queued writers => ((lt zero queued || eq writers zero, false), eq writers zero)
+| Poll_pipe_write queued readers => ((false, lt queued pipe_capacity || eq readers zero), eq readers zero)
+| Poll_socketpair rx_queued rx_writers tx_queued =>
+    ((lt zero rx_queued || eq rx_writers zero, lt tx_queued pipe_capacity), eq rx_writers zero)
+| Poll_event count => ((lt zero count, true), false)
+| Poll_timer ticks deadline now => ((lt zero ticks || (lt zero deadline && le deadline now), false), false)
+| Poll_epoll ready => ((ready, false), false)
+| Poll_datagram queued => ((queued, true), false)
+| Poll_stream queued eof error connected =>
+    ((lt zero queued || eof || negb (eq error zero), (connected && negb eof) || negb (eq error zero)),
+      eof && eq queued zero && connected) end.
+Definition timer_needs_clock ticks deadline := negb (lt zero ticks) && lt zero deadline.
+Definition ready_mask (readable writable hangup : bool) events :=
+  PrimInt63.lor (PrimInt63.lor
+    (if readable && negb (eq (PrimInt63.land events one) zero) then one else zero)
+    (if writable && negb (eq (PrimInt63.land events 4%uint63) zero) then 4%uint63 else zero))
+    (if hangup then PrimInt63.lor 16%uint63 (PrimInt63.land events 8192%uint63) else zero).
+Definition epoll_events events current previous generation previous_generation :=
+  if eq (PrimInt63.land events 268435455%uint63) zero then zero
+  else if eq (PrimInt63.land events 2147483648%uint63) zero then current
+  else let fresh := if eq generation previous_generation then zero
+      else PrimInt63.land current 8209%uint63 in
+    PrimInt63.lor (PrimInt63.land current (complement previous)) fresh.
+Definition timer_deadline_step current deadline := if lt zero deadline then word_min current deadline else current.
+Definition timer_deadline deadlines := fold_left timer_deadline_step deadlines signed_max.
+Definition signal_deliverable mask signal :=
+  eq (PrimInt63.land mask (shift_left one (sub signal one))) zero || eq signal 9%uint63.
+Definition signals_deliverable mask pending := existsb (signal_deliverable mask) pending.
+
+(** Request order matches wait_until: dead check, condition, pending signals,
+    clock, then a change notification optionally raced against a timer. *)
+Inductive wait_plan (A : Type) :=
+| Wait_dead
+| Wait_result (value : A)
+| Wait_interrupted
+| Wait_timeout
+| Wait_condition (continue : option A -> wait_plan A)
+| Wait_signals (continue : bool -> wait_plan A)
+| Wait_clock (continue : PrimInt63.int -> wait_plan A)
+| Wait_pause (delay : option PrimInt63.int).
+Arguments Wait_dead {A}.
+Arguments Wait_result {A} value.
+Arguments Wait_interrupted {A}.
+Arguments Wait_timeout {A}.
+Arguments Wait_condition {A} continue.
+Arguments Wait_signals {A} continue.
+Arguments Wait_clock {A} continue.
+Arguments Wait_pause {A} delay.
+Definition wait_step {A} (alive : bool) deadline : wait_plan A :=
+  if alive then Wait_condition (fun found => match found with Some value => Wait_result value | None =>
+    Wait_signals (fun ready => if ready then Wait_interrupted else
+      Wait_clock (fun now => if le deadline now then Wait_timeout else
+        Wait_pause (if eq deadline signed_max then None else Some (sub deadline now)))) end)
+  else Wait_dead.
+
+Fixpoint find_result {A B} (f : A -> option B) (items : list A) :=
+  match items with [] => None | item :: rest =>
+    match f item with Some value => Some value | None => find_result f rest end end.
+Definition shared_lookup mappings offset size :=
+  find_result (fun mapping => let '(file_offset, file_size, address) := mapping in
+    if le file_offset offset && le (add offset size) (add file_offset file_size)
+    then Some (add address (sub offset file_offset)) else None) mappings.
+Definition mirror_plan mappings position size :=
+  reverse (fold_left (fun acc mapping => let '(file_offset, file_size, address) := mapping in
+    let low := word_max position file_offset in
+    let high := word_min (add position size) (add file_offset file_size) in
+    if lt low high then (add address (sub low file_offset), sub low position, sub high low) :: acc else acc) mappings []).
+Definition remove_ranges address size ranges :=
+  let ending := add address size in
+  reverse (fold_left (fun acc range => let '(start, size) := range in
+    let stop := add start size in
+    if le stop address || le ending start then range :: acc else
+      let acc := if lt start address then (start, sub address start) :: acc else acc in
+      if lt ending stop then (ending, sub stop ending) :: acc else acc) ranges []).
+Definition map_len_at ranges address :=
+  find_result (fun range => let '(start, size) := range in if eq start address then Some size else None) ranges.
+Definition in_reservations address ranges :=
+  existsb (fun range => let '(start, size) := range in le start address && lt address (add start size)) ranges.
+Definition main := (u32, s32, poll_state, timer_needs_clock, ready_mask, epoll_events,
+  timer_deadline, signals_deliverable, @wait_step, shared_lookup, mirror_plan,
+  remove_ranges, map_len_at, in_reservations).

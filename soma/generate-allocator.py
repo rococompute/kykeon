@@ -70,6 +70,12 @@ MODULES = {
         "nounset_disabled_preserves_fallback", "failed_slice_arithmetic_is_zero",
         "default_assignment_orders_write", "nonnull_default_preserves_value",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_policy": ("kernel_policy", {
+        "closed_pipe_read_hangup", "regular_object_ready", "timer_with_ticks_avoids_clock",
+        "disarmed_epoll_quiet", "dead_wait_has_no_effect", "empty_shared_lookup",
+        "empty_mirror_plan", "empty_range_removal", "empty_reservations_reject",
+        "ready_wait_condition_has_no_further_effect", "interrupted_wait_has_no_clock_effect",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",

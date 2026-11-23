@@ -1,5 +1,6 @@
 (* The Linux personality: processes, threads, file descriptors and the
-   system-call table, all served by OCaml/Lwt inside the unikernel.
+   system-call table. Policies are migrating to Soma; guest-machine and Lwt
+   operations are interpreted by native adapters inside the unikernel.
 
    Scheduling is cooperative at system-call granularity: a guest thread runs
    (Guest.enter) until it traps; the trap is handled by an Lwt promise.  A
@@ -14,6 +15,8 @@ open Lwt.Infix
 let src = Logs.Src.create "lx" ~doc:"Linux personality"
 
 module Log = (val Logs.src_log src : Logs.LOG)
+
+module Policy = Kernel_policy
 
 let trace = ref false
 let ( let* ) = Lwt.bind
@@ -164,8 +167,8 @@ let init_pid = ref 0
 
 let reg th i = Guest.get th.ctx i
 let set_reg th i v = Guest.set th.ctx i v
-let u32 x = x land 0xffffffff
-let s32 x = let x = u32 x in if x land 0x80000000 <> 0 then x - 0x100000000 else x
+let u32 = Policy.u32
+let s32 = Policy.s32
 
 let get_fd p n = Hashtbl.find_opt p.fds n
 
@@ -206,49 +209,46 @@ let close_fd p n =
       obj_close f.obj;
       0
 
-let pipe_cap = 65536
+let pipe_cap = Policy.pipe_capacity
 
 (* MAP_SHARED file mappings: the same (file, range) always maps to the same
    guest memory, so several mappers (SQLite's WAL index, one per connection)
    see each other's stores.  write(2) on the file is mirrored into them. *)
 let shared_maps : (int, (int * int * int) list) Hashtbl.t = Hashtbl.create 8 (* ino -> (foff, len, addr) *)
 
-let shared_lookup ino off len =
-  List.find_map
-    (fun (fo, fl, a) -> if off >= fo && off + len <= fo + fl then Some (a + (off - fo)) else None)
+let shared_ranges ino =
+  List.map (fun (offset, size, address) -> ((offset, size), address))
     (Option.value ~default:[] (Hashtbl.find_opt shared_maps ino))
+
+let shared_lookup ino off len = Policy.shared_lookup (shared_ranges ino) off len
 
 let shared_mirror_write ino pos (data : string) =
-  List.iter
-    (fun (fo, fl, a) ->
-      let lo = max pos fo and hi = min (pos + String.length data) (fo + fl) in
-      if lo < hi then Guest.poke (a + (lo - fo)) (String.sub data (lo - pos) (hi - lo)))
-    (Option.value ~default:[] (Hashtbl.find_opt shared_maps ino))
-
+  List.iter (fun ((address, offset), size) -> Guest.poke address (String.sub data offset size))
+    (Policy.mirror_plan (shared_ranges ino) pos (String.length data))
 
 (* readiness: (readable, writable, hangup) *)
 let rec poll_obj o =
-  match o.k with
-  | Reg _ | Dirh _ | Null | Zero | Rand -> (true, true, false)
-  | Tty t -> (Tty.readable t, true, false)
-  | PipeR p -> (Buffer.length p.pbuf > 0 || p.writers = 0, false, p.writers = 0)
-  | PipeW p -> (false, Buffer.length p.pbuf < pipe_cap || p.readers = 0, p.readers = 0)
-  | Sockpair { rx; tx; _ } -> (Buffer.length rx.pbuf > 0 || rx.writers = 0, Buffer.length tx.pbuf < pipe_cap, rx.writers = 0)
-  | Event e -> (e.cnt > 0, true, false)
-  | Timer t -> (t.ticks > 0 || (t.next > 0 && mono_ns () >= t.next), false, false)
-  | Epoll h -> (Hashtbl.fold (fun _ e acc -> acc || epi_events e <> 0) h false, false, false)
-  | Sock k ->
-      if k.stype = 2 then (not (Queue.is_empty k.udpq), true, false)
-      else
-        ( Buffer.length k.rx > 0 || k.eof || k.serr <> 0,
-          (k.flow <> None && not k.eof) || k.serr <> 0,
-          k.eof && Buffer.length k.rx = 0 && k.flow <> None )
+  let state = match o.k with
+  | Reg _ | Dirh _ | Null | Zero | Rand -> Policy.Poll_always
+  | Tty t -> Policy.Poll_tty (Tty.readable t)
+  | PipeR p -> Policy.Poll_pipe_read (Buffer.length p.pbuf, p.writers)
+  | PipeW p -> Policy.Poll_pipe_write (Buffer.length p.pbuf, p.readers)
+  | Sockpair { rx; tx; _ } -> Policy.Poll_socketpair (Buffer.length rx.pbuf, rx.writers, Buffer.length tx.pbuf)
+  | Event e -> Policy.Poll_event e.cnt
+  | Timer t ->
+      let ticks = t.ticks and deadline = t.next in
+      let now = if Policy.timer_needs_clock ticks deadline then mono_ns () else 0 in
+      Policy.Poll_timer (ticks, deadline, now)
+  | Epoll h -> Policy.Poll_epoll (Hashtbl.fold (fun _ e acc -> acc || epi_events e <> 0) h false)
+  | Sock k -> if k.stype = 2 then Policy.Poll_datagram (not (Queue.is_empty k.udpq))
+      else Policy.Poll_stream (Buffer.length k.rx, k.eof, k.serr, k.flow <> None)
+  in
+  let ((readable, writable), hangup) = Policy.poll_state state in
+  (readable, writable, hangup)
 
 and ready_mask o ev =
   let r, w, h = poll_obj o in
-  (if r && ev land 1 <> 0 then 1 else 0)
-  lor (if w && ev land 4 <> 0 then 4 else 0)
-  lor (if h then 0x10 lor (ev land 0x2000) else 0)
+  Policy.ready_mask r w h ev
 
 (* Each wake source counts its events (a write to an eventfd or pipe, data
    on a socket, a key on the tty).  Linux's EPOLLET reports a new edge on
@@ -266,38 +266,31 @@ and gen_of o =
 (* events to report now; for EPOLLET the bits that rose since the last
    report, plus readability again after a new event *)
 and epi_events e =
-  let m = ready_mask e.eobj e.ev in
-  (* an entry with no event bits (an EPOLLONESHOT that fired) reports
-     nothing, not even hangup, until EPOLL_CTL_MOD re-arms it *)
-  if e.ev land 0x0fffffff = 0 then 0
-  else if e.ev land (1 lsl 31) = 0 then m
-  else
-    let fresh = if gen_of e.eobj <> e.lastgen then m land (1 lor 0x10 lor 0x2000) else 0 in
-    (m land lnot e.last) lor fresh
+  let current = ready_mask e.eobj e.ev in
+  Policy.epoll_events e.ev current e.last (gen_of e.eobj) e.lastgen
 
 (* earliest timer deadline among objects, to bound waits *)
 let timer_deadline objs =
-  List.fold_left
-    (fun acc o -> match o.k with Timer t when t.next > 0 -> min acc t.next | _ -> acc)
-    max_int objs
+  List.fold_left (fun acc o -> match o.k with
+    | Timer t -> Policy.timer_deadline_step acc t.next | _ -> acc) Policy.signed_max objs
 
-(* Wait until [cond ()] returns Some, the deadline (mono ns) passes, or the
-   thread dies. *)
-let deliverable th = List.exists (fun s -> th.sigmask land (1 lsl (s - 1)) = 0 || s = 9) th.pending
+let deliverable th = Policy.signals_deliverable th.sigmask th.pending
 
 let rec wait_until ?(deadline = max_int) th cond =
-  if not th.alive then Lwt.return `Dead
-  else
-    match cond () with
-    | Some v -> Lwt.return (`Ok v)
-    | None when deliverable th -> Lwt.return `Intr
-    | None ->
-        let now = mono_ns () in
-        if now >= deadline then Lwt.return `Timeout
-        else
-          let w = Lwt_condition.wait changed in
-          let w = if deadline = max_int then w else Lwt.pick [ w; sleep_ns (deadline - now) ] in
-          w >>= fun () -> wait_until ~deadline th cond
+  let rec perform = function
+    | Policy.Wait_dead -> Lwt.return `Dead
+    | Policy.Wait_result value -> Lwt.return (`Ok value)
+    | Policy.Wait_interrupted -> Lwt.return `Intr
+    | Policy.Wait_timeout -> Lwt.return `Timeout
+    | Policy.Wait_condition continue -> perform (continue (cond ()))
+    | Policy.Wait_signals continue -> perform (continue (deliverable th))
+    | Policy.Wait_clock continue -> perform (continue (mono_ns ()))
+    | Policy.Wait_pause delay ->
+        let changed_wait = Lwt_condition.wait changed in
+        let wake = match delay with None -> changed_wait | Some ns -> Lwt.pick [changed_wait; sleep_ns ns] in
+        wake >>= fun () -> wait_until ~deadline th cond
+  in
+  perform (Policy.wait_step th.alive deadline)
 
 (* timespec -> ns *)
 let ts_ns a = if a = 0 then None else Some ((Guest.get_u64 a * 1_000_000_000) + Guest.get_u64 (a + 8))
@@ -600,21 +593,14 @@ let open_path p ~base path flags mode =
 let add_map p a l = p.maps <- (a, l) :: p.maps
 
 let remove_range p a l =
-  let e = a + l in
-  p.maps <-
-    List.concat_map
-      (fun (s, n) ->
-        let se = s + n in
-        if se <= a || s >= e then [ (s, n) ]
-        else (if s < a then [ (s, a - s) ] else []) @ if se > e then [ (e, se - e) ] else [])
-      p.maps;
+  p.maps <- Policy.remove_ranges a l p.maps;
   Mem.release a l
 
 let release_all p =
   List.iter (fun (a, l) -> Mem.release a l) p.maps;
   p.maps <- []
 
-let map_len_at p a = List.find_map (fun (s, n) -> if s = a then Some n else None) p.maps
+let map_len_at p a = Policy.map_len_at p.maps a
 
 (* ---------------- fixed-address images ----------------
 
@@ -656,7 +642,7 @@ let drop_space p =
   p.space <- 0;
   p.gspace <- None
 
-let in_resv h a = List.exists (fun (s, l) -> a >= s && a < s + l) h.resv
+let in_resv h a = Policy.in_reservations a h.resv
 
 let hvm_frame h =
   match h.spare with
@@ -707,15 +693,7 @@ let hvm_release h space a len =
     List.iter (fun (pg, f) -> drop pg f; Hashtbl.remove h.pages pg) gone
   end
 
-let resv_remove h a len =
-  let e = a + len in
-  h.resv <-
-    List.concat_map
-      (fun (s, n) ->
-        let se = s + n in
-        if se <= a || s >= e then [ (s, n) ]
-        else (if s < a then [ (s, a - s) ] else []) @ if se > e then [ (e, se - e) ] else [])
-      h.resv
+let resv_remove h a len = h.resv <- Policy.remove_ranges a len h.resv
 
 let ensure_hvm p =
   match p.hvm with

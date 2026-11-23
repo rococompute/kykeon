@@ -19,6 +19,8 @@ unikernel/lx/shell_arith.ml
 unikernel/lx/shell_arith.mli
 unikernel/lx/shell_expand.ml
 unikernel/lx/shell_expand.mli
+unikernel/lx/kernel_policy.ml
+unikernel/lx/kernel_policy.mli
 soma/.soma-cache/
 payloads/dl/
 payloads/hello

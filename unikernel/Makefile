@@ -28,6 +28,9 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_arith
 	python3 ../soma/generate-allocator.py --module shell_expand
 
+soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_policy
+
 dune.build: config.ml
 	$(OPAM_EXEC) mirage configure -t hvt
 
@@ -85,12 +88,18 @@ lx/shell_expand.ml: ../soma/shell_expand.soma ../soma/shell_expand.exp ../soma/s
 lx/shell_expand.mli: lx/shell_expand.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_expand
 
-dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/soma_nat.ml $(wildcard *.ml lx/*.ml lx/*.c) | soma-allocator soma-shell
+lx/kernel_policy.ml: ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module kernel_policy
+
+lx/kernel_policy.mli: lx/kernel_policy.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_policy
+
+dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/kernel_policy.ml lx/kernel_policy.mli lx/soma_nat.ml $(wildcard *.ml lx/*.ml lx/*.c) | soma-allocator soma-shell soma-kernel
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
 # the dummy shell's cases (lx/test/*.sh), run on the host
-test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/soma_nat.ml lx/uint63.ml
+test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/kernel_policy.ml lx/kernel_policy.mli lx/soma_nat.ml lx/uint63.ml
 	python3 ../soma/generate-allocator.py --module shell_parser
 	python3 ../soma/generate-allocator.py --module shell_words
 	python3 ../soma/generate-allocator.py --module shell_scan
@@ -99,6 +108,7 @@ test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.ml
 	python3 ../soma/generate-allocator.py --module shell_lexer
 	python3 ../soma/generate-allocator.py --module shell_arith
 	python3 ../soma/generate-allocator.py --module shell_expand
+	python3 ../soma/generate-allocator.py --module kernel_policy
 	$(OPAM_EXEC) dune build --root . --profile release @lx/test/runtest
 
 test-soma:
@@ -107,4 +117,4 @@ test-soma:
 clean:
 	rm -rf _build dist/agent.hvt dune.build mirage
 
-.PHONY: all clean test test-soma soma-allocator soma-shell
+.PHONY: all clean test test-soma soma-allocator soma-shell soma-kernel

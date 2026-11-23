@@ -57,6 +57,23 @@ Each slice needs stated properties and behavioral parity checks before the
 production image changes. Native C/assembly remains a trusted boundary in
 this phase; the complete coding-agent image is not yet formally verified.
 
+## Kernel policies: used by the production image
+
+`kernel_policy.soma` begins the largest remaining OCaml portion, `kernel.ml`.
+It owns readiness/epoll and wait decisions, timer/signal selection, shared-map
+write plans and memory/reservation range removal, with signed native-word
+semantics. The native adapter performs object access, guest memory writes and
+Lwt wakeups. Eleven local properties and the assumption audit are checked by
+`make`/the host test target; only the primitive Int63 type is permitted.
+`build/soma-kernel_policy.json` binds sources, proofs and products.
+
+84,146 differential policy cases and `sh test/soma-kernel.sh` cover readiness,
+epoll edges, signed boundaries, wait effect order, mapping plans and actual
+guest pipes/eventfd/socketpairs/timed waits/mappings. The existing syscall,
+shell and seven-agent boot checks also pass. These are local contracts and
+behavioral evidence, not a proof of the entire kernel. The full kernel scope
+and remaining slices are tracked in `KERNEL-REWRITE.md`.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

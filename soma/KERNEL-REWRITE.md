@@ -1,0 +1,39 @@
+# Kernel rewrite on soma-rewrite
+
+The active project objective is to migrate all handwritten production OCaml
+into Soma, selecting the largest remaining portion. `kernel.ml` was selected
+at 2,403 lines after the parameter-expansion checkpoint. This is the current
+target; the syscall table is its largest block. C/assembly libraries stay
+unchanged. Generated OCaml is a checked compiler product.
+
+## In the image
+
+`kernel_policy.soma` owns signed 32-bit conversion, per-object readiness,
+readiness/epoll masks, timer selection, signal deliverability, ordered wait
+requests, shared-mapping lookup/write plans and mapped/reserved range removal.
+The native kernel snapshots object fields and interprets guest-memory/Lwt
+operations. Eleven local properties cover empty plans, readiness cases,
+disarmed epoll and wait request ordering; only the primitive Int63 type
+assumption is accepted. They do not prove complete kernel semantics.
+
+Differential tests compare original policy snapshots/output plans, including
+signed-word boundaries and wrapping: 11,584 readiness, 28,788 epoll, 20,289
+memory, 3,468 wait-order and 20,017 scalar cases. The actual guest regression
+`sh test/soma-kernel.sh` checks pipes, epoll edges/eventfd rearming, timed waits,
+socketpair hangup and repeated mmap/munmap using the existing Python payload.
+It makes no model calls and changes no C/assembly source.
+
+## Remaining kernel scope
+
+1. Complete syscall selection and scalar/ABI policies, including existing
+   aliases, guarded cases, compatibility returns and unknown-call behavior.
+2. Descriptor installation/lifetime, read/write and socket policies, epoll
+   updates and guest-structure layouts.
+3. Process/thread lifecycle, clone/exec/wait and signal delivery/return.
+4. Low/high memory reservations, copy-on-write/fixed images and mapping effects.
+5. Scheduling/trap orchestration and the remaining mutable kernel state, with
+   native guest-machine operations kept as explicit runtime boundaries.
+
+Commit and verify each slice against the original behavior. Keep the entire
+project objective active until all required production policies have moved,
+and select the next largest portion after completing the kernel target.
