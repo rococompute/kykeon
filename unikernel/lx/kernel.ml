@@ -276,26 +276,31 @@ let write_ts a ns = apply_abi_writes (fun () -> 0) (Abi.timespec_plan a ns)
 
 let tty_write t s = Tty.write t s
 
-let io_source ~write o = match o.k with
-  | Reg _ -> Io.Io_file
-  | Dirh _ -> Io.Io_directory
-  | Null -> Io.Io_null | Zero -> Io.Io_zero | Rand -> Io.Io_random
-  | Tty t -> Io.Io_tty (if write then false else Tty.readable t)
-  | PipeR p when not write -> Io.Io_pipe_read (Buffer.length p.pbuf, p.writers)
-  | PipeW p when write -> Io.Io_pipe_write (Buffer.length p.pbuf, p.readers, p.pgen)
-  | Sockpair {rx;tx;_} -> if write then Io.Io_pipe_write (Buffer.length tx.pbuf, tx.readers, tx.pgen)
-      else Io.Io_pipe_read (Buffer.length rx.pbuf, rx.writers)
-  | Event e -> Io.Io_event (e.cnt,e.sema,e.egen)
-  | Timer t -> Io.Io_timer (t.ticks,t.next,t.interval)
-  | Sock k -> if k.stype=2 then Io.Io_datagram (not (Queue.is_empty k.udpq))
-      else Io.Io_stream (Buffer.length k.rx,k.serr,k.eof,k.flow<>None,k.connecting)
-  | _ -> Io.Io_bad
+module Object_io=Kernel_object_io
+module Object_io_runtime=Kernel_object_io_adapter
+let object_io_native = {
+  Object_io.view=(fun o -> let kind=o.k in match kind with
+    |Reg _->Object_io.File|Dirh _->Object_io.Directory|Null->Object_io.Null|Zero->Object_io.Zero|Rand->Object_io.Random
+    |Tty tty->Object_io.Terminal tty|PipeR pipe->Object_io.Reader pipe|PipeW pipe->Object_io.Writer pipe
+    |Sockpair pair->Object_io.Pair(pair.rx,pair.tx)|Event _->Object_io.Event kind|Timer _->Object_io.Timer kind
+    |Sock socket->Object_io.Socket socket|_->Object_io.Other);
+  flags=(fun o->o.fl);readable=Tty.readable;pipe_buffer=(fun p->p.pbuf);
+  pipe_word=(fun p field->match field with Object_io.Pipe_readers->p.readers|Object_io.Pipe_writers->p.writers|Object_io.Pipe_generation->p.pgen);
+  kind_word=(fun kind field->match kind,field with
+    |Event e,Object_io.Event_count->e.cnt|Event e,Object_io.Event_generation->e.egen
+    |Timer t,Object_io.Timer_ticks->t.ticks|Timer t,Object_io.Timer_next->t.next|Timer t,Object_io.Timer_interval->t.interval|_->assert false);
+  semaphore=(function Event event->event.sema|_->assert false);
+  socket_word=(fun socket field->match field with Object_io.Socket_type->socket.stype|Object_io.Socket_error->socket.serr);
+  socket_flag=(fun socket field->match field with Object_io.Socket_connecting->socket.connecting|Object_io.Socket_eof->socket.eof);
+  flow=(fun socket->socket.flow);socket_buffer=(fun socket->socket.rx);
+  queue_empty=(fun socket->Queue.is_empty socket.udpq);peer=(fun socket->socket.peer);stack=(fun()-> !Net.stack);
+  buffer_length=Buffer.length;length=String.length;
+  ready_source=Object_io_runtime.ready_source;read_plan=Object_io_runtime.read_plan String.length;write_plan=Object_io_runtime.write_plan String.length;transport_plan=Transport.send_plan;
+}
+let io_source ~write o=Object_io_runtime.canonical_source(Object_io.source object_io_native write o)
 
 let io_effects th o ~write ~send ~retry =
-  let buffer () = match o.k with
-    | PipeR p | PipeW p -> p.pbuf
-    | Sockpair {rx;tx;_} -> (if write then tx else rx).pbuf
-    | Sock k -> k.rx | _ -> assert false in
+  let buffer () = Object_io_runtime.buffer object_io_native ~write o in
   { Io_runtime.read_file = (fun address length -> match o.k with
       | Reg n -> Vfs.pread_guest n o.pos address length | _ -> assert false);
     write_file = (fun position data -> match o.k with
@@ -322,8 +327,8 @@ let io_effects th o ~write ~send ~retry =
     buffer_add = (fun data -> Buffer.add_string (buffer ()) data);
     take_datagram = (fun () -> match o.k with Sock k -> Option.map (fun (_,_,data) -> data) (Queue.take_opt k.udpq) | _ -> assert false);
     send; clock = mono_ns; notify;
-    wait = (fun deadline -> wait_until ~deadline th (fun () -> if Io.wait_ready (io_source ~write o) then Some () else None)
-      >|= function `Ok () -> true | _ -> false);
+    wait = (fun deadline -> wait_until ~deadline th (fun () -> Object_io_runtime.ready object_io_native ~write o)
+      >|= Object_io_runtime.wait_result);
     retry }
 
 let rec transport_effects k network =
@@ -345,24 +350,13 @@ let rec transport_effects k network =
     enqueue = (fun ip port data -> Queue.add (ip,port,data) k.udpq);
     notify }
 
-let rec obj_read th o address length : int Lwt.t =
-  let source = io_source ~write:false o in
-  Io_runtime.perform (io_effects th o ~write:false ~send:(fun _ -> assert false)
-    ~retry:(fun () -> obj_read th o address length))
-    (Io.read_object String.length source (o.fl land o_nonblock <> 0) address length)
-
-let rec obj_write th o data : int Lwt.t =
-  let source = io_source ~write:true o in
-  Io_runtime.perform (io_effects th o ~write:true
-    ~send:(fun data -> match o.k with Sock k -> sock_send th k o data None | _ -> assert false)
-    ~retry:(fun () -> obj_write th o data))
-    (Io.write_object String.length source (o.fl land o_nonblock <> 0) (o.fl land o_append <> 0) data)
-
-and sock_send _ k _ data destination =
-  let network = !Net.stack in
-  let plan = Transport.send_plan k.stype k.serr k.connecting (k.flow <> None) k.eof
-    (network <> None) k.peer destination data (String.length data) in
-  Lwt.return (Transport_runtime.perform (transport_effects k network) plan)
+let object_io_effects = {
+  Object_io_runtime.native=object_io_native;io=io_effects;perform=Io_runtime.perform;
+  transport=transport_effects;perform_transport=Transport_runtime.perform;
+}
+let obj_read th o address length=Object_io_runtime.read object_io_effects th o address length
+let obj_write th o data=Object_io_runtime.write object_io_effects th o data
+let sock_send th socket object_ data destination=Object_io_runtime.send object_io_effects th socket object_ data destination
 
 (* ---------------- filesystem primitives ---------------- *)
 

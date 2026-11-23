@@ -1,0 +1,57 @@
+Theorem successful_wait_retries:wait_result Wait_ok=true.
+Proof. reflexivity. Qed.
+Theorem interrupted_wait_does_not_retry:wait_result Wait_interrupted=false.
+Proof. reflexivity. Qed.
+Theorem timed_out_wait_does_not_retry:wait_result Wait_timeout=false.
+Proof. reflexivity. Qed.
+Theorem dead_wait_does_not_retry:wait_result Wait_dead=false.
+Proof. reflexivity. Qed.
+Theorem pipe_read_observes_writers_before_buffer:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)p,
+ pipe_read native p=let writers:=pipe_word native p Pipe_writers in
+ let buffer:=pipe_buffer native p in let queued:=buffer_length native buffer in Io_pipe_read queued writers.
+Proof. reflexivity. Qed.
+Theorem pipe_write_observes_generation_before_readers:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)p,
+ pipe_write native p=let generation:=pipe_word native p Pipe_generation in
+ let readers:=pipe_word native p Pipe_readers in let buffer:=pipe_buffer native p in
+ let queued:=buffer_length native buffer in Io_pipe_write queued readers generation.
+Proof. reflexivity. Qed.
+Theorem send_captures_network_before_length:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)socket data destination,
+ send_program native socket data destination=
+ let network:=stack native tt in let count:=length native data in
+ let remote:=peer native socket in let eof:=socket_flag native socket Socket_eof in
+ let connected:=match flow native socket with Some _=>true|None=>false end in
+ let connecting:=socket_flag native socket Socket_connecting in
+ let error:=socket_word native socket Socket_error in let kind:=socket_word native socket Socket_type in
+ (network,transport_plan native kind error connecting connected eof(match network with Some _=>true|None=>false end)remote destination data count).
+Proof. reflexivity. Qed.
+Theorem tty_write_never_tests_readability:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object tty,
+ view native object=Terminal tty->source native true object=Io_tty false.
+Proof. intros;unfold source;rewrite H;reflexivity. Qed.
+Theorem reader_write_is_bad:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object pipe,
+ view native object=Reader pipe->source native true object=Io_bad.
+Proof. intros;unfold source;rewrite H;reflexivity. Qed.
+Theorem writer_read_is_bad:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object pipe,
+ view native object=Writer pipe->source native false object=Io_bad.
+Proof. intros;unfold source;rewrite H;reflexivity. Qed.
+Theorem pair_read_selects_rx:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object rx tx,
+ view native object=Pair rx tx->source native false object=pipe_read native rx.
+Proof. intros;unfold source;rewrite H;reflexivity. Qed.
+Theorem pair_write_selects_tx:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object rx tx,
+ view native object=Pair rx tx->source native true object=pipe_write native tx.
+Proof. intros;unfold source;rewrite H;reflexivity. Qed.
+Theorem pair_buffer_read_selects_rx:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object rx tx,
+ view native object=Pair rx tx->buffer native false object=Some(pipe_buffer native rx).
+Proof. intros;unfold buffer;rewrite H;reflexivity. Qed.
+Theorem pair_buffer_write_selects_tx:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object rx tx,
+ view native object=Pair rx tx->buffer native true object=Some(pipe_buffer native tx).
+Proof. intros;unfold buffer;rewrite H;reflexivity. Qed.
+Theorem socket_send_rereads_current_view:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object socket,
+ view native object=Socket socket->socket_of native object=Some socket.
+Proof. intros;unfold socket_of;rewrite H;reflexivity. Qed.
+Theorem file_has_no_buffer:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object,
+ view native object=File->buffer native false object=None.
+Proof. intros;unfold buffer;rewrite H;reflexivity. Qed.
+Theorem datagram_observes_only_queue_after_type:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object socket,
+ view native object=Socket socket->socket_word native socket Socket_type=2%uint63->
+ source native false object=Io_datagram(negb(queue_empty native socket)).
+Proof. intros;unfold source;rewrite H,H0;reflexivity. Qed.

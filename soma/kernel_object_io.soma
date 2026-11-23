@@ -1,0 +1,109 @@
+(** The native object-I/O envelope: ordered live observations precede the
+    existing checked I/O/transport programs. Every retry starts a fresh view. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.String.
+Inductive pipe_field:=Pipe_readers|Pipe_writers|Pipe_generation.
+Inductive kind_field:=Event_count|Event_generation|Timer_ticks|Timer_next|Timer_interval.
+Inductive socket_field:=Socket_type|Socket_error.
+Inductive socket_bool:=Socket_connecting|Socket_eof.
+Inductive kind_view(T P K S:Type):=
+|File|Directory|Null|Zero|Random|Terminal(t:T)|Reader(p:P)|Writer(p:P)
+|Pair(rx tx:P)|Event(k:K)|Timer(k:K)|Socket(s:S)|Other.
+Arguments File{T P K S}. Arguments Directory{T P K S}. Arguments Null{T P K S}.
+Arguments Zero{T P K S}. Arguments Random{T P K S}. Arguments Terminal{T P K S}t.
+Arguments Reader{T P K S}p. Arguments Writer{T P K S}p. Arguments Pair{T P K S}rx tx.
+Arguments Event{T P K S}k. Arguments Timer{T P K S}k. Arguments Socket{T P K S}s.
+Arguments Other{T P K S}.
+Inductive observed_source:=
+|Io_file|Io_directory|Io_null|Io_zero|Io_random|Io_tty(ready:bool)
+|Io_pipe_read(queued writers:PrimInt63.int)|Io_pipe_write(queued readers generation:PrimInt63.int)
+|Io_event(count:PrimInt63.int)(semaphore:bool)(generation:PrimInt63.int)
+|Io_timer(ticks next interval:PrimInt63.int)|Io_datagram(queued:bool)
+|Io_stream(queued error:PrimInt63.int)(eof connected connecting:bool)|Io_bad.
+Record intrinsics(O T P K S B F N A J:Type):={
+ view:O->kind_view T P K S;flags:O->PrimInt63.int;
+ readable:T->bool;pipe_buffer:P->B;pipe_word:P->pipe_field->PrimInt63.int;
+ kind_word:K->kind_field->PrimInt63.int;semaphore:K->bool;
+ socket_word:S->socket_field->PrimInt63.int;socket_flag:S->socket_bool->bool;
+ flow:S->option F;socket_buffer:S->B;queue_empty:S->bool;
+ peer:S->option(string*PrimInt63.int);stack:unit->option N;
+ buffer_length:B->PrimInt63.int;length:string->PrimInt63.int;
+ ready_source:observed_source->bool;
+ read_plan:observed_source->bool->PrimInt63.int->PrimInt63.int->A;
+ write_plan:observed_source->bool->bool->string->A;
+ transport_plan:PrimInt63.int->PrimInt63.int->bool->bool->bool->bool->option(string*PrimInt63.int)->option(string*PrimInt63.int)->string->PrimInt63.int->J
+}.
+Arguments view{O T P K S B F N A J} _.
+Arguments flags{O T P K S B F N A J} _.
+Arguments readable{O T P K S B F N A J} _.
+Arguments pipe_buffer{O T P K S B F N A J} _.
+Arguments pipe_word{O T P K S B F N A J} _.
+Arguments kind_word{O T P K S B F N A J} _.
+Arguments semaphore{O T P K S B F N A J} _.
+Arguments socket_word{O T P K S B F N A J} _.
+Arguments socket_flag{O T P K S B F N A J} _.
+Arguments flow{O T P K S B F N A J} _.
+Arguments socket_buffer{O T P K S B F N A J} _.
+Arguments queue_empty{O T P K S B F N A J} _.
+Arguments peer{O T P K S B F N A J} _.
+Arguments stack{O T P K S B F N A J} _.
+Arguments buffer_length{O T P K S B F N A J} _.
+Arguments length{O T P K S B F N A J} _.
+Arguments ready_source{O T P K S B F N A J} _.
+Arguments read_plan{O T P K S B F N A J} _.
+Arguments write_plan{O T P K S B F N A J} _.
+Arguments transport_plan{O T P K S B F N A J} _.
+Section Programs.
+Context{O T P K S B F N A J:Type}(native:intrinsics O T P K S B F N A J).
+Definition pipe_read p:=
+ let writers:=pipe_word native p Pipe_writers in
+ let buffer:=pipe_buffer native p in let queued:=buffer_length native buffer in
+ Io_pipe_read queued writers.
+Definition pipe_write p:=
+ let generation:=pipe_word native p Pipe_generation in
+ let readers:=pipe_word native p Pipe_readers in
+ let buffer:=pipe_buffer native p in let queued:=buffer_length native buffer in
+ Io_pipe_write queued readers generation.
+Definition source (write:bool)object:=match view native object with
+|File=>Io_file|Directory=>Io_directory|Null=>Io_null|Zero=>Io_zero|Random=>Io_random
+|Terminal t=>Io_tty(if write then false else readable native t)
+|Reader p=>if write then Io_bad else pipe_read p
+|Writer p=>if write then pipe_write p else Io_bad
+|Pair rx tx=>if write then pipe_write tx else pipe_read rx
+|Event k=>let generation:=kind_word native k Event_generation in
+ let sema:=semaphore native k in let count:=kind_word native k Event_count in Io_event count sema generation
+|Timer k=>let interval:=kind_word native k Timer_interval in
+ let next:=kind_word native k Timer_next in let ticks:=kind_word native k Timer_ticks in Io_timer ticks next interval
+|Socket socket=>let kind:=socket_word native socket Socket_type in
+ if PrimInt63.eqb kind 2%uint63 then let empty:=queue_empty native socket in Io_datagram(negb empty)
+ else let connecting:=socket_flag native socket Socket_connecting in
+ let connected:=match flow native socket with Some _=>true|None=>false end in
+ let eof:=socket_flag native socket Socket_eof in let error:=socket_word native socket Socket_error in
+ let buffer:=socket_buffer native socket in let queued:=buffer_length native buffer in
+ Io_stream queued error eof connected connecting
+|Other=>Io_bad end.
+Definition buffer (write:bool)object:=match view native object with
+|Reader p|Writer p=>Some(pipe_buffer native p)
+|Pair rx tx=>Some(pipe_buffer native(if write then tx else rx))
+|Socket socket=>Some(socket_buffer native socket)|_=>None end.
+Definition socket_of object:=match view native object with Socket socket=>Some socket|_=>None end.
+Definition ready write object:=if ready_source native(source write object)then Some tt else None.
+Definition read_program object address count:=
+ let observed:=source false object in let bits:=flags native object in
+ read_plan native observed(negb(PrimInt63.eqb(PrimInt63.land bits 2048%uint63)0%uint63))address count.
+Definition write_program object data:=
+ let observed:=source true object in
+ let append:=flags native object in let nonblock:=flags native object in
+ write_plan native observed(negb(PrimInt63.eqb(PrimInt63.land nonblock 2048%uint63)0%uint63))
+ (negb(PrimInt63.eqb(PrimInt63.land append 1024%uint63)0%uint63))data.
+Definition send_program socket data destination:=
+ let network:=stack native tt in let count:=length native data in
+ let remote:=peer native socket in let eof:=socket_flag native socket Socket_eof in
+ let connected:=match flow native socket with Some _=>true|None=>false end in
+ let connecting:=socket_flag native socket Socket_connecting in
+ let error:=socket_word native socket Socket_error in let kind:=socket_word native socket Socket_type in
+ (network,transport_plan native kind error connecting connected eof(match network with Some _=>true|None=>false end)remote destination data count).
+End Programs.
+Inductive wait_answer:=Wait_ok|Wait_timeout|Wait_dead|Wait_interrupted.
+Definition wait_result answer:=match answer with Wait_ok=>true|_=>false end.
+Definition main:=(source,buffer,socket_of,ready,read_program,write_program,send_program,wait_result).
