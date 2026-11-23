@@ -12,11 +12,13 @@
 
    Input comes from a driver (scripted keys, or a network session). *)
 
-type screen = {
+module Screen = Tty_screen_adapter
+
+type screen = Screen.screen = {
   mutable rows : int;
   mutable cols : int;
   mutable grid : string array array;
-  mutable alt : string array array option; (* saved primary while on alt screen *)
+  mutable alt : string array array option;
   mutable cr : int;
   mutable cc : int;
   mutable saved : int * int;
@@ -50,7 +52,7 @@ type t = {
   mutable in_gen : int; (* input events, for EPOLLET *)
 }
 
-let blank rows cols = Array.init rows (fun _ -> Array.make cols " ")
+let blank = Screen.blank
 
 let default_termios () =
   let b = Bytes.make 36 '\000' in
@@ -90,59 +92,13 @@ let onlcr t = flag t 4 0o1 && flag t 4 0o4
 
 (* ---------------- screen model ---------------- *)
 
-let scroll_up s n =
-  for _ = 1 to n do
-    for r = s.top to s.bot - 1 do
-      s.grid.(r) <- s.grid.(r + 1)
-    done;
-    s.grid.(s.bot) <- Array.make s.cols " "
-  done
-
-let scroll_down s n =
-  for _ = 1 to n do
-    for r = s.bot downto s.top + 1 do
-      s.grid.(r) <- s.grid.(r - 1)
-    done;
-    s.grid.(s.top) <- Array.make s.cols " "
-  done
-
-let clamp s =
-  s.cr <- max 0 (min (s.rows - 1) s.cr);
-  s.cc <- max 0 (min (s.cols - 1) s.cc)
-
-let linefeed s =
-  if s.cr = s.bot then scroll_up s 1 else if s.cr < s.rows - 1 then s.cr <- s.cr + 1
-
-let put_glyph s g =
-  if s.wrap_pending then begin
-    s.wrap_pending <- false;
-    s.cc <- 0;
-    linefeed s
-  end;
-  s.grid.(s.cr).(s.cc) <- g;
-  if s.cc = s.cols - 1 then s.wrap_pending <- true else s.cc <- s.cc + 1
-
-let erase_line s r a b =
-  for c = max 0 a to min (s.cols - 1) b do
-    s.grid.(r).(c) <- " "
-  done
-
-let resize t rows cols =
-  let s = t.scr in
-  let g = blank rows cols in
-  for r = 0 to min rows s.rows - 1 do
-    for c = 0 to min cols s.cols - 1 do
-      g.(r).(c) <- s.grid.(r).(c)
-    done
-  done;
-  s.grid <- g;
-  s.rows <- rows;
-  s.cols <- cols;
-  s.top <- 0;
-  s.bot <- rows - 1;
-  t.ws_rows <- rows;
-  t.ws_cols <- cols;
-  clamp s
+let scroll_up = Screen.scroll_up
+let scroll_down = Screen.scroll_down
+let clamp = Screen.clamp
+let linefeed = Screen.linefeed
+let put_glyph = Screen.put_glyph
+let erase_line = Screen.erase_line
+let resize t rows cols = Screen.resize t.scr rows cols (fun rows cols -> t.ws_rows <- rows; t.ws_cols <- cols)
 
 (* Bytes the terminal "types back" in answer to a query. *)
 let reply t s =
@@ -150,117 +106,9 @@ let reply t s =
   t.in_gen <- t.in_gen + 1;
   t.on_change ()
 
-let params b =
-  let s = Buffer.contents b in
-  let n = String.length s in
-  let priv = if n > 0 && (s.[0] = '?' || s.[0] = '>' || s.[0] = '<' || s.[0] = '=') then Some s.[0] else None in
-  let body = match priv with Some _ -> String.sub s 1 (n - 1) | None -> s in
-  (* strip intermediate bytes *)
-  let inter = Buffer.create 2 in
-  let body =
-    String.concat ""
-      (List.map (fun c -> String.make 1 c)
-         (List.filter
-            (fun c -> if c = ' ' || c = '$' || c = '"' || c = '\'' then (Buffer.add_char inter c; false) else true)
-            (List.init (String.length body) (String.get body))))
-  in
-  let ps =
-    List.map
-      (fun x -> match int_of_string_opt (List.hd (String.split_on_char ':' x)) with Some v -> v | None -> 0)
-      (if body = "" then [] else String.split_on_char ';' body)
-  in
-  (priv, ps, Buffer.contents inter)
-
-let csi t b final =
-  let s = t.scr in
-  let priv, ps, inter = params b in
-  let p i d = match List.nth_opt ps i with Some 0 | None -> d | Some v -> v in
-  s.wrap_pending <- false;
-  match (priv, final) with
-  | None, 'A' -> s.cr <- max s.top (s.cr - p 0 1)
-  | None, 'B' -> s.cr <- min s.bot (s.cr + p 0 1)
-  | None, 'C' -> s.cc <- s.cc + p 0 1; clamp s
-  | None, 'D' -> s.cc <- s.cc - p 0 1; clamp s
-  | None, 'E' -> s.cr <- s.cr + p 0 1; s.cc <- 0; clamp s
-  | None, 'F' -> s.cr <- s.cr - p 0 1; s.cc <- 0; clamp s
-  | None, 'G' -> s.cc <- p 0 1 - 1; clamp s
-  | None, 'd' -> s.cr <- p 0 1 - 1; clamp s
-  | None, ('H' | 'f') -> s.cr <- p 0 1 - 1; s.cc <- p 1 1 - 1; clamp s
-  | None, 'J' -> (
-      match p 0 0 with
-      | 0 -> erase_line s s.cr s.cc (s.cols - 1); for r = s.cr + 1 to s.rows - 1 do erase_line s r 0 (s.cols - 1) done
-      | 1 -> erase_line s s.cr 0 s.cc; for r = 0 to s.cr - 1 do erase_line s r 0 (s.cols - 1) done
-      | _ -> for r = 0 to s.rows - 1 do erase_line s r 0 (s.cols - 1) done)
-  | None, 'K' -> (
-      match p 0 0 with
-      | 0 -> erase_line s s.cr s.cc (s.cols - 1)
-      | 1 -> erase_line s s.cr 0 s.cc
-      | _ -> erase_line s s.cr 0 (s.cols - 1))
-  | None, 'X' -> erase_line s s.cr s.cc (s.cc + p 0 1 - 1)
-  | None, 'P' ->
-      let n = p 0 1 and row = s.grid.(s.cr) in
-      for c = s.cc to s.cols - 1 do
-        row.(c) <- (if c + n < s.cols then row.(c + n) else " ")
-      done
-  | None, '@' ->
-      let n = p 0 1 and row = s.grid.(s.cr) in
-      for c = s.cols - 1 downto s.cc do
-        row.(c) <- (if c - n >= s.cc then row.(c - n) else " ")
-      done
-  | None, 'L' -> if s.cr >= s.top && s.cr <= s.bot then (let t0 = s.top in s.top <- s.cr; scroll_down s (p 0 1); s.top <- t0)
-  | None, 'M' -> if s.cr >= s.top && s.cr <= s.bot then (let t0 = s.top in s.top <- s.cr; scroll_up s (p 0 1); s.top <- t0)
-  | None, 'S' -> scroll_up s (p 0 1)
-  | None, 'T' -> scroll_down s (p 0 1)
-  | None, 'r' ->
-      s.top <- p 0 1 - 1;
-      s.bot <- p 1 s.rows - 1;
-      if s.top >= s.bot || s.bot >= s.rows then (s.top <- 0; s.bot <- s.rows - 1);
-      s.cr <- 0; s.cc <- 0
-  | None, 's' -> s.saved <- (s.cr, s.cc)
-  | None, 'u' -> let r, c = s.saved in s.cr <- r; s.cc <- c
-  (* queries *)
-  | None, 'n' when p 0 0 = 6 -> reply t (Printf.sprintf "\027[%d;%dR" (s.cr + 1) (s.cc + 1))
-  | None, 'n' when p 0 0 = 5 -> reply t "\027[0n"
-  | Some '?', 'n' when p 0 0 = 6 -> reply t (Printf.sprintf "\027[?%d;%dR" (s.cr + 1) (s.cc + 1))
-  | None, 'c' -> reply t "\027[?62;22c"
-  | Some '>', 'c' -> reply t "\027[>0;10;1c"
-  | Some '>', 'q' -> reply t "\027P>|mirage-vt(0.1)\027\\"
-  | None, 't' when p 0 0 = 18 -> reply t (Printf.sprintf "\027[8;%d;%dt" s.rows s.cols)
-  | None, 't' when p 0 0 = 14 -> reply t (Printf.sprintf "\027[4;%d;%dt" (s.rows * 16) (s.cols * 8))
-  | None, 't' when p 0 0 = 16 -> reply t "\027[6;16;8t"
-  | Some '?', 'p' when inter = "$" -> reply t (Printf.sprintf "\027[?%d;2$y" (p 0 0))
-  | Some '?', 'u' -> () (* kitty keyboard query: unsupported; the DA1 reply that follows says so *)
-  (* modes *)
-  | Some '?', ('h' | 'l') ->
-      let on = final = 'h' in
-      List.iter
-        (fun m ->
-          if m = 1049 || m = 1047 || m = 47 then begin
-            if on && s.alt = None then begin
-              s.alt <- Some s.grid;
-              if m = 1049 then s.saved <- (s.cr, s.cc);
-              s.grid <- blank s.rows s.cols
-            end
-            else if (not on) then
-              match s.alt with
-              | Some g ->
-                  s.grid <- g;
-                  s.alt <- None;
-                  if m = 1049 then (let r, c = s.saved in s.cr <- r; s.cc <- c)
-              | None -> ()
-          end)
-        ps
-  | _ -> () (* SGR and everything else: no visual attributes are kept *)
-
-let osc t b =
-  let s = Buffer.contents b in
-  match String.split_on_char ';' s with
-  | ("10" | "11" | "12") :: "?" :: _ as l ->
-      let code = List.hd l in
-      let rgb = if code = "11" then "0000/0000/0000" else "ffff/ffff/ffff" in
-      reply t (Printf.sprintf "\027]%s;rgb:%s\027\\" code rgb)
-  | "4" :: idx :: "?" :: _ -> reply t (Printf.sprintf "\027]4;%s;rgb:8080/8080/8080\027\\" idx)
-  | _ -> ()
+let params = Screen.params
+let csi t b final = Screen.csi t.scr (reply t) b final
+let osc t b = Screen.osc (reply t) b
 
 let feed_byte t c =
   let s = t.scr in

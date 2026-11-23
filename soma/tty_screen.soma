@@ -1,0 +1,149 @@
+(** VT screen policy. Native storage/arrays and integer rendering are explicit
+    primitives. Loop phases retain the original signed OCaml for-loop bounds;
+    they add no new budget or screen-parameter validation. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub.
+Definition mul:=PrimInt63.mul. Definition lt:=PrimInt63.ltsb. Definition eq:=PrimInt63.eqb.
+Definition wmin a b:=if lt a b then a else b. Definition wmax a b:=if lt a b then b else a.
+Definition le a b:=negb(lt b a).
+Definition bytes ns:=string_of_list_ascii(map ascii_of_nat ns).
+Inductive field:=Rows|Cols|Cursor_row|Cursor_col|Top|Bottom.
+Record view:={rows:PrimInt63.int;cols:PrimInt63.int;cr:PrimInt63.int;cc:PrimInt63.int;top:PrimInt63.int;bot:PrimInt63.int;wrap:bool;saved:PrimInt63.int*PrimInt63.int}.
+Record intrinsics:={integer:string->option PrimInt63.int;decimal:PrimInt63.int->string}.
+Definition empty_number native text:=match integer native text with Some n=>n|None=>zero end.
+Fixpoint separate separator chars current parts:=match chars with []=>reverse(string_of_list_ascii(reverse current)::parts)
+|c::rest=>if Ascii.eqb c separator then separate separator rest[](string_of_list_ascii(reverse current)::parts)else separate separator rest(c::current)parts end.
+Definition split separator text:=separate separator(list_ascii_of_string text)[][] .
+Fixpoint strip chars body inter:=match chars with []=>(string_of_list_ascii(reverse body),string_of_list_ascii(reverse inter))
+|c::rest=>if existsb(Ascii.eqb c)(list_ascii_of_string " $""'")then strip rest body(c::inter)else strip rest(c::body)inter end.
+Definition params native text:=
+ let '(priv,body):=match list_ascii_of_string text with
+ |c::rest=>if existsb(Ascii.eqb c)(list_ascii_of_string "?><=")then(Some c,string_of_list_ascii rest)else(None,text)
+ |[] =>(None,text)end in
+ let '(body,inter):=strip(list_ascii_of_string body)[][] in
+ let parts:=if String.eqb body ""then[]else split(ascii_of_nat 59)body in
+ (priv,map_tail(fun text=>empty_number native(match split(ascii_of_nat 58)text with []=>""|first::_=>first end))parts,inter).
+Definition parameter ps index default:=match nth_error ps index with Some n=>if eq n zero then default else n|None=>default end.
+Section Actions.
+Context {G R:Type}.
+Inductive action:=
+|Screen_done
+|Screen_state(next:view->action)
+|Screen_set(field:field)(value:PrimInt63.int)(next:action)
+|Screen_wrap(value:bool)(next:action)
+|Screen_save(value:PrimInt63.int*PrimInt63.int)(next:action)
+|Screen_grid(next:G->action)
+|Screen_set_grid(grid:G)(next:action)
+|Screen_alt(next:option G->action)
+|Screen_set_alt(grid:option G)(next:action)
+|Screen_blank(rows cols:PrimInt63.int)(next:G->action)
+|Screen_blank_row(cols:PrimInt63.int)(next:R->action)
+|Screen_row(index:PrimInt63.int)(next:R->action)
+|Screen_set_row(index:PrimInt63.int)(row:R)(next:action)
+|Screen_grid_row(grid:G)(index:PrimInt63.int)(next:R->action)
+|Screen_cell(row:R)(index:PrimInt63.int)(next:string->action)
+|Screen_set_cell(row:R)(index:PrimInt63.int)(glyph:string)(next:action)
+|Screen_reply(text:string)(next:action)
+|Screen_window(rows cols:PrimInt63.int)(next:action)
+|Screen_scroll(up:bool)(count index:PrimInt63.int)(next:action)
+|Screen_scroll_rows(up:bool)(index last:PrimInt63.int)(next:action)
+|Screen_erase(row start last:PrimInt63.int)(next:action)
+|Screen_erase_lines(first last:PrimInt63.int)(next:action)
+|Screen_shift(row:R)(toward_right:bool)(index last count limit:PrimInt63.int)(next:action)
+|Screen_copy_rows(grid:G)(new_rows new_cols old_rows old_cols index last:PrimInt63.int)(next:action)
+|Screen_copy_cells(grid:G)(row index last:PrimInt63.int)(next:action)
+|Screen_modes(on:bool)(values:list PrimInt63.int)(next:action).
+Definition clamp next:=Screen_state(fun s=>Screen_set Cursor_row(wmax zero(wmin(sub(rows s)one)(cr s)))
+ (Screen_state(fun s=>Screen_set Cursor_col(wmax zero(wmin(sub(cols s)one)(cc s)))next))).
+Definition scroll up count next:=if le one count then Screen_scroll up count one next else next.
+Definition linefeed next:=Screen_state(fun s=>if eq(cr s)(bot s)then scroll true one next
+ else if lt(cr s)(sub(rows s)one)then Screen_set Cursor_row(add(cr s)one)next else next).
+Definition glyph text next:=
+ let place:=Screen_state(fun s=>Screen_row(cr s)(fun row=>Screen_set_cell row(cc s)text
+ (Screen_state(fun s=>if eq(cc s)(sub(cols s)one)then Screen_wrap true next else Screen_set Cursor_col(add(cc s)one)next))))in
+ Screen_state(fun s=>if wrap s then Screen_wrap false(Screen_set Cursor_col zero(linefeed place))else place).
+Definition erase row first last next:=Screen_state(fun s=>let first:=wmax zero first in let last:=wmin(sub(cols s)one)last in
+ if le first last then Screen_erase row first last next else next).
+Definition resize new_rows new_cols:=Screen_blank new_rows new_cols(fun grid=>Screen_state(fun s=>
+ let install:=Screen_set_grid grid(Screen_set Rows new_rows(Screen_set Cols new_cols(Screen_set Top zero(Screen_set Bottom(sub new_rows one)(Screen_window new_rows new_cols(clamp Screen_done))))))in
+ let last:=sub(wmin new_rows(rows s))one in
+ if le zero last then Screen_copy_rows grid new_rows new_cols(rows s)(cols s)zero last install else install)).
+Definition saved_restore next:=Screen_state(fun s=>let '(r,c):=saved s in Screen_set Cursor_row r(Screen_set Cursor_col c next)).
+Definition position_reply native prefix s:=prefix++decimal native(add(cr s)one)++";"++decimal native(add(cc s)one)++"R".
+Definition csi native parsed final:=let '(priv,ps,inter):=parsed in let p:=parameter ps in
+ Screen_wrap false(Screen_state(fun s=>match priv,final with
+ |None,"A"%char=>Screen_set Cursor_row(wmax(top s)(sub(cr s)(p 0 one)))Screen_done
+ |None,"B"%char=>Screen_set Cursor_row(wmin(bot s)(add(cr s)(p 0 one)))Screen_done
+ |None,"C"%char=>Screen_set Cursor_col(add(cc s)(p 0 one))(clamp Screen_done)
+ |None,"D"%char=>Screen_set Cursor_col(sub(cc s)(p 0 one))(clamp Screen_done)
+ |None,"E"%char=>Screen_set Cursor_row(add(cr s)(p 0 one))(Screen_set Cursor_col zero(clamp Screen_done))
+ |None,"F"%char=>Screen_set Cursor_row(sub(cr s)(p 0 one))(Screen_set Cursor_col zero(clamp Screen_done))
+ |None,"G"%char=>Screen_set Cursor_col(sub(p 0 one)one)(clamp Screen_done)
+ |None,"d"%char=>Screen_set Cursor_row(sub(p 0 one)one)(clamp Screen_done)
+ |None,"H"%char|None,"f"%char=>Screen_set Cursor_row(sub(p 0 one)one)(Screen_set Cursor_col(sub(p 1 one)one)(clamp Screen_done))
+ |None,"J"%char=>let mode:=p 0 zero in if eq mode zero then erase(cr s)(cc s)(sub(cols s)one)
+    (let start:=add(cr s)one in let last:=sub(rows s)one in if le start last then Screen_erase_lines start last Screen_done else Screen_done)
+   else if eq mode one then erase(cr s)zero(cc s)(let last:=sub(cr s)one in if le zero last then Screen_erase_lines zero last Screen_done else Screen_done)
+   else let last:=sub(rows s)one in if le zero last then Screen_erase_lines zero last Screen_done else Screen_done
+ |None,"K"%char=>let mode:=p 0 zero in if eq mode zero then erase(cr s)(cc s)(sub(cols s)one)Screen_done
+   else if eq mode one then erase(cr s)zero(cc s)Screen_done else erase(cr s)zero(sub(cols s)one)Screen_done
+ |None,"X"%char=>erase(cr s)(cc s)(sub(add(cc s)(p 0 one))one)Screen_done
+ |None,"P"%char=>Screen_row(cr s)(fun row=>let last:=sub(cols s)one in if le(cc s)last then Screen_shift row false(cc s)last(p 0 one)(cols s)Screen_done else Screen_done)
+ |None,"@"%char=>Screen_row(cr s)(fun row=>let first:=sub(cols s)one in if le(cc s)first then Screen_shift row true first(cc s)(p 0 one)(cc s)Screen_done else Screen_done)
+ |None,"L"%char|None,"M"%char=>if le(top s)(cr s)&&le(cr s)(bot s)then Screen_set Top(cr s)(scroll(Ascii.eqb final "M"%char)(p 0 one)(Screen_set Top(top s)Screen_done))else Screen_done
+ |None,"S"%char=>scroll true(p 0 one)Screen_done
+ |None,"T"%char=>scroll false(p 0 one)Screen_done
+ |None,"r"%char=>Screen_set Top(sub(p 0 one)one)(Screen_set Bottom(sub(p 1(rows s))one)
+   (Screen_state(fun s=>let finish:=Screen_set Cursor_row zero(Screen_set Cursor_col zero Screen_done)in
+   if le(bot s)(top s)||le(rows s)(bot s)then Screen_set Top zero(Screen_set Bottom(sub(rows s)one)finish)else finish)))
+ |None,"s"%char=>Screen_save(cr s,cc s)Screen_done
+ |None,"u"%char=>saved_restore Screen_done
+ |None,"n"%char=>if eq(p 0 zero)6%uint63 then Screen_reply(position_reply native(bytes[27]++"[")s)Screen_done
+   else if eq(p 0 zero)5%uint63 then Screen_reply(bytes[27]++"[0n")Screen_done else Screen_done
+ |Some "?"%char,"n"%char=>if eq(p 0 zero)6%uint63 then Screen_reply(position_reply native(bytes[27]++"[?")s)Screen_done else Screen_done
+ |None,"c"%char=>Screen_reply(bytes[27]++"[?62;22c")Screen_done
+ |Some ">"%char,"c"%char=>Screen_reply(bytes[27]++"[>0;10;1c")Screen_done
+ |Some ">"%char,"q"%char=>Screen_reply(bytes[27]++"P>|mirage-vt(0.1)"++bytes[27;92])Screen_done
+ |None,"t"%char=>if eq(p 0 zero)18%uint63 then Screen_reply(bytes[27]++"[8;"++decimal native(rows s)++";"++decimal native(cols s)++"t")Screen_done
+   else if eq(p 0 zero)14%uint63 then Screen_reply(bytes[27]++"[4;"++decimal native(mul(rows s)16%uint63)++";"++decimal native(mul(cols s)8%uint63)++"t")Screen_done
+   else if eq(p 0 zero)16%uint63 then Screen_reply(bytes[27]++"[6;16;8t")Screen_done else Screen_done
+ |Some "?"%char,"p"%char=>if String.eqb inter "$"then Screen_reply(bytes[27]++"[?"++decimal native(p 0 zero)++";2$y")Screen_done else Screen_done
+ |Some "?"%char,"h"%char|Some "?"%char,"l"%char=>Screen_modes(Ascii.eqb final "h"%char)ps Screen_done
+ |_,_=>Screen_done end)).
+Definition osc text:=match split(ascii_of_nat 59)text with
+ |code::query::rest=>if String.eqb query "?"then
+  if String.eqb code "10"||String.eqb code "11"||String.eqb code "12"then
+   Some(bytes[27]++"]"++code++";rgb:"++(if String.eqb code "11"then"0000/0000/0000"else"ffff/ffff/ffff")++bytes[27;92])
+  else match rest with "?"::more=>if String.eqb code "4"then Some(bytes[27]++"]4;"++query++";rgb:8080/8080/8080"++bytes[27;92])else None|_=>None end
+  else match rest with "?"::more=>if String.eqb code "4"then Some(bytes[27]++"]4;"++query++";rgb:8080/8080/8080"++bytes[27;92])else None|_=>None end
+ |_=>None end.
+Definition step action:=match action with
+ |Screen_scroll up count index next=>Screen_state(fun s=>let after:=if eq index count then next else Screen_scroll up count(add index one)next in
+   let finish:=Screen_blank_row(cols s)(fun row=>Screen_set_row(if up then bot s else top s)row after)in
+   if up then let last:=sub(bot s)one in if le(top s)last then Screen_scroll_rows true(top s)last finish else finish
+   else let last:=add(top s)one in if le last(bot s)then Screen_scroll_rows false(bot s)last finish else finish)
+ |Screen_scroll_rows up index last next=>Screen_row(if up then add index one else sub index one)(fun row=>Screen_set_row index row
+   (if eq index last then next else Screen_scroll_rows up(if up then add index one else sub index one)last next))
+ |Screen_erase row index last next=>Screen_row row(fun target=>Screen_set_cell target index " "(if eq index last then next else Screen_erase row(add index one)last next))
+ |Screen_erase_lines index last next=>Screen_state(fun s=>erase index zero(sub(cols s)one)(if eq index last then next else Screen_erase_lines(add index one)last next))
+ |Screen_shift row toward_right index last count limit next=>
+   let source:=if toward_right then sub index count else add index count in
+   let finish:=if eq index last then next else Screen_shift row toward_right(if toward_right then sub index one else add index one)last count limit next in
+   if(if toward_right then le limit source else lt source limit)then Screen_cell row source(fun glyph=>Screen_set_cell row index glyph finish)else Screen_set_cell row index " "finish
+ |Screen_copy_rows grid new_rows new_cols old_rows old_cols index last next=>
+   let finish:=if eq index last then next else Screen_copy_rows grid new_rows new_cols old_rows old_cols(add index one)last next in
+   let bound:=sub(wmin new_cols old_cols)one in if le zero bound then Screen_copy_cells grid index zero bound finish else finish
+ |Screen_copy_cells grid row index last next=>Screen_row row(fun source=>Screen_cell source index(fun text=>Screen_grid_row grid row(fun target=>Screen_set_cell target index text(if eq index last then next else Screen_copy_cells grid row(add index one)last next))))
+ |Screen_modes on values next=>match values with []=>next|mode::rest=>let after:=Screen_modes on rest next in
+  if eq mode 1049%uint63||eq mode 1047%uint63||eq mode 47%uint63 then Screen_alt(fun alt=>
+   if on then match alt with Some _=>after|None=>Screen_grid(fun grid=>Screen_set_alt(Some grid)(Screen_state(fun s=>
+    let clear:=Screen_blank(rows s)(cols s)(fun blank=>Screen_set_grid blank after)in if eq mode 1049%uint63 then Screen_save(cr s,cc s)clear else clear)))end
+   else match alt with None=>after|Some grid=>Screen_set_grid grid(Screen_set_alt None(if eq mode 1049%uint63 then saved_restore after else after))end)else after end
+ |_=>action end.
+Definition main:=(@scroll,@clamp,@linefeed,@glyph,@erase,@resize,@csi,@step,params,osc).
+End Actions.

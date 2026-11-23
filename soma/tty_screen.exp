@@ -1,0 +1,28 @@
+Theorem clamp_reads_current_state : forall G R next, @clamp G R next = Screen_state(fun s=>Screen_set Cursor_row(wmax zero(wmin(sub(rows s)one)(cr s)))(Screen_state(fun s=>Screen_set Cursor_col(wmax zero(wmin(sub(cols s)one)(cc s)))next))).
+Proof. reflexivity. Qed.
+Theorem zero_scroll_has_no_effect : forall G R up next, @scroll G R up zero next = next.
+Proof. reflexivity. Qed.
+Theorem negative_scroll_has_no_effect : forall G R up next, @scroll G R up (sub zero one) next = next.
+Proof. reflexivity. Qed.
+Theorem empty_modes_finish : forall G R on next, @step G R(Screen_modes on [] next)=next.
+Proof. reflexivity. Qed.
+Theorem finished_screen_stable : forall G R, @step G R Screen_done = Screen_done.
+Proof. reflexivity. Qed.
+Theorem empty_params : forall native, params native ""=(None,[],"").
+Proof. reflexivity. Qed.
+Theorem empty_osc_unanswered : osc ""=None.
+Proof. reflexivity. Qed.
+Theorem erase_last_cell_finishes : forall G R row index last next, eq index last = true -> @step G R(Screen_erase row index last next)=Screen_row row(fun target=>Screen_set_cell target index " "next).
+Proof. intros G R row index last next Last. cbn [step]. rewrite Last. reflexivity. Qed.
+Theorem glyph_reads_wrap_before_storage : forall G R text next,
+  @glyph G R text next = Screen_state(fun s=>if wrap s then Screen_wrap false(Screen_set Cursor_col zero(linefeed (Screen_state(fun s=>Screen_row(cr s)(fun row=>Screen_set_cell row(cc s)text(Screen_state(fun s=>if eq(cc s)(sub(cols s)one)then Screen_wrap true next else Screen_set Cursor_col(add(cc s)one)next)))))))else Screen_state(fun s=>Screen_row(cr s)(fun row=>Screen_set_cell row(cc s)text(Screen_state(fun s=>if eq(cc s)(sub(cols s)one)then Screen_wrap true next else Screen_set Cursor_col(add(cc s)one)next))))).
+Proof. reflexivity. Qed.
+Theorem resize_allocates_before_state : forall G R rows cols,
+  exists next, @resize G R rows cols = Screen_blank rows cols next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem copy_reads_source_before_target : forall G R grid row index last next,
+  @step G R(Screen_copy_cells grid row index last next)=Screen_row row(fun source=>Screen_cell source index(fun text=>Screen_grid_row grid row(fun target=>Screen_set_cell target index text(if eq index last then next else Screen_copy_cells grid row(add index one)last next)))).
+Proof. reflexivity. Qed.
+Theorem private_keyboard_query_unanswered : forall G R native ps inter,
+  @csi G R native(Some "?"%char,ps,inter) "u"%char=Screen_wrap false(Screen_state(fun _=>Screen_done)).
+Proof. reflexivity. Qed.
