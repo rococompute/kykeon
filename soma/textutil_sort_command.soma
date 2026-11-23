@@ -108,4 +108,14 @@ Definition sort_step {F} (native : sort_intrinsics F) action := match action wit
     | inr error => Sort_error ("sort: open failed: " ++ path ++ ": " ++ error ++ newline) (Sort_done two) end)
   | None => Sort_out text (Sort_done (if eq status zero then zero else two)) end
 | _ => action end.
-Definition main := (@input_start,@input_step,@input_result,sort_start,@sort_step,@command_compare,accept_input).
+(** Native TMC map/sort operators keep their exact generic capabilities.
+    The pair layout makes native polymorphic compare use the payload to break
+    equal-hash ties, including its original functional-value exceptions. *)
+Definition hashed_pair{A}(hash:A->PrimInt63.int)(line:A):=(hash line,line).
+Definition hash_sort{A}(hash:A->PrimInt63.int)
+ (pair_map:(A->PrimInt63.int*A)->list A->list(PrimInt63.int*A))
+ (sort:((PrimInt63.int*A)->(PrimInt63.int*A)->PrimInt63.int)->list(PrimInt63.int*A)->list(PrimInt63.int*A))
+ (compare:(PrimInt63.int*A)->(PrimInt63.int*A)->PrimInt63.int)
+ (line_map:((PrimInt63.int*A)->A)->list(PrimInt63.int*A)->list A)(lines:list A):=
+ line_map snd(sort compare(pair_map(hashed_pair hash)lines)).
+Definition main := (@input_start,@input_step,@input_result,sort_start,@sort_step,@command_compare,accept_input,@hashed_pair,@hash_sort).

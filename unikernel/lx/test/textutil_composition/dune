@@ -1,0 +1,15 @@
+(rule
+ (target hash_production.ml)
+ (deps ../../textutil_sort_command_adapter.ml)
+ (action (with-stdout-to %{target} (progn (echo "open Hash_fixture\n") (cat %{deps})))))
+(executable
+ (name hash_composition_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules hash_composition_test hash_fixture hash_production ocaml_hash_reference)
+ (libraries shell_test_support lwt)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:hash_composition_test.exe}) (run %{exe:hash_composition_test.bc}))))

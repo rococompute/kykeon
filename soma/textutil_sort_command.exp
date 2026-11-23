@@ -63,3 +63,8 @@ Proof.
 Qed.
 Theorem tail_list_count_exact : forall A (items : list A), count_list items = List.length items.
 Proof. intros. unfold count_list. rewrite count_list_accumulator. lia. Qed.
+
+Theorem hashed_pair_places_hash_first:forall A hash(line:A),fst(hashed_pair hash line)=hash line. Proof. reflexivity. Qed.
+Theorem hashed_pair_borrows_payload:forall A hash(line:A),snd(hashed_pair hash line)=line. Proof. reflexivity. Qed.
+Theorem hash_sort_uses_whole_pair_comparator:forall A hash pair_map sort compare line_map(lines:list A),
+ hash_sort hash pair_map sort compare line_map lines=line_map snd(sort compare(pair_map(hashed_pair hash)lines)). Proof. reflexivity. Qed.

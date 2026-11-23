@@ -27,7 +27,7 @@ let run_inputs_with ops process name files state=
 let read_inputs ctx name files f=
  run_inputs_with {read=Cmd.read_path ctx;error=ctx.Cmd.err}
   (fun () path text->f path text >|=fun status->status,())name files() >|=fst
-let hash_sort lines=List.map snd(List.sort compare(List.map(fun line->Hashtbl.hash line,line)lines))
+let hash_sort lines=P.hash_sort Hashtbl.hash List.map List.sort compare List.map lines
 let stable_sort config lines=List.stable_sort(P.command_compare native config)lines
 
 type sort_operations={inputs:input_operations;byte:string->char;
