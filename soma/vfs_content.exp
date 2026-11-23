@@ -1,0 +1,73 @@
+Theorem directory_size_is_one_page : forall N F M B C node,
+ exists next, @metadata_size N F M B C node = Kind node next /\ next Directory = Return 4096%uint63.
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem disk_size_keeps_reported_value : forall N F M B C node file offset size,
+ exists next, @metadata_size N F M B C node = Kind node next /\ next(Disk_file file offset size)=Return size.
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem file_mode_is_regular : forall F M file memory,
+ @mode_of F M (Memory_file file memory)=32768%uint63.
+Proof. reflexivity. Qed.
+Theorem builtin_mode_is_regular : forall F M, @mode_of F M Builtin=32768%uint63.
+Proof. reflexivity. Qed.
+Theorem symlink_mode_is_preserved : forall F M target, @mode_of F M(Symlink target)=40960%uint63.
+Proof. reflexivity. Qed.
+Theorem character_dtype_is_preserved : forall F M, @dtype_of F M Character=2%uint63.
+Proof. reflexivity. Qed.
+Theorem disk_capacity_requests_nothing : forall N F M B C need,
+ @ensure_capacity N F M B C None need = Return tt.
+Proof. reflexivity. Qed.
+Theorem materialized_bytes_precede_file_storage : forall N F M B C file size text,
+ @loaded N F M B C file size text = Of_string text(fun buffer=>Store_memory file buffer size(fun _=>Return buffer)).
+Proof. reflexivity. Qed.
+Theorem materialization_reads_kind_first : forall N F M B D C node,
+ exists next, @materialize N F M B D C node = Memory_kind node next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem existing_memory_returns_original_buffer : forall N F M B D C node file record,
+ exists next, @materialize N F M B D C node = Memory_kind node next /\
+ next(Memory_file file record)=Memory_buffer record Memory_return.
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem materialization_nonfile_raises_synchronously : forall N F M B D C node,
+ exists next, @materialize N F M B D C node = Memory_kind node next /\ next Directory = Memory_raise 21%uint63.
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem nonfile_read_returns_failed_promise : forall N F M B D C node,
+ exists next, @read_start N F M B D C node = Read_kind node next /\ next Directory = Read_fail 21%uint63.
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem disk_read_is_direct : forall N F M B D C node file offset size,
+ exists next, @read_start N F M B D C node = Read_kind node next /\
+ next(Disk_file file offset size)=Read_disk(fun disk=>match disk with None=>Read_return ""|Some disk=>Read_raw disk offset size end).
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem memory_read_uses_logical_size : forall N F M B D C node file record,
+ exists next, @read_start N F M B D C node = Read_kind node next /\
+ next(Memory_file file record)=Read_sync(Size record(fun size=>Buffer record(fun buffer=>Substring buffer zero size Return))).
+Proof. intros. eexists. split; reflexivity. Qed.
+Theorem zero_count_has_no_available_bytes : available 10%uint63 0%uint63 0%uint63 = zero.
+Proof. reflexivity. Qed.
+Theorem beyond_eof_has_no_available_bytes : available 10%uint63 20%uint63 3%uint63 = zero.
+Proof. reflexivity. Qed.
+Theorem pread_checks_size_before_second_kind : forall N F M B D C node position address count,
+ exists next, @pread_start N F M B D C node position address count = Pread_sync(metadata_size node)next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem memory_update_needs_no_materialization : forall N F M node file record,
+ @initial_for N F M node(Memory_file file record)=Initial_return.
+Proof. reflexivity. Qed.
+Theorem disk_update_materializes_same_node : forall N F M node file offset size,
+ @initial_for N F M node(Disk_file file offset size)=Initial_materialize node.
+Proof. reflexivity. Qed.
+Theorem write_keeps_nested_map_boundary : forall N F M B C node position source offset count,
+ @write_start N F M B C node position source offset count = Update_kind node(fun kind=>
+ Update_map(initial_for node kind)(fun _=>write_after node position source offset count)).
+Proof. reflexivity. Qed.
+Theorem truncate_keeps_nested_map_boundary : forall N F M B C node count,
+ @truncate_start N F M B C node count = Update_kind node(fun kind=>Update_map(initial_for node kind)(fun _=>truncate_after node count)).
+Proof. reflexivity. Qed.
+Theorem modification_reads_time_before_assignment : forall N F M B C R node (value:R),
+ @modified N F M B C R node value = Clock(fun time=>Set_mtime node time(fun _=>Return value)).
+Proof. reflexivity. Qed.
+Theorem new_file_allocates_bytes_before_node : forall N F M B C mode text,
+ @new_file_start N F M B C mode text = Of_string text(fun buffer=>Length buffer(fun size=>Make_file buffer size mode(fun node=>modified node node))).
+Proof. reflexivity. Qed.
+Theorem default_file_permissions_are_preserved : default_file_mode=420%uint63.
+Proof. reflexivity. Qed.
+Theorem write_file_creates_before_install : forall N install new_file path text,
+ @write_file N install new_file path text = install path(new_file text).
+Proof. reflexivity. Qed.

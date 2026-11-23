@@ -1,0 +1,139 @@
+(** File metadata and contents policy. Mutable nodes/file records/memory
+    records/buffers/disks and timestamps are opaque storage handles. Native
+    primitives perform individual field, Bytes, block and guest operations.
+    Typed programs keep direct, map and nested-map promise scopes distinct. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Local Open Scope string_scope.
+Inductive view F M:=Disk_file(file:F)(offset size:PrimInt63.int)|Memory_file(file:F)(memory:M)
+ |Directory|Symlink(target:string)|Character|Builtin.
+Arguments Disk_file {F M} _ _ _. Arguments Memory_file {F M} _ _.
+Arguments Directory {F M}. Arguments Symlink {F M} _. Arguments Character {F M}. Arguments Builtin {F M}.
+Inductive sync N F M B C R:=
+ |Return(value:R)|Raise(code:PrimInt63.int)
+ |Kind(node:N)(next:view F M->sync N F M B C R)
+ |Buffer(memory:M)(next:B->sync N F M B C R)
+ |Size(memory:M)(next:PrimInt63.int->sync N F M B C R)
+ |Length(buffer:B)(next:PrimInt63.int->sync N F M B C R)
+ |Text_length(text:string)(next:PrimInt63.int->sync N F M B C R)
+ |Make_bytes(size:PrimInt63.int)(byte:ascii)(next:B->sync N F M B C R)
+ |Of_string(text:string)(next:B->sync N F M B C R)
+ |Substring(buffer:B)(offset size:PrimInt63.int)(next:string->sync N F M B C R)
+ |Fill(buffer:B)(offset size:PrimInt63.int)(byte:ascii)(next:unit->sync N F M B C R)
+ |Blit(source:B)(source_offset:PrimInt63.int)(target:B)(target_offset size:PrimInt63.int)(next:unit->sync N F M B C R)
+ |Set_buffer(memory:M)(buffer:B)(next:unit->sync N F M B C R)
+ |Set_size(memory:M)(size:PrimInt63.int)(next:unit->sync N F M B C R)
+ |Store_memory(file:F)(buffer:B)(size:PrimInt63.int)(next:unit->sync N F M B C R)
+ |Make_file(buffer:B)(size mode:PrimInt63.int)(next:N->sync N F M B C R)
+ |Clock(next:C->sync N F M B C R)
+ |Set_mtime(node:N)(time:C)(next:unit->sync N F M B C R)
+ |Poke(address:PrimInt63.int)(buffer:B)(offset size:PrimInt63.int)(next:unit->sync N F M B C R).
+Arguments Return {N F M B C R} _. Arguments Raise {N F M B C R} _.
+Arguments Kind {N F M B C R} _ _. Arguments Buffer {N F M B C R} _ _. Arguments Size {N F M B C R} _ _.
+Arguments Length {N F M B C R} _ _. Arguments Text_length {N F M B C R} _ _.
+Arguments Make_bytes {N F M B C R} _ _ _. Arguments Of_string {N F M B C R} _ _.
+Arguments Substring {N F M B C R} _ _ _ _. Arguments Fill {N F M B C R} _ _ _ _ _.
+Arguments Blit {N F M B C R} _ _ _ _ _ _. Arguments Set_buffer {N F M B C R} _ _ _.
+Arguments Set_size {N F M B C R} _ _ _. Arguments Store_memory {N F M B C R} _ _ _ _.
+Arguments Make_file {N F M B C R} _ _ _ _. Arguments Clock {N F M B C R} _.
+Arguments Set_mtime {N F M B C R} _ _ _. Arguments Poke {N F M B C R} _ _ _ _ _.
+Definition zero:=0%uint63.
+Definition maximum a b:=if PrimInt63.ltsb a b then b else a.
+Definition minimum a b:=if PrimInt63.ltsb a b then a else b.
+Definition metadata_size {N F M B C:Type}(node:N):sync N F M B C PrimInt63.int:=Kind node(fun kind=>match kind with
+ |Disk_file _ _ size=>Return size|Memory_file _ memory=>Size memory Return
+ |Symlink target=>Text_length target Return|Directory=>Return 4096%uint63|_=>Return zero end).
+Definition mode_of {F M:Type}(kind:view F M):PrimInt63.int:=match kind with
+ |Disk_file _ _ _|Memory_file _ _|Builtin=>32768%uint63|Directory=>16384%uint63|Symlink _=>40960%uint63|Character=>8192%uint63 end.
+Definition dtype_of {F M:Type}(kind:view F M):PrimInt63.int:=match kind with
+ |Disk_file _ _ _|Memory_file _ _|Builtin=>8%uint63|Directory=>4%uint63|Symlink _=>10%uint63|Character=>2%uint63 end.
+Definition metadata_mode {N F M B C:Type}(node:N):sync N F M B C PrimInt63.int:=Kind node(fun kind=>Return(mode_of kind)).
+Definition metadata_dtype {N F M B C:Type}(node:N):sync N F M B C PrimInt63.int:=Kind node(fun kind=>Return(dtype_of kind)).
+Definition capacity {N F M B C R:Type}(memory:M)need(k:unit->sync N F M B C R):sync N F M B C R:=
+ Buffer memory(fun buffer=>Length buffer(fun size=>if PrimInt63.ltsb size need then
+ Buffer memory(fun buffer=>Length buffer(fun size=>Make_bytes(maximum need(PrimInt63.mul 2%uint63 size))(ascii_of_nat 0)
+ (fun fresh=>Size memory(fun size=>Buffer memory(fun old=>Blit old zero fresh zero size(fun _=>Set_buffer memory fresh k))))))
+ else k tt)).
+Definition ensure_capacity {N F M B C:Type}(memory:option M)need:sync N F M B C unit:=match memory with
+ |None=>Return tt|Some memory=>capacity memory need(fun _=>Return tt)end.
+Definition loaded {N F M B C:Type}(file:F)size text:sync N F M B C B:=
+ Of_string text(fun buffer=>Store_memory file buffer size(fun _=>Return buffer)).
+Inductive memory N F M B D C:=
+ |Memory_kind(node:N)(next:view F M->memory N F M B D C)
+ |Memory_disk(next:option D->memory N F M B D C)
+ |Memory_buffer(record:M)(next:B->memory N F M B D C)
+ |Memory_return(buffer:B)|Memory_raise(code:PrimInt63.int)
+ |Memory_read(disk:D)(offset size:PrimInt63.int)(map:string->sync N F M B C B)
+ |Memory_value(text:string)(map:string->sync N F M B C B).
+Arguments Memory_kind {N F M B D C} _ _. Arguments Memory_disk {N F M B D C} _.
+Arguments Memory_buffer {N F M B D C} _ _. Arguments Memory_return {N F M B D C} _.
+Arguments Memory_raise {N F M B D C} _. Arguments Memory_read {N F M B D C} _ _ _ _.
+Arguments Memory_value {N F M B D C} _ _.
+Definition materialize {N F M B D C:Type}(node:N):memory N F M B D C:=Memory_kind node(fun kind=>match kind with
+ |Disk_file file offset size=>Memory_disk(fun disk=>match disk with
+  |None=>Memory_value ""(loaded file size)|Some disk=>Memory_read disk offset size(loaded file size)end)
+ |Memory_file _ memory=>Memory_buffer memory Memory_return|_=>Memory_raise 21%uint63 end).
+Inductive read N F M B D C:=
+ |Read_kind(node:N)(next:view F M->read N F M B D C)
+ |Read_disk(next:option D->read N F M B D C)
+ |Read_return(text:string)|Read_fail(code:PrimInt63.int)
+ |Read_raw(disk:D)(offset size:PrimInt63.int)|Read_sync(body:sync N F M B C string).
+Arguments Read_kind {N F M B D C} _ _. Arguments Read_disk {N F M B D C} _.
+Arguments Read_return {N F M B D C} _. Arguments Read_fail {N F M B D C} _.
+Arguments Read_raw {N F M B D C} _ _ _. Arguments Read_sync {N F M B D C} _.
+Definition read_start {N F M B D C:Type}(node:N):read N F M B D C:=Read_kind node(fun kind=>match kind with
+ |Disk_file _ offset size=>Read_disk(fun disk=>match disk with None=>Read_return ""|Some disk=>Read_raw disk offset size end)
+ |Memory_file _ memory=>Read_sync(Size memory(fun size=>Buffer memory(fun buffer=>Substring buffer zero size Return)))
+ |_=>Read_fail 21%uint63 end).
+Inductive pread N F M B D C:=
+ |Pread_kind(node:N)(next:view F M->pread N F M B D C)
+ |Pread_disk(next:option D->pread N F M B D C)
+ |Pread_return(value:PrimInt63.int)|Pread_fail(code:PrimInt63.int)
+ |Pread_sync(body:sync N F M B C PrimInt63.int)(next:PrimInt63.int->pread N F M B D C)
+ |Pread_raw(disk:D)(offset size address:PrimInt63.int)(map:unit->PrimInt63.int).
+Arguments Pread_kind {N F M B D C} _ _. Arguments Pread_disk {N F M B D C} _.
+Arguments Pread_return {N F M B D C} _. Arguments Pread_fail {N F M B D C} _.
+Arguments Pread_sync {N F M B D C} _ _. Arguments Pread_raw {N F M B D C} _ _ _ _ _.
+Definition available size position count:=maximum zero(minimum count(PrimInt63.sub size position)).
+Definition pread_start {N F M B D C:Type}(node:N)position address count:pread N F M B D C:=
+ Pread_sync(metadata_size node)(fun size=>let avail:=available size position count in
+ if PrimInt63.eqb avail zero then Pread_return zero else Pread_kind node(fun kind=>match kind with
+ |Disk_file _ offset _=>Pread_disk(fun disk=>match disk with None=>Pread_return zero
+  |Some disk=>Pread_raw disk(PrimInt63.add offset position)avail address(fun _=>avail)end)
+ |Memory_file _ memory=>Pread_sync(Buffer memory(fun buffer=>Poke address buffer position avail(fun _=>Return avail)))Pread_return
+ |_=>Pread_fail 21%uint63 end)).
+Definition modified {N F M B C R:Type}(node:N)(value:R):sync N F M B C R:=Clock(fun time=>Set_mtime node time(fun _=>Return value)).
+Definition written {N F M B C:Type}(node:N)(memory:M)position count:sync N F M B C PrimInt63.int:=
+ Size memory(fun size=>if PrimInt63.ltsb size(PrimInt63.add position count)
+ then Set_size memory(PrimInt63.add position count)(fun _=>modified node count)else modified node count).
+Definition copy_write {N F M B C:Type}(node:N)(memory:M)position(source:B)source_offset count:sync N F M B C PrimInt63.int:=
+ Buffer memory(fun buffer=>Blit source source_offset buffer position count(fun _=>written node memory position count)).
+Definition fill_write {N F M B C:Type}(node:N)(memory:M)position(source:B)source_offset count:sync N F M B C PrimInt63.int:=
+ Size memory(fun size=>if PrimInt63.ltsb size position then
+ Size memory(fun size=>Size memory(fun offset=>Buffer memory(fun buffer=>Fill buffer offset(PrimInt63.sub position size)(ascii_of_nat 0)
+ (fun _=>copy_write node memory position source source_offset count))))else copy_write node memory position source source_offset count).
+Definition write_after {N F M B C:Type}(node:N)position(source:B)source_offset count:sync N F M B C PrimInt63.int:=
+ Kind node(fun kind=>match kind with Memory_file _ memory=>capacity memory(PrimInt63.add position count)
+ (fun _=>fill_write node memory position source source_offset count)|_=>Raise 21%uint63 end).
+Definition truncate_after {N F M B C:Type}(node:N)count:sync N F M B C unit:=Kind node(fun kind=>match kind with
+ |Memory_file _ memory=>capacity memory count(fun _=>Size memory(fun size=>
+ let finish:=fun _=>Set_size memory count(fun _=>modified node tt)in
+ if PrimInt63.ltsb size count then Size memory(fun size=>Size memory(fun offset=>Buffer memory(fun buffer=>
+ Fill buffer offset(PrimInt63.sub count size)(ascii_of_nat 0)finish)))else finish tt))
+ |_=>Raise 21%uint63 end).
+Inductive initial N:=Initial_return|Initial_materialize(node:N).
+Arguments Initial_return {N}. Arguments Initial_materialize {N} _.
+Inductive update N F M B C R:=Update_kind(node:N)(next:view F M->update N F M B C R)
+ |Update_map(body:initial N)(map:unit->sync N F M B C R).
+Arguments Update_kind {N F M B C R} _ _. Arguments Update_map {N F M B C R} _ _.
+Definition initial_for {N F M:Type}(node:N)(kind:view F M):initial N:=match kind with Disk_file _ _ _=>Initial_materialize node|_=>Initial_return end.
+Definition write_start {N F M B C:Type}(node:N)position(source:B)source_offset count:update N F M B C PrimInt63.int:=
+ Update_kind node(fun kind=>Update_map(initial_for node kind)(fun _=>write_after node position source source_offset count)).
+Definition truncate_start {N F M B C:Type}(node:N)count:update N F M B C unit:=
+ Update_kind node(fun kind=>Update_map(initial_for node kind)(fun _=>truncate_after node count)).
+Definition new_file_start {N F M B C:Type}mode text:sync N F M B C N:=Of_string text(fun buffer=>Length buffer(fun size=>
+ Make_file buffer size mode(fun node=>modified node node))).
+Definition default_file_mode:=420%uint63.
+Definition write_file {N:Type}(install:string->N->unit)(new_file:string->N)path text:=install path(new_file text).
+Definition main:=(@metadata_size,@metadata_mode,@metadata_dtype,@ensure_capacity,@materialize,@read_start,@pread_start,
+ @write_start,@truncate_start,@new_file_start,@loaded,@capacity,@write_after,@truncate_after,available,@mode_of,@dtype_of,maximum,minimum,default_file_mode,@write_file).
