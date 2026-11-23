@@ -2,6 +2,7 @@ Import shell_words.
 (** Sequential scripts, conditional lists and pipelines. Runtime handles stay
     opaque; resumable nodes preserve unbounded iteration and ordered effects. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -24,14 +25,14 @@ Inductive condition_action :=
 | Condition_protected | Condition_finished.
 Definition enter_condition (_ : unit) := Condition_get (fun current => Condition_put (PrimInt63.add current one) Condition_protected).
 Definition leave_condition (_ : unit) := Condition_get (fun current => Condition_put (PrimInt63.sub current one) Condition_finished).
-Definition andor (C : Type) := (list C * list (string * list C))%type.
+Definition andor_group (C : Type) := (list C * list (string * list C))%type.
 Inductive execution_action (C B : Type) :=
 | Execution_done (status : PrimInt63.int)
 | Execution_exit (status : PrimInt63.int)
 | Execution_get_status (next : PrimInt63.int -> execution_action C B)
 | Execution_put_status (status : PrimInt63.int) (next : execution_action C B)
 | Execution_pipeline (conditional : bool) (commands : list C) (next : PrimInt63.int -> execution_action C B)
-| Execution_list (status : PrimInt63.int) (remaining : list (andor C))
+| Execution_list (status : PrimInt63.int) (remaining : list (andor_group C))
 | Execution_andor (first : list C) (remaining : list (string * list C)) (next : PrimInt63.int -> execution_action C B)
 | Execution_andor_more (total status index : PrimInt63.int) (last : option (PrimInt63.int * list C)) (remaining : list (string * list C))
 | Execution_check_exit (total status : PrimInt63.int) (last : option (PrimInt63.int * list C))
@@ -53,16 +54,17 @@ Arguments Execution_condition {C B} next. Arguments Execution_direct_command {C 
 Arguments Execution_capture {C B} next. Arguments Execution_stage {C B} command input capture next.
 Arguments Execution_final_stage {C B} command input next. Arguments Execution_contents {C B} capture next. Arguments Execution_pipeline_more {C B} input statuses remaining.
 Arguments Execution_pipefail {C B} next.
-Definition list_start {C B} (script : list (andor C)) : execution_action C B :=
+Definition list_start {C B} (script : list (andor_group C)) : execution_action C B :=
  Execution_get_status (fun current => Execution_list current script).
-Definition list_step {C B} status (script : list (andor C)) : execution_action C B :=
+Definition list_step {C B} status (script : list (andor_group C)) : execution_action C B :=
  match script with [] => Execution_done status
  | (first,rest)::remaining => Execution_andor first rest (fun status => Execution_list status remaining) end.
-Definition andor_start {C B} (word : nat -> PrimInt63.int) (first : list C) (rest : list (string * list C)) : execution_action C B :=
- let total := word (List.length rest) in
+Definition andor_start_total {C B} (total : PrimInt63.int) (first : list C) (rest : list (string * list C)) : execution_action C B :=
  Execution_pipeline (negb (PrimInt63.eqb total zero)) first (fun rc =>
    Execution_put_status rc (Execution_andor_more total rc one
      (if PrimInt63.eqb total zero then Some (zero,first) else None) rest)).
+Definition andor_start {C B} (word : nat -> PrimInt63.int) (first : list C) (rest : list (string * list C)) : execution_action C B :=
+ andor_start_total (word (List.length rest)) first rest.
 Definition andor_step {C B} total rc index last (rest : list (string * list C)) : execution_action C B :=
  match rest with
  | [] => Execution_check_exit total rc last
@@ -93,7 +95,7 @@ Definition pipeline_step {C B} input statuses (commands : list C) : execution_ac
 
 (** AST dispatch and the command catch boundary. Token, redirection/channel
     and command-body handles remain opaque runtime values. *)
-Definition script (C : Type) := list (andor C).
+Definition script (C : Type) := list (andor_group C).
 Inductive command_view (C I T : Type) :=
 | Command_simple_view (items : I)
 | Command_not_view (command : C)
@@ -234,5 +236,206 @@ Definition command_error {C I T E} command (failure : command_failure E) : comma
     let name := match name with None => "" | Some word => shell_words.display word ++ ": " end in
     Command_strerror code (fun message => Command_report_return ("sh: " ++ name ++ message ++ String (Ascii.ascii_of_nat 10) "") one))
 | Failure_other error => Command_fail error end.
-Definition main := (@list_start,@list_step,@andor_start,@andor_step,@check_exit,@pipeline_start,@pipeline_step,
+(** Native library execution owns recursion and Lwt scopes. The action machine
+    still selects every command; providers only perform primitive operations. *)
+Definition machine_length {A} (values : list A) := fold_left (fun count _ => PrimInt63.add count one) values zero.
+Definition native_andor_start {C B} first (rest : list (string * list C)) : execution_action C B :=
+ andor_start_total (machine_length rest) first rest.
+Definition status := PrimInt63.int.
+Definition status_promise := Soma.Handles.promise status.
+Definition exception_value := Soma.Handles.exception_value.
+Record condition_effects := Condition_effects {
+ get_condition : unit -> status; put_condition : status -> unit
+}.
+Definition condition_cleanup effects : Native.program (Soma.Handles.promise unit) :=
+ Native.Invoke (get_condition effects) (fun current =>
+ Native.Invoke (fun _ => put_condition effects (PrimInt63.sub current one)) (fun _ => Native.Promise_return tt)).
+Definition condition_program {A} effects (body : Native.callback unit (Soma.Handles.promise A)) : Native.program (Soma.Handles.promise A) :=
+ Native.Invoke (get_condition effects) (fun current =>
+ Native.Invoke (fun _ => put_condition effects (PrimInt63.add current one)) (fun _ =>
+ Native.Promise_finally (fun _ => Native.Export (Native.Call_callback body tt))
+   (fun _ => Native.Export (condition_cleanup effects)))).
+Definition in_cond {A} effects body := Native.Export (@condition_program A effects body).
+Record effects (C B : Type) := Effects {
+ condition : condition_effects;
+ get_status : unit -> status; put_status : status -> unit;
+ get_errexit : unit -> bool; get_pipefail : unit -> bool;
+ is_negated : C -> bool;
+ run_command_effect : C -> status_promise;
+ stage : C -> option string -> option B -> status_promise;
+ capture : unit -> B; contents : B -> string;
+ exit : status -> exception_value
+}.
+Arguments condition {C B} _. Arguments get_status {C B} _. Arguments put_status {C B} _ _.
+Arguments get_errexit {C B} _. Arguments get_pipefail {C B} _. Arguments is_negated {C B} _ _.
+Arguments run_command_effect {C B} _ _. Arguments stage {C B} _ _ _ _.
+Arguments capture {C B} _. Arguments contents {C B} _ _. Arguments exit {C B} _ _.
+Definition execution_step {C B} (effects : effects C B) (current : execution_action C B)
+ : Native.program (Native.progress (execution_action C B) (execution_action C B)) := match current with
+ | Execution_get_status next => Native.Invoke (get_status effects) (fun value => Native.Return (Native.Continue (next value)))
+ | Execution_put_status value next => Native.Invoke (fun _ => put_status effects value) (fun _ => Native.Return (Native.Continue next))
+ | Execution_list status remaining => Native.Return (Native.Continue (list_step status remaining))
+ | Execution_andor_more total status index last remaining => Native.Return (Native.Continue (andor_step total status index last remaining))
+ | Execution_check_exit total status last => Native.Invoke (fun _ => check_exit (is_negated effects) total status last) (fun next => Native.Return (Native.Continue next))
+ | Execution_errexit next => Native.Invoke (get_errexit effects) (fun enabled => Native.Return (Native.Continue (next enabled)))
+ | Execution_condition next => Native.Invoke (get_condition (condition effects)) (fun value => Native.Return (Native.Continue (next value)))
+ | Execution_capture next => Native.Invoke (capture effects) (fun value => Native.Return (Native.Continue (next value)))
+ | Execution_contents value next => Native.Invoke (fun _ => contents effects value) (fun text => Native.Return (Native.Continue (next text)))
+ | Execution_pipeline_more input statuses remaining => Native.Return (Native.Continue (pipeline_step input statuses remaining))
+ | Execution_pipefail next => Native.Invoke (get_pipefail effects) (fun enabled => Native.Return (Native.Continue (next enabled)))
+ | other => Native.Return (Native.Finish other) end.
+Definition execution_dispatch {C B} (self : Native.callback (execution_action C B) status_promise)
+ (effects : effects C B) (current : execution_action C B) : Native.program status_promise := match current with
+ | Execution_done status => Native.Promise_return status
+ | Execution_exit status => Native.Invoke (fun _ => exit effects status) Native.Promise_fail
+ | Execution_pipeline conditional commands next =>
+   Native.Promise_bind_entry (fun _ => Native.Export (
+     if conditional then Native.Bind (Native.New_callback (fun _ _ => Native.Call_callback self (pipeline_start commands)))
+       (condition_program (condition effects))
+     else Native.Call_callback self (pipeline_start commands)))
+     (fun status => Native.Export (Native.Call_callback self (next status)))
+ | Execution_andor first remaining next =>
+   Native.Promise_bind_entry (fun _ => Native.Export (Native.Promise_apply (fun _ => Native.Export (
+     Native.Call_callback self (native_andor_start first remaining)))))
+     (fun status => Native.Export (Native.Call_callback self (next status)))
+ | Execution_direct_command command => let run := run_command_effect effects in Native.Invoke (fun _ => run command) Native.Return
+ | Execution_stage command input capture next => Native.Promise_bind (fun _ => stage effects command input capture)
+     (fun status => Native.Export (Native.Call_callback self (next status)))
+ | Execution_final_stage command input next => Native.Promise_bind (fun _ => stage effects command input None)
+     (fun status => Native.Export (Native.Promise_catch
+       (fun _ => Native.Export (Native.Call_callback self (next status)))
+       (fun error => Native.Export (Native.Promise_fail error))))
+ | _ => Native.Assert_failure "lx/shell_execution_adapter.ml" 132 5 end.
+Definition execution_program {C B} (effects : effects C B) initial :=
+ Native.Bind (Native.New_callback (fun self current =>
+   Native.Bind (Native.Loop (execution_step effects) current) (execution_dispatch self effects)))
+   (fun self => Native.Call_callback self initial).
+Definition execute {C B} (effects : effects C B) initial := Native.Export (execution_program effects initial).
+Definition pipeline {C B} (effects : effects C B) commands := Native.Export (execution_program effects (pipeline_start commands)).
+Definition andor {C B} (effects : effects C B) (commands : andor_group C) :=
+ Native.Export (execution_program effects (native_andor_start (fst commands) (snd commands))).
+Definition run_list {C B} (effects : effects C B) commands := Native.Export (execution_program effects (list_start commands)).
+Record command_effects (C I T Q : Type) := Command_effects {
+ command_condition : condition_effects;
+ pause : unit -> Soma.Handles.promise unit;
+ view : C -> command_view C I T;
+ simple : I -> Q -> status_promise;
+ invoke_command : C -> Q -> status_promise;
+ command_list : script C -> Q -> status_promise;
+ redirect : I -> Q -> Native.callback Q status_promise -> status_promise;
+ subshell : Native.callback unit status_promise -> status_promise;
+ consumable : Q -> Q * (unit -> Soma.Handles.promise unit);
+ expand_values : I -> Q -> Soma.Handles.promise (list string);
+ positions : unit -> list string;
+ set_variable : string -> string -> unit;
+ classify_loop : exception_value -> loop_failure exception_value;
+ break : status -> exception_value;
+ continue : status -> exception_value;
+ word : T -> option string;
+ expand_subject : string -> Q -> Soma.Handles.promise (list string);
+ expand_pattern : string -> Q -> Soma.Handles.promise (list string);
+ matches : string -> string -> bool;
+ get_functions : unit -> list (string * C);
+ put_functions : list (string * C) -> unit;
+ classify : exception_value -> command_failure exception_value;
+ simple_word : C -> option string;
+ strerror : status -> string;
+ report : string -> Q -> Soma.Handles.promise unit;
+ command_exit : status -> exception_value
+}.
+Arguments command_condition {C I T Q} _. Arguments pause {C I T Q} _. Arguments view {C I T Q} _ _.
+Arguments simple {C I T Q} _ _ _. Arguments invoke_command {C I T Q} _ _ _. Arguments command_list {C I T Q} _ _ _.
+Arguments redirect {C I T Q} _ _ _ _. Arguments subshell {C I T Q} _ _. Arguments consumable {C I T Q} _ _.
+Arguments expand_values {C I T Q} _ _ _. Arguments positions {C I T Q} _. Arguments set_variable {C I T Q} _ _ _.
+Arguments classify_loop {C I T Q} _ _. Arguments break {C I T Q} _ _. Arguments continue {C I T Q} _ _.
+Arguments word {C I T Q} _ _. Arguments expand_subject {C I T Q} _ _ _. Arguments expand_pattern {C I T Q} _ _ _.
+Arguments matches {C I T Q} _ _ _. Arguments get_functions {C I T Q} _. Arguments put_functions {C I T Q} _ _.
+Arguments classify {C I T Q} _ _. Arguments simple_word {C I T Q} _ _. Arguments strerror {C I T Q} _ _.
+Arguments report {C I T Q} _ _ _. Arguments command_exit {C I T Q} _ _.
+Definition command_executor_step {C I T Q} (effects : command_effects C I T Q)
+ (current : command_action C I T exception_value)
+ : Native.program (Native.progress (command_action C I T exception_value) (command_action C I T exception_value)) := match current with
+ | Command_if arms otherwise => Native.Return (Native.Continue (command_if_step arms otherwise))
+ | Command_while until condition body last count => Native.Return (Native.Continue (command_while_step until condition body last count))
+ | Command_for name body last remaining => Native.Return (Native.Continue (command_for_step name body last remaining))
+ | Command_positions next => Native.Invoke (positions effects) (fun values => Native.Return (Native.Continue (next values)))
+ | Command_set_variable name value next => Native.Invoke (fun _ => set_variable effects name value) (fun _ => Native.Return (Native.Continue next))
+ | Command_word token next => Native.Invoke (fun _ => word effects token) (fun value => Native.Return (Native.Continue (next value)))
+ | Command_case subject arms => Native.Return (Native.Continue (command_case_step subject arms))
+ | Command_patterns remaining reversed next => Native.Return (Native.Continue (command_patterns_step remaining reversed next))
+ | Command_match_patterns subject patterns next => Native.Return (Native.Continue (command_match_step subject patterns next))
+ | Command_match pattern subject next => Native.Invoke (fun _ => matches effects pattern subject) (fun matched => Native.Return (Native.Continue (next matched)))
+ | Command_get_functions next => Native.Invoke (get_functions effects) (fun functions => Native.Return (Native.Continue (next functions)))
+ | Command_put_functions functions next => Native.Invoke (fun _ => put_functions effects functions) (fun _ => Native.Return (Native.Continue next))
+ | Command_name command next => Native.Invoke (fun _ => simple_word effects command) (fun name => Native.Return (Native.Continue (next name)))
+ | Command_strerror code next => Native.Invoke (fun _ => strerror effects code) (fun message => Native.Return (Native.Continue (next message)))
+ | other => Native.Return (Native.Finish other) end.
+Definition command_executor_dispatch {C I T Q}
+ (self : Native.callback (Q * command_action C I T exception_value) status_promise)
+ (effects : command_effects C I T Q) (context : Q) (current : command_action C I T exception_value) : Native.program status_promise := match current with
+ | Command_done status => Native.Promise_return status
+ | Command_pause command => Native.Promise_bind (pause effects)
+    (fun _ => Native.Export (Native.Call_callback self (context,Command_protected command)))
+ | Command_protected command => Native.Promise_catch
+    (fun _ => Native.Export (Native.Invoke (fun _ => view effects command)
+      (fun value => Native.Call_callback self (context,command_dispatch value))))
+    (fun error => Native.Export (Native.Invoke (fun _ => classify effects error)
+      (fun failure => Native.Call_callback self (context,command_error command failure))))
+ | Command_simple items => Native.Invoke (fun _ => simple effects items context) Native.Return
+ | Command_negate command =>
+    Native.Promise_map_entry (fun _ => Native.Export (
+      Native.Bind (Native.New_callback (fun _ _ => Native.Invoke (fun _ => invoke_command effects command context) Native.Return))
+        (condition_program (command_condition effects))))
+      (fun status => Native.Export (Native.Return (negate_status status)))
+ | Command_redirect items body => Native.Bind (Native.New_callback (fun _ context => Native.Call_callback self (context,body)))
+    (fun invoke => Native.Invoke (fun _ => redirect effects items context invoke) Native.Return)
+ | Command_subshell body => Native.Bind (Native.New_callback (fun _ _ => Native.Call_callback self (context,body)))
+    (fun invoke => Native.Invoke (fun _ => subshell effects invoke) Native.Return)
+ | Command_list body => Native.Invoke (fun _ => command_list effects body context) Native.Return
+ | Command_if_condition body next =>
+    Native.Promise_bind_entry (fun _ => Native.Export (
+      Native.Bind (Native.New_callback (fun _ _ => Native.Invoke (fun _ => command_list effects body context) Native.Return))
+        (condition_program (command_condition effects))))
+      (fun status => Native.Export (Native.Call_callback self (context,next status)))
+ | Command_consumable body => Native.Invoke (fun _ => consumable effects context) (fun prepared =>
+    let '(context,cleanup) := prepared in
+    Native.Promise_finally (fun _ => Native.Export (Native.Call_callback self (context,body)))
+      (fun _ => Native.Export (Native.Invoke cleanup Native.Return)))
+ | Command_expand_values words next => Native.Promise_bind (fun _ => expand_values effects words context)
+    (fun values => Native.Export (Native.Call_callback self (context,next values)))
+ | Command_loop_body body next => Native.Promise_bind_entry
+    (fun _ => Native.Export (Native.Promise_catch
+      (fun _ => Native.Export (Native.Promise_map (fun _ => command_list effects body context)
+        (fun status => Native.Export (Native.Return (Loop_next status)))))
+      (fun error => Native.Export (Native.Invoke (fun _ => classify_loop effects error) (fun failure =>
+        match loop_error failure with inl error => Native.Promise_fail error | inr outcome => Native.Promise_return outcome end)))))
+    (fun outcome => Native.Export (Native.Call_callback self (context,next outcome)))
+ | Command_loop_pause next => Native.Promise_bind (pause effects)
+    (fun _ => Native.Export (Native.Call_callback self (context,next)))
+ | Command_break depth => Native.Invoke (fun _ => break effects depth) Native.Promise_fail
+ | Command_continue depth => Native.Invoke (fun _ => continue effects depth) Native.Promise_fail
+ | Command_expand_subject word next => Native.Promise_bind (fun _ => expand_subject effects word context)
+    (fun words => Native.Export (Native.Call_callback self (context,next words)))
+ | Command_pattern token next => Native.Promise_bind_entry
+    (fun _ => Native.Export (Native.Promise_apply (fun _ => Native.Export (
+      Native.Invoke (fun _ => word effects token) (fun value => match pattern_input value with
+      | Pattern_empty => Native.Promise_return []
+      | Pattern_expand word => Native.Invoke (fun _ => expand_pattern effects word context) Native.Return end)))))
+    (fun words => Native.Export (Native.Call_callback self (context,next words)))
+ | Command_report_return text status => Native.Promise_map (fun _ => report effects text context)
+    (fun _ => Native.Export (Native.Return status))
+ | Command_report_exit text status => Native.Promise_bind (fun _ => report effects text context)
+    (fun _ => Native.Export (Native.Invoke (fun _ => command_exit effects status) Native.Promise_fail))
+ | Command_fail error => Native.Promise_fail error
+ | _ => Native.Assert_failure "lx/shell_execution_adapter.ml" 132 5 end.
+Definition command_program {C I T Q} (effects : command_effects C I T Q) context initial :=
+ Native.Bind (Native.New_callback (fun self invocation => let '(context,current) := invocation in
+   Native.Bind (Native.Loop (command_executor_step effects) current) (command_executor_dispatch self effects context)))
+   (fun self => Native.Call_callback self (context,initial)).
+Definition execute_command {C I T Q} (effects : command_effects C I T Q) context initial :=
+ Native.Export (command_program effects context initial).
+Definition run_command {C I T Q} (effects : command_effects C I T Q) context command :=
+ Native.Export (command_program effects context (command_start command)).
+
+Definition main := (@in_cond,@execute,@pipeline,@andor,@run_list,@execute_command,@run_command, @list_start,@list_step,@andor_start,@andor_step,@check_exit,@pipeline_start,@pipeline_step,
  enter_condition,leave_condition,@command_start,@command_dispatch,@command_if_step,@command_error,negate_status,@command_while_step,@command_for_step,@loop_error,@command_case_step,@command_patterns_step,@command_match_step,pattern_input,@set_function).

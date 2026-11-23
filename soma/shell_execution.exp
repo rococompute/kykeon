@@ -161,3 +161,68 @@ Qed.
 Theorem function_newest_binding_first : forall C name body functions,
  hd_error (@set_function C name body functions) = Some (name,body).
 Proof. reflexivity. Qed.
+
+Theorem native_condition_reads_before_mutation : forall A effects (body : Native.callback unit (Soma.Handles.promise A)),
+ condition_program effects body =
+ Native.Invoke (get_condition effects) (fun current =>
+ Native.Invoke (fun _ => put_condition effects (PrimInt63.add current one)) (fun _ =>
+ Native.Promise_finally (fun _ => Native.Export (Native.Call_callback body tt))
+   (fun _ => Native.Export (condition_cleanup effects)))).
+Proof. reflexivity. Qed.
+Theorem native_cleanup_reads_live_condition : forall effects,
+ condition_cleanup effects =
+ Native.Invoke (get_condition effects) (fun current =>
+ Native.Invoke (fun _ => put_condition effects (PrimInt63.sub current one)) (fun _ => Native.Promise_return tt)).
+Proof. reflexivity. Qed.
+Theorem native_status_write_precedes_next : forall C B (effects : effects C B) status next,
+ execution_step effects (Execution_put_status status next) =
+ Native.Invoke (fun _ => put_status effects status) (fun _ => Native.Return (Native.Continue next)).
+Proof. reflexivity. Qed.
+Theorem native_direct_returns_provider_promise : forall C B self (effects : effects C B) command,
+ execution_dispatch self effects (Execution_direct_command command) =
+ let run := run_command_effect effects in Native.Invoke (fun _ => run command) Native.Return.
+Proof. reflexivity. Qed.
+Theorem native_final_stage_catches_only_continuation : forall C B self (effects : effects C B) command input next,
+ execution_dispatch self effects (Execution_final_stage command input next) =
+ Native.Promise_bind (fun _ => stage effects command input None)
+ (fun status => Native.Export (Native.Promise_catch
+   (fun _ => Native.Export (Native.Call_callback self (next status)))
+   (fun error => Native.Export (Native.Promise_fail error)))).
+Proof. reflexivity. Qed.
+Theorem native_andor_counts_without_bound : forall C B first rest,
+ @native_andor_start C B first rest = andor_start_total (machine_length rest) first rest.
+Proof. reflexivity. Qed.
+Theorem native_command_pause_precedes_catch : forall C I T Q self (effects : command_effects C I T Q) context command,
+ command_executor_dispatch self effects context (Command_pause command) =
+ Native.Promise_bind (pause effects)
+   (fun _ => Native.Export (Native.Call_callback self (context,Command_protected command))).
+Proof. reflexivity. Qed.
+Theorem native_command_redirect_owns_context_callback : forall C I T Q self (effects : command_effects C I T Q) context items body,
+ command_executor_dispatch self effects context (Command_redirect items body) =
+ Native.Bind (Native.New_callback (fun _ context => Native.Call_callback self (context,body)))
+   (fun invoke => Native.Invoke (fun _ => redirect effects items context invoke) Native.Return).
+Proof. reflexivity. Qed.
+Theorem native_command_consumable_installs_finalizer_after_preparation : forall C I T Q self (effects : command_effects C I T Q) context body,
+ command_executor_dispatch self effects context (Command_consumable body) =
+ Native.Invoke (fun _ => consumable effects context) (fun prepared => let '(context,cleanup) := prepared in
+ Native.Promise_finally (fun _ => Native.Export (Native.Call_callback self (context,body)))
+   (fun _ => Native.Export (Native.Invoke cleanup Native.Return))).
+Proof. reflexivity. Qed.
+Theorem native_pattern_expansion_uses_apply : forall C I T Q self (effects : command_effects C I T Q) context token next,
+ command_executor_dispatch self effects context (Command_pattern token next) =
+ Native.Promise_bind_entry
+   (fun _ => Native.Export (Native.Promise_apply (fun _ => Native.Export (
+     Native.Invoke (fun _ => word effects token) (fun value => match pattern_input value with
+     | Pattern_empty => Native.Promise_return []
+     | Pattern_expand word => Native.Invoke (fun _ => expand_pattern effects word context) Native.Return end)))))
+   (fun words => Native.Export (Native.Call_callback self (context,next words))).
+Proof. reflexivity. Qed.
+Theorem native_report_maps_return_status : forall C I T Q self (effects : command_effects C I T Q) context text status,
+ command_executor_dispatch self effects context (Command_report_return text status) =
+ Native.Promise_map (fun _ => report effects text context) (fun _ => Native.Export (Native.Return status)).
+Proof. reflexivity. Qed.
+Theorem native_report_exit_follows_output : forall C I T Q self (effects : command_effects C I T Q) context text status,
+ command_executor_dispatch self effects context (Command_report_exit text status) =
+ Native.Promise_bind (fun _ => report effects text context)
+   (fun _ => Native.Export (Native.Invoke (fun _ => command_exit effects status) Native.Promise_fail)).
+Proof. reflexivity. Qed.

@@ -2342,6 +2342,12 @@ MODULES = {
         "word_pattern_requests_expansion", "empty_match_patterns_is_false", "first_pattern_controls_remainder",
         "function_registration_reads_current_table", "function_empty_table_is_singleton", "function_replaces_first_binding",
         "function_newest_binding_first",
+        "native_condition_reads_before_mutation", "native_cleanup_reads_live_condition",
+        "native_status_write_precedes_next", "native_direct_returns_provider_promise",
+        "native_final_stage_catches_only_continuation", "native_andor_counts_without_bound",
+        "native_command_pause_precedes_catch", "native_command_redirect_owns_context_callback",
+        "native_command_consumable_installs_finalizer_after_preparation", "native_pattern_expansion_uses_apply",
+        "native_report_maps_return_status", "native_report_exit_follows_output",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_state": ("shell_state", {
         "initial_status_zero", "initial_functions_empty", "env_update_preserves_status", "scope_restores_environment",

@@ -1,7 +1,7 @@
 (* Original run_script list/and-or/pipeline block from6bf1e2b, with only
    storage, AST classification, buffers and command execution parameterized. *)
 open Lwt.Infix
-module E = Shell_execution_adapter
+module E = Shell_execution
 let in_cond effects f =
  effects.E.put_condition (effects.E.get_condition () + 1);
  Lwt.finalize f (fun () -> effects.E.put_condition (effects.E.get_condition () - 1); Lwt.return_unit)
@@ -26,7 +26,7 @@ and run_andor effects (first,rest) =
  | _->Lwt.return rc
 and run_pipeline effects cmds=match cmds with
 | []->Lwt.return 0
-| [c]->effects.E.run_command c
+| [c]->effects.E.run_command_effect c
 | _->
  let rec go input statuses=function
  | []->Lwt.return(List.rev statuses)
@@ -46,14 +46,14 @@ let run_command effects context command =
  Lwt.catch
   (fun () -> match effects.E.view command with
    | Shell_execution.Command_simple_view items -> effects.E.simple items context
-   | Shell_execution.Command_not_view command -> in_cond effects.E.command_condition (fun()->effects.E.command command context) >|= fun rc->if rc=0 then 1 else 0
-   | Shell_execution.Command_group_view (body,rd) -> effects.E.redirect rd context (fun context->effects.E.list body context)
-   | Shell_execution.Command_subshell_view (body,rd) -> effects.E.redirect rd context (fun context->effects.E.subshell(fun()->effects.E.list body context))
+   | Shell_execution.Command_not_view command -> in_cond effects.E.command_condition (fun()->effects.E.invoke_command command context) >|= fun rc->if rc=0 then 1 else 0
+   | Shell_execution.Command_group_view (body,rd) -> effects.E.redirect rd context (fun context->effects.E.command_list body context)
+   | Shell_execution.Command_subshell_view (body,rd) -> effects.E.redirect rd context (fun context->effects.E.subshell(fun()->effects.E.command_list body context))
    | Shell_execution.Command_if_view (arms,otherwise,rd) ->
      effects.E.redirect rd context (fun context->
       let rec go=function
-       | (cond,body)::rest->in_cond effects.E.command_condition (fun()->effects.E.list cond context) >>= fun rc->if rc=0 then effects.E.list body context else go rest
-       | []->if otherwise=[] then Lwt.return 0 else effects.E.list otherwise context
+       | (cond,body)::rest->in_cond effects.E.command_condition (fun()->effects.E.command_list cond context) >>= fun rc->if rc=0 then effects.E.command_list body context else go rest
+       | []->if otherwise=[] then Lwt.return 0 else effects.E.command_list otherwise context
       in go arms)
    | Shell_execution.Command_while_view (until,cond,body,rd) ->
      effects.E.redirect rd context (fun context->
@@ -61,9 +61,9 @@ let run_command effects context command =
       Lwt.finalize(fun()->
        let rec loop last k =
         if k>100_000 then Lwt.return last else
-        in_cond effects.E.command_condition (fun()->effects.E.list cond context) >>= fun rc->
+        in_cond effects.E.command_condition (fun()->effects.E.command_list cond context) >>= fun rc->
         if (rc=0)<>until then
-          Lwt.catch(fun()->effects.E.list body context >|= fun r->`Next r)
+          Lwt.catch(fun()->effects.E.command_list body context >|= fun r->`Next r)
             (fun e->match effects.E.classify_loop e with
              | Shell_execution.Failure_break n->Lwt.return(`Break n)
              | Shell_execution.Failure_continue n->Lwt.return(`Cont n)
@@ -79,7 +79,7 @@ let run_command effects context command =
       let rec loop last=function
        |[]->Lwt.return last
        |value::remaining->effects.E.set_variable name value;
-         Lwt.catch(fun()->effects.E.list body context >|= fun r->`Next r)
+         Lwt.catch(fun()->effects.E.command_list body context >|= fun r->`Next r)
           (fun e->match effects.E.classify_loop e with
            |Shell_execution.Failure_break n->Lwt.return(`Break n)
            |Shell_execution.Failure_continue n->Lwt.return(`Cont n)
@@ -96,7 +96,7 @@ let run_command effects context command =
        |(patterns,body)::remaining->
           Lwt_list.map_s(fun token->match effects.E.word token with Some word->effects.E.expand_pattern word context|None->Lwt.return[])patterns
           >|=List.concat >>= fun patterns->
-          if List.exists(fun pattern->effects.E.matches pattern subject)patterns then effects.E.list body context else go remaining
+          if List.exists(fun pattern->effects.E.matches pattern subject)patterns then effects.E.command_list body context else go remaining
        |[]->Lwt.return 0
        in go arms)
    | Shell_execution.Command_function_view (name,body) ->

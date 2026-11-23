@@ -606,8 +606,8 @@ Unbounded states retain large scripts and pipelines. Native effects preserve
 single-command promise identity, pause/catch placement, final-stage mapped
 failure behavior, live conditional counts and redirected output context.
 
-Forty-nine local properties and 77,781 original-reference comparisons cover
-results, complete state, ordered effects, before/after delayed promise phases,
+Sixty-one local properties and 77,781 original-reference comparisons per backend
+cover results, complete state, ordered effects, before/after delayed promise phases,
 fault prefixes and caller scope. Guest checks exercise multistage pipelines,
 conditional errexit, negation and nested break/continue. Loop tests preserve
 the original 100,001-iteration guard, exact last status/depth propagation,
@@ -620,6 +620,19 @@ and simple-command orchestration are described below.
 Lwt, channels, buffers and mutable storage
 remain runtime boundaries; full shell equivalence is not established. The
 audit is `build/soma-shell_execution.json`.
+
+The complete executor and its effect records now also live in Source;
+`lx/shell_execution_adapter.ml` is removed. Native owned callbacks and symbolic
+loops execute the checked actions without an OCaml forwarding layer. Conditional
+counter preparation stays synchronous, cleanup reads the live count, command
+pause remains outside its catch, and final-stage invocation stays outside the
+continuation catch. Pattern and and-or application retain their original Lwt
+application scopes. The machine-word list count has no new script bound.
+The exact old adapter survives only in tests, including the full-shell frozen
+references. Native and bytecode probes compare provider/command/context
+lifetimes during callbacks, pending promises and cancellation, and retain
+physical promise/error identities and synchronous-versus-rejected failure phases.
+This uses Soma default `f7fd1e4127`, with no new proof assumptions.
 
 `shell_redirection.soma` owns token scanning, left-to-right output/input/alias
 selection, ordered file-buffer plans, input setup/validation, file precreation,

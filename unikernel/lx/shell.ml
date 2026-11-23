@@ -805,19 +805,19 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   | Shell_interpreter.Script_run script ->
   (* ---- running ---- *)
   let condition = {
-    Shell_execution_adapter.get_condition=(fun () -> io.state.State.state_cond);
+    Shell_execution.get_condition=(fun () -> io.state.State.state_cond);
     put_condition=(fun value -> io.state <- State.with_cond io.state value);
   } in
-  let in_cond f = Shell_execution_adapter.in_cond condition f in
+  let in_cond f = Shell_execution.in_cond condition f in
   let rec run_list l ~stdin out =
-    let effects : (cmd,Buffer.t) Shell_execution_adapter.effects = {
+    let effects : (cmd,Buffer.t) Shell_execution.effects = {
       condition;
       get_status=(fun () -> io.state.State.state_status);
       put_status=(fun value -> io.state <- State.with_status io.state value);
       get_errexit=(fun () -> io.state.State.state_errexit);
       get_pipefail=(fun () -> io.state.State.state_pipefail);
       is_negated=(function Syntax.Not _ -> true | _ -> false);
-      run_command=(fun c -> run_cmd c ~stdin out);
+      run_command_effect=(fun c -> run_cmd c ~stdin out);
       stage=(fun c input capture ->Shell_interpreter.stage {
         Shell_interpreter.Stage.stage_append=Buffer.add_string;override_output=(fun out writer->{out with o=writer});
         stage_scope=(subshell io);put_piped=(fun value->io.piped<-value);
@@ -825,11 +825,11 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       }stdin out c input capture);
       capture=(fun () -> Buffer.create 256);contents=Buffer.contents;
       exit=(fun status -> Exit_shell status);
-    } in Shell_execution_adapter.run_list effects l
+    } in Shell_execution.run_list effects l
   and run_cmd c ~stdin out =
     let module P = Shell_execution in
     let effects = {
-      Shell_execution_adapter.command_condition=condition;
+      Shell_execution.command_condition=condition;
       pause=Lwt.pause;
       view=(function
         | Syntax.Simple items -> P.Command_simple_view items
@@ -842,8 +842,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         | Syntax.Case (subject,arms,rd) -> P.Command_case_view (subject,arms,rd)
         | Syntax.Func (name,body) -> P.Command_function_view (name,body));
       simple=(fun items (stdin,out) -> exec_simple items ~stdin out);
-      command=(fun command (stdin,out) -> run_cmd command ~stdin out);
-      list=(fun body (stdin,out) -> run_list body ~stdin out);
+      invoke_command=(fun command (stdin,out) -> run_cmd command ~stdin out);
+      command_list=(fun body (stdin,out) -> run_list body ~stdin out);
       redirect=(fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)));
       subshell=(fun body -> subshell io body);
       consumable=(Shell_interpreter.consumable {
@@ -864,7 +864,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       simple_word=(function Syntax.Simple (Syntax.W word::_) -> Some word | _ -> None);
       strerror=Cmd.strerror;report=(fun text (_,out) -> out.e text);
       command_exit=(fun status -> Exit_shell status);
-    } in Shell_execution_adapter.run_command effects (stdin,out) c
+    } in Shell_execution.run_command effects (stdin,out) c
   (* expansion of one word: its text with the markers above kept *)
   and expand_marked ?(split = true) w =
     Shell_interpreter.marked {

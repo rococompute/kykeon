@@ -751,12 +751,12 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   | Some script ->
   (* ---- running ---- *)
   let condition = {
-    Shell_execution_adapter.get_condition=(fun () -> io.state.State.state_cond);
+    Ocaml_shell_execution_adapter_reference.get_condition=(fun () -> io.state.State.state_cond);
     put_condition=(fun value -> io.state <- State.with_cond io.state value);
   } in
-  let in_cond f = Shell_execution_adapter.in_cond condition f in
+  let in_cond f = Ocaml_shell_execution_adapter_reference.in_cond condition f in
   let rec run_list l ~stdin out =
-    let effects : (cmd,Buffer.t) Shell_execution_adapter.effects = {
+    let effects : (cmd,Buffer.t) Ocaml_shell_execution_adapter_reference.effects = {
       condition;
       get_status=(fun () -> io.state.State.state_status);
       put_status=(fun value -> io.state <- State.with_status io.state value);
@@ -772,11 +772,11 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
           run_cmd c ~stdin out));
       capture=(fun () -> Buffer.create 256);contents=Buffer.contents;
       exit=(fun status -> Exit_shell status);
-    } in Shell_execution_adapter.run_list effects l
+    } in Ocaml_shell_execution_adapter_reference.run_list effects l
   and run_cmd c ~stdin out =
     let module P = Shell_execution in
     let effects = {
-      Shell_execution_adapter.command_condition=condition;
+      Ocaml_shell_execution_adapter_reference.command_condition=condition;
       pause=Lwt.pause;
       view=(function
         | Syntax.Simple items -> P.Command_simple_view items
@@ -812,7 +812,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       simple_word=(function Syntax.Simple (Syntax.W word::_) -> Some word | _ -> None);
       strerror=Cmd.strerror;report=(fun text (_,out) -> out.e text);
       command_exit=(fun status -> Exit_shell status);
-    } in Shell_execution_adapter.run_command effects (stdin,out) c
+    } in Ocaml_shell_execution_adapter_reference.run_command effects (stdin,out) c
   (* expansion of one word: its text with the markers above kept *)
   and expand_marked ?(split = true) w =
     let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in

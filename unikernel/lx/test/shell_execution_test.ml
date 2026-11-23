@@ -1,5 +1,5 @@
 open Lwt.Infix
-module E=Shell_execution_adapter
+module E=Shell_execution
 module O=Ocaml_shell_execution_reference
 exception Exit of int
 exception Command_fault of int
@@ -44,7 +44,7 @@ let make_runtime ~initial ~fault ~kind =
   get_errexit=(fun()->log"get-errexit";state.errexit);
   get_pipefail=(fun()->log"get-pipefail";state.pipefail);
   is_negated=(fun command->log("negated:"^string_of_int command.id);command.negated);
-  run_command=(fun command->log("direct:"^string_of_int command.id);invoke command None None);
+  run_command_effect=(fun command->log("direct:"^string_of_int command.id);invoke command None None);
   stage=(fun command input capture->
    log(Printf.sprintf "stage:%d:capture=%d" command.id (match capture with None->0|Some(id,_)->id));
    let saved_condition=state.condition and saved_errexit=state.errexit and saved_pipefail=state.pipefail and saved_piped=state.piped in
@@ -118,7 +118,7 @@ let () =
  check 0 (List.init 10000(fun id->[command id 0],[]));
  let promise,_=Lwt.wait ()in
  let runtime=make_runtime ~initial:(0,0,false,false) ~fault:None ~kind:0 in
- let effects={runtime.effects with E.run_command=(fun _->promise)}in
+ let effects={runtime.effects with E.run_command_effect=(fun _->promise)}in
  if E.pipeline effects [command 1 0] != promise || O.run_pipeline effects [command 1 0] != promise then failwith"single-command promise identity";
  Printf.printf "shell execution: %d results/states/ordered effects/async phases passed\n%!" !checked
 
@@ -151,15 +151,15 @@ let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans ~expansion
     Hashtbl.replace plan_counts command.id(previous+1);
     let choices=List.assoc command.id plans in
     let selected=List.nth choices(min previous(List.length choices-1))in
-    log(Printf.sprintf"plan:%d:%d"command.id previous);runtime.effects.run_command selected
+    log(Printf.sprintf"plan:%d:%d"command.id previous);runtime.effects.run_command_effect selected
   | _ -> O.run_list runtime.effects body
  in
  let effects={E.command_condition=condition;
    pause=(fun()->unit_effect pause_mode "pause");
    view=(fun command->log("view:"^string_of_int command.id);Option.value ~default:(P.Command_simple_view command)(List.assoc_opt command.id views));
-   simple=(fun command channel->log(Printf.sprintf "simple:%d:ctx=%d"command.id channel);runtime.effects.run_command command);
-   command=(fun command channel->log(Printf.sprintf"nested:%d:ctx=%d"command.id channel);!dispatch channel command);
-   list=(fun body channel->log(Printf.sprintf"list:%s:ctx=%d"(String.concat","(List.map(fun(first,_)->String.concat"+"(List.map(fun c->string_of_int c.id)first))body))channel);run_list body);
+   simple=(fun command channel->log(Printf.sprintf "simple:%d:ctx=%d"command.id channel);runtime.effects.run_command_effect command);
+   invoke_command=(fun command channel->log(Printf.sprintf"nested:%d:ctx=%d"command.id channel);!dispatch channel command);
+   command_list=(fun body channel->log(Printf.sprintf"list:%s:ctx=%d"(String.concat","(List.map(fun(first,_)->String.concat"+"(List.map(fun c->string_of_int c.id)first))body))channel);run_list body);
    redirect=(fun rd channel body->
      log(Printf.sprintf"redirect:%d:ctx=%d"rd.id channel);
      if rd.mode=3 then raise(Command_fault rd.id)else if rd.mode=2 then Lwt.fail(Command_fault rd.id)
@@ -294,8 +294,8 @@ let loop_bound engine =
  let effects={E.command_condition={get_condition=(fun()-> !condition);put_condition=(fun count->condition:=count)};
   pause=(fun()->incr pause_calls;Lwt.return_unit);
   view=(fun _->P.Command_while_view(false,[([1],[])],[([2],[])],0));
-  simple=(fun _ _->assert false);command=(fun _ _->assert false);
-  list=(fun script _->(if script=[([1],[])]then incr condition_calls else incr body_calls);Lwt.return 0);
+  simple=(fun _ _->assert false);invoke_command=(fun _ _->assert false);
+  command_list=(fun script _->(if script=[([1],[])]then incr condition_calls else incr body_calls);Lwt.return 0);
   redirect=(fun _ context body->body context);subshell=(fun body->body());
   consumable=(fun context->context,(fun()->incr cleanups;Lwt.return_unit));
   expand_values=(fun _ _->assert false);positions=(fun()->[]);set_variable=(fun _ _->assert false);
@@ -410,3 +410,138 @@ let () =
  if status<>0 || Buffer.contents output<>"new" || List.tl io.state.Shell.State.state_funcs!=suffix || snd(List.nth io.state.Shell.State.state_funcs 2)!=older then
   failwith"production function registration lost first-binding/suffix/body semantics";
  Printf.printf"shell execution case/function: production expansion order/laziness and function-table identity passed\n%!"
+
+(* Exact pre-migration adapter. These test-only type projections do not invoke
+   the replacement executor, and keep the two native implementations separate. *)
+module F=Ocaml_shell_execution_adapter_reference
+let frozen_condition effects={F.get_condition=effects.E.get_condition;put_condition=effects.E.put_condition}
+let frozen_execution effects={F.condition=frozen_condition effects.E.condition;
+ get_status=effects.E.get_status;put_status=effects.E.put_status;
+ get_errexit=effects.E.get_errexit;get_pipefail=effects.E.get_pipefail;
+ is_negated=effects.E.is_negated;run_command=effects.E.run_command_effect;
+ stage=effects.E.stage;capture=effects.E.capture;contents=effects.E.contents;exit=effects.E.exit}
+let frozen_command effects={F.command_condition=frozen_condition effects.E.command_condition;
+ pause=effects.E.pause;view=effects.E.view;simple=effects.E.simple;command=effects.E.invoke_command;
+ list=effects.E.command_list;redirect=effects.E.redirect;subshell=effects.E.subshell;consumable=effects.E.consumable;
+ expand_values=effects.E.expand_values;positions=effects.E.positions;set_variable=effects.E.set_variable;
+ classify_loop=effects.E.classify_loop;break=effects.E.break;continue=effects.E.continue;
+ word=effects.E.word;expand_subject=effects.E.expand_subject;expand_pattern=effects.E.expand_pattern;
+ matches=effects.E.matches;get_functions=effects.E.get_functions;put_functions=effects.E.put_functions;
+ classify=effects.E.classify;simple_word=effects.E.simple_word;strerror=effects.E.strerror;
+ report=effects.E.report;command_exit=effects.E.command_exit}
+let weak_handles=ref(fun()->[||])
+let weak_seen=ref[]
+let weak value=let cell=Weak.create 1 in Weak.set cell 0(Some value);fun()->Weak.check cell 0
+let sample_weak ()=Gc.full_major();Gc.full_major();(!weak_handles)()
+let record_weak ()=weak_seen:=sample_weak()::!weak_seen
+let[@inline never] weak_direct marker promise command=
+ record_weak();ignore(Sys.opaque_identity(marker,command));promise
+let[@inline never] weak_primitive marker value ()=ignore(Sys.opaque_identity marker);value
+let[@inline never] weak_construct original mode=
+ let provider=ref"provider"and unused=ref"unused"and command=ref"command"in
+ let promise,_=Lwt.task()in
+ let roots=[weak provider;weak unused;weak command]in
+ weak_handles:=(fun()->Array.of_list(List.map(fun check->check())roots));
+ let effects={E.condition={get_condition=(fun()->0);put_condition=ignore};
+  get_status=weak_primitive unused 0;put_status=ignore;get_errexit=(fun()->false);get_pipefail=(fun()->false);
+  is_negated=(fun _->false);run_command_effect=weak_direct provider promise;
+  stage=(fun _ _ _->assert false);capture=(fun()->());contents=(fun _->"");exit=(fun status->Exit status)}in
+ if original then match mode with
+  |0->F.pipeline(frozen_execution effects)[command]
+  |1->F.andor(frozen_execution effects)([command],[])
+  |_->F.run_list(frozen_execution effects)[[command],[]]
+ else match mode with
+  |0->E.pipeline effects [command]
+  |1->E.andor effects ([command],[])
+  |_->E.run_list effects [[command],[]]
+let weak_observe original mode=
+ weak_seen:=[];let promise=weak_construct original mode in
+ let pending=sample_weak()in
+ Lwt.cancel promise;
+ let terminal=sample_weak()in
+ ignore(Sys.opaque_identity promise);List.rev !weak_seen,pending,terminal
+let ()=
+ List.iter(fun mode->
+  let old=weak_observe true mode and fresh=weak_observe false mode in
+  if old<>fresh then begin
+   let flags a=String.concat"/"(Array.to_list(Array.map string_of_bool a))in
+   let show(rows,pending,terminal)=String.concat","(List.map flags rows)^" pending="^flags pending^" terminal="^flags terminal in
+   Printf.eprintf"execution Weak mode=%d old=%s Source=%s\n%!"mode(show old)(show fresh);
+   failwith"execution provider/command/caller-frame lifetime changed"
+  end;
+  let rows,_,terminal=old in
+  if List.length rows<>1||not(List.hd rows).(0)||not(List.hd rows).(2)||Array.exists Fun.id terminal then
+   failwith"execution Weak oracle lost provider/command/terminal sensitivity"
+ )[0;1;2];
+ Printf.printf"shell execution: direct/and-or/list provider and command Weak callback/pending/cancel phases match each backend\n%!"
+let[@inline never] weak_simple marker promise command context=
+ record_weak();ignore(Sys.opaque_identity(marker,command,context));promise
+let[@inline never] weak_body marker promise body context=
+ record_weak();ignore(Sys.opaque_identity(marker,body,context));promise
+let[@inline never] weak_report marker promise text context=
+ record_weak();ignore(Sys.opaque_identity(marker,text,context));Lwt.map ignore promise
+let[@inline never] weak_command_view branch command=match branch with
+ |0->P.Command_simple_view command
+ |1->P.Command_group_view([([command],[])],command)
+ |2->P.Command_subshell_view([([command],[])],command)
+ |3->P.Command_not_view command
+ |_->raise(Command_fault 2)
+let[@inline never] weak_command_construct original branch=
+ let provider=ref"command provider"and unused=ref"unused command provider"and command=ref"command"and context=ref"context"in
+ let promise,_=Lwt.task()in
+ let roots=[weak provider;weak unused;weak command;weak context]in
+ weak_handles:=(fun()->Array.of_list(List.map(fun check->check())roots));
+ let effects={E.command_condition={get_condition=(fun()->0);put_condition=ignore};
+  pause=(fun()->Lwt.return_unit);view=weak_command_view branch;
+  simple=weak_simple provider promise;invoke_command=weak_simple provider promise;
+  command_list=weak_body provider promise;
+  redirect=(fun _ context body->body context);subshell=(fun body->body());
+  consumable=(fun context->context,(fun()->Lwt.return_unit));
+  expand_values=(fun _ _->Lwt.return_nil);positions=(fun()->[]);set_variable=(fun _ _->());
+  classify_loop=(fun error->P.Failure_loop_other error);break=(fun depth->Loop_break_exn depth);continue=(fun depth->Loop_continue_exn depth);
+  word=(fun _->None);expand_subject=(fun _ _->Lwt.return_nil);expand_pattern=(fun _ _->Lwt.return_nil);matches=(fun _ _->false);
+  get_functions=weak_primitive unused [];put_functions=ignore;classify=(fun error->if branch=4 then P.Failure_filesystem 2 else if branch=5 then P.Failure_unbound"missing"else P.Failure_other error);simple_word=(fun _->None);
+  strerror=string_of_int;report=weak_report provider promise;command_exit=(fun status->Exit status)}in
+ if original then F.run_command(frozen_command effects)context command else E.run_command effects context command
+let weak_command_observe original branch=
+ weak_seen:=[];let promise=weak_command_construct original branch in
+ let pending=sample_weak()in Lwt.cancel promise;let terminal=sample_weak()in
+ ignore(Sys.opaque_identity promise);List.rev !weak_seen,pending,terminal
+let ()=
+ List.iter(fun branch->
+  let old=weak_command_observe true branch and fresh=weak_command_observe false branch in
+  if old<>fresh then begin
+   let flags a=String.concat"/"(Array.to_list(Array.map string_of_bool a))in
+   let show(rows,pending,terminal)=String.concat","(List.map flags rows)^" pending="^flags pending^" terminal="^flags terminal in
+   Printf.eprintf"command Weak branch=%d old=%s Source=%s\n%!"branch(show old)(show fresh);
+   failwith"command provider/context/catch-frame lifetime changed"
+  end;
+  let rows,_,terminal=old in
+  if List.length rows<>1||not(List.hd rows).(0)||(branch<4 && not(List.hd rows).(2))||not(List.hd rows).(3)||Array.exists Fun.id terminal then
+   failwith"command Weak oracle lost provider/command/context/terminal sensitivity"
+ )[0;1;2;3;4;5];
+ Printf.printf"shell execution: simple/group/subshell/negation/error-report provider/context Weak callback/pending/cancel phases match each backend\n%!"
+let ()=
+ let runtime=make_runtime ~initial:(0,0,false,false) ~fault:None ~kind:0 in
+ let error=Failure"same execution exception object"in
+ let inspect start expected_phase=
+  let observed=try match Lwt.state(start())with Lwt.Fail actual when actual==error->`Failed|_->failwith"exception object changed"with actual when actual==error->`Thrown in
+  if observed<>expected_phase then failwith"exception handler phase changed"
+ in
+ let identities=List.map(fun original->
+  let execute effects action=if original then F.execute(frozen_execution effects)action else E.execute effects action in
+  let failed=Lwt.fail error in
+  let effects={runtime.effects with E.stage=(fun _ _ _->failed)}in
+  let action=P.Execution_final_stage(command 1 0,None,(fun _->raise error))in
+  let identical=execute effects action == failed in
+  inspect(fun()->execute effects action)`Failed;
+  inspect(fun()->execute {effects with E.stage=(fun _ _ _->raise error)}action)`Thrown;
+  inspect(fun()->execute {effects with E.stage=(fun _ _ _->Lwt.return 0)}action)`Failed;
+  let pending,wake=Lwt.task()in
+  let promise=execute {effects with E.stage=(fun _ _ _->pending)}action in
+  Lwt.wakeup wake 0;
+  (match Lwt.state promise with Lwt.Fail actual when actual==error->()|_->failwith"pending final-stage continuation exception identity changed");
+  identical
+ )[true;false]in
+ if List.hd identities<>List.nth identities 1 then failwith"failed final-stage promise aliasing changed";
+ Printf.printf"shell execution: exact final-stage promise/error identities and invocation/continuation exception phases match\n%!"
