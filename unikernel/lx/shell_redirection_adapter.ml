@@ -40,7 +40,7 @@ type ('t,'h,'b,'k,'c,'w) post_effects={
  present:string->bool;parent:string->unit;is_vfs_error:exn->bool;
  slot:'h->string;encode:string->string;
  read_descriptor:int->int->string Lwt.t;
- append:'b->string->unit;contents:'b->string;
+ append:'b->string->unit;contents:'b->string;contains:string->char->bool;
  read_channel:(int->string Lwt.t)->'c;
  report:string->unit Lwt.t;
  body:(unit->string Lwt.t)->'w->'w->int Lwt.t;
@@ -57,9 +57,9 @@ let rec run_read effects=function
  |P.Read_expand_final(word,join,newline)->effects.scanner.expand word >|=P.joined_input join newline
  |P.Read_file path->file_data effects path
  |P.Read_buffer(number,delimiter)->let buffer=effects.scanner.buffer()in run_read effects(P.Read_more(buffer,number,delimiter))
- |P.Read_more(buffer,number,delimiter)->run_read effects(P.read_step buffer number delimiter)
+ |P.Read_more(buffer,number,delimiter)->run_read effects(P.read_step effects.contains buffer number delimiter)
  |P.Read_descriptor(number,count,next)->effects.read_descriptor number count >>=fun text->run_read effects(next text)
- |P.Read_append(buffer,text,next)->effects.append buffer text;run_read effects next
+ |P.Read_append(buffer,text,next)->effects.append buffer text;run_read effects(next())
  |P.Read_contents buffer->Lwt.return(effects.contents buffer)
 let input effects=function
  |P.Input_outer->effects.stdin

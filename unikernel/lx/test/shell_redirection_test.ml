@@ -3,6 +3,22 @@ module P=Shell_redirection
 module A=Shell_redirection_adapter
 module O=Ocaml_shell_redirection_reference
 module S=Shell.Syntax
+let ()=
+ if Array.length Sys.argv=3 && Sys.argv.(1)="--heap-read"then begin
+  let size=int_of_string Sys.argv.(2)in
+  let bytes=Bytes.make size 'x'in Bytes.set bytes(size-1)'\n';let text=Bytes.unsafe_to_string bytes in
+  let buffer=Buffer.create 16 and checks=ref 0 in
+  let contains text delimiter=incr checks;String.contains text delimiter in
+  Gc.full_major();let before=Gc.allocated_bytes()in
+  let action=match P.read_step contains buffer 0 (Some '\n')with P.Read_descriptor(_,_,next)->next text|_->assert false in
+  if !checks<>0 then failwith"descriptor delimiter was tested before append";
+  (match action with P.Read_append(buffer,text,next)->Buffer.add_string buffer text;(match next()with P.Read_contents same when same==buffer->()|_->assert false)|_->assert false);
+  let result=Buffer.contents buffer in
+  if result<>text || !checks<>1 then failwith"large descriptor result/check count changed";
+  let allocated=Gc.allocated_bytes()-.before in
+  if allocated>float_of_int(4*size+4194304)then failwith"descriptor read allocated a byte-list-sized heap";
+  Printf.printf"descriptor heap probe: bytes=%d allocated=%.0f\n%!"size allocated;exit 0
+ end
 let context=Lwt.new_key()
 let checked=ref 0
 let make_effects ~mode ~fault ~kind slots =
@@ -141,6 +157,7 @@ module Full=struct
    read_descriptor=(fun fd count->log(Printf.sprintf"read-fd:%d:%d"fd count);(get fd).read count);
    append=(fun(id,b)text->log("append:"^string_of_int id^":"^text);Buffer.add_string b text);
    contents=(fun(id,b)->log("contents:"^string_of_int id);Buffer.contents b);
+   contains=(fun text delimiter->log("contains:"^string_of_int(Char.code delimiter));String.contains text delimiter);
    read_channel=(fun read->log"read-channel";incr next_channel;{id= !next_channel;input_id= !next_channel;read;output=null});
    report=(fun text->io("report:"^text)(fun()->Buffer.add_string output("report="^text^";")));
    body=(fun source out err->log("body:"^out.name^":"^err.name);world.bodies<-world.bodies+1;world.source<-Some source;
@@ -313,3 +330,21 @@ let ()=
  let observed=Lwt_main.run(channel.Full.read 100)in
  if observed<>"prefix AFTER!"then failwith"path words were copied before lazy construction";
  Printf.printf"shell redirection: unused/after-return path construction, allocation failure memoization and word identity passed\n%!"
+
+let ()=
+ let _,base=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+ let bytes=Bytes.of_string"abc"and reads=ref 0 and order=ref[]in
+ let payload=Bytes.unsafe_to_string bytes in
+ let effects={base with
+  A.read_descriptor=(fun _ requested->incr reads;if requested<>1 || !reads<>1 then failwith"delimiter was checked against pre-append bytes";Lwt.return payload);
+  append=(fun(_,buffer)text->order:= !order@["append"];Buffer.add_string buffer text;Bytes.set bytes 0 '\n');
+  contains=(fun text delimiter->order:= !order@["contains"];String.contains text delimiter);
+ }in
+ let result=Lwt_main.run(A.run_read effects(P.Read_buffer(0,Some '\n')))in
+ if result<>"abc" || !order<>["append";"contains"]then failwith"append/delimiter order or buffer snapshot changed";
+ List.iter(fun bytes->
+  let pid=Unix.create_process Sys.executable_name[|Sys.executable_name;"--heap-read";string_of_int bytes|]Unix.stdin Unix.stdout Unix.stderr in
+  let rec wait()=try snd(Unix.waitpid[]pid)with Unix.Unix_error(Unix.EINTR,_,_)->wait()in
+  match wait()with Unix.WEXITED 0->()|_->failwith"descriptor large heap probe failed"
+ )[16777216;67108864];
+ Printf.printf"shell redirection: append-before-delimiter mutation and large over-returning readers passed\n%!"

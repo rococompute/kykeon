@@ -1228,7 +1228,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       present=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path <> None);
       parent=(fun path -> ignore (Vfs.parent ~cwd:io.state.State.state_cwd path));is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
       slot=(fun slot -> !slot);encode=encode_heredoc;read_descriptor=(read_fd io);
-      append=Buffer.add_string;contents=Buffer.contents;read_channel=(fun input -> {input;output=closed_channel.output});
+      append=Buffer.add_string;contents=Buffer.contents;contains=String.contains;read_channel=(fun input -> {input;output=closed_channel.output});
       report=out.e;body=(fun stdin stdout stderr -> k ~stdin {o=stdout;e=stderr});
     } in Shell_redirection_adapter.redirect effects ~persist ~delimiter:line_delim items
   (* a here-document body with an unquoted delimiter: $ ` and \ are special *)

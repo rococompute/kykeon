@@ -97,7 +97,7 @@ let redirect effects ~persist ~delimiter items =
    let rec slurp()=effects.A.read_descriptor fd (if delimiter=None then 65536 else 1)>>=fun text->
     if text=""then Lwt.return(effects.A.contents buffer)else
     (effects.A.append buffer text;
-     if Option.fold~none:false~some:(fun delimiter->String.contains text delimiter)delimiter then Lwt.return(effects.A.contents buffer)else slurp())
+     if Option.fold~none:false~some:(fun delimiter->effects.A.contains text delimiter)delimiter then Lwt.return(effects.A.contents buffer)else slurp())
    in slurp())
  |None,None,None->effects.A.stdin
  in

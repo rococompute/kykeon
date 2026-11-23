@@ -80,11 +80,11 @@ Proof. reflexivity. Qed.
 Theorem flush_visits_first_buffer_first : forall T H B K C W I path append buffer remaining status,
  @flush_step T H B K C W I ((path,(append,buffer))::remaining) status = Post_flush_file path append buffer (Post_flush remaining status).
 Proof. reflexivity. Qed.
-Theorem delimited_descriptor_reads_one_byte : forall B buffer number delimiter,
- (match @read_step B buffer number (Some delimiter) with Read_descriptor _ count _ => count | _ => 0%uint63 end) = 1%uint63.
+Theorem delimited_descriptor_reads_one_byte : forall B contains buffer number delimiter,
+ (match @read_step B contains buffer number (Some delimiter) with Read_descriptor _ count _ => count | _ => 0%uint63 end) = 1%uint63.
 Proof. reflexivity. Qed.
-Theorem undelimited_descriptor_reads_chunk : forall B buffer number,
- (match @read_step B buffer number None with Read_descriptor _ count _ => count | _ => 0%uint63 end) = 65536%uint63.
+Theorem undelimited_descriptor_reads_chunk : forall B contains buffer number,
+ (match @read_step B contains buffer number None with Read_descriptor _ count _ => count | _ => 0%uint63 end) = 65536%uint63.
 Proof. reflexivity. Qed.
 Theorem persistent_read_gets_offset_first : forall word count text,
  (match persistent_slice word count text with Slice_get _ => true | _ => false end) = true.

@@ -151,7 +151,7 @@ Inductive read_action (B : Type) :=
 | Read_buffer (number : PrimInt63.int) (delimiter : option ascii)
 | Read_more (buffer : B) (number : PrimInt63.int) (delimiter : option ascii)
 | Read_descriptor (number count : PrimInt63.int) (next : string -> read_action B)
-| Read_append (buffer : B) (text : string) (next : read_action B)
+| Read_append (buffer : B) (text : string) (next : unit -> read_action B)
 | Read_contents (buffer : B).
 Arguments Read_done {B} text. Arguments Read_expand_file {B} word.
 Arguments Read_expand_final {B} word join newline. Arguments Read_file {B} path.
@@ -159,11 +159,11 @@ Arguments Read_buffer {B} number delimiter. Arguments Read_more {B} buffer numbe
 Arguments Read_descriptor {B} number count next. Arguments Read_append {B} buffer text next.
 Arguments Read_contents {B} buffer.
 Definition joined_input join (newline : bool) words := String.concat join words ++ if newline then bytes [10] else "".
-Definition delimiter_hit delimiter text := match delimiter with None => false | Some delimiter => existsb (Ascii.eqb delimiter) (list_ascii_of_string text) end.
-Definition read_step {B} buffer number delimiter : read_action B :=
+Definition delimiter_hit (contains : string -> ascii -> bool) delimiter text := match delimiter with None => false | Some delimiter => contains text delimiter end.
+Definition read_step {B} contains buffer number delimiter : read_action B :=
  Read_descriptor number (match delimiter with None => 65536%uint63 | Some _ => 1%uint63 end) (fun text =>
   if String.eqb text "" then Read_contents buffer
-  else Read_append buffer text (if delimiter_hit delimiter text then Read_contents buffer else Read_more buffer number delimiter)).
+  else Read_append buffer text (fun _ => if delimiter_hit contains delimiter text then Read_contents buffer else Read_more buffer number delimiter)).
 Inductive cleanup_action (K : Type) := Cleanup_channels (channels : K) (next : cleanup_action K) | Cleanup_piped (piped : bool) (next : cleanup_action K) | Cleanup_done.
 Arguments Cleanup_channels {K} channels next. Arguments Cleanup_piped {K} piped next. Arguments Cleanup_done {K}.
 Definition cleanup_start {K} (persist : bool) channels piped : cleanup_action K :=
