@@ -1,0 +1,83 @@
+Theorem absent_class_rejected : forall A (native : intrinsics A), posix_class native "" = None.
+Proof. reflexivity. Qed.
+Theorem lowercase_hex_digit : hexval (ascii_of_nat 97) = 10%uint63.
+Proof. reflexivity. Qed.
+Theorem ordinary_escape_absent : forall syntax, simple_escape syntax (ascii_of_nat 120) = None.
+Proof. intros syntax; destruct syntax; reflexivity. Qed.
+Theorem rust_only_digit_class : forall A (native : intrinsics A), class_escape native Bre (ascii_of_nat 100) = None.
+Proof. reflexivity. Qed.
+Theorem empty_bracket_fails : forall A (native : intrinsics A) syntax state,
+  bracket_step native syntax "" state = Scanner_done (Parse_failed "unterminated [" (bracket_position state)).
+Proof.
+ intros A native syntax state. unfold bracket_step, bracket_element, peek. destruct (bracket_scanner state);
+ destruct (bracket_position state); reflexivity.
+Qed.
+Theorem interval_digit_step_advances : forall A (native : intrinsics A) text escaped state next,
+  interval_step native text escaped state = Scanner_more next -> interval_position state < interval_position next.
+Proof.
+ intros A native text escaped state next Result. unfold interval_step in Result.
+ destruct (match peek text (interval_position state) with Some c => shell_words.between 48 57 c | None => false end).
+ - inversion Result; subst; cbn [interval_position]; lia.
+ - destruct (interval_scanner state); try discriminate.
+   destruct (peek_is text (interval_position state) 44); inversion Result; subst; cbn [interval_position]; lia.
+Qed.
+Definition forward_finds {A} (native : intrinsics A) text := forall position delimiter ending,
+  native_find native text position delimiter = Some ending -> position <= ending.
+Theorem hex_escape_does_not_rewind : forall A (native : intrinsics A) text position character next,
+  forward_finds native text -> hex_escape native text position = Parsed character next -> position <= next.
+Proof.
+ intros A native text position character next Forward Result. unfold hex_escape in Result.
+ destruct (peek_is text position 123).
+ - destruct (native_find native text position (ascii_of_nat 125)) as [ending|] eqn:Find; try discriminate.
+   pose proof (Forward position (ascii_of_nat 125) ending Find) as Bound.
+   destruct (native_integer_option native ("0x" ++ String.substring (S position) (ending - position - 1) text)); try discriminate.
+   destruct (PrimInt63.ltsb i 256%uint63); inversion Result; subst; lia.
+ - repeat match type of Result with context [if ?condition then _ else _] => destruct condition end;
+   inversion Result; subst; lia.
+Qed.
+Theorem bracket_element_advances : forall A (native : intrinsics A) syntax text position element next,
+  forward_finds native text -> bracket_element native syntax text position = Parsed element next -> position < next.
+Proof.
+ intros A native syntax text position element next Forward Result. unfold bracket_element in Result.
+ destruct (peek text position) as [c|]; try discriminate.
+ destruct (byte_is 91 c && peek_is text (S position) 58).
+ - destruct (native_find native text (position + 2) (ascii_of_nat 58)) as [ending|] eqn:Find.
+   + pose proof (Forward (position + 2) (ascii_of_nat 58) ending Find) as Bound.
+     destruct ((S ending <? String.length text) && peek_is text (S ending) 93).
+     * destruct (posix_class native (String.substring (position + 2) (ending - position - 2) text)); inversion Result; subst; lia.
+     * inversion Result; subst; lia.
+   + inversion Result; subst; lia.
+ - destruct (byte_is 91 c && (peek_is text (S position) 61 || peek_is text (S position) 46)).
+   + destruct (native_find native text (position + 2) (byte_at text (S position))) as [ending|] eqn:Find.
+     * pose proof (Forward (position + 2) (byte_at text (S position)) ending Find) as Bound.
+       destruct ((S ending <? String.length text) && peek_is text (S ending) 93 && Nat.eqb ending (position + 3)); inversion Result; subst; lia.
+     * inversion Result; subst; lia.
+   + destruct (byte_is 92 c && rust syntax).
+     * destruct (peek text (S position)) as [escaped|]; try discriminate.
+       destruct (class_escape native syntax escaped); [inversion Result; subst; lia|].
+       destruct (simple_escape syntax escaped); [inversion Result; subst; lia|].
+       destruct (byte_is 120 escaped); [|inversion Result; subst; lia].
+       destruct (hex_escape native text (position + 2)) as [decoded ending|error ending] eqn:Hex; try discriminate.
+       pose proof (hex_escape_does_not_rewind A native text (position + 2) decoded ending Forward Hex) as Bound.
+       inversion Result; subst; lia.
+     * inversion Result; subst; lia.
+Qed.
+Theorem bracket_step_advances : forall A (native : intrinsics A) syntax text state next,
+  forward_finds native text -> bracket_step native syntax text state = Scanner_more next ->
+  bracket_position state < bracket_position next.
+Proof.
+ intros A native syntax text state next Forward Result. unfold bracket_step in Result.
+ destruct (bracket_element native syntax text (bracket_position state)) as [element ending|error ending] eqn:Element;
+ destruct (bracket_scanner state).
+ - destruct (peek text (bracket_position state)) as [c|]; try discriminate.
+   destruct (byte_is 93 c && negb (bracket_first state)); try discriminate.
+   pose proof (bracket_element_advances A native syntax text (bracket_position state) element ending Forward Element) as Bound.
+   destruct element; repeat match type of Result with context [if ?condition then _ else _] => destruct condition end;
+   inversion Result; subst; cbn [bracket_next bracket_position]; lia.
+ - pose proof (bracket_element_advances A native syntax text (bracket_position state) element ending Forward Element) as Bound.
+   destruct element; repeat match type of Result with context [if ?condition then _ else _] => destruct condition end;
+   inversion Result; subst; cbn [bracket_next bracket_position]; lia.
+ - destruct (peek text (bracket_position state)) as [c|]; try discriminate.
+   destruct (byte_is 93 c && negb (bracket_first state)); discriminate.
+ - discriminate.
+Qed.

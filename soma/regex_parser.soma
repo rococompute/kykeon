@@ -1,0 +1,179 @@
+(** BRE/ERE/Rust parser policies. Re AST values and native strict integer/
+    character conversion are explicit primitives. Scanner steps are unbounded. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Inductive syntax := Bre | Ere | Rust.
+Definition rust syntax := match syntax with Rust => true | _ => false end.
+Definition bre syntax := match syntax with Bre => true | _ => false end.
+Definition word_char := name_character.
+Definition minus_one := 9223372036854775807%uint63.
+Definition small_word n := Nat.iter n (PrimInt63.add 1%uint63) 0%uint63.
+Definition hexval c := if shell_words.between 48 57 c then small_word (nat_of_ascii c - 48)
+  else if shell_words.between 97 102 c then small_word (nat_of_ascii c - 87)
+  else if shell_words.between 65 70 c then small_word (nat_of_ascii c - 55) else minus_one.
+Definition peek text position := String.get position text.
+Definition byte_at text position := match peek text position with Some c => c | None => ascii_of_nat 0 end.
+Definition peek_is text position code := match peek text position with Some c => byte_is code c | None => false end.
+Record intrinsics (A : Type) := {
+  r_alpha : A; r_digit : A; r_alnum : A; r_upper : A; r_lower : A; r_space : A;
+  r_blank : A; r_punct : A; r_print : A; r_graph : A; r_cntrl : A; r_xdigit : A; r_word : A;
+  r_any : A; r_notnl : A; r_bos : A; r_eos : A; r_bow : A; r_eow : A; r_not_boundary : A;
+  r_char : ascii -> A; r_range : ascii -> ascii -> A;
+  r_alt : list A -> A; r_complement : list A -> A; r_sequence : list A -> A;
+  r_repeat : A -> A; r_repeat_one : A -> A; r_optional : A -> A;
+  r_repeat_count : A -> PrimInt63.int -> option PrimInt63.int -> A;
+  r_greedy : A -> A; r_nongreedy : A -> A; r_group : A -> A; r_nocase : A -> A;
+  native_integer : string -> PrimInt63.int;
+  native_integer_option : string -> option PrimInt63.int;
+  native_character : PrimInt63.int -> ascii;
+  native_find : string -> nat -> ascii -> option nat
+}.
+Arguments r_alpha {A} _. Arguments r_digit {A} _. Arguments r_alnum {A} _. Arguments r_upper {A} _. Arguments r_lower {A} _.
+Arguments r_space {A} _. Arguments r_blank {A} _. Arguments r_punct {A} _. Arguments r_print {A} _. Arguments r_graph {A} _.
+Arguments r_cntrl {A} _. Arguments r_xdigit {A} _. Arguments r_word {A} _. Arguments r_any {A} _. Arguments r_notnl {A} _.
+Arguments r_bos {A} _. Arguments r_eos {A} _. Arguments r_bow {A} _. Arguments r_eow {A} _. Arguments r_not_boundary {A} _.
+Arguments r_char {A} _ _. Arguments r_range {A} _ _ _. Arguments r_alt {A} _ _. Arguments r_complement {A} _ _.
+Arguments r_sequence {A} _ _. Arguments r_repeat {A} _ _. Arguments r_repeat_one {A} _ _. Arguments r_optional {A} _ _.
+Arguments r_repeat_count {A} _ _ _ _. Arguments r_greedy {A} _ _. Arguments r_nongreedy {A} _ _. Arguments r_group {A} _ _. Arguments r_nocase {A} _ _.
+Arguments native_integer {A} _ _. Arguments native_integer_option {A} _ _. Arguments native_character {A} _ _.
+Arguments native_find {A} _ _ _ _.
+Inductive parse_result (T : Type) := Parsed (value : T) (position : nat) | Parse_failed (message : string) (position : nat).
+Arguments Parsed {T} value position. Arguments Parse_failed {T} message position.
+Definition posix_class {A} (native : intrinsics A) name :=
+  if String.eqb name "alpha" then Some (r_alpha native) else if String.eqb name "digit" then Some (r_digit native)
+  else if String.eqb name "alnum" then Some (r_alnum native) else if String.eqb name "upper" then Some (r_upper native)
+  else if String.eqb name "lower" then Some (r_lower native) else if String.eqb name "space" then Some (r_space native)
+  else if String.eqb name "blank" then Some (r_blank native) else if String.eqb name "punct" then Some (r_punct native)
+  else if String.eqb name "print" then Some (r_print native) else if String.eqb name "graph" then Some (r_graph native)
+  else if String.eqb name "cntrl" then Some (r_cntrl native) else if String.eqb name "xdigit" then Some (r_xdigit native)
+  else if String.eqb name "word" then Some (r_word native) else None.
+Definition class_error name := "unknown character class [:" ++ name ++ ":]".
+Definition class_escape {A} (native : intrinsics A) syntax c :=
+  if byte_is 119 c then Some (r_word native)
+  else if byte_is 87 c then Some (r_complement native [r_word native])
+  else if byte_is 115 c then Some (r_space native)
+  else if byte_is 83 c then Some (r_complement native [r_space native])
+  else if byte_is 100 c && rust syntax then Some (r_digit native)
+  else if byte_is 68 c && rust syntax then Some (r_complement native [r_digit native]) else None.
+Definition simple_escape syntax c :=
+  if byte_is 110 c then Some (ascii_of_nat 10) else if byte_is 116 c then Some (ascii_of_nat 9)
+  else if byte_is 114 c && rust syntax then Some (ascii_of_nat 13)
+  else if byte_is 102 c && rust syntax then Some (ascii_of_nat 12)
+  else if byte_is 118 c && rust syntax then Some (ascii_of_nat 11)
+  else if byte_is 97 c && rust syntax then Some (ascii_of_nat 7) else None.
+Definition hex_escape {A} (native : intrinsics A) text position :=
+  if peek_is text position 123 then match native_find native text position (ascii_of_nat 125) with
+    | None => Parse_failed ("unclosed " ++ bytes [92] ++ "x{") position
+    | Some ending =>
+      let number := native_integer_option native ("0x" ++ String.substring (S position) (ending - position - 1) text) in
+      match number with Some number => if PrimInt63.ltsb number 256%uint63 then Parsed (native_character native number) (S ending)
+        else Parse_failed (bytes [92] ++ "x{...} beyond one byte is not supported") (S ending)
+      | None => Parse_failed (bytes [92] ++ "x{...} beyond one byte is not supported") (S ending) end end
+  else let first := match peek text position with Some c => hexval c | None => minus_one end in
+    let second := match peek text (S position) with Some c => hexval c | None => minus_one end in
+    if PrimInt63.ltsb first 0%uint63 then Parsed (ascii_of_nat 120) position
+    else if PrimInt63.ltsb second 0%uint63 then Parsed (native_character native first) (S position)
+    else Parsed (native_character native (PrimInt63.add (PrimInt63.mul first 16%uint63) second)) (position + 2).
+Inductive element (A : Type) := Element_char (character : ascii) | Element_set (set : A).
+Arguments Element_char {A} character. Arguments Element_set {A} set.
+Definition bracket_element {A} (native : intrinsics A) syntax text position : parse_result (element A) :=
+  match peek text position with
+  | None => Parse_failed "unterminated [" position
+  | Some c => if byte_is 91 c && peek_is text (S position) 58 then
+      match native_find native text (position + 2) (ascii_of_nat 58) with
+      | Some ending => if (S ending <? String.length text) && peek_is text (S ending) 93 then
+          let name := String.substring (position + 2) (ending - position - 2) text in
+          match posix_class native name with Some set => Parsed (Element_set set) (ending + 2)
+            | None => Parse_failed (class_error name) (ending + 2) end
+        else Parsed (Element_char (ascii_of_nat 91)) (S position)
+      | None => Parsed (Element_char (ascii_of_nat 91)) (S position) end
+    else if byte_is 91 c && (peek_is text (S position) 61 || peek_is text (S position) 46) then
+      let delimiter := byte_at text (S position) in
+      match native_find native text (position + 2) delimiter with
+      | Some ending => if (S ending <? String.length text) && peek_is text (S ending) 93 && Nat.eqb ending (position + 3)
+          then Parsed (Element_char (byte_at text (position + 2))) (ending + 2)
+          else Parsed (Element_char (ascii_of_nat 91)) (S position)
+      | None => Parsed (Element_char (ascii_of_nat 91)) (S position) end
+    else if byte_is 92 c && rust syntax then
+      match peek text (S position) with
+      | None => Parse_failed ("trailing " ++ bytes [92] ++ " in [") (S position)
+      | Some escaped => match class_escape native syntax escaped with
+        | Some set => Parsed (Element_set set) (position + 2)
+        | None => match simple_escape syntax escaped with
+          | Some decoded => Parsed (Element_char decoded) (position + 2)
+          | None => if byte_is 120 escaped then match hex_escape native text (position + 2) with
+              | Parsed decoded next => Parsed (Element_char decoded) next | Parse_failed error next => Parse_failed error next end
+            else Parsed (Element_char escaped) (position + 2) end end end
+    else Parsed (Element_char c) (S position) end.
+Inductive bracket_mode := Bracket_element | Bracket_range (first : ascii).
+Record bracket_state (A : Type) := {
+  bracket_position : nat; bracket_negated : bool; bracket_first : bool;
+  bracket_items : list A; bracket_scanner : bracket_mode
+}.
+Arguments bracket_position {A} _. Arguments bracket_negated {A} _. Arguments bracket_first {A} _.
+Arguments bracket_items {A} _. Arguments bracket_scanner {A} _.
+Inductive scanner_step (T S : Type) := Scanner_more (state : S) | Scanner_done (result : parse_result T).
+Arguments Scanner_more {T S} state. Arguments Scanner_done {T S} result.
+Definition bracket_start {A} text position : bracket_state A :=
+  let neg := peek_is text position 94 in
+  {| bracket_position := if neg then S position else position; bracket_negated := neg;
+     bracket_first := true; bracket_items := []; bracket_scanner := Bracket_element |}.
+Definition bracket_next {A} (state : bracket_state A) position items mode :=
+  {| bracket_position := position; bracket_negated := bracket_negated state;
+    bracket_first := false; bracket_items := items; bracket_scanner := mode |}.
+Definition bracket_step {A} (native : intrinsics A) syntax text state : scanner_step A (bracket_state A) :=
+  let position := bracket_position state in let items := bracket_items state in
+  let consume first := match bracket_element native syntax text position with
+    | Parse_failed error next => Scanner_done (Parse_failed error next)
+    | Parsed element next => match first,element with
+      | Some first, Element_char ending => if nat_of_ascii ending <? nat_of_ascii first then Scanner_done (Parse_failed "invalid range end" next)
+        else let set := r_range native first ending in Scanner_more (bracket_next state next (set :: items) Bracket_element)
+      | Some first, Element_set set => let initial := r_char native first in let dash := r_char native (ascii_of_nat 45) in
+        Scanner_more (bracket_next state next (set :: dash :: initial :: items) Bracket_element)
+      | None, Element_set set => Scanner_more (bracket_next state next (set :: items) Bracket_element)
+      | None, Element_char first =>
+        if peek_is text next 45 && negb (peek_is text (S next) 93) && (S next <? String.length text) then
+          Scanner_more (bracket_next state (S next) items (Bracket_range first))
+        else let set := r_char native first in Scanner_more (bracket_next state next (set :: items) Bracket_element) end end in
+  match bracket_scanner state with
+  | Bracket_range first => consume (Some first)
+  | Bracket_element => match peek text position with
+    | None => Scanner_done (Parse_failed "unterminated [" position)
+    | Some c => if byte_is 93 c && negb (bracket_first state) then
+        let items := reverse items in
+        Scanner_done (Parsed (if bracket_negated state then r_complement native items else r_alt native items) (S position))
+      else consume None end end.
+Inductive interval_mode := Interval_lower | Interval_upper (lower : option PrimInt63.int).
+Record interval_state := {
+  interval_start : nat; interval_position : nat; interval_number_start : nat; interval_scanner : interval_mode
+}.
+Definition interval_start_at position := {| interval_start := position; interval_position := position;
+  interval_number_start := position; interval_scanner := Interval_lower |}.
+Definition interval_finish text (escaped : bool) state lower upper (exact : bool) : parse_result (option (PrimInt63.int * option PrimInt63.int)) :=
+  let position := interval_position state in
+  let closed := if escaped then peek_is text position 92 && peek_is text (S position) 125 else peek_is text position 125 in
+  if closed then let next := if escaped then position + 2 else S position in
+    let lower := match lower with Some lower => lower | None => 0%uint63 end in
+    if exact then Parsed (Some (lower,Some lower)) next
+    else match upper with Some upper => if PrimInt63.ltsb upper lower then Parse_failed "invalid interval" next
+        else Parsed (Some (lower,Some upper)) next
+      | None => Parsed (Some (lower,None)) next end
+  else Parsed None (interval_start state).
+Definition interval_step {A} (native : intrinsics A) text escaped state : scanner_step (option (PrimInt63.int * option PrimInt63.int)) interval_state :=
+  let position := interval_position state in
+  if match peek text position with Some c => shell_words.between 48 57 c | None => false end then
+    Scanner_more {| interval_start := interval_start state; interval_position := S position;
+      interval_number_start := interval_number_start state; interval_scanner := interval_scanner state |}
+  else let number := if interval_number_start state <? position then
+      Some (native_integer native (String.substring (interval_number_start state) (position - interval_number_start state) text)) else None in
+    match interval_scanner state with
+    | Interval_lower => if peek_is text position 44 then
+        Scanner_more {| interval_start := interval_start state; interval_position := S position;
+          interval_number_start := S position; interval_scanner := Interval_upper number |}
+      else Scanner_done (interval_finish text escaped state number None true)
+    | Interval_upper lower => Scanner_done (interval_finish text escaped state lower number false) end.
+Definition main := (@posix_class,word_char,hexval,@class_escape,simple_escape,@hex_escape,@bracket_start,@bracket_step,interval_start_at,@interval_step).
