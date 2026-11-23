@@ -54,3 +54,35 @@ Proof. reflexivity. Qed.
 Theorem all_completion_requests_native_flatten : forall T glob(tokens:list T),
  all_start glob tokens=All_traverse glob tokens(fun values=>All_flatten values).
 Proof. reflexivity. Qed.
+
+Theorem stage_without_capture_borrows_output : forall C I O B (command:C) input (stdin:I)(output:O),
+ @stage_start C I O B command input None stdin output=Stage_subshell command input stdin output.
+Proof. reflexivity. Qed.
+Theorem captured_stage_overrides_only_output : forall C I O B(command:C) input(buffer:B)(stdin:I)(output:O),
+ stage_start command input(Some buffer)stdin output=Stage_override output buffer(fun output=>Stage_subshell command input stdin output).
+Proof. reflexivity. Qed.
+Theorem piped_stage_marks_before_input : forall C I O(command:C) text(stdin:I)(output:O),
+ stage_body_start command(Some text)stdin output=Stage_piped true(fun _=>Stage_input text(fun stdin=>Stage_command command stdin output)).
+Proof. reflexivity. Qed.
+Theorem unpiped_stage_borrows_input : forall C I O(command:C)(stdin:I)(output:O),
+ stage_body_start command None stdin output=Stage_command command stdin output.
+Proof. reflexivity. Qed.
+Theorem cache_starts_unread : cache_initial tt=None.
+Proof. reflexivity. Qed.
+Theorem cached_input_avoids_reread : forall H(handle:H) text,
+ (match cache_start handle with Cache_read _ next=>next(Some text)|other=>other end)=Cache_done text.
+Proof. reflexivity. Qed.
+Theorem new_input_is_stored_before_return : forall H(handle:H),
+ (match cache_start handle with Cache_read _ next=>next None|other=>other end)=Cache_input(fun text=>Cache_write handle(Some text)(fun _=>Cache_done text)).
+Proof. reflexivity. Qed.
+Theorem cache_registration_prepends : forall I H(source:I)(handle:H) current,
+ cache_register source handle current=(source,handle)::current.
+Proof. reflexivity. Qed.
+Theorem cache_context_borrows_output : forall I O(source:I)(output:O),cache_context source output=(source,output).
+Proof. reflexivity. Qed.
+Theorem cache_cleanup_reads_live_registry : forall I H(source:I),
+ @cache_cleanup_start I H source=Cache_registry(fun entries=>Cache_filter source entries(fun filtered=>Cache_publish filtered(fun _=>Cache_cleaned))).
+Proof. reflexivity. Qed.
+Theorem cache_cleanup_uses_supplied_identity : forall I H same(source:I)(entry:I*H),
+ cache_keep same source entry=negb(same(fst entry)source).
+Proof. reflexivity. Qed.

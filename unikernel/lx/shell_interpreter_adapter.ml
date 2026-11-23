@@ -107,3 +107,46 @@ let all effects glob tokens=
  match P.all_start glob tokens with
  |P.All_traverse(glob,tokens,next)->Lwt.map(fun values->finish(next values))(Lwt_list.map_s(entry glob)tokens)
  |P.All_flatten _->assert false
+
+type('command,'output,'buffer)stage_effects={stage_append:'buffer->string->unit;
+ override_output:'output->(string->unit Lwt.t)->'output;
+ stage_scope:(unit->int Lwt.t)->int Lwt.t;put_piped:bool->unit;
+ run_stage:'command->(unit->string Lwt.t)->'output->int Lwt.t}
+type('command,'output)body_effects={body_piped:bool->unit;body_run:'command->(unit->string Lwt.t)->'output->int Lwt.t}
+let rec stage_body effects=function
+ |P.Stage_piped(value,next)->effects.body_piped value;stage_body effects(next())
+ |P.Stage_input(text,next)->let input()=Lwt.return text in stage_body effects(next input)
+ |P.Stage_command(command,stdin,output)->effects.body_run command stdin output
+let stage effects stdin output command input capture=
+ let{stage_append;override_output;stage_scope;put_piped;run_stage}=effects in
+ let body_effects={body_piped=put_piped;body_run=run_stage}in
+ let rec run=function
+ |P.Stage_override(output,buffer,next)->let write text=stage_append buffer text;Lwt.return_unit in run(next(override_output output write))
+ |P.Stage_subshell(command,input,stdin,output)->stage_scope(fun()->stage_body body_effects(P.stage_body_start command input stdin output))
+ in run(P.stage_start command input capture stdin output)
+type 'handle cache_effects={make_cache:string option->'handle;read_cache:'handle->string option;write_cache:'handle->string option->unit;
+ registry:unit->((unit->string Lwt.t)*'handle)list;publish:((unit->string Lwt.t)*'handle)list->unit;
+ same_source:(unit->string Lwt.t)->(unit->string Lwt.t)->bool}
+let rec cache_record write=function
+ |P.Cache_write(handle,value,next)->write handle value;cache_record write(next())
+ |P.Cache_done text->text|P.Cache_read _|P.Cache_input _->assert false
+let cache_source read write handle stdin=
+ let rec source()=
+  let rec run=function
+  |P.Cache_read(handle,next)->run(next(read handle))
+  |P.Cache_done text->Lwt.return text
+  |P.Cache_input next->Lwt.map(fun text->let value=cache_record write(next text)in ignore source;value)(stdin())
+  |P.Cache_write _->assert false
+  in run(P.cache_start handle)
+ in source
+let rec cache_cleanup registry publish same=function
+ |P.Cache_registry next->cache_cleanup registry publish same(next(registry()))
+ |P.Cache_filter(source,entries,next)->cache_cleanup registry publish same(next(List.filter(P.cache_keep same source)entries))
+ |P.Cache_publish(entries,next)->publish entries;cache_cleanup registry publish same(next())
+ |P.Cache_cleaned->Lwt.return_unit
+let consumable effects(stdin,output)=
+ let{make_cache;read_cache;write_cache;registry;publish;same_source}=effects in
+ let handle=make_cache(P.cache_initial())in
+ let source=cache_source read_cache write_cache handle stdin in
+ publish(P.cache_register source handle(registry()));
+ P.cache_context source output,(fun()->cache_cleanup registry publish same_source(P.cache_cleanup_start source))

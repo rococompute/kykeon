@@ -812,12 +812,11 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       get_pipefail=(fun () -> io.state.State.state_pipefail);
       is_negated=(function Syntax.Not _ -> true | _ -> false);
       run_command=(fun c -> run_cmd c ~stdin out);
-      stage=(fun c input capture ->
-        let out = match capture with None -> out | Some buffer ->
-          {out with o=(fun text -> Buffer.add_string buffer text; Lwt.return_unit)} in
-        subshell io (fun () ->
-          let stdin = match input with Some text -> io.piped <- true; (fun () -> Lwt.return text) | None -> stdin in
-          run_cmd c ~stdin out));
+      stage=(fun c input capture ->Shell_interpreter_adapter.stage {
+        stage_append=Buffer.add_string;override_output=(fun out writer->{out with o=writer});
+        stage_scope=(subshell io);put_piped=(fun value->io.piped<-value);
+        run_stage=(fun c stdin out->run_cmd c ~stdin out);
+      }stdin out c input capture);
       capture=(fun () -> Buffer.create 256);contents=Buffer.contents;
       exit=(fun status -> Exit_shell status);
     } in Shell_execution_adapter.run_list effects l
@@ -841,11 +840,10 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       list=(fun body (stdin,out) -> run_list body ~stdin out);
       redirect=(fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)));
       subshell=(fun body -> subshell io body);
-      consumable=(fun (stdin,out) ->
-        let state=ref None in
-        let rec source () = match !state with Some text -> Lwt.return text | None -> stdin () >|= fun text -> state := Some text; ignore source; text in
-        consumable := (source,state) :: !consumable;
-        (source,out),(fun () -> consumable := List.filter (fun (other,_) -> other != source) !consumable; Lwt.return_unit));
+      consumable=(Shell_interpreter_adapter.consumable {
+        make_cache=ref;read_cache=(!);write_cache=(:=);registry=(fun()-> !consumable);
+        publish=(fun entries->consumable:=entries);same_source=(==);
+      });
       expand_values=(fun words _ -> expand_all words);positions=(fun () -> io.state.State.state_pos);
       set_variable=(set_var io);
       classify_loop=(function Break depth -> P.Failure_break depth | Continue depth -> P.Failure_continue depth | error -> P.Failure_loop_other error);

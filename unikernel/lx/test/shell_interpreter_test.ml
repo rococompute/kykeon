@@ -278,3 +278,195 @@ let ()=
  List.iter(fun mutation->List.iter(inspect ~mutation)["echo $(probe) $A \"$@\"";"echo $((A+1)) $A";"echo ${MISSING:-fallback word} $A"])[1;2;3;4;5;6];
  List.iter(fun arith_fault->check ~arith_fault"echo $((1))";check ~arith_fault"echo $((1/0))")["join";"decimal";"trim"];
  Printf.printf"PASS: %d exact raw/actual-production interpreter state/effect/fault/map/bind/context comparisons match.\n" !checks
+
+(* Byte-exact private callback bodies, with an eta wrapper solely to generalize
+   the production consumable expression's output type. *)
+let channel_state promise=match Lwt.state promise with Lwt.Return value->`Return value|Lwt.Fail error->`Fail(normalize error)|Lwt.Sleep->`Sleep
+let stage_sample original piped capture behavior at=
+ T.reset ?at();mode:=behavior;selected:="stdin";Queue.clear delayed;
+ let stdin()=response"stdin"[](fun()->"BORROWED")in
+ let buffer=Stdlib.Buffer.create 16 and token=ref"COMMAND"in
+ let write text=response"stdout"[text](fun()->())and error text=response"stderr"[text](fun()->())in
+ let input=if piped then Some(Bytes.to_string(Bytes.of_string"PIPE"))else None in
+ let capture=if capture then Some buffer else None in
+ let io_state,invoke=if original then
+  let io=RO.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["A","before"]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let output={RO.o=write;e=error}in
+  let command selected ~stdin:found out=
+   T.record"stage command"[string_of_bool(selected==token);string_of_bool(found==stdin);string_of_bool(out==output);string_of_bool(out.RO.e==error);string_of_bool io.piped];
+   io.state<-S.with_env io.state["A","body"];
+   Lwt.bind(found())(fun text->Lwt.bind(out.RO.o text)(fun()->Lwt.bind(out.RO.e"ERR")(fun()->Lwt.return 9)))in
+  (fun()->io.state,io.piped),(fun()->RO.stage_callback command io stdin output token input capture)
+ else
+  let io=RN.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["A","before"]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let output={RN.o=write;e=error}in
+  let command selected ~stdin:found out=
+   T.record"stage command"[string_of_bool(selected==token);string_of_bool(found==stdin);string_of_bool(out==output);string_of_bool(out.RN.e==error);string_of_bool io.piped];
+   io.state<-S.with_env io.state["A","body"];
+   Lwt.bind(found())(fun text->Lwt.bind(out.RN.o text)(fun()->Lwt.bind(out.RN.e"ERR")(fun()->Lwt.return 9)))in
+  (fun()->io.state,io.piped),(fun()->RN.stage_callback command io stdin output token input capture)in
+ let result=try`Promise(Lwt.with_value T.context(Some 777)invoke)with error->`Thrown(normalize error)in
+ let snapshot()=(match result with`Promise promise->channel_state promise|`Thrown error->`Thrown error),io_state(),Stdlib.Buffer.contents buffer,List.rev !T.events in
+ let barriers=ref[snapshot()]in
+ while not(Queue.is_empty delayed)do Lwt.with_value T.context(Some 999)(Queue.take delayed);barriers:=snapshot()::!barriers done;
+ (match result with`Promise promise when Lwt.is_sleeping promise->Lwt.cancel promise;barriers:=snapshot()::!barriers|_->());List.rev !barriers
+let stage_cases()=
+ let compare piped captured behavior at=
+  let before=stage_sample true piped captured behavior at and after=stage_sample false piped captured behavior at in
+  incr checks;if before<>after then failwith"pipeline callback state/identity/effect/fault/map/bind phase changed"in
+ List.iter(fun piped->List.iter(fun captured->for behavior=0 to 5 do compare piped captured behavior None done;
+  let states=stage_sample true piped captured 0 None in let _,_,_,events=List.hd(List.rev states)in
+  for at=0 to List.length events do compare piped captured 0(Some at);compare piped captured 3(Some at)done)[false;true])[false;true];
+ Printf.printf"PASS: pipeline callbacks preserve borrowed command/input/output, captures, subshell state, faults and cancellation.\n"
+let cache_operations original=
+ if original then RO.consumable_callback,(fun()-> !RO.consumable),(fun value->RO.consumable:=value)
+ else RN.consumable_callback,(fun()-> !RN.consumable),(fun value->RN.consumable:=value)
+let cache_sample original behavior at=
+ T.reset ?at();mode:=behavior;selected:="stdin";Queue.clear delayed;
+ let asynchronous=ref[]and previous= !Lwt.async_exception_hook in
+ Lwt.async_exception_hook:=(fun error->asynchronous:=normalize error::!asynchronous);
+ let create,registry,publish=cache_operations original in publish[];
+ let text=Bytes.to_string(Bytes.of_string"BORROWED CACHE")and output=ref"OUTPUT"in
+ let calls=ref 0 in let input()=incr calls;response"stdin"[](fun()->text)in
+ let(source,returned),cleanup=create(input,output)in
+ let handle=match registry()with[(found,handle)]when found==source->handle|_->failwith"cache registration fixture invalid"in
+ let result=try`Promise(source())with error->`Thrown(normalize error)in
+ let snapshot()=(match result with`Promise promise->channel_state promise|`Thrown error->`Thrown error),!handle,!calls,List.rev !T.events in
+ let barriers=ref[snapshot()]in
+ while not(Queue.is_empty delayed)do(Queue.take delayed)();barriers:=snapshot()::!barriers done;
+ let cancel_error=try(match result with`Promise promise when Lwt.is_sleeping promise->Lwt.cancel promise;barriers:=snapshot()::!barriers|_->());None with error->Some(normalize error)in
+ T.fault:=None;
+ let cache_alias=match !handle with Some cached->cached==text|None->true in
+ let second=if !handle=None then None else Some(channel_state(source()))in
+ let before_cleanup=registry()in let cleanup_state=channel_state(cleanup())in
+ let answer=List.rev !barriers,cancel_error,List.rev !asynchronous,returned==output,cache_alias,second,!calls,List.length before_cleanup,List.length(registry()),cleanup_state in
+ Lwt.async_exception_hook:=previous;publish[];answer
+let cache_cases()=
+ for behavior=0 to 5 do
+  let before=cache_sample true behavior None and after=cache_sample false behavior None in
+  incr checks;if before<>after then failwith"consumable state/effect/error/cancellation boundary changed";
+  for at=0 to 2 do
+   let before=cache_sample true behavior(Some at)and after=cache_sample false behavior(Some at)in
+   incr checks;if before<>after then failwith"consumable stdin invocation/map fault boundary changed"
+  done
+ done;
+ let registry_cases original=
+  let create,registry,publish=cache_operations original in publish[];
+  let text=Bytes.to_string(Bytes.of_string"existing")in
+  let(source,_),cleanup=create((fun()->failwith"cached stdin called"),())in
+  let handle=snd(List.hd(registry()))in handle:=Some text;
+  let cached=match Lwt.state(source())with Lwt.Return value->value==text|_->false in
+  let other()=Lwt.return"other"in let other_entry=other,ref None in
+  publish[other_entry;(source,ref None);(source,handle);other_entry];
+  let cleanup_state=channel_state(cleanup())in
+  let result=cached,cleanup_state,(match registry()with[first;last]->first==other_entry&&last==other_entry|_->false)in
+  publish[];result in
+ let before=registry_cases true and after=registry_cases false in
+ if before<>after||before<>(true,`Return(),true)then failwith"cache cleanup must filter live registry by physical source identity";
+ let racing original=
+  let create,registry,publish=cache_operations original in publish[];
+  let pending=ref[]in
+  let input()=let promise,wake=Lwt.task()in pending:=wake::!pending;promise in
+  let(source,_),cleanup=create(input,())in let handle=snd(List.hd(registry()))in
+  let first=source()and second=source()in
+  (match !pending with[newer;older]->Lwt.wakeup newer"newer";Lwt.wakeup older"older"|_->failwith"overlapping reads must both invoke stdin");
+  let final= !handle,channel_state first,channel_state second,channel_state(source())in
+  ignore(cleanup());publish[];final in
+ let before=racing true and after=racing false in
+ if before<>after||before<>(Some"older",`Return"older",`Return"newer",`Return"older")then failwith"cache overlapping completion order changed";
+ Printf.printf"PASS: consumable cache aliases, concurrent reads, late registry filtering and all stdin failure phases match.\n"
+let cache_handles=ref(fun()->[||])
+let cache_weak_construct original=
+ let create,registry,publish=cache_operations original in publish[];
+ let marker=ref"STDIN MARKER"and output=ref"OUT"in
+ let promise,wake=Lwt.task()in
+ let input()=ignore(Sys.opaque_identity marker);promise in
+ let(source,_),_cleanup=create(input,output)in let handle=snd(List.hd(registry()))in
+ let weak value=let cell=Weak.create 1 in Weak.set cell 0(Some value);fun()->Weak.check cell 0 in
+ let roots=[weak source;weak handle;weak input;weak marker;weak output]in
+ cache_handles:=(fun()->Array.of_list(List.map(fun check->check())roots));
+ let result=source()in publish[];result,wake
+let cache_weak_sample original finish=
+ let promise,wake=cache_weak_construct original in
+ Gc.full_major();Gc.full_major();let pending=(!cache_handles)()in
+ if finish then Lwt.wakeup wake"done"else Lwt.cancel promise;
+ Gc.full_major();Gc.full_major();let after=(!cache_handles)()in
+ ignore(Sys.opaque_identity promise);ignore(Sys.opaque_identity wake);pending,after
+let cache_lifetimes()=
+ List.iter(fun finish->
+  let before=cache_weak_sample true finish and after=cache_weak_sample false finish in
+  if before<>after then begin
+   let show(a,b)=String.concat"/"(List.map string_of_bool(Array.to_list a))^" -> "^String.concat"/"(List.map string_of_bool(Array.to_list b))in
+   Printf.eprintf"cache lifetime finish=%b raw=%s Source=%s\n%!"finish(show before)(show after);failwith"cache closure/provider/self/handle lifetime changed"end;
+  let pending,terminal=before in
+  let expected=[|true;true;true;true;false|]in
+  if pending<>expected||Array.exists Fun.id terminal then begin Printf.eprintf"raw cache pending=%s terminal=%s\n%!"(String.concat"/"(Array.to_list(Array.map string_of_bool pending)))(String.concat"/"(Array.to_list(Array.map string_of_bool terminal)));failwith"raw cache self/provider Weak oracle lost backend sensitivity"end;
+  if not pending.(1)||pending.(4)then failwith"raw cache weak fixture lost handle/output sensitivity"
+ )[false;true];
+ Printf.printf"PASS: unregistered pending cache source/input/handle/output Weak lifetimes and completion/cancel match.\n"
+let ()=stage_cases();cache_cases();cache_lifetimes()
+let ()=
+ List.iter inspect["probe | probe";"probe | read X; echo \"$X\"";"probe | (read X; probe \"$X\")";
+ "while read X; do probe \"$X\"; done";"for X in one two; do read Y; probe \"$Y\"; done";
+ "if read X; then probe \"$X\"; else probe missing; fi"];
+ Printf.printf"PASS: %d total frozen-raw/actual-public/private-callback state/effect/fault comparisons.\n" !checks
+let stage_handles=ref(fun()->[||])
+let stage_seen=ref[]
+let stage_weak_construct original piped captured=
+ T.reset();
+ let weak value=let cell=Weak.create 1 in Weak.set cell 0(Some value);fun()->Weak.check cell 0 in
+ let command=ref"COMMAND"and input_marker=ref"INPUT"and stdout_marker=ref"STDOUT"and stderr_marker=ref"STDERR"in
+ let stdin()=ignore(Sys.opaque_identity input_marker);Lwt.return"INPUT"in
+ let stdout _=ignore(Sys.opaque_identity stdout_marker);Lwt.return_unit in
+ let stderr _=ignore(Sys.opaque_identity stderr_marker);Lwt.return_unit in
+ let buffer=Stdlib.Buffer.create 16 in
+ let promise,_=Lwt.task()in
+ let input=if piped then Some(Bytes.to_string(Bytes.of_string"PIPE"))else None in
+ let capture=if captured then Some buffer else None in
+ let roots=[weak command;weak stdin;weak input_marker;weak stdout_marker;weak stderr_marker;weak buffer]in
+ if original then begin
+  let io=RO.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let output={RO.o=stdout;e=stderr}in
+  let all=weak io::weak output::roots in stage_handles:=(fun()->Array.of_list(List.map(fun check->check())all));
+  let run _ ~stdin:_ _=Gc.full_major();Gc.full_major();stage_seen:=(!stage_handles)()::!stage_seen;promise in
+  RO.stage_callback run io stdin output command input capture
+ end else begin
+  let io=RN.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let output={RN.o=stdout;e=stderr}in
+  let all=weak io::weak output::roots in stage_handles:=(fun()->Array.of_list(List.map(fun check->check())all));
+  let run _ ~stdin:_ _=Gc.full_major();Gc.full_major();stage_seen:=(!stage_handles)()::!stage_seen;promise in
+  RN.stage_callback run io stdin output command input capture
+ end
+let stage_weak_sample original piped captured=
+ stage_seen:=[];let promise=stage_weak_construct original piped captured in
+ T.events:=[];Gc.full_major();Gc.full_major();let pending=(!stage_handles)()in
+ Lwt.cancel promise;Gc.full_major();Gc.full_major();let canceled=(!stage_handles)()in
+ ignore(Sys.opaque_identity promise);List.rev !stage_seen,pending,canceled
+let ()=
+ List.iter(fun piped->List.iter(fun captured->
+  let before=stage_weak_sample true piped captured and after=stage_weak_sample false piped captured in
+  let observed,pending,canceled=before in
+  if List.length observed<>1||not pending.(0)||Array.exists Fun.id canceled then failwith"raw stage callback/pending/cancel Weak fixture lost sensitivity";
+  if before<>after then begin
+   let show(seen,pending,canceled)=let flags a=String.concat"/"(Array.to_list(Array.map string_of_bool a))in
+    String.concat","(List.map flags seen)^" pending="^flags pending^" canceled="^flags canceled in
+   Printf.eprintf"stage lifetime piped=%b capture=%b raw=%s Source=%s\n%!"piped captured(show before)(show after);failwith"stage source/output/input/command/buffer lifetime changed"end
+ )[false;true])[false;true];
+ Printf.printf"PASS: 4 pipeline borrowed/captured/input/command/IO/output Weak phases match through callback, pending and cancel.\n"
+let ()=
+ let large original=
+  let create,registry,publish=cache_operations original in publish[];
+  let text=String.make(1024*1024)'x'in
+  let(source,_),cleanup=create((fun()->Lwt.return text),())in
+  Gc.full_major();let before=Gc.allocated_bytes()in
+  let first=source()and second=source()in let allocated=Gc.allocated_bytes()-.before in
+  let borrowed=match Lwt.state first,Lwt.state second with Lwt.Return a,Lwt.Return b->a==text&&b==text|_->false in
+  let other()=Lwt.return"other"in let entry=other,ref None in
+  publish(List.init 100000(fun index->if index mod 7=0 then(source,ref None)else entry));
+  ignore(cleanup());
+  let remaining=registry()in
+  let kept=List.length remaining=85714&&List.for_all((==)entry)remaining in
+  publish[];borrowed,kept,allocated in
+ let a,b,before=large true and c,d,after=large false in
+ if not(a&&b&&c&&d)||after>before+.65536. then failwith"cache large payload alias or unbounded native cleanup changed";
+ Printf.printf"PASS: 1MiB cache values stay borrowed and native cleanup handles 100,000 live registry entries without a new bound.\n"

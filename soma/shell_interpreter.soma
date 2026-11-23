@@ -75,5 +75,39 @@ Inductive all_action T:=All_traverse(glob:option bool)(tokens:list T)(next:list(
 Arguments All_traverse {T} _ _ _. Arguments All_flatten {T} _.
 Definition all_start {T} glob(tokens:list T):all_action T:=All_traverse glob tokens(fun values=>All_flatten values).
 
+
+(** Pipeline channels and consumable input keep native function/ref identity. *)
+Inductive stage_action C I O B:=Stage_override(output:O)(buffer:B)(next:O->stage_action C I O B)
+ |Stage_subshell(command:C)(input:option string)(stdin:I)(output:O).
+Arguments Stage_override {C I O B} _ _ _. Arguments Stage_subshell {C I O B} _ _ _ _.
+Definition stage_start {C I O B} command input capture stdin output:stage_action C I O B:=match capture with
+ |None=>Stage_subshell command input stdin output
+ |Some buffer=>Stage_override output buffer(fun output=>Stage_subshell command input stdin output)end.
+Inductive stage_body C I O:=Stage_piped(value:bool)(next:unit->stage_body C I O)
+ |Stage_input(text:string)(next:I->stage_body C I O)
+ |Stage_command(command:C)(stdin:I)(output:O).
+Arguments Stage_piped {C I O} _ _. Arguments Stage_input {C I O} _ _. Arguments Stage_command {C I O} _ _ _.
+Definition stage_body_start {C I O} command input stdin output:stage_body C I O:=match input with
+ |None=>Stage_command command stdin output
+ |Some text=>Stage_piped true(fun _=>Stage_input text(fun stdin=>Stage_command command stdin output))end.
+Definition cache_initial(_:unit):option string:=None.
+Inductive cache_action H:=Cache_read(handle:H)(next:option string->cache_action H)
+ |Cache_input(next:string->cache_action H)
+ |Cache_write(handle:H)(value:option string)(next:unit->cache_action H)
+ |Cache_done(text:string).
+Arguments Cache_read {H} _ _. Arguments Cache_input {H} _. Arguments Cache_write {H} _ _ _. Arguments Cache_done {H} _.
+Definition cache_start {H}(handle:H):cache_action H:=Cache_read handle(fun current=>match current with
+ |Some text=>Cache_done text|None=>Cache_input(fun text=>Cache_write handle(Some text)(fun _=>Cache_done text))end).
+Definition cache_register {I H}(source:I)(handle:H)current:=(source,handle)::current.
+Definition cache_context {I O}(source:I)(output:O):=(source,output).
+Definition cache_keep {I H}(same:I->I->bool)source(entry:I*H):=negb(same(fst entry)source).
+Inductive cache_cleanup I H:=Cache_registry(next:list(I*H)->cache_cleanup I H)
+ |Cache_filter(source:I)(entries:list(I*H))(next:list(I*H)->cache_cleanup I H)
+ |Cache_publish(entries:list(I*H))(next:unit->cache_cleanup I H)
+ |Cache_cleaned.
+Arguments Cache_registry {I H} _. Arguments Cache_filter {I H} _ _ _. Arguments Cache_publish {I H} _ _. Arguments Cache_cleaned {I H}.
+Definition cache_cleanup_start {I H}(source:I):cache_cleanup I H:=Cache_registry(fun entries=>
+ Cache_filter source entries(fun filtered=>Cache_publish filtered(fun _=>Cache_cleaned))).
+
 Definition main:=(@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text,
- marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start).
+ marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start).
