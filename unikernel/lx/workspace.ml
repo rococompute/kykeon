@@ -2,7 +2,6 @@
    checkpoint them at exit. It never runs commands; every command stays in the
    unikernel. No storage implementation is selected here.
    See docs/WORKSPACE-PROTOCOL.md. *)
-open Lwt.Infix
 let limit = Workspace_protocol.frame_limit
 let put_int = Workspace_protocol_adapter.put_int
 let encode = Workspace_protocol_adapter.encode
@@ -36,9 +35,6 @@ let apply root bytes = Workspace_apply_adapter.apply {
 } root bytes
 
 type t={host:string;port:int;token:string;root:string;lock:Lwt_mutex.t}
-let create ~host ~port ~token ~root =
-  if token="" || root="/" || root="" then failwith "workspace requires a capability and a non-root directory";
-  {host;port;token;root=Vfs.normalize ~cwd:"/" root;lock=Lwt_mutex.create()}
 let exchange_operations () = {
   Workspace_exchange_adapter.port=(fun workspace -> workspace.port);host=(fun workspace -> workspace.host);
   allowed=(fun host port -> !Net.allowed host port);stack=(fun () -> !Net.stack);
@@ -49,8 +45,14 @@ let exchange_operations () = {
 }
 let exchange workspace fields = Workspace_exchange_adapter.run (exchange_operations ()) workspace fields
 
-let call t fields = Lwt.pick [exchange t fields;
-  (Mirage_sleep.ns 150_000_000_000L >>= fun () -> Lwt.fail_with "workspace backend timeout")]
-let fetch t = call t ["fetch";t.token] >|= function [bytes]->apply t.root bytes|_->failwith "invalid workspace fetch"
-let checkpoint t = Lwt_mutex.with_lock t.lock(fun () -> snapshot t.root >>= fun bytes ->
-  call t ["checkpoint";t.token;bytes] >|= fun _ -> ())
+let control_operations () = {
+  Workspace_control_adapter.create_lock=Lwt_mutex.create;normalize=Vfs.normalize ~cwd:"/";
+  make=(fun host port token root lock -> {host;port;token;root;lock});
+  sleep=(fun ns -> Mirage_sleep.ns (Int64.of_int ns));exchange;pick=Lwt.pick;
+  token=(fun workspace -> workspace.token);root=(fun workspace -> workspace.root);lock=(fun workspace -> workspace.lock);
+  apply;snapshot;with_lock=Lwt_mutex.with_lock;
+}
+let create ~host ~port ~token ~root = Workspace_control_adapter.create (control_operations ()) host port token root
+let call workspace fields = Workspace_control_adapter.run_call (control_operations ()) workspace fields
+let fetch workspace = Workspace_control_adapter.run_fetch (control_operations ()) workspace
+let checkpoint workspace = Workspace_control_adapter.run_checkpoint (control_operations ()) workspace

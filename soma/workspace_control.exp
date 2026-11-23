@@ -1,0 +1,47 @@
+Theorem original_backend_timeout_is_retained : timeout_ns=150000000000%uint63.
+Proof. reflexivity. Qed.
+Theorem original_timeout_message_is_retained : timeout_error="workspace backend timeout".
+Proof. reflexivity. Qed.
+Theorem empty_capability_fails_before_lock : forall L host port root,
+ @create_start L host port ""root=Create_failed "workspace requires a capability and a non-root directory".
+Proof. reflexivity. Qed.
+Theorem raw_root_slash_is_rejected : forall L host port token,
+ @create_start L host port token "/"=Create_failed "workspace requires a capability and a non-root directory".
+Proof. intros. unfold create_start. destruct(String.eqb token "");reflexivity. Qed.
+Theorem raw_root_empty_is_rejected : forall L host port token,
+ @create_start L host port token ""=Create_failed "workspace requires a capability and a non-root directory".
+Proof. intros. unfold create_start. destruct(String.eqb token "");reflexivity. Qed.
+Theorem mutex_is_created_before_root_normalization : forall L host port token root,
+ String.eqb token ""=false -> String.eqb root "/"=false -> String.eqb root ""=false ->
+ @create_start L host port token root=Create_lock(fun lock=>Create_normalize root(fun root=>Create_done host port token root lock)).
+Proof. intros. unfold create_start. now rewrite H,H0,H1. Qed.
+Theorem normalized_root_is_not_revalidated : forall L host port,
+ exists next, @create_start L host port "cap" "relative"=Create_lock next /\ forall lock,
+ exists normalized, next lock=Create_normalize "relative"normalized /\ normalized "/"=Create_done host port "cap" "/"lock.
+Proof. intros. eexists. split.
+ - reflexivity.
+ - intros. eexists. split;reflexivity. Qed.
+Theorem timer_is_created_before_exchange : forall W Q workspace fields,
+ @call_start W Q workspace fields=Call_timer timeout_ns timeout_error(fun timer=>Call_exchange workspace fields(fun exchange=>Call_pick[exchange;timer])).
+Proof. reflexivity. Qed.
+Theorem fetch_reads_token_before_call : forall W workspace,
+ @fetch_start W workspace=Fetch_token workspace(fun token=>Fetch_call workspace["fetch";token](fetch_reply workspace)).
+Proof. reflexivity. Qed.
+Theorem valid_fetch_reads_root_after_call : forall W workspace bytes,
+ @fetch_reply W workspace[bytes]=Fetch_root workspace(fun root=>Fetch_apply root bytes).
+Proof. reflexivity. Qed.
+Theorem empty_fetch_reply_is_rejected : forall W workspace,
+ @fetch_reply W workspace[]=Fetch_failed "invalid workspace fetch".
+Proof. reflexivity. Qed.
+Theorem extra_fetch_reply_fields_are_rejected : forall W workspace first second rest,
+ @fetch_reply W workspace(first::second::rest)=Fetch_failed "invalid workspace fetch".
+Proof. reflexivity. Qed.
+Theorem checkpoint_enters_mutex_scope_before_body : forall W workspace,
+ @checkpoint_start W workspace=Checkpoint_lock workspace(checkpoint_body_start workspace).
+Proof. reflexivity. Qed.
+Theorem checkpoint_snapshots_before_token_read : forall W workspace,
+ @checkpoint_body_start W workspace=Checkpoint_root workspace(fun root=>Checkpoint_snapshot root(fun bytes=>
+ Checkpoint_token workspace(fun token=>Checkpoint_call workspace["checkpoint";token;bytes]))).
+Proof. reflexivity. Qed.
+Theorem checkpoint_ignores_success_payload : forall fields, checkpoint_success fields=tt.
+Proof. reflexivity. Qed.

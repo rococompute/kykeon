@@ -1,0 +1,49 @@
+(** Workspace handle creation, race/fetch and serialized checkpoint policy.
+    Native mutex/pick/map/bind scopes remain explicit interpreter cases.
+    Getters are requests so mutable shared handles are read at legacy times. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition timeout_ns:=150000000000%uint63.
+Definition timeout_error:="workspace backend timeout".
+Inductive creation L:=Create_lock(next:L->creation L)
+ |Create_normalize(root:string)(next:string->creation L)
+ |Create_done(host:string)(port:PrimInt63.int)(token root:string)(lock:L)
+ |Create_failed(message:string).
+Arguments Create_lock {L} _. Arguments Create_normalize {L} _ _.
+Arguments Create_done {L} _ _ _ _ _. Arguments Create_failed {L} _.
+Definition create_start {L:Type}host port token root:creation L:=
+ if String.eqb token "" || String.eqb root "/" || String.eqb root ""
+ then Create_failed "workspace requires a capability and a non-root directory"
+ else Create_lock(fun lock=>Create_normalize root(fun root=>Create_done host port token root lock)).
+Inductive call W Q:=Call_timer(duration:PrimInt63.int)(failure:string)(next:Q->call W Q)
+ |Call_exchange(workspace:W)(fields:list string)(next:Q->call W Q)
+ |Call_pick(promises:list Q).
+Arguments Call_timer {W Q} _ _ _. Arguments Call_exchange {W Q} _ _ _. Arguments Call_pick {W Q} _.
+Definition call_start {W Q:Type}(workspace:W)fields:call W Q:=
+ Call_timer timeout_ns timeout_error(fun timer=>Call_exchange workspace fields(fun exchange=>Call_pick[exchange;timer])).
+Inductive fetch_map W:=Fetch_root(workspace:W)(next:string->fetch_map W)
+ |Fetch_apply(root bytes:string)|Fetch_failed(message:string).
+Arguments Fetch_root {W} _ _. Arguments Fetch_apply {W} _ _. Arguments Fetch_failed {W} _.
+Inductive fetch W:=Fetch_token(workspace:W)(next:string->fetch W)
+ |Fetch_call(workspace:W)(fields:list string)(map:list string->fetch_map W).
+Arguments Fetch_token {W} _ _. Arguments Fetch_call {W} _ _ _.
+Definition fetch_reply {W:Type}(workspace:W)fields:fetch_map W:=match fields with
+ |[bytes]=>Fetch_root workspace(fun root=>Fetch_apply root bytes)
+ |_=>Fetch_failed "invalid workspace fetch"end.
+Definition fetch_start {W:Type}(workspace:W):fetch W:=Fetch_token workspace(fun token=>Fetch_call workspace["fetch";token](fetch_reply workspace)).
+Inductive checkpoint_body W:=Checkpoint_root(workspace:W)(next:string->checkpoint_body W)
+ |Checkpoint_snapshot(root:string)(next:string->checkpoint_body W)
+ |Checkpoint_token(workspace:W)(next:string->checkpoint_body W)
+ |Checkpoint_call(workspace:W)(fields:list string).
+Arguments Checkpoint_root {W} _ _. Arguments Checkpoint_snapshot {W} _ _.
+Arguments Checkpoint_token {W} _ _. Arguments Checkpoint_call {W} _ _.
+Inductive checkpoint W:=Checkpoint_lock(workspace:W)(body:checkpoint_body W).
+Arguments Checkpoint_lock {W} _ _.
+Definition checkpoint_body_start {W:Type}(workspace:W):checkpoint_body W:=Checkpoint_root workspace(fun root=>
+ Checkpoint_snapshot root(fun bytes=>Checkpoint_token workspace(fun token=>Checkpoint_call workspace["checkpoint";token;bytes]))).
+Definition checkpoint_start {W:Type}(workspace:W):checkpoint W:=Checkpoint_lock workspace(checkpoint_body_start workspace).
+Definition checkpoint_success(_ : list string):unit:=tt.
+Definition main:=(@create_start,@call_start,@fetch_start,@fetch_reply,@checkpoint_start,@checkpoint_body_start,
+ checkpoint_success,timeout_ns,timeout_error).
