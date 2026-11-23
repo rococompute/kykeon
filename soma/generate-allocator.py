@@ -64,6 +64,12 @@ MODULES = {
         "inactive_zero_divisor_is_zero", "zero_exponent_is_one",
         "binding_preserves_write_order", "binding_preserves_read_order",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "shell_expand": ("shell_expand", {
+        "empty_parameter", "parameter_name_end_in_bounds", "zero_replacement_scan_budget",
+        "longest_match_bounds", "match_at_in_bounds", "empty_pattern_preserved", "empty_case_preserved",
+        "nounset_disabled_preserves_fallback", "failed_slice_arithmetic_is_zero",
+        "default_assignment_orders_write", "nonnull_default_preserves_value",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
@@ -72,7 +78,8 @@ MODULES = {
 DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
-                "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"]}
+                "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
+                "shell_expand": ["shell_words", "shell_scan", "shell_glob"]}
 
 
 def compiler():

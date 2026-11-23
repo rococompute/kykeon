@@ -20,6 +20,8 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   twelve local cursor/output/slot properties.
 - `shell_arith.soma`: complete arithmetic tokenization, parsing/evaluation and
   ordered effect plans; fifteen local stream/digit/effect properties.
+- `shell_expand.soma`: complete parameter expansion and ordered effect plans;
+  eleven local syntax/matching/default properties.
 - `shell_glob.soma`: complete glob policy and prefix/suffix removal; five local
   properties.
 
@@ -30,8 +32,9 @@ existing shell cases plus differential parser, word, scanner and glob suites.
 
 ## Remaining OCaml slices
 
-1. Stateful expansion: parameter operators, command/arithmetic substitution,
-   splitting, arrays and environment access.
+1. Remaining word expansion: command/arithmetic substitution orchestration,
+   marker emission, field splitting and pathname expansion. Parameter operators
+   and their array/positional handling are in Soma.
 2. Execution policies: control flow, pipelines, redirections, functions,
    short-circuiting, errexit and cleanup.
 3. Builtin/file-tool policies in shell, cmd, textutil, search, regex, sed, findx
@@ -48,3 +51,12 @@ are behavioral evidence, not substitutes for those proofs. The compiler,
 runtime, native machine layer and external agent binaries remain trusted
 boundaries at this stage. The objective is to strengthen and compose the
 contracts while migrating the remaining policies, before work on C libraries.
+
+## Project-wide ordering
+
+The active objective covers all handwritten production OCaml. Continue by the
+largest remaining production portion, excluding generated products and test
+oracles. After the parameter-expansion checkpoint, `kernel.ml` (2,403 lines)
+is larger than the remaining `shell.ml` (1,976 lines), followed by
+`textutil.ml` (1,011 lines). Resume the largest remaining portion rather than
+restricting the objective to the shell plan above. C/assembly remain unchanged.

@@ -1,0 +1,197 @@
+(** Parameter-expansion syntax and string policies. Runtime variable access
+    and nested word/pattern expansion remain explicit adapter operations. *)
+Import shell_words.
+Import shell_scan.
+Import shell_glob.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition drop_text start text := String.substring start (String.length text - start) text.
+Definition ends_with ending text :=
+  (String.length ending <=? String.length text) &&
+  String.eqb (String.substring (String.length text - String.length ending) (String.length ending) text) ending.
+Definition parameter_name_end spec :=
+  if Nat.eqb (String.length spec) 0 then 0 else
+  let c := ascii_of_nat (byte_at spec 0) in
+  if shell_words.between 48 57 c then scan_while (S (String.length spec)) spec 0 (shell_words.between 48 57)
+  else if existsb (fun code => byte_is code c) [64; 42; 35; 63; 36; 33; 45] then 1
+  else scan_while (S (String.length spec)) spec 0 name_character.
+Inductive parameter_spec :=
+| Parameter_length (name : string)
+| Parameter_indirect (name : string)
+| Parameter_value (name operator : string).
+Definition parse_parameter spec :=
+  let n := String.length spec in
+  if (1 <? n) && Nat.eqb (byte_at spec 0) 35 &&
+    negb (Nat.eqb (byte_at spec 1) 35 || Nat.eqb (byte_at spec 1) 37) then
+    let name := drop_text 1 spec in
+    Parameter_length (if ends_with "[@]" name || ends_with "[*]" name then
+      String.substring 0 (String.length name - 3) name else name)
+  else if (1 <? n) && Nat.eqb (byte_at spec 0) 33 then Parameter_indirect (drop_text 1 spec)
+  else
+    let ending := parameter_name_end spec in
+    let base := String.substring 0 ending spec in
+    let '(name, ending) := if (ending <? n) && Nat.eqb (byte_at spec ending) 91 then
+      match find_byte (S n) spec ending 93 with
+      | Some closing => (base ++ String.substring ending (S closing - ending) spec, S closing)
+      | None => (base, ending) end else (base, ending) in
+    Parameter_value name (drop_text ending spec).
+Definition array_fallback name :=
+  match find_byte (S (String.length name)) name 0 91 with
+  | Some opening =>
+      let index := String.substring (S opening) (String.length name - opening - 2) name in
+      if String.eqb index "0" || String.eqb index "@" || String.eqb index "*"
+      then Some (String.substring 0 opening name) else None
+  | None => None end.
+Fixpoint split_replacement_go fuel body pos :=
+  match fuel with 0 => (body, None) | S fuel =>
+    if pos <? String.length body then
+      if Nat.eqb (byte_at body pos) 92 then split_replacement_go fuel body (pos + 2)
+      else if Nat.eqb (byte_at body pos) 47 then (String.substring 0 pos body, Some (drop_text (S pos) body))
+      else split_replacement_go fuel body (S pos)
+    else (body, None) end.
+Definition split_replacement body := split_replacement_go (S (String.length body)) body 0.
+Inductive replacement_mode := Replace_first | Replace_all | Replace_start | Replace_end.
+Fixpoint longest_match fuel pattern text start ending :=
+  match fuel with 0 => None | S fuel =>
+    if ending <? start then None else
+    if shell_glob.matches false false pattern (String.substring start (ending - start) text) then Some ending
+    else match ending with 0 => None | S before => longest_match fuel pattern text start before end end.
+Definition match_at pattern text start := longest_match (S (String.length text)) pattern text start (String.length text).
+Fixpoint replace_end fuel pattern replacement text pos :=
+  match fuel with 0 => text | S fuel =>
+    if pos <=? String.length text then
+      if shell_glob.matches false false pattern (drop_text pos text)
+      then String.substring 0 pos text ++ replacement
+      else replace_end fuel pattern replacement text (S pos)
+    else text end.
+Fixpoint replace_loop fuel (all : bool) pattern replacement text pos replaced acc :=
+  match fuel with 0 => String.concat "" (reverse acc) | S fuel =>
+    if pos <? String.length text then
+      if replaced && negb all then String.concat "" (reverse (drop_text pos text :: acc))
+      else match match_at pattern text pos with
+      | Some ending => if pos <? ending then
+          replace_loop fuel all pattern replacement text ending true (replacement :: acc)
+        else replace_loop fuel all pattern replacement text (S pos) replaced (String.substring pos 1 text :: acc)
+      | None => replace_loop fuel all pattern replacement text (S pos) replaced (String.substring pos 1 text :: acc) end
+    else String.concat "" (reverse acc) end.
+Definition replace_pattern mode pattern replacement text :=
+  if String.eqb pattern "" then text else match mode with
+  | Replace_start => match match_at pattern text 0 with
+      Some ending => replacement ++ drop_text ending text | None => text end
+  | Replace_end => replace_end (S (String.length text)) pattern replacement text 0
+  | Replace_first => replace_loop (S (String.length text)) false pattern replacement text 0 false []
+  | Replace_all => replace_loop (S (String.length text)) true pattern replacement text 0 false [] end.
+Inductive case_mode := Upper_all | Upper_first | Lower_all | Lower_first.
+Definition upper c := if shell_words.between 97 122 c then ascii_of_nat (nat_of_ascii c - 32) else c.
+Definition change_case mode text :=
+  let chars := list_ascii_of_string text in
+  string_of_list_ascii (match mode with
+  | Upper_all => map_tail upper chars | Lower_all => map_tail shell_glob.lower chars
+  | Upper_first => match chars with [] => [] | c :: rest => upper c :: rest end
+  | Lower_first => match chars with [] => [] | c :: rest => shell_glob.lower c :: rest end end).
+Inductive parameter_action :=
+| Parameter_done (value : string)
+| Parameter_get (name : string) (continue : option string -> parameter_action)
+| Parameter_set (name value : string) (continue : parameter_action)
+| Parameter_word (text : string) (continue : string -> parameter_action)
+| Parameter_pattern (text : string) (continue : string -> parameter_action)
+| Parameter_arith (text : string) (continue : option PrimInt63.int -> parameter_action)
+| Parameter_unbound (name : string)
+| Parameter_fatal (message : string) (status : nat).
+Definition word_max a b := if PrimInt63.lesb a b then b else a.
+Definition word_min a b := if PrimInt63.lesb a b then a else b.
+Definition optional_word found := match found with Some value => value | None => 0%uint63 end.
+Definition indexed_filter {A} (predicate : nat -> bool) (items : list A) :=
+  let '(_, out) := fold_left (fun acc item => let '(index, out) := acc in
+    (S index, if predicate index then item :: out else out)) items (0, []) in reverse out.
+(** These conversions are typed ABI bridges between the native natural index
+    representation and signed Int63. The adapter checks nonnegative outputs. *)
+Definition slice_text (to_word : nat -> PrimInt63.int) (to_nat : PrimInt63.int -> nat) text offset count :=
+  let size := to_word (String.length text) in
+  let offset := if PrimInt63.ltsb offset 0%uint63 then word_max 0%uint63 (PrimInt63.add size offset)
+    else word_min offset size in
+  let count := match count with None => PrimInt63.sub size offset | Some count =>
+    if PrimInt63.ltsb count 0%uint63 then word_max 0%uint63 (PrimInt63.sub (PrimInt63.add size count) offset)
+    else word_min count (PrimInt63.sub size offset) end in
+  String.substring (to_nat offset) (to_nat (word_max 0%uint63 count)) text.
+Definition slice_items (to_word : nat -> PrimInt63.int) items offset count :=
+  let offset := if PrimInt63.ltsb 0%uint63 offset then PrimInt63.sub offset 1%uint63
+    else word_max 0%uint63 (PrimInt63.add (to_word (List.length items)) offset) in
+  let rest := indexed_filter (fun index => PrimInt63.lesb offset (to_word index)) items in
+  String.concat " " (match count with None => rest | Some count =>
+    indexed_filter (fun index => PrimInt63.ltsb (to_word index) count) rest end).
+Definition parameter_slice to_word to_nat positions name text spec :=
+  let '(offset, count) := match find_byte (S (String.length spec)) spec 0 58 with
+    Some ending => (String.substring 0 ending spec, Some (drop_text (S ending) spec))
+    | None => (spec, None) end in
+  Parameter_arith offset (fun offset =>
+    let offset := optional_word offset in
+    let finish count := Parameter_done (if String.eqb name "@" || String.eqb name "*"
+      then slice_items to_word positions offset count else slice_text to_word to_nat text offset count) in
+    match count with Some count => Parameter_arith count (fun count => finish (Some (optional_word count)))
+    | None => finish None end).
+Definition parameter_error name fallback message := Parameter_fatal
+  ("sh: " ++ name ++ ": " ++ (if String.eqb message "" then fallback else message) ++ bytes [10]) 1.
+Definition unbound_value (nounset : bool) name fallback :=
+  if nounset && negb (existsb (String.eqb name) ["@"; "*"; "#"; "?"; "-"; "$"; "!"; "0"])
+  then Parameter_unbound name else Parameter_done fallback.
+Definition parameter_operator to_word to_nat nounset positions name op found :=
+  let text := match found with Some text => text | None => "" end in
+  let nonnull := match found with Some text => negb (String.eqb text "") | None => false end in
+  let exists_ := match found with Some _ => true | None => false end in
+  if String.eqb op "" then if exists_ then Parameter_done text else unbound_value nounset name text
+  else if String.prefix ":-" op then if nonnull then Parameter_done text else Parameter_word (drop_text 2 op) Parameter_done
+  else if String.prefix ":=" op then if nonnull then Parameter_done text else
+    Parameter_word (drop_text 2 op) (fun value => Parameter_set name value (Parameter_done value))
+  else if String.prefix ":+" op then if nonnull then Parameter_word (drop_text 2 op) Parameter_done else Parameter_done ""
+  else if String.prefix ":?" op then if nonnull then Parameter_done text else
+    Parameter_word (drop_text 2 op) (parameter_error name "parameter null or not set")
+  else if String.prefix ":" op then parameter_slice to_word to_nat positions name text (drop_text 1 op)
+  else if String.prefix "-" op then if exists_ then Parameter_done text else Parameter_word (drop_text 1 op) Parameter_done
+  else if String.prefix "=" op then if exists_ then Parameter_done text else
+    Parameter_word (drop_text 1 op) (fun value => Parameter_set name value (Parameter_done value))
+  else if String.prefix "+" op then if exists_ then Parameter_word (drop_text 1 op) Parameter_done else Parameter_done ""
+  else if String.prefix "?" op then if exists_ then Parameter_done text else
+    Parameter_word (drop_text 1 op) (parameter_error name "parameter not set")
+  else if String.prefix "##" op then Parameter_pattern (drop_text 2 op)
+    (fun pattern => Parameter_done (shell_glob.strip_prefix true pattern text))
+  else if String.prefix "#" op then Parameter_pattern (drop_text 1 op)
+    (fun pattern => Parameter_done (shell_glob.strip_prefix false pattern text))
+  else if String.prefix "%%" op then Parameter_pattern (drop_text 2 op)
+    (fun pattern => Parameter_done (shell_glob.strip_suffix true pattern text))
+  else if String.prefix "%" op then Parameter_pattern (drop_text 1 op)
+    (fun pattern => Parameter_done (shell_glob.strip_suffix false pattern text))
+  else if String.prefix "/" op then
+    let '(mode, body) := if String.prefix "//" op then (Replace_all, drop_text 2 op)
+      else if String.prefix "/#" op then (Replace_start, drop_text 2 op)
+      else if String.prefix "/%" op then (Replace_end, drop_text 2 op)
+      else (Replace_first, drop_text 1 op) in
+    let '(pattern, replacement) := split_replacement body in
+    Parameter_pattern pattern (fun pattern => match replacement with
+      | None => Parameter_done (replace_pattern mode pattern "" text)
+      | Some replacement => Parameter_word replacement
+          (fun replacement => Parameter_done (replace_pattern mode pattern replacement text)) end)
+  else if String.prefix "^^" op then Parameter_done (change_case Upper_all text)
+  else if String.prefix "^" op then Parameter_done (change_case Upper_first text)
+  else if String.prefix ",," op then Parameter_done (change_case Lower_all text)
+  else if String.prefix "," op then Parameter_done (change_case Lower_first text)
+  else if String.prefix "@Q" op then Parameter_done (shell_quote text)
+  else Parameter_done text.
+Definition parameter_value (format_nat : nat -> string) to_word to_nat nounset positions spec :=
+  match parse_parameter spec with
+  | Parameter_length name => Parameter_get name (fun found => match found with
+      | Some value => Parameter_done (format_nat (String.length value))
+      | None => if String.eqb name "@" || String.eqb name "*" then Parameter_done (format_nat (List.length positions))
+        else unbound_value nounset name "0" end)
+  | Parameter_indirect name => Parameter_get name (fun found => match found with
+      | Some target => Parameter_get target (fun found => Parameter_done (match found with Some value => value | None => "" end))
+      | None => Parameter_done "" end)
+  | Parameter_value name op => Parameter_get name (fun found =>
+      let finish := parameter_operator to_word to_nat nounset positions name op in
+      match found with Some _ => finish found | None => match array_fallback name with
+        Some base => Parameter_get base finish | None => finish None end end)
+  end.
+Definition main := (parse_parameter, array_fallback, split_replacement, replace_pattern, change_case, parameter_value).

@@ -1,0 +1,46 @@
+Theorem empty_parameter : parse_parameter "" = Parameter_value "" "".
+Proof. reflexivity. Qed.
+Theorem parameter_name_end_in_bounds : forall spec, parameter_name_end spec <= String.length spec.
+Proof.
+  intro spec. unfold parameter_name_end. destruct (Nat.eqb (String.length spec) 0) eqn:E; [lia|].
+  destruct (shell_words.between 48 57 (ascii_of_nat (byte_at spec 0))).
+  - apply scan_while_in_bounds. lia.
+  - destruct (existsb (fun code => byte_is code (ascii_of_nat (byte_at spec 0))) [64; 42; 35; 63; 36; 33; 45]).
+    + apply Nat.eqb_neq in E. lia.
+    + apply scan_while_in_bounds. lia.
+Qed.
+Theorem zero_replacement_scan_budget : forall body pos, split_replacement_go 0 body pos = (body, None).
+Proof. reflexivity. Qed.
+Theorem longest_match_bounds : forall fuel pattern text start ending found,
+  longest_match fuel pattern text start ending = Some found -> start <= found /\ found <= ending.
+Proof.
+  induction fuel as [|fuel IH]; intros pattern text start ending found H; [discriminate|].
+  cbn [longest_match] in H. destruct (ending <? start) eqn:E; [discriminate|].
+  apply Nat.ltb_ge in E.
+  destruct (shell_glob.matches false false pattern (String.substring start (ending - start) text)).
+  - injection H as <-. lia.
+  - destruct ending; [discriminate|]. apply IH in H. lia.
+Qed.
+Theorem match_at_in_bounds : forall pattern text start found,
+  match_at pattern text start = Some found -> start <= found /\ found <= String.length text.
+Proof. intros. now apply longest_match_bounds in H. Qed.
+Theorem empty_pattern_preserved : forall mode replacement text,
+  replace_pattern mode "" replacement text = text.
+Proof. reflexivity. Qed.
+Theorem empty_case_preserved : forall mode, change_case mode "" = "".
+Proof. destruct mode; reflexivity. Qed.
+Theorem nounset_disabled_preserves_fallback : forall name fallback,
+  unbound_value false name fallback = Parameter_done fallback.
+Proof. reflexivity. Qed.
+Theorem failed_slice_arithmetic_is_zero : optional_word None = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem default_assignment_orders_write : forall to_word to_nat nounset positions name,
+  parameter_operator to_word to_nat nounset positions name ":=" None =
+  Parameter_word "" (fun value => Parameter_set name value (Parameter_done value)).
+Proof. reflexivity. Qed.
+Theorem nonnull_default_preserves_value : forall to_word to_nat nounset positions name value,
+  value <> "" -> parameter_operator to_word to_nat nounset positions name ":-" (Some value) = Parameter_done value.
+Proof.
+  intros to_word to_nat nounset positions name value H.
+  destruct value; [contradiction|reflexivity].
+Qed.

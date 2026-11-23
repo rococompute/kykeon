@@ -8,7 +8,7 @@ agent's own Linux/aarch64 binary and runs it on a small Linux personality
 being migrated from OCaml to Soma: system calls, a filesystem, a terminal,
 processes and sockets. The allocator policy, shell lexer/parser, assignment/word
 marker handling, quoting/ANSI escapes, substitution/tilde scans, operand encoding,
-arithmetic and glob matching are defined in Soma and extracted into the image;
+arithmetic, parameter expansion and glob matching are defined in Soma and extracted into the image;
 the remaining personality is still OCaml.
 There is no Linux kernel, no node process outside, and no MCP
 bridge. Model credentials stay on the host and are lent per request by a

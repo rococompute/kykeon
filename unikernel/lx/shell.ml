@@ -161,6 +161,24 @@ let arith ~get ~set expr =
 
 let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
 
+(* Interpret parameter-expansion effects; all operator decisions are Soma. *)
+let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error spec =
+  let module E = Shell_expand in
+  let checked_nat value = if value < 0 then invalid_arg "shell expansion index" else value in
+  let rec perform = function
+    | E.Parameter_done value -> Lwt.return value
+    | E.Parameter_get (name, continue) -> perform (continue (get name))
+    | E.Parameter_set (name, value, continue) -> set name value; perform continue
+    | E.Parameter_word (text, continue) -> word text >>= fun value -> perform (continue value)
+    | E.Parameter_pattern (text, continue) -> pattern text >>= fun value -> perform (continue value)
+    | E.Parameter_arith (text, continue) ->
+        let result = try Some (arith text) with Arith_error _ -> None in
+        perform (continue result)
+    | E.Parameter_unbound name -> raise (Unbound name)
+    | E.Parameter_fatal (message, status) -> report_error message >>= fun () -> Lwt.fail (Exit_shell status)
+  in
+  perform (E.parameter_value string_of_int Fun.id checked_nat nounset pos spec)
+
 (* ---------- words ----------
 
    The lexer keeps a word's expansions as markers, filled in when the
@@ -1719,112 +1737,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   and word s = expand ~glob:false ~split:false (encode s) >|= String.concat " "
   and pattern s = expand ~pattern:true (encode s) >|= String.concat ""
   and var_value spec =
-    let l = String.length spec in
-    let unbound name = if io.nounset && not (List.mem name [ "@"; "*"; "#"; "?"; "-"; "$"; "!"; "0" ]) then raise (Unbound name) in
-    if l > 1 && spec.[0] = '#' && spec <> "#" && not (l > 1 && (spec.[1] = '#' || spec.[1] = '%')) then
-      (* ${#NAME} *)
-      let name = drop 1 spec in
-      let name = if Cmd.ends_with "[@]" name || Cmd.ends_with "[*]" name then String.sub name 0 (String.length name - 3) else name in
-      match io_get io name with
-      | Some v -> Lwt.return (string_of_int (String.length v))
-      | None -> if name = "@" || name = "*" then Lwt.return (string_of_int (List.length io.pos)) else (unbound name; Lwt.return "0")
-    else if l > 1 && spec.[0] = '!' then
-      (* ${!NAME}: indirection *)
-      match io_get io (drop 1 spec) with Some target -> Lwt.return (Option.value (io_get io target) ~default:"") | None -> Lwt.return ""
-    else
-      let name_end =
-        if l = 0 then 0
-        else match spec.[0] with
-          | '0' .. '9' -> let k = ref 0 in while !k < l && spec.[!k] >= '0' && spec.[!k] <= '9' do incr k done; !k
-          | '@' | '*' | '#' | '?' | '$' | '!' | '-' -> 1
-          | _ -> let k = ref 0 in while !k < l && (match spec.[!k] with 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '_' -> true | _ -> false) do incr k done; !k
-      in
-      let name, e =
-        let base = String.sub spec 0 name_end in
-        if name_end < l && spec.[name_end] = '[' then (match String.index_from_opt spec name_end ']' with Some k -> (base ^ String.sub spec name_end (k - name_end + 1), k + 1) | None -> (base, name_end)) else (base, name_end)
-      in
-      let op = String.sub spec e (l - e) in
-      let v =
-        match io_get io name with
-        | Some v -> Some v
-        | None -> (
-            (* NAME[0], NAME[@] and NAME[*] are NAME itself *)
-            match String.index_opt name '[' with
-            | Some k -> let idx = String.sub name (k + 1) (String.length name - k - 2) in if idx = "0" || idx = "@" || idx = "*" then io_get io (String.sub name 0 k) else None
-            | None -> None)
-      in
-      let has p = starts_with p op in
-      let after k = drop k op in
-      let str = Option.value v ~default:"" in
-      let set_null = match v with Some s -> s <> "" | None -> false in
-      if op = "" then (if v = None then unbound name; Lwt.return str)
-      else if has ":-" then (if set_null then Lwt.return str else word (after 2))
-      else if has ":=" then (if set_null then Lwt.return str else word (after 2) >|= fun w -> set_var io name w; w)
-      else if has ":+" then (if set_null then word (after 2) else Lwt.return "")
-      else if has ":?" then (if set_null then Lwt.return str else word (after 2) >>= fun m -> out.e ("sh: " ^ name ^ ": " ^ (if m = "" then "parameter null or not set" else m) ^ "\n") >>= fun () -> Lwt.fail (Exit_shell 1))
-      else if has ":" then begin
-        (* ${v:offset} ${v:offset:length} *)
-        let spec = after 1 in
-        let off_s, len_s = match String.index_opt spec ':' with Some k -> (String.sub spec 0 k, Some (drop (k + 1) spec)) | None -> (spec, None) in
-        let eval s = try arith_io io s with Arith_error _ -> 0 in
-        let items_mode = name = "@" || name = "*" in
-        if items_mode then
-          let items = io.pos in
-          let off = eval off_s in
-          let off = if off > 0 then off - 1 else max 0 (List.length items + off) in
-          let rest = List.filteri (fun i _ -> i >= off) items in
-          let rest = match len_s with Some ls -> let k = eval ls in List.filteri (fun i _ -> i < k) rest | None -> rest in
-          Lwt.return (String.concat " " rest)
-        else
-          let len = String.length str in
-          let off = eval off_s in
-          let off = if off < 0 then max 0 (len + off) else min off len in
-          let cnt = match len_s with Some ls -> let k = eval ls in if k < 0 then max 0 (len + k - off) else min k (len - off) | None -> len - off in
-          Lwt.return (String.sub str off (max 0 cnt))
-      end
-      else if has "-" then (match v with Some s -> Lwt.return s | None -> word (after 1))
-      else if has "=" then (match v with Some s -> Lwt.return s | None -> word (after 1) >|= fun w -> set_var io name w; w)
-      else if has "+" then (match v with Some _ -> word (after 1) | None -> Lwt.return "")
-      else if has "?" then (match v with Some s -> Lwt.return s | None -> word (after 1) >>= fun m -> out.e ("sh: " ^ name ^ ": " ^ (if m = "" then "parameter not set" else m) ^ "\n") >>= fun () -> Lwt.fail (Exit_shell 1))
-      else if has "##" then pattern (after 2) >|= fun p -> Glob.strip_prefix ~longest:true p str
-      else if has "#" then pattern (after 1) >|= fun p -> Glob.strip_prefix ~longest:false p str
-      else if has "%%" then pattern (after 2) >|= fun p -> Glob.strip_suffix ~longest:true p str
-      else if has "%" then pattern (after 1) >|= fun p -> Glob.strip_suffix ~longest:false p str
-      else if has "/" then begin
-        (* ${v/pat/rep} ${v//pat/rep} ${v/#pat/rep} ${v/%pat/rep} *)
-        let mode, body = if has "//" then (`All, after 2) else if has "/#" then (`Start, after 2) else if has "/%" then (`End, after 2) else (`First, after 1) in
-        let rec split_at k = if k >= String.length body then (body, None) else if body.[k] = '\\' then split_at (k + 2) else if body.[k] = '/' then (String.sub body 0 k, Some (drop (k + 1) body)) else split_at (k + 1) in
-        let pat_s, rep_s = split_at 0 in
-        pattern pat_s >>= fun p ->
-        (match rep_s with Some r -> word r | None -> Lwt.return "") >|= fun rep ->
-        let n = String.length str in
-        (* the longest match at position i, if any *)
-        let match_at i = let rec go k = if k < i then None else if Glob.matches p (String.sub str i (k - i)) then Some k else go (k - 1) in go n in
-        if p = "" then str
-        else
-          match mode with
-          | `Start -> (match match_at 0 with Some k -> rep ^ drop k str | None -> str)
-          | `End -> let rec go i = if i > n then str else if Glob.matches p (drop i str) then String.sub str 0 i ^ rep else go (i + 1) in go 0
-          | `First | `All ->
-              let b = Buffer.create n in
-              let rec go i replaced =
-                if i >= n then ()
-                else if replaced && mode = `First then Buffer.add_string b (drop i str)
-                else
-                  match match_at i with
-                  | Some k when k > i -> Buffer.add_string b rep; go k true
-                  | _ -> Buffer.add_char b str.[i]; go (i + 1) replaced
-              in
-              go 0 false;
-              Buffer.contents b
-      end
-      else if has "^^" then Lwt.return (String.uppercase_ascii str)
-      else if has "^" then Lwt.return (String.capitalize_ascii str)
-      else if has ",," then Lwt.return (String.lowercase_ascii str)
-      else if has "," then Lwt.return (String.uncapitalize_ascii str)
-      else if has "@Q" then Lwt.return (shell_quote str)
-      else if String.contains name '[' then Lwt.return str
-      else Lwt.return str
+    parameter_value ~nounset:io.nounset ~pos:io.pos ~get:(io_get io) ~set:(set_var io)
+      ~word ~pattern ~arith:(arith_io io) ~report_error:out.e spec
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
     (* redirections of a command (simple or compound) *)
     let saved_channels = io.channels and saved_piped = io.piped and aliases = ref [] in

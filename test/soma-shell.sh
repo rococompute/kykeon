@@ -37,6 +37,23 @@ test "$((1<<64))" -eq 1
 test "$((-1>>64))" -eq -1
 test "$((2**3**2))" -eq 512
 test "$((16#FF))" -eq 255
+unset parameter_default
+answer=${parameter_default:=fallback}
+test "$answer" = fallback
+test "$parameter_default" = fallback
+parameter='Abc abc.txt'
+test "${parameter//abc/X}" = 'Abc X.txt'
+test "${parameter^^}" = 'ABC ABC.TXT'
+test "${parameter:1:3}" = 'bc '
+test "${parameter#* }" = abc.txt
+test "${parameter%.*}" = 'Abc abc'
+x=0
+test "${parameter:(x=2,1/0):3}" = Abc
+test "$x" -eq 2
+indirect=parameter
+test "${!indirect}" = "$parameter"
+set -- one 'two words' last
+test "${@:2:1}" = 'two words'
 emit() {
   for item in one two; do
     case "$item" in

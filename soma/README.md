@@ -197,6 +197,32 @@ short byte string, bases 2 through 64, signed-word boundaries, unusual shifts,
 post-assignment errors and structured/random expressions. Normal image/test
 targets generate/audit the module; its manifest is `build/soma-shell_arith.json`.
 
+## Parameter expansion: used by the production image
+
+`shell_expand.soma` owns complete parameter expansion: names and array
+fallbacks, length/indirection, defaults and assigning defaults, nounset/fatal
+errors, string/positional slices, pattern removal/replacement, case conversion
+and quoting. Variable access, nested word/pattern expansion and arithmetic are
+explicit actions interpreted by a small native adapter. This preserves ordered
+effects, including partial arithmetic writes before a masked arithmetic error.
+The adapter supplies native length formatting and typed identity bridges
+between nonnegative natural indices and Int63, checking negative output indices.
+
+Eleven local properties cover parameter-name and match bounds, empty patterns
+and case changes, disabled nounset, failed slice arithmetic, nonnull defaults
+and the default-assignment write plan. The only permitted logical assumption
+is the primitive Int63 type. These do not prove complete expansion semantics,
+all recursion bounds or the native ABI bridges.
+
+The original parameter implementation is retained as a lifted test oracle.
+79,580 comparisons check results, exceptions, final environments and ordered
+lookup/write/word/pattern/arithmetic/error effects, including all short byte
+strings, every operator, asynchronous callbacks, unusual offsets, malformed
+parameters and large values. The actual image also checks nested defaults,
+pattern/case/slice operators, positional slices and error-masked arithmetic.
+Image/test targets audit/extract this module and its dependencies into
+`build/soma-shell_expand.json`.
+
 ## Glob matching: used by the production image
 
 `shell_glob.soma` replaces the complete `glob.ml` policy: named byte classes,

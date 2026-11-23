@@ -26,6 +26,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_encode
 	python3 ../soma/generate-allocator.py --module shell_lexer
 	python3 ../soma/generate-allocator.py --module shell_arith
+	python3 ../soma/generate-allocator.py --module shell_expand
 
 dune.build: config.ml
 	$(OPAM_EXEC) mirage configure -t hvt
@@ -78,12 +79,18 @@ lx/shell_arith.ml: ../soma/shell_arith.soma ../soma/shell_arith.exp ../soma/shel
 lx/shell_arith.mli: lx/shell_arith.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_arith
 
-dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/soma_nat.ml $(wildcard *.ml lx/*.ml lx/*.c) | soma-allocator soma-shell
+lx/shell_expand.ml: ../soma/shell_expand.soma ../soma/shell_expand.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module shell_expand
+
+lx/shell_expand.mli: lx/shell_expand.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_expand
+
+dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/soma_nat.ml $(wildcard *.ml lx/*.ml lx/*.c) | soma-allocator soma-shell
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
 # the dummy shell's cases (lx/test/*.sh), run on the host
-test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/soma_nat.ml lx/uint63.ml
+test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/soma_nat.ml lx/uint63.ml
 	python3 ../soma/generate-allocator.py --module shell_parser
 	python3 ../soma/generate-allocator.py --module shell_words
 	python3 ../soma/generate-allocator.py --module shell_scan
@@ -91,6 +98,7 @@ test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.ml
 	python3 ../soma/generate-allocator.py --module shell_encode
 	python3 ../soma/generate-allocator.py --module shell_lexer
 	python3 ../soma/generate-allocator.py --module shell_arith
+	python3 ../soma/generate-allocator.py --module shell_expand
 	$(OPAM_EXEC) dune build --root . --profile release @lx/test/runtest
 
 test-soma:
