@@ -249,6 +249,22 @@ printf 'needle\n' > /tmp/search-select/skip.txt
 printf '*.txt\n' > /tmp/search-select/.ignore
 test "$(rg --files -g '*.ml' /tmp/search-select)" = /tmp/search-select/keep.ml
 test "$(find /tmp/search-select -name '*.ml' -type f -size +0c -print)" = /tmp/search-select/keep.ml
+# Exercise canonical, lexical, missing-tail and unfollowed symlink paths.
+mkdir -p /tmp/soma-paths/existing
+printf content > /tmp/soma-paths/existing/file
+ln -s existing/file /tmp/soma-paths/link
+test "$(readlink /tmp/soma-paths/link)" = existing/file
+test "$(realpath -e /tmp/soma-paths/link)" = /tmp/soma-paths/existing/file
+test "$(realpath --relative-to=/tmp/soma-paths /tmp/soma-paths/link)" = existing/file
+test "$(realpath -m /tmp/soma-paths/missing/deep)" = /tmp/soma-paths/missing/deep
+test "$(realpath -s /tmp/soma-paths/link)" = /tmp/soma-paths/link
+set +e
+realpath -eq /tmp/soma-paths/missing > /tmp/soma-paths/result 2> /tmp/soma-paths/error
+path_status=$?
+set -e
+test "$path_status" -eq 1
+test "$(cat /tmp/soma-paths/result)" = ''
+test "$(cat /tmp/soma-paths/error)" = ''
 temporary_file=$(mktemp /tmp/soma-temp.XXX)
 test -f "$temporary_file"
 temporary_directory=$(mktemp -d /tmp/soma-temp-dir.XXX)

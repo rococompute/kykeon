@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 source = Path(sys.argv[1]).read_text()
-start = source.index("let ensure_hvm p =")
+start = source.index("let high_init_effects =")
 end = source.index("(* Decide where process", start)
 header = """(* Generated from the current kernel.ml; test-only runtime boundaries. *)
 module Memory = Kernel_memory
