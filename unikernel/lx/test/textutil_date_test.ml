@@ -56,9 +56,9 @@ let public_command original args =
  let result=capture(fun()->Lwt_main.run((if original then R.date else Textutil.date)ctx args))in
  result,List.rev !(O.events),!tick
 let times=[0.;-0.;0.25;-0.25;1.;-1.;86400.;-86400.;1700000000.1234567;
-  -62167219200.;253402300799.999;253402300800.;-62167219201.;nan;neg_infinity;infinity;1e300;-1e300]
+  -62167219200.;253402300799.999;253402300800.;-62167219201.;nan;Int64.float_of_bits 0xfff8000000000000L;Int64.float_of_bits 0x7ff8000000000001L;Int64.float_of_bits 0xfff8000000000002L;neg_infinity;infinity;1e300;-1e300]
 let dates=["";"now";"today";"yesterday";"tomorrow";"  ToDaY\t";"@0";"@-0.5";"@NaN";"@inf";"@1e300";"@bad";
- "1 day";"-2 hours";"2 hours ago";"nan days";"inf years ago";"1 months";"1 monthss";"bad day";"1 unknown";"1 unknown ago";
+ "1 day";"-2 hours";"2 hours ago";"nan days";"-nan days";"nan days ago";"-nan days ago";"inf years ago";"1 months";"1 monthss";"bad day";"1 unknown";"1 unknown ago";
  "2000-01-01";"2000-01-01 12:34";"2000-01-01T12:34:56Z";"2000-01-01 12:34:56trailing";
  "2000-01-01 25:00:00";"2000-99-99 12:00:00";"2000-01-01 12:34junk";"2000-01-01 junk";
  "0000-01-01";"9999-12-31 23:59:59";"10000-01-01";"-1-01-01";"2024-02-29 00:00:60";
@@ -86,6 +86,14 @@ let ()=
   parse (List.nth times(Random.State.int rng(List.length times)))text;
   format text (List.nth times(Random.State.int rng(List.length times)));
   if Random.State.bool rng then command["--date="^text;"+"^text]
+ done;
+ for i=1 to 20000 do
+  let bits()=let x=Random.State.int64 rng Int64.max_int in if Random.State.bool rng then Int64.logor x Int64.min_int else x in
+  let now=Int64.float_of_bits(bits())and number=Int64.float_of_bits(bits())in
+  let text=Printf.sprintf "%.17g %s%s"number(List.nth["seconds";"days";"years"](i mod 3))(if i mod 2=0 then " ago"else "")in
+  parse now text;
+  same "production relative scalar bits"(capture(fun()->Option.map float_view(R.parse_date now text)))
+    (capture(fun()->Option.map float_view(Textutil.parse_date now text)))
  done;
  (* The production adapter and public wrappers, with the frozen oracle. *)
  List.iter(fun time->List.iter(fun fmt->

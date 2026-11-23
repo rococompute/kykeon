@@ -32,7 +32,7 @@ Record date_intrinsics (F : Type) := {
   float_word : PrimInt63.int -> F;
   float_add : F -> F -> F;
   float_subtract : F -> F -> F;
-  float_multiply : F -> F -> F;
+  relative_value : bool -> F -> F -> F -> F;
   absolute : absolute_shape -> string -> option (option F)
 }.
 Arguments civil {F} _ _.
@@ -46,7 +46,7 @@ Arguments native_float {F} _ _.
 Arguments float_word {F} _ _.
 Arguments float_add {F} _ _ _.
 Arguments float_subtract {F} _ _ _.
-Arguments float_multiply {F} _ _ _.
+Arguments relative_value {F} _ _ _ _ _.
 Arguments absolute {F} _ _ _.
 Definition abbreviation {F} (native : date_intrinsics F) text := native_substring native text zero 3%uint63.
 Definition directive {F} (native : date_intrinsics F) fields time pad conversion :=
@@ -131,11 +131,11 @@ Definition parse_date {F} (native : date_intrinsics F) now text :=
   else if String.eqb text "tomorrow" then Some (float_add native now (float_word native 86400%uint63))
   else match filter (fun text => negb (String.eqb text "")) (split_text (ascii_of_nat 32) text) with
   | [number;unit_;"ago"] => match native_float native number,unit_seconds unit_ with
-    | Some number,Some multiplier => Some (float_subtract native now (float_multiply native number (float_word native multiplier)))
+    | Some number,Some multiplier => Some (relative_value native true now number (float_word native multiplier))
     | _,_ => None end
   | [number;unit_] => match unit_seconds unit_ with
     | Some multiplier => match native_float native number with
-      | Some number => Some (float_add native now (float_multiply native number (float_word native multiplier))) | None => None end
+      | Some number => Some (relative_value native false now number (float_word native multiplier)) | None => None end
     | None => parse_absolute native text end
   | _ => parse_absolute native text end.
 Inductive date_action (F : Type) :=

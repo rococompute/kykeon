@@ -21,7 +21,7 @@ let native : float P.date_intrinsics = {
   nanoseconds=(fun t->Printf.sprintf "%09d"(int_of_float((t-.floor t)*.1e9)));
   epoch_seconds=(fun t->Printf.sprintf "%.0f"(floor t));
   day_name=(fun i->days.(i));month_name=(fun i->months_long.(i));native_substring=String.sub;
-  native_float=float_of_string_opt;float_word=float_of_int;float_add=(+.);float_subtract=(-.);float_multiply=( *. );absolute;
+  native_float=float_of_string_opt;float_word=float_of_int;float_add=(+.);float_subtract=(-.);relative_value=(fun ago now number multiplier->if ago then now-.(number*.multiplier)else now+.(number*.multiplier));absolute;
 }
 let strftime_with native format time = P.strftime native format time
 let strftime = strftime_with native
