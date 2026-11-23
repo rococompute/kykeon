@@ -1510,6 +1510,61 @@ lifetimes, including pending output and cancellation. Cache tests check exact
 configuration/spec/numeric identities on the first and every subsequent call;
 Source routing adds small fixed action/continuation allocation per invocation.
 
+`shell_interpreter.soma` owns capture/status sequencing, arithmetic expansion
+and its narrow numeric catch, live IFS/position snapshots, word/pattern/test
+operands, pipeline input/output selection, consumable-input caching and script
+entry (35 contracts, 6,905 base comparisons per backend). Canonical syntax,
+marked words, field plans and promises remain opaque. Cleanup requests a live
+native filter without carrying its input spine in an action, so discarded
+entries can be collected even when an alarm clears the public registry during
+filtering. Entry phases similarly project consumed source/tokens before their
+native primitives. Full public regressions distinguish native source release
+at lexer completion from bytecode's original caller retention.
+
+`kernel_small.soma` owns sleep clamping, shared-range projection/defaults,
+shared-map registration, munmap/flock staging and the high-log guard (19
+contracts, 1,542 comparisons per backend). Native tuple constructors retain
+late field loads; registration rereads the live node identifier for storage.
+Typed munmap/flock phases release consumed providers at their original native
+points while preserving bytecode's evaluating frames. Generic native folds,
+storage, deferred logging and canonical mapping programs remain primitives.
+
+`shell_catalog.soma` defines the exact ordered 75/41 builtin catalogs (14
+contracts, no assumptions, 14,438 checks per backend). The renderer authenticates
+the extraction products and copies their static initializer expressions into
+two marked regions of Shell's original compilation unit. Those regions are
+compiler output, preserving static list cells and native/bytecode literal
+pools; they are not a separate handwritten policy. The unused standalone
+catalog artifact is excluded from the runtime library. The normal Make gates
+perform catalog extraction, rendering and corruption guards once.
+
+`shell_compat_arguments.soma` owns the egrep/fgrep prefixes, ugrep filtering,
+uncapped leading bfs option removal and checksum-name derivation (13 contracts,
+16,013 comparisons per backend). Preparation retains the original command
+frame until the canonical delegate is tail-called. Native generic filtering
+prunes consumed inputs during traversal, and bfs returns the original suffix.
+`shell_channel.soma` also owns live channel replacement (17 total contracts),
+retaining the exact stdlib removal semantics, borrowed tail/pair identities and
+store result. Setter tests include 6,252 public comparisons and allocation-time
+GC observations in both ordinary and genuine tail callers.
+
+`textutil_diff_command.soma` now also owns option construction, key-array and
+Myers/block sequencing, blank-range scanning and render selection (34 total
+contracts; 178,027 native and 178,039 bytecode checks). Native field projection
+keeps the original comparison call shape so immutable-field load timing remains
+faithful around observable array primitives. Option key literals retain their
+separate native occurrence roles. `textutil_sort_command.soma` owns generic
+hash-pair construction, sorting and payload projection (16 total contracts,
+426 checks per backend),
+including the original polymorphic payload tie-break and functional-value
+comparison errors.
+
+`textutil_date.soma` also owns calendar epoch/January-first fallbacks, weekday
+codes, the wrapping day-of-year increment and absolute scanner selection (27
+total contracts, 13,227 checks per backend). Native Ptime handles/tuple layouts,
+Scanf callbacks and their original outer catch remain explicit boundaries.
+This does not claim ownership of every remaining native date table/formula.
+
 These are local policy contracts and behavioral regression suites, not an
 end-to-end verification of the native adapters, runtime or complete unikernel.
 

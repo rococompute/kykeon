@@ -456,3 +456,18 @@ unikernel/lx/pinbox_persistence.mli
 
 /unikernel/lx/textutil_frontend.ml
 /unikernel/lx/textutil_frontend.mli
+
+
+/unikernel/lx/kernel_small.ml
+/unikernel/lx/kernel_small.mli
+
+/unikernel/lx/shell_interpreter.ml
+/unikernel/lx/shell_interpreter.mli
+
+
+/unikernel/lx/shell_catalog.ml
+/unikernel/lx/shell_catalog.mli
+
+
+/unikernel/lx/shell_compat_arguments.ml
+/unikernel/lx/shell_compat_arguments.mli
