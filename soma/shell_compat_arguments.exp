@@ -1,0 +1,37 @@
+Theorem ignore_flag_drops_without_prefix:forall ignore hidden encoding starts,keep ignore hidden encoding starts ignore=false.
+Proof. intros;unfold keep;rewrite String.eqb_refl;reflexivity. Qed.
+Theorem hidden_flag_drops_after_ignore_test:forall ignore hidden encoding starts,
+ String.eqb hidden ignore=false->keep ignore hidden encoding starts hidden=false.
+Proof. intros;unfold keep;rewrite H,String.eqb_refl;reflexivity. Qed.
+Theorem bfs_dangling_argument_preserves_tail:forall sort regex default first,strip_step sort regex default[first]=Strip_done[first].
+Proof. reflexivity. Qed.
+Theorem bfs_empty_preserves_input:forall sort regex default,strip_step sort regex default[]=Strip_done[].
+Proof. reflexivity. Qed.
+Theorem bfs_sort_removes_exact_pair:forall sort regex default second rest,strip_step sort regex default(sort::second::rest)=Strip_more rest.
+Proof. intros;unfold strip_step;rewrite String.eqb_refl;reflexivity. Qed.
+Theorem bfs_default_regex_removes_exact_pair:forall sort regex default rest,
+ String.eqb regex sort=false->strip_step sort regex default(regex::default::rest)=Strip_more rest.
+Proof. intros;unfold strip_step;rewrite H,!String.eqb_refl;reflexivity. Qed.
+Theorem prefix_keeps_original_argument_tail:forall C prefix args,
+ @prefixed C prefix args=Context(fun context=>Ready context None(prefix::args)).
+Proof. reflexivity. Qed.
+Theorem ugrep_collects_before_context:forall C ignore hidden encoding args,
+ @ugrep C ignore hidden encoding args=Filter ignore hidden encoding args(fun selected=>Context(fun context=>Ready context None selected)).
+Proof. reflexivity. Qed.
+Theorem bfs_strips_before_context:forall C sort regex default args,
+ @bfs C sort regex default args=Strip sort regex default args(fun selected=>Context(fun context=>Ready context None selected)).
+Proof. reflexivity. Qed.
+Theorem checksum_context_precedes_length:forall C name args,
+ @checksum C name args=Context(fun context=>Length name(fun count=>Substring name 0%uint63(PrimInt63.sub count 3%uint63)(fun algorithm=>Ready context(Some algorithm)args))).
+Proof. reflexivity. Qed.
+Theorem bfs_wrong_regex_preserves_original_list:forall sort regex default bad rest,
+ String.eqb regex sort=false->String.eqb bad default=false->
+ strip_step sort regex default(regex::bad::rest)=Strip_done(regex::bad::rest).
+Proof. intros;unfold strip_step;rewrite H,String.eqb_refl,H0;reflexivity. Qed.
+Theorem bfs_unknown_first_stops:forall sort regex default first second rest,
+ String.eqb first sort=false->String.eqb first regex=false->
+ strip_step sort regex default(first::second::rest)=Strip_done(first::second::rest).
+Proof. intros;unfold strip_step;rewrite H,H0;reflexivity. Qed.
+Theorem encoding_filter_follows_both_exact_tests:forall ignore hidden encoding starts text,
+ String.eqb text ignore=false->String.eqb text hidden=false->starts encoding text=true->keep ignore hidden encoding starts text=false.
+Proof. intros;unfold keep;rewrite H,H0,H1;reflexivity. Qed.

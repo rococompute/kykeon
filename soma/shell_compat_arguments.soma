@@ -1,0 +1,31 @@
+(** Compatibility argument preparation. Generic collection, context records
+    and checked command execution remain canonical native boundaries. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Definition keep(ignore hidden encoding:string)(starts:string->string->bool)text:=
+ if String.eqb text ignore then false else if String.eqb text hidden then false else negb(starts encoding text).
+Inductive strip_result:=Strip_more(args:list string)|Strip_done(args:list string).
+Definition strip_step sort regex default args:=match args with
+|first::second::tail=>if String.eqb first sort then Strip_more tail else
+ if String.eqb first regex&&String.eqb second default then Strip_more tail else Strip_done args
+|_=>Strip_done args end.
+Inductive preparation(C:Type):=
+|Ready(context:C)(algorithm:option string)(args:list string)
+|Context(next:C->preparation C)
+|Filter(ignore hidden encoding:string)(args:list string)(next:list string->preparation C)
+|Strip(sort regex default:string)(args:list string)(next:list string->preparation C)
+|Length(name:string)(next:PrimInt63.int->preparation C)
+|Substring(name:string)(start count:PrimInt63.int)(next:string->preparation C).
+Arguments Ready{C}context algorithm args. Arguments Context{C}next.
+Arguments Filter{C}ignore hidden encoding args next. Arguments Strip{C}sort regex default args next.
+Arguments Length{C}name next. Arguments Substring{C}name start count next.
+Definition prefixed{C}prefix args:preparation C:=
+ let selected:=prefix::args in Context(fun context=>Ready context None selected).
+Definition ugrep{C}ignore hidden encoding args:preparation C:=
+ Filter ignore hidden encoding args(fun selected=>Context(fun context=>Ready context None selected)).
+Definition bfs{C}sort regex default args:preparation C:=
+ Strip sort regex default args(fun selected=>Context(fun context=>Ready context None selected)).
+Definition checksum{C}name args:preparation C:=
+ Context(fun context=>Length name(fun count=>Substring name 0%uint63(PrimInt63.sub count 3%uint63)(fun algorithm=>Ready context(Some algorithm)args))).
+Definition main:=(keep,strip_step,@prefixed,@ugrep,@bfs,@checksum).
