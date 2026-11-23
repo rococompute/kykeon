@@ -1,0 +1,28 @@
+Theorem empty_path_is_relative : absolute ""=false.
+Proof. reflexivity. Qed.
+Theorem slash_path_is_absolute : absolute "/"=true.
+Proof. reflexivity. Qed.
+Theorem empty_path_parts_preserved : path_parts ""=[""].
+Proof. reflexivity. Qed.
+Theorem proc_descriptor_tail_preserved : path_parts "/proc/self/fd/2/"=["";"proc";"self";"fd";"2";""].
+Proof. reflexivity. Qed.
+Theorem negative_range_sorts_before_zero : compare_range(sub zero one,one)(zero,one)=sub zero one.
+Proof. reflexivity. Qed.
+Theorem nonpositive_map_ignored : forall ranges low size, le size zero=true->merge_range ranges(low,size)=ranges.
+Proof. intros. unfold merge_range. now rewrite H. Qed.
+Theorem first_positive_map_ends_with_native_add : forall low size, le size zero=false->merge_range[](low,size)=[(low,add low size)].
+Proof. intros. unfold merge_range. now rewrite H. Qed.
+Theorem absolute_directory_ignores_descriptor : forall P T N O D H F A process fd path (next:fs_result string->@filesystem_action P T N O D H F A),
+ absolute path=true->dir_of process fd path next=next(Fs_ok "/").
+Proof. intros. unfold dir_of. now rewrite H0. Qed.
+Theorem empty_stack_list_does_not_read_registers : forall P T N O D H F A lo hi(next:bool->@filesystem_action P T N O D H F A),stack_step lo hi[]next=next false.
+Proof. reflexivity. Qed.
+Theorem empty_map_lines_finish : forall P T N O D H F A native process(next:string->@filesystem_action P T N O D H F A),lines_step native process[][]next=next "".
+Proof. reflexivity. Qed.
+Theorem proc_self_exe_has_no_synthetic_contents : forall P T N O D H F A native process(next:option string->@filesystem_action P T N O D H F A),proc_file native process "/proc/self/exe"next=next None.
+Proof. reflexivity. Qed.
+Theorem proc_thread_self_exe_has_no_synthetic_contents : forall P T N O D H F A native process(next:option string->@filesystem_action P T N O D H F A),proc_file native process "/proc/thread-self/exe"next=next None.
+Proof. reflexivity. Qed.
+Theorem open_starts_by_normalizing : forall P T N O D H F A native process base path flags mode(next:fs_result O->@filesystem_action P T N O D H F A),
+ exists continue,open_path native process base path flags mode next=Fs_normalize base path continue.
+Proof. intros. eexists. reflexivity. Qed.

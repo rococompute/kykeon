@@ -1,0 +1,181 @@
+(** Filesystem policy over opaque process, node, descriptor and terminal
+    handles. Native intrinsics retain OCaml parsing/formatting/library sort;
+    signed comparisons, path/device decisions and ordered effects live here. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import kernel_policy.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition bytes values := string_of_list_ascii(map ascii_of_nat values).
+Definition nul := bytes[0]. Definition nl := bytes[10]. Definition tab := bytes[9].
+Definition starts prefix text := String.eqb(String.substring 0(String.length prefix)text)prefix.
+Definition absolute text := match String.get 0 text with Some c=>Nat.eqb(nat_of_ascii c)47|None=>false end.
+Fixpoint split_bytes chars current parts := match chars with
+|[]=>reverse(string_of_list_ascii(reverse current)::parts)
+|c::rest=>if Nat.eqb(nat_of_ascii c)47 then split_bytes rest[](string_of_list_ascii(reverse current)::parts)
+ else split_bytes rest(c::current)parts end.
+Definition path_parts text := split_bytes(list_ascii_of_string text)[][] .
+Definition compare_range first second := let '(a,n):=first in let '(b,m):=second in
+ if lt a b then sub zero one else if lt b a then one else if lt n m then sub zero one else if lt m n then one else zero.
+Record filesystem_intrinsics(F:Type):={
+ parse_int:string->option PrimInt63.int;
+ length:string->PrimInt63.int;
+ substring:string->PrimInt63.int->PrimInt63.int->string;
+ basename:string->string;
+ sort_ranges:((PrimInt63.int*PrimInt63.int)->(PrimInt63.int*PrimInt63.int)->PrimInt63.int)->list(PrimInt63.int*PrimInt63.int)->list(PrimInt63.int*PrimInt63.int);
+ render_map:PrimInt63.int->PrimInt63.int->string->string;
+ render_stat:PrimInt63.int->string->PrimInt63.int->PrimInt63.int->PrimInt63.int->string;
+ time_zero:F
+}.
+Arguments parse_int {F} _ _. Arguments length {F} _ _. Arguments substring {F} _ _ _ _.
+Arguments basename {F} _ _. Arguments sort_ranges {F} _ _ _. Arguments render_map {F} _ _ _ _.
+Arguments render_stat {F} _ _ _ _ _ _. Arguments time_zero {F} _.
+Inductive fs_result(A:Type):=Fs_ok(value:A)|Fs_error(errno:PrimInt63.int).
+Arguments Fs_ok {A} value. Arguments Fs_error {A} errno.
+Inductive process_word:=Process_pid|Process_ppid|Process_pgid|Process_umask.
+Inductive process_text:=Process_cwd|Process_exe.
+Inductive process_texts:=Process_cmdline|Process_env.
+Inductive node_kind(D:Type):=Node_directory(table:D)|Node_character(name:string)|Node_symlink(target:string)|Node_other.
+Arguments Node_directory {D} table. Arguments Node_character {D} name. Arguments Node_symlink {D} target. Arguments Node_other {D}.
+Inductive object_kind(N:Type):=Object_regular(node:N)|Object_directory(node:N)|Object_terminal|Object_character|Object_pipe|Object_socket|Object_other.
+Arguments Object_regular {N} node. Arguments Object_directory {N} node. Arguments Object_terminal {N}.
+Arguments Object_character {N}. Arguments Object_pipe {N}. Arguments Object_socket {N}. Arguments Object_other {N}.
+Record object_view(N:Type):={object_type:object_kind N;object_path:string}.
+Arguments object_type {N} _. Arguments object_path {N} _.
+Inductive object_request(N H:Type):=Make_regular(node:N)|Make_directory(node:N)|Make_terminal(terminal:H)|Make_null|Make_zero|Make_random.
+Arguments Make_regular {N H} node. Arguments Make_directory {N H} node. Arguments Make_terminal {N H} terminal.
+Arguments Make_null {N H}. Arguments Make_zero {N H}. Arguments Make_random {N H}.
+Record stat_value(F:Type):={stat_mode:PrimInt63.int;stat_ino:PrimInt63.int;stat_size:PrimInt63.int;stat_time:F;stat_device:PrimInt63.int}.
+Section Actions.
+Context {P T N O D H F:Type}.
+Inductive filesystem_action(A:Type):=
+| Fs_done(value:A)
+| Fs_text(process:P)(field:process_text)(continue:string->filesystem_action A)
+| Fs_texts(process:P)(field:process_texts)(continue:list string->filesystem_action A)
+| Fs_word(process:P)(field:process_word)(continue:PrimInt63.int->filesystem_action A)
+| Fs_ranges(process:P)(file_ranges:bool)(continue:list(PrimInt63.int*PrimInt63.int)->filesystem_action A)
+| Fs_threads(process:P)(continue:list T->filesystem_action A)
+| Fs_sp(thread:T)(continue:PrimInt63.int->filesystem_action A)
+| Fs_fd(process:P)(number:PrimInt63.int)(continue:option O->filesystem_action A)
+| Fs_object(object:O)(continue:object_view N->filesystem_action A)
+| Fs_node(node:N)(continue:node_kind D->filesystem_action A)
+| Fs_node_time(node:N)(continue:F->filesystem_action A)
+| Fs_node_ino(node:N)(continue:PrimInt63.int->filesystem_action A)
+| Fs_node_mode(node:N)(continue:PrimInt63.int->filesystem_action A)
+| Fs_node_size(node:N)(continue:PrimInt63.int->filesystem_action A)
+| Fs_node_type(node:N)(continue:PrimInt63.int->filesystem_action A)
+| Fs_normalize(cwd path:string)(continue:string->filesystem_action A)
+| Fs_resolve(follow:bool)(cwd path:string)(continue:fs_result(N*string)->filesystem_action A)
+| Fs_parent(cwd path:string)(continue:fs_result(N*string)->filesystem_action A)
+| Fs_file(mode:option PrimInt63.int)(contents:string)(continue:N->filesystem_action A)
+| Fs_make(flags:PrimInt63.int)(path:string)(kind:object_request N H)(continue:O->filesystem_action A)
+| Fs_console(continue:option H->filesystem_action A)
+| Fs_add(directory:N)(name:string)(node:N)(continue:filesystem_action A)
+| Fs_map_lines(native:filesystem_intrinsics F)(process:P)(ranges:list(PrimInt63.int*PrimInt63.int))(lines:list string)(continue:string->filesystem_action A)
+| Fs_stack_scan(low high:PrimInt63.int)(threads:list T)(continue:bool->filesystem_action A).
+Arguments Fs_done {A} value. Arguments Fs_text {A} process field continue. Arguments Fs_texts {A} process field continue.
+Arguments Fs_word {A} process field continue. Arguments Fs_ranges {A} process file_ranges continue.
+Arguments Fs_threads {A} process continue. Arguments Fs_sp {A} thread continue. Arguments Fs_fd {A} process number continue.
+Arguments Fs_object {A} object continue. Arguments Fs_node {A} node continue. Arguments Fs_node_time {A} node continue.
+Arguments Fs_node_ino {A} node continue. Arguments Fs_node_mode {A} node continue. Arguments Fs_node_size {A} node continue.
+Arguments Fs_node_type {A} node continue. Arguments Fs_normalize {A} cwd path continue. Arguments Fs_resolve {A} follow cwd path continue.
+Arguments Fs_parent {A} cwd path continue. Arguments Fs_file {A} mode contents continue. Arguments Fs_make {A} flags path kind continue.
+Arguments Fs_console {A} continue. Arguments Fs_add {A} directory name node continue.
+Arguments Fs_map_lines {A} native process ranges lines continue. Arguments Fs_stack_scan {A} low high threads continue.
+Definition dir_of {A} process dirfd path (continue:fs_result string->filesystem_action A):=
+ if absolute path then continue(Fs_ok "/")else if eq(s32 dirfd)(sub zero 100%uint63)then Fs_text process Process_cwd(fun cwd=>continue(Fs_ok cwd))
+ else Fs_fd process(s32 dirfd)(fun found=>match found with
+ |None=>continue(Fs_error(sub zero 9%uint63))
+ |Some object=>Fs_object object(fun view=>match object_type view with
+  |Object_directory _=>continue(Fs_ok(object_path view))
+  |_=>if String.eqb(object_path view)""then continue(Fs_error(sub zero 20%uint63))else continue(Fs_ok(object_path view))end)end).
+Definition expand_path {A}(native:filesystem_intrinsics F) process path (continue:string->filesystem_action A):=
+ match path_parts path with
+ |""::"proc"::_::"fd"::number::tail_head::tail=>match parse_int native number with
+  |None=>continue path|Some number=>Fs_fd process number(fun found=>match found with
+   |None=>continue path|Some object=>Fs_object object(fun view=>if String.eqb(object_path view)""then continue path
+    else continue(object_path view++"/"++String.concat "/"(tail_head::tail)))end)end
+ |_=>continue path end.
+Definition rewrite_proc(native:filesystem_intrinsics F) full:=
+ if starts "/proc/self/"full then full else match path_parts full with
+ |""::"proc"::pid::rest=>match parse_int native pid with Some _=>"/"++String.concat "/"("proc"::"self"::rest)|None=>full end
+ |_=>full end.
+Definition merge_range ranges pair:=let '(low,size):=pair in if le size zero then ranges else match ranges with
+ |(start,stop)::rest=>if le low stop then(start,word_max stop(add low size))::rest else(low,add low size)::ranges
+ |[]=>[(low,add low size)]end.
+Definition map_ranges(native:filesystem_intrinsics F) maps files:=reverse(fold_left merge_range(sort_ranges native compare_range(maps++files))[]).
+Definition stack_step {A} low high threads(continue:bool->filesystem_action A):=match threads with
+ |[]=>continue false|thread::rest=>Fs_sp thread(fun sp=>if le low sp && lt sp high then continue true else Fs_stack_scan low high rest continue)end.
+Definition lines_step {A}native process ranges lines(continue:string->filesystem_action A):=match ranges with
+ |[]=>continue(String.concat ""(reverse lines))
+ |(low,high)::rest=>Fs_threads process(fun threads=>Fs_stack_scan low high threads(fun stack=>
+  Fs_map_lines native process rest(render_map native low high(if stack then " [stack]"else "")::lines)continue))end.
+Definition proc_maps {A}native process(continue:string->filesystem_action A):=
+ Fs_ranges process true(fun files=>Fs_ranges process false(fun maps=>Fs_map_lines native process(map_ranges native maps files)[]continue)).
+Definition stat_regular {A}node(continue:stat_value F->filesystem_action A):=
+ Fs_node_time node(fun time=>Fs_node_size node(fun size=>Fs_node_ino node(fun ino=>Fs_node_mode node(fun mode=>Fs_node_type node(fun kind=>
+ continue{|stat_mode:=PrimInt63.lor kind mode;stat_ino:=ino;stat_size:=size;stat_time:=time;stat_device:=zero|}))))).
+Definition constant_stat time mode ino size device:stat_value F:={|stat_mode:=mode;stat_ino:=ino;stat_size:=size;stat_time:=time;stat_device:=device|}.
+Definition stat_node {A}native node(continue:stat_value F->filesystem_action A):=
+ Fs_node node(fun kind=>match kind with
+ |Node_character _=>Fs_node_ino node(fun ino=>continue(constant_stat(time_zero native)8630%uint63 ino zero 259%uint63))
+ |_=>stat_regular node continue end).
+Definition stat_object {A}native object(continue:stat_value F->filesystem_action A):=
+ Fs_object object(fun view=>match object_type view with
+ |Object_regular node|Object_directory node=>stat_regular node continue
+ |Object_terminal=>continue(constant_stat(time_zero native)8592%uint63 3%uint63 zero 34816%uint63)
+ |Object_character=>continue(constant_stat(time_zero native)8630%uint63 4%uint63 zero 259%uint63)
+ |Object_pipe=>continue(constant_stat(time_zero native)4480%uint63 5%uint63 zero zero)
+ |Object_socket=>continue(constant_stat(time_zero native)49663%uint63 6%uint63 zero zero)
+ |_=>continue(constant_stat(time_zero native)384%uint63 7%uint63 zero zero)end).
+Definition proc_stat {A}native process(continue:string->filesystem_action A):=
+ Fs_word process Process_pgid(fun last_group=>Fs_word process Process_pgid(fun group=>Fs_word process Process_ppid(fun parent=>
+ Fs_text process Process_exe(fun exe=>let name:=basename native exe in Fs_word process Process_pid(fun pid=>continue(render_stat native pid name parent group last_group)))))).
+Definition proc_file {A}native process path(continue:option string->filesystem_action A):=
+ if String.eqb path "/proc/self/cmdline"then Fs_texts process Process_cmdline(fun args=>continue(Some(String.concat ""(reverse(fold_left(fun acc arg=>(arg++nul)::acc)args[])))))
+ else if String.eqb path "/proc/self/environ"then Fs_texts process Process_env(fun args=>continue(Some(String.concat ""(reverse(fold_left(fun acc arg=>(arg++nul)::acc)args[])))))
+ else if String.eqb path "/proc/self/stat"then proc_stat native process(fun text=>continue(Some text))
+ else if String.eqb path "/proc/cpuinfo"then continue(Some("processor"++tab++": 0"++nl++"BogoMIPS"++tab++": 48.00"++nl++"Features"++tab++": fp asimd aes pmull sha1 sha2 crc32 atomics"++nl++"CPU implementer"++tab++": 0x61"++nl++nl))
+ else if String.eqb path "/proc/meminfo"then continue(Some("MemTotal:        3145728 kB"++nl++"MemFree:         2097152 kB"++nl++"MemAvailable:    2097152 kB"++nl))
+ else if String.eqb path "/proc/self/maps"then proc_maps native process(fun text=>continue(Some text))
+ else if String.eqb path "/proc/self/mountinfo"||String.eqb path "/proc/mounts"then continue(Some "")
+ else if String.eqb path "/proc/sys/kernel/osrelease"then continue(Some("6.8.0-mirage"++nl))
+ else if String.eqb path "/proc/loadavg"then continue(Some("0.00 0.00 0.00 1/1 1"++nl))else continue None.
+Definition open_existing {A}node canon flags(continue:fs_result O->filesystem_action A):=
+ if negb(eq(PrimInt63.land flags 64%uint63)zero)&&negb(eq(PrimInt63.land flags 128%uint63)zero)
+ then continue(Fs_error(sub zero 17%uint63))else Fs_node node(fun kind=>
+ let make path request:=Fs_make flags path request(fun object=>continue(Fs_ok object))in match kind with
+ |Node_directory _=>if eq(PrimInt63.land flags 3%uint63)zero then make canon(Make_directory node)else continue(Fs_error(sub zero 21%uint63))
+ |Node_character name=>if String.eqb name "null"then make "" Make_null else if String.eqb name "zero"then make "" Make_zero
+  else if String.eqb name "random"||String.eqb name "urandom"then make "" Make_random
+  else if String.eqb name "tty"then Fs_console(fun terminal=>match terminal with None=>continue(Fs_error(sub zero 2%uint63))|Some terminal=>make ""(Make_terminal terminal)end)
+  else make "" Make_null
+ |Node_symlink _=>continue(Fs_error(sub zero 40%uint63))
+ |_=>if eq(PrimInt63.land flags 16384%uint63)zero then make canon(Make_regular node)else continue(Fs_error(sub zero 20%uint63))end).
+Definition create_missing {A}process full flags mode(continue:fs_result O->filesystem_action A):=
+ Fs_parent "/"full(fun parent=>match parent with
+ |Fs_error error=>continue(Fs_error(sub zero error))
+ |Fs_ok(directory,name)=>Fs_word process Process_umask(fun umask=>Fs_file(Some(PrimInt63.land(PrimInt63.land mode 4095%uint63)(complement umask)))""(fun node=>
+  Fs_add directory name node(Fs_make flags full(Make_regular node)(fun object=>continue(Fs_ok object)))))end).
+Definition open_path {A}native process base path flags mode(continue:fs_result O->filesystem_action A):=
+ Fs_normalize base path(fun normalized=>let full:=rewrite_proc native normalized in proc_file native process full(fun contents=>match contents with
+ |Some contents=>Fs_file None contents(fun node=>Fs_make flags full(Make_regular node)(fun object=>continue(Fs_ok object)))
+ |None=>Fs_resolve(eq(PrimInt63.land flags 32768%uint63)zero)"/"full(fun found=>match found with
+  |Fs_ok(node,canon)=>open_existing node canon flags continue
+  |Fs_error error=>if eq error 2%uint63&&negb(eq(PrimInt63.land flags 64%uint63)zero)then create_missing process full flags mode continue
+    else continue(Fs_error(sub zero error))end)end)).
+End Actions.
+Arguments Fs_done {P T N O D H F A} value.
+Arguments Fs_text {P T N O D H F A} process field continue. Arguments Fs_texts {P T N O D H F A} process field continue.
+Arguments Fs_word {P T N O D H F A} process field continue. Arguments Fs_ranges {P T N O D H F A} process file_ranges continue.
+Arguments Fs_threads {P T N O D H F A} process continue. Arguments Fs_sp {P T N O D H F A} thread continue.
+Arguments Fs_fd {P T N O D H F A} process number continue. Arguments Fs_object {P T N O D H F A} object continue.
+Arguments Fs_node {P T N O D H F A} node continue. Arguments Fs_node_time {P T N O D H F A} node continue.
+Arguments Fs_node_ino {P T N O D H F A} node continue. Arguments Fs_node_mode {P T N O D H F A} node continue.
+Arguments Fs_node_size {P T N O D H F A} node continue. Arguments Fs_node_type {P T N O D H F A} node continue.
+Arguments Fs_normalize {P T N O D H F A} cwd path continue. Arguments Fs_resolve {P T N O D H F A} follow cwd path continue.
+Arguments Fs_parent {P T N O D H F A} cwd path continue. Arguments Fs_file {P T N O D H F A} mode contents continue.
+Arguments Fs_make {P T N O D H F A} flags path kind continue. Arguments Fs_console {P T N O D H F A} continue.
+Arguments Fs_add {P T N O D H F A} directory name node continue.
+Arguments Fs_map_lines {P T N O D H F A} native process ranges lines continue. Arguments Fs_stack_scan {P T N O D H F A} low high threads continue.
+Definition main:=(@dir_of,@expand_path,@rewrite_proc,@map_ranges,@proc_maps,@proc_file,@stat_node,@stat_object,@open_path,@lines_step,@stack_step).

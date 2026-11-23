@@ -394,20 +394,43 @@ and sock_send _ k _ data destination =
 
 let dev_ino = ref 1_000_000
 
-let stat_of_obj o =
-  (* (mode, ino, size, mtime, rdev) *)
-  match o.k with
-  | Reg n | Dirh (n, _) -> (Vfs.s_ifmt n lor n.mode, n.ino, Vfs.size n, n.mtime, 0)
-  | Tty _ -> (0o020620, 3, 0, 0., 0x8800)
-  | Null | Zero | Rand -> (0o020666, 4, 0, 0., 0x103)
-  | PipeR _ | PipeW _ -> (0o010600, 5, 0, 0., 0)
-  | Sockpair _ | Sock _ -> (0o140777, 6, 0, 0., 0)
-  | _ -> (0o600, 7, 0, 0., 0)
-
-let stat_of_node (n : Vfs.node) =
-  match n.kind with
-  | Chr _ -> (0o020666, n.ino, 0, 0., 0x103)
-  | _ -> (Vfs.s_ifmt n lor n.mode, n.ino, Vfs.size n, n.mtime, 0)
+module Filesystem = Kernel_filesystem
+module Filesystem_runtime = Kernel_filesystem_adapter
+let filesystem_native = {
+  Filesystem.parse_int=int_of_string_opt; length=String.length; substring=String.sub; basename=Filename.basename;
+  sort_ranges=(fun compare ranges -> List.sort compare ranges);
+  render_map=(fun low high suffix -> Printf.sprintf "%012x-%012x rwxp 00000000 00:00 0%s\n" low high suffix);
+  render_stat=(fun pid name parent group last_group -> Printf.sprintf "%d (%s) R %d %d %d 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0\n" pid name parent group last_group);
+  time_zero=0.
+}
+let filesystem_effects = {
+  Filesystem_runtime.text=(fun p -> function Filesystem.Process_cwd -> p.process_state.Process.proc_cwd | Filesystem.Process_exe -> p.process_state.Process.proc_exe);
+  texts=(fun p -> function Filesystem.Process_cmdline -> p.process_state.Process.proc_cmdline | Filesystem.Process_env -> p.process_state.Process.proc_env);
+  word=(fun p -> function Filesystem.Process_pid -> p.process_state.Process.proc_pid | Filesystem.Process_ppid -> p.process_state.Process.proc_ppid
+    | Filesystem.Process_pgid -> p.process_state.Process.proc_pgid | Filesystem.Process_umask -> p.process_state.Process.proc_umask);
+  ranges=(fun p files -> if files then p.process_state.Process.proc_fmaps else p.process_state.Process.proc_maps);
+  threads=(fun p -> p.process_state.Process.proc_threads); sp=(fun th -> reg th Guest.r_sp);
+  fd=(fun p number -> Option.map (fun f -> f.obj) (get_fd p number));
+  view=(fun o -> {Filesystem.object_path=o.opath; object_type=(match o.k with
+    | Reg n -> Filesystem.Object_regular n | Dirh (n,_) -> Filesystem.Object_directory n
+    | Tty _ -> Filesystem.Object_terminal | Null | Zero | Rand -> Filesystem.Object_character
+    | PipeR _ | PipeW _ -> Filesystem.Object_pipe | Sockpair _ | Sock _ -> Filesystem.Object_socket | _ -> Filesystem.Object_other)});
+  node=(fun n -> match n.Vfs.kind with Dir d -> Filesystem.Node_directory d | Chr name -> Filesystem.Node_character name
+    | Symlink target -> Filesystem.Node_symlink target | _ -> Filesystem.Node_other);
+  node_time=(fun n -> n.Vfs.mtime); node_ino=(fun n -> n.Vfs.ino); node_mode=(fun n -> n.Vfs.mode); node_size=Vfs.size; node_type=Vfs.s_ifmt;
+  normalize=Vfs.normalize;
+  resolve=(fun follow cwd path -> try Ok (Vfs.resolve ~follow ~cwd path) with Vfs.Err error -> Error error);
+  parent=(fun cwd path -> try Ok (Vfs.parent ~cwd path) with Vfs.Err error -> Error error);
+  file=(fun mode contents -> Vfs.new_file ?mode contents);
+  make=(fun flags path kind -> mkobj ~fl:flags ~path (match kind with
+    | Filesystem.Make_regular node -> Reg node | Filesystem.Make_directory node -> Dirh (node,ref None)
+    | Filesystem.Make_terminal terminal -> Tty terminal | Filesystem.Make_null -> Null | Filesystem.Make_zero -> Zero | Filesystem.Make_random -> Rand));
+  console=(fun () -> !console_tty); add=Vfs.add
+}
+let filesystem_perform action = Filesystem_runtime.perform filesystem_effects action
+let stat_tuple stat = stat.Filesystem.stat_mode,stat.Filesystem.stat_ino,stat.Filesystem.stat_size,stat.Filesystem.stat_time,stat.Filesystem.stat_device
+let stat_of_obj o = stat_tuple (filesystem_perform (Filesystem.stat_object filesystem_native o (fun value -> Filesystem.Fs_done value)))
+let stat_of_node n = stat_tuple (filesystem_perform (Filesystem.stat_node filesystem_native n (fun value -> Filesystem.Fs_done value)))
 
 let write_stat a (mode, ino, size, mtime, rdev) =
   apply_abi_writes (fun () -> int_of_float mtime) (Abi.stat_plan a mode ino size rdev)
@@ -417,89 +440,12 @@ let write_statx a (mode, ino, size, mtime, rdev) =
 
 (* ---------------- paths ---------------- *)
 
-let at_fdcwd = -100
-
-(* Base directory for *at() calls. *)
-let dir_of p dirfd path =
-  if String.length path > 0 && path.[0] = '/' then Ok "/"
-  else if s32 dirfd = at_fdcwd then Ok (p).process_state.Process.proc_cwd
-  else
-    match get_fd p (s32 dirfd) with
-    | Some { obj = { k = Dirh _; opath; _ }; _ } -> Ok opath
-    | Some { obj = { opath; _ }; _ } when opath <> "" -> Ok opath
-    | Some _ -> Error (-enotdir)
-    | None -> Error (-ebadf)
-
-let proc_maps p =
-  (* glibc's pthread_getattr_np finds the initial stack through /proc/self/maps.
-     An empty file leaves Bun/JSC's thread stack bounds unset and it aborts.
-     Merge overlap from the image/file maps and mmap bookkeeping, then report
-     the permissions this personality actually enforces (mprotect is a no-op). *)
-  let ranges =
-    List.sort compare ((p).process_state.Process.proc_maps @ (p).process_state.Process.proc_fmaps)
-    |> List.fold_left (fun acc (lo, len) ->
-         if len <= 0 then acc else
-         match acc with
-         | (start, stop) :: rest when lo <= stop -> (start, max stop (lo + len)) :: rest
-         | _ -> (lo, lo + len) :: acc) []
-    |> List.rev
-  in
-  String.concat "" (List.map (fun (lo, hi) ->
-    let stack = List.exists (fun t -> let sp = reg t Guest.r_sp in sp >= lo && sp < hi) (p).process_state.Process.proc_threads in
-    Printf.sprintf "%012x-%012x rwxp 00000000 00:00 0%s\n" lo hi (if stack then " [stack]" else "")) ranges)
-
-let proc_file p path =
-  (* a few synthetic files *)
-  match path with
-  | "/proc/self/exe" | "/proc/thread-self/exe" -> None
-  | "/proc/self/cmdline" -> Some (String.concat "" (List.map (fun a -> a ^ "\000") (p).process_state.Process.proc_cmdline))
-  | "/proc/self/environ" -> Some (String.concat "" (List.map (fun a -> a ^ "\000") (p).process_state.Process.proc_env))
-  | "/proc/self/stat" -> Some (Printf.sprintf "%d (%s) R %d %d %d 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0\n" (p).process_state.Process.proc_pid (Filename.basename (p).process_state.Process.proc_exe) (p).process_state.Process.proc_ppid (p).process_state.Process.proc_pgid (p).process_state.Process.proc_pgid)
-  | "/proc/cpuinfo" -> Some "processor\t: 0\nBogoMIPS\t: 48.00\nFeatures\t: fp asimd aes pmull sha1 sha2 crc32 atomics\nCPU implementer\t: 0x61\n\n"
-  | "/proc/meminfo" -> Some "MemTotal:        3145728 kB\nMemFree:         2097152 kB\nMemAvailable:    2097152 kB\n"
-  | "/proc/self/maps" -> Some (proc_maps p)
-  | "/proc/self/mountinfo" | "/proc/mounts" -> Some ""
-  | "/proc/sys/kernel/osrelease" -> Some "6.8.0-mirage\n"
-  | "/proc/loadavg" -> Some "0.00 0.00 0.00 1/1 1\n"
-  | _ -> None
-
-let open_path p ~base path flags mode =
-  let full = Vfs.normalize ~cwd:base path in
-  let full =
-    if String.length full >= 11 && String.sub full 0 11 = "/proc/self/" then full
-    else
-      (* /proc/<pid>/... -> /proc/self/... *)
-      match String.split_on_char '/' full with
-      | "" :: "proc" :: pid :: rest when int_of_string_opt pid <> None -> "/" ^ String.concat "/" ("proc" :: "self" :: rest)
-      | _ -> full
-  in
-  match proc_file p full with
-  | Some contents -> Ok (mkobj ~fl:flags ~path:full (Reg (Vfs.new_file contents)))
-  | None -> (
-      let follow = flags land o_nofollow = 0 in
-      match Vfs.resolve ~follow ~cwd:"/" full with
-      | n, canon -> (
-          if flags land o_creat <> 0 && flags land o_excl <> 0 then Error (-eexist)
-          else
-            match n.kind with
-            | Dir _ -> if flags land 3 <> 0 then Error (-eisdir) else Ok (mkobj ~fl:flags ~path:canon (Dirh (n, ref None)))
-            | Chr "null" -> Ok (mkobj ~fl:flags (Null))
-            | Chr "zero" -> Ok (mkobj ~fl:flags Zero)
-            | Chr ("urandom" | "random") -> Ok (mkobj ~fl:flags Rand)
-            | Chr "tty" -> (match !console_tty with Some t -> Ok (mkobj ~fl:flags (Tty t)) | None -> Error (-enoent))
-            | Chr _ -> Ok (mkobj ~fl:flags Null)
-            | Symlink _ -> Error (-40)
-            | _ ->
-                if flags land o_directory <> 0 then Error (-enotdir)
-                else Ok (mkobj ~fl:flags ~path:canon (Reg n)))
-      | exception Vfs.Err e when e = enoent && flags land o_creat <> 0 -> (
-          match Vfs.parent ~cwd:"/" full with
-          | dir, name ->
-              let n = Vfs.new_file ~mode:(mode land 0o7777 land lnot (p).process_state.Process.proc_umask) "" in
-              Vfs.add dir name n;
-              Ok (mkobj ~fl:flags ~path:full (Reg n))
-          | exception Vfs.Err e -> Error (-e))
-      | exception Vfs.Err e -> Error (-e))
+let dir_of p dirfd path = match filesystem_perform (Filesystem.dir_of p dirfd path (fun value -> Filesystem.Fs_done value)) with
+  | Filesystem.Fs_ok base -> Ok base | Filesystem.Fs_error error -> Error error
+let proc_maps p = filesystem_perform (Filesystem.proc_maps filesystem_native p (fun value -> Filesystem.Fs_done value))
+let proc_file p path = filesystem_perform (Filesystem.proc_file filesystem_native p path (fun value -> Filesystem.Fs_done value))
+let open_path p ~base path flags mode = match filesystem_perform (Filesystem.open_path filesystem_native p base path flags mode (fun value -> Filesystem.Fs_done value)) with
+  | Filesystem.Fs_ok obj -> Ok obj | Filesystem.Fs_error error -> Error error
 
 (* ---------------- memory ---------------- *)
 
@@ -1000,13 +946,7 @@ let syscall th nr : int Lwt.t =
        directory fd N names, as on Linux; Claude Code makes its temp dirs
        relative to an O_PATH fd this way.  A bare /proc/self/fd/N stays
        itself (readlinkat answers it). *)
-    match String.split_on_char '/' s with
-    | "" :: "proc" :: ("self" | "thread-self") :: "fd" :: n :: (_ :: _ as rest)
-    | "" :: "proc" :: _ :: "fd" :: n :: (_ :: _ as rest) -> (
-        match Option.bind (int_of_string_opt n) (get_fd p) with
-        | Some { obj = { opath; _ }; _ } when opath <> "" -> opath ^ "/" ^ String.concat "/" rest
-        | _ -> s)
-    | _ -> s
+    filesystem_perform (Filesystem.expand_path filesystem_native p s (fun value -> Filesystem.Fs_done value))
   in
   match Dispatch.classify Guest.high_base a nr with
   | Dispatch.Sys_return value -> ret value
