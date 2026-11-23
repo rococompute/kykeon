@@ -683,7 +683,17 @@ let program_effects = {
   writers=(fun pipe -> pipe.writers);readers=(fun pipe value -> pipe.readers <- value);
   status=(fun p -> p.process_state.Process.proc_status);set_status=(fun p value -> p.process_state <- Process.with_status p.process_state (Some value));
   notify;wait=(fun () -> Lwt_condition.wait changed);
-  index=(fun text -> String.index_opt text '=');slice=String.sub
+  index=(fun text -> String.index_opt text '=');slice=String.sub;
+  read_view=(fun object_ -> match object_.k with PipeR p | Sockpair {rx=p;_} -> Program.Program_read_pipe p | Tty t -> Program.Program_read_tty t | Reg n -> Program.Program_read_regular n | _ -> Program.Program_read_other);
+  buffer_slice=(fun buffer offset length -> Buffer.sub buffer.pbuf offset length);
+  tty_readable=Tty.readable;tty_read=Tty.read;read_string=Vfs.read_string;
+  position=(fun object_ -> object_.pos);set_position=(fun object_ position -> object_.pos <- position);write=obj_write;
+  dummy=(fun proc ctx spec -> {tid=spec.Program.program_tid;proc;ctx;clear_tid=spec.Program.program_clear_tid;alive=spec.Program.program_alive;
+    sigmask=spec.Program.program_mask;altstack=(spec.Program.program_stack_pointer,spec.Program.program_stack_flags,spec.Program.program_stack_size);
+    pending=spec.Program.program_pending;interrupt=None});
+  make_io=(fun p spawn read write env -> Shell.make_io ~spawn:(fun ~cwd ~env argv ~stdin ~out ~err -> spawn cwd env argv stdin out err)
+    ~read ~write ~cwd:p.process_state.Process.proc_cwd ~env ~action:!action_hook ());
+  shell_run=Shell.run;log_builtin=(fun p name status -> Log.info (fun m -> m "[%d] builtin %s exited %d" p.process_state.Process.proc_pid name status));async=Lwt.async
 }
 let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
   Program_runtime.perform program_effects (Program.spawn_program p cwd env argv stdin out err)
@@ -692,57 +702,7 @@ let run_program ~cwd ~env argv =
   Program_runtime.run_program program_effects cwd env argv (fun () -> Lwt.return "")
 
 (* Run a dummy-shell builtin as the body of process [p]. *)
-let run_builtin p name argv env =
-  let io_read fd maxb =
-    match get_fd p fd with
-    | None -> Lwt.return ""
-    | Some f ->
-        (* a scratch guest buffer is not needed: read from objects directly *)
-        let rec go () =
-          match f.obj.k with
-          | PipeR pp | Sockpair { rx = pp; _ } ->
-              if Buffer.length pp.pbuf > 0 then begin
-                let n = min maxb (Buffer.length pp.pbuf) in
-                let s = Buffer.sub pp.pbuf 0 n in
-                let rest = Buffer.sub pp.pbuf n (Buffer.length pp.pbuf - n) in
-                Buffer.clear pp.pbuf;
-                Buffer.add_string pp.pbuf rest;
-                notify ();
-                Lwt.return s
-              end
-              else if pp.writers <= 0 then Lwt.return ""
-              else Lwt_condition.wait changed >>= go
-          | Tty t ->
-              if Tty.readable t then Lwt.return (Tty.read t maxb) else Lwt_condition.wait changed >>= go
-          | Reg n ->
-              Vfs.read_string n >|= fun s ->
-              let s = String.sub s (min f.obj.pos (String.length s)) (max 0 (String.length s - f.obj.pos)) in
-              let s = String.sub s 0 (min maxb (String.length s)) in
-              f.obj.pos <- f.obj.pos + String.length s;
-              s
-          | _ -> Lwt.return ""
-        in
-        go ()
-  in
-  let dummy = { tid = 0; proc = p; ctx = 0; clear_tid = 0; alive = true; sigmask = 0; altstack = (0, 2, 0); pending = []; interrupt = None } in
-  let io_write fd s =
-    match get_fd p fd with
-    | None -> Lwt.return_unit
-    | Some f ->
-        let rec go s =
-          if s = "" then Lwt.return_unit
-          else
-            obj_write dummy f.obj s >>= fun n ->
-            if n <= 0 then Lwt.return_unit else go (String.sub s n (String.length s - n))
-        in
-        go s
-  in
-  let envl = List.filter_map (fun e -> match String.index_opt e '=' with Some i -> Some (String.sub e 0 i, String.sub e (i + 1) (String.length e - i - 1)) | None -> None) env in
-  let io = Shell.make_io ~spawn:(spawn_program p) ~read:io_read ~write:io_write ~cwd:(p).process_state.Process.proc_cwd ~env:envl ~action:!action_hook () in
-  Lwt.async (fun () ->
-      Lwt.catch (fun () -> Shell.run io (name :: List.tl argv)) (fun _ -> Lwt.return 2) >|= fun rc ->
-      if !trace then Log.info (fun m -> m "[%d] builtin %s exited %d" (p).process_state.Process.proc_pid name rc);
-      proc_exit p ((rc land 0xff) lsl 8))
+let run_builtin p name argv env = Program_runtime.run_builtin program_effects p 0 name argv env
 
 let exec_effects = {
   Exec_runtime.search=exec_search_effects;

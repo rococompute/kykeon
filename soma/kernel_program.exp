@@ -7,43 +7,107 @@ Theorem normal_exit_code : exit_code 32256%uint63=126%uint63.
 Proof. reflexivity. Qed.
 Theorem signal_exit_code : exit_code 9%uint63=137%uint63.
 Proof. reflexivity. Qed.
-Theorem empty_argv_does_not_find_program : forall P T N B O C I K parent cwd env input out err,
- @spawn_program P T N B O C I K parent cwd env [] input out err=Program_done None.
+Theorem empty_argv_does_not_find_program : forall P T N B O C I K D H parent cwd env input out err,
+ @spawn_program P T N B O C I K D H parent cwd env [] input out err=Program_done None.
 Proof. reflexivity. Qed.
-Theorem drain_probes_live_buffer_before_writer_count : forall P T N B O C I K A pipe sink(next:unit->@program_action P T N B O C I K A),
+Theorem drain_probes_live_buffer_before_writer_count : forall P T N B O C I K D H A pipe sink(next:unit->@program_action P T N B O C I K D H A),
  exists continue,drain_step pipe sink next=Program_size pipe continue.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem exited_probes_live_status : forall P T N B O C I K A process(next:PrimInt63.int->@program_action P T N B O C I K A),
+Theorem exited_probes_live_status : forall P T N B O C I K D H A process(next:PrimInt63.int->@program_action P T N B O C I K D H A),
  exited_step process next=Program_status process(fun status=>match status with Some status=>next status|None=>Program_wait(fun _=>Program_exited process next)end).
 Proof. reflexivity. Qed.
-Theorem cleanup_checks_live_status_before_killing : forall P T N B O C I K child out err,
- exists next,@finish_child P T N B O C I K child out err=Program_status child next.
+Theorem cleanup_checks_live_status_before_killing : forall P T N B O C I K D H child out err,
+ exists next,@finish_child P T N B O C I K D H child out err=Program_status child next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem reaping_precedes_live_identifier_lookup : forall P T N B O C I K A process(next:@program_action P T N B O C I K A),
+Theorem reaping_precedes_live_identifier_lookup : forall P T N B O C I K D H A process(next:@program_action P T N B O C I K D H A),
  remove_process process next=Program_reaped process(Program_pid process(fun pid=>Program_remove pid next)).
 Proof. reflexivity. Qed.
-Theorem child_space_is_reset_before_inherited_input : forall P T N B O C I K parent prog full argv env cwd input out err,
- exists next,@prepare_child P T N B O C I K parent prog full argv env cwd input out err=Program_new(Some parent)next.
+Theorem child_space_is_reset_before_inherited_input : forall P T N B O C I K D H parent prog full argv env cwd input out err,
+ exists next,@prepare_child P T N B O C I K D H parent prog full argv env cwd input out err=Program_new(Some parent)next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem inherited_stdin_reads_parent_fd_zero : forall P T N B O C I K A parent child(next:@program_action P T N B O C I K A),
+Theorem inherited_stdin_reads_parent_fd_zero : forall P T N B O C I K D H A parent child(next:@program_action P T N B O C I K D H A),
  exists continue,inherit_input parent child None next=Program_fd parent zero continue.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem explicit_stdin_measures_before_pipe_allocation : forall P T N B O C I K A parent child text(next:@program_action P T N B O C I K A),
+Theorem explicit_stdin_measures_before_pipe_allocation : forall P T N B O C I K D H A parent child text(next:@program_action P T N B O C I K D H A),
  inherit_input parent child(Some text)next=Program_length text(fun length=>Program_pipe length one zero zero(fun pipe=>Program_append pipe text
  (Program_object_new zero(Program_pipe_read pipe)(fun object=>Program_install child object next)))).
 Proof. reflexivity. Qed.
-Theorem output_pipe_allocates_stdout_first : forall P T N B O C I K parent child prog full argv env out err,
- exists next,@child_outputs P T N B O C I K parent child prog full argv env out err=Program_pipe 4096%uint63 one one zero next.
+Theorem output_pipe_allocates_stdout_first : forall P T N B O C I K D H parent child prog full argv env out err,
+ exists next,@child_outputs P T N B O C I K D H parent child prog full argv env out err=Program_pipe 4096%uint63 one one zero next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem run_child_probes_trace_before_exec : forall P T N B O C I K parent child thread prog full argv env out err sink_out sink_err,
- exists next,@run_child P T N B O C I K parent child thread prog full argv env out err sink_out sink_err=Program_trace next.
+Theorem run_child_probes_trace_before_exec : forall P T N B O C I K D H parent child thread prog full argv env out err sink_out sink_err,
+ exists next,@run_child P T N B O C I K D H parent child thread prog full argv env out err sink_out sink_err=Program_trace next.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem env_parser_checks_first_equals_before_slicing : forall P T N B O C I K A text rest rev(next:list(string*string)->@program_action P T N B O C I K A),
+Theorem env_parser_checks_first_equals_before_slicing : forall P T N B O C I K D H A text rest rev(next:list(string*string)->@program_action P T N B O C I K D H A),
  exists continue,env_step(text::rest)rev next=Program_index text continue.
 Proof. intros. eexists. reflexivity. Qed.
-Theorem empty_env_parser_restores_original_order : forall P T N B O C I K A rev(next:list(string*string)->@program_action P T N B O C I K A),
+Theorem empty_env_parser_restores_original_order : forall P T N B O C I K D H A rev(next:list(string*string)->@program_action P T N B O C I K D H A),
  env_step [] rev next=next(reverse rev).
 Proof. reflexivity. Qed.
-Theorem standalone_run_creates_parent_before_buffers : forall P T N B O C I K cwd env argv input,
- exists next,@run_program P T N B O C I K cwd env argv input=Program_new None next.
+Theorem standalone_run_creates_parent_before_buffers : forall P T N B O C I K D H cwd env argv input,
+ exists next,@run_program P T N B O C I K D H cwd env argv input=Program_new None next.
+Proof. intros. eexists. reflexivity. Qed.
+
+Theorem dummy_thread_defaults :
+ program_tid dummy_spec=zero /\ program_clear_tid dummy_spec=zero /\ program_alive dummy_spec=true /\
+ program_mask dummy_spec=zero /\ program_stack_pointer dummy_spec=zero /\ program_stack_flags dummy_spec=2%uint63 /\
+ program_stack_size dummy_spec=zero /\ program_pending dummy_spec=[].
+Proof. repeat split;reflexivity. Qed.
+Theorem builtin_read_captures_descriptor_before_loop : forall P T N B O C I K D H process fd maximum,
+ exists next,@builtin_read P T N B O C I K D H process fd maximum=Program_fd process fd next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem builtin_write_captures_descriptor_before_empty_check : forall P T N B O C I K D H process thread fd text,
+ exists next,@builtin_write P T N B O C I K D H process thread fd text=Program_fd process fd next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem read_retry_projects_live_kind : forall P T N B O C I K D H A object maximum(next:string->@program_action P T N B O C I K D H A),
+ exists continue,read_loop_step object maximum next=Program_read_view object continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem regular_read_probes_position_before_length : forall P T N B O C I K D H A object maximum text(next:string->@program_action P T N B O C I K D H A),
+ exists continue,regular_read object maximum text next=Program_position object continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_write_has_no_length_or_object_effect : forall P T N B O C I K D H A thread object(next:unit->@program_action P T N B O C I K D H A),
+ write_loop_step thread object "" next=next tt.
+Proof. reflexivity. Qed.
+Theorem builtin_setup_constructs_dummy_before_env : forall P T N B O C I K D H process context name argv env,
+ exists next,@run_builtin P T N B O C I K D H process context name argv env=Program_dummy process context dummy_spec next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem builtin_body_maps_after_shell_catch : forall P T N B O C I K D H process io name argv,
+ @builtin_body P T N B O C I K D H process io name argv=
+ Program_map_int(Program_catch(fun _=>match argv with []=>Program_tl_failure|_::rest=>Program_shell_run io(name::rest)Program_done end)
+  (fun _=>Program_done 2%uint63))(fun status=>builtin_finished process name status).
+Proof. reflexivity. Qed.
+Section BuiltinReplies.
+Context {P T N B O C I K D H A:Type}.
+Definition reply_read_view(action:@program_action P T N B O C I K D H A)view:=match action with Program_read_view _ next=>next view|_=>action end.
+Definition reply_size(action:@program_action P T N B O C I K D H A)size:=match action with Program_size _ next=>next size|_=>action end.
+Definition reply_writers(action:@program_action P T N B O C I K D H A)writers:=match action with Program_writers _ next=>next writers|_=>action end.
+Definition reply_readable(action:@program_action P T N B O C I K D H A)readable:=match action with Program_tty_readable _ next=>next readable|_=>action end.
+Definition reply_trace(action:@program_action P T N B O C I K D H A)trace:=match action with Program_trace next=>next trace|_=>action end.
+Definition reply_dummy(action:@program_action P T N B O C I K D H A)thread:=match action with Program_dummy _ _ _ next=>next thread|_=>action end.
+End BuiltinReplies.
+Theorem regular_read_uses_map_continuation : forall P T N B O C I K D H A object maximum node(next:string->@program_action P T N B O C I K D H A),
+ reply_read_view(read_loop_step object maximum next)(Program_read_regular node)=
+ Program_map_text(Program_read_string node Program_done)(fun text=>regular_read object maximum text next).
+Proof. reflexivity. Qed.
+Theorem tty_unready_wait_retains_captured_object : forall P T N B O C I K D H A object maximum tty(next:string->@program_action P T N B O C I K D H A),
+ reply_readable(reply_read_view(read_loop_step object maximum next)(Program_read_tty tty))false=
+ Program_wait(fun _=>Program_read_loop object maximum next).
+Proof. reflexivity. Qed.
+Theorem empty_pipe_without_writers_returns_eof : forall P T N B O C I K D H A object maximum pipe(next:string->@program_action P T N B O C I K D H A),
+ reply_writers(reply_size(reply_read_view(read_loop_step object maximum next)(Program_read_pipe pipe))zero)zero=next "".
+Proof. reflexivity. Qed.
+Theorem empty_pipe_with_writer_waits_without_fuel : forall P T N B O C I K D H A object maximum pipe(next:string->@program_action P T N B O C I K D H A),
+ reply_writers(reply_size(reply_read_view(read_loop_step object maximum next)(Program_read_pipe pipe))zero)one=
+ Program_wait(fun _=>Program_read_loop object maximum next).
+Proof. reflexivity. Qed.
+Theorem builtin_untraced_exit_masks_status : forall P T N B O C I K D H process name status,
+ reply_trace(@builtin_finished P T N B O C I K D H process name status)false=
+ Program_exit process(PrimInt63.lsl(PrimInt63.land status 255%uint63)8%uint63)(Program_done tt).
+Proof. reflexivity. Qed.
+Theorem builtin_traced_exit_logs_before_termination : forall P T N B O C I K D H process name status,
+ reply_trace(@builtin_finished P T N B O C I K D H process name status)true=
+ Program_log_builtin process name status(Program_exit process(PrimInt63.lsl(PrimInt63.land status 255%uint63)8%uint63)(Program_done tt)).
+Proof. reflexivity. Qed.
+Theorem builtin_env_parse_follows_dummy_creation : forall P T N B O C I K D H process context name argv env thread,
+ exists next,reply_dummy(@run_builtin P T N B O C I K D H process context name argv env)thread=Program_env env[]next.
 Proof. intros. eexists. reflexivity. Qed.

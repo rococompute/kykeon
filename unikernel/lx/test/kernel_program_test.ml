@@ -3,6 +3,7 @@ module A=Kernel_program_adapter
 module R=Ocaml_kernel_program_reference
 module P=Kernel_process
 open R
+open Lwt.Infix
 let effects={
  A.find=(fun p cwd env path->R.find_exec {process_state=P.with_cwd p.process_state cwd}env path);
  mode=(fun n->match n.Vfs.kind with File _->Some n.mode|_->None);
@@ -21,7 +22,15 @@ let effects={
  sink=(fun sink text->sink text);threads=R.threads;spawn=(fun th-> !spawn_thread_ref th);
  contents=(fun p->Buffer.contents p.pbuf);size=(fun p->Buffer.length p.pbuf);clear=(fun p->Buffer.clear p.pbuf);writers=R.writers;readers=R.set_readers;
  status=R.status;set_status=(fun p value->assign"status"p(fun state->P.with_status state(Some value)));notify;wait=(fun()->Lwt_condition.wait changed);
- index=(fun text->String.index_opt text '=');slice=String.sub
+ index=(fun text->String.index_opt text '=');slice=String.sub;
+ read_view=(fun object_->match R.read_view object_ with PipeR pipe|Sockpair{rx=pipe}->S.Program_read_pipe pipe|Tty tty->S.Program_read_tty tty|Reg node->S.Program_read_regular node|_->S.Program_read_other);
+ buffer_slice=(fun b offset length->R.Buffer.sub b.pbuf offset length);tty_readable=R.Tty.readable;tty_read=R.Tty.read;read_string=R.Vfs.read_string;
+ position=R.position;set_position=R.set_position;write=R.obj_write;
+ dummy=(fun p context spec->R.make_dummy p context spec.S.program_tid spec.S.program_clear_tid spec.S.program_alive spec.S.program_mask
+  (spec.S.program_stack_pointer,spec.S.program_stack_flags,spec.S.program_stack_size)spec.S.program_pending);
+ make_io=(fun p spawn read write env->R.Shell.make_io ~spawn:(fun ~cwd ~env argv ~stdin ~out ~err->spawn cwd env argv stdin out err)
+  ~read ~write ~cwd:p.process_state.P.proc_cwd ~env ~action:!R.action_hook());
+ shell_run=R.Shell.run;log_builtin=(fun p name status->R.Log.info(fun m->m "[%d] builtin %s exited %d"(R.pid p)name status));async=R.async
 }
 module String=Stdlib.String
 module Hashtbl=Stdlib.Hashtbl
@@ -35,7 +44,7 @@ let capture ?failure ?(error=Fault)c original=
  R.fault_at:=None;R.fault:=error;R.hook:=(fun _->());R.events:=[];R.index:=0;R.fresh:=100;R.children:=[];R.pipes:=[];R.Buffer.all:=[];R.pending:=[];R.spawned:=0;
  Hashtbl.clear R.procs;R.trace:=c.trace;R.log_enabled:=c.log;Elf.text:=c.head;R.head_mode:=c.hm;R.input_mode:=c.im;R.exec_mode:=c.em;R.sink_mode:=c.sm;
  R.input_text:=(if c.input=1 then ""else "input\000bytes");R.exec_result:=c.result;R.exit_status:=c.status;R.initial_out:=c.out;R.initial_err:=c.stderr;R.has_threads:=c.threads;
- R.found:=(if c.node=0 then None else Some({Vfs.id=77;kind=(if c.node=1 then Vfs.File()else Vfs.Other);mode=c.mode},"/full/prog"));
+ R.found:=(if c.node=0 then None else Some({Vfs.id=77;kind=(if c.node=1 then Vfs.File()else Vfs.Other);mode=c.mode;contents="regular contents"},"/full/prog"));
  let parent={process_state=P.initial 7 None(Hashtbl.create 8)()}in
  parent.process_state<-{parent.process_state with P.proc_cwd="/parent";proc_space=91;proc_gspace=Some 92;proc_hvm=Some 93;proc_owned_space=Some((94,95),96);proc_pgid=97};
  let inherited={oid=80;k=Null;fl=0;refs=3;pos=13}in if c.parentfd then Hashtbl.replace parent.process_state.P.proc_fds 0{obj=inherited};
@@ -83,7 +92,7 @@ let capture ?failure ?(error=Fault)c original=
   drive promise(fun value->`Spawn value));`Promise
  with e->`Thrown(err e)in
  Lwt.async_exception_hook:=old_async;
- let obj o=o.oid,(match o.k with Null->`Null|PipeR pp->`Read(R.pipe_id pp)|PipeW pp->`Write(R.pipe_id pp)),o.fl,o.refs,o.pos in
+ let obj o=o.oid,(match o.k with Null->`Null|PipeR pp->`Read(R.pipe_id pp)|PipeW pp->`Write(R.pipe_id pp)|Sockpair{rx=pp}->`Pair(R.pipe_id pp)|Tty tty->`Tty(tty.id,tty.ready,tty.text)|Reg node->`Reg(node.Vfs.id,node.contents)),o.fl,o.refs,o.pos in
  let ps p=let s=p.process_state in
   let fds=Hashtbl.fold(fun fd f xs->(fd,obj f.obj)::xs)s.P.proc_fds[]|>List.sort compare in
   s.proc_pid,s.proc_ppid,s.proc_cwd,s.proc_space,s.proc_gspace,s.proc_hvm,s.proc_owned_space,s.proc_status,s.proc_reaped,s.proc_pgid,
@@ -165,3 +174,139 @@ let ()=
  let actual=Lwt.with_value R.scope(Some 700)(fun()->A.perform effects(S.Program_env(entries,[],fun env->S.Program_done env)))in
  contract"20k environment entries preserve native slice ordering without a cap"(Lwt.state actual=Lwt.Return reference&&events=List.rev !(R.events));
  Printf.printf"PASS: %d total program launch comparisons, including 5000 drain iterations, 100k environment bindings and 20k ordered environment parse steps.\n" !count
+
+type builtin={operation:[`Read|`Write|`Script];kind:int;text:string;writers:int;ready:bool;position:int;maximum:int;data:string;counts:int list;
+ readmode:delivery;writemode:delivery;shellmode:delivery;code:int;spawn:bool;argv:string list;envs:string list;fd:int;trace:bool;log:bool;mutation:int;cancel:int option}
+let builtin_base={operation=`Read;kind=2;text="abcdef";writers=0;ready=true;position=0;maximum=3;data="abcdef";counts=[];
+ readmode=Now;writemode=Now;shellmode=Now;code=0;spawn=false;argv=["old-name";"arg"];envs=["A=1";"bad";"=empty";"K=a=b"];fd=0;trace=false;log=true;mutation=0;cancel=None}
+let capture_builtin ?failure ?(error=Fault)c original=
+ R.fault_at:=None;R.fault:=error;R.hook:=(fun _->());R.events:=[];R.index:=0;R.fresh:=100;R.children:=[];R.pipes:=[];R.Buffer.all:=[];R.pending:=[];R.spawned:=0;
+ R.dummies:=[];R.detached:=[];R.Shell.last_io:=None;R.writes:=[];R.found:=None;R.write_counts:=c.counts;R.read_mode:=c.readmode;R.write_mode:=c.writemode;
+ Hashtbl.clear R.procs;R.trace:=c.trace;R.log_enabled:=c.log;
+ let p={process_state=P.initial 7 None(Hashtbl.create 8)()}in p.process_state<-P.with_cwd p.process_state"/builtin";
+ let buffer=R.Buffer.create 16 in Stdlib.Buffer.add_string buffer.data c.text;
+ let pipe={pbuf=buffer;readers=1;writers=c.writers;pgen=17}in ignore(R.register_pipe pipe);
+ let tty={R.Tty.id=40;ready=c.ready;text=c.text}in
+ let node={R.Vfs.id=41;kind=R.Vfs.File();mode=0o755;contents=c.text}in
+ let object_={oid=80;k=(match c.kind with 2->PipeR pipe|3->Sockpair{rx=pipe}|4->Tty tty|5->Reg node|_->Null);fl=0;refs=1;pos=c.position}in
+ let replacement={oid=81;k=Null;fl=0;refs=1;pos=0}in
+ if c.kind<>0 then Hashtbl.replace p.process_state.P.proc_fds c.fd{obj=object_};
+ let once=ref false and sized=ref 0 in
+ R.hook:=(fun name->match c.mutation,name with
+ |1,"wait"->object_.k<-Reg node
+ |2,"wait"->object_.k<-Tty tty;tty.ready<-true
+ |3,"wait"->Hashtbl.replace p.process_state.P.proc_fds c.fd{obj=replacement}
+ |4,"object.view" when not !once->once:=true;object_.k<-Reg node
+ |5,"buffer.size"->incr sized;if !sized=2 then Stdlib.Buffer.add_string buffer.data"+size"
+ |6,"buffer.slice" when not !once->once:=true;Stdlib.Buffer.add_string buffer.data"+slice"
+ |7,"object.position"->object_.pos<-object_.pos+1
+ |8,"text.length"->object_.pos<-object_.pos+1
+ |9,"read_string"->object_.k<-Null;object_.pos<-2
+ |10,"object.write"->Hashtbl.replace p.process_state.P.proc_fds c.fd{obj=replacement}
+ |11,"notify"->p.process_state<-P.with_cwd p.process_state"/notify"
+ |12,"dummy"->p.process_state<-P.with_cwd p.process_state"/dummy"
+ |13,"text.index"->p.process_state<-P.with_cwd p.process_state"/env"
+ |14,"shell.io"->R.trace:=true
+ |15,"log.info"->p.process_state<-{p.process_state with P.proc_pid=99}
+ |16,"object.position_set"->object_.pos<-777;object_.k<-Null
+ |17,"async"->p.process_state<-P.with_cwd p.process_state"/async"
+ |_->());
+ R.Shell.body:=(fun io _->match c.operation with
+ |`Read|`Write->fst(Lwt.wait())
+ |`Script->R.deliver c.shellmode "shell"() >>=fun()->
+  (if c.spawn then io.R.Shell.spawn ~cwd:"/callback" ~env:["CALLBACK","1"] ["missing"] ~stdin:None ~out:(R.sink"out") ~err:(R.sink"err") >|=fun result->R.emit"shell.got_spawn"[Option.value ~default:127 result][] else Lwt.return_unit) >>=fun()->
+  io.R.Shell.read c.fd c.maximum >>=fun text->R.emit"shell.got_read"[][text];
+  io.R.Shell.write c.fd c.data >|=fun()->c.code);
+ R.events:=[];R.index:=0;R.fault_at:=failure;
+ let marker name texts=R.events:=(name,[],texts,Lwt.get R.scope)::!(R.events)in
+ let old_async= !(Lwt.async_exception_hook)in Lwt.async_exception_hook:=(fun error->marker"driver.async"[err error]);
+ let stages=ref[]in
+ let drive promise normalize=
+  let rec go advances cancelled=
+   let state=match Lwt.state promise with Lwt.Sleep->`Sleep|Lwt.Fail e->`Fail(err e)|Lwt.Return value->`Return(normalize value)in stages:=state::!stages;
+   match state with `Return _|`Fail _->()|`Sleep->if advances>100 then failwith"builtin fake wait did not converge"else
+    if c.cancel=Some advances&&not cancelled then(Lwt.with_value R.scope(Some 999)(fun()->marker"driver.cancel"[];Lwt.cancel promise);go advances true)
+    else match !(R.pending)with []->failwith"builtin pending without resolver"|(label,wake)::rest->R.pending:=rest;
+     Lwt.with_value R.scope(Some 999)(fun()->marker"driver.wake"[label];
+      if label="wait"then(begin if Stdlib.Buffer.length buffer.data=0 then Stdlib.Buffer.add_string buffer.data"wake";pipe.writers<-0;tty.ready<-true;if tty.text=""then tty.text<-"wake"end);
+      wake());go(advances+1)cancelled in go 0 false in
+ let setup=try Lwt.with_value R.scope(Some 700)(fun()->if original then R.run_builtin p "builtin" c.argv c.envs else A.run_builtin effects p 0 "builtin" c.argv c.envs);`Started with e->`Thrown(err e)in
+ let result=if setup<>`Started then `No_callback else try Lwt.with_value R.scope(Some 700)(fun()->match c.operation with
+  |`Read->let io=Option.get !(R.Shell.last_io)in drive(io.R.Shell.read c.fd c.maximum)(fun text->`Text text)
+  |`Write->let io=Option.get !(R.Shell.last_io)in drive(io.R.Shell.write c.fd c.data)(fun()->`Unit)
+  |`Script->(match !(R.detached)with []->()|promise::_->drive promise(fun()->`Unit)));`Promise with e->`Thrown(err e)in
+ let detached=List.map(fun promise->match Lwt.state promise with Lwt.Sleep->`Sleep|Lwt.Return()->`Return|Lwt.Fail e->`Fail(err e))!(R.detached)in
+ Lwt.async_exception_hook:=old_async;
+ let kind=function Null->`Null|PipeR pp->`Read(R.pipe_id pp)|PipeW pp->`Write(R.pipe_id pp)|Sockpair{rx=pp}->`Pair(R.pipe_id pp)|Tty tty->`Tty(tty.id,tty.ready,tty.text)|Reg n->`Reg(n.Vfs.id,n.contents)in
+ let obj o=o.oid,kind o.k,o.pos,o.refs,o.fl in
+ let fds=Hashtbl.fold(fun fd f xs->(fd,obj f.obj)::xs)p.process_state.P.proc_fds[]|>List.sort compare in
+ let dummies=List.map(fun t->t.tid,t.ctx,t.clear_tid,t.alive,t.sigmask,t.altstack,t.pending,Option.is_some t.interrupt)!(R.dummies)in
+ let io=Option.map(fun io->io.R.Shell.cwd,io.R.Shell.env)!(R.Shell.last_io)in
+ (setup,result,List.rev !stages),List.rev !(R.events),(p.process_state.P.proc_pid,p.process_state.P.proc_cwd,p.process_state.P.proc_status,fds,obj object_,obj replacement,
+  Stdlib.Buffer.contents buffer.data,pipe.readers,pipe.writers,pipe.pgen,tty.ready,tty.text,dummies,io,detached,!(R.writes),!(R.write_counts),!(R.index))
+let check_builtin ?failure ?error c=
+ let expected=capture_builtin ?failure ?error c true in let actual=capture_builtin ?failure ?error c false in incr count;
+ if expected<>actual then begin
+  Printf.eprintf"Builtin mismatch #%d op=%s kind=%d pos=%d max=%d mutation=%d failure=%s\n" !count(match c.operation with `Read->"read"|`Write->"write"|_->"script")c.kind c.position c.maximum c.mutation(match failure with None->"none"|Some n->string_of_int n);
+  let dump((setup,result,stages),events,_)=Printf.eprintf"setup=%s result=%s stages=%s\n"(match setup with `Started->"started"|`Thrown e->"thrown:"^e)(match result with `No_callback->"none"|`Promise->"promise"|`Thrown e->"thrown:"^e)
+   (String.concat","(List.map(function `Sleep->"sleep"|`Fail e->"fail:"^e|`Return `Unit->"unit"|`Return(`Text text)->Printf.sprintf"text:%S"text)stages));
+   List.iter(fun(name,ints,texts,scope)->Printf.eprintf" %s [%s] [%s] scope=%s\n"name(String.concat","(List.map string_of_int ints))(String.concat","texts)(match scope with None->"none"|Some n->string_of_int n))events in
+  dump expected;dump actual;failwith"builtin policy differs"end;expected
+let ()=ignore(check_builtin builtin_base);ignore(check_builtin{builtin_base with kind=5});ignore(check_builtin{builtin_base with operation=`Write;counts=[2;2;2]});ignore(check_builtin{builtin_base with operation=`Script});
+ ()
+let builtin_contracts()=
+ let b=builtin_base in
+ let((setup,result,stages),events,_)=check_builtin{b with kind=5;maximum=(-1)}in
+ contract"regular read mapping catches even immediate slice faults"(setup=`Started&&result=`Promise&&List.exists(function `Fail _->true|_->false)stages&&named"read_string"events<>[]);
+ let((_,result,stages),_,_)=check_builtin{b with maximum=(-1)}in
+ contract"pipe slice faults still throw before returning a promise"((match result with `Thrown _->true|_->false)&&stages=[]);
+ let primitive_number events wanted=
+  let rec find index=function []->failwith("missing "^wanted)|(name,_,_,_)::rest->if name=wanted then index else
+   find(if String.starts_with ~prefix:"driver."name then index else index+1)rest in find 0 events in
+ let(_,events,_)=check_builtin{b with kind=5}in let failure=primitive_number events"object.position"in
+ let((_,result,stages),_,_)=check_builtin ~failure{b with kind=5}in
+ contract"regular file map turns synchronous continuation fault into failed promise"(result=`Promise&&stages=[`Fail"fault"]);
+ let delayed={b with kind=5;readmode=Later}in let(_,events,_)=check_builtin delayed in let failure=primitive_number events"object.position"in
+ let((_,result,stages),events,_)=check_builtin ~failure delayed in
+ contract"regular file mapping after pending read keeps scope and rejection phase"(result=`Promise&&stages=[`Sleep;`Fail"fault"]&&List.for_all(fun(name,_,_,scope)->String.starts_with ~prefix:"driver."name||scope=Some 700)events);
+ let((_,result,stages),_,_)=check_builtin{b with operation=`Write;counts=[7]}in
+ contract"invalid partial write count throws synchronously after immediate write"((match result with `Thrown _->true|_->false)&&stages=[]);
+ let((_,result,stages),_,_)=check_builtin{b with operation=`Write;counts=[7];writemode=Later}in
+ contract"invalid partial write count rejects after pending write"(result=`Promise&&List.hd stages=`Sleep&&List.exists(function `Fail _->true|_->false)stages);
+ let((_,_,stages),events,_)=check_builtin{b with text="";writers=1;mutation=3}in
+ contract"wait rereads captured object rather than replacement descriptor"(List.hd stages=`Sleep&&List.rev stages|>function `Return(`Text"wak")::_->List.length(named"descriptor"events)=1|_->false);
+ let((_,_,stages),events,_)=check_builtin{b with kind=4;ready=false}in
+ contract"tty wait remains pending then rereads readiness"(List.hd stages=`Sleep&&List.length(named"tty.readable"events)=2&&List.length(named"tty.read"events)=1);
+ let((_,_,stages),events,_)=check_builtin{b with operation=`Script;argv=[]}in
+ contract"empty argv tl failure is inside detached shell catch"(stages=[`Return `Unit]&&named"shell.run"events=[]&&List.map(fun(_,ints,_,_)->ints)(named"process.exit"events)=[[512]]);
+ let((_,_,stages),events,_)=check_builtin{b with operation=`Script;kind=5;readmode=Later;cancel=Some 0}in
+ contract"detached catch swallows cancelled read and exits2"(List.hd stages=`Sleep&&List.rev stages=[`Return `Unit;`Sleep]&&List.map(fun(_,v,_,_)->v)(named"process.exit"events)=[[512]]);
+ let(_,events,_)=check_builtin{b with operation=`Script;trace=true;log=false}in
+ contract"disabled builtin log preserves lazy process identifier"(named"log.info"events<>[]&&named"process.pid"events=[])
+let ()=
+ builtin_contracts();let b=builtin_base in let cases=ref[]in let add c=cases:=c::!cases in
+ List.iter(fun operation->List.iter(fun kind->List.iter(fun readmode->List.iter(fun position->List.iter(fun maximum->List.iter(fun text->List.iter(fun writers->List.iter(fun ready->
+  add{b with operation;kind;readmode;position;maximum;text;writers;ready}
+ )[false;true])[0;1])["";"abcdef";"\000\255ab"])[min_int;-1;0;1;3;6;7;max_int])[min_int;-1;0;2;6;max_int])[Now;Failed;Thrown;Later]) [0;1;2;3;4;5])[`Read;`Script];
+ List.iter(fun operation->List.iter(fun kind->List.iter(fun counts->List.iter(fun data->List.iter(fun writemode->List.iter(fun cancel->
+  add{b with operation;kind;counts;data;writemode;cancel}
+ )[None;Some 0;Some 1])[Now;Failed;Thrown;Later])["";"abcdef";"\000\255ab"])[[];[-1];[0];[1];[2;1];[5];[6];[7];[min_int];[max_int]])[0;1;2;3;4;5])[`Write;`Script];
+ List.iter(fun operation->List.iter(fun kind->List.iter(fun mutation->List.iter(fun readmode->List.iter(fun writemode->List.iter(fun trace->List.iter(fun log->
+  add{b with operation;kind;mutation;readmode;writemode;trace;log;ready=false;text="";writers=1;counts=[1;0]}
+ )[false;true])[false;true])[Now;Later])[Now;Later])(List.init 18 Fun.id))[0;1;2;3;4;5])[`Read;`Write;`Script];
+ List.iter(fun shellmode->List.iter(fun argv->List.iter(fun code->List.iter(fun cancel->
+  add{b with operation=`Script;shellmode;argv;code;cancel;trace=true}
+ )[None;Some 0;Some 1])[min_int;max_int;-1;0;255;256])[[];["old"];["old";"arg"]])[Now;Failed;Thrown;Later];
+ List.iter(fun fd->add{b with fd;operation=`Read};add{b with fd;operation=`Write};add{b with fd;kind=0})[min_int;max_int;-1;0;99];
+ List.iter(fun shellmode->List.iter(fun mutation->add{b with operation=`Script;spawn=true;shellmode;mutation})[0;12;13;15;17])[Now;Later];
+ List.iter(fun c->ignore(check_builtin c))(List.rev !cases);
+ let targeted=List.filteri(fun i _->i mod 1301=0)(List.rev !cases)@
+  List.concat_map(fun c->List.init 18(fun mutation->{c with mutation}))[b;{b with kind=5};{b with kind=5;readmode=Later};
+   {b with kind=4;ready=false};{b with text="";writers=1};{b with operation=`Write;counts=[2;2;2]};
+   {b with operation=`Write;counts=[2;2;2];writemode=Later};{b with operation=`Script;kind=5;readmode=Later;trace=true};
+   {b with operation=`Script;kind=5;readmode=Later;cancel=Some 0};{b with operation=`Script;argv=[];trace=true}]in
+ List.iter(fun c->let(_,events,_)=check_builtin c in List.iteri(fun failure _->List.iter(fun error->ignore(check_builtin ~failure ~error c))[Fault;Foreign 17;Failure"builtin primitive fault"])
+  (List.filter(fun(name,_,_,_)->not(String.starts_with ~prefix:"driver."name))events))targeted;
+ let(_,events,_)=check_builtin{b with operation=`Write;data=String.make 5000 'x';counts=[1]}in
+ contract"partial write loop continues without fixed fuel"(List.length(named"object.write"events)=5000);
+ Printf.printf"PASS: %d cumulative shell launch/builtin IO comparisons: captured descriptors and live kinds/offsets, pipe/tty/regular reads, partial and oversized writes, empty argv catch, detach/map/bind phases, cancellation, scope, faults and 5000 unbounded write steps.\n" !count

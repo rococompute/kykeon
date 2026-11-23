@@ -2,7 +2,7 @@
    the two evaluators keep synchronous map continuations synchronous. *)
 open Lwt.Infix
 module S=Kernel_program
-type ('p,'t,'n,'b,'o,'c,'i,'k) effects={
+type ('p,'t,'n,'b,'o,'c,'i,'k,'d,'h) effects={
  find:'p->string->string list->string->('n*string)option;mode:'n->int option;
  head:'n->int->string Lwt.t;input:'i->string Lwt.t;make_sink:(string->unit Lwt.t)->'k;
  new_process:'p option->'p;pid:'p->int;space:'p->int->unit;reset:'p->S.program_reset->unit;cwd:'p->string->unit;
@@ -14,8 +14,15 @@ type ('p,'t,'n,'b,'o,'c,'i,'k) effects={
  threads:'p->'t list;spawn:'t->unit;contents:'b->string;size:'b->int;clear:'b->unit;writers:'b->int;readers:'b->int->unit;
  status:'p->int option;set_status:'p->int->unit;notify:unit->unit;wait:unit->unit Lwt.t;
  index:string->int option;slice:string->int->int->string;
+ read_view:'o->('n,'b,'d)S.program_read_view;buffer_slice:'b->int->int->string;
+ tty_readable:'d->bool;tty_read:'d->int->string;read_string:'n->string Lwt.t;
+ position:'o->int;set_position:'o->int->unit;write:'t->'o->string->int Lwt.t;
+ dummy:'p->'c->S.program_thread_spec->'t;
+ make_io:'p->(string->(string*string)list->string list->'i option->'k->'k->int option Lwt.t)->
+  (int->int->string Lwt.t)->(int->string->unit Lwt.t)->(string*string)list->'h;
+ shell_run:'h->string list->int Lwt.t;log_builtin:'p->string->int->unit;async:(unit->unit Lwt.t)->unit;
 }
-let step:type p t n b o c i k a r.(p,t,n,b,o,c,i,k)effects->(a->r)->((p,t,n,b,o,c,i,k,a)S.program_action->r)->(p,t,n,b,o,c,i,k,a)S.program_action->r=
+let step:type p t n b o c i k d h a r.(p,t,n,b,o,c,i,k,d,h)effects->(a->r)->((p,t,n,b,o,c,i,k,d,h,a)S.program_action->r)->(p,t,n,b,o,c,i,k,d,h,a)S.program_action->r=
  fun e finish next->function
  |S.Program_done value->finish value
  |S.Program_find(p,cwd,env,path,k)->next(k(e.find p cwd env path))
@@ -57,11 +64,30 @@ let step:type p t n b o c i k a r.(p,t,n,b,o,c,i,k)effects->(a->r)->((p,t,n,b,o,
  |S.Program_index(text,k)->next(k(e.index text))
  |S.Program_slice(text,offset,length,k)->next(k(e.slice text offset length))
  |S.Program_env(entries,rev,k)->next(S.env_step entries rev k)
+ |S.Program_read_view(o,k)->next(k(e.read_view o))
+ |S.Program_buffer_slice(buffer,offset,length,k)->next(k(e.buffer_slice buffer offset length))
+ |S.Program_tty_readable(tty,k)->next(k(e.tty_readable tty))
+ |S.Program_tty_read(tty,maximum,k)->next(k(e.tty_read tty maximum))
+ |S.Program_position(o,k)->next(k(e.position o))
+ |S.Program_position_set(o,position,k)->e.set_position o position;next k
+ |S.Program_read_loop(o,maximum,k)->next(S.read_loop_step o maximum k)
+ |S.Program_write_loop(t,o,text,k)->next(S.write_loop_step t o text k)
+ |S.Program_dummy(p,context,spec,k)->next(k(e.dummy p context spec))
+ |S.Program_tl_failure->failwith "tl"
+ |S.Program_log_builtin(p,name,status,k)->e.log_builtin p name status;next k
  |_->assert false
-let rec synchronous:type p t n b o c i k a.(p,t,n,b,o,c,i,k)effects->(p,t,n,b,o,c,i,k,a)S.program_action->a=
+let rec synchronous:type p t n b o c i k d h a.(p,t,n,b,o,c,i,k,d,h)effects->(p,t,n,b,o,c,i,k,d,h,a)S.program_action->a=
  fun e action->step e Fun.id(synchronous e)action
-let rec perform:type p t n b o c i k a.(p,t,n,b,o,c,i,k)effects->(p,t,n,b,o,c,i,k,a)S.program_action->a Lwt.t=
+let rec perform:type p t n b o c i k d h a.(p,t,n,b,o,c,i,k,d,h)effects->(p,t,n,b,o,c,i,k,d,h,a)S.program_action->a Lwt.t=
  fun e->function
+ |S.Program_read_string(node,k)->e.read_string node >>=fun text->perform e(k text)
+ |S.Program_write(t,o,text,k)->e.write t o text >>=fun count->perform e(k count)
+ |S.Program_shell_run(io,argv,k)->e.shell_run io argv >>=fun status->perform e(k status)
+ |S.Program_map_int(body,k)->perform e body >|=fun status->synchronous e(k status)
+ |S.Program_async(body,k)->e.async(fun()->perform e(body()));perform e k
+ |S.Program_io(p,spawn,read,write,env,k)->
+  let io=e.make_io p(fun cwd env argv input out err->perform e(spawn cwd env argv input out err))
+   (fun number maximum->perform e(read number maximum))(fun number text->perform e(write number text))env in perform e(k io)
  |S.Program_head(node,length,k)->e.head node length >>=fun text->perform e(k text)
  |S.Program_input(input,k)->e.input input >>=fun text->perform e(k text)
  |S.Program_make_sink(body,k)->perform e(k(e.make_sink(fun text->perform e(body text))))
@@ -79,3 +105,6 @@ let rec perform:type p t n b o c i k a.(p,t,n,b,o,c,i,k)effects->(p,t,n,b,o,c,i,
  |action->step e Lwt.return(perform e)action
 let run_program e cwd env argv empty_input=
  perform e(S.run_program cwd env argv empty_input) >|=fun((code,out),err)->code,out,err
+let run_builtin e p context name argv env=
+ (* Source setup is synchronous and starts its body with Program_async. *)
+ ignore(perform e(S.run_builtin p context name argv env))
