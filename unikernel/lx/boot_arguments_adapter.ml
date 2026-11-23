@@ -1,12 +1,12 @@
 (* Native typed registration effects. Every caller returns the exact registered
    getter, publishes its original binding, then asks Source for the next stage. *)
 module P=Boot_arguments
-type ('s,'l,'i,'b,'c,'v)effects={
+type ('s,'l,'i,'b,'c,'v,'e)effects={
  string_option:P.string_schema->'s;strings_option:P.strings_schema->'l;
  integer_option:P.integer_schema->'i;flag_false:P.info->'b;
- console_option:'v P.console_schema->'c}
-type ('s,'l,'i,'b,'c,'v)t={effects:('s,'l,'i,'b,'c,'v)effects;console:'v P.console_schema;mutable stage:P.stage}
-let create effects ~raw ~screen ~quiet={effects;console=P.console_choices raw screen quiet;stage=P.initial}
+ console_option:('v,'e) P.console_schema->'c}
+type ('s,'l,'i,'b,'c,'v,'e)t={effects:('s,'l,'i,'b,'c,'v,'e)effects;console:('v,'e) P.console_schema;mutable stage:P.stage}
+let create effects ~raw ~screen ~quiet ~console_values={effects;console=P.console_choices raw screen quiet console_values;stage=P.initial}
 let mismatch()=invalid_arg"boot registration schema kind"
 let string runner=match P.select runner.console runner.stage with
  |P.String_option spec->let getter=runner.effects.string_option spec in runner.stage<-P.advance runner.stage;getter

@@ -8,6 +8,9 @@ open Cmdliner
 (* Source selects each next schema, while the original native declarations
    publish the exact registered getter before the following callback runs. *)
 let boot_arguments =
+  (* Original enum occurrence: preserve its shared list and pair cells across
+     module initializations. Source owns its schema/default/order contract. *)
+  let console_occurrence=[("raw",`Raw);("screen",`Screen);("quiet",`Quiet)]in
   let module B = Lx.Boot_arguments in
   Lx.Boot_arguments_adapter.create {
     string_option=(fun spec -> let metadata=spec.B.string_info in
@@ -20,7 +23,7 @@ let boot_arguments =
       Mirage_runtime.register_arg Arg.(value & flag & info metadata.B.option_names ?doc:metadata.B.option_doc));
     console_option=(fun spec -> let metadata=spec.B.console_info in
       Mirage_runtime.register_arg Arg.(value & opt (enum spec.B.console_values) spec.B.console_default & info metadata.B.option_names ?doc:metadata.B.option_doc));
-  } ~raw:`Raw ~screen:`Screen ~quiet:`Quiet
+  } ~raw:`Raw ~screen:`Screen ~quiet:`Quiet ~console_values:console_occurrence
 
 let cmd = Lx.Boot_arguments_adapter.string boot_arguments
 let envs = Lx.Boot_arguments_adapter.strings boot_arguments

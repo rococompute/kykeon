@@ -4,11 +4,12 @@ exception Driver_failure of string
 let hook=ref(fun(_ : string)->())
 let last_info=ref([]:string list)
 let events=ref[]
+let enum_inputs:Obj.t list ref=ref[]
 let event text=events:=text::!events;!hook text
 module Arg=struct
  include Cmdliner.Arg
  let info ?doc names=last_info:=names;event("info:"^String.concat","names^":"^(match doc with None->"<none>"|Some text->text));Cmdliner.Arg.info ?doc names
- let enum values=event("enum:"^String.concat","(List.map fst values));Cmdliner.Arg.enum values
+ let enum values=enum_inputs:=Obj.repr values::!enum_inputs;event("enum:"^String.concat","(List.map fst values));Cmdliner.Arg.enum values
 end
 module Lx=struct module Boot_arguments=Boot_arguments module Boot_arguments_adapter=Boot_arguments_adapter end
 module type Runtime=sig val register_arg:'a Cmdliner.Term.t->(unit->'a)end

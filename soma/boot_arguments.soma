@@ -8,8 +8,10 @@ Record info:=Info{option_names:list string;option_doc:option string}.
 Record string_schema:=String_schema{string_info:info;string_default:string}.
 Record strings_schema:=Strings_schema{strings_info:info;strings_default:list string}.
 Record integer_schema:=Integer_schema{integer_info:info;integer_default:PrimInt63.int}.
-Record console_schema(V:Type):=Console_schema{console_info:info;console_default:V;console_values:list(string*V)}.
-Arguments Console_schema{V}_ _ _. Arguments console_info{V}_. Arguments console_default{V}_. Arguments console_values{V}_.
+(** The recipe describes the schema. The physical native occurrence is opaque:
+    rebuilding its immutable list/pair cells changes repeated-init aliasing. *)
+Record console_schema(V E:Type):=Console_schema{console_info:info;console_default:V;console_description:list(string*V);console_values:E}.
+Arguments Console_schema{V E}_ _ _ _. Arguments console_info{V E}_. Arguments console_default{V E}_. Arguments console_description{V E}_. Arguments console_values{V E}_.
 Definition cmd_schema:=String_schema(Info["cmd"](Some "Command line of the agent (PID 1)."))"/bin/sh -c 'echo hello from the dummy shell; ls /'".
 Definition env_schema:=Strings_schema(Info["env"](Some "KEY=VALUE for the agent's environment."))[].
 Definition cwd_schema:=String_schema(Info["cwd"]None)"/home/agent".
@@ -19,7 +21,7 @@ Definition cols_schema:=Integer_schema(Info["cols"]None)120%uint63.
    may share equal literals differently; the differential suite checks both. *)
 Definition keys_schema:=String_schema(Info["keys"](Some "Key script: steps separated by ';;' (sleep MS | type TEXT | key NAME | wait TEXT | screen)."))"".
 Definition console_metadata:=Info["console"](Some "raw: forward the tty to the console; screen: print the final screen; quiet: neither.").
-Definition console_choices{V}(raw screen quiet:V):console_schema V:=Console_schema console_metadata raw[("raw",raw);("screen",screen);("quiet",quiet)].
+Definition console_choices{V E}(raw screen quiet:V)(occurrence:E):console_schema V E:=Console_schema console_metadata raw[("raw",raw);("screen",screen);("quiet",quiet)]occurrence.
 Definition nameserver_schema:=String_schema(Info["nameserver"](Some "Written to /etc/resolv.conf."))"1.1.1.1".
 Definition broker_schema:=String_schema(Info["broker"](Some "IP of the host auth broker; published as broker.internal in /etc/hosts."))"".
 Definition trace_schema:=Info["trace"](Some "Log every system call.").
@@ -37,10 +39,10 @@ Definition advance current:=match current with
 |Cmd=>Env|Env=>Cwd|Cwd=>Rows|Rows=>Cols|Cols=>Keys|Keys=>Console|Console=>Nameserver|Nameserver=>Broker|Broker=>Trace
 |Trace=>Dump|Dump=>Timeout|Timeout=>Stdin_null|Stdin_null=>Workspace_backend|Workspace_backend=>Workspace_token
 |Workspace_token=>Jj_init|Jj_init=>Workspace_root|Workspace_root=>Allow|Allow=>Finished|Finished=>Finished end.
-Inductive schema(V:Type):=String_option(spec:string_schema)|Strings_option(spec:strings_schema)|Integer_option(spec:integer_schema)
-|Flag_false(spec:info)|Console_option(spec:console_schema V)|Complete.
-Arguments String_option{V}_. Arguments Strings_option{V}_. Arguments Integer_option{V}_. Arguments Flag_false{V}_. Arguments Console_option{V}_. Arguments Complete{V}.
-Definition select{V}(console:console_schema V)current:schema V:=match current with
+Inductive schema(V E:Type):=String_option(spec:string_schema)|Strings_option(spec:strings_schema)|Integer_option(spec:integer_schema)
+|Flag_false(spec:info)|Console_option(spec:console_schema V E)|Complete.
+Arguments String_option{V E}_. Arguments Strings_option{V E}_. Arguments Integer_option{V E}_. Arguments Flag_false{V E}_. Arguments Console_option{V E}_. Arguments Complete{V E}.
+Definition select{V E}(console:console_schema V E)current:schema V E:=match current with
 |Cmd=>String_option cmd_schema|Env=>Strings_option env_schema|Cwd=>String_option cwd_schema|Rows=>Integer_option rows_schema|Cols=>Integer_option cols_schema
 |Keys=>String_option keys_schema|Console=>Console_option console|Nameserver=>String_option nameserver_schema|Broker=>String_option broker_schema
 |Trace=>Flag_false trace_schema|Dump=>Strings_option dump_schema|Timeout=>Integer_option timeout_schema|Stdin_null=>Flag_false stdin_null_schema

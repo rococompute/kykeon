@@ -36,7 +36,7 @@ let partial_getters getters=List.map(fun object_->
  with Invalid_argument message when message=early_message->`Early|error->raise error)(getter_objects getters)
 let count=ref 0
 let observe original args=
- Q.events:=[];Q.hook:=(fun _->());let rig=make_rig()in let getters=build original rig in
+ Q.events:=[];Q.enum_inputs:=[];Q.hook:=(fun _->());let rig=make_rig()in let getters=build original rig in
  check(List.length !(rig.terms)=18)"wrong registration count";
  List.iter2(fun value slot->check(match Weak.get slot 0 with Some expected->value==expected|None->false)"public getter was wrapped or copied")(getter_objects getters)!(rig.getters);
  (try let module G=(val getters:Q.Getters)in ignore(G.cmd());raise(Q.Driver_failure"getter read before parse succeeded")with Invalid_argument message->check(message=early_message)"early getter error changed");
@@ -103,9 +103,10 @@ let registration_faults()=
  check(locate 0 "gap-before-allow"trace<locate 0 "register:18:allow"trace)"allow moved before intervening definitions"
 let opaque_enum()=
  let raw=ref 1 and screen=ref 2 and quiet=ref 3 in
- let schema=Boot_arguments.console_choices raw screen quiet in
+ let occurrence=ref 51 in let schema=Boot_arguments.console_choices raw screen quiet occurrence in
+ check(schema.Boot_arguments.console_values==occurrence)"opaque native table was reconstructed";
  check(schema.Boot_arguments.console_default==raw)"opaque enum default changed";
- List.iter2(fun(_,value)expected->check(value==expected)"opaque enum case was copied")schema.console_values[raw;screen;quiet]
+ List.iter2(fun(_,value)expected->check(value==expected)"opaque enum case was copied")schema.console_description[raw;screen;quiet]
 let lifecycle()=
  let observe original=
   Q.events:=[];let rig=make_rig()in let checks=ref[]in
@@ -130,4 +131,28 @@ let large_inputs()=
  compare["--cmd";String.make(1024*1024)'x'];
  compare(List.init 200000(fun _->"--env=V"));
  compare(List.init 200000(fun _->"--allow=1.2.3.4"))
-let ()=corpus();identities();registration_faults();opaque_enum();lifecycle();large_inputs();Printf.printf"boot arguments: %d actual Cmdliner parsing/registration observations plus identity/fault-prefix contracts passed\n%!"!count
+let enum_occurrence original=
+ Q.hook:=(fun _->());Q.enum_inputs:=[];
+ let first_rig=make_rig()in let first=build original first_rig in
+ let table=match !Q.enum_inputs with [table]->table|_->raise(Q.Driver_failure"first native enum occurrence not observed")in
+ let values=(Obj.obj table:(string*[ `Raw|`Screen|`Quiet])list)in
+ let pair=List.hd values in
+ check(values=["raw",`Raw;"screen",`Screen;"quiet",`Quiet])"native enum occurrence violated Source recipe";
+ let saved=Obj.field(Obj.repr pair)1 in
+ Fun.protect ~finally:(fun()->Obj.set_field(Obj.repr pair)1 saved;Q.enum_inputs:=[])(fun()->
+  Obj.set_field(Obj.repr pair)1(Obj.repr `Quiet);
+  let second_rig=make_rig()in let second=build original second_rig in
+  let second_table=match !Q.enum_inputs with table::_->table|_->raise(Q.Driver_failure"second native enum occurrence not observed")in
+  let second_values=(Obj.obj second_table:(string*[ `Raw|`Screen|`Quiet])list)in
+  check(table==second_table&&pair==List.hd second_values)"native console list/pair occurrence was reconstructed";
+  check(first_rig.parse[|"boot";"--console=raw"|]=("ok","",""))"first console converter stopped parsing";
+  check(second_rig.parse[|"boot";"--console=raw"|]=("ok","",""))"second console converter stopped parsing";
+  let module First=(val first:Q.Getters)in let module Second=(val second:Q.Getters)in
+  check(First.console()=`Raw)"existing native enum trie changed after pair mutation";
+  check(Second.console()=`Quiet)"reinitialized native parser lost mutated console pair";
+  First.console(),Second.console())
+let enum_occurrences()=
+ let old=enum_occurrence true and current=enum_occurrence false in
+ check(old=current)"repeated initialization changed native console parser semantics";
+ Printf.printf"boot arguments repeated enum occurrence: shared list/pair, existing Raw and new Quiet parsers preserved\n%!"
+let ()=corpus();identities();registration_faults();opaque_enum();lifecycle();large_inputs();enum_occurrences();Printf.printf"boot arguments: %d actual Cmdliner parsing/registration observations plus identity/fault-prefix contracts passed\n%!"!count
