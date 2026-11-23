@@ -1,0 +1,155 @@
+open Lwt.Infix
+module P=Shell_stat
+module A=Shell_stat_adapter
+module O=Ocaml_shell_stat_reference
+module V=Vfs
+exception Fault of string
+let scope=Lwt.new_key()
+let count=ref 0
+let benchmark=Array.length Sys.argv>1 && Sys.argv.(1)="--format-benchmark"
+let permissions n=
+ let m=n.V.mode in let b i c=if m land(1 lsl i)<>0 then c else '-'in
+ Printf.sprintf "%c%c%c%c%c%c%c%c%c"(b 8 'r')(b 7 'w')(b 6 'x')(b 5 'r')(b 4 'w')(b 3 'x')(b 2 'r')(b 1 'w')(b 0 'x')
+let base ~resolve ~stdout ~stderr={
+ A.strings={P.starts=Cmd.starts_with;drop=Cmd.drop;get=String.get};resolve;is_vfs_error=(function V.Err _->true|_->false);
+ kind=(fun n->match n.V.kind with V.Dir _->P.Directory|V.Symlink _->P.Symlink|V.Chr _->P.Character|_->P.Other);
+ size=V.size;mode=(fun n->n.V.mode);links=(fun n->n.V.nlink);inode=(fun n->n.V.ino);mtime=(fun n->n.V.mtime);
+ time=Textutil.strftime;float=(Printf.sprintf "%.0f");decimal=string_of_int;
+ octal=(fun padded value->if padded then Printf.sprintf "%04o" value else Printf.sprintf "%o" value);permissions;
+ buffer=Buffer.create;add=Buffer.add_string;char=Buffer.add_char;contents=Buffer.contents;length=String.length;stdout;stderr;
+}
+let error=function Fault text->"fault:"^text|V.Err n->"vfs:"^string_of_int n|e->Printexc.to_string e
+let execute ?fault ?(fault_vfs=false) ?(mode=0) ?(mutation=0) original input=
+ V.next_ino:=10;
+ let make text=let n=V.new_file text in n.V.mode<-0o6754;n.nlink<-3;n.mtime<-1700000000.25;n in
+ let first=make "abc" and second=make ""in
+ let dirs=V.mk(V.Dir(Hashtbl.create 1))0o755 and link=V.mk(V.Symlink"target")0o777 and chr=V.mk(V.Chr"null")0o666 in
+ let args=List.map(fun text->Bytes.to_string(Bytes.of_string text))input in
+ let events=ref[]and outputs=ref[]and ordinal=ref 0 and once=ref false and queue=Queue.create()and raws=ref[]in
+ let event text=
+  let index= !ordinal in incr ordinal;
+  events:=Printf.sprintf "%d:%s@%s"index text(match Lwt.get scope with None->"none"|Some i->string_of_int i)::!events;
+  if fault=Some index then(if fault_vfs then raise(V.Err 2)else raise(Fault text))in
+ let mutate text=
+  if not !once then begin
+   if mutation=1&&text="size"then(once:=true;first.V.mode<-0;first.nlink<-99;first.kind<-V.Dir(Hashtbl.create 1);first.mtime<-0.);
+   if mutation=2&&text="time"then(once:=true;first.V.mode<-0o111;first.nlink<-8;first.kind<-V.Symlink"changed");
+   if mutation=3&&text="get"then(once:=true;List.iter(fun text->if String.length text>0 then Bytes.set(Bytes.unsafe_of_string text)0 '%')args);
+   if mutation=4&&text="contents"then(once:=true;List.iter(fun text->if String.length text>=8 then Bytes.blit_string"--printf"0(Bytes.unsafe_of_string text)0 8)args);
+   if mutation=5&&text="permissions"then(once:=true;first.V.kind<-V.Dir(Hashtbl.create 1));
+   if mutation=6&&text="output"then(once:=true;second.V.kind<-V.Symlink"later";second.mtime<- -0.5;second.mode<-0o777)
+  end in
+ let observe name f=event name;let v=f()in mutate name;v in
+ let output is_error text=
+  event(if is_error then"stderr"else"stdout");outputs:=(is_error,text)::!outputs;mutate"output";
+  let promise=match mode with
+  |1->raise(Fault"output-invocation")|2->Lwt.fail(Fault"output-rejection")
+  |3|4|5->let promise,waker=Lwt.task()in if mode<>5 then Queue.add(fun()->if mode=3 then Lwt.wakeup waker()else Lwt.wakeup_exn waker(Fault"queued-output"))queue;promise
+  |_->Lwt.return_unit in raws:=promise::!raws;promise in
+ let e=base ~resolve:(fun ~follow path->observe("resolve:"^string_of_bool follow^":"^path)(fun()->match path with
+  |"a"->first|"b"|""->second|"dir"->dirs|"link"->if follow then first else link|"chr"->chr|"bad"->raise(V.Err 2)|"throw"->raise(Fault"resolve")|_->first))~stdout:(output false)~stderr:(output true)in
+ let e={e with
+  A.strings={P.starts=(fun prefix text->observe("starts:"^prefix^":"^text)(fun()->Cmd.starts_with prefix text));drop=(fun n text->observe"drop"(fun()->Cmd.drop n text));get=(fun text index->observe"get"(fun()->String.get text index))};
+  size=(fun n->observe"size"(fun()->V.size n));time=(fun format time->observe"time"(fun()->Textutil.strftime format time));
+  permissions=(fun n->observe"permissions"(fun()->permissions n));
+  buffer=(fun n->observe"buffer"(fun()->Buffer.create n));add=(fun b text->observe("add:"^text)(fun()->Buffer.add_string b text));
+  char=(fun b c->observe("char:"^String.make 1 c)(fun()->Buffer.add_char b c));contents=(fun b->observe"contents"(fun()->Buffer.contents b));length=(fun text->observe"length"(fun()->String.length text))}in
+ let async_errors=ref[]and previous= !Lwt.async_exception_hook in Lwt.async_exception_hook:=(fun exn->async_errors:=error exn::!async_errors);
+ let result=try `Promise(Lwt.with_value scope(Some 1)(fun()->if original then O.run e args else A.run e args))with exn->`Throw(error exn)in
+ let state()=match result with `Throw e->"throw:"^e|`Promise p->match Lwt.state p with Lwt.Return n->"return:"^string_of_int n|Lwt.Fail e->"fail:"^error e|Lwt.Sleep->"sleep"in
+ let states=ref[state()]in
+ while not(Queue.is_empty queue)do let wake=Queue.take queue in (try Lwt.with_value scope(Some 2)wake with exn->events:=("wake:"^error exn)::!events);states:=state()::!states done;
+ (match result with `Promise p when Lwt.is_sleeping p->Lwt.cancel p|_->());states:=state()::!states;
+ let raw_states=List.map(fun p->match Lwt.state p with Lwt.Sleep->"sleep"|Lwt.Return()->"return"|Lwt.Fail e->"fail:"^error e)!raws in
+ let result=List.rev !states,List.rev !events,List.rev !outputs,raw_states,List.rev !async_errors,
+  (first.V.mode,first.nlink,first.mtime,second.mode,second.mtime),args in
+ Lwt.async_exception_hook:=previous;result,!ordinal
+let check ?fault ?fault_vfs ?mode ?mutation args=
+ let old,n=execute ?fault ?fault_vfs ?mode ?mutation true args and fresh,_=execute ?fault ?fault_vfs ?mode ?mutation false args in
+ incr count;if old<>fresh then begin
+  Printf.eprintf"stat mismatch #%d args=%s mode=%d mutation=%d fault=%d vfs=%b\n" !count(String.concat"|"args)(Option.value mode~default:0)(Option.value mutation~default:0)(Option.value fault~default:(-1))(Option.value fault_vfs~default:false);
+  let show(s,e,o,_,_,_,_)=List.iter prerr_endline s;List.iter prerr_endline e;List.iter(fun(b,s)->Printf.eprintf"OUT%b:%S\n"b s)o in
+  show old;prerr_endline"NEW";show fresh;failwith"stat differential mismatch"end;n
+let formats=["";"%";"\\";"%s %n %N %F %a %A %Y %X %Z %W %y %x %z %w %U %G %u %g %h %i %b %B %o %d %D %t %T %% %q";"a\\nb\\tc\\qd";"%s%s%A%A%y%Y";"\000\255%\000\\\255"]
+let fixtures=[[];["a"];["bad";"a";"b"];["throw";"b"];["dir";"link";"chr";"b"];["-c"];["--format"];["--printf"];["--printfjunk";"a"];["-L";"link"];["";"-z";"a"];["--";"-foo";"a"]]
+let ()=if not benchmark then
+ let fixtures=fixtures@List.concat_map(fun format->[["-c";format;"a";"bad";"b"];["--format="^format;"link";"dir"];["--printf="^format;"a"];["--printfjunk";"-c";format;"chr"]])formats in
+ List.iter(fun args->for mutation=0 to 6 do for mode=0 to 5 do ignore(check ~mutation ~mode args)done done)fixtures;
+ List.iter(fun args->List.iter(fun mode->let n=check ~mode args in for fault=0 to n do ignore(check ~mode ~fault args);ignore(check ~mode ~fault ~fault_vfs:true args)done)[0;3;5])[["a";"b"];["bad";"a"];["-c";"%s%n%N%F%a%A%Y%y%h%i%b%B%q\\n";"a";"b"];["--format=%A";"a"]];
+ let rng=Random.State.make[|0x57a7;0x2026|]and atoms=["a";"b";"bad";"dir";"link";"chr";"-c";"--printf";"--format";"--format=";"--printf=";"--printfjunk";"-L";"";"%s";"\\n";"%A%s%%"]in
+ for _=1 to 10000 do let args=List.init(Random.State.int rng 12)(fun _->List.nth atoms(Random.State.int rng(List.length atoms)))in ignore(check ~mutation:(Random.State.int rng 7)~mode:(Random.State.int rng 6)args)done;
+ Printf.printf"shell stat: %d primitive/fault/result/mutation/cancellation comparisons passed\n%!" !count
+let run_plain original effects args=if original then O.run effects args else A.run effects args
+let ()=if not benchmark then
+ let fields=[min_int;-513;-512;-511;-1;0;1;511;512;max_int]and times=[neg_infinity;-1e100;-0.5;0.;1700000000.25;1e100;infinity;nan]in
+ List.iter(fun size->List.iter(fun mtime->
+  let execute original=
+   V.next_ino:=10;
+   let node=V.mk(V.File{data=V.Mem{b=Bytes.empty;size}})size in node.V.mtime<-mtime;node.nlink<-size;
+   let output=ref[]in let write text=output:=text::!output;Lwt.return_unit in
+   let e=base ~resolve:(fun ~follow:_ _->node)~stdout:write~stderr:write in
+   let state=try let p=run_plain original e ["-c";"%s %b %a %A %h %i %Y %y";"edge"]in match Lwt.state p with Lwt.Return n->"return:"^string_of_int n|Lwt.Fail e->"fail:"^error e|Lwt.Sleep->"sleep"with e->"throw:"^error e in
+   state,!output in
+  incr count;if execute true<>execute false then failwith"stat signed/float metadata edge mismatch"
+ )times)fields;
+ Printf.printf"shell stat: %d comparisons including signed sizes/modes and float timestamps passed\n%!" !count
+let ()=if not benchmark then
+ let node=V.new_file"x"in node.V.mtime<-0.;
+ List.iter(fun original->
+  let size=1024*1024 in let text=String.make size 'x'in let length=ref 0 in
+  let e=base ~resolve:(fun ~follow:_ _->node)~stdout:(fun text->length:=String.length text;Lwt.return_unit)~stderr:(fun _->assert false)in
+  Gc.full_major();let before=Gc.allocated_bytes()and start=Sys.time()in
+  if Lwt_main.run(run_plain original e ["--printf";text;"long"])<>0 || !length<>size then failwith"long stat format changed";
+  let allocated=Gc.allocated_bytes()-.before in
+  Printf.printf"shell stat 1MiB format original=%b allocation=%.0f seconds=%.4f\n%!"original allocated(Sys.time()-.start);
+  if allocated>float_of_int(640*size)then failwith"stat scanner rebuilt accumulated text or byte lists"
+ )[true;false];
+ List.iter(fun original->
+  let output=ref""in let e=base ~resolve:(fun ~follow:_ _->node)~stdout:(fun s->output:=s;Lwt.return_unit)~stderr:(fun _->assert false)in
+  let args=List.init 150001(fun _->"--ignore")in
+  if Lwt_main.run(run_plain original e args)<>0 || !output<>""then failwith"large stat option list changed"
+ )[true;false];
+ Printf.printf"shell stat: 1MiB cursor allocation guard and 150001 options passed\n%!"
+let lifetime_resolver=ref None
+let[@inline never] pending_resources original=
+ let node=V.new_file"resource"in node.V.mtime<-0.;lifetime_resolver:=Some node;
+ let node_weak=Weak.create 1 and buffer_weak=Weak.create 1 and line_weak=Weak.create 1 in Weak.set node_weak 0(Some node);
+ let raw,_=Lwt.task()in
+ let e=base ~resolve:(fun ~follow:_ _->Option.get !lifetime_resolver)
+  ~stdout:(fun line->Weak.set line_weak 0(Some line);raw)~stderr:(fun _->raw)in
+ let e={e with A.buffer=(fun n->let buffer=Buffer.create n in Weak.set buffer_weak 0(Some buffer);buffer)}in
+ let promise=run_plain original e ["-c";String.make 10000 'x';"long"]in
+ lifetime_resolver:=None;
+ O.current:=None;
+ node_weak,buffer_weak,line_weak,promise,raw
+let ()=if not benchmark then
+ let measure original=
+  let node,buffer,line,promise,raw=pending_resources original in Gc.full_major();Gc.full_major();
+  let retained=Weak.check node 0,Weak.check buffer 0,Weak.check line 0 in
+  Lwt.cancel promise;
+  retained,Lwt.state raw in
+ let a,sa=measure true and b,sb=measure false in
+ if a<>b || sa<>sb then failwith"pending stat output resource/cancellation lifetime changed";
+ if a<>(false,false,false)then failwith"stat retained per-file node/Buffer/output after native invocation";
+ Printf.printf"shell stat: pending output node/Buffer/line Weak lifetimes and cancellation passed\n%!"
+
+let ()=if benchmark then begin
+ let original=Sys.argv.(2)="native"and size=int_of_string Sys.argv.(3)in
+ let node=V.new_file"x"in node.V.mtime<-0.;
+ let length=ref 0 and text=String.make size 'x'in
+ let e=base ~resolve:(fun ~follow:_ _->node)~stdout:(fun text->length:=String.length text;Lwt.return_unit)~stderr:(fun _->assert false)in
+ Gc.full_major();let before=Gc.allocated_bytes()and start=Sys.time()in
+ let status=Lwt_main.run(run_plain original e ["--printf";text;"long"])in
+ Printf.printf"stat benchmark mode=%s input=%d output=%d status=%d allocated=%.0f seconds=%.4f\n%!"Sys.argv.(2)size !length status(Gc.allocated_bytes()-.before)(Sys.time()-.start)
+end
+
+let ()=if not benchmark then begin
+ let node=V.new_file""in
+ List.iter(fun original->
+  let written=ref 0 in let e=base ~resolve:(fun ~follow:_ _->node)~stdout:(fun _->incr written;Lwt.return_unit)~stderr:(fun _->assert false)in
+  let e={e with A.time=(fun _ _->"time")}in
+  let files=List.init 100001(fun _->"file")in
+  if Lwt_main.run(run_plain original e ("--printf"::""::files))<>0 || !written<>100001 then failwith"stat file fold truncated or lost synchronous tail safety"
+ )[true;false];
+ Printf.printf"shell stat: 100001-file native/Source fold passed\n%!"
+end

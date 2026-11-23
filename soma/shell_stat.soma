@@ -1,0 +1,109 @@
+(** stat argument, live-field and formatting policy. Byte scanning is an
+    unbounded native-word cursor; no input is converted to a byte list. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition word:=PrimInt63.int.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition eq:=PrimInt63.eqb. Definition lt:=PrimInt63.ltsb.
+Definition newline:=bytes[10]. Definition tab:=bytes[9].
+Definition percent:=ascii_of_nat 37. Definition slash:=ascii_of_nat 92.
+Definition LF:=ascii_of_nat 10. Definition TAB:=ascii_of_nat 9.
+Record strings:=Strings{starts:string->string->bool;drop:word->string->string;get:string->word->ascii}.
+Definition paired text:=String.eqb text "-c"||String.eqb text "--format"||String.eqb text "--printf".
+Fixpoint format_option native args:=match args with
+|first::remaining=>match remaining with value::_=>if paired first then Some value else
+ if starts native "--format=" first then Some(drop native 9%uint63 first)else if starts native "--printf=" first then Some(drop native 9%uint63 first)else format_option native remaining
+|[]=>if starts native "--format=" first then Some(drop native 9%uint63 first)else if starts native "--printf=" first then Some(drop native 9%uint63 first)else None end
+|[]=>None end.
+Fixpoint file_options native args reversed:=match args with
+|first::remaining=>match remaining with _::rest=>if paired first then file_options native rest reversed else
+ if negb(String.eqb first "")&&Ascii.eqb(get native first zero)(ascii_of_nat 45)then file_options native remaining reversed else file_options native remaining(first::reversed)
+|[]=>if negb(String.eqb first "")&&Ascii.eqb(get native first zero)(ascii_of_nat 45)then reverse reversed else reverse(first::reversed)end
+|[]=>reverse reversed end.
+Definition suppress_newline native args:=existsb(starts native "--printf")args.
+Inductive kind:=Directory|Symlink|Character|Other.
+Definition prefix value:=match value with Directory=>"d"|Symlink=>"l"|_=>"-"end.
+Definition time_format:="%Y-%m-%d %H:%M:%S.000000000 +0000".
+Definition missing path:="stat: cannot statx '"++path++"': No such file or directory"++newline.
+Section Stat.
+Context{N B T:Type}.
+Definition cursor_context:Type:=(N*string*string*string*string*B*word)%type.
+Inductive action:=
+|Done(status:word)
+|Fold(format:option string)(follow:bool)(args files:list string)
+|Resolve(follow:bool)(path:string)(next:option N->action)
+|Kind(node:N)(next:kind->action)
+|Size(node:N)(next:word->action)
+|Mode(node:N)(next:word->action)
+|Links(node:N)(next:word->action)
+|Inode(node:N)(next:word->action)
+|Mtime(node:N)(next:T->action)
+|Time(format:string)(value:T)(next:string->action)
+|Float(value:T)(next:string->action)
+|Decimal(value:word)(next:string->action)
+|Octal(padded:bool)(value:word)(next:string->action)
+|Permissions(node:N)(next:string->action)
+|Buffer_new(capacity:word)(next:B->action)
+|Add(buffer:B)(text:string)(next:unit->action)
+|Char(buffer:B)(character:ascii)(next:unit->action)
+|Contents(buffer:B)(next:string->action)
+|Length(text:string)(next:word->action)
+|Get(text:string)(index:word)(next:ascii->action)
+|Scan(context:cursor_context)(index:word)(next:B->action)
+|Output(error:bool)(text:string)(status:word).
+Definition masked mode:=PrimInt63.land mode 4095%uint63.
+Definition blocks size:=PrimInt63.divs(PrimInt63.add size 511%uint63)512%uint63.
+Definition emit(buffer:B)text next:=Add buffer text(fun _=>next).
+Definition field node path ty time character(buffer:B)next:=
+ if Ascii.eqb character "s"%char then Size node(fun size=>Decimal size(fun text=>emit buffer text next))else
+ if Ascii.eqb character "n"%char then emit buffer path next else
+ if Ascii.eqb character "N"%char then emit buffer("'"++path++"'")next else
+ if Ascii.eqb character "F"%char then emit buffer ty next else
+ if Ascii.eqb character "a"%char then Mode node(fun mode=>Octal false(masked mode)(fun text=>emit buffer text next))else
+ if Ascii.eqb character "A"%char then Permissions node(fun permissions=>Kind node(fun kind=>emit buffer(prefix kind++permissions)next))else
+ if existsb(Ascii.eqb character)["Y"%char;"X"%char;"Z"%char;"W"%char]then Mtime node(fun mtime=>Float mtime(fun text=>emit buffer text next))else
+ if existsb(Ascii.eqb character)["y"%char;"x"%char;"z"%char;"w"%char]then emit buffer time next else
+ if Ascii.eqb character "U"%char||Ascii.eqb character "G"%char then emit buffer "agent" next else
+ if Ascii.eqb character "u"%char||Ascii.eqb character "g"%char then emit buffer "1000" next else
+ if Ascii.eqb character "h"%char then Links node(fun value=>Decimal value(fun text=>emit buffer text next))else
+ if Ascii.eqb character "i"%char then Inode node(fun value=>Decimal value(fun text=>emit buffer text next))else
+ if Ascii.eqb character "b"%char then Size node(fun size=>Decimal(blocks size)(fun text=>emit buffer text next))else
+ if Ascii.eqb character "B"%char then emit buffer "512" next else
+ if Ascii.eqb character "o"%char then emit buffer "4096" next else
+ if existsb(Ascii.eqb character)["d"%char;"D"%char;"t"%char;"T"%char]then emit buffer "0" next else
+ if Ascii.eqb character percent then Char buffer percent(fun _=>next)else Char buffer percent(fun _=>Char buffer character(fun _=>next)).
+Definition scan_step(context:cursor_context)index next:=
+ let '(node,path,ty,time,text,buffer,length):=context in
+ if lt index length then Get text index(fun first=>
+  if Ascii.eqb first percent&&lt(add index one)length then Get text(add index one)(fun character=>
+   field node path ty time character buffer(Scan context(add index 2%uint63)next))
+  else Get text index(fun second=>if Ascii.eqb second slash&&lt(add index one)length then
+   Get text(add index one)(fun character=>Char buffer(if Ascii.eqb character "n"%char then LF else if Ascii.eqb character "t"%char then TAB else character)
+    (fun _=>Scan context(add index 2%uint63)next))
+   else Get text index(fun character=>Char buffer character(fun _=>Scan context(add index one)next))))
+ else next buffer.
+Definition default_line node path ty time next:=
+ Permissions node(fun permissions=>Kind node(fun kind=>Mode node(fun mode=>Links node(fun links=>Inode node(fun inode=>
+ Size node(fun block_size=>Size node(fun size=>
+ Decimal size(fun size=>Decimal(blocks block_size)(fun blocks=>Decimal inode(fun inode=>Decimal links(fun links=>Octal true(masked mode)(fun mode=>
+ next(String.concat ""["  File: ";path;newline;"  Size: ";size;tab;"Blocks: ";blocks;tab;"IO Block: 4096   ";ty;newline;
+ "Device: 0,0";tab;"Inode: ";inode;tab;"Links: ";links;newline;"Access: (";mode;"/";prefix kind;permissions;
+ ")  Uid: ( 1000/   agent)   Gid: ( 1000/   agent)";newline;"Access: ";time;newline;"Modify: ";time;newline;"Change: ";time;newline;" Birth: -";newline]))))))))))))).
+Definition formatted native node path ty time format args status:=match format with
+|None=>default_line node path ty time(fun line=>Output false line status)
+|Some text=>Buffer_new 32%uint63(fun buffer=>Length text(fun length=>
+ Scan(node,path,ty,time,text,buffer,length)zero(fun finished=>let suffix:=if suppress_newline native args then ""else newline in
+ Contents finished(fun line=>Output false(line++suffix)status))))end.
+Definition describe native node path format args status:=Kind node(fun kind=>
+ let finish ty:=Mtime node(fun mtime=>Time time_format mtime(fun time=>formatted native node path ty time format args status))in
+ match kind with Directory=>finish "directory"|Symlink=>finish "symbolic link"|Character=>finish "character special file"
+ |Other=>Size node(fun size=>finish(if eq size zero then "regular empty file"else"regular file"))end).
+Definition one_file native format follow args status path:=Resolve follow path(fun found=>match found with
+|None=>Output true(missing path)one|Some node=>describe native node path format args status end).
+Definition start native args:=let format:=format_option native args in let follow:=existsb(String.eqb "-L")args in
+ Fold format follow args(file_options native args []).
+End Stat.
+Definition main:=(@start,@one_file,@scan_step,@field,@default_line).

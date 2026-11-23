@@ -1,0 +1,49 @@
+Theorem paired_format_wins : forall native value rest,format_option native("-c"::value::rest)=Some value.
+Proof. reflexivity. Qed.
+Theorem paired_format_removed : forall native value rest reversed,file_options native("--printf"::value::rest)reversed=file_options native rest reversed.
+Proof. reflexivity. Qed.
+Theorem empty_files : forall native,file_options native[][]=[].
+Proof. reflexivity. Qed.
+Theorem signed_block_wrapping : blocks 9223372036854775807%uint63=0%uint63.
+Proof. reflexivity. Qed.
+Section Facts.
+Context{N B T:Type}.
+Theorem resolve_only_before_describe : forall native format follow args status path,
+ @one_file N B T native format follow args status path=Resolve follow path(fun found=>match found with None=>Output true(missing path)one|Some node=>describe native node path format args status end).
+Proof. reflexivity. Qed.
+Theorem default_permissions_before_kind : forall(node:N)path ty time next,
+ exists continue,@default_line N B T node path ty time next=Permissions node continue.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem completed_scan_calls_finalizer : forall(node:N)path ty time text(buffer:B)length index next,
+ lt index length=false -> @scan_step N B T (node,path,ty,time,text,buffer,length)index next=next buffer.
+Proof. intros;unfold scan_step;rewrite H;reflexivity. Qed.
+Theorem escaped_percent_only_character : forall(node:N)path ty time(buffer:B)next,
+ @field N B T node path ty time percent buffer next=Char buffer percent(fun _=>next).
+Proof. reflexivity. Qed.
+Theorem inode_field_is_live : forall(node:N)path ty time(buffer:B)next,
+ @field N B T node path ty time "i"%char buffer next=Inode node(fun value=>Decimal value(fun text=>emit buffer text next)).
+Proof. reflexivity. Qed.
+Theorem empty_format_still_allocates : forall native(node:N)path ty time args status,
+ @formatted N B T native node path ty time(Some "")args status=Buffer_new 32%uint63(fun buffer=>Length ""(fun length=>Scan(node,path,ty,time,"",buffer,length)zero(fun finished=>let suffix:=if suppress_newline native args then ""else newline in Contents finished(fun line=>Output false(line++suffix)status)))).
+Proof. reflexivity. Qed.
+Theorem plain_cursor_advances_after_three_reads : forall(node:N)path ty time text(buffer:B)length index next,
+ lt index length=true ->
+ match @scan_step N B T (node,path,ty,time,text,buffer,length)index next with
+ |Get _ _ first=>match first "x"%char with
+  |Get _ _ second=>match second "x"%char with
+   |Get _ _ third=>match third "x"%char with Char _ _ resume=>resume tt|other=>other end
+   |other=>other end|other=>other end|other=>other end=
+ Scan(node,path,ty,time,text,buffer,length)(add index one)next.
+Proof. intros;unfold scan_step;rewrite H;reflexivity. Qed.
+Theorem percent_cursor_advances_two : forall(node:N)path ty time text(buffer:B)length index next,
+ lt index length=true -> lt(add index one)length=true ->
+ match @scan_step N B T (node,path,ty,time,text,buffer,length)index next with
+ |Get _ _ first=>match first percent with
+  |Get _ _ second=>match second percent with Char _ _ resume=>resume tt|other=>other end
+  |other=>other end|other=>other end=
+ Scan(node,path,ty,time,text,buffer,length)(add index 2%uint63)next.
+Proof. intros;unfold scan_step;rewrite H,H0;reflexivity. Qed.
+Theorem access_permissions_before_live_kind : forall(node:N)path ty time(buffer:B)next,
+ @field N B T node path ty time "A"%char buffer next=Permissions node(fun permissions=>Kind node(fun kind=>emit buffer(prefix kind++permissions)next)).
+Proof. reflexivity. Qed.
+End Facts.

@@ -840,48 +840,17 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                 | exception Vfs.Err _ -> out.e ("chmod: cannot access '" ^ f ^ "': No such file or directory\n") >|= fun () -> 1)
               0 files)
       | Command.Builtin_apply_patch -> Shell_patch_adapter.command (patch_effects io out stdin) args
-      | Command.Builtin_stat ->
-          let fmt = let rec g = function ("-c" | "--format" | "--printf") :: f :: _ -> Some f | a :: r when starts_with "--format=" a -> Some (drop 9 a) | a :: r when starts_with "--printf=" a -> Some (drop 9 a) | _ :: r -> g r | [] -> None in g args in
-          let rec files = function ("-c" | "--format" | "--printf") :: _ :: r -> files r | a :: r when a <> "" && a.[0] = '-' -> files r | a :: r -> a :: files r | [] -> [] in
-          let follow = List.mem "-L" args in
-          Lwt_list.fold_left_s
-            (fun rc f ->
-              match Vfs.resolve ~follow ~cwd:io.state.State.state_cwd f with
-              | n, _ ->
-                  let ty = match n.kind with Dir _ -> "directory" | Symlink _ -> "symbolic link" | Chr _ -> "character special file" | _ -> if Vfs.size n = 0 then "regular empty file" else "regular file" in
-                  let t = Textutil.strftime "%Y-%m-%d %H:%M:%S.000000000 +0000" n.mtime in
-                  let line =
-                    match fmt with
-                    | Some fmt_s ->
-                        let b = Buffer.create 32 and k = String.length fmt_s in
-                        let rec go i =
-                          if i < k then
-                            if fmt_s.[i] = '%' && i + 1 < k then begin
-                              (match fmt_s.[i + 1] with
-                              | 's' -> Buffer.add_string b (string_of_int (Vfs.size n)) | 'n' -> Buffer.add_string b f | 'N' -> Buffer.add_string b ("'" ^ f ^ "'")
-                              | 'F' -> Buffer.add_string b ty | 'a' -> Buffer.add_string b (Printf.sprintf "%o" (n.mode land 0o7777))
-                              | 'A' -> Buffer.add_string b ((match n.kind with Dir _ -> "d" | Symlink _ -> "l" | _ -> "-") ^ perm_bits n)
-                              | 'Y' | 'X' | 'Z' | 'W' -> Buffer.add_string b (Printf.sprintf "%.0f" n.mtime)
-                              | 'y' | 'x' | 'z' | 'w' -> Buffer.add_string b t
-                              | 'U' | 'G' -> Buffer.add_string b "agent" | 'u' | 'g' -> Buffer.add_string b "1000"
-                              | 'h' -> Buffer.add_string b (string_of_int n.nlink) | 'i' -> Buffer.add_string b (string_of_int n.ino)
-                              | 'b' -> Buffer.add_string b (string_of_int ((Vfs.size n + 511) / 512)) | 'B' -> Buffer.add_string b "512"
-                              | 'o' -> Buffer.add_string b "4096" | 'd' | 'D' -> Buffer.add_string b "0" | 't' | 'T' -> Buffer.add_string b "0"
-                              | '%' -> Buffer.add_char b '%' | c -> Buffer.add_char b '%'; Buffer.add_char b c);
-                              go (i + 2)
-                            end
-                            else if fmt_s.[i] = '\\' && i + 1 < k then (Buffer.add_char b (match fmt_s.[i + 1] with 'n' -> '\n' | 't' -> '\t' | c -> c); go (i + 2))
-                            else (Buffer.add_char b fmt_s.[i]; go (i + 1))
-                        in
-                        go 0;
-                        Buffer.contents b ^ if List.exists (fun a -> starts_with "--printf" a) args then "" else "\n"
-                    | None ->
-                        Printf.sprintf "  File: %s\n  Size: %d\tBlocks: %d\tIO Block: 4096   %s\nDevice: 0,0\tInode: %d\tLinks: %d\nAccess: (%04o/%s%s)  Uid: ( 1000/   agent)   Gid: ( 1000/   agent)\nAccess: %s\nModify: %s\nChange: %s\n Birth: -\n"
-                          f (Vfs.size n) ((Vfs.size n + 511) / 512) ty n.ino n.nlink (n.mode land 0o7777) (match n.kind with Dir _ -> "d" | Symlink _ -> "l" | _ -> "-") (perm_bits n) t t t
-                  in
-                  out.o line >|= fun () -> rc
-              | exception Vfs.Err _ -> out.e ("stat: cannot statx '" ^ f ^ "': No such file or directory\n") >|= fun () -> 1)
-            0 (files args)
+      | Command.Builtin_stat -> Shell_stat_adapter.run {
+          Shell_stat_adapter.strings={Shell_stat.starts=starts_with;drop;get=String.get};
+          resolve=(fun ~follow path->fst(Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path));
+          is_vfs_error=(function Vfs.Err _->true|_->false);
+          kind=(fun n->match n.Vfs.kind with Dir _->Shell_stat.Directory|Symlink _->Shell_stat.Symlink|Chr _->Shell_stat.Character|_->Shell_stat.Other);
+          size=Vfs.size;mode=(fun n->n.Vfs.mode);links=(fun n->n.Vfs.nlink);inode=(fun n->n.Vfs.ino);mtime=(fun n->n.Vfs.mtime);
+          time=Textutil.strftime;float=(Printf.sprintf "%.0f");decimal=string_of_int;
+          octal=(fun padded value->if padded then Printf.sprintf "%04o" value else Printf.sprintf "%o" value);
+          permissions=perm_bits;buffer=Buffer.create;add=Buffer.add_string;char=Buffer.add_char;contents=Buffer.contents;length=String.length;
+          stdout=out.o;stderr=out.e;
+        } args
       | Command.Builtin_ln -> (
           let fl, rest = opt_flags args in
           match rest with
