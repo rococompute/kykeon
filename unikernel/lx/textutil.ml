@@ -7,6 +7,8 @@ open Cmd
 
 module P = Textutil_core
 module A = Textutil_core_adapter
+module S = Textutil_sort
+module SA = Textutil_sort_adapter
 
 (* inputs: operands or stdin; "-" is stdin *)
 let read_inputs ctx name files f =
@@ -106,115 +108,15 @@ let wc ctx args =
 
 (* ---------- sort ---------- *)
 
-type key = { f1 : int; c1 : int; f2 : int option; c2 : int; kopts : string }
-
-let parse_key s =
-  let field_part p = (* F[.C][opts] *)
-    let i = ref 0 in
-    while !i < String.length p && p.[!i] >= '0' && p.[!i] <= '9' do incr i done;
-    let f = int_of_string_opt (String.sub p 0 !i) in
-    let c, rest =
-      if !i < String.length p && p.[!i] = '.' then (
-        let j = ref (!i + 1) in
-        while !j < String.length p && p.[!j] >= '0' && p.[!j] <= '9' do incr j done;
-        (int_of_string_opt (String.sub p (!i + 1) (!j - !i - 1)), drop !j p))
-      else (None, drop !i p)
-    in
-    (f, c, rest)
-  in
-  match String.split_on_char ',' s with
-  | [ a ] -> let f, c, o = field_part a in (match f with Some f -> Some { f1 = f; c1 = Option.value c ~default:1; f2 = None; c2 = 0; kopts = o } | None -> None)
-  | [ a; b ] -> (
-      let f, c, o = field_part a and f2, c2, o2 = field_part b in
-      match f with Some f -> Some { f1 = f; c1 = Option.value c ~default:1; f2; c2 = Option.value c2 ~default:0; kopts = o ^ o2 } | None -> None)
-  | _ -> None
-
-let is_blank c = c = ' ' || c = '\t'
-
-(* fields: with -t, split on it; else each field starts with its leading blanks *)
-let fields ?tab line =
-  match tab with
-  | Some t -> Array.of_list (String.split_on_char t line)
-  | None ->
-      let n = String.length line in
-      let out = ref [] and i = ref 0 in
-      while !i < n do
-        let s = !i in
-        while !i < n && is_blank line.[!i] do incr i done;
-        while !i < n && not (is_blank line.[!i]) do incr i done;
-        out := String.sub line s (!i - s) :: !out
-      done;
-      Array.of_list (List.rev !out)
-
-let key_text ?tab k line =
-  let fs = fields ?tab line in
-  let nf = Array.length fs in
-  let skip_blanks s = let i = ref 0 in while !i < String.length s && is_blank s.[!i] do incr i done; drop !i s in
-  let b_start = String.contains k.kopts 'b' in
-  if k.f1 > nf then ""
-  else
-    let start_field = fs.(k.f1 - 1) in
-    let start_field = if b_start then skip_blanks start_field else start_field in
-    let last = match k.f2 with Some f -> min f nf | None -> nf in
-    let parts = Array.to_list (Array.sub fs (k.f1 - 1) (max 1 (last - k.f1 + 1))) in
-    let parts = match parts with _ :: r -> start_field :: r | [] -> [] in
-    let sep = match tab with Some t -> String.make 1 t | None -> "" in
-    let s = String.concat sep parts in
-    let s = if k.c1 > 1 then (if k.c1 - 1 < String.length s then drop (k.c1 - 1) s else "") else s in
-    if k.c2 > 0 && k.f2 <> None && last = (match k.f2 with Some f -> f | None -> 0) then
-      (* the end character within the last field *)
-      let lastf = fs.(last - 1) in
-      let cut = String.length lastf - min (String.length lastf) k.c2 in
-      if cut > 0 && String.length s >= cut then String.sub s 0 (String.length s - cut) else s
-    else s
-
-let leading_number s =
-  let n = String.length s in
-  let i = ref 0 in
-  while !i < n && is_blank s.[!i] do incr i done;
-  let st = !i in
-  if !i < n && (s.[!i] = '-' || s.[!i] = '+') then incr i;
-  while !i < n && ((s.[!i] >= '0' && s.[!i] <= '9') || s.[!i] = ',') do incr i done;
-  if !i < n && s.[!i] = '.' then (incr i; while !i < n && s.[!i] >= '0' && s.[!i] <= '9' do incr i done);
-  let t = String.concat "" (String.split_on_char ',' (String.sub s st (!i - st))) in
-  (Option.value (float_of_string_opt t) ~default:0., !i)
-
-let human s =
-  let v, i = leading_number s in
-  let mult = if i < String.length s then (match s.[i] with 'K' | 'k' -> 1e3 | 'M' -> 1e6 | 'G' -> 1e9 | 'T' -> 1e12 | 'P' -> 1e15 | _ -> 1.) else 1. in
-  v *. mult
-
-(* version / natural order: digit runs compare as numbers *)
-let version_compare a b =
-  let la = String.length a and lb = String.length b in
-  let rec go i j =
-    if i >= la || j >= lb then compare (la - i) (lb - j)
-    else if Glob.(class_pred "digit" |> Option.get) a.[i] && Glob.(class_pred "digit" |> Option.get) b.[j] then begin
-      let ei = ref i and ej = ref j in
-      while !ei < la && a.[!ei] >= '0' && a.[!ei] <= '9' do incr ei done;
-      while !ej < lb && b.[!ej] >= '0' && b.[!ej] <= '9' do incr ej done;
-      let na = String.sub a i (!ei - i) and nb = String.sub b j (!ej - j) in
-      let strip s = let k = ref 0 in while !k < String.length s - 1 && s.[!k] = '0' do incr k done; drop !k s in
-      let na' = strip na and nb' = strip nb in
-      let c = if String.length na' <> String.length nb' then compare (String.length na') (String.length nb') else compare na' nb' in
-      if c <> 0 then c else go !ei !ej
-    end
-    else if a.[i] <> b.[j] then compare a.[i] b.[j]
-    else go (i + 1) (j + 1)
-  in
-  go 0 0
-
-let compare_by opts a b =
-  let a, b = if String.contains opts 'f' then (String.uppercase_ascii a, String.uppercase_ascii b) else (a, b) in
-  let a, b = if String.contains opts 'd' then (let keep s = String.concat "" (List.map (String.make 1) (List.filter (fun c -> Glob.matches "[[:alnum:][:blank:]]" (String.make 1 c)) (List.of_seq (String.to_seq s)))) in (keep a, keep b)) else (a, b) in
-  let c =
-    if String.contains opts 'n' then compare (fst (leading_number a)) (fst (leading_number b))
-    else if String.contains opts 'g' then compare (Option.value (float_of_string_opt (String.trim a)) ~default:neg_infinity) (Option.value (float_of_string_opt (String.trim b)) ~default:neg_infinity)
-    else if String.contains opts 'h' then compare (human a) (human b)
-    else if String.contains opts 'V' then version_compare a b
-    else compare a b
-  in
-  if String.contains opts 'r' then -c else c
+type key = SA.key = { f1 : int; c1 : int; f2 : int option; c2 : int; kopts : string }
+let parse_key = SA.parse_key
+let is_blank = P.blank
+let fields = SA.fields
+let key_text = SA.key_text
+let leading_number = SA.leading_number
+let human = SA.human
+let version_compare = SA.version_compare
+let compare_by = SA.compare_by
 
 let sort ctx args =
   let spec =
@@ -236,32 +138,16 @@ let sort ctx args =
         let sep = if has opts "z" then '\000' else '\n' in
         let all = ref [] in
         read_inputs ctx "sort" files (fun _ s -> all := !all @ fst (split_keep_last sep s); Lwt.return 0) >>= fun rc ->
-        let cmp a b =
-          let c =
-            if keys = [] then compare_by global a b
-            else
-              List.fold_left
-                (fun c k ->
-                  if c <> 0 then c
-                  else
-                    let o = if String.exists (fun ch -> String.contains "nrfbdghVM" ch) k.kopts then k.kopts else k.kopts ^ global in
-                    let o = if String.contains global 'r' && not (String.contains k.kopts 'r') && String.exists (fun ch -> String.contains "nfdghVM" ch) k.kopts then o else o in
-                    compare_by o (key_text ?tab k a) (key_text ?tab k b))
-                0 keys
-          in
-          if c <> 0 || has opts "s" || has opts "u" then c
-          else (* last resort: the whole lines *) let c = compare a b in if String.contains global 'r' then -c else c
-        in
+        let cmp = SA.compare_lines ~stable:(has opts "s") ~unique:(has opts "u") ~global ?tab keys in
         let lines = !all in
         if has opts "c" || has opts "C" then
-          let rec check i = function
-            | a :: (b :: _ as r) -> if cmp a b > 0 || (has opts "u" && cmp a b = 0) then (if has opts "C" then Lwt.return 1 else ctx.err (Printf.sprintf "sort: %s:%d: disorder: %s\n" (match files with f :: _ -> f | [] -> "-") (i + 1) b) >|= fun () -> 1) else check (i + 1) r
-            | _ -> Lwt.return 0
-          in
-          check 1 lines
+          (match SA.disorder ~unique:(has opts "u") cmp lines with
+           | None -> Lwt.return 0
+           | Some (i, line) -> if has opts "C" then Lwt.return 1
+             else ctx.err (Printf.sprintf "sort: %s:%d: disorder: %s\n" (match files with f :: _ -> f | [] -> "-") i line) >|= fun () -> 1)
         else
           let sorted = if has opts "R" then List.map snd (List.sort compare (List.map (fun l -> (Hashtbl.hash l, l)) lines)) else List.stable_sort cmp lines in
-          let sorted = if has opts "u" then (let rec dedup = function a :: (b :: _ as r) when cmp a b = 0 -> dedup (a :: List.tl r) | a :: r -> a :: dedup r | [] -> [] in dedup sorted) else sorted in
+          let sorted = if has opts "u" then S.dedup cmp sorted else sorted in
           let text = join_lines ~sep ~final:true sorted in
           match value opts "o" with
           | Some f -> write_path ctx f text >>= (function Ok () -> Lwt.return rc | Error e -> usage ctx "sort" ("open failed: " ^ f ^ ": " ^ e) 2)

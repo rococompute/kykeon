@@ -1,0 +1,12 @@
+Theorem empty_fields : fields None "" = [].
+Proof. reflexivity. Qed.
+Theorem empty_dictionary : dictionary "" = "".
+Proof. reflexivity. Qed.
+Theorem empty_dedup : forall cmp, dedup cmp [] = [].
+Proof. reflexivity. Qed.
+Theorem singleton_dedup : forall cmp line, dedup cmp [line] = [line].
+Proof. reflexivity. Qed.
+Theorem empty_disorder : forall native cmp unique pos, disorder native cmp unique pos [] = None.
+Proof. reflexivity. Qed.
+Theorem singleton_disorder : forall native cmp unique pos line, disorder native cmp unique pos [line] = None.
+Proof. reflexivity. Qed.

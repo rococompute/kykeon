@@ -56,6 +56,9 @@ let families = [
   "head",R.head_tail ~tail:false,T.head_tail ~tail:false,[[];["-n0"];["-n1"];["-n-1"];["-n+2"];["-c2"];["-c-2"];["-z"];["-n";"0x10"];["-n";"bad"];["-qv"]];
   "tail",R.head_tail ~tail:true,T.head_tail ~tail:true,[[];["-n0"];["-n1"];["-n-1"];["+2"];["-c2"];["-c+2"];["-z"];["-n";"0x10"];["-n";"bad"];["-qv"]];
   "wc",R.wc,T.wc,[[];["-l"];["-m"];["-w"];["-c"];["-L"];["-lwmcL"];["--total=never"];["--bad"]];
+  "sort",R.sort,T.sort,[[];["-n"];["-g"];["-h"];["-V"];["-f"];["-d"];["-r"];["-R"];["-u"];["-s"];
+    ["-nru"];["-k1"];["-k2.1,2.3nr"];["-k0"];["-k1,0.1"];["-k1,2"];["-t:";"-k2"];["-t:";"-k1.2,2.1"];
+    ["-t";""];["-kbad"];["-c"];["-C"];["-cu"];["-cV"];["-ooutput"];["--sort=version"];["--bad"]];
   "uniq",R.uniq,T.uniq,[[];["-c"];["-d"];["-D"];["-u"];["-i"];["-f1"];["-s2"];["-w1"];["-w-1"];["-s-1"];["-z"];["-cDdiu"];["-f2";"-s1";"-w3"];["--bad"]];
   "cut",R.cut,T.cut,[[];["-b1"];["-c1-3"];["-b-2,4-"];["-f1"];["-f2";"-d:"];["-f2";"-d:";"-s"];["-f2-";"-d:";"--output-delimiter=~"];["-c2-";"--complement"];["-z";"-b1"];["-b0"];["-b2-1"];["-f1," ];["--bad"]];
   "tac",R.tac,T.tac,[[]];
@@ -86,6 +89,36 @@ let () =
       (if name="uniq" then [[];["a"];["a";"output"];["missing"];["dir"];["a";"dir"];["a";"missing/path"]]
        else [[];["a"];["missing";"a"];["a";"-";"b"];["dir"];["a";"missing";"-"]])
   ) options) data) families;
+  let key_view key = key.R.f1,key.R.c1,key.R.f2,key.R.c2,key.R.kopts in
+  let migrated_key_view key = key.T.f1,key.T.c1,key.T.f2,key.T.c2,key.T.kopts in
+  let key_specs=["";"0";"1";"2";"1.2";"1.2,2.1";"0.0,0.0";"1,0";"1,2";"2,1";"2.9,1.2b";
+    "1,invalid.3r";"1.f,2.b";"2b,3n";"1.99999999999999999999999";"9999999999999999999999";"1,2,3";
+    "1.0,2.0r";"1.1b,1.0";"1.1n,1.5r";"1.";"1,2.";"1.0";"1.1nf";
+    "1."^string_of_int max_int;string_of_int max_int] in
+  let sort_data=["";" ";"a";"a b";" a  b ";"a:b::c:";"0";"000";"0012x";"12x";"1,234.56K";
+    "-.5M";" +,2.3e9";" +3. ";"x2";"x10";"x0002";"X\255";"NAN";"-nan";"inf";"-infinity";"1e300";"1e-300";"\128A\t\000"] in
+  List.iter (fun spec ->
+    same ("parse-key "^spec) (Option.map key_view (R.parse_key spec)) (Option.map migrated_key_view (T.parse_key spec));
+    match R.parse_key spec,T.parse_key spec with
+    |Some r,Some t -> List.iter (fun line -> List.iter (fun tab ->
+      same ("key-text "^spec^" "^String.escaped line)
+        (capture(fun()->R.key_text ?tab r line)) (capture(fun()->T.key_text ?tab t line))
+    ) [None;Some ':';Some ' ';Some '\000']) sort_data
+    | _ -> ()
+  ) key_specs;
+  List.iter (fun text ->
+    same "sort-leading" (R.leading_number text) (T.leading_number text);
+    same "sort-human" (R.human text) (T.human text);
+    List.iter(fun tab -> same "sort-fields" (R.fields ?tab text) (T.fields ?tab text)) [None;Some ':';Some '\000'];
+    List.iter (fun right ->
+      same "sort-version" (R.version_compare text right) (T.version_compare text right);
+      List.iter (fun opts -> same ("sort-compare "^opts) (R.compare_by opts text right) (T.compare_by opts text right))
+        ["";"r";"f";"d";"n";"g";"h";"V";"dnr";"fg";"rn";"ndghV";"M";"b"]
+    ) sort_data
+  ) sort_data;
+  let sort_input=String.concat "\n" sort_data^"\n" in
+  List.iter (fun opts -> command "sort complex" R.sort T.sort opts sort_input [])
+    [["-g"];["-n"];["-h"];["-V"];["-k1.1n"];["-k1.1n";"-r"];["-k1.1r";"-n"];["-n";"-k1b"];["-s";"-n"];["-u";"-n"]];
   let tr_options=[[];["-d"];["-s"];["-ds"];["-c"];["-cs"];["-ct"];["-dst"];["-C"];["--bad"]] in
   let tr_sets=[[];["a"];["a";"b"];["aab";"xyz"];["a-z";"A-Z"];["a-b";"x"];["abc";""];["";"xyz"];["[:space:]";"_"];
     ["[:bad:]";"Q"];["\\000-\\377";"\\377-\\000"];["abc";"xy"];["a";"b";"c"]] in

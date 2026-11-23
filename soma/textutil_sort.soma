@@ -1,0 +1,158 @@
+(** Sort key parsing, field slicing, numeric/version comparison and ordering
+    policy. Native float conversion/arithmetic and array bounds preserve the
+    original OCaml library behavior. *)
+Import shell_words shell_scan shell_glob textutil_core.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition add := textutil_core.add.
+Definition sub := textutil_core.sub.
+Definition eq := textutil_core.eq.
+Definition lt := textutil_core.lt.
+Definition le := textutil_core.le.
+Definition wmin := textutil_core.wmin.
+Definition wmax := textutil_core.wmax.
+Definition length := textutil_core.length.
+Definition drop := textutil_core.drop.
+Definition blank := textutil_core.blank.
+Definition contains := textutil_core.contains.
+Definition span_chars := textutil_core.span_chars.
+Definition trim := textutil_core.trim.
+Definition split_text := textutil_core.split_text.
+
+Record sort_intrinsics (F : Type) := {
+  base : text_intrinsics;
+  get_field : list string -> PrimInt63.int -> string;
+  slice_fields : list string -> PrimInt63.int -> PrimInt63.int -> list string;
+  parse_float : string -> option F;
+  float_word : PrimInt63.int -> F;
+  float_zero : F;
+  float_negative_infinity : F;
+  float_multiply : F -> F -> F;
+  compare_float : F -> F -> PrimInt63.int;
+  compare_string : string -> string -> PrimInt63.int
+}.
+Arguments base {F} _.
+Arguments get_field {F} _ _ _.
+Arguments slice_fields {F} _ _ _ _.
+Arguments parse_float {F} _ _.
+Arguments float_word {F} _ _.
+Arguments float_zero {F} _.
+Arguments float_negative_infinity {F} _.
+Arguments float_multiply {F} _ _ _.
+Arguments compare_float {F} _ _ _.
+Arguments compare_string {F} _ _ _.
+Record sort_key := { field1 : PrimInt63.int; character1 : PrimInt63.int;
+  field2 : option PrimInt63.int; character2 : PrimInt63.int; key_options : string }.
+Definition default_word fallback found := match found with Some value => value | None => fallback end.
+Definition field_part native text :=
+  let '(digits,rest) := span_chars (shell_words.between 48 57) (list_ascii_of_string text) [] in
+  let field := parse_int native (string_of_list_ascii digits) in
+  match rest with
+  | dot::remaining => if byte_is 46 dot then
+      let '(digits,rest) := span_chars (shell_words.between 48 57) remaining [] in
+      (field,parse_int native (string_of_list_ascii digits),string_of_list_ascii rest)
+    else (field,None,string_of_list_ascii rest)
+  | [] => (field,None,"") end.
+Definition parse_key native text := match split_text (ascii_of_nat 44) text with
+| [first] => let '(field,character,opts) := field_part native first in match field with
+  | Some field => Some {|field1 := field;character1 := default_word one character;
+      field2 := None;character2 := zero;key_options := opts|} | None => None end
+| [first;last] => let '(field,character,opts) := field_part native first in
+    let '(last,ending,opts2) := field_part native last in match field with
+  | Some field => Some {|field1 := field;character1 := default_word one character;
+      field2 := last;character2 := default_word zero ending;key_options := opts ++ opts2|} | None => None end
+| _ => None end.
+Fixpoint fields_go fuel chars acc := match fuel with 0 => reverse acc | S fuel => match chars with
+| [] => reverse acc | _ =>
+  let '(leading,remaining) := span_chars blank chars [] in
+  let '(body,remaining) := span_chars (fun c => negb (blank c)) remaining [] in
+  fields_go fuel remaining (string_of_list_ascii (List.app leading body)::acc) end end.
+Definition fields tab line := match tab with Some delimiter => split_text delimiter line
+| None => fields_go (String.length line) (list_ascii_of_string line) [] end.
+Definition skip_blanks text := let '(_,rest) := span_chars blank (list_ascii_of_string text) [] in string_of_list_ascii rest.
+Definition key_text {F} (native : sort_intrinsics F) tab key line :=
+  let fs := fields tab line in let nf := word (base native) (List.length fs) in
+  if lt nf (field1 key) then "" else
+    let first := get_field native fs (sub (field1 key) one) in
+    let first := if contains (ascii_of_nat 98) (key_options key) then skip_blanks first else first in
+    let last := match field2 key with Some field => wmin field nf | None => nf end in
+    let parts := slice_fields native fs (sub (field1 key) one) (wmax one (add (sub last (field1 key)) one)) in
+    let parts := match parts with _::rest => first::rest | [] => [] end in
+    let separator := match tab with Some delimiter => singleton delimiter | None => "" end in
+    let text := String.concat separator parts in
+    let text := if lt one (character1 key) then
+      if lt (sub (character1 key) one) (length (base native) text) then drop (base native) (sub (character1 key) one) text else "" else text in
+    if lt zero (character2 key) && (match field2 key with None => false | Some field => eq last field end) then
+      let last_text := get_field native fs (sub last one) in
+      let cut := sub (length (base native) last_text) (wmin (length (base native) last_text) (character2 key)) in
+      if lt zero cut && le cut (length (base native) text) then textutil_core.substring (base native) text zero (sub (length (base native) text) cut) else text
+    else text.
+Definition leading_number {F} (native : sort_intrinsics F) text :=
+  let '(blanks,remaining) := span_chars blank (list_ascii_of_string text) [] in
+  let '(sign,remaining) := match remaining with c::rest => if byte_is 45 c || byte_is 43 c then ([c],rest) else ([],remaining) | [] => ([],[]) end in
+  let '(digits,remaining) := span_chars (fun c => shell_words.between 48 57 c || byte_is 44 c) remaining [] in
+  let '(fraction,remaining) := match remaining with c::rest => if byte_is 46 c then
+    let '(digits,rest) := span_chars (shell_words.between 48 57) rest [] in (c::digits,rest) else ([],remaining) | [] => ([],[]) end in
+  let number := List.app sign (List.app digits fraction) in
+  let text := string_of_list_ascii (filter (fun c => negb (byte_is 44 c)) number) in
+  (match parse_float native text with Some number => number | None => float_zero native end,
+    List.length blanks + List.length number).
+Definition human {F} (native : sort_intrinsics F) text :=
+  let '(number,pos) := leading_number native text in
+  let multiplier := match String.get pos text with Some c =>
+    if byte_is 75 c || byte_is 107 c then 1000%uint63 else if byte_is 77 c then 1000000%uint63
+    else if byte_is 71 c then 1000000000%uint63 else if byte_is 84 c then 1000000000000%uint63
+    else if byte_is 80 c then 1000000000000000%uint63 else one | None => one end in
+  float_multiply native number (float_word native multiplier).
+Fixpoint strip_zeroes chars := match chars with c::rest => match rest with
+| [] => chars | _::_ => if byte_is 48 c then strip_zeroes rest else chars end
+| [] => [] end.
+Fixpoint version_go fuel compare_text left right := match fuel with 0 => zero | S fuel => match left,right with
+| [],[] => zero | [],_ => sub zero one | _,[] => one
+| a::ra,b::rb => if digit a && digit b then
+    let '(na,resta) := span_chars digit left [] in let '(nb,restb) := span_chars digit right [] in
+    let na := strip_zeroes na in let nb := strip_zeroes nb in
+    let c := if List.length na <? List.length nb then sub zero one else if List.length nb <? List.length na then one
+      else compare_text (string_of_list_ascii na) (string_of_list_ascii nb) in
+    if eq c zero then version_go fuel compare_text resta restb else c
+  else if Ascii.eqb a b then version_go fuel compare_text ra rb
+  else if nat_of_ascii a <? nat_of_ascii b then sub zero one else one end end.
+Definition version_compare compare_text left right := version_go (S (String.length left + String.length right)) compare_text
+  (list_ascii_of_string left) (list_ascii_of_string right).
+Definition dictionary text := string_of_list_ascii (filter (fun c => alnum c || blank c) (list_ascii_of_string text)).
+Definition uppercase text := string_of_list_ascii (map_tail upper (list_ascii_of_string text)).
+Definition compare_by {F} (native : sort_intrinsics F) opts a b :=
+  let '(a,b) := if contains (ascii_of_nat 102) opts then (uppercase a,uppercase b) else (a,b) in
+  let '(a,b) := if contains (ascii_of_nat 100) opts then (dictionary a,dictionary b) else (a,b) in
+  let c := if contains (ascii_of_nat 110) opts then compare_float native (fst (leading_number native a)) (fst (leading_number native b))
+    else if contains (ascii_of_nat 103) opts then
+      let parse text := match parse_float native (trim text) with Some number => number | None => float_negative_infinity native end in
+      compare_float native (parse a) (parse b)
+    else if contains (ascii_of_nat 104) opts then compare_float native (human native a) (human native b)
+    else if contains (ascii_of_nat 86) opts then version_compare (compare_string native) a b
+    else compare_string native a b in
+  if contains (ascii_of_nat 114) opts then sub zero c else c.
+Definition compare_lines {F} (native : sort_intrinsics F) (stable unique : bool) global tab keys a b :=
+  let c := match keys with [] => compare_by native global a b | _ =>
+    fold_left (fun c key => if negb (eq c zero) then c else
+      let opts := if existsb (fun c => contains c "nrfbdghVM") (list_ascii_of_string (key_options key)) then key_options key else key_options key ++ global in
+      compare_by native opts (key_text native tab key a) (key_text native tab key b)) keys zero end in
+  if negb (eq c zero) || stable || unique then c else
+    let c := compare_string native a b in if contains (ascii_of_nat 114) global then sub zero c else c.
+Fixpoint disorder (native : text_intrinsics) (compare_lines : string -> string -> PrimInt63.int) (unique : bool) pos lines := match lines with
+| a::tail => match tail with b::_ =>
+    if lt zero (compare_lines a b) || (unique && eq (compare_lines a b) zero) then Some (add pos one,b)
+    else disorder native compare_lines unique (add pos one) tail
+  | [] => None end
+| [] => None end.
+Fixpoint dedup_tail (compare_lines : string -> string -> PrimInt63.int) previous lines acc := match lines with
+| [] => reverse (previous::acc)
+| next::rest => if eq (compare_lines previous next) zero then dedup_tail compare_lines previous rest acc
+  else dedup_tail compare_lines next rest (previous::acc) end.
+Definition dedup compare_lines lines := match lines with [] => [] | first::rest => dedup_tail compare_lines first rest [] end.
+Definition main := (parse_key,fields,key_text,leading_number,human,version_compare,compare_by,compare_lines,disorder,dedup).
