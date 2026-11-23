@@ -64,7 +64,7 @@ and etimedout = 110 and econnrefused = 111
 
 let mono_ns () = Int64.to_int (Mirage_mtime.elapsed_ns ())
 let real_s () = Ptime.to_float_s (Mirage_ptime.now ())
-let sleep_ns n = Mirage_sleep.ns (Int64.of_int (max 0 n))
+let sleep_ns n = Kernel_small_adapter.sleep Int64.of_int Mirage_sleep.ns n
 
 (* ---------------- open file objects ---------------- *)
 
@@ -220,9 +220,10 @@ let pipe_cap = Policy.pipe_capacity
    see each other's stores.  write(2) on the file is mirrored into them. *)
 let shared_maps : (int, (int * int * int) list) Hashtbl.t = Hashtbl.create 8 (* ino -> (foff, len, addr) *)
 
+let shared_map_entries ino = Hashtbl.find_opt shared_maps ino
+
 let shared_ranges ino =
-  List.map (fun (offset, size, address) -> ((offset, size), address))
-    (Option.value ~default:[] (Hashtbl.find_opt shared_maps ino))
+  Kernel_small_adapter.ranges shared_map_entries ino
 
 let shared_lookup ino off len = Policy.shared_lookup (shared_ranges ino) off len
 
@@ -554,6 +555,9 @@ let mapping_state p = {
   has_high = (p).process_state.Process.proc_hvm <> None
 }
 
+let mapping_high_log p address stop =
+  Log.info (fun m -> m "[%d] high reservation %#x-%#x" (p).process_state.Process.proc_pid address stop)
+
 let mapping_effects p =
   let high () = match (p).process_state.Process.proc_hvm with Some h -> h | None -> assert false in
   { Mapping_runtime.is_free = Mem.is_free;
@@ -561,7 +565,11 @@ let mapping_effects p =
     file = (fun fd -> match get_fd p fd with Some {obj={k=Reg n;_};_} -> Some n | _ -> None);
     shared_lookup = (fun n offset length -> shared_lookup n.Vfs.ino offset length);
     record_shared = (fun n offset length address ->
-      Hashtbl.replace shared_maps n.Vfs.ino ((offset,length,address)::Option.value ~default:[] (Hashtbl.find_opt shared_maps n.Vfs.ino)));
+      Kernel_small_adapter.record
+        (fun n -> Hashtbl.find_opt shared_maps n.Vfs.ino)
+        (fun offset length address -> (offset,length,address))
+        (fun n entries -> Hashtbl.replace shared_maps n.Vfs.ino entries)
+        n offset length address);
     read_file = Vfs.pread_guest;
     add = add_map p; remove = remove_range p;
     file_add = (fun address length -> (let __kykeon_process_value = ((address,length)::(p).process_state.Process.proc_fmaps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fmaps __kykeon_process_target.process_state __kykeon_process_value));
@@ -570,7 +578,9 @@ let mapping_effects p =
     high_add = (fun address length -> let h=high () in (let __kykeon_space_value = ((address,length)::(h).high_state.Memory.space_resv) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_resv __kykeon_space_target.high_state __kykeon_space_value));
     high_remove = (fun address length -> resv_remove (high ()) address length);
     high_next = (fun address -> (let __kykeon_space_value = (address) in let __kykeon_space_target = ((high ())) in __kykeon_space_target.high_state <- Memory.space_with_next_va __kykeon_space_target.high_state __kykeon_space_value));
-    high_log = (fun address stop -> if !trace then Log.info (fun m -> m "[%d] high reservation %#x-%#x" (p).process_state.Process.proc_pid address stop));
+    high_log = (fun address stop -> Kernel_small_adapter.high_log !trace
+      mapping_high_log
+      p address stop);
     set_break = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value)); set_break_upper = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value))
   }
 
@@ -1016,14 +1026,15 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_high_madvise ->
       Mapping_runtime.perform (mapping_effects p) (Mapping.high_madvise (mapping_state p) (a 0) (a 1) (a 2))
   | Dispatch.Sys_munmap ->
-      let shared = Hashtbl.fold (fun ino _ acc -> List.rev_append (shared_ranges ino) acc) shared_maps [] in
-      Mapping_runtime.perform (mapping_effects p) (Mapping.munmap shared (a 0) (a 1))
+      Kernel_small_adapter.unmap
+        (fun () -> Kernel_small_adapter.flatten (fun step initial -> Hashtbl.fold step shared_maps initial) shared_ranges)
+        a Mapping.munmap (fun () -> mapping_effects p) Mapping_runtime.perform
   | Dispatch.Sys_mremap ->
       Mapping_runtime.perform (mapping_effects p) (Mapping.mremap (mapping_state p) (a 0) (a 1) (a 2) (a 3))
   | Dispatch.Sys_dontneed ->
       Mapping_runtime.perform (mapping_effects p) (Mapping.dontneed (mapping_state p) (a 0) (a 1))
   | Dispatch.Sys_close_range -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.close_range)
-  | Dispatch.Sys_flock -> ret (if get_fd p (a 0) = None then -ebadf else 0)
+  | Dispatch.Sys_flock -> ret (Kernel_small_adapter.flock a (get_fd p) ebadf)
   | Dispatch.Sys_sync_cache -> Guest.sync_icache (); ret 0
   | Dispatch.Sys_clone -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)
   | Dispatch.Sys_execve -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_execve th p

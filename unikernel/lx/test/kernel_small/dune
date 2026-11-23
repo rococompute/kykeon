@@ -1,0 +1,24 @@
+(rule
+ (targets kernel_small.ml kernel_small.mli kernel_small_adapter.ml uint63.ml soma_nat.ml)
+ (deps ../../kernel_small.ml ../../kernel_small.mli ../../kernel_small_adapter.ml ../../uint63.ml ../../soma_nat.ml)
+ (action (progn
+  (copy ../../kernel_small.ml kernel_small.ml)
+  (copy ../../kernel_small.mli kernel_small.mli)
+  (copy ../../kernel_small_adapter.ml kernel_small_adapter.ml)
+  (copy ../../uint63.ml uint63.ml)
+  (copy ../../soma_nat.ml soma_nat.ml))))
+(rule
+ (target small_production.ml)
+ (deps extract-small.py ../../kernel.ml)
+ (action (run python3 %{dep:extract-small.py} %{dep:../../kernel.ml} %{target})))
+(executable
+ (name kernel_small_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_small_test small_fixture small_production ocaml_small_reference kernel_small kernel_small_adapter uint63 soma_nat)
+ (libraries lwt)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_small_test.exe}) (run %{exe:kernel_small_test.bc}))))

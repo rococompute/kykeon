@@ -1,0 +1,41 @@
+Theorem sleep_negative_clamps:forall value,PrimInt63.ltsb value zero=true->clamp_sleep value=zero.
+Proof. intros value H. unfold clamp_sleep. rewrite H. reflexivity. Qed.
+Theorem sleep_nonnegative_borrows:forall value,PrimInt63.ltsb value zero=false->clamp_sleep value=value.
+Proof. intros value H. unfold clamp_sleep. rewrite H. reflexivity. Qed.
+Theorem sleep_converts_before_call:forall C value,@sleep_start C value=Sleep_convert(clamp_sleep value)Sleep_call.
+Proof. reflexivity. Qed.
+Theorem absent_ranges_are_empty:forall V,@existing V None=[]. Proof. reflexivity. Qed.
+Theorem present_ranges_are_borrowed:forall V(entries:list V),existing(Some entries)=entries. Proof. reflexivity. Qed.
+Theorem shared_uses_original_layout:range_projection=Shared_range_layout. Proof. reflexivity. Qed.
+Theorem ranges_lookup_then_native_map:forall K V R lookup map materialize(key:K),
+ @shared_ranges K V R lookup map materialize key=map(materialize Shared_range_layout)(existing(lookup key)).
+Proof. reflexivity. Qed.
+Theorem record_lookup_precedes_materialization:forall N V(node:N)offset length address,
+ @record_start N V node offset length address=Record_lookup node(record_tail node offset length address).
+Proof. reflexivity. Qed.
+Theorem record_materializes_before_prepend:forall N V(node:N)offset length address found,
+ @record_tail N V node offset length address found=record_build node offset length address(existing found).
+Proof. reflexivity. Qed.
+Theorem record_replaces_exact_list:forall N V(node:N)(entries:list V),record_store node entries=Record_replace node entries.
+Proof. reflexivity. Qed.
+Theorem flatten_ignores_enumerated_value:forall K V R ranges append(key:K)(first second:V)acc,
+ @flatten_step K V R ranges append key first acc=flatten_step ranges append key second acc.
+Proof. reflexivity. Qed.
+Theorem flatten_rereads_key:forall K V R ranges append(key:K)(value:V)acc,
+ @flatten_step K V R ranges append key value acc=append(ranges key)acc.
+Proof. reflexivity. Qed.
+Theorem unmap_flattens_before_arguments:forall R M E,@unmap_start R M E tt=
+ Unmap_flatten(fun shared=>Unmap_argument one(fun length=>Unmap_argument zero(fun address=>
+ Unmap_plan shared address length(fun plan=>Unmap_effects(fun effects=>Unmap_perform effects plan))))).
+Proof. reflexivity. Qed.
+Theorem flock_argument_before_lookup:forall D bad,@flock_start D bad=Flock_argument(fun descriptor=>Flock_lookup descriptor(flock_result bad)).
+Proof. reflexivity. Qed.
+Theorem flock_missing_is_bad:forall D bad,@flock_result D bad None=Flock_result(PrimInt63.sub zero bad). Proof. reflexivity. Qed.
+Theorem flock_present_ignores_payload:forall D bad(value:D),flock_result bad(Some value)=Flock_result zero. Proof. reflexivity. Qed.
+Theorem logging_disabled_skips_emitter:forall P R emit skip(process:P)address stop,@high_log P R false emit skip process address stop=skip tt.
+Proof. reflexivity. Qed.
+Theorem logging_enabled_passes_live_handle:forall P R emit skip(process:P)address stop,@high_log P R true emit skip process address stop=emit process address stop.
+Proof. reflexivity. Qed.
+Theorem record_captures_tail_before_materialization:forall N V(node:N)offset length address(tail:list V),
+ @record_build N V node offset length address tail=Record_materialize offset length address(fun entry=>record_store node(entry::tail)).
+Proof. reflexivity. Qed.

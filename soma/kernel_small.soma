@@ -1,0 +1,50 @@
+(** Small kernel policies. Native storage, tuple layouts, collection operators,
+    canonical mapping plans and promises remain opaque. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import ListNotations.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition clamp_sleep value:=if PrimInt63.ltsb value zero then zero else value.
+Inductive sleep_action C:=Sleep_convert(value:PrimInt63.int)(next:C->sleep_action C)|Sleep_call(value:C).
+Arguments Sleep_convert{C}_ _. Arguments Sleep_call{C}_.
+Definition sleep_start{C}value:sleep_action C:=Sleep_convert(clamp_sleep value)Sleep_call.
+Inductive range_layout:=Shared_range_layout.
+Definition range_projection:=Shared_range_layout.
+Definition existing{V}(found:option(list V)):=match found with None=>[]|Some entries=>entries end.
+Definition shared_ranges{K V R}(lookup:K->option(list V))(map:(V->R)->list V->list R)
+ (materialize:range_layout->V->R)(key:K):=map(materialize range_projection)(existing(lookup key)).
+Inductive record_action N V:=
+ |Record_lookup(node:N)(next:option(list V)->record_action N V)
+ |Record_materialize(offset length address:PrimInt63.int)(next:V->record_action N V)
+ |Record_replace(node:N)(entries:list V).
+Arguments Record_lookup{N V}_ _. Arguments Record_materialize{N V}_ _ _ _. Arguments Record_replace{N V}_ _.
+Definition record_store{N V}(node:N)(entries:list V):record_action N V:=Record_replace node entries.
+Definition record_build{N V}(node:N)offset length address(tail:list V):record_action N V:=
+ Record_materialize offset length address(fun entry=>record_store node(entry::tail)).
+Definition record_tail{N V}(node:N)offset length address(found:option(list V)):record_action N V:=
+ record_build node offset length address(existing found).
+Definition record_start{N V}(node:N)offset length address:record_action N V:=
+ Record_lookup node(record_tail node offset length address).
+(** The enumerated value is deliberately ignored: lookup by key is live. *)
+Definition flatten_step{K V R}(ranges:K->list R)(rev_append:list R->list R->list R)(key:K)(_ : V)(acc:list R):=
+ rev_append(ranges key)acc.
+Inductive unmap_action R M E:=
+ |Unmap_flatten(next:list R->unmap_action R M E)
+ |Unmap_argument(index:PrimInt63.int)(next:PrimInt63.int->unmap_action R M E)
+ |Unmap_plan(shared:list R)(address length:PrimInt63.int)(next:M->unmap_action R M E)
+ |Unmap_effects(next:E->unmap_action R M E)
+ |Unmap_perform(effects:E)(plan:M).
+Arguments Unmap_flatten{R M E}_. Arguments Unmap_argument{R M E}_ _.
+Arguments Unmap_plan{R M E}_ _ _ _. Arguments Unmap_effects{R M E}_. Arguments Unmap_perform{R M E}_ _.
+Definition unmap_start{R M E}(_ : unit):unmap_action R M E:=
+ Unmap_flatten(fun shared=>Unmap_argument one(fun length=>Unmap_argument zero(fun address=>
+ Unmap_plan shared address length(fun plan=>Unmap_effects(fun effects=>Unmap_perform effects plan))))).
+Inductive flock_action D:=Flock_argument(next:PrimInt63.int->flock_action D)
+ |Flock_lookup(descriptor:PrimInt63.int)(next:option D->flock_action D)|Flock_result(value:PrimInt63.int).
+Arguments Flock_argument{D}_. Arguments Flock_lookup{D}_ _. Arguments Flock_result{D}_.
+Definition flock_result{D}bad(found:option D):flock_action D:=Flock_result(match found with None=>PrimInt63.sub zero bad|Some _=>zero end).
+Definition flock_start{D}bad:flock_action D:=Flock_argument(fun descriptor=>Flock_lookup descriptor(flock_result bad)).
+Definition high_log{P R}(enabled:bool)(emit:P->PrimInt63.int->PrimInt63.int->R)(skip:unit->R)(process:P)address stop:=
+ if enabled then emit process address stop else skip tt.
+Definition main:=(clamp_sleep,@sleep_start,range_projection,@existing,@shared_ranges,@record_start,@record_tail,@record_build,@record_store,
+ @flatten_step,@unmap_start,@flock_start,@flock_result,@high_log).
