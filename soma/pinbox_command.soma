@@ -30,7 +30,7 @@ Definition initial args := match args with
  | [argument] => if existsb (String.eqb argument) ["-h";"--help";"help"] then Invocation_help 0%uint63 else Invocation_configure
  | _ => Invocation_configure end.
 Inductive selected := Selected_wait (arguments : list string) | Selected_command (arguments : list string).
-Definition select_command args := match args with "wait"::rest => Selected_wait rest | _ => Selected_command args end.
+Definition select_command args := match args with first::rest => if String.eqb first "wait" then Selected_wait rest else Selected_command args | [] => Selected_command args end.
 Definition caught message := ("pantheon-inbox: " ++ message ++ newline,1%uint63).
 Inductive reply_kind := Reply_object | Reply_other | Reply_invalid.
 Inductive node_kind N := Node_missing | Node_file (node : N) | Node_directory (node : N) | Node_other.

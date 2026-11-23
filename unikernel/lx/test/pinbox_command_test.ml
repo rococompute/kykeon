@@ -175,3 +175,21 @@ let ()=
   (match result with `Promise(`Error _)->()|_->failwith "frontend delayed error phase changed")
  )[true;false];
  Printf.printf "PASS: %d inbox command/wait result/state/effect/fault/async comparisons match original OCaml.\n" !checks
+
+(* A literal-string pattern extracts to tail copies; command selection must
+   retain the original operand list without copying an unused long operand. *)
+let () =
+ let rest=["keep"] in
+ (match Pinbox_command.select_command("wait"::rest)with
+ |Pinbox_command.Selected_wait actual when actual==rest->()
+ |_->failwith"wait selection lost its argument suffix");
+ List.iter(fun prefix->
+  let first=prefix^String.make(8*1024*1024)'x'in let original=first::rest in
+  Gc.full_major();let before=Gc.allocated_bytes()in
+  let selected=Pinbox_command.select_command original in
+  let allocated=Gc.allocated_bytes()-.before in
+  (match selected with Pinbox_command.Selected_command actual when actual==original->()
+   |_->failwith"command selection changed operand identity");
+  if allocated>4096. then failwith"command selection copied a long unused string tail"
+ )["x";"w";"wa";"wai";"wait"];
+ Printf.printf"PASS: inbox command selection retains long operands without tail copies\n%!"

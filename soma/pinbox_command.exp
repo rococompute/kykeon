@@ -51,3 +51,7 @@ Proof. intros id Valid. unfold identifier_check. now rewrite Valid. Qed.
 
 Theorem wait_selection_keeps_arguments : forall rest, select_command ("wait"::rest) = Selected_wait rest.
 Proof. reflexivity. Qed.
+
+Theorem nonwait_selection_keeps_original : forall first rest,
+ String.eqb first "wait" = false -> select_command (first::rest) = Selected_command (first::rest).
+Proof. intros first rest Different. unfold select_command. now rewrite Different. Qed.
