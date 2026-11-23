@@ -81,3 +81,59 @@ Proof.
    destruct (byte_is 93 c && negb (bracket_first state)); discriminate.
  - discriminate.
 Qed.
+
+Theorem capturing_group_increments_count : forall A (state : parser_state A) position items alternatives close wrap,
+  match enter_group state position items alternatives close wrap true with
+  | Scanner_more next => parser_groups next | _ => 0%uint63 end = PrimInt63.add (parser_groups state) 1%uint63.
+Proof. reflexivity. Qed.
+Theorem noncapturing_group_keeps_count : forall A (state : parser_state A) position items alternatives close wrap,
+  match enter_group state position items alternatives close wrap false with
+  | Scanner_more next => parser_groups next | _ => 0%uint63 end = parser_groups state.
+Proof. reflexivity. Qed.
+Theorem group_entry_saves_outer_context : forall A (state : parser_state A) position items alternatives close wrap capture,
+  match enter_group state position items alternatives close wrap capture with
+  | Scanner_more next => parser_frames next | _ => [] end =
+  {| group_items := items; group_alternatives := alternatives; group_closing := close; group_wrapping := wrap |} :: parser_frames state.
+Proof. reflexivity. Qed.
+Theorem empty_regex_builds_sequence : forall A (native : intrinsics A) syntax,
+  parser_step native syntax "" (parser_start tt) = Scanner_done (Parsed (r_sequence native [],0%uint63) 0).
+Proof. intros A native syntax; destruct syntax; reflexivity. Qed.
+Theorem rust_lazy_quantifier_advances : forall A (native : intrinsics A) state items alternatives value,
+  apply_quantifier native Rust "?" state 0 items alternatives value =
+  parser_more state 1 (Grammar_quantify (r_nongreedy native value) items alternatives).
+Proof. reflexivity. Qed.
+Theorem bre_quantifier_keeps_question_literal : forall A (native : intrinsics A) text state position items alternatives value,
+  apply_quantifier native Bre text state position items alternatives value =
+  parser_more state position (Grammar_quantify (r_greedy native value) items alternatives).
+Proof. reflexivity. Qed.
+Theorem case_disabled_keeps_ast : forall A (native : intrinsics A) value, apply_icase native false value = value.
+Proof. reflexivity. Qed.
+Theorem rust_compile_keeps_preference : forall A (native : intrinsics A) value, prepare_compile native Rust value = value.
+Proof. reflexivity. Qed.
+Theorem fixed_literal_without_case : forall A (native : intrinsics A) text, fixed_ast native false text = r_literal native text.
+Proof. reflexivity. Qed.
+Theorem finish_flags_advances : forall A (native : intrinsics A) text state start items alternatives next,
+  forward_finds native text -> finish_flags native text state start items alternatives = Scanner_more next ->
+  parser_position state < parser_position next.
+Proof.
+ intros A native text state start items alternatives next Forward Result.
+ unfold finish_flags in Result.
+ repeat match type of Result with
+ | context [if ?condition then _ else _] => destruct condition
+ | context [match native_find native text ?position ?delimiter with Some _ => _ | None => _ end] =>
+     destruct (native_find native text position delimiter) eqn:Find
+ end; try discriminate;
+ try match goal with Find : native_find native text ?position ?delimiter = Some ?ending |- _ =>
+   pose proof (Forward position delimiter ending Find) as Bound end;
+ inversion Result; subst; cbn [enter_group parser_position]; lia.
+Qed.
+Theorem flags_step_advances : forall A (native : intrinsics A) syntax text state start items alternatives next,
+  forward_finds native text -> parser_mode state = Grammar_flags start items alternatives ->
+  parser_step native syntax text state = Scanner_more next -> parser_position state < parser_position next.
+Proof.
+ intros A native syntax text state start items alternatives next Forward Mode Result.
+ unfold parser_step in Result. rewrite Mode in Result.
+ destruct (match peek text (parser_position state) with Some c => shell_words.between 97 122 c || byte_is 45 c | None => false end).
+ - inversion Result; subst; cbn [parser_more parser_position]; lia.
+ - eapply finish_flags_advances; eauto.
+Qed.

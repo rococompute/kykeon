@@ -1,17 +1,18 @@
 (* Frozen regex.ml from 0c649b9, with observational primitive hooks only. *)
+let tracing = ref true
 let primitive_trace = ref []
 let fault_after = ref None
 let fault = ref (fun () -> failwith "injected regex primitive fault")
 let nodes : (Re.t * int) list ref = ref []
 let next_node = ref 0
-let token node = match List.find_opt (fun (other,_) -> other == node) !nodes with
+let token node = if not !tracing then 0 else match List.find_opt (fun (other,_) -> other == node) !nodes with
  |Some(_,id)->id|None->let id= !next_node in incr next_node;nodes:=(node,id)::!nodes;id
-let trace event=primitive_trace:=event::!primitive_trace;
- match !fault_after with Some 0-> !fault ()|Some n->fault_after:=Some(n-1)|None->()
-let children values=String.concat ","(List.map(fun value->string_of_int(token value))values)
+let trace event=if !tracing then (primitive_trace:=event::!primitive_trace;
+ match !fault_after with Some 0-> !fault ()|Some n->fault_after:=Some(n-1)|None->())
+let children values=if not !tracing then "" else String.concat ","(List.map(fun value->string_of_int(token value))values)
 let constructed event build=trace event;let result=build()in ignore(token result);result
 let reset ?after ?(on_fault=(fun()->failwith "injected regex primitive fault")) ()=
- primitive_trace:=[];fault_after:=after;fault:=on_fault;nodes:=[];next_node:=0;
+ tracing:=true;primitive_trace:=[];fault_after:=after;fault:=on_fault;nodes:=[];next_node:=0;
  List.iter(fun node->ignore(token node))
  [Re.alpha;Re.digit;Re.alnum;Re.upper;Re.lower;Re.space;Re.blank;Re.punct;Re.print;Re.graph;Re.cntrl;Re.xdigit;Re.wordc;
   Re.any;Re.notnl;Re.bos;Re.eos;Re.bow;Re.eow;Re.not_boundary]
@@ -25,6 +26,9 @@ module Char=struct include Char let chr=native_character end
 module String=struct include String let index_from_opt=native_find end
 module Re=struct
  include Re
+ let str text=constructed("str:"^text)(fun()->str text)
+ let longest value=constructed("longest:"^string_of_int(token value))(fun()->longest value)
+ let compile value=trace("compile:"^string_of_int(token value));compile value
  let char c=constructed("char:"^string_of_int(Char.code c))(fun()->char c)
  let rg a b=constructed(Printf.sprintf "range:%d:%d"(Char.code a)(Char.code b))(fun()->rg a b)
  let alt values=constructed("alt:"^children values)(fun()->alt values)

@@ -22,7 +22,7 @@ Record intrinsics (A : Type) := {
   r_alpha : A; r_digit : A; r_alnum : A; r_upper : A; r_lower : A; r_space : A;
   r_blank : A; r_punct : A; r_print : A; r_graph : A; r_cntrl : A; r_xdigit : A; r_word : A;
   r_any : A; r_notnl : A; r_bos : A; r_eos : A; r_bow : A; r_eow : A; r_not_boundary : A;
-  r_char : ascii -> A; r_range : ascii -> ascii -> A;
+  r_literal : string -> A; r_longest : A -> A; r_char : ascii -> A; r_range : ascii -> ascii -> A;
   r_alt : list A -> A; r_complement : list A -> A; r_sequence : list A -> A;
   r_repeat : A -> A; r_repeat_one : A -> A; r_optional : A -> A;
   r_repeat_count : A -> PrimInt63.int -> option PrimInt63.int -> A;
@@ -36,7 +36,7 @@ Arguments r_alpha {A} _. Arguments r_digit {A} _. Arguments r_alnum {A} _. Argum
 Arguments r_space {A} _. Arguments r_blank {A} _. Arguments r_punct {A} _. Arguments r_print {A} _. Arguments r_graph {A} _.
 Arguments r_cntrl {A} _. Arguments r_xdigit {A} _. Arguments r_word {A} _. Arguments r_any {A} _. Arguments r_notnl {A} _.
 Arguments r_bos {A} _. Arguments r_eos {A} _. Arguments r_bow {A} _. Arguments r_eow {A} _. Arguments r_not_boundary {A} _.
-Arguments r_char {A} _ _. Arguments r_range {A} _ _ _. Arguments r_alt {A} _ _. Arguments r_complement {A} _ _.
+Arguments r_literal {A} _ _. Arguments r_longest {A} _ _. Arguments r_char {A} _ _. Arguments r_range {A} _ _ _. Arguments r_alt {A} _ _. Arguments r_complement {A} _ _.
 Arguments r_sequence {A} _ _. Arguments r_repeat {A} _ _. Arguments r_repeat_one {A} _ _. Arguments r_optional {A} _ _.
 Arguments r_repeat_count {A} _ _ _ _. Arguments r_greedy {A} _ _. Arguments r_nongreedy {A} _ _. Arguments r_group {A} _ _. Arguments r_nocase {A} _ _.
 Arguments native_integer {A} _ _. Arguments native_integer_option {A} _ _. Arguments native_character {A} _ _.
@@ -176,4 +176,167 @@ Definition interval_step {A} (native : intrinsics A) text escaped state : scanne
           interval_number_start := S position; interval_scanner := Interval_upper number |}
       else Scanner_done (interval_finish text escaped state number None true)
     | Interval_upper lower => Scanner_done (interval_finish text escaped state lower number false) end.
-Definition main := (@posix_class,word_char,hexval,@class_escape,simple_escape,@hex_escape,@bracket_start,@bracket_step,interval_start_at,@interval_step).
+(** Explicit grammar frames replace native recursive descent. Zero-position
+    mode transitions are retained; all byte/repetition/group loops are unbounded. *)
+Inductive group_close := Close_bre | Close_ere | Close_rest.
+Inductive group_wrap := Wrap_capture | Wrap_flags (icase : bool).
+Record group_frame (A : Type) := {
+  group_items : list A; group_alternatives : list A; group_closing : group_close; group_wrapping : group_wrap
+}.
+Arguments group_items {A} _. Arguments group_alternatives {A} _. Arguments group_closing {A} _. Arguments group_wrapping {A} _.
+Inductive grammar_mode (A : Type) :=
+| Grammar_sequence (items alternatives : list A) (at_start : bool)
+| Grammar_quantify (value : A) (items alternatives : list A)
+| Grammar_bracket (scanner : bracket_state A) (items alternatives : list A)
+| Grammar_interval (scanner : interval_state) (value : A) (items alternatives : list A) (opening : nat) (escaped : bool)
+| Grammar_flags (start : nat) (items alternatives : list A).
+Arguments Grammar_sequence {A} items alternatives at_start. Arguments Grammar_quantify {A} value items alternatives.
+Arguments Grammar_bracket {A} scanner items alternatives. Arguments Grammar_interval {A} scanner value items alternatives opening escaped.
+Arguments Grammar_flags {A} start items alternatives.
+Record parser_state (A : Type) := {
+  parser_position : nat; parser_groups : PrimInt63.int; parser_mode : grammar_mode A; parser_frames : list (group_frame A)
+}.
+Arguments parser_position {A} _. Arguments parser_groups {A} _. Arguments parser_mode {A} _. Arguments parser_frames {A} _.
+Definition parser_start {A} (_ : unit) : parser_state A :=
+  {| parser_position := 0; parser_groups := 0%uint63; parser_mode := Grammar_sequence [] [] true; parser_frames := [] |}.
+Definition parser_more {A} (state : parser_state A) position mode : scanner_step (A * PrimInt63.int) (parser_state A) :=
+  Scanner_more {| parser_position := position; parser_groups := parser_groups state; parser_mode := mode; parser_frames := parser_frames state |}.
+Definition parser_error {A} position message : scanner_step (A * PrimInt63.int) (parser_state A) := Scanner_done (Parse_failed message position).
+Definition enter_group {A} (state : parser_state A) position items alternatives close wrap (capture : bool) : scanner_step (A * PrimInt63.int) (parser_state A) :=
+  Scanner_more {| parser_position := position;
+    parser_groups := if capture then PrimInt63.add (parser_groups state) 1%uint63 else parser_groups state;
+    parser_mode := Grammar_sequence [] [] true;
+    parser_frames := {| group_items := items; group_alternatives := alternatives; group_closing := close; group_wrapping := wrap |} :: parser_frames state |}.
+Definition finish_atom {A} (state : parser_state A) position items alternatives (anchor : bool) value :=
+  if anchor then parser_more state position (Grammar_sequence (value :: items) alternatives false)
+  else parser_more state position (Grammar_quantify value items alternatives).
+Definition literal_atom {A} (native : intrinsics A) (state : parser_state A) position items alternatives c :=
+  let value := r_char native c in finish_atom state position items alternatives false value.
+Definition sequence_stop syntax text position := negb (position <? String.length text) ||
+  (if bre syntax then peek_is text position 92 && (peek_is text (S position) 124 || peek_is text (S position) 41)
+   else peek_is text position 124 || peek_is text position 41).
+Definition alternative_width syntax text position := if bre syntax then
+    if peek_is text position 92 && peek_is text (S position) 124 then Some 2 else None
+  else if peek_is text position 124 then Some 1 else None.
+Definition complete_alternation {A} (native : intrinsics A) text (state : parser_state A) value :=
+  let position := parser_position state in
+  match parser_frames state with
+  | [] => if position <? String.length text then parser_error position (if peek_is text position 41 then "unmatched )" else "trailing characters")
+    else Scanner_done (Parsed (value,parser_groups state) position)
+  | frame :: rest =>
+    let closing := match group_closing frame with
+      | Close_bre => if peek_is text position 92 && peek_is text (S position) 41 then Some (position + 2) else None
+      | Close_ere => if peek_is text position 41 then Some (S position) else None
+      | Close_rest => Some position end in
+    match closing with
+    | None => parser_error position (match group_closing frame with Close_bre => "missing " ++ bytes [92] ++ ")" | _ => "missing )" end)
+    | Some next => let value := match group_wrapping frame with
+        | Wrap_capture => r_group native value
+        | Wrap_flags icase => if icase then r_nocase native value else value end in
+      Scanner_more {| parser_position := next; parser_groups := parser_groups state;
+        parser_mode := Grammar_quantify value (group_items frame) (group_alternatives frame); parser_frames := rest |} end end.
+Definition apply_quantifier {A} (native : intrinsics A) syntax text state position items alternatives value :=
+  let lazy := rust syntax && peek_is text position 63 in
+  let value := if lazy then r_nongreedy native value else r_greedy native value in
+  parser_more state (if lazy then S position else position) (Grammar_quantify value items alternatives).
+Definition atom_step {A} (native : intrinsics A) syntax text (state : parser_state A) (items alternatives : list A) at_start :=
+  let position := parser_position state in
+  let atom next value := finish_atom state next items alternatives false value in
+  let anchor next value := finish_atom state next items alternatives true value in
+  let literal next c := literal_atom native state next items alternatives c in
+  match peek text position with
+  | None => parser_error position "unexpected end"
+  | Some c =>
+    if byte_is 94 c && (negb (bre syntax) || at_start) then anchor (S position) (r_bos native)
+    else if byte_is 36 c then
+      let at_end := Nat.eqb (S position) (String.length text) ||
+        (bre syntax && peek_is text (S position) 92 && (peek_is text (position + 2) 41 || peek_is text (position + 2) 124)) in
+      if negb (bre syntax) || at_end then anchor (S position) (r_eos native) else literal (S position) c
+    else if byte_is 42 c && at_start then literal (S position) c
+    else if byte_is 46 c then atom (S position) (if rust syntax then r_notnl native else r_any native)
+    else if byte_is 91 c then
+      let scanner := bracket_start text (S position) in parser_more state (bracket_position scanner) (Grammar_bracket scanner items alternatives)
+    else if byte_is 40 c && negb (bre syntax) then
+      if rust syntax && peek_is text (S position) 63 then parser_more state (position + 2) (Grammar_flags (position + 2) items alternatives)
+      else enter_group state (S position) items alternatives Close_ere Wrap_capture true
+    else if byte_is 41 c && negb (bre syntax) then parser_error position "unmatched )"
+    else if byte_is 92 c then match peek text (S position) with
+      | None => parser_error position "trailing backslash"
+      | Some escaped => let next := position + 2 in
+        if byte_is 40 escaped && bre syntax then enter_group state next items alternatives Close_bre Wrap_capture true
+        else if byte_is 123 escaped && bre syntax && at_start then literal next (ascii_of_nat 123)
+        else if shell_words.between 49 57 escaped then parser_error next ("backreferences (" ++ bytes [92] ++ "1-" ++ bytes [92] ++ "9) are not supported")
+        else if byte_is 60 escaped && negb (rust syntax) then anchor next (r_bow native)
+        else if byte_is 62 escaped && negb (rust syntax) then anchor next (r_eow native)
+        else if byte_is 98 escaped then let value := r_alt native [r_bow native;r_eow native] in anchor next value
+        else if byte_is 66 escaped then anchor next (r_not_boundary native)
+        else if byte_is 96 escaped && negb (rust syntax) then anchor next (r_bos native)
+        else if byte_is 39 escaped && negb (rust syntax) then anchor next (r_eos native)
+        else if byte_is 65 escaped && rust syntax then anchor next (r_bos native)
+        else if byte_is 122 escaped && rust syntax then anchor next (r_eos native)
+        else if byte_is 120 escaped && rust syntax then match hex_escape native text next with
+          | Parsed decoded next => literal next decoded | Parse_failed error next => parser_error next error end
+        else if (byte_is 112 escaped || byte_is 80 escaped) && rust syntax then parser_error next ("Unicode classes (" ++ bytes [92] ++ "p) are not supported")
+        else match class_escape native syntax escaped with
+          | Some value => atom next value
+          | None => literal next (match simple_escape syntax escaped with Some decoded => decoded | None => escaped end) end end
+    else literal (S position) c end.
+Definition finish_flags {A} (native : intrinsics A) text (state : parser_state A) start items alternatives :=
+  let position := parser_position state in
+  let flags := String.substring start (position - start) text in
+  let icase := existsb (byte_is 105) (list_ascii_of_string flags) && negb (existsb (byte_is 45) (list_ascii_of_string flags)) in
+  if peek_is text position 41 && negb (String.eqb flags "") then
+    enter_group state (S position) items alternatives Close_rest (Wrap_flags icase) false
+  else if peek_is text position 58 then enter_group state (S position) items alternatives Close_ere (Wrap_flags icase) false
+  else if (peek_is text position 80 || peek_is text position 60) && String.eqb flags "" then
+    let position := if peek_is text position 80 then S position else position in
+    if peek_is text position 61 || peek_is text position 33 then parser_error position "lookbehind is not supported"
+    else if negb (peek_is text position 60) then parser_error position "bad group"
+    else match native_find native text position (ascii_of_nat 62) with
+      | Some ending => enter_group state (S ending) items alternatives Close_ere Wrap_capture true
+      | None => parser_error position "bad group name" end
+  else if peek_is text position 61 || peek_is text position 33 then parser_error position "lookahead is not supported"
+  else parser_error position "unsupported group".
+Definition parser_step {A} (native : intrinsics A) syntax text (state : parser_state A) :=
+  let position := parser_position state in
+  match parser_mode state with
+  | Grammar_sequence items alternatives at_start =>
+    if sequence_stop syntax text position then
+      let value := r_sequence native (reverse items) in
+      match alternative_width syntax text position with
+      | Some width => parser_more state (position + width) (Grammar_sequence [] (value :: alternatives) true)
+      | None => let values := reverse (value :: alternatives) in
+        let value := match values with [one] => one | _ => r_alt native values end in complete_alternation native text state value end
+    else atom_step native syntax text state items alternatives at_start
+  | Grammar_quantify value items alternatives =>
+    let quantify next value := apply_quantifier native syntax text state next items alternatives value in
+    let finish (_ : unit) := parser_more state position (Grammar_sequence (value :: items) alternatives false) in
+    if peek_is text position 42 then let value := r_repeat native value in quantify (S position) value
+    else if peek_is text position 43 && negb (bre syntax) then let value := r_repeat_one native value in quantify (S position) value
+    else if peek_is text position 63 && negb (bre syntax) then let value := r_optional native value in quantify (S position) value
+    else if peek_is text position 92 && bre syntax && peek_is text (S position) 43 then let value := r_repeat_one native value in quantify (position + 2) value
+    else if peek_is text position 92 && bre syntax && peek_is text (S position) 63 then let value := r_optional native value in quantify (position + 2) value
+    else if peek_is text position 123 && negb (bre syntax) then
+      parser_more state (S position) (Grammar_interval (interval_start_at (S position)) value items alternatives position false)
+    else if peek_is text position 92 && bre syntax && peek_is text (S position) 123 then
+      parser_more state (position + 2) (Grammar_interval (interval_start_at (position + 2)) value items alternatives position true)
+    else finish tt
+  | Grammar_bracket scanner items alternatives => match bracket_step native syntax text scanner with
+    | Scanner_more next => parser_more state (bracket_position next) (Grammar_bracket next items alternatives)
+    | Scanner_done (Parsed value next) => parser_more state next (Grammar_quantify value items alternatives)
+    | Scanner_done (Parse_failed error next) => parser_error next error end
+  | Grammar_interval scanner value items alternatives opening escaped => match interval_step native text escaped scanner with
+    | Scanner_more next => parser_more state (interval_position next) (Grammar_interval next value items alternatives opening escaped)
+    | Scanner_done (Parse_failed error next) => parser_error next error
+    | Scanner_done (Parsed None next) => if escaped then parser_error next ("invalid " ++ bytes [92] ++ "{ interval")
+      else parser_more state opening (Grammar_sequence (value :: items) alternatives false)
+    | Scanner_done (Parsed (Some (lower,upper)) next) => let value := r_repeat_count native value lower upper in
+      apply_quantifier native syntax text state next items alternatives value end
+  | Grammar_flags start items alternatives =>
+    if match peek text position with Some c => shell_words.between 97 122 c || byte_is 45 c | None => false end then
+      parser_more state (S position) (Grammar_flags start items alternatives)
+    else finish_flags native text state start items alternatives end.
+Definition apply_icase {A} (native : intrinsics A) (icase : bool) value := if icase then r_nocase native value else value.
+Definition prepare_compile {A} (native : intrinsics A) syntax value := match syntax with Rust => value | _ => r_longest native value end.
+Definition fixed_ast {A} (native : intrinsics A) icase text := let value := r_literal native text in apply_icase native icase value.
+Definition main := (@posix_class,word_char,hexval,@class_escape,simple_escape,@hex_escape,@bracket_start,@bracket_step,interval_start_at,@interval_step,@parser_start,@parser_step,@apply_icase,@prepare_compile,@fixed_ast).
