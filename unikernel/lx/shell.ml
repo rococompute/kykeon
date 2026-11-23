@@ -360,15 +360,25 @@ let runtime_external_native = {
  write=(fun writer text->writer text);head=List.hd;
 }
 
-let script_exit f = Lwt.catch f (function Exit_shell rc -> Lwt.return rc | Return rc -> Lwt.return rc | Break _ | Continue _ -> Lwt.return 0 | e -> Lwt.fail e)
-
-(* run [f] with the shell state it may change restored afterwards *)
-let subshell io f =
-  let saved = io.state and channels = io.channels and piped = io.piped in
-  Lwt.finalize (fun () -> script_exit f) (fun () ->
-      io.state <- State.restore_scope saved io.state;
-      io.channels <- channels; io.piped <- piped;
-      Lwt.return_unit)
+let runtime_exit_view=function
+ |Exit_shell status->Shell_runtime.Exit_requested status|Return status->Shell_runtime.Exit_returned status
+ |Break depth->Shell_runtime.Exit_break depth|Continue depth->Shell_runtime.Exit_continue depth
+ |error->Shell_runtime.Exit_other error
+let script_exit f=Shell_runtime_adapter.script_exit runtime_exit_view f
+let runtime_scope_native={
+ Shell_runtime_adapter.scope_state=(fun (io:io)->io.state);scope_channels=(fun (io:io)->io.channels);scope_piped=(fun (io:io)->io.piped);
+ scope_combine=State.restore_scope;scope_put_state=(fun (io:io)value->io.state<-value);
+ scope_put_channels=(fun (io:io)value->io.channels<-value);scope_put_piped=(fun (io:io)value->io.piped<-value);
+}
+let subshell io f=Shell_runtime_adapter.subshell_with runtime_scope_native script_exit io f
+let runtime_top_native={
+ Shell_runtime_adapter.top_env=(fun (io:io)->io.state.State.state_env);
+ top_remove=(fun name env->Shell_launch.remove_binding name env []);
+ top_cwd=(fun (io:io)->io.state.State.state_cwd);top_state=(fun (io:io)->io.state);
+ top_with_env=State.with_env;top_put=(fun (io:io)state->io.state<-state);
+ top_buffer=Buffer.create;top_append=Buffer.add_string;top_contents=Buffer.contents;
+ top_read=read_fd;top_write=write_fd;top_output=(fun io->{o=write_fd io 1;e=write_fd io 2});top_stringify=Printexc.to_string;
+}
 
 (* Images that ship jj (/usr/bin/jj) have no git. The answer names the jj
    command for the git subcommand the agent ran, so it can switch at once. *)
@@ -874,14 +884,5 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   in
   run_list script ~stdin out
 
-let run io argv =
-  (* like bash, PWD names the working directory from the start *)
-  (io.state <- State.with_env io.state (("PWD", io.state.State.state_cwd) :: List.remove_assoc "PWD" io.state.State.state_env));
-  let stdin () =
-    let b = Buffer.create 256 in
-    let rec go () = read_fd io 0 65536 >>= fun s -> if s = "" then Lwt.return (Buffer.contents b) else (Buffer.add_string b s; go ()) in
-    go ()
-  in
-  Lwt.catch
-    (fun () -> script_exit (fun () -> command io argv ~stdin { o = write_fd io 1; e = write_fd io 2 }))
-    (fun e -> write_fd io 2 ("sh: internal error: " ^ Printexc.to_string e ^ "\n") >|= fun () -> 2)
+let run io argv=Shell_runtime_adapter.run_with runtime_top_native script_exit
+ (fun io argv stdin out->command io argv ~stdin out)io "PWD" "PWD" argv

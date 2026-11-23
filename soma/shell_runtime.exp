@@ -18,3 +18,37 @@ Proof. intros;eexists;reflexivity. Qed.
 Theorem missing_action_defers_native_head : forall D Q I H K W output args,
  exists next,@external_after_action D Q I H K W output args Action_missing=External_head args next.
 Proof. intros;eexists;reflexivity. Qed.
+
+Theorem exit_request_keeps_status : forall E status,@exit_handle E(Exit_requested status)=Exit_status status.
+Proof. reflexivity. Qed.
+Theorem break_at_boundary_is_zero : forall E depth,@exit_handle E(Exit_break depth)=Exit_status 0%uint63.
+Proof. reflexivity. Qed.
+Theorem unknown_exit_keeps_exception : forall E(error:E),exit_handle(Exit_other error)=Exit_rethrow error.
+Proof. reflexivity. Qed.
+Theorem scope_snapshot_reads_state_first : forall D S C(io:D),exists next,@scope_start D S C io=Scope_state io next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem scope_restore_reads_current_state : forall D S C io saved channels piped,
+ exists next,@scope_restore D S C io saved channels piped=Restore_current io next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem top_publication_reads_environment_first : forall D S(io:D)pwd remove_name,
+ exists next,@top_start D S io pwd remove_name=Top_environment io next.
+Proof. intros;eexists;reflexivity. Qed.
+Theorem stdin_buffer_capacity_unchanged : forall D B(io:D),@slurp_start D B io=Slurp_buffer 256%uint63(slurp_more io).
+Proof. reflexivity. Qed.
+Theorem empty_stdin_finishes_buffer : forall D B io buffer,
+ @slurp_step D B io buffer ""=Slurp_contents buffer Slurp_result.
+Proof. reflexivity. Qed.
+Theorem nonempty_stdin_appends_before_next_read : forall D B io buffer text,
+ String.eqb text ""=false->@slurp_step D B io buffer text=Slurp_append buffer text(slurp_more io buffer).
+Proof. intros;unfold slurp_step;rewrite H;reflexivity. Qed.
+Theorem complete_snapshot_order : forall D S C(io:D),@scope_start D S C io=
+ Scope_state io(fun saved=>Scope_channels io(fun channels=>Scope_piped io(fun piped=>Scope_finally io saved channels piped))).
+Proof. reflexivity. Qed.
+Theorem complete_restoration_publication_order : forall D S C io saved channels piped,
+ @scope_restore D S C io saved channels piped=Restore_current io(fun current=>Restore_combine saved current(fun value=>
+ Restore_state io value(Restore_channels io channels(Restore_piped io piped Restore_done)))).
+Proof. reflexivity. Qed.
+Theorem complete_pwd_preparation_order : forall D S(io:D)pwd remove_name,
+ @top_start D S io pwd remove_name=Top_environment io(fun env=>Top_remove remove_name env(fun remaining=>
+ Top_cwd io(fun cwd=>Top_state io(fun state=>Top_with_env state((pwd,cwd)::remaining)(fun state=>Top_publish io state Top_scoped))))).
+Proof. reflexivity. Qed.

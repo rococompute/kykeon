@@ -49,3 +49,54 @@ and stdout effects writer text next=
 and stderr write writer text next=
  let promise=write writer text in Lwt.map(fun()->finished(next()))promise
 let external_with effects io output args input=execute_external effects(P.external_start io output args input)
+
+let script_exit classify body=Lwt.catch body(fun error->match P.exit_handle(classify error)with
+ |P.Exit_status status->Lwt.return status|P.Exit_rethrow error->Lwt.fail error)
+type ('d,'s,'c)scope_effects={scope_state:'d->'s;scope_channels:'d->'c;scope_piped:'d->bool;
+ scope_combine:'s->'s->'s;scope_put_state:'d->'s->unit;scope_put_channels:'d->'c->unit;scope_put_piped:'d->bool->unit}
+let rec restore effects=function
+ |P.Restore_done->()
+ |P.Restore_current(io,next)->let value=effects.scope_state io in restore effects(next value)
+ |P.Restore_combine(saved,current,next)->let value=effects.scope_combine saved current in restore effects(next value)
+ |P.Restore_state(io,value,next)->effects.scope_put_state io value;restore effects next
+ |P.Restore_channels(io,value,next)->effects.scope_put_channels io value;restore effects next
+ |P.Restore_piped(io,value,next)->effects.scope_put_piped io value;restore effects next
+let finalize_scope effects protect body cleanup=
+ Lwt.finalize(fun()->protect body)(fun()->restore effects cleanup;Lwt.return_unit)
+let rec snapshot effects protect body=function
+ |P.Scope_state(io,next)->let value=effects.scope_state io in snapshot effects protect body(next value)
+ |P.Scope_channels(io,next)->let value=effects.scope_channels io in snapshot effects protect body(next value)
+ |P.Scope_piped(io,next)->let value=effects.scope_piped io in snapshot effects protect body(next value)
+ |P.Scope_finally(io,saved,channels,piped)->finalize_scope effects protect body(P.scope_restore io saved channels piped)
+let subshell_with effects protect io body=snapshot effects protect body(P.scope_start io)
+type ('d,'s,'b,'q)top_effects={top_env:'d->(string*string)list;top_remove:string->(string*string)list->(string*string)list;
+ top_cwd:'d->string;top_state:'d->'s;top_with_env:'s->(string*string)list->'s;top_put:'d->'s->unit;
+ top_buffer:int->'b;top_append:'b->string->unit;top_contents:'b->string;
+ top_read:'d->int->int->string Lwt.t;top_write:'d->int->string->unit Lwt.t;
+ top_output:'d->'q;top_stringify:exn->string}
+let rec prepare effects=function
+ |P.Top_scoped->()
+ |P.Top_environment(io,next)->let value=effects.top_env io in prepare effects(next value)
+ |P.Top_remove(name,env,next)->let value=effects.top_remove name env in prepare effects(next value)
+ |P.Top_cwd(io,next)->let value=effects.top_cwd io in prepare effects(next value)
+ |P.Top_state(io,next)->let value=effects.top_state io in prepare effects(next value)
+ |P.Top_with_env(state,env,next)->let value=effects.top_with_env state env in prepare effects(next value)
+ |P.Top_publish(io,state,next)->effects.top_put io state;prepare effects next
+let rec slurp effects=function
+ |P.Slurp_buffer(size,next)->let buffer=effects.top_buffer size in slurp effects(next buffer)
+ |P.Slurp_read(io,descriptor,count,buffer)->read_slurp effects io descriptor count buffer
+ |P.Slurp_append(buffer,text,next)->effects.top_append buffer text;slurp effects next
+ |P.Slurp_contents(buffer,next)->let text=effects.top_contents buffer in slurp effects(next text)
+ |P.Slurp_result text->Lwt.return text
+and read_slurp effects io descriptor count buffer=
+ let promise=effects.top_read io descriptor count in Lwt.bind promise(fun text->slurp effects(P.slurp_step io buffer text))
+let error_write write io descriptor text status=
+ let promise=write io descriptor text in Lwt.map(fun()->status)promise
+let rec report effects=function
+ |P.Top_stringify(error,next)->let text=effects.top_stringify error in report effects(next text)
+ |P.Top_error_write(io,descriptor,text,status)->error_write effects.top_write io descriptor text status
+let run_with effects protect command io pwd remove_name argv=
+ prepare effects(P.top_start io pwd remove_name);
+ let stdin()=slurp effects(P.slurp_start io)in
+ Lwt.catch(fun()->protect(fun()->let output=effects.top_output io in command io argv stdin output))
+  (fun error->report effects(P.top_failed io error))

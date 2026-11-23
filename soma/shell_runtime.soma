@@ -62,4 +62,53 @@ Definition external_prepared{D Q I H K W}(io:D)(output:Q)args(input:I):external_
 Definition external_start{D Q I H K W}(io:D)(output:Q)args(input:I):external_action D Q I H K W:=
  External_piped io(fun piped=>if piped then external_prepared io output args input
  else External_wrap input(external_prepared io output args)).
-Definition main:=(@prompt_start,@prompt_state,@external_start,@external_prepared,@external_spawned,@external_after_spawn,@external_after_action).
+(** Exit classification and explicit snapshot/restore ordering. *)
+Inductive exit_problem E:=Exit_requested(status:PrimInt63.int)|Exit_returned(status:PrimInt63.int)
+ |Exit_break(depth:PrimInt63.int)|Exit_continue(depth:PrimInt63.int)|Exit_other(error:E).
+Arguments Exit_requested{E}_. Arguments Exit_returned{E}_. Arguments Exit_break{E}_. Arguments Exit_continue{E}_. Arguments Exit_other{E}_.
+Inductive exit_handling E:=Exit_status(status:PrimInt63.int)|Exit_rethrow(error:E).
+Arguments Exit_status{E}_. Arguments Exit_rethrow{E}_.
+Definition exit_handle{E}(problem:exit_problem E):exit_handling E:=match problem with
+ |Exit_requested status|Exit_returned status=>Exit_status status
+ |Exit_break _|Exit_continue _=>Exit_status 0%uint63|Exit_other error=>Exit_rethrow error end.
+Inductive snapshot D S C:=Scope_state(io:D)(next:S->snapshot D S C)
+ |Scope_channels(io:D)(next:C->snapshot D S C)|Scope_piped(io:D)(next:bool->snapshot D S C)
+ |Scope_finally(io:D)(saved:S)(channels:C)(piped:bool).
+Arguments Scope_state{D S C}_ _. Arguments Scope_channels{D S C}_ _. Arguments Scope_piped{D S C}_ _. Arguments Scope_finally{D S C}_ _ _ _.
+Definition scope_start{D S C}(io:D):snapshot D S C:=Scope_state io(fun saved=>Scope_channels io(fun channels=>Scope_piped io(fun piped=>Scope_finally io saved channels piped))).
+Inductive restoration D S C:=Restore_current(io:D)(next:S->restoration D S C)
+ |Restore_combine(saved current:S)(next:S->restoration D S C)
+ |Restore_state(io:D)(value:S)(next:restoration D S C)
+ |Restore_channels(io:D)(value:C)(next:restoration D S C)
+ |Restore_piped(io:D)(value:bool)(next:restoration D S C)|Restore_done.
+Arguments Restore_current{D S C}_ _. Arguments Restore_combine{D S C}_ _ _. Arguments Restore_state{D S C}_ _ _.
+Arguments Restore_channels{D S C}_ _ _. Arguments Restore_piped{D S C}_ _ _. Arguments Restore_done{D S C}.
+Definition scope_restore{D S C}(io:D)(saved:S)(channels:C)piped:restoration D S C:=Restore_current io(fun current=>
+ Restore_combine saved current(fun value=>Restore_state io value(Restore_channels io channels(Restore_piped io piped Restore_done)))).
+(** Top-level PWD publication remains before the protected command body. *)
+Inductive preparation D S:=Top_environment(io:D)(next:list(string*string)->preparation D S)
+ |Top_remove(name:string)(env:list(string*string))(next:list(string*string)->preparation D S)
+ |Top_cwd(io:D)(next:string->preparation D S)|Top_state(io:D)(next:S->preparation D S)
+ |Top_with_env(state:S)(env:list(string*string))(next:S->preparation D S)
+ |Top_publish(io:D)(state:S)(next:preparation D S)|Top_scoped.
+Arguments Top_environment{D S}_ _. Arguments Top_remove{D S}_ _ _. Arguments Top_cwd{D S}_ _.
+Arguments Top_state{D S}_ _. Arguments Top_with_env{D S}_ _ _. Arguments Top_publish{D S}_ _ _. Arguments Top_scoped{D S}.
+Definition top_start{D S}(io:D)pwd remove_name:preparation D S:=Top_environment io(fun env=>Top_remove remove_name env(fun remaining=>
+ Top_cwd io(fun cwd=>Top_state io(fun state=>Top_with_env state((pwd,cwd)::remaining)(fun state=>Top_publish io state Top_scoped))))).
+Inductive slurp D B:=Slurp_buffer(size:PrimInt63.int)(next:B->slurp D B)
+ |Slurp_read(io:D)(descriptor count:PrimInt63.int)(buffer:B)
+ |Slurp_append(buffer:B)(text:string)(next:slurp D B)
+ |Slurp_contents(buffer:B)(next:string->slurp D B)|Slurp_result(text:string).
+Arguments Slurp_buffer{D B}_ _. Arguments Slurp_read{D B}_ _ _ _. Arguments Slurp_append{D B}_ _ _.
+Arguments Slurp_contents{D B}_ _. Arguments Slurp_result{D B}_.
+Definition slurp_more{D B}(io:D)(buffer:B):slurp D B:=Slurp_read io 0%uint63 65536%uint63 buffer.
+Definition slurp_start{D B}(io:D):slurp D B:=Slurp_buffer 256%uint63(slurp_more io).
+Definition slurp_step{D B}(io:D)(buffer:B)text:slurp D B:=if String.eqb text ""then Slurp_contents buffer Slurp_result
+ else Slurp_append buffer text(slurp_more io buffer).
+Inductive top_error D E:=Top_stringify(error:E)(next:string->top_error D E)
+ |Top_error_write(io:D)(descriptor:PrimInt63.int)(text:string)(status:PrimInt63.int).
+Arguments Top_stringify{D E}_ _. Arguments Top_error_write{D E}_ _ _ _.
+Definition top_failed{D E}(io:D)(error:E):top_error D E:=Top_stringify error(fun message=>
+ Top_error_write io 2%uint63("sh: internal error: "++message++String(ascii_of_nat 10)EmptyString)2%uint63).
+Definition main:=(@prompt_start,@prompt_state,@external_start,@external_prepared,@external_spawned,@external_after_spawn,@external_after_action,
+ @exit_handle,@scope_start,@scope_restore,@top_start,@slurp_start,@slurp_step,@top_failed).
