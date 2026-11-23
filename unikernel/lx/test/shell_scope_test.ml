@@ -189,7 +189,9 @@ let callback_lifetime_check()=
  List.iter(fun(arguments,event)->
   let before=callback_lifetime true arguments event and after=callback_lifetime false arguments event in
   if before=[]then failwith"scope synchronous callback lifetime probe did not run";
-  if not(List.for_all(fun(input,output,io)->not input && output=(event="quote"||event="unlines"||event="string byte") && io=(event<>"quote"&&event<>"unlines"))before)then
+  let expected=if Sys.backend_type=Sys.Bytecode then true,true,true
+   else false,(event="quote"||event="unlines"||event="string byte"),(event<>"quote"&&event<>"unlines")in
+  if not(List.for_all((=)expected)before)then
    failwith"raw synchronous callback lifetime probe lost sensitivity";
   if before<>after then begin
    let show values=String.concat","(List.map(fun(a,b,c)->Printf.sprintf"%b/%b/%b"a b c)values)in
@@ -238,7 +240,8 @@ let environment_allocation_lifetime_check()=
   Gc.set{settings with minor_heap_size=4096;space_overhead=20};
   for _=1 to 3 do
    let before=environment_allocation_lifetime true and after=environment_allocation_lifetime false in
-   if not(List.mem(false,false,true)before)then failwith"raw env rendering GC alarm did not observe terminal provider release";
+   let terminal=if Sys.backend_type=Sys.Bytecode then true,true,true else false,false,true in
+   if not(List.mem terminal before)then failwith"raw env rendering GC alarm did not observe terminal provider release";
    if before<>after then failwith"env rendering allocations retain state/input after the terminal decision"
   done);
  Printf.printf"PASS: 3 actual env rendering GC-alarm probes release input/IO and retain the output record at native allocation stages.\n"
@@ -300,7 +303,8 @@ let source_alias_check()=
    else let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["PATH",""]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
     Lwt_main.run(N.command io["source";"alias"]~stdin:(fun()->Lwt.return ""){N.o=output;e=output}))in
  let old=run true and fresh=run false in
- if Sys.backend_type=Sys.Native&&old<>11 then failwith"native dot-name alias probe lost pool-sharing sensitivity";
+ let expected=if Sys.backend_type=Sys.Bytecode then 1 else 11 in
+ if old<>expected then failwith"dot-name alias probe lost backend-specific pool-sharing sensitivity";
  if fresh<>old then failwith"empty PATH segment lost the backend-specific public dot-name string alias";
  Printf.printf"PASS: empty PATH component retains the raw public dot-name alias.\n"
 let[@inline never] prepare_source_lifetime original stage positions=
@@ -410,7 +414,8 @@ let cd_alias_check()=
     let status=invoke["cd";"-"]in let state=get()in
     status,state.S.state_cwd,List.assoc_opt "QWD"state.state_env,List.assoc_opt "XLDPWD"state.state_env))in
  let before=run true and after=run false in
- if Sys.backend_type=Sys.Native&&before<>(0,"/",Some"/",Some"/scripts")then failwith"native cd alias probe lost pool-sharing sensitivity";
+ let expected=if Sys.backend_type=Sys.Bytecode then 0,"/scripts",Some"/",Some"/scripts" else 0,"/",Some"/",Some"/scripts"in
+ if before<>expected then failwith"cd alias probe lost backend-specific pool-sharing sensitivity";
  if before<>after then failwith"cd lost backend-specific public PWD/OLDPWD key aliases";
  Printf.printf"PASS: cd shares PWD with public Shell.run and preserves the observable OLDPWD key alias.\n"
 let cd_allocation_check()=
