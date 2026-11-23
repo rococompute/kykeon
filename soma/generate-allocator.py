@@ -76,6 +76,11 @@ MODULES = {
         "empty_mirror_plan", "empty_range_removal", "empty_reservations_reject",
         "ready_wait_condition_has_no_further_effect", "interrupted_wait_has_no_clock_effect",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_syscall": ("kernel_syscall", {
+        "tree_exactly_declared", "declared_entries_match_tree", "zero_call_is_unknown", "negative_call_is_unknown",
+        "maximum_call_is_unknown", "clone3_compatibility_return", "high_madvise_selected",
+        "invalid_signal_mask_selected",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",

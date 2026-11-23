@@ -74,6 +74,15 @@ shell and seven-agent boot checks also pass. These are local contracts and
 behavioral evidence, not a proof of the entire kernel. The full kernel scope
 and remaining slices are tracked in `KERNEL-REWRITE.md`.
 
+`kernel_syscall.soma` owns complete syscall-number selection: 153 recognized
+numbers, alias modes, fixed compatibility returns and guarded memory/signal
+cases. A balanced tree returns 97 typed actions to native handlers. Eight
+checked properties establish exact declared tree contents, lookup for every
+entry, selected unknown cases and guard cases; only the primitive Int63 type
+is permitted. These do not verify the remaining handler bodies. 90,785
+comparisons check actions, values and argument-read order against the pinned
+original table. Image/test gates record `build/soma-kernel_syscall.json`.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

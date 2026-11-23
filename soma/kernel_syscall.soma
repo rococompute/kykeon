@@ -1,0 +1,582 @@
+(** Complete syscall selection from kernel.ml at d4dadcb. A balanced
+    tree keeps lookup logarithmic. Guest/Lwt effects stay in typed handlers. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import ListNotations.
+Inductive syscall_kind :=
+| Sys_access_at
+| Sys_affinity
+| Sys_bind
+| Sys_brk
+| Sys_chdir
+| Sys_clock_getres
+| Sys_clock_gettime
+| Sys_clock_nanosleep
+| Sys_clone
+| Sys_close
+| Sys_close_range
+| Sys_connect
+| Sys_dontneed
+| Sys_dup
+| Sys_dup3
+| Sys_epoll_create
+| Sys_epoll_ctl
+| Sys_epoll_wait (legacy_wait : bool)
+| Sys_eventfd
+| Sys_execve
+| Sys_exit
+| Sys_exit_group
+| Sys_fchdir
+| Sys_fcntl
+| Sys_flock
+| Sys_futex
+| Sys_getcwd
+| Sys_getdents
+| Sys_getgroups
+| Sys_getlimit (legacy_limit : bool)
+| Sys_getpgid
+| Sys_getpid
+| Sys_getppid
+| Sys_getrandom
+| Sys_getresid
+| Sys_getsockopt
+| Sys_gettid
+| Sys_gettimeofday
+| Sys_getusage
+| Sys_high_madvise
+| Sys_high_munmap
+| Sys_invalid_sigprocmask
+| Sys_ioctl
+| Sys_link_at
+| Sys_memfd
+| Sys_message_io (send_mode : bool)
+| Sys_mkdir_at
+| Sys_mmap
+| Sys_mremap
+| Sys_munmap
+| Sys_nanosleep
+| Sys_openat
+| Sys_pipe
+| Sys_positional_io (read_mode : bool)
+| Sys_ppoll
+| Sys_prctl
+| Sys_pselect
+| Sys_read
+| Sys_readlink_at
+| Sys_recvfrom
+| Sys_rename_at
+| Sys_return (value : PrimInt63.int)
+| Sys_seek
+| Sys_sendto
+| Sys_set_tid_address
+| Sys_setpgid
+| Sys_setsid
+| Sys_sigaction
+| Sys_sigaltstack
+| Sys_signal (is_tgkill : bool) (is_kill : bool)
+| Sys_sigpending
+| Sys_sigprocmask
+| Sys_sigreturn
+| Sys_sigsuspend
+| Sys_sigtimedwait
+| Sys_socket
+| Sys_socketpair
+| Sys_sockname (local_name : bool)
+| Sys_stat
+| Sys_stat_at (legacy_stat : bool)
+| Sys_statfs
+| Sys_symlink_at
+| Sys_sync_cache
+| Sys_sysinfo
+| Sys_timer_create
+| Sys_timer_get
+| Sys_timer_set
+| Sys_times
+| Sys_truncate
+| Sys_umask
+| Sys_uname
+| Sys_unknown
+| Sys_unlink_at
+| Sys_vector_io (write_mode : bool)
+| Sys_wait4
+| Sys_write
+| Sys_yield.
+Inductive syscall_entry := Entry_kind (kind : syscall_kind)
+| Entry_munmap | Entry_madvise | Entry_mremap | Entry_sigprocmask.
+Inductive dispatch_tree := Dispatch_empty
+| Dispatch_node (number : PrimInt63.int) (entry : syscall_entry) (low high : dispatch_tree).
+Definition declared_entries : list (PrimInt63.int * syscall_entry) := [
+  (17%uint63, Entry_kind (Sys_getcwd));
+  (19%uint63, Entry_kind (Sys_eventfd));
+  (20%uint63, Entry_kind (Sys_epoll_create));
+  (21%uint63, Entry_kind (Sys_epoll_ctl));
+  (22%uint63, Entry_kind (Sys_epoll_wait true));
+  (23%uint63, Entry_kind (Sys_dup));
+  (24%uint63, Entry_kind (Sys_dup3));
+  (25%uint63, Entry_kind (Sys_fcntl));
+  (29%uint63, Entry_kind (Sys_ioctl));
+  (32%uint63, Entry_kind (Sys_flock));
+  (34%uint63, Entry_kind (Sys_mkdir_at));
+  (35%uint63, Entry_kind (Sys_unlink_at));
+  (36%uint63, Entry_kind (Sys_symlink_at));
+  (37%uint63, Entry_kind (Sys_link_at));
+  (38%uint63, Entry_kind (Sys_rename_at));
+  (43%uint63, Entry_kind (Sys_statfs));
+  (44%uint63, Entry_kind (Sys_statfs));
+  (46%uint63, Entry_kind (Sys_truncate));
+  (48%uint63, Entry_kind (Sys_access_at));
+  (49%uint63, Entry_kind (Sys_chdir));
+  (50%uint63, Entry_kind (Sys_fchdir));
+  (52%uint63, Entry_kind (Sys_return 0%uint63));
+  (53%uint63, Entry_kind (Sys_return 0%uint63));
+  (54%uint63, Entry_kind (Sys_return 0%uint63));
+  (55%uint63, Entry_kind (Sys_return 0%uint63));
+  (56%uint63, Entry_kind (Sys_openat));
+  (57%uint63, Entry_kind (Sys_close));
+  (59%uint63, Entry_kind (Sys_pipe));
+  (61%uint63, Entry_kind (Sys_getdents));
+  (62%uint63, Entry_kind (Sys_seek));
+  (63%uint63, Entry_kind (Sys_read));
+  (64%uint63, Entry_kind (Sys_write));
+  (65%uint63, Entry_kind (Sys_vector_io false));
+  (66%uint63, Entry_kind (Sys_vector_io true));
+  (67%uint63, Entry_kind (Sys_positional_io true));
+  (68%uint63, Entry_kind (Sys_positional_io false));
+  (71%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 22%uint63)));
+  (72%uint63, Entry_kind (Sys_pselect));
+  (73%uint63, Entry_kind (Sys_ppoll));
+  (78%uint63, Entry_kind (Sys_readlink_at));
+  (79%uint63, Entry_kind (Sys_stat_at true));
+  (80%uint63, Entry_kind (Sys_stat));
+  (81%uint63, Entry_kind (Sys_return 0%uint63));
+  (82%uint63, Entry_kind (Sys_return 0%uint63));
+  (83%uint63, Entry_kind (Sys_return 0%uint63));
+  (85%uint63, Entry_kind (Sys_timer_create));
+  (86%uint63, Entry_kind (Sys_timer_set));
+  (87%uint63, Entry_kind (Sys_timer_get));
+  (88%uint63, Entry_kind (Sys_return 0%uint63));
+  (93%uint63, Entry_kind (Sys_exit));
+  (94%uint63, Entry_kind (Sys_exit_group));
+  (95%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 38%uint63)));
+  (96%uint63, Entry_kind (Sys_set_tid_address));
+  (98%uint63, Entry_kind (Sys_futex));
+  (99%uint63, Entry_kind (Sys_return 0%uint63));
+  (100%uint63, Entry_kind (Sys_return 0%uint63));
+  (101%uint63, Entry_kind (Sys_nanosleep));
+  (113%uint63, Entry_kind (Sys_clock_gettime));
+  (114%uint63, Entry_kind (Sys_clock_getres));
+  (115%uint63, Entry_kind (Sys_clock_nanosleep));
+  (118%uint63, Entry_kind (Sys_return 0%uint63));
+  (119%uint63, Entry_kind (Sys_return 0%uint63));
+  (120%uint63, Entry_kind (Sys_return 0%uint63));
+  (121%uint63, Entry_kind (Sys_return 0%uint63));
+  (122%uint63, Entry_kind (Sys_return 0%uint63));
+  (123%uint63, Entry_kind (Sys_affinity));
+  (124%uint63, Entry_kind (Sys_yield));
+  (129%uint63, Entry_kind (Sys_signal false true));
+  (130%uint63, Entry_kind (Sys_signal false false));
+  (131%uint63, Entry_kind (Sys_signal true false));
+  (132%uint63, Entry_kind (Sys_sigaltstack));
+  (133%uint63, Entry_kind (Sys_sigsuspend));
+  (134%uint63, Entry_kind (Sys_sigaction));
+  (135%uint63, Entry_sigprocmask);
+  (136%uint63, Entry_kind (Sys_sigpending));
+  (137%uint63, Entry_kind (Sys_sigtimedwait));
+  (139%uint63, Entry_kind (Sys_sigreturn));
+  (140%uint63, Entry_kind (Sys_return 0%uint63));
+  (141%uint63, Entry_kind (Sys_return 0%uint63));
+  (143%uint63, Entry_kind (Sys_return 0%uint63));
+  (144%uint63, Entry_kind (Sys_return 0%uint63));
+  (145%uint63, Entry_kind (Sys_return 0%uint63));
+  (146%uint63, Entry_kind (Sys_return 0%uint63));
+  (147%uint63, Entry_kind (Sys_return 0%uint63));
+  (148%uint63, Entry_kind (Sys_getresid));
+  (149%uint63, Entry_kind (Sys_return 0%uint63));
+  (150%uint63, Entry_kind (Sys_getresid));
+  (151%uint63, Entry_kind (Sys_return 0%uint63));
+  (152%uint63, Entry_kind (Sys_return 0%uint63));
+  (153%uint63, Entry_kind (Sys_times));
+  (154%uint63, Entry_kind (Sys_setpgid));
+  (155%uint63, Entry_kind (Sys_getpgid));
+  (156%uint63, Entry_kind (Sys_return 1%uint63));
+  (157%uint63, Entry_kind (Sys_setsid));
+  (158%uint63, Entry_kind (Sys_getgroups));
+  (159%uint63, Entry_kind (Sys_return 0%uint63));
+  (160%uint63, Entry_kind (Sys_uname));
+  (163%uint63, Entry_kind (Sys_getlimit true));
+  (164%uint63, Entry_kind (Sys_return 0%uint63));
+  (165%uint63, Entry_kind (Sys_getusage));
+  (166%uint63, Entry_kind (Sys_umask));
+  (167%uint63, Entry_kind (Sys_prctl));
+  (169%uint63, Entry_kind (Sys_gettimeofday));
+  (172%uint63, Entry_kind (Sys_getpid));
+  (173%uint63, Entry_kind (Sys_getppid));
+  (174%uint63, Entry_kind (Sys_return 1000%uint63));
+  (175%uint63, Entry_kind (Sys_return 1000%uint63));
+  (176%uint63, Entry_kind (Sys_return 1000%uint63));
+  (177%uint63, Entry_kind (Sys_return 1000%uint63));
+  (178%uint63, Entry_kind (Sys_gettid));
+  (179%uint63, Entry_kind (Sys_sysinfo));
+  (198%uint63, Entry_kind (Sys_socket));
+  (199%uint63, Entry_kind (Sys_socketpair));
+  (200%uint63, Entry_kind (Sys_bind));
+  (201%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 95%uint63)));
+  (202%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 95%uint63)));
+  (203%uint63, Entry_kind (Sys_connect));
+  (204%uint63, Entry_kind (Sys_sockname true));
+  (205%uint63, Entry_kind (Sys_sockname false));
+  (206%uint63, Entry_kind (Sys_sendto));
+  (207%uint63, Entry_kind (Sys_recvfrom));
+  (208%uint63, Entry_kind (Sys_return 0%uint63));
+  (209%uint63, Entry_kind (Sys_getsockopt));
+  (210%uint63, Entry_kind (Sys_return 0%uint63));
+  (211%uint63, Entry_kind (Sys_message_io true));
+  (212%uint63, Entry_kind (Sys_message_io false));
+  (214%uint63, Entry_kind (Sys_brk));
+  (215%uint63, Entry_munmap);
+  (216%uint63, Entry_mremap);
+  (220%uint63, Entry_kind (Sys_clone));
+  (221%uint63, Entry_kind (Sys_execve));
+  (222%uint63, Entry_kind (Sys_mmap));
+  (223%uint63, Entry_kind (Sys_return 0%uint63));
+  (226%uint63, Entry_kind (Sys_sync_cache));
+  (227%uint63, Entry_kind (Sys_return 0%uint63));
+  (228%uint63, Entry_kind (Sys_return 0%uint63));
+  (229%uint63, Entry_kind (Sys_return 0%uint63));
+  (230%uint63, Entry_kind (Sys_return 0%uint63));
+  (231%uint63, Entry_kind (Sys_return 0%uint63));
+  (232%uint63, Entry_kind (Sys_return 0%uint63));
+  (233%uint63, Entry_madvise);
+  (242%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 95%uint63)));
+  (260%uint63, Entry_kind (Sys_wait4));
+  (261%uint63, Entry_kind (Sys_getlimit false));
+  (276%uint63, Entry_kind (Sys_rename_at));
+  (278%uint63, Entry_kind (Sys_getrandom));
+  (279%uint63, Entry_kind (Sys_memfd));
+  (291%uint63, Entry_kind (Sys_stat_at false));
+  (293%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 38%uint63)));
+  (435%uint63, Entry_kind (Sys_return (PrimInt63.sub 0%uint63 38%uint63)));
+  (436%uint63, Entry_kind (Sys_close_range));
+  (439%uint63, Entry_kind (Sys_access_at));
+  (441%uint63, Entry_kind (Sys_epoll_wait false))].
+Definition table := (Dispatch_node 139%uint63 (Entry_kind (Sys_sigreturn))
+(Dispatch_node 73%uint63 (Entry_kind (Sys_ppoll))
+  (Dispatch_node 49%uint63 (Entry_kind (Sys_chdir))
+    (Dispatch_node 32%uint63 (Entry_kind (Sys_flock))
+      (Dispatch_node 22%uint63 (Entry_kind (Sys_epoll_wait true))
+        (Dispatch_node 20%uint63 (Entry_kind (Sys_epoll_create))
+          (Dispatch_node 19%uint63 (Entry_kind (Sys_eventfd))
+            (Dispatch_node 17%uint63 (Entry_kind (Sys_getcwd))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 21%uint63 (Entry_kind (Sys_epoll_ctl))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 25%uint63 (Entry_kind (Sys_fcntl))
+          (Dispatch_node 24%uint63 (Entry_kind (Sys_dup3))
+            (Dispatch_node 23%uint63 (Entry_kind (Sys_dup))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 29%uint63 (Entry_kind (Sys_ioctl))
+            Dispatch_empty
+            Dispatch_empty)))
+      (Dispatch_node 38%uint63 (Entry_kind (Sys_rename_at))
+        (Dispatch_node 36%uint63 (Entry_kind (Sys_symlink_at))
+          (Dispatch_node 35%uint63 (Entry_kind (Sys_unlink_at))
+            (Dispatch_node 34%uint63 (Entry_kind (Sys_mkdir_at))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 37%uint63 (Entry_kind (Sys_link_at))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 46%uint63 (Entry_kind (Sys_truncate))
+          (Dispatch_node 44%uint63 (Entry_kind (Sys_statfs))
+            (Dispatch_node 43%uint63 (Entry_kind (Sys_statfs))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 48%uint63 (Entry_kind (Sys_access_at))
+            Dispatch_empty
+            Dispatch_empty))))
+    (Dispatch_node 62%uint63 (Entry_kind (Sys_seek))
+      (Dispatch_node 55%uint63 (Entry_kind (Sys_return 0%uint63))
+        (Dispatch_node 53%uint63 (Entry_kind (Sys_return 0%uint63))
+          (Dispatch_node 52%uint63 (Entry_kind (Sys_return 0%uint63))
+            (Dispatch_node 50%uint63 (Entry_kind (Sys_fchdir))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 54%uint63 (Entry_kind (Sys_return 0%uint63))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 59%uint63 (Entry_kind (Sys_pipe))
+          (Dispatch_node 57%uint63 (Entry_kind (Sys_close))
+            (Dispatch_node 56%uint63 (Entry_kind (Sys_openat))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 61%uint63 (Entry_kind (Sys_getdents))
+            Dispatch_empty
+            Dispatch_empty)))
+      (Dispatch_node 67%uint63 (Entry_kind (Sys_positional_io true))
+        (Dispatch_node 65%uint63 (Entry_kind (Sys_vector_io false))
+          (Dispatch_node 64%uint63 (Entry_kind (Sys_write))
+            (Dispatch_node 63%uint63 (Entry_kind (Sys_read))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 66%uint63 (Entry_kind (Sys_vector_io true))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 71%uint63 (Entry_kind (Sys_return (PrimInt63.sub 0%uint63 22%uint63)))
+          (Dispatch_node 68%uint63 (Entry_kind (Sys_positional_io false))
+            Dispatch_empty
+            Dispatch_empty)
+          (Dispatch_node 72%uint63 (Entry_kind (Sys_pselect))
+            Dispatch_empty
+            Dispatch_empty)))))
+  (Dispatch_node 113%uint63 (Entry_kind (Sys_clock_gettime))
+    (Dispatch_node 88%uint63 (Entry_kind (Sys_return 0%uint63))
+      (Dispatch_node 82%uint63 (Entry_kind (Sys_return 0%uint63))
+        (Dispatch_node 80%uint63 (Entry_kind (Sys_stat))
+          (Dispatch_node 79%uint63 (Entry_kind (Sys_stat_at true))
+            (Dispatch_node 78%uint63 (Entry_kind (Sys_readlink_at))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 81%uint63 (Entry_kind (Sys_return 0%uint63))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 86%uint63 (Entry_kind (Sys_timer_set))
+          (Dispatch_node 85%uint63 (Entry_kind (Sys_timer_create))
+            (Dispatch_node 83%uint63 (Entry_kind (Sys_return 0%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 87%uint63 (Entry_kind (Sys_timer_get))
+            Dispatch_empty
+            Dispatch_empty)))
+      (Dispatch_node 98%uint63 (Entry_kind (Sys_futex))
+        (Dispatch_node 95%uint63 (Entry_kind (Sys_return (PrimInt63.sub 0%uint63 38%uint63)))
+          (Dispatch_node 94%uint63 (Entry_kind (Sys_exit_group))
+            (Dispatch_node 93%uint63 (Entry_kind (Sys_exit))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 96%uint63 (Entry_kind (Sys_set_tid_address))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 100%uint63 (Entry_kind (Sys_return 0%uint63))
+          (Dispatch_node 99%uint63 (Entry_kind (Sys_return 0%uint63))
+            Dispatch_empty
+            Dispatch_empty)
+          (Dispatch_node 101%uint63 (Entry_kind (Sys_nanosleep))
+            Dispatch_empty
+            Dispatch_empty))))
+    (Dispatch_node 129%uint63 (Entry_kind (Sys_signal false true))
+      (Dispatch_node 120%uint63 (Entry_kind (Sys_return 0%uint63))
+        (Dispatch_node 118%uint63 (Entry_kind (Sys_return 0%uint63))
+          (Dispatch_node 115%uint63 (Entry_kind (Sys_clock_nanosleep))
+            (Dispatch_node 114%uint63 (Entry_kind (Sys_clock_getres))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 119%uint63 (Entry_kind (Sys_return 0%uint63))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 123%uint63 (Entry_kind (Sys_affinity))
+          (Dispatch_node 122%uint63 (Entry_kind (Sys_return 0%uint63))
+            (Dispatch_node 121%uint63 (Entry_kind (Sys_return 0%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 124%uint63 (Entry_kind (Sys_yield))
+            Dispatch_empty
+            Dispatch_empty)))
+      (Dispatch_node 134%uint63 (Entry_kind (Sys_sigaction))
+        (Dispatch_node 132%uint63 (Entry_kind (Sys_sigaltstack))
+          (Dispatch_node 131%uint63 (Entry_kind (Sys_signal true false))
+            (Dispatch_node 130%uint63 (Entry_kind (Sys_signal false false))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 133%uint63 (Entry_kind (Sys_sigsuspend))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 136%uint63 (Entry_kind (Sys_sigpending))
+          (Dispatch_node 135%uint63 (Entry_sigprocmask)
+            Dispatch_empty
+            Dispatch_empty)
+          (Dispatch_node 137%uint63 (Entry_kind (Sys_sigtimedwait))
+            Dispatch_empty
+            Dispatch_empty))))))
+(Dispatch_node 202%uint63 (Entry_kind (Sys_return (PrimInt63.sub 0%uint63 95%uint63)))
+  (Dispatch_node 160%uint63 (Entry_kind (Sys_uname))
+    (Dispatch_node 150%uint63 (Entry_kind (Sys_getresid))
+      (Dispatch_node 145%uint63 (Entry_kind (Sys_return 0%uint63))
+        (Dispatch_node 143%uint63 (Entry_kind (Sys_return 0%uint63))
+          (Dispatch_node 141%uint63 (Entry_kind (Sys_return 0%uint63))
+            (Dispatch_node 140%uint63 (Entry_kind (Sys_return 0%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 144%uint63 (Entry_kind (Sys_return 0%uint63))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 148%uint63 (Entry_kind (Sys_getresid))
+          (Dispatch_node 147%uint63 (Entry_kind (Sys_return 0%uint63))
+            (Dispatch_node 146%uint63 (Entry_kind (Sys_return 0%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 149%uint63 (Entry_kind (Sys_return 0%uint63))
+            Dispatch_empty
+            Dispatch_empty)))
+      (Dispatch_node 155%uint63 (Entry_kind (Sys_getpgid))
+        (Dispatch_node 153%uint63 (Entry_kind (Sys_times))
+          (Dispatch_node 152%uint63 (Entry_kind (Sys_return 0%uint63))
+            (Dispatch_node 151%uint63 (Entry_kind (Sys_return 0%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 154%uint63 (Entry_kind (Sys_setpgid))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 158%uint63 (Entry_kind (Sys_getgroups))
+          (Dispatch_node 157%uint63 (Entry_kind (Sys_setsid))
+            (Dispatch_node 156%uint63 (Entry_kind (Sys_return 1%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 159%uint63 (Entry_kind (Sys_return 0%uint63))
+            Dispatch_empty
+            Dispatch_empty))))
+    (Dispatch_node 175%uint63 (Entry_kind (Sys_return 1000%uint63))
+      (Dispatch_node 167%uint63 (Entry_kind (Sys_prctl))
+        (Dispatch_node 165%uint63 (Entry_kind (Sys_getusage))
+          (Dispatch_node 164%uint63 (Entry_kind (Sys_return 0%uint63))
+            (Dispatch_node 163%uint63 (Entry_kind (Sys_getlimit true))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 166%uint63 (Entry_kind (Sys_umask))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 173%uint63 (Entry_kind (Sys_getppid))
+          (Dispatch_node 172%uint63 (Entry_kind (Sys_getpid))
+            (Dispatch_node 169%uint63 (Entry_kind (Sys_gettimeofday))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 174%uint63 (Entry_kind (Sys_return 1000%uint63))
+            Dispatch_empty
+            Dispatch_empty)))
+      (Dispatch_node 198%uint63 (Entry_kind (Sys_socket))
+        (Dispatch_node 178%uint63 (Entry_kind (Sys_gettid))
+          (Dispatch_node 177%uint63 (Entry_kind (Sys_return 1000%uint63))
+            (Dispatch_node 176%uint63 (Entry_kind (Sys_return 1000%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 179%uint63 (Entry_kind (Sys_sysinfo))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 200%uint63 (Entry_kind (Sys_bind))
+          (Dispatch_node 199%uint63 (Entry_kind (Sys_socketpair))
+            Dispatch_empty
+            Dispatch_empty)
+          (Dispatch_node 201%uint63 (Entry_kind (Sys_return (PrimInt63.sub 0%uint63 95%uint63)))
+            Dispatch_empty
+            Dispatch_empty)))))
+  (Dispatch_node 227%uint63 (Entry_kind (Sys_return 0%uint63))
+    (Dispatch_node 212%uint63 (Entry_kind (Sys_message_io false))
+      (Dispatch_node 207%uint63 (Entry_kind (Sys_recvfrom))
+        (Dispatch_node 205%uint63 (Entry_kind (Sys_sockname false))
+          (Dispatch_node 204%uint63 (Entry_kind (Sys_sockname true))
+            (Dispatch_node 203%uint63 (Entry_kind (Sys_connect))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 206%uint63 (Entry_kind (Sys_sendto))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 210%uint63 (Entry_kind (Sys_return 0%uint63))
+          (Dispatch_node 209%uint63 (Entry_kind (Sys_getsockopt))
+            (Dispatch_node 208%uint63 (Entry_kind (Sys_return 0%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 211%uint63 (Entry_kind (Sys_message_io true))
+            Dispatch_empty
+            Dispatch_empty)))
+      (Dispatch_node 221%uint63 (Entry_kind (Sys_execve))
+        (Dispatch_node 216%uint63 (Entry_mremap)
+          (Dispatch_node 215%uint63 (Entry_munmap)
+            (Dispatch_node 214%uint63 (Entry_kind (Sys_brk))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 220%uint63 (Entry_kind (Sys_clone))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 223%uint63 (Entry_kind (Sys_return 0%uint63))
+          (Dispatch_node 222%uint63 (Entry_kind (Sys_mmap))
+            Dispatch_empty
+            Dispatch_empty)
+          (Dispatch_node 226%uint63 (Entry_kind (Sys_sync_cache))
+            Dispatch_empty
+            Dispatch_empty))))
+    (Dispatch_node 276%uint63 (Entry_kind (Sys_rename_at))
+      (Dispatch_node 232%uint63 (Entry_kind (Sys_return 0%uint63))
+        (Dispatch_node 230%uint63 (Entry_kind (Sys_return 0%uint63))
+          (Dispatch_node 229%uint63 (Entry_kind (Sys_return 0%uint63))
+            (Dispatch_node 228%uint63 (Entry_kind (Sys_return 0%uint63))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 231%uint63 (Entry_kind (Sys_return 0%uint63))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 260%uint63 (Entry_kind (Sys_wait4))
+          (Dispatch_node 242%uint63 (Entry_kind (Sys_return (PrimInt63.sub 0%uint63 95%uint63)))
+            (Dispatch_node 233%uint63 (Entry_madvise)
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 261%uint63 (Entry_kind (Sys_getlimit false))
+            Dispatch_empty
+            Dispatch_empty)))
+      (Dispatch_node 435%uint63 (Entry_kind (Sys_return (PrimInt63.sub 0%uint63 38%uint63)))
+        (Dispatch_node 291%uint63 (Entry_kind (Sys_stat_at false))
+          (Dispatch_node 279%uint63 (Entry_kind (Sys_memfd))
+            (Dispatch_node 278%uint63 (Entry_kind (Sys_getrandom))
+              Dispatch_empty
+              Dispatch_empty)
+            Dispatch_empty)
+          (Dispatch_node 293%uint63 (Entry_kind (Sys_return (PrimInt63.sub 0%uint63 38%uint63)))
+            Dispatch_empty
+            Dispatch_empty))
+        (Dispatch_node 439%uint63 (Entry_kind (Sys_access_at))
+          (Dispatch_node 436%uint63 (Entry_kind (Sys_close_range))
+            Dispatch_empty
+            Dispatch_empty)
+          (Dispatch_node 441%uint63 (Entry_kind (Sys_epoll_wait false))
+            Dispatch_empty
+            Dispatch_empty))))))).
+Fixpoint lookup number tree := match tree with
+| Dispatch_empty => Entry_kind Sys_unknown
+| Dispatch_node key entry low high => if PrimInt63.eqb number key then entry
+    else if PrimInt63.ltsb number key then lookup number low else lookup number high end.
+Definition classify high_base (arguments : nat -> PrimInt63.int) number :=
+  match lookup number table with
+  | Entry_kind kind => kind
+  | Entry_munmap => if PrimInt63.lesb high_base (arguments 0) then Sys_high_munmap else Sys_munmap
+  | Entry_mremap => if PrimInt63.lesb high_base (arguments 0) then Sys_return (PrimInt63.sub 0%uint63 12%uint63) else Sys_mremap
+  | Entry_madvise => if PrimInt63.lesb high_base (arguments 0) then Sys_high_madvise
+      else if PrimInt63.eqb (arguments 2) 4%uint63 then Sys_dontneed else Sys_return 0%uint63
+  | Entry_sigprocmask => if PrimInt63.ltsb 2%uint63 (arguments 0) then Sys_invalid_sigprocmask else Sys_sigprocmask
+  end.
+Definition main := classify.

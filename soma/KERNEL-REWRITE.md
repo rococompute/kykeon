@@ -23,10 +23,18 @@ memory, 3,468 wait-order and 20,017 scalar cases. The actual guest regression
 socketpair hangup and repeated mmap/munmap using the existing Python payload.
 It makes no model calls and changes no C/assembly source.
 
+`kernel_syscall.soma` owns all syscall-number selection, alias modes,
+compatibility returns and guarded high-memory/signal-mask cases. Its balanced
+tree has 153 number entries and returns 97 typed actions. Eight local properties
+check exact declared tree membership, lookup for every declared entry, unknown
+probes and guarded cases. Native handlers consume the selected action; their
+remaining policies are still being migrated. 90,785 differential cases compare
+selection, return values and ordered argument reads with the original table.
+
 ## Remaining kernel scope
 
-1. Complete syscall selection and scalar/ABI policies, including existing
-   aliases, guarded cases, compatibility returns and unknown-call behavior.
+1. Scalar/ABI policies and syscall handler bodies. Complete number selection,
+   aliases, guarded cases and compatibility returns are in Soma.
 2. Descriptor installation/lifetime, read/write and socket policies, epoll
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal delivery/return.

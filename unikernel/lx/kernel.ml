@@ -17,6 +17,7 @@ let src = Logs.Src.create "lx" ~doc:"Linux personality"
 module Log = (val Logs.src_log src : Logs.LOG)
 
 module Policy = Kernel_policy
+module Dispatch = Kernel_syscall
 
 let trace = ref false
 let ( let* ) = Lwt.bind
@@ -1395,9 +1396,9 @@ let syscall th nr : int Lwt.t =
         | _ -> s)
     | _ -> s
   in
-  match nr with
-  (* --- files --- *)
-  | 56 (* openat *) -> (
+  match Dispatch.classify Guest.high_base a nr with
+  | Dispatch.Sys_return value -> ret value
+  | Dispatch.Sys_openat -> (
       let path = path_arg 1 and flags = u32 (a 2) and mode = a 3 in
       match dir_of p (a 0) path with
       | Error e -> ret e
@@ -1409,17 +1410,17 @@ let syscall th nr : int Lwt.t =
               | _ -> Lwt.return_unit)
               >|= fun () -> install_fd ~cloexec:(flags land o_cloexec <> 0) p o
           | Error e -> ret e))
-  | 57 (* close *) -> ret (close_fd p (a 0))
-  | 63 (* read *) -> (
+  | Dispatch.Sys_close -> ret (close_fd p (a 0))
+  | Dispatch.Sys_read -> (
       match get_fd p (a 0) with None -> ret (-ebadf) | Some f -> obj_read th f.obj (a 1) (a 2))
-  | 64 (* write *) -> (
+  | Dispatch.Sys_write -> (
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
       | Some f ->
           let data = Guest.peek (a 1) (a 2) in
           if !trace && a 0 = 2 then Log.info (fun m -> m "[%d] stderr: %S" p.pid (String.sub data 0 (min 400 (String.length data))));
           obj_write th f.obj data)
-  | 65 | 66 (* readv / writev *) -> (
+  | Dispatch.Sys_vector_io write_mode -> (
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
       | Some f ->
@@ -1431,7 +1432,7 @@ let syscall th nr : int Lwt.t =
               if len = 0 then go (i + 1) acc
               else
                 let* r =
-                  if nr = 65 then obj_read th f.obj base len
+                  if (not write_mode) then obj_read th f.obj base len
                   else begin
                     let data = Guest.peek base len in
                     if !trace && a 0 = 2 then Log.info (fun m -> m "[%d] stderr: %S" p.pid (String.sub data 0 (min 400 len)));
@@ -1442,7 +1443,7 @@ let syscall th nr : int Lwt.t =
                 else if r < len then ret (acc + r)
                 else go (i + 1) (acc + r)
           in
-          if nr = 66 then begin
+          if write_mode then begin
             (* gather into one write so that tty output stays atomic *)
             let b = Buffer.create 256 in
             for i = 0 to cnt - 1 do
@@ -1452,10 +1453,10 @@ let syscall th nr : int Lwt.t =
             obj_write th f.obj (Buffer.contents b)
           end
           else go 0 0)
-  | 67 | 68 (* pread64 / pwrite64 *) -> (
+  | Dispatch.Sys_positional_io read_mode -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Reg n; _ }; _ } ->
-          if nr = 67 then Vfs.pread_guest n (a 3) (a 1) (a 2)
+          if read_mode then Vfs.pread_guest n (a 3) (a 1) (a 2)
           else begin
             let data = Guest.peek (a 1) (a 2) in
             if Hashtbl.mem shared_maps n.ino then shared_mirror_write n.ino (a 3) data;
@@ -1464,11 +1465,11 @@ let syscall th nr : int Lwt.t =
       | Some { obj = ({ k = (Null | Zero | Rand); _ } as o); _ } ->
           (* These Linux character devices accept positional I/O. Bun reads
              noninteractive stdin with pread even when fd 0 is /dev/null. *)
-          if nr = 67 then obj_read th o (a 1) (a 2)
+          if read_mode then obj_read th o (a 1) (a 2)
           else obj_write th o (Guest.peek (a 1) (a 2))
       | Some _ -> ret (-espipe)
       | None -> ret (-ebadf))
-  | 62 (* lseek *) -> (
+  | Dispatch.Sys_seek -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Reg n; _ } as o; _ } ->
           let base = match a 2 with 0 -> 0 | 1 -> o.pos | 2 -> Vfs.size n | _ -> -1 in
@@ -1477,7 +1478,7 @@ let syscall th nr : int Lwt.t =
       | Some { obj = { k = (Null | Zero | Rand); _ }; _ } -> ret 0
       | Some _ -> ret (-espipe)
       | None -> ret (-ebadf))
-  | 61 (* getdents64 *) -> (
+  | Dispatch.Sys_getdents -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Dirh (n, snap); _ } as o; _ } ->
           let ents =
@@ -1513,11 +1514,11 @@ let syscall th nr : int Lwt.t =
           ret (if !off = 0 && o.pos < Array.length ents then -einval else !off)
       | Some _ -> ret (-enotdir)
       | None -> ret (-ebadf))
-  | 79 | 291 (* newfstatat / statx *) -> (
+  | Dispatch.Sys_stat_at legacy_stat -> (
       let path = path_arg 1 in
-      let flags = if nr = 79 then a 3 else a 2 in
-      let out = if nr = 79 then a 2 else a 4 in
-      let w = if nr = 79 then write_stat out else write_statx out in
+      let flags = if legacy_stat then a 3 else a 2 in
+      let out = if legacy_stat then a 2 else a 4 in
+      let w = if legacy_stat then write_stat out else write_statx out in
       if path = "" && flags land 0x1000 <> 0 then
         match get_fd p (a 0) with Some f -> w (stat_of_obj f.obj); ret 0 | None -> ret (-ebadf)
       else
@@ -1531,9 +1532,9 @@ let syscall th nr : int Lwt.t =
                 match Vfs.resolve ~follow:(flags land 0x100 = 0) ~cwd:"/" full with
                 | n, _ -> w (stat_of_node n); ret 0
                 | exception Vfs.Err e -> ret (-e))))
-  | 80 (* fstat *) -> (
+  | Dispatch.Sys_stat -> (
       match get_fd p (a 0) with Some f -> write_stat (a 1) (stat_of_obj f.obj); ret 0 | None -> ret (-ebadf))
-  | 48 | 439 (* faccessat / faccessat2 *) -> (
+  | Dispatch.Sys_access_at -> (
       let path = path_arg 1 in
       match dir_of p (a 0) path with
       | Error e -> ret e
@@ -1541,7 +1542,7 @@ let syscall th nr : int Lwt.t =
           let full = Vfs.normalize ~cwd:base path in
           if proc_file p full <> None then ret 0
           else (match Vfs.resolve ~cwd:"/" full with _ -> ret 0 | exception Vfs.Err e -> ret (-e)))
-  | 78 (* readlinkat *) -> (
+  | Dispatch.Sys_readlink_at -> (
       let path = path_arg 1 in
       let reply s = let s = String.sub s 0 (min (String.length s) (a 3)) in Guest.poke (a 2) s; ret (String.length s) in
       match path with
@@ -1558,17 +1559,17 @@ let syscall th nr : int Lwt.t =
               | { kind = Symlink s; _ }, _ -> reply s
               | _ -> ret (-einval)
               | exception Vfs.Err e -> ret (-e))))
-  | 17 (* getcwd *) ->
+  | Dispatch.Sys_getcwd ->
       let s = p.cwd ^ "\000" in
       if String.length s > a 1 then ret (-erange) else (Guest.poke (a 0) s; ret (String.length s))
-  | 49 (* chdir *) -> (
+  | Dispatch.Sys_chdir -> (
       match Vfs.resolve ~cwd:p.cwd (path_arg 0) with
       | { kind = Dir _; _ }, canon -> p.cwd <- canon; ret 0
       | _ -> ret (-enotdir)
       | exception Vfs.Err e -> ret (-e))
-  | 50 (* fchdir *) -> (
+  | Dispatch.Sys_fchdir -> (
       match get_fd p (a 0) with Some { obj = { k = Dirh _; opath; _ }; _ } -> p.cwd <- opath; ret 0 | _ -> ret (-enotdir))
-  | 34 (* mkdirat *) -> (
+  | Dispatch.Sys_mkdir_at -> (
       let path = path_arg 1 in
       match dir_of p (a 0) path with
       | Error e -> ret e
@@ -1579,7 +1580,7 @@ let syscall th nr : int Lwt.t =
               match Vfs.parent ~cwd:base path with
               | dir, name -> let d = Vfs.mk (Dir (Hashtbl.create 8)) (a 2 land 0o7777) in d.mtime <- real_s (); Vfs.add dir name d; ret 0
               | exception Vfs.Err e -> ret (-e))))
-  | 35 (* unlinkat *) -> (
+  | Dispatch.Sys_unlink_at -> (
       let path = path_arg 1 in
       match dir_of p (a 0) path with
       | Error e -> ret e
@@ -1593,7 +1594,7 @@ let syscall th nr : int Lwt.t =
               | Some { kind = Dir d; _ } when Hashtbl.length d > 0 -> ret (-enotempty)
               | Some _ -> Hashtbl.remove h name; ret 0)
           | exception Vfs.Err e -> ret (-e)))
-  | 38 | 276 (* renameat / renameat2 *) -> (
+  | Dispatch.Sys_rename_at -> (
       let op = path_arg 1 and np = path_arg 3 in
       match (dir_of p (a 0) op, dir_of p (a 2) np) with
       | Ok ob, Ok nb -> (
@@ -1604,12 +1605,12 @@ let syscall th nr : int Lwt.t =
               | Some n -> Hashtbl.remove (Vfs.entries od) on; Vfs.add nd nn n; ret 0)
           | exception Vfs.Err e -> ret (-e))
       | Error e, _ | _, Error e -> ret e)
-  | 36 (* symlinkat *) -> (
+  | Dispatch.Sys_symlink_at -> (
       let target = path_arg 0 and path = path_arg 2 in
       match dir_of p (a 1) path with
       | Error e -> ret e
       | Ok base -> (match Vfs.parent ~cwd:base path with dir, name -> Vfs.add dir name (Vfs.mk (Symlink target) 0o777); ret 0 | exception Vfs.Err e -> ret (-e)))
-  | 37 (* linkat *) -> (
+  | Dispatch.Sys_link_at -> (
       let op = path_arg 1 and np = path_arg 3 in
       match (dir_of p (a 0) op, dir_of p (a 2) np) with
       | Ok ob, Ok nb -> (
@@ -1617,10 +1618,9 @@ let syscall th nr : int Lwt.t =
           | (n, _), (nd, nn) -> Vfs.add nd nn n; ret 0
           | exception Vfs.Err e -> ret (-e))
       | Error e, _ | _, Error e -> ret e)
-  | 46 (* ftruncate *) -> (
+  | Dispatch.Sys_truncate -> (
       match get_fd p (a 0) with Some { obj = { k = Reg n; _ }; _ } -> Vfs.truncate n (a 1) >|= fun () -> 0 | _ -> ret (-einval))
-  | 52 | 53 | 54 | 55 | 88 | 82 | 83 | 81 | 223 (* chmod/chown/utimens/fsync/sync/fadvise *) -> ret 0
-  | 43 | 44 (* statfs / fstatfs *) ->
+  | Dispatch.Sys_statfs ->
       let b = a 1 in
       Guest.memset b 0 120;
       Guest.set_u64 b 0x01021994;
@@ -1629,9 +1629,9 @@ let syscall th nr : int Lwt.t =
       Guest.set_u64 (b + 24) 500_000;
       Guest.set_u64 (b + 32) 500_000;
       ret 0
-  | 23 (* dup *) -> (
+  | Dispatch.Sys_dup -> (
       match get_fd p (a 0) with Some f -> obj_open f.obj; ret (install_fd p f.obj) | None -> ret (-ebadf))
-  | 24 (* dup3 *) -> (
+  | Dispatch.Sys_dup3 -> (
       let o = a 0 and n = a 1 in
       if o = n then ret (-einval)
       else
@@ -1642,7 +1642,7 @@ let syscall th nr : int Lwt.t =
             obj_open f.obj;
             Hashtbl.replace p.fds n { obj = f.obj; cloexec = a 2 land o_cloexec <> 0 };
             ret n)
-  | 25 (* fcntl *) -> (
+  | Dispatch.Sys_fcntl -> (
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
       | Some f -> (
@@ -1656,7 +1656,7 @@ let syscall th nr : int Lwt.t =
           | 6 | 7 | 37 | 38 -> ret 0 (* locks always succeed: one kernel, one agent *)
           | 1031 | 1032 -> ret pipe_cap
           | _ -> ret (-einval)))
-  | 59 (* pipe2 *) ->
+  | Dispatch.Sys_pipe ->
       let pp = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
       let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
       let r = install_fd ~cloexec:ce p (mkobj ~fl:nb (PipeR pp)) in
@@ -1664,7 +1664,7 @@ let syscall th nr : int Lwt.t =
       Guest.set_u32 (a 0) r;
       Guest.set_u32 (a 0 + 4) w;
       ret 0
-  | 29 (* ioctl *) -> (
+  | Dispatch.Sys_ioctl -> (
       let req = u32 (a 1) and arg = a 2 in
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
@@ -1703,12 +1703,12 @@ let syscall th nr : int Lwt.t =
               | _ -> Guest.set_u32 arg 0; ret 0)
           | 0x5421 -> obj.fl <- (if Guest.get_u32 arg <> 0 then obj.fl lor o_nonblock else obj.fl land lnot o_nonblock); ret 0
           | _ -> ret (-enotty)))
-  | 19 (* eventfd2 *) ->
+  | Dispatch.Sys_eventfd ->
       let fl = a 1 in
       ret (install_fd ~cloexec:(fl land o_cloexec <> 0) p (mkobj ~fl:(fl land o_nonblock) (Event { cnt = a 0; sema = fl land 1 <> 0; egen = 0 })))
-  | 85 (* timerfd_create *) ->
+  | Dispatch.Sys_timer_create ->
       ret (install_fd ~cloexec:(a 1 land o_cloexec <> 0) p (mkobj ~fl:(a 1 land o_nonblock) (Timer { next = 0; interval = 0; ticks = 0 })))
-  | 86 (* timerfd_settime *) -> (
+  | Dispatch.Sys_timer_set -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Timer t; _ }; _ } ->
           let its = a 2 in
@@ -1720,14 +1720,12 @@ let syscall th nr : int Lwt.t =
           notify ();
           ret 0
       | _ -> ret (-einval))
-  | 87 (* timerfd_gettime *) -> Guest.memset (a 1) 0 32; ret 0
-  | 279 (* memfd_create *) ->
+  | Dispatch.Sys_timer_get -> Guest.memset (a 1) 0 32; ret 0
+  | Dispatch.Sys_memfd ->
       let n = Vfs.new_file "" in
       ret (install_fd ~cloexec:(a 1 land 1 <> 0) p (mkobj ~path:("/memfd:" ^ path_arg 0) (Reg n)))
-  | 71 (* sendfile *) -> ret (-einval)
-  (* --- epoll / poll --- *)
-  | 20 (* epoll_create1 *) -> ret (install_fd ~cloexec:(a 0 land o_cloexec <> 0) p (mkobj (Epoll (Hashtbl.create 8))))
-  | 21 (* epoll_ctl *) -> (
+  | Dispatch.Sys_epoll_create -> ret (install_fd ~cloexec:(a 0 land o_cloexec <> 0) p (mkobj (Epoll (Hashtbl.create 8))))
+  | Dispatch.Sys_epoll_ctl -> (
       match (get_fd p (a 0), get_fd p (a 2)) with
       | Some { obj = { k = Epoll h; _ }; _ }, Some target -> (
           let fd = a 2 and ev = a 3 in
@@ -1738,12 +1736,12 @@ let syscall th nr : int Lwt.t =
           | _ -> ret (-einval))
       | Some { obj = { k = Epoll h; _ }; _ }, None -> if a 1 = 2 then (Hashtbl.remove h (a 2); ret 0) else ret (-ebadf)
       | _ -> ret (-ebadf))
-  | 22 | 441 (* epoll_pwait / epoll_pwait2 *) -> (
+  | Dispatch.Sys_epoll_wait legacy_wait -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Epoll h; _ }; _ } -> (
           let evaddr = a 1 and maxev = a 2 in
           let timeout_ns =
-            if nr = 22 then (let t = s32 (a 3) in if t < 0 then None else Some (t * 1_000_000))
+            if legacy_wait then (let t = s32 (a 3) in if t < 0 then None else Some (t * 1_000_000))
             else ts_ns (a 3)
           in
           (* drop entries whose fd was closed *)
@@ -1759,7 +1757,7 @@ let syscall th nr : int Lwt.t =
           in
           match timeout_ns with Some 0 -> ret (epoll_collect p h evaddr maxev) | _ -> loop ())
       | _ -> ret (-ebadf))
-  | 73 (* ppoll *) -> (
+  | Dispatch.Sys_ppoll -> (
       let fds = a 0 and nfds = a 1 in
       let timeout = ts_ns (a 2) in
       let scan () =
@@ -1790,13 +1788,13 @@ let syscall th nr : int Lwt.t =
         | `Dead | `Intr -> ret (-eintr)
       in
       match timeout with Some 0 -> ret (scan ()) | _ -> loop ())
-  | 72 (* pselect6 *) -> (
+  | Dispatch.Sys_pselect -> (
       (* only used as a sleep in practice *)
       match ts_ns (a 4) with
       | Some t -> sleep_ns t >|= fun () -> 0
       | None -> ret (-enosys))
   (* --- memory --- *)
-  | 214 (* brk *) ->
+  | Dispatch.Sys_brk ->
       let want = a 0 in
       if want = 0 || want < p.brk_lo then ret p.brk
       else begin
@@ -1810,7 +1808,7 @@ let syscall th nr : int Lwt.t =
         end
         else ret p.brk
       end
-  | 222 (* mmap *) -> (
+  | Dispatch.Sys_mmap -> (
       let addr = a 0 and len = a 1 and flags = a 3 and fd = s32 (a 4) and off = a 5 in
       if len <= 0 then ret (-einval)
       else
@@ -1875,21 +1873,20 @@ let syscall th nr : int Lwt.t =
                   p.fmaps <- (m, len') :: p.fmaps;
                   Vfs.pread_guest n off m len >|= fun _ -> Guest.sync_icache (); m
               | _ -> ret m))
-  | 215 (* munmap *) when a 0 >= Guest.high_base -> (
+  | Dispatch.Sys_high_munmap -> (
       match p.hvm with
       | Some h -> let l = Mem.round_up (a 1) in hvm_release h p.space (a 0) l; resv_remove h (a 0) l; ret 0
       | None -> ret (-einval))
-  | 233 (* madvise *) when a 0 >= Guest.high_base -> (
+  | Dispatch.Sys_high_madvise -> (
       match (p.hvm, a 2) with
       | Some h, (4 | 8 | 9) (* DONTNEED, FREE, REMOVE *) -> hvm_release h p.space (a 0) (Mem.round_up (a 1)); ret 0
       | _ -> ret 0)
-  | 216 (* mremap *) when a 0 >= Guest.high_base -> ret (-enomem)
-  | 215 (* munmap *) ->
+  | Dispatch.Sys_munmap ->
       let a0 = Mem.round_down (a 0) in
       let is_shared = Hashtbl.fold (fun _ l acc -> acc || List.exists (fun (_, fl, ad) -> a0 >= ad && a0 < ad + fl) l) shared_maps false in
       if not is_shared then remove_range p a0 (Mem.round_up (a 1));
       ret 0
-  | 216 (* mremap *) -> (
+  | Dispatch.Sys_mremap -> (
       let old = a 0 and olen = Mem.round_up (a 1) and nlen = Mem.round_up (a 2) and flags = a 3 in
       match List.find_opt (fun (s, n) -> old >= s && old + olen <= s + n) p.maps with
       | None -> ret (-efault)
@@ -1901,7 +1898,7 @@ let syscall th nr : int Lwt.t =
             match Mem.alloc nlen with
             | None -> ret (-enomem)
             | Some m -> Guest.memmove m old olen; add_map p m nlen; remove_range p old olen; ret m))
-  | 233 when a 2 = 4 ->
+  | Dispatch.Sys_dontneed ->
       (* MADV_DONTNEED: anonymous pages read back as zero; private file pages
          read back from the file, which (unmodified) is what they hold *)
       let lo = Mem.round_down (a 0) in
@@ -1915,28 +1912,24 @@ let syscall th nr : int Lwt.t =
       in
       List.iter (fun (x, y) -> Guest.memset x 0 (y - x)) pieces;
       ret 0
-  | 436 (* close_range *) ->
+  | Dispatch.Sys_close_range ->
       let lo = u32 (a 0) and hi = u32 (a 1) and cloexec = a 2 land 4 <> 0 in
       let fds = Hashtbl.fold (fun n _ acc -> if n >= lo && n <= hi then n :: acc else acc) p.fds [] in
       List.iter (fun n -> if cloexec then (Hashtbl.find p.fds n).cloexec <- true else ignore (close_fd p n)) fds;
       ret 0
-  | 32 (* flock *) -> ret (if get_fd p (a 0) = None then -ebadf else 0)
-  | 226 | 227 | 233 | 232 | 228 | 229 | 230 | 231 (* mprotect, msync, madvise, mincore, mlock... *) ->
-      if nr = 226 then Guest.sync_icache ();
-      ret 0
-  (* --- processes and threads --- *)
-  | 220 (* clone *) -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)
-  | 435 (* clone3 *) -> ret (-enosys)
-  | 221 (* execve *) ->
+  | Dispatch.Sys_flock -> ret (if get_fd p (a 0) = None then -ebadf else 0)
+  | Dispatch.Sys_sync_cache -> Guest.sync_icache (); ret 0
+  | Dispatch.Sys_clone -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)
+  | Dispatch.Sys_execve ->
       let path = path_arg 0 and argv = Guest.cstring_array (a 1) and env = Guest.cstring_array (a 2) in
       if !trace then Log.info (fun m -> m "[%d] execve %s %s" p.pid path (String.concat " " argv));
       do_execve th path argv env >|= fun r -> if r = 0 then min_int else r
-  | 93 (* exit *) ->
+  | Dispatch.Sys_exit ->
       thread_exit th;
       if th.proc.threads = [] then proc_exit th.proc ((a 0 land 0xff) lsl 8);
       ret min_int
-  | 94 (* exit_group *) -> proc_exit p ((a 0 land 0xff) lsl 8); ret min_int
-  | 260 (* wait4 *) -> (
+  | Dispatch.Sys_exit_group -> proc_exit p ((a 0 land 0xff) lsl 8); ret min_int
+  | Dispatch.Sys_wait4 -> (
       let want = s32 (a 0) and status = a 1 and opts = a 2 in
       let mine c = c.ppid = p.pid && not c.reaped && (want = -1 || want = c.pid || (want = 0 && c.pgid = p.pgid) || (want < -1 && c.pgid = -want)) in
       let children () = Hashtbl.fold (fun _ c acc -> if mine c then c :: acc else acc) procs [] in
@@ -1954,25 +1947,19 @@ let syscall th nr : int Lwt.t =
         | None when opts land 1 <> 0 -> ret 0
         | None -> (
             wait_until th find >>= function `Ok c -> ret (reap c) | _ -> ret (-eintr)))
-  | 95 (* waitid *) -> ret (-enosys)
-  | 96 (* set_tid_address *) -> th.clear_tid <- a 0; ret th.tid
-  | 99 | 100 (* set/get_robust_list *) -> ret 0
-  | 293 (* rseq *) -> ret (-enosys)
-  | 172 -> ret p.pid
-  | 173 -> ret p.ppid
-  | 178 -> ret th.tid
-  | 174 | 175 | 176 | 177 -> ret 1000
-  | 146 | 147 | 143 | 144 | 145 | 149 | 151 | 152 | 159 (* set*id / setgroups *) -> ret 0
-  | 148 | 150 (* getresuid / getresgid *) -> List.iter (fun i -> if a i <> 0 then Guest.set_u32 (a i) 1000) [ 0; 1; 2 ]; ret 0
-  | 158 (* getgroups *) -> if a 0 > 0 then Guest.set_u32 (a 1) 1000; ret 1
-  | 154 (* setpgid *) -> (let pid = if a 0 = 0 then p.pid else a 0 in match Hashtbl.find_opt procs pid with Some q -> q.pgid <- (if a 1 = 0 then pid else a 1); ret 0 | None -> ret (-esrch))
-  | 155 (* getpgid *) -> (match Hashtbl.find_opt procs (if a 0 = 0 then p.pid else a 0) with Some q -> ret q.pgid | None -> ret (-esrch))
-  | 156 -> ret 1 (* getsid *)
-  | 157 (* setsid *) -> p.pgid <- p.pid; ret p.pid
-  | 166 (* umask *) -> let o = p.umask in p.umask <- a 0 land 0o777; ret o
-  | 167 (* prctl *) -> (match a 0 with 15 | 16 | 38 | 4 | 3 | 36 | 1 | 59 | 0x53564d41 -> ret 0 | _ -> ret (-einval))
-  | 129 | 131 | 130 (* kill / tgkill / tkill *) -> (
-      let pid, signo = if nr = 131 then (a 1, a 2) else (s32 (a 0), a 1) in
+  | Dispatch.Sys_set_tid_address -> th.clear_tid <- a 0; ret th.tid
+  | Dispatch.Sys_getpid -> ret p.pid
+  | Dispatch.Sys_getppid -> ret p.ppid
+  | Dispatch.Sys_gettid -> ret th.tid
+  | Dispatch.Sys_getresid -> List.iter (fun i -> if a i <> 0 then Guest.set_u32 (a i) 1000) [ 0; 1; 2 ]; ret 0
+  | Dispatch.Sys_getgroups -> if a 0 > 0 then Guest.set_u32 (a 1) 1000; ret 1
+  | Dispatch.Sys_setpgid -> (let pid = if a 0 = 0 then p.pid else a 0 in match Hashtbl.find_opt procs pid with Some q -> q.pgid <- (if a 1 = 0 then pid else a 1); ret 0 | None -> ret (-esrch))
+  | Dispatch.Sys_getpgid -> (match Hashtbl.find_opt procs (if a 0 = 0 then p.pid else a 0) with Some q -> ret q.pgid | None -> ret (-esrch))
+  | Dispatch.Sys_setsid -> p.pgid <- p.pid; ret p.pid
+  | Dispatch.Sys_umask -> let o = p.umask in p.umask <- a 0 land 0o777; ret o
+  | Dispatch.Sys_prctl -> (match a 0 with 15 | 16 | 38 | 4 | 3 | 36 | 1 | 59 | 0x53564d41 -> ret 0 | _ -> ret (-einval))
+  | Dispatch.Sys_signal (is_tgkill, is_kill) -> (
+      let pid, signo = if is_tgkill then (a 1, a 2) else (s32 (a 0), a 1) in
       if signo = 0 then ret (if Hashtbl.mem procs pid || List.exists (fun t -> t.tid = pid) p.threads then 0 else -esrch)
       else
         match Hashtbl.find_opt procs pid with
@@ -1982,7 +1969,7 @@ let syscall th nr : int Lwt.t =
         | Some _ | None -> (
             (* queue for a thread of ours: the named one (tgkill/tkill) or any *)
             let target =
-              if nr = 129 then (if pid = p.pid || pid = 0 then List.nth_opt (List.rev p.threads) 0 else None)
+              if is_kill then (if pid = p.pid || pid = 0 then List.nth_opt (List.rev p.threads) 0 else None)
               else List.find_opt (fun t -> t.tid = pid) p.threads
             in
             match target with
@@ -1992,29 +1979,29 @@ let syscall th nr : int Lwt.t =
                 notify ();
                 ret 0
             | None -> ret (-esrch)))
-  | 134 (* rt_sigaction *) ->
+  | Dispatch.Sys_sigaction ->
       let signo = a 0 in
       if a 2 <> 0 then (match Hashtbl.find_opt p.sigact signo with Some s -> Guest.poke (a 2) s | None -> Guest.memset (a 2) 0 32);
       if a 1 <> 0 then Hashtbl.replace p.sigact signo (Guest.peek (a 1) 32);
       ret 0
-  | 135 (* rt_sigprocmask *) when a 0 > 2 ->
+  | Dispatch.Sys_invalid_sigprocmask ->
       (* an invalid how: Linux reads the set first, so EFAULT for an
          unreadable one, else EINVAL; libunwind probes addresses this way *)
       let addr = a 1 in
       ret (if addr <> 0 && (addr < 0x10000 || (addr >= !Mem.hi && addr < Guest.high_base)) then -efault else -einval)
-  | 135 (* rt_sigprocmask *) ->
+  | Dispatch.Sys_sigprocmask ->
       if a 2 <> 0 then Guest.set_u64 (a 2) th.sigmask;
       if a 1 <> 0 then begin
         let s = Guest.get_u64 (a 1) in
         th.sigmask <- (match a 0 with 0 -> th.sigmask lor s | 1 -> th.sigmask land lnot s | _ -> s)
       end;
       ret 0
-  | 132 (* sigaltstack *) ->
+  | Dispatch.Sys_sigaltstack ->
       let osp, ofl, osz = th.altstack in
       if a 1 <> 0 then (Guest.set_u64 (a 1) osp; Guest.set_u32 (a 1 + 8) ofl; Guest.set_u32 (a 1 + 12) 0; Guest.set_u64 (a 1 + 16) osz);
       if a 0 <> 0 then th.altstack <- (Guest.get_u64 (a 0), Guest.get_u32 (a 0 + 8), Guest.get_u64 (a 0 + 16));
       ret 0
-  | 133 (* rt_sigsuspend *) -> (
+  | Dispatch.Sys_sigsuspend -> (
       let old = th.sigmask in
       th.sigmask <- Guest.get_u64 (a 0);
       wait_until th (fun () -> None) >|= fun _ ->
@@ -2029,33 +2016,32 @@ let syscall th nr : int Lwt.t =
           end
           else (th.sigmask <- old; -eintr)
       | None -> th.sigmask <- old; -eintr)
-  | 136 (* rt_sigpending *) -> Guest.set_u64 (a 0) 0; ret 0
-  | 137 (* rt_sigtimedwait *) -> (match ts_ns (a 2) with Some t -> sleep_ns t >|= fun () -> -eagain | None -> sleep_ns 1_000_000_000 >|= fun () -> -eintr)
-  | 139 (* rt_sigreturn *) -> sigreturn th; ret min_int
+  | Dispatch.Sys_sigpending -> Guest.set_u64 (a 0) 0; ret 0
+  | Dispatch.Sys_sigtimedwait -> (match ts_ns (a 2) with Some t -> sleep_ns t >|= fun () -> -eagain | None -> sleep_ns 1_000_000_000 >|= fun () -> -eintr)
+  | Dispatch.Sys_sigreturn -> sigreturn th; ret min_int
   (* --- time --- *)
-  | 113 (* clock_gettime *) ->
+  | Dispatch.Sys_clock_gettime ->
       let ns = match a 0 with 0 | 8 | 11 | 5 -> int_of_float (real_s () *. 1e9) | _ -> mono_ns () in
       write_ts (a 1) ns;
       ret 0
-  | 114 (* clock_getres *) -> if a 1 <> 0 then write_ts (a 1) 1; ret 0
-  | 169 (* gettimeofday *) ->
+  | Dispatch.Sys_clock_getres -> if a 1 <> 0 then write_ts (a 1) 1; ret 0
+  | Dispatch.Sys_gettimeofday ->
       let t = real_s () in
       if a 0 <> 0 then (Guest.set_u64 (a 0) (int_of_float t); Guest.set_u64 (a 0 + 8) (int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e6)));
       ret 0
-  | 101 (* nanosleep *) -> (
+  | Dispatch.Sys_nanosleep -> (
       match ts_ns (a 0) with
       | Some t -> wait_until ~deadline:(mono_ns () + t) th (fun () -> None) >|= (function `Intr -> -eintr | _ -> 0)
       | None -> ret (-efault))
-  | 115 (* clock_nanosleep *) -> (
+  | Dispatch.Sys_clock_nanosleep -> (
       match ts_ns (a 2) with
       | Some t ->
           let rel = if a 1 land 1 <> 0 then (if a 0 = 1 || a 0 = 4 || a 0 = 7 then t - mono_ns () else t - int_of_float (real_s () *. 1e9)) else t in
           wait_until ~deadline:(mono_ns () + rel) th (fun () -> None) >|= (function `Intr -> -eintr | _ -> 0)
       | None -> ret (-efault))
-  | 124 (* sched_yield *) -> Lwt.pause () >|= fun () -> 0
-  | 122 | 118 | 119 | 120 | 121 | 140 | 141 (* sched_*, priorities *) -> ret 0
-  | 123 (* sched_getaffinity *) -> Guest.memset (a 2) 0 (min (a 1) 128); Guest.set_u64 (a 2) 1; ret 8
-  | 98 (* futex *) -> (
+  | Dispatch.Sys_yield -> Lwt.pause () >|= fun () -> 0
+  | Dispatch.Sys_affinity -> Guest.memset (a 2) 0 (min (a 1) 128); Guest.set_u64 (a 2) 1; ret 8
+  | Dispatch.Sys_futex -> (
       let uaddr = a 0 and op = a 1 land 0x7f and v = u32 (a 2) in
       match op with
       | 0 | 9 (* WAIT, WAIT_BITSET *) -> (
@@ -2087,18 +2073,17 @@ let syscall th nr : int Lwt.t =
       | 5 (* WAKE_OP *) -> ret (futex_wake uaddr v + futex_wake (a 4) (a 3))
       | _ -> ret (-enosys))
   (* --- system info --- *)
-  | 160 (* uname *) -> uname_buf (a 0); ret 0
-  | 163 | 261 (* getrlimit / prlimit64 *) ->
-      let res, out = if nr = 163 then (a 0, a 1) else (a 1, a 3) in
+  | Dispatch.Sys_uname -> uname_buf (a 0); ret 0
+  | Dispatch.Sys_getlimit legacy_limit ->
+      let res, out = if legacy_limit then (a 0, a 1) else (a 1, a 3) in
       if out <> 0 then begin
         let cur, max = match res with 3 -> (8 lsl 20, -1) | 7 -> (4096, 4096) | _ -> (-1, -1) in
         Guest.set_u64 out cur; Guest.set_u64 (out + 8) max
       end;
       ret 0
-  | 164 -> ret 0 (* setrlimit *)
-  | 165 (* getrusage *) -> Guest.memset (a 1) 0 144; ret 0
-  | 153 (* times *) -> if a 0 <> 0 then Guest.memset (a 0) 0 32; ret (mono_ns () / 10_000_000)
-  | 179 (* sysinfo *) ->
+  | Dispatch.Sys_getusage -> Guest.memset (a 1) 0 144; ret 0
+  | Dispatch.Sys_times -> if a 0 <> 0 then Guest.memset (a 0) 0 32; ret (mono_ns () / 10_000_000)
+  | Dispatch.Sys_sysinfo ->
       let b = a 0 in
       Guest.memset b 0 112;
       Guest.set_u64 b (mono_ns () / 1_000_000_000);
@@ -2106,23 +2091,23 @@ let syscall th nr : int Lwt.t =
       Guest.set_u64 (b + 40) (Mem.total_free ());
       Guest.set_u32 (b + 104) 1;
       ret 0
-  | 278 (* getrandom *) -> Guest.poke (a 0) (Mirage_crypto_rng.generate (a 1)); ret (a 1)
+  | Dispatch.Sys_getrandom -> Guest.poke (a 0) (Mirage_crypto_rng.generate (a 1)); ret (a 1)
   (* --- sockets: only AF_UNIX socketpair so far; see DESIGN.md --- *)
-  | 199 (* socketpair *) ->
+  | Dispatch.Sys_socketpair ->
       let x = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } and y = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
       let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
       let s0 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = x; tx = y; creator_pid = p.pid })) in
       let s1 = install_fd ~cloexec:ce p (mkobj ~fl:(o_rdwr lor nb) (Sockpair { rx = y; tx = x; creator_pid = p.pid })) in
       Guest.set_u32 (a 3) s0; Guest.set_u32 (a 3 + 4) s1;
       ret 0
-  | 198 (* socket *) -> (
+  | Dispatch.Sys_socket -> (
       let domain = a 0 and ty = a 1 land 0xf in
       if (domain <> 2 && domain <> 10) || (ty <> 1 && ty <> 2) then ret (-eafnosupport)
       else
         let k = { domain; stype = ty; flow = None; connecting = false; rx = Buffer.create 4096; eof = false; serr = 0;
                   lport = 0; peer = None; udpq = Queue.create (); wq = Lwt.return_unit; sgen = 0 } in
         ret (install_fd ~cloexec:(a 1 land o_cloexec <> 0) p (mkobj ~fl:(o_rdwr lor (a 1 land o_nonblock)) (Sock k))))
-  | 203 (* connect *) -> (
+  | Dispatch.Sys_connect -> (
       match (get_fd p (a 0), read_sockaddr (a 1)) with
       | None, _ -> ret (-ebadf)
       | Some { obj = { k = Sock k; fl; _ }; _ }, Some (ip, port) -> (
@@ -2166,13 +2151,13 @@ let syscall th nr : int Lwt.t =
                 else conn)
       | Some { obj = { k = Sock _; _ }; _ }, None -> ret (-eafnosupport)
       | Some _, _ -> ret (-enotsock))
-  | 200 (* bind *) -> (
+  | Dispatch.Sys_bind -> (
       match (get_fd p (a 0), read_sockaddr (a 1)) with
       | Some { obj = { k = Sock k; _ }; _ }, Some (_, port) -> if port <> 0 then k.lport <- port; ret 0
       | Some { obj = { k = Sock _; _ }; _ }, None -> ret 0
       | Some _, _ -> ret (-enotsock)
       | None, _ -> ret (-ebadf))
-  | 204 | 205 (* getsockname / getpeername *) -> (
+  | Dispatch.Sys_sockname local_name -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Sockpair _; _ }; _ } ->
           (* An unnamed AF_UNIX socketpair has a family-only sockaddr.
@@ -2182,13 +2167,13 @@ let syscall th nr : int Lwt.t =
           ret 0
       | Some { obj = { k = Sock k; _ }; _ } ->
           let ip, port =
-            if nr = 204 then ((match !Net.stack with Some n -> n.local_ip () | None -> "0.0.0.0"), if k.lport = 0 then 40000 + (a 0) else k.lport)
+            if local_name then ((match !Net.stack with Some n -> n.local_ip () | None -> "0.0.0.0"), if k.lport = 0 then 40000 + (a 0) else k.lport)
             else Option.value k.peer ~default:("0.0.0.0", 0)
           in
-          if nr = 205 && k.peer = None then ret (-107) else (write_sockaddr k.domain (a 1) (a 2) ip port; ret 0)
+          if (not local_name) && k.peer = None then ret (-107) else (write_sockaddr k.domain (a 1) (a 2) ip port; ret 0)
       | Some _ -> ret (-enotsock)
       | None -> ret (-ebadf))
-  | 209 (* getsockopt *) -> (
+  | Dispatch.Sys_getsockopt -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Sockpair s; _ }; _ } ->
           let values = match (a 1, a 2) with
@@ -2219,9 +2204,7 @@ let syscall th nr : int Lwt.t =
           ret 0
       | Some _ -> if a 3 <> 0 then Guest.set_u32 (a 3) 0; ret 0
       | None -> ret (-ebadf))
-  | 208 (* setsockopt *) -> ret 0
-  | 210 (* shutdown *) -> ret 0
-  | 206 (* sendto *) -> (
+  | Dispatch.Sys_sendto -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Sock k; _ } as o; _ } ->
           let data = Guest.peek (a 1) (a 2) in
@@ -2235,7 +2218,7 @@ let syscall th nr : int Lwt.t =
           sock_send th k o data (if a 4 <> 0 then read_sockaddr (a 4) else None)
       | Some f -> obj_write th f.obj (Guest.peek (a 1) (a 2))
       | None -> ret (-ebadf))
-  | 207 (* recvfrom *) -> (
+  | Dispatch.Sys_recvfrom -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Sock ({ stype = 2; _ } as k); _ } as o; _ } when not (Queue.is_empty k.udpq) ->
           let ip, port, _ = Queue.peek k.udpq in
@@ -2247,14 +2230,14 @@ let syscall th nr : int Lwt.t =
           (match f.obj.k with Sock { stype = 2; peer = Some (ip, port); domain; _ } when a 4 <> 0 -> write_sockaddr domain (a 4) (a 5) ip port | _ -> ());
           ret r
       | None -> ret (-ebadf))
-  | 211 | 212 (* sendmsg / recvmsg *) -> (
+  | Dispatch.Sys_message_io send_mode -> (
       match get_fd p (a 0) with
       | None -> ret (-ebadf)
       | Some f ->
           let msg = a 1 in
           let name = Guest.get_u64 msg and iov = Guest.get_u64 (msg + 16) and iovlen = Guest.get_u64 (msg + 24) in
           let iovs = List.init iovlen (fun i -> (Guest.get_u64 (iov + (16 * i)), Guest.get_u64 (iov + (16 * i) + 8))) in
-          if nr = 211 then begin
+          if send_mode then begin
             let data = String.concat "" (List.map (fun (b, l) -> Guest.peek b l) iovs) in
             match f.obj.k with
             | Sock k -> sock_send th k f.obj data (if name <> 0 then read_sockaddr name else None)
@@ -2271,8 +2254,7 @@ let syscall th nr : int Lwt.t =
                 ret r
             | [] -> ret 0
           end)
-  | 201 | 202 | 242 (* listen / accept *) -> ret (-eopnotsupp)
-  | _ ->
+  | Dispatch.Sys_unknown ->
       if not (Hashtbl.mem nsys nr) then begin
         Hashtbl.replace nsys nr ();
         Log.warn (fun m -> m "[%d] unimplemented syscall %d" p.pid nr)

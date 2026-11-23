@@ -1,0 +1,37 @@
+Fixpoint tree_entries tree := match tree with
+| Dispatch_empty => []
+| Dispatch_node key entry low high => List.app (tree_entries low) ((key, entry) :: tree_entries high) end.
+Theorem tree_exactly_declared : tree_entries table = declared_entries.
+Proof. reflexivity. Qed.
+Theorem declared_entries_match_tree :
+  Forall (fun entry => lookup (fst entry) table = snd entry) declared_entries.
+Proof. repeat constructor; reflexivity. Qed.
+Theorem zero_call_is_unknown : forall high_base arguments,
+  classify high_base arguments 0%uint63 = Sys_unknown.
+Proof. reflexivity. Qed.
+Theorem negative_call_is_unknown : forall high_base arguments,
+  classify high_base arguments (PrimInt63.sub 0%uint63 1%uint63) = Sys_unknown.
+Proof. reflexivity. Qed.
+Theorem maximum_call_is_unknown : forall high_base arguments,
+  classify high_base arguments 4611686018427387903%uint63 = Sys_unknown.
+Proof. reflexivity. Qed.
+Theorem clone3_compatibility_return : forall high_base arguments,
+  classify high_base arguments 435%uint63 = Sys_return (PrimInt63.sub 0%uint63 38%uint63).
+Proof. reflexivity. Qed.
+Theorem high_madvise_selected : forall high_base arguments,
+  PrimInt63.lesb high_base (arguments 0) = true ->
+  classify high_base arguments 233%uint63 = Sys_high_madvise.
+Proof.
+  intros high_base arguments H.
+  change ((if PrimInt63.lesb high_base (arguments 0) then Sys_high_madvise
+    else if PrimInt63.eqb (arguments 2) 4%uint63 then Sys_dontneed else Sys_return 0%uint63) = Sys_high_madvise).
+  now rewrite H.
+Qed.
+Theorem invalid_signal_mask_selected : forall high_base arguments,
+  PrimInt63.ltsb 2%uint63 (arguments 0) = true ->
+  classify high_base arguments 135%uint63 = Sys_invalid_sigprocmask.
+Proof.
+  intros high_base arguments H.
+  change ((if PrimInt63.ltsb 2%uint63 (arguments 0) then Sys_invalid_sigprocmask else Sys_sigprocmask) = Sys_invalid_sigprocmask).
+  now rewrite H.
+Qed.
