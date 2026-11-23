@@ -819,7 +819,7 @@ established. Service I/O and command policies are described below.
 
 `pinbox_protocol.soma` owns HTTP request/response framing, status parsing,
 content-length/body collection, egress/connect/write/read choices and JSON
-status/error policy and timer/exchange race construction. Twelve local
+status/error policy and timer/exchange race construction. Fifteen local
 properties and 75,615 fake-network reference comparisons check ordered effects and promise phases, cleanup failures,
 negative/wrapping lengths, chunk boundaries, large headers, exact 64 MiB
 answers and rejection above the original cap. Native strings/Buffers avoid
@@ -828,7 +828,9 @@ the unchanged native `Lwt.pick` remain explicit boundaries. Another 8,217
 race comparisons cover invocation failures, pending/failed promises, exact
 construction order, formatting and cancellation; ready ties are checked against
 the ordered resolved input set. The audit is `build/soma-pinbox_protocol.json`;
-complete protocol correctness is not proved.
+complete protocol correctness is not proved. Another 5,287 JSON-reply checks
+cover Failed-only codec fallback, exact error/next-field-before-status-formatting
+order and mapped async completion.
 
 `pinbox_archive.soma` owns tar/PAX/GNU-long-name parsing, mode/type selection
 and checkout path/VCS filtering. Eight local properties and 8,654 reference
@@ -855,7 +857,7 @@ the existing checked diff stages remain explicit operations. The audit is
 
 `pinbox_walk.soma` owns bid-tree traversal, root-only VCS pruning, sorted
 children, path construction, missing/file/other selection and pre-read mode
-snapshots. Seven local properties and 816 unwrapped comparisons cover root
+snapshots. Seven local properties and 818 unwrapped comparisons cover root
 versus child failure scopes, delayed failures, caller continuations, directory
 and mode mutations, 5,000 siblings and 1,000 nested directories. Native VFS
 handles, fold callback protection and mapped file completion remain explicit.
@@ -864,12 +866,14 @@ filesystem/traversal correctness is not proved.
 
 `pinbox_command.soma` owns non-wait command dispatch and frontend/help/file
 selection, ID/argument checks, reply/checkout/diff/done/skip/limited decisions,
-remember/checkout-result and description plans. Thirteen local properties and
-the 1,984 combined command/wait comparisons check complete VFS state, HTTP/
+remember/checkout-result and description plans. Eighteen local properties and
+the 1,990 combined command/wait comparisons check complete VFS state, HTTP/
 input/output effects, failures, delayed operations and unwrapped public/read
 boundaries. Large remembered-ID lists use a tail fold; checkout retains archive
 parsing before directory trimming. Native checked policy bridges, individual
 service/storage operations and exact map/bind/catch execution remain explicit.
+Command selection uses a native string-equality guard, avoiding extracted
+unused-tail copies; normal tests include 8 MiB operands and list/suffix identity.
 The audit is `build/soma-pinbox_command.json`.
 
 `pinbox_wait.soma` owns deadline/remaining time and the original 55-second
@@ -1042,6 +1046,101 @@ seconds; Source still allocates about 6.04 GB transiently versus 134 MB original
 These measurements and allocation guards do not establish formal heap bounds.
 Large cases also cover 200,000 queued appends, 50,000 ordered writes, 150,001
 branch iterations and original replacement-list identity.
+
+## Filesystem, shared helpers and image startup
+
+`vfs_path.soma` and `vfs_content.soma` own path normalization/resolution,
+namespace updates, metadata, file materialization, reads, capacity growth,
+writes and truncation. Their 22/25 local properties and 145,360/15,888
+comparisons cover live node kinds and file records, symlink and mkdir quirks,
+strict byte faults and exact direct/map/nested-map promise scopes. Namespace
+snapshots detect cycles by physical node identity and include descendant
+mutation witnesses. Native split/string/Bytes/table/block/Guest operations,
+node allocation and clocks remain explicit primitives. Flat 64 MiB path tests
+show constant adapter overhead; these checks are not a complete filesystem or
+storage proof. Audits: `build/soma-vfs_path.json` and
+`build/soma-vfs_content.json`.
+
+`cmd_path.soma` owns shared read/write path decisions and narrow resolve/parent
+error scopes (16 properties, 17,787 comparisons). Closed terminal mappings and
+Weak/GC probes check retention across pending reads, truncates and writes;
+primitive IO may retain its own byte buffers. `cmd_helpers.soma` owns string,
+option, directory-snapshot and usage helpers (17 properties, 79,929 comparisons).
+The public polymorphic option APIs retain the original distinction between
+native comparison and equality, including NaN/function-key behavior. Original
+stdlib filter_map, map, split, substring and sorting primitives preserve bounds,
+identity and allocation. The reused 65,536-byte binary scanner remains about
+9 times slower in the scalar host microbenchmark, with constant allocation
+overhead. Audits: `build/soma-cmd_path.json` and
+`build/soma-cmd_helpers.json`.
+
+`stubs_policy.soma` owns rule grammar/escapes, longest-prefix selection, git
+option removal, defaults, rule-file loading, logging, command replies and
+installation order. Twenty-eight local properties and 160,131 comparisons
+cover ordered faults, lazy debug rendering and async scopes. A regression
+checks shared default git-version output identity. A 200,000-word stress test
+and independent cancellation probes pass. Large unescape keeps roughly native
+peak RSS, but Source action stepping allocates about 146 transient bytes per
+input byte; no formal heap bound or throughput equivalence is established.
+Audit: `build/soma-stubs_policy.json`.
+
+`boot_layout.soma`, `boot_jj.soma` and `boot_screen.soma` own initial filesystem
+layout/defaults, optional JJ initialization and terminal-screen framing.
+Their 17/13/6 local properties and 4,831/10,333/70,635 comparisons cover live VFS
+callbacks, suppressed log rendering, pending/cancelled commands and exact bytes.
+The screen module is axiom-free; the others admit only the native-word type.
+Screen stepping has measurable transient allocation overhead on large text;
+these are local policy contracts, not a verified boot system. Audits use the
+corresponding `build/soma-boot_*.json` names.
+
+`workspace_protocol.soma` owns wire/path/entry validation (26 properties,
+315,658 comparisons), preserving the original frame/field/entry/file/total
+limits and error precedence. `workspace_apply.soma` owns detached tree building
+and live reconciliation (18 properties, 9,787 comparisons), including native
+live Hashtbl iteration, raw kind and node identities, conflicts and top-level
+metadata exclusions. The public exclusion list is shared with Source, including
+its original observable string aliases. Snapshot and transport remain subsequent
+work. Audits: `build/soma-workspace_protocol.json` and
+`build/soma-workspace_apply.json`.
+
+`kernel_runtime.soma` owns thread execution/trap scheduling, syscall completion,
+page-fault admission and signal routing (29 properties, 107,559 comparisons and
+contracts). The original 256-trap cooperative yield boundary is retained;
+restarts remain unbounded. Native diagnostics, translation, context/memory,
+syscall and signal primitives retain live thread-owner reads. Independent
+Weak/GC checks and a 100,000-trap stress run pass. A fake-loop benchmark shows
+about 40% more transient allocation and 20% more CPU; it excludes real Guest/C
+costs. Audit: `build/soma-kernel_runtime.json`.
+
+The four `elf_segments`, `elf_stack`, `elf_header` and `elf_load` policies own
+segment placement/copy plans, initial argv/env/auxv construction, strict header
+parsing and interpreter loading. Their 9/8/6/6 local properties and 22,057
+comparisons retain signed arithmetic, native map2 lookahead and exact bind/map
+fault scopes. Staged continuations drop obsolete headers, ranges, claim and
+resolver callbacks at their original await boundaries; sensitive native Weak
+probes guard those lifetimes. Memory allocation, raw reads, RNG, native decoder
+and cache primitives remain trusted. Audits use the corresponding
+`build/soma-elf_*.json` names; no whole-loader or memory correctness theorem is
+claimed.
+
+`shell_transfer.soma` owns cp/mv operand/target/overwrite policy and recursive
+node copying. Twenty-five local properties and 71,148 comparisons cover live
+kind and table mutation, metadata timing, errors, cancellation, retained disk
+and kind identity, dangling long-target options, and native/bytecode clone
+identity. A 64 MiB clone keeps the
+original single byte copy. Native storage, live Hashtbl traversal and callback
+application scopes remain explicit. Audit: `build/soma-shell_transfer.json`.
+
+`tar_fields.soma` and `tar_load.soma` own the root filesystem TAR loader's strict
+octal/C-string/PAX policy, header/pending overrides, padding, traversal and
+installation decisions (6/6 properties, 141,881/8,688 comparisons). They retain
+legacy malformed-record behavior and unbounded progress; this loader is distinct
+from the inbox archive policy. Original block/string/VFS operations, narrow
+Vfs.Err-only installation protection, bind/final-map scopes and pending device
+lifetimes remain explicit. Hoisted byte constants avoid per-NUL conversion
+allocation; a 1 MiB field allocation guard matches the original native-sized
+buffer. Audits: `build/soma-tar_fields.json` and
+`build/soma-tar_load.json`.
 
 ## Native machine boundary fixture
 
