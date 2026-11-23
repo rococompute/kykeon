@@ -1,0 +1,184 @@
+(** Descriptor allocation, reference lifecycle, duplication and controls.
+    Runtime handles stay opaque; every mutation and primitive is ordered. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import kernel_policy.
+Import ListNotations.
+Inductive object_field := Object_refs | Object_flags | Object_position.
+Inductive pipe_field := Pipe_readers | Pipe_writers | Pipe_generation.
+Inductive descriptor_kind (P S : Type) :=
+| Descriptor_regular | Descriptor_directory | Descriptor_character | Descriptor_other
+| Descriptor_reader (pipe : P) | Descriptor_writer (pipe : P)
+| Descriptor_pair (receive transmit : P) | Descriptor_socket (socket : S).
+Arguments Descriptor_regular {P S}.
+Arguments Descriptor_directory {P S}.
+Arguments Descriptor_character {P S}.
+Arguments Descriptor_other {P S}.
+Arguments Descriptor_reader {P S} pipe.
+Arguments Descriptor_writer {P S} pipe.
+Arguments Descriptor_pair {P S} receive transmit.
+Arguments Descriptor_socket {P S} socket.
+Section Actions.
+Context {F O P S Flow : Type}.
+Inductive descriptor_action (A : Type) :=
+| Descriptor_done (value : A)
+| Descriptor_arg (index : nat) (continue : PrimInt63.int -> descriptor_action A)
+| Descriptor_lookup (number : PrimInt63.int) (continue : option F -> descriptor_action A)
+| Descriptor_required (number : PrimInt63.int) (continue : F -> descriptor_action A)
+| Descriptor_member (number : PrimInt63.int) (continue : bool -> descriptor_action A)
+| Descriptor_insert (number : PrimInt63.int) (object : O) (cloexec : bool) (continue : descriptor_action A)
+| Descriptor_remove (number : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_object (fd : F) (continue : O -> descriptor_action A)
+| Descriptor_get_cloexec (fd : F) (continue : bool -> descriptor_action A)
+| Descriptor_set_cloexec (fd : F) (value : bool) (continue : descriptor_action A)
+| Descriptor_get (object : O) (field : object_field) (continue : PrimInt63.int -> descriptor_action A)
+| Descriptor_set (object : O) (field : object_field) (value : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_kind (object : O) (continue : descriptor_kind P S -> descriptor_action A)
+| Descriptor_pipe_get (pipe : P) (field : pipe_field) (continue : PrimInt63.int -> descriptor_action A)
+| Descriptor_pipe_set (pipe : P) (field : pipe_field) (value : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_flow (socket : S) (continue : option Flow -> descriptor_action A)
+| Descriptor_clear_flow (socket : S) (continue : descriptor_action A)
+| Descriptor_async_close (socket : S) (flow : Flow) (continue : descriptor_action A)
+| Descriptor_notify (continue : descriptor_action A)
+| Descriptor_size (object : O) (continue : PrimInt63.int -> descriptor_action A)
+| Descriptor_clear_directory (object : O) (continue : descriptor_action A)
+| Descriptor_write16 (address value : PrimInt63.int) (continue : descriptor_action A)
+| Descriptor_keys (continue : list PrimInt63.int -> descriptor_action A)
+| Descriptor_scan (number : PrimInt63.int) (continue : PrimInt63.int -> descriptor_action A).
+Arguments Descriptor_done {A} value.
+Arguments Descriptor_arg {A} index continue.
+Arguments Descriptor_lookup {A} number continue.
+Arguments Descriptor_required {A} number continue.
+Arguments Descriptor_member {A} number continue.
+Arguments Descriptor_insert {A} number object cloexec continue.
+Arguments Descriptor_remove {A} number continue.
+Arguments Descriptor_object {A} fd continue.
+Arguments Descriptor_get_cloexec {A} fd continue.
+Arguments Descriptor_set_cloexec {A} fd value continue.
+Arguments Descriptor_get {A} object field continue.
+Arguments Descriptor_set {A} object field value continue.
+Arguments Descriptor_kind {A} object continue.
+Arguments Descriptor_pipe_get {A} pipe field continue.
+Arguments Descriptor_pipe_set {A} pipe field value continue.
+Arguments Descriptor_flow {A} socket continue.
+Arguments Descriptor_clear_flow {A} socket continue.
+Arguments Descriptor_async_close {A} socket flow continue.
+Arguments Descriptor_notify {A} continue.
+Arguments Descriptor_size {A} object continue.
+Arguments Descriptor_clear_directory {A} object continue.
+Arguments Descriptor_write16 {A} address value continue.
+Arguments Descriptor_keys {A} continue.
+Arguments Descriptor_scan {A} number continue.
+Definition scan_step {A} number (continue : PrimInt63.int -> descriptor_action A) :=
+  Descriptor_member number (fun present => if present then Descriptor_scan (add number one) continue else continue number).
+Definition install {A} minimum object cloexec (continue : PrimInt63.int -> descriptor_action A) :=
+  Descriptor_scan minimum (fun number => Descriptor_insert number object cloexec (continue number)).
+Definition change_pipe {A} pipe field delta (continue : descriptor_action A) :=
+  Descriptor_pipe_get pipe field (fun value => Descriptor_pipe_set pipe field (add value delta) continue).
+Definition open_object {A} object (continue : descriptor_action A) :=
+  let finish := Descriptor_get object Object_refs (fun refs => Descriptor_set object Object_refs (add refs one) continue) in
+  Descriptor_kind object (fun kind => match kind with
+  | Descriptor_reader pipe => change_pipe pipe Pipe_readers one finish
+  | Descriptor_writer pipe => change_pipe pipe Pipe_writers one finish
+  | Descriptor_pair receive transmit => change_pipe receive Pipe_readers one (change_pipe transmit Pipe_writers one finish)
+  | _ => finish end).
+Definition close_object {A} object (continue : descriptor_action A) :=
+  let finish := Descriptor_notify continue in
+  Descriptor_get object Object_refs (fun refs => Descriptor_set object Object_refs (sub refs one)
+    (Descriptor_kind object (fun kind => match kind with
+    | Descriptor_reader pipe => change_pipe pipe Pipe_readers (sub zero one) finish
+    | Descriptor_writer pipe => change_pipe pipe Pipe_writers (sub zero one) (change_pipe pipe Pipe_generation one finish)
+    | Descriptor_pair receive transmit => change_pipe receive Pipe_readers (sub zero one)
+        (change_pipe transmit Pipe_writers (sub zero one) (change_pipe transmit Pipe_generation one finish))
+    | Descriptor_socket socket => Descriptor_flow socket (fun flow => match flow with
+        | None => finish
+        | Some flow => Descriptor_get object Object_refs (fun refs =>
+            if le refs zero then Descriptor_clear_flow socket (Descriptor_async_close socket flow finish) else finish) end)
+    | _ => finish end))).
+Definition close {A} number (continue : PrimInt63.int -> descriptor_action A) :=
+  Descriptor_lookup number (fun found => match found with
+  | None => continue (sub zero 9%uint63)
+  | Some fd => Descriptor_remove number (Descriptor_object fd (fun object => close_object object (continue zero))) end).
+Definition duplicate := Descriptor_arg 0 (fun number => Descriptor_lookup number (fun found => match found with
+| None => Descriptor_done (sub zero 9%uint63)
+| Some fd => Descriptor_object fd (fun object => open_object object (install zero object false Descriptor_done)) end)).
+Definition duplicate_to := Descriptor_arg 0 (fun old => Descriptor_arg 1 (fun new =>
+  if eq old new then Descriptor_done (sub zero 22%uint63) else
+  Descriptor_lookup old (fun found => match found with
+  | None => Descriptor_done (sub zero 9%uint63)
+  | Some fd => close new (fun _ => Descriptor_object fd (fun object => open_object object
+      (Descriptor_arg 2 (fun flags => Descriptor_insert new object (negb (eq (PrimInt63.land flags 524288%uint63) zero)) (Descriptor_done new))))) end))).
+Definition control pipe_capacity := Descriptor_arg 0 (fun number => Descriptor_lookup number (fun found => match found with
+| None => Descriptor_done (sub zero 9%uint63)
+| Some fd => Descriptor_arg 1 (fun command =>
+  if eq command zero || eq command 1030%uint63 then Descriptor_object fd (fun object => open_object object
+    (Descriptor_arg 2 (fun minimum => Descriptor_arg 1 (fun command => install minimum object (eq command 1030%uint63) Descriptor_done))))
+  else if eq command one then Descriptor_get_cloexec fd (fun value => Descriptor_done (if value then one else zero))
+  else if eq command 2%uint63 then Descriptor_arg 2 (fun value => Descriptor_set_cloexec fd
+    (negb (eq (PrimInt63.land value one) zero)) (Descriptor_done zero))
+  else if eq command 3%uint63 then Descriptor_object fd (fun object => Descriptor_get object Object_flags Descriptor_done)
+  else if eq command 4%uint63 then Descriptor_arg 2 (fun value => Descriptor_object fd (fun object =>
+    Descriptor_get object Object_flags (fun flags => Descriptor_set object Object_flags
+      (PrimInt63.lor (PrimInt63.land flags (complement 3072%uint63)) (PrimInt63.land value 3072%uint63)) (Descriptor_done zero))))
+  else if eq command 5%uint63 || eq command 36%uint63 then Descriptor_arg 2 (fun address => Descriptor_write16 address 2%uint63 (Descriptor_done zero))
+  else if existsb (eq command) [6%uint63;7%uint63;37%uint63;38%uint63] then Descriptor_done zero
+  else if eq command 1031%uint63 || eq command 1032%uint63 then Descriptor_done pipe_capacity
+  else Descriptor_done (sub zero 22%uint63)) end)).
+Definition seek := Descriptor_arg 0 (fun number => Descriptor_lookup number (fun found => match found with
+| None => Descriptor_done (sub zero 9%uint63)
+| Some fd => Descriptor_object fd (fun object => Descriptor_kind object (fun kind => match kind with
+  | Descriptor_regular => Descriptor_arg 2 (fun whence =>
+      let finish base := if lt base zero then Descriptor_done (sub zero 22%uint63) else
+        Descriptor_arg 1 (fun offset => Descriptor_set object Object_position (add base offset)
+          (Descriptor_get object Object_position Descriptor_done)) in
+      if eq whence zero then finish zero
+      else if eq whence one then Descriptor_get object Object_position finish
+      else if eq whence 2%uint63 then Descriptor_size object finish
+      else finish (sub zero one))
+  | Descriptor_directory => Descriptor_arg 1 (fun offset => Descriptor_set object Object_position offset
+      (Descriptor_arg 1 (fun offset =>
+        let finish := Descriptor_get object Object_position Descriptor_done in
+        if eq offset zero then Descriptor_clear_directory object finish else finish)))
+  | Descriptor_character => Descriptor_done zero
+  | _ => Descriptor_done (sub zero 29%uint63) end)) end)).
+Definition filter_entry fd := Descriptor_get_cloexec fd (fun cloexec => if cloexec then
+  Descriptor_object fd (fun object => close_object object (Descriptor_done None)) else Descriptor_done (Some fd)).
+Definition copy_entry number fd := Descriptor_object fd (fun object => open_object object
+  (Descriptor_get_cloexec fd (fun cloexec => Descriptor_object fd (fun object =>
+    Descriptor_insert number object cloexec (Descriptor_done tt))))).
+Fixpoint range_entries {A} (cloexec : bool) numbers (continue : descriptor_action A) := match numbers with
+| [] => continue
+| number :: rest => if cloexec then Descriptor_required number (fun fd =>
+    Descriptor_set_cloexec fd true (range_entries cloexec rest continue))
+  else close number (fun _ => range_entries cloexec rest continue) end.
+Definition close_range := Descriptor_arg 0 (fun lo => Descriptor_arg 1 (fun hi => Descriptor_arg 2 (fun flags =>
+  Descriptor_keys (fun numbers =>
+    let selected := filter (fun n => le (u32 lo) n && le n (u32 hi)) numbers in
+    let cloexec := negb (eq (PrimInt63.land flags 4%uint63) zero) in
+    range_entries cloexec selected (Descriptor_done zero))))).
+End Actions.
+Arguments Descriptor_done {F O P S Flow A} value.
+Arguments Descriptor_arg {F O P S Flow A} index continue.
+Arguments Descriptor_lookup {F O P S Flow A} number continue.
+Arguments Descriptor_required {F O P S Flow A} number continue.
+Arguments Descriptor_member {F O P S Flow A} number continue.
+Arguments Descriptor_insert {F O P S Flow A} number object cloexec continue.
+Arguments Descriptor_remove {F O P S Flow A} number continue.
+Arguments Descriptor_object {F O P S Flow A} fd continue.
+Arguments Descriptor_get_cloexec {F O P S Flow A} fd continue.
+Arguments Descriptor_set_cloexec {F O P S Flow A} fd value continue.
+Arguments Descriptor_get {F O P S Flow A} object field continue.
+Arguments Descriptor_set {F O P S Flow A} object field value continue.
+Arguments Descriptor_kind {F O P S Flow A} object continue.
+Arguments Descriptor_pipe_get {F O P S Flow A} pipe field continue.
+Arguments Descriptor_pipe_set {F O P S Flow A} pipe field value continue.
+Arguments Descriptor_flow {F O P S Flow A} socket continue.
+Arguments Descriptor_clear_flow {F O P S Flow A} socket continue.
+Arguments Descriptor_async_close {F O P S Flow A} socket flow continue.
+Arguments Descriptor_notify {F O P S Flow A} continue.
+Arguments Descriptor_size {F O P S Flow A} object continue.
+Arguments Descriptor_clear_directory {F O P S Flow A} object continue.
+Arguments Descriptor_write16 {F O P S Flow A} address value continue.
+Arguments Descriptor_keys {F O P S Flow A} continue.
+Arguments Descriptor_scan {F O P S Flow A} number continue.
+Definition main := (@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range).

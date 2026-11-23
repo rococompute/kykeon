@@ -20,6 +20,8 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Descriptor = Kernel_descriptor
+module Descriptor_runtime = Kernel_descriptor_adapter
 module Process = Kernel_process
 module Image = Kernel_image
 module Image_runtime = Kernel_image_adapter.Make(struct
@@ -164,42 +166,38 @@ let s32 = Policy.s32
 
 let get_fd p n = Hashtbl.find_opt (p).process_state.Process.proc_fds n
 
-let alloc_fd ?(min = 0) p =
-  let rec go i = if Hashtbl.mem (p).process_state.Process.proc_fds i then go (i + 1) else i in
-  go min
-
-let install_fd ?(cloexec = false) ?min p obj =
-  let n = alloc_fd ?min p in
-  Hashtbl.replace (p).process_state.Process.proc_fds n { obj; cloexec };
-  n
-
-let obj_open o =
-  (match o.k with
-  | PipeR p -> p.readers <- p.readers + 1
-  | PipeW p -> p.writers <- p.writers + 1
-  | Sockpair { rx; tx; _ } -> rx.readers <- rx.readers + 1; tx.writers <- tx.writers + 1
-  | _ -> ());
-  o.refs <- o.refs + 1
-
-let obj_close o =
-  o.refs <- o.refs - 1;
-  (match o.k with
-  | Sock ({ flow = Some f; _ } as k) when o.refs <= 0 ->
-      k.flow <- None;
-      Lwt.async (fun () -> Lwt.catch (fun () -> Lwt.bind k.wq f.close) (fun _ -> Lwt.return_unit))
-  | PipeR p -> p.readers <- p.readers - 1
-  | PipeW p -> p.writers <- p.writers - 1; p.pgen <- p.pgen + 1
-  | Sockpair { rx; tx; _ } -> rx.readers <- rx.readers - 1; tx.writers <- tx.writers - 1; tx.pgen <- tx.pgen + 1
-  | _ -> ());
-  notify ()
-
-let close_fd p n =
-  match Hashtbl.find_opt (p).process_state.Process.proc_fds n with
-  | None -> -ebadf
-  | Some f ->
-      Hashtbl.remove (p).process_state.Process.proc_fds n;
-      obj_close f.obj;
-      0
+let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () = {
+  Descriptor_runtime.arg;
+  lookup=(fun n -> Hashtbl.find_opt (Option.get table) n);
+  required=(fun n -> Hashtbl.find (Option.get table) n);
+  member=(fun n -> Hashtbl.mem (Option.get table) n);
+  insert=(fun n obj cloexec -> Hashtbl.replace (Option.get table) n {obj;cloexec});
+  remove=(fun n -> Hashtbl.remove (Option.get table) n);
+  object_of=(fun f -> f.obj); get_cloexec=(fun f -> f.cloexec); set_cloexec=(fun f v -> f.cloexec <- v);
+  get=(fun o -> function Descriptor.Object_refs -> o.refs | Descriptor.Object_flags -> o.fl | Descriptor.Object_position -> o.pos);
+  set=(fun o field value -> match field with Descriptor.Object_refs -> o.refs <- value | Descriptor.Object_flags -> o.fl <- value | Descriptor.Object_position -> o.pos <- value);
+  kind=(fun o -> match o.k with
+    | Reg _ -> Descriptor.Descriptor_regular | Dirh _ -> Descriptor.Descriptor_directory
+    | Null | Zero | Rand -> Descriptor.Descriptor_character
+    | PipeR p -> Descriptor.Descriptor_reader p | PipeW p -> Descriptor.Descriptor_writer p
+    | Sockpair {rx;tx;_} -> Descriptor.Descriptor_pair (rx,tx)
+    | Sock s -> Descriptor.Descriptor_socket s | _ -> Descriptor.Descriptor_other);
+  pipe_get=(fun p -> function Descriptor.Pipe_readers -> p.readers | Descriptor.Pipe_writers -> p.writers | Descriptor.Pipe_generation -> p.pgen);
+  pipe_set=(fun p field v -> match field with Descriptor.Pipe_readers -> p.readers <- v | Descriptor.Pipe_writers -> p.writers <- v | Descriptor.Pipe_generation -> p.pgen <- v);
+  flow=(fun s -> s.flow); clear_flow=(fun s -> s.flow <- None);
+  async_close=(fun s f -> Lwt.async (fun () -> Lwt.catch (fun () -> Lwt.bind s.wq f.Net.close) (fun _ -> Lwt.return_unit)));
+  notify;
+  size=(fun o -> match o.k with Reg n -> Vfs.size n | _ -> assert false);
+  clear_directory=(fun o -> match o.k with Dirh (_,snapshot) -> snapshot := None | _ -> assert false);
+  write16=Guest.set_u16;
+  keys=(fun () -> Hashtbl.fold (fun n _ acc -> n::acc) (Option.get table) [])
+}
+let fd_effects ?arg p = descriptor_effects ~table:p.process_state.Process.proc_fds ?arg ()
+let alloc_fd ?(min=0) p = Descriptor_runtime.perform (fd_effects p) (Descriptor.Descriptor_scan (min,(fun value -> Descriptor.Descriptor_done value)))
+let install_fd ?(cloexec=false) ?(min=0) p obj = Descriptor_runtime.perform (fd_effects p) (Descriptor.install min obj cloexec (fun value -> Descriptor.Descriptor_done value))
+let obj_open o = Descriptor_runtime.perform (descriptor_effects ()) (Descriptor.open_object o (Descriptor.Descriptor_done ()))
+let obj_close o = Descriptor_runtime.perform (descriptor_effects ()) (Descriptor.close_object o (Descriptor.Descriptor_done ()))
+let close_fd p number = Descriptor_runtime.perform (fd_effects p) (Descriptor.close number (fun value -> Descriptor.Descriptor_done value))
 
 let pipe_cap = Policy.pipe_capacity
 
@@ -718,7 +716,7 @@ let new_thread ?tid p ctx =
 (* ---------------- exec ---------------- *)
 
 let close_cloexec p =
-  Hashtbl.filter_map_inplace (fun _ f -> if f.cloexec then (obj_close f.obj; None) else Some f) (p).process_state.Process.proc_fds
+  Hashtbl.filter_map_inplace (fun _ f -> Descriptor_runtime.perform (fd_effects p) (Descriptor.filter_entry f)) (p).process_state.Process.proc_fds
 
 let builtin_of_node (n : Vfs.node) = match n.kind with Builtin b -> Some b | _ -> None
 
@@ -987,7 +985,7 @@ let do_clone th flags newsp ptid tls ctid =
     (let __kykeon_process_value = ((parent).process_state.Process.proc_env) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_env __kykeon_process_target.process_state __kykeon_process_value);
     (let __kykeon_process_value = ((parent).process_state.Process.proc_umask) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_umask __kykeon_process_target.process_state __kykeon_process_value);
     (let __kykeon_process_value = ((parent).process_state.Process.proc_brk_lo) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_lo __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = ((parent).process_state.Process.proc_brk) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value); (let __kykeon_process_value = ((parent).process_state.Process.proc_brk_hi) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value);
-    Hashtbl.iter (fun n f -> obj_open f.obj; Hashtbl.replace (p).process_state.Process.proc_fds n { obj = f.obj; cloexec = f.cloexec }) (parent).process_state.Process.proc_fds;
+    Hashtbl.iter (fun n f -> Descriptor_runtime.perform (fd_effects p) (Descriptor.copy_entry n f)) (parent).process_state.Process.proc_fds;
     let t = new_thread ~tid:(p).process_state.Process.proc_pid p ctx in
     t.sigmask <- th.sigmask;
     if flags land clone_vm = 0 || flags land clone_vfork <> 0 then t.altstack <- th.altstack;
@@ -1158,15 +1156,7 @@ let syscall th nr : int Lwt.t =
           else obj_write th o (Guest.peek (a 1) (a 2))
       | Some _ -> ret (-espipe)
       | None -> ret (-ebadf))
-  | Dispatch.Sys_seek -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Reg n; _ } as o; _ } ->
-          let base = match a 2 with 0 -> 0 | 1 -> o.pos | 2 -> Vfs.size n | _ -> -1 in
-          if base < 0 then ret (-einval) else (o.pos <- base + a 1; ret o.pos)
-      | Some { obj = { k = Dirh (_, snap); _ } as o; _ } -> o.pos <- a 1; if a 1 = 0 then snap := None; ret o.pos
-      | Some { obj = { k = (Null | Zero | Rand); _ }; _ } -> ret 0
-      | Some _ -> ret (-espipe)
-      | None -> ret (-ebadf))
+  | Dispatch.Sys_seek -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.seek)
   | Dispatch.Sys_getdents -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Dirh (n, snap); _ } as o; _ } ->
@@ -1301,33 +1291,9 @@ let syscall th nr : int Lwt.t =
       Guest.set_u64 (b + 24) 500_000;
       Guest.set_u64 (b + 32) 500_000;
       ret 0
-  | Dispatch.Sys_dup -> (
-      match get_fd p (a 0) with Some f -> obj_open f.obj; ret (install_fd p f.obj) | None -> ret (-ebadf))
-  | Dispatch.Sys_dup3 -> (
-      let o = a 0 and n = a 1 in
-      if o = n then ret (-einval)
-      else
-        match get_fd p o with
-        | None -> ret (-ebadf)
-        | Some f ->
-            ignore (close_fd p n);
-            obj_open f.obj;
-            Hashtbl.replace (p).process_state.Process.proc_fds n { obj = f.obj; cloexec = a 2 land o_cloexec <> 0 };
-            ret n)
-  | Dispatch.Sys_fcntl -> (
-      match get_fd p (a 0) with
-      | None -> ret (-ebadf)
-      | Some f -> (
-          match a 1 with
-          | 0 | 1030 -> obj_open f.obj; ret (install_fd ~cloexec:(a 1 = 1030) ~min:(a 2) p f.obj)
-          | 1 -> ret (if f.cloexec then 1 else 0)
-          | 2 -> f.cloexec <- a 2 land 1 <> 0; ret 0
-          | 3 -> ret f.obj.fl
-          | 4 -> f.obj.fl <- (f.obj.fl land lnot (o_nonblock lor o_append)) lor (a 2 land (o_nonblock lor o_append)); ret 0
-          | 5 | 36 (* F_GETLK / F_OFD_GETLK: nobody else holds a lock *) -> Guest.set_u16 (a 2) 2 (* F_UNLCK *); ret 0
-          | 6 | 7 | 37 | 38 -> ret 0 (* locks always succeed: one kernel, one agent *)
-          | 1031 | 1032 -> ret pipe_cap
-          | _ -> ret (-einval)))
+  | Dispatch.Sys_dup -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.duplicate)
+  | Dispatch.Sys_dup3 -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.duplicate_to)
+  | Dispatch.Sys_fcntl -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) (Descriptor.control pipe_cap))
   | Dispatch.Sys_pipe ->
       let pp = { pbuf = Buffer.create 4096; readers = 1; writers = 1; pgen = 0 } in
       let ce = a 1 land o_cloexec <> 0 and nb = a 1 land o_nonblock in
@@ -1481,11 +1447,7 @@ let syscall th nr : int Lwt.t =
       Mapping_runtime.perform (mapping_effects p) (Mapping.mremap (mapping_state p) (a 0) (a 1) (a 2) (a 3))
   | Dispatch.Sys_dontneed ->
       Mapping_runtime.perform (mapping_effects p) (Mapping.dontneed (mapping_state p) (a 0) (a 1))
-  | Dispatch.Sys_close_range ->
-      let lo = u32 (a 0) and hi = u32 (a 1) and cloexec = a 2 land 4 <> 0 in
-      let fds = Hashtbl.fold (fun n _ acc -> if n >= lo && n <= hi then n :: acc else acc) (p).process_state.Process.proc_fds [] in
-      List.iter (fun n -> if cloexec then (Hashtbl.find (p).process_state.Process.proc_fds n).cloexec <- true else ignore (close_fd p n)) fds;
-      ret 0
+  | Dispatch.Sys_close_range -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) Descriptor.close_range)
   | Dispatch.Sys_flock -> ret (if get_fd p (a 0) = None then -ebadf else 0)
   | Dispatch.Sys_sync_cache -> Guest.sync_icache (); ret 0
   | Dispatch.Sys_clone -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)

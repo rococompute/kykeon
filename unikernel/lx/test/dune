@@ -1,13 +1,13 @@
 ; Host-side tests for the dummy shell: the same shell.ml, vfs.ml and stubs.ml
 ; the unikernel links, compiled for the build machine with fakes for the
 ; block device, guest memory and timers.  Run: make -C unikernel test
-(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,findx,textutil,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,shell_fields,shell_fields_adapter,shell_command,shell_state,kernel_policy,kernel_syscall,kernel_abi,kernel_abi_adapter,kernel_signal,kernel_signal_adapter,kernel_socket,kernel_socket_adapter,kernel_io,kernel_io_adapter,kernel_transport,kernel_transport_adapter,kernel_vector,kernel_vector_adapter,kernel_mapping,kernel_mapping_adapter,kernel_memory,kernel_memory_adapter,kernel_image,kernel_image_adapter,kernel_process,soma_nat,uint63}.ml)
+(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,findx,textutil,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,shell_fields,shell_fields_adapter,shell_command,shell_state,kernel_policy,kernel_syscall,kernel_abi,kernel_abi_adapter,kernel_signal,kernel_signal_adapter,kernel_socket,kernel_socket_adapter,kernel_io,kernel_io_adapter,kernel_transport,kernel_transport_adapter,kernel_vector,kernel_vector_adapter,kernel_mapping,kernel_mapping_adapter,kernel_memory,kernel_memory_adapter,kernel_image,kernel_image_adapter,kernel_process,kernel_descriptor,kernel_descriptor_adapter,soma_nat,uint63}.ml)
 
 (library
  (name shell_test_support)
  (wrapped false)
  (enabled_if (= %{context_name} "default"))
- (modules vfs stubs shell glob regex cmd search sed findx textutil net pinbox blk guest mirage_sleep shell_parser shell_words shell_scan shell_glob shell_encode shell_lexer shell_arith shell_expand shell_fields shell_fields_adapter shell_command shell_state kernel_policy kernel_syscall kernel_abi kernel_abi_adapter kernel_signal kernel_signal_adapter kernel_socket kernel_socket_adapter kernel_io kernel_io_adapter kernel_transport kernel_transport_adapter kernel_vector kernel_vector_adapter kernel_mapping kernel_mapping_adapter kernel_memory kernel_memory_adapter kernel_image kernel_image_adapter kernel_process soma_nat uint63)
+ (modules vfs stubs shell glob regex cmd search sed findx textutil net pinbox blk guest mirage_sleep shell_parser shell_words shell_scan shell_glob shell_encode shell_lexer shell_arith shell_expand shell_fields shell_fields_adapter shell_command shell_state kernel_policy kernel_syscall kernel_abi kernel_abi_adapter kernel_signal kernel_signal_adapter kernel_socket kernel_socket_adapter kernel_io kernel_io_adapter kernel_transport kernel_transport_adapter kernel_vector kernel_vector_adapter kernel_mapping kernel_mapping_adapter kernel_memory kernel_memory_adapter kernel_image kernel_image_adapter kernel_process kernel_descriptor kernel_descriptor_adapter soma_nat uint63)
  (libraries lwt logs unix re digestif ptime)
  (flags (:standard -w -32-27-26-37-69)))
 
@@ -286,3 +286,13 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (run %{exe:fields_test.exe})))
+
+(executable
+ (name kernel_descriptor_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_descriptor_test ocaml_kernel_descriptor_reference)
+ (libraries shell_test_support))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:kernel_descriptor_test.exe})))

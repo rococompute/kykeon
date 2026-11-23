@@ -1,0 +1,60 @@
+Section Replies.
+Context {F O P S Flow A : Type}.
+Definition reply_arg (action : @descriptor_action F O P S Flow A) value :=
+  match action with Descriptor_arg _ next => next value | _ => action end.
+Definition reply_lookup (action : @descriptor_action F O P S Flow A) value :=
+  match action with Descriptor_lookup _ next => next value | _ => action end.
+Definition reply_member (action : @descriptor_action F O P S Flow A) value :=
+  match action with Descriptor_member _ next => next value | _ => action end.
+Definition reply_cloexec (action : @descriptor_action F O P S Flow A) value :=
+  match action with Descriptor_get_cloexec _ next => next value | _ => action end.
+Definition reply_get (action : @descriptor_action F O P S Flow A) value :=
+  match action with Descriptor_get _ _ next => next value | _ => action end.
+Definition after_set (action : @descriptor_action F O P S Flow A) :=
+  match action with Descriptor_set _ _ _ next => next | _ => action end.
+Definition reply_kind (action : @descriptor_action F O P S Flow A) value :=
+  match action with Descriptor_kind _ next => next value | _ => action end.
+Definition reply_flow (action : @descriptor_action F O P S Flow A) value :=
+  match action with Descriptor_flow _ next => next value | _ => action end.
+End Replies.
+Theorem scan_empty_slot_finishes : forall F O P S Flow A number (continue : PrimInt63.int -> @descriptor_action F O P S Flow A),
+  reply_member (scan_step number continue) false = continue number.
+Proof. reflexivity. Qed.
+Theorem scan_busy_slot_increments : forall F O P S Flow A number (continue : PrimInt63.int -> @descriptor_action F O P S Flow A),
+  reply_member (scan_step number continue) true = Descriptor_scan (add number one) continue.
+Proof. reflexivity. Qed.
+Theorem open_reads_kind_first : forall F O P S Flow A object (continue : @descriptor_action F O P S Flow A),
+  exists next, open_object object continue = Descriptor_kind object next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem close_updates_refs_first : forall F O P S Flow A object refs (continue : @descriptor_action F O P S Flow A),
+  exists next, reply_get (close_object object continue) refs = Descriptor_set object Object_refs (sub refs one) next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem missing_close_has_no_mutation : forall F O P S Flow A number (continue : PrimInt63.int -> @descriptor_action F O P S Flow A),
+  reply_lookup (close number continue) None = continue (sub zero 9%uint63).
+Proof. reflexivity. Qed.
+Theorem same_descriptor_dup_rejected : forall F O P S Flow old new, eq old new = true ->
+  reply_arg (reply_arg (@duplicate_to F O P S Flow) old) new = Descriptor_done (sub zero 22%uint63).
+Proof. intros F O P S Flow old new H. cbn [duplicate_to reply_arg]. now rewrite H. Qed.
+Theorem missing_dup_has_no_mutation : forall F O P S Flow number,
+  reply_lookup (reply_arg (@duplicate F O P S Flow) number) None = Descriptor_done (sub zero 9%uint63).
+Proof. reflexivity. Qed.
+Theorem missing_control_has_no_mutation : forall F O P S Flow capacity number,
+  reply_lookup (reply_arg (@control F O P S Flow capacity) number) None = Descriptor_done (sub zero 9%uint63).
+Proof. reflexivity. Qed.
+Theorem missing_seek_has_no_mutation : forall F O P S Flow number,
+  reply_lookup (reply_arg (@seek F O P S Flow) number) None = Descriptor_done (sub zero 9%uint63).
+Proof. reflexivity. Qed.
+Theorem clear_cloexec_keeps_entry : forall F O P S Flow (fd : F),
+  reply_cloexec (@filter_entry F O P S Flow fd) false = Descriptor_done (Some fd).
+Proof. reflexivity. Qed.
+Theorem empty_range_has_no_effect : forall F O P S Flow A cloexec (continue : @descriptor_action F O P S Flow A),
+  range_entries cloexec [] continue = continue.
+Proof. reflexivity. Qed.
+Theorem close_removes_before_object_release : forall F O P S Flow A number (fd : F) (continue : PrimInt63.int -> @descriptor_action F O P S Flow A),
+  reply_lookup (close number continue) (Some fd) =
+  Descriptor_remove number (Descriptor_object fd (fun object => close_object object (continue zero))).
+Proof. reflexivity. Qed.
+Theorem socket_final_close_clears_flow_before_queueing : forall F O P S Flow A object socket flow (continue : @descriptor_action F O P S Flow A),
+  reply_get (reply_flow (reply_kind (after_set (reply_get (close_object object continue) one)) (Descriptor_socket socket)) (Some flow)) zero =
+    Descriptor_clear_flow socket (Descriptor_async_close socket flow (Descriptor_notify continue)).
+Proof. reflexivity. Qed.

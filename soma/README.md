@@ -208,6 +208,18 @@ nested shell execution, arithmetic invocation and VFS handles remain runtime
 boundaries. `build/soma-shell_fields.json` records the audit. These local
 properties do not prove complete shell semantics or filesystem correctness.
 
+`kernel_descriptor.soma` owns slot allocation/installation, reference lifetime,
+pipe/socketpair counters and final socket close ordering, dup/dup3/fcntl, seek,
+close ranges, exec filtering and clone copying. Its primitive executor is shared
+by production and host tests. Thirteen local properties and 415,460 original
+comparisons cover argument/effect ordering, signed bounds, table/object state,
+aliasing, deferred closes and partial faults. Guest regressions verify shared
+positions/status, per-descriptor flags, replacement-pipe EOF, range controls
+and directory snapshot reset. Search remains unbounded. Native storage,
+iteration, queued network execution and guest writes remain runtime boundaries;
+full resource-ownership verification is outstanding. The audit is recorded in
+`build/soma-kernel_descriptor.json`.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

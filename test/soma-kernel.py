@@ -2,6 +2,7 @@
 import mmap
 import ctypes
 import errno
+import fcntl
 import os
 import select
 import socket
@@ -125,6 +126,60 @@ finally:
     os.close(read_fd)
     os.close(write_fd)
 
+# Duplicates share open-object position/status but retain per-fd cloexec flags.
+libc_descriptor = ctypes.CDLL(None, use_errno=True)
+libc_descriptor.syscall.restype = ctypes.c_long
+def descriptor_syscall(number, *arguments):
+    return libc_descriptor.syscall(ctypes.c_long(number), *(ctypes.c_long(v) for v in arguments))
+path = "/tmp/soma-descriptor-file"
+with open(path, "wb") as stream:
+    stream.write(b"abcdef")
+original = os.open(path, os.O_RDWR)
+duplicate = os.dup(original)
+read_end, replaced = os.pipe()
+try:
+    assert os.lseek(original, 2, os.SEEK_SET) == 2
+    assert os.read(duplicate, 2) == b"cd"
+    assert os.lseek(original, 0, os.SEEK_CUR) == 4
+    flags = fcntl.fcntl(original, fcntl.F_GETFL)
+    assert fcntl.fcntl(duplicate, fcntl.F_SETFL, flags | os.O_APPEND | os.O_NONBLOCK) == 0
+    assert fcntl.fcntl(original, fcntl.F_GETFL) & (os.O_APPEND | os.O_NONBLOCK) == os.O_APPEND | os.O_NONBLOCK
+    assert fcntl.fcntl(duplicate, fcntl.F_SETFD, 0) == 0
+    assert fcntl.fcntl(duplicate, fcntl.F_GETFD) == 0
+    assert fcntl.fcntl(original, fcntl.F_GETFD) & fcntl.FD_CLOEXEC
+    assert descriptor_syscall(24, original, replaced, os.O_CLOEXEC) == replaced
+    assert os.read(read_end, 1) == b""  # replacement closed the only writer
+    assert fcntl.fcntl(replaced, fcntl.F_GETFD) & fcntl.FD_CLOEXEC
+    assert os.read(replaced, 2) == b"ef"
+    assert descriptor_syscall(24, original, original, 0) == -1
+    assert ctypes.get_errno() == errno.EINVAL
+    first = fcntl.fcntl(original, fcntl.F_DUPFD, 100)
+    second = fcntl.fcntl(original, fcntl.F_DUPFD_CLOEXEC, first + 1)
+    assert descriptor_syscall(436, first, second, 4) == 0
+    assert fcntl.fcntl(first, fcntl.F_GETFD) & fcntl.FD_CLOEXEC
+    assert fcntl.fcntl(second, fcntl.F_GETFD) & fcntl.FD_CLOEXEC
+    assert descriptor_syscall(436, first, second, 0) == 0
+    assert descriptor_syscall(25, first, fcntl.F_GETFD, 0) == -1
+    assert ctypes.get_errno() == errno.EBADF
+finally:
+    for descriptor in [original, duplicate, read_end, replaced]:
+        os.close(descriptor)
+    os.unlink(path)
+
+read_end, write_end = os.pipe()
+extra_writer = os.dup(write_end)
+os.close(write_end)
+try:
+    assert os.write(extra_writer, b"retained") == 8
+    assert os.read(read_end, 8) == b"retained"
+    os.close(extra_writer)
+    extra_writer = None
+    assert os.read(read_end, 1) == b""
+finally:
+    os.close(read_end)
+    if extra_writer is not None:
+        os.close(extra_writer)
+
 # A too-small dirent buffer must leave the entry available for the next call.
 directory = "/tmp/soma-vector-directory"
 os.mkdir(directory)
@@ -150,9 +205,24 @@ try:
     assert raw_entry.raw[18] == 8
     assert raw_entry.raw[19:].split(b"\x00", 1)[0] == b"alpha"
     assert getdents(64) == 0
+    with open(directory + "/beta", "wb") as stream:
+        stream.write(b"new entry")
+    assert os.lseek(descriptor, 0, os.SEEK_SET) == 0
+    refreshed = []
+    while True:
+        count = getdents(64)
+        if count == 0:
+            break
+        offset = 0
+        while offset < count:
+            length = struct.unpack_from("<H", raw_entry.raw, offset + 16)[0]
+            refreshed.append(raw_entry.raw[offset + 19:offset + length].split(b"\x00", 1)[0])
+            offset += length
+    assert refreshed == [b".", b"..", b"alpha", b"beta"]
 finally:
     os.close(descriptor)
 os.unlink(directory + "/alpha")
+os.unlink(directory + "/beta")
 os.rmdir(directory)
 
 # Error-only send paths make no network requests or packets.

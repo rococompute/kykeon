@@ -2,9 +2,9 @@
 
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. After the word/field/
-pathname checkpoint it is 1,915 lines; `shell.ml` is 1,841 lines. Resume kernel
-descriptor/lifecycle/syscall work, re-ranking after validated slices to follow
+at 2,403 lines after the parameter-expansion checkpoint. After the descriptor
+checkpoint it is 1,877 lines; `shell.ml` is 1,841 lines. Resume kernel
+creation/ioctl/lifecycle/syscall work, re-ranking after validated slices to follow
 largest-first.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
@@ -163,14 +163,34 @@ provides its audited manifest, `build/soma-kernel_space.json`. Machine operation
 and page-table contents remain native boundaries; these local contracts do not
 establish complete COW safety or a full lifecycle proof.
 
+`kernel_descriptor.soma` owns unbounded descriptor-slot search and insertion,
+open/close reference accounting, pipe/socketpair reader/writer/generation
+updates, final socket-flow release ordering, dup/dup3/fcntl, seek, range closes,
+exec-entry filtering and clone-entry copying. Actions preserve register-read
+order, signed/wrapping words, per-fd cloexec flags, shared-object identity,
+table removal before close, and queueing socket shutdown after clearing the
+flow. Thirteen local properties cover early-error suppression, search steps
+and ordering; the duplicate-equality property explicitly assumes the primitive
+comparison reports equality. 415,460 original-reference comparisons check
+results, argument/primitive traces, final tables/objects/pipes, deferred close
+requests and injected-fault prefixes, including aliased socketpair pipes.
+Guest checks verify shared positions/status flags, independent descriptor
+flags, replacement-pipe EOF, range flag/close operations and directory snapshot
+reset. The production interpreter is shared with host tests. Native storage,
+table iteration, queued network execution and guest-memory writes remain
+runtime primitives. `build/soma-kernel_descriptor.json` records the audited
+contracts; these are not a complete descriptor or resource-ownership proof.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
    and syscall handler bodies. Number selection, aliases, guarded cases,
    compatibility returns, stat/statx/timespec/uname and socket address/option
    layouts are in Soma.
-2. Descriptor installation/lifetime, positional/message I/O and connect/receive handlers, epoll
-   updates and guest-structure layouts.
+2. Descriptor creation/open paths and ioctl, positional/message I/O and
+   connect/receive handlers, epoll updates and guest-structure layouts.
+   Installation, reference lifetime, duplication, fcntl, seek and range-close
+   policies are in Soma; runtime storage and iteration still need migration.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.
 4. Remaining high-space integration with clone/exec and resource lifecycle.
