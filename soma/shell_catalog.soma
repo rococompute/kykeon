@@ -1,0 +1,28 @@
+(** Public shell catalogs. Order, aliases and omissions are policy; the checked
+    static initializer expressions are rendered into the Shell compilation unit
+    to preserve its original string pools and static list-cell identities. *)
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition builtins:=[
+ "sh";"bash";"dash";"zsh";"echo";"printf";"cat";"ls";
+ "pwd";"mkdir";"rm";"rmdir";"touch";"true";"false";"test";
+ "[";"head";"tail";"wc";"grep";"egrep";"fgrep";"rg";
+ "sed";"nl";"find";"cp";"mv";"which";"env";"printenv";
+ "uname";"whoami";"id";"date";"sleep";"basename";"dirname";"apply_patch";
+ "applypatch";"git";"tee";"sort";"uniq";"stat";"realpath";"readlink";
+ "chmod";"ln";"xargs";"tr";"cut";"seq";"yes";"hostname";
+ "file";"diff";"cmp";"mktemp";"md5sum";"sha1sum";"sha224sum";"sha256sum";
+ "sha384sum";"sha512sum";"b2sum";"tac";"rev";"paste";"comm";"nproc";
+ "timeout";"expr";"pantheon-inbox"].
+Definition shell_builtins:=[
+ "cd";"echo";"printf";"read";"set";"export";"unset";"source";
+ ".";"eval";"exec";"exit";"return";"shift";"test";"[";
+ "true";"false";"pwd";"type";"command";"builtin";"let";"local";
+ "declare";"typeset";"readonly";"trap";"wait";"alias";"unalias";"hash";
+ "ulimit";"umask";"break";"continue";":";"shopt";"times";"jobs";
+ "compgen"].
+Definition has_name name values:=existsb(String.eqb name)values.
+Fixpoint unique_names values:=match values with []=>true|first::rest=>negb(has_name first rest)&&unique_names rest end.
+Definition overlap:=filter(fun name=>has_name name shell_builtins)builtins.
+Definition main:=(builtins,shell_builtins).

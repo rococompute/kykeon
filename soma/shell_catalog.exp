@@ -1,0 +1,14 @@
+Theorem primary_has_seventy_five_names:List.length builtins=75. Proof. reflexivity. Qed.
+Theorem shell_has_forty_one_names:List.length shell_builtins=41. Proof. reflexivity. Qed.
+Theorem primary_has_no_duplicates:unique_names builtins=true. Proof. reflexivity. Qed.
+Theorem shell_has_no_duplicates:unique_names shell_builtins=true. Proof. reflexivity. Qed.
+Theorem original_overlap_order:overlap=["echo";"printf";"pwd";"true";"false";"test";"["]. Proof. reflexivity. Qed.
+Theorem primary_shell_aliases_remain_first:firstn 4 builtins=["sh";"bash";"dash";"zsh"]. Proof. reflexivity. Qed.
+Theorem primary_keeps_inbox_last:last builtins ""="pantheon-inbox". Proof. reflexivity. Qed.
+Theorem shell_keeps_compgen_last:last shell_builtins ""="compgen". Proof. reflexivity. Qed.
+Theorem primary_excludes_ugrep:has_name "ugrep" builtins=false. Proof. reflexivity. Qed.
+Theorem primary_excludes_bfs:has_name "bfs" builtins=false. Proof. reflexivity. Qed.
+Theorem shell_excludes_shell_executables:filter(fun name=>has_name name shell_builtins)["sh";"bash";"dash";"zsh"]=[]. Proof. reflexivity. Qed.
+Theorem shell_only_lookup_names_stay_uninstalled:filter(fun name=>has_name name builtins)["cd";"read";"type";"command";"compgen"]=[]. Proof. reflexivity. Qed.
+Theorem primary_keeps_patch_aliases:filter(fun name=>String.eqb name "apply_patch"||String.eqb name "applypatch")builtins=["apply_patch";"applypatch"]. Proof. reflexivity. Qed.
+Theorem shell_keeps_source_aliases:filter(fun name=>String.eqb name "source"||String.eqb name ".")shell_builtins=["source";"."]. Proof. reflexivity. Qed.
