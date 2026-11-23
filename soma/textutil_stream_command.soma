@@ -20,14 +20,21 @@ Definition single {A} (items : list A) := match items with [_] => true | _ => fa
 Definition default_files files := match files with [] => ["-"] | _ => files end.
 Definition newline := singleton (ascii_of_nat 10).
 Definition diagnostic name text := name ++ ": " ++ text ++ newline.
-Definition digit c := (48 <=? nat_of_ascii c) && (nat_of_ascii c <=? 57).
-Definition obsolete_tail_argument tail prev arg := tail && (1 <? String.length arg) &&
+Definition digit_code code := (48 <=? code) && (code <=? 57).
+(** Opaque native strings are read through a byte cursor. Fuel is exactly
+    its size, and each iteration consumes one byte without a character list. *)
+Record argument_cursor := { argument_size : nat; argument_code : nat -> nat }.
+Fixpoint digit_cursor (lookup : nat -> nat) position remaining := match remaining with
+| 0 => true
+| S remaining => if digit_code (lookup position) then digit_cursor lookup (S position) remaining else false end.
+Definition digit_string cursor := digit_cursor (argument_code cursor) 0 (argument_size cursor).
+Definition obsolete_tail_argument make_cursor tail prev arg := tail && (1 <? String.length arg) &&
  (match String.get 0 arg with Some c => byte_is 43 c | None => false end) &&
- forallb digit (list_ascii_of_string (String.substring 1 (String.length arg - 1) arg)) &&
+ digit_string (make_cursor (String.substring 1 (String.length arg - 1) arg)) &&
  negb (existsb (String.eqb prev) ["-n";"-c";"--lines";"--bytes"]).
-Definition rewrite_args tail args := snd (fold_left (fun state arg =>
- (arg,(if obsolete_tail_argument tail (fst state) arg then "-n" ++ arg else arg)::snd state)) args ("",[])).
-Definition head_arguments tail args := reverse (rewrite_args tail args).
+Definition rewrite_args make_cursor tail args := snd (fold_left (fun state arg =>
+ (arg,(if obsolete_tail_argument make_cursor tail (fst state) arg then "-n" ++ arg else arg)::snd state)) args ("",[])).
+Definition head_arguments make_cursor tail args := reverse (rewrite_args make_cursor tail args).
 Record stream_state := { counter : PrimInt63.int; last_blank : bool; first : bool }.
 Definition initial_state := {|counter := zero;last_blank := false;first := true|}.
 Inductive stream_config :=

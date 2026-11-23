@@ -29,7 +29,8 @@ let run_head_with native ops tail options files=
 let stream_operations ctx={inputs={I.read=Cmd.read_path ctx;error=ctx.Cmd.err};out=ctx.out;error=ctx.err}
 let run_cat ctx options files=run_cat_with native(stream_operations ctx)options files
 let run_head ctx tail options files=run_head_with native(stream_operations ctx)tail options files
-let head_arguments=P.head_arguments
+let argument_cursor text : P.argument_cursor={argument_size=String.length text;argument_code=(fun position->Char.code text.[position])}
+let head_arguments=P.head_arguments argument_cursor
 
 type wc_operations={read:string->(string,string)result Lwt.t;out:string->unit Lwt.t;error:string->unit Lwt.t}
 let result=function Ok text->P.Inl text|Error error->P.Inr error

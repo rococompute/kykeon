@@ -44,17 +44,17 @@ Proof. intros A [|a [|b rest]]; reflexivity. Qed.
 Theorem error_names_preserved : forall file error, wc_error file error = "wc: " ++ file ++ ": " ++ error ++ newline.
 Proof. intros. unfold wc_error, diagnostic. repeat rewrite Strings.append_assoc. reflexivity. Qed.
 
-Fixpoint argument_spec tail prev args := match args with
+Fixpoint argument_spec make_cursor tail prev args := match args with
 | [] => []
-| arg::rest => (if obsolete_tail_argument tail prev arg then "-n" ++ arg else arg)::argument_spec tail arg rest end.
-Lemma argument_accumulator : forall args tail prev acc,
- snd (fold_left (fun state arg => (arg,(if obsolete_tail_argument tail (fst state) arg then "-n" ++ arg else arg)::snd state)) args (prev,acc)) =
- rev_append (argument_spec tail prev args) acc.
+| arg::rest => (if obsolete_tail_argument make_cursor tail prev arg then "-n" ++ arg else arg)::argument_spec make_cursor tail arg rest end.
+Lemma argument_accumulator : forall args make_cursor tail prev acc,
+ snd (fold_left (fun state arg => (arg,(if obsolete_tail_argument make_cursor tail (fst state) arg then "-n" ++ arg else arg)::snd state)) args (prev,acc)) =
+ rev_append (argument_spec make_cursor tail prev args) acc.
 Proof.
  intros args. induction args as [|arg rest IH]; intros; cbn [fold_left argument_spec snd fst rev_append]; [reflexivity|apply IH].
 Qed.
-Theorem argument_rewrite_preserves_order : forall tail args,
- head_arguments tail args = argument_spec tail "" args.
+Theorem argument_rewrite_preserves_order : forall make_cursor tail args,
+ head_arguments make_cursor tail args = argument_spec make_cursor tail "" args.
 Proof.
  intros. unfold head_arguments, rewrite_args. rewrite argument_accumulator. unfold reverse.
  rewrite <-rev_alt, <-rev_alt, rev_involutive. reflexivity.
@@ -71,3 +71,17 @@ Proof. intros. unfold wc_count. rewrite map_tail_equivalent, map_length. reflexi
 Theorem checked_count_vector_bounded : forall native options text,
  List.length (wc_count native (wc_selected options) text) <= 5.
 Proof. intros. rewrite checked_count_vector_length. apply selected_count_bounded. Qed.
+
+Definition digit_at (lookup : nat -> nat) position := digit_code (lookup position).
+Theorem digit_cursor_matches_exact_span : forall remaining lookup position,
+ digit_cursor lookup position remaining = forallb (digit_at lookup) (seq position remaining).
+Proof.
+ induction remaining; intros; cbn [digit_cursor seq forallb]; [reflexivity|].
+ rewrite IHremaining. unfold digit_at. destruct (digit_code (lookup position)); reflexivity.
+Qed.
+Theorem digit_cursor_reads_only_consumed_input : forall remaining position size index,
+ position + remaining <= size -> In index (seq position remaining) -> index < size.
+Proof. intros. apply in_seq in H0. lia. Qed.
+Theorem digit_string_uses_exact_length : forall cursor,
+ digit_string cursor = forallb (digit_at (argument_code cursor)) (seq 0 (argument_size cursor)).
+Proof. intros. unfold digit_string. apply digit_cursor_matches_exact_span. Qed.

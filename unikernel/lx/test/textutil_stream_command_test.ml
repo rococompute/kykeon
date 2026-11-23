@@ -48,7 +48,7 @@ let command module_ kind ctx args=match module_,kind with
  |false,"cat"->(match Cmd.getopt cat_spec args with Error e->Cmd.usage ctx "cat"e 1|Ok(opts,files)->
    A.run_cat_with native {A.inputs={read=O.read_path ctx;error=ctx.err};out=ctx.out;error=ctx.err}opts files)
  |false,("head"|"tail")->let tail=kind="tail"in
-  (match Cmd.getopt ~numeric:"n"head_spec(P.head_arguments tail args)with Error e->Cmd.usage ctx kind e 1|Ok(opts,files)->
+  (match Cmd.getopt ~numeric:"n"head_spec(A.head_arguments tail args)with Error e->Cmd.usage ctx kind e 1|Ok(opts,files)->
    A.run_head_with native {A.inputs={read=O.read_path ctx;error=ctx.err};out=ctx.out;error=ctx.err}tail opts files)
  |false,_->(match Cmd.getopt wc_spec args with Error e->Cmd.usage ctx "wc"e 1|Ok(opts,files)->
    A.run_wc_with native {read=O.read_path ctx;out=ctx.out;error=ctx.err}opts files)
@@ -74,6 +74,14 @@ let modes=["cat",[[];["-u"];["-n"];["-b"];["-s"];["-E"];["-T"];["-v"];["-A"];["-
  "head",[[];["-n0"];["-n1"];["-n-2"];["-n+2"];["-c2"];["-c-1"];["-z"];["-q"];["-v"];["-qv"];["-nwrong"];["-n2k"];["-f"];["-F"];["-5"];["-c2";"-n1"];["-c0"];["--bad"]];
  "tail",[[];["+2"];["+0"];["-n";"+2"];["--lines";"+2"];["-c";"+2"];["--bytes";"+2"];["-n0"];["-n-2"];["-c0"];["-c-2"];["-z"];["-v"];["-vq"];["-nwrong"];["-n2k"];["-c2";"-n1"];["--bad"]];
  "wc",[[];["-l"];["-w"];["-c"];["-m"];["-L"];["-Lmcwl"];["--total=never"];["--total=only"];["--files0-from=a"];["--bad"]]]
+let ()=
+ if Array.length Sys.argv=4 && Sys.argv.(1)="--bench-tail-scan" then begin
+  let argument="+"^String.make(int_of_string Sys.argv.(3))'2'in
+  let result=if Sys.argv.(2)="old"then
+   String.length argument>1 && argument.[0]='+' && String.for_all(function '0'..'9'->true|_->false)(Cmd.drop 1 argument)
+   else P.obsolete_tail_argument A.argument_cursor true ""argument in
+  Printf.printf "digits=%b bytes=%d\n%!"result(String.length argument);exit 0
+ end
 let ()=
  List.iter(fun(kind,options)->List.iter(fun opts->List.iter(fun files->let args=opts@files in
   check kind args;check ~delay:true ~write_delay:true ~mutate:true kind args;public kind args
@@ -110,6 +118,16 @@ let ()=
  let long_count="+"^String.make 200000 '2'in check "tail"[long_count;"a"];public "tail"[long_count;"a"];
  List.iter(fun a->List.iter(fun b->incr checked;if P.add_counts a b<>List.map2(+)a b then failwith "wc sum wrapping differs")
  [[min_int;max_int;0;1;-1];[max_int;min_int;-1;0;1]])[[max_int;max_int;min_int;min_int;0];[min_int;min_int;max_int;max_int;-1]];
+ List.iter(fun size->let digits=String.make size '2'in
+  List.iter(fun suffix->let argument="+"^digits^suffix in incr checked;
+   let expected=String.for_all(function '0'..'9'->true|_->false)(Cmd.drop 1 argument)in
+   if P.obsolete_tail_argument A.argument_cursor true ""argument<>expected then failwith "large cursor scan differs";
+   (* A character list needs about 24 bytes per input byte. Allow ample
+      string/GC headroom while detecting that amplification in the scan. *)
+   let peak=(Gc.quick_stat()).Gc.top_heap_words*(Sys.word_size/8)in
+   if peak>16*size then failwith "tail cursor materialized input-sized character nodes"
+  )["";"x"]
+ )[16*1024*1024;64*1024*1024];
  let args=List.init 200000(fun i->if i land 1=0 then "+2"else "-q")in
- incr checked;if P.head_arguments true args<>List.map(fun a->if a="+2"then "-n+2"else a)args then failwith "long rewrite order differs";
+ incr checked;if A.head_arguments true args<>List.map(fun a->if a="+2"then "-n+2"else a)args then failwith "long rewrite order differs";
  Printf.printf "PASS: %d cat/head/tail/wc result, promise, I/O and primitive-fault comparisons match frozen OCaml, including cross-file state, header order, wc read-all/diagnostic/render phases and large option/input lists.\n" !checked
