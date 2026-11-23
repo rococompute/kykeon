@@ -7,13 +7,13 @@ Theorem checkout_fields_match_command : forall J E(native:pinbox_command.intrins
  |Checkout_found directory archive=>pinbox_command.Checkout_parse directory archive end)=
  pinbox_command.checkout_result native id directory archive.
 Proof. intros;destruct directory,archive;reflexivity. Qed.
-Theorem seen_reads_shared_record : forall split,seen_start split=Seen_map seen_file(seen_result split).
+Theorem seen_reads_shared_record : forall path split,seen_start path split=Seen_map path(seen_result split).
 Proof. reflexivity. Qed.
-Theorem remember_keeps_both_map_stages : forall split id,
- remember_start split id=Remember_maps seen_file(seen_result split)(remember_result id).
+Theorem remember_keeps_both_map_stages : forall path choose split id,
+ remember_start path choose split id=Remember_maps path(seen_result split)(remember_result choose id).
 Proof. reflexivity. Qed.
-Theorem remember_absent_write_is_done : forall id mine,
- remember_write id mine=None->remember_result id mine=Remember_done.
+Theorem remember_absent_write_is_done : forall choose id mine,
+ choose id mine=None->remember_result choose id mine=Remember_done.
 Proof. intros;unfold remember_result;rewrite H;reflexivity. Qed.
 Theorem checkout_archive_precedes_trim : forall E id directory archive,
  @checkout_complete E id(Some directory)(Some archive)=Checkout_unpack archive(fun files=>Checkout_trim directory files).

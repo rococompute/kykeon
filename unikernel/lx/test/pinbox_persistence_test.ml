@@ -10,9 +10,9 @@ let run ?fault ?(modes=[]) original seen directory archive task=
  let add path=function None->()|Some text->Hashtbl.replace O.values path text in
  add O.seen_file seen;add(O.state^"/"^id^"/dir")directory;add(O.state^"/"^id^"/checkout.tar")archive;
  let invoke()=match task with
- |`Seen->let p=if original then O.seen()else A.seen_with O.split O.read_file()in Lwt.map(fun values->`Seen values)p
- |`Remember id->let p=if original then O.remember id else A.remember_with O.split O.read_file O.Vfs.write_file id in Lwt.map(fun()->`Remember)p
- |`Checkout id->let p=if original then O.checkout_of id else A.checkout_with O.read_file O.files_of O.trim O.configuration_failed id in
+ |`Seen->let p=if original then O.seen()else A.seen_with O.seen_file O.split O.read_file()in Lwt.map(fun values->`Seen values)p
+ |`Remember id->let p=if original then O.remember id else A.remember_with O.seen_file O.CP.remember_write O.split O.read_file O.Vfs.write_file id in Lwt.map(fun()->`Remember)p
+ |`Checkout id->let p=if original then O.checkout_of id else A.checkout_with O.state O.read_file O.files_of O.trim O.configuration_failed id in
    Lwt.map(fun(dir,files)->`Checkout(dir,files,files== !(O.files)))p
  in
  let invoked=try `Promise(invoke())with exn->`Throw(show exn)in
@@ -30,6 +30,30 @@ let compare ?fault ?modes seen directory archive task=
 let inspect ?modes seen directory archive task=
  compare ?modes seen directory archive task;let _,_,(_,events,_),_=run ?modes true seen directory archive task in
  for fault=0 to List.length events do compare ~fault ?modes seen directory archive task done
+let copy text=Bytes.to_string(Bytes.of_string text)
+let mutate_last target body=
+ let saved=copy target in Fun.protect ~finally:(fun()->Bytes.blit_string saved 0(Bytes.unsafe_of_string target)0(String.length saved))
+ (fun()->Bytes.set(Bytes.unsafe_of_string target)(String.length target-1)'x';body saved)
+let seed path text=ignore(Vfs.mkdir_p(Filename.dirname path));Vfs.write_file path text
+let public_alias_check()=
+ if Pinbox.state!=Pinbox_command.state||Pinbox.seen_file!=Pinbox_command.seen_file then failwith "public canonical state aliases changed";
+ let run_state original=
+  Hashtbl.clear(Vfs.entries Vfs.root);
+  mutate_last Pinbox.state(fun old->
+   List.iter(fun(root,directory)->seed(root^"/id/dir")directory;seed(root^"/id/checkout.tar")(String.make 512 '\000'))
+    [old," /old-directory\n";Pinbox.state," /new-directory\n"];
+   let directory,files=Lwt_main.run(if original then O.Public.checkout_of "id"else Pinbox.checkout_of "id")in directory,List.length files)in
+ let old=run_state true and current=run_state false in
+ if old<>current then failwith "public state mutation is ignored by checkout";
+ let run_seen original=
+  Hashtbl.clear(Vfs.entries Vfs.root);
+  mutate_last Pinbox.seen_file(fun old->seed old "old\n";seed Pinbox.seen_file "target\n";
+   let values=Lwt_main.run(if original then O.Public.seen()else Pinbox.seen())in
+   Lwt_main.run(if original then O.Public.remember "new"else Pinbox.remember "new");
+   values,Lwt_main.run(Pinbox.read_file old),Lwt_main.run(Pinbox.read_file Pinbox.seen_file))in
+ let old=run_seen true and current=run_seen false in
+ if old<>current then failwith "public seen-file mutation is ignored by persistence";
+ Printf.printf "PASS: public Pinbox state/seen-file mutations remain shared by checkout/seen/remember.\n"
 let[@inline never] lifetime_prepare original stage=
  O.events:=[];O.serial:=0;O.fault:=None;O.calls:=0;O.wakes:=[];
  O.modes:=List.init(stage+1)(fun i->if i=stage then O.Pending else O.Value);
@@ -38,7 +62,7 @@ let[@inline never] lifetime_prepare original stage=
  let wi=Weak.create 1 and wd=Weak.create 1 in Weak.set wi 0(Some id);Weak.set wd 0(Some directory);
  Hashtbl.replace O.values(O.state^"/"^id^"/dir")directory;
  Hashtbl.replace O.values(O.state^"/"^id^"/checkout.tar")"archive";
- let promise=if original then O.checkout_of id else A.checkout_with O.read_file O.files_of O.trim O.configuration_failed id in
+ let promise=if original then O.checkout_of id else A.checkout_with O.state O.read_file O.files_of O.trim O.configuration_failed id in
  Hashtbl.reset O.values;O.events:=[];wi,wd,promise
 let lifetime_check()=
  List.iter(fun stage->
@@ -53,6 +77,7 @@ let lifetime_check()=
  )[-1;0;1];
  Printf.printf "PASS: 3 Pinbox checkout pending/completed/cancelled ID/directory Weak lifetime comparisons match original OCaml.\n"
 let ()=
+ public_alias_check();
  lifetime_check();
  List.iter(fun seen->List.iter(fun id->inspect seen None None `Seen;inspect seen None None(`Remember id))
  ["";"id";"old";"new\nvalue";"a\000b"])

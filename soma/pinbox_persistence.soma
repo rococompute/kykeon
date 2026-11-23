@@ -7,12 +7,12 @@ Import ListNotations.
 Local Open Scope string_scope.
 Definition seen_result (split:string->list string) found :=split(match found with Some text=>text|None=>""end).
 Inductive seen_plan :=Seen_map(path:string)(next:option string->list string).
-Definition seen_start split:=Seen_map seen_file(seen_result split).
+Definition seen_start path split:=Seen_map path(seen_result split).
 Inductive remember_completion:=Remember_done|Remember_write(path data:string).
-Definition remember_result id mine:=match remember_write id mine with
+Definition remember_result (choose:string->list string->option(string*string)) id mine:=match choose id mine with
  |None=>Remember_done|Some(path,data)=>Remember_write path data end.
 Inductive remember_plan:=Remember_maps(path:string)(first:option string->list string)(next:list string->remember_completion).
-Definition remember_start split id:=Remember_maps seen_file(seen_result split)(remember_result id).
+Definition remember_start path choose split id:=Remember_maps path(seen_result split)(remember_result choose id).
 Inductive checkout_result:=Checkout_missing(message:string)|Checkout_found(directory archive:string).
 Definition checkout_fields id directory archive:=match directory,archive with
  |Some directory,Some archive=>Checkout_found directory archive
@@ -28,6 +28,6 @@ Inductive tar_plan E:=Checkout_tar(path:string)(next:option string->completion E
 Arguments Checkout_tar {E} _ _.
 Inductive directory_plan E:=Checkout_directory(path:string)(next:option string->tar_plan E).
 Arguments Checkout_directory {E} _ _.
-Definition checkout_start {E} id :directory_plan E:=Checkout_directory(state++"/"++id++"/dir")
- (fun directory=>Checkout_tar(state++"/"++id++"/checkout.tar")(checkout_complete id directory)).
+Definition checkout_start {E} root id :directory_plan E:=Checkout_directory(root++"/"++id++"/dir")
+ (fun directory=>Checkout_tar(root++"/"++id++"/checkout.tar")(checkout_complete id directory)).
 Definition main:=(seen_start,remember_start,@checkout_start,@checkout_complete,checkout_fields).

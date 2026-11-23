@@ -27,6 +27,7 @@ let split text=emit "split"[text];String.split_on_char '\n' text
 let trim text=emit "trim"[text];String.trim text
 let files_of text=emit "archive"[text];!files
 let configuration_failed message=Failed message
+module Public_vfs=Vfs
 module Vfs=struct
  let write_file path text=emit "write"[path;text];Hashtbl.replace writes path text;emit "written"[path]
 end
@@ -45,3 +46,21 @@ let checkout_of id =
   read_file (state ^ "/" ^ id ^ "/checkout.tar") >|= fun tar ->
   Pinbox_command_adapter.checkout_plan configuration_failed files_of command_native.CP.trim
     (CP.checkout_result command_native id dir tar)
+
+(* Same frozen helper bodies using the actual public canonical API handles. *)
+module Public=struct
+ module CP=Pinbox_command
+ let state=Pinbox.state
+ let seen_file=Pinbox.seen_file
+ let read_file=Pinbox.read_file
+ let command_native=Pinbox.command_native
+ let files_of=Pinbox.files_of
+ let configuration_failed=Pinbox.configuration_failed
+ let seen () = read_file seen_file >|= CP.seen_values command_native
+ let remember id = seen () >|= fun mine -> Pinbox_command_adapter.write_plan Public_vfs.write_file (CP.remember_write id mine)
+ let checkout_of id =
+  read_file (state ^ "/" ^ id ^ "/dir") >>= fun dir ->
+  read_file (state ^ "/" ^ id ^ "/checkout.tar") >|= fun tar ->
+  Pinbox_command_adapter.checkout_plan configuration_failed files_of command_native.CP.trim
+   (CP.checkout_result command_native id dir tar)
+end
