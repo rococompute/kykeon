@@ -1,0 +1,32 @@
+Theorem absent_option : forall key, has [] key = false.
+Proof. reflexivity. Qed.
+Theorem absent_value : forall key, value [] key = None.
+Proof. reflexivity. Qed.
+Theorem absent_values : forall key, values [] key = [].
+Proof. reflexivity. Qed.
+Theorem grep_defaults_basic : match_syntax (grep_matching []) = Match_bre.
+Proof. reflexivity. Qed.
+Theorem rg_defaults_sensitive : match_icase (rg_matching []) = false.
+Proof. reflexivity. Qed.
+Theorem explicit_heading_disabled_by_vimgrep : forall native opts,
+  has opts "vimgrep" = true -> q_heading (rg_output native opts) = false.
+Proof.
+ intros native opts Vim. unfold rg_output. cbn [q_heading]. rewrite Vim.
+ destruct (has opts "heading" || has opts "p"); destruct (negb (has opts "no-heading")); reflexivity.
+Qed.
+Theorem quiet_match_overrides_grep_errors : forall errors, grep_status true true errors = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem list_files_status_zero : forall selected errors, rg_status true selected errors = 0%uint63.
+Proof. reflexivity. Qed.
+
+Theorem type_without_separator_unchanged : forall types text,
+  find_colon (list_ascii_of_string text) 0 = None -> add_type types text = types.
+Proof. intros types text Missing. unfold add_type. rewrite Missing. reflexivity. Qed.
+Theorem empty_type_request_has_no_globs : forall types, type_globs types [] = [].
+Proof. reflexivity. Qed.
+Theorem empty_type_request_has_no_unknown : forall types, unknown_type types [] = None.
+Proof. reflexivity. Qed.
+Theorem disabled_ignores_read_no_rule_files : forall opts git, ignore_names opts true git = [].
+Proof. reflexivity. Qed.
+Theorem list_files_needs_no_pattern : forall opts patterns, missing_patterns true opts patterns = false.
+Proof. intros opts patterns; destruct patterns; reflexivity. Qed.

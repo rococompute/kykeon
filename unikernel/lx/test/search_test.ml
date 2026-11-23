@@ -119,6 +119,25 @@ let selector_compare ?fault base text rel is_dir gcase globs iglobs wanted exclu
   let dir=Search_select_adapter.dir_ok_with native new_globs rel in
   let grep=Search_select_adapter.grep_file_ok_with native wanted excluded rel in ignored,file,dir,grep)in
  incr checked;if old<>fresh || expected<> !trace then fail(Printf.sprintf "selection base=%S text=%S rel=%S"base text rel)
+let option_compare ?fault opts =
+ let shape q=Search_options_adapter.syntax q.Search_options.match_syntax,q.match_fixed,q.match_icase,q.match_word,q.match_line,q.match_smart in
+ if O.grep_match_options opts<>shape(Search_options.grep_matching opts) || O.rg_match_options opts<>shape(Search_options.rg_matching opts) then fail "ordered matching options";
+ let check old_options new_options =
+  O.primitive_trace:=[];O.fault_after:=fault;
+  let old=observe(fun()->Marshal.to_string(old_options opts)[])in let expected= !(O.primitive_trace)in
+  let trace=ref [] and remaining=ref fault in
+  let log event=trace:=event::!trace;match !remaining with Some 0->failwith "injected search primitive fault"|Some n->remaining:=Some(n-1)|None->()in
+  let native={Search_options.native_integer=(fun text->log("integer:"^text);int_of_string_opt text);
+   native_context=(fun key default->log("context:"^key);Cmd.int_value opts key ~default)}in
+  let fresh=observe(fun()->Marshal.to_string(N.configured(new_options native opts))[])in
+  incr checked;if old<>fresh || expected<> !trace then fail "output option values/native conversion order"
+ in check O.grep_output_options Search_options.grep_output;check O.rg_output_options Search_options.rg_output;
+ List.iter(fun from_files->List.iter(fun operands->List.iter(fun list_files->
+  let explicit=Cmd.values opts "e" @ from_files in
+  let expected=if list_files || explicit<>[] || Cmd.has opts "f" then explicit,operands else match operands with p::r->[p],r|[]->[],[]in
+  if Search_options.choose_patterns list_files opts from_files operands<>expected then fail "pattern operands")
+  [false;true])[[];["operand";"file"]])[[];["from file"]]
+
 let () =
  List.iter(fun text->let indices=[min_int;-2;-1;0;1;String.length text;String.length text+1;max_int] in
   List.iter(fun start->List.iter(fun ending->incr checked;
@@ -166,4 +185,26 @@ let () =
  [ [];["a"];["!a"];["/a";"!/a";"a"];["**/a";"!src/*";"src/a"];["[a]"];["!"] ];
  let long_rule=Search_select.parse_ignore "" ("a"^String.make 1048576 ' ')in
  incr checked;if List.map(fun r->r.Search_select.pat)long_rule<>["a"]then fail "large ignore trailing spaces";
+ O.fault_after:=None;
+ if O.grep_spec<>N.grep_spec || O.rg_spec<>N.rg_spec || O.rg_types<>N.rg_types then fail "declared option/type tables";
+ let option_keys=["e";"f";"r";"R";"H";"h";"E";"F";"G";"P";"i";"no-ignore-case";"s";"S";"no-fixed-strings";"w";"x";"c";"count-matches";"include-zero";"l";"L";"files-without-match";"o";"q";"n";"N";"column";"no-column";"heading";"no-heading";"vimgrep";"p";"Z";"0";"r";"passthru";"a";"binary";"I";"binary-files";"u";"hidden";"no-hidden";"no-ignore";"A";"B";"C";"m"]in
+ let option_values=[None;Some "";Some "-1";Some "0";Some "2";Some " 3 ";Some "text";Some "without-match";Some "99999999999999999999999";Some(string_of_int min_int);Some(string_of_int max_int)]in
+ List.iter(fun key->List.iter(fun value->option_compare[key,value])option_values)option_keys;
+ let random=Random.State.make[|0x0f710;0x2026|]in
+ for _=1 to 5000 do
+  let opts=List.init(Random.State.int random 40)(fun _->List.nth option_keys(Random.State.int random(List.length option_keys)),List.nth option_values(Random.State.int random(List.length option_values)))in option_compare opts
+ done;
+ for fault=0 to 5 do option_compare ~fault ["C",Some "2";"B",Some "-1";"A",Some "3";"m",Some "9"]done;
+ let specifications=["";":";"py:*.pyw";"custom:*.x";"py:*.new";"custom:more:colons";"not a spec";"!x:!*.x"]in
+ List.iter(fun specs->let old=O.added_types specs and fresh=Search_options.added_types specs in
+  incr checked;if old<>fresh then fail "type-add precedence";
+  let old_listing=String.concat ""(List.map(fun(n,gs)->n^": "^String.concat ", "gs^"\n")(List.sort Stdlib.compare old))in
+  if old_listing<>Search_options.listing_types(List.sort Stdlib.compare)fresh then fail "type-list formatting";
+  List.iter(fun names->incr checked;
+   if O.type_globs old names<>Search_options.type_globs fresh names then fail "type glob order";
+   let missing=List.filter(fun name->not(List.mem_assoc name old))names in
+   let unknown=match missing with first::_->Some first|[]->None in
+   if unknown<>Search_options.unknown_type fresh names then fail "unknown type selection")
+   [[];["py"];["unknown";"py"];["custom";"py";"custom"];["";"!x"]])
+   [[];specifications;List.rev specifications;["a:one";"a:two";"a:three"]];
  Printf.printf "search: %d matching/replacement result and ordered-primitive/fault comparisons passed\n%!" !checked

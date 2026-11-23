@@ -36,6 +36,10 @@ module Glob = struct
   let matches ?(slash=false) ?(icase=false) pattern path =
     trace (Printf.sprintf "glob:%b:%b:%s:%s" slash icase pattern path); matches ~slash ~icase pattern path
 end
+module Cmd = struct
+ include Cmd
+ let int_value opts key ~default = trace ("context:" ^ key); int_value opts key ~default
+end
 (* grep and rg for the dummy shell, sharing one matcher and printer.
 
    grep follows GNU grep 3: BRE/ERE/fixed/-P patterns, -e/-f, -i -v -w -x,
@@ -570,3 +574,51 @@ let rg_file_ok glob_rules want_types not_types rel =
  by_glob && (want_types = [] || List.exists (fun g -> Glob.matches g name) want_types) && not (List.exists (fun g -> Glob.matches g name) not_types)
 let rg_dir_ok glob_rules rel = not (List.exists (fun ((_, neg, _) as r) -> neg && rg_glob_hit r rel) glob_rules)
 let grep_file_ok includes excludes name = (includes = [] || List.exists (fun g -> Glob.matches g name) includes) && not (List.exists (fun g -> Glob.matches g name) excludes)
+
+let grep_output_options opts =
+let ctxn = int_value opts "C" ~default:0 in
+                let _recursive = has opts "r" || has opts "R" in
+                let _follow = has opts "R" in
+                let binary_mode = value opts "binary-files" in
+                let o = {
+                  invert = has opts "v"; count = has opts "c"; count_zero = true; count_matches = false;
+                  files_with = has opts "l"; files_without = has opts "L"; max_count = Option.map (fun v -> Option.value (int_of_string_opt v) ~default:0) (value opts "m");
+                  only = has opts "o"; quiet = has opts "q"; with_name = false; line_number = has opts "n"; column = false; vimgrep = false;
+                  after = int_value opts "A" ~default:ctxn; before = int_value opts "B" ~default:ctxn; null = has opts "Z"; heading = false;
+                  replace = None; passthru = false; binary_text = has opts "a" || binary_mode = Some "text";
+                  binary_skip = has opts "I" || binary_mode = Some "without-match"; binary_quiet = false }
+                in
+ o
+
+let rg_output_options opts =
+let u = List.length (List.filter (fun (k, _) -> k = "u") opts) in
+                    let _no_ignore = has opts "no-ignore" || u >= 1 in
+                    let _hidden = (has opts "hidden" || u >= 2) && not (has opts "no-hidden") in
+                    let binary_text = has opts "a" || u >= 3 in
+                    let ctxn = int_value opts "C" ~default:0 in
+                    let pretty = has opts "p" in
+                    let vimgrep = has opts "vimgrep" in
+                    let o = {
+                      invert = has opts "v"; count = has opts "c" || has opts "count-matches"; count_zero = has opts "include-zero";
+                      count_matches = has opts "count-matches"; files_with = has opts "l"; files_without = has opts "files-without-match";
+                      max_count = Option.map (fun v -> Option.value (int_of_string_opt v) ~default:0) (value opts "m");
+                      only = has opts "o"; quiet = has opts "q"; with_name = false;
+                      line_number = (has opts "n" || pretty || vimgrep || has opts "column") && not (has opts "N");
+                      column = (has opts "column" || vimgrep) && not (has opts "no-column"); vimgrep;
+                      after = int_value opts "A" ~default:ctxn; before = int_value opts "B" ~default:ctxn; null = has opts "0";
+                      heading = (has opts "heading" || pretty) && not (has opts "no-heading") && not vimgrep;
+                      replace = value opts "r"; passthru = has opts "passthru"; binary_text; binary_skip = not (has opts "binary"); binary_quiet = true }
+                    in
+ o
+
+let grep_match_options opts =
+ let syntax = List.fold_left (fun acc (k, _) -> match k with "E" -> `Ere | "F" -> `Fixed | "G" -> `Bre | "P" -> `Perl | _ -> acc) `Bre opts in
+ let icase = List.fold_left (fun acc (k, _) -> match k with "i" -> true | "no-ignore-case" -> false | _ -> acc) false opts in
+ (match syntax with `Ere->Regex.Ere|`Perl->Regex.Rust|_->Regex.Bre),syntax=`Fixed,icase,has opts "w",has opts "x",false
+let rg_match_options opts =
+ let case = List.fold_left (fun acc (k, _) -> match k with "i" -> `I | "s" -> `S | "S" -> `Smart | _ -> acc) `S opts in
+ let fixed = List.fold_left (fun acc (k, _) -> match k with "F" -> true | "no-fixed-strings" -> false | _ -> acc) false opts in
+ Regex.Rust,fixed,case=`I,has opts "w",has opts "x",case=`Smart
+
+let added_types specifications = List.fold_left (fun acc spec -> match String.index_opt spec ':' with Some i -> let nm = String.sub spec 0 i and g = drop (i + 1) spec in (nm, g :: Option.value (List.assoc_opt nm acc) ~default:[]) :: List.remove_assoc nm acc | None -> acc) rg_types specifications
+let type_globs types ts = List.concat_map (fun t -> Option.value (List.assoc_opt t types) ~default:[]) ts

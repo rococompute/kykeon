@@ -1,0 +1,182 @@
+(** grep/rg option normalization and declared option/type tables. Generic
+    getopt and native integer conversion remain runtime primitives. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Inductive option_argument := Option_none | Option_required | Option_optional.
+Definition option_list := list (string * option string).
+Definition has (opts : option_list) key := existsb (fun entry => String.eqb (fst entry) key) opts.
+Definition value (opts : option_list) key := fold_left (fun acc entry => if String.eqb (fst entry) key then snd entry else acc) opts None.
+Definition values (opts : option_list) key := reverse (fold_left (fun acc entry =>
+  if String.eqb (fst entry) key then match snd entry with Some text => text :: acc | None => acc end else acc) opts []).
+Definition grep_spec :=
+[ ([ "E"; "extended-regexp" ], Option_none); ([ "F"; "fixed-strings" ], Option_none); ([ "G"; "basic-regexp" ], Option_none); ([ "P"; "perl-regexp" ], Option_none);
+    ([ "e"; "regexp" ], Option_required); ([ "f"; "file" ], Option_required); ([ "i"; "y"; "ignore-case" ], Option_none); ([ "no-ignore-case" ], Option_none);
+    ([ "v"; "invert-match" ], Option_none); ([ "w"; "word-regexp" ], Option_none); ([ "x"; "line-regexp" ], Option_none); ([ "c"; "count" ], Option_none);
+    ([ "color"; "colour" ], Option_optional); ([ "L"; "files-without-match" ], Option_none); ([ "l"; "files-with-matches" ], Option_none);
+    ([ "m"; "max-count" ], Option_required); ([ "o"; "only-matching" ], Option_none); ([ "q"; "quiet"; "silent" ], Option_none); ([ "s"; "no-messages" ], Option_none);
+    ([ "b"; "byte-offset" ], Option_none); ([ "H"; "with-filename" ], Option_none); ([ "h"; "no-filename" ], Option_none); ([ "label" ], Option_required);
+    ([ "n"; "line-number" ], Option_none); ([ "T"; "initial-tab" ], Option_none); ([ "Z"; "null" ], Option_none); ([ "z"; "null-data" ], Option_none);
+    ([ "A"; "after-context" ], Option_required); ([ "B"; "before-context" ], Option_required); ([ "C"; "context" ], Option_required); ([ "a"; "text" ], Option_none);
+    ([ "I" ], Option_none); ([ "binary-files" ], Option_required); ([ "r"; "recursive" ], Option_none); ([ "R"; "dereference-recursive" ], Option_none);
+    ([ "include" ], Option_required); ([ "exclude" ], Option_required); ([ "exclude-dir" ], Option_required); ([ "exclude-from" ], Option_required); ([ "U"; "binary" ], Option_none);
+    ([ "line-buffered" ], Option_none); ([ "d"; "directories" ], Option_required); ([ "D"; "devices" ], Option_required); ([ "V"; "version" ], Option_none); ([ "help" ], Option_none) ].
+Definition rg_types :=
+[ ("c", [ "*.c"; "*.h" ]); ("cpp", [ "*.cpp"; "*.cc"; "*.cxx"; "*.hpp"; "*.hh"; "*.hxx"; "*.h"; "*.inl" ]); ("cs", [ "*.cs" ]);
+    ("css", [ "*.css"; "*.scss"; "*.sass"; "*.less" ]); ("docker", [ "Dockerfile"; "*.dockerfile"; "Dockerfile.*" ]); ("go", [ "*.go" ]);
+    ("html", [ "*.html"; "*.htm"; "*.xhtml" ]); ("java", [ "*.java" ]); ("js", [ "*.js"; "*.jsx"; "*.mjs"; "*.cjs"; "*.vue" ]);
+    ("json", [ "*.json"; "*.jsonl"; "*.json5" ]); ("kotlin", [ "*.kt"; "*.kts" ]); ("lua", [ "*.lua" ]);
+    ("make", [ "Makefile"; "makefile"; "GNUmakefile"; "*.mk"; "*.mak" ]); ("markdown", [ "*.md"; "*.markdown"; "*.mdx"; "*.mkd" ]);
+    ("md", [ "*.md"; "*.markdown"; "*.mdx"; "*.mkd" ]); ("ocaml", [ "*.ml"; "*.mli"; "*.mll"; "*.mly" ]); ("php", [ "*.php" ]);
+    ("py", [ "*.py"; "*.pyi"; "*.pyw" ]); ("python", [ "*.py"; "*.pyi"; "*.pyw" ]); ("ruby", [ "*.rb"; "Gemfile"; "*.gemspec"; "Rakefile" ]);
+    ("rust", [ "*.rs" ]); ("scala", [ "*.scala"; "*.sc" ]); ("sh", [ "*.sh"; "*.bash"; "*.zsh"; ".bashrc"; ".zshrc"; ".profile" ]);
+    ("sql", [ "*.sql" ]); ("swift", [ "*.swift" ]); ("toml", [ "*.toml"; "Cargo.lock" ]); ("ts", [ "*.ts"; "*.tsx"; "*.cts"; "*.mts" ]);
+    ("typescript", [ "*.ts"; "*.tsx"; "*.cts"; "*.mts" ]); ("txt", [ "*.txt" ]); ("xml", [ "*.xml"; "*.xsd"; "*.xsl"; "*.svg" ]);
+    ("yaml", [ "*.yaml"; "*.yml" ]); ("zig", [ "*.zig" ]); ("dune", [ "dune"; "dune-project"; "dune-workspace" ]);
+    ("elixir", [ "*.ex"; "*.exs" ]); ("haskell", [ "*.hs"; "*.lhs" ]); ("nix", [ "*.nix" ]); ("r", [ "*.R"; "*.r" ]); ("vim", [ "*.vim" ]);
+    ("protobuf", [ "*.proto" ]); ("tf", [ "*.tf"; "*.tfvars" ]); ("csv", [ "*.csv" ]); ("svelte", [ "*.svelte" ]) ].
+Definition rg_spec :=
+[ ([ "e"; "regexp" ], Option_required); ([ "f"; "file" ], Option_required); ([ "i"; "ignore-case" ], Option_none); ([ "s"; "case-sensitive" ], Option_none); ([ "S"; "smart-case" ], Option_none);
+    ([ "F"; "fixed-strings" ], Option_none); ([ "no-fixed-strings" ], Option_none); ([ "w"; "word-regexp" ], Option_none); ([ "x"; "line-regexp" ], Option_none); ([ "v"; "invert-match" ], Option_none);
+    ([ "c"; "count" ], Option_none); ([ "count-matches" ], Option_none); ([ "l"; "files-with-matches" ], Option_none); ([ "files-without-match" ], Option_none);
+    ([ "o"; "only-matching" ], Option_none); ([ "q"; "quiet" ], Option_none); ([ "m"; "max-count" ], Option_required); ([ "n"; "line-number" ], Option_none); ([ "N"; "no-line-number" ], Option_none);
+    ([ "H"; "with-filename" ], Option_none); ([ "I"; "no-filename" ], Option_none); ([ "heading" ], Option_none); ([ "no-heading" ], Option_none); ([ "p"; "pretty" ], Option_none);
+    ([ "A"; "after-context" ], Option_required); ([ "B"; "before-context" ], Option_required); ([ "C"; "context" ], Option_required); ([ "g"; "glob" ], Option_required); ([ "iglob" ], Option_required);
+    ([ "glob-case-insensitive" ], Option_none); ([ "t"; "type" ], Option_required); ([ "T"; "type-not" ], Option_required); ([ "type-add" ], Option_required); ([ "type-list" ], Option_none);
+    ([ "hidden"; "." ], Option_none); ([ "no-hidden" ], Option_none); ([ "u"; "unrestricted" ], Option_none); ([ "no-ignore" ], Option_none); ([ "no-ignore-vcs" ], Option_none);
+    ([ "no-ignore-dot" ], Option_none); ([ "no-require-git" ], Option_none); ([ "ignore-file" ], Option_required); ([ "L"; "follow" ], Option_none); ([ "d"; "max-depth"; "maxdepth" ], Option_required);
+    ([ "files" ], Option_none); ([ "0"; "null" ], Option_none); ([ "r"; "replace" ], Option_required); ([ "vimgrep" ], Option_none); ([ "column" ], Option_none); ([ "no-column" ], Option_none);
+    ([ "passthru"; "passthrough" ], Option_none); ([ "a"; "text" ], Option_none); ([ "binary" ], Option_none); ([ "z"; "search-zip" ], Option_none); ([ "P"; "pcre2" ], Option_none);
+    ([ "U"; "multiline" ], Option_none); ([ "multiline-dotall" ], Option_none); ([ "json" ], Option_none); ([ "color"; "colour" ], Option_required); ([ "colors" ], Option_required);
+    ([ "j"; "threads" ], Option_required); ([ "sort" ], Option_required); ([ "sortr" ], Option_required); ([ "trim" ], Option_none); ([ "max-columns"; "M" ], Option_required); ([ "max-columns-preview" ], Option_none);
+    ([ "max-filesize" ], Option_required); ([ "no-messages" ], Option_none); ([ "no-config" ], Option_none); ([ "stats" ], Option_none); ([ "debug" ], Option_none); ([ "line-buffered" ], Option_none);
+    ([ "block-buffered" ], Option_none); ([ "crlf" ], Option_none); ([ "E"; "encoding" ], Option_required); ([ "engine" ], Option_required); ([ "b"; "byte-offset" ], Option_none);
+    ([ "include-zero" ], Option_none); ([ "one-file-system" ], Option_none); ([ "path-separator" ], Option_required); ([ "no-unicode" ], Option_none); ([ "V"; "version" ], Option_none);
+    ([ "h"; "help" ], Option_none); ([ "no-ignore-parent" ], Option_none); ([ "no-ignore-global" ], Option_none); ([ "no-ignore-exclude" ], Option_none); ([ "no-ignore-files" ], Option_none) ].
+Inductive regex_syntax := Match_bre | Match_ere | Match_rust.
+Record matching_options := {
+  match_syntax : regex_syntax; match_fixed : bool; match_icase : bool;
+  match_word : bool; match_line : bool; match_smart : bool
+}.
+Inductive grep_syntax := Grep_bre | Grep_ere | Grep_fixed | Grep_perl.
+Definition grep_matching opts :=
+  let syntax := fold_left (fun acc entry => let key := fst entry in
+    if String.eqb key "E" then Grep_ere else if String.eqb key "F" then Grep_fixed
+    else if String.eqb key "G" then Grep_bre else if String.eqb key "P" then Grep_perl else acc) opts Grep_bre in
+  let icase := fold_left (fun acc entry => let key := fst entry in
+    if String.eqb key "i" then true else if String.eqb key "no-ignore-case" then false else acc) opts false in
+  {| match_syntax := match syntax with Grep_ere => Match_ere | Grep_perl => Match_rust | _ => Match_bre end;
+     match_fixed := match syntax with Grep_fixed => true | _ => false end; match_icase := icase;
+     match_word := has opts "w"; match_line := has opts "x"; match_smart := false |}.
+Inductive case_mode := Case_sensitive | Case_insensitive | Case_smart.
+Definition rg_matching opts :=
+  let case := fold_left (fun acc entry => let key := fst entry in
+    if String.eqb key "i" then Case_insensitive else if String.eqb key "s" then Case_sensitive
+    else if String.eqb key "S" then Case_smart else acc) opts Case_sensitive in
+  let fixed := fold_left (fun acc entry => let key := fst entry in
+    if String.eqb key "F" then true else if String.eqb key "no-fixed-strings" then false else acc) opts false in
+  {| match_syntax := Match_rust; match_fixed := fixed;
+     match_icase := match case with Case_insensitive => true | _ => false end;
+     match_word := has opts "w"; match_line := has opts "x";
+     match_smart := match case with Case_smart => true | _ => false end |}.
+Record option_intrinsics := {
+  native_integer : string -> option PrimInt63.int;
+  native_context : string -> PrimInt63.int -> PrimInt63.int
+}.
+Record configured_options := {
+  q_invert : bool; q_count : bool; q_count_zero : bool; q_count_matches : bool;
+  q_files_with : bool; q_files_without : bool; q_max_count : option PrimInt63.int;
+  q_only : bool; q_quiet : bool; q_line_number : bool; q_column : bool; q_vimgrep : bool;
+  q_after : PrimInt63.int; q_before : PrimInt63.int; q_null : bool; q_heading : bool;
+  q_replace : option string; q_passthru : bool; q_binary_text : bool; q_binary_skip : bool; q_binary_quiet : bool
+}.
+Definition max_count native opts := match value opts "m" with None => None | Some text =>
+  Some (match native_integer native text with Some count => count | None => 0%uint63 end) end.
+Definition grep_output native opts :=
+  let context := native_context native "C" 0%uint63 in
+  let before := native_context native "B" context in
+  let after := native_context native "A" context in
+  let maximum := max_count native opts in
+  let binary := value opts "binary-files" in
+  {| q_invert := has opts "v"; q_count := has opts "c"; q_count_zero := true; q_count_matches := false;
+    q_files_with := has opts "l"; q_files_without := has opts "L"; q_max_count := maximum;
+    q_only := has opts "o"; q_quiet := has opts "q"; q_line_number := has opts "n"; q_column := false; q_vimgrep := false;
+    q_after := after; q_before := before; q_null := has opts "Z"; q_heading := false;
+    q_replace := None; q_passthru := false; q_binary_text := has opts "a" || match binary with Some mode => String.eqb mode "text" | None => false end;
+    q_binary_skip := has opts "I" || match binary with Some mode => String.eqb mode "without-match" | None => false end; q_binary_quiet := false |}.
+Definition unrestricted_count opts := fold_left (fun count entry => if String.eqb (fst entry) "u" then S count else count) opts 0.
+Definition rg_output native opts :=
+  let context := native_context native "C" 0%uint63 in
+  let before := native_context native "B" context in
+  let after := native_context native "A" context in
+  let maximum := max_count native opts in
+  let pretty := has opts "p" in let vimgrep := has opts "vimgrep" in
+  {| q_invert := has opts "v"; q_count := has opts "c" || has opts "count-matches"; q_count_zero := has opts "include-zero";
+    q_count_matches := has opts "count-matches"; q_files_with := has opts "l"; q_files_without := has opts "files-without-match"; q_max_count := maximum;
+    q_only := has opts "o"; q_quiet := has opts "q";
+    q_line_number := (has opts "n" || pretty || vimgrep || has opts "column") && negb (has opts "N");
+    q_column := (has opts "column" || vimgrep) && negb (has opts "no-column"); q_vimgrep := vimgrep;
+    q_after := after; q_before := before; q_null := has opts "0";
+    q_heading := (has opts "heading" || pretty) && negb (has opts "no-heading") && negb vimgrep;
+    q_replace := value opts "r"; q_passthru := has opts "passthru";
+    q_binary_text := has opts "a" || (3 <=? unrestricted_count opts);
+    q_binary_skip := negb (has opts "binary"); q_binary_quiet := true |}.
+Definition choose_patterns list_files opts from_files operands :=
+  let explicit := rev_append (reverse (values opts "e")) from_files in
+  if list_files || match explicit with [] => false | _ => true end || has opts "f" then (explicit,operands)
+  else match operands with first :: rest => ([first],rest) | [] => ([],[]) end.
+Definition default_grep_files opts files := match files with [] => if has opts "r" || has opts "R" then [""] else ["-"] | _ => files end.
+Definition default_rg_paths piped list_files paths := match paths with [] => if piped && negb list_files then ["-"] else [""] | _ => paths end.
+Definition grep_with_name opts count := if has opts "H" then true else if has opts "h" then false else 1 <? count.
+Definition rg_with_name opts count := if has opts "H" || has opts "vimgrep" then true else if has opts "I" then false else 1 <? count.
+Definition rg_hidden opts := (has opts "hidden" || (2 <=? unrestricted_count opts)) && negb (has opts "no-hidden").
+Definition rg_no_ignore opts := has opts "no-ignore" || (1 <=? unrestricted_count opts).
+Definition grep_status selected quiet errors := if selected && (quiet || negb errors) then 0%uint63
+  else if errors then 2%uint63 else if selected then 0%uint63 else 1%uint63.
+Definition rg_status (list_files selected errors : bool) := if list_files then 0%uint63
+  else if errors && negb selected then 2%uint63 else if selected then 0%uint63 else 1%uint63.
+Fixpoint find_colon chars position := match chars with
+| [] => None | c :: rest => if byte_is 58 c then Some position else find_colon rest (S position) end.
+Fixpoint lookup_type name (types : list (string * list string)) : option (list string) := match types with
+| [] => None | (key,patterns) :: rest => if String.eqb key name then Some patterns else lookup_type name rest end.
+Fixpoint remove_type name (types before : list (string * list string)) := match types with
+| [] => reverse before
+| (key,patterns) :: rest => if String.eqb key name then rev_append before rest
+  else remove_type name rest ((key,patterns) :: before) end.
+Definition add_type types specification := match find_colon (list_ascii_of_string specification) 0 with
+| None => types
+| Some colon => let name := String.substring 0 colon specification in
+  let pattern := String.substring (S colon) (String.length specification - S colon) specification in
+  (name,pattern :: match lookup_type name types with Some patterns => patterns | None => [] end) :: remove_type name types [] end.
+Definition added_types specifications := fold_left add_type specifications rg_types.
+Definition type_globs types names := reverse (fold_left (fun output name => match lookup_type name types with
+| Some patterns => rev_append patterns output | None => output end) names []).
+Fixpoint unknown_type types names := match names with
+| [] => None | name :: rest => match lookup_type name types with None => Some name | Some _ => unknown_type types rest end end.
+Definition listing_types (sort : list (string * list string) -> list (string * list string)) types :=
+  String.concat "" (map_tail (fun entry => fst entry ++ ": " ++ String.concat ", " (snd entry) ++ bytes [10]) (sort types)).
+Definition parsed_depth native opts := match value opts "d" with None => None | Some text => native_integer native text end.
+Definition ignore_names opts (no_ignore git : bool) := if no_ignore then [] else
+  rev_append (reverse (if has opts "no-ignore-dot" then [] else [".ignore";".rgignore"]))
+    (if git && negb (has opts "no-ignore-vcs") then [".gitignore"] else []).
+Definition missing_patterns list_files opts (patterns : list string) :=
+  match patterns with [] => negb list_files && negb (has opts "f") | _ => false end.
+Inductive initial_reply := Reply_ready | Reply_output (text : string) | Reply_error (text : string).
+Definition grep_initial opts :=
+  if has opts "V" then Reply_output ("grep (GNU grep) 3.11 (kykeon dummy shell)" ++ bytes [10])
+  else if has opts "help" then Reply_output ("Usage: grep [OPTION]... PATTERNS [FILE]..." ++ bytes [10] ++
+    "Search for PATTERNS in each FILE (kykeon dummy shell: see unikernel/lx/search.ml)." ++ bytes [10])
+  else Reply_ready.
+Definition rg_initial opts :=
+  if has opts "V" then Reply_output ("ripgrep 14.1.1 (kykeon dummy shell)" ++ bytes [10])
+  else if has opts "h" then Reply_output ("Usage: rg [OPTIONS] PATTERN [PATH ...]" ++ bytes [10] ++
+    "       rg [OPTIONS] --files [PATH ...]" ++ bytes [10] ++ "(kykeon dummy shell: see unikernel/lx/search.ml)" ++ bytes [10])
+  else if has opts "U" || has opts "json" then Reply_error ("rg: " ++
+    (if has opts "U" then "-U/--multiline" else "--json") ++ " is not supported by kykeon's dummy shell" ++ bytes [10])
+  else Reply_ready.
+Definition main := (grep_spec,rg_spec,rg_types,grep_matching,rg_matching,grep_output,rg_output,choose_patterns,
+  default_grep_files,default_rg_paths,grep_with_name,rg_with_name,rg_hidden,rg_no_ignore,grep_status,rg_status,
+  added_types,type_globs,unknown_type,listing_types,parsed_depth,ignore_names,missing_patterns,grep_initial,rg_initial).
