@@ -19,6 +19,7 @@ module State=struct include Raw_state
  let assign_builtin state name arguments=record "assign builtin"(name::arguments);let result=Raw_state.assign_builtin state name arguments in record "assign builtin done"[];result
  let set_arguments state arguments=record "set arguments"arguments;let result=Raw_state.set_arguments state arguments in record "set arguments done"[];result
  let with_env state values=record "put environment"(env values);let result=Raw_state.with_env state values in record "put environment done"[];result
+ let with_cwd state value=record "put cwd"[value];let result=Raw_state.with_cwd state value in record "put cwd done"[];result
  let with_pos state values=record "put positions"values;let result=Raw_state.with_pos state values in record "put positions done"[];result
 end
 module Words=struct include Raw_words

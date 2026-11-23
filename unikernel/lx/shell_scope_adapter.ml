@@ -96,3 +96,25 @@ let source effects name arguments=
  |P.Source_finally(text,arguments,saved)->Lwt.finalize(fun()->Lwt.catch(fun()->script text)catch)(fun()->cleanup(P.source_cleanup arguments saved))
  |P.Source_report problem->output problem
  in run(P.source_start paths.path_native paths.path_canonical name arguments)
+
+type 'node cd_effects={cd_canonical:P.canonical;cd_environment:unit->(string*string)list;
+ cd_cwd:unit->string;resolve:string->string->'node*string;directory:'node->bool;
+ missing:exn->bool;set_variable:string->string->unit;put_cwd:string->unit;
+ cd_stdout:string->unit Lwt.t;cd_stderr:string->unit Lwt.t}
+let cd effects arguments=
+ let{cd_canonical;cd_environment;cd_cwd;resolve;directory;missing;set_variable;put_cwd;cd_stdout;cd_stderr}=effects in
+ let output plan=let{P.cd_stream;cd_text;cd_status}=P.cd_report cd_canonical plan in
+  let write=match cd_stream with P.Scope_stdout->cd_stdout|P.Scope_stderr->cd_stderr in
+  Lwt.map(fun()->cd_status)(write cd_text)in
+ let rec run=function
+ |P.Cd_done status->Lwt.return status
+ |P.Cd_environment next->run(next(cd_environment()))
+ |P.Cd_cwd next->run(next(cd_cwd()))
+ |P.Cd_resolve(cwd,target,back)->(match resolve cwd target with
+  |node,path->run(P.cd_after_resolve cd_canonical back target(P.Cd_resolved(node,path)))
+  |exception error when missing error->run(P.cd_after_resolve cd_canonical back target P.Cd_noent))
+ |P.Cd_directory(node,next)->run(next(directory node))
+ |P.Cd_set_variable(key,value,next)->set_variable key value;run(next())
+ |P.Cd_put_cwd(path,next)->put_cwd path;run(next())
+ |P.Cd_report plan->output plan
+ in run(P.cd_start cd_canonical arguments)

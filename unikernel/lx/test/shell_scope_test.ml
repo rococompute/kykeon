@@ -65,6 +65,14 @@ let run ?at ?(mode=0)?(mutation=0)?(locals=false)?(sources=false)?path ?env orig
    |3,"stdout"->io.state<-S.with_env io.state["A","changed";"B","second"]
    |4,"file read complete"->io.state<-S.with_cwd(S.with_pos io.state["late-read"] )"/late"
    |5,"lookup"->(match !T.events with (_,[_;_;"missing/live"],_)::_->io.state<-S.with_cwd io.state"/two"|_->())
+   |6,"resolve"->io.state<-S.with_cwd(S.with_env io.state["HOME","/late";"OLDPWD","/scripts"] )"/late"
+   |7,"set variable done"->io.state<-S.with_cwd(S.with_pos io.state["setter-late"])"/setter"
+   |8,"put cwd done"->io.state<-S.with_env io.state["LATE","cwd"]
+   |10,"resolve"->raise(Vfs.Err 77)
+   |11,"set variable"->raise(Vfs.Err 88)
+   |12,"put cwd"->raise(Vfs.Err 89)
+   |13,"stdout"->raise(Vfs.Err 90)
+   |14,"stderr"->raise(Vfs.Err 91)
    |_->()in
   world:=Some(fun()->let s=io.state in T.record "body environment"(T.env s.S.state_env);io.state<-S.with_pos(S.with_cwd(S.with_env s["M","body"])"/body")["body-pos"]);
   snapshot,(fun()->O.command io arguments ~stdin:(fun()->Lwt.return""){O.o=output"stdout";e=output"stderr"}),mutate
@@ -81,6 +89,14 @@ let run ?at ?(mode=0)?(mutation=0)?(locals=false)?(sources=false)?path ?env orig
    |3,"stdout"->io.state<-S.with_env io.state["A","changed";"B","second"]
    |4,"file read complete"->io.state<-S.with_cwd(S.with_pos io.state["late-read"] )"/late"
    |5,"lookup"->(match !T.events with (_,[_;_;"missing/live"],_)::_->io.state<-S.with_cwd io.state"/two"|_->())
+   |6,"resolve"->io.state<-S.with_cwd(S.with_env io.state["HOME","/late";"OLDPWD","/scripts"] )"/late"
+   |7,"set variable done"->io.state<-S.with_cwd(S.with_pos io.state["setter-late"])"/setter"
+   |8,"put cwd done"->io.state<-S.with_env io.state["LATE","cwd"]
+   |10,"resolve"->raise(Vfs.Err 77)
+   |11,"set variable"->raise(Vfs.Err 88)
+   |12,"put cwd"->raise(Vfs.Err 89)
+   |13,"stdout"->raise(Vfs.Err 90)
+   |14,"stderr"->raise(Vfs.Err 91)
    |_->()in
   world:=Some(fun()->let s=io.state in T.record "body environment"(T.env s.S.state_env);io.state<-S.with_pos(S.with_cwd(S.with_env s["M","body"])"/body")["body-pos"]);
   snapshot,(fun()->N.command io arguments ~stdin:(fun()->Lwt.return""){N.o=output"stdout";e=output"stderr"}),mutate in
@@ -329,6 +345,66 @@ let source_position_identity_check()=
   T.hook:=(fun _->());result in
  List.iter(fun late->if run true late<>(0,true)||run false late<>(0,true)then failwith"source cleanup failed to restore the exact live saved positional list")[false;true];
  Printf.printf"PASS: source borrows 20k positional arguments and restores the exact late-read snapshot.\n"
+let[@inline never] prepare_cd_lifetime original scenario=
+ T.reset();Hashtbl.clear(Vfs.entries Vfs.root);seed_sources();
+ let marker=Bytes.create 2048 in let wi=weak marker and ws=ref(fun()->false)and wo=ref(fun()->false)and wm=ref(fun()->false)in
+ let stdin()=ignore(Sys.opaque_identity marker);Lwt.return ""in
+ let target=Bytes.to_string(Bytes.of_string(if scenario=0 then "-"else if scenario=1 then "/scripts/plain"else "/missing"))in let wt=weak target in
+ let output text=wm:=weak text;fst(Lwt.task())in
+ let promise=if original then
+  let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["OLDPWD","/scripts"]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let out={O.o=output;e=output}in ws:=weak io;wo:=weak out;O.command io["cd";target]~stdin out
+ else
+  let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["OLDPWD","/scripts"]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+  let out={N.o=output;e=output}in ws:=weak io;wo:=weak out;N.command io["cd";target]~stdin out in
+ T.events:=[];wi,!ws,!wo,wt,!wm,promise
+let cd_lifetime_check()=
+ for scenario=0 to 2 do
+  let oi,os,oo,ot,om,op=prepare_cd_lifetime true scenario and ni,ns,no,nt,nm,np=prepare_cd_lifetime false scenario in
+  Gc.full_major();Gc.full_major();
+  let old=oi(),os(),oo(),ot(),om()and fresh=ni(),ns(),no(),nt(),nm()in
+  if old<>(false,false,false,false,false)then failwith"raw cd terminal lifetime probe lost sensitivity";
+  if old<>fresh then failwith"cd output map retains state/input/output/target/message after native release";
+  Lwt.cancel op;Lwt.cancel np;ignore(Sys.opaque_identity op);ignore(Sys.opaque_identity np)
+ done;
+ Printf.printf"PASS: cd back/error output maps release IO/providers/target/message at the native stage.\n"
+let cd_alias_check()=
+ let run original=
+  T.reset();Hashtbl.clear(Vfs.entries Vfs.root);seed_sources();let output _=Lwt.return_unit in
+  let invoke,get=if original then
+   let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+   ignore(Lwt_main.run(O.run io["true"]));
+   (fun arguments->Lwt_main.run(O.command io arguments~stdin:(fun()->Lwt.return ""){O.o=output;e=output})),(fun()->io.state)
+  else
+   let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+   ignore(Lwt_main.run(N.run io["true"]));
+   (fun arguments->Lwt_main.run(N.command io arguments~stdin:(fun()->Lwt.return ""){N.o=output;e=output})),(fun()->io.state)in
+  let pwd=fst(List.find(fun(key,_)->key="PWD")(get()).S.state_env)in
+  Fun.protect ~finally:(fun()->Bytes.set(Bytes.unsafe_of_string pwd)0 'P')(fun()->
+   Bytes.set(Bytes.unsafe_of_string pwd)0 'Q';
+   if invoke["cd";"/scripts"]<>0 then failwith"cd alias setup failed";
+   let oldpwd=fst(List.find(fun(key,_)->key="OLDPWD")(get()).S.state_env)in
+   Fun.protect ~finally:(fun()->Bytes.set(Bytes.unsafe_of_string oldpwd)0 'O')(fun()->
+    Bytes.set(Bytes.unsafe_of_string oldpwd)0 'X';
+    let status=invoke["cd";"-"]in let state=get()in
+    status,state.S.state_cwd,List.assoc_opt "QWD"state.state_env,List.assoc_opt "XLDPWD"state.state_env))in
+ if run true<>(0,"/",Some"/",Some"/scripts")||run false<>(0,"/",Some"/",Some"/scripts")then
+  failwith"cd lost canonical public PWD/OLDPWD key aliases";
+ Printf.printf"PASS: cd shares PWD with public Shell.run and preserves the observable OLDPWD key alias.\n"
+let cd_allocation_check()=
+ let ignored="-"^String.make(8*1024*1024)'L'in
+ let measure original=
+  T.reset();Hashtbl.clear(Vfs.entries Vfs.root);seed_sources();let output _=Lwt.return_unit in
+  let invoke=if original then
+   let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+   fun()->O.command io["cd";"/scripts";ignored]~stdin:(fun()->Lwt.return ""){O.o=output;e=output}
+  else
+   let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+   fun()->N.command io["cd";"/scripts";ignored]~stdin:(fun()->Lwt.return ""){N.o=output;e=output}in
+  Gc.full_major();let before=Gc.allocated_bytes()in ignore(invoke());Gc.allocated_bytes()-.before in
+ let old=measure true and fresh=measure false in
+ if fresh>old*.2.+.65536. then failwith"cd flag filtering copied an ignored 8MiB argument";
+ Printf.printf"PASS: cd leaves the ignored 8MiB flag-prefix operand unallocated.\n"
 let ()=
  canonical_alias_check();lifetime_check();print_lifetime_check();callback_lifetime_check();environment_allocation_lifetime_check();allocation_check();
  List.iter inspect[
@@ -347,6 +423,7 @@ let ()=
  for _=1 to 300 do let args=List.init(Random.State.int rng 9)(fun _->List.nth words(Random.State.int rng(List.length words)))in
  check ~mode:(Random.State.int rng 5)("env"::args)done;
  source_alias_check();source_lifetime_check();source_position_identity_check();
+ cd_alias_check();cd_lifetime_check();cd_allocation_check();
  List.iter(inspect ~sources:true)[
  ["source"];["."];["source";"/scripts/plain"];[".";"/scripts/plain"];
  ["source";"plain"];["source";"override"];["source";"missing"];
@@ -366,5 +443,18 @@ let ()=
   let filename=List.nth filenames(Random.State.int rng(List.length filenames))in
   let rest=List.init(Random.State.int rng 5)(fun _->List.nth words(Random.State.int rng(List.length words)))in
   check ~sources:true ~mode:(Random.State.int rng 6)("source"::filename::rest)
+ done;
+ List.iter(inspect ~sources:true)[["cd"];["cd";"/scripts"];["cd";"-"];["cd";"-";"extra"];["cd";"--"];["cd";"--";"--"];["cd";"-L";"-P";"-e";"-@";"/scripts"];["cd";"/scripts/plain"];["cd";"missing"];["cd";"/scripts";"ignored"]];
+ List.iter(fun env->inspect ~sources:true ~env["cd"];inspect ~sources:true ~env["cd";"-"])[
+ ["HOME","/scripts";"OLDPWD","/late"];["HOME","/scripts/plain"];["HOME","/missing"];
+ ["HOME","/late";"HOME","/missing";"OLDPWD","/scripts";"OLDPWD","/missing"]];
+ List.iter(fun mutation->inspect ~sources:true ~mutation["cd";"/scripts"])[6;7;8;10;11;12];
+ inspect ~sources:true ~mutation:13["cd";"-"];
+ inspect ~sources:true ~mutation:14["cd";"missing"];
+ check ~sources:true("cd"::List.init 20000(fun _->"-L")@["/scripts"]);
+ let cd_words=["-L";"-P";"-e";"-@";"--";"-";"";"/scripts";"/scripts/plain";"missing";"ignored"]in
+ for _=1 to 200 do
+  let rest=List.init(Random.State.int rng 6)(fun _->List.nth cd_words(Random.State.int rng(List.length cd_words)))in
+  check ~sources:true ~mode:(Random.State.int rng 6)("cd"::rest)
  done;
  Printf.printf "PASS: %d raw-native/actual-production environment state/effect/identity/fault/scope comparisons match.\n" !checks

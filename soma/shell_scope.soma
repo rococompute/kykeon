@@ -151,5 +151,43 @@ Inductive source_exception E:=Source_return(status:PrimInt63.int)|Source_rethrow
 Arguments Source_return {E} _. Arguments Source_rethrow {E} _.
 Definition source_catch {E}(status:option PrimInt63.int)(error:E):source_exception E:=match status with
  |Some status=>Source_return status|None=>Source_rethrow error end.
+
+(** Directory-state policy. Resolve's native Err catch is invocation-only;
+    every subsequent kind/read/write/output stage remains outside that catch. *)
+Inductive cd_report_plan:=Cd_not_directory(target:string)|Cd_missing(target:string)|Cd_back(path:string).
+Record cd_completed:=Cd_completed{cd_stream:stream;cd_text:string;cd_status:PrimInt63.int}.
+Definition cd_report canonical plan:=match plan with
+ |Cd_not_directory target=>Cd_completed Scope_stderr("sh: cd: "++target++": Not a directory"++line_end canonical)1%uint63
+ |Cd_missing target=>Cd_completed Scope_stderr("sh: cd: "++target++": No such file or directory"++line_end canonical)1%uint63
+ |Cd_back path=>Cd_completed Scope_stdout(path++line_end canonical)0%uint63 end.
+Inductive cd_resolution N:=Cd_resolved(node:N)(path:string)|Cd_noent.
+Arguments Cd_resolved {N} _ _. Arguments Cd_noent {N}.
+Inductive cd_action N:=Cd_done(status:PrimInt63.int)
+ |Cd_environment(next:list(string*string)->cd_action N)
+ |Cd_cwd(next:string->cd_action N)
+ |Cd_resolve(cwd target:string)(back:bool)
+ |Cd_directory(node:N)(next:bool->cd_action N)
+ |Cd_set_variable(key value:string)(next:unit->cd_action N)
+ |Cd_put_cwd(path:string)(next:unit->cd_action N)
+ |Cd_report(plan:cd_report_plan).
+Arguments Cd_done {N} _. Arguments Cd_environment {N} _. Arguments Cd_cwd {N} _.
+Arguments Cd_resolve {N} _ _ _. Arguments Cd_directory {N} _ _.
+Arguments Cd_set_variable {N} _ _ _. Arguments Cd_put_cwd {N} _ _. Arguments Cd_report {N} _.
+Definition cd_keep argument:=negb(String.eqb argument "-L"||String.eqb argument "-P"||String.eqb argument "-e"||String.eqb argument "-@").
+Definition cd_arguments arguments:=let filtered:=reverse(fold_left(fun before argument=>if cd_keep argument then argument::before else before)arguments[])in
+ match filtered with []=>[]|first::rest=>if String.eqb first "--"then rest else filtered end.
+Definition cd_back arguments:=match arguments with [first]=>String.eqb first "-"|_=>false end.
+Definition cd_target {N} back target:cd_action N:=Cd_cwd(fun cwd=>Cd_resolve cwd target back).
+Definition cd_start {N} canonical arguments:cd_action N:=let arguments:=cd_arguments arguments in let back:=cd_back arguments in
+ match arguments with
+ |[]=>Cd_environment(fun environment=>cd_target back(match assoc(home_key canonical)environment with Some target=>target|None=>root_path canonical end))
+ |first::_=>if String.eqb first "-"then Cd_environment(fun environment=>match assoc(oldpwd_key canonical)environment with
+  |Some target=>cd_target back target|None=>Cd_cwd(fun cwd=>cd_target back cwd)end)
+ else cd_target back first end.
+Definition cd_enter {N} canonical (back:bool) path:cd_action N:=Cd_cwd(fun old=>Cd_set_variable(oldpwd_key canonical)old(fun _=>
+ Cd_put_cwd path(fun _=>Cd_set_variable(pwd_key canonical)path(fun _=>if back then Cd_report(Cd_back path)else Cd_done 0%uint63)))).
+Definition cd_after_resolve {N} canonical back target(result:cd_resolution N):cd_action N:=match result with
+ |Cd_noent=>Cd_report(Cd_missing target)
+ |Cd_resolved node path=>Cd_directory node(fun directory=>if directory then cd_enter canonical back path else Cd_report(Cd_not_directory target))end.
 Definition main:=(export_start,set_start,printenv_start,print_entry,environment_start,step,environment_cleanup,remove_first,without_keys,environment_text,
- @path_start,@path_step,@source_start,source_cleanup,@source_catch,source_report).
+ @path_start,@path_step,@source_start,source_cleanup,@source_catch,source_report,@cd_start,@cd_after_resolve,cd_report).

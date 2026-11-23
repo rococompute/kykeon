@@ -52,3 +52,19 @@ Proof. reflexivity. Qed.
 Theorem source_read_report_keeps_status_one : forall canonical name filename error,
  source_report canonical(Source_read_error name filename error)=(name++": "++filename++": "++error++line_end canonical,1%uint63).
 Proof. reflexivity. Qed.
+
+Theorem cd_flag_only_arguments_are_empty : cd_arguments["-L";"-P";"-e";"-@"]= [].
+Proof. reflexivity. Qed.
+Theorem cd_double_dash_is_removed_once : cd_arguments["--";"--"]=["--"].
+Proof. reflexivity. Qed.
+Theorem cd_back_requires_one_argument : forall first second rest,cd_back(first::second::rest)=false.
+Proof. reflexivity. Qed.
+Theorem cd_missing_resolution_reports_target : forall N canonical back target,
+ @cd_after_resolve N canonical back target Cd_noent=Cd_report(Cd_missing target).
+Proof. reflexivity. Qed.
+Theorem cd_back_report_is_stdout_success : forall canonical path,
+ cd_report canonical(Cd_back path)=Cd_completed Scope_stdout(path++line_end canonical)0%uint63.
+Proof. reflexivity. Qed.
+Theorem cd_empty_arguments_read_home : forall N canonical,
+ @cd_start N canonical []=Cd_environment(fun environment=>cd_target false(match assoc(home_key canonical)environment with Some target=>target|None=>root_path canonical end)).
+Proof. reflexivity. Qed.

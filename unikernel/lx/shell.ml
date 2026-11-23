@@ -542,19 +542,15 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Shell_utilities_adapter.printf printf_format ~assign:(set_var io)
             ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
       | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
-      | Command.Builtin_cd -> (
-          let args = List.filter (fun a -> a <> "-L" && a <> "-P" && a <> "-e" && a <> "-@") args in
-          let args = match args with "--" :: r -> r | r -> r in
-          let back = args = [ "-" ] in
-          let target = match args with [] -> (try List.assoc "HOME" io.state.State.state_env with Not_found -> "/") | "-" :: _ -> (try List.assoc "OLDPWD" io.state.State.state_env with Not_found -> io.state.State.state_cwd) | d :: _ -> d in
-          match Vfs.resolve ~cwd:io.state.State.state_cwd target with
-          | { kind = Dir _; _ }, p ->
-              set_var io "OLDPWD" io.state.State.state_cwd;
-              (io.state <- State.with_cwd io.state (p));
-              set_var io "PWD" p;
-              if back then out.o (p ^ "\n") >|= fun () -> 0 else Lwt.return 0
-          | _ -> fail ("sh: cd: " ^ target ^ ": Not a directory\n")
-          | exception Vfs.Err _ -> fail ("sh: cd: " ^ target ^ ": No such file or directory\n"))
+      | Command.Builtin_cd ->
+          let effects : Vfs.node Shell_scope_adapter.cd_effects = {
+            cd_canonical=scope_canonical;cd_environment=(fun()->io.state.State.state_env);
+            cd_cwd=(fun()->io.state.State.state_cwd);resolve=(fun cwd path->Vfs.resolve ~cwd path);
+            directory=(fun node->match node.Vfs.kind with Dir _->true|_->false);
+            missing=(function Vfs.Err _->true|_->false);set_variable=(set_var io);
+            put_cwd=(fun path->io.state<-State.with_cwd io.state path);
+            cd_stdout=(fun text->out.o text);cd_stderr=(fun text->out.e text);
+          }in Shell_scope_adapter.cd effects args
       | Command.Builtin_tee ->
           Shell_path_io_adapter.tee path_io_native io out args stdin
       | Command.Builtin_ls ->
