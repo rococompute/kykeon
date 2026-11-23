@@ -177,6 +177,11 @@ Definition rg_initial opts :=
   else if has opts "U" || has opts "json" then Reply_error ("rg: " ++
     (if has opts "U" then "-U/--multiline" else "--json") ++ " is not supported by kykeon's dummy shell" ++ bytes [10])
   else Reply_ready.
+Definition grep_recursive opts := has opts "r" || has opts "R".
+Definition grep_follow opts := has opts "R".
+Definition grep_name_given opts := has opts "H" || has opts "h".
+Definition rg_follow opts := has opts "L".
+Definition rg_name_given opts := has opts "H" || has opts "I" || has opts "vimgrep".
 Definition main := (grep_spec,rg_spec,rg_types,grep_matching,rg_matching,grep_output,rg_output,choose_patterns,
   default_grep_files,default_rg_paths,grep_with_name,rg_with_name,rg_hidden,rg_no_ignore,grep_status,rg_status,
-  added_types,type_globs,unknown_type,listing_types,parsed_depth,ignore_names,missing_patterns,grep_initial,rg_initial).
+  added_types,type_globs,unknown_type,listing_types,parsed_depth,ignore_names,missing_patterns,grep_initial,rg_initial,grep_recursive,grep_follow,grep_name_given,rg_follow,rg_name_given).

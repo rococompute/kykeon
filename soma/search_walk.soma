@@ -1,0 +1,64 @@
+(** Recursive search traversal policy. Native adapters retain VFS reads,
+    ordered directory iteration and the original asynchronous map/bind sites. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Inductive node_kind := Kind_directory | Kind_file | Kind_symlink | Kind_builtin (name : string) | Kind_other.
+Inductive file_plan := File_skip | File_kind | File_read | File_builtin (name : string) | File_listing (text : string).
+Definition file_start (list_files null quiet selected : bool) display :=
+  if list_files then File_listing (display ++ if null then bytes [0] else bytes [10])
+  else if quiet && selected then File_skip else File_kind.
+Definition file_kind kind := match kind with Kind_file => File_read | Kind_builtin name => File_builtin name | _ => File_skip end.
+Inductive child_plan := Child_skip | Child_directory | Child_resolve | Child_file | Child_walk (depth : PrimInt63.int) | Child_emit.
+Record walk_intrinsics := {
+  native_first : string -> ascii;
+  native_ignored : unit -> option bool;
+  native_directory_ok : unit -> bool;
+  native_file_ok : unit -> bool;
+  native_directory_excluded : unit -> bool
+}.
+Definition grep_child native kind (follow : bool) := match kind with
+| Kind_directory => if native_directory_excluded native tt then Child_skip else Child_directory
+| Kind_symlink => if follow then Child_resolve else Child_skip
+| _ => if native_file_ok native tt then Child_file else Child_skip end.
+Definition grep_resolved_child native kind := match kind with
+| Kind_directory => Child_directory
+| _ => if native_file_ok native tt then Child_file else Child_skip end.
+Definition rg_child_start native hidden no_ignore name :=
+  let hidden_skip := negb hidden && byte_is 46 (native_first native name) in
+  let ignored := negb no_ignore && match native_ignored native tt with Some true => true | _ => false end in
+  if hidden_skip || ignored || (String.eqb name ".git" && negb hidden) then Child_skip else Child_file.
+Definition rg_child_kind native kind depth maximum :=
+  let next := PrimInt63.add depth 1%uint63 in
+  match kind with
+  | Kind_directory => if (match maximum with Some maximum => PrimInt63.lesb maximum next | None => false end) ||
+        negb (native_directory_ok native tt) then Child_skip else Child_walk next
+  | Kind_file => if (match maximum with Some maximum => PrimInt63.ltsb maximum next | None => false end) ||
+        negb (native_file_ok native tt) then Child_skip else Child_emit
+  | _ => Child_skip end.
+Definition follow_child kind follow := match kind with Kind_symlink => follow | _ => false end.
+Definition symlink_path display name joined := if String.eqb display "" then name else joined.
+Inductive operand_plan := Operand_skip | Operand_stdin | Operand_resolve (path : string).
+Definition operand_start quiet selected path := if quiet && selected then Operand_skip
+  else if String.eqb path "-" then Operand_stdin else Operand_resolve (if String.eqb path "" then "." else path).
+Record directory_plan := { directory_with_name : option bool; directory_display : string; directory_walk : bool }.
+Definition grep_directory (recursive name_given : bool) display :=
+  if recursive then Some {| directory_with_name := if name_given then None else Some true;
+    directory_display := if String.eqb display "" then "" else
+      if negb (String.eqb display "/") &&
+        (match String.get (String.length display - 1) display with Some c => byte_is 47 c | None => false end)
+      then String.substring 0 (String.length display - 1) display else display;
+    directory_walk := true |} else None.
+Definition rg_directory maximum (name_given : bool) display :=
+  {| directory_with_name := if name_given then None else Some true; directory_display := display;
+     directory_walk := negb (match maximum with Some maximum => PrimInt63.eqb maximum 0%uint63 | None => false end) |}.
+Definition grep_regular_name recursive count name_given := if recursive && Nat.eqb count 1 && negb name_given then Some false else None.
+Inductive git_plan := Git_found (present : bool) | Git_lookup | Git_parent.
+Definition git_start (no_require : bool) := if no_require then Git_found true else Git_lookup.
+Definition git_after path (found : bool) := if found then Git_found true else if String.eqb path "/" then Git_found false else Git_parent.
+Definition diagnostic (suppressed : bool) tool message := if suppressed then None else Some (tool ++ ": " ++ message ++ bytes [10]).
+Definition main := (file_start,file_kind,grep_child,grep_resolved_child,rg_child_start,rg_child_kind,follow_child,
+  symlink_path,operand_start,grep_directory,rg_directory,grep_regular_name,git_start,git_after,diagnostic).

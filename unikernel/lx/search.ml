@@ -14,6 +14,7 @@
 
 open Lwt.Infix
 open Cmd
+module W = Search_walk
 
 (* ---------- matching ---------- *)
 
@@ -108,7 +109,7 @@ let search_file = search_file_with ~search_text ~format:string_of_int ~index:(fu
 
 let grep_spec = Search_options_adapter.spec Search_options.grep_spec
 
-let grep ctx args =
+let grep_with (runtime : Search_walk_adapter.runtime) ctx args =
   match getopt ~numeric:"C" grep_spec args with
   | Error e -> ctx.err ("grep: " ^ e ^ "\nUsage: grep [OPTION]... PATTERNS [FILE]...\n") >|= fun () -> 2
   | Ok (opts, operands) -> (match Search_options.grep_initial opts with
@@ -117,7 +118,7 @@ let grep ctx args =
     | Search_options.Reply_ready -> (
       (* -f FILE patterns *)
       Lwt_list.fold_left_s
-        (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (read_path ctx f >|= function Ok s -> Ok (l @ lines s) | Error e -> Error (f ^ ": " ^ e)))
+        (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (runtime.read_path ctx f >|= function Ok s -> Ok (l @ lines s) | Error e -> Error (f ^ ": " ^ e)))
         (Ok []) (values opts "f")
       >>= function
       | Error e -> usage ctx "grep" e 2
@@ -130,53 +131,60 @@ let grep ctx args =
               ~icase:matching.match_icase ~word:matching.match_word ~line:matching.match_line ~smart:matching.match_smart patterns with
             | Error e -> usage ctx "grep" e 2
             | Ok m ->
-                let recursive = has opts "r" || has opts "R" in
-                let follow = has opts "R" in
+                let recursive = Search_options.grep_recursive opts in
+                let follow = Search_options.grep_follow opts in
                 let o = configured (Search_options.grep_output (Search_options_adapter.intrinsics opts) opts) in
                 let st = { selected = false; printed_group = false; first_file = true; errors = false } in
-                let msg s = st.errors <- true; if has opts "s" then Lwt.return_unit else ctx.err ("grep: " ^ s ^ "\n") in
+                let msg s = st.errors <- true; match W.diagnostic (has opts "s") "grep" s with None -> Lwt.return_unit | Some text -> ctx.err text in
                 let includes = values opts "include" and excludes = values opts "exclude" and exclude_dirs = values opts "exclude-dir" in
                 let file_ok = Search_select_adapter.grep_file_ok includes excludes in
                 let stdin_label = Option.value (value opts "label") ~default:"(standard input)" in
                 let files = Search_options.default_grep_files opts files in
                 o.with_name <- Search_options.grep_with_name opts (List.length files);
-                let name_given = has opts "H" || has opts "h" in
+                let name_given = Search_options.grep_name_given opts in
                 let rec walk display (node : Vfs.node) top =
                   match node.kind with
                   | Dir _ ->
                       Lwt_list.iter_s
                         (fun (name, (child : Vfs.node)) ->
                           let d = join display name in
-                          match child.kind with
-                          | Dir _ -> if Search_select_adapter.grep_directory_excluded exclude_dirs name then Lwt.return_unit else walk d child false
-                          | Symlink _ when not follow -> Lwt.return_unit
-                          | Symlink _ -> (match Vfs.resolve ~cwd:ctx.cwd (if display = "" then name else d) with n, _ -> (match n.kind with Dir _ -> walk d n false | _ -> if file_ok name then file d n false else Lwt.return_unit) | exception Vfs.Err _ -> Lwt.return_unit)
-                          | _ -> if file_ok name then file d child false else Lwt.return_unit)
+                          let native = Search_walk_adapter.intrinsics ~ignored:(fun () -> None) ~directory_ok:(fun () -> true)
+                            ~file_ok:(fun () -> file_ok name) ~directory_excluded:(fun () -> Search_select_adapter.grep_directory_excluded exclude_dirs name) in
+                          let execute = function
+                            | W.Child_directory -> walk d child false
+                            | W.Child_file -> file d child false
+                            | _ -> Lwt.return_unit
+                          in
+                          match W.grep_child native (Search_walk_adapter.kind child) follow with
+                          | W.Child_resolve ->
+                              (match runtime.resolve ~cwd:ctx.cwd (W.symlink_path display name d) with
+                              | n, _ -> (match W.grep_resolved_child native (Search_walk_adapter.kind n) with
+                                | W.Child_directory -> walk d n false | W.Child_file -> file d n false | _ -> Lwt.return_unit)
+                              | exception Vfs.Err _ -> Lwt.return_unit)
+                          | plan -> execute plan)
                         (sorted_entries node)
                   | _ -> file display node top
                 and file label (node : Vfs.node) explicit =
-                  if o.quiet && st.selected then Lwt.return_unit
-                  else match node.kind with
-                    | File _ -> Vfs.read_string node >>= fun s -> search_file ctx o st m ~label ~explicit s
-                    | Builtin b -> search_file ctx o st m ~label ~explicit (builtin_image b)
-                    | Chr "null" -> Lwt.return_unit
-                    | _ -> Lwt.return_unit
+                  match W.file_start false o.null o.quiet st.selected label with
+                  | W.File_skip -> Lwt.return_unit
+                  | _ -> (match W.file_kind (Search_walk_adapter.kind node) with
+                    | W.File_read -> runtime.read_string node >>= fun s -> search_file ctx o st m ~label ~explicit s
+                    | W.File_builtin b -> search_file ctx o st m ~label ~explicit (builtin_image b)
+                    | _ -> Lwt.return_unit)
                 in
                 Lwt_list.iter_s
                   (fun f ->
-                    if o.quiet && st.selected then Lwt.return_unit
-                    else if f = "-" then ctx.stdin () >>= fun s -> search_file ctx o st m ~label:stdin_label ~explicit:true s
-                    else
-                      let path = if f = "" then "." else f in
-                      match Vfs.resolve ~cwd:ctx.cwd path with
+                    match W.operand_start o.quiet st.selected f with
+                    | W.Operand_skip -> Lwt.return_unit
+                    | W.Operand_stdin -> ctx.stdin () >>= fun s -> search_file ctx o st m ~label:stdin_label ~explicit:true s
+                    | W.Operand_resolve path ->
+                      match runtime.resolve ~cwd:ctx.cwd path with
                       | exception Vfs.Err _ -> msg (f ^ ": No such file or directory")
-                      | ({ kind = Dir _; _ } as n), _ ->
-                          if recursive then begin
-                            if not name_given then o.with_name <- true;
-                            walk (if f = "" then "" else if f <> "/" && ends_with "/" f then String.sub f 0 (String.length f - 1) else f) n true
-                          end
-                          else msg (f ^ ": Is a directory")
-                      | n, _ -> if recursive && List.length files = 1 && not name_given then o.with_name <- false; file f n true)
+                      | ({ kind = Dir _; _ } as n), _ -> (match W.grep_directory recursive name_given f with
+                          | Some plan -> Option.iter (fun value -> o.with_name <- value) plan.directory_with_name;
+                            walk plan.directory_display n true
+                          | None -> msg (f ^ ": Is a directory"))
+                      | n, _ -> Option.iter (fun value -> o.with_name <- value) (W.grep_regular_name recursive (List.length files) name_given); file f n true)
                   files
                 >|= fun () ->
                 Search_options.grep_status st.selected o.quiet st.errors)))
@@ -191,7 +199,7 @@ type rule = Search_select.rule = { pat : string; neg : bool; dir_only : bool; an
 let parse_ignore = Search_select.parse_ignore
 let ignore_verdict = Search_select_adapter.ignore_verdict
 
-let rg ctx args =
+let rg_with (runtime : Search_walk_adapter.runtime) ctx args =
   match getopt rg_spec args with
   | Error e -> ctx.err ("rg: " ^ e ^ "\n") >|= fun () -> 2
   | Ok (opts, operands) -> (match Search_options.rg_initial opts with
@@ -202,7 +210,7 @@ let rg ctx args =
       if has opts "type-list" then ctx.out (Search_options.listing_types (List.sort compare) types) >|= fun () -> 0
       else
         Lwt_list.fold_left_s
-          (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (read_path ctx f >|= function Ok s -> Ok (l @ lines s) | Error e -> Error (f ^ ": " ^ e)))
+          (fun acc f -> match acc with Error _ -> Lwt.return acc | Ok l -> (runtime.read_path ctx f >|= function Ok s -> Ok (l @ lines s) | Error e -> Error (f ^ ": " ^ e)))
           (Ok []) (values opts "f")
         >>= function
         | Error e -> usage ctx "rg" e 2
@@ -222,9 +230,8 @@ let rg ctx args =
                     let no_ignore = Search_options.rg_no_ignore opts in
                     let hidden = Search_options.rg_hidden opts in
                     let o = configured (Search_options.rg_output (Search_options_adapter.intrinsics opts) opts) in
-                    let vimgrep = o.vimgrep in
                     let st = { selected = false; printed_group = false; first_file = true; errors = false } in
-                    let msg s = st.errors <- true; if has opts "no-messages" then Lwt.return_unit else ctx.err ("rg: " ^ s ^ "\n") in
+                    let msg s = st.errors <- true; match W.diagnostic (has opts "no-messages") "rg" s with None -> Lwt.return_unit | Some text -> ctx.err text in
                     let gcase = has opts "glob-case-insensitive" in
                     let glob_rules = Search_select.glob_rules gcase (values opts "g") (values opts "iglob") in
                     let type_globs = Search_options.type_globs types in
@@ -232,30 +239,38 @@ let rg ctx args =
                     let file_ok = Search_select_adapter.file_ok glob_rules want_types not_types in
                     let dir_ok = Search_select_adapter.dir_ok glob_rules in
                     let max_depth = Search_options.parsed_depth (Search_options_adapter.intrinsics opts) opts in
-                    let follow = has opts "L" in
+                    let follow = Search_options.rg_follow opts in
                     let paths = Search_options.default_rg_paths ctx.piped list_files paths in
                     o.with_name <- Search_options.rg_with_name opts (List.length paths);
-                    let name_given = has opts "H" || has opts "I" || vimgrep in
+                    let name_given = Search_options.rg_name_given opts in
                     let emit_file display (node : Vfs.node) ~explicit =
-                      if list_files then ctx.out (display ^ if o.null then "\000" else "\n")
-                      else if o.quiet && st.selected then Lwt.return_unit
-                      else match node.kind with File _ -> Vfs.read_string node >>= fun s -> search_file ctx o st m ~label:display ~explicit s | Builtin b -> search_file ctx o st m ~label:display ~explicit (builtin_image b) | _ -> Lwt.return_unit
+                      match W.file_start list_files o.null o.quiet st.selected display with
+                      | W.File_listing text -> ctx.out text
+                      | W.File_skip -> Lwt.return_unit
+                      | _ -> (match W.file_kind (Search_walk_adapter.kind node) with
+                        | W.File_read -> runtime.read_string node >>= fun s -> search_file ctx o st m ~label:display ~explicit s
+                        | W.File_builtin b -> search_file ctx o st m ~label:display ~explicit (builtin_image b)
+                        | _ -> Lwt.return_unit)
                     in
                     (* is there a git repository at or above the search root? *)
                     let in_git abs_root =
-                      let rec up p = Vfs.lookup ~cwd:"/" (join p ".git") <> None || (p <> "/" && up (Filename.dirname p)) in
-                      has opts "no-require-git" || up abs_root
+                      let rec up p =
+                        let found = runtime.lookup ~cwd:"/" (join p ".git") <> None in
+                        match W.git_after p found with W.Git_found present -> present
+                          | W.Git_parent -> up (Filename.dirname p) | W.Git_lookup -> assert false
+                      in match W.git_start (has opts "no-require-git") with
+                        | W.Git_found present -> present | W.Git_lookup -> up abs_root | W.Git_parent -> assert false
                     in
                     let read_rules (dir : Vfs.node) rel git =
                       if no_ignore then Lwt.return []
                       else
                         let names = Search_options.ignore_names opts no_ignore git in
                         Lwt_list.map_s
-                          (fun nm -> match dir.kind with Dir h -> (match Hashtbl.find_opt h nm with Some ({ kind = File _; _ } as f) -> Vfs.read_string f >|= parse_ignore rel | _ -> Lwt.return []) | _ -> Lwt.return [])
+                          (fun nm -> match dir.kind with Dir h -> (match Hashtbl.find_opt h nm with Some ({ kind = File _; _ } as f) -> runtime.read_string f >|= parse_ignore rel | _ -> Lwt.return []) | _ -> Lwt.return [])
                           names
                         >|= List.concat
                     in
-                    let extra_rules = Lwt_list.map_s (fun f -> read_path ctx f >|= function Ok s -> parse_ignore "" s | Error _ -> []) (values opts "ignore-file") >|= List.concat in
+                    let extra_rules = Lwt_list.map_s (fun f -> runtime.read_path ctx f >|= function Ok s -> parse_ignore "" s | Error _ -> []) (values opts "ignore-file") >|= List.concat in
                     extra_rules >>= fun extra ->
                     let rec walk display rel (node : Vfs.node) depth rules git =
                       read_rules node rel git >>= fun mine ->
@@ -263,28 +278,36 @@ let rg ctx args =
                       Lwt_list.iter_s
                         (fun (name, (child : Vfs.node)) ->
                           let d = join display name and r = join rel name in
-                          let child = match child.kind with Symlink _ when follow -> (match Vfs.resolve ~cwd:ctx.cwd (if display = "" then name else d) with n, _ -> n | exception Vfs.Err _ -> child) | _ -> child in
+                          let child = if W.follow_child (Search_walk_adapter.kind child) follow then
+                            (match runtime.resolve ~cwd:ctx.cwd (W.symlink_path display name d) with n, _ -> n | exception Vfs.Err _ -> child) else child in
                           let is_dir = match child.kind with Dir _ -> true | _ -> false in
-                          let hidden_skip = (not hidden) && name.[0] = '.' in
-                          let ignored = (not no_ignore) && ignore_verdict rules ~rel:r ~is_dir = Some true in
-                          if hidden_skip || ignored || name = ".git" && not hidden then Lwt.return_unit
-                          else match child.kind with
-                            | Dir _ -> if (match max_depth with Some m -> depth + 1 >= m | None -> false) || not (dir_ok r) then Lwt.return_unit else walk d r child (depth + 1) rules git
-                            | File _ -> if (match max_depth with Some m -> depth + 1 > m | None -> false) || not (file_ok r) then Lwt.return_unit else emit_file d child ~explicit:false
-                            | _ -> Lwt.return_unit)
+                          let native = Search_walk_adapter.intrinsics
+                            ~ignored:(fun () -> ignore_verdict rules ~rel:r ~is_dir)
+                            ~directory_ok:(fun () -> dir_ok r) ~file_ok:(fun () -> file_ok r)
+                            ~directory_excluded:(fun () -> false) in
+                          match W.rg_child_start native hidden no_ignore name with
+                          | W.Child_skip -> Lwt.return_unit
+                          | _ -> (match W.rg_child_kind native (Search_walk_adapter.kind child) depth max_depth with
+                            | W.Child_walk next -> walk d r child next rules git
+                            | W.Child_emit -> emit_file d child ~explicit:false
+                            | _ -> Lwt.return_unit))
                         (sorted_entries node)
                     in
                     Lwt_list.iter_s
                       (fun p ->
-                        if o.quiet && st.selected then Lwt.return_unit
-                        else if p = "-" then ctx.stdin () >>= fun s -> search_file ctx o st m ~label:"<stdin>" ~explicit:true s
-                        else
-                          match Vfs.resolve ~cwd:ctx.cwd (if p = "" then "." else p) with
+                        match W.operand_start o.quiet st.selected p with
+                        | W.Operand_skip -> Lwt.return_unit
+                        | W.Operand_stdin -> ctx.stdin () >>= fun s -> search_file ctx o st m ~label:"<stdin>" ~explicit:true s
+                        | W.Operand_resolve path ->
+                          match runtime.resolve ~cwd:ctx.cwd path with
                           | exception Vfs.Err _ -> msg (p ^ ": No such file or directory (os error 2)")
                           | ({ kind = Dir _; _ } as n), abs_path ->
-                              if not name_given then o.with_name <- true;
-                              let display = if p = "" then "" else p in
-                              if max_depth = Some 0 then Lwt.return_unit else walk display "" n 0 extra (in_git abs_path)
+                              let plan = W.rg_directory max_depth name_given p in
+                              Option.iter (fun value -> o.with_name <- value) plan.directory_with_name;
+                              if plan.directory_walk then walk plan.directory_display "" n 0 extra (in_git abs_path) else Lwt.return_unit
                           | n, _ -> emit_file p n ~explicit:true)
                       paths
                     >|= fun () -> Search_options.rg_status list_files st.selected st.errors)))
+
+let grep = grep_with Search_walk_adapter.runtime
+let rg = rg_with Search_walk_adapter.runtime

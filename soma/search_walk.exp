@@ -1,0 +1,32 @@
+Theorem quiet_selected_skips_file : forall null display, file_start false null true true display = File_skip.
+Proof. reflexivity. Qed.
+Theorem list_files_precedes_quiet : forall null quiet selected display,
+  file_start true null quiet selected display = File_listing (display ++ if null then bytes [0] else bytes [10]).
+Proof. reflexivity. Qed.
+Theorem regular_file_requests_read : file_kind Kind_file = File_read.
+Proof. reflexivity. Qed.
+Theorem unfollowed_symlink_skipped : forall native, grep_child native Kind_symlink false = Child_skip.
+Proof. reflexivity. Qed.
+Theorem resolved_directory_skips_name_filters : forall native, grep_resolved_child native Kind_directory = Child_directory.
+Proof. reflexivity. Qed.
+Theorem other_rg_nodes_skipped : forall native depth maximum,
+  rg_child_kind native Kind_other depth maximum = Child_skip.
+Proof. reflexivity. Qed.
+Theorem quiet_selected_skips_operand : forall path, operand_start true true path = Operand_skip.
+Proof. reflexivity. Qed.
+Theorem nonrecursive_directory_rejected : forall name_given display, grep_directory false name_given display = None.
+Proof. reflexivity. Qed.
+Theorem found_git_stops : forall path, git_after path true = Git_found true.
+Proof. reflexivity. Qed.
+Theorem root_git_stops : git_after "/" false = Git_found false.
+Proof. reflexivity. Qed.
+Theorem directory_limit_skips_filters : forall native depth maximum,
+  PrimInt63.lesb maximum (PrimInt63.add depth 1%uint63) = true ->
+  rg_child_kind native Kind_directory depth (Some maximum) = Child_skip.
+Proof. intros native depth maximum Bound. unfold rg_child_kind. rewrite Bound. reflexivity. Qed.
+Theorem file_limit_skips_filters : forall native depth maximum,
+  PrimInt63.ltsb maximum (PrimInt63.add depth 1%uint63) = true ->
+  rg_child_kind native Kind_file depth (Some maximum) = Child_skip.
+Proof. intros native depth maximum Bound. unfold rg_child_kind. rewrite Bound. reflexivity. Qed.
+Theorem no_required_git_skips_lookup : git_start true = Git_found true.
+Proof. reflexivity. Qed.

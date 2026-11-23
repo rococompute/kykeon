@@ -1,8 +1,11 @@
 (* Frozen search.ml from 1c16d74, with observational primitive hooks only. *)
+let primitive_enabled = ref (fun (_ : string) -> true)
+let native_read_hook = ref (fun node -> Vfs.read_string node)
+let native_path_hook = ref (fun ctx path -> Cmd.read_path ctx path)
 let primitive_trace = ref []
 let fault_after = ref None
-let trace event = primitive_trace := event :: !primitive_trace;
-  match !fault_after with Some 0 -> failwith "injected search primitive fault" | Some n -> fault_after := Some (n-1) | None -> ()
+let trace event = if !primitive_enabled event then (primitive_trace := event :: !primitive_trace;
+  match !fault_after with Some 0 -> failwith "injected search primitive fault" | Some n -> fault_after := Some (n-1) | None -> ())
 let int_of_string_opt source = trace ("integer:" ^ source); int_of_string_opt source
 module Regex = struct
   include Regex
@@ -36,8 +39,15 @@ module Glob = struct
   let matches ?(slash=false) ?(icase=false) pattern path =
     trace (Printf.sprintf "glob:%b:%b:%s:%s" slash icase pattern path); matches ~slash ~icase pattern path
 end
+module Vfs = struct
+ include Vfs
+ let resolve ?(follow=true) ?(depth=0) ~cwd path = trace ("vfs-resolve:" ^ cwd ^ ":" ^ path); resolve ~follow ~depth ~cwd path
+ let lookup ?follow ~cwd path = trace ("vfs-lookup:" ^ cwd ^ ":" ^ path); lookup ?follow ~cwd path
+ let read_string node = trace ("vfs-read:" ^ Stdlib.string_of_int node.ino); !native_read_hook node
+end
 module Cmd = struct
  include Cmd
+ let read_path ctx path = trace ("vfs-path:" ^ path); !native_path_hook ctx path
  let int_value opts key ~default = trace ("context:" ^ key); int_value opts key ~default
 end
 (* grep and rg for the dummy shell, sharing one matcher and printer.
@@ -622,3 +632,17 @@ let rg_match_options opts =
 
 let added_types specifications = List.fold_left (fun acc spec -> match String.index_opt spec ':' with Some i -> let nm = String.sub spec 0 i and g = drop (i + 1) spec in (nm, g :: Option.value (List.assoc_opt nm acc) ~default:[]) :: List.remove_assoc nm acc | None -> acc) rg_types specifications
 let type_globs types ts = List.concat_map (fun t -> Option.value (List.assoc_opt t types) ~default:[]) ts
+
+(* Lifted original traversal decisions; callbacks expose their exact order. *)
+let rg_child_policy first ignored dir_ok file_ok hidden no_ignore name kind depth max_depth =
+ let hidden_skip = (not hidden) && first name = '.' in
+ let ignored = (not no_ignore) && ignored () = Some true in
+ if hidden_skip || ignored || name = ".git" && not hidden then `Skip
+ else match kind with
+ | `Dir -> if (match max_depth with Some m -> depth + 1 >= m | None -> false) || not (dir_ok ()) then `Skip else `Walk (depth + 1)
+ | `File -> if (match max_depth with Some m -> depth + 1 > m | None -> false) || not (file_ok ()) then `Skip else `Emit
+ | _ -> `Skip
+let grep_child_policy excluded file_ok kind follow = match kind with
+ | `Dir -> if excluded () then `Skip else `Directory
+ | `Symlink -> if follow then `Resolve else `Skip
+ | _ -> if file_ok () then `File else `Skip
