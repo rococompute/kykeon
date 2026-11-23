@@ -46,11 +46,12 @@ Arguments Kind{N H M}node next. Arguments Length{N H M}table next. Arguments Rem
 Arguments Create_table{N H M}size next. Arguments Make_node{N H M}table mode next. Arguments Now{N H M}next.
 Arguments Mtime{N H M}node time next. Arguments Add{N H M}directory name node next. Arguments Write{N H M}path data status.
 Definition missing := ": missing operand"++bytes[10].
+Definition mkdir_missing := "mkdir"++missing.
 Definition mkdir_error path text:="mkdir: cannot create directory '"++path++"': "++text++bytes[10].
 Definition absent_error name path:=name++": cannot remove '"++path++"': No such file or directory"++bytes[10].
 Definition start{N H M}op name args:action N H M:=let config:=prepare op name args in
  match paths_of config with []=>match op with
- |Make_directory=>Report("mkdir"++missing)one
+ |Make_directory=>Report mkdir_missing one
  |Remove=>if has(flags_of config)"f"%char then Fold config else Report(name++missing)one
  |Touch=>Fold config end|_=>Fold config end.
 Definition mkdir_step{N H M}flags path status:action N H M:=

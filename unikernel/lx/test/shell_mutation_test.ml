@@ -293,3 +293,19 @@ let ()=List.iter(fun(category,needed)->
  if fst(fst fresh)then failwith"consumed argv witness still has a namespace key owner";
  Printf.printf"mutation consumed path/name lifetime: pending-path=%b pending-name=%b cancelled-path=%b cancelled-name=%b\n%!"(fst(fst fresh))(snd(fst fresh))(fst(snd fresh))(snd(snd fresh))
  )[Shell.Command.Builtin_rm,true;Shell.Command.Builtin_mkdir,false;Shell.Command.Builtin_touch,false]
+
+let static_mkdir_message engine=
+ let io=Shell.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+ let messages=ref[]in let out={Shell.o=(fun _->assert false);e=(fun text->messages:=text::!messages;Lwt.return_unit)}in
+ ignore(Lwt_main.run(engine io out Shell.Command.Builtin_mkdir "mkdir" []));
+ let first=List.hd !messages in let byte=first.[0]in
+ Bytes.set(Bytes.unsafe_of_string first)0 'Q';
+ let outcome=try
+  ignore(Lwt_main.run(engine io out Shell.Command.Builtin_mkdir "mkdir" []));
+  let second=List.hd !messages in first==second,second.[0]
+ with error->Bytes.set(Bytes.unsafe_of_string first)0 byte;raise error in
+ Bytes.set(Bytes.unsafe_of_string first)0 byte;outcome
+let ()=
+ let old=static_mkdir_message Ocaml_shell_mutation_native_reference.run and fresh=static_mkdir_message Shell_mutation_bindings.run in
+ if old<>fresh || old<>(true,'Q')then failwith(Printf.sprintf"static mkdir diagnostic sharing mismatch old=%b/%c source=%b/%c"(fst old)(snd old)(fst fresh)(snd fresh));
+ Printf.printf"mutation static mkdir diagnostic: repeated identity and unsafe mutation preserved\n%!"
