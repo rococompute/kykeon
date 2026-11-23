@@ -1,0 +1,139 @@
+(** Find actions, exec collection/batching and completion policy. Native storage,
+    formatting and I/O remain explicit primitives; control and mutation order
+    are expressed as requests, with distinct bind and map boundaries. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition word := PrimInt63.int.
+Record initial_configuration := Initial_configuration {
+ initial_maxdepth : option word; initial_mindepth : word; initial_depth_first : bool;
+ initial_regex_bre : bool; initial_has_action : bool; initial_status : word; initial_buffer_size : nat
+}.
+Definition initial := Initial_configuration None 0%uint63 false true false 0%uint63 1024.
+Inductive operation H := Print (suffix : string) | Printf (format : string) | Noop (value : bool)
+ | Ls | Delete | Prune | Quit | Batch (name : string) (handle : H) | Direct (name : string) (command : list string).
+Arguments Print {H} _. Arguments Printf {H} _. Arguments Noop {H} _.
+Arguments Ls {H}. Arguments Delete {H}. Arguments Prune {H}. Arguments Quit {H}.
+Arguments Batch {H} _ _. Arguments Direct {H} _ _.
+Inductive compile_work H := Compile (token : string) | Compile_done (op : operation H)
+ | Compile_argument (name : string) (printf : bool)
+ | Collect (name : string) (acc : list string)
+ | Collected (name : string) (acc : list string) (value : option string)
+ | Exec_ready (name : string) (command : list string) (plus : bool)
+ | Depth_delete.
+Arguments Compile {H} _. Arguments Compile_done {H} _. Arguments Compile_argument {H} _ _.
+Arguments Collect {H} _ _. Arguments Collected {H} _ _ _. Arguments Exec_ready {H} _ _ _. Arguments Depth_delete {H}.
+Inductive compile_action H := C_more (next : compile_work H) | C_done (op : operation H) | C_error (message : string)
+ | C_set_action (next : compile_work H) | C_set_depth (next : compile_work H)
+ | C_argument (name : string) (next : string -> compile_work H)
+ | C_next (next : option string -> compile_work H)
+ | C_add_batch (base : list string) (next : H -> compile_work H).
+Arguments C_more {H} _. Arguments C_done {H} _. Arguments C_error {H} _.
+Arguments C_set_action {H} _. Arguments C_set_depth {H} _. Arguments C_argument {H} _ _.
+Arguments C_next {H} _. Arguments C_add_batch {H} _ _.
+Definition argument_error name := "missing argument to `" ++ name ++ "'".
+Definition invalid_expression := "invalid expression".
+Definition required_argument name (value : option string) := match value with Some text => inl text | None => inr (argument_error name) end.
+Definition primary_token (value : option string) := match value with Some text => inl text | None => inr invalid_expression end.
+Definition directory_exec name := String.eqb name "-execdir" || String.eqb name "-okdir".
+Definition compile_step {H} (current : compile_work H) : compile_action H := match current with
+ | Compile token => match token with
+   | "-print" => C_set_action (Compile_done (Print (bytes [10])))
+   | "-print0" => C_set_action (Compile_done (Print (bytes [0])))
+   | "-printf" => C_set_action (Compile_argument token true)
+   | "-fprint" | "-fprint0" | "-fls" => C_set_action (Compile_argument token false)
+   | "-ls" => C_set_action (Compile_done Ls)
+   | "-delete" => C_set_action Depth_delete
+   | "-prune" => C_done Prune | "-quit" => C_done Quit
+   | "-exec" | "-execdir" | "-ok" | "-okdir" => C_set_action (Collect token [])
+   | _ => C_error (if Nat.ltb 1 (String.length token) && match String.get 0 token with Some c => byte_is 45 c | None => false end
+     then "unknown predicate `" ++ token ++ "'" else "paths must precede expression: `" ++ token ++ "'") end
+ | Compile_done op => C_done op
+ | Compile_argument name printf => C_argument name (fun text => Compile_done (if printf then Printf text else Noop true))
+ | Depth_delete => C_set_depth (Compile_done Delete)
+ | Collect name acc => C_next (fun value => Collected name acc value)
+ | Collected name acc value => match value with None => C_error (argument_error name)
+   | Some ";" => C_more (Exec_ready name (reverse acc) false)
+   | Some "+" => match acc with "{}"::_ => C_more (Exec_ready name (reverse acc) true) | _ => C_more (Collect name ("+"::acc)) end
+   | Some value => C_more (Collect name (value::acc)) end
+ | Exec_ready name command plus => match command with [] => C_error (argument_error name) | _ =>
+   if String.eqb name "-ok" || String.eqb name "-okdir" then C_done (Noop false)
+   else if plus then C_add_batch (filter (fun text => negb (String.eqb text "{}")) command) (fun handle => Compile_done (Batch name handle))
+   else C_done (Direct name command) end end.
+Record execution_intrinsics E N H := {
+ native_display : E -> string;
+ native_basename : string -> string; native_dirname : string -> string;
+ checked_replace : string -> string -> string -> string;
+ checked_printf : E -> string -> string;
+ checked_link_permissions : E -> string; checked_ls_time : E -> string;
+ native_link_target : E -> option string;
+ native_size : E -> word; native_links : E -> word; native_ino : E -> word;
+ native_render_ls : word -> word -> string -> word -> word -> string -> string -> string -> string;
+ native_parent : string -> option (N * string);
+ native_link_directory : E -> bool;
+ native_link_directory_size : E -> word;
+ native_batch_values : H -> list string
+}.
+Arguments native_display {E N H} _ _. Arguments native_basename {E N H} _ _. Arguments native_dirname {E N H} _ _.
+Arguments checked_replace {E N H} _ _ _ _. Arguments checked_printf {E N H} _ _ _.
+Arguments checked_link_permissions {E N H} _ _. Arguments checked_ls_time {E N H} _ _.
+Arguments native_link_target {E N H} _ _. Arguments native_size {E N H} _ _. Arguments native_links {E N H} _ _.
+Arguments native_ino {E N H} _ _. Arguments native_render_ls {E N H} _ _ _ _ _ _ _ _ _.
+Arguments native_parent {E N H} _ _. Arguments native_link_directory {E N H} _ _.
+Arguments native_link_directory_size {E N H} _ _. Arguments native_batch_values {E N H} _ _.
+Definition target {E N H} (native : execution_intrinsics E N H) name entry :=
+ if directory_exec name then "./" ++ native_basename native (native_display native entry) else native_display native entry.
+Definition ls_text {E N H} (native : execution_intrinsics E N H) entry :=
+ let suffix := match native_link_target native entry with Some text => " -> " ++ text | None => "" end in
+ let display := native_display native entry in
+ let time := checked_ls_time native entry in
+ let size := native_size native entry in
+ let links := native_links native entry in
+ let permissions := checked_link_permissions native entry in
+ let units := PrimInt63.divs (PrimInt63.add (native_size native entry) 1023%uint63) 1024%uint63 in
+ let ino := native_ino native entry in native_render_ls native ino units permissions links size time display suffix.
+Inductive execution_work (E N H : Type) := Evaluate (op : operation H) (entry : E)
+ | Prepare_direct (name : string) (command : list string) (entry : E)
+ | Report_nonempty (path : string).
+Arguments Evaluate {E N H} _ _. Arguments Prepare_direct {E N H} _ _ _. Arguments Report_nonempty {E N H} _.
+Inductive execution_action E N H := E_return (value : bool) | E_append (text : string)
+ | E_prune (entry : E) | E_quit | E_set_failed (next : execution_work E N H)
+ | E_report_false (message : string) | E_remove (parent : N) (name : string)
+ | E_set_batch (handle : H) (values : list string)
+ | E_flush (next : execution_work E N H) | E_run (argv : list string).
+Arguments E_return {E N H} _. Arguments E_append {E N H} _. Arguments E_prune {E N H} _. Arguments E_quit {E N H}.
+Arguments E_set_failed {E N H} _. Arguments E_report_false {E N H} _. Arguments E_remove {E N H} _ _.
+Arguments E_set_batch {E N H} _ _. Arguments E_flush {E N H} _. Arguments E_run {E N H} _.
+Definition execution_step {E N H} (native : execution_intrinsics E N H) (current : execution_work E N H) : execution_action E N H := match current with
+ | Evaluate op entry => match op with
+   | Print suffix => E_append (native_display native entry ++ suffix)
+   | Printf format => E_append (checked_printf native entry format)
+   | Noop value => E_return value | Ls => E_append (ls_text native entry)
+   | Prune => E_prune entry | Quit => E_quit
+   | Delete => let path := native_display native entry in match native_parent native path with
+     | None => E_return false | Some (parent,name) =>
+       if native_link_directory native entry then
+         if PrimInt63.ltsb 0%uint63 (native_link_directory_size native entry) then E_set_failed (Report_nonempty path)
+         else if String.eqb path "." then E_return true else E_remove parent name
+       else if String.eqb path "." then E_return true else E_remove parent name end
+   | Batch name handle => let values := native_batch_values native handle in
+     let path := target native name entry in E_set_batch handle (path::values)
+   | Direct name command => E_flush (Prepare_direct name command entry) end
+ | Prepare_direct name command entry =>
+   let path := target native name entry in
+   let argv := map_tail (checked_replace native "{}" path) command in
+   let argv := if directory_exec name then List.app ["sh";"-c";"cd ""$1"" && shift && exec ""$@""";"sh";native_dirname native (native_display native entry)] argv else argv in E_run argv
+ | Report_nonempty path => E_report_false ("find: cannot delete '" ++ path ++ "': Directory not empty
+") end.
+Definition command_ok status := PrimInt63.eqb status 0%uint63.
+Definition flush_text text := if String.eqb text "" then None else Some text.
+Inductive status_effect := Keep_status | Fail_status.
+Definition batch_result status := if PrimInt63.eqb status 0%uint63 then Keep_status else Fail_status.
+Inductive batch_action := Batch_skip | Batch_run (argv : list string).
+Definition batch_step {E N H} (native : execution_intrinsics E N H) base handle :=
+ match native_batch_values native handle with [] => Batch_skip
+ | _ => Batch_run (List.app base (reverse (native_batch_values native handle))) end.
+Definition finish_order {H} (batches : list (list string * H)) := reverse batches.
+Definition main := (initial,@compile_step,required_argument,primary_token,@execution_step,command_ok,flush_text,batch_result,@batch_step,@finish_order).

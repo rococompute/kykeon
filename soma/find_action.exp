@@ -1,0 +1,29 @@
+Theorem prune_does_not_set_action : forall H, @compile_step H (Compile "-prune") = C_done Prune.
+Proof. reflexivity. Qed.
+Theorem quit_does_not_set_action : forall H, @compile_step H (Compile "-quit") = C_done Quit.
+Proof. reflexivity. Qed.
+Theorem printf_sets_action_before_argument : forall H, @compile_step H (Compile "-printf") = C_set_action (Compile_argument "-printf" true).
+Proof. reflexivity. Qed.
+Theorem delete_sets_depth_after_action : forall H, @compile_step H Depth_delete = C_set_depth (Compile_done Delete).
+Proof. reflexivity. Qed.
+Theorem missing_exec_argument_has_original_error : forall H name acc,
+ @compile_step H (Collected name acc None) = C_error (argument_error name).
+Proof. reflexivity. Qed.
+Theorem empty_exec_command_rejected : forall H name plus,
+ @compile_step H (Exec_ready name [] plus) = C_error (argument_error name).
+Proof. reflexivity. Qed.
+Theorem noop_has_no_effect : forall E N H (native : execution_intrinsics E N H) entry value,
+ execution_step native (Evaluate (Noop value) entry) = E_return value.
+Proof. reflexivity. Qed.
+Theorem exec_flushes_before_substitution : forall E N H (native : execution_intrinsics E N H) entry name command,
+ execution_step native (Evaluate (Direct name command) entry) = E_flush (Prepare_direct name command entry).
+Proof. reflexivity. Qed.
+Theorem missing_delete_parent_is_false : forall E N H (native : execution_intrinsics E N H) entry,
+ native_parent native (native_display native entry) = None -> execution_step native (Evaluate Delete entry) = E_return false.
+Proof. intros E N H native entry H0. unfold execution_step. now rewrite H0. Qed.
+Theorem empty_flush_has_no_output : flush_text "" = None.
+Proof. reflexivity. Qed.
+Theorem failed_batch_marks_status : batch_result 1%uint63 = Fail_status.
+Proof. reflexivity. Qed.
+Theorem successful_batch_keeps_status : batch_result 0%uint63 = Keep_status.
+Proof. reflexivity. Qed.
