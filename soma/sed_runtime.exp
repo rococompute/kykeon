@@ -77,7 +77,7 @@ Theorem writes_iteration_has_apply : forall file text rest,
     @Command_bind R I U C L B T (@Command_apply R I U C L B T body) continue.
 Proof. intros. eexists. eexists. reflexivity. Qed.
 Theorem backup_without_star_appends : forall file suffix (next : string -> @command_action R I U C L B T),
-  contains (ascii_of_nat 42) suffix = false -> backup_path file suffix next = next (file ++ suffix).
+  contains backup_star suffix = false -> backup_path file suffix next = next (file ++ suffix).
 Proof. intros file suffix next H. unfold backup_path. rewrite H. reflexivity. Qed.
 Theorem backup_cursor_progress : forall suffix basename position start fragments c
   (next : string -> @command_action R I U C L B T),
@@ -87,6 +87,12 @@ Theorem backup_cursor_progress : forall suffix basename position start fragments
     @Command_again R I U C L B T (@Work_backup R I U C L B T suffix basename (S position) next_start next_fragments next).
 Proof.
   intros suffix basename position start fragments c next H.
-  cbn [command_step]. rewrite H. destruct (byte_is 42 c); eexists; eexists; reflexivity.
+  cbn [command_step]. rewrite H. destruct (Ascii.eqb c backup_star); eexists; eexists; reflexivity.
 Qed.
 End CommandEffects.
+Theorem backup_star_comparison_matches_numeric : forall c,
+  Ascii.eqb c backup_star = byte_is 42 c.
+Proof.
+  intros [b0 b1 b2 b3 b4 b5 b6 b7].
+  destruct b0,b1,b2,b3,b4,b5,b6,b7; reflexivity.
+Qed.

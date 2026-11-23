@@ -38,7 +38,7 @@ let callback_case script fault =
   let a = observe (fun () -> old_result (O.execute_with ~regex_matches:orx ~substitute:os old ~quiet:false ~sep:'\n' ~read_file:ord ~filename:"x" oi)) in
   let b = observe (fun () -> new_result (N.execute_with ~regex_matches:nrx ~substitute:ns fresh ~quiet:false ~sep:'\n' ~read_file:nrd ~filename:"x" ni)) in
   check ("callbacks " ^ script) (a,!ot,old_state old,Array.to_list oi.lines) (b,!nt,new_state fresh,Array.to_list ni.lines)
-let () =
+let run_runtime () =
   let commands = ["";"p";"n;p";"N;P;D";"N;D";"h;H;g;G;x;p";"z;=";"l;F";"q 7";"Q 9";
     "a appended";"i inserted";"c changed";"r file\nr missing\nw result";"w /dev/stdout";
     "s/a/A/gp";"s/(a*)/\\u\\1&/g";"s/a/A/;t yes;d;:yes;p";"b done;d;:done;p";
@@ -84,4 +84,6 @@ let () =
   check "large writes tail" ("file49999","a\n") (List.hd (List.rev r.writes));
   Printf.printf "sed runtime: %d state/trace/result/fault comparisons passed\n" !count
 
-let () = Sed_runtime_command_checks.run ()
+let () = match Array.to_list Sys.argv with
+  | [_;"--suffix-benchmark";kind;size] -> Sed_runtime_command_checks.benchmark_backup kind (int_of_string size)
+  | _ -> run_runtime (); Sed_runtime_command_checks.run ()

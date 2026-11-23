@@ -88,7 +88,38 @@ let joined_alias_regressions () =
     Bytes.fill raw_bytes 0 (Bytes.length raw_bytes) 'x';
     if old<>fresh then failwith "joined input copied accumulator alias"
   ) ['\n';'\000']) ["";"a";"b\n"]) ["";"prior";"prior\n"]
+let source_backup suffix =
+  let rec drive = function
+    | R.Command_again work -> drive (R.command_step work)
+    | R.Command_return (R.Command_text text) -> text
+    | _ -> assert false in
+  drive (R.Command_again (R.Work_backup (suffix,"file",0,0,[],fun text -> R.Command_return (R.Command_text text))))
+let native_backup suffix = String.concat "file" (String.split_on_char '*' suffix)
+let measure_backup operation suffix =
+  Gc.full_major ();
+  let before=Gc.allocated_bytes () and started=Sys.time () in
+  let result=operation suffix in
+  result,Gc.allocated_bytes () -. before,Sys.time () -. started
+let backup_allocation_guard () =
+  (* A leading star forces Work_backup to scan the long ordinary suffix.
+     The former byte_is/nat_of_ascii path allocated >600 bytes per input
+     byte in native code. This bound permits the explicit action cells but
+     rejects that numeric-conversion regression. *)
+  let size=1048576 in let suffix="*" ^ String.make size 'x' in
+  let expected=native_backup suffix in
+  let result,allocated,_=measure_backup source_backup suffix in
+  incr checked;
+  if result<>expected then failwith "backup suffix allocation fixture result";
+  if allocated > float_of_int (128 * size) then
+    failwith (Printf.sprintf "backup suffix allocated %.0f bytes for %d bytes" allocated size)
+let benchmark_backup kind size =
+  let operation=match kind with "native" -> native_backup | "source" -> source_backup | _ -> invalid_arg "suffix benchmark kind" in
+  let suffix="*" ^ String.make size 'x' in
+  let result,allocated,elapsed=measure_backup operation suffix in
+  if String.length result<>size+4 then failwith "suffix benchmark output length";
+  Printf.printf "sed suffix %s: input=%d output=%d allocated=%.0f seconds=%.4f\n%!" kind size (String.length result) allocated elapsed
 let run () =
+  backup_allocation_guard ();
   joined_alias_regressions ();
   let scenarios =
    [[];["--bad"];["--help"];["--version"];["--version";"--bad"];

@@ -431,6 +431,8 @@ Fixpoint contains_at c text position remaining := match remaining with
 | O => false | S remaining => match String.get position text with
     | Some found => if Ascii.eqb c found then true else contains_at c text (S position) remaining | None => false end end.
 Definition contains c text := contains_at c text 0 (String.length text).
+Definition backup_star := ascii_of_nat 42.
+Definition backup_slash := ascii_of_nat 47.
 Inductive path_result := Path_ok (text : string) | Path_error (message : string).
 Inductive script_result := Scripts_ok (scripts : list string) | Scripts_error (message : string).
 Inductive option_result := Options_ok (opts : options) (operands : list string) | Options_error (message : string).
@@ -501,10 +503,10 @@ Definition core_execution env filename text : core :=
 Definition finish_separate env := Command_map (Command_again (Work_separate env (command_files env)))
   (fun _ => read_status env (fun status => Runtime_done (Command_status status))).
 Definition backup_path file suffix (next : string -> command_action) :=
-  if contains (ascii_of_nat 42) suffix then
+  if contains backup_star suffix then
     Command_sync (Runtime_basename file (fun basename => Runtime_done (Command_text basename))) (fun value => match value with
     | Command_text basename => Command_again (Work_backup suffix basename 0 0 [] (fun backup =>
-        if contains (ascii_of_nat 47) suffix then next backup else
+        if contains backup_slash suffix then next backup else
         Command_sync (Runtime_dirname file (fun directory => Runtime_concat_path directory backup
           (fun path => Runtime_done (Command_text path)))) (fun value => match value with Command_text path => next path | _ => Command_return Command_unit end)))
     | _ => Command_return Command_unit end)
@@ -612,7 +614,7 @@ Definition command_step (work : command_work) : command_action := match work wit
       | Command_joined state => Command_again (Work_joined env rest state) | _ => Command_return Command_unit end) end
 | Work_backup suffix basename position start fragments next => match String.get position suffix with
   | None => next (String.concat "" (reverse (String.substring start (position - start) suffix :: fragments)))
-  | Some c => if byte_is 42 c then Command_again (Work_backup suffix basename (S position) (S position)
+  | Some c => if Ascii.eqb c backup_star then Command_again (Work_backup suffix basename (S position) (S position)
       (basename :: String.substring start (position - start) suffix :: fragments) next)
     else Command_again (Work_backup suffix basename (S position) start fragments next) end end.
 Definition begin_command args := Command_getopt args (fun result => match result with
