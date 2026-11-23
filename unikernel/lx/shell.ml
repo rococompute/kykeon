@@ -489,29 +489,15 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           | l -> (match List.fold_left (fun _ a -> arith_io io a) 0 l with v -> Lwt.return (if v <> 0 then 0 else 1) | exception Arith_error m -> fail ("sh: let: " ^ m ^ "\n")))
       | Command.Builtin_trap -> io.state <- State.trap io.state args; Lwt.return 0
       | Command.Builtin_compgen ->
-          (* the completion lists scripts read: Claude Code's snapshot runs
-             compgen -e to save the exported variables *)
-          let rec go acc prefix = function
-            | ("-e" | "-v") :: r -> go (`Vars :: acc) prefix r
-            | "-A" :: ("variable" | "export") :: r -> go (`Vars :: acc) prefix r
-            | "-A" :: "function" :: r -> go (`Funcs :: acc) prefix r
-            | "-A" :: ("builtin" | "command") :: r | ("-b" | "-c") :: r -> go (`Cmds :: acc) prefix r
-            | "-k" :: r | "-A" :: "keyword" :: r -> go (`Keywords :: acc) prefix r
-            | "-A" :: _ :: r -> go acc prefix r
-            | "--" :: w :: _ -> (acc, w)
-            | a :: r when a <> "" && a.[0] = '-' -> go acc prefix r
-            | w :: _ -> (acc, w)
-            | [] -> (acc, prefix)
-          in
-          let kinds, prefix = go [] "" args in
-          let names = function
-            | `Vars -> List.map fst io.state.State.state_env
-            | `Funcs -> List.map fst io.state.State.state_funcs
-            | `Cmds -> shell_builtins @ builtins @ List.map fst io.state.State.state_funcs
-            | `Keywords -> [ "if"; "then"; "else"; "elif"; "fi"; "case"; "esac"; "for"; "select"; "while"; "until"; "do"; "done"; "in"; "function"; "time"; "{"; "}"; "!"; "[["; "]]" ]
-          in
-          let all = List.sort_uniq compare (List.filter (starts_with prefix) (List.concat_map names kinds)) in
-          if all = [] then Lwt.return 1 else out.o (unlines all) >|= fun () -> 0
+          (* Completion lists, including compgen -e for exported variables. *)
+          Shell_compgen_adapter.run {
+            dash=(fun arg -> arg <> "" && arg.[0] = '-');
+            environment=(fun () -> List.map fst io.state.State.state_env);
+            functions=(fun () -> List.map fst io.state.State.state_funcs);
+            shell=shell_builtins;builtins;
+            append=List.append;concat_map=List.concat_map;filter=List.filter;starts_with;
+            sort=List.sort_uniq compare;render=unlines;write=out.o;
+          } args
       | Command.Builtin_shopt ->
           (* shell state this interpreter does not keep *)
           Lwt.return 0

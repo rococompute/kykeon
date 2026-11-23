@@ -1,0 +1,38 @@
+(** compgen option grammar and live completion-category composition.
+    Native list/text primitives preserve standard-library order and resources. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive category:=Variables|Functions|Commands|Keywords.
+Definition keyword_names:=["if";"then";"else";"elif";"fi";"case";"esac";"for";"select";"while";"until";"do";"done";"in";"function";"time";"{";"}";"!";"[[";"]]"] .
+Fixpoint parse(dash:string->bool)(acc:list category)(prefix:string)(args:list string):list category*string:=
+ match args with []=>(acc,prefix)|arg::rest=>
+ if String.eqb arg "-e" || String.eqb arg "-v" then parse dash(Variables::acc)prefix rest else
+ if String.eqb arg "-b" || String.eqb arg "-c" then parse dash(Commands::acc)prefix rest else
+ if String.eqb arg "-k" then parse dash(Keywords::acc)prefix rest else
+ if String.eqb arg "-A" then match rest with []=>if dash arg then parse dash acc prefix rest else(acc,arg)|name::tail=>
+ if String.eqb name "variable" || String.eqb name "export" then parse dash(Variables::acc)prefix tail else
+ if String.eqb name "function" then parse dash(Functions::acc)prefix tail else
+ if String.eqb name "builtin" || String.eqb name "command" then parse dash(Commands::acc)prefix tail else
+ if String.eqb name "keyword" then parse dash(Keywords::acc)prefix tail else parse dash acc prefix tail end else
+ if String.eqb arg "--" then match rest with []=>if dash arg then parse dash acc prefix rest else(acc,arg)|word::_=>(acc,word)end else
+ if dash arg then parse dash acc prefix rest else(acc,arg)end.
+Inductive names_action:=Names_done(value:list string)
+|Environment(next:list string->names_action)|Functions_now(next:list string->names_action)
+|Append(left right:list string)(next:list string->names_action).
+Inductive action:=Done(value:PrimInt63.int)
+|Collect(kinds:list category)(next:list string->action)
+|Filter(prefix:string)(names:list string)(next:list string->action)
+|Sort(names:list string)(next:list string->action)
+|Render(names:list string)(next:string->action)
+|Write(text:string).
+Definition names(shell builtins:list string)kind:names_action:=match kind with
+|Variables=>Environment Names_done|Functions=>Functions_now Names_done
+|Commands=>Functions_now(fun functions=>Append builtins functions(fun after=>Append shell after Names_done))
+|Keywords=>Names_done keyword_names end.
+Definition after_sort all:action:=match all with []=>Done 1%uint63|_::_=>Render all Write end.
+Definition selected kinds prefix:action:=Collect kinds(fun all=>Filter prefix all(fun kept=>Sort kept after_sort)).
+Definition start dash args:=let '(kinds,prefix):=parse dash [] "" args in selected kinds prefix.
+Definition output_status(_:unit):PrimInt63.int:=0%uint63.
+Definition main:=(parse,names,start,selected,after_sort,output_status).

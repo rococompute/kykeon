@@ -1,0 +1,28 @@
+Theorem empty_parse_preserves_accumulator:forall dash acc prefix,parse dash acc prefix []=(acc,prefix).
+Proof. reflexivity. Qed.
+Theorem flag_categories_are_prepended:forall dash acc prefix rest,
+ parse dash acc prefix("-e"::rest)=parse dash(Variables::acc)prefix rest.
+Proof. reflexivity. Qed.
+Theorem unknown_A_value_consumes_two:forall dash acc prefix rest,
+ parse dash acc prefix("-A"::"ignored"::rest)=parse dash acc prefix rest.
+Proof. reflexivity. Qed.
+Theorem delimiter_returns_next_operand_without_tail:forall dash acc prefix word rest,
+ parse dash acc prefix("--"::word::rest)=(acc,word).
+Proof. reflexivity. Qed.
+Theorem missing_A_leaves_accumulator:forall dash acc prefix,dash "-A"=true->parse dash acc prefix["-A"]=(acc,prefix).
+Proof. intros. cbn. now rewrite H. Qed.
+Theorem variable_names_read_live_environment:forall shell builtins,names shell builtins Variables=Environment Names_done.
+Proof. reflexivity. Qed.
+Theorem function_names_read_live_functions:forall shell builtins,names shell builtins Functions=Functions_now Names_done.
+Proof. reflexivity. Qed.
+Theorem commands_read_functions_before_appending:forall shell builtins,
+ names shell builtins Commands=Functions_now(fun functions=>Append builtins functions(fun after=>Append shell after Names_done)).
+Proof. reflexivity. Qed.
+Theorem empty_selection_returns_one_without_output:after_sort []=Done 1%uint63.
+Proof. reflexivity. Qed.
+Theorem nonempty_selection_renders_before_write:forall name rest,after_sort(name::rest)=Render(name::rest)Write.
+Proof. reflexivity. Qed.
+Theorem collection_precedes_filter_and_sort:forall kinds prefix,selected kinds prefix=Collect kinds(fun all=>Filter prefix all(fun kept=>Sort kept after_sort)).
+Proof. reflexivity. Qed.
+Theorem mapped_output_status_is_zero:output_status tt=0%uint63.
+Proof. reflexivity. Qed.
