@@ -138,7 +138,50 @@ let option_compare ?fault opts =
   if Search_options.choose_patterns list_files opts from_files operands<>expected then fail "pattern operands")
   [false;true])[[];["operand";"file"]])[[];["from file"]]
 
+(* Large kept match lists exercise the original full List.length call in
+   the count branch, rather than merely a long unmatched input string. *)
+let output_span_stress amount =
+ let group=Re.exec(Re.compile(Re.str "x"))"x"in
+ let groups=List.init amount(fun _->group)in
+ let run original mode limited =
+  let selected=ref false and current_selection=ref(fun()->false)and events=ref[]in
+  let note name text=events:=(name,text):: !events in
+  let ctx:Cmd.ctx={cwd="/";env=[];piped=false;
+   out=(fun text->note "out"(text^":"^string_of_bool(!current_selection()));match mode with
+    |1->raise(Failure "stress-output")|2->Lwt.fail(Failure "stress-output")
+    |3->let p,_=Lwt.task()in Lwt.on_cancel p(fun()->note "cancel"text);p|_->Lwt.return_unit);
+   err=(fun _->assert false);stdin=(fun()->assert false);run=(fun _ ~stdin:_ ~out:_->assert false)}in
+  let finish f get_selected =
+   let result=try let promise=f()in selected:=get_selected();
+    let phase=match Lwt.state promise with Lwt.Return _->"returned"|Lwt.Fail _->"rejected"|Lwt.Sleep->"pending"in
+    (if mode=3 then Lwt.cancel promise);
+    phase,(try Lwt_main.run promise;"ok"with e->Printexc.to_string e)
+   with e->selected:=get_selected();"thrown",Printexc.to_string e in
+   result,!selected,List.rev !events in
+  let max_count=if limited then Some 0 else None in
+  if original then begin
+   let opts=old_opts ((1 lsl 1)lor(1 lsl 3))0 0 max_count None in
+   let state:O.state={selected=false;printed_group=false;first_file=true;errors=false}in
+   current_selection:=(fun()->state.selected);
+   let matcher:O.matcher={test=(fun _->note "select""x";true);groups=(fun _->note "groups""x";groups)}in
+   O.primitive_trace:=[];O.fault_after:=None;O.primitive_enabled:=(fun name->not(String.starts_with ~prefix:"offset:"name));
+   let result=finish(fun()->O.search_text ctx opts state matcher ~label:"fixture""x")(fun()->state.selected)in
+   O.primitive_enabled:=(fun _->true);result
+  end else begin
+   let opts=new_opts ((1 lsl 1)lor(1 lsl 3))0 0 max_count None in
+   let state:N.state={selected=false;printed_group=false;first_file=true;errors=false}in
+   current_selection:=(fun()->state.selected);
+   let matcher:N.matcher={test=(fun _->note "select""x";true);groups=(fun _->note "groups""x";groups)}in
+   finish(fun()->N.search_text ctx opts state matcher ~label:"fixture""x")(fun()->state.selected)
+  end in
+ List.iter(fun limited->for mode=0 to 3 do
+  let expected=run true mode limited and actual=run false mode limited in
+  incr checked;if expected<>actual then fail "large span count/state/output phase differs"
+ done)[false;true];
+ Printf.printf "PASS: %d retained match spans preserve full count, selection and output fault/cancellation phases.\n%!"amount
+let ()=if Array.length Sys.argv=3&&Sys.argv.(1)="--large-spans"then begin output_span_stress(int_of_string Sys.argv.(2));exit 0 end
 let () =
+ output_span_stress 200000;
  List.iter(fun text->let indices=[min_int;-2;-1;0;1;String.length text;String.length text+1;max_int] in
   List.iter(fun start->List.iter(fun ending->incr checked;
    if observe(fun()->O.word_ok text(start,ending))<>observe(fun()->N.word_ok text(start,ending)) then fail "word-boundary native fault")indices)indices)

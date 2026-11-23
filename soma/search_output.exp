@@ -48,3 +48,9 @@ Theorem unmatched_binary_has_no_message : forall position format quiet label,
 Proof. reflexivity. Qed.
 Theorem previous_selection_survives_binary : forall hit, binary_selection true hit = true.
 Proof. reflexivity. Qed.
+
+Lemma span_count_from_exact : forall A (items:list A) count,
+ span_count_from items count=List.length items+count.
+Proof. intros A items. induction items; intros; cbn [span_count_from List.length];[lia|rewrite IHitems;lia]. Qed.
+Theorem span_count_preserves_full_length : forall A (items:list A),span_count items=List.length items.
+Proof. intros. unfold span_count. rewrite span_count_from_exact. lia. Qed.

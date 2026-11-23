@@ -54,6 +54,9 @@ Inductive output_action :=
 | Text_write (text : string) | Text_flush
 | Text_before (index ending : PrimInt63.int) (any : bool) (continue : bool -> output_action).
 Definition selected {G} (native : output_intrinsics G) opts text := o_passthru opts || xorb (output_test native text) (o_invert opts).
+Fixpoint span_count_from {A} (items:list A) (count:nat):=match items with
+ |[]=>count|_::rest=>span_count_from rest(S count)end.
+Definition span_count {A} (items:list A):=span_count_from items 0.
 Definition limit opts := match o_max_count opts with Some count => count | None => maximum end.
 Definition prefix {G} (native : output_intrinsics G) opts label separator index column :=
   let col := match column with Some col => output_format native (add col one) ++ separator | None => "" end in
@@ -115,7 +118,7 @@ Definition output_step {G} (native : output_intrinsics G) opts label work := mat
   else Text_done
 | Count_work index count => if (output_line_count native <=? index) || le (limit opts) count then finish_count native opts label count
   else let count := if selected native opts (output_line native (output_word native index)) then add count
-      (if o_count_matches opts then wmax one (output_word native (List.length (output_spans native (output_line native (output_word native index))))) else one) else count in
+      (if o_count_matches opts then wmax one (output_word native (span_count (output_spans native (output_line native (output_word native index))))) else one) else count in
     Text_more (Count_work (S index) count)
 | Format_work state =>
   let position := format_index state in
@@ -153,4 +156,4 @@ Definition finish_binary (position : unit -> PrimInt63.int) (format : PrimInt63.
     Binary_stdout (label ++ ": binary file matches (found " ++ bytes [34;92;48;34] ++ " byte around offset " ++ number ++ ")" ++ bytes [10])
     else Binary_stderr ("grep: " ++ label ++ ": binary file matches" ++ bytes [10])
   else Binary_silent.
-Definition main := (@output_step,@before_step,output_start,select_binary_plan,binary_selection,finish_binary).
+Definition main := (@output_step,@before_step,output_start,select_binary_plan,binary_selection,finish_binary,@span_count).
