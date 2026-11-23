@@ -862,25 +862,28 @@ let do_clone th flags newsp ptid tls ctid =
 
 (* ---------------- epoll / poll ---------------- *)
 
-let epoll_collect p h evaddr maxev =
-  let n = ref 0 in
-  Hashtbl.iter
-    (fun _ e ->
-      let now = ready_mask e.eobj e.ev in
-      let report = epi_events e in
-      (* falling bits re-arm the edge *)
-      e.last <- e.last land now;
-      if !n < maxev && report <> 0 then begin
-        let a = evaddr + (!n * 16) in
-        Guest.set_u32 a report;
-        Guest.set_u64 (a + 8) e.data;
-        incr n;
-        e.last <- e.last lor report;
-        e.lastgen <- gen_of e.eobj;
-        if e.ev land (1 lsl 30) <> 0 then e.ev <- 0 (* EPOLLONESHOT *)
-      end)
-    h;
-  !n
+module Events = Kernel_events
+module Events_runtime = Kernel_events_adapter
+let events_effects ?(arg=(fun _ -> assert false)) () = {
+  Events_runtime.arg;fd=(fun p number -> Option.map (fun f -> f.obj) (get_fd p number));
+  view=(fun object_ -> let kind=object_.k in match kind with Epoll table -> Events.Object_epoll table | Timer _ -> Events.Object_timer kind | _ -> Events.Object_other);
+  table=(fun capacity -> Hashtbl.create capacity);
+  resource=(function Events.Resource_event (count,semaphore,generation) -> Event {cnt=count;sema=semaphore;egen=generation}
+    | Events.Resource_timer (next,interval,ticks) -> Timer {next;interval;ticks} | Events.Resource_epoll table -> Epoll table);
+  make=(fun flags kind -> mkobj ~fl:flags kind);install=(fun p object_ cloexec -> install_fd ~cloexec p object_);
+  timespec=ts_ns;clock=mono_ns;zero=(fun address size -> Guest.memset address 0 size);notify;
+  timer_get=(fun kind field -> match kind with Timer timer -> (match field with Events.Timer_next -> timer.next | Events.Timer_interval -> timer.interval | Events.Timer_ticks -> timer.ticks) | _ -> assert false);
+  timer_set=(fun kind field value -> match kind with Timer timer -> (match field with Events.Timer_next -> timer.next <- value | Events.Timer_interval -> timer.interval <- value | Events.Timer_ticks -> timer.ticks <- value) | _ -> assert false);
+  member=Hashtbl.mem;find=Hashtbl.find_opt;remove=Hashtbl.remove;insert=Hashtbl.replace;
+  entry=(fun ev data eobj last lastgen -> {ev;data;eobj;last;lastgen});entry_object=(fun entry -> entry.eobj);
+  entry_get=(fun entry -> function Events.Entry_mask -> entry.ev | Events.Entry_data -> entry.data | Events.Entry_last -> entry.last | Events.Entry_generation -> entry.lastgen);
+  entry_set=(fun entry field value -> match field with Events.Entry_mask -> entry.ev <- value | Events.Entry_data -> entry.data <- value | Events.Entry_last -> entry.last <- value | Events.Entry_generation -> entry.lastgen <- value);
+  generation=gen_of;ready=ready_mask;report=epi_events;
+  read32=Guest.get_u32;read64=Guest.get_u64;write32=Guest.set_u32;write64=Guest.set_u64;
+  counter=ref;counter_get=(fun counter -> !counter);counter_set=(fun counter value -> counter:=value);
+  iter=(fun table body -> Hashtbl.iter (fun _ entry -> body entry) table)
+}
+let epoll_collect _p table address maximum = Events_runtime.perform (events_effects ()) (Events.collect table address maximum (fun count -> Events.Events_done count))
 
 (* ---------------- signals ----------------
 
@@ -987,6 +990,7 @@ let syscall th nr : int Lwt.t =
     filesystem_perform (Filesystem.expand_path filesystem_native p s (fun value -> Filesystem.Fs_done value))
   in
   let filesystem action = Filesystem_runtime.syscall {filesystem_effects with arg=a; path_arg} action in
+  let events action = Events_runtime.perform (events_effects ~arg:a ()) action in
   match Dispatch.classify Guest.high_base a nr with
   | Dispatch.Sys_return value -> ret value
   | Dispatch.Sys_openat -> filesystem (Filesystem.sys_openat filesystem_native p)
@@ -1071,37 +1075,13 @@ let syscall th nr : int Lwt.t =
       Guest.set_u32 (a 0 + 4) w;
       ret 0
   | Dispatch.Sys_ioctl -> ret (Descriptor_runtime.perform (fd_effects ~arg:a p) (Descriptor.ioctl ()))
-  | Dispatch.Sys_eventfd ->
-      let fl = a 1 in
-      ret (install_fd ~cloexec:(fl land o_cloexec <> 0) p (mkobj ~fl:(fl land o_nonblock) (Event { cnt = a 0; sema = fl land 1 <> 0; egen = 0 })))
-  | Dispatch.Sys_timer_create ->
-      ret (install_fd ~cloexec:(a 1 land o_cloexec <> 0) p (mkobj ~fl:(a 1 land o_nonblock) (Timer { next = 0; interval = 0; ticks = 0 })))
-  | Dispatch.Sys_timer_set -> (
-      match get_fd p (a 0) with
-      | Some { obj = { k = Timer t; _ }; _ } ->
-          let its = a 2 in
-          let interval = Option.value ~default:0 (ts_ns its) and value = Option.value ~default:0 (ts_ns (its + 16)) in
-          if a 3 <> 0 then Guest.memset (a 3) 0 32;
-          t.interval <- interval;
-          t.ticks <- 0;
-          t.next <- (if value = 0 then 0 else if a 1 land 1 <> 0 then value else mono_ns () + value);
-          notify ();
-          ret 0
-      | _ -> ret (-einval))
-  | Dispatch.Sys_timer_get -> Guest.memset (a 1) 0 32; ret 0
+  | Dispatch.Sys_eventfd -> ret (events (Events.sys_eventfd p))
+  | Dispatch.Sys_timer_create -> ret (events (Events.sys_timer_create p))
+  | Dispatch.Sys_timer_set -> ret (events (Events.sys_timer_set p))
+  | Dispatch.Sys_timer_get -> ret (events (Events.sys_timer_get ()))
   | Dispatch.Sys_memfd -> filesystem (Filesystem.sys_memfd p)
-  | Dispatch.Sys_epoll_create -> ret (install_fd ~cloexec:(a 0 land o_cloexec <> 0) p (mkobj (Epoll (Hashtbl.create 8))))
-  | Dispatch.Sys_epoll_ctl -> (
-      match (get_fd p (a 0), get_fd p (a 2)) with
-      | Some { obj = { k = Epoll h; _ }; _ }, Some target -> (
-          let fd = a 2 and ev = a 3 in
-          match a 1 with
-          | 1 -> if Hashtbl.mem h fd then ret (-eexist) else (Hashtbl.replace h fd { ev = u32 (Guest.get_u32 ev); data = Guest.get_u64 (ev + 8); eobj = target.obj; last = 0; lastgen = gen_of target.obj }; notify (); ret 0)
-          | 2 -> Hashtbl.remove h fd; ret 0
-          | 3 -> (match Hashtbl.find_opt h fd with Some e -> e.ev <- u32 (Guest.get_u32 ev); e.data <- Guest.get_u64 (ev + 8); e.last <- 0; e.lastgen <- gen_of e.eobj - 1; notify (); ret 0 | None -> ret (-enoent))
-          | _ -> ret (-einval))
-      | Some { obj = { k = Epoll h; _ }; _ }, None -> if a 1 = 2 then (Hashtbl.remove h (a 2); ret 0) else ret (-ebadf)
-      | _ -> ret (-ebadf))
+  | Dispatch.Sys_epoll_create -> ret (events (Events.sys_epoll_create p))
+  | Dispatch.Sys_epoll_ctl -> ret (events (Events.sys_epoll_ctl p))
   | Dispatch.Sys_epoll_wait legacy_wait -> (
       match get_fd p (a 0) with
       | Some { obj = { k = Epoll h; _ }; _ } -> (

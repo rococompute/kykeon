@@ -1,0 +1,131 @@
+(** Event/timer setup, epoll registration and packing. Readiness and clock/
+    guest operations are opaque primitives; all decisions and live re-reads
+    are explicit actions. Native table iteration preserves callback order. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import kernel_policy.
+Import ListNotations.
+Inductive entry_field:=Entry_mask|Entry_data|Entry_last|Entry_generation.
+Inductive timer_field:=Timer_next|Timer_interval|Timer_ticks.
+Inductive object_view(H M:Type):=Object_epoll(table:H)|Object_timer(timer:M)|Object_other.
+Arguments Object_epoll {H M} table. Arguments Object_timer {H M} timer. Arguments Object_other {H M}.
+Inductive resource_request(H:Type):=Resource_event(count:PrimInt63.int)(semaphore:bool)(generation:PrimInt63.int)
+ |Resource_timer(next interval ticks:PrimInt63.int)|Resource_epoll(table:H).
+Arguments Resource_event {H} count semaphore generation. Arguments Resource_timer {H} next interval ticks. Arguments Resource_epoll {H} table.
+Section Actions.
+Context {P O H E C M:Type}.
+Inductive event_action(A:Type):=
+| Events_done(value:A)
+| Events_arg(index:nat)(continue:PrimInt63.int->event_action A)
+| Events_fd(process:P)(number:PrimInt63.int)(continue:option O->event_action A)
+| Events_object(object:O)(continue:object_view H M->event_action A)
+| Events_table(capacity:PrimInt63.int)(continue:H->event_action A)
+| Events_resource(request:resource_request H)(continue:M->event_action A)
+| Events_make(flags:PrimInt63.int)(kind:M)(continue:O->event_action A)
+| Events_install(process:P)(object:O)(cloexec:bool)(continue:PrimInt63.int->event_action A)
+| Events_timespec(address:PrimInt63.int)(continue:option PrimInt63.int->event_action A)
+| Events_clock(continue:PrimInt63.int->event_action A)
+| Events_zero(address size:PrimInt63.int)(continue:event_action A)
+| Events_notify(continue:event_action A)
+| Events_timer_get(timer:M)(field:timer_field)(continue:PrimInt63.int->event_action A)
+| Events_timer_set(timer:M)(field:timer_field)(value:PrimInt63.int)(continue:event_action A)
+| Events_member(table:H)(number:PrimInt63.int)(continue:bool->event_action A)
+| Events_find(table:H)(number:PrimInt63.int)(continue:option E->event_action A)
+| Events_remove(table:H)(number:PrimInt63.int)(continue:event_action A)
+| Events_insert(table:H)(number:PrimInt63.int)(entry:E)(continue:event_action A)
+| Events_entry(mask data:PrimInt63.int)(object:O)(last generation:PrimInt63.int)(continue:E->event_action A)
+| Events_entry_object(entry:E)(continue:O->event_action A)
+| Events_entry_get(entry:E)(field:entry_field)(continue:PrimInt63.int->event_action A)
+| Events_entry_set(entry:E)(field:entry_field)(value:PrimInt63.int)(continue:event_action A)
+| Events_generation(object:O)(continue:PrimInt63.int->event_action A)
+| Events_ready(object:O)(mask:PrimInt63.int)(continue:PrimInt63.int->event_action A)
+| Events_report(entry:E)(continue:PrimInt63.int->event_action A)
+| Events_read32(address:PrimInt63.int)(continue:PrimInt63.int->event_action A)
+| Events_read64(address:PrimInt63.int)(continue:PrimInt63.int->event_action A)
+| Events_write32(address value:PrimInt63.int)(continue:event_action A)
+| Events_write64(address value:PrimInt63.int)(continue:event_action A)
+| Events_counter(value:PrimInt63.int)(continue:C->event_action A)
+| Events_counter_get(counter:C)(continue:PrimInt63.int->event_action A)
+| Events_counter_set(counter:C)(value:PrimInt63.int)(continue:event_action A)
+| Events_iter(table:H)(body:E->event_action unit)(continue:event_action A)
+| Events_timer_fold(objects:list O)(deadline:PrimInt63.int)(continue:PrimInt63.int->event_action A).
+Arguments Events_done {A} value. Arguments Events_arg {A} index continue. Arguments Events_fd {A} process number continue.
+Arguments Events_object {A} object continue. Arguments Events_table {A} capacity continue. Arguments Events_resource {A} request continue.
+Arguments Events_make {A} flags kind continue. Arguments Events_install {A} process object cloexec continue.
+Arguments Events_timespec {A} address continue. Arguments Events_clock {A} continue. Arguments Events_zero {A} address size continue.
+Arguments Events_notify {A} continue. Arguments Events_timer_get {A} timer field continue. Arguments Events_timer_set {A} timer field value continue.
+Arguments Events_member {A} table number continue. Arguments Events_find {A} table number continue. Arguments Events_remove {A} table number continue.
+Arguments Events_insert {A} table number entry continue. Arguments Events_entry {A} mask data object last generation continue.
+Arguments Events_entry_object {A} entry continue. Arguments Events_entry_get {A} entry field continue. Arguments Events_entry_set {A} entry field value continue.
+Arguments Events_generation {A} object continue. Arguments Events_ready {A} object mask continue. Arguments Events_report {A} entry continue.
+Arguments Events_read32 {A} address continue. Arguments Events_read64 {A} address continue. Arguments Events_write32 {A} address value continue.
+Arguments Events_write64 {A} address value continue. Arguments Events_counter {A} value continue. Arguments Events_counter_get {A} counter continue.
+Arguments Events_counter_set {A} counter value continue. Arguments Events_iter {A} table body continue. Arguments Events_timer_fold {A} objects deadline continue.
+Definition timer_fold_step {A}objects deadline(continue:PrimInt63.int->event_action A):=match objects with
+ |[]=>continue deadline|object::rest=>Events_object object(fun kind=>match kind with
+ |Object_timer timer=>Events_timer_get timer Timer_next(fun next=>Events_timer_fold rest(timer_deadline_step deadline next)continue)
+ |_=>Events_timer_fold rest deadline continue end)end.
+Definition timer_deadline {A}objects(continue:PrimInt63.int->event_action A):=Events_timer_fold objects signed_max continue.
+Definition rearm entry:=Events_entry_get entry Entry_mask(fun mask=>
+ if eq(PrimInt63.land mask 1073741824%uint63)zero then Events_done tt else Events_entry_set entry Entry_mask zero(Events_done tt)).
+Definition packed entry counter address report:=Events_write32 address report(Events_entry_get entry Entry_data(fun data=>Events_write64(add address 8%uint63)data
+ (Events_counter_get counter(fun count=>Events_counter_set counter(add count one)
+ (Events_entry_get entry Entry_last(fun last=>Events_entry_set entry Entry_last(PrimInt63.lor last report)
+ (Events_entry_object entry(fun object=>Events_generation object(fun generation=>Events_entry_set entry Entry_generation generation(rearm entry)))))))))).
+Definition collect_entry entry counter address maximum:=Events_entry_get entry Entry_mask(fun mask=>Events_entry_object entry(fun object=>Events_ready object mask(fun now=>
+ Events_report entry(fun report=>Events_entry_get entry Entry_last(fun last=>Events_entry_set entry Entry_last(PrimInt63.land last now)
+ (Events_counter_get counter(fun count=>if lt count maximum&&negb(eq report zero)then
+ Events_counter_get counter(fun count=>packed entry counter(add address(PrimInt63.mul count 16%uint63))report)else Events_done tt))))))).
+Definition collect {A}table address maximum(continue:PrimInt63.int->event_action A):=
+ Events_counter zero(fun counter=>Events_iter table(fun entry=>collect_entry entry counter address maximum)(Events_counter_get counter continue)).
+Definition sys_eventfd process:=Events_arg 1(fun flags=>Events_arg 0(fun count=>Events_resource(Resource_event count(negb(eq(PrimInt63.land flags one)zero))zero)(fun kind=>
+ Events_make(PrimInt63.land flags 2048%uint63)kind(fun object=>Events_install process object(negb(eq(PrimInt63.land flags 524288%uint63)zero))Events_done)))).
+Definition sys_timer_create process:=Events_resource(Resource_timer zero zero zero)(fun kind=>Events_arg 1(fun flags=>Events_make(PrimInt63.land flags 2048%uint63)kind(fun object=>
+ Events_arg 1(fun flags=>Events_install process object(negb(eq(PrimInt63.land flags 524288%uint63)zero))Events_done)))).
+Definition sys_timer_set process:=Events_arg 0(fun fd=>Events_fd process fd(fun found=>match found with
+ |None=>Events_done(sub zero 22%uint63)|Some object=>Events_object object(fun view=>match view with
+ |Object_timer timer=>Events_arg 2(fun pointer=>Events_timespec pointer(fun interval=>Events_timespec(add pointer 16%uint63)(fun value=>
+ let interval:=match interval with None=>zero|Some value=>value end in let value:=match value with None=>zero|Some value=>value end in
+ let set:=Events_timer_set timer Timer_interval interval(Events_timer_set timer Timer_ticks zero
+  (let finish next:=Events_timer_set timer Timer_next next(Events_notify(Events_done zero))in
+   if eq value zero then finish zero else Events_arg 1(fun flags=>if eq(PrimInt63.land flags one)zero then Events_clock(fun now=>finish(add now value))else finish value)))in
+ Events_arg 3(fun old=>if eq old zero then set else Events_arg 3(fun old=>Events_zero old 32%uint63 set)))))
+ |_=>Events_done(sub zero 22%uint63)end)end)).
+Definition sys_timer_get (_:unit):=Events_arg 1(fun out=>Events_zero out 32%uint63(Events_done zero)).
+Definition sys_epoll_create process:=Events_table 8%uint63(fun table=>Events_resource(Resource_epoll table)(fun kind=>Events_make 2%uint63 kind(fun object=>
+ Events_arg 0(fun flags=>Events_install process object(negb(eq(PrimInt63.land flags 524288%uint63)zero))Events_done)))).
+Definition add_entry table fd address target:=Events_member table fd(fun member=>if member then Events_done(sub zero 17%uint63)else
+ Events_generation target(fun generation=>Events_read64(add address 8%uint63)(fun data=>Events_read32 address(fun mask=>Events_entry(u32 mask)data target zero generation(fun entry=>
+ Events_insert table fd entry(Events_notify(Events_done zero))))))).
+Definition modify_entry table fd address:=Events_find table fd(fun found=>match found with
+ |None=>Events_done(sub zero 2%uint63)|Some entry=>Events_read32 address(fun mask=>Events_entry_set entry Entry_mask(u32 mask)
+ (Events_read64(add address 8%uint63)(fun data=>Events_entry_set entry Entry_data data(Events_entry_set entry Entry_last zero
+ (Events_entry_object entry(fun object=>Events_generation object(fun generation=>Events_entry_set entry Entry_generation(sub generation one)(Events_notify(Events_done zero)))))))))end).
+Definition control_existing table target:=Events_arg 2(fun fd=>Events_arg 3(fun address=>Events_arg 1(fun operation=>
+ if eq operation one then add_entry table fd address target else if eq operation 2%uint63 then Events_remove table fd(Events_done zero)
+ else if eq operation 3%uint63 then modify_entry table fd address else Events_done(sub zero 22%uint63)))).
+Definition control_missing table:=Events_arg 1(fun operation=>
+ if eq operation 2%uint63 then Events_arg 2(fun fd=>Events_remove table fd(Events_done zero))else Events_done(sub zero 9%uint63)).
+Definition sys_epoll_ctl process:=Events_arg 0(fun fd=>Events_fd process fd(fun epoll=>Events_arg 2(fun fd=>Events_fd process fd(fun target=>match epoll with
+ |None=>Events_done(sub zero 9%uint63)|Some object=>Events_object object(fun view=>match view with
+ |Object_epoll table=>match target with Some target=>control_existing table target|None=>control_missing table end
+ |_=>Events_done(sub zero 9%uint63)end)end)))).
+End Actions.
+Arguments Events_done {P O H E C M A} value. Arguments Events_arg {P O H E C M A} index continue.
+Arguments Events_fd {P O H E C M A} process number continue. Arguments Events_object {P O H E C M A} object continue.
+Arguments Events_table {P O H E C M A} capacity continue. Arguments Events_resource {P O H E C M A} request continue.
+Arguments Events_make {P O H E C M A} flags kind continue. Arguments Events_install {P O H E C M A} process object cloexec continue.
+Arguments Events_timespec {P O H E C M A} address continue. Arguments Events_clock {P O H E C M A} continue.
+Arguments Events_zero {P O H E C M A} address size continue. Arguments Events_notify {P O H E C M A} continue.
+Arguments Events_timer_get {P O H E C M A} timer field continue. Arguments Events_timer_set {P O H E C M A} timer field value continue.
+Arguments Events_member {P O H E C M A} table number continue. Arguments Events_find {P O H E C M A} table number continue.
+Arguments Events_remove {P O H E C M A} table number continue. Arguments Events_insert {P O H E C M A} table number entry continue.
+Arguments Events_entry {P O H E C M A} mask data object last generation continue. Arguments Events_entry_object {P O H E C M A} entry continue.
+Arguments Events_entry_get {P O H E C M A} entry field continue. Arguments Events_entry_set {P O H E C M A} entry field value continue.
+Arguments Events_generation {P O H E C M A} object continue. Arguments Events_ready {P O H E C M A} object mask continue.
+Arguments Events_report {P O H E C M A} entry continue. Arguments Events_read32 {P O H E C M A} address continue.
+Arguments Events_read64 {P O H E C M A} address continue. Arguments Events_write32 {P O H E C M A} address value continue.
+Arguments Events_write64 {P O H E C M A} address value continue. Arguments Events_counter {P O H E C M A} value continue.
+Arguments Events_counter_get {P O H E C M A} counter continue. Arguments Events_counter_set {P O H E C M A} counter value continue.
+Arguments Events_iter {P O H E C M A} table body continue. Arguments Events_timer_fold {P O H E C M A} objects deadline continue.
+Definition main:=(@collect,@collect_entry,@packed,@rearm,@timer_deadline,@timer_fold_step,@sys_eventfd,@sys_timer_create,@sys_timer_set,@sys_timer_get,@sys_epoll_create,@sys_epoll_ctl).

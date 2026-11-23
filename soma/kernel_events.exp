@@ -1,0 +1,58 @@
+Theorem empty_timer_fold_has_no_effect : forall P O H E C M A deadline(next:PrimInt63.int->@event_action P O H E C M A),timer_fold_step[]deadline next=next deadline.
+Proof. reflexivity. Qed.
+Theorem collection_allocates_fresh_zero_count : forall P O H E C M A table address maximum(next:PrimInt63.int->@event_action P O H E C M A),
+ exists continue,collect table address maximum next=Events_counter zero continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem packed_event_writes_mask_before_data : forall P O H E C M entry counter address report,
+ exists next,@packed P O H E C M entry counter address report=Events_write32 address report next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem collection_reads_current_mask_before_readiness : forall P O H E C M entry counter address maximum,
+ exists next,@collect_entry P O H E C M entry counter address maximum=Events_entry_get entry Entry_mask next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem eventfd_reads_flags_first : forall P O H E C M process,
+ exists next,@sys_eventfd P O H E C M process=Events_arg 1 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem timer_create_initializes_zero_state : forall P O H E C M process,
+ exists next,@sys_timer_create P O H E C M process=Events_resource(Resource_timer zero zero zero)next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem timer_set_reads_descriptor_first : forall P O H E C M process,
+ exists next,@sys_timer_set P O H E C M process=Events_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem timer_get_does_not_read_descriptor : forall P O H E C M,
+ @sys_timer_get P O H E C M tt=Events_arg 1(fun out=>Events_zero out 32%uint63(Events_done zero)).
+Proof. reflexivity. Qed.
+Theorem epoll_create_allocates_table_before_flags : forall P O H E C M process,
+ exists next,@sys_epoll_create P O H E C M process=Events_table 8%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem epoll_control_reads_first_descriptor_argument : forall P O H E C M process,
+ exists next,@sys_epoll_ctl P O H E C M process=Events_arg 0 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem adding_entry_checks_membership_first : forall P O H E C M table fd address target,
+ exists next,@add_entry P O H E C M table fd address target=Events_member table fd next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem modifying_entry_checks_existing_registration : forall P O H E C M table fd address,
+ exists next,@modify_entry P O H E C M table fd address=Events_find table fd next.
+Proof. intros. eexists. reflexivity. Qed.
+
+Theorem collection_iterator_is_not_bounded_by_output_capacity : forall P O H E C M A table address maximum(next:PrimInt63.int->@event_action P O H E C M A),
+ collect table address maximum next=Events_counter zero(fun counter=>Events_iter table(fun entry=>collect_entry entry counter address maximum)(Events_counter_get counter next)).
+Proof. reflexivity. Qed.
+Section Replies.
+Context {P O H E C M A:Type}.
+Definition reply_member(action:@event_action P O H E C M A)value:=match action with Events_member _ _ next=>next value|_=>action end.
+Definition reply_arg(action:@event_action P O H E C M A)value:=match action with Events_arg _ next=>next value|_=>action end.
+End Replies.
+Theorem addition_reads_generation_data_then_mask : forall P O H E C M table fd address target,
+ reply_member(@add_entry P O H E C M table fd address target)false=
+ Events_generation target(fun generation=>Events_read64(add address 8%uint63)(fun data=>Events_read32 address(fun mask=>
+ Events_entry(u32 mask)data target zero generation(fun entry=>Events_insert table fd entry(Events_notify(Events_done zero)))))).
+Proof. reflexivity. Qed.
+Theorem missing_target_delete_rereads_fd : forall P O H E C M table,
+ reply_arg(@control_missing P O H E C M table)2%uint63=Events_arg 2(fun fd=>Events_remove table fd(Events_done zero)).
+Proof. reflexivity. Qed.
+Theorem missing_target_add_does_not_read_event_pointer : forall P O H E C M table,
+ reply_arg(@control_missing P O H E C M table)one=Events_done(sub zero 9%uint63).
+Proof. reflexivity. Qed.
+Theorem missing_target_control_reads_operation_first : forall P O H E C M table,
+ exists next,@control_missing P O H E C M table=Events_arg 1 next.
+Proof. intros. eexists. reflexivity. Qed.
