@@ -1,0 +1,50 @@
+Theorem equal_comparison_is_word_equality : forall value count, cmp_ok Equal value count = eq value count.
+Proof. reflexivity. Qed.
+Theorem zero_permissions : permission_text 0%uint63 Ordinary = "----------".
+Proof. reflexivity. Qed.
+Theorem builtin_kind_is_file : kind_char Builtin = ascii_of_nat 102.
+Proof. reflexivity. Qed.
+Theorem empty_symbolic_permission_finishes : forall native text mode result who bits phase,
+ permission_step native (Permission_state text 0 0 result who bits phase mode) =
+ Permission_done mode (bor result (band bits (if eq who 0%uint63 then 511%uint63 else who))).
+Proof. reflexivity. Qed.
+Theorem finished_format_uses_buffer_contents : forall E B F (native : format_intrinsics E B F) entry text output,
+ format_step native entry (Format_state text 0 0 output None 0) = Format_done (format_contents native output).
+Proof. reflexivity. Qed.
+Theorem escaped_newline : escape_byte 110 = Some 10.
+Proof. reflexivity. Qed.
+Theorem unknown_escape_retained : escape_byte 113 = None.
+Proof. reflexivity. Qed.
+Theorem width_dot_is_retained : width_character 46 = true.
+Proof. reflexivity. Qed.
+Theorem decimal_size_prefix : forall native spec,
+ byte native 43 (argument_first native spec) = true -> prefix_comparison native spec = (Greater,argument_drop native 1 spec).
+Proof. intros native spec H. unfold prefix_comparison. now rewrite H. Qed.
+Theorem format_literal_advances : forall E B F (native : format_intrinsics E B F) entry text pos limit output c,
+ Nat.ltb pos limit = true -> format_get native text pos = c ->
+ Nat.eqb (format_code native c) 92 = false -> Nat.eqb (format_code native c) 37 = false ->
+ format_step native entry (Format_state text pos limit output None 0) =
+ Format_more (Format_state text (S pos) limit (format_add native output c) None 0).
+Proof. intros E B F native entry text pos limit output c H H0 H1 H2.
+ unfold format_step. cbn [format_source format_position format_limit format_output format_width_start].
+ now rewrite H,H0,H1,H2. Qed.
+Theorem permission_more_advances : forall native state next,
+ permission_step native state = Permission_more next ->
+ permission_position next = S (permission_position state).
+Proof.
+ intros native state next. unfold permission_step.
+ destruct (Nat.ltb (permission_position state) (permission_limit state)); [|discriminate].
+ destruct (Nat.eqb (argument_code native (argument_get native (permission_input state) (permission_position state))) 44).
+ - intro H. injection H as <-. reflexivity.
+ - destruct (permission_parsing state).
+   + destruct (who_bits (argument_code native (argument_get native (permission_input state) (permission_position state))));
+     intro H; injection H as <-; reflexivity.
+   + intro H. injection H as <-. reflexivity.
+Qed.
+Theorem width_scan_advances : forall E B F (native : format_intrinsics E B F) entry text pos limit output beginning origin c,
+ Nat.ltb pos limit = true -> format_get native text pos = c -> width_character (format_code native c) = true ->
+ format_step native entry (Format_state text pos limit output (Some beginning) origin) =
+ Format_more (Format_state text (S pos) limit output (Some beginning) origin).
+Proof. intros E B F native entry text pos limit output beginning origin c H H0 H1.
+ unfold format_step. cbn [format_source format_position format_limit format_output format_width_start format_origin].
+ now rewrite H,H0,H1. Qed.

@@ -1,0 +1,205 @@
+(** Find numeric/permission and -printf formatting policy. String/Buffer access,
+    numeric conversions/rendering, VFS observations and time conversion are
+    explicit primitives. Both scanners are unbounded native-cursor machines. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition word := PrimInt63.int.
+Definition add := PrimInt63.add. Definition sub := PrimInt63.sub.
+Definition band := PrimInt63.land. Definition bor := PrimInt63.lor.
+Definition eq := PrimInt63.eqb. Definition lt := PrimInt63.ltsb.
+Inductive comparison := Equal | Greater | Less.
+Inductive permission_mode := Exact | All | Any.
+Inductive node_kind := Directory | Link (target : string) | Character | Ordinary | Builtin.
+Definition kind_char kind := match kind with Directory => ascii_of_nat 100 | Link _ => ascii_of_nat 108
+ | Character => ascii_of_nat 99 | _ => ascii_of_nat 102 end.
+Definition permission_text mode kind :=
+ let bit mask c := if eq (band mode mask) 0%uint63 then ascii_of_nat 45 else ascii_of_nat c in
+ string_of_list_ascii [(match kind with Ordinary | Builtin => ascii_of_nat 45 | _ => kind_char kind end);
+ bit 256%uint63 114;bit 128%uint63 119;bit 64%uint63 120;bit 32%uint63 114;bit 16%uint63 119;
+ bit 8%uint63 120;bit 4%uint63 114;bit 2%uint63 119;bit 1%uint63 120].
+Record argument_intrinsics := {
+ argument_int : string -> option word;
+ argument_first : string -> ascii;
+ argument_last : string -> ascii;
+ argument_drop : nat -> string -> string;
+ argument_init : string -> string;
+ argument_length : string -> nat;
+ argument_get : string -> nat -> ascii;
+ argument_code : ascii -> nat
+}.
+Definition byte native code c := Nat.eqb (argument_code native c) code.
+Definition prefix_comparison native spec :=
+ let first := argument_first native spec in
+ if byte native 43 first then (Greater,argument_drop native 1 spec)
+ else if byte native 45 first then (Less,argument_drop native 1 spec) else (Equal,spec).
+Definition size_units native spec :=
+ let '(cmp,text) := prefix_comparison native spec in
+ let last := argument_last native text in
+ let '(unit,text) := if byte native 99 last then (1%uint63,argument_init native text)
+ else if byte native 119 last then (2%uint63,argument_init native text)
+ else if byte native 98 last then (512%uint63,argument_init native text)
+ else if byte native 107 last then (1024%uint63,argument_init native text)
+ else if byte native 77 last then (1048576%uint63,argument_init native text)
+ else if byte native 71 last then (1073741824%uint63,argument_init native text) else (512%uint63,text) in
+ match argument_int native text with Some n => inl (cmp,n,unit)
+ | None => inr ("invalid argument `" ++ spec ++ "' to `-size'") end.
+Definition num_cmp native spec := let '(cmp,text) := prefix_comparison native spec in
+ match argument_int native text with Some n => inl (cmp,n)
+ | None => inr ("invalid numeric argument `" ++ spec ++ "'") end.
+Definition cmp_ok cmp value count := match cmp with Greater => lt count value | Less => lt value count | Equal => eq value count end.
+Inductive permission_phase := Who | Bits.
+Record permission_state := Permission_state {
+ permission_input : string; permission_position : nat; permission_limit : nat;
+ permission_result : word; permission_who : word; permission_bits : word;
+ permission_parsing : permission_phase; permission_how : permission_mode
+}.
+Inductive permission_action := Permission_more (state : permission_state) | Permission_done (mode : permission_mode) (bits : word).
+Definition who_bits code := if Nat.eqb code 117 then Some 448%uint63 else if Nat.eqb code 103 then Some 56%uint63
+ else if Nat.eqb code 111 then Some 7%uint63 else if Nat.eqb code 97 then Some 511%uint63 else None.
+Definition rwx_bits code := if Nat.eqb code 114 then 292%uint63 else if Nat.eqb code 119 then 146%uint63
+ else if Nat.eqb code 120 then 73%uint63 else 0%uint63.
+Definition finish_clause state := bor (permission_result state)
+ (band (permission_bits state) (if eq (permission_who state) 0%uint63 then 511%uint63 else permission_who state)).
+Definition permission_start native spec :=
+ let first := argument_first native spec in
+ let '(mode,text) := if byte native 45 first then (All,argument_drop native 1 spec)
+  else if byte native 47 first || byte native 43 first then (Any,argument_drop native 1 spec) else (Exact,spec) in
+ match argument_int native ("0o" ++ text) with
+ | Some bits => Permission_done mode bits
+ | None => Permission_more (Permission_state text 0 (argument_length native text) 0%uint63 0%uint63 0%uint63 Who mode) end.
+Definition permission_step native state :=
+ if Nat.ltb (permission_position state) (permission_limit state) then
+ let c := argument_get native (permission_input state) (permission_position state) in
+ let code := argument_code native c in
+ let advance result who bits phase := Permission_more (Permission_state (permission_input state)
+  (S (permission_position state)) (permission_limit state) result who bits phase (permission_how state)) in
+ if Nat.eqb code 44 then advance (finish_clause state) 0%uint63 0%uint63 Who else
+ match permission_parsing state with
+ | Who => match who_bits code with
+   | Some bits => advance (permission_result state) (bor (permission_who state) bits) 0%uint63 Who
+   | None => advance (permission_result state) (permission_who state) 0%uint63 Bits end
+ | Bits => advance (permission_result state) (permission_who state) (bor (permission_bits state) (rwx_bits code)) Bits end
+ else Permission_done (permission_how state) (finish_clause state).
+Record calendar := Calendar { year : word; month : word; day : word; hour : word; minute : word; second : word }.
+Inductive integer_style := Decimal | Octal | Two_digits | Four_digits | Space_two.
+Inductive calendar_style := Date | Clock | Date_clock.
+Record format_intrinsics (E B F : Type) := {
+ format_int : string -> option word;
+ format_integer : integer_style -> word -> string;
+ format_raw_time : F -> string;
+ format_date : calendar_style -> calendar -> string;
+ format_ls : string -> calendar -> string; format_ctime : string -> calendar -> string;
+ format_calendar : F -> calendar;
+ format_month : word -> string;
+ format_display : E -> string; format_rel : E -> string; format_start_path : E -> string;
+ format_basename : string -> string; format_dirname : string -> string; format_contains : string -> ascii -> bool;
+ format_size : E -> word; format_depth : E -> word; format_mode : E -> word;
+ format_ino : E -> word; format_nlink : E -> word; format_mtime : E -> F;
+ format_kind : E -> bool -> node_kind;
+ format_length : string -> nat; format_get : string -> nat -> ascii; format_sub : string -> nat -> nat -> string;
+ format_code : ascii -> nat; format_make : word -> ascii -> string;
+ format_word : nat -> word;
+ format_buffer : nat -> B; format_add : B -> ascii -> B; format_append : B -> string -> B; format_contents : B -> string
+}.
+Arguments format_int {E B F} _ _. Arguments format_integer {E B F} _ _ _. Arguments format_raw_time {E B F} _ _.
+Arguments format_date {E B F} _ _ _. Arguments format_ls {E B F} _ _ _. Arguments format_ctime {E B F} _ _ _.
+Arguments format_calendar {E B F} _ _. Arguments format_month {E B F} _ _.
+Arguments format_display {E B F} _ _. Arguments format_rel {E B F} _ _. Arguments format_start_path {E B F} _ _.
+Arguments format_contains {E B F} _ _ _.
+Arguments format_basename {E B F} _ _. Arguments format_dirname {E B F} _ _.
+Arguments format_size {E B F} _ _. Arguments format_depth {E B F} _ _. Arguments format_mode {E B F} _ _.
+Arguments format_ino {E B F} _ _. Arguments format_nlink {E B F} _ _. Arguments format_mtime {E B F} _ _.
+Arguments format_kind {E B F} _ _ _. Arguments format_length {E B F} _ _. Arguments format_get {E B F} _ _ _.
+Arguments format_sub {E B F} _ _ _ _. Arguments format_code {E B F} _ _. Arguments format_make {E B F} _ _ _.
+Arguments format_word {E B F} _ _. Arguments format_buffer {E B F} _ _.
+Arguments format_add {E B F} _ _ _. Arguments format_append {E B F} _ _ _. Arguments format_contents {E B F} _ _.
+Definition ls_time {E B F} (native : format_intrinsics E B F) time :=
+ let cal := format_calendar native time in let name := format_month native (month cal) in format_ls native name cal.
+Definition ctime {E B F} (native : format_intrinsics E B F) time :=
+ let cal := format_calendar native time in let name := format_month native (month cal) in format_ctime native name cal.
+Definition time_piece {E B F} (native : format_intrinsics E B F) time c :=
+ let cal := format_calendar native time in let code := format_code native c in
+ if Nat.eqb code 64 then format_raw_time native time
+ else if Nat.eqb code 89 then format_integer native Decimal (year cal)
+ else if Nat.eqb code 109 then format_integer native Two_digits (month cal)
+ else if Nat.eqb code 100 then format_integer native Two_digits (day cal)
+ else if Nat.eqb code 72 then format_integer native Two_digits (hour cal)
+ else if Nat.eqb code 77 then format_integer native Two_digits (minute cal)
+ else if Nat.eqb code 83 then format_integer native Two_digits (second cal)
+ else if Nat.eqb code 70 then format_date native Date cal
+ else if Nat.eqb code 84 then format_date native Clock cal
+ else if Nat.eqb code 43 then format_date native Date_clock cal else singleton c.
+Definition format_permissions {E B F} (native : format_intrinsics E B F) entry :=
+ let mode := format_mode native entry in let kind := format_kind native entry false in permission_text mode kind.
+Definition directive {E B F} (native : format_intrinsics E B F) entry text limit pos c :=
+ let next := S pos in let code := format_code native c in
+ let ordinary value := (value,next) in
+ if Nat.eqb code 37 then ordinary "%"
+ else if Nat.eqb code 112 then ordinary (format_display native entry)
+ else if Nat.eqb code 102 then ordinary (format_basename native (format_display native entry))
+ else if Nat.eqb code 104 then
+   let display := format_display native entry in let dirname := format_dirname native display in
+   ordinary (if String.eqb display (format_start_path native entry) && negb (format_contains native display (ascii_of_nat 47)) then "." else dirname)
+ else if Nat.eqb code 80 then ordinary (format_rel native entry)
+ else if Nat.eqb code 72 then ordinary (format_start_path native entry)
+ else if Nat.eqb code 115 then ordinary (format_integer native Decimal (format_size native entry))
+ else if Nat.eqb code 107 then ordinary (format_integer native Decimal (PrimInt63.divs (add (format_size native entry) 1023%uint63) 1024%uint63))
+ else if Nat.eqb code 98 then ordinary (format_integer native Decimal (PrimInt63.divs (add (format_size native entry) 511%uint63) 512%uint63))
+ else if Nat.eqb code 100 then ordinary (format_integer native Decimal (format_depth native entry))
+ else if Nat.eqb code 121 then ordinary (singleton (kind_char (format_kind native entry true)))
+ else if Nat.eqb code 89 then ordinary (singleton (kind_char (format_kind native entry false)))
+ else if Nat.eqb code 109 then ordinary (format_integer native Octal (band (format_mode native entry) 4095%uint63))
+ else if Nat.eqb code 77 then ordinary (format_permissions native entry)
+ else if Nat.eqb code 117 || Nat.eqb code 103 then ordinary "agent"
+ else if Nat.eqb code 85 || Nat.eqb code 71 then ordinary "1000"
+ else if Nat.eqb code 105 then ordinary (format_integer native Decimal (format_ino native entry))
+ else if Nat.eqb code 110 then ordinary (format_integer native Decimal (format_nlink native entry))
+ else if Nat.eqb code 108 then ordinary (match format_kind native entry true with Link target => target | _ => "" end)
+ else if (Nat.eqb code 84 || Nat.eqb code 65 || Nat.eqb code 67) && Nat.ltb next limit then
+   let time := format_mtime native entry in (time_piece native time (format_get native text next),S next)
+ else if Nat.eqb code 116 || Nat.eqb code 97 || Nat.eqb code 99 then ordinary (ctime native (format_mtime native entry))
+ else ordinary ("%" ++ singleton c).
+Record format_state B := Format_state { format_source : string; format_position : nat; format_limit : nat;
+ format_output : B; format_width_start : option nat; format_origin : nat }.
+Arguments Format_state {B} _ _ _ _ _ _.
+Arguments format_source {B} _. Arguments format_position {B} _. Arguments format_limit {B} _.
+Arguments format_output {B} _. Arguments format_width_start {B} _. Arguments format_origin {B} _.
+Inductive format_action B := Format_more (state : format_state B) | Format_done (text : string).
+Arguments Format_more {B} _. Arguments Format_done {B} _.
+Definition format_start {E B F} (native : format_intrinsics E B F) text :=
+ Format_state text 0 (format_length native text) (format_buffer native 64) None 0.
+Definition escape_byte code := if Nat.eqb code 110 then Some 10 else if Nat.eqb code 116 then Some 9
+ else if Nat.eqb code 48 then Some 0 else if Nat.eqb code 92 then Some 92
+ else if Nat.eqb code 114 then Some 13 else if Nat.eqb code 97 then Some 7 else None.
+Definition width_character code := Nat.eqb code 45 || (Nat.leb 48 code && Nat.leb code 57) || Nat.eqb code 46.
+Definition format_step {E B F} (native : format_intrinsics E B F) entry state :=
+ let text := format_source state in let pos := format_position state in let limit := format_limit state in let output := format_output state in
+ let continue pos output width origin := Format_more (Format_state text pos limit output width origin) in
+ match format_width_start state with
+ | Some beginning => if Nat.ltb pos limit then
+   let c := format_get native text pos in let code := format_code native c in
+   if width_character code then continue (S pos) output (Some beginning) (format_origin state)
+   else let width := format_sub native text beginning (pos-beginning) in
+    let '(piece,next) := directive native entry text limit pos c in
+    let left := negb (Nat.eqb (format_length native width) 0) && Nat.eqb (format_code native (format_get native width 0)) 45 in
+    let parsed := format_int native (if left then format_sub native width 1 (format_length native width - 1) else width) in
+    let piece := match parsed with Some count =>
+     let size := format_word native (format_length native piece) in
+     if lt size count then if left then piece ++ format_make native (sub count size) (ascii_of_nat 32)
+       else format_make native (sub count size) (ascii_of_nat 32) ++ piece else piece
+     | None => piece end in continue next (format_append native output piece) None 0
+   else Format_done (format_contents native (format_append native output (format_sub native text (format_origin state) (limit-format_origin state))))
+ | None => if Nat.ltb pos limit then
+   let c := format_get native text pos in let code := format_code native c in
+   if Nat.eqb code 92 && Nat.ltb (S pos) limit then
+    let escaped := format_get native text (S pos) in
+    let output := match escape_byte (format_code native escaped) with
+    | Some code => format_add native output (ascii_of_nat code)
+    | None => format_add native (format_add native output (ascii_of_nat 92)) escaped end in continue (pos+2) output None 0
+   else if Nat.eqb code 37 && Nat.ltb (S pos) limit then continue (S pos) output (Some (S pos)) pos
+   else continue (S pos) (format_add native output c) None 0
+   else Format_done (format_contents native output) end.
+Definition main := (size_units,num_cmp,cmp_ok,permission_start,permission_step,permission_text,kind_char,@ls_time,@format_start,@format_step).
