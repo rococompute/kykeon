@@ -77,3 +77,6 @@ unikernel/lx/shell_state.mli
 
 unikernel/lx/kernel_process.ml
 unikernel/lx/kernel_process.mli
+
+unikernel/lx/kernel_space_policy.ml
+unikernel/lx/kernel_space_policy.mli

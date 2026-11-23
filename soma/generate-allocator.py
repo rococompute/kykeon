@@ -93,6 +93,13 @@ MODULES = {
         "removed_pending_has_no_selected_number", "sigchld_default_ignored",
         "sigkill_default_terminates", "binding_preserves_context_write",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_space": ("kernel_space_policy", {
+        "fresh_space_has_no_reservations", "fresh_space_uses_supplied_table", "fresh_space_has_no_chunks",
+        "fresh_space_has_no_parent", "cow_uses_child_owner", "cow_uses_fresh_table", "cow_borrows_parent_table",
+        "cow_inherits_reservations", "cow_records_copy_range", "cow_has_no_owned_chunks",
+        "frame_cursor_update_keeps_owner", "recycling_keeps_parent_table", "present_space_kept",
+        "missing_zero_root_allocates", "zero_root_invalid",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_process": ("kernel_process", {
         "initial_pid_selected", "initial_descriptors_fresh", "initial_signal_table_fresh", "initial_owned_space_empty",
         "initial_status_empty", "initial_threads_empty", "initial_maps_empty", "parent_identity_inherited",
@@ -119,7 +126,7 @@ MODULES = {
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_memory": ("kernel_memory", {
         "missing_high_page_faults", "empty_scan_finishes", "empty_drop_finishes",
-        "recycled_frame_removed_before_zero", "failed_map_does_not_record_frame", "drop_unmaps_before_recycling", "released_entries_in_range",
+        "recycled_frame_removed_before_zero", "failed_map_does_not_record_frame", "drop_unmaps_before_recycling", "released_entries_in_range", "memory_view_preserves_cursor", "memory_view_preserves_reservations",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_mapping": ("kernel_mapping", {
         "invalid_mmap_has_no_effect", "zero_break_has_no_effect", "missing_high_unmap_rejected",
@@ -156,7 +163,7 @@ DEPENDENCIES = {"shell_state": ["shell_words"], "shell_scan": ["shell_words"], "
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],
                 "shell_expand": ["shell_words", "shell_scan", "shell_glob"],
-                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"], "kernel_transport": ["kernel_policy"], "kernel_vector": ["kernel_policy"], "kernel_mapping": ["kernel_policy"], "kernel_memory": ["kernel_policy"], "kernel_image": ["kernel_policy"]}
+                "kernel_signal": ["kernel_policy"], "kernel_socket": ["kernel_policy"], "kernel_io": ["kernel_policy"], "kernel_transport": ["kernel_policy"], "kernel_vector": ["kernel_policy"], "kernel_mapping": ["kernel_policy"], "kernel_memory": ["kernel_policy", "kernel_space"], "kernel_image": ["kernel_policy"]}
 
 
 def compiler():

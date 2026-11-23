@@ -1,0 +1,42 @@
+Theorem fresh_space_has_no_reservations : forall P base owner pages,
+  space_resv (@space_initial P base owner pages) = [].
+Proof. reflexivity. Qed.
+Theorem fresh_space_uses_supplied_table : forall P base owner pages,
+  space_pages (@space_initial P base owner pages) = pages.
+Proof. reflexivity. Qed.
+Theorem fresh_space_has_no_chunks : forall P base owner pages,
+  space_chunks (@space_initial P base owner pages) = [].
+Proof. reflexivity. Qed.
+Theorem fresh_space_has_no_parent : forall P base owner pages,
+  space_parent_pages (@space_initial P base owner pages) = None.
+Proof. reflexivity. Qed.
+Theorem cow_uses_child_owner : forall P base owner low high pages parent,
+  space_owner (@space_fork P base owner low high pages parent) = owner.
+Proof. reflexivity. Qed.
+Theorem cow_uses_fresh_table : forall P base owner low high pages parent,
+  space_pages (@space_fork P base owner low high pages parent) = pages.
+Proof. reflexivity. Qed.
+Theorem cow_borrows_parent_table : forall P base owner low high pages parent,
+  space_parent_pages (@space_fork P base owner low high pages (Some parent)) = Some (space_pages parent).
+Proof. reflexivity. Qed.
+Theorem cow_inherits_reservations : forall P base owner low high pages parent,
+  space_resv (@space_fork P base owner low high pages (Some parent)) = space_resv parent.
+Proof. reflexivity. Qed.
+Theorem cow_records_copy_range : forall P base owner low high pages parent,
+  space_cow (@space_fork P base owner low high pages parent) = (low,high).
+Proof. reflexivity. Qed.
+Theorem cow_has_no_owned_chunks : forall P base owner low high pages parent,
+  space_chunks (@space_fork P base owner low high pages parent) = [].
+Proof. reflexivity. Qed.
+Theorem frame_cursor_update_keeps_owner : forall P (state : space_state P) value,
+  space_owner (space_with_cur state value) = space_owner state.
+Proof. reflexivity. Qed.
+Theorem recycling_keeps_parent_table : forall P (state : space_state P) value,
+  space_parent_pages (space_with_spare state value) = space_parent_pages state.
+Proof. reflexivity. Qed.
+Theorem present_space_kept : forall H (high : H) root, space_prepare (Some high) root = Space_ready high.
+Proof. reflexivity. Qed.
+Theorem missing_zero_root_allocates : forall H, @space_prepare H None 0%uint63 = Space_new_root.
+Proof. reflexivity. Qed.
+Theorem zero_root_invalid : space_valid 0%uint63 = false.
+Proof. reflexivity. Qed.

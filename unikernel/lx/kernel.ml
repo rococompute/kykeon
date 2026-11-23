@@ -123,19 +123,7 @@ type proc = {
 
 (* Reservations above 4 GiB (V8 reserves a sandbox of hundreds of GiB),
    backed page by page on first touch from 2 MiB chunks of guest memory. *)
-and hvm = {
-  mutable resv : (int * int) list;
-  pages : (int, int) Hashtbl.t; (* va page -> frame *)
-  mutable chunks : (int * int) list;
-  mutable cur : int;
-  mutable cur_end : int;
-  mutable spare : int list;
-  mutable next_va : int;
-  owner : int; (* pid that frees it *)
-  cow : int * int; (* a fork child's copy-on-write range, or (0, 0) *)
-  parent_pages : (int, int) Hashtbl.t option;
-      (* a fork child's parent's high pages, copied on first touch *)
-}
+and hvm = { mutable high_state : (int,int) Hashtbl.t Memory.space_state }
 
 and thread = {
   tid : int;
@@ -527,23 +515,19 @@ type fimg = { span : int * int; segs : (int * int * bool) list; mutable refs : i
 
 let fixed_images : (int, fimg) Hashtbl.t = Hashtbl.create 4
 
-let in_resv h a = Policy.in_reservations a h.resv
+let in_resv h a = Policy.in_reservations a (h).high_state.Memory.space_resv
 
 let memory_effects = {
   Memory_runtime.allocate = (fun alignment length -> Mem.alloc ~align:alignment length);
-  snapshot = (fun h -> {
-    Memory.high_spare = h.spare; high_chunks = h.chunks; high_current = h.cur; high_end = h.cur_end;
-    high_cow_low = fst h.cow; high_cow_high = snd h.cow;
-    high_reservations = h.resv; high_parent = h.parent_pages <> None
-  });
-  current = (fun h value -> h.cur <- value); set_end = (fun h value -> h.cur_end <- value);
-  spare = (fun h values -> h.spare <- values); chunks = (fun h values -> h.chunks <- values);
-  lookup = (fun h page -> Hashtbl.find_opt h.pages page);
-  parent_lookup = (fun h page -> match h.parent_pages with Some pages -> Hashtbl.find_opt pages page | None -> assert false);
-  store_page = (fun h page frame -> Hashtbl.replace h.pages page frame);
-  remove_page = (fun h page -> Hashtbl.remove h.pages page);
-  count = (fun h -> Hashtbl.length h.pages);
-  entries = (fun h -> Hashtbl.fold (fun page frame acc -> (page,frame)::acc) h.pages [])
+  snapshot = (fun h -> Memory.space_memory_view h.high_state);
+  current = (fun h value -> (let __kykeon_space_value = (value) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_cur __kykeon_space_target.high_state __kykeon_space_value)); set_end = (fun h value -> (let __kykeon_space_value = (value) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_cur_end __kykeon_space_target.high_state __kykeon_space_value));
+  spare = (fun h values -> (let __kykeon_space_value = (values) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_spare __kykeon_space_target.high_state __kykeon_space_value)); chunks = (fun h values -> (let __kykeon_space_value = (values) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_chunks __kykeon_space_target.high_state __kykeon_space_value));
+  lookup = (fun h page -> Hashtbl.find_opt (h).high_state.Memory.space_pages page);
+  parent_lookup = (fun h page -> match (h).high_state.Memory.space_parent_pages with Some pages -> Hashtbl.find_opt pages page | None -> assert false);
+  store_page = (fun h page frame -> Hashtbl.replace (h).high_state.Memory.space_pages page frame);
+  remove_page = (fun h page -> Hashtbl.remove (h).high_state.Memory.space_pages page);
+  count = (fun h -> Hashtbl.length (h).high_state.Memory.space_pages);
+  entries = (fun h -> Hashtbl.fold (fun page frame acc -> (page,frame)::acc) (h).high_state.Memory.space_pages [])
 }
 
 let hvm_frame h = Memory_runtime.perform memory_effects (Memory.frame h (memory_effects.snapshot h) (fun value -> Memory.Memory_done value))
@@ -552,23 +536,24 @@ let hvm_page p address = Memory_runtime.perform memory_effects (Memory.page (p).
 
 let hvm_release h space address length = Memory_runtime.perform memory_effects (Memory.release h space address length)
 
-let resv_remove h a len = h.resv <- Policy.remove_ranges a len h.resv
+let resv_remove h a len = (let __kykeon_space_value = (Policy.remove_ranges a len (h).high_state.Memory.space_resv) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_resv __kykeon_space_target.high_state __kykeon_space_value)
 
 let ensure_hvm p =
-  match (p).process_state.Process.proc_hvm with
-  | Some h -> h
-  | None ->
-      if (p).process_state.Process.proc_space = 0 then begin
-        let pgd = Guest.space_new 0 0 0 in
-        if pgd = 0 then raise Guest.Fault;
-        (let __kykeon_process_value = (pgd) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_space __kykeon_process_target.process_state __kykeon_process_value);
-        (let __kykeon_process_value = (Some (pgd, 0, 0)) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value))
-      end;
-      let h = { resv = []; pages = Hashtbl.create 1024; chunks = []; cur = 0; cur_end = 0; spare = [];
-                next_va = Guest.high_base; owner = (p).process_state.Process.proc_pid; cow = (0, 0); parent_pages = None } in
-      (let __kykeon_process_value = (Some h) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_hvm __kykeon_process_target.process_state __kykeon_process_value);
-      let lo, hi, delta = match (p).process_state.Process.proc_gspace with Some g -> (g.lo, g.hi, g.delta) | None -> (0, 0, 0) in
-      (let __kykeon_process_value = (Some { Guest.lo; hi; delta; page = hvm_page p; cow_lo = 0; cow_hi = 0 }) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value);
+  match Memory.space_prepare p.process_state.Process.proc_hvm p.process_state.Process.proc_space with
+  | Memory.Space_ready h -> h
+  | plan ->
+      (match plan with
+      | Memory.Space_new_root ->
+          let root = Guest.space_new 0 0 0 in
+          if not (Memory.space_valid root) then raise Guest.Fault;
+          p.process_state <- Process.with_space p.process_state root;
+          p.process_state <- Process.with_owned_space p.process_state (Some ((root,0),0))
+      | Memory.Space_existing_root -> ()
+      | Memory.Space_ready _ -> assert false);
+      let h = {high_state=Memory.space_initial Guest.high_base p.process_state.Process.proc_pid (Hashtbl.create 1024)} in
+      p.process_state <- Process.with_hvm p.process_state (Some h);
+      let lo,hi,delta = match p.process_state.Process.proc_gspace with Some g -> g.lo,g.hi,g.delta | None -> 0,0,0 in
+      p.process_state <- Process.with_gspace p.process_state (Some {Guest.lo;hi;delta;page=hvm_page p;cow_lo=0;cow_hi=0});
       h
 
 (* A fork child (clone without CLONE_VM): guest memory read-only in its page
@@ -578,19 +563,15 @@ let ensure_hvm p =
    running.  A parent with high memory (big reservations) lends its high
    pages too: the child copies each one when it first touches it. *)
 let make_cow_child ~(parent : proc) p =
-  let clo = Mem.lo and chi = !Mem.hi in
-  let pgd = Guest.space_new_ro 0 0 0 clo chi in
-  if pgd = 0 then false
-  else begin
-    (let __kykeon_process_value = (pgd) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_space __kykeon_process_target.process_state __kykeon_process_value);
-    (let __kykeon_process_value = (Some (pgd, 0, 0)) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value));
-    let resv, parent_pages, next_va =
-      match (parent).process_state.Process.proc_hvm with Some ph -> (ph.resv, Some ph.pages, ph.next_va) | None -> ([], None, Guest.high_base)
-    in
-    let h = { resv; pages = Hashtbl.create 64; chunks = []; cur = 0; cur_end = 0; spare = [];
-              next_va; owner = (p).process_state.Process.proc_pid; cow = (clo, chi); parent_pages } in
-    (let __kykeon_process_value = (Some h) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_hvm __kykeon_process_target.process_state __kykeon_process_value);
-    (let __kykeon_process_value = (Some { Guest.lo = 0; hi = 0; delta = 0; page = hvm_page p; cow_lo = clo; cow_hi = chi }) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value);
+  let low=Mem.lo and high= !Mem.hi in
+  let root=Guest.space_new_ro 0 0 0 low high in
+  if not (Memory.space_valid root) then false else begin
+    p.process_state <- Process.with_space p.process_state root;
+    p.process_state <- Process.with_owned_space p.process_state (Some ((root,0),0));
+    let parent_state=Option.map (fun h -> h.high_state) parent.process_state.Process.proc_hvm in
+    let h={high_state=Memory.space_fork Guest.high_base p.process_state.Process.proc_pid low high (Hashtbl.create 64) parent_state} in
+    p.process_state <- Process.with_hvm p.process_state (Some h);
+    p.process_state <- Process.with_gspace p.process_state (Some {Guest.lo=0;hi=0;delta=0;page=hvm_page p;cow_lo=low;cow_hi=high});
     true
   end
 
@@ -620,7 +601,7 @@ let image_effects p = {
 let release_all p = Image_runtime.perform (image_effects p) (Image.release_all (p).process_state.Process.proc_maps)
 let leave_fixed p = Image_runtime.perform (image_effects p) (Image.leave (p).process_state.Process.proc_fixed)
 let drop_space p =
-  let high = Option.map (fun h -> h.owner,h.chunks) (p).process_state.Process.proc_hvm in
+  let high = Option.map (fun h -> (h).high_state.Memory.space_owner,(h).high_state.Memory.space_chunks) (p).process_state.Process.proc_hvm in
   let owned = Option.map (fun (space,private_address,length) -> ((space,private_address),length)) (process_owned (p)) in
   Image_runtime.perform (image_effects p) (Image.drop_space (p).process_state.Process.proc_pid high owned)
 
@@ -648,11 +629,11 @@ let mapping_effects p =
     read_file = Vfs.pread_guest;
     add = add_map p; remove = remove_range p;
     file_add = (fun address length -> (let __kykeon_process_value = ((address,length)::(p).process_state.Process.proc_fmaps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fmaps __kykeon_process_target.process_state __kykeon_process_value));
-    ensure_high = (fun () -> let h=ensure_hvm p in h.next_va,h.resv);
+    ensure_high = (fun () -> let h=ensure_hvm p in (h).high_state.Memory.space_next_va,(h).high_state.Memory.space_resv);
     high_release = (fun address length -> hvm_release (high ()) (p).process_state.Process.proc_space address length);
-    high_add = (fun address length -> let h=high () in h.resv <- (address,length)::h.resv);
+    high_add = (fun address length -> let h=high () in (let __kykeon_space_value = ((address,length)::(h).high_state.Memory.space_resv) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_resv __kykeon_space_target.high_state __kykeon_space_value));
     high_remove = (fun address length -> resv_remove (high ()) address length);
-    high_next = (fun address -> (high ()).next_va <- address);
+    high_next = (fun address -> (let __kykeon_space_value = (address) in let __kykeon_space_target = ((high ())) in __kykeon_space_target.high_state <- Memory.space_with_next_va __kykeon_space_target.high_state __kykeon_space_value));
     high_log = (fun address stop -> if !trace then Log.info (fun m -> m "[%d] high reservation %#x-%#x" (p).process_state.Process.proc_pid address stop));
     set_break = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value)); set_break_upper = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value))
   }
@@ -1019,7 +1000,7 @@ let do_clone th flags newsp ptid tls ctid =
     let cow_ok =
       match ((parent).process_state.Process.proc_hvm, (parent).process_state.Process.proc_gspace) with
       | None, _ -> (parent).process_state.Process.proc_space = 0
-      | Some ph, Some g -> g.Guest.lo = g.Guest.hi && ph.cow = (0, 0) && ph.parent_pages = None (* no private remap *)
+      | Some ph, Some g -> g.Guest.lo = g.Guest.hi && (ph).high_state.Memory.space_cow = (0, 0) && (ph).high_state.Memory.space_parent_pages = None (* no private remap *)
       | Some _, None -> false
     in
     let cow = flags land clone_vm = 0 && cow_ok && make_cow_child ~parent p in
@@ -1877,9 +1858,9 @@ let rec run th : unit Lwt.t =
         let populated =
           (ec = 0x20 || ec = 0x21 || ec = 0x24 || ec = 0x25)
           && (far >= Guest.high_base
-              || match (th.proc).process_state.Process.proc_hvm with Some { cow = (clo, chi); _ } -> far >= clo && far < chi | None -> false)
+              || match (th.proc).process_state.Process.proc_hvm with Some { high_state = { Memory.space_cow = (clo, chi); _ } } -> far >= clo && far < chi | None -> false)
           && (match (th.proc).process_state.Process.proc_hvm with
-             | Some h when not (Hashtbl.mem h.pages (far land lnot 0xfff)) ->
+             | Some h when not (Hashtbl.mem (h).high_state.Memory.space_pages (far land lnot 0xfff)) ->
                  (try ignore (hvm_page th.proc far); true with Guest.Fault -> false)
              | _ -> false)
         in

@@ -2,10 +2,10 @@
 
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. After the image
-process-state checkpoint it is 1,934 lines, still the largest individual
-production file; `shell.ml` is 1,917 lines. Continue high-space/COW initialization
-and lifecycle work while re-ranking after validated slices. Re-rank after validated slices to follow largest-first.
+at 2,403 lines after the parameter-expansion checkpoint. After the shared
+high-space/COW-state checkpoint it is 1,915 lines; `shell.ml` at 1,917 lines
+is now the largest individual production file. Continue shell expansion and
+execution work, re-ranking after validated slices to follow largest-first.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
 
@@ -115,8 +115,8 @@ virtual-memory semantics or memory safety.
 `kernel_memory.soma` owns high-frame allocation/recycling, demand-page lookup,
 reservation/COW/inherited-page decisions, ordered copying/mapping/caching, and
 both release paths (page scan versus hash iteration). Loop requests retain the
-native unbounded scan, without a new budget. Seven local properties include
-range selection and fault-sensitive ordering. 68,255 original-reference
+native unbounded scan, without a new budget. Nine local properties include
+range selection, fault-sensitive ordering and shared-state view preservation. 68,255 original-reference
 comparisons check results, primitive traces and final allocator/page state,
 including signed edges and injected faults. The guest test forks after touching
 a high reservation: the child changes its inherited byte while the parent
@@ -148,6 +148,21 @@ fork/COW and executable-placement regressions plus all seven boots pass.
 Resource contents and asynchronous lifecycle orchestration still need migration;
 this does not prove complete process or resource-ownership correctness.
 
+`kernel_space.soma` owns the shared high-memory state, initialization, fork/COW
+inheritance, state setters and root-allocation selection. Native HVM objects
+store one mutable Soma state value; the page table remains an opaque runtime
+handle, borrowed by identity by a fork child. Fifteen local properties cover
+defaults, ownership, inherited reservations/table handles and selected state
+preservation. 127,128 comparisons exercise all state fields, boundary words,
+allocation faults, partial process updates, returned values and primitive traces.
+The tests extract the current production initialization glue against fake
+primitives and compare it with the frozen original, including page-table
+identity and live parent-table changes. The memory extraction jointly includes
+this state to retain a single native record type; the separate space extraction
+provides its audited manifest, `build/soma-kernel_space.json`. Machine operations
+and page-table contents remain native boundaries; these local contracts do not
+establish complete COW safety or a full lifecycle proof.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
@@ -158,8 +173,10 @@ this does not prove complete process or resource-ownership correctness.
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.
-4. High-space initialization and fork/COW state setup. Frame/page/release,
-   fixed-image placement/ownership and memory teardown policies are in Soma. Mapping syscall decisions and their ordered requests are in Soma.
+4. Remaining high-space integration with clone/exec and resource lifecycle.
+   High-space initialization/fork state, frame/page/release, fixed-image
+   placement/ownership and memory teardown policies are in Soma. Mapping
+   syscall decisions and their ordered requests are in Soma.
 5. Scheduling/trap orchestration and the remaining mutable kernel state, with
    native guest-machine operations kept as explicit runtime boundaries.
 

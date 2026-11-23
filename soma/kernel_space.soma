@@ -1,0 +1,132 @@
+(** High-memory state, fresh reservations and fork/COW initialization.
+    P is the runtime page-table handle; borrowed parent tables keep identity. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import ListNotations.
+Record space_state (P : Type) := {
+  space_resv : list (PrimInt63.int * PrimInt63.int);
+  space_pages : P;
+  space_chunks : list (PrimInt63.int * PrimInt63.int);
+  space_cur : PrimInt63.int;
+  space_cur_end : PrimInt63.int;
+  space_spare : list PrimInt63.int;
+  space_next_va : PrimInt63.int;
+  space_owner : PrimInt63.int;
+  space_cow : PrimInt63.int * PrimInt63.int;
+  space_parent_pages : option P
+}.
+Arguments space_resv {P} _.
+Arguments space_pages {P} _.
+Arguments space_chunks {P} _.
+Arguments space_cur {P} _.
+Arguments space_cur_end {P} _.
+Arguments space_spare {P} _.
+Arguments space_next_va {P} _.
+Arguments space_owner {P} _.
+Arguments space_cow {P} _.
+Arguments space_parent_pages {P} _.
+Definition space_initial {P} base owner (pages : P) : space_state P := {|
+  space_resv := [];
+  space_pages := pages;
+  space_chunks := [];
+  space_cur := 0%uint63;
+  space_cur_end := 0%uint63;
+  space_spare := [];
+  space_next_va := base;
+  space_owner := owner;
+  space_cow := (0%uint63,0%uint63);
+  space_parent_pages := None
+|}.
+Definition space_with_resv {P} (state : space_state P) (value : list (PrimInt63.int * PrimInt63.int)) : space_state P := {|
+  space_resv := value;
+  space_pages := space_pages state;
+  space_chunks := space_chunks state;
+  space_cur := space_cur state;
+  space_cur_end := space_cur_end state;
+  space_spare := space_spare state;
+  space_next_va := space_next_va state;
+  space_owner := space_owner state;
+  space_cow := space_cow state;
+  space_parent_pages := space_parent_pages state
+|}.
+Definition space_with_chunks {P} (state : space_state P) (value : list (PrimInt63.int * PrimInt63.int)) : space_state P := {|
+  space_resv := space_resv state;
+  space_pages := space_pages state;
+  space_chunks := value;
+  space_cur := space_cur state;
+  space_cur_end := space_cur_end state;
+  space_spare := space_spare state;
+  space_next_va := space_next_va state;
+  space_owner := space_owner state;
+  space_cow := space_cow state;
+  space_parent_pages := space_parent_pages state
+|}.
+Definition space_with_cur {P} (state : space_state P) (value : PrimInt63.int) : space_state P := {|
+  space_resv := space_resv state;
+  space_pages := space_pages state;
+  space_chunks := space_chunks state;
+  space_cur := value;
+  space_cur_end := space_cur_end state;
+  space_spare := space_spare state;
+  space_next_va := space_next_va state;
+  space_owner := space_owner state;
+  space_cow := space_cow state;
+  space_parent_pages := space_parent_pages state
+|}.
+Definition space_with_cur_end {P} (state : space_state P) (value : PrimInt63.int) : space_state P := {|
+  space_resv := space_resv state;
+  space_pages := space_pages state;
+  space_chunks := space_chunks state;
+  space_cur := space_cur state;
+  space_cur_end := value;
+  space_spare := space_spare state;
+  space_next_va := space_next_va state;
+  space_owner := space_owner state;
+  space_cow := space_cow state;
+  space_parent_pages := space_parent_pages state
+|}.
+Definition space_with_spare {P} (state : space_state P) (value : list PrimInt63.int) : space_state P := {|
+  space_resv := space_resv state;
+  space_pages := space_pages state;
+  space_chunks := space_chunks state;
+  space_cur := space_cur state;
+  space_cur_end := space_cur_end state;
+  space_spare := value;
+  space_next_va := space_next_va state;
+  space_owner := space_owner state;
+  space_cow := space_cow state;
+  space_parent_pages := space_parent_pages state
+|}.
+Definition space_with_next_va {P} (state : space_state P) (value : PrimInt63.int) : space_state P := {|
+  space_resv := space_resv state;
+  space_pages := space_pages state;
+  space_chunks := space_chunks state;
+  space_cur := space_cur state;
+  space_cur_end := space_cur_end state;
+  space_spare := space_spare state;
+  space_next_va := value;
+  space_owner := space_owner state;
+  space_cow := space_cow state;
+  space_parent_pages := space_parent_pages state
+|}.
+Definition space_fork {P} base owner low high (pages : P) (parent : option (space_state P)) : space_state P := {|
+  space_resv := match parent with None => [] | Some p => space_resv p end;
+  space_pages := pages;
+  space_chunks := [];
+  space_cur := 0%uint63;
+  space_cur_end := 0%uint63;
+  space_spare := [];
+  space_next_va := match parent with None => base | Some p => space_next_va p end;
+  space_owner := owner;
+  space_cow := (low,high);
+  space_parent_pages := match parent with None => None | Some p => Some (space_pages p) end
+|}.
+Inductive space_start (H : Type) := Space_ready (high : H) | Space_new_root | Space_existing_root.
+Arguments Space_ready {H} high.
+Arguments Space_new_root {H}.
+Arguments Space_existing_root {H}.
+Definition space_prepare {H} (high : option H) root := match high with
+| Some high => Space_ready high
+| None => if PrimInt63.eqb root 0%uint63 then Space_new_root else Space_existing_root end.
+Definition space_valid root := negb (PrimInt63.eqb root 0%uint63).
+Definition main := (@space_prepare,space_valid,@space_initial,@space_fork,@space_with_resv,@space_with_chunks,@space_with_cur,@space_with_cur_end,@space_with_spare,@space_with_next_va).

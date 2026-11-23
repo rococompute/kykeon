@@ -31,3 +31,7 @@ Proof.
   intros. unfold release_entries, reverse. rewrite <- rev_alt. apply Forall_rev.
   apply selected_fold_preserved. constructor.
 Qed.
+Theorem memory_view_preserves_cursor : forall P (state : space_state P), high_current (space_memory_view state) = space_cur state.
+Proof. reflexivity. Qed.
+Theorem memory_view_preserves_reservations : forall P (state : space_state P), high_reservations (space_memory_view state) = space_resv state.
+Proof. reflexivity. Qed.

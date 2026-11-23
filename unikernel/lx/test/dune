@@ -258,3 +258,21 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (run %{exe:kernel_process_test.exe})))
+
+(executable
+ (name kernel_space_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_space_test ocaml_kernel_space_reference production_space_binding)
+ (libraries shell_test_support)
+ (flags (:standard -w -32-27-26-37-69)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:kernel_space_test.exe})))
+
+(rule
+ (targets production_space_binding.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps ../kernel.ml extract-space-bindings.py)
+ (action (run python3 %{dep:extract-space-bindings.py} %{dep:../kernel.ml} %{targets})))

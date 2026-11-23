@@ -3,6 +3,7 @@
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool.
 Import kernel_policy.
+Import kernel_space.
 Import ListNotations.
 Record high_state := {
   high_spare : list PrimInt63.int;
@@ -12,6 +13,13 @@ Record high_state := {
   high_reservations : list (PrimInt63.int * PrimInt63.int);
   high_parent : bool
 }.
+Definition space_memory_view {P} (state : space_state P) : high_state := {|
+  high_spare := space_spare state; high_chunks := space_chunks state;
+  high_current := space_cur state; high_end := space_cur_end state;
+  high_cow_low := fst (space_cow state); high_cow_high := snd (space_cow state);
+  high_reservations := space_resv state;
+  high_parent := match space_parent_pages state with Some _ => true | None => false end
+|}.
 Inductive memory_action (H A : Type) :=
 | Memory_done (value : A)
 | Memory_fault
@@ -101,4 +109,6 @@ Definition release {H} (high : H) space address length : memory_action H unit :=
       Memory_scan high space (PrimInt63.land address (complement 4095%uint63)) stop (Memory_done tt)
     else Memory_entries high (fun entries => Memory_drop_list high space
       (release_entries address stop entries) (Memory_done tt))).
-Definition main := (@frame,@page,@release,@scan_step,@drop_step).
+Definition main := (@frame,@page,@release,@scan_step,@drop_step,@space_memory_view,
+  @space_prepare,space_valid,@space_initial,@space_fork,@space_with_resv,@space_with_chunks,
+  @space_with_cur,@space_with_cur_end,@space_with_spare,@space_with_next_va).

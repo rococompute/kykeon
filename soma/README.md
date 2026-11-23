@@ -145,7 +145,7 @@ Storage, VFS/allocator primitives and high-frame lifecycle remain boundaries;
 these properties do not establish full VM correctness or memory safety.
 
 `kernel_memory.soma` owns demand-paged frame/page/release policies with explicit
-unbounded loop transitions. Seven local properties and 68,255 original-reference
+unbounded loop transitions. Nine local properties and 68,255 original-reference
 comparisons cover recycling, inherited/COW copies, mapping failures, both release
 paths and partial faults. A guest fork test checks inherited high-page isolation.
 Its shared primitive interpreter retains page-table operations and storage as
@@ -184,6 +184,16 @@ The native object stores a shared Soma state value while runtime resources stay
 opaque. Guest process/COW/exec regressions and seven agent boots pass. The
 manifest is `build/soma-kernel_process.json`. Asynchronous lifecycle and resource
 contents remain migration work, outside these local proof claims.
+
+`kernel_space.soma` owns the shared high-memory state, fresh/fork initialization,
+state setters and root-allocation selection. Fifteen local properties and
+127,128 reference comparisons cover defaults, inheritance, faults, partial
+process updates and current production initialization glue. Parent page-table
+handles retain identity and remain live after borrowing. Joint extraction with
+`kernel_memory.soma` gives production a single shared record type; the separate
+audit is recorded in `build/soma-kernel_space.json`. Page-table contents and
+machine operations remain runtime boundaries; full COW/lifecycle safety is
+not established by these contracts.
 
 ## Shell parser: used by the production image
 
