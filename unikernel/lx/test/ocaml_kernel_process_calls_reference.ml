@@ -147,6 +147,9 @@ let run call th p = match call with
 
 let set_cwd=cwd
 let start_init ~argv ~env ~cwd ~tty ~stdin_null =
+  (* The native global is an immutable promise. Fixture replacement is only
+     a setup operation; each invocation keeps its original promise alias. *)
+  let exited = !init_exit in
   console tty;
   let p = new_proc () in
   set_init_pid (get_pid p);
@@ -163,7 +166,7 @@ let start_init ~argv ~env ~cwd ~tty ~stdin_null =
   end
   else begin
     if (get_threads p) <> [] then spawn_thread th;
-    !init_exit
+    exited
   end
 
 (* Unwrapped native bodies parameterize only guest argument providers. They

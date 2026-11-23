@@ -201,19 +201,25 @@ let[@inline never] startup_markers original=
  let argv=Bytes.make(1024*1024)'a'and env=Bytes.make(1024*1024)'e'in
  let av=Weak.create 1 and ev=Weak.create 1 in Weak.set av 0(Some argv);Weak.set ev 0(Some env);
  let argv=[Bytes.unsafe_to_string argv]and env=[Bytes.unsafe_to_string env]in
- let promise=if original then R.start_init~argv~env~cwd:"/"~tty:1~stdin_null:false
- else A.start_init(effects())~argv~env~cwd:"/"~tty:1~stdin_null:false in
- events:=[];av,ev,promise,resolver,!queue
+ let promise=Lwt.with_value context(Some(if original then "original-startup"else"source-startup"))(fun()->
+  if original then R.start_init~argv~env~cwd:"/"~tty:1~stdin_null:false
+  else A.start_init(effects())~argv~env~cwd:"/"~tty:1~stdin_null:false)in
+ events:=[];av,ev,promise,pending,resolver,!queue
 let ()=
- let oldav,oldev,op,ow,oq=startup_markers true in
- let nav,nev,np,nw,nq=startup_markers false in
+ let oldav,oldev,op,old_exit,ow,oq=startup_markers true in
+ let nav,nev,np,new_exit,nw,nq=startup_markers false in
  Gc.full_major();Gc.full_major();
  ensure"pending loader startup argv/env lifetimes changed"(Weak.check oldav 0&&Weak.check nav 0&&not(Weak.check oldev 0)&&not(Weak.check nev 0)&&Lwt.is_sleeping op&&Lwt.is_sleeping np);
- List.iter(fun(_,wake)->wake())oq;List.iter(fun(_,wake)->wake())nq;
+ ensure"distinct startup fixtures shared raw exit identity"(old_exit!=new_exit && op!=np);
+ Lwt.with_value context(Some"foreign-startup-resolver")(fun()->List.iter(fun(_,wake)->wake())oq;List.iter(fun(_,wake)->wake())nq);
+ ensure"startup continuations lost their independent caller scopes"(List.filter_map(fun(n,_,_,scope)->if n="spawn"then Some scope else None)(List.rev !events)=[Some"original-startup";Some"source-startup"]);
  events:=[];queue:=[];current:=None;Hashtbl.clear procs;Gc.full_major();Gc.full_major();
  ensure"joined init_exit retained consumed argv/env after exec"(not(Weak.check oldav 0)&&not(Weak.check nav 0)&&not(Weak.check oldev 0)&&not(Weak.check nev 0)&&Lwt.is_sleeping op&&Lwt.is_sleeping np);
- Lwt.wakeup ow 31;Lwt.wakeup nw 31;ensure"startup resource pruning changed final status"(state op=`Return 31&&state np=`Return 31);
- Printf.printf"kernel process calls: raw-original startup argv/env pending/joined lifetime guards passed (%d total)\n%!" !count
+ Lwt.wakeup ow 31;
+ ensure"original startup joined another fixture's exit promise"(state op=`Return 31 && state old_exit=`Return 31 && state np=`Pending && state new_exit=`Pending);
+ Lwt.wakeup nw 47;
+ ensure"independent startup resource pruning changed final status"(state op=`Return 31 && state np=`Return 47 && state new_exit=`Return 47);
+ Printf.printf"kernel process calls: raw-original startup argv/env lifetimes, independent exit aliases31/47 and caller scopes passed (%d total)\n%!" !count
 
 let ()=Printf.printf"PASS: kernel process calls %d differential observations +%d explicit/stress/resource/bridge contracts =%d total checks; pending states remain explicitly labeled\n%!" !comparisons (!count - !comparisons) !count
 let ()=
