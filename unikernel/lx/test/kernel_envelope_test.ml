@@ -168,3 +168,15 @@ let ()=List.iter(fun internet->
  if old<>fresh || fresh<>(false,false,internet)then failwith(Printf.sprintf"socket argument phase retains old process/descriptor internet=%b old=%s new=%s"internet(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])));
  Printf.printf"kernel envelope: replaced process and fd released before arg4; internet payload retained=%b\n%!"internet
  )[false;true]
+
+let noop_identity_matrix engine=
+ let callback fixture=
+  N.reset();N.retain_clear:=true;let _,th,_,_=install_world fixture in
+  ignore(engine th 123 N.Dispatch.Sys_getsockopt);Option.get !(N.retained_clear)in
+ let callbacks=List.map callback[0;1;2;0;1;2]in
+ List.map(fun a->List.map(fun b->a==b)callbacks)callbacks
+let ()=
+ let old=noop_identity_matrix O.syscall and fresh=noop_identity_matrix B.syscall in
+ if old<>fresh then failwith"canonical no-op clear callback role sharing differs from raw original";
+ List.iteri(fun i row->List.iteri(fun j shared->if shared<>(i mod 3=j mod 3)then failwith"no-op callback identity witness ineffective")row)fresh;
+ N.reset();Printf.printf"kernel envelope: missing/other/pair no-op callbacks retain distinct static identities\n%!"

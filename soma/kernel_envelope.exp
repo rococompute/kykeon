@@ -34,7 +34,7 @@ Theorem internet_builds_canonical_view_before_args : forall D S V C socket clear
  Sock_internet kind error(fun view=>arguments view clear).
 Proof. reflexivity. Qed.
 Theorem missing_socket_still_reads_all_arguments : forall D S V C clear view,
- match @selected D S V C None with Sock_noop a=>match a clear with Sock_missing b=>b view|other=>other end|other=>other end=arguments view clear.
+ match @selected D S V C None with Sock_noop _ a=>match a clear with Sock_missing b=>b view|other=>other end|other=>other end=arguments view clear.
 Proof. reflexivity. Qed.
 Theorem unknown_checks_membership_before_write : forall enosys,
  match unknown enosys with Unknown_mem _=>true|_=>false end=true.
@@ -46,4 +46,16 @@ Theorem first_unknown_stores_before_warning : forall enosys,
  match unknown enosys with Unknown_mem next=>next false|other=>other end=Unknown_replace(Unknown_warn(Unknown_done(PrimInt63.sub 0%uint63 enosys))).
 Proof. reflexivity. Qed.
 Theorem original_enosys_is_negated : unknown 38%uint63=Unknown_mem(fun present=>if present then Unknown_done(PrimInt63.sub 0%uint63 38%uint63)else Unknown_replace(Unknown_warn(Unknown_done(PrimInt63.sub 0%uint63 38%uint63)))).
+Proof. reflexivity. Qed.
+
+Theorem missing_uses_its_noop_role : forall D S V C,
+ @selected D S V C None=Sock_noop Noop_missing(fun clear=>Sock_missing(fun view=>arguments view clear)).
+Proof. reflexivity. Qed.
+Theorem pair_uses_its_noop_role : forall D S V C descriptor creator,
+ match @selected D S V C(Some descriptor)with Sock_inspect _ on_pair _ _=>on_pair creator|other=>other end=
+ Sock_noop Noop_pair(fun clear=>Sock_pair creator(fun view=>arguments view clear)).
+Proof. reflexivity. Qed.
+Theorem other_uses_its_noop_role : forall D S V C descriptor,
+ match @selected D S V C(Some descriptor)with Sock_inspect _ _ _ other=>other|other=>other end=
+ Sock_noop Noop_other(fun clear=>Sock_other(fun view=>arguments view clear)).
 Proof. reflexivity. Qed.

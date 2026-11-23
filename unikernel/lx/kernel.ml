@@ -1073,7 +1073,9 @@ let syscall th nr : int Lwt.t =
         error=(fun socket -> socket.serr);kind=(fun socket -> socket.stype);
         pair=(fun creator -> Socket.Socket_pair creator);internet=(fun kind error -> Socket.Socket_internet (kind,error));
         missing=(fun () -> Socket.Socket_missing);other=(fun () -> Socket.Socket_other);
-        noop=(fun () -> fun () -> ());clear=(fun socket -> fun () -> socket.serr <- 0);
+        noop=(function Kernel_envelope.Noop_missing -> (fun () -> ())
+          | Kernel_envelope.Noop_other -> (fun () -> ()) | Kernel_envelope.Noop_pair -> (fun () -> ()));
+        clear=(fun socket -> fun () -> socket.serr <- 0);
         perform=(fun view clear_error level option data length -> Socket_memory.perform ~clear_error (Socket.get_option view level option data length));
       } in
       ret (Kernel_envelope_adapter.getsockopt effects)

@@ -13,7 +13,7 @@ type ('d,'s,'v,'c) socket_effects={
  arg:int->int;lookup:int->'d option;
  inspect:'a. 'd->pair:(int->'a)->internet:('s->'a)->other:(unit->'a)->'a;
  error:'s->int;kind:'s->int;pair:int->'v;internet:int->int->'v;missing:unit->'v;other:unit->'v;
- noop:unit->'c;clear:'s->'c;perform:'v->'c->int->int->int->int->int;
+ noop:P.noop_role->'c;clear:'s->'c;perform:'v->'c->int->int->int->int->int;
 }
 (* Once a canonical view and its clear closure exist, descriptor lookup and
    projection operations must not survive into the argument-reading phase. *)
@@ -31,7 +31,7 @@ let rec socket e=function
  |P.Sock_internet(kind,error,next)->socket e(next(e.internet kind error))
  |P.Sock_missing next->socket e(next(e.missing()))
  |P.Sock_other next->socket e(next(e.other()))
- |P.Sock_noop next->socket e(next(e.noop()))
+ |P.Sock_noop(role,next)->socket e(next(e.noop role))
  |P.Sock_clear(payload,next)->socket e(next(e.clear payload))
  |P.Sock_arguments(view,clear)->let args={read_arg=e.arg;perform_option=e.perform}in arguments args(P.argument_start view clear)
 let getsockopt e=socket e(P.getsockopt())
