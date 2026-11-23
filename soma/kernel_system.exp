@@ -1,0 +1,36 @@
+Theorem interrupted_sleep_returns_eintr : sleep_result true=neg_intr.
+Proof. reflexivity. Qed.
+Theorem other_sleep_results_return_zero : sleep_result false=zero.
+Proof. reflexivity. Qed.
+Theorem yield_has_closed_zero_mapper : forall F, @yield F tt=Pause pause_result.
+Proof. reflexivity. Qed.
+Theorem clock_resolution_rereads_nonzero_address : forall F,
+ @clock_getres F tt=Arg one(fun address=>if eq address zero then Return zero else Arg one(fun address=>Write_ts address one(Return zero))).
+Proof. reflexivity. Qed.
+Theorem gettimeofday_reads_real_before_arguments : forall F,
+ exists next, @gettimeofday F tt=Real next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem nanosleep_reads_pointer_before_timespec : forall F,
+ @nanosleep F tt=Arg zero(fun address=>Timespec address(fun duration=>match duration with None=>Return neg_fault|Some duration=>relative_sleep duration end)).
+Proof. reflexivity. Qed.
+Theorem relative_sleep_reads_current_clock : forall F duration,
+ @relative_sleep F duration=Clock(fun now=>Wait(add now duration)sleep_result).
+Proof. reflexivity. Qed.
+Theorem affinity_reads_length_before_address : forall F,
+ exists next, @affinity F tt=Arg one next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem legacy_limit_reads_output_before_resource : forall F,
+ exists next, @getlimit F true=Arg one next /\ forall address, exists continue, next address=Arg zero continue.
+Proof. intros. eexists. split. - reflexivity. - intros. eexists. reflexivity. Qed.
+Theorem modern_limit_reads_output_before_resource : forall F,
+ exists next, @getlimit F false=Arg 3%uint63 next /\ forall address, exists continue, next address=Arg one continue.
+Proof. intros. eexists. split. - reflexivity. - intros. eexists. reflexivity. Qed.
+Theorem usage_zeroes_full_abi_record : forall F,
+ @getusage F tt=Arg one(fun address=>Zero address zero 144%uint63(Return zero)).
+Proof. reflexivity. Qed.
+Theorem times_divides_signed_native_clock : forall F,
+ @finish_times F tt=Clock(fun now=>Return(PrimInt63.divs now 10000000%uint63)).
+Proof. reflexivity. Qed.
+Theorem random_reads_length_before_address_and_rechecks_result : forall F,
+ @getrandom F tt=Arg one(fun length=>Random length(fun data=>Arg zero(fun address=>Poke address data(Arg one Return)))).
+Proof. reflexivity. Qed.

@@ -1,0 +1,69 @@
+(** Clock/sleep and system information syscall policy. Floating expressions
+    are opaque exact native scalar primitives; all argument/memory ordering
+    and terminal mapped results are selected here. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.String.
+Definition zero:=0%uint63.
+Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub.
+Definition eq:=PrimInt63.eqb. Definition le:=PrimInt63.lesb.
+Definition neg_fault:=sub zero 14%uint63. Definition neg_intr:=sub zero 4%uint63.
+Definition sleep_result(interrupted:bool):=if interrupted then neg_intr else zero.
+Definition pause_result(_:unit):=zero.
+Inductive action F:=
+|Return(value:PrimInt63.int)
+|Arg(index:PrimInt63.int)(next:PrimInt63.int->action F)
+|Clock(next:PrimInt63.int->action F)
+|Realtime_ns(next:PrimInt63.int->action F)
+|Real(next:F->action F)
+|Seconds(value:F)(next:PrimInt63.int->action F)
+|Micros(value:F)(next:PrimInt63.int->action F)
+|Timespec(address:PrimInt63.int)(next:option PrimInt63.int->action F)
+|Write_ts(address value:PrimInt63.int)(next:action F)
+|Write64(address value:PrimInt63.int)(next:action F)
+|Write32(address value:PrimInt63.int)(next:action F)
+|Zero(address byte length:PrimInt63.int)(next:action F)
+|Free(next:PrimInt63.int->action F)
+|Random(length:PrimInt63.int)(next:string->action F)
+|Poke(address:PrimInt63.int)(data:string)(next:action F)
+|Uname(address:PrimInt63.int)(next:action F)
+|Wait(deadline:PrimInt63.int)(map:bool->PrimInt63.int)
+|Pause(map:unit->PrimInt63.int).
+Arguments Return {F} _. Arguments Arg {F} _ _. Arguments Clock {F} _. Arguments Realtime_ns {F} _.
+Arguments Real {F} _. Arguments Seconds {F} _ _. Arguments Micros {F} _ _. Arguments Timespec {F} _ _.
+Arguments Write_ts {F} _ _ _. Arguments Write64 {F} _ _ _. Arguments Write32 {F} _ _ _.
+Arguments Zero {F} _ _ _ _. Arguments Free {F} _. Arguments Random {F} _ _. Arguments Poke {F} _ _ _.
+Arguments Uname {F} _ _. Arguments Wait {F} _ _. Arguments Pause {F} _.
+Definition clock_finish {F}value:action F:=Arg one(fun address=>Write_ts address value(Return zero)).
+Definition clock_gettime {F}(_:unit):action F:=Arg zero(fun clock=>
+ if eq clock zero||eq clock 8%uint63||eq clock 11%uint63||eq clock 5%uint63 then Realtime_ns clock_finish else Clock clock_finish).
+Definition clock_getres {F}(_:unit):action F:=Arg one(fun address=>if eq address zero then Return zero else Arg one(fun address=>Write_ts address one(Return zero))).
+Definition gettimeofday {F}(_:unit):action F:=Real(fun value=>Arg zero(fun address=>if eq address zero then Return zero else
+ Seconds value(fun seconds=>Arg zero(fun address=>Write64 address seconds
+ (Micros value(fun micros=>Arg zero(fun address=>Write64(add address 8%uint63)micros(Return zero)))))))).
+Definition relative_sleep {F}duration:action F:=Clock(fun now=>Wait(add now duration)sleep_result).
+Definition nanosleep {F}(_:unit):action F:=Arg zero(fun address=>Timespec address(fun duration=>match duration with
+ |None=>Return neg_fault|Some duration=>relative_sleep duration end)).
+Definition absolute_sleep {F}duration:action F:=
+ let monotonic:=Clock(fun now=>relative_sleep(sub duration now))in
+ let realtime:=Realtime_ns(fun now=>relative_sleep(sub duration now))in
+ Arg zero(fun clock=>if eq clock one then monotonic else Arg zero(fun clock=>if eq clock 4%uint63 then monotonic else
+ Arg zero(fun clock=>if eq clock 7%uint63 then monotonic else realtime))).
+Definition clock_nanosleep {F}(_:unit):action F:=Arg 2%uint63(fun address=>Timespec address(fun duration=>match duration with
+ |None=>Return neg_fault|Some duration=>Arg one(fun flags=>if eq(PrimInt63.land flags one)zero then relative_sleep duration else absolute_sleep duration)end)).
+Definition yield {F}(_:unit):action F:=Pause pause_result.
+Definition affinity {F}(_:unit):action F:=Arg one(fun length=>Arg 2%uint63(fun address=>Zero address zero
+ (if le length 128%uint63 then length else 128%uint63)(Arg 2%uint63(fun address=>Write64 address one(Return 8%uint63))))).
+Definition uname {F}(_:unit):action F:=Arg zero(fun address=>Uname address(Return zero)).
+Definition getlimit {F}(legacy:bool):action F:=Arg(if legacy then one else 3%uint63)(fun address=>Arg(if legacy then zero else one)(fun resource=>
+ if eq address zero then Return zero else let '(current,maximum):=
+ if eq resource 3%uint63 then(8388608%uint63,sub zero one)else if eq resource 7%uint63 then(4096%uint63,4096%uint63)else(sub zero one,sub zero one)in
+ Write64 address current(Write64(add address 8%uint63)maximum(Return zero)))).
+Definition getusage {F}(_:unit):action F:=Arg one(fun address=>Zero address zero 144%uint63(Return zero)).
+Definition finish_times {F}(_:unit):action F:=Clock(fun now=>Return(PrimInt63.divs now 10000000%uint63)).
+Definition times {F}(_:unit):action F:=Arg zero(fun address=>if eq address zero then finish_times tt else Arg zero(fun address=>Zero address zero 32%uint63(finish_times tt))).
+Definition sysinfo {F}(_:unit):action F:=Arg zero(fun address=>Zero address zero 112%uint63(Clock(fun now=>
+ Write64 address(PrimInt63.divs now 1000000000%uint63)(Write64(add address 32%uint63)3221225472%uint63
+ (Free(fun free=>Write64(add address 40%uint63)free(Write32(add address 104%uint63)one(Return zero)))))))).
+Definition getrandom {F}(_:unit):action F:=Arg one(fun length=>Random length(fun data=>Arg zero(fun address=>Poke address data(Arg one Return)))).
+Definition main:=(@clock_gettime,@clock_getres,@gettimeofday,@nanosleep,@clock_nanosleep,@yield,@affinity,@uname,@getlimit,@getusage,@times,@sysinfo,@getrandom,sleep_result,pause_result).

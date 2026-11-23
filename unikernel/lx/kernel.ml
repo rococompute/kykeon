@@ -907,6 +907,14 @@ let futex_effects arg = {
   new_wait=Lwt.wait;map_unit=Lwt.map;sleep=sleep_ns;pick=Lwt.pick;immediate=Lwt.return;map_result=Lwt.map;
 }
 
+let system_effects th arg = {
+  Kernel_system_adapter.arg;clock=mono_ns;realtime_ns=(fun () -> int_of_float (real_s () *. 1e9));real=real_s;
+  seconds=int_of_float;micros=(fun t -> int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e6));
+  timespec=ts_ns;write_ts;write64=Guest.set_u64;write32=Guest.set_u32;zero=Guest.memset;
+  free=Mem.total_free;random=Mirage_crypto_rng.generate;poke=Guest.poke;uname=(fun address -> ignore (uname_buf address));
+  wait=(fun deadline -> wait_until ~deadline th (fun () -> (None : unit option)));pause=Lwt.pause;
+}
+
 let syscall th nr : int Lwt.t =
   let p = th.proc in
   let a i = reg th i in
@@ -1092,48 +1100,21 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_sigtimedwait -> signal_calls (Signal_calls.sys_sigtimedwait ())
   | Dispatch.Sys_sigreturn -> signal_calls (Signal_calls.sys_sigreturn th)
   (* --- time --- *)
-  | Dispatch.Sys_clock_gettime ->
-      let ns = match a 0 with 0 | 8 | 11 | 5 -> int_of_float (real_s () *. 1e9) | _ -> mono_ns () in
-      write_ts (a 1) ns;
-      ret 0
-  | Dispatch.Sys_clock_getres -> if a 1 <> 0 then write_ts (a 1) 1; ret 0
-  | Dispatch.Sys_gettimeofday ->
-      let t = real_s () in
-      if a 0 <> 0 then (Guest.set_u64 (a 0) (int_of_float t); Guest.set_u64 (a 0 + 8) (int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e6)));
-      ret 0
-  | Dispatch.Sys_nanosleep -> (
-      match ts_ns (a 0) with
-      | Some t -> wait_until ~deadline:(mono_ns () + t) th (fun () -> None) >|= (function `Intr -> -eintr | _ -> 0)
-      | None -> ret (-efault))
-  | Dispatch.Sys_clock_nanosleep -> (
-      match ts_ns (a 2) with
-      | Some t ->
-          let rel = if a 1 land 1 <> 0 then (if a 0 = 1 || a 0 = 4 || a 0 = 7 then t - mono_ns () else t - int_of_float (real_s () *. 1e9)) else t in
-          wait_until ~deadline:(mono_ns () + rel) th (fun () -> None) >|= (function `Intr -> -eintr | _ -> 0)
-      | None -> ret (-efault))
-  | Dispatch.Sys_yield -> Lwt.pause () >|= fun () -> 0
-  | Dispatch.Sys_affinity -> Guest.memset (a 2) 0 (min (a 1) 128); Guest.set_u64 (a 2) 1; ret 8
+  | Dispatch.Sys_clock_gettime -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.clock_gettime ())
+  | Dispatch.Sys_clock_getres -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.clock_getres ())
+  | Dispatch.Sys_gettimeofday -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.gettimeofday ())
+  | Dispatch.Sys_nanosleep -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.nanosleep ())
+  | Dispatch.Sys_clock_nanosleep -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.clock_nanosleep ())
+  | Dispatch.Sys_yield -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.yield ())
+  | Dispatch.Sys_affinity -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.affinity ())
   | Dispatch.Sys_futex -> Kernel_wait_adapter.futex (futex_effects a) th
   (* --- system info --- *)
-  | Dispatch.Sys_uname -> uname_buf (a 0); ret 0
-  | Dispatch.Sys_getlimit legacy_limit ->
-      let res, out = if legacy_limit then (a 0, a 1) else (a 1, a 3) in
-      if out <> 0 then begin
-        let cur, max = match res with 3 -> (8 lsl 20, -1) | 7 -> (4096, 4096) | _ -> (-1, -1) in
-        Guest.set_u64 out cur; Guest.set_u64 (out + 8) max
-      end;
-      ret 0
-  | Dispatch.Sys_getusage -> Guest.memset (a 1) 0 144; ret 0
-  | Dispatch.Sys_times -> if a 0 <> 0 then Guest.memset (a 0) 0 32; ret (mono_ns () / 10_000_000)
-  | Dispatch.Sys_sysinfo ->
-      let b = a 0 in
-      Guest.memset b 0 112;
-      Guest.set_u64 b (mono_ns () / 1_000_000_000);
-      Guest.set_u64 (b + 32) 3_221_225_472;
-      Guest.set_u64 (b + 40) (Mem.total_free ());
-      Guest.set_u32 (b + 104) 1;
-      ret 0
-  | Dispatch.Sys_getrandom -> Guest.poke (a 0) (Mirage_crypto_rng.generate (a 1)); ret (a 1)
+  | Dispatch.Sys_uname -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.uname ())
+  | Dispatch.Sys_getlimit legacy_limit -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.getlimit legacy_limit)
+  | Dispatch.Sys_getusage -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.getusage ())
+  | Dispatch.Sys_times -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.times ())
+  | Dispatch.Sys_sysinfo -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.sysinfo ())
+  | Dispatch.Sys_getrandom -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.getrandom ())
   (* --- sockets: only AF_UNIX socketpair so far; see DESIGN.md --- *)
   | Dispatch.Sys_socketpair -> Network_runtime.perform (network_effects th a) (Network.sys_socketpair p)
   | Dispatch.Sys_socket -> Network_runtime.perform (network_effects th a) (Network.sys_socket p)
