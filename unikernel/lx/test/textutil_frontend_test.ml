@@ -176,7 +176,23 @@ let date_result_lifetime()=
  let old=inspect true and current=inspect false in
  Printf.printf"frontend date wrappers at formatter: old=%s Source=%s\n%!"(match old with Some(a,b)->Printf.sprintf"%b,%b"a b|_->"missing")(match current with Some(a,b)->Printf.sprintf"%b,%b"a b|_->"missing");
  if old=None||old<>current then failwith"date retained consumed option result wrappers"
-let contracts()=canonical_leaves();driver_canaries();context_lifetimes();input_progress();date_literal_roles();date_result_lifetime()
+let diff_snapshot_and_live_numeric()=
+ let table=Obj.repr Textutil_options_adapter.diff in
+ let saved_options=Obj.field table 0 and saved_numeric=Obj.field table 1 in
+ let run old arguments=
+  H.reset();reset_fs();let output=Buffer.create 64 and errors=Buffer.create 64 in
+  let ctx={Cmd.cwd="/";env=[];out=(fun text->Buffer.add_string output text;Lwt.return_unit);err=(fun text->Buffer.add_string errors text;Lwt.return_unit);stdin=Cmd.no_input;piped=true;run=(fun _~stdin:_~out:_->Lwt.return 0)}in
+  let result=public old 13 ctx arguments in status result,Buffer.contents output,Buffer.contents errors in
+ Fun.protect~finally:(fun()->Obj.set_field table 0 saved_options;Obj.set_field table 1 saved_numeric)(fun()->
+  Obj.set_field table 0(Obj.repr[]);
+  let old=run true["-u";"/file";"/other"]and current=run false["-u";"/file";"/other"]in
+  if old<>current then failwith"diff reread mutated options instead of public snapshot";
+  (match old with `Return 1,text,"" when String.length text>0->()|_->failwith"diff options-snapshot fixture lost sensitivity");
+  Obj.set_field table 0 saved_options;Obj.set_field table 1(Obj.repr None);
+  let old=run true["-3";"/file";"/other"]and current=run false["-3";"/file";"/other"]in
+  if old<>current then failwith"diff numeric projection changed from the original per-call expression";
+  (match old with `Return(1|2),_,_->()|_->failwith"diff numeric mutation fixture failed"))
+let contracts()=canonical_leaves();driver_canaries();context_lifetimes();input_progress();date_literal_roles();date_result_lifetime();diff_snapshot_and_live_numeric()
 let ()=if Array.length Sys.argv=2&&Sys.argv.(1)="--contracts"then(contracts();exit 0)
 let ()=
  contracts();real_cases();resources();

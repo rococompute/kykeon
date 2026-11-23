@@ -146,8 +146,11 @@ let format_normal = DA.format_normal
 let diff_spec =
   O.diff.options
 
+(* The public options list is a module-load snapshot; numeric remains live. *)
+let diff_frontend = {frontend_native with
+ Textutil_frontend_adapter.getopt=(fun _ args->getopt ?numeric:O.diff.numeric diff_spec args)}
 let diff ctx args =
-  Textutil_frontend_adapter.run frontend_native (Textutil_frontend.Diff iso_time) ctx args
+  Textutil_frontend_adapter.run diff_frontend (Textutil_frontend.Diff iso_time) ctx args
 
 let cmp ctx args =
   Textutil_frontend_adapter.run frontend_native Textutil_frontend.Cmp ctx args
