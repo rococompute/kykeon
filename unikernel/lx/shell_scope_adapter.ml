@@ -133,3 +133,43 @@ let cd effects arguments=
  |P.Cd_put_cwd(path,next)->put_cwd path;run(next())
  |P.Cd_report plan->output plan
  in run(P.cd_start cd_canonical arguments)
+
+(* Synchronous preparation runs before the public command tail boundary.
+   Source action tags select the tail reporter/fold/finalizer or non-tail
+   success continuation, preserving native and bytecode frame lifetimes. *)
+let rec export_prepare (effects:scoped_effects) current=match current with
+ |P.Scope_locals_empty next->export_prepare effects(next(effects.locals_empty()))
+ |other->other
+let output write text status=Lwt.map(fun()->status)(write text)
+let rec environment_prepare (effects:environment_effects) current=match current with
+ |P.Scope_environment next->environment_prepare effects(next(effects.environment()))
+ |P.Scope_put_environment(value,next)->effects.put_environment value;environment_prepare effects(next())
+ |P.Scope_env_options _|P.Scope_env_assign _->environment_prepare effects(P.step effects.native effects.canonical current)
+ |other->other
+let rec cd_prepare (effects:'node cd_effects) current=match current with
+ |P.Cd_environment next->cd_prepare effects(next(effects.cd_environment()))
+ |P.Cd_cwd next->cd_prepare effects(next(effects.cd_cwd()))
+ |P.Cd_resolve(cwd,target,back)->(match effects.resolve cwd target with
+  |node,path->cd_prepare effects(P.cd_after_resolve effects.cd_canonical back target(P.Cd_resolved(node,path)))
+  |exception error when effects.missing error->cd_prepare effects(P.cd_after_resolve effects.cd_canonical back target P.Cd_noent))
+ |P.Cd_directory(node,next)->next(effects.directory node)
+ |other->other
+let cd_output canonical stdout stderr plan=
+ let{P.cd_stream;cd_text;cd_status}=P.cd_report canonical plan in
+ let write=match cd_stream with P.Scope_stdout->stdout|P.Scope_stderr->stderr in
+ output write cd_text cd_status
+let cd_resume effects initial=
+ let{cd_canonical;cd_environment;cd_cwd;resolve;directory;missing;set_variable;put_cwd;cd_stdout;cd_stderr}=effects in
+ let output plan=cd_output cd_canonical cd_stdout cd_stderr plan in
+ let rec run=function
+ |P.Cd_done status->Lwt.return status
+ |P.Cd_environment next->run(next(cd_environment()))
+ |P.Cd_cwd next->run(next(cd_cwd()))
+ |P.Cd_resolve(cwd,target,back)->(match resolve cwd target with
+  |node,path->run(P.cd_after_resolve cd_canonical back target(P.Cd_resolved(node,path)))
+  |exception error when missing error->run(P.cd_after_resolve cd_canonical back target P.Cd_noent))
+ |P.Cd_directory(node,next)->run(next(directory node))
+ |P.Cd_set_variable(key,value,next)->set_variable key value;run(next())
+ |P.Cd_put_cwd(path,next)->put_cwd path;run(next())
+ |P.Cd_report plan->output plan
+ in run initial

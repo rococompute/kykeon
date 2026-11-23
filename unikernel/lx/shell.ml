@@ -485,9 +485,14 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Shell_scope_adapter.source (scope_source_effects io out (fun text->run_script io text ~stdin out)) name args
       | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
       | Command.Builtin_export ->
-          Shell_scope_adapter.export (scope_environment_effects io out (fun args->command io args ~stdin out)) name args
+          let module P=Shell_scope in
+          let effects=Shell_scope_adapter.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
+          let initial=Shell_scope_adapter.export_prepare effects(P.export_start effects.native effects.canonical name args)in
+          (match initial with
+          |P.Scope_output(which,text,status)->let write=match which with P.Scope_stdout->effects.stdout|P.Scope_stderr->effects.stderr in Shell_scope_adapter.output write text status
+          |other->Fun.id(Shell_scope_adapter.run_scoped effects other))
       | Command.Builtin_set ->
-          Shell_scope_adapter.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args
+          Fun.id(Shell_scope_adapter.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args)
       | Command.Builtin_shift ->
           let state, result = State.shift_positions int_of_string_opt Fun.id io.state args in
           io.state <- state; Lwt.return result
@@ -559,7 +564,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             missing=(function Vfs.Err _->true|_->false);set_variable=(set_var io);
             put_cwd=(fun path->io.state<-State.with_cwd io.state path);
             cd_stdout=(fun text->out.o text);cd_stderr=(fun text->out.e text);
-          }in Shell_scope_adapter.cd effects args
+          }in let initial=Shell_scope_adapter.cd_prepare effects(Shell_scope.cd_start effects.cd_canonical args)in
+          (match initial with
+          |Shell_scope.Cd_report plan->Shell_scope_adapter.cd_output effects.cd_canonical effects.cd_stdout effects.cd_stderr plan
+          |other->Fun.id(Shell_scope_adapter.cd_resume effects other))
       | Command.Builtin_tee ->
           Shell_path_io_adapter.tee path_io_native io out args stdin
       | Command.Builtin_ls ->
@@ -650,9 +658,18 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
           } name args
       | Command.Builtin_env ->
-          Shell_scope_adapter.environment (scope_environment_effects io out (fun args->command io args ~stdin out)) args
+          let module P=Shell_scope in
+          let effects=scope_environment_effects io out (fun args->command io args ~stdin out)in
+          let initial=Shell_scope_adapter.environment_prepare effects(P.environment_start args)in
+          (match initial with P.Scope_environment_display _->Fun.id(Shell_scope_adapter.run_environment effects initial)
+          |other->Shell_scope_adapter.run_environment effects other)
       | Command.Builtin_printenv ->
-          Shell_scope_adapter.printenv (scope_environment_effects io out (fun args->command io args ~stdin out)) args
+          let module P=Shell_scope in
+          let effects=Shell_scope_adapter.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
+          let initial=P.printenv_start effects.native args in
+          (match initial with
+          |P.Scope_print_fold _->Shell_scope_adapter.run_scoped effects initial
+          |other->Fun.id(Shell_scope_adapter.run_scoped effects other))
       | (Command.Builtin_uname | Command.Builtin_whoami | Command.Builtin_hostname | Command.Builtin_nproc | Command.Builtin_id) as compatibility ->
           let operation = match compatibility with Command.Builtin_uname -> Shell_clock.Uname | Command.Builtin_whoami -> Shell_clock.Whoami | Command.Builtin_hostname -> Shell_clock.Hostname | Command.Builtin_nproc -> Shell_clock.Nproc | _ -> Shell_clock.Id in
           Shell_clock_adapter.compatibility (fun text -> out.o text) (clock_texts ()) operation args
