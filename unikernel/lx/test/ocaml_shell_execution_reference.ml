@@ -55,6 +55,39 @@ let run_command effects context command =
        | (cond,body)::rest->in_cond effects.E.command_condition (fun()->effects.E.list cond context) >>= fun rc->if rc=0 then effects.E.list body context else go rest
        | []->if otherwise=[] then Lwt.return 0 else effects.E.list otherwise context
       in go arms)
+   | Shell_execution.Command_while_view (until,cond,body,rd) ->
+     effects.E.redirect rd context (fun context->
+      let context,cleanup=effects.E.consumable context in
+      Lwt.finalize(fun()->
+       let rec loop last k =
+        if k>100_000 then Lwt.return last else
+        in_cond effects.E.command_condition (fun()->effects.E.list cond context) >>= fun rc->
+        if (rc=0)<>until then
+          Lwt.catch(fun()->effects.E.list body context >|= fun r->`Next r)
+            (fun e->match effects.E.classify_loop e with
+             | Shell_execution.Failure_break n->Lwt.return(`Break n)
+             | Shell_execution.Failure_continue n->Lwt.return(`Cont n)
+             | Shell_execution.Failure_loop_other e->Lwt.fail e) >>= function
+          |`Next r->effects.E.pause() >>= fun()->loop r (k+1)
+          |`Break n->if n>1 then Lwt.fail(effects.E.break(n-1))else Lwt.return 0
+          |`Cont n->if n>1 then Lwt.fail(effects.E.continue(n-1))else loop 0(k+1)
+        else Lwt.return last
+       in loop 0 0)cleanup)
+   | Shell_execution.Command_for_view (name,words,body,rd) ->
+     effects.E.redirect rd context (fun context->
+      (match words with Some words->effects.E.expand_values words context|None->Lwt.return(effects.E.positions())) >>= fun values->
+      let rec loop last=function
+       |[]->Lwt.return last
+       |value::remaining->effects.E.set_variable name value;
+         Lwt.catch(fun()->effects.E.list body context >|= fun r->`Next r)
+          (fun e->match effects.E.classify_loop e with
+           |Shell_execution.Failure_break n->Lwt.return(`Break n)
+           |Shell_execution.Failure_continue n->Lwt.return(`Cont n)
+           |Shell_execution.Failure_loop_other e->Lwt.fail e) >>= function
+         |`Next r->loop r remaining
+         |`Break n->if n>1 then Lwt.fail(effects.E.break(n-1))else Lwt.return 0
+         |`Cont n->if n>1 then Lwt.fail(effects.E.continue(n-1))else loop 0 remaining
+      in loop 0 values)
    | Shell_execution.Command_other_view command -> effects.E.fallback command context)
   (fun error -> match effects.E.classify error with
    | Shell_execution.Failure_unbound name -> effects.E.report ("sh: "^name^": unbound variable\n") context >>= fun () -> Lwt.fail(effects.E.command_exit 1)

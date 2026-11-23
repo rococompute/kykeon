@@ -75,3 +75,46 @@ Proof. reflexivity. Qed.
 Theorem nonzero_negates_to_zero : forall status,
  PrimInt63.eqb status zero = false -> negate_status status = zero.
 Proof. intros status H. unfold negate_status. now rewrite H. Qed.
+
+Theorem while_guard_preserves_last : forall C I E until condition body last count,
+ PrimInt63.ltsb 100000%uint63 count = true ->
+ @command_while_step C I E until condition body last count = Command_done last.
+Proof. intros C I E until condition body last count H. unfold command_while_step. now rewrite H. Qed.
+Theorem while_at_limit_still_tests_condition : forall C I E until condition body last,
+ (match @command_while_step C I E until condition body last 100000%uint63 with Command_if_condition _ _ => true | _ => false end) = true.
+Proof. reflexivity. Qed.
+Theorem while_next_pauses : forall C I E until condition body count status,
+ @while_outcome C I E until condition body count (Loop_next status) =
+ Command_loop_pause (Command_while until condition body status (PrimInt63.add count one)).
+Proof. reflexivity. Qed.
+Theorem while_continue_keeps_zero_last : forall C I E until condition body count depth,
+ PrimInt63.ltsb one depth = false ->
+ @while_outcome C I E until condition body count (Loop_continue depth) =
+ Command_while until condition body zero (PrimInt63.add count one).
+Proof. intros C I E until condition body count depth H. unfold while_outcome. now rewrite H. Qed.
+Theorem while_outer_break_decrements : forall C I E until condition body count depth,
+ PrimInt63.ltsb one depth = true ->
+ @while_outcome C I E until condition body count (Loop_break depth) = Command_break (PrimInt63.sub depth one).
+Proof. intros C I E until condition body count depth H. unfold while_outcome. now rewrite H. Qed.
+Theorem for_empty_keeps_last : forall C I E name body last,
+ @command_for_step C I E name body last [] = Command_done last.
+Proof. reflexivity. Qed.
+Theorem for_sets_before_body : forall C I E name body last value remaining,
+ @command_for_step C I E name body last (value::remaining) =
+ Command_set_variable name value (Command_loop_body body (for_outcome name body remaining)).
+Proof. reflexivity. Qed.
+Theorem for_continue_keeps_zero_last : forall C I E name body remaining depth,
+ PrimInt63.ltsb one depth = false ->
+ @for_outcome C I E name body remaining (Loop_continue depth) = Command_for name body zero remaining.
+Proof. intros C I E name body remaining depth H. unfold for_outcome. now rewrite H. Qed.
+Theorem unknown_loop_error_propagates : forall E error,
+ @loop_error E (Failure_loop_other error) = inl error.
+Proof. reflexivity. Qed.
+Theorem while_redirects_before_consumable : forall C I E until condition body redirects,
+ @command_dispatch C I E (Command_while_view until condition body redirects) =
+ Command_redirect redirects (Command_consumable (Command_while until condition body zero zero)).
+Proof. reflexivity. Qed.
+Theorem for_expands_before_loop : forall C I E name words body redirects,
+ @command_dispatch C I E (Command_for_view name (Some words) body redirects) =
+ Command_redirect redirects (Command_expand_values words (fun values => Command_for name body zero values)).
+Proof. reflexivity. Qed.

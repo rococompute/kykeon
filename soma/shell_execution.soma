@@ -100,15 +100,25 @@ Inductive command_view (C I : Type) :=
 | Command_group_view (body : script C) (redirects : I)
 | Command_subshell_view (body : script C) (redirects : I)
 | Command_if_view (arms : list (script C * script C)) (otherwise : script C) (redirects : I)
+| Command_while_view (until : bool) (condition body : script C) (redirects : I)
+| Command_for_view (name : string) (words : option I) (body : script C) (redirects : I)
 | Command_other_view (command : C).
 Arguments Command_simple_view {C I} items. Arguments Command_not_view {C I} command.
 Arguments Command_group_view {C I} body redirects. Arguments Command_subshell_view {C I} body redirects.
-Arguments Command_if_view {C I} arms otherwise redirects. Arguments Command_other_view {C I} command.
+Arguments Command_if_view {C I} arms otherwise redirects.
+Arguments Command_while_view {C I} until condition body redirects. Arguments Command_for_view {C I} name words body redirects.
+Arguments Command_other_view {C I} command.
 Inductive command_failure (E : Type) :=
 | Failure_unbound (name : string) | Failure_command (status : PrimInt63.int)
 | Failure_filesystem (code : PrimInt63.int) | Failure_other (error : E).
 Arguments Failure_unbound {E} name. Arguments Failure_command {E} status.
 Arguments Failure_filesystem {E} code. Arguments Failure_other {E} error.
+Inductive loop_outcome := Loop_next (status : PrimInt63.int) | Loop_break (depth : PrimInt63.int) | Loop_continue (depth : PrimInt63.int).
+Inductive loop_failure (E : Type) := Failure_break (depth : PrimInt63.int) | Failure_continue (depth : PrimInt63.int) | Failure_loop_other (error : E).
+Arguments Failure_break {E} depth. Arguments Failure_continue {E} depth. Arguments Failure_loop_other {E} error.
+Definition loop_error {E} (failure : loop_failure E) : E + loop_outcome := match failure with
+| Failure_break depth => inr (Loop_break depth) | Failure_continue depth => inr (Loop_continue depth)
+| Failure_loop_other error => inl error end.
 Inductive command_action (C I E : Type) :=
 | Command_done (status : PrimInt63.int)
 | Command_pause (command : C)
@@ -120,6 +130,16 @@ Inductive command_action (C I E : Type) :=
 | Command_list (body : script C)
 | Command_if (arms : list (script C * script C)) (otherwise : script C)
 | Command_if_condition (body : script C) (next : PrimInt63.int -> command_action C I E)
+| Command_consumable (body : command_action C I E)
+| Command_while (until : bool) (condition body : script C) (last count : PrimInt63.int)
+| Command_for (name : string) (body : script C) (last : PrimInt63.int) (remaining : list string)
+| Command_expand_values (words : I) (next : list string -> command_action C I E)
+| Command_positions (next : list string -> command_action C I E)
+| Command_set_variable (name value : string) (next : command_action C I E)
+| Command_loop_body (body : script C) (next : loop_outcome -> command_action C I E)
+| Command_loop_pause (next : command_action C I E)
+| Command_break (depth : PrimInt63.int)
+| Command_continue (depth : PrimInt63.int)
 | Command_fallback (command : C)
 | Command_name (command : C) (next : option string -> command_action C I E)
 | Command_strerror (code : PrimInt63.int) (next : string -> command_action C I E)
@@ -131,6 +151,11 @@ Arguments Command_protected {C I E} command. Arguments Command_simple {C I E} it
 Arguments Command_negate {C I E} command. Arguments Command_redirect {C I E} items body.
 Arguments Command_subshell {C I E} body. Arguments Command_list {C I E} body.
 Arguments Command_if {C I E} arms otherwise. Arguments Command_if_condition {C I E} body next.
+Arguments Command_consumable {C I E} body. Arguments Command_while {C I E} until condition body last count.
+Arguments Command_for {C I E} name body last remaining. Arguments Command_expand_values {C I E} words next.
+Arguments Command_positions {C I E} next. Arguments Command_set_variable {C I E} name value next.
+Arguments Command_loop_body {C I E} body next. Arguments Command_loop_pause {C I E} next.
+Arguments Command_break {C I E} depth. Arguments Command_continue {C I E} depth.
 Arguments Command_fallback {C I E} command. Arguments Command_name {C I E} command next.
 Arguments Command_strerror {C I E} code next. Arguments Command_report_return {C I E} text status.
 Arguments Command_report_exit {C I E} text status. Arguments Command_fail {C I E} error.
@@ -142,11 +167,34 @@ Definition command_dispatch {C I E} (view : command_view C I) : command_action C
 | Command_group_view body redirects => Command_redirect redirects (Command_list body)
 | Command_subshell_view body redirects => Command_redirect redirects (Command_subshell (Command_list body))
 | Command_if_view arms otherwise redirects => Command_redirect redirects (Command_if arms otherwise)
+| Command_while_view until condition body redirects => Command_redirect redirects
+    (Command_consumable (Command_while until condition body zero zero))
+| Command_for_view name words body redirects => Command_redirect redirects
+    (match words with Some words => Command_expand_values words (fun values => Command_for name body zero values)
+     | None => Command_positions (fun values => Command_for name body zero values) end)
 | Command_other_view command => Command_fallback command end.
 Definition command_if_step {C I E} (arms : list (script C * script C)) otherwise : command_action C I E := match arms with
 | (condition,body)::remaining => Command_if_condition condition (fun status =>
     if PrimInt63.eqb status zero then Command_list body else Command_if remaining otherwise)
 | [] => match otherwise with [] => Command_done zero | _::_ => Command_list otherwise end end.
+Definition while_outcome {C I E} until condition body count outcome : command_action C I E := match outcome with
+| Loop_next status => Command_loop_pause (Command_while until condition body status (PrimInt63.add count one))
+| Loop_break depth => if PrimInt63.ltsb one depth then Command_break (PrimInt63.sub depth one) else Command_done zero
+| Loop_continue depth => if PrimInt63.ltsb one depth then Command_continue (PrimInt63.sub depth one)
+    else Command_while until condition body zero (PrimInt63.add count one) end.
+Definition command_while_step {C I E} (until : bool) condition body last count : command_action C I E :=
+ if PrimInt63.ltsb 100000%uint63 count then Command_done last
+ else Command_if_condition condition (fun status =>
+   if xorb (PrimInt63.eqb status zero) until then Command_loop_body body (while_outcome until condition body count)
+   else Command_done last).
+Definition for_outcome {C I E} name body remaining outcome : command_action C I E := match outcome with
+| Loop_next status => Command_for name body status remaining
+| Loop_break depth => if PrimInt63.ltsb one depth then Command_break (PrimInt63.sub depth one) else Command_done zero
+| Loop_continue depth => if PrimInt63.ltsb one depth then Command_continue (PrimInt63.sub depth one)
+    else Command_for name body zero remaining end.
+Definition command_for_step {C I E} name body last remaining : command_action C I E := match remaining with
+| [] => Command_done last
+| value::remaining => Command_set_variable name value (Command_loop_body body (for_outcome name body remaining)) end.
 Definition command_error {C I E} command (failure : command_failure E) : command_action C I E := match failure with
 | Failure_unbound name => Command_report_exit ("sh: " ++ name ++ ": unbound variable" ++ String (Ascii.ascii_of_nat 10) "") one
 | Failure_command status => Command_done status
@@ -155,4 +203,4 @@ Definition command_error {C I E} command (failure : command_failure E) : command
     Command_strerror code (fun message => Command_report_return ("sh: " ++ name ++ message ++ String (Ascii.ascii_of_nat 10) "") one))
 | Failure_other error => Command_fail error end.
 Definition main := (@list_start,@list_step,@andor_start,@andor_step,@check_exit,@pipeline_start,@pipeline_step,
- enter_condition,leave_condition,@command_start,@command_dispatch,@command_if_step,@command_error,negate_status).
+ enter_condition,leave_condition,@command_start,@command_dispatch,@command_if_step,@command_error,negate_status,@command_while_step,@command_for_step,@loop_error).

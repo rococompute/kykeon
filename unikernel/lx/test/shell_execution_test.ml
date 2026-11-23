@@ -3,13 +3,15 @@ module E=Shell_execution_adapter
 module O=Ocaml_shell_execution_reference
 exception Exit of int
 exception Command_fault of int
+exception Loop_break_exn of int
+exception Loop_continue_exn of int
 let context=Lwt.new_key ()
 type command={id:int;status:int;text:string;mode:int;negated:bool;mutation:int}
-type state={mutable status:int;mutable condition:int;mutable errexit:bool;mutable pipefail:bool;mutable piped:bool;mutable count:int}
+type state={mutable status:int;mutable condition:int;mutable errexit:bool;mutable pipefail:bool;mutable piped:bool;mutable count:int;mutable registered:int}
 type runtime={state:state;events:string list ref;pending:(unit->unit)Queue.t;captures:(int*Buffer.t)list ref;output:Buffer.t;effects:(command,int*Buffer.t)E.effects}
 let make_runtime ~initial ~fault ~kind =
  let status,condition,errexit,pipefail=initial in
- let state={status;condition;errexit;pipefail;piped=false;count=0} in
+ let state={status;condition;errexit;pipefail;piped=false;count=0;registered=0} in
  let events=ref [] and left=ref fault and captures=ref [] and next_capture=ref 0 in
  let pending=Queue.create () and output=Buffer.create 32 in
  let log text=
@@ -54,7 +56,7 @@ let make_runtime ~initial ~fault ~kind =
  } in {state;events;pending;captures;output;effects}
 let state_snapshot runtime=
  let s=runtime.state in
- s.status,s.condition,s.errexit,s.pipefail,s.piped,s.count,Buffer.contents runtime.output,List.map(fun(id,b)->id,Buffer.contents b)!(runtime.captures)
+ s.status,s.condition,s.errexit,s.pipefail,s.piped,s.count,s.registered,Buffer.contents runtime.output,List.map(fun(id,b)->id,Buffer.contents b)!(runtime.captures)
 let promise_status=function
  |`Thrown error->"Throw:"^Printexc.to_string error
  |`Promise promise->match Lwt.state promise with Lwt.Return rc->"Return:"^string_of_int rc|Lwt.Fail e->"Fail:"^Printexc.to_string e|Lwt.Sleep->"Sleep"
@@ -122,12 +124,12 @@ let () =
 
 module P=Shell_execution
 let ast_checked=ref 0
-let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views engine =
+let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans views engine =
  let runtime=make_runtime ~initial ~fault:None ~kind in
  let remaining=ref fault in
  let log text=
    runtime.events:=(Printf.sprintf "%d:%s" (Option.value ~default:(-1)(Lwt.get context)) text)::!(runtime.events);
-   match !remaining with None->()|Some 0->if kind=0 then failwith"ast primitive fault"else invalid_arg"ast primitive fault"|Some n->remaining:=Some(n-1)
+   match !remaining with None->()|Some 0->if kind mod 2=0 then failwith"ast primitive fault"else invalid_arg"ast primitive fault"|Some n->remaining:=Some(n-1)
  in
  let unit_effect mode text=
    log text;
@@ -139,14 +141,25 @@ let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views engine =
    |_->let promise,waiter=Lwt.wait()in Queue.add(fun()->Lwt.wakeup_exn waiter(Failure"ast rejected fault"))runtime.pending;promise
  in
  let condition={E.get_condition=(fun()->log"ast-get-condition";runtime.state.condition);
-   put_condition=(fun n->log("ast-put-condition:"^string_of_int n);runtime.state.condition<-n)}in
+   put_condition=(fun n->log("ast-put-condition:"^string_of_int n);runtime.state.condition<-n;if kind>=2 then log("ast-condition-written:"^string_of_int n))}in
  let dispatch=ref(fun _ _->assert false)in
+ let plan_counts=Hashtbl.create 8 and registrations=ref [] and next_registration=ref 0 in
+ let run_list body =
+  match body with
+  | [([command],[])] when List.mem_assoc command.id plans ->
+    let previous=Option.value~default:0(Hashtbl.find_opt plan_counts command.id)in
+    Hashtbl.replace plan_counts command.id(previous+1);
+    let choices=List.assoc command.id plans in
+    let selected=List.nth choices(min previous(List.length choices-1))in
+    log(Printf.sprintf"plan:%d:%d"command.id previous);runtime.effects.run_command selected
+  | _ -> O.run_list runtime.effects body
+ in
  let effects={E.command_condition=condition;
    pause=(fun()->unit_effect pause_mode "pause");
    view=(fun command->log("view:"^string_of_int command.id);Option.value ~default:(P.Command_simple_view command)(List.assoc_opt command.id views));
    simple=(fun command channel->log(Printf.sprintf "simple:%d:ctx=%d"command.id channel);runtime.effects.run_command command);
    command=(fun command channel->log(Printf.sprintf"nested:%d:ctx=%d"command.id channel);!dispatch channel command);
-   list=(fun body channel->log(Printf.sprintf"list:%s:ctx=%d"(String.concat","(List.map(fun(first,_)->String.concat"+"(List.map(fun c->string_of_int c.id)first))body))channel);O.run_list runtime.effects body);
+   list=(fun body channel->log(Printf.sprintf"list:%s:ctx=%d"(String.concat","(List.map(fun(first,_)->String.concat"+"(List.map(fun c->string_of_int c.id)first))body))channel);run_list body);
    redirect=(fun rd channel body->
      log(Printf.sprintf"redirect:%d:ctx=%d"rd.id channel);
      if rd.mode=3 then raise(Command_fault rd.id)else if rd.mode=2 then Lwt.fail(Command_fault rd.id)
@@ -154,6 +167,23 @@ let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views engine =
       Lwt.finalize(fun()->body(channel+1))(fun()->log("redirect-clean:"^string_of_int rd.id);Lwt.return_unit));
    subshell=(fun body->log"subshell";let condition=runtime.state.condition and errexit=runtime.state.errexit and pipefail=runtime.state.pipefail in
       Lwt.finalize body(fun()->log"subshell-clean";runtime.state.condition<-condition;runtime.state.errexit<-errexit;runtime.state.pipefail<-pipefail;Lwt.return_unit));
+   consumable=(fun channel->
+     log("consumable-enter:"^string_of_int channel);incr next_registration;
+     let id= !next_registration and input=ref None in registrations:=(id,input)::!registrations;runtime.state.registered<-runtime.state.registered+1;
+     if kind>=2 then log("consumable-registered:"^string_of_int id);
+     (channel+100),(fun()->log(Printf.sprintf"consumable-clean:%d:registered=%b"id(List.mem_assoc id !registrations));registrations:=List.filter(fun(other,_)->other<>id)!registrations;runtime.state.registered<-runtime.state.registered-1;if kind>=2 then log("consumable-removed:"^string_of_int id);Lwt.return_unit));
+   expand_values=(fun words channel->unit_effect words.mode(Printf.sprintf"expand-values:%d:ctx=%d"words.id channel) >|= fun()->if words.status=0 then [] else ["first";"second";"last"]);
+   positions=(fun()->log"positions";["p1";"p2";"p3"]);
+   set_variable=(fun name value->log("set-variable:"^name^":"^value);Buffer.add_string runtime.output("set["^name^"]="^value^";");if kind>=2 then log("variable-written:"^name));
+   classify_loop=(fun error->log("classify-loop:"^Printexc.to_string error);match error with
+    |Loop_break_exn depth->P.Failure_break depth|Loop_continue_exn depth->P.Failure_continue depth
+    |Command_fault 10->P.Failure_break 1|Command_fault 11->P.Failure_break 2
+    |Command_fault 12->P.Failure_continue 1|Command_fault 13->P.Failure_continue 2
+    |Command_fault 14->P.Failure_break 0|Command_fault 15->P.Failure_continue 0
+    |Command_fault 16->P.Failure_break(-1)|Command_fault 17->P.Failure_continue(-1)
+    |_->P.Failure_loop_other error);
+   break=(fun depth->log("break:"^string_of_int depth);Loop_break_exn depth);
+   continue=(fun depth->log("continue:"^string_of_int depth);Loop_continue_exn depth);
    fallback=(fun command channel->log(Printf.sprintf"fallback:%d:ctx=%d"command.id channel);runtime.effects.run_command command);
    classify=(fun error->log("classify:"^Printexc.to_string error);match error with Command_fault id->(match id mod 4 with
        0->P.Failure_unbound"missing"|1->P.Failure_command(id mod 7)|2->P.Failure_filesystem 2|_->P.Failure_other error)
@@ -165,10 +195,10 @@ let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views engine =
  }in
  dispatch:=(fun channel command->engine effects channel command);
  runtime,(fun command->engine effects 10 command)
-let check_ast ?fault ?(kind=0) ?(pause_mode=0) ?(report_mode=0) ?(initial=(5,0,false,false)) views command=
+let check_ast ?(plans=[]) ?fault ?(kind=0) ?(pause_mode=0) ?(report_mode=0) ?(initial=(5,0,false,false)) views command=
  incr ast_checked;
- let old,startold=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views O.run_command in
- let fresh,startnew=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode views E.run_command in
+ let old,startold=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans views O.run_command in
+ let fresh,startnew=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans views E.run_command in
  let expected=observe old(fun()->startold command)and actual=observe fresh(fun()->startnew command)in
  if expected<>actual then failwith(Printf.sprintf"AST mismatch case=%d command=%d pause=%d report=%d fault=%s old=%s new=%s"!ast_checked command.id pause_mode report_mode
   (match fault with None->"none"|Some n->string_of_int n)(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
@@ -215,3 +245,97 @@ let ()=
  let chain=List.init 25(fun n->1000+n,P.Command_not_view(command(1001+n)0))in
  check_ast ~pause_mode:1 chain (command 1000 0);
  Printf.printf"shell execution AST: %d results/states/effects/scopes/async phases passed\n%!"!ast_checked
+
+let () =
+ let before= !ast_checked in
+ let script c=[([c],[])]in
+ let cond=command 301 0 and body=command 302 0 and rd=command 300 0 and root=command 303 0 in
+ let controls=[command 10 8;command~mode:2 10 8;command~mode:2 11 8;command~mode:2 12 8;command~mode:2 13 8;
+   command~mode:2 14 8;command~mode:2 15 8;command~mode:2 16 8;command~mode:2 17 8;command~mode:2 18 8;
+   command~mode:3 10 8;command~mode:4 12 8;command~mode:1 20 7;command~mutation:1 21 2]in
+ let fixtures=ref[]in
+ List.iter(fun until->List.iter(fun outcome->
+  let continuing=if until then 1 else 0 and stopping=if until then 0 else 1 in
+  let plans=[301,[command 31 continuing;command~mode:1 32 continuing;command 33 stopping];302,[outcome;command 34 7]]in
+  fixtures:=(plans,[303,P.Command_while_view(until,script cond,script body,rd)])::!fixtures
+ )controls)[false;true];
+ List.iter(fun words->List.iter(fun outcome->fixtures:=([302,[outcome;command 34 7]],[303,P.Command_for_view("value",words,script body,rd)])::!fixtures)controls)
+  [None;Some(command 50 0);Some(command 51 1);Some(command~mode:1 52 1);Some(command~mode:2 53 1);Some(command~mode:3 54 1)];
+ List.iter(fun(plans,views)->List.iter(fun pause_mode->List.iter(fun initial->
+  check_ast ~plans ~pause_mode ~initial views root
+ )[(5,0,false,false);(5,2,true,true)])[0;1])!fixtures;
+ List.iteri(fun index(plans,views)->if index mod 4=0 then List.iter(fun kind->for fault=0 to 60 do
+  check_ast ~plans ~fault ~kind views root;
+  check_ast ~plans ~fault ~kind ~pause_mode:1 views root
+ done)[0;1;2;3])!fixtures;
+ let random=Random.State.make[|314159;26|]in
+ for _=1 to 5000 do
+  let until=Random.State.bool random in
+  let continuing=if until then 1 else 0 and stopping=if until then 0 else 1 in
+  let plan=List.init(Random.State.int random 6)(fun id->command~mode:(Random.State.int random 2)(100+id)continuing)@[command 200 stopping]in
+  let outcome=List.nth controls(Random.State.int random(List.length controls))in
+  let view=if Random.State.bool random then P.Command_while_view(until,script cond,script body,rd)
+    else P.Command_for_view("random",(if Random.State.bool random then None else Some(command~mode:(Random.State.int random 2)51 1)),script body,rd)in
+  check_ast ~plans:[301,plan;302,[outcome;command 34 7]] ~pause_mode:(Random.State.int random 2)
+   ~initial:(5,Random.State.int random 5-2,Random.State.bool random,Random.State.bool random)[303,view]root
+ done;
+ Printf.printf"shell execution loops: %d results/states/effects/scopes/async phases passed\n%!"(!ast_checked-before)
+
+let loop_bound engine =
+ let condition=ref 0 and condition_calls=ref 0 and body_calls=ref 0 and pause_calls=ref 0 and cleanups=ref 0 in
+ let effects={E.command_condition={get_condition=(fun()-> !condition);put_condition=(fun count->condition:=count)};
+  pause=(fun()->incr pause_calls;Lwt.return_unit);
+  view=(fun _->P.Command_while_view(false,[([1],[])],[([2],[])],0));
+  simple=(fun _ _->assert false);command=(fun _ _->assert false);
+  list=(fun script _->(if script=[([1],[])]then incr condition_calls else incr body_calls);Lwt.return 0);
+  redirect=(fun _ context body->body context);subshell=(fun body->body());
+  consumable=(fun context->context,(fun()->incr cleanups;Lwt.return_unit));
+  expand_values=(fun _ _->assert false);positions=(fun()->[]);set_variable=(fun _ _->assert false);
+  classify_loop=(fun error->P.Failure_loop_other error);break=(fun depth->Loop_break_exn depth);continue=(fun depth->Loop_continue_exn depth);
+  fallback=(fun _ _->assert false);classify=(fun error->P.Failure_other error);simple_word=(fun _->None);
+  strerror=string_of_int;report=(fun _ _->Lwt.return_unit);command_exit=(fun status->Exit status)}in
+ let promise=engine effects () 0 in
+ let status=match Lwt.state promise with Lwt.Return status->status|Lwt.Fail error->raise error|Lwt.Sleep->failwith"lean bound unexpectedly slept"in
+ status,!condition,!condition_calls,!body_calls,!pause_calls,!cleanups
+let ()=
+ let expected=loop_bound O.run_command and actual=loop_bound E.run_command in
+ if expected<>actual || actual<>(0,0,100001,100001,100002,1)then failwith"historical while iteration bound changed";
+ Printf.printf"shell execution loops: historical 100001-iteration guard and cleanup matched\n%!"
+
+let () =
+ let old_consumable= !(Shell.consumable)in
+ let sentinel_state=ref None in
+ let sentinel ()=Lwt.return"sentinel"in
+ let install ()=Shell.consumable:=[sentinel,sentinel_state]in
+ let check_cleanup ()=match !(Shell.consumable)with
+  |[(source,state)]when source==sentinel && state==sentinel_state->()
+  |_->failwith"production consumable source/ref identity leaked or changed"
+ in
+ let run script expected_output expected_status=
+  install();let calls=ref 0 and output=Buffer.create 32 in
+  let io=Shell.make_io ~read:(fun _ _->Lwt.return"")~write:(fun _ text->Buffer.add_string output text;Lwt.return_unit)
+    ~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+  let stdin ()=incr calls;Lwt.return"a\nb\n"in
+  let out={Shell.o=(fun text->Buffer.add_string output text;Lwt.return_unit);e=(fun _->Lwt.return_unit)}in
+  let status=Lwt_main.run(Shell.script_exit(fun()->Shell.run_script io script~stdin out))in
+  if status<>expected_status || Buffer.contents output<>expected_output || !calls<>1 then failwith"production while/for input/status regression";
+  check_cleanup()
+ in
+ run "while IFS= read -r line; do printf '[%s]' \"$line\"; done" "[a][b]"0;
+ run "while read line; do for item in 1 2; do if test \"$line\" = b; then break 2; fi; printf '%s%s' \"$line\" \"$item\"; done; done" "a1a2"0;
+ run "while read line; do for item in 1 2; do printf '%s%s' \"$line\" \"$item\"; continue 2; done; done" "a1b1"0;
+ run "f() { while read line; do return 7; done; }; f" ""7;
+ run "set -u; while read line; do printf '%s' \"$undefined\"; done" ""1;
+ install();
+ let input,_=Lwt.task()in
+ let io=Shell.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+ let out={Shell.o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}in
+ let input_calls=ref 0 in
+ let waiting=Shell.run_script io "while read line; do :; done" ~stdin:(fun()->incr input_calls;input)out in
+ for _=1 to 4 do Lwt_main.run(Lwt.pause())done;
+ if !input_calls<>1 then failwith"production pending input was not requested exactly once";
+ if List.length !(Shell.consumable)<>2 || Lwt.state waiting<>Lwt.Sleep then failwith"production pending consumable was not registered";
+ Lwt.cancel waiting;
+ check_cleanup();
+ Shell.consumable:=old_consumable;
+ Printf.printf"shell execution loops: production consumable closure/ref identity, input caching, break/continue/return/error/cancel cleanup passed\n%!"

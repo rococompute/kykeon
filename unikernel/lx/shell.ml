@@ -1235,39 +1235,6 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     } in Shell_execution_adapter.run_list effects l
   and run_cmd c ~stdin out =
     let fallback c (stdin,out) = match c with
-        | Syntax.While (until, cond, body, rd) ->
-            with_redirs rd ~stdin out (fun ~stdin out ->
-                (* one input for the whole loop, consumed by read *)
-                let st = ref None in
-                let rec src () = match !st with Some s -> Lwt.return s | None -> stdin () >|= fun s -> st := Some s; ignore src; s in
-                consumable := (src, st) :: !consumable;
-                let stdin = src in
-                Lwt.finalize (fun () ->
-                let rec loop last k =
-                  if k > 100_000 then Lwt.return last
-                  else
-                    in_cond (fun () -> run_list cond ~stdin out) >>= fun rc ->
-                    if (rc = 0) <> until then
-                      Lwt.catch (fun () -> run_list body ~stdin out >|= fun r -> `Next r) (function Break n -> Lwt.return (`Break n) | Continue n -> Lwt.return (`Cont n) | e -> Lwt.fail e) >>= function
-                      | `Next r -> Lwt.pause () >>= fun () -> loop r (k + 1)
-                      | `Break n -> if n > 1 then Lwt.fail (Break (n - 1)) else Lwt.return 0
-                      | `Cont n -> if n > 1 then Lwt.fail (Continue (n - 1)) else loop 0 (k + 1)
-                    else Lwt.return last
-                in
-                loop 0 0) (fun () -> consumable := List.filter (fun (f, _) -> f != src) !consumable; Lwt.return_unit))
-        | Syntax.For (var, words, body, rd) ->
-            with_redirs rd ~stdin out (fun ~stdin out ->
-                (match words with Some ws -> expand_all ws | None -> Lwt.return io.state.State.state_pos) >>= fun values ->
-                let rec loop last = function
-                  | [] -> Lwt.return last
-                  | v :: rest -> (
-                      set_var io var v;
-                      Lwt.catch (fun () -> run_list body ~stdin out >|= fun r -> `Next r) (function Break n -> Lwt.return (`Break n) | Continue n -> Lwt.return (`Cont n) | e -> Lwt.fail e) >>= function
-                      | `Next r -> loop r rest
-                      | `Break n -> if n > 1 then Lwt.fail (Break (n - 1)) else Lwt.return 0
-                      | `Cont n -> if n > 1 then Lwt.fail (Continue (n - 1)) else loop 0 rest)
-                in
-                loop 0 values)
         | Syntax.Case (subject, arms, rd) ->
             with_redirs rd ~stdin out (fun ~stdin out ->
                 expand ~glob:false ~split:false (match subject with Syntax.W w -> w | _ -> "") >>= fun s ->
@@ -1294,12 +1261,23 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         | Syntax.Group (body,rd) -> P.Command_group_view (body,rd)
         | Syntax.Subshell (body,rd) -> P.Command_subshell_view (body,rd)
         | Syntax.If (arms,otherwise,rd) -> P.Command_if_view (arms,otherwise,rd)
+        | Syntax.While (until,condition,body,rd) -> P.Command_while_view (until,condition,body,rd)
+        | Syntax.For (name,words,body,rd) -> P.Command_for_view (name,words,body,rd)
         | command -> P.Command_other_view command);
       simple=(fun items (stdin,out) -> exec_simple items ~stdin out);
       command=(fun command (stdin,out) -> run_cmd command ~stdin out);
       list=(fun body (stdin,out) -> run_list body ~stdin out);
       redirect=(fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)));
-      subshell=(fun body -> subshell io body);fallback;
+      subshell=(fun body -> subshell io body);
+      consumable=(fun (stdin,out) ->
+        let state=ref None in
+        let rec source () = match !state with Some text -> Lwt.return text | None -> stdin () >|= fun text -> state := Some text; ignore source; text in
+        consumable := (source,state) :: !consumable;
+        (source,out),(fun () -> consumable := List.filter (fun (other,_) -> other != source) !consumable; Lwt.return_unit));
+      expand_values=(fun words _ -> expand_all words);positions=(fun () -> io.state.State.state_pos);
+      set_variable=(set_var io);
+      classify_loop=(function Break depth -> P.Failure_break depth | Continue depth -> P.Failure_continue depth | error -> P.Failure_loop_other error);
+      break=(fun depth -> Break depth);continue=(fun depth -> Continue depth);fallback;
       classify=(function Unbound name -> P.Failure_unbound name | Cmd_failed status -> P.Failure_command status
         | Vfs.Err code -> P.Failure_filesystem code | error -> P.Failure_other error);
       simple_word=(function Syntax.Simple (Syntax.W word::_) -> Some word | _ -> None);

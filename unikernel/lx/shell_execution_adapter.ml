@@ -65,6 +65,13 @@ type ('c,'i,'q) command_effects = {
  list : ('c list * (string * 'c list) list) list -> 'q -> int Lwt.t;
  redirect : 'i -> 'q -> ('q -> int Lwt.t) -> int Lwt.t;
  subshell : (unit -> int Lwt.t) -> int Lwt.t;
+ consumable : 'q -> 'q * (unit -> unit Lwt.t);
+ expand_values : 'i -> 'q -> string list Lwt.t;
+ positions : unit -> string list;
+ set_variable : string -> string -> unit;
+ classify_loop : exn -> exn P.loop_failure;
+ break : int -> exn;
+ continue : int -> exn;
  fallback : 'c -> 'q -> int Lwt.t;
  classify : exn -> exn P.command_failure;
  simple_word : 'c -> string option;
@@ -86,6 +93,21 @@ let rec execute_command effects context = function
  | P.Command_if (arms,otherwise) -> execute_command effects context (P.command_if_step arms otherwise)
  | P.Command_if_condition (body,next) ->
     in_cond effects.command_condition (fun () -> effects.list body context) >>= fun status -> execute_command effects context (next status)
+ | P.Command_consumable body ->
+    let context,cleanup=effects.consumable context in
+    Lwt.finalize (fun () -> execute_command effects context body) cleanup
+ | P.Command_while (until,condition,body,last,count) -> execute_command effects context (P.command_while_step until condition body last count)
+ | P.Command_for (name,body,last,remaining) -> execute_command effects context (P.command_for_step name body last remaining)
+ | P.Command_expand_values (words,next) -> effects.expand_values words context >>= fun values -> execute_command effects context (next values)
+ | P.Command_positions next -> let values=effects.positions () in execute_command effects context (next values)
+ | P.Command_set_variable (name,value,next) -> effects.set_variable name value; execute_command effects context next
+ | P.Command_loop_body (body,next) ->
+    Lwt.catch (fun () -> effects.list body context >|= fun status -> P.Loop_next status)
+      (fun error -> match P.loop_error (effects.classify_loop error) with P.Inl error -> Lwt.fail error | P.Inr outcome -> Lwt.return outcome)
+    >>= fun outcome -> execute_command effects context (next outcome)
+ | P.Command_loop_pause next -> effects.pause () >>= fun () -> execute_command effects context next
+ | P.Command_break depth -> Lwt.fail (effects.break depth)
+ | P.Command_continue depth -> Lwt.fail (effects.continue depth)
  | P.Command_fallback command -> effects.fallback command context
  | P.Command_name (command,next) -> let name=effects.simple_word command in execute_command effects context (next name)
  | P.Command_strerror (code,next) -> let message=effects.strerror code in execute_command effects context (next message)
