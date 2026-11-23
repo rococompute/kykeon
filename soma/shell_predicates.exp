@@ -1,0 +1,36 @@
+Theorem empty_expression_starts_call : expr_control_state (expr_start []) = Expr_call Expr_or.
+Proof. reflexivity. Qed.
+Theorem completed_expression_keeps_value : forall value, expr_finish [] value = Expr_done value.
+Proof. reflexivity. Qed.
+Theorem trailing_expression_argument_rejected : forall value first rest,
+ expr_finish (first::rest) value = Expr_error ("syntax error: unexpected argument '" ++ first ++ "'").
+Proof. reflexivity. Qed.
+Theorem false_empty_expression : truth "" = false.
+Proof. reflexivity. Qed.
+Theorem false_zero_expression : truth "0" = false.
+Proof. reflexivity. Qed.
+Theorem empty_index_is_zero : forall selected pos, index_chars [] selected pos = 0.
+Proof. reflexivity. Qed.
+Theorem descendant_preserves_tokens : forall tokens frames level frame,
+ expr_descend tokens frames level frame = expr_continue tokens (frame::frames) (Expr_call level).
+Proof. reflexivity. Qed.
+
+Theorem or_evaluates_right_even_when_left_true : forall R G (native : expr_intrinsics R G) rest frames value,
+ expr_step native {|expr_tokens := "|"::rest;expr_frames := Or_left::frames;expr_control_state := Expr_value value|} =
+ expr_descend rest frames Expr_or (Or_right value).
+Proof. reflexivity. Qed.
+Theorem and_evaluates_right_even_when_left_false : forall R G (native : expr_intrinsics R G) rest frames value,
+ expr_step native {|expr_tokens := "&"::rest;expr_frames := And_left::frames;expr_control_state := Expr_value value|} =
+ expr_descend rest frames Expr_and (And_right value).
+Proof. reflexivity. Qed.
+Theorem primary_literal_consumes_one : forall R G (native : expr_intrinsics R G) text rest frames,
+ member text ["(";"length";"substr";"index";"match";"+"] = false ->
+ expr_step native {|expr_tokens := text::rest;expr_frames := frames;expr_control_state := Expr_call Expr_primary|} =
+ expr_return rest frames text.
+Proof.
+ intros R G native text rest frames H.
+ unfold member in H; cbn in H.
+ repeat rewrite Bool.orb_false_iff in H.
+ destruct H as [Hparen [Hlength [Hsubstr [Hindex [Hmatch [Hplus _]]]]]].
+ unfold expr_step. cbn -[text_is]. unfold text_is in *. now rewrite Hparen,Hlength,Hsubstr,Hindex,Hmatch,Hplus.
+Qed.

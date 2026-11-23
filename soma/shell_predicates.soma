@@ -1,0 +1,168 @@
+(** Shell expression policies. Parsing is a resumable machine with an explicit
+    continuation stack; the native driver supplies no iteration limit. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition wzero := 0%uint63.
+Definition wone := 1%uint63.
+Definition trim_byte c := existsb (fun n => byte_is n c) [32;12;10;13;9].
+Fixpoint trim_front chars := match chars with [] => [] | c::rest =>
+  if trim_byte c then trim_front rest else chars end.
+Definition trim text := string_of_list_ascii (reverse (trim_front (reverse (trim_front (list_ascii_of_string text))))).
+Definition text_is a b := String.eqb a b.
+Definition member text choices := existsb (String.eqb text) choices.
+Definition truth text := negb (text_is text "") && negb (text_is text "0").
+Definition boolean_text (value : bool) := if value then "1" else "0".
+Record expr_intrinsics (R G : Type) := {
+  integer_parse : string -> option PrimInt63.int;
+  integer_text : PrimInt63.int -> string;
+  native_word : nat -> PrimInt63.int;
+  text_compare : string -> string -> PrimInt63.int;
+  text_substring : string -> PrimInt63.int -> PrimInt63.int -> string;
+  regex_compile : string -> string + R;
+  regex_execute : R -> string -> option G;
+  regex_groups : R -> PrimInt63.int;
+  regex_offset : G -> PrimInt63.int * PrimInt63.int;
+  regex_group : G -> PrimInt63.int -> string
+}.
+Arguments integer_parse {R G} _ _. Arguments integer_text {R G} _ _.
+Arguments native_word {R G} _ _. Arguments text_compare {R G} _ _ _.
+Arguments text_substring {R G} _ _ _ _. Arguments regex_compile {R G} _ _.
+Arguments regex_execute {R G} _ _ _. Arguments regex_groups {R G} _ _.
+Arguments regex_offset {R G} _ _. Arguments regex_group {R G} _ _ _.
+Definition number {R G} (native : expr_intrinsics R G) text := integer_parse native (trim text).
+Definition compare_word op value :=
+  if text_is op "=" || text_is op "==" then PrimInt63.eqb value wzero
+  else if text_is op "!=" then negb (PrimInt63.eqb value wzero)
+  else if text_is op "<" then PrimInt63.ltsb value wzero
+  else if text_is op ">" then PrimInt63.ltsb wzero value
+  else if text_is op "<=" then PrimInt63.lesb value wzero
+  else PrimInt63.lesb wzero value.
+Definition compare_numeric op lval rval :=
+  if text_is op "=" || text_is op "==" then PrimInt63.eqb lval rval
+  else if text_is op "!=" then negb (PrimInt63.eqb lval rval)
+  else if text_is op "<" then PrimInt63.ltsb lval rval
+  else if text_is op ">" then PrimInt63.ltsb rval lval
+  else if text_is op "<=" then PrimInt63.lesb lval rval
+  else PrimInt63.lesb rval lval.
+Definition expression_compare {R G} (native : expr_intrinsics R G) op lval rval :=
+  match number native lval with
+  | Some _ => match number native rval with
+    | Some _ => match number native rval with
+      | Some rval => match number native lval with Some lval => inr (boolean_text (compare_numeric op lval rval))
+          | None => inl "non-integer argument" end
+      | None => inl "non-integer argument" end
+    | None => inr (boolean_text (compare_word op (text_compare native lval rval))) end
+  | None => inr (boolean_text (compare_word op (text_compare native lval rval))) end.
+Definition expression_arithmetic {R G} (native : expr_intrinsics R G) op lval rval : string + string :=
+  match number native rval with
+  | None => inl "non-integer argument"
+  | Some rval =>
+    if PrimInt63.eqb rval wzero && negb (text_is op "*") && negb (text_is op "+") && negb (text_is op "-")
+    then inl "division by zero"
+    else match number native lval with
+    | None => inl "non-integer argument"
+    | Some lval => inr (integer_text native (if text_is op "+" then PrimInt63.add lval rval
+      else if text_is op "-" then PrimInt63.sub lval rval else if text_is op "*" then PrimInt63.mul lval rval
+      else if text_is op "/" then PrimInt63.divs lval rval else PrimInt63.mods lval rval)) end end.
+Definition expression_match {R G} (native : expr_intrinsics R G) text pattern : string + string :=
+  match regex_compile native pattern with
+  | inl message => inl message
+  | inr regex => match regex_execute native regex text with
+    | Some groups => let '(start,_) := regex_offset native groups in
+      if PrimInt63.eqb start wzero then
+        if PrimInt63.ltsb wzero (regex_groups native regex) then inr (regex_group native groups wone)
+        else let '(_,ending) := regex_offset native groups in inr (integer_text native ending)
+      else inr (if PrimInt63.ltsb wzero (regex_groups native regex) then "" else "0")
+    | None => inr (if PrimInt63.ltsb wzero (regex_groups native regex) then "" else "0") end end.
+Fixpoint index_chars chars selected pos := match chars with
+| [] => 0 | c::rest => if existsb (Ascii.eqb c) selected then S pos else index_chars rest selected (S pos) end.
+Definition expression_index {R G} (native : expr_intrinsics R G) text selected :=
+  integer_text native (native_word native (index_chars (list_ascii_of_string text) (list_ascii_of_string selected) 0)).
+Definition expression_substring {R G} (native : expr_intrinsics R G) text position count :=
+  let length := native_word native (String.length text) in
+  if PrimInt63.ltsb position wone || PrimInt63.ltsb count wone || PrimInt63.ltsb length position then ""
+  else let available := PrimInt63.add (PrimInt63.sub length position) wone in
+    text_substring native text (PrimInt63.sub position wone) (if PrimInt63.ltsb count available then count else available).
+Inductive expr_level := Expr_or | Expr_and | Expr_compare | Expr_add | Expr_multiply | Expr_match | Expr_primary.
+Inductive expr_frame :=
+| Or_left | Or_right (lval : string) | And_left | And_right (lval : string)
+| Compare_left | Compare_right (op lval : string)
+| Add_left | Add_right (op lval : string)
+| Multiply_left | Multiply_right (op lval : string)
+| Match_left | Match_right (lval : string)
+| Parenthesis | Length | Substring_text | Substring_position (text : string)
+| Substring_count (text : string) (position : PrimInt63.int)
+| Index_text | Index_chars (text : string) | Match_text | Match_pattern (text : string).
+Inductive expr_control := Expr_call (level : expr_level) | Expr_value (value : string).
+Record expr_state := { expr_tokens : list string; expr_frames : list expr_frame; expr_control_state : expr_control }.
+Inductive expr_step_result := Expr_more (state : expr_state) | Expr_done (value : string) | Expr_error (message : string).
+Definition expr_start tokens := {| expr_tokens := tokens; expr_frames := []; expr_control_state := Expr_call Expr_or |}.
+Definition expr_continue tokens frames control := Expr_more {|expr_tokens := tokens;expr_frames := frames;expr_control_state := control|}.
+Definition expr_return tokens frames value := expr_continue tokens frames (Expr_value value).
+Definition expr_descend tokens frames level frame := expr_continue tokens (frame::frames) (Expr_call level).
+Definition expr_finish tokens value := match tokens with [] => Expr_done value
+| first::_ => Expr_error ("syntax error: unexpected argument '" ++ first ++ "'") end.
+Definition expr_step {R G} (native : expr_intrinsics R G) state :=
+  let tokens := expr_tokens state in let frames := expr_frames state in
+  match expr_control_state state with
+  | Expr_call level => match level with
+    | Expr_or => expr_descend tokens frames Expr_and Or_left
+    | Expr_and => expr_descend tokens frames Expr_compare And_left
+    | Expr_compare => expr_descend tokens frames Expr_add Compare_left
+    | Expr_add => expr_descend tokens frames Expr_multiply Add_left
+    | Expr_multiply => expr_descend tokens frames Expr_match Multiply_left
+    | Expr_match => expr_descend tokens frames Expr_primary Match_left
+    | Expr_primary => match tokens with
+      | [] => Expr_error "syntax error: missing argument"
+      | first::rest =>
+        if text_is first "(" then expr_descend rest frames Expr_or Parenthesis
+        else if text_is first "length" then expr_descend rest frames Expr_primary Length
+        else if text_is first "substr" then expr_descend rest frames Expr_primary Substring_text
+        else if text_is first "index" then expr_descend rest frames Expr_primary Index_text
+        else if text_is first "match" then expr_descend rest frames Expr_primary Match_text
+        else if text_is first "+" then match rest with [] => Expr_error "syntax error"
+          | value::rest => expr_return rest frames value end
+        else expr_return rest frames first end end
+  | Expr_value value => match frames with
+    | [] => expr_finish tokens value
+    | frame::frames => match frame with
+      | Or_left => match tokens with "|"::rest => expr_descend rest frames Expr_or (Or_right value) | _ => expr_return tokens frames value end
+      | Or_right lval => expr_return tokens frames (if truth lval then lval else if truth value then value else "0")
+      | And_left => match tokens with "&"::rest => expr_descend rest frames Expr_and (And_right value) | _ => expr_return tokens frames value end
+      | And_right lval => expr_return tokens frames (if truth lval && truth value then lval else "0")
+      | Compare_left => match tokens with op::rest => if member op ["=";"==";"!=";"<";">";"<=";">="] then
+          expr_descend rest frames Expr_add (Compare_right op value) else expr_return tokens frames value
+        | [] => expr_return tokens frames value end
+      | Compare_right op lval => match expression_compare native op lval value with
+          inl message => Expr_error message | inr value => expr_return tokens frames value end
+      | Add_left => match tokens with op::rest => if member op ["+";"-"] then
+          expr_descend rest frames Expr_multiply (Add_right op value) else expr_return tokens frames value
+        | [] => expr_return tokens frames value end
+      | Add_right op lval => match expression_arithmetic native op lval value with
+          inl message => Expr_error message | inr value => expr_return tokens (Add_left::frames) value end
+      | Multiply_left => match tokens with op::rest => if member op ["*";"/";"%"] then
+          expr_descend rest frames Expr_match (Multiply_right op value) else expr_return tokens frames value
+        | [] => expr_return tokens frames value end
+      | Multiply_right op lval => match expression_arithmetic native op lval value with
+          inl message => Expr_error message | inr value => expr_return tokens (Multiply_left::frames) value end
+      | Match_left => match tokens with ":"::rest => expr_descend rest frames Expr_primary (Match_right value)
+        | _ => expr_return tokens frames value end
+      | Match_right lval | Match_pattern lval => match expression_match native lval value with
+          inl message => Expr_error message | inr value => expr_return tokens frames value end
+      | Parenthesis => match tokens with ")"::rest => expr_return rest frames value
+        | _ => Expr_error "syntax error: expecting ')'" end
+      | Length => expr_return tokens frames (integer_text native (native_word native (String.length value)))
+      | Substring_text => expr_descend tokens frames Expr_primary (Substring_position value)
+      | Substring_position text => match number native value with None => Expr_error "non-integer argument"
+        | Some position => expr_descend tokens frames Expr_primary (Substring_count text position) end
+      | Substring_count text position => match number native value with None => Expr_error "non-integer argument"
+        | Some count => expr_return tokens frames (expression_substring native text position count) end
+      | Index_text => expr_descend tokens frames Expr_primary (Index_chars value)
+      | Index_chars text => expr_return tokens frames (expression_index native text value)
+      | Match_text => expr_descend tokens frames Expr_primary (Match_pattern value)
+      end end end.
+Definition main := (@expr_start,@expr_step).
