@@ -1,0 +1,33 @@
+(** Persistent inbox record composition. Exact map/bind stage constructors
+    retain the existing callback protection; archive-before-trim and conditional
+    remember writes are policy, while file/archive/string effects remain explicit. *)
+Import shell_words pinbox_config pinbox_command.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition seen_result (split:string->list string) found :=split(match found with Some text=>text|None=>""end).
+Inductive seen_plan :=Seen_map(path:string)(next:option string->list string).
+Definition seen_start split:=Seen_map seen_file(seen_result split).
+Inductive remember_completion:=Remember_done|Remember_write(path data:string).
+Definition remember_result id mine:=match remember_write id mine with
+ |None=>Remember_done|Some(path,data)=>Remember_write path data end.
+Inductive remember_plan:=Remember_maps(path:string)(first:option string->list string)(next:list string->remember_completion).
+Definition remember_start split id:=Remember_maps seen_file(seen_result split)(remember_result id).
+Inductive checkout_result:=Checkout_missing(message:string)|Checkout_found(directory archive:string).
+Definition checkout_fields id directory archive:=match directory,archive with
+ |Some directory,Some archive=>Checkout_found directory archive
+ |_,_=>Checkout_missing("request "++id++" has no checkout here: run pantheon-inbox checkout "++id++" first")end.
+Inductive trimmed E:=Checkout_trim(directory:string)(files:list E).
+Arguments Checkout_trim {E} _ _.
+Inductive completion E:=Checkout_bad(message:string)|Checkout_unpack(archive:string)(next:list E->trimmed E).
+Arguments Checkout_bad {E} _. Arguments Checkout_unpack {E} _ _.
+Definition checkout_complete {E} id directory archive :completion E:=match checkout_fields id directory archive with
+ |Checkout_missing message=>Checkout_bad message
+ |Checkout_found directory archive=>Checkout_unpack archive(fun files=>Checkout_trim directory files)end.
+Inductive tar_plan E:=Checkout_tar(path:string)(next:option string->completion E).
+Arguments Checkout_tar {E} _ _.
+Inductive directory_plan E:=Checkout_directory(path:string)(next:option string->tar_plan E).
+Arguments Checkout_directory {E} _ _.
+Definition checkout_start {E} id :directory_plan E:=Checkout_directory(state++"/"++id++"/dir")
+ (fun directory=>Checkout_tar(state++"/"++id++"/checkout.tar")(checkout_complete id directory)).
+Definition main:=(seen_start,remember_start,@checkout_start,@checkout_complete,checkout_fields).
