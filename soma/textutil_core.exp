@@ -1,0 +1,22 @@
+Theorem split_empty : forall sep, split_keep_last sep "" = ([],true).
+Proof. reflexivity. Qed.
+Theorem join_empty : forall sep final, join_lines sep final [] = "".
+Proof. reflexivity. Qed.
+Theorem empty_ranges_reject : forall k, range_pick [] k = false.
+Proof. reflexivity. Qed.
+Theorem zero_field_skip_finishes : forall text, uniq_key_step zero text = inr text.
+Proof. reflexivity. Qed.
+Theorem empty_translation_set : tr_set "" = [].
+Proof. reflexivity. Qed.
+Theorem empty_translation : forall delete squeeze complement truncate first second,
+  tr_text delete squeeze complement truncate first second "" = "".
+Proof. intros. cbn [tr_text]. destruct complement, second as [[|x xs]|], delete, truncate; reflexivity. Qed.
+Theorem empty_comparison : forall native line, cmp_difference native "" line = None.
+Proof. reflexivity. Qed.
+Theorem suppressed_common_column : forall delimiter line,
+  comm_show true true true delimiter 3 line = None.
+Proof. reflexivity. Qed.
+Theorem empty_reverse : reverse_text "" = "".
+Proof. reflexivity. Qed.
+Theorem empty_tac : tac_text "" = "".
+Proof. reflexivity. Qed.

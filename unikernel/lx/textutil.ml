@@ -5,6 +5,9 @@
 open Lwt.Infix
 open Cmd
 
+module P = Textutil_core
+module A = Textutil_core_adapter
+
 (* inputs: operands or stdin; "-" is stdin *)
 let read_inputs ctx name files f =
   let files = if files = [] then [ "-" ] else files in
@@ -15,12 +18,8 @@ let read_inputs ctx name files f =
       | Error e -> ctx.err (Printf.sprintf "%s: %s: %s\n" name file e) >|= fun () -> 1)
     0 files
 
-let split_keep_last sep s =
-  (* lines and whether the last one ended with the separator *)
-  let l = String.split_on_char sep s in
-  match List.rev l with "" :: r -> (List.rev r, true) | _ -> (l, s = "")
-
-let join_lines ~sep ~final l = String.concat (String.make 1 sep) l ^ (if l <> [] && final then String.make 1 sep else "")
+let split_keep_last = P.split_keep_last
+let join_lines ~sep ~final lines = P.join_lines sep final lines
 
 (* ---------- cat ---------- *)
 
@@ -30,32 +29,19 @@ let cat ctx args =
   | Error e -> usage ctx "cat" e 1
   | Ok (opts, files) ->
       let plain = List.for_all (fun (k, _) -> k = "u") opts in
-      let ends = has opts "E" || has opts "A" || has opts "e" and tabs = has opts "T" || has opts "A" || has opts "t" in
-      let nonprint = has opts "v" || has opts "A" || has opts "e" || has opts "t" in
+      let policy : P.cat_options = {
+        cat_number = has opts "n"; cat_nonblank = has opts "b";
+        cat_squeeze = has opts "s"; cat_ends = has opts "E" || has opts "A" || has opts "e";
+        cat_tabs = has opts "T" || has opts "A" || has opts "t";
+        cat_nonprint = has opts "v" || has opts "A" || has opts "e" || has opts "t";
+      } in
       let counter = ref 0 and last_blank = ref false in
       read_inputs ctx "cat" files (fun _ s ->
           if plain then ctx.out s >|= fun () -> 0
           else
-            let ls, final = split_keep_last '\n' s in
-            let b = Buffer.create (String.length s + 64) in
-            List.iteri
-              (fun i l ->
-                let blank = l = "" in
-                if not (has opts "s" && blank && !last_blank) then begin
-                  if (has opts "n" && not (has opts "b")) || (has opts "b" && not blank) then (incr counter; Buffer.add_string b (Printf.sprintf "%6d\t" !counter));
-                  String.iter
-                    (fun c ->
-                      if c = '\t' && tabs then Buffer.add_string b "^I"
-                      else if nonprint && c <> '\t' && (Char.code c < 32 || Char.code c = 127) then (Buffer.add_char b '^'; Buffer.add_char b (Char.chr (Char.code c lxor 64)))
-                      else if nonprint && Char.code c > 127 then Buffer.add_string b ("M-" ^ String.make 1 (Char.chr (Char.code c land 127)))
-                      else Buffer.add_char b c)
-                    l;
-                  if ends && (i < List.length ls - 1 || final) then Buffer.add_char b '$';
-                  if i < List.length ls - 1 || final then Buffer.add_char b '\n'
-                end;
-                last_blank := blank)
-              ls;
-            ctx.out (Buffer.contents b) >|= fun () -> 0)
+            let (next, blank), text = P.cat_text A.native policy !counter !last_blank s in
+            counter := next; last_blank := blank;
+            ctx.out text >|= fun () -> 0)
 
 (* ---------- head / tail ---------- *)
 
@@ -80,18 +66,7 @@ let head_tail ~tail ctx args =
       let mode = if has opts "c" then `Bytes else `Lines in
       ignore bytes;
       let sep = if has opts "z" then '\000' else '\n' in
-      let from_start, neg, n =
-        let s = String.trim spec in
-        let suffix_mult s =
-          let k = String.length s in
-          if k > 0 then match s.[k - 1] with 'k' | 'K' -> (String.sub s 0 (k - 1), 1024) | 'M' -> (String.sub s 0 (k - 1), 1048576) | 'b' -> (String.sub s 0 (k - 1), 512) | _ -> (s, 1) else (s, 1)
-        in
-        let sign, s = if s <> "" && s.[0] = '+' then (`Plus, drop 1 s) else if s <> "" && s.[0] = '-' then (`Minus, drop 1 s) else (`None, s) in
-        let s, mult = suffix_mult s in
-        match int_of_string_opt s with
-        | Some v -> (sign = `Plus, sign = `Minus, v * mult)
-        | None -> (false, false, -1)
-      in
+      let (from_start, neg), n = P.parse_count A.native spec in
       if n < 0 then usage ctx name ("invalid number of " ^ (if mode = `Bytes then "bytes" else "lines") ^ ": '" ^ spec ^ "'") 1
       else
         let files' = if files = [] then [ "-" ] else files in
@@ -100,26 +75,7 @@ let head_tail ~tail ctx args =
         read_inputs ctx name files (fun f s ->
             let hdr = if headers then (if !first then "" else "\n") ^ "==> " ^ (if f = "-" then "standard input" else f) ^ " <==\n" else "" in
             first := false;
-            let body =
-              match mode with
-              | `Bytes ->
-                  let len = String.length s in
-                  if tail then (if from_start then String.sub s (min len (max 0 (n - 1))) (len - min len (max 0 (n - 1))) else String.sub s (max 0 (len - n)) (min len n))
-                  else if neg then String.sub s 0 (max 0 (len - n))
-                  else String.sub s 0 (min len n)
-              | `Lines ->
-                  let ls, final = split_keep_last sep s in
-                  let len = List.length ls in
-                  let pick =
-                    if tail then (if from_start then List.filteri (fun i _ -> i >= n - 1) ls else List.filteri (fun i _ -> i >= len - n) ls)
-                    else if neg then List.filteri (fun i _ -> i < len - n) ls
-                    else List.filteri (fun i _ -> i < n) ls
-                  in
-                  (* the output keeps the input's missing final newline only if it ends with the last line *)
-                  let includes_last = pick <> [] && (tail || List.length pick = len) in
-                  let final' = if includes_last then final else true in
-                  join_lines ~sep ~final:final' pick
-            in
+            let body = P.head_tail_text A.native tail (mode = `Bytes) from_start neg n sep s in
             ctx.out (hdr ^ body) >|= fun () -> 0))
 
 (* ---------- wc ---------- *)
@@ -130,13 +86,7 @@ let wc ctx args =
   | Ok (opts, files) ->
       let sel = List.filter (fun k -> has opts k) [ "l"; "w"; "m"; "c"; "L" ] in
       let sel = if sel = [] then [ "l"; "w"; "c" ] else sel in
-      let count s =
-        let lines = String.fold_left (fun a c -> if c = '\n' then a + 1 else a) 0 s in
-        let words = List.length (List.filter (( <> ) "") (String.split_on_char ' ' (String.map (fun c -> match c with '\n' | '\t' | '\r' | '\011' | '\012' -> ' ' | c -> c) s))) in
-        let chars = String.fold_left (fun a c -> if Char.code c land 0xC0 = 0x80 then a else a + 1) 0 s in
-        let maxlen = List.fold_left (fun a l -> max a (String.length l)) 0 (String.split_on_char '\n' s) in
-        List.map (function "l" -> lines | "w" -> words | "m" -> chars | "c" -> String.length s | _ -> maxlen) sel
-      in
+      let count = P.wc_count A.native sel in
       let files' = if files = [] then [ "-" ] else files in
       Lwt_list.map_s (fun f -> read_path ctx f >|= fun r -> (f, r)) files' >>= fun results ->
       let ok = List.filter_map (fun (f, r) -> match r with Ok s -> Some (f, count s) | Error _ -> None) results in
@@ -331,48 +281,17 @@ let uniq ctx args =
           let sep = if has opts "z" then '\000' else '\n' in
           let ls = fst (split_keep_last sep s) in
           let skipf = int_value opts "f" ~default:0 and skipc = int_value opts "s" ~default:0 and w = Option.bind (value opts "w") int_of_string_opt in
-          let key l =
-            let rec skip_fields k s = if k = 0 then s else let i = ref 0 in while !i < String.length s && is_blank s.[!i] do incr i done; while !i < String.length s && not (is_blank s.[!i]) do incr i done; skip_fields (k - 1) (drop !i s) in
-            let s = skip_fields skipf l in
-            let s = if skipc < String.length s then drop skipc s else "" in
-            let s = match w with Some w when w < String.length s -> String.sub s 0 w | _ -> s in
-            if has opts "i" then String.lowercase_ascii s else s
-          in
-          let rec groups acc = function
-            | [] -> List.rev acc
-            | l :: r -> let k = key l in let rec take n = function x :: r when key x = k -> take (n + 1) r | r -> (n, r) in let n, rest = take 1 r in groups ((l, n, List.filteri (fun i _ -> i < n - 1) r) :: acc) rest
-          in
-          let b = Buffer.create (String.length s) in
-          List.iter
-            (fun (l, n, more) ->
-              if has opts "D" then (if n > 1 then List.iter (fun x -> Buffer.add_string b x; Buffer.add_char b sep) (l :: more))
-              else if (has opts "d" && n < 2) || (has opts "u" && n > 1) then ()
-              else (if has opts "c" then Buffer.add_string b (Printf.sprintf "%7d " n); Buffer.add_string b l; Buffer.add_char b sep))
-            (groups [] ls);
+          let keyed = List.map (fun line ->
+              line, A.uniq_key ~icase:(has opts "i") ~skip_fields:skipf ~skip_chars:skipc ~width:w line) ls in
+          let text = P.uniq_text A.native (has opts "c") (has opts "d") (has opts "D") (has opts "u") sep keyed in
           match output with
-          | Some f -> write_path ctx f (Buffer.contents b) >|= fun _ -> 0
-          | None -> ctx.out (Buffer.contents b) >|= fun () -> 0)
+          | Some f -> write_path ctx f text >|= fun _ -> 0
+          | None -> ctx.out text >|= fun () -> 0)
 
 (* ---------- cut ---------- *)
 
 let parse_list spec =
-  (* N, N-M, N-, -M -> predicate on 1-based positions *)
-  let parts = String.split_on_char ',' spec in
-  let ranges =
-    List.map
-      (fun p ->
-        match String.index_opt p '-' with
-        | None -> (match int_of_string_opt p with Some n when n > 0 -> Ok (n, n) | _ -> Error p)
-        | Some i ->
-            let a = String.sub p 0 i and b = drop (i + 1) p in
-            match ((if a = "" then Some 1 else int_of_string_opt a), (if b = "" then Some max_int else int_of_string_opt b)) with
-            | Some a, Some b when a >= 1 && b >= a -> Ok (a, b)
-            | _ -> Error p)
-      parts
-  in
-  match List.find_opt Result.is_error ranges with
-  | Some (Error p) -> Error ("invalid field range: '" ^ p ^ "'")
-  | _ -> let rs = List.filter_map Result.to_option ranges in Ok (fun k -> List.exists (fun (a, b) -> k >= a && k <= b) rs)
+  Result.map (fun ranges k -> P.range_pick ranges k) (A.parse_list spec)
 
 let cut ctx args =
   match getopt [ ([ "b"; "bytes" ], Req); ([ "c"; "characters" ], Req); ([ "f"; "fields" ], Req); ([ "d"; "delimiter" ], Req); ([ "s"; "only-delimited" ], No);
@@ -383,59 +302,19 @@ let cut ctx args =
       match spec with
       | None -> usage ctx "cut" "you must specify a list of bytes, characters, or fields" 1
       | Some (mode, list) -> (
-          match parse_list list with
+          match A.parse_list list with
           | Error e -> usage ctx "cut" e 1
-          | Ok pick ->
-              let pick k = pick k <> has opts "complement" in
+          | Ok ranges ->
               let delim = match value opts "d" with Some d when d <> "" -> d.[0] | _ -> '\t' in
               let odelim = Option.value (value opts "output-delimiter") ~default:(String.make 1 delim) in
               let sep = if has opts "z" then '\000' else '\n' in
               read_inputs ctx "cut" files (fun _ s ->
-                  let ls, _ = split_keep_last sep s in
-                  let out =
-                    List.filter_map
-                      (fun l ->
-                        match mode with
-                        | `C -> Some (String.concat "" (List.filteri (fun i _ -> pick (i + 1)) (List.map (String.make 1) (List.of_seq (String.to_seq l)))))
-                        | `F ->
-                            if not (String.contains l delim) then (if has opts "s" then None else Some l)
-                            else Some (String.concat odelim (List.filteri (fun i _ -> pick (i + 1)) (String.split_on_char delim l))))
-                      ls
-                  in
-                  ctx.out (join_lines ~sep ~final:true out) >|= fun () -> 0)))
+                  let out = P.cut_text A.native (mode = `F) (has opts "s") (has opts "complement") ranges delim odelim sep s in
+                  ctx.out out >|= fun () -> 0)))
 
 (* ---------- tr ---------- *)
 
-let tr_set s =
-  (* expand escapes, ranges and [:class:] into a char list *)
-  let n = String.length s in
-  let out = ref [] in
-  let add c = out := c :: !out in
-  let char_at i =
-    if s.[i] = '\\' && i + 1 < n then
-      match s.[i + 1] with
-      | 'n' -> ('\n', i + 2) | 't' -> ('\t', i + 2) | 'r' -> ('\r', i + 2) | '\\' -> ('\\', i + 2) | 'a' -> ('\007', i + 2)
-      | 'b' -> ('\b', i + 2) | 'f' -> ('\012', i + 2) | 'v' -> ('\011', i + 2)
-      | '0' .. '7' -> let j = ref (i + 1) and v = ref 0 in while !j < n && !j < i + 4 && s.[!j] >= '0' && s.[!j] <= '7' do v := (!v * 8) + Char.code s.[!j] - 48; incr j done; (Char.chr (!v land 255), !j)
-      | c -> (c, i + 2)
-    else (s.[i], i + 1)
-  in
-  let rec go i =
-    if i < n then
-      if s.[i] = '[' && i + 1 < n && s.[i + 1] = ':' then
-        match String.index_from_opt s (i + 2) ':' with
-        | Some e when e + 1 < n && s.[e + 1] = ']' -> (
-            match Glob.class_pred (String.sub s (i + 2) (e - i - 2)) with
-            | Some f -> for k = 0 to 255 do if f (Char.chr k) then add (Char.chr k) done; go (e + 2)
-            | None -> add '['; go (i + 1))
-        | _ -> add '['; go (i + 1)
-      else
-        let c, j = char_at i in
-        if j + 1 < n && s.[j] = '-' then (let d, k = char_at (j + 1) in for x = Char.code c to Char.code d do add (Char.chr x) done; go k)
-        else (add c; go j)
-  in
-  go 0;
-  List.rev !out
+let tr_set = P.tr_set
 
 let tr ctx args =
   match getopt [ ([ "d"; "delete" ], No); ([ "s"; "squeeze-repeats" ], No); ([ "c"; "C"; "complement" ], No); ([ "t"; "truncate-set1" ], No) ] args with
@@ -444,37 +323,12 @@ let tr ctx args =
       let s1, s2 = match sets with [ a ] -> (tr_set a, None) | [ a; b ] -> (tr_set a, Some (tr_set b)) | _ -> ([], None) in
       if sets = [] || List.length sets > 2 then usage ctx "tr" "missing operand" 1
       else
-        let s1 = if has opts "c" then List.filter (fun c -> not (List.mem c s1)) (List.init 256 Char.chr) else s1 in
-        let in1 = Array.make 256 false in
-        List.iter (fun c -> in1.(Char.code c) <- true) s1;
         ctx.stdin () >>= fun input ->
         let delete = has opts "d" and squeeze = has opts "s" in
         match (delete, s2) with
         | false, None when not squeeze -> usage ctx "tr" ("missing operand after '" ^ List.hd sets ^ "'") 1
         | _ ->
-            let map = Array.init 256 Char.chr in
-            (match (delete, s2) with
-            | false, Some t when t <> [] ->
-                let t = Array.of_list t in
-                let s1 = if has opts "t" then List.filteri (fun i _ -> i < Array.length t) s1 else s1 in
-                List.iteri (fun i c -> map.(Char.code c) <- t.(min i (Array.length t - 1))) s1
-            | _ -> ());
-            let squeeze_set = Array.make 256 false in
-            (match (delete, s2) with
-            | true, Some t -> List.iter (fun c -> squeeze_set.(Char.code c) <- true) t
-            | false, Some t -> List.iter (fun c -> squeeze_set.(Char.code c) <- true) t
-            | _, None -> List.iter (fun c -> squeeze_set.(Char.code c) <- true) s1);
-            let b = Buffer.create (String.length input) in
-            let last = ref None in
-            String.iter
-              (fun c ->
-                if delete && in1.(Char.code c) then ()
-                else
-                  let c = if delete then c else map.(Char.code c) in
-                  if squeeze && squeeze_set.(Char.code c) && !last = Some c then ()
-                  else (Buffer.add_char b c; last := Some c))
-              input;
-            ctx.out (Buffer.contents b) >|= fun () -> 0)
+            ctx.out (P.tr_text delete squeeze (has opts "c") (has opts "t") s1 s2 input) >|= fun () -> 0)
 
 (* ---------- seq ---------- *)
 
@@ -513,30 +367,19 @@ let seq ctx args =
 (* ---------- tac / rev / paste / comm ---------- *)
 
 let tac ctx files =
-  read_inputs ctx "tac" files (fun _ s -> let ls, _ = split_keep_last '\n' s in ctx.out (unlines (List.rev ls)) >|= fun () -> 0)
+  read_inputs ctx "tac" files (fun _ s -> ctx.out (P.tac_text s) >|= fun () -> 0)
 
 let rev ctx files =
-  read_inputs ctx "rev" files (fun _ s ->
-      let ls, final = split_keep_last '\n' s in
-      let r l = String.init (String.length l) (fun i -> l.[String.length l - 1 - i]) in
-      ctx.out (join_lines ~sep:'\n' ~final (List.map r ls)) >|= fun () -> 0)
+  read_inputs ctx "rev" files (fun _ s -> ctx.out (P.reverse_text s) >|= fun () -> 0)
 
 let paste ctx args =
   match getopt [ ([ "d"; "delimiters" ], Req); ([ "s"; "serial" ], No); ([ "z"; "zero-terminated" ], No) ] args with
   | Error e -> usage ctx "paste" e 1
   | Ok (opts, files) ->
       let delims = match value opts "d" with Some d -> (match Stubs.unescape (String.concat "\000" (String.split_on_char '\000' (if d = "\\0" then "" else d))) with "" -> [ "" ] | u -> List.map (String.make 1) (List.of_seq (String.to_seq u))) | None -> [ "\t" ] in
-      let delim i = List.nth delims (i mod List.length delims) in
       let files = if files = [] then [ "-" ] else files in
       Lwt_list.map_s (fun f -> read_path ctx f >|= function Ok s -> fst (split_keep_last '\n' s) | Error _ -> []) files >>= fun cols ->
-      let join l = String.concat "" (List.mapi (fun i x -> if i = 0 then x else delim (i - 1) ^ x) l) in
-      let out =
-        if has opts "s" then List.map join cols
-        else
-          let rows = List.fold_left (fun a c -> max a (List.length c)) 0 cols in
-          List.init rows (fun r -> join (List.map (fun c -> Option.value (List.nth_opt c r) ~default:"") cols))
-      in
-      ctx.out (unlines out) >|= fun () -> 0
+      ctx.out (P.paste_text (has opts "s") delims cols) >|= fun () -> 0
 
 let comm ctx args =
   match getopt [ ([ "1" ], No); ([ "2" ], No); ([ "3" ], No); ([ "output-delimiter" ], Req); ([ "check-order" ], No); ([ "nocheck-order" ], No); ([ "total" ], No) ] args with
@@ -546,21 +389,7 @@ let comm ctx args =
       match (ra, rb) with
       | Ok sa, Ok sb ->
           let d = Option.value (value opts "output-delimiter") ~default:"\t" in
-          let show col l =
-            let skip = (col = 1 && has opts "1") || (col = 2 && has opts "2") || (col = 3 && has opts "3") in
-            if skip then None
-            else
-              let indent = (if col >= 2 && not (has opts "1") then d else "") ^ (if col = 3 && not (has opts "2") then d else "") in
-              Some (indent ^ l)
-          in
-          let rec go x y acc =
-            match (x, y) with
-            | [], [] -> List.rev acc
-            | a :: r, [] -> go r [] (show 1 a :: acc)
-            | [], b :: r -> go [] r (show 2 b :: acc)
-            | a :: ra, b :: rb -> let c = compare a b in if c < 0 then go ra y (show 1 a :: acc) else if c > 0 then go x rb (show 2 b :: acc) else go ra rb (show 3 a :: acc)
-          in
-          ctx.out (unlines (List.filter_map Fun.id (go (fst (split_keep_last '\n' sa)) (fst (split_keep_last '\n' sb)) []))) >|= fun () -> 0
+          ctx.out (P.comm_text A.comparison (has opts "1") (has opts "2") (has opts "3") d sa sb) >|= fun () -> 0
       | Error e, _ -> usage ctx "comm" (a ^ ": " ^ e) 1
       | _, Error e -> usage ctx "comm" (b ^ ": " ^ e) 1)
   | Ok _ -> usage ctx "comm" "missing operand" 1
@@ -815,8 +644,7 @@ let cmp ctx args =
       match (ra, rb) with
       | Ok x, Ok y ->
           let n = min (String.length x) (String.length y) in
-          let rec first i line = if i >= n then None else if x.[i] <> y.[i] then Some (i, line) else first (i + 1) (if x.[i] = '\n' then line + 1 else line) in
-          (match first 0 1 with
+          (match P.cmp_difference A.native x y with
           | Some (i, line) -> if has opts "s" then Lwt.return 1 else ctx.out (Printf.sprintf "%s %s differ: byte %d, line %d\n" a b (i + 1) line) >|= fun () -> 1
           | None ->
               if String.length x = String.length y then Lwt.return 0

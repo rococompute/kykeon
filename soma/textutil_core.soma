@@ -1,0 +1,245 @@
+(** Byte-oriented coreutils transformations. Native intrinsics retain OCaml's
+    integer conversion/rendering and strict substring exceptions. All selection,
+    grouping, character expansion and formatting policy lives here. *)
+Import shell_words shell_scan shell_glob.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := 0%uint63.
+Definition one := 1%uint63.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition mul := PrimInt63.mul.
+Definition eq := PrimInt63.eqb.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Definition wmin a b := if lt a b then a else b.
+Definition wmax a b := if lt a b then b else a.
+Record text_intrinsics := {
+  word : nat -> PrimInt63.int;
+  index : PrimInt63.int -> nat;
+  parse_int : string -> option PrimInt63.int;
+  maximum_int : PrimInt63.int;
+  decimal : PrimInt63.int -> string;
+  padded_decimal : PrimInt63.int -> PrimInt63.int -> string;
+  substring : string -> PrimInt63.int -> PrimInt63.int -> string
+}.
+Definition length native text := word native (String.length text).
+Definition drop native count text := substring native text count (sub (length native text) count).
+Definition blank c := byte_is 32 c || byte_is 9 c.
+Definition contains c text := existsb (Ascii.eqb c) (list_ascii_of_string text).
+Fixpoint span_chars (predicate : ascii -> bool) (chars acc : list ascii) := match chars with
+| [] => (reverse acc,[]) | c::rest => if predicate c then span_chars predicate rest (c::acc) else (reverse acc,chars) end.
+Definition lower_text text := string_of_list_ascii (map_tail lower (list_ascii_of_string text)).
+Fixpoint split_chars delimiter chars part acc := match chars with
+| [] => reverse (string_of_list_ascii (reverse part)::acc)
+| c::rest => if Ascii.eqb c delimiter then split_chars delimiter rest [] (string_of_list_ascii (reverse part)::acc)
+  else split_chars delimiter rest (c::part) acc end.
+Definition split_text delimiter text := split_chars delimiter (list_ascii_of_string text) [] [].
+Definition split_keep_last delimiter text :=
+  let lines := split_text delimiter text in match reverse lines with
+  | ""::rest => (reverse rest,true) | _ => (lines,String.eqb text "") end.
+Definition join_lines delimiter (final : bool) lines := String.concat (singleton delimiter) lines ++
+  (if negb (Nat.eqb (List.length lines) 0) && final then singleton delimiter else "").
+Fixpoint filter_index_go {A} (pred : nat -> A -> bool) pos (xs : list A) acc := match xs with
+| [] => reverse acc | x::rest => filter_index_go pred (S pos) rest (if pred pos x then x::acc else acc) end.
+Definition filter_index {A} (pred : nat -> A -> bool) xs := filter_index_go pred 0 xs [].
+
+Record cat_options := { cat_number : bool; cat_nonblank : bool; cat_squeeze : bool;
+  cat_ends : bool; cat_tabs : bool; cat_nonprint : bool }.
+Definition cat_character opts c :=
+  let code := nat_of_ascii c in
+  if byte_is 9 c && cat_tabs opts then "^I"
+  else if cat_nonprint opts && negb (byte_is 9 c) && ((code <? 32) || Nat.eqb code 127)
+    then "^" ++ singleton (ascii_of_nat (Nat.lxor code 64))
+  else if cat_nonprint opts && (127 <? code) then "M-" ++ singleton (ascii_of_nat (code mod 128))
+  else singleton c.
+Definition cat_line native opts last (final : bool) counter previous text :=
+  let empty := String.eqb text "" in
+  let numbered := (cat_number opts && negb (cat_nonblank opts)) || (cat_nonblank opts && negb empty) in
+  let skipped := cat_squeeze opts && empty && previous in
+  let counter := if negb skipped && numbered then add counter one else counter in
+  let newline := negb last || final in
+  (counter,empty,if skipped then "" else
+    (if numbered then padded_decimal native 6%uint63 counter ++ singleton (ascii_of_nat 9) else "") ++
+    String.concat "" (map_tail (cat_character opts) (list_ascii_of_string text)) ++
+    (if cat_ends opts && newline then "$" else "") ++ (if newline then singleton (ascii_of_nat 10) else "")).
+Fixpoint cat_lines native opts final counter previous lines acc := match lines with
+| [] => (counter,previous,String.concat "" (reverse acc))
+| text::rest => let '(counter,previous,output) := cat_line native opts (Nat.eqb (List.length rest) 0) final counter previous text in
+  cat_lines native opts final counter previous rest (output::acc) end.
+Definition cat_text native opts counter previous text := let '(lines,final) := split_keep_last (ascii_of_nat 10) text in
+  cat_lines native opts final counter previous lines [].
+
+Definition trim_character c := existsb (fun code => byte_is code c) [32;12;10;13;9].
+Fixpoint trim_front chars := match chars with [] => [] | c::rest => if trim_character c then trim_front rest else chars end.
+Definition trim text := string_of_list_ascii (reverse (trim_front (reverse (trim_front (list_ascii_of_string text))))).
+Definition parse_count native spec :=
+  let text := trim spec in
+  let '(plus,minus,text) := match String.get 0 text with
+    | Some c => if byte_is 43 c then (true,false,String.substring 1 (String.length text - 1) text)
+      else if byte_is 45 c then (false,true,String.substring 1 (String.length text - 1) text) else (false,false,text)
+    | None => (false,false,text) end in
+  let '(text,multiplier) := match String.get (String.length text - 1) text with
+    | Some c => if byte_is 107 c || byte_is 75 c then (String.substring 0 (String.length text - 1) text,1024%uint63)
+      else if byte_is 77 c then (String.substring 0 (String.length text - 1) text,1048576%uint63)
+      else if byte_is 98 c then (String.substring 0 (String.length text - 1) text,512%uint63) else (text,one)
+    | None => (text,one) end in
+  match parse_int native text with Some count => (plus,minus,mul count multiplier) | None => (false,false,sub zero one) end.
+Definition head_tail_text native (tail bytes from_start negative : bool) count sep text :=
+  if bytes then let len := length native text in
+    if tail then if from_start then let start := wmin len (wmax zero (sub count one)) in substring native text start (sub len start)
+      else substring native text (wmax zero (sub len count)) (wmin len count)
+    else if negative then substring native text zero (wmax zero (sub len count))
+    else substring native text zero (wmin len count)
+  else let '(lines,final) := split_keep_last sep text in
+    let len := word native (List.length lines) in
+    let picked := filter_index (fun pos _ => let pos := word native pos in
+      if tail then if from_start then le (sub count one) pos else le (sub len count) pos
+      else if negative then lt pos (sub len count) else lt pos count) lines in
+    let includes_last := negb (Nat.eqb (List.length picked) 0) && (tail || Nat.eqb (List.length picked) (List.length lines)) in
+    join_lines sep (if includes_last then final else true) picked.
+
+Definition wc_count native selected text :=
+  let chars := list_ascii_of_string text in
+  let lines := fold_left (fun n c => if byte_is 10 c then add n one else n) chars zero in
+  let words := word native (List.length (filter (fun s => negb (String.eqb s ""))
+    (split_text (ascii_of_nat 32) (string_of_list_ascii (map_tail (fun c =>
+      if existsb (fun n => byte_is n c) [10;9;13;11;12] then ascii_of_nat 32 else c) chars))))) in
+  let characters := fold_left (fun n c => if Nat.eqb (nat_of_ascii c / 64) 2 then n else add n one) chars zero in
+  let maximum := fold_left (fun n line => wmax n (length native line)) (split_text (ascii_of_nat 10) text) zero in
+  map_tail (fun key => if String.eqb key "l" then lines else if String.eqb key "w" then words
+    else if String.eqb key "m" then characters else if String.eqb key "c" then length native text else maximum) selected.
+
+Definition parse_range native text := match find_byte (S (String.length text)) text 0 45 with
+| None => match parse_int native text with Some n => if lt zero n then inl (n,n) else inr text | None => inr text end
+| Some pos => let a := String.substring 0 pos text in let b := String.substring (S pos) (String.length text - S pos) text in
+  match (if String.eqb a "" then Some one else parse_int native a),
+    (if String.eqb b "" then Some (maximum_int native) else parse_int native b) with
+  | Some a,Some b => if le one a && le a b then inl (a,b) else inr text
+  | _,_ => inr text end end.
+Fixpoint parse_ranges native parts acc := match parts with
+| [] => inl (reverse acc) | part::rest => match parse_range native part with
+  | inl range => parse_ranges native rest (range::acc)
+  | inr text => inr ("invalid field range: '" ++ text ++ "'") end end.
+Definition parse_list native text := parse_ranges native (split_text (ascii_of_nat 44) text) [].
+Definition range_pick ranges k := existsb (fun range => let '(a,b) := range in le a k && le k b) ranges.
+Definition cut_text (native : text_intrinsics) (fields suppress complement : bool) ranges delimiter output_delimiter sep text :=
+  let '(lines,_) := split_keep_last sep text in
+  let pick pos := xorb (range_pick ranges (add (word native pos) one)) complement in
+  let output := fold_left (fun acc line =>
+    if fields then if negb (contains delimiter line) then if suppress then acc else line::acc
+      else String.concat output_delimiter (filter_index (fun pos _ => pick pos) (split_text delimiter line))::acc
+    else string_of_list_ascii (filter_index (fun pos _ => pick pos) (list_ascii_of_string line))::acc) lines [] in
+  join_lines sep true (reverse output).
+
+(** Field skipping is a resumable transition because the historical negative
+    count has no termination condition. The adapter imposes no quota. *)
+Definition skip_field text :=
+  let chars := list_ascii_of_string text in
+  let '(_,rest) := span_chars blank chars [] in
+  let '(_,rest) := span_chars (fun c => negb (blank c)) rest [] in string_of_list_ascii rest.
+Definition uniq_key_step count text := if eq count zero then inr text else inl (sub count one,skip_field text).
+Definition uniq_key_finish native (icase : bool) skip width text :=
+  let text := if lt skip (length native text) then drop native skip text else "" in
+  let text := match width with Some width => if lt width (length native text) then substring native text zero width else text | None => text end in
+  if icase then lower_text text else text.
+Fixpoint uniq_take (native : text_intrinsics) key (lines : list (string * string)) count (more : list string) := match lines with
+| [] => (count,reverse more,[])
+| (line,k)::rest => if String.eqb k key then uniq_take native key rest (add count one) (line::more)
+  else (count,reverse more,lines) end.
+Fixpoint uniq_groups fuel native lines acc := match fuel with 0 => reverse acc | S fuel => match lines with
+| [] => reverse acc | (line,key)::rest => let '(count,more,rest) := uniq_take native key rest one [] in
+  uniq_groups fuel native rest ((line,count,more)::acc) end end.
+Definition uniq_text native (count_flag repeated all_repeated unique : bool) sep lines :=
+  let groups := uniq_groups (List.length lines) native lines [] in
+  String.concat "" (map_tail (fun group => let '(line,count,more) := group in
+    if all_repeated then if lt one count then join_lines sep true (line::more) else ""
+    else if (repeated && lt count 2%uint63) || (unique && lt one count) then ""
+    else (if count_flag then padded_decimal native 7%uint63 count ++ " " else "") ++ line ++ singleton sep) groups).
+
+Definition tr_char chars := match chars with
+| [] => (ascii_of_nat 0,[])
+| c::rest => if byte_is 92 c then match rest with
+  | [] => (c,[]) | next::tail =>
+    if byte_is 110 next then (ascii_of_nat 10,tail) else if byte_is 116 next then (ascii_of_nat 9,tail)
+    else if byte_is 114 next then (ascii_of_nat 13,tail) else if byte_is 92 next then (ascii_of_nat 92,tail)
+    else if byte_is 97 next then (ascii_of_nat 7,tail) else if byte_is 98 next then (ascii_of_nat 8,tail)
+    else if byte_is 102 next then (ascii_of_nat 12,tail) else if byte_is 118 next then (ascii_of_nat 11,tail)
+    else if shell_words.between 48 55 next then let '(value,rest) := read_digits 3 8 octal_value rest 0 in (ascii_of_nat (value mod 256),rest)
+    else (next,tail) end else (c,rest) end.
+Fixpoint tr_set_go fuel chars acc := match fuel with 0 => reverse acc | S fuel => match chars with
+| [] => reverse acc
+| c::rest =>
+  let class := match rest with next::tail => if byte_is 91 c && byte_is 58 next then
+      match span_chars (fun c => negb (byte_is 58 c)) tail [] with
+      | (name,colon::closing::remaining) => if byte_is 93 closing then
+          match class_pred (string_of_list_ascii name) with Some pred => Some (pred,remaining) | None => None end
+        else None
+      | _ => None end else None
+    | [] => None end in
+  match class with
+  | Some (pred,remaining) => tr_set_go fuel remaining (rev_append (filter pred (map_tail ascii_of_nat (seq 0 256))) acc)
+  | None => let '(c,remaining) := tr_char chars in
+    match remaining with
+    | dash::next::tail => if byte_is 45 dash then let '(d,remaining) := tr_char (next::tail) in
+        let lo := nat_of_ascii c in let hi := nat_of_ascii d in
+        tr_set_go fuel remaining (rev_append (map_tail ascii_of_nat (seq lo (if lo <=? hi then S hi - lo else 0))) acc)
+      else tr_set_go fuel remaining (c::acc)
+    | _ => tr_set_go fuel remaining (c::acc) end end end end.
+Definition tr_set text := tr_set_go (String.length text) (list_ascii_of_string text) [].
+Fixpoint tr_mapping (first second : list ascii) (last : ascii) (mapping : list (ascii * ascii)) := match first with
+| [] => mapping | c::rest => let '(value,remaining) := match second with [] => (last,[]) | x::xs => (x,xs) end in
+  tr_mapping rest remaining value ((c,value)::mapping) end.
+Fixpoint lookup_char c mapping := match mapping with [] => c | (key,value)::rest => if Ascii.eqb key c then value else lookup_char c rest end.
+Definition tr_text (delete squeeze complement truncate : bool) first second text :=
+  let first := if complement then filter (fun c => negb (existsb (Ascii.eqb c) first)) (map_tail ascii_of_nat (seq 0 256)) else first in
+  let mapping := match second with
+    | Some (x::xs) => if delete then [] else tr_mapping (if truncate then firstn (List.length (x::xs)) first else first) (x::xs) x []
+    | _ => [] end in
+  let squeeze_set := match second with Some second => second | None => first end in
+  let '(_,output) := fold_left (fun state c => let '(last,acc) := state in
+    if delete && existsb (Ascii.eqb c) first then (last,acc) else
+    let c := if delete then c else lookup_char c mapping in
+    if squeeze && existsb (Ascii.eqb c) squeeze_set && (match last with Some last => Ascii.eqb last c | None => false end)
+    then (last,acc) else (Some c,c::acc)) (list_ascii_of_string text) (None,[]) in
+  string_of_list_ascii (reverse output).
+
+Definition reverse_text text := let '(lines,final) := split_keep_last (ascii_of_nat 10) text in
+  join_lines (ascii_of_nat 10) final (map_tail (fun line => string_of_list_ascii (reverse (list_ascii_of_string line))) lines).
+Definition tac_text text := join_lines (ascii_of_nat 10) true (reverse (fst (split_keep_last (ascii_of_nat 10) text))).
+Fixpoint paste_join_go delimiters values pos acc := match values with
+| [] => String.concat "" (reverse acc) | value::rest =>
+  let piece := if Nat.eqb pos 0 then value else match nth_error delimiters ((pos - 1) mod List.length delimiters) with Some sep => sep ++ value | None => value end in
+  paste_join_go delimiters rest (S pos) (piece::acc) end.
+Definition paste_text (serial : bool) delimiters columns :=
+  let join := fun values => paste_join_go delimiters values 0 [] in
+  let rows := if serial then map_tail join columns else
+    map_tail (fun pos => join (map_tail (fun col => match nth_error col pos with Some line => line | None => "" end) columns))
+    (seq 0 (fold_left (fun n col => Nat.max n (List.length col)) columns 0)) in
+  join_lines (ascii_of_nat 10) true rows.
+Definition comm_show suppress1 suppress2 suppress3 delimiter col line :=
+  if (Nat.eqb col 1 && suppress1) || (Nat.eqb col 2 && suppress2) || (Nat.eqb col 3 && suppress3) then None
+  else Some ((if (2 <=? col) && negb suppress1 then delimiter else "") ++
+    (if Nat.eqb col 3 && negb suppress2 then delimiter else "") ++ line).
+Fixpoint comm_go fuel compare_text s1 s2 s3 delimiter left right acc := match fuel with
+| 0 => reverse acc | S fuel =>
+  let emit col line acc := match comm_show s1 s2 s3 delimiter col line with Some line => line::acc | None => acc end in
+  match left,right with
+  | [],[] => reverse acc | a::rest,[] => comm_go fuel compare_text s1 s2 s3 delimiter rest [] (emit 1 a acc)
+  | [],b::rest => comm_go fuel compare_text s1 s2 s3 delimiter [] rest (emit 2 b acc)
+  | a::ra,b::rb => match compare_text a b with
+    | Lt => comm_go fuel compare_text s1 s2 s3 delimiter ra right (emit 1 a acc)
+    | Gt => comm_go fuel compare_text s1 s2 s3 delimiter left rb (emit 2 b acc)
+    | Eq => comm_go fuel compare_text s1 s2 s3 delimiter ra rb (emit 3 a acc) end end end.
+Definition comm_text compare_text s1 s2 s3 delimiter left right :=
+  let left := fst (split_keep_last (ascii_of_nat 10) left) in let right := fst (split_keep_last (ascii_of_nat 10) right) in
+  join_lines (ascii_of_nat 10) true (comm_go (List.length left + List.length right) compare_text s1 s2 s3 delimiter left right []).
+Fixpoint cmp_first (native : text_intrinsics) left right pos line := match left,right with
+| a::ra,b::rb => if Ascii.eqb a b then cmp_first native ra rb (add pos one) (if byte_is 10 a then add line one else line)
+  else Some (pos,line)
+| _,_ => None end.
+Definition cmp_difference native left right := cmp_first native (list_ascii_of_string left) (list_ascii_of_string right) zero one.
+Definition main := (parse_count,cat_text,head_tail_text,wc_count,parse_list,cut_text,uniq_key_step,uniq_key_finish,uniq_text,tr_set,tr_text,reverse_text,tac_text,paste_text,comm_text,cmp_difference).
