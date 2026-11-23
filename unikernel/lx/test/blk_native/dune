@@ -10,8 +10,10 @@
   (copy ../../soma_nat.ml soma_nat.ml))))
 (executable
  (name blk_policy_test)
+ (enabled_if (= %{context_name} "default"))
  (modules blk_policy_test blk_test_trace ocaml_blk_reference guest blk blk_policy blk_policy_adapter uint63 soma_nat)
  (libraries lwt cstruct))
 (rule
  (alias runtest)
+ (enabled_if (= %{context_name} "default"))
  (action (run %{exe:blk_policy_test.exe})))

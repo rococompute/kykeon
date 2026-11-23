@@ -810,7 +810,7 @@ time cost, not a claim of performance parity. Logs are
 `pinbox_json.soma` owns permissive legacy JSON parsing, UTF8/surrogate handling,
 quoting, object members and text conversion. `pinbox_config.soma` owns config/
 environment precedence, URL/port/IPv4 and hosts-file selection, IDs and mode
-predicates. Twenty-four local properties and 294,834 JSON plus 115,835 config
+predicates. Twenty-five local properties and 294,834 JSON plus 115,835 config
 comparisons cover exact errors, byte positions, conversion faults, partial
 UTF8 writes, duplicate keys, file-read order and immediate/delayed promise
 failure scope. String/Buffer and numeric primitives, file I/O and Lwt remain
@@ -857,7 +857,7 @@ the existing checked diff stages remain explicit operations. The audit is
 
 `pinbox_walk.soma` owns bid-tree traversal, root-only VCS pruning, sorted
 children, path construction, missing/file/other selection and pre-read mode
-snapshots. Seven local properties and 818 unwrapped comparisons cover root
+snapshots. Eight local properties and 818 unwrapped comparisons cover root
 versus child failure scopes, delayed failures, caller continuations, directory
 and mode mutations, 5,000 siblings and 1,000 nested directories. Native VFS
 handles, fold callback protection and mapped file completion remain explicit.
@@ -1099,8 +1099,7 @@ limits and error precedence. `workspace_apply.soma` owns detached tree building
 and live reconciliation (18 properties, 9,787 comparisons), including native
 live Hashtbl iteration, raw kind and node identities, conflicts and top-level
 metadata exclusions. The public exclusion list is shared with Source, including
-its original observable string aliases. Snapshot and transport remain subsequent
-work. Audits: `build/soma-workspace_protocol.json` and
+its original observable string aliases. Snapshot is described below; transport remains subsequent work. Audits: `build/soma-workspace_protocol.json` and
 `build/soma-workspace_apply.json`.
 
 `kernel_runtime.soma` owns thread execution/trap scheduling, syscall completion,
@@ -1141,6 +1140,81 @@ lifetimes remain explicit. Hoisted byte constants avoid per-NUL conversion
 allocation; a 1 MiB field allocation guard matches the original native-sized
 buffer. Audits: `build/soma-tar_fields.json` and
 `build/soma-tar_load.json`.
+
+## Memory, blocking calls and remaining composition
+
+`guest_memory.soma` owns captured-space translation/piece traversal, unbounded
+strlen/vector progression, buffer/copy guards, C-string sequencing, word16
+ordering and signed32 conversion. Twenty local contracts and 67,066 comparisons
+cover word/effect/byte/alias/reentrant-space behavior, including a fresh space
+read after allocation. Million-piece, strlen-chunk and vector tests are
+bounded-stack checks. Explicit Stop observations check finite prefixes of
+historical nonprogress, not eventual resource/exception equivalence. Host raw
+memory fakes zero allocations and limit copied bytes; real Bytes, Cstruct,
+Lwt storage and C primitives stay native. Common scalar calls use Source
+translation through thin raw shims. Audit: `build/soma-guest_memory.json`.
+
+`kernel_wait.soma` owns unbounded wait retries and futex registration, deadlines,
+promise/race construction and mapped cleanup (13 contracts, 10,109 checks).
+The public wait result remains polymorphic; tests include 100,000 retries,
+one million physical waiter comparisons, argument-reader retention and actual
+production bridge extraction. Timer/interrupt ordering, cancellation quirks and
+physical cleanup identities match the frozen implementation. Native Lwt, table,
+clock and Guest operations remain boundaries. Audit: `build/soma-kernel_wait.json`.
+
+`kernel_signal_calls.soma` owns signal target/queue/action/mask/stack/suspend
+syscall composition (24 contracts, 40,997 comparisons). Tests cover repeated
+live fields, argument order, callbacks, strict driver failures and 200,000-entry
+thread/pending lists. Signal-frame creation/delivery and wait internals remain
+checked-policy/runtime bridges. Native append/filter keep original stack
+behavior; cancellation does not add mask restoration. Audit:
+`build/soma-kernel_signal_calls.json`.
+
+`kernel_system.soma` owns clock/sleep, affinity and system-information/RNG
+syscall choices (13 contracts, 21,892 comparisons). Exact native floating
+expressions retain NaN payloads, signed zero and conversion/read order.
+Production bridge fixtures, pending/cancelled Weak checks and a 64 MiB RNG
+alias/no-copy case check the native boundary. Terminal wait/pause mappings
+retain only their closed result policy. Audit: `build/soma-kernel_system.json`.
+
+`blk_policy.soma` owns cache hit/miss, successful-read publication/eviction,
+chunk iteration, string reads and the original 4 MiB direct-read bypass
+(24 contracts, 2,403 comparisons). The public device record remains native;
+cache hits do not refresh recency and concurrent duplicate-key eviction quirks
+are preserved. Explicit zero-sector exceptions retain the native division
+fault despite totalized Source division. A separate host-only fixture compiles
+the actual production bridge and covers live mutation, million-entry public
+order, buffer/device retention and cancellation. Impossible large fake
+allocations are modeled, so these tests do not establish real OOM equivalence.
+Actual Cstruct/Bytes/device/Guest calls remain native. Audit:
+`build/soma-blk_policy.json`.
+
+`workspace_snapshot.soma` owns traversal/count/data guards and serialization
+(20 contracts, 4,188 comparisons), preserving the original 4,097-node,
+8 MiB declared-file and 48 MiB total-data bounds. Root/file/children maps and
+map_s protection retain live finds, late mode reads, counter updates and
+serialization order. Canonical public guest exclusions are passed as raw data.
+Independent Weak probes cover consumed root arguments and completed siblings;
+real backing graphs remain storage boundaries. Audit:
+`build/soma-workspace_snapshot.json`.
+
+`shell_read.soma` owns record/options/cache/escape/IFS/assignment decisions
+(28 contracts, 24,625 comparisons). Native bounded scans and String.iter avoid
+per-byte tuple/list allocation; large unescape keeps the original buffer and
+contents copies. A raw-original Weak regression checks provider release while
+input is pending, including intentional retention by the consumable registry.
+Pruned map/bind records retain only required callbacks; native and bytecode
+provider checks are part of normal tests. Audit: `build/soma-shell_read.json`.
+
+`pinbox_persistence.soma` owns seen/remember/checkout map and bind composition
+(6 contracts, 2,824 comparisons plus three pending/completed/cancelled lifetime
+checks). Canonical state/seen-file strings and the existing checked remember
+policy are passed explicitly across extraction imports, which otherwise copy
+constants into each product. Public alias mutation probes cover both paths.
+The configuration path and skipped-name list likewise share their canonical
+Source values across public APIs; walk and archive consume the same exclusions.
+Native file/archive/string operations and precise Lwt scopes remain boundaries.
+Audit: `build/soma-pinbox_persistence.json`.
 
 ## Native machine boundary fixture
 

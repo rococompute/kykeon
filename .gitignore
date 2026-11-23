@@ -286,3 +286,27 @@ unikernel/lx/tar_fields.mli
 
 unikernel/lx/tar_load.ml
 unikernel/lx/tar_load.mli
+
+unikernel/lx/guest_memory.ml
+unikernel/lx/guest_memory.mli
+
+unikernel/lx/kernel_wait.ml
+unikernel/lx/kernel_wait.mli
+
+unikernel/lx/kernel_signal_calls.ml
+unikernel/lx/kernel_signal_calls.mli
+
+unikernel/lx/shell_read.ml
+unikernel/lx/shell_read.mli
+
+unikernel/lx/workspace_snapshot.ml
+unikernel/lx/workspace_snapshot.mli
+
+unikernel/lx/kernel_system.ml
+unikernel/lx/kernel_system.mli
+
+unikernel/lx/blk_policy.ml
+unikernel/lx/blk_policy.mli
+
+unikernel/lx/pinbox_persistence.ml
+unikernel/lx/pinbox_persistence.mli
