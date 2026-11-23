@@ -1,4 +1,5 @@
 module Raw_lexer=Shell_lexer
+module Raw_lexical=Shell_lexical_adapter
 module Raw_parser=Shell_parser
 module Raw_words=Shell_words
 module Raw_state=Shell_state
@@ -56,6 +57,13 @@ end
 
 module Lexer=struct include Raw_lexer
  let lex text=record"lex"[text];let value=Raw_lexer.lex text in record"lex done"[];value
+end
+(* The current public lex facade delegates through the independently migrated
+   materializer. Observe only its lexer primitive with the same native body. *)
+module Lexical=struct
+ include Raw_lexical
+ let lex ?(empty_reference=native.P.empty_reference)src=
+  finish(fun()->{native with P.empty_reference})(P.after_lex(Lexer.lex src))
 end
 module Parser=struct include Raw_parser
  let parse tokens=record"parse"[];if !force_parse_none then None else Raw_parser.parse tokens

@@ -153,12 +153,19 @@ let consumable effects(stdin,output)=
  publish(P.cache_register source handle(registry()));
  P.cache_context source output,(fun()->cache_cleanup registry publish same_source(P.cache_cleanup_start source))
 
-let script_prepare lex parse diagnostic source=
- let rec run=function
- |P.Script_lex(source,next)->run(next(lex source))
- |P.Script_parse(tokens,next)->run(next(parse tokens))
+(* Project a consumed action before invoking its primitive. Retaining the
+   packed action to reload its continuation would keep the source/tokens live
+   after native lexing/parsing has released them. *)
+let rec script_run lex parse=function
+ |P.Script_lex(source,next)->script_lex lex parse source next
+ |P.Script_parse(tokens,next)->script_parse lex parse tokens next
  |(P.Script_run _|P.Script_report _)as ready->ready
- in run(P.script_start diagnostic source)
+and script_lex lex parse source next=
+ let tokens=lex source in script_run lex parse(next tokens)
+and script_parse lex parse tokens next=
+ let result=parse tokens in script_run lex parse(next result)
+let script_prepare lex parse diagnostic source=
+ script_run lex parse(P.script_start diagnostic source)
 type 'value test_effects={test_marked:bool->string->'value Lwt.t;
  test_text:'value->string;test_pattern:string->string;test_display:string->string}
 let rec test_result text pattern display=function

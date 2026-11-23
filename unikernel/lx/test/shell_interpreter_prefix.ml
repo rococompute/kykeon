@@ -1,4 +1,5 @@
 module Shell_lexer=Shell_interpreter_trace.Lexer
+module Shell_lexical_adapter=Shell_interpreter_trace.Lexical
 module Shell_parser=Shell_interpreter_trace.Parser
 module Shell_words=Shell_interpreter_trace.Words
 module Shell_state=Shell_interpreter_trace.State

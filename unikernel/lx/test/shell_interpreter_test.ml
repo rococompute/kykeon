@@ -615,3 +615,33 @@ let ()=
  Printf.printf"PASS: genuine-tail test operand conversion callbacks retain the same marked record/text/provider objects on each backend.\n"
 
 let ()=Printf.printf"PASS: final total %d exact differential comparisons.\n" !checks
+
+(* A genuine public caller must not retain a consumed source through the
+   independently migrated lexer facade. Observe the actual lexer completion
+   and parser entry, rather than only the eventual error/output callback. *)
+let entry_source=Weak.create 1
+let entry_observations=ref[]
+let[@inline never] invoke_entry_source original=
+ T.reset();T.force_parse_none:=false;
+ T.hook:=(fun name->if name="lex done"||name="parse"then begin
+  Gc.full_major();Gc.full_major();entry_observations:=(name,Weak.check entry_source 0)::!entry_observations end);
+ let text=String.make 65536 ' 'in
+ Weak.set entry_source 0(Some text);
+ if original then
+  let io=O.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+  O.run_script io text~stdin:(fun()->Lwt.return""){O.o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}
+ else
+  let io=N.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+  N.run_script io text~stdin:(fun()->Lwt.return""){N.o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}
+let ()=
+ let saved= !T.force_parse_none in
+ Fun.protect~finally:(fun()->T.force_parse_none:=saved;T.reset())(fun()->
+  let observe original=entry_observations:=[];
+   let promise=invoke_entry_source original in
+   (match Lwt.state promise with Lwt.Return 0->()|_->failwith"entry source fixture did not complete normally");
+   List.rev !entry_observations in
+  let old=observe true and fresh=observe false in
+  if old<>fresh then failwith"script preparation retained consumed source through lexical materialization";
+  let retained=match Sys.backend_type with Sys.Native->false|Sys.Bytecode->true|Sys.Other _->failwith"unsupported entry source backend"in
+  if old<>["lex done",retained;"parse",retained]then failwith"entry source lifetime witness lost backend sensitivity";
+  Printf.printf"PASS: actual lexer completion/parser entry preserve native source release and bytecode caller retention.\n%!")
