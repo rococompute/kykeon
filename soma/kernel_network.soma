@@ -108,6 +108,7 @@ Inductive network_action:=
 | Network_builder_char(builder:S)(byte:PrimInt63.int)(continue:network_action)
 | Network_log_dns(builder:S)(continue:network_action)
 | Network_dns(native:network_intrinsics)(data:string)(builder:S)(offset:PrimInt63.int)(continue:network_action)
+| Network_dns_append(native:network_intrinsics)(data:string)(builder:S)(offset size next_offset:PrimInt63.int)(continue:network_action)
 | Network_iovs(pointer index count:PrimInt63.int)(pairs:list(PrimInt63.int*PrimInt63.int))(continue:list(PrimInt63.int*PrimInt63.int)->network_action)
 | Network_gather(pairs:list(PrimInt63.int*PrimInt63.int))(parts:list string)(continue:string->network_action)
 | Network_invalid_argument(message:string)
@@ -162,9 +163,13 @@ Definition sys_sockname process(local:bool):=Network_arg 0(fun fd=>Network_fd pr
 Definition dns_step native data builder offset continue:=
  if lt offset(data_length native data)then let size:=data_byte native data offset in let end_:=add(add offset one)size in
  if lt zero size&&le end_(data_length native data)then Network_builder_length builder(fun current=>
-  let next:=Network_builder_append builder(data_slice native data(add offset one)size)(Network_dns native data builder end_ continue)in
+  let next:=Network_dns_append native data builder(add offset one)size end_ continue in
   if lt zero current then Network_builder_char builder 46%uint63 next else next)
  else continue else continue.
+(** Entered only after any separator primitive has completed. Native slicing
+    may raise, so constructing the separator continuation must not slice. *)
+Definition dns_append_step native data builder offset size next_offset continue:=
+ Network_builder_append builder(data_slice native data offset size)(Network_dns native data builder next_offset continue).
 Definition iov_step pointer index count pairs continue:=if eq count zero then continue(reverse pairs)else
  let address:=add pointer(PrimInt63.mul 16%uint63 index)in
  Network_read64(add address 8%uint63)(fun size=>Network_read64 address(fun base=>
@@ -235,7 +240,8 @@ Arguments Network_queue_peek {P O K B F N Q S} socket continue. Arguments Networ
 Arguments Network_builder {P O K B F N Q S} capacity continue. Arguments Network_builder_length {P O K B F N Q S} builder continue.
 Arguments Network_builder_append {P O K B F N Q S} builder data continue. Arguments Network_builder_char {P O K B F N Q S} builder byte continue.
 Arguments Network_log_dns {P O K B F N Q S} builder continue. Arguments Network_dns {P O K B F N Q S} native data builder offset continue.
+Arguments Network_dns_append {P O K B F N Q S} native data builder offset size next_offset continue.
 Arguments Network_iovs {P O K B F N Q S} pointer index count pairs continue. Arguments Network_gather {P O K B F N Q S} pairs parts continue.
 Arguments Network_invalid_argument {P O K B F N Q S} message. Arguments Network_read {P O K B F N Q S} object address size continue.
 Arguments Network_write {P O K B F N Q S} object data. Arguments Network_send {P O K B F N Q S} socket object data destination.
-Definition main:=(@sys_socketpair,@sys_socket,@sys_connect,@sys_bind,@sys_sockname,@connected,@pump_step,@received, @initial_socket,@sys_sendto,@sys_recvfrom,@sys_message_io,@dns_step,@iov_step,@gather_step).
+Definition main:=(@sys_socketpair,@sys_socket,@sys_connect,@sys_bind,@sys_sockname,@connected,@pump_step,@received, @initial_socket,@sys_sendto,@sys_recvfrom,@sys_message_io,@dns_step,@dns_append_step,@iov_step,@gather_step).

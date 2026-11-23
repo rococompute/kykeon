@@ -32,7 +32,7 @@ module Buffer=struct
  let add_string b text=emit "buffer.append"[b.bid][text];Real_buffer.add_string b.raw text
  let add_char b char=emit "buffer.char"[b.bid;Char.code char][];Real_buffer.add_char b.raw char
  let length b=Real_buffer.length b.raw
- let contents b=Real_buffer.contents b.raw
+ let contents b=emit "buffer.contents"[b.bid][];Real_buffer.contents b.raw
 end
 module Queue=struct
  type 'a t={qid:int;raw:'a Real_queue.t}
@@ -198,6 +198,14 @@ let obj_read _ o address size=emit "object.read"[o.oid;address;size][];
   let _,_,data=Queue.take k.udpq in Guest.poke address(String.sub data 0(max 0(min size(String.length data))))|_->());io_reply()
 let obj_write _ o data=emit "object.write"[o.oid][data];io_reply()
 let sock_send _ k o data destination=emit "socket.send"[socket_id k;o.oid][data;(match destination with None->"none"|Some(ip,port)->ip^":"^string_of_int port)];io_reply()
+
+(* Slice is a primitive boundary. Shadowing the library keeps the frozen
+   handler expression unchanged while making DNS substring effects/faults
+   visible; guest-memory and I/O stand-ins above retain their own boundaries. *)
+module String=struct
+ include String
+ let sub text offset size=emit "slice"[offset;size][text];String.sub text offset size
+end
 
 (* Original data-plane branches, unchanged. *)
 let syscall th kind=let p=th.proc in let a i=reg th i in match kind with

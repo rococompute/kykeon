@@ -99,3 +99,15 @@ Proof. intros. eexists. reflexivity. Qed.
 Theorem zero_receive_destination_skips_reply : forall P O K B F N Q S socket ip port result,
  reply_arg(@reply_received P O K B F N Q S socket ip port result)zero=finish result.
 Proof. reflexivity. Qed.
+
+Section DnsBuilderReply.
+Context {P O K B F N Q S:Type}.
+Definition reply_builder_length(action:@network_action P O K B F N Q S)value:=match action with Network_builder_length _ next=>next value|_=>action end.
+End DnsBuilderReply.
+Theorem dns_separator_precedes_slice_request : forall P O K B F N Q S native data builder offset next,
+ lt offset(data_length native data)=true -> lt zero(data_byte native data offset)=true ->
+ le(add(add offset one)(data_byte native data offset))(data_length native data)=true ->
+ reply_builder_length(@dns_step P O K B F N Q S native data builder offset next)one=
+ Network_builder_char builder 46%uint63(Network_dns_append native data builder(add offset one)(data_byte native data offset)
+ (add(add offset one)(data_byte native data offset))next).
+Proof. intros. unfold dns_step. rewrite H,H0,H1. reflexivity. Qed.

@@ -228,6 +228,20 @@ let message_base={base with args=[|0;0x1000;0;0;0;0|];stype=2;
  words=[0x1000,0x7000;0x1010,0x2000;0x1018,2;0x2000,0x3000;0x2008,3;0x2010,0x4000;0x2018,4];buffers=[0x3000,"abc";0x4000,"defg"]}
 let message_case count name pointer fields=
  {message_base with words=[0x1000,name;0x1010,pointer;0x1018,count]@fields}
+let dns_slice_order_contract()=
+ let data=String.make 12 '\000'^"\001a\001b\000"in
+ let c={send_base with args=[|0;0x1000;String.length data;0;0;0|];data;trace=true}in
+ let(_,events,_)=last(check c D.Sys_sendto)in
+ let second_slice=List.find_index(fun(name,values,_,_)->name="slice"&&values=[15;1])events|>Option.get in
+ let prior_name,_,_,_=List.nth events(second_slice-1)in
+ assert_contract "DNS separator executes before second native slice"(prior_name="buffer.char");
+ let(status,events,_)=last(check ~failure:second_slice c D.Sys_sendto)in
+ let last_name,_,_,last_scope=List.hd(List.rev events)in
+ let builder=List.hd !(R.Buffer.allocated)in
+ assert_contract "second DNS slice failure retains the emitted dot"(status=`Throw"fault"&&last_name="slice"&&last_scope=Some 700&&Real_buffer.contents builder.raw="a.");
+ assert_contract "DNS slice failure prevents append/log/send"(not(has"log"events)&&not(has"socket.send"events));
+ let(_,events,_)=last(check{c with log_enabled=false}D.Sys_sendto)in
+ assert_contract "disabled DNS log does not read builder contents"(not(has"buffer.contents"events))
 let data_contracts()=
  let c={send_base with packets=["source",123,"packet"]}in
  let phases=capture{c with delay=4;mutation=22}D.Sys_recvfrom true in
@@ -275,7 +289,7 @@ let large_vectors_and_dns()=
  let data=String.make 12 '\000'^String.concat""(List.init 25000(fun _->label))^"\000"in
  ignore(check{send_base with args=[|0;0x1000;String.length data;0;0;0|];data;trace=true}D.Sys_sendto)
 let ()=
- data_contracts();let cases=data_cases()in List.iter(fun(kind,c)->ignore(check c kind))cases;
+ dns_slice_order_contract();data_contracts();let cases=data_cases()in List.iter(fun(kind,c)->ignore(check c kind))cases;
  let targeted=List.filteri(fun i _->i mod 61=0)cases@
  [D.Sys_recvfrom,{send_base with packets=["source",53,"packet"];delay=4};
   D.Sys_recvfrom,{send_base with peer=Some("source",53);delay=4};

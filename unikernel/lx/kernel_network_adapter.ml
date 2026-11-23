@@ -85,6 +85,7 @@ let rec control e=function
  |N.Network_builder_char(builder,byte,next)->e.builder_char builder byte;control e next
  |N.Network_log_dns(builder,next)->e.log_dns builder;control e next
  |N.Network_dns(native,data,builder,offset,next)->control e(N.dns_step native data builder offset next)
+ |N.Network_dns_append(native,data,builder,offset,size,next_offset,next)->control e(N.dns_append_step native data builder offset size next_offset next)
  |N.Network_iovs(pointer,index,count,pairs,next)->control e(N.iov_step pointer index count pairs next)
  |N.Network_gather(pairs,parts,next)->control e(N.gather_step pairs parts next)
  |N.Network_invalid_argument message->invalid_arg message
