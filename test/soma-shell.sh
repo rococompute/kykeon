@@ -26,6 +26,17 @@ HOME=/tmp
 test ~ = /tmp
 value=~:/bin
 test "$value" = /tmp:/bin
+x=7
+test "$((x+=(x=4)))" -eq 8
+test "$((x++ + ++x))" -eq 18
+test "$x" -eq 10
+test "$((0 && (x=99,1/0)))" -eq 0
+test "$((1 || (x=99,1/0)))" -eq 1
+test "$x" -eq 10
+test "$((1<<64))" -eq 1
+test "$((-1>>64))" -eq -1
+test "$((2**3**2))" -eq 512
+test "$((16#FF))" -eq 255
 emit() {
   for item in one two; do
     case "$item" in

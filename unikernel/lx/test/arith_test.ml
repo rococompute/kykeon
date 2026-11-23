@@ -10,10 +10,10 @@ let check_tokens source =
   let actual = protect (fun () -> Shell.arith_tokens source) in
   if expected <> actual then failwith ("arithmetic tokens differ for " ^ String.escaped source);
   incr tokens_checked
-let check source =
+let check ?(vars = []) source =
   let capture eval =
-    let env = ref ["x", "7"; "y", "-3"; "alias", "x"; "bad", "nonnumeric";
-      "nonnumeric", "13"; "blank", " \t"; "#", "4"; "?", "2"; "1", "9"] in
+    let env = ref (vars @ ["x", "7"; "y", "-3"; "alias", "x"; "bad", "nonnumeric";
+      "nonnumeric", "13"; "blank", " \t"; "#", "4"; "?", "2"; "1", "9"]) in
     let events = ref [] in
     let get name = events := (`Get name) :: !events; List.assoc_opt name !env in
     let set name value = events := (`Set (name, value)) :: !events;
@@ -27,7 +27,8 @@ let check source =
 let () =
   List.iter (fun source -> check_tokens source; check source) [
     ""; " \t\n"; "1+2*3"; "x=y=3"; "x+=(x=4)"; "x+=(x++,x)";
-    "x++ + ++x"; "x-- - --x"; "alias+bad+blank+missing";
+    "x++ + ++x"; "x-- - --x"; "x++,1/0"; "x++,08";
+    "++x ? y++"; "alias+=3"; "0 && (1 ? x++ : y++)"; "alias+bad+blank+missing";
     "0 && (x=99,1/0)"; "1 || (x=99,1/0)";
     "x ? y++ : 1/0"; "0 ? 1/0 : ++x"; "1 ? (x=3,x+=2) : y=4";
     "2**3**2"; "-2**2"; "2**-1"; "0**0"; "x/0"; "0 && ++missing";
@@ -42,6 +43,20 @@ let () =
     "x $x ${ x } $9 $# $? $@"; "1_000 0_1 0x7fff 1#0 64#_ 63#_";
     "4611686018427387904"; "9223372036854775807"; "0x7fffffffffffffff";
     "64#________________________" ];
+  let edges = [min_int; min_int + 1; -65; -64; -63; -1; 0; 1; 2; 62; 63; 64; 65; max_int] in
+  List.iter (fun a -> List.iter (fun b ->
+    List.iter (fun op -> check ~vars:["a", string_of_int a; "b", string_of_int b] ("a" ^ op ^ "b"))
+      ["+"; "-"; "*"; "/"; "%"; "<<"; ">>"; "&"; "|"; "^";
+       "=="; "!="; "<"; ">"; "<="; ">="; "&&"; "||";
+       "="; "+="; "-="; "*="; "/="; "%="; "<<="; ">>="; "&="; "|="; "^="]
+  ) edges) edges;
+  List.iter (fun base -> List.iter (fun exponent ->
+    check ~vars:["a", string_of_int base; "b", string_of_int exponent] "a**b")
+    (min_int :: -65 :: -1 :: List.init 129 Fun.id)) edges;
+  List.iter check ["2**1000"; "0**1000"; String.concat "," (List.init 1000 (fun _ -> "x++"));
+    String.make 64 '(' ^ "x+=1" ^ String.make 64 ')'];
+  assert (Shell_arith.parse_go 0 int_of_string_opt string_of_int 0 true [] =
+    Shell_arith.Arith_failed "arithmetic parser budget exhausted");
   for base = 2 to 64 do
     for byte = 0 to 255 do
       check_tokens (string_of_int base ^ "#" ^ String.make 1 (Char.chr byte))

@@ -18,8 +18,8 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   five local output/fuel properties.
 - `shell_lexer.soma`: complete lexing, token emission and heredoc collection;
   twelve local cursor/output/slot properties.
-- `shell_arith.soma`: arithmetic tokenization and shell numeric-base policy;
-  five local stream/digit properties.
+- `shell_arith.soma`: complete arithmetic tokenization, parsing/evaluation and
+  ordered effect plans; fifteen local stream/digit/effect properties.
 - `shell_glob.soma`: complete glob policy and prefix/suffix removal; five local
   properties.
 
@@ -30,15 +30,13 @@ existing shell cases plus differential parser, word, scanner and glob suites.
 
 ## Remaining OCaml slices
 
-1. Arithmetic parsing/evaluation, including ordered assignment effects and
-   signed-machine-integer behavior.
-2. Stateful expansion: parameter operators, command/arithmetic substitution,
+1. Stateful expansion: parameter operators, command/arithmetic substitution,
    splitting, arrays and environment access.
-3. Execution policies: control flow, pipelines, redirections, functions,
+2. Execution policies: control flow, pipelines, redirections, functions,
    short-circuiting, errexit and cleanup.
-4. Builtin/file-tool policies in shell, cmd, textutil, search, regex, sed, findx
+3. Builtin/file-tool policies in shell, cmd, textutil, search, regex, sed, findx
    and stubs, with VFS/process/network effects kept explicit.
-5. Reduce remaining OCaml state/effect adapters as the corresponding runtime
+4. Reduce remaining OCaml state/effect adapters as the corresponding runtime
    interfaces move into Soma.
 
 ## Verification boundary

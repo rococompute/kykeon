@@ -172,23 +172,30 @@ slot IDs, their uniqueness and native shared-ref identity. `make` and the host
 test target audit/extract the module with its word/scanner/encoder dependencies
 and record `build/soma-shell_lexer.json`.
 
-## Arithmetic tokenization: used by the production image
+## Arithmetic: used by the production image
 
-`shell_arith.soma` owns arithmetic token selection, longest operators, variable
-and special-parameter names, shell base syntax and numeric diagnostics. It
-uses signed 63-bit machine words, retaining wrapping for explicit-base
-accumulation. The adapter supplies the existing standard-library
-`int_of_string_opt` primitive for machine-literal conversion. Arithmetic
-parsing/evaluation still resides in OCaml at this checkpoint.
+`shell_arith.soma` owns complete arithmetic tokenization, precedence parsing
+and evaluation: explicit-base literals, variable indirection, assignment and
+increment effects, comma/conditional/logical short-circuiting, signed machine
+operators and diagnostics. The adapter supplies the existing standard-library
+`int_of_string_opt`/`string_of_int` primitives and interprets explicit read/write
+requests. A write remains before any later parse/evaluation error. Inactive
+branches suppress variable reads and writes while retaining syntax checks.
 
-Five local properties cover empty/completed streams, zero fuel, zero digit
-conversion and empty explicit-base payloads. The audit permits only the
-primitive Int63 type assumption. It does not prove full arithmetic semantics.
-A pinned OCaml oracle checks 91,974 token streams and 5,047 expression
-results/errors/ordered variable-read/write traces, including every short byte
-string, all bases 2 through 64 and structured/random expressions. The module
-is generated and audited by normal image/test targets; its source/product
-manifest is `build/soma-shell_arith.json`.
+The model uses signed 63-bit words and normalizes shift counts to match the
+existing OCaml/aarch64 behavior. Exponentiation uses 63 bounded bit steps,
+retaining wrapped multiplication results and the original nonpositive-exponent
+result. It avoids the original linear recursion for large positive exponents.
+
+Fifteen local properties cover empty/completed streams, zero budgets, digit
+conversion, inactive effect helpers, zero division/exponent behavior and effect
+binding order. The audit permits only the primitive Int63 type assumption.
+These do not prove complete arithmetic semantics, exponentiation equivalence
+or parser fuel sufficiency. A pinned OCaml oracle checks 91,979 token streams and
+12,588 expression results/errors/ordered variable-read/write traces, including every
+short byte string, bases 2 through 64, signed-word boundaries, unusual shifts,
+post-assignment errors and structured/random expressions. Normal image/test
+targets generate/audit the module; its manifest is `build/soma-shell_arith.json`.
 
 ## Glob matching: used by the production image
 

@@ -59,6 +59,10 @@ MODULES = {
     "shell_arith": ("shell_arith", {
         "empty_tokenization", "zero_token_budget_rejected", "completed_tokenization_preserves_tokens",
         "zero_digit_value", "explicit_base_empty_value",
+        "empty_evaluation", "zero_parser_budget_rejected", "inactive_read_has_no_effect",
+        "inactive_assignment_has_no_effect", "inactive_store_has_no_effect", "live_zero_divisor_rejected",
+        "inactive_zero_divisor_is_zero", "zero_exponent_is_one",
+        "binding_preserves_write_order", "binding_preserves_read_order",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
@@ -68,7 +72,7 @@ MODULES = {
 DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
-                "shell_arith": ["shell_words", "shell_scan"]}
+                "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"]}
 
 
 def compiler():

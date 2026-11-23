@@ -3,6 +3,8 @@
     token selection and shell-specific base syntax are defined here. *)
 Import shell_words.
 Import shell_scan.
+Import shell_encode.
+Import shell_lexer.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
@@ -75,4 +77,175 @@ Fixpoint tokenize_go fuel native src pos acc :=
         tokenize_go fuel native src (pos + String.length op) (Arith_operator op :: acc)
     else Tokenized (reverse acc) end.
 Definition tokenize native src := tokenize_go (S (String.length src)) native src 0 [].
-Definition main := (parse_number, tokenize).
+(** Explicit effects retain read/write ordering, including writes before a
+    later parse error. No unit-returning callback can be erased by extraction. *)
+Inductive arithmetic_action (A : Type) :=
+| Arith_done (value : A)
+| Arith_failed (message : string)
+| Arith_read (name : string) (continue : option string -> arithmetic_action A)
+| Arith_write (name value : string) (continue : arithmetic_action A).
+Arguments Arith_done {A} value.
+Arguments Arith_failed {A} message.
+Arguments Arith_read {A} name continue.
+Arguments Arith_write {A} name value continue.
+Fixpoint action_bind {A B} (action : arithmetic_action A) (next : A -> arithmetic_action B) :=
+  match action with
+  | Arith_done value => next value
+  | Arith_failed message => Arith_failed message
+  | Arith_read name continue => Arith_read name (fun value => action_bind (continue value) next)
+  | Arith_write name value continue => Arith_write name value (action_bind continue next) end.
+Definition bool_word (value : bool) := if value then 1%uint63 else 0%uint63.
+Definition truth value := negb (PrimInt63.eqb value 0%uint63).
+Definition negate value := PrimInt63.sub 0%uint63 value.
+Definition complement value := PrimInt63.lxor value 9223372036854775807%uint63.
+(** OCaml/aarch64 masks native shift counts to six bits. Int63's primitive
+    shifts instead clamp out-of-range counts, so normalize before shifting. *)
+Definition shift_left value count := PrimInt63.lsl value (PrimInt63.land count 63%uint63).
+Definition shift_right value count := PrimInt63.asr value (PrimInt63.land count 63%uint63).
+Definition read_value native (live : bool) name :=
+  if live then Arith_read name (fun found => match found with
+    | None => Arith_done 0%uint63
+    | Some raw => let text := trim_line raw in
+        if String.eqb text "" then Arith_done 0%uint63 else
+        match native text with Some value => Arith_done value | None =>
+          Arith_read text (fun indirect => Arith_done (match indirect with
+            | Some raw => match native (trim_line raw) with Some value => value | None => 0%uint63 end
+            | None => 0%uint63 end)) end end)
+  else Arith_done 0%uint63.
+Definition division_error := "division by 0 (error token is " ++ bytes [34; 48; 34] ++ ")".
+Definition apply_binary (live : bool) op left_value right_value :=
+  let done := @Arith_done PrimInt63.int in
+  if String.eqb op "," then done right_value
+  else if String.eqb op "+" then done (PrimInt63.add left_value right_value)
+  else if String.eqb op "-" then done (PrimInt63.sub left_value right_value)
+  else if String.eqb op "*" then done (PrimInt63.mul left_value right_value)
+  else if String.eqb op "/" || String.eqb op "%" then
+    if PrimInt63.eqb right_value 0%uint63 then if live then Arith_failed division_error else done 0%uint63
+    else done (if String.eqb op "/" then PrimInt63.divs left_value right_value else PrimInt63.mods left_value right_value)
+  else if String.eqb op "<<" then done (shift_left left_value right_value)
+  else if String.eqb op ">>" then done (shift_right left_value right_value)
+  else if String.eqb op "|" then done (PrimInt63.lor left_value right_value)
+  else if String.eqb op "^" then done (PrimInt63.lxor left_value right_value)
+  else if String.eqb op "&" then done (PrimInt63.land left_value right_value)
+  else if String.eqb op "==" then done (bool_word (PrimInt63.eqb left_value right_value))
+  else if String.eqb op "!=" then done (bool_word (negb (PrimInt63.eqb left_value right_value)))
+  else if String.eqb op "<" then done (bool_word (PrimInt63.ltsb left_value right_value))
+  else if String.eqb op ">" then done (bool_word (PrimInt63.ltsb right_value left_value))
+  else if String.eqb op "<=" then done (bool_word (PrimInt63.lesb left_value right_value))
+  else if String.eqb op ">=" then done (bool_word (PrimInt63.lesb right_value left_value))
+  else if String.eqb op "||" then done (bool_word (truth left_value || truth right_value))
+  else if String.eqb op "&&" then done (bool_word (truth left_value && truth right_value))
+  else Arith_failed "unknown arithmetic operator".
+Fixpoint power_bits fuel base exponent acc :=
+  match fuel with 0 => acc | S fuel =>
+    if PrimInt63.lesb exponent 0%uint63 then acc else
+    let acc := if PrimInt63.eqb (PrimInt63.land exponent 1%uint63) 0%uint63 then acc else PrimInt63.mul acc base in
+    power_bits fuel (PrimInt63.mul base base) (PrimInt63.asr exponent 1%uint63) acc end.
+Definition power_word base exponent := power_bits 63 base exponent 1%uint63.
+Definition operator_in op operators := existsb (String.eqb op) operators.
+Definition assignment_operator op := operator_in op ["="; "+="; "-="; "*="; "/="; "%="; "<<="; ">>="; "&="; "|="; "^="].
+Definition binary_operator level op := operator_in op (match level with
+  | 0 => [","] | 3 => ["||"] | 4 => ["&&"] | 5 => ["|"] | 6 => ["^"] | 7 => ["&"]
+  | 8 => ["=="; "!="] | 9 => ["<"; ">"; "<="; ">="] | 10 => ["<<"; ">>"]
+  | 11 => ["+"; "-"] | 12 => ["*"; "/"; "%"] | _ => [] end).
+Definition operand_error op := "syntax error: operand expected (error token is " ++ bytes [34] ++ op ++ bytes [34] ++ ")".
+Definition trailing_error op := "syntax error in expression (error token is " ++ bytes [34] ++ op ++ bytes [34] ++ ")".
+Definition increment_delta op := if String.eqb op "++" then 1%uint63 else negate 1%uint63.
+Definition store_result format (live : bool) name value next :=
+  if live then Arith_write name (format value) (Arith_done next) else Arith_done next.
+Definition assigned_value native format (live : bool) name op right_value rest :=
+  if live then
+    let computed := if String.eqb op "=" then Arith_done right_value else
+      action_bind (read_value native true name) (fun current =>
+        apply_binary true (String.substring 0 (String.length op - 1) op) current right_value) in
+    action_bind computed (fun value => store_result format true name value (value, rest))
+  else Arith_done (0%uint63, rest).
+
+Fixpoint parse_go fuel native format level (live : bool) tokens {struct fuel}
+  : arithmetic_action (PrimInt63.int * list arithmetic_token) :=
+  match fuel with 0 => Arith_failed "arithmetic parser budget exhausted" | S fuel =>
+    match level with
+    | 1 => match tokens with
+        | Arith_variable name :: Arith_operator op :: rest =>
+            if assignment_operator op then
+              action_bind (parse_go fuel native format 1 live rest) (fun result =>
+                let '(value, rest) := result in assigned_value native format live name op value rest)
+            else parse_go fuel native format 2 live tokens
+        | _ => parse_go fuel native format 2 live tokens end
+    | 2 => action_bind (parse_go fuel native format 3 live tokens) (fun result =>
+        let '(condition, rest) := result in match rest with
+        | Arith_operator op :: rest => if String.eqb op "?" then
+            action_bind (parse_go fuel native format 0 (live && truth condition) rest) (fun result =>
+              let '(yes_value, rest) := result in match rest with
+              | Arith_operator op :: rest => if String.eqb op ":" then
+                  action_bind (parse_go fuel native format 2 (live && negb (truth condition)) rest) (fun result =>
+                    let '(no_value, rest) := result in Arith_done (if truth condition then yes_value else no_value, rest))
+                else Arith_failed "`:' expected for conditional expression"
+              | _ => Arith_failed "`:' expected for conditional expression" end)
+          else Arith_done (condition, Arith_operator op :: rest)
+        | _ => Arith_done (condition, rest) end)
+    | 13 => action_bind (parse_go fuel native format 14 live tokens) (fun result =>
+        let '(base, rest) := result in match rest with
+        | Arith_operator op :: rest => if String.eqb op "**" then
+            action_bind (parse_go fuel native format 13 live rest) (fun result =>
+              let '(exponent, rest) := result in Arith_done (power_word base exponent, rest))
+          else Arith_done (base, Arith_operator op :: rest)
+        | _ => Arith_done (base, rest) end)
+    | 14 => match tokens with
+        | Arith_operator op :: rest =>
+          if operator_in op ["-"; "+"; "!"; "~"] then
+            action_bind (parse_go fuel native format 14 live rest) (fun result =>
+              let '(value, rest) := result in Arith_done
+                (if String.eqb op "-" then negate value else if String.eqb op "+" then value
+                 else if String.eqb op "!" then bool_word (negb (truth value)) else complement value, rest))
+          else if operator_in op ["++"; "--"] then match rest with
+            | Arith_variable name :: rest => action_bind (read_value native live name) (fun current =>
+                let value := PrimInt63.add current (increment_delta op) in
+                store_result format live name value (value, rest))
+            | _ => Arith_failed "syntax error: operand expected" end
+          else parse_go fuel native format 15 live tokens
+        | _ => parse_go fuel native format 15 live tokens end
+    | 15 => match tokens with
+        | Arith_variable name :: rest => match rest with
+            | Arith_operator op :: after => if operator_in op ["++"; "--"] then
+                action_bind (read_value native live name) (fun value =>
+                  store_result format live name (PrimInt63.add value (increment_delta op)) (value, after))
+              else action_bind (read_value native live name) (fun value => Arith_done (value, Arith_operator op :: after))
+            | _ => action_bind (read_value native live name) (fun value => Arith_done (value, rest)) end
+        | Arith_number value :: rest => Arith_done (value, rest)
+        | Arith_operator op :: rest => if String.eqb op "(" then
+            action_bind (parse_go fuel native format 0 live rest) (fun result =>
+              let '(value, rest) := result in match rest with
+              | Arith_operator op :: rest => if String.eqb op ")" then Arith_done (value, rest)
+                  else Arith_failed "missing `)'"
+              | _ => Arith_failed "missing `)'" end)
+          else Arith_failed (operand_error op)
+        | [] => Arith_failed (operand_error "") end
+    | _ => action_bind (parse_go fuel native format (S level) live tokens) (fun result =>
+        let '(value, rest) := result in binary_go fuel native format level live value rest)
+    end
+  end
+with binary_go fuel native format level (live : bool) value tokens {struct fuel}
+  : arithmetic_action (PrimInt63.int * list arithmetic_token) :=
+  match fuel with 0 => Arith_failed "arithmetic parser budget exhausted" | S fuel =>
+    match tokens with
+    | Arith_operator op :: rest => if binary_operator level op then
+        let right_live := if Nat.eqb level 3 then live && negb (truth value)
+          else if Nat.eqb level 4 then live && truth value else live in
+        action_bind (parse_go fuel native format (S level) right_live rest) (fun result =>
+          let '(right_value, rest) := result in
+          action_bind (apply_binary live op value right_value) (fun result =>
+            binary_go fuel native format level live result rest))
+      else Arith_done (value, Arith_operator op :: rest)
+    | _ => Arith_done (value, tokens) end
+  end.
+Definition evaluate native format src := match tokenize native src with
+  | Token_error message => Arith_failed message
+  | Token_budget_exhausted => Arith_failed "arithmetic token budget exhausted"
+  | Tokenized [] => Arith_done 0%uint63
+  | Tokenized tokens => action_bind (parse_go (32 * S (List.length tokens)) native format 0 true tokens)
+      (fun result => let '(value, rest) := result in match rest with
+        | [] => Arith_done value
+        | Arith_operator op :: _ => Arith_failed (trailing_error op)
+        | _ => Arith_failed "syntax error in expression" end) end.
+Definition main := (parse_number, tokenize, evaluate).

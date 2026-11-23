@@ -10,6 +10,36 @@ Proof.
   intros fuel native src pos acc Bound. cbn [tokenize_go].
   destruct (pos <? String.length src) eqn:B; [apply Nat.ltb_lt in B; lia|reflexivity].
 Qed.
+Theorem empty_evaluation : forall native format, evaluate native format "" = Arith_done 0%uint63.
+Proof. reflexivity. Qed.
+Theorem zero_parser_budget_rejected : forall native format level live tokens,
+  parse_go 0 native format level live tokens = Arith_failed "arithmetic parser budget exhausted".
+Proof. reflexivity. Qed.
+Theorem inactive_read_has_no_effect : forall native name,
+  read_value native false name = Arith_done 0%uint63.
+Proof. reflexivity. Qed.
+Theorem inactive_assignment_has_no_effect : forall native format name op value (rest : list arithmetic_token),
+  assigned_value native format false name op value rest = Arith_done (0%uint63, rest).
+Proof. reflexivity. Qed.
+Theorem inactive_store_has_no_effect : forall (format : PrimInt63.int -> string) name value (next : PrimInt63.int),
+  store_result format false name value next = Arith_done next.
+Proof. reflexivity. Qed.
+Theorem live_zero_divisor_rejected : forall value,
+  apply_binary true "/" value 0%uint63 = Arith_failed division_error.
+Proof. reflexivity. Qed.
+Theorem inactive_zero_divisor_is_zero : forall value,
+  apply_binary false "/" value 0%uint63 = Arith_done 0%uint63.
+Proof. reflexivity. Qed.
+Theorem zero_exponent_is_one : forall base, power_word base 0%uint63 = 1%uint63.
+Proof. reflexivity. Qed.
+Theorem binding_preserves_write_order : forall A B name value
+  (continue : arithmetic_action A) (next : A -> arithmetic_action B),
+  action_bind (Arith_write name value continue) next = Arith_write name value (action_bind continue next).
+Proof. reflexivity. Qed.
+Theorem binding_preserves_read_order : forall A B name
+  (continue : option string -> arithmetic_action A) (next : A -> arithmetic_action B),
+  action_bind (Arith_read name continue) next = Arith_read name (fun value => action_bind (continue value) next).
+Proof. reflexivity. Qed.
 Theorem zero_digit_value : word_of_nat 0 = 0%uint63.
 Proof. reflexivity. Qed.
 Theorem explicit_base_empty_value : forall native text hash base,

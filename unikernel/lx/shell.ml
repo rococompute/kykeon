@@ -150,102 +150,14 @@ let arith_tokens expr =
       | A.Arith_operator op -> `O op) tokens
 
 let arith ~get ~set expr =
-  let st = ref (arith_tokens expr) in
-  let peek () = match !st with t :: _ -> Some t | [] -> None in
-  let adv () = match !st with _ :: r -> st := r | [] -> () in
-  let b x = if x then 1 else 0 in
-  let value live name =
-    if not live then 0
-    else
-      match get name with
-      | None -> 0
-      | Some v -> (
-          let v = String.trim v in
-          if v = "" then 0
-          else match int_of_string_opt v with Some x -> x | None -> (match get v with Some w -> Option.value (int_of_string_opt (String.trim w)) ~default:0 | None -> 0))
+  let module A = Shell_arith in
+  let rec perform = function
+    | A.Arith_done value -> value
+    | A.Arith_failed message -> raise (Arith_error message)
+    | A.Arith_read (name, continue) -> perform (continue (get name))
+    | A.Arith_write (name, value, continue) -> set name value; perform continue
   in
-  let div live a c f = if c = 0 then (if live then raise (Arith_error "division by 0 (error token is \"0\")") else 0) else f a c in
-  let rec comma live =
-    let v = ref (assign live) in
-    while peek () = Some (`O ",") do adv (); v := assign live done;
-    !v
-  and assign live =
-    match !st with
-    | `V name :: `O (("=" | "+=" | "-=" | "*=" | "/=" | "%=" | "<<=" | ">>=" | "&=" | "|=" | "^=") as op) :: rest ->
-        st := rest;
-        let r = assign live in
-        if not live then 0
-        else
-          let cur () = value live name in
-          let v =
-            match op with
-            | "=" -> r | "+=" -> cur () + r | "-=" -> cur () - r | "*=" -> cur () * r
-            | "/=" -> div live (cur ()) r ( / ) | "%=" -> div live (cur ()) r ( mod )
-            | "<<=" -> cur () lsl r | ">>=" -> cur () asr r | "&=" -> cur () land r | "|=" -> cur () lor r | _ -> cur () lxor r
-          in
-          set name (string_of_int v);
-          v
-    | _ -> ternary live
-  and ternary live =
-    let c = lor_ live in
-    if peek () = Some (`O "?") then begin
-      adv ();
-      let a = comma (live && c <> 0) in
-      if peek () <> Some (`O ":") then raise (Arith_error "`:' expected for conditional expression");
-      adv ();
-      let e = ternary (live && c = 0) in
-      if c <> 0 then a else e
-    end
-    else c
-  and lor_ live = let l = ref (land_ live) in while peek () = Some (`O "||") do adv (); let r = land_ (live && !l = 0) in l := b (!l <> 0 || r <> 0) done; !l
-  and land_ live = let l = ref (bitor live) in while peek () = Some (`O "&&") do adv (); let r = bitor (live && !l <> 0) in l := b (!l <> 0 && r <> 0) done; !l
-  and binary ops next live =
-    let l = ref (next live) in
-    let rec loop () = match peek () with Some (`O o) when List.mem_assoc o ops -> adv (); let r = next live in l := (List.assoc o ops) live !l r; loop () | _ -> () in
-    loop ();
-    !l
-  and bitor live = binary [ ("|", fun _ a c -> a lor c) ] bitxor live
-  and bitxor live = binary [ ("^", fun _ a c -> a lxor c) ] bitand live
-  and bitand live = binary [ ("&", fun _ a c -> a land c) ] equality live
-  and equality live = binary [ ("==", fun _ a c -> b (a = c)); ("!=", fun _ a c -> b (a <> c)) ] relation live
-  and relation live = binary [ ("<", fun _ a c -> b (a < c)); (">", fun _ a c -> b (a > c)); ("<=", fun _ a c -> b (a <= c)); (">=", fun _ a c -> b (a >= c)) ] shift live
-  and shift live = binary [ ("<<", fun _ a c -> a lsl c); (">>", fun _ a c -> a asr c) ] additive live
-  and additive live = binary [ ("+", fun _ a c -> a + c); ("-", fun _ a c -> a - c) ] multiplicative live
-  and multiplicative live = binary [ ("*", fun _ a c -> a * c); ("/", fun lv a c -> div lv a c ( / )); ("%", fun lv a c -> div lv a c ( mod )) ] power live
-  and power live =
-    let base = unary live in
-    if peek () = Some (`O "**") then (adv (); let e = power live in let rec pw a k = if k <= 0 then 1 else a * pw a (k - 1) in pw base e) else base
-  and unary live =
-    match peek () with
-    | Some (`O "-") -> adv (); - unary live
-    | Some (`O "+") -> adv (); unary live
-    | Some (`O "!") -> adv (); b (unary live = 0)
-    | Some (`O "~") -> adv (); lnot (unary live)
-    | Some (`O (("++" | "--") as op)) -> (
-        adv ();
-        match peek () with
-        | Some (`V name) -> adv (); let v = value live name + if op = "++" then 1 else -1 in if live then set name (string_of_int v); v
-        | _ -> raise (Arith_error "syntax error: operand expected"))
-    | _ -> postfix live
-  and postfix live =
-    match peek () with
-    | Some (`V name) -> (
-        adv ();
-        match peek () with
-        | Some (`O (("++" | "--") as op)) -> adv (); let v = value live name in if live then set name (string_of_int (v + if op = "++" then 1 else -1)); v
-        | _ -> value live name)
-    | Some (`N v) -> adv (); v
-    | Some (`O "(") -> adv (); let v = comma live in if peek () <> Some (`O ")") then raise (Arith_error "missing `)'"); adv (); v
-    | None -> raise (Arith_error "syntax error: operand expected (error token is \"\")")
-    | Some (`O o) -> raise (Arith_error ("syntax error: operand expected (error token is \"" ^ o ^ "\")"))
-  in
-  if !st = [] then 0
-  else
-    let v = comma true in
-    match !st with
-    | [] -> v
-    | `O o :: _ -> raise (Arith_error ("syntax error in expression (error token is \"" ^ o ^ "\")"))
-    | _ -> raise (Arith_error "syntax error in expression")
+  perform (A.evaluate int_of_string_opt string_of_int expr)
 
 let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
 
