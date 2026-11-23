@@ -1,0 +1,73 @@
+(** Remaining terminal defaults, view rendering/search and feature flags.
+    Primitive allocation/access and record storage remain native. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub. Definition mul:=PrimInt63.mul.
+Definition eq:=PrimInt63.eqb. Definition lt:=PrimInt63.ltsb.
+Definition flag (read:PrimInt63.int->PrimInt63.int) offset bit:=negb(eq(PrimInt63.land(read offset)bit)zero).
+Definition icanon read:=flag read 12%uint63 2%uint63.
+Definition echo read:=flag read 12%uint63 8%uint63.
+Definition icrnl read:=flag read zero 256%uint63.
+Definition onlcr read:=flag read 4%uint63 one&&flag read 4%uint63 4%uint63.
+Definition readable count:=lt zero count.
+Definition default_rows:=40%uint63. Definition default_cols:=120%uint63.
+Record intrinsics:={length:string->PrimInt63.int;character:string->PrimInt63.int->ascii;substring:string->PrimInt63.int->PrimInt63.int->string}.
+Inductive initial_parser:=Initial_ground.
+Record initial(B G H:Type):={
+ initial_input:B;initial_line:B;initial_utf8:B;initial_grid:G;initial_termios:H;initial_alt:option G;
+ initial_rows:PrimInt63.int;initial_cols:PrimInt63.int;initial_cr:PrimInt63.int;initial_cc:PrimInt63.int;
+ initial_top:PrimInt63.int;initial_bot:PrimInt63.int;initial_saved:PrimInt63.int*PrimInt63.int;initial_wrap:bool;
+ initial_parser_state:initial_parser;initial_need:PrimInt63.int;initial_pgrp:PrimInt63.int;initial_total:PrimInt63.int;initial_generation:PrimInt63.int
+}.
+Section Actions.
+Context {B G H R:Type}.
+Inductive result:=Policy_text(text:string)|Policy_bool(value:bool)|Policy_initial(value:initial B G H)|Policy_termios(value:H).
+Inductive action:=
+|Policy_done(value:result)
+|Policy_dimensions(next:PrimInt63.int->PrimInt63.int->action)
+|Policy_buffer(capacity:PrimInt63.int)(next:B->action)
+|Policy_blank(rows cols:PrimInt63.int)(next:G->action)
+|Policy_bytes(count:PrimInt63.int)(next:H->action)
+|Policy_word(bytes:H)(offset value:PrimInt63.int)(next:action)
+|Policy_byte(bytes:H)(offset value:PrimInt63.int)(next:action)
+|Policy_grid(next:G->action)
+|Policy_grid_length(grid:G)(next:PrimInt63.int->action)
+|Policy_row(grid:G)(index:PrimInt63.int)(next:R->action)
+|Policy_row_text(row:R)(next:string->action)
+|Policy_add_string(buffer:B)(text:string)(next:action)
+|Policy_add_char(buffer:B)(c:ascii)(next:action)
+|Policy_contents(buffer:B)(next:string->action)
+|Policy_rows(grid:G)(buffer:B)(index count:PrimInt63.int)(next:string->action)
+|Policy_trim(grid:G)(buffer:B)(index count:PrimInt63.int)(text:string)(size:PrimInt63.int)(next:string->action)
+|Policy_find(hay needle:string)(size count index:PrimInt63.int).
+Fixpoint controls bytes offset values next:=match values with []=>next|value::rest=>Policy_byte bytes offset value(controls bytes(add offset one)rest next)end.
+Definition termios next:=Policy_bytes 36%uint63(fun bytes=>Policy_word bytes zero 1280%uint63
+ (Policy_word bytes 4%uint63 5%uint63(Policy_word bytes 8%uint63 191%uint63(Policy_word bytes 12%uint63 35387%uint63
+ (controls bytes 17%uint63[3%uint63;28%uint63;127%uint63;21%uint63;4%uint63;zero;one;zero;17%uint63;19%uint63;26%uint63;zero;18%uint63;15%uint63;23%uint63;22%uint63;zero](next bytes)))))).
+Definition default_termios (_:unit):=termios(fun bytes=>Policy_done(Policy_termios bytes)).
+Definition create rows cols:=Policy_buffer 4%uint63(fun utf8=>Policy_blank rows cols(fun grid=>
+ Policy_buffer 256%uint63(fun line=>Policy_buffer 256%uint63(fun input=>termios(fun bytes=>Policy_done(Policy_initial
+ {|initial_input:=input;initial_line:=line;initial_utf8:=utf8;initial_grid:=grid;initial_termios:=bytes;initial_alt:=None;
+ initial_rows:=rows;initial_cols:=cols;initial_cr:=zero;initial_cc:=zero;initial_top:=zero;initial_bot:=sub rows one;
+ initial_saved:=(zero,zero);initial_wrap:=false;initial_parser_state:=Initial_ground;initial_need:=zero;
+ initial_pgrp:=one;initial_total:=zero;initial_generation:=zero|})))))).
+Definition screen_text (native:intrinsics) next:=Policy_dimensions(fun rows cols=>Policy_buffer(mul rows(add cols one))(fun buffer=>
+ Policy_grid(fun grid=>Policy_grid_length grid(fun count=>Policy_rows grid buffer zero count next)))).
+Definition screen_contains native needle:=screen_text native(fun hay=>let size:=length native needle in let count:=length native hay in
+ if eq size zero then Policy_done(Policy_bool true)else Policy_find hay needle size count zero).
+Definition step native action:=match action with
+|Policy_rows grid buffer index count next=>if lt index count then Policy_row grid index(fun row=>Policy_row_text row(fun text=>
+ Policy_trim grid buffer index count text(length native text)next))else Policy_contents buffer next
+|Policy_trim grid buffer index count text size next=>
+ if lt zero size&&byte_is 32(character native text(sub size one))then Policy_trim grid buffer index count text(sub size one)next
+ else Policy_add_string buffer(substring native text zero size)(Policy_add_char buffer(ascii_of_nat 10)(Policy_rows grid buffer(add index one)count next))
+|Policy_find hay needle size count index=>
+ if negb(lt count(add index size))then if String.eqb(substring native hay index size)needle then Policy_done(Policy_bool true)
+ else Policy_find hay needle size count(add index one)else Policy_done(Policy_bool false)
+|_=>action end.
+Definition main:=(@create,@default_termios,@screen_text,@screen_contains,@step,flag,icanon,echo,icrnl,onlcr,readable,default_rows,default_cols).
+End Actions.

@@ -1,0 +1,28 @@
+Theorem zero_not_readable : readable zero = false.
+Proof. reflexivity. Qed.
+Theorem negative_not_readable : readable (sub zero one) = false.
+Proof. reflexivity. Qed.
+Theorem one_readable : readable one = true.
+Proof. reflexivity. Qed.
+Theorem zero_flags_disabled : forall offset, flag(fun _=>zero)offset 2%uint63=false.
+Proof. intros. unfold flag. reflexivity. Qed.
+Theorem creation_allocates_utf8_first : forall B G H R rows cols,
+ exists next, @create B G H R rows cols=Policy_buffer 4%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem termios_allocates_36_bytes : forall B G H R next,
+ exists k, @termios B G H R next=Policy_bytes 36%uint63 k.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_controls_complete : forall B G H R bytes offset next,
+ @controls B G H R bytes offset [] next=next.
+Proof. reflexivity. Qed.
+Theorem finished_policy_stable : forall B G H R native result,
+ @step B G H R native(Policy_done result)=Policy_done result.
+Proof. reflexivity. Qed.
+Theorem empty_grid_finishes_buffer : forall B G H R native grid buffer next,
+ @step B G H R native(Policy_rows grid buffer zero zero next)=Policy_contents buffer next.
+Proof. reflexivity. Qed.
+Theorem control_offsets_advance : forall B G H R bytes offset value rest next,
+ @controls B G H R bytes offset(value::rest)next=Policy_byte bytes offset value(controls bytes(add offset one)rest next).
+Proof. reflexivity. Qed.
+Theorem default_dimensions_retained : (default_rows,default_cols)=(40%uint63,120%uint63).
+Proof. reflexivity. Qed.
