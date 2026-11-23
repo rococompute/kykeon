@@ -665,9 +665,9 @@ let do_execve_ref : (thread -> string -> string list -> string list -> int Lwt.t
    own to give, [p]'s fd 0, as a real shell's child inherits it.  The answer
    is its exit status, or None for a name that is not such a program. *)
 module Program = Kernel_program
-module Program_runtime = Kernel_program_adapter
+module Program_runtime = Kernel_program
 let program_effects = {
-  Program_runtime.find=(fun p cwd env path -> let lookup={process_state=Process.with_cwd p.process_state cwd} in find_exec lookup env path);
+  Program_runtime.NativeBindings.find=(fun p cwd env path -> let lookup={process_state=Process.with_cwd p.process_state cwd} in find_exec lookup env path);
   mode=(fun node -> match node.Vfs.kind with File _ -> Some node.mode | _ -> None);
   head=Elf.head;input=(fun input -> input ());make_sink=Fun.id;
   new_process=(fun parent -> new_proc ?parent ());pid=(fun p -> p.process_state.Process.proc_pid);
@@ -693,13 +693,13 @@ let program_effects = {
   sink=(fun sink text -> sink text);threads=(fun p -> p.process_state.Process.proc_threads);spawn=(fun thread -> !spawn_thread_ref thread);
   contents=(fun buffer -> Buffer.contents buffer.pbuf);size=(fun buffer -> Buffer.length buffer.pbuf);clear=(fun buffer -> Buffer.clear buffer.pbuf);
   writers=(fun pipe -> pipe.writers);readers=(fun pipe value -> pipe.readers <- value);
-  status=(fun p -> p.process_state.Process.proc_status);set_status=(fun p value -> p.process_state <- Process.with_status p.process_state (Some value));
+  status=(fun p -> p.process_state.Process.proc_status);put_status=(fun p value -> p.process_state <- Process.with_status p.process_state (Some value));
   notify;wait=(fun () -> Lwt_condition.wait changed);
   index=(fun text -> String.index_opt text '=');slice=String.sub;
   read_view=(fun object_ -> match object_.k with PipeR p | Sockpair {rx=p;_} -> Program.Program_read_pipe p | Tty t -> Program.Program_read_tty t | Reg n -> Program.Program_read_regular n | _ -> Program.Program_read_other);
   buffer_slice=(fun buffer offset length -> Buffer.sub buffer.pbuf offset length);
   tty_readable=Tty.readable;tty_read=Tty.read;read_string=Vfs.read_string;
-  position=(fun object_ -> object_.pos);set_position=(fun object_ position -> object_.pos <- position);write=obj_write;
+  position=(fun object_ -> object_.pos);put_position=(fun object_ position -> object_.pos <- position);write=obj_write;
   dummy=(fun proc ctx spec -> {tid=spec.Program.program_tid;proc;ctx;clear_tid=spec.Program.program_clear_tid;alive=spec.Program.program_alive;
     sigmask=spec.Program.program_mask;altstack=(spec.Program.program_stack_pointer,spec.Program.program_stack_flags,spec.Program.program_stack_size);
     pending=spec.Program.program_pending;interrupt=None});
@@ -711,10 +711,10 @@ let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
   Program_runtime.perform program_effects (Program.spawn_program p cwd env argv stdin out err)
 
 let run_program ~cwd ~env argv =
-  Program_runtime.run_program program_effects cwd env argv (fun () -> Lwt.return "")
+  Program_runtime.run_program_native program_effects cwd env argv (fun () -> Lwt.return "")
 
 (* Run a dummy-shell builtin as the body of process [p]. *)
-let run_builtin p name argv env = Program_runtime.run_builtin program_effects p 0 name argv env
+let run_builtin p name argv env = Program_runtime.run_builtin_native program_effects p 0 name argv env
 
 let exec_effects = {
   Exec_runtime.search=exec_search_effects;

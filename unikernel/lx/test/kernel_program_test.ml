@@ -1,11 +1,11 @@
 module S=Kernel_program
-module A=Kernel_program_adapter
+module A=Kernel_program
 module R=Ocaml_kernel_program_reference
 module P=Kernel_process
 open R
 open Lwt.Infix
 let effects={
- A.find=(fun p cwd env path->R.find_exec {process_state=P.with_cwd p.process_state cwd}env path);
+ A.NativeBindings.find=(fun p cwd env path->R.find_exec {process_state=P.with_cwd p.process_state cwd}env path);
  mode=(fun n->match n.Vfs.kind with File _->Some n.mode|_->None);
  head=Elf.head;input=(fun input->input());make_sink=Fun.id;new_process=(fun parent->new_proc ?parent());pid=R.pid;
  space=(fun p v->assign"space"p(fun state->P.with_space state v));
@@ -21,17 +21,81 @@ let effects={
  reaped=(fun p->assign"reaped"p(fun state->P.with_reaped state true));remove=R.remove;error_text=R.error_text;
  sink=(fun sink text->sink text);threads=R.threads;spawn=(fun th-> !spawn_thread_ref th);
  contents=(fun p->Buffer.contents p.pbuf);size=(fun p->Buffer.length p.pbuf);clear=(fun p->Buffer.clear p.pbuf);writers=R.writers;readers=R.set_readers;
- status=R.status;set_status=(fun p value->assign"status"p(fun state->P.with_status state(Some value)));notify;wait=(fun()->Lwt_condition.wait changed);
+ status=R.status;put_status=(fun p value->assign"status"p(fun state->P.with_status state(Some value)));notify;wait=(fun()->Lwt_condition.wait changed);
  index=(fun text->String.index_opt text '=');slice=String.sub;
  read_view=(fun object_->match R.read_view object_ with PipeR pipe|Sockpair{rx=pipe}->S.Program_read_pipe pipe|Tty tty->S.Program_read_tty tty|Reg node->S.Program_read_regular node|_->S.Program_read_other);
  buffer_slice=(fun b offset length->R.Buffer.sub b.pbuf offset length);tty_readable=R.Tty.readable;tty_read=R.Tty.read;read_string=R.Vfs.read_string;
- position=R.position;set_position=R.set_position;write=R.obj_write;
+ position=R.position;put_position=R.set_position;write=R.obj_write;
  dummy=(fun p context spec->R.make_dummy p context spec.S.program_tid spec.S.program_clear_tid spec.S.program_alive spec.S.program_mask
   (spec.S.program_stack_pointer,spec.S.program_stack_flags,spec.S.program_stack_size)spec.S.program_pending);
  make_io=(fun p spawn read write env->R.Shell.make_io ~spawn:(fun ~cwd ~env argv ~stdin ~out ~err->spawn cwd env argv stdin out err)
   ~read ~write ~cwd:p.process_state.P.proc_cwd ~env ~action:!R.action_hook());
  shell_run=R.Shell.run;log_builtin=(fun p name status->R.Log.info(fun m->m "[%d] builtin %s exited %d"(R.pid p)name status));async=R.async
 }
+module F=Ocaml_kernel_program_adapter_reference
+let frozen_effects={
+ F.find=effects.A.NativeBindings.find;
+ mode=effects.A.NativeBindings.mode;
+ head=effects.A.NativeBindings.head;
+ input=effects.A.NativeBindings.input;
+ make_sink=effects.A.NativeBindings.make_sink;
+ new_process=effects.A.NativeBindings.new_process;
+ pid=effects.A.NativeBindings.pid;
+ space=effects.A.NativeBindings.space;
+ reset=effects.A.NativeBindings.reset;
+ cwd=effects.A.NativeBindings.cwd;
+ normalize=effects.A.NativeBindings.normalize;
+ length=effects.A.NativeBindings.length;
+ buffer=effects.A.NativeBindings.buffer;
+ pipe=effects.A.NativeBindings.pipe;
+ append=effects.A.NativeBindings.append;
+ object_new=effects.A.NativeBindings.object_new;
+ install=effects.A.NativeBindings.install;
+ fd=effects.A.NativeBindings.fd;
+ open_object=effects.A.NativeBindings.open_object;
+ context=effects.A.NativeBindings.context;
+ thread=effects.A.NativeBindings.thread;
+ trace=effects.A.NativeBindings.trace;
+ log_spawn=effects.A.NativeBindings.log_spawn;
+ exec=effects.A.NativeBindings.exec;
+ exit=effects.A.NativeBindings.exit;
+ reaped=effects.A.NativeBindings.reaped;
+ remove=effects.A.NativeBindings.remove;
+ error_text=effects.A.NativeBindings.error_text;
+ sink=effects.A.NativeBindings.sink;
+ threads=effects.A.NativeBindings.threads;
+ spawn=effects.A.NativeBindings.spawn;
+ contents=effects.A.NativeBindings.contents;
+ size=effects.A.NativeBindings.size;
+ clear=effects.A.NativeBindings.clear;
+ writers=effects.A.NativeBindings.writers;
+ readers=effects.A.NativeBindings.readers;
+ status=effects.A.NativeBindings.status;
+ set_status=effects.A.NativeBindings.put_status;
+ notify=effects.A.NativeBindings.notify;
+ wait=effects.A.NativeBindings.wait;
+ index=effects.A.NativeBindings.index;
+ slice=effects.A.NativeBindings.slice;
+ read_view=effects.A.NativeBindings.read_view;
+ buffer_slice=effects.A.NativeBindings.buffer_slice;
+ tty_readable=effects.A.NativeBindings.tty_readable;
+ tty_read=effects.A.NativeBindings.tty_read;
+ read_string=effects.A.NativeBindings.read_string;
+ position=effects.A.NativeBindings.position;
+ set_position=effects.A.NativeBindings.put_position;
+ write=effects.A.NativeBindings.write;
+ dummy=effects.A.NativeBindings.dummy;
+ make_io=effects.A.NativeBindings.make_io;
+ shell_run=effects.A.NativeBindings.shell_run;
+ log_builtin=effects.A.NativeBindings.log_builtin;
+ async=effects.A.NativeBindings.async;
+}
+let frozen_backend=ref false
+let perform action=if !frozen_backend then F.perform frozen_effects action else A.perform effects action
+let run_program cwd env argv input=if !frozen_backend then F.run_program frozen_effects cwd env argv input else A.run_program_native effects cwd env argv input
+let run_builtin p ctx name argv env=if !frozen_backend then F.run_builtin frozen_effects p ctx name argv env else A.run_builtin_native effects p ctx name argv env
+let with_frozen f=Fun.protect ~finally:(fun()->frozen_backend:=false)(fun()->frozen_backend:=true;f())
+
 module String=Stdlib.String
 module Hashtbl=Stdlib.Hashtbl
 let count=ref 0
@@ -99,11 +163,11 @@ let capture ?failure ?(error=Fault)c original=
        |_->());
       if c.mutation=5 then close_children();wake());go(advances+1)cancelled in go 0 false in
  let result=try Lwt.with_value R.scope(Some 700)(fun()->if c.run then
-  let promise=if original then R.run_program ~cwd:"/cwd" ~env:c.rawenv c.argv else A.run_program effects "/cwd" c.rawenv c.argv(fun()->Lwt.return"")in
+  let promise=if original then R.run_program ~cwd:"/cwd" ~env:c.rawenv c.argv else run_program "/cwd" c.rawenv c.argv(fun()->Lwt.return"")in
   drive promise(fun(code,out,stderr)->`Run(code,out,stderr))
  else let input=if c.input=0 then None else Some R.input in
   let promise=if original then R.spawn_program parent ~cwd:"/cwd" ~env:c.env c.argv ~stdin:input ~out:(R.sink"out") ~err:(R.sink"err")
-   else A.perform effects(S.spawn_program parent "/cwd" c.env c.argv input(R.sink"out")(R.sink"err"))in
+   else perform(S.spawn_program parent "/cwd" c.env c.argv input(R.sink"out")(R.sink"err"))in
   drive promise(fun value->`Spawn value));(if !observed_pending then `Observed_pending else `Promise)
  with Harness_failure _ as e->Lwt.async_exception_hook:=old_async;raise e|e->`Thrown(err e)in
  Lwt.async_exception_hook:=old_async;
@@ -118,7 +182,9 @@ let capture ?failure ?(error=Fault)c original=
  let buffers=List.map(fun b->b.R.Buffer.id,Stdlib.Buffer.contents b.data)!(R.Buffer.all)|>List.sort compare in
  (result,List.rev !stages),List.rev !(R.events),(ps parent,obj inherited,procs,children,pipes,buffers,!(R.spawned),!(R.fresh),!(R.index))
 let check ?failure ?error c=
- let expected=capture ?failure ?error c true in let actual=capture ?failure ?error c false in incr count;
+ let expected=capture ?failure ?error c true in let actual=capture ?failure ?error c false in
+ let frozen=with_frozen(fun()->capture ?failure ?error c false)in
+ if frozen<>actual then failwith "generated executor differs from frozen adapter";incr count;
  if expected<>actual then begin
   Printf.eprintf"Program mismatch #%d run=%b mutation=%d result=%d failure=%s\n" !count c.run c.mutation c.result(match failure with None->"none"|Some n->string_of_int n);
   let dump((result,stages),events,_)=Printf.eprintf"%s stages=%s\n"(match result with `Promise->"promise"|`Observed_pending->"observed-pending"|`Thrown e->"thrown:"^e)(String.concat","(List.map(function `Sleep->"sleep"|`Fail e->"fail:"^e|`Return(`Spawn None)->"none"|`Return(`Spawn(Some n))->"some:"^string_of_int n|`Return(`Run(n,o,e))->Printf.sprintf"run:%d:%S:%S"n o e)stages));
@@ -188,7 +254,7 @@ let ()=
  R.fault_at:=None;R.hook:=(fun _->());R.events:=[];R.index:=0;
  let reference=Lwt.with_value R.scope(Some 700)(fun()->List.filter_map(fun text->match R.String.index_opt text '='with None->None|Some i->Some(R.String.sub text 0 i,R.String.sub text(i+1)(R.String.length text-i-1)))entries)in
  let events=List.rev !(R.events)in R.events:=[];R.index:=0;
- let actual=Lwt.with_value R.scope(Some 700)(fun()->A.perform effects(S.Program_env(entries,[],fun env->S.Program_done env)))in
+ let actual=Lwt.with_value R.scope(Some 700)(fun()->perform(S.Program_env(entries,[],fun env->S.Program_done env)))in
  contract"20k environment entries preserve native slice ordering without a cap"(Lwt.state actual=Lwt.Return reference&&events=List.rev !(R.events));
  Printf.printf"PASS: %d total program launch comparisons, including 5000 drain iterations, 100k environment bindings and 20k ordered environment parse steps.\n" !count
 
@@ -250,7 +316,7 @@ let capture_builtin ?failure ?(error=Fault)c original=
       if label="wait"then(begin if Stdlib.Buffer.length buffer.data=0 then Stdlib.Buffer.add_string buffer.data"wake";pipe.writers<-0;tty.ready<-true;if tty.text=""then tty.text<-"wake"end);
       wake());go(advances+1)cancelled in go 0 false in
  let require_io()=match !(R.Shell.last_io)with Some io->io|None->harness_failure"builtin started without observable IO"in
- let setup=try Lwt.with_value R.scope(Some 700)(fun()->if original then R.run_builtin p "builtin" c.argv c.envs else A.run_builtin effects p 0 "builtin" c.argv c.envs);`Started with Harness_failure _ as e->Lwt.async_exception_hook:=old_async;raise e|e->`Thrown(err e)in
+ let setup=try Lwt.with_value R.scope(Some 700)(fun()->if original then R.run_builtin p "builtin" c.argv c.envs else run_builtin p 0 "builtin" c.argv c.envs);`Started with Harness_failure _ as e->Lwt.async_exception_hook:=old_async;raise e|e->`Thrown(err e)in
  let result=if setup<>`Started then `No_callback else try Lwt.with_value R.scope(Some 700)(fun()->match c.operation with
   |`Read->let io=require_io()in drive(io.R.Shell.read c.fd c.maximum)(fun text->`Text text)
   |`Write->let io=require_io()in drive(io.R.Shell.write c.fd c.data)(fun()->`Unit)
@@ -265,7 +331,9 @@ let capture_builtin ?failure ?(error=Fault)c original=
  (setup,result,List.rev !stages),List.rev !(R.events),(p.process_state.P.proc_pid,p.process_state.P.proc_cwd,p.process_state.P.proc_status,fds,obj object_,obj replacement,
   Stdlib.Buffer.contents buffer.data,pipe.readers,pipe.writers,pipe.pgen,tty.ready,tty.text,dummies,io,detached,!(R.writes),!(R.write_counts),!(R.index))
 let check_builtin ?failure ?error c=
- let expected=capture_builtin ?failure ?error c true in let actual=capture_builtin ?failure ?error c false in incr count;
+ let expected=capture_builtin ?failure ?error c true in let actual=capture_builtin ?failure ?error c false in
+ let frozen=with_frozen(fun()->capture_builtin ?failure ?error c false)in
+ if frozen<>actual then failwith "generated builtin executor differs from frozen adapter";incr count;
  if expected<>actual then begin
   Printf.eprintf"Builtin mismatch #%d op=%s kind=%d pos=%d max=%d mutation=%d failure=%s\n" !count(match c.operation with `Read->"read"|`Write->"write"|_->"script")c.kind c.position c.maximum c.mutation(match failure with None->"none"|Some n->string_of_int n);
   let dump((setup,result,stages),events,_)=Printf.eprintf"setup=%s result=%s stages=%s\n"(match setup with `Started->"started"|`Thrown e->"thrown:"^e)(match result with `No_callback->"none"|`Promise->"promise"|`Thrown e->"thrown:"^e)
@@ -346,3 +414,62 @@ let ()=
  let escaped=try ignore(capture{base with status=None;external_exit_after=None;observe_pending_after=None}true);false with Harness_failure _->true in
  contract"driver failure escapes program exception observation"(escaped&& !harness_failures=1);
  Printf.printf"PASS: %d comparisons/contracts after strict driver validation; two explicitly labeled pending witnesses, zero unexpected driver failures, and one guard-escape probe.\n" !count
+
+let ()=
+ (* Unsupported asynchronous map continuations must assert at the original
+    production location, rather than execute/wait or flatten a promise. *)
+ let forbidden()=S.Program_wait(fun()->S.Program_done 19)in
+ let assertion action=match Lwt.state(A.perform effects action)with
+ |Lwt.Fail(Assert_failure site)->site
+ |_->failwith"asynchronous map continuation did not reject with Assert_failure"in
+ let site=assertion(S.Program_map_int(S.Program_done 1,fun _->forbidden()))in
+ contract"map assertion reports the original native adapter location"(site=("lx/kernel_program_adapter.ml",78,5));
+ let site2=assertion(S.Program_map_unit(S.Program_done(),fun _->forbidden()))in
+ contract"map assertion borrows one static diagnostic tuple"(site==site2);
+ let old=Obj.field(Obj.repr site)1 in
+ Fun.protect ~finally:(fun()->Obj.set_field(Obj.repr site)1 old)(fun()->
+  Obj.set_field(Obj.repr site)1(Obj.repr 912);
+  let _,line,_=assertion(S.Program_map_text(S.Program_done"text",fun _->forbidden()))in
+  contract"map assertion preserves diagnostic mutation alias"(line=912));
+ let tail=try ignore(A.synchronous effects S.Program_tl_failure);false with Failure message->message="tl"in
+ contract"synchronous tail failure keeps native failure message"tail;
+ let a=ref 17 in
+ contract"synchronous done borrows result"(A.synchronous effects(S.Program_done a)==a);
+ contract"asynchronous done borrows result"(match Lwt.state(A.perform effects(S.Program_done a))with Lwt.Return b->a==b|_->false);
+ Printf.printf"PASS: %d comparisons/contracts including frozen-adapter replay and native assertion/result aliases.\n" !count
+
+let ()=
+ let exercise frozen=
+  R.fault_at:=None;R.hook:=(fun _->());
+  let parent={process_state=P.initial 7 None(Hashtbl.create 8)()}in
+  let cwd=Bytes.to_string(Bytes.of_string"/callback")and env=["K","V"]and argv=["prog"]in
+  let input=Some(fun()->Lwt.return"input")and out=(fun _->Lwt.return())and err=(fun _->Lwt.return())in
+  let saved=ref None and calls=ref[]in
+  let make_io p spawn read write vars=
+   saved:=Some(spawn,read,write);effects.A.NativeBindings.make_io p spawn read write vars in
+  let action=S.Program_io(parent,
+   (fun directory variables arguments source stdout stderr->
+    calls:=(directory==cwd,variables==env,arguments==argv,source==input,stdout==out,stderr==err,Lwt.get R.scope)::!calls;
+    S.Program_done(Some 73)),
+   (fun fd maximum->S.Program_done(string_of_int(fd+maximum))),
+   (fun _ text->S.Program_done(ignore(Sys.opaque_identity text))),env,(fun io->S.Program_done io))in
+  let result=if frozen then F.perform {frozen_effects with F.make_io=make_io}action
+   else A.perform {effects with A.NativeBindings.make_io=make_io}action in
+  contract"IO callback handles can be stored by the native provider"(match Lwt.state result with Lwt.Return _->true|_->false);
+  let spawn,read,write=Option.get !saved in
+  let partial=spawn cwd env argv in
+  contract"partial spawn application does not run the body"(!calls=[]);
+  let partial=partial input out in
+  contract"five spawn arguments do not run the body"(!calls=[]);
+  let result=Lwt.with_value R.scope(Some 37)(fun()->partial err)in
+  contract"stored spawn callback returns the original result and borrowed inputs"
+   (Lwt.state result=Lwt.Return(Some 73)&& !calls=[true,true,true,true,true,true,Some 37]);
+  ignore(spawn cwd env argv input out err);
+  contract"fully applied spawn executes exactly once"(List.length !calls=2);
+  contract"stored partial read callback preserves both arguments"(Lwt.state(read 17 19)=Lwt.Return"36");
+  contract"stored partial write callback preserves unit result"(Lwt.state(write 0 "value")=Lwt.Return());
+  let arity f=match Sys.backend_type with Native->(Obj.magic(Obj.field(Obj.repr f)1):int)asr(Sys.int_size-8)|_->0 in
+  arity spawn,arity read,arity write in
+ let expected=exercise true in let actual=exercise false in
+ contract"IO handles keep the frozen native curried closure arities"(actual=expected);
+ Printf.printf"PASS: %d comparisons/contracts with full, partial and stored IO callbacks and native closure arities.\n" !count

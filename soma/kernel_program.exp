@@ -111,3 +111,48 @@ Proof. reflexivity. Qed.
 Theorem builtin_env_parse_follows_dummy_creation : forall P T N B O C I K D H process context name argv env thread,
  exists next,reply_dummy(@run_builtin P T N B O C I K D H process context name argv env)thread=Program_env env[]next.
 Proof. intros. eexists. reflexivity. Qed.
+
+Section NativeExecutorContracts.
+Context {P T N B O C I K D H A : Set}.
+Context (ops : NativeBindings.effects P T N B O C I K D H).
+Theorem native_done_returns_the_borrowed_value : forall (value : A),
+ perform_program ops (Program_done value) = Native.Promise_return value.
+Proof. reflexivity. Qed.
+Theorem synchronous_done_finishes_without_a_promise : forall (value : A),
+ synchronous_step ops (Program_done value) = Native.Return (Native.Finish value).
+Proof. reflexivity. Qed.
+Theorem native_map_keeps_the_continuation_synchronous : forall body
+ (next : string -> @program_action P T N B O C I K D H A),
+ perform_program ops (Program_map_text body next) =
+ Native.Promise_map_entry (fun _ => Native.Export (perform_program ops body))
+  (fun value => Native.Export (synchronous_program ops (next value))).
+Proof. reflexivity. Qed.
+Theorem synchronous_wait_preserves_the_original_assertion_site : forall
+ (next : unit -> @program_action P T N B O C I K D H A),
+ synchronous_step ops (Program_wait next) = Native.Assert_failure "lx/kernel_program_adapter.ml" 78 5.
+Proof. reflexivity. Qed.
+Theorem native_wait_binds_the_original_provider : forall
+ (next : unit -> @program_action P T N B O C I K D H A),
+ perform_program ops (Program_wait next) = Native.Promise_bind (NativeBindings.wait ops)
+  (fun _ => Native.Export (perform_program ops (next tt))).
+Proof. reflexivity. Qed.
+Theorem native_environment_consumes_before_continuing : forall entries reversed
+ (next : list (string * string) -> @program_action P T N B O C I K D H A),
+ perform_program ops (Program_env entries reversed next) = Native.loop_then (synchronous_step ops)
+  (Program_env entries reversed Program_done) (fun value => perform_program ops (next value)).
+Proof. reflexivity. Qed.
+Theorem native_tail_failure_keeps_its_message :
+ perform_program ops (@Program_tl_failure P T N B O C I K D H A) = Native.Raise_failure "tl".
+Proof. reflexivity. Qed.
+Theorem native_join_starts_status_then_stderr_then_stdout : forall out err status
+ (next : PrimInt63.int -> @program_action P T N B O C I K D H A),
+ perform_program ops (Program_join out err status next) = Native.Promise_map_entry
+  (fun _ => Native.Export (
+   Native.Bind (perform_program ops status) (fun status_pending =>
+   Native.Bind (perform_program ops err) (fun err_pending =>
+   Native.Bind (perform_program ops out) (fun out_pending =>
+   Native.Bind (Native.Promise_both out_pending err_pending)
+    (fun streams => Native.Promise_both streams status_pending))))))
+  (fun result => Native.Export (synchronous_program ops (next (snd result)))).
+Proof. reflexivity. Qed.
+End NativeExecutorContracts.

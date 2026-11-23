@@ -322,13 +322,22 @@ remain explicit. The audit is `build/soma-kernel_events.json`; complete schedule
 or event correctness is not established.
 
 `kernel_program.soma` owns shell child selection/setup, launch/drain/finalize
-and builtin descriptor I/O, detached execution and status policy. Thirty-two
-local properties and 110,700 strict comparisons/contracts check ordered
+and builtin descriptor I/O, detached execution and status policy. Its
+synchronous and promise executors now also live in Soma; the 110-line
+production `kernel_program_adapter.ml` is deleted. Forty local properties and
+110,721 strict comparisons/contracts in both native and bytecode check ordered
 primitive effects, live descriptors/offsets, thrown/failed/pending/cancelled
 phases and saved Lwt scopes. Driver failures escape program observation;
 intentional pending witnesses are labeled separately, with completed waits and
 partial writes exceeding 5,000 wake/iteration steps. The original ELF-probe
 catch, exec-before-drain-finalizer behavior and cleanup order are retained.
+The corpus additionally replays against the exact frozen pre-port adapter
+(SHA-256 `e84c66323458a4e2ad506b343eaa7987470b59818518824f793d17844b96b7a2`).
+Soma native promises preserve synchronous map continuations, right-to-left
+join initialization, the original assertion location and shared diagnostic
+tuple, and the flat three-field return ABI. Native two- and six-argument
+callback handles preserve full/partial/stored application and native closure
+arities. No handwritten forwarding wrapper or replacement executor is added.
 Native process/thread/buffer storage, existing exec/read/write and scheduler
 primitives remain explicit. A real guest shell pipes bytes into an ELF Python
 child, drains stdout/stderr and verifies exit 7 before completing its parent.

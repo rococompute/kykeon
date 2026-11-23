@@ -1,6 +1,7 @@
 (** Shell child launch and builtin IO policy. Native processes, threads,
     buffers, descriptors and callbacks are opaque. All loops are unbounded. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String.
 Import kernel_policy.
 Import ListNotations.
@@ -232,4 +233,347 @@ Arguments Program_status {P T N B O C I K D H A} process continue. Arguments Pro
 Arguments Program_wait {P T N B O C I K D H A} continue. Arguments Program_finalize {P T N B O C I K D H A} body finish. Arguments Program_join {P T N B O C I K D H A} out err status continue.
 Arguments Program_drain {P T N B O C I K D H A} pipe sink continue. Arguments Program_exited {P T N B O C I K D H A} process continue. Arguments Program_index {P T N B O C I K D H A} text continue.
 Arguments Program_slice {P T N B O C I K D H A} text offset length continue. Arguments Program_env {P T N B O C I K D H A} entries rev continue.
-Definition main:=(@spawn_program,@run_program,@run_builtin,@read_loop_step,@write_loop_step,@regular_read,@environment_pairs,@env_step,@drain_step,@exited_step,@finish_child,@exit_code).
+(** Source-owned native execution. Records expose the existing resource
+    operations; callback and promise scopes remain explicit programs. *)
+Module NativeBindings.
+Definition spawn_callback I K := Native.callback string
+ (Native.callback (list (string * string)) (Native.callback (list string)
+ (Native.callback (option I) (Native.callback K (Native.callback K
+ (Soma.Handles.promise (option PrimInt63.int))))))).
+Definition read_callback := Native.callback PrimInt63.int
+ (Native.callback PrimInt63.int (Soma.Handles.promise string)).
+Definition write_callback := Native.callback PrimInt63.int
+ (Native.callback string (Soma.Handles.promise unit)).
+Record effects (P T N B O C I K D H : Type) := Effects {
+ find : P -> string -> list string -> string -> option (N * string);
+ mode : N -> option PrimInt63.int;
+ head : N -> PrimInt63.int -> Soma.Handles.promise string;
+ input : I -> Soma.Handles.promise string;
+ make_sink : Native.callback string (Soma.Handles.promise unit) -> K;
+ new_process : option P -> P;
+ pid : P -> PrimInt63.int;
+ space : P -> PrimInt63.int -> unit;
+ reset : P -> program_reset -> unit;
+ cwd : P -> string -> unit;
+ normalize : string -> string -> string;
+ length : string -> PrimInt63.int;
+ buffer : PrimInt63.int -> B;
+ pipe : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> B;
+ append : B -> string -> unit;
+ object_new : PrimInt63.int -> program_object B -> O;
+ install : P -> O -> unit;
+ fd : P -> PrimInt63.int -> option O;
+ open_object : O -> unit;
+ context : unit -> C;
+ thread : P -> PrimInt63.int -> C -> T;
+ trace : unit -> bool;
+ log_spawn : P -> list string -> P -> unit;
+ exec : T -> string -> list string -> list string -> Soma.Handles.promise PrimInt63.int;
+ exit : P -> PrimInt63.int -> unit;
+ reaped : P -> unit;
+ remove : PrimInt63.int -> unit;
+ error_text : string -> PrimInt63.int -> string;
+ sink : K -> string -> Soma.Handles.promise unit;
+ threads : P -> list T;
+ spawn : T -> unit;
+ contents : B -> string;
+ size : B -> PrimInt63.int;
+ clear : B -> unit;
+ writers : B -> PrimInt63.int;
+ readers : B -> PrimInt63.int -> unit;
+ status : P -> option PrimInt63.int;
+ put_status : P -> PrimInt63.int -> unit;
+ notify : unit -> unit;
+ wait : unit -> Soma.Handles.promise unit;
+ index : string -> option PrimInt63.int;
+ slice : string -> PrimInt63.int -> PrimInt63.int -> string;
+ read_view : O -> program_read_view N B D;
+ buffer_slice : B -> PrimInt63.int -> PrimInt63.int -> string;
+ tty_readable : D -> bool;
+ tty_read : D -> PrimInt63.int -> string;
+ read_string : N -> Soma.Handles.promise string;
+ position : O -> PrimInt63.int;
+ put_position : O -> PrimInt63.int -> unit;
+ write : T -> O -> string -> Soma.Handles.promise PrimInt63.int;
+ dummy : P -> C -> program_thread_spec -> T;
+ make_io : P -> spawn_callback I K -> read_callback -> write_callback -> list (string * string) -> H;
+ shell_run : H -> list string -> Soma.Handles.promise PrimInt63.int;
+ log_builtin : P -> string -> PrimInt63.int -> unit;
+ async : Native.callback unit (Soma.Handles.promise unit) -> unit
+}.
+Arguments find {P T N B O C I K D H} _.
+Arguments mode {P T N B O C I K D H} _.
+Arguments head {P T N B O C I K D H} _.
+Arguments input {P T N B O C I K D H} _.
+Arguments make_sink {P T N B O C I K D H} _.
+Arguments new_process {P T N B O C I K D H} _.
+Arguments pid {P T N B O C I K D H} _.
+Arguments space {P T N B O C I K D H} _.
+Arguments reset {P T N B O C I K D H} _.
+Arguments cwd {P T N B O C I K D H} _.
+Arguments normalize {P T N B O C I K D H} _.
+Arguments length {P T N B O C I K D H} _.
+Arguments buffer {P T N B O C I K D H} _.
+Arguments pipe {P T N B O C I K D H} _.
+Arguments append {P T N B O C I K D H} _.
+Arguments object_new {P T N B O C I K D H} _.
+Arguments install {P T N B O C I K D H} _.
+Arguments fd {P T N B O C I K D H} _.
+Arguments open_object {P T N B O C I K D H} _.
+Arguments context {P T N B O C I K D H} _.
+Arguments thread {P T N B O C I K D H} _.
+Arguments trace {P T N B O C I K D H} _.
+Arguments log_spawn {P T N B O C I K D H} _.
+Arguments exec {P T N B O C I K D H} _.
+Arguments exit {P T N B O C I K D H} _.
+Arguments reaped {P T N B O C I K D H} _.
+Arguments remove {P T N B O C I K D H} _.
+Arguments error_text {P T N B O C I K D H} _.
+Arguments sink {P T N B O C I K D H} _.
+Arguments threads {P T N B O C I K D H} _.
+Arguments spawn {P T N B O C I K D H} _.
+Arguments contents {P T N B O C I K D H} _.
+Arguments size {P T N B O C I K D H} _.
+Arguments clear {P T N B O C I K D H} _.
+Arguments writers {P T N B O C I K D H} _.
+Arguments readers {P T N B O C I K D H} _.
+Arguments status {P T N B O C I K D H} _.
+Arguments put_status {P T N B O C I K D H} _.
+Arguments notify {P T N B O C I K D H} _.
+Arguments wait {P T N B O C I K D H} _.
+Arguments index {P T N B O C I K D H} _.
+Arguments slice {P T N B O C I K D H} _.
+Arguments read_view {P T N B O C I K D H} _.
+Arguments buffer_slice {P T N B O C I K D H} _.
+Arguments tty_readable {P T N B O C I K D H} _.
+Arguments tty_read {P T N B O C I K D H} _.
+Arguments read_string {P T N B O C I K D H} _.
+Arguments position {P T N B O C I K D H} _.
+Arguments put_position {P T N B O C I K D H} _.
+Arguments write {P T N B O C I K D H} _.
+Arguments dummy {P T N B O C I K D H} _.
+Arguments make_io {P T N B O C I K D H} _.
+Arguments shell_run {P T N B O C I K D H} _.
+Arguments log_builtin {P T N B O C I K D H} _.
+Arguments async {P T N B O C I K D H} _.
+End NativeBindings.
+
+Section NativeExecution.
+Context {P T N B O C I K D H : Type}.
+Context (ops : NativeBindings.effects P T N B O C I K D H).
+Import NativeBindings.
+Definition synchronous_step {A} (current : @program_action P T N B O C I K D H A)
+ : Native.program (Native.progress (@program_action P T N B O C I K D H A) A) := match current with
+ | Program_done value => Native.Return (Native.Finish value)
+ | Program_find p directory env path k => Native.Invoke (fun _ => find ops p directory env path) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_mode node k => Native.Invoke (fun _ => mode ops node) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_new parent k => Native.Invoke (fun _ => new_process ops parent) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_pid p k => Native.Invoke (fun _ => pid ops p) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_space_set p value k => Native.Invoke (fun _ => space ops p value) (fun _ => Native.Return (Native.Continue k))
+ | Program_reset p field k => Native.Invoke (fun _ => reset ops p field) (fun _ => Native.Return (Native.Continue k))
+ | Program_cwd p directory k => Native.Invoke (fun _ => cwd ops p directory) (fun _ => Native.Return (Native.Continue k))
+ | Program_normalize directory path k => Native.Invoke (fun _ => normalize ops directory path) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_length value k => Native.Invoke (fun _ => length ops value) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_buffer capacity k => Native.Invoke (fun _ => buffer ops capacity) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_pipe capacity readers writers generation k => Native.Invoke (fun _ => pipe ops capacity readers writers generation) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_append value text k => Native.Invoke (fun _ => append ops value text) (fun _ => Native.Return (Native.Continue k))
+ | Program_object_new flags kind k => Native.Invoke (fun _ => object_new ops flags kind) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_install p object k => Native.Invoke (fun _ => install ops p object) (fun _ => Native.Return (Native.Continue k))
+ | Program_fd p number k => Native.Invoke (fun _ => fd ops p number) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_open object k => Native.Invoke (fun _ => open_object ops object) (fun _ => Native.Return (Native.Continue k))
+ | Program_context k => Native.Invoke (fun _ => context ops tt) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_thread p identifier ctx k => Native.Invoke (fun _ => thread ops p identifier ctx) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_trace k => Native.Invoke (fun _ => trace ops tt) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_log_spawn p argv child k => Native.Invoke (fun _ => log_spawn ops p argv child) (fun _ => Native.Return (Native.Continue k))
+ | Program_exit p value k => Native.Invoke (fun _ => exit ops p value) (fun _ => Native.Return (Native.Continue k))
+ | Program_reaped p k => Native.Invoke (fun _ => reaped ops p) (fun _ => Native.Return (Native.Continue k))
+ | Program_remove identifier k => Native.Invoke (fun _ => remove ops identifier) (fun _ => Native.Return (Native.Continue k))
+ | Program_error_text path errno k => Native.Invoke (fun _ => error_text ops path errno) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_threads p k => Native.Invoke (fun _ => threads ops p) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_spawn thread k => Native.Invoke (fun _ => spawn ops thread) (fun _ => Native.Return (Native.Continue k))
+ | Program_contents value k => Native.Invoke (fun _ => contents ops value) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_size value k => Native.Invoke (fun _ => size ops value) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_clear value k => Native.Invoke (fun _ => clear ops value) (fun _ => Native.Return (Native.Continue k))
+ | Program_writers value k => Native.Invoke (fun _ => writers ops value) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_readers_set value count k => Native.Invoke (fun _ => readers ops value count) (fun _ => Native.Return (Native.Continue k))
+ | Program_status p k => Native.Invoke (fun _ => status ops p) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_status_set p value k => Native.Invoke (fun _ => put_status ops p value) (fun _ => Native.Return (Native.Continue k))
+ | Program_notify k => Native.Invoke (fun _ => notify ops tt) (fun _ => Native.Return (Native.Continue k))
+ | Program_index value k => Native.Invoke (fun _ => index ops value) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_slice value offset count k => Native.Invoke (fun _ => slice ops value offset count) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_read_view object k => Native.Invoke (fun _ => read_view ops object) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_buffer_slice value offset count k => Native.Invoke (fun _ => buffer_slice ops value offset count) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_tty_readable tty k => Native.Invoke (fun _ => tty_readable ops tty) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_tty_read tty count k => Native.Invoke (fun _ => tty_read ops tty count) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_position object k => Native.Invoke (fun _ => position ops object) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_position_set object value k => Native.Invoke (fun _ => put_position ops object value) (fun _ => Native.Return (Native.Continue k))
+ | Program_dummy p ctx spec k => Native.Invoke (fun _ => dummy ops p ctx spec) (fun value => Native.Return (Native.Continue (k value)))
+ | Program_log_builtin p name value k => Native.Invoke (fun _ => log_builtin ops p name value) (fun _ => Native.Return (Native.Continue k))
+ | Program_env entries reversed k => Native.Return (Native.Continue (env_step entries reversed k))
+ | Program_drain pipe sink k => Native.Return (Native.Continue (drain_step pipe sink k))
+ | Program_exited p k => Native.Return (Native.Continue (exited_step p k))
+ | Program_read_loop object maximum k => Native.Return (Native.Continue (read_loop_step object maximum k))
+ | Program_write_loop thread object value k => Native.Return (Native.Continue (write_loop_step thread object value k))
+ | Program_tl_failure => Native.Raise_failure "tl"
+ | _ => Native.Assert_failure "lx/kernel_program_adapter.ml" 78 5 end.
+Definition synchronous_program {A} (current : @program_action P T N B O C I K D H A) :=
+ Native.Loop synchronous_step current.
+Definition synchronous {A} (current : @program_action P T N B O C I K D H A) :=
+ Native.Export (synchronous_program current).
+
+Definition drain_program {A} pipe target (finish : unit -> Native.program (Soma.Handles.promise A)) :=
+ Native.Bind (Native.New_callback (fun self _ =>
+ Native.Invoke (fun _ => size ops pipe) (fun count =>
+ if lt zero count then Native.Invoke (fun _ => contents ops pipe) (fun text =>
+ Native.Invoke (fun _ => clear ops pipe) (fun _ =>
+ Native.Invoke (notify ops) (fun _ =>
+ Native.Promise_bind (fun _ => sink ops target text) (fun _ => Native.Export (Native.Call_callback self tt)))))
+ else Native.Invoke (fun _ => writers ops pipe) (fun count =>
+ if le count zero then finish tt else Native.Promise_bind (wait ops)
+ (fun _ => Native.Export (Native.Call_callback self tt))))))
+ (fun self => Native.Call_callback self tt).
+Definition exited_program {A} process (finish : PrimInt63.int -> Native.program (Soma.Handles.promise A)) :=
+ Native.Bind (Native.New_callback (fun self _ =>
+ Native.Invoke (fun _ => status ops process) (fun current => match current with
+ | Some value => finish value
+ | None => Native.Promise_bind (wait ops) (fun _ => Native.Export (Native.Call_callback self tt)) end)))
+ (fun self => Native.Call_callback self tt).
+Definition read_loop_program {A} object maximum
+ (finish : string -> Native.program (Soma.Handles.promise A))
+ (finish_sync : string -> Native.program A) :=
+ Native.Bind (Native.New_callback (fun self _ =>
+ Native.Invoke (fun _ => read_view ops object) (fun view => match view with
+ | Program_read_pipe pipe => Native.Invoke (fun _ => size ops pipe) (fun count =>
+   if lt zero count then Native.Invoke (fun _ => size ops pipe) (fun count =>
+   let amount := word_min maximum count in
+   Native.Invoke (fun _ => buffer_slice ops pipe zero amount) (fun text =>
+   Native.Invoke (fun _ => size ops pipe) (fun count =>
+   Native.Invoke (fun _ => buffer_slice ops pipe amount (sub count amount)) (fun rest =>
+   Native.Invoke (fun _ => clear ops pipe) (fun _ =>
+   Native.Invoke (fun _ => append ops pipe rest) (fun _ =>
+   Native.Invoke (notify ops) (fun _ => finish text)))))))
+   else Native.Invoke (fun _ => writers ops pipe) (fun count =>
+    if le count zero then finish "" else Native.Promise_bind (wait ops)
+    (fun _ => Native.Export (Native.Call_callback self tt))))
+ | Program_read_tty tty => Native.Invoke (fun _ => tty_readable ops tty) (fun ready =>
+   if ready then Native.Invoke (fun _ => tty_read ops tty maximum) finish
+   else Native.Promise_bind (wait ops) (fun _ => Native.Export (Native.Call_callback self tt)))
+ | Program_read_regular node => Native.Promise_map (fun _ => read_string ops node) (fun text => Native.Export (
+   Native.loop_then synchronous_step (regular_read object maximum text Program_done) finish_sync))
+ | Program_read_other => finish "" end)))
+ (fun self => Native.Call_callback self tt).
+Definition write_loop_program {A} thread object
+ (finish : unit -> Native.program (Soma.Handles.promise A)) text :=
+ Native.Bind (Native.New_callback (fun self text =>
+ if String.eqb text "" then finish tt else Native.Promise_bind (fun _ => write ops thread object text)
+ (fun amount => Native.Export (if le amount zero then finish tt else
+ Native.Invoke (fun _ => length ops text) (fun count =>
+ Native.Invoke (fun _ => slice ops text amount (sub count amount))
+ (fun rest => Native.Call_callback self rest))))))
+ (fun self => Native.Call_callback self text).
+Fixpoint perform_program {A} (current : @program_action P T N B O C I K D H A)
+ : Native.program (Soma.Handles.promise A) := match current with
+ | Program_done value => Native.Promise_return value
+ | Program_find p directory env path k => Native.Invoke (fun _ => find ops p directory env path) (fun value => perform_program (k value))
+ | Program_mode node k => Native.Invoke (fun _ => mode ops node) (fun value => perform_program (k value))
+ | Program_new parent k => Native.Invoke (fun _ => new_process ops parent) (fun value => perform_program (k value))
+ | Program_pid p k => Native.Invoke (fun _ => pid ops p) (fun value => perform_program (k value))
+ | Program_space_set p value k => Native.Invoke (fun _ => space ops p value) (fun _ => perform_program k)
+ | Program_reset p field k => Native.Invoke (fun _ => reset ops p field) (fun _ => perform_program k)
+ | Program_cwd p directory k => Native.Invoke (fun _ => cwd ops p directory) (fun _ => perform_program k)
+ | Program_normalize directory path k => Native.Invoke (fun _ => normalize ops directory path) (fun value => perform_program (k value))
+ | Program_length value k => Native.Invoke (fun _ => length ops value) (fun value => perform_program (k value))
+ | Program_buffer capacity k => Native.Invoke (fun _ => buffer ops capacity) (fun value => perform_program (k value))
+ | Program_pipe capacity readers writers generation k => Native.Invoke (fun _ => pipe ops capacity readers writers generation) (fun value => perform_program (k value))
+ | Program_append value text k => Native.Invoke (fun _ => append ops value text) (fun _ => perform_program k)
+ | Program_object_new flags kind k => Native.Invoke (fun _ => object_new ops flags kind) (fun value => perform_program (k value))
+ | Program_install p object k => Native.Invoke (fun _ => install ops p object) (fun _ => perform_program k)
+ | Program_fd p number k => Native.Invoke (fun _ => fd ops p number) (fun value => perform_program (k value))
+ | Program_open object k => Native.Invoke (fun _ => open_object ops object) (fun _ => perform_program k)
+ | Program_context k => Native.Invoke (fun _ => context ops tt) (fun value => perform_program (k value))
+ | Program_thread p identifier ctx k => Native.Invoke (fun _ => thread ops p identifier ctx) (fun value => perform_program (k value))
+ | Program_trace k => Native.Invoke (fun _ => trace ops tt) (fun value => perform_program (k value))
+ | Program_log_spawn p argv child k => Native.Invoke (fun _ => log_spawn ops p argv child) (fun _ => perform_program k)
+ | Program_exit p value k => Native.Invoke (fun _ => exit ops p value) (fun _ => perform_program k)
+ | Program_reaped p k => Native.Invoke (fun _ => reaped ops p) (fun _ => perform_program k)
+ | Program_remove identifier k => Native.Invoke (fun _ => remove ops identifier) (fun _ => perform_program k)
+ | Program_error_text path errno k => Native.Invoke (fun _ => error_text ops path errno) (fun value => perform_program (k value))
+ | Program_threads p k => Native.Invoke (fun _ => threads ops p) (fun value => perform_program (k value))
+ | Program_spawn thread k => Native.Invoke (fun _ => spawn ops thread) (fun _ => perform_program k)
+ | Program_contents value k => Native.Invoke (fun _ => contents ops value) (fun value => perform_program (k value))
+ | Program_size value k => Native.Invoke (fun _ => size ops value) (fun value => perform_program (k value))
+ | Program_clear value k => Native.Invoke (fun _ => clear ops value) (fun _ => perform_program k)
+ | Program_writers value k => Native.Invoke (fun _ => writers ops value) (fun value => perform_program (k value))
+ | Program_readers_set value count k => Native.Invoke (fun _ => readers ops value count) (fun _ => perform_program k)
+ | Program_status p k => Native.Invoke (fun _ => status ops p) (fun value => perform_program (k value))
+ | Program_status_set p value k => Native.Invoke (fun _ => put_status ops p value) (fun _ => perform_program k)
+ | Program_notify k => Native.Invoke (fun _ => notify ops tt) (fun _ => perform_program k)
+ | Program_index value k => Native.Invoke (fun _ => index ops value) (fun value => perform_program (k value))
+ | Program_slice value offset count k => Native.Invoke (fun _ => slice ops value offset count) (fun value => perform_program (k value))
+ | Program_read_view object k => Native.Invoke (fun _ => read_view ops object) (fun value => perform_program (k value))
+ | Program_buffer_slice value offset count k => Native.Invoke (fun _ => buffer_slice ops value offset count) (fun value => perform_program (k value))
+ | Program_tty_readable tty k => Native.Invoke (fun _ => tty_readable ops tty) (fun value => perform_program (k value))
+ | Program_tty_read tty count k => Native.Invoke (fun _ => tty_read ops tty count) (fun value => perform_program (k value))
+ | Program_position object k => Native.Invoke (fun _ => position ops object) (fun value => perform_program (k value))
+ | Program_position_set object value k => Native.Invoke (fun _ => put_position ops object value) (fun _ => perform_program k)
+ | Program_dummy p ctx spec k => Native.Invoke (fun _ => dummy ops p ctx spec) (fun value => perform_program (k value))
+ | Program_log_builtin p name value k => Native.Invoke (fun _ => log_builtin ops p name value) (fun _ => perform_program k)
+ | Program_read_string node k => Native.Promise_bind (fun _ => read_string ops node) (fun value => Native.Export (perform_program (k value)))
+ | Program_write thread object text k => Native.Promise_bind (fun _ => write ops thread object text) (fun value => Native.Export (perform_program (k value)))
+ | Program_shell_run io argv k => Native.Promise_bind (fun _ => shell_run ops io argv) (fun value => Native.Export (perform_program (k value)))
+ | Program_head node count k => Native.Promise_bind (fun _ => head ops node count) (fun value => Native.Export (perform_program (k value)))
+ | Program_input source k => Native.Promise_bind (fun _ => input ops source) (fun value => Native.Export (perform_program (k value)))
+ | Program_exec thread path argv env k => Native.Promise_bind (fun _ => exec ops thread path argv env) (fun value => Native.Export (perform_program (k value)))
+ | Program_sink target text k => Native.Promise_bind (fun _ => sink ops target text) (fun _ => Native.Export (perform_program (k tt)))
+ | Program_wait k => Native.Promise_bind (wait ops) (fun _ => Native.Export (perform_program (k tt)))
+ | Program_catch body handler => Native.Promise_catch (fun _ => Native.Export (perform_program (body tt)))
+    (fun _ => Native.Export (perform_program (handler tt)))
+ | Program_finalize body cleanup => Native.Promise_finally (fun _ => Native.Export (perform_program (body tt)))
+    (fun _ => Native.Export (perform_program (cleanup tt)))
+ | Program_bind_text body k => Native.Promise_bind_entry (fun _ => Native.Export (perform_program body))
+    (fun value => Native.Export (perform_program (k value)))
+ | Program_bind_input body k => Native.Promise_bind_entry (fun _ => Native.Export (perform_program body))
+    (fun value => Native.Export (perform_program (k value)))
+ | Program_map_text body k => Native.Promise_map_entry (fun _ => Native.Export (perform_program body))
+    (fun value => Native.Export (synchronous_program (k value)))
+ | Program_map_unit body k => Native.Promise_map_entry (fun _ => Native.Export (perform_program body))
+    (fun value => Native.Export (synchronous_program (k value)))
+ | Program_map_result body k => Native.Promise_map_entry (fun _ => Native.Export (perform_program body))
+    (fun value => Native.Export (synchronous_program (k value)))
+ | Program_map_int body k => Native.Promise_map_entry (fun _ => Native.Export (perform_program body))
+    (fun value => Native.Export (synchronous_program (k value)))
+ | Program_join out err code k => Native.Promise_map_entry (fun _ => Native.Export (
+    Native.Bind (perform_program code) (fun code_pending =>
+    Native.Bind (perform_program err) (fun err_pending =>
+    Native.Bind (perform_program out) (fun out_pending =>
+    Native.Bind (Native.Promise_both out_pending err_pending) (fun streams => Native.Promise_both streams code_pending))))))
+    (fun result => Native.Export (synchronous_program (k (snd result))))
+ | Program_env entries reversed k => Native.loop_then synchronous_step
+    (Program_env entries reversed Program_done) (fun value => perform_program (k value))
+ | Program_drain pipe target k => drain_program pipe target (fun _ => perform_program (k tt))
+ | Program_exited process k => exited_program process (fun value => perform_program (k value))
+ | Program_read_loop object maximum k => read_loop_program object maximum
+    (fun value => perform_program (k value)) (fun value => synchronous_program (k value))
+ | Program_write_loop thread object text k => write_loop_program thread object (fun _ => perform_program (k tt)) text
+ | Program_tl_failure => Native.Raise_failure "tl"
+ | Program_make_sink body k => Native.Bind (Native.New_callback (fun _ text => perform_program (body text)))
+    (fun callback => Native.Invoke (fun _ => make_sink ops callback) (fun target => perform_program (k target)))
+ | Program_async body k => Native.Bind (Native.New_callback (fun _ _ => perform_program (body tt)))
+    (fun callback => Native.Invoke (fun _ => async ops callback) (fun _ => perform_program k))
+ | Program_io process start read write env k =>
+    Native.Bind (Native.New_callback6 (fun _ directory variables argv source out err =>
+     perform_program (start directory variables argv source out err))) (fun start_callback =>
+    Native.Bind (Native.New_callback2 (fun _ number count => perform_program (read number count))) (fun read_callback =>
+    Native.Bind (Native.New_callback2 (fun _ number text => perform_program (write number text))) (fun write_callback =>
+    Native.Invoke (fun _ => make_io ops process start_callback read_callback write_callback env)
+     (fun io => perform_program (k io)))))
+ end.
+Definition perform {A} (current : @program_action P T N B O C I K D H A) := Native.Export (perform_program current).
+Definition run_program_native directory env argv empty_input := Native.Export
+ (Native.Promise_map_entry (fun _ => Native.Export (perform_program (run_program directory env argv empty_input)))
+  (fun result => let '((code, out), err) := result in Native.Export (Native.Return (Native.Triple code out err)))).
+Definition run_builtin_native process ctx name argv env := Native.Export
+ (Native.Bind (perform_program (run_builtin process ctx name argv env)) (fun _ => Native.Return tt)).
+End NativeExecution.
+
+Definition main:=(@perform,@synchronous,@run_program_native,@run_builtin_native,@spawn_program,@run_program,@run_builtin,@read_loop_step,@write_loop_step,@regular_read,@environment_pairs,@env_step,@drain_step,@exited_step,@finish_child,@exit_code).
