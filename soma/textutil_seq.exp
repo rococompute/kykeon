@@ -1,0 +1,21 @@
+Theorem finished_sequence_stable : forall F (native : seq_intrinsics F) text,
+  seq_step native (@Seq_done F text) = Seq_done text.
+Proof. reflexivity. Qed.
+Theorem failed_sequence_stable : forall F (native : seq_intrinsics F) message,
+  seq_step native (@Seq_error F message) = Seq_error message.
+Proof. reflexivity. Qed.
+Theorem empty_sequence_has_no_output : forall F (native : seq_intrinsics F) options,
+  finish_values native options [] = "".
+Proof. intros. unfold finish_values. destruct (equal_width options); reflexivity. Qed.
+Theorem first_dot_controls_decimals : decimal_places "1.0e2" = 3.
+Proof. reflexivity. Qed.
+Theorem missing_sequence_argument_message : seq_error {|separator := "";user_format := None;equal_width := false;numbers := []|} =
+  "invalid arguments (usage: seq [OPTION]... [FIRST [INCREMENT]] LAST)".
+Proof. reflexivity. Qed.
+Theorem original_sequence_limit_retained : forall F (native : seq_intrinsics F) options digits first increment last counter output,
+  lt 10000000%uint63 counter = true ->
+  seq_step native (@Seq_generate F options digits first increment last counter output) =
+  Seq_done (finish_values native options (reverse output)).
+Proof.
+  intros. cbn [seq_step]. rewrite H. repeat rewrite Bool.orb_true_r. reflexivity.
+Qed.

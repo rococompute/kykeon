@@ -1,0 +1,110 @@
+(** Seq option, generation and equal-width policy. The historical ten-million
+    counter limit is retained exactly; float/format/unescape are native. *)
+Import shell_words shell_scan shell_glob textutil_core.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition add := textutil_core.add.
+Definition sub := textutil_core.sub.
+Definition eq := textutil_core.eq.
+Definition lt := textutil_core.lt.
+Definition wmax := textutil_core.wmax.
+Record seq_intrinsics (F : Type) := {
+  parse_number : string -> option F;
+  float_word : PrimInt63.int -> F;
+  is_positive : F -> bool; is_negative : F -> bool; nonzero : F -> bool;
+  above : F -> F -> bool; below : F -> F -> bool;
+  float_add : F -> F -> F; float_subtract : F -> F -> F;
+  sequence_value : F -> PrimInt63.int -> F -> F;
+  epsilon : F;
+  render_user : string -> F -> string;
+  render_fixed : PrimInt63.int -> F -> string;
+  native_word : nat -> PrimInt63.int;
+  make_text : PrimInt63.int -> ascii -> string;
+  first_byte : string -> ascii;
+  native_drop : PrimInt63.int -> string -> string;
+  unescape : string -> string
+}.
+Arguments parse_number {F} _ _.
+Arguments float_word {F} _ _.
+Arguments is_positive {F} _ _.
+Arguments is_negative {F} _ _.
+Arguments nonzero {F} _ _.
+Arguments above {F} _ _ _.
+Arguments below {F} _ _ _.
+Arguments float_add {F} _ _ _.
+Arguments float_subtract {F} _ _ _.
+Arguments sequence_value {F} _ _ _ _.
+Arguments epsilon {F} _.
+Arguments render_user {F} _ _ _.
+Arguments render_fixed {F} _ _ _.
+Arguments native_word {F} _ _.
+Arguments make_text {F} _ _ _.
+Arguments first_byte {F} _ _.
+Arguments native_drop {F} _ _ _.
+Arguments unescape {F} _ _.
+Record seq_options := { separator : string; user_format : option string; equal_width : bool; numbers : list string }.
+Fixpoint read_options {F} (native : seq_intrinsics F) sep format width args := match args with
+| [] => {|separator := sep;user_format := format;equal_width := width;numbers := []|}
+| arg::rest => if String.eqb arg "-s" then match rest with
+    | value::remaining => read_options native (unescape native value) format width remaining
+    | [] => {|separator := sep;user_format := format;equal_width := width;numbers := args|} end
+  else if String.eqb arg "-f" then match rest with
+    | value::remaining => read_options native sep (Some value) width remaining
+    | [] => {|separator := sep;user_format := format;equal_width := width;numbers := args|} end
+  else if String.eqb arg "-w" || String.eqb arg "--equal-width" then read_options native sep format true rest
+  else if String.prefix "--separator=" arg then read_options native (unescape native (String.substring 12 (String.length arg - 12) arg)) format width rest
+  else if String.prefix "-s" arg && (2 <? String.length arg) then read_options native (unescape native (String.substring 2 (String.length arg - 2) arg)) format width rest
+  else {|separator := sep;user_format := format;equal_width := width;numbers := args|} end.
+Fixpoint decimal_chars chars := match chars with [] => 0 | c::rest => if byte_is 46 c then List.length rest else decimal_chars rest end.
+Definition decimal_places text := decimal_chars (list_ascii_of_string text).
+Definition decimals {F} (native : seq_intrinsics F) values :=
+  native_word native (fold_left (fun count text => Nat.max count (decimal_places text)) values 0).
+Definition format_value {F} (native : seq_intrinsics F) options digits value := match user_format options with
+| Some format => render_user native format value | None => render_fixed native digits value end.
+Definition pad_value {F} (native : seq_intrinsics F) width text :=
+  let len := native_word native (String.length text) in
+  if lt len width then if byte_is 45 (first_byte native text) then
+    "-" ++ make_text native (sub width len) (ascii_of_nat 48) ++ native_drop native one text
+    else make_text native (sub width len) (ascii_of_nat 48) ++ text else text.
+Definition finish_values {F} (native : seq_intrinsics F) options values :=
+  let values := if equal_width options then
+    let width := fold_left (fun width text => wmax width (native_word native (String.length text))) values zero in
+    map_tail (pad_value native width) values else values in
+  match values with [] => "" | _ => String.concat (separator options) values ++ singleton (ascii_of_nat 10) end.
+Inductive seq_state (F : Type) :=
+| Seq_done (text : string)
+| Seq_error (message : string)
+| Seq_generate (options : seq_options) (digits : PrimInt63.int) (first increment last : F)
+    (counter : PrimInt63.int) (output : list string).
+Arguments Seq_done {F} _.
+Arguments Seq_error {F} _.
+Arguments Seq_generate {F} _ _ _ _ _ _ _.
+Definition seq_error options := "invalid argument" ++ match numbers options with
+| [] => "s (usage: seq [OPTION]... [FIRST [INCREMENT]] LAST)"
+| values => ": " ++ String.concat " " values end.
+Definition seq_start {F} (native : seq_intrinsics F) args :=
+  let options := read_options native (singleton (ascii_of_nat 10)) None false args in
+  let parsed := map_tail (parse_number native) (numbers options) in
+  let limits := match parsed with
+    | [Some last] => Some (float_word native one,float_word native one,last)
+    | [Some first;Some last] => Some (first,float_word native one,last)
+    | [Some first;Some increment;Some last] => Some (first,increment,last)
+    | _ => None end in
+  match limits with Some (first,increment,last) => if nonzero native increment then
+      Seq_generate options (decimals native (numbers options)) first increment last zero []
+    else Seq_error (seq_error options)
+  | None => Seq_error (seq_error options) end.
+Definition seq_step {F} (native : seq_intrinsics F) (state : seq_state F) := match state with
+| Seq_generate options digits first increment last counter output =>
+    let value := sequence_value native first counter increment in
+    if (is_positive native increment && above native value (float_add native last (epsilon native))) ||
+       (is_negative native increment && below native value (float_subtract native last (epsilon native))) || lt 10000000%uint63 counter
+    then Seq_done (finish_values native options (reverse output))
+    else Seq_generate options digits first increment last (add counter one) (format_value native options digits value::output)
+| _ => state end.
+Definition main := (@seq_start,@seq_step,@finish_values,@pad_value,decimal_places,@read_options).
