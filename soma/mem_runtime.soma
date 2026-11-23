@@ -1,0 +1,48 @@
+(** Allocator publication/effect policy. Arithmetic/range plans are existing
+    checked allocator operations; refs, formatting and raw zeroes stay native. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive result:=Unit|Boolean(value:bool)|Address(value:option PrimInt63.int)|Pairs(values:list(PrimInt63.int*PrimInt63.int)).
+Inductive action R:=
+|Done(value:result)
+|User_memory(next:option(PrimInt63.int*PrimInt63.int)->action R)
+|Raise(message:string)
+|Window_message(start stop low:PrimInt63.int)(next:string->action R)
+|Hi(next:PrimInt63.int->action R)
+|Put_hi(value:PrimInt63.int)(next:unit->action R)
+|Free(next:list R->action R)
+|Put_free(values:list R)(next:unit->action R)
+|Initial(low high:PrimInt63.int)(next:list R->action R)
+|Round_down(address:PrimInt63.int)(next:PrimInt63.int->action R)
+|Round_up(address:PrimInt63.int)(next:PrimInt63.int->action R)
+|Bounds(low high:PrimInt63.int)(next:unit->action R)
+|Reserve(low high start length:PrimInt63.int)(values:list R)(next:option(list R*list R)->action R)
+|Zeroes(remaining:list R)(next:action R)
+|Zero(range:R)(next:unit->action R)
+|Allocation(alignment length:PrimInt63.int)(values:list R)(next:option PrimInt63.int->action R)
+|Free_in(start stop:PrimInt63.int)(values:list R)(next:list R->list(PrimInt63.int*PrimInt63.int)->action R)
+.
+Arguments Done{R}value. Arguments User_memory{R}next. Arguments Raise{R}message. Arguments Window_message{R}start stop low next.
+Arguments Hi{R}next. Arguments Put_hi{R}value next. Arguments Free{R}next. Arguments Put_free{R}values next.
+Arguments Initial{R}low high next. Arguments Round_down{R}address next. Arguments Round_up{R}address next. Arguments Bounds{R}low high next.
+Arguments Reserve{R}low high start length values next. Arguments Zeroes{R}remaining next. Arguments Zero{R}range next.
+Arguments Allocation{R}alignment length values next. Arguments Free_in{R}start stop values next.
+Definition publish_initial {R} low:action R:=Hi(fun high=>Initial low high(fun values=>Put_free values(fun _=>Hi(fun high=>Bounds low high(fun _=>Done Unit))))).
+Definition init {R} low:action R:=User_memory(fun region=>match region with
+|None=>Raise "no solo5 user memory 'guest': build with a solo5 that has it (0.13.0+hvf.4 or later)"
+|Some(start,stop)=>if PrimInt63.lesb start low&&PrimInt63.ltsb low stop then Round_down stop(fun high=>Put_hi high(fun _=>publish_initial low))
+ else Window_message start stop low(fun text=>Raise text)end).
+Definition reserve_plan {R}(next:bool->action R)plan:action R:=match plan with
+ |None=>next false|Some(remaining,zeroes)=>Zeroes zeroes(Put_free remaining(fun _=>next true))end.
+Definition reserve_at {R}low start length(next:bool->action R):action R:=Free(fun values=>Hi(fun high=>
+ Reserve low high start length values(reserve_plan next))).
+Definition allocated {R}address(_:bool):action R:=Done(Address(Some address)).
+Definition alloc {R}low alignment length:action R:=Free(fun values=>Allocation alignment length values(fun found=>match found with
+ |None=>Done(Address None)|Some address=>Round_up length(fun count=>reserve_at low address count(allocated address))end)).
+Definition reserve_free_in {R}start stop:action R:=Free(fun values=>Free_in start stop values(fun remaining taken=>Put_free remaining(fun _=>Done(Pairs taken)))).
+Definition step {R}(work:action R):action R:=match work with
+|Zeroes remaining next=>match remaining with []=>next|range::remaining=>Zero range(fun _=>Zeroes remaining next)end
+|_=>work end.
+Definition main:=(@init,@reserve_at,@alloc,@reserve_free_in,@step).

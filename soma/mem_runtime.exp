@@ -1,0 +1,33 @@
+Theorem initialization_reads_user_window_first : forall R low,exists next,@init R low=User_memory next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem initial_plan_precedes_publication : forall R low,
+ @publish_initial R low=Hi(fun high=>Initial low high(fun values=>Put_free values(fun _=>Hi(fun high=>Bounds low high(fun _=>Done Unit))))).
+Proof. reflexivity. Qed.
+Theorem reserve_reads_free_before_live_high : forall R low start length next,
+ exists continue,@reserve_at R low start length next=Free continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_zero_plan_continues : forall R next,@step R(Zeroes[]next)=next.
+Proof. reflexivity. Qed.
+Theorem zero_plan_executes_before_continuation : forall R range remaining next,
+ @step R(Zeroes(range::remaining)next)=Zero range(fun _=>Zeroes remaining next).
+Proof. reflexivity. Qed.
+Theorem completed_action_stable : forall R result,@step R(Done result)=Done result.
+Proof. reflexivity. Qed.
+Theorem allocation_reads_free_first : forall R low alignment length,
+ exists next,@alloc R low alignment length=Free next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem free_in_plan_publishes_exact_remaining : forall R start stop,
+ @reserve_free_in R start stop=Free(fun values=>Free_in start stop values(fun remaining taken=>Put_free remaining(fun _=>Done(Pairs taken)))).
+Proof. reflexivity. Qed.
+
+Theorem failed_reservation_does_not_publish : forall R next,@reserve_plan R next None=next false.
+Proof. reflexivity. Qed.
+Theorem successful_reservation_zeroes_before_publication : forall R next remaining zeroes,
+ @reserve_plan R next(Some(remaining,zeroes))=Zeroes zeroes(Put_free remaining(fun _=>next true)).
+Proof. reflexivity. Qed.
+Theorem allocation_ignores_reservation_result : forall R address result,
+ @allocated R address result=Done(Address(Some address)).
+Proof. reflexivity. Qed.
+Theorem allocation_reservation_outcomes_agree : forall R address,
+ @allocated R address false=allocated address true.
+Proof. reflexivity. Qed.
