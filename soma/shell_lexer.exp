@@ -8,6 +8,24 @@ Proof.
   induction fuel as [|fuel IH]; intros src ending; cbn [trim_end]; [lia|].
   destruct ending; [lia|]. destruct (trim_space (ascii_of_nat (byte_at src ending))); [specialize (IH src ending); lia|lia].
 Qed.
+Theorem empty_lexer : lex "" = Some (LexicalResult [] [] 0).
+Proof. reflexivity. Qed.
+Theorem zero_lexer_budget_rejected : forall src pos st,
+  lex_go 0 src pos st = None.
+Proof. reflexivity. Qed.
+Theorem flush_word_preserves_slots : forall st, next_slot (flush_word st) = next_slot st.
+Proof. intro st. unfold flush_word. destruct (word_present (buffer st)); reflexivity. Qed.
+Theorem flush_word_finishes_word : forall st, word_present (buffer (flush_word st)) = false.
+Proof.
+  intro st. unfold flush_word. destruct (word_present (buffer st)) eqn:E; [reflexivity|exact E].
+Qed.
+Theorem token_preserves_slots : forall token st, next_slot (add_token token st) = next_slot st.
+Proof. reflexivity. Qed.
+Theorem heredoc_allocates_one_slot : forall raw strip_tabs st,
+  next_slot (add_heredoc raw strip_tabs st) = S (next_slot st).
+Proof. intros. unfold add_heredoc. destruct (delimiter_quoted raw); reflexivity. Qed.
+Theorem finish_lexer_preserves_slots : forall st, lexical_slots (finish_lexer st) = next_slot st.
+Proof. intro st. change (next_slot (flush_word st) = next_slot st). apply flush_word_preserves_slots. Qed.
 Theorem collect_body_in_bounds : forall fuel strip_tabs delim src pos acc,
   pos <= S (String.length src) ->
   body_next (collect_body fuel strip_tabs delim src pos acc) <= S (String.length src).

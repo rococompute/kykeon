@@ -52,6 +52,9 @@ MODULES = {
     "shell_lexer": ("shell_lexer", {
         "delimiter_empty_unquoted", "delimiter_empty_text", "trim_end_in_bounds",
         "collect_body_in_bounds", "body_after_input_empty",
+        "empty_lexer", "zero_lexer_budget_rejected", "flush_word_preserves_slots",
+        "flush_word_finishes_word", "token_preserves_slots", "heredoc_allocates_one_slot",
+        "finish_lexer_preserves_slots",
     }, set()),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
@@ -60,7 +63,7 @@ MODULES = {
 }
 DEPENDENCIES = {"shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
-                "shell_lexer": ["shell_words", "shell_scan"]}
+                "shell_lexer": ["shell_words", "shell_scan", "shell_encode"]}
 
 
 def compiler():

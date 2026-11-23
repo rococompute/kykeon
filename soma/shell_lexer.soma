@@ -1,8 +1,9 @@
-(** Lexical policies. Source and marker payloads are byte strings. Heredoc
-    bodies are collected without effects; native slots are populated by the
-    adapter until the complete token loop is migrated. *)
+(** Complete shell lexing. Source and marker payloads are byte strings.
+    Tokens, pending heredocs and completed bodies are pure state; the native
+    adapter allocates shared slots only after successful lexing. *)
 Import shell_words.
 Import shell_scan.
+Import shell_encode.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -40,4 +41,185 @@ Fixpoint collect_body fuel (strip_tabs : bool) delim src pos acc :=
     else finish_body pos acc end.
 Definition read_body strip_tabs delim src pos :=
   collect_body (S (String.length src)) strip_tabs delim src pos [].
-Definition main := (delimiter_quoted, delimiter_text, read_body).
+Inductive lexical_token :=
+| Lex_word (text : string) | Lex_op (text : string)
+| Lex_redir (text : string) | Lex_heredoc (slot : nat).
+Record word_buffer := WordBuffer {
+  word_chunks : list string;
+  word_present : bool;
+  double_bracket : bool
+}.
+Record pending_doc := PendingDoc {
+  doc_delimiter : string;
+  doc_strip_tabs : bool;
+  doc_slot : nat
+}.
+Record lexer_state := LexerState {
+  buffer : word_buffer;
+  reverse_tokens : list lexical_token;
+  pending_docs : list pending_doc;
+  body_values : list (nat * string);
+  next_slot : nat
+}.
+Record lexical_result := LexicalResult {
+  lexical_tokens : list lexical_token;
+  lexical_bodies : list (nat * string);
+  lexical_slots : nat
+}.
+Definition initial_lexer := LexerState (WordBuffer [] false false) [] [] [] 0.
+Definition current_text st := String.concat "" (reverse (word_chunks (buffer st))).
+Definition change_buffer st word :=
+  LexerState word (reverse_tokens st) (pending_docs st) (body_values st) (next_slot st).
+Definition touch_word st := change_buffer st
+  (WordBuffer (word_chunks (buffer st)) true (double_bracket (buffer st))).
+Definition add_piece text st := change_buffer st
+  (WordBuffer (text :: word_chunks (buffer st)) true (double_bracket (buffer st))).
+Definition add_token token st :=
+  LexerState (buffer st) (token :: reverse_tokens st) (pending_docs st) (body_values st) (next_slot st).
+Definition reset_word st := change_buffer st (WordBuffer [] false (double_bracket (buffer st))).
+Definition flush_word st :=
+  if word_present (buffer st) then
+    let text := current_text st in
+    let inside := if String.eqb text (bytes [3; 91; 3; 91]) && negb (double_bracket (buffer st)) then true
+      else if String.eqb text "]]" then false else double_bracket (buffer st) in
+    LexerState (WordBuffer [] false inside) (Lex_word text :: reverse_tokens st)
+      (pending_docs st) (body_values st) (next_slot st)
+  else st.
+Definition finish_lexer st :=
+  let st := flush_word st in LexicalResult (reverse (reverse_tokens st)) (body_values st) (next_slot st).
+Definition add_heredoc raw strip_tabs st :=
+  let slot := next_slot st in
+  let st := LexerState (buffer st) (Lex_heredoc slot :: reverse_tokens st)
+    (PendingDoc (delimiter_text raw) strip_tabs slot :: pending_docs st)
+    (body_values st) (S slot) in
+  if delimiter_quoted raw then st else add_token (Lex_word (bytes [1; 72; 2])) st.
+Definition collect_pending src pos st :=
+  let '(ending, bodies) := fold_left (fun acc doc =>
+    let '(pos, bodies) := acc in
+    let body := read_body (doc_strip_tabs doc) (doc_delimiter doc) src pos in
+    (body_next body, (doc_slot doc, body_text body) :: bodies))
+    (reverse (pending_docs st)) (pos, body_values st) in
+  (ending, LexerState (buffer st) (reverse_tokens st) [] bodies (next_slot st)).
+Definition code_in code codes := existsb (Nat.eqb code) codes.
+Definition ends_word src pos :=
+  (String.length src <=? pos) || code_in (byte_at src pos) [32; 9; 10; 59; 41; 38; 124].
+Definition ends_assignment st :=
+  let text := current_text st in
+  word_present (buffer st) && match String.get (String.length text - 1) text with
+    Some c => byte_is 61 c | None => false end.
+Definition fd_prefix st :=
+  let text := current_text st in
+  if word_present (buffer st) && Nat.eqb (String.length text) 1 &&
+    shell_words.between 48 57 (ascii_of_nat (byte_at text 0)) then Some text else None.
+
+Fixpoint quoted_word fuel src pos st :=
+  match fuel with 0 => None | S fuel =>
+    if pos <? String.length src then
+      let code := byte_at src pos in
+      if Nat.eqb code 34 then Some (S pos, st)
+      else if Nat.eqb code 92 && (S pos <? String.length src) && code_in (byte_at src (S pos)) [34; 92; 36; 96; 10] then
+        quoted_word fuel src (pos + 2)
+          (if Nat.eqb (byte_at src (S pos)) 10 then st else add_piece (String.substring (S pos) 1 src) st)
+      else if Nat.eqb code 36 then
+        let result := scan_dollar true src pos in
+        quoted_word fuel src (dollar_next result) (add_piece (emission_text (dollar_output result)) st)
+      else if Nat.eqb code 96 then
+        let result := backtick_result true src pos in
+        quoted_word fuel src (dollar_next result) (add_piece (emission_text (dollar_output result)) st)
+      else quoted_word fuel src (S pos) (add_piece (String.substring pos 1 src) st)
+    else Some (S pos, st) end.
+
+Fixpoint lex_go fuel src pos st :=
+  match fuel with 0 => None | S fuel =>
+    let n := String.length src in
+    if pos <? n then
+      let code := byte_at src pos in
+      let next := byte_at src (S pos) in
+      let has_next := S pos <? n in
+      if code_in code [32; 9] then lex_go fuel src (S pos) (flush_word st)
+      else if Nat.eqb code 10 then
+        let '(ending, st) := collect_pending src (S pos) (add_token (Lex_op ";") (flush_word st)) in
+        lex_go fuel src ending st
+      else if Nat.eqb code 39 then
+        let ending := match find_byte (S n) src (S pos) 39 with Some ending => ending | None => n end in
+        lex_go fuel src (S ending) (add_piece (String.substring (S pos) (ending - S pos) src) st)
+      else if Nat.eqb code 34 then
+        match quoted_word (S n) src (S pos) (touch_word st) with
+        Some (ending, st) => lex_go fuel src ending st | None => None end
+      else if Nat.eqb code 92 && has_next then
+        lex_go fuel src (pos + 2) (if Nat.eqb next 10 then st else add_piece (String.substring (S pos) 1 src) st)
+      else if Nat.eqb code 36 then
+        let result := scan_dollar false src pos in
+        lex_go fuel src (dollar_next result) (add_piece (emission_text (dollar_output result)) st)
+      else if Nat.eqb code 96 then
+        let result := backtick_result false src pos in
+        lex_go fuel src (dollar_next result) (add_piece (emission_text (dollar_output result)) st)
+      else if code_in code [42; 63; 91] then
+        lex_go fuel src (S pos) (add_piece (bytes [3; code]) st)
+      else if Nat.eqb code 126 && negb (double_bracket (buffer st)) &&
+        (negb (word_present (buffer st)) || in_assignment (current_text st)) then
+        match tilde_prefix (word_present (buffer st)) src pos with
+        | Some (user, ending) => lex_go fuel src ending (add_piece (marker_text (ascii_of_nat 116) user) st)
+        | None => lex_go fuel src (S pos) (add_piece "~" st) end
+      else if Nat.eqb code 35 && negb (word_present (buffer st)) then
+        let ending := match find_byte (S n) src pos 10 with Some ending => ending | None => n end in
+        lex_go fuel src ending st
+      else if code_in code [38; 124] && double_bracket (buffer st) && has_next && Nat.eqb next code then
+        lex_go fuel src (pos + 2) (add_token (Lex_word (bytes [code; code])) (flush_word st))
+      else if code_in code [60; 62; 40; 41; 124] && double_bracket (buffer st) then
+        lex_go fuel src (S pos) (add_piece (bytes [code]) st)
+      else if Nat.eqb code 59 && has_next && Nat.eqb next 59 then
+        lex_go fuel src (pos + 2) (add_token (Lex_op ";;") (flush_word st))
+      else if Nat.eqb code 59 then lex_go fuel src (S pos) (add_token (Lex_op ";") (flush_word st))
+      else if Nat.eqb code 38 && has_next && Nat.eqb next 38 then
+        lex_go fuel src (pos + 2) (add_token (Lex_op "&&") (flush_word st))
+      else if Nat.eqb code 124 && has_next && Nat.eqb next 124 then
+        lex_go fuel src (pos + 2) (add_token (Lex_op "||") (flush_word st))
+      else if Nat.eqb code 124 && has_next && Nat.eqb next 38 then
+        lex_go fuel src (pos + 2)
+          (add_token (Lex_op "|") (add_token (Lex_word "1") (add_token (Lex_redir "2>&") (flush_word st))))
+      else if Nat.eqb code 124 then lex_go fuel src (S pos) (add_token (Lex_op "|") (flush_word st))
+      else if Nat.eqb code 38 && has_next && Nat.eqb next 62 then
+        if (pos + 2 <? n) && Nat.eqb (byte_at src (pos + 2)) 62 then
+          lex_go fuel src (pos + 3) (add_token (Lex_redir "&>>") (flush_word st))
+        else lex_go fuel src (pos + 2) (add_token (Lex_redir "&>") (flush_word st))
+      else if Nat.eqb code 38 then lex_go fuel src (S pos) (flush_word st)
+      else if Nat.eqb code 60 && has_next && Nat.eqb next 60 &&
+        negb ((pos + 2 <? n) && Nat.eqb (byte_at src (pos + 2)) 60) then
+        let start := pos + 2 in
+        let strip_tabs := (start <? n) && Nat.eqb (byte_at src start) 45 in
+        let start := if strip_tabs then S start else start in
+        let start := scan_while (S n) src start (byte_is 32) in
+        let ending := scan_while (S n) src start (fun c => negb (code_in (nat_of_ascii c) [10; 32; 59; 124; 38; 41; 62; 60])) in
+        lex_go fuel src ending (add_heredoc (String.substring start (ending - start) src) strip_tabs (flush_word st))
+      else if Nat.eqb code 60 && (pos + 2 <? n) && Nat.eqb next 60 && Nat.eqb (byte_at src (pos + 2)) 60 then
+        lex_go fuel src (pos + 3) (add_token (Lex_redir "<<<") (flush_word st))
+      else if code_in code [62; 60] then
+        let '(prefix, st) := match fd_prefix st with Some prefix => (prefix, reset_word st) | None => ("", st) end in
+        let st := flush_word st in
+        if Nat.eqb code 62 && has_next && Nat.eqb next 62 then
+          lex_go fuel src (pos + 2) (add_token (Lex_redir (prefix ++ ">>")) st)
+        else if Nat.eqb code 62 && has_next && Nat.eqb next 124 then
+          lex_go fuel src (pos + 2) (add_token (Lex_redir (prefix ++ ">")) st)
+        else if has_next && Nat.eqb next 38 then
+          lex_go fuel src (pos + 2) (add_token (Lex_redir (prefix ++ bytes [code; 38])) st)
+        else lex_go fuel src (S pos) (add_token (Lex_redir (prefix ++ bytes [code])) st)
+      else if Nat.eqb code 40 && has_next && Nat.eqb next 41 && ends_assignment st then
+        lex_go fuel src (pos + 2) (add_piece "()" st)
+      else if Nat.eqb code 40 && ends_assignment st then
+        let ending := close_paren src pos in
+        lex_go fuel src ending (add_piece (String.substring (S pos) (ending - pos - 2) src) st)
+      else if Nat.eqb code 40 && has_next && Nat.eqb next 41 then
+        lex_go fuel src (pos + 2) (add_token (Lex_op "()") (flush_word st))
+      else if Nat.eqb code 40 && negb (word_present (buffer st)) && has_next && Nat.eqb next 40 then
+        let ending := close_paren src pos in
+        lex_go fuel src ending (add_token (Lex_word (marker_text (ascii_of_nat 65)
+          (String.substring (pos + 2) (ending - pos - 4) src))) (add_token (Lex_word "((") st))
+      else if code_in code [40; 41] then
+        lex_go fuel src (S pos) (add_token (Lex_op (bytes [code])) (flush_word st))
+      else if code_in code [123; 125] && negb (word_present (buffer st)) && ends_word src (S pos) then
+        lex_go fuel src (S pos) (add_token (Lex_op (bytes [code])) st)
+      else lex_go fuel src (S pos) (add_piece (bytes [code]) st)
+    else Some (finish_lexer st) end.
+Definition lex src := lex_go (S (String.length src)) src 0 initial_lexer.
+Definition main := (delimiter_quoted, delimiter_text, read_body, lex).

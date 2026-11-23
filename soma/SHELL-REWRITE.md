@@ -16,8 +16,8 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   eight local bounds/progress properties.
 - `shell_encode.soma`: complete operand word encoding and marker emission;
   five local output/fuel properties.
-- `shell_lexer.soma`: heredoc delimiter/body collection; five local input/cursor
-  properties.
+- `shell_lexer.soma`: complete lexing, token emission and heredoc collection;
+  twelve local cursor/output/slot properties.
 - `shell_glob.soma`: complete glob policy and prefix/suffix removal; five local
   properties.
 
@@ -28,17 +28,15 @@ existing shell cases plus differential parser, word, scanner and glob suites.
 
 ## Remaining OCaml slices
 
-1. Lexer orchestration: quoted token words, operators and token emission.
-   Heredoc delimiter/body collection is in Soma. Operand word encoding and its shared scanners are in Soma.
-2. Arithmetic parsing/evaluation, including ordered assignment effects and
+1. Arithmetic parsing/evaluation, including ordered assignment effects and
    signed-machine-integer behavior.
-3. Stateful expansion: parameter operators, command/arithmetic substitution,
+2. Stateful expansion: parameter operators, command/arithmetic substitution,
    splitting, arrays and environment access.
-4. Execution policies: control flow, pipelines, redirections, functions,
+3. Execution policies: control flow, pipelines, redirections, functions,
    short-circuiting, errexit and cleanup.
-5. Builtin/file-tool policies in shell, cmd, textutil, search, regex, sed, findx
+4. Builtin/file-tool policies in shell, cmd, textutil, search, regex, sed, findx
    and stubs, with VFS/process/network effects kept explicit.
-6. Reduce remaining OCaml state/effect adapters as the corresponding runtime
+5. Reduce remaining OCaml state/effect adapters as the corresponding runtime
    interfaces move into Soma.
 
 ## Verification boundary

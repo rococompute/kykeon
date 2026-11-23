@@ -152,19 +152,25 @@ arms and literal heredocs. It makes no model calls and needs no credentials.
 
 ## Lexer policies: used by the production image
 
-`shell_lexer.soma` currently owns heredoc delimiter unquoting/quotedness,
-leading-tab stripping, OCaml-compatible whitespace trimming and body
-collection through each terminator. The native lexer fills its existing
-shared slots from the pure body/next-position result. Five local properties
-cover empty delimiters, trim bounds, body cursor bounds and end-of-input
-behavior; they accept no additional logical assumptions.
+`shell_lexer.soma` owns the complete lexer: byte-word quoting and expansion
+markers, reserved-word boundaries, `[[...]]` mode, operators/redirections,
+arrays, arithmetic-command markers and heredoc delimiter/body collection.
+Pending heredocs use stable natural-number slot IDs. After successful lexing,
+the native adapter allocates shared refs, populates completed bodies and
+converts tokens to the parser's syntax; pending bodies at EOF stay empty.
+
+Twelve local properties cover empty input/delimiters, zero-fuel rejection,
+trim/body bounds, word flushing, slot-count preservation and one-slot heredoc
+allocation. They accept no additional logical assumptions. They do not yet
+prove complete token semantics, fuel adequacy or the global slot invariant.
 
 The complete original lexer is retained as a test-only oracle. Differential
 coverage compares 77,823 token streams and 61,548 heredoc bodies, including the
 shell corpus, every one/two-byte input, random syntax/arbitrary bytes, multiple
-heredocs, missing terminators and large words. `make` and the host test target
-audit/extract the module with its word/scanner dependencies and record
-`build/soma-shell_lexer.json`.
+heredocs, missing terminators and large words. Checks also validate all emitted
+slot IDs, their uniqueness and native shared-ref identity. `make` and the host
+test target audit/extract the module with its word/scanner/encoder dependencies
+and record `build/soma-shell_lexer.json`.
 
 ## Glob matching: used by the production image
 

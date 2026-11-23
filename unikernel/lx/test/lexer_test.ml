@@ -8,6 +8,19 @@ let check source =
   let expected = R.lex source and actual = Shell.lex source in
   if expected <> actual then
     failwith ("lexer differs for " ^ String.escaped (String.sub source 0 (min 512 (String.length source))));
+  (match L.lex source with
+  | None -> failwith "Soma lexer exhausted its budget"
+  | Some result ->
+      let seen = Array.make result.L.lexical_slots false in
+      List.iter (function
+        | L.Lex_heredoc index ->
+            assert (index >= 0 && index < Array.length seen && not seen.(index)); seen.(index) <- true
+        | _ -> ()) result.L.lexical_tokens;
+      assert (Array.for_all Fun.id seen);
+      Array.fill seen 0 (Array.length seen) false;
+      List.iter (fun (index, _) ->
+        assert (index >= 0 && index < Array.length seen && not seen.(index)); seen.(index) <- true)
+        result.L.lexical_bodies);
   incr checked
 
 let reference_body strip_tabs delim src start =
@@ -73,8 +86,9 @@ let () =
     check value; check_body value;
     check ("cat <<'EOF'\n" ^ value ^ "\nEOF\n"))
     [String.make (1024 * 1024) 'a'; String.init 65536 (fun i -> Char.chr (i mod 256))];
+  assert (L.lex_go 0 "echo" 0 L.initial_lexer = None);
   let slots = List.filter_map (function P.Heredoc slot -> Some slot | _ -> None)
       (Shell.lex "cat <<A <<B\nfirst\nA\nsecond\nB\n") in
   (match slots with [a; b] -> assert (a != b && !a = "first\n" && !b = "second\n") | _ -> assert false);
-  Printf.printf "PASS: %d lexer streams and %d heredoc bodies match OCaml; all short byte strings, corpus scripts, malformed syntax and large words checked.\n"
+  Printf.printf "PASS: %d lexer streams and %d heredoc bodies match OCaml; all short byte strings, corpus scripts, malformed syntax, large words, slot bounds/uniqueness and zero-fuel rejection checked.\n"
     !checked !bodies

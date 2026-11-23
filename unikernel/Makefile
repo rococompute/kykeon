@@ -65,7 +65,7 @@ lx/shell_encode.ml: ../soma/shell_encode.soma ../soma/shell_encode.exp ../soma/s
 lx/shell_encode.mli: lx/shell_encode.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_encode
 
-lx/shell_lexer.ml: ../soma/shell_lexer.soma ../soma/shell_lexer.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/shell_lexer.ml: ../soma/shell_lexer.soma ../soma/shell_lexer.exp ../soma/shell_encode.soma ../soma/shell_encode.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_lexer
 
 lx/shell_lexer.mli: lx/shell_lexer.ml
