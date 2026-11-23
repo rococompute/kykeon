@@ -190,7 +190,10 @@ let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () = {
   pipe_get=(fun p -> function Descriptor.Pipe_readers -> p.readers | Descriptor.Pipe_writers -> p.writers | Descriptor.Pipe_generation -> p.pgen);
   pipe_set=(fun p field v -> match field with Descriptor.Pipe_readers -> p.readers <- v | Descriptor.Pipe_writers -> p.writers <- v | Descriptor.Pipe_generation -> p.pgen <- v);
   flow=(fun s -> s.flow); clear_flow=(fun s -> s.flow <- None);
-  async_close=(fun s f -> Lwt.async (fun () -> Lwt.catch (fun () -> Lwt.bind s.wq f.Net.close) (fun _ -> Lwt.return_unit)));
+  async_close=(fun s f -> Kernel_flow_adapter.async_close {
+    Kernel_flow_adapter.close_function=(fun (flow:Net.flow)->flow.Net.close);
+    close_queue=(fun (socket:sock)->socket.wq);
+  } s f);
   notify;
   size=(fun o -> match o.k with Reg n -> Vfs.size n | _ -> assert false);
   clear_directory=(fun o -> match o.k with Dirh (_,snapshot) -> snapshot := None | _ -> assert false);

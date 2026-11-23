@@ -1,0 +1,10 @@
+Theorem close_is_async : forall S F C P socket flow,
+ @close_start S F C P socket flow=Close_async(Close_catch(close_bound socket flow)Close_return).
+Proof. reflexivity. Qed.
+Theorem callback_is_selected_before_queue : forall S F C P socket flow,
+ @close_bound S F C P socket flow=Close_function flow(fun callback=>Close_queue socket(fun previous=>Close_bind previous callback)).
+Proof. reflexivity. Qed.
+Theorem selected_callback_is_forwarded_verbatim : forall S F C P socket flow,
+ (match @close_bound S F C P socket flow with Close_function _ next=>next|_=>fun _=>Close_return end)=
+ (fun callback=>Close_queue socket(fun previous=>Close_bind previous callback)).
+Proof. reflexivity. Qed.

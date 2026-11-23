@@ -1,0 +1,16 @@
+(** Deferred flow teardown: exact callback selection and promise boundaries. *)
+Inductive close_action S F C P:=
+ |Close_async(body:close_action S F C P)
+ |Close_catch(body handler:close_action S F C P)
+ |Close_function(flow:F)(next:C->close_action S F C P)
+ |Close_queue(socket:S)(next:P->close_action S F C P)
+ |Close_bind(previous:P)(callback:C)
+ |Close_return.
+Arguments Close_async{S F C P}_. Arguments Close_catch{S F C P}_ _.
+Arguments Close_function{S F C P}_ _. Arguments Close_queue{S F C P}_ _.
+Arguments Close_bind{S F C P}_ _. Arguments Close_return{S F C P}.
+Definition close_bound{S F C P}(socket:S)(flow:F):close_action S F C P:=
+ Close_function flow(fun callback=>Close_queue socket(fun previous=>Close_bind previous callback)).
+Definition close_start{S F C P}(socket:S)(flow:F):close_action S F C P:=
+ Close_async(Close_catch(close_bound socket flow)Close_return).
+Definition main:=(@close_bound,@close_start).
