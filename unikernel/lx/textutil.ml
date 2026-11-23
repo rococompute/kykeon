@@ -14,6 +14,7 @@ module DA = Textutil_diff_adapter
 module DT = Textutil_date_adapter
 module SQ = Textutil_seq_adapter
 module MT = Textutil_mktemp_adapter
+module CS = Textutil_checksum_adapter
 
 (* inputs: operands or stdin; "-" is stdin *)
 let read_inputs ctx name files f =
@@ -397,56 +398,14 @@ let mktemp ctx args =
 
 (* ---------- checksums ---------- *)
 
-let digest algo s =
-  match algo with
-  | "md5" -> Digestif.MD5.(to_hex (digest_string s))
-  | "sha1" -> Digestif.SHA1.(to_hex (digest_string s))
-  | "sha224" -> Digestif.SHA224.(to_hex (digest_string s))
-  | "sha256" -> Digestif.SHA256.(to_hex (digest_string s))
-  | "sha384" -> Digestif.SHA384.(to_hex (digest_string s))
-  | "sha512" -> Digestif.SHA512.(to_hex (digest_string s))
-  | _ -> Digestif.BLAKE2B.(to_hex (digest_string s))
+let digest = CS.digest
 
 let checksum algo ctx args =
   let name = algo ^ "sum" in
   match getopt [ ([ "c"; "check" ], No); ([ "b"; "binary" ], No); ([ "t"; "text" ], No); ([ "tag" ], No); ([ "quiet" ], No); ([ "status" ], No);
                  ([ "strict" ], No); ([ "w"; "warn" ], No); ([ "z"; "zero" ], No); ([ "ignore-missing" ], No); ([ "l"; "length" ], Req) ] args with
   | Error e -> usage ctx name e 1
-  | Ok (opts, files) ->
-      let tag = String.uppercase_ascii (if algo = "b2" then "BLAKE2b" else algo) in
-      if has opts "c" then begin
-        let bad = ref 0 and missing = ref 0 in
-        read_inputs ctx name files (fun _ s ->
-            Lwt_list.iter_s
-              (fun l ->
-                let l = String.trim l in
-                if l = "" then Lwt.return_unit
-                else
-                  let parsed =
-                    match String.index_opt l ' ' with
-                    | Some i when i + 1 < String.length l -> Some (String.sub l 0 i, let rest = drop (i + 1) l in if rest <> "" && (rest.[0] = ' ' || rest.[0] = '*') then drop 1 rest else rest)
-                    | _ -> None
-                  in
-                  match parsed with
-                  | None -> Lwt.return_unit
-                  | Some (hash, f) -> (
-                      read_path ctx f >>= function
-                      | Error _ -> incr missing; if has opts "ignore-missing" then Lwt.return_unit else ctx.out (f ^ ": FAILED open or read\n")
-                      | Ok content ->
-                          let ok = String.lowercase_ascii hash = digest algo content in
-                          if not ok then incr bad;
-                          if has opts "status" || (ok && has opts "quiet") then Lwt.return_unit else ctx.out (f ^ ": " ^ (if ok then "OK" else "FAILED") ^ "\n")))
-              (lines s)
-            >|= fun () -> 0)
-        >>= fun rc ->
-        (if !bad > 0 && not (has opts "status") then ctx.err (Printf.sprintf "%s: WARNING: %d computed checksum%s did NOT match\n" name !bad (if !bad = 1 then "" else "s")) else Lwt.return_unit) >>= fun () ->
-        (if !missing > 0 && not (has opts "status" || has opts "ignore-missing") then ctx.err (Printf.sprintf "%s: WARNING: %d listed file%s could not be read\n" name !missing (if !missing = 1 then "" else "s")) else Lwt.return_unit) >|= fun () ->
-        if rc <> 0 || !bad > 0 || !missing > 0 then 1 else 0
-      end
-      else
-        read_inputs ctx name files (fun f s ->
-            let h = digest algo s in
-            ctx.out ((if has opts "tag" then Printf.sprintf "%s (%s) = %s" tag f h else Printf.sprintf "%s %s%s" h (if has opts "b" then "*" else " ") f) ^ "\n") >|= fun () -> 0)
+  | Ok (opts, files) -> CS.run ctx algo opts files
 
 (* ---------- date ---------- *)
 

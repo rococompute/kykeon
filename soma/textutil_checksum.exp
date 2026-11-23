@@ -1,0 +1,26 @@
+Theorem empty_listing_ignored : parse_listing "" = None.
+Proof. reflexivity. Qed.
+Theorem binary_listing_marker_removed : parse_listing "hash *file" = Some ("hash","file").
+Proof. reflexivity. Qed.
+Theorem extra_listing_space_kept : parse_listing "hash   file" = Some ("hash"," file").
+Proof. reflexivity. Qed.
+Theorem unknown_digest_is_blake2b : algorithm_kind "unknown" = Digest_blake2b.
+Proof. reflexivity. Qed.
+Theorem default_inputs_read_stdin : forall algo options,
+  checksum_start algo options [] = Checksum_files algo options ["-"] zero zero zero.
+Proof. reflexivity. Qed.
+Theorem finished_checksum_stable : forall decimal result,
+  checksum_step decimal (Checksum_done result) = Checksum_done result.
+Proof. reflexivity. Qed.
+Theorem missing_status_does_not_suppress_output : forall algo binary tag quiet files lines rc bad missing path,
+  missing_result algo {|check := true;binary := binary;tag := tag;quiet := quiet;status := true;ignore_missing := false|}
+    files lines rc bad missing path = Checksum_out (path ++ ": FAILED open or read" ++ newline)
+      (Checksum_lines algo {|check := true;binary := binary;tag := tag;quiet := quiet;status := true;ignore_missing := false|}
+        files lines rc bad (add missing one)).
+Proof. reflexivity. Qed.
+Theorem ignored_missing_still_increments : forall algo check binary tag quiet status files lines rc bad missing path,
+  missing_result algo {|check := check;binary := binary;tag := tag;quiet := quiet;status := status;ignore_missing := true|}
+    files lines rc bad missing path = Checksum_lines algo
+      {|check := check;binary := binary;tag := tag;quiet := quiet;status := status;ignore_missing := true|}
+      files lines rc bad (add missing one).
+Proof. reflexivity. Qed.

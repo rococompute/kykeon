@@ -1,0 +1,73 @@
+(** Checksum listing/verification, ordered reads/output and warning/status
+    policy. Only the selected digest algorithm and integer rendering are
+    native primitives. Accepted but historically ignored flags stay ignored. *)
+Import shell_words shell_scan shell_glob textutil_core.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition add := textutil_core.add.
+Definition eq := textutil_core.eq.
+Definition lt := textutil_core.lt.
+Inductive digest_kind := Digest_md5 | Digest_sha1 | Digest_sha224 | Digest_sha256 | Digest_sha384 | Digest_sha512 | Digest_blake2b.
+Definition algorithm_kind name := match name with "md5" => Digest_md5 | "sha1" => Digest_sha1 | "sha224" => Digest_sha224
+  | "sha256" => Digest_sha256 | "sha384" => Digest_sha384 | "sha512" => Digest_sha512 | _ => Digest_blake2b end.
+Record checksum_options := { check : bool; binary : bool; tag : bool; quiet : bool; status : bool; ignore_missing : bool }.
+Definition uppercase text := string_of_list_ascii (map_tail upper (list_ascii_of_string text)).
+Definition algorithm_tag algo := uppercase (if String.eqb algo "b2" then "BLAKE2b" else algo).
+Fixpoint split_listing chars before := match chars with [] => None | c::rest =>
+  if byte_is 32 c then match rest with
+    | [] => None
+    | next::tail => Some (string_of_list_ascii (reverse before),string_of_list_ascii
+        (if byte_is 32 next || byte_is 42 next then tail else rest)) end
+  else split_listing rest (c::before) end.
+Definition parse_listing text := let text := trim text in
+  if String.eqb text "" then None else split_listing (list_ascii_of_string text) [].
+Definition newline := singleton (ascii_of_nat 10).
+Definition output_checksum algo options file hash :=
+  (if tag options then algorithm_tag algo ++ " (" ++ file ++ ") = " ++ hash
+   else hash ++ " " ++ (if binary options then "*" else " ") ++ file) ++ newline.
+Inductive checksum_action :=
+| Checksum_done (status : PrimInt63.int)
+| Checksum_out (text : string) (next : checksum_action)
+| Checksum_error (text : string) (next : checksum_action)
+| Checksum_read (path : string) (next : string + string -> checksum_action)
+| Checksum_digest (kind : digest_kind) (text : string) (next : string -> checksum_action)
+| Checksum_files (algo : string) (options : checksum_options) (files : list string) (rc bad missing : PrimInt63.int)
+| Checksum_lines (algo : string) (options : checksum_options) (files lines : list string) (rc bad missing : PrimInt63.int).
+Definition checksum_report decimal algo options rc bad missing :=
+  let final := Checksum_done (if negb (eq rc zero) || lt zero bad || lt zero missing then one else zero) in
+  let final := if lt zero missing && negb (status options || ignore_missing options) then
+    Checksum_error (algo ++ "sum: WARNING: " ++ decimal missing ++ " listed file" ++ (if eq missing one then "" else "s") ++ " could not be read" ++ newline) final else final in
+  if lt zero bad && negb (status options) then
+    Checksum_error (algo ++ "sum: WARNING: " ++ decimal bad ++ " computed checksum" ++ (if eq bad one then "" else "s") ++ " did NOT match" ++ newline) final else final.
+Definition missing_result algo options files lines rc bad missing path :=
+  let next := Checksum_lines algo options files lines rc bad (add missing one) in
+  if ignore_missing options then next else Checksum_out (path ++ ": FAILED open or read" ++ newline) next.
+Definition verified_result algo options files lines rc bad missing path hash actual :=
+  let good := String.eqb (lower_text hash) actual in
+  let next := Checksum_lines algo options files lines rc (if good then bad else add bad one) missing in
+  if status options || (good && quiet options) then next
+  else Checksum_out (path ++ ": " ++ (if good then "OK" else "FAILED") ++ newline) next.
+Definition checksum_start algo options files := Checksum_files algo options
+  (match files with [] => ["-"] | _ => files end) zero zero zero.
+Definition checksum_step decimal action := match action with
+| Checksum_files algo options files rc bad missing => match files with
+    | [] => if check options then checksum_report decimal algo options rc bad missing else Checksum_done rc
+    | file::rest => Checksum_read file (fun result => match result with
+      | inr error => Checksum_error (algo ++ "sum: " ++ file ++ ": " ++ error ++ newline) (Checksum_files algo options rest one bad missing)
+      | inl text => if check options then Checksum_lines algo options rest (fst (split_keep_last (ascii_of_nat 10) text)) rc bad missing
+        else Checksum_digest (algorithm_kind algo) text (fun hash => Checksum_out (output_checksum algo options file hash)
+          (Checksum_files algo options rest rc bad missing)) end) end
+| Checksum_lines algo options files lines rc bad missing => match lines with
+    | [] => Checksum_files algo options files rc bad missing
+    | line::rest => match parse_listing line with
+      | None => Checksum_lines algo options files rest rc bad missing
+      | Some (hash,path) => Checksum_read path (fun result => match result with
+        | inr _ => missing_result algo options files rest rc bad missing path
+        | inl content => Checksum_digest (algorithm_kind algo) content (fun actual => verified_result algo options files rest rc bad missing path hash actual) end) end end
+| _ => action end.
+Definition main := (algorithm_kind,algorithm_tag,parse_listing,output_checksum,checksum_start,checksum_step,checksum_report,missing_result,verified_result).
