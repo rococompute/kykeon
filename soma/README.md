@@ -91,6 +91,16 @@ float conversion timing and injected faults; the guest regression checks real
 stat/statx bytes and uname. Guest-memory primitives and float conversion are
 runtime boundaries. The audited manifest is `build/soma-kernel_abi.json`.
 
+`kernel_signal.soma` owns delivery, return and pending-signal policies as ordered
+context/memory/process requests, including alternate stacks, masks, default
+handling and 512-byte SIMD copies. The shared native adapter is tested against
+the original implementation on 21,128 traces and final states, including faults
+at intermediate requests. Eight local properties and an Int63-only assumption
+audit are recorded in `build/soma-kernel_signal.json`. These properties do not
+prove global signal correctness or guest-memory safety; the remaining signal
+syscall/process machinery is still part of the kernel migration.
+
+
 
 ## Shell parser: used by the production image
 

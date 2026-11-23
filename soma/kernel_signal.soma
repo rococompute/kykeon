@@ -1,0 +1,149 @@
+(** AArch64 signal delivery/return as ordered memory, context and process
+    requests. Native adapters implement primitives, not signal decisions. *)
+Import kernel_policy.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Arith.
+Import ListNotations.
+Inductive signal_action (A : Type) :=
+| Signal_done (value : A)
+| Signal_lookup (number : PrimInt63.int) (continue : option string -> signal_action A)
+| Signal_decode (bytes : string) (offset : nat) (continue : PrimInt63.int -> signal_action A)
+| Signal_get (register : nat) (continue : PrimInt63.int -> signal_action A)
+| Signal_set (register : nat) (value : PrimInt63.int) (continue : signal_action A)
+| Signal_read32 (address : PrimInt63.int) (continue : PrimInt63.int -> signal_action A)
+| Signal_read64 (address : PrimInt63.int) (continue : PrimInt63.int -> signal_action A)
+| Signal_zero (address size : PrimInt63.int) (continue : signal_action A)
+| Signal_store32 (address value : PrimInt63.int) (continue : signal_action A)
+| Signal_store64 (address value : PrimInt63.int) (continue : signal_action A)
+| Signal_copy (destination source size : PrimInt63.int) (continue : signal_action A)
+| Signal_mask (value : PrimInt63.int) (continue : signal_action A)
+| Signal_reset (number : PrimInt63.int) (continue : signal_action A)
+| Signal_pending (numbers : list PrimInt63.int) (continue : signal_action A)
+| Signal_exit (status : PrimInt63.int) (continue : signal_action A).
+Arguments Signal_done {A} value.
+Arguments Signal_lookup {A} number continue.
+Arguments Signal_decode {A} bytes offset continue.
+Arguments Signal_get {A} register continue.
+Arguments Signal_set {A} register value continue.
+Arguments Signal_read32 {A} address continue.
+Arguments Signal_read64 {A} address continue.
+Arguments Signal_zero {A} address size continue.
+Arguments Signal_store32 {A} address value continue.
+Arguments Signal_store64 {A} address value continue.
+Arguments Signal_copy {A} destination source size continue.
+Arguments Signal_mask {A} value continue.
+Arguments Signal_reset {A} number continue.
+Arguments Signal_pending {A} numbers continue.
+Arguments Signal_exit {A} status continue.
+Fixpoint signal_bind {A B} (action : signal_action A) (next : A -> signal_action B) :=
+  match action with
+  | Signal_done value => next value
+  | Signal_lookup number k => Signal_lookup number (fun v => signal_bind (k v) next)
+  | Signal_decode bytes offset k => Signal_decode bytes offset (fun v => signal_bind (k v) next)
+  | Signal_get register k => Signal_get register (fun v => signal_bind (k v) next)
+  | Signal_set register value k => Signal_set register value (signal_bind k next)
+  | Signal_read32 address k => Signal_read32 address (fun v => signal_bind (k v) next)
+  | Signal_read64 address k => Signal_read64 address (fun v => signal_bind (k v) next)
+  | Signal_zero address size k => Signal_zero address size (signal_bind k next)
+  | Signal_store32 address value k => Signal_store32 address value (signal_bind k next)
+  | Signal_store64 address value k => Signal_store64 address value (signal_bind k next)
+  | Signal_copy destination source size k => Signal_copy destination source size (signal_bind k next)
+  | Signal_mask value k => Signal_mask value (signal_bind k next)
+  | Signal_reset number k => Signal_reset number (signal_bind k next)
+  | Signal_pending numbers k => Signal_pending numbers (signal_bind k next)
+  | Signal_exit status k => Signal_exit status (signal_bind k next) end.
+Record signal_state := SignalState {
+  context_address : PrimInt63.int;
+  current_mask : PrimInt63.int;
+  alternate_sp : PrimInt63.int;
+  alternate_flags : PrimInt63.int;
+  alternate_size : PrimInt63.int;
+  return_pc : PrimInt63.int
+}.
+Definition read_action number := Signal_lookup number (fun found => match found with
+  | None => Signal_done (((0%uint63, 0%uint63), 0%uint63), 0%uint63)
+  | Some bytes => Signal_decode bytes 24 (fun mask => Signal_decode bytes 16 (fun restorer =>
+      Signal_decode bytes 8 (fun flags => Signal_decode bytes 0 (fun handler =>
+        Signal_done (((handler, flags), restorer), mask))))) end).
+Inductive signal_field := Field32 (address value : PrimInt63.int) | Field64 (address value : PrimInt63.int).
+Definition store_fields {A} fields (next : signal_action A) := fold_right (fun field next =>
+  match field with Field32 address value => Signal_store32 address value next
+  | Field64 address value => Signal_store64 address value next end) next fields.
+Definition store_registers {A} registers (next : signal_action A) :=
+  fold_right (fun entry next => let '(register, value) := entry in Signal_set register value next) next registers.
+Definition register_word index := Nat.iter index (PrimInt63.add 1%uint63) 0%uint63.
+Fixpoint save_registers {A} remaining index frame (next : signal_action A) :=
+  match remaining with 0 => next | S remaining =>
+    Signal_get index (fun value => Signal_store64
+      (add frame (add 312%uint63 (PrimInt63.mul 8%uint63 (register_word index)))) value
+      (save_registers remaining (S index) frame next)) end.
+Fixpoint restore_registers {A} remaining index frame (next : signal_action A) :=
+  match remaining with 0 => next | S remaining =>
+    Signal_read64 (add frame (add 312%uint63 (PrimInt63.mul 8%uint63 (register_word index))))
+      (fun value => Signal_set index value (restore_registers remaining (S index) frame next)) end.
+Definition finish_delivery state frame handler flags restorer mask number :=
+  let frame_record := add frame 1168%uint63 in
+  let restorer := if eq (PrimInt63.land flags 67108864%uint63) zero then return_pc state else restorer in
+  let next := store_registers [(0, number); (1, frame); (2, add frame 128%uint63);
+    (29, frame_record); (30, restorer); (31, frame); (32, handler)] (Signal_done true) in
+  let next := if eq (PrimInt63.land flags 2147483648%uint63) zero then next else Signal_reset number next in
+  let defer_mask := if eq (PrimInt63.land flags 1073741824%uint63) zero
+    then shift_left one (sub number one) else zero in
+  Signal_mask (PrimInt63.lor (PrimInt63.lor (current_mask state) mask) defer_mask) next.
+Definition save_frame_record state frame handler flags restorer mask number :=
+  let next := finish_delivery state frame handler flags restorer mask number in
+  Signal_get 29 (fun fp => Signal_store64 (add frame 1168%uint63) fp
+    (Signal_get 32 (fun pc => Signal_store64 (add frame 1176%uint63) pc next))).
+Definition save_vectors state frame handler flags restorer mask number :=
+  let next := Signal_copy (add frame 608%uint63) (add (context_address state) 320%uint63) 512%uint63
+    (save_frame_record state frame handler flags restorer mask number) in
+  store_fields [Field32 (add frame 592%uint63) 1179680769%uint63; Field32 (add frame 596%uint63) 528%uint63]
+    (Signal_get 36 (fun fpsr => Signal_store32 (add frame 600%uint63) fpsr
+      (Signal_get 35 (fun fpcr => Signal_store32 (add frame 604%uint63) fpcr next)))).
+Definition save_machine state frame sp handler flags restorer mask number :=
+  Signal_store64 (add frame 560%uint63) sp (Signal_get 32 (fun pc =>
+    Signal_store64 (add frame 568%uint63) pc (Signal_get 33 (fun pstate =>
+      Signal_store64 (add frame 576%uint63) pstate (save_vectors state frame handler flags restorer mask number))))).
+Definition deliver_handler state number code address action :=
+  let '(((handler, flags), restorer), mask) := action in
+  if eq handler zero || eq handler one then Signal_done false else
+  Signal_get 31 (fun sp =>
+    let enabled := eq (PrimInt63.land (alternate_flags state) 2%uint63) zero && lt zero (alternate_size state) in
+    let alternate_top := add (alternate_sp state) (alternate_size state) in
+    let on_alternate := enabled && le (alternate_sp state) sp && lt sp alternate_top in
+    let top := if negb (eq (PrimInt63.land flags 134217728%uint63) zero) && enabled && negb on_alternate
+      then alternate_top else sp in
+    let frame := PrimInt63.land (sub top 1184%uint63) (complement 15%uint63) in
+    let next := save_registers 31 0 frame (save_machine state frame sp handler flags restorer mask number) in
+    Signal_zero frame 1184%uint63 (store_fields [
+      Field32 frame number; Field32 (add frame 8%uint63) code; Field64 (add frame 16%uint63) address;
+      Field64 (add frame 144%uint63) (alternate_sp state);
+      Field32 (add frame 152%uint63) (if on_alternate then one else alternate_flags state);
+      Field64 (add frame 160%uint63) (alternate_size state);
+      Field64 (add frame 168%uint63) (current_mask state); Field64 (add frame 304%uint63) address] next)).
+Definition deliver state number code address := signal_bind (read_action number) (deliver_handler state number code address).
+Definition restore_mask frame := Signal_read64 (add frame 168%uint63) (fun mask => Signal_mask mask (Signal_done tt)).
+Definition restore_vectors state frame := Signal_read32 (add frame 592%uint63) (fun magic =>
+  if eq magic 1179680769%uint63 then
+    Signal_read32 (add frame 600%uint63) (fun fpsr => Signal_set 36 fpsr
+      (Signal_read32 (add frame 604%uint63) (fun fpcr => Signal_set 35 fpcr
+        (Signal_copy (add (context_address state) 320%uint63) (add frame 608%uint63) 512%uint63 (restore_mask frame)))))
+  else restore_mask frame).
+Definition restore_machine state frame := Signal_read64 (add frame 560%uint63) (fun sp => Signal_set 31 sp
+  (Signal_read64 (add frame 568%uint63) (fun pc => Signal_set 32 pc
+    (Signal_read64 (add frame 576%uint63) (fun pstate => Signal_set 33
+      (PrimInt63.lor (PrimInt63.land pstate 4026531840%uint63) 964%uint63) (restore_vectors state frame)))))).
+Definition sigreturn state := Signal_get 31 (fun frame => restore_registers 31 0 frame (restore_machine state frame)).
+Definition remove_pending number pending := reverse (fold_left (fun acc item =>
+  if eq item number then acc else item :: acc) pending []).
+Definition default_terminates handler number :=
+  eq handler zero && negb (existsb (eq number) [17%uint63; 28%uint63; 23%uint63; 18%uint63]).
+Definition deliver_pending state pending :=
+  match List.find (signal_deliverable (current_mask state)) pending with
+  | None => Signal_done tt
+  | Some number => Signal_pending (remove_pending number pending)
+      (signal_bind (deliver state number (sub zero 6%uint63) zero) (fun handled =>
+        if handled then Signal_done tt else signal_bind (read_action number) (fun action =>
+          let '(((handler, _), _), _) := action in
+          if default_terminates handler number then Signal_exit number (Signal_done tt) else Signal_done tt))) end.
+Definition main := (read_action, deliver, sigreturn, deliver_pending).

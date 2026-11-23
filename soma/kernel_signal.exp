@@ -1,0 +1,33 @@
+Theorem handler_zero_has_no_context_effect : forall state number code address flags restorer mask,
+  deliver_handler state number code address (((zero, flags), restorer), mask) = Signal_done false.
+Proof. reflexivity. Qed.
+Theorem handler_one_has_no_context_effect : forall state number code address flags restorer mask,
+  deliver_handler state number code address (((one, flags), restorer), mask) = Signal_done false.
+Proof. reflexivity. Qed.
+Theorem empty_pending_has_no_effect : forall state, deliver_pending state [] = Signal_done tt.
+Proof. reflexivity. Qed.
+Theorem sigreturn_requests_stack_pointer_first : forall state,
+  sigreturn state = Signal_get 31 (fun frame => restore_registers 31 0 frame (restore_machine state frame)).
+Proof. reflexivity. Qed.
+Lemma pending_fold_preserves_exclusion : forall number pending acc,
+  Forall (fun item => eq item number = false) acc ->
+  Forall (fun item => eq item number = false)
+    (fold_left (fun acc item => if eq item number then acc else item :: acc) pending acc).
+Proof.
+  intros number pending. unfold eq. induction pending as [|item rest IH]; intros acc H; cbn; [exact H|].
+  destruct (PrimInt63.eqb item number) eqn:E; apply IH; [exact H|now constructor].
+Qed.
+Theorem removed_pending_has_no_selected_number : forall number pending,
+  Forall (fun item => eq item number = false) (remove_pending number pending).
+Proof.
+  intros. unfold remove_pending, reverse. rewrite <- rev_alt. apply Forall_rev.
+  apply pending_fold_preserves_exclusion. constructor.
+Qed.
+Theorem sigchld_default_ignored : default_terminates zero 17%uint63 = false.
+Proof. reflexivity. Qed.
+Theorem sigkill_default_terminates : default_terminates zero 9%uint63 = true.
+Proof. reflexivity. Qed.
+Theorem binding_preserves_context_write : forall A B register value
+  (continue : signal_action A) (next : A -> signal_action B),
+  signal_bind (Signal_set register value continue) next = Signal_set register value (signal_bind continue next).
+Proof. reflexivity. Qed.

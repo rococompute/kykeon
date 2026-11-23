@@ -39,14 +39,26 @@ properties cover initialization, timestamp requests and timespec request order.
 uname as well as the existing descriptor/mapping scenarios. Timestamp float
 conversion and guest-memory primitives remain runtime boundaries.
 
+`kernel_signal.soma` owns signal-action decoding order, delivery/frame layout,
+alternate-stack and mask decisions, reset-hand behavior, general/SIMD context
+save/restore, pending selection and default dispositions. A primitive adapter
+is shared by production and instrumented tests. Eight local properties cover
+ignored handlers, empty pending work, restore entry, pending exclusion, default
+cases and write binding. They do not establish full signal or memory safety.
+21,128 original-reference traces/final-state comparisons cover flag combinations,
+alternate stacks, SIMD copies, malformed action bytes and partial faults.
+The native signal-return fixture and all seven agent boots pass. Signal syscall
+handler bodies and process-exit internals remain separate migration work.
+
 ## Remaining kernel scope
 
-1. Remaining scalar/ABI policies (including signal frames and socket layouts)
+1. Remaining scalar/ABI policies (including socket layouts)
    and syscall handler bodies. Number selection, aliases, guarded cases,
    compatibility returns and stat/statx/timespec/uname layouts are in Soma.
 2. Descriptor installation/lifetime, read/write and socket policies, epoll
    updates and guest-structure layouts.
-3. Process/thread lifecycle, clone/exec/wait and signal delivery/return.
+3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
+   Delivery/return/pending policies are in Soma.
 4. Low/high memory reservations, copy-on-write/fixed images and mapping effects.
 5. Scheduling/trap orchestration and the remaining mutable kernel state, with
    native guest-machine operations kept as explicit runtime boundaries.

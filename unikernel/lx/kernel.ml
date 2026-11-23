@@ -20,6 +20,8 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Signal = Kernel_signal
+module Signal_memory = Kernel_signal_adapter.Make(Guest)
 
 let trace = ref false
 let ( let* ) = Lwt.bind
@@ -1212,99 +1214,26 @@ let epoll_collect p h evaddr maxev =
    instruction, catch SIGILL, siglongjmp) and Rust's stack-overflow handler
    depend on this. *)
 
-let sa_onstack = 0x08000000 and sa_restorer = 0x04000000 and sa_nodefer = 0x40000000
-and sa_resethand = 0x80000000
+let signal_state th =
+  let sp, flags, size = th.altstack in
+  { Signal.context_address = th.ctx; current_mask = th.sigmask; alternate_sp = sp;
+    alternate_flags = flags; alternate_size = size; return_pc = th.proc.sigreturn_pc }
 
-let sigaction p signo =
-  match Hashtbl.find_opt p.sigact signo with
-  | None -> (0, 0, 0, 0)
-  | Some s ->
-      let g o = Int64.to_int (String.get_int64_le s o) in
-      (g 0, g 8, g 16, g 24)
+let signal_effects th =
+  { Signal_memory.context = th.ctx;
+    lookup = (fun number -> Hashtbl.find_opt th.proc.sigact number);
+    set_mask = (fun value -> th.sigmask <- value);
+    reset = (fun number -> Hashtbl.remove th.proc.sigact number);
+    set_pending = (fun numbers -> th.pending <- numbers);
+    exit = (fun status -> proc_exit th.proc status) }
 
-let uc_off = 128 (* ucontext within the frame *)
-let mc_off = uc_off + 176 (* sigcontext within the frame *)
-let fp_off = mc_off + 288 (* fpsimd_context *)
-let frame_size = 1184
-
-(* Returns false when the signal has no handler (caller applies the default). *)
 let deliver th signo ~code ~addr =
-  let p = th.proc in
-  let handler, flags, restorer, mask = sigaction p signo in
-  if handler = 0 || handler = 1 then false
-  else begin
-    let r i = Guest.get th.ctx i in
-    let ss_sp, ss_flags, ss_size = th.altstack in
-    let sp = r Guest.r_sp in
-    let on_alt = ss_flags land 2 = 0 && ss_size > 0 && sp >= ss_sp && sp < ss_sp + ss_size in
-    let top =
-      if flags land sa_onstack <> 0 && ss_flags land 2 = 0 && ss_size > 0 && not on_alt then ss_sp + ss_size
-      else sp
-    in
-    let f = (top - frame_size) land lnot 15 in
-    Guest.memset f 0 frame_size;
-    (* siginfo *)
-    Guest.set_u32 f signo;
-    Guest.set_u32 (f + 8) code;
-    Guest.set_u64 (f + 16) addr;
-    (* ucontext *)
-    Guest.set_u64 (f + uc_off + 16) ss_sp;
-    Guest.set_u32 (f + uc_off + 24) (if on_alt then 1 else ss_flags);
-    Guest.set_u64 (f + uc_off + 32) ss_size;
-    Guest.set_u64 (f + uc_off + 40) th.sigmask;
-    (* sigcontext *)
-    Guest.set_u64 (f + mc_off) addr;
-    for i = 0 to 30 do Guest.set_u64 (f + mc_off + 8 + (8 * i)) (r i) done;
-    Guest.set_u64 (f + mc_off + 256) sp;
-    Guest.set_u64 (f + mc_off + 264) (r Guest.r_pc);
-    Guest.set_u64 (f + mc_off + 272) (r Guest.r_pstate);
-    (* fpsimd_context: magic, size, fpsr, fpcr, v0..v31 *)
-    Guest.set_u32 (f + fp_off) 0x46508001;
-    Guest.set_u32 (f + fp_off + 4) 528;
-    Guest.set_u32 (f + fp_off + 8) (r 36);
-    Guest.set_u32 (f + fp_off + 12) (r 35);
-    Guest.memmove (f + fp_off + 16) (th.ctx + 320) 512;
-    (* frame record for unwinders *)
-    let fr = f + frame_size - 16 in
-    Guest.set_u64 fr (r 29);
-    Guest.set_u64 (fr + 8) (r Guest.r_pc);
-    th.sigmask <- th.sigmask lor mask lor (if flags land sa_nodefer = 0 then 1 lsl (signo - 1) else 0);
-    if flags land sa_resethand <> 0 then Hashtbl.remove p.sigact signo;
-    Guest.set th.ctx 0 signo;
-    Guest.set th.ctx 1 f;
-    Guest.set th.ctx 2 (f + uc_off);
-    Guest.set th.ctx 29 fr;
-    Guest.set th.ctx 30 (if flags land sa_restorer <> 0 then restorer else p.sigreturn_pc);
-    Guest.set th.ctx Guest.r_sp f;
-    Guest.set th.ctx Guest.r_pc handler;
-    true
-  end
+  Signal_memory.perform (signal_effects th) (Signal.deliver (signal_state th) signo code addr)
 
-let sigreturn th =
-  let f = Guest.get th.ctx Guest.r_sp in
-  for i = 0 to 30 do Guest.set th.ctx i (Guest.get_u64 (f + mc_off + 8 + (8 * i))) done;
-  Guest.set th.ctx Guest.r_sp (Guest.get_u64 (f + mc_off + 256));
-  Guest.set th.ctx Guest.r_pc (Guest.get_u64 (f + mc_off + 264));
-  Guest.set th.ctx Guest.r_pstate ((Guest.get_u64 (f + mc_off + 272) land 0xf0000000) lor 0x3c4);
-  if Guest.get_u32 (f + fp_off) = 0x46508001 then begin
-    Guest.set th.ctx 36 (Guest.get_u32 (f + fp_off + 8));
-    Guest.set th.ctx 35 (Guest.get_u32 (f + fp_off + 12));
-    Guest.memmove (th.ctx + 320) (f + fp_off + 16) 512
-  end;
-  th.sigmask <- Guest.get_u64 (f + uc_off + 40)
+let sigreturn th = Signal_memory.perform (signal_effects th) (Signal.sigreturn (signal_state th))
 
-(* Deliver one pending, unmasked asynchronous signal, if any. *)
 let deliver_pending th =
-  match List.find_opt (fun s -> th.sigmask land (1 lsl (s - 1)) = 0 || s = 9) th.pending with
-  | None -> ()
-  | Some s ->
-      th.pending <- List.filter (( <> ) s) th.pending;
-      if not (deliver th s ~code:(-6) ~addr:0) then begin
-        let handler, _, _, _ = sigaction th.proc s in
-        (* default actions: ignore SIGCHLD/SIGWINCH/SIGURG/SIGCONT, else terminate *)
-        if handler = 0 && not (List.mem s [ 17; 28; 23; 18 ]) then proc_exit th.proc s
-      end
-
+  Signal_memory.perform (signal_effects th) (Signal.deliver_pending (signal_state th) th.pending)
 
 (* sockaddr_in / sockaddr_in6 (v4-mapped) <-> dotted quad *)
 let read_sockaddr a =
