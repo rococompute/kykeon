@@ -1,0 +1,80 @@
+Theorem no_arguments_default_to_dot : snd(parse_options[])= ["."].
+Proof. reflexivity. Qed.
+Theorem all_entries_skip_first_character : forall N F (native:observations N F) state(item:entry N),
+ show_all state=true -> visible native state item=true.
+Proof. intros N F native state item H. unfold visible. now rewrite H. Qed.
+Theorem almost_all_entries_skip_first_character : forall N F (native:observations N F) state(item:entry N),
+ show_almost state=true -> visible native state item=true.
+Proof. intros N F native state item H. unfold visible. rewrite H. now destruct(show_all state). Qed.
+Theorem directory_slash_suffix : forall N F (native:observations N F) state node,
+ view native node=Directory -> slash state=true -> suffix native state node="/".
+Proof. intros N F native state node H E. unfold suffix. rewrite H,E. now destruct(classify state). Qed.
+Theorem empty_total_preserves_accumulator : forall N F (native:observations N F) total,@total_blocks N F native[]total=total.
+Proof. reflexivity. Qed.
+Theorem file_phase_always_outputs : forall N H F (native:observations N F) data,
+ match @files_start N H F native data with Run_output_files _ _=>true|_=>false end=true.
+Proof. reflexivity. Qed.
+Theorem first_flag_written_before_output : forall N H state first display text children,
+ @show_ready N H state false first display text children=Show_put_first first false(fun _=>Show_output(""++text)(Show_after_output state false first children)).
+Proof. reflexivity. Qed.
+Theorem header_reads_first_flag_after_listing : forall N H state first display text children,
+ match @show_ready N H state true first display text children with Show_get_first handle _=>handle|_=>first end=first.
+Proof. reflexivity. Qed.
+Theorem nonrecursive_after_output_finishes : forall N H state headers first children,
+ recursive state=false -> @after_show N H state headers first children=Show_done.
+Proof. intros N H state headers first children E. unfold after_show. now rewrite E. Qed.
+Theorem no_missing_paths_exit_zero : forall N,@finish N[]=zero.
+Proof. reflexivity. Qed.
+Theorem any_missing_path_exits_two : forall N path node remaining,@finish N((path,node)::remaining)=two.
+Proof. reflexivity. Qed.
+Theorem timestamp_sort_precedes_size_sort : order_by(fst(parse_options["-St"]))=Order_time.
+Proof. reflexivity. Qed.
+Theorem human_1023_stays_decimal : forall N F (native:observations N F) state,
+ human state=true -> size_text native state 1023%uint63=render_size native Size_decimal 1023%uint63.
+Proof. intros N F native state E. unfold size_text. now rewrite E. Qed.
+Theorem human_1024_uses_kilobytes : forall N F (native:observations N F) state,
+ human state=true -> size_text native state 1024%uint63=render_size native Size_kilo 1024%uint63.
+Proof. intros N F native state E. unfold size_text. now rewrite E. Qed.
+Theorem human_megabyte_uses_megabytes : forall N F (native:observations N F) state,
+ human state=true -> size_text native state 1048576%uint63=render_size native Size_mega 1048576%uint63.
+Proof. intros N F native state E. unfold size_text. now rewrite E. Qed.
+Theorem default_sort_preserves_entries : forall N F (native:observations N F) state values,
+ order_by state=Order_name -> reverse_order state=false -> order native state values=values.
+Proof. intros N F native state values E R. unfold order. now rewrite E,R. Qed.
+Theorem recursive_output_visits_snapshot : forall N H state headers first children,
+ recursive state=true -> @after_show N H state headers first children=Show_iter state headers first children.
+Proof. intros N H state headers first children E. unfold after_show. now rewrite E. Qed.
+Theorem header_output_retains_children : forall N H state first display text children,
+ @show_ready N H state true first display text children=Show_get_first first(fun flag=>let header:=header_text display flag in Show_put_first first false(fun _=>Show_output(header++text)(Show_after_output state true first children))).
+Proof. reflexivity. Qed.
+Lemma reverse_is_rev : forall A(values:list A),reverse values=rev values.
+Proof. intros A values. unfold reverse. now rewrite <- rev_alt. Qed.
+Theorem visibility_scan_preserves_input_order : forall N F (native:observations N F) state remaining reversed,
+ filter_visible_go native state remaining reversed=List.app(rev reversed)(filter(visible native state)remaining).
+Proof.
+ intros N F native state remaining. induction remaining as [|item remaining IH];intros reversed.
+ - cbn [filter_visible_go filter]. rewrite reverse_is_rev,app_nil_r. reflexivity.
+ - cbn [filter_visible_go filter]. destruct(visible native state item).
+   + rewrite IH. cbn [rev]. rewrite <- app_assoc. reflexivity.
+   + apply IH.
+Qed.
+Theorem visibility_scan_does_not_grow_input : forall N F (native:observations N F) state remaining,
+ List.length(filter_visible_go native state remaining[])<=List.length remaining.
+Proof. intros. rewrite visibility_scan_preserves_input_order. cbn. apply filter_length_le. Qed.
+Theorem resolution_scan_preserves_argument_order : forall N(resolve:string->option N) paths reversed,
+ resolve_go resolve paths reversed=List.app(rev reversed)(map(fun path=>(path,resolve path))paths).
+Proof.
+ intros N resolve paths. induction paths as [|path paths IH];intros reversed.
+ - cbn [resolve_go map]. rewrite reverse_is_rev,app_nil_r. reflexivity.
+ - cbn [resolve_go map]. rewrite IH. cbn [rev]. rewrite <- app_assoc. reflexivity.
+Qed.
+Theorem resolution_consumes_one_argument : forall N(resolve:string->option N) path paths reversed,
+ resolve_go resolve(path::paths)reversed=resolve_go resolve paths((path,resolve path)::reversed).
+Proof. reflexivity. Qed.
+Theorem total_scan_matches_wrapping_fold : forall N F(native:observations N F)remaining total,
+ total_blocks native remaining total=fold_left(fun accumulator item=>PrimInt63.add accumulator(PrimInt63.divs(PrimInt63.add(size native(snd item))1023%uint63)1024%uint63))remaining total.
+Proof. intros N F native remaining. induction remaining as [|[name node]remaining IH];intros total;cbn [total_blocks fold_left snd];auto. Qed.
+Theorem single_path_does_not_need_headers : forall path,multiple_paths[path]=false.
+Proof. reflexivity. Qed.
+Theorem multiple_paths_need_headers_even_if_missing : forall first second paths,multiple_paths(first::second::paths)=true.
+Proof. reflexivity. Qed.

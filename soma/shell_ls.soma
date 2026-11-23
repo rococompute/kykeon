@@ -1,0 +1,140 @@
+(** ls policy. Native sorting and snapshot helpers retain their traversal
+    schedule; field observations, rendering choices and recursive IO phases
+    are explicit. No cycle guard or traversal quota is added. *)
+Import shell_words shell_output.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63.
+Definition two:=2%uint63.
+Definition newline:=bytes[10].
+Inductive node_view:=Directory|Link(target:string)|Character|Ordinary|Builtin.
+Inductive size_style:=Size_decimal|Size_kilo|Size_mega.
+Inductive ordering:=Order_name|Order_time|Order_size.
+Record options:=Options{show_all:bool;show_almost:bool;long_rows:bool;classify:bool;slash:bool;directory_itself:bool;recursive:bool;human:bool;order_by:ordering;reverse_order:bool}.
+Definition has flags c:=existsb(Ascii.eqb c)flags.
+Definition parse_options args:=let '(flags,paths):=shell_output.opt_flags args in
+ let state:=Options(has flags"a"%char)(has flags"A"%char)(has flags"l"%char||has flags"n"%char||has flags"g"%char||has flags"o"%char)
+ (has flags"F"%char)(has flags"p"%char)(has flags"d"%char)(has flags"R"%char)(has flags"h"%char)
+ (if has flags"t"%char then Order_time else if has flags"S"%char then Order_size else Order_name)(has flags"r"%char)in
+ (state,match paths with []=>["."]|_=>paths end).
+Definition entry N:=(string*N)%type.
+Record observations(N F:Type):=Observations{
+ view:N->node_view;mode:N->PrimInt63.int;nlink:N->PrimInt63.int;size:N->PrimInt63.int;mtime:N->F;
+ permissions:N->string;time:F->string;render_size:size_style->PrimInt63.int->string;
+ decimal:PrimInt63.int->string;pad_size:string->string;first:string->ascii;
+ entries:N->list(entry N);stable_sort:((entry N)->(entry N)->PrimInt63.int)->list(entry N)->list(entry N);
+ compare_time:F->F->PrimInt63.int;compare_size:PrimInt63.int->PrimInt63.int->PrimInt63.int;join:string->string->string
+}.
+Arguments view{N F}_ _. Arguments mode{N F}_ _. Arguments nlink{N F}_ _. Arguments size{N F}_ _. Arguments mtime{N F}_ _.
+Arguments permissions{N F}_ _. Arguments time{N F}_ _. Arguments render_size{N F}_ _ _. Arguments decimal{N F}_ _.
+Arguments pad_size{N F}_ _. Arguments first{N F}_ _. Arguments entries{N F}_ _. Arguments stable_sort{N F}_ _ _.
+Arguments compare_time{N F}_ _ _. Arguments compare_size{N F}_ _ _. Arguments join{N F}_ _ _.
+Definition size_text{N F}(native:observations N F) state amount:=render_size native
+ (if negb(human state)||PrimInt63.ltsb amount 1024%uint63 then Size_decimal else if PrimInt63.ltsb amount 1048576%uint63 then Size_kilo else Size_mega)amount.
+Definition suffix{N F}(native:observations N F) state node:=match view native node with
+|Directory=>if classify state||slash state then"/"else""
+|Link _=>if classify state then"@"else""
+|Ordinary|Builtin=>if classify state&&negb(PrimInt63.eqb(PrimInt63.land(mode native node)73%uint63)zero)then"*"else""
+|_=>""end.
+Definition type_text kind:=match kind with Directory=>"d"|Link _=>"l"|Character=>"c"|_=>"-"end.
+(** Printf arguments are observed right to left after the initial type read.
+    Copy the symlink arrow before callbacks can mutate its target. *)
+Definition line{N F}(native:observations N F) state(item:entry N):=
+ let '(name,node):=item in
+ if long_rows state then
+ let prefix:=type_text(view native node)in
+ let target:=match view native node with Link target=>" -> "++target|_=>""end in
+ let suffix:=suffix native state node in
+ let clock:=mtime native node in let rendered_time:=time native clock in
+ let amount:=size native node in let rendered_size:=size_text native state amount in
+ let links:=nlink native node in let perms:=permissions native node in
+ let links:=decimal native links in let rendered_size:=pad_size native rendered_size in
+ String.concat""[prefix;perms;" ";links;" agent agent ";rendered_size;" ";rendered_time;" ";name;suffix;target;newline]
+ else let suffix:=suffix native state node in String.concat""[name;suffix;newline].
+(** The native size comparator observes a before b, then compares b to a. *)
+Definition compare_entries{N F}(native:observations N F) which(left right:entry N):=match which with
+|Order_name=>zero
+|Order_time=>let a:=mtime native(snd left)in let b:=mtime native(snd right)in compare_time native b a
+|Order_size=>let a:=size native(snd left)in let b:=size native(snd right)in compare_size native b a end.
+Definition order{N F}(native:observations N F) state values:=
+ let values:=match order_by state with Order_name=>values|which=>stable_sort native(compare_entries native which)values end in
+ if reverse_order state then reverse values else values.
+Definition visible{N F}(native:observations N F) state(item:entry N):=show_all state||show_almost state||negb(Ascii.eqb(first native(fst item))"."%char).
+Fixpoint filter_visible_go{N F}(native:observations N F) state remaining reversed:=match remaining with
+|[]=>reverse reversed|item::remaining=>filter_visible_go native state remaining(if visible native state item then item::reversed else reversed)end.
+Fixpoint total_blocks{N F}(native:observations N F) (remaining:list(entry N)) total:=match remaining with
+|[]=>total|(_,node)::remaining=>let amount:=size native node in total_blocks native remaining(PrimInt63.add total(PrimInt63.divs(PrimInt63.add amount 1023%uint63)1024%uint63))end.
+Fixpoint subdirectories_go{N F}(native:observations N F) display remaining reversed:=match remaining with
+|[]=>reverse reversed|(name,node)::remaining=>let kind:=view native node in
+ let reversed:=match kind with Directory=>if negb(String.eqb name".")&&negb(String.eqb name"..")then(join native display name,node)::reversed else reversed|_=>reversed end in
+ subdirectories_go native display remaining reversed end.
+Fixpoint lines_go{N F}(native:observations N F) state remaining reversed:=match remaining with
+|[]=>reverse reversed|item::remaining=>let text:=line native state item in lines_go native state remaining(text::reversed)end.
+Definition text_lines{N F}(native:observations N F) state values:=String.concat""(lines_go native state values[]).
+Definition listing{N F}(native:observations N F) state display node:=
+ let values:=filter_visible_go native state(entries native node)[]in
+ let values:=if show_all state then(".",node)::("..",node)::values else values in
+ let values:=order native state values in
+ let total:=if long_rows state then let blocks:=total_blocks native values zero in "total "++decimal native blocks++newline else""in
+ (* The tuple computes subdirectories before line formatting. *)
+ let children:=subdirectories_go native display values[]in
+ let text:=text_lines native state values in(total++text,children).
+Fixpoint resolve_go{N}(resolve:string->option N)paths reversed:=match paths with
+|[]=>reverse reversed|path::paths=>let found:=resolve path in resolve_go resolve paths((path,found)::reversed)end.
+Fixpoint missing_go{N}(remaining:list(string*option N))reversed:=match remaining with
+|[]=>reverse reversed|item::remaining=>missing_go remaining(match snd item with None=>item::reversed|Some _=>reversed end)end.
+Fixpoint files_go{N F}(native:observations N F) state(remaining:list(string*option N))reversed:=match remaining with
+|[]=>reverse reversed|(name,value)::remaining=>let reversed:=match value with None=>reversed|Some node=>
+ let kind:=view native node in match kind with Directory=>if directory_itself state then(name,node)::reversed else reversed|_=>(name,node)::reversed end end in
+ files_go native state remaining reversed end.
+Fixpoint directories_go{N F}(native:observations N F) state(remaining:list(string*option N))reversed:=match remaining with
+|[]=>reverse reversed|(name,value)::remaining=>let reversed:=match value with None=>reversed|Some node=>
+ let kind:=view native node in match kind with Directory=>if directory_itself state then reversed else(name,node)::reversed|_=>reversed end end in
+ directories_go native state remaining reversed end.
+Record setup N:=Setup{setup_options:options;setup_paths:list string;setup_missing:list(string*option N);setup_files:list(entry N);setup_dirs:list(entry N)}.
+Arguments Setup{N}_ _ _ _ _. Arguments setup_options{N}_. Arguments setup_paths{N}_. Arguments setup_missing{N}_. Arguments setup_files{N}_. Arguments setup_dirs{N}_.
+(** Classification is three distinct passes after all resolutions. *)
+Definition prepare_resolved{N F}(native:observations N F) state paths resolved:=let missing:=missing_go resolved[]in
+ let files:=files_go native state resolved[]in let dirs:=directories_go native state resolved[]in Setup state paths missing files dirs.
+Definition missing_message name:="ls: cannot access '"++name++"': No such file or directory"++newline.
+Definition multiple_paths(paths:list string):=match paths with _::_::_=>true|_=>false end.
+Definition empty_list{A}(values:list A):=match values with []=>true|_=>false end.
+Definition header_text display(first:bool):=(if first then""else newline)++display++":"++newline.
+Inductive show_action(N H:Type):=
+|Show_done
+|Show_listing(state:options)(headers:bool)(first:H)(value:entry N)
+|Show_get_first(handle:H)(next:bool->show_action N H)
+|Show_put_first(handle:H)(value:bool)(next:unit->show_action N H)
+|Show_output(text:string)(next:show_action N H)
+|Show_after_output(state:options)(headers:bool)(first:H)(children:list(entry N))
+|Show_iter(state:options)(headers:bool)(first:H)(values:list(entry N)).
+Arguments Show_done{N H}. Arguments Show_listing{N H}state headers first value. Arguments Show_get_first{N H}handle next.
+Arguments Show_put_first{N H}handle value next. Arguments Show_output{N H}text next. Arguments Show_after_output{N H}state headers first children. Arguments Show_iter{N H}state headers first values.
+Definition show_start{N H}state headers first item:show_action N H:=Show_listing state headers first item.
+(** Concatenation happens after writing first, while header construction
+    happens before that write. Keep children until output resolves. *)
+Definition show_ready{N H}state(headers:bool)first display text children:show_action N H:=
+ let next:=Show_after_output state headers first children in
+ if headers then Show_get_first first(fun was_first=>let header:=header_text display was_first in Show_put_first first false(fun _=>Show_output(header++text)next))
+ else Show_put_first first false(fun _=>Show_output(""++text)next).
+Definition after_show{N H}state headers first children:show_action N H:=if recursive state then Show_iter state headers first children else Show_done.
+Inductive run_action(N H:Type):=
+|Run_errors(data:setup N)
+|Run_files(data:setup N)
+|Run_output_files(text:string)(data:setup N)
+|Run_after_files(data:setup N)
+|Run_make_first(value:bool)(next:H->run_action N H)
+|Run_directories(state:options)(headers:bool)(first:H)(values:list(entry N))(missing:list(string*option N)).
+Arguments Run_errors{N H}data. Arguments Run_files{N H}data. Arguments Run_output_files{N H}text data. Arguments Run_after_files{N H}data.
+Arguments Run_make_first{N H}value next. Arguments Run_directories{N H}state headers first values missing.
+Definition start{N H}data:run_action N H:=Run_errors data.
+Definition files_start{N H F}(native:observations N F) data:run_action N H:=
+ let values:=order native(setup_options data)(setup_files data)in Run_output_files(text_lines native(setup_options data)values)data.
+Definition after_files{N H}data:run_action N H:=
+ let state:=setup_options data in let headers:=multiple_paths(setup_paths data)||recursive state in
+ let first:=empty_list(setup_files data)in let dirs:=setup_dirs data in let missing:=setup_missing data in
+ Run_make_first first(fun first=>Run_directories state headers first dirs missing).
+Definition finish{N}(missing:list(string*option N)):=if empty_list missing then zero else two.
+Definition main:=(@prepare_resolved,parse_options,@resolve_go,@start,@files_start,@after_files,@show_start,@show_ready,@after_show,@listing,@finish,@size_text,@suffix,type_text,@compare_entries,@order,@total_blocks,header_text,missing_message).
