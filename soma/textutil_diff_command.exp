@@ -1,0 +1,37 @@
+Theorem finished_command_stable : forall F N H zero_time status,
+  command_step zero_time (@Command_done F N H status) = Command_done status.
+Proof. reflexivity. Qed.
+Theorem empty_work_finishes : forall F N H zero_time options status,
+  command_step zero_time (@Command_work F N H options [] status) = Command_done status.
+Proof. reflexivity. Qed.
+Theorem iteration_uses_resolved_barrier : forall F N H zero_time options tasks status,
+  command_step zero_time (@Command_work F N H options (Iteration_barrier::tasks) status) = Command_barrier (Command_work options tasks status).
+Proof. reflexivity. Qed.
+Theorem missing_left_precedes_missing_right : forall F N H zero_time options header path_a path_b b tasks status,
+  command_step zero_time (@Command_compare F N H options header path_a path_b Load_missing b tasks status) =
+    Command_error ("diff: " ++ path_a ++ ": No such file or directory" ++ newline) (Command_work options tasks two).
+Proof. intros. destruct b; reflexivity. Qed.
+Theorem missing_right_precedes_directory : forall F N H zero_time options header path_a path_b tasks status,
+  command_step zero_time (@Command_compare F N H options header path_a path_b Load_directory Load_missing tasks status) =
+    Command_error ("diff: " ++ path_b ++ ": No such file or directory" ++ newline) (Command_work options tasks two).
+Proof. reflexivity. Qed.
+Theorem obsolete_unified_rewritten : rewrite_arguments ["-u3";"file"] = ["-U";"3";"file"].
+Proof. reflexivity. Qed.
+Theorem empty_line_is_blank : blank_line "" = true.
+Proof. reflexivity. Qed.
+Theorem vertical_tab_is_not_blank : blank_line (bytes [11]) = false.
+Proof. reflexivity. Qed.
+Theorem file_comparison_loads_both : forall F N H zero_time options header path_a path_b tasks status,
+  command_step zero_time (@Command_work F N H options (Compare_files header path_a path_b::tasks) status) =
+    Command_load options path_a 0 (fun a => Command_load options path_b 1 (fun b => Command_compare options header path_a path_b a b tasks status)).
+Proof. reflexivity. Qed.
+Theorem directory_iteration_is_protected : forall F N H zero_time options path_a path_b name names tasks status,
+  command_step zero_time (@Command_work F N H options (Directory_names path_a path_b (name::names)::tasks) status) =
+    Command_iteration (fun _ => compare_entry options path_a path_b name (Iteration_barrier::Directory_names path_a path_b names::tasks) status).
+Proof. reflexivity. Qed.
+Theorem last_missing_newline_marked : forall options text,
+  comparison_key options true true text = normalize_key options text ++ nul.
+Proof. reflexivity. Qed.
+Theorem nonlast_line_unmarked : forall options missing text,
+  comparison_key options false missing text = normalize_key options text ++ "".
+Proof. reflexivity. Qed.

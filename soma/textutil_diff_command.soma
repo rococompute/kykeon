@@ -1,0 +1,205 @@
+(** Diff command orchestration. VFS/array/Lwt/checked diff execution are
+    explicit actions; an unbounded work stack retains sorted depth-first
+    traversal without introducing a recursion quota. Resolved-load and
+    iteration barriers preserve native callback exception scope. *)
+Import shell_words shell_scan shell_glob textutil_core textutil_diff.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition two := 2%uint63.
+Definition wmax := textutil_core.wmax.
+Definition add := textutil_core.add.
+Definition sub := textutil_core.sub.
+Definition eq := textutil_core.eq.
+Definition newline := singleton (ascii_of_nat 10).
+Definition nul := singleton (ascii_of_nat 0).
+Definition join_path dir name := if String.eqb dir "" then name else
+  if String.eqb dir "/" then "/" ++ name else match String.get (String.length dir - 1) dir with
+  | Some c => if byte_is 47 c then dir ++ name else dir ++ "/" ++ name | None => dir ++ "/" ++ name end.
+Definition directory_flags keys := String.concat "" (filter (fun key => Nat.eqb (String.length key) 1 && negb (String.eqb key "U")) keys).
+Definition rewrite_argument text :=
+  if (2 <? String.length text) && Nat.eqb (byte_at text 0) 45 && Nat.eqb (byte_at text 1) 117 then
+    let count := String.substring 2 (String.length text - 2) text in
+    if forallb shell_glob.digit (list_ascii_of_string count) then ["-U";count] else [text]
+  else [text].
+Definition rewrite_arguments args := reverse (fold_left (fun acc arg => rev_append (rewrite_argument arg) acc) args []).
+Record command_options := {
+  unified : bool; context : PrimInt63.int; brief : bool; identical : bool;
+  recursive : bool; new_file : bool; ignore_blank : bool; labels : list string;
+  key_flags : key_options; flags : string; version : bool; unsupported : bool
+}.
+Inductive node_kind := Node_directory | Node_character | Node_builtin (name : string) | Node_regular.
+Record node_view (N : Type) := { node_handle : N; kind : node_kind }.
+Arguments node_handle {N} _.
+Arguments kind {N} _.
+Definition is_directory {N} (found : option (node_view N)) := match found with
+| Some node => match kind node with Node_directory => true | _ => false end | None => false end.
+Record loaded_file (F : Type) := { loaded_text : string; loaded_time : F; loaded_label : string }.
+Arguments loaded_text {F} _.
+Arguments loaded_time {F} _.
+Arguments loaded_label {F} _.
+Inductive load_result (F : Type) := Load_missing | Load_directory | Load_file (data : loaded_file F).
+Arguments Load_missing {F}.
+Arguments Load_directory {F}.
+Arguments Load_file {F} _.
+(** Only these effects belong inside the native load's Lwt.map callback. *)
+Inductive load_mapping (F N A : Type) :=
+| Map_loaded (result : load_result F) (next : load_result F -> A)
+| Map_clock (next : F -> load_mapping F N A)
+| Map_time (node : N) (next : F -> load_mapping F N A).
+Arguments Map_loaded {F N A} _ _.
+Arguments Map_clock {F N A} _.
+Arguments Map_time {F N A} _ _.
+Scheme All for load_mapping.
+Inductive work :=
+| Root_first (path_a path_b : string) | Root_second (path_a path_b : string) | Root_third (path_a path_b : string)
+| Compare_files (header path_a path_b : string) | Compare_dirs (path_a path_b : string)
+| Directory_names (path_a path_b : string) (names : list string) | Iteration_barrier.
+Inductive command_action (F N H : Type) :=
+| Command_done (status : PrimInt63.int)
+| Command_out (text : string) (next : command_action F N H)
+| Command_error (text : string) (next : command_action F N H)
+| Command_lookup (path : string) (next : option (node_view N) -> command_action F N H)
+| Command_resolve (path : string) (next : option (node_view N) -> command_action F N H)
+| Command_entries (node : N) (next : list string -> command_action F N H)
+| Command_sort_unique (names : list string) (next : list string -> command_action F N H)
+| Command_basename (path : string) (next : string -> command_action F N H)
+| Command_stdin (next : string -> load_mapping F N (command_action F N H))
+| Command_clock (next : F -> command_action F N H)
+| Command_read (node : N) (next : string -> load_mapping F N (command_action F N H))
+| Command_time (node : N) (next : F -> command_action F N H)
+| Command_builtin (name : string) (next : string -> command_action F N H)
+| Command_loaded (result : load_result F) (next : load_result F -> command_action F N H)
+| Command_barrier (next : command_action F N H)
+| Command_iteration (next : unit -> command_action F N H)
+| Command_make_file (label : string) (lines : list string) (missing : bool) (time : F) (next : H -> command_action F N H)
+| Command_changes (options : key_options) (a b : H) (next : list change_block -> command_action F N H)
+| Command_blank (file : H) (start count : PrimInt63.int) (next : bool -> command_action F N H)
+| Command_render (is_unified : bool) (context : PrimInt63.int) (a b : H) (blocks : list change_block) (next : string -> command_action F N H)
+| Command_work (options : command_options) (tasks : list work) (status : PrimInt63.int)
+| Command_load (options : command_options) (path : string) (label_index : nat) (next : load_result F -> command_action F N H)
+| Command_compare (options : command_options) (header path_a path_b : string) (a b : load_result F) (tasks : list work) (status : PrimInt63.int)
+| Command_filter (options : command_options) (header path_a path_b : string) (a b : H) (blocks kept : list change_block) (tasks : list work) (status : PrimInt63.int)
+| Command_result (options : command_options) (header path_a path_b : string) (a b : H) (blocks : list change_block) (tasks : list work) (status : PrimInt63.int).
+Arguments Command_done {F N H} _.
+Arguments Command_out {F N H} _ _.
+Arguments Command_error {F N H} _ _.
+Arguments Command_lookup {F N H} _ _.
+Arguments Command_resolve {F N H} _ _.
+Arguments Command_entries {F N H} _ _.
+Arguments Command_sort_unique {F N H} _ _.
+Arguments Command_basename {F N H} _ _.
+Arguments Command_stdin {F N H} _.
+Arguments Command_clock {F N H} _.
+Arguments Command_read {F N H} _ _.
+Arguments Command_time {F N H} _ _.
+Arguments Command_builtin {F N H} _ _.
+Arguments Command_loaded {F N H} _ _.
+Arguments Command_barrier {F N H} _.
+Arguments Command_iteration {F N H} _.
+Arguments Command_make_file {F N H} _ _ _ _ _.
+Arguments Command_changes {F N H} _ _ _ _.
+Arguments Command_blank {F N H} _ _ _ _.
+Arguments Command_render {F N H} _ _ _ _ _ _.
+Arguments Command_work {F N H} _ _ _.
+Arguments Command_load {F N H} _ _ _ _.
+Arguments Command_compare {F N H} _ _ _ _ _ _ _ _.
+Arguments Command_filter {F N H} _ _ _ _ _ _ _ _ _ _.
+Arguments Command_result {F N H} _ _ _ _ _ _ _ _ _.
+Definition fallback_label options index path := match nth_error (labels options) index with Some label => label | None => path end.
+Definition directory_header options path_a path_b := "diff " ++ (if String.eqb (flags options) "" then "" else "-" ++ flags options ++ " ") ++ path_a ++ " " ++ path_b ++ newline.
+Definition ordinary_header path_a path_b := "diff " ++ path_a ++ " " ++ path_b ++ newline.
+Definition comparison_key options last missing text := normalize_key options text ++ (if last && missing then nul else "").
+Definition blank_line text := String.eqb (trim text) "".
+Definition names_action {F N H} path (next : list string -> command_action F N H) :=
+  Command_lookup path (fun found => match found with Some node => Command_entries (node_handle node) next | None => next [] end).
+Definition compare_entry {F N H} options d1 d2 name tasks status : command_action F N H :=
+  let p1 := join_path d1 name in let p2 := join_path d2 name in
+  Command_lookup p1 (fun first => Command_lookup p2 (fun second =>
+    if (match first with Some _ => true | None => false end) && (match second with Some _ => true | None => false end) then
+      Command_lookup p1 (fun found => if is_directory found then
+        Command_lookup p2 (fun found => if is_directory found then
+          if recursive options then Command_work options (Compare_dirs p1 p2::tasks) status
+          else Command_out ("Common subdirectories: " ++ p1 ++ " and " ++ p2 ++ newline) (Command_work options tasks status)
+        else Command_work options (Compare_files (directory_header options p1 p2) p1 p2::tasks) status)
+      else Command_work options (Compare_files (directory_header options p1 p2) p1 p2::tasks) status)
+    else if new_file options then Command_work options (Compare_files (ordinary_header p1 p2) p1 p2::tasks) status
+    else Command_out ("Only in " ++ (match first with Some _ => d1 | None => d2 end) ++ ": " ++ name ++ newline)
+      (Command_work options tasks (wmax status one)))).
+Definition command_step {F N H} (zero_time : F) (action : command_action F N H) := match action with
+| Command_work options tasks status => match tasks with
+  | [] => Command_done status
+  | Iteration_barrier::rest => Command_barrier (Command_work options rest status)
+  | Root_first path_a path_b::rest => Command_lookup path_a (fun found =>
+      if is_directory found then Command_lookup path_b (fun found =>
+        if is_directory found then Command_work options (Compare_dirs path_a path_b::rest) status
+        else Command_work options (Root_second path_a path_b::rest) status)
+      else Command_work options (Root_second path_a path_b::rest) status)
+  | Root_second path_a path_b::rest => Command_lookup path_a (fun found =>
+      if is_directory found then Command_basename path_b (fun name => Command_work options (Compare_files "" (join_path path_a name) path_b::rest) status)
+      else Command_work options (Root_third path_a path_b::rest) status)
+  | Root_third path_a path_b::rest => Command_lookup path_b (fun found =>
+      if is_directory found then Command_basename path_a (fun name => Command_work options (Compare_files "" path_a (join_path path_b name)::rest) status)
+      else Command_work options (Compare_files "" path_a path_b::rest) status)
+  | Compare_files header path_a path_b::rest => Command_load options path_a 0 (fun a =>
+      Command_load options path_b 1 (fun b => Command_compare options header path_a path_b a b rest status))
+  | Compare_dirs path_a path_b::rest => names_action path_b (fun right_names => names_action path_a (fun left_names =>
+      Command_sort_unique (rev_append (reverse left_names) right_names) (fun names =>
+        Command_work options (Directory_names path_a path_b names::Iteration_barrier::rest) status)))
+  | Directory_names path_a path_b []::rest => Command_work options rest status
+  | Directory_names path_a path_b (name::names)::rest => Command_iteration (fun _ => compare_entry options path_a path_b name
+      (Iteration_barrier::Directory_names path_a path_b names::rest) status) end
+| Command_load options path label_index next =>
+    if String.eqb path "-" then Command_stdin (fun text => Map_clock (fun time =>
+      Map_loaded (Load_file {|loaded_text := text;loaded_time := time;loaded_label := fallback_label options label_index "-"|}) next))
+    else Command_resolve path (fun found => match found with
+      | None => Command_loaded (if new_file options then Load_file {|loaded_text := "";loaded_time := zero_time;loaded_label := fallback_label options label_index path|} else Load_missing) next
+      | Some node => match kind node with
+        | Node_directory => Command_loaded Load_directory next
+        | Node_character => Command_loaded (Load_file {|loaded_text := "";loaded_time := zero_time;loaded_label := fallback_label options label_index path|}) next
+        | Node_builtin name => Command_time (node_handle node) (fun time => Command_builtin name (fun text =>
+            Command_loaded (Load_file {|loaded_text := text;loaded_time := time;loaded_label := fallback_label options label_index path|}) next))
+        | Node_regular => Command_read (node_handle node) (fun text => Map_time (node_handle node) (fun time =>
+            Map_loaded (Load_file {|loaded_text := text;loaded_time := time;loaded_label := fallback_label options label_index path|}) next)) end end)
+| Command_compare options header path_a path_b a b tasks status =>
+    match a,b with
+    | Load_missing,_ => Command_error ("diff: " ++ path_a ++ ": No such file or directory" ++ newline) (Command_work options tasks two)
+    | _,Load_missing => Command_error ("diff: " ++ path_b ++ ": No such file or directory" ++ newline) (Command_work options tasks two)
+    | Load_directory,_ | _,Load_directory => Command_error ("diff: cannot compare a directory with a file" ++ newline) (Command_work options tasks two)
+    | Load_file x,Load_file y =>
+      let '(lines_a,final_a) := split_keep_last (ascii_of_nat 10) (loaded_text x) in
+      let '(lines_b,final_b) := split_keep_last (ascii_of_nat 10) (loaded_text y) in
+      Command_make_file (loaded_label x) lines_a (negb final_a && negb (Nat.eqb (List.length lines_a) 0)) (loaded_time x) (fun a =>
+        Command_make_file (loaded_label y) lines_b (negb final_b && negb (Nat.eqb (List.length lines_b) 0)) (loaded_time y) (fun b =>
+          Command_changes (key_flags options) a b (fun blocks =>
+            if ignore_blank options then Command_filter options header path_a path_b a b blocks [] tasks status
+            else Command_result options header path_a path_b a b blocks tasks status))) end
+| Command_filter options header path_a path_b a b blocks kept tasks status => match blocks with
+    | [] => Command_result options header path_a path_b a b (reverse kept) tasks status
+    | block::rest => Command_blank a (old_start block) (old_count block) (fun old_blank =>
+        if old_blank then Command_blank b (new_start block) (new_count block) (fun new_blank =>
+          Command_filter options header path_a path_b a b rest (if new_blank then kept else block::kept) tasks status)
+        else Command_filter options header path_a path_b a b rest (block::kept) tasks status) end
+| Command_result options header path_a path_b a b blocks tasks status => match blocks with
+    | [] => if identical options then Command_out ("Files " ++ path_a ++ " and " ++ path_b ++ " are identical" ++ newline) (Command_work options tasks status)
+      else Command_work options tasks status
+    | _::_ => let next := Command_work options tasks (wmax status one) in
+      if brief options then Command_out ("Files " ++ path_a ++ " and " ++ path_b ++ " differ" ++ newline) next
+      else Command_render (unified options) (context options) a b blocks (fun text => Command_out (header ++ text) next) end
+| _ => action end.
+Definition getopt_error {F N H} error : command_action F N H := Command_error
+  ("diff: " ++ error ++ newline ++ "diff: Try 'diff --help' for more information." ++ newline) (Command_done two).
+Definition command_start {F N H} options operands : command_action F N H :=
+  if version options then Command_out ("diff (GNU diffutils) 3.10 (kykeon dummy shell)" ++ newline) (Command_done zero)
+  else if unsupported options then Command_error
+    ("diff: the context (-c), side-by-side (-y) and ed (-e) formats are not supported by kykeon's dummy shell; use -u" ++ newline) (Command_done two)
+  else match operands with
+    | [path_a;path_b] => Command_work options [Root_first path_a path_b] zero
+    | [] | [_] => Command_error ("diff: missing operand after '" ++ String.concat " " operands ++ "'" ++ newline ++
+        "diff: Try 'diff --help' for more information." ++ newline) (Command_done two)
+    | _::_::extra::_ => Command_error ("diff: extra operand '" ++ extra ++ "'" ++ newline) (Command_done two) end.
+Definition main := (@command_start,@command_step,@getopt_error,rewrite_arguments,directory_flags,comparison_key,blank_line).
