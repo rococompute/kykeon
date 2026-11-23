@@ -2,10 +2,10 @@
 
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. After the shared
-high-space/COW-state checkpoint it is 1,915 lines; `shell.ml` at 1,917 lines
-is now the largest individual production file. Continue shell expansion and
-execution work, re-ranking after validated slices to follow largest-first.
+at 2,403 lines after the parameter-expansion checkpoint. After the word/field/
+pathname checkpoint it is 1,915 lines; `shell.ml` is 1,841 lines. Resume kernel
+descriptor/lifecycle/syscall work, re-ranking after validated slices to follow
+largest-first.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
 

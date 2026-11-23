@@ -90,6 +90,26 @@ test "${parameter:(x=2,1/0):3}" = Abc
 test "$x" -eq 2
 indirect=parameter
 test "${!indirect}" = "$parameter"
+set -- one 'two words' ''
+set -- "$@"
+test "$#" -eq 3
+test "$2" = 'two words'
+test "$3" = ''
+IFS=:
+fields=':a::b:'
+set -- $fields
+test "$#" -eq 4
+test "$1" = ''
+test "$2" = a
+test "$3" = ''
+test "$4" = b
+unset IFS
+fields=''
+set -- $fields
+test "$#" -eq 0
+set -- "$fields"
+test "$#" -eq 1
+test "$(printf 'a\nb\n\n')" = $'a\nb'
 set -- one 'two words' last
 test "${@:2:1}" = 'two words'
 emit() {
@@ -108,11 +128,15 @@ test "$(cat /tmp/literal)" = 'literal ${value} )'
 mkdir -p /tmp/globs/sub
 touch /tmp/globs/one.ml /tmp/globs/two.txt /tmp/globs/sub/deep.ml
 test "$(printf '%s' /tmp/globs/*.ml)" = /tmp/globs/one.ml
+touch /tmp/globs/.hidden.ml
+test "$(printf '%s' /tmp/globs/*/)" = /tmp/globs/sub/
+test "$(printf '%s' /tmp/globs/*/*.ml)" = /tmp/globs/sub/deep.ml
+test "$(printf '%s' /tmp/globs/.*.ml)" = /tmp/globs/.hidden.ml
 filename=abc.txt
 test "${filename%.*}" = abc
 test "${filename#*.}" = txt
 case "$filename" in [[:alpha:]]*.txt) : ;; *) exit 1 ;; esac
-test "$(find /tmp/globs -name '*.ml' | wc -l)" -eq 2
+test "$(find /tmp/globs -name '*.ml' | wc -l)" -eq 3
 test "$(printf 'aZ9' | tr '[:lower:]' '[:upper:]')" = AZ9
 printf '%s\n' 'soma-shell: ok'
 GUEST

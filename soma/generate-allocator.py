@@ -64,6 +64,14 @@ MODULES = {
         "inactive_zero_divisor_is_zero", "zero_exponent_is_one",
         "binding_preserves_write_order", "binding_preserves_read_order",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "shell_fields": ("shell_fields", {
+        "empty_marked_finishes", "quoted_special_preserved", "unquoted_separator_marked",
+        "quoted_at_returns_positions", "pattern_mode_returns_one_pattern", "no_fields_no_glob",
+        "empty_fields_without_literal_disappear", "literal_preserves_empty_field", "home_uses_first_binding",
+        "tilde_plus_uses_current_directory", "missing_home_uses_agent", "substitution_newlines_removed",
+        "empty_path_uses_relative_root", "root_join_has_one_slash", "empty_directory_filter_finishes", "empty_name_rejected",
+        "marker_payload_remainder_bounds", "marked_step_consumes_input",
+    }, set()),
     "shell_expand": ("shell_expand", {
         "empty_parameter", "parameter_name_end_in_bounds", "zero_replacement_scan_budget",
         "longest_match_bounds", "match_at_in_bounds", "empty_pattern_preserved", "empty_case_preserved",
@@ -158,7 +166,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {"shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+DEPENDENCIES = {"shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],

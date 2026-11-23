@@ -1,0 +1,82 @@
+Theorem empty_marked_finishes : forall split ifs,
+  marked_step (marked_start split ifs "") = Marked_done
+    {| marked_text := ""; marked_unquoted := false; marked_literal := false; marked_at := false |}.
+Proof. reflexivity. Qed.
+Theorem quoted_special_preserved : forall split ifs,
+  value_piece true split ifs (ascii_of_nat 42) = bytes [4;42].
+Proof. reflexivity. Qed.
+Theorem unquoted_separator_marked : forall c,
+  value_piece false true (singleton c) c = bytes [5].
+Proof. intros. unfold value_piece, contains_char, singleton. simpl. rewrite Ascii.eqb_refl. reflexivity. Qed.
+Theorem quoted_at_returns_positions : forall glob split pattern positions ifs text u l,
+  expand_fields glob split pattern positions ifs
+    {| marked_text := text; marked_unquoted := u; marked_literal := l; marked_at := true |} = Fields_done positions.
+Proof. reflexivity. Qed.
+Theorem pattern_mode_returns_one_pattern : forall glob split positions ifs text u l,
+  expand_fields glob split true positions ifs
+    {| marked_text := text; marked_unquoted := u; marked_literal := l; marked_at := false |} = Fields_done [to_pattern text].
+Proof. reflexivity. Qed.
+Theorem no_fields_no_glob : forall glob, fields_walk glob [] [] = Fields_done [].
+Proof. reflexivity. Qed.
+Theorem empty_fields_without_literal_disappear :
+  split_fields true " " {| marked_text := ""; marked_unquoted := true; marked_literal := false; marked_at := false |} = [].
+Proof. reflexivity. Qed.
+Theorem literal_preserves_empty_field :
+  split_fields true " " {| marked_text := ""; marked_unquoted := true; marked_literal := true; marked_at := false |} = [""].
+Proof. reflexivity. Qed.
+Theorem home_uses_first_binding : forall value rest,
+  tilde_value "cwd" (("HOME",value)::rest) "" = value.
+Proof. reflexivity. Qed.
+Theorem tilde_plus_uses_current_directory : forall cwd env, tilde_value cwd env "+" = cwd.
+Proof. reflexivity. Qed.
+Theorem missing_home_uses_agent : tilde_value "cwd" [] "" = "/home/agent".
+Proof. reflexivity. Qed.
+Theorem substitution_newlines_removed : trim_substitution "a
+
+" = "a".
+Proof. reflexivity. Qed.
+Theorem empty_path_uses_relative_root : path_tasks (path_start "") = [Path_walk "" []].
+Proof. reflexivity. Qed.
+Theorem root_join_has_one_slash : forall name, path_join "/" name = "/" ++ name.
+Proof. reflexivity. Qed.
+Theorem empty_directory_filter_finishes : forall N, @path_filter N [] [] = Path_done [].
+Proof. reflexivity. Qed.
+Theorem empty_name_rejected : forall N prefix component rest tasks found only,
+  @path_step N {| path_tasks := Path_names prefix component rest [""]::tasks;
+    path_found := found; path_directory_only := only |} = Path_bad_name.
+Proof. reflexivity. Qed.
+
+Theorem marker_payload_remainder_bounds : forall chars acc payload remaining closed,
+  marker_payload chars acc = (payload,remaining,closed) ->
+  (List.length remaining <= List.length chars)%nat.
+Proof.
+  induction chars as [|c chars IH]; intros acc payload remaining closed H; simpl in H.
+  - inversion H. simpl. lia.
+  - destruct (byte_is 2 c).
+    + inversion H. simpl. lia.
+    + specialize (IH (c::acc) payload remaining closed H). simpl. lia.
+Qed.
+Theorem marked_step_consumes_input : forall state,
+  match marked_step state with
+  | Marked_done _ => marked_remaining state = []
+  | Marked_more next => (List.length (marked_remaining next) < List.length (marked_remaining state))%nat
+  | Marked_variable _ next | Marked_command _ next | Marked_arithmetic _ next =>
+      forall value, (List.length (marked_remaining (next value)) < List.length (marked_remaining state))%nat
+  | Marked_environment next => forall cwd env,
+      (List.length (marked_remaining (next cwd env)) < List.length (marked_remaining state))%nat
+  end.
+Proof.
+  intros state. unfold marked_step.
+  destruct (marked_remaining state) as [|c [|k tail]] eqn:Remaining; simpl.
+  - reflexivity.
+  - unfold marked_next. simpl. lia.
+  - destruct (byte_is 1 c) eqn:Marker.
+    + destruct (marker_payload tail []) as [[payload remaining] closed] eqn:Payload.
+      pose proof (marker_payload_remainder_bounds tail [] payload remaining closed Payload) as Bound.
+      destruct (byte_is 118 (shell_glob.lower k));
+      try destruct (byte_is 99 (shell_glob.lower k));
+      try destruct (byte_is 97 (shell_glob.lower k));
+      try destruct (byte_is 116 (shell_glob.lower k));
+      simpl; intros; unfold marked_next; simpl; lia.
+    + destruct (byte_is 3 c); unfold marked_next; simpl; lia.
+Qed.

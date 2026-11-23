@@ -195,6 +195,19 @@ audit is recorded in `build/soma-kernel_space.json`. Page-table contents and
 machine operations remain runtime boundaries; full COW/lifecycle safety is
 not established by these contracts.
 
+`shell_fields.soma` owns runtime word-marker processing and emission, tilde
+selection, substitution-output trimming, quoted-at and field splitting, and
+ordered pathname traversal. Eighteen local properties include strict input
+consumption for every marked-word step; no iteration budget is added.
+180,934 original-reference comparisons check output/flags and ordered effects,
+including suspended environment changes, partial faults, malformed markers,
+hidden paths and repeated directory lookups. Native guest checks cover quoted
+empty positional arguments, colon/empty IFS fields, newline trimming and nested/
+hidden/directory-only globs. Production and tests share the primitive executor;
+nested shell execution, arithmetic invocation and VFS handles remain runtime
+boundaries. `build/soma-shell_fields.json` records the audit. These local
+properties do not prove complete shell semantics or filesystem correctness.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

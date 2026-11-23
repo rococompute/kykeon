@@ -1,0 +1,188 @@
+(** Runtime word expansion and pathname traversal. Explicit continuation
+    states retain unbounded iteration and the original ordering of effects. *)
+Import shell_words shell_scan shell_glob.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition contains_char text c := existsb (Ascii.eqb c) (list_ascii_of_string text).
+Definition special c := existsb (fun n => byte_is n c) [42;63;91;92].
+Definition value_piece (quoted split : bool) (ifs : string) (c : ascii) : string :=
+  if quoted then (if special c then bytes [4] else "") ++ singleton c
+  else if split && contains_char ifs c then bytes [5]
+  else if byte_is 92 c then bytes [4] ++ singleton c
+  else (if special c then bytes [3] else "") ++ singleton c.
+Definition add_value (quoted split : bool) (ifs value : string) (acc : list string) :=
+  fold_left (fun acc c => value_piece quoted split ifs c :: acc) (list_ascii_of_string value) acc.
+Record marked_value := {
+  marked_text : string; marked_unquoted : bool; marked_literal : bool; marked_at : bool
+}.
+Record marked_state := {
+  marked_remaining : list ascii; marked_acc : list string;
+  marked_split : bool; marked_ifs : string;
+  marked_first : bool; marked_had_unquoted : bool; marked_had_literal : bool; marked_quoted_at : bool
+}.
+Definition marked_start split ifs text := {|
+  marked_remaining := list_ascii_of_string text; marked_acc := [];
+  marked_split := split; marked_ifs := ifs; marked_first := true;
+  marked_had_unquoted := false; marked_had_literal := false; marked_quoted_at := false
+|}.
+Definition marked_next state rest acc unquoted literal quoted_at := {|
+  marked_remaining := rest; marked_acc := acc;
+  marked_split := marked_split state; marked_ifs := marked_ifs state; marked_first := false;
+  marked_had_unquoted := unquoted; marked_had_literal := literal; marked_quoted_at := quoted_at
+|}.
+Fixpoint marker_payload chars acc := match chars with
+| [] => (string_of_list_ascii (reverse acc), [], false)
+| c :: rest => if byte_is 2 c then (string_of_list_ascii (reverse acc), rest, true)
+  else marker_payload rest (c :: acc) end.
+Fixpoint trim_newline_chars chars := match chars with
+| [] => [] | c :: rest => if byte_is 10 c then trim_newline_chars rest else chars end.
+Definition trim_substitution value := string_of_list_ascii (reverse (trim_newline_chars (reverse (list_ascii_of_string value)))).
+Fixpoint env_value (key : string) (env : list (string*string)) := match env with
+| [] => None | (name,value) :: rest => if String.eqb key name then Some value else env_value key rest end.
+Definition default_value (fallback : string) (found : option string) := match found with Some v => v | None => fallback end.
+Definition tilde_value cwd env user := match user with
+| "" => default_value "/home/agent" (env_value "HOME" env)
+| "+" => cwd | "-" => default_value "~-" (env_value "OLDPWD" env)
+| "agent" => "/home/agent" | "root" => "/root" | _ => "~" ++ user end.
+Inductive marked_action :=
+| Marked_done (value : marked_value)
+| Marked_more (state : marked_state)
+| Marked_variable (text : string) (continue : string -> marked_state)
+| Marked_command (text : string) (continue : string -> marked_state)
+| Marked_arithmetic (text : string) (continue : string -> marked_state)
+| Marked_environment (continue : string -> list (string*string) -> marked_state).
+Definition marked_step state :=
+  let acc := marked_acc state in
+  let unquoted := marked_had_unquoted state in
+  let literal := marked_had_literal state in
+  let quoted_at := marked_quoted_at state in
+  match marked_remaining state with
+  | [] => Marked_done {| marked_text := String.concat "" (reverse acc);
+      marked_unquoted := unquoted; marked_literal := literal; marked_at := quoted_at |}
+  | c :: rest => match rest with
+    | k :: tail => if byte_is 1 c then
+        let '(payload, rest, closed) := marker_payload tail [] in
+        let lower := shell_glob.lower k in
+        let quoted := Ascii.eqb lower k in
+        let whole_at := quoted_at || (byte_is 118 lower && quoted && marked_first state && closed &&
+          match rest with [] => String.eqb payload "@" || String.eqb payload "@}" | _ => false end) in
+        let finish value := marked_next state rest
+          (add_value quoted (marked_split state) (marked_ifs state) value acc)
+          (unquoted || negb quoted) (literal || quoted) whole_at in
+        if byte_is 118 lower then Marked_variable payload finish
+        else if byte_is 99 lower then Marked_command payload (fun value => finish (trim_substitution value))
+        else if byte_is 97 lower then Marked_arithmetic payload finish
+        else if byte_is 116 lower then Marked_environment (fun cwd env => finish (tilde_value cwd env payload))
+        else Marked_more (finish "")
+      else if byte_is 3 c then Marked_more (marked_next state tail ((bytes [3] ++ singleton k)::acc) unquoted true quoted_at)
+      else Marked_more (marked_next state rest (((if special c then bytes [4] else "") ++ singleton c)::acc) unquoted true quoted_at)
+    | [] => Marked_more (marked_next state [] (((if special c then bytes [4] else "") ++ singleton c)::acc) unquoted true quoted_at)
+    end
+  end.
+Fixpoint split_chars delimiter chars part acc := match chars with
+| [] => reverse (string_of_list_ascii (reverse part)::acc)
+| c :: rest => if Ascii.eqb c delimiter then split_chars delimiter rest [] (string_of_list_ascii (reverse part)::acc)
+  else split_chars delimiter rest (c::part) acc end.
+Definition split_text delimiter text := split_chars delimiter (list_ascii_of_string text) [] [].
+Definition split_fields (split : bool) ifs value :=
+  let text := marked_text value in
+  if marked_unquoted value && split then
+    let parts := split_text (ascii_of_nat 5) text in
+    let parts := if existsb (fun c => existsb (fun n => byte_is n c) [32;9;10]) (list_ascii_of_string ifs)
+      then filter (fun p => negb (String.eqb p "")) parts
+      else match reverse parts with "" :: rest => reverse rest | _ => parts end in
+    match parts with [] => if marked_literal value then [""] else [] | _ => parts end
+  else [text].
+Inductive fields_action :=
+| Fields_done (values : list string)
+| Fields_glob (pattern : string) (continue : list string -> fields_action).
+Fixpoint fields_walk (glob : bool) (fields : list string) (acc : list (list string)) := match fields with
+| [] => Fields_done (List.concat (reverse acc))
+| field :: rest => if glob && contains_char field (ascii_of_nat 3) then
+    Fields_glob (to_pattern field) (fun paths => fields_walk glob rest
+      ((match paths with [] => [display field] | _ => paths end)::acc))
+  else fields_walk glob rest ([display field]::acc) end.
+Definition expand_fields (glob split pattern : bool) positions ifs value :=
+  if marked_at value then Fields_done positions
+  else if pattern then Fields_done [to_pattern (marked_text value)]
+  else fields_walk glob (split_fields split ifs value) [].
+Definition path_join prefix name := if String.eqb prefix "" then name
+  else if String.eqb prefix "/" then "/" ++ name else prefix ++ "/" ++ name.
+Fixpoint unescape_chars chars acc := match chars with
+| [] => reverse acc
+| c :: rest => match rest with
+  | next :: tail => if byte_is 92 c then unescape_chars tail (next::acc) else unescape_chars rest (c::acc)
+  | [] => reverse (c::acc) end end.
+Definition path_unescape text := string_of_list_ascii (unescape_chars (list_ascii_of_string text) []).
+Inductive path_node (N : Type) := Path_file | Path_directory (node : N).
+Arguments Path_file {N}.
+Arguments Path_directory {N} node.
+Inductive path_task :=
+| Path_walk (prefix : string) (components : list string)
+| Path_names (prefix component : string) (components names : list string).
+Record path_state := {
+  path_tasks : list path_task; path_found : list string; path_directory_only : bool
+}.
+Definition path_continue state tasks found := {|
+  path_tasks := tasks; path_found := found; path_directory_only := path_directory_only state |}.
+Inductive path_action (N : Type) :=
+| Path_done (values : list string)
+| Path_more (state : path_state)
+| Path_lookup (text : string) (continue : option (path_node N) -> path_action N)
+| Path_entries (node : N) (continue : list string -> path_action N)
+| Path_bad_name.
+Arguments Path_done {N} values.
+Arguments Path_more {N} state.
+Arguments Path_lookup {N} text continue.
+Arguments Path_entries {N} node continue.
+Arguments Path_bad_name {N}.
+Fixpoint path_filter {N} paths acc : path_action N := match paths with
+| [] => Path_done (reverse acc)
+| path :: rest => Path_lookup path (fun node => match node with
+  | Some (Path_directory _) => path_filter rest ((path ++ "/")::acc)
+  | _ => path_filter rest acc end) end.
+Definition path_start pattern := {|
+  path_tasks := [Path_walk (if String.prefix "/" pattern then "/" else "")
+    (filter (fun p => negb (String.eqb p "")) (split_text (ascii_of_nat 47) pattern))];
+  path_found := []; path_directory_only :=
+    negb (Nat.eqb (String.length pattern) 0) &&
+    Nat.eqb (byte_at pattern (String.length pattern - 1)) 47
+|}.
+Definition path_step {N} state : path_action N :=
+  let found := path_found state in
+  match path_tasks state with
+  | [] => if path_directory_only state then path_filter (reverse found) [] else Path_done (reverse found)
+  | task :: tasks =>
+    let next tasks found := Path_more (path_continue state tasks found) in
+    match task with
+    | Path_walk prefix [] => next tasks (prefix::found)
+    | Path_walk prefix (component::rest) =>
+        if is_pattern component then Path_lookup prefix (fun node => match node with
+          | Some (Path_directory directory) => Path_entries directory
+              (fun names => next (Path_names prefix component rest names::tasks) found)
+          | _ => next tasks found end)
+        else let path := path_join prefix (path_unescape component) in
+          Path_lookup path (fun node => match node with
+          | None => next tasks found
+          | Some _ => match rest with [] => next (Path_walk path rest::tasks) found
+            | _ => Path_lookup path (fun node => match node with
+              | Some (Path_directory _) => next (Path_walk path rest::tasks) found
+              | _ => next tasks found end) end end)
+    | Path_names prefix component rest [] => next tasks found
+    | Path_names prefix component rest (name::names) =>
+        let tasks := Path_names prefix component rest names::tasks in
+        match String.get 0 name with
+        | None => Path_bad_name
+        | Some c =>
+            let hidden := Nat.eqb (byte_at component 0) 46 || String.prefix "\." component in
+            if (byte_is 46 c && negb hidden) || negb (matches false false component name) then next tasks found
+            else let path := path_join prefix name in
+              match rest with [] => next tasks (path::found)
+              | _ => Path_lookup path (fun node => match node with
+                | Some (Path_directory _) => next (Path_walk path rest::tasks) found
+                | _ => next tasks found end) end
+        end
+    end
+  end.
+Definition main := (marked_start,marked_step,expand_fields,path_start,@path_step,tilde_value,trim_substitution).

@@ -200,34 +200,13 @@ let display = Words.display
 let to_pattern = Words.to_pattern
 
 (* pathname expansion; [pat] uses \ for literal characters *)
-let glob_paths cwd pat =
-  let absolute = pat <> "" && pat.[0] = '/' in
-  let dir_only = Cmd.ends_with "/" pat in
-  let comps = List.filter (( <> ) "") (String.split_on_char '/' pat) in
-  let unescape s = let b = Buffer.create (String.length s) in let n = String.length s in let rec go i = if i < n then if s.[i] = '\\' && i + 1 < n then (Buffer.add_char b s.[i + 1]; go (i + 2)) else (Buffer.add_char b s.[i]; go (i + 1)) in go 0; Buffer.contents b in
-  let node_at disp = Vfs.lookup ~cwd (if disp = "" then "." else disp) in
-  let is_dir disp = match node_at disp with Some { kind = Dir _; _ } -> true | _ -> false in
-  let join p name = if p = "" then name else if p = "/" then "/" ^ name else p ^ "/" ^ name in
-  let rec go prefix = function
-    | [] -> [ prefix ]
-    | c :: rest ->
-        if not (Glob.is_pattern c) then
-          let disp = join prefix (unescape c) in
-          if node_at disp = None || (rest <> [] && not (is_dir disp)) then [] else go disp rest
-        else
-          match node_at prefix with
-          | Some ({ kind = Dir _; _ } as d) ->
-              let names = List.map fst (Cmd.sorted_entries d) in
-              let hidden_ok = c.[0] = '.' || starts_with "\\." c in
-              List.concat_map
-                (fun name ->
-                  if (name.[0] = '.' && not hidden_ok) || not (Glob.matches c name) then []
-                  else let disp = join prefix name in if rest = [] then [ disp ] else if is_dir disp then go disp rest else [])
-                names
-          | _ -> []
-  in
-  let found = go (if absolute then "/" else "") comps in
-  if dir_only then List.filter_map (fun p -> if is_dir p then Some (p ^ "/") else None) found else found
+let glob_paths cwd pattern =
+  Shell_fields_adapter.paths pattern
+    ~lookup:(fun path -> match Vfs.lookup ~cwd (if path = "" then "." else path) with
+      | None -> None
+      | Some ({kind=Dir _;_} as node) -> Some (Shell_fields.Path_directory node)
+      | Some _ -> Some Shell_fields.Path_file)
+    ~entries:(fun node -> List.map fst (Cmd.sorted_entries node))
 
 let builtins =
   [ "sh"; "bash"; "dash"; "zsh"; "echo"; "printf"; "cat"; "ls"; "pwd"; "mkdir"; "rm"; "rmdir";
@@ -1596,83 +1575,28 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         | e -> Lwt.fail e)
   (* expansion of one word: its text with the markers above kept *)
   and expand_marked ?(split = true) w =
-    let n = String.length w in
-    let b = Buffer.create n in
-    let had_unquoted = ref false and literal = ref false and quoted_at = ref false in
     let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
-    let special c = c = '*' || c = '?' || c = '[' || c = '\\' in
-    let add_value ~quoted v =
-      String.iter
-        (fun c ->
-          if quoted then (if special c then Buffer.add_char b '\004'; Buffer.add_char b c)
-          else if split && String.contains ifs c then Buffer.add_char b '\005'
-          else if c = '\\' then (Buffer.add_char b '\004'; Buffer.add_char b c)
-          else (if special c then Buffer.add_char b '\003'; Buffer.add_char b c))
-        v
-    in
-    let rec go i =
-      if i >= n then Lwt.return_unit
-      else if w.[i] = '\001' && i + 1 < n then (
-        let k = w.[i + 1] in
-        let j = match String.index_from_opt w (i + 2) '\002' with Some j -> j | None -> n in
-        let payload = String.sub w (i + 2) (max 0 (j - i - 2)) in
-        let quoted = Char.lowercase_ascii k = k in
-        if not quoted then had_unquoted := true else literal := true;
-        (match Char.lowercase_ascii k with
-        | 'v' ->
-            if (payload = "@" || payload = "@}") && quoted && n = j + 1 && i = 0 then quoted_at := true;
-            var_value payload
-        | 'c' ->
-            let cb = Buffer.create 256 in
-            subshell io (fun () -> run_script io payload ~stdin:Cmd.no_input { o = (fun s -> Buffer.add_string cb s; Lwt.return_unit); e = out.e }) >|= fun rc ->
-            (io.state <- State.with_subst_status io.state (rc));
-            (io.state <- State.with_status io.state (rc));
-            let s = Buffer.contents cb in
-            let rec trim k = if k > 0 && s.[k - 1] = '\n' then trim (k - 1) else k in
-            String.sub s 0 (trim (String.length s))
-        | 't' ->
-            let var k d = match List.assoc_opt k io.state.State.state_env with Some v -> v | None -> d in
-            Lwt.return
-              (match payload with
-              | "" -> var "HOME" "/home/agent"
-              | "+" -> io.state.State.state_cwd
-              | "-" -> var "OLDPWD" "~-"
-              | "agent" -> "/home/agent"
-              | "root" -> "/root"
-              | u -> "~" ^ u)
-        | 'a' -> (
-            expand ~glob:false ~split:false (encode payload) >>= fun parts ->
-            match arith_io io (String.concat " " parts) with
-            | v -> Lwt.return (string_of_int v)
-            | exception Arith_error m -> out.e ("sh: " ^ String.trim payload ^ ": " ^ m ^ "\n") >>= fun () -> Lwt.fail (Cmd_failed 1))
-        | _ -> Lwt.return "")
-        >>= fun v ->
-        add_value ~quoted v;
-        go (j + 1))
-      else if w.[i] = '\003' && i + 1 < n then (Buffer.add_char b '\003'; Buffer.add_char b w.[i + 1]; literal := true; go (i + 2))
-      else (literal := true; if special w.[i] then Buffer.add_char b '\004'; Buffer.add_char b w.[i]; go (i + 1))
-    in
-    go 0 >|= fun () -> (Buffer.contents b, !had_unquoted, !literal, !quoted_at)
+    Shell_fields_adapter.marked ~split ~ifs w
+      ~environment:(fun () -> io.state.State.state_cwd,io.state.State.state_env)
+      ~variable:var_value
+      ~command:(fun payload ->
+        let captured = Buffer.create 256 in
+        subshell io (fun () -> run_script io payload ~stdin:Cmd.no_input
+          {o=(fun text -> Buffer.add_string captured text; Lwt.return_unit); e=out.e}) >|= fun rc ->
+        io.state <- State.with_subst_status io.state rc;
+        io.state <- State.with_status io.state rc;
+        Buffer.contents captured)
+      ~arithmetic:(fun payload ->
+        expand ~glob:false ~split:false (encode payload) >>= fun parts ->
+        match arith_io io (String.concat " " parts) with
+        | value -> Lwt.return (string_of_int value)
+        | exception Arith_error message ->
+            out.e ("sh: " ^ String.trim payload ^ ": " ^ message ^ "\n") >>= fun () -> Lwt.fail (Cmd_failed 1))
   and expand ?(glob = true) ?(split = true) ?(pattern = false) w =
-    expand_marked ~split:(split && not pattern) w >|= fun (s, had_unquoted, literal, quoted_at) ->
-    if quoted_at then io.state.State.state_pos
-    else if pattern then [ to_pattern s ]
-    else
-      let fields =
-        if had_unquoted && split then
-          let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
-          let ws_ifs = String.exists (fun c -> c = ' ' || c = '\t' || c = '\n') ifs in
-          let parts = String.split_on_char '\005' s in
-          let parts = if ws_ifs then List.filter (( <> ) "") parts else (match List.rev parts with "" :: r -> List.rev r | _ -> parts) in
-          if parts = [] && literal then [ "" ] else parts
-        else [ s ]
-      in
-      List.concat_map
-        (fun f ->
-          if glob && String.contains f '\003' then
-            match glob_paths io.state.State.state_cwd (to_pattern f) with [] -> [ display f ] | l -> l
-          else [ display f ])
-        fields
+    expand_marked ~split:(split && not pattern) w >|= fun value ->
+    let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
+    Shell_fields_adapter.fields (fun pattern -> glob_paths io.state.State.state_cwd pattern)
+      (Shell_fields.expand_fields glob split pattern io.state.State.state_pos ifs value)
   and expand_all ?glob ws = Lwt_list.map_s (function Syntax.W w -> expand ?glob w | _ -> Lwt.return []) ws >|= List.concat
   (* operands of ${...} operators: expanded words and patterns *)
   and word s = expand ~glob:false ~split:false (encode s) >|= String.concat " "
@@ -1826,7 +1750,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     | w :: rest when display w = "[[" ->
         (* [[ ... ]]: no splitting or globbing; == and != take patterns *)
         let rest = match List.rev rest with "]]" :: r -> List.rev r | _ -> rest in
-        Lwt_list.map_s (fun w -> expand_marked ~split:false w >|= fun (s, _, _, _) -> (display s, to_pattern s)) rest >>= fun args ->
+        Lwt_list.map_s (fun w -> expand_marked ~split:false w >|= fun {Shell_fields.marked_text=s;_} -> (display s, to_pattern s)) rest >>= fun args ->
         with_redirs items ~stdin out (fun ~stdin out ->
             trace ("[[" :: List.map fst args @ [ "]]" ]) >>= fun () ->
             match test_eval io ~dbl:true args with

@@ -29,6 +29,18 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   Builtin bodies, filesystem name normalization and execution remain separate
   migration work. 262,647 original-reference comparisons cover selections,
   PATH-query order/failures, arbitrary short bytes and option guards.
+- `shell_fields.soma`: runtime marker scanning/emission, quoted/unquoted value
+  encoding, tilde defaults, substitution newline trimming, quoted-at handling,
+  field splitting and pathname traversal. Explicit continuation states retain
+  unbounded scanning, DFS result order, repeated existence/directory lookups,
+  hidden-name rules and directory-only filtering. Eighteen local properties
+  include a general strict-input-progress contract for every marked-word step.
+  180,934 original-reference comparisons cover values, flags, ordered effects,
+  async environment changes, injected faults, malformed markers, all short
+  byte strings and large words. A shared primitive executor is used by host
+  tests and production. Actual nested shell execution, arithmetic invocation
+  and VFS handles remain native boundaries. These contracts do not prove
+  complete word-expansion or filesystem correctness.
 
 `shell_state.soma` now owns the logical shell-state record, binding lookup and
 updates, locals, assignment/unset transitions, option bundles, shifts, exit/loop
@@ -50,9 +62,9 @@ existing shell cases plus differential parser, word, scanner and glob suites.
 
 ## Remaining OCaml slices
 
-1. Remaining word expansion: command/arithmetic substitution orchestration,
-   marker emission, field splitting and pathname expansion. Parameter operators
-   and their array/positional handling are in Soma.
+1. Remaining word-expansion integration: nested command execution, arithmetic
+   invocation and multiword orchestration. Marker emission, field splitting,
+   pathname traversal and parameter operators are in Soma.
 2. Execution policies: control flow, pipelines, redirections, functions,
    short-circuiting, errexit and cleanup.
 3. Builtin/file-tool policies in shell, cmd, textutil, search, regex, sed, findx
@@ -75,8 +87,8 @@ contracts while migrating the remaining policies, before work on C libraries.
 The active objective covers all handwritten production OCaml. Continue by the
 largest remaining production portion, excluding generated products and test
 oracles. The kernel was selected at 2,403 lines after parameter expansion;
-after the high-space/COW-state checkpoint, `shell.ml` (1,917 lines) is larger
-than `kernel.ml` (1,915 lines), followed by `textutil.ml` (1,011 lines). Resume
-shell expansion/execution work next, re-ranking after validated slices.
+after the word/field/pathname checkpoint, `kernel.ml` (1,915 lines) is larger
+than `shell.ml` (1,841 lines), followed by `textutil.ml` (1,011 lines). Resume
+kernel descriptor/lifecycle/syscall work next, re-ranking after validated slices.
 Remaining kernel lifecycle and syscall work stays in the full
 objective. C/assembly remain unchanged.
