@@ -1,0 +1,92 @@
+Theorem first_batch_preserves_existing_quantum : forall T H Q X config thread,
+ @start T H Q X config thread=Runtime_loop config thread 256%uint63.
+Proof. reflexivity. Qed.
+Theorem spawn_explicitly_detaches_unbounded_start : forall T H Q X config thread,
+ @spawn T H Q X config thread=Runtime_async(Runtime_start config thread)Runtime_done.
+Proof. reflexivity. Qed.
+Section Replies.
+Context {T H Q X:Type}.
+Definition reply_alive(action:@runtime_action T H Q X)alive:=match action with Runtime_alive _ next=>next alive|_=>action end.
+Definition reply_pending(action:@runtime_action T H Q X)pending:=match action with Runtime_has_pending _ next=>next pending|_=>action end.
+Definition reply_trace(action:@runtime_action T H Q X)trace:=match action with Runtime_trace next=>next trace|_=>action end.
+Definition reply_hvm(action:@runtime_action T H Q X)high:=match action with Runtime_hvm _ next=>next high|_=>action end.
+Definition reply_page_present(action:@runtime_action T H Q X)present:=match action with Runtime_has_page _ _ next=>next present|_=>action end.
+End Replies.
+Theorem dead_check_precedes_yield : forall T H Q X config thread,
+ reply_alive(@loop_step T H Q X config thread zero)false=Runtime_done.
+Proof. reflexivity. Qed.
+Theorem exhausted_batch_yields_then_restarts : forall T H Q X config thread,
+ reply_alive(@loop_step T H Q X config thread zero)true=Runtime_pause(Runtime_start config thread).
+Proof. reflexivity. Qed.
+Theorem pending_signal_probe_precedes_guest_entry : forall T H Q X config thread remaining,
+ exists next,@step T H Q X config thread remaining=Runtime_has_pending thread next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem pending_delivery_does_not_insert_alive_recheck : forall T H Q X config thread remaining,
+ exists next,reply_pending(@step T H Q X config thread remaining)true=Runtime_deliver_pending thread(Runtime_enter thread next).
+Proof. intros. eexists. reflexivity. Qed.
+Theorem no_pending_enters_guest_directly : forall T H Q X config thread remaining,
+ reply_pending(@step T H Q X config thread remaining)false=step_after_pending config thread remaining.
+Proof. reflexivity. Qed.
+Theorem guest_entry_precedes_esr_read : forall T H Q X config thread remaining,
+ exists next,@step_after_pending T H Q X config thread remaining=Runtime_enter thread(Runtime_get thread(runtime_esr config)next).
+Proof. intros. eexists. reflexivity. Qed.
+Theorem syscall_counter_precedes_number_read : forall T H Q X config thread remaining,
+ exists next,@syscall_step T H Q X config thread remaining=Runtime_increment(Runtime_get thread 8%uint63 next).
+Proof. intros. eexists. reflexivity. Qed.
+Theorem guest_fault_handler_has_no_log : forall T X thread number,
+ @syscall_error T X thread number Runtime_guest_fault=Handler_done(sub zero 14%uint63).
+Proof. reflexivity. Qed.
+Theorem other_error_logs_before_eio : forall T X thread number error,
+ @syscall_error T X thread number(Runtime_other error)=Handler_log thread number error(Handler_done(sub zero 5%uint63)).
+Proof. reflexivity. Qed.
+Theorem no_result_skips_pc_probe : forall T H Q X config thread number pc(next:@runtime_action T H Q X),
+ reply_trace(finish config thread number pc no_result next)false=next.
+Proof. reflexivity. Qed.
+Theorem no_result_still_emits_enabled_result_log : forall T H Q X config thread number pc(next:@runtime_action T H Q X),
+ reply_trace(finish config thread number pc no_result next)true=Runtime_log_result thread number no_result next.
+Proof. reflexivity. Qed.
+Theorem termination_dumps_before_live_init_and_pid_reads : forall T H Q X thread signo,
+ @terminate T H Q X thread signo=Runtime_dump thread(Runtime_init_pid(fun init=>Runtime_pid thread(fun pid=>
+ let finish:=Runtime_exit thread signo Runtime_done in if eq pid init then Runtime_console signo finish else finish))).
+Proof. reflexivity. Qed.
+Theorem undefined_instruction_is_sigill : fault_signal zero=(4%uint63,one).
+Proof. reflexivity. Qed.
+Theorem data_abort_is_segv_maperr : fault_signal 36%uint63=(11%uint63,one).
+Proof. reflexivity. Qed.
+Theorem alignment_fault_is_sigbus : fault_signal 38%uint63=(7%uint63,one).
+Proof. reflexivity. Qed.
+Theorem floating_fault_is_sigfpe : fault_signal 44%uint63=(8%uint63,zero).
+Proof. reflexivity. Qed.
+Theorem breakpoint_is_sigtrap : fault_signal 60%uint63=(5%uint63,one).
+Proof. reflexivity. Qed.
+Theorem unknown_fault_defaults_to_segv_zero : fault_signal 63%uint63=(11%uint63,zero).
+Proof. reflexivity. Qed.
+Theorem illegal_instruction_address_uses_current_pc : forall T H Q X config thread remaining far,
+ exists next,@signal_step T H Q X config thread remaining zero far=Runtime_get thread(runtime_pc config)next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem non_memory_fault_never_queries_hvm : forall T H Q X config thread far(next:bool->@runtime_action T H Q X),
+ populate config thread zero far next=next false.
+Proof. reflexivity. Qed.
+Theorem page_lookup_reads_live_hvm : forall T H Q X thread far(next:bool->@runtime_action T H Q X),
+ exists continue,page_lookup thread far next=Runtime_hvm thread continue.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem missing_page_space_does_not_populate : forall T H Q X thread far(next:bool->@runtime_action T H Q X),
+ reply_hvm(page_lookup thread far next)None=next false.
+Proof. reflexivity. Qed.
+Theorem existing_page_does_not_populate : forall T H Q X thread far high(next:bool->@runtime_action T H Q X),
+ reply_page_present(reply_hvm(page_lookup thread far next)(Some high))true=next false.
+Proof. reflexivity. Qed.
+Theorem missing_page_populates_through_live_thread : forall T H Q X thread far high(next:bool->@runtime_action T H Q X),
+ reply_page_present(reply_hvm(page_lookup thread far next)(Some high))false=Runtime_page thread far next.
+Proof. reflexivity. Qed.
+Theorem returned_syscall_continues_remaining_batch : forall T H Q X config thread remaining number pc promise result,
+ @dispatch_state T H Q X config thread remaining number pc promise(Runtime_return result)=
+ finish config thread number pc result(Runtime_loop config thread(sub remaining one)).
+Proof. reflexivity. Qed.
+Theorem failed_syscall_state_is_forwarded : forall T H Q X config thread remaining number pc promise error,
+ @dispatch_state T H Q X config thread remaining number pc promise(Runtime_failed error)=Runtime_fail error.
+Proof. reflexivity. Qed.
+Theorem pending_syscall_restarts_fresh_batch_after_finish : forall T H Q X config thread remaining number pc promise,
+ reply_trace(@dispatch_state T H Q X config thread remaining number pc promise Runtime_pending)false=
+ Runtime_await promise(fun result=>finish config thread number pc result(Runtime_start config thread)).
+Proof. reflexivity. Qed.

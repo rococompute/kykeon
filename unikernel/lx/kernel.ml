@@ -1230,75 +1230,30 @@ let dump th =
       m "[%d/%d] fault: esr=%#x far=%#x pc=%#x sp=%#x lr=%#x x0=%#x x1=%#x x2=%#x" (th.proc).process_state.Process.proc_pid th.tid
         (r Guest.r_esr) (r Guest.r_far) (r Guest.r_pc) (r Guest.r_sp) (r 30) (r 0) (r 1) (r 2))
 
-let rec run th : unit Lwt.t =
-  let rec loop n =
-    if not th.alive then Lwt.return_unit
-    else if n = 0 then Lwt.pause () >>= fun () -> run th
-    else Guest.with_space (th.proc).process_state.Process.proc_gspace (fun () -> step n)
-  and step n =
-    begin
-      if th.pending <> [] then deliver_pending th;
-      Guest.enter_space th.ctx (th.proc).process_state.Process.proc_space;
-      let esr = Guest.get th.ctx Guest.r_esr in
-      let ec = (esr lsr 26) land 0x3f in
-      if ec = 0x15 then begin
-        incr syscalls;
-        let nr = Guest.get th.ctx 8 in
-        let pc_before = Guest.get th.ctx Guest.r_pc in
-        let p = Lwt.catch (fun () -> syscall th nr) (function
-          | Guest.Fault -> Lwt.return (-efault)
-          | e ->
-          Log.err (fun m -> m "[%d] syscall %d raised %s" (th.proc).process_state.Process.proc_pid nr (Printexc.to_string e));
-          Lwt.return (-eio)) in
-        let finish r =
-          if !trace then Log.info (fun m -> m "[%d/%d] sys %d(%#x, %#x, %#x) = %d" (th.proc).process_state.Process.proc_pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2) r);
-          (* min_int: no return value (execve replaced the image, or exit) *)
-          if r <> min_int && Guest.get th.ctx Guest.r_pc = pc_before then Guest.set th.ctx 0 r
-        in
-        match Lwt.state p with
-        | Lwt.Return r -> finish r; loop (n - 1)
-        | Lwt.Fail e -> Lwt.fail e
-        | Lwt.Sleep ->
-            if !trace then Log.info (fun m -> m "[%d/%d] blocks in sys %d(%#x, %#x, %#x)" (th.proc).process_state.Process.proc_pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2));
-            p >>= fun r -> finish r; run th
-      end
-      else
-        let far = Guest.get th.ctx Guest.r_far in
-        let populated =
-          (ec = 0x20 || ec = 0x21 || ec = 0x24 || ec = 0x25)
-          && (far >= Guest.high_base
-              || match (th.proc).process_state.Process.proc_hvm with Some { high_state = { Memory.space_cow = (clo, chi); _ } } -> far >= clo && far < chi | None -> false)
-          && (match (th.proc).process_state.Process.proc_hvm with
-             | Some h when not (Hashtbl.mem (h).high_state.Memory.space_pages (far land lnot 0xfff)) ->
-                 (try ignore (hvm_page th.proc far); true with Guest.Fault -> false)
-             | _ -> false)
-        in
-        if populated then loop (n - 1)
-        else begin
-        let signo, code =
-          match ec with
-          | 0x00 | 0x0e | 0x18 | 0x19 | 0x1c | 0x1d -> (4, 1) (* SIGILL: undefined, sysreg, SVE, FPAC, SME *)
-          | 0x20 | 0x21 | 0x24 | 0x25 -> (11, 1) (* SIGSEGV, SEGV_MAPERR *)
-          | 0x22 | 0x26 -> (7, 1) (* SIGBUS, BUS_ADRALN *)
-          | 0x2c -> (8, 0) (* SIGFPE *)
-          | 0x3c -> (5, 1) (* SIGTRAP *)
-          | _ -> (11, 0)
-        in
-        let addr = if signo = 4 || signo = 5 then Guest.get th.ctx Guest.r_pc else far in
-        if !trace then Log.info (fun m -> m "[%d/%d] signal %d at pc=%#x addr=%#x" (th.proc).process_state.Process.proc_pid th.tid signo (Guest.get th.ctx Guest.r_pc) addr);
-        if th.sigmask land (1 lsl (signo - 1)) = 0 && deliver th signo ~code ~addr then loop (n - 1)
-        else begin
-          dump th;
-          if (th.proc).process_state.Process.proc_pid = !init_pid then Guest.console_write (Printf.sprintf "\r\n[kykeon] guest killed by signal %d; see log above\r\n" signo);
-          proc_exit th.proc signo;
-          Lwt.return_unit
-        end
-      end
-    end
-  in
-  loop 256
-
-let spawn_thread th = Lwt.async (fun () -> run th)
+module Runtime = Kernel_runtime
+module Runtime_runtime = Kernel_runtime_adapter
+let runtime_config = {Runtime.runtime_high_base=Guest.high_base;runtime_esr=Guest.r_esr;runtime_far=Guest.r_far;runtime_pc=Guest.r_pc}
+let runtime_effects = {
+  Runtime_runtime.alive=(fun th -> th.alive);pending=(fun th -> th.pending<>[]);deliver_pending;
+  scope=(fun th body -> Guest.with_space th.proc.process_state.Process.proc_gspace body);
+  enter=(fun th -> Guest.enter_space th.ctx th.proc.process_state.Process.proc_space);
+  get=(fun th index -> Guest.get th.ctx index);set=(fun th index value -> Guest.set th.ctx index value);increment=(fun () -> incr syscalls);
+  syscall;classify=(function Guest.Fault -> Runtime.Runtime_guest_fault | error -> Runtime.Runtime_other error);
+  state=(fun promise -> match Lwt.state promise with Lwt.Return value -> Runtime.Runtime_return value | Lwt.Fail error -> Runtime.Runtime_failed error | Lwt.Sleep -> Runtime.Runtime_pending);
+  pause=Lwt.pause;trace=(fun () -> !trace);
+  log_error=(fun th nr error -> Log.err (fun m -> m "[%d] syscall %d raised %s" th.proc.process_state.Process.proc_pid nr (Printexc.to_string error)));
+  log_result=(fun th nr result -> Log.info (fun m -> m "[%d/%d] sys %d(%#x, %#x, %#x) = %d" th.proc.process_state.Process.proc_pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2) result));
+  log_block=(fun th nr -> Log.info (fun m -> m "[%d/%d] blocks in sys %d(%#x, %#x, %#x)" th.proc.process_state.Process.proc_pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2)));
+  log_signal=(fun th signo address -> Log.info (fun m -> m "[%d/%d] signal %d at pc=%#x addr=%#x" th.proc.process_state.Process.proc_pid th.tid signo (Guest.get th.ctx Guest.r_pc) address));dump;
+  hvm=(fun th -> th.proc.process_state.Process.proc_hvm);cow=(fun high -> high.high_state.Memory.space_cow);
+  has_page=(fun high address -> Hashtbl.mem high.high_state.Memory.space_pages address);page=(fun th address -> ignore (hvm_page th.proc address));
+  mask=(fun th -> th.sigmask);deliver=(fun th signo code address -> deliver th signo ~code ~addr:address);
+  pid=(fun th -> th.proc.process_state.Process.proc_pid);init_pid=(fun () -> !init_pid);
+  console=(fun signo -> Guest.console_write (Printf.sprintf "\r\n[kykeon] guest killed by signal %d; see log above\r\n" signo));
+  exit=(fun th status -> proc_exit th.proc status);async=Lwt.async
+}
+let run th = Runtime_runtime.run runtime_effects runtime_config th
+let spawn_thread th = Runtime_runtime.spawn runtime_effects runtime_config th
 let () = spawn_thread_ref := spawn_thread
 let () = do_execve_ref := do_execve
 

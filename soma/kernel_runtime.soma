@@ -1,0 +1,111 @@
+(** Cooperative thread execution and trap policy. The existing 256-trap
+    batch is a yield boundary, not an execution limit. Restarts are unbounded.
+    Thread owners, translation, contexts, promises and high-memory handles
+    stay opaque; live owner/state reads occur at each primitive request. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool.
+Import kernel_policy.
+Record runtime_config:={runtime_high_base:PrimInt63.int;runtime_esr:PrimInt63.int;runtime_far:PrimInt63.int;runtime_pc:PrimInt63.int}.
+Definition no_result:=PrimInt63.lsl one 62%uint63.
+Inductive runtime_error(X:Type):=Runtime_guest_fault|Runtime_other(error:X).
+Arguments Runtime_guest_fault {X}. Arguments Runtime_other {X} error.
+Inductive runtime_promise_state(X:Type):=Runtime_return(value:PrimInt63.int)|Runtime_failed(error:X)|Runtime_pending.
+Arguments Runtime_return {X} value. Arguments Runtime_failed {X} error. Arguments Runtime_pending {X}.
+Inductive handler_action(T X:Type):=Handler_done(value:PrimInt63.int)|Handler_log(thread:T)(number:PrimInt63.int)(error:X)(continue:handler_action T X).
+Arguments Handler_done {T X} value. Arguments Handler_log {T X} thread number error continue.
+Definition syscall_error {T X}thread number(error:runtime_error X):handler_action T X:=match error with
+ |Runtime_guest_fault=>Handler_done(sub zero 14%uint63)
+ |Runtime_other error=>Handler_log thread number error(Handler_done(sub zero 5%uint63))end.
+Section Runtime.
+Context {T H Q X:Type}.
+Inductive runtime_action:=
+| Runtime_done
+| Runtime_alive(thread:T)(continue:bool->runtime_action)
+| Runtime_has_pending(thread:T)(continue:bool->runtime_action)
+| Runtime_deliver_pending(thread:T)(continue:runtime_action)
+| Runtime_scope(thread:T)(body:runtime_action)
+| Runtime_enter(thread:T)(continue:runtime_action)
+| Runtime_get(thread:T)(index:PrimInt63.int)(continue:PrimInt63.int->runtime_action)
+| Runtime_set(thread:T)(index value:PrimInt63.int)(continue:runtime_action)
+| Runtime_increment(continue:runtime_action)
+| Runtime_call(thread:T)(number:PrimInt63.int)(handler:runtime_error X->handler_action T X)(continue:Q->runtime_action)
+| Runtime_state(promise:Q)(continue:runtime_promise_state X->runtime_action)
+| Runtime_await(promise:Q)(continue:PrimInt63.int->runtime_action)
+| Runtime_fail(error:X)
+| Runtime_pause(continue:runtime_action)
+| Runtime_trace(continue:bool->runtime_action)
+| Runtime_log_result(thread:T)(number result:PrimInt63.int)(continue:runtime_action)
+| Runtime_log_block(thread:T)(number:PrimInt63.int)(continue:runtime_action)
+| Runtime_log_signal(thread:T)(signo address:PrimInt63.int)(continue:runtime_action)
+| Runtime_dump(thread:T)(continue:runtime_action)
+| Runtime_hvm(thread:T)(continue:option H->runtime_action)
+| Runtime_cow(high:H)(continue:PrimInt63.int->PrimInt63.int->runtime_action)
+| Runtime_has_page(high:H)(address:PrimInt63.int)(continue:bool->runtime_action)
+| Runtime_page(thread:T)(address:PrimInt63.int)(continue:bool->runtime_action)
+| Runtime_mask(thread:T)(continue:PrimInt63.int->runtime_action)
+| Runtime_deliver(thread:T)(signo code address:PrimInt63.int)(continue:bool->runtime_action)
+| Runtime_pid(thread:T)(continue:PrimInt63.int->runtime_action)
+| Runtime_init_pid(continue:PrimInt63.int->runtime_action)
+| Runtime_console(signo:PrimInt63.int)(continue:runtime_action)
+| Runtime_exit(thread:T)(status:PrimInt63.int)(continue:runtime_action)
+| Runtime_async(body continue:runtime_action)
+| Runtime_loop(config:runtime_config)(thread:T)(remaining:PrimInt63.int)
+| Runtime_step(config:runtime_config)(thread:T)(remaining:PrimInt63.int)
+| Runtime_start(config:runtime_config)(thread:T).
+Definition loop_step config thread remaining:=Runtime_alive thread(fun alive=>if alive then
+ if eq remaining zero then Runtime_pause(Runtime_start config thread)else Runtime_scope thread(Runtime_step config thread remaining)
+ else Runtime_done).
+Definition finish config thread number pc_before result continue:=Runtime_trace(fun trace=>
+ let finish:=if eq result no_result then continue else Runtime_get thread(runtime_pc config)(fun pc=>
+  if eq pc pc_before then Runtime_set thread zero result continue else continue)in
+ if trace then Runtime_log_result thread number result finish else finish).
+Definition dispatch_state config thread remaining number pc_before promise state:=match state with
+ |Runtime_return result=>finish config thread number pc_before result(Runtime_loop config thread(sub remaining one))
+ |Runtime_failed error=>Runtime_fail error
+ |Runtime_pending=>Runtime_trace(fun trace=>let wait:=Runtime_await promise(fun result=>finish config thread number pc_before result(Runtime_start config thread))in
+  if trace then Runtime_log_block thread number wait else wait)end.
+Definition syscall_step config thread remaining:=Runtime_increment(Runtime_get thread 8%uint63(fun number=>Runtime_get thread(runtime_pc config)(fun pc_before=>
+ Runtime_call thread number(syscall_error thread number)(fun promise=>Runtime_state promise(dispatch_state config thread remaining number pc_before promise))))).
+Definition fault_signal ec:=
+ if eq ec zero||eq ec 14%uint63||eq ec 24%uint63||eq ec 25%uint63||eq ec 28%uint63||eq ec 29%uint63 then(4%uint63,one)
+ else if eq ec 32%uint63||eq ec 33%uint63||eq ec 36%uint63||eq ec 37%uint63 then(11%uint63,one)
+ else if eq ec 34%uint63||eq ec 38%uint63 then(7%uint63,one)
+ else if eq ec 44%uint63 then(8%uint63,zero)else if eq ec 60%uint63 then(5%uint63,one)else(11%uint63,zero).
+Definition terminate thread signo:=Runtime_dump thread(Runtime_init_pid(fun init=>Runtime_pid thread(fun pid=>
+ let finish:=Runtime_exit thread signo Runtime_done in if eq pid init then Runtime_console signo finish else finish))).
+Definition signal_step config thread remaining ec far:=let '(signo,code):=fault_signal ec in
+ let deliver address:=Runtime_trace(fun trace=>let next:=Runtime_mask thread(fun mask=>
+  if eq(PrimInt63.land mask(shift_left one(sub signo one)))zero then Runtime_deliver thread signo code address(fun delivered=>
+   if delivered then Runtime_loop config thread(sub remaining one)else terminate thread signo)
+  else terminate thread signo)in if trace then Runtime_log_signal thread signo address next else next)in
+ if eq signo 4%uint63||eq signo 5%uint63 then Runtime_get thread(runtime_pc config)deliver else deliver far.
+Definition page_lookup thread far(continue:bool->runtime_action):=Runtime_hvm thread(fun found=>match found with None=>continue false|Some high=>
+  Runtime_has_page high(PrimInt63.land far(complement 4095%uint63))(fun present=>if present then continue false else Runtime_page thread far continue)end).
+Definition populate config thread ec far(continue:bool->runtime_action):=
+ if eq ec 32%uint63||eq ec 33%uint63||eq ec 36%uint63||eq ec 37%uint63 then
+ let pages:=page_lookup thread far continue in
+ if le(runtime_high_base config)far then pages else Runtime_hvm thread(fun found=>match found with None=>continue false
+ |Some high=>Runtime_cow high(fun low high=>if le low far&&lt far high then pages else continue false)end)
+ else continue false.
+Definition step_after_pending config thread remaining:=Runtime_enter thread(Runtime_get thread(runtime_esr config)(fun esr=>
+ let ec:=PrimInt63.land(PrimInt63.lsr esr 26%uint63)63%uint63 in
+ if eq ec 21%uint63 then syscall_step config thread remaining else Runtime_get thread(runtime_far config)(fun far=>
+ populate config thread ec far(fun populated=>if populated then Runtime_loop config thread(sub remaining one)else signal_step config thread remaining ec far)))).
+Definition step config thread remaining:=Runtime_has_pending thread(fun pending=>let next:=step_after_pending config thread remaining in
+ if pending then Runtime_deliver_pending thread next else next).
+Definition start config thread:=Runtime_loop config thread 256%uint63.
+Definition spawn config thread:=Runtime_async(Runtime_start config thread)Runtime_done.
+End Runtime.
+Arguments Runtime_done {T H Q X}.
+Arguments Runtime_alive {T H Q X} thread continue. Arguments Runtime_has_pending {T H Q X} thread continue.
+Arguments Runtime_deliver_pending {T H Q X} thread continue. Arguments Runtime_scope {T H Q X} thread body. Arguments Runtime_enter {T H Q X} thread continue.
+Arguments Runtime_get {T H Q X} thread index continue. Arguments Runtime_set {T H Q X} thread index value continue. Arguments Runtime_increment {T H Q X} continue.
+Arguments Runtime_call {T H Q X} thread number handler continue. Arguments Runtime_state {T H Q X} promise continue. Arguments Runtime_await {T H Q X} promise continue.
+Arguments Runtime_fail {T H Q X} error. Arguments Runtime_pause {T H Q X} continue. Arguments Runtime_trace {T H Q X} continue.
+Arguments Runtime_log_result {T H Q X} thread number result continue. Arguments Runtime_log_block {T H Q X} thread number continue.
+Arguments Runtime_log_signal {T H Q X} thread signo address continue. Arguments Runtime_dump {T H Q X} thread continue.
+Arguments Runtime_hvm {T H Q X} thread continue. Arguments Runtime_cow {T H Q X} high continue. Arguments Runtime_has_page {T H Q X} high address continue.
+Arguments Runtime_page {T H Q X} thread address continue. Arguments Runtime_mask {T H Q X} thread continue. Arguments Runtime_deliver {T H Q X} thread signo code address continue.
+Arguments Runtime_pid {T H Q X} thread continue. Arguments Runtime_init_pid {T H Q X} continue. Arguments Runtime_console {T H Q X} signo continue. Arguments Runtime_exit {T H Q X} thread status continue.
+Arguments Runtime_async {T H Q X} body continue. Arguments Runtime_loop {T H Q X} config thread remaining. Arguments Runtime_step {T H Q X} config thread remaining. Arguments Runtime_start {T H Q X} config thread.
+Definition main:=(@start,@spawn,@loop_step,@step,@step_after_pending,@syscall_step,@dispatch_state,@finish,@page_lookup,@populate,@signal_step,@terminate,@fault_signal,@syscall_error).
