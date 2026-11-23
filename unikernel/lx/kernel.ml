@@ -850,10 +850,10 @@ let write_sockaddr domain address length_pointer ip port =
   Socket_memory.perform (Socket.write_sockaddr domain address length_pointer ip port)
 
 module Network = Kernel_network
-module Network_runtime = Kernel_network_adapter
+module Network_runtime = Kernel_network
 let network_native = {Network.data_length=String.length;data_byte=(fun text offset -> Char.code text.[offset]);data_slice=String.sub}
 let network_effects th arg = {
-  Network_runtime.arg; pid=(fun p -> p.process_state.Process.proc_pid);
+  Network_runtime.NativeBindings.arg; pid=(fun p -> p.process_state.Process.proc_pid);
   pipe=(fun capacity readers writers generation -> {pbuf=Buffer.create capacity;readers;writers;pgen=generation});
   pair=(fun flags creator rx tx -> mkobj ~fl:flags (Sockpair {rx;tx;creator_pid=creator}));
   socket=(fun capacity initial -> {

@@ -1,5 +1,5 @@
 module N=Kernel_network
-module A=Kernel_network_adapter
+module A=Kernel_network
 module R=Ocaml_kernel_network_reference
 module P=Kernel_process
 module D=Kernel_syscall
@@ -7,7 +7,7 @@ open R
 open Lwt.Infix
 let native={N.data_length=String.length;data_byte=(fun text offset->Char.code text.[offset]);data_slice=String.sub}
 let effects arg={
- A.arg;pid=(fun p->p.process_state.P.proc_pid);
+ A.NativeBindings.arg;pid=(fun p->p.process_state.P.proc_pid);
  pipe=(fun capacity readers writers generation->{pbuf=Buffer.create capacity;readers;writers;pgen=generation});
  pair=(fun flags creator rx tx->R.mkobj ~fl:flags(Sockpair{rx;tx;creator_pid=creator}));
  socket=(fun capacity initial->{domain=initial.N.socket_domain;stype=initial.N.socket_type;flow=initial.N.socket_flow;connecting=initial.N.socket_connecting;
@@ -35,6 +35,58 @@ let effects arg={
  read_object=(fun o address size->R.obj_read()o address size);write_object=(fun o data->R.obj_write()o data);
  send=(fun k o data destination->R.sock_send()k o data destination)
 }
+module F=Ocaml_kernel_network_adapter_reference
+let frozen_effects e={
+ F.arg=e.A.NativeBindings.arg;
+ pid=e.A.NativeBindings.pid;
+ pipe=e.A.NativeBindings.pipe;
+ pair=e.A.NativeBindings.pair;
+ socket=e.A.NativeBindings.socket;
+ object_=e.A.NativeBindings.object_;
+ install=e.A.NativeBindings.install;
+ write16=e.A.NativeBindings.write16;
+ write32=e.A.NativeBindings.write32;
+ read32=e.A.NativeBindings.read32;
+ fd=e.A.NativeBindings.fd;
+ view=e.A.NativeBindings.view;
+ state=e.A.NativeBindings.state;
+ get=e.A.NativeBindings.get;
+ set=e.A.NativeBindings.set;
+ peer=e.A.NativeBindings.peer;
+ read_address=e.A.NativeBindings.read_address;
+ write_address=e.A.NativeBindings.write_address;
+ stack=e.A.NativeBindings.stack;
+ local_ip=e.A.NativeBindings.local_ip;
+ allowed=e.A.NativeBindings.allowed;
+ denied=e.A.NativeBindings.denied;
+ trace=e.A.NativeBindings.trace;
+ log_connect=e.A.NativeBindings.log_connect;
+ connect=e.A.NativeBindings.connect;
+ async=e.A.NativeBindings.async;
+ flow=e.A.NativeBindings.flow;
+ append=e.A.NativeBindings.append;
+ read=e.A.NativeBindings.read;
+ notify=e.A.NativeBindings.notify;
+ log_failed=e.A.NativeBindings.log_failed;
+ peek=e.A.NativeBindings.peek;
+ read64=e.A.NativeBindings.read64;
+ write64=e.A.NativeBindings.write64;
+ queue_empty=e.A.NativeBindings.queue_empty;
+ queue_peek=e.A.NativeBindings.queue_peek;
+ queue_peek_opt=e.A.NativeBindings.queue_peek_opt;
+ builder=e.A.NativeBindings.builder;
+ builder_length=e.A.NativeBindings.builder_length;
+ builder_append=e.A.NativeBindings.builder_append;
+ builder_char=e.A.NativeBindings.builder_char;
+ log_dns=e.A.NativeBindings.log_dns;
+ read_object=e.A.NativeBindings.read_object;
+ write_object=e.A.NativeBindings.write_object;
+ send=e.A.NativeBindings.send;
+}
+let frozen_backend=ref false
+let execute ops action=if !frozen_backend then F.perform(frozen_effects ops)action else A.perform ops action
+let with_frozen f=Fun.protect ~finally:(fun()->frozen_backend:=false)(fun()->frozen_backend:=true;f())
+
 let action p=function D.Sys_socketpair->N.sys_socketpair p|D.Sys_socket->N.sys_socket p|D.Sys_connect->N.sys_connect p|D.Sys_bind->N.sys_bind p|D.Sys_sockname local->N.sys_sockname p local|D.Sys_sendto->N.sys_sendto native p|D.Sys_recvfrom->N.sys_recvfrom p|D.Sys_message_io send->N.sys_message_io p send|_->assert false
 let err=function R.Fault->"fault"|R.Foreign n->"foreign:"^string_of_int n|e->Printexc.to_string e
 let promise_state unitpromise=match Real_lwt.state unitpromise with Real_lwt.Sleep->`Sleep|Real_lwt.Return()->`Return|Real_lwt.Fail e->`Fail(err e)
@@ -109,7 +161,7 @@ let capture ?failure ?(error=R.Fault)c kind original=
  |32,"peek"->k.peer<-Some("new-peer",55)
  |_->());
  R.events:=[];R.index:=0;R.failure:=failure;
- let run()=if original then R.syscall th kind else A.perform(effects(R.reg th))(action p kind)in
+ let run()=if original then R.syscall th kind else execute(effects(R.reg th))(action p kind)in
  let answer=try Ok(Real_lwt.with_value R.scope(Some 700)run)with e->Error(err e)in
  let sock_snapshot (k:R.sock)=k.domain,k.stype,Option.map(fun (f:Net.flow)->f.Net.id)k.flow,k.connecting,Real_buffer.contents k.rx.raw,k.eof,k.serr,k.lport,k.peer,k.udpq.qid,
   List.of_seq(Real_queue.to_seq k.udpq.raw),promise_state k.wq,k.sgen in
@@ -133,7 +185,9 @@ let capture ?failure ?(error=R.Fault)c kind original=
    R.events:=("wake",[],[],Real_lwt.get R.scope)::!(R.events);wake());
   phases:=snap()::!phases;drain(limit-1)in drain 1000;List.rev !phases
 let check ?failure ?error c kind=
- let expected=capture ?failure ?error c kind true in let actual=capture ?failure ?error c kind false in incr count;
+ let expected=capture ?failure ?error c kind true in let actual=capture ?failure ?error c kind false in
+ let frozen=with_frozen(fun()->capture ?failure ?error c kind false)in
+ if frozen<>actual then failwith "Soma networking executor differs from the frozen adapter";incr count;
  if expected<>actual then begin
  Printf.eprintf"Network mismatch #%d kind=%s obj=%d stype=%d flags=%#x mutation=%d delay=%d failure=%s\n" !count
   (match kind with D.Sys_socketpair->"socketpair"|D.Sys_socket->"socket"|D.Sys_connect->"connect"|D.Sys_bind->"bind"|D.Sys_sockname b->if b then"getsockname"else"getpeername"|D.Sys_sendto->"sendto"|D.Sys_recvfrom->"recvfrom"|D.Sys_message_io b->if b then"sendmsg"else"recvmsg"|_->"?")c.object_kind c.stype c.flags c.mutation c.delay(match failure with None->"none"|Some n->string_of_int n);
@@ -308,3 +362,33 @@ let ()=
  done;
  large_vectors_and_dns();
  Printf.printf"PASS: %d total socket control/data comparisons match original OCaml, including send/receive/message I/O, complete iov reads, DNS bytes/builders, scopes, callback faults and unbounded vectors/labels.\n" !count
+
+let ()=
+ R.failure:=None;R.hook:=(fun _->());
+ let ops=effects(fun _->assert false)in
+ List.iter(fun pending->
+  let done_=N.Network_done(N.Network_wait pending)in
+  assert_contract"terminal wait borrows the exact native promise"(A.perform ops done_==pending&&F.perform(frozen_effects ops)done_==pending)
+ )[Real_lwt.return 19;Real_lwt.fail R.Fault;fst(Real_lwt.task())];
+ assert_contract"pump terminal borrows the shared unit promise"(A.pump ops N.Pump_done==Real_lwt.return_unit);
+ let message=Bytes.to_string(Bytes.of_string"native network bounds")in
+ let invalid run=try ignore(run(N.Network_invalid_argument message));false with Invalid_argument text->text==message in
+ assert_contract"native network invalid_argument borrows its message"(invalid(A.control ops)&&invalid(F.control(frozen_effects ops)));
+ let weak value=let w=Weak.create 1 in Weak.set w 0(Some value);w in
+ let observe generated=
+  R.failure:=None;R.hook:=(fun _->());R.events:=[];R.jobs:=[];
+  let first=ref true and parent=ref(Weak.create 0)and payload=ref(Weak.create 0)and supplied=ref None and observations=ref[]in
+  let flow={Net.id=1;read=(fun()->if not !first then Real_lwt.return `Eof else begin
+   first:=false;let data=Bytes.to_string(Bytes.make 4096 'x')in
+   let reply=`Data data in parent:=weak reply;payload:=weak data;supplied:=Some data;Real_lwt.return reply end);
+   write=(fun _->Real_lwt.return(Ok()));close=(fun()->Real_lwt.return_unit)}in
+  let socket={domain=2;stype=1;flow=Some flow;connecting=false;rx=Buffer.create 1;eof=false;serr=0;lport=0;peer=None;udpq=Queue.create();wq=Real_lwt.return_unit;sgen=0}in
+  let ops={ops with A.NativeBindings.append=(fun _ data->
+   Gc.full_major();observations:=(Weak.check !parent 0,Weak.check !payload 0,data==Option.get !supplied,Real_lwt.get R.scope)::!observations)}in
+  let pending=Real_lwt.with_value R.scope(Some 73)(fun()->
+   if generated then A.pump ops(N.pump_step socket flow)else F.pump(frozen_effects ops)(N.pump_step socket flow))in
+  assert_contract"pump callback result is the original shared promise"(pending==Real_lwt.return_unit);
+  !observations,socket.eof,socket.sgen in
+ let raw=observe false in let generated=observe true in
+ assert_contract"pump reply parents/payloads/callback scopes match the frozen adapter"(raw=generated);
+ Printf.printf"PASS: %d network comparisons/contracts with frozen-adapter replay, promise/message identity, borrowed read payloads and callback Weak/context checks.\n" !count

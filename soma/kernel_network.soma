@@ -2,6 +2,8 @@
     promises are opaque. Completion updates and detached read pumping are
     explicit source actions, including unbounded pump continuation steps. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import network_protocol.
 From Stdlib Require Import List Bool Strings.String.
 Import kernel_policy.
 Import ListNotations.
@@ -244,4 +246,183 @@ Arguments Network_dns_append {P O K B F N Q S} native data builder offset size n
 Arguments Network_iovs {P O K B F N Q S} pointer index count pairs continue. Arguments Network_gather {P O K B F N Q S} pairs parts continue.
 Arguments Network_invalid_argument {P O K B F N Q S} message. Arguments Network_read {P O K B F N Q S} object address size continue.
 Arguments Network_write {P O K B F N Q S} object data. Arguments Network_send {P O K B F N Q S} socket object data destination.
-Definition main:=(@sys_socketpair,@sys_socket,@sys_connect,@sys_bind,@sys_sockname,@connected,@pump_step,@received, @initial_socket,@sys_sendto,@sys_recvfrom,@sys_message_io,@dns_step,@dns_append_step,@iov_step,@gather_step).
+Definition policy_main:=(@sys_socketpair,@sys_socket,@sys_connect,@sys_bind,@sys_sockname,@connected,@pump_step,@received, @initial_socket,@sys_sendto,@sys_recvfrom,@sys_message_io,@dns_step,@dns_append_step,@iov_step,@gather_step).
+
+Module NativeBindings.
+Record effects (P O K B F N S : Type) := {
+ arg : nat -> PrimInt63.int; pid : P -> PrimInt63.int;
+ pipe : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> B;
+ pair : PrimInt63.int -> PrimInt63.int -> B -> B -> O;
+ socket : PrimInt63.int -> socket_view F -> K;
+ object_ : PrimInt63.int -> K -> O;
+ install : P -> O -> bool -> PrimInt63.int;
+ write16 : PrimInt63.int -> PrimInt63.int -> unit; write32 : PrimInt63.int -> PrimInt63.int -> unit;
+ read32 : PrimInt63.int -> PrimInt63.int;
+ fd : P -> PrimInt63.int -> option O; view : O -> object_view K; state : K -> socket_view F;
+ get : K -> socket_field -> PrimInt63.int; set : K -> socket_field -> PrimInt63.int -> unit;
+ peer : K -> (string * PrimInt63.int) -> unit;
+ read_address : PrimInt63.int -> option (string * PrimInt63.int);
+ write_address : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> string -> PrimInt63.int -> unit;
+ stack : unit -> option N; local_ip : N -> string;
+ allowed : string -> PrimInt63.int -> bool;
+ denied : P -> string -> PrimInt63.int -> unit; trace : unit -> bool;
+ log_connect : P -> string -> PrimInt63.int -> unit;
+ connect : N -> string -> PrimInt63.int -> Soma.Handles.promise (Native.result F string);
+ async : Native.callback unit (Soma.Handles.promise unit) -> unit;
+ flow : K -> F -> unit; append : K -> string -> unit;
+ read : F -> Soma.Handles.promise network_protocol.read_reply;
+ notify : unit -> unit; log_failed : P -> string -> PrimInt63.int -> string -> unit;
+ peek : PrimInt63.int -> PrimInt63.int -> string;
+ read64 : PrimInt63.int -> PrimInt63.int; write64 : PrimInt63.int -> PrimInt63.int -> unit;
+ queue_empty : K -> bool; queue_peek : K -> ((string * PrimInt63.int) * string);
+ queue_peek_opt : K -> option ((string * PrimInt63.int) * string);
+ builder : PrimInt63.int -> S; builder_length : S -> PrimInt63.int;
+ builder_append : S -> string -> unit; builder_char : S -> PrimInt63.int -> unit; log_dns : S -> unit;
+ read_object : O -> PrimInt63.int -> PrimInt63.int -> Soma.Handles.promise PrimInt63.int;
+ write_object : O -> string -> Soma.Handles.promise PrimInt63.int;
+ send : K -> O -> string -> option (string * PrimInt63.int) -> Soma.Handles.promise PrimInt63.int
+}.
+Arguments arg {P O K B F N S} _.
+Arguments pid {P O K B F N S} _.
+Arguments pipe {P O K B F N S} _.
+Arguments pair {P O K B F N S} _.
+Arguments socket {P O K B F N S} _.
+Arguments object_ {P O K B F N S} _.
+Arguments install {P O K B F N S} _.
+Arguments write16 {P O K B F N S} _.
+Arguments write32 {P O K B F N S} _.
+Arguments read32 {P O K B F N S} _.
+Arguments fd {P O K B F N S} _.
+Arguments view {P O K B F N S} _.
+Arguments state {P O K B F N S} _.
+Arguments get {P O K B F N S} _.
+Arguments set {P O K B F N S} _.
+Arguments peer {P O K B F N S} _.
+Arguments read_address {P O K B F N S} _.
+Arguments write_address {P O K B F N S} _.
+Arguments stack {P O K B F N S} _.
+Arguments local_ip {P O K B F N S} _.
+Arguments allowed {P O K B F N S} _.
+Arguments denied {P O K B F N S} _.
+Arguments trace {P O K B F N S} _.
+Arguments log_connect {P O K B F N S} _.
+Arguments connect {P O K B F N S} _.
+Arguments async {P O K B F N S} _.
+Arguments flow {P O K B F N S} _.
+Arguments append {P O K B F N S} _.
+Arguments read {P O K B F N S} _.
+Arguments notify {P O K B F N S} _.
+Arguments log_failed {P O K B F N S} _.
+Arguments peek {P O K B F N S} _.
+Arguments read64 {P O K B F N S} _.
+Arguments write64 {P O K B F N S} _.
+Arguments queue_empty {P O K B F N S} _.
+Arguments queue_peek {P O K B F N S} _.
+Arguments queue_peek_opt {P O K B F N S} _.
+Arguments builder {P O K B F N S} _.
+Arguments builder_length {P O K B F N S} _.
+Arguments builder_append {P O K B F N S} _.
+Arguments builder_char {P O K B F N S} _.
+Arguments log_dns {P O K B F N S} _.
+Arguments read_object {P O K B F N S} _.
+Arguments write_object {P O K B F N S} _.
+Arguments send {P O K B F N S} _.
+End NativeBindings.
+Definition native_read_reply (value : Native.result string (Native.result unit string)) := match value with
+ | Native.Ok data => Read_data data
+ | Native.Error (Native.Ok _) => Read_eof
+ | Native.Error (Native.Error message) => Read_error message end.
+Definition native_connect_reply {F} (value : Native.result F string) := match value with
+ | Native.Ok flow => Connect_ok flow | Native.Error message => Connect_error message end.
+Section NativeExecution.
+Context {P O K B F N S : Type}.
+Context (ops : NativeBindings.effects P O K B F N S).
+Import NativeBindings.
+Definition pump_program (initial : @pump_action K F) :=
+ Native.Bind (Native.New_callback (fun self current => match current with
+ | Pump_done => Native.Promise_unit
+ | Pump_read flow next => Native.Promise_bind (fun _ => read ops flow)
+   (fun reply => Native.Export (Native.Bind (Native.Call_callback network_protocol.view_read_reply reply)
+    (fun value => Native.Call_callback self (next (native_read_reply value)))))
+ | Pump_append socket text next => Native.Invoke (fun _ => append ops socket text) (fun _ => Native.Call_callback self next)
+ | Pump_get socket field next => Native.Invoke (fun _ => get ops socket field) (fun value => Native.Call_callback self (next value))
+ | Pump_set socket field value next => Native.Invoke (fun _ => set ops socket field value) (fun _ => Native.Call_callback self next)
+ | Pump_notify next => Native.Invoke (notify ops) (fun _ => Native.Call_callback self next)
+ | Pump_again socket flow => Native.Call_callback self (pump_step socket flow) end))
+ (fun self => Native.Call_callback self initial).
+Definition pump initial := Native.Export (pump_program initial).
+Fixpoint complete_program (current : @connection_action P K F) : Native.program PrimInt63.int := match current with
+ | Connection_done value => Native.Return value
+ | Connection_flow socket flow next => Native.Invoke (fun _ => NativeBindings.flow ops socket flow) (fun _ => complete_program next)
+ | Connection_get socket field next => Native.Invoke (fun _ => get ops socket field) (fun value => complete_program (next value))
+ | Connection_set socket field value next => Native.Invoke (fun _ => set ops socket field value) (fun _ => complete_program next)
+ | Connection_notify next => Native.Invoke (notify ops) (fun _ => complete_program next)
+ | Connection_pump socket flow next => Native.Bind (Native.New_callback (fun _ _ => pump_program (pump_step socket flow)))
+    (fun body => Native.Invoke (fun _ => async ops body) (fun _ => complete_program next))
+ | Connection_failed process ip port message next => Native.Invoke (fun _ => log_failed ops process ip port message) (fun _ => complete_program next) end.
+Definition complete current := Native.Export (complete_program current).
+Definition control_step (current : @network_action P O K B F N (Soma.Handles.promise PrimInt63.int) S)
+ : Native.program (Native.progress (@network_action P O K B F N (Soma.Handles.promise PrimInt63.int) S)
+   (@network_finish P O K B F N (Soma.Handles.promise PrimInt63.int) S)) := match current with
+ | Network_done result => Native.Return (Native.Finish result)
+ | Network_arg index next => Native.Invoke (fun _ => arg ops index) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_pid process next => Native.Invoke (fun _ => pid ops process) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_pipe capacity readers writers generation next => Native.Invoke (fun _ => pipe ops capacity readers writers generation) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_pair flags creator rx tx next => Native.Invoke (fun _ => pair ops flags creator rx tx) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_socket capacity initial next => Native.Invoke (fun _ => socket ops capacity initial) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_object flags socket next => Native.Invoke (fun _ => object_ ops flags socket) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_install process object cloexec next => Native.Invoke (fun _ => install ops process object cloexec) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_read32 address next => Native.Invoke (fun _ => read32 ops address) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_fd process number next => Native.Invoke (fun _ => fd ops process number) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_view object next => Native.Invoke (fun _ => view ops object) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_state socket next => Native.Invoke (fun _ => state ops socket) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_get socket field next => Native.Invoke (fun _ => get ops socket field) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_read_address address next => Native.Invoke (fun _ => read_address ops address) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_stack  next => Native.Invoke (fun _ => stack ops tt) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_local_ip network next => Native.Invoke (fun _ => local_ip ops network) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_allowed ip port next => Native.Invoke (fun _ => allowed ops ip port) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_trace  next => Native.Invoke (fun _ => trace ops tt) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_peek address size next => Native.Invoke (fun _ => peek ops address size) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_read64 address next => Native.Invoke (fun _ => read64 ops address) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_queue_empty socket next => Native.Invoke (fun _ => queue_empty ops socket) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_queue_peek socket next => Native.Invoke (fun _ => queue_peek ops socket) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_queue_peek_opt socket next => Native.Invoke (fun _ => queue_peek_opt ops socket) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_builder capacity next => Native.Invoke (fun _ => builder ops capacity) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_builder_length buffer next => Native.Invoke (fun _ => builder_length ops buffer) (fun value => Native.Return (Native.Continue (next value)))
+ | Network_write16 address value next => Native.Invoke (fun _ => write16 ops address value) (fun _ => Native.Return (Native.Continue next))
+ | Network_write32 address value next => Native.Invoke (fun _ => write32 ops address value) (fun _ => Native.Return (Native.Continue next))
+ | Network_set socket field value next => Native.Invoke (fun _ => set ops socket field value) (fun _ => Native.Return (Native.Continue next))
+ | Network_peer socket address next => Native.Invoke (fun _ => peer ops socket address) (fun _ => Native.Return (Native.Continue next))
+ | Network_write_address domain address size ip port next => Native.Invoke (fun _ => write_address ops domain address size ip port) (fun _ => Native.Return (Native.Continue next))
+ | Network_denied process ip port next => Native.Invoke (fun _ => denied ops process ip port) (fun _ => Native.Return (Native.Continue next))
+ | Network_log_connect process ip port next => Native.Invoke (fun _ => log_connect ops process ip port) (fun _ => Native.Return (Native.Continue next))
+ | Network_write64 address value next => Native.Invoke (fun _ => write64 ops address value) (fun _ => Native.Return (Native.Continue next))
+ | Network_builder_append buffer text next => Native.Invoke (fun _ => builder_append ops buffer text) (fun _ => Native.Return (Native.Continue next))
+ | Network_builder_char buffer byte next => Native.Invoke (fun _ => builder_char ops buffer byte) (fun _ => Native.Return (Native.Continue next))
+ | Network_log_dns buffer next => Native.Invoke (fun _ => log_dns ops buffer) (fun _ => Native.Return (Native.Continue next))
+ | Network_connect network ip port handler next => Native.Bind
+    (Native.Promise_map (fun _ => connect ops network ip port)
+      (fun reply => Native.Export (complete_program (handler (native_connect_reply reply)))))
+    (fun pending => Native.Return (Native.Continue (next pending)))
+ | Network_detach pending next => Native.Bind (Native.New_callback (fun _ _ =>
+    Native.Promise_map (fun _ => pending) (fun _ => Native.Export (Native.Return tt))))
+    (fun body => Native.Invoke (fun _ => async ops body) (fun _ => Native.Return (Native.Continue next)))
+ | Network_dns native data buffer offset next => Native.Return (Native.Continue (dns_step native data buffer offset next))
+ | Network_dns_append native data buffer offset size next_offset next => Native.Return (Native.Continue (dns_append_step native data buffer offset size next_offset next))
+ | Network_iovs pointer index count pairs next => Native.Return (Native.Continue (iov_step pointer index count pairs next))
+ | Network_gather pairs parts next => Native.Return (Native.Continue (gather_step pairs parts next))
+ | Network_invalid_argument message => Native.Raise_invalid_argument message end.
+Definition control_program initial := Native.Loop control_step initial.
+Definition control initial := Native.Export (control_program initial).
+Definition perform_program initial := Native.Bind (Native.New_callback (fun self current =>
+ Native.loop_then control_step current (fun result => match result with
+ | Network_return value => Native.Promise_return value
+ | Network_wait pending => Native.Return pending
+ | Network_read object address size next => Native.Promise_bind (fun _ => read_object ops object address size)
+    (fun value => Native.Export (Native.Call_callback self (next value)))
+ | Network_write object data => Native.Invoke (fun _ => write_object ops object data) Native.Return
+ | Network_send socket object data destination => Native.Invoke (fun _ => send ops socket object data destination) Native.Return end)))
+ (fun self => Native.Call_callback self initial).
+Definition perform initial := Native.Export (perform_program initial).
+End NativeExecution.
+Definition main := (@pump,@complete,@control,@perform,policy_main).

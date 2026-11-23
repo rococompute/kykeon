@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import subprocess
 import tempfile
 
@@ -2022,6 +2023,16 @@ MODULES = {
         "flags_case_summary_equivalent",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_network": ("kernel_network", {
+        "native_data_reply_borrows_the_payload",
+        "native_eof_reply_uses_the_nullary_branch",
+        "native_error_reply_borrows_the_message",
+        "native_connected_flow_borrows_the_flow",
+        "native_completion_returns_synchronously",
+        "native_control_terminal_keeps_its_exact_result",
+        "native_invalid_argument_keeps_its_message",
+        "native_register_lookup_precedes_advancement",
+        "native_connection_completion_has_the_original_map_boundary",
+        "native_detach_maps_to_unit_inside_its_callback",
         "initial_socket_has_no_flow", "initial_socket_has_no_peer", "initial_socket_is_disconnected",
         "initial_socket_error_zero", "initial_socket_generation_zero", "socketpair_allocates_buffer_before_registers",
         "socket_reads_domain_first", "connect_reads_descriptor_argument_first", "bind_reads_descriptor_argument_first",
@@ -2439,6 +2450,8 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
+FOREIGN_SOURCES = {"kernel_network": ("network_protocol.definition",)}
+
 DEPENDENCIES = {'shell_compat_arguments': [], 'shell_catalog': [], 'kernel_small': [], 'shell_interpreter': [], 'textutil_frontend': [], 'shell_api': [], 'boot_arguments': [], 'shell_command_envelope': [], 'vfs_creation': [], 'shell_scope': [], 'shell_lines': [], 'kernel_object_io': [], 'kernel_creation': [], 'kernel_flow': [], 'shell_lexical': [], 'shell_scanner_api': [], 'shell_checks': ['shell_words'], 'shell_clock': ['shell_words', 'shell_output'], 'shell_permissions': [], 'shell_channel': [], 'shell_lookup': ['shell_words'], 'shell_path_io': ['shell_words'], 'shell_heredoc': [], 'kernel_envelope': [], 'shell_utilities': [], 'shell_git': [], 'shell_file': [], 'shell_runtime': [], 'shell_ls': ['shell_words', 'shell_output'], 'shell_chmod': ['shell_words'], 'shell_mutation': ['shell_words', 'shell_output'], 'shell_links': [], 'regex_api': [], 'glob_api': [], 'shell_stat': ['shell_words'], 'shell_compgen': [], 'mem_runtime': [], 'workspace_exchange': [], 'workspace_control': [], 'kernel_process_calls': ['kernel_policy'], 'kernel_ready': ['kernel_policy'], 'kernel_high_init': [], 'pinbox_frontend': ['shell_words', 'pinbox_config', 'pinbox_command'], 'kernel_sysio': ['kernel_policy', 'kernel_vector'], 'shell_paths': ['shell_words', 'shell_output'], 'textutil_options': [], 'kernel_system': [], 'blk_policy': [], 'pinbox_persistence': ['shell_words', 'pinbox_config', 'pinbox_command'], 'guest_memory': [], 'kernel_wait': ['kernel_policy'], 'kernel_signal_calls': ['kernel_policy'], 'shell_read': ['shell_words'], 'workspace_snapshot': [], 'tar_fields': [], 'tar_load': ['tar_fields'], 'elf_segments': [], 'elf_stack': [], 'elf_header': [], 'elf_load': [], 'boot_layout': [], 'boot_jj': [], 'boot_screen': [], 'vfs_path': [], 'vfs_content': [], 'stubs_policy': ['shell_words'], 'cmd_path': [], 'cmd_helpers': ['shell_words', 'find_xargs'], 'workspace_protocol': [], 'workspace_apply': [], 'kernel_runtime': ['kernel_policy'], 'shell_transfer': ['shell_words', 'shell_output'], 'shell_patch': ['shell_words'], 'shell_simple': ['shell_words'], 'shell_launch': ['shell_words'], 'kernel_program': ['kernel_policy'], 'search_command': ['shell_words', 'search_options', 'search_select', 'search_walk', 'search_output'], 'find_command': ['shell_words'], 'textutil_transform_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'cmd_getopt': [], 'boot_network': [], 'kernel_events': ['kernel_policy'], 'textutil_stream_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'sed_runtime': ['shell_words', 'sed_policy'], 'pinbox_walk': ['shell_words'], 'find_xargs': ['shell_words'], 'find_action': ['shell_words'], 'boot_setup': [], 'boot_run': [], 'pinbox_hunks': ['shell_words'], 'pinbox_wait': ['shell_words'], 'textutil_sort_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_sort'], 'pinbox_command': ['shell_words', 'pinbox_config'], 'boot_policy': ['shell_words'], 'find_traversal': [], 'tty_policy': ['shell_words'], 'shell_redirection': ['shell_words'], 'textutil_diff_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_diff'], 'pinbox_bid': ['shell_words', 'pinbox_config'], 'tty_stream': ['shell_words'], 'find_predicate': ['shell_words', 'find_format'], 'pinbox_archive': ['shell_words'], 'regex_parser': ['shell_words'], 'kernel_network': ['kernel_policy'], 'pinbox_protocol': ['shell_words'], 'tty_screen': ['shell_words'], 'find_expression': ['shell_words'], 'search_walk': ['shell_words'], 'find_format': ['shell_words'], 'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
@@ -2471,11 +2484,15 @@ def generate(destination, module="allocator"):
     with tempfile.TemporaryDirectory(prefix="kykeon-soma-" + module + "-") as temporary:
         work = Path(temporary)
         names = tuple(name + suffix for name in [*DEPENDENCIES.get(module, []), module]
-                      for suffix in (".soma", ".exp"))
+                      for suffix in (".soma", ".exp")) + FOREIGN_SOURCES.get(module, ())
         for name in names:
             shutil.copyfile(ROOT / "soma" / name, work / name)
         native = work / "native"
-        subprocess.run([compiler(), "extract", module + ".soma", "-o", str(native)], cwd=work, check=True)
+        extract_env = os.environ.copy()
+        binding_module = product[:1].upper() + product[1:] + "_bindings"
+        if module in FOREIGN_SOURCES:
+            extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
+        subprocess.run([compiler(), "extract", module + ".soma", "-o", str(native)], cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma"], cwd=work, text=True)
         definitions = {}
         assumptions = set()
@@ -2503,8 +2520,34 @@ def generate(destination, module="allocator"):
         for support in ("soma_effect.ml", "soma_handles.ml", "soma_word64.ml"):
             if (native / support).is_file():
                 products[support] = (native / support).read_bytes()
+        if module in FOREIGN_SOURCES:
+            bindings = binding_module[:1].lower() + binding_module[1:] + ".ml"
+            products[bindings] = (native / bindings).read_bytes()
+            for manifest_name, header in (("native_variants.manifest", "soma-native-variants-v1"),
+                                           ("native_owned.manifest", "soma-native-owned-v1")):
+                data = (native / manifest_name).read_bytes()
+                lines = data.decode().splitlines()
+                if lines[0] != header:
+                    raise RuntimeError("Unknown native schema manifest format")
+                for line in lines[1:]:
+                    symbol, source, source_hash, filename, generated_hash = shlex.split(line)
+                    if source not in names or hashlib.sha256((work / source).read_bytes()).hexdigest() != source_hash:
+                        raise RuntimeError("Native schema source provenance differs: " + symbol)
+                    if Path(filename).name != filename or not filename.endswith(".ml"):
+                        raise RuntimeError("Invalid generated native schema filename")
+                    contents = (native / filename).read_bytes()
+                    if hashlib.sha256(contents).hexdigest() != generated_hash:
+                        raise RuntimeError("Native schema product provenance differs: " + symbol)
+                    products[filename] = contents
+                products[manifest_name] = data
+            products["native_abi.manifest"] = (native / "native_abi.manifest").read_bytes()
         for name, data in products.items():
             replace_if_changed(destination / name, data)
+        native_modules = sorted({path.stem[:1].upper() + path.stem[1:]
+                                 for pattern in ("soma_variant_*.ml", "soma_owned_*.ml", "*_bindings.ml")
+                                 for path in destination.glob(pattern)})
+        replace_if_changed(destination / "native_schema_modules.sexp",
+                           ("(" + " ".join(json.dumps(name) for name in native_modules) + ")\n").encode())
         manifest = {
             "source": {name: hashlib.sha256((work / name).read_bytes()).hexdigest()
                        for name in names},

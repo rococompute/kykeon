@@ -1,0 +1,3 @@
+From Soma Require Native.
+OCaml Native Polymorphic Variant read_reply := [ "Data" : string; "Eof"; "Error" : string ].
+OCaml Native View view_read_reply : read_reply -> Native.result string (Native.result unit string).

@@ -477,3 +477,9 @@ unikernel/lx/pinbox_persistence.mli
 /unikernel/lx/soma_handles.ml
 
 /unikernel/lx/soma_word64.ml
+
+/unikernel/lx/soma_variant_*.ml
+/unikernel/lx/soma_owned_*.ml
+/unikernel/lx/*_bindings.ml
+/unikernel/lx/native_schema_modules.sexp
+/unikernel/lx/native_*.manifest

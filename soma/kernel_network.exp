@@ -111,3 +111,45 @@ Theorem dns_separator_precedes_slice_request : forall P O K B F N Q S native dat
  Network_builder_char builder 46%uint63(Network_dns_append native data builder(add offset one)(data_byte native data offset)
  (add(add offset one)(data_byte native data offset))next).
 Proof. intros. unfold dns_step. rewrite H,H0,H1. reflexivity. Qed.
+
+Theorem native_data_reply_borrows_the_payload : forall text,
+ native_read_reply (Native.Ok text) = Read_data text.
+Proof. reflexivity. Qed.
+Theorem native_eof_reply_uses_the_nullary_branch :
+ native_read_reply (Native.Error (Native.Ok tt)) = Read_eof.
+Proof. reflexivity. Qed.
+Theorem native_error_reply_borrows_the_message : forall message,
+ native_read_reply (Native.Error (Native.Error message)) = Read_error message.
+Proof. reflexivity. Qed.
+Theorem native_connected_flow_borrows_the_flow : forall F (flow : F),
+ native_connect_reply (Native.Ok flow) = Connect_ok flow.
+Proof. reflexivity. Qed.
+Section NativeExecutorContracts.
+Context {P O K B F N S : Set} (ops : NativeBindings.effects P O K B F N S).
+Theorem native_completion_returns_synchronously : forall value,
+ complete_program ops (Connection_done value) = Native.Return value.
+Proof. reflexivity. Qed.
+Theorem native_control_terminal_keeps_its_exact_result : forall value,
+ control_step ops (Network_done value) = Native.Return (Native.Finish value).
+Proof. reflexivity. Qed.
+Theorem native_invalid_argument_keeps_its_message : forall message,
+ control_step ops (Network_invalid_argument message) = Native.Raise_invalid_argument message.
+Proof. reflexivity. Qed.
+Theorem native_register_lookup_precedes_advancement : forall index next,
+ control_step ops (Network_arg index next) = Native.Invoke (fun _ => NativeBindings.arg ops index)
+  (fun value => Native.Return (Native.Continue (next value))).
+Proof. reflexivity. Qed.
+Theorem native_connection_completion_has_the_original_map_boundary : forall network ip port handler next,
+ control_step ops (Network_connect network ip port handler next) = Native.Bind
+  (Native.Promise_map (fun _ => NativeBindings.connect ops network ip port)
+   (fun reply => Native.Export (complete_program ops (handler (native_connect_reply reply)))))
+  (fun pending => Native.Return (Native.Continue (next pending))).
+Proof. reflexivity. Qed.
+Theorem native_detach_maps_to_unit_inside_its_callback : forall pending next,
+ control_step ops (Network_detach pending next) =
+ Native.Bind (Native.New_callback (fun _ _ =>
+  Native.Promise_map (fun _ => pending) (fun _ => Native.Export (Native.Return tt))))
+  (fun body => Native.Invoke (fun _ => NativeBindings.async ops body)
+   (fun _ => Native.Return (Native.Continue next))).
+Proof. reflexivity. Qed.
+End NativeExecutorContracts.

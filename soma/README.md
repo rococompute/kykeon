@@ -296,15 +296,28 @@ The audit is `build/soma-kernel_filesystem.json`.
 `kernel_network.soma` owns socketpair/socket creation, connect/bind/name
 handlers, connect completion/nonblocking decisions, detached read pumping,
 sendto/recvfrom/message I/O and DNS diagnostics.
-Thirty-three local properties and 176,537 fake-network reference comparisons
-cover descriptor/address order, egress checks, mutable state, callback scope,
+The 97-line handwritten production `kernel_network_adapter.ml` is removed;
+Soma now also executes the control loop, synchronous completion, detached pump
+and syscall result dispatch. Forty-three local properties and 176,545 reference
+cases/contracts in each of native and bytecode cover descriptor/address order,
+egress checks, mutable state, callback scope,
 resolved/delayed failures and 100,000 unbounded pump continuation steps.
 Data cases check iovec size-before-base order, source snapshots/live peer and
 object reads, native List.init failures, large vectors and DNS labels. DNS
 separators precede strict slicing; a failed second slice leaves the emitted
 dot and prevents append/log/send. Disabled logging avoids reading the builder.
 Connection updates retain the original map boundary, and the pump retains
-bind/async execution. Native flow/stack handles, storage and scheduler/network
+bind/async execution. Each corpus case additionally replays against the exact
+frozen pre-port adapter (SHA-256
+`6ce313eddc9ce7018c110e45c1a960f98379f01248c41ddf42d29699bef0bbce`).
+Direct checks preserve borrowed wait/unit promises and invalid-argument
+messages, native read payloads, parent/payload Weak phases and callback context.
+`network_protocol.definition` declares the native closed polymorphic variant;
+its generated matcher borrows fields and the reply decisions remain in Soma.
+The factory's existing callbacks only change their module/record qualification.
+The generator audits schema/source/product manifests and emits a distinct
+binding module, so extracted libraries share no conflicting binding file.
+Native flow/stack handles, storage and scheduler/network
 primitives remain explicit. Guest checks cover socketpair sendmsg/recvmsg
 (retaining first-iovec-only receive behavior) and IPv4/IPv6 UDP
 addresses without sending packets. The audit is `build/soma-kernel_network.json`;
