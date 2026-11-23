@@ -9,9 +9,34 @@ Definition newline := bytes [10].
 Definition state := "/home/agent/.pantheon".
 Definition seen_file := state ++ "/seen".
 Definition default_dir id := "/home/agent/work/" ++ id.
+Definition usage := String.concat newline
+ ["usage: pantheon-inbox COMMAND   (your Pantheon node's inbox)";
+  "  wait [SECONDS]              the next request (waits up to SECONDS, default 300)";
+  "  reply ID [FILE]             answer a request with the JSON object its prompt asks for (FILE, or stdin)";
+  "  checkout ID [DIR]           a patch request's repository, written to DIR (default /home/agent/work/ID)";
+  "  diff ID                     what done would hand in: the checkout's changes as a git diff";
+  "  done ID [--title TITLE] NOTE...";
+  "                              hand in the checkout's changes as your bid; NOTE says what changed, TITLE";
+  "                              (up to 60 characters) what the bid does, in plain words";
+  "  skip ID WHY...              a patch request you won't bid on";
+  "  request ID                  show a request again";
+  "  list                        what's in the inbox";
+  "  status                      the market as your node sees it";
+  "  limited WHAT...             your provider says you've hit your usage limit (what it said, with when it resets)";
+  ""].
+Inductive invocation := Invocation_help (status : PrimInt63.int) | Invocation_configure.
+Definition initial args := match args with
+ | [] => Invocation_help 1%uint63
+ | [argument] => if existsb (String.eqb argument) ["-h";"--help";"help"] then Invocation_help 0%uint63 else Invocation_configure
+ | _ => Invocation_configure end.
+Definition caught message := ("pantheon-inbox: " ++ message ++ newline,1%uint63).
 Inductive reply_kind := Reply_object | Reply_other | Reply_invalid.
 Inductive node_kind N := Node_missing | Node_file (node : N) | Node_directory (node : N) | Node_other.
 Arguments Node_missing {N}. Arguments Node_file {N} _. Arguments Node_directory {N} _. Arguments Node_other {N}.
+Inductive file_read N := File_none | File_node (node : N)
+ | File_lookup (cwd path : string) (next : node_kind N -> file_read N).
+Arguments File_none {N}. Arguments File_node {N} _. Arguments File_lookup {N} _ _ _.
+Definition read_start {N} path : file_read N := File_lookup "/" path (fun found => match found with Node_file node => File_node node | _ => File_none end).
 Record intrinsics (J E : Type) := {
  text : string -> J -> string;
  member : string -> J -> J;
@@ -161,4 +186,4 @@ Definition step {I J N E} (native : intrinsics J E) (action : command I J N E) :
      Command_new_file mode (entry_data native file) (fun node => Command_install (directory ++ "/" ++ entry_path native file) node
        (fun _ => Command_install_files directory rest next)) end
  | _ => action end.
-Definition main := (@start,@step,@seen_values,remember_write,@checkout_result,@describe,@list_text,@reply_after,@checkout_received).
+Definition main := (@start,@step,@read_start,initial,caught,usage,@seen_values,remember_write,@checkout_result,@describe,@list_text,@reply_after,@checkout_received).

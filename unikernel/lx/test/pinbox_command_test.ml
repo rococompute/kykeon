@@ -22,25 +22,28 @@ let tar name data=
  let set off count text=String.iteri(fun i c->if i<count then Bytes.set h(off+i)c)text in
  set 0 100 name;set 100 8 "0000755";set 124 12(Printf.sprintf "%011o"(String.length data));Bytes.set h 156 '0';set 257 5 "ustar";
  Bytes.to_string h^data^String.make((512-String.length data mod 512)mod 512)'\000'
-let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(files=[]) ?(public=false) ?times ?(responses=[]) ?change_seen original args=
+let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(files=[]) ?(public=false) ?times ?(responses=[]) ?change_seen ?fail_event ?(fail_delayed=false) ?(environment=["PANTHEON_INBOX_URL","http://127.0.0.1:80";"PANTHEON_INBOX_TOKEN","token"]) original args=
  setup ~files();O.reset ?at:fault ~async();
  (match times with None->()|Some values->let remaining=ref values and last=ref 0. in
  Vfs.now:=(fun()->O.emit "clock"[];match !remaining with []-> !last|value::rest->remaining:=rest;last:=value;value));
  let replies=Hashtbl.create 8 in List.iter(fun(path,values)->Hashtbl.replace replies path values)responses;
  let choose request=let path=match String.split_on_char ' '(List.hd(String.split_on_char '\n' request))with _::path::_->path|_->""in
   match Hashtbl.find_opt replies path with Some(value::rest)->Hashtbl.replace replies path rest;value|_->status,response in
- let write kind text=O.emit kind[text];if async then Lwt.pause()else Lwt.return_unit in
- let c:Cmd.ctx={cwd="/work";env=["PANTHEON_INBOX_URL","http://127.0.0.1:80";"PANTHEON_INBOX_TOKEN","token"];piped=true;out=write "out";err=write "err";
+ let named name=if fail_event=Some name then raise(O.Primitive_fault("named "^name))in
+ let write kind text=O.emit kind[text];if fail_event=Some kind then
+  if fail_delayed then Lwt.pause()>>=fun()->Lwt.fail(O.Primitive_fault("named "^kind))else(named kind;assert false)
+  else if async then Lwt.pause()else Lwt.return_unit in
+ let c:Cmd.ctx={cwd="/work";env=environment;piped=true;out=write "out";err=write "err";
   stdin=(fun()->O.emit "stdin"[];if async then Lwt.pause()>|=fun()->stdin else Lwt.return stdin);
   run=(fun _ ~stdin:_ ~out:_->assert false)}in
  let flow()=
   let sent=ref false and reply=ref(status,response)and current_path=ref ""in
-  {Net.write=(fun request->O.emit "http-write"[request];reply:=choose request;current_path:=(match String.split_on_char ' ' request with _::path::_->path|_->"");if async then Lwt.pause()>|=fun()->Ok()else Lwt.return(Ok()));
-   read=(fun()->O.emit "http-read"[];let value=if !sent then `Eof else(sent:=true;let status,response= !reply in `Data(Printf.sprintf "HTTP/1.1 %d Status\r\nContent-Length: %d\r\n\r\n%s"status(String.length response)response))in
+  {Net.write=(fun request->O.emit "http-write"[request];named "http-write";reply:=choose request;current_path:=(match String.split_on_char ' ' request with _::path::_->path|_->"");if async then Lwt.pause()>|=fun()->Ok()else Lwt.return(Ok()));
+   read=(fun()->O.emit "http-read"[];named "http-read";let value=if !sent then `Eof else(sent:=true;let status,response= !reply in `Data(Printf.sprintf "HTTP/1.1 %d Status\r\nContent-Length: %d\r\n\r\n%s"status(String.length response)response))in
     if async then Lwt.pause()>|=fun()->value else Lwt.return value);
-   close=(fun()->O.emit "http-close"[];(match change_seen with Some value when !current_path="/v1/list"->Vfs.write_file P.seen_file value|_->());if async then Lwt.pause()else Lwt.return_unit)}in
- Net.allowed:=(fun addr port->O.emit "allowed"[addr;string_of_int port];true);
- Net.stack:=Some{Net.connect=(fun addr port->O.emit "connect"[addr;string_of_int port];let f=flow()in if async then Lwt.pause()>|=fun()->Ok f else Lwt.return(Ok f));
+   close=(fun()->O.emit "http-close"[];named "http-close";(match change_seen with Some value when !current_path="/v1/list"->Vfs.write_file P.seen_file value|_->());if async then Lwt.pause()else Lwt.return_unit)}in
+ Net.allowed:=(fun addr port->O.emit "allowed"[addr;string_of_int port];named "allowed";true);
+ Net.stack:=Some{Net.connect=(fun addr port->O.emit "connect"[addr;string_of_int port];named "connect";let f=flow()in if async then Lwt.pause()>|=fun()->Ok f else Lwt.return(Ok f));
   udp_send=(fun ~src_port:_ _ _ _->assert false);udp_listen=(fun _ _->assert false);local_ip=(fun()->assert false)};
  O.sleep:=(fun _->fst(Lwt.wait()));Pinbox.sleep:=(fun _->fst(Lwt.wait()));
  let native=Pinbox.command_native in
@@ -68,26 +71,46 @@ let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(fil
   seen;remember;out=c.out;
  }(fun message->Pinbox.Failed message)ib rest
  |_->A.run_with native ops(fun m->Pinbox.Failed m)O.usage c.cwd ib args in
- let promise()=Lwt.catch(fun()->if public then (if original then O.run else Pinbox.run)c args else if original then O.run_configured c ib args else engine())
+ let promise()=if public then (if original then O.run else Pinbox.run)c args else Lwt.catch(fun()->if original then O.run_configured c ib args else engine())
   (function O.Failed message|Pinbox.Failed message->c.err("pantheon-inbox: "^message^"\n")>|=fun()->1|exn->Lwt.fail exn)in
  let invoked=try `Promise(promise())with exn->`Throw(show exn)in
  let result=match invoked with `Throw e->`Throw e|`Promise promise->`Promise(try `Value(Lwt_main.run promise)with exn->`Error(show exn))in
  let events=List.rev !(O.events)in
  let events=if public then List.filter(fun(name,_)->List.mem name["out";"err";"stdin";"http-write";"http-read";"http-close";"connect";"allowed"])events else events in
  result,events,snapshot(),!Vfs.next_ino
-let compare ?fault ?async ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen args=
- let expected=run ?fault ?async ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen true args in
- let actual=run ?fault ?async ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen false args in
+let compare ?fault ?async ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen ?fail_event ?fail_delayed ?environment args=
+ let expected=run ?fault ?async ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen ?fail_event ?fail_delayed ?environment true args in
+ let actual=run ?fault ?async ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen ?fail_event ?fail_delayed ?environment false args in
  incr checks;if expected<>actual then begin
   Printf.eprintf "command mismatch #%d args=%s\n" !checks(String.concat " "args);
   let dump(result,events,_,_)=Printf.eprintf "result=%s\n"(match result with `Throw e->"throw:"^e|`Promise(`Error e)->"failed:"^e|`Promise(`Value v)->string_of_int v);
    List.iter(fun(name,args)->Printf.eprintf "%s %s\n"name(String.concat ","(List.map(Printf.sprintf "%S")args)))events in
   dump expected;dump actual;failwith "command mismatch"end
-let inspect ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen args=
+let inspect ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen ?fail_event ?fail_delayed ?environment args=
  List.iter(fun async->compare ~public:true ~async ?status ?response ?stdin ?files ?times ?responses ?change_seen args;compare ~async ?status ?response ?stdin ?files ?times ?responses ?change_seen args;
-  let _,events,_,_=run ~async ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen true args in
+  let _,events,_,_=run ~async ?status ?response ?stdin ?files ?public ?times ?responses ?change_seen ?fail_event ?fail_delayed ?environment true args in
   for fault=0 to List.length events do compare ~fault ~async ?status ?response ?stdin ?files ?times ?responses ?change_seen args done)[false;true]
+let file_read_phases ()=
+ let kinds=[P.Node_missing;P.Node_file 7;P.Node_directory 7;P.Node_other]in
+ let modes=[`Return;`Throw;`Fail;`Delay;`Delay_fail]in
+ let run original kind lookup_fault mode=
+  let events=ref []in let emit name=events:=name::!events in
+  let lookup cwd path=emit("lookup:"^cwd^":"^path);if lookup_fault then raise(O.Primitive_fault "lookup")else kind in
+  let read node=emit("read:"^string_of_int node);match mode with
+   |`Return->Lwt.return "data"|`Throw->raise(O.Primitive_fault "read")|`Fail->Lwt.fail(O.Primitive_fault "read")
+   |`Delay->Lwt.pause()>|=fun()->"data"|`Delay_fail->Lwt.pause()>>=fun()->Lwt.fail(O.Primitive_fault "read")in
+  let action()=if original then match lookup "/" "path"with
+   |P.Node_file node->read node >|= Option.some|_->Lwt.return_none
+   else A.read_file_with lookup read "path"in
+  let invoked=try `Promise(action())with exn->`Throw(show exn)in
+  let result=match invoked with `Throw e->`Throw e|`Promise promise->`Promise(try `Value(Lwt_main.run promise)with exn->`Error(show exn))in
+  result,List.rev !events in
+ List.iter(fun kind->List.iter(fun lookup_fault->List.iter(fun mode->
+  incr checks;if run true kind lookup_fault mode<>run false kind lookup_fault mode then failwith "file read phase differs"
+ )modes)[false;true])kinds
 let ()=
+ file_read_phases();
+ if P.usage<>O.usage then failwith "usage text differs";
  let json="{\"id\":\""^identifier^"\",\"kind\":\"patch\",\"seconds_left\":42,\"prompt\":\"change this\",\"status\":\"ready\"}"in
  List.iter(fun args->inspect ~response:json args)
   [["request";identifier];["request";"bad"];["request"];["status"];["list"];["skip";identifier;"reason"];["skip";"bad"];["limited";"usage";"limit"];["limited"];["unknown"]];
@@ -131,4 +154,20 @@ let ()=
   "/v1/status",[200,"{\"status\":\"finished: yes\"}"]]["wait";"0"];
  List.iter(fun clock->inspect ~times:[clock;clock]~responses:["/v1/status",[200,"{\"status\":\"finished: yes\"}"]]["wait";"infinity"])
  [nan;infinity;neg_infinity;1e300;-1e300];
+ List.iter(fun args->compare ~public:true ~environment:[] args)
+ [[];["-h"];["--help"];["help"];["status"];["--help";"extra"]];
+ List.iter(fun async->List.iter(fun fail_delayed->
+  compare ~public:true ~async ~fail_delayed ~fail_event:"err"~environment:[]["status"];
+  compare ~public:true ~async ~fail_delayed ~fail_event:"err"["unknown"];
+  compare ~public:true ~async ~fail_delayed ~fail_event:"err"~status:400~response:"{\"error\":\"bad\"}"["status"];
+  compare ~public:true ~async ~fail_delayed ~fail_event:"out"["--help"];
+  compare ~public:true ~async ~fail_delayed ~fail_event:"out"["status"]
+ )[false;true])[false;true];
+ List.iter(fun event->List.iter(fun async->compare ~public:true ~async ~fail_event:event["status"])[false;true])
+ ["allowed";"connect";"http-write";"http-read";"http-close"];
+ List.iter(fun original->let result,_,_,_=run ~public:true ~environment:[]~fail_event:"err"original["status"]in
+  (match result with `Throw _->()|_->failwith "frontend error callback was newly protected");
+  let result,_,_,_=run ~public:true ~environment:[]~fail_event:"err"~fail_delayed:true original["status"]in
+  (match result with `Promise(`Error _)->()|_->failwith "frontend delayed error phase changed")
+ )[true;false];
  Printf.printf "PASS: %d inbox command/wait result/state/effect/fault/async comparisons match original OCaml.\n" !checks

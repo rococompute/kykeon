@@ -39,3 +39,16 @@ let write_plan write = function None->()|Some(path,data)->write path data
 let checkout_plan failure archive trim = function
  |P.Checkout_missing message->raise(failure message)
  |P.Checkout_parse(directory,tar)->let files=archive tar in trim directory,files
+
+let view = function
+ |None->P.Node_missing
+ |Some({Vfs.kind=Vfs.File _;_}as node)->P.Node_file node
+ |Some({Vfs.kind=Vfs.Dir _;_}as node)->P.Node_directory node
+ |Some _->P.Node_other
+let lookup cwd path = view(Vfs.lookup ~cwd path)
+let read_file_with lookup read path =
+ let rec run=function
+ |P.File_none->Lwt.return_none
+ |P.File_node node->Lwt.map Option.some(read node)
+ |P.File_lookup(cwd,path,next)->run(next(lookup cwd path))
+ in run(P.read_start path)

@@ -26,3 +26,15 @@ Theorem empty_reply_skips_json_parse : forall I J N E native inbox id reply,
  @reply_after I J N E native inbox id reply = Command_bad
  ("the reply was empty: pipe in the JSON object (echo '{...}' | pantheon-inbox reply " ++ id ++ ")").
 Proof. intros I J N E native inbox id reply Empty. unfold reply_after. now rewrite Empty. Qed.
+Theorem empty_arguments_show_help_with_failure : initial [] = Invocation_help 1%uint63.
+Proof. reflexivity. Qed.
+Theorem explicit_help_has_success : initial ["--help"] = Invocation_help 0%uint63.
+Proof. reflexivity. Qed.
+Theorem command_arguments_require_configuration : initial ["status"] = Invocation_configure.
+Proof. reflexivity. Qed.
+Theorem read_file_looks_up_from_root : forall N path,
+ @read_start N path = File_lookup "/" path (fun found => match found with Node_file node => File_node node | _ => File_none end).
+Proof. reflexivity. Qed.
+Theorem caught_failure_keeps_prefix_and_status : forall message,
+ caught message = ("pantheon-inbox: " ++ message ++ newline,1%uint63).
+Proof. reflexivity. Qed.

@@ -38,7 +38,7 @@ let text = Pinbox_json_adapter.text
 (* ---------- where the inbox is ---------- *)
 type inbox = Pinbox_config.inbox = { host : string; addr : string; port : int; token : string }
 
-let read_file path = match Vfs.lookup ~cwd:"/" path with Some ({ kind = File _; _ } as n) -> Vfs.read_string n >|= Option.some | _ -> Lwt.return_none
+let read_file = Pinbox_command_adapter.read_file_with Pinbox_command_adapter.lookup Vfs.read_string
 let configuration_failed message = Failed message
 let resolve = Pinbox_config_adapter.resolve read_file configuration_failed
 let configured = Pinbox_config_adapter.configured read_file configuration_failed
@@ -114,20 +114,7 @@ let rec walk dir rel acc =
 let diff base current = Pinbox_bid_adapter.diff configuration_failed hunks base current
 
 (* ---------- the commands ---------- *)
-let usage =
-  "usage: pantheon-inbox COMMAND   (your Pantheon node's inbox)\n\
-  \  wait [SECONDS]              the next request (waits up to SECONDS, default 300)\n\
-  \  reply ID [FILE]             answer a request with the JSON object its prompt asks for (FILE, or stdin)\n\
-  \  checkout ID [DIR]           a patch request's repository, written to DIR (default /home/agent/work/ID)\n\
-  \  diff ID                     what done would hand in: the checkout's changes as a git diff\n\
-  \  done ID [--title TITLE] NOTE...\n\
-  \                              hand in the checkout's changes as your bid; NOTE says what changed, TITLE\n\
-  \                              (up to 60 characters) what the bid does, in plain words\n\
-  \  skip ID WHY...              a patch request you won't bid on\n\
-  \  request ID                  show a request again\n\
-  \  list                        what's in the inbox\n\
-  \  status                      the market as your node sees it\n\
-  \  limited WHAT...             your provider says you've hit your usage limit (what it said, with when it resets)\n"
+let usage = CP.usage
 
 (* The requests this machine has been given. A request the inbox marks taken
    that isn't here was claimed for a wait whose answer never arrived (the VM
@@ -157,9 +144,9 @@ let run (c : Cmd.ctx) args =
   let out = c.out in
   let body () = c.stdin () in
   Lwt.catch (fun () ->
-    match args with
-    | [] | [ ("-h" | "--help" | "help") ] -> out usage >|= fun () -> if args = [] then 1 else 0
-    | _ ->
+    match CP.initial args with
+    | CP.Invocation_help status -> out usage >|= fun () -> status
+    | CP.Invocation_configure ->
     configured c.env >>= fun ib ->
     match args with
     | "wait" :: rest -> Pinbox_wait_adapter.run_with wait_native {
@@ -171,9 +158,7 @@ let run (c : Cmd.ctx) args =
         Pinbox_command_adapter.out=out;json=(fun ib meth path body->json_call ib meth path body);
         raw=(fun ib timeout meth path body->call ~timeout:(float_of_int timeout)ib meth path body);
         remember;stdin=body;
-        lookup=(fun cwd path->match Vfs.lookup ~cwd path with
-          |None->CP.Node_missing|Some({kind=File _;_}as node)->CP.Node_file node
-          |Some({kind=Dir _;_}as node)->CP.Node_directory node|Some _->CP.Node_other);
+        lookup=Pinbox_command_adapter.lookup;
         read=Vfs.read_string;normalize=(fun cwd path->Vfs.normalize ~cwd path);
         directory_size=(fun node->Hashtbl.length(Vfs.entries node));
         archive=files_of;mkdir=(fun path->ignore(Vfs.mkdir_p path));
@@ -181,4 +166,4 @@ let run (c : Cmd.ctx) args =
         checkout=checkout_of;walk=(fun directory->walk directory "" []);diff;
       } configuration_failed usage c.cwd ib args)
 
-    (function Failed m -> c.err ("pantheon-inbox: " ^ m ^ "\n") >|= fun () -> 1 | e -> Lwt.fail e)
+    (function Failed message -> let text,status=CP.caught message in c.err text >|= fun () -> status | e -> Lwt.fail e)
