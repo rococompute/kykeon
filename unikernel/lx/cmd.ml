@@ -2,8 +2,6 @@
    they share: file access over the VFS, line splitting, and a GNU-style
    option parser. *)
 
-open Lwt.Infix
-
 type ctx = {
   cwd : string;
   env : (string * string) list;
@@ -15,40 +13,23 @@ type ctx = {
       (* run another command in this shell (find -exec, xargs) *)
 }
 
-let no_input () = Lwt.return ""
-
-let getenv ctx k = List.assoc_opt k ctx.env
-
-let lines s =
-  let l = String.split_on_char '\n' s in
-  match List.rev l with "" :: r -> List.rev r | _ -> l
-
-let unlines l = String.concat "" (List.map (fun x -> x ^ "\n") l)
-
-let starts_with p s = String.length s >= String.length p && String.sub s 0 (String.length p) = p
-
-let ends_with p s = let n = String.length s and k = String.length p in n >= k && String.sub s (n - k) k = p
-
-let drop k s = String.sub s k (String.length s - k)
-
-let abs ctx p = Vfs.normalize ~cwd:ctx.cwd p
+let no_input = Cmd_helpers_adapter.no_input
+let getenv ctx key = Cmd_helpers.getenv ctx.env key
+let lines = Cmd_helpers_adapter.lines
+let unlines = Cmd_helpers_adapter.unlines
+let starts_with = Cmd_helpers_adapter.starts_with
+let ends_with = Cmd_helpers_adapter.ends_with
+let drop = Cmd_helpers_adapter.drop
+let abs ctx path = Cmd_helpers_adapter.absolute ctx.cwd path
 
 let strerror = Cmd_path_adapter.strerror
 let builtin_image = Cmd_path.builtin_image
 let read_path ctx path = Cmd_path_adapter.read_path ~cwd:ctx.cwd ~stdin:ctx.stdin path
 let write_path ?append ctx path text = Cmd_path_adapter.write_path ?append ~cwd:ctx.cwd path text
 
-(* path for display: a directory operand joined with a name below it *)
-let join dir name =
-  if dir = "" then name else if dir = "/" then "/" ^ name else if ends_with "/" dir then dir ^ name else dir ^ "/" ^ name
-
-let sorted_entries (n : Vfs.node) =
-  match n.kind with Dir h -> List.sort (fun (a, _) (b, _) -> compare a b) (Hashtbl.fold (fun k v a -> (k, v) :: a) h []) | _ -> []
-
-let is_binary s =
-  let n = min (String.length s) 65536 in
-  let rec go i = i < n && (s.[i] = '\000' || go (i + 1)) in
-  go 0
+let join = Cmd_helpers_adapter.join
+let sorted_entries = Cmd_helpers_adapter.sorted_entries
+let is_binary = Cmd_helpers_adapter.is_binary
 
 (* ---- options ----
 
@@ -62,13 +43,8 @@ type arg = Cmd_getopt.arg = No | Req | Opt
 
 let getopt = Cmd_getopt_adapter.run
 
-let has opts k = List.mem_assoc k opts
-
-let value opts k = List.fold_left (fun acc (k', v) -> if k' = k then v else acc) None opts
-
-let values opts k = List.filter_map (fun (k', v) -> if k' = k then v else None) opts
-
-let int_value opts k ~default = match value opts k with Some v -> Option.value (int_of_string_opt (String.trim v)) ~default | None -> default
-
-(* fail with the usual "NAME: message" and status *)
-let usage ctx name msg rc = ctx.err (name ^ ": " ^ msg ^ "\n") >|= fun () -> rc
+let has = Cmd_helpers.has
+let value = Cmd_helpers.value
+let values = Cmd_helpers.values
+let int_value = Cmd_helpers_adapter.int_value
+let usage ctx name message code = Cmd_helpers_adapter.usage ctx.err name message code

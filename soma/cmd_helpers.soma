@@ -1,0 +1,50 @@
+(** Shared command helpers. Existing Source option and final-empty-line
+    policies are reused; native stdlib splitting/mapping/substrings, scalar
+    parsing and VFS table observation retain their original semantics. *)
+Import shell_words search_options find_xargs.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Record strings := Strings {
+ split : ascii -> string -> list string;
+ map_text : (string -> string) -> list string -> list string;
+ concat : string -> list string -> string;
+ length_word : string -> PrimInt63.int;
+ substring : string -> PrimInt63.int -> PrimInt63.int -> string;
+ trim : string -> string;
+ integer : string -> option PrimInt63.int
+}.
+Definition newline := String(ascii_of_nat 10)"".
+Definition lf := ascii_of_nat 10.
+Definition no_input := "".
+Fixpoint getenv (environment:list(string*string)) key := match environment with
+| []=>None|(name,value)::rest=>if String.eqb key name then Some value else getenv rest key end.
+Definition lines native text := find_xargs.drop_last_empty(split native lf text).
+Definition unlines native text := concat native ""(map_text native(fun line=>line++newline)text).
+Definition starts_with native prefix text :=
+ let k:=length_word native prefix in let n:=length_word native text in
+ if PrimInt63.lesb k n then String.eqb(substring native text 0%uint63(length_word native prefix))prefix else false.
+Definition ends_with native prefix text :=
+ let n:=length_word native text in let k:=length_word native prefix in
+ if PrimInt63.lesb k n then String.eqb(substring native text(PrimInt63.sub n k)k)prefix else false.
+Definition drop native count text := substring native text count(PrimInt63.sub(length_word native text)count).
+Definition absolute (normalize:string->string->string) cwd path := normalize cwd path.
+Definition join native dir name := if String.eqb dir ""then name else
+ if String.eqb dir "/"then "/"++name else if ends_with native "/"dir then dir++name else dir++"/"++name.
+Definition int_value native options key fallback := match search_options.value options key with
+| None=>fallback|Some value=>match integer native(trim native value)with Some value=>value|None=>fallback end end.
+Definition usage_text name message := name++": "++message++newline.
+Definition usage_return {A}(value:A)(_:unit):=value.
+Definition compare_entry {N}(compare:string->string->PrimInt63.int)(left right:string*N) := compare(fst left)(fst right).
+Inductive entries_action N H :=
+| Entries_done(values:list(string*N))
+| Entries_table(node:N)(next:option H->entries_action N H)
+| Entries_snapshot(table:H)(next:list(string*N)->entries_action N H)
+| Entries_sort(values:list(string*N))(next:list(string*N)->entries_action N H).
+Arguments Entries_done {N H} _. Arguments Entries_table {N H} _ _.
+Arguments Entries_snapshot {N H} _ _. Arguments Entries_sort {N H} _ _.
+Definition entries_start {N H}node:entries_action N H := Entries_table node(fun table=>match table with
+| None=>Entries_done[]|Some table=>Entries_snapshot table(fun values=>Entries_sort values Entries_done)end).
+Definition main := (getenv,lines,unlines,starts_with,ends_with,drop,absolute,join,int_value,usage_text,@usage_return,
+ @entries_start,@compare_entry,search_options.has,search_options.value,search_options.values,no_input).

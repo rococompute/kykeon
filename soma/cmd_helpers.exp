@@ -1,0 +1,40 @@
+Theorem empty_environment_is_absent : forall key, getenv[]key=None.
+Proof. reflexivity. Qed.
+Theorem first_environment_entry_wins : forall key value rest,
+ getenv((key,value)::rest)key=Some value.
+Proof. intros. cbn [getenv]. now rewrite String.eqb_refl. Qed.
+Theorem lines_use_checked_final_empty_policy : forall native text,
+ lines native text=find_xargs.drop_last_empty(split native lf text).
+Proof. reflexivity. Qed.
+Theorem unlines_maps_before_concat : forall native values,
+ unlines native values=concat native ""(map_text native(fun text=>text++newline)values).
+Proof. reflexivity. Qed.
+Theorem too_short_prefix_skips_substring : forall native prefix text,
+ PrimInt63.lesb(length_word native prefix)(length_word native text)=false -> starts_with native prefix text=false.
+Proof. intros. unfold starts_with. now rewrite H. Qed.
+Theorem too_short_suffix_skips_substring : forall native prefix text,
+ PrimInt63.lesb(length_word native prefix)(length_word native text)=false -> ends_with native prefix text=false.
+Proof. intros. unfold ends_with. now rewrite H. Qed.
+Theorem drop_keeps_signed_native_substring : forall native count text,
+ drop native count text=substring native text count(PrimInt63.sub(length_word native text)count).
+Proof. reflexivity. Qed.
+Theorem empty_directory_keeps_name : forall native name, join native ""name=name.
+Proof. reflexivity. Qed.
+Theorem root_directory_has_one_separator : forall native name, join native "/"name="/"++name.
+Proof. reflexivity. Qed.
+Theorem absent_integer_uses_default : forall native options key fallback,
+ search_options.value options key=None -> int_value native options key fallback=fallback.
+Proof. intros. unfold int_value. now rewrite H. Qed.
+Theorem present_integer_trims_before_parse : forall native options key fallback text,
+ search_options.value options key=Some text -> int_value native options key fallback=
+ match integer native(trim native text)with Some value=>value|None=>fallback end.
+Proof. intros. unfold int_value. now rewrite H. Qed.
+Theorem mapped_usage_returns_original_value : forall A(value:A), usage_return value tt=value.
+Proof. reflexivity. Qed.
+Theorem directory_table_is_observed_first : forall N H(node:N),
+ @entries_start N H node=Entries_table node(fun table=>match table with
+ |None=>Entries_done[]|Some table=>Entries_snapshot table(fun values=>Entries_sort values Entries_done)end).
+Proof. reflexivity. Qed.
+Theorem entry_comparator_uses_only_names : forall N compare left right(a b:N),
+ compare_entry compare(left,a)(right,b)=compare left right.
+Proof. reflexivity. Qed.
