@@ -7,6 +7,8 @@ import select
 import socket
 import stat
 import struct
+import subprocess
+import sys
 import time
 
 
@@ -247,6 +249,25 @@ try:
     assert second.value == 0
 finally:
     assert mapping_syscall(215, region, 1 << 30) == 0
+
+# Re-exec an image while the parent still owns it, then load another inode
+# at the same link address to exercise shared and fully private placement.
+probe = "import os; print('image child', flush=True)"
+for _ in range(3):
+    assert subprocess.check_output([sys.executable, "-c", probe]) == b"image child\n"
+copy_path = "/tmp/soma-private-python"
+with open(sys.executable, "rb") as source:
+    with os.fdopen(os.open(copy_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o755), "wb") as target:
+        while True:
+            chunk = source.read(512 * 1024)
+            if not chunk:
+                break
+            target.write(chunk)
+try:
+    child_env = dict(os.environ, PYTHONHOME=sys.prefix)
+    assert subprocess.check_output([copy_path, "-c", probe], env=child_env) == b"image child\n"
+finally:
+    os.unlink(copy_path)
 
 path = "/tmp/soma-kernel-stat"
 with open(path, "wb") as stream:

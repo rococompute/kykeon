@@ -20,6 +20,13 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Image = Kernel_image
+module Image_runtime = Kernel_image_adapter.Make(struct
+  exception Bad = Elf.Bad
+  let raw_memmove = Guest.raw_memmove
+  let space_new = Guest.space_new
+  let space_free = Guest.space_free
+end)
 module Memory = Kernel_memory
 module Memory_runtime = Kernel_memory_adapter.Make(Guest)
 module Mapping = Kernel_mapping
@@ -525,10 +532,6 @@ let remove_range p a l =
   p.maps <- Policy.remove_ranges a l p.maps;
   Mem.release a l
 
-let release_all p =
-  List.iter (fun (a, l) -> Mem.release a l) p.maps;
-  p.maps <- []
-
 let map_len_at p a = Policy.map_len_at p.maps a
 
 (* ---------------- fixed-address images ----------------
@@ -543,33 +546,6 @@ let map_len_at p a = Policy.map_len_at p.maps a
 type fimg = { span : int * int; segs : (int * int * bool) list; mutable refs : int }
 
 let fixed_images : (int, fimg) Hashtbl.t = Hashtbl.create 4
-
-let leave_fixed p =
-  List.iter
-    (fun ino ->
-      match Hashtbl.find_opt fixed_images ino with
-      | Some f ->
-          f.refs <- f.refs - 1;
-          if f.refs <= 0 then begin
-            Hashtbl.remove fixed_images ino;
-            let s, e = f.span in
-            Mem.release s (e - s)
-          end
-      | None -> ())
-    p.fixed;
-  p.fixed <- []
-
-let drop_space p =
-  (match p.hvm with
-  | Some h when h.owner = p.pid -> List.iter (fun (c, l) -> Mem.release c l) h.chunks
-  | _ -> ());
-  p.hvm <- None;
-  (match p.owned_space with
-  | Some (pgd, priv, len) -> Guest.space_free pgd; Mem.release priv len
-  | None -> ());
-  p.owned_space <- None;
-  p.space <- 0;
-  p.gspace <- None
 
 let in_resv h a = Policy.in_reservations a h.resv
 
@@ -639,60 +615,41 @@ let make_cow_child ~(parent : proc) p =
   end
 
 (* Decide where process [p]'s new fixed image goes (Elf.claim). *)
+let image_segments segments = List.map (fun (address,length,writable) -> ((address,length),writable)) segments
+
+let image_effects p = {
+  Image_runtime.lookup = (fun inode -> Hashtbl.find_opt fixed_images inode);
+  snapshot = (fun f -> { Image.image_low = fst f.span; image_high = snd f.span;
+    image_segments = image_segments f.segs; image_refs = f.refs });
+  spans = (fun () -> Hashtbl.fold (fun _ f acc -> f.span::acc) fixed_images []);
+  is_free = Mem.is_free; allocate = (fun length -> Mem.alloc length); release = Mem.release;
+  reserve = Mem.reserve_at; holes = Mem.reserve_free_in;
+  refs = (fun f refs -> f.refs <- refs); remove = (fun inode -> Hashtbl.remove fixed_images inode);
+  register = (fun inode low high segments -> Hashtbl.replace fixed_images inode {span=(low,high);segs=segments;refs=1});
+  add_fixed = (fun inode -> p.fixed <- inode::p.fixed); clear_fixed = (fun () -> p.fixed <- []);
+  add_maps = (fun ranges -> List.iter (fun (address,length) -> add_map p address length) ranges);
+  clear_maps = (fun () -> p.maps <- []); space = (fun space -> p.space <- space);
+  window = (fun lo hi delta -> p.gspace <- Some {Guest.lo;hi;delta;page=(fun address -> hvm_page p address);cow_lo=0;cow_hi=0});
+  clear_window = (fun () -> p.gspace <- None);
+  owned = (fun space private_address length -> p.owned_space <- Some (space,private_address,length));
+  clear_owned = (fun () -> p.owned_space <- None); clear_high = (fun () -> p.hvm <- None);
+  log_shared = (fun length private_address low high -> Log.info (fun m -> m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x" p.pid (length lsr 20) private_address low high));
+  log_private = (fun low high length private_address -> Log.info (fun m -> m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x" p.pid low high (length lsr 20) private_address))
+}
+
+let release_all p = Image_runtime.perform (image_effects p) (Image.release_all p.maps)
+let leave_fixed p = Image_runtime.perform (image_effects p) (Image.leave p.fixed)
+let drop_space p =
+  let high = Option.map (fun h -> h.owner,h.chunks) p.hvm in
+  let owned = Option.map (fun (space,private_address,length) -> ((space,private_address),length)) p.owned_space in
+  Image_runtime.perform (image_effects p) (Image.drop_space p.pid high owned)
+
 let claim_fixed p ~ino segs =
-  let lo = List.fold_left (fun a (s, _, _) -> min a s) max_int segs in
-  let hi = List.fold_left (fun a (s, l, _) -> max a (s + l)) 0 segs in
-  match Hashtbl.find_opt fixed_images ino with
-  | Some f when f.segs = segs -> (
-      let rw = List.filter (fun (_, _, w) -> w) segs in
-      let wlo = List.fold_left (fun a (s, _, _) -> min a s) max_int rw in
-      let whi = List.fold_left (fun a (s, l, _) -> max a (s + l)) 0 rw in
-      if rw = [] then (f.refs <- f.refs + 1; p.fixed <- ino :: p.fixed; `Shared None)
-      else
-        let len = whi - wlo in
-        match Mem.alloc len with
-        | None -> raise (Elf.Bad "out of memory for a second instance's writable segments")
-        | Some priv ->
-            let pgd = Guest.space_new wlo whi priv in
-            if pgd = 0 then (Mem.release priv len; raise (Elf.Bad "out of memory for a page table"));
-            (* edge pages may hold read-only bytes of neighbouring segments *)
-            Guest.raw_memmove priv wlo Mem.page;
-            Guest.raw_memmove (priv + len - Mem.page) (whi - Mem.page) Mem.page;
-            f.refs <- f.refs + 1;
-            p.fixed <- ino :: p.fixed;
-            p.space <- pgd;
-            p.gspace <- Some { Guest.lo = wlo; hi = whi; delta = priv - wlo; page = (fun a -> hvm_page p a); cow_lo = 0; cow_hi = 0 };
-            p.owned_space <- Some (pgd, priv, len);
-            Log.info (fun m -> m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x" p.pid (len lsr 20) priv wlo whi);
-            `Shared p.gspace)
-  | _ ->
-      let busy =
-        Hashtbl.fold (fun _ f acc -> acc || (let s, e = f.span in s < hi && lo < e)) fixed_images false
-        || not (Mem.is_free lo (hi - lo))
-      in
-      if busy then begin
-        (* another program sits at these addresses: map the whole image
-           privately, and hold the free holes of its span so that this
-           process's own allocations never land under its private window *)
-        let len = hi - lo in
-        match Mem.alloc len with
-        | None -> raise (Elf.Bad "out of memory for a private image")
-        | Some priv ->
-            let pgd = Guest.space_new lo hi priv in
-            if pgd = 0 then (Mem.release priv len; raise (Elf.Bad "out of memory for a page table"));
-            List.iter (fun (a, l) -> add_map p a l) (Mem.reserve_free_in lo hi);
-            p.space <- pgd;
-            p.gspace <- Some { Guest.lo; hi; delta = priv - lo; page = (fun a -> hvm_page p a); cow_lo = 0; cow_hi = 0 };
-            p.owned_space <- Some (pgd, priv, len);
-            Log.info (fun m -> m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x" p.pid lo hi (len lsr 20) priv);
-            `Private p.gspace
-      end
-      else begin
-        ignore (Mem.reserve_at lo (hi - lo));
-        Hashtbl.replace fixed_images ino { span = (lo, hi); segs; refs = 1 };
-        p.fixed <- ino :: p.fixed;
-        `Fresh
-      end
+  match Image_runtime.perform (image_effects p) (Image.claim ino (image_segments segs)) with
+  | Image.Image_fresh -> `Fresh
+  | Image.Image_shared false -> `Shared None
+  | Image.Image_shared true -> `Shared p.gspace
+  | Image.Image_private -> `Private p.gspace
 
 let mapping_state p = {
   Mapping.map_ranges = p.maps; file_ranges = p.fmaps;

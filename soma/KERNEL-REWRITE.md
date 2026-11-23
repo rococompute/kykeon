@@ -2,8 +2,10 @@
 
 The active project objective is to migrate all handwritten production OCaml
 into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. This is the current
-target; the syscall table is its largest block. C/assembly libraries stay
+at 2,403 lines after the parameter-expansion checkpoint. After the image
+ownership checkpoint it is 1,975 lines; `shell.ml` is now the largest at 1,976
+and is selected next. Re-rank after validated slices to follow largest-first.
+The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
 
 ## In the image
@@ -121,6 +123,17 @@ retains the original. The production interpreter shares these host tests;
 page-table operations, allocation and mutable storage remain boundaries.
 These local properties do not prove complete COW or memory safety.
 
+`kernel_image.soma` owns fixed-image sharing/private placement, writable-span
+and overlap choices, edge-page copy order, refcount/registration updates,
+page-table failure cleanup, fixed-image release and process-memory teardown.
+Seven local properties and 488,960 original-reference comparisons check results,
+ordered primitive requests and final ownership state, including signed wrapping,
+allocation failures and fault prefixes. Guest checks repeatedly re-exec Python
+while its parent retains the image, then execute a copied inode at an overlapping
+link address; both shared/private paths and cleanup pass. Image/storage and
+machine primitives remain runtime boundaries; these are local properties, not
+a full ownership or loader-safety proof.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
@@ -131,11 +144,12 @@ These local properties do not prove complete COW or memory safety.
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.
-4. High-space initialization, copy-on-write/fixed-image ownership and memory
-   lifecycle. Frame allocation, page resolution and release are in Soma. Mapping syscall decisions and their ordered requests are in Soma.
+4. High-space initialization and fork/COW state setup. Frame/page/release,
+   fixed-image placement/ownership and memory teardown policies are in Soma. Mapping syscall decisions and their ordered requests are in Soma.
 5. Scheduling/trap orchestration and the remaining mutable kernel state, with
    native guest-machine operations kept as explicit runtime boundaries.
 
 Commit and verify each slice against the original behavior. Keep the entire
 project objective active until all required production policies have moved,
-and select the next largest portion after completing the kernel target.
+and re-rank remaining production files after validated slices to select the
+next largest portion. Incomplete kernel work remains part of the full goal.

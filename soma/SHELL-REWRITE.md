@@ -56,7 +56,9 @@ contracts while migrating the remaining policies, before work on C libraries.
 
 The active objective covers all handwritten production OCaml. Continue by the
 largest remaining production portion, excluding generated products and test
-oracles. After the parameter-expansion checkpoint, `kernel.ml` (2,403 lines)
-is larger than the remaining `shell.ml` (1,976 lines), followed by
-`textutil.ml` (1,011 lines). Resume the largest remaining portion rather than
-restricting the objective to the shell plan above. C/assembly remain unchanged.
+oracles. The kernel was selected at 2,403 lines after parameter expansion;
+after the kernel image/cleanup checkpoint, `shell.ml` (1,976 lines) is now
+larger than `kernel.ml` (1,975 lines), followed by `textutil.ml` (1,011 lines).
+Resume shell command/execution policy next, re-ranking after validated slices.
+Remaining kernel initialization, lifecycle and syscall work stays in the full
+objective. C/assembly remain unchanged.

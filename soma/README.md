@@ -152,6 +152,14 @@ Its shared primitive interpreter retains page-table operations and storage as
 runtime boundaries. The manifest is `build/soma-kernel_memory.json`; these local
 properties do not establish complete COW correctness or memory safety.
 
+`kernel_image.soma` owns fixed-image placement/sharing, edge-page copying,
+ownership/refcounts and process-memory teardown. Seven local properties and
+488,960 original-reference comparisons cover allocation errors and partial
+faults as well as final state. Guest tests re-exec a retained image and execute
+another inode at an overlapping link address. Its audited manifest is
+`build/soma-kernel_image.json`. Native image storage and machine primitives
+remain boundaries; this is not a complete loader/ownership-safety proof.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

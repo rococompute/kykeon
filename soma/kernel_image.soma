@@ -1,0 +1,130 @@
+(** Fixed-image ownership/placement and process-memory teardown. Storage and
+    machine operations are explicit requests, including failure-prefix effects. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import kernel_policy.
+Import ListNotations.
+Definition image_segment := (PrimInt63.int * PrimInt63.int * bool)%type.
+Record image_state := {
+  image_low : PrimInt63.int; image_high : PrimInt63.int;
+  image_segments : list image_segment; image_refs : PrimInt63.int
+}.
+Inductive image_result := Image_fresh | Image_shared (window : bool) | Image_private.
+Inductive image_action (F A : Type) :=
+| Image_done (value : A)
+| Image_bad (message : string)
+| Image_lookup (inode : PrimInt63.int) (continue : option F -> image_action F A)
+| Image_snapshot (image : F) (continue : image_state -> image_action F A)
+| Image_spans (continue : list (PrimInt63.int * PrimInt63.int) -> image_action F A)
+| Image_free (address length : PrimInt63.int) (continue : bool -> image_action F A)
+| Image_allocate (length : PrimInt63.int) (continue : option PrimInt63.int -> image_action F A)
+| Image_release (address length : PrimInt63.int) (continue : image_action F A)
+| Image_release_many (ranges : list (PrimInt63.int * PrimInt63.int)) (continue : image_action F A)
+| Image_reserve (address length : PrimInt63.int) (continue : bool -> image_action F A)
+| Image_holes (low high : PrimInt63.int) (continue : list (PrimInt63.int * PrimInt63.int) -> image_action F A)
+| Image_new_space (low high private_address : PrimInt63.int) (continue : PrimInt63.int -> image_action F A)
+| Image_free_space (space : PrimInt63.int) (continue : image_action F A)
+| Image_copy (destination source length : PrimInt63.int) (continue : image_action F A)
+| Image_refs (image : F) (refs : PrimInt63.int) (continue : image_action F A)
+| Image_remove (inode : PrimInt63.int) (continue : image_action F A)
+| Image_register (inode low high : PrimInt63.int) (segments : list image_segment) (continue : image_action F A)
+| Image_add_fixed (inode : PrimInt63.int) (continue : image_action F A)
+| Image_clear_fixed (continue : image_action F A)
+| Image_add_maps (ranges : list (PrimInt63.int * PrimInt63.int)) (continue : image_action F A)
+| Image_clear_maps (continue : image_action F A)
+| Image_space (space : PrimInt63.int) (continue : image_action F A)
+| Image_window (low high delta : PrimInt63.int) (continue : image_action F A)
+| Image_clear_window (continue : image_action F A)
+| Image_owned (space private_address length : PrimInt63.int) (continue : image_action F A)
+| Image_clear_owned (continue : image_action F A)
+| Image_clear_high (continue : image_action F A)
+| Image_log_shared (length private_address low high : PrimInt63.int) (continue : image_action F A)
+| Image_log_private (low high length private_address : PrimInt63.int) (continue : image_action F A)
+| Image_leave_list (inodes : list PrimInt63.int) (continue : image_action F A).
+Arguments Image_done {F A} value.
+Arguments Image_bad {F A} message.
+Arguments Image_lookup {F A} inode continue.
+Arguments Image_snapshot {F A} image continue.
+Arguments Image_spans {F A} continue.
+Arguments Image_free {F A} address length continue.
+Arguments Image_allocate {F A} length continue.
+Arguments Image_release {F A} address length continue.
+Arguments Image_release_many {F A} ranges continue.
+Arguments Image_reserve {F A} address length continue.
+Arguments Image_holes {F A} low high continue.
+Arguments Image_new_space {F A} low high private_address continue.
+Arguments Image_free_space {F A} space continue.
+Arguments Image_copy {F A} destination source length continue.
+Arguments Image_refs {F A} image refs continue.
+Arguments Image_remove {F A} inode continue.
+Arguments Image_register {F A} inode low high segments continue.
+Arguments Image_add_fixed {F A} inode continue.
+Arguments Image_clear_fixed {F A} continue.
+Arguments Image_add_maps {F A} ranges continue.
+Arguments Image_clear_maps {F A} continue.
+Arguments Image_space {F A} space continue.
+Arguments Image_window {F A} low high delta continue.
+Arguments Image_clear_window {F A} continue.
+Arguments Image_owned {F A} space private_address length continue.
+Arguments Image_clear_owned {F A} continue.
+Arguments Image_clear_high {F A} continue.
+Arguments Image_log_shared {F A} length private_address low high continue.
+Arguments Image_log_private {F A} low high length private_address continue.
+Arguments Image_leave_list {F A} inodes continue.
+Definition segment_bounds (segments : list image_segment) :=
+  (fold_left (fun low entry => let '((start,_),_) := entry in word_min low start) segments signed_max,
+   fold_left (fun high entry => let '((start,length),_) := entry in word_max high (add start length)) segments zero).
+Fixpoint same_segments (first_segments second_segments : list image_segment) := match first_segments,second_segments with
+| [],[] => true
+| ((a,n),w)::first_segments,((b,m),v)::second_segments => if eq a b && eq n m && Bool.eqb w v then same_segments first_segments second_segments else false
+| _,_ => false end.
+Definition writable (segments : list image_segment) := reverse (fold_left (fun acc (entry : image_segment) => let '((_,_),write) := entry in
+  if write then entry::acc else acc) segments []).
+Definition check_space {F A} private_address length space (continue : PrimInt63.int -> image_action F A) :=
+  if eq space zero then Image_release private_address length (Image_bad "out of memory for a page table") else continue space.
+Definition shared_claim {F} (image : F) state inode segments : image_action F image_result :=
+  let writes := writable segments in let '(low,high) := segment_bounds writes in
+  match writes with [] => Image_refs image (add (image_refs state) one) (Image_add_fixed inode (Image_done (Image_shared false)))
+  | _::_ => let length := sub high low in Image_allocate length (fun allocated => match allocated with
+    | None => Image_bad "out of memory for a second instance's writable segments"
+    | Some private_address => Image_new_space low high private_address (fun space => check_space private_address length space (fun space =>
+      Image_copy private_address low 4096%uint63
+      (Image_copy (sub (add private_address length) 4096%uint63) (sub high 4096%uint63) 4096%uint63
+      (Image_refs image (add (image_refs state) one) (Image_add_fixed inode
+      (Image_space space (Image_window low high (sub private_address low)
+      (Image_owned space private_address length (Image_log_shared length private_address low high (Image_done (Image_shared true))))))))))) end) end.
+Definition private_claim {F} low high : image_action F image_result :=
+  let length := sub high low in Image_allocate length (fun allocated => match allocated with
+  | None => Image_bad "out of memory for a private image"
+  | Some private_address => Image_new_space low high private_address (fun space => check_space private_address length space (fun space =>
+      Image_holes low high (fun ranges => Image_add_maps ranges
+        (Image_space space (Image_window low high (sub private_address low)
+        (Image_owned space private_address length (Image_log_private low high length private_address (Image_done Image_private)))))))) end).
+Definition new_claim {F} inode segments low high : image_action F image_result :=
+  let fresh := Image_reserve low (sub high low) (fun _ => Image_register inode low high segments
+    (Image_add_fixed inode (Image_done Image_fresh))) in
+  Image_spans (fun spans => if existsb (fun span => let '(start,stop) := span in lt start high && lt low stop) spans
+    then private_claim low high
+    else Image_free low (sub high low) (fun free => if free then fresh else private_claim low high)).
+Definition claim {F} inode segments : image_action F image_result :=
+  let '(low,high) := segment_bounds segments in
+  Image_lookup inode (fun found => match found with
+    | None => new_claim inode segments low high
+    | Some image => Image_snapshot image (fun state => if same_segments (image_segments state) segments
+        then shared_claim image state inode segments else new_claim inode segments low high) end).
+Definition leave_step {F A} inodes (continue : image_action F A) := match inodes with
+| [] => continue
+| inode::rest => Image_lookup inode (fun found =>
+    let next := Image_leave_list rest continue in match found with None => next
+    | Some image => Image_snapshot image (fun state => let refs := sub (image_refs state) one in
+      Image_refs image refs (if le refs zero then Image_remove inode
+        (Image_release (image_low state) (sub (image_high state) (image_low state)) next) else next)) end) end.
+Definition leave {F} inodes : image_action F unit := Image_leave_list inodes (Image_clear_fixed (Image_done tt)).
+Definition release_all {F} ranges : image_action F unit := Image_release_many ranges (Image_clear_maps (Image_done tt)).
+Definition drop_space {F} pid high owned : image_action F unit :=
+  let finish := match owned with None => Image_clear_owned (Image_space zero (Image_clear_window (Image_done tt)))
+    | Some ((space,private_address),length) => Image_free_space space (Image_release private_address length
+        (Image_clear_owned (Image_space zero (Image_clear_window (Image_done tt))))) end in
+  let finish := Image_clear_high finish in
+  match high with None => finish | Some (owner,chunks) => if eq owner pid then Image_release_many chunks finish else finish end.
+Definition main := (@claim,@leave,@leave_step,@release_all,@drop_space).

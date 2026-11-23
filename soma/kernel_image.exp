@@ -1,0 +1,17 @@
+Theorem empty_segment_bounds : segment_bounds [] = (signed_max,zero).
+Proof. reflexivity. Qed.
+Theorem empty_writable_segments : writable [] = [].
+Proof. reflexivity. Qed.
+Theorem empty_segment_lists_equal : same_segments [] [] = true.
+Proof. reflexivity. Qed.
+Theorem readonly_share_increments_before_recording : forall F (image : F) state inode,
+  shared_claim image state inode [] = Image_refs image (add (image_refs state) one) (Image_add_fixed inode (Image_done (Image_shared false))).
+Proof. reflexivity. Qed.
+Theorem failed_page_table_releases_private_memory : forall F A private_address length (continue : PrimInt63.int -> image_action F A),
+  check_space private_address length zero continue = Image_release private_address length (Image_bad "out of memory for a page table").
+Proof. reflexivity. Qed.
+Theorem empty_leave_finishes : forall F A (continue : image_action F A), leave_step [] continue = continue.
+Proof. reflexivity. Qed.
+Theorem empty_space_drop_clears_in_order : forall F pid,
+  @drop_space F pid None None = Image_clear_high (Image_clear_owned (Image_space zero (Image_clear_window (Image_done tt)))).
+Proof. reflexivity. Qed.
