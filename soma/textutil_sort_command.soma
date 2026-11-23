@@ -1,0 +1,107 @@
+(** Shared sequential inputs and sort command control. Entry and completion
+    actions delimit each native Lwt.apply scope; the sort phase runs after
+    the input fold has returned. Comparisons/disorder/dedup reuse checked
+    sort policy, while stable/hash sorting remain native library primitives. *)
+Import shell_words shell_scan shell_glob textutil_core textutil_sort.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition two := 2%uint63.
+Definition eq := textutil_core.eq.
+Definition wmax := textutil_core.wmax.
+Definition newline := singleton (ascii_of_nat 10).
+Inductive input_action (A : Type) :=
+| Input_done (status : PrimInt63.int) (state : A)
+| Input_read (path : string) (next : string + string -> input_action A)
+| Input_process (state : A) (path text : string) (next : PrimInt63.int -> A -> input_action A)
+| Input_error (text : string) (next : input_action A)
+| Input_entry (next : unit -> input_action A)
+| Input_boundary (next : input_action A)
+| Input_files (name : string) (files : list string) (status : PrimInt63.int) (state : A).
+Arguments Input_done {A} _ _.
+Arguments Input_read {A} _ _.
+Arguments Input_process {A} _ _ _ _.
+Arguments Input_error {A} _ _.
+Arguments Input_entry {A} _.
+Arguments Input_boundary {A} _.
+Arguments Input_files {A} _ _ _ _.
+Definition input_result {A} name file files status state result : input_action A := match result with
+| inl text => Input_process state file text (fun code state => Input_boundary (Input_files name files (wmax status code) state))
+| inr error => Input_error (name ++ ": " ++ file ++ ": " ++ error ++ newline) (Input_boundary (Input_files name files one state)) end.
+Definition input_start {A} name files (state : A) := Input_files name (match files with [] => ["-"] | _ => files end) zero state.
+Definition input_step {A} (action : input_action A) := match action with
+| Input_files name files status state => match files with
+  | [] => Input_done status state
+  | file::rest => Input_entry (fun _ => Input_read file (input_result name file rest status state)) end
+| _ => action end.
+Definition has (options : list (string * option string)) key := existsb (fun option_ => String.eqb (fst option_) key) options.
+Definition value (options : list (string * option string)) key := fold_left (fun found option_ => if String.eqb (fst option_) key then snd option_ else found) options None.
+Definition values (options : list (string * option string)) key := reverse (fold_left (fun found option_ =>
+  if String.eqb (fst option_) key then match snd option_ with Some text => text::found | None => found end else found) options []).
+Definition global_options options :=
+  String.concat "" (filter (fun key => Nat.eqb (String.length key) 1 &&
+    (match String.get 0 key with Some c => contains c "nrfbdghVM" | None => false end)) (map_tail fst options)) ++
+  (match value options "sort" with Some "numeric" => "n" | Some "version" => "V" | Some "human-numeric" => "h" | Some "general-numeric" => "g" | _ => "" end).
+Record sort_config := { global : string; tab : option ascii; keys : list sort_key;
+  stable : bool; unique : bool; random : bool; checking : bool; silent_check : bool;
+  separator : ascii; output_file : option string; first_input : string }.
+Definition make_config options files global tab keys := {|global := global;tab := tab;keys := keys;
+ stable := has options "s";unique := has options "u";random := has options "R";
+ checking := has options "c" || has options "C";silent_check := has options "C";
+ separator := if has options "z" then ascii_of_nat 0 else ascii_of_nat 10;
+ output_file := value options "o";first_input := match files with first::_ => first | [] => "-" end|}.
+Definition command_compare {F} (native : sort_intrinsics F) config :=
+  compare_lines native (stable config) (unique config) (global config) (tab config) (keys config).
+Definition command_disorder {F} (native : sort_intrinsics F) config lines :=
+  disorder (base native) (command_compare native config) (unique config) one lines.
+Definition command_dedup {F} (native : sort_intrinsics F) config lines := dedup (command_compare native config) lines.
+Definition collect_reversed sep state text := rev_append (fst (split_keep_last sep text)) state.
+Definition accept_input sep state (_ : string) text := (zero,collect_reversed sep state text).
+Inductive sort_action :=
+| Sort_done (status : PrimInt63.int)
+| Sort_error (text : string) (next : sort_action)
+| Sort_out (text : string) (next : sort_action)
+| Sort_write (path text : string) (next : unit + string -> sort_action)
+| Sort_byte (text : string) (next : ascii -> sort_action)
+| Sort_inputs (separator : ascii) (files : list string) (next : PrimInt63.int -> list string -> sort_action)
+| Sort_stable (config : sort_config) (lines : list string) (next : list string -> sort_action)
+| Sort_hash (lines : list string) (next : list string -> sort_action)
+| Sort_validate (options : list (string * option string)) (files : list string) (global : string) (tab : option ascii)
+| Sort_after_inputs (config : sort_config) (status : PrimInt63.int) (lines : list string)
+| Sort_sorted (config : sort_config) (status : PrimInt63.int) (lines : list string).
+Definition sort_start options files :=
+ let global := global_options options in
+ match value options "t" with
+ | None => Sort_validate options files global None
+ | Some text => if String.eqb text (bytes [92;48]) then Sort_validate options files global (Some (ascii_of_nat 0))
+   else if String.eqb text (bytes [92;116]) then Sort_validate options files global (Some (ascii_of_nat 9))
+   else Sort_byte text (fun delimiter => Sort_validate options files global (Some delimiter)) end.
+Definition sort_step {F} (native : sort_intrinsics F) action := match action with
+| Sort_validate options files global tab =>
+  let raw := values options "k" in
+  let keys := reverse (fold_left (fun keys text => match parse_key (base native) text with Some key => key::keys | None => keys end) raw []) in
+  if Nat.eqb (List.length keys) (List.length raw) then
+    let config := make_config options files global tab keys in
+    Sort_inputs (separator config) files (fun status state => Sort_after_inputs config status (reverse state))
+  else Sort_error ("sort: invalid key specification" ++ newline) (Sort_done two)
+| Sort_after_inputs config status lines =>
+  if checking config then match command_disorder native config lines with
+    | None => Sort_done zero
+    | Some (pos,line) => if silent_check config then Sort_done one else
+      Sort_error ("sort: " ++ first_input config ++ ":" ++ decimal (base native) pos ++ ": disorder: " ++ line ++ newline) (Sort_done one) end
+  else if random config then Sort_hash lines (fun sorted => Sort_sorted config status sorted)
+  else Sort_stable config lines (fun sorted => Sort_sorted config status sorted)
+| Sort_sorted config status lines =>
+  let lines := if unique config then command_dedup native config lines else lines in
+  let text := join_lines (separator config) true lines in
+  match output_file config with
+  | Some path => Sort_write path text (fun result => match result with
+    | inl _ => Sort_done status
+    | inr error => Sort_error ("sort: open failed: " ++ path ++ ": " ++ error ++ newline) (Sort_done two) end)
+  | None => Sort_out text (Sort_done (if eq status zero then zero else two)) end
+| _ => action end.
+Definition main := (@input_start,@input_step,@input_result,sort_start,@sort_step,@command_compare,accept_input).

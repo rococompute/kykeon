@@ -16,16 +16,10 @@ module SQ = Textutil_seq_adapter
 module MT = Textutil_mktemp_adapter
 module CS = Textutil_checksum_adapter
 module DC = Textutil_diff_command_adapter
+module SC = Textutil_sort_command_adapter
 
 (* inputs: operands or stdin; "-" is stdin *)
-let read_inputs ctx name files f =
-  let files = if files = [] then [ "-" ] else files in
-  Lwt_list.fold_left_s
-    (fun rc file ->
-      read_path ctx file >>= function
-      | Ok s -> f file s >|= fun r -> max rc r
-      | Error e -> ctx.err (Printf.sprintf "%s: %s: %s\n" name file e) >|= fun () -> 1)
-    0 files
+let read_inputs = SC.read_inputs
 
 let split_keep_last = P.split_keep_last
 let join_lines ~sep ~final lines = P.join_lines sep final lines
@@ -135,30 +129,7 @@ let sort ctx args =
   in
   match getopt spec args with
   | Error e -> usage ctx "sort" e 2
-  | Ok (opts, files) -> (
-      let global = String.concat "" (List.filter_map (fun (k, _) -> if String.length k = 1 && String.contains "nrfbdghVM" k.[0] then Some k else None) opts)
-                   ^ (match value opts "sort" with Some "numeric" -> "n" | Some "version" -> "V" | Some "human-numeric" -> "h" | Some "general-numeric" -> "g" | _ -> "") in
-      let tab = match value opts "t" with Some t -> Some (if t = "\\0" then '\000' else if t = "\\t" then '\t' else t.[0]) | None -> None in
-      let keys = List.filter_map parse_key (values opts "k") in
-      if List.length keys <> List.length (values opts "k") then usage ctx "sort" "invalid key specification" 2
-      else
-        let sep = if has opts "z" then '\000' else '\n' in
-        let all = ref [] in
-        read_inputs ctx "sort" files (fun _ s -> all := !all @ fst (split_keep_last sep s); Lwt.return 0) >>= fun rc ->
-        let cmp = SA.compare_lines ~stable:(has opts "s") ~unique:(has opts "u") ~global ?tab keys in
-        let lines = !all in
-        if has opts "c" || has opts "C" then
-          (match SA.disorder ~unique:(has opts "u") cmp lines with
-           | None -> Lwt.return 0
-           | Some (i, line) -> if has opts "C" then Lwt.return 1
-             else ctx.err (Printf.sprintf "sort: %s:%d: disorder: %s\n" (match files with f :: _ -> f | [] -> "-") i line) >|= fun () -> 1)
-        else
-          let sorted = if has opts "R" then List.map snd (List.sort compare (List.map (fun l -> (Hashtbl.hash l, l)) lines)) else List.stable_sort cmp lines in
-          let sorted = if has opts "u" then S.dedup cmp sorted else sorted in
-          let text = join_lines ~sep ~final:true sorted in
-          match value opts "o" with
-          | Some f -> write_path ctx f text >>= (function Ok () -> Lwt.return rc | Error e -> usage ctx "sort" ("open failed: " ^ f ^ ": " ^ e) 2)
-          | None -> ctx.out text >|= fun () -> if rc <> 0 then 2 else 0)
+  | Ok (opts, files) -> SC.run ctx opts files
 
 (* ---------- uniq ---------- *)
 

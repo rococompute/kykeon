@@ -1,0 +1,42 @@
+Theorem default_input_is_stdin : forall A name (state : A),
+  input_start name [] state = Input_files name ["-"] zero state.
+Proof. reflexivity. Qed.
+Theorem input_errors_reset_status : forall A name file files status (state : A) error,
+  input_result name file files status state (inr error) =
+  Input_error (name ++ ": " ++ file ++ ": " ++ error ++ newline) (Input_boundary (Input_files name files one state)).
+Proof. reflexivity. Qed.
+Theorem successful_input_uses_max : forall A name file files status (state : A) text,
+  input_result name file files status state (inl text) = Input_process state file text
+    (fun code state => Input_boundary (Input_files name files (wmax status code) state)).
+Proof. reflexivity. Qed.
+Theorem input_iteration_is_protected : forall A name file files status (state : A),
+  input_step (Input_files name (file::files) status state) = Input_entry
+    (fun _ => Input_read file (input_result name file files status state)).
+Proof. reflexivity. Qed.
+Theorem completed_inputs_stable : forall A status (state : A),
+  input_step (Input_done status state) = Input_done status state.
+Proof. reflexivity. Qed.
+Theorem last_option_value_wins : forall options key prior value_,
+  value (List.app options [(key,Some prior);(key,None);(key,Some value_)]) key = Some value_.
+Proof.
+ intros. unfold value. rewrite fold_left_app. cbn [fold_left fst snd]. rewrite String.eqb_refl. reflexivity.
+Qed.
+Theorem collect_empty_input_unchanged : forall sep state, collect_reversed sep state "" = state.
+Proof. reflexivity. Qed.
+Theorem finished_sort_stable : forall F (native : sort_intrinsics F) status,
+  sort_step native (Sort_done status) = Sort_done status.
+Proof. reflexivity. Qed.
+Theorem check_ignores_input_status_when_ordered : forall F (native : sort_intrinsics F) config status lines,
+ checking config = true -> command_disorder native config lines = None ->
+ sort_step native (Sort_after_inputs config status lines) = Sort_done zero.
+Proof. intros. cbn [sort_step]. now rewrite H,H0. Qed.
+Theorem successful_output_file_retains_input_status : forall F (native : sort_intrinsics F) config status lines path,
+ unique config = false -> output_file config = Some path ->
+ sort_step native (Sort_sorted config status lines) = Sort_write path (join_lines (separator config) true lines)
+  (fun result => match result with inl _ => Sort_done status
+   | inr error => Sort_error ("sort: open failed: " ++ path ++ ": " ++ error ++ newline) (Sort_done two) end).
+Proof. intros. cbn [sort_step]. now rewrite H,H0. Qed.
+Theorem stdout_translates_input_error_to_two : forall F (native : sort_intrinsics F) config status lines,
+ unique config = false -> output_file config = None -> eq status zero = false ->
+ sort_step native (Sort_sorted config status lines) = Sort_out (join_lines (separator config) true lines) (Sort_done two).
+Proof. intros. cbn [sort_step]. now rewrite H,H0,H1. Qed.

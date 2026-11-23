@@ -1,0 +1,102 @@
+open Lwt.Infix
+module R=Ocaml_textutil_reference
+module O=Ocaml_textutil_sort_command_reference
+module P=Textutil_sort_command
+module A=Textutil_sort_command_adapter
+let checked=ref 0
+let exception_view=function O.Fault->"fault"|Invalid_argument m->"invalid:"^m|Failure m->"failure:"^m|Stack_overflow->"stack"|e->Printexc.to_string e
+let evaluate action=match(try Ok(action())with e->Error(exception_view e))with
+ |Error e->"raised",Error e
+ |Ok promise->let initial=match Lwt.state promise with Lwt.Return _->"return"|Lwt.Fail _->"fail"|Lwt.Sleep->"sleep"in
+  initial,(try Ok(Lwt_main.run promise)with e->Error(exception_view e))
+let setup()=
+ Vfs.now:=(fun()->0.);Hashtbl.reset(Vfs.entries Vfs.root);ignore(Vfs.mkdir_p "/work");ignore(Vfs.mkdir_p "/work/dir");
+ List.iter(fun(path,text)->Vfs.install("/work/"^path)(Vfs.new_file text))
+ ["a","b\na\nA\n2\n10\n";"b"," c\n\nD\n2\n";"empty","";"ordered","a\nb\nc\n";"same","x\nx\nx\n";"output","old"]
+let file_view()=List.map(fun path->path,match Vfs.lookup ~cwd:"/work"path with
+ |None->None|Some n->Some(n.Vfs.mode,Lwt_main.run(Vfs.read_string n)))[ "a";"b";"output";"-"]
+let context ?(write_delay=false) ?(mutate=false) ()=
+ let input=ref["stdin one\n";"stdin two\n"]and writes=ref 0 in
+ let write kind text=
+  let perform()=O.emit kind[text];incr writes;(if mutate&& !writes=1 then Vfs.write_file "/work/b" "changed\n");Lwt.return_unit in
+  if write_delay then Lwt.pause() >>=perform else perform()in
+ let ctx:Cmd.ctx={cwd="/work";env=[];piped=true;out=write "out";err=write "err";
+ stdin=(fun()->O.emit "stdin"[];let text=match !input with []->""|x::rest->input:=rest;x in Lwt.return text);
+ run=(fun _ ~stdin:_ ~out:_->assert false)}in ctx,input
+let input_run ?fault ?(delay=false) ?(write_delay=false) ?(callback_failure=0) original files codes=
+ setup();O.reset ?fault ~delay();let ctx,input=context ~write_delay ~mutate:true()in
+ let codes=ref codes and progress=ref []in
+ let process file text=
+  O.emit "callback"[file;text];progress:=(file,text)::!progress;
+  let code=match !codes with []->0|x::rest->codes:=rest;x in
+  if callback_failure=1 then Lwt.fail O.Fault else if callback_failure=2 then raise O.Fault
+  else if callback_failure=3 then Lwt.pause() >>=fun()->Lwt.fail O.Fault
+  else if write_delay then Lwt.pause()>|=fun()->code else Lwt.return code in
+ let action()=if original then O.read_inputs ctx "input-test"files process else
+  A.run_inputs_with {A.read=O.read_path ctx;error=ctx.err}
+   (fun () file text->process file text >|=fun code->code,())"input-test"files() >|=fst in
+ evaluate action,List.rev !(O.events),!input,!codes,List.rev !progress,file_view()
+let input_check ?fault ?delay ?write_delay ?callback_failure files codes=
+ let expected=input_run ?fault ?delay ?write_delay ?callback_failure true files codes and actual=input_run ?fault ?delay ?write_delay ?callback_failure false files codes in
+ incr checked;if expected<>actual then failwith("input fold differs #"^string_of_int !checked)
+let spec=[(["n";"numeric-sort"],Cmd.No);(["r";"reverse"],No);(["u";"unique"],No);(["f";"ignore-case"],No);(["b";"ignore-leading-blanks"],No);
+ (["d";"dictionary-order"],No);(["g";"general-numeric-sort"],No);(["h";"human-numeric-sort"],No);(["V";"version-sort"],No);(["M";"month-sort"],No);(["R";"random-sort"],No);
+ (["k";"key"],Req);(["t";"field-separator"],Req);(["o";"output"],Req);(["s";"stable"],No);(["c";"check"],Opt);(["C"],No);(["z";"zero-terminated"],No);
+ (["S";"buffer-size"],Req);(["T";"temporary-directory"],Req);(["parallel"],Req);(["i";"ignore-nonprinting"],No);(["m";"merge"],No);(["sort"],Req)]
+let sort_run ?fault ?(delay=false) ?(write_delay=false) ?(mutate=false) original args=
+ setup();O.reset ?fault ~delay();let ctx,input=context ~write_delay ~mutate()in
+ let ops:A.sort_operations={
+  A.inputs={read=O.read_path ctx;error=ctx.err};byte=(fun text->O.emit "byte"[text];text.[0]);
+  stable_sort=(fun config lines->O.emit "stable"[];A.stable_sort config lines);
+  hash_sort=(fun lines->O.emit "hash"[];A.hash_sort lines);
+  write=O.write_path ctx;out=ctx.out;error=ctx.err;
+ }in
+ let action()=if original then O.sort ctx args else match Cmd.getopt spec args with
+ |Error e->Cmd.usage ctx "sort"e 2|Ok(opts,files)->A.run_with ops opts files in
+ evaluate action,List.rev !(O.events),!input,file_view()
+let sort_check ?fault ?delay ?write_delay ?mutate args=
+ let expected=sort_run ?fault ?delay ?write_delay ?mutate true args and actual=sort_run ?fault ?delay ?write_delay ?mutate false args in
+ incr checked;if expected<>actual then begin
+  Printf.eprintf "Sort command mismatch #%d args=%s fault=%s\n" !checked(String.concat " "(List.map(Printf.sprintf "%S")args))(match fault with None->"none"|Some n->string_of_int n);
+  let dump((initial,result),events,_,_)=Printf.eprintf "initial=%s result=%s\n"initial(match result with Ok n->string_of_int n|Error e->e);
+   List.iter(fun(k,vs)->Printf.eprintf "%s %s\n"k(String.concat ","(List.map(Printf.sprintf "%S")vs)))events in
+  dump expected;dump actual;failwith "sort command differs"
+ end
+let public original args=
+ setup();let ctx,_=context()in O.reset ~delay:false();
+ evaluate(fun()->(if original then R.sort else Textutil.sort)ctx args),List.rev !(O.events),file_view()
+let ()=
+ let files_cases=[[];["a"];["-"];["-";"-"];["a";"missing";"-";"b"];["missing";"missing2";"a"];["dir";"a"];["a";"a"];["empty";"-"]]in
+ let codes_cases=[[];[0];[9;0;-1;max_int];[max_int;min_int;3];[min_int;-1;0;1];[1;1;1]]in
+ List.iter(fun files->List.iter(fun codes->List.iter(fun delay->List.iter(fun write_delay->
+  input_check ~delay ~write_delay files codes;
+  let _,events,_,_,_,_=input_run ~delay ~write_delay true files codes in
+  for fault=0 to List.length events do input_check ~fault ~delay ~write_delay files codes done
+ )[false;true])[false;true])codes_cases)files_cases;
+ List.iter(fun callback_failure->List.iter(fun files->List.iter(fun delay->
+  input_check ~callback_failure ~delay files[9;max_int]
+ )[false;true])files_cases)[1;2;3];
+ let modes=[[];["-n"];["-g"];["-h"];["-V"];["-f"];["-d"];["-r"];["-R"];["-Ru"];["-s"];["-u"];["-nrsu"];["-c"];["-C"];["-cu"];["-cR"];["-C";"-ooutput"];["-cRu"];["-z"];
+ ["-k1"];["-k0"];["-kbad"];["-k1";"-kbad"];["-k1.2,2.1nr"];["-t";""];["-t";"";"-kbad"];["-t:";"-k2"];["-t";"\\0"];["-t";"\\t"];
+ ["-ooutput"];["-o";"-"];["-o";"missing/file"];["-o";"dir"];["-ooutput";"-o";"missing/file"];["--sort=version"];["--sort=general-numeric"];["--bad"]]in
+ List.iter(fun opts->List.iter(fun files->let args=opts@files in
+  sort_check args;sort_check ~delay:true ~write_delay:true ~mutate:true args;
+  incr checked;if public true args<>public false args then failwith "public sort command differs"
+ )files_cases)modes;
+ List.iter(fun args->List.iter(fun delay->List.iter(fun write_delay->
+  let _,events,_,_=sort_run ~delay ~write_delay true args in
+  for fault=0 to List.length events do sort_check ~fault ~delay ~write_delay ~mutate:true args done
+ )[false;true])[false;true])
+ [["a";"missing";"-";"b"];["-Rnu";"a";"b"];["-ooutput";"missing";"a"];["-c";"missing";"ordered"];["-k0";"a"];["-t";"";"-kbad";"a"]];
+ for byte=0 to 255 do sort_check["-t";String.make 1(Char.chr byte);"-k1";"a";"b"]done;
+ List.iter(fun opts->
+  incr checked;if P.has opts "k"<>Cmd.has opts "k"||P.value opts "k"<>Cmd.value opts "k"||P.values opts "k"<>Cmd.values opts "k"then failwith "raw option selection differs"
+ )[[];["k",None];["k",Some "1";"k",None];["k",Some "1";"other",Some "2";"k",Some "3"]];
+ let rng=Random.State.make[|0x53434d44;0x534f4d41|]in
+ for _=1 to 3000 do
+  let args=(List.nth modes(Random.State.int rng(List.length modes)))@(List.nth files_cases(Random.State.int rng(List.length files_cases)))in
+  sort_check ~delay:(Random.State.bool rng) ~write_delay:(Random.State.bool rng) ~mutate:(Random.State.bool rng)args
+ done;
+ input_check (List.init 20000(fun _->"empty"))[];
+ sort_check ("-u"::List.init 20000(fun _->"empty"));
+ Printf.printf "PASS: %d shared-input/sort control result/promise/I-O/fault comparisons match original OCaml, including status reset, stdin aliases, validation order, phase scopes, stable/hash sorting and long input lists.\n" !checked
