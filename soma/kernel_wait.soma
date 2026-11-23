@@ -1,0 +1,116 @@
+(** Wait/futex orchestration. Existing readiness policy is lifted into
+    explicit unbounded retry steps; promise construction, races and mapped
+    cleanup remain distinct primitive boundaries. *)
+Import kernel_policy.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import ListNotations.
+Inductive wait_reply A:=Ready(value:A)|Dead|Interrupted|Timeout.
+Arguments Ready {A} _. Arguments Dead {A}. Arguments Interrupted {A}. Arguments Timeout {A}.
+Inductive wait_action T C B V:=
+|Wait_done(reply:wait_reply V)
+|Wait_more(thread:T)(deadline:PrimInt63.int)(condition:C)
+|Wait_alive(thread:T)(next:bool->wait_action T C B V)
+|Condition_poll(condition:C)(next:option V->wait_action T C B V)
+|Signals_poll(thread:T)(next:bool->wait_action T C B V)
+|Clock_poll(next:PrimInt63.int->wait_action T C B V)
+|Wait_changed(next:B->wait_action T C B V)
+|Wait_sleep(duration:PrimInt63.int)(next:B->wait_action T C B V)
+|Wait_pick(promises:list B)(next:B->wait_action T C B V)
+|Wait_bind(promise:B)(next:unit->wait_action T C B V).
+Arguments Wait_done {T C B V} _. Arguments Wait_more {T C B V} _ _ _.
+Arguments Wait_alive {T C B V} _ _. Arguments Condition_poll {T C B V} _ _.
+Arguments Signals_poll {T C B V} _ _. Arguments Clock_poll {T C B V} _.
+Arguments Wait_changed {T C B V} _. Arguments Wait_sleep {T C B V} _ _.
+Arguments Wait_pick {T C B V} _ _. Arguments Wait_bind {T C B V} _ _.
+Fixpoint lift_wait {T C B V} thread deadline condition(plan:kernel_policy.wait_plan V):wait_action T C B V:=match plan with
+|kernel_policy.Wait_dead=>Wait_done Dead|kernel_policy.Wait_result value=>Wait_done(Ready value)
+|kernel_policy.Wait_interrupted=>Wait_done Interrupted|kernel_policy.Wait_timeout=>Wait_done Timeout
+|kernel_policy.Wait_condition next=>Condition_poll condition(fun value=>lift_wait thread deadline condition(next value))
+|kernel_policy.Wait_signals next=>Signals_poll thread(fun ready=>lift_wait thread deadline condition(next ready))
+|kernel_policy.Wait_clock next=>Clock_poll(fun now=>lift_wait thread deadline condition(next now))
+|kernel_policy.Wait_pause delay=>Wait_changed(fun changed=>
+ let resume promise:=Wait_bind promise(fun _=>Wait_more thread deadline condition)in
+ match delay with None=>resume changed|Some duration=>Wait_sleep duration(fun sleep=>Wait_pick[changed;sleep]resume)end)end.
+Definition wait_start {T C B V}thread deadline condition:wait_action T C B V:=
+ Wait_alive thread(fun alive=>lift_wait thread deadline condition(kernel_policy.wait_step alive deadline)).
+Inductive interrupt_action B U:=Interrupt_done|Interrupt_sleeping(promise:B)(next:bool->interrupt_action B U)|Interrupt_wake(resolver:U).
+Arguments Interrupt_done {B U}. Arguments Interrupt_sleeping {B U} _ _. Arguments Interrupt_wake {B U} _.
+Definition interrupt_start {B U}promise resolver:interrupt_action B U:=
+ Interrupt_sleeping promise(fun pending=>if pending then Interrupt_wake resolver else Interrupt_done).
+Inductive core T B U A:=
+|Done(value:A)
+|Arg(index:PrimInt63.int)(next:PrimInt63.int->core T B U A)
+|Read32(address:PrimInt63.int)(next:PrimInt63.int->core T B U A)
+|Timespec(address:PrimInt63.int)(next:option PrimInt63.int->core T B U A)
+|Clock(next:PrimInt63.int->core T B U A)
+|Realtime(next:PrimInt63.int->core T B U A)
+|Translate(address:PrimInt63.int)(next:PrimInt63.int->core T B U A)
+|Lookup(address:PrimInt63.int)(next:option(list(T*U))->core T B U A)
+|Store(address:PrimInt63.int)(waiters:list(T*U))(next:core T B U A)
+|Remove(address:PrimInt63.int)(next:core T B U A)
+|Interrupt(thread:T)(setting:option(B*U))(next:core T B U A)
+|Deliverable(thread:T)(next:bool->core T B U A)
+|Filter(thread:T)(waiters:list(T*U))(next:list(T*U)->core T B U A)
+|Wake(address count:PrimInt63.int)(next:PrimInt63.int->core T B U A).
+Arguments Done {T B U A} _. Arguments Arg {T B U A} _ _. Arguments Read32 {T B U A} _ _.
+Arguments Timespec {T B U A} _ _. Arguments Clock {T B U A} _. Arguments Realtime {T B U A} _.
+Arguments Translate {T B U A} _ _. Arguments Lookup {T B U A} _ _. Arguments Store {T B U A} _ _ _.
+Arguments Remove {T B U A} _ _. Arguments Interrupt {T B U A} _ _ _. Arguments Deliverable {T B U A} _ _.
+Arguments Filter {T B U A} _ _ _. Arguments Wake {T B U A} _ _ _.
+Inductive program T B U N:=
+|Return(value:PrimInt63.int)
+|Perform(action:core T B U(program T B U N))
+|New_wait(next:B->U->program T B U N)
+|Map_unit(promise:B)(value:PrimInt63.int)(next:N->program T B U N)
+|Sleep(duration:PrimInt63.int)(next:B->program T B U N)
+|Pick(promises:list N)(next:N->program T B U N)
+|Immediate(value:PrimInt63.int)(next:N->program T B U N)
+|Finish(promise:N)(map:PrimInt63.int->core T B U PrimInt63.int).
+Arguments Return {T B U N} _. Arguments Perform {T B U N} _. Arguments New_wait {T B U N} _.
+Arguments Map_unit {T B U N} _ _ _. Arguments Sleep {T B U N} _ _. Arguments Pick {T B U N} _ _.
+Arguments Immediate {T B U N} _ _. Arguments Finish {T B U N} _ _.
+Definition neg_intr:=PrimInt63.sub 0%uint63 4%uint63.
+Definition neg_again:=PrimInt63.sub 0%uint63 11%uint63.
+Definition neg_timeout:=PrimInt63.sub 0%uint63 110%uint63.
+Definition neg_nosys:=PrimInt63.sub 0%uint63 38%uint63.
+Definition unit_value(value:PrimInt63.int)(_:unit):=value.
+Definition keep_waiter {T U}(same:T->T->bool)thread(pair:T*U):=negb(same(fst pair)thread).
+Definition cleanup {T B U}thread address result:core T B U PrimInt63.int:=
+ Interrupt thread None(if PrimInt63.eqb result 0%uint63 then Done result else
+ Lookup address(fun waiters=>match waiters with None=>Done result|Some waiters=>Filter thread waiters(fun remaining=>
+ match remaining with []=>Remove address(Done result)|_=>Store address remaining(Done result)end)end)).
+Definition select_waits {T B U N}thread address promises:program T B U N:=
+ Perform(Deliverable thread(fun ready=>Done(if ready then Immediate neg_intr(fun promise=>Finish promise(cleanup thread address))
+ else Pick promises(fun promise=>Finish promise(cleanup thread address))))).
+Definition build_waits {T B U N}thread address deadline wake interrupted:program T B U N:=
+ (* List constructor evaluation creates the interrupt mapper before wake. *)
+ Map_unit interrupted neg_intr(fun interrupted=>Map_unit wake 0%uint63(fun wake=>
+ let waits:=[wake;interrupted]in
+ if PrimInt63.eqb deadline kernel_policy.signed_max then select_waits thread address waits else
+ Perform(Clock(fun now=>Done(Sleep(PrimInt63.sub deadline now)(fun sleep=>
+ Map_unit sleep neg_timeout(fun timeout=>select_waits thread address(timeout::waits)))))))).
+Definition register_wait {T B U N}thread address deadline:program T B U N:=New_wait(fun wake resolver=>
+ Perform(Translate address(fun physical=>Lookup physical(fun present=>
+ Store physical((thread,resolver)::match present with None=>[]|Some values=>values end)
+ (Done(New_wait(fun interrupted interrupt_resolver=>Perform(Interrupt thread(Some(interrupted,interrupt_resolver))
+ (Done(build_waits thread physical deadline wake interrupted)))))))))).
+Definition wait_deadline {T B U N}thread address operation duration:program T B U N:=
+ if PrimInt63.eqb operation 9%uint63 then Perform(Arg 1%uint63(fun flags=>
+ if PrimInt63.eqb(PrimInt63.land flags 256%uint63)0%uint63 then Done(register_wait thread address duration)else
+ Realtime(fun real=>Clock(fun now=>Done(register_wait thread address(PrimInt63.add now(PrimInt63.sub duration real)))))))
+ else Perform(Clock(fun now=>Done(register_wait thread address(PrimInt63.add now duration)))).
+Definition futex_operation {T B U N}thread address operation expected:program T B U N:=
+ if PrimInt63.eqb operation 0%uint63||PrimInt63.eqb operation 9%uint63 then
+ Perform(Read32 address(fun actual=>if PrimInt63.eqb actual expected then
+ Arg 3%uint63(fun timeout=>Timespec timeout(fun duration=>Done(match duration with
+ |None=>register_wait thread address kernel_policy.signed_max|Some duration=>wait_deadline thread address operation duration end)))
+ else Done(Return neg_again)))
+ else if PrimInt63.eqb operation 1%uint63||PrimInt63.eqb operation 10%uint63 then Perform(Wake address expected(fun count=>Done(Return count)))
+ else if PrimInt63.eqb operation 3%uint63||PrimInt63.eqb operation 4%uint63 then Perform(Wake address kernel_policy.signed_max(fun count=>Done(Return count)))
+ else if PrimInt63.eqb operation 5%uint63 then Perform(Arg 3%uint63(fun count=>Arg 4%uint63(fun other=>
+ Wake other count(fun second=>Wake address expected(fun first=>Done(Return(PrimInt63.add first second)))))))
+ else Return neg_nosys.
+Definition futex_start {T B U N}thread:program T B U N:=Perform(Arg 0%uint63(fun address=>Arg 1%uint63(fun operation=>Arg 2%uint63(fun expected=>
+ Done(futex_operation thread address(PrimInt63.land operation 127%uint63)(kernel_policy.u32 expected)))))).
+Definition main:=(@wait_start,@lift_wait,@interrupt_start,@futex_start,@futex_operation,@wait_deadline,@register_wait,@build_waits,@select_waits,@cleanup,@keep_waiter,unit_value).

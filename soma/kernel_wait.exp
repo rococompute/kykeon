@@ -1,0 +1,51 @@
+Theorem wait_reads_alive_before_policy : forall T C B V(thread:T)deadline(condition:C),
+ @wait_start T C B V thread deadline condition=Wait_alive thread(fun alive=>lift_wait thread deadline condition(kernel_policy.wait_step alive deadline)).
+Proof. reflexivity. Qed.
+Theorem dead_wait_has_no_condition : forall T C B V(thread:T)deadline(condition:C),
+ @lift_wait T C B V thread deadline condition kernel_policy.Wait_dead=Wait_done Dead.
+Proof. reflexivity. Qed.
+Theorem retry_preserves_condition_identity : forall T C B V(thread:T)deadline(condition:C),
+ @lift_wait T C B V thread deadline condition(kernel_policy.Wait_pause None)=
+ Wait_changed(fun changed=>Wait_bind changed(fun _=>Wait_more thread deadline condition)).
+Proof. reflexivity. Qed.
+Theorem finite_wait_creates_change_before_sleep : forall T C B V(thread:T)deadline(condition:C)duration,
+ @lift_wait T C B V thread deadline condition(kernel_policy.Wait_pause(Some duration))=
+ Wait_changed(fun changed=>Wait_sleep duration(fun sleep=>Wait_pick[changed;sleep](fun promise=>Wait_bind promise(fun _=>Wait_more thread deadline condition)))).
+Proof. reflexivity. Qed.
+Theorem interrupt_checks_promise_before_waking : forall B U(promise:B)(resolver:U),
+ interrupt_start promise resolver=Interrupt_sleeping promise(fun pending=>if pending then Interrupt_wake resolver else Interrupt_done).
+Proof. reflexivity. Qed.
+Theorem cleanup_clears_interrupt_first : forall T B U(thread:T)address result,
+ exists next, @cleanup T B U thread address result=Interrupt thread None next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem successful_wake_does_not_remove_waiter : forall T B U(thread:T)address,
+ @cleanup T B U thread address 0%uint63=Interrupt thread None(Done 0%uint63).
+Proof. reflexivity. Qed.
+Theorem cleanup_filter_uses_physical_primitive_order : forall T U same(thread other:T)(resolver:U),
+ keep_waiter same thread(other,resolver)=negb(same other thread).
+Proof. reflexivity. Qed.
+Theorem unit_mapper_is_closed : forall value, unit_value value tt=value.
+Proof. reflexivity. Qed.
+Theorem futex_reads_arguments_in_declaration_order : forall T B U N(thread:T),
+ @futex_start T B U N thread=Perform(Arg 0%uint63(fun address=>Arg 1%uint63(fun operation=>Arg 2%uint63(fun expected=>
+ Done(futex_operation thread address(PrimInt63.land operation 127%uint63)(kernel_policy.u32 expected)))))).
+Proof. reflexivity. Qed.
+Theorem interrupt_mapper_is_built_before_wake_mapper : forall T B U N(thread:T)address deadline(wake interrupted:B),
+ exists next, @build_waits T B U N thread address deadline wake interrupted=Map_unit interrupted neg_intr next /\
+ forall mapped, exists continue, next mapped=Map_unit wake 0%uint63 continue.
+Proof.
+ intros. eexists. split.
+ - reflexivity.
+ - intros. eexists. reflexivity.
+Qed.
+Theorem wake_op_evaluates_second_wake_first : forall T B U N(thread:T)address expected,
+ @futex_operation T B U N thread address 5%uint63 expected=
+ Perform(Arg 3%uint63(fun count=>Arg 4%uint63(fun other=>Wake other count(fun second=>Wake address expected(fun first=>Done(Return(PrimInt63.add first second))))))).
+Proof. reflexivity. Qed.
+Theorem missing_timespec_registers_infinite_deadline : forall T B U N(thread:T)address expected,
+ @futex_operation T B U N thread address 0%uint63 expected=
+ Perform(Read32 address(fun actual=>if PrimInt63.eqb actual expected then
+ Arg 3%uint63(fun timeout=>Timespec timeout(fun duration=>Done(match duration with
+ |None=>register_wait thread address kernel_policy.signed_max|Some duration=>wait_deadline thread address 0%uint63 duration end)))
+ else Done(Return neg_again))).
+Proof. reflexivity. Qed.

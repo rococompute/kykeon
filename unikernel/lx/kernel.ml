@@ -272,21 +272,11 @@ and epi_events e =
 
 let deliverable th = Policy.signals_deliverable th.sigmask th.pending
 
-let rec wait_until ?(deadline = max_int) th cond =
-  let rec perform = function
-    | Policy.Wait_dead -> Lwt.return `Dead
-    | Policy.Wait_result value -> Lwt.return (`Ok value)
-    | Policy.Wait_interrupted -> Lwt.return `Intr
-    | Policy.Wait_timeout -> Lwt.return `Timeout
-    | Policy.Wait_condition continue -> perform (continue (cond ()))
-    | Policy.Wait_signals continue -> perform (continue (deliverable th))
-    | Policy.Wait_clock continue -> perform (continue (mono_ns ()))
-    | Policy.Wait_pause delay ->
-        let changed_wait = Lwt_condition.wait changed in
-        let wake = match delay with None -> changed_wait | Some ns -> Lwt.pick [changed_wait; sleep_ns ns] in
-        wake >>= fun () -> wait_until ~deadline th cond
-  in
-  perform (Policy.wait_step th.alive deadline)
+let wait_effects = {
+  Kernel_wait_adapter.alive=(fun th -> th.alive);signals=deliverable;clock=mono_ns;
+  changed=(fun () -> Lwt_condition.wait changed);sleep=sleep_ns;pick=Lwt.pick;
+}
+let wait_until ?deadline th condition = Kernel_wait_adapter.wait_until wait_effects ?deadline th condition
 
 let apply_abi_writes = Abi_memory.writes
 let ts_ns = Abi_memory.timespec
@@ -891,6 +881,15 @@ let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
 let ret v = Lwt.return v
 let nsys = Hashtbl.create 64
 
+let futex_effects arg = {
+  Kernel_wait_adapter.arg;read32=Guest.get_u32;timespec=ts_ns;clock=mono_ns;
+  realtime=(fun () -> int_of_float (real_s () *. 1e9));translate=Guest.tr;
+  lookup=(fun address -> Hashtbl.find_opt futexes address);
+  store=(fun address values -> Hashtbl.replace futexes address values);remove=(fun address -> Hashtbl.remove futexes address);
+  set_interrupt=(fun th value -> th.interrupt <- value);deliverable;wake=futex_wake;
+  new_wait=Lwt.wait;map_unit=Lwt.map;sleep=sleep_ns;pick=Lwt.pick;immediate=Lwt.return;map_result=Lwt.map;
+}
+
 let syscall th nr : int Lwt.t =
   let p = th.proc in
   let a i = reg th i in
@@ -1148,37 +1147,7 @@ let syscall th nr : int Lwt.t =
       | None -> ret (-efault))
   | Dispatch.Sys_yield -> Lwt.pause () >|= fun () -> 0
   | Dispatch.Sys_affinity -> Guest.memset (a 2) 0 (min (a 1) 128); Guest.set_u64 (a 2) 1; ret 8
-  | Dispatch.Sys_futex -> (
-      let uaddr = a 0 and op = a 1 land 0x7f and v = u32 (a 2) in
-      match op with
-      | 0 | 9 (* WAIT, WAIT_BITSET *) -> (
-          if Guest.get_u32 uaddr <> v then ret (-eagain)
-          else
-            let deadline =
-              match ts_ns (a 3) with
-              | None -> max_int
-              | Some t -> if op = 9 then (if a 1 land 256 <> 0 then mono_ns () + (t - int_of_float (real_s () *. 1e9)) else t) else mono_ns () + t
-            in
-            let w, u = Lwt.wait () in
-            let uaddr = Guest.tr uaddr (* key futexes by physical address *) in
-            Hashtbl.replace futexes uaddr ((th, u) :: Option.value ~default:[] (Hashtbl.find_opt futexes uaddr));
-            let intr, intr_u = Lwt.wait () in
-            (* several signals can arrive before this wait resumes (two
-               children exiting): wake it once *)
-            th.interrupt <- Some (fun () -> if Lwt.is_sleeping intr then Lwt.wakeup_later intr_u ());
-            let waits = [ (w >|= fun () -> 0); (intr >|= fun () -> -eintr) ] in
-            let waits = if deadline = max_int then waits else (sleep_ns (deadline - mono_ns ()) >|= fun () -> -etimedout) :: waits in
-            let timed = if deliverable th then Lwt.return (-eintr) else Lwt.pick waits in
-            timed >|= fun r ->
-            th.interrupt <- None;
-            (if r <> 0 then match Hashtbl.find_opt futexes uaddr with
-              | Some ws -> let ws = List.filter (fun (t, _) -> t != th) ws in if ws = [] then Hashtbl.remove futexes uaddr else Hashtbl.replace futexes uaddr ws
-              | None -> ());
-            r)
-      | 1 | 10 (* WAKE, WAKE_BITSET *) -> ret (futex_wake uaddr v)
-      | 3 | 4 (* REQUEUE / CMP_REQUEUE: wake them all; spurious wakeups are allowed *) -> ret (futex_wake uaddr max_int)
-      | 5 (* WAKE_OP *) -> ret (futex_wake uaddr v + futex_wake (a 4) (a 3))
-      | _ -> ret (-enosys))
+  | Dispatch.Sys_futex -> Kernel_wait_adapter.futex (futex_effects a) th
   (* --- system info --- *)
   | Dispatch.Sys_uname -> uname_buf (a 0); ret 0
   | Dispatch.Sys_getlimit legacy_limit ->
