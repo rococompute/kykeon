@@ -272,6 +272,53 @@ test -d "$temporary_directory"
 rm "$temporary_file"
 rmdir "$temporary_directory"
 printf abc > /tmp/checksum-input
+# Exercise original link sharing and ignored file-mutation options.
+printf old > /tmp/soma-hard-source
+ln /tmp/soma-hard-source /tmp/soma-hard-link
+test "$(stat -c '%h' /tmp/soma-hard-source)" = 2
+test "$(stat -c '%i' /tmp/soma-hard-source)" = "$(stat -c '%i' /tmp/soma-hard-link)"
+printf next > /tmp/soma-hard-link
+test "$(cat /tmp/soma-hard-source)" = next
+mkdir -m 700 /tmp/soma-ignored-mode
+test "$(stat -c '%a' /tmp/soma-ignored-mode)" = 755
+touch -r /tmp/soma-missing-reference /tmp/soma-ignored-reference
+test -f /tmp/soma-ignored-reference
+rm -d /tmp/soma-ignored-mode
+rm /tmp/soma-ignored-reference
+# Exercise Source listing, recursive permission changes and file classification.
+mkdir -p /tmp/soma-list/sub
+printf text > /tmp/soma-list/b
+printf longer-text > /tmp/soma-list/z
+chmod 640 /tmp/soma-list/b
+chmod u+x /tmp/soma-list/b
+test "$(stat -c '%a' /tmp/soma-list/b)" = 740
+test "$(ls -F /tmp/soma-list)" = $'b*\nsub/\nz'
+test "$(ls -S /tmp/soma-list)" = $'sub\nz\nb'
+chmod -R o+x /tmp/soma-list
+test "$(stat -c '%a' /tmp/soma-list/b)" = 741
+test "$(file /tmp/soma-list/b)" = '/tmp/soma-list/b: ASCII text'
+test "$(file /tmp/soma-list/sub)" = '/tmp/soma-list/sub: directory'
+printf '#!/usr/bin/env python3\n' > /tmp/soma-script-file
+test "$(file /tmp/soma-script-file)" = '/tmp/soma-script-file: python3 script, ASCII text executable'
+# Exercise Source stat formatting and completion-category dispatch in the VM.
+test "$(stat --printf='%s:%F:%n' /tmp/checksum-input)" = '3:regular file:/tmp/checksum-input'
+ln -s checksum-input /tmp/soma-stat-link
+test "$(stat -c '%F' /tmp/soma-stat-link)" = 'symbolic link'
+test "$(stat -L -c '%F' /tmp/soma-stat-link)" = 'regular file'
+soma_completion_name=value
+test "$(compgen -v soma_completion_)" = soma_completion_name
+test "$(compgen -b printf)" = printf
+test "$(compgen -k if)" = if
+set +e
+stat /tmp/soma-stat-absent > /tmp/soma-stat-out 2> /tmp/soma-stat-error
+stat_status=$?
+compgen -- no-matching-category > /tmp/soma-compgen-out
+compgen_status=$?
+set -e
+test "$stat_status" -eq 1
+test "$compgen_status" -eq 1
+test "$(cat /tmp/soma-compgen-out)" = ''
+grep -qF "stat: cannot statx '/tmp/soma-stat-absent': No such file or directory" /tmp/soma-stat-error
 test "$(find /tmp/checksum-input -size 3c -printf '%f:%s:%y:%Y')" = 'checksum-input:3:f:f'
 test "$(md5sum /tmp/checksum-input)" = '900150983cd24fb0d6963f7d28e17f72  /tmp/checksum-input'
 md5sum /tmp/checksum-input > /tmp/checksum-list

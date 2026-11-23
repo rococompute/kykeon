@@ -1276,6 +1276,99 @@ instantiated once with the original abstract Cmd arity values; public diff_spec
 and mutable key/name aliases are preserved. Native getopt and command execution
 remain their existing checked-policy bridges.
 
+`regex_api.soma` owns parse/case/prepare/compile/record composition and the
+zero-index group-offset mapping schedule (9 contracts, 4,634 comparisons plus
+seven group and three native-capability lifetime cases). Native Re trees,
+compilation, matching and records remain boundaries. The exception handler
+protects only parse invocation. A two-head Source plan preserves native
+List.map order and second-head lifetime; the native output spine is tail mod
+cons. A million offset outputs allocate 24 MB originally versus 44 MB Source
+including short-lived plans; this does not establish resource equivalence.
+
+`glob_api.soma` owns the signed negative-index and upper-bound checks before
+the existing checked bracket parser (4 contracts, 1,800 native/bytecode checks).
+A rejected negative index does not read the string length; long rejected
+patterns retain native-sized fixed overhead.
+
+`shell_stat.soma` owns stat option/file selection, live metadata reads, default
+format assembly and unbounded native-word percent/escape scanning (13 contracts,
+12,672 comparisons in each of native and bytecode, plus large option/file and
+pending/cancellation checks). Fixed scalar number/time/permission rendering and
+Buffer/VFS primitives stay native. The three plain-byte reads, two-byte escape
+advance, native Printf argument-read order and late newline suppression remain
+observable. One MiB of literal format allocates about 444 transient bytes per
+input byte in native code and 588 in bytecode versus about 4 originally;
+16/64 MiB peak RSS matched the native implementation in the recorded probes.
+This port preserves output behavior, not allocation cost.
+
+`shell_compgen.soma` owns option/category selection, live name composition,
+filter/sort/render sequencing and terminal status (12 contracts, 18,948 checks
+in each of native and bytecode). Standard-library traversal/sort and existing
+renderers remain generic boundaries. Reversed category reads, function-name
+reads before nested command-list appends, raw prefix identity and terminal
+provider release match. Million-flag/name and 64 MiB rejected-token tests check
+stack use and fixed overhead without adding a quota.
+
+Raw output-record regressions compare public Shell commands against frozen
+pre-port bodies, without rebuilding a facade effects record for the oracle.
+Path/copy/patch folds preserve the caller's physical output record and unused
+peer callback while output is pending, and release them after settlement or
+cancellation. Forwarding closures in the native factories preserve that
+capture; copied callback fields alone did not. Both native and bytecode tests
+cover the corrected behavior.
+
+`shell_links.soma` owns ln arity, destination selection, overwrite decisions,
+symlink creation and hardlink mutation order (11 contracts, 14,804 comparisons
+in each of native and bytecode). Parent/resolve catches protect only their
+original calls; add failures escape. Single-operand recursion retains the
+original argument list and raw command promise. Symlink targets and hardlink
+nodes stay shared; existing opt_flags byte-list allocation remains inherited.
+
+`shell_file.soma` owns file operand filtering, classification and per-file
+flow (10 contracts, 8,011 native/bytecode checks). Native byte scans/list/string
+primitives preserve the original 512-byte binary prefix and shebang pipeline.
+Immediate classifications and terminal output preserve raw promise identity;
+pending reads retain only required providers. Large ordinary input adds fixed
+overhead without converting the whole input into a byte list.
+
+`shell_mutation.soma` owns mkdir/rm/rmdir/touch option and namespace choices
+(24 contracts, 135,900 comparisons plus public alias/lifetime regressions).
+Individual live storage/clock primitives and original exception/fold/map scopes
+remain native. Diagnostics are built only when a missing path is observed;
+successful rm with a 16/64 MiB argument adds fixed overhead instead of making
+an unused path-sized message. Fold plans omit consumed paths and unused command
+names. The cached missing-operand message retains its original repeated-call
+identity, including unsafe mutation through the public output callback.
+
+`shell_ls.soma` owns flags, row assembly, stable sort selection, eager resolve
+and three classification passes, headers, recursive listing and final status
+(25 contracts, 19,838 native/bytecode comparisons). Native snapshot/sort/scalar
+operations preserve ordering, NaNs, byte aliases and copied symlink-arrow
+snapshots. Raw public tests cover output/io/peer capabilities and nonrecursive
+child snapshots. Cycle observations are finite failure prefixes, not eventual
+resource-equivalence claims. Driver sentinels escape the test observer in
+synchronous, rejected, queued and over-budget-loop channels; they are not
+classified as program exceptions.
+
+`shell_chmod.soma` owns the public mode parser and recursive command control
+(13 contracts, 21,880 native/bytecode comparisons). It retains partial clause
+writes, live uppercase-X checks, signed masks, per-path dummy validation,
+ignored option parsing, native table iteration and raw output-record lifetimes.
+Large clauses/trees, unsafe aliases and cyclic failure prefixes are covered.
+Source action stepping has higher transient allocation and CPU cost; measured
+16/64 MiB who strings used roughly 7.53/30.13 GB transient allocation versus
+16.78/67.11 MB originally, with similar peak RSS. This is not a cost-equivalence
+or termination proof.
+
+`shell_runtime.soma` owns external-command and prompt-input sequencing
+(7 contracts, 2,228 comparisons plus four public native/bytecode lifetime
+cases). It preserves initial versus later piped reads, spawn argument order,
+action fallback, stdout then stderr, the raw settled input promise, and the
+shared boxed 200 ms timer literal. Native hooks/Lwt remain boundaries; a
+million arguments with an 8 MiB first word add fixed overhead without copying.
+The remaining scope restoration and top-level runner are separate work in
+progress.
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.
