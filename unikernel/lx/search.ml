@@ -17,81 +17,12 @@ open Cmd
 
 (* ---------- matching ---------- *)
 
-type matcher = { test : string -> bool; groups : string -> Re.Group.t list }
-
-let word_ok s (a, b) = (a = 0 || not (Regex.word_char s.[a - 1])) && (b = String.length s || not (Regex.word_char s.[b]))
-
-(* non-empty matches as spans *)
-let spans m s = List.filter_map (fun g -> let a, b = Re.Group.offset g 0 in if b > a then Some (a, b) else None) (m.groups s)
-
-(* patterns: each may hold several, one per line *)
-let build ~syntax ~fixed ~icase ~word ~line ~smart patterns =
-  let patterns = List.concat_map (String.split_on_char '\n') patterns in
-  let icase = icase || (smart && not (List.exists (fun p -> String.exists (function 'A' .. 'Z' -> true | _ -> false) p) patterns)) in
-  let res =
-    List.fold_left
-      (fun acc p ->
-        match acc with
-        | Error _ -> acc
-        | Ok l -> if fixed then Ok (Re.str p :: l) else (match Regex.to_re syntax p with Ok (r, _) -> Ok (r :: l) | Error e -> Error (p, e)))
-      (Ok []) patterns
-  in
-  match res with
-  | Error (p, e) -> Error (Printf.sprintf "%s: %s" p e)
-  | Ok rs ->
-      let r = Re.alt (List.rev rs) in
-      let r = if line then Re.seq [ Re.bos; r; Re.eos ] else r in
-      let r = if icase then Re.no_case r else r in
-      let re = Re.compile (if syntax = Regex.Rust && not fixed then r else Re.longest r) in
-      let all s =
-        (* non-overlapping matches, the word test applied like GNU's -w *)
-        let n = String.length s in
-        let rec go pos acc =
-          if pos > n then List.rev acc
-          else
-            match Re.exec_opt ~pos re s with
-            | None -> List.rev acc
-            | Some g ->
-                let a, b = Re.Group.offset g 0 in
-                if word && not (word_ok s (a, b)) then go (a + 1) acc
-                else if b = a then go (a + 1) (g :: acc)
-                else go b (g :: acc)
-        in
-        go 0 []
-      in
-      let test s = if word then all s <> [] else Re.execp re s in
-      Ok { test; groups = all }
-
-(* rg -r: $0 $1 ${1} are capture references, $$ a dollar *)
-let expand_replacement tmpl g =
-  let b = Buffer.create 16 and n = String.length tmpl in
-  let group name = match int_of_string_opt name with Some k -> (try Re.Group.get g k with _ -> "") | None -> "" in
-  let rec go i =
-    if i < n then
-      if tmpl.[i] = '$' && i + 1 < n then
-        if tmpl.[i + 1] = '$' then (Buffer.add_char b '$'; go (i + 2))
-        else if tmpl.[i + 1] = '{' then
-          match String.index_from_opt tmpl i '}' with
-          | Some e -> Buffer.add_string b (group (String.sub tmpl (i + 2) (e - i - 2))); go (e + 1)
-          | None -> Buffer.add_char b '$'; go (i + 1)
-        else
-          let j = ref (i + 1) in
-          while !j < n && Regex.word_char tmpl.[!j] do incr j done;
-          if !j = i + 1 then (Buffer.add_char b '$'; go (i + 1)) else (Buffer.add_string b (group (String.sub tmpl (i + 1) (!j - i - 1))); go !j)
-      else (Buffer.add_char b tmpl.[i]; go (i + 1))
-  in
-  go 0;
-  Buffer.contents b
-
-let replace_line m tmpl s =
-  let b = Buffer.create (String.length s) in
-  let last =
-    List.fold_left
-      (fun pos g -> let a, e = Re.Group.offset g 0 in if e = a then pos else (Buffer.add_string b (String.sub s pos (a - pos)); Buffer.add_string b (expand_replacement tmpl g); e))
-      0 (m.groups s)
-  in
-  Buffer.add_string b (String.sub s last (String.length s - last));
-  Buffer.contents b
+type matcher = Search_match_adapter.matcher = { test : string -> bool; groups : string -> Re.Group.t list }
+let word_ok = Search_match_adapter.word_ok
+let spans = Search_match_adapter.spans
+let build = Search_match_adapter.build
+let expand_replacement = Search_match_adapter.expand_replacement
+let replace_line = Search_match_adapter.replace_line
 
 (* ---------- output ---------- *)
 

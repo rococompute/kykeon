@@ -1,0 +1,43 @@
+Theorem empty_pattern_split : split_patterns "" = [""].
+Proof. reflexivity. Qed.
+Theorem empty_patterns_flatten : flatten_patterns [] = [].
+Proof. reflexivity. Qed.
+Theorem explicit_icase_wins : forall smart patterns, smart_icase true smart patterns = true.
+Proof. reflexivity. Qed.
+Theorem failed_pattern_skips_primitive : forall A E G (native : match_intrinsics A E G) syntax fixed message text,
+  pattern_result native syntax fixed (Regex_error message) text = Regex_error message.
+Proof. reflexivity. Qed.
+Theorem empty_spans : forall A E G (native : match_intrinsics A E G), spans native [] = [].
+Proof. reflexivity. Qed.
+Theorem replacement_emit_resets_scanner : forall state position text,
+  replacement_scanner (replacement_emit state position text) = Replacement_normal.
+Proof. reflexivity. Qed.
+Theorem past_end_match_skips_engine : forall A E G (native : match_intrinsics A E G) regex word text state,
+  PrimInt63.ltsb (native_length native text) (match_position state) = true ->
+  match_step native regex word text state = Matches_done (reverse (match_output state)).
+Proof. intros A E G native regex word text state Bound. unfold match_step. rewrite Bound. reflexivity. Qed.
+Theorem rejected_span_not_emitted : forall A E G (native : match_intrinsics A E G) group start ending,
+  native_offsets native group = (start,ending) -> PrimInt63.ltsb start ending = false -> spans native [group] = [].
+Proof. intros A E G native group start ending Offset Empty. unfold spans. cbn [fold_left]. rewrite Offset, Empty. reflexivity. Qed.
+Theorem empty_line_replacement_has_one_slice : forall A E G (native : match_intrinsics A E G) expand text,
+  replace_line native expand [] text = native_substring native text 0%uint63 (PrimInt63.sub (native_length native text) 0%uint63).
+Proof. intros. unfold replace_line. cbn [fold_left reverse rev_append]. reflexivity. Qed.
+Theorem disabled_word_uses_native_test : forall A E G (native : match_intrinsics A E G) all regex text,
+  test_match native all regex false text = native_test native regex text.
+Proof. reflexivity. Qed.
+Theorem word_test_uses_group_existence : forall A E G (native : match_intrinsics A E G) all regex text,
+  test_match native all regex true text = match all text with [] => false | _ => true end.
+Proof. reflexivity. Qed.
+Theorem replacement_name_moves_or_normalizes : forall A E G (native : match_intrinsics A E G) template group state start next,
+  replacement_scanner state = Replacement_name start ->
+  replacement_step native template group state = Replacement_more next ->
+  replacement_position next = PrimInt63.add (replacement_position state) 1%uint63 \/
+  replacement_scanner next = Replacement_normal.
+Proof.
+  intros A E G native template group state start next Mode Result.
+  unfold replacement_step in Result. rewrite Mode in Result.
+  destruct (PrimInt63.ltsb (replacement_position state) (native_length native template) &&
+    name_character (native_byte native template (replacement_position state)));
+  [inversion Result; subst; left; reflexivity|].
+  destruct (PrimInt63.eqb (replacement_position state) start); inversion Result; subst; right; reflexivity.
+Qed.

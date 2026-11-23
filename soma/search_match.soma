@@ -1,0 +1,132 @@
+(** grep/rg matching and replacement policies. Regex ASTs, compiled engines
+    and capture handles are runtime primitives. No iteration quota is imposed. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Inductive syntax := Syntax_bre | Syntax_ere | Syntax_rust.
+Inductive regex_result (A : Type) := Regex_ok (value : A) | Regex_error (message : string).
+Arguments Regex_ok {A} value. Arguments Regex_error {A} message.
+Record match_intrinsics (A E G : Type) := {
+  native_pattern : syntax -> string -> regex_result A;
+  native_literal : string -> A;
+  native_alternative : list A -> A;
+  native_whole_line : A -> A;
+  native_no_case : A -> A;
+  native_longest : A -> A;
+  native_compile : A -> E;
+  native_exec : PrimInt63.int -> E -> string -> option G;
+  native_test : E -> string -> bool;
+  native_offsets : G -> PrimInt63.int * PrimInt63.int;
+  native_group : G -> PrimInt63.int -> string;
+  native_integer : string -> option PrimInt63.int;
+  native_length : string -> PrimInt63.int;
+  native_substring : string -> PrimInt63.int -> PrimInt63.int -> string;
+  native_byte : string -> PrimInt63.int -> ascii;
+  native_find : string -> PrimInt63.int -> ascii -> option PrimInt63.int
+}.
+Arguments native_pattern {A E G} _ _ _. Arguments native_literal {A E G} _ _.
+Arguments native_alternative {A E G} _ _. Arguments native_whole_line {A E G} _ _.
+Arguments native_no_case {A E G} _ _. Arguments native_longest {A E G} _ _.
+Arguments native_compile {A E G} _ _. Arguments native_exec {A E G} _ _ _ _.
+Arguments native_test {A E G} _ _ _. Arguments native_offsets {A E G} _ _.
+Arguments native_group {A E G} _ _ _. Arguments native_integer {A E G} _ _.
+Arguments native_length {A E G} _ _. Arguments native_substring {A E G} _ _ _ _.
+Arguments native_byte {A E G} _ _ _. Arguments native_find {A E G} _ _ _ _.
+Fixpoint split_patterns_go chars current output := match chars with
+| [] => reverse (string_of_list_ascii (reverse current) :: output)
+| c :: rest => if byte_is 10 c then split_patterns_go rest [] (string_of_list_ascii (reverse current) :: output)
+  else split_patterns_go rest (c :: current) output end.
+Definition split_patterns text := split_patterns_go (list_ascii_of_string text) [] [].
+Definition flatten_patterns patterns := reverse (fold_left (fun acc text => rev_append (split_patterns text) acc) patterns []).
+Definition smart_icase icase smart patterns := icase || (smart && negb
+  (existsb (fun text => existsb (shell_words.between 65 90) (list_ascii_of_string text)) patterns)).
+Definition pattern_result {A E G} (native : match_intrinsics A E G) syntax (fixed : bool) acc text :=
+  match acc with
+  | Regex_error message => Regex_error message
+  | Regex_ok patterns => if fixed then Regex_ok (native_literal native text :: patterns)
+    else match native_pattern native syntax text with
+      | Regex_ok pattern => Regex_ok (pattern :: patterns)
+      | Regex_error message => Regex_error (text ++ ": " ++ message) end end.
+Definition build {A E G} (native : match_intrinsics A E G) syntax (fixed icase word line smart : bool) patterns :=
+  let patterns := flatten_patterns patterns in
+  let icase := smart_icase icase smart patterns in
+  match fold_left (pattern_result native syntax fixed) patterns (Regex_ok []) with
+  | Regex_error message => Regex_error message
+  | Regex_ok patterns =>
+    let pattern := native_alternative native (reverse patterns) in
+    let pattern := if line then native_whole_line native pattern else pattern in
+    let pattern := if icase then native_no_case native pattern else pattern in
+    let longest := match syntax with Syntax_rust => negb fixed | _ => false end in
+    let pattern := if longest then pattern else native_longest native pattern in
+    Regex_ok (native_compile native pattern,word) end.
+Definition word_ok {A E G} (native : match_intrinsics A E G) text start ending :=
+  (PrimInt63.eqb start 0%uint63 || negb (name_character (native_byte native text (PrimInt63.sub start 1%uint63)))) &&
+  (PrimInt63.eqb ending (native_length native text) || negb (name_character (native_byte native text ending))).
+Record match_state (G : Type) := { match_position : PrimInt63.int; match_output : list G }.
+Arguments match_position {G} _. Arguments match_output {G} _.
+Inductive match_step_result (G : Type) := Matches_more (state : match_state G) | Matches_done (groups : list G).
+Arguments Matches_more {G} state. Arguments Matches_done {G} groups.
+Definition match_start {G} (_ : unit) : match_state G := {| match_position := 0%uint63; match_output := [] |}.
+Definition match_step {A E G} (native : match_intrinsics A E G) regex word text state :=
+  let position := match_position state in
+  if PrimInt63.ltsb (native_length native text) position then Matches_done (reverse (match_output state))
+  else match native_exec native position regex text with
+  | None => Matches_done (reverse (match_output state))
+  | Some groups => let '(start,ending) := native_offsets native groups in
+    if word && negb (word_ok native text start ending) then
+      Matches_more {| match_position := PrimInt63.add start 1%uint63; match_output := match_output state |}
+    else Matches_more {| match_position := if PrimInt63.eqb ending start then PrimInt63.add start 1%uint63 else ending;
+      match_output := groups :: match_output state |} end.
+Definition test_match {A E G} (native : match_intrinsics A E G) (all : string -> list G) regex (word : bool) text :=
+  if word then match all text with [] => false | _ => true end else native_test native regex text.
+Definition spans {A E G} (native : match_intrinsics A E G) groups := reverse
+  (fold_left (fun acc group => let '(start,ending) := native_offsets native group in
+    if PrimInt63.ltsb start ending then (start,ending) :: acc else acc) groups []).
+Definition replacement_group {A E G} (native : match_intrinsics A E G) group name :=
+  match native_integer native name with Some number => native_group native group number | None => "" end.
+Inductive replacement_mode := Replacement_normal | Replacement_name (start : PrimInt63.int).
+Record replacement_state := {
+  replacement_position : PrimInt63.int; replacement_fragments : list string; replacement_scanner : replacement_mode
+}.
+Inductive replacement_result := Replacement_more (state : replacement_state) | Replacement_done (text : string).
+Definition replacement_start (_ : unit) := {| replacement_position := 0%uint63;
+  replacement_fragments := []; replacement_scanner := Replacement_normal |}.
+Definition replacement_next state position mode := {| replacement_position := position;
+  replacement_fragments := replacement_fragments state; replacement_scanner := mode |}.
+Definition replacement_emit state position text := {| replacement_position := position;
+  replacement_fragments := text :: replacement_fragments state; replacement_scanner := Replacement_normal |}.
+Definition replacement_step {A E G} (native : match_intrinsics A E G) template group state :=
+  let position := replacement_position state in let length := native_length native template in
+  match replacement_scanner state with
+  | Replacement_name start =>
+    if PrimInt63.ltsb position length && name_character (native_byte native template position) then
+      Replacement_more (replacement_next state (PrimInt63.add position 1%uint63) (Replacement_name start))
+    else if PrimInt63.eqb position start then Replacement_more (replacement_emit state start "$")
+    else let name := native_substring native template start (PrimInt63.sub position start) in
+      let text := replacement_group native group name in Replacement_more (replacement_emit state position text)
+  | Replacement_normal => if PrimInt63.ltsb position length then
+    let c := native_byte native template position in
+    if byte_is 36 c && PrimInt63.ltsb (PrimInt63.add position 1%uint63) length then
+      let next := native_byte native template (PrimInt63.add position 1%uint63) in
+      if byte_is 36 next then Replacement_more (replacement_emit state (PrimInt63.add position 2%uint63) "$")
+      else if byte_is 123 next then match native_find native template position (ascii_of_nat 125) with
+        | Some ending => let name := native_substring native template (PrimInt63.add position 2%uint63)
+              (PrimInt63.sub (PrimInt63.sub ending position) 2%uint63) in
+            let text := replacement_group native group name in
+            Replacement_more (replacement_emit state (PrimInt63.add ending 1%uint63) text)
+        | None => Replacement_more (replacement_emit state (PrimInt63.add position 1%uint63) "$") end
+      else let start := PrimInt63.add position 1%uint63 in Replacement_more (replacement_next state start (Replacement_name start))
+    else Replacement_more (replacement_emit state (PrimInt63.add position 1%uint63) (singleton c))
+    else Replacement_done (String.concat "" (reverse (replacement_fragments state))) end.
+Definition replace_line {A E G} (native : match_intrinsics A E G) (expand : G -> string) groups text :=
+  let '(position,fragments) := fold_left (fun state group =>
+    let '(position,fragments) := state in let '(start,ending) := native_offsets native group in
+    if PrimInt63.eqb ending start then state else
+      let prefix := native_substring native text position (PrimInt63.sub start position) in
+      let replacement := expand group in (ending,replacement :: prefix :: fragments)) groups (0%uint63,[]) in
+  let tail := native_substring native text position (PrimInt63.sub (native_length native text) position) in
+  String.concat "" (reverse (tail :: fragments)).
+Definition main := (@build,@word_ok,@match_start,@match_step,@test_match,@spans,replacement_start,@replacement_step,@replace_line).
