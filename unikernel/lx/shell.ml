@@ -97,12 +97,18 @@ let assign_parts word =
 let is_assign = Words.is_assign
 
 (* the shell's own parameters, then variables *)
-let natural_index value = if value < 0 then invalid_arg "negative shell index" else value
+let natural_index value =
+  Shell_api.checked_index (fun () -> invalid_arg "negative shell index") value
+let api_value_native = {
+  Shell_api.result_kind=(function State.Value_found _->Shell_api.Found
+    |State.Value_failure _->Shell_api.Failure|State.Value_invalid _->Shell_api.Invalid);
+  found_value=(function State.Value_found value->value|_->assert false);
+  result_message=(function State.Value_failure message|State.Value_invalid message->message|_->assert false);
+}
 let io_get io key =
-  match State.value_get int_of_string_opt string_of_int Fun.id natural_index io.state key with
-  | State.Value_found value -> value
-  | State.Value_failure message -> failwith message
-  | State.Value_invalid message -> invalid_arg message
+  (* Retain the original match frame in bytecode through exception creation. *)
+  Fun.id (Shell_api.state_value api_value_native failwith invalid_arg
+    (State.value_get int_of_string_opt string_of_int Fun.id natural_index io.state key))
 
 let set_var io name value = io.state <- State.set_var io.state name value
 let unset_var io name = io.state <- State.unset_var io.state name
@@ -136,7 +142,8 @@ let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
 (* Interpret parameter-expansion effects; all operator decisions are Soma. *)
 let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error spec =
   let module E = Shell_expand in
-  let checked_nat value = if value < 0 then invalid_arg "shell expansion index" else value in
+  let checked_nat value =
+    Shell_api.checked_index (fun () -> invalid_arg "shell expansion index") value in
   let rec perform = function
     | E.Parameter_done value -> Lwt.return value
     | E.Parameter_get (name, continue) -> perform (continue (get name))
@@ -203,9 +210,9 @@ let in_assignment = Words.in_assignment
 (* text as one word, encoded like the lexer encodes words: for the
    operands of ${v:-word}, ${v#pattern} ... *)
 let encode src =
-  match Shell_encode.encode src with
-  | Some word -> word
-  | None -> invalid_arg "shell word encoding budget exhausted"
+  (* The original match keeps its source frame through the error leaf. *)
+  Fun.id (Shell_api.encoded (fun () -> invalid_arg "shell word encoding budget exhausted")
+    (Shell_encode.encode src))
 
 (* the plain text of an expanded word, and its glob pattern *)
 let display = Words.display
@@ -436,9 +443,8 @@ let lex src =
   Shell_lexical_adapter.lex ~empty_reference:(fun () -> ref "") src
 
 let parse_tokens toks =
-  match Syntax.parse toks with
-  | Some (script, _) -> Some script
-  | None -> None
+  (* Bytecode retains the caller while the successful option is materialized. *)
+  Fun.id (Shell_api.parsed (Syntax.parse toks))
 
 let command_name_native = {
   Shell_command_envelope_adapter.contains=(fun name->String.contains name '/');

@@ -1,0 +1,22 @@
+(** Public shell result and index decisions. Runtime exception constructors
+    and each original diagnostic literal remain native boundary values. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Definition checked_index (invalid:unit->PrimInt63.int) value :=
+ if PrimInt63.ltsb value 0%uint63 then invalid tt else value.
+Inductive state_kind:=Found|Failure|Invalid.
+Record state_results R:=State_results{
+ result_kind:R->state_kind;
+ found_value:R->option string;
+ result_message:R->string}.
+Definition state_value {R} (native:state_results R)
+ (failure invalid:string->option string) result :=
+ match result_kind _ native result with
+ |Found=>found_value _ native result
+ |Failure=>failure(result_message _ native result)
+ |Invalid=>invalid(result_message _ native result) end.
+Definition encoded (invalid:unit->string) result :=
+ match result with Some word=>word|None=>invalid tt end.
+Definition parsed {S T} (result:option(S*T)) : option S :=
+ match result with Some(script,_)=>Some script|None=>None end.
+Definition main := (checked_index,state_value,encoded,@parsed).

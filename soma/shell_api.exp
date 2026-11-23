@@ -1,0 +1,33 @@
+Theorem zero_index_is_returned : forall invalid,
+ checked_index invalid 0%uint63=0%uint63.
+Proof. reflexivity. Qed.
+Theorem positive_index_is_returned : forall invalid value,
+ PrimInt63.ltsb value 0%uint63=false -> checked_index invalid value=value.
+Proof. intros;unfold checked_index;rewrite H;reflexivity. Qed.
+Theorem negative_index_invokes_native_exception : forall invalid value,
+ PrimInt63.ltsb value 0%uint63=true -> checked_index invalid value=invalid tt.
+Proof. intros;unfold checked_index;rewrite H;reflexivity. Qed.
+Theorem found_value_is_borrowed : forall R(native:state_results R) failure invalid value,
+ result_kind _ native value=Found ->
+ state_value native failure invalid value=found_value _ native value.
+Proof. intros;unfold state_value;rewrite H;reflexivity. Qed.
+Theorem failure_uses_failure_constructor : forall R(native:state_results R) failure invalid value,
+ result_kind _ native value=Failure ->
+ state_value native failure invalid value=failure(result_message _ native value).
+Proof. intros;unfold state_value;rewrite H;reflexivity. Qed.
+Theorem invalid_uses_invalid_constructor : forall R(native:state_results R) failure invalid value,
+ result_kind _ native value=Invalid ->
+ state_value native failure invalid value=invalid(result_message _ native value).
+Proof. intros;unfold state_value;rewrite H;reflexivity. Qed.
+Theorem encoded_word_is_borrowed : forall invalid word,
+ encoded invalid(Some word)=word.
+Proof. reflexivity. Qed.
+Theorem missing_encoding_invokes_native_exception : forall invalid,
+ encoded invalid None=invalid tt.
+Proof. reflexivity. Qed.
+Theorem parsed_script_is_borrowed : forall S T(script:S)(rest:T),
+ parsed(Some(script,rest))=Some script.
+Proof. reflexivity. Qed.
+Theorem failed_parse_is_absent : forall S T,
+ @parsed S T None=None.
+Proof. reflexivity. Qed.
