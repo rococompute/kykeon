@@ -99,4 +99,18 @@ let ()=
  done;
  input_check (List.init 20000(fun _->"empty"))[];
  sort_check ("-u"::List.init 20000(fun _->"empty"));
+ (* Large option lists must use bounded native stack while preserving the
+    original control order, including a strict separator failure before keys. *)
+ let many_flags=List.init 200000(fun i->if i land 1=0 then "-n"else "-r")in
+ let canonical=List.map(fun flag->Cmd.drop 1 flag,None)many_flags@["ignored",Some "x";"sort",Some "version"]in
+ let legacy_global opts=String.concat ""(List.filter_map(fun(k,_)->if String.length k=1&&String.contains "nrfbdghVM"k.[0]then Some k else None)opts)
+  ^(match Cmd.value opts "sort"with Some "numeric"->"n"|Some "version"->"V"|Some "human-numeric"->"h"|Some "general-numeric"->"g"|_->"")in
+ incr checked;if legacy_global canonical<>P.global_options canonical then failwith "large global flags changed order";
+ List.iter(fun tail->let args=many_flags@tail in
+  sort_check args;
+  incr checked;if public true args<>public false args then failwith "large public sort control differs"
+ )[["a";"b"];["-c";"ordered"];["-t";"";"-kbad";"a"];["-t:";"-kbad";"a"]];
+ let many_keys=List.init 200000(fun _->"-k1")in
+ sort_check(many_keys@["ordered"]);
+ incr checked;if public true(many_keys@["ordered"])<>public false(many_keys@["ordered"])then failwith "large key validation differs";
  Printf.printf "PASS: %d shared-input/sort control result/promise/I-O/fault comparisons match original OCaml, including status reset, stdin aliases, validation order, phase scopes, stable/hash sorting and long input lists.\n" !checked

@@ -40,3 +40,26 @@ Theorem stdout_translates_input_error_to_two : forall F (native : sort_intrinsic
  unique config = false -> output_file config = None -> eq status zero = false ->
  sort_step native (Sort_sorted config status lines) = Sort_out (join_lines (separator config) true lines) (Sort_done two).
 Proof. intros. cbn [sort_step]. now rewrite H,H0,H1. Qed.
+Lemma global_keys_accumulator : forall (options : list (string * option string)) acc,
+ fold_left (fun found option_ => let key := fst option_ in if accepted_global_key key then key::found else found) options acc =
+ rev_append (filter accepted_global_key (map fst options)) acc.
+Proof.
+ intros options. induction options as [|[key value_] rest IH]; intros acc; cbn [fold_left map filter fst rev_append].
+ - reflexivity.
+ - destruct (accepted_global_key key); apply IH.
+Qed.
+Theorem global_key_collection_preserves_order : forall options,
+ global_keys options = filter accepted_global_key (map fst options).
+Proof.
+ intros. unfold global_keys. rewrite global_keys_accumulator. unfold reverse.
+ rewrite <-rev_alt, <-rev_alt, rev_involutive. reflexivity.
+Qed.
+Lemma count_list_accumulator : forall A (items : list A) count,
+ fold_left (fun count _ => S count) items count = List.length items + count.
+Proof.
+ intros A items. induction items as [|item rest IH]; intros count; cbn [fold_left List.length Nat.add].
+ - reflexivity.
+ - rewrite IH. lia.
+Qed.
+Theorem tail_list_count_exact : forall A (items : list A), count_list items = List.length items.
+Proof. intros. unfold count_list. rewrite count_list_accumulator. lia. Qed.

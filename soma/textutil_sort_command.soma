@@ -42,10 +42,14 @@ Definition has (options : list (string * option string)) key := existsb (fun opt
 Definition value (options : list (string * option string)) key := fold_left (fun found option_ => if String.eqb (fst option_) key then snd option_ else found) options None.
 Definition values (options : list (string * option string)) key := reverse (fold_left (fun found option_ =>
   if String.eqb (fst option_) key then match snd option_ with Some text => text::found | None => found end else found) options []).
+Definition accepted_global_key key := Nat.eqb (String.length key) 1 &&
+  (match String.get 0 key with Some c => contains c "nrfbdghVM" | None => false end).
+Definition global_keys (options : list (string * option string)) := reverse (fold_left (fun found option_ =>
+  let key := fst option_ in if accepted_global_key key then key::found else found) options []).
 Definition global_options options :=
-  String.concat "" (filter (fun key => Nat.eqb (String.length key) 1 &&
-    (match String.get 0 key with Some c => contains c "nrfbdghVM" | None => false end)) (map_tail fst options)) ++
+  String.concat "" (global_keys options) ++
   (match value options "sort" with Some "numeric" => "n" | Some "version" => "V" | Some "human-numeric" => "h" | Some "general-numeric" => "g" | _ => "" end).
+Definition count_list {A} (items : list A) := fold_left (fun count _ => S count) items 0.
 Record sort_config := { global : string; tab : option ascii; keys : list sort_key;
   stable : bool; unique : bool; random : bool; checking : bool; silent_check : bool;
   separator : ascii; output_file : option string; first_input : string }.
@@ -84,7 +88,7 @@ Definition sort_step {F} (native : sort_intrinsics F) action := match action wit
 | Sort_validate options files global tab =>
   let raw := values options "k" in
   let keys := reverse (fold_left (fun keys text => match parse_key (base native) text with Some key => key::keys | None => keys end) raw []) in
-  if Nat.eqb (List.length keys) (List.length raw) then
+  if Nat.eqb (count_list keys) (count_list raw) then
     let config := make_config options files global tab keys in
     Sort_inputs (separator config) files (fun status state => Sort_after_inputs config status (reverse state))
   else Sort_error ("sort: invalid key specification" ++ newline) (Sort_done two)
