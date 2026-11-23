@@ -27,26 +27,26 @@ let parse_with native syntax pat =
   Regex_parser_adapter.parse_with native syntax pat ~fail:(fun message -> raise (Bad message))
 let parse = parse_with Regex_parser_adapter.intrinsics
 
-(* Existing Re AST/compiled-engine API and exact native exception scopes. *)
-let to_re_with native ?(icase = false) syntax pat =
-  match parse_with native syntax pat with
-  | r, groups -> Ok (Regex_parser.apply_icase native icase r, groups)
-  | exception Bad message -> Error message
-let to_re = to_re_with Regex_parser_adapter.intrinsics
-
-let compile_with native ~compile ?(icase = false) syntax pat =
-  match to_re_with native ~icase syntax pat with
-  | Ok (r, groups) -> Ok { re = compile (Regex_parser.prepare_compile native syntax r); groups }
-  | Error message -> Error message
-let compile = compile_with Regex_parser_adapter.intrinsics ~compile:Re.compile
-
-let fixed_with native ~compile ?(icase = false) text =
-  { re = compile (Regex_parser.fixed_ast native icase text); groups = 0 }
-let fixed = fixed_with Regex_parser_adapter.intrinsics ~compile:Re.compile
+(* Checked public composition with the same native Re record and API. *)
+let api native compile = {
+ Regex_api_adapter.parse=parse_with native;icase=Regex_parser.apply_icase native;
+ prepare=Regex_parser.prepare_compile native;literal=Regex_parser.fixed_ast native;
+ compile;record=(fun re groups->{re;groups});
+ classify=(function Bad message->Regex_api.Pattern_bad message|error->Regex_api.Pattern_other error);
+}
+let to_re_with native ?(icase=false) syntax pat =
+ Regex_api_adapter.tree(api native(fun _->assert false))(Regex_api.to_re icase syntax pat)
+let to_re=to_re_with Regex_parser_adapter.intrinsics
+let compile_with native ~compile ?(icase=false) syntax pat =
+ Regex_api_adapter.compiled(api native compile)(Regex_api.compile icase syntax pat)
+let compile=compile_with Regex_parser_adapter.intrinsics ~compile:Re.compile
+let fixed_with native ~compile ?(icase=false) text =
+ Regex_api_adapter.fixed(api native compile)(Regex_api.fixed icase text)
+let fixed=fixed_with Regex_parser_adapter.intrinsics ~compile:Re.compile
 
 let exec ?(pos = 0) t s = Re.exec_opt ~pos t.re s
 
 let matches t s = Re.execp t.re s
 
 (* all non-overlapping matches as (start, end) *)
-let all t s = List.map (fun g -> Re.Group.offset g 0) (Re.all t.re s)
+let all t s = Regex_api_adapter.offsets Re.Group.offset (Re.all t.re s)

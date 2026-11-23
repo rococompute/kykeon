@@ -1,0 +1,38 @@
+(** Public regex composition. Re trees, compilation, records and exception
+    views are native primitives; existing checked AST choices remain bridges. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Inductive problem E:=Pattern_bad(message:string)|Pattern_other(error:E).
+Arguments Pattern_bad{E}_. Arguments Pattern_other{E}_.
+Inductive outcome A R:=Tree(value:A*PrimInt63.int)|Built(value:R)|Rejected(message:string).
+Arguments Tree{A R}_. Arguments Built{A R}_. Arguments Rejected{A R}_.
+Inductive action A C R Y E:=
+ |Done(value:outcome A R)
+ |Parse(syntax:Y)(pattern:string)(next:A*PrimInt63.int->action A C R Y E)(failed:problem E->action A C R Y E)
+ |Icase(enabled:bool)(tree:A)(next:A->action A C R Y E)
+ |Prepare(syntax:Y)(tree:A)(next:A->action A C R Y E)
+ |Literal(enabled:bool)(text:string)(next:A->action A C R Y E)
+ |Compile(tree:A)(next:C->action A C R Y E)
+ |Record(compiled:C)(groups:PrimInt63.int)(next:R->action A C R Y E)
+ |Raise(error:E).
+Arguments Done{A C R Y E}_. Arguments Parse{A C R Y E}_ _ _ _. Arguments Icase{A C R Y E}_ _ _.
+Arguments Prepare{A C R Y E}_ _ _. Arguments Literal{A C R Y E}_ _ _.
+Arguments Compile{A C R Y E}_ _. Arguments Record{A C R Y E}_ _ _. Arguments Raise{A C R Y E}_.
+Definition rejected {A C R Y E}(error:problem E):action A C R Y E:=match error with
+ |Pattern_bad message=>Done(Rejected message)|Pattern_other error=>Raise error end.
+Definition parsed {A C R Y E} enabled syntax pattern(next:A->PrimInt63.int->action A C R Y E):action A C R Y E:=
+ Parse syntax pattern(fun '(tree,groups)=>Icase enabled tree(fun tree=>next tree groups))rejected.
+Definition to_re {A C R Y E} enabled syntax pattern:action A C R Y E:=parsed enabled syntax pattern(fun tree groups=>Done(Tree(tree,groups))).
+Definition compiled {A C R Y E} groups tree:action A C R Y E:=Compile tree(fun value=>Record value groups(fun value=>Done(Built value))).
+Definition compile {A C R Y E} enabled syntax pattern:action A C R Y E:=parsed enabled syntax pattern(fun tree groups=>Prepare syntax tree(compiled groups)).
+Definition fixed {A C R Y E} enabled text:action A C R Y E:=Literal enabled text(compiled 0%uint63).
+(** The two-element schedule mirrors native List.map. Output cons allocation
+    remains tail-mod-cons in the adapter, without a reverse/copy output spine. *)
+Inductive mapping G:=Map_single(group:G)(index:PrimInt63.int)
+ |Map_pair(first second:G)(index:PrimInt63.int)(remaining:list G)|Map_done.
+Arguments Map_single{G}_ _. Arguments Map_pair{G}_ _ _ _. Arguments Map_done{G}.
+Definition map_step {G}(values:list G):mapping G:=match values with
+ |[]=>Map_done|[one]=>Map_single one 0%uint63
+ |first::second::rest=>Map_pair first second 0%uint63 rest end.
+Definition main:=(@to_re,@compile,@fixed,@map_step).

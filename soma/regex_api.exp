@@ -1,0 +1,27 @@
+Theorem bad_parse_becomes_error : forall A C R Y E message,
+ @rejected A C R Y E(Pattern_bad message)=Done(Rejected message).
+Proof. reflexivity. Qed.
+Theorem other_parse_exception_is_forwarded : forall A C R Y E(error:E),
+ @rejected A C R Y E(Pattern_other error)=Raise error.
+Proof. reflexivity. Qed.
+Theorem case_mapping_follows_parse_success : forall A C R Y E enabled syntax pattern next,
+ @parsed A C R Y E enabled syntax pattern next=
+ Parse syntax pattern(fun '(tree,groups)=>Icase enabled tree(fun tree=>next tree groups))rejected.
+Proof. reflexivity. Qed.
+Theorem compile_prepares_only_success : forall A C R Y E enabled syntax pattern,
+ @compile A C R Y E enabled syntax pattern=parsed enabled syntax pattern(fun tree groups=>Prepare syntax tree(compiled groups)).
+Proof. reflexivity. Qed.
+Theorem fixed_has_zero_groups : forall A C R Y E enabled text,
+ @fixed A C R Y E enabled text=Literal enabled text(compiled 0%uint63).
+Proof. reflexivity. Qed.
+Theorem compilation_precedes_record_allocation : forall A C R Y E groups tree,
+ @compiled A C R Y E groups tree=Compile tree(fun value=>Record value groups(fun value=>Done(Built value))).
+Proof. reflexivity. Qed.
+Theorem empty_offsets_do_not_call_engine : forall G,@map_step G[]=Map_done.
+Proof. reflexivity. Qed.
+Theorem singleton_offsets_keep_zero_index : forall G one,
+ @map_step G[one]=Map_single one 0%uint63.
+Proof. reflexivity. Qed.
+Theorem paired_offsets_precede_output_construction : forall G first second rest,
+ @map_step G(first::second::rest)=Map_pair first second 0%uint63 rest.
+Proof. reflexivity. Qed.
