@@ -189,13 +189,13 @@ let callback_lifetime_check()=
  List.iter(fun(arguments,event)->
   let before=callback_lifetime true arguments event and after=callback_lifetime false arguments event in
   if before=[]then failwith"scope synchronous callback lifetime probe did not run";
-  if not(List.for_all(fun(input,output,io)->not input && output=(event="quote"||event="unlines") && io=(event<>"quote"&&event<>"unlines"))before)then
+  if not(List.for_all(fun(input,output,io)->not input && output=(event="quote"||event="unlines"||event="string byte") && io=(event<>"quote"&&event<>"unlines"))before)then
    failwith"raw synchronous callback lifetime probe lost sensitivity";
   if before<>after then begin
    let show values=String.concat","(List.map(fun(a,b,c)->Printf.sprintf"%b/%b/%b"a b c)values)in
    Printf.eprintf"callback lifetime %s@%s old=%s new=%s\n"(String.concat" "arguments)event(show before)(show after);
    failwith"scope synchronous callback provider lifetime changed"end
- )[["set"],"quote";["export"],"unlines";["set";"--";"a"],"set arguments";["export";"A=value"],"assign builtin"];
+ )[["printenv";"A"],"string byte";["printenv";"A";"Z"],"string byte";["printenv";"-0"],"string byte";["set"],"quote";["export"],"unlines";["set";"--";"a"],"set arguments";["export";"A=value"],"assign builtin"];
  Printf.printf"PASS: synchronous set/export formatting/assignment provider and output-record lifetimes match raw native.\n"
 let[@inline never] environment_allocation_lifetime original=
  T.reset();let marker=Bytes.create 2048 in let alive_input=weak marker and observed=ref[]in

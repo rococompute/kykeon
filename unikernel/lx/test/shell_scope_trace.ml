@@ -36,3 +36,7 @@ end
 module Cmd=struct include Raw_cmd
  let unlines values=record "unlines"values;Raw_cmd.unlines values
 end
+
+module String=struct include Stdlib.String
+ let get text index=record "string byte"[string_of_int index];Stdlib.String.get text index
+end

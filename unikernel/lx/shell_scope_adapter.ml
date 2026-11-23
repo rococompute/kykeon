@@ -41,8 +41,18 @@ let run_environment effects initial=
 (* These starts cannot install an environment or invoke a recursive command.
    Their synchronous formatting/assignment callbacks must therefore never
    retain the unrelated command provider, even before they return a promise. *)
-let run_scoped effects initial=
- let {native;canonical;environment;locals_empty;assign;set_arguments;stdout;stderr;_}=effects in
+type scoped_effects={
+ native:P.intrinsics;canonical:P.canonical;environment:unit->(string*string)list;
+ locals_empty:unit->bool;assign:string->string list->unit;set_arguments:string list->unit;
+ stdout:string->unit Lwt.t;stderr:string->unit Lwt.t;
+}
+let scoped_effects(effects:environment_effects):scoped_effects={
+ native=effects.native;canonical=effects.canonical;environment=effects.environment;
+ locals_empty=effects.locals_empty;assign=effects.assign;set_arguments=effects.set_arguments;
+ stdout=effects.stdout;stderr=effects.stderr;
+}
+let run_scoped(effects:scoped_effects)initial=
+ let {native;canonical;environment;locals_empty;assign;set_arguments;stdout;stderr}=effects in
  (* Tailcalling after this environment read drops the state provider before
     Source invokes quote/unlines; only the borrowed values and output remain. *)
  let display render values=Lwt.map(fun()->0)(stdout(render values))in
@@ -59,9 +69,14 @@ let run_scoped effects initial=
  |P.Scope_print_fold names->Lwt_list.fold_left_s(fun status name->run(P.print_entry canonical name status))0 names
  |action->run(P.step native canonical action)
  in run initial
-let export effects name arguments=run_scoped effects(P.export_start effects.native effects.canonical name arguments)
-let set effects arguments=run_scoped effects(P.set_start effects.native arguments)
-let printenv effects arguments=run_scoped effects(P.printenv_start effects.native arguments)
+let export_scoped effects name arguments=run_scoped effects(P.export_start effects.native effects.canonical name arguments)
+let set_scoped effects arguments=run_scoped effects(P.set_start effects.native arguments)
+let printenv_scoped effects arguments=run_scoped effects(P.printenv_start effects.native arguments)
+(* Tailcall out of the full-effects frame before initial policy can invoke a
+   native predicate such as String.get while filtering printenv names. *)
+let export effects name arguments=export_scoped(scoped_effects effects)name arguments
+let set effects arguments=set_scoped(scoped_effects effects)arguments
+let printenv effects arguments=printenv_scoped(scoped_effects effects)arguments
 let environment effects arguments=run_environment effects(P.environment_start arguments)
 
 
