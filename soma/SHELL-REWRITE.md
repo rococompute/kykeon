@@ -55,6 +55,12 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   behavior. These contracts do not prove complete printf conformance or runtime
   correctness.
 
+`shell_predicates.soma` owns `expr`, `test` and `[[` parsing and predicate
+policy, including ordered VFS/environment/regex/arithmetic actions. Twenty
+local properties and 52,600 comparisons cover full state, result/error traces,
+eager boolean effects, NaN timestamps and large/deep expressions. Primitive
+storage/regex/numeric operations and the unbounded driver remain native.
+
 `textutil_core.soma` and `textutil_sort.soma` own cat/head/tail/wc/uniq/cut/tr/
 rev/tac/paste/comm/cmp transformations and sort parsing/comparison/grouping.
 Twenty-eight checked local properties include input progress, fuel adequacy
@@ -65,13 +71,15 @@ Diff/Myers, seq, mktemp, checksum and date policy remain migration work.
 
 `sed_policy.soma` now owns replacement expansion/substitution, address and
 range selection, ordered execution actions, cycle completion, visualization
-and input splitting, script scanners and block flattening. Twenty-three checked
-local properties and 46,641 original-
+and input splitting, complete script/address/flag parsing, script scanners and block flattening.
+Thirty-one checked
+local properties and 66,816 original-
 reference comparisons cover outcomes, mutable state, ordered regex/group
 calls, failure prefixes and large inputs. Native primitives retain regexes,
 buffers, references and unbounded instruction iteration. Continuing script
 scanner steps provably advance the cursor; large text finishes only once.
-Parser dispatch/address/flag policies remain; complete sed equivalence is not proved.
+The AST/API bridge, mutable PC/cycle driver and async command wrapper remain
+native boundaries; complete sed equivalence is not proved.
 
 `shell_state.soma` now owns the logical shell-state record, binding lookup and
 updates, locals, assignment/unset transitions, option bundles, shifts, exit/loop
@@ -116,11 +124,15 @@ contracts while migrating the remaining policies, before work on C libraries.
 
 ## Project-wide ordering
 
-The active objective covers all handwritten production OCaml. Continue by the
-largest remaining production portion, excluding generated products and test
-oracles. The kernel was selected at 2,403 lines after parameter expansion;
-after the clone checkpoint, `kernel.ml` (1,785 lines) is larger than
-`shell.ml` (1,700 lines), followed by `textutil.ml` (1,011 lines). Resume
-kernel creation/exec/wait/syscall work next, re-ranking after validated slices.
-Remaining kernel lifecycle and syscall work stays in the full
-objective. C/assembly remain unchanged.
+The active objective covers all handwritten production OCaml. At the
+exec/predicate checkpoint (`baf76e4`), the remaining tracked production `.ml`
+files under `unikernel/`, excluding tests and generated products, total 8,914
+lines. New native adapters are included. The original `b10edaf` baseline is
+10,412 lines: a 14.39% net line reduction. This measures source volume, not
+semantic coverage or a percentage of formal verification.
+
+Largest remaining files: `kernel.ml` 1,740 lines (19.52% of remaining OCaml),
+`shell.ml` 1,593 (17.87%), `textutil.ml` 725 (8.13%), `search.ml` 521 (5.84%).
+Continue kernel lifecycle/wait/scheduling/syscall work next, with isolated
+parallel work in independent files and review/integration before publication.
+Re-rank after validated slices; C/assembly remain unchanged.

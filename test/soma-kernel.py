@@ -426,6 +426,33 @@ try:
 finally:
     os.unlink(copy_path)
 
+# Executable replacement through direct/nested hashbangs and PATH search.
+exec_inner = "/tmp/soma-exec-inner"
+exec_outer = "/tmp/soma-exec-outer"
+exec_invalid = "/tmp/soma-exec-invalid"
+def write_executable(path, text):
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o755), "w") as stream:
+        stream.write(text)
+try:
+    write_executable(exec_inner, "#!" + sys.executable + " -I\nimport sys; print(repr(sys.argv[1:]), flush=True)\n")
+    assert subprocess.check_output([exec_inner, "direct", "two words"]) == b"['direct', 'two words']\n"
+    write_executable(exec_outer, "#!" + exec_inner + " middle\nignored script body\n")
+    assert subprocess.check_output([exec_outer, "tail"]) == b"['middle', '/tmp/soma-exec-outer', 'tail']\n"
+    path_env = dict(os.environ, PATH="/tmp")
+    path_probe = "import os; os.execve('soma-exec-inner', ['soma-exec-inner', 'path'], dict(os.environ))"
+    assert subprocess.check_output([sys.executable, "-c", path_probe], env=path_env) == b"['path']\n"
+    for text, expected_errno in [("#!   \n", errno.ENOEXEC), ("#!/no/such/interpreter\n", errno.ENOENT), ("invalid executable\n", errno.ENOEXEC)]:
+        write_executable(exec_invalid, text)
+        try:
+            subprocess.check_output([exec_invalid])
+        except OSError as error:
+            assert error.errno == expected_errno, (text, error)
+        else:
+            raise AssertionError(("invalid executable accepted", text))
+finally:
+    for path in (exec_inner, exec_outer, exec_invalid):
+        os.unlink(path)
+
 path = "/tmp/soma-kernel-stat"
 with open(path, "wb") as stream:
     stream.write(b"x" * 513)

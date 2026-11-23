@@ -176,6 +176,17 @@ cmp -s /tmp/textutil-left /tmp/textutil-left
 test "$(wc -l < /tmp/textutil-left)" -eq 4
 test "$(printf 'x 10\ny 2\nz 02\n' | sort -s -k 2,2n)" = $'y 2\nz 02\nx 10'
 test "$(printf 'v10\nv2\nv01\n' | sort -V)" = $'v01\nv2\nv10'
+test "$(expr 2 + 3 '*' 4)" -eq 14
+test "$(expr substr abcdef 2 3)" = bcd
+[[ ab12 =~ ([a-z]+)([0-9]+) ]]
+test "${BASH_REMATCH[0]}" = ab12
+test "${BASH_REMATCH[1]}" = ab
+test "${BASH_REMATCH[2]}" = 12
+eager_predicate=0
+if [[ '' && eager_predicate=7 -eq 7 ]]; then exit 1; fi
+test "$eager_predicate" -eq 7
+test -f /tmp/literal
+test /tmp/literal -ef /tmp/literal
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"

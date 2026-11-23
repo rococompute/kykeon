@@ -1,11 +1,11 @@
 # Kernel rewrite on soma-rewrite
 
-The active project objective is to migrate all handwritten production OCaml
-into Soma, selecting the largest remaining portion. `kernel.ml` was selected
-at 2,403 lines after the parameter-expansion checkpoint. After the clone
-checkpoint it is 1,785 lines; `shell.ml` is 1,700 lines. Resume
-kernel creation/exec/wait/syscall work, re-ranking after validated slices to follow
-largest-first.
+The active objective is to migrate all handwritten production OCaml into
+Soma, selecting the largest remaining portion by its share of remaining native
+source. At the exec/predicate checkpoint (`baf76e4`), `kernel.ml` is 1,740 lines
+(19.52% of the 8,914 remaining native lines); `shell.ml` is 1,593 (17.87%).
+Continue kernel lifecycle/wait/scheduling/syscall work and re-rank after each
+validated slice.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
 unchanged. Generated OCaml is a checked compiler product.
 
@@ -236,6 +236,17 @@ creation, context/memory operations, descriptor iteration and actual scheduling
 remain explicit primitives. These local contracts do not prove complete clone,
 COW or scheduler correctness. The audit is `build/soma-kernel_clone.json`.
 
+`kernel_exec.soma` owns PATH and hashbang dispatch, builtin/ELF replacement,
+image/stack/trampoline installation, thread cleanup, metadata/register setup
+and vfork release. Explicit steps retain unbounded interpreter dispatch and
+list processing. The loader catch boundary and the entire asynchronous
+translation-free install scope preserve original error and Lwt behavior.
+Twenty-eight local properties and 177,001 original-reference checks cover
+all two-byte hashbang suffixes, search subsets, live mutations, every primitive
+fault prefix, signed errno and immediate/delayed promises. Native ELF/VFS,
+resource and machine operations remain explicit primitives. The audit is
+`build/soma-kernel_exec.json`; full loader/exec correctness remains unproved.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
@@ -246,7 +257,8 @@ COW or scheduler correctness. The audit is `build/soma-kernel_clone.json`.
    connect/receive handlers, epoll updates and guest-structure layouts.
    Installation, reference lifetime, duplication, fcntl, ioctl, seek and range-close
    policies are in Soma; runtime storage and iteration still need migration.
-3. Process/thread resource creation, exec/wait and signal syscall handlers.
+3. Remaining process/thread resource creation, wait and signal syscall handlers;
+   executable search/replacement orchestration now runs through Soma.
    Clone orchestration, exit, futex wake, vfork release, reparenting, parent notification and
    delivery/return/pending policies are in Soma.
 4. Remaining high-space integration with clone/exec and resource lifecycle.

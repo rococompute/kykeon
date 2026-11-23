@@ -264,6 +264,18 @@ Resource creation, context/memory access, descriptor iteration and scheduling
 remain explicit runtime primitives. `build/soma-kernel_clone.json` records the
 audit; complete clone/COW/scheduler correctness is not established.
 
+`kernel_exec.soma` owns executable lookup and replacement: PATH/hashbang
+parsing, recursive interpreter dispatch, builtin versus ELF replacement,
+thread teardown, mappings/stack/trampoline installation, process metadata,
+register initialization and vfork release. It retains loader-only error
+handling and the complete asynchronous load/install translation scope.
+Twenty-eight local properties and 177,001 original-reference checks cover
+ordered effects, complete process/thread state, live mutations, all primitive
+fault prefixes, recursion and immediate/delayed promises. Native storage,
+filesystem/ELF/machine primitives and Lwt remain explicit boundaries; complete
+exec or loader correctness is not proved. The audit is
+`build/soma-kernel_exec.json`.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command
@@ -451,6 +463,23 @@ and prefix removal, class-based case arms, find filters and tr classes.
 
 The remaining shell migration is tracked in [SHELL-REWRITE.md](SHELL-REWRITE.md).
 
+## Shell predicates: used by the production image
+
+`shell_predicates.soma` owns `expr`, `test`, `[` and `[[` grammars and
+comparison/arithmetic/regex policy. Explicit continuation stacks retain
+unbounded parsing and eager evaluation on both sides of boolean operators.
+Actions preserve filesystem lookup order, right-before-left arithmetic reads,
+rematch clearing and capture writes. Timestamp predicates retain native float
+`<`/`>` behavior, including unordered NaN comparisons.
+
+Twenty local properties and 52,600 original-reference comparisons cover
+results/errors, complete shell state, ordered primitive effects/fault prefixes,
+malformed expressions, numeric boundaries, 1 MiB strings and long negation/
+arithmetic chains. VFS handles, regex intrinsics, environment effects, native
+numeric conversions and the unbounded action driver remain explicit native
+boundaries. The audit is `build/soma-shell_predicates.json`; these contracts do
+not prove complete grammar equivalence or runtime correctness.
+
 ## Text utility policies: used by the production image
 
 `textutil_core.soma` owns byte transformations and selection for cat,
@@ -480,13 +509,14 @@ files, checksums, dates and remaining command orchestration still need migration
 `sed_policy.soma` owns replacement case/group expansion, global and nth
 substitution iteration, address matching and mutable range transitions,
 command actions, cycle completion, byte visualization, input splitting,
-delimiter/replacement/text script scanners and block flattening. Twenty-three
-checked local properties include strict cursor advancement for every continuing
-scanner step, empty/default paths and effect ordering. Native regex/group access, buffers, references and the unbounded
+delimiter/replacement/text script scanners, complete script/address/flag parsing
+and block flattening. Thirty-one checked local properties include strict cursor
+advancement for continuing scanner/lexical steps, deferred flag completion,
+empty/default paths and effect ordering. Native regex/group access, buffers, references and the unbounded
 instruction driver remain explicit runtime primitives. These contracts do
 not establish full sed correctness or regex/runtime correctness.
 
-46,641 comparisons against the original OCaml check parse trees, flattened
+66,816 comparisons against the original OCaml check parse trees, flattened
 branch targets, results, ordered regex/
 group effects, range state across repeated executions and injected faults.
 Large-input cases include 200,000 substitutions and 1 MiB replacement literals,
@@ -494,7 +524,8 @@ case conversion and each append/insert/change text form.
 Production guest scenarios exercise ranges, zero-length matches, case
 replacement, hold space, branches and file writes. The audit manifest is
 `build/soma-sed_policy.json`; normal image and test builds recheck extraction.
-Parser dispatch, address parsing and substitution flags remain migration work.
+The mutable storage/PC driver, AST/API conversion and asynchronous command
+wrapper remain native boundaries.
 
 ## Native machine boundary fixture
 

@@ -103,3 +103,8 @@ unikernel/lx/textutil_core.ml
 unikernel/lx/textutil_core.mli
 unikernel/lx/textutil_sort.ml
 unikernel/lx/textutil_sort.mli
+
+unikernel/lx/kernel_exec.ml
+unikernel/lx/kernel_exec.mli
+unikernel/lx/shell_predicates.ml
+unikernel/lx/shell_predicates.mli
