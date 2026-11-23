@@ -1,0 +1,52 @@
+Theorem existing_file_skips_writer : forall N path f k (node:N),
+ match @ifmissing N path f k with Lookup _ next=>next(Some node)|_=>Done end = k tt.
+Proof. reflexivity. Qed.
+Theorem missing_file_invokes_writer : forall N path f k,
+ match @ifmissing N path f k with Lookup _ next=>next None|_=>Done end = f path k.
+Proof. reflexivity. Qed.
+Theorem directory_order_is_historical : directories =
+ ["/dev";"/etc";"/tmp";"/home/agent";"/bin";"/usr/bin";"/proc";"/sys";"/var/tmp";"/root"].
+Proof. reflexivity. Qed.
+Theorem device_order_is_historical : devices = ["null";"zero";"urandom";"random";"tty"].
+Proof. reflexivity. Qed.
+Theorem directory_list_preserves_order : forall N path tail k,
+ @make_directories N (path::tail) k = Mkdir path(fun _=>make_directories tail k).
+Proof. reflexivity. Qed.
+Theorem device_mode_is_world_rw : forall N name tail k,
+ @make_devices N (name::tail) k = Make(Character name)438%uint63
+ (fun node=>Install("/dev/"++name)node(fun _=>make_devices tail k)).
+Proof. reflexivity. Qed.
+Theorem empty_directories_continue : forall N k, @make_directories N [] k = k tt.
+Proof. reflexivity. Qed.
+Theorem empty_devices_continue : forall N k, @make_devices N [] k = k tt.
+Proof. reflexivity. Qed.
+Theorem empty_builtins_continue : forall N k, @make_builtins N [] k = k tt.
+Proof. reflexivity. Qed.
+Theorem builtins_use_bin_then_usr_bin : forall N name tail k,
+ @make_builtins N (name::tail) k = builtin_directories name ["/bin";"/usr/bin"](fun _=>make_builtins tail k).
+Proof. reflexivity. Qed.
+Theorem builtin_mode_is_executable : forall N name dir tail k,
+ @builtin_directories N name (dir::tail) k = ifmissing(dir++"/"++name)
+ (fun path k=>Make(Builtin name)493%uint63(fun node=>Install path node k))
+ (fun _=>builtin_directories name tail k).
+Proof. reflexivity. Qed.
+Theorem hosts_reads_broker_before_decision : forall N path k,
+ @hosts N path k = Broker(fun first=>if String.eqb first "" then Write path localhost k
+ else Broker(fun second=>Write path(localhost++second++" broker.internal"++newline)k)).
+Proof. reflexivity. Qed.
+Theorem empty_broker_is_not_reread : forall N path k,
+ match @hosts N path k with Broker next=>next ""|_=>Done end = Write path localhost k.
+Proof. reflexivity. Qed.
+Theorem resolver_reads_only_when_invoked : forall N path k,
+ @resolver N path k = Nameserver(fun server=>Write path("nameserver "++server++newline++"options timeout:2 attempts:2"++newline)k).
+Proof. reflexivity. Qed.
+Theorem zone_makes_parent_before_write : forall N path k,
+ @zone N path k = Dirname path(fun dir=>Mkdir dir(fun _=>Write path utc k)).
+Proof. reflexivity. Qed.
+Theorem localtime_keeps_target_and_mode : forall N path k,
+ @localtime N path k = Make(Symbolic_link "/usr/share/zoneinfo/Etc/UTC")511%uint63(fun node=>Install path node k).
+Proof. reflexivity. Qed.
+Theorem initial_tmp_mode_is_sticky : forall N names,
+ @start N names = make_directories directories(fun _=>Mkdir "/tmp"
+ (fun node=>Set_mode node 1023%uint63(fun _=>make_devices devices(fun _=>defaults names)))).
+Proof. reflexivity. Qed.
