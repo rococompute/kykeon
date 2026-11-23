@@ -1,0 +1,97 @@
+(** Find traversal and starting-point lifecycle. Work is unbounded; VFS nodes
+    and entries stay opaque. Bind/map/iteration/catch requests preserve the
+    original Lwt scopes, including live mutable traversal-option reads. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive work (E N X : Type) :=
+ | Visit (start display relative : string) (link : N) (depth : PrimInt63.int) (seen : list N)
+ | Before (entry : E) | Check (entry : E) | Descend (entry : E) (seen : list N) | After (entry : E)
+ | Root (path : string) | Roots (paths : list string) | Traverse (paths : list string)
+ | Sequence (first : work E N X) (next : unit -> work E N X)
+ | Missing (path : string) | Missing_flush (path : string) | Flush | Report (message : string)
+ | Done | Throw (error : X).
+Arguments Visit {E N X} _ _ _ _ _ _. Arguments Before {E N X} _. Arguments Check {E N X} _.
+Arguments Descend {E N X} _ _. Arguments After {E N X} _. Arguments Root {E N X} _.
+Arguments Roots {E N X} _. Arguments Traverse {E N X} _. Arguments Sequence {E N X} _ _.
+Arguments Missing {E N X} _. Arguments Missing_flush {E N X} _. Arguments Flush {E N X}.
+Arguments Report {E N X} _. Arguments Done {E N X}. Arguments Throw {E N X} _.
+Inductive action E N X :=
+ | More (next : work E N X) | Complete
+ | Bind (first : work E N X) (next : unit -> work E N X)
+ | Map_evaluate (entry : E)
+ | Iterate_paths (paths : list string) (next : string -> work E N X)
+ | Iterate_children (children : list (string * N)) (next : string * N -> work E N X)
+ | Catch (body : work E N X) (handler : X -> work E N X)
+ | Fail (error : X) | Flush_now | Report_now (message : string)
+ | Set_failed (next : work E N X).
+Arguments More {E N X} _. Arguments Complete {E N X}. Arguments Bind {E N X} _ _.
+Arguments Map_evaluate {E N X} _. Arguments Iterate_paths {E N X} _ _. Arguments Iterate_children {E N X} _ _.
+Arguments Catch {E N X} _ _. Arguments Fail {E N X} _. Arguments Flush_now {E N X}.
+Arguments Report_now {E N X} _. Arguments Set_failed {E N X} _.
+Record intrinsics E N X := {
+ native_follow : unit -> bool;
+ native_depth_first : unit -> bool;
+ native_mindepth : unit -> PrimInt63.int;
+ native_maxdepth : unit -> option PrimInt63.int;
+ native_is_link : N -> bool;
+ native_is_directory : N -> bool;
+ native_try_resolve : bool -> string -> option N;
+ native_resolve : string -> N;
+ native_entry : string -> string -> string -> N -> N -> PrimInt63.int -> E;
+ native_node : E -> N;
+ native_depth : E -> PrimInt63.int;
+ native_start : E -> string;
+ native_display : E -> string;
+ native_relative : E -> string;
+ native_pruned : E -> bool;
+ native_seen : N -> list N -> bool;
+ native_children : N -> list (string * N);
+ native_join : string -> string -> string;
+ native_quit : X -> bool
+}.
+Arguments native_follow {E N X} _ _. Arguments native_depth_first {E N X} _ _.
+Arguments native_mindepth {E N X} _ _. Arguments native_maxdepth {E N X} _ _.
+Arguments native_is_link {E N X} _ _. Arguments native_is_directory {E N X} _ _.
+Arguments native_try_resolve {E N X} _ _ _. Arguments native_resolve {E N X} _ _.
+Arguments native_entry {E N X} _ _ _ _ _ _ _. Arguments native_node {E N X} _ _.
+Arguments native_depth {E N X} _ _. Arguments native_start {E N X} _ _.
+Arguments native_display {E N X} _ _. Arguments native_relative {E N X} _ _.
+Arguments native_pruned {E N X} _ _. Arguments native_seen {E N X} _ _ _.
+Arguments native_children {E N X} _ _. Arguments native_join {E N X} _ _ _.
+Arguments native_quit {E N X} _ _.
+Definition step {E N X} (native : intrinsics E N X) current : action E N X := match current with
+ | Visit start display relative link depth seen =>
+   let node := if native_follow native tt then if native_is_link native link then
+     match native_try_resolve native true display with Some node => node | None => link end else link else link in
+   let entry := native_entry native start display relative node link depth in
+   Bind (Before entry) (fun _ => Sequence (Descend entry seen) (fun _ => After entry))
+ | Before entry => if native_depth_first native tt then Complete else More (Check entry)
+ | Check entry => if PrimInt63.lesb (native_mindepth native tt) (native_depth native entry) then Map_evaluate entry else Complete
+ | Descend entry seen =>
+   let node := native_node native entry in
+   let descend := fun _ => if native_seen native node seen then Complete else
+     Iterate_children (native_children native node) (fun '(name,child) =>
+       let relative := native_join native (native_relative native entry) name in
+       let display := native_join native (native_display native entry) name in
+       Visit (native_start native entry) display relative child (PrimInt63.add (native_depth native entry) 1%uint63) (node::seen)) in
+   let pruning := fun _ => if native_pruned native entry then
+     if native_depth_first native tt then descend tt else Complete else descend tt in
+   if native_is_directory native node then match native_maxdepth native tt with
+     | Some maximum => if PrimInt63.ltsb (native_depth native entry) maximum then pruning tt else Complete
+     | None => pruning tt end else Complete
+ | After entry => if native_depth_first native tt then More (Check entry) else Complete
+ | Root path => match native_try_resolve native true path with
+   | None => More (Missing path)
+   | Some _ => let link := match native_try_resolve native false path with Some link => link | None => native_resolve native path end in
+     let link := if native_is_link native link then native_resolve native path else link in
+     Bind (Visit path path "" link 0%uint63 []) (fun _ => Flush) end
+ | Roots paths => Iterate_paths paths (fun path => Root path)
+ | Traverse paths => Catch (Roots paths) (fun error => if native_quit native error then Done else Throw error)
+ | Sequence first next => Bind first next
+ | Missing path => Set_failed (Missing_flush path)
+ | Missing_flush path => Bind Flush (fun _ => Report ("find: '" ++ path ++ "': No such file or directory
+"))
+ | Flush => Flush_now | Report message => Report_now message | Done => Complete | Throw error => Fail error end.
+Definition main := @step.

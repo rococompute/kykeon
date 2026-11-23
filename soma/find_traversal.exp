@@ -1,0 +1,28 @@
+Theorem roots_use_ordered_iteration : forall E N X (native : intrinsics E N X) paths,
+ step native (Roots paths) = Iterate_paths paths (fun path => Root path).
+Proof. reflexivity. Qed.
+Theorem traversal_establishes_catch_first : forall E N X (native : intrinsics E N X) paths,
+ step native (Traverse paths) = Catch (Roots paths) (fun error => if native_quit native error then Done else Throw error).
+Proof. reflexivity. Qed.
+Theorem missing_path_sets_status_before_flush : forall E N X (native : intrinsics E N X) path,
+ step native (Missing path) = Set_failed (Missing_flush path).
+Proof. reflexivity. Qed.
+Theorem failed_check_skips_evaluation : forall E N X (native : intrinsics E N X) entry,
+ PrimInt63.lesb (native_mindepth native tt) (native_depth native entry) = false -> step native (Check entry) = Complete.
+Proof. intros E N X native entry H. unfold step. now rewrite H. Qed.
+Theorem depth_first_skips_before_check : forall E N X (native : intrinsics E N X) entry,
+ native_depth_first native tt = true -> step native (Before entry) = Complete.
+Proof. intros E N X native entry H. unfold step. now rewrite H. Qed.
+Theorem depth_first_checks_after_children : forall E N X (native : intrinsics E N X) entry,
+ native_depth_first native tt = true -> step native (After entry) = More (Check entry).
+Proof. intros E N X native entry H. unfold step. now rewrite H. Qed.
+Theorem successful_check_maps_evaluation : forall E N X (native : intrinsics E N X) entry,
+ PrimInt63.lesb (native_mindepth native tt) (native_depth native entry) = true -> step native (Check entry) = Map_evaluate entry.
+Proof. intros E N X native entry H. unfold step. now rewrite H. Qed.
+Theorem missing_starting_path_has_no_lookup_after_failure : forall E N X (native : intrinsics E N X) path,
+ native_try_resolve native true path = None -> step native (Root path) = More (Missing path).
+Proof. intros E N X native path H. unfold step. now rewrite H. Qed.
+Theorem completed_work_returns : forall E N X (native : intrinsics E N X), step native Done = Complete.
+Proof. reflexivity. Qed.
+Theorem unhandled_error_stays_a_failure : forall E N X (native : intrinsics E N X) error, step native (Throw error) = Fail error.
+Proof. reflexivity. Qed.

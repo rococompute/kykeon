@@ -130,30 +130,9 @@ let find ctx args =
   | expr ->
       let expr = Find_expression.default_action !has_action expr (fun e -> Buffer.add_string out (e.display ^ "\n"); Lwt.return true) in
       let eval = Find_expression_adapter.evaluate in
-      let rec visit start display rel (lnode : Vfs.node) depth seen =
-        let node = if !follow then (match lnode.kind with Symlink _ -> (match Vfs.resolve ~cwd:ctx.cwd display with n, _ -> n | exception Vfs.Err _ -> lnode) | _ -> lnode) else lnode in
-        let e = { display; rel; node; lnode; depth; start; pruned = false } in
-        let check () = if depth >= !mindepth then eval expr e >|= ignore else Lwt.return_unit in
-        (if not !depth_first then check () else Lwt.return_unit) >>= fun () ->
-        (match node.kind with
-        | Dir _ when (match !maxdepth with Some m -> depth < m | None -> true) && (not e.pruned || !depth_first) && not (List.memq node seen) ->
-            Lwt_list.iter_s (fun (name, child) -> visit start (join display name) (join rel name) child (depth + 1) (node :: seen)) (sorted_entries node)
-        | _ -> Lwt.return_unit)
-        >>= fun () -> if !depth_first then check () else Lwt.return_unit
-      in
-      Lwt.catch
-        (fun () ->
-          Lwt_list.iter_s
-            (fun p ->
-              match Vfs.resolve ~follow:true ~cwd:ctx.cwd p with
-              | exception Vfs.Err _ -> status := 1; flush_out () >>= fun () -> ctx.err ("find: '" ^ p ^ "': No such file or directory\n")
-              | _ ->
-                  let lnode = match Vfs.resolve ~follow:false ~cwd:ctx.cwd p with n, _ -> n | exception Vfs.Err _ -> fst (Vfs.resolve ~cwd:ctx.cwd p) in
-                  (* a starting point is followed (like -H) *)
-                  let lnode = match lnode.kind with Symlink _ -> fst (Vfs.resolve ~cwd:ctx.cwd p) | _ -> lnode in
-                  visit p p "" lnode 0 [] >>= flush_out)
-            paths)
-        (function Quit -> Lwt.return_unit | e -> Lwt.fail e)
+      Find_traversal_adapter.traverse ~cwd:ctx.cwd ~follow ~maxdepth ~mindepth ~depth_first
+        ~is_quit:(function Quit -> true | _ -> false) ~evaluate:(eval expr)
+        ~flush:flush_out ~report:ctx.err ~status paths
       >>= fun () ->
       flush_out () >>= fun () ->
       Lwt_list.iter_s
