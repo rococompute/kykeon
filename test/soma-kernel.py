@@ -1,8 +1,12 @@
 """Runs inside the guest. No model calls, services or real credentials."""
 import mmap
+import ctypes
 import os
 import select
 import socket
+import stat
+import struct
+import time
 
 
 def events(epoll, descriptor, timeout=0):
@@ -82,4 +86,32 @@ for _ in range(8):
         mapping[4094:4100] = b"mapped"
         assert mapping[4094:4100] == b"mapped"
 
-print("soma-kernel: ok (pipes, epoll edges, eventfd, timed waits, socketpairs, mappings)", flush=True)
+path = "/tmp/soma-kernel-stat"
+with open(path, "wb") as stream:
+    stream.write(b"x" * 513)
+metadata = os.stat(path)
+assert stat.S_ISREG(metadata.st_mode)
+assert metadata.st_size == 513 and metadata.st_blocks == 2
+assert metadata.st_uid == metadata.st_gid == 1000
+assert metadata.st_nlink == 1 and metadata.st_blksize == 4096
+assert metadata.st_dev == 0x801 and metadata.st_rdev == 0
+assert metadata.st_atime == metadata.st_mtime == metadata.st_ctime
+buffer = ctypes.create_string_buffer(256)
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+result = libc.syscall(ctypes.c_long(291), ctypes.c_int(-100), ctypes.c_char_p(path.encode()),
+                      ctypes.c_int(0), ctypes.c_uint(0x7ff), ctypes.cast(buffer, ctypes.c_void_p))
+assert result == 0, (result, ctypes.get_errno())
+raw = buffer.raw
+assert struct.unpack_from("<II", raw, 0) == (0x7ff, 4096)
+assert struct.unpack_from("<IIIH", raw, 16) == (1, 1000, 1000, metadata.st_mode)
+assert struct.unpack_from("<QQQ", raw, 32) == (metadata.st_ino, 513, 2)
+for offset in [64, 80, 96, 112]:
+    assert struct.unpack_from("<Q", raw, offset)[0] == int(metadata.st_mtime)
+    assert struct.unpack_from("<I", raw, offset + 8)[0] == 0
+assert struct.unpack_from("<IIII", raw, 128) == (0, 0, 8, 1)
+os.unlink(path)
+assert os.uname() == ("Linux", "mirage", "6.8.0-mirage", "#1 SMP PREEMPT kykeon", "aarch64")
+time.sleep(0.001)
+
+print("soma-kernel: ok (pipes, epoll edges, eventfd, waits, socketpairs, mappings, stat/statx, uname)", flush=True)

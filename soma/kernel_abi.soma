@@ -1,0 +1,62 @@
+(** Ordered guest-ABI operations. Timestamp conversion is requested at its
+    original position, after the earlier guest writes have completed. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition add := PrimInt63.add.
+Inductive abi_write :=
+| Abi_zero (address size : PrimInt63.int)
+| Abi_u16 (address value : PrimInt63.int)
+| Abi_u32 (address value : PrimInt63.int)
+| Abi_u64 (address value : PrimInt63.int)
+| Abi_bytes (address : PrimInt63.int) (value : string)
+| Abi_timestamp (addresses : list PrimInt63.int).
+Definition blocks size := PrimInt63.divs (add size 511%uint63) 512%uint63.
+Definition stat_plan address mode inode size device := [
+  Abi_zero address 128%uint63;
+  Abi_u64 address 2049%uint63;
+  Abi_u64 (add address 8%uint63) inode;
+  Abi_u32 (add address 16%uint63) mode;
+  Abi_u32 (add address 20%uint63) 1%uint63;
+  Abi_u32 (add address 24%uint63) 1000%uint63;
+  Abi_u32 (add address 28%uint63) 1000%uint63;
+  Abi_u64 (add address 32%uint63) device;
+  Abi_u64 (add address 48%uint63) size;
+  Abi_u32 (add address 56%uint63) 4096%uint63;
+  Abi_u64 (add address 64%uint63) (blocks size);
+  Abi_timestamp [add address 72%uint63; add address 88%uint63; add address 104%uint63]].
+Definition statx_plan address mode inode size device := [
+  Abi_zero address 256%uint63;
+  Abi_u32 address 2047%uint63;
+  Abi_u32 (add address 4%uint63) 4096%uint63;
+  Abi_u32 (add address 16%uint63) 1%uint63;
+  Abi_u32 (add address 20%uint63) 1000%uint63;
+  Abi_u32 (add address 24%uint63) 1000%uint63;
+  Abi_u16 (add address 28%uint63) mode;
+  Abi_u64 (add address 32%uint63) inode;
+  Abi_u64 (add address 40%uint63) size;
+  Abi_u64 (add address 48%uint63) (blocks size);
+  Abi_timestamp [add address 64%uint63; add address 80%uint63; add address 96%uint63; add address 112%uint63];
+  Abi_u32 (add address 128%uint63) (PrimInt63.lsr device 8%uint63);
+  Abi_u32 (add address 132%uint63) (PrimInt63.land device 255%uint63);
+  Abi_u32 (add address 136%uint63) 8%uint63;
+  Abi_u32 (add address 140%uint63) 1%uint63].
+Inductive timespec_read :=
+| Timespec_done (value : option PrimInt63.int)
+| Timespec_load (address : PrimInt63.int) (continue : PrimInt63.int -> timespec_read).
+Definition read_timespec address :=
+  if PrimInt63.eqb address 0%uint63 then Timespec_done None else
+  Timespec_load (add address 8%uint63) (fun nanos => Timespec_load address (fun seconds =>
+    Timespec_done (Some (add (PrimInt63.mul seconds 1000000000%uint63) nanos)))).
+Definition timespec_plan address nanos := [
+  Abi_u64 address (PrimInt63.divs nanos 1000000000%uint63);
+  Abi_u64 (add address 8%uint63) (PrimInt63.mods nanos 1000000000%uint63)].
+Definition uname_plan address := [
+  Abi_zero address 65%uint63; Abi_bytes address "Linux";
+  Abi_zero (add address 65%uint63) 65%uint63; Abi_bytes (add address 65%uint63) "mirage";
+  Abi_zero (add address 130%uint63) 65%uint63; Abi_bytes (add address 130%uint63) "6.8.0-mirage";
+  Abi_zero (add address 195%uint63) 65%uint63; Abi_bytes (add address 195%uint63) "#1 SMP PREEMPT kykeon";
+  Abi_zero (add address 260%uint63) 65%uint63; Abi_bytes (add address 260%uint63) "aarch64";
+  Abi_zero (add address 325%uint63) 65%uint63; Abi_bytes (add address 325%uint63) "(none)"].
+Definition main := (stat_plan, statx_plan, read_timespec, timespec_plan, uname_plan).

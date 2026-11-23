@@ -1,0 +1,30 @@
+Fixpoint timestamp_requests writes := match writes with [] => 0 | op :: rest =>
+  match op with Abi_timestamp _ => S (timestamp_requests rest) | _ => timestamp_requests rest end end.
+Theorem stat_clears_before_fields : forall address mode inode size device,
+  hd_error (stat_plan address mode inode size device) = Some (Abi_zero address 128%uint63).
+Proof. reflexivity. Qed.
+Theorem statx_clears_before_fields : forall address mode inode size device,
+  hd_error (statx_plan address mode inode size device) = Some (Abi_zero address 256%uint63).
+Proof. reflexivity. Qed.
+Theorem stat_converts_timestamp_once : forall address mode inode size device,
+  timestamp_requests (stat_plan address mode inode size device) = 1.
+Proof. reflexivity. Qed.
+Theorem statx_converts_timestamp_once : forall address mode inode size device,
+  timestamp_requests (statx_plan address mode inode size device) = 1.
+Proof. reflexivity. Qed.
+Theorem null_timespec_has_no_read : read_timespec 0%uint63 = Timespec_done None.
+Proof. reflexivity. Qed.
+Theorem timespec_nanoseconds_read_first : forall address,
+  PrimInt63.eqb address 0%uint63 = false ->
+  read_timespec address = Timespec_load (add address 8%uint63) (fun nanos => Timespec_load address
+    (fun seconds => Timespec_done (Some (add (PrimInt63.mul seconds 1000000000%uint63) nanos)))).
+Proof. intros address H. unfold read_timespec. now rewrite H. Qed.
+Theorem uname_clears_before_first_field : forall address,
+  hd_error (uname_plan address) = Some (Abi_zero address 65%uint63).
+Proof. reflexivity. Qed.
+Theorem timespec_never_converts_timestamp : forall address nanos,
+  timestamp_requests (timespec_plan address nanos) = 0.
+Proof. reflexivity. Qed.
+Theorem uname_never_converts_timestamp : forall address,
+  timestamp_requests (uname_plan address) = 0.
+Proof. reflexivity. Qed.

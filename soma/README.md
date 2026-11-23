@@ -83,6 +83,15 @@ is permitted. These do not verify the remaining handler bodies. 90,785
 comparisons check actions, values and argument-read order against the pinned
 original table. Image/test gates record `build/soma-kernel_syscall.json`.
 
+`kernel_abi.soma` owns ordered stat/statx/timespec/uname operations. The shared
+`kernel_abi_adapter.ml` interprets them for real or instrumented guest memory.
+Nine local properties cover initial clearing, timestamp request counts and
+read ordering. 52,285 differential traces include machine-word boundaries,
+float conversion timing and injected faults; the guest regression checks real
+stat/statx bytes and uname. Guest-memory primitives and float conversion are
+runtime boundaries. The audited manifest is `build/soma-kernel_abi.json`.
+
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

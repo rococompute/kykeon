@@ -23,6 +23,8 @@ unikernel/lx/kernel_policy.ml
 unikernel/lx/kernel_policy.mli
 unikernel/lx/kernel_syscall.ml
 unikernel/lx/kernel_syscall.mli
+unikernel/lx/kernel_abi.ml
+unikernel/lx/kernel_abi.mli
 soma/.soma-cache/
 payloads/dl/
 payloads/hello

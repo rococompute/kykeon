@@ -18,6 +18,8 @@ module Log = (val Logs.src_log src : Logs.LOG)
 
 module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
+module Abi = Kernel_abi
+module Abi_memory = Kernel_abi_adapter.Make(Guest)
 
 let trace = ref false
 let ( let* ) = Lwt.bind
@@ -293,12 +295,10 @@ let rec wait_until ?(deadline = max_int) th cond =
   in
   perform (Policy.wait_step th.alive deadline)
 
-(* timespec -> ns *)
-let ts_ns a = if a = 0 then None else Some ((Guest.get_u64 a * 1_000_000_000) + Guest.get_u64 (a + 8))
+let apply_abi_writes = Abi_memory.writes
+let ts_ns = Abi_memory.timespec
 
-let write_ts a ns =
-  Guest.set_u64 a (ns / 1_000_000_000);
-  Guest.set_u64 (a + 8) (ns mod 1_000_000_000)
+let write_ts a ns = apply_abi_writes (fun () -> 0) (Abi.timespec_plan a ns)
 
 (* ---------------- read / write on objects ---------------- *)
 
@@ -471,37 +471,10 @@ let stat_of_node (n : Vfs.node) =
   | _ -> (Vfs.s_ifmt n lor n.mode, n.ino, Vfs.size n, n.mtime, 0)
 
 let write_stat a (mode, ino, size, mtime, rdev) =
-  Guest.memset a 0 128;
-  Guest.set_u64 a 0x801;
-  Guest.set_u64 (a + 8) ino;
-  Guest.set_u32 (a + 16) mode;
-  Guest.set_u32 (a + 20) 1;
-  Guest.set_u32 (a + 24) 1000;
-  Guest.set_u32 (a + 28) 1000;
-  Guest.set_u64 (a + 32) rdev;
-  Guest.set_u64 (a + 48) size;
-  Guest.set_u32 (a + 56) 4096;
-  Guest.set_u64 (a + 64) ((size + 511) / 512);
-  let s = int_of_float mtime in
-  List.iter (fun o -> Guest.set_u64 (a + o) s) [ 72; 88; 104 ]
+  apply_abi_writes (fun () -> int_of_float mtime) (Abi.stat_plan a mode ino size rdev)
 
 let write_statx a (mode, ino, size, mtime, rdev) =
-  Guest.memset a 0 256;
-  Guest.set_u32 a 0x7ff;
-  Guest.set_u32 (a + 4) 4096;
-  Guest.set_u32 (a + 16) 1;
-  Guest.set_u32 (a + 20) 1000;
-  Guest.set_u32 (a + 24) 1000;
-  Guest.set_u16 (a + 28) mode;
-  Guest.set_u64 (a + 32) ino;
-  Guest.set_u64 (a + 40) size;
-  Guest.set_u64 (a + 48) ((size + 511) / 512);
-  let s = int_of_float mtime in
-  List.iter (fun o -> Guest.set_u64 (a + o) s) [ 64; 80; 96; 112 ];
-  Guest.set_u32 (a + 128) (rdev lsr 8);
-  Guest.set_u32 (a + 132) (rdev land 0xff);
-  Guest.set_u32 (a + 136) 8;
-  Guest.set_u32 (a + 140) 1
+  apply_abi_writes (fun () -> int_of_float mtime) (Abi.statx_plan a mode ino size rdev)
 
 (* ---------------- paths ---------------- *)
 
@@ -1371,9 +1344,7 @@ let write_sockaddr domain a lenp ip port =
 
 (* ---------------- the system call table ---------------- *)
 
-let uname_buf a =
-  let field i s = Guest.memset (a + (65 * i)) 0 65; Guest.poke (a + (65 * i)) s in
-  List.iteri field [ "Linux"; "mirage"; "6.8.0-mirage"; "#1 SMP PREEMPT kykeon"; "aarch64"; "(none)" ]
+let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
 
 let ret v = Lwt.return v
 let nsys = Hashtbl.create 64

@@ -31,10 +31,19 @@ probes and guarded cases. Native handlers consume the selected action; their
 remaining policies are still being migrated. 90,785 differential cases compare
 selection, return values and ordered argument reads with the original table.
 
+`kernel_abi.soma` owns ordered stat/statx/timespec/uname layouts. Its native
+memory adapter is shared with instrumented host regressions, preserving read
+order, conversion timing and partial effects before faults. Nine local
+properties cover initialization, timestamp requests and timespec request order.
+52,285 traces match the original; guest tests check actual stat/statx bytes and
+uname as well as the existing descriptor/mapping scenarios. Timestamp float
+conversion and guest-memory primitives remain runtime boundaries.
+
 ## Remaining kernel scope
 
-1. Scalar/ABI policies and syscall handler bodies. Complete number selection,
-   aliases, guarded cases and compatibility returns are in Soma.
+1. Remaining scalar/ABI policies (including signal frames and socket layouts)
+   and syscall handler bodies. Number selection, aliases, guarded cases,
+   compatibility returns and stat/statx/timespec/uname layouts are in Soma.
 2. Descriptor installation/lifetime, read/write and socket policies, epoll
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal delivery/return.

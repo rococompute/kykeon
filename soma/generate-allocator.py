@@ -81,6 +81,12 @@ MODULES = {
         "maximum_call_is_unknown", "clone3_compatibility_return", "high_madvise_selected",
         "invalid_signal_mask_selected",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "kernel_abi": ("kernel_abi", {
+        "stat_clears_before_fields", "statx_clears_before_fields",
+        "stat_converts_timestamp_once", "statx_converts_timestamp_once",
+        "null_timespec_has_no_read", "timespec_nanoseconds_read_first", "uname_clears_before_first_field",
+        "timespec_never_converts_timestamp", "uname_never_converts_timestamp",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_glob": ("shell_glob", {
         "lower_idempotent", "bracket_result_in_bounds", "empty_pattern_characterization",
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
