@@ -26,9 +26,15 @@ and node = {
 
 let next_ino = ref 1
 
-let mk kind mode =
-  incr next_ino;
-  { ino = !next_ino; kind; mode; mtime = 0.; nlink = 1 }
+let creation_native = {
+  Vfs_creation.counter=(fun()-> !next_ino);
+  store=(fun value->next_ino:=value;value);
+  current=(fun _written-> !next_ino);
+  construct=(fun defaults ino kind mode->{ino;kind;mode;
+    mtime=(match defaults.Vfs_creation.initial_timestamp with Vfs_creation.Zero_time->Sys.opaque_identity 0.);
+    nlink=defaults.initial_links});
+}
+let mk kind mode = Vfs_creation.make creation_native kind mode
 
 let root = mk (Dir (Hashtbl.create 16)) 0o755
 let disk : Blk.t option ref = ref None

@@ -1,0 +1,22 @@
+(** VFS node allocation policy. Counter storage and canonical node records
+    remain opaque native primitives. The write token forces read-after-store
+    sequencing without allocating a per-call action program. *)
+From Corelib Require Import PrimInt63.
+Inductive initial_time:=Zero_time.
+Record configuration:=Configuration{initial_links:PrimInt63.int;initial_timestamp:initial_time}.
+Definition defaults:=Configuration 1%uint63 Zero_time.
+Record primitives(K N:Type):=Primitives{
+ counter:unit->PrimInt63.int;
+ store:PrimInt63.int->PrimInt63.int;
+ current:PrimInt63.int->PrimInt63.int;
+ construct:configuration->PrimInt63.int->K->PrimInt63.int->N
+}.
+Arguments counter{K N}_ _. Arguments store{K N}_ _.
+Arguments current{K N}_ _. Arguments construct{K N}_ _ _ _ _.
+Definition next value:=PrimInt63.add value 1%uint63.
+Definition make{K N}(native:primitives K N)kind mode:=
+ let before:=counter native tt in
+ let written:=store native(next before)in
+ let identifier:=current native written in
+ construct native defaults identifier kind mode.
+Definition main:=(@make,next,defaults).

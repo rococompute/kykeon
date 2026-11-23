@@ -1,0 +1,17 @@
+Theorem one_initial_link:initial_links defaults=1%uint63.
+Proof. reflexivity. Qed.
+Theorem initial_time_is_zero:initial_timestamp defaults=Zero_time.
+Proof. reflexivity. Qed.
+Theorem first_identifier_is_two:next 1%uint63=2%uint63.
+Proof. reflexivity. Qed.
+Theorem identifier_wraps:next 9223372036854775807%uint63=0%uint63.
+Proof. reflexivity. Qed.
+Theorem counter_store_precedes_reread:forall K N(native:primitives K N)kind mode,
+ make native kind mode=
+ let before:=counter native tt in let written:=store native(next before)in
+ let identifier:=current native written in construct native defaults identifier kind mode.
+Proof. reflexivity. Qed.
+Theorem stored_token_reaches_current:forall K N(native:primitives K N)kind mode before,
+ counter native tt=before->make native kind mode=
+ let written:=store native(next before)in construct native defaults(current native written)kind mode.
+Proof. intros;unfold make;rewrite H;reflexivity. Qed.
