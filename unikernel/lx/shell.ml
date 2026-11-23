@@ -267,6 +267,28 @@ let echo_escapes = Shell_output_adapter.echo_escapes
 let shell_quote = Words.shell_quote
 let backslash_quote = Words.backslash_quote
 
+
+(* Canonical data stays in this compilation unit: environment keys and the
+   public builtin-name strings keep the aliases existing callers can observe. *)
+let scope_canonical : Shell_scope.canonical = {
+  local_name="local";local_error="sh: local: can only be used in a function\n";
+  path_key="PATH";home_key="HOME";oldpwd_key="OLDPWD";pwd_key="PWD";
+  default_path="/usr/bin:/bin";root_path="/";line_end="\n";zero_end="\000";zero_flag="-0";
+}
+let scope_native : Shell_scope.intrinsics = {
+  native_byte=String.get;native_assign=is_assign;
+  native_assignment=(fun text->match assign_parts text with None->None|Some(key,append,value)->
+    Some{Shell_scope.assignment_name=key;assignment_append=append;assignment_value=value});
+  native_quote=shell_quote;native_unlines=unlines;native_sort=List.sort compare;
+}
+let scope_environment_effects io out run_command : Shell_scope_adapter.environment_effects = {
+  native=scope_native;canonical=scope_canonical;
+  environment=(fun()->io.state.State.state_env);locals_empty=(fun()->io.state.State.state_locals=[]);
+  assign=(assign_builtin io);set_arguments=(fun args->io.state<-State.set_arguments io.state args);
+  put_environment=(fun values->io.state<-State.with_env io.state values);
+  stdout=out.o;stderr=out.e;command=run_command;
+}
+
 (* printf FORMAT ARGS: the format is reused while arguments remain *)
 let printf_format = Shell_output_adapter.printf_format
 
@@ -454,13 +476,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           | [] -> fail ~rc:2 (name ^ ": filename argument required\n"))
       | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
       | Command.Builtin_export ->
-          if name = "local" && io.state.State.state_locals = [] then fail "sh: local: can only be used in a function\n"
-          else if args = [] || args = [ "-p" ] then out.o (unlines (List.map (fun (k, v) -> "declare -x " ^ k ^ "=\"" ^ v ^ "\"") (List.sort compare io.state.State.state_env))) >|= fun () -> 0
-          else (assign_builtin io name args; Lwt.return 0)
+          Shell_scope_adapter.export (scope_environment_effects io out (fun args->command io args ~stdin out)) name args
       | Command.Builtin_set ->
-          (match args with
-          | [] -> out.o (unlines (List.map (fun (k,v) -> k ^ "=" ^ shell_quote v) (List.sort compare io.state.State.state_env))) >|= fun () -> 0
-          | _ -> io.state <- State.set_arguments io.state args; Lwt.return 0)
+          Shell_scope_adapter.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args
       | Command.Builtin_shift ->
           let state, result = State.shift_positions int_of_string_opt Fun.id io.state args in
           io.state <- state; Lwt.return result
@@ -622,26 +640,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
             stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
           } name args
-      | Command.Builtin_env -> (
-          let rec go ign unsets assigns = function
-            | ("-i" | "-" | "--ignore-environment") :: r -> go true unsets assigns r
-            | ("-u" | "--unset") :: v :: r -> go ign (v :: unsets) assigns r
-            | "-0" :: r -> go ign unsets assigns r
-            | "--" :: r -> (ign, unsets, List.rev assigns, r)
-            | a :: r when is_assign a -> go ign unsets (a :: assigns) r
-            | r -> (ign, unsets, List.rev assigns, r)
-          in
-          let ign, unsets, assigns, cmd = go false [] [] args in
-          let saved = io.state.State.state_env in
-          let env = if ign then [] else List.filter (fun (k, _) -> not (List.mem k unsets)) io.state.State.state_env in
-          let env = List.fold_left (fun env a -> match assign_parts a with Some (k, _, v) -> (k, v) :: List.remove_assoc k env | None -> env) env assigns in
-          match cmd with
-          | [] -> out.o (String.concat "" (List.map (fun (k, v) -> k ^ "=" ^ v ^ if List.mem "-0" args then "\000" else "\n") (List.rev env))) >|= fun () -> 0
-          | cmd -> (io.state <- State.with_env io.state (env)); Lwt.finalize (fun () -> command io cmd ~stdin out) (fun () -> (io.state <- State.with_env io.state (saved)); Lwt.return_unit))
-      | Command.Builtin_printenv -> (
-          match List.filter (fun a -> a <> "" && a.[0] <> '-') args with
-          | [] -> out.o (unlines (List.rev_map (fun (k, v) -> k ^ "=" ^ v) io.state.State.state_env)) >|= fun () -> 0
-          | names -> Lwt_list.fold_left_s (fun rc k -> match List.assoc_opt k io.state.State.state_env with Some v -> out.o (v ^ "\n") >|= fun () -> rc | None -> Lwt.return 1) 0 names)
+      | Command.Builtin_env ->
+          Shell_scope_adapter.environment (scope_environment_effects io out (fun args->command io args ~stdin out)) args
+      | Command.Builtin_printenv ->
+          Shell_scope_adapter.printenv (scope_environment_effects io out (fun args->command io args ~stdin out)) args
       | (Command.Builtin_uname | Command.Builtin_whoami | Command.Builtin_hostname | Command.Builtin_nproc | Command.Builtin_id) as compatibility ->
           let operation = match compatibility with Command.Builtin_uname -> Shell_clock.Uname | Command.Builtin_whoami -> Shell_clock.Whoami | Command.Builtin_hostname -> Shell_clock.Hostname | Command.Builtin_nproc -> Shell_clock.Nproc | _ -> Shell_clock.Id in
           Shell_clock_adapter.compatibility (fun text -> out.o text) (clock_texts ()) operation args

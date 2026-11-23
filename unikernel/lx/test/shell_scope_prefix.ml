@@ -1,0 +1,3 @@
+module Vfs=Shell_scope_trace.Vfs
+module Shell_state=Shell_scope_trace.State
+module Shell_words=Shell_scope_trace.Words

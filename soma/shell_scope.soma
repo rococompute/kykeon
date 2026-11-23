@@ -1,0 +1,100 @@
+(** Shell environment/state-scope commands. Native state and canonical checked
+    helpers remain explicit effects; parsing, formatting, sequencing and cleanup
+    choices live here. There is no new argument/environment/traversal bound. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition reverse {A}(values:list A):=fold_left(fun before value=>value::before)values[].
+Definition map_tail {A B}(f:A->B)values:=reverse(fold_left(fun before value=>f value::before)values[]).
+Definition mem_string value values:=existsb(String.eqb value)values.
+Fixpoint assoc key(values:list(string*string)):=match values with
+ |[]=>None|(name,value)::rest=>if String.eqb name key then Some value else assoc key rest end.
+Definition restore {A}(before tail:list A):=fold_left(fun result value=>value::result)before tail.
+Fixpoint remove_first_go key before(values:list(string*string)):=match values with
+ |[]=>restore before []|entry::rest=>if String.eqb(fst entry)key then restore before rest else remove_first_go key(entry::before)rest end.
+Definition remove_first key values:=remove_first_go key[]values.
+Definition without_keys keys values:=reverse(fold_left(fun before entry=>if mem_string(fst entry)keys then before else entry::before)values[]).
+Record canonical:=Canonical{
+ local_name:string;local_error:string;path_key:string;home_key:string;oldpwd_key:string;pwd_key:string;
+ default_path:string;root_path:string;line_end:string;zero_end:string;zero_flag:string
+}.
+Record assignment:=Assignment{assignment_name:string;assignment_append:bool;assignment_value:string}.
+Record intrinsics:=Intrinsics{
+ native_byte:string->PrimInt63.int->ascii;
+ native_assign:string->bool;
+ native_assignment:string->option assignment;
+ native_quote:string->string;
+ native_unlines:list string->string;
+ native_sort:list(string*string)->list(string*string)
+}.
+Definition double_quote:=String(ascii_of_nat 34)EmptyString.
+Definition assignment_quote:="="++double_quote.
+Definition exported native environment:=native_unlines native(map_tail(fun entry=>
+ "declare -x "++fst entry++assignment_quote++snd entry++double_quote)(native_sort native environment)).
+Definition variables native environment:=native_unlines native(map_tail(fun entry=>
+ let quoted:=native_quote native(snd entry)in fst entry++"="++quoted)(native_sort native environment)).
+Definition printed native environment:=native_unlines native(fold_left(fun before entry=>(fst entry++"="++snd entry)::before)environment[]).
+Definition environment_text canonical arguments environment:=String.concat""(map_tail(fun entry=>fst entry++"="++snd entry++
+ if mem_string(zero_flag canonical)arguments then zero_end canonical else line_end canonical)(reverse environment)).
+Inductive stream:=Scope_stdout|Scope_stderr.
+Inductive action:=Scope_done(status:PrimInt63.int)
+ |Scope_output(which:stream)(text:string)(status:PrimInt63.int)
+ |Scope_environment(next:list(string*string)->action)
+ |Scope_locals_empty(next:bool->action)
+ |Scope_assign(name:string)(arguments:list string)
+ |Scope_set_arguments(arguments:list string)
+ |Scope_put_environment(environment:list(string*string))(next:unit->action)
+ |Scope_environment_finally(arguments:list string)(saved:list(string*string))
+ |Scope_print_fold(names:list string)
+ |Scope_env_options(original:list string)(ignore:bool)(unsets before remaining:list string)
+ |Scope_env_assign(original command remaining:list string)(saved environment:list(string*string)).
+Definition export_display native arguments:=Scope_environment(fun environment=>Scope_output Scope_stdout(exported native environment)0%uint63).
+Definition export_after_scope native name arguments:=match arguments with
+ |[]=>export_display native arguments
+ |[argument]=>if String.eqb argument "-p"then export_display native arguments else Scope_assign name arguments
+ |_=>Scope_assign name arguments end.
+Definition export_start native canonical name arguments:=
+ if String.eqb name(local_name canonical)then Scope_locals_empty(fun empty=>if empty then
+ Scope_output Scope_stderr(local_error canonical)1%uint63 else export_after_scope native name arguments)
+ else export_after_scope native name arguments.
+Definition set_start native arguments:=match arguments with
+ |[]=>Scope_environment(fun environment=>Scope_output Scope_stdout(variables native environment)0%uint63)
+ |_=>Scope_set_arguments arguments end.
+Definition keep_name native text:=if String.eqb text""then false else negb(Ascii.eqb(native_byte native text 0%uint63)"-"%char).
+Definition printenv_start native arguments:=let names:=reverse(fold_left(fun before name=>if keep_name native name then name::before else before)arguments[])in
+ match names with []=>Scope_environment(fun environment=>Scope_output Scope_stdout(printed native environment)0%uint63)
+ |_=>Scope_print_fold names end.
+Definition print_entry canonical name status:=Scope_environment(fun environment=>match assoc name environment with
+ |None=>Scope_done 1%uint63|Some value=>Scope_output Scope_stdout(value++line_end canonical)status end).
+Definition environment_ready canonical original command saved environment:=match command with
+ |[]=>Scope_output Scope_stdout(environment_text canonical original environment)0%uint63
+ |_=>Scope_put_environment environment(fun _=>Scope_environment_finally command saved)end.
+Definition options_done (original:list string)(ignore:bool)(unsets before command:list string):=
+ let assignments:=reverse before in Scope_environment(fun saved=>if ignore then Scope_env_assign original command assignments saved[]
+ else Scope_environment(fun environment=>Scope_env_assign original command assignments saved(without_keys unsets environment))).
+Definition operand native original (ignore:bool) unsets before whole:=match whole with
+ |[]=>options_done original ignore unsets before[]
+ |current::remaining=>if native_assign native current then Scope_env_options original ignore unsets(current::before)remaining
+ else options_done original ignore unsets before whole end.
+Definition environment_start arguments:=Scope_env_options arguments false[][]arguments.
+Definition step native canonical current:=match current with
+ |Scope_env_options original ignore unsets before remaining=>match remaining with
+  |[]=>options_done original ignore unsets before[]
+  |argument::rest=>
+   if String.eqb argument "-i"||String.eqb argument "-"||String.eqb argument "--ignore-environment"then Scope_env_options original true unsets before rest
+   else if String.eqb argument "-u"||String.eqb argument "--unset"then match rest with
+    |name::tail=>Scope_env_options original ignore(name::unsets)before tail
+    |[]=>operand native original ignore unsets before remaining end
+   else if String.eqb argument(zero_flag canonical)then Scope_env_options original ignore unsets before rest
+   else if String.eqb argument "--"then options_done original ignore unsets before rest
+   else operand native original ignore unsets before remaining end
+ |Scope_env_assign original command remaining saved environment=>match remaining with
+  |[]=>environment_ready canonical original command saved environment
+  |argument::rest=>let environment:=match native_assignment native argument with
+    |None=>environment|Some parsed=>(assignment_name parsed,assignment_value parsed)::remove_first(assignment_name parsed)environment end in
+   Scope_env_assign original command rest saved environment end
+ |_=>current end.
+Inductive cleanup:=Scope_cleanup_environment(saved:list(string*string)).
+Definition environment_cleanup saved:=Scope_cleanup_environment saved.
+Definition main:=(export_start,set_start,printenv_start,print_entry,environment_start,step,environment_cleanup,remove_first,without_keys,environment_text).

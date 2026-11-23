@@ -1,0 +1,23 @@
+Theorem completed_scope_stable : forall native canonical status,step native canonical(Scope_done status)=Scope_done status.
+Proof. reflexivity. Qed.
+Theorem environment_parser_starts_without_flags : forall arguments,
+ environment_start arguments=Scope_env_options arguments false[][]arguments.
+Proof. reflexivity. Qed.
+Theorem cleanup_keeps_saved_environment : forall saved,environment_cleanup saved=Scope_cleanup_environment saved.
+Proof. reflexivity. Qed.
+Theorem empty_environment_membership : forall value,mem_string value[]=false.
+Proof. reflexivity. Qed.
+Theorem empty_assoc_missing : forall key,assoc key[]=None.
+Proof. reflexivity. Qed.
+Theorem first_assignment_reuses_tail : forall key value tail,remove_first key((key,value)::tail)=tail.
+Proof. intros;unfold remove_first;cbn[remove_first_go];rewrite String.eqb_refl;reflexivity. Qed.
+Theorem empty_unsets_keep_entries : forall (values:list(string*string)),without_keys [] values=reverse(fold_left(fun before pair=>pair::before)values[]).
+Proof. reflexivity. Qed.
+Theorem external_environment_is_restored_by_plan : forall canonical original command saved environment,
+ command<>[]->environment_ready canonical original command saved environment=
+ Scope_put_environment environment(fun _=>Scope_environment_finally command saved).
+Proof. intros;destruct command;[contradiction|reflexivity]. Qed.
+Theorem absent_printed_name_is_failure : forall canonical name status environment,
+ assoc name environment=None->
+ (match print_entry canonical name status with Scope_environment next=>next environment|_=>Scope_done 2%uint63 end)=Scope_done 1%uint63.
+Proof. intros;unfold print_entry;rewrite H;reflexivity. Qed.
