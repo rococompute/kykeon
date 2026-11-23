@@ -276,6 +276,18 @@ filesystem/ELF/machine primitives and Lwt remain explicit boundaries; complete
 exec or loader correctness is not proved. The audit is
 `build/soma-kernel_exec.json`.
 
+`kernel_filesystem.soma` owns object/node stat selection, directory-fd bases,
+proc path expansion and synthetic files/maps, open flags/devices and create
+policy. Resolve/parent error handlers stay scoped to the native operation;
+proc map rendering retains live thread/register reads and native signed range
+sorting/merging. Thirteen local properties and 112,521 original-reference
+comparisons cover flags, exact error prefixes, live mutations, first pathname
+tails, 200,000 arguments/environment entries/thread scans and 100,000 maps.
+Guest checks cover proc-fd first components/trailing slashes and synthetic
+cmdline aliases. Native storage/VFS/formatting remains explicit; syscall
+orchestration and complete filesystem correctness remain migration work.
+The audit is `build/soma-kernel_filesystem.json`.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command
@@ -463,6 +475,24 @@ and prefix removal, class-based case arms, find filters and tr classes.
 
 The remaining shell migration is tracked in [SHELL-REWRITE.md](SHELL-REWRITE.md).
 
+## Shell execution: used by the production image
+
+`shell_execution.soma` owns sequential lists, `&&`/`||`, pipeline capture/input/
+status/pipefail selection, conditional scopes and errexit checks. It also owns
+initial AST dispatch for simple commands, negation, groups, subshells and
+conditional arms, plus command-error classification/reporting decisions.
+Unbounded states retain large scripts and pipelines. Native effects preserve
+single-command promise identity, pause/catch placement, final-stage mapped
+failure behavior, live conditional counts and redirected output context.
+
+Twenty-six local properties and 48,429 original-reference comparisons cover
+results, complete state, ordered effects, before/after delayed promise phases,
+fault prefixes and caller scope. Guest checks exercise multistage pipelines,
+conditional errexit and negation. Loop/case/function bodies, redirection and
+expansion execution remain native. Lwt, channels, buffers and mutable storage
+remain runtime boundaries; full shell equivalence is not established. The
+audit is `build/soma-shell_execution.json`.
+
 ## Shell predicates: used by the production image
 
 `shell_predicates.soma` owns `expr`, `test`, `[` and `[[` grammars and
@@ -479,6 +509,39 @@ arithmetic chains. VFS handles, regex intrinsics, environment effects, native
 numeric conversions and the unbounded action driver remain explicit native
 boundaries. The audit is `build/soma-shell_predicates.json`; these contracts do
 not prove complete grammar equivalence or runtime correctness.
+
+## Search policies: used by the production image
+
+`search_match.soma`, `search_output.soma` and `search_select.soma` own grep/rg
+matcher construction and iteration, smart-case/word/whole-line decisions,
+capture replacement, counting/context/heading/vimgrep output and binary-file
+selection, ignore parsing and ordered glob/type/path predicates. Thirty-four
+local properties include strict scan progress and effect-order/default cases.
+180,915 original-reference comparisons check bytes/results, mutable state,
+regex/glob call order, fault prefixes and output promise phases. Regex engines,
+platform basename, buffers and storage remain native primitives. Option and
+recursive VFS orchestration still need migration; complete search correctness
+is not proved. Audits are `build/soma-search_match.json`,
+`build/soma-search_output.json` and `build/soma-search_select.json`.
+
+## Inbox JSON and configuration: used by the production image
+
+`pinbox_json.soma` owns permissive legacy JSON parsing, UTF8/surrogate handling,
+quoting, object members and text conversion. `pinbox_config.soma` owns config/
+environment precedence, URL/port/IPv4 and hosts-file selection, IDs and mode
+predicates. Twenty-four local properties and 294,834 JSON plus 115,835 config
+comparisons cover exact errors, byte positions, conversion faults, partial
+UTF8 writes, duplicate keys, file-read order and immediate/delayed promise
+failure scope. String/Buffer and numeric primitives, file I/O and Lwt remain
+explicit native boundaries; complete parser or protocol verification is not
+established. HTTP, tar and command orchestration remain migration work.
+
+The JSON parser retains its source string and uses opaque native buffers;
+no input limit is added. Isolated host benchmarks on the integrated binary
+parse the existing 64 MiB maximum response in 2.03 seconds at about 310 MB
+peak RSS; quoting a 64 MiB string takes 1.24 seconds at about 344 MB. These
+are measured runtime cases, not formal heap bounds. Audits are
+`build/soma-pinbox_json.json` and `build/soma-pinbox_config.json`.
 
 ## Text utility policies: used by the production image
 
@@ -513,7 +576,21 @@ traces and faults, including 100,000-line regions and signed range boundaries.
 Native array bounds, time rendering and buffers remain runtime primitives.
 The audit is `build/soma-textutil_diff.json`; complete Myers/format equivalence
 is not proved. Remaining work includes diff option/VFS/directory orchestration,
-blank-block filtering, sequence generation, temporary files, checksums and dates.
+blank-block filtering, temporary files and checksums.
+
+`textutil_date.soma` owns date directives, padding, relative units, absolute
+parse fallback and ordered clock/reference option selection. Twelve local
+properties and 89,724 comparisons cover every directive byte, invalid calendars,
+exact fallback order, NaN payloads, faults and large format/argument lists.
+Native Ptime/Scanf/rendering and exact relative scalar expressions remain
+runtime primitives. The audit is `build/soma-textutil_date.json`.
+
+`textutil_seq.soma` owns sequence options, decimal precision, generation and
+equal-width policy. Six local properties and 28,117 comparisons preserve native
+float bits/rendering failures, stop conditions and the existing counter test
+`k > 10_000_000`; no new cap is introduced. Native conversion/rendering and
+exact scalar evaluation remain primitives. The audit is
+`build/soma-textutil_seq.json`. Complete date/sequence equivalence is not proved.
 
 ## Sed policy: used by the production image
 

@@ -2,8 +2,8 @@
 
 The active objective is to migrate all handwritten production OCaml into
 Soma, selecting the largest remaining portion by its share of remaining native
-source. At the diff checkpoint (`0d551f2`), `kernel.ml` is 1,740 lines
-(19.67% of the 8,848 remaining native lines); `shell.ml` is 1,593 (18.00%).
+source. At the second parallel checkpoint (`678efa3`), `kernel.ml` is 1,680 lines
+(19.35% of the 8,684 remaining native lines); `shell.ml` is 1,574 (18.13%).
 Continue kernel lifecycle/wait/scheduling/syscall work and re-rank after each
 validated slice.
 The remaining kernel scope below stays in the project objective. C/assembly libraries stay
@@ -246,6 +246,17 @@ all two-byte hashbang suffixes, search subsets, live mutations, every primitive
 fault prefix, signed errno and immediate/delayed promises. Native ELF/VFS,
 resource and machine operations remain explicit primitives. The audit is
 `build/soma-kernel_exec.json`; full loader/exec correctness remains unproved.
+
+`kernel_filesystem.soma` now owns stat/node/object choices, directory-fd bases,
+proc-fd tail expansion, synthetic proc files/maps and open/create policies.
+Thirteen local properties and 112,521 original-reference checks cover values,
+VFS state, ordered faults/live reads, signed ranges and large argument/map/
+thread lists. Explicit tail construction avoids a known nested-alias extraction
+pitfall; native guest reads verify first path components and trailing slashes.
+Native VFS/storage/formatting remain primitives, with resolve/parent exception
+boundaries scoped exactly. Filesystem syscall orchestration remains a subsequent
+slice. The audit is `build/soma-kernel_filesystem.json`; complete filesystem
+correctness is not proved.
 
 ## Remaining kernel scope
 

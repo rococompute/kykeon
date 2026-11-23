@@ -453,6 +453,30 @@ finally:
     for path in (exec_inner, exec_outer, exec_invalid):
         os.unlink(path)
 
+# Descriptor-relative proc paths retain their first component and final slash.
+fs_directory = "/tmp/soma-filesystem-paths"
+os.mkdir(fs_directory)
+os.mkdir(fs_directory + "/child")
+with open(fs_directory + "/first-tail", "wb") as stream:
+    stream.write(b"proc fd path")
+directory_fd = os.open(fs_directory, os.O_RDONLY | os.O_DIRECTORY)
+try:
+    with open("/proc/self/fd/%d/first-tail" % directory_fd, "rb") as stream:
+        assert stream.read() == b"proc fd path"
+    child_fd = os.open("/proc/thread-self/fd/%d/child/" % directory_fd,
+                       os.O_RDONLY | os.O_DIRECTORY)
+    os.close(child_fd)
+finally:
+    os.close(directory_fd)
+with open("/proc/self/cmdline", "rb") as stream:
+    command_line = stream.read()
+assert command_line.endswith(b"\x00") and sys.argv[0].encode() in command_line.split(b"\x00")
+with open("/proc/%d/cmdline" % os.getpid(), "rb") as stream:
+    assert stream.read() == command_line
+os.unlink(fs_directory + "/first-tail")
+os.rmdir(fs_directory + "/child")
+os.rmdir(fs_directory)
+
 path = "/tmp/soma-kernel-stat"
 with open(path, "wb") as stream:
     stream.write(b"x" * 513)

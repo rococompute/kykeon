@@ -197,6 +197,36 @@ test "$diff_status" -eq 1
 test "$diff_output" = $'2c2\n< b\n---\n> B'
 test "$(diff -U0 /tmp/diff-old /tmp/diff-new | grep '^@@')" = '@@ -2 +2 @@'
 test "$(diff -i /tmp/diff-old /tmp/diff-new)" = ''
+test "$(printf 'first\nsecond\n' | head -n 1 | tr '[:lower:]' '[:upper:]')" = FIRST
+test "$(sh -e -c 'false && printf skipped; printf survived')" = survived
+test "$(sh -e -c 'if false; then exit 9; fi; printf survived')" = survived
+test "$(sh -e -c '! true; printf survived')" = survived
+set +e
+sh -e -c 'true && false'
+conditional_failure=$?
+set -e
+test "$conditional_failure" -eq 1
+test "$(date -d '@0' '+%Y-%m-%d %H:%M:%S %j')" = '1970-01-01 00:00:00 001'
+test "$(date -d '@1.125' '+%s:%N')" = '1:125000000'
+test "$(date -d '2000-02-29 12:34:56' '+%F %T %j %A')" = '2000-02-29 12:34:56 060 Tuesday'
+test "$(seq -w -s, -2 2)" = '-2,-1,00,01,02'
+test "$(seq -f '%04.1f' -s : 1 .5 2)" = '01.0:01.5:02.0'
+test "$(printf 'cat scatter\nCat cat\n' | grep -iw cat)" = $'cat scatter\nCat cat'
+test "$(printf 'a\nmatch\nc\nskip1\nskip2\nx\nmatch\nz\n' | grep -n -C1 match)" = $'1-a\n2:match\n3-c\n--\n6-x\n7:match\n8-z'
+printf 'ab\n' > /tmp/search-replace
+test "$(rg -o -r '$2-$1' '(a)(b)' /tmp/search-replace)" = b-a
+mkdir -p /tmp/search-select
+printf 'needle\n' > /tmp/search-select/keep.ml
+printf 'needle\n' > /tmp/search-select/skip.txt
+printf '*.txt\n' > /tmp/search-select/.ignore
+test "$(rg --files -g '*.ml' /tmp/search-select)" = /tmp/search-select/keep.ml
+unset PANTHEON_INBOX_URL PANTHEON_INBOX_TOKEN
+set +e
+pantheon-inbox status > /tmp/pinbox-out 2> /tmp/pinbox-err
+pinbox_status=$?
+set -e
+test "$pinbox_status" -eq 1
+grep -qF 'pantheon-inbox: this VM has no Pantheon inbox' /tmp/pinbox-err
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"

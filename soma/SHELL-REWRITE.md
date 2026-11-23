@@ -55,6 +55,24 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   behavior. These contracts do not prove complete printf conformance or runtime
   correctness.
 
+`shell_execution.soma` now owns lists, conditional lists/scopes, pipelines,
+status/pipefail/errexit, initial AST dispatch and command-error decisions.
+Twenty-six local properties and 48,429 original-reference comparisons retain
+complete state/effects and async phases, including direct promise identity
+and mapped final-stage errors. Native loop/case/function bodies, redirections,
+expansion, channels/storage and Lwt remain boundaries.
+
+`search_match.soma`, `search_output.soma`, `search_select.soma` own matching,
+replacement, output/context/binary decisions and ignore/path predicates.
+Thirty-four local properties and 180,915 differential checks cover ordered
+primitive calls/faults and output phases. Options/VFS traversal remain native.
+
+`pinbox_json.soma` and `pinbox_config.soma` own inbox JSON/quoting/member and
+config/address/ID/mode policies: twenty-four local properties, 294,834 JSON
+and 115,835 config checks. Opaque string/buffer primitives keep 64 MiB JSON
+within measured native resource bounds; I/O/Lwt remain explicit. HTTP/tar and
+command orchestration still need migration. No complete equivalence is claimed.
+
 `shell_predicates.soma` owns `expr`, `test` and `[[` parsing and predicate
 policy, including ordered VFS/environment/regex/arithmetic actions. Twenty
 local properties and 52,600 comparisons cover full state, result/error traces,
@@ -71,8 +89,11 @@ numeric conversion and stable sorting remain explicit native boundaries.
 formatting/ranges and normalization: eighteen local properties and 2,114,133
 exact algorithm/format/array/time/fault comparisons pass. Native arrays/time
 rendering/buffers remain explicit primitives; complete equivalence is unproved.
-Diff command/VFS/directory orchestration, seq, mktemp, checksum and date policy
-remain migration work.
+`textutil_date.soma` and `textutil_seq.soma` add twelve and six properties,
+89,724 date and 28,117 sequence comparisons, preserving exact native scalar
+float expressions and the original sequence counter check. Runtime Ptime,
+Scanf, float/rendering primitives remain explicit. Diff command/VFS/directory
+orchestration, mktemp and checksum policy remain migration work.
 
 `sed_policy.soma` now owns replacement expansion/substitution, address and
 range selection, ordered execution actions, cycle completion, visualization
@@ -129,15 +150,15 @@ contracts while migrating the remaining policies, before work on C libraries.
 
 ## Project-wide ordering
 
-The active objective covers all handwritten production OCaml. At the
-diff checkpoint (`0d551f2`), the remaining tracked production `.ml`
-files under `unikernel/`, excluding tests and generated products, total 8,848
-lines. New native adapters are included. The original `b10edaf` baseline is
-10,412 lines: a 15.02% net line reduction. This measures source volume, not
-semantic coverage or a percentage of formal verification.
+The active objective covers all handwritten production OCaml. At the second
+parallel checkpoint (`678efa3`), tracked production `.ml` files under
+`unikernel/`, excluding tests and generated products, total 8,684 lines.
+New native adapters are included. The original `b10edaf` baseline is 10,412:
+a 16.60% net line reduction, measuring source volume rather than semantic or
+formal-verification coverage.
 
-Largest remaining files: `kernel.ml` 1,740 lines (19.67% of remaining OCaml),
-`shell.ml` 1,593 (18.00%), `textutil.ml` 592 (6.69%), `search.ml` 521 (5.89%).
-Continue kernel lifecycle/wait/scheduling/syscall work next, with isolated
-parallel work in independent files and review/integration before publication.
-Re-rank after validated slices; C/assembly remain unchanged.
+Largest remaining files: `kernel.ml` 1,680 (19.35% of remaining OCaml),
+`shell.ml` 1,574 (18.13%), `textutil.ml` 489 (5.63%), `findx.ml` 445 (5.12%).
+Continue kernel/syscall and shell execution work with independent file owners;
+re-rank after validated slices and review/integrate before publication.
+C/assembly remain unchanged.
