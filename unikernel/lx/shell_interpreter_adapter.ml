@@ -53,3 +53,57 @@ let arithmetic effects payload=
  |P.Arithmetic_expand(payload,encoded,glob,split)->Lwt.bind(expand glob split encoded)(fun parts->complete(P.arithmetic_expanded canonical payload parts))
  |_->assert false
  in run(P.arithmetic_start payload)
+
+type 'value marked_effects={marked_origin:P.ifs_origin;
+ marked_environment:unit->(string*string)list;invoke_marked:bool->string->string->'value Lwt.t}
+let marked effects split word=
+ let{marked_origin;marked_environment;invoke_marked}=effects in
+ let rec run=function
+ |P.Marked_environment next->run(next(marked_environment()))
+ |P.Marked_call(split,ifs,word)->invoke_marked split ifs word
+ in run(P.marked_start marked_origin split word)
+type('value,'plan)field_effects={fields_origin:P.ifs_origin;
+ fields_environment:unit->(string*string)list;fields_positions:unit->string list;
+ prepare_fields:bool->bool->bool->string list->string->'value->'plan;
+ resolve_fields:'plan->string list}
+type('value,'plan)expansion_effects={post_fields:('value,'plan)field_effects;
+ expand_marked:bool->string->'value Lwt.t}
+let rec fields effects=function
+ |P.Expansion_environment next->fields effects(next(effects.fields_environment()))
+ |P.Expansion_positions next->fields effects(next(effects.fields_positions()))
+ |P.Expansion_prepare(glob,split,pattern,positions,ifs,value,next)->fields effects(next(effects.prepare_fields glob split pattern positions ifs value))
+ |P.Expansion_resolve plan->effects.resolve_fields plan
+ |P.Expansion_marked _->assert false
+let expand effects glob split pattern word=
+ let{post_fields;expand_marked}=effects in
+ match P.expansion_start post_fields.fields_origin glob split pattern word with
+ |P.Expansion_marked(split,word,next)->Lwt.map(fun value->fields post_fields(next value))(expand_marked split word)
+ |_->assert false
+type operand_effects={op_origin:P.operand_origin;op_encode:string->string;
+ op_expand:bool->bool->bool->string->string list Lwt.t;op_join:string->string list->string}
+let operand effects mode text=
+ let{op_origin;op_encode;op_expand;op_join}=effects in
+ let rec run=function
+ |P.Operand_encode(mode,text)->run(P.operand_encoded op_origin mode(op_encode text))
+ |P.Operand_expand(glob,split,pattern,encoded,separator)->Lwt.map(op_join separator)(op_expand glob split pattern encoded)
+ in run(P.operand_start mode text)
+type parameter_effects={parameter_positions:unit->string list;parameter_nounset:unit->bool;
+ invoke_parameter:bool->string list->string->string Lwt.t}
+let parameter effects spec=
+ let{parameter_positions;parameter_nounset;invoke_parameter}=effects in
+ let rec run=function
+ |P.Parameter_positions(_,next)->run(next(parameter_positions()))
+ |P.Parameter_nounset(_,_,next)->run(next(parameter_nounset()))
+ |P.Parameter_call(nounset,positions,spec)->invoke_parameter nounset positions spec
+ in run(P.parameter_start spec)
+
+type 'token all_effects={word:'token->string option;expand_all_word:bool option->string->string list Lwt.t;
+ flatten:string list list->string list}
+let all effects glob tokens=
+ let{word;expand_all_word;flatten}=effects in
+ let entry glob token=match P.all_word glob(word token)with
+ |P.All_skip->Lwt.return[]|P.All_word(glob,word)->expand_all_word glob word in
+ let finish=function P.All_flatten values->flatten values|P.All_traverse _->assert false in
+ match P.all_start glob tokens with
+ |P.All_traverse(glob,tokens,next)->Lwt.map(fun values->finish(next values))(Lwt_list.map_s(entry glob)tokens)
+ |P.All_flatten _->assert false

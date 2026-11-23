@@ -20,3 +20,37 @@ Proof. reflexivity. Qed.
 Theorem arithmetic_encoding_preserves_raw_payload : forall native payload,
  arithmetic_encode native payload=Arithmetic_expand payload(native_encode native payload)false false.
 Proof. reflexivity. Qed.
+
+Theorem missing_ifs_uses_raw_fallback : forall origin environment,
+ environment_value(ifs_key origin)environment=None->select_ifs origin environment=ifs_default origin.
+Proof. intros;unfold select_ifs;rewrite H;reflexivity. Qed.
+Theorem present_ifs_keeps_borrowed_value : forall origin environment value,
+ environment_value(ifs_key origin)environment=Some value->select_ifs origin environment=value.
+Proof. intros;unfold select_ifs;rewrite H;reflexivity. Qed.
+Theorem marked_preparation_reads_environment : forall origin split word,
+ marked_start origin split word=Marked_environment(fun environment=>Marked_call split(select_ifs origin environment)word).
+Proof. reflexivity. Qed.
+Theorem pattern_disables_marked_splitting : forall V F origin glob split word,
+ @expansion_start V F origin glob split true word=Expansion_marked false word(expansion_after origin glob split true).
+Proof. intros;destruct split;reflexivity. Qed.
+Theorem fields_snapshot_positions_after_ifs : forall V F origin glob split pattern(value:V),
+ @expansion_after V F origin glob split pattern value=Expansion_environment(fun environment=>let ifs:=select_ifs origin environment in
+ Expansion_positions(fun positions=>Expansion_prepare glob split pattern positions ifs value(fun plan=>Expansion_resolve plan))).
+Proof. reflexivity. Qed.
+Theorem word_operand_keeps_original_flags : forall origin encoded,
+ operand_encoded origin Operand_word encoded=Operand_expand false false false encoded(operand_space origin).
+Proof. reflexivity. Qed.
+Theorem pattern_operand_keeps_original_flags : forall origin encoded,
+ operand_encoded origin Operand_pattern encoded=Operand_expand true true true encoded(operand_empty origin).
+Proof. reflexivity. Qed.
+Theorem parameter_positions_are_read_before_nounset : forall spec,
+ parameter_start spec=Parameter_positions spec(fun positions=>Parameter_nounset positions spec(fun nounset=>Parameter_call nounset positions spec)).
+Proof. reflexivity. Qed.
+
+Theorem nonword_entry_skips_expansion : forall glob,all_word glob None=All_skip.
+Proof. reflexivity. Qed.
+Theorem word_entry_preserves_optional_glob : forall glob word,all_word glob(Some word)=All_word glob word.
+Proof. reflexivity. Qed.
+Theorem all_completion_requests_native_flatten : forall T glob(tokens:list T),
+ all_start glob tokens=All_traverse glob tokens(fun values=>All_flatten values).
+Proof. reflexivity. Qed.

@@ -31,4 +31,49 @@ Definition arithmetic_numbered payload result:=match result with
  |Arithmetic_error message=>Arithmetic_report payload message 1%uint63 end.
 Definition arithmetic_error_text canonical (trim:string->string) payload message:=
  arithmetic_prefix canonical++trim payload++arithmetic_separator canonical++message++arithmetic_newline canonical.
-Definition main:=(@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text).
+
+(** IFS literals stay separate native callsite roles. Every returned value and
+    positional list remains borrowed; the checked Fields machine stays opaque. *)
+Record ifs_origin:=Ifs_origin{ifs_key:string;ifs_default:string}.
+Fixpoint environment_value key(environment:list(string*string)):=match environment with
+ |[]=>None|(name,value)::rest=>if String.eqb key name then Some value else environment_value key rest end.
+Definition select_ifs origin environment:=match environment_value(ifs_key origin)environment with
+ |Some value=>value|None=>ifs_default origin end.
+Inductive marked_action:=Marked_environment(next:list(string*string)->marked_action)
+ |Marked_call(split:bool)(ifs word:string).
+Definition marked_start origin split word:=Marked_environment(fun environment=>Marked_call split(select_ifs origin environment)word).
+Inductive expansion_action V F:=Expansion_marked(split:bool)(word:string)(next:V->expansion_action V F)
+ |Expansion_environment(next:list(string*string)->expansion_action V F)
+ |Expansion_positions(next:list string->expansion_action V F)
+ |Expansion_prepare(glob split pattern:bool)(positions:list string)(ifs:string)(value:V)(next:F->expansion_action V F)
+ |Expansion_resolve(plan:F).
+Arguments Expansion_marked {V F} _ _ _. Arguments Expansion_environment {V F} _.
+Arguments Expansion_positions {V F} _. Arguments Expansion_prepare {V F} _ _ _ _ _ _ _. Arguments Expansion_resolve {V F} _.
+Definition expansion_after {V F} origin glob split pattern(value:V):expansion_action V F:=
+ Expansion_environment(fun environment=>let ifs:=select_ifs origin environment in Expansion_positions(fun positions=>
+ Expansion_prepare glob split pattern positions ifs value(fun plan=>Expansion_resolve plan))).
+Definition expansion_start {V F} origin glob split pattern word:expansion_action V F:=
+ Expansion_marked(split&&negb pattern)word(expansion_after origin glob split pattern).
+Inductive operand_mode:=Operand_word|Operand_pattern.
+Record operand_origin:=Operand_origin{operand_space:string;operand_empty:string}.
+Inductive operand_action:=Operand_encode(mode:operand_mode)(text:string)
+ |Operand_expand(glob split pattern:bool)(encoded separator:string).
+Definition operand_start mode text:=Operand_encode mode text.
+Definition operand_encoded origin mode encoded:=match mode with
+ |Operand_word=>Operand_expand false false false encoded(operand_space origin)
+ |Operand_pattern=>Operand_expand true true true encoded(operand_empty origin)end.
+Inductive parameter_action:=Parameter_positions(spec:string)(next:list string->parameter_action)
+ |Parameter_nounset(positions:list string)(spec:string)(next:bool->parameter_action)
+ |Parameter_call(nounset:bool)(positions:list string)(spec:string).
+Definition parameter_start spec:=Parameter_positions spec(fun positions=>Parameter_nounset positions spec(fun nounset=>Parameter_call nounset positions spec)).
+
+
+Inductive all_entry:=All_skip|All_word(glob:option bool)(word:string).
+Definition all_word glob found:=match found with None=>All_skip|Some word=>All_word glob word end.
+Inductive all_action T:=All_traverse(glob:option bool)(tokens:list T)(next:list(list string)->all_action T)
+ |All_flatten(values:list(list string)).
+Arguments All_traverse {T} _ _ _. Arguments All_flatten {T} _.
+Definition all_start {T} glob(tokens:list T):all_action T:=All_traverse glob tokens(fun values=>All_flatten values).
+
+Definition main:=(@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text,
+ marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start).

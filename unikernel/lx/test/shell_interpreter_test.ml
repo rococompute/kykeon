@@ -27,7 +27,7 @@ let normalize=function
  |O.Arith_error message|N.Arith_error message->"arith:"^message
  |O.Unbound name|N.Unbound name->"unbound:"^name
  |T.Fault name->"fault:"^name|error->Printexc.to_string error
-let run ?at ?(behavior=0)?(operation="all")?(arith_fault="") original script=
+let run ?at ?(behavior=0)?(operation="all")?(arith_fault="")?(mutation=0)?(environment=["A","3";"IFS"," \t\n"]) original script=
  T.reset ?at();mode:=behavior;selected:=operation;Queue.clear delayed;
  Hashtbl.clear(Vfs.entries Vfs.root);ignore(Vfs.mkdir_p"/tmp");
  let asynchronous=ref[]in let previous= !Lwt.async_exception_hook in Lwt.async_exception_hook:=(fun error->asynchronous:=normalize error::!asynchronous);
@@ -36,15 +36,17 @@ let run ?at ?(behavior=0)?(operation="all")?(arith_fault="") original script=
  let action ~cwd arguments ~stdin=
   T.record"action input"[cwd;String.concat"|"arguments];
   Lwt.bind(stdin())(fun text->T.record"body stdin"[text];response"body"arguments(fun()->Some(7,"BODY\n","ERR\n")))in
- let snapshot,invoke,fail=if original then
-  let io=O.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["A","3";"IFS"," \t\n"]~action()in
+ let snapshot,invoke,fail,mutate=if original then
+  let io=O.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:environment~action()in
   let snapshot()=let s=io.state in s.S.state_env,s.state_cwd,s.state_pos,s.state_status,s.state_subst_status,io.piped in
-  snapshot,(fun()->O.run_script io script~stdin:input{O.o=output"stdout";e=output"stderr"}),(fun message->raise(O.Arith_error message))
+  snapshot,(fun()->O.run_script io script~stdin:input{O.o=output"stdout";e=output"stderr"}),(fun message->raise(O.Arith_error message)),(fun name->if (mutation=1&&name="contents")||(mutation=2&&name="encode")||(mutation=3&&name="join")||(mutation=4&&name="marked")||(mutation=5&&name="prepare fields")||(mutation=6&&name="resolve fields")then
+   io.state<-S.with_nounset(S.with_pos(S.with_cwd(S.with_env io.state["A","late:left";"IFS",":";"PAT","B*"])"/tmp")["late position";"NEXT"])true)
  else
-  let io=N.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:["A","3";"IFS"," \t\n"]~action()in
+  let io=N.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:environment~action()in
   let snapshot()=let s=io.state in s.S.state_env,s.state_cwd,s.state_pos,s.state_status,s.state_subst_status,io.piped in
-  snapshot,(fun()->N.run_script io script~stdin:input{N.o=output"stdout";e=output"stderr"}),(fun message->raise(N.Arith_error message))in
- T.hook:=(fun name->if name=arith_fault then fail name);
+  snapshot,(fun()->N.run_script io script~stdin:input{N.o=output"stdout";e=output"stderr"}),(fun message->raise(N.Arith_error message)),(fun name->if (mutation=1&&name="contents")||(mutation=2&&name="encode")||(mutation=3&&name="join")||(mutation=4&&name="marked")||(mutation=5&&name="prepare fields")||(mutation=6&&name="resolve fields")then
+   io.state<-S.with_nounset(S.with_pos(S.with_cwd(S.with_env io.state["A","late:left";"IFS",":";"PAT","B*"])"/tmp")["late position";"NEXT"])true)in
+ T.hook:=(fun name->mutate name;if name=arith_fault then fail name);
  let result=try`Promise(Lwt.with_value T.context(Some 777)invoke)with error->`Thrown(normalize error)in
  let state()=(match result with`Thrown error->`Thrown error|`Promise promise->match Lwt.state promise with Lwt.Return status->`Return status|Lwt.Fail error->`Fail(normalize error)|Lwt.Sleep->`Sleep),snapshot(),List.rev !T.events in
  let barriers=ref[state()]in
@@ -57,17 +59,17 @@ let run ?at ?(behavior=0)?(operation="all")?(arith_fault="") original script=
  if !limit>=1000 then failwith"test callback scheduler did not settle";
  (match result with`Promise promise when Lwt.is_sleeping promise->Lwt.with_value T.context(Some 555)(fun()->Lwt.cancel promise);barriers:=state()::!barriers|_->());
  T.hook:=(fun _->());Lwt.async_exception_hook:=previous;List.rev !barriers,List.rev !asynchronous
-let check ?at ?behavior ?operation ?arith_fault script=
- let before=run ?at ?behavior ?operation ?arith_fault true script and after=run ?at ?behavior ?operation ?arith_fault false script in
+let check ?at ?behavior ?operation ?arith_fault ?mutation ?environment script=
+ let before=run ?at ?behavior ?operation ?arith_fault ?mutation ?environment true script and after=run ?at ?behavior ?operation ?arith_fault ?mutation ?environment false script in
  incr checks;if before<>after then begin
   Printf.eprintf"interpreter mismatch%d script=%S fault=%s\n" !checks script(Option.fold~none:"none"~some:string_of_int at);
   let dump(states,errors)=List.iter(fun(result,(_,cwd,pos,status,subst,piped),events)->Printf.eprintf"%s cwd=%s pos=%s status=%d subst=%s piped=%b\n"(match result with`Thrown e->"throw:"^e|`Return n->"return:"^string_of_int n|`Fail e->"fail:"^e|`Sleep->"sleep")cwd(String.concat","pos)status(string_of_int subst)piped;
    List.iter(fun(name,args,scope)->Printf.eprintf"%s [%s] @%s\n"name(String.concat";"args)(Option.fold~none:"none"~some:string_of_int scope))events)states;List.iter(Printf.eprintf"async %s\n")errors in
   dump before;dump after;failwith"interpreter state/effect/fault/promise phase changed"end
-let inspect script=
- List.iter(fun operation->for behavior=0 to 5 do check ~operation ~behavior script done)["all";"body";"stderr";"stdout"];
- let states,_=run true script in let _,_,events=List.hd(List.rev states)in
- for at=0 to List.length events do check ~at script;check ~at ~behavior:3 script done
+let inspect ?mutation ?environment script=
+ List.iter(fun operation->for behavior=0 to 5 do check ~operation ~behavior ?mutation ?environment script done)["all";"body";"stderr";"stdout"];
+ let states,_=run ?mutation ?environment true script in let _,_,events=List.hd(List.rev states)in
+ for at=0 to List.length events do check ~at ?mutation ?environment script;check ~at ~behavior:3 ?mutation ?environment script done
 module RO=Shell_interpreter_original_callbacks
 module RN=Shell_interpreter_production_callbacks
 let direct_arithmetic ?at ?(behavior=0)?(operation="all")?(arith_fault="")?(mutation=false) original payload parts=
@@ -240,10 +242,39 @@ let capture_large_output()=
  let before=measure true and after=measure false in
  if after>before+.65536. then failwith"large command capture added a payload-sized copy";
  Printf.printf"PASS: 1MiB command capture preserves bytes without a new payload-sized allocation.\n"
+let literal_origin_check()=
+ let run original script=
+  T.reset();let values=ref[]and joins=ref[]in
+  T.ifs_hook:=(fun site value->values:=(site,value)::!values);T.join_hook:=(fun separator _->if separator=" "then joins:=separator::!joins);
+  let write _=Lwt.return_unit in
+  let promise=if original then
+   let io=O.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+   O.run_script io script~stdin:(fun()->Lwt.return""){O.o=write;e=write}
+  else
+   let io=N.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+   N.run_script io script~stdin:(fun()->Lwt.return""){N.o=write;e=write}in
+  let rounds=ref 0 in while Lwt.is_sleeping promise&&Lwt.paused_count()>0&& !rounds<100 do incr rounds;Lwt.wakeup_paused()done;
+  if Lwt.state promise<>Lwt.Return 0 then failwith"literal-origin public fixture failed";
+  T.ifs_hook:=(fun _ _->());T.join_hook:=(fun _ _->());
+  let marked=List.assoc"marked" !values and fields=List.assoc"fields" !values in
+  marked=" \t\n"&&fields=" \t\n",marked==fields,List.map(fun value->List.map(fun other->value==other)!joins)!joins in
+ let before=run true"true"and after=run false"true"in
+ if before<>after then failwith"marked/postmarked IFS literal origins were conflated";
+ if before<>(true,Sys.backend_type=Sys.Native,[])then failwith"raw IFS default literal origin probe lost backend sensitivity";
+ let before=run true"echo $((1)); echo ${MISSING:-word}"and after=run false"echo $((1)); echo ${MISSING:-word}"in
+ if before<>after then failwith"arithmetic/word operand space literal origins were conflated";
+ let _,_,graph=before in if List.length graph<2 then failwith"raw operand literal-origin fixture did not observe both joins";
+ Printf.printf"PASS: full public marked/fields IFS and arithmetic/word separators keep per-backend literal alias graphs.\n"
 let ()=
- direct_cases();capture_cases();primitive_lifetimes();capture_lifetimes();capture_large_output();
+ direct_cases();capture_cases();primitive_lifetimes();capture_lifetimes();capture_large_output();literal_origin_check();
  List.iter inspect["echo $(probe)";"echo \"$(probe)\"; echo $?";"X=$(probe); echo $X";
  "echo $(echo $(probe))";"echo $(read X; echo ${X:-empty})";"echo $(cd /tmp; export A=changed; echo $A)";
+ "echo ${MISSING:-fallback word}";"echo ${MISSING:-$(probe)}";"echo ${A#?}";"echo ${A%%*}";
+ "set -- first second; echo \"$@\"";"echo \"$(probe)$@\"";
+ "for X in one two; do echo $X; done";"for X; do echo $X; done";
  "echo $((1+2))";"echo $((A+=2))";"echo $((1/0))";"echo $(( 1 / 0 ))";"echo $(( $(probe) + 1 ))"];
+ List.iter(fun environment->List.iter(inspect ~environment)["probe $A";"probe \"$A\"";"set -- first \"two words\"; probe \"$@\"";"set -u; echo ${MISSING:-ok}";"set -u; echo $MISSING"])[
+ ["A","left:right tail"];["A","left:right tail";"IFS",""];["A","left:right tail";"IFS",":"];["IFS",":";"IFS"," ";"A","left:right tail"]];
+ List.iter(fun mutation->List.iter(inspect ~mutation)["echo $(probe) $A \"$@\"";"echo $((A+1)) $A";"echo ${MISSING:-fallback word} $A"])[1;2;3;4;5;6];
  List.iter(fun arith_fault->check ~arith_fault"echo $((1))";check ~arith_fault"echo $((1/0))")["join";"decimal";"trim"];
  Printf.printf"PASS: %d exact raw/actual-production interpreter state/effect/fault/map/bind/context comparisons match.\n" !checks

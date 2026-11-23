@@ -856,8 +856,10 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     } in Shell_execution_adapter.run_command effects (stdin,out) c
   (* expansion of one word: its text with the markers above kept *)
   and expand_marked ?(split = true) w =
-    let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
-    Shell_fields_adapter.marked ~split ~ifs w
+    Shell_interpreter_adapter.marked {
+      marked_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
+      marked_environment=(fun()->io.state.State.state_env);
+      invoke_marked=(fun split ifs word->Shell_fields_adapter.marked ~split ~ifs word
       ~environment:(fun () -> io.state.State.state_cwd,io.state.State.state_env)
       ~variable:var_value
       ~command:(fun payload ->
@@ -876,19 +878,34 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
           numeric=(fun body->match body()with value->Shell_interpreter.Arithmetic_value value
             |exception Arith_error message->Shell_interpreter.Arithmetic_error message);
           report=(fun text->out.e text);failed=(fun status->Cmd_failed status);
-        }payload)
+        }payload))
+    }split w
   and expand ?(glob = true) ?(split = true) ?(pattern = false) w =
-    expand_marked ~split:(split && not pattern) w >|= fun value ->
-    let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
-    Shell_fields_adapter.fields (fun pattern -> glob_paths io.state.State.state_cwd pattern)
-      (Shell_fields.expand_fields glob split pattern io.state.State.state_pos ifs value)
-  and expand_all ?glob ws = Lwt_list.map_s (function Syntax.W w -> expand ?glob w | _ -> Lwt.return []) ws >|= List.concat
+    Shell_interpreter_adapter.expand {
+      post_fields={fields_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
+        fields_environment=(fun()->io.state.State.state_env);fields_positions=(fun()->io.state.State.state_pos);
+        prepare_fields=Shell_fields.expand_fields;
+        resolve_fields=(fun plan->Shell_fields_adapter.fields(fun pattern->glob_paths io.state.State.state_cwd pattern)plan)};
+      expand_marked=(fun split word->expand_marked ~split word);
+    }glob split pattern w
+  and expand_all ?glob ws = Shell_interpreter_adapter.all {
+    word=(function Syntax.W word->Some word|_->None);expand_all_word=(fun glob word->expand ?glob word);flatten=List.concat;
+  }glob ws
   (* operands of ${...} operators: expanded words and patterns *)
-  and word s = expand ~glob:false ~split:false (encode s) >|= String.concat " "
-  and pattern s = expand ~pattern:true (encode s) >|= String.concat ""
+  and word s = Shell_interpreter_adapter.operand {
+    op_origin={Shell_interpreter.operand_space=" ";operand_empty=""};op_encode=encode;
+    op_expand=(fun glob split pattern word->expand ~glob ~split ~pattern word);op_join=String.concat;
+  }Shell_interpreter.Operand_word s
+  and pattern s = Shell_interpreter_adapter.operand {
+    op_origin={Shell_interpreter.operand_space=" ";operand_empty=""};op_encode=encode;
+    op_expand=(fun glob split pattern word->expand ~glob ~split ~pattern word);op_join=String.concat;
+  }Shell_interpreter.Operand_pattern s
   and var_value spec =
-    parameter_value ~nounset:io.state.State.state_nounset ~pos:io.state.State.state_pos ~get:(io_get io) ~set:(set_var io)
-      ~word ~pattern ~arith:(arith_io io) ~report_error:out.e spec
+    let invoke=parameter_value ~get:(io_get io) ~set:(set_var io) ~word ~pattern ~arith:(arith_io io) ~report_error:out.e in
+    Shell_interpreter_adapter.parameter {
+      parameter_positions=(fun()->io.state.State.state_pos);parameter_nounset=(fun()->io.state.State.state_nounset);
+      invoke_parameter=(fun nounset positions spec->invoke ~nounset ~pos:positions spec);
+    }spec
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
     let module P = Shell_redirection in
     let scanner = {

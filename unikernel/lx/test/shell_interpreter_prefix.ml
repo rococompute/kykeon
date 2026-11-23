@@ -1,6 +1,8 @@
 module Shell_state=Shell_interpreter_trace.State
 module Shell_encode=Shell_interpreter_trace.Encode
 module Shell_runtime_adapter=Shell_interpreter_trace.Runtime
+module Shell_fields=Shell_interpreter_trace.Fields
+module Shell_fields_adapter=Shell_interpreter_trace.Field_adapter
 module String=Shell_interpreter_trace.String
 module Buffer=Shell_interpreter_trace.Buffer
 let string_of_int=Shell_interpreter_trace.decimal
