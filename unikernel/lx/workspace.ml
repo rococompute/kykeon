@@ -33,32 +33,19 @@ let snapshot root =
   | Some ({kind=Vfs.Dir _;_} as n) -> walk "" n >|= fun es ->
       encode ("workspace-v1"::List.concat_map(fun e->[e.path;string_of_int e.mode;(if e.data=None then "directory" else "file");Option.value ~default:"" e.data]) es)
   | _ -> Lwt.fail_with "workspace root must be a directory"
-let apply root bytes =
-  let es=entries bytes in
-  (* Construct and validate the complete tree before changing the live VFS. *)
-  let tree=Vfs.mk (Vfs.Dir (Hashtbl.create 16)) 0o755 in
-  let directory xs = List.fold_left(fun n name ->
-    let h=Vfs.entries n in match Hashtbl.find_opt h name with
-    | Some ({kind=Vfs.Dir _;_} as d)->d
-    | Some _->failwith "workspace file used as directory"
-    | None->let d=Vfs.mk(Vfs.Dir(Hashtbl.create 8)) 0o755 in Hashtbl.add h name d;d) tree xs in
-  List.iter(fun e -> let xs=parts e.path in match e.data with
-    | None -> (directory xs).mode<-e.mode
-    | Some data -> let rev=List.rev xs in let dir=directory(List.rev(List.tl rev)) in
-      let name=List.hd rev in if Hashtbl.mem (Vfs.entries dir) name then failwith "duplicate or conflicting workspace entry";
-      Vfs.add dir name (Vfs.new_file ~mode:e.mode data)) es;
-  let rec update ?(top=false) current fresh = match current.Vfs.kind,fresh.Vfs.kind with
-    | Vfs.Dir h,Vfs.Dir h2 ->
-      let removed=Hashtbl.fold(fun k _ acc->if Hashtbl.mem h2 k || (top && List.mem k guest_only) then acc else k::acc) h [] in
-      List.iter(Hashtbl.remove h) removed;
-      Hashtbl.iter(fun k n -> if top && List.mem k guest_only then () else match Hashtbl.find_opt h k with
-        | Some old -> update old n | None -> Hashtbl.add h k n) h2;
-      current.mode<-fresh.mode
-    | _ -> current.kind<-fresh.kind;current.mode<-fresh.mode;current.mtime<- !Vfs.now () in
-  match Vfs.lookup ~follow:false ~cwd:"/" root with
-  | Some ({kind=Vfs.Dir _;_} as current) -> update ~top:true current tree
-  | None -> Vfs.install root tree
-  | _ -> failwith "workspace root is not a directory"
+let apply root bytes = Workspace_apply_adapter.apply {
+  parse=entries;parts;entry_path=(fun entry -> entry.path);entry_mode=(fun entry -> entry.mode);entry_data=(fun entry -> entry.data);
+  allocate=Hashtbl.create;make_directory=(fun table mode -> Vfs.mk (Vfs.Dir table) mode);
+  kind=(fun node -> let kind=node.Vfs.kind in kind,(match kind with Vfs.Dir table -> Workspace_apply.Directory table |_->Workspace_apply.Other));
+  mode=(fun node -> node.Vfs.mode);set_mode=(fun node mode -> node.Vfs.mode <- mode);
+  set_kind=(fun node kind -> node.Vfs.kind <- kind);now=(fun () -> !Vfs.now ());set_time=(fun node time -> node.Vfs.mtime <- time);
+  entries=Vfs.entries;find=Hashtbl.find_opt;member=Hashtbl.mem;add=Hashtbl.add;
+  add_file=Vfs.add;remove=Hashtbl.remove;new_file=(fun mode data -> Vfs.new_file ~mode data);
+  lookup=Vfs.lookup ~follow:false ~cwd:"/";install=Vfs.install;
+  fold=(fun table callback before -> Hashtbl.fold (fun name _ acc -> callback name acc) table before);
+  iter=(fun table callback -> Hashtbl.iter callback table);
+} root bytes
+
 type t={host:string;port:int;token:string;root:string;lock:Lwt_mutex.t}
 let create ~host ~port ~token ~root =
   if token="" || root="/" || root="" then failwith "workspace requires a capability and a non-root directory";

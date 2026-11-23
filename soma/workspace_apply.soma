@@ -1,0 +1,84 @@
+(** Workspace detached-tree construction and live reconciliation. Native
+    primitives retain node/table identity, native fold/iter callback scopes,
+    and calls to the separately checked protocol/VFS Source bridges. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition guest_only:=[".jj";".git"].
+Definition guest name:=existsb(String.eqb name)guest_only.
+Inductive view H:=Directory(table:H)|Other.
+Arguments Directory {H} _. Arguments Other {H}.
+Inductive removal H:=Removal_member(table:H)(name:string)(next:bool->removal H)|Removal_done(names:list string).
+Arguments Removal_member {H} _ _ _. Arguments Removal_done {H} _.
+Definition removal_start {H:Type}(fresh:H)top name before:removal H:=Removal_member fresh name
+ (fun present=>Removal_done(if present || (top && guest name)then before else name::before)).
+Inductive action N H K C E:=
+ |Done|Failed(message:string)
+ |Parse(bytes:string)(next:list E->action N H K C E)
+ |Parts(path:string)(next:list string->action N H K C E)
+ |Entry_path(entry:E)(next:string->action N H K C E)
+ |Entry_mode(entry:E)(next:PrimInt63.int->action N H K C E)
+ |Entry_data(entry:E)(next:option string->action N H K C E)
+ |Allocate(capacity:nat)(next:H->action N H K C E)
+ |Make_directory(table:H)(mode:PrimInt63.int)(next:N->action N H K C E)
+ |Kind(node:N)(next:K*view H->action N H K C E)
+ |Mode(node:N)(next:PrimInt63.int->action N H K C E)
+ |Set_mode(node:N)(mode:PrimInt63.int)(next:unit->action N H K C E)
+ |Set_kind(node:N)(kind:K)(next:unit->action N H K C E)
+ |Now(next:C->action N H K C E)
+ |Set_time(node:N)(time:C)(next:unit->action N H K C E)
+ |Entries(node:N)(next:H->action N H K C E)
+ |Find(table:H)(name:string)(next:option N->action N H K C E)
+ |Member(table:H)(name:string)(next:bool->action N H K C E)
+ |Add(table:H)(name:string)(node:N)(next:unit->action N H K C E)
+ |Add_file(directory:N)(name:string)(node:N)(next:unit->action N H K C E)
+ |Remove(table:H)(name:string)(next:unit->action N H K C E)
+ |New_file(mode:PrimInt63.int)(data:string)(next:N->action N H K C E)
+ |Lookup(path:string)(next:option N->action N H K C E)
+ |Install(path:string)(node:N)(next:unit->action N H K C E)
+ |Fold_removed(current fresh:H)(top:bool)(next:list string->action N H K C E)
+ |Iterate(table:H)(callback:string->N->action N H K C E)(next:unit->action N H K C E)
+ |Update(top:bool)(current fresh:N)(next:unit->action N H K C E).
+Arguments Done {N H K C E}. Arguments Failed {N H K C E} _.
+Arguments Parse {N H K C E} _ _. Arguments Parts {N H K C E} _ _.
+Arguments Entry_path {N H K C E} _ _. Arguments Entry_mode {N H K C E} _ _. Arguments Entry_data {N H K C E} _ _.
+Arguments Allocate {N H K C E} _ _. Arguments Make_directory {N H K C E} _ _ _.
+Arguments Kind {N H K C E} _ _. Arguments Mode {N H K C E} _ _. Arguments Set_mode {N H K C E} _ _ _.
+Arguments Set_kind {N H K C E} _ _ _. Arguments Now {N H K C E} _. Arguments Set_time {N H K C E} _ _ _.
+Arguments Entries {N H K C E} _ _. Arguments Find {N H K C E} _ _ _. Arguments Member {N H K C E} _ _ _.
+Arguments Add {N H K C E} _ _ _ _. Arguments Add_file {N H K C E} _ _ _ _. Arguments Remove {N H K C E} _ _ _.
+Arguments New_file {N H K C E} _ _ _. Arguments Lookup {N H K C E} _ _. Arguments Install {N H K C E} _ _ _.
+Arguments Fold_removed {N H K C E} _ _ _ _. Arguments Iterate {N H K C E} _ _ _. Arguments Update {N H K C E} _ _ _ _.
+Fixpoint reverse_acc {A:Type}(xs:list A)(before:list A):list A:=match xs with []=>before|head::tail=>reverse_acc tail(head::before)end.
+Definition reverse {A:Type}(xs:list A):list A:=reverse_acc xs [].
+Fixpoint directory {N H K C E:Type}(tree:N)(parts:list string)(k:N->action N H K C E):action N H K C E:=match parts with
+ |[]=>k tree|name::tail=>Entries tree(fun table=>Find table name(fun found=>match found with
+ |Some node=>Kind node(fun observed=>match snd observed with Directory _=>directory node tail k|Other=>Failed "workspace file used as directory"end)
+ |None=>Allocate 8(fun fresh=>Make_directory fresh 493%uint63(fun node=>Add table name node(fun _=>directory node tail k)))end))end.
+Fixpoint remove_names {N H K C E:Type}(table:H)(names:list string)(k:unit->action N H K C E):action N H K C E:=match names with
+ |[]=>k tt|name::tail=>Remove table name(fun _=>remove_names table tail k)end.
+Definition update_child {N H K C E:Type}top(current:H)name(node:N):action N H K C E:=
+ if top && guest name then Done else Find current name(fun old=>match old with
+ |Some old=>Update false old node(fun _=>Done)|None=>Add current name node(fun _=>Done)end).
+Definition finish_directory {N H K C E:Type}(current fresh:N)(k:unit->action N H K C E):action N H K C E:=
+ Mode fresh(fun mode=>Set_mode current mode k).
+Definition update_start {N H K C E:Type}top(current fresh:N)(k:unit->action N H K C E):action N H K C E:=
+ Kind fresh(fun fresh_kind=>Kind current(fun current_kind=>match snd current_kind,snd fresh_kind with
+ |Directory table,Directory fresh_table=>Fold_removed table fresh_table top(fun removed=>remove_names table removed(fun _=>
+  Iterate fresh_table(update_child top table)(fun _=>finish_directory current fresh k)))
+ |_,_=>Set_kind current(fst fresh_kind)(fun _=>Mode fresh(fun mode=>Set_mode current mode(fun _=>Now(fun time=>Set_time current time k))))end)).
+Definition publish {N H K C E:Type}root(tree:N):action N H K C E:=Lookup root(fun current=>match current with
+ |None=>Install root tree(fun _=>Done)
+ |Some current=>Kind current(fun observed=>match snd observed with
+  |Directory _=>Update true current tree(fun _=>Done)|Other=>Failed "workspace root is not a directory"end)end).
+Fixpoint build {N H K C E:Type}(tree:N)(entries:list E)(k:unit->action N H K C E):action N H K C E:=match entries with
+ |[]=>k tt|entry::tail=>Entry_path entry(fun path=>Parts path(fun parts=>Entry_data entry(fun data=>match data with
+ |None=>directory tree parts(fun node=>Entry_mode entry(fun mode=>Set_mode node mode(fun _=>build tree tail k)))
+ |Some data=>match reverse parts with []=>Failed "tl"|name::parents=>directory tree(reverse parents)(fun dir=>
+  Entries dir(fun table=>Member table name(fun present=>if present then Failed "duplicate or conflicting workspace entry"
+  else Entry_mode entry(fun mode=>New_file mode data(fun node=>Add_file dir name node(fun _=>build tree tail k))))))end end)))end.
+Definition start {N H K C E:Type}root bytes:action N H K C E:=Parse bytes(fun entries=>Allocate 16(fun table=>
+ Make_directory table 493%uint63(fun tree=>build tree entries(fun _=>publish root tree)))).
+Definition main:=(@start,@directory,@build,@publish,@update_start,@update_child,@removal_start,@remove_names,
+ @finish_directory,guest,guest_only).

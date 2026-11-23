@@ -1,0 +1,59 @@
+Theorem top_level_jj_is_guest_only : guest ".jj"=true.
+Proof. reflexivity. Qed.
+Theorem top_level_git_is_guest_only : guest ".git"=true.
+Proof. reflexivity. Qed.
+Theorem ordinary_name_is_not_guest_only : guest "src"=false.
+Proof. reflexivity. Qed.
+Theorem empty_directory_walk_keeps_node : forall N H K C E tree k,
+ @directory N H K C E tree [] k = k tree.
+Proof. reflexivity. Qed.
+Theorem directory_reads_entries_before_find : forall N H K C E tree name tail k,
+ exists next, @directory N H K C E tree(name::tail)k=Entries tree next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_build_continues_before_publication : forall N H K C E tree k,
+ @build N H K C E tree [] k=k tt.
+Proof. reflexivity. Qed.
+Theorem start_parses_before_any_tree_allocation : forall N H K C E root bytes,
+ @start N H K C E root bytes=Parse bytes(fun entries=>Allocate 16(fun table=>
+ Make_directory table 493%uint63(fun tree=>build tree entries(fun _=>publish root tree)))).
+Proof. reflexivity. Qed.
+Theorem publish_looks_up_after_detached_build : forall N H K C E root tree,
+ exists next, @publish N H K C E root tree=Lookup root next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem missing_root_installs_whole_fresh_tree : forall N H K C E root tree,
+ exists next, @publish N H K C E root tree=Lookup root next /\ next None=Install root tree(fun _=>Done).
+Proof. intros. eexists. split;reflexivity. Qed.
+Theorem removal_checks_fresh_membership_first : forall H fresh top name before,
+ @removal_start H fresh top name before=Removal_member fresh name(fun present=>
+ Removal_done(if present || (top && guest name)then before else name::before)).
+Proof. reflexivity. Qed.
+Theorem top_guest_children_skip_live_lookup : forall N H K C E current node,
+ @update_child N H K C E true current ".git"node=Done.
+Proof. reflexivity. Qed.
+Theorem nested_guest_children_are_updated : forall N H K C E current node,
+ exists next, @update_child N H K C E false current ".git"node=Find current ".git"next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem directory_mode_is_read_after_children : forall N H K C E current fresh k,
+ @finish_directory N H K C E current fresh k=Mode fresh(fun mode=>Set_mode current mode k).
+Proof. reflexivity. Qed.
+Theorem update_reads_fresh_kind_before_current : forall N H K C E top current fresh k,
+ exists next, @update_start N H K C E top current fresh k=Kind fresh next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem non_directory_update_reuses_current_node_and_raw_kind : forall N H K C E top current fresh k raw,
+ exists next, @update_start N H K C E top current fresh k=Kind fresh next /\
+ exists current_next, next(raw,Other)=Kind current current_next /\ forall observed,
+ current_next observed=Set_kind current raw(fun _=>Mode fresh(fun mode=>Set_mode current mode(fun _=>Now(fun time=>Set_time current time k)))).
+Proof. intros. eexists. split.
+ - reflexivity.
+ - eexists. split.
+   + reflexivity.
+   + intros [current_raw shape]. destruct shape;reflexivity. Qed.
+Theorem empty_removal_list_has_no_table_effect : forall N H K C E table k,
+ @remove_names N H K C E table []k=k tt.
+Proof. reflexivity. Qed.
+Theorem removal_order_is_retained : forall N H K C E table name tail k,
+ @remove_names N H K C E table(name::tail)k=Remove table name(fun _=>remove_names table tail k).
+Proof. reflexivity. Qed.
+Theorem entry_path_is_read_before_components : forall N H K C E tree entry tail k,
+ exists next, @build N H K C E tree(entry::tail)k=Entry_path entry next.
+Proof. intros. eexists. reflexivity. Qed.
