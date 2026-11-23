@@ -39,6 +39,7 @@ Definition environment_text canonical arguments environment:=String.concat""(map
  if mem_string(zero_flag canonical)arguments then zero_end canonical else line_end canonical)(reverse environment)).
 Inductive stream:=Scope_stdout|Scope_stderr.
 Inductive action:=Scope_done(status:PrimInt63.int)
+ |Scope_display(render:list(string*string)->string)
  |Scope_output(which:stream)(text:string)(status:PrimInt63.int)
  |Scope_environment(next:list(string*string)->action)
  |Scope_locals_empty(next:bool->action)
@@ -49,7 +50,7 @@ Inductive action:=Scope_done(status:PrimInt63.int)
  |Scope_print_fold(names:list string)
  |Scope_env_options(original:list string)(ignore:bool)(unsets before remaining:list string)
  |Scope_env_assign(original command remaining:list string)(saved environment:list(string*string)).
-Definition export_display native arguments:=Scope_environment(fun environment=>Scope_output Scope_stdout(exported native environment)0%uint63).
+Definition export_display native arguments:=Scope_display(fun environment=>exported native environment).
 Definition export_after_scope native name arguments:=match arguments with
  |[]=>export_display native arguments
  |[argument]=>if String.eqb argument "-p"then export_display native arguments else Scope_assign name arguments
@@ -59,11 +60,11 @@ Definition export_start native canonical name arguments:=
  Scope_output Scope_stderr(local_error canonical)1%uint63 else export_after_scope native name arguments)
  else export_after_scope native name arguments.
 Definition set_start native arguments:=match arguments with
- |[]=>Scope_environment(fun environment=>Scope_output Scope_stdout(variables native environment)0%uint63)
+ |[]=>Scope_display(fun environment=>variables native environment)
  |_=>Scope_set_arguments arguments end.
 Definition keep_name native text:=if String.eqb text""then false else negb(Ascii.eqb(native_byte native text 0%uint63)"-"%char).
 Definition printenv_start native arguments:=let names:=reverse(fold_left(fun before name=>if keep_name native name then name::before else before)arguments[])in
- match names with []=>Scope_environment(fun environment=>Scope_output Scope_stdout(printed native environment)0%uint63)
+ match names with []=>Scope_display(fun environment=>printed native environment)
  |_=>Scope_print_fold names end.
 Definition print_entry canonical name status:=Scope_environment(fun environment=>match assoc name environment with
  |None=>Scope_done 1%uint63|Some value=>Scope_output Scope_stdout(value++line_end canonical)status end).

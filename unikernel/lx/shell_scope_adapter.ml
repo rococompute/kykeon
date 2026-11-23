@@ -10,11 +10,13 @@ type environment_effects={
 let run_environment effects initial=
  let {native;canonical;environment;locals_empty;assign;set_arguments;put_environment;stdout;stderr;command}=effects in
  let cleanup saved=put_environment saved;Lwt.return_unit in
+ let display render values=Lwt.map(fun()->0)(stdout(render values))in
  (* The native printenv fold closes over io and the whole output record, but
     does not close over recursive command/stdin.  Keep this runner separate
     from the interpreter which owns those providers. *)
  let rec print_entry=function
  |P.Scope_done status->Lwt.return status
+ |P.Scope_display render->let values=environment()in display render values
  |P.Scope_environment next->print_entry(next(environment()))
  |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
  |action->print_entry(P.step native canonical action)
@@ -22,6 +24,7 @@ let run_environment effects initial=
  let print_fold names=Lwt_list.fold_left_s(fun status name->print_entry(P.print_entry canonical name status))0 names in
  let rec run=function
  |P.Scope_done status->Lwt.return status
+ |P.Scope_display render->let values=environment()in display render values
  |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
  |P.Scope_environment next->run(next(environment()))
  |P.Scope_locals_empty next->run(next(locals_empty()))
@@ -37,8 +40,12 @@ let run_environment effects initial=
    retain the unrelated command provider, even before they return a promise. *)
 let run_scoped effects initial=
  let {native;canonical;environment;locals_empty;assign;set_arguments;stdout;stderr;_}=effects in
+ (* Tailcalling after this environment read drops the state provider before
+    Source invokes quote/unlines; only the borrowed values and output remain. *)
+ let display render values=Lwt.map(fun()->0)(stdout(render values))in
  let rec run=function
  |P.Scope_done status->Lwt.return status
+ |P.Scope_display render->let values=environment()in display render values
  |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
  |P.Scope_environment next->run(next(environment()))
  |P.Scope_locals_empty next->run(next(locals_empty()))

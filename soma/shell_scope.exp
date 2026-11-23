@@ -21,3 +21,7 @@ Theorem absent_printed_name_is_failure : forall canonical name status environmen
  assoc name environment=None->
  (match print_entry canonical name status with Scope_environment next=>next environment|_=>Scope_done 2%uint63 end)=Scope_done 1%uint63.
 Proof. intros;unfold print_entry;rewrite H;reflexivity. Qed.
+
+Theorem set_display_uses_borrowed_environment : forall native,
+ set_start native []=Scope_display(fun environment=>variables native environment).
+Proof. reflexivity. Qed.

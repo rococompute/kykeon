@@ -135,24 +135,24 @@ let print_lifetime_check()=
 let[@inline never] callback_lifetime original arguments event=
  T.reset();let marker=Bytes.create 2048 in let wi=weak marker and observed=ref[]in
  let stdin()=ignore(Sys.opaque_identity marker);Lwt.return ""in
- let alive_output=ref(fun()->false)in
- T.hook:=(fun name->if name=event then begin Gc.full_major();Gc.full_major();observed:=(wi(),(!alive_output)())::!observed end);
+ let alive_output=ref(fun()->false)and alive_io=ref(fun()->false)in
+ T.hook:=(fun name->if name=event then begin Gc.full_major();Gc.full_major();observed:=(wi(),(!alive_output)(),(!alive_io)())::!observed end);
  let stdout _=Lwt.return_unit and stderr _=Lwt.return_unit in
  let promise=if original then
   let io=O.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
-  let output={O.o=stdout;e=stderr}in alive_output:=weak output;O.command io arguments ~stdin output
+  alive_io:=weak io;let output={O.o=stdout;e=stderr}in alive_output:=weak output;O.command io arguments ~stdin output
  else
   let io=N.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:initial_environment ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
-  let output={N.o=stdout;e=stderr}in alive_output:=weak output;N.command io arguments ~stdin output in
+  alive_io:=weak io;let output={N.o=stdout;e=stderr}in alive_output:=weak output;N.command io arguments ~stdin output in
  T.hook:=(fun _->());ignore(Sys.opaque_identity promise);List.rev !observed
 let callback_lifetime_check()=
  List.iter(fun(arguments,event)->
   let before=callback_lifetime true arguments event and after=callback_lifetime false arguments event in
   if before=[]then failwith"scope synchronous callback lifetime probe did not run";
-  if not(List.for_all(fun(input,output)->not input && output=(event="quote"||event="unlines"))before)then
+  if not(List.for_all(fun(input,output,io)->not input && output=(event="quote"||event="unlines") && io=(event<>"quote"&&event<>"unlines"))before)then
    failwith"raw synchronous callback lifetime probe lost sensitivity";
   if before<>after then begin
-   let show values=String.concat","(List.map(fun(a,b)->Printf.sprintf"%b/%b"a b)values)in
+   let show values=String.concat","(List.map(fun(a,b,c)->Printf.sprintf"%b/%b/%b"a b c)values)in
    Printf.eprintf"callback lifetime %s@%s old=%s new=%s\n"(String.concat" "arguments)event(show before)(show after);
    failwith"scope synchronous callback provider lifetime changed"end
  )[["set"],"quote";["export"],"unlines";["set";"--";"a"],"set arguments";["export";"A=value"],"assign builtin"];
