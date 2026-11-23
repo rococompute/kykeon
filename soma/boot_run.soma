@@ -1,0 +1,104 @@
+(** Terminal/run/timeout/checkpoint/dump policy. Native promises, terminal and
+    filesystem handles, clock/render primitives and Lwt operators remain
+    explicit. File-dump effects stay in their original mapped callback. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Inductive console_mode:=Console_raw|Console_screen|Console_quiet.
+Inductive outcome:=Exited(status:PrimInt63.int)|Timed_out.
+Definition exit_code status:=let signal:=PrimInt63.land status 127%uint63 in
+ if PrimInt63.eqb signal zero then PrimInt63.land(PrimInt63.lsr status 8%uint63)255%uint63
+ else PrimInt63.add 128%uint63 signal.
+Definition saved_code saved code:=if negb saved&&PrimInt63.eqb code zero then one else code.
+Inductive node_kind G:=Node_file|Node_directory(table:G)|Node_other.
+Arguments Node_file {G}. Arguments Node_directory {G} _. Arguments Node_other {G}.
+Inductive dump_mapping:=Dump_return
+ |Dump_log_file(path text:string)(next:unit->dump_mapping)
+ |Dump_console(text:string)(next:dump_mapping).
+Definition file_mapping path text:=Dump_log_file path text(fun _=>Dump_console(text++String(ascii_of_nat 10)"")Dump_return).
+Section Dump.
+Context {H G:Type}.
+Inductive dump_action:=
+ |Dump_lookup(path:string)(next:option H->dump_action)
+ |Dump_kind(node:H)(next:node_kind G->dump_action)
+ |Dump_read(node:H)(path:string)
+ |Dump_entries(table:G)(next:list string->dump_action)
+ |Dump_sort(names:list string)(next:list string->dump_action)
+ |Dump_children(path:string)(names:list string)
+ |Dump_missing(path:string).
+Definition dump path:=Dump_lookup path(fun found=>match found with
+ |None=>Dump_missing path
+ |Some node=>Dump_kind node(fun kind=>match kind with
+  |Node_file=>Dump_read node path
+  |Node_directory table=>Dump_entries table(fun names=>Dump_sort names(Dump_children path))
+  |Node_other=>Dump_missing path end)end).
+Definition child_path path name:=path++"/"++name.
+End Dump.
+Inductive driver_action T:=
+ |Driver_sleep(milliseconds:PrimInt63.int)(next:driver_action T)
+ |Driver_keys(tty:T)(next:string->driver_action T)
+ |Driver_run(tty:T)(script:string).
+Arguments Driver_sleep {T} _ _. Arguments Driver_keys {T} _ _. Arguments Driver_run {T} _ _.
+Definition driver_start {T : Type} (tty : T):driver_action T:=Driver_sleep 200%uint63(Driver_keys tty(Driver_run tty)).
+Inductive checkpoint_action E:=Checkpoint_return(saved:bool)|Checkpoint_log(error:E)(next:checkpoint_action E).
+Arguments Checkpoint_return {E} _. Arguments Checkpoint_log {E} _ _.
+Definition checkpoint_failed {E} error:checkpoint_action E:=Checkpoint_log error(Checkpoint_return false).
+Definition checkpoint_success {E}:checkpoint_action E:=Checkpoint_return true.
+Section Run.
+Context {T W Q F:Type}.
+Inductive action:=
+ |Run_image_end(next:PrimInt63.int->action)
+ |Run_summary(count size image_end:PrimInt63.int)(next:action)
+ |Run_cols(next:PrimInt63.int->action)
+ |Run_rows(next:PrimInt63.int->action)
+ |Run_terminal(rows cols:PrimInt63.int)(next:T->action)
+ |Run_notify(tty:T)(next:action)
+ |Run_console(next:console_mode->action)
+ |Run_raw_output(tty:T)(next:action)
+ |Run_command(next:string->action)
+ |Run_words(command:string)(next:list string->action)
+ |Run_log_exec(argv:list string)(next:action)
+ |Run_now(next:PrimInt63.int->action)
+ |Run_async_driver(tty:T)(body:unit->driver_action T)(next:action)
+ |Run_stdin_null(next:bool->action)
+ |Run_cwd(next:string->action)
+ |Run_init(tty:T)(argv env:list string)(cwd:string)(stdin_null:bool)(next:Q->action)
+ |Run_timeout(next:PrimInt63.int->action)
+ |Run_timer(seconds:PrimInt63.int)(next:Q->action)
+ |Run_pick(promises:list Q)(next:outcome->action)
+ |Run_elapsed(start now:PrimInt63.int)(next:F->action)
+ |Run_show_final(tty:T)(next:action)
+ |Run_log_exit(code:PrimInt63.int)(elapsed:F)(next:action)
+ |Run_log_timeout(elapsed:F)(next:action)
+ |Run_checkpoint(workspace:W)(next:bool->action)
+ |Run_saved(saved:bool)(next:bool->action)
+ |Run_dump_paths(next:list string->action)
+ |Run_dumps(paths:list string)(next:action)
+ |Run_exit(code:PrimInt63.int)
+ |Run_done.
+Definition complete code workspace:=
+ let after saved:=let code:=saved_code saved code in Run_dump_paths(fun paths=>Run_dumps paths
+   (if PrimInt63.eqb code zero then Run_done else Run_exit code))in
+ match workspace with None=>Run_saved true after|Some workspace=>Run_checkpoint workspace after end.
+Definition final_console tty console report:=match console with Console_quiet=>report|_=>Run_show_final tty report end.
+Definition exited tty start workspace outcome:=Run_now(fun now=>Run_elapsed start now(fun elapsed=>
+ let report:=match outcome with
+  |Exited status=>let code:=exit_code status in Run_log_exit code elapsed(complete code workspace)
+  |Timed_out=>Run_log_timeout elapsed(complete 124%uint63 workspace)end in
+ Run_console(fun console=>final_console tty console report))).
+Definition timer_selection tty start workspace main first:=
+ if PrimInt63.ltsb zero first then Run_timeout(fun seconds=>Run_timer seconds(fun timer=>Run_pick[main;timer](exited tty start workspace)))
+ else Run_pick[main](exited tty start workspace).
+Definition launch env workspace tty argv:=Run_log_exec argv(Run_now(fun start=>
+ Run_async_driver tty(fun _=>driver_start tty)
+ (Run_stdin_null(fun stdin_null=>Run_cwd(fun cwd=>Run_init tty argv env cwd stdin_null(fun main=>
+ Run_timeout(timer_selection tty start workspace main))))))).
+Definition terminal_ready env workspace tty:=Run_notify tty(Run_console(fun console=>
+ let after:=Run_command(fun command=>Run_words command(launch env workspace tty))in
+ match console with Console_raw=>Run_raw_output tty after|_=>after end)).
+Definition start size count env workspace:=Run_image_end(fun image_end=>Run_summary count size image_end
+ (Run_cols(fun cols=>Run_rows(fun rows=>Run_terminal rows cols(terminal_ready env workspace))))).
+Definition main:=(start,launch,timer_selection,exited,complete,exit_code,saved_code,@dump,child_path,file_mapping,@driver_start,@checkpoint_success,@checkpoint_failed).
+End Run.

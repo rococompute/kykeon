@@ -171,50 +171,31 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
         if rc <> 0 then Logs.warn (fun m -> m "--jj-init %s: jj exited %d: %s" dir rc (String.trim e))
         else Logs.info (fun m -> m "jj repository at %s (%.2fs)" dir (float_of_int (Lx.Kernel.mono_ns () - t0) /. 1e9)))
     >>= fun () ->
-    let _, img_end = Lx.Guest.image_bounds () in
-    Logs.info (fun m -> m "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x"
-      n (size lsr 20) Lx.Mem.lo !Lx.Mem.hi (Lx.Mem.total_free () lsr 20) img_end);
-    let tty = Lx.Tty.create ~rows:(rows ()) ~cols:(cols ()) () in
-    tty.on_change <- Lx.Kernel.notify;
-    (match console () with
-    | `Raw -> tty.on_output <- Lx.Guest.console_write
-    | _ -> ());
-    let argv = words (cmd ()) in
-    Logs.info (fun m -> m "exec %s" (String.concat " " argv));
-    let t0 = Lx.Kernel.mono_ns () in
-    Lwt.async (fun () -> Mirage_sleep.ns (Duration.of_ms 200) >>= fun () -> drive tty (keys ()));
-    let main = Lx.Kernel.start_init ~argv ~env ~cwd:(cwd ()) ~tty ~stdin_null:(stdin_null ()) >|= fun st -> `Exit st in
-    let limit = if timeout () > 0 then [ (Mirage_sleep.ns (Duration.of_sec (timeout ())) >|= fun () -> `Timeout) ] else [] in
-    Lwt.pick (main :: limit) >>= fun r ->
-    let dt = float_of_int (Lx.Kernel.mono_ns () - t0) /. 1e9 in
-    if console () <> `Quiet then show_screen tty "final";
-    let code =
-      match r with
-      | `Exit st ->
-          let code = if st land 0x7f = 0 then (st lsr 8) land 0xff else 128 + (st land 0x7f) in
-          Logs.info (fun m -> m "agent exited with status %d after %.2fs and %d system calls" code dt !Lx.Kernel.syscalls);
-          code
-      | `Timeout ->
-          Logs.info (fun m -> m "timeout after %.2fs and %d system calls" dt !Lx.Kernel.syscalls);
-          124
-    in
-    (match workspace with None -> Lwt.return_true | Some w ->
-      Lwt.catch (fun () -> Lx.Workspace.checkpoint w >|= fun () -> true)
-        (fun e -> Logs.err(fun m -> m "workspace checkpoint failed: %s" (Printexc.to_string e));Lwt.return_false)) >>= fun saved ->
-    let code=if not saved && code=0 then 1 else code in
-    (* --dump PATH: files under PATH, for reading an agent's in-VM logs *)
-    let rec dump path =
-      match Lx.Vfs.lookup ~cwd:"/" path with
-      | Some ({ kind = File _; _ } as n) ->
-          Lx.Vfs.read_string n >|= fun s ->
-          Logs.info (fun m -> m "----- dump %s (%d bytes) -----" path (String.length s));
-          Lx.Guest.console_write (s ^ "\n")
-      | Some { kind = Dir h; _ } ->
-          let names = List.sort compare (Hashtbl.fold (fun k _ acc -> k :: acc) h []) in
-          Lwt_list.iter_s (fun k -> dump (path ^ "/" ^ k)) names
-      | _ -> Logs.info (fun m -> m "dump %s: nothing there" path); Lwt.return_unit
-    in
-    Lwt_list.iter_s dump (dumps ()) >>= fun () ->
-    if code <> 0 then exit code;
-    Lwt.return_unit)
+    let module R = Lx.Boot_run in
+    let operations = {
+      Lx.Boot_run_adapter.image_end=(fun () -> snd (Lx.Guest.image_bounds ()));
+      summary=(fun n size img_end -> Logs.info (fun m -> m "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x"
+        n (size lsr 20) Lx.Mem.lo !Lx.Mem.hi (Lx.Mem.total_free () lsr 20) img_end));
+      cols;rows;terminal=(fun rows cols -> Lx.Tty.create ~rows ~cols ());
+      notify=(fun tty -> tty.Lx.Tty.on_change <- Lx.Kernel.notify);
+      console=(fun () -> match console () with `Raw -> R.Console_raw | `Screen -> R.Console_screen | `Quiet -> R.Console_quiet);
+      raw_output=(fun tty -> tty.Lx.Tty.on_output <- Lx.Guest.console_write);
+      command=cmd;words;log_exec=(fun argv -> Logs.info (fun m -> m "exec %s" (String.concat " " argv)));
+      now=Lx.Kernel.mono_ns;async=Lwt.async;sleep_ms=(fun ms -> Mirage_sleep.ns (Duration.of_ms ms));keys;drive;
+      stdin_null;cwd;init=(fun tty argv env cwd stdin_null -> Lx.Kernel.start_init ~argv ~env ~cwd ~tty ~stdin_null);
+      timeout;sleep_seconds=(fun seconds -> Mirage_sleep.ns (Duration.of_sec seconds));pick=Lwt.pick;
+      elapsed=(fun start now -> float_of_int (now - start) /. 1e9);
+      show_final=(fun tty -> show_screen tty "final");
+      log_exit=(fun code dt -> Logs.info (fun m -> m "agent exited with status %d after %.2fs and %d system calls" code dt !Lx.Kernel.syscalls));
+      log_timeout=(fun dt -> Logs.info (fun m -> m "timeout after %.2fs and %d system calls" dt !Lx.Kernel.syscalls));
+      checkpoint=Lx.Workspace.checkpoint;
+      checkpoint_error=(fun e -> Logs.err (fun m -> m "workspace checkpoint failed: %s" (Printexc.to_string e)));
+      dump_paths=dumps;lookup=(fun path -> Lx.Vfs.lookup ~cwd:"/" path);
+      kind=(fun node -> match node.Lx.Vfs.kind with File _ -> R.Node_file | Dir h -> R.Node_directory h | _ -> R.Node_other);
+      read=Lx.Vfs.read_string;entries=(fun h -> Hashtbl.fold (fun k _ acc -> k :: acc) h []);sort=List.sort compare;
+      dump_file=(fun path text -> Logs.info (fun m -> m "----- dump %s (%d bytes) -----" path (String.length text)));
+      console_write=Lx.Guest.console_write;
+      dump_missing=(fun path -> Logs.info (fun m -> m "dump %s: nothing there" path));exit;
+    } in
+    Lx.Boot_run_adapter.run operations size n env workspace)
 end

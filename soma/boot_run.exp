@@ -1,0 +1,42 @@
+Theorem zero_wait_status_exits_zero : exit_code 0%uint63 = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem wait_exit_byte_is_decoded : exit_code 256%uint63 = 1%uint63.
+Proof. reflexivity. Qed.
+Theorem signaled_status_adds_shell_offset : exit_code 9%uint63 = 137%uint63.
+Proof. reflexivity. Qed.
+Theorem successful_checkpoint_keeps_code : forall code, saved_code true code = code.
+Proof. reflexivity. Qed.
+Theorem failed_checkpoint_changes_zero_only : saved_code false 0%uint63 = 1%uint63.
+Proof. reflexivity. Qed.
+Theorem failed_checkpoint_keeps_nonzero : forall code,
+ PrimInt63.eqb code 0%uint63 = false -> saved_code false code = code.
+Proof. intros code Nonzero. unfold saved_code,zero. rewrite Nonzero. reflexivity. Qed.
+Theorem driver_delay_precedes_keys : forall T (tty : T),
+ driver_start tty = Driver_sleep 200%uint63 (Driver_keys tty (Driver_run tty)).
+Proof. reflexivity. Qed.
+Theorem successful_checkpoint_returns_true : forall E, @checkpoint_success E = Checkpoint_return true.
+Proof. reflexivity. Qed.
+Theorem failed_checkpoint_logs_before_false : forall E (error : E),
+ checkpoint_failed error = Checkpoint_log error (Checkpoint_return false).
+Proof. reflexivity. Qed.
+Theorem dump_console_text_is_deferred_until_log_returns : forall path text,
+ file_mapping path text = Dump_log_file path text (fun _ => Dump_console (text ++ String (ascii_of_nat 10) "") Dump_return).
+Proof. reflexivity. Qed.
+Theorem dump_child_keeps_root_separator : child_path "/" "x" = "//x".
+Proof. reflexivity. Qed.
+Theorem quiet_final_console_skips_screen : forall T W Q F tty report,
+ @final_console T W Q F tty Console_quiet report = report.
+Proof. reflexivity. Qed.
+Theorem zero_timeout_picks_only_main : forall T W Q F tty start workspace main,
+ @timer_selection T W Q F tty start workspace main 0%uint63 = Run_pick [main] (exited tty start workspace).
+Proof. reflexivity. Qed.
+Theorem positive_timeout_rereads_setting : forall T W Q F tty start workspace main first,
+ PrimInt63.ltsb zero first = true -> @timer_selection T W Q F tty start workspace main first =
+  Run_timeout (fun seconds => Run_timer seconds (fun timer => Run_pick [main;timer] (exited tty start workspace))).
+Proof. intros. unfold timer_selection. now rewrite H. Qed.
+Theorem startup_reads_image_bounds_first : forall T W Q F size count env workspace,
+ exists next, @start T W Q F size count env workspace = Run_image_end next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem terminal_notification_precedes_console : forall T W Q F env workspace tty,
+ exists next, @terminal_ready T W Q F env workspace tty = Run_notify tty next.
+Proof. intros. eexists. reflexivity. Qed.
