@@ -196,6 +196,123 @@ Definition cd_enter {N} canonical (back:bool) path:cd_action N:=Cd_cwd(fun old=>
 Definition cd_after_resolve {N} canonical back target(result:cd_resolution N):cd_action N:=match result with
  |Cd_noent=>Cd_report(Cd_missing target)
  |Cd_resolved node path=>Cd_directory node(fun directory=>if directory then cd_enter canonical back path else Cd_report(Cd_not_directory target))end.
+(** Library execution of environment commands. Terminal plans carry only
+    the providers their native callbacks originally retained. *)
+Definition scope_environment := list(string*string).
+Definition scope_status := PrimInt63.int.
+Definition scope_writer := string->Soma.Handles.promise unit.
+Module Environment.
+Record effects := Effects{
+ native:intrinsics; canonical:canonical;
+ environment:unit->scope_environment; locals_empty:unit->bool;
+ assign:string->list string->unit; set_arguments:list string->unit;
+ put_environment:scope_environment->unit;
+ stdout:scope_writer; stderr:scope_writer;
+ command:list string->Soma.Handles.promise scope_status
+}.
+End Environment.
+Module Scoped.
+Record effects := Effects{
+ native:intrinsics; canonical:canonical;
+ environment:unit->scope_environment; locals_empty:unit->bool;
+ assign:string->list string->unit; set_arguments:list string->unit;
+ stdout:scope_writer; stderr:scope_writer
+}.
+End Scoped.
+Definition scoped_effects(e:Environment.effects):Scoped.effects:=
+ let '(Environment.Effects native canonical environment locals_empty assign set_arguments _ stdout stderr _):=e in
+ Scoped.Effects native canonical environment locals_empty assign set_arguments stdout stderr.
+Definition output_program(write:scope_writer)text(status:scope_status):Native.program(Soma.Handles.promise scope_status):=
+ Native.Promise_map(fun _=>write text)(fun _=>Native.Export(Native.Return status)).
+Definition output(write:scope_writer)text status:=Native.Export(output_program write text status).
+Inductive print_ready:=
+ |Print_status(status:scope_status)
+ |Print_render(render:scope_environment->string)(values:scope_environment)(write:scope_writer)
+ |Print_output(write:scope_writer)(text:string)(status:scope_status).
+Definition print_step native canonical environment stdout stderr(current:action)
+ :Native.program(Native.progress action print_ready):=match current with
+ |Scope_done status=>Native.Return(Native.Finish(Print_status status))
+ |Scope_display render=>Native.Invoke environment(fun values=>Native.Return(Native.Finish(Print_render render values stdout)))
+ |Scope_environment_display arguments values=>Native.Return(Native.Finish(Print_render(environment_text native canonical arguments)values stdout))
+ |Scope_output which text status=>Native.Return(Native.Finish(Print_output(match which with Scope_stdout=>stdout|Scope_stderr=>stderr end)text status))
+ |Scope_environment next=>Native.Invoke environment(fun values=>Native.Return(Native.Continue(next values)))
+ |other=>Native.Return(Native.Continue(step native canonical other))end.
+Definition print_dispatch ready:Native.program(Soma.Handles.promise scope_status):=match ready with
+ |Print_status status=>Native.Promise_return status
+ |Print_render render values write=>Native.Invoke(fun _=>render values)(fun text=>output_program write text 0%uint63)
+ |Print_output write text status=>output_program write text status end.
+Definition print_program native canonical environment stdout stderr initial:=
+ Native.Bind(Native.Loop(print_step native canonical environment stdout stderr)initial)print_dispatch.
+Definition environment_fold native canonical environment stdout stderr names:=
+ Native.Promise_fold(fun status name=>Native.Export(print_program native canonical environment stdout stderr(print_entry canonical name status)))0%uint63 names.
+Definition scoped_fold native canonical environment locals_empty assign set_arguments stdout stderr names:=
+ Native.Promise_fold(fun status name=>Native.Export(
+ Native.Invoke(fun _=>Native.opaque(locals_empty,assign,set_arguments))(fun _=>
+ print_program native canonical environment stdout stderr(print_entry canonical name status))))0%uint63 names.
+Inductive scope_ready:=
+ |Ready_print(ready:print_ready)
+ |Ready_assign(assign:string->list string->unit)(name:string)(arguments:list string)
+ |Ready_arguments(set_arguments:list string->unit)(arguments:list string)
+ |Ready_scoped_fold(native:intrinsics)(canonical:canonical)(environment:unit->scope_environment)
+   (locals_empty:unit->bool)(assign:string->list string->unit)(set_arguments:list string->unit)
+   (stdout stderr:scope_writer)(names:list string)
+ |Ready_environment_fold(native:intrinsics)(canonical:canonical)(environment:unit->scope_environment)
+   (stdout stderr:scope_writer)(names:list string)
+ |Ready_finally(command:list string->Soma.Handles.promise scope_status)
+   (put_environment:scope_environment->unit)(arguments:list string)(saved:scope_environment).
+Definition scope_dispatch ready:Native.program(Soma.Handles.promise scope_status):=match ready with
+ |Ready_print ready=>print_dispatch ready
+ |Ready_assign assign name arguments=>Native.Invoke(fun _=>assign name arguments)(fun _=>Native.Promise_return 0%uint63)
+ |Ready_arguments set_arguments arguments=>Native.Invoke(fun _=>set_arguments arguments)(fun _=>Native.Promise_return 0%uint63)
+ |Ready_scoped_fold native canonical environment locals_empty assign set_arguments stdout stderr names=>
+   scoped_fold native canonical environment locals_empty assign set_arguments stdout stderr names
+ |Ready_environment_fold native canonical environment stdout stderr names=>
+   environment_fold native canonical environment stdout stderr names
+ |Ready_finally command put_environment arguments saved=>Native.Promise_finally
+   (fun _=>Native.Export(Native.Invoke(fun _=>command arguments)Native.Return))
+   (fun _=>Native.Export(Native.Invoke(fun _=>put_environment saved)(fun _=>Native.Promise_return tt)))end.
+Definition scoped_execute_step native canonical environment locals_empty assign set_arguments stdout stderr(current:action)
+ :Native.program(Native.progress action scope_ready):=match current with
+ |Scope_done status=>Native.Return(Native.Finish(Ready_print(Print_status status)))
+ |Scope_display render=>Native.Invoke environment(fun values=>Native.Return(Native.Finish(Ready_print(Print_render render values stdout))))
+ |Scope_environment_display arguments values=>Native.Return(Native.Finish(Ready_print(Print_render(environment_text native canonical arguments)values stdout)))
+ |Scope_output which text status=>Native.Return(Native.Finish(Ready_print(Print_output(match which with Scope_stdout=>stdout|Scope_stderr=>stderr end)text status)))
+ |Scope_environment next=>Native.Invoke environment(fun values=>Native.Return(Native.Continue(next values)))
+ |Scope_locals_empty next=>Native.Invoke locals_empty(fun value=>Native.Return(Native.Continue(next value)))
+ |Scope_assign name arguments=>Native.Return(Native.Finish(Ready_assign assign name arguments))
+ |Scope_set_arguments arguments=>Native.Return(Native.Finish(Ready_arguments set_arguments arguments))
+ |Scope_print_fold names=>Native.Return(Native.Finish(Ready_scoped_fold native canonical environment locals_empty assign set_arguments stdout stderr names))
+ |other=>Native.Return(Native.Continue(step native canonical other))end.
+Definition scoped_program(e:Scoped.effects)initial:=
+ let '(Scoped.Effects native canonical environment locals_empty assign set_arguments stdout stderr):=e in
+ Native.Bind(Native.Loop(scoped_execute_step native canonical environment locals_empty assign set_arguments stdout stderr)initial)scope_dispatch.
+Definition run_scoped e initial:=Native.Export(scoped_program e initial).
+Definition environment_execute_step native canonical environment locals_empty assign set_arguments put_environment stdout stderr command(current:action)
+ :Native.program(Native.progress action scope_ready):=match current with
+ |Scope_put_environment values next=>Native.Invoke(fun _=>put_environment values)(fun _=>Native.Return(Native.Continue(next tt)))
+ |Scope_environment_finally arguments saved=>Native.Return(Native.Finish(Ready_finally command put_environment arguments saved))
+ |Scope_print_fold names=>Native.Return(Native.Finish(Ready_environment_fold native canonical environment stdout stderr names))
+ |other=>scoped_execute_step native canonical environment locals_empty assign set_arguments stdout stderr other end.
+Definition environment_program(e:Environment.effects)initial:=
+ let '(Environment.Effects native canonical environment locals_empty assign set_arguments put_environment stdout stderr command):=e in
+ Native.Bind(Native.Loop(environment_execute_step native canonical environment locals_empty assign set_arguments put_environment stdout stderr command)initial)scope_dispatch.
+Definition run_environment e initial:=Native.Export(environment_program e initial).
+Definition export_scoped(e:Scoped.effects)name arguments:=run_scoped e(export_start(Scoped.native e)(Scoped.canonical e)name arguments).
+Definition set_scoped(e:Scoped.effects)arguments:=run_scoped e(set_start(Scoped.native e)arguments).
+Definition printenv_scoped(e:Scoped.effects)arguments:=run_scoped e(printenv_start(Scoped.native e)arguments).
+Definition export(e:Environment.effects)name arguments:=export_scoped(scoped_effects e)name arguments.
+Definition set(e:Environment.effects)arguments:=set_scoped(scoped_effects e)arguments.
+Definition printenv(e:Environment.effects)arguments:=printenv_scoped(scoped_effects e)arguments.
+Definition environment(e:Environment.effects)arguments:=run_environment e(environment_start arguments).
+Definition export_prepare(e:Scoped.effects)initial:=Native.Export(Native.Loop(fun current=>match current with
+ |Scope_locals_empty next=>Native.Invoke(Scoped.locals_empty e)(fun value=>Native.Return(Native.Continue(next value)))
+ |other=>Native.Return(Native.Finish other)end)initial).
+Definition environment_prepare(e:Environment.effects)initial:=Native.Export(Native.Loop(fun current=>match current with
+ |Scope_environment next=>Native.Invoke(Environment.environment e)(fun values=>Native.Return(Native.Continue(next values)))
+ |Scope_put_environment values next=>Native.Invoke(fun _=>Environment.put_environment e values)(fun _=>Native.Return(Native.Continue(next tt)))
+ |Scope_env_options _ _ _ _ _|Scope_env_assign _ _ _ _ _=>Native.Return(Native.Continue(step(Environment.native e)(Environment.canonical e)current))
+ |other=>Native.Return(Native.Finish other)end)initial).
+
 (** The synchronous PATH executor is Source, with native execution generated
     at the library entry. Project fields before building the loop so the
     initial string intrinsics are not retained by later native callbacks. *)
@@ -219,6 +336,7 @@ Definition path_program{N}(effects:path_effects N)name:Native.program(option str
  Native.Loop (path_execute_step canonical environment cwd lookup)(path_start native canonical name).
 Definition path_lookup{N}(effects:path_effects N)name:Native.entry(option string):=
  Native.Export(path_program effects name).
-Definition main:=(export_start,set_start,printenv_start,print_entry,environment_start,step,environment_cleanup,remove_first,without_keys,environment_text,
+Definition main:=(run_environment,run_scoped,scoped_effects,export_scoped,set_scoped,printenv_scoped,export,set,printenv,environment,export_prepare,environment_prepare,output,
+ export_start,set_start,printenv_start,print_entry,environment_start,step,environment_cleanup,remove_first,without_keys,environment_text,
  @path_program,@path_lookup,
  @path_start,@path_step,@source_start,source_cleanup,@source_catch,source_report,@cd_start,@cd_after_resolve,cd_report).

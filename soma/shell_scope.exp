@@ -98,3 +98,31 @@ Theorem cd_entry_uses_oldpwd_store_role : forall N canonical back path,
  @cd_enter N canonical back path=Cd_cwd(fun old=>Cd_set_variable(oldpwd_store canonical)old(fun _=>
  Cd_put_cwd path(fun _=>Cd_set_variable(pwd_key canonical)path(fun _=>if back then Cd_report(Cd_back path)else Cd_done 0%uint63)))).
 Proof. reflexivity. Qed.
+
+(** Executors narrow terminal plans before invoking setters, formatters or
+    promise scopes, so unrelated providers do not survive that boundary. *)
+Theorem scoped_assignment_drops_unrelated_providers : forall native canonical environment locals_empty assign set_arguments stdout stderr name arguments,
+ scoped_execute_step native canonical environment locals_empty assign set_arguments stdout stderr(Scope_assign name arguments)=
+ Native.Return(Native.Finish(Ready_assign assign name arguments)).
+Proof. reflexivity. Qed.
+Theorem scoped_arguments_drop_unrelated_providers : forall native canonical environment locals_empty assign set_arguments stdout stderr arguments,
+ scoped_execute_step native canonical environment locals_empty assign set_arguments stdout stderr(Scope_set_arguments arguments)=
+ Native.Return(Native.Finish(Ready_arguments set_arguments arguments)).
+Proof. reflexivity. Qed.
+Theorem scoped_display_snapshots_before_render : forall native canonical environment locals_empty assign set_arguments stdout stderr render,
+ scoped_execute_step native canonical environment locals_empty assign set_arguments stdout stderr(Scope_display render)=
+ Native.Invoke environment(fun values=>Native.Return(Native.Finish(Ready_print(Print_render render values stdout)))).
+Proof. reflexivity. Qed.
+Theorem environment_install_precedes_continuation : forall native canonical environment locals_empty assign set_arguments put_environment stdout stderr command values next,
+ environment_execute_step native canonical environment locals_empty assign set_arguments put_environment stdout stderr command(Scope_put_environment values next)=
+ Native.Invoke(fun _=>put_environment values)(fun _=>Native.Return(Native.Continue(next tt))).
+Proof. reflexivity. Qed.
+Theorem environment_fold_excludes_command_and_setters : forall native canonical environment locals_empty assign set_arguments put_environment stdout stderr command names,
+ environment_execute_step native canonical environment locals_empty assign set_arguments put_environment stdout stderr command(Scope_print_fold names)=
+ Native.Return(Native.Finish(Ready_environment_fold native canonical environment stdout stderr names)).
+Proof. reflexivity. Qed.
+Theorem environment_finalizer_restores_original_snapshot : forall command put_environment arguments saved,
+ scope_dispatch(Ready_finally command put_environment arguments saved)=Native.Promise_finally
+ (fun _=>Native.Export(Native.Invoke(fun _=>command arguments)Native.Return))
+ (fun _=>Native.Export(Native.Invoke(fun _=>put_environment saved)(fun _=>Native.Promise_return tt))).
+Proof. reflexivity. Qed.

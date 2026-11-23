@@ -1,85 +1,5 @@
-(* Live state primitives plus exact output-map/fold/finalize boundaries. *)
+(* Source and directory execution remaining at the native boundary. *)
 module P=Shell_scope
-type environment_effects={
- native:P.intrinsics;canonical:P.canonical;
- environment:unit->(string*string)list;locals_empty:unit->bool;
- assign:string->string list->unit;set_arguments:string list->unit;
- put_environment:(string*string)list->unit;
- stdout:string->unit Lwt.t;stderr:string->unit Lwt.t;command:string list->int Lwt.t;
-}
-let run_environment effects initial=
- let {native;canonical;environment;locals_empty;assign;set_arguments;put_environment;stdout;stderr;command}=effects in
- let cleanup saved=put_environment saved;Lwt.return_unit in
- let display render values=Lwt.map(fun()->0)(stdout(render values))in
- let display_environment arguments values=Lwt.map(fun()->0)(stdout(P.environment_text native canonical arguments values))in
- (* The native printenv fold closes over io and the whole output record, but
-    does not close over recursive command/stdin.  Keep this runner separate
-    from the interpreter which owns those providers. *)
- let rec print_entry=function
- |P.Scope_done status->Lwt.return status
- |P.Scope_display render->let values=environment()in display render values
- |P.Scope_environment_display(arguments,values)->display_environment arguments values
- |P.Scope_environment next->print_entry(next(environment()))
- |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
- |action->print_entry(P.step native canonical action)
- in
- let print_fold names=Lwt_list.fold_left_s(fun status name->print_entry(P.print_entry canonical name status))0 names in
- let rec run=function
- |P.Scope_done status->Lwt.return status
- |P.Scope_display render->let values=environment()in display render values
- |P.Scope_environment_display(arguments,values)->display_environment arguments values
- |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
- |P.Scope_environment next->run(next(environment()))
- |P.Scope_locals_empty next->run(next(locals_empty()))
- |P.Scope_assign(name,arguments)->assign name arguments;Lwt.return 0
- |P.Scope_set_arguments arguments->set_arguments arguments;Lwt.return 0
- |P.Scope_put_environment(value,next)->put_environment value;run(next())
- |P.Scope_environment_finally(arguments,saved)->Lwt.finalize(fun()->command arguments)(fun()->cleanup(P.environment_cleanup saved))
- |P.Scope_print_fold names->print_fold names
- |action->run(P.step native canonical action)
- in run initial
-(* These starts cannot install an environment or invoke a recursive command.
-   Their synchronous formatting/assignment callbacks must therefore never
-   retain the unrelated command provider, even before they return a promise. *)
-type scoped_effects={
- native:P.intrinsics;canonical:P.canonical;environment:unit->(string*string)list;
- locals_empty:unit->bool;assign:string->string list->unit;set_arguments:string list->unit;
- stdout:string->unit Lwt.t;stderr:string->unit Lwt.t;
-}
-let scoped_effects(effects:environment_effects):scoped_effects={
- native=effects.native;canonical=effects.canonical;environment=effects.environment;
- locals_empty=effects.locals_empty;assign=effects.assign;set_arguments=effects.set_arguments;
- stdout=effects.stdout;stderr=effects.stderr;
-}
-let run_scoped(effects:scoped_effects)initial=
- let {native;canonical;environment;locals_empty;assign;set_arguments;stdout;stderr}=effects in
- (* Tailcalling after this environment read drops the state provider before
-    Source invokes quote/unlines; only the borrowed values and output remain. *)
- let display render values=Lwt.map(fun()->0)(stdout(render values))in
- let display_environment arguments values=Lwt.map(fun()->0)(stdout(P.environment_text native canonical arguments values))in
- let rec run=function
- |P.Scope_done status->Lwt.return status
- |P.Scope_display render->let values=environment()in display render values
- |P.Scope_environment_display(arguments,values)->display_environment arguments values
- |P.Scope_output(which,text,status)->let output=match which with P.Scope_stdout->stdout|P.Scope_stderr->stderr in Lwt.map(fun()->status)(output text)
- |P.Scope_environment next->run(next(environment()))
- |P.Scope_locals_empty next->run(next(locals_empty()))
- |P.Scope_assign(name,arguments)->assign name arguments;Lwt.return 0
- |P.Scope_set_arguments arguments->set_arguments arguments;Lwt.return 0
- |P.Scope_print_fold names->Lwt_list.fold_left_s(fun status name->run(P.print_entry canonical name status))0 names
- |action->run(P.step native canonical action)
- in run initial
-let export_scoped effects name arguments=run_scoped effects(P.export_start effects.native effects.canonical name arguments)
-let set_scoped effects arguments=run_scoped effects(P.set_start effects.native arguments)
-let printenv_scoped effects arguments=run_scoped effects(P.printenv_start effects.native arguments)
-(* Tailcall out of the full-effects frame before initial policy can invoke a
-   native predicate such as String.get while filtering printenv names. *)
-let export effects name arguments=export_scoped(scoped_effects effects)name arguments
-let set effects arguments=set_scoped(scoped_effects effects)arguments
-let printenv effects arguments=printenv_scoped(scoped_effects effects)arguments
-let environment effects arguments=run_environment effects(P.environment_start arguments)
-
-
 type 'node source_effects={paths:'node P.path_effects;read:string->(string,string)result Lwt.t;
  positions:unit->string list;put_positions:string list->unit;script:string->int Lwt.t;
  returned:exn->int option;report:string->unit Lwt.t}
@@ -145,18 +65,7 @@ let cd effects arguments=
  |P.Cd_report plan->output plan
  in run(P.cd_start cd_canonical arguments)
 
-(* Synchronous preparation runs before the public command tail boundary.
-   Source action tags select the tail reporter/fold/finalizer or non-tail
-   success continuation, preserving native and bytecode frame lifetimes. *)
-let rec export_prepare (effects:scoped_effects) current=match current with
- |P.Scope_locals_empty next->export_prepare effects(next(effects.locals_empty()))
- |other->other
 let output write text status=Lwt.map(fun()->status)(write text)
-let rec environment_prepare (effects:environment_effects) current=match current with
- |P.Scope_environment next->environment_prepare effects(next(effects.environment()))
- |P.Scope_put_environment(value,next)->effects.put_environment value;environment_prepare effects(next())
- |P.Scope_env_options _|P.Scope_env_assign _->environment_prepare effects(P.step effects.native effects.canonical current)
- |other->other
 let rec cd_prepare (effects:'node cd_effects) current=match current with
  |P.Cd_environment next->cd_prepare effects(next(effects.cd_environment()))
  |P.Cd_cwd next->cd_prepare effects(next(effects.cd_cwd()))

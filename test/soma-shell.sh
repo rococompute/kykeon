@@ -431,6 +431,33 @@ PATH=:/tmp/soma-path-first
 test "$(command -v scope-probe)" = ./scope-probe
 cd "$saved_cwd"
 PATH=$saved_path
+# Exercise generated environment executors in the same shell, so a subshell
+# cannot hide a failure to restore the original environment.
+scope_env=outside
+export scope_env
+env -i scope_env=temporary printenv scope_env > /tmp/soma-scope-env
+test "$(cat /tmp/soma-scope-env)" = temporary
+test "$scope_env" = outside
+set +e
+env scope_env=temporary false
+scope_env_status=$?
+printenv scope_env soma_scope_missing scope_env > /tmp/soma-scope-fold
+scope_fold_status=$?
+set -e
+test "$scope_env_status" -eq 1
+test "$scope_env" = outside
+test "$scope_fold_status" -eq 1
+test "$(cat /tmp/soma-scope-fold)" = $'outside\noutside'
+export scope_env=changed
+test "$(printenv scope_env)" = changed
+set -- alpha 'two words'
+test "$#" -eq 2
+test "$1" = alpha
+test "$2" = 'two words'
+export > /tmp/soma-scope-export
+set > /tmp/soma-scope-set
+grep -qF 'scope_env=' /tmp/soma-scope-export
+grep -qF 'scope_env=' /tmp/soma-scope-set
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"

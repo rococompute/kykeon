@@ -1486,6 +1486,20 @@ handwritten adapters. The previous executor remains only as a frozen test
 reference. Native and bytecode scope/phase/render/compatibility checks cover
 live cwd and environment reads, exceptions, aliases and resource lifetimes.
 
+Environment/export/set/printenv execution and their public preparation entries
+now also live in `shell_scope.soma` (39 total scope contracts). Source chooses
+native map/fold/finalize boundaries, narrows assignment and display plans before
+executing them, and restores the exact saved environment after recursive
+commands. The scoped runner excludes the recursive command and environment
+installer; the environment-only print fold also excludes unrelated setters.
+Production callers retain their original tail/ordinary call boundaries.
+The corresponding handwritten executors and effect records are removed.
+Soma `398fe52728` fixes shared native execution so consumed provider closures
+are released before callbacks they tailcall. Native and bytecode regression
+clients cover this directly in Soma, while Kykeon's frozen full-shell reference
+checks synchronous/asynchronous exceptions, cancellation, callback phases,
+borrowed arguments and provider lifetimes without weakening the oracle.
+
 `vfs_creation.soma` owns inode increment, store-before-construction order and
 node defaults (6 contracts, 40,960 base comparisons per backend). Storage
 returns the original counter handle: the native constructor dereferences it
