@@ -874,6 +874,32 @@ let network_effects th arg = {
   send=(fun k object_ data destination -> sock_send th k object_ data destination)
 }
 
+module Process_calls = Kernel_process_calls
+module Process_calls_runtime = Kernel_process_calls_adapter
+let process_call_effects ~arg ~path = {
+  Process_calls_runtime.selection={
+    field=(fun p field -> match field with Process_calls.Process_pid -> p.process_state.Process.proc_pid
+      | Process_calls.Process_ppid -> p.process_state.Process.proc_ppid | Process_calls.Process_pgid -> p.process_state.Process.proc_pgid);
+    reaped=(fun p -> p.process_state.Process.proc_reaped);status=(fun p -> p.process_state.Process.proc_status);
+    fold=(fun predicate -> Hashtbl.fold (fun _ p acc -> if predicate p then p::acc else acc) procs [])};
+  reaping={pid=(fun p -> p.process_state.Process.proc_pid);status=(fun p -> p.process_state.Process.proc_status);
+    mark=(fun p -> p.process_state <- Process.with_reaped p.process_state true);remove=(Hashtbl.remove procs);store=Guest.set_u32};
+  initialization={log=(fun argv errno -> Log.err(fun m -> m "cannot execute %s: errno %d" (List.hd argv) errno));
+    threads=(fun p -> p.process_state.Process.proc_threads);spawn=(fun th -> !spawn_thread_ref th);exited=init_exit};
+  arg;path;array=Guest.cstring_array;lookup=(Hashtbl.find_opt procs);owner=(fun th -> th.proc);
+  threads=(fun p -> p.process_state.Process.proc_threads);thread_exit;exit=proc_exit;
+  clear_tid=(fun th address -> th.clear_tid <- address);tid=(fun th -> th.tid);store=Guest.set_u32;
+  group=(fun p group -> p.process_state <- Process.with_pgid p.process_state group);
+  session=(fun p -> p.process_state <- Process.create_session p.process_state);
+  mask=(fun p value -> let state,previous=Process.set_umask p.process_state value in p.process_state <- state;previous);
+  trace=(fun () -> !trace);log=(fun p path argv -> Log.info(fun m -> m "[%d] execve %s %s" p.process_state.Process.proc_pid path (String.concat " " argv)));
+  exec=do_execve;wait=(fun th condition -> wait_until th condition);
+  console=(fun tty -> console_tty := Some tty);new_process=(fun () -> new_proc ());init_pid=(fun pid -> init_pid := pid);
+  cwd=(fun p cwd -> p.process_state <- Process.with_cwd p.process_state cwd);
+  object_new=(function None -> mkobj Null | Some tty -> mkobj(Tty tty));install=(fun p obj -> ignore(install_fd p obj));
+  context=Guest.ctx_new;thread=(fun p pid context -> new_thread ~tid:pid p context)
+}
+
 (* ---------------- the system call table ---------------- *)
 
 module Signal_calls = Kernel_signal_calls
@@ -1045,51 +1071,21 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_flock -> ret (if get_fd p (a 0) = None then -ebadf else 0)
   | Dispatch.Sys_sync_cache -> Guest.sync_icache (); ret 0
   | Dispatch.Sys_clone -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)
-  | Dispatch.Sys_execve ->
-      let path = path_arg 0 and argv = Guest.cstring_array (a 1) and env = Guest.cstring_array (a 2) in
-      if !trace then Log.info (fun m -> m "[%d] execve %s %s" (p).process_state.Process.proc_pid path (String.concat " " argv));
-      do_execve th path argv env >|= fun r -> if r = 0 then min_int else r
-  | Dispatch.Sys_exit ->
-      thread_exit th;
-      if (th.proc).process_state.Process.proc_threads = [] then proc_exit th.proc ((a 0 land 0xff) lsl 8);
-      ret min_int
-  | Dispatch.Sys_exit_group -> proc_exit p ((a 0 land 0xff) lsl 8); ret min_int
-  | Dispatch.Sys_wait4 -> (
-      let want = s32 (a 0) and status = a 1 and opts = a 2 in
-      let mine c = (c).process_state.Process.proc_ppid = (p).process_state.Process.proc_pid && not (c).process_state.Process.proc_reaped && (want = -1 || want = (c).process_state.Process.proc_pid || (want = 0 && (c).process_state.Process.proc_pgid = (p).process_state.Process.proc_pgid) || (want < -1 && (c).process_state.Process.proc_pgid = -want)) in
-      let children () = Hashtbl.fold (fun _ c acc -> if mine c then c :: acc else acc) procs [] in
-      if children () = [] then ret (-echild)
-      else
-        let find () = List.find_opt (fun c -> (c).process_state.Process.proc_status <> None) (children ()) in
-        let reap c =
-          (let __kykeon_process_value = (true) in let __kykeon_process_target = (c) in __kykeon_process_target.process_state <- Process.with_reaped __kykeon_process_target.process_state __kykeon_process_value);
-          Hashtbl.remove procs (c).process_state.Process.proc_pid;
-          if status <> 0 then Guest.set_u32 status (Option.get (c).process_state.Process.proc_status);
-          (c).process_state.Process.proc_pid
-        in
-        match find () with
-        | Some c -> ret (reap c)
-        | None when opts land 1 <> 0 -> ret 0
-        | None -> (
-            wait_until th find >>= function `Ok c -> ret (reap c) | _ -> ret (-eintr)))
-  | Dispatch.Sys_set_tid_address -> th.clear_tid <- a 0; ret th.tid
-  | Dispatch.Sys_getpid -> ret (p).process_state.Process.proc_pid
-  | Dispatch.Sys_getppid -> ret (p).process_state.Process.proc_ppid
-  | Dispatch.Sys_gettid -> ret th.tid
-  | Dispatch.Sys_getresid -> List.iter (fun i -> if a i <> 0 then Guest.set_u32 (a i) 1000) [ 0; 1; 2 ]; ret 0
-  | Dispatch.Sys_getgroups -> if a 0 > 0 then Guest.set_u32 (a 1) 1000; ret 1
-  | Dispatch.Sys_setpgid ->
-      let pid = Process.select_pid p.process_state.Process.proc_pid (a 0) in
-      (match Hashtbl.find_opt procs pid with
-      | Some q -> q.process_state <- Process.with_pgid q.process_state (Process.select_group pid (a 1)); ret 0
-      | None -> ret (-esrch))
-  | Dispatch.Sys_getpgid ->
-      (match Hashtbl.find_opt procs (Process.select_pid p.process_state.Process.proc_pid (a 0)) with
-      | Some q -> ret q.process_state.Process.proc_pgid | None -> ret (-esrch))
-  | Dispatch.Sys_setsid -> p.process_state <- Process.create_session p.process_state; ret p.process_state.Process.proc_pid
-  | Dispatch.Sys_umask ->
-      let state, previous = Process.set_umask p.process_state (a 0) in p.process_state <- state; ret previous
-  | Dispatch.Sys_prctl -> (match a 0 with 15 | 16 | 38 | 4 | 3 | 36 | 1 | 59 | 0x53564d41 -> ret 0 | _ -> ret (-einval))
+  | Dispatch.Sys_execve -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_execve th p
+  | Dispatch.Sys_exit -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_exit th p
+  | Dispatch.Sys_exit_group -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_exit_group th p
+  | Dispatch.Sys_wait4 -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_wait4 th p
+  | Dispatch.Sys_set_tid_address -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_set_tid th p
+  | Dispatch.Sys_getpid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getpid th p
+  | Dispatch.Sys_getppid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getppid th p
+  | Dispatch.Sys_gettid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_gettid th p
+  | Dispatch.Sys_getresid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getresid th p
+  | Dispatch.Sys_getgroups -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getgroups th p
+  | Dispatch.Sys_setpgid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_setpgid th p
+  | Dispatch.Sys_getpgid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getpgid th p
+  | Dispatch.Sys_setsid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_setsid th p
+  | Dispatch.Sys_umask -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_umask th p
+  | Dispatch.Sys_prctl -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_prctl th p
   | Dispatch.Sys_signal (is_tgkill, is_kill) -> signal_calls (Signal_calls.sys_signal p is_tgkill is_kill)
   | Dispatch.Sys_sigaction -> signal_calls (Signal_calls.sys_sigaction p)
   | Dispatch.Sys_invalid_sigprocmask -> signal_calls (Signal_calls.sys_invalid_sigprocmask Guest.high_base)
@@ -1175,21 +1171,5 @@ let () = do_execve_ref := do_execve
 
 (* Start the first process: [argv.(0)] is resolved like execve does. *)
 let start_init ~argv ~env ~cwd ~tty ~stdin_null =
-  console_tty := Some tty;
-  let p = new_proc () in
-  init_pid := (p).process_state.Process.proc_pid;
-  (let __kykeon_process_value = (cwd) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_cwd __kykeon_process_target.process_state __kykeon_process_value);
-  let o () = mkobj (Tty tty) in
-  ignore (install_fd p (if stdin_null then mkobj Null else o ()));
-  ignore (install_fd p (o ()));
-  ignore (install_fd p (o ()));
-  let th = new_thread ~tid:(p).process_state.Process.proc_pid p (Guest.ctx_new ()) in
-  do_execve th (List.hd argv) argv env >>= fun r ->
-  if r < 0 then begin
-    Log.err (fun m -> m "cannot execute %s: errno %d" (List.hd argv) (-r));
-    Lwt.return (127 lsl 8)
-  end
-  else begin
-    if (p).process_state.Process.proc_threads <> [] then spawn_thread th;
-    init_exit
-  end
+  Process_calls_runtime.start_init (process_call_effects ~arg:(fun _ -> assert false) ~path:(fun _ -> assert false))
+    ~argv ~env ~cwd ~tty ~stdin_null

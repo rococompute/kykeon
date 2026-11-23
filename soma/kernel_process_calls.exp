@@ -1,0 +1,92 @@
+Theorem exit_status_masks_to_one_byte: status_code 511%uint63=65280%uint63.
+Proof. reflexivity. Qed.
+Theorem empty_children_find_has_no_effect: forall P,
+ @find_status P []= @Select_done P (option P) None.
+Proof. reflexivity. Qed.
+Theorem reap_marks_before_pid: forall P status child,
+ exists next,@reap P status child= @Reap_mark P child(@Reap_pid P child next).
+Proof. intros. eexists. reflexivity. Qed.
+Theorem startup_sets_console_first: forall P T O C D argv env cwd tty stdin_null,
+ exists next,@start_init P T O C D argv env cwd tty stdin_null=Process_console tty next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem execve_reads_path_first: forall P T O C D thread parent,
+ exists next,@execve P T O C D thread parent=Process_path 0%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem wait4_reads_want_first: forall P T O C D thread parent,
+ exists next,@wait4 P T O C D thread parent=Process_arg 0%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem parent_pid_is_live_before_child_ppid: forall P parent want child,
+ exists next,@mine P parent want child=Select_field parent Process_pid next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_resid_has_no_effect: forall P T O C D,
+ @resid P T O C D []=Process_done 0%uint63.
+Proof. reflexivity. Qed.
+Theorem set_tid_reads_argument_before_store: forall P T O C D thread parent,
+ exists next,@start P T O C D Call_set_tid thread parent=Process_arg 0%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem getpid_uses_captured_parent: forall P T O C D thread parent,
+ @start P T O C D Call_getpid thread parent=Process_field_get parent Process_pid Process_done.
+Proof. reflexivity. Qed.
+Theorem getppid_uses_captured_parent: forall P T O C D thread parent,
+ @start P T O C D Call_getppid thread parent=Process_field_get parent Process_ppid Process_done.
+Proof. reflexivity. Qed.
+Theorem gettid_uses_thread: forall P T O C D thread parent,
+ @start P T O C D Call_gettid thread parent=Process_tid thread Process_done.
+Proof. reflexivity. Qed.
+Theorem exit_removes_thread_before_owner_read: forall P T O C D thread parent,
+ @start P T O C D Call_exit thread parent=Process_thread_exit thread(exit_last thread).
+Proof. reflexivity. Qed.
+Theorem exit_group_reads_status_first: forall P T O C D thread parent,
+ exists next,@start P T O C D Call_exit_group thread parent=Process_arg 0%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem setpgid_argument_precedes_parent_pid: forall P T O C D parent,
+ exists next,@setpgid P T O C D parent=Process_arg 0%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem getpgid_argument_precedes_parent_pid: forall P T O C D parent,
+ exists next,@getpgid P T O C D parent=Process_arg 0%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem session_update_precedes_result_pid: forall P T O C D thread parent,
+ @start P T O C D Call_setsid thread parent=Process_session parent(Process_field_get parent Process_pid Process_done).
+Proof. reflexivity. Qed.
+Theorem mask_argument_precedes_state_update: forall P T O C D thread parent,
+ exists next,@start P T O C D Call_umask thread parent=Process_arg 0%uint63 next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem init_context_precedes_tid_read: forall P T O C D parent argv env,
+ exists next,@init_thread P T O C D parent argv env=Process_context next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem init_success_reads_live_threads: forall P T parent thread argv,
+ exists next,@after_init P T parent thread argv 0%uint63=Init_threads parent next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem init_failure_logs_before_127: forall P T parent thread argv,
+ @after_init P T parent thread argv (sub 0%uint63 8%uint63)=Init_log argv 8%uint63(Init_done 32512%uint63).
+Proof. reflexivity. Qed.
+Section Replies.
+Context {P T O C D:Type}.
+Definition argument_reply(action:@process_action P T O C D)value:=match action with Process_arg _ next=>next value|_=>action end.
+Definition selection_reply(action:@process_action P T O C D)children:=match action with Process_select _ next=>next children|_=>action end.
+Definition find_reply(action:@process_action P T O C D)found:=match action with Process_find _ next=>next found|_=>action end.
+Theorem unsupported_prctl_returns_einval: forall thread parent,
+ argument_reply(start Call_prctl thread parent) 0%uint63=Process_done(sub 0%uint63 22%uint63).
+Proof. reflexivity. Qed.
+Theorem vma_named_prctl_is_accepted: forall thread parent,
+ argument_reply(start Call_prctl thread parent)1398164801%uint63=Process_done 0%uint63.
+Proof. reflexivity. Qed.
+Theorem zero_groups_skips_output_pointer: forall thread parent,
+ argument_reply(start Call_getgroups thread parent)0%uint63=Process_done 1%uint63.
+Proof. reflexivity. Qed.
+Theorem empty_wait_returns_echild_without_waiting: forall thread parent want status opts,
+ selection_reply(argument_reply(argument_reply(argument_reply(wait4 thread parent)want)status)opts)[]=Process_done(sub 0%uint63 10%uint63).
+Proof. reflexivity. Qed.
+Theorem nonempty_wait_recollects_children: forall thread parent want status opts child rest,
+ exists next,selection_reply(argument_reply(argument_reply(argument_reply(wait4 thread parent)want)status)opts)(child::rest)=Process_select(children parent(s32 want))next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem nonblocking_empty_find_skips_wait: forall thread parent want status first second,
+ first<>[]->find_reply(selection_reply(selection_reply(argument_reply(argument_reply(argument_reply(wait4 thread parent)want)status)1%uint63)first)second)None=Process_done 0%uint63.
+Proof. intros thread parent want status first second H. destruct first;[contradiction|reflexivity]. Qed.
+End Replies.
+Theorem missing_status_fault_follows_mark_and_remove: forall P child,
+ @reap P 1%uint63 child=Reap_mark child(Reap_pid child(fun pid=>Reap_remove pid(Reap_status child(fun value=>match value with Some status=>Reap_store 1%uint63 status(Reap_pid child Reap_done)|None=>Reap_missing_status end)))).
+Proof. reflexivity. Qed.
+Theorem zero_status_output_skips_status_read: forall P child,
+ @reap P 0%uint63 child=Reap_mark child(Reap_pid child(fun pid=>Reap_remove pid(Reap_pid child Reap_done))).
+Proof. reflexivity. Qed.

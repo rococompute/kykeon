@@ -1,0 +1,139 @@
+(** Process syscall selection, reaping and first-process startup. Handles and
+    storage stay native; queries remain live and wait callbacks are unbounded. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import kernel_policy.
+Import ListNotations.
+Inductive process_field:=Process_pid|Process_ppid|Process_pgid.
+Inductive process_call:=Call_execve|Call_exit|Call_exit_group|Call_wait4|Call_set_tid|Call_getpid|Call_getppid|Call_gettid|Call_getresid|Call_getgroups|Call_setpgid|Call_getpgid|Call_setsid|Call_umask|Call_prctl.
+Inductive process_wait(P:Type):=Process_ready(child:P)|Process_interrupted.
+Arguments Process_ready {P} child. Arguments Process_interrupted {P}.
+Section Actions.
+Context {P T O C D:Type}.
+Inductive select_action(A:Type):=
+| Select_done(value:A)
+| Select_field(process:P)(field:process_field)(continue:PrimInt63.int->select_action A)
+| Select_reaped(process:P)(continue:bool->select_action A)
+| Select_status(process:P)(continue:option PrimInt63.int->select_action A)
+| Select_fold(predicate:P->select_action bool)(continue:list P->select_action A).
+Arguments Select_done {A} value. Arguments Select_field {A} process field continue.
+Arguments Select_reaped {A} process continue. Arguments Select_status {A} process continue.
+Arguments Select_fold {A} predicate continue.
+Inductive reap_action:=Reap_done(value:PrimInt63.int)
+| Reap_mark(child:P)(continue:reap_action)
+| Reap_pid(child:P)(continue:PrimInt63.int->reap_action)
+| Reap_status(child:P)(continue:option PrimInt63.int->reap_action)
+| Reap_remove(pid:PrimInt63.int)(continue:reap_action)
+| Reap_store(address value:PrimInt63.int)(continue:reap_action)
+| Reap_missing_status.
+Inductive init_action:=Init_done(value:PrimInt63.int)
+| Init_log(argv:list string)(errno:PrimInt63.int)(continue:init_action)
+| Init_threads(process:P)(continue:list T->init_action)
+| Init_spawn(thread:T)(continue:init_action)
+| Init_exit.
+Inductive process_action:=
+| Process_done(value:PrimInt63.int)
+| Process_arg(index:PrimInt63.int)(continue:PrimInt63.int->process_action)
+| Process_path(index:PrimInt63.int)(continue:string->process_action)
+| Process_array(address:PrimInt63.int)(continue:list string->process_action)
+| Process_field_get(process:P)(field:process_field)(continue:PrimInt63.int->process_action)
+| Process_lookup(pid:PrimInt63.int)(continue:option P->process_action)
+| Process_owner(thread:T)(continue:P->process_action)
+| Process_threads(process:P)(continue:list T->process_action)
+| Process_thread_exit(thread:T)(continue:process_action)
+| Process_exit(process:P)(status:PrimInt63.int)(continue:process_action)
+| Process_clear_tid(thread:T)(address:PrimInt63.int)(continue:process_action)
+| Process_tid(thread:T)(continue:PrimInt63.int->process_action)
+| Process_store(address value:PrimInt63.int)(continue:process_action)
+| Process_group(process:P)(value:PrimInt63.int)(continue:process_action)
+| Process_session(process:P)(continue:process_action)
+| Process_mask(process:P)(value:PrimInt63.int)(continue:PrimInt63.int->process_action)
+| Process_trace(continue:bool->process_action)
+| Process_log(process:P)(path:string)(argv:list string)(continue:process_action)
+| Process_exec(thread:T)(path:string)(argv env:list string)(continue:PrimInt63.int->PrimInt63.int)
+| Process_select(action:select_action(list P))(continue:list P->process_action)
+| Process_find(children:list P)(continue:option P->process_action)
+| Process_reap(action:reap_action)
+| Process_wait(thread:T)(find:unit->select_action(option P))(continue:process_wait P->reap_action)
+| Process_console(tty:D)(continue:process_action)
+| Process_new(continue:P->process_action)
+| Process_init_pid(pid:PrimInt63.int)(continue:process_action)
+| Process_cwd(process:P)(cwd:string)(continue:process_action)
+| Process_object(tty:option D)(continue:O->process_action)
+| Process_install(process:P)(object:O)(continue:process_action)
+| Process_context(continue:C->process_action)
+| Process_thread(process:P)(pid:PrimInt63.int)(context:C)(continue:T->process_action)
+| Process_init_exec(thread:T)(path:string)(argv env:list string)(continue:PrimInt63.int->init_action)
+| Process_empty_argv.
+Definition mine parent want child:=
+ Select_field parent Process_pid(fun parent_id=>Select_field child Process_ppid(fun parent_id_child=>
+ if eq parent_id_child parent_id then Select_reaped child(fun reaped=>if reaped then Select_done false else
+ if eq want(sub zero one)then Select_done true else Select_field child Process_pid(fun child_id=>
+ if eq want child_id then Select_done true else
+ if eq want zero then Select_field parent Process_pgid(fun parent_group=>Select_field child Process_pgid(fun child_group=>Select_done(eq child_group parent_group)))
+ else if lt want(sub zero one)then Select_field child Process_pgid(fun child_group=>Select_done(eq child_group(sub zero want)))else Select_done false))
+ else Select_done false)).
+Definition children parent want:=Select_fold(mine parent want)(fun children=>Select_done children).
+Fixpoint find_status children:=match children with
+| []=>Select_done None
+| child::rest=>Select_status child(fun status=>match status with Some _=>Select_done(Some child)|None=>find_status rest end) end.
+Definition find_child parent want:=Select_fold(mine parent want)(fun children=>find_status children).
+Definition reap status child:=Reap_mark child(Reap_pid child(fun pid=>Reap_remove pid(
+ let finish:=Reap_pid child Reap_done in
+ if eq status zero then finish else Reap_status child(fun value=>match value with
+ |Some value=>Reap_store status value finish|None=>Reap_missing_status end)))).
+Definition status_code value:=PrimInt63.lsl(PrimInt63.land value 255%uint63)8%uint63.
+Definition no_result:=PrimInt63.lsl one 62%uint63.
+Definition exit_last thread:=Process_owner thread(fun process=>Process_threads process(fun threads=>match threads with
+ |[]=>Process_arg zero(fun code=>Process_owner thread(fun fresh=>Process_exit fresh(status_code code)(Process_done no_result)))
+ |_::_=>Process_done no_result end)).
+Fixpoint resid indices:=match indices with []=>Process_done zero|index::rest=>
+ Process_arg index(fun address=>if eq address zero then resid rest else Process_arg index(fun fresh=>Process_store fresh 1000%uint63(resid rest)))end.
+Definition setpgid parent:=Process_arg zero(fun argument=>Process_field_get parent Process_pid(fun parent_id=>
+ let pid:=if eq argument zero then parent_id else argument in Process_lookup pid(fun found=>match found with
+ |None=>Process_done(sub zero 3%uint63)|Some child=>Process_arg one(fun group=>Process_group child(if eq group zero then pid else group)(Process_done zero))end))).
+Definition getpgid parent:=Process_arg zero(fun argument=>Process_field_get parent Process_pid(fun parent_id=>
+ let pid:=if eq argument zero then parent_id else argument in Process_lookup pid(fun found=>match found with
+ |None=>Process_done(sub zero 3%uint63)|Some child=>Process_field_get child Process_pgid Process_done end))).
+Definition wait4 thread parent:=Process_arg zero(fun argument=>let want:=s32 argument in
+ Process_arg one(fun status=>Process_arg 2%uint63(fun opts=>Process_select(children parent want)(fun first=>match first with
+ |[]=>Process_done(sub zero 10%uint63)
+ |_::_=>Process_select(children parent want)(fun second=>Process_find second(fun found=>match found with
+ |Some child=>Process_reap(reap status child)
+ |None=>if negb(eq(PrimInt63.land opts one)zero)then Process_done zero else
+ Process_wait thread(fun _=>find_child parent want)(fun result=>match result with
+ |Process_ready child=>reap status child|Process_interrupted=>Reap_done(sub zero 4%uint63)end)end))end)))).
+Definition execve thread parent:=Process_path zero(fun path=>Process_arg one(fun address=>Process_array address(fun argv=>
+ Process_arg 2%uint63(fun address=>Process_array address(fun env=>Process_trace(fun enabled=>
+ let finish:=Process_exec thread path argv env(fun result=>if eq result zero then no_result else result)in
+ if enabled then Process_log parent path argv finish else finish)))))).
+Definition start call thread parent:=match call with
+|Call_execve=>execve thread parent
+|Call_exit=>Process_thread_exit thread(exit_last thread)
+|Call_exit_group=>Process_arg zero(fun code=>Process_exit parent(status_code code)(Process_done no_result))
+|Call_wait4=>wait4 thread parent
+|Call_set_tid=>Process_arg zero(fun address=>Process_clear_tid thread address(Process_tid thread Process_done))
+|Call_getpid=>Process_field_get parent Process_pid Process_done
+|Call_getppid=>Process_field_get parent Process_ppid Process_done
+|Call_gettid=>Process_tid thread Process_done
+|Call_getresid=>resid[zero;one;2%uint63]
+|Call_getgroups=>Process_arg zero(fun count=>if lt zero count then Process_arg one(fun address=>Process_store address 1000%uint63(Process_done one))else Process_done one)
+|Call_setpgid=>setpgid parent|Call_getpgid=>getpgid parent
+|Call_setsid=>Process_session parent(Process_field_get parent Process_pid Process_done)
+|Call_umask=>Process_arg zero(fun value=>Process_mask parent value Process_done)
+|Call_prctl=>Process_arg zero(fun op=>Process_done(if existsb(eq op)[15%uint63;16%uint63;38%uint63;4%uint63;3%uint63;36%uint63;one;59%uint63;1398164801%uint63]then zero else sub zero 22%uint63))end.
+Definition after_init parent thread argv result:=if lt result zero then Init_log argv(sub zero result)(Init_done(PrimInt63.lsl 127%uint63 8%uint63))
+ else Init_threads parent(fun threads=>match threads with []=>Init_exit|_::_=>Init_spawn thread Init_exit end).
+Definition init_thread parent argv env:=Process_context(fun context=>Process_field_get parent Process_pid(fun pid=>
+ Process_thread parent pid context(fun thread=>match argv with []=>Process_empty_argv|path::_=>Process_init_exec thread path argv env(after_init parent thread argv)end))).
+Definition init_descriptors parent argv env tty (stdin_null:bool):=Process_object(if stdin_null then None else Some tty)(fun input=>Process_install parent input(
+ Process_object(Some tty)(fun output=>Process_install parent output(Process_object(Some tty)(fun error=>Process_install parent error(init_thread parent argv env)))))).
+Definition start_init argv env cwd tty (stdin_null:bool):=Process_console tty(Process_new(fun parent=>Process_field_get parent Process_pid(fun pid=>
+ Process_init_pid pid(Process_cwd parent cwd(init_descriptors parent argv env tty stdin_null))))).
+End Actions.
+Arguments Select_done {P A} value.
+Arguments Select_field {P A} process field continue.
+Arguments Select_reaped {P A} process continue.
+Arguments Select_status {P A} process continue.
+Arguments Select_fold {P A} predicate continue.
+Definition main:=(@start,@start_init,@mine,@children,@find_status,@find_child,@reap,@after_init).
