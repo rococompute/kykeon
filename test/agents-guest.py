@@ -94,6 +94,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("agents", nargs="*", metavar="AGENT", help=", ".join(VERSIONS))
     parser.add_argument("--live", action="store_true", help="call real models with synthetic data")
+    parser.add_argument("--keep-images", action="store_true",
+                        help="retain successful smoke rootfs archives for debugging")
     args = parser.parse_args()
     if set(args.agents) - VERSIONS.keys():
         parser.error("unknown agent; choose from " + ", ".join(VERSIONS))
@@ -115,6 +117,8 @@ def main():
         print(f"Testing {agent} ({mode})...", flush=True)
         try:
             result = (live if args.live else smoke)(run, agent, env)
+            if not args.live and not args.keep_images:
+                (run / agent / f"{agent}-run.tar").unlink(missing_ok=True)
             report["agents"][agent] = {"passed": True, **result}
             print(f"  PASS: {agent}", flush=True)
         except (OSError, RuntimeError, ValueError) as exc:

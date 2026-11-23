@@ -213,7 +213,10 @@ agent's configured provider; Pi, OpenCode and Prime default to xAI `grok-4`
 runs no commands: each agent must edit a file, run a missing command
 (`kykeon-proof`, which must fail in the guest without reaching the backend),
 checkpoint, and restore the files into a second guest. Logs and JSON reports stay under the gitignored
-`build/agent-validation/` directory. A timeout or failed assertion fails the run.
+`build/agent-validation/` directory. Successful smoke rootfs archives are removed
+after each profile; use `--keep-images` to retain them for debugging. Reports,
+console logs, and failed-profile images remain. A timeout or failed assertion
+fails the run.
 
 The offline packaging suites are `python3 test/pi-support.py`,
 `python3 test/pi-runtime.py`, `python3 test/opencode-support.py` and
