@@ -59,3 +59,6 @@ unikernel/lx/kernel_transport.mli
 
 unikernel/lx/kernel_vector.ml
 unikernel/lx/kernel_vector.mli
+
+unikernel/lx/kernel_mapping.ml
+unikernel/lx/kernel_mapping.mli

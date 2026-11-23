@@ -20,6 +20,8 @@ module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
 module Abi_memory = Kernel_abi_adapter.Make(Guest)
+module Mapping = Kernel_mapping
+module Mapping_runtime = Kernel_mapping_adapter.Make(Guest)
 module Vector = Kernel_vector
 module Vector_runtime = Kernel_vector_adapter.Make(Guest)
 module Transport = Kernel_transport
@@ -715,6 +717,32 @@ let claim_fixed p ~ino segs =
         p.fixed <- ino :: p.fixed;
         `Fresh
       end
+
+let mapping_state p = {
+  Mapping.map_ranges = p.maps; file_ranges = p.fmaps;
+  break_lower = p.brk_lo; break_current = p.brk; break_upper = p.brk_hi;
+  has_high = p.hvm <> None
+}
+
+let mapping_effects p =
+  let high () = match p.hvm with Some h -> h | None -> assert false in
+  { Mapping_runtime.is_free = Mem.is_free;
+    reserve = Mem.reserve_at; allocate = (fun length -> Mem.alloc length);
+    file = (fun fd -> match get_fd p fd with Some {obj={k=Reg n;_};_} -> Some n | _ -> None);
+    shared_lookup = (fun n offset length -> shared_lookup n.Vfs.ino offset length);
+    record_shared = (fun n offset length address ->
+      Hashtbl.replace shared_maps n.Vfs.ino ((offset,length,address)::Option.value ~default:[] (Hashtbl.find_opt shared_maps n.Vfs.ino)));
+    read_file = Vfs.pread_guest;
+    add = add_map p; remove = remove_range p;
+    file_add = (fun address length -> p.fmaps <- (address,length)::p.fmaps);
+    ensure_high = (fun () -> let h=ensure_hvm p in h.next_va,h.resv);
+    high_release = (fun address length -> hvm_release (high ()) p.space address length);
+    high_add = (fun address length -> let h=high () in h.resv <- (address,length)::h.resv);
+    high_remove = (fun address length -> resv_remove (high ()) address length);
+    high_next = (fun address -> (high ()).next_va <- address);
+    high_log = (fun address stop -> if !trace then Log.info (fun m -> m "[%d] high reservation %#x-%#x" p.pid address stop));
+    set_break = (fun value -> p.brk <- value); set_break_upper = (fun value -> p.brk_hi <- value)
+  }
 
 (* ---------------- process lifecycle ---------------- *)
 
@@ -1572,124 +1600,21 @@ let syscall th nr : int Lwt.t =
       | Some t -> sleep_ns t >|= fun () -> 0
       | None -> ret (-enosys))
   (* --- memory --- *)
-  | Dispatch.Sys_brk ->
-      let want = a 0 in
-      if want = 0 || want < p.brk_lo then ret p.brk
-      else begin
-        let want_hi = Mem.round_up want in
-        if want_hi <= p.brk_hi then (p.brk <- want; ret p.brk)
-        else if Mem.is_free p.brk_hi (want_hi - p.brk_hi) && Mem.reserve_at p.brk_hi (want_hi - p.brk_hi) then begin
-          add_map p p.brk_hi (want_hi - p.brk_hi);
-          p.brk_hi <- want_hi;
-          p.brk <- want;
-          ret p.brk
-        end
-        else ret p.brk
-      end
-  | Dispatch.Sys_mmap -> (
-      let addr = a 0 and len = a 1 and flags = a 3 and fd = s32 (a 4) and off = a 5 in
-      if len <= 0 then ret (-einval)
-      else
-        let len' = Mem.round_up len in
-        let fixed = flags land 0x10 <> 0 || flags land 0x100000 <> 0 in
-        let anon = flags land 0x20 <> 0 in
-        let prot = a 2 in
-        let high_ok = anon && flags land 3 <> 1 in
-        if high_ok && fixed && addr >= Guest.high_base then begin
-          (* (re)map inside a high reservation: fresh zero pages *)
-          let h = ensure_hvm p in
-          hvm_release h p.space addr len';
-          if not (in_resv h addr && in_resv h (addr + len' - 1)) then h.resv <- (addr, len') :: h.resv;
-          ret addr
-        end
-        (* a hint inside an existing mapping is not honoured (Linux picks
-           another address; V8 relies on it to keep its trusted space out
-           of its sandbox) *)
-        else if high_ok && (not fixed) && (len' >= 0x4000_0000 || (prot = 0 && len' >= 0x400_0000)) then begin
-          (* a big reservation: high, demand-paged virtual memory *)
-          let h = ensure_hvm p in
-          let va = (h.next_va + 0x1f_ffff) land lnot 0x1f_ffff in
-          if va + len' > Guest.high_top then ret (-enomem)
-          else begin
-            h.next_va <- va + len';
-            h.resv <- (va, len') :: h.resv;
-            if !trace then Log.info (fun m -> m "[%d] high reservation %#x-%#x" p.pid va (va + len'));
-            ret va
-          end
-        end
-        else
-        let shared_file =
-          if flags land 3 = 1 && flags land 0x20 = 0 && fd >= 0 then
-            match get_fd p fd with Some { obj = { k = Reg n; _ }; _ } -> Some n | _ -> None
-          else None
-        in
-        match shared_file with
-        | Some n when not fixed -> (
-            match shared_lookup n.ino off len' with
-            | Some addr -> ret addr
-            | None -> (
-                match Mem.alloc len' with
-                | None -> ret (-enomem)
-                | Some m ->
-                    Hashtbl.replace shared_maps n.ino ((off, len', m) :: Option.value ~default:[] (Hashtbl.find_opt shared_maps n.ino));
-                    Vfs.pread_guest n off m len >|= fun _ -> m))
-        | _ ->
-        let where =
-          if fixed then (if Mem.reserve_at addr len' then Some addr else None)
-          else if addr <> 0 && Mem.is_free (Mem.round_down addr) len' then (if Mem.reserve_at addr len' then Some (Mem.round_down addr) else None)
-          else Mem.alloc len'
-        in
-        match where with
-        | None -> ret (-enomem)
-        | Some m -> (
-            if fixed then begin remove_range p m len'; ignore (Mem.reserve_at m len') end;
-            add_map p m len';
-            if flags land 0x20 <> 0 || fd < 0 then ret m
-            else
-              match get_fd p fd with
-              | Some { obj = { k = Reg n; _ }; _ } ->
-                  p.fmaps <- (m, len') :: p.fmaps;
-                  Vfs.pread_guest n off m len >|= fun _ -> Guest.sync_icache (); m
-              | _ -> ret m))
-  | Dispatch.Sys_high_munmap -> (
-      match p.hvm with
-      | Some h -> let l = Mem.round_up (a 1) in hvm_release h p.space (a 0) l; resv_remove h (a 0) l; ret 0
-      | None -> ret (-einval))
-  | Dispatch.Sys_high_madvise -> (
-      match (p.hvm, a 2) with
-      | Some h, (4 | 8 | 9) (* DONTNEED, FREE, REMOVE *) -> hvm_release h p.space (a 0) (Mem.round_up (a 1)); ret 0
-      | _ -> ret 0)
+  | Dispatch.Sys_brk -> Mapping_runtime.perform (mapping_effects p) (Mapping.brk (mapping_state p) (a 0))
+  | Dispatch.Sys_mmap ->
+      Mapping_runtime.perform (mapping_effects p)
+        (Mapping.mmap Guest.high_base Guest.high_top (a 0) (a 1) (a 2) (a 3) (s32 (a 4)) (a 5))
+  | Dispatch.Sys_high_munmap ->
+      Mapping_runtime.perform (mapping_effects p) (Mapping.high_munmap (mapping_state p) (a 0) (a 1))
+  | Dispatch.Sys_high_madvise ->
+      Mapping_runtime.perform (mapping_effects p) (Mapping.high_madvise (mapping_state p) (a 0) (a 1) (a 2))
   | Dispatch.Sys_munmap ->
-      let a0 = Mem.round_down (a 0) in
-      let is_shared = Hashtbl.fold (fun _ l acc -> acc || List.exists (fun (_, fl, ad) -> a0 >= ad && a0 < ad + fl) l) shared_maps false in
-      if not is_shared then remove_range p a0 (Mem.round_up (a 1));
-      ret 0
-  | Dispatch.Sys_mremap -> (
-      let old = a 0 and olen = Mem.round_up (a 1) and nlen = Mem.round_up (a 2) and flags = a 3 in
-      match List.find_opt (fun (s, n) -> old >= s && old + olen <= s + n) p.maps with
-      | None -> ret (-efault)
-      | Some _ ->
-          if nlen <= olen then (remove_range p (old + nlen) (olen - nlen); ret old)
-          else if Mem.is_free (old + olen) (nlen - olen) then (ignore (Mem.reserve_at (old + olen) (nlen - olen)); add_map p (old + olen) (nlen - olen); ret old)
-          else if flags land 1 = 0 then ret (-enomem)
-          else (
-            match Mem.alloc nlen with
-            | None -> ret (-enomem)
-            | Some m -> Guest.memmove m old olen; add_map p m nlen; remove_range p old olen; ret m))
+      let shared = Hashtbl.fold (fun ino _ acc -> List.rev_append (shared_ranges ino) acc) shared_maps [] in
+      Mapping_runtime.perform (mapping_effects p) (Mapping.munmap shared (a 0) (a 1))
+  | Dispatch.Sys_mremap ->
+      Mapping_runtime.perform (mapping_effects p) (Mapping.mremap (mapping_state p) (a 0) (a 1) (a 2) (a 3))
   | Dispatch.Sys_dontneed ->
-      (* MADV_DONTNEED: anonymous pages read back as zero; private file pages
-         read back from the file, which (unmodified) is what they hold *)
-      let lo = Mem.round_down (a 0) in
-      let hi = lo + Mem.round_up (a 1) in
-      let pieces =
-        List.fold_left
-          (fun acc (fs, fl) ->
-            let fe = fs + fl in
-            List.concat_map (fun (x, y) -> if fe <= x || fs >= y then [ (x, y) ] else (if x < fs then [ (x, fs) ] else []) @ if y > fe then [ (fe, y) ] else []) acc)
-          [ (lo, hi) ] p.fmaps
-      in
-      List.iter (fun (x, y) -> Guest.memset x 0 (y - x)) pieces;
-      ret 0
+      Mapping_runtime.perform (mapping_effects p) (Mapping.dontneed (mapping_state p) (a 0) (a 1))
   | Dispatch.Sys_close_range ->
       let lo = u32 (a 0) and hi = u32 (a 1) and cloexec = a 2 land 4 <> 0 in
       let fds = Hashtbl.fold (fun n _ acc -> if n >= lo && n <= hi then n :: acc else acc) p.fds [] in

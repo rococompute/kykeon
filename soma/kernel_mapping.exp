@@ -1,0 +1,30 @@
+Theorem invalid_mmap_has_no_effect : forall Node high_base high_top address length protection flags fd offset,
+  le length zero = true -> @mmap Node high_base high_top address length protection flags fd offset = Mapping_done (sub zero 22%uint63).
+Proof. intros. unfold mmap. now rewrite H. Qed.
+Theorem zero_break_has_no_effect : forall Node state,
+  @brk Node state zero = Mapping_done (break_current state).
+Proof. reflexivity. Qed.
+Theorem missing_high_unmap_rejected : forall Node state address length,
+  has_high state = false -> @high_munmap Node state address length = Mapping_done (sub zero 22%uint63).
+Proof. intros. unfold high_munmap. now rewrite H. Qed.
+Theorem unknown_high_advice_has_no_effect : forall Node state address length,
+  @high_madvise Node state address length zero = Mapping_done zero.
+Proof. intros. unfold high_madvise. destruct (has_high state); reflexivity. Qed.
+Theorem missing_remap_has_no_effect : forall Node state old old_length new_length flags,
+  map_ranges state = [] -> @mremap Node state old old_length new_length flags = Mapping_done (sub zero 14%uint63).
+Proof. intros. unfold mremap. rewrite H. reflexivity. Qed.
+Theorem fixed_mapping_reserves_first : forall Node address length (continue : option PrimInt63.int -> mapping_action Node),
+  choose_mapping address length true continue = Mapping_reserve address length (fun ok => continue (if ok then Some address else None)).
+Proof. reflexivity. Qed.
+Theorem page_up_crosses_boundary : map_up 4097%uint63 = 8192%uint63.
+Proof. reflexivity. Qed.
+Theorem page_down_truncates_boundary : map_down 4097%uint63 = 4096%uint63.
+Proof. reflexivity. Qed.
+Theorem empty_file_discard_zero_plan : forall Node state address length,
+  file_ranges state = [] -> @dontneed Node state address length = Mapping_zeroes
+    [(map_down address, sub (add (map_down address) (map_up length)) (map_down address))].
+Proof. intros. unfold dontneed, discard_pieces. rewrite H. reflexivity. Qed.
+Theorem contained_break_avoids_allocator : forall Node state want,
+  eq want zero = false -> lt want (break_lower state) = false -> le (map_up want) (break_upper state) = true ->
+  @brk Node state want = Mapping_break want (Mapping_done want).
+Proof. intros. unfold brk. now rewrite H,H0,H1. Qed.

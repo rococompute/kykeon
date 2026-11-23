@@ -1,0 +1,150 @@
+(** Mapping syscall policy. Native primitives own storage, allocation, guest
+    memory and asynchronous file reads; all decisions/order are requests. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import kernel_policy.
+Import ListNotations.
+Definition map_up value := PrimInt63.land (add value 4095%uint63) (complement 4095%uint63).
+Definition map_down value := PrimInt63.land value (complement 4095%uint63).
+Record mapping_state := {
+  map_ranges : list (PrimInt63.int * PrimInt63.int);
+  file_ranges : list (PrimInt63.int * PrimInt63.int);
+  break_lower : PrimInt63.int; break_current : PrimInt63.int; break_upper : PrimInt63.int;
+  has_high : bool
+}.
+Inductive mapping_action (Node : Type) :=
+| Mapping_done (result : PrimInt63.int)
+| Mapping_is_free (address length : PrimInt63.int) (continue : bool -> mapping_action Node)
+| Mapping_reserve (address length : PrimInt63.int) (continue : bool -> mapping_action Node)
+| Mapping_allocate (length : PrimInt63.int) (continue : option PrimInt63.int -> mapping_action Node)
+| Mapping_file (fd : PrimInt63.int) (continue : option Node -> mapping_action Node)
+| Mapping_shared_lookup (node : Node) (offset length : PrimInt63.int) (continue : option PrimInt63.int -> mapping_action Node)
+| Mapping_record_shared (node : Node) (offset length address : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_read_file (node : Node) (offset address length : PrimInt63.int) (continue : PrimInt63.int -> mapping_action Node)
+| Mapping_sync (continue : mapping_action Node)
+| Mapping_add (address length : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_remove (address length : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_file_add (address length : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_move (destination source length : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_zeroes (pieces : list (PrimInt63.int * PrimInt63.int))
+| Mapping_ensure_high (continue : PrimInt63.int * list (PrimInt63.int * PrimInt63.int) -> mapping_action Node)
+| Mapping_high_release (address length : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_high_add (address length : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_high_remove (address length : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_high_next (address : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_high_log (address stop : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_break (value : PrimInt63.int) (continue : mapping_action Node)
+| Mapping_break_upper (value : PrimInt63.int) (continue : mapping_action Node).
+Arguments Mapping_done {Node} result.
+Arguments Mapping_is_free {Node} address length continue.
+Arguments Mapping_reserve {Node} address length continue.
+Arguments Mapping_allocate {Node} length continue.
+Arguments Mapping_file {Node} fd continue.
+Arguments Mapping_shared_lookup {Node} node offset length continue.
+Arguments Mapping_record_shared {Node} node offset length address continue.
+Arguments Mapping_read_file {Node} node offset address length continue.
+Arguments Mapping_sync {Node} continue.
+Arguments Mapping_add {Node} address length continue.
+Arguments Mapping_remove {Node} address length continue.
+Arguments Mapping_file_add {Node} address length continue.
+Arguments Mapping_move {Node} destination source length continue.
+Arguments Mapping_zeroes {Node} pieces.
+Arguments Mapping_ensure_high {Node} continue.
+Arguments Mapping_high_release {Node} address length continue.
+Arguments Mapping_high_add {Node} address length continue.
+Arguments Mapping_high_remove {Node} address length continue.
+Arguments Mapping_high_next {Node} address continue.
+Arguments Mapping_high_log {Node} address stop continue.
+Arguments Mapping_break {Node} value continue.
+Arguments Mapping_break_upper {Node} value continue.
+Definition choose_mapping {Node} address length (fixed : bool)
+  (continue : option PrimInt63.int -> mapping_action Node) :=
+  if fixed then Mapping_reserve address length (fun ok => continue (if ok then Some address else None))
+  else if negb (eq address zero) then Mapping_is_free (map_down address) length (fun free =>
+    if free then Mapping_reserve address length (fun ok => continue (if ok then Some (map_down address) else None))
+    else Mapping_allocate length continue)
+  else Mapping_allocate length continue.
+Definition finish_mapping {Node} (fixed anonymous : bool) fd offset length rounded address : mapping_action Node :=
+  let finish := Mapping_add address rounded
+    (if anonymous || lt fd zero then Mapping_done address
+     else Mapping_file fd (fun found => match found with
+       | None => Mapping_done address
+       | Some node => Mapping_file_add address rounded (Mapping_read_file node offset address length
+           (fun _ => Mapping_sync (Mapping_done address))) end)) in
+  if fixed then Mapping_remove address rounded (Mapping_reserve address rounded (fun _ => finish)) else finish.
+Definition low_mapping {Node} address length rounded flags fd offset (fixed anonymous : bool) : mapping_action Node :=
+  let ordinary := choose_mapping address rounded fixed (fun found => match found with
+    | None => Mapping_done (sub zero 12%uint63)
+    | Some address => finish_mapping fixed anonymous fd offset length rounded address end) in
+  if eq (PrimInt63.land flags 3%uint63) one && negb anonymous && le zero fd then
+    Mapping_file fd (fun found => match found with
+      | Some node => if negb fixed then Mapping_shared_lookup node offset rounded (fun mapped => match mapped with
+          | Some address => Mapping_done address
+          | None => Mapping_allocate rounded (fun allocated => match allocated with
+              | None => Mapping_done (sub zero 12%uint63)
+              | Some address => Mapping_record_shared node offset rounded address
+                  (Mapping_read_file node offset address length (fun _ => Mapping_done address)) end) end)
+        else ordinary
+      | None => ordinary end)
+  else ordinary.
+Definition mmap {Node} high_base high_top address length protection flags fd offset : mapping_action Node :=
+  if le length zero then Mapping_done (sub zero 22%uint63) else
+  let rounded := map_up length in
+  let fixed := negb (eq (PrimInt63.land flags 16%uint63) zero) || negb (eq (PrimInt63.land flags 1048576%uint63) zero) in
+  let anonymous := negb (eq (PrimInt63.land flags 32%uint63) zero) in
+  let high_ok := anonymous && negb (eq (PrimInt63.land flags 3%uint63) one) in
+  if high_ok && fixed && le high_base address then Mapping_ensure_high (fun high =>
+    let '(_, reservations) := high in Mapping_high_release address rounded
+      (if in_reservations address reservations && in_reservations (sub (add address rounded) one) reservations
+       then Mapping_done address else Mapping_high_add address rounded (Mapping_done address)))
+  else if high_ok && negb fixed && (le 1073741824%uint63 rounded || (eq protection zero && le 67108864%uint63 rounded)) then
+    Mapping_ensure_high (fun high => let '(next, _) := high in
+      let address := PrimInt63.land (add next 2097151%uint63) (complement 2097151%uint63) in
+      if lt high_top (add address rounded) then Mapping_done (sub zero 12%uint63)
+      else Mapping_high_next (add address rounded) (Mapping_high_add address rounded
+        (Mapping_high_log address (add address rounded) (Mapping_done address))))
+  else low_mapping address length rounded flags fd offset fixed anonymous.
+Definition brk {Node} state want : mapping_action Node :=
+  if eq want zero || lt want (break_lower state) then Mapping_done (break_current state) else
+  let upper := map_up want in
+  if le upper (break_upper state) then Mapping_break want (Mapping_done want) else
+  let size := sub upper (break_upper state) in
+  Mapping_is_free (break_upper state) size (fun free =>
+    if free then Mapping_reserve (break_upper state) size (fun reserved => if reserved then
+      Mapping_add (break_upper state) size (Mapping_break_upper upper (Mapping_break want (Mapping_done want)))
+      else Mapping_done (break_current state)) else Mapping_done (break_current state)).
+Definition mremap {Node} state old old_length new_length flags : mapping_action Node :=
+  let old_length := map_up old_length in let new_length := map_up new_length in
+  match find (fun range => let '(start, length) := range in le start old && le (add old old_length) (add start length)) (map_ranges state) with
+  | None => Mapping_done (sub zero 14%uint63)
+  | Some _ => if le new_length old_length then Mapping_remove (add old new_length) (sub old_length new_length) (Mapping_done old)
+    else let size := sub new_length old_length in Mapping_is_free (add old old_length) size (fun free =>
+      if free then Mapping_reserve (add old old_length) size (fun _ => Mapping_add (add old old_length) size (Mapping_done old))
+      else if eq (PrimInt63.land flags one) zero then Mapping_done (sub zero 12%uint63)
+      else Mapping_allocate new_length (fun found => match found with None => Mapping_done (sub zero 12%uint63)
+        | Some address => Mapping_move address old old_length (Mapping_add address new_length
+            (Mapping_remove old old_length (Mapping_done address))) end)) end.
+Definition shared_contains address ranges := existsb (fun range =>
+  let '((_, length), start) := range in le start address && lt address (add start length)) ranges.
+Definition munmap {Node} ranges address length : mapping_action Node :=
+  let address := map_down address in
+  if shared_contains address ranges then Mapping_done zero else Mapping_remove address (map_up length) (Mapping_done zero).
+Definition high_munmap {Node} state address length : mapping_action Node :=
+  if has_high state then let length := map_up length in
+    Mapping_high_release address length (Mapping_high_remove address length (Mapping_done zero))
+  else Mapping_done (sub zero 22%uint63).
+Definition high_madvise {Node} state address length advice : mapping_action Node :=
+  if has_high state && (eq advice 4%uint63 || eq advice 8%uint63 || eq advice 9%uint63)
+  then Mapping_high_release address (map_up length) (Mapping_done zero) else Mapping_done zero.
+Definition split_file_piece fs fe piece := let '(x, y) := piece in
+  if le fe x || le y fs then [piece]
+  else (if lt x fs then [(x, fs)] else []) ++ (if lt fe y then [(fe, y)] else []).
+Definition subtract_file pieces range := let '(fs, length) := range in
+  reverse (fold_left (fun acc piece => rev_append (split_file_piece fs (add fs length) piece) acc) pieces []).
+Definition discard_pieces state address length :=
+  let lo := map_down address in
+  fold_left subtract_file (file_ranges state) [(lo, add lo (map_up length))].
+Definition dontneed {Node} state address length : mapping_action Node :=
+  Mapping_zeroes (reverse (fold_left (fun acc piece => let '(x, y) := piece in (x, sub y x) :: acc)
+    (discard_pieces state address length) [])).
+Definition main := (@mmap, @brk, @mremap, @munmap, @high_munmap, @high_madvise, @dontneed).

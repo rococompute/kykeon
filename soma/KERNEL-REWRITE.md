@@ -96,6 +96,19 @@ Guest checks verify gathered writes, a readv result that precedes EAGAIN,
 small dirent buffers and subsequent directory reads. Directory snapshot
 construction and underlying object/VFS primitives remain migration work.
 
+`kernel_mapping.soma` owns brk/mmap/mremap/munmap and discard/advice handlers:
+low/high/shared address selection, reservation/extension choices, mapping and
+file-mapping updates, shared reuse, file-fill ordering, move/copy decisions and
+file-range exclusion from zeroing. Ten local properties and 388,488 original
+handler comparisons cover ordered primitive requests, return values and final
+process/shared/high state, including signed wraparound, reserve failures and
+state changes across suspended file reads. Guest tests grow/shrink mappings,
+check shared/private file views and mirrored file writes, and touch/remap/discard
+a 1 GiB high reservation without allocating its entire span. The shared native
+executor retains allocation/storage, high-frame management, memory operations
+and VFS reads as explicit boundaries. These local contracts do not prove full
+virtual-memory semantics or memory safety.
+
 ## Remaining kernel scope
 
 1. Remaining scalar/ABI policies
@@ -106,7 +119,8 @@ construction and underlying object/VFS primitives remain migration work.
    updates and guest-structure layouts.
 3. Process/thread lifecycle, clone/exec/wait and signal syscall handlers.
    Delivery/return/pending policies are in Soma.
-4. Low/high memory reservations, copy-on-write/fixed images and mapping effects.
+4. High-frame allocation/release, copy-on-write/fixed-image ownership and memory
+   lifecycle. Mapping syscall decisions and their ordered requests are in Soma.
 5. Scheduling/trap orchestration and the remaining mutable kernel state, with
    native guest-machine operations kept as explicit runtime boundaries.
 

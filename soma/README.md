@@ -135,6 +135,15 @@ and directory fault prefixes. Guest checks cover small directory buffers and
 readv progress before EAGAIN. The manifest is `build/soma-kernel_vector.json`.
 Directory snapshots and underlying VFS primitives remain migration work.
 
+`kernel_mapping.soma` owns mapping syscall decisions and ordered requests:
+brk, shared/private/low/high mmap, remap, unmap and discard/advice. Ten local
+properties and 388,488 reference comparisons cover fault prefixes and final
+process/shared state as well as arithmetic and allocation decisions. Guest
+checks cover resized mappings, shared file views/mirroring and demand-paged
+high remap/discard. `build/soma-kernel_mapping.json` records the audited gate.
+Storage, VFS/allocator primitives and high-frame lifecycle remain boundaries;
+these properties do not establish full VM correctness or memory safety.
+
 ## Shell parser: used by the production image
 
 `shell_parser.soma` defines the shell token/command syntax and parses command

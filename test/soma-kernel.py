@@ -192,6 +192,53 @@ for _ in range(8):
         mapping[4094:4100] = b"mapped"
         assert mapping[4094:4100] == b"mapped"
 
+# Preserve data through growing/moving and shrinking anonymous mappings.
+with mmap.mmap(-1, 8192) as mapping:
+    mapping[:8] = b"remapped"
+    mapping.resize(16384)
+    assert mapping[:8] == b"remapped" and mapping[8192:8200] == b"\x00" * 8
+    mapping.resize(4096)
+    assert mapping[:8] == b"remapped"
+    mapping.madvise(mmap.MADV_DONTNEED)
+    assert mapping[:8] == b"\x00" * 8
+
+# Shared file mappings reuse storage; file writes mirror into shared views.
+path = "/tmp/soma-shared-mapping"
+with open(path, "w+b") as stream:
+    stream.write(b"original" + b"\x00" * (4096-8))
+    stream.flush()
+    with mmap.mmap(stream.fileno(), 4096, flags=mmap.MAP_SHARED) as left:
+        with mmap.mmap(stream.fileno(), 4096, flags=mmap.MAP_SHARED) as right:
+            with mmap.mmap(stream.fileno(), 4096, flags=mmap.MAP_PRIVATE) as private:
+                left[:4] = b"view"
+                assert right[:4] == b"view" and private[:8] == b"original"
+                os.pwrite(stream.fileno(), b"file", 0)
+                assert left[:4] == right[:4] == b"file"
+                assert private[:8] == b"original"
+os.unlink(path)
+
+# Demand-paged high reservations use little physical memory despite the span.
+libc_mapping = ctypes.CDLL(None, use_errno=True)
+libc_mapping.syscall.restype = ctypes.c_long
+def mapping_syscall(number, *arguments):
+    return libc_mapping.syscall(ctypes.c_long(number), *(ctypes.c_long(value) for value in arguments))
+assert mapping_syscall(222, 0, 0, 3, 0x22, -1, 0) == -1
+assert ctypes.get_errno() == errno.EINVAL
+region = mapping_syscall(222, 0, 1 << 30, 3, 0x22, -1, 0)
+assert region >= 0x100000000
+try:
+    first = ctypes.c_ubyte.from_address(region)
+    second = ctypes.c_ubyte.from_address(region + 4096)
+    first.value, second.value = 17, 29
+    assert (first.value, second.value) == (17, 29)
+    assert mapping_syscall(222, region, 4096, 3, 0x32, -1, 0) == region
+    assert first.value == 0 and second.value == 29
+    second.value = 31
+    assert mapping_syscall(233, region + 4096, 4096, 4) == 0
+    assert second.value == 0
+finally:
+    assert mapping_syscall(215, region, 1 << 30) == 0
+
 path = "/tmp/soma-kernel-stat"
 with open(path, "wb") as stream:
     stream.write(b"x" * 513)
