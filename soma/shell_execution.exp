@@ -45,30 +45,30 @@ Theorem multiple_commands_are_not_negated : forall C is_negated first second rem
  @negated_pipeline C is_negated (first::second::remaining) = false.
 Proof. intros; destruct remaining; reflexivity. Qed.
 
-Theorem command_pauses_before_catch : forall C I E command,
- @command_start C I E command = Command_pause command.
+Theorem command_pauses_before_catch : forall C I T E command,
+ @command_start C I T E command = Command_pause command.
 Proof. reflexivity. Qed.
-Theorem group_redirects_before_body : forall C I E body redirects,
- @command_dispatch C I E (Command_group_view body redirects) = Command_redirect redirects (Command_list body).
+Theorem group_redirects_before_body : forall C I T E body redirects,
+ @command_dispatch C I T E (Command_group_view body redirects) = Command_redirect redirects (Command_list body).
 Proof. reflexivity. Qed.
-Theorem subshell_redirects_outside_scope : forall C I E body redirects,
- @command_dispatch C I E (Command_subshell_view body redirects) = Command_redirect redirects (Command_subshell (Command_list body)).
+Theorem subshell_redirects_outside_scope : forall C I T E body redirects,
+ @command_dispatch C I T E (Command_subshell_view body redirects) = Command_redirect redirects (Command_subshell (Command_list body)).
 Proof. reflexivity. Qed.
-Theorem empty_if_succeeds_without_list : forall C I E,
- @command_if_step C I E [] [] = Command_done zero.
+Theorem empty_if_succeeds_without_list : forall C I T E,
+ @command_if_step C I T E [] [] = Command_done zero.
 Proof. reflexivity. Qed.
-Theorem if_success_selects_body : forall C I E condition body remaining otherwise,
- @command_if_step C I E ((condition,body)::remaining) otherwise =
+Theorem if_success_selects_body : forall C I T E condition body remaining otherwise,
+ @command_if_step C I T E ((condition,body)::remaining) otherwise =
  Command_if_condition condition (fun status => if PrimInt63.eqb status zero then Command_list body else Command_if remaining otherwise).
 Proof. reflexivity. Qed.
-Theorem command_failure_returns_status : forall C I E command status,
- @command_error C I E command (Failure_command status) = Command_done status.
+Theorem command_failure_returns_status : forall C I T E command status,
+ @command_error C I T E command (Failure_command status) = Command_done status.
 Proof. reflexivity. Qed.
-Theorem unknown_command_error_keeps_handle : forall C I E command error,
- @command_error C I E command (Failure_other error) = Command_fail error.
+Theorem unknown_command_error_keeps_handle : forall C I T E command error,
+ @command_error C I T E command (Failure_other error) = Command_fail error.
 Proof. reflexivity. Qed.
-Theorem filesystem_error_asks_name_first : forall C I E command code,
- (match @command_error C I E command (Failure_filesystem code) with Command_name _ _ => true | _ => false end) = true.
+Theorem filesystem_error_asks_name_first : forall C I T E command code,
+ (match @command_error C I T E command (Failure_filesystem code) with Command_name _ _ => true | _ => false end) = true.
 Proof. reflexivity. Qed.
 Theorem zero_negates_to_one : negate_status zero = one.
 Proof. reflexivity. Qed.
@@ -76,45 +76,88 @@ Theorem nonzero_negates_to_zero : forall status,
  PrimInt63.eqb status zero = false -> negate_status status = zero.
 Proof. intros status H. unfold negate_status. now rewrite H. Qed.
 
-Theorem while_guard_preserves_last : forall C I E until condition body last count,
+Theorem while_guard_preserves_last : forall C I T E until condition body last count,
  PrimInt63.ltsb 100000%uint63 count = true ->
- @command_while_step C I E until condition body last count = Command_done last.
-Proof. intros C I E until condition body last count H. unfold command_while_step. now rewrite H. Qed.
-Theorem while_at_limit_still_tests_condition : forall C I E until condition body last,
- (match @command_while_step C I E until condition body last 100000%uint63 with Command_if_condition _ _ => true | _ => false end) = true.
+ @command_while_step C I T E until condition body last count = Command_done last.
+Proof. intros C I T E until condition body last count H. unfold command_while_step. now rewrite H. Qed.
+Theorem while_at_limit_still_tests_condition : forall C I T E until condition body last,
+ (match @command_while_step C I T E until condition body last 100000%uint63 with Command_if_condition _ _ => true | _ => false end) = true.
 Proof. reflexivity. Qed.
-Theorem while_next_pauses : forall C I E until condition body count status,
- @while_outcome C I E until condition body count (Loop_next status) =
+Theorem while_next_pauses : forall C I T E until condition body count status,
+ @while_outcome C I T E until condition body count (Loop_next status) =
  Command_loop_pause (Command_while until condition body status (PrimInt63.add count one)).
 Proof. reflexivity. Qed.
-Theorem while_continue_keeps_zero_last : forall C I E until condition body count depth,
+Theorem while_continue_keeps_zero_last : forall C I T E until condition body count depth,
  PrimInt63.ltsb one depth = false ->
- @while_outcome C I E until condition body count (Loop_continue depth) =
+ @while_outcome C I T E until condition body count (Loop_continue depth) =
  Command_while until condition body zero (PrimInt63.add count one).
-Proof. intros C I E until condition body count depth H. unfold while_outcome. now rewrite H. Qed.
-Theorem while_outer_break_decrements : forall C I E until condition body count depth,
+Proof. intros C I T E until condition body count depth H. unfold while_outcome. now rewrite H. Qed.
+Theorem while_outer_break_decrements : forall C I T E until condition body count depth,
  PrimInt63.ltsb one depth = true ->
- @while_outcome C I E until condition body count (Loop_break depth) = Command_break (PrimInt63.sub depth one).
-Proof. intros C I E until condition body count depth H. unfold while_outcome. now rewrite H. Qed.
-Theorem for_empty_keeps_last : forall C I E name body last,
- @command_for_step C I E name body last [] = Command_done last.
+ @while_outcome C I T E until condition body count (Loop_break depth) = Command_break (PrimInt63.sub depth one).
+Proof. intros C I T E until condition body count depth H. unfold while_outcome. now rewrite H. Qed.
+Theorem for_empty_keeps_last : forall C I T E name body last,
+ @command_for_step C I T E name body last [] = Command_done last.
 Proof. reflexivity. Qed.
-Theorem for_sets_before_body : forall C I E name body last value remaining,
- @command_for_step C I E name body last (value::remaining) =
+Theorem for_sets_before_body : forall C I T E name body last value remaining,
+ @command_for_step C I T E name body last (value::remaining) =
  Command_set_variable name value (Command_loop_body body (for_outcome name body remaining)).
 Proof. reflexivity. Qed.
-Theorem for_continue_keeps_zero_last : forall C I E name body remaining depth,
+Theorem for_continue_keeps_zero_last : forall C I T E name body remaining depth,
  PrimInt63.ltsb one depth = false ->
- @for_outcome C I E name body remaining (Loop_continue depth) = Command_for name body zero remaining.
-Proof. intros C I E name body remaining depth H. unfold for_outcome. now rewrite H. Qed.
+ @for_outcome C I T E name body remaining (Loop_continue depth) = Command_for name body zero remaining.
+Proof. intros C I T E name body remaining depth H. unfold for_outcome. now rewrite H. Qed.
 Theorem unknown_loop_error_propagates : forall E error,
  @loop_error E (Failure_loop_other error) = inl error.
 Proof. reflexivity. Qed.
-Theorem while_redirects_before_consumable : forall C I E until condition body redirects,
- @command_dispatch C I E (Command_while_view until condition body redirects) =
+Theorem while_redirects_before_consumable : forall C I T E until condition body redirects,
+ @command_dispatch C I T E (Command_while_view until condition body redirects) =
  Command_redirect redirects (Command_consumable (Command_while until condition body zero zero)).
 Proof. reflexivity. Qed.
-Theorem for_expands_before_loop : forall C I E name words body redirects,
- @command_dispatch C I E (Command_for_view name (Some words) body redirects) =
+Theorem for_expands_before_loop : forall C I T E name words body redirects,
+ @command_dispatch C I T E (Command_for_view name (Some words) body redirects) =
  Command_redirect redirects (Command_expand_values words (fun values => Command_for name body zero values)).
+Proof. reflexivity. Qed.
+
+Theorem case_redirects_before_subject : forall C I T E subject arms redirects,
+ @command_dispatch C I T E (Command_case_view subject arms redirects) = Command_redirect redirects
+  (Command_word subject (fun word => Command_expand_subject (match word with Some word => word | None => "" end)
+    (fun words => Command_case (String.concat " " words) arms))).
+Proof. reflexivity. Qed.
+Theorem empty_case_succeeds : forall C I T E subject,
+ @command_case_step C I T E subject [] = Command_done zero.
+Proof. reflexivity. Qed.
+Theorem empty_patterns_produce_original_order : forall C I T E reversed next,
+ @command_patterns_step C I T E [] reversed next = next (reverse reversed).
+Proof. reflexivity. Qed.
+Theorem pattern_step_consumes_token : forall C I T E token remaining reversed next,
+ @command_patterns_step C I T E (token::remaining) reversed next =
+ Command_pattern token (fun words => Command_patterns remaining (rev_append words reversed) next).
+Proof. reflexivity. Qed.
+Theorem nonword_pattern_has_no_expansion : pattern_input None = Pattern_empty.
+Proof. reflexivity. Qed.
+Theorem word_pattern_requests_expansion : forall word, pattern_input (Some word) = Pattern_expand word.
+Proof. reflexivity. Qed.
+Theorem empty_match_patterns_is_false : forall C I T E subject next,
+ @command_match_step C I T E subject [] next = next false.
+Proof. reflexivity. Qed.
+Theorem first_pattern_controls_remainder : forall C I T E subject pattern remaining next,
+ @command_match_step C I T E subject (pattern::remaining) next = Command_match pattern subject
+  (fun matched => if matched then next true else Command_match_patterns subject remaining next).
+Proof. reflexivity. Qed.
+Theorem function_registration_reads_current_table : forall C I T E name body,
+ (match @command_dispatch C I T E (Command_function_view name body) with Command_get_functions _ => true | _ => false end) = true.
+Proof. reflexivity. Qed.
+Theorem function_empty_table_is_singleton : forall C name body,
+ @set_function C name body [] = [(name,body)].
+Proof. reflexivity. Qed.
+Theorem function_replaces_first_binding : forall C name body old remaining,
+ @set_function C name body ((name,old)::remaining) = (name,body)::remaining.
+Proof.
+ intros C name body old remaining.
+ unfold set_function. cbn -[String.eqb].
+ now rewrite String.eqb_refl.
+Qed.
+Theorem function_newest_binding_first : forall C name body functions,
+ hd_error (@set_function C name body functions) = Some (name,body).
 Proof. reflexivity. Qed.

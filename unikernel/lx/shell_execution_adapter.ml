@@ -56,10 +56,10 @@ and pipeline effects commands = execute effects (P.pipeline_start commands)
 and andor effects (first,remaining) = execute effects (P.andor_start Fun.id first remaining)
 let run_list effects script = execute effects (P.list_start script)
 
-type ('c,'i,'q) command_effects = {
+type ('c,'i,'t,'q) command_effects = {
  command_condition : condition_effects;
  pause : unit -> unit Lwt.t;
- view : 'c -> ('c,'i) P.command_view;
+ view : 'c -> ('c,'i,'t) P.command_view;
  simple : 'i -> 'q -> int Lwt.t;
  command : 'c -> 'q -> int Lwt.t;
  list : ('c list * (string * 'c list) list) list -> 'q -> int Lwt.t;
@@ -72,7 +72,12 @@ type ('c,'i,'q) command_effects = {
  classify_loop : exn -> exn P.loop_failure;
  break : int -> exn;
  continue : int -> exn;
- fallback : 'c -> 'q -> int Lwt.t;
+ word : 't -> string option;
+ expand_subject : string -> 'q -> string list Lwt.t;
+ expand_pattern : string -> 'q -> string list Lwt.t;
+ matches : string -> string -> bool;
+ get_functions : unit -> (string * 'c) list;
+ put_functions : (string * 'c) list -> unit;
  classify : exn -> exn P.command_failure;
  simple_word : 'c -> string option;
  strerror : int -> string;
@@ -108,7 +113,18 @@ let rec execute_command effects context = function
  | P.Command_loop_pause next -> effects.pause () >>= fun () -> execute_command effects context next
  | P.Command_break depth -> Lwt.fail (effects.break depth)
  | P.Command_continue depth -> Lwt.fail (effects.continue depth)
- | P.Command_fallback command -> effects.fallback command context
+ | P.Command_word (token,next) -> let word=effects.word token in execute_command effects context (next word)
+ | P.Command_expand_subject (word,next) -> effects.expand_subject word context >>= fun words -> execute_command effects context (next words)
+ | P.Command_case (subject,arms) -> execute_command effects context (P.command_case_step subject arms)
+ | P.Command_patterns (remaining,reversed,next) -> execute_command effects context (P.command_patterns_step remaining reversed next)
+ | P.Command_pattern (token,next) ->
+    Lwt.apply (fun token -> match P.pattern_input (effects.word token) with
+      | P.Pattern_empty -> Lwt.return_nil | P.Pattern_expand word -> effects.expand_pattern word context) token
+    >>= fun words -> execute_command effects context (next words)
+ | P.Command_match_patterns (subject,patterns,next) -> execute_command effects context (P.command_match_step subject patterns next)
+ | P.Command_match (pattern,subject,next) -> let matched=effects.matches pattern subject in execute_command effects context (next matched)
+ | P.Command_get_functions next -> let functions=effects.get_functions () in execute_command effects context (next functions)
+ | P.Command_put_functions (functions,next) -> effects.put_functions functions;execute_command effects context next
  | P.Command_name (command,next) -> let name=effects.simple_word command in execute_command effects context (next name)
  | P.Command_strerror (code,next) -> let message=effects.strerror code in execute_command effects context (next message)
  | P.Command_report_return (text,status) -> effects.report text context >|= fun () -> status

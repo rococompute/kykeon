@@ -88,7 +88,19 @@ let run_command effects context command =
          |`Break n->if n>1 then Lwt.fail(effects.E.break(n-1))else Lwt.return 0
          |`Cont n->if n>1 then Lwt.fail(effects.E.continue(n-1))else loop 0 remaining
       in loop 0 values)
-   | Shell_execution.Command_other_view command -> effects.E.fallback command context)
+   | Shell_execution.Command_case_view (subject,arms,rd) ->
+     effects.E.redirect rd context (fun context->
+       effects.E.expand_subject (Option.value~default:""(effects.E.word subject))context >>= fun subject->
+       let subject=String.concat " " subject in
+       let rec go=function
+       |(patterns,body)::remaining->
+          Lwt_list.map_s(fun token->match effects.E.word token with Some word->effects.E.expand_pattern word context|None->Lwt.return[])patterns
+          >|=List.concat >>= fun patterns->
+          if List.exists(fun pattern->effects.E.matches pattern subject)patterns then effects.E.list body context else go remaining
+       |[]->Lwt.return 0
+       in go arms)
+   | Shell_execution.Command_function_view (name,body) ->
+     effects.E.put_functions((name,body)::List.remove_assoc name(effects.E.get_functions()));Lwt.return 0)
   (fun error -> match effects.E.classify error with
    | Shell_execution.Failure_unbound name -> effects.E.report ("sh: "^name^": unbound variable\n") context >>= fun () -> Lwt.fail(effects.E.command_exit 1)
    | Shell_execution.Failure_command status -> Lwt.return status

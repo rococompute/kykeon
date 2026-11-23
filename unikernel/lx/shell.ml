@@ -1234,23 +1234,6 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       exit=(fun status -> Exit_shell status);
     } in Shell_execution_adapter.run_list effects l
   and run_cmd c ~stdin out =
-    let fallback c (stdin,out) = match c with
-        | Syntax.Case (subject, arms, rd) ->
-            with_redirs rd ~stdin out (fun ~stdin out ->
-                expand ~glob:false ~split:false (match subject with Syntax.W w -> w | _ -> "") >>= fun s ->
-                let s = String.concat " " s in
-                let rec go = function
-                  | (pats, body) :: r ->
-                      Lwt_list.map_s (function Syntax.W w -> expand ~pattern:true w | _ -> Lwt.return []) pats >|= List.concat >>= fun ps ->
-                      if List.exists (fun p -> Glob.matches p s) ps then run_list body ~stdin out else go r
-                  | [] -> Lwt.return 0
-                in
-                go arms)
-        | Syntax.Func (name, body) ->
-            (io.state <- State.with_funcs io.state ((name, body) :: List.remove_assoc name io.state.State.state_funcs));
-            Lwt.return 0
-        | _ -> assert false
-    in
     let module P = Shell_execution in
     let effects = {
       Shell_execution_adapter.command_condition=condition;
@@ -1263,7 +1246,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
         | Syntax.If (arms,otherwise,rd) -> P.Command_if_view (arms,otherwise,rd)
         | Syntax.While (until,condition,body,rd) -> P.Command_while_view (until,condition,body,rd)
         | Syntax.For (name,words,body,rd) -> P.Command_for_view (name,words,body,rd)
-        | command -> P.Command_other_view command);
+        | Syntax.Case (subject,arms,rd) -> P.Command_case_view (subject,arms,rd)
+        | Syntax.Func (name,body) -> P.Command_function_view (name,body));
       simple=(fun items (stdin,out) -> exec_simple items ~stdin out);
       command=(fun command (stdin,out) -> run_cmd command ~stdin out);
       list=(fun body (stdin,out) -> run_list body ~stdin out);
@@ -1277,7 +1261,12 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       expand_values=(fun words _ -> expand_all words);positions=(fun () -> io.state.State.state_pos);
       set_variable=(set_var io);
       classify_loop=(function Break depth -> P.Failure_break depth | Continue depth -> P.Failure_continue depth | error -> P.Failure_loop_other error);
-      break=(fun depth -> Break depth);continue=(fun depth -> Continue depth);fallback;
+      break=(fun depth -> Break depth);continue=(fun depth -> Continue depth);
+      word=(function Syntax.W word -> Some word | _ -> None);
+      expand_subject=(fun word _ -> expand ~glob:false ~split:false word);
+      expand_pattern=(fun word _ -> expand ~pattern:true word);matches=Glob.matches;
+      get_functions=(fun () -> io.state.State.state_funcs);
+      put_functions=(fun functions -> io.state <- State.with_funcs io.state functions);
       classify=(function Unbound name -> P.Failure_unbound name | Cmd_failed status -> P.Failure_command status
         | Vfs.Err code -> P.Failure_filesystem code | error -> P.Failure_other error);
       simple_word=(function Syntax.Simple (Syntax.W word::_) -> Some word | _ -> None);

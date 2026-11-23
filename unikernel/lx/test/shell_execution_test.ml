@@ -7,11 +7,11 @@ exception Loop_break_exn of int
 exception Loop_continue_exn of int
 let context=Lwt.new_key ()
 type command={id:int;status:int;text:string;mode:int;negated:bool;mutation:int}
-type state={mutable status:int;mutable condition:int;mutable errexit:bool;mutable pipefail:bool;mutable piped:bool;mutable count:int;mutable registered:int}
+type state={mutable status:int;mutable condition:int;mutable errexit:bool;mutable pipefail:bool;mutable piped:bool;mutable count:int;mutable registered:int;mutable functions:(string*command)list}
 type runtime={state:state;events:string list ref;pending:(unit->unit)Queue.t;captures:(int*Buffer.t)list ref;output:Buffer.t;effects:(command,int*Buffer.t)E.effects}
 let make_runtime ~initial ~fault ~kind =
  let status,condition,errexit,pipefail=initial in
- let state={status;condition;errexit;pipefail;piped=false;count=0;registered=0} in
+ let state={status;condition;errexit;pipefail;piped=false;count=0;registered=0;functions=["same",{id=901;status=0;text="old";mode=0;negated=false;mutation=0};"keep",{id=902;status=0;text="kept";mode=0;negated=false;mutation=0};"same",{id=903;status=0;text="older";mode=0;negated=false;mutation=0}]} in
  let events=ref [] and left=ref fault and captures=ref [] and next_capture=ref 0 in
  let pending=Queue.create () and output=Buffer.create 32 in
  let log text=
@@ -56,7 +56,7 @@ let make_runtime ~initial ~fault ~kind =
  } in {state;events;pending;captures;output;effects}
 let state_snapshot runtime=
  let s=runtime.state in
- s.status,s.condition,s.errexit,s.pipefail,s.piped,s.count,s.registered,Buffer.contents runtime.output,List.map(fun(id,b)->id,Buffer.contents b)!(runtime.captures)
+ s.status,s.condition,s.errexit,s.pipefail,s.piped,s.count,s.registered,s.functions,Buffer.contents runtime.output,List.map(fun(id,b)->id,Buffer.contents b)!(runtime.captures)
 let promise_status=function
  |`Thrown error->"Throw:"^Printexc.to_string error
  |`Promise promise->match Lwt.state promise with Lwt.Return rc->"Return:"^string_of_int rc|Lwt.Fail e->"Fail:"^Printexc.to_string e|Lwt.Sleep->"Sleep"
@@ -124,7 +124,7 @@ let () =
 
 module P=Shell_execution
 let ast_checked=ref 0
-let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans views engine =
+let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans ~expansions views engine =
  let runtime=make_runtime ~initial ~fault:None ~kind in
  let remaining=ref fault in
  let log text=
@@ -184,7 +184,15 @@ let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans views engi
     |_->P.Failure_loop_other error);
    break=(fun depth->log("break:"^string_of_int depth);Loop_break_exn depth);
    continue=(fun depth->log("continue:"^string_of_int depth);Loop_continue_exn depth);
-   fallback=(fun command channel->log(Printf.sprintf"fallback:%d:ctx=%d"command.id channel);runtime.effects.run_command command);
+   word=(fun token->log("word:"^string_of_int token.id);if token.negated then None else Some token.text);
+   expand_subject=(fun word channel->let mode,values=Option.value~default:(0,[word])(List.assoc_opt word expansions)in unit_effect mode(Printf.sprintf"subject:%s:ctx=%d"word channel)>|=fun()->values);
+   expand_pattern=(fun word channel->let mode,values=Option.value~default:(0,[word])(List.assoc_opt word expansions)in unit_effect mode(Printf.sprintf"pattern:%s:ctx=%d"word channel)>|=fun()->values);
+   matches=(fun pattern subject->log("match:"^pattern^":"^subject);if pattern="raise-pattern"then raise(Command_fault 2)else Glob.matches pattern subject);
+   get_functions=(fun()->log"get-functions";runtime.state.functions);
+   put_functions=(fun functions->log"put-functions";
+      let allowed=List.map snd runtime.state.functions@List.filter_map(fun(_,view)->match view with P.Command_function_view(_,body)->Some body|_->None)views in
+      if not(List.for_all(fun(_,body)->List.exists((==)body)allowed)functions)then failwith"function-body identity changed";
+      runtime.state.functions<-functions;if kind>=2 then log"functions-written");
    classify=(fun error->log("classify:"^Printexc.to_string error);match error with Command_fault id->(match id mod 4 with
        0->P.Failure_unbound"missing"|1->P.Failure_command(id mod 7)|2->P.Failure_filesystem 2|_->P.Failure_other error)
        |_->P.Failure_other error);
@@ -195,10 +203,10 @@ let ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans views engi
  }in
  dispatch:=(fun channel command->engine effects channel command);
  runtime,(fun command->engine effects 10 command)
-let check_ast ?(plans=[]) ?fault ?(kind=0) ?(pause_mode=0) ?(report_mode=0) ?(initial=(5,0,false,false)) views command=
+let check_ast ?(expansions=[]) ?(plans=[]) ?fault ?(kind=0) ?(pause_mode=0) ?(report_mode=0) ?(initial=(5,0,false,false)) views command=
  incr ast_checked;
- let old,startold=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans views O.run_command in
- let fresh,startnew=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans views E.run_command in
+ let old,startold=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans ~expansions views O.run_command in
+ let fresh,startnew=ast_runtime ~initial ~fault ~kind ~pause_mode ~report_mode ~plans ~expansions views E.run_command in
  let expected=observe old(fun()->startold command)and actual=observe fresh(fun()->startnew command)in
  if expected<>actual then failwith(Printf.sprintf"AST mismatch case=%d command=%d pause=%d report=%d fault=%s old=%s new=%s"!ast_checked command.id pause_mode report_mode
   (match fault with None->"none"|Some n->string_of_int n)(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
@@ -218,7 +226,7 @@ let ()=
   [10,P.Command_if_view([],script no,rd)],command 10 0;
   [10,P.Command_if_view([script yes,script no],script fail,rd)],command 10 0;
   [10,P.Command_if_view([script no,script fail;script delayed,script yes],script fail,rd)],command 10 0;
-  [10,P.Command_other_view fail],command 10 0;
+  [10,P.Command_simple_view fail],command 10 0;
   [10,P.Command_group_view(script yes,command~mode:3 102 0)],command 10 0;
   [10,P.Command_group_view(script yes,command 100 1)],command 10 0;
   [10,P.Command_not_view(command 11 0);11,P.Command_group_view(script no,rd)],command 10 0;
@@ -292,7 +300,8 @@ let loop_bound engine =
   consumable=(fun context->context,(fun()->incr cleanups;Lwt.return_unit));
   expand_values=(fun _ _->assert false);positions=(fun()->[]);set_variable=(fun _ _->assert false);
   classify_loop=(fun error->P.Failure_loop_other error);break=(fun depth->Loop_break_exn depth);continue=(fun depth->Loop_continue_exn depth);
-  fallback=(fun _ _->assert false);classify=(fun error->P.Failure_other error);simple_word=(fun _->None);
+  word=(fun _->None);expand_subject=(fun _ _->assert false);expand_pattern=(fun _ _->assert false);matches=(fun _ _->assert false);
+  get_functions=(fun()->[]);put_functions=(fun _->assert false);classify=(fun error->P.Failure_other error);simple_word=(fun _->None);
   strerror=string_of_int;report=(fun _ _->Lwt.return_unit);command_exit=(fun status->Exit status)}in
  let promise=engine effects () 0 in
  let status=match Lwt.state promise with Lwt.Return status->status|Lwt.Fail error->raise error|Lwt.Sleep->failwith"lean bound unexpectedly slept"in
@@ -339,3 +348,65 @@ let () =
  check_cleanup();
  Shell.consumable:=old_consumable;
  Printf.printf"shell execution loops: production consumable closure/ref identity, input caching, break/continue/return/error/cancel cleanup passed\n%!"
+
+let () =
+ let before= !ast_checked in
+ let token ?(nonword=false) id text=let base=command id 0 in {base with text;negated=nonword}in
+ let subject=token 501 "subject"and first=token 502 "first"and second=token 503 "second"and third=token 504 "third"in
+ let script c=[([c],[])]in
+ let yes=command 510 7 and no=command 511 3 and rd=command 512 0 and root=command 513 0 in
+ let expansions=["subject",(0,["alpha";"beta"]);"first",(0,["never";"alpha*"]);"second",(1,["nope"]);"third",(0,["raise-pattern"]);"bad",(2,["*"])]in
+ let fixtures=[
+  expansions,[513,P.Command_case_view(subject,[],rd)];
+  expansions,[513,P.Command_case_view(subject,[[],script no],rd)];
+  expansions,[513,P.Command_case_view(subject,[[first;second],script yes;[third],script no],rd)];
+  expansions,[513,P.Command_case_view(subject,[[second],script yes;[first],script no],rd)];
+  expansions,[513,P.Command_case_view(subject,[[token~nonword:true 520 "first";second],script no;[first],script yes],rd)];
+  expansions,[513,P.Command_case_view(token~nonword:true 521 "ignored",[[token 522 "*"],script yes],rd)];
+  expansions,[513,P.Command_case_view(subject,[[first;token 523 "bad"],script yes],rd)];
+  expansions,[513,P.Command_case_view(subject,[[third],script yes],rd)];
+  expansions,[513,P.Command_case_view(subject,[[first],script yes],command~mode:3 514 0)];
+  expansions,[513,P.Command_case_view(subject,[[first],script yes],command 514 1)];
+  [],[513,P.Command_function_view("same",yes)];
+  [],[513,P.Command_function_view("fresh",no)];
+  [],[513,P.Command_function_view("",yes)];
+ ]in
+ List.iter(fun(expansions,views)->List.iter(fun initial->List.iter(fun pause_mode->List.iter(fun report_mode->check_ast~expansions~initial~pause_mode~report_mode views root)[0;1;2;3;4])[0;1;2;3;4])[(5,0,false,false);(5,0,true,true);(5,2,true,true)])fixtures;
+ List.iter(fun(expansions,views)->List.iter(fun kind->for fault=0 to 40 do
+  check_ast~expansions~fault~kind views root;
+  check_ast~expansions~fault~kind~pause_mode:1~report_mode:1 views root
+ done)[0;1;2;3])fixtures;
+ let random=Random.State.make[|271828;1828|]in
+ let words=["first";"second";"third";"bad";"*";"alpha*";"nomatch"]in
+ for _=1 to 5000 do
+  let arms=List.init(Random.State.int random 7)(fun _->
+   List.init(Random.State.int random 5)(fun id->token~nonword:(Random.State.int random 5=0)(600+id)(List.nth words(Random.State.int random(List.length words)))),script(command~mode:(Random.State.int random 5)(Random.State.int random 20)(Random.State.int random 8)))in
+  let expansions=List.map(fun word->word,(Random.State.int random 3,List.init(Random.State.int random 3)(fun _->List.nth words(Random.State.int random(List.length words)))))words in
+  check_ast~expansions~initial:(5,Random.State.int random 5-2,Random.State.bool random,Random.State.bool random)~pause_mode:(Random.State.int random 2)[513,P.Command_case_view(subject,arms,rd)]root
+ done;
+ check_ast~expansions [513,P.Command_case_view(subject,[(List.init 50000(fun id->token(1000+id)"nomatch")),script no;[first],script yes],rd)]root;
+ let body=command 9999 0 in
+ let table=List.init 250000(fun id->string_of_int id,body)in
+ let expected=("fresh",body)::List.remove_assoc"fresh"table and actual=P.set_function"fresh"body table in
+ if expected<>actual then failwith"large function table differed";
+ let suffix=["same",command 9998 1;"other",body]in
+ let actual=P.set_function"same"body(("same",command 9997 1)::suffix)in
+ if List.tl actual != suffix || snd(List.hd actual)!=body then failwith"function replacement lost suffix or body identity";
+ Printf.printf"shell execution case/function: %d outcomes/states/effects/scopes/async phases passed; large pattern and function tables matched\n%!"(!ast_checked-before)
+
+let () =
+ let output=Buffer.create 32 and calls=ref[]in
+ let io=Shell.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ text->Buffer.add_string output text;Lwt.return_unit)
+  ~cwd:"/"~env:[]~action:(fun~cwd:_ argv~stdin:_->
+    calls:= !calls@[List.hd argv];Lwt.return(Some(0,(if List.hd argv="probe-first"then"x"else"never"),"")))()in
+ let out={Shell.o=(fun text->Buffer.add_string output text;Lwt.return_unit);e=(fun _->Lwt.return_unit)}in
+ let status=Lwt_main.run(Shell.run_script io "case x in $(probe-first)|$(probe-second)) printf selected ;; $(probe-unvisited)) printf bad ;; esac" ~stdin:Cmd.no_input out)in
+ if status<>0 || Buffer.contents output<>"selected" || !calls<>["probe-first";"probe-second"]then failwith"production case expansion order/laziness changed";
+ Buffer.clear output;
+ let old=Shell.Syntax.Simple[Shell.Syntax.W"false"]and kept=Shell.Syntax.Simple[Shell.Syntax.W"true"]and older=Shell.Syntax.Simple[Shell.Syntax.W":"]in
+ let suffix=["keep",kept;"f",older]in
+ io.Shell.state<-Shell.State.with_funcs io.state (("f",old)::suffix);
+ let status=Lwt_main.run(Shell.run_script io "f() { printf new; }; f" ~stdin:Cmd.no_input out)in
+ if status<>0 || Buffer.contents output<>"new" || List.tl io.state.Shell.State.state_funcs!=suffix || snd(List.nth io.state.Shell.State.state_funcs 2)!=older then
+  failwith"production function registration lost first-binding/suffix/body semantics";
+ Printf.printf"shell execution case/function: production expansion order/laziness and function-table identity passed\n%!"

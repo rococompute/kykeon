@@ -91,10 +91,10 @@ Definition pipeline_step {C B} input statuses (commands : list C) : execution_ac
     Execution_contents capture (fun text => Execution_pipeline_more (Some text) (rc::statuses) remaining))) end.
 
 
-(** Initial AST dispatch and the command catch boundary. Redirection/channel
-    handles and residual loop commands remain opaque at this checkpoint. *)
+(** AST dispatch and the command catch boundary. Token, redirection/channel
+    and command-body handles remain opaque runtime values. *)
 Definition script (C : Type) := list (andor C).
-Inductive command_view (C I : Type) :=
+Inductive command_view (C I T : Type) :=
 | Command_simple_view (items : I)
 | Command_not_view (command : C)
 | Command_group_view (body : script C) (redirects : I)
@@ -102,12 +102,13 @@ Inductive command_view (C I : Type) :=
 | Command_if_view (arms : list (script C * script C)) (otherwise : script C) (redirects : I)
 | Command_while_view (until : bool) (condition body : script C) (redirects : I)
 | Command_for_view (name : string) (words : option I) (body : script C) (redirects : I)
-| Command_other_view (command : C).
-Arguments Command_simple_view {C I} items. Arguments Command_not_view {C I} command.
-Arguments Command_group_view {C I} body redirects. Arguments Command_subshell_view {C I} body redirects.
-Arguments Command_if_view {C I} arms otherwise redirects.
-Arguments Command_while_view {C I} until condition body redirects. Arguments Command_for_view {C I} name words body redirects.
-Arguments Command_other_view {C I} command.
+| Command_case_view (subject : T) (arms : list (list T * script C)) (redirects : I)
+| Command_function_view (name : string) (body : C).
+Arguments Command_simple_view {C I T} items. Arguments Command_not_view {C I T} command.
+Arguments Command_group_view {C I T} body redirects. Arguments Command_subshell_view {C I T} body redirects.
+Arguments Command_if_view {C I T} arms otherwise redirects.
+Arguments Command_while_view {C I T} until condition body redirects. Arguments Command_for_view {C I T} name words body redirects.
+Arguments Command_case_view {C I T} subject arms redirects. Arguments Command_function_view {C I T} name body.
 Inductive command_failure (E : Type) :=
 | Failure_unbound (name : string) | Failure_command (status : PrimInt63.int)
 | Failure_filesystem (code : PrimInt63.int) | Failure_other (error : E).
@@ -119,49 +120,65 @@ Arguments Failure_break {E} depth. Arguments Failure_continue {E} depth. Argumen
 Definition loop_error {E} (failure : loop_failure E) : E + loop_outcome := match failure with
 | Failure_break depth => inr (Loop_break depth) | Failure_continue depth => inr (Loop_continue depth)
 | Failure_loop_other error => inl error end.
-Inductive command_action (C I E : Type) :=
+Inductive command_action (C I T E : Type) :=
 | Command_done (status : PrimInt63.int)
 | Command_pause (command : C)
 | Command_protected (command : C)
 | Command_simple (items : I)
 | Command_negate (command : C)
-| Command_redirect (items : I) (body : command_action C I E)
-| Command_subshell (body : command_action C I E)
+| Command_redirect (items : I) (body : command_action C I T E)
+| Command_subshell (body : command_action C I T E)
 | Command_list (body : script C)
 | Command_if (arms : list (script C * script C)) (otherwise : script C)
-| Command_if_condition (body : script C) (next : PrimInt63.int -> command_action C I E)
-| Command_consumable (body : command_action C I E)
+| Command_if_condition (body : script C) (next : PrimInt63.int -> command_action C I T E)
+| Command_consumable (body : command_action C I T E)
 | Command_while (until : bool) (condition body : script C) (last count : PrimInt63.int)
 | Command_for (name : string) (body : script C) (last : PrimInt63.int) (remaining : list string)
-| Command_expand_values (words : I) (next : list string -> command_action C I E)
-| Command_positions (next : list string -> command_action C I E)
-| Command_set_variable (name value : string) (next : command_action C I E)
-| Command_loop_body (body : script C) (next : loop_outcome -> command_action C I E)
-| Command_loop_pause (next : command_action C I E)
+| Command_expand_values (words : I) (next : list string -> command_action C I T E)
+| Command_positions (next : list string -> command_action C I T E)
+| Command_set_variable (name value : string) (next : command_action C I T E)
+| Command_loop_body (body : script C) (next : loop_outcome -> command_action C I T E)
+| Command_loop_pause (next : command_action C I T E)
 | Command_break (depth : PrimInt63.int)
 | Command_continue (depth : PrimInt63.int)
-| Command_fallback (command : C)
-| Command_name (command : C) (next : option string -> command_action C I E)
-| Command_strerror (code : PrimInt63.int) (next : string -> command_action C I E)
+| Command_word (token : T) (next : option string -> command_action C I T E)
+| Command_expand_subject (word : string) (next : list string -> command_action C I T E)
+| Command_case (subject : string) (arms : list (list T * script C))
+| Command_patterns (remaining : list T) (reversed : list string) (next : list string -> command_action C I T E)
+| Command_pattern (token : T) (next : list string -> command_action C I T E)
+| Command_match_patterns (subject : string) (patterns : list string) (next : bool -> command_action C I T E)
+| Command_match (pattern subject : string) (next : bool -> command_action C I T E)
+| Command_get_functions (next : list (string * C) -> command_action C I T E)
+| Command_put_functions (functions : list (string * C)) (next : command_action C I T E)
+| Command_name (command : C) (next : option string -> command_action C I T E)
+| Command_strerror (code : PrimInt63.int) (next : string -> command_action C I T E)
 | Command_report_return (text : string) (status : PrimInt63.int)
 | Command_report_exit (text : string) (status : PrimInt63.int)
 | Command_fail (error : E).
-Arguments Command_done {C I E} status. Arguments Command_pause {C I E} command.
-Arguments Command_protected {C I E} command. Arguments Command_simple {C I E} items.
-Arguments Command_negate {C I E} command. Arguments Command_redirect {C I E} items body.
-Arguments Command_subshell {C I E} body. Arguments Command_list {C I E} body.
-Arguments Command_if {C I E} arms otherwise. Arguments Command_if_condition {C I E} body next.
-Arguments Command_consumable {C I E} body. Arguments Command_while {C I E} until condition body last count.
-Arguments Command_for {C I E} name body last remaining. Arguments Command_expand_values {C I E} words next.
-Arguments Command_positions {C I E} next. Arguments Command_set_variable {C I E} name value next.
-Arguments Command_loop_body {C I E} body next. Arguments Command_loop_pause {C I E} next.
-Arguments Command_break {C I E} depth. Arguments Command_continue {C I E} depth.
-Arguments Command_fallback {C I E} command. Arguments Command_name {C I E} command next.
-Arguments Command_strerror {C I E} code next. Arguments Command_report_return {C I E} text status.
-Arguments Command_report_exit {C I E} text status. Arguments Command_fail {C I E} error.
-Definition command_start {C I E} command : command_action C I E := Command_pause command.
+Arguments Command_done {C I T E} status. Arguments Command_pause {C I T E} command.
+Arguments Command_protected {C I T E} command. Arguments Command_simple {C I T E} items.
+Arguments Command_negate {C I T E} command. Arguments Command_redirect {C I T E} items body.
+Arguments Command_subshell {C I T E} body. Arguments Command_list {C I T E} body.
+Arguments Command_if {C I T E} arms otherwise. Arguments Command_if_condition {C I T E} body next.
+Arguments Command_consumable {C I T E} body. Arguments Command_while {C I T E} until condition body last count.
+Arguments Command_for {C I T E} name body last remaining. Arguments Command_expand_values {C I T E} words next.
+Arguments Command_positions {C I T E} next. Arguments Command_set_variable {C I T E} name value next.
+Arguments Command_loop_body {C I T E} body next. Arguments Command_loop_pause {C I T E} next.
+Arguments Command_break {C I T E} depth. Arguments Command_continue {C I T E} depth.
+Arguments Command_word {C I T E} token next. Arguments Command_expand_subject {C I T E} word next.
+Arguments Command_case {C I T E} subject arms. Arguments Command_patterns {C I T E} remaining reversed next.
+Arguments Command_pattern {C I T E} token next. Arguments Command_match_patterns {C I T E} subject patterns next.
+Arguments Command_match {C I T E} pattern subject next. Arguments Command_get_functions {C I T E} next. Arguments Command_put_functions {C I T E} functions next. Arguments Command_name {C I T E} command next.
+Arguments Command_strerror {C I T E} code next. Arguments Command_report_return {C I T E} text status.
+Arguments Command_report_exit {C I T E} text status. Arguments Command_fail {C I T E} error.
+Definition command_start {C I T E} command : command_action C I T E := Command_pause command.
 Definition negate_status status := if PrimInt63.eqb status zero then one else zero.
-Definition command_dispatch {C I E} (view : command_view C I) : command_action C I E := match view with
+Fixpoint remove_function_loop {C} name (functions prefix : list (string * C)) := match functions with
+| [] => reverse prefix
+| (key,body)::remaining => if String.eqb name key then rev_append prefix remaining
+    else remove_function_loop name remaining ((key,body)::prefix) end.
+Definition set_function {C} name body (functions : list (string * C)) := (name,body)::remove_function_loop name functions [].
+Definition command_dispatch {C I T E} (view : command_view C I T) : command_action C I T E := match view with
 | Command_simple_view items => Command_simple items
 | Command_not_view command => Command_negate command
 | Command_group_view body redirects => Command_redirect redirects (Command_list body)
@@ -172,30 +189,45 @@ Definition command_dispatch {C I E} (view : command_view C I) : command_action C
 | Command_for_view name words body redirects => Command_redirect redirects
     (match words with Some words => Command_expand_values words (fun values => Command_for name body zero values)
      | None => Command_positions (fun values => Command_for name body zero values) end)
-| Command_other_view command => Command_fallback command end.
-Definition command_if_step {C I E} (arms : list (script C * script C)) otherwise : command_action C I E := match arms with
+| Command_case_view subject arms redirects => Command_redirect redirects (Command_word subject (fun word =>
+    Command_expand_subject (match word with Some word => word | None => "" end) (fun words => Command_case (String.concat " " words) arms)))
+| Command_function_view name body => Command_get_functions (fun functions => Command_put_functions (set_function name body functions) (Command_done zero)) end.
+Definition command_if_step {C I T E} (arms : list (script C * script C)) otherwise : command_action C I T E := match arms with
 | (condition,body)::remaining => Command_if_condition condition (fun status =>
     if PrimInt63.eqb status zero then Command_list body else Command_if remaining otherwise)
 | [] => match otherwise with [] => Command_done zero | _::_ => Command_list otherwise end end.
-Definition while_outcome {C I E} until condition body count outcome : command_action C I E := match outcome with
+Definition while_outcome {C I T E} until condition body count outcome : command_action C I T E := match outcome with
 | Loop_next status => Command_loop_pause (Command_while until condition body status (PrimInt63.add count one))
 | Loop_break depth => if PrimInt63.ltsb one depth then Command_break (PrimInt63.sub depth one) else Command_done zero
 | Loop_continue depth => if PrimInt63.ltsb one depth then Command_continue (PrimInt63.sub depth one)
     else Command_while until condition body zero (PrimInt63.add count one) end.
-Definition command_while_step {C I E} (until : bool) condition body last count : command_action C I E :=
+Definition command_while_step {C I T E} (until : bool) condition body last count : command_action C I T E :=
  if PrimInt63.ltsb 100000%uint63 count then Command_done last
  else Command_if_condition condition (fun status =>
    if xorb (PrimInt63.eqb status zero) until then Command_loop_body body (while_outcome until condition body count)
    else Command_done last).
-Definition for_outcome {C I E} name body remaining outcome : command_action C I E := match outcome with
+Definition for_outcome {C I T E} name body remaining outcome : command_action C I T E := match outcome with
 | Loop_next status => Command_for name body status remaining
 | Loop_break depth => if PrimInt63.ltsb one depth then Command_break (PrimInt63.sub depth one) else Command_done zero
 | Loop_continue depth => if PrimInt63.ltsb one depth then Command_continue (PrimInt63.sub depth one)
     else Command_for name body zero remaining end.
-Definition command_for_step {C I E} name body last remaining : command_action C I E := match remaining with
+Definition command_for_step {C I T E} name body last remaining : command_action C I T E := match remaining with
 | [] => Command_done last
 | value::remaining => Command_set_variable name value (Command_loop_body body (for_outcome name body remaining)) end.
-Definition command_error {C I E} command (failure : command_failure E) : command_action C I E := match failure with
+Definition command_case_step {C I T E} subject (arms : list (list T * script C)) : command_action C I T E := match arms with
+| [] => Command_done zero
+| (patterns,body)::remaining => Command_patterns patterns [] (fun expanded =>
+    Command_match_patterns subject expanded (fun matched => if matched then Command_list body else Command_case subject remaining)) end.
+Definition command_patterns_step {C I T E} (remaining : list T) reversed next : command_action C I T E := match remaining with
+| [] => next (reverse reversed)
+| token::remaining => Command_pattern token (fun words => Command_patterns remaining (rev_append words reversed) next) end.
+Definition command_match_step {C I T E} subject patterns next : command_action C I T E := match patterns with
+| [] => next false
+| pattern::remaining => Command_match pattern subject (fun matched =>
+    if matched then next true else Command_match_patterns subject remaining next) end.
+Inductive pattern_action := Pattern_empty | Pattern_expand (word : string).
+Definition pattern_input word := match word with None => Pattern_empty | Some word => Pattern_expand word end.
+Definition command_error {C I T E} command (failure : command_failure E) : command_action C I T E := match failure with
 | Failure_unbound name => Command_report_exit ("sh: " ++ name ++ ": unbound variable" ++ String (Ascii.ascii_of_nat 10) "") one
 | Failure_command status => Command_done status
 | Failure_filesystem code => Command_name command (fun name =>
@@ -203,4 +235,4 @@ Definition command_error {C I E} command (failure : command_failure E) : command
     Command_strerror code (fun message => Command_report_return ("sh: " ++ name ++ message ++ String (Ascii.ascii_of_nat 10) "") one))
 | Failure_other error => Command_fail error end.
 Definition main := (@list_start,@list_step,@andor_start,@andor_step,@check_exit,@pipeline_start,@pipeline_step,
- enter_condition,leave_condition,@command_start,@command_dispatch,@command_if_step,@command_error,negate_status,@command_while_step,@command_for_step,@loop_error).
+ enter_condition,leave_condition,@command_start,@command_dispatch,@command_if_step,@command_error,negate_status,@command_while_step,@command_for_step,@loop_error,@command_case_step,@command_patterns_step,@command_match_step,pattern_input,@set_function).
