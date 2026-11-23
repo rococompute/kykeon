@@ -1,0 +1,22 @@
+Theorem capture_allocates_original_capacity : forall B payload,
+ @capture_start B payload=Capture_allocate 256%uint63(fun buffer=>Capture_subshell buffer payload(fun status=>Capture_put_subst status(fun _=>Capture_put_status status(fun _=>Capture_contents buffer)))).
+Proof. reflexivity. Qed.
+Theorem capture_status_precedes_contents : forall B(buffer:B)payload status,
+ (match @capture_start B payload with Capture_allocate next_size next=>match next buffer with Capture_subshell _ _ done=>done status|other=>other end|other=>other end)=
+ Capture_put_subst status(fun _=>Capture_put_status status(fun _=>Capture_contents buffer)).
+Proof. reflexivity. Qed.
+Theorem arithmetic_encoding_precedes_expansion : forall payload,arithmetic_start payload=Arithmetic_encode payload.
+Proof. reflexivity. Qed.
+Theorem arithmetic_numeric_join_uses_raw_space : forall canonical payload parts,
+ arithmetic_expanded canonical payload parts=Arithmetic_number payload(arithmetic_space canonical)parts.
+Proof. reflexivity. Qed.
+Theorem arithmetic_value_is_terminal_decimal : forall payload value,
+ arithmetic_numbered payload(Arithmetic_value value)=Arithmetic_decimal value.
+Proof. reflexivity. Qed.
+Theorem arithmetic_error_keeps_payload_and_status : forall payload message,
+ arithmetic_numbered payload(Arithmetic_error message)=Arithmetic_report payload message 1%uint63.
+Proof. reflexivity. Qed.
+
+Theorem arithmetic_encoding_preserves_raw_payload : forall native payload,
+ arithmetic_encode native payload=Arithmetic_expand payload(native_encode native payload)false false.
+Proof. reflexivity. Qed.

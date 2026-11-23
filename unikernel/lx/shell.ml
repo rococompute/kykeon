@@ -861,18 +861,22 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       ~environment:(fun () -> io.state.State.state_cwd,io.state.State.state_env)
       ~variable:var_value
       ~command:(fun payload ->
-        let captured = Buffer.create 256 in
-        subshell io (fun () -> run_script io payload ~stdin:Cmd.no_input
-          {o=(fun text -> Buffer.add_string captured text; Lwt.return_unit); e=out.e}) >|= fun rc ->
-        io.state <- State.with_subst_status io.state rc;
-        io.state <- State.with_status io.state rc;
-        Buffer.contents captured)
+        Shell_interpreter_adapter.capture {
+          allocate=Buffer.create;append=Buffer.add_string;contents=Buffer.contents;
+          stderr=(fun()->out.e);output=(fun stdout stderr->{o=stdout;e=stderr});
+          no_input=Cmd.no_input;script=(fun payload stdin output->run_script io payload ~stdin output);
+          subshell=(subshell io);put_subst=(fun rc->io.state<-State.with_subst_status io.state rc);
+          put_status=(fun rc->io.state<-State.with_status io.state rc);
+        }payload)
       ~arithmetic:(fun payload ->
-        expand ~glob:false ~split:false (encode payload) >>= fun parts ->
-        match arith_io io (String.concat " " parts) with
-        | value -> Lwt.return (string_of_int value)
-        | exception Arith_error message ->
-            out.e ("sh: " ^ String.trim payload ^ ": " ^ message ^ "\n") >>= fun () -> Lwt.fail (Cmd_failed 1))
+        Shell_interpreter_adapter.arithmetic {
+          canonical={Shell_interpreter.arithmetic_space=" ";arithmetic_prefix="sh: ";arithmetic_separator=": ";arithmetic_newline="\n"};
+          strings={native_encode=encode;native_join=String.concat;native_trim=String.trim;native_decimal=string_of_int};
+          expand=(fun glob split word->expand ~glob ~split word);number=(arith_io io);
+          numeric=(fun body->match body()with value->Shell_interpreter.Arithmetic_value value
+            |exception Arith_error message->Shell_interpreter.Arithmetic_error message);
+          report=(fun text->out.e text);failed=(fun status->Cmd_failed status);
+        }payload)
   and expand ?(glob = true) ?(split = true) ?(pattern = false) w =
     expand_marked ~split:(split && not pattern) w >|= fun value ->
     let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in

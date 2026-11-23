@@ -1,0 +1,34 @@
+module Raw_state=Shell_state
+module Raw_encode=Shell_encode
+module Raw_runtime=Shell_runtime_adapter
+exception Fault of string
+let context:int Lwt.key=Lwt.new_key()
+let events:(string*string list*int option)list ref=ref[]
+let serial=ref 0
+let fault=ref None
+let hook:(string->unit)ref=ref(fun _->())
+let record name arguments=
+ events:=(name,List.map(fun text->Bytes.to_string(Bytes.of_string text))arguments,Lwt.get context)::!events;
+ !hook name;let index= !serial in incr serial;if !fault=Some index then raise(Fault name)
+let buffer_hook:(Stdlib.Buffer.t->unit)ref=ref(fun _->())
+let reset ?at()=events:=[];serial:=0;fault:=at;hook:=(fun _->());buffer_hook:=(fun _->())
+let decimal value=record"decimal"[string_of_int value];string_of_int value
+module State=struct include Raw_state
+ let with_subst_status state value=record"subst status"[string_of_int value;string_of_int state.state_status];let result=Raw_state.with_subst_status state value in record"subst done"[];result
+ let with_status state value=record"status"[string_of_int value;string_of_int state.state_status];let result=Raw_state.with_status state value in record"status done"[];result
+end
+module Encode=struct include Raw_encode
+ let encode text=record"encode"[text];Raw_encode.encode text
+end
+module Runtime=struct include Raw_runtime
+ let subshell_with native exit io body=record"subshell"[];Raw_runtime.subshell_with native exit io(fun()->record"subshell body"[];body())
+end
+module String=struct include Stdlib.String
+ let concat separator values=record"join"(separator::values);Stdlib.String.concat separator values
+ let trim text=record"trim"[text];Stdlib.String.trim text
+end
+module Buffer=struct include Stdlib.Buffer
+ let create capacity=record"buffer"[string_of_int capacity];let buffer=Stdlib.Buffer.create capacity in !buffer_hook buffer;buffer
+ let add_string buffer text=record"append"[text];Stdlib.Buffer.add_string buffer text
+ let contents buffer=record"contents"[];Stdlib.Buffer.contents buffer
+end

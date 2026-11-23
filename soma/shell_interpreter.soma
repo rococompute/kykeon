@@ -1,0 +1,34 @@
+(** Interpreter callback policy. Runtime buffer, output and promise handles stay
+    abstract; Source selects stages and keeps terminal success/error data small. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Record canonical:=Canonical{arithmetic_space:string;arithmetic_prefix:string;
+ arithmetic_separator:string;arithmetic_newline:string}.
+Record strings:=Strings{native_encode:string->string;native_join:string->list string->string;
+ native_trim:string->string;native_decimal:PrimInt63.int->string}.
+Inductive capture_action B:=Capture_allocate(size:PrimInt63.int)(next:B->capture_action B)
+ |Capture_subshell(buffer:B)(payload:string)(next:PrimInt63.int->capture_action B)
+ |Capture_put_subst(status:PrimInt63.int)(next:unit->capture_action B)
+ |Capture_put_status(status:PrimInt63.int)(next:unit->capture_action B)
+ |Capture_contents(buffer:B).
+Arguments Capture_allocate {B} _ _. Arguments Capture_subshell {B} _ _ _.
+Arguments Capture_put_subst {B} _ _. Arguments Capture_put_status {B} _ _. Arguments Capture_contents {B} _.
+Definition capture_start {B} payload:capture_action B:=Capture_allocate 256%uint63(fun buffer=>
+ Capture_subshell buffer payload(fun status=>Capture_put_subst status(fun _=>Capture_put_status status(fun _=>Capture_contents buffer)))).
+Inductive arithmetic_result:=Arithmetic_value(value:PrimInt63.int)|Arithmetic_error(message:string).
+Inductive arithmetic_action:=Arithmetic_encode(payload:string)
+ |Arithmetic_expand(payload encoded:string)(glob split:bool)
+ |Arithmetic_number(payload separator:string)(parts:list string)
+ |Arithmetic_decimal(value:PrimInt63.int)
+ |Arithmetic_report(payload message:string)(status:PrimInt63.int).
+Definition arithmetic_start payload:=Arithmetic_encode payload.
+Definition arithmetic_encode native payload:=Arithmetic_expand payload(native_encode native payload)false false.
+Definition arithmetic_expanded canonical payload parts:=Arithmetic_number payload(arithmetic_space canonical)parts.
+Definition arithmetic_numbered payload result:=match result with
+ |Arithmetic_value value=>Arithmetic_decimal value
+ |Arithmetic_error message=>Arithmetic_report payload message 1%uint63 end.
+Definition arithmetic_error_text canonical (trim:string->string) payload message:=
+ arithmetic_prefix canonical++trim payload++arithmetic_separator canonical++message++arithmetic_newline canonical.
+Definition main:=(@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text).
