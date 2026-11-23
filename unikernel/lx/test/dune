@@ -1,13 +1,13 @@
 ; Host-side tests for the dummy shell: the same shell.ml, vfs.ml and stubs.ml
 ; the unikernel links, compiled for the build machine with fakes for the
 ; block device, guest memory and timers.  Run: make -C unikernel test
-(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,sed_adapter,sed_policy,findx,textutil,textutil_core,textutil_core_adapter,textutil_sort,textutil_sort_adapter,textutil_diff,textutil_diff_adapter,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,shell_fields,shell_fields_adapter,shell_output,shell_output_adapter,shell_command,shell_state,kernel_policy,kernel_syscall,kernel_abi,kernel_abi_adapter,kernel_signal,kernel_signal_adapter,kernel_socket,kernel_socket_adapter,kernel_io,kernel_io_adapter,kernel_transport,kernel_transport_adapter,kernel_vector,kernel_vector_adapter,kernel_mapping,kernel_mapping_adapter,kernel_memory,kernel_memory_adapter,kernel_image,kernel_image_adapter,kernel_process,kernel_descriptor,kernel_descriptor_adapter,kernel_lifecycle,kernel_lifecycle_adapter,kernel_clone,kernel_clone_adapter,kernel_exec,kernel_exec_adapter,shell_predicates,shell_predicates_adapter,shell_execution,shell_execution_adapter,textutil_date,textutil_date_adapter,search_match,search_match_adapter,search_output,search_output_adapter,textutil_seq,textutil_seq_adapter,search_select,search_select_adapter,pinbox_config,pinbox_config_adapter,kernel_filesystem,kernel_filesystem_adapter,pinbox_json,pinbox_json_adapter,textutil_mktemp,textutil_mktemp_adapter,textutil_checksum,textutil_checksum_adapter,search_options,search_options_adapter,find_format,find_format_adapter,search_walk,search_walk_adapter,tty,find_expression,find_expression_adapter,tty_screen,tty_screen_adapter,pinbox_protocol,pinbox_protocol_adapter,kernel_network,kernel_network_adapter,regex_parser,regex_parser_adapter,pinbox_archive,pinbox_archive_adapter,find_predicate,find_predicate_adapter,tty_stream,tty_stream_adapter,pinbox_bid,pinbox_bid_adapter,textutil_diff_command,textutil_diff_command_adapter,shell_redirection,shell_redirection_adapter,tty_policy,tty_policy_adapter,find_traversal,find_traversal_adapter,boot_policy,boot_policy_adapter,pinbox_command,pinbox_command_adapter,textutil_sort_command,textutil_sort_command_adapter,pinbox_wait,pinbox_wait_adapter,boot_setup,boot_setup_adapter,boot_run,boot_run_adapter,pinbox_hunks,pinbox_hunks_adapter,textutil_stream_command,textutil_stream_command_adapter,sed_runtime,sed_runtime_adapter,pinbox_walk,pinbox_walk_adapter,find_xargs,find_xargs_adapter,find_action,find_action_adapter,kernel_events,kernel_events_adapter,boot_network,boot_network_adapter,search_command,search_command_adapter,find_command,find_command_adapter,textutil_transform_command,textutil_transform_command_adapter,cmd_getopt,cmd_getopt_adapter,kernel_program,kernel_program_adapter,shell_patch,shell_patch_adapter,shell_simple,shell_simple_adapter,shell_launch,shell_launch_adapter,workspace,boot_layout,boot_layout_adapter,boot_jj,boot_jj_adapter,boot_screen,boot_screen_adapter,vfs_path,vfs_path_adapter,vfs_content,vfs_content_adapter,stubs_policy,stubs_policy_adapter,cmd_path,cmd_path_adapter,cmd_helpers,cmd_helpers_adapter,workspace_protocol,workspace_protocol_adapter,workspace_apply,workspace_apply_adapter,kernel_runtime,kernel_runtime_adapter,shell_transfer,shell_transfer_adapter,elf_segments,elf_segments_adapter,elf_stack,elf_stack_adapter,elf_header,elf_header_adapter,elf_load,elf_load_adapter,tar_fields,tar_fields_adapter,tar_load,tar_load_adapter,guest_memory,guest_memory_adapter,kernel_wait,kernel_wait_adapter,kernel_signal_calls,kernel_signal_calls_adapter,shell_read,shell_read_adapter,workspace_snapshot,workspace_snapshot_adapter,kernel_system,kernel_system_adapter,pinbox_persistence,pinbox_persistence_adapter,soma_nat,uint63}.ml)
+(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,sed_adapter,sed_policy,findx,textutil,textutil_core,textutil_core_adapter,textutil_sort,textutil_sort_adapter,textutil_diff,textutil_diff_adapter,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,shell_fields,shell_fields_adapter,shell_output,shell_output_adapter,shell_command,shell_state,kernel_policy,kernel_syscall,kernel_abi,kernel_abi_adapter,kernel_signal,kernel_signal_adapter,kernel_socket,kernel_socket_adapter,kernel_io,kernel_io_adapter,kernel_transport,kernel_transport_adapter,kernel_vector,kernel_vector_adapter,kernel_mapping,kernel_mapping_adapter,kernel_memory,kernel_memory_adapter,kernel_image,kernel_image_adapter,kernel_process,kernel_descriptor,kernel_descriptor_adapter,kernel_lifecycle,kernel_lifecycle_adapter,kernel_clone,kernel_clone_adapter,kernel_exec,kernel_exec_adapter,shell_predicates,shell_predicates_adapter,shell_execution,shell_execution_adapter,textutil_date,textutil_date_adapter,search_match,search_match_adapter,search_output,search_output_adapter,textutil_seq,textutil_seq_adapter,search_select,search_select_adapter,pinbox_config,pinbox_config_adapter,kernel_filesystem,kernel_filesystem_adapter,pinbox_json,pinbox_json_adapter,textutil_mktemp,textutil_mktemp_adapter,textutil_checksum,textutil_checksum_adapter,search_options,search_options_adapter,find_format,find_format_adapter,search_walk,search_walk_adapter,tty,find_expression,find_expression_adapter,tty_screen,tty_screen_adapter,pinbox_protocol,pinbox_protocol_adapter,kernel_network,kernel_network_adapter,regex_parser,regex_parser_adapter,pinbox_archive,pinbox_archive_adapter,find_predicate,find_predicate_adapter,tty_stream,tty_stream_adapter,pinbox_bid,pinbox_bid_adapter,textutil_diff_command,textutil_diff_command_adapter,shell_redirection,shell_redirection_adapter,tty_policy,tty_policy_adapter,find_traversal,find_traversal_adapter,boot_policy,boot_policy_adapter,pinbox_command,pinbox_command_adapter,textutil_sort_command,textutil_sort_command_adapter,pinbox_wait,pinbox_wait_adapter,boot_setup,boot_setup_adapter,boot_run,boot_run_adapter,pinbox_hunks,pinbox_hunks_adapter,textutil_stream_command,textutil_stream_command_adapter,sed_runtime,sed_runtime_adapter,pinbox_walk,pinbox_walk_adapter,find_xargs,find_xargs_adapter,find_action,find_action_adapter,kernel_events,kernel_events_adapter,boot_network,boot_network_adapter,search_command,search_command_adapter,find_command,find_command_adapter,textutil_transform_command,textutil_transform_command_adapter,cmd_getopt,cmd_getopt_adapter,kernel_program,kernel_program_adapter,shell_patch,shell_patch_adapter,shell_simple,shell_simple_adapter,shell_launch,shell_launch_adapter,workspace,boot_layout,boot_layout_adapter,boot_jj,boot_jj_adapter,boot_screen,boot_screen_adapter,vfs_path,vfs_path_adapter,vfs_content,vfs_content_adapter,stubs_policy,stubs_policy_adapter,cmd_path,cmd_path_adapter,cmd_helpers,cmd_helpers_adapter,workspace_protocol,workspace_protocol_adapter,workspace_apply,workspace_apply_adapter,kernel_runtime,kernel_runtime_adapter,shell_transfer,shell_transfer_adapter,elf_segments,elf_segments_adapter,elf_stack,elf_stack_adapter,elf_header,elf_header_adapter,elf_load,elf_load_adapter,tar_fields,tar_fields_adapter,tar_load,tar_load_adapter,guest_memory,guest_memory_adapter,kernel_wait,kernel_wait_adapter,kernel_signal_calls,kernel_signal_calls_adapter,shell_read,shell_read_adapter,workspace_snapshot,workspace_snapshot_adapter,kernel_system,kernel_system_adapter,pinbox_persistence,pinbox_persistence_adapter,mem_runtime,mem_runtime_adapter,workspace_exchange,workspace_exchange_adapter,workspace_control,workspace_control_adapter,kernel_process_calls,kernel_process_calls_adapter,kernel_ready,kernel_ready_adapter,kernel_high_init,kernel_high_init_adapter,pinbox_frontend,pinbox_frontend_adapter,kernel_sysio,kernel_sysio_adapter,shell_paths,shell_paths_adapter,textutil_options,textutil_options_adapter,allocator_policy,soma_nat,uint63}.ml)
 
 (library
  (name shell_test_support)
  (wrapped false)
  (enabled_if (= %{context_name} "default"))
- (modules vfs stubs shell glob regex cmd search sed sed_adapter sed_policy findx textutil textutil_core textutil_core_adapter textutil_sort textutil_sort_adapter textutil_diff textutil_diff_adapter net pinbox blk guest mirage_sleep shell_parser shell_words shell_scan shell_glob shell_encode shell_lexer shell_arith shell_expand shell_fields shell_fields_adapter shell_output shell_output_adapter shell_command shell_state kernel_policy kernel_syscall kernel_abi kernel_abi_adapter kernel_signal kernel_signal_adapter kernel_socket kernel_socket_adapter kernel_io kernel_io_adapter kernel_transport kernel_transport_adapter kernel_vector kernel_vector_adapter kernel_mapping kernel_mapping_adapter kernel_memory kernel_memory_adapter kernel_image kernel_image_adapter kernel_process kernel_descriptor kernel_descriptor_adapter kernel_lifecycle kernel_lifecycle_adapter kernel_clone kernel_clone_adapter kernel_exec kernel_exec_adapter shell_predicates shell_predicates_adapter shell_execution shell_execution_adapter textutil_date textutil_date_adapter search_match search_match_adapter search_output search_output_adapter textutil_seq textutil_seq_adapter search_select search_select_adapter pinbox_config pinbox_config_adapter kernel_filesystem kernel_filesystem_adapter pinbox_json pinbox_json_adapter textutil_mktemp textutil_mktemp_adapter textutil_checksum textutil_checksum_adapter search_options search_options_adapter find_format find_format_adapter search_walk search_walk_adapter tty find_expression find_expression_adapter tty_screen tty_screen_adapter pinbox_protocol pinbox_protocol_adapter kernel_network kernel_network_adapter regex_parser regex_parser_adapter pinbox_archive pinbox_archive_adapter find_predicate find_predicate_adapter tty_stream tty_stream_adapter pinbox_bid pinbox_bid_adapter textutil_diff_command textutil_diff_command_adapter shell_redirection shell_redirection_adapter tty_policy tty_policy_adapter find_traversal find_traversal_adapter boot_policy boot_policy_adapter pinbox_command pinbox_command_adapter textutil_sort_command textutil_sort_command_adapter pinbox_wait pinbox_wait_adapter boot_setup boot_setup_adapter boot_run boot_run_adapter pinbox_hunks pinbox_hunks_adapter textutil_stream_command textutil_stream_command_adapter sed_runtime sed_runtime_adapter pinbox_walk pinbox_walk_adapter find_xargs find_xargs_adapter find_action find_action_adapter kernel_events kernel_events_adapter boot_network boot_network_adapter search_command search_command_adapter find_command find_command_adapter textutil_transform_command textutil_transform_command_adapter cmd_getopt cmd_getopt_adapter kernel_program kernel_program_adapter shell_patch shell_patch_adapter shell_simple shell_simple_adapter shell_launch shell_launch_adapter workspace boot_layout boot_layout_adapter boot_jj boot_jj_adapter boot_screen boot_screen_adapter vfs_path vfs_path_adapter vfs_content vfs_content_adapter stubs_policy stubs_policy_adapter cmd_path cmd_path_adapter cmd_helpers cmd_helpers_adapter workspace_protocol workspace_protocol_adapter workspace_apply workspace_apply_adapter kernel_runtime kernel_runtime_adapter shell_transfer shell_transfer_adapter elf_segments elf_segments_adapter elf_stack elf_stack_adapter elf_header elf_header_adapter elf_load elf_load_adapter tar_fields tar_fields_adapter tar_load tar_load_adapter guest_memory guest_memory_adapter kernel_wait kernel_wait_adapter kernel_signal_calls kernel_signal_calls_adapter shell_read shell_read_adapter workspace_snapshot workspace_snapshot_adapter kernel_system kernel_system_adapter pinbox_persistence pinbox_persistence_adapter soma_nat uint63)
+ (modules vfs stubs shell glob regex cmd search sed sed_adapter sed_policy findx textutil textutil_core textutil_core_adapter textutil_sort textutil_sort_adapter textutil_diff textutil_diff_adapter net pinbox blk guest mirage_sleep shell_parser shell_words shell_scan shell_glob shell_encode shell_lexer shell_arith shell_expand shell_fields shell_fields_adapter shell_output shell_output_adapter shell_command shell_state kernel_policy kernel_syscall kernel_abi kernel_abi_adapter kernel_signal kernel_signal_adapter kernel_socket kernel_socket_adapter kernel_io kernel_io_adapter kernel_transport kernel_transport_adapter kernel_vector kernel_vector_adapter kernel_mapping kernel_mapping_adapter kernel_memory kernel_memory_adapter kernel_image kernel_image_adapter kernel_process kernel_descriptor kernel_descriptor_adapter kernel_lifecycle kernel_lifecycle_adapter kernel_clone kernel_clone_adapter kernel_exec kernel_exec_adapter shell_predicates shell_predicates_adapter shell_execution shell_execution_adapter textutil_date textutil_date_adapter search_match search_match_adapter search_output search_output_adapter textutil_seq textutil_seq_adapter search_select search_select_adapter pinbox_config pinbox_config_adapter kernel_filesystem kernel_filesystem_adapter pinbox_json pinbox_json_adapter textutil_mktemp textutil_mktemp_adapter textutil_checksum textutil_checksum_adapter search_options search_options_adapter find_format find_format_adapter search_walk search_walk_adapter tty find_expression find_expression_adapter tty_screen tty_screen_adapter pinbox_protocol pinbox_protocol_adapter kernel_network kernel_network_adapter regex_parser regex_parser_adapter pinbox_archive pinbox_archive_adapter find_predicate find_predicate_adapter tty_stream tty_stream_adapter pinbox_bid pinbox_bid_adapter textutil_diff_command textutil_diff_command_adapter shell_redirection shell_redirection_adapter tty_policy tty_policy_adapter find_traversal find_traversal_adapter boot_policy boot_policy_adapter pinbox_command pinbox_command_adapter textutil_sort_command textutil_sort_command_adapter pinbox_wait pinbox_wait_adapter boot_setup boot_setup_adapter boot_run boot_run_adapter pinbox_hunks pinbox_hunks_adapter textutil_stream_command textutil_stream_command_adapter sed_runtime sed_runtime_adapter pinbox_walk pinbox_walk_adapter find_xargs find_xargs_adapter find_action find_action_adapter kernel_events kernel_events_adapter boot_network boot_network_adapter search_command search_command_adapter find_command find_command_adapter textutil_transform_command textutil_transform_command_adapter cmd_getopt cmd_getopt_adapter kernel_program kernel_program_adapter shell_patch shell_patch_adapter shell_simple shell_simple_adapter shell_launch shell_launch_adapter workspace boot_layout boot_layout_adapter boot_jj boot_jj_adapter boot_screen boot_screen_adapter vfs_path vfs_path_adapter vfs_content vfs_content_adapter stubs_policy stubs_policy_adapter cmd_path cmd_path_adapter cmd_helpers cmd_helpers_adapter workspace_protocol workspace_protocol_adapter workspace_apply workspace_apply_adapter kernel_runtime kernel_runtime_adapter shell_transfer shell_transfer_adapter elf_segments elf_segments_adapter elf_stack elf_stack_adapter elf_header elf_header_adapter elf_load elf_load_adapter tar_fields tar_fields_adapter tar_load tar_load_adapter guest_memory guest_memory_adapter kernel_wait kernel_wait_adapter kernel_signal_calls kernel_signal_calls_adapter shell_read shell_read_adapter workspace_snapshot workspace_snapshot_adapter kernel_system kernel_system_adapter pinbox_persistence pinbox_persistence_adapter mem_runtime mem_runtime_adapter workspace_exchange workspace_exchange_adapter workspace_control workspace_control_adapter kernel_process_calls kernel_process_calls_adapter kernel_ready kernel_ready_adapter kernel_high_init kernel_high_init_adapter pinbox_frontend pinbox_frontend_adapter kernel_sysio kernel_sysio_adapter shell_paths shell_paths_adapter textutil_options textutil_options_adapter allocator_policy soma_nat uint63)
  (libraries lwt logs unix re digestif ptime)
  (flags (:standard -w -32-27-26-37-69)))
 
@@ -1239,3 +1239,139 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (run %{exe:pinbox_config_alias_test.exe})))
+
+(executable
+ (name mem_runtime_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules mem_runtime_test ocaml_mem_runtime_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:mem_runtime_test.exe})))
+
+(executable
+ (name workspace_exchange_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules workspace_exchange_test workspace_exchange_trace ocaml_workspace_exchange_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:workspace_exchange_test.exe})))
+
+(executable
+ (name workspace_control_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules workspace_control_test workspace_control_trace ocaml_workspace_control_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:workspace_control_test.exe})))
+
+(executable
+ (name kernel_process_calls_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_process_calls_test ocaml_kernel_process_calls_reference production_process_calls_binding)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:kernel_process_calls_test.exe})))
+
+(executable
+ (name kernel_ready_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_ready_test ocaml_kernel_ready_reference kernel_ready_bindings)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:kernel_ready_test.exe})))
+
+(executable
+ (name kernel_high_init_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_high_init_test ocaml_kernel_high_init_reference kernel_high_bindings)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:kernel_high_init_test.exe})))
+
+(executable
+ (name pinbox_frontend_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules pinbox_frontend_test ocaml_pinbox_frontend_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:pinbox_frontend_test.exe})))
+
+(executable
+ (name kernel_sysio_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_sysio_test ocaml_kernel_sysio_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:kernel_sysio_test.exe})))
+
+(executable
+ (name shell_paths_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_paths_test ocaml_shell_paths_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_paths_test.exe}) (run %{exe:shell_paths_test.bc} --identity-paths))))
+
+(executable
+ (name textutil_options_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules textutil_options_test textutil_options_trace textutil_options_production ocaml_textutil_options_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:textutil_options_test.exe})))
+
+(rule
+ (targets production_process_calls_binding.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps ../kernel.ml extract-process-calls-bindings.py)
+ (action (run python3 %{dep:extract-process-calls-bindings.py} %{dep:../kernel.ml} %{targets})))
+
+(rule
+ (targets kernel_ready_bindings.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps ../kernel.ml extract-ready-bindings.py)
+ (action (run python3 %{dep:extract-ready-bindings.py} %{dep:../kernel.ml} %{targets})))
+
+(rule
+ (targets kernel_high_bindings.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps ../kernel.ml extract-high-bindings.py)
+ (action (run python3 %{dep:extract-high-bindings.py} %{dep:../kernel.ml} %{targets})))
+
+(rule
+ (target textutil_options_production.ml)
+ (deps textutil_options_prefix.ml ../textutil.ml)
+ (action (with-stdout-to %{target}
+   (progn (cat textutil_options_prefix.ml) (cat ../textutil.ml)))))

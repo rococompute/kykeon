@@ -1216,6 +1216,66 @@ Source values across public APIs; walk and archive consume the same exclusions.
 Native file/archive/string operations and precise Lwt scopes remain boundaries.
 Audit: `build/soma-pinbox_persistence.json`.
 
+`mem_runtime.soma` owns user-window initialization and allocation/reservation
+sequencing (12 contracts, 34,782 differential checks). The existing checked
+allocator remains the arithmetic/range primitive. Zeroing completes before
+publication; allocation retains the historical ignored reservation result.
+Million-item zero plans preserve tail execution and published list identities.
+
+`kernel_ready.soma` owns live poll/mask/generation/epoll composition
+(11 contracts, 30,819 checks). Selected Event/Timer payloads stay captured even
+when the outer object changes; later generation/mask reads remain live.
+Finite cycle prefixes check callback ordering, not eventual Stack_overflow
+parity. One million modeled Event polls allocate 96 MB originally versus
+344 MB with Source actions (about .014 versus .022 seconds); these are
+transient allocation figures, not RSS or real guest benchmarks.
+
+`kernel_high_init.soma` owns ensure/fork root validation and state publication
+(10 contracts, 380,184 checks plus 127,128 production space-bridge checks).
+Native constructors retain table/PID expression order and parent state sharing;
+page callbacks observe current process state. A million shared reservations
+require no traversal: modeled fork allocation is 1,912 versus 2,560 bytes.
+
+`kernel_process_calls.soma` owns exec/exit/wait/identity/group/session/umask
+syscalls and startup composition (29 contracts, 20,896 checks). Actual kernel
+bridge fixtures distinguish direct startup spawn from the mutable syscall
+hook. Startup reference fixtures capture their own exit promises before await
+and independently resolve different statuses. A 200,001-child scan stays tail
+safe; a modeled million-child selection allocates 24 MB originally versus
+384 MB Source in bytecode, so this is not a resource-equivalence claim.
+
+`kernel_sysio.soma` owns scalar/vector/positional I/O, directory snapshots,
+pipe setup and shared-mirror sequencing (19 contracts, 6,870 native/bytecode
+checks). Existing checked vector policy and native storage remain boundaries.
+Tests cover live object reads, lazy stderr previews, promise identity,
+cancellation, shared endpoints, 150,001 vector/mirror items and 100,000 directory
+entries. Native buffer/table operations preserve aliasing and evaluation order.
+
+`workspace_exchange.soma` and `workspace_control.soma` own framing, exact reads,
+response classification, connection/finalizer composition, handle validation,
+timeouts, fetch and serialized checkpoint (22/15 contracts; 70,554/4,587 checks).
+Raw field reads, timer-before-exchange, native pick/cancellation and cleanup
+scopes match the original, including an already-created timer left pending
+when exchange throws synchronously. Weak checks cover handles/capabilities,
+queued locks, snapshots and transport; native Net/Lwt/storage remain boundaries.
+
+`pinbox_frontend.soma` owns help/configuration/backend selection and failure
+reporting (7 contracts, 7,576 checks). Selection observes arguments after
+configuration. Error callbacks stay outside the protected catch; reporting uses
+the canonical checked formatter so mutable newline aliases survive extraction.
+
+`shell_paths.soma` owns canonical/relative paths and realpath/readlink policy
+(24 contracts, 44,972 checks). The missing-suffix join is linear and preserves
+empty/root/single-component identities; native and bytecode alias checks are
+normal tests. VFS resolution, native split/drop and promise scopes remain
+explicit boundaries; normalization state is released before resolution.
+
+`textutil_options.soma` owns 13 ordered option tables (138 entries, 238 names),
+numeric keys and labels/statuses (37 contracts, 5,793 checks). Tables are
+instantiated once with the original abstract Cmd arity values; public diff_spec
+and mutable key/name aliases are preserved. Native getopt and command execution
+remain their existing checked-policy bridges.
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.
