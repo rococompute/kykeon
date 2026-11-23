@@ -26,18 +26,18 @@ module type FS=sig
 end
 module Test(F:FS)=struct
  let id n=n.F.ino
- let rec snapshot seen path node=
-  if List.mem node.F.ino seen then [path,node.ino,node.mode,node.mtime,node.nlink,"alias",[]]else
+ let rec snapshot seen path (node:F.node)=
+  if List.exists(fun old->old==node)seen then [path,node.ino,node.mode,node.mtime,node.nlink,"alias",[]]else
   let detail,children=match node.kind with
   |F.Dir h->"dir",Hashtbl.to_seq h|>List.of_seq|>List.sort(fun(a,_)(b,_)->compare a b)
   |F.Symlink target->"link:"^target,[]|F.Chr name->"chr:"^name,[]|F.Builtin name->"builtin:"^name,[]
   |F.File{data=F.Mem{b;size}}->Printf.sprintf"mem:%d:%s"size(Bytes.to_string b),[]
   |F.File{data=F.Disk{off;size}}->Printf.sprintf"disk:%d:%d"off size,[]in
   (path,node.ino,node.mode,node.mtime,node.nlink,detail,List.map(fun(name,n)->name,n.F.ino)children)::
-  List.concat_map(fun(name,n)->snapshot(node.ino::seen)(path^"/"^name)n)children
+  List.concat_map(fun(name,n)->snapshot(node::seen)(path^"/"^name)n)children
  let observe f=try Ok(f())with F.Err n->Error("Err:"^string_of_int n)|e->Error(Printexc.to_string e)
  let seed ()=
-  F.next_ino:=1;F.root.kind<-F.Dir(Hashtbl.create 16);F.root.mode<-0o755;F.root.mtime<-0.;F.root.nlink<-1;
+  F.next_ino:=F.root.ino;F.root.kind<-F.Dir(Hashtbl.create 16);F.root.mode<-0o755;F.root.mtime<-0.;F.root.nlink<-1;
   let direct path node=
    let parts=String.split_on_char '/'path|>List.filter((<>)"")in
    let rec walk dir=function []->()|[name]->Hashtbl.replace(match dir.F.kind with F.Dir h->h|_->assert false)name node
@@ -52,6 +52,21 @@ module Test(F:FS)=struct
   direct "/dev"(F.mk(F.Chr "null")0o600);direct "/builtin"(F.mk(F.Builtin "sh")0o755);
   let shared=F.mk(F.Dir(Hashtbl.create 8))0o700 in direct "/shared"shared;direct "/alias"shared;
   for i=0 to 42 do direct("/chain"^string_of_int i)(F.mk(F.Symlink(if i=42 then"/a/b"else"/chain"^string_of_int(i+1)))0o777)done
+ let snapshot_witnesses ()=
+  T.reset();seed();F.now:=(fun()->0.);
+  let before=snapshot[]""F.root in let nested,_=F.resolve ~cwd:"/""/a/b"in
+  nested.mode<-0o654;let changed=snapshot[]""F.root in
+  if before=changed then failwith "snapshot misses /a/b mutation";
+  ignore(F.mkdir_p "/a/new");let created=snapshot[]""F.root in
+  if created=changed || not(List.exists(fun(path,_,_,_,_,_,_)->path="/a/new")created)then
+   failwith "snapshot misses /a/new creation"
+ let identities text=
+  T.reset();let path=Bytes.to_string(Bytes.of_string text)in
+  let component=match F.split path with [part]->part==path|_->false in
+  let fresh()=F.root.kind<-F.Dir(Hashtbl.create 1);F.now:=(fun()->0.)in
+  let key_is_input()=match F.root.kind with F.Dir table->List.exists(fun(key,_)->key==path)(Hashtbl.to_seq table|>List.of_seq)|_->false in
+  fresh();ignore(F.mkdir_p path);let mkdir=key_is_input()in
+  fresh();F.install path(F.mk(F.Chr "probe")0o644);component,mkdir,key_is_input()
  let run ?fault ?(fault_kind=0) ?(mutate=false) ?(live=0) ?(follow=true) ?(depth=0) ?(cwd="/") path operation=
   T.reset();seed();T.events:=[];T.calls:=0;T.tables:=[];T.fault:=fault;
   T.inject:=(fun()->match fault_kind with 0->raise T.Fault|1->failwith"path injected"|2->invalid_arg"path injected"|3->raise(F.Err 2)|_->raise(F.Err 40));
@@ -91,6 +106,23 @@ let check ?fault ?fault_kind ?mutate ?live ?follow ?depth ?cwd path operation=
   let ore,oe,_,_,_=old and nre,ne,_,_,_=fresh in
   Printf.eprintf"old=%s new=%s\n"(match ore with Ok s->s|Error e->e)(match nre with Ok s->s|Error e->e);
   let rec first i l r=match l,r with a::aa,b::bb when a=b->first(i+1)aa bb|a::_,b::_->Printf.eprintf"event %d old=%S new=%S\n"i a b|_->Printf.eprintf"event lengths %d/%d\n"(List.length oe)(List.length ne)in first 0 oe ne;failwith"VFS path differs"end
+let allocation_regressions ()=
+ Old.snapshot_witnesses();New.snapshot_witnesses();
+ let measure f path=
+  Gc.full_major();let allocated=Gc.allocated_bytes()and started=Sys.time()in
+  let result=f path in let seconds=Sys.time()-.started and bytes=Gc.allocated_bytes()-.allocated in
+  result,bytes,seconds in
+ List.iter(fun mib->let size=mib*1024*1024 in List.iter(fun byte->let path=String.make size byte in
+  let old,old_bytes,old_seconds=measure O.split path in
+  let fresh,new_bytes,new_seconds=measure A.split path in
+  if old<>fresh then failwith "large split values differ";
+  if new_bytes>2.*.old_bytes+.4096. then failwith(Printf.sprintf"split allocation regression at %d MiB %C: old %.0f / new %.0f"mib byte old_bytes new_bytes);
+  Printf.printf "VFS split %d MiB %C: old %.0f B %.4fs; Source %.0f B %.4fs\n%!"mib byte old_bytes old_seconds new_bytes new_seconds
+ )['x';'/'])[16;64];
+ List.iter(fun text->let old=Old.identities text and fresh=New.identities text in
+  if old<>(true,true,true)||fresh<>old then failwith "component or mkdir/install table-key identity changed")
+ ["single-component";"..";"heap-key-123"];
+ Printf.printf "PASS: 16/64 MiB split allocation and component/mkdir/install-key identities match original\n"
 let ()=
  List.iter(fun path->for operation=0 to 8 do List.iter(fun follow->List.iter(fun cwd->check ~follow ~cwd path operation)["/";"/a";"/missing";"relative"])[false;true]done)
  ["";"/";"//";".";"..";"/../../a";"a//./b/";"/a/b";"/a/file";"/a/file/sub";"/rel";"/rel/z";"/a/up/hard";"/absolute/../dev";
@@ -112,4 +144,5 @@ let ()=
  done done;
  List.iter(fun path->check path 0;check path 1)
   [String.make(1024*1024)'x';String.make(1024*1024)'/';String.concat"/"(List.init 20000(fun i->if i mod 3=0 then".."else"component"))];
+ allocation_regressions();
  Printf.printf"PASS: %d VFS namespace result/state/alias/table/clock/fault cases matched\n" !checked

@@ -1,5 +1,5 @@
 (** Path namespace policy. Nodes/tables/timestamps are opaque native storage.
-    Byte access/substrings, single table/field operations, allocation and
+    Native delimiter splitting, first-byte access, single table/field operations, allocation and
     exception injection remain primitives. Normalization/traversal/creation
     and all recursion/guard/error choices are Source-owned. *)
 From Corelib Require Import PrimInt63.
@@ -9,21 +9,14 @@ Local Open Scope string_scope.
 Fixpoint reverse_acc {A:Type}(xs:list A)(before:list A):list A:=match xs with
  |[]=>before|head::tail=>reverse_acc tail(head::before)end.
 Definition reverse {A:Type}(xs:list A):list A:=reverse_acc xs [].
-Record strings:=Strings{length:string->nat;get:string->nat->ascii;text_sub:string->nat->nat->string}.
-Record scan:=Scan{text:string;position:nat;beginning:nat;limit:nat;before:list string}.
-Inductive scan_action:=Scan_more(next:scan)|Scan_done(parts:list string).
-Definition component native input start stop before:=
- let part:=text_sub native input start (stop-start)in
- if String.eqb part "" || String.eqb part "." then before else part::before.
-Definition split_start native input:=Scan input 0 0(length native input)[].
-Definition split_step native s:=if Nat.ltb s.(position)s.(limit)then
- let next:=S s.(position)in
- if Ascii.eqb(get native s.(text)s.(position))(ascii_of_nat 47)then
- Scan_more(Scan s.(text)next next s.(limit)(component native s.(text)s.(beginning)s.(position)s.(before)))
- else Scan_more(Scan s.(text)next s.(beginning)s.(limit)s.(before))
- else Scan_done(reverse(component native s.(text)s.(beginning)s.(position)s.(before))).
+Record strings:=Strings{length:string->nat;get:string->nat->ascii}.
+Definition slash:="/"%char.
+Definition keep_component part:=negb(String.eqb part "") && negb(String.eqb part ".").
+Fixpoint filter_reversed(parts:list string)(before:list string):list string:=match parts with
+ |[]=>before|part::tail=>filter_reversed tail(if keep_component part then part::before else before)end.
+Definition split_parts parts:=reverse(filter_reversed parts []).
 Definition absolute native cwd path:=if Nat.ltb 0(length native path)then
- if Ascii.eqb(get native path 0)(ascii_of_nat 47)then path else cwd++"/"++path
+ if Ascii.eqb(get native path 0)slash then path else cwd++"/"++path
  else cwd++"/"++path.
 Definition normalize_parts parts:=let result:=fold_left(fun before part=>if String.eqb part ".."then
  match before with []=>[]|_::tail=>tail end else part::before)parts []in
@@ -89,5 +82,5 @@ Fixpoint mkdir_walk {N H C R:Type}(parts:list string)(dir:N)(k:N->action N H C R
 Definition mkdir_start {N H C R:Type}(root:N)path(k:N->action N H C R):action N H C R:=Split path(fun parts=>mkdir_walk parts root k).
 Definition install_start {N H C:Type}path(node:N):action N H C unit:=Split path(fun parts=>
  match reverse parts with []=>Failure "hd"|name::rest=>Mkdir(String.concat "/"(reverse rest))(fun dir=>add_start dir name node(fun _=>Return tt))end).
-Definition main:=(split_start,split_step,absolute,normalize_parts,@resolve_start,@lookup_start,@parent_start,
+Definition main:=(split_parts,absolute,normalize_parts,@resolve_start,@lookup_start,@parent_start,
  @entries_start,@add_start,@mkdir_start,@install_start,@walk,@mkdir_walk,canonical).

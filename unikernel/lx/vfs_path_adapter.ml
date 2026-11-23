@@ -1,8 +1,8 @@
 (* Individual native storage operations; all path decisions are Source-owned. *)
 module P=Vfs_path
-let strings={P.length=String.length;get=String.get;text_sub=String.sub}
-let rec scan state=match P.split_step strings state with P.Scan_more next->scan next|P.Scan_done parts->parts
-let split path=scan(P.split_start strings path)
+(* Match stdlib splitting's component identity and bounded allocation. *)
+let strings={P.length=String.length;get=String.get}
+let split path=P.split_parts(String.split_on_char '/' path)
 let normalize ~cwd path=P.normalize_parts(split(P.absolute strings cwd path))
 type('n,'h,'c)operations={root:'n;kind:'n->'h P.view;find:'h->string->'n option;
  replace:'h->string->'n->unit;allocate:int->'h;make:'h->int->'n;clock:unit->'c;

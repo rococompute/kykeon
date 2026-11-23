@@ -39,7 +39,7 @@ module Test(F:FS)=struct
  let node_snapshot n=n.F.ino,n.mode,n.mtime,n.nlink,kind_snapshot n.kind
  let run ?fault ?(fault_kind=0) ?(kind=0) ?(mode=0) ?(with_disk=true) ?(pos=1) ?(count=3) ?(soff=0)
   ?(stored_size=4) ?(capacity=8) ?(mutation=0) ?(source_alias=false) ?(cancel=false) ?(payload="disk\000data") ?(file_mode=0o644) operation=
-  T.reset();F.root.kind<-F.Dir(Hashtbl.create 16);F.next_ino:=1;F.disk:=(if with_disk then Some()else None);
+  T.reset();F.root.kind<-F.Dir(Hashtbl.create 16);F.next_ino:=F.root.ino;F.disk:=(if with_disk then Some()else None);
   let initial_buffer=Bytes.init(max 0 capacity)(fun i->Char.chr(65+i mod 26))in ignore(T.id initial_buffer);
   let initial_data=F.Mem{b=initial_buffer;size=stored_size}in
   let chosen=match kind with 0->F.File{data=initial_data}|1->F.File{data=F.Disk{off=17;size=stored_size}}
