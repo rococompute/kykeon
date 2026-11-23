@@ -29,3 +29,12 @@ Theorem success_status_accepted : json_status 200%uint63 = true.
 Proof. reflexivity. Qed.
 Theorem redirect_status_rejected : json_status 300%uint63 = false.
 Proof. reflexivity. Qed.
+Theorem call_constructs_timer_first : forall F D P native timeout,
+ @call_start F D P native timeout = Race_sleep (native_duration native timeout) after_timer.
+Proof. reflexivity. Qed.
+Theorem exchange_follows_timer : forall D P timer,
+ @after_timer D P timer = Race_exchange (fun request => Race_pick [request;timer]).
+Proof. reflexivity. Qed.
+Theorem timeout_message_is_deferred : forall F D P native timeout,
+ @timer_complete F D P native timeout = Race_bad ("the inbox didn't answer in " ++ native_timeout_format native timeout ++ "s").
+Proof. reflexivity. Qed.

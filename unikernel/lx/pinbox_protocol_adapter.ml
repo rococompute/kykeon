@@ -49,3 +49,20 @@ let operations : (Net.t,Net.flow) operations = {
 }
 let exchange failure (ib:Pinbox_config.inbox) meth path body =
   exchange_with native operations failure ib.addr ib.host ib.port ib.token meth path body
+
+type ('duration,'reply) race_operations={
+ sleep:'duration->unit Lwt.t;exchange:unit->'reply Lwt.t;
+}
+let timer_native : (float,int64)P.race_intrinsics={
+ P.native_duration=(fun timeout->Int64.of_float(timeout*.1e9));
+ native_timeout_format=Printf.sprintf "%.0f";
+}
+let call_with ?(pick=Lwt.pick) native ops failure timeout=
+ let rec run=function
+ |P.Race_sleep(duration,next)->
+   let timer=Lwt.bind(ops.sleep duration)(fun()->run(P.timer_complete native timeout))in
+   run(next timer)
+ |P.Race_exchange next->run(next(ops.exchange()))
+ |P.Race_pick pending->pick pending
+ |P.Race_bad message->raise(failure message)
+ in run(P.call_start native timeout)

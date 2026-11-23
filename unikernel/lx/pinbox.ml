@@ -51,8 +51,10 @@ let exchange ib meth path body = Pinbox_protocol_adapter.exchange configuration_
 let sleep = ref Mirage_sleep.ns
 
 let call ?(timeout = 30.) ib meth path body =
-  Lwt.pick [ exchange ib meth path body;
-             (!sleep (Int64.of_float (timeout *. 1e9)) >>= fun () -> failf "the inbox didn't answer in %.0fs" timeout) ]
+  Pinbox_protocol_adapter.call_with Pinbox_protocol_adapter.timer_native {
+    Pinbox_protocol_adapter.sleep=(fun duration-> !sleep duration);
+    exchange=(fun()->exchange ib meth path body);
+  } configuration_failed timeout
 
 (* a JSON answer: Ok for 2xx, else the inbox's error and its next step *)
 let json_call ?timeout ib meth path body =

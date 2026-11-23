@@ -146,4 +146,26 @@ Definition json_status status := le 200%uint63 status && lt status 300%uint63.
 Definition json_error {B} (native : intrinsics B) status why next :=
  (if String.eqb why "" then "the inbox answered " ++ native_decimal native status else why) ++
  (if String.eqb next "" then "" else bytes [10] ++ "next: " ++ next).
-Definition main := (@query_step,@expected,@decode,@request,@receive,@collect_step,@exchange,json_status,@json_error).
+Definition protocol_main := (@query_step,@expected,@decode,@request,@receive,@collect_step,@exchange,json_status,@json_error).
+
+(** Preserve OCaml's request-list construction: timer first, exchange second,
+    then [exchange;timer] goes to the runtime race primitive. *)
+Record race_intrinsics (F D : Type) := {
+ native_duration : F -> D;
+ native_timeout_format : F -> string
+}.
+Arguments native_duration {F D} _ _. Arguments native_timeout_format {F D} _ _.
+Inductive race (D P : Type) := Race_sleep (duration : D) (next : P -> race D P)
+ | Race_exchange (next : P -> race D P)
+ | Race_pick (pending : list P)
+ | Race_bad (message : string).
+Arguments Race_sleep {D P} _ _. Arguments Race_exchange {D P} _.
+Arguments Race_pick {D P} _. Arguments Race_bad {D P} _.
+Definition after_timer {D P} (timer : P) : race D P := Race_exchange (fun request => Race_pick [request;timer]).
+Definition call_start {F D P} (native : race_intrinsics F D) timeout : race D P :=
+ Race_sleep (native_duration native timeout) after_timer.
+Definition timer_complete {F D P} (native : race_intrinsics F D) timeout : race D P :=
+ Race_bad ("the inbox didn't answer in " ++ native_timeout_format native timeout ++ "s").
+Definition race_main := (@call_start,@timer_complete,@after_timer).
+
+Definition main (_ : unit) := (protocol_main,race_main).
