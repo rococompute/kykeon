@@ -36,3 +36,30 @@ Theorem strlen_response_preserves_original_progression : forall S native(space:S
  Raw_strlen(xl native space address)chunk(fun found=>if lt found chunk||le remaining chunk then next(add count found)
  else String_length space(add address chunk)(add count chunk)(sub remaining chunk)next).
 Proof. reflexivity. Qed.
+
+Theorem nonpositive_peek_has_no_primitive_effect : forall S B C native address count next,
+ le count zero=true->@peek S B C native address count next=next ""%string.
+Proof. intros. unfold peek. now rewrite H. Qed.
+Theorem untranslated_peek_forwards_raw_result : forall S B C native address count next,
+ le count zero=false->current native tt=None->@peek S B C native address count next=Peek_raw address count next.
+Proof. intros. unfold peek. now rewrite H,H0. Qed.
+Theorem nonpositive_poke_does_not_traverse : forall B C address buffer offset count next,
+ lt zero count=false->@poke_sub B C address buffer offset count next=next tt.
+Proof. intros. unfold poke_sub. now rewrite H. Qed.
+Theorem read_piece_peeks_before_copy : forall B C buffer physical offset count,
+ @do_job B C(Read_bytes buffer)physical offset count=Peek_raw physical count(fun text=>Bytes_blit text buffer offset count(fun _=>Finish Unit)).
+Proof. reflexivity. Qed.
+Theorem null_cstring_skips_length_and_peek : forall S B C native maximum next,
+ @cstring S B C native maximum zero next=next ""%string.
+Proof. reflexivity. Qed.
+Theorem null_vector_does_not_read_pointer : forall B C next,@cstring_array B C zero next=next[].
+Proof. reflexivity. Qed.
+Theorem word16_allocates_before_store_and_translation : forall B C address value next,
+ @set_u16 B C address value next=Bytes_create 2%uint63(fun buffer=>Bytes_word16 buffer value(fun _=>poke_sub address buffer zero 2%uint63 next)).
+Proof. reflexivity. Qed.
+Theorem string_length_precedes_poke_conversion : forall B C length address text next,
+ @poke B C length address text next=let count:=length text in String_bytes text(fun buffer=>poke_sub address buffer zero count next).
+Proof. reflexivity. Qed.
+Theorem signed32_keeps_original_mask : forall value,
+ signed32 value=if negb(PrimInt63.eqb(PrimInt63.land value 2147483648%uint63)zero)then sub value 4294967296%uint63 else value.
+Proof. reflexivity. Qed.

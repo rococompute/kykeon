@@ -65,3 +65,87 @@ let ()=
  done;
  if P.high_base<>O.high_base||P.high_top<>O.high_top then failwith "guest high address constants changed";
  Printf.printf "PASS: %d Guest translation/piece/string-length comparisons preserve words, space snapshots, callback order, reentry and bounded fault prefixes.\n%!" !checked
+
+let storage={A.bytes=O.Bytes.create;bytes_string=O.Bytes.unsafe_to_string;string_bytes=O.Bytes.unsafe_of_string;
+ blit=(fun text buffer offset count->O.Bytes.blit_string text 0 buffer offset count);word16=(fun buffer value->O.Bytes.set_uint16_le buffer 0 value);
+ peek=O.raw_peek;poke=O.raw_poke_sub;set=O.raw_memset;move=O.raw_memmove;array_write=O.raw_poke_ba;array_read=O.raw_peek_ba;
+ get64=O.raw_get_u64;get32=O.raw_get_u32;set64=O.raw_set_u64;set32=O.raw_set_u32;
+ console=(fun buffer count->O.console_write_sub buffer 0 count);raw_strlen=O.raw_strlen}
+let done_unit()=P.Finish P.Unit
+let done_word word=P.Finish(P.Word word)
+let done_text text=P.Finish(P.Text text)
+let done_texts texts=P.Finish(P.Texts texts)
+let wrapper_run ?fault ?(change=false) ?(allocation_change=false) original operation address count value mapped=
+ O.events:=[];O.ordinal:=0;O.fault:=fault;O.maximum_events:=100;O.rotating:=false;O.raw_answer:=1;
+ Hashtbl.reset O.memory;Hashtbl.reset O.words64;Hashtbl.reset O.words32;O.buffers:=[];O.arrays:=[];
+ let buffer=Stdlib.Bytes.of_string "abcdefghABCDEFGH0123456789"in ignore(O.buffer_id buffer);
+ let array=Cstruct.create 32 in for i=0 to 31 do Cstruct.set_uint8 array i i done;ignore(O.array_id array.Cstruct.buffer);
+ let other:O.space={lo=0;hi=16384;delta=8192;cow_lo=0;cow_hi=0;page=(fun a->O.emit "page"[1;a];a+8192)}in
+ let space:O.space={lo=0;hi=8192;delta=4096;cow_lo=4096;cow_hi=8192;page=(fun a->O.emit "page"[0;a];
+  if change then begin O.active:=Some other;Stdlib.Bytes.set buffer 0 'Z'end;a+4096)}in
+ O.active:=(if mapped then Some space else None);O.alternate:=Some other;
+ O.after_allocate:=(fun()->if allocation_change then O.active:=None);
+ Hashtbl.replace O.words32 address value;Hashtbl.replace O.words32(address+4096)value;
+ Hashtbl.replace O.words64 address 4000;Hashtbl.replace O.words64(address+8)4010;Hashtbl.replace O.words64(address+16)0;
+ let text=Stdlib.Bytes.unsafe_to_string buffer in
+ let result=observe(fun()->if original then match operation with
+ |0->P.Text(O.peek address count)|1->O.poke_sub address buffer value count;P.Unit
+ |2->O.memset address value count;P.Unit|3->O.memmove address value count;P.Unit
+ |4->P.Word(O.get_u64 address)|5->O.set_u64 address value;P.Unit|6->P.Word(O.get_u32 address)
+ |7->O.set_u32 address value;P.Unit|8->O.poke_ba address array.buffer value count;P.Unit
+ |9->O.peek_ba address array.buffer value count;P.Unit|10->O.poke address text;P.Unit
+ |11->O.console_write text;P.Unit|12->P.Text(O.cstring ~max:count address)
+ |13->P.Texts(O.cstring_array address)|14->O.set_u16 address value;P.Unit|_->P.Word(O.get_i32 address)
+ else let work=match operation with
+ |0->P.peek native address count done_text|1->P.poke_sub address buffer value count done_unit
+ |2->P.memset address value count done_unit|3->P.memmove native address value count done_unit
+ |4->P.get_u64 native address done_word|5->P.set_u64 native address value done_unit|6->P.get_u32 native address done_word
+ |7->P.set_u32 native address value done_unit|8->P.poke_ba address array.buffer value count done_unit
+ |9->P.peek_ba address array.buffer value count done_unit|10->P.poke String.length address text done_unit
+ |11->P.console_write String.length text done_unit|12->P.cstring native count address done_text
+ |13->P.cstring_array address done_texts|14->P.set_u16 address value done_unit|_->P.get_i32 native address done_word in
+ A.run_memory native storage work)in
+ let table values=List.sort compare(Hashtbl.fold(fun a v before->(a,v)::before)values[])in
+ let aliases=match result with Ok(P.Text text)->[List.map(fun buffer->Stdlib.Bytes.unsafe_to_string buffer==text)!(O.buffers)]
+ |Ok(P.Texts texts)->List.map(fun text->List.map(fun buffer->Stdlib.Bytes.unsafe_to_string buffer==text)!(O.buffers))texts|_->[]in
+ result,List.rev !(O.events),table O.memory,table O.words64,table O.words32,
+ List.map Stdlib.Bytes.to_string !(O.buffers),Cstruct.to_string array,shape !(O.active),aliases
+let wrapper_check ?fault ?change ?allocation_change operation address count value mapped=
+ let old=wrapper_run ?fault ?change ?allocation_change true operation address count value mapped
+ and fresh=wrapper_run ?fault ?change ?allocation_change false operation address count value mapped in
+ incr checked;if old<>fresh then begin
+  Printf.eprintf "Guest wrapper mismatch op=%d address=%d count=%d value=%d mapped=%b fault=%s\n"operation address count value mapped(match fault with None->"none"|Some n->string_of_int n);
+  let dump(label,(_,events,_,_,_,_,_,_,_))=Printf.eprintf "%s\n"label;List.iter(fun(name,args)->Printf.eprintf "%s %s\n"name(String.concat ","(List.map string_of_int args)))events in
+  List.iter dump["old",old;"Source",fresh];failwith "wrapper effects/state differ"
+ end
+let ()=
+ let words=[min_int;-1;0;1;4095;4096;8191;0x2_0000_0000;max_int]in
+ List.iter(fun mapped->List.iter(fun address->List.iter(fun count->for operation=0 to 15 do
+  wrapper_check operation address count 1 mapped
+ done)[min_int;-1;0;1;3;8;max_int])words)[false;true];
+ for operation=0 to 15 do List.iter(fun mapped->List.iter(fun address->List.iter(fun count->for fault=0 to 25 do
+  wrapper_check ~fault ~change:true operation address count 1 mapped
+ done)[-1;0;8])[0;4095;4096])[false;true]done;
+ List.iter(fun value->List.iter(fun operation->wrapper_check operation 1 3 value false)[5;7;14;15])
+ [min_int;-1;0;1;255;65536;0x8000_0000;0xffff_ffff;max_int];
+ Printf.printf "PASS: %d total Guest scalar/buffer/C-string/vector policy comparisons preserve primitives, aliases, reentry, bytes and ordered faults.\n%!" !checked
+
+let ()=if Array.length Sys.argv=3&&Sys.argv.(1)="--long-vector"then begin
+ let amount=int_of_string Sys.argv.(2)in O.observing:=false;
+ let run original=
+  O.active:=None;O.rotating:=false;O.raw_answer:=4;let reads=ref 0 in
+  O.get64_hook:=Some(fun address->if address<>8*(!reads+1)then failwith "vector pointer progression changed";let value=if !reads<amount then 1 else 0 in incr reads;value);
+  let values=if original then O.cstring_array 8 else A.texts native storage(P.cstring_array 8 done_texts)in
+  if List.length values<>amount|| !reads<>amount+1||List.exists(fun text->text<>"")values then failwith "long vector result changed"in
+ run true;run false;O.get64_hook:=None;O.observing:=true;
+ Printf.printf "PASS: %d C-string vector pointers/values preserve order and terminate with bounded stack.\n%!"amount;exit 0
+end
+
+let ()=
+ List.iter(fun(operation,fields,address,count)->
+  let _,events,_=run ~rotate:true ~change:true ~answer:0 true operation fields address count in
+  for fault=0 to List.length events do check ~fault ~rotate:true ~change:true ~answer:0 operation fields address count done)
+ [7,(0,0,0,0,0),max_int-4095,4094;9,(0,0,0,0,0),max_int-4095,max_int;7,(max_int,min_int,0,max_int,min_int),(-1),max_int];
+ List.iter(fun address->wrapper_check ~allocation_change:true 0 address 8 1 true;
+  for fault=0 to 20 do wrapper_check ~fault ~allocation_change:true 0 address 8 1 true done)[1;4096;O.high_base];
+ Printf.printf "PASS: %d total Guest comparisons include complete bounded nonprogress fault prefixes and live space rereads after allocation.\n%!" !checked

@@ -51,4 +51,64 @@ Definition step {S} native (work:action S):action S:=match work with
  if lt found chunk||le remaining chunk then next(add count found)
  else String_length space(add address chunk)(add count chunk)(sub remaining chunk)next)
 |_=>work end.
-Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top).
+
+
+Definition reverse {A}(values:list A):=fold_left(fun before value=>value::before)values[].
+Definition signed32 value:=if negb(PrimInt63.eqb(PrimInt63.land value 2147483648%uint63)zero)then sub value 4294967296%uint63 else value.
+Section Wrappers.
+Context {S B C:Type}.
+Inductive job:=Read_bytes(buffer:B)|Write_bytes(buffer:B)(offset:PrimInt63.int)|Set_bytes(value:PrimInt63.int)
+ |Write_array(buffer:C)(offset:PrimInt63.int)|Read_array(buffer:C)(offset:PrimInt63.int).
+Inductive answer:=Unit|Word(value:PrimInt63.int)|Text(value:string)|Texts(values:list string).
+Inductive work:=
+|Finish(value:answer)
+|Bytes_create(length:PrimInt63.int)(next:B->work)
+|Bytes_string(buffer:B)(next:string->work)
+|String_bytes(text:string)(next:B->work)
+|Bytes_blit(text:string)(buffer:B)(offset count:PrimInt63.int)(next:unit->work)
+|Bytes_word16(buffer:B)(value:PrimInt63.int)(next:unit->work)
+|Peek_raw(address count:PrimInt63.int)(next:string->work)
+|Poke_raw(address:PrimInt63.int)(buffer:B)(offset count:PrimInt63.int)(next:unit->work)
+|Set_raw(address value count:PrimInt63.int)(next:unit->work)
+|Move_raw(destination source count:PrimInt63.int)(next:unit->work)
+|Array_write_raw(address:PrimInt63.int)(buffer:C)(offset count:PrimInt63.int)(next:unit->work)
+|Array_read_raw(address:PrimInt63.int)(buffer:C)(offset count:PrimInt63.int)(next:unit->work)
+|Get64_raw(address:PrimInt63.int)(next:PrimInt63.int->work)
+|Get32_raw(address:PrimInt63.int)(next:PrimInt63.int->work)
+|Set64_raw(address value:PrimInt63.int)(next:unit->work)
+|Set32_raw(address value:PrimInt63.int)(next:unit->work)
+|Console_raw(buffer:B)(count:PrimInt63.int)(next:unit->work)
+|Traverse(address count:PrimInt63.int)(operation:job)(next:unit->work)
+|Length(address maximum:PrimInt63.int)(next:PrimInt63.int->work)
+|Vector(address index:PrimInt63.int)(before:list string)(next:list string->work).
+Definition do_job operation physical offset count:=match operation with
+|Read_bytes buffer=>Peek_raw physical count(fun text=>Bytes_blit text buffer offset count(fun _=>Finish Unit))
+|Write_bytes buffer beginning=>Poke_raw physical buffer(add beginning offset)count(fun _=>Finish Unit)
+|Set_bytes value=>Set_raw physical value count(fun _=>Finish Unit)
+|Write_array buffer beginning=>Array_write_raw physical buffer(add beginning offset)count(fun _=>Finish Unit)
+|Read_array buffer beginning=>Array_read_raw physical buffer(add beginning offset)count(fun _=>Finish Unit)end.
+Definition peek (native:intrinsics S) address count next:=if le count zero then next ""%string else
+ match current native tt with None=>Peek_raw address count next
+ |Some _=>Bytes_create count(fun buffer=>Traverse address count(Read_bytes buffer)(fun _=>Bytes_string buffer next))end.
+Definition poke_sub address buffer offset count next:=if lt zero count then Traverse address count(Write_bytes buffer offset)next else next tt.
+Definition memset address value count next:=if lt zero count then Traverse address count(Set_bytes value)next else next tt.
+Definition poke_ba address buffer offset count next:=if lt zero count then Traverse address count(Write_array buffer offset)next else next tt.
+Definition peek_ba address buffer offset count next:=if lt zero count then Traverse address count(Read_array buffer offset)next else next tt.
+Definition memmove (native:intrinsics S) destination source count next:=let source:=tr native source in let destination:=tr native destination in Move_raw destination source count next.
+Definition get_u64 (native:intrinsics S) address next:=Get64_raw(tr native address)next.
+Definition get_u32 (native:intrinsics S) address next:=Get32_raw(tr native address)next.
+Definition set_u64 (native:intrinsics S) address value next:=Set64_raw(tr native address)value next.
+Definition set_u32 (native:intrinsics S) address value next:=Set32_raw(tr native address)value next.
+Definition get_i32 (native:intrinsics S) address next:=get_u32 native address(fun value=>next(signed32 value)).
+Definition poke length address text next:=let count:=length text in String_bytes text(fun buffer=>poke_sub address buffer zero count next).
+Definition console_write length text next:=let count:=length text in String_bytes text(fun buffer=>Console_raw buffer count next).
+Definition cstring (native:intrinsics S) maximum address next:=if PrimInt63.eqb address zero then next ""%string
+ else Length address maximum(fun count=>peek native address count next).
+Definition cstring_array address next:=if PrimInt63.eqb address zero then next[]else Vector address zero []next.
+Definition vector_step (native:intrinsics S) address index before next:=get_u64 native(add address(PrimInt63.mul 8%uint63 index))(fun pointer=>
+ if PrimInt63.eqb pointer zero then next(reverse before)else cstring native 65536%uint63 pointer(fun text=>Vector address(add index one)(text::before)next)).
+Definition set_u16 address value next:=Bytes_create 2%uint63(fun buffer=>Bytes_word16 buffer value(fun _=>poke_sub address buffer zero 2%uint63 next)).
+End Wrappers.
+Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top,
+ @do_job,@peek,@poke_sub,@memset,@memmove,@poke_ba,@peek_ba,@get_u64,@get_u32,@set_u64,@set_u32,@get_i32,
+ @poke,@console_write,@cstring,@cstring_array,@vector_step,@set_u16,signed32).
