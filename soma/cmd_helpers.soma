@@ -1,7 +1,7 @@
-(** Shared command helpers. Existing Source option and final-empty-line
-    policies are reused; native stdlib splitting/mapping/substrings, scalar
+(** Shared command helpers. The checked final-empty-line
+    policy is reused; generic option comparisons keep original native semantics; native stdlib splitting/mapping/substrings, scalar
     parsing and VFS table observation retain their original semantics. *)
-Import shell_words search_options find_xargs.
+Import shell_words find_xargs.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
@@ -32,7 +32,15 @@ Definition drop native count text := substring native text count(PrimInt63.sub(l
 Definition absolute (normalize:string->string->string) cwd path := normalize cwd path.
 Definition join native dir name := if String.eqb dir ""then name else
  if String.eqb dir "/"then "/"++name else if ends_with native "/"dir then dir++name else dir++"/"++name.
-Definition int_value native options key fallback := match search_options.value options key with
+Fixpoint has {K V}(compare:K->K->PrimInt63.int)(options:list(K*V))key := match options with
+| []=>false|(stored,_)::rest=>if PrimInt63.eqb(compare stored key)0%uint63 then true else has compare rest key end.
+Definition value {K V}(equal:K->K->bool)(options:list(K*option V))key :=
+ fold_left(fun found entry=>if equal(fst entry)key then snd entry else found)options None.
+Definition values {K V}
+ (filter:((K*option V)->option V)->list(K*option V)->list V)
+ (equal:K->K->bool)(options:list(K*option V))key :=
+ filter(fun entry=>if equal(fst entry)key then snd entry else None)options.
+Definition int_value {K}native equal options key fallback := match @value K string equal options key with
 | None=>fallback|Some value=>match integer native(trim native value)with Some value=>value|None=>fallback end end.
 Definition usage_text name message := name++": "++message++newline.
 Definition usage_return {A}(value:A)(_:unit):=value.
@@ -46,5 +54,5 @@ Arguments Entries_done {N H} _. Arguments Entries_table {N H} _ _.
 Arguments Entries_snapshot {N H} _ _. Arguments Entries_sort {N H} _ _.
 Definition entries_start {N H}node:entries_action N H := Entries_table node(fun table=>match table with
 | None=>Entries_done[]|Some table=>Entries_snapshot table(fun values=>Entries_sort values Entries_done)end).
-Definition main := (getenv,lines,unlines,starts_with,ends_with,drop,absolute,join,int_value,usage_text,@usage_return,
- @entries_start,@compare_entry,search_options.has,search_options.value,search_options.values,no_input).
+Definition main := (getenv,lines,unlines,starts_with,ends_with,drop,absolute,join,@int_value,usage_text,@usage_return,
+ @entries_start,@compare_entry,@has,@value,@values,no_input).

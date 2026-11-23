@@ -113,9 +113,9 @@ let ()=
  List.iter(fun dir->List.iter(fun name->compare_case"join"(fun()->O.join dir name)(fun()->P.join native dir name))words)words;
  List.iter(fun value->let opts=["n",Some value;"other",Some"9"]in
   for fault=0 to 2 do for kind=0 to 2 do
-   compare_case ~fault ~kind"int_value"(fun()->O.int_value opts"n"~default:17)(fun()->P.int_value native opts"n"17)
+   compare_case ~fault ~kind"int_value"(fun()->O.int_value opts"n"~default:17)(fun()->P.int_value native (=) opts"n"17)
   done done;
-  compare_case"int_value"(fun()->O.int_value opts"n"~default:min_int)(fun()->P.int_value native opts"n"min_int))words;
+  compare_case"int_value"(fun()->O.int_value opts"n"~default:min_int)(fun()->P.int_value native (=) opts"n"min_int))words;
  let rng=Random.State.make[|1729;0x48454c50|]in
  let word()=List.nth words(Random.State.int rng(List.length words))in
  for _=1 to 10000 do
@@ -139,3 +139,49 @@ let ()=
  test_identity();binary();large();gc_usage();
  if Lwt_main.run(Cmd.no_input())<>Lwt_main.run(O.no_input())then failwith"no_input";incr checked;
  Printf.printf"PASS: %d Cmd helper value/error/identity/primitive-order/snapshot/promise/Weak-GC/large-input comparisons matched\n" !checked
+
+(* Compile-time witnesses preserve the original public inferred APIs. *)
+let _has_int : (int*unit)list->int->bool = Cmd.has
+let _has_function_payload : (int*(unit->unit))list->int->bool = Cmd.has
+let _value_int : (int*int option)list->int->int option = Cmd.value
+let _values_pair : ((bool*float)*int option)list->bool*float->int list = Cmd.values
+let _int_value_int : (int*string option)list->int->default:int->int = Cmd.int_value
+let generic_key label keys query=
+ let options=List.mapi(fun i key->key,Some(i+1))keys in
+ compare_case(label^" has")(fun()->O.has options query)(fun()->Cmd.has options query);
+ compare_case(label^" value")(fun()->O.value options query)(fun()->Cmd.value options query);
+ compare_case(label^" values")(fun()->O.values options query)(fun()->Cmd.values options query);
+ let numbers=List.mapi(fun i key->key,Some(Printf.sprintf" %d "(i+1)))keys in
+ compare_case(label^" int_value")(fun()->O.int_value numbers query ~default:17)
+  (fun()->P.int_value native (=) numbers query 17)
+let generic_regressions ()=
+ generic_key"int"[1;2;1]1;generic_key"bool"[true;false;true]true;
+ let nan=Int64.float_of_bits 0x7ff8000000000017L and other=Int64.float_of_bits 0x7ff8000000000023L in
+ List.iter(fun query->generic_key"float"[nan;other;infinity;neg_infinity;0.;-0.]query)[nan;other;0.;infinity];
+ generic_key"nested"[(1,[true;false]);(2,[]);(1,[true;false])](1,[true;false]);
+ let f=Sys.opaque_identity(fun x->x+1)and g=Sys.opaque_identity(fun x->x+2)in
+ generic_key"same function"[f]f;generic_key"distinct function"[f]g;
+ generic_key"nested function"[(0,f);(1,g)](1,g);
+ generic_key"nested differing int"[(0,f)](1,g);
+ if not(Cmd.has[nan,()]nan)||Cmd.value[nan,Some 7]nan<>None then failwith"compare/equal NaN distinction lost";
+ if not(Cmd.has[1,f]1)then failwith"membership inspected payload";
+ let selected=Some f in let options=[1,selected;2,Some g]in
+ let result=Cmd.value options 1 in
+ if result!=selected then failwith"generic option container identity";
+ (match Cmd.values options 1 with[value]when value==f->()|_->failwith"generic payload identity");
+ let order=ref[]in
+ ignore(P.has(fun stored query->order:=(stored,query)::!order;Stdlib.compare stored query)[1,();2,()]9);
+ if List.rev !order<>[1,9;2,9]then failwith"membership comparator order";
+ order:=[];ignore(P.value(fun stored query->order:=(stored,query)::!order;stored=query)[1,Some 1;2,Some 2]9);
+ if List.rev !order<>[1,9;2,9]then failwith"value equality order";
+ order:=[];ignore(P.values List.filter_map(fun stored query->order:=(stored,query)::!order;stored=query)[1,Some 1;2,None]9);
+ if List.rev !order<>[1,9;2,9]then failwith"values equality order";
+ let options=List.init 1000000(fun _->1,Some 7)in
+ let allocate f=Gc.full_major();let before=Gc.allocated_bytes()in let result=f()in result,Gc.allocated_bytes()-.before in
+ let old,baseline=allocate(fun()->O.values options 1)in
+ let fresh,actual=allocate(fun()->Cmd.values options 1)in
+ if old<>fresh||actual>baseline+.65536. then failwith"generic values allocation amplified";
+ Printf.printf"Cmd generic million values: %.0f/%.0f allocated bytes native/Source\n"baseline actual;
+ checked:= !checked+9;
+ Printf.printf"PASS: %d total Cmd helper comparisons including generic APIs/comparison/payload/allocation guards\n" !checked
+let ()=generic_regressions()

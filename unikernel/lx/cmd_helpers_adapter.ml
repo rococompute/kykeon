@@ -10,7 +10,10 @@ let ends_with=P.ends_with strings
 let drop=P.drop strings
 let absolute=P.absolute(fun cwd path->Vfs.normalize ~cwd path)
 let join=P.join strings
-let int_value options key ~default=P.int_value strings options key default
+let has options key=P.has compare options key
+let value options key=P.value (=) options key
+let values options key=P.values List.filter_map (=) options key
+let int_value options key ~default=P.int_value strings (=) options key default
 let no_input()=Lwt.return P.no_input
 let usage err name message code=Lwt.map(P.usage_return code)(err(P.usage_text name message))
 type('n,'h)entry_operations={table:'n->'h option;snapshot:'h->(string*'n)list;sort:(string*'n)list->(string*'n)list}

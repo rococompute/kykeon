@@ -22,11 +22,11 @@ Theorem empty_directory_keeps_name : forall native name, join native ""name=name
 Proof. reflexivity. Qed.
 Theorem root_directory_has_one_separator : forall native name, join native "/"name="/"++name.
 Proof. reflexivity. Qed.
-Theorem absent_integer_uses_default : forall native options key fallback,
- search_options.value options key=None -> int_value native options key fallback=fallback.
+Theorem absent_integer_uses_default : forall K native equal options (key:K) fallback,
+ value equal options key=None -> int_value native equal options key fallback=fallback.
 Proof. intros. unfold int_value. now rewrite H. Qed.
-Theorem present_integer_trims_before_parse : forall native options key fallback text,
- search_options.value options key=Some text -> int_value native options key fallback=
+Theorem present_integer_trims_before_parse : forall K native equal options (key:K) fallback text,
+ value equal options key=Some text -> int_value native equal options key fallback=
  match integer native(trim native text)with Some value=>value|None=>fallback end.
 Proof. intros. unfold int_value. now rewrite H. Qed.
 Theorem mapped_usage_returns_original_value : forall A(value:A), usage_return value tt=value.
@@ -37,4 +37,12 @@ Theorem directory_table_is_observed_first : forall N H(node:N),
 Proof. reflexivity. Qed.
 Theorem entry_comparator_uses_only_names : forall N compare left right(a b:N),
  compare_entry compare(left,a)(right,b)=compare left right.
+Proof. reflexivity. Qed.
+Theorem empty_generic_membership : forall K V compare(key:K), @has K V compare[]key=false.
+Proof. reflexivity. Qed.
+Theorem comparison_zero_stops_membership : forall K V compare(stored key:K)(payload:V)rest,
+ PrimInt63.eqb(compare stored key)0%uint63=true -> has compare((stored,payload)::rest)key=true.
+Proof. intros. cbn [has]. now rewrite H. Qed.
+Theorem generic_filter_preserves_native_predicate_order : forall K V filter equal(options:list(K*option V))key,
+ values filter equal options key=filter(fun entry=>if equal(fst entry)key then snd entry else None)options.
 Proof. reflexivity. Qed.

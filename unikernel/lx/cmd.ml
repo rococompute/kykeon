@@ -43,8 +43,8 @@ type arg = Cmd_getopt.arg = No | Req | Opt
 
 let getopt = Cmd_getopt_adapter.run
 
-let has = Cmd_helpers.has
-let value = Cmd_helpers.value
-let values = Cmd_helpers.values
+let has = Cmd_helpers_adapter.has
+let value = Cmd_helpers_adapter.value
+let values = Cmd_helpers_adapter.values
 let int_value = Cmd_helpers_adapter.int_value
 let usage ctx name message code = Cmd_helpers_adapter.usage ctx.err name message code
