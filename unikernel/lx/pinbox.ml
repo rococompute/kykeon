@@ -125,18 +125,14 @@ let wait_native : (json,float) WP.intrinsics = {
 let run (c : Cmd.ctx) args =
   let out = c.out in
   let body () = c.stdin () in
-  Lwt.catch (fun () ->
-    match CP.initial args with
-    | CP.Invocation_help status -> out usage >|= fun () -> status
-    | CP.Invocation_configure ->
-    configured c.env >>= fun ib ->
-    match CP.select_command args with
-    | CP.Selected_wait rest -> Pinbox_wait_adapter.run_with wait_native {
+  Pinbox_frontend_adapter.run_with {
+    Pinbox_frontend_adapter.configure=(fun()->configured c.env);out;
+    wait=(fun ib rest->Pinbox_wait_adapter.run_with wait_native {
         Pinbox_wait_adapter.clock=(fun()-> !Vfs.now());
         json=(fun ib timeout meth path body->json_call ?timeout ib meth path body);
         seen;remember;out;
-      } configuration_failed ib rest
-    | CP.Selected_command args -> Pinbox_command_adapter.run_with command_native {
+      } configuration_failed ib rest);
+    command=(fun ib args->Pinbox_command_adapter.run_with command_native {
         Pinbox_command_adapter.out=out;json=(fun ib meth path body->json_call ib meth path body);
         raw=(fun ib timeout meth path body->call ~timeout:(float_of_int timeout)ib meth path body);
         remember;stdin=body;
@@ -146,6 +142,7 @@ let run (c : Cmd.ctx) args =
         archive=files_of;mkdir=(fun path->ignore(Vfs.mkdir_p path));
         new_file=(fun mode data->Vfs.new_file ~mode data);install=Vfs.install;write=Vfs.write_file;
         checkout=checkout_of;walk=(fun directory->walk directory "" []);diff;
-      } configuration_failed usage c.cwd ib args)
-
-    (function Failed message -> let text,status=CP.caught message in c.err text >|= fun () -> status | e -> Lwt.fail e)
+      } configuration_failed usage c.cwd ib args);
+    err=(fun text->c.err text);
+    classify=(function Failed message->Pinbox_frontend.Frontend_failed message|error->Pinbox_frontend.Frontend_other error);
+  } usage args

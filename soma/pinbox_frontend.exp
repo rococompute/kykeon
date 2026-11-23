@@ -1,0 +1,18 @@
+Theorem empty_invocation_helps_before_config : forall I usage,@start I usage []=Frontend_help usage 1%uint63.
+Proof. reflexivity. Qed.
+Theorem explicit_help_is_success : forall I usage,@start I usage ["--help"]=Frontend_help usage 0%uint63.
+Proof. reflexivity. Qed.
+Theorem configuration_precedes_selection : forall I usage args,
+ initial args=Invocation_configure->@start I usage args=Frontend_configure(after_configure args).
+Proof. intros;unfold start;rewrite H;reflexivity. Qed.
+Theorem wait_selection_keeps_rest : forall I args rest(inbox:I),
+ select_command args=Selected_wait rest->after_configure args inbox=Frontend_wait inbox rest.
+Proof. intros;unfold after_configure;rewrite H;reflexivity. Qed.
+Theorem command_selection_keeps_arguments : forall I args original(inbox:I),
+ select_command args=Selected_command original->after_configure args inbox=Frontend_command inbox original.
+Proof. intros;unfold after_configure;rewrite H;reflexivity. Qed.
+Theorem other_exceptions_are_rethrown : forall E(error:E),handle(Frontend_other error)=Frontend_rethrow error.
+Proof. reflexivity. Qed.
+Theorem failed_report_uses_checked_message : forall E message,
+ @handle E(Frontend_failed message)=let '(text,status):=caught message in Frontend_report text status.
+Proof. reflexivity. Qed.

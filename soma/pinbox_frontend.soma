@@ -1,0 +1,27 @@
+(** Agent entrypoint composition. Help precedes configuration; every other
+    invocation configures before selecting its terminal checked backend. Error
+    classification is a native exception view; report/rethrow policy is Source. *)
+Import shell_words pinbox_config pinbox_command.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Inductive plan I:=Frontend_help(text:string)(status:PrimInt63.int)
+ |Frontend_configure(next:I->plan I)
+ |Frontend_wait(inbox:I)(arguments:list string)
+ |Frontend_command(inbox:I)(arguments:list string).
+Arguments Frontend_help {I} _ _. Arguments Frontend_configure {I} _.
+Arguments Frontend_wait {I} _ _. Arguments Frontend_command {I} _ _.
+Definition after_configure {I} args (inbox:I):plan I:=match select_command args with
+ |Selected_wait rest=>Frontend_wait inbox rest|Selected_command original=>Frontend_command inbox original end.
+Definition start {I} usage args:plan I:=match initial args with
+ |Invocation_help status=>Frontend_help usage status
+ |Invocation_configure=>Frontend_configure(after_configure args)end.
+Inductive problem E:=Frontend_failed(message:string)|Frontend_other(error:E).
+Arguments Frontend_failed {E} _. Arguments Frontend_other {E} _.
+Inductive handling E:=Frontend_report(text:string)(status:PrimInt63.int)|Frontend_rethrow(error:E).
+Arguments Frontend_report {E} _ _. Arguments Frontend_rethrow {E} _.
+Definition handle {E}(problem:problem E):handling E:=match problem with
+ |Frontend_failed message=>let '(text,status):=caught message in Frontend_report text status
+ |Frontend_other error=>Frontend_rethrow error end.
+Definition main:=(@start,@after_configure,@handle).
