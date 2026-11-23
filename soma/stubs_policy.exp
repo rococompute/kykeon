@@ -52,3 +52,42 @@ Qed.
 Theorem prefix_words_preserve_filter_order : forall items,
  keep_words items []=List.filter(fun text=>negb(String.eqb text ""))items.
 Proof. intros. rewrite keep_words_exact. reflexivity. Qed.
+
+Theorem file_rules_starts_with_lookup : forall N H native,
+ exists next,@file_rules N H native tt=Runtime_lookup rules_path next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem file_rule_wins_before_default_selection : forall native rules argv selected,
+ find rules argv=Some selected -> response native rules argv=(rc selected,out selected,err selected).
+Proof. intros. unfold response. rewrite H. destruct argv;reflexivity. Qed.
+Theorem unmatched_empty_command_succeeds : forall native,response native [] []=(zero,"","").
+Proof. reflexivity. Qed.
+Theorem default_git_error_preserved : forall native,response native [] ["git"]=(128%uint63,"",not_repo).
+Proof. reflexivity. Qed.
+Theorem record_append_orders_bytes_before_live_size : forall N H native cwd argv status,
+ @record N H native cwd argv status=
+ let joined:=concat native " "argv in let line:=format_record native status cwd joined in
+ Runtime_map(Runtime_lookup log_path(fun node=>match node with
+ |Some node=>let count:=length(strings native)line in Runtime_bytes line(fun data=>Runtime_size node(fun offset=>
+ Runtime_map(Runtime_write node offset data count)(fun _=>Runtime_done Runtime_unit)))
+ |None=>Runtime_mkdir(dirname native log_path)(fun _=>Runtime_write_file log_path line(fun _=>Runtime_done Runtime_unit))end))
+ (fun _=>Runtime_debug(fun _=>trim(strings native)line)(fun _=>Runtime_done Runtime_unit)).
+Proof. reflexivity. Qed.
+Theorem run_binds_rule_loading : forall N H native cwd argv,
+ exists next,@run N H native cwd argv=Runtime_bind(file_rules native tt)next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem install_maps_after_rule_loading : forall N H native,
+ @install N H native tt=Runtime_map(file_rules native tt)(fun result=>match result with
+ |Runtime_rules rules=>Runtime_install_rules rules|_=>Runtime_done Runtime_unit end).
+Proof. reflexivity. Qed.
+Theorem empty_rule_lines_keep_filter_order : forall N H native acc,
+ @runtime_step N H native(Runtime_parse_lines []acc)=Runtime_done(Runtime_rules(reverse acc)).
+Proof. reflexivity. Qed.
+Theorem empty_install_has_no_effect : forall N H native,
+ @runtime_step N H native(Runtime_install_rules[])=Runtime_done Runtime_unit.
+Proof. reflexivity. Qed.
+Theorem install_reads_rule_head_before_path_work : forall N H native rule rest,
+ exists next,@runtime_step N H native(Runtime_install_rules(rule::rest))=Runtime_head(prefix rule)next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem runtime_completed_action_is_stable : forall N H native result,
+ @runtime_step N H native(Runtime_done result)=Runtime_done result.
+Proof. reflexivity. Qed.

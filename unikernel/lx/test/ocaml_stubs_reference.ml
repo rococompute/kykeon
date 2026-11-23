@@ -1,11 +1,12 @@
 (* Frozen stubs.ml at f8002d7. Only lexical primitive observation wrappers. *)
 exception Fault
+let context=ref(fun()->None)
 let observing=ref true
 let events=ref[]
 let fault=ref None
 let ordinal=ref 0
 let buffers=ref[]
-let emit name values=if !observing then(events:=(name,values):: !events;let current= !ordinal in incr ordinal;if Some current= !fault then raise Fault)
+let emit name values=if !observing then(events:=(name,(match !context()with None->values|Some scope->values@["scope:"^string_of_int scope])):: !events;let current= !ordinal in incr ordinal;if Some current= !fault then raise Fault)
 let reset ?at ()=events:=[];fault:=at;ordinal:=0;buffers:=[]
 let integer text=emit "integer"[text];int_of_string_opt text
 let int_of_string_opt=integer
@@ -16,6 +17,7 @@ module String=struct
  let sub text position count=emit "sub"[text;string_of_int position;string_of_int count];sub text position count
  let trim text=emit "trim"[text];trim text
  let split_on_char separator text=emit "split"[string_of_int(Char.code separator);text];split_on_char separator text
+ let concat separator words=emit "concat"[separator;string_of_int(List.length words)];concat separator words
  let contains text c=emit "contains"[text;string_of_int(Char.code c)];contains text c
 end
 module Buffer=struct
@@ -26,6 +28,42 @@ module Buffer=struct
  let contents buffer=emit "contents"[string_of_int(identify buffer)];contents buffer
 end
 let buffer_state()=List.rev_map(fun(buffer,id)->id,Stdlib.Buffer.contents buffer)!buffers
+(* Runtime hooks preserve the original handler bodies and scope boundaries. *)
+let read_hook=ref Vfs.read_string
+let write_hook=ref Vfs.write_bytes
+let lookup_hook=ref(fun (_:string)->())
+let debug_mode=ref 1
+let debug_callbacks=ref[]
+module Filename=struct
+ include Filename
+ let basename path=emit "basename"[path];basename path
+ let dirname path=emit "dirname"[path];dirname path
+end
+module Bytes=struct
+ include Bytes
+ let of_string text=emit "bytes"[text];of_string text
+end
+module Printf=struct
+ include Printf
+ let sprintf format=ksprintf(fun text->emit "format"[text];text)format
+end
+module Vfs=struct
+ include Vfs
+ let lookup ~cwd path=emit "lookup"[cwd;path];!lookup_hook path;lookup ~cwd path
+ let read_string node=emit "read"[string_of_int node.ino];!read_hook node
+ let size node=emit "size"[string_of_int node.ino];size node
+ let write_bytes node offset bytes start count=emit "write"[string_of_int node.ino;string_of_int offset;Stdlib.Bytes.to_string bytes;string_of_int start;string_of_int count];!write_hook node offset bytes start count
+ let mkdir_p path=emit "mkdir"[path];mkdir_p path
+ let write_file path line=emit "write-file"[path;line];write_file path line
+ let mk kind mode=emit "make"[(match kind with Builtin name->name|_->"other");string_of_int mode];mk kind mode
+ let install path node=emit "install"[path;string_of_int node.ino];install path node
+end
+module Logs=struct
+ let debug callback=
+  emit "debug"[];
+  let fire()=callback(fun ?header:_ ?tags:_ format->Format.kasprintf(fun text->emit "debug-text"[text])format)in
+  if !debug_mode=1 then fire()else if !debug_mode=2 then debug_callbacks:=fire:: !debug_callbacks
+end
 (* Stubs for the commands the dummy shell lacks.
 
    When an agent runs a program the unikernel has no implementation of

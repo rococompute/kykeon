@@ -65,3 +65,117 @@ let ()=
  done;
  List.iter git[[];["-c"];["-c";"key=value";"status"];["-C";"dir";"--no-pager";"status"];["--git-dir=x";"--bare";"version"];["--unknown";"status"];["-";"status"];["--namespace";"a";"--work-tree";"b";"-p";"status"]];
  Printf.printf "PASS: %d stub grammar/match/selection/git comparisons preserve results, rule/suffix identity and every primitive fault prefix.\n%!" !checked
+
+let runtime_native:P.runtime_intrinsics={P.strings=native;basename=O.Filename.basename;dirname=O.Filename.dirname;
+ concat=O.String.concat;format_record=(fun status cwd joined->O.Printf.sprintf "%d\t%s\t%s\n"status cwd joined);
+ format_missing=(fun name->O.Printf.sprintf "sh: %s: command not found (kykeon: this unikernel has no %s; nothing ran)\n"name name)}
+let runtime_ops={A.lookup=(fun path->O.Vfs.lookup ~cwd:"/"path);
+ is_file=(fun node->match node.Vfs.kind with Vfs.File _->true|_->false);read=O.Vfs.read_string;
+ parse=A.parse_line_with ~native storage;bytes=O.Bytes.of_string;size=O.Vfs.size;
+ write=(fun node offset data count->O.Vfs.write_bytes node offset data 0 count);
+ mkdir=(fun path->ignore(O.Vfs.mkdir_p path));write_file=O.Vfs.write_file;
+ debug=(fun render->O.Logs.debug(fun m->m "stub: %s"(render())));
+ head=List.hd;make=(fun name mode->O.Vfs.mk(Vfs.Builtin name)mode);install=O.Vfs.install}
+let rules_text="git status=>3 | custom\\n | error\\t\ninvalid\ngit=>9|fallback\nnewcmd=>7\n*=>2\npath/tool=>1\nnewcmd other=>4\n"
+let fixture rules log=
+ Vfs.next_ino:=10;Hashtbl.reset(Vfs.entries Vfs.root);
+ (match rules with 1->Vfs.write_file Stubs.rules_path rules_text|2->ignore(Vfs.mkdir_p Stubs.rules_path)|3->Vfs.install Stubs.rules_path(Vfs.mk(Vfs.Builtin "config")0o644)|_->());
+ (match log with 1->Vfs.write_file Stubs.log_path "earlier\n"|2->ignore(Vfs.mkdir_p Stubs.log_path)|3->Vfs.install Stubs.log_path(Vfs.mk(Vfs.Builtin "log")0o644)|4->
+   let node=fst(Vfs.resolve ~cwd:"/"Stubs.rules_path)in ignore(Vfs.mkdir_p(Filename.dirname Stubs.log_path));Vfs.install Stubs.log_path node|_->());
+ ignore(Vfs.mkdir_p "/usr/bin");Vfs.write_file "/usr/bin/git""existing"
+let snapshot()=
+ let rec walk path node acc=
+  let payload=match node.Vfs.kind with Vfs.Dir _->"directory"|Vfs.File{data=Vfs.Mem data}->"file:"^Bytes.sub_string data.b 0 data.size
+   |Vfs.File _->"disk"|Vfs.Builtin name->"builtin:"^name|Vfs.Symlink name->"link:"^name|Vfs.Chr name->"char:"^name in
+  let acc=(path,node.ino,node.mode,payload)::acc in
+  match node.kind with Vfs.Dir entries->List.fold_left(fun acc(name,child)->walk(path^"/"^name)child acc)acc
+   (List.sort Stdlib.compare(Hashtbl.fold(fun name node xs->(name,node)::xs)entries[]))|_->acc in
+ List.rev(walk ""Vfs.root[]),!Vfs.next_ino
+let runtime_check ?fault ?(mode=0) ?(debug=1) ?(mutate=false) operation rules log argv=
+ let run original=
+  fixture rules log;O.reset ?at:fault();O.debug_mode:=debug;O.debug_callbacks:=[];
+  let key=Lwt.new_key()in O.context:=(fun()->Lwt.get key);
+  let async=ref[]and previous_async= !Lwt.async_exception_hook in
+  Lwt.async_exception_hook:=(fun error->async:=(Printexc.to_string error,Lwt.get key):: !async);
+  let open Lwt.Infix in
+  let resumes=Queue.create()and intermediate=ref[]in
+  let io name work=O.emit(name^"-io")[];match mode with
+   |1->raise O.Fault|2->Lwt.fail O.Fault|3->Lwt.pause()>>=work
+   |4->let promise,_=Lwt.task()in Lwt.on_cancel promise(fun()->O.emit("cancel-"^name)[]);promise
+   |5->Lwt.pause()>>=fun()->Lwt.fail O.Fault
+   |6->let promise,waker=Lwt.task()in Lwt.on_cancel promise(fun()->O.emit("cancel-"^name)[]);
+      Queue.add(name,(fun()->match Lwt.state(work())with Lwt.Return value->Lwt.wakeup waker value|Lwt.Fail error->Lwt.wakeup_exn waker error|Lwt.Sleep->assert false))resumes;promise
+   |_->work()in
+  O.read_hook:=(fun node->io "read"(fun()->Vfs.read_string node));
+  O.write_hook:=(fun node offset bytes start count->io "write"(fun()->Vfs.write_bytes node offset bytes start count));
+  let changed=ref false in O.lookup_hook:=(fun path->if mutate&&path=Stubs.log_path&&not !changed then begin
+   changed:=true;Vfs.write_file "/usr/bin/newcmd""installed during log lookup"
+  end);
+  let call()=if original then match operation with
+   |"rules"->O.file_rules()>|=fun rules->Marshal.to_string(List.map shape rules)[]
+   |"record"->O.record ~cwd:"/cwd\tvalue"argv(-19)>|=fun()->"unit"
+   |"install"->O.install()>|=fun()->"unit"
+   |_->O.run ~cwd:"/cwd\tvalue"argv ~stdin:(fun()->raise(Failure "stdin must remain unused"))>|=fun reply->Marshal.to_string reply[]
+  else let action=match operation with "rules"->P.file_rules runtime_native()|"record"->P.record runtime_native "/cwd\tvalue"argv(-19)|"install"->P.install runtime_native()|_->P.run runtime_native "/cwd\tvalue"argv in
+   A.run_runtime_with ~native:runtime_native runtime_ops action >|=function
+   |P.Runtime_rules rules->Marshal.to_string(List.map new_shape rules)[]|P.Runtime_unit->"unit"|P.Runtime_reply reply->Marshal.to_string(Option.map(fun((status,output),error)->status,output,error)reply)[]|_->assert false in
+  let result=try let promise=Lwt.with_value key(Some 700)call in
+   let phase=match Lwt.state promise with Lwt.Return _->"returned"|Lwt.Fail _->"rejected"|Lwt.Sleep->"pending"in
+   Lwt.with_value key(Some 999)(fun()->
+    if mode=6&&not(Queue.is_empty resumes)&&fst(Queue.peek resumes)="read"then begin
+     let _,wake=Queue.take resumes in
+     Vfs.write_file "/while-reading""driver mutation";wake();
+     intermediate:=(match Lwt.state promise with Lwt.Sleep->"pending-after-read"|Lwt.Return _->"return-after-read"|Lwt.Fail _->"failure-after-read"):: !intermediate
+    end;
+    if mode=4||mode=6 then Lwt.cancel promise);
+   phase,observe(fun()->Lwt_main.run promise)
+   with e->"thrown",Error(match e with O.Fault->"fault"|_->Printexc.to_string e)in
+  let retained=List.rev !(O.debug_callbacks)in O.debug_callbacks:=[];
+  let callbacks=Lwt.with_value key(Some 999)(fun()->List.map(fun callback->observe callback)retained)in
+  if fault=None&&mode=6&&operation="run"&&rules=1&&log=1&& !intermediate<>["pending-after-read"]then failwith "later write was not suspended";
+  let actual=result,List.rev !(O.events),O.buffer_state(),snapshot(),callbacks,List.rev !async,List.rev !intermediate in
+  Lwt.async_exception_hook:=previous_async;
+  O.context:=(fun()->None);O.read_hook:=Vfs.read_string;O.write_hook:=Vfs.write_bytes;O.lookup_hook:=(fun _->());actual in
+ let expected=run true and actual=run false in incr checked;
+ if expected<>actual then begin
+  Printf.eprintf "runtime mismatch op=%s rules=%d log=%d mode=%d debug=%d fault=%s argv=%s\n"operation rules log mode debug(match fault with None->"none"|Some at->string_of_int at)(String.concat " "argv);
+  List.iter(fun(label,((phase,result),events,_,_,_,_,_))->Printf.eprintf "%s %s %s\n"label phase(match result with Ok text->Printf.sprintf "%S"text|Error e->e);
+   List.iter(fun(name,values)->Printf.eprintf "%s %s\n"name(String.concat ","(List.map(Printf.sprintf "%S")values)))events)["old",expected;"new",actual];
+  failwith "runtime state/effect/phase differs"
+ end;
+ let _,events,_,_,_,_,_=expected in List.length events
+let ()=
+ if List.map shape O.defaults<>List.map new_shape Stubs.defaults then failwith "defaults differ";
+ List.iter(fun operation->List.iter(fun rules->List.iter(fun log->List.iter(fun argv->List.iter(fun debug->
+  ignore(runtime_check ~debug operation rules log argv))[0;1;2])
+  [[];["/bin/git";"status"];["git";"-c";"x=y";"--no-pager";"status"];["unknown"];["kill"];["newcmd";"other"]])
+  (if rules=1 then[0;1;2;3;4]else[0;1;2;3]))[0;1;2;3])["run";"record";"install";"rules"];
+ List.iter(fun operation->List.iter(fun rules->List.iter(fun log->for mode=0 to 6 do
+  let amount=runtime_check ~mode ~mutate:true operation rules log["git";"status"]in
+  for fault=0 to amount do ignore(runtime_check ~fault ~mode ~mutate:true operation rules log["git";"status"])done
+ done)[0;1;2])[0;1])["run";"record";"install";"rules"];
+ Printf.printf "PASS: %d total stub comparisons include file/default precedence, append/create/debug and install order, aliased VFS nodes, retained callbacks, native scopes, failed/thrown/pending promises and cancellation.\n%!" !checked
+
+let ()=
+ let open Lwt.Infix in
+ let run original operation rules log argv=
+  fixture rules log;O.reset();O.observing:=false;O.debug_mode:=0;
+  let result=try
+   let promise=if original then match operation with
+    |"rules"->O.file_rules()>|=fun rules->Marshal.to_string(List.map shape rules)[]
+    |"record"->O.record ~cwd:"/cwd"argv 3>|=fun()->"unit"
+    |"install"->O.install()>|=fun()->"unit"
+    |_->O.run ~cwd:"/cwd"argv ~stdin:(fun()->assert false)>|=fun reply->Marshal.to_string reply[]
+   else match operation with
+    |"rules"->Stubs.file_rules()>|=fun rules->Marshal.to_string(List.map new_shape rules)[]
+    |"record"->Stubs.record ~cwd:"/cwd"argv 3>|=fun()->"unit"
+    |"install"->Stubs.install()>|=fun()->"unit"
+    |_->Stubs.run ~cwd:"/cwd"argv ~stdin:(fun()->assert false)>|=fun reply->Marshal.to_string reply[]in
+   Ok(Lwt_main.run promise)
+   with error->Error(Printexc.to_string error)in
+  let answer=result,snapshot()in O.observing:=true;answer in
+ List.iter(fun operation->List.iter(fun rules->List.iter(fun log->List.iter(fun argv->
+  let expected=run true operation rules log argv and actual=run false operation rules log argv in
+  incr checked;if expected<>actual then failwith "public Stubs ABI/result/effects differ")
+  [[];["/bin/git";"--version"];["git";"-c";"x=y";"status"];["unknown"]])[0;1;2])[0;1;2])["rules";"record";"install";"run"];
+ Printf.printf "PASS: %d total stub comparisons include the public production primitive bridge and flat reply-tuple ABI.\n%!" !checked

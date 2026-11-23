@@ -72,5 +72,80 @@ Definition step native action:=match action with
   let left:=substring native text zero position in next(Some(left,right))
  else Find separator text(add position one)size count next
 |_=>action end.
-Definition main:=(@unescape,@cut,@parse_line,@step,matches,find,git_args,strip,strip_end,escaped,@count).
+
 End Actions.
+
+(** Command effects. Native promise operators and VFS/byte/log primitives are
+    interpreted separately from the synchronous grammar actions above. *)
+Definition rules_path:="/etc/kykeon/stubs".
+Definition log_path:="/var/log/kykeon/stubs.log".
+Definition not_repo:="fatal: not a git repository (or any of the parent directories): .git"++bytes[10].
+Definition default_rule words status output error:rule:={|prefix:=words;rc:=status;out:=output;err:=error|}.
+Definition defaults:list rule:=[
+ default_rule["git";"--version"]zero("git version 2.47.0 (kykeon stub)"++bytes[10])"";
+ default_rule["git";"version"]zero("git version 2.47.0 (kykeon stub)"++bytes[10])"";
+ default_rule["git";"config"]one "" "";
+ default_rule["git";"rev-parse";"--is-inside-work-tree"]128%uint63 ""not_repo;
+ default_rule["git"]128%uint63 ""not_repo;
+ default_rule["kill"]zero "" "";default_rule["pkill"]one "" "";
+ default_rule["ps"]zero("  PID TTY          TIME CMD"++bytes[10]++"    1 pts/0    00:00:00 agent"++bytes[10])"";
+ default_rule["tput";"cols"]zero("80"++bytes[10])"";default_rule["tput";"lines"]zero("24"++bytes[10])"";
+ default_rule["tput"]zero "" "";default_rule["stty"]zero "" "";
+ default_rule["clear"]zero(bytes[27]++"[H"++bytes[27]++"[2J")""].
+Record runtime_intrinsics:={strings:intrinsics;basename:string->string;dirname:string->string;
+ concat:string->list string->string;format_record:PrimInt63.int->string->string->string;format_missing:string->string}.
+Section Runtime.
+Context {N H:Type}.
+Inductive runtime_result:=Runtime_unit|Runtime_rules(values:list rule)|Runtime_text(value:string)|Runtime_reply(value:option(PrimInt63.int*string*string))|Runtime_amount(value:PrimInt63.int).
+Inductive runtime_action:=
+|Runtime_done(value:runtime_result)
+|Runtime_bind(first:runtime_action)(next:runtime_result->runtime_action)
+|Runtime_map(first:runtime_action)(next:runtime_result->runtime_action)
+|Runtime_lookup(path:string)(next:option N->runtime_action)
+|Runtime_is_file(node:N)(next:bool->runtime_action)
+|Runtime_read(node:N)
+|Runtime_parse(line:string)(next:option rule->runtime_action)
+|Runtime_parse_lines(lines:list string)(acc:list rule)
+|Runtime_bytes(line:string)(next:H->runtime_action)
+|Runtime_size(node:N)(next:PrimInt63.int->runtime_action)
+|Runtime_write(node:N)(offset:PrimInt63.int)(data:H)(count:PrimInt63.int)
+|Runtime_mkdir(path:string)(next:unit->runtime_action)
+|Runtime_write_file(path line:string)(next:unit->runtime_action)
+|Runtime_debug(render:unit->string)(next:unit->runtime_action)
+|Runtime_head(words:list string)(next:string->runtime_action)
+|Runtime_make(name:string)(mode:PrimInt63.int)(next:N->runtime_action)
+|Runtime_install(path:string)(node:N)(next:unit->runtime_action)
+|Runtime_install_rules(rules:list rule).
+Definition file_rules native (_:unit):=Runtime_lookup rules_path(fun node=>match node with
+ |None=>Runtime_done(Runtime_rules[])|Some node=>Runtime_is_file node(fun file=>if file then
+ Runtime_map(Runtime_read node)(fun result=>match result with Runtime_text text=>Runtime_parse_lines(split(strings native)(ascii_of_nat 10)text)[]|_=>Runtime_done Runtime_unit end)
+ else Runtime_done(Runtime_rules[]))end).
+Definition record native cwd argv status:=
+ let joined:=concat native " "argv in let line:=format_record native status cwd joined in
+ Runtime_map(Runtime_lookup log_path(fun node=>match node with
+ |Some node=>let count:=length(strings native)line in Runtime_bytes line(fun data=>Runtime_size node(fun offset=>
+ Runtime_map(Runtime_write node offset data count)(fun _=>Runtime_done Runtime_unit)))
+ |None=>Runtime_mkdir(dirname native log_path)(fun _=>Runtime_write_file log_path line(fun _=>Runtime_done Runtime_unit))end))
+ (fun _=>Runtime_debug(fun _=>trim(strings native)line)(fun _=>Runtime_done Runtime_unit)).
+Definition response native rules argv:=let found:=match find rules argv with Some rule=>Some rule|None=>find defaults argv end in
+ match found,argv with Some rule,_=>(rc rule,out rule,err rule)|None,name::_=>(127%uint63,"",format_missing native name)|None,[]=>(zero,"","")end.
+Definition normalize native argv:=let argv:=match argv with []=>[]|name::rest=>basename native name::rest end in
+ match argv with name::rest=>if String.eqb name "git"then "git"::git_args(strings native)rest else argv|[]=>argv end.
+Definition run native cwd argv:=let argv:=normalize native argv in Runtime_bind(file_rules native tt)(fun result=>match result with
+ |Runtime_rules rules=>let '(status,output,error):=response native rules argv in
+ Runtime_map(record native cwd argv status)(fun _=>Runtime_done(Runtime_reply(Some(status,output,error))))
+ |_=>Runtime_done Runtime_unit end).
+Definition install native (_:unit):=Runtime_map(file_rules native tt)(fun result=>match result with
+ |Runtime_rules rules=>Runtime_install_rules rules|_=>Runtime_done Runtime_unit end).
+Definition runtime_step native action:=match action with
+|Runtime_parse_lines lines acc=>match lines with []=>Runtime_done(Runtime_rules(reverse acc))|line::rest=>Runtime_parse line(fun parsed=>Runtime_parse_lines rest(match parsed with None=>acc|Some rule=>rule::acc end))end
+|Runtime_install_rules rules=>match rules with []=>Runtime_done Runtime_unit|rule::rest=>Runtime_head(prefix rule)(fun name=>
+ if negb(contains(strings native)name(ascii_of_nat 47))&&negb(String.eqb name "*")then
+ let path:="/usr/bin"++"/"++name in Runtime_lookup path(fun found=>match found with
+ |Some _=>Runtime_install_rules rest|None=>Runtime_make name 493%uint63(fun node=>Runtime_install path node(fun _=>Runtime_install_rules rest))end)
+ else Runtime_install_rules rest)end
+|_=>action end.
+End Runtime.
+
+Definition main:=(@unescape,@cut,@parse_line,@step,matches,find,git_args,strip,strip_end,escaped,@count,
+ @file_rules,@record,@run,@install,@runtime_step,defaults,rules_path,log_path,not_repo).
