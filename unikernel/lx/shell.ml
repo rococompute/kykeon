@@ -483,52 +483,12 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_break -> Lwt.fail (Break (State.loop_levels int_of_string_opt args))
       | Command.Builtin_continue -> Lwt.fail (Continue (State.loop_levels int_of_string_opt args))
       | Command.Builtin_read ->
-          let rec opts delim raw vars nchars = function
-            | "-d" :: d :: r -> opts (if d = "" then '\000' else d.[0]) raw vars nchars r
-            | ("-n" | "-N") :: k :: r -> opts delim raw vars (int_of_string_opt k) r
-            | ("-p" | "-t" | "-u" | "-a" | "-i") :: _ :: r -> opts delim raw vars nchars r
-            | a :: r when String.length a > 1 && a.[0] = '-' -> opts delim (raw || String.contains a 'r') vars nchars r
-            | v :: r -> opts delim raw (v :: vars) nchars r
-            | [] -> (delim, raw, List.rev vars, nchars)
-          in
-          let delim, raw, vars, nchars = opts '\n' false [] None args in
-          let vars = if vars = [] then [ "REPLY" ] else vars in
-          (* the record: up to the delimiter (or N characters) *)
-          let take s =
-            let stop = match String.index_opt s delim with Some i -> Some i | None -> None in
-            match (nchars, stop) with
-            | Some k, Some i when k <= i -> (String.sub s 0 (min k (String.length s)), drop (min k (String.length s)) s, true)
-            | Some k, None -> let k = min k (String.length s) in (String.sub s 0 k, drop k s, k > 0)
-            | _, Some i -> (String.sub s 0 i, drop (i + 1) s, true)
-            | _, None -> (s, "", false)
-          in
-          (match List.assq_opt stdin !consumable with
-          | Some st ->
-              (match !st with Some s -> Lwt.return s | None -> stdin ()) >|= fun s ->
-              let line, rest, found = take s in
-              st := Some rest;
-              (line, found)
-          | None -> stdin () >|= fun s -> let line, _, found = take s in (line, found))
-          >>= fun (line, found) ->
-          let line = if raw then line else (let b = Buffer.create (String.length line) in let n = String.length line in let rec go i = if i < n then if line.[i] = '\\' && i + 1 < n then (Buffer.add_char b line.[i + 1]; go (i + 2)) else if line.[i] = '\\' then go (i + 1) else (Buffer.add_char b line.[i]; go (i + 1)) in go 0; Buffer.contents b) in
-          let ifs = Option.value (List.assoc_opt "IFS" io.state.State.state_env) ~default:" \t\n" in
-          let is_ifs c = String.contains ifs c and is_ws c = (c = ' ' || c = '\t' || c = '\n') && String.contains ifs c in
-          let n = String.length line in
-          let skip_ws i = let i = ref i in while !i < n && is_ws line.[!i] do incr i done; !i in
-          let rtrim s = let k = ref (String.length s) in while !k > 0 && is_ws s.[!k - 1] do decr k done; String.sub s 0 !k in
-          let rec assign i = function
-            | [] -> ()
-            | [ v ] -> set_var io v (if i >= n then "" else rtrim (drop i line))
-            | v :: rest ->
-                let j = ref i in
-                while !j < n && not (is_ifs line.[!j]) do incr j done;
-                set_var io v (String.sub line i (!j - i));
-                let k = skip_ws !j in
-                let k = if k < n && is_ifs line.[k] && not (is_ws line.[k]) then skip_ws (k + 1) else k in
-                assign k rest
-          in
-          assign (skip_ws 0) vars;
-          Lwt.return (if found then 0 else 1)
+          let effects = {
+            Shell_read_adapter.strings=Shell_read_adapter.native_strings;
+            consumable=(fun () -> List.assq_opt stdin !consumable);get_cache=(fun state -> !state);put_cache=(fun state value -> state:=value);stdin;
+            buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;
+            environment=(fun () -> io.state.State.state_env);set=(set_var io);
+          } in Shell_read_adapter.run effects args
       | Command.Builtin_double_test -> (
           let args = match List.rev args with "]]" :: r -> List.rev r | _ -> args in
           match test_eval io ~dbl:true (List.map (fun a -> (a, a)) args) with Ok b -> Lwt.return (if b then 0 else 1) | Error m -> fail ~rc:2 ("sh: [[: " ^ m ^ "\n"))

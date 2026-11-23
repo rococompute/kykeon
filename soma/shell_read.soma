@@ -1,0 +1,98 @@
+(** read builtin policy. String operations and generic bounded byte/span
+    traversal are explicit intrinsics; input/cache and variable effects stay
+    ordered across the original mapped record boundary. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63.
+Definition one:=1%uint63.
+Definition nul:=ascii_of_nat 0.
+Definition tab:=ascii_of_nat 9.
+Definition newline:=ascii_of_nat 10.
+Definition minimum first second:=if PrimInt63.lesb first second then first else second.
+Record strings:=Strings{
+ native_length:string->PrimInt63.int;native_at:string->PrimInt63.int->ascii;
+ native_sub:string->PrimInt63.int->PrimInt63.int->string;native_drop:PrimInt63.int->string->string;
+ native_contains:string->ascii->bool;native_index:string->ascii->option PrimInt63.int;native_parse:string->option PrimInt63.int;
+ native_span:(ascii->bool)->string->PrimInt63.int->PrimInt63.int->PrimInt63.int;
+ native_backspan:(ascii->bool)->string->PrimInt63.int->PrimInt63.int
+}.
+Record options:=Options{delimiter:ascii;raw:bool;variables:list string;characters:option PrimInt63.int}.
+Definition generic_option native first:=PrimInt63.ltsb one(native_length native first)&&Ascii.eqb(native_at native first zero)"-"%char.
+Fixpoint scan_options native args delim raw reversed count:=match args with
+|[]=>Options delim raw(match reverse reversed with []=>["REPLY"]|values=>values end)count
+|first::remaining=>
+ if String.eqb first"-d"then match remaining with value::tail=>scan_options native tail(if String.eqb value""then nul else native_at native value zero)raw reversed count
+ |[]=>if generic_option native first then scan_options native remaining delim(raw||native_contains native first"r"%char)reversed count else scan_options native remaining delim raw(first::reversed)count end
+ else if String.eqb first"-n"||String.eqb first"-N"then match remaining with value::tail=>scan_options native tail delim raw reversed(native_parse native value)
+ |[]=>if generic_option native first then scan_options native remaining delim(raw||native_contains native first"r"%char)reversed count else scan_options native remaining delim raw(first::reversed)count end
+ else if existsb(String.eqb first)["-p";"-t";"-u";"-a";"-i"]then match remaining with _::tail=>scan_options native tail delim raw reversed count
+ |[]=>if generic_option native first then scan_options native remaining delim(raw||native_contains native first"r"%char)reversed count else scan_options native remaining delim raw(first::reversed)count end
+ else if generic_option native first then scan_options native remaining delim(raw||native_contains native first"r"%char)reversed count
+ else scan_options native remaining delim raw(first::reversed)count end.
+Definition parse_options native args:=scan_options native args newline false[]None.
+Record record_value:=Record_value{record_line:string;record_rest:string;record_found:bool}.
+Definition take native state text:=let stop:=native_index native text(delimiter state)in match characters state,stop with
+|Some count,Some stop=>if PrimInt63.lesb count stop then
+ let remaining:=native_drop native(minimum count(native_length native text))text in
+ let line:=native_sub native text zero(minimum count(native_length native text))in Record_value line remaining true
+ else let remaining:=native_drop native(PrimInt63.add stop one)text in let line:=native_sub native text zero stop in Record_value line remaining true
+|Some count,None=>let count:=minimum count(native_length native text)in
+ let remaining:=native_drop native count text in let line:=native_sub native text zero count in Record_value line remaining(PrimInt63.ltsb zero count)
+|None,Some stop=>let remaining:=native_drop native(PrimInt63.add stop one)text in let line:=native_sub native text zero stop in Record_value line remaining true
+|None,None=>Record_value text""false end.
+Inductive cache_action(H:Type):=Cache_done(line:string)(found:bool)|Cache_store(state:H)(remaining:string)(next:cache_action H).
+Arguments Cache_done{H}line found. Arguments Cache_store{H}state remaining next.
+Definition record_step{H}native options state text:cache_action H:=let value:=take native options text in
+ let done:=Cache_done(record_line value)(record_found value)in match state with None=>done|Some state=>Cache_store state(record_rest value)done end.
+Inductive escape_instruction:=Escape_emit|Escape_wait.
+Definition escape_step c(pending:bool):=if pending then Escape_emit else if Ascii.eqb c"\"%char then Escape_wait else Escape_emit.
+Definition escape_emits instruction:=match instruction with Escape_emit=>true|Escape_wait=>false end.
+Definition escape_pending instruction:=match instruction with Escape_emit=>false|Escape_wait=>true end.
+Definition is_ifs native ifs c:=native_contains native ifs c.
+Definition is_ws native ifs c:=(Ascii.eqb c" "%char||Ascii.eqb c tab||Ascii.eqb c newline)&&native_contains native ifs c.
+Definition default_ifs:=bytes[32;9;10].
+Fixpoint find_ifs env:=match env with []=>default_ifs|(name,value)::remaining=>if String.eqb name"IFS"then value else find_ifs remaining end.
+Inductive input_plan:=Input_stdin|Input_cached(text:string).
+Inductive read_action(H B:Type):=
+|Read_done(status:PrimInt63.int)
+|Read_consumable(state:options)
+|Read_cached(state:options)(handle:H)
+|Read_input(state:options)(handle:option H)(source:input_plan)
+|Read_make_buffer(text:string)(next:B->read_action H B)
+|Read_iter(buffer:B)(text:string)(initial:bool)(next:read_action H B)
+|Read_contents(buffer:B)(next:string->read_action H B)
+|Read_environment(line:string)(variables:list string)(found:bool)
+|Read_assign(line ifs:string)(size start:PrimInt63.int)(variables:list string)(found:bool)
+|Read_set(name value:string)(next:read_action H B)
+|Read_next(line ifs:string)(size start:PrimInt63.int)(variables:list string)(found:bool).
+Arguments Read_done{H B}status. Arguments Read_consumable{H B}state. Arguments Read_cached{H B}state handle.
+Arguments Read_input{H B}state handle source. Arguments Read_make_buffer{H B}text next. Arguments Read_iter{H B}buffer text initial next.
+Arguments Read_contents{H B}buffer next. Arguments Read_environment{H B}line variables found.
+Arguments Read_assign{H B}line ifs size start variables found. Arguments Read_set{H B}name value next. Arguments Read_next{H B}line ifs size start variables found.
+Definition start{H B}native args:read_action H B:=Read_consumable(parse_options native args).
+Definition consumable_step{H B}state handle:read_action H B:=match handle with None=>Read_input state None Input_stdin|Some handle=>Read_cached state handle end.
+Definition cached_step{H B}state handle cached:read_action H B:=Read_input state(Some handle)(match cached with None=>Input_stdin|Some text=>Input_cached text end).
+Definition after_record{H B}state line found:read_action H B:=
+ if raw state then Read_environment line(variables state)found
+ else Read_make_buffer line(fun buffer=>Read_iter buffer line false(Read_contents buffer(fun line=>Read_environment line(variables state)found))).
+Definition found_status(found:bool):=if found then zero else one.
+Definition begin_assignment{H B}native env line variables found:read_action H B:=
+ let ifs:=find_ifs env in let size:=native_length native line in let start:=native_span native(is_ws native ifs)line zero size in
+ Read_assign line ifs size start variables found.
+Definition assign_step{H B}native line ifs size start variables found:read_action H B:=match variables with
+|[]=>Read_done(found_status found)
+|[name]=>let value:=if PrimInt63.lesb size start then""else
+ let text:=native_drop native start line in let count:=native_backspan native(is_ws native ifs)text(native_length native text)in native_sub native text zero count in
+ Read_set name value(Read_done(found_status found))
+|name::remaining=>let stop:=native_span native(fun c=>negb(is_ifs native ifs c))line start size in
+ let value:=native_sub native line start(PrimInt63.sub stop start)in
+ Read_set name value(Read_next line ifs size stop remaining found)end.
+Definition next_step{H B}native line ifs size start variables found:read_action H B:=
+ let start:=native_span native(is_ws native ifs)line start size in
+ let start:=if PrimInt63.ltsb start size&&is_ifs native ifs(native_at native line start)&&negb(is_ws native ifs(native_at native line start))then
+ native_span native(is_ws native ifs)line(PrimInt63.add start one)size else start in
+ Read_assign line ifs size start variables found.
+Definition main:=(@start,@consumable_step,@cached_step,@record_step,@after_record,escape_step,escape_emits,escape_pending,@begin_assignment,@assign_step,@next_step).

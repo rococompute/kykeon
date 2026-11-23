@@ -1,0 +1,85 @@
+Theorem absent_consumable_reads_stdin : forall H B state,@consumable_step H B state None=Read_input state None Input_stdin.
+Proof. reflexivity. Qed.
+Theorem consumable_reads_cache_first : forall H B state handle,@consumable_step H B state(Some handle)=Read_cached state handle.
+Proof. reflexivity. Qed.
+Theorem cached_string_is_forwarded : forall H B state handle text,@cached_step H B state handle(Some text)=Read_input state(Some handle)(Input_cached text).
+Proof. reflexivity. Qed.
+Theorem missing_cache_reads_stdin : forall H B state handle,@cached_step H B state handle None=Read_input state(Some handle)Input_stdin.
+Proof. reflexivity. Qed.
+Theorem raw_input_skips_unescaping : forall H B delimiter variables count line found,
+ @after_record H B(Options delimiter true variables count)line found=Read_environment line variables found.
+Proof. reflexivity. Qed.
+Theorem unescaping_allocates_buffer_first : forall H B delimiter variables count line found,
+ match @after_record H B(Options delimiter false variables count)line found with Read_make_buffer text _=>text|_=>""end=line.
+Proof. reflexivity. Qed.
+Theorem escaped_byte_is_emitted : forall c,escape_step c true=Escape_emit.
+Proof. reflexivity. Qed.
+Theorem slash_sets_pending_escape : escape_step "\"%char false=Escape_wait.
+Proof. reflexivity. Qed.
+Theorem emitted_byte_clears_pending : escape_pending Escape_emit=false.
+Proof. reflexivity. Qed.
+Theorem pending_escape_emits_nothing : escape_emits Escape_wait=false.
+Proof. reflexivity. Qed.
+Theorem eof_status_is_one : found_status false=one.
+Proof. reflexivity. Qed.
+Theorem found_status_is_zero : found_status true=zero.
+Proof. reflexivity. Qed.
+Theorem no_variables_keeps_record_status : forall H B native line ifs size start found,
+ @assign_step H B native line ifs size start [] found=Read_done(found_status found).
+Proof. reflexivity. Qed.
+Theorem empty_environment_uses_default_ifs : find_ifs[]=bytes[32;9;10].
+Proof. reflexivity. Qed.
+
+Theorem empty_arguments_use_reply : forall native,
+ parse_options native[]=Options newline false["REPLY"]None.
+Proof. reflexivity. Qed.
+Theorem count_option_consumes_two : forall native value remaining delim raw reversed count,
+ scan_options native("-n"::value::remaining)delim raw reversed count=
+ scan_options native remaining delim raw reversed(native_parse native value).
+Proof. reflexivity. Qed.
+Theorem delimiter_option_consumes_two : forall native value remaining delim raw reversed count,
+ scan_options native("-d"::value::remaining)delim raw reversed count=
+ scan_options native remaining(if String.eqb value""then nul else native_at native value zero)raw reversed count.
+Proof. reflexivity. Qed.
+Theorem eof_without_count_forwards_original_line : forall native delim raw variables text,
+ native_index native text delim=None -> take native(Options delim raw variables None)text=Record_value text""false.
+Proof. intros native delim raw variables text H. unfold take. cbn [characters delimiter]. now rewrite H. Qed.
+Theorem record_store_preserves_cache_handle : forall H native state handle text,
+ @record_step H native state(Some handle)text=
+ let value:=take native state text in Cache_store handle(record_rest value)(Cache_done(record_line value)(record_found value)).
+Proof. reflexivity. Qed.
+Theorem absent_cache_never_stores : forall H native state text,
+ @record_step H native state None text=
+ let value:=take native state text in Cache_done(record_line value)(record_found value).
+Proof. reflexivity. Qed.
+Theorem multiple_variables_set_before_advancing : forall H B native line ifs size start first second remaining found,
+ match @assign_step H B native line ifs size start(first::second::remaining)found with
+ Read_set name _ (Read_next _ _ _ _ _ _) =>name|_=>""end=first.
+Proof. reflexivity. Qed.
+Theorem final_variable_beyond_end_is_empty : forall H B native line ifs size start name found,
+ PrimInt63.lesb size start=true -> @assign_step H B native line ifs size start[name]found=Read_set name""(Read_done(found_status found)).
+Proof. intros H B native line ifs size start name found E. unfold assign_step. now rewrite E. Qed.
+Theorem exhausted_input_does_not_check_separator : forall H B native line ifs size start variables found,
+ PrimInt63.ltsb(native_span native(is_ws native ifs)line start size)size=false ->
+ @next_step H B native line ifs size start variables found=
+ Read_assign line ifs size(native_span native(is_ws native ifs)line start size)variables found.
+Proof. intros H B native line ifs size start variables found E. unfold next_step. now rewrite E. Qed.
+Theorem whitespace_requires_ifs_membership : forall native ifs c,
+ is_ws native ifs c=true -> native_contains native ifs c=true.
+Proof. intros native ifs c H. unfold is_ws in H. apply andb_true_iff in H. exact(proj2 H). Qed.
+Theorem escaped_instruction_both_emits_and_clears : forall c,
+ escape_emits(escape_step c true)=true /\ escape_pending(escape_step c true)=false.
+Proof. split; reflexivity. Qed.
+Theorem trailing_escape_has_no_emission :
+ escape_emits(escape_step "\"%char false)=false.
+Proof. reflexivity. Qed.
+
+Theorem variable_assignment_consumes_first_name : forall H B native line ifs size start first second remaining found,
+ match @assign_step H B native line ifs size start(first::second::remaining)found with
+ Read_set _ _ (Read_next _ _ _ _ names _) =>names|_=>[]end=second::remaining.
+Proof. reflexivity. Qed.
+From Stdlib Require Import Lia.
+Theorem assignment_remainder_is_strictly_smaller : forall H B native line ifs size start first second remaining found,
+ List.length(match @assign_step H B native line ifs size start(first::second::remaining)found with
+ Read_set _ _ (Read_next _ _ _ _ names _) =>names|_=>[]end)<List.length(first::second::remaining).
+Proof. intros. cbn [assign_step List.length]. lia. Qed.
