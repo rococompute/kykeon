@@ -188,8 +188,8 @@ Definition json_reply {J} (native : reply_intrinsics J) status body :=
  | None => native_reply_error native (native_reply_trim native body) end in
  if json_status status then inl json else
  let why := native_reply_text native "error" json in
- let message := if String.eqb why "" then "the inbox answered " ++ native_reply_decimal native status else why in
  let next := native_reply_text native "next" json in
+ let message := if String.eqb why "" then "the inbox answered " ++ native_reply_decimal native status else why in
  inr (message ++ if String.eqb next "" then "" else bytes [10] ++ "next: " ++ next).
 Definition reply_main := (@json_reply,json_parse_error).
 

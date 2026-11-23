@@ -1,4 +1,6 @@
-(* Original response callback, with codec/string/format primitives injected.
+(* Response callback immediately before 34b9abb (e6c973f), with only
+   codec/string/format primitives injected. Both text fields were read before
+   the existing Source json_error helper performed any decimal formatting.
    Invocation is unwrapped; only map is allowed to protect callback failures. *)
 module P=Pinbox_protocol
 exception Syntax
@@ -27,8 +29,10 @@ let run ?fault ?(syntax=false) ?(unexpected=false) original delivery status body
  let old_callback(status,body)=
   let json=try parse body with Syntax->error(trim body)in
   if status>=200 && status<300 then Ok json else
-  let why=match text "error"json with ""->"the inbox answered "^decimal status|message->message in
-  Error(why^match text "next"json with ""->""|next->"\nnext: "^next)in
+  let why=text "error"json in
+  let next=text "next"json in
+  Error((if why=""then "the inbox answered "^decimal status else why)^
+    (if next=""then ""else "\nnext: "^next))in
  let new_callback(status,body)=match P.json_reply native status body with P.Inl json->Ok json|P.Inr message->Error message in
  let invoked=try `Promise(Lwt.map(if original then old_callback else new_callback)(response()))with exn->`Throw(show exn)in
  let result=match invoked with `Throw e->`Throw e|`Promise promise->`Promise(try `Value(Lwt_main.run promise)with exn->`Error(show exn))in
@@ -41,6 +45,21 @@ let compare ?fault ?syntax ?unexpected delivery status body=
    List.iter(fun(name,args)->Printf.eprintf "%s %s\n"name(String.concat ","(List.map(Printf.sprintf "%S")args)))events in
   Printf.eprintf "reply completion mismatch #%d\n" !checked;dump expected;dump actual;failwith "reply completion differs"end
 let ()=
+ (* Explicit order and fault oracle: empty error requires status formatting,
+    but next must be read first. A next-field failure must suppress decimal. *)
+ List.iter(fun delivery->
+  let body="{\"error\":\"\",\"next\":\"retry\"}"in
+  compare delivery 503 body;
+  List.iter(fun original->
+   let _,events=run original delivery 503 body in
+   let relevant=List.filter(fun(name,_)->name="text"||name="decimal")events in
+   if relevant<>["text",["error"];"text",["next"];"decimal",["503"]]then failwith "next must precede decimal";
+   let next_index=let rec find i=function ("text",["next"])::_->i|_::rest->find(i+1)rest|[]->failwith "missing next"in find 0 events in
+   let _,failed=run ~fault:next_index original delivery 503 body in
+   if List.exists(fun(name,_)->name="decimal")failed then failwith "decimal ran after next failed";
+   compare ~fault:next_index delivery 503 body
+  )[true;false]
+ )[Return;Delay];
  List.iter(fun delivery->List.iter(fun status->List.iter(fun body->List.iter(fun(syntax,unexpected)->
   compare ~syntax ~unexpected delivery status body;
   let _,events=run ~syntax ~unexpected true delivery status body in
