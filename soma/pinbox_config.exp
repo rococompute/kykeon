@@ -1,11 +1,11 @@
 Theorem configuration_reads_file_first : forall parse env,
  configured parse env = Read_file "/home/agent/.config/pantheon/inbox" (configured_after parse env).
 Proof. reflexivity. Qed.
-Theorem literal_quad_skips_hosts : forall A parse host (finish : string -> effect A),
- quad parse host = true -> resolve parse host finish = finish host.
+Theorem literal_quad_skips_hosts : forall A parse host (finish : string -> A),
+ quad parse host = true -> resolve parse host finish = Return (finish host).
 Proof. intros A parse host finish H. unfold resolve. now rewrite H. Qed.
-Theorem named_host_reads_hosts : forall A parse host (finish : string -> effect A),
- quad parse host = false -> exists next, resolve parse host finish = Read_file "/etc/hosts" next.
+Theorem named_host_reads_hosts : forall A parse host (finish : string -> A),
+ quad parse host = false -> exists next, resolve parse host finish = Map_file "/etc/hosts" next.
 Proof. intros A parse host finish H. unfold resolve. rewrite H. eexists. reflexivity. Qed.
 Theorem empty_config_has_no_fields : conf_fields "" = [].
 Proof. reflexivity. Qed.

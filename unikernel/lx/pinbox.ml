@@ -39,7 +39,7 @@ let text = Pinbox_json_adapter.text
 type inbox = Pinbox_config.inbox = { host : string; addr : string; port : int; token : string }
 
 let read_file path = match Vfs.lookup ~cwd:"/" path with Some ({ kind = File _; _ } as n) -> Vfs.read_string n >|= Option.some | _ -> Lwt.return_none
-let configuration_failed message = raise (Failed message)
+let configuration_failed message = Failed message
 let resolve = Pinbox_config_adapter.resolve read_file configuration_failed
 let configured = Pinbox_config_adapter.configured read_file configuration_failed
 

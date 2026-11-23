@@ -33,14 +33,15 @@ Fixpoint hosts_find (parse : parse_int) host lines := match lines with
  | ip::names => if existsb (String.eqb host) names && quad parse ip then Some ip else hosts_find parse host rest
  | [] => hosts_find parse host rest end end.
 Inductive effect (A : Type) := Return (value : A) | Failed (message : string)
- | Read_file (path : string) (continue : option string -> effect A).
-Arguments Return {A} _. Arguments Failed {A} _. Arguments Read_file {A} _ _.
+ | Read_file (path : string) (continue : option string -> effect A)
+ | Map_file (path : string) (continue : option string -> A + string).
+Arguments Return {A} _. Arguments Failed {A} _. Arguments Read_file {A} _ _. Arguments Map_file {A} _ _.
 Definition or_empty found := match found with Some text => text | None => "" end.
-Definition resolve {A} (parse : parse_int) host (finish : string -> effect A) :=
- if quad parse host then finish host else Read_file "/etc/hosts" (fun hosts =>
+Definition resolve {A} (parse : parse_int) host (finish : string -> A) :=
+ if quad parse host then Return (finish host) else Map_file "/etc/hosts" (fun hosts =>
  match hosts_find parse host (split (ascii_of_nat 10) (or_empty hosts)) with
- | Some ip => finish ip
- | None => Failed ("can't find " ++ host ++ ": use an IPv4 address or a name in /etc/hosts") end).
+ | Some ip => inl (finish ip)
+ | None => inr ("can't find " ++ host ++ ": use an IPv4 address or a name in /etc/hosts") end).
 Record inbox := Inbox { host : string; addr : string; port : PrimInt63.int; token : string }.
 Definition config_line line := match split_first (ascii_of_nat 32) (list_ascii_of_string line) [] with
 | None => None | Some (key,value) => Some (string_of_list_ascii key,trim (string_of_list_ascii value)) end.
@@ -58,7 +59,7 @@ Definition endpoint (parse : parse_int) url token :=
    | None => (string_of_list_ascii hostport,Some 80%uint63) end in
    match portnum with
    | None => Failed ("the inbox URL " ++ url ++ " has no valid port")
-   | Some portnum => resolve parse hostname (fun address => Return (Inbox hostname address portnum (trim token))) end
+   | Some portnum => resolve parse hostname (fun address => Inbox hostname address portnum (trim token)) end
  else Failed ("the inbox URL " ++ url ++ " is not http://HOST:PORT").
 Definition configured_after (parse : parse_int) env conf :=
  let conf := conf_fields (or_empty conf) in

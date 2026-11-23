@@ -7,8 +7,8 @@ let exception_name = function
  | Failure s -> "Failure:"^s | Invalid_argument s -> "Invalid_argument:"^s
  | exn -> Printexc.to_string exn
 let capture conv f = try match Lwt.state(f()) with
- | Lwt.Return x -> `Value(conv x) | Lwt.Fail e -> `Error(exception_name e) | Lwt.Sleep -> `Pending
- with e -> `Error(exception_name e)
+ | Lwt.Return x -> `Value(conv x) | Lwt.Fail e -> `Failed(exception_name e) | Lwt.Sleep -> `Pending
+ with e -> `Thrown(exception_name e)
 let old_tuple (ib:R.inbox) = ib.host,ib.addr,ib.port,ib.token
 let new_tuple (ib:P.inbox) = ib.host,ib.addr,ib.port,ib.token
 let fixtures conf hosts path =
@@ -17,7 +17,7 @@ let fixtures conf hosts path =
 let setup conf hosts fault =
  R.calls:=[];R.fault_after:=fault;R.read:=fixtures conf hosts
 let read conf hosts path = R.call "read" path;fixtures conf hosts path
-let failed message = raise(R.Failed message)
+let failed message = R.Failed message
 let config ?fault env conf hosts =
  setup conf hosts fault;
  let expected=capture old_tuple (fun()->R.configured env) in let old_calls=List.rev !R.calls in
@@ -32,7 +32,7 @@ let resolve ?fault host hosts =
  let expected=capture Fun.id (fun()->R.resolve host) in let old_calls=List.rev !R.calls in
  setup None hosts fault;
  let actual=capture Fun.id (fun()->Pinbox_config_adapter.run_with (read None hosts) failed
-   (P.resolve R.int_of_string_opt host (fun value->P.Return value))) in let new_calls=List.rev !R.calls in
+   (P.resolve R.int_of_string_opt host Fun.id)) in let new_calls=List.rev !R.calls in
  R.fault_after:=None;
  check "resolution result/error" expected actual;check "resolution ordered primitives" old_calls new_calls;
  old_calls
@@ -81,15 +81,40 @@ let () =
  done;
  List.iter (fun id->check "id edge" (R.valid_id id)(Pinbox.valid_id id)) ["";"-";"0-";"abcd-12";"A-";"--";"123"];
  List.iter (fun mode->check "signed mode" (R.git_mode mode)(Pinbox.git_mode mode)) [min_int;max_int;-1;0;1;0o111];
- (* Both APIs must defer parsing until the asynchronous config read completes. *)
- let pending,wake=Lwt.wait() in
- setup None hosts None;
- R.read:=(fun path->if path="/home/agent/.config/pantheon/inbox" then pending else fixtures None hosts path);
- let original=R.configured [] in
- let read path=R.call "read" path;if path="/home/agent/.config/pantheon/inbox" then pending else fixtures None hosts path in
- let rewritten=Pinbox_config_adapter.run_with read failed(P.configured R.int_of_string_opt []) in
- check "original pending before config" `Pending (capture old_tuple(fun()->original));
- check "rewritten pending before config" `Pending (capture new_tuple(fun()->rewritten));
- Lwt.wakeup wake (Some "url http://1.2.3.4:89\ntoken x\n");
- check "delayed read completion" (capture old_tuple(fun()->original)) (capture new_tuple(fun()->rewritten));
+ (* Promise phase and callback scope are part of the original contract. *)
+ let delayed conv start selected conf hosts fault rejected =
+  let pending,wake=Lwt.wait() in
+  setup conf hosts fault;
+  let fixture path=if path=selected then pending else fixtures conf hosts path in
+  R.read:=fixture;
+  let reader path=R.call "read" path;fixture path in
+  let made=try Some(start reader),None with e -> None,Some(exception_name e) in
+  let observe()=match made with Some promise,_->capture conv(fun()->promise)|_,Some e->`Thrown e|_->assert false in
+  let initial=observe() in
+  let wake_scope=try (if rejected then Lwt.wakeup_exn wake(Failure "rejected file read")
+    else Lwt.wakeup wake(if selected="/etc/hosts" then hosts else conf));"returned"
+   with e->"threw:"^exception_name e in
+  let final=observe() in let calls=List.rev !R.calls in R.fault_after:=None;
+  initial,wake_scope,final,calls in
+ let configs=[[],Some "url http://host:80\ntoken x\n",Some "1.2.3.4 host\n";
+  [],Some "url http://missing\ntoken x\n",None;
+  [],Some "url invalid\ntoken x\n",hosts;
+  [],None,hosts] in
+ List.iter(fun(env,conf,hosts)->
+  let count=List.length(config env conf hosts) in
+  List.iter(fun selected->List.iter(fun rejected->
+   List.iter(fun fault->
+    let old=delayed old_tuple (fun _->R.configured env) selected conf hosts fault rejected in
+    let current=delayed new_tuple (fun reader->Pinbox_config_adapter.run_with reader failed(P.configured R.int_of_string_opt env)) selected conf hosts fault rejected in
+    check "delayed configuration promise phase/scope/trace" old current)
+    (None::List.init count(fun n->Some n))) [false;true])
+   ["/home/agent/.config/pantheon/inbox";"/etc/hosts"]) configs;
+ List.iter(fun(host,hosts)->
+  let count=List.length(resolve host hosts) in
+  List.iter(fun rejected->List.iter(fun fault->
+   let old=delayed Fun.id (fun _->R.resolve host) "/etc/hosts" None hosts fault rejected in
+   let current=delayed Fun.id (fun reader->Pinbox_config_adapter.run_with reader failed(P.resolve R.int_of_string_opt host Fun.id)) "/etc/hosts" None hosts fault rejected in
+   check "delayed resolution promise phase/scope/trace" old current)
+   (None::List.init count(fun n->Some n))) [false;true])
+  ["host",Some "1.2.3.4 host\n";"host",Some "bad host\n";"host",None;"1.2.3.4",None];
  Printf.printf "Pinbox configuration: %d results/errors, ordered primitive and helper comparisons passed\n" !checks
