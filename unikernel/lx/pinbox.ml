@@ -36,42 +36,12 @@ let member = Pinbox_json.member
 let text = Pinbox_json_adapter.text
 
 (* ---------- where the inbox is ---------- *)
-type inbox = { host : string; addr : string; port : int; token : string }
+type inbox = Pinbox_config.inbox = { host : string; addr : string; port : int; token : string }
 
 let read_file path = match Vfs.lookup ~cwd:"/" path with Some ({ kind = File _; _ } as n) -> Vfs.read_string n >|= Option.some | _ -> Lwt.return_none
-
-(* /etc/hosts names (broker.internal and the like), else a dotted quad *)
-let resolve host =
-  let quad h = match List.map int_of_string_opt (String.split_on_char '.' h) with
-    | [ Some a; Some b; Some c; Some d ] when List.for_all (fun x -> x >= 0 && x < 256) [ a; b; c; d ] -> true | _ -> false in
-  if quad host then Lwt.return host
-  else
-    read_file "/etc/hosts" >|= fun hosts ->
-    let found = List.find_map (fun line ->
-      match List.filter (( <> ) "") (String.split_on_char ' ' (String.map (fun c -> if c = '\t' then ' ' else c) line)) with
-      | ip :: names when List.mem host names && quad ip -> Some ip | _ -> None)
-      (String.split_on_char '\n' (Option.value hosts ~default:"")) in
-    match found with Some ip -> ip | None -> failf "can't find %s: use an IPv4 address or a name in /etc/hosts" host
-
-let configured env =
-  read_file config_file >>= fun conf ->
-  let conf = List.filter_map (fun l -> match String.index_opt l ' ' with
-    | Some i -> Some (String.sub l 0 i, String.trim (String.sub l i (String.length l - i))) | None -> None)
-    (String.split_on_char '\n' (Option.value conf ~default:"")) in
-  let get e k = match List.assoc_opt e env with Some v when v <> "" -> Some v | _ -> List.assoc_opt k conf in
-  match get "PANTHEON_INBOX_URL" "url", get "PANTHEON_INBOX_TOKEN" "token" with
-  | None, _ | _, None ->
-      failf "this VM has no Pantheon inbox: it was started without one (scripts/agent.sh --pantheon-inbox HOST:PORT --pantheon-token-file FILE), so there is no market to talk to"
-  | Some url, Some token ->
-      let rest = if Cmd.starts_with "http://" url then String.sub url 7 (String.length url - 7)
-        else failf "the inbox URL %s is not http://HOST:PORT" url in
-      let hostport = match String.index_opt rest '/' with Some i -> String.sub rest 0 i | None -> rest in
-      let host, port = match String.rindex_opt hostport ':' with
-        | Some i -> (String.sub hostport 0 i, int_of_string_opt (String.sub hostport (i + 1) (String.length hostport - i - 1)))
-        | None -> (hostport, Some 80) in
-      match port with
-      | None -> failf "the inbox URL %s has no valid port" url
-      | Some port -> resolve host >|= fun addr -> { host; addr; port; token = String.trim token }
+let configuration_failed message = raise (Failed message)
+let resolve = Pinbox_config_adapter.resolve read_file configuration_failed
+let configured = Pinbox_config_adapter.configured read_file configuration_failed
 
 (* ---------- HTTP/1.1, one request per connection ---------- *)
 let find_sub s sub from =
@@ -138,7 +108,7 @@ let json_call ?timeout ib meth path body =
 let ok_or_fail = function Ok j -> j | Error e -> raise (Failed e)
 
 (* ---------- a request ---------- *)
-let valid_id id = id <> "" && String.for_all (fun c -> (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c = '-') id && String.contains id '-'
+let valid_id = Pinbox_config.valid_id
 let need_id id = if not (valid_id id) then failf "no request %s: ids look like 1794091815-1a2b3c4d (pantheon-inbox list)" id
 let default_dir id = "/home/agent/work/" ^ id
 
@@ -196,7 +166,7 @@ let files_of tar =
     (untar tar)
 
 (* ---------- the bid: a git diff of the checkout against the tar ---------- *)
-let git_mode m = if m land 0o111 <> 0 then "100755" else "100644"
+let git_mode = Pinbox_config.git_mode
 
 let hunks old_s new_s =
   let mk s = let ls, final = Textutil.split_keep_last '\n' s in

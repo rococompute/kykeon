@@ -1,0 +1,73 @@
+(** Inbox configuration and address resolution. File reads are ordered requests;
+    numeric conversion remains a native primitive, including its permissive syntax. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition parse_int := string -> option PrimInt63.int.
+Definition trim_character c := existsb (fun n => byte_is n c) [32;12;10;13;9].
+Fixpoint trim_front chars := match chars with [] => [] | c::rest => if trim_character c then trim_front rest else chars end.
+Definition trim text := string_of_list_ascii (reverse (trim_front (reverse (trim_front (list_ascii_of_string text))))).
+Fixpoint split_chars delimiter chars part acc := match chars with
+| [] => reverse (string_of_list_ascii (reverse part)::acc)
+| c::rest => if Ascii.eqb delimiter c then split_chars delimiter rest [] (string_of_list_ascii (reverse part)::acc)
+ else split_chars delimiter rest (c::part) acc end.
+Definition split delimiter text := split_chars delimiter (list_ascii_of_string text) [] [].
+Fixpoint split_first delimiter chars acc := match chars with
+| [] => None | c::rest => if Ascii.eqb delimiter c then Some (reverse acc,rest)
+ else split_first delimiter rest (c::acc) end.
+Fixpoint before delimiter chars acc := match chars with
+| [] => reverse acc | c::rest => if Ascii.eqb delimiter c then reverse acc else before delimiter rest (c::acc) end.
+Fixpoint lookup (key : string) (fields : list (string * string)) : option string := match fields with
+| [] => None | (k,v)::rest => if String.eqb key k then Some v else lookup key rest end.
+Definition quad (parse : parse_int) host :=
+ match map_tail parse (split (ascii_of_nat 46) host) with
+ | [Some a;Some b;Some c;Some d] => forallb (fun x => PrimInt63.lesb 0%uint63 x && PrimInt63.ltsb x 256%uint63) [a;b;c;d]
+ | _ => false end.
+Fixpoint hosts_find (parse : parse_int) host lines := match lines with
+| [] => None
+| line::rest => let parts := filter (fun text => negb (String.eqb text ""))
+  (split (ascii_of_nat 32) (string_of_list_ascii (map_tail (fun c => if byte_is 9 c then ascii_of_nat 32 else c) (list_ascii_of_string line)))) in
+ match parts with
+ | ip::names => if existsb (String.eqb host) names && quad parse ip then Some ip else hosts_find parse host rest
+ | [] => hosts_find parse host rest end end.
+Inductive effect (A : Type) := Return (value : A) | Failed (message : string)
+ | Read_file (path : string) (continue : option string -> effect A).
+Arguments Return {A} _. Arguments Failed {A} _. Arguments Read_file {A} _ _.
+Definition or_empty found := match found with Some text => text | None => "" end.
+Definition resolve {A} (parse : parse_int) host (finish : string -> effect A) :=
+ if quad parse host then finish host else Read_file "/etc/hosts" (fun hosts =>
+ match hosts_find parse host (split (ascii_of_nat 10) (or_empty hosts)) with
+ | Some ip => finish ip
+ | None => Failed ("can't find " ++ host ++ ": use an IPv4 address or a name in /etc/hosts") end).
+Record inbox := Inbox { host : string; addr : string; port : PrimInt63.int; token : string }.
+Definition config_line line := match split_first (ascii_of_nat 32) (list_ascii_of_string line) [] with
+| None => None | Some (key,value) => Some (string_of_list_ascii key,trim (string_of_list_ascii value)) end.
+Definition conf_fields text := reverse (fold_left (fun acc line => match config_line line with Some field => field::acc | None => acc end)
+ (split (ascii_of_nat 10) text) []).
+Definition configured_value env conf e key := match lookup e env with
+| Some value => if String.eqb value "" then lookup key conf else Some value
+| None => lookup key conf end.
+Definition endpoint (parse : parse_int) url token :=
+ if String.prefix "http://" url then
+   let rest := skipn 7 (list_ascii_of_string url) in
+   let hostport := before (ascii_of_nat 47) rest [] in
+   let '(hostname,portnum) := match split_first (ascii_of_nat 58) (reverse hostport) [] with
+   | Some (reversed_port,reversed_host) => (string_of_list_ascii (reverse reversed_host),parse (string_of_list_ascii (reverse reversed_port)))
+   | None => (string_of_list_ascii hostport,Some 80%uint63) end in
+   match portnum with
+   | None => Failed ("the inbox URL " ++ url ++ " has no valid port")
+   | Some portnum => resolve parse hostname (fun address => Return (Inbox hostname address portnum (trim token))) end
+ else Failed ("the inbox URL " ++ url ++ " is not http://HOST:PORT").
+Definition configured_after (parse : parse_int) env conf :=
+ let conf := conf_fields (or_empty conf) in
+ match configured_value env conf "PANTHEON_INBOX_URL" "url",configured_value env conf "PANTHEON_INBOX_TOKEN" "token" with
+ | Some url,Some token => endpoint parse url token
+ | _,_ => Failed "this VM has no Pantheon inbox: it was started without one (scripts/agent.sh --pantheon-inbox HOST:PORT --pantheon-token-file FILE), so there is no market to talk to" end.
+Definition configured parse env := Read_file "/home/agent/.config/pantheon/inbox" (configured_after parse env).
+Definition valid_id id :=
+ let chars := list_ascii_of_string id in
+ negb (String.eqb id "") && forallb (fun c => shell_words.between 48 57 c || shell_words.between 97 102 c || byte_is 45 c) chars && existsb (byte_is 45) chars.
+Definition git_mode mode := if PrimInt63.eqb (PrimInt63.land mode 73%uint63) 0%uint63 then "100644" else "100755".
+Definition main := (configured,@resolve,valid_id,git_mode).

@@ -1,0 +1,30 @@
+Theorem configuration_reads_file_first : forall parse env,
+ configured parse env = Read_file "/home/agent/.config/pantheon/inbox" (configured_after parse env).
+Proof. reflexivity. Qed.
+Theorem literal_quad_skips_hosts : forall A parse host (finish : string -> effect A),
+ quad parse host = true -> resolve parse host finish = finish host.
+Proof. intros A parse host finish H. unfold resolve. now rewrite H. Qed.
+Theorem named_host_reads_hosts : forall A parse host (finish : string -> effect A),
+ quad parse host = false -> exists next, resolve parse host finish = Read_file "/etc/hosts" next.
+Proof. intros A parse host finish H. unfold resolve. rewrite H. eexists. reflexivity. Qed.
+Theorem empty_config_has_no_fields : conf_fields "" = [].
+Proof. reflexivity. Qed.
+Theorem empty_environment_uses_file : forall conf e key,
+ configured_value [] conf e key = lookup key conf.
+Proof. reflexivity. Qed.
+Theorem empty_environment_value_uses_file : forall conf e key,
+ configured_value [(e,"")] conf e key = lookup key conf.
+Proof. intros. unfold configured_value. cbn [lookup]. now rewrite String.eqb_refl. Qed.
+Theorem first_environment_binding_selected : forall conf e key value tail,
+ String.eqb value "" = false -> configured_value ((e,value)::tail) conf e key = Some value.
+Proof. intros conf e key value tail H. unfold configured_value. cbn [lookup]. now rewrite String.eqb_refl,H. Qed.
+Theorem empty_identifier_rejected : valid_id "" = false.
+Proof. reflexivity. Qed.
+Theorem hyphen_identifier_accepted : valid_id "-" = true.
+Proof. reflexivity. Qed.
+Theorem zero_mode_not_executable : git_mode 0%uint63 = "100644".
+Proof. reflexivity. Qed.
+Theorem split_empty_has_one_part : forall delimiter, split delimiter "" = [""].
+Proof. reflexivity. Qed.
+Theorem config_key_requires_space : config_line "url" = None.
+Proof. reflexivity. Qed.
