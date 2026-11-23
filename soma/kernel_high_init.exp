@@ -1,0 +1,34 @@
+Theorem ensure_reads_root_before_high:forall P H S W(process:P),
+ @ensure P H S W process=Root process(fun root=>High process(ensure_selected process root)).
+Proof. reflexivity. Qed.
+Theorem ready_returns_same_high:forall P H S W(process:P)root(high:H),
+ @ensure_selected P H S W process root(Some high)=Done high.
+Proof. reflexivity. Qed.
+Theorem existing_root_only_initializes:forall P H S W(process:P)root,
+ PrimInt63.eqb root 0%uint63=false->@ensure_selected P H S W process root None=complete_initial process.
+Proof. intros. unfold ensure_selected. now rewrite H0. Qed.
+Theorem zero_root_allocates_first:forall P H S W(process:P),
+ @ensure_selected P H S W process 0%uint63 None=New_root(fun root=>
+ if PrimInt63.eqb root 0%uint63 then Fault else Set_root process root(Set_owned process root(complete_initial process))).
+Proof. reflexivity. Qed.
+Theorem initial_high_stored_before_window_read:forall P H S W(process:P),
+ exists next,@complete_initial P H S W process=Initial process next /\
+ forall high,exists rest,next high=Set_high process high(Window process rest).
+Proof. intros. eexists. split. - reflexivity. - intros. eexists. reflexivity. Qed.
+Theorem cow_reads_low_then_limit:forall P H S W(parent process:P),
+ @cow_child P H S W parent process=Low(fun low=>Limit(fun high=>New_readonly low high(fork_ready parent process low high))).
+Proof. reflexivity. Qed.
+Theorem invalid_fork_root_does_not_mutate:forall P H S W(parent process:P)low high,
+ @fork_ready P H S W parent process low high 0%uint63=Done false.
+Proof. reflexivity. Qed.
+Theorem valid_fork_stores_root_before_owned_and_parent_read:forall P H S W(parent process:P)low high root,
+ PrimInt63.eqb root 0%uint63=false->exists next,
+ @fork_ready P H S W parent process low high root=Set_root process root(Set_owned process root(High parent next)).
+Proof. intros. unfold fork_ready. rewrite H0. eexists. reflexivity. Qed.
+Theorem missing_window_uses_zero_extents:forall P H S W(process:P)(high:H),
+ @install_initial_window P H S W process high None=Set_window process 0%uint63 0%uint63 0%uint63 0%uint63 0%uint63(Done high).
+Proof. reflexivity. Qed.
+Theorem existing_window_is_observed_before_install:forall P H S W(process:P)(high:H)(window:W),
+ @install_initial_window P H S W process high(Some window)=Window_view window(fun value=>let '((low,top),delta):=value in
+ Set_window process low top delta 0%uint63 0%uint63(Done high)).
+Proof. reflexivity. Qed.

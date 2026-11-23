@@ -1,0 +1,53 @@
+(** Root/high-memory creation and fork orchestration. Native allocation and
+    immutable-state construction preserve their original expression order. *)
+From Corelib Require Import PrimInt63.
+Section Control.
+Context {P H S W:Type}.
+Inductive action A:=
+|Done(value:A)|Fault
+|Root(process:P)(next:PrimInt63.int->action A)
+|High(process:P)(next:option H->action A)
+|New_root(next:PrimInt63.int->action A)
+|Set_root(process:P)(root:PrimInt63.int)(next:action A)
+|Set_owned(process:P)(root:PrimInt63.int)(next:action A)
+|Initial(process:P)(next:H->action A)
+|Set_high(process:P)(high:H)(next:action A)
+|Window(process:P)(next:option W->action A)
+|Window_view(window:W)(next:(PrimInt63.int*PrimInt63.int)*PrimInt63.int->action A)
+|Set_window(process:P)(low high delta cow_low cow_high:PrimInt63.int)(next:action A)
+|Low(next:PrimInt63.int->action A)|Limit(next:PrimInt63.int->action A)
+|New_readonly(low high:PrimInt63.int)(next:PrimInt63.int->action A)
+|Snapshot(high:H)(next:S->action A)
+|Fork(process:P)(low high:PrimInt63.int)(parent:option S)(next:H->action A).
+Arguments Done {A} _. Arguments Fault {A}. Arguments Root {A} _ _. Arguments High {A} _ _.
+Arguments New_root {A} _. Arguments Set_root {A} _ _ _. Arguments Set_owned {A} _ _ _.
+Arguments Initial {A} _ _. Arguments Set_high {A} _ _ _. Arguments Window {A} _ _.
+Arguments Window_view {A} _ _. Arguments Set_window {A} _ _ _ _ _ _ _.
+Arguments Low {A} _. Arguments Limit {A} _. Arguments New_readonly {A} _ _ _.
+Arguments Snapshot {A} _ _. Arguments Fork {A} _ _ _ _ _.
+Definition install_initial_window(process:P)(high:H)(window:option W):action H:=
+ let finish low top delta:=Set_window process low top delta 0%uint63 0%uint63(Done high)in
+ match window with None=>finish 0%uint63 0%uint63 0%uint63
+ |Some window=>Window_view window(fun value=>let '((low,top),delta):=value in finish low top delta)end.
+Definition complete_initial(process:P):action H:=Initial process(fun high=>Set_high process high
+ (Window process(install_initial_window process high))).
+Definition ensure_selected(process:P)root(high:option H):action H:=match high with Some high=>Done high
+ |None=>if PrimInt63.eqb root 0%uint63 then New_root(fun root=>
+  if PrimInt63.eqb root 0%uint63 then Fault else Set_root process root(Set_owned process root(complete_initial process)))
+ else complete_initial process end.
+Definition ensure(process:P):action H:=Root process(fun root=>High process(ensure_selected process root)).
+Definition fork_ready(parent process:P)low high root:action bool:=
+ if PrimInt63.eqb root 0%uint63 then Done false else
+ Set_root process root(Set_owned process root(High parent(fun parent=>
+ let finish parent:=Fork process low high parent(fun state=>Set_high process state
+ (Set_window process 0%uint63 0%uint63 0%uint63 low high(Done true)))in
+ match parent with None=>finish None|Some parent=>Snapshot parent(fun state=>finish(Some state))end))).
+Definition cow_child(parent process:P):action bool:=Low(fun low=>Limit(fun high=>New_readonly low high(fork_ready parent process low high))).
+End Control.
+Arguments Done {P H S W A} _. Arguments Fault {P H S W A}. Arguments Root {P H S W A} _ _. Arguments High {P H S W A} _ _.
+Arguments New_root {P H S W A} _. Arguments Set_root {P H S W A} _ _ _. Arguments Set_owned {P H S W A} _ _ _.
+Arguments Initial {P H S W A} _ _. Arguments Set_high {P H S W A} _ _ _. Arguments Window {P H S W A} _ _.
+Arguments Window_view {P H S W A} _ _. Arguments Set_window {P H S W A} _ _ _ _ _ _ _.
+Arguments Low {P H S W A} _. Arguments Limit {P H S W A} _. Arguments New_readonly {P H S W A} _ _ _.
+Arguments Snapshot {P H S W A} _ _. Arguments Fork {P H S W A} _ _ _ _ _.
+Definition main:=(@ensure,@ensure_selected,@complete_initial,@install_initial_window,@cow_child,@fork_ready).
