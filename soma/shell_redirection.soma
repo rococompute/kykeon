@@ -1,0 +1,112 @@
+(** Left-to-right redirection scanning. Opaque token, heredoc and buffer handles
+    retain native identity; resumable steps impose no execution quota. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Inductive token_view (H : Type) := Word (text : string) | Redirect (operator : string) | Heredoc (slot : H) | Other.
+Arguments Word {H} text. Arguments Redirect {H} operator. Arguments Heredoc {H} slot. Arguments Other {H}.
+Inductive sink := Sink_out | Sink_err | Sink_null | Sink_descriptor (number : PrimInt63.int) | Sink_file (name : string).
+Inductive input := Input_file (word : string) | Input_string (word : string).
+Inductive alias := Alias_value (value : sink) | Alias_source (text : string).
+Record input_state (H : Type) := {
+ input_file : option input; input_here : option (H * bool); input_descriptor : option PrimInt63.int
+}.
+Arguments input_file {H} _. Arguments input_here {H} _. Arguments input_descriptor {H} _.
+Record output_state (B : Type) := {
+ output_one : sink; output_two : sink; file_buffers : list (string * (bool * B))
+}.
+Arguments output_one {B} _. Arguments output_two {B} _. Arguments file_buffers {B} _.
+Record plan (H B : Type) := {
+ plan_input : input_state H; plan_output : output_state B; plan_aliases : list (PrimInt63.int * alias)
+}.
+Arguments plan_input {H B} _. Arguments plan_output {H B} _. Arguments plan_aliases {H B} _.
+Definition initial {H B} (_ : unit) : plan H B := {|
+ plan_input := {|input_file := None;input_here := None;input_descriptor := None|};
+ plan_output := {|output_one := Sink_out;output_two := Sink_err;file_buffers := []|};plan_aliases := [] |}.
+Definition with_input_file {H B} (state : plan H B) value :=
+ {|plan_input := {|input_file := value;input_here := input_here (plan_input state);input_descriptor := input_descriptor (plan_input state)|};plan_output := plan_output state;plan_aliases := plan_aliases state|}.
+Definition with_here {H B} (state : plan H B) value :=
+ {|plan_input := {|input_file := input_file (plan_input state);input_here := value;input_descriptor := input_descriptor (plan_input state)|};plan_output := plan_output state;plan_aliases := plan_aliases state|}.
+Definition with_input_descriptor {H B} (state : plan H B) value :=
+ {|plan_input := {|input_file := input_file (plan_input state);input_here := input_here (plan_input state);input_descriptor := value|};plan_output := plan_output state;plan_aliases := plan_aliases state|}.
+Definition with_outputs {H B} (state : plan H B) first second :=
+ {|plan_input := plan_input state;plan_output := {|output_one := first;output_two := second;file_buffers := file_buffers (plan_output state)|};plan_aliases := plan_aliases state|}.
+Definition with_output {H B} (state : plan H B) descriptor value :=
+ if PrimInt63.eqb descriptor 1%uint63 then with_outputs state value (output_two (plan_output state))
+ else if PrimInt63.eqb descriptor 2%uint63 then with_outputs state (output_one (plan_output state)) value else state.
+Definition record_file {H B} (state : plan H B) name append buffer :=
+ {|plan_input := plan_input state;plan_output := {|output_one := output_one (plan_output state);output_two := output_two (plan_output state);
+ file_buffers := rev_append (reverse (file_buffers (plan_output state))) [(name,(append,buffer))]|};plan_aliases := plan_aliases state|}.
+Definition record_alias {H B} (state : plan H B) descriptor value :=
+ {|plan_input := plan_input state;plan_output := plan_output state;plan_aliases := (descriptor,value)::plan_aliases state|}.
+Definition ordered_files {H B} (state : plan H B) := file_buffers (plan_output state).
+Fixpoint alias_lookup descriptor (aliases : list (PrimInt63.int * alias)) := match aliases with
+| [] => None | (key,value)::remaining => if PrimInt63.eqb key descriptor then Some value else alias_lookup descriptor remaining end.
+Definition current_source {H B} (parse : string -> option PrimInt63.int) (state : plan H B) text :=
+ if String.eqb text "1" then Some (output_one (plan_output state))
+ else if String.eqb text "2" then Some (output_two (plan_output state))
+ else if String.eqb text "-" then Some Sink_null
+ else match parse text with None => None | Some number => match alias_lookup number (plan_aliases state) with
+   Some (Alias_value value) => Some value | _ => Some (Sink_descriptor number) end end.
+Definition duplicate_descriptor {H B} parse (state : plan H B) descriptor source :=
+ let value := current_source parse state source in
+ if PrimInt63.eqb descriptor 1%uint63 || PrimInt63.eqb descriptor 2%uint63 then
+   match value with Some value => with_output state descriptor value | None => state end
+ else match value with Some (Sink_descriptor _) | None => record_alias state descriptor (Alias_source source)
+   | Some value => record_alias state descriptor (Alias_value value) end.
+Definition suffix ending text :=
+ (String.length ending <=? String.length text) &&
+ String.eqb (String.substring (String.length text - String.length ending) (String.length ending) text) ending.
+Definition alias_descriptor parse operator :=
+ let size := String.length operator in
+ let prefix := String.substring 0 (size - 2) operator in
+ match parse prefix with Some descriptor => descriptor | None =>
+   match String.get (size - 2) operator with Some c => if byte_is 60 c then 0%uint63 else 1%uint63 | None => 1%uint63 end end.
+Inductive scan_action (T H B : Type) :=
+| Scan_done (state : plan H B)
+| Scan_more (state : plan H B) (remaining : list T)
+| Scan_inspect (token : T) (next : token_view H -> scan_action T H B)
+| Scan_expand_sink (word : string) (append : bool) (state : plan H B) (next : plan H B -> sink -> scan_action T H B).
+Arguments Scan_done {T H B} state. Arguments Scan_more {T H B} state remaining.
+Arguments Scan_inspect {T H B} token next. Arguments Scan_expand_sink {T H B} word append state next.
+
+Inductive file_decision := File_existing (value : sink) | File_allocate (name : string).
+Definition scanned_file {H B} (state : plan H B) name :=
+ if String.eqb name "/dev/null" then File_existing Sink_null
+ else if String.eqb name "/dev/stdout" then File_existing (output_one (plan_output state))
+ else if String.eqb name "/dev/stderr" then File_existing (output_two (plan_output state))
+ else if existsb (fun file => String.eqb name (fst file)) (file_buffers (plan_output state)) then File_existing (Sink_file name)
+ else File_allocate name.
+Definition scan_redirect {T H B} parse operator word (state : plan H B) remaining fallback : scan_action T H B :=
+ if existsb (String.eqb operator) [">";"1>";">>";"1>>";"2>";"2>>"] then
+   Scan_expand_sink word (suffix ">>" operator) state (fun state value =>
+     let descriptor := match String.get 0 operator with Some c => if byte_is 50 c then 2%uint63 else 1%uint63 | None => 1%uint63 end in
+     Scan_more (with_output state descriptor value) remaining)
+ else if String.eqb operator "&>" || String.eqb operator "&>>" then
+   Scan_expand_sink word (String.eqb operator "&>>") state (fun state value => Scan_more (with_outputs state value value) remaining)
+ else if String.eqb operator "<" || String.eqb operator "0<" then Scan_more (with_input_file state (Some (Input_file word))) remaining
+ else if String.eqb operator "<<<" then Scan_more (with_input_file state (Some (Input_string word))) remaining
+ else if String.eqb operator "<&" || String.eqb operator "0<&" then
+   Scan_more (match parse word with Some number => with_input_descriptor state (Some number) | None => state end) remaining
+ else if suffix ">&" operator || suffix "<&" operator then
+   Scan_more (duplicate_descriptor parse state (alias_descriptor parse operator) word) remaining
+ else Scan_more state fallback.
+Definition scan_after_first {T H B} parse (state : plan H B) (view : token_view H) (remaining : list T) : scan_action T H B :=
+ match view with
+ | Word _ => Scan_more state remaining
+ | Redirect operator => match remaining with
+   | [] => Scan_more state []
+   | next::tail => Scan_inspect next (fun view => match view with Word word => scan_redirect parse operator word state tail remaining | _ => Scan_more state remaining end) end
+ | Heredoc slot => match remaining with
+   | [] => Scan_more (with_here state (Some (slot,false))) []
+   | next::tail => Scan_inspect next (fun view => match view with
+     | Word word => if String.eqb word (bytes [1;72;2]) then Scan_more (with_here state (Some (slot,true))) tail
+         else Scan_more (with_here state (Some (slot,false))) remaining
+     | _ => Scan_more (with_here state (Some (slot,false))) remaining end) end
+ | Other => Scan_more state remaining end.
+Definition scan_step {T H B} parse (state : plan H B) (remaining : list T) : scan_action T H B :=
+ match remaining with [] => Scan_done state | token::remaining => Scan_inspect token (fun view => scan_after_first parse state view remaining) end.
+Definition main := (@initial,@scan_step,@scanned_file,@record_file,@ordered_files).

@@ -1305,75 +1305,35 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     parameter_value ~nounset:io.state.State.state_nounset ~pos:io.state.State.state_pos ~get:(io_get io) ~set:(set_var io)
       ~word ~pattern ~arith:(arith_io io) ~report_error:out.e spec
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
-    (* redirections of a command (simple or compound) *)
-    let saved_channels = io.channels and saved_piped = io.piped and aliases = ref [] in
-    let infile = ref None and here = ref None and infd = ref None in
-    (* where fds 1 and 2 point, updated left to right like a shell's
-       descriptor table: in `2>&1 >/dev/null`, 2 takes 1's terminal and
-       then 1 goes to /dev/null *)
-    let fd1 = ref `Out and fd2 = ref `Err in
-    let files = ref [] in (* (name, append) in order, each with one buffer *)
-    let file w append =
-      expand ~glob:false ~split:false w >|= fun l ->
-      match String.concat " " l with
-      | "/dev/null" -> `Null
-      | "/dev/stdout" -> !fd1
-      | "/dev/stderr" -> !fd2
-      | f ->
-          if not (List.mem_assoc f !files) then files := !files @ [ (f, (append, Buffer.create 256)) ];
-          `File f
-    in
-    let set fd v = if fd = 1 then fd1 := v else if fd = 2 then fd2 := v in
-    let rec go = function
-      | Syntax.W _ :: r -> go r
-      | Syntax.Redir (">" | "1>" | ">>" | "1>>" | "2>" | "2>>" as op) :: Syntax.W f :: r ->
-          file f (Filename.check_suffix op ">>") >>= fun v -> set (if op.[0] = '2' then 2 else 1) v; go r
-      | Syntax.Redir ("&>" | "&>>" as op) :: Syntax.W f :: r -> file f (op = "&>>") >>= fun v -> fd1 := v; fd2 := v; go r
-      | Syntax.Redir ("<" | "0<") :: Syntax.W f :: r -> infile := Some (`File f); go r
-      | Syntax.Redir "<<<" :: Syntax.W s :: r -> infile := Some (`Str s); go r
-      | Syntax.Redir ("<&" | "0<&") :: Syntax.W fd :: r -> (match int_of_string_opt fd with Some fd -> infd := Some fd | None -> ()); go r
-      | Syntax.Redir op :: Syntax.W source :: r when Filename.check_suffix op ">&" || Filename.check_suffix op "<&" ->
-          let prefix = String.sub op 0 (String.length op - 2) in
-          let fd = Option.value ~default:(if op.[String.length op - 2] = '<' then 0 else 1) (int_of_string_opt prefix) in
-          let current = function
-            | "1" -> Some !fd1
-            | "2" -> Some !fd2
-            | "-" -> Some `Null
-            | src -> (
-                match int_of_string_opt src with
-                | Some m -> (match List.assoc_opt m !aliases with Some (`Val v) -> Some v | _ -> Some (`Fd m))
-                | None -> None)
-          in
-          (match (fd, current source) with
-          | (1 | 2), Some v -> set fd v
-          | (1 | 2), None -> ()
-          | _, Some (`Fd _) | _, None -> aliases := (fd, `Src source) :: !aliases
-          | _, Some v -> aliases := (fd, `Val v) :: !aliases);
-          go r
-      | Syntax.Heredoc slot :: Syntax.W "\001H\002" :: r -> here := Some (slot, true); go r
-      | Syntax.Heredoc slot :: r -> here := Some (slot, false); go r
-      | _ :: r -> go r
-      | [] -> Lwt.return_unit
-    in
-    go items >>= fun () ->
+    let saved_channels = io.channels and saved_piped = io.piped in
+    let module P = Shell_redirection in
+    let effects = {
+      Shell_redirection_adapter.view=(function Syntax.W word -> P.Word word | Syntax.Redir operator -> P.Redirect operator | Syntax.Heredoc slot -> P.Heredoc slot | _ -> P.Other);
+      expand=(fun word -> expand ~glob:false ~split:false word);
+      buffer=(fun () -> Buffer.create 256);parse=int_of_string_opt;
+    } in
+    Shell_redirection_adapter.scan effects items >>= fun state ->
+    let input=state.P.plan_input and output=state.P.plan_output in
+    let infile=input.P.input_file and here=input.P.input_here and infd=input.P.input_descriptor in
+    let fd1=output.P.output_one and fd2=output.P.output_two and files=P.ordered_files state and aliases=state.P.plan_aliases in
     let writer = function
-      | `Out -> out.o
-      | `Err -> out.e
-      | `Null -> fun _ -> Lwt.return_unit
-      | `Fd m -> write_fd io m
-      | `File f -> let _, b = List.assoc f !files in fun s -> Buffer.add_string b s; Lwt.return_unit
+      | P.Sink_out -> out.o
+      | P.Sink_err -> out.e
+      | P.Sink_null -> fun _ -> Lwt.return_unit
+      | P.Sink_descriptor m -> write_fd io m
+      | P.Sink_file f -> let _, b = List.assoc f files in fun s -> Buffer.add_string b s; Lwt.return_unit
     in
     (* other descriptors (3>&1, 9<&0): shell channel aliases *)
     List.iter (fun (fd, a) ->
       match a with
-      | `Val v -> set_channel io fd { (channel io fd) with output = writer v }
-      | `Src "-" -> set_channel io fd closed_channel
-      | `Src source -> Option.iter (fun src -> set_channel io fd (channel io src)) (int_of_string_opt source)) (List.rev !aliases);
-    let cmd_out = { o = writer !fd1; e = writer !fd2 } in
+      | P.Alias_value v -> set_channel io fd { (channel io fd) with output = writer v }
+      | P.Alias_source "-" -> set_channel io fd closed_channel
+      | P.Alias_source source -> Option.iter (fun src -> set_channel io fd (channel io src)) (int_of_string_opt source)) (List.rev aliases);
+    let cmd_out = { o = writer fd1; e = writer fd2 } in
     (* `exec 0<file` changes subsequent commands' input; aliases such as
        `exec 9>&0` retain the original pipe/socket after stdin is replaced. *)
-    (if persist then match !infile with
-      | Some (`File f) -> expand ~glob:false ~split:false f >|= fun words ->
+    (if persist then match infile with
+      | Some (P.Input_file f) -> expand ~glob:false ~split:false f >|= fun words ->
           let data = lazy (read_path io (String.concat " " words) >|= function Ok s -> s | Error _ -> "") in
           let offset = ref 0 in
           set_channel io 0 { input = (fun n -> Lazy.force data >|= fun s ->
@@ -1381,13 +1341,13 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
             let chunk = String.sub s !offset count in offset := !offset + count; chunk);
             output = closed_channel.output }
       | _ -> Lwt.return_unit else Lwt.return_unit) >>= fun () ->
-    if !here <> None || !infile <> None then io.piped <- true;
+    if here <> None || infile <> None then io.piped <- true;
     let stdin =
-      match (!here, !infile, !infd) with
+      match (here, infile, infd) with
       | Some (slot, true), _, _ -> fun () -> expand ~glob:false ~split:false (encode_heredoc !slot) >|= String.concat ""
       | Some (slot, false), _, _ -> fun () -> Lwt.return !slot
-      | None, Some (`File f), _ -> fun () -> expand ~glob:false ~split:false f >>= fun l -> (read_path io (String.concat " " l) >|= function Ok s -> s | Error _ -> "")
-      | None, Some (`Str s), _ -> fun () -> expand ~glob:false ~split:false s >|= fun l -> String.concat " " l ^ "\n"
+      | None, Some (P.Input_file f), _ -> fun () -> expand ~glob:false ~split:false f >>= fun l -> (read_path io (String.concat " " l) >|= function Ok s -> s | Error _ -> "")
+      | None, Some (P.Input_string s), _ -> fun () -> expand ~glob:false ~split:false s >|= fun l -> String.concat " " l ^ "\n"
       | None, None, Some fd ->
           fun () ->
             let b = Buffer.create 256 in
@@ -1401,18 +1361,18 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       | None, None, None -> stdin
     in
     (* a missing input file fails the command *)
-    (match !infile with
-     | Some (`File f) -> expand ~glob:false ~split:false f >>= fun l -> let p = String.concat " " l in (match Vfs.lookup ~cwd:io.state.State.state_cwd p with None -> out.e ("sh: " ^ p ^ ": No such file or directory\n") >|= fun () -> false | Some _ -> Lwt.return true)
+    (match infile with
+     | Some (P.Input_file f) -> expand ~glob:false ~split:false f >>= fun l -> let p = String.concat " " l in (match Vfs.lookup ~cwd:io.state.State.state_cwd p with None -> out.e ("sh: " ^ p ^ ": No such file or directory\n") >|= fun () -> false | Some _ -> Lwt.return true)
      | _ -> Lwt.return true)
     >>= fun input_ok ->
-    let flush_all () = Lwt_list.iter_s (fun (f, (append, b)) -> write_path ~append io f (Buffer.contents b)) !files in
+    let flush_all () = Lwt_list.iter_s (fun (f, (append, b)) -> write_path ~append io f (Buffer.contents b)) files in
     (* an output file exists (empty) before the command runs, like a real shell *)
     let precreate () =
       Lwt_list.iter_s (fun (f, (append, _)) ->
         if append then Lwt.return_unit
-        else match Vfs.lookup ~cwd:io.state.State.state_cwd f with None -> (try write_path io f "" with Vfs.Err _ -> Lwt.return_unit) | Some _ -> Lwt.return_unit) !files
+        else match Vfs.lookup ~cwd:io.state.State.state_cwd f with None -> (try write_path io f "" with Vfs.Err _ -> Lwt.return_unit) | Some _ -> Lwt.return_unit) files
     in
-    let missing_dir = List.find_map (fun (f, _) -> match Vfs.parent ~cwd:io.state.State.state_cwd f with _ -> None | exception Vfs.Err _ -> Some f) !files in
+    let missing_dir = List.find_map (fun (f, _) -> match Vfs.parent ~cwd:io.state.State.state_cwd f with _ -> None | exception Vfs.Err _ -> Some f) files in
     match missing_dir with
     | Some f -> io.channels <- saved_channels; out.e ("sh: " ^ f ^ ": No such file or directory\n") >|= fun () -> 1
     | None ->

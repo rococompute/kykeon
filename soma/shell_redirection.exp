@@ -1,0 +1,50 @@
+Theorem empty_scan_keeps_state : forall T H B parse state, @scan_step T H B parse state [] = Scan_done state.
+Proof. reflexivity. Qed.
+Theorem initial_stdout_is_outer : forall H B, output_one (plan_output (@initial H B tt)) = Sink_out.
+Proof. reflexivity. Qed.
+Theorem initial_stderr_is_outer : forall H B, output_two (plan_output (@initial H B tt)) = Sink_err.
+Proof. reflexivity. Qed.
+Theorem initial_input_is_outer : forall H B, input_file (plan_input (@initial H B tt)) = None /\ input_here (plan_input (@initial H B tt)) = None /\ input_descriptor (plan_input (@initial H B tt)) = None.
+Proof. intros; repeat split; reflexivity. Qed.
+Theorem null_sink_needs_no_buffer : forall H B state,
+ @scanned_file H B state "/dev/null" = File_existing Sink_null.
+Proof. reflexivity. Qed.
+Theorem stdout_sink_uses_current_value : forall H B state,
+ @scanned_file H B state "/dev/stdout" = File_existing (output_one (plan_output state)).
+Proof. reflexivity. Qed.
+Theorem stderr_sink_uses_current_value : forall H B state,
+ @scanned_file H B state "/dev/stderr" = File_existing (output_two (plan_output state)).
+Proof. reflexivity. Qed.
+Theorem closed_source_is_null : forall H B parse state, @current_source H B parse state "-" = Some Sink_null.
+Proof. reflexivity. Qed.
+Theorem zero_descriptor_does_not_change_outputs : forall H B state value, @with_output H B state 0%uint63 value = state.
+Proof. reflexivity. Qed.
+Theorem new_file_keeps_buffer_handle : forall H B state name append buffer,
+ file_buffers (plan_output (@record_file H B state name append buffer)) =
+ List.app (file_buffers (plan_output state)) [(name,(append,buffer))].
+Proof.
+ intros H B state name append buffer.
+ change (rev_append (reverse (file_buffers (plan_output state))) [(name,(append,buffer))] = List.app (file_buffers (plan_output state)) [(name,(append,buffer))]).
+ unfold reverse. rewrite <- rev_alt, rev_append_rev, rev_involutive. reflexivity.
+Qed.
+Theorem word_scan_consumes_one : forall T H B parse state word remaining,
+ @scan_after_first T H B parse state (Word word) remaining = Scan_more state remaining.
+Proof. reflexivity. Qed.
+Theorem stderr_duplicate_reads_current_stdout : forall H B parse state,
+ @duplicate_descriptor H B parse state 2%uint63 "1" = with_output state 2%uint63 (output_one (plan_output state)).
+Proof. reflexivity. Qed.
+Theorem malformed_input_descriptor_keeps_previous : forall T H B parse state word remaining fallback,
+ parse word = None -> @scan_redirect T H B parse "<&" word state remaining fallback = Scan_more state remaining.
+Proof.
+ intros T H B parse state word remaining fallback Hparse.
+ change (Scan_more (match parse word with Some number => with_input_descriptor state (Some number) | None => state end) remaining = Scan_more state remaining).
+ now rewrite Hparse.
+Qed.
+Theorem new_file_keeps_inputs : forall H B state name append buffer,
+ plan_input (@record_file H B state name append buffer) = plan_input state.
+Proof. reflexivity. Qed.
+Theorem expanded_heredoc_keeps_slot_handle : forall T H B parse state slot token,
+ (match @scan_after_first T H B parse state (Heredoc slot) [token] with
+  Scan_inspect _ next => next (Word (bytes [1;72;2])) | other => other end) =
+ Scan_more (with_here state (Some (slot,true))) [].
+Proof. reflexivity. Qed.
