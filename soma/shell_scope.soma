@@ -20,7 +20,10 @@ Record canonical:=Canonical{
  default_path:string;root_path:string;dot_path:string;source_missing_suffix:string;line_end:string;zero_end:string;zero_flag:string
 }.
 Record assignment:=Assignment{assignment_name:string;assignment_append:bool;assignment_value:string}.
+(** The native opaque identity keeps borrowed components at their original
+    snapshot point across callbacks/allocations, without copying strings. *)
 Record intrinsics:=Intrinsics{
+ native_keep:string->string;
  native_byte:string->PrimInt63.int->ascii;
  native_contains:string->ascii->bool;native_split:ascii->string->list string;
  native_assign:string->bool;
@@ -31,12 +34,15 @@ Record intrinsics:=Intrinsics{
 }.
 Definition double_quote:=String(ascii_of_nat 34)EmptyString.
 Definition assignment_quote:="="++double_quote.
-Definition exported native environment:=native_unlines native(map_tail(fun entry=>
- "declare -x "++fst entry++assignment_quote++snd entry++double_quote)(native_sort native environment)).
-Definition variables native environment:=native_unlines native(map_tail(fun entry=>
- let quoted:=native_quote native(snd entry)in fst entry++"="++quoted)(native_sort native environment)).
-Definition printed native environment:=native_unlines native(fold_left(fun before entry=>(fst entry++"="++snd entry)::before)environment[]).
-Definition environment_text canonical arguments environment:=String.concat""(map_tail(fun entry=>fst entry++"="++snd entry++
+Definition exported native environment:=native_unlines native(map_tail(fun entry=>let '(key,value):=entry in
+ let key:=native_keep native key in let value:=native_keep native value in
+ "declare -x "++key++assignment_quote++value++double_quote)(native_sort native environment)).
+Definition variables native environment:=native_unlines native(map_tail(fun entry=>let '(key,value):=entry in
+ let key:=native_keep native key in let value:=native_keep native value in
+ let quoted:=native_quote native value in key++"="++quoted)(native_sort native environment)).
+Definition printed native environment:=native_unlines native(fold_left(fun before entry=>let '(key,value):=entry in
+ let key:=native_keep native key in let value:=native_keep native value in (key++"="++value)::before)environment[]).
+Definition environment_text native canonical arguments environment:=String.concat""(map_tail(fun entry=>let '(key,value):=entry in let key:=native_keep native key in let value:=native_keep native value in key++"="++value++
  if mem_string(zero_flag canonical)arguments then zero_end canonical else line_end canonical)(reverse environment)).
 Inductive stream:=Scope_stdout|Scope_stderr.
 Inductive action:=Scope_done(status:PrimInt63.int)

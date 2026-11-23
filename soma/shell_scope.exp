@@ -68,3 +68,9 @@ Proof. reflexivity. Qed.
 Theorem cd_empty_arguments_read_home : forall N canonical,
  @cd_start N canonical []=Cd_environment(fun environment=>cd_target false(match assoc(home_key canonical)environment with Some target=>target|None=>root_path canonical end)).
 Proof. reflexivity. Qed.
+
+Theorem single_variable_uses_borrowed_components : forall native key value,
+ (forall text,native_keep native text=text)->
+ native_sort native[(key,value)]=[(key,value)]->
+ variables native[(key,value)]=native_unlines native[key++"="++native_quote native value].
+Proof. intros;unfold variables;rewrite H0;cbn[map_tail reverse fold_left];repeat rewrite H;reflexivity. Qed.

@@ -197,6 +197,26 @@ let callback_lifetime_check()=
    failwith"scope synchronous callback provider lifetime changed"end
  )[["printenv";"A"],"string byte";["printenv";"A";"Z"],"string byte";["printenv";"-0"],"string byte";["set"],"quote";["export"],"unlines";["set";"--";"a"],"set arguments";["export";"A=value"],"assign builtin"];
  Printf.printf"PASS: synchronous set/export formatting/assignment provider and output-record lifetimes match raw native.\n"
+let environment_pair_snapshot_check()=
+ let run original replace=
+  T.reset();let entry=Bytes.to_string(Bytes.of_string"A"),Bytes.to_string(Bytes.of_string"one")in
+  let output=ref""in let write text=output:=text;Lwt.return_unit in
+  T.hook:=(fun name->if name="quote"then if replace then begin Obj.set_field(Obj.repr entry)0(Obj.repr"CHANGED");Obj.set_field(Obj.repr entry)1(Obj.repr"changed")end else begin Bytes.set(Bytes.unsafe_of_string(fst entry))0 'B';Bytes.set(Bytes.unsafe_of_string(snd entry))0 't'end);
+  let status=if original then
+   let io=O.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[entry]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+   Lwt_main.run(O.command io["set"]~stdin:(fun()->Lwt.return""){O.o=write;e=write})
+  else
+   let io=N.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[entry]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in
+   Lwt_main.run(N.command io["set"]~stdin:(fun()->Lwt.return""){N.o=write;e=write})in
+  T.hook:=(fun _->());status,!output,fst entry,snd entry in
+ List.iter(fun replace->let before=run true replace and after=run false replace in
+ let expected=if replace then(0,"A=one\n","CHANGED","changed")else(0,"B=tne\n","B","tne")in
+ if before<>expected then failwith"raw borrowed pair snapshot mutation probe lost sensitivity";
+ if before<>after then begin
+  let show(status,text,key,value)=Printf.sprintf"%d:%S:%S:%S"status text key value in
+  Printf.eprintf"pair snapshot replace=%b old=%s Source=%s\n"replace(show before)(show after);
+  failwith"environment mapper reread borrowed fields or copied their strings before quote callback"end)[false;true];
+ Printf.printf"PASS: set snapshots borrowed environment pair fields before quote callbacks mutate them.\n"
 let[@inline never] environment_allocation_lifetime original=
  T.reset();let marker=Bytes.create 2048 in let alive_input=weak marker and observed=ref[]in
  let alive_io=ref(fun()->false)and alive_output=ref(fun()->false)in
@@ -406,7 +426,7 @@ let cd_allocation_check()=
  if fresh>old*.2.+.65536. then failwith"cd flag filtering copied an ignored 8MiB argument";
  Printf.printf"PASS: cd leaves the ignored 8MiB flag-prefix operand unallocated.\n"
 let ()=
- canonical_alias_check();lifetime_check();print_lifetime_check();callback_lifetime_check();environment_allocation_lifetime_check();allocation_check();
+ canonical_alias_check();lifetime_check();print_lifetime_check();callback_lifetime_check();environment_pair_snapshot_check();environment_allocation_lifetime_check();allocation_check();
  List.iter inspect[
  ["export"];["export";"-p"];["export";"A=changed";"NEW=value"];["local";"A=value"];
  ["set"];["set";"--";"a";"b"];["set";"-eu"];["printenv"];["printenv";"A";"MISSING";"Z"];

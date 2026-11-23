@@ -11,7 +11,7 @@ let run_environment effects initial=
  let {native;canonical;environment;locals_empty;assign;set_arguments;put_environment;stdout;stderr;command}=effects in
  let cleanup saved=put_environment saved;Lwt.return_unit in
  let display render values=Lwt.map(fun()->0)(stdout(render values))in
- let display_environment arguments values=Lwt.map(fun()->0)(stdout(P.environment_text canonical arguments values))in
+ let display_environment arguments values=Lwt.map(fun()->0)(stdout(P.environment_text native canonical arguments values))in
  (* The native printenv fold closes over io and the whole output record, but
     does not close over recursive command/stdin.  Keep this runner separate
     from the interpreter which owns those providers. *)
@@ -56,7 +56,7 @@ let run_scoped(effects:scoped_effects)initial=
  (* Tailcalling after this environment read drops the state provider before
     Source invokes quote/unlines; only the borrowed values and output remain. *)
  let display render values=Lwt.map(fun()->0)(stdout(render values))in
- let display_environment arguments values=Lwt.map(fun()->0)(stdout(P.environment_text canonical arguments values))in
+ let display_environment arguments values=Lwt.map(fun()->0)(stdout(P.environment_text native canonical arguments values))in
  let rec run=function
  |P.Scope_done status->Lwt.return status
  |P.Scope_display render->let values=environment()in display render values

@@ -276,7 +276,7 @@ let scope_canonical : Shell_scope.canonical = {
   default_path="/usr/bin:/bin";root_path="/";dot_path=".";source_missing_suffix=": filename argument required\n";line_end="\n";zero_end="\000";zero_flag="-0";
 }
 let scope_native : Shell_scope.intrinsics = {
-  native_byte=String.get;native_contains=String.contains;native_split=String.split_on_char;native_assign=is_assign;
+  native_keep=Sys.opaque_identity;native_byte=String.get;native_contains=String.contains;native_split=String.split_on_char;native_assign=is_assign;
   native_assignment=(fun text->match assign_parts text with None->None|Some(key,append,value)->
     Some{Shell_scope.assignment_name=key;assignment_append=append;assignment_value=value});
   native_quote=shell_quote;native_unlines=unlines;native_sort=List.sort compare;
