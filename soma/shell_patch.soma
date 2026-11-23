@@ -1,0 +1,135 @@
+(** apply_patch parsing and edit decisions. Filesystem and strict array/string
+    operations are explicit actions; searches use resumable unbounded steps. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero:=0%uint63.
+Definition one:=1%uint63.
+Definition starts prefix text := String.prefix prefix text.
+Definition trim_byte c := existsb (fun n=>byte_is n c) [32;12;10;13;9].
+Fixpoint trim_front chars := match chars with []=>[]|c::rest=>if trim_byte c then trim_front rest else chars end.
+Definition trim text := string_of_list_ascii(reverse(trim_front(reverse(trim_front(list_ascii_of_string text))))).
+Definition after prefix text := trim(String.substring(String.length prefix)(String.length text-String.length prefix)text).
+Fixpoint split_lines chars current output := match chars with
+|[]=>match current with []=>reverse output|_=>reverse(string_of_list_ascii(reverse current)::output)end
+|c::remaining=>if byte_is 10 c then split_lines remaining [] (string_of_list_ascii(reverse current)::output)
+ else split_lines remaining(c::current)output end.
+Definition lines text:=split_lines(list_ascii_of_string text)[][].
+Definition unlines values:=String.concat(bytes[10])values++match values with []=>""|_::_=>bytes[10]end.
+Fixpoint find_start input:=match input with []=>None|line::remaining=>if String.eqb(trim line)"*** Begin Patch"then Some remaining else find_start remaining end.
+Definition header line:=starts"*** Add File:"line||starts"*** Update File:"line||starts"*** Delete File:"line.
+Definition finish_operation current output:=match current with None=>output|Some(name,body)=>(name,reverse body)::output end.
+Fixpoint operations_go input current output:=match input with
+|[]=>reverse(finish_operation current output)
+|line::remaining=>if starts"*** End Patch"line then reverse(finish_operation current output)
+ else if header line then operations_go remaining(Some(line,[]))(finish_operation current output)
+ else match current with Some(name,body)=>operations_go remaining(Some(name,line::body))output|None=>operations_go remaining None output end end.
+Definition operations input:=operations_go input None [].
+Definition drop_first text:=String.substring 1(String.length text-1)text.
+Definition add_content body:=unlines(map_tail(fun line=>if starts"+"line then drop_first line else line)body).
+Definition move_line body:=match body with line::remaining=>if starts"*** Move to:"line then(Some(after"*** Move to:"line),remaining)else(None,body)|[] =>(None,[])end.
+Fixpoint hunks_go body current output:=match body with
+|[]=>reverse(match current with []=>output|_=>reverse current::output end)
+|line::remaining=>if starts"@@"line then hunks_go remaining [](match current with []=>output|_=>reverse current::output end)
+ else if starts"*** End of File"line then hunks_go remaining current output
+ else hunks_go remaining(line::current)output end.
+Definition hunks body:=hunks_go body[][].
+Definition old_lines hunk:=reverse(fold_left(fun result line=>if starts"+"line then result else(if String.eqb line""then""else drop_first line)::result)hunk[]).
+Definition new_lines hunk:=reverse(fold_left(fun result line=>if starts"-"line then result else(if String.eqb line""then""else drop_first line)::result)hunk[]).
+Definition concatenate {A} (first second:list A):=rev_append(reverse first)second.
+Inductive search_phase:=Search_position|Search_exact|Search_trimmed.
+Inductive patch_action (D A:Type):=
+|Patch_stdin
+|Patch_done(status:PrimInt63.int)
+|Patch_operation_done(status:PrimInt63.int)(changed:list string)
+|Patch_add_record(path text:string)(changed:list string)(next:PrimInt63.int->list string->patch_action D A)
+|Patch_delete_record(path:string)(changed:list string)(next:PrimInt63.int->list string->patch_action D A)
+|Patch_update_record(path:string)(current:list string)(changed:list string)(next:PrimInt63.int->list string->patch_action D A)
+|Patch_error(message:string)
+|Patch_success(changed:list string)
+|Patch_operations(remaining:list(string*list string))(changed:list string)(status:PrimInt63.int)
+|Patch_operation(name:string)(body:list string)(next:PrimInt63.int->list string->patch_action D A)(changed:list string)
+|Patch_absolute(path:string)(next:string->patch_action D A)
+|Patch_dirname(path:string)(next:string->patch_action D A)
+|Patch_mkdir(path:string)(next:patch_action D A)
+|Patch_parent(path:string)(next:option(D*string)->patch_action D A)
+|Patch_remove(directory:D)(name:string)(next:patch_action D A)
+|Patch_write(path text:string)(next:patch_action D A)
+|Patch_read(path:string)(next:string+string->patch_action D A)
+|Patch_array(values:list string)(next:A->patch_action D A)
+|Patch_values(array:A)(next:list string->patch_action D A)
+|Patch_length(array:A)(next:PrimInt63.int->patch_action D A)
+|Patch_get(array:A)(index:PrimInt63.int)(next:string->patch_action D A)
+|Patch_slice(array:A)(start count:PrimInt63.int)(next:A->patch_action D A)
+|Patch_hunks(path:string)(move:option string)(remaining:list(list string))(current:list string)(position:PrimInt63.int)(valid:bool)(changed:list string)(next:PrimInt63.int->list string->patch_action D A)
+|Patch_search(array:A)(old replacement:list string)(count position start:PrimInt63.int)(phase:search_phase)(next:option PrimInt63.int->patch_action D A)
+|Patch_match(array:A)(old:list string)(start offset:PrimInt63.int)(trimmed:bool)(next:bool->patch_action D A).
+Arguments Patch_stdin{D A}. Arguments Patch_done{D A}status. Arguments Patch_operation_done{D A}status changed.
+Arguments Patch_add_record{D A}path text changed next. Arguments Patch_delete_record{D A}path changed next. Arguments Patch_update_record{D A}path current changed next. Arguments Patch_error{D A}message. Arguments Patch_success{D A}changed.
+Arguments Patch_operations{D A}remaining changed status. Arguments Patch_operation{D A}name body next changed.
+Arguments Patch_absolute{D A}path next. Arguments Patch_dirname{D A}path next. Arguments Patch_mkdir{D A}path next.
+Arguments Patch_parent{D A}path next. Arguments Patch_remove{D A}directory name next. Arguments Patch_write{D A}path text next.
+Arguments Patch_read{D A}path next. Arguments Patch_array{D A}values next. Arguments Patch_values{D A}array next.
+Arguments Patch_length{D A}array next. Arguments Patch_get{D A}array index next. Arguments Patch_slice{D A}array start count next.
+Arguments Patch_hunks{D A}path move remaining current position valid changed next.
+Arguments Patch_search{D A}array old replacement count position start phase next. Arguments Patch_match{D A}array old start offset trimmed next.
+Definition delete_entry{D A}path next:patch_action D A:=Patch_parent path(fun parent=>match parent with None=>next|Some(directory,name)=>Patch_remove directory name next end).
+Definition update_finish{D A}path move current (valid:bool) changed next:patch_action D A:=
+ if valid then let target:=match move with Some target=>target|None=>path end in
+ let write:=Patch_update_record target current changed next in
+ match move with Some _=>delete_entry path write|None=>write end
+ else Patch_error("failed to find context in "++path).
+Definition operation_step{D A}name body next changed:patch_action D A:=
+ if starts"*** Add File:"name then let path:=after"*** Add File:"name in
+ let text:=add_content body in
+ Patch_absolute path(fun absolute=>Patch_dirname absolute(fun directory=>Patch_mkdir directory(Patch_add_record path text changed next)))
+ else if starts"*** Delete File:"name then let path:=after"*** Delete File:"name in delete_entry path(Patch_delete_record path changed next)
+ else let path:=after"*** Update File:"name in let '(move,body):=move_line body in
+ Patch_read path(fun result=>match result with inl error=>Patch_error(path++": "++error)
+ |inr original=>Patch_array(lines original)(fun array=>
+   let hunks:=hunks body in Patch_values array(fun current=>Patch_hunks path move hunks current zero true changed next))end).
+Definition operations_step{D A}remaining changed status:patch_action D A:=
+ if PrimInt63.eqb status zero then match remaining with
+ |[]=>Patch_success changed
+ |(name,body)::remaining=>Patch_operation name body(fun status changed=>Patch_operations remaining changed status)changed end
+ else Patch_done status.
+Definition patch_start{D A}text:patch_action D A:=match find_start(lines text)with None=>Patch_error"missing *** Begin Patch"|Some body=>Patch_operations(operations body)[]zero end.
+Definition patch_command{D A}args:patch_action D A:=match args with text::_=>patch_start text|[]=>Patch_stdin end.
+Definition search_failure{D A}array old replacement count position phase next:patch_action D A:=match phase with
+|Search_position=>Patch_search array old replacement count position zero Search_exact next
+|Search_exact=>Patch_search array old replacement count position zero Search_trimmed next
+|Search_trimmed=>next None end.
+Definition search_step{D A}array old replacement count position start phase next:patch_action D A:=
+ Patch_length array(fun length=>
+ if PrimInt63.ltsb length(PrimInt63.add start count)then search_failure array old replacement count position phase next
+ else Patch_match array old start zero (match phase with Search_trimmed=>true|_=>false end)(fun matched=>
+  if matched then next(Some start)else Patch_search array old replacement count position(PrimInt63.add start 1%uint63)phase next)).
+Definition match_step{D A}array old start offset (trimmed:bool)next:patch_action D A:=match old with
+|[]=>next true
+|line::remaining=>let index:=PrimInt63.add start offset in Patch_length array(fun length=>
+ if PrimInt63.ltsb index length then Patch_get array index(fun actual=>
+   let equal:=if trimmed then String.eqb(trim actual)(trim line)else String.eqb actual line in
+   if equal then Patch_match array remaining start(PrimInt63.add offset 1%uint63)trimmed next else next false)
+ else next false)end.
+Definition found_hunk{D A}word array replacement count found current position valid next:patch_action D A:=match found with
+|None=>next current position false
+|Some start=>Patch_slice array zero start(fun before=>Patch_values before(fun before=>
+  Patch_length array(fun length=>Patch_slice array(PrimInt63.add start count)(PrimInt63.sub(PrimInt63.sub length start)count)(fun rest=>Patch_values rest(fun rest=>
+   next(concatenate before(concatenate replacement rest))(PrimInt63.add start(word(List.length replacement)))valid)))))end.
+Definition hunks_step{D A}word path move remaining current position valid changed next:patch_action D A:=match remaining with
+|[]=>update_finish path move current valid changed next
+|hunk::remaining=>let old:=old_lines hunk in let replacement:=new_lines hunk in
+ Patch_array current(fun array=>let count:=word(List.length old)in Patch_search array old replacement count position position Search_position(fun found=>
+  found_hunk word array replacement count found current position valid(fun current position valid=>Patch_hunks path move remaining current position valid changed next)))end.
+Definition add_record{D A}path text changed next:patch_action D A:=
+ let changed:=("A "++path)::changed in Patch_write path text(next zero changed).
+Definition delete_record{D A}path changed next:patch_action D A:=
+ let changed:=("D "++path)::changed in next zero changed.
+Definition update_record{D A}path current changed next:patch_action D A:=
+ let changed:=("M "++path)::changed in let text:=unlines current in Patch_write path text(next zero changed).
+Definition success_message changed:="Success. Updated the following files:"++bytes[10]++unlines(reverse changed).
+Definition error_message message:="apply_patch: "++message++bytes[10].
+Definition main:=(@patch_start,@patch_command,@operations_step,@operation_step,@hunks_step,@search_step,@match_step,success_message,error_message,@add_record,@delete_record,@update_record).

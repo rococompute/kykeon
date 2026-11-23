@@ -293,108 +293,16 @@ let expr_eval = Shell_predicates_adapter.expr_eval
 
 (* ---------- apply_patch (Codex patch format) ---------- *)
 
-let apply_patch io text out =
-  let ls = lines text in
-  let err m = out.e ("apply_patch: " ^ m ^ "\n") >|= fun () -> 1 in
-  let rec find_start = function
-    | l :: r when String.trim l = "*** Begin Patch" -> Some r
-    | _ :: r -> find_start r
-    | [] -> None
-  in
-  let starts_with p s = String.length s >= String.length p && String.sub s 0 (String.length p) = p in
-  let after p s = String.trim (String.sub s (String.length p) (String.length s - String.length p)) in
-  match find_start ls with
-  | None -> err "missing *** Begin Patch"
-  | Some body ->
-      (* split into file operations *)
-      let rec ops acc cur = function
-        | [] -> List.rev (match cur with Some c -> c :: acc | None -> acc)
-        | l :: r when starts_with "*** End Patch" l -> ops acc cur []
-        | l :: r when starts_with "*** Add File:" l || starts_with "*** Update File:" l || starts_with "*** Delete File:" l ->
-            let acc = match cur with Some c -> c :: acc | None -> acc in
-            ops acc (Some (l, [])) r
-        | l :: r -> (
-            match cur with Some (h, b) -> ops acc (Some (h, b @ [ l ])) r | None -> ops acc cur r)
-      in
-      let changed = ref [] in
-      Lwt_list.fold_left_s
-        (fun rc (h, b) ->
-          if rc <> 0 then Lwt.return rc
-          else if starts_with "*** Add File:" h then begin
-            let p = after "*** Add File:" h in
-            let content = unlines (List.map (fun l -> if starts_with "+" l then String.sub l 1 (String.length l - 1) else l) b) in
-            let dir = Filename.dirname (abs io p) in
-            ignore (Vfs.mkdir_p dir);
-            changed := ("A " ^ p) :: !changed;
-            write_path io p content >|= fun () -> 0
-          end
-          else if starts_with "*** Delete File:" h then begin
-            let p = after "*** Delete File:" h in
-            (match Vfs.parent ~cwd:io.state.State.state_cwd p with
-            | dir, name -> Hashtbl.remove (Vfs.entries dir) name
-            | exception Vfs.Err _ -> ());
-            changed := ("D " ^ p) :: !changed;
-            Lwt.return 0
-          end
-          else begin
-            let p = after "*** Update File:" h in
-            let move_to, b =
-              match b with
-              | l :: r when starts_with "*** Move to:" l -> (Some (after "*** Move to:" l), r)
-              | _ -> (None, b)
-            in
-            read_path io p >>= function
-            | Error e -> err (p ^ ": " ^ e)
-            | Ok orig ->
-                let file = Array.of_list (lines orig) in
-                (* hunks separated by @@ lines *)
-                let hunks =
-                  List.fold_left
-                    (fun acc l ->
-                      if starts_with "@@" l then [] :: acc
-                      else if starts_with "*** End of File" l then acc
-                      else match acc with h :: r -> (l :: h) :: r | [] -> [ [ l ] ])
-                    [] b
-                  |> List.rev_map List.rev |> List.filter (( <> ) [])
-                in
-                let cur = ref (Array.to_list file) and pos = ref 0 in
-                let ok = ref true in
-                List.iter
-                  (fun hunk ->
-                    let old_ = List.filter_map (fun l -> if starts_with "+" l then None else Some (if l = "" then "" else String.sub l 1 (String.length l - 1))) hunk in
-                    let new_ = List.filter_map (fun l -> if starts_with "-" l then None else Some (if l = "" then "" else String.sub l 1 (String.length l - 1))) hunk in
-                    let arr = Array.of_list !cur in
-                    let n = List.length old_ in
-                    let matches i trim =
-                      let rec go j = function
-                        | [] -> true
-                        | x :: r -> i + j < Array.length arr && (if trim then String.trim arr.(i + j) = String.trim x else arr.(i + j) = x) && go (j + 1) r
-                      in
-                      go 0 old_
-                    in
-                    let rec search i trim = if i + n > Array.length arr then None else if matches i trim then Some i else search (i + 1) trim in
-                    let found = match search !pos false with Some i -> Some i | None -> (match search 0 false with Some i -> Some i | None -> search 0 true) in
-                    match found with
-                    | None -> ok := false
-                    | Some i ->
-                        let before = Array.to_list (Array.sub arr 0 i) in
-                        let rest = Array.to_list (Array.sub arr (i + n) (Array.length arr - i - n)) in
-                        cur := before @ new_ @ rest;
-                        pos := i + List.length new_)
-                  hunks;
-                if not !ok then err ("failed to find context in " ^ p)
-                else begin
-                  let target = Option.value move_to ~default:p in
-                  if move_to <> None then (match Vfs.parent ~cwd:io.state.State.state_cwd p with dir, name -> Hashtbl.remove (Vfs.entries dir) name | exception Vfs.Err _ -> ());
-                  changed := ("M " ^ target) :: !changed;
-                  write_path io target (unlines !cur) >|= fun () -> 0
-                end
-          end)
-        0 (ops [] None body)
-      >>= fun rc ->
-      if rc = 0 then
-        out.o ("Success. Updated the following files:\n" ^ unlines (List.rev !changed)) >|= fun () -> 0
-      else Lwt.return rc
+let patch_effects io out stdin =
+  {
+    Shell_patch_adapter.absolute=(abs io);dirname=Filename.dirname;mkdir=(fun path -> ignore (Vfs.mkdir_p path));
+    parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+    remove=(fun directory name -> Hashtbl.remove (Vfs.entries directory) name);
+    read=(read_path io);write=(write_path io);array=Array.of_list;values=Array.to_list;length=Array.length;get=Array.get;slice=Array.sub;
+    stdout=out.o;stderr=out.e;stdin;
+  }
+
+let apply_patch io text out = Shell_patch_adapter.apply (patch_effects io out Cmd.no_input) text
 
 (* ---------- file commands that stay here ---------- *)
 
@@ -1090,10 +998,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
                     else out.e ("chmod: invalid mode: '" ^ mode ^ "'\n") >|= fun () -> 1
                 | exception Vfs.Err _ -> out.e ("chmod: cannot access '" ^ f ^ "': No such file or directory\n") >|= fun () -> 1)
               0 files)
-      | Command.Builtin_apply_patch -> (
-          match args with
-          | p :: _ -> apply_patch io p out
-          | [] -> stdin () >>= fun s -> apply_patch io s out)
+      | Command.Builtin_apply_patch -> Shell_patch_adapter.command (patch_effects io out stdin) args
       | Command.Builtin_stat ->
           let fmt = let rec g = function ("-c" | "--format" | "--printf") :: f :: _ -> Some f | a :: r when starts_with "--format=" a -> Some (drop 9 a) | a :: r when starts_with "--printf=" a -> Some (drop 9 a) | _ :: r -> g r | [] -> None in g args in
           let rec files = function ("-c" | "--format" | "--printf") :: _ :: r -> files r | a :: r when a <> "" && a.[0] = '-' -> files r | a :: r -> a :: files r | [] -> [] in
