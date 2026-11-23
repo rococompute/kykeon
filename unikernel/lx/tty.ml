@@ -13,6 +13,7 @@
    Input comes from a driver (scripted keys, or a network session). *)
 
 module Screen = Tty_screen_adapter
+module Stream = Tty_stream_adapter
 
 type screen = Screen.screen = {
   mutable rows : int;
@@ -27,7 +28,7 @@ type screen = Screen.screen = {
   mutable bot : int;
 }
 
-type pstate =
+type pstate = Stream.pstate =
   | Ground
   | Esc
   | Csi of Buffer.t
@@ -35,7 +36,7 @@ type pstate =
   | Str of bool (* DCS/APC/PM/SOS, saw ESC *)
   | Charset (* ESC ( x *)
 
-type t = {
+type t = Stream.t = {
   termios : Bytes.t; (* 36-byte kernel struct termios *)
   mutable ws_rows : int;
   mutable ws_cols : int;
@@ -101,64 +102,11 @@ let erase_line = Screen.erase_line
 let resize t rows cols = Screen.resize t.scr rows cols (fun rows cols -> t.ws_rows <- rows; t.ws_cols <- cols)
 
 (* Bytes the terminal "types back" in answer to a query. *)
-let reply t s =
-  Buffer.add_string t.input s;
-  t.in_gen <- t.in_gen + 1;
-  t.on_change ()
-
+let reply = Stream.reply
 let params = Screen.params
 let csi t b final = Screen.csi t.scr (reply t) b final
 let osc t b = Screen.osc (reply t) b
-
-let feed_byte t c =
-  let s = t.scr in
-  match t.ps with
-  | Ground -> (
-      match c with
-      | '\027' -> t.ps <- Esc
-      | '\r' -> s.cc <- 0; s.wrap_pending <- false
-      | '\n' | '\011' | '\012' -> s.wrap_pending <- false; linefeed s
-      | '\b' -> if s.cc > 0 then s.cc <- s.cc - 1; s.wrap_pending <- false
-      | '\t' -> s.cc <- min (s.cols - 1) ((s.cc / 8 + 1) * 8)
-      | '\007' | '\000' | '\014' | '\015' -> ()
-      | c when Char.code c < 0x20 -> ()
-      | c when Char.code c < 0x80 -> put_glyph s (String.make 1 c)
-      | c ->
-          let b = Char.code c in
-          if b land 0xc0 = 0x80 then begin
-            if t.utf8_need > 0 then begin
-              Buffer.add_char t.utf8 c;
-              t.utf8_need <- t.utf8_need - 1;
-              if t.utf8_need = 0 then (put_glyph s (Buffer.contents t.utf8); Buffer.clear t.utf8)
-            end
-          end
-          else begin
-            Buffer.clear t.utf8;
-            Buffer.add_char t.utf8 c;
-            t.utf8_need <- (if b >= 0xf0 then 3 else if b >= 0xe0 then 2 else 1)
-          end)
-  | Esc -> (
-      t.ps <- Ground;
-      match c with
-      | '[' -> t.ps <- Csi (Buffer.create 16)
-      | ']' -> t.ps <- Osc (Buffer.create 32, false)
-      | 'P' | '_' | '^' | 'X' -> t.ps <- Str false
-      | '(' | ')' | '*' | '+' -> t.ps <- Charset
-      | '7' -> s.saved <- (s.cr, s.cc)
-      | '8' -> let r, cc = s.saved in s.cr <- r; s.cc <- cc
-      | 'D' -> linefeed s
-      | 'E' -> s.cc <- 0; linefeed s
-      | 'M' -> if s.cr = s.top then scroll_down s 1 else if s.cr > 0 then s.cr <- s.cr - 1
-      | 'c' -> s.grid <- blank s.rows s.cols; s.cr <- 0; s.cc <- 0; s.top <- 0; s.bot <- s.rows - 1
-      | _ -> ())
-  | Charset -> t.ps <- Ground
-  | Csi b ->
-      if c >= '@' && c <= '~' then (t.ps <- Ground; csi t b c) else Buffer.add_char b c
-  | Osc (b, esc) ->
-      if c = '\007' || (esc && c = '\\') then (t.ps <- Ground; osc t b)
-      else if c = '\027' then t.ps <- Osc (b, true)
-      else Buffer.add_char b c
-  | Str esc -> if c = '\007' || (esc && c = '\\') then t.ps <- Ground else t.ps <- Str (c = '\027')
+let feed_byte = Stream.feed_byte
 
 let screen_text t =
   let s = t.scr in
@@ -183,61 +131,7 @@ let screen_contains t needle =
 (* ---------------- slave side ---------------- *)
 
 (* Output from the guest (write(2) on the tty). *)
-let write t (s : string) =
-  let s =
-    if onlcr t && String.contains s '\n' then begin
-      let b = Buffer.create (String.length s + 16) in
-      String.iteri
-        (fun i c ->
-          if c = '\n' && not (i > 0 && s.[i - 1] = '\r') then Buffer.add_string b "\r\n"
-          else Buffer.add_char b c)
-        s;
-      Buffer.contents b
-    end
-    else s
-  in
-  t.total_out <- t.total_out + String.length s;
-  String.iter (feed_byte t) s;
-  t.on_output s
-
-(* Input from the driver ("keyboard"). *)
-let type_ t (s : string) =
-  String.iter
-    (fun c ->
-      let c = if c = '\r' && icrnl t then '\n' else c in
-      if icanon t then begin
-        match c with
-        | '\n' ->
-            Buffer.add_buffer t.input t.line;
-            Buffer.add_char t.input '\n';
-            Buffer.clear t.line;
-            if echo t then write t "\n"
-        | '\127' | '\b' ->
-            let n = Buffer.length t.line in
-            if n > 0 then begin
-              Buffer.truncate t.line (n - 1);
-              if echo t then write t "\b \b"
-            end
-        | '\004' -> Buffer.add_buffer t.input t.line; Buffer.clear t.line
-        | c ->
-            Buffer.add_char t.line c;
-            if echo t then write t (String.make 1 c)
-      end
-      else begin
-        Buffer.add_char t.input c;
-        if echo t then write t (String.make 1 c)
-      end)
-    s;
-  t.in_gen <- t.in_gen + 1;
-  t.on_change ()
-
+let write = Stream.write
+let type_ = Stream.type_
 let readable t = Buffer.length t.input > 0
-
-let read t n =
-  let avail = Buffer.length t.input in
-  let n = min n avail in
-  let s = Buffer.sub t.input 0 n in
-  let rest = Buffer.sub t.input n (avail - n) in
-  Buffer.clear t.input;
-  Buffer.add_string t.input rest;
-  s
+let read = Stream.read

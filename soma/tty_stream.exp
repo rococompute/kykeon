@@ -1,0 +1,31 @@
+Theorem write_reads_output_flags_first : forall B G native text next,
+  exists k, @write B G native text next=Stream_termios 4%uint63 k.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem read_measures_input_first : forall B G count,
+  exists k, @read B G count=Stream_buffer Input_buffer k.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem empty_feed_has_no_effect : forall B G native text next,
+  @step B G native(Stream_feed_text text zero zero next)=next.
+Proof. reflexivity. Qed.
+Theorem empty_type_finishes : forall B G native text next,
+  @step B G native(Stream_type_text text zero zero next)=next.
+Proof. reflexivity. Qed.
+Theorem feed_reads_current_parser : forall B G native c next,
+  exists k, @feed B G native c next=Stream_state k.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem finished_stream_stable : forall B G native,
+  @step B G native Stream_done=Stream_done.
+Proof. reflexivity. Qed.
+Theorem carriage_return_checks_input_flag : forall B G next,
+  @type_byte B G(ascii_of_nat 13)next=Stream_termios zero(fun flags=>
+   if negb(eq(PrimInt63.land flags 256%uint63)zero)then type_normalized(ascii_of_nat 10)next else type_normalized(ascii_of_nat 13)next).
+Proof. reflexivity. Qed.
+Theorem echo_reads_live_local_flags : forall B G text next,
+  @echo_byte B G text next=Stream_termios 12%uint63(fun flags=>if negb(eq(PrimInt63.land flags 8%uint63)zero)then Stream_write text next else next).
+Proof. reflexivity. Qed.
+Theorem finished_read_preserves_value : forall B G native text,
+  @step B G native(Stream_result text)=Stream_result text.
+Proof. reflexivity. Qed.
+Theorem reply_appends_before_notification : forall B G text next,
+  exists k, @reply B G text next=Stream_buffer Input_buffer k.
+Proof. intros. eexists. reflexivity. Qed.

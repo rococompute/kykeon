@@ -1,0 +1,128 @@
+(** Terminal parser and slave policy over opaque Buffer and grid handles.
+    Byte cursors and loop requests are unbounded, retaining the existing
+    String.iter processing and per-byte live flag/callback behavior. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub. Definition mul:=PrimInt63.mul.
+Definition eq:=PrimInt63.eqb. Definition lt:=PrimInt63.ltsb.
+Definition wmin a b:=if lt a b then a else b.
+Inductive parser_state(B:Type):=Ground|Esc|Csi(buffer:B)|Osc(buffer:B)(escaped:bool)|Str(escaped:bool)|Charset.
+Arguments Ground {B}. Arguments Esc {B}. Arguments Csi {B} buffer. Arguments Osc {B} buffer escaped.
+Arguments Str {B} escaped. Arguments Charset {B}.
+Inductive scalar:=Cursor_row|Cursor_col|Top|Bottom|Utf8_need|Total_out|Input_generation.
+Inductive selected_buffer:=Input_buffer|Line_buffer|Utf8_buffer.
+Record view(B:Type):={ps:parser_state B;rows:PrimInt63.int;cols:PrimInt63.int;cr:PrimInt63.int;cc:PrimInt63.int;top:PrimInt63.int;bot:PrimInt63.int;saved:PrimInt63.int*PrimInt63.int;need:PrimInt63.int;total:PrimInt63.int;generation:PrimInt63.int}.
+Arguments ps {B} _. Arguments rows {B} _. Arguments cols {B} _. Arguments cr {B} _. Arguments cc {B} _.
+Arguments top {B} _. Arguments bot {B} _. Arguments saved {B} _. Arguments need {B} _. Arguments total {B} _. Arguments generation {B} _.
+Record intrinsics:={length:string->PrimInt63.int;character:string->PrimInt63.int->ascii;code:ascii->PrimInt63.int;contains_newline:string->bool}.
+Section Actions.
+Context {B G:Type}.
+Inductive screen_call:=Screen_linefeed|Screen_scroll_down(count:PrimInt63.int)|Screen_glyph(text:string)|Screen_csi(buffer:B)(final:ascii)|Screen_osc(buffer:B).
+Inductive action:=
+|Stream_done
+|Stream_state(next:view B->action)
+|Stream_set(field:scalar)(value:PrimInt63.int)(next:action)
+|Stream_parser(state:parser_state B)(next:action)
+|Stream_wrap(value:bool)(next:action)
+|Stream_save(value:PrimInt63.int*PrimInt63.int)(next:action)
+|Stream_blank(rows cols:PrimInt63.int)(next:G->action)
+|Stream_grid(grid:G)(next:action)
+|Stream_screen(call:screen_call)(next:action)
+|Stream_buffer(which:selected_buffer)(next:B->action)
+|Stream_new_buffer(capacity:PrimInt63.int)(next:B->action)
+|Stream_add_char(buffer:B)(c:ascii)(next:action)
+|Stream_add_string(buffer:B)(text:string)(next:action)
+|Stream_add_buffer(target source:B)(next:action)
+|Stream_clear(buffer:B)(next:action)
+|Stream_truncate(buffer:B)(length:PrimInt63.int)(next:action)
+|Stream_contents(buffer:B)(next:string->action)
+|Stream_length(buffer:B)(next:PrimInt63.int->action)
+|Stream_sub(buffer:B)(first count:PrimInt63.int)(next:string->action)
+|Stream_termios(offset:PrimInt63.int)(next:PrimInt63.int->action)
+|Stream_output(text:string)(next:action)
+|Stream_change(next:action)
+|Stream_result(text:string)
+|Stream_feed(c:ascii)(next:action)
+|Stream_feed_text(text:string)(index count:PrimInt63.int)(next:action)
+|Stream_type_byte(c:ascii)(next:action)
+|Stream_type_text(text:string)(index count:PrimInt63.int)(next:action)
+|Stream_write(text:string)(next:action)
+|Stream_convert(text:string)(buffer:B)(index count:PrimInt63.int)(next:string->action).
+Definition flag offset bit yes no:=Stream_termios offset(fun flags=>if negb(eq(PrimInt63.land flags bit)zero)then yes else no).
+Definition current which f:=Stream_buffer which f.
+Definition set_col value next:=Stream_set Cursor_col value next.
+Definition newline:=singleton(ascii_of_nat 10).
+Definition feed native c next:=Stream_state(fun s=>match ps s with
+|Ground=>let b:=code native c in
+ if eq b 27%uint63 then Stream_parser Esc next
+ else if eq b 13%uint63 then set_col zero(Stream_wrap false next)
+ else if eq b 10%uint63||eq b 11%uint63||eq b 12%uint63 then Stream_wrap false(Stream_screen Screen_linefeed next)
+ else if eq b 8%uint63 then let finish:=Stream_wrap false next in if lt zero(cc s)then set_col(sub(cc s)one)finish else finish
+ else if eq b 9%uint63 then set_col(wmin(sub(cols s)one)(mul(add(PrimInt63.divs(cc s)8%uint63)one)8%uint63))next
+ else if lt b 32%uint63 then next
+ else if lt b 128%uint63 then Stream_screen(Screen_glyph(singleton c))next
+ else if eq(PrimInt63.land b 192%uint63)128%uint63 then
+   if lt zero(need s)then current Utf8_buffer(fun buffer=>Stream_add_char buffer c(Stream_state(fun s=>Stream_set Utf8_need(sub(need s)one)
+    (Stream_state(fun s=>if eq(need s)zero then current Utf8_buffer(fun buffer=>Stream_contents buffer(fun text=>Stream_screen(Screen_glyph text)(current Utf8_buffer(fun buffer=>Stream_clear buffer next))))else next)))))else next
+ else current Utf8_buffer(fun buffer=>Stream_clear buffer(current Utf8_buffer(fun buffer=>Stream_add_char buffer c
+   (Stream_set Utf8_need(if negb(lt b 240%uint63)then 3%uint63 else if negb(lt b 224%uint63)then 2%uint63 else one)next))))
+|Esc=>Stream_parser Ground(
+ if byte_is 91 c then Stream_new_buffer 16%uint63(fun buffer=>Stream_parser(Csi buffer)next)
+ else if byte_is 93 c then Stream_new_buffer 32%uint63(fun buffer=>Stream_parser(Osc buffer false)next)
+ else if existsb(Ascii.eqb c)(list_ascii_of_string "P_^X")then Stream_parser(Str false)next
+ else if existsb(Ascii.eqb c)(list_ascii_of_string "()*+")then Stream_parser Charset next
+ else if byte_is 55 c then Stream_save(cr s,cc s)next
+ else if byte_is 56 c then let '(r,c):=saved s in Stream_set Cursor_row r(set_col c next)
+ else if byte_is 68 c then Stream_screen Screen_linefeed next
+ else if byte_is 69 c then set_col zero(Stream_screen Screen_linefeed next)
+ else if byte_is 77 c then if eq(cr s)(top s)then Stream_screen(Screen_scroll_down one)next else if lt zero(cr s)then Stream_set Cursor_row(sub(cr s)one)next else next
+ else if byte_is 99 c then Stream_blank(rows s)(cols s)(fun grid=>Stream_grid grid(Stream_set Cursor_row zero(set_col zero(Stream_set Top zero(Stream_set Bottom(sub(rows s)one)next)))))
+ else next)
+|Charset=>Stream_parser Ground next
+|Csi buffer=>if shell_words.between 64 126 c then Stream_parser Ground(Stream_screen(Screen_csi buffer c)next)else Stream_add_char buffer c next
+|Osc buffer escaped=>if byte_is 7 c||(escaped&&byte_is 92 c)then Stream_parser Ground(Stream_screen(Screen_osc buffer)next)
+ else if byte_is 27 c then Stream_parser(Osc buffer true)next else Stream_add_char buffer c next
+|Str escaped=>Stream_parser(if byte_is 7 c||(escaped&&byte_is 92 c)then Ground else Str(byte_is 27 c))next end).
+Definition write_ready native text next:=Stream_state(fun s=>Stream_set Total_out(add(total s)(length native text))
+ (Stream_feed_text text zero(length native text)(Stream_output text next))).
+Definition write native text next:=Stream_termios 4%uint63(fun flags=>
+ if negb(eq(PrimInt63.land flags one)zero)then Stream_termios 4%uint63(fun flags=>
+  if negb(eq(PrimInt63.land flags 4%uint63)zero)then
+   if contains_newline native text then Stream_new_buffer(add(length native text)16%uint63)(fun buffer=>
+    Stream_convert text buffer zero(length native text)(fun converted=>write_ready native converted next))
+   else write_ready native text next
+  else write_ready native text next)
+ else write_ready native text next).
+Definition echo_byte text next:=flag 12%uint63 8%uint63(Stream_write text next)next.
+Definition type_normalized c next:=
+ let raw:=current Input_buffer(fun buffer=>Stream_add_char buffer c(echo_byte(singleton c)next))in
+ flag 12%uint63 2%uint63
+ (if byte_is 10 c then current Input_buffer(fun input=>current Line_buffer(fun line=>Stream_add_buffer input line
+   (current Input_buffer(fun buffer=>Stream_add_char buffer(ascii_of_nat 10)(current Line_buffer(fun buffer=>Stream_clear buffer(echo_byte newline next)))))))
+ else if byte_is 127 c||byte_is 8 c then current Line_buffer(fun buffer=>Stream_length buffer(fun count=>if lt zero count then
+  current Line_buffer(fun buffer=>Stream_truncate buffer(sub count one)(echo_byte(bytes[8;32;8])next))else next))
+ else if byte_is 4 c then current Input_buffer(fun input=>current Line_buffer(fun line=>Stream_add_buffer input line(current Line_buffer(fun buffer=>Stream_clear buffer next))))
+ else current Line_buffer(fun buffer=>Stream_add_char buffer c(echo_byte(singleton c)next)))raw.
+Definition type_byte c next:=if byte_is 13 c then flag zero 256%uint63(type_normalized(ascii_of_nat 10)next)(type_normalized c next)else type_normalized c next.
+Definition type_start native text:=Stream_type_text text zero(length native text)(Stream_state(fun s=>Stream_set Input_generation(add(generation s)one)(Stream_change Stream_done))).
+Definition reply text next:=current Input_buffer(fun buffer=>Stream_add_string buffer text(Stream_state(fun s=>Stream_set Input_generation(add(generation s)one)(Stream_change next)))).
+Definition read count:=current Input_buffer(fun buffer=>Stream_length buffer(fun available=>let count:=wmin count available in
+ current Input_buffer(fun buffer=>Stream_sub buffer zero count(fun text=>current Input_buffer(fun buffer=>Stream_sub buffer count(sub available count)(fun rest=>
+ current Input_buffer(fun buffer=>Stream_clear buffer(current Input_buffer(fun buffer=>Stream_add_string buffer rest(Stream_result text)))))))))).
+Definition step native action:=match action with
+|Stream_feed c next=>feed native c next
+|Stream_feed_text text index count next=>if lt index count then Stream_feed(character native text index)(Stream_feed_text text(add index one)count next)else next
+|Stream_type_byte c next=>type_byte c next
+|Stream_type_text text index count next=>if lt index count then Stream_type_byte(character native text index)(Stream_type_text text(add index one)count next)else next
+|Stream_write text next=>write native text next
+|Stream_convert text buffer index count next=>if lt index count then
+ let c:=character native text index in let after:=Stream_convert text buffer(add index one)count next in
+ if byte_is 10 c && negb(lt zero index&&byte_is 13(character native text(sub index one)))then Stream_add_string buffer(bytes[13;10])after else Stream_add_char buffer c after
+ else Stream_contents buffer next
+|_=>action end.
+Definition main:=(@feed,@write,@type_start,@read,@reply,@step).
+End Actions.
