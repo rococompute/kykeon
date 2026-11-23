@@ -227,48 +227,29 @@ let shared_mirror_write ino pos (data : string) =
   List.iter (fun ((address, offset), size) -> Guest.poke address (String.sub data offset size))
     (Policy.mirror_plan (shared_ranges ino) pos (String.length data))
 
-(* readiness: (readable, writable, hangup) *)
-let rec poll_obj o =
-  let state = match o.k with
-  | Reg _ | Dirh _ | Null | Zero | Rand -> Policy.Poll_always
-  | Tty t -> Policy.Poll_tty (Tty.readable t)
-  | PipeR p -> Policy.Poll_pipe_read (Buffer.length p.pbuf, p.writers)
-  | PipeW p -> Policy.Poll_pipe_write (Buffer.length p.pbuf, p.readers)
-  | Sockpair { rx; tx; _ } -> Policy.Poll_socketpair (Buffer.length rx.pbuf, rx.writers, Buffer.length tx.pbuf)
-  | Event e -> Policy.Poll_event e.cnt
-  | Timer t ->
-      let ticks = t.ticks and deadline = t.next in
-      let now = if Policy.timer_needs_clock ticks deadline then mono_ns () else 0 in
-      Policy.Poll_timer (ticks, deadline, now)
-  | Epoll h -> Policy.Poll_epoll (Hashtbl.fold (fun _ e acc -> acc || epi_events e <> 0) h false)
-  | Sock k -> if k.stype = 2 then Policy.Poll_datagram (not (Queue.is_empty k.udpq))
-      else Policy.Poll_stream (Buffer.length k.rx, k.eof, k.serr, k.flow <> None)
-  in
-  let ((readable, writable), hangup) = Policy.poll_state state in
-  (readable, writable, hangup)
-
-and ready_mask o ev =
-  let r, w, h = poll_obj o in
-  Policy.ready_mask r w h ev
-
-(* Each wake source counts its events (a write to an eventfd or pipe, data
-   on a socket, a key on the tty).  Linux's EPOLLET reports a new edge on
-   every such event even when the fd was already readable; mio's waker writes
-   to an eventfd it never drains, and depends on it. *)
-and gen_of o =
-  match o.k with
-  | Event e -> e.egen
-  | PipeR p -> p.pgen
-  | Sockpair { rx; _ } -> rx.pgen
-  | Sock k -> k.sgen
-  | Tty t -> t.Tty.in_gen
-  | _ -> 0
-
-(* events to report now; for EPOLLET the bits that rose since the last
-   report, plus readability again after a new event *)
-and epi_events e =
-  let current = ready_mask e.eobj e.ev in
-  Policy.epoll_events e.ev current e.last (gen_of e.eobj) e.lastgen
+(* Live object fields and native table observation; readiness policy is Source. *)
+let readiness_effects = {
+  Kernel_ready_adapter.kind=(fun o -> match o.k with
+    | Reg _ | Dirh _ | Null | Zero | Rand -> Kernel_ready.Always
+    | Tty t -> Kernel_ready.Terminal t
+    | PipeR p -> Kernel_ready.Reader p | PipeW p -> Kernel_ready.Writer p
+    | Sockpair s -> Kernel_ready.Pair (s.rx,s.tx)
+    | Event e -> Kernel_ready.Event ((fun () -> e.cnt),(fun () -> e.egen))
+    | Timer t -> Kernel_ready.Timer ((fun () -> t.ticks),(fun () -> t.next))
+    | Epoll table -> Kernel_ready.Epoll table | Sock s -> Kernel_ready.Socket s);
+  readable=Tty.readable;terminal_generation=(fun t -> t.Tty.in_gen);
+  pipe_size=(fun p -> Buffer.length p.pbuf);pipe_readers=(fun p -> p.readers);
+  pipe_writers=(fun p -> p.writers);pipe_generation=(fun p -> p.pgen);clock=mono_ns;
+  socket_type=(fun s -> s.stype);socket_queue=(fun s -> not (Queue.is_empty s.udpq));
+  socket_flow=(fun s -> s.flow <> None);socket_error=(fun s -> s.serr);socket_eof=(fun s -> s.eof);
+  socket_size=(fun s -> Buffer.length s.rx);socket_generation=(fun s -> s.sgen);
+  entry_mask=(fun e -> e.ev);entry_last=(fun e -> e.last);entry_lastgen=(fun e -> e.lastgen);entry_object=(fun e -> e.eobj);
+  fold=(fun table callback initial -> Hashtbl.fold (fun _ e before -> callback e before) table initial);
+}
+let poll_obj o = Kernel_ready_adapter.poll_obj readiness_effects o
+let ready_mask o mask = Kernel_ready_adapter.ready_mask readiness_effects o mask
+let gen_of o = Kernel_ready_adapter.gen_of readiness_effects o
+let epi_events e = Kernel_ready_adapter.epi_events readiness_effects e
 
 let deliverable th = Policy.signals_deliverable th.sigmask th.pending
 

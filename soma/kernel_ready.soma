@@ -1,0 +1,80 @@
+(** Live readiness composition. Existing poll/mask/edge policies are reused;
+    native field access, buffers, clocks and table folding are primitives. *)
+Import kernel_policy.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool.
+Inductive kind T P H S:=Always|Terminal(terminal:T)|Reader(pipe:P)|Writer(pipe:P)|Pair(rx tx:P)
+ |Event(count generation:unit->PrimInt63.int)|Timer(ticks deadline:unit->PrimInt63.int)|Epoll(table:H)|Socket(socket:S).
+Arguments Always {T P H S}. Arguments Terminal {T P H S} _. Arguments Reader {T P H S} _. Arguments Writer {T P H S} _.
+Arguments Pair {T P H S} _ _. Arguments Event {T P H S} _ _. Arguments Timer {T P H S} _ _.
+Arguments Epoll {T P H S} _. Arguments Socket {T P H S} _.
+Section Control.
+Context {O T P H S E:Type}.
+Inductive action A:=
+|Done(value:A)
+|Kind(object:O)(next:kind T P H S->action A)
+|Word(get:unit->PrimInt63.int)(next:PrimInt63.int->action A)
+|Readable(terminal:T)(next:bool->action A)
+|Terminal_generation(terminal:T)(next:PrimInt63.int->action A)
+|Pipe_size(pipe:P)(next:PrimInt63.int->action A)
+|Pipe_readers(pipe:P)(next:PrimInt63.int->action A)
+|Pipe_writers(pipe:P)(next:PrimInt63.int->action A)
+|Pipe_generation(pipe:P)(next:PrimInt63.int->action A)
+|Clock(next:PrimInt63.int->action A)
+|Socket_type(socket:S)(next:PrimInt63.int->action A)
+|Socket_queue(socket:S)(next:bool->action A)
+|Socket_flow(socket:S)(next:bool->action A)
+|Socket_error(socket:S)(next:PrimInt63.int->action A)
+|Socket_eof(socket:S)(next:bool->action A)
+|Socket_size(socket:S)(next:PrimInt63.int->action A)
+|Socket_generation(socket:S)(next:PrimInt63.int->action A)
+|Entry_mask(entry:E)(next:PrimInt63.int->action A)
+|Entry_last(entry:E)(next:PrimInt63.int->action A)
+|Entry_lastgen(entry:E)(next:PrimInt63.int->action A)
+|Entry_object(entry:E)(next:O->action A)
+|Fold(table:H)(initial:bool)(body:E->bool->action bool)(next:bool->action A)
+|Poll(object:O)(next:(bool*bool)*bool->action A)
+|Ready(object:O)(mask:PrimInt63.int)(next:PrimInt63.int->action A)
+|Generation(object:O)(next:PrimInt63.int->action A)
+|Report(entry:E)(next:PrimInt63.int->action A).
+Arguments Done {A} _. Arguments Kind {A} _ _. Arguments Word {A} _ _. Arguments Readable {A} _ _.
+Arguments Terminal_generation {A} _ _. Arguments Pipe_size {A} _ _. Arguments Pipe_readers {A} _ _.
+Arguments Pipe_writers {A} _ _. Arguments Pipe_generation {A} _ _. Arguments Clock {A} _.
+Arguments Socket_type {A} _ _. Arguments Socket_queue {A} _ _. Arguments Socket_flow {A} _ _.
+Arguments Socket_error {A} _ _. Arguments Socket_eof {A} _ _. Arguments Socket_size {A} _ _.
+Arguments Socket_generation {A} _ _. Arguments Entry_mask {A} _ _. Arguments Entry_last {A} _ _.
+Arguments Entry_lastgen {A} _ _. Arguments Entry_object {A} _ _. Arguments Fold {A} _ _ _ _.
+Arguments Poll {A} _ _. Arguments Ready {A} _ _ _. Arguments Generation {A} _ _. Arguments Report {A} _ _.
+Definition poll_kind {A}(source:kind T P H S)(next:(bool*bool)*bool->action A):action A:=
+ let finish source:=next(kernel_policy.poll_state source)in match source with
+|Always=>finish Poll_always
+|Terminal terminal=>Readable terminal(fun readable=>finish(Poll_tty readable))
+|Reader pipe=>Pipe_writers pipe(fun writers=>Pipe_size pipe(fun size=>finish(Poll_pipe_read size writers)))
+|Writer pipe=>Pipe_readers pipe(fun readers=>Pipe_size pipe(fun size=>finish(Poll_pipe_write size readers)))
+|Pair rx tx=>Pipe_size tx(fun tx_size=>Pipe_writers rx(fun writers=>Pipe_size rx(fun rx_size=>finish(Poll_socketpair rx_size writers tx_size))))
+|Event count _=>Word count(fun count=>finish(Poll_event count))
+|Timer ticks deadline=>Word ticks(fun ticks=>Word deadline(fun deadline=>
+ if timer_needs_clock ticks deadline then Clock(fun now=>finish(Poll_timer ticks deadline now))else finish(Poll_timer ticks deadline zero)))
+|Epoll table=>Fold table false(fun entry before=>if before then Done true else Report entry(fun events=>Done(negb(eq events zero))))
+ (fun ready=>finish(Poll_epoll ready))
+|Socket socket=>Socket_type socket(fun kind=>if eq kind 2%uint63 then Socket_queue socket(fun queued=>finish(Poll_datagram queued))else
+ Socket_flow socket(fun flow=>Socket_error socket(fun error=>Socket_eof socket(fun eof=>Socket_size socket(fun size=>finish(Poll_stream size eof error flow))))))end.
+Definition poll_start {A}object next:action A:=Kind object(fun kind=>poll_kind kind next).
+Definition ready_start {A}object mask(next:PrimInt63.int->action A):action A:=Poll object(fun result=>let '((readable,writable),hangup):=result in next(kernel_policy.ready_mask readable writable hangup mask)).
+Definition generation_kind {A}(source:kind T P H S)(next:PrimInt63.int->action A):action A:=match source with
+|Event _ generation=>Word generation next|Reader pipe=>Pipe_generation pipe next|Pair rx _=>Pipe_generation rx next
+|Socket socket=>Socket_generation socket next|Terminal terminal=>Terminal_generation terminal next|_=>next zero end.
+Definition generation_start {A}object next:action A:=Kind object(fun kind=>generation_kind kind next).
+Definition report_start {A}entry(next:PrimInt63.int->action A):action A:=Entry_mask entry(fun mask=>Entry_object entry(fun object=>Ready object mask(fun current=>
+ Entry_lastgen entry(fun lastgen=>Entry_object entry(fun object=>Generation object(fun generation=>Entry_last entry(fun last=>Entry_mask entry(fun mask=>
+ next(kernel_policy.epoll_events mask current last generation lastgen))))))))).
+End Control.
+Arguments Done {O T P H S E A} _. Arguments Kind {O T P H S E A} _ _. Arguments Word {O T P H S E A} _ _. Arguments Readable {O T P H S E A} _ _.
+Arguments Terminal_generation {O T P H S E A} _ _. Arguments Pipe_size {O T P H S E A} _ _. Arguments Pipe_readers {O T P H S E A} _ _.
+Arguments Pipe_writers {O T P H S E A} _ _. Arguments Pipe_generation {O T P H S E A} _ _. Arguments Clock {O T P H S E A} _.
+Arguments Socket_type {O T P H S E A} _ _. Arguments Socket_queue {O T P H S E A} _ _. Arguments Socket_flow {O T P H S E A} _ _.
+Arguments Socket_error {O T P H S E A} _ _. Arguments Socket_eof {O T P H S E A} _ _. Arguments Socket_size {O T P H S E A} _ _.
+Arguments Socket_generation {O T P H S E A} _ _. Arguments Entry_mask {O T P H S E A} _ _. Arguments Entry_last {O T P H S E A} _ _.
+Arguments Entry_lastgen {O T P H S E A} _ _. Arguments Entry_object {O T P H S E A} _ _. Arguments Fold {O T P H S E A} _ _ _ _.
+Arguments Poll {O T P H S E A} _ _. Arguments Ready {O T P H S E A} _ _ _. Arguments Generation {O T P H S E A} _ _. Arguments Report {O T P H S E A} _ _.
+Definition main:=(@poll_start,@poll_kind,@ready_start,@generation_start,@generation_kind,@report_start).

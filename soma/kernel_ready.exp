@@ -1,0 +1,39 @@
+Theorem poll_observes_kind_first : forall O T P H S E A(object:O)next,
+ @poll_start O T P H S E A object next=Kind object(fun kind=>poll_kind kind next).
+Proof. reflexivity. Qed.
+Theorem always_uses_existing_poll_policy : forall O T P H S E A next,
+ @poll_kind O T P H S E A Always next=next(kernel_policy.poll_state Poll_always).
+Proof. reflexivity. Qed.
+Theorem pipe_reader_reads_writers_before_size : forall O T P H S E A(pipe:P)next,
+ @poll_kind O T P H S E A(Reader pipe)next=Pipe_writers pipe(fun writers=>Pipe_size pipe(fun size=>next(kernel_policy.poll_state(Poll_pipe_read size writers)))).
+Proof. reflexivity. Qed.
+Theorem socketpair_reads_tx_before_rx_writers_and_size : forall O T P H S E A(rx tx:P)next,
+ @poll_kind O T P H S E A(Pair rx tx)next=Pipe_size tx(fun tx_size=>Pipe_writers rx(fun writers=>Pipe_size rx(fun rx_size=>next(kernel_policy.poll_state(Poll_socketpair rx_size writers tx_size))))).
+Proof. reflexivity. Qed.
+Theorem timer_captures_ticks_then_deadline : forall O T P H S E A ticks deadline next,
+ @poll_kind O T P H S E A(Timer ticks deadline)next=Word ticks(fun ticks=>Word deadline(fun deadline=>
+ if timer_needs_clock ticks deadline then Clock(fun now=>next(kernel_policy.poll_state(Poll_timer ticks deadline now)))else next(kernel_policy.poll_state(Poll_timer ticks deadline zero)))).
+Proof. reflexivity. Qed.
+Theorem epoll_fold_short_circuits_only_callback_body : forall O T P H S E A(table:H)next,
+ @poll_kind O T P H S E A(Epoll table)next=Fold table false
+ (fun entry before=>if before then Done true else Report entry(fun events=>Done(negb(eq events zero))))
+ (fun ready=>next(kernel_policy.poll_state(Poll_epoll ready))).
+Proof. reflexivity. Qed.
+Theorem writer_generation_is_zero : forall O T P H S E A(pipe:P)next,
+ @generation_kind O T P H S E A(Writer pipe)next=next zero.
+Proof. reflexivity. Qed.
+Theorem generation_rereads_kind : forall O T P H S E A(object:O)next,
+ @generation_start O T P H S E A object next=Kind object(fun kind=>generation_kind kind next).
+Proof. reflexivity. Qed.
+Theorem report_reads_initial_mask_before_object : forall O T P H S E A(entry:E)next,
+ exists continue,@report_start O T P H S E A entry next=Entry_mask entry continue /\
+ forall mask,exists body,continue mask=Entry_object entry body.
+Proof. intros. eexists. split. - reflexivity. - intros. eexists. reflexivity. Qed.
+Theorem ready_uses_existing_mask_policy : forall O T P H S E A(object:O)mask next,
+ @ready_start O T P H S E A object mask next=Poll object(fun result=>let '((readable,writable),hangup):=result in next(kernel_policy.ready_mask readable writable hangup mask)).
+Proof. reflexivity. Qed.
+Theorem report_rereads_mask_after_generation : forall O T P H S E A(entry:E)next,
+ @report_start O T P H S E A entry next=Entry_mask entry(fun mask=>Entry_object entry(fun object=>Ready object mask(fun current=>
+ Entry_lastgen entry(fun lastgen=>Entry_object entry(fun object=>Generation object(fun generation=>Entry_last entry(fun last=>Entry_mask entry(fun mask=>
+ next(kernel_policy.epoll_events mask current last generation lastgen))))))))).
+Proof. reflexivity. Qed.
