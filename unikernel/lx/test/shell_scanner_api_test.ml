@@ -46,7 +46,7 @@ let ()=
   List.iter(fun position->List.iter(fun lengths->for fault=0 to 2 do
    incr cases;ensure "native length read count/order, short circuit or fault changed"
     (length_trace true operation position lengths fault=length_trace false operation position lengths fault)
-  done)[[0;7];[0;0];[1;1]])[min_int;-1;0;1;max_int]
+  done)[[0;7];[0;0];[1;1];[min_int;max_int];[-1;2];[0;min_int];[max_int;-1];[1;max_int]])[min_int;-1;0;1;2;max_int]
  done;
  (* The checked leaf results stay borrowed: no reconstruction of option,
     payload or scanner result records at this boundary. *)
@@ -135,3 +135,37 @@ let ()=
   ensure "public scanner non-tail bytecode frame or native callback pruning changed"(old=current)
  )[false;true])[false;true];
  Printf.printf "PASS: genuine tail-called literal/marker callbacks retain the original backend frame and only required native tokens.\n%!"
+module Observed=Ocaml_shell_scanner_api_observed_reference
+let result_weaks=Weak.create 3
+let result_seen=ref None
+let[@inline never] result_leaf marker=
+ let payload=Bytes.to_string(Bytes.of_string "payload")in
+ let output=if marker then Shell_scan.Dollar_marker('v',payload)else Shell_scan.Dollar_literal payload in
+ let result={Shell_scan.dollar_next=4;dollar_output=output}in
+ List.iteri(fun i value->Weak.set result_weaks i(Some value))[Obj.repr result;Obj.repr output;Obj.repr payload];result
+let[@inline never] replace_result_fields()=
+ let result=Option.get(Weak.get result_weaks 0)in
+ Obj.set_field result 0(Obj.repr 19);
+ Obj.set_field result 1(Obj.repr(Shell_scan.Dollar_literal "replacement"))
+let[@inline never] result_callback()=
+ replace_result_fields();Gc.full_major();Gc.full_major();
+ result_seen:=Some(Array.init 3(fun i->Weak.check result_weaks i))
+let[@inline never] invoke_observed original marker=
+ Observed.Scan.dollar:=(fun _ _ _->result_leaf marker);
+ let scan=if original then Observed.scan_dollar else
+  A.scan_dollar {Shell.scanner_api_native with A.dollar=Observed.Scan.scan_dollar}in
+ scan "$x"0~quoted:false~mark:(fun _ _->result_callback())~add:(fun _->result_callback())
+let ()=
+ List.iter(fun marker->
+  let run original=
+   let next=invoke_observed original marker in
+   ensure "raw scanner next field was not read after callback"(next=19);
+   let seen=Array.to_list(Option.get !result_seen)in
+   Gc.full_major();Gc.full_major();
+   ensure "completed scanner leaks raw result/output/payload"(List.init 3(fun i->Weak.check result_weaks i)=[false;false;false]);seen in
+  let old=run true and current=run false in
+  let expected=match Sys.backend_type with Sys.Native->[true;false;false]|Sys.Bytecode->[true;true;true]|Sys.Other _->old in
+  ensure "raw union fixture lost backend-sensitive rooting"(old=expected);
+  ensure "borrowed native emission/result/payload lifetime changed"(old=current)
+ )[false;true];
+ Printf.printf "PASS: raw native result/output/payload rooting survives output replacement, with post-callback next reread.\n%!"

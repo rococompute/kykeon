@@ -166,7 +166,7 @@ let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error 
 let scanner_api_native = {
   Shell_scanner_api_adapter.length=String.length;paren=Scan.close_paren;brace=Scan.close_brace;
   dollar=Scan.scan_dollar;tilde=Scan.tilde_prefix;
-  view=(fun result->match result.Scan.dollar_output with
+  output=(fun result->result.Scan.dollar_output);view=(function
     |Scan.Dollar_literal text->Shell_scanner_api.Literal text
     |Scan.Dollar_marker(kind,payload)->Shell_scanner_api.Marker(kind,payload));
   next=(fun result->result.Scan.dollar_next);
