@@ -1,0 +1,91 @@
+Theorem empty_options_keep_state : forall native state, scan_options native [] state=(state,[]).
+Proof. reflexivity. Qed.
+Theorem end_options_retains_arguments : forall native remaining state, scan_options native("--"::remaining)state=(state,remaining).
+Proof. reflexivity. Qed.
+Theorem short_noexec_is_sticky : forall command flags, short_character true "n"%char(Options command false flags)=Options command true flags.
+Proof. reflexivity. Qed.
+Theorem plus_noexec_does_not_clear : forall command flags, short_character false "n"%char(Options command true flags)=Options command true flags.
+Proof. reflexivity. Qed.
+Theorem plus_command_does_not_enable : forall noexec flags, short_character false "c"%char(Options false noexec flags)=Options false noexec flags.
+Proof. reflexivity. Qed.
+Theorem short_flag_preserves_order : forall negative command noexec flags,
+ short_character negative "e"%char(Options command noexec flags)=Options command noexec(("errexit",negative)::flags).
+Proof. reflexivity. Qed.
+Theorem noexec_skips_subshell : forall B command flags source arg0 positions input,
+ @body_start B(Options command true flags)source arg0 positions input=Launch_done zero.
+Proof. reflexivity. Qed.
+Theorem executing_body_starts_subshell : forall B command flags source arg0 positions input,
+ match @body_start B(Options command false flags)source arg0 positions input with Launch_subshell actual _=>actual|_=>Input_merged end=input.
+Proof. reflexivity. Qed.
+Theorem empty_flags_continue : forall B next, @flags_step B [] next=next.
+Proof. reflexivity. Qed.
+Theorem unknown_flag_does_not_set : forall B value remaining next,
+ @flags_step B(("unknown",value)::remaining)next=Launch_flags remaining next.
+Proof. reflexivity. Qed.
+Theorem trap_is_cleared_before_status : forall B status source,
+ @trap_step B status(Some source)=Launch_put_trap None(Launch_status status(Launch_trap source status)).
+Proof. reflexivity. Qed.
+Theorem missing_trap_returns_status : forall B status,@trap_step B status None=Launch_done status.
+Proof. reflexivity. Qed.
+Theorem grok_reads_current_environment_first : forall B buffer,
+ match @grok_finish B buffer with Launch_environment _=>true|_=>false end=true.
+Proof. reflexivity. Qed.
+Theorem no_nul_empty_chunk_finishes : forall B index slice buffer,
+ index ""(ascii_of_nat 0)=None -> @slurp_step B index slice buffer ""=Slurp_done.
+Proof. intros B index slice buffer H. unfold slurp_step. now rewrite H. Qed.
+Theorem nul_chunk_appends_before_finishing : forall B index slice buffer text stop,
+ index text(ascii_of_nat 0)=Some stop -> @slurp_step B index slice buffer text=Slurp_append buffer(slice text 0 stop)Slurp_done.
+Proof. intros B index slice buffer text stop H. unfold slurp_step. now rewrite H. Qed.
+Theorem chunk_without_nul_appends_before_reading : forall B index slice buffer text,
+ index text(ascii_of_nat 0)=None -> String.eqb text ""=false -> @slurp_step B index slice buffer text=Slurp_append buffer text(Slurp_read buffer).
+Proof. intros B index slice buffer text H E. unfold slurp_step. now rewrite H,E. Qed.
+Theorem stop_flag_consumes_token : forall native remaining state,
+ scan_options native("--"::remaining)state=(state,remaining).
+Proof. reflexivity. Qed.
+
+From Stdlib Require Import Lia.
+Theorem short_option_indices_are_bounded : forall native text,
+ short_option native text=true -> 0<String.length text /\ 1<String.length text.
+Proof. intros native text H. unfold short_option in H. apply andb_true_iff in H as [H _]. apply andb_true_iff in H as [H _]. apply Nat.ltb_lt in H. lia. Qed.
+Theorem named_option_consumes_two_arguments : forall native name remaining state,
+ scan_options native("-o"::name::remaining)state=
+ scan_options native remaining(Options(command_string state)(no_execute state)((name,minus native "-o")::option_flags state)).
+Proof. reflexivity. Qed.
+Theorem ignored_named_option_consumes_two_arguments : forall native name remaining state,
+ scan_options native("-O"::name::remaining)state=scan_options native remaining state.
+Proof. reflexivity. Qed.
+Theorem short_option_step_consumes_argument : forall native first remaining state,
+ (String.eqb first "-o"||String.eqb first "+o")=false ->
+ (String.eqb first "-O"||String.eqb first "+O")=false -> String.eqb first "--"=false -> long_option first=false -> short_option native first=true ->
+ scan_options native(first::remaining)state=scan_options native remaining(short_flags native first state).
+Proof. intros native first remaining state A B C D E. unfold scan_options at 1. now rewrite A,B,C,D,E. Qed.
+Theorem option_parser_does_not_grow_arguments : forall native args state,
+ List.length(snd(scan_options native args state))<=List.length args.
+Proof.
+ fix IH 2. intros native args state. destruct args as [|first remaining]; [cbn; lia|].
+ unfold scan_options at 1.
+ destruct (String.eqb first "-o" || String.eqb first "+o").
+ - destruct remaining as [|name tail].
+   + destruct(short_option native first); cbn; lia.
+   + specialize(IH native tail(Options(command_string state)(no_execute state)((name,minus native first)::option_flags state))). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
+ - destruct(String.eqb first "-O" || String.eqb first "+O").
+   + destruct remaining as [|name tail].
+     * destruct(short_option native first); cbn; lia.
+     * specialize(IH native tail state). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
+   + destruct(String.eqb first "--"); [cbn; lia|].
+     destruct(long_option first).
+     * specialize(IH native remaining state). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
+     * destruct(short_option native first).
+       -- specialize(IH native remaining(short_flags native first state)). cbn [List.length]. eapply Nat.le_trans; [exact IH|lia].
+       -- cbn [snd List.length]. lia.
+Qed.
+
+Theorem command_string_flag_is_sticky : forall negative c state,
+ command_string state=true -> command_string(short_character negative c state)=true.
+Proof. intros negative c [command noexec flags] H. cbn in H. subst command. unfold short_character. repeat match goal with |- context[if ?condition then _ else _]=>destruct condition end; reflexivity. Qed.
+Theorem noexec_flag_is_sticky : forall negative c state,
+ no_execute state=true -> no_execute(short_character negative c state)=true.
+Proof. intros negative c [command noexec flags] H. cbn in H. subst noexec. unfold short_character. repeat match goal with |- context[if ?condition then _ else _]=>destruct condition end; reflexivity. Qed.
+Theorem flag_reversal_is_separate_from_initialization : forall B flags next,
+ @flags_order B flags next=Launch_flags(reverse flags)next.
+Proof. reflexivity. Qed.

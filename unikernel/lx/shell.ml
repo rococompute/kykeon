@@ -561,81 +561,24 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_shopt ->
           (* shell state this interpreter does not keep *)
           Lwt.return 0
-      | Command.Builtin_sh -> (
-          (* options as bash reads them: -c anywhere among them (bash -c -l
-             CMD, bash -lc CMD), -o/+o take a value, -- ends them; then the
-             command string and $0 $1..., or a script file and its
-             arguments, or stdin *)
-          let c = ref false and flags = ref [] and noexec = ref false in
-          let rec opts = function
-            | (("-o" | "+o") as f) :: nm :: r -> flags := (nm, f.[0] = '-') :: !flags; opts r
-            | ("-O" | "+O") :: _ :: r -> opts r
-            | "--" :: r -> r
-            | a :: r when String.length a > 2 && String.sub a 0 2 = "--" -> opts r (* --login, --noprofile, --norc *)
-            | a :: r when String.length a > 1 && (a.[0] = '-' || a.[0] = '+') && a.[1] <> '-' ->
-                String.iteri
-                  (fun i ch ->
-                    if i > 0 then
-                      match ch with
-                      | 'c' when a.[0] = '-' -> c := true
-                      | 'e' -> flags := ("errexit", a.[0] = '-') :: !flags
-                      | 'u' -> flags := ("nounset", a.[0] = '-') :: !flags
-                      | 'x' -> flags := ("xtrace", a.[0] = '-') :: !flags
-                      | 'n' when a.[0] = '-' -> noexec := true
-                      | _ -> ())
-                  a;
-                opts r
-            | r -> r
-          in
-          let rest = opts args in
-          let run_body src ~arg0 ~args ~stdin out =
-            (* -n: read the commands without running them (a syntax check; this
-               parser accepts what it cannot parse, so it always passes) *)
-            if !noexec then Lwt.return 0 else
-            subshell io (fun () ->
-                (io.state <- State.with_arg0 io.state (arg0));
-                (io.state <- State.with_pos io.state (args));
-                (* a new shell process: the caller's functions are not
-                   inherited (Claude Code's snapshot defines grep as one) *)
-                (io.state <- State.with_funcs io.state ([]));
-                (io.state <- State.with_locals io.state ([]));
-                (io.state <- State.with_cond io.state (0));
-                (io.state <- State.with_exit_trap io.state (None));
-                (io.state <- State.with_errexit io.state (false)); (io.state <- State.with_nounset io.state (false)); (io.state <- State.with_xtrace io.state (false)); (io.state <- State.with_pipefail io.state (false));
-                List.iter (fun (nm, on) -> match nm with "errexit" -> (io.state <- State.with_errexit io.state (on)) | "nounset" -> (io.state <- State.with_nounset io.state (on)) | "xtrace" -> (io.state <- State.with_xtrace io.state (on)) | "pipefail" -> (io.state <- State.with_pipefail io.state (on)) | _ -> ()) (List.rev !flags);
-                script_exit (fun () -> run_script io src ~stdin out) >>= fun rc ->
-                match io.state.State.state_exit_trap with
-                | Some t ->
-                    (io.state <- State.with_exit_trap io.state (None));
-                    (io.state <- State.with_status io.state (rc));
-                    script_exit (fun () -> run_script io t ~stdin:Cmd.no_input out) >|= fun _ -> rc
-                | None -> Lwt.return rc)
-          in
-          match (!c, rest) with
-          | true, cmd :: more when String.length cmd >= String.length grok_wrapper && String.sub cmd 0 (String.length grok_wrapper) = grok_wrapper ->
-              ignore more;
-              (* Grok Build's tool wrapper: real bash that reads the user's
-                 command from fd 5 and its shell snapshot from fd 3, defines
-                 find/grep shims, then evals the command with 2>&1.  Do just
-                 the essential part: read fd 5 up to NUL, run it, merge
-                 stderr into stdout. *)
-              let b = Buffer.create 256 in
-              let rec slurp () =
-                read_fd io 5 65536 >>= fun s ->
-                match String.index_opt s '\000' with
-                | Some i -> Buffer.add_string b (String.sub s 0 i); Lwt.return_unit
-                | None -> if s = "" then Lwt.return_unit else (Buffer.add_string b s; slurp ())
-              in
-              slurp () >>= fun () ->
-              (io.state <- State.with_env io.state (("GROK_AGENT", "1") :: List.remove_assoc "GROK_AGENT" io.state.State.state_env));
-              run_script io (Buffer.contents b) ~stdin { o = out.o; e = out.o }
-          | true, cmd :: more -> run_body cmd ~arg0:(match more with a :: _ -> a | [] -> name) ~args:(match more with _ :: r -> r | [] -> []) ~stdin out
-          | true, [] -> fail ~rc:2 (name ^ ": -c: option requires an argument\n")
-          | false, [] -> stdin () >>= fun s -> run_body s ~arg0:name ~args:[] ~stdin:Cmd.no_input out
-          | false, script :: more -> (
-              read_path io script >>= function
-              | Ok s -> run_body s ~arg0:script ~args:more ~stdin out
-              | Error e -> fail ~rc:127 (name ^ ": " ^ script ^ ": " ^ e ^ "\n")))
+      | Command.Builtin_sh ->
+          let effects = {
+            Shell_launch_adapter.strings=Shell_launch_adapter.native_strings;wrapper=grok_wrapper;stdin=(fun (stdin,_) -> stdin());read=(read_path io);
+            subshell=(subshell io);script_exit;
+            empty_input=(fun (_,out) -> (Cmd.no_input,out));merged_output=(fun (stdin,out) -> (stdin,{o=out.o;e=out.o}));
+            run_script=(fun source (stdin,out) -> run_script io source ~stdin out);
+            arg0=(fun value -> io.state <- State.with_arg0 io.state value);
+            positions=(fun values -> io.state <- State.with_pos io.state values);
+            clear_functions=(fun () -> io.state <- State.with_funcs io.state []);clear_locals=(fun () -> io.state <- State.with_locals io.state []);
+            condition=(fun value -> io.state <- State.with_cond io.state value);
+            put_trap=(fun value -> io.state <- State.with_exit_trap io.state value);get_trap=(fun () -> io.state.State.state_exit_trap);
+            flag=(fun which value -> io.state <- (match which with Shell_launch.Flag_errexit -> State.with_errexit io.state value
+              | Shell_launch.Flag_nounset -> State.with_nounset io.state value | Shell_launch.Flag_xtrace -> State.with_xtrace io.state value | Shell_launch.Flag_pipefail -> State.with_pipefail io.state value));
+            status=(fun value -> io.state <- State.with_status io.state value);
+            environment=(fun () -> io.state.State.state_env);put_environment=(fun values -> io.state <- State.with_env io.state values);
+            buffer=(fun () -> Buffer.create 256);read_descriptor=(read_fd io);index=String.index_opt;slice=String.sub;append=Buffer.add_string;contents=Buffer.contents;
+            report=(fun (_,out) text -> out.e text);
+          } in Shell_launch_adapter.run effects name args (stdin,out)
       | Command.Builtin_echo ->
           let rec flags n e = function
             | a :: r when String.length a > 1 && a.[0] = '-' && String.for_all (fun c -> c = 'n' || c = 'e' || c = 'E') (drop 1 a) ->

@@ -1,0 +1,122 @@
+(** sh/bash invocation policy. Native scopes implement subshell/script_exit;
+    state initialization, option and source selection, traps and Grok routing
+    are checked here. Strings are scanned with bounded native indices. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero:=0%uint63.
+Definition two:=2%uint63.
+Definition missing_file:=127%uint63.
+Inductive flag:=Flag_errexit|Flag_nounset|Flag_xtrace|Flag_pipefail.
+Record options:=Options{command_string:bool;no_execute:bool;option_flags:list(string*bool)}.
+Record string_intrinsics:=String_intrinsics{native_at:string->nat->ascii;native_fold_from:nat->(ascii->options->options)->options->string->options}.
+Definition byte native text index:=native_at native text index.
+Definition character c expected:=Ascii.eqb c expected.
+Definition minus native text:=character(byte native text 0)"-"%char.
+Definition signed native text:=let c:=byte native text 0 in character c "-"%char||character c "+"%char.
+Definition short_option native text:=Nat.ltb 1(String.length text)&&signed native text&&negb(character(byte native text 1)"-"%char).
+Definition long_option text:=Nat.ltb 2(String.length text)&&String.prefix "--"text.
+Definition short_character (negative:bool) c state:=
+ let '(Options command noexec flags):=state in
+ if character c "c"%char&&negative then if command then state else Options true noexec flags
+ else if character c "e"%char then Options command noexec(("errexit",negative)::flags)
+ else if character c "u"%char then Options command noexec(("nounset",negative)::flags)
+ else if character c "x"%char then Options command noexec(("xtrace",negative)::flags)
+ else if character c "n"%char&&negative then if noexec then state else Options command true flags
+ else state.
+(** Generic bounded native traversal is separate from character policy: this
+    avoids a per-byte boxed option and extracted nat-eliminator closures. *)
+Definition short_flags native text state:=native_fold_from native 1(short_character(minus native text))state text.
+Fixpoint scan_options native args state:=match args with
+|[]=> (state,[])
+|first::remaining=>
+ if String.eqb first"-o"||String.eqb first"+o"then match remaining with
+ |name::tail=>scan_options native tail(Options(command_string state)(no_execute state)((name,minus native first)::option_flags state))
+ |[]=>if short_option native first then scan_options native remaining(short_flags native first state)else(state,args)end
+ else if String.eqb first"-O"||String.eqb first"+O"then match remaining with
+ |_::tail=>scan_options native tail state
+ |[]=>if short_option native first then scan_options native remaining(short_flags native first state)else(state,args)end
+ else if String.eqb first"--"then(state,remaining)
+ else if long_option first then scan_options native remaining state
+ else if short_option native first then scan_options native remaining(short_flags native first state)
+ else(state,args)end.
+Definition parse_options native args:=scan_options native args(Options false false []).
+Inductive input_mode:=Input_current|Input_empty|Input_merged.
+Inductive launch_action(B:Type):=
+|Launch_done(status:PrimInt63.int)
+|Launch_report(text:string)(status:PrimInt63.int)
+|Launch_stdin(next:string->launch_action B)
+|Launch_read(path:string)(next:string+string->launch_action B)
+|Launch_context(input:input_mode)(body:launch_action B)
+|Launch_body(state:options)(source arg0:string)(positions:list string)(input:input_mode)
+|Launch_subshell(input:input_mode)(body:launch_action B)
+|Launch_arg0(value:string)(next:launch_action B)
+|Launch_positions(values:list string)(next:launch_action B)
+|Launch_clear_functions(next:launch_action B)
+|Launch_clear_locals(next:launch_action B)
+|Launch_condition(value:PrimInt63.int)(next:launch_action B)
+|Launch_put_trap(value:option string)(next:launch_action B)
+|Launch_flag(which:flag)(value:bool)(next:launch_action B)
+|Launch_order_flags(reversed:list(string*bool))(next:launch_action B)
+|Launch_flags(remaining:list(string*bool))(next:launch_action B)
+|Launch_script(source:string)(input:input_mode)(next:PrimInt63.int->launch_action B)
+|Launch_exit_trap(status:PrimInt63.int)
+|Launch_trap(source:string)(status:PrimInt63.int)
+|Launch_status(value:PrimInt63.int)(next:launch_action B)
+|Launch_buffer(next:B->launch_action B)
+|Launch_grok(buffer:B)
+|Launch_environment(next:list(string*string)->launch_action B)
+|Launch_put_environment(values:list(string*string))(next:launch_action B)
+|Launch_contents(buffer:B)(next:string->launch_action B)
+|Launch_direct_script(source:string)(input:input_mode).
+Arguments Launch_done{B}status. Arguments Launch_report{B}text status. Arguments Launch_stdin{B}next. Arguments Launch_read{B}path next.
+Arguments Launch_context{B}input body. Arguments Launch_body{B}state source arg0 positions input. Arguments Launch_subshell{B}input body. Arguments Launch_arg0{B}value next.
+Arguments Launch_positions{B}values next. Arguments Launch_clear_functions{B}next. Arguments Launch_clear_locals{B}next.
+Arguments Launch_condition{B}value next. Arguments Launch_put_trap{B}value next. Arguments Launch_flag{B}which value next.
+Arguments Launch_order_flags{B}reversed next. Arguments Launch_flags{B}remaining next. Arguments Launch_script{B}source input next. Arguments Launch_exit_trap{B}status.
+Arguments Launch_trap{B}source status. Arguments Launch_status{B}value next. Arguments Launch_buffer{B}next. Arguments Launch_grok{B}buffer.
+Arguments Launch_environment{B}next. Arguments Launch_put_environment{B}values next. Arguments Launch_contents{B}buffer next. Arguments Launch_direct_script{B}source input.
+Definition start{B}native wrapper name args:launch_action B:=let '(state,remaining):=parse_options native args in
+ if command_string state then match remaining with
+ |source::more=>if String.prefix wrapper source then Launch_buffer(fun buffer=>Launch_grok buffer)
+ else Launch_body state source(match more with arg0::_=>arg0|[]=>name end)(match more with _::positions=>positions|[]=>[]end)Input_current
+ |[]=>Launch_report(name++": -c: option requires an argument"++bytes[10])two end
+ else match remaining with
+ |[]=>Launch_stdin(fun source=>Launch_context Input_empty(Launch_body state source name [] Input_current))
+ |path::positions=>Launch_read path(fun result=>match result with
+  |inl message=>Launch_report(name++": "++path++": "++message++bytes[10])missing_file
+  |inr source=>Launch_body state source path positions Input_current end)end.
+Definition body_start{B}state source arg0 positions input:launch_action B:=
+ if no_execute state then Launch_done zero else
+ Launch_subshell input(Launch_arg0 arg0(Launch_positions positions(Launch_clear_functions(Launch_clear_locals
+ (Launch_condition zero(Launch_put_trap None(Launch_flag Flag_errexit false(Launch_flag Flag_nounset false
+ (Launch_flag Flag_xtrace false(Launch_flag Flag_pipefail false(Launch_order_flags(option_flags state)
+ (Launch_script source Input_current(fun status=>Launch_exit_trap status))))))))))))).
+Definition flags_order{B}reversed next:launch_action B:=Launch_flags(reverse reversed)next.
+Definition flags_step{B}remaining next:launch_action B:=match remaining with
+|[]=>next|(name,value)::remaining=>let next:=Launch_flags remaining next in
+ if String.eqb name"errexit"then Launch_flag Flag_errexit value next
+ else if String.eqb name"nounset"then Launch_flag Flag_nounset value next
+ else if String.eqb name"xtrace"then Launch_flag Flag_xtrace value next
+ else if String.eqb name"pipefail"then Launch_flag Flag_pipefail value next
+ else next end.
+Definition trap_step{B}status trap:launch_action B:=match trap with
+|None=>Launch_done status
+|Some source=>Launch_put_trap None(Launch_status status(Launch_trap source status))end.
+Fixpoint remove_binding name(remaining reversed:list(string*string)):=match remaining with
+|[]=>reverse reversed|(key,value)::tail=>if String.eqb name key then rev_append reversed tail else remove_binding name tail((key,value)::reversed)end.
+Definition grok_finish{B}buffer:launch_action B:=Launch_environment(fun values=>Launch_put_environment(("GROK_AGENT","1")::remove_binding"GROK_AGENT"values[])
+ (Launch_context Input_merged(Launch_contents buffer(fun source=>Launch_direct_script source Input_current)))).
+Inductive slurp_action(B:Type):=
+|Slurp_done
+|Slurp_read(buffer:B)
+|Slurp_append(buffer:B)(text:string)(next:slurp_action B).
+Arguments Slurp_done{B}. Arguments Slurp_read{B}buffer. Arguments Slurp_append{B}buffer text next.
+Definition slurp_step{B}(index:string->ascii->option nat)(slice:string->nat->nat->string)buffer text:slurp_action B:=
+ match index text(ascii_of_nat 0)with
+ |Some stop=>Slurp_append buffer(slice text 0 stop)Slurp_done
+ |None=>if String.eqb text""then Slurp_done else Slurp_append buffer text(Slurp_read buffer)end.
+Definition main:=(@start,@body_start,@flags_order,@flags_step,@trap_step,@grok_finish,@slurp_step).
