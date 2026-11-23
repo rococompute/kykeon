@@ -2,6 +2,7 @@
     retain native identity; resumable steps impose no execution quota. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -137,12 +138,13 @@ Definition persistent_descriptor (_ : unit) := 0%uint63.
 Inductive slice_action := Slice_get (next : PrimInt63.int -> slice_action)
 | Slice_substring (text : string) (offset count : PrimInt63.int) (next : string -> slice_action)
 | Slice_put (offset : PrimInt63.int) (next : slice_action) | Slice_done (text : string).
-Definition persistent_slice word count text := Slice_get (fun previous =>
- let remaining := PrimInt63.sub (word (String.length text)) previous in
+Definition slice_after_size size previous count text :=
+ let remaining := PrimInt63.sub size previous in
  let available := if PrimInt63.ltsb remaining 0%uint63 then 0%uint63 else remaining in
  let count := if PrimInt63.ltsb count available then count else available in
  Slice_get (fun offset => Slice_substring text offset count (fun chunk =>
-   Slice_get (fun previous => Slice_put (PrimInt63.add previous count) (Slice_done chunk))))).
+   Slice_get (fun previous => Slice_put (PrimInt63.add previous count) (Slice_done chunk)))).
+Definition persistent_slice word count text := Slice_get (fun previous => slice_after_size (word (String.length text)) previous count text).
 Inductive read_action (B : Type) :=
 | Read_done (text : string)
 | Read_expand_file (word : string)
@@ -250,40 +252,228 @@ Inductive precreate_action := Precreate_done | Precreate_lookup (path : string) 
 Definition precreate_start path := Precreate_lookup path (fun present => if present then Precreate_done else Precreate_write path).
 Definition missing_input_message path := "sh: " ++ path ++ ": No such file or directory" ++ bytes [10].
 
-(** Persistent descriptors retain one native lazy promise and one offset.
-    Native allocation/storage and generic promise operators remain opaque. *)
-Record persistent_primitives(E Path L O S C D:Type):={
- persistent_lazy:(unit->D)->L;
- persistent_offset:PrimInt63.int->O;
- persistent_context:O->S;
- persistent_path:Path->string;
- persistent_file:E->string->D;
- persistent_force:L->D;
- persistent_map:(string->string)->D->D;
- persistent_chunk:S->PrimInt63.int->string->string;
- persistent_channel:E->(PrimInt63.int->D)->C
+(** Native library execution. Source owns recursion, storage and exact promise
+    scopes; effects expose only the canonical token/channel/VFS primitives. *)
+Definition status := PrimInt63.int.
+Definition text_promise := Soma.Handles.promise string.
+Definition input_source := Native.callback unit text_promise.
+Record scan_effects (T H B : Type) := Scan_effects {
+ view : T -> token_view H;
+ expand : string -> Soma.Handles.promise (list string);
+ buffer : unit -> B;
+ parse : string -> option status
 }.
-Arguments persistent_lazy{E Path L O S C D}_ _.
-Arguments persistent_offset{E Path L O S C D}_ _.
-Arguments persistent_context{E Path L O S C D}_ _.
-Arguments persistent_path{E Path L O S C D}_ _.
-Arguments persistent_file{E Path L O S C D}_ _ _.
-Arguments persistent_force{E Path L O S C D}_ _.
-Arguments persistent_map{E Path L O S C D}_ _ _.
-Arguments persistent_chunk{E Path L O S C D}_ _ _ _.
-Arguments persistent_channel{E Path L O S C D}_ _ _.
-Definition persistent_load{E Path L O S C D}(native:persistent_primitives E Path L O S C D)(effects:E)(path:Path):D:=
- let name:=persistent_path native path in persistent_file native effects name.
-Definition persistent_read{E Path L O S C D}(native:persistent_primitives E Path L O S C D)(data:L)(context:S)(count:PrimInt63.int):D:=
- let mapper:=fun text=>persistent_chunk native context count text in
- let promise:=persistent_force native data in persistent_map native mapper promise.
-Definition persistent_make{E Path L O S C D}(native:persistent_primitives E Path L O S C D)(effects:E)(path:Path):C:=
- let data:=persistent_lazy native(fun _=>persistent_load native effects path)in
- let offset:=persistent_offset native 0%uint63 in
- let context:=persistent_context native offset in
- persistent_channel native effects(persistent_read native data context).
+Arguments view {T H B} _ _. Arguments expand {T H B} _ _.
+Arguments buffer {T H B} _. Arguments parse {T H B} _ _.
+Definition scan_executor_step {T H B} (effects : scan_effects T H B) current
+ : Native.program (Native.progress (scan_action T H B) (scan_action T H B)) := match current with
+ | Scan_more state tokens => Native.Return (Native.Continue (scan_step (parse effects) state tokens))
+ | Scan_inspect token next => Native.Invoke (fun _ => view effects token) (fun value => Native.Return (Native.Continue (next value)))
+ | other => Native.Return (Native.Finish other) end.
+Definition scan_executor_dispatch {T H B} (self : Native.callback (scan_action T H B) (Soma.Handles.promise (plan H B)))
+ (effects : scan_effects T H B) current : Native.program (Soma.Handles.promise (plan H B)) := match current with
+ | Scan_done state => Native.Promise_return state
+ | Scan_expand_sink word append state next =>
+   Native.Promise_bind_entry (fun _ => Native.Export (Native.Promise_map (fun _ => expand effects word)
+     (fun words => Native.Export (match scanned_file state (String.concat " " words) with
+     | File_existing sink => Native.Return (state,sink)
+     | File_allocate name => Native.Invoke (buffer effects) (fun value => Native.Return (record_file state name append value,Sink_file name)) end))))
+     (fun prepared => let '(state,sink) := prepared in Native.Export (Native.Call_callback self (next state sink)))
+ | other => Native.Call_callback self other end.
+Definition scan_program {T H B} (effects : scan_effects T H B) initial :=
+ Native.Bind (Native.New_callback (fun self current =>
+   Native.Bind (Native.Loop (scan_executor_step effects) current) (scan_executor_dispatch self effects)))
+   (fun self => Native.Call_callback self initial).
+Definition scan {T H B} (effects : scan_effects T H B) tokens :=
+ Native.Export (scan_program effects (scan_step (parse effects) (initial tt) tokens)).
+Record slice_effects := Slice_effects {
+ get_offset : unit -> status; put_offset : status -> unit;
+ substring : string -> status -> status -> string
+}.
+Definition slice_step effects current : Native.program (Native.progress slice_action string) := match current with
+ | Slice_done text => Native.Return (Native.Finish text)
+ | Slice_get next => Native.Invoke (get_offset effects) (fun value => Native.Return (Native.Continue (next value)))
+ | Slice_substring text offset count next => Native.Invoke (fun _ => substring effects text offset count) (fun chunk => Native.Return (Native.Continue (next chunk)))
+ | Slice_put offset next => Native.Invoke (fun _ => put_offset effects offset) (fun _ => Native.Return (Native.Continue next)) end.
+Definition run_slice effects current := Native.Export (Native.Loop (slice_step effects) current).
+Record post_effects (T H B K C W : Type) := Post_effects {
+ scanner : scan_effects T H B;
+ channels : unit -> K; put_channels : K -> unit;
+ piped : unit -> bool; put_piped : bool -> unit;
+ channel : status -> C; put_channel : status -> C -> unit; closed : unit -> C;
+ channel_output : C -> W -> C;
+ stdout : unit -> W; stderr : unit -> W; null_writer : unit -> W;
+ descriptor_writer : status -> W; buffer_writer : B -> W;
+ stdin : input_source;
+ read_file : string -> Soma.Handles.promise (Native.result string string);
+ write_file : bool -> string -> string -> Soma.Handles.promise unit;
+ present : string -> bool; parent : string -> unit; is_vfs_error : Soma.Handles.exception_value -> bool;
+ slot : H -> string; encode : string -> string;
+ read_descriptor : status -> status -> text_promise;
+ append : B -> string -> unit; contents : B -> string; contains : string -> ascii -> bool;
+ read_channel : Native.callback status text_promise -> C;
+ report : string -> Soma.Handles.promise unit;
+ body : input_source -> W -> W -> Soma.Handles.promise status
+}.
+Arguments scanner {T H B K C W} _. Arguments channels {T H B K C W} _. Arguments put_channels {T H B K C W} _ _.
+Arguments piped {T H B K C W} _. Arguments put_piped {T H B K C W} _ _.
+Arguments channel {T H B K C W} _ _. Arguments put_channel {T H B K C W} _ _ _. Arguments closed {T H B K C W} _.
+Arguments channel_output {T H B K C W} _ _ _. Arguments stdout {T H B K C W} _. Arguments stderr {T H B K C W} _.
+Arguments null_writer {T H B K C W} _. Arguments descriptor_writer {T H B K C W} _ _. Arguments buffer_writer {T H B K C W} _ _.
+Arguments stdin {T H B K C W} _. Arguments read_file {T H B K C W} _ _. Arguments write_file {T H B K C W} _ _ _ _.
+Arguments present {T H B K C W} _ _. Arguments parent {T H B K C W} _ _. Arguments is_vfs_error {T H B K C W} _ _.
+Arguments slot {T H B K C W} _ _. Arguments encode {T H B K C W} _ _. Arguments read_descriptor {T H B K C W} _ _ _.
+Arguments append {T H B K C W} _ _ _. Arguments contents {T H B K C W} _ _. Arguments contains {T H B K C W} _ _ _.
+Arguments read_channel {T H B K C W} _ _. Arguments report {T H B K C W} _ _. Arguments body {T H B K C W} _ _ _ _.
+Definition file_data_program read path := Native.Promise_map (fun _ => read path)
+ (fun result => Native.Export (Native.Return (contents_or_empty (match result with Native.Ok text => Some text | Native.Error _ => None end)))).
+Definition file_data {T H B K C W} (effects : post_effects T H B K C W) path :=
+ Native.ordinary (Native.Export (file_data_program (read_file effects) path)).
+Definition reference_slice_step location current : Native.program (Native.progress slice_action string) := match current with
+ | Slice_done text => Native.Return (Native.Finish text)
+ | Slice_get next => Native.Bind (Native.Read_reference location) (fun value => Native.Return (Native.Continue (next value)))
+ | Slice_substring text offset count next => Native.Bind (Native.String_substring text offset count) (fun chunk => Native.Return (Native.Continue (next chunk)))
+ | Slice_put offset next => Native.Bind (Native.Write_reference location offset) (fun _ => Native.Return (Native.Continue next)) end.
+Definition persistent_chunk location count text :=
+ Native.Bind (Native.Read_reference location) (fun previous =>
+ Native.Bind (Native.String_length text) (fun size =>
+ Native.Loop (reference_slice_step location) (slice_after_size size previous count text))).
+Definition persistent_load {T H B K C W} (effects : post_effects T H B K C W) (path : Native.callback unit string) :=
+ Native.ordinary (Native.Export (Native.Bind (Native.Call_callback path tt)
+   (fun name => file_data_program (read_file effects) name))).
+Definition persistent_read data location count :=
+ Native.Bind (Native.New_callback (fun _ text => persistent_chunk location count text)) (fun mapper =>
+ Native.Promise_map_entry (fun _ => Native.Export (Native.Force_deferred data))
+   (fun text => Native.Export (Native.Call_callback mapper text))).
+Definition persistent_make {T H B K C W} (effects : post_effects T H B K C W) path :=
+ Native.Bind (Native.New_deferred (fun _ => persistent_load effects path)) (fun data =>
+ Native.Bind (Native.New_reference 0%uint63) (fun location =>
+ Native.Bind (Native.New_callback (fun _ count => persistent_read data location count)) (fun read =>
+ let make := read_channel effects in Native.Invoke (fun _ => make read) Native.Return))).
+Definition persistent_channel {T H B K C W} (effects : post_effects T H B K C W) path := Native.Export (persistent_make effects path).
+Definition read_executor_step {T H B K C W} (effects : post_effects T H B K C W) current
+ : Native.program (Native.progress (read_action B) (read_action B)) := match current with
+ | Read_buffer number delimiter => Native.Invoke (buffer (scanner effects)) (fun value => Native.Return (Native.Continue (Read_more value number delimiter)))
+ | Read_more value number delimiter => Native.Return (Native.Continue (read_step (contains effects) value number delimiter))
+ | Read_append value text next => Native.Invoke (fun _ => append effects value text) (fun _ => Native.Return (Native.Continue (next tt)))
+ | other => Native.Return (Native.Finish other) end.
+Definition read_executor_dispatch {T H B K C W} (self : Native.callback (read_action B) text_promise)
+ (effects : post_effects T H B K C W) current : Native.program text_promise := match current with
+ | Read_done text => Native.Promise_return text
+ | Read_expand_file word => Native.Promise_bind (fun _ => expand (scanner effects) word)
+    (fun words => Native.Export (Native.Call_callback self (Read_file (words_path words))))
+ | Read_expand_final word join newline => Native.Promise_map (fun _ => expand (scanner effects) word)
+    (fun words => Native.Export (Native.Return (joined_input join newline words)))
+ | Read_file path => let read := read_file effects in file_data_program read path
+ | Read_descriptor number count next => Native.Promise_bind (fun _ => read_descriptor effects number count)
+    (fun text => Native.Export (Native.Call_callback self (next text)))
+ | Read_contents value => Native.Invoke (fun _ => contents effects value) Native.Promise_return
+ | other => Native.Call_callback self other end.
+Definition read_program {T H B K C W} (effects : post_effects T H B K C W) initial :=
+ Native.Bind (Native.New_callback (fun self current =>
+   Native.Bind (Native.Loop (read_executor_step effects) current) (read_executor_dispatch self effects)))
+   (fun self => Native.Call_callback self initial).
+Definition run_read {T H B K C W} (effects : post_effects T H B K C W) initial :=
+ Native.ordinary (Native.Export (read_program effects initial)).
+Definition input_program {T H B K C W} (effects : post_effects T H B K C W) current : Native.program input_source := match current with
+ | Input_outer => Native.Return (stdin effects)
+ | Input_slot value false => Native.New_callback (fun _ _ => Native.Invoke (fun _ => slot effects value) Native.Promise_return)
+ | Input_slot value true => Native.New_callback (fun _ _ => Native.Invoke (fun _ => slot effects value) (fun text =>
+    Native.Invoke (fun _ => encode effects text) (fun word => read_program effects (Read_expand_final word "" false))))
+ | Input_file_word word => Native.New_callback (fun _ _ => read_program effects (Read_expand_file word))
+ | Input_here_string word => Native.New_callback (fun _ _ => read_program effects (Read_expand_final word " " true))
+ | Input_fd number delimiter => Native.New_callback (fun _ _ => read_program effects (Read_buffer number delimiter)) end.
+Definition make_input {T H B K C W} (effects : post_effects T H B K C W) current := Native.Export (input_program effects current).
+Definition writer_program {T H B K C W} (effects : post_effects T H B K C W) sink files : Native.program W := match writer_for sink files with
+ | Writer_out => Native.Invoke (stdout effects) Native.Return
+ | Writer_err => Native.Invoke (stderr effects) Native.Return
+ | Writer_null => Native.Invoke (null_writer effects) Native.Return
+ | Writer_descriptor number => let write := descriptor_writer effects in Native.Invoke (fun _ => write number) Native.Return
+ | Writer_buffer value => let write := buffer_writer effects in Native.Invoke (fun _ => write value) Native.Return
+ | Writer_missing => Native.Raise_not_found end.
+Definition writer {T H B K C W} (effects : post_effects T H B K C W) sink files := Native.Export (writer_program effects sink files).
+Definition cleanup_step {K} put_channels put_piped (current : cleanup_action K) : Native.program (Native.progress (cleanup_action K) unit) := match current with
+ | Cleanup_done => Native.Return (Native.Finish tt)
+ | Cleanup_channels value next => Native.Invoke (fun _ => put_channels value) (fun _ => Native.Return (Native.Continue next))
+ | Cleanup_piped value next => Native.Invoke (fun _ => put_piped value) (fun _ => Native.Return (Native.Continue next)) end.
+Definition cleanup_program {T H B K C W} (effects : post_effects T H B K C W) current :=
+ Native.Bind (Native.Loop (cleanup_step (put_channels effects) (put_piped effects)) current) (fun _ => Native.Promise_return tt).
+Definition cleanup {T H B K C W} (effects : post_effects T H B K C W) current := Native.Export (cleanup_program effects current).
+Inductive precreate_ready := Ready_precreate_done | Ready_precreate_write (path : string).
+Definition precreate_step_native present current : Native.program (Native.progress precreate_action precreate_ready) := match current with
+ | Precreate_lookup path next => Native.Invoke (fun _ => present path) (fun found => Native.Return (Native.Continue (next found)))
+ | Precreate_done => Native.Return (Native.Finish Ready_precreate_done)
+ | Precreate_write path => Native.Return (Native.Finish (Ready_precreate_write path)) end.
+Definition precreate_finish {T H B K C W} (effects : post_effects T H B K C W) current : Native.program (Soma.Handles.promise unit) := match current with
+ | Ready_precreate_done => Native.Promise_return tt
+ | Ready_precreate_write path => Native.Protect (Native.Invoke (fun _ => write_file effects false path "") Native.Return)
+    (fun error => Native.Invoke (fun _ => is_vfs_error effects error) (fun recognized => if recognized then Native.Promise_return tt else Native.Throw error)) end.
+Definition precreate_program {T H B K C W} (effects : post_effects T H B K C W) current :=
+ Native.Bind (Native.Loop (precreate_step_native (present effects)) current) (precreate_finish effects).
+Definition precreate {T H B K C W} (effects : post_effects T H B K C W) current := Native.Export (precreate_program effects current).
+Definition parent_program {T H B K C W} (effects : post_effects T H B K C W) path :=
+ Native.Protect (Native.Invoke (fun _ => parent effects path) (fun _ => Native.Return true))
+   (fun error => Native.Invoke (fun _ => is_vfs_error effects error) (fun recognized => if recognized then Native.Return false else Native.Throw error)).
+Definition post_executor_step {T H B K C W} (effects : post_effects T H B K C W)
+ (current : post_action T H B K C W input_source)
+ : Native.program (Native.progress (post_action T H B K C W input_source) (post_action T H B K C W input_source)) := match current with
+ | Post_channels next => Native.Invoke (channels effects) (fun value => Native.Return (Native.Continue (next value)))
+ | Post_piped next => Native.Invoke (piped effects) (fun value => Native.Return (Native.Continue (next value)))
+ | Post_aliases remaining files next => Native.Return (Native.Continue (alias_step remaining files next))
+ | Post_channel number next => Native.Invoke (fun _ => channel effects number) (fun value => Native.Return (Native.Continue (next value)))
+ | Post_closed next => Native.Invoke (closed effects) (fun value => Native.Return (Native.Continue (next value)))
+ | Post_writer sink files next => Native.Bind (writer_program effects sink files) (fun value => Native.Return (Native.Continue (next value)))
+ | Post_channel_output value writer next => Native.Invoke (fun _ => channel_output effects value writer) (fun value => Native.Return (Native.Continue (next value)))
+ | Post_set_channel number value next => Native.Invoke (fun _ => put_channel effects number value) (fun _ => Native.Return (Native.Continue next))
+ | Post_parse text next => Native.Invoke (fun _ => parse (scanner effects) text) (fun value => Native.Return (Native.Continue (next value)))
+ | Post_put_piped value next => Native.Invoke (fun _ => put_piped effects value) (fun _ => Native.Return (Native.Continue next))
+ | Post_input view next => Native.Bind (input_program effects view) (fun value => Native.Return (Native.Continue (next value)))
+ | Post_validate value next => Native.Return (Native.Continue (validation_step value next))
+ | Post_exists_input path next => Native.Invoke (fun _ => present effects path) (fun found => Native.Return (Native.Continue (exists_input_step path found next)))
+ | Post_parents remaining next => Native.Return (Native.Continue (parent_step remaining next))
+ | Post_parent path next => Native.Bind (parent_program effects path) (fun found => Native.Return (Native.Continue (next found)))
+ | Post_put_channels value next => Native.Invoke (fun _ => put_channels effects value) (fun _ => Native.Return (Native.Continue next))
+ | Post_precreate remaining next => Native.Return (Native.Continue (precreate_step remaining next))
+ | Post_flush remaining status => Native.Return (Native.Continue (flush_step remaining status))
+ | other => Native.Return (Native.Finish other) end.
+Definition post_executor_dispatch {T H B K C W}
+ (self : Native.callback (post_action T H B K C W input_source) (Soma.Handles.promise status))
+ (effects : post_effects T H B K C W) current : Native.program (Soma.Handles.promise status) := match current with
+ | Post_done status => Native.Promise_return status
+ | Post_scan tokens next => Native.Promise_bind_entry (fun _ => scan (scanner effects) tokens)
+    (fun state => Native.Export (Native.Call_callback self (next state)))
+ | Post_persist_input word next => Native.Promise_bind_entry (fun _ => Native.Export (
+    Native.Promise_map (fun _ => expand (scanner effects) word) (fun words => Native.Export (
+      Native.Bind (Native.New_callback (fun _ _ => Native.Return (words_path words))) (fun path =>
+      Native.Bind (persistent_make effects path) (fun value => Native.Invoke (fun _ => put_channel effects (persistent_descriptor tt) value) Native.Return))))))
+    (fun _ => Native.Export (Native.Call_callback self next))
+ | Post_expand_check word next => Native.Promise_bind (fun _ => expand (scanner effects) word)
+    (fun words => Native.Export (Native.Call_callback self (Post_exists_input (words_path words) next)))
+ | Post_missing_input path next => Native.Promise_bind_entry (fun _ => Native.Export (
+    Native.Promise_map (fun _ => report effects (missing_input_message path)) (fun _ => Native.Export (Native.Return false))))
+    (fun found => Native.Export (Native.Call_callback self (next found)))
+ | Post_report text status => Native.Promise_map (fun _ => report effects text) (fun _ => Native.Export (Native.Return status))
+ | Post_precreate_file path next => Native.Promise_bind_entry (fun _ => Native.Export (
+    Native.Promise_apply (fun _ => Native.Export (precreate_program effects (precreate_start path)))))
+    (fun _ => Native.Export (Native.Call_callback self next))
+ | Post_finalize body after => Native.Promise_finally (fun _ => Native.Export (Native.Call_callback self body))
+    (fun _ => Native.Export (cleanup_program effects after))
+ | Post_body source stdout stderr next => Native.Promise_bind (fun _ => body effects source stdout stderr)
+    (fun status => Native.Export (Native.Call_callback self (next status)))
+ | Post_flush_file path append value next => Native.Promise_bind_entry (fun _ => Native.Export (
+    Native.Promise_apply (fun _ => Native.Export (Native.Invoke (fun _ => contents effects value)
+      (fun text => Native.Invoke (fun _ => write_file effects append path text) Native.Return)))))
+    (fun _ => Native.Export (Native.Call_callback self next))
+ | other => Native.Call_callback self other end.
+Definition post_program {T H B K C W} (effects : post_effects T H B K C W) initial :=
+ Native.Bind (Native.New_callback (fun self current =>
+   Native.Bind (Native.Loop (post_executor_step effects) current) (post_executor_dispatch self effects)))
+   (fun self => Native.Call_callback self initial).
+Definition execute_post {T H B K C W} (effects : post_effects T H B K C W) initial := Native.Export (post_program effects initial).
+Definition redirect {T H B K C W} (effects : post_effects T H B K C W) persist delimiter tokens :=
+ Native.Export (post_program effects (post_start persist delimiter tokens)).
 
-Definition main := (@initial,@scan_step,@scanned_file,@record_file,@ordered_files,@writer_for,@post_start,@alias_step,
+Definition main := (@scan,run_slice,@file_data,@persistent_channel,@run_read,@make_input,@writer,@cleanup,@precreate,@execute_post,@redirect,@initial,@scan_step,@scanned_file,@record_file,@ordered_files,@writer_for,@post_start,@alias_step,
  @validation_step,@exists_input_step,@parent_step,@precreate_step,@flush_step,@cleanup_start,
- @persistent_load,@persistent_read,@persistent_make,
+ @persistent_load,persistent_read,@persistent_make,
  @precreate_start,missing_input_message,@read_step,@persistent_slice,joined_input,contents_or_empty,words_path,persistent_descriptor).

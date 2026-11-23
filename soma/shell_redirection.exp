@@ -98,24 +98,107 @@ Theorem file_writer_keeps_buffer_handle : forall B name append buffer remaining,
  @writer_for B (Sink_file name) ((name,(append,buffer))::remaining) = Writer_buffer buffer.
 Proof. intros B name append buffer remaining. unfold writer_for. cbn -[String.eqb]. now rewrite String.eqb_refl. Qed.
 
-Theorem persistent_allocation_and_channel_order:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)effects path,
- persistent_make native effects path=
- let data:=persistent_lazy native(fun _=>persistent_load native effects path)in
- let offset:=persistent_offset native 0%uint63 in
- let context:=persistent_context native offset in
- persistent_channel native effects(persistent_read native data context).
+
+Theorem persistent_allocation_and_channel_order : forall T H B K C W (effects : post_effects T H B K C W) path,
+ persistent_make effects path =
+ Native.Bind (Native.New_deferred (fun _ => persistent_load effects path)) (fun data =>
+ Native.Bind (Native.New_reference 0%uint63) (fun location =>
+ Native.Bind (Native.New_callback (fun _ count => persistent_read data location count)) (fun read =>
+ let make := read_channel effects in Native.Invoke (fun _ => make read) Native.Return))).
 Proof. reflexivity. Qed.
-Theorem persistent_thunk_defers_path:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)effects path,
- (fun _ : unit=>persistent_load native effects path)=(fun _=>let name:=persistent_path native path in persistent_file native effects name).
+Theorem persistent_thunk_defers_path : forall T H B K C W (effects : post_effects T H B K C W) path,
+ persistent_load effects path = Native.ordinary (Native.Export (
+ Native.Bind (Native.Call_callback path tt) (fun name => file_data_program (read_file effects) name))).
 Proof. reflexivity. Qed.
-Theorem persistent_read_prepares_mapper_before_force:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)data context count,
- persistent_read native data context count=
- let mapper:=fun text=>persistent_chunk native context count text in
- let promise:=persistent_force native data in persistent_map native mapper promise.
+Theorem persistent_read_prepares_mapper_before_force : forall data location count,
+ persistent_read data location count =
+ Native.Bind (Native.New_callback (fun _ text => persistent_chunk location count text)) (fun mapper =>
+ Native.Promise_map_entry (fun _ => Native.Export (Native.Force_deferred data))
+   (fun text => Native.Export (Native.Call_callback mapper text))).
 Proof. reflexivity. Qed.
-Theorem persistent_read_reuses_selected_lazy_handle:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)data context count,
- persistent_read native data context count=persistent_map native(fun text=>persistent_chunk native context count text)(persistent_force native data).
+Theorem persistent_read_reuses_selected_lazy_handle : forall data location count,
+ persistent_read data location count =
+ Native.Bind (Native.New_callback (fun _ text => persistent_chunk location count text)) (fun mapper =>
+ Native.Promise_map_entry (fun _ => Native.Export (Native.Force_deferred data))
+   (fun text => Native.Export (Native.Call_callback mapper text))).
 Proof. reflexivity. Qed.
-Theorem persistent_reader_forwards_original_count:forall E Path L O S C D(native:persistent_primitives E Path L O S C D)context count text,
- (fun value=>persistent_chunk native context count value)text=persistent_chunk native context count text.
+Theorem persistent_reader_forwards_original_count : forall location count text,
+ persistent_chunk location count text =
+ Native.Bind (Native.Read_reference location) (fun previous =>
+ Native.Bind (Native.String_length text) (fun size =>
+ Native.Loop (reference_slice_step location) (slice_after_size size previous count text))).
 Proof. reflexivity. Qed.
+
+Theorem native_scan_inspects_before_resumption : forall T H B (effects : scan_effects T H B) token next,
+ scan_executor_step effects (Scan_inspect token next) =
+ Native.Invoke (fun _ => view effects token) (fun value => Native.Return (Native.Continue (next value))).
+Proof. reflexivity. Qed.
+Theorem native_slice_reads_before_resumption : forall effects next,
+ slice_step effects (Slice_get next) =
+ Native.Invoke (get_offset effects) (fun value => Native.Return (Native.Continue (next value))).
+Proof. reflexivity. Qed.
+Theorem native_substring_borrows_signed_arguments : forall location text offset count next,
+ reference_slice_step location (Slice_substring text offset count next) =
+ Native.Bind (Native.String_substring text offset count) (fun chunk => Native.Return (Native.Continue (next chunk))).
+Proof. reflexivity. Qed.
+Theorem native_slice_store_precedes_completion : forall location offset next,
+ reference_slice_step location (Slice_put offset next) =
+ Native.Bind (Native.Write_reference location offset) (fun _ => Native.Return (Native.Continue next)).
+Proof. reflexivity. Qed.
+Theorem native_file_result_uses_map : forall (read : string -> Soma.Handles.promise (Native.result string string)) path,
+ file_data_program read path = Native.Promise_map (fun _ => read path)
+ (fun result => Native.Export (Native.Return (contents_or_empty (match result with Native.Ok text => Some text | Native.Error _ => None end)))).
+Proof. reflexivity. Qed.
+Theorem native_outer_input_is_borrowed : forall T H B K C W (effects : post_effects T H B K C W),
+ input_program effects Input_outer = Native.Return (stdin effects).
+Proof. reflexivity. Qed.
+Theorem native_expanded_heredoc_loads_before_encoding : forall T H B K C W (effects : post_effects T H B K C W) value,
+ input_program effects (Input_slot value true) =
+ Native.New_callback (fun _ _ => Native.Invoke (fun _ => slot effects value) (fun text =>
+ Native.Invoke (fun _ => encode effects text) (fun word => read_program effects (Read_expand_final word "" false)))).
+Proof. reflexivity. Qed.
+Theorem native_missing_writer_preserves_not_found : forall T H B K C W (effects : post_effects T H B K C W) name,
+ writer_program effects (Sink_file name) [] = Native.Raise_not_found.
+Proof. reflexivity. Qed.
+Theorem native_cleanup_store_precedes_next : forall K (put_channels : K -> unit) (put_piped : bool -> unit) (value : K) next,
+ cleanup_step put_channels put_piped (Cleanup_channels value next) =
+ Native.Invoke (fun _ => put_channels value) (fun _ => Native.Return (Native.Continue next)).
+Proof. reflexivity. Qed.
+Theorem native_precreate_protects_invocation_only : forall T H B K C W (effects : post_effects T H B K C W) path,
+ precreate_finish effects (Ready_precreate_write path) =
+ Native.Protect (Native.Invoke (fun _ => write_file effects false path "") Native.Return)
+ (fun error => Native.Invoke (fun _ => is_vfs_error effects error) (fun recognized => if recognized then Native.Promise_return tt else Native.Throw error)).
+Proof. reflexivity. Qed.
+Theorem native_parent_catches_invocation_only : forall T H B K C W (effects : post_effects T H B K C W) path,
+ parent_program effects path = Native.Protect (Native.Invoke (fun _ => parent effects path) (fun _ => Native.Return true))
+ (fun error => Native.Invoke (fun _ => is_vfs_error effects error) (fun recognized => if recognized then Native.Return false else Native.Throw error)).
+Proof. reflexivity. Qed.
+Theorem native_post_scan_uses_bind : forall T H B K C W self (effects : post_effects T H B K C W) tokens next,
+ post_executor_dispatch self effects (Post_scan tokens next) =
+ Native.Promise_bind_entry (fun _ => scan (scanner effects) tokens)
+ (fun state => Native.Export (Native.Call_callback self (next state))).
+Proof. reflexivity. Qed.
+Theorem native_post_finalizes_after_body : forall T H B K C W self (effects : post_effects T H B K C W) body after,
+ post_executor_dispatch self effects (Post_finalize body after) =
+ Native.Promise_finally (fun _ => Native.Export (Native.Call_callback self body))
+ (fun _ => Native.Export (cleanup_program effects after)).
+Proof. reflexivity. Qed.
+Theorem native_flush_apply_includes_contents : forall T H B K C W self (effects : post_effects T H B K C W) path append value next,
+ post_executor_dispatch self effects (Post_flush_file path append value next) =
+ Native.Promise_bind_entry (fun _ => Native.Export (Native.Promise_apply (fun _ => Native.Export (
+ Native.Invoke (fun _ => contents effects value) (fun text => Native.Invoke (fun _ => write_file effects append path text) Native.Return)))))
+ (fun _ => Native.Export (Native.Call_callback self next)).
+Proof. reflexivity. Qed.
+Theorem native_post_report_maps_status : forall T H B K C W self (effects : post_effects T H B K C W) text status,
+ post_executor_dispatch self effects (Post_report text status) =
+ Native.Promise_map (fun _ => report effects text) (fun _ => Native.Export (Native.Return status)).
+Proof. reflexivity. Qed.
+
+Theorem native_descriptor_writer_projects_provider : forall T H B K C W (effects : post_effects T H B K C W) number files,
+ writer_program effects (Sink_descriptor number) files =
+ let write := descriptor_writer effects in Native.Invoke (fun _ => write number) Native.Return.
+Proof. reflexivity. Qed.
+Theorem native_buffer_writer_projects_provider : forall T H B K C W (effects : post_effects T H B K C W) name append value,
+ writer_program effects (Sink_file name) [(name,(append,value))] =
+ let write := buffer_writer effects in Native.Invoke (fun _ => write value) Native.Return.
+Proof. intros. unfold writer_program, writer_for. cbn -[String.eqb]. now rewrite String.eqb_refl. Qed.

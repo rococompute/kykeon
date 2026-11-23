@@ -636,13 +636,33 @@ This uses Soma default `f7fd1e4127`, with no new proof assumptions.
 
 `shell_redirection.soma` owns token scanning, left-to-right output/input/alias
 selection, ordered file-buffer plans, input setup/validation, file precreation,
-and body/flush/finally orchestration. Thirty-one local properties and the
+and body/flush/finally orchestration. Fifty-three local properties and the
 frozen-reference suites cover descriptor prefixes, malformed redirects, shared
 buffers, heredoc slot identity, expansion faults, lazy persistent input paths,
 append-before-delimiter ordering, and resolved/delayed promise phases.
 Native token/Buffer handles, channel storage, VFS calls, single string operations
 and Lwt scopes remain primitive boundaries. The audit is
 `build/soma-shell_redirection.json`; complete shell equivalence is not proved.
+
+The complete redirection executor and its effect records now also live in Source;
+`lx/shell_redirection_adapter.ml` is removed. Native owned callbacks retain the
+outer input function and produce heredoc/file/descriptor readers. Persistent
+input uses one actual native lazy promise and one offset reference: path joining
+stays delayed, each mapper captures the original count before forcing, pending,
+failed and cancelled promises stay cached, and synchronous path/load exceptions
+keep their native identity and call phase. Signed native length/substring
+operations retain the repeated offset reads and store-after-substring order.
+Invocation-only filesystem catches, map/bind/apply scopes and finalizer ordering
+remain explicit in Source. This requires Soma default `c37bb46aee`.
+
+Native and bytecode suites retain 23,461 scan, 21,732 orchestration and 7,056 slice
+comparisons, plus lazy promise/error identities, mutable payload and recursive
+force cases. Independent frozen-adapter Weak probes cover unused providers,
+paths and terminal file/contents/report/precreate/flush/writer calls through
+pending, completion and cancellation; 16/64 MiB read allocation guards remain.
+The original adapter and persistent helper are test-only references. No new
+proof assumptions, interpreter bounds or handwritten production wrappers were
+added.
 
 `shell_patch.soma` owns apply_patch parsing, exact/trimmed context search,
 hunk replacement and add/update/move/delete decisions. Seventeen local

@@ -3,7 +3,7 @@
    the original private plan for comparison; it makes no policy decisions. *)
 open Lwt.Infix
 module Syntax=Shell.Syntax
-module A=Shell_redirection_adapter
+module A=Shell_redirection
 module P=Shell_redirection
 let scan effects items =
     let aliases = ref [] in
@@ -74,9 +74,9 @@ let redirect effects ~persist ~delimiter items =
  |P.Sink_file name->let(_,buffer)=List.assoc name files in effects.A.buffer_writer buffer
  in
  List.iter(fun(fd,alias)->match alias with
- |P.Alias_value value->let channel=effects.A.channel fd in let output=writer value in effects.A.set_channel fd(effects.A.channel_output channel output)
- |P.Alias_source"-"->effects.A.set_channel fd(effects.A.closed())
- |P.Alias_source source->Option.iter(fun source->effects.A.set_channel fd(effects.A.channel source))(effects.A.scanner.parse source)) (List.rev state.P.plan_aliases);
+ |P.Alias_value value->let channel=effects.A.channel fd in let output=writer value in effects.A.put_channel fd(effects.A.channel_output channel output)
+ |P.Alias_source"-"->effects.A.put_channel fd(effects.A.closed())
+ |P.Alias_source source->Option.iter(fun source->effects.A.put_channel fd(effects.A.channel source))(effects.A.scanner.parse source)) (List.rev state.P.plan_aliases);
  let stderr=writer output.P.output_two in let stdout=writer output.P.output_one in
  (if persist then match infile with
  |Some(P.Input_file word)->effects.A.scanner.expand word >|=fun words->
@@ -85,7 +85,7 @@ let redirect effects ~persist ~delimiter items =
    let read count=Lazy.force data>|=fun text->
     let count=min count(max 0(String.length text- !offset))in
     let chunk=String.sub text !offset count in offset:= !offset+count;chunk
-   in effects.A.set_channel 0(effects.A.read_channel read)
+   in effects.A.put_channel 0(effects.A.read_channel read)
  |_ -> Lwt.return_unit else Lwt.return_unit)>>=fun()->
  if here<>None || infile<>None then effects.A.put_piped true;
  let source=match here,infile,infd with

@@ -836,12 +836,12 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
     let module P = Shell_redirection in
     let scanner = {
-      Shell_redirection_adapter.view=(function Syntax.W word -> P.Word word | Syntax.Redir operator -> P.Redirect operator | Syntax.Heredoc slot -> P.Heredoc slot | _ -> P.Other);
+      Ocaml_shell_redirection_adapter_reference.view=(function Syntax.W word -> P.Word word | Syntax.Redir operator -> P.Redirect operator | Syntax.Heredoc slot -> P.Heredoc slot | _ -> P.Other);
       expand=(fun word -> expand ~glob:false ~split:false word);
       buffer=(fun () -> Buffer.create 256);parse=int_of_string_opt;
     } in
     let effects = {
-      Shell_redirection_adapter.scanner;
+      Ocaml_shell_redirection_adapter_reference.scanner;
       channels=(fun () -> io.channels);put_channels=(fun value -> io.channels <- value);
       piped=(fun () -> io.piped);put_piped=(fun value -> io.piped <- value);
       channel=(channel io);set_channel=(set_channel io);closed=(fun () -> closed_channel);
@@ -854,7 +854,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       slot=(fun slot -> !slot);encode=encode_heredoc;read_descriptor=(read_fd io);
       append=Buffer.add_string;contents=Buffer.contents;contains=String.contains;read_channel=(fun input -> {input;output=closed_channel.output});
       report=out.e;body=(fun stdin stdout stderr -> k ~stdin {o=stdout;e=stderr});
-    } in Shell_redirection_adapter.redirect effects ~persist ~delimiter:line_delim items
+    } in Ocaml_shell_redirection_adapter_reference.redirect effects ~persist ~delimiter:line_delim items
   (* a here-document body with an unquoted delimiter: $ ` and \ are special *)
   and encode_heredoc body = Shell_heredoc_adapter.encode scan_dollar body
   and exec_simple items ~stdin out =

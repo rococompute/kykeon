@@ -1,7 +1,8 @@
 open Lwt.Infix
 module P=Shell_redirection
-module A=Shell_redirection_adapter
+module A=Shell_redirection
 module O=Ocaml_shell_redirection_reference
+let native_redirect effects ~persist ~delimiter tokens=A.redirect effects persist delimiter tokens
 module S=Shell.Syntax
 let ()=
  if Array.length Sys.argv=3 && Sys.argv.(1)="--heap-read"then begin
@@ -142,7 +143,7 @@ module Full=struct
   let effects={A.scanner;
    channels=(fun()->log"channels";world.channels);put_channels=(fun channels->log("put-channels:"^string_of_bool(channels==world.initial));world.channels<-channels;if kind>=2 then log"channels-written");
    piped=(fun()->log"piped";world.piped);put_piped=(fun value->log("put-piped:"^string_of_bool value);world.piped<-value;if kind>=2 then log"piped-written");
-   channel=get;set_channel=put;closed=(fun()->log"closed";closed);
+   channel=get;put_channel=put;closed=(fun()->log"closed";closed);
    channel_output=(fun channel output->log(Printf.sprintf"channel-output:%d:%s"channel.id output.name);incr next_channel;{channel with id= !next_channel;output});
    stdout=(fun()->log"stdout";stdout);stderr=(fun()->log"stderr";stderr);null_writer=(fun()->log"null";null);
    descriptor_writer=(fun fd->log("descriptor-writer:"^string_of_int fd);{name="fd"^string_of_int fd;write=(fun text->(get fd).output.write text)});
@@ -197,7 +198,7 @@ module Full=struct
   let expected=observe old(fun()->O.redirect oe~persist~delimiter tokens)in
   List.iter2(fun slot value->slot:=value)slots original;
   let fresh,ne=make~mode~body_mode~fault~kind~piped~vfs slots in
-  let actual=observe fresh(fun()->A.redirect ne~persist~delimiter tokens)in
+  let actual=observe fresh(fun()->native_redirect ne~persist~delimiter tokens)in
   if expected<>actual then failwith(Printf.sprintf"post mismatch case=%d mode=%d body=%d fault=%s old=%s new=%s"!checked mode body_mode
    (match fault with None->"none"|Some n->string_of_int n)(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
 end
@@ -281,12 +282,12 @@ let ()=
    Buffer.add_string world.Full.output("follow="^a^"|"^b^"|"^c);0
   in before,Full.observe world follow
  in
- List.iter(fun persist->if run O.redirect persist<>run A.redirect persist then failwith"persistent input after-return lazy data/offsets differed")[false;true];
+ List.iter(fun persist->if run O.redirect persist<>run native_redirect persist then failwith"persistent input after-return lazy data/offsets differed")[false;true];
  List.iter(fun engine->
   let world,effects=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
   ignore(Full.observe world(fun()->engine effects~persist:false~delimiter:None[]));
   match world.Full.source with Some source when source==effects.A.stdin->()|_->failwith"outer stdin closure identity changed"
- )[O.redirect;A.redirect];
+ )[O.redirect;native_redirect];
  Printf.printf"shell redirection: after-return lazy persistent input/offsets and outer stdin identity passed\n%!"
 
 let ()=
@@ -348,3 +349,218 @@ let ()=
   match wait()with Unix.WEXITED 0->()|_->failwith"descriptor large heap probe failed"
  )[16777216;67108864];
  Printf.printf"shell redirection: append-before-delimiter mutation and large over-returning readers passed\n%!"
+
+module F=Ocaml_shell_redirection_adapter_reference
+module R=Ocaml_persistent_channel_reference
+let frozen_scan effects={F.view=effects.A.view;expand=effects.A.expand;buffer=effects.A.buffer;parse=effects.A.parse}
+let frozen_effects effects={F.scanner=frozen_scan effects.A.scanner;
+ channels=effects.A.channels;put_channels=effects.A.put_channels;piped=effects.A.piped;put_piped=effects.A.put_piped;
+ channel=effects.A.channel;set_channel=effects.A.put_channel;closed=effects.A.closed;channel_output=effects.A.channel_output;
+ stdout=effects.A.stdout;stderr=effects.A.stderr;null_writer=effects.A.null_writer;
+ descriptor_writer=effects.A.descriptor_writer;buffer_writer=effects.A.buffer_writer;
+ stdin=effects.A.stdin;read_file=effects.A.read_file;write_file=effects.A.write_file;
+ present=effects.A.present;parent=effects.A.parent;is_vfs_error=effects.A.is_vfs_error;
+ slot=effects.A.slot;encode=effects.A.encode;read_descriptor=effects.A.read_descriptor;
+ append=effects.A.append;contents=effects.A.contents;contains=effects.A.contains;
+ read_channel=effects.A.read_channel;report=effects.A.report;body=effects.A.body}
+let persistent original effects path=if original then R.persistent_channel(frozen_effects effects)path else A.persistent_channel effects path
+let lazy_cases=ref 0
+let lazy_observe original mode counts=
+ incr lazy_cases;
+ let _,base=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+ let error=Failure"exact persistent error"and paths=ref 0 and loads=ref 0 in
+ let pending,wake=Lwt.task()in
+ let data=match mode with 0->Lwt.return(Ok"abcdef")|2->Lwt.fail error|4->Lwt.cancel pending;pending|5->Lwt.return(Error"ignored")|_->pending in
+ let effects={base with A.read_file=(fun _->incr loads;if mode=3 then raise error else data)}in
+ let path()=incr paths;if mode=7 then raise error else"in"in
+ let channel=persistent original effects path in
+ if !paths<>0 || !loads<>0 then failwith"persistent construction forced a lazy provider";
+ let classify=function
+ |`Thrown actual->if actual!=error then failwith"persistent synchronous exception identity changed";`Thrown
+ |`Promise promise->match Lwt.state promise with
+   |Lwt.Return text->`Return text
+   |Lwt.Fail actual when actual==error->`Failed
+   |Lwt.Fail Lwt.Canceled->`Canceled
+   |Lwt.Fail(Invalid_argument text)->`Invalid text
+   |Lwt.Fail actual->failwith("unexpected persistent exception: "^Printexc.to_string actual)
+   |Lwt.Sleep->`Pending
+ in
+ let read count=try`Promise(channel.Full.read count)with error->`Thrown error in
+ let first=List.map read counts in
+ let before=List.map classify first,!paths,!loads in
+ (match mode with 1->Lwt.wakeup wake(Ok"abcdef")|6->Lwt.wakeup_exn wake error|8->(match first with`Promise promise::_->Lwt.cancel promise|_->assert false)|_->());
+ let resolved=List.map classify first in
+ let later=List.map(fun count->classify(read count))counts in
+ before,resolved,later,!paths,!loads
+let ()=
+ List.iter(fun mode->List.iter(fun counts->
+  let old=lazy_observe true mode counts and fresh=lazy_observe false mode counts in
+  if old<>fresh then failwith(Printf.sprintf"persistent cache/offset/handler phases differed mode=%d"mode)
+ )[[2;3;1];[-1;0;max_int;min_int]])[0;1;2;3;4;5;6;7;8];
+ Printf.printf"shell redirection: %d lazy ready/pending/rejected/canceled/synchronous-error cases preserve offsets, signed counts and exact error identities\n%!"!lazy_cases
+
+let weak_handles=ref(fun()->[||])
+let weak_seen=ref[]
+let weak value=let cell=Weak.create 1 in Weak.set cell 0(Some value);fun()->Weak.check cell 0
+let weak_sample()=Gc.full_major();Gc.full_major();(!weak_handles)()
+let weak_record phase=weak_seen:=(phase,weak_sample())::!weak_seen
+let[@inline never] hold_primitive marker call ()=ignore(Sys.opaque_identity marker);call()
+let[@inline never] weak_file marker promise path=
+ weak_record"file";ignore(Sys.opaque_identity(marker,path));promise
+let[@inline never] weak_path marker ()=
+ weak_record"path";ignore(Sys.opaque_identity marker);"in"
+let[@inline never] weak_persistent_construct original=
+ let _,base=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+ let unused=ref"unused provider"and file=ref"file provider"and path=ref"path provider"in
+ let promise,wake=Lwt.task()in
+ let roots=[weak unused;weak file;weak path]in
+ weak_handles:=(fun()->Array.of_list(List.map(fun check->check())roots));
+ let effects={base with A.channels=hold_primitive unused base.A.channels;read_file=weak_file file promise}in
+ let channel=persistent original effects(weak_path path)in
+ channel,wake
+let weak_persistent_observe original finish=
+ weak_seen:=[];let channel,wake=weak_persistent_construct original in
+ let unforced=weak_sample()in
+ let first=channel.Full.read 2 and second=channel.Full.read 3 in
+ let pending=weak_sample()in
+ if finish then Lwt.wakeup wake(Ok"abcdef")else Lwt.cancel first;
+ let terminal=weak_sample()in
+ ignore(Sys.opaque_identity(channel,first,second,wake));unforced,List.rev !weak_seen,pending,terminal
+let ()=
+ List.iter(fun finish->
+  let old=weak_persistent_observe true finish and fresh=weak_persistent_observe false finish in
+  if old<>fresh then begin
+   let flags a=String.concat"/"(Array.to_list(Array.map string_of_bool a))in
+   let show(before,rows,pending,terminal)=flags before^" observed="^String.concat","(List.map(fun(name,row)->name^":"^flags row)rows)^" pending="^flags pending^" terminal="^flags terminal in
+   Printf.eprintf"persistent Weak finish=%b old=%s Source=%s\n%!"finish(show old)(show fresh);
+   failwith"persistent provider/path/unused-context lifetimes changed"
+  end;
+  let unforced,rows,pending,terminal=old in
+  if unforced<>[|true;true;true|]||List.map fst rows<>["path";"file"]||Array.exists Fun.id pending||Array.exists Fun.id terminal then
+   failwith"persistent Weak oracle lost lazy retention/release sensitivity"
+ )[false;true];
+ Printf.printf"shell redirection: persistent path/file/unused-provider Weak lifetimes match through unforced/force/pending/finish/cancel phases\n%!"
+let[@inline never] terminal_file marker promise path=
+ weak_record"file";ignore(Sys.opaque_identity(marker,path));promise
+let[@inline never] terminal_contents marker value=
+ weak_record"contents";ignore(Sys.opaque_identity(marker,value));"contents"
+let[@inline never] terminal_report marker promise text=
+ weak_record"report";ignore(Sys.opaque_identity(marker,text));promise
+let[@inline never] terminal_write marker promise append path text=
+ weak_record"write";ignore(Sys.opaque_identity(marker,append,path,text));promise
+let[@inline never] terminal_writer marker writer value=
+ weak_record"writer";ignore(Sys.opaque_identity(marker,value));writer
+let terminal_setup()=
+ let _,base=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+ let unused=ref"unused"and provider=ref"provider"in
+ let text=String.make 65536 'p'and value=999,Buffer.create 64 in
+ let data,_=Lwt.task()and output,_=Lwt.task()in
+ let roots=[weak unused;weak provider;weak text;weak value]in
+ weak_handles:=(fun()->Array.of_list(List.map(fun check->check())roots));
+ let effects={base with A.channels=hold_primitive unused base.A.channels;
+  read_file=terminal_file provider data;contents=terminal_contents provider;
+  report=terminal_report provider output;write_file=terminal_write provider output;
+  descriptor_writer=terminal_writer provider(base.A.stdout());buffer_writer=terminal_writer provider(base.A.stdout())}in
+ effects,text,value
+let[@inline never] terminal_read original branch=
+ let effects,text,value=terminal_setup()in
+ let action=if branch=0 then P.Read_file text else P.Read_contents value in
+ if original then F.run_read(frozen_effects effects)action else A.run_read effects action
+let[@inline never] terminal_post original branch=
+ let effects,text,value=terminal_setup()in
+ let action=match branch with
+ |0->P.Post_report(text,7)
+ |1->P.Post_flush_file(text,false,value,P.Post_done 7)
+ |_->P.Post_precreate_file(text,P.Post_done 7)in
+ if original then F.execute_post(frozen_effects effects)action else A.execute_post effects action
+let[@inline never] terminal_precreate original ()=
+ let effects,text,_=terminal_setup()in
+ if original then F.precreate(frozen_effects effects)(P.Precreate_write text)else A.precreate effects(P.Precreate_write text)
+let[@inline never] terminal_writer_call original branch=
+ let effects,_,value=terminal_setup()in
+ let sink,files=if branch=0 then P.Sink_descriptor 9,[]else P.Sink_file"file",["file",(false,value)]in
+ if original then F.writer(frozen_effects effects)sink files else A.writer effects sink files
+let terminal_observe construct original branch=
+ weak_seen:=[];let promise=construct original branch in
+ let pending=weak_sample()in Lwt.cancel promise;let terminal=weak_sample()in
+ ignore(Sys.opaque_identity promise);List.rev !weak_seen,pending,terminal
+let weak_compare label old fresh=
+ if old<>fresh then begin
+  let flags a=String.concat"/"(Array.to_list(Array.map string_of_bool a))in
+  let show(rows,pending,terminal)=String.concat","(List.map(fun(name,row)->name^":"^flags row)rows)^" pending="^flags pending^" terminal="^flags terminal in
+  Printf.eprintf"terminal Weak %s old=%s Source=%s\n%!"label(show old)(show fresh);
+  failwith"redirection terminal provider/argument/frame lifetime changed"
+ end;
+ let rows,_,terminal=old in
+ let expected=match label with"read0"->["file"]|"read1"->["contents"]|"post0"->["report"]|"post1"->["contents";"write"]|"post2"|"precreate"->["write"]|_->["writer"]in
+ if List.map fst rows<>expected||not(List.for_all(fun(_,row)->row.(1))rows)||Array.exists Fun.id terminal then begin
+  Printf.eprintf"terminal sensitivity %s rows=%d terminal=%s\n%!"label(List.length rows)(String.concat"/"(Array.to_list(Array.map string_of_bool terminal)));
+  failwith"terminal Weak oracle lost provider/terminal sensitivity"end
+let ()=
+ List.iter(fun branch->weak_compare("read"^string_of_int branch)(terminal_observe terminal_read true branch)(terminal_observe terminal_read false branch))[0;1];
+ List.iter(fun branch->weak_compare("post"^string_of_int branch)(terminal_observe terminal_post true branch)(terminal_observe terminal_post false branch))[0;1;2];
+ weak_compare"precreate"(terminal_observe terminal_precreate true())(terminal_observe terminal_precreate false());
+ List.iter(fun branch->
+  let observe original=weak_seen:=[];let writer=terminal_writer_call original branch in let after=weak_sample()in ignore(Sys.opaque_identity writer);List.rev !weak_seen,after,after in
+  weak_compare("writer"^string_of_int branch)(observe true)(observe false)
+ )[0;1];
+ Printf.printf"shell redirection: terminal file/contents/report/precreate/flush/descriptor-writer/buffer-writer Weak phases match each backend\n%!"
+let reentrant_lazy_observe original cancel=
+ let _,base=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+ let bytes=Bytes.of_string"abcdef"and calls=ref 0 and path_calls=ref 0 and nested=ref[]in
+ let data,wake=Lwt.task()in
+ let read=ref(fun _->assert false)in
+ let effects={base with A.read_file=(fun _->incr calls;data)}in
+ let path()=
+  incr path_calls;
+  let recursive=try ignore(!read 1);false with Lazy.Undefined->true in
+  if not recursive then failwith"recursive lazy read did not preserve Lazy.Undefined";
+  if cancel then Lwt.cancel data;
+  "in"
+ in
+ let channel=persistent original effects path in read:=channel.Full.read;
+ let first=channel.Full.read 2 in
+ let mapped=first>|=fun value->nested:=Lwt.state(channel.Full.read 1)::!nested;value in
+ let second=channel.Full.read 3 in
+ Bytes.blit_string"ABCDEF"0 bytes 0 6;
+ if not cancel then Lwt.wakeup wake(Ok(Bytes.unsafe_to_string bytes));
+ let state promise=match Lwt.state promise with Lwt.Return text->`Return text|Lwt.Fail Lwt.Canceled->`Canceled|_->failwith"reentrant lazy fixture did not resolve"in
+ let nested=List.map(function Lwt.Return text->`Return text|Lwt.Fail Lwt.Canceled->`Canceled|_->failwith"nested lazy fixture stayed pending")!nested in
+ state first,state mapped,state second,nested,!calls,!path_calls
+let ()=
+ List.iter(fun cancel->
+  let old=reentrant_lazy_observe true cancel and fresh=reentrant_lazy_observe false cancel in
+  if old<>fresh then failwith"lazy recursive-force/mutation/pending-map/cancel ordering changed";
+  let _,_,_,_,loads,paths=old in if loads<>1||paths<>1 then failwith"reentrant lazy fixture lost one-load sensitivity"
+ )[false;true];
+ Printf.printf"shell redirection: recursive-force errors, mutable payloads, pending-map reentry and cancellation retain exact lazy/count ordering\n%!"
+let ()=
+ let _,base=Full.make~mode:0~body_mode:0~fault:None~kind:0~piped:false~vfs:false[]in
+ List.iter(fun original->
+  let run effects action=if original then F.precreate(frozen_effects effects)action else A.precreate effects action in
+  let error=Failure"same precreate error"and handler_error=Failure"same classifier error"in
+  List.iter(fun mode->
+   let calls=ref 0 and pending,wake=Lwt.task()in
+   let failed=Lwt.fail error in
+   let effects={base with A.write_file=(fun _ _ _->if mode<2||mode=4 then raise error else if mode=2 then failed else pending);
+    is_vfs_error=(fun actual->incr calls;if actual!=error then failwith"precreate classifier error identity changed";if mode=4 then raise handler_error else mode=1);
+    present=(fun _->raise error)}in
+   if mode=2||mode=3 then begin
+    let actual=run effects(P.Precreate_write"path")in
+    if actual!=(if mode=2 then failed else pending)|| !calls<>0 then failwith"precreate classified or wrapped a returned promise";
+    if mode=3 then Lwt.wakeup_exn wake error;
+    (match Lwt.state actual with Lwt.Fail actual when actual==error->()|_->failwith"precreate promise error identity changed")
+   end else if mode=1 then begin
+    (match Lwt.state(run effects(P.Precreate_write"path"))with Lwt.Return()->()|_->failwith"precreate did not suppress synchronous filesystem error");
+    if !calls<>1 then failwith"precreate classified synchronous error more than once"
+   end else begin
+    let expected=if mode=4 then handler_error else error in
+    let action=if mode=5 then P.precreate_start"path"else P.Precreate_write"path"in
+    let same=try ignore(run effects action);false with actual->actual==expected in
+    if not same || !calls<>(if mode=5 then 0 else 1)then failwith"precreate invocation-only catch or rethrow identity changed"
+   end
+  )[0;1;2;3;4;5];
+  let same=try ignore(if original then F.writer(frozen_effects base)(P.Sink_file"missing")[]else A.writer base(P.Sink_file"missing")[]);false with error->error==Not_found in
+  if not same then failwith"missing writer changed native Not_found identity"
+ )[true;false];
+ Printf.printf"shell redirection: precreate invocation-only catches preserve failed/pending promise identity, classifier timing, rethrows and native Not_found\n%!"
