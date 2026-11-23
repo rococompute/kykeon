@@ -3,12 +3,14 @@
     restricted to the primitive lookup, never its continuation. *)
 Import shell_words search_options search_select search_walk search_output.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
 Definition zero:=0%uint63. Definition two:=2%uint63.
 Definition join_path dir name:=if String.eqb dir ""then name else if String.eqb dir "/"then "/"++name
  else if (match String.get(String.length dir-1)dir with Some c=>byte_is 47 c|None=>false end)then dir++name else dir++"/"++name.
+Fixpoint count_from {A} (items:list A) (count:nat):=match items with []=>count|_::rest=>count_from rest(S count)end.
+Definition count_list {A} (items:list A):=count_from items 0.
 Definition strip_final_empty_line parts:=match reverse parts with last::rest=>if String.eqb last ""then reverse rest else parts|_=>parts end.
 Inductive channel:=Stdout|Stderr.
 Inductive state_field:=Selected|Errors.
@@ -111,7 +113,7 @@ Definition grep_configure native opts files matcher:=
  grep_is_recursive:=recursive;grep_should_follow:=follow;grep_includes:=values opts "include";grep_excludes:=values opts "exclude";
  grep_excluded_directories:=values opts "exclude-dir";grep_input_label:=grep_stdin_label opts;
  grep_files:=default_grep_files opts files;grep_explicit_name:=grep_name_given opts|}in
- Command_set_name options(grep_with_name opts(List.length(grep_files context)))
+ Command_set_name options(grep_with_name opts(count_list(grep_files context)))
   (Command_map(Command_grep_operands context(grep_files context))(fun _=>grep_finish context)))).
 Definition grep_patterns native opts operands result:=match result with
 |inr error=>usage error
@@ -154,7 +156,7 @@ Definition rg_configure native opts paths types matcher:=
  rg_options:=opts;rg_matcher:=matcher;rg_output_options:=output;rg_output_handle:=options;rg_state:=state;
  rg_list_files:=has opts "files";rg_no_ignore:=no_ignore;rg_hidden:=hidden;rg_globs:=globs;rg_wanted:=wanted;rg_excluded:=excluded;
  rg_max_depth:=maximum;rg_follow:=search_options.rg_follow opts;rg_paths:=default_rg_paths piped(has opts "files")paths;rg_explicit_name:=rg_name_given opts
- |}in Command_set_name options(rg_with_name opts(List.length(rg_paths context)))
+ |}in Command_set_name options(rg_with_name opts(count_list(rg_paths context)))
  (Command_bind(Command_map(Command_extra_rules(values opts "ignore-file")[])(fun result=>match result with
   |Result_rule_groups groups=>Command_done(Result_rules(flatten_rules groups))|_=>Command_invalid end))
  (fun result=>match result with Result_rules extra=>Command_map(Command_rg_operands context extra(rg_paths context))(fun _=>rg_finish context)|_=>Command_invalid end))))).
@@ -205,7 +207,7 @@ Definition step native action:=match action with
    |Kind_directory=>match grep_directory(grep_is_recursive context)(grep_explicit_name context)file with
     |None=>grep_message context(rejected_directory file)
     |Some plan=>set_name(grep_output context)(directory_with_name plan)(Command_grep_walk context(directory_display plan)node true)end
-   |_=>set_name(grep_output context)(grep_regular_name(grep_is_recursive context)(List.length(grep_files context))(grep_explicit_name context))
+   |_=>set_name(grep_output context)(grep_regular_name(grep_is_recursive context)(count_list(grep_files context))(grep_explicit_name context))
     (Command_grep_file context file node true)end)end)end)
 |Command_grep_walk context display node top=>Command_kind node(fun kind=>match kind with
  |Kind_directory=>Command_entries node(fun children=>Command_grep_children context display children)
@@ -287,5 +289,5 @@ Definition step native action:=match action with
 |Command_binary_report flags label text hit=>match finish_binary(fun _=>binary_index native text)(integer_format native)hit(b_binary_quiet flags)label with
  |Binary_silent=>unit_done|Binary_stdout text=>Command_emit Stdout text|Binary_stderr text=>Command_emit Stderr text end
 |_=>action end.
-Definition main:=(@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line).
+Definition main:=(@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line,@count_list).
 End Actions.

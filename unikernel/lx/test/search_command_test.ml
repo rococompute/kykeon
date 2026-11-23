@@ -102,6 +102,13 @@ let binary_check ?fault ?(mode=0) ?(cancel=false) ?(position=1) bits before hit 
   List.iter(fun(label,((phase,result),events,(selected,group,first,errors,name)))->Printf.eprintf "%s %s %s state=%b,%b,%b,%b,%b\n"label phase(match result with Ok()->"ok"|Error s->s)selected group first errors name;List.iter(fun(n,vs)->Printf.eprintf "%s %s\n"n(String.concat ","(List.map(Printf.sprintf "%S")vs)))events)["old",expected;"soma",actual];failwith "binary flow differs"
  end;
  let _,events,_=expected in List.length events
+let large_operands amount=
+ let operands=List.init amount(fun _->"tree/a")in
+ incr checked;if P.count_list operands<>List.length operands then failwith "full operand count differs";
+ List.iter(fun rg->ignore(check ~rg ~stub:true((if rg then ["-q";"a"]else["-r";"-q";"a"])@operands)))[false;true];
+ Printf.printf "PASS: %d operands preserve full counts and grep/rg command phases, names and state.\n%!"amount
+let ()=
+ if Array.length Sys.argv=3 && Sys.argv.(1)="--large-operands"then begin large_operands(int_of_string Sys.argv.(2));exit 0 end
 let ()=
  if Array.length Sys.argv=4 && Sys.argv.(1)="--bench-lines"then begin
   let text=String.make(int_of_string Sys.argv.(3))'a'in
@@ -109,6 +116,7 @@ let ()=
   Printf.printf "lines=%d bytes=%d\n%!"(List.length result)(List.fold_left(fun n text->n+String.length text)0 result);exit 0
  end
 let ()=
+ large_operands 200000;
  let flags=[[];["-r"];["-R"];["-r";"-q"];["-r";"-h"];["-r";"-H"];["-r";"--exclude-dir=skip"];["-r";"--include=a"];["-R";"--exclude=b"];
  ["-r";"-n";"-C1"];["-r";"-l"];["-r";"-L"];["-r";"-o"];["-r";"-a"];["-r";"-I"];["-r";"-m0"];["-r";"-s"]]in
  let paths=[[];["tree"];["tree/"];["tree/sub"];["tree/a";"missing"];["tree/builtin"];["tree/chr"];["empty"];["-"];["-";"-"];["tree/broken"]]in

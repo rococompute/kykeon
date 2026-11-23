@@ -79,3 +79,9 @@ Theorem failed_binary_probe_has_no_message : forall N M O S H native flags label
 Proof. reflexivity. Qed.
 Theorem empty_split_list_unchanged : strip_final_empty_line []=[].
 Proof. reflexivity. Qed.
+
+Lemma count_from_exact : forall A (items:list A) count,
+ count_from items count=count+List.length items.
+Proof. intros A items. induction items; intros; cbn [count_from List.length]; [lia|rewrite IHitems;lia]. Qed.
+Theorem count_list_preserves_full_length : forall A (items:list A), count_list items=List.length items.
+Proof. intros. unfold count_list. rewrite count_from_exact. reflexivity. Qed.
