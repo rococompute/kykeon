@@ -1,0 +1,93 @@
+(** Rootfs cache/read policy: signed wrapping native words, original 64-entry
+    cache and 4 MiB bypass, and unbounded loop transitions. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool.
+Import ListNotations.
+Definition zero:=0%uint63. Definition one:=1%uint63.
+Definition chunk:=262144%uint63. Definition max_cached:=64%uint63. Definition big:=4194304%uint63.
+Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub.
+Definition lt:=PrimInt63.ltsb. Definition le:=PrimInt63.lesb. Definition eq:=PrimInt63.eqb.
+Definition minimum a b:=if le a b then a else b.
+Fixpoint order_length(items:list PrimInt63.int)count:=match items with
+ |[]=>count|_::rest=>order_length rest(add count one)end.
+(** Only the original 64-element prefix is reconstructed; suffix identity is
+    retained. This recursion is bounded by the existing cache constant. *)
+Fixpoint split count(items:list PrimInt63.int):list PrimInt63.int*list PrimInt63.int:=match items with
+ |[] =>([],[])|head::rest=>if lt zero count then
+ let '(keep,drop):=split(sub count one)rest in(head::keep,drop)else([],items)end.
+Section Load.
+Context {T C:Type}.
+Inductive load_action:=
+ |Load_done(buffer:C)
+ |Load_find(device:T)(index:PrimInt63.int)(next:option C->load_action)
+ |Load_size(device:T)(next:PrimInt63.int->load_action)
+ |Load_sector(device:T)(next:PrimInt63.int->load_action)
+ |Load_make(size:PrimInt63.int)(next:C->load_action)
+ |Load_read(device:T)(sector:PrimInt63.int)(buffer:C)(next:unit->load_action)
+ |Load_replace(device:T)(index:PrimInt63.int)(buffer:C)(next:load_action)
+ |Load_order(device:T)(next:list PrimInt63.int->load_action)
+ |Load_set_order(device:T)(order:list PrimInt63.int)(next:load_action)
+ |Load_remove(device:T)(index:PrimInt63.int)(next:load_action)
+ |Load_remove_many(device:T)(drop:list PrimInt63.int)(next:load_action)
+ |Load_division_by_zero.
+Definition prune device buffer:=Load_order device(fun order=>
+ if lt max_cached(order_length order zero)then Load_order device(fun order=>
+ let '(keep,drop):=split max_cached order in
+ Load_remove_many device drop(Load_set_order device keep(Load_done buffer)))else Load_done buffer).
+Definition loaded device index buffer:=Load_replace device index buffer
+ (Load_order device(fun order=>Load_set_order device(index::order)(prune device buffer))).
+Definition remove_step device drop next:=match drop with
+ |[]=>next|head::rest=>Load_remove device head(Load_remove_many device rest next)end.
+Definition load_start device index:=Load_find device index(fun found=>match found with
+ |Some buffer=>Load_done buffer|None=>
+ let offset:=PrimInt63.mul index chunk in Load_size device(fun size=>
+ let size:=minimum chunk(sub size offset)in Load_sector device(fun sector=>
+ if eq sector zero then Load_division_by_zero else
+ let size:=PrimInt63.mul(PrimInt63.divs(sub(add size sector)one)sector)sector in
+ Load_make size(fun buffer=>Load_read device(PrimInt63.divs offset sector)buffer(fun _=>loaded device index buffer))))end).
+End Load.
+Arguments Load_done {T C} _. Arguments Load_find {T C} _ _ _. Arguments Load_size {T C} _ _.
+Arguments Load_sector {T C} _ _. Arguments Load_make {T C} _ _. Arguments Load_read {T C} _ _ _ _.
+Arguments Load_replace {T C} _ _ _ _. Arguments Load_order {T C} _ _. Arguments Load_set_order {T C} _ _ _.
+Arguments Load_remove {T C} _ _ _. Arguments Load_remove_many {T C} _ _ _. Arguments Load_division_by_zero {T C}.
+Section Read.
+Context {T C F:Type}.
+Inductive unit_action:=
+ |Unit_done
+ |Unit_load(device:T)(index:PrimInt63.int)(next:C->unit_action)
+ |Unit_callback(callback:F)(buffer:C)(offset size destination:PrimInt63.int)(next:unit_action)
+ |Unit_sector(device:T)(next:PrimInt63.int->unit_action)
+ |Unit_make(size:PrimInt63.int)(next:C->unit_action)
+ |Unit_read(device:T)(sector:PrimInt63.int)(buffer:C)(next:unit_action)
+ |Unit_sub(buffer:C)(offset size:PrimInt63.int)(next:C->unit_action)
+ |Unit_poke(address:PrimInt63.int)(buffer:C)(next:unit_action)
+ |Unit_iter(device:T)(offset size destination:PrimInt63.int)(callback:F)
+ |Unit_guest(device:T)(offset size address:PrimInt63.int)
+ |Unit_division_by_zero.
+Definition iter_step device offset size destination callback:=if le size zero then Unit_done else
+ let index:=PrimInt63.divs offset chunk in let within:=PrimInt63.mods offset chunk in
+ let count:=minimum size(sub chunk within)in Unit_load device index(fun buffer=>
+ Unit_callback callback buffer within count destination
+ (Unit_iter device(add offset count)(sub size count)(add destination count)callback)).
+Definition guest_step device offset size address:=if le size zero then Unit_done else
+ Unit_sector device(fun sector=>if eq sector zero then Unit_division_by_zero else
+ if eq(PrimInt63.mods offset sector)zero&&le big size then
+ Unit_make big(fun buffer=>Unit_read device(PrimInt63.divs offset sector)buffer
+ (Unit_poke address buffer(Unit_guest device(add offset big)(sub size big)(add address big))))else
+ let count:=minimum size(sub chunk(PrimInt63.mods offset chunk))in
+ Unit_load device(PrimInt63.divs offset chunk)(fun buffer=>
+ Unit_sub buffer(PrimInt63.mods offset chunk)count(fun piece=>
+ Unit_poke address piece(Unit_guest device(add offset count)(sub size count)(add address count))))).
+Definition iter_start device offset size callback:=Unit_iter device offset size zero callback.
+Definition guest_start device offset size address:=Unit_guest device offset size address.
+End Read.
+Arguments Unit_done {T C F}. Arguments Unit_load {T C F} _ _ _. Arguments Unit_callback {T C F} _ _ _ _ _ _.
+Arguments Unit_sector {T C F} _ _. Arguments Unit_make {T C F} _ _. Arguments Unit_read {T C F} _ _ _ _.
+Arguments Unit_sub {T C F} _ _ _ _. Arguments Unit_poke {T C F} _ _ _. Arguments Unit_iter {T C F} _ _ _ _ _.
+Arguments Unit_guest {T C F} _ _ _ _. Arguments Unit_division_by_zero {T C F}.
+Inductive string_action(T B:Type):=String_make(size:PrimInt63.int)(next:B->string_action T B)
+ |String_map(device:T)(offset size:PrimInt63.int)(buffer:B).
+Arguments String_make {T B} _ _. Arguments String_map {T B} _ _ _ _.
+Definition string_start {T B}(device:T)offset size:string_action T B:=String_make size(fun buffer=>String_map device offset size buffer).
+Definition main:=(chunk,max_cached,big,order_length,split,@prune,@loaded,@remove_step,@load_start,
+ @iter_step,@guest_step,@iter_start,@guest_start,@string_start).

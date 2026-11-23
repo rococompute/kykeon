@@ -1,0 +1,77 @@
+Theorem historical_chunk : chunk=262144%uint63.
+Proof. reflexivity. Qed.
+Theorem historical_cache_bound : max_cached=64%uint63.
+Proof. reflexivity. Qed.
+Theorem historical_bypass : big=4194304%uint63.
+Proof. reflexivity. Qed.
+Theorem order_count_consumes_each_item : forall head rest count,
+ order_length(head::rest)count=order_length rest(add count one).
+Proof. reflexivity. Qed.
+Theorem order_count_matches_full_fold : forall items count,
+ order_length items count=fold_left(fun count _=>add count one)items count.
+Proof. induction items;intros;cbn;auto. Qed.
+Theorem split_zero_shares_suffix : forall items,split zero items=([],items).
+Proof. destruct items;reflexivity. Qed.
+Theorem split_empty_keeps_empty : forall count,split count []=([],[]).
+Proof. reflexivity. Qed.
+Theorem split_consumes_only_positive_prefix : forall count head rest,
+ lt zero count=true ->split count(head::rest)=
+ let '(keep,drop):=split(sub count one)rest in(head::keep,drop).
+Proof. intros. cbn [split]. now rewrite H. Qed.
+Theorem load_probes_cache_before_dimensions : forall T C(device:T)index,
+ exists next,@load_start T C device index=Load_find device index next.
+Proof. intros. eexists. reflexivity. Qed.
+Definition reply_find {T C}(action:@load_action T C)found:=match action with
+ |@Load_find _ _ _ _ next=>next found|_=>action end.
+Theorem cache_hit_keeps_buffer_and_skips_effects : forall T C(device:T)index(buffer:C),
+ reply_find(load_start device index)(Some buffer)=Load_done buffer.
+Proof. reflexivity. Qed.
+Theorem successful_read_replaces_before_order : forall T C(device:T)index(buffer:C),
+ loaded device index buffer=Load_replace device index buffer
+ (Load_order device(fun order=>Load_set_order device(index::order)(prune device buffer))).
+Proof. reflexivity. Qed.
+Theorem empty_removal_preserves_continuation : forall T C(device:T)(next:@load_action T C),
+ remove_step device []next=next.
+Proof. reflexivity. Qed.
+Theorem removal_visits_dropped_suffix_in_order : forall T C(device:T)head rest(next:@load_action T C),
+ remove_step device(head::rest)next=Load_remove device head(Load_remove_many device rest next).
+Proof. reflexivity. Qed.
+Theorem small_order_skips_eviction : forall T C(device:T)(buffer:C)order,
+ lt max_cached(order_length order zero)=false ->
+ match prune device buffer with Load_order _ next=>next order|other=>other end=Load_done buffer.
+Proof. intros. cbn [prune]. now rewrite H. Qed.
+Theorem overflowing_order_rereads_before_split : forall T C(device:T)(buffer:C)order,
+ lt max_cached(order_length order zero)=true ->
+ match prune device buffer with Load_order _ next=>next order|other=>other end=
+ Load_order device(fun order=>let '(keep,drop):=split max_cached order in
+ Load_remove_many device drop(Load_set_order device keep(Load_done buffer))).
+Proof. intros. cbn [prune]. now rewrite H. Qed.
+Theorem nonpositive_iteration_is_done : forall T C F(device:T)offset size destination(callback:F),
+ le size zero=true ->@iter_step T C F device offset size destination callback=Unit_done.
+Proof. intros. unfold iter_step. now rewrite H. Qed.
+Theorem iteration_starts_at_destination_zero : forall T C F(device:T)offset size(callback:F),
+ @iter_start T C F device offset size callback=Unit_iter device offset size zero callback.
+Proof. reflexivity. Qed.
+Theorem zero_iteration_does_not_load : forall T C F(device:T)offset destination(callback:F),
+ @iter_step T C F device offset zero destination callback=Unit_done.
+Proof. reflexivity. Qed.
+Theorem nonpositive_guest_read_skips_sector : forall T C F(device:T)offset size address,
+ le size zero=true ->@guest_step T C F device offset size address=Unit_done.
+Proof. intros. unfold guest_step. now rewrite H. Qed.
+Definition reply_sector {T C F}(action:@unit_action T C F)sector:=match action with
+ |Unit_sector _ next=>next sector|_=>action end.
+Theorem positive_guest_read_checks_sector : forall T C F(device:T)offset size address,
+ le size zero=false ->exists next,@guest_step T C F device offset size address=Unit_sector device next.
+Proof. intros. unfold guest_step. rewrite H. eexists. reflexivity. Qed.
+Theorem zero_guest_sector_raises_before_buffer : forall T C F(device:T)offset size address,
+ le size zero=false ->reply_sector(@guest_step T C F device offset size address)zero=Unit_division_by_zero.
+Proof. intros. unfold guest_step. rewrite H. reflexivity. Qed.
+Theorem aligned_large_read_allocates_bypass : forall T C F(device:T)address,
+ exists next,reply_sector(@guest_step T C F device zero big address)512%uint63=Unit_make big next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem small_read_uses_cache : forall T C F(device:T)address,
+ exists next,reply_sector(@guest_step T C F device zero one address)512%uint63=Unit_load device zero next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem string_allocates_before_iteration : forall T B(device:T)offset size,
+ @string_start T B device offset size=String_make size(fun buffer=>String_map device offset size buffer).
+Proof. reflexivity. Qed.
