@@ -10,7 +10,7 @@ type ('n,'h,'m) effects={
 let rec execute effects=function
  |P.Done status->Lwt.return status
  |P.Report(message,status)->effects.report message>|=fun()->status
- |P.Fold config->Lwt_list.fold_left_s(fun status path->execute effects(P.item config status path))0 config.P.paths_of
+ |P.Fold config->let plan=P.select config in let paths=config.P.paths_of in Lwt_list.fold_left_s(fun status path->execute effects(P.item plan status path))0 paths
  |P.Lookup(path,next)->execute effects(next(effects.lookup path))
  |P.Parent(path,next)->let result=try Some(effects.parent path)with error when effects.is_vfs_error error->None in execute effects(next result)
  |P.Mkdir_parents(path,next)->let success=try ignore(effects.mkdir_p(effects.absolute path));true with error when effects.is_vfs_error error->false in execute effects(next success)

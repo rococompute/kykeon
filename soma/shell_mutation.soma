@@ -77,8 +77,15 @@ Definition touch_step{N H M}flags path status:action N H M:=Lookup path(fun foun
  |Some node=>Now(fun now=>Mtime node now(Done status))
  |None=>if has flags "c"%char then Done status else Parent path(fun parent=>match parent with
  |Some _=>Write path "" status|None=>Report("touch: cannot touch '"++path++"': No such file or directory"++bytes[10])one end)end).
-Definition item{N H M}config status path:action N H M:=match operation_of config with
- |Make_directory=>mkdir_step(flags_of config)path status
- |Remove=>rm_step(name_of config)(flags_of config)path status
- |Touch=>touch_step(flags_of config)path status end.
-Definition main:=(@start,@item).
+(** The fold handler carries only per-item inputs. In particular, consumed
+    paths and unused command names never become part of its environment. *)
+Inductive item_plan:=Make_item(flags:list ascii)|Remove_item(name:string)(flags:list ascii)|Touch_item(flags:list ascii).
+Definition select config:=match operation_of config with
+ |Make_directory=>Make_item(flags_of config)
+ |Remove=>Remove_item(name_of config)(flags_of config)
+ |Touch=>Touch_item(flags_of config)end.
+Definition item{N H M}plan status path:action N H M:=match plan with
+ |Make_item flags=>mkdir_step flags path status
+ |Remove_item name flags=>rm_step name flags path status
+ |Touch_item flags=>touch_step flags path status end.
+Definition main:=(@start,select,@item).

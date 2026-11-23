@@ -264,3 +264,32 @@ let ()=
  if old<>fresh then failwith(Printf.sprintf"raw rm mutable diagnostic mismatch old=%s new=%s"(snd old)(snd fresh));
  if old<>(1,"zm: cannot remove 'Xissing': No such file or directory\n")then failwith"mutable diagnostic witness ineffective";
  Printf.printf"mutation raw mutable name/path diagnostic matches live original\n%!"
+
+(* Consumed argv elements and unused command names must not be retained by a
+   later fold iteration. The raw native oracle and actual bridge are both used. *)
+let raw_consumed_path_retention engine category name_needed=
+ Vfs.now:=(fun()->0.);Vfs.next_ino:=Vfs.root.Vfs.ino;Vfs.root.Vfs.kind<-Vfs.Dir(Hashtbl.create 4);
+ let output,wakeup=Lwt.task()and weak_path=Weak.create 1 and weak_name=Weak.create 1 in
+ let io=Shell.make_io~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun~cwd:_ _~stdin:_->Lwt.return_none)()in
+ let out={Shell.o=(fun _->assert false);e=(fun _->output)}in
+ let p=(fun()->
+  let first=String.make(1024*1024)'x'in Weak.set weak_path 0(Some first);
+  let name=Bytes.to_string(Bytes.of_string(if name_needed then"rm"else"unused-command"))in Weak.set weak_name 0(Some name);
+  let node=Vfs.new_file"a"in
+  (match category,Vfs.root.Vfs.kind with Shell.Command.Builtin_rm,Vfs.Dir h->Hashtbl.replace h first node|_->());
+  (* First path succeeds without a pending callback; second parent alone fails. *)
+  Shell_mutation_native_probe.parent_hook:=(fun path->if path="pending/fail"then raise(Vfs.Err 2));
+  let result=engine io out category name ["--";first;"pending/fail"]in
+  result)()in
+ Shell_mutation_native_probe.parent_hook:=(fun _->());
+ if not(Lwt.is_sleeping p)then failwith"consumed path case failed to wait";
+ Gc.full_major();Gc.full_major();let pending=Weak.check weak_path 0,Weak.check weak_name 0 in
+ Lwt.cancel p;Gc.full_major();Gc.full_major();let cancelled=Weak.check weak_path 0,Weak.check weak_name 0 in
+ ignore(Sys.opaque_identity p);ignore(Sys.opaque_identity wakeup);pending,cancelled
+let ()=List.iter(fun(category,needed)->
+ let old=raw_consumed_path_retention Ocaml_shell_mutation_native_reference.run category needed in
+ let fresh=raw_consumed_path_retention Shell_mutation_bindings.run category needed in
+ if old<>fresh then failwith(Printf.sprintf"raw consumed argv/name lifetime mismatch old=%s new=%s"(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])));
+ if fst(fst fresh)then failwith"consumed argv witness still has a namespace key owner";
+ Printf.printf"mutation consumed path/name lifetime: pending-path=%b pending-name=%b cancelled-path=%b cancelled-name=%b\n%!"(fst(fst fresh))(snd(fst fresh))(fst(snd fresh))(snd(snd fresh))
+ )[Shell.Command.Builtin_rm,true;Shell.Command.Builtin_mkdir,false;Shell.Command.Builtin_touch,false]

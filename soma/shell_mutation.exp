@@ -67,3 +67,13 @@ Theorem directory_allocation_uses_original_capacity_and_mode : forall N H M path
  match lookup None with Parent _ parent=>parent(Some(directory,name))|other=>other end|other=>other end=
  Create_table 8%uint63(fun table=>Make_node table 493%uint63(fun node=>Now(fun now=>Mtime node now(Add directory name node(Done status))))).
 Proof. reflexivity. Qed.
+
+Theorem mkdir_handler_omits_paths_and_name : forall name flags paths,
+ select(Plan Make_directory name flags paths)=Make_item flags.
+Proof. reflexivity. Qed.
+Theorem touch_handler_omits_paths_and_name : forall name flags paths,
+ select(Plan Touch name flags paths)=Touch_item flags.
+Proof. reflexivity. Qed.
+Theorem remove_handler_omits_paths : forall name flags paths,
+ select(Plan Remove name flags paths)=Remove_item name flags.
+Proof. reflexivity. Qed.
