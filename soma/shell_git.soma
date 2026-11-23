@@ -1,0 +1,29 @@
+(** Git's jj guidance. Flags and subcommands inspect whole native strings;
+    no string-literal pattern destructs an argument or copies its tail. *)
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition paired text:=String.eqb text "-C"||String.eqb text "-c"||String.eqb text "--git-dir"||String.eqb text "--work-tree".
+Definition dash:=ascii_of_nat 45.
+Definition flag text:=if String.eqb text ""then false else match String.get 0 text with Some first=>Ascii.eqb first dash|None=>false end.
+Fixpoint sub args:=match args with
+|first::remaining=>match remaining with _::rest=>if paired first then sub rest else if flag first then sub remaining else Some first
+|[]=>if flag first then None else Some first end
+|[]=>None end.
+Definition advice command:=match command with
+|None=>"run `jj st` to see what changed"
+|Some text=>if String.eqb text "status"then "run `jj st`"else
+ if String.eqb text "diff"then "run `jj diff --git`"else
+ if String.eqb text "log"then "run `jj log`"else
+ if String.eqb text "show"then "run `jj show --git`"else
+ if String.eqb text "ls-files"then "run `jj file list`"else
+ if String.eqb text "rev-parse"then "the commit the run began from is `jj log -r @- --no-graph -T commit_id`"else
+ if existsb(String.eqb text)["add";"rm";"mv";"stage"]then "there is nothing to stage: jj tracks new, changed and deleted files by itself (see `jj st`)"else
+ if String.eqb text "commit"then "run `jj commit -m MESSAGE`"else
+ if String.eqb text "restore"||String.eqb text "checkout"then "run `jj restore PATH` to undo changes to a file"else
+ if String.eqb text "blame"then "run `jj file annotate PATH`"else
+ if String.eqb text "grep"then "run `grep -rn PATTERN .`"else "run `jj st` to see what changed"end.
+Definition newline:=String(ascii_of_nat 10)"".
+Definition jj_for_git args:=String.concat ""["Use `jj` not `git`: ";advice(sub args);".";newline;
+ "jj equivalents: jj st (status), jj diff --git (diff), jj log, jj show --git, jj file list (ls-files); no staging.";newline].
+Definition main:=(jj_for_git,sub).

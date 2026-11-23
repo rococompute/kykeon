@@ -1,0 +1,22 @@
+Theorem empty_command_is_none : sub[]=None.
+Proof. reflexivity. Qed.
+Theorem first_empty_is_a_command : forall rest,sub(""::rest)=Some "".
+Proof. intros;destruct rest;reflexivity. Qed.
+Theorem paired_flags_skip_values : forall value rest,
+ sub("-C"::value::rest)=sub rest /\ sub("-c"::value::rest)=sub rest /\ sub("--git-dir"::value::rest)=sub rest /\ sub("--work-tree"::value::rest)=sub rest.
+Proof. intros;repeat split;reflexivity. Qed.
+Theorem dangling_paired_flag_is_skipped : sub["--git-dir"]=None /\ sub["-C"]=None.
+Proof. split;reflexivity. Qed.
+Theorem generic_flag_keeps_next_command : forall rest,sub("--unknown"::rest)=sub rest.
+Proof. intros;destruct rest;reflexivity. Qed.
+Theorem selecting_first_preserves_text : forall first rest,
+ paired first=false -> flag first=false -> sub(first::rest)=Some first.
+Proof. intros;destruct rest;simpl;rewrite ?H,?H0;reflexivity. Qed.
+Theorem status_guidance : advice(Some "status")="run `jj st`".
+Proof. reflexivity. Qed.
+Theorem stage_is_automatic : advice(Some "stage")=advice(Some "add").
+Proof. reflexivity. Qed.
+Theorem restore_and_checkout_agree : advice(Some "restore")=advice(Some "checkout").
+Proof. reflexivity. Qed.
+Theorem empty_subcommand_uses_fallback : advice(Some "")=advice None.
+Proof. reflexivity. Qed.
