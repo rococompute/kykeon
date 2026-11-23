@@ -1,0 +1,43 @@
+Theorem empty_input_rejected : forall F (native : intrinsics F), step native (start "") = Bad 0.
+Proof. reflexivity. Qed.
+Theorem empty_quote : quote "" = bytes [34;34].
+Proof. reflexivity. Qed.
+Theorem empty_object : obj [] = "{}".
+Proof. reflexivity. Qed.
+Theorem missing_member : forall F key, member key (@Obj F []) = Null.
+Proof. reflexivity. Qed.
+Theorem first_duplicate_selected : forall F key (value : json F) rest,
+ lookup key ((key,value)::rest) = value.
+Proof. intros. simpl. now rewrite String.eqb_refl. Qed.
+Theorem incomplete_hex_does_not_advance : forall F (native : intrinsics F) pos,
+ hex4 native (Cursor [] pos) = inr pos.
+Proof. reflexivity. Qed.
+Theorem invalid_hex_advances_four : forall F (native : intrinsics F) a b c d rest pos,
+ native_hex native ("0x" ++ string_of_list_ascii [a;b;c;d]) = None ->
+ hex4 native (Cursor (a::b::c::d::rest) pos) = inr (pos+4).
+Proof. intros F native a b c d rest pos H.
+ change ((match native_hex native ("0x" ++ string_of_list_ascii [a;b;c;d]) with
+ | Some value => inl (value,Cursor rest (pos+4)) | None => inr (pos+4) end) = inr (pos+4)).
+ now rewrite H. Qed.
+Theorem dangling_escape_keeps_position : forall F (native : intrinsics F) stack output keys pos,
+ @string_step F native (Cursor [ascii_of_nat 92] pos) stack output keys = Bad pos.
+Proof. reflexivity. Qed.
+Theorem ordinary_string_byte_advances : forall F (native : intrinsics F) c rest pos stack output keys,
+ byte_is 34 c = false -> byte_is 92 c = false ->
+ @string_step F native (Cursor (c::rest) pos) stack output keys =
+ More (Parser (Cursor rest (S pos)) stack (String_phase (c::output) keys)).
+Proof. intros F native c rest pos stack output keys H H0. cbn [string_step remaining position]. now rewrite H,H0. Qed.
+Theorem skip_space_position_monotone : forall chars pos,
+ pos <= position (skip_space chars pos).
+Proof. induction chars as [|c rest IH]; intro pos; simpl; [apply Nat.le_refl|].
+ destruct (whitespace c); [eapply Nat.le_trans; [apply Nat.le_succ_diag_r|apply IH]|apply Nat.le_refl]. Qed.
+Theorem number_position_monotone : forall chars pos acc,
+ pos <= position (snd (span_number chars pos acc)).
+Proof. induction chars as [|c rest IH]; intros pos acc.
+ - apply Nat.le_refl.
+ - change (pos <= position (snd (if shell_words.between 48 57 c || existsb (fun n => byte_is n c) [45;43;46;101;69]
+    then span_number rest (S pos) (c::acc) else (reverse acc,Cursor (c::rest) pos)))).
+   destruct (shell_words.between 48 57 c || existsb (fun n => byte_is n c) [45;43;46;101;69]);
+   [eapply Nat.le_trans; [apply Nat.le_succ_diag_r|apply IH]|apply Nat.le_refl]. Qed.
+Theorem ascii_utf8_single_byte : forall c, PrimInt63.ltsb c 128%uint63 = true -> utf8_codes c = [c].
+Proof. intros c H. unfold utf8_codes. now rewrite H. Qed.
