@@ -45,6 +45,12 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module find_expression
 	python3 ../soma/generate-allocator.py --module tty_screen
 	python3 ../soma/generate-allocator.py --module pinbox_protocol
+	python3 ../soma/generate-allocator.py --module regex_parser
+	python3 ../soma/generate-allocator.py --module pinbox_archive
+	python3 ../soma/generate-allocator.py --module find_predicate
+	python3 ../soma/generate-allocator.py --module tty_stream
+	python3 ../soma/generate-allocator.py --module pinbox_bid
+	python3 ../soma/generate-allocator.py --module textutil_diff_command
 	python3 ../soma/generate-allocator.py --module search_select
 	python3 ../soma/generate-allocator.py --module pinbox_config
 	python3 ../soma/generate-allocator.py --module shell_predicates
@@ -341,12 +347,12 @@ lx/pinbox_config.ml: ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../som
 lx/pinbox_config.mli: lx/pinbox_config.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module pinbox_config
 
-dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/shell_fields.ml lx/shell_fields.mli lx/shell_output.ml lx/shell_output.mli lx/shell_command.ml lx/shell_command.mli lx/shell_state.ml lx/shell_state.mli lx/kernel_policy.ml lx/kernel_policy.mli lx/kernel_syscall.ml lx/kernel_syscall.mli lx/kernel_abi.ml lx/kernel_abi.mli lx/kernel_signal.ml lx/kernel_signal.mli lx/kernel_socket.ml lx/kernel_socket.mli lx/kernel_io.ml lx/kernel_io.mli lx/kernel_transport.ml lx/kernel_transport.mli lx/kernel_vector.ml lx/kernel_vector.mli lx/kernel_mapping.ml lx/kernel_mapping.mli lx/kernel_space_policy.ml lx/kernel_space_policy.mli lx/kernel_memory.ml lx/kernel_memory.mli lx/kernel_image.ml lx/kernel_image.mli lx/kernel_process.ml lx/kernel_process.mli lx/kernel_descriptor.ml lx/kernel_descriptor.mli lx/kernel_lifecycle.ml lx/kernel_lifecycle.mli lx/kernel_clone.ml lx/kernel_clone.mli lx/sed_policy.ml lx/sed_policy.mli lx/textutil_core.ml lx/textutil_core.mli lx/textutil_sort.ml lx/textutil_sort.mli lx/kernel_exec.ml lx/kernel_exec.mli lx/shell_predicates.ml lx/shell_predicates.mli lx/textutil_diff.ml lx/textutil_diff.mli lx/shell_execution.ml lx/shell_execution.mli lx/textutil_date.ml lx/textutil_date.mli lx/search_match.ml lx/search_match.mli lx/kernel_filesystem.ml lx/kernel_filesystem.mli lx/pinbox_json.ml lx/pinbox_json.mli lx/search_output.ml lx/search_output.mli lx/textutil_seq.ml lx/textutil_seq.mli lx/search_select.ml lx/search_select.mli lx/pinbox_config.ml lx/pinbox_config.mli lx/soma_nat.ml $(wildcard *.ml lx/*.ml lx/*.c) lx/textutil_mktemp.ml lx/textutil_mktemp.mli lx/textutil_checksum.ml lx/textutil_checksum.mli lx/search_options.ml lx/search_options.mli lx/find_format.ml lx/find_format.mli lx/search_walk.ml lx/search_walk.mli lx/find_expression.ml lx/find_expression.mli lx/tty_screen.ml lx/tty_screen.mli lx/pinbox_protocol.ml lx/pinbox_protocol.mli lx/kernel_network.ml lx/kernel_network.mli | soma-allocator soma-shell soma-kernel
+dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/shell_fields.ml lx/shell_fields.mli lx/shell_output.ml lx/shell_output.mli lx/shell_command.ml lx/shell_command.mli lx/shell_state.ml lx/shell_state.mli lx/kernel_policy.ml lx/kernel_policy.mli lx/kernel_syscall.ml lx/kernel_syscall.mli lx/kernel_abi.ml lx/kernel_abi.mli lx/kernel_signal.ml lx/kernel_signal.mli lx/kernel_socket.ml lx/kernel_socket.mli lx/kernel_io.ml lx/kernel_io.mli lx/kernel_transport.ml lx/kernel_transport.mli lx/kernel_vector.ml lx/kernel_vector.mli lx/kernel_mapping.ml lx/kernel_mapping.mli lx/kernel_space_policy.ml lx/kernel_space_policy.mli lx/kernel_memory.ml lx/kernel_memory.mli lx/kernel_image.ml lx/kernel_image.mli lx/kernel_process.ml lx/kernel_process.mli lx/kernel_descriptor.ml lx/kernel_descriptor.mli lx/kernel_lifecycle.ml lx/kernel_lifecycle.mli lx/kernel_clone.ml lx/kernel_clone.mli lx/sed_policy.ml lx/sed_policy.mli lx/textutil_core.ml lx/textutil_core.mli lx/textutil_sort.ml lx/textutil_sort.mli lx/kernel_exec.ml lx/kernel_exec.mli lx/shell_predicates.ml lx/shell_predicates.mli lx/textutil_diff.ml lx/textutil_diff.mli lx/shell_execution.ml lx/shell_execution.mli lx/textutil_date.ml lx/textutil_date.mli lx/search_match.ml lx/search_match.mli lx/kernel_filesystem.ml lx/kernel_filesystem.mli lx/pinbox_json.ml lx/pinbox_json.mli lx/search_output.ml lx/search_output.mli lx/textutil_seq.ml lx/textutil_seq.mli lx/search_select.ml lx/search_select.mli lx/pinbox_config.ml lx/pinbox_config.mli lx/soma_nat.ml $(wildcard *.ml lx/*.ml lx/*.c) lx/textutil_mktemp.ml lx/textutil_mktemp.mli lx/textutil_checksum.ml lx/textutil_checksum.mli lx/search_options.ml lx/search_options.mli lx/find_format.ml lx/find_format.mli lx/search_walk.ml lx/search_walk.mli lx/find_expression.ml lx/find_expression.mli lx/tty_screen.ml lx/tty_screen.mli lx/pinbox_protocol.ml lx/pinbox_protocol.mli lx/kernel_network.ml lx/kernel_network.mli lx/regex_parser.ml lx/regex_parser.mli lx/pinbox_archive.ml lx/pinbox_archive.mli lx/find_predicate.ml lx/find_predicate.mli lx/tty_stream.ml lx/tty_stream.mli lx/pinbox_bid.ml lx/pinbox_bid.mli lx/textutil_diff_command.ml lx/textutil_diff_command.mli | soma-allocator soma-shell soma-kernel
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
 # the dummy shell's cases (lx/test/*.sh), run on the host
-test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/shell_fields.ml lx/shell_fields.mli lx/shell_output.ml lx/shell_output.mli lx/shell_command.ml lx/shell_command.mli lx/shell_state.ml lx/shell_state.mli lx/kernel_policy.ml lx/kernel_policy.mli lx/kernel_syscall.ml lx/kernel_syscall.mli lx/kernel_abi.ml lx/kernel_abi.mli lx/kernel_signal.ml lx/kernel_signal.mli lx/kernel_socket.ml lx/kernel_socket.mli lx/kernel_io.ml lx/kernel_io.mli lx/kernel_transport.ml lx/kernel_transport.mli lx/kernel_vector.ml lx/kernel_vector.mli lx/kernel_mapping.ml lx/kernel_mapping.mli lx/kernel_space_policy.ml lx/kernel_space_policy.mli lx/kernel_memory.ml lx/kernel_memory.mli lx/kernel_image.ml lx/kernel_image.mli lx/kernel_process.ml lx/kernel_process.mli lx/kernel_descriptor.ml lx/kernel_descriptor.mli lx/kernel_lifecycle.ml lx/kernel_lifecycle.mli lx/kernel_clone.ml lx/kernel_clone.mli lx/sed_policy.ml lx/sed_policy.mli lx/textutil_core.ml lx/textutil_core.mli lx/textutil_sort.ml lx/textutil_sort.mli lx/kernel_exec.ml lx/kernel_exec.mli lx/shell_predicates.ml lx/shell_predicates.mli lx/textutil_diff.ml lx/textutil_diff.mli lx/shell_execution.ml lx/shell_execution.mli lx/textutil_date.ml lx/textutil_date.mli lx/search_match.ml lx/search_match.mli lx/kernel_filesystem.ml lx/kernel_filesystem.mli lx/pinbox_json.ml lx/pinbox_json.mli lx/search_output.ml lx/search_output.mli lx/textutil_seq.ml lx/textutil_seq.mli lx/search_select.ml lx/search_select.mli lx/pinbox_config.ml lx/pinbox_config.mli lx/soma_nat.ml lx/uint63.ml lx/textutil_mktemp.ml lx/textutil_mktemp.mli lx/textutil_checksum.ml lx/textutil_checksum.mli lx/search_options.ml lx/search_options.mli lx/find_format.ml lx/find_format.mli lx/search_walk.ml lx/search_walk.mli lx/find_expression.ml lx/find_expression.mli lx/tty_screen.ml lx/tty_screen.mli lx/pinbox_protocol.ml lx/pinbox_protocol.mli lx/kernel_network.ml lx/kernel_network.mli
+test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.mli lx/shell_scan.ml lx/shell_scan.mli lx/shell_glob.ml lx/shell_glob.mli lx/shell_encode.ml lx/shell_encode.mli lx/shell_lexer.ml lx/shell_lexer.mli lx/shell_arith.ml lx/shell_arith.mli lx/shell_expand.ml lx/shell_expand.mli lx/shell_fields.ml lx/shell_fields.mli lx/shell_output.ml lx/shell_output.mli lx/shell_command.ml lx/shell_command.mli lx/shell_state.ml lx/shell_state.mli lx/kernel_policy.ml lx/kernel_policy.mli lx/kernel_syscall.ml lx/kernel_syscall.mli lx/kernel_abi.ml lx/kernel_abi.mli lx/kernel_signal.ml lx/kernel_signal.mli lx/kernel_socket.ml lx/kernel_socket.mli lx/kernel_io.ml lx/kernel_io.mli lx/kernel_transport.ml lx/kernel_transport.mli lx/kernel_vector.ml lx/kernel_vector.mli lx/kernel_mapping.ml lx/kernel_mapping.mli lx/kernel_space_policy.ml lx/kernel_space_policy.mli lx/kernel_memory.ml lx/kernel_memory.mli lx/kernel_image.ml lx/kernel_image.mli lx/kernel_process.ml lx/kernel_process.mli lx/kernel_descriptor.ml lx/kernel_descriptor.mli lx/kernel_lifecycle.ml lx/kernel_lifecycle.mli lx/kernel_clone.ml lx/kernel_clone.mli lx/sed_policy.ml lx/sed_policy.mli lx/textutil_core.ml lx/textutil_core.mli lx/textutil_sort.ml lx/textutil_sort.mli lx/kernel_exec.ml lx/kernel_exec.mli lx/shell_predicates.ml lx/shell_predicates.mli lx/textutil_diff.ml lx/textutil_diff.mli lx/shell_execution.ml lx/shell_execution.mli lx/textutil_date.ml lx/textutil_date.mli lx/search_match.ml lx/search_match.mli lx/kernel_filesystem.ml lx/kernel_filesystem.mli lx/pinbox_json.ml lx/pinbox_json.mli lx/search_output.ml lx/search_output.mli lx/textutil_seq.ml lx/textutil_seq.mli lx/search_select.ml lx/search_select.mli lx/pinbox_config.ml lx/pinbox_config.mli lx/soma_nat.ml lx/uint63.ml lx/textutil_mktemp.ml lx/textutil_mktemp.mli lx/textutil_checksum.ml lx/textutil_checksum.mli lx/search_options.ml lx/search_options.mli lx/find_format.ml lx/find_format.mli lx/search_walk.ml lx/search_walk.mli lx/find_expression.ml lx/find_expression.mli lx/tty_screen.ml lx/tty_screen.mli lx/pinbox_protocol.ml lx/pinbox_protocol.mli lx/kernel_network.ml lx/kernel_network.mli lx/regex_parser.ml lx/regex_parser.mli lx/pinbox_archive.ml lx/pinbox_archive.mli lx/find_predicate.ml lx/find_predicate.mli lx/tty_stream.ml lx/tty_stream.mli lx/pinbox_bid.ml lx/pinbox_bid.mli lx/textutil_diff_command.ml lx/textutil_diff_command.mli
 	python3 ../soma/generate-allocator.py --module shell_parser
 	python3 ../soma/generate-allocator.py --module shell_words
 	python3 ../soma/generate-allocator.py --module shell_scan
@@ -373,6 +379,12 @@ test: lx/shell_parser.ml lx/shell_parser.mli lx/shell_words.ml lx/shell_words.ml
 	python3 ../soma/generate-allocator.py --module find_expression
 	python3 ../soma/generate-allocator.py --module tty_screen
 	python3 ../soma/generate-allocator.py --module pinbox_protocol
+	python3 ../soma/generate-allocator.py --module regex_parser
+	python3 ../soma/generate-allocator.py --module pinbox_archive
+	python3 ../soma/generate-allocator.py --module find_predicate
+	python3 ../soma/generate-allocator.py --module tty_stream
+	python3 ../soma/generate-allocator.py --module pinbox_bid
+	python3 ../soma/generate-allocator.py --module textutil_diff_command
 	python3 ../soma/generate-allocator.py --module search_select
 	python3 ../soma/generate-allocator.py --module pinbox_config
 	python3 ../soma/generate-allocator.py --module shell_predicates
@@ -462,3 +474,39 @@ lx/kernel_network.ml: ../soma/kernel_network.soma ../soma/kernel_network.exp ../
 
 lx/kernel_network.mli: lx/kernel_network.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_network
+
+lx/regex_parser.ml: ../soma/regex_parser.soma ../soma/regex_parser.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module regex_parser
+
+lx/regex_parser.mli: lx/regex_parser.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module regex_parser
+
+lx/pinbox_archive.ml: ../soma/pinbox_archive.soma ../soma/pinbox_archive.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module pinbox_archive
+
+lx/pinbox_archive.mli: lx/pinbox_archive.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module pinbox_archive
+
+lx/find_predicate.ml: ../soma/find_predicate.soma ../soma/find_predicate.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/find_format.soma ../soma/find_format.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module find_predicate
+
+lx/find_predicate.mli: lx/find_predicate.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module find_predicate
+
+lx/tty_stream.ml: ../soma/tty_stream.soma ../soma/tty_stream.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module tty_stream
+
+lx/tty_stream.mli: lx/tty_stream.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module tty_stream
+
+lx/pinbox_bid.ml: ../soma/pinbox_bid.soma ../soma/pinbox_bid.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module pinbox_bid
+
+lx/pinbox_bid.mli: lx/pinbox_bid.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module pinbox_bid
+
+lx/textutil_diff_command.ml: ../soma/textutil_diff_command.soma ../soma/textutil_diff_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/textutil_diff.soma ../soma/textutil_diff.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module textutil_diff_command
+
+lx/textutil_diff_command.mli: lx/textutil_diff_command.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module textutil_diff_command

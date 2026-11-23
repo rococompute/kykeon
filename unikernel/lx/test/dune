@@ -1,13 +1,13 @@
 ; Host-side tests for the dummy shell: the same shell.ml, vfs.ml and stubs.ml
 ; the unikernel links, compiled for the build machine with fakes for the
 ; block device, guest memory and timers.  Run: make -C unikernel test
-(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,sed_adapter,sed_policy,findx,textutil,textutil_core,textutil_core_adapter,textutil_sort,textutil_sort_adapter,textutil_diff,textutil_diff_adapter,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,shell_fields,shell_fields_adapter,shell_output,shell_output_adapter,shell_command,shell_state,kernel_policy,kernel_syscall,kernel_abi,kernel_abi_adapter,kernel_signal,kernel_signal_adapter,kernel_socket,kernel_socket_adapter,kernel_io,kernel_io_adapter,kernel_transport,kernel_transport_adapter,kernel_vector,kernel_vector_adapter,kernel_mapping,kernel_mapping_adapter,kernel_memory,kernel_memory_adapter,kernel_image,kernel_image_adapter,kernel_process,kernel_descriptor,kernel_descriptor_adapter,kernel_lifecycle,kernel_lifecycle_adapter,kernel_clone,kernel_clone_adapter,kernel_exec,kernel_exec_adapter,shell_predicates,shell_predicates_adapter,shell_execution,shell_execution_adapter,textutil_date,textutil_date_adapter,search_match,search_match_adapter,search_output,search_output_adapter,textutil_seq,textutil_seq_adapter,search_select,search_select_adapter,pinbox_config,pinbox_config_adapter,kernel_filesystem,kernel_filesystem_adapter,pinbox_json,pinbox_json_adapter,textutil_mktemp,textutil_mktemp_adapter,textutil_checksum,textutil_checksum_adapter,search_options,search_options_adapter,find_format,find_format_adapter,search_walk,search_walk_adapter,tty,find_expression,find_expression_adapter,tty_screen,tty_screen_adapter,pinbox_protocol,pinbox_protocol_adapter,kernel_network,kernel_network_adapter,soma_nat,uint63}.ml)
+(copy_files# ../{vfs,stubs,shell,glob,regex,cmd,search,sed,sed_adapter,sed_policy,findx,textutil,textutil_core,textutil_core_adapter,textutil_sort,textutil_sort_adapter,textutil_diff,textutil_diff_adapter,net,pinbox,shell_parser,shell_words,shell_scan,shell_glob,shell_encode,shell_lexer,shell_arith,shell_expand,shell_fields,shell_fields_adapter,shell_output,shell_output_adapter,shell_command,shell_state,kernel_policy,kernel_syscall,kernel_abi,kernel_abi_adapter,kernel_signal,kernel_signal_adapter,kernel_socket,kernel_socket_adapter,kernel_io,kernel_io_adapter,kernel_transport,kernel_transport_adapter,kernel_vector,kernel_vector_adapter,kernel_mapping,kernel_mapping_adapter,kernel_memory,kernel_memory_adapter,kernel_image,kernel_image_adapter,kernel_process,kernel_descriptor,kernel_descriptor_adapter,kernel_lifecycle,kernel_lifecycle_adapter,kernel_clone,kernel_clone_adapter,kernel_exec,kernel_exec_adapter,shell_predicates,shell_predicates_adapter,shell_execution,shell_execution_adapter,textutil_date,textutil_date_adapter,search_match,search_match_adapter,search_output,search_output_adapter,textutil_seq,textutil_seq_adapter,search_select,search_select_adapter,pinbox_config,pinbox_config_adapter,kernel_filesystem,kernel_filesystem_adapter,pinbox_json,pinbox_json_adapter,textutil_mktemp,textutil_mktemp_adapter,textutil_checksum,textutil_checksum_adapter,search_options,search_options_adapter,find_format,find_format_adapter,search_walk,search_walk_adapter,tty,find_expression,find_expression_adapter,tty_screen,tty_screen_adapter,pinbox_protocol,pinbox_protocol_adapter,kernel_network,kernel_network_adapter,regex_parser,regex_parser_adapter,pinbox_archive,pinbox_archive_adapter,find_predicate,find_predicate_adapter,tty_stream,tty_stream_adapter,pinbox_bid,pinbox_bid_adapter,textutil_diff_command,textutil_diff_command_adapter,soma_nat,uint63}.ml)
 
 (library
  (name shell_test_support)
  (wrapped false)
  (enabled_if (= %{context_name} "default"))
- (modules vfs stubs shell glob regex cmd search sed sed_adapter sed_policy findx textutil textutil_core textutil_core_adapter textutil_sort textutil_sort_adapter textutil_diff textutil_diff_adapter net pinbox blk guest mirage_sleep shell_parser shell_words shell_scan shell_glob shell_encode shell_lexer shell_arith shell_expand shell_fields shell_fields_adapter shell_output shell_output_adapter shell_command shell_state kernel_policy kernel_syscall kernel_abi kernel_abi_adapter kernel_signal kernel_signal_adapter kernel_socket kernel_socket_adapter kernel_io kernel_io_adapter kernel_transport kernel_transport_adapter kernel_vector kernel_vector_adapter kernel_mapping kernel_mapping_adapter kernel_memory kernel_memory_adapter kernel_image kernel_image_adapter kernel_process kernel_descriptor kernel_descriptor_adapter kernel_lifecycle kernel_lifecycle_adapter kernel_clone kernel_clone_adapter kernel_exec kernel_exec_adapter shell_predicates shell_predicates_adapter shell_execution shell_execution_adapter textutil_date textutil_date_adapter search_match search_match_adapter search_output search_output_adapter textutil_seq textutil_seq_adapter search_select search_select_adapter pinbox_config pinbox_config_adapter kernel_filesystem kernel_filesystem_adapter pinbox_json pinbox_json_adapter textutil_mktemp textutil_mktemp_adapter textutil_checksum textutil_checksum_adapter search_options search_options_adapter find_format find_format_adapter search_walk search_walk_adapter tty find_expression find_expression_adapter tty_screen tty_screen_adapter pinbox_protocol pinbox_protocol_adapter kernel_network kernel_network_adapter soma_nat uint63)
+ (modules vfs stubs shell glob regex cmd search sed sed_adapter sed_policy findx textutil textutil_core textutil_core_adapter textutil_sort textutil_sort_adapter textutil_diff textutil_diff_adapter net pinbox blk guest mirage_sleep shell_parser shell_words shell_scan shell_glob shell_encode shell_lexer shell_arith shell_expand shell_fields shell_fields_adapter shell_output shell_output_adapter shell_command shell_state kernel_policy kernel_syscall kernel_abi kernel_abi_adapter kernel_signal kernel_signal_adapter kernel_socket kernel_socket_adapter kernel_io kernel_io_adapter kernel_transport kernel_transport_adapter kernel_vector kernel_vector_adapter kernel_mapping kernel_mapping_adapter kernel_memory kernel_memory_adapter kernel_image kernel_image_adapter kernel_process kernel_descriptor kernel_descriptor_adapter kernel_lifecycle kernel_lifecycle_adapter kernel_clone kernel_clone_adapter kernel_exec kernel_exec_adapter shell_predicates shell_predicates_adapter shell_execution shell_execution_adapter textutil_date textutil_date_adapter search_match search_match_adapter search_output search_output_adapter textutil_seq textutil_seq_adapter search_select search_select_adapter pinbox_config pinbox_config_adapter kernel_filesystem kernel_filesystem_adapter pinbox_json pinbox_json_adapter textutil_mktemp textutil_mktemp_adapter textutil_checksum textutil_checksum_adapter search_options search_options_adapter find_format find_format_adapter search_walk search_walk_adapter tty find_expression find_expression_adapter tty_screen tty_screen_adapter pinbox_protocol pinbox_protocol_adapter kernel_network kernel_network_adapter regex_parser regex_parser_adapter pinbox_archive pinbox_archive_adapter find_predicate find_predicate_adapter tty_stream tty_stream_adapter pinbox_bid pinbox_bid_adapter textutil_diff_command textutil_diff_command_adapter soma_nat uint63)
  (libraries lwt logs unix re digestif ptime)
  (flags (:standard -w -32-27-26-37-69)))
 
@@ -74,7 +74,7 @@
  (name policy_test_references)
  (wrapped false)
  (enabled_if (= %{context_name} "default"))
- (modules ocaml_pinbox_json_reference ocaml_textutil_reference ocaml_words_reference ocaml_glob_reference ocaml_arith_reference ocaml_lexer_reference ocaml_expand_reference)
+ (modules ocaml_find_format_reference ocaml_pinbox_json_reference ocaml_textutil_reference ocaml_words_reference ocaml_glob_reference ocaml_arith_reference ocaml_lexer_reference ocaml_expand_reference)
  (libraries shell_test_support))
 
 (executable
@@ -490,8 +490,8 @@
 (executable
  (name find_format_test)
  (enabled_if (= %{context_name} "default"))
- (modules find_format_test ocaml_find_format_reference)
- (libraries shell_test_support)
+ (modules find_format_test)
+ (libraries shell_test_support policy_test_references)
  (flags (:standard -w -32-27-26-37-69)))
 (rule
  (alias runtest)
@@ -541,3 +541,69 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (run %{exe:kernel_network_test.exe})))
+
+(executable
+ (name regex_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules regex_test ocaml_regex_reference)
+ (libraries shell_test_support)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:regex_test.exe})))
+
+(executable
+ (name pinbox_archive_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules pinbox_archive_test ocaml_pinbox_archive_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:pinbox_archive_test.exe})))
+
+(executable
+ (name find_predicate_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules find_predicate_test ocaml_find_predicate_reference)
+ (libraries shell_test_support policy_test_references lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:find_predicate_test.exe})))
+
+(executable
+ (name tty_stream_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules tty_stream_test ocaml_tty_stream_reference)
+ (libraries shell_test_support)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:tty_stream_test.exe})))
+
+(executable
+ (name pinbox_bid_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules pinbox_bid_test ocaml_pinbox_bid_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:pinbox_bid_test.exe})))
+
+(executable
+ (name textutil_diff_command_test)
+ (enabled_if (= %{context_name} "default"))
+ (modules textutil_diff_command_test ocaml_textutil_diff_command_reference)
+ (libraries shell_test_support policy_test_references lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (run %{exe:textutil_diff_command_test.exe})))

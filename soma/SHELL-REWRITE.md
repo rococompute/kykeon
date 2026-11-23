@@ -83,8 +83,18 @@ string/Buffer/storage/rendering operations remain primitives.
 `find_expression.soma` adds leading/path selection, expression grammar,
 default printing and short-circuit evaluation. Fourteen local properties
 (without assumptions) and 138,503 checks preserve token consumption, primary
-faults, right association, map/bind phases and async scope. Primary predicates,
-actions and traversal remain migration work.
+faults, right association, map/bind phases and async scope.
+`find_predicate.soma` adds all primary predicate and global-option decisions:
+twelve local properties and 89,573 compilation/state/fault/phase checks retain
+late-bound options, numeric/regex errors, permissions, reference identity and
+exact native scalar age expressions. Actions and traversal remain migration work.
+
+`regex_parser.soma` owns named classes, simple/class/hex escapes, bracket/range/
+collation/equivalence scanners and intervals. Nine local properties include
+strict scanner progress (brackets under a forward-find contract); 10,932
+reference comparisons cover constructor graphs/order and native failures.
+Native Re construction/execution and the remaining expression grammar stay
+explicit boundaries; complete regex equivalence is not proved.
 
 `pinbox_json.soma` and `pinbox_config.soma` own inbox JSON/quoting/member and
 config/address/ID/mode policies: twenty-four local properties, 294,834 JSON
@@ -94,14 +104,23 @@ within measured native resource bounds; I/O/Lwt remain explicit.
 egress/connect/write/read decisions and JSON status/error policy. Nine local
 properties and 75,615 fake-network comparisons preserve the original 64 MiB
 answer cap, malformed/signed lengths and map/finalize failure boundaries.
-Timeout/pick, tar and command orchestration still need migration. No complete
-equivalence is claimed.
+`pinbox_archive.soma` adds tar/PAX/GNU-long-name and path/VCS selection, with
+eight local properties and 8,654 result/conversion/fault checks.
+`pinbox_bid.soma` adds path union/validation, mode/content selection and git-diff
+framing, with seven local properties and 20,556 hunk-effect/fault checks.
+Strict malformed/negative slices and historical header/name-reset quirks remain.
+Timeout/pick, command orchestration, hunk preparation and directory walking
+still need migration. No complete equivalence is claimed.
 
 `tty_screen.soma` owns VT scroll/cursor/erase/resize, CSI parameter/dispatch,
 OSC query and alternate-grid policy. Twelve local properties and 242,409
 comparisons cover screen/row alias identity, partial array faults, invalid
 dimensions, signed bounds, large parameters and production output streams.
-Native arrays/storage/rendering and parser/slave input remain boundaries.
+`tty_stream.soma` adds byte-parser/UTF8, output conversion/feed, canonical/raw
+input/echo/editing, read-buffer consumption and query reply ordering. Ten local
+properties and 174,619 checks cover Buffer identity, live flags, stale parser
+states, faults, reentrant callbacks and large inputs. Native arrays/Bytes/
+Buffer/storage remain primitives; initialization and screen text helpers remain.
 
 `shell_predicates.soma` owns `expr`, `test` and `[[` parsing and predicate
 policy, including ordered VFS/environment/regex/arithmetic actions. Twenty
@@ -123,7 +142,13 @@ rendering/buffers remain explicit primitives; complete equivalence is unproved.
 89,724 date and 28,117 sequence comparisons, preserving exact native scalar
 float expressions and the original sequence counter check. Runtime Ptime,
 Scanf, float/rendering primitives remain explicit. Diff command/VFS/directory
-orchestration remains migration work. `textutil_mktemp.soma` and
+orchestration is now in `textutil_diff_command.soma`, including sequential
+loads, blank-block filtering, sorted unbounded directory traversal and status/
+output decisions. Twelve local properties and 70,141 comparisons preserve
+lookup/render/fault order, post-read timestamps, map/bind/application scope,
+resolved/delayed promises and wide/deep/cyclic directory prefixes. Native VFS,
+arrays, checked diff-engine calls and Lwt remain primitives.
+`textutil_mktemp.soma` and
 `textutil_checksum.soma` own temporary-name/RNG/collision/create decisions and
 checksum listing, verification and reporting. Fifteen local properties and
 4,952 mktemp plus 80,044 checksum comparisons preserve ordered faults, RNG/VFS
@@ -185,15 +210,15 @@ contracts while migrating the remaining policies, before work on C libraries.
 
 ## Project-wide ordering
 
-The active objective covers all handwritten production OCaml. At the fifth
-parallel checkpoint (`2cfb50d`), tracked production `.ml` files under
-`unikernel/`, excluding tests and generated products, total 8,475 lines.
+The active objective covers all handwritten production OCaml. At the sixth
+parallel checkpoint (`2aad233`), tracked production `.ml` files under
+`unikernel/`, excluding tests and generated products, total 8,329 lines.
 New native adapters are included. The original `b10edaf` baseline is 10,412:
-an 18.60% net line reduction, measuring source volume rather than semantic or
+a 20.01% net line reduction, measuring source volume rather than semantic or
 formal-verification coverage.
 
-Largest remaining files: `shell.ml` 1,541 (18.18% of remaining OCaml),
-`kernel.ml` 1,519 (17.92%), `textutil.ml` 420 (4.96%), `search.ml` 315 (3.72%).
+Largest remaining files: `shell.ml` 1,541 (18.50% of remaining OCaml),
+`kernel.ml` 1,519 (18.24%), `textutil.ml` 345 (4.14%), `search.ml` 315 (3.78%).
 Continue kernel/syscall and shell execution work with independent file owners;
 re-rank after validated slices and review/integrate before publication.
 C/assembly remain unchanged.

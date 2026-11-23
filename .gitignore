@@ -160,3 +160,16 @@ unikernel/lx/pinbox_protocol.mli
 
 unikernel/lx/kernel_network.ml
 unikernel/lx/kernel_network.mli
+
+unikernel/lx/regex_parser.ml
+unikernel/lx/regex_parser.mli
+unikernel/lx/pinbox_archive.ml
+unikernel/lx/pinbox_archive.mli
+unikernel/lx/find_predicate.ml
+unikernel/lx/find_predicate.mli
+unikernel/lx/tty_stream.ml
+unikernel/lx/tty_stream.mli
+unikernel/lx/pinbox_bid.ml
+unikernel/lx/pinbox_bid.mli
+unikernel/lx/textutil_diff_command.ml
+unikernel/lx/textutil_diff_command.mli
