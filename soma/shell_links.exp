@@ -1,0 +1,30 @@
+Theorem starts_with_native_option_parser:forall N F args,@start N F args=Parse args(fun result=>let '(flags,rest):=result in operands flags args rest).
+Proof. reflexivity. Qed.
+Theorem one_operand_preserves_original_args:forall N F(flags:F)args target,@operands N F flags args[target]=Recurse args.
+Proof. reflexivity. Qed.
+Theorem empty_operands_fail_without_filesystem:forall N F(flags:F)args,@operands N F flags args[]=missing.
+Proof. reflexivity. Qed.
+Theorem two_operands_keep_native_length_guard:forall N F(flags:F)args target link,@operands N F flags args[target;link]=arity flags args target link[target;link].
+Proof. reflexivity. Qed.
+Theorem three_operands_keep_native_length_guard:forall N F(flags:F)args target link extra,@operands N F flags args[target;link;extra]=arity flags args target link[target;link;extra].
+Proof. reflexivity. Qed.
+Theorem target_lookup_precedes_flags:forall N F(flags:F)target link,exists next,@choose N F flags target link=Lookup link next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem parent_lookup_precedes_entries:forall N F(flags:F)target link,exists next,@selected N F flags target link=Parent link next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem symbolic_choice_precedes_creation:forall N F(flags:F)target link dir name,exists next,@create N F flags target link dir name=Flag flags flag_s next.
+Proof. intros. eexists. reflexivity. Qed.
+Section Replies.
+Context {N F:Type}.
+Definition flag_reply(action:@action N F)value:=match action with Flag _ _ next=>next value|_=>action end.
+Definition resolve_reply(action:@action N F)value:=match action with Resolve _ next=>next value|_=>action end.
+Theorem symlinks_use_mode_0777:forall flags target link dir name,
+ flag_reply(create flags target link dir name)true=New_link target 511%uint63(fun node=>Add dir name node Done).
+Proof. reflexivity. Qed.
+Theorem hardlinks_resolve_before_mutation:forall flags target link dir name,
+ exists next,flag_reply(create flags target link dir name)false=Resolve target next.
+Proof. intros. eexists. reflexivity. Qed.
+Theorem hardlink_increment_precedes_add:forall flags target link dir name node,
+ resolve_reply(flag_reply(create flags target link dir name)false)(Some node)=Increment node(Add dir name node Done).
+Proof. reflexivity. Qed.
+End Replies.

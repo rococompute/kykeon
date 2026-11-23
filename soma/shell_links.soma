@@ -1,0 +1,55 @@
+(** ln grammar, path selection and mutation order. Native path/storage
+    operations preserve their resolve-only exception boundaries. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition newline:=String(ascii_of_nat 10)"".
+Definition flag_n:=ascii_of_nat 110. Definition flag_T:=ascii_of_nat 84.
+Definition flag_f:=ascii_of_nat 102. Definition flag_s:=ascii_of_nat 115.
+Definition missing_text:="ln: missing file operand"++newline.
+Section Control.
+Context {N F:Type}.
+Inductive action:=Done|Fail(text:string)|Recurse(args:list string)
+|Parse(args:list string)(next:F*list string->action)
+|Length(args:list string)(next:PrimInt63.int->action)
+|Lookup(path:string)(next:option N->action)
+|Directory(node:N)(next:bool->action)
+|Flag(flags:F)(flag:ascii)(next:bool->action)
+|Basename(path:string)(next:string->action)
+|Join(path name:string)(next:string->action)
+|Parent(path:string)(next:option(N*string)->action)
+|Exists(dir:N)(name:string)(next:bool->action)
+|New_link(target:string)(mode:PrimInt63.int)(next:N->action)
+|Resolve(path:string)(next:option N->action)
+|Increment(node:N)(next:action)
+|Add(dir:N)(name:string)(node:N)(next:action).
+Definition missing:=Fail missing_text.
+Definition create flags target (link:string) dir name:=Flag flags flag_s(fun symbolic=>if symbolic then
+ New_link target 511%uint63(fun node=>Add dir name node Done)else
+ Resolve target(fun found=>match found with None=>Fail("ln: failed to access '"++target++"': No such file or directory"++newline)
+ |Some node=>Increment node(Add dir name node Done)end)).
+Definition selected flags target link:=Parent link(fun found=>match found with
+|None=>Fail("ln: failed to create link '"++link++"': No such file or directory"++newline)
+|Some(dir,name)=>Exists dir name(fun present=>let proceed:=create flags target link dir name in
+ if present then Flag flags flag_f(fun force=>if force then proceed else Flag flags flag_s(fun symbolic=>
+ Fail("ln: failed to create "++(if symbolic then "symbolic "else"hard ")++"link '"++link++"': File exists"++newline)))else proceed)end).
+Definition choose flags target link:=Lookup link(fun found=>let keep:=selected flags target link in
+ let directory:=Flag flags flag_n(fun nofollow=>if nofollow then keep else Flag flags flag_T(fun literal=>if literal then keep else
+ Basename target(fun name=>Join link name(selected flags target))))in
+ match found with None=>keep|Some node=>Directory node(fun yes=>if yes then directory else keep)end).
+Definition arity flags (args:list string) target link rest:=Length rest(fun length=>if PrimInt63.eqb length 2%uint63 then choose flags target link else missing).
+Definition operands flags args rest:=match rest with
+|[target]=>Recurse args
+|[target;link]=>arity flags args target link rest
+|[target;link;_]=>arity flags args target link rest
+|_=>missing end.
+Definition start args:=Parse args(fun result=>let '(flags,rest):=result in operands flags args rest).
+End Control.
+Arguments Done {N F}. Arguments Fail {N F} _. Arguments Recurse {N F} _.
+Arguments Parse {N F} _ _. Arguments Length {N F} _ _. Arguments Lookup {N F} _ _.
+Arguments Directory {N F} _ _. Arguments Flag {N F} _ _ _. Arguments Basename {N F} _ _.
+Arguments Join {N F} _ _ _. Arguments Parent {N F} _ _. Arguments Exists {N F} _ _ _.
+Arguments New_link {N F} _ _ _. Arguments Resolve {N F} _ _. Arguments Increment {N F} _ _.
+Arguments Add {N F} _ _ _ _.
+Definition main:=(@start,@operands,@choose,@selected,@create).
