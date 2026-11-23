@@ -1,3 +1,4 @@
+module Shell_runtime_adapter=Ocaml_shell_runtime_adapter_reference
 (* Observe native string-length boundaries without changing scanner bodies. *)
 module String = struct
  include Stdlib.String

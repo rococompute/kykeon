@@ -1,5 +1,5 @@
 module O=Ocaml_shell_runtime_reference
-module A=Shell_runtime_adapter
+module A=Shell_runtime
 module S=Shell
 exception Harness_failure of string
 exception Shared_fault
@@ -48,7 +48,7 @@ let run ?at ?(configured=[]) ?(facade=false) ?(input=false) ?(mutate=false) orig
   io.state<-Shell.State.with_cwd io.state "/after";io.state<-Shell.State.with_env io.state["E","after"];io.piped<-not piped end);
  O.sleep:=(if facade then(fun duration->invoke "timer"[Int64.to_string duration](fun()->()))else O.Native_sleep.ns);
  let invoke()=if original then O.external_ io args ~stdin:raw_stdin out
-  else if facade then A.external_with {Shell.runtime_external_native with A.wrap=A.prompt_input(fun duration->(!O.sleep)duration)Shell.runtime_input_empty}io out args raw_stdin
+  else if facade then A.external_with {Shell.runtime_external_native with A.ExternalBindings.wrap=A.prompt_input(fun duration->(!O.sleep)duration)Shell.runtime_input_empty}io out args raw_stdin
   else Shell.external_ io args ~stdin:raw_stdin out in
  let call=Lwt.with_value key(Some 41)(fun()->try `Promise(invoke())with error->`Throw(show error))in
  let snapshot()=(match call with `Promise promise->`Promise(state promise)|`Throw error->`Throw error),List.rev !events,
@@ -142,3 +142,27 @@ let ()=
  inspect ~facade:true ~input:true ~configured:["input",input_mode;"timer",timer_mode]piped false None(Some(3,"out","err"))["tool"]
  )[false;true])modes)modes;
  Printf.printf "PASS: %d external runtime result/field/input-race/output/identity/context/cancellation/fault comparisons match frozen OCaml.\n%!" !checked
+
+let ()=
+ let module P=Shell_runtime in
+ List.iter(fun duration->
+  let run generated=
+   let observed=ref None in
+   let sleep value=observed:=Some value;Lwt.return_unit in
+   let empty timer=Lwt.map(fun()->"empty")timer in
+   let action=P.Input_sleep(duration,fun timer->P.Input_empty(timer,fun pending->P.Input_return pending))in
+   let value=if generated then Soma_effect.export(A.prompt_program sleep empty action)
+    else Ocaml_shell_runtime_adapter_reference.prompt sleep empty action in
+   state value,Option.get !observed in
+  let expected,timer=run false in let actual,converted=run true in
+  if actual<>expected||converted<>timer||converted<>Int64.of_int duration then failwith"signed prompt timer conversion changed"
+ )[min_int;max_int;-1;0;1;200000000;200000001];
+ let promise=Lwt.return"borrowed"in
+ let sleep _=raise(Harness_failure"return action started timer")in
+ let same=Soma_effect.export(A.prompt_program sleep (fun _->Lwt.return"")(P.Input_return promise))in
+ if same!=promise then failwith"prompt return copied native promise";
+ let io=Shell.make_io ~read:(fun _ _->Lwt.return"")~write:(fun _ _->Lwt.return_unit)()in
+ let unsupported=P.External_piped(io,fun _->P.External_done 0)in
+ let site=try ignore(Soma_effect.export(A.external_finished unsupported));raise(Harness_failure"finished accepted nonterminal action")with Assert_failure site->site in
+ if site<>("lx/shell_runtime_adapter.ml",24,56)then failwith"terminal assertion location changed";
+ Printf.printf"PASS: signed prompt duration bounds, direct settled-promise identity and original terminal assertion site.\n%!"

@@ -1,6 +1,7 @@
 (** Shell runtime composition. Native handles/storage and Lwt operators remain
     explicit; the Source program owns branch, argument and effect ordering. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -110,5 +111,189 @@ Inductive top_error D E:=Top_stringify(error:E)(next:string->top_error D E)
 Arguments Top_stringify{D E}_ _. Arguments Top_error_write{D E}_ _ _ _.
 Definition top_failed{D E}(io:D)(error:E):top_error D E:=Top_stringify error(fun message=>
  Top_error_write io 2%uint63("sh: internal error: "++message++String(ascii_of_nat 10)EmptyString)2%uint63).
-Definition main:=(@prompt_start,@prompt_state,@external_start,@external_prepared,@external_spawned,@external_after_spawn,@external_after_action,
+Definition policy_main:=(@prompt_start,@prompt_state,@external_start,@external_prepared,@external_spawned,@external_after_spawn,@external_after_action,
  @exit_handle,@scope_start,@scope_restore,@top_start,@slurp_start,@slurp_step,@top_failed).
+
+(** Native library execution, including the original map and callback scopes. *)
+Definition prompt_timeout := Soma.Word64.of_int63 200000000%uint63.
+Fixpoint prompt_program sleep map_empty
+ (current : prompt (Native.callback unit (Soma.Handles.promise string))
+   (Soma.Handles.promise string) (Soma.Handles.promise unit))
+ : Native.program (Soma.Handles.promise string) := match current with
+ | Input_call input next => Native.Bind (Native.Call_callback input tt)
+    (fun pending => prompt_program sleep map_empty (next pending))
+ | Input_state pending next => Native.Bind (Native.Promise_settled pending)
+    (fun ready => prompt_program sleep map_empty (next ready))
+ | Input_return pending => Native.Return pending
+ | Input_sleep duration next =>
+    let start value := Native.Invoke (fun _ => sleep value)
+      (fun pending => prompt_program sleep map_empty (next pending)) in
+    if PrimInt63.eqb duration 200000000%uint63 then start (Native.opaque prompt_timeout)
+    else Native.Bind (Native.Int64_of_int duration) start
+ | Input_empty timer next => Native.Invoke (fun _ => map_empty timer)
+    (fun pending => prompt_program sleep map_empty (next pending))
+ | Input_pick pending => Native.Promise_pick pending end.
+Definition prompt_input sleep map_empty input (_ : unit) := Native.Export
+ (prompt_program sleep map_empty (prompt_start input)).
+
+Module ExternalBindings.
+Record effects (D Q I H K W : Type) := {
+ piped : D -> bool; wrap : I -> I; spawn : D -> option H; error : Q -> W; output : Q -> W;
+ environment : D -> list (string * string); cwd : D -> string;
+ invoke_spawn : H -> string -> list (string * string) -> list string -> option I -> W -> W -> Soma.Handles.promise (option PrimInt63.int);
+ action : D -> K;
+ invoke_action : K -> string -> list string -> I -> Soma.Handles.promise (option (Native.triple PrimInt63.int string string));
+ write : W -> string -> Soma.Handles.promise unit; head : list string -> string
+}.
+Arguments piped {D Q I H K W} _.
+Arguments wrap {D Q I H K W} _.
+Arguments spawn {D Q I H K W} _.
+Arguments error {D Q I H K W} _.
+Arguments output {D Q I H K W} _.
+Arguments environment {D Q I H K W} _.
+Arguments cwd {D Q I H K W} _.
+Arguments invoke_spawn {D Q I H K W} _.
+Arguments action {D Q I H K W} _.
+Arguments invoke_action {D Q I H K W} _.
+Arguments write {D Q I H K W} _.
+Arguments head {D Q I H K W} _.
+End ExternalBindings.
+Section NativeExternal.
+Context {D Q I H K W : Type}.
+Context (ops : ExternalBindings.effects D Q I H K W).
+Import ExternalBindings.
+Definition external_finished (current : external_action D Q I H K W) := match current with
+ | External_done status => Native.Return status
+ | _ => Native.Assert_failure "lx/shell_runtime_adapter.ml" 24 56 end.
+Fixpoint external_program (current : external_action D Q I H K W) : Native.program (Soma.Handles.promise PrimInt63.int) := match current with
+ | External_done status => Native.Promise_return status
+ | External_piped io next => Native.Invoke (fun _ => piped ops io) (fun value => external_program (next value))
+ | External_wrap input next => Native.Invoke (fun _ => wrap ops input) (fun value => external_program (next value))
+ | External_spawn io next => Native.Invoke (fun _ => spawn ops io) (fun value => external_program (next value))
+ | External_error out next => Native.Invoke (fun _ => error ops out) (fun value => external_program (next value))
+ | External_output out next => Native.Invoke (fun _ => output ops out) (fun value => external_program (next value))
+ | External_environment io next => Native.Invoke (fun _ => environment ops io) (fun value => external_program (next value))
+ | External_cwd io next => Native.Invoke (fun _ => cwd ops io) (fun value => external_program (next value))
+ | External_action io next => Native.Invoke (fun _ => action ops io) (fun value => external_program (next value))
+ | External_head args next => Native.Invoke (fun _ => head ops args) (fun value => external_program (next value))
+ | External_invoke_spawn hook directory env args input out err next =>
+   Native.Promise_bind (fun _ => invoke_spawn ops hook directory env args input out err)
+    (fun value => Native.Export (external_program (next value)))
+ | External_no_spawn next => Native.Promise_bind_entry (fun _ => Native.Export Native.Promise_none)
+    (fun value => Native.Export (external_program (next value)))
+ | External_invoke_action hook directory args input next =>
+   Native.Promise_bind (fun _ => invoke_action ops hook directory args input)
+    (fun value => Native.Export (external_program (next (match value with None => Action_missing
+      | Some (Native.Triple status text err) => Action_answer status text err end))))
+ | External_stdout writer text next => Native.Promise_bind (fun _ => write ops writer text)
+    (fun _ => Native.Export (external_program (next tt)))
+ | External_stderr writer text next => Native.Promise_map (fun _ => write ops writer text)
+    (fun _ => Native.Export (external_finished (next tt))) end.
+Definition external_with io out args input := Native.Export (external_program (external_start io out args input)).
+End NativeExternal.
+
+Definition script_exit classify (body : Native.callback unit (Soma.Handles.promise PrimInt63.int)) := Native.Export
+ (Native.Promise_catch (fun _ => Native.Export (Native.Call_callback body tt))
+  (fun error => Native.Export (Native.Invoke (fun _ => classify error) (fun problem =>
+   match exit_handle problem with Exit_status status => Native.Promise_return status
+   | Exit_rethrow error => Native.Promise_fail error end)))).
+
+Module ScopeBindings.
+Record effects (D S C : Type) := {
+ scope_state : D -> S; scope_channels : D -> C; scope_piped : D -> bool;
+ scope_combine : S -> S -> S; scope_put_state : D -> S -> unit;
+ scope_put_channels : D -> C -> unit; scope_put_piped : D -> bool -> unit
+}.
+Arguments scope_state {D S C} _.
+Arguments scope_channels {D S C} _.
+Arguments scope_piped {D S C} _.
+Arguments scope_combine {D S C} _.
+Arguments scope_put_state {D S C} _.
+Arguments scope_put_channels {D S C} _.
+Arguments scope_put_piped {D S C} _.
+End ScopeBindings.
+Section NativeScope.
+Context {D S C : Type}.
+Context (ops : ScopeBindings.effects D S C).
+Import ScopeBindings.
+Fixpoint restore_program (current : restoration D S C) : Native.program unit := match current with
+ | Restore_done => Native.Return tt
+ | Restore_current io next => Native.Invoke (fun _ => scope_state ops io) (fun value => restore_program (next value))
+ | Restore_combine saved current next => Native.Invoke (fun _ => scope_combine ops saved current) (fun value => restore_program (next value))
+ | Restore_state io value next => Native.Invoke (fun _ => scope_put_state ops io value) (fun _ => restore_program next)
+ | Restore_channels io value next => Native.Invoke (fun _ => scope_put_channels ops io value) (fun _ => restore_program next)
+ | Restore_piped io value next => Native.Invoke (fun _ => scope_put_piped ops io value) (fun _ => restore_program next) end.
+Fixpoint snapshot_program
+ (protect : Native.callback unit (Soma.Handles.promise PrimInt63.int) -> Soma.Handles.promise PrimInt63.int)
+ (body : Native.callback unit (Soma.Handles.promise PrimInt63.int)) (current : snapshot D S C) : Native.program (Soma.Handles.promise PrimInt63.int) := match current with
+ | Scope_state io next => Native.Invoke (fun _ => scope_state ops io) (fun value => snapshot_program protect body (next value))
+ | Scope_channels io next => Native.Invoke (fun _ => scope_channels ops io) (fun value => snapshot_program protect body (next value))
+ | Scope_piped io next => Native.Invoke (fun _ => scope_piped ops io) (fun value => snapshot_program protect body (next value))
+ | Scope_finally io saved channels piped => Native.Promise_finally
+   (fun _ => Native.Export (Native.Invoke (fun _ => protect body) Native.Return))
+   (fun _ => Native.Export (Native.Bind (restore_program (scope_restore io saved channels piped)) (fun _ => Native.Promise_unit))) end.
+Definition subshell_with protect io body := Native.Export (snapshot_program protect body (scope_start io)).
+End NativeScope.
+
+Module TopBindings.
+Record effects (D S B Q : Type) := {
+ top_env : D -> list (string * string); top_remove : string -> list (string * string) -> list (string * string);
+ top_cwd : D -> string; top_state : D -> S; top_with_env : S -> list (string * string) -> S; top_put : D -> S -> unit;
+ top_buffer : PrimInt63.int -> B; top_append : B -> string -> unit; top_contents : B -> string;
+ top_read : D -> PrimInt63.int -> PrimInt63.int -> Soma.Handles.promise string;
+ top_write : D -> PrimInt63.int -> string -> Soma.Handles.promise unit;
+ top_output : D -> Q; top_stringify : Soma.Handles.exception_value -> string
+}.
+Arguments top_env {D S B Q} _.
+Arguments top_remove {D S B Q} _.
+Arguments top_cwd {D S B Q} _.
+Arguments top_state {D S B Q} _.
+Arguments top_with_env {D S B Q} _.
+Arguments top_put {D S B Q} _.
+Arguments top_buffer {D S B Q} _.
+Arguments top_append {D S B Q} _.
+Arguments top_contents {D S B Q} _.
+Arguments top_read {D S B Q} _.
+Arguments top_write {D S B Q} _.
+Arguments top_output {D S B Q} _.
+Arguments top_stringify {D S B Q} _.
+End TopBindings.
+Section NativeTop.
+Context {D S B Q : Type}.
+Context (ops : TopBindings.effects D S B Q).
+Import TopBindings.
+Fixpoint prepare_program (current : preparation D S) : Native.program unit := match current with
+ | Top_scoped => Native.Return tt
+ | Top_environment io next => Native.Invoke (fun _ => top_env ops io) (fun value => prepare_program (next value))
+ | Top_remove name env next => Native.Invoke (fun _ => top_remove ops name env) (fun value => prepare_program (next value))
+ | Top_cwd io next => Native.Invoke (fun _ => top_cwd ops io) (fun value => prepare_program (next value))
+ | Top_state io next => Native.Invoke (fun _ => top_state ops io) (fun value => prepare_program (next value))
+ | Top_with_env state env next => Native.Invoke (fun _ => top_with_env ops state env) (fun value => prepare_program (next value))
+ | Top_publish io state next => Native.Invoke (fun _ => top_put ops io state) (fun _ => prepare_program next) end.
+Definition prepare current := Native.Export (prepare_program current).
+Definition slurp_program (initial : slurp D B) :=
+ Native.Bind (Native.New_callback (fun self current => match current with
+ | Slurp_buffer capacity next => Native.Invoke (fun _ => top_buffer ops capacity) (fun value => Native.Call_callback self (next value))
+ | Slurp_read io descriptor count buffer => Native.Promise_bind (fun _ => top_read ops io descriptor count)
+   (fun text => Native.Export (Native.Call_callback self (slurp_step io buffer text)))
+ | Slurp_append buffer text next => Native.Invoke (fun _ => top_append ops buffer text) (fun _ => Native.Call_callback self next)
+ | Slurp_contents buffer next => Native.Invoke (fun _ => top_contents ops buffer) (fun value => Native.Call_callback self (next value))
+ | Slurp_result text => Native.Promise_return text end))
+ (fun self => Native.Call_callback self initial).
+Fixpoint report_program (current : top_error D Soma.Handles.exception_value) : Native.program (Soma.Handles.promise PrimInt63.int) := match current with
+ | Top_stringify error next => Native.Invoke (fun _ => top_stringify ops error) (fun value => report_program (next value))
+ | Top_error_write io descriptor text status => Native.Promise_map (fun _ => top_write ops io descriptor text)
+   (fun _ => Native.Export (Native.Return status)) end.
+Definition run_with
+ (protect : Native.callback unit (Soma.Handles.promise PrimInt63.int) -> Soma.Handles.promise PrimInt63.int)
+ (command : D -> list string -> Native.callback unit (Soma.Handles.promise string) -> Q -> Soma.Handles.promise PrimInt63.int)
+ io pwd remove_name argv := Native.Export
+ (Native.Bind (prepare_program (top_start io pwd remove_name)) (fun _ =>
+ Native.Bind (Native.New_callback (fun _ _ => slurp_program (slurp_start io))) (fun stdin =>
+ Native.Promise_catch (fun _ => Native.Export (
+  Native.Bind (Native.New_callback (fun _ _ => Native.Invoke (fun _ => top_output ops io)
+    (fun output => Native.Invoke (fun _ => command io argv stdin output) Native.Return)))
+   (fun body => Native.Invoke (fun _ => protect body) Native.Return)))
+ (fun error => Native.Export (report_program (top_failed io error)))))).
+End NativeTop.
+Definition main := (@prompt_input, @external_with, @script_exit, @subshell_with, @run_with, @prepare, policy_main).

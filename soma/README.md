@@ -1442,14 +1442,28 @@ Source action stepping has higher transient allocation and CPU cost; measured
 or termination proof.
 
 `shell_runtime.soma` owns external-command/prompt-input sequencing, scoped
-restoration, exit/trap handling and the top-level runner (19 contracts, 3,965
-comparisons plus public lifetime checks). It preserves initial versus later
+restoration, exit/trap handling and the top-level runner. The 101-nonblank-line
+production `shell_runtime_adapter.ml` is deleted: the prompt, external,
+snapshot/restore, stdin-slurp and error executors now run from Soma (30
+contracts, 3,965 comparisons in each of native and bytecode, plus public
+lifetime checks). It preserves initial versus later
 piped reads, spawn argument order, action fallback, stdout then stderr, the
 raw settled input promise and shared boxed 200 ms timer. A Shell-local mapper
 preserves the empty timeout payload's native versus bytecode sharing with
 `closed_channel`; 27 additional provider/promise/context/cancellation cases
 and sensitive Weak probes cover this boundary. Native hooks/Lwt remain
 boundaries; large argument and input-chunk cases do not add a new bound.
+The exact old adapter (SHA-256 `2e780f7b403302337c1a3666709958c518aa523fd1cb8ccad51a1ed20bc60a1c`) is retained only in tests; frozen complete-shell
+references keep using it, while production trace fixtures use the new Soma
+executor. Existing handwritten Shell factories only change module/record
+qualifications. The shared compiler runtime supplies the real `Lwt.state`,
+`Lwt.pick`, shared unit/None promises and signed `Int64.of_int` boundary.
+For the existing million-argument/8 MiB-word fixture, the new native executor
+allocates 2,704 bytes versus 376 originally; bytecode uses 2,608 versus 512.
+This is fixed executor overhead rather than an argv-size-dependent copy.
+A 100,001-chunk stdin run completes without a loop limit; transient allocation
+is about 124 MB versus 76 MB originally. These are semantic/lifetime checks,
+not a cost-equivalence claim.
 
 `shell_utilities.soma` owns echo/printf/basename/dirname command decisions
 (30 contracts, 49,780 native/bytecode comparisons), including per-item pruning,

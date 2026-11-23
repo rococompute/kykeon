@@ -1,3 +1,4 @@
+module Shell_runtime_adapter=Ocaml_shell_runtime_adapter_reference
 (* Entire14a24af shell: only public type/exception aliases target the actual
    production Shell records, so resource probes never rebuild an IO facade.
    Only ctx/name-prefix primitive observations use the reference hooks. *)

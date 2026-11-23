@@ -403,8 +403,8 @@ let consumable : ((unit -> string Lwt.t) * string option ref) list ref = ref []
    closed_channel just as the original prompt-input branch. *)
 let runtime_input_empty timer=Lwt.map(fun()->"")timer
 let runtime_external_native = {
- Shell_runtime_adapter.piped=(fun (io:io)->io.piped);
- wrap=(Shell_runtime_adapter.prompt_input Mirage_sleep.ns runtime_input_empty);
+ Shell_runtime.ExternalBindings.piped=(fun (io:io)->io.piped);
+ wrap=(Shell_runtime.prompt_input Mirage_sleep.ns runtime_input_empty);
  spawn=(fun (io:io)->io.spawn);error=(fun output->output.e);output=(fun output->output.o);
  environment=(fun (io:io)->io.state.State.state_env);cwd=(fun (io:io)->io.state.State.state_cwd);
  invoke_spawn=(fun hook cwd env args stdin out err->hook ~cwd ~env args ~stdin ~out ~err);
@@ -416,15 +416,15 @@ let runtime_exit_view=function
  |Exit_shell status->Shell_runtime.Exit_requested status|Return status->Shell_runtime.Exit_returned status
  |Break depth->Shell_runtime.Exit_break depth|Continue depth->Shell_runtime.Exit_continue depth
  |error->Shell_runtime.Exit_other error
-let script_exit f=Shell_runtime_adapter.script_exit runtime_exit_view f
+let script_exit f=Shell_runtime.script_exit runtime_exit_view f
 let runtime_scope_native={
- Shell_runtime_adapter.scope_state=(fun (io:io)->io.state);scope_channels=(fun (io:io)->io.channels);scope_piped=(fun (io:io)->io.piped);
+ Shell_runtime.ScopeBindings.scope_state=(fun (io:io)->io.state);scope_channels=(fun (io:io)->io.channels);scope_piped=(fun (io:io)->io.piped);
  scope_combine=State.restore_scope;scope_put_state=(fun (io:io)value->io.state<-value);
  scope_put_channels=(fun (io:io)value->io.channels<-value);scope_put_piped=(fun (io:io)value->io.piped<-value);
 }
-let subshell io f=Shell_runtime_adapter.subshell_with runtime_scope_native script_exit io f
+let subshell io f=Shell_runtime.subshell_with runtime_scope_native script_exit io f
 let runtime_top_native={
- Shell_runtime_adapter.top_env=(fun (io:io)->io.state.State.state_env);
+ Shell_runtime.TopBindings.top_env=(fun (io:io)->io.state.State.state_env);
  top_remove=(fun name env->Shell_launch.remove_binding name env []);
  top_cwd=(fun (io:io)->io.state.State.state_cwd);top_state=(fun (io:io)->io.state);
  top_with_env=State.with_env;top_put=(fun (io:io)state->io.state<-state);
@@ -794,7 +794,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_external -> external_ io argv ~stdin out)
 
 and external_ io argv ~stdin out =
-  Shell_runtime_adapter.external_with runtime_external_native io out argv stdin
+  Shell_runtime.external_with runtime_external_native io out argv stdin
 
 (* ---------- the interpreter ---------- *)
 
@@ -965,5 +965,5 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   in
   run_list script ~stdin out
 
-let run io argv=Shell_runtime_adapter.run_with runtime_top_native script_exit
+let run io argv=Shell_runtime.run_with runtime_top_native script_exit
  (fun io argv stdin out->command io argv ~stdin out)io "PWD" "PWD" argv

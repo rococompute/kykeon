@@ -596,6 +596,17 @@ MODULES = {
         'binary_space_is_text',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_runtime': ('shell_runtime', {
+        'native_prompt_returns_the_same_settled_promise',
+        'native_prompt_reads_state_before_dispatch',
+        'native_prompt_races_the_original_ordered_promises',
+        'native_prompt_reuses_the_shared_timer_box',
+        'native_missing_spawn_binds_the_shared_none',
+        'native_stderr_maps_a_synchronous_terminal_continuation',
+        'native_external_result_keeps_the_native_promise_return',
+        'native_external_terminal_value_keeps_the_status',
+        'native_restoration_has_a_synchronous_terminal',
+        'native_top_publication_precedes_the_remaining_program',
+        'native_top_failure_maps_the_original_status',
         'ready_input_preserves_promise',
         'pending_input_has_original_timeout',
         'external_reads_piped_first',
@@ -2489,7 +2500,7 @@ def generate(destination, module="allocator"):
         }
         # Shared execution code is compiler output, never a handwritten
         # project adapter. Bind it to the same checked product receipt.
-        for support in ("soma_effect.ml", "soma_handles.ml"):
+        for support in ("soma_effect.ml", "soma_handles.ml", "soma_word64.ml"):
             if (native / support).is_file():
                 products[support] = (native / support).read_bytes()
         for name, data in products.items():

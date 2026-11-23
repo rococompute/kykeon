@@ -1,3 +1,4 @@
+module Shell_runtime_adapter=Ocaml_shell_runtime_adapter_reference
 (* Frozen a688eac external_ body. Only the timer module is passed through a
    test-selectable primitive; production comparisons use the real host fake. *)
 open Lwt.Infix

@@ -4,7 +4,7 @@ module Raw_parser=Shell_parser
 module Raw_words=Shell_words
 module Raw_state=Shell_state
 module Raw_encode=Shell_encode
-module Raw_runtime=Shell_runtime_adapter
+module Raw_runtime=Ocaml_shell_runtime_adapter_reference
 module Raw_fields=Shell_fields
 module Raw_field_adapter=Shell_fields_adapter
 exception Fault of string
@@ -32,6 +32,9 @@ module Encode=struct include Raw_encode
 end
 module Runtime=struct include Raw_runtime
  let subshell_with native exit io body=record"subshell"[];Raw_runtime.subshell_with native exit io(fun()->record"subshell body"[];body())
+end
+module Native_runtime=struct include Shell_runtime
+ let subshell_with native exit io body=record"subshell"[];Shell_runtime.subshell_with native exit io(fun()->record"subshell body"[];body())
 end
 module String=struct include Stdlib.String
  let concat separator values=record"join"(separator::values);!join_hook separator values;Stdlib.String.concat separator values

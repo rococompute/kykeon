@@ -16,7 +16,7 @@ let run original=
  in
  if text<>""||closed<>""||(match Lwt.state pending with Lwt.Fail Lwt.Canceled->false|_->true)then failwith "timeout payload/cancellation changed";
  text==closed
-module A=Shell_runtime_adapter
+module A=Shell_runtime
 exception Token
 let key=Lwt.new_key()
 let reference sleep map_empty input()=

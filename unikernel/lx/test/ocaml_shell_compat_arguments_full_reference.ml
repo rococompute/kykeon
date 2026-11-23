@@ -1,3 +1,4 @@
+module Shell_runtime_adapter=Ocaml_shell_runtime_adapter_reference
 (* Entire3e3353a shell; public type/exception aliases plus ONLY the five
    compatibility library/context observations. No IO/output facade. *)
 (* The dummy shell.  When the agent executes /bin/sh, /bin/bash, ls, cat ...

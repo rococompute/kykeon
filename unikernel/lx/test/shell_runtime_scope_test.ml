@@ -1,5 +1,5 @@
 module O=Ocaml_shell_runtime_reference
-module A=Shell_runtime_adapter
+module A=Shell_runtime
 module P=Shell_runtime
 module State=Shell.State
 exception Harness_failure of string
@@ -101,13 +101,38 @@ let canonical_pwd()=
   io.state.State.state_env, fst(List.hd io.state.State.state_env)==name)
  in if run true<>run false then failwith "canonical PWD key alias changed";
  Printf.printf "PASS: actual public PWD publication retains pair/suffix and canonical mutable-literal aliases.\n%!"
+module F=Ocaml_shell_runtime_adapter_reference
+let frozen_scope (e:(_,_,_)A.ScopeBindings.effects)={
+ F.scope_state=e.scope_state;
+ scope_channels=e.scope_channels;
+ scope_piped=e.scope_piped;
+ scope_combine=e.scope_combine;
+ scope_put_state=e.scope_put_state;
+ scope_put_channels=e.scope_put_channels;
+ scope_put_piped=e.scope_put_piped;
+}
+let frozen_top (e:(_,_,_,_)A.TopBindings.effects)={
+ F.top_env=e.top_env;
+ top_remove=e.top_remove;
+ top_cwd=e.top_cwd;
+ top_state=e.top_state;
+ top_with_env=e.top_with_env;
+ top_put=e.top_put;
+ top_buffer=e.top_buffer;
+ top_append=e.top_append;
+ top_contents=e.top_contents;
+ top_read=e.top_read;
+ top_write=e.top_write;
+ top_output=e.top_output;
+ top_stringify=e.top_stringify;
+}
 let primitive_case ?at ?(mutate=false) original prepare_only=
  events:=[];serial:=0;fault:=at;modes:=[];wakes:=[];
  let io=make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)()in
  let channel:Shell.channel={input=(fun _->Lwt.return "");output=(fun _->Lwt.return_unit)}in
  let channels=[7,channel]in io.channels<-channels;
  let source=Shell.runtime_scope_native in
- let scope={source with A.scope_state=(fun io->emit "get-state"[];source.scope_state io);
+ let scope={source with A.ScopeBindings.scope_state=(fun io->emit "get-state"[];source.scope_state io);
   scope_channels=(fun io->emit "get-channels"[];if mutate then io.Shell.piped<-true;source.scope_channels io);
   scope_piped=(fun io->emit "get-piped"[];source.scope_piped io);
   scope_combine=(fun saved current->emit "combine"[];source.scope_combine saved current);
@@ -115,7 +140,7 @@ let primitive_case ?at ?(mutate=false) original prepare_only=
   scope_put_channels=(fun io value->emit "put-channels"[];source.scope_put_channels io value;emit "channels-written"[]);
   scope_put_piped=(fun io value->emit "put-piped"[];source.scope_put_piped io value;emit "piped-written"[])}in
  let native=Shell.runtime_top_native in
- let top={native with A.top_env=(fun io->emit "get-env"[];native.top_env io);
+ let top={native with A.TopBindings.top_env=(fun io->emit "get-env"[];native.top_env io);
   top_remove=(fun name env->emit "remove"[];if mutate then begin io.state<-State.with_cwd io.state "/after-remove";io.state<-State.with_status io.state 71 end;List.remove_assoc name env);
   top_cwd=(fun io->emit "get-cwd"[];native.top_cwd io);
   top_state=(fun io->emit "get-state"[];native.top_state io);
@@ -123,8 +148,8 @@ let primitive_case ?at ?(mutate=false) original prepare_only=
   top_put=(fun io value->emit "put-state"[];native.top_put io value;emit "state-written"[])}in
  let body()=emit "body"[];io.state<-State.with_cwd io.state "/body";io.state<-State.with_status io.state 17;io.channels<-[];io.piped<-false;Lwt.return 7 in
  let call=try `Promise(if prepare_only then begin
-  (if original then O.prepare_with top io "PWD"else A.prepare top(P.top_start io "PWD" "PWD"));Lwt.return 0 end
-  else if original then O.subshell_with scope O.script_exit io body else A.subshell_with scope Shell.script_exit io body)
+  (if original then O.prepare_with (frozen_top top) io "PWD"else A.prepare top(P.top_start io "PWD" "PWD"));Lwt.return 0 end
+  else if original then O.subshell_with (frozen_scope scope) O.script_exit io body else A.subshell_with scope Shell.script_exit io body)
  with error->`Throw(show error)in
  let result=(match call with `Promise promise->`Promise(state promise)|`Throw error->`Throw error),
   List.rev !events,io.state,io.channels==channels,io.piped in result,List.length !events

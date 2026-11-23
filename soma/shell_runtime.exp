@@ -52,3 +52,56 @@ Theorem complete_pwd_preparation_order : forall D S(io:D)pwd remove_name,
  @top_start D S io pwd remove_name=Top_environment io(fun env=>Top_remove remove_name env(fun remaining=>
  Top_cwd io(fun cwd=>Top_state io(fun state=>Top_with_env state((pwd,cwd)::remaining)(fun state=>Top_publish io state Top_scoped))))).
 Proof. reflexivity. Qed.
+
+Theorem native_prompt_returns_the_same_settled_promise : forall sleep empty pending,
+ prompt_program sleep empty (Input_return pending) = Native.Return pending.
+Proof. reflexivity. Qed.
+Theorem native_prompt_reads_state_before_dispatch : forall sleep empty pending next,
+ prompt_program sleep empty (Input_state pending next) = Native.Bind (Native.Promise_settled pending)
+  (fun ready => prompt_program sleep empty (next ready)).
+Proof. reflexivity. Qed.
+Theorem native_prompt_races_the_original_ordered_promises : forall sleep empty pending,
+ prompt_program sleep empty (Input_pick pending) = Native.Promise_pick pending.
+Proof. reflexivity. Qed.
+Theorem native_prompt_reuses_the_shared_timer_box : forall sleep empty next,
+ prompt_program sleep empty (Input_sleep 200000000%uint63 next) =
+ Native.Invoke (fun _ => sleep (Native.opaque prompt_timeout))
+  (fun pending => prompt_program sleep empty (next pending)).
+Proof. reflexivity. Qed.
+Section NativeExternalContracts.
+Context {D Q I H K W : Set} (ops : ExternalBindings.effects D Q I H K W).
+Theorem native_missing_spawn_binds_the_shared_none : forall next,
+ external_program ops (External_no_spawn next) =
+ Native.Promise_bind_entry (fun _ => Native.Export Native.Promise_none)
+  (fun value => Native.Export (external_program ops (next value))).
+Proof. reflexivity. Qed.
+Theorem native_stderr_maps_a_synchronous_terminal_continuation : forall writer text next,
+ external_program ops (External_stderr writer text next) =
+ Native.Promise_map (fun _ => ExternalBindings.write ops writer text)
+  (fun _ => Native.Export (external_finished (next tt))).
+Proof. reflexivity. Qed.
+Theorem native_external_result_keeps_the_native_promise_return : forall status,
+ external_program ops (External_done status) = Native.Promise_return status.
+Proof. reflexivity. Qed.
+Theorem native_external_terminal_value_keeps_the_status : forall status,
+ @external_finished D Q I H K W (External_done status) = Native.Return status.
+Proof. reflexivity. Qed.
+End NativeExternalContracts.
+Section NativeScopeContracts.
+Context {D S C : Set} (ops : ScopeBindings.effects D S C).
+Theorem native_restoration_has_a_synchronous_terminal :
+ restore_program ops Restore_done = Native.Return tt.
+Proof. reflexivity. Qed.
+End NativeScopeContracts.
+Section NativeTopContracts.
+Context {D S B Q : Set} (ops : TopBindings.effects D S B Q).
+Theorem native_top_publication_precedes_the_remaining_program : forall io state next,
+ prepare_program ops (Top_publish io state next) =
+ Native.Invoke (fun _ => TopBindings.top_put ops io state) (fun _ => prepare_program ops next).
+Proof. reflexivity. Qed.
+Theorem native_top_failure_maps_the_original_status : forall io descriptor text status,
+ report_program ops (Top_error_write io descriptor text status) =
+ Native.Promise_map (fun _ => TopBindings.top_write ops io descriptor text)
+  (fun _ => Native.Export (Native.Return status)).
+Proof. reflexivity. Qed.
+End NativeTopContracts.
