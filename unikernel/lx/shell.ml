@@ -350,9 +350,12 @@ let relative_to ~base path = Shell_paths_adapter.relative ~base path
    input), keyed by the closure itself *)
 let consumable : ((unit -> string Lwt.t) * string option ref) list ref = ref []
 
+(* Keep the returned literal in Shell's native constant pool, shared with
+   closed_channel just as the original prompt-input branch. *)
+let runtime_input_empty timer=Lwt.map(fun()->"")timer
 let runtime_external_native = {
  Shell_runtime_adapter.piped=(fun (io:io)->io.piped);
- wrap=(Shell_runtime_adapter.prompt_input Mirage_sleep.ns);
+ wrap=(Shell_runtime_adapter.prompt_input Mirage_sleep.ns runtime_input_empty);
  spawn=(fun (io:io)->io.spawn);error=(fun output->output.e);output=(fun output->output.o);
  environment=(fun (io:io)->io.state.State.state_env);cwd=(fun (io:io)->io.state.State.state_cwd);
  invoke_spawn=(fun hook cwd env args stdin out err->hook ~cwd ~env args ~stdin ~out ~err);

@@ -48,7 +48,7 @@ let run ?at ?(configured=[]) ?(facade=false) ?(input=false) ?(mutate=false) orig
   io.state<-Shell.State.with_cwd io.state "/after";io.state<-Shell.State.with_env io.state["E","after"];io.piped<-not piped end);
  O.sleep:=(if facade then(fun duration->invoke "timer"[Int64.to_string duration](fun()->()))else O.Native_sleep.ns);
  let invoke()=if original then O.external_ io args ~stdin:raw_stdin out
-  else if facade then A.external_with {Shell.runtime_external_native with A.wrap=A.prompt_input(fun duration->(!O.sleep)duration)}io out args raw_stdin
+  else if facade then A.external_with {Shell.runtime_external_native with A.wrap=A.prompt_input(fun duration->(!O.sleep)duration)Shell.runtime_input_empty}io out args raw_stdin
   else Shell.external_ io args ~stdin:raw_stdin out in
  let call=Lwt.with_value key(Some 41)(fun()->try `Promise(invoke())with error->`Throw(show error))in
  let snapshot()=(match call with `Promise promise->`Promise(state promise)|`Throw error->`Throw error),List.rev !events,
@@ -100,14 +100,14 @@ let prompt_contracts()=
  List.iter(fun original->
   List.iter(fun promise->
    let sleep _=raise(Harness_failure "settled input started a timer")in O.sleep:=sleep;
-   let found=if original then O.prompt_input(fun()->promise)()else A.prompt_input sleep(fun()->promise)()in
+   let found=if original then O.prompt_input(fun()->promise)()else A.prompt_input sleep Shell.runtime_input_empty(fun()->promise)()in
    if found!=promise then failwith "settled input promise identity changed"
   )[Lwt.return "ready";Lwt.fail token];
   let durations=ref[]in
   let sleep duration=durations:=duration:: !durations;fst(Lwt.task())in O.sleep:=sleep;
   for _=1 to 2 do
    let input,_=Lwt.task()in
-   let result=if original then O.prompt_input(fun()->input)()else A.prompt_input sleep(fun()->input)()in
+   let result=if original then O.prompt_input(fun()->input)()else A.prompt_input sleep Shell.runtime_input_empty(fun()->input)()in
    Lwt.cancel result
   done;
   (match !durations with [a;b]->if a<>200_000_000L||b<>a||a!=b then failwith "timer duration/shared box changed"|_->failwith "timer invocation count changed");

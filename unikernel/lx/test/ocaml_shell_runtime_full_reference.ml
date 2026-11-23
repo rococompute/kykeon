@@ -1,0 +1,1122 @@
+(* Complete frozen shell at a688eac: preserve same-compilation-unit literals. *)
+(* The dummy shell.  When the agent executes /bin/sh, /bin/bash, ls, cat ...
+   the kernel runs this OCaml code in place of an ELF.  It scaffolds the
+   interactions an agent has with a host: a POSIX/bash-style `sh -c`
+   interpreter (quotes, $VARS and the ${VAR...} operators, $(( )), && || ;
+   |, redirections, here-documents, if/while/for/case, functions with local
+   and return, subshells, break/continue, set -euxo pipefail, [[ ]], trap
+   EXIT), common file commands over the VFS, and Codex's `apply_patch`
+   format.  The larger commands have their own modules: grep and rg
+   (search.ml), sed (sed.ml), find and xargs (findx.ml), and the text
+   utilities (textutil.ml).  test/cases.sh holds the expected behavior;
+   `make -C unikernel test` runs it on the host.
+
+   Commands it does not know go to [io.action], the asynchronous action
+   hook.  By default that is [Stubs.run]: canned answers, recorded in
+   /var/log/kykeon/stubs.log (see stubs.ml).  A unikernel can install a hook
+   that forwards them to a host instead (to run in a real sandbox, or ask a
+   human); the agent's process simply stays "running" until the answer
+   arrives. *)
+
+open Lwt.Infix
+
+(* Vfs's node types, so patterns can name their fields *)
+type data = Vfs.data = Disk of { off : int; size : int } | Mem of { mutable b : Bytes.t; mutable size : int }
+
+type kind = Vfs.kind =
+  | File of { mutable data : data }
+  | Dir of (string, node) Hashtbl.t
+  | Symlink of string
+  | Chr of string
+  | Builtin of string
+
+and node = Vfs.node = { ino : int; mutable kind : kind; mutable mode : int; mutable mtime : float; mutable nlink : int }
+
+module State = Shell_state
+module Command = Shell_command
+module Syntax = Shell_parser
+module Words = Shell_words
+module Scan = Shell_scan
+
+type tok = string ref Syntax.token
+type cmd = string ref Syntax.command
+type andor = cmd list * (string * cmd list) list
+
+type channel = { input : int -> string Lwt.t; output : string -> unit Lwt.t }
+
+type io = {
+  read : int -> int -> string Lwt.t;
+  write : int -> string -> unit Lwt.t;
+  mutable state : cmd State.shell_state;
+  action : cwd:string -> string list -> stdin:(unit -> string Lwt.t) -> (int * string * string) option Lwt.t;
+  mutable channels : (int * channel) list;
+  mutable piped : bool;
+  spawn : spawn option;
+}
+
+(* Running a real program from the guest's filesystem (an ELF such as jj):
+   the kernel starts it as a child process.  [stdin] is None when the
+   command's input is the shell's own (the child then inherits it, as a
+   real shell's child would); its output streams to [out] and [err] as it
+   is written.  The answer is None when argv.(0) is not such a program, and
+   the command goes to [io.action] instead. *)
+and spawn =
+  cwd:string -> env:(string * string) list -> string list -> stdin:(unit -> string Lwt.t) option ->
+  out:(string -> unit Lwt.t) -> err:(string -> unit Lwt.t) -> int option Lwt.t
+
+let make_io ?spawn ~read ~write ~cwd ~env ~action () =
+  { read; write; state = State.initial cwd env; action; channels = []; piped = false; spawn }
+
+let channel io fd = Option.value ~default:{ input = io.read fd; output = io.write fd } (List.assoc_opt fd io.channels)
+let read_fd io fd n = (channel io fd).input n
+let write_fd io fd s = (channel io fd).output s
+let set_channel io fd value = io.channels <- (fd, value) :: List.remove_assoc fd io.channels
+let closed_channel = { input = (fun _ -> Lwt.return ""); output = (fun _ -> Lwt.return_unit) }
+
+exception Exit_shell of int
+exception Break of int
+exception Continue of int
+exception Return of int
+exception Unbound of string (* set -u *)
+exception Cmd_failed of int (* an expansion error: the command fails *)
+exception Arith_error of string
+
+let starts_with = Cmd.starts_with
+let drop = Cmd.drop
+
+let is_name = Words.is_name
+let assign_parts word =
+  match Words.assign_parts word with
+  | None -> None
+  | Some parts -> Some (parts.Words.assignment_name, parts.Words.assignment_append, parts.Words.assignment_value)
+let is_assign = Words.is_assign
+
+(* the shell's own parameters, then variables *)
+let natural_index value = if value < 0 then invalid_arg "negative shell index" else value
+let io_get io key =
+  match State.value_get int_of_string_opt string_of_int Fun.id natural_index io.state key with
+  | State.Value_found value -> value
+  | State.Value_failure message -> failwith message
+  | State.Value_invalid message -> invalid_arg message
+
+let set_var io name value = io.state <- State.set_var io.state name value
+let unset_var io name = io.state <- State.unset_var io.state name
+let make_local io name = io.state <- State.make_local io.state name
+let assign_builtin io name args = io.state <- State.assign_builtin io.state name args
+
+(* ---------- arithmetic: $(( )), (( )), let ---------- *)
+
+let arith_tokens expr =
+  let module A = Shell_arith in
+  match A.tokenize int_of_string_opt expr with
+  | A.Token_error message -> raise (Arith_error message)
+  | A.Token_budget_exhausted -> raise (Arith_error "arithmetic token budget exhausted")
+  | A.Tokenized tokens -> List.map (function
+      | A.Arith_number value -> `N value
+      | A.Arith_variable name -> `V name
+      | A.Arith_operator op -> `O op) tokens
+
+let arith ~get ~set expr =
+  let module A = Shell_arith in
+  let rec perform = function
+    | A.Arith_done value -> value
+    | A.Arith_failed message -> raise (Arith_error message)
+    | A.Arith_read (name, continue) -> perform (continue (get name))
+    | A.Arith_write (name, value, continue) -> set name value; perform continue
+  in
+  perform (A.evaluate int_of_string_opt string_of_int expr)
+
+let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
+
+(* Interpret parameter-expansion effects; all operator decisions are Soma. *)
+let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error spec =
+  let module E = Shell_expand in
+  let checked_nat value = if value < 0 then invalid_arg "shell expansion index" else value in
+  let rec perform = function
+    | E.Parameter_done value -> Lwt.return value
+    | E.Parameter_get (name, continue) -> perform (continue (get name))
+    | E.Parameter_set (name, value, continue) -> set name value; perform continue
+    | E.Parameter_word (text, continue) -> word text >>= fun value -> perform (continue value)
+    | E.Parameter_pattern (text, continue) -> pattern text >>= fun value -> perform (continue value)
+    | E.Parameter_arith (text, continue) ->
+        let result = try Some (arith text) with Arith_error _ -> None in
+        perform (continue result)
+    | E.Parameter_unbound name -> raise (Unbound name)
+    | E.Parameter_fatal (message, status) -> report_error message >>= fun () -> Lwt.fail (Exit_shell status)
+  in
+  perform (E.parameter_value string_of_int Fun.id checked_nat nounset pos spec)
+
+(* ---------- words ----------
+
+   The lexer keeps a word's expansions as markers, filled in when the
+   command runs (so assignments, loops and $? see the current state):
+     \001 K PAYLOAD \002   K = v/V variable spec, c/C command substitution
+                           source, a/A arithmetic; lower case inside double
+                           quotes, upper case unquoted (split, globbed)
+     \003 X                X ('*' '?' '[') is an unquoted glob character
+   Expansion adds, inside its buffer:
+     \004 X                X is a quoted * ? [ or \ (a literal in patterns)
+     \005                  a field separator from an unquoted expansion *)
+
+(* index just past the ')' that closes the '(' at i, skipping quotes *)
+let close_paren src i =
+  if i < 0 then invalid_arg "shell scanner index";
+  if i >= String.length src then String.length src else Scan.close_paren src i
+let close_brace src i =
+  if i < 0 then invalid_arg "shell scanner index";
+  if i >= String.length src then None else Scan.close_brace src i
+
+(* $'...': ANSI-C quoting *)
+let ansi_c = Words.ansi_c
+
+(* a $... expansion at src.[i]: [mark] adds a marker (or [add] the plain
+   text); returns the index after it *)
+let scan_dollar src i ~quoted ~mark ~add =
+  if i < 0 || i >= String.length src then invalid_arg "shell dollar index";
+  let result = Scan.scan_dollar quoted src i in
+  (match result.Scan.dollar_output with
+  | Scan.Dollar_literal text -> add text
+  | Scan.Dollar_marker (kind, payload) -> mark kind payload);
+  result.Scan.dollar_next
+
+(* a tilde-prefix at src.[i] = '~': the login name after it (often "")
+   and where it ends, when it ends at a '/', the end of the word, or (in an
+   assignment's value) a ':' *)
+let tilde_prefix src i ~assignment =
+  if i < 0 || i >= String.length src then invalid_arg "shell tilde index";
+  Scan.tilde_prefix assignment src i
+
+(* the word so far is NAME= or NAME=...: (tilde-prefixes follow its = and :) *)
+let in_assignment = Words.in_assignment
+
+(* text as one word, encoded like the lexer encodes words: for the
+   operands of ${v:-word}, ${v#pattern} ... *)
+let encode src =
+  match Shell_encode.encode src with
+  | Some word -> word
+  | None -> invalid_arg "shell word encoding budget exhausted"
+
+(* the plain text of an expanded word, and its glob pattern *)
+let display = Words.display
+let to_pattern = Words.to_pattern
+
+(* pathname expansion; [pat] uses \ for literal characters *)
+let glob_paths cwd pattern =
+  Shell_fields_adapter.paths pattern
+    ~lookup:(fun path -> match Vfs.lookup ~cwd (if path = "" then "." else path) with
+      | None -> None
+      | Some ({kind=Dir _;_} as node) -> Some (Shell_fields.Path_directory node)
+      | Some _ -> Some Shell_fields.Path_file)
+    ~entries:(fun node -> List.map fst (Cmd.sorted_entries node))
+
+let builtins =
+  [ "sh"; "bash"; "dash"; "zsh"; "echo"; "printf"; "cat"; "ls"; "pwd"; "mkdir"; "rm"; "rmdir";
+    "touch"; "true"; "false"; "test"; "["; "head"; "tail"; "wc"; "grep"; "egrep"; "fgrep"; "rg"; "sed"; "nl";
+    "find"; "cp"; "mv"; "which"; "env"; "printenv"; "uname"; "whoami"; "id"; "date"; "sleep"; "basename";
+    "dirname"; "apply_patch"; "applypatch"; "git"; "tee"; "sort"; "uniq"; "stat"; "realpath";
+    "readlink"; "chmod"; "ln"; "xargs"; "tr"; "cut"; "seq"; "yes"; "hostname"; "file"; "diff"; "cmp";
+    "mktemp"; "md5sum"; "sha1sum"; "sha224sum"; "sha256sum"; "sha384sum"; "sha512sum"; "b2sum";
+    "tac"; "rev"; "paste"; "comm"; "nproc"; "timeout"; "expr"; "pantheon-inbox" ]
+
+(* names `type` and `command -v` report as shell builtins *)
+let shell_builtins =
+  [ "cd"; "echo"; "printf"; "read"; "set"; "export"; "unset"; "source"; "."; "eval"; "exec"; "exit"; "return"; "shift"; "test"; "[";
+    "true"; "false"; "pwd"; "type"; "command"; "builtin"; "let"; "local"; "declare"; "typeset"; "readonly"; "trap"; "wait"; "alias";
+    "unalias"; "hash"; "ulimit"; "umask"; "break"; "continue"; ":"; "shopt"; "times"; "jobs"; "compgen" ]
+
+(* ---------- output plumbing for one command ---------- *)
+
+type out = { o : string -> unit Lwt.t; e : string -> unit Lwt.t }
+
+let lines = Cmd.lines
+let unlines = Cmd.unlines
+
+let abs io p = Vfs.normalize ~cwd:io.state.State.state_cwd p
+
+let read_path io p =
+  match Vfs.resolve ~cwd:io.state.State.state_cwd p with
+  | { kind = Chr "null"; _ }, _ -> Lwt.return (Ok "")
+  | n, _ -> (match n.kind with Dir _ -> Lwt.return (Error "Is a directory") | Builtin b -> Lwt.return (Ok (Cmd.builtin_image b)) | Chr _ -> Lwt.return (Ok "") | _ -> Vfs.read_string n >|= fun s -> Ok s)
+  | exception Vfs.Err e -> Lwt.return (Error (Cmd.strerror e))
+
+let write_path ?(append = false) io p data =
+  let open Vfs in
+  match resolve ~cwd:io.state.State.state_cwd p with
+  | { kind = Chr _; _ }, _ -> Lwt.return_unit
+  | n, _ ->
+      let pos = if append then size n else 0 in
+      (if append then Lwt.return_unit else truncate n 0) >>= fun () ->
+      write_bytes n pos (Bytes.of_string data) 0 (String.length data) >|= ignore
+  | exception Err _ ->
+      let dir, name = parent ~cwd:io.state.State.state_cwd p in
+      add dir name (new_file data);
+      Lwt.return_unit
+
+let opt_flags = Shell_output.opt_flags
+let has fl c = List.mem c fl
+let echo_escapes = Shell_output_adapter.echo_escapes
+
+(* quoting as bash's printf %q and set -x write it *)
+let shell_quote = Words.shell_quote
+let backslash_quote = Words.backslash_quote
+
+(* printf FORMAT ARGS: the format is reused while arguments remain *)
+let printf_format = Shell_output_adapter.printf_format
+
+(* test / [ / [[ : args are (text, pattern) pairs *)
+let test_eval_with ~native_map ~effects_map io ~dbl args =
+  let module P = Shell_predicates in
+  let native : (Vfs.node, Regex.t, Re.Group.t) P.test_intrinsics = {
+    P.expression_native=Shell_predicates_adapter.expr_native;
+    node_kind=(fun node -> match node.Vfs.kind with
+      | File _ -> P.Predicate_file | Builtin _ -> P.Predicate_builtin | Dir _ -> P.Predicate_directory
+      | Symlink _ -> P.Predicate_symlink | Chr _ -> P.Predicate_character);
+    node_size=Vfs.size;node_mode=(fun node -> node.Vfs.mode);
+    node_time_newer=(fun a b -> a.Vfs.mtime > b.Vfs.mtime);
+    node_time_older=(fun a b -> a.Vfs.mtime < b.Vfs.mtime);node_same=(==);
+  } in
+  let effects : (Vfs.node,Regex.t,Re.Group.t) Shell_predicates_adapter.test_effects = {
+    lookup=(fun follow path -> Vfs.lookup ~follow ~cwd:io.state.State.state_cwd path);
+    variable=(fun name -> io_get io name <> None);
+    option_flag=(function P.Predicate_errexit -> io.state.State.state_errexit
+      | P.Predicate_nounset -> io.state.State.state_nounset | P.Predicate_xtrace -> io.state.State.state_xtrace
+      | P.Predicate_pipefail -> io.state.State.state_pipefail);
+    arithmetic=(fun text -> try arith_io io text with Arith_error message -> raise (Failure message));
+    clear_rematch=(fun () -> io.state <- State.with_env io.state (List.filter P.keep_rematch_binding io.state.State.state_env));
+    compile=(Regex.compile Regex.Ere);execute=(fun regex text -> Regex.exec regex text);
+    group_count=(fun regex -> regex.Regex.groups);group=Re.Group.get;set=(set_var io);
+  } in Shell_predicates_adapter.test_eval_with (native_map native) (effects_map effects) ~dbl args
+
+let test_eval = test_eval_with ~native_map:Fun.id ~effects_map:Fun.id
+
+(* expr ARGS: GNU expr's grammar *)
+let expr_eval = Shell_predicates_adapter.expr_eval
+
+(* ---------- apply_patch (Codex patch format) ---------- *)
+
+let patch_effects io out stdin =
+  {
+    Shell_patch_adapter.strings=Shell_patch_adapter.native_strings;absolute=(abs io);dirname=Filename.dirname;mkdir=(fun path -> ignore (Vfs.mkdir_p path));
+    parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+    remove=(fun directory name -> Hashtbl.remove (Vfs.entries directory) name);
+    read=(read_path io);write=(write_path io);array=Array.of_list;values=Array.to_list;length=Array.length;get=Array.get;slice=Array.sub;
+    stdout=out.o;stderr=out.e;stdin;
+  }
+
+let apply_patch io text out = Shell_patch_adapter.apply (patch_effects io out Cmd.no_input) text
+
+(* ---------- file commands that stay here ---------- *)
+
+let perm_bits (n : Vfs.node) =
+  let m = n.mode in
+  let b i c = if m land (1 lsl i) <> 0 then c else '-' in
+  Printf.sprintf "%c%c%c%c%c%c%c%c%c" (b 8 'r') (b 7 'w') (b 6 'x') (b 5 'r') (b 4 'w') (b 3 'x') (b 2 'r') (b 1 'w') (b 0 'x')
+
+(* chmod MODE: octal or symbolic ([ugoa]*[+-=][rwxX]*, comma separated) *)
+let apply_mode spec (n : Vfs.node) =
+  match int_of_string_opt ("0o" ^ spec) with
+  | Some m -> n.mode <- m; true
+  | None ->
+      List.for_all
+        (fun clause ->
+          let i = ref 0 and who = ref 0 in
+          while !i < String.length clause && String.contains "ugoa" clause.[!i] do
+            (who := !who lor match clause.[!i] with 'u' -> 0o4700 | 'g' -> 0o2070 | 'o' -> 0o1007 | _ -> 0o7777);
+            incr i
+          done;
+          let who = if !who = 0 then 0o7777 else !who in
+          if !i >= String.length clause || not (String.contains "+-=" clause.[!i]) then false
+          else
+            let op = clause.[!i] in
+            let perms = String.fold_left (fun a c -> a lor match c with 'r' -> 0o444 | 'w' -> 0o222 | 'x' -> 0o111 | 'X' -> (match n.kind with Dir _ -> 0o111 | _ -> if n.mode land 0o111 <> 0 then 0o111 else 0) | 's' -> 0o6000 | 't' -> 0o1000 | _ -> 0) 0 (drop (!i + 1) clause) in
+            let bits = perms land who in
+            (match op with '+' -> n.mode <- n.mode lor bits | '-' -> n.mode <- n.mode land lnot bits | _ -> n.mode <- (n.mode land lnot (who land 0o7777)) lor bits);
+            true)
+        (String.split_on_char ',' spec)
+
+let copy_effects = {
+  Shell_transfer_adapter.view=(fun (node:Vfs.node) -> match node.kind with
+    | Dir table -> Shell_transfer.Clone_directory table
+    | File {data=Vfs.Mem{b;size}} -> Shell_transfer.Clone_memory(b,size)
+    | File {data=(Vfs.Disk _ as data)} -> Shell_transfer.Clone_disk data
+    | kind -> Shell_transfer.Clone_other kind);
+  table_size=Hashtbl.length;create_table=Hashtbl.create;iter=Hashtbl.iter;replace=Hashtbl.replace;
+  mode=(fun (node:Vfs.node) -> node.mode);subbytes=(fun bytes size -> Bytes.sub bytes 0 size);
+  make_directory=(fun table mode -> Vfs.mk (Dir table) mode);
+  make_memory=(fun bytes size mode -> Vfs.mk (File{data=Vfs.Mem{b=bytes;size}}) mode);
+  make_disk=(fun data mode -> Vfs.mk (File{data}) mode);make_other=Vfs.mk;
+  get_mtime=(fun (node:Vfs.node) -> node.mtime);put_mtime=(fun (node:Vfs.node) value -> node.mtime<-value);
+}
+let copy_node node = Shell_transfer_adapter.copy copy_effects node
+
+(* Canonical path keeps the public missing-component threshold. *)
+let path_core io = {
+  Shell_paths_adapter.strings=Shell_paths_adapter.native_strings;
+  normalize=(fun path -> Vfs.normalize ~cwd:io.state.State.state_cwd path);
+  resolve_root=(fun path -> snd(Vfs.resolve ~cwd:"/" path));
+  is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+}
+let canonical io ~missing path = Shell_paths_adapter.canonical (path_core io) ~missing path
+let relative_to ~base path = Shell_paths_adapter.relative ~base path
+
+(* ---------- commands ---------- *)
+
+(* stdin sources that `read` consumes a line at a time (a while loop's
+   input), keyed by the closure itself *)
+let consumable : ((unit -> string Lwt.t) * string option ref) list ref = ref []
+
+let script_exit f = Lwt.catch f (function Exit_shell rc -> Lwt.return rc | Return rc -> Lwt.return rc | Break _ | Continue _ -> Lwt.return 0 | e -> Lwt.fail e)
+
+(* run [f] with the shell state it may change restored afterwards *)
+let subshell io f =
+  let saved = io.state and channels = io.channels and piped = io.piped in
+  Lwt.finalize (fun () -> script_exit f) (fun () ->
+      io.state <- State.restore_scope saved io.state;
+      io.channels <- channels; io.piped <- piped;
+      Lwt.return_unit)
+
+(* Images that ship jj (/usr/bin/jj) have no git. The answer names the jj
+   command for the git subcommand the agent ran, so it can switch at once. *)
+let jj_for_git args =
+  let rec sub = function
+    | ("-C" | "-c" | "--git-dir" | "--work-tree") :: _ :: r -> sub r
+    | a :: r when a <> "" && a.[0] = '-' -> sub r
+    | a :: _ -> Some a
+    | [] -> None
+  in
+  let instead = match sub args with
+    | Some "status" -> "run `jj st`"
+    | Some "diff" -> "run `jj diff --git`"
+    | Some "log" -> "run `jj log`"
+    | Some "show" -> "run `jj show --git`"
+    | Some "ls-files" -> "run `jj file list`"
+    | Some "rev-parse" -> "the commit the run began from is `jj log -r @- --no-graph -T commit_id`"
+    | Some ("add" | "rm" | "mv" | "stage") -> "there is nothing to stage: jj tracks new, changed and deleted files by itself (see `jj st`)"
+    | Some "commit" -> "run `jj commit -m MESSAGE`"
+    | Some ("restore" | "checkout") -> "run `jj restore PATH` to undo changes to a file"
+    | Some "blame" -> "run `jj file annotate PATH`"
+    | Some "grep" -> "run `grep -rn PATTERN .`"
+    | _ -> "run `jj st` to see what changed"
+  in
+  "Use `jj` not `git`: " ^ instead ^ ".\n"
+  ^ "jj equivalents: jj st (status), jj diff --git (diff), jj log, jj show --git, jj file list (ls-files); no staging.\n"
+
+(* how Grok Build's bash tool wrapper begins *)
+let grok_wrapper = "IFS= builtin read -r -d '' __grok_user_cmd <&5;"
+
+(* Lexing and parsing are explicit boundaries for the Soma migration.
+   Heredoc slots remain shared with the executor. *)
+let lex src =
+  let module L = Shell_lexer in
+  match L.lex src with
+  | None -> invalid_arg "shell lexer budget exhausted"
+  | Some result ->
+      let slots = Array.init result.L.lexical_slots (fun _ -> ref "") in
+      List.iter (fun (index, body) -> slots.(index) := body) result.L.lexical_bodies;
+      List.map (function
+        | L.Lex_word text -> Syntax.W text
+        | L.Lex_op text -> Syntax.Op text
+        | L.Lex_redir text -> Syntax.Redir text
+        | L.Lex_heredoc index -> Syntax.Heredoc slots.(index)) result.L.lexical_tokens
+
+let parse_tokens toks =
+  match Syntax.parse toks with
+  | Some (script, _) -> Some script
+  | None -> None
+
+let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
+  let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
+  let ctx () = { Cmd.cwd = io.state.State.state_cwd; env = io.state.State.state_env; out = out.o; err = out.e; stdin; piped = io.piped;
+                 run = (fun argv ~stdin ~out:o -> command io argv ~stdin { o; e = out.e }) } in
+  let path_lookup n =
+    let path = try List.assoc "PATH" io.state.State.state_env with Not_found -> "/usr/bin:/bin" in
+    List.find_map (fun d -> let p = (if d = "" then "." else d) ^ "/" ^ n in if Vfs.lookup ~cwd:io.state.State.state_cwd p <> None then Some p else None) (String.split_on_char ':' path)
+  in
+  match argv with
+  | [] -> Lwt.return 0
+  | name :: args -> (
+      let name = if String.contains name '/' && Vfs.lookup ~cwd:io.state.State.state_cwd name <> None then Filename.basename name else if String.contains name '/' then name else name in
+      let name = match Vfs.lookup ~cwd:io.state.State.state_cwd name with Some { kind = Builtin b; _ } when String.contains name '/' -> b | _ -> Filename.basename name in
+      match Command.classify (fun () -> path_lookup "jj" <> None) name args with
+      | Command.Builtin_true -> Lwt.return 0
+      | Command.Builtin_false -> Lwt.return 1
+      | Command.Builtin_builtin -> command io args ~stdin out
+      (* images that ship jj (/usr/bin/jj) have no git: point agents at jj *)
+      | Command.Builtin_git -> fail (jj_for_git args)
+      (* the agent's side of its Pantheon node (lx/pinbox.ml) *)
+      | Command.Builtin_pantheon_inbox -> Pinbox.run (ctx ()) args
+      | Command.Builtin_eval -> run_script io (String.concat " " args) ~stdin out
+      | Command.Builtin_source -> (
+          match args with
+          | f :: rest -> (
+              let f = if String.contains f '/' then f else match path_lookup f with Some p when Vfs.lookup ~cwd:io.state.State.state_cwd f = None -> p | _ -> f in
+              read_path io f >>= function
+              | Ok s ->
+                  let saved = io.state.State.state_pos in
+                  if rest <> [] then (io.state <- State.with_pos io.state (rest));
+                  Lwt.finalize (fun () -> Lwt.catch (fun () -> run_script io s ~stdin out) (function Return rc -> Lwt.return rc | e -> Lwt.fail e)) (fun () -> if rest <> [] then (io.state <- State.with_pos io.state (saved)); Lwt.return_unit)
+              | Error e -> fail (name ^ ": " ^ f ^ ": " ^ e ^ "\n"))
+          | [] -> fail ~rc:2 (name ^ ": filename argument required\n"))
+      | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
+      | Command.Builtin_export ->
+          if name = "local" && io.state.State.state_locals = [] then fail "sh: local: can only be used in a function\n"
+          else if args = [] || args = [ "-p" ] then out.o (unlines (List.map (fun (k, v) -> "declare -x " ^ k ^ "=\"" ^ v ^ "\"") (List.sort compare io.state.State.state_env))) >|= fun () -> 0
+          else (assign_builtin io name args; Lwt.return 0)
+      | Command.Builtin_set ->
+          (match args with
+          | [] -> out.o (unlines (List.map (fun (k,v) -> k ^ "=" ^ shell_quote v) (List.sort compare io.state.State.state_env))) >|= fun () -> 0
+          | _ -> io.state <- State.set_arguments io.state args; Lwt.return 0)
+      | Command.Builtin_shift ->
+          let state, result = State.shift_positions int_of_string_opt Fun.id io.state args in
+          io.state <- state; Lwt.return result
+      | Command.Builtin_exit -> Lwt.fail (Exit_shell (State.exit_status int_of_string_opt io.state.State.state_status args))
+      | Command.Builtin_return -> Lwt.fail (Return (State.exit_status int_of_string_opt io.state.State.state_status args))
+      | Command.Builtin_break -> Lwt.fail (Break (State.loop_levels int_of_string_opt args))
+      | Command.Builtin_continue -> Lwt.fail (Continue (State.loop_levels int_of_string_opt args))
+      | Command.Builtin_read ->
+          let effects = {
+            Shell_read_adapter.strings=Shell_read_adapter.native_strings;
+            consumable=(fun () -> List.assq_opt stdin !consumable);get_cache=(fun state -> !state);put_cache=(fun state value -> state:=value);stdin;
+            buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;
+            environment=(fun () -> io.state.State.state_env);set=(set_var io);
+          } in Shell_read_adapter.run effects args
+      | Command.Builtin_double_test -> (
+          let args = match List.rev args with "]]" :: r -> List.rev r | _ -> args in
+          match test_eval io ~dbl:true (List.map (fun a -> (a, a)) args) with Ok b -> Lwt.return (if b then 0 else 1) | Error m -> fail ~rc:2 ("sh: [[: " ^ m ^ "\n"))
+      | Command.Builtin_arithmetic -> Lwt.return (match args with [] -> 1 | l -> if (try arith_io io (String.concat " " l) with Arith_error _ -> 0) <> 0 then 0 else 1)
+      | Command.Builtin_let -> (
+          match args with
+          | [] -> fail ~rc:2 "sh: let: expression expected\n"
+          | l -> (match List.fold_left (fun _ a -> arith_io io a) 0 l with v -> Lwt.return (if v <> 0 then 0 else 1) | exception Arith_error m -> fail ("sh: let: " ^ m ^ "\n")))
+      | Command.Builtin_trap -> io.state <- State.trap io.state args; Lwt.return 0
+      | Command.Builtin_compgen ->
+          (* the completion lists scripts read: Claude Code's snapshot runs
+             compgen -e to save the exported variables *)
+          let rec go acc prefix = function
+            | ("-e" | "-v") :: r -> go (`Vars :: acc) prefix r
+            | "-A" :: ("variable" | "export") :: r -> go (`Vars :: acc) prefix r
+            | "-A" :: "function" :: r -> go (`Funcs :: acc) prefix r
+            | "-A" :: ("builtin" | "command") :: r | ("-b" | "-c") :: r -> go (`Cmds :: acc) prefix r
+            | "-k" :: r | "-A" :: "keyword" :: r -> go (`Keywords :: acc) prefix r
+            | "-A" :: _ :: r -> go acc prefix r
+            | "--" :: w :: _ -> (acc, w)
+            | a :: r when a <> "" && a.[0] = '-' -> go acc prefix r
+            | w :: _ -> (acc, w)
+            | [] -> (acc, prefix)
+          in
+          let kinds, prefix = go [] "" args in
+          let names = function
+            | `Vars -> List.map fst io.state.State.state_env
+            | `Funcs -> List.map fst io.state.State.state_funcs
+            | `Cmds -> shell_builtins @ builtins @ List.map fst io.state.State.state_funcs
+            | `Keywords -> [ "if"; "then"; "else"; "elif"; "fi"; "case"; "esac"; "for"; "select"; "while"; "until"; "do"; "done"; "in"; "function"; "time"; "{"; "}"; "!"; "[["; "]]" ]
+          in
+          let all = List.sort_uniq compare (List.filter (starts_with prefix) (List.concat_map names kinds)) in
+          if all = [] then Lwt.return 1 else out.o (unlines all) >|= fun () -> 0
+      | Command.Builtin_shopt ->
+          (* shell state this interpreter does not keep *)
+          Lwt.return 0
+      | Command.Builtin_sh ->
+          let effects = {
+            Shell_launch_adapter.strings=Shell_launch_adapter.native_strings;wrapper=grok_wrapper;stdin=(fun (stdin,_) -> stdin());read=(read_path io);
+            subshell=(subshell io);script_exit;
+            empty_input=(fun (_,out) -> (Cmd.no_input,out));merged_output=(fun (stdin,out) -> (stdin,{o=out.o;e=out.o}));
+            run_script=(fun source (stdin,out) -> run_script io source ~stdin out);
+            arg0=(fun value -> io.state <- State.with_arg0 io.state value);
+            positions=(fun values -> io.state <- State.with_pos io.state values);
+            clear_functions=(fun () -> io.state <- State.with_funcs io.state []);clear_locals=(fun () -> io.state <- State.with_locals io.state []);
+            condition=(fun value -> io.state <- State.with_cond io.state value);
+            put_trap=(fun value -> io.state <- State.with_exit_trap io.state value);get_trap=(fun () -> io.state.State.state_exit_trap);
+            flag=(fun which value -> io.state <- (match which with Shell_launch.Flag_errexit -> State.with_errexit io.state value
+              | Shell_launch.Flag_nounset -> State.with_nounset io.state value | Shell_launch.Flag_xtrace -> State.with_xtrace io.state value | Shell_launch.Flag_pipefail -> State.with_pipefail io.state value));
+            status=(fun value -> io.state <- State.with_status io.state value);
+            environment=(fun () -> io.state.State.state_env);put_environment=(fun values -> io.state <- State.with_env io.state values);
+            buffer=(fun () -> Buffer.create 256);read_descriptor=(read_fd io);index=String.index_opt;slice=String.sub;append=Buffer.add_string;contents=Buffer.contents;
+            report=(fun (_,out) text -> out.e text);
+          } in Shell_launch_adapter.run effects name args (stdin,out)
+      | Command.Builtin_echo ->
+          let rec flags n e = function
+            | a :: r when String.length a > 1 && a.[0] = '-' && String.for_all (fun c -> c = 'n' || c = 'e' || c = 'E') (drop 1 a) ->
+                flags (n || String.contains a 'n') (if String.contains a 'e' then true else if String.contains a 'E' then false else e) r
+            | r -> (n, e, r)
+          in
+          let no_nl, esc, words = flags false false args in
+          let s = String.concat " " words in
+          let s, stop = if esc then echo_escapes s else (s, false) in
+          out.o (s ^ if no_nl || stop then "" else "\n") >|= fun () -> 0
+      | Command.Builtin_printf -> (
+          let var, args = match args with "-v" :: v :: r -> (Some v, r) | r -> (None, r) in
+          let args = match args with "--" :: r -> r | r -> r in
+          match args with
+          | [] -> fail ~rc:2 "printf: usage: printf [-v var] format [arguments]\n"
+          | fmt :: rest ->
+              let s, errors = printf_format fmt rest in
+              (match var with Some v -> set_var io v s; Lwt.return_unit | None -> out.o s) >>= fun () ->
+              Lwt_list.iter_s (fun e -> out.e ("printf: " ^ e ^ "\n")) errors >|= fun () -> if errors = [] then 0 else 1)
+      | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
+      | Command.Builtin_cd -> (
+          let args = List.filter (fun a -> a <> "-L" && a <> "-P" && a <> "-e" && a <> "-@") args in
+          let args = match args with "--" :: r -> r | r -> r in
+          let back = args = [ "-" ] in
+          let target = match args with [] -> (try List.assoc "HOME" io.state.State.state_env with Not_found -> "/") | "-" :: _ -> (try List.assoc "OLDPWD" io.state.State.state_env with Not_found -> io.state.State.state_cwd) | d :: _ -> d in
+          match Vfs.resolve ~cwd:io.state.State.state_cwd target with
+          | { kind = Dir _; _ }, p ->
+              set_var io "OLDPWD" io.state.State.state_cwd;
+              (io.state <- State.with_cwd io.state (p));
+              set_var io "PWD" p;
+              if back then out.o (p ^ "\n") >|= fun () -> 0 else Lwt.return 0
+          | _ -> fail ("sh: cd: " ^ target ^ ": Not a directory\n")
+          | exception Vfs.Err _ -> fail ("sh: cd: " ^ target ^ ": No such file or directory\n"))
+      | Command.Builtin_tee ->
+          stdin () >>= fun s ->
+          let append = List.mem "-a" args || List.mem "--append" args in
+          Lwt_list.iter_s (fun f -> write_path ~append io f s) (List.filter (fun a -> a <> "" && a.[0] <> '-') args) >>= fun () ->
+          out.o s >|= fun () -> 0
+      | Command.Builtin_ls ->
+          let fl, paths = opt_flags args in
+          let all = has fl 'a' and almost = has fl 'A' and long = has fl 'l' || has fl 'n' || has fl 'g' || has fl 'o' in
+          let classify = has fl 'F' and slash = has fl 'p' and dir_itself = has fl 'd' and recursive = has fl 'R' in
+          let human = has fl 'h' in
+          let size_str n = if not human then string_of_int n else if n < 1024 then string_of_int n else if n < 1048576 then Printf.sprintf "%.1fK" (float_of_int n /. 1024.) else Printf.sprintf "%.1fM" (float_of_int n /. 1048576.) in
+          let suffix (v : Vfs.node) = match v.kind with Dir _ when classify || slash -> "/" | Symlink _ when classify -> "@" | (File _ | Builtin _) when classify && v.mode land 0o111 <> 0 -> "*" | _ -> "" in
+          let line (k, (v : Vfs.node)) =
+            if long then
+              let t = match v.kind with Dir _ -> 'd' | Symlink _ -> 'l' | Chr _ -> 'c' | _ -> '-' in
+              Printf.sprintf "%c%s %d agent agent %5s %s %s%s%s\n" t (perm_bits v) v.nlink (size_str (Vfs.size v)) (Findx.ls_time v.mtime) k (suffix v) (match v.kind with Symlink s -> " -> " ^ s | _ -> "")
+            else k ^ suffix v ^ "\n"
+          in
+          let order entries =
+            let entries = if has fl 't' then List.stable_sort (fun (_, (a : Vfs.node)) (_, (b : Vfs.node)) -> compare b.mtime a.mtime) entries
+              else if has fl 'S' then List.stable_sort (fun (_, a) (_, b) -> compare (Vfs.size b) (Vfs.size a)) entries else entries in
+            if has fl 'r' then List.rev entries else entries
+          in
+          let listing display (n : Vfs.node) =
+            let entries = List.filter (fun (k, _) -> all || almost || k.[0] <> '.') (Cmd.sorted_entries n) in
+            let entries = if all then ("." , n) :: (".." , n) :: entries else entries in
+            let entries = order entries in
+            let total = if long then Printf.sprintf "total %d\n" (List.fold_left (fun a (_, v) -> a + ((Vfs.size v + 1023) / 1024)) 0 entries) else "" in
+            (total ^ String.concat "" (List.map line entries), List.filter_map (fun (k, (v : Vfs.node)) -> match v.kind with Dir _ when k <> "." && k <> ".." -> Some (Cmd.join display k, v) | _ -> None) entries)
+          in
+          let paths = if paths = [] then [ "." ] else paths in
+          let resolved = List.map (fun p -> (p, match Vfs.resolve ~cwd:io.state.State.state_cwd p with n, _ -> Some n | exception Vfs.Err _ -> None)) paths in
+          let missing = List.filter (fun (_, n) -> n = None) resolved in
+          let files = List.filter_map (fun (p, n) -> match n with Some ({ kind = Dir _; _ }) when not dir_itself -> None | Some n -> Some (p, n) | None -> None) resolved in
+          let dirs = List.filter_map (fun (p, n) -> match n with Some ({ kind = Dir _; _ } as d) when not dir_itself -> Some (p, d) | _ -> None) resolved in
+          Lwt_list.iter_s (fun (p, _) -> out.e ("ls: cannot access '" ^ p ^ "': No such file or directory\n")) missing >>= fun () ->
+          out.o (String.concat "" (List.map line (order files))) >>= fun () ->
+          let headers = List.length paths > 1 || recursive in
+          let first = ref (files = []) in
+          let rec show (display, n) =
+            let text, subdirs = listing display n in
+            let hdr = if headers then (if !first then "" else "\n") ^ display ^ ":\n" else "" in
+            first := false;
+            out.o (hdr ^ text) >>= fun () -> if recursive then Lwt_list.iter_s show subdirs else Lwt.return_unit
+          in
+          Lwt_list.iter_s show dirs >|= fun () -> if missing = [] then 0 else 2
+      | Command.Builtin_mkdir ->
+          let fl, paths = opt_flags (let rec strip = function "-m" :: _ :: r -> strip r | a :: r when starts_with "--mode=" a -> strip r | a :: r -> a :: strip r | [] -> [] in strip args) in
+          if paths = [] then fail "mkdir: missing operand\n"
+          else
+          Lwt_list.fold_left_s
+            (fun rc p ->
+              if has fl 'p' then
+                match Vfs.mkdir_p (abs io p) with
+                | _ -> Lwt.return rc
+                | exception Vfs.Err _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': Not a directory\n") >|= fun () -> 1
+              else
+                match Vfs.lookup ~cwd:io.state.State.state_cwd p with
+                | Some _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': File exists\n") >|= fun () -> 1
+                | None -> (
+                    match Vfs.parent ~cwd:io.state.State.state_cwd p with
+                    | dir, nm -> let d = Vfs.mk (Dir (Hashtbl.create 8)) 0o755 in d.mtime <- !Vfs.now (); Vfs.add dir nm d; Lwt.return rc
+                    | exception Vfs.Err _ -> out.e ("mkdir: cannot create directory '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1))
+            0 paths
+      | Command.Builtin_rm ->
+          let fl, paths = opt_flags args in
+          if paths = [] && not (has fl 'f') then fail (name ^ ": missing operand\n")
+          else
+          Lwt_list.fold_left_s
+            (fun rc p ->
+              match Vfs.parent ~cwd:io.state.State.state_cwd p with
+              | dir, nm when Hashtbl.mem (Vfs.entries dir) nm ->
+                  let n = Hashtbl.find (Vfs.entries dir) nm in
+                  (match n.kind with
+                  | Dir h when name = "rm" && not (has fl 'r' || has fl 'R' || (has fl 'd' && Hashtbl.length h = 0)) -> out.e ("rm: cannot remove '" ^ p ^ "': Is a directory\n") >|= fun () -> 1
+                  | Dir h when name = "rmdir" && Hashtbl.length h > 0 -> out.e ("rmdir: failed to remove '" ^ p ^ "': Directory not empty\n") >|= fun () -> 1
+                  | Dir _ -> Hashtbl.remove (Vfs.entries dir) nm; Lwt.return rc
+                  | _ when name = "rmdir" -> out.e ("rmdir: failed to remove '" ^ p ^ "': Not a directory\n") >|= fun () -> 1
+                  | _ -> Hashtbl.remove (Vfs.entries dir) nm; Lwt.return rc)
+              | _ -> if has fl 'f' then Lwt.return rc else out.e (name ^ ": cannot remove '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1
+              | exception Vfs.Err _ -> if has fl 'f' then Lwt.return rc else out.e (name ^ ": cannot remove '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1)
+            0 paths
+      | Command.Builtin_touch ->
+          let rec strip = function ("-d" | "-t" | "-r") :: _ :: r -> strip r | a :: r -> a :: strip r | [] -> [] in
+          let fl, files = opt_flags (strip args) in
+          Lwt_list.fold_left_s
+            (fun rc p ->
+              match Vfs.lookup ~cwd:io.state.State.state_cwd p with
+              | Some n -> n.mtime <- !Vfs.now (); Lwt.return rc
+              | None ->
+                  if has fl 'c' then Lwt.return rc
+                  else match Vfs.parent ~cwd:io.state.State.state_cwd p with
+                    | _ -> write_path io p "" >|= fun () -> rc
+                    | exception Vfs.Err _ -> out.e ("touch: cannot touch '" ^ p ^ "': No such file or directory\n") >|= fun () -> 1)
+            0 files
+      | Command.Builtin_test -> (
+          let args = if name = "[" then (match List.rev args with "]" :: r -> Ok (List.rev r) | _ -> Error "[: missing `]'") else Ok args in
+          match args with
+          | Error m -> fail ~rc:2 ("sh: " ^ m ^ "\n")
+          | Ok args -> (
+              match test_eval io ~dbl:false (List.map (fun a -> (a, a)) args) with
+              | Ok b -> Lwt.return (if b then 0 else 1)
+              | Error m -> fail ~rc:2 ("sh: " ^ name ^ ": " ^ m ^ "\n")))
+      | Command.Builtin_cat -> Textutil.cat (ctx ()) args
+      | Command.Builtin_head -> Textutil.head_tail ~tail:false (ctx ()) args
+      | Command.Builtin_tail -> Textutil.head_tail ~tail:true (ctx ()) args
+      | Command.Builtin_wc -> Textutil.wc (ctx ()) args
+      | Command.Builtin_grep -> Search.grep (ctx ()) args
+      | Command.Builtin_egrep -> Search.grep (ctx ()) ("-E" :: args)
+      | Command.Builtin_fgrep -> Search.grep (ctx ()) ("-F" :: args)
+      | Command.Builtin_rg -> Search.rg (ctx ()) args
+      (* Claude Code's shell snapshot runs grep and find as its embedded
+         ugrep and bfs, (exec -a ugrep /usr/bin/claude -G --ignore-files
+         ...): the same searches, with their extra options dropped *)
+      | Command.Builtin_ugrep -> Search.grep (ctx ()) (List.filter (fun a -> a <> "--ignore-files" && a <> "--hidden" && not (starts_with "--encoding=" a)) args)
+      | Command.Builtin_bfs ->
+          let rec strip = function "-S" :: _ :: r -> strip r | "-regextype" :: "findutils-default" :: r -> strip r | r -> r in
+          Findx.find (ctx ()) (strip args)
+      | Command.Builtin_sed -> Sed.run (ctx ()) args
+      | Command.Builtin_find -> Findx.find (ctx ()) args
+      | Command.Builtin_xargs -> Findx.xargs (ctx ()) args
+      | Command.Builtin_sort -> Textutil.sort (ctx ()) args
+      | Command.Builtin_uniq -> Textutil.uniq (ctx ()) args
+      | Command.Builtin_cut -> Textutil.cut (ctx ()) args
+      | Command.Builtin_tr -> Textutil.tr (ctx ()) args
+      | Command.Builtin_seq -> Textutil.seq (ctx ()) args
+      | Command.Builtin_tac -> Textutil.tac (ctx ()) args
+      | Command.Builtin_rev -> Textutil.rev (ctx ()) args
+      | Command.Builtin_paste -> Textutil.paste (ctx ()) args
+      | Command.Builtin_comm -> Textutil.comm (ctx ()) args
+      | Command.Builtin_diff -> Textutil.diff (ctx ()) args
+      | Command.Builtin_cmp -> Textutil.cmp (ctx ()) args
+      | Command.Builtin_mktemp -> Textutil.mktemp (ctx ()) args
+      | Command.Builtin_md5sum -> Textutil.checksum (String.sub name 0 (String.length name - 3)) (ctx ()) args
+      | Command.Builtin_date -> Textutil.date (ctx ()) args
+      | Command.Builtin_nl -> (
+          let files = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
+          (match files with [] -> stdin () >|= fun s -> Ok s | f :: _ -> read_path io f) >>= function
+          | Ok s -> out.o (String.concat "" (List.mapi (fun i l -> Printf.sprintf "%6d\t%s\n" (i + 1) l) (lines s))) >|= fun () -> 0
+          | Error e -> fail ("nl: " ^ e ^ "\n"))
+      | Command.Builtin_cp ->
+          let effects = {
+            Shell_transfer_adapter.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
+            kind=(fun (node:Vfs.node) -> match node.kind with Dir _ -> Shell_transfer.Node_directory | File _ -> Shell_transfer.Node_file | _ -> Shell_transfer.Node_other);
+            resolve=(fun ~follow path -> Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path);
+            parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+            absolute=(abs io);basename=Filename.basename;join=Cmd.join;
+            entries=Vfs.entries;find=Hashtbl.find_opt;remove=Hashtbl.remove;add=Vfs.add;
+            copy=copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=out.e;
+          } in Shell_transfer_adapter.run effects name args
+      | Command.Builtin_type ->
+          let names = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
+          let tflag = List.mem "-t" args and pflag = List.mem "-p" args || List.mem "-P" args in
+          Lwt_list.fold_left_s
+            (fun rc n ->
+              if List.mem_assoc n io.state.State.state_funcs && not pflag then out.o (if tflag then "function\n" else n ^ " is a function\n") >|= fun () -> rc
+              else if List.mem n shell_builtins && not pflag then out.o (if tflag then "builtin\n" else n ^ " is a shell builtin\n") >|= fun () -> rc
+              else match path_lookup n with
+                | Some p -> out.o (if tflag then "file\n" else if pflag then p ^ "\n" else n ^ " is " ^ p ^ "\n") >|= fun () -> rc
+                | None -> (if tflag || pflag then Lwt.return_unit else out.e ("sh: type: " ^ n ^ ": not found\n")) >|= fun () -> 1)
+            0 names
+      | Command.Builtin_command_args -> command io args ~stdin out
+      | Command.Builtin_command_path -> command io (List.tl args) ~stdin out
+      | Command.Builtin_which ->
+          let names = List.filter (fun a -> a <> "" && a.[0] <> '-') args in
+          let verbose = List.mem "-V" args in
+          Lwt_list.fold_left_s
+            (fun rc n ->
+              if name = "command" && (List.mem_assoc n io.state.State.state_funcs || List.mem n shell_builtins) then out.o (if verbose then n ^ " is a shell builtin\n" else n ^ "\n") >|= fun () -> rc
+              else match path_lookup n with
+                | Some p -> out.o ((if verbose then n ^ " is " ^ p else p) ^ "\n") >|= fun () -> rc
+                | None -> Lwt.return 1)
+            0 names
+      | Command.Builtin_env -> (
+          let rec go ign unsets assigns = function
+            | ("-i" | "-" | "--ignore-environment") :: r -> go true unsets assigns r
+            | ("-u" | "--unset") :: v :: r -> go ign (v :: unsets) assigns r
+            | "-0" :: r -> go ign unsets assigns r
+            | "--" :: r -> (ign, unsets, List.rev assigns, r)
+            | a :: r when is_assign a -> go ign unsets (a :: assigns) r
+            | r -> (ign, unsets, List.rev assigns, r)
+          in
+          let ign, unsets, assigns, cmd = go false [] [] args in
+          let saved = io.state.State.state_env in
+          let env = if ign then [] else List.filter (fun (k, _) -> not (List.mem k unsets)) io.state.State.state_env in
+          let env = List.fold_left (fun env a -> match assign_parts a with Some (k, _, v) -> (k, v) :: List.remove_assoc k env | None -> env) env assigns in
+          match cmd with
+          | [] -> out.o (String.concat "" (List.map (fun (k, v) -> k ^ "=" ^ v ^ if List.mem "-0" args then "\000" else "\n") (List.rev env))) >|= fun () -> 0
+          | cmd -> (io.state <- State.with_env io.state (env)); Lwt.finalize (fun () -> command io cmd ~stdin out) (fun () -> (io.state <- State.with_env io.state (saved)); Lwt.return_unit))
+      | Command.Builtin_printenv -> (
+          match List.filter (fun a -> a <> "" && a.[0] <> '-') args with
+          | [] -> out.o (unlines (List.rev_map (fun (k, v) -> k ^ "=" ^ v) io.state.State.state_env)) >|= fun () -> 0
+          | names -> Lwt_list.fold_left_s (fun rc k -> match List.assoc_opt k io.state.State.state_env with Some v -> out.o (v ^ "\n") >|= fun () -> rc | None -> Lwt.return 1) 0 names)
+      | Command.Builtin_uname ->
+          let fl, _ = opt_flags args in
+          let fl = if fl = [] then [ 's' ] else if has fl 'a' then [ 's'; 'n'; 'r'; 'v'; 'm'; 'o' ] else fl in
+          let part = function 's' -> Some "Linux" | 'n' -> Some "mirage" | 'r' -> Some "6.8.0-mirage" | 'v' -> Some "#1 SMP" | 'm' | 'p' | 'i' -> Some "aarch64" | 'o' -> Some "GNU/Linux" | _ -> None in
+          out.o (String.concat " " (List.filter_map part (List.filter (fun c -> List.mem c fl) [ 's'; 'n'; 'r'; 'v'; 'm'; 'p'; 'i'; 'o' ])) ^ "\n") >|= fun () -> 0
+      | Command.Builtin_whoami -> out.o "agent\n" >|= fun () -> 0
+      | Command.Builtin_hostname -> out.o "mirage\n" >|= fun () -> 0
+      | Command.Builtin_nproc -> out.o "1\n" >|= fun () -> 0
+      | Command.Builtin_id ->
+          let fl, _ = opt_flags args in
+          out.o ((if has fl 'u' then (if has fl 'n' then "agent" else "1000") else if has fl 'g' then (if has fl 'n' then "agent" else "1000") else if has fl 'G' then (if has fl 'n' then "agent" else "1000") else "uid=1000(agent) gid=1000(agent) groups=1000(agent)") ^ "\n") >|= fun () -> 0
+      | Command.Builtin_sleep ->
+          let s = List.fold_left (fun acc x -> let v = try float_of_string (let k = String.length x in if k > 1 && String.contains "smhd" x.[k - 1] then String.sub x 0 (k - 1) else x) with _ -> 0. in let mult = let k = String.length x in if k > 0 then (match x.[k - 1] with 'm' -> 60. | 'h' -> 3600. | 'd' -> 86400. | _ -> 1.) else 1. in acc +. (v *. mult)) 0. args in
+          Mirage_sleep.ns (Int64.of_float (s *. 1e9)) >|= fun () -> 0
+      | Command.Builtin_timeout -> (
+          let rec strip = function ("-s" | "--signal" | "-k" | "--kill-after") :: _ :: r -> strip r | a :: r when starts_with "-" a && String.length a > 1 && not (String.for_all (function '0' .. '9' | '.' -> true | _ -> false) (drop 1 a)) -> strip r | r -> r in
+          match strip args with
+          | _duration :: (_ :: _ as cmd) -> command io cmd ~stdin out
+          | _ -> fail ~rc:125 "timeout: missing operand\n")
+      | Command.Builtin_time -> (
+          let t0 = !Vfs.now () in
+          let cmd = match args with "-p" :: r -> r | r -> r in
+          (if cmd = [] then Lwt.return 0 else command io cmd ~stdin out) >>= fun rc ->
+          let dt = !Vfs.now () -. t0 in
+          out.e (Printf.sprintf "\nreal\t%dm%.3fs\nuser\t0m0.000s\nsys\t0m0.000s\n" (int_of_float (dt /. 60.)) (Float.rem dt 60.)) >|= fun () -> rc)
+      | Command.Builtin_expr -> (
+          match expr_eval args with
+          | Ok v -> out.o (v ^ "\n") >|= fun () -> if v = "" || v = "0" then 1 else 0
+          | Error m -> fail ~rc:2 ("expr: " ^ m ^ "\n"))
+      | Command.Builtin_basename -> (
+          let strip_slash s = let k = ref (String.length s) in while !k > 1 && s.[!k - 1] = '/' do decr k done; String.sub s 0 !k in
+          let base s = let s = strip_slash s in if s = "/" then "/" else match String.rindex_opt s '/' with Some i -> drop (i + 1) s | None -> s in
+          let cut_suffix sfx b = if sfx <> "" && b <> sfx && Cmd.ends_with sfx b then String.sub b 0 (String.length b - String.length sfx) else b in
+          let rec opts multi sfx zero = function
+            | "-a" :: r | "--multiple" :: r -> opts true sfx zero r
+            | "-s" :: s :: r -> opts true s zero r
+            | a :: r when starts_with "--suffix=" a -> opts true (drop 9 a) zero r
+            | "-z" :: r -> opts multi sfx true r
+            | "--" :: r -> (multi, sfx, zero, r)
+            | r -> (multi, sfx, zero, r)
+          in
+          match opts false "" false args with
+          | _, _, _, [] -> fail "basename: missing operand\n"
+          | false, _, zero, [ n ] -> out.o (base n ^ if zero then "\000" else "\n") >|= fun () -> 0
+          | false, _, zero, [ n; sfx ] -> out.o (cut_suffix sfx (base n) ^ if zero then "\000" else "\n") >|= fun () -> 0
+          | false, _, _, _ :: _ :: extra :: _ -> fail ("basename: extra operand '" ^ extra ^ "'\n")
+          | true, sfx, zero, names -> out.o (String.concat "" (List.map (fun n -> cut_suffix sfx (base n) ^ if zero then "\000" else "\n") names)) >|= fun () -> 0)
+      | Command.Builtin_dirname -> (
+          let dir s =
+            let strip s = let k = ref (String.length s) in while !k > 1 && s.[!k - 1] = '/' do decr k done; String.sub s 0 !k in
+            let s = strip s in
+            match String.rindex_opt s '/' with None -> "." | Some 0 -> "/" | Some i -> strip (String.sub s 0 i)
+          in
+          match List.filter (fun a -> a <> "-z" && a <> "--zero" && a <> "--") args with
+          | [] -> fail "dirname: missing operand\n"
+          | names -> out.o (String.concat "" (List.map (fun n -> dir n ^ "\n") names)) >|= fun () -> 0)
+      | Command.Builtin_realpath ->
+          let effects = {
+            Shell_paths_adapter.core=path_core io;maximum=max_int;
+            lookup=(fun path -> Vfs.lookup ~follow:false ~cwd:io.state.State.state_cwd path);
+            view=(fun (node:Vfs.node) -> match node.kind with Symlink target -> Shell_paths.Path_symlink target | _ -> Shell_paths.Path_other);
+            stdout=out.o;stderr=out.e;
+          } in Shell_paths_adapter.run effects name args
+      | Command.Builtin_chmod -> (
+          let fl, rest = opt_flags (List.filter (fun a -> a <> "-R" && a <> "--recursive" && a <> "-v" && a <> "-f" && a <> "-c") args) in
+          ignore fl;
+          let mode, files = match args |> List.filter (fun a -> a <> "-R" && a <> "--recursive" && a <> "-v" && a <> "-f" && a <> "-c") with m :: fs -> (m, fs) | [] -> ("", []) in
+          ignore rest;
+          let recursive = List.mem "-R" args || List.mem "--recursive" args in
+          if mode = "" || files = [] then fail "chmod: missing operand\n"
+          else
+            Lwt_list.fold_left_s
+              (fun rc f ->
+                match Vfs.resolve ~cwd:io.state.State.state_cwd f with
+                | n, _ ->
+                    let rec apply (n : Vfs.node) = ignore (apply_mode mode n); if recursive then match n.kind with Dir h -> Hashtbl.iter (fun _ c -> apply c) h | _ -> () in
+                    if apply_mode mode (Vfs.mk (File { data = Vfs.Mem { b = Bytes.empty; size = 0 } }) 0) then (apply n; Lwt.return rc)
+                    else out.e ("chmod: invalid mode: '" ^ mode ^ "'\n") >|= fun () -> 1
+                | exception Vfs.Err _ -> out.e ("chmod: cannot access '" ^ f ^ "': No such file or directory\n") >|= fun () -> 1)
+              0 files)
+      | Command.Builtin_apply_patch -> Shell_patch_adapter.command (patch_effects io out stdin) args
+      | Command.Builtin_stat ->
+          let fmt = let rec g = function ("-c" | "--format" | "--printf") :: f :: _ -> Some f | a :: r when starts_with "--format=" a -> Some (drop 9 a) | a :: r when starts_with "--printf=" a -> Some (drop 9 a) | _ :: r -> g r | [] -> None in g args in
+          let rec files = function ("-c" | "--format" | "--printf") :: _ :: r -> files r | a :: r when a <> "" && a.[0] = '-' -> files r | a :: r -> a :: files r | [] -> [] in
+          let follow = List.mem "-L" args in
+          Lwt_list.fold_left_s
+            (fun rc f ->
+              match Vfs.resolve ~follow ~cwd:io.state.State.state_cwd f with
+              | n, _ ->
+                  let ty = match n.kind with Dir _ -> "directory" | Symlink _ -> "symbolic link" | Chr _ -> "character special file" | _ -> if Vfs.size n = 0 then "regular empty file" else "regular file" in
+                  let t = Textutil.strftime "%Y-%m-%d %H:%M:%S.000000000 +0000" n.mtime in
+                  let line =
+                    match fmt with
+                    | Some fmt_s ->
+                        let b = Buffer.create 32 and k = String.length fmt_s in
+                        let rec go i =
+                          if i < k then
+                            if fmt_s.[i] = '%' && i + 1 < k then begin
+                              (match fmt_s.[i + 1] with
+                              | 's' -> Buffer.add_string b (string_of_int (Vfs.size n)) | 'n' -> Buffer.add_string b f | 'N' -> Buffer.add_string b ("'" ^ f ^ "'")
+                              | 'F' -> Buffer.add_string b ty | 'a' -> Buffer.add_string b (Printf.sprintf "%o" (n.mode land 0o7777))
+                              | 'A' -> Buffer.add_string b ((match n.kind with Dir _ -> "d" | Symlink _ -> "l" | _ -> "-") ^ perm_bits n)
+                              | 'Y' | 'X' | 'Z' | 'W' -> Buffer.add_string b (Printf.sprintf "%.0f" n.mtime)
+                              | 'y' | 'x' | 'z' | 'w' -> Buffer.add_string b t
+                              | 'U' | 'G' -> Buffer.add_string b "agent" | 'u' | 'g' -> Buffer.add_string b "1000"
+                              | 'h' -> Buffer.add_string b (string_of_int n.nlink) | 'i' -> Buffer.add_string b (string_of_int n.ino)
+                              | 'b' -> Buffer.add_string b (string_of_int ((Vfs.size n + 511) / 512)) | 'B' -> Buffer.add_string b "512"
+                              | 'o' -> Buffer.add_string b "4096" | 'd' | 'D' -> Buffer.add_string b "0" | 't' | 'T' -> Buffer.add_string b "0"
+                              | '%' -> Buffer.add_char b '%' | c -> Buffer.add_char b '%'; Buffer.add_char b c);
+                              go (i + 2)
+                            end
+                            else if fmt_s.[i] = '\\' && i + 1 < k then (Buffer.add_char b (match fmt_s.[i + 1] with 'n' -> '\n' | 't' -> '\t' | c -> c); go (i + 2))
+                            else (Buffer.add_char b fmt_s.[i]; go (i + 1))
+                        in
+                        go 0;
+                        Buffer.contents b ^ if List.exists (fun a -> starts_with "--printf" a) args then "" else "\n"
+                    | None ->
+                        Printf.sprintf "  File: %s\n  Size: %d\tBlocks: %d\tIO Block: 4096   %s\nDevice: 0,0\tInode: %d\tLinks: %d\nAccess: (%04o/%s%s)  Uid: ( 1000/   agent)   Gid: ( 1000/   agent)\nAccess: %s\nModify: %s\nChange: %s\n Birth: -\n"
+                          f (Vfs.size n) ((Vfs.size n + 511) / 512) ty n.ino n.nlink (n.mode land 0o7777) (match n.kind with Dir _ -> "d" | Symlink _ -> "l" | _ -> "-") (perm_bits n) t t t
+                  in
+                  out.o line >|= fun () -> rc
+              | exception Vfs.Err _ -> out.e ("stat: cannot statx '" ^ f ^ "': No such file or directory\n") >|= fun () -> 1)
+            0 (files args)
+      | Command.Builtin_ln -> (
+          let fl, rest = opt_flags args in
+          match rest with
+          | [ target; link ] | [ target; link; _ ] when List.length rest = 2 ->
+              let link = match Vfs.lookup ~cwd:io.state.State.state_cwd link with Some { kind = Dir _; _ } when not (has fl 'n' || has fl 'T') -> Cmd.join link (Filename.basename target) | _ -> link in
+              (match Vfs.parent ~cwd:io.state.State.state_cwd link with
+              | dir, nm ->
+                  if Hashtbl.mem (Vfs.entries dir) nm && not (has fl 'f') then fail ("ln: failed to create " ^ (if has fl 's' then "symbolic " else "hard ") ^ "link '" ^ link ^ "': File exists\n")
+                  else if has fl 's' then (Vfs.add dir nm (Vfs.mk (Symlink target) 0o777); Lwt.return 0)
+                  else (match Vfs.resolve ~cwd:io.state.State.state_cwd target with n, _ -> n.nlink <- n.nlink + 1; Vfs.add dir nm n; Lwt.return 0 | exception Vfs.Err _ -> fail ("ln: failed to access '" ^ target ^ "': No such file or directory\n"))
+              | exception Vfs.Err _ -> fail ("ln: failed to create link '" ^ link ^ "': No such file or directory\n"))
+          | [ target ] -> command io ("ln" :: args @ [ "." ]) ~stdin out
+          | _ -> fail "ln: missing file operand\n")
+      | Command.Builtin_file ->
+          Lwt_list.iter_s
+            (fun f ->
+              match Vfs.resolve ~cwd:io.state.State.state_cwd f with
+              | { kind = Dir _; _ }, _ -> out.o (f ^ ": directory\n")
+              | { kind = Builtin _; _ }, _ -> out.o (f ^ ": ELF 64-bit LSB executable, ARM aarch64 (kykeon builtin)\n")
+              | { kind = Chr _; _ }, _ -> out.o (f ^ ": character special\n")
+              | n, _ ->
+                  Vfs.read_string n >>= fun s ->
+                  let kind =
+                    if String.length s >= 4 && String.sub s 0 4 = "\127ELF" then "ELF 64-bit LSB executable, ARM aarch64"
+                    else if s = "" then "empty"
+                    else if starts_with "#!" s then (let l = List.hd (String.split_on_char '\n' s) in let interp = Filename.basename (List.hd (List.rev (String.split_on_char ' ' (String.trim (drop 2 l))))) in interp ^ " script, ASCII text executable")
+                    else if String.exists (fun c -> Char.code c < 9 || (Char.code c > 13 && Char.code c < 32)) (String.sub s 0 (min 512 (String.length s))) then "data"
+                    else "ASCII text"
+                  in
+                  out.o (f ^ ": " ^ kind ^ "\n")
+              | exception Vfs.Err _ -> out.o (f ^ ": cannot open `" ^ f ^ "' (No such file or directory)\n"))
+            (List.filter (fun a -> a <> "" && a.[0] <> '-') args)
+          >|= fun () -> 0
+      | Command.Builtin_yes ->
+          (* a pipe here holds a command's whole output, so stop at 1000 lines *)
+          let w = match args with [] -> "y" | l -> String.concat " " l in
+          out.o (String.concat "" (List.init 1000 (fun _ -> w ^ "\n"))) >|= fun () -> 0
+      | Command.Builtin_external -> external_ io argv ~stdin out)
+
+and external_ io argv ~stdin out =
+  (* The hook may read all of stdin before it runs the command (the
+     workspace hook sends it to the host with the request).  Unless stdin is
+     a pipe, file or here-document, it is the agent's own: a terminal, or the
+     pipe a coding agent's tool keeps open, whose end never comes.  Then the
+     command gets only input that arrives promptly, as with a real program
+     that does not read stdin at all (python3 -m json.tool FILE). *)
+  let stdin =
+    if io.piped then stdin
+    else fun () ->
+      let p = stdin () in
+      match Lwt.state p with
+      | Lwt.Return _ | Lwt.Fail _ -> p
+      | Lwt.Sleep -> Lwt.pick [ p; (Mirage_sleep.ns 200_000_000L >|= fun () -> "") ]
+  in
+  let spawned =
+    match io.spawn with
+    | Some spawn -> spawn ~cwd:io.state.State.state_cwd ~env:io.state.State.state_env argv ~stdin:(if io.piped then Some stdin else None) ~out:out.o ~err:out.e
+    | None -> Lwt.return_none
+  in
+  spawned >>= function
+  | Some rc -> Lwt.return rc
+  | None -> (
+      io.action ~cwd:io.state.State.state_cwd argv ~stdin >>= function
+      | Some (rc, o, e) -> out.o o >>= fun () -> out.e e >|= fun () -> rc
+      | None ->
+          out.e ("sh: " ^ List.hd argv ^ ": command not found\n") >|= fun () -> 127)
+
+(* ---------- the interpreter ---------- *)
+
+and run_script io (src : string) ~stdin out : int Lwt.t =
+  match parse_tokens (lex src) with
+  | None -> out.e "sh: parser recursion budget exhausted\n" >|= fun () -> 2
+  | Some script ->
+  (* ---- running ---- *)
+  let condition = {
+    Shell_execution_adapter.get_condition=(fun () -> io.state.State.state_cond);
+    put_condition=(fun value -> io.state <- State.with_cond io.state value);
+  } in
+  let in_cond f = Shell_execution_adapter.in_cond condition f in
+  let rec run_list l ~stdin out =
+    let effects : (cmd,Buffer.t) Shell_execution_adapter.effects = {
+      condition;
+      get_status=(fun () -> io.state.State.state_status);
+      put_status=(fun value -> io.state <- State.with_status io.state value);
+      get_errexit=(fun () -> io.state.State.state_errexit);
+      get_pipefail=(fun () -> io.state.State.state_pipefail);
+      is_negated=(function Syntax.Not _ -> true | _ -> false);
+      run_command=(fun c -> run_cmd c ~stdin out);
+      stage=(fun c input capture ->
+        let out = match capture with None -> out | Some buffer ->
+          {out with o=(fun text -> Buffer.add_string buffer text; Lwt.return_unit)} in
+        subshell io (fun () ->
+          let stdin = match input with Some text -> io.piped <- true; (fun () -> Lwt.return text) | None -> stdin in
+          run_cmd c ~stdin out));
+      capture=(fun () -> Buffer.create 256);contents=Buffer.contents;
+      exit=(fun status -> Exit_shell status);
+    } in Shell_execution_adapter.run_list effects l
+  and run_cmd c ~stdin out =
+    let module P = Shell_execution in
+    let effects = {
+      Shell_execution_adapter.command_condition=condition;
+      pause=Lwt.pause;
+      view=(function
+        | Syntax.Simple items -> P.Command_simple_view items
+        | Syntax.Not command -> P.Command_not_view command
+        | Syntax.Group (body,rd) -> P.Command_group_view (body,rd)
+        | Syntax.Subshell (body,rd) -> P.Command_subshell_view (body,rd)
+        | Syntax.If (arms,otherwise,rd) -> P.Command_if_view (arms,otherwise,rd)
+        | Syntax.While (until,condition,body,rd) -> P.Command_while_view (until,condition,body,rd)
+        | Syntax.For (name,words,body,rd) -> P.Command_for_view (name,words,body,rd)
+        | Syntax.Case (subject,arms,rd) -> P.Command_case_view (subject,arms,rd)
+        | Syntax.Func (name,body) -> P.Command_function_view (name,body));
+      simple=(fun items (stdin,out) -> exec_simple items ~stdin out);
+      command=(fun command (stdin,out) -> run_cmd command ~stdin out);
+      list=(fun body (stdin,out) -> run_list body ~stdin out);
+      redirect=(fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)));
+      subshell=(fun body -> subshell io body);
+      consumable=(fun (stdin,out) ->
+        let state=ref None in
+        let rec source () = match !state with Some text -> Lwt.return text | None -> stdin () >|= fun text -> state := Some text; ignore source; text in
+        consumable := (source,state) :: !consumable;
+        (source,out),(fun () -> consumable := List.filter (fun (other,_) -> other != source) !consumable; Lwt.return_unit));
+      expand_values=(fun words _ -> expand_all words);positions=(fun () -> io.state.State.state_pos);
+      set_variable=(set_var io);
+      classify_loop=(function Break depth -> P.Failure_break depth | Continue depth -> P.Failure_continue depth | error -> P.Failure_loop_other error);
+      break=(fun depth -> Break depth);continue=(fun depth -> Continue depth);
+      word=(function Syntax.W word -> Some word | _ -> None);
+      expand_subject=(fun word _ -> expand ~glob:false ~split:false word);
+      expand_pattern=(fun word _ -> expand ~pattern:true word);matches=Glob.matches;
+      get_functions=(fun () -> io.state.State.state_funcs);
+      put_functions=(fun functions -> io.state <- State.with_funcs io.state functions);
+      classify=(function Unbound name -> P.Failure_unbound name | Cmd_failed status -> P.Failure_command status
+        | Vfs.Err code -> P.Failure_filesystem code | error -> P.Failure_other error);
+      simple_word=(function Syntax.Simple (Syntax.W word::_) -> Some word | _ -> None);
+      strerror=Cmd.strerror;report=(fun text (_,out) -> out.e text);
+      command_exit=(fun status -> Exit_shell status);
+    } in Shell_execution_adapter.run_command effects (stdin,out) c
+  (* expansion of one word: its text with the markers above kept *)
+  and expand_marked ?(split = true) w =
+    let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
+    Shell_fields_adapter.marked ~split ~ifs w
+      ~environment:(fun () -> io.state.State.state_cwd,io.state.State.state_env)
+      ~variable:var_value
+      ~command:(fun payload ->
+        let captured = Buffer.create 256 in
+        subshell io (fun () -> run_script io payload ~stdin:Cmd.no_input
+          {o=(fun text -> Buffer.add_string captured text; Lwt.return_unit); e=out.e}) >|= fun rc ->
+        io.state <- State.with_subst_status io.state rc;
+        io.state <- State.with_status io.state rc;
+        Buffer.contents captured)
+      ~arithmetic:(fun payload ->
+        expand ~glob:false ~split:false (encode payload) >>= fun parts ->
+        match arith_io io (String.concat " " parts) with
+        | value -> Lwt.return (string_of_int value)
+        | exception Arith_error message ->
+            out.e ("sh: " ^ String.trim payload ^ ": " ^ message ^ "\n") >>= fun () -> Lwt.fail (Cmd_failed 1))
+  and expand ?(glob = true) ?(split = true) ?(pattern = false) w =
+    expand_marked ~split:(split && not pattern) w >|= fun value ->
+    let ifs = match List.assoc_opt "IFS" io.state.State.state_env with Some s -> s | None -> " \t\n" in
+    Shell_fields_adapter.fields (fun pattern -> glob_paths io.state.State.state_cwd pattern)
+      (Shell_fields.expand_fields glob split pattern io.state.State.state_pos ifs value)
+  and expand_all ?glob ws = Lwt_list.map_s (function Syntax.W w -> expand ?glob w | _ -> Lwt.return []) ws >|= List.concat
+  (* operands of ${...} operators: expanded words and patterns *)
+  and word s = expand ~glob:false ~split:false (encode s) >|= String.concat " "
+  and pattern s = expand ~pattern:true (encode s) >|= String.concat ""
+  and var_value spec =
+    parameter_value ~nounset:io.state.State.state_nounset ~pos:io.state.State.state_pos ~get:(io_get io) ~set:(set_var io)
+      ~word ~pattern ~arith:(arith_io io) ~report_error:out.e spec
+  and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
+    let module P = Shell_redirection in
+    let scanner = {
+      Shell_redirection_adapter.view=(function Syntax.W word -> P.Word word | Syntax.Redir operator -> P.Redirect operator | Syntax.Heredoc slot -> P.Heredoc slot | _ -> P.Other);
+      expand=(fun word -> expand ~glob:false ~split:false word);
+      buffer=(fun () -> Buffer.create 256);parse=int_of_string_opt;
+    } in
+    let effects = {
+      Shell_redirection_adapter.scanner;
+      channels=(fun () -> io.channels);put_channels=(fun value -> io.channels <- value);
+      piped=(fun () -> io.piped);put_piped=(fun value -> io.piped <- value);
+      channel=(channel io);set_channel=(set_channel io);closed=(fun () -> closed_channel);
+      channel_output=(fun channel output -> {channel with output});
+      stdout=(fun () -> out.o);stderr=(fun () -> out.e);null_writer=(fun () -> fun _ -> Lwt.return_unit);
+      descriptor_writer=(fun fd -> write_fd io fd);buffer_writer=(fun buffer -> fun text -> Buffer.add_string buffer text;Lwt.return_unit);
+      stdin;read_file=(read_path io);write_file=(fun append path text -> write_path ~append io path text);
+      present=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path <> None);
+      parent=(fun path -> ignore (Vfs.parent ~cwd:io.state.State.state_cwd path));is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
+      slot=(fun slot -> !slot);encode=encode_heredoc;read_descriptor=(read_fd io);
+      append=Buffer.add_string;contents=Buffer.contents;contains=String.contains;read_channel=(fun input -> {input;output=closed_channel.output});
+      report=out.e;body=(fun stdin stdout stderr -> k ~stdin {o=stdout;e=stderr});
+    } in Shell_redirection_adapter.redirect effects ~persist ~delimiter:line_delim items
+  (* a here-document body with an unquoted delimiter: $ ` and \ are special *)
+  and encode_heredoc body =
+    let n = String.length body in
+    let b = Buffer.create n in
+    let mark k p = Buffer.add_char b '\001'; Buffer.add_char b k; Buffer.add_string b p; Buffer.add_char b '\002' in
+    let add s = Buffer.add_string b s in
+    let rec go i =
+      if i < n then
+        if body.[i] = '\\' && i + 1 < n && (match body.[i + 1] with '$' | '`' | '\\' -> true | '\n' -> true | _ -> false) then ((if body.[i + 1] <> '\n' then Buffer.add_char b body.[i + 1]); go (i + 2))
+        else if body.[i] = '$' then go (scan_dollar body i ~quoted:true ~mark ~add)
+        else if body.[i] = '`' then (let j = match String.index_from_opt body (i + 1) '`' with Some j -> j | None -> n in mark 'c' (String.sub body (i + 1) (max 0 (j - i - 1))); go (j + 1))
+        else (Buffer.add_char b body.[i]; go (i + 1))
+    in
+    go 0;
+    Buffer.contents b
+  and exec_simple items ~stdin out =
+    let effects = {
+      Shell_simple_adapter.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
+      reset=(fun () -> io.state <- State.with_subst_status io.state 0);
+      expand=(fun word -> expand word);expand_assignment=(fun word -> expand ~glob:false ~split:false word);
+      expand_test=(fun word -> expand_marked ~split:false word >|= fun {Shell_fields.marked_text=text;_} -> (display text,to_pattern text));
+      environment=(fun () -> io.state.State.state_env);variable=(io_get io);set=(set_var io);unset=(unset_var io);
+      xtrace=(fun () -> io.state.State.state_xtrace);trace_output=out.e;
+      redirect=(fun ~persist ~delimiter items (stdin,out) body -> with_redirs ~persist ?line_delim:delimiter items ~stdin out (fun ~stdin out -> body (stdin,out)));
+      substitution_status=(fun () -> io.state.State.state_subst_status);status=(fun () -> io.state.State.state_status);
+      assign_builtin=(assign_builtin io);builtins;
+      command=(fun argv (stdin,out) -> command io argv ~stdin out);exit=(fun status -> Exit_shell status);
+      functions=(fun () -> io.state.State.state_funcs);positions=(fun () -> io.state.State.state_pos);
+      put_positions=(fun values -> io.state <- State.with_pos io.state values);
+      locals=(fun () -> io.state.State.state_locals);put_locals=(fun values -> io.state <- State.with_locals io.state values);
+      run_function=(fun body (stdin,out) -> run_cmd body ~stdin out);return_status=(function Return status -> Some status | _ -> None);
+      test=(test_eval io ~dbl:true);report=(fun (_,out) text -> out.e text);
+    } in Shell_simple_adapter.run effects items (stdin,out)
+  in
+  run_list script ~stdin out
+
+let run io argv =
+  (* like bash, PWD names the working directory from the start *)
+  (io.state <- State.with_env io.state (("PWD", io.state.State.state_cwd) :: List.remove_assoc "PWD" io.state.State.state_env));
+  let stdin () =
+    let b = Buffer.create 256 in
+    let rec go () = read_fd io 0 65536 >>= fun s -> if s = "" then Lwt.return (Buffer.contents b) else (Buffer.add_string b s; go ()) in
+    go ()
+  in
+  Lwt.catch
+    (fun () -> script_exit (fun () -> command io argv ~stdin { o = write_fd io 1; e = write_fd io 2 }))
+    (fun e -> write_fd io 2 ("sh: internal error: " ^ Printexc.to_string e ^ "\n") >|= fun () -> 2)

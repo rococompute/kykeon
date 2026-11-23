@@ -2,18 +2,18 @@
    and ordered plans are generated from shell_runtime.soma. *)
 module P=Shell_runtime
 let prompt_timeout=200_000_000L
-let rec prompt sleep=function
- |P.Input_call(input,next)->invoke_input sleep input next
- |P.Input_state(promise,next)->prompt sleep(next(match Lwt.state promise with Lwt.Sleep->false|_->true))
+let rec prompt sleep map_empty=function
+ |P.Input_call(input,next)->invoke_input sleep map_empty input next
+ |P.Input_state(promise,next)->prompt sleep map_empty(next(match Lwt.state promise with Lwt.Sleep->false|_->true))
  |P.Input_return promise->promise
  |P.Input_sleep(duration,next)->
    (* Preserve the original literal's boxed identity at the int64 ABI. *)
    let timer=if duration=200000000 then sleep(Sys.opaque_identity prompt_timeout)else sleep(Int64.of_int duration)in
-   prompt sleep(next timer)
- |P.Input_empty(timer,next)->let promise=Lwt.map(fun()->"")timer in prompt sleep(next promise)
+   prompt sleep map_empty(next timer)
+ |P.Input_empty(timer,next)->let promise=map_empty timer in prompt sleep map_empty(next promise)
  |P.Input_pick promises->Lwt.pick promises
-and invoke_input sleep input next=let promise=input()in prompt sleep(next promise)
-let prompt_input sleep input()=prompt sleep(P.prompt_start input)
+and invoke_input sleep map_empty input next=let promise=input()in prompt sleep map_empty(next promise)
+let prompt_input sleep map_empty input()=prompt sleep map_empty(P.prompt_start input)
 type ('d,'q,'i,'h,'k,'w)external_effects={
  piped:'d->bool;wrap:'i->'i;spawn:'d->'h option;error:'q->'w;output:'q->'w;
  environment:'d->(string*string)list;cwd:'d->string;
