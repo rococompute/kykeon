@@ -1470,6 +1470,46 @@ numbered output plus yes's existing 1,000-line output policy (14 contracts,
 2,871 base comparisons per backend). Native formatting and collectors retain
 distinct append allocations and the original literal occurrence sites.
 
+`vfs_creation.soma` owns inode increment, store-before-construction order and
+node defaults (6 contracts, 40,960 base comparisons per backend). Storage
+returns the original counter handle: the native constructor dereferences it
+inside the record field, preserving the different native/bytecode allocation
+timing. A nonvacuous million-call GC regression covers that distinction.
+Default timestamp boxes retain their original aliases with the root and clock,
+including unsafe mutation; node construction does not consult the clock.
+
+`shell_command_envelope.soma` owns empty-argv selection, the two command-name
+normalization passes and context construction (13 contracts, 13,322 checks per
+backend). The otherwise-unused repeated slash test remains an explicit stage.
+Canonical contexts, argument tails and bound error callbacks stay borrowed;
+private PATH lookup and command dispatch remain the existing checked programs.
+This module needs no trusted proof assumptions.
+
+`boot_arguments.soma` owns the ordered eighteen registration stages and their
+schemas/defaults (31 contracts, 8,112 parsing observations per backend).
+Cmdliner terms and returned getters remain native. The original static console
+enum table is an opaque borrowed value, preserving mutations across repeated
+declaration initialization. Its agreement with the Source schema is a concrete
+native binding obligation checked by literal inspection and parser regressions,
+not a theorem about arbitrary native enum tables.
+
+`shell_api.soma` owns signed-index validation, state-result routing, encoding
+failure and parser-result projection (10 contracts, 14,603 checks per backend).
+Canonical nominal results are inspected by native projection leaves; found
+options, encoded strings and parsed scripts stay borrowed. Exception literals
+remain in Shell's compilation unit, and the original bytecode match frames
+remain live through result/exception construction. Independent full-shell GC
+and alias probes cover both backends.
+
+`textutil_frontend.soma` owns routing and terminal orchestration for seventeen
+Textutil entrypoints (51 contracts, 31,334 comparisons per backend). Canonical
+parser tables and checked runners remain native. Diff retains its module-load
+options snapshot while reading numeric configuration live. Rewrite/parser and
+sequence/date output phases preserve the original backend-specific argument
+lifetimes, including pending output and cancellation. Cache tests check exact
+configuration/spec/numeric identities on the first and every subsequent call;
+Source routing adds small fixed action/continuation allocation per invocation.
+
 These are local policy contracts and behavioral regression suites, not an
 end-to-end verification of the native adapters, runtime or complete unikernel.
 

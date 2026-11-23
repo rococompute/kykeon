@@ -80,14 +80,66 @@ let public_alias_mutation()=
   (fun()->Bytes.set(Bytes.unsafe_of_string old)0 replacement;Bytes.set(Bytes.unsafe_of_string fresh)0 replacement;
    List.iter(fun command->check command["-"^String.make 1 replacement];check command["-123"])commands)
  )[("i",'j',[Uniq;Sort;Diff]);("U",'X',[Diff])]
+(* Source routing allocates small action/continuation values before getopt.
+   Observe cache identities directly rather than interpreting every front-end
+   allocation as an option-table reconstruction. *)
+let canonical_configuration command=
+ let tables=N.frontend_native.Textutil_frontend_adapter.api.Textutil_frontend.api_tables in
+ let same actual expected=if actual!=expected then failwith"Textutil canonical configuration record changed"in
+ match command with
+ |Cat->same tables.Textutil_frontend.table_cat C.cat
+ |Head|Tail->same tables.table_head C.head_tail
+ |Wc->same tables.table_wc C.wc|Sort->same tables.table_sort C.sort
+ |Uniq->same tables.table_uniq C.uniq|Cut->same tables.table_cut C.cut|Tr->same tables.table_tr C.tr
+ |Paste->same tables.table_paste C.paste|Comm->same tables.table_comm C.comm
+ |Diff->same tables.table_diff C.diff|Cmp->same tables.table_cmp C.cmp
+ |Mktemp->same tables.table_mktemp C.mktemp|Checksum _->same tables.table_checksum C.checksum
+ |_->invalid_arg"non-getopt cache command"
+let expected_parser_objects command=
+ let from table=table.Textutil_options.options,table.Textutil_options.numeric in
+ match command with
+ |Cat->from C.cat|Head|Tail->from C.head_tail|Wc->from C.wc|Sort->from C.sort
+ |Uniq->from C.uniq|Cut->from C.cut|Tr->from C.tr|Paste->from C.paste|Comm->from C.comm
+ |Diff->N.diff_spec,C.diff.Textutil_options.numeric
+ |Cmp->from C.cmp|Mktemp->from C.mktemp|Checksum _->from C.checksum
+ |_->invalid_arg"non-getopt canonical parser command"
+let cache_guard_canaries()=
+ let spec=C.head_tail.Textutil_options.options and numeric=C.head_tail.Textutil_options.numeric in
+ let expect_change change=
+  T.reset();T.stop:=true;
+  Fun.protect~finally:T.reset(fun()->
+   let call spec numeric=try ignore(T.Cmd.getopt ?numeric spec[]);failwith"cache canary parser did not stop"with T.Stop->()in
+   call spec numeric;
+   let escaped=try change call spec numeric;false with T.Configuration_changed _->true in
+   if not escaped then failwith"cache identity guard failed to detect reconstruction")in
+ expect_change(fun call spec numeric->call(List.map Fun.id spec)numeric);
+ expect_change(fun call spec numeric->
+  match numeric with None->failwith"numeric canary must have a boxed option"|Some _->
+   let copy:string option=Obj.obj(Obj.dup(Obj.repr numeric))in call spec copy);
+ let reject_first actual_spec actual_numeric=
+  T.reset();T.stop:=true;T.expected_stopped:=Some(spec,numeric);
+  Fun.protect~finally:T.reset(fun()->
+   let rejected=try ignore(T.Cmd.getopt ?numeric:actual_numeric actual_spec[]);false with T.Configuration_changed _->true|T.Stop->false in
+   if not rejected then failwith"canonical cache guard accepted a wrong first parser object")in
+ reject_first(List.map Fun.id spec)numeric;
+ let copied_numeric:string option=Obj.obj(Obj.dup(Obj.repr numeric))in reject_first spec copied_numeric
 let no_per_call_tables()=
  let ctx=context 0(ref[])in
  List.iter(fun command->
-  let measure old=Gc.full_major();T.stop:=true;let before=Gc.allocated_bytes()in
-   for _=1 to 10000 do try ignore(invoke old command ctx[])with T.Stop->()done;
-   let bytes=Gc.allocated_bytes()-.before in T.stop:=false;bytes in
+  let measure old=
+   let expected=if old then let call=spec true command in call.T.spec,call.T.numeric else expected_parser_objects command in
+   T.reset();T.expected_stopped:=Some expected;Gc.full_major();T.stop:=true;let before=Gc.allocated_bytes()in
+   Fun.protect~finally:(fun()->T.stop:=false)(fun()->
+    for _=1 to 10000 do
+     if not old then canonical_configuration command;
+     (try ignore(invoke old command ctx[]);failwith"configuration parser stop was swallowed"with T.Stop->())
+    done);
+   let bytes=Gc.allocated_bytes()-.before in
+   if !(T.stopped_calls)<>10000 || !(T.stopped_sample)=None then failwith"configuration cache guard did not observe every parser call";
+   bytes in
   let old=measure true and fresh=measure false in
-  if fresh>old+.8192. then failwith"Textutil configuration rebuilt tables per call";
+  let name=match command with Cat->"cat"|Head->"head"|Tail->"tail"|Wc->"wc"|Sort->"sort"|Uniq->"uniq"|Cut->"cut"|Tr->"tr"|Paste->"paste"|Comm->"comm"|Diff->"diff"|Cmp->"cmp"|Mktemp->"mktemp"|Checksum algorithm->algorithm^"sum"|_->assert false in
+  Printf.printf"Textutil cached config %s: 10000 stable spec/numeric identities, old=%.0f Source=%.0f B (routing delta %.1f B/call)\n%!"name old fresh((fresh-.old)/.10000.);
   checked:= !checked+1
  )tables
 let ()=
@@ -107,5 +159,5 @@ let ()=
  checked:= !checked+1;
  let flags=List.init 200000(fun n->if n land 1=0 then"-n"else"-r")in check Sort flags;
  let huge="--"^String.make(1024*1024)'x'in List.iter(fun command->check command[huge])tables;
- public_alias_mutation();no_per_call_tables();
+ public_alias_mutation();cache_guard_canaries();no_per_call_tables();
  Printf.printf"PASS: %d Textutil configuration/frozen-table/parser/arity/numeric/alias/status/promise/sharing/resource comparisons\n" !checked

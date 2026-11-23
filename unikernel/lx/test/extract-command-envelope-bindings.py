@@ -16,5 +16,10 @@ if __name__=='__main__':
  start=source.index('let command_name_native =')
  end=source.index('      | Command.Builtin_true ->',start)
  text=source[start:end]
+ # PATH lookup was independently migrated before this envelope. Include its
+ # exact current primitive dictionary, retaining the same observed leaves.
+ path_start=source.index('let scope_path_effects io')
+ path_end=source.index('let scope_source_effects io',path_start)
+ path=source[path_start:path_end]
  text=text.replace('      match Command.classify (fun () -> path_lookup "jj" <> None) name args with','      let selected=Command.classify (fun () -> path_lookup "jj" <> None) name args in\n      dispatch io argv name args selected ctx fail stdin out)')
- Path(sys.argv[2]).write_text('(* Current production prefix; unmodified private lookup and body boundary. *)\nopen Lwt.Infix\nopen Ocaml_shell_command_envelope_reference\n'+instrument(text))
+ Path(sys.argv[2]).write_text('(* Current production prefix and PATH primitive dictionary; body dispatch is observed. *)\nopen Lwt.Infix\nopen Shell\nopen Ocaml_shell_command_envelope_reference\n'+instrument(path)+instrument(text))

@@ -436,3 +436,23 @@ unikernel/lx/pinbox_persistence.mli
 
 /unikernel/lx/shell_lines.ml
 /unikernel/lx/shell_lines.mli
+
+
+/unikernel/lx/vfs_creation.ml
+/unikernel/lx/vfs_creation.mli
+
+
+/unikernel/lx/shell_command_envelope.ml
+/unikernel/lx/shell_command_envelope.mli
+
+
+/unikernel/lx/boot_arguments.ml
+/unikernel/lx/boot_arguments.mli
+
+
+/unikernel/lx/shell_api.ml
+/unikernel/lx/shell_api.mli
+
+
+/unikernel/lx/textutil_frontend.ml
+/unikernel/lx/textutil_frontend.mli
