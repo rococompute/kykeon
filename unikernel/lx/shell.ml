@@ -835,7 +835,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           time=Textutil.strftime;float=(Printf.sprintf "%.0f");decimal=string_of_int;
           octal=(fun padded value->if padded then Printf.sprintf "%04o" value else Printf.sprintf "%o" value);
           permissions=perm_bits;buffer=Buffer.create;add=Buffer.add_string;char=Buffer.add_char;contents=Buffer.contents;length=String.length;
-          stdout=out.o;stderr=out.e;
+          stdout=(fun text->out.o text);stderr=(fun text->out.e text);
         } args
       | Command.Builtin_ln -> (
           let fl, rest = opt_flags args in

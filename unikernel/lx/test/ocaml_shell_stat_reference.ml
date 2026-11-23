@@ -26,10 +26,10 @@ let starts_with prefix text=(ops()).A.strings.Shell_stat.starts prefix text
 let drop length text=(ops()).A.strings.Shell_stat.drop length text
 module State=struct type state={mutable state_cwd:string} end
 type io={state:State.state}
-type output={o:string->unit Lwt.t;e:string->unit Lwt.t}
-let run effects args=
+type output=Shell.out={o:string->unit Lwt.t;e:string->unit Lwt.t}
+let run_raw effects args (out:Shell.out)=
  current:=Some effects;
- let io={state={State.state_cwd="/"}} and out={o=effects.A.stdout;e=effects.A.stderr}in
+ let io={state={State.state_cwd="/"}}in
 
           let fmt = let rec g = function ("-c" | "--format" | "--printf") :: f :: _ -> Some f | a :: r when starts_with "--format=" a -> Some (drop 9 a) | a :: r when starts_with "--printf=" a -> Some (drop 9 a) | _ :: r -> g r | [] -> None in g args in
           let rec files = function ("-c" | "--format" | "--printf") :: _ :: r -> files r | a :: r when a <> "" && a.[0] = '-' -> files r | a :: r -> a :: files r | [] -> [] in
@@ -72,3 +72,7 @@ let run effects args=
                   out.o line >|= fun () -> rc
               | exception Vfs.Err _ -> out.e ("stat: cannot statx '" ^ f ^ "': No such file or directory\n") >|= fun () -> 1)
             0 (files args)
+
+(* The facade remains useful for primitive fault tests; raw lifetime tests pass
+   the actual public Shell.out directly to the frozen branch above. *)
+let run effects args=run_raw effects args {Shell.o=effects.A.stdout;e=effects.A.stderr}

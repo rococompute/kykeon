@@ -153,3 +153,32 @@ let ()=if not benchmark then begin
  )[true;false];
  Printf.printf"shell stat: 100001-file native/Source fold passed\n%!"
 end
+
+let[@inline never] raw_output_lifetime original args error_output =
+ Hashtbl.reset(V.entries V.root);V.install "/a"(V.new_file"abc");
+ let io=Shell.make_io ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return None)()in
+ let raw,waker=Lwt.task()in
+ let out={Shell.o=(fun _->if error_output then Lwt.return_unit else raw);e=(fun _->if error_output then raw else Lwt.return_unit)}in
+ let weak=Weak.create 1 in Weak.set weak 0(Some out);
+ let e=base ~resolve:(fun ~follow path->fst(V.resolve~follow~cwd:"/"path))~stdout:out.o~stderr:out.e in
+ let promise=if original then O.run_raw e args out else Shell.command io ("stat"::args)~stdin:(fun()->Lwt.return "")out in
+ (* The oracle's primitive table has already selected functions; it does not
+    reconstruct or retain the raw output record under observation. *)
+ O.current:=Some e;
+ weak,promise,raw,waker
+let ()=if not benchmark then begin
+ List.iter(fun(args,error_output)->List.iter(fun cancel->
+  let observe original=
+   let weak,promise,raw,waker=raw_output_lifetime original args error_output in
+   if not(Lwt.is_sleeping promise)then failwith"raw stat output was not pending";
+   Gc.full_major();Gc.full_major();let during=Weak.check weak 0 in
+   if cancel then Lwt.cancel promise else Lwt.wakeup waker();
+   let state=match Lwt.state promise with Lwt.Return n->"return:"^string_of_int n|Lwt.Fail exn->"fail:"^error exn|Lwt.Sleep->"sleep"in
+   Gc.full_major();Gc.full_major();let after=Weak.check weak 0 in
+   ignore(Sys.opaque_identity raw);during,after,state in
+  let old=observe true and fresh=observe false in
+  if old<>fresh then failwith"actual Shell.command stat changed raw output-record retention/cancellation";
+  let during,after,_=old in if not during || after then failwith"raw stat output lifetime guard lost its witness"
+ )[false;true])[["-c";"%s";"/a";"/a"],false;["-c";"%s";"/a"],false;["bad";"/a"],true];
+ Printf.printf"shell stat: actual command/raw-original output-record Weak lifetime, settlement and cancellation passed\n%!"
+end
