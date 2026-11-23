@@ -1,0 +1,28 @@
+Theorem known_identifier_error_keeps_id : forall id,
+ identifier_error id = "no request " ++ id ++ ": ids look like 1794091815-1a2b3c4d (pantheon-inbox list)".
+Proof. reflexivity. Qed.
+Theorem empty_seen_list_remembers : forall id,
+ remember_write id [] = Some (seen_file,id ++ newline).
+Proof. intros id. unfold remember_write. cbn. reflexivity. Qed.
+Theorem missing_checkout_is_rejected : forall J E native id,
+ @checkout_result J E native id None None = Checkout_missing
+ ("request " ++ id ++ " has no checkout here: run pantheon-inbox checkout " ++ id ++ " first").
+Proof. reflexivity. Qed.
+Theorem completed_command_stable : forall I J N E native status,
+ @step I J N E native (Command_done status) = Command_done status.
+Proof. reflexivity. Qed.
+Theorem empty_install_has_no_vfs_effect : forall I J N E native directory next,
+ @step I J N E native (Command_install_files directory [] next) = next tt.
+Proof. reflexivity. Qed.
+Theorem invalid_identifier_skips_actions : forall I J N E id next,
+ pinbox_config.valid_id id = false ->
+ @need_id I J N E id next = Command_bad (identifier_error id).
+Proof. intros I J N E id next Invalid. unfold need_id. now rewrite Invalid. Qed.
+Theorem remembered_identifier_does_not_write : forall id mine,
+ existsb (String.eqb id) mine = true -> remember_write id mine = None.
+Proof. intros id mine Found. unfold remember_write. now rewrite Found. Qed.
+Theorem empty_reply_skips_json_parse : forall I J N E native inbox id reply,
+ trim native reply = "" ->
+ @reply_after I J N E native inbox id reply = Command_bad
+ ("the reply was empty: pipe in the JSON object (echo '{...}' | pantheon-inbox reply " ++ id ++ ")").
+Proof. intros I J N E native inbox id reply Empty. unfold reply_after. now rewrite Empty. Qed.

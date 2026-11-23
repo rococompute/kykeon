@@ -71,13 +71,17 @@ let valid_id = Pinbox_config.valid_id
 let need_id id = if not (valid_id id) then failf "no request %s: ids look like 1794091815-1a2b3c4d (pantheon-inbox list)" id
 let default_dir id = "/home/agent/work/" ^ id
 
-let describe (out : string -> unit Lwt.t) j =
-  let id = text "id" j and kind = text "kind" j in
-  let howto = if kind = "patch" then
-      Printf.sprintf "get the repository: pantheon-inbox checkout %s   (into %s; edit the files there, then: pantheon-inbox done %s \"one line on what you changed\", or pantheon-inbox skip %s WHY)\n" id (default_dir id) id id
-    else Printf.sprintf "answer with the JSON object the prompt asks for: pantheon-inbox reply %s < FILE   (or: echo '{...}' | pantheon-inbox reply %s)\n" id id in
-  out (Printf.sprintf "request %s: %s, %ss left to answer\n%sprompt:\n%s%s" id kind (text "seconds_left" j) howto (text "prompt" j)
-         (let p = text "prompt" j in if p = "" || p.[String.length p - 1] = '\n' then "" else "\n"))
+module CP = Pinbox_command
+let command_native : (json,Pinbox_archive.entry) CP.intrinsics = {
+ CP.text=text;member;is_true=(fun value->value=Bool true);
+ array=(function Arr values->values|_->[]);json_object=obj;
+ parse_reply=(fun reply->match parse_json reply with Obj _->CP.Reply_object|_->CP.Reply_other|exception Failed _->CP.Reply_invalid);
+ parse_error_body=(fun body->try parse_json body with Failed _->Obj []);
+ trim=String.trim;split_lines=String.split_on_char '\n';length=String.length;get=String.get;decimal=string_of_int;
+ entry_path=(fun entry->entry.Pinbox_archive.path);entry_mode=(fun entry->entry.Pinbox_archive.mode);
+ entry_data=(fun entry->entry.Pinbox_archive.data);entry_count=List.length;
+}
+let describe out json = out(CP.describe command_native json)
 
 (* ---------- tar: the checkout ---------- *)
 type entry = Pinbox_archive.entry = { path : string; mode : int; data : string }
@@ -130,15 +134,14 @@ let usage =
    restarted, or the connection dropped mid-wait while the server kept the
    wait open): nothing else will offer it again, so wait offers it first. *)
 let seen_file = state ^ "/seen"
-let seen () = read_file seen_file >|= fun s -> String.split_on_char '\n' (Option.value s ~default:"")
-let remember id = seen () >|= fun l -> if not (List.mem id l) then Vfs.write_file seen_file (String.concat "\n" (List.filter (( <> ) "") l @ [ id ]) ^ "\n")
+let seen () = read_file seen_file >|= CP.seen_values command_native
+let remember id = seen () >|= fun mine -> Pinbox_command_adapter.write_plan Vfs.write_file (CP.remember_write id mine)
 
 let checkout_of id =
   read_file (state ^ "/" ^ id ^ "/dir") >>= fun dir ->
   read_file (state ^ "/" ^ id ^ "/checkout.tar") >|= fun tar ->
-  match dir, tar with
-  | Some d, Some t -> (String.trim d, files_of t)
-  | _ -> failf "request %s has no checkout here: run pantheon-inbox checkout %s first" id id
+  Pinbox_command_adapter.checkout_plan configuration_failed files_of command_native.CP.trim
+    (CP.checkout_result command_native id dir tar)
 
 let run (c : Cmd.ctx) args =
   let out = c.out in
@@ -181,62 +184,18 @@ let run (c : Cmd.ctx) args =
              out (Printf.sprintf "request %s was taken for you before, but this machine never got it (a restart, or a dropped connection): it is still open, and yours to answer.\n" (text "id" d)) >>= fun () ->
              describe out d >|= fun () -> 0
          | None -> loop ())
-    | [ "request"; id ] -> need_id id; json_call ib "GET" ("/v1/request/" ^ id) "" >>= fun r -> let j = ok_or_fail r in remember id >>= fun () -> describe out j >|= fun () -> 0
-    | [ "list" ] ->
-        json_call ib "GET" "/v1/list" "" >>= fun r ->
-        let reqs = match member "requests" (ok_or_fail r) with Arr l -> l | _ -> [] in
-        out (String.concat "" (List.map (fun j -> Printf.sprintf "%s %s %ss left%s\n" (text "id" j) (text "kind" j) (text "seconds_left" j)
-                                            (if member "taken" j = Bool true then ", taken" else "")) reqs)) >|= fun () -> 0
-    | [ "status" ] -> json_call ib "GET" "/v1/status" "" >>= fun r -> out (text "status" (ok_or_fail r)) >|= fun () -> 0
-    | "reply" :: id :: file ->
-        need_id id;
-        (match file with
-         | [] -> body ()
-         | [ f ] -> (match Vfs.lookup ~cwd:c.cwd f with Some ({ kind = File _; _ } as n) -> Vfs.read_string n | _ -> failf "no file %s" f)
-         | _ -> failf "usage: pantheon-inbox reply ID [FILE]") >>= fun reply ->
-        if String.trim reply = "" then failf "the reply was empty: pipe in the JSON object (echo '{...}' | pantheon-inbox reply %s)" id;
-        (match parse_json reply with Obj _ -> () | _ -> failf "the reply must be one JSON object, the one the prompt asks for" | exception Failed _ -> failf "the reply is not valid JSON: send the one JSON object the prompt asks for, and nothing else");
-        json_call ib "POST" ("/v1/reply/" ^ id) reply >>= fun r -> ignore (ok_or_fail r);
-        out (Printf.sprintf "answered %s. Next: pantheon-inbox wait\n" id) >|= fun () -> 0
-    | "checkout" :: id :: rest ->
-        need_id id;
-        let dir = Vfs.normalize ~cwd:c.cwd (match rest with [] -> default_dir id | [ d ] -> d | _ -> failf "usage: pantheon-inbox checkout ID [DIR]") in
-        (match Vfs.lookup ~cwd:"/" dir with
-         | Some { kind = Dir h; _ } when Hashtbl.length h > 0 -> failf "%s is not empty: edit the checkout there, or remove it (rm -r %s) to start over" dir dir
-         | Some { kind = Dir _; _ } | None -> ()
-         | Some _ -> failf "%s is not a directory" dir);
-        call ~timeout:120. ib "GET" ("/v1/checkout/" ^ id ^ ".tar") "" >>= fun (status, tar) ->
-        if status <> 200 then begin
-          let j = try parse_json tar with Failed _ -> Obj [] in
-          failf "%s%s" (match text "error" j with "" -> Printf.sprintf "the inbox answered %d for the checkout" status | e -> e)
-            (match text "next" j with "" -> "" | n -> "\nnext: " ^ n)
-        end;
-        let files = files_of tar in
-        ignore (Vfs.mkdir_p dir);
-        List.iter (fun e -> Vfs.install (dir ^ "/" ^ e.path) (Vfs.new_file ~mode:(if e.mode land 0o111 <> 0 then 0o755 else 0o644) e.data)) files;
-        Vfs.write_file (state ^ "/" ^ id ^ "/checkout.tar") tar;
-        Vfs.write_file (state ^ "/" ^ id ^ "/dir") (dir ^ "\n");
-        out (Printf.sprintf "checked out %s: %d files in %s. Edit them there, then: pantheon-inbox done %s \"one line on what you changed\"\n" id (List.length files) dir id) >|= fun () -> 0
-    | [ "diff"; id ] ->
-        need_id id;
-        checkout_of id >>= fun (dir, base) -> walk dir "" [] >>= fun cur ->
-        out (diff base (List.rev cur)) >|= fun () -> 0
-    | "done" :: id :: rest ->
-        need_id id;
-        let title, note = match rest with "--title" :: t :: note -> (String.concat " " (String.split_on_char '\n' t), note) | note -> ("", note) in
-        let note = String.trim (String.concat " " note) in
-        if note = "" then failf "usage: pantheon-inbox done ID [--title TITLE] NOTE...   (NOTE: one line on what you changed)";
-        checkout_of id >>= fun (dir, base) -> walk dir "" [] >>= fun cur ->
-        let d = diff base (List.rev cur) in
-        if d = "" then failf "%s has no changes: edit the files there first, or pantheon-inbox skip %s WHY" dir id;
-        json_call ib "POST" ("/v1/done/" ^ id) (obj [ ("note", note); ("title", title); ("diff", d) ]) >>= fun r -> ignore (ok_or_fail r);
-        out (Printf.sprintf "handed in %s: your node turns it into your bid. Next: pantheon-inbox wait\n" id) >|= fun () -> 0
-    | "skip" :: id :: why when why <> [] ->
-        need_id id;
-        json_call ib "POST" ("/v1/skip/" ^ id) (obj [ ("why", String.concat " " why) ]) >>= fun r -> ignore (ok_or_fail r);
-        out (Printf.sprintf "skipped %s: your node bids nothing for it. Next: pantheon-inbox wait\n" id) >|= fun () -> 0
-    | "limited" :: what when what <> [] ->
-        json_call ib "POST" "/v1/limited" (String.concat " " what) >>= fun r -> ignore (ok_or_fail r);
-        out "told your node: it holds its requests until the limit should have reset, then asks again. Stop until then.\n" >|= fun () -> 0
-    | _ -> failf "%s" (String.trim usage))
+    | _ -> Pinbox_command_adapter.run_with command_native {
+        Pinbox_command_adapter.out=out;json=(fun ib meth path body->json_call ib meth path body);
+        raw=(fun ib timeout meth path body->call ~timeout:(float_of_int timeout)ib meth path body);
+        remember;stdin=body;
+        lookup=(fun cwd path->match Vfs.lookup ~cwd path with
+          |None->CP.Node_missing|Some({kind=File _;_}as node)->CP.Node_file node
+          |Some({kind=Dir _;_}as node)->CP.Node_directory node|Some _->CP.Node_other);
+        read=Vfs.read_string;normalize=(fun cwd path->Vfs.normalize ~cwd path);
+        directory_size=(fun node->Hashtbl.length(Vfs.entries node));
+        archive=files_of;mkdir=(fun path->ignore(Vfs.mkdir_p path));
+        new_file=(fun mode data->Vfs.new_file ~mode data);install=Vfs.install;write=Vfs.write_file;
+        checkout=checkout_of;walk=(fun directory->walk directory "" []);diff;
+      } configuration_failed usage c.cwd ib args)
+
     (function Failed m -> c.err ("pantheon-inbox: " ^ m ^ "\n") >|= fun () -> 1 | e -> Lwt.fail e)

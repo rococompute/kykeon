@@ -1,0 +1,163 @@
+(** Inbox non-wait command policy. Service effects are individual reads/writes,
+    HTTP requests and calls into the previously checked archive/bid policies. *)
+Import shell_words pinbox_config.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition newline := bytes [10].
+Definition state := "/home/agent/.pantheon".
+Definition seen_file := state ++ "/seen".
+Definition default_dir id := "/home/agent/work/" ++ id.
+Inductive reply_kind := Reply_object | Reply_other | Reply_invalid.
+Inductive node_kind N := Node_missing | Node_file (node : N) | Node_directory (node : N) | Node_other.
+Arguments Node_missing {N}. Arguments Node_file {N} _. Arguments Node_directory {N} _. Arguments Node_other {N}.
+Record intrinsics (J E : Type) := {
+ text : string -> J -> string;
+ member : string -> J -> J;
+ is_true : J -> bool;
+ array : J -> list J;
+ json_object : list (string * string) -> string;
+ parse_reply : string -> reply_kind;
+ parse_error_body : string -> J;
+ trim : string -> string;
+ split_lines : string -> list string;
+ length : string -> PrimInt63.int;
+ get : string -> PrimInt63.int -> ascii;
+ decimal : PrimInt63.int -> string;
+ entry_path : E -> string;
+ entry_mode : E -> PrimInt63.int;
+ entry_count : list E -> PrimInt63.int;
+ entry_data : E -> string
+}.
+Arguments text {J E} _ _ _. Arguments member {J E} _ _ _. Arguments is_true {J E} _ _.
+Arguments array {J E} _ _. Arguments json_object {J E} _ _. Arguments parse_reply {J E} _ _.
+Arguments parse_error_body {J E} _ _. Arguments trim {J E} _ _. Arguments split_lines {J E} _ _.
+Arguments length {J E} _ _. Arguments get {J E} _ _ _. Arguments decimal {J E} _ _.
+Arguments entry_path {J E} _ _. Arguments entry_mode {J E} _ _. Arguments entry_data {J E} _ _. Arguments entry_count {J E} _ _.
+Definition identifier_error id := "no request " ++ id ++ ": ids look like 1794091815-1a2b3c4d (pantheon-inbox list)".
+Definition seen_values {J E} (native : intrinsics J E) found := split_lines native (match found with Some text => text | None => "" end).
+Definition remember_write id mine := if existsb (String.eqb id) mine then None else
+ Some (seen_file,String.concat newline (rev_append (reverse (filter (fun item => negb (String.eqb item "")) mine)) [id]) ++ newline).
+Inductive checkout_plan := Checkout_missing (message : string) | Checkout_parse (directory tar : string).
+Definition checkout_result {J E} (native : intrinsics J E) id directory tar := match directory,tar with
+ | Some directory,Some tar => Checkout_parse directory tar
+ | _,_ => Checkout_missing ("request " ++ id ++ " has no checkout here: run pantheon-inbox checkout " ++ id ++ " first") end.
+Definition describe {J E} (native : intrinsics J E) json :=
+ let id := text native "id" json in let kind := text native "kind" json in
+ let howto := if String.eqb kind "patch" then
+  "get the repository: pantheon-inbox checkout " ++ id ++ "   (into " ++ default_dir id ++
+  "; edit the files there, then: pantheon-inbox done " ++ id ++ " " ++ bytes [34] ++ "one line on what you changed" ++ bytes [34] ++
+  ", or pantheon-inbox skip " ++ id ++ " WHY)" ++ newline
+ else "answer with the JSON object the prompt asks for: pantheon-inbox reply " ++ id ++
+  " < FILE   (or: echo '{...}' | pantheon-inbox reply " ++ id ++ ")" ++ newline in
+ let ending_prompt := text native "prompt" json in
+ let ending := if String.eqb ending_prompt "" then "" else
+   if Ascii.eqb (get native ending_prompt (PrimInt63.sub (length native ending_prompt) 1%uint63)) (ascii_of_nat 10) then "" else newline in
+ let prompt := text native "prompt" json in let seconds := text native "seconds_left" json in
+ "request " ++ id ++ ": " ++ kind ++ ", " ++ seconds ++ "s left to answer" ++ newline ++ howto ++ "prompt:" ++ newline ++ prompt ++ ending.
+Inductive command (I J N E : Type) := Command_done (status : PrimInt63.int) | Command_bad (message : string)
+ | Command_out (text : string) (status : PrimInt63.int)
+ | Command_json (inbox : I) (meth path body : string) (next : J + string -> command I J N E)
+ | Command_raw (inbox : I) (timeout : PrimInt63.int) (meth path body : string) (next : PrimInt63.int * string -> command I J N E)
+ | Command_remember (id : string) (next : unit -> command I J N E)
+ | Command_stdin (next : string -> command I J N E)
+ | Command_lookup (cwd path : string) (next : node_kind N -> command I J N E)
+ | Command_read (node : N) (next : string -> command I J N E)
+ | Command_normalize (cwd path : string) (next : string -> command I J N E)
+ | Command_directory_size (node : N) (next : PrimInt63.int -> command I J N E)
+ | Command_archive (tar : string) (next : list E -> command I J N E)
+ | Command_mkdir (path : string) (next : unit -> command I J N E)
+ | Command_new_file (mode : PrimInt63.int) (data : string) (next : N -> command I J N E)
+ | Command_install (path : string) (node : N) (next : unit -> command I J N E)
+ | Command_write (path data : string) (next : unit -> command I J N E)
+ | Command_checkout (id : string) (next : string -> list E -> command I J N E)
+ | Command_walk (directory : string) (next : list E -> command I J N E)
+ | Command_diff (base current : list E) (next : string -> command I J N E)
+ | Command_install_files (directory : string) (files : list E) (next : unit -> command I J N E).
+Arguments Command_done {I J N E} _. Arguments Command_bad {I J N E} _.
+Arguments Command_out {I J N E} _ _. Arguments Command_json {I J N E} _ _ _ _ _.
+Arguments Command_raw {I J N E} _ _ _ _ _ _. Arguments Command_remember {I J N E} _ _.
+Arguments Command_stdin {I J N E} _. Arguments Command_lookup {I J N E} _ _ _.
+Arguments Command_read {I J N E} _ _. Arguments Command_normalize {I J N E} _ _ _.
+Arguments Command_directory_size {I J N E} _ _. Arguments Command_archive {I J N E} _ _.
+Arguments Command_mkdir {I J N E} _ _. Arguments Command_new_file {I J N E} _ _ _.
+Arguments Command_install {I J N E} _ _ _. Arguments Command_write {I J N E} _ _ _.
+Arguments Command_checkout {I J N E} _ _. Arguments Command_walk {I J N E} _ _.
+Arguments Command_diff {I J N E} _ _ _. Arguments Command_install_files {I J N E} _ _ _.
+Definition need_id {I J N E} id (next : unit -> command I J N E) :=
+ if pinbox_config.valid_id id then next tt else Command_bad (identifier_error id).
+Definition ok {I J N E} result (next : J -> command I J N E) := match result with
+ | inl json => next json | inr message => Command_bad message end.
+Definition describe_done {I J N E} (native : intrinsics J E) json : command I J N E := Command_out (describe native json) 0%uint63.
+Definition list_text {J E} (native : intrinsics J E) json := String.concat "" (reverse (fold_left
+ (fun before json => (text native "id" json ++ " " ++ text native "kind" json ++ " " ++ text native "seconds_left" json ++
+ "s left" ++ (if is_true native (member native "taken" json) then ", taken" else "") ++ newline)::before)
+ (array native (member native "requests" json)) [])).
+Definition reply_after {I J N E} (native : intrinsics J E) inbox id reply : command I J N E :=
+ if String.eqb (trim native reply) "" then Command_bad ("the reply was empty: pipe in the JSON object (echo '{...}' | pantheon-inbox reply " ++ id ++ ")")
+ else match parse_reply native reply with
+ | Reply_invalid => Command_bad "the reply is not valid JSON: send the one JSON object the prompt asks for, and nothing else"
+ | Reply_other => Command_bad "the reply must be one JSON object, the one the prompt asks for"
+ | Reply_object => Command_json inbox "POST" ("/v1/reply/" ++ id) reply (fun result => ok result (fun _ =>
+   Command_out ("answered " ++ id ++ ". Next: pantheon-inbox wait" ++ newline) 0%uint63)) end.
+Definition checkout_received {I J N E} (native : intrinsics J E) inbox id directory status tar : command I J N E :=
+ if negb (PrimInt63.eqb status 200%uint63) then
+  let json := parse_error_body native tar in
+  let next := text native "next" json in let error := text native "error" json in
+  Command_bad ((if String.eqb error "" then "the inbox answered " ++ decimal native status ++ " for the checkout" else error) ++
+   (if String.eqb next "" then "" else newline ++ "next: " ++ next))
+ else Command_archive tar (fun files => Command_mkdir directory (fun _ =>
+  Command_install_files directory files (fun _ =>
+  Command_write (state ++ "/" ++ id ++ "/checkout.tar") tar (fun _ =>
+  Command_write (state ++ "/" ++ id ++ "/dir") (directory ++ newline) (fun _ =>
+  Command_out ("checked out " ++ id ++ ": " ++ decimal native (entry_count native files) ++ " files in " ++ directory ++
+   ". Edit them there, then: pantheon-inbox done " ++ id ++ " " ++ bytes [34] ++ "one line on what you changed" ++ bytes [34] ++ newline) 0%uint63))))).
+Definition checkout_request {I J N E} (native : intrinsics J E) inbox id directory : command I J N E :=
+ Command_raw inbox 120%uint63 "GET" ("/v1/checkout/" ++ id ++ ".tar") "" (fun result =>
+  checkout_received native inbox id directory (fst result) (snd result)).
+Definition checkout_directory {I J N E} (native : intrinsics J E) inbox id directory : command I J N E :=
+ Command_lookup "/" directory (fun found => match found with
+ | Node_directory node => Command_directory_size node (fun size => if PrimInt63.ltsb 0%uint63 size then
+    Command_bad (directory ++ " is not empty: edit the checkout there, or remove it (rm -r " ++ directory ++ ") to start over")
+    else checkout_request native inbox id directory)
+ | Node_missing => checkout_request native inbox id directory
+ | _ => Command_bad (directory ++ " is not a directory") end).
+Definition start {I J N E} (native : intrinsics J E) usage cwd (inbox : I) args : command I J N E := match args with
+ | ["request";id] => need_id id (fun _ => Command_json inbox "GET" ("/v1/request/" ++ id) "" (fun result =>
+   ok result (fun json => Command_remember id (fun _ => describe_done native json))))
+ | ["list"] => Command_json inbox "GET" "/v1/list" "" (fun result => ok result (fun json => Command_out (list_text native json) 0%uint63))
+ | ["status"] => Command_json inbox "GET" "/v1/status" "" (fun result => ok result (fun json => Command_out (text native "status" json) 0%uint63))
+ | "reply"::id::files => need_id id (fun _ => match files with
+   | [] => Command_stdin (reply_after native inbox id)
+   | [file] => Command_lookup cwd file (fun found => match found with Node_file node => Command_read node (reply_after native inbox id)
+       | _ => Command_bad ("no file " ++ file) end)
+   | _ => Command_bad "usage: pantheon-inbox reply ID [FILE]" end)
+ | "checkout"::id::rest => need_id id (fun _ => match rest with
+   | [] => Command_normalize cwd (default_dir id) (checkout_directory native inbox id)
+   | [directory] => Command_normalize cwd directory (checkout_directory native inbox id)
+   | _ => Command_bad "usage: pantheon-inbox checkout ID [DIR]" end)
+ | ["diff";id] => need_id id (fun _ => Command_checkout id (fun directory base => Command_walk directory (fun current =>
+   Command_diff base (reverse current) (fun diff => Command_out diff 0%uint63))))
+ | "done"::id::rest => need_id id (fun _ =>
+   let '(title,note) := match rest with "--title"::title::note => (String.concat " " (split_lines native title),note) | note => ("",note) end in
+   let note := trim native (String.concat " " note) in
+   if String.eqb note "" then Command_bad "usage: pantheon-inbox done ID [--title TITLE] NOTE...   (NOTE: one line on what you changed)"
+   else Command_checkout id (fun directory base => Command_walk directory (fun current => Command_diff base (reverse current) (fun diff =>
+    if String.eqb diff "" then Command_bad (directory ++ " has no changes: edit the files there first, or pantheon-inbox skip " ++ id ++ " WHY")
+    else Command_json inbox "POST" ("/v1/done/" ++ id) (json_object native [("note",note);("title",title);("diff",diff)]) (fun result => ok result (fun _ =>
+     Command_out ("handed in " ++ id ++ ": your node turns it into your bid. Next: pantheon-inbox wait" ++ newline) 0%uint63))))))
+ | "skip"::id::why => match why with [] => Command_bad (trim native usage) | _ => need_id id (fun _ =>
+   Command_json inbox "POST" ("/v1/skip/" ++ id) (json_object native [("why",String.concat " " why)]) (fun result => ok result (fun _ =>
+    Command_out ("skipped " ++ id ++ ": your node bids nothing for it. Next: pantheon-inbox wait" ++ newline) 0%uint63))) end
+ | "limited"::what => match what with [] => Command_bad (trim native usage) | _ =>
+   Command_json inbox "POST" "/v1/limited" (String.concat " " what) (fun result => ok result (fun _ =>
+    Command_out ("told your node: it holds its requests until the limit should have reset, then asks again. Stop until then." ++ newline) 0%uint63)) end
+ | _ => Command_bad (trim native usage) end.
+Definition step {I J N E} (native : intrinsics J E) (action : command I J N E) := match action with
+ | Command_install_files directory files next => match files with [] => next tt
+   | file::rest => let mode := if PrimInt63.eqb (PrimInt63.land (entry_mode native file) 73%uint63) 0%uint63 then 420%uint63 else 493%uint63 in
+     Command_new_file mode (entry_data native file) (fun node => Command_install (directory ++ "/" ++ entry_path native file) node
+       (fun _ => Command_install_files directory rest next)) end
+ | _ => action end.
+Definition main := (@start,@step,@seen_values,remember_write,@checkout_result,@describe,@list_text,@reply_after,@checkout_received).
