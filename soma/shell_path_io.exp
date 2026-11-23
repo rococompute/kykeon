@@ -1,0 +1,74 @@
+Theorem read_directory_is_error : forall D N(node:N),@read_other D N node Directory=Read_return Directory_content.
+Proof. reflexivity. Qed.
+Theorem builtin_image_is_lazy : forall D N(node:N)name,match @read_other D N node(Builtin name)with Read_image requested _=>requested|_=>""end=name.
+Proof. reflexivity. Qed.
+Theorem ordinary_read_uses_map : forall D N(node:N),@read_other D N node Other=Read_data node Content.
+Proof. reflexivity. Qed.
+Theorem read_observes_kind_before_dispatch : forall D N(node:N),match @read_found D N node with Read_kind found _=>found|_=>node end=node.
+Proof. reflexivity. Qed.
+Theorem append_keeps_ready_bind : forall D N B(node:N)text position,@write_position D N B true node text position=Write_ready(fun _=>write_invocation node position text).
+Proof. reflexivity. Qed.
+Theorem overwrite_truncates_before_conversion : forall D N B(node:N)text position,@write_position D N B false node text position=Write_truncate node(fun _=>write_invocation node position text).
+Proof. reflexivity. Qed.
+Theorem write_observes_length_before_bytes : forall D N B(node:N)position text,match @write_invocation D N B node position text with Write_length observed _=>observed|_=>""end=text.
+Proof. reflexivity. Qed.
+Theorem missing_write_reloads_cwd : forall D N B(io:D)path text,match @write_missing D N B io path text with Write_cwd found _=>found|_=>io end=io.
+Proof. reflexivity. Qed.
+Theorem empty_tee_argument_skips_index : forall first,tee_path first""=false.
+Proof. reflexivity. Qed.
+Theorem short_append_is_selected : tee_append["-a"]=true.
+Proof. reflexivity. Qed.
+Theorem long_append_is_selected : tee_append["--append"]=true.
+Proof. reflexivity. Qed.
+Theorem empty_tee_arguments_still_output : forall D O I first(io:D)(output:O)text,
+ @tee_after_input D O I first io output[]text=Tee_files io false text[](fun _=>Tee_output output text zero).
+Proof. reflexivity. Qed.
+Theorem literal_directory_message : directory_text="Is a directory".
+Proof. reflexivity. Qed.
+Theorem null_read_keeps_shared_empty_result : forall D N(node:N),
+ match @read_found D N node with Read_kind _ next=>next(Character"null")|other=>other end=Read_return Empty_content.
+Proof. reflexivity. Qed.
+Theorem nonnull_read_reloads_kind : forall D N(node:N),
+ match @read_found D N node with Read_kind _ next=>next Other|other=>other end=Read_kind node(read_other node).
+Proof. reflexivity. Qed.
+Theorem character_write_does_nothing : forall D N B append(node:N)text name,
+ match @write_found D N B append node text with Write_kind _ next=>next(Character name)|other=>other end=Write_done.
+Proof. reflexivity. Qed.
+Theorem write_byte_copy_follows_length : forall D N B(node:N)position text length,
+ match @write_invocation D N B node position text with Write_length _ next=>next length|other=>other end=Write_bytes text(fun bytes=>Write_store node position bytes zero length).
+Proof. reflexivity. Qed.
+Theorem overwrite_position_is_zero : forall D N B(node:N)text,
+ match @write_found D N B false node text with Write_kind _ next=>next Other|other=>other end=write_position false node text zero.
+Proof. reflexivity. Qed.
+Theorem append_observes_size_before_bind : forall D N B(node:N)text,
+ match @write_found D N B true node text with Write_kind _ next=>next Other|other=>other end=Write_size node(fun position=>write_position true node text position).
+Proof. reflexivity. Qed.
+Theorem tee_defers_flags_and_paths_until_input : forall D O I first(io:D)(output:O)args(input:I),
+ @tee_start D O I first io output args input=Tee_input input(tee_after_input first io output args).
+Proof. reflexivity. Qed.
+Theorem dash_tee_argument_is_excluded : forall first,
+ first"-"="-"%char -> tee_path first"-"=false.
+Proof. intros first E. unfold tee_path. now rewrite E. Qed.
+Lemma reverse_is_rev : forall A(values:list A),reverse values=rev values.
+Proof. intros A values. unfold reverse. now rewrite <- rev_alt. Qed.
+Theorem tee_filter_preserves_argument_order : forall first remaining reversed,
+ tee_paths_go first remaining reversed=List.app(rev reversed)(filter(tee_path first)remaining).
+Proof.
+ intros first remaining. induction remaining as [|path remaining IH];intros reversed.
+ - cbn [tee_paths_go filter]. rewrite reverse_is_rev,app_nil_r. reflexivity.
+ - cbn [tee_paths_go filter]. destruct(tee_path first path).
+   + rewrite IH. cbn [rev]. rewrite <- app_assoc. reflexivity.
+   + apply IH.
+Qed.
+Theorem tee_filter_does_not_grow_arguments : forall first remaining,
+ List.length(tee_paths_go first remaining[])<=List.length remaining.
+Proof. intros. rewrite tee_filter_preserves_argument_order. cbn. apply filter_length_le. Qed.
+Theorem tee_filter_consumes_one_argument : forall first path remaining reversed,
+ tee_paths_go first(path::remaining)reversed=tee_paths_go first remaining(if tee_path first path then path::reversed else reversed).
+Proof. reflexivity. Qed.
+Theorem initial_read_cwd_error_uses_strerror : forall D N(io:D)path code,
+ match @read_start D N io path with Read_cwd _ next=>next(Absent code)|other=>other end=read_missing code.
+Proof. reflexivity. Qed.
+Theorem initial_write_cwd_error_retries_parent_cwd : forall D N B append(io:D)path text code,
+ match @write_start D N B append io path text with Write_lookup_cwd _ next=>next(Absent code)|other=>other end=write_missing io path text.
+Proof. reflexivity. Qed.

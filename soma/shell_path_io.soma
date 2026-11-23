@@ -1,0 +1,88 @@
+(** Public path IO and tee composition. Only the resolve expression (including its cwd argument) catches errors;
+    native handles and generic Lwt traversal/operators remain explicit. *)
+Import shell_words.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition zero:=0%uint63.
+Inductive resolved N:=Found(node:N)|Absent(code:PrimInt63.int).
+Arguments Found{N}_. Arguments Absent{N}_.
+Inductive node_kind:=Directory|Builtin(name:string)|Character(name:string)|Other.
+Definition empty_text:="".
+Definition directory_text:="Is a directory".
+(* The two literal results are shared in the original native code. Other
+   result wrappers are allocated per read, even if their strings are empty. *)
+Inductive answer:=Content(text:string)|Read_error(text:string)|Empty_content|Directory_content.
+Inductive read_action(D N:Type):=
+|Read_return(value:answer)
+|Read_cwd(io:D)(next:resolved string->read_action D N)
+|Read_resolve(cwd path:string)(next:resolved N->read_action D N)
+|Read_kind(node:N)(next:node_kind->read_action D N)
+|Read_image(name:string)(next:string->read_action D N)
+|Read_strerror(code:PrimInt63.int)(next:string->read_action D N)
+|Read_data(node:N)(next:string->answer).
+Arguments Read_return{D N}_. Arguments Read_cwd{D N}_ _. Arguments Read_resolve{D N}_ _ _.
+Arguments Read_kind{D N}_ _. Arguments Read_image{D N}_ _. Arguments Read_strerror{D N}_ _. Arguments Read_data{D N}_ _.
+Definition read_other{D N}(node:N)kind:read_action D N:=match kind with
+|Directory=>Read_return Directory_content
+|Builtin name=>Read_image name(fun text=>Read_return(Content text))
+|Character _=>Read_return Empty_content
+|Other=>Read_data node Content end.
+Definition read_found{D N}(node:N):read_action D N:=Read_kind node(fun kind=>match kind with
+|Character name=>if String.eqb name"null"then Read_return Empty_content else Read_kind node(read_other node)
+|_=>Read_kind node(read_other node)end).
+Definition read_missing{D N}code:read_action D N:=Read_strerror code(fun text=>Read_return(Read_error text)).
+Definition read_start{D N}(io:D)path:read_action D N:=Read_cwd io(fun current=>match current with
+|Found cwd=>Read_resolve cwd path(fun result=>match result with Found node=>read_found node|Absent code=>read_missing code end)
+|Absent code=>read_missing code end).
+Inductive write_action(D N B:Type):=
+|Write_done
+(* The fallback parent cwd read is outside the resolve catch. *)
+|Write_cwd(io:D)(next:string->write_action D N B)
+|Write_lookup_cwd(io:D)(next:resolved string->write_action D N B)
+|Write_resolve(cwd path:string)(next:resolved N->write_action D N B)
+|Write_kind(node:N)(next:node_kind->write_action D N B)
+|Write_size(node:N)(next:PrimInt63.int->write_action D N B)
+|Write_ready(next:unit->write_action D N B)
+|Write_truncate(node:N)(next:unit->write_action D N B)
+|Write_length(text:string)(next:PrimInt63.int->write_action D N B)
+|Write_bytes(text:string)(next:B->write_action D N B)
+|Write_store(node:N)(position:PrimInt63.int)(data:B)(offset length:PrimInt63.int)
+|Write_parent(cwd path:string)(next:(N*string)->write_action D N B)
+|Write_new_file(text:string)(next:N->write_action D N B)
+|Write_add(directory:N)(name:string)(node:N)(next:write_action D N B).
+Arguments Write_lookup_cwd{D N B}_ _.
+Arguments Write_done{D N B}. Arguments Write_cwd{D N B}_ _. Arguments Write_resolve{D N B}_ _ _.
+Arguments Write_kind{D N B}_ _. Arguments Write_size{D N B}_ _. Arguments Write_ready{D N B}_ .
+Arguments Write_truncate{D N B}_ _. Arguments Write_length{D N B}_ _. Arguments Write_bytes{D N B}_ _.
+Arguments Write_store{D N B}_ _ _ _ _. Arguments Write_parent{D N B}_ _ _.
+Arguments Write_new_file{D N B}_ _. Arguments Write_add{D N B}_ _ _ _.
+Definition write_invocation{D N B}(node:N)position text:write_action D N B:=
+ Write_length text(fun length=>Write_bytes text(fun bytes=>Write_store node position bytes zero length)).
+Definition write_position{D N B}(append:bool)(node:N)text position:write_action D N B:=
+ if append then Write_ready(fun _=>write_invocation node position text)
+ else Write_truncate node(fun _=>write_invocation node position text).
+Definition write_found{D N B}(append:bool)(node:N)text:write_action D N B:=Write_kind node(fun kind=>match kind with
+|Character _=>Write_done
+|_=>if append then Write_size node(fun position=>write_position true node text position)else write_position false node text zero end).
+Definition write_missing{D N B}(io:D)path text:write_action D N B:=Write_cwd io(fun cwd=>Write_parent cwd path(fun parent=>
+ let '(directory,name):=parent in Write_new_file text(fun node=>Write_add directory name node Write_done))).
+Definition write_start{D N B}(append:bool)(io:D)path text:write_action D N B:=Write_lookup_cwd io(fun current=>match current with
+|Found cwd=>Write_resolve cwd path(fun result=>match result with Found node=>write_found append node text|Absent _=>write_missing io path text end)
+|Absent _=>write_missing io path text end).
+Definition tee_append args:=existsb(fun name=>String.eqb name"-a")args||existsb(fun name=>String.eqb name"--append")args.
+Definition tee_path(first:string->ascii)path:=if String.eqb path""then false else negb(Ascii.eqb(first path)"-"%char).
+Fixpoint tee_paths_go first remaining reversed:=match remaining with
+|[]=>reverse reversed|path::remaining=>tee_paths_go first remaining(if tee_path first path then path::reversed else reversed)end.
+Inductive tee_action(D O I:Type):=
+|Tee_input(input:I)(next:string->tee_action D O I)
+|Tee_files(io:D)(append:bool)(text:string)(paths:list string)(next:unit->tee_action D O I)
+|Tee_output(output:O)(text:string)(status:PrimInt63.int).
+Arguments Tee_input{D O I}_ _. Arguments Tee_files{D O I}_ _ _ _ _. Arguments Tee_output{D O I}_ _ _.
+Definition tee_after_input{D O I}first(io:D)(output:O)args text:tee_action D O I:=
+ let append:=tee_append args in let paths:=tee_paths_go first args[]in
+ Tee_files io append text paths(fun _=>Tee_output output text zero).
+Definition tee_start{D O I}first(io:D)(output:O)args(input:I):tee_action D O I:=
+ Tee_input input(tee_after_input first io output args).
+Definition main:=(empty_text,directory_text,@read_start,@read_missing,@read_found,@read_other,@write_start,@write_found,@write_position,@write_invocation,@write_missing,@tee_start,@tee_after_input,tee_paths_go,tee_path,tee_append).

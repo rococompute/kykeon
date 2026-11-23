@@ -238,24 +238,17 @@ let unlines = Cmd.unlines
 
 let abs io p = Vfs.normalize ~cwd:io.state.State.state_cwd p
 
-let read_path io p =
-  match Vfs.resolve ~cwd:io.state.State.state_cwd p with
-  | { kind = Chr "null"; _ }, _ -> Lwt.return (Ok "")
-  | n, _ -> (match n.kind with Dir _ -> Lwt.return (Error "Is a directory") | Builtin b -> Lwt.return (Ok (Cmd.builtin_image b)) | Chr _ -> Lwt.return (Ok "") | _ -> Vfs.read_string n >|= fun s -> Ok s)
-  | exception Vfs.Err e -> Lwt.return (Error (Cmd.strerror e))
-
-let write_path ?(append = false) io p data =
-  let open Vfs in
-  match resolve ~cwd:io.state.State.state_cwd p with
-  | { kind = Chr _; _ }, _ -> Lwt.return_unit
-  | n, _ ->
-      let pos = if append then size n else 0 in
-      (if append then Lwt.return_unit else truncate n 0) >>= fun () ->
-      write_bytes n pos (Bytes.of_string data) 0 (String.length data) >|= ignore
-  | exception Err _ ->
-      let dir, name = parent ~cwd:io.state.State.state_cwd p in
-      add dir name (new_file data);
-      Lwt.return_unit
+let path_io_native = {
+ Shell_path_io_adapter.cwd=(fun (io:io)->io.state.State.state_cwd);
+ resolve=(fun cwd path->fst(Vfs.resolve ~cwd path));classify=(function Vfs.Err code->Some code|_->None);
+ kind=(fun node->match node.Vfs.kind with Vfs.Dir _->Shell_path_io.Directory|Vfs.Builtin name->Shell_path_io.Builtin name|Vfs.Chr name->Shell_path_io.Character name|_->Shell_path_io.Other);
+ image=Cmd.builtin_image;strerror=Cmd.strerror;read_string=Vfs.read_string;
+ size=Vfs.size;truncate=Vfs.truncate;length=String.length;bytes=Bytes.of_string;write_bytes=Vfs.write_bytes;
+ parent=(fun cwd path->Vfs.parent ~cwd path);new_file=(fun data->Vfs.new_file data);add=Vfs.add;
+ input=(fun source->source());stdout=(fun (output:out)text->output.o text);first=(fun text->text.[0]);
+}
+let read_path io p = Shell_path_io_adapter.read path_io_native io p
+let write_path ?(append=false) io p data = Shell_path_io_adapter.write path_io_native ~append io p data
 
 let opt_flags = Shell_output.opt_flags
 let has fl c = List.mem c fl
@@ -529,10 +522,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           | _ -> fail ("sh: cd: " ^ target ^ ": Not a directory\n")
           | exception Vfs.Err _ -> fail ("sh: cd: " ^ target ^ ": No such file or directory\n"))
       | Command.Builtin_tee ->
-          stdin () >>= fun s ->
-          let append = List.mem "-a" args || List.mem "--append" args in
-          Lwt_list.iter_s (fun f -> write_path ~append io f s) (List.filter (fun a -> a <> "" && a.[0] <> '-') args) >>= fun () ->
-          out.o s >|= fun () -> 0
+          Shell_path_io_adapter.tee path_io_native io out args stdin
       | Command.Builtin_ls ->
           Shell_ls_adapter.run {
             Shell_ls_adapter.native=Shell_ls_adapter.observations ~permissions:perm_bits ~time:Findx.ls_time;
