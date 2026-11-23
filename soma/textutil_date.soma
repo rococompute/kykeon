@@ -1,0 +1,180 @@
+(** Date directive, relative/absolute parse fallback and command-option policy.
+    Civil-time conversion, Scanf, float operations and rendering are native
+    library intrinsics; clock/reference reads are explicit ordered actions. *)
+Import shell_words shell_scan shell_glob textutil_core.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+Definition zero := textutil_core.zero.
+Definition one := textutil_core.one.
+Definition add := textutil_core.add.
+Definition sub := textutil_core.sub.
+Definition eq := textutil_core.eq.
+Definition lt := textutil_core.lt.
+Definition divide := PrimInt63.divs.
+Definition modulo := PrimInt63.mods.
+Record calendar := { year : PrimInt63.int; month : PrimInt63.int; day : PrimInt63.int;
+  hour : PrimInt63.int; minute : PrimInt63.int; second : PrimInt63.int;
+  weekday : PrimInt63.int; yearday : PrimInt63.int }.
+Inductive padding := Plain | Spaces | Zeroes.
+Inductive absolute_shape := Absolute_seconds | Absolute_minutes | Absolute_day.
+Record date_intrinsics (F : Type) := {
+  civil : F -> calendar;
+  integer : padding -> PrimInt63.int -> PrimInt63.int -> string;
+  nanoseconds : F -> string;
+  epoch_seconds : F -> string;
+  day_name : PrimInt63.int -> string;
+  month_name : PrimInt63.int -> string;
+  native_substring : string -> PrimInt63.int -> PrimInt63.int -> string;
+  native_float : string -> option F;
+  float_word : PrimInt63.int -> F;
+  float_add : F -> F -> F;
+  float_subtract : F -> F -> F;
+  float_multiply : F -> F -> F;
+  absolute : absolute_shape -> string -> option (option F)
+}.
+Arguments civil {F} _ _.
+Arguments integer {F} _ _ _ _.
+Arguments nanoseconds {F} _ _.
+Arguments epoch_seconds {F} _ _.
+Arguments day_name {F} _ _.
+Arguments month_name {F} _ _.
+Arguments native_substring {F} _ _ _ _.
+Arguments native_float {F} _ _.
+Arguments float_word {F} _ _.
+Arguments float_add {F} _ _ _.
+Arguments float_subtract {F} _ _ _.
+Arguments float_multiply {F} _ _ _.
+Arguments absolute {F} _ _ _.
+Definition abbreviation {F} (native : date_intrinsics F) text := native_substring native text zero 3%uint63.
+Definition directive {F} (native : date_intrinsics F) fields time pad conversion :=
+  let number width value := integer native (match pad with Some c => if byte_is 45 c then Plain else if byte_is 95 c then Spaces else Zeroes | None => Zeroes end) width value in
+  let decimal := integer native Plain zero in
+  let z2 := integer native Zeroes 2%uint63 in
+  let space2 := integer native Spaces 2%uint63 in
+  let h12 := if eq (modulo (hour fields) 12%uint63) zero then 12%uint63 else modulo (hour fields) 12%uint63 in
+  let am := lt (hour fields) 12%uint63 in
+  let clock := fun (_ : unit) => z2 (hour fields) ++ ":" ++ z2 (minute fields) ++ ":" ++ z2 (second fields) in
+  if byte_is 89 conversion || byte_is 71 conversion then decimal (year fields)
+  else if byte_is 67 conversion then number 2%uint63 (divide (year fields) 100%uint63)
+  else if byte_is 121 conversion then number 2%uint63 (modulo (year fields) 100%uint63)
+  else if byte_is 109 conversion then number 2%uint63 (month fields)
+  else if byte_is 100 conversion then number 2%uint63 (day fields)
+  else if byte_is 101 conversion then match pad with Some _ => number 2%uint63 (day fields) | None => space2 (day fields) end
+  else if byte_is 72 conversion then number 2%uint63 (hour fields)
+  else if byte_is 107 conversion then space2 (hour fields)
+  else if byte_is 73 conversion then number 2%uint63 h12
+  else if byte_is 108 conversion then space2 h12
+  else if byte_is 77 conversion then number 2%uint63 (minute fields)
+  else if byte_is 83 conversion then number 2%uint63 (second fields)
+  else if byte_is 78 conversion then nanoseconds native time
+  else if byte_is 112 conversion then if am then "AM" else "PM"
+  else if byte_is 80 conversion then if am then "am" else "pm"
+  else if byte_is 115 conversion then epoch_seconds native time
+  else if byte_is 106 conversion then number 3%uint63 (yearday fields)
+  else if byte_is 117 conversion then decimal (if eq (weekday fields) zero then 7%uint63 else weekday fields)
+  else if byte_is 119 conversion then decimal (weekday fields)
+  else if byte_is 97 conversion then abbreviation native (day_name native (weekday fields))
+  else if byte_is 65 conversion then day_name native (weekday fields)
+  else if byte_is 98 conversion || byte_is 104 conversion then abbreviation native (month_name native (sub (month fields) one))
+  else if byte_is 66 conversion then month_name native (sub (month fields) one)
+  else if byte_is 90 conversion then "UTC"
+  else if byte_is 122 conversion then "+0000"
+  else if byte_is 70 conversion then integer native Zeroes 4%uint63 (year fields) ++ "-" ++ z2 (month fields) ++ "-" ++ z2 (day fields)
+  else if byte_is 84 conversion || byte_is 88 conversion then clock tt
+  else if byte_is 82 conversion then z2 (hour fields) ++ ":" ++ z2 (minute fields)
+  else if byte_is 68 conversion || byte_is 120 conversion then z2 (month fields) ++ "/" ++ z2 (day fields) ++ "/" ++ z2 (modulo (year fields) 100%uint63)
+  else if byte_is 114 conversion then z2 h12 ++ ":" ++ z2 (minute fields) ++ ":" ++ z2 (second fields) ++ " " ++ (if am then "AM" else "PM")
+  else if byte_is 99 conversion then
+    let month := abbreviation native (month_name native (sub (month fields) one)) in
+    let weekday := abbreviation native (day_name native (weekday fields)) in
+    weekday ++ " " ++ month ++ " " ++ space2 (day fields) ++ " " ++ clock tt ++ " " ++ decimal (year fields)
+  else if byte_is 110 conversion then singleton (ascii_of_nat 10)
+  else if byte_is 116 conversion then singleton (ascii_of_nat 9)
+  else if byte_is 37 conversion then "%"
+  else if byte_is 86 conversion || byte_is 85 conversion || byte_is 87 conversion then number 2%uint63 (divide (add (yearday fields) 6%uint63) 7%uint63)
+  else "%" ++ singleton conversion.
+Definition pad_character c := byte_is 45 c || byte_is 95 c || byte_is 48 c.
+Fixpoint format_go {F} (native : date_intrinsics F) fields time chars acc := match chars with
+| [] => String.concat "" (reverse acc)
+| c::rest => if byte_is 37 c then match rest with
+    | [] => String.concat "" (reverse (singleton c::acc))
+    | next::tail => match tail with
+      | conversion::remaining => if pad_character next then format_go native fields time remaining (directive native fields time (Some next) conversion::acc)
+        else format_go native fields time tail (directive native fields time None next::acc)
+      | [] => format_go native fields time tail (directive native fields time None next::acc) end end
+  else format_go native fields time rest (singleton c::acc) end.
+Definition strftime {F} (native : date_intrinsics F) format time :=
+  let fields := civil native time in format_go native fields time (list_ascii_of_string format) [].
+Definition ends_byte code text := match String.get (String.length text - 1) text with Some c => byte_is code c | None => false end.
+Definition unit_seconds text :=
+  let text := if ends_byte 115 text then String.substring 0 (String.length text - 1) text else text in
+  match text with "sec" | "second" => Some 1%uint63 | "min" | "minute" => Some 60%uint63
+  | "hour" => Some 3600%uint63 | "day" => Some 86400%uint63 | "week" => Some 604800%uint63
+  | "month" => Some 2592000%uint63 | "year" => Some 31536000%uint63 | _ => None end.
+Definition absolute_text text :=
+  let text := string_of_list_ascii (map_tail (fun c => if byte_is 116 c then ascii_of_nat 32 else c) (list_ascii_of_string text)) in
+  if ends_byte 122 text then String.substring 0 (String.length text - 1) text else text.
+
+Definition parse_absolute {F} (native : date_intrinsics F) text :=
+  let text := absolute_text text in
+  match absolute native Absolute_seconds text with Some result => result | None =>
+    match absolute native Absolute_minutes text with Some result => result | None =>
+      match absolute native Absolute_day text with Some result => result | None => None end end end.
+Definition parse_date {F} (native : date_intrinsics F) now text :=
+  let text := trim (lower_text text) in
+  if String.prefix "@" text then native_float native (String.substring 1 (String.length text - 1) text) else
+  if String.eqb text "" || String.eqb text "now" || String.eqb text "today" then Some now
+  else if String.eqb text "yesterday" then Some (float_subtract native now (float_word native 86400%uint63))
+  else if String.eqb text "tomorrow" then Some (float_add native now (float_word native 86400%uint63))
+  else match filter (fun text => negb (String.eqb text "")) (split_text (ascii_of_nat 32) text) with
+  | [number;unit_;"ago"] => match native_float native number,unit_seconds unit_ with
+    | Some number,Some multiplier => Some (float_subtract native now (float_multiply native number (float_word native multiplier)))
+    | _,_ => None end
+  | [number;unit_] => match unit_seconds unit_ with
+    | Some multiplier => match native_float native number with
+      | Some number => Some (float_add native now (float_multiply native number (float_word native multiplier))) | None => None end
+    | None => parse_absolute native text end
+  | _ => parse_absolute native text end.
+Inductive date_action (F : Type) :=
+| Date_done (format : string) (time : F)
+| Date_error (message : string)
+| Date_clock (next : F -> date_action F)
+| Date_reference (path : string) (next : option F -> date_action F).
+Arguments Date_done {F} _ _.
+Arguments Date_error {F} _.
+Arguments Date_clock {F} _.
+Arguments Date_reference {F} _ _.
+Definition iso_format spec := match spec with "seconds" => "%Y-%m-%dT%H:%M:%S+00:00" | "minutes" => "%Y-%m-%dT%H:%M+00:00"
+  | "hours" => "%Y-%m-%dT%H+00:00" | "ns" => "%Y-%m-%dT%H:%M:%S,%N+00:00" | _ => "%Y-%m-%d" end.
+Definition rfc_format spec := match spec with "date" => "%Y-%m-%d" | "ns" => "%Y-%m-%d %H:%M:%S.%N+00:00" | _ => "%Y-%m-%d %H:%M:%S+00:00" end.
+Fixpoint after_equal chars := match chars with [] => "" | c::rest =>
+  if byte_is 61 c then string_of_list_ascii rest else after_equal rest end.
+Fixpoint date_options {F} (native : date_intrinsics F) format time args := match args with
+| [] => Date_clock (fun now => Date_done (match format with Some format => format | None => "%a %b %e %H:%M:%S %Z %Y" end)
+    (match time with Some time => time | None => now end))
+| arg::rest =>
+  if existsb (String.eqb arg) ["-u";"--utc";"--universal"] then date_options native format time rest else
+  if String.eqb arg "-d" || String.eqb arg "--date" then match rest with
+    | text::remaining => Date_clock (fun now => match parse_date native now text with
+      | Some time => date_options native format (Some time) remaining | None => Date_error ("invalid date '" ++ text ++ "'") end)
+    | [] => Date_error ("invalid date '" ++ arg ++ "'") end
+  else if String.prefix "--date=" arg then let text := String.substring 7 (String.length arg - 7) arg in
+    Date_clock (fun now => match parse_date native now text with
+      | Some time => date_options native format (Some time) rest | None => Date_error ("invalid date '" ++ text ++ "'") end)
+  else if String.eqb arg "-r" || String.eqb arg "--reference" then match rest with
+    | path::remaining => Date_reference path (fun found => match found with
+      | Some time => date_options native format (Some time) remaining | None => Date_error (path ++ ": No such file or directory") end)
+    | [] => Date_error ("invalid date '" ++ arg ++ "'") end
+  else if String.prefix "-I" arg || String.prefix "--iso-8601" arg then
+    let spec := if String.prefix "-I" arg then String.substring 2 (String.length arg - 2) arg
+      else after_equal (list_ascii_of_string arg) in
+    date_options native (Some (iso_format spec)) time rest
+  else if String.eqb arg "-R" || String.eqb arg "--rfc-email" then date_options native (Some "%a, %d %b %Y %H:%M:%S +0000") time rest
+  else if String.prefix "--rfc-3339=" arg then date_options native (Some (rfc_format (String.substring 11 (String.length arg - 11) arg))) time rest
+  else if String.prefix "+" arg then date_options native (Some (String.substring 1 (String.length arg - 1) arg)) time rest
+  else Date_error ("invalid date '" ++ arg ++ "'") end.
+Definition date_start {F} (native : date_intrinsics F) args := date_options native None None args.
+Definition main := (@strftime,@parse_date,@date_start,unit_seconds,iso_format,rfc_format).

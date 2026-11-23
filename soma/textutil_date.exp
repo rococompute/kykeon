@@ -1,0 +1,43 @@
+Theorem empty_date_is_now : forall F (native : date_intrinsics F) now,
+  parse_date native now "" = Some now.
+Proof. reflexivity. Qed.
+Theorem now_is_now : forall F (native : date_intrinsics F) now,
+  parse_date native now "now" = Some now.
+Proof. reflexivity. Qed.
+Theorem final_date_reads_clock : forall F (native : date_intrinsics F) format time,
+  date_options native format time [] = Date_clock (fun now => Date_done
+    (match format with Some format => format | None => "%a %b %e %H:%M:%S %Z %Y" end)
+    (match time with Some time => time | None => now end)).
+Proof. reflexivity. Qed.
+Theorem empty_format_emits_nothing : forall F (native : date_intrinsics F) fields time,
+  format_go native fields time [] [] = "".
+Proof. reflexivity. Qed.
+Theorem unknown_unit_rejected : unit_seconds "unknown" = None.
+Proof. reflexivity. Qed.
+Theorem plural_day_is_day : unit_seconds "days" = unit_seconds "day".
+Proof. reflexivity. Qed.
+Theorem successful_seconds_scan_stops_fallback : forall F (native : date_intrinsics F) text result,
+  absolute native Absolute_seconds (absolute_text text) = Some result -> parse_absolute native text = result.
+Proof. intros. unfold parse_absolute. now rewrite H. Qed.
+Theorem invalid_calendar_stops_fallback : forall F (native : date_intrinsics F) text,
+  absolute native Absolute_seconds (absolute_text text) = Some None -> parse_absolute native text = None.
+Proof. intros. now apply successful_seconds_scan_stops_fallback. Qed.
+Theorem failed_seconds_scan_uses_minutes : forall F (native : date_intrinsics F) text result,
+  absolute native Absolute_seconds (absolute_text text) = None ->
+  absolute native Absolute_minutes (absolute_text text) = Some result -> parse_absolute native text = result.
+Proof. intros. unfold parse_absolute. now rewrite H,H0. Qed.
+Theorem universal_flag_preserves_options : forall F (native : date_intrinsics F) format time args,
+  date_options native format time ("-u"::args) = date_options native format time args.
+Proof. reflexivity. Qed.
+Theorem missing_date_operand_rejected : forall F (native : date_intrinsics F) format time,
+  date_options native format time ["-d"] = Date_error "invalid date '-d'".
+Proof. reflexivity. Qed.
+Definition recognized_directive c := existsb (fun code => byte_is code c)
+  [89;71;67;121;109;100;101;72;107;73;108;77;83;78;112;80;115;106;117;119;97;65;98;104;66;90;122;70;84;88;82;68;120;114;99;110;116;37;86;85;87].
+Theorem unknown_directive_preserved : forall F (native : date_intrinsics F) fields time pad c,
+  recognized_directive c = false -> directive native fields time pad c = "%" ++ singleton c.
+Proof.
+  intros F native fields time pad [a b c d e f g h] H.
+  destruct a,b,c,d,e,f,g,h; vm_compute in H;
+    try discriminate; reflexivity.
+Qed.
