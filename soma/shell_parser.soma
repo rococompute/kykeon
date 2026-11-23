@@ -1,0 +1,224 @@
+(** Shell syntax and parsing. Heredoc slots are opaque parameters: parsing
+    preserves the lexer's slots without reading or writing their contents.
+    Execution, expansion and I/O are outside this module. *)
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Set Implicit Arguments.
+
+Inductive token (slot : Type) :=
+| W (word : string) | Op (operator : string) | Redir (operator : string) | Heredoc (value : slot).
+Arguments W {slot} word.
+Arguments Op {slot} operator.
+Arguments Redir {slot} operator.
+Arguments Heredoc {slot} value.
+Definition chain (A : Type) := (list A * list (string * list A))%type.
+Definition block (A : Type) := list (chain A).
+Inductive command (slot : Type) :=
+| Simple (items : list (token slot))
+| Not (body : command slot)
+| Group (body : block (command slot)) (redirections : list (token slot))
+| Subshell (body : block (command slot)) (redirections : list (token slot))
+| If (arms : list (block (command slot) * block (command slot)))
+     (otherwise : block (command slot)) (redirections : list (token slot))
+| While (until : bool) (condition body : block (command slot)) (redirections : list (token slot))
+| For (variable : string) (words : option (list (token slot)))
+      (body : block (command slot)) (redirections : list (token slot))
+| Case (subject : token slot) (arms : list (list (token slot) * block (command slot)))
+       (redirections : list (token slot))
+| Func (name : string) (body : command slot).
+Arguments Simple {slot} items.
+Arguments Not {slot} body.
+Arguments Group {slot} body redirections.
+Arguments Subshell {slot} body redirections.
+Arguments If {slot} arms otherwise redirections.
+Arguments While {slot} until condition body redirections.
+Arguments For {slot} variable words body redirections.
+Arguments Case {slot} subject arms redirections.
+Arguments Func {slot} name body.
+
+Record cursor (slot : Type) := Cursor { remaining : list (token slot); position : nat }.
+Arguments Cursor {slot} remaining position.
+Arguments remaining {slot} _.
+Arguments position {slot} _.
+Definition take {slot} (s : cursor slot) :=
+  match remaining s with [] => (None, s)
+  | t :: rest => (Some t, Cursor rest (S (position s))) end.
+Definition peek {slot} (s : cursor slot) := hd_error (remaining s).
+Definition drop {slot} (s : cursor slot) := snd (take s).
+Definition word_is {slot} word (s : cursor slot) :=
+  match peek s with Some (W text) => String.eqb text word | _ => false end.
+Definition op_is {slot} op (s : cursor slot) :=
+  match peek s with Some (Op text) => String.eqb text op | _ => false end.
+Definition consume_op {slot} op (s : cursor slot) := if op_is op s then drop s else s.
+Fixpoint skip_data {slot} (xs : list (token slot)) :=
+  match xs with
+  | Op op :: rest => if String.eqb op ";" then
+      let '(remaining_tokens, count) := skip_data rest in (remaining_tokens, S count) else (xs, 0)
+  | _ => (xs, 0) end.
+Definition skip {slot} (s : cursor slot) :=
+  let '(remaining_tokens, count) := skip_data (remaining s) in Cursor remaining_tokens (position s + count).
+Definition expect_word {slot} word (s : cursor slot) :=
+  let s := skip s in if word_is word s then drop s else s.
+Definition reverse {A} (xs : list A) := rev_append xs [].
+Definition heredoc_marker := String (ascii_of_nat 1) (String "H"%char (String (ascii_of_nat 2) "")).
+
+Fixpoint redirect_data {slot} (xs : list (token slot)) :
+    list (token slot) * (list (token slot) * nat) :=
+  match xs with
+  | Redir op :: rest =>
+      match rest with
+      | W word :: tail => let '(items, (remaining_tokens, count)) := redirect_data tail in
+          (Redir op :: W word :: items, (remaining_tokens, 2 + count))
+      | _ => let '(items, (remaining_tokens, count)) := redirect_data rest in
+          (Redir op :: items, (remaining_tokens, S count)) end
+  | Heredoc value :: rest =>
+      match rest with
+      | W word :: tail => if String.eqb word heredoc_marker then
+          let '(items, (remaining_tokens, count)) := redirect_data tail in
+          (Heredoc value :: W word :: items, (remaining_tokens, 2 + count))
+        else let '(items, (remaining_tokens, count)) := redirect_data rest in
+          (Heredoc value :: items, (remaining_tokens, S count))
+      | _ => let '(items, (remaining_tokens, count)) := redirect_data rest in
+          (Heredoc value :: items, (remaining_tokens, S count)) end
+  | _ => ([], (xs, 0)) end.
+Definition redirs {slot} (s : cursor slot) :=
+  let '(items, (remaining_tokens, count)) := redirect_data (remaining s) in
+  (items, Cursor remaining_tokens (position s + count)).
+Fixpoint simple_data {slot} (xs : list (token slot)) : list (token slot) * list (token slot) :=
+  match xs with
+  | [] => ([], [])
+  | Op _ :: _ => ([], xs)
+  | t :: rest => let '(items, remaining_tokens) := simple_data rest in (t :: items, remaining_tokens) end.
+Definition simple {slot} (s : cursor slot) :=
+  let '(items, remaining_tokens) := simple_data (remaining s) in
+  (items, Cursor remaining_tokens (position s + List.length items)).
+Fixpoint for_words_data {slot} (xs : list (token slot)) : list (token slot) * list (token slot) :=
+  match xs with
+  | W word :: rest => if String.eqb word "do" then ([], xs) else
+      let '(items, remaining_tokens) := for_words_data rest in (W word :: items, remaining_tokens)
+  | _ => ([], xs) end.
+Definition for_words {slot} (s : cursor slot) :=
+  let '(items, remaining_tokens) := for_words_data (remaining s) in
+  (items, Cursor remaining_tokens (position s + List.length items)).
+Fixpoint patterns {slot} (xs : list (token slot)) : list (token slot) * (list (token slot) * nat) :=
+  match xs with
+  | [] => ([], ([], 0))
+  | W word :: Op op :: rest => if String.eqb op "|" then
+      let '(items, (remaining_tokens, count)) := patterns rest in (W word :: items, (remaining_tokens, 2 + count))
+      else ([W word], (Op op :: rest, 1))
+  | W word :: rest => ([W word], (rest, 1))
+  | _ :: rest => ([], (rest, 1)) end.
+Definition case_patterns {slot} (s : cursor slot) :=
+  let '(items, (remaining_tokens, count)) := patterns (remaining s) in
+  (items, Cursor remaining_tokens (position s + count)).
+Definition member word (xs : list string) := existsb (String.eqb word) xs.
+Definition stopped {slot} stops (s : cursor slot) :=
+  match peek s with None => true | Some (W word) => member word stops
+  | Some (Op op) => member op stops || member op [")"; "}"; ";;"] | _ => false end.
+
+(** Fuel bounds recursion and turns malformed non-progressing input into
+    failure. Exhaustion produces no synthetic command to execute. *)
+Fixpoint parse_list {slot} fuel stops (s : cursor slot) : option (block (command slot) * cursor slot) :=
+  match fuel with 0 => None | S fuel =>
+    let s := skip s in
+    if stopped stops s then Some ([], s) else
+    match parse_andor fuel stops s with None => None | Some (item, next) =>
+      if Nat.eqb (position s) (position next) then parse_list fuel stops (drop s)
+      else match parse_list fuel stops next with None => None
+           | Some (items, next) => Some (item :: items, next) end end end
+with parse_andor {slot} fuel stops (s : cursor slot) : option (chain (command slot) * cursor slot) :=
+  match fuel with 0 => None | S fuel =>
+    match parse_pipeline fuel stops s with None => None | Some (first, next) =>
+      match parse_andor_tail fuel stops next with None => None
+      | Some (rest, next) => Some ((first, rest), next) end end end
+with parse_andor_tail {slot} fuel stops (s : cursor slot) : option (list (string * list (command slot)) * cursor slot) :=
+  match fuel with 0 => None | S fuel =>
+    match peek s with
+    | Some (Op op) => if member op ["&&"; "||"] then
+        match parse_pipeline fuel stops (skip (drop s)) with None => None | Some (p, next) =>
+          match parse_andor_tail fuel stops next with None => None
+          | Some (rest, next) => Some ((op, p) :: rest, next) end end
+        else Some ([], s)
+    | _ => Some ([], s) end end
+with parse_pipeline {slot} fuel stops (s : cursor slot) : option (list (command slot) * cursor slot) :=
+  match fuel with 0 => None | S fuel =>
+    match parse_cmd fuel stops s with None => None | Some (c, next) =>
+      if op_is "|" next then
+        match parse_pipeline fuel stops (skip (drop next)) with None => None
+        | Some (rest, next) => Some (c :: rest, next) end
+      else Some ([c], next) end end
+with parse_cmd {slot} fuel stops (s : cursor slot) : option (command slot * cursor slot) :=
+  match fuel with 0 => None | S fuel =>
+    match peek s with
+    | Some (W "!") => match parse_cmd fuel stops (drop s) with
+        None => None | Some (body, next) => Some (Not body, next) end
+    | Some (W "time") =>
+        match remaining s with _ :: W _ :: _ => parse_cmd fuel stops (drop s)
+        | _ => let '(items, next) := simple s in Some (Simple items, next) end
+    | Some (W "if") =>
+        match parse_if_arms fuel (drop s) with None => None | Some ((arms, otherwise), next) =>
+          let '(rd, next) := redirs next in Some (If arms otherwise rd, next) end
+    | Some (W "while") | Some (W "until") =>
+        match parse_list fuel ["do"] (drop s) with None => None | Some (condition, next) =>
+          match parse_list fuel ["done"] (expect_word "do" next) with None => None | Some (body, next) =>
+            let '(rd, next) := redirs (expect_word "done" next) in
+            Some (While (word_is "until" s) condition body rd, next) end end
+    | Some (W "for") =>
+        let '(variable, next) := take (drop s) in
+        let name := match variable with Some (W name) => name | _ => "_" end in
+        let next := skip next in
+        let '(words, next) := if word_is "in" next then
+          let '(words, next) := for_words (drop next) in (Some words, next) else (None, next) in
+        match parse_list fuel ["done"] (expect_word "do" next) with None => None | Some (body, next) =>
+          let '(rd, next) := redirs (expect_word "done" next) in Some (For name words body rd, next) end
+    | Some (W "case") =>
+        let '(subject, next) := take (drop s) in
+        let subject := match subject with Some (W word) => W word | _ => W "" end in
+        match parse_case_arms fuel (expect_word "in" next) with None => None | Some (arms, next) =>
+          let '(rd, next) := redirs next in Some (Case subject arms rd, next) end
+    | Some (Op "{") =>
+        match parse_list fuel ["}"] (drop s) with None => None | Some (body, next) =>
+          let '(rd, next) := redirs (consume_op "}" next) in Some (Group body rd, next) end
+    | Some (Op "(") =>
+        match parse_list fuel [")"] (drop s) with None => None | Some (body, next) =>
+          let '(rd, next) := redirs (consume_op ")" next) in Some (Subshell body rd, next) end
+    | Some (W "function") =>
+        let '(name, next) := take (drop s) in
+        match name with Some (W name) =>
+          match parse_cmd fuel stops (skip (consume_op "()" next)) with None => None
+          | Some (body, next) => Some (Func name body, next) end
+        | _ => Some (Simple [], next) end
+    | Some (W name) =>
+        match remaining s with _ :: Op "()" :: _ =>
+          match parse_cmd fuel stops (skip (drop (drop s))) with None => None
+          | Some (body, next) => Some (Func name body, next) end
+        | _ => let '(items, next) := simple s in Some (Simple items, next) end
+    | _ => let '(items, next) := simple s in Some (Simple items, next)
+    end end
+with parse_if_arms {slot} fuel (s : cursor slot) :
+    option ((list (block (command slot) * block (command slot)) * block (command slot)) * cursor slot) :=
+  match fuel with 0 => None | S fuel =>
+    match parse_list fuel ["then"] s with None => None | Some (condition, next) =>
+      match parse_list fuel ["elif"; "else"; "fi"] (expect_word "then" next) with
+      | None => None | Some (body, next) =>
+        let '(ending, next) := take next in
+        match ending with
+        | Some (W "elif") => match parse_if_arms fuel next with None => None
+            | Some ((rest, otherwise), next) => Some (((condition, body) :: rest, otherwise), next) end
+        | Some (W "else") => match parse_list fuel ["fi"] next with None => None
+            | Some (otherwise, next) => Some (([(condition, body)], otherwise), expect_word "fi" next) end
+        | _ => Some (([(condition, body)], []), next) end end end end
+with parse_case_arms {slot} fuel (s : cursor slot) :
+    option (list (list (token slot) * block (command slot)) * cursor slot) :=
+  match fuel with 0 => None | S fuel =>
+    let s := skip s in
+    if word_is "esac" s then Some ([], drop s) else
+    match peek s with None => Some ([], s) | _ =>
+      let '(patterns, next) := case_patterns (consume_op "(" s) in
+      match parse_list fuel ["esac"] (consume_op ")" next) with None => None | Some (body, next) =>
+        match parse_case_arms fuel (consume_op ";;" next) with None => None
+        | Some (arms, next) => Some ((patterns, body) :: arms, next) end end end end.
+
+Definition parse {slot} (tokens : list (token slot)) :=
+  parse_list (8 * (List.length tokens + 1)) [] (Cursor tokens 0).
+Definition main := @parse.

@@ -1,0 +1,93 @@
+(** Local stream contracts. These do not claim POSIX conformance or prove
+    that the public fuel bound suffices for every well-formed script. *)
+Definition suffix {A} (original rest : list A) := exists prefix, original = prefix ++ rest.
+
+Theorem take_preserves_suffix : forall slot (s : cursor slot),
+  suffix (remaining s) (remaining (snd (take s))).
+Proof.
+  intros slot [xs count]. destruct xs as [|t rest]; cbn.
+  - exists []. reflexivity.
+  - exists [t]. reflexivity.
+Qed.
+
+Theorem take_advances_position : forall slot (s : cursor slot) t rest,
+  remaining s = t :: rest -> position (snd (take s)) = S (position s).
+Proof. intros slot [xs count] t rest H. cbn in *. now rewrite H. Qed.
+
+Theorem take_empty_unchanged : forall slot (s : cursor slot),
+  remaining s = [] -> take s = (None, s).
+Proof. intros slot [xs count] H. cbn in *. now rewrite H. Qed.
+
+Lemma skip_data_suffix : forall slot (xs : list (token slot)), suffix xs (fst (skip_data xs)).
+Proof.
+  intros slot xs. induction xs as [|t rest IH].
+  - exists []. reflexivity.
+  - destruct t as [word|op|op|value]; cbn [skip_data]; try (exists []; reflexivity).
+    destruct (String.eqb op ";"); [|exists []; reflexivity].
+    destruct (skip_data rest) as [remaining_tokens count] eqn:E. cbn in IH |- *.
+    destruct IH as [prefix H]. exists (Op op :: prefix). cbn. now rewrite H.
+Qed.
+
+Theorem skip_separators_suffix : forall slot (s : cursor slot),
+  suffix (remaining s) (remaining (skip s)).
+Proof.
+  intros slot [xs count]. unfold skip; cbn.
+  pose proof (@skip_data_suffix slot xs) as H.
+  destruct (skip_data xs) as [remaining_tokens amount]. exact H.
+Qed.
+
+Lemma redirect_data_suffix : forall slot (xs : list (token slot)),
+  suffix xs (fst (snd (redirect_data xs))).
+Proof.
+  intros slot.
+  assert (forall n (xs : list (token slot)), List.length xs < n -> suffix xs (fst (snd (redirect_data xs)))) as B.
+  { induction n as [|n IH]; intros xs Bound; [lia|].
+    destruct xs as [|t rest]; [exists []; reflexivity|].
+    destruct t as [word|op|op|value]; cbn [redirect_data]; try (exists []; reflexivity).
+    - destruct rest as [|next tail]; [exists [Redir op]; reflexivity|].
+      destruct next as [word|nextop|nextop|slotvalue].
+      + destruct (redirect_data tail) as [items [remaining_tokens amount]] eqn:E.
+        pose proof (IH tail ltac:(cbn in Bound; lia)) as H. rewrite E in H. cbn in H.
+        destruct H as [prefix H]. exists (Redir op :: W word :: prefix). cbn. now rewrite H.
+      + destruct (redirect_data (Op nextop :: tail)) as [items [remaining_tokens amount]] eqn:E.
+        pose proof (IH (Op nextop :: tail) ltac:(cbn in Bound |- *; lia)) as H. rewrite E in H. cbn in H.
+        destruct H as [prefix H]. exists (Redir op :: prefix). cbn. now rewrite H.
+      + destruct (redirect_data (Redir nextop :: tail)) as [items [remaining_tokens amount]] eqn:E.
+        pose proof (IH (Redir nextop :: tail) ltac:(cbn in Bound |- *; lia)) as H. rewrite E in H. cbn in H.
+        destruct H as [prefix H]. exists (Redir op :: prefix). cbn. now rewrite H.
+      + destruct (redirect_data (Heredoc slotvalue :: tail)) as [items [remaining_tokens amount]] eqn:E.
+        pose proof (IH (Heredoc slotvalue :: tail) ltac:(cbn in Bound |- *; lia)) as H. rewrite E in H. cbn in H.
+        destruct H as [prefix H]. exists (Redir op :: prefix). cbn. now rewrite H.
+    - destruct rest as [|next tail]; [exists [Heredoc value]; reflexivity|].
+      destruct next as [word|nextop|nextop|slotvalue].
+      + destruct (String.eqb word heredoc_marker).
+        * destruct (redirect_data tail) as [items [remaining_tokens amount]] eqn:E.
+          pose proof (IH tail ltac:(cbn in Bound; lia)) as H. rewrite E in H. cbn in H.
+          destruct H as [prefix H]. exists (Heredoc value :: W word :: prefix). cbn. now rewrite H.
+        * destruct (redirect_data (W word :: tail)) as [items [remaining_tokens amount]] eqn:E.
+          pose proof (IH (W word :: tail) ltac:(cbn in Bound |- *; lia)) as H. rewrite E in H. cbn in H.
+          destruct H as [prefix H]. exists (Heredoc value :: prefix). cbn. now rewrite H.
+      + destruct (redirect_data (Op nextop :: tail)) as [items [remaining_tokens amount]] eqn:E.
+        pose proof (IH (Op nextop :: tail) ltac:(cbn in Bound |- *; lia)) as H. rewrite E in H. cbn in H.
+        destruct H as [prefix H]. exists (Heredoc value :: prefix). cbn. now rewrite H.
+      + destruct (redirect_data (Redir nextop :: tail)) as [items [remaining_tokens amount]] eqn:E.
+        pose proof (IH (Redir nextop :: tail) ltac:(cbn in Bound |- *; lia)) as H. rewrite E in H. cbn in H.
+        destruct H as [prefix H]. exists (Heredoc value :: prefix). cbn. now rewrite H.
+      + destruct (redirect_data (Heredoc slotvalue :: tail)) as [items [remaining_tokens amount]] eqn:E.
+        pose proof (IH (Heredoc slotvalue :: tail) ltac:(cbn in Bound |- *; lia)) as H. rewrite E in H. cbn in H.
+        destruct H as [prefix H]. exists (Heredoc value :: prefix). cbn. now rewrite H. }
+  intros xs. apply (B (S (List.length xs))). lia.
+Qed.
+
+Theorem redirections_suffix : forall slot (s : cursor slot),
+  suffix (remaining s) (remaining (snd (redirs s))).
+Proof.
+  intros slot [xs count]. unfold redirs; cbn.
+  pose proof (@redirect_data_suffix slot xs) as H.
+  destruct (redirect_data xs) as [items [remaining_tokens amount]]. exact H.
+Qed.
+
+Theorem zero_fuel_rejects_command : forall slot stops (s : cursor slot), parse_cmd 0 stops s = None.
+Proof. reflexivity. Qed.
+Theorem zero_fuel_rejects_script : forall slot stops (s : cursor slot), parse_list 0 stops s = None.
+Proof. reflexivity. Qed.

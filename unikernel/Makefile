@@ -18,6 +18,9 @@ all: dist/agent.hvt
 soma-allocator:
 	python3 ../soma/generate-allocator.py
 
+soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_parser
+
 dune.build: config.ml
 	$(OPAM_EXEC) mirage configure -t hvt
 
@@ -27,12 +30,19 @@ lx/allocator_policy.ml: ../soma/allocator.soma ../soma/allocator.exp ../soma/gen
 lx/allocator_policy.mli lx/uint63.ml: lx/allocator_policy.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py
 
-dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml $(wildcard *.ml lx/*.ml lx/*.c) | soma-allocator
+lx/shell_parser.ml: ../soma/shell_parser.soma ../soma/shell_parser.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module shell_parser
+
+lx/shell_parser.mli lx/soma_nat.ml: lx/shell_parser.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_parser
+
+dist/agent.hvt: dune.build lx/allocator_policy.ml lx/allocator_policy.mli lx/uint63.ml lx/shell_parser.ml lx/shell_parser.mli lx/soma_nat.ml $(wildcard *.ml lx/*.ml lx/*.c) | soma-allocator soma-shell
 	$(OPAM_EXEC) dune build --root . --profile release ./dist/agent.hvt
 	test -f dist/agent.hvt
 
 # the dummy shell's cases (lx/test/*.sh), run on the host
-test:
+test: lx/shell_parser.ml lx/shell_parser.mli lx/soma_nat.ml lx/uint63.ml
+	python3 ../soma/generate-allocator.py --module shell_parser
 	$(OPAM_EXEC) dune build --root . --profile release @lx/test/runtest
 
 test-soma:
@@ -41,4 +51,4 @@ test-soma:
 clean:
 	rm -rf _build dist/agent.hvt dune.build mirage
 
-.PHONY: all clean test test-soma soma-allocator
+.PHONY: all clean test test-soma soma-allocator soma-shell

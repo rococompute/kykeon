@@ -57,6 +57,32 @@ Each slice needs stated properties and behavioral parity checks before the
 production image changes. Native C/assembly remains a trusted boundary in
 this phase; the complete coding-agent image is not yet formally verified.
 
+## Shell parser: used by the production image
+
+`shell_parser.soma` defines the shell token/command syntax and parses command
+lists, pipelines, `&&`/`||`, conditionals, loops, functions, groups, subshells,
+case arms and attached redirections. Heredoc slots are opaque parameters and
+retain the lexer's shared references. The lexer, expansion and executor stay
+in OCaml for the next migration slices; they use the extracted syntax types.
+
+The parser carries an explicit token position instead of comparing mutable
+list pointers. Recursion is bounded by fuel derived from the token count;
+exhaustion returns failure and the shell exits the parse with status 2 before
+executing commands. Other permissive parsing behavior follows the original.
+
+Seven local stream/fuel properties in `shell_parser.exp` are checked with no
+additional logical assumptions. They cover take/skip/redirection suffixes,
+token-position advancement, empty streams and zero-fuel rejection. These are
+not a proof of POSIX conformance, complete parsing correctness or sufficiency
+of the selected fuel bound for all valid scripts.
+
+`generate-allocator.py --module shell_parser` uses the shared extraction/audit
+gate and records `build/soma-shell_parser.json`. `make -C unikernel` and
+`make -C unikernel test` generate/check it before Dune. The host tests link the
+production lexer and compare 3,037 trees/remaining streams with the preserved
+OCaml parser; they also exercise heredoc identity, deep nesting and arbitrary
+token streams. The original 268 shell regressions remain part of `runtest`.
+
 ## Native machine boundary fixture
 
 This is the native boundary for migrating Kykeon's guest personality to Soma.
