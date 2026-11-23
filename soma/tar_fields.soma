@@ -18,22 +18,27 @@ Record intrinsics := Intrinsics {
  native_trim:string->string;
  native_int:string->PrimInt63.int
 }.
+(** Evaluate character constants once, outside the per-byte callback. *)
+Definition nul:=ascii_of_nat 0.
+Definition blank:=ascii_of_nat 32.
+Definition equals:=ascii_of_nat 61.
+Definition replace_nul c:=if Ascii.eqb c nul then blank else c.
 Definition octal native text :=
- let mapped:=native_map native(fun c=>if Ascii.eqb c (ascii_of_nat 0)then ascii_of_nat 32 else c)text in
+ let mapped:=native_map native replace_nul text in
  let text:=native_trim native mapped in
  if String.eqb text ""then 0%uint63 else native_int native("0o"++text).
-Definition cstr native text :=match native_index native text(ascii_of_nat 0)with
+Definition cstr native text :=match native_index native text nul with
  |Some ending=>native_sub native text 0%uint63 ending|None=>text end.
 Inductive action := Pax_at(text:string)(position:PrimInt63.int)(before:list(string*string))
  |Pax_done(value:list(string*string)).
 Definition start text:=Pax_at text 0%uint63 [].
 Definition step native current:=match current with
  |Pax_at text position before=>if le(native_length native text)position then Pax_done before else
-  match native_index_from native text position(ascii_of_nat 32)with
+  match native_index_from native text position blank with
   |None=>Pax_done before
   |Some space=>let length:=native_int native(native_sub native text position(sub space position))in
    let record:=native_sub native text(add space 1%uint63)(sub(sub length(sub space position))2%uint63)in
-   let before:=match native_index native record(ascii_of_nat 61)with
+   let before:=match native_index native record equals with
    |None=>before
    |Some equal=>
     let value:=native_sub native record(add equal 1%uint63)(sub(sub(native_length native record)equal)1%uint63)in

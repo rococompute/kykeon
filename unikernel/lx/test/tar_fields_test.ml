@@ -19,7 +19,16 @@ let compare ?fault task text=
 let inspect task text=compare task text;let _,events=run true task text in for fault=0 to List.length events do compare ~fault task text done
 let record key value=
  let body=key^"="^value^"\n"in let rec length n=let next=String.length(string_of_int n)+1+String.length body in if n=next then string_of_int n^" "^body else length next in length 0
+let allocation_check()=
+ let measure f text=Gc.full_major();let before=Gc.allocated_bytes()in
+  ignore(Sys.opaque_identity(f text));Gc.allocated_bytes()-.before in
+ List.iter(fun byte->let text=String.make(1024*1024)byte in
+  let original=measure O.octal text and extracted=measure A.octal text in
+  if extracted>original*.2.+.65536. then failwith "TAR octal per-byte allocation regression"
+ )['\000';'0'];
+ Printf.printf "PASS: TAR octal NUL/numeric 1MiB allocation remains within native-sized bounds.\n"
 let ()=
+ allocation_check();
  List.iter(fun text->inspect `Octal text;inspect `Cstr text)
  ["";"\000";"0";"000777";" \000 0777\000 ";"\t\n12\012\r";"\01112\011";"-1";"+1";"1_000";"8";"0o77";"0777\000123";string_of_int max_int;string_of_int min_int];
  for a=0 to 255 do let text=String.make 1(Char.chr a)in compare `Octal text;compare `Cstr text;

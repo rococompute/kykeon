@@ -7,7 +7,10 @@ Theorem pax_stops_at_end : forall native text position before,
 Proof. intros;unfold step;rewrite H;reflexivity. Qed.
 Theorem unterminated_cstr_retains_text : forall native text,
  native_index native text(ascii_of_nat 0)=None->cstr native text=text.
-Proof. intros;unfold cstr;rewrite H;reflexivity. Qed.
+Proof. intros;unfold cstr,nul;rewrite H;reflexivity. Qed.
 Theorem terminated_cstr_keeps_prefix : forall native text ending,
  native_index native text(ascii_of_nat 0)=Some ending->cstr native text=native_sub native text 0%uint63 ending.
-Proof. intros;unfold cstr;rewrite H;reflexivity. Qed.
+Proof. intros;unfold cstr,nul;rewrite H;reflexivity. Qed.
+Theorem replacement_retains_original_byte_rule : forall c,
+ replace_nul c=(if Ascii.eqb c(ascii_of_nat 0)then ascii_of_nat 32 else c).
+Proof. reflexivity. Qed.
