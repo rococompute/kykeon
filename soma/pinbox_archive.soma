@@ -15,6 +15,7 @@ Record intrinsics := {
  native_sub : string -> PrimInt63.int -> PrimInt63.int -> string;
  native_get : string -> PrimInt63.int -> ascii;
  native_index : string -> PrimInt63.int -> ascii -> option PrimInt63.int;
+ native_skipped : list string;
  native_parse : string -> option PrimInt63.int
 }.
 Definition zero_block := string_of_list_ascii (repeat (ascii_of_nat 0) 512).
@@ -55,7 +56,7 @@ Definition tar_entry {A} native text limit offset size typ data prefix long befo
 Definition filter_part {A} native original text start first skipped entries before (next : list entry -> action A) ending (more : bool) :=
  let part := native_sub native text start (sub ending start) in
  if String.eqb part ".." then unsafe (path original)
- else let skipped := skipped || (first && (String.eqb part ".git" || String.eqb part ".jj")) in
+ else let skipped := skipped || (first && existsb (String.eqb part) (native_skipped native)) in
  if more then Archive_parts original text (add ending 1%uint63) false skipped entries before next
  else Archive_filter entries (if skipped then before else Entry text (mode original) (data original)::before) next.
 Definition step {A} native (current : action A) := match current with

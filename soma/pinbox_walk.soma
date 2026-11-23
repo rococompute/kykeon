@@ -25,8 +25,9 @@ Arguments Walk_mode {N E} _ _. Arguments Walk_read_map {N E} _ _ _ _.
 Arguments Walk_fold {N E} _ _ _. Arguments Walk_more {N E} _ _ _.
 Definition lookup_path directory relative := if String.eqb relative "" then directory else directory ++ "/" ++ relative.
 Definition child_path relative name := if String.eqb relative "" then name else relative ++ "/" ++ name.
+Definition skipped := [".git";".jj"].
 Definition names relative entries := reverse (fold_left (fun before name =>
- if String.eqb relative "" && (String.eqb name ".git" || String.eqb name ".jj") then before else name::before) entries []).
+ if String.eqb relative "" && existsb (String.eqb name) skipped then before else name::before) entries []).
 Definition start {N E} directory relative (before : list E) : walking N E := Walk_more directory relative before.
 Definition step {N E} (native : intrinsics E) (current : walking N E) := match current with
  | Walk_more directory relative before => Walk_lookup "/" (lookup_path directory relative) (fun found => match found with
@@ -37,4 +38,4 @@ Definition step {N E} (native : intrinsics E) (current : walking N E) := match c
    | Node_other => Walk_bad (directory ++ "/" ++ relative ++ " is not a regular file: bids carry regular files only") end)
  | _ => current end.
 Definition read_result {N E} (native : intrinsics E) (node : N) relative mode before data := native_entry native relative mode data::before.
-Definition main := (@start,@step,@read_result,lookup_path,child_path,names).
+Definition main := (@start,@step,@read_result,lookup_path,child_path,names,skipped).

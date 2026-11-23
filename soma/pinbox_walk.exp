@@ -14,3 +14,5 @@ Proof. reflexivity. Qed.
 Theorem read_completion_prepends_captured_mode : forall N E native node relative mode before data,
  @read_result N E native node relative mode before data = native_entry native relative mode data::before.
 Proof. reflexivity. Qed.
+Theorem skipped_names_keep_public_order : skipped=[".git";".jj"].
+Proof. reflexivity. Qed.

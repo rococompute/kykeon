@@ -14,7 +14,7 @@ open Lwt.Infix
 let state = Pinbox_command.state
 let config_file = "/home/agent/.config/pantheon/inbox"
 let max_body = Pinbox_protocol.max_body
-let skipped = [ ".git"; ".jj" ]
+let skipped = Pinbox_walk.skipped
 
 exception Failed of string
 
