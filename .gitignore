@@ -98,3 +98,8 @@ unikernel/lx/kernel_clone.mli
 
 unikernel/lx/sed_policy.ml
 unikernel/lx/sed_policy.mli
+
+unikernel/lx/textutil_core.ml
+unikernel/lx/textutil_core.mli
+unikernel/lx/textutil_sort.ml
+unikernel/lx/textutil_sort.mli

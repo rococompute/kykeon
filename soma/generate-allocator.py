@@ -131,10 +131,23 @@ MODULES = {
         "dead_thread_has_no_effect", "empty_thread_list_has_no_effect", "cleanup_scoped_before_status",
         "futex_limit_preserves_remaining", "futex_wakes_before_advancing",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "textutil_core": ("textutil_core", {
+        "byte_identity_preserves_character", "byte_members_bounded", "byte_put_get", "byte_put_preserves_size",
+        "comm_fuel_adequate", "empty_comparison", "empty_ranges_reject", "empty_reverse", "empty_tac",
+        "empty_translation", "empty_translation_set", "join_empty", "split_empty", "suppressed_common_column",
+        "tr_set_fuel_adequate", "tr_set_step_consumes_input", "uniq_groups_fuel_adequate", "zero_field_skip_finishes",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "textutil_sort": ("textutil_sort", {
+        "digit_span_consumes_input", "empty_dedup", "empty_dictionary", "empty_disorder", "empty_fields",
+        "fields_fuel_adequate", "fields_step_consumes_input", "singleton_dedup", "singleton_disorder", "version_fuel_adequate",
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "sed_policy": ("sed_policy", {
         "empty_replacement", "normal_case_preserves", "empty_once_preserved", "selection_without_address",
         "missing_regex_fails", "zero_address_never_matches", "empty_translation", "empty_visual", "empty_input",
         "delete_command_has_no_effect", "label_command_has_no_effect", "quiet_auto_print_has_no_effect", "quit_flushes_first",
+        "missing_delimiter_fails", "empty_literal_flush_unchanged", "missing_replacement_fails", "empty_text_finishes",
+        "empty_flatten_work_finishes", "empty_flatten_input_advances", "flatten_inspects_before_allocating",
+        "delimiter_step_advances", "replacement_step_advances", "text_step_advances",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_clone": ("kernel_clone", {
         "missing_high_zero_root_allows_cow", "high_without_translation_rejects_cow", "borrowed_pages_reject_cow",
@@ -200,7 +213,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-DEPENDENCIES = {"sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
+DEPENDENCIES = {"textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
                 "shell_lexer": ["shell_words", "shell_scan", "shell_encode"],
                 "shell_arith": ["shell_words", "shell_scan", "shell_encode", "shell_lexer"],

@@ -162,6 +162,20 @@ test "$(printf 'a\nb\n' | sed -n 's/a/A/;t done;d;:done;p')" = A
 test "$(printf 'a\n' | sed -n 's/a/A/gpw /tmp/sed-written')" = A
 test "$(cat /tmp/sed-written)" = A
 test "$(printf 'a\nb\n' | sed '2c changed')" = $'a\nchanged'
+printf 'a\na\nb\nc\n' > /tmp/textutil-left
+printf 'a\nc\nd\n' > /tmp/textutil-right
+test "$(head -n -1 /tmp/textutil-left | tail -n +2)" = $'a\nb'
+test "$(uniq -d /tmp/textutil-left)" = a
+test "$(printf 'a:b:c\nx:y:z\n' | cut -d : -f 1,3)" = $'a:c\nx:z'
+test "$(printf 'abbaac\n' | tr -s ab XY)" = $'XYXc'
+test "$(printf 'ab\ncd' | rev)" = $'ba\ndc'
+test "$(tac /tmp/textutil-right)" = $'d\nc\na'
+test "$(paste -s -d , /tmp/textutil-right)" = 'a,c,d'
+test "$(comm -12 /tmp/textutil-left /tmp/textutil-right)" = $'a\nc'
+cmp -s /tmp/textutil-left /tmp/textutil-left
+test "$(wc -l < /tmp/textutil-left)" -eq 4
+test "$(printf 'x 10\ny 2\nz 02\n' | sort -s -k 2,2n)" = $'y 2\nz 02\nx 10'
+test "$(printf 'v10\nv2\nv01\n' | sort -V)" = $'v01\nv2\nv10'
 printf '%s\n' 'soma-shell: ok'
 GUEST
 sh "$here/scripts/mkrootfs.sh" "$run/rootfs.tar" "$run/check.sh=/home/agent/check.sh"

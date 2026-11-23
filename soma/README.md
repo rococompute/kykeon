@@ -451,23 +451,50 @@ and prefix removal, class-based case arms, find filters and tr classes.
 
 The remaining shell migration is tracked in [SHELL-REWRITE.md](SHELL-REWRITE.md).
 
+## Text utility policies: used by the production image
+
+`textutil_core.soma` owns byte transformations and selection for cat,
+head/tail, wc, uniq, cut, tr, rev/tac, paste, comm and cmp.
+`textutil_sort.soma` owns sort key parsing/field slicing, numeric/human/version/
+dictionary/case ordering, tie handling, disorder detection and deduplication.
+Native numeric conversion/rendering, float operations, strict array/substring
+access, stable sorting and command I/O remain explicit primitives.
+
+Eighteen core and ten sort properties include strict input progress and
+adequacy of input-derived fuel for tr expansion, uniq grouping, comm merging,
+sort fields and version scans. Byte translation uses a fixed eight-level
+lookup tree; checked properties cover updates, identity and its 511-node
+membership bound. Original ordered sets, truncation, complement and last-wins
+translation are retained. These local contracts do not establish full utility
+semantics or correctness of native primitives and extraction.
+
+304,232 original-reference comparisons cover command outputs/status/errors,
+VFS effects, asynchronous I/O and fault prefixes, byte/numeric boundaries,
+large inputs and repeated-set/unmapped-input tr stress. Image and test builds
+recheck both manifests, `build/soma-textutil_core.json` and
+`build/soma-textutil_sort.json`. Myers/diff, sequence generation, temporary
+files, checksums, dates and remaining command orchestration still need migration.
+
 ## Sed policy: used by the production image
 
 `sed_policy.soma` owns replacement case/group expansion, global and nth
 substitution iteration, address matching and mutable range transitions,
-command actions, cycle completion, byte visualization and input splitting.
-Thirteen checked local properties cover empty/default paths and effect
-ordering. Native regex/group access, buffers, references and the unbounded
+command actions, cycle completion, byte visualization, input splitting,
+delimiter/replacement/text script scanners and block flattening. Twenty-three
+checked local properties include strict cursor advancement for every continuing
+scanner step, empty/default paths and effect ordering. Native regex/group access, buffers, references and the unbounded
 instruction driver remain explicit runtime primitives. These contracts do
 not establish full sed correctness or regex/runtime correctness.
 
-24,649 comparisons against the original OCaml check results, ordered regex/
+46,641 comparisons against the original OCaml check parse trees, flattened
+branch targets, results, ordered regex/
 group effects, range state across repeated executions and injected faults.
-Large-input cases include 200,000 substitutions and 1 MiB case conversion.
+Large-input cases include 200,000 substitutions and 1 MiB replacement literals,
+case conversion and each append/insert/change text form.
 Production guest scenarios exercise ranges, zero-length matches, case
 replacement, hold space, branches and file writes. The audit manifest is
 `build/soma-sed_policy.json`; normal image and test builds recheck extraction.
-Parser dispatch and script scanners remain subsequent migration work.
+Parser dispatch, address parsing and substitution flags remain migration work.
 
 ## Native machine boundary fixture
 
