@@ -325,7 +325,7 @@ Inductive ready:=
  |Ready_read(body:unit->Soma.Handles.promise string).
 Definition dispatch(plan:ready):Native.program(Soma.Handles.promise result):=match plan with
  |Ready_done value=>Native.Promise_return value
- |Ready_invalid=>Native.Assert_failure "search_command.soma" 0 0
+ |Ready_invalid=>Native.Assert_failure "lx/search_command_adapter.ml" 70 21
  |Ready_bind self first next=>Native.Promise_bind_entry
    (fun _=>Native.Export(Native.Call_callback self first))
    (fun value=>Native.Export(Native.Call_callback self(next value)))
@@ -376,16 +376,16 @@ Definition run_program native ops initial:=Native.Bind
  (Native.New_callback(fun self current=>Native.Bind(Native.Loop(execute_step native ops self)current)dispatch))
  (fun self=>Native.Call_callback self initial).
 Definition run native ops initial:=Native.Export(run_program native ops initial).
-Definition command_status value:Native.program PrimInt63.int:=match value with
- |Result_status value=>Native.Return value|_=>Native.Assert_failure "search_command.soma" 0 0 end.
+Definition command_status line column value:Native.program PrimInt63.int:=match value with
+ |Result_status value=>Native.Return value|_=>Native.Assert_failure "lx/search_command_adapter.ml" line column end.
 Definition grep native ops args:=Native.Export(Native.Promise_map_entry
  (fun _=>Native.Export(run_program native ops(grep_start native args)))
- (fun value=>Native.Export(command_status value))).
+ (fun value=>Native.Export(command_status 108 137 value))).
 Definition rg native ops args:=Native.Export(Native.Promise_map_entry
  (fun _=>Native.Export(run_program native ops(rg_start native args)))
- (fun value=>Native.Export(command_status value))).
+ (fun value=>Native.Export(command_status 110 133 value))).
 Definition binary native ops flags options state matcher label explicit text:=Native.Export(Native.Promise_map_entry
  (fun _=>Native.Export(run_program native ops(binary_start native flags options state matcher label explicit text)))
- (fun value=>Native.Export(match value with Result_unit=>Native.Return tt|_=>Native.Assert_failure "search_command.soma" 0 0 end))).
+ (fun value=>Native.Export(match value with Result_unit=>Native.Return tt|_=>Native.Assert_failure "lx/search_command_adapter.ml" 116 126 end))).
 Definition main:=(@run,@grep,@rg,@binary,@execute_step,@dispatch,@run_program,@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line,@count_list,binary_test,binary_scan,binary_span,binary_window,binary_chunk_size,binary_fuel,binary_chunk,binary_chunks).
 End Actions.

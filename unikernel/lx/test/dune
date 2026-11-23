@@ -830,7 +830,7 @@
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
- (action (run %{exe:search_command_test.exe})))
+ (action (progn (run %{exe:search_command_test.exe}) (run %{exe:search_command_test.bc}))))
 
 (executable
  (name find_command_test)
