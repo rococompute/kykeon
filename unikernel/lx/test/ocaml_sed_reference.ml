@@ -2,7 +2,7 @@
 let primitive_trace = ref []
 let fault_after = ref None
 let trace event =
-  primitive_trace := !primitive_trace @ [event];
+  primitive_trace := event :: !primitive_trace;
   match !fault_after with
   | Some 0 -> failwith "injected sed primitive fault"
   | Some n -> fault_after := Some (n - 1)

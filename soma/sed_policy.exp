@@ -14,3 +14,21 @@ Proof. reflexivity. Qed.
 Theorem zero_address_never_matches : forall R line last regex next,
   @match_address R Zero line last regex next = next false regex.
 Proof. reflexivity. Qed.
+
+Theorem empty_translation : forall c, translation_index "" c = None.
+Proof. reflexivity. Qed.
+Theorem empty_visual : forall width, visual "" width = "$".
+Proof. reflexivity. Qed.
+Theorem empty_input : forall sep, split_input sep "" = ([], false).
+Proof. reflexivity. Qed.
+Theorem delete_command_has_no_effect : forall R quiet,
+  @simple_command R (ascii_of_nat 100) quiet = Execution_done Cycle_delete.
+Proof. reflexivity. Qed.
+Theorem label_command_has_no_effect : forall R quiet second active neg,
+  @execute_command R Execute_label quiet second active neg = advance.
+Proof. reflexivity. Qed.
+Theorem quiet_auto_print_has_no_effect : forall R next, @auto_print R true next = next.
+Proof. reflexivity. Qed.
+Theorem quit_flushes_first : forall R quiet,
+  @cycle_outcome R quiet Cycle_quit = Execution_flush (Execution_done Cycle_quit).
+Proof. reflexivity. Qed.

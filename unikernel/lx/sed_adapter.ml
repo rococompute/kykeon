@@ -17,13 +17,45 @@ let substitute_with native regex parts ~global ~nth text =
     | P.Substitute_done (text, replaced) -> text, replaced
   in run (P.substitution_start ())
 let substitute = substitute_with intrinsics
-let selected ~a1 ~a2 ~neg ~line ~last ~last_re ~state ~store ~fail text =
+let selected_with matches ~a1 ~a2 ~neg ~line ~last ~last_re ~state ~store ~fail text =
   let rec run = function
     | P.Selection_done (selected, state, regex) -> store state; last_re := regex; selected
     | P.Selection_error message -> fail message
     | P.Selection_store (state, next) -> store state; run next
     | P.Selection_match (regex, next) ->
         last_re := Some regex;
-        let matched = Regex.matches regex text in
+        let matched = matches regex text in
         run (next matched)
   in run (P.select_instruction a1 a2 neg line last state !last_re)
+
+
+(* Mutable references and buffers are the runtime storage boundary. *)
+type action_result = Outcome of P.execution_outcome | Jump of string
+let execute_action_with substitute ~ps ~hs ~tflag ~quit ~status ~write_out ~write_raw ~wfile
+    ~append ~flush ~last_line ~read_next ~use_re ~line_number ~filename action =
+  let rec run = function
+    | P.Execution_done outcome -> Outcome outcome
+    | P.Execution_get (field, next) -> run (next !(match field with P.Pattern_space -> ps | P.Hold_space -> hs))
+    | P.Execution_put (field, text, next) -> (match field with P.Pattern_space -> ps | P.Hold_space -> hs) := text; run next
+    | P.Execution_print (text, next) -> write_out text; run next
+    | P.Execution_raw (text, next) -> write_raw text; run next
+    | P.Execution_write (file, text, next) -> wfile file text; run next
+    | P.Execution_queue (file, text, next) -> append file text; run next
+    | P.Execution_flush next -> flush (); run next
+    | P.Execution_last next -> run (next (last_line ()))
+    | P.Execution_read_next next -> ignore (read_next ()); run next
+    | P.Execution_flag next -> run (next !tflag)
+    | P.Execution_set_flag (flag, next) -> tflag := flag; run next
+    | P.Execution_quit (code, next) -> Option.iter (fun code -> status := code) code; quit := true; run next
+    | P.Execution_jump label -> Jump label
+    | P.Execution_regex (regex, next) -> run (next (use_re regex))
+    | P.Execution_substitute (regex, parts, global, nth, text, next) ->
+        let text, did = substitute regex parts ~global ~nth text in run (next text did)
+    | P.Execution_translate (source, target, text, next) ->
+        let result = String.map (fun c -> match P.translation_index source c with Some k -> target.[k] | None -> c) text in
+        run (next result)
+    | P.Execution_line_number next -> run (next (line_number ()))
+    | P.Execution_format_number (number, next) -> run (next (string_of_int number))
+    | P.Execution_filename next -> run (next filename)
+  in run action
+

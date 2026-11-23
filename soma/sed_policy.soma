@@ -20,18 +20,18 @@ Inductive case_mode := Case_normal | Case_upper | Case_lower.
 Definition lower c := if shell_words.between 65 90 c then ascii_of_nat (nat_of_ascii c + 32) else c.
 Definition upper c := if shell_words.between 97 122 c then ascii_of_nat (nat_of_ascii c - 32) else c.
 Definition apply_case mode text := match mode with
-| Case_normal => text | Case_upper => string_of_list_ascii (map upper (list_ascii_of_string text))
-| Case_lower => string_of_list_ascii (map lower (list_ascii_of_string text)) end.
+| Case_normal => text | Case_upper => string_of_list_ascii (map_tail upper (list_ascii_of_string text))
+| Case_lower => string_of_list_ascii (map_tail lower (list_ascii_of_string text)) end.
 Record replacement_state := {
-  replacement_output : string; replacement_mode : case_mode; replacement_once : option ascii
+  replacement_output : list string; replacement_mode : case_mode; replacement_once : option ascii
 }.
 Definition replacement_add state text :=
   let text := apply_case (replacement_mode state) text in
   match replacement_once state, text with
   | Some kind, String first rest =>
-      {| replacement_output := replacement_output state ++ String (if byte_is 117 kind then upper first else lower first) rest;
+      {| replacement_output := String (if byte_is 117 kind then upper first else lower first) rest :: replacement_output state;
          replacement_mode := replacement_mode state; replacement_once := None |}
-  | _, _ => {| replacement_output := replacement_output state ++ text;
+  | _, _ => {| replacement_output := text :: replacement_output state;
       replacement_mode := replacement_mode state; replacement_once := replacement_once state |} end.
 Definition replacement_piece (get_group : PrimInt63.int -> string) state part := match part with
 | Lit text => replacement_add state text
@@ -44,9 +44,9 @@ Definition replacement_piece (get_group : PrimInt63.int -> string) state part :=
     {| replacement_output := replacement_output state; replacement_mode := Case_normal; replacement_once := None |}
   else {| replacement_output := replacement_output state; replacement_mode := replacement_mode state; replacement_once := Some kind |}
 end.
-Definition expand_replacement get_group parts := replacement_output
+Definition expand_replacement get_group parts := String.concat "" (reverse (replacement_output
   (fold_left (replacement_piece get_group) parts
-    {| replacement_output := ""; replacement_mode := Case_normal; replacement_once := None |}).
+    {| replacement_output := []; replacement_mode := Case_normal; replacement_once := None |}))).
 
 Record substitution_intrinsics (R G : Type) := {
   regex_exec : PrimInt63.int -> R -> string -> option G;
@@ -61,16 +61,16 @@ Arguments group_text {R G} _ _ _. Arguments native_length {R G} _ _.
 Arguments native_substring {R G} _ _ _ _. Arguments native_character {R G} _ _ _.
 Record substitution_state := {
   sub_position : PrimInt63.int; sub_count : PrimInt63.int;
-  sub_replaced : bool; sub_previous_end : PrimInt63.int; sub_output : string
+  sub_replaced : bool; sub_previous_end : PrimInt63.int; sub_output : list string
 }.
 Inductive substitution_result :=
 | Substitute_more (state : substitution_state) | Substitute_done (text : string) (replaced : bool).
 Definition substitution_start (_ : unit) :=
   {| sub_position := 0%uint63; sub_count := 0%uint63; sub_replaced := false;
-     sub_previous_end := 9223372036854775807%uint63; sub_output := "" |}.
+     sub_previous_end := 9223372036854775807%uint63; sub_output := [] |}.
 Definition substitution_finish {R G} (native : substitution_intrinsics R G) text ending replaced output :=
   let n := native_length native text in
-  Substitute_done (if PrimInt63.ltsb ending n then output ++ native_substring native text ending (PrimInt63.sub n ending) else output) replaced.
+  Substitute_done (String.concat "" (reverse (if PrimInt63.ltsb ending n then native_substring native text ending (PrimInt63.sub n ending) :: output else output))) replaced.
 Definition substitution_step {R G} (native : substitution_intrinsics R G) regex parts global nth text state :=
   let n := native_length native text in
   let pos := sub_position state in
@@ -82,20 +82,20 @@ Definition substitution_step {R G} (native : substitution_intrinsics R G) regex 
     if PrimInt63.eqb start ending && PrimInt63.eqb start (sub_previous_end state) then
       Substitute_more {| sub_position := PrimInt63.add start 1%uint63; sub_count := sub_count state;
         sub_replaced := sub_replaced state; sub_previous_end := sub_previous_end state;
-        sub_output := sub_output state ++ (if PrimInt63.ltsb start n then native_character native text start else "") |}
+        sub_output := (if PrimInt63.ltsb start n then native_character native text start else "") :: sub_output state |}
     else
       let count := PrimInt63.add (sub_count state) 1%uint63 in
       let prefix := native_substring native text pos (PrimInt63.sub start pos) in
       let doit := PrimInt63.lesb nth count && (global || PrimInt63.eqb count nth) in
       let replacement := if doit then expand_replacement (group_text native groups) parts
         else native_substring native text start (PrimInt63.sub ending start) in
-      let output := sub_output state ++ prefix ++ replacement in
+      let output := replacement :: prefix :: sub_output state in
       let replaced := sub_replaced state || doit in
       if replaced && negb global then substitution_finish native text ending true output
       else if PrimInt63.eqb start ending then
         Substitute_more {| sub_position := PrimInt63.add start 1%uint63; sub_count := count;
           sub_replaced := replaced; sub_previous_end := ending;
-          sub_output := output ++ (if PrimInt63.ltsb start n then native_character native text start else "") |}
+          sub_output := (if PrimInt63.ltsb start n then native_character native text start else "") :: output |}
       else Substitute_more {| sub_position := ending; sub_count := count; sub_replaced := replaced;
         sub_previous_end := ending; sub_output := output |}
   end.
@@ -154,4 +154,141 @@ Definition select_instruction {R} (first : option (address R)) (second : option 
       match first with Zero => if PrimInt63.eqb (range_end state) 0%uint63 then start true last_regex
           else match_address first line last last_regex start
       | _ => match_address first line last last_regex start end end.
-Definition main := (@select_instruction, @substitution_step, @expand_replacement, substitution_start, apply_case).
+(** Literal byte translation, visualization and input splitting. *)
+Fixpoint translation_index_go chars c index := match chars with
+| [] => None | first :: rest => if Ascii.eqb first c then Some index else translation_index_go rest c (S index) end.
+Definition translation_index text c := translation_index_go (list_ascii_of_string text) c 0.
+Definition octal_character c :=
+  let n := nat_of_ascii c in bytes [92; 48 + n / 64; 48 + (n / 8) mod 8; 48 + n mod 8].
+Definition visual_character c :=
+  let n := nat_of_ascii c in
+  if Nat.eqb n 92 then bytes [92;92] else if Nat.eqb n 7 then bytes [92;97]
+  else if Nat.eqb n 8 then bytes [92;98] else if Nat.eqb n 12 then bytes [92;102]
+  else if Nat.eqb n 10 then bytes [92;110] else if Nat.eqb n 13 then bytes [92;114]
+  else if Nat.eqb n 9 then bytes [92;116] else if Nat.eqb n 11 then bytes [92;118]
+  else if (n <? 32) || (127 <=? n) then octal_character c else singleton c.
+Definition small_word n := Nat.iter n (PrimInt63.add 1%uint63) 0%uint63.
+Definition visual text width :=
+  let '(output, column) := fold_left (fun state c =>
+    let '(output, column) := state in let text := visual_character c in
+    let length := small_word (String.length text) in
+    if PrimInt63.ltsb 1%uint63 width && PrimInt63.ltsb (PrimInt63.sub width 1%uint63) (PrimInt63.add column length)
+    then (text :: bytes [92;10] :: output, length)
+    else (text :: output, PrimInt63.add column length))
+    (list_ascii_of_string text) ([],0%uint63) in String.concat "" (reverse ("$" :: output)).
+Fixpoint split_input_go chars sep current output := match chars with
+| [] => match current with [] => (reverse output,false) | _ => (reverse (string_of_list_ascii (reverse current) :: output),true) end
+| c :: rest => if Ascii.eqb c sep then split_input_go rest sep [] (string_of_list_ascii (reverse current) :: output)
+    else split_input_go rest sep (c :: current) output end.
+Definition split_input sep text := split_input_go (list_ascii_of_string text) sep [] [].
+
+(** One execution command produces ordered state/IO actions. The runtime only
+    interprets these effects and repeats steps; no execution fuel is imposed. *)
+Inductive execution_command (R : Type) :=
+| Execute_substitute (regex : option R) (parts : list piece) (global : bool) (nth : PrimInt63.int) (print : bool) (file : option string)
+| Execute_translate (source target : string)
+| Execute_text (kind : ascii) (text : string)
+| Execute_simple (kind : ascii)
+| Execute_quit (print : bool) (status : PrimInt63.int)
+| Execute_label | Execute_branch (kind : ascii) (label : string)
+| Execute_read (file : string) | Execute_write (file : string).
+Arguments Execute_substitute {R} regex parts global nth print file.
+Arguments Execute_translate {R} source target. Arguments Execute_text {R} kind text.
+Arguments Execute_simple {R} kind. Arguments Execute_quit {R} print status.
+Arguments Execute_label {R}. Arguments Execute_branch {R} kind label.
+Arguments Execute_read {R} file. Arguments Execute_write {R} file.
+Inductive execution_field := Pattern_space | Hold_space.
+Inductive execution_outcome := Command_continue | Cycle_end | Cycle_delete | Cycle_restart | Cycle_quit.
+Inductive execution_action (R : Type) :=
+| Execution_done (outcome : execution_outcome)
+| Execution_get (field : execution_field) (continue : string -> execution_action R)
+| Execution_put (field : execution_field) (text : string) (continue : execution_action R)
+| Execution_print (text : string) (continue : execution_action R)
+| Execution_raw (text : string) (continue : execution_action R)
+| Execution_write (file text : string) (continue : execution_action R)
+| Execution_queue (file : bool) (text : string) (continue : execution_action R)
+| Execution_flush (continue : execution_action R)
+| Execution_last (continue : bool -> execution_action R)
+| Execution_read_next (continue : execution_action R)
+| Execution_flag (continue : bool -> execution_action R)
+| Execution_set_flag (flag : bool) (continue : execution_action R)
+| Execution_quit (status : option PrimInt63.int) (continue : execution_action R)
+| Execution_jump (label : string)
+| Execution_regex (regex : option R) (continue : R -> execution_action R)
+| Execution_substitute (regex : R) (parts : list piece) (global : bool) (nth : PrimInt63.int) (text : string) (continue : string -> bool -> execution_action R)
+| Execution_translate (source target text : string) (continue : string -> execution_action R)
+| Execution_line_number (continue : PrimInt63.int -> execution_action R)
+| Execution_format_number (number : PrimInt63.int) (continue : string -> execution_action R)
+| Execution_filename (continue : string -> execution_action R).
+Arguments Execution_done {R} outcome. Arguments Execution_get {R} field continue.
+Arguments Execution_put {R} field text continue. Arguments Execution_print {R} text continue.
+Arguments Execution_raw {R} text continue. Arguments Execution_write {R} file text continue.
+Arguments Execution_queue {R} file text continue. Arguments Execution_flush {R} continue.
+Arguments Execution_last {R} continue. Arguments Execution_read_next {R} continue.
+Arguments Execution_flag {R} continue. Arguments Execution_set_flag {R} flag continue.
+Arguments Execution_quit {R} status continue. Arguments Execution_jump {R} label.
+Arguments Execution_regex {R} regex continue. Arguments Execution_substitute {R} regex parts global nth text continue.
+Arguments Execution_translate {R} source target text continue. Arguments Execution_line_number {R} continue.
+Arguments Execution_format_number {R} number continue. Arguments Execution_filename {R} continue.
+Definition advance {R} : execution_action R := Execution_done Command_continue.
+Definition auto_print {R} (quiet : bool) (next : execution_action R) := if quiet then next
+  else Execution_get Pattern_space (fun text => Execution_print text next).
+Definition simple_command {R} kind quiet : execution_action R :=
+  if byte_is 100 kind then Execution_done Cycle_delete
+  else if byte_is 68 kind then Execution_get Pattern_space (fun text =>
+    match translation_index text (ascii_of_nat 10) with
+    | None => Execution_done Cycle_delete
+    | Some ending => Execution_put Pattern_space (String.substring (S ending) (String.length text - S ending) text) (Execution_done Cycle_restart) end)
+  else if byte_is 112 kind then Execution_get Pattern_space (fun text => Execution_print text advance)
+  else if byte_is 80 kind then Execution_get Pattern_space (fun text =>
+    Execution_print (match translation_index text (ascii_of_nat 10) with Some ending => String.substring 0 ending text | None => text end) advance)
+  else if byte_is 110 kind then Execution_last (fun last =>
+    if last then Execution_quit None (Execution_done Cycle_end)
+    else auto_print quiet (Execution_flush (Execution_read_next advance)))
+  else if byte_is 78 kind then Execution_last (fun last =>
+    if last then Execution_quit None (Execution_done Cycle_end)
+    else Execution_get Pattern_space (fun current => Execution_flush (Execution_read_next
+      (Execution_get Pattern_space (fun text => Execution_put Pattern_space (current ++ bytes [10] ++ text) advance)))))
+  else if byte_is 104 kind then Execution_get Pattern_space (fun text => Execution_put Hold_space text advance)
+  else if byte_is 72 kind then Execution_get Hold_space (fun hold => Execution_get Pattern_space (fun text => Execution_put Hold_space (hold ++ bytes [10] ++ text) advance))
+  else if byte_is 103 kind then Execution_get Hold_space (fun text => Execution_put Pattern_space text advance)
+  else if byte_is 71 kind then Execution_get Pattern_space (fun text => Execution_get Hold_space (fun hold => Execution_put Pattern_space (text ++ bytes [10] ++ hold) advance))
+  else if byte_is 120 kind then Execution_get Pattern_space (fun text => Execution_get Hold_space (fun hold => Execution_put Pattern_space hold (Execution_put Hold_space text advance)))
+  else if byte_is 122 kind then Execution_put Pattern_space "" advance
+  else if byte_is 61 kind then Execution_line_number (fun line => Execution_format_number line (fun number => Execution_raw (number ++ bytes [10]) advance))
+  else if byte_is 108 kind then Execution_get Pattern_space (fun text => Execution_print (visual text 70%uint63) advance)
+  else if byte_is 70 kind then Execution_filename (fun name => Execution_print name advance)
+  else advance.
+Definition execute_command {R} (command : execution_command R) quiet has_second active neg : execution_action R :=
+  match command with
+  | Execute_label => advance
+  | Execute_substitute regex parts global nth print file =>
+    Execution_regex regex (fun regex => Execution_get Pattern_space (fun text =>
+      Execution_substitute regex parts global nth text (fun result did =>
+        if did then Execution_put Pattern_space result (Execution_set_flag true
+          (let next := match file with Some file => Execution_write file result advance | None => advance end in
+           if print then Execution_print result next else next))
+        else advance)))
+  | Execute_translate source target => Execution_get Pattern_space (fun text =>
+      Execution_translate source target text (fun result => Execution_put Pattern_space result advance))
+  | Execute_text kind text =>
+    if byte_is 97 kind then Execution_queue false text advance
+    else if byte_is 105 kind then Execution_print text advance
+    else if negb has_second || negb active || neg then Execution_print text (Execution_done Cycle_delete)
+      else Execution_done Cycle_delete
+  | Execute_read file => Execution_queue true file advance
+  | Execute_write file => Execution_get Pattern_space (fun text => Execution_write file text advance)
+  | Execute_quit print status => Execution_quit (Some status) (Execution_done (if print then Cycle_end else Cycle_quit))
+  | Execute_branch kind label =>
+    let next (jump : bool) := if jump then if String.eqb label "" then Execution_done Cycle_end else Execution_jump label else advance in
+    if byte_is 98 kind then next true
+    else Execution_flag (fun flag => Execution_set_flag false (next (if byte_is 116 kind then flag else negb flag)))
+  | Execute_simple kind => simple_command kind quiet end.
+Definition cycle_outcome {R} quiet outcome : execution_action R := match outcome with
+| Cycle_end => auto_print quiet (Execution_flush (Execution_done Cycle_end))
+| Cycle_delete => Execution_flush (Execution_done Cycle_delete)
+| Cycle_restart => Execution_flush (Execution_done Cycle_restart)
+| Cycle_quit => Execution_flush (Execution_done Cycle_quit)
+| Command_continue => advance end.
+Definition main := (@select_instruction, @substitution_step, @expand_replacement, substitution_start, apply_case,
+  translation_index, visual, split_input, @execute_command, @cycle_outcome).

@@ -14,7 +14,7 @@ let check_sub re parts global nth text =
   let old = observe (fun () -> O.substitute re parts ~global ~nth text) in
   let expected_trace = !(O.primitive_trace) in
   let trace = ref [] in
-  let log s = trace := !trace @ [s] in
+  let log s = trace := s :: !trace in
   let native = {Sed_adapter.intrinsics with
     Sed_policy.regex_exec = (fun pos re text -> log ("exec:" ^ string_of_int pos); Regex.exec ~pos re text);
     group_offset = (fun g -> log "offset:0"; Re.Group.offset g 0);
@@ -26,7 +26,7 @@ let rec old_state = function [] -> [] | i :: rest ->
   (i.O.active, i.O.range_end) :: (match i.O.cmd with O.Block b -> old_state b | _ -> []) @ old_state rest
 let rec new_state = function [] -> [] | i :: rest ->
   (i.N.active, i.N.range_end) :: (match i.N.cmd with N.Block b -> new_state b | _ -> []) @ new_state rest
-let run_script ?(reuse=2) script text quiet sep =
+let run_script ?(reuse=2) ?fault script text quiet sep =
   let old = observe (fun () -> O.parse ~ere:true script) in
   let fresh = observe (fun () -> N.parse ~ere:true script) in
   match old, fresh with
@@ -35,10 +35,21 @@ let run_script ?(reuse=2) script text quiet sep =
     for _ = 1 to reuse do
       let reads_old = ref [] and reads_new = ref [] in
       let read trace file = trace := !trace @ [file]; if file = "missing" then None else Some ("[" ^ file ^ "]") in
-      O.primitive_trace := []; O.fault_after := None;
+      O.primitive_trace := []; O.fault_after := fault;
       let o = observe (fun () -> let r = O.execute old ~quiet ~sep ~read_file:(read reads_old) ~filename:"fixture" (O.split_input ~sep text) in r.O.output,r.status,r.writes) in
-      let n = observe (fun () -> let r = N.execute fresh ~quiet ~sep ~read_file:(read reads_new) ~filename:"fixture" (N.split_input ~sep text) in r.N.output,r.status,r.writes) in
+      let trace = ref [] and remaining = ref fault in
+      let log event =
+        trace := event :: !trace;
+        match !remaining with Some 0 -> failwith "injected sed primitive fault" | Some n -> remaining := Some (n-1) | None -> () in
+      let native = {Sed_adapter.intrinsics with
+        Sed_policy.regex_exec=(fun pos re text->log ("exec:" ^ string_of_int pos);Regex.exec ~pos re text);
+        group_offset=(fun groups->log "offset:0";Re.Group.offset groups 0);
+        group_text=(fun groups number->try log ("group:" ^ string_of_int number);Re.Group.get groups number with _->"")} in
+      let regex_matches regex text = log "matches"; Regex.matches regex text in
+      let substitute = Sed_adapter.substitute_with native in
+      let n = observe (fun () -> let r = N.execute_with ~regex_matches ~substitute fresh ~quiet ~sep ~read_file:(read reads_new) ~filename:"fixture" (N.split_input ~sep text) in r.N.output,r.status,r.writes) in
       incr checked;
+      if !(O.primitive_trace) <> !trace then fail ("execution ordered regex/group trace " ^ script);
       if o <> n || !reads_old <> !reads_new || old_state old <> new_state fresh then
         fail (Printf.sprintf "execution script=%S text=%S quiet=%b" script text quiet)
     done
@@ -51,7 +62,7 @@ let check_faults () =
   let old=observe(fun()->O.substitute re parts ~global:true ~nth:1 "aa bb") in
   let expected_trace= !(O.primitive_trace) in
   let trace=ref [] and remaining=ref fault in
-  let log event=trace:= !trace@[event]; if !remaining=0 then failwith "injected sed primitive fault" else decr remaining in
+  let log event=trace:= event :: !trace; if !remaining=0 then failwith "injected sed primitive fault" else decr remaining in
   let native={Sed_adapter.intrinsics with
     Sed_policy.regex_exec=(fun pos re text->log("exec:"^string_of_int pos);Regex.exec ~pos re text);
     group_offset=(fun g->log "offset:0";Re.Group.offset g 0);
@@ -76,4 +87,13 @@ let () =
  let inputs=["";"a";"a\n";"b\na\nb\na\n";"a\nb\nc";"\000a\000b\000";"\na\n\n"] in
  List.iter (fun command -> List.iter (fun text -> List.iter (fun quiet -> List.iter (fun sep -> run_script command text quiet sep) ['\n';'\000']) [false;true]) inputs) commands;
  List.iter (fun address -> List.iter (fun command -> List.iter (fun text -> run_script (address ^ command) text false '\n';run_script (address ^ "!" ^ command) text true '\n') inputs) ["p";"d";"{s/a/A/;p}";"c changed"]) addresses;
+ List.iter (fun script -> for fault=0 to 12 do
+   run_script ~reuse:2 ~fault script "a\nb\na\n" false '\n'
+ done) ["0,/a/p"; "0,//p"; "/a/,/b/{s/(a)/\\U\\1/gp;w result}"; "s/a/A/g;T out;N;s//X/g;:out;p"; "r before\n/a/p\nr after"];
+ O.fault_after := None;
+ let big=String.make 200000 'a' in
+ check_sub (compile true "a") [O.Lit "xyz"] true 1 big;
+ check_sub (compile true "a*") [O.Case 'U';O.Group 0] true 1 (String.make 1048576 'a');
+ List.iter (fun width -> let text=String.init 256 Char.chr in
+   incr checked; if O.visual text width <> N.visual text width then fail "all-byte visual") [min_int;-1;0;1;2;3;4;70;max_int];
  Printf.printf "sed: %d replacement/execution/state comparisons passed\n%!" !checked
