@@ -1,6 +1,6 @@
 (** Shell expression policies. Parsing is a resumable machine with an explicit
     continuation stack; the native driver supplies no iteration limit. *)
-Import shell_words.
+Import shell_words shell_scan shell_glob.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
@@ -165,4 +165,153 @@ Definition expr_step {R G} (native : expr_intrinsics R G) state :=
       | Index_chars text => expr_return tokens frames (expression_index native text value)
       | Match_text => expr_descend tokens frames Expr_primary (Match_pattern value)
       end end end.
-Definition main := (@expr_start,@expr_step).
+
+(** test / [ / [[ parsing and ordered filesystem/environment/regex actions. *)
+Inductive predicate_node_kind := Predicate_file | Predicate_builtin | Predicate_directory | Predicate_symlink | Predicate_character | Predicate_other.
+Record test_intrinsics (N R G : Type) := {
+  expression_native : expr_intrinsics R G;
+  node_kind : N -> predicate_node_kind;
+  node_size : N -> PrimInt63.int;
+  node_mode : N -> PrimInt63.int;
+  node_time_newer : N -> N -> bool;
+  node_time_older : N -> N -> bool;
+  node_same : N -> N -> bool
+}.
+Arguments expression_native {N R G} _.
+Arguments node_kind {N R G} _ _. Arguments node_size {N R G} _ _.
+Arguments node_mode {N R G} _ _. Arguments node_time_newer {N R G} _ _ _.
+Arguments node_time_older {N R G} _ _ _.
+Arguments node_same {N R G} _ _ _.
+Inductive test_level := Test_or | Test_and | Test_not | Test_primary.
+Inductive test_frame := Test_or_left | Test_or_right (value : bool) | Test_and_left | Test_and_right (value : bool) | Test_negate | Test_parenthesis.
+Inductive test_control := Test_call (level : test_level) | Test_value (value : bool).
+Record test_state := {test_tokens : list (string * string); test_frames : list test_frame; test_control_state : test_control}.
+Inductive predicate_option := Predicate_errexit | Predicate_nounset | Predicate_xtrace | Predicate_pipefail.
+Inductive test_action (N R G : Type) :=
+| Predicate_resume (state : test_state)
+| Predicate_done (value : bool)
+| Predicate_error (message : string)
+| Predicate_lookup (follow : bool) (path : string) (next : option N -> test_action N R G)
+| Predicate_variable (name : string) (next : bool -> test_action N R G)
+| Predicate_option (name : predicate_option) (next : bool -> test_action N R G)
+| Predicate_arithmetic (text : string) (next : PrimInt63.int -> test_action N R G)
+| Predicate_clear_rematch (next : test_action N R G)
+| Predicate_compile (pattern : string) (next : string + R -> test_action N R G)
+| Predicate_execute (regex : R) (text : string) (next : option G -> test_action N R G)
+| Predicate_group_count (regex : R) (next : PrimInt63.int -> test_action N R G)
+| Predicate_group (optional : bool) (groups : G) (number : PrimInt63.int) (next : string -> test_action N R G)
+| Predicate_set (name text : string) (next : test_action N R G)
+| Predicate_captures (groups : G) (index count : PrimInt63.int) (next : test_action N R G).
+Arguments Predicate_resume {N R G} state. Arguments Predicate_done {N R G} value.
+Arguments Predicate_error {N R G} message. Arguments Predicate_lookup {N R G} follow path next.
+Arguments Predicate_variable {N R G} name next. Arguments Predicate_option {N R G} name next.
+Arguments Predicate_arithmetic {N R G} text next. Arguments Predicate_clear_rematch {N R G} next.
+Arguments Predicate_compile {N R G} pattern next. Arguments Predicate_execute {N R G} regex text next.
+Arguments Predicate_group_count {N R G} regex next. Arguments Predicate_group {N R G} optional groups number next.
+Arguments Predicate_set {N R G} name text next. Arguments Predicate_captures {N R G} groups index count next.
+Definition test_start tokens := {|test_tokens := tokens;test_frames := [];test_control_state := Test_call Test_or|}.
+Definition test_continue {N R G} tokens frames control : test_action N R G :=
+ Predicate_resume {|test_tokens := tokens;test_frames := frames;test_control_state := control|}.
+Definition test_return {N R G} tokens frames value : test_action N R G := test_continue tokens frames (Test_value value).
+Definition test_descend {N R G} tokens frames level frame : test_action N R G := test_continue tokens (frame::frames) (Test_call level).
+Definition test_unary_ops := ["-e";"-a";"-f";"-d";"-s";"-r";"-w";"-x";"-L";"-h";"-n";"-z";"-b";"-c";"-p";"-S";"-t";"-g";"-u";"-k";"-O";"-G";"-N";"-v";"-o"].
+Definition test_binary_ops (dbl : bool) := List.app ["=";"==";"!=";"<";">";"-eq";"-ne";"-lt";"-gt";"-le";"-ge";"-nt";"-ot";"-ef"] (if dbl then ["=~"] else []).
+Definition test_number {N R G} (native : test_intrinsics N R G) (dbl : bool) text next : test_action N R G :=
+ if dbl then Predicate_arithmetic text next else match number (expression_native native) text with
+ | Some value => next value | None => Predicate_error (text ++ ": integer expression expected") end.
+Definition unary_node {N R G} (native : test_intrinsics N R G) op node := match node with
+| None => false
+| Some node =>
+ if member op ["-e";"-a";"-r";"-w";"-O";"-G";"-N"] then true
+ else match node_kind native node with
+ | Predicate_file => if member op ["-f"] then true else if text_is op "-s" then PrimInt63.ltsb wzero (node_size native node)
+   else if text_is op "-x" then negb (PrimInt63.eqb (PrimInt63.land (node_mode native node) 73%uint63) wzero) else false
+ | Predicate_builtin => member op ["-f";"-s";"-x"]
+ | Predicate_directory => member op ["-d";"-s";"-x"]
+ | Predicate_symlink => member op ["-L";"-h"]
+ | Predicate_character => text_is op "-c"
+ | Predicate_other => false end end.
+Definition unary_test {N R G} (native : test_intrinsics N R G) op text next : test_action N R G :=
+ if text_is op "-n" then next (negb (text_is text ""))
+ else if text_is op "-z" then next (text_is text "")
+ else if text_is op "-v" then Predicate_variable text next
+ else if text_is op "-o" then
+   if text_is text "errexit" then Predicate_option Predicate_errexit next
+   else if text_is text "nounset" then Predicate_option Predicate_nounset next
+   else if text_is text "xtrace" then Predicate_option Predicate_xtrace next
+   else if text_is text "pipefail" then Predicate_option Predicate_pipefail next else next false
+ else if member op ["-e";"-a";"-f";"-d";"-s";"-r";"-w";"-O";"-G";"-N";"-x";"-L";"-h";"-c"] then
+   Predicate_lookup (negb (member op ["-L";"-h"])) text (fun node => next (unary_node native op node))
+ else next false.
+Definition keep_rematch_binding (binding : string * string) := negb (String.prefix "BASH_REMATCH" (fst binding)).
+Definition capture_step {N R G} (native : test_intrinsics N R G) groups index count next : test_action N R G :=
+ if PrimInt63.lesb index count then Predicate_group true groups index (fun text =>
+   Predicate_set ("BASH_REMATCH[" ++ integer_text (expression_native native) index ++ "]") text
+     (if PrimInt63.eqb index count then next else Predicate_captures groups (PrimInt63.add index wone) count next))
+ else next.
+Definition regex_test {N R G} pattern text next : test_action N R G :=
+ Predicate_clear_rematch (Predicate_compile pattern (fun compiled => match compiled with
+ | inl message => Predicate_error ("invalid regular expression: " ++ message)
+ | inr regex => Predicate_execute regex text (fun matched => match matched with
+   | None => next false
+   | Some groups => Predicate_group false groups wzero (fun text => Predicate_set "BASH_REMATCH" text
+       (Predicate_group_count regex (fun count => Predicate_captures groups wzero count (next true)))) end) end)).
+Definition binary_test {N R G} (native : test_intrinsics N R G) (dbl : bool) lval op rval pattern next : test_action N R G :=
+ if member op ["=";"==";"!="] then
+   let matched := if dbl then shell_glob.matches false false pattern lval else text_is lval rval in
+   next (if text_is op "!=" then negb matched else matched)
+ else if text_is op "<" || text_is op ">" then next (compare_word op (text_compare (expression_native native) lval rval))
+ else if member op ["-eq";"-ne";"-lt";"-gt";"-le";"-ge"] then
+   test_number native dbl rval (fun rval => test_number native dbl lval (fun lval =>
+     next (compare_numeric (if text_is op "-eq" then "=" else if text_is op "-ne" then "!=" else
+       if text_is op "-lt" then "<" else if text_is op "-gt" then ">" else if text_is op "-le" then "<=" else ">=") lval rval)))
+ else if member op ["-nt";"-ot";"-ef"] then Predicate_lookup true lval (fun ln => Predicate_lookup true rval (fun rn =>
+   next (if text_is op "-ef" then match ln,rn with Some ln,Some rn => node_same native ln rn | _,_ => false end
+    else match ln,rn with
+    | Some ln,Some rn => if text_is op "-nt" then node_time_newer native ln rn else node_time_older native ln rn
+    | Some _,None => text_is op "-nt" | None,Some _ => text_is op "-ot" | _,_ => false end)))
+ else if text_is op "=~" then regex_test rval lval next else next false.
+Definition test_primary_fallback {N R G} (native : test_intrinsics N R G) tokens frames : test_action N R G :=
+ match tokens with
+ | (op,_)::(value,value_pattern)::rest => if member op test_unary_ops then unary_test native op value (fun result => test_return rest frames result)
+     else test_return ((value,value_pattern)::rest) frames (negb (text_is op ""))
+ | (value,_)::rest => test_return rest frames (negb (text_is value ""))
+ | [] => test_return [] frames false end.
+Definition test_primary {N R G} (native : test_intrinsics N R G) (dbl : bool) tokens frames : test_action N R G :=
+ match tokens with
+ | (first,fp)::(op,opp)::(value,pattern)::rest =>
+   if text_is first "(" && negb (member op (test_binary_ops dbl)) then
+     test_descend ((op,opp)::(value,pattern)::rest) frames Test_or Test_parenthesis
+   else if member op (test_binary_ops dbl) then binary_test native dbl first op value pattern (fun result => test_return rest frames result)
+   else test_primary_fallback native tokens frames
+ | (first,fp)::(value,pattern)::rest => if text_is first "(" then
+     test_descend ((value,pattern)::rest) frames Test_or Test_parenthesis
+   else test_primary_fallback native tokens frames
+ | _ => test_primary_fallback native tokens frames end.
+Definition test_step {N R G} (native : test_intrinsics N R G) (dbl : bool) state : test_action N R G :=
+ let tokens := test_tokens state in let frames := test_frames state in
+ match test_control_state state with
+ | Test_call level => match level with
+   | Test_or => test_descend tokens frames Test_and Test_or_left
+   | Test_and => test_descend tokens frames Test_not Test_and_left
+   | Test_not => match tokens with (first,_)::next::rest => if text_is first "!" then
+       test_descend (next::rest) frames Test_not Test_negate else test_primary native dbl tokens frames
+     | _ => test_primary native dbl tokens frames end
+   | Test_primary => test_primary native dbl tokens frames end
+ | Test_value value => match frames with
+   | [] => match tokens with [] => Predicate_done value | (first,_)::_ => Predicate_error (first ++ ": unexpected operator") end
+   | frame::frames => match frame with
+     | Test_or_left => match tokens with (op,_)::next::rest => if text_is op (if dbl then "||" else "-o") then
+         test_descend (next::rest) frames Test_or (Test_or_right value) else test_return tokens frames value
+       | _ => test_return tokens frames value end
+     | Test_or_right lval => test_return tokens frames (lval || value)
+     | Test_and_left => match tokens with (op,_)::next::rest => if text_is op (if dbl then "&&" else "-a") then
+         test_descend (next::rest) frames Test_and (Test_and_right value) else test_return tokens frames value
+       | _ => test_return tokens frames value end
+     | Test_and_right lval => test_return tokens frames (lval && value)
+     | Test_negate => test_return tokens frames (negb value)
+     | Test_parenthesis => match tokens with (op,_)::rest => if text_is op ")" then test_return rest frames value
+         else Predicate_error "missing `)'" | [] => Predicate_error "missing `)'" end
+     end end end.
+
+Definition main := (expr_start, @expr_step, test_start, @test_step, @capture_step, keep_rematch_binding).

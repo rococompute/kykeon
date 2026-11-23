@@ -34,3 +34,39 @@ Proof.
  destruct H as [Hparen [Hlength [Hsubstr [Hindex [Hmatch [Hplus _]]]]]].
  unfold expr_step. cbn -[text_is]. unfold text_is in *. now rewrite Hparen,Hlength,Hsubstr,Hindex,Hmatch,Hplus.
 Qed.
+
+Theorem missing_node_never_matches : forall N R G (native : test_intrinsics N R G) op,
+ unary_node native op None = false.
+Proof. reflexivity. Qed.
+Theorem file_identity_looks_up_left_first : forall N R G (native : test_intrinsics N R G) dbl lval rval pattern next,
+ binary_test native dbl lval "-ef" rval pattern next =
+ Predicate_lookup true lval (fun ln => Predicate_lookup true rval (fun rn =>
+   next (match ln,rn with Some ln,Some rn => node_same native ln rn | _,_ => false end))).
+Proof. reflexivity. Qed.
+Theorem numeric_test_evaluates_right_first : forall N R G (native : test_intrinsics N R G) lval rval pattern next,
+ binary_test native true lval "-eq" rval pattern next =
+ Predicate_arithmetic rval (fun rn => Predicate_arithmetic lval (fun ln => next (PrimInt63.eqb ln rn))).
+Proof. reflexivity. Qed.
+Theorem regex_clears_rematch_first : forall N R G pattern text (next : bool -> test_action N R G),
+ (match regex_test pattern text next with Predicate_clear_rematch _ => true | _ => false end) = true.
+Proof. reflexivity. Qed.
+Theorem rematch_prefix_binding_removed : forall text,
+ keep_rematch_binding ("BASH_REMATCH_EXTRA",text) = false.
+Proof. reflexivity. Qed.
+Theorem ordinary_binding_preserved : forall text,
+ keep_rematch_binding ("KEEP",text) = true.
+Proof. reflexivity. Qed.
+Theorem unknown_test_option_has_no_effect : forall N R G (native : test_intrinsics N R G) next,
+ unary_test native "-o" "unknown" next = next false.
+Proof. reflexivity. Qed.
+Theorem nonempty_test_has_no_lookup : forall N R G (native : test_intrinsics N R G) text next,
+ unary_test native "-n" text next = next (negb (text_is text "")).
+Proof. reflexivity. Qed.
+Theorem test_and_evaluates_right_even_when_false : forall N R G (native : test_intrinsics N R G) token rest frames value,
+ test_step native false {|test_tokens := ("-a","-a")::token::rest;test_frames := Test_and_left::frames;test_control_state := Test_value value|} =
+ test_descend (token::rest) frames Test_and (Test_and_right value).
+Proof. reflexivity. Qed.
+Theorem test_or_evaluates_right_even_when_true : forall N R G (native : test_intrinsics N R G) token rest frames value,
+ test_step native false {|test_tokens := ("-o","-o")::token::rest;test_frames := Test_or_left::frames;test_control_state := Test_value value|} =
+ test_descend (token::rest) frames Test_or (Test_or_right value).
+Proof. reflexivity. Qed.
