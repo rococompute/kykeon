@@ -32,6 +32,41 @@ Record command_options := {
   recursive : bool; new_file : bool; ignore_blank : bool; labels : list string;
   key_flags : key_options; flags : string; version : bool; unsupported : bool
 }.
+(** These leaves retain each original native option-key literal site. The
+    checked constructor owns record evaluation order and short-circuiting. *)
+Record option_intrinsics (O : Type) := {
+  opt_u : O -> bool; opt_U : O -> bool;
+  opt_context : O -> PrimInt63.int -> PrimInt63.int;
+  opt_q : O -> bool; opt_s : O -> bool; opt_r : O -> bool; opt_N : O -> bool;
+  opt_B : O -> bool; opt_labels : O -> list string;
+  opt_strip_cr : O -> bool; opt_i : O -> bool; opt_w : O -> bool;
+  opt_b : O -> bool; opt_Z : O -> bool;
+  opt_keys : O -> list string; opt_version : O -> bool;
+  opt_y : O -> bool; opt_e : O -> bool; opt_c : O -> bool; opt_C : O -> bool
+}.
+Definition prepare_options {O} (native : option_intrinsics O) (opts : O) :=
+  let unsupported := if opt_y _ native opts then true else
+    if opt_e _ native opts then true else if opt_c _ native opts then true else opt_C _ native opts in
+  let version := opt_version _ native opts in
+  let flags := directory_flags (opt_keys _ native opts) in
+  let trailing_space := opt_Z _ native opts in
+  let space_change := opt_b _ native opts in
+  let all_space := opt_w _ native opts in
+  let ignore_case := opt_i _ native opts in
+  let strip_cr := opt_strip_cr _ native opts in
+  let key_flags := {|strip_cr:=strip_cr;ignore_case:=ignore_case;all_space:=all_space;
+    space_change:=space_change;trailing_space:=trailing_space|} in
+  let labels := opt_labels _ native opts in
+  let ignore_blank := opt_B _ native opts in
+  let new_file := opt_N _ native opts in
+  let recursive := opt_r _ native opts in
+  let identical := opt_s _ native opts in
+  let brief := opt_q _ native opts in
+  let context := opt_context _ native opts 3%uint63 in
+  let unified := if opt_u _ native opts then true else opt_U _ native opts in
+  {|unified:=unified;context:=context;brief:=brief;identical:=identical;
+    recursive:=recursive;new_file:=new_file;ignore_blank:=ignore_blank;labels:=labels;
+    key_flags:=key_flags;flags:=flags;version:=version;unsupported:=unsupported|}.
 Inductive node_kind := Node_directory | Node_character | Node_builtin (name : string) | Node_regular.
 Record node_view (N : Type) := { node_handle : N; kind : node_kind }.
 Arguments node_handle {N} _.
@@ -202,4 +237,4 @@ Definition command_start {F N H} options operands : command_action F N H :=
     | [] | [_] => Command_error ("diff: missing operand after '" ++ String.concat " " operands ++ "'" ++ newline ++
         "diff: Try 'diff --help' for more information." ++ newline) (Command_done two)
     | _::_::extra::_ => Command_error ("diff: extra operand '" ++ extra ++ "'" ++ newline) (Command_done two) end.
-Definition main := (@command_start,@command_step,@getopt_error,rewrite_arguments,directory_flags,comparison_key,blank_line).
+Definition main := (@command_start,@command_step,@getopt_error,rewrite_arguments,directory_flags,comparison_key,blank_line,@prepare_options).

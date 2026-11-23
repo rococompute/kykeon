@@ -35,3 +35,67 @@ Proof. reflexivity. Qed.
 Theorem nonlast_line_unmarked : forall options missing text,
   comparison_key options false missing text = normalize_key options text ++ "".
 Proof. reflexivity. Qed.
+
+Theorem prepared_unified_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ unified(prepare_options native opts)=(if opt_u _ native opts then true else opt_U _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_context_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ context(prepare_options native opts)=(opt_context _ native opts 3%uint63).
+Proof. reflexivity. Qed.
+
+Theorem prepared_brief_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ brief(prepare_options native opts)=(opt_q _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_identical_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ identical(prepare_options native opts)=(opt_s _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_recursive_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ recursive(prepare_options native opts)=(opt_r _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_new_file_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ new_file(prepare_options native opts)=(opt_N _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_ignore_blank_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ ignore_blank(prepare_options native opts)=(opt_B _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_labels_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ labels(prepare_options native opts)=(opt_labels _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_flags_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ flags(prepare_options native opts)=(directory_flags(opt_keys _ native opts)).
+Proof. reflexivity. Qed.
+
+Theorem prepared_version_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ version(prepare_options native opts)=(opt_version _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_unsupported_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ unsupported(prepare_options native opts)=(if opt_y _ native opts then true else if opt_e _ native opts then true else if opt_c _ native opts then true else opt_C _ native opts).
+Proof. reflexivity. Qed.
+
+Theorem prepared_key_strip_cr_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ strip_cr(key_flags(prepare_options native opts))=opt_strip_cr _ native opts.
+Proof. reflexivity. Qed.
+
+Theorem prepared_key_ignore_case_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ ignore_case(key_flags(prepare_options native opts))=opt_i _ native opts.
+Proof. reflexivity. Qed.
+
+Theorem prepared_key_all_space_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ all_space(key_flags(prepare_options native opts))=opt_w _ native opts.
+Proof. reflexivity. Qed.
+
+Theorem prepared_key_space_change_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ space_change(key_flags(prepare_options native opts))=opt_b _ native opts.
+Proof. reflexivity. Qed.
+
+Theorem prepared_key_trailing_space_uses_native_leaf : forall O(native:option_intrinsics O) opts,
+ trailing_space(key_flags(prepare_options native opts))=opt_Z _ native opts.
+Proof. reflexivity. Qed.

@@ -57,14 +57,21 @@ let run_action_with zero_time ops action=
   |`Done status->Lwt.return status|`Continue next->resume next
  in resume action
 let run_with zero_time ops options operands=run_action_with zero_time ops(P.command_start options operands)
-let options opts : P.command_options={
- P.unified=Cmd.has opts "u"||Cmd.has opts "U";context=Cmd.int_value opts "U"~default:3;
- brief=Cmd.has opts "q";identical=Cmd.has opts "s";recursive=Cmd.has opts "r";new_file=Cmd.has opts "N";
- ignore_blank=Cmd.has opts "B";labels=Cmd.values opts "label";
- key_flags={P.strip_cr=Cmd.has opts "strip-trailing-cr";ignore_case=Cmd.has opts "i";all_space=Cmd.has opts "w";space_change=Cmd.has opts "b";trailing_space=Cmd.has opts "Z"};
- flags=P.directory_flags(List.map fst opts);version=Cmd.has opts "version";
- unsupported=Cmd.has opts "y"||Cmd.has opts "e"||Cmd.has opts "c"||Cmd.has opts "C";
+(* Keep each key at its original native literal site, including the two
+   separate U roles. Source owns the call order, defaults and boolean policy. *)
+let option_native = {
+ P.opt_u=(fun opts->Cmd.has opts "u");opt_U=(fun opts->Cmd.has opts "U");
+ opt_context=(fun opts default->Cmd.int_value opts "U"~default);
+ opt_q=(fun opts->Cmd.has opts "q");opt_s=(fun opts->Cmd.has opts "s");
+ opt_r=(fun opts->Cmd.has opts "r");opt_N=(fun opts->Cmd.has opts "N");
+ opt_B=(fun opts->Cmd.has opts "B");opt_labels=(fun opts->Cmd.values opts "label");
+ opt_strip_cr=(fun opts->Cmd.has opts "strip-trailing-cr");opt_i=(fun opts->Cmd.has opts "i");
+ opt_w=(fun opts->Cmd.has opts "w");opt_b=(fun opts->Cmd.has opts "b");opt_Z=(fun opts->Cmd.has opts "Z");
+ opt_keys=(fun opts->List.map fst opts);opt_version=(fun opts->Cmd.has opts "version");
+ opt_y=(fun opts->Cmd.has opts "y");opt_e=(fun opts->Cmd.has opts "e");
+ opt_c=(fun opts->Cmd.has opts "c");opt_C=(fun opts->Cmd.has opts "C");
 }
+let options opts = P.prepare_options option_native opts
 let operations ctx iso_time={
  lookup=(fun path->Option.map view(Vfs.lookup ~cwd:ctx.Cmd.cwd path));
  resolve=(fun path->match Vfs.resolve ~cwd:ctx.cwd path with node,_->Some(view node)|exception Vfs.Err _->None);
