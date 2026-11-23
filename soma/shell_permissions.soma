@@ -1,0 +1,11 @@
+(** Nine low permission bits; node storage is read once by the native API. *)
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Definition shown(mode mask:PrimInt63.int)(enabled:ascii):ascii:=
+ if PrimInt63.eqb(PrimInt63.land mode mask)0%uint63 then "-"%char else enabled.
+Definition assemble(a b c d e f g h i:ascii):string:=
+ String a(String b(String c(String d(String e(String f(String g(String h(String i EmptyString)))))))).
+Definition perm_bits mode:=assemble(shown mode 256%uint63 "r"%char)(shown mode 128%uint63 "w"%char)(shown mode 64%uint63 "x"%char)
+ (shown mode 32%uint63 "r"%char)(shown mode 16%uint63 "w"%char)(shown mode 8%uint63 "x"%char)
+ (shown mode 4%uint63 "r"%char)(shown mode 2%uint63 "w"%char)(shown mode 1%uint63 "x"%char).
+Definition main:=perm_bits.

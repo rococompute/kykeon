@@ -1,0 +1,23 @@
+Theorem absent_bit_is_dash : forall mode mask enabled,
+ PrimInt63.eqb(PrimInt63.land mode mask)0%uint63=true->shown mode mask enabled="-"%char.
+Proof. intros;unfold shown;rewrite H;reflexivity. Qed.
+Theorem present_bit_keeps_character : forall mode mask enabled,
+ PrimInt63.eqb(PrimInt63.land mode mask)0%uint63=false->shown mode mask enabled=enabled.
+Proof. intros;unfold shown;rewrite H;reflexivity. Qed.
+Theorem fixed_permission_length : forall mode,String.length(perm_bits mode)=9.
+Proof. reflexivity. Qed.
+Theorem zero_permissions_are_dashes : perm_bits 0%uint63="---------"%string.
+Proof. reflexivity. Qed.
+Theorem full_permissions_repeat_rwx : perm_bits 511%uint63="rwxrwxrwx"%string.
+Proof. reflexivity. Qed.
+Theorem equal_low_bit_observations_keep_text : forall a b,
+ PrimInt63.land a 256%uint63=PrimInt63.land b 256%uint63->
+ PrimInt63.land a 128%uint63=PrimInt63.land b 128%uint63->
+ PrimInt63.land a 64%uint63=PrimInt63.land b 64%uint63->
+ PrimInt63.land a 32%uint63=PrimInt63.land b 32%uint63->
+ PrimInt63.land a 16%uint63=PrimInt63.land b 16%uint63->
+ PrimInt63.land a 8%uint63=PrimInt63.land b 8%uint63->
+ PrimInt63.land a 4%uint63=PrimInt63.land b 4%uint63->
+ PrimInt63.land a 2%uint63=PrimInt63.land b 2%uint63->
+ PrimInt63.land a 1%uint63=PrimInt63.land b 1%uint63->perm_bits a=perm_bits b.
+Proof. intros;unfold perm_bits,shown;rewrite H,H0,H1,H2,H3,H4,H5,H6,H7;reflexivity. Qed.
