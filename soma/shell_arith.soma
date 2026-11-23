@@ -1,0 +1,78 @@
+(** Shell arithmetic policies. Numeric parsing/formatting supplied by the
+    adapter are the existing OCaml standard-library machine-int primitives;
+    token selection and shell-specific base syntax are defined here. *)
+Import shell_words.
+Import shell_scan.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Open Scope nat_scope.
+
+Definition word_of_nat n := Nat.iter n (PrimInt63.add 1%uint63) 0%uint63.
+Definition base_digit base c :=
+  let n := nat_of_ascii c in
+  if shell_words.between 48 57 c then n - 48
+  else if shell_words.between 97 122 c then n - 87
+  else if shell_words.between 65 90 c then
+    if PrimInt63.lesb base 36%uint63 then n - 55 else n - 29
+  else if byte_is 64 c then 62 else if byte_is 95 c then 63 else 99.
+Definition parse_number (native : string -> option PrimInt63.int) text :=
+  match find_byte (S (String.length text)) text 0 35 with
+  | Some hash =>
+      match native (String.substring 0 hash text) with
+      | Some base => if PrimInt63.lesb 2%uint63 base && PrimInt63.lesb base 64%uint63 then
+          fold_left (fun result c => match result with None => None | Some value =>
+            let digit := word_of_nat (base_digit base c) in
+            if PrimInt63.ltsb digit base then Some (PrimInt63.add (PrimInt63.mul value base) digit) else None end)
+            (list_ascii_of_string (String.substring (S hash) (String.length text - S hash) text)) (Some 0%uint63)
+        else None
+      | None => None end
+  | None => if (2 <? String.length text) && byte_is 48 (ascii_of_nat (byte_at text 0)) &&
+        (byte_is 120 (ascii_of_nat (byte_at text 1)) || byte_is 88 (ascii_of_nat (byte_at text 1)))
+      then native text
+      else if (1 <? String.length text) && byte_is 48 (ascii_of_nat (byte_at text 0))
+      then native ("0o" ++ String.substring 1 (String.length text - 1) text)
+      else native text end.
+Inductive arithmetic_token :=
+| Arith_number (value : PrimInt63.int) | Arith_variable (name : string) | Arith_operator (name : string).
+Inductive token_result :=
+| Tokenized (tokens : list arithmetic_token) | Token_error (message : string) | Token_budget_exhausted.
+Definition number_error text := text ++ ": value too great for base (error token is " ++ bytes [34] ++ text ++ bytes [34] ++ ")".
+Definition three_operators := ["<<="; ">>="].
+Definition two_operators := ["**"; "++"; "--"; "<="; ">="; "=="; "!="; "&&"; "||";
+  "+="; "-="; "*="; "/="; "%="; "&="; "|="; "^="; "<<"; ">>"].
+Definition numeric_character c := name_character c || byte_is 35 c || byte_is 64 c.
+Definition special_parameter c := byte_is 35 c || byte_is 63 c || shell_words.between 48 57 c.
+Fixpoint tokenize_go fuel native src pos acc :=
+  match fuel with 0 => Token_budget_exhausted | S fuel =>
+    let n := String.length src in
+    if pos <? n then
+      let c := ascii_of_nat (byte_at src pos) in
+      if byte_is 32 c || byte_is 9 c || byte_is 10 c then tokenize_go fuel native src (S pos) acc
+      else if shell_words.between 48 57 c then
+        let ending := scan_while (S n) src pos numeric_character in
+        let text := String.substring pos (ending - pos) src in
+        match parse_number native text with
+        | Some value => tokenize_go fuel native src ending (Arith_number value :: acc)
+        | None => Token_error (number_error text) end
+      else if byte_is 36 c || name_start c then
+        let start := if byte_is 36 c then S pos else pos in
+        if byte_is 36 c && (start <? n) && Nat.eqb (byte_at src start) 123 then
+          match find_byte (S n) src start 125 with
+          | Some ending => tokenize_go fuel native src (S ending)
+              (Arith_variable (String.substring (S start) (ending - S start) src) :: acc)
+          | None => Token_error "bad substitution" end
+        else if byte_is 36 c && (start <? n) && special_parameter (ascii_of_nat (byte_at src start)) then
+          tokenize_go fuel native src (S start) (Arith_variable (String.substring start 1 src) :: acc)
+        else let ending := scan_while (S n) src start name_character in
+          tokenize_go fuel native src ending (Arith_variable (String.substring start (ending - start) src) :: acc)
+      else
+        let op := if (pos + 3 <=? n) && existsb (String.eqb (String.substring pos 3 src)) three_operators
+          then String.substring pos 3 src
+          else if (pos + 2 <=? n) && existsb (String.eqb (String.substring pos 2 src)) two_operators
+          then String.substring pos 2 src else singleton c in
+        tokenize_go fuel native src (pos + String.length op) (Arith_operator op :: acc)
+    else Tokenized (reverse acc) end.
+Definition tokenize native src := tokenize_go (S (String.length src)) native src 0 [].
+Definition main := (parse_number, tokenize).

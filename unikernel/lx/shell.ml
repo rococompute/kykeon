@@ -139,60 +139,18 @@ let assign_builtin io name args =
 
 (* ---------- arithmetic: $(( )), (( )), let ---------- *)
 
+let arith_tokens expr =
+  let module A = Shell_arith in
+  match A.tokenize int_of_string_opt expr with
+  | A.Token_error message -> raise (Arith_error message)
+  | A.Token_budget_exhausted -> raise (Arith_error "arithmetic token budget exhausted")
+  | A.Tokenized tokens -> List.map (function
+      | A.Arith_number value -> `N value
+      | A.Arith_variable name -> `V name
+      | A.Arith_operator op -> `O op) tokens
+
 let arith ~get ~set expr =
-  let n = String.length expr in
-  let toks = ref [] in
-  let ops3 = [ "<<="; ">>=" ] and ops2 = [ "**"; "++"; "--"; "<="; ">="; "=="; "!="; "&&"; "||"; "+="; "-="; "*="; "/="; "%="; "&="; "|="; "^="; "<<"; ">>" ] in
-  let i = ref 0 in
-  let name_char c = match c with 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' -> true | _ -> false in
-  while !i < n do
-    let c = expr.[!i] in
-    if c = ' ' || c = '\t' || c = '\n' then incr i
-    else if c >= '0' && c <= '9' then begin
-      let j = ref !i in
-      while !j < n && (name_char expr.[!j] || expr.[!j] = '#' || expr.[!j] = '@') do incr j done;
-      let s = String.sub expr !i (!j - !i) in
-      let v =
-        match String.index_opt s '#' with
-        | Some k -> (
-            match int_of_string_opt (String.sub s 0 k) with
-            | Some base when base >= 2 && base <= 64 ->
-                let digit c = match c with '0' .. '9' -> Char.code c - 48 | 'a' .. 'z' -> Char.code c - 87 | 'A' .. 'Z' -> if base <= 36 then Char.code c - 55 else Char.code c - 29 | '@' -> 62 | '_' -> 63 | _ -> 99 in
-                String.fold_left (fun acc c -> match acc with Some a when digit c < base -> Some ((a * base) + digit c) | _ -> None) (Some 0) (drop (k + 1) s)
-            | _ -> None)
-        | None ->
-            if String.length s > 2 && s.[0] = '0' && (s.[1] = 'x' || s.[1] = 'X') then int_of_string_opt s
-            else if String.length s > 1 && s.[0] = '0' then int_of_string_opt ("0o" ^ drop 1 s)
-            else int_of_string_opt s
-      in
-      (match v with Some v -> toks := `N v :: !toks | None -> raise (Arith_error (s ^ ": value too great for base (error token is \"" ^ s ^ "\")")));
-      i := !j
-    end
-    else if c = '$' || c = '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') then begin
-      let i0 = if c = '$' then !i + 1 else !i in
-      if c = '$' && i0 < n && expr.[i0] = '{' then (
-        match String.index_from_opt expr i0 '}' with
-        | Some e -> toks := `V (String.sub expr (i0 + 1) (e - i0 - 1)) :: !toks; i := e + 1
-        | None -> raise (Arith_error "bad substitution"))
-      else if c = '$' && i0 < n && (match expr.[i0] with '#' | '?' | '0' .. '9' -> true | _ -> false) then (toks := `V (String.make 1 expr.[i0]) :: !toks; i := i0 + 1)
-      else begin
-        let j = ref i0 in
-        while !j < n && name_char expr.[!j] do incr j done;
-        toks := `V (String.sub expr i0 (!j - i0)) :: !toks;
-        i := !j
-      end
-    end
-    else begin
-      let op =
-        if !i + 3 <= n && List.mem (String.sub expr !i 3) ops3 then String.sub expr !i 3
-        else if !i + 2 <= n && List.mem (String.sub expr !i 2) ops2 then String.sub expr !i 2
-        else String.make 1 c
-      in
-      toks := `O op :: !toks;
-      i := !i + String.length op
-    end
-  done;
-  let st = ref (List.rev !toks) in
+  let st = ref (arith_tokens expr) in
   let peek () = match !st with t :: _ -> Some t | [] -> None in
   let adv () = match !st with _ :: r -> st := r | [] -> () in
   let b x = if x then 1 else 0 in

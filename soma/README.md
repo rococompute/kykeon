@@ -172,6 +172,24 @@ slot IDs, their uniqueness and native shared-ref identity. `make` and the host
 test target audit/extract the module with its word/scanner/encoder dependencies
 and record `build/soma-shell_lexer.json`.
 
+## Arithmetic tokenization: used by the production image
+
+`shell_arith.soma` owns arithmetic token selection, longest operators, variable
+and special-parameter names, shell base syntax and numeric diagnostics. It
+uses signed 63-bit machine words, retaining wrapping for explicit-base
+accumulation. The adapter supplies the existing standard-library
+`int_of_string_opt` primitive for machine-literal conversion. Arithmetic
+parsing/evaluation still resides in OCaml at this checkpoint.
+
+Five local properties cover empty/completed streams, zero fuel, zero digit
+conversion and empty explicit-base payloads. The audit permits only the
+primitive Int63 type assumption. It does not prove full arithmetic semantics.
+A pinned OCaml oracle checks 91,974 token streams and 5,047 expression
+results/errors/ordered variable-read/write traces, including every short byte
+string, all bases 2 through 64 and structured/random expressions. The module
+is generated and audited by normal image/test targets; its source/product
+manifest is `build/soma-shell_arith.json`.
+
 ## Glob matching: used by the production image
 
 `shell_glob.soma` replaces the complete `glob.ml` policy: named byte classes,

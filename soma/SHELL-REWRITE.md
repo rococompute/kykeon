@@ -18,6 +18,8 @@ when a policy moves. Generated OCaml is a compiler product, not source policy.
   five local output/fuel properties.
 - `shell_lexer.soma`: complete lexing, token emission and heredoc collection;
   twelve local cursor/output/slot properties.
+- `shell_arith.soma`: arithmetic tokenization and shell numeric-base policy;
+  five local stream/digit properties.
 - `shell_glob.soma`: complete glob policy and prefix/suffix removal; five local
   properties.
 

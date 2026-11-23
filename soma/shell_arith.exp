@@ -1,0 +1,24 @@
+Theorem empty_tokenization : forall native, tokenize native "" = Tokenized [].
+Proof. reflexivity. Qed.
+Theorem zero_token_budget_rejected : forall native src pos acc,
+  tokenize_go 0 native src pos acc = Token_budget_exhausted.
+Proof. reflexivity. Qed.
+Theorem completed_tokenization_preserves_tokens : forall fuel native src pos acc,
+  String.length src <= pos ->
+  tokenize_go (S fuel) native src pos acc = Tokenized (reverse acc).
+Proof.
+  intros fuel native src pos acc Bound. cbn [tokenize_go].
+  destruct (pos <? String.length src) eqn:B; [apply Nat.ltb_lt in B; lia|reflexivity].
+Qed.
+Theorem zero_digit_value : word_of_nat 0 = 0%uint63.
+Proof. reflexivity. Qed.
+Theorem explicit_base_empty_value : forall native text hash base,
+  find_byte (S (String.length text)) text 0 35 = Some hash ->
+  native (String.substring 0 hash text) = Some base ->
+  PrimInt63.lesb 2%uint63 base && PrimInt63.lesb base 64%uint63 = true ->
+  String.substring (S hash) (String.length text - S hash) text = "" ->
+  parse_number native text = Some 0%uint63.
+Proof.
+  intros native text hash base Found Parsed Base Empty. unfold parse_number.
+  now rewrite Found, Parsed, Base, Empty.
+Qed.
