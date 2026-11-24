@@ -1,5 +1,5 @@
 module O=Ocaml_boot_layout_reference
-module A=Boot_layout_adapter
+module A=Boot_layout
 module P=Boot_layout
 module V=Vfs
 let observe f=try Ok(f())with e->Error(Printexc.to_string e)
@@ -32,10 +32,10 @@ let run ?fault ?(kind=0) ?(existing=[]) ?(existing_kind=0) ?(names=["sh";"echo";
   match values with []->failwith(name^" unavailable")|_->List.nth values(min n(List.length values-1))in
  let broker=get "broker"bc brokers and nameserver=get "nameserver"nc servers in
  let module Old=O.Make(struct let builtins=names let broker=broker let nameserver=nameserver end)in
- let ops={A.mkdir=O.Observed_vfs.mkdir_p;set_mode=(fun node mode->node.V.mode<-mode);
-  make=(fun kind mode->O.Observed_vfs.mk(match kind with P.Character n->V.Chr n|P.Symbolic_link p->V.Symlink p|P.Builtin n->V.Builtin n)mode);
-  install=O.Observed_vfs.install;lookup=O.Observed_vfs.lookup ~cwd:"/";write=O.Observed_vfs.write_file;
-  broker;nameserver;dirname=O.Filename.dirname}in
+ let ops={A.mkdir_node=O.Observed_vfs.mkdir_p;change_mode=(fun node mode->node.V.mode<-mode);
+  make_node=(fun kind mode->O.Observed_vfs.mk(match kind with P.Character n->V.Chr n|P.Symbolic_link p->V.Symlink p|P.Builtin n->V.Builtin n)mode);
+  install_node=O.Observed_vfs.install;lookup_node=O.Observed_vfs.lookup ~cwd:"/";write_file=O.Observed_vfs.write_file;
+  read_broker=broker;read_nameserver=nameserver;parent_path=O.Filename.dirname}in
  let apply()=if original then Old.lay_down_system()else A.run ops names in
  let result=observe(fun()->apply();if twice then apply())in
  result,List.rev !(O.events),snapshot ""V.root,!(V.next_ino),!bc,!nc

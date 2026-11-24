@@ -49,14 +49,14 @@ let words = Lx.Boot_policy.words_with Lx.Boot_policy.native_strings
 let default_env = Lx.Boot_policy.default_env
 let merge_env = Lx.Boot_policy.merge_env Lx.Boot_policy.native_strings
 
-let lay_down_system () = Lx.Boot_layout_adapter.run {
-  mkdir=Lx.Vfs.mkdir_p;set_mode=(fun node mode -> node.Lx.Vfs.mode <- mode);
-  make=(fun kind mode -> Lx.Vfs.mk (match kind with
+let lay_down_system () = Lx.Boot_layout.run {
+  mkdir_node=Lx.Vfs.mkdir_p;change_mode=(fun node mode -> node.Lx.Vfs.mode <- mode);
+  make_node=(fun kind mode -> Lx.Vfs.mk (match kind with
     |Lx.Boot_layout.Character name -> Lx.Vfs.Chr name
     |Lx.Boot_layout.Symbolic_link target -> Lx.Vfs.Symlink target
     |Lx.Boot_layout.Builtin name -> Lx.Vfs.Builtin name) mode);
-  install=Lx.Vfs.install;lookup=Lx.Vfs.lookup ~cwd:"/";write=Lx.Vfs.write_file;
-  broker;nameserver;dirname=Filename.dirname;
+  install_node=Lx.Vfs.install;lookup_node=Lx.Vfs.lookup ~cwd:"/";write_file=Lx.Vfs.write_file;
+  read_broker=broker;read_nameserver=nameserver;parent_path=Filename.dirname;
 } Lx.Shell.builtins
 
 let key_name = Lx.Boot_policy.key_name

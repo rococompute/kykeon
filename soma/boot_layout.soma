@@ -62,5 +62,48 @@ Definition defaults {N:Type}names:action N:=
  write_missing "/etc/os-release" os_release(fun _=>make_builtins names(fun _=>Done))))))))))).
 Definition start {N:Type}names:action N:=make_directories directories(fun _=>
  Mkdir "/tmp"(fun node=>Set_mode node 1023%uint63(fun _=>make_devices devices(fun _=>defaults names)))).
+From Soma Require Native.
+Record operations N := {
+  mkdir_node : string -> N;
+  change_mode : N -> PrimInt63.int -> unit;
+  make_node : node_kind -> PrimInt63.int -> N;
+  install_node : string -> N -> unit;
+  lookup_node : string -> option N;
+  write_file : string -> string -> unit;
+  read_broker : unit -> string;
+  read_nameserver : unit -> string;
+  parent_path : string -> string
+}.
+Arguments mkdir_node {N} _ _.
+Arguments change_mode {N} _ _ _.
+Arguments make_node {N} _ _ _.
+Arguments install_node {N} _ _ _.
+Arguments lookup_node {N} _ _.
+Arguments write_file {N} _ _ _.
+Arguments read_broker {N} _ _.
+Arguments read_nameserver {N} _ _.
+Arguments parent_path {N} _ _.
+
+Definition execute {N} (ops : operations N)
+    (run : Native.callback (action N) unit) current :=
+  let invoke {A} (provider : unit -> A) (next : A -> action N) :=
+    Native.Invoke provider (fun value => Native.Call_callback run (next value)) in
+  match current with
+  | Done => Native.Return tt
+  | Mkdir path next => invoke (fun _ => mkdir_node ops path) next
+  | Set_mode node mode next => invoke (fun _ => change_mode ops node mode) next
+  | Make kind mode next => invoke (fun _ => make_node ops kind mode) next
+  | Install path node next => invoke (fun _ => install_node ops path node) next
+  | Lookup path next => invoke (fun _ => lookup_node ops path) next
+  | Write path text next => invoke (fun _ => write_file ops path text) next
+  | Broker next => invoke (read_broker ops) next
+  | Nameserver next => invoke (read_nameserver ops) next
+  | Dirname path next => invoke (fun _ => parent_path ops path) next
+  end.
+
+Definition run {N} (ops : operations N) names := Native.Export (
+  Native.Bind (Native.New_callback (execute ops))
+    (fun execute => Native.Call_callback execute (start names))).
+
 Definition main:=(@start,@ifmissing,@write_missing,@hosts,@zone,@localtime,@resolver,@make_builtins,
- @builtin_directories,@make_devices,@make_directories,utc,directories,devices,passwd,group,localhost,os_release).
+ @builtin_directories,@make_devices,@make_directories,utc,directories,devices,passwd,group,localhost,os_release,@run).
