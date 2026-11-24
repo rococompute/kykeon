@@ -178,4 +178,7 @@ Definition run_step {N H M} (e : effects N H M)
 Definition run {N H M} (e : effects N H M) operation name args := Native.Export (
   execute <- Native.New_callback (run_step e) ;;
   Native.Call_callback execute (start operation name args)).
-Definition main:=(@start,select,@item,@run).
+Definition make_directory_kind {H : Type} := @Directory H.
+Definition other_kind {H : Type} (_ : unit) := @Other H.
+Definition make_effects := @Build_effects.
+Definition main := (@start,select,@item,@run,@make_directory_kind,@other_kind,@make_effects).

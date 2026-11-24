@@ -1,0 +1,43 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation table := (Native.table string node).
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation state := (shell_state (command (reference string))).
+OCaml Native External Type viewed_kind (H : Type) := "Shell_mutation.kind".
+OCaml Native External Type effects (N : Type; H : Type; M : Type) := "Shell_mutation.effects".
+Local Abbreviation mutation_effects := (effects node table timestamp).
+
+OCaml Native Get AsFunction read_state : io -> state := "state".
+OCaml Native External Value read_cwd : state -> string := "Shell_state.read_directory".
+OCaml Native Get AsFunction raw_kind : node -> kind := "kind".
+OCaml Native External Value directory : table -> viewed_kind table := "Shell_mutation.make_directory_kind".
+OCaml Native External Value other : unit -> viewed_kind table := "Shell_mutation.other_kind".
+OCaml Native Variant Dispatch inspect :
+  (unit -> viewed_kind table) -> (table -> viewed_kind table) ->
+  (unit -> viewed_kind table) -> (unit -> viewed_kind table) ->
+  (unit -> viewed_kind table) -> kind -> viewed_kind table :=
+  ["File" DiscardPayload; "Dir"; "Symlink" DiscardPayload; "Chr" DiscardPayload; "Builtin" DiscardPayload].
+OCaml Native Set AsFunction modify_time : node -> timestamp -> unit := "mtime".
+OCaml Native Get AsFunction report : out -> writer := "e".
+OCaml Native External Value clock : reference (unit -> timestamp) := "Vfs.now".
+OCaml Native External Value read_clock : reference (unit -> timestamp) -> unit -> timestamp := "Stdlib.(!)".
+OCaml Native External Value mkdir_p : string -> node := "Vfs.mkdir_p".
+OCaml Native External Value entries : node -> table := "Vfs.entries".
+OCaml Native External Value member : table -> string -> bool := "Hashtbl.mem".
+OCaml Native External Value find : table -> string -> node := "Hashtbl.find".
+OCaml Native External Value size : table -> word := "Hashtbl.length".
+OCaml Native External Value remove : table -> string -> unit := "Hashtbl.remove".
+OCaml Native External Value install : node -> string -> node -> unit := "Vfs.add".
+
+OCaml Native External Value build :
+  (string -> option node) -> (string -> node * string) -> (string -> string) ->
+  (string -> node) -> (exception_value -> bool) -> (node -> table) ->
+  (table -> string -> bool) -> (table -> string -> node) ->
+  (node -> viewed_kind table) -> (table -> word) -> (table -> string -> unit) ->
+  (word -> table) -> (table -> word -> node) -> (unit -> timestamp) ->
+  (node -> timestamp -> unit) -> (node -> string -> node -> unit) ->
+  (string -> string -> promise unit) -> writer -> mutation_effects := "Shell_mutation.make_effects".

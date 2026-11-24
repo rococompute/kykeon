@@ -537,18 +537,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           } (fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path))
             (function Vfs.Err _ -> true | _ -> false) args
       | (Command.Builtin_mkdir | Command.Builtin_rm | Command.Builtin_touch) as mutation ->
-          let effects = {
-            Shell_mutation.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
-            parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);
-            absolute=abs io;mkdir_p=Vfs.mkdir_p;
-            is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
-            entries=Vfs.entries;member=Hashtbl.mem;find=Hashtbl.find;
-            node_kind=(fun (node:Vfs.node) -> match node.kind with Dir table -> Shell_mutation.Directory table | _ -> Shell_mutation.Other);
-            table_length=Hashtbl.length;remove=Hashtbl.remove;
-            create_table=Hashtbl.create;make_node=(fun table mode -> Vfs.mk (Dir table) mode);
-            now=(fun () -> !Vfs.now ());mtime=(fun (node:Vfs.node) time -> node.mtime <- time);
-            install_node=Vfs.add;write=(fun path data -> write_path io path data);report=(fun text -> out.e text);
-          } in
+          let effects = Shell_mutation_provider.make
+            (fun cwd path -> Vfs.lookup ~cwd path) (fun cwd path -> Vfs.parent ~cwd path)
+            (abs io) (function Vfs.Err _ -> true | _ -> false) Hashtbl.create
+            (fun table mode -> Vfs.mk (Dir table) mode)
+            (fun path data -> write_path io path data) io out in
           let operation = match mutation with Command.Builtin_mkdir -> Shell_mutation.Make_directory | Command.Builtin_rm -> Shell_mutation.Remove | _ -> Shell_mutation.Touch in
           Shell_mutation.run effects operation name args
       | (Command.Builtin_cat | Command.Builtin_head | Command.Builtin_tail |

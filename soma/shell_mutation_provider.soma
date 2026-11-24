@@ -1,0 +1,24 @@
+(** Bind mutation commands to the live working directory and borrowed directory tables. *)
+From Soma Require Import Native.
+Import shell_io_native vfs_storage_native shell_mutation_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make :=
+  Native.Export (
+    read <- raw read_state ;; cwd <- raw read_cwd ;;
+    kind <- raw raw_kind ;; directory <- raw directory ;; other <- raw other ;; inspect <- raw inspect ;;
+    modify <- raw modify_time ;; report <- raw report ;;
+    clock <- raw clock ;; time <- raw read_clock ;; mkdir <- raw mkdir_p ;;
+    entries <- raw entries ;; member <- raw member ;; find <- raw find ;;
+    size <- raw size ;; remove <- raw remove ;; install <- raw install ;;
+    build <- raw build ;;
+    Native.Return (fun lookup parent absolute is_vfs_error allocate make_node write io out =>
+      build (fun path => lookup (cwd (read io)) path)
+        (fun path => parent (cwd (read io)) path) absolute mkdir is_vfs_error
+        entries member find (fun node => inspect other directory other other other (kind node))
+        size remove allocate make_node (fun _ => time clock tt) modify install write
+        (fun text => report out text))).
+
+Definition main := make.
