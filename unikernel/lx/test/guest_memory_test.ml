@@ -114,6 +114,23 @@ let wrapper_run ?fault ?(change=false) ?(allocation_change=false) implementation
  |9->O.peek_ba address array.buffer value count;P.Unit|10->O.poke address text;P.Unit
  |11->O.console_write text;P.Unit|12->P.Text(O.cstring ~max:count address)
  |13->P.Texts(O.cstring_array address)|14->O.set_u16 address value;P.Unit|_->P.Word(O.get_i32 address)
+ else if implementation=Source then match operation with
+ |0->P.Text(P.public_peek native storage address count)
+ |1->P.public_poke_sub native storage address buffer value count;P.Unit
+ |2->P.public_memset native storage address value count;P.Unit
+ |3->P.public_memmove native storage address value count;P.Unit
+ |4->P.Word(P.public_get64 native storage address)
+ |5->P.public_set64 native storage address value;P.Unit
+ |6->P.Word(P.public_get32 native storage address)
+ |7->P.public_set32 native storage address value;P.Unit
+ |8->P.public_poke_ba native storage address array.buffer value count;P.Unit
+ |9->P.public_peek_ba native storage address array.buffer value count;P.Unit
+ |10->P.public_poke native storage String.length address text;P.Unit
+ |11->P.public_console native storage String.length text;P.Unit
+ |12->P.Text(P.public_cstring native storage count address)
+ |13->P.Texts(P.public_cstring_array native storage address)
+ |14->P.public_set16 native storage address value;P.Unit
+ |_->P.Word(P.public_get_i32 native storage address)
  else let work=match operation with
  |0->P.peek native address count done_text|1->P.poke_sub address buffer value count done_unit
  |2->P.memset address value count done_unit|3->P.memmove native address value count done_unit
@@ -122,7 +139,7 @@ let wrapper_run ?fault ?(change=false) ?(allocation_change=false) implementation
  |9->P.peek_ba address array.buffer value count done_unit|10->P.poke String.length address text done_unit
  |11->P.console_write String.length text done_unit|12->P.cstring native count address done_text
  |13->P.cstring_array address done_texts|14->P.set_u16 address value done_unit|_->P.get_i32 native address done_word in
- (if implementation=Frozen then A.run_memory native frozen_storage work else P.run_memory native storage work))in
+ A.run_memory native frozen_storage work)in
  let table values=List.sort compare(Hashtbl.fold(fun a v before->(a,v)::before)values[])in
  let aliases=match result with Ok(P.Text text)->[List.map(fun buffer->Stdlib.Bytes.unsafe_to_string buffer==text)!(O.buffers)]
  |Ok(P.Texts texts)->List.map(fun text->List.map(fun buffer->Stdlib.Bytes.unsafe_to_string buffer==text)!(O.buffers))texts|_->[]in

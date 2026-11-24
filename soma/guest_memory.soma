@@ -259,7 +259,50 @@ Definition run_texts work := Native.Export (
   end).
 End Storage.
 
+(** Entry points used by the guest's shared address-space and storage bindings. *)
+Section Guest_exports.
+Context {S B C : Type}.
+Context (native : intrinsics S) (storage : @storage B C).
+
+Definition done_unit (_ : unit) : @work B C := Finish Unit.
+Definition done_text (value : string) : @work B C := Finish (Text value).
+Definition done_texts (values : list string) : @work B C := Finish (Texts values).
+
+Definition public_peek address count :=
+  run_text native storage (peek native address count done_text).
+Definition public_poke_sub address buffer offset count :=
+  run_unit native storage (poke_sub address buffer offset count done_unit).
+Definition public_memset address value count :=
+  run_unit native storage (memset address value count done_unit).
+Definition public_memmove destination source count :=
+  move storage (tr native destination) (tr native source) count.
+Definition public_strlen address maximum :=
+  run_strlen native (raw_strlen storage) address maximum.
+Definition public_get64 address := get64 storage (tr native address).
+Definition public_get32 address := get32 storage (tr native address).
+Definition public_get_i32 address := signed32 (public_get32 address).
+Definition public_set64 address value := set64 storage (tr native address) value.
+Definition public_set32 address value := set32 storage (tr native address) value.
+Definition public_poke_ba address buffer offset count :=
+  run_unit native storage (poke_ba address buffer offset count done_unit).
+Definition public_peek_ba address buffer offset count :=
+  run_unit native storage (peek_ba address buffer offset count done_unit).
+Definition public_poke length address text :=
+  run_unit native storage (poke length address text done_unit).
+Definition public_console length text :=
+  run_unit native storage (console_write length text done_unit).
+Definition public_cstring maximum address :=
+  run_text native storage (cstring native maximum address done_text).
+Definition public_cstring_array address :=
+  run_texts native storage (cstring_array address done_texts).
+Definition public_set16 address value :=
+  run_unit native storage (set_u16 address value done_unit).
+End Guest_exports.
+
 Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top,
  @do_job,@peek,@poke_sub,@memset,@memmove,@poke_ba,@peek_ba,@get_u64,@get_u32,@set_u64,@set_u32,@get_i32,
  @poke,@console_write,@cstring,@cstring_array,@vector_step,@set_u16,signed32,
- @run_with,@run_pieces,@run_strlen,@run_memory,@run_unit,@run_word,@run_text,@run_texts).
+ @run_with,@run_pieces,@run_strlen,@run_memory,@run_unit,@run_word,@run_text,@run_texts,
+ @done_unit,@done_text,@done_texts,@public_peek,@public_poke_sub,@public_memset,@public_memmove,
+ @public_strlen,@public_get64,@public_get32,@public_get_i32,@public_set64,@public_set32,
+ @public_poke_ba,@public_peek_ba,@public_poke,@public_console,@public_cstring,@public_cstring_array,@public_set16).

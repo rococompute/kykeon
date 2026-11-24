@@ -1,0 +1,7 @@
+Theorem space_create_keeps_the_unprotected_defaults : forall raw lo hi priv,
+  space_create raw lo hi priv = raw lo hi priv 0%uint63 0%uint63.
+Proof. reflexivity. Qed.
+
+Theorem explicit_cstring_limit_is_preserved : forall limit,
+  maximum (Some limit) = limit.
+Proof. reflexivity. Qed.

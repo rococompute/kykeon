@@ -638,3 +638,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/tar.ml
 
 /unikernel/lx/tar.mli
+
+/unikernel/lx/guest.ml
+/unikernel/lx/guest_public_runtime.ml
+/unikernel/lx/guest_public_runtime.mli

@@ -1,0 +1,95 @@
+(** Assemble the CPU and memory wrappers around the existing native C ABI. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import guest_layout_native guest_public_primitives.
+Local Open Scope uint63_scope.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation address_ops := (address_operations space).
+Local Notation storage_ops := (storage_operations buffer big_buffer).
+
+Definition build_native : Native.program address_ops :=
+  key <- Native.Call_callback key tt ;;
+  current <- Native.Call_callback current tt ;;
+  lo <- Native.Call_callback lo tt ;;
+  hi <- Native.Call_callback hi tt ;;
+  delta <- Native.Call_callback delta tt ;;
+  page <- Native.Call_callback page tt ;;
+  cow_lo <- Native.Call_callback cow_lo tt ;;
+  cow_hi <- Native.Call_callback cow_hi tt ;;
+  Native.Call_callback build_address (current key,(lo,(hi,(delta,(page,(cow_lo,cow_hi)))))).
+
+Definition build_io : Native.program storage_ops :=
+  bytes <- Native.Call_callback bytes tt ;;
+  as_string <- Native.Call_callback bytes_string tt ;;
+  as_bytes <- Native.Call_callback string_bytes tt ;;
+  blit <- Native.Call_callback blit_string tt ;;
+  write16 <- Native.Call_callback word16 tt ;;
+  peek <- Native.Call_callback peek_bytes tt ;;
+  poke <- Native.Call_callback poke_bytes tt ;;
+  fill <- Native.Call_callback fill_bytes tt ;;
+  move <- Native.Call_callback move tt ;;
+  array_write <- Native.Call_callback array_write tt ;;
+  array_read <- Native.Call_callback array_read tt ;;
+  get64 <- Native.Call_callback get64 tt ;;
+  get32 <- Native.Call_callback get32 tt ;;
+  set64 <- Native.Call_callback set64 tt ;;
+  set32 <- Native.Call_callback set32 tt ;;
+  console <- Native.Call_callback console_write_sub tt ;;
+  strlen <- Native.Call_callback memory_length tt ;;
+  Native.Call_callback build_storage
+    (bytes,(as_string,(as_bytes,((fun text storage off count => blit text 0 storage off count),
+      ((fun storage value => write16 storage 0 value),(peek,(poke,(fill,(move,(array_write,(array_read,
+      (get64,(get32,(set64,(set32,((fun storage count => console storage 0 count),strlen)))))))))))))))).
+
+Definition string_limit := 65536.
+Definition maximum (limit : option word) := match limit with Some value => value | None => string_limit end.
+Definition space_create (raw : word -> word -> word -> word -> word -> word) lo hi priv :=
+  raw lo hi priv 0 0.
+
+Definition block_copy (copy : word -> big_buffer -> word -> word -> unit) (address : word) (source : block) :=
+  length <- Native.Call_callback block_length source ;;
+  offset <- Native.Call_callback block_offset source ;;
+  buffer <- Native.Call_callback block_buffer source ;;
+  Native.tail_invoke (fun _ => copy address buffer offset length).
+
+Record public_memory := {
+  address_provider : address_ops;
+  storage_provider : storage_ops;
+  strlen_provider : word -> word -> word;
+  length_provider : string -> word;
+  create_space : word -> word -> word -> word;
+  cstring : cstring_entry;
+  poke_block : Native.callback word (Native.callback block unit);
+  peek_block : Native.callback word (Native.callback block unit)
+}.
+
+Definition assemble : Native.program public_memory :=
+  native <- build_native ;;
+  storage <- build_io ;;
+  strlen <- Native.Call_callback memory_length tt ;;
+  length <- Native.Call_callback text_length tt ;;
+  create <- Native.Call_callback raw_space_new tt ;;
+  read_cstring <- Native.Call_callback read_cstring tt ;;
+  read_bigarray <- Native.Call_callback read_bigarray tt ;;
+  write_bigarray <- Native.Call_callback write_bigarray tt ;;
+  cstring <- Native.Call_callback label_cstring
+    (fun limit address => read_cstring native storage (maximum limit) address) ;;
+  poke <- Native.New_callback2 (fun _ => block_copy (write_bigarray native storage)) ;;
+  peek <- Native.New_callback2 (fun _ => block_copy (read_bigarray native storage)) ;;
+  Native.Return {|
+    address_provider := native; storage_provider := storage; strlen_provider := strlen;
+    length_provider := length; create_space := space_create create; cstring := cstring;
+    poke_block := poke; peek_block := peek
+  |}.
+
+Definition commands := Native.Export assemble.
+Definition r_sp := 31.
+Definition r_pc := 32.
+Definition r_pstate := 33.
+Definition r_tpidr := 34.
+Definition r_esr := 37.
+Definition r_far := 38.
+Definition main := (commands,r_sp,r_pc,r_pstate,r_tpidr,r_esr,r_far).

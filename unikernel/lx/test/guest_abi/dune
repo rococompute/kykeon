@@ -1,6 +1,6 @@
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
- (deps check.py ocaml_guest_abi_reference.ml ../../guest_abi_bindings.ml ../../guest_abi_bindings.mli ../../guest.ml)
+ (deps check.py ocaml_guest_abi_reference.ml ocaml_guest_public_reference.txt ../../guest_abi_bindings.ml ../../guest_abi_bindings.mli ../../guest.ml)
  (action (run python3 %{dep:check.py} %{dep:ocaml_guest_abi_reference.ml}
-   %{dep:../../guest_abi_bindings.ml} %{dep:../../guest_abi_bindings.mli} %{dep:../../guest.ml})))
+   %{dep:../../guest_abi_bindings.ml} %{dep:../../guest_abi_bindings.mli} %{dep:../../guest.ml} %{dep:ocaml_guest_public_reference.txt})))
