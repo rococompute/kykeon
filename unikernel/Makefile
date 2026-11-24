@@ -1244,7 +1244,7 @@ lx/shell_heredoc.ml: ../soma/shell_heredoc.soma ../soma/shell_heredoc.exp ../som
 lx/shell_heredoc.mli: lx/shell_heredoc.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_heredoc
 
-lx/kernel_envelope.ml: ../soma/kernel_envelope.soma ../soma/kernel_envelope.exp ../soma/generate-allocator.py
+lx/kernel_envelope.ml: ../soma/kernel_envelope.soma ../soma/kernel_envelope.exp ../soma/kernel_envelope_inspect.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_envelope
 
 lx/kernel_envelope.mli: lx/kernel_envelope.ml

@@ -1,0 +1,9 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+
+OCaml Native Callable descriptor_inspector :=
+  forall (D S A : Type), D -> forall (pair : PrimInt63.int -> A)
+    (internet : S -> A) (other : unit -> A), A.
+OCaml Native Apply inspect_descriptor :
+  forall (D S A : Type), descriptor_inspector D S A ->
+    D -> (PrimInt63.int -> A) -> (S -> A) -> (unit -> A) -> A.

@@ -47,4 +47,115 @@ Definition getsockopt{D S V C}(_:unit):socket_action D S V C:=Sock_arg 0%uint63(
 Inductive unknown_action:=Unknown_mem(next:bool->unknown_action)|Unknown_replace(next:unknown_action)|Unknown_warn(next:unknown_action)|Unknown_done(status:PrimInt63.int).
 Definition unknown enosys:=let finish:=Unknown_done(PrimInt63.sub 0%uint63 enosys)in
  Unknown_mem(fun present=>if present then finish else Unknown_replace(Unknown_warn finish)).
-Definition main:= (path,@getsockopt,@argument_start,unknown).
+Definition policy_entries:= (path,@getsockopt,@argument_start,unknown).
+
+From Soma Require Native.
+Import kernel_envelope_inspect.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record path_effects := {
+  path_arg_read : word -> word;
+  cstring : word -> string;
+  trace : unit -> bool;
+  info : string -> unit;
+  expand : string -> string
+}.
+
+Definition path_step e (run : Native.callback path_action string) action :=
+  match action with
+  | Path_arg index next =>
+      Native.Invoke (fun _ => path_arg_read e index) (fun address => Native.Call_callback run (next address))
+  | Path_cstring address next =>
+      Native.Invoke (fun _ => cstring e address) (fun text => Native.Call_callback run (next text))
+  | Path_trace next =>
+      Native.Invoke (trace e) (fun enabled => Native.Call_callback run (next enabled))
+  | Path_info text next =>
+      Native.Invoke (fun _ => info e text) (fun _ => Native.Call_callback run next)
+  | Path_expand text => Native.Invoke (fun _ => expand e text) Native.Return
+  end.
+
+Definition path_arg e index := Native.Export (
+  run <- Native.New_callback (path_step e) ;;
+  Native.Call_callback run (path index)).
+
+Section Socket.
+Context {D S V C : Type}.
+
+Record socket_effects := {
+  arg : word -> word;
+  lookup : word -> option D;
+  inspect : descriptor_inspector D S (socket_action D S V C);
+  error : S -> word;
+  kind : S -> word;
+  pair : word -> V;
+  internet_view : word -> word -> V;
+  missing : unit -> V;
+  other_view : unit -> V;
+  noop : noop_role -> C;
+  clear : S -> C;
+  perform : V -> C -> word -> word -> word -> word -> word
+}.
+
+Record argument_effects := {
+  read_arg : word -> word;
+  perform_option : V -> C -> word -> word -> word -> word -> word
+}.
+
+Definition argument_step e (run : Native.callback (argument_action V C) word) action :=
+  match action with
+  | Option_arg index next =>
+      Native.Invoke (fun _ => read_arg e index) (fun result => Native.Call_callback run (next result))
+  | Option_perform view clear level option data length =>
+      Native.Invoke (fun _ => perform_option e view clear level option data length) Native.Return
+  end.
+
+Definition socket_step e (run : Native.callback (socket_action D S V C) word) action :=
+  let invoke {A} (primitive : unit -> A) (next : A -> socket_action D S V C) :=
+    Native.Invoke primitive (fun value => Native.Call_callback run (next value)) in
+  match action with
+  | Sock_arg index next => invoke (fun _ => arg e index) next
+  | Sock_lookup number next => invoke (fun _ => lookup e number) next
+  | Sock_inspect descriptor pair_case internet_case other_case =>
+      selected <- Native.Call_callback (inspect_descriptor D S (socket_action D S V C))
+        (inspect e, (descriptor, (pair_case, (internet_case, fun _ => other_case)))) ;;
+      Native.Call_callback run selected
+  | Sock_error payload next => invoke (fun _ => error e payload) next
+  | Sock_type payload next => invoke (fun _ => kind e payload) next
+  | Sock_pair creator next => invoke (fun _ => pair e creator) next
+  | Sock_internet kind error next => invoke (fun _ => internet_view e kind error) next
+  | Sock_missing next => invoke (missing e) next
+  | Sock_other next => invoke (other_view e) next
+  | Sock_noop role next => invoke (fun _ => noop e role) next
+  | Sock_clear payload next => invoke (fun _ => clear e payload) next
+  | Sock_arguments view clear =>
+      let arguments := {| read_arg := arg e; perform_option := perform e |} in
+      proceed <- Native.New_callback (argument_step arguments) ;;
+      Native.Call_callback proceed (argument_start view clear)
+  end.
+
+Definition getsockopt_with e := Native.Export (
+  run <- Native.New_callback (socket_step e) ;;
+  Native.Call_callback run (getsockopt tt)).
+End Socket.
+
+Record unknown_effects := {
+  mem : unit -> bool;
+  replace : unit -> unit;
+  warn : unit -> unit
+}.
+
+Definition unknown_step e (run : Native.callback unknown_action word) action :=
+  match action with
+  | Unknown_mem next => Native.Invoke (mem e) (fun present => Native.Call_callback run (next present))
+  | Unknown_replace next => Native.Invoke (replace e) (fun _ => Native.Call_callback run next)
+  | Unknown_warn next => Native.Invoke (warn e) (fun _ => Native.Call_callback run next)
+  | Unknown_done status => Native.Return status
+  end.
+
+Definition unimplemented e enosys := Native.Export (
+  run <- Native.New_callback (unknown_step e) ;;
+  Native.Call_callback run (unknown enosys)).
+
+Definition main := (policy_entries, path_arg, @getsockopt_with, unimplemented).

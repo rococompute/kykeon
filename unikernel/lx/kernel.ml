@@ -969,8 +969,8 @@ let syscall th nr : int Lwt.t =
   let p = th.proc in
   let a i = reg th i in
   let path_arg i =
-    Kernel_envelope_adapter.path_arg {
-      arg=a;cstring=Guest.cstring;trace=(fun () -> !trace);
+    Kernel_envelope.path_arg {
+      path_arg_read=a;cstring=Guest.cstring;trace=(fun () -> !trace);
       info=(fun s -> Log.info (fun m -> m "[%d/%d] sys %d path %S" (p).process_state.Process.proc_pid th.tid nr s));
       expand=(fun s -> filesystem_perform (Filesystem.expand_path filesystem_native p s (fun value -> Filesystem.Fs_done value)));
     } i
@@ -1087,23 +1087,23 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_sockname local_name -> Network_runtime.perform (network_effects th a) (Network.sys_sockname p local_name)
   | Dispatch.Sys_getsockopt ->
       let effects = {
-        Kernel_envelope_adapter.arg=a;lookup=get_fd p;
+        Kernel_envelope.arg=a;lookup=get_fd p;
         inspect=(fun descriptor ~pair ~internet ~other -> match descriptor.obj.k with
           | Sockpair s -> pair s.creator_pid | Sock socket -> internet socket | _ -> other ());
         error=(fun socket -> socket.serr);kind=(fun socket -> socket.stype);
-        pair=(fun creator -> Socket.Socket_pair creator);internet=(fun kind error -> Socket.Socket_internet (kind,error));
-        missing=(fun () -> Socket.Socket_missing);other=(fun () -> Socket.Socket_other);
+        pair=(fun creator -> Socket.Socket_pair creator);internet_view=(fun kind error -> Socket.Socket_internet (kind,error));
+        missing=(fun () -> Socket.Socket_missing);other_view=(fun () -> Socket.Socket_other);
         noop=(function Kernel_envelope.Noop_missing -> (fun () -> ())
           | Kernel_envelope.Noop_other -> (fun () -> ()) | Kernel_envelope.Noop_pair -> (fun () -> ()));
         clear=(fun socket -> fun () -> socket.serr <- 0);
         perform=(fun view clear_error level option data length -> Socket_memory.perform ~clear_error (Socket.get_option view level option data length));
       } in
-      ret (Kernel_envelope_adapter.getsockopt effects)
+      ret (Kernel_envelope.getsockopt_with effects)
   | Dispatch.Sys_sendto -> Network_runtime.perform (network_effects th a) (Network.sys_sendto network_native p)
   | Dispatch.Sys_recvfrom -> Network_runtime.perform (network_effects th a) (Network.sys_recvfrom p)
   | Dispatch.Sys_message_io send_mode -> Network_runtime.perform (network_effects th a) (Network.sys_message_io p send_mode)
   | Dispatch.Sys_unknown ->
-      ret (Kernel_envelope_adapter.unimplemented {
+      ret (Kernel_envelope.unimplemented {
         mem=(fun () -> Hashtbl.mem nsys nr);replace=(fun () -> Hashtbl.replace nsys nr ());
         warn=(fun () -> Log.warn (fun m -> m "[%d] unimplemented syscall %d" (p).process_state.Process.proc_pid nr));
       } enosys)

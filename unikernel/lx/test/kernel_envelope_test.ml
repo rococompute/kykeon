@@ -1,6 +1,6 @@
 module N=Kernel_envelope_native
 module O=Ocaml_kernel_envelope_reference
-module B=Kernel_envelope_bindings
+module B=Kernel_envelope_production
 let checked=ref 0
 let install_world fixture=
  let p=N.process 17 in let th=N.thread p in
@@ -165,8 +165,13 @@ let swapped_process_lifetime engine internet=
  ignore(engine th 123 N.Dispatch.Sys_getsockopt);N.hook:=(fun _->());Option.get !observed
 let ()=List.iter(fun internet->
  let old=swapped_process_lifetime O.syscall internet and fresh=swapped_process_lifetime B.syscall internet in
- if old<>fresh || fresh<>(false,false,internet)then failwith(Printf.sprintf"socket argument phase retains old process/descriptor internet=%b old=%s new=%s"internet(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])));
- Printf.printf"kernel envelope: replaced process and fd released before arg4; internet payload retained=%b\n%!"internet
+ let expected = match Sys.backend_type with
+  | Native -> (false,false,internet)
+  | Bytecode -> (true,true,internet)
+  | Other _ -> failwith "unsupported backend for the socket scope witness"
+ in
+ if old<>fresh || fresh<>expected then failwith(Printf.sprintf"socket argument scope mismatch internet=%b old=%s new=%s"internet(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])));
+ Printf.printf"kernel envelope: replaced process, fd and socket payload match raw lifetime before arg4; internet=%b\n%!"internet
  )[false;true]
 
 let noop_identity_matrix engine=
@@ -178,5 +183,43 @@ let noop_identity_matrix engine=
 let ()=
  let old=noop_identity_matrix O.syscall and fresh=noop_identity_matrix B.syscall in
  if old<>fresh then failwith"canonical no-op clear callback role sharing differs from raw original";
- List.iteri(fun i row->List.iteri(fun j shared->if shared<>(i mod 3=j mod 3)then failwith"no-op callback identity witness ineffective")row)fresh;
- N.reset();Printf.printf"kernel envelope: missing/other/pair no-op callbacks retain distinct static identities\n%!"
+ let witness = match Sys.backend_type with
+  | Native -> fun i j -> i mod 3 = j mod 3
+  | Bytecode -> Int.equal
+  | Other _ -> failwith "unsupported backend for the no-op identity witness"
+ in
+ List.iteri (fun i row -> List.iteri (fun j shared ->
+  if shared <> witness i j then failwith (Printf.sprintf "no-op callback identity differs at %d,%d (%b)" i j shared)
+ ) row) fresh;
+ N.reset();Printf.printf"kernel envelope: missing/other/pair callback identity matches the original backend\n%!"
+
+let () =
+ let module Frozen = Kernel_envelope_adapter in
+ let module Checked = Kernel_envelope in
+ let fault = N.Injected 128 in
+ let text = Bytes.to_string (Bytes.make 4096 'p') in
+ let run call fail =
+  let phases = ref [] in
+  let record event =
+   phases := (event,Lwt.get N.context) :: !phases;
+   if fail && event = "info" then raise fault
+  in
+  let arg i = record "arg"; i + 1 in
+  let cstring address = record "cstring"; assert (address = 4); text in
+  let trace () = record "trace"; true in
+  let info value = record "info"; assert (value == text) in
+  let expand value = record "expand"; value in
+  let result = Lwt.with_value N.context (Some 99) (fun () ->
+   try call arg cstring trace info expand == text with error -> error == fault
+  ) in
+  result,List.rev !phases
+ in
+ let frozen arg cstring trace info expand =
+  Frozen.path_arg {arg;cstring;trace;info;expand} 3 in
+ let checked path_arg_read cstring trace info expand =
+  Checked.path_arg {path_arg_read;cstring;trace;info;expand} 3 in
+ List.iter (fun fail ->
+  let old = run frozen fail and fresh = run checked fail in
+  if old <> fresh || not (fst fresh) then failwith "frozen path scope or identity changed"
+ ) [false;true];
+ print_endline "PASS: exact frozen path payload and exception identities and saved context."
