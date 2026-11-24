@@ -27,6 +27,9 @@ REQUIRED_PROPERTIES = {
     "native_zero_has_dirty_source",
 }
 MODULES = {
+    'shell_output_native': ('shell_output_native', {
+        'completed_echo_keeps_text_and_stop',
+    }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'boot_screen_native': ('boot_screen_native', {
         'completed_screen_returns_the_rendered_text',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
