@@ -1,0 +1,47 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import shell_io_native vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation content := (Native.result string string).
+Local Abbreviation input := (unit -> promise string).
+OCaml Native External Type literal_answers := "Shell_path_io.literal_answers".
+OCaml Native External Type node_kind := "Shell_path_io.node_kind".
+OCaml Native External Type effects (D : Type; N : Type; B : Type; O : Type; I : Type) :=
+  "Shell_path_io.effects".
+Local Abbreviation path_ops := (effects io node buffer out input).
+Local Abbreviation read_result := (promise content).
+Local Abbreviation write_result := (promise unit).
+
+OCaml Native Get AsFunction node_type : node -> kind := "kind".
+OCaml Native Variant Dispatch select_kind :
+  forall (R : Type), (unit -> R) -> (unit -> R) -> (unit -> R) -> (string -> R) ->
+    (string -> R) -> kind -> R :=
+  ["File" DiscardPayload; "Dir" DiscardPayload; "Symlink" DiscardPayload; "Chr"; "Builtin"].
+OCaml Native External Value directory : unit -> node_kind := "Shell_path_io.directory_kind".
+OCaml Native External Value other : unit -> node_kind := "Shell_path_io.other_kind".
+OCaml Native External Value character : string -> node_kind := "Shell_path_io.character_kind".
+OCaml Native External Value builtin : string -> node_kind := "Shell_path_io.builtin_kind".
+OCaml Native Case classify : exception_value -> option word := "Vfs.Err" 1.
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value bytes : string -> buffer := "Bytes.of_string".
+OCaml Native External Value get : string -> word -> ascii := "String.get".
+OCaml Native External Value filter :
+  (string -> bool) -> list string -> list string := "List.filter".
+OCaml Native External Value compile :
+ literal_answers -> (io -> string) -> (string -> string -> node) ->
+ Native.callback exception_value (option word) -> (node -> node_kind) -> (string -> string) ->
+ (word -> string) -> (node -> promise string) -> (node -> word) ->
+ (node -> word -> promise unit) -> (string -> word) -> (string -> buffer) ->
+ (node -> word -> buffer -> word -> word -> promise word) -> (string -> string -> node * string) ->
+ (string -> node) -> (node -> string -> node -> unit) -> (input -> promise string) ->
+ (out -> string -> promise unit) -> (string -> ascii) ->
+ ((string -> bool) -> list string -> list string) -> path_ops := "Shell_path_io.build_effects".
+
+OCaml Native External Value read_path : path_ops -> io -> string -> read_result := "Shell_path_io.read".
+OCaml Native External Value write_path : path_ops -> bool -> io -> string -> string -> write_result := "Shell_path_io.write".
+OCaml Native Callable public_write Optional append :=
+  forall (append : option bool), io -> string -> string -> write_result.
+OCaml Native Wrap AtFullApplication label_write :
+  (option bool -> io -> string -> string -> write_result) -> public_write.

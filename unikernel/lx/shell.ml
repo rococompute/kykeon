@@ -196,20 +196,15 @@ let unlines = Cmd.unlines
 
 let abs io p = Vfs.normalize ~cwd:io.state.State.state_cwd p
 
-let path_io_native = {
- (* Original literal occurrences stay in this compilation unit so native and
-    bytecode result/string sharing with closed_channel remains unchanged. *)
- Shell_path_io.literals={Shell_path_io.null_content=Ok "";empty_content=Ok "";directory_content=Error "Is a directory"};
- cwd=(fun (io:io)->io.state.State.state_cwd);
- resolve=(fun cwd path->fst(Vfs.resolve ~cwd path));classify=(function Vfs.Err code->Some code|_->None);
- kind=(fun node->match node.Vfs.kind with Vfs.Dir _->Shell_path_io.Directory|Vfs.Builtin name->Shell_path_io.Builtin name|Vfs.Chr name->Shell_path_io.Character name|_->Shell_path_io.Other);
- image=Cmd.builtin_image;strerror=Cmd.strerror;read_string=Vfs.read_string;
- size=Vfs.size;truncate=Vfs.truncate;length_text=String.length;bytes=Bytes.of_string;write_bytes=Vfs.write_bytes;
- parent=(fun cwd path->Vfs.parent ~cwd path);new_file=(fun data->Vfs.new_file data);add_node=Vfs.add;
- input=(fun source->source());stdout=(fun (output:out)text->output.o text);first_byte=(fun text->text.[0]);filter_paths=List.filter;
-}
-let read_path io p = Shell_path_io.read path_io_native io p
-let write_path ?(append=false) io p data = Shell_path_io.write path_io_native append io p data
+let path_io_native =
+  (* These literal occurrences also share the public closed-channel string pool. *)
+  Shell_path_provider.make
+    {Shell_path_io.null_content=Ok "";empty_content=Ok "";directory_content=Error "Is a directory"}
+    (fun io -> io.state.State.state_cwd) (fun cwd path -> fst (Vfs.resolve ~cwd path))
+    Cmd.builtin_image Cmd.strerror Vfs.read_string Vfs.size Vfs.truncate Vfs.write_bytes
+    (fun cwd path -> Vfs.parent ~cwd path) (fun data -> Vfs.new_file data) Vfs.add
+    (fun out text -> out.o text)
+let read_path, write_path = Shell_path_provider.bind_endpoints path_io_native
 
 let opt_flags = Shell_output.opt_flags
 let has fl c = List.mem c fl

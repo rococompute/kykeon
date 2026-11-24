@@ -223,4 +223,10 @@ Definition tee (ops : effects) io output args source := Native.Export (
   Native.Call_callback body (tee_start (first_byte ops) (filter_paths ops) io output args source)).
 End Execution.
 
-Definition main := (policy_entries, @read, @write, @tee).
+Definition build_effects := @Build_effects.
+Definition directory_kind (_ : unit) := Directory.
+Definition other_kind (_ : unit) := Other.
+Definition builtin_kind := Builtin.
+Definition character_kind := Character.
+Definition main := (policy_entries, @read, @write, @tee, @build_effects,
+  directory_kind, other_kind, builtin_kind, character_kind).

@@ -1,0 +1,3 @@
+Theorem inode_view_reads_the_supplied_owner :
+  forall (A B : Type) (read : A -> B) owner, inode_view read (fun value => value) owner = read owner.
+Proof. reflexivity. Qed.

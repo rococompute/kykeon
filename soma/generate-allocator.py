@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_path_provider': ("shell_path_provider", {"inode_view_reads_the_supplied_owner"},
+                             {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'kernel_memory_provider': ("kernel_memory_provider", {"replace_passes_through_the_current_owner"},
                                {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2859,6 +2862,9 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_path_provider': ("shell_io_native.definition", "vfs_storage_native.definition",
+                             "shell_path_provider_primitives.definition"),
+
     'kernel_memory_provider': ("kernel_proc_layout_native.definition", "kernel_memory_provider_primitives.definition"),
 
     "vfs_root_runtime": ("vfs_storage_native.definition", "vfs_root_native.definition",

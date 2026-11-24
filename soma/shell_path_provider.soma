@@ -1,0 +1,42 @@
+(** Bind the native shell I/O record without copying directory or byte handles. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import shell_io_native vfs_storage_native shell_path_provider_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition inode_view {A B C : Type} (read : A -> B) (select : B -> C) owner :=
+  select (read owner).
+
+Definition make :=
+  Native.Export (
+    read <- Native.Call_callback node_type tt ;;
+    select <- Native.Call_callback (select_kind node_kind) tt ;;
+    directory <- Native.Call_callback directory tt ;;
+    other <- Native.Call_callback other tt ;;
+    character <- Native.Call_callback character tt ;;
+    builtin <- Native.Call_callback builtin tt ;;
+    classify <- Native.New_callback (fun _ error => Native.Call_callback classify error) ;;
+    length <- Native.Call_callback length tt ;;
+    bytes <- Native.Call_callback bytes tt ;;
+    get <- Native.Call_callback get tt ;;
+    filter <- Native.Call_callback filter tt ;;
+    compile <- Native.Call_callback compile tt ;;
+    Native.Return
+      (fun literals cwd resolve image strerror read_string size truncate write_bytes parent new_file add stdout =>
+        compile literals cwd resolve classify
+          (inode_view read (select other directory other character builtin)) image strerror read_string
+          size truncate length bytes write_bytes parent new_file add (fun source => source tt) stdout
+          (fun text => get text 0%uint63) filter)).
+
+Definition bind_endpoints (ops : effects io node buffer out (unit -> promise string)) :=
+  Native.Export (
+    read <- Native.Call_callback read_path tt ;;
+    write <- Native.Call_callback write_path tt ;;
+    labelled <- Native.Call_callback label_write (fun append => write ops
+      (match append with Some flag => flag | None => false end)) ;;
+    Native.Return (read ops, labelled)).
+
+Definition main := (make, bind_endpoints).
