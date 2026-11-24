@@ -1,0 +1,45 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native.
+Local Notation word := PrimInt63.int.
+
+OCaml Native Get AsFunction get_object : fd -> obj := "obj".
+OCaml Native Get AsFunction close_on_exec : fd -> bool := "cloexec".
+OCaml Native Get AsFunction object_kind : obj -> okind := "k".
+OCaml Native Get AsFunction references : obj -> word := "refs".
+OCaml Native Get AsFunction flags : obj -> word := "fl".
+OCaml Native Get AsFunction position : obj -> word := "pos".
+OCaml Native Get AsFunction readers : pipe -> word := "readers".
+OCaml Native Get AsFunction writers : pipe -> word := "writers".
+OCaml Native Get AsFunction generation : pipe -> word := "pgen".
+OCaml Native Get AsFunction socket_flow : sock -> option flow := "flow".
+
+OCaml Native Variant Dispatch dispatch_kind :
+  forall R : Type,
+    (unit -> R) -> (unit -> R) -> (unit -> R) -> (pipe -> R) -> (pipe -> R) ->
+    (pipe -> pipe -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) ->
+    (unit -> R) -> (unit -> R) -> (unit -> R) -> (sock -> R) -> okind -> R :=
+  ["Reg" DiscardPayload; "Dirh" DiscardPayload; "Tty" DiscardPayload; "PipeR"; "PipeW";
+   "Sockpair" ReadFields ["rx";"tx"]; "Event" DiscardPayload; "Epoll" DiscardPayload;
+   "Timer" DiscardPayload; "Null"; "Zero"; "Rand"; "Sock"].
+
+
+OCaml Native External Type object_field := "Kernel_descriptor.object_field".
+OCaml Native External Type pipe_field := "Kernel_descriptor.pipe_field".
+OCaml Native External Type view (P : Type; S : Type) := "Kernel_descriptor.descriptor_kind".
+Local Notation descriptor_kind := (view pipe sock).
+OCaml Native External Value object_word :
+  (obj -> word) -> (obj -> word) -> (obj -> word) -> obj -> object_field -> word :=
+  "Kernel_descriptor.object_word".
+OCaml Native External Value pipe_word :
+  (pipe -> word) -> (pipe -> word) -> (pipe -> word) -> pipe -> pipe_field -> word :=
+  "Kernel_descriptor.pipe_word".
+OCaml Native External Value view_regular : unit -> descriptor_kind := "Kernel_descriptor.view_regular".
+OCaml Native External Value view_directory : unit -> descriptor_kind := "Kernel_descriptor.view_directory".
+OCaml Native External Value view_terminal : unit -> descriptor_kind := "Kernel_descriptor.view_terminal".
+OCaml Native External Value view_character : unit -> descriptor_kind := "Kernel_descriptor.view_character".
+OCaml Native External Value view_other : unit -> descriptor_kind := "Kernel_descriptor.view_other".
+OCaml Native External Value view_reader : pipe -> descriptor_kind := "Kernel_descriptor.view_reader".
+OCaml Native External Value view_writer : pipe -> descriptor_kind := "Kernel_descriptor.view_writer".
+OCaml Native External Value view_pair : pipe -> pipe -> descriptor_kind := "Kernel_descriptor.view_pair".
+OCaml Native External Value view_socket : sock -> descriptor_kind := "Kernel_descriptor.view_socket".

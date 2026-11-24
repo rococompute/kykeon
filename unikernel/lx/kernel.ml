@@ -94,6 +94,9 @@ let s32 = Policy.s32
 
 let get_fd p n = Hashtbl.find_opt (p).process_state.Process.proc_fds n
 
+let descriptor_object, (descriptor_cloexec, (descriptor_word, (descriptor_kind, (descriptor_pipe, descriptor_flow)))) =
+  Kernel_descriptor_native.providers
+
 let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () = {
   Descriptor_runtime.arg;
   lookup=(fun n -> Hashtbl.find_opt (Option.get table) n);
@@ -101,19 +104,12 @@ let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () = {
   member=(fun n -> Hashtbl.mem (Option.get table) n);
   insert=(fun n obj cloexec -> Hashtbl.replace (Option.get table) n {obj;cloexec});
   remove=(fun n -> Hashtbl.remove (Option.get table) n);
-  object_of=(fun f -> f.obj); get_cloexec=(fun f -> f.cloexec); set_cloexec=(fun f v -> f.cloexec <- v);
-  get=(fun o -> function Descriptor.Object_refs -> o.refs | Descriptor.Object_flags -> o.fl | Descriptor.Object_position -> o.pos);
+  object_of=descriptor_object; get_cloexec=descriptor_cloexec; set_cloexec=(fun f v -> f.cloexec <- v);
+  get=descriptor_word;
   set=(fun o field value -> match field with Descriptor.Object_refs -> o.refs <- value | Descriptor.Object_flags -> o.fl <- value | Descriptor.Object_position -> o.pos <- value);
-  kind=(fun o -> match o.k with
-    | Reg _ -> Descriptor.Descriptor_regular | Dirh _ -> Descriptor.Descriptor_directory
-    | Tty _ -> Descriptor.Descriptor_terminal
-    | Null | Zero | Rand -> Descriptor.Descriptor_character
-    | PipeR p -> Descriptor.Descriptor_reader p | PipeW p -> Descriptor.Descriptor_writer p
-    | Sockpair {rx;tx;_} -> Descriptor.Descriptor_pair (rx,tx)
-    | Sock s -> Descriptor.Descriptor_socket s | _ -> Descriptor.Descriptor_other);
-  pipe_get=(fun p -> function Descriptor.Pipe_readers -> p.readers | Descriptor.Pipe_writers -> p.writers | Descriptor.Pipe_generation -> p.pgen);
+  kind=descriptor_kind; pipe_get=descriptor_pipe;
   pipe_set=(fun p field v -> match field with Descriptor.Pipe_readers -> p.readers <- v | Descriptor.Pipe_writers -> p.writers <- v | Descriptor.Pipe_generation -> p.pgen <- v);
-  flow=(fun s -> s.flow); clear_flow=(fun s -> s.flow <- None);
+  flow=descriptor_flow; clear_flow=(fun s -> s.flow <- None);
   async_close=(fun s f -> Kernel_flow_runtime.async_close Kernel_flow_runtime.native_operators {
     Kernel_flow_runtime.close_function=(fun (flow:Net.flow)->flow.Net.close);
     close_queue=(fun (socket:sock)->socket.wq);

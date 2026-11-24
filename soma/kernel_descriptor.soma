@@ -332,4 +332,32 @@ Definition perform {A} (e : effects) (plan : @descriptor_action F O P S Flow A) 
   Native.Export (Native.Loop (execute_step e) plan).
 End Execution.
 
-Definition main := (@perform,@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range,@ioctl,@ioctl_terminal,@ioctl_other,@ioctl_nonblock).
+Definition object_word {O : Type} (references flags position : O -> PrimInt63.int)
+    (object : O) (field : object_field) :=
+  match field with
+  | Object_refs => references object
+  | Object_flags => flags object
+  | Object_position => position object
+  end.
+
+Definition pipe_word {P : Type} (readers writers generation : P -> PrimInt63.int)
+    (pipe : P) (field : pipe_field) :=
+  match field with
+  | Pipe_readers => readers pipe
+  | Pipe_writers => writers pipe
+  | Pipe_generation => generation pipe
+  end.
+
+Definition view_regular {P S : Type} (_ : unit) := @Descriptor_regular P S.
+Definition view_directory {P S : Type} (_ : unit) := @Descriptor_directory P S.
+Definition view_terminal {P S : Type} (_ : unit) := @Descriptor_terminal P S.
+Definition view_character {P S : Type} (_ : unit) := @Descriptor_character P S.
+Definition view_other {P S : Type} (_ : unit) := @Descriptor_other P S.
+Definition view_reader := @Descriptor_reader.
+Definition view_writer := @Descriptor_writer.
+Definition view_pair := @Descriptor_pair.
+Definition view_socket := @Descriptor_socket.
+
+Definition main := (@perform,@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range,@ioctl,@ioctl_terminal,@ioctl_other,@ioctl_nonblock,
+  @object_word,@pipe_word,@view_regular,@view_directory,@view_terminal,@view_character,@view_other,
+  view_reader,view_writer,view_pair,view_socket).

@@ -1,0 +1,42 @@
+(** Borrow the mutable storage owned by the kernel object table. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native kernel_descriptor_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition view_kind {R : Type} (read : obj -> okind) (invoke : okind -> R)
+    (object : obj) := invoke (read object).
+
+Definition providers :=
+  Native.Export (
+    object <- Native.Call_callback get_object tt ;;
+    inherited <- Native.Call_callback close_on_exec tt ;;
+    references <- Native.Call_callback references tt ;;
+    flags <- Native.Call_callback flags tt ;;
+    position <- Native.Call_callback position tt ;;
+    readers <- Native.Call_callback readers tt ;;
+    writers <- Native.Call_callback writers tt ;;
+    generation <- Native.Call_callback generation tt ;;
+    flow <- Native.Call_callback socket_flow tt ;;
+    read_kind <- Native.Call_callback object_kind tt ;;
+    dispatch <- Native.Call_callback (dispatch_kind (view pipe sock)) tt ;;
+    object_word <- Native.Call_callback object_word tt ;;
+    pipe_word <- Native.Call_callback pipe_word tt ;;
+    regular <- Native.Call_callback view_regular tt ;;
+    directory <- Native.Call_callback view_directory tt ;;
+    terminal <- Native.Call_callback view_terminal tt ;;
+    character <- Native.Call_callback view_character tt ;;
+    other <- Native.Call_callback view_other tt ;;
+    reader <- Native.Call_callback view_reader tt ;;
+    writer <- Native.Call_callback view_writer tt ;;
+    pair <- Native.Call_callback view_pair tt ;;
+    socket <- Native.Call_callback view_socket tt ;;
+    let classify := view_kind read_kind
+      (dispatch regular directory terminal reader writer pair
+        other other other character character character socket) in
+    Native.Return (object,(inherited,(object_word references flags position,
+      (classify,(pipe_word readers writers generation,flow)))))).
+
+Definition main := providers.

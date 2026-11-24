@@ -1,0 +1,4 @@
+Theorem borrow_live_kind_reference :
+  forall (r : Type) (read : obj -> okind) (invoke : okind -> r) object,
+    view_kind read invoke object = invoke (read object).
+Proof. reflexivity. Qed.

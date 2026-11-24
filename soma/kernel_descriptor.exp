@@ -91,3 +91,10 @@ Theorem native_descriptor_close_at_provider_boundary : forall F O P S Flow A
   execute_step ops (Descriptor_async_close socket handle next) =
   advance (fun _ => async_close ops socket handle) (fun _ => next).
 Proof. reflexivity. Qed.
+
+Theorem descriptor_words_select_only_the_requested_field :
+  forall O (references flags position : O -> PrimInt63.int) object,
+    object_word references flags position object Object_refs = references object /\
+    object_word references flags position object Object_flags = flags object /\
+    object_word references flags position object Object_position = position object.
+Proof. repeat split. Qed.
