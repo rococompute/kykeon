@@ -1,0 +1,14 @@
+let runtime_external_native = {
+ Shell_runtime.ExternalBindings.piped=(fun (io:io)->io.piped);
+ wrap=(Shell_runtime.prompt_input Mirage_sleep.ns runtime_input_empty);
+ spawn=(fun (io:io)->io.spawn);error=(fun output->output.e);output=(fun output->output.o);
+ environment=(fun (io:io)->io.state.State.state_env);cwd=(fun (io:io)->io.state.State.state_cwd);
+ invoke_spawn=(fun hook cwd env args stdin out err->hook ~cwd ~env args ~stdin ~out ~err);
+ action=(fun (io:io)->io.action);invoke_action=(fun hook cwd args stdin->hook ~cwd args ~stdin);
+ write=(fun writer text->writer text);head=List.hd;
+}
+
+let runtime_exit_view=function
+ |Exit_shell status->Shell_runtime.Exit_requested status|Return status->Shell_runtime.Exit_returned status
+ |Break depth->Shell_runtime.Exit_break depth|Continue depth->Shell_runtime.Exit_continue depth
+ |error->Shell_runtime.Exit_other error

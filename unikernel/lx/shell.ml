@@ -333,20 +333,13 @@ let consumable : ((unit -> string Lwt.t) * string option ref) list ref = ref []
 (* Keep the returned literal in Shell's native constant pool, shared with
    closed_channel just as the original prompt-input branch. *)
 let runtime_input_empty timer=Lwt.map(fun()->"")timer
-let runtime_external_native = {
- Shell_runtime.ExternalBindings.piped=(fun (io:io)->io.piped);
- wrap=(Shell_runtime.prompt_input Mirage_sleep.ns runtime_input_empty);
- spawn=(fun (io:io)->io.spawn);error=(fun output->output.e);output=(fun output->output.o);
- environment=(fun (io:io)->io.state.State.state_env);cwd=(fun (io:io)->io.state.State.state_cwd);
- invoke_spawn=(fun hook cwd env args stdin out err->hook ~cwd ~env args ~stdin ~out ~err);
- action=(fun (io:io)->io.action);invoke_action=(fun hook cwd args stdin->hook ~cwd args ~stdin);
- write=(fun writer text->writer text);head=List.hd;
-}
+let runtime_external_native =
+  Shell_external_provider.make (Shell_runtime.prompt_input Mirage_sleep.ns runtime_input_empty)
+    (fun io -> io.state.State.state_env) (fun io -> io.state.State.state_cwd)
+    (fun hook cwd env args stdin out err -> hook ~cwd ~env args ~stdin ~out ~err)
+    (fun hook cwd args stdin -> hook ~cwd args ~stdin)
 
-let runtime_exit_view=function
- |Exit_shell status->Shell_runtime.Exit_requested status|Return status->Shell_runtime.Exit_returned status
- |Break depth->Shell_runtime.Exit_break depth|Continue depth->Shell_runtime.Exit_continue depth
- |error->Shell_runtime.Exit_other error
+let runtime_exit_view = Shell_external_provider.exit_view
 let script_exit f=Shell_runtime.script_exit runtime_exit_view f
 let runtime_scope_native = Shell_runtime_scope.scope_operations
 let subshell io f=Shell_runtime.subshell_with runtime_scope_native script_exit io f

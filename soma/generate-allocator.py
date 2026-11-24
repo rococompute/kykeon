@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_external_provider': ("shell_external_provider", {"fallback_preserves_the_native_error"},
+                                 {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     "textutil_root_runtime": ("textutil_root_runtime",
                              {"transform_keeps_the_native_context", "range_parse_returns_the_original_error"},
                              {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
@@ -2884,6 +2887,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_external_provider': ("shell_io_native.definition", "shell_external_provider_primitives.definition"),
+
     "textutil_root_runtime": ("cmd_path_native.definition", "cmd_path_primitives.definition",
                              "cmd_root_native.definition", "vfs_storage_native.definition",
                              "textutil_root_native.definition"),

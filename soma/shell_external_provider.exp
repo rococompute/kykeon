@@ -1,0 +1,3 @@
+Theorem fallback_preserves_the_native_error :
+  forall (E : Type) (error : E), fallback (fun value => value) error = error.
+Proof. reflexivity. Qed.

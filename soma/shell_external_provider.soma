@@ -1,0 +1,52 @@
+(** Live launch callbacks and the raw shell control-flow exception slots. *)
+From Soma Require Import Native.
+Import shell_io_native shell_external_provider_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition make :=
+  Native.Export (
+    piped <- Native.Call_callback is_piped tt ;;
+    spawn <- Native.Call_callback spawn_hook tt ;;
+    action <- Native.Call_callback action_hook tt ;;
+    err <- Native.Call_callback stderr tt ;;
+    out <- Native.Call_callback stdout tt ;;
+    head <- Native.Call_callback first tt ;;
+    build <- Native.Call_callback build tt ;;
+    Native.Return (fun wrap environment cwd invoke_spawn invoke_action =>
+      build piped wrap spawn err out environment cwd invoke_spawn action invoke_action
+        (fun writer text => writer text) head)).
+
+Definition fallback {E R : Type} (other : E -> R) error := other error.
+
+Definition exit_view :=
+  Native.Export (
+    requested <- Native.Call_callback requested_exit tt ;;
+    returned <- Native.Call_callback returned_exit tt ;;
+    broken <- Native.Call_callback broken_exit tt ;;
+    continued <- Native.Call_callback continued_exit tt ;;
+    other <- Native.Call_callback other_exit tt ;;
+    Native.New_callback (fun _ error =>
+      requested_status <- Native.Call_callback shell_exit error ;;
+      match requested_status with
+      | Some status => Native.Return (requested status)
+      | None =>
+        returned_status <- Native.Call_callback shell_return error ;;
+        match returned_status with
+        | Some status => Native.Return (returned status)
+        | None =>
+          depth <- Native.Call_callback shell_break error ;;
+          match depth with
+          | Some value => Native.Return (broken value)
+          | None =>
+            depth <- Native.Call_callback shell_continue error ;;
+            match depth with
+            | Some value => Native.Return (continued value)
+            | None => Native.Return (fallback other error)
+            end
+          end
+        end
+      end)).
+
+Definition main := (make, exit_view).

@@ -1,0 +1,37 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation environment := (list (string * string)%type).
+OCaml Native External Type external_effects (D : Type; Q : Type; I : Type; H : Type; K : Type; W : Type) :=
+  "Shell_runtime.ExternalBindings.effects".
+OCaml Native External Type exit_problem (E : Type) := "Shell_runtime.exit_problem".
+Local Abbreviation exit_view := (exit_problem exception_value).
+
+OCaml Native Get AsFunction is_piped : io -> bool := "piped".
+OCaml Native Get AsFunction spawn_hook : io -> option spawn := "spawn".
+OCaml Native Get AsFunction action_hook : io -> action := "action".
+OCaml Native Get AsFunction stdout : out -> writer := "o".
+OCaml Native Get AsFunction stderr : out -> writer := "e".
+OCaml Native External Value first : list string -> string := "List.hd".
+OCaml Native External Value build :
+  (io -> bool) -> (input -> input) -> (io -> option spawn) -> (out -> writer) -> (out -> writer) ->
+  (io -> environment) -> (io -> string) ->
+  (spawn -> string -> environment -> list string -> option input -> writer -> writer -> promise (option word)) ->
+  (io -> action) -> (action -> string -> list string -> input -> promise (option (Native.triple word string string))) ->
+  (writer -> string -> promise unit) -> (list string -> string) ->
+  external_effects io out input spawn action writer := "Shell_runtime.build_external_effects".
+
+OCaml Native Case shell_exit : exception_value -> option word := "Shell_io.Layout.Exit_shell" 1.
+OCaml Native Case shell_return : exception_value -> option word := "Shell_io.Layout.Return" 1.
+OCaml Native Case shell_break : exception_value -> option word := "Shell_io.Layout.Break" 1.
+OCaml Native Case shell_continue : exception_value -> option word := "Shell_io.Layout.Continue" 1.
+OCaml Native External Value requested_exit : word -> exit_view := "Shell_runtime.requested_exit".
+OCaml Native External Value returned_exit : word -> exit_view := "Shell_runtime.returned_exit".
+OCaml Native External Value broken_exit : word -> exit_view := "Shell_runtime.broken_exit".
+OCaml Native External Value continued_exit : word -> exit_view := "Shell_runtime.continued_exit".
+OCaml Native External Value other_exit : exception_value -> exit_view := "Shell_runtime.other_exit".

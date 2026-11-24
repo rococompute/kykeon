@@ -296,4 +296,12 @@ Definition run_with
    (fun body => Native.Invoke (fun _ => protect body) Native.Return)))
  (fun error => Native.Export (report_program (top_failed io error)))))).
 End NativeTop.
-Definition main := (@prompt_input, @external_with, @script_exit, @subshell_with, @run_with, @prepare, policy_main).
+Definition build_external_effects := @ExternalBindings.Build_effects.
+Definition requested_exit := @Exit_requested Soma.Handles.exception_value.
+Definition returned_exit := @Exit_returned Soma.Handles.exception_value.
+Definition broken_exit := @Exit_break Soma.Handles.exception_value.
+Definition continued_exit := @Exit_continue Soma.Handles.exception_value.
+Definition other_exit := @Exit_other Soma.Handles.exception_value.
+
+Definition main := (@prompt_input, @external_with, @script_exit, @subshell_with, @run_with, @prepare, policy_main,
+  @build_external_effects,requested_exit,returned_exit,broken_exit,continued_exit,other_exit).
