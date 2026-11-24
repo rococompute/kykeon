@@ -1,0 +1,3 @@
+Theorem has_flow_observes_the_original_option : forall read socket,
+  has_flow read socket = match read socket with Some _ => true | None => false end.
+Proof. reflexivity. Qed.

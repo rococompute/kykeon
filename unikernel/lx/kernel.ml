@@ -161,24 +161,14 @@ let shared_mirror_write inode position data =
   Sysio_runtime.mirror sysio_mirror_effects (Sysio.mirror_start inode position data)
 
 (* Live object fields and native table observation; readiness policy is Source. *)
-let readiness_effects = {
-  Kernel_ready.kind_of=(fun o -> match o.k with
+let readiness_effects = Kernel_ready_native.assemble (fun o -> match o.k with
     | Reg _ | Dirh _ | Null | Zero | Rand -> Kernel_ready.Always
     | Tty t -> Kernel_ready.Terminal t
     | PipeR p -> Kernel_ready.Reader p | PipeW p -> Kernel_ready.Writer p
     | Sockpair s -> Kernel_ready.Pair (s.rx,s.tx)
     | Event e -> Kernel_ready.Event ((fun () -> e.cnt),(fun () -> e.egen))
     | Timer t -> Kernel_ready.Timer ((fun () -> t.ticks),(fun () -> t.next))
-    | Epoll table -> Kernel_ready.Epoll table | Sock s -> Kernel_ready.Socket s);
-  readable=Tty.readable;terminal_generation=(fun t -> t.Tty.in_gen);
-  pipe_size=(fun p -> Buffer.length p.pbuf);pipe_readers=(fun p -> p.readers);
-  pipe_writers=(fun p -> p.writers);pipe_generation=(fun p -> p.pgen);clock=mono_ns;
-  socket_type=(fun s -> s.stype);socket_queue=(fun s -> not (Queue.is_empty s.udpq));
-  socket_flow=(fun s -> s.flow <> None);socket_error=(fun s -> s.serr);socket_eof=(fun s -> s.eof);
-  socket_size=(fun s -> Buffer.length s.rx);socket_generation=(fun s -> s.sgen);
-  entry_mask=(fun e -> e.ev);entry_last=(fun e -> e.last);entry_lastgen=(fun e -> e.lastgen);entry_object=(fun e -> e.eobj);
-  fold=(fun table callback initial -> Hashtbl.fold (fun _ e before -> callback e before) table initial);
-}
+    | Epoll table -> Kernel_ready.Epoll table | Sock s -> Kernel_ready.Socket s) mono_ns
 let poll_obj o = Kernel_ready.poll_obj readiness_effects o
 let ready_mask o mask = Kernel_ready.mask_for readiness_effects o mask
 let gen_of o = Kernel_ready.gen_of readiness_effects o

@@ -25,7 +25,7 @@ OCaml Native Algebraic kernel_objects := [
             mutable connecting : bool; rx : Native.text_buffer; mutable eof : bool;
             mutable serr : word; mutable lport : word;
             mutable peer : option (string * word);
-            udpq : queue (string * word * string);
+            udpq : queue (Native.triple string word string);
             mutable wq : promise unit; mutable sgen : word };
   epi := { mutable ev : word; mutable data : word; eobj : obj;
            mutable last : word; mutable lastgen : word };

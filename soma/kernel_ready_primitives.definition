@@ -1,0 +1,46 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native tty_screen_storage tty_stream_storage.
+
+Local Notation word := PrimInt63.int.
+Local Notation epoll := (Native.table word epi).
+OCaml Native External Type ready_kind (T : Type; P : Type; H : Type; S : Type) :=
+  "Kernel_ready.kind".
+OCaml Native External Type ready_ops (O : Type; T : Type; P : Type; H : Type; S : Type; E : Type) :=
+  "Kernel_ready.operations".
+OCaml Native External Value raw_readable : tty -> bool := "Tty.readable".
+OCaml Native Get AsFunction terminal_generation : tty -> word := "in_gen".
+OCaml Native Get AsFunction pipe_buffer : pipe -> Native.text_buffer := "pbuf".
+OCaml Native Get AsFunction pipe_readers : pipe -> word := "readers".
+OCaml Native Get AsFunction pipe_writers : pipe -> word := "writers".
+OCaml Native Get AsFunction pipe_generation : pipe -> word := "pgen".
+OCaml Native Get AsFunction socket_type : sock -> word := "stype".
+OCaml Native Get AsFunction socket_queue : sock -> queue (Native.triple string word string) := "udpq".
+OCaml Native Get AsFunction socket_flow : sock -> option flow := "flow".
+OCaml Native Get AsFunction socket_error : sock -> word := "serr".
+OCaml Native Get AsFunction socket_eof : sock -> bool := "eof".
+OCaml Native Get AsFunction socket_buffer : sock -> Native.text_buffer := "rx".
+OCaml Native Get AsFunction socket_generation : sock -> word := "sgen".
+OCaml Native Get AsFunction entry_mask : epi -> word := "ev".
+OCaml Native Get AsFunction entry_last : epi -> word := "last".
+OCaml Native Get AsFunction entry_lastgen : epi -> word := "lastgen".
+OCaml Native Get AsFunction entry_object : epi -> obj := "eobj".
+OCaml Native External Value buffer_length : Native.text_buffer -> word := "Buffer.length".
+OCaml Native External Value queue_empty : queue (Native.triple string word string) -> bool := "Queue.is_empty".
+OCaml Native External Value table_fold : (word -> epi -> bool -> bool) -> epoll -> bool -> bool :=
+  "Hashtbl.fold".
+OCaml Native Build make_readiness :
+  (obj -> ready_kind tty pipe epoll sock) ->
+  (tty -> bool) -> (tty -> word) ->
+  (pipe -> word) -> (pipe -> word) -> (pipe -> word) -> (pipe -> word) ->
+  (unit -> word) ->
+  (sock -> word) -> (sock -> bool) -> (sock -> bool) -> (sock -> word) -> (sock -> bool) ->
+  (sock -> word) -> (sock -> word) ->
+  (epi -> word) -> (epi -> word) -> (epi -> word) -> (epi -> obj) ->
+  (epoll -> (epi -> bool -> bool) -> bool -> bool) ->
+  ready_ops obj tty pipe epoll sock epi :=
+  "kind_of" "readable" "terminal_generation" "pipe_size" "pipe_readers" "pipe_writers"
+  "pipe_generation" "clock" "socket_type" "socket_queue" "socket_flow" "socket_error"
+  "socket_eof" "socket_size" "socket_generation" "entry_mask" "entry_last" "entry_lastgen"
+  "entry_object" "fold".

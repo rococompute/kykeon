@@ -1,0 +1,48 @@
+(** Bind the live kernel object fields once. Each readiness check reads the
+    original object, queue, mask, and buffer through ordinary native functions. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native tty_screen_storage tty_stream_storage kernel_ready_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation epoll := (Native.table word epi).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition has_flow (read : sock -> option flow) (socket : sock) :=
+  match read socket with Some _ => true | None => false end.
+Definition fold_entries (fold : (word -> epi -> bool -> bool) -> epoll -> bool -> bool)
+    (table : epoll) (callback : epi -> bool -> bool) (initial : bool) :=
+  fold (fun _ entry before => callback entry before) table initial.
+
+Definition build (classify : obj -> ready_kind tty pipe epoll sock) (clock : unit -> word)
+    : Native.program (ready_ops obj tty pipe epoll sock epi) :=
+  readable <- Native.Call_callback raw_readable tt ;;
+  terminal_epoch <- Native.Call_callback terminal_generation tt ;;
+  length <- Native.Call_callback buffer_length tt ;;
+  pipe_buffer <- Native.Call_callback pipe_buffer tt ;;
+  readers <- Native.Call_callback pipe_readers tt ;;
+  writers <- Native.Call_callback pipe_writers tt ;;
+  pipe_epoch <- Native.Call_callback pipe_generation tt ;;
+  socket_type <- Native.Call_callback socket_type tt ;;
+  socket_queue <- Native.Call_callback socket_queue tt ;;
+  empty <- Native.Call_callback queue_empty tt ;;
+  socket_flow <- Native.Call_callback socket_flow tt ;;
+  error <- Native.Call_callback socket_error tt ;;
+  eof <- Native.Call_callback socket_eof tt ;;
+  socket_buffer <- Native.Call_callback socket_buffer tt ;;
+  socket_epoch <- Native.Call_callback socket_generation tt ;;
+  mask <- Native.Call_callback entry_mask tt ;;
+  last <- Native.Call_callback entry_last tt ;;
+  lastgen <- Native.Call_callback entry_lastgen tt ;;
+  entry_object <- Native.Call_callback entry_object tt ;;
+  fold <- Native.Call_callback table_fold tt ;;
+  let pipe_size := fun (pipe : pipe) => length (pipe_buffer pipe) in
+  let socket_size := fun (socket : sock) => length (socket_buffer socket) in
+  let queued := fun (socket : sock) => negb (empty (socket_queue socket)) in
+  Native.Call_callback make_readiness
+    (classify,(readable,(terminal_epoch,(pipe_size,(readers,(writers,(pipe_epoch,(clock,
+      (socket_type,(queued,(has_flow socket_flow,(error,(eof,(socket_size,(socket_epoch,
+      (mask,(last,(lastgen,(entry_object,fold_entries fold))))))))))))))))))).
+
+Definition assemble classify clock := Native.Export (build classify clock).
+Definition main := assemble.

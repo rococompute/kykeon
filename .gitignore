@@ -653,3 +653,6 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/workspace_public_runtime.ml
 /unikernel/lx/workspace_public_runtime.mli
+
+/unikernel/lx/kernel_ready_native.ml
+/unikernel/lx/kernel_ready_native.mli

@@ -85,8 +85,10 @@ let ()=
 let ()=
  O.fault:=None;O.stop:=None;O.hook:=(fun _->());
  let object_={k=Null}in let entry={ev=0x80002005;eobj=object_;last=0;lastgen=0}in
- if Kernel_ready_bindings.poll_obj object_<>O.poll_obj object_||Kernel_ready_bindings.ready_mask object_ entry.ev<>O.ready_mask object_ entry.ev
- ||Kernel_ready_bindings.gen_of object_<>O.gen_of object_||Kernel_ready_bindings.epi_events entry<>O.epi_events entry then failwith"production readiness bridge";
+ let live : Kernel_objects.Layout.obj = {k=Null; fl=0; pos=0; refs=1; opath=""} in
+ let registration : Kernel_objects.Layout.epi = {ev=entry.ev;data=0;eobj=live;last=entry.last;lastgen=entry.lastgen} in
+ if Kernel_ready_bindings.poll_obj live<>O.poll_obj object_||Kernel_ready_bindings.ready_mask live entry.ev<>O.ready_mask object_ entry.ev
+ ||Kernel_ready_bindings.gen_of live<>O.gen_of object_||Kernel_ready_bindings.epi_events registration<>O.epi_events entry then failwith"production readiness bridge";
  checked:= !checked+4;
  Printf.printf"PASS: %d total kernel readiness comparisons including actual production bridge typechecks\n" !checked
 let ()=
