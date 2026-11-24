@@ -1658,7 +1658,6 @@ lx/net.mli: lx/net.ml
 
 lx/kernel_objects.ml: ../soma/kernel_objects.soma ../soma/kernel_objects.exp ../soma/kernel_objects_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_objects
-	python3 ../soma/generate-allocator.py --module kernel_public_object
 
 lx/kernel_objects.mli: lx/kernel_objects.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_objects
