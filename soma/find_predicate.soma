@@ -1,7 +1,9 @@
 (** Primary find predicate compilation and evaluation. Mutable global options
     are explicit mutation requests. Regex/VFS/string/numeric/time operations
     remain native primitives; predicates contain no evaluation effects. *)
-Import shell_words find_format.
+Import shell_words find_format find_entry find_predicate_types.
+From Soma Require Import Handles.
+From Soma Require Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
@@ -148,4 +150,88 @@ Definition evaluate {E N R F} (native : predicate_intrinsics E N R F) test entry
  | Links cmp count => cmp_ok cmp (predicate_links native entry) count
  | Inode cmp count => cmp_ok cmp (predicate_ino native entry) count
  | Same_file reference => predicate_same native entry reference end.
-Definition main := (@compile,@permission_compilation,permission_step,@evaluate).
+Definition policy_entries := (@compile,@permission_compilation,permission_step,@evaluate).
+
+Record controls := {
+  follow : reference bool;
+  maxdepth : reference (option word);
+  mindepth : reference word;
+  depth_first : reference bool;
+  regex_bre : reference bool
+}.
+
+Definition update_program control change :=
+  match change with
+  | Set_regex value => Native.Write_reference (regex_bre control) value
+  | Set_follow => Native.Write_reference (follow control) true
+  | Set_depth => Native.Write_reference (depth_first control) true
+  | Set_maxdepth value => Native.Write_reference (maxdepth control) (Some value)
+  | Set_mindepth value => Native.Write_reference (mindepth control) value
+  end.
+
+Definition update control change := Native.Export (update_program control change).
+
+Definition permission_is_ready {N R F} (current : compilation N R F) :=
+  match current with Compile_permission _ => None | _ => Some current end.
+Definition advance_permission {N R F} numbers (current : compilation N R F) :=
+  match current with
+  | Compile_permission state => permission_compilation (permission_step numbers state)
+  | _ => current
+  end.
+
+Definition compile_program {N Raw R F} (native : compile_intrinsics N Raw R F)
+    (mutate : option_change -> unit)
+    (self : Native.callback (compilation N R F) (Native.result (option (predicate N R F)) string))
+    (current : compilation N R F) :=
+  match current with
+  | Compiled test => Native.Return (Native.Ok (Some test))
+  | Unhandled => Native.Return (Native.Ok None)
+  | Compile_error message => Native.Return (Native.Error message)
+  | Mutate change next => Native.Borrowed_scope current
+      (Native.Invoke (fun _ => mutate change) Native.Return)
+      (fun _ => Native.Call_callback self next)
+  | Consume_argument name next => Native.Borrowed_scope current
+      (Native.Invoke (fun _ => compile_argument native name) Native.Return)
+      (fun _ => Native.Call_callback self next)
+  | Compile_permission _ =>
+      Native.Bind (Native.loop_values (advance_permission (compile_arguments native)) permission_is_ready current)
+        (Native.Call_callback self)
+  end.
+
+Definition compile_with {N Raw R F} (native : compile_intrinsics N Raw R F) mutate token :=
+  Native.Export (Native.Bind (Native.New_callback (compile_program native mutate))
+    (fun loop => Native.Call_callback loop (compile native token))).
+
+Definition native_compile := compile_intrinsics node pattern compiled_regex timestamp.
+Definition native_evaluate := predicate_intrinsics entry node compiled_regex timestamp.
+Definition native_test := predicate node compiled_regex timestamp.
+Definition compile_native (native : native_compile) mutate token :
+    Native.entry (Native.result (option native_test) string) :=
+  compile_with native mutate token.
+Definition evaluate_native (native : native_evaluate) (test : native_test) (value : entry) :=
+  evaluate native test value.
+
+Definition raw_pattern_result := (pattern + string)%type.
+Definition pattern_ok (value : pattern) : raw_pattern_result := inl value.
+Definition pattern_error (message : string) : raw_pattern_result := inr message.
+
+Definition directory_kind := Directory.
+Definition ordinary_kind := Ordinary.
+Definition character_kind := Character.
+Definition builtin_kind := Builtin.
+Definition link_kind target := Link target.
+
+Definition raw_entry_field {A : Type} (get_node : entry -> node) (field : node -> A) value :=
+  field (get_node value).
+
+(** Each scalar is supplied by the typed native library. Keep the exact
+    subtraction, division, rounding and conversion order. *)
+Definition raw_age (time : entry -> timestamp)
+    (difference quotient : timestamp -> timestamp -> timestamp)
+    (round : timestamp -> timestamp) (to_int : timestamp -> word)
+    (day_seconds minute_seconds now : timestamp) record (days : bool) :=
+  let scale := if days then day_seconds else minute_seconds in
+  to_int (round (quotient (difference now (time record)) scale)).
+
+Definition main := (policy_entries, @compile_with, update, pattern_ok, pattern_error,
+  directory_kind, ordinary_kind, character_kind, builtin_kind, link_kind, raw_entry_field, raw_age, compile_native, evaluate_native).

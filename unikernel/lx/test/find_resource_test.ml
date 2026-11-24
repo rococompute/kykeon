@@ -7,7 +7,7 @@ module A=Find_action
 module AA=Find_action_native
 module E=Find_expression
 module P=Find_predicate
-module PA=Find_predicate_adapter
+module PA=Find_predicate_factory
 let checked=ref 0
 let check label condition=incr checked;if not condition then failwith label
 let allocated fn=
@@ -38,11 +38,15 @@ let long_inputs()=
  bounded "long path selection"0. path_alloc;
  let _,grammar_alloc=allocated(fun()->E.step{E.tokens=[text];frames=[];parsing=E.Calling E.Call_not})in
  bounded "long grammar token"0. grammar_alloc;
- let controls=PA.{follow=ref false;maxdepth=ref None;mindepth=ref 0;depth_first=ref false;regex_bre=ref true}in
+ let controls=P.{follow=ref false;maxdepth=ref None;mindepth=ref 0;depth_first=ref false;regex_bre=ref true}in
  let native=PA.compilation(fun _->failwith"unknown token consumed an argument")(fun _->None)controls in
  let result,predicate_alloc=allocated(fun()->P.compile native text)in
  check "long unknown predicate is unhandled"(match result with P.Unhandled->true|_->false);
  bounded "long predicate dispatch"0. predicate_alloc;
+ let result,public_alloc=allocated(fun()->PA.build ~now:0.
+  ~arg:(fun _->failwith"unknown token consumed an argument") ~lookup:(fun _->None) controls text)in
+ check "long unknown predicate is unhandled through labelled public build"(result=Ok None);
+ bounded "long public predicate dispatch"predicate_alloc public_alloc;
  Printf.printf"Find resource: 64MiB drop %.0f/%.0f bytes, collected %.0f bytes, grammar %.0f bytes, predicate %.0f bytes\n%!"
   drop_old drop_new collected_new grammar_alloc predicate_alloc
 let filter_order name filter=

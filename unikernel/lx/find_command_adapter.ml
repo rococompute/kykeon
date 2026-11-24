@@ -8,9 +8,9 @@ let run ~failure ~catch_bad ~quit ~is_quit ctx args=
   native_create=(fun follow->A.create ctx follow quit);
   native_now=(fun()-> !Vfs.now());native_stream=ref;native_pop=pop;
   checked_predicate=(fun (state : A.state) now stream token->
-   let controls=Find_predicate_adapter.{follow=state.follow;maxdepth=state.maxdepth;mindepth=state.mindepth;depth_first=state.depth_first;regex_bre=state.regex_bre}in
+   let controls=Find_predicate.{follow=state.follow;maxdepth=state.maxdepth;mindepth=state.mindepth;depth_first=state.depth_first;regex_bre=state.regex_bre}in
    let arg=Find_action.argument(fun()->pop stream)failure in
-   match Find_predicate_adapter.build ~now ~arg ~lookup:(A.lookup state)controls token with
+   match Find_predicate_factory.build ~now ~arg ~lookup:(A.lookup state)controls token with
    |Ok value->P.Inl value|Error message->P.Inr message);
   checked_action=(fun state stream token->let next()=pop stream in let argument=Find_action.argument next failure in
    match A.compilation state argument next token with Ok op->P.Inl op|Error message->P.Inr message);

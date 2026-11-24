@@ -173,6 +173,8 @@ unikernel/lx/pinbox_archive.ml
 unikernel/lx/pinbox_archive.mli
 unikernel/lx/find_predicate.ml
 unikernel/lx/find_predicate.mli
+unikernel/lx/find_predicate_factory.ml
+unikernel/lx/find_predicate_factory.mli
 unikernel/lx/tty_stream.ml
 unikernel/lx/tty_stream.mli
 unikernel/lx/tty_stream_native.ml

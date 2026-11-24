@@ -1,0 +1,125 @@
+(** Typed argument, regex, node and scalar providers for Find predicates. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import ListNotations.
+Import find_entry find_predicate_types find_predicate_native.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition argument_program :=
+  parse <- Native.Call_callback parse_int tt ;;
+  length <- Native.Call_callback length tt ;;
+  get <- Native.Call_callback get tt ;;
+  code <- Native.Call_callback code tt ;;
+  drop <- Native.Call_callback drop tt ;;
+  first <- Native.New_callback (fun _ s => Native.Invoke (fun _ => get s 0%uint63) Native.Return) ;;
+  last <- Native.New_callback (fun _ s => Native.Invoke
+    (fun _ => get s (PrimInt63.sub (length s) 1%uint63)) Native.Return) ;;
+  init <- Native.New_callback (fun _ s =>
+    Native.Call_callback substring (s,(0%uint63,PrimInt63.sub (length s) 1%uint63))) ;;
+  Native.Call_callback make_arguments (parse,(first,(last,(drop,(init,(length,(get,code))))))).
+
+Definition argument_intrinsics := Native.Export argument_program.
+
+Definition compilation_program arg lookup control :=
+  numbers <- argument_program ;;
+  split <- Native.Call_callback split tt ;;
+  bre <- Native.New_callback (fun _ (_ : unit) =>
+    reference <- Native.Call_callback bre_ref control ;; Native.Read_reference reference) ;;
+  pattern <- Native.New_callback3 (fun _ (icase : bool) (basic : bool) expression =>
+    syntax <- Native.Call_callback (if basic then find_predicate_native.bre else ere) tt ;;
+    result <- Native.Call_callback to_re (icase,(syntax,expression)) ;;
+    match result with
+    | Native.Ok (tree,_) => Native.Call_callback pattern_ok tree
+    | Native.Error message => Native.Call_callback pattern_error message
+    end) ;;
+  regex <- Native.New_callback (fun _ tree =>
+    start <- Native.Call_callback bos tt ;;
+    finish <- Native.Call_callback eos tt ;;
+    anchored <- Native.Call_callback sequence [start;tree;finish] ;;
+    longest <- Native.Call_callback longest anchored ;;
+    Native.Call_callback compile_regex longest) ;;
+  Native.Call_callback make_compilation (arg,(lookup,(node_time,(bre,(pattern,(regex,(split,numbers))))))).
+Definition compilation arg lookup control := Native.Export (compilation_program arg lookup control).
+
+Definition entry_field {A : Type} (field : Native.callback node A) :=
+  Native.Call_callback (compose_field A) (main_node,field).
+
+Definition kind_program record (linked : bool) :=
+  object <- Native.Call_callback (if linked then link_node else main_node) record ;;
+  kind <- Native.Call_callback node_kind object ;;
+  directory_table <- Native.Call_callback directory_entries kind ;;
+  match directory_table with
+  | Some _ => Native.Call_callback directory tt
+  | None =>
+    ordinary_file <- Native.Call_callback file kind ;;
+    if ordinary_file then Native.Call_callback ordinary tt else
+    is_character <- Native.Call_callback character kind ;;
+    if is_character then Native.Call_callback character_view tt else
+    target <- Native.Call_callback link_target kind ;;
+    match target with
+    | Some name => Native.Call_callback link name
+    | None => Native.Call_callback builtin tt
+    end
+  end.
+
+Definition empty_program record :=
+  object <- Native.Call_callback main_node record ;;
+  kind <- Native.Call_callback node_kind object ;;
+  table <- Native.Call_callback directory_entries kind ;;
+  match table with
+  | Some entries => count <- Native.Call_callback table_length entries ;;
+    Native.Return (PrimInt63.eqb count 0%uint63)
+  | None => Native.Return false
+  end.
+
+Definition evaluation_program now control :=
+  base <- Native.Call_callback basename tt ;;
+  glob <- Native.New_callback3 (fun _ icase pattern text => Native.Call_callback glob (icase,(pattern,text))) ;;
+  regex <- Native.New_callback2 (fun _ compiled text => Native.Call_callback regex (compiled,text)) ;;
+  kind <- Native.New_callback2 (fun _ => kind_program) ;;
+  follow <- Native.New_callback (fun _ (_ : unit) =>
+    reference <- Native.Call_callback follow_ref control ;; Native.Read_reference reference) ;;
+  size <- entry_field size ;;
+  empty <- Native.New_callback (fun _ => empty_program) ;;
+  time <- entry_field node_time ;;
+  newer <- Native.New_callback2 (fun _ left right => Native.Call_callback newer (left,right)) ;;
+  subtract <- Native.Call_callback subtract tt ;;
+  divide <- Native.Call_callback divide tt ;;
+  floor <- Native.Call_callback floor tt ;;
+  to_int <- Native.Call_callback to_int tt ;;
+  day <- Native.Call_callback float 86400%uint63 ;;
+  minute <- Native.Call_callback float 60%uint63 ;;
+  age <- Native.Call_callback age (time,(subtract,(divide,(floor,(to_int,(day,(minute,now))))))) ;;
+  mode <- entry_field node_mode ;;
+  links <- entry_field node_links ;;
+  ino <- entry_field node_ino ;;
+  same <- Native.New_callback2 (fun _ value reference =>
+    object <- Native.Call_callback main_node value ;; Native.Call_callback same (object,reference)) ;;
+  Native.Call_callback make_evaluation (display,(base,(glob,(regex,(kind,(follow,(size,(empty,
+    (time,(newer,(age,(mode,(links,(ino,same)))))))))))))).
+
+Definition evaluation now control := Native.Export (evaluation_program now control).
+
+Definition build_program now arg lookup control token :=
+  compile <- compilation_program arg lookup control ;;
+  mutate <- Native.New_callback (fun _ change => Native.Call_callback update (control,change)) ;;
+  result <- Native.Call_callback prepare (compile,(mutate,token)) ;;
+  match result with
+  | Native.Error message => Native.Return (Native.Error message)
+  | Native.Ok None => Native.Return (Native.Ok None)
+  | Native.Ok (Some test) =>
+    native <- evaluation_program now control ;;
+    predicate <- Native.New_callback (fun _ record =>
+      matches <- Native.Call_callback evaluate (native,(test,record)) ;;
+      Native.Promise_return matches) ;;
+    Native.Return (Native.Ok (Some predicate))
+  end.
+
+Definition build := Native.Export
+  (value <- Native.New_callback5 (fun _ => build_program) ;;
+   Native.Call_callback label_build value).
+
+Definition main := (argument_intrinsics, compilation, evaluation, build).

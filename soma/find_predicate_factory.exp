@@ -1,0 +1,12 @@
+Theorem empty_directory_reads_native_table :
+  forall entry,
+  empty_program entry =
+    (object <- Native.Call_callback main_node entry ;;
+     kind <- Native.Call_callback node_kind object ;;
+     table <- Native.Call_callback directory_entries kind ;;
+     match table with
+     | Some entries => count <- Native.Call_callback table_length entries ;;
+       Native.Return (PrimInt63.eqb count 0%uint63)
+     | None => Native.Return false
+     end).
+Proof. reflexivity. Qed.

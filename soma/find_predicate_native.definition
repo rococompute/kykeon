@@ -1,0 +1,113 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import find_entry find_predicate_types.
+
+OCaml Native External Type arguments := "Find_predicate.argument_intrinsics".
+OCaml Native External Type compile_ops := "Find_predicate.native_compile".
+OCaml Native External Type evaluation_ops := "Find_predicate.native_evaluate".
+OCaml Native External Type test := "Find_predicate.native_test".
+OCaml Native External Type controls := "Find_predicate.controls".
+OCaml Native External Type change := "Find_predicate.option_change".
+OCaml Native External Type pattern_result := "Find_predicate.raw_pattern_result".
+OCaml Native External Type syntax := "Regex.syntax".
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Type view := "Find_predicate.node_kind".
+
+OCaml Native External Value parse_int : (string -> option PrimInt63.int) := "Stdlib.int_of_string_opt".
+OCaml Native External Value length : (string -> PrimInt63.int) := "String.length".
+OCaml Native External Value get : (string -> PrimInt63.int -> ascii) := "String.get".
+OCaml Native External Value code : (ascii -> nat) := "Char.code".
+OCaml Native External Value drop : (PrimInt63.int -> string -> string) := "Cmd.drop".
+OCaml Native External Value split : (ascii -> string -> list string) := "String.split_on_char".
+OCaml Native External Callback substring : string -> PrimInt63.int -> PrimInt63.int -> string := "String.sub".
+OCaml Native Build make_arguments :
+  (string -> option PrimInt63.int) -> Native.callback string ascii -> Native.callback string ascii ->
+  (PrimInt63.int -> string -> string) -> Native.callback string string -> (string -> PrimInt63.int) ->
+  (string -> PrimInt63.int -> ascii) -> (ascii -> nat) -> arguments :=
+  "argument_int" "argument_first" "argument_last" "argument_drop" "argument_init" "argument_length" "argument_get" "argument_code".
+
+OCaml Native External Value bre : syntax := "Regex_parser.bre_syntax".
+OCaml Native External Value ere : syntax := "Regex_parser.ere_syntax".
+OCaml Native External Callback to_re : forall (icase : bool), syntax -> string ->
+  Native.result (pattern * PrimInt63.int) string := "Regex.to_re".
+OCaml Native External Callback pattern_ok : pattern -> pattern_result := "Find_predicate.pattern_ok".
+OCaml Native External Callback pattern_error : string -> pattern_result := "Find_predicate.pattern_error".
+OCaml Native External Value bos : pattern := "Re.bos".
+OCaml Native External Value eos : pattern := "Re.eos".
+OCaml Native External Callback sequence : list pattern -> pattern := "Re.seq".
+OCaml Native External Callback longest : pattern -> pattern := "Re.longest".
+OCaml Native External Callback compile_regex : pattern -> compiled_regex := "Re.compile".
+OCaml Native Get bre_ref : controls -> reference bool := "regex_bre".
+OCaml Native Get follow_ref : controls -> reference bool := "follow".
+OCaml Native Get node_time : node -> timestamp := "mtime".
+OCaml Native Build make_compilation :
+  (string -> string) -> (string -> option node) -> Native.callback node timestamp ->
+  Native.callback unit bool -> Native.callback bool (Native.callback bool (Native.callback string pattern_result)) ->
+  Native.callback pattern compiled_regex -> (ascii -> string -> list string) -> arguments -> compile_ops :=
+  "compile_argument" "compile_lookup" "compile_reference_time" "compile_bre" "compile_pattern"
+  "compile_regex" "compile_split" "compile_arguments".
+
+OCaml Native Get node_kind : node -> kind := "kind".
+OCaml Native Case directory_entries : kind -> option (Native.table string node) := "Vfs.Dir" 1.
+OCaml Native Case link_target : kind -> option string := "Vfs.Symlink" 1.
+OCaml Native Tag file : kind -> bool := "Vfs.File" 1.
+OCaml Native Tag character : kind -> bool := "Vfs.Chr" 1.
+OCaml Native External Value directory : view := "Find_predicate.directory_kind".
+OCaml Native External Value ordinary : view := "Find_predicate.ordinary_kind".
+OCaml Native External Value builtin : view := "Find_predicate.builtin_kind".
+OCaml Native External Value character_view : view := "Find_predicate.character_kind".
+OCaml Native External Callback link : string -> view := "Find_predicate.link_kind".
+OCaml Native External Callback table_length : Native.table string node -> PrimInt63.int := "Hashtbl.length".
+OCaml Native Get node_mode : node -> PrimInt63.int := "mode".
+OCaml Native Get node_links : node -> PrimInt63.int := "nlink".
+OCaml Native Get node_ino : node -> PrimInt63.int := "ino".
+OCaml Native Get display : entry -> string := "display".
+OCaml Native Get main_node : entry -> node := "node".
+OCaml Native Get link_node : entry -> node := "lnode".
+OCaml Native External Callback size : node -> PrimInt63.int := "Vfs.size".
+OCaml Native External Value basename : (string -> string) := "Filename.basename".
+OCaml Native External Callback glob : forall (icase : bool), string -> string -> bool := "Glob.matches".
+OCaml Native External Callback regex : compiled_regex -> string -> bool := "Re.execp".
+OCaml Native External Callback newer : timestamp -> timestamp -> bool := "Stdlib.( > )".
+OCaml Native External Callback same : node -> node -> bool := "Stdlib.( == )".
+OCaml Native External Value subtract : (timestamp -> timestamp -> timestamp) := "Stdlib.( -. )".
+OCaml Native External Value divide : (timestamp -> timestamp -> timestamp) := "Stdlib.( /. )".
+OCaml Native External Value floor : (timestamp -> timestamp) := "Stdlib.floor".
+OCaml Native External Value to_int : (timestamp -> PrimInt63.int) := "Stdlib.int_of_float".
+OCaml Native External Callback float : PrimInt63.int -> timestamp := "Stdlib.float_of_int".
+OCaml Native External Callback compose_field : forall (A : Type),
+  Native.callback entry node -> Native.callback node A -> Native.callback entry A :=
+  "Find_predicate.raw_entry_field".
+OCaml Native External Callback age :
+  Native.callback entry timestamp -> (timestamp -> timestamp -> timestamp) ->
+  (timestamp -> timestamp -> timestamp) -> (timestamp -> timestamp) -> (timestamp -> PrimInt63.int) ->
+  timestamp -> timestamp -> timestamp -> Native.callback entry (Native.callback bool PrimInt63.int) :=
+  "Find_predicate.raw_age".
+
+OCaml Native Build make_evaluation :
+  Native.callback entry string -> (string -> string) ->
+  Native.callback bool (Native.callback string (Native.callback string bool)) ->
+  Native.callback compiled_regex (Native.callback string bool) ->
+  Native.callback entry (Native.callback bool view) -> Native.callback unit bool ->
+  Native.callback entry PrimInt63.int -> Native.callback entry bool ->
+  Native.callback entry timestamp -> Native.callback timestamp (Native.callback timestamp bool) ->
+  Native.callback entry (Native.callback bool PrimInt63.int) -> Native.callback entry PrimInt63.int ->
+  Native.callback entry PrimInt63.int -> Native.callback entry PrimInt63.int ->
+  Native.callback entry (Native.callback node bool) -> evaluation_ops :=
+  "predicate_display" "predicate_basename" "predicate_glob" "predicate_regex" "predicate_kind"
+  "predicate_follow" "predicate_size" "predicate_empty_directory" "predicate_mtime" "predicate_newer"
+  "predicate_age" "predicate_mode" "predicate_links" "predicate_ino" "predicate_same".
+
+OCaml Native External Callback update : controls -> change -> unit := "Find_predicate.update".
+OCaml Native External Callback prepare : compile_ops -> Native.callback change unit -> string ->
+  Native.result (option test) string := "Find_predicate.compile_native".
+OCaml Native External Callback evaluate : evaluation_ops -> test -> entry -> bool := "Find_predicate.evaluate_native".
+
+OCaml Native Callable build_call :=
+  forall (now : timestamp) (arg : string -> string) (lookup : string -> option node),
+  controls -> string -> Native.result (option (Native.callback entry (promise bool))) string.
+OCaml Native Wrap label_build :
+  Native.callback timestamp (Native.callback (string -> string) (Native.callback (string -> option node)
+    (Native.callback controls (Native.callback string
+      (Native.result (option (Native.callback entry (promise bool))) string))))) -> build_call.

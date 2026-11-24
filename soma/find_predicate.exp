@@ -32,3 +32,14 @@ Proof. reflexivity. Qed.
 Theorem group_argument_consumption_is_explicit : forall N Raw R F (native : compile_intrinsics N Raw R F),
  compile native "-group" = Consume_argument "-group" (Compiled (Constant true)).
 Proof. reflexivity. Qed.
+
+Theorem follow_updates_the_existing_reference :
+  forall control,
+  update_program control Set_follow = Native.Write_reference (follow control) true.
+Proof. reflexivity. Qed.
+
+Theorem age_preserves_strict_scalar_order :
+  forall time difference quotient round to_int day minute now record days,
+  raw_age time difference quotient round to_int day minute now record days =
+  to_int (round (quotient (difference now (time record)) (if days then day else minute))).
+Proof. reflexivity. Qed.

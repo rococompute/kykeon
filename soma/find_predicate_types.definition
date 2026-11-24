@@ -1,0 +1,4 @@
+From Soma Require Native.
+OCaml Library "re".
+OCaml Native External Type pattern := "Re.t".
+OCaml Native External Type compiled_regex := "Re.re".
