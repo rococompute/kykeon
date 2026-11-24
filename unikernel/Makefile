@@ -1090,7 +1090,7 @@ lx/shell_read_native.ml: ../soma/shell_read_native.soma ../soma/shell_read_nativ
 lx/shell_read_native.mli: lx/shell_read_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_read_native
 
-lx/workspace_snapshot.ml: ../soma/workspace_snapshot.soma ../soma/workspace_snapshot.exp ../soma/generate-allocator.py
+lx/workspace_snapshot.ml: ../soma/workspace_snapshot_primitives.definition ../soma/workspace_snapshot.soma ../soma/workspace_snapshot.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module workspace_snapshot
 
 lx/workspace_snapshot.mli: lx/workspace_snapshot.ml

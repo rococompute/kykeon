@@ -13,12 +13,12 @@ let entries = Workspace_protocol_adapter.entries
    colocated with git) stays in the guest: snapshots leave it out and
    applying the host's tree keeps it. *)
 let guest_only = Workspace_apply.guest_only
-let snapshot root = Workspace_snapshot_adapter.snapshot {
+let snapshot root = Workspace_snapshot.snapshot {
   guest_only;lookup=Vfs.lookup ~follow:false ~cwd:"/";
   kind=(fun node -> match node.Vfs.kind with Vfs.Dir table -> Workspace_snapshot.Directory table |Vfs.File _ -> Workspace_snapshot.File |_->Workspace_snapshot.Other);
   fold=(fun table callback before -> Hashtbl.fold (fun name _ acc -> callback name acc) table before);
-  sort=List.sort String.compare;find=Hashtbl.find;size=Vfs.size;read=Vfs.read_string;
-  mode=(fun node -> node.Vfs.mode);length=String.length;print=string_of_int;encode;
+  sort=List.sort String.compare;find_node=Hashtbl.find;size=Vfs.size;read=Vfs.read_string;
+  node_mode=(fun node -> node.Vfs.mode);data_length=String.length;print=string_of_int;encode;
 } root
 
 let apply root bytes = Workspace_apply.apply {

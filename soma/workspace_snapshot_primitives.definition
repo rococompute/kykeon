@@ -1,0 +1,14 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation word := PrimInt63.int.
+OCaml Native Record counts := { mutable count : word; mutable total : word }.
+OCaml Native Build new_counts : word -> word -> counts := "count" "total".
+OCaml Native Get read_count : counts -> word := "count".
+OCaml Native Get read_total : counts -> word := "total".
+OCaml Native Set write_count : counts -> word -> unit := "count".
+OCaml Native Set write_total : counts -> word -> unit := "total".
+OCaml Native External Callback fail_sync : forall (A : Type), string -> A := "Stdlib.failwith".
+OCaml Native External Callback fail_async : forall (A : Type), string -> promise A := "Lwt.fail_with".
+OCaml Native External Callback concatenate : forall (A : Type), list (list A) -> list A := "List.concat".

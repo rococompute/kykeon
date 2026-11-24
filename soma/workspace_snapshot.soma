@@ -72,5 +72,112 @@ Definition start {N H:Type}root:root_action N H:=Root_lookup root(fun current=>m
  |None=>Root_failed "workspace root must be a directory"
  |Some node=>Root_kind node(fun kind=>match kind with Directory _=>Root_walk(walk_start ""node)(fun entries=>serialize entries [])
   |_=>Root_failed "workspace root must be a directory"end)end).
-Definition main:=(@start,@walk_start,@child_start,@file_done,@directory_done,serialize,name_step,child_path,
+Definition policy_entries:=(@start,@walk_start,@child_start,@file_done,@directory_done,serialize,name_step,child_path,
  node_limit,file_limit,total_limit,permissions,zero,guest).
+
+From Soma Require Import Native.
+Import workspace_snapshot_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation snapshot_entry := workspace_snapshot.entry.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Runtime.
+Context {N H : Type}.
+
+Record operations := {
+  guest_only : list string;
+  lookup : string -> option N;
+  kind : N -> view H;
+  fold : H -> Native.callback string (Native.callback (list string) (list string)) ->
+    list string -> list string;
+  sort : list string -> list string;
+  find_node : H -> string -> N;
+  size : N -> word;
+  read : N -> promise string;
+  node_mode : N -> word;
+  data_length : string -> word;
+  print : word -> string;
+  encode : list string -> string
+}.
+
+Definition mapped_step e state (run : Native.callback (mapped N) (list snapshot_entry)) action :=
+  match action with
+  | Mapped_done entries => Native.Return entries
+  | Mapped_failed message => Native.Call_callback (fail_sync (list snapshot_entry)) message
+  | Mapped_length text next => Native.Invoke (fun _ => data_length e text)
+      (fun length => Native.Call_callback run (next length))
+  | Mapped_total next =>
+      total <- Native.Call_callback read_total state ;;
+      Native.Call_callback run (next total)
+  | Mapped_set_total total next =>
+      changed <- Native.Call_callback write_total (state,total) ;;
+      Native.Call_callback run (next tt)
+  | Mapped_mode node next => Native.Invoke (fun _ => node_mode e node)
+      (fun mode => Native.Call_callback run (next mode))
+  | Mapped_flatten children next =>
+      entries <- Native.Call_callback (concatenate snapshot_entry) children ;;
+      Native.Call_callback run (next entries)
+  end.
+
+Definition mapped_result e state action := Native.Export (
+  run <- Native.New_callback (mapped_step e state) ;;
+  Native.Call_callback run action).
+
+Definition walk_step e state (run : Native.callback (walk N H) (promise (list snapshot_entry))) action :=
+  let dispatch action := Native.Call_callback run action in
+  let invoke {T} (primitive : unit -> T) next :=
+    Native.Invoke primitive (fun value => dispatch (next value)) in
+  match action with
+  | Walk_count next =>
+      count <- Native.Call_callback read_count state ;;
+      dispatch (next count)
+  | Walk_set_count count next =>
+      changed <- Native.Call_callback write_count (state,count) ;;
+      dispatch (next tt)
+  | Walk_kind node next => invoke (fun _ => kind e node) next
+  | Walk_names table rel next =>
+      select <- Native.Pure_callback2 (fun name before => name_step (guest_only e) rel name before) ;;
+      invoke (fun _ => fold e table select []) next
+  | Walk_sort names next => invoke (fun _ => sort e names) next
+  | Walk_find table name next => invoke (fun _ => find_node e table name) next
+  | Walk_size node next => invoke (fun _ => size e node) next
+  | Walk_read node map => Native.Promise_map (fun _ => read e node)
+      (fun text => mapped_result e state (map text))
+  | Walk_children names callback map =>
+      Native.Promise_map_entry
+        (fun _ => Native.Export (Native.Promise_map_s (fun name => Native.Export (dispatch (callback name))) names))
+        (fun children => mapped_result e state (map children))
+  | Walk_descend rel node => dispatch (walk_start rel node)
+  | Walk_failed message => Native.Call_callback (fail_async (list snapshot_entry)) message
+  end.
+
+Definition serialized_step e (run : Native.callback serialized string) action :=
+  match action with
+  | Serialized_print mode next => Native.Invoke (fun _ => print e mode)
+      (fun text => Native.Call_callback run (next text))
+  | Serialized_encode fields => Native.tail_invoke (fun _ => encode e fields)
+  end.
+
+Definition root_step e state (run : Native.callback (root_action N H) (promise string)) action :=
+  match action with
+  | Root_lookup path next => Native.Invoke (fun _ => lookup e path)
+      (fun node => Native.Call_callback run (next node))
+  | Root_kind node next => Native.Invoke (fun _ => kind e node)
+      (fun view => Native.Call_callback run (next view))
+  | Root_walk subtree map =>
+      walk <- Native.New_callback (walk_step e state) ;;
+      Native.Promise_map_entry (fun _ => Native.Export (Native.Call_callback walk subtree))
+        (fun entries => Native.Export (
+          serialize <- Native.New_callback (serialized_step e) ;;
+          Native.Call_callback serialize (map entries)))
+  | Root_failed message => Native.Call_callback (fail_async string) message
+  end.
+
+Definition snapshot e path := Native.Export (
+  state <- Native.Call_callback new_counts (zero,zero) ;;
+  run <- Native.New_callback (root_step e state) ;;
+  Native.Call_callback run (start path)).
+End Runtime.
+
+Definition main := (policy_entries, @snapshot).

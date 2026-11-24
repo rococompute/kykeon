@@ -80,7 +80,10 @@ let run ?fault ?(fault_kind=0) ?(root_kind=1) ?(root="/work") ?(mode=0) ?(mutati
   fold=(fun table callback before->T.Hashtbl.fold(fun name _ acc->callback name acc)table before);
   sort=T.List.sort T.String.compare;find=T.Hashtbl.find;size=T.Observed_vfs.size;read=T.Observed_vfs.read_string;
   mode=(fun n->n.V.mode);length=T.String.length;print=T.print;encode=T.encode}in
- let result=Lwt.with_value T.context(Some 42)(fun()->match try `Promise(if original then O.snapshot root else A.snapshot ops root)with e->`Thrown(Printexc.to_string e)with
+ let checked = {P.guest_only=ops.A.guest_only;lookup=ops.lookup;kind=ops.kind;fold=ops.fold;
+  sort=ops.sort;find_node=ops.find;size=ops.size;read=ops.read;node_mode=ops.mode;
+  data_length=ops.length;print=ops.print;encode=ops.encode} in
+ let result=Lwt.with_value T.context(Some 42)(fun()->match try `Promise(if original then O.snapshot root else P.snapshot checked root)with e->`Thrown(Printexc.to_string e)with
   |`Thrown e->"throw",Error e
   |`Promise promise->let phase=promise_view promise in if cancel||mode=5 then Lwt.cancel promise;
    phase,Lwt.with_value T.context(Some 99)(fun()->observe(fun()->Lwt_main.run promise)))in
