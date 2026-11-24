@@ -1,6 +1,7 @@
 (** Live wait/recovery policy. No retry cap is added; the existing 55-second
     long-poll clamp and 30-second timeout margin remain explicit decisions. *)
 Import shell_words.
+From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
@@ -95,4 +96,81 @@ Definition step {I J F} (native : intrinsics J F) (action : waiting I J F) := ma
      | None => Wait_json_found inbox "GET" (fun _ => "/v1/request/" ++ text native "id" json) ""
        (fun found => Wait_seek inbox limit deadline rest found) end end
  | _ => action end.
-Definition main := (@start,@step,@found_result,@finished_result,clamp_seconds).
+Definition policy_entries := (@start,@step,@found_result,@finished_result,clamp_seconds).
+
+Definition unpack {J} (value : Native.result J string) : J + string :=
+  match value with Native.Ok reply => inl reply | Native.Error message => inr message end.
+
+Section Execution.
+Context {I J F : Type}.
+Local Abbreviation request := (waiting I J F).
+Local Abbreviation status := PrimInt63.int.
+Local Abbreviation completion := (Handles.promise status).
+
+Record operations := {
+  clock : unit -> F;
+  json : I -> option F -> string -> string -> string -> Handles.promise (Native.result J string);
+  seen : unit -> Handles.promise (list string);
+  remember : string -> Handles.promise unit;
+  out : string -> Handles.promise unit
+}.
+Variable native : intrinsics J F.
+Variable ops : operations.
+Variable failure : string -> Handles.exception_value.
+
+Definition advance (current : request) :=
+  match current with
+  | Wait_clock next => next (clock ops tt)
+  | _ => step native current
+  end.
+
+Definition terminal (current : request) :=
+  match current with
+  | Wait_clock _ | Wait_loop _ _ _ | Wait_seek _ _ _ _ _ => None
+  | _ => Some current
+  end.
+
+Definition find_response (owner : request) inbox method path body :=
+  Native.Promise_apply (fun _ => Native.Export
+    (Native.Promise_map_borrowed owner (fun _ => json ops inbox None method (path tt) body)
+      (fun value => Native.Export (Native.Return (found_result (unpack value)))))).
+
+Definition finished_response (owner : request) inbox method path body :=
+  Native.Promise_map_borrowed owner (fun _ => json ops inbox None method path body)
+    (fun value => Native.Export (Native.Return (finished_result native (unpack value)))).
+
+Definition resume {A} (run : Native.callback request completion) (next : A -> request) (value : A) :=
+  Native.Export (Native.Call_callback run (next value)).
+
+Definition execute (run : Native.callback request completion) (current : request) :=
+  Native.loop_values_then advance terminal current (fun completed =>
+    match completed with
+    | Wait_done result => Native.Promise_return result
+    | Wait_bad message => Native.Invoke (fun _ => failure message) Native.Throw
+    | Wait_json inbox timeout method path body next =>
+      Native.Promise_bind_borrowed completed (fun _ => json ops inbox timeout method path body)
+        (fun value => resume run next (unpack value))
+    | Wait_json_found inbox method path body next =>
+      Native.Promise_bind_entry (fun _ => Native.Export (find_response completed inbox method path body))
+        (resume run next)
+    | Wait_json_finished inbox method path body next =>
+      Native.Promise_bind_entry (fun _ => Native.Export (finished_response completed inbox method path body))
+        (resume run next)
+    | Wait_seen next => Native.Promise_bind_borrowed completed (seen ops) (resume run next)
+    | Wait_remember id next =>
+      Native.Promise_bind_borrowed completed (fun _ => remember ops id) (resume run next)
+    | Wait_out text result => Native.Promise_map_borrowed completed (fun _ => out ops text)
+        (fun _ => Native.Export (Native.Return result))
+    | Wait_out_bind text next =>
+      Native.Promise_bind_borrowed completed (fun _ => out ops text) (resume run next)
+    | _ => Native.Call_callback run completed
+    end).
+
+Definition run_from_with (current : request) :=
+  Native.Export (Native.Bind (Native.New_callback execute) (fun run =>
+    Native.Call_callback run current)).
+
+Definition run_with inbox args := run_from_with (start native inbox args).
+End Execution.
+
+Definition main := (policy_entries, @run_from_with, @run_with).

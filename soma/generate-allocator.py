@@ -1972,6 +1972,8 @@ MODULES = {
         "negative_poll_count_is_zero", "excessive_poll_count_is_fifty_five", "exact_poll_cap_preserved",
         "failed_recovery_has_no_request", "successful_recovery_preserved", "failed_status_is_unfinished",
         "finished_wait_stable", "initial_wait_reads_live_clock",
+        "native_error_unpack_borrows_message", "native_found_mapping_is_inside_apply",
+        "native_finished_mapping_is_unwrapped",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "textutil_sort_command_native": ("textutil_sort_command_native", {
         "stable_uses_checked_comparator", "hash_uses_exact_pair_comparison",

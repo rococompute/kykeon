@@ -66,8 +66,8 @@ let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(fil
   walk=(fun directory->O.walk directory "" [] >|= List.map new_entry);diff=Pinbox.diff;
  }in
  let engine()=match args with
- |"wait"::rest->Pinbox_wait_adapter.run_with Pinbox.wait_native {
-  Pinbox_wait_adapter.clock=(fun()-> !Vfs.now());
+ |"wait"::rest->Pinbox_wait.run_with Pinbox.wait_native {
+  Pinbox_wait.clock=(fun()-> !Vfs.now());
   json=(fun inbox timeout meth path body->Pinbox.json_call ?timeout inbox meth path body);
   seen;remember;out=c.out;
  }(fun message->Pinbox.Failed message)ib rest

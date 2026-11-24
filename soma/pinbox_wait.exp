@@ -17,3 +17,19 @@ Theorem initial_wait_reads_live_clock : forall I J F native inbox limit,
  @begin_wait I J F native inbox limit = Wait_clock (fun now => let deadline := add native now limit in
  Wait_json inbox None "GET" "/v1/list" "" (lost_list native inbox limit deadline)).
 Proof. reflexivity. Qed.
+Theorem native_error_unpack_borrows_message : forall (J : Type) message,
+  @unpack J (Native.Error message) = inr message.
+Proof. reflexivity. Qed.
+Theorem native_found_mapping_is_inside_apply : forall I J F
+ (ops : @operations I J F) owner inbox meth path body,
+ @find_response I J F ops owner inbox meth path body =
+ Native.Promise_apply (fun _ => Native.Export
+    (Native.Promise_map_borrowed owner (fun _ => json ops inbox None meth (path tt) body)
+      (fun value => Native.Export (Native.Return (found_result (unpack value)))))).
+Proof. reflexivity. Qed.
+Theorem native_finished_mapping_is_unwrapped : forall I J F
+ (native : intrinsics J F) (ops : @operations I J F) owner inbox meth path body,
+ @finished_response I J F native ops owner inbox meth path body =
+ Native.Promise_map_borrowed owner (fun _ => json ops inbox None meth path body)
+    (fun value => Native.Export (Native.Return (finished_result native (unpack value)))).
+Proof. reflexivity. Qed.

@@ -145,8 +145,8 @@ let run (c : Cmd.ctx) args =
   let body () = c.stdin () in
   Pinbox_frontend_adapter.run_with {
     Pinbox_frontend_adapter.configure=(fun()->configured c.env);out;
-    wait=(fun ib rest->Pinbox_wait_adapter.run_with wait_native {
-        Pinbox_wait_adapter.clock=(fun()-> !Vfs.now());
+    wait=(fun ib rest->Pinbox_wait.run_with wait_native {
+        Pinbox_wait.clock=(fun()-> !Vfs.now());
         json=(fun ib timeout meth path body->json_call ?timeout ib meth path body);
         seen;remember;out;
       } configuration_failed ib rest);
