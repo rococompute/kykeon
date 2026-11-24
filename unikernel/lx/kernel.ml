@@ -489,23 +489,23 @@ let hvm_release h space address length = Memory_runtime.perform memory_effects (
 let resv_remove h a len = (let __kykeon_space_value = (Policy.remove_ranges a len (h).high_state.Memory.space_resv) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_resv __kykeon_space_target.high_state __kykeon_space_value)
 
 let high_init_effects = {
-  Kernel_high_init_adapter.root=(fun p -> p.process_state.Process.proc_space);
-  high=(fun p -> p.process_state.Process.proc_hvm);new_root=(fun () -> Guest.space_new 0 0 0);
-  set_root=(fun p root -> p.process_state <- Process.with_space p.process_state root);
-  set_owned=(fun p root -> p.process_state <- Process.with_owned_space p.process_state (Some ((root,0),0)));
-  initial=(fun p -> {high_state=Memory.space_initial Guest.high_base p.process_state.Process.proc_pid (Hashtbl.create 1024)});
-  set_high=(fun p h -> p.process_state <- Process.with_hvm p.process_state (Some h));
-  window=(fun p -> p.process_state.Process.proc_gspace);
-  window_view=(fun g -> (g.Guest.lo,g.Guest.hi),g.Guest.delta);
-  set_window=(fun p lo hi delta cow_lo cow_hi -> p.process_state <- Process.with_gspace p.process_state
+  Kernel_high_init.read_root=(fun p -> p.process_state.Process.proc_space);
+  read_high=(fun p -> p.process_state.Process.proc_hvm);allocate_root=(fun () -> Guest.space_new 0 0 0);
+  store_root=(fun p root -> p.process_state <- Process.with_space p.process_state root);
+  store_owned=(fun p root -> p.process_state <- Process.with_owned_space p.process_state (Some ((root,0),0)));
+  make_initial=(fun p -> {high_state=Memory.space_initial Guest.high_base p.process_state.Process.proc_pid (Hashtbl.create 1024)});
+  store_high=(fun p h -> p.process_state <- Process.with_hvm p.process_state (Some h));
+  read_window=(fun p -> p.process_state.Process.proc_gspace);
+  view_window=(fun g -> (g.Guest.lo,g.Guest.hi),g.Guest.delta);
+  store_window=(fun p lo hi delta cow_lo cow_hi -> p.process_state <- Process.with_gspace p.process_state
     (Some {Guest.lo;hi;delta;page=hvm_page p;cow_lo;cow_hi}));
-  low=(fun () -> Mem.lo);limit=(fun () -> !Mem.hi);
-  new_readonly=(fun low high -> Guest.space_new_ro 0 0 0 low high);
-  snapshot=(fun h -> h.high_state);
-  fork=(fun p low high parent_state -> {high_state=Memory.space_fork Guest.high_base p.process_state.Process.proc_pid low high (Hashtbl.create 64) parent_state});
-  fault=(fun () -> Guest.Fault);
+  read_low=(fun () -> Mem.lo);read_limit=(fun () -> !Mem.hi);
+  allocate_readonly=(fun low high -> Guest.space_new_ro 0 0 0 low high);
+  snapshot_high=(fun h -> h.high_state);
+  fork_high=(fun p low high parent_state -> {high_state=Memory.space_fork Guest.high_base p.process_state.Process.proc_pid low high (Hashtbl.create 64) parent_state});
+  allocation_fault=(fun () -> Guest.Fault);
 }
-let ensure_hvm p = Kernel_high_init_adapter.ensure high_init_effects p
+let ensure_hvm p = Kernel_high_init.run_ensure high_init_effects p
 
 (* A fork child (clone without CLONE_VM): guest memory read-only in its page
    table, copied page by page on write, so that what it does before execve
@@ -513,7 +513,7 @@ let ensure_hvm p = Kernel_high_init_adapter.ensure high_init_effects p
    to the child's envp) never reaches the parent, whose other threads keep
    running.  A parent with high memory (big reservations) lends its high
    pages too: the child copies each one when it first touches it. *)
-let make_cow_child ~(parent : proc) p = Kernel_high_init_adapter.cow_child high_init_effects ~parent p
+let make_cow_child ~(parent : proc) p = Kernel_high_init.run_cow_child high_init_effects parent p
 
 (* Decide where process [p]'s new fixed image goes (Elf.claim). *)
 let image_segments segments = List.map (fun (address,length,writable) -> ((address,length),writable)) segments

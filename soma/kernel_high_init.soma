@@ -50,4 +50,59 @@ Arguments Initial {P H S W A} _ _. Arguments Set_high {P H S W A} _ _ _. Argumen
 Arguments Window_view {P H S W A} _ _. Arguments Set_window {P H S W A} _ _ _ _ _ _ _.
 Arguments Low {P H S W A} _. Arguments Limit {P H S W A} _. Arguments New_readonly {P H S W A} _ _ _.
 Arguments Snapshot {P H S W A} _ _. Arguments Fork {P H S W A} _ _ _ _ _.
-Definition main:=(@ensure,@ensure_selected,@complete_initial,@install_initial_window,@cow_child,@fork_ready).
+From Soma Require Import Native Handles.
+Local Notation word := PrimInt63.int.
+Section Execution.
+Context {P H S W : Type}.
+Record operations := {
+  read_root : P -> word;
+  read_high : P -> option H;
+  allocate_root : unit -> word;
+  store_root : P -> word -> unit;
+  store_owned : P -> word -> unit;
+  make_initial : P -> H;
+  store_high : P -> H -> unit;
+  read_window : P -> option W;
+  view_window : W -> (word * word) * word;
+  store_window : P -> word -> word -> word -> word -> word -> unit;
+  read_low : unit -> word;
+  read_limit : unit -> word;
+  allocate_readonly : word -> word -> word;
+  snapshot_high : H -> S;
+  fork_high : P -> word -> word -> option S -> H;
+  allocation_fault : unit -> exception_value
+}.
+
+Definition execute_step {R} (ops : operations)
+    (run : Native.callback (@action P H S W R) R) current :=
+  let invoke {A} (provider : unit -> A) (next : A -> @action P H S W R) :=
+    Native.Invoke provider (fun value => Native.Call_callback run (next value)) in
+  match current with
+  | Done value => Native.Return value
+  | Fault => Native.Invoke (allocation_fault ops) Native.Throw
+  | Root process next => invoke (fun _ => read_root ops process) next
+  | High process next => invoke (fun _ => read_high ops process) next
+  | New_root next => invoke (allocate_root ops) next
+  | Set_root process root next => invoke (fun _ => store_root ops process root) (fun _ => next)
+  | Set_owned process root next => invoke (fun _ => store_owned ops process root) (fun _ => next)
+  | Initial process next => invoke (fun _ => make_initial ops process) next
+  | Set_high process high next => invoke (fun _ => store_high ops process high) (fun _ => next)
+  | Window process next => invoke (fun _ => read_window ops process) next
+  | Window_view window next => invoke (fun _ => view_window ops window) next
+  | Set_window process low high delta cow_low cow_high next =>
+      invoke (fun _ => store_window ops process low high delta cow_low cow_high) (fun _ => next)
+  | Low next => invoke (read_low ops) next
+  | Limit next => invoke (read_limit ops) next
+  | New_readonly low high next => invoke (fun _ => allocate_readonly ops low high) next
+  | Snapshot high next => invoke (fun _ => snapshot_high ops high) next
+  | Fork process low high parent next => invoke (fun _ => fork_high ops process low high parent) next
+  end.
+
+Definition execute {R} (ops : operations) (current : @action P H S W R) :=
+  Native.Export (Native.Bind (Native.New_callback (execute_step ops))
+    (fun run => Native.Call_callback run current)).
+Definition run_ensure (ops : operations) process := execute ops (ensure process).
+Definition run_cow_child (ops : operations) parent process := execute ops (cow_child parent process).
+End Execution.
+
+Definition main:=(@ensure,@ensure_selected,@complete_initial,@install_initial_window,@cow_child,@fork_ready,@run_ensure,@run_cow_child).
