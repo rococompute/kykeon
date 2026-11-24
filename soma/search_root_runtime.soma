@@ -1,0 +1,49 @@
+(** Direct providers and options for the public grep and rg module. *)
+From Soma Require Import Native.
+Import search_owned search_native search_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition command_primitives (build_matcher : build_call) :=
+  Native.Export (
+    getopt <- Native.Call_callback raw_getopt tt ;;
+    no <- Native.Call_callback option_no tt ;;
+    required <- Native.Call_callback option_req tt ;;
+    optional <- Native.Call_callback option_opt tt ;;
+    bre <- Native.Call_callback regex_bre tt ;;
+    ere <- Native.Call_callback regex_ere tt ;;
+    rust <- Native.Call_callback regex_rust tt ;;
+    glob <- Native.Call_callback glob_match tt ;;
+    integer <- Native.Call_callback contextual_word tt ;;
+    Native.Call_callback assemble_primitives
+      (getopt,(no,(required,(optional,(build_matcher,(bre,(ere,(rust,(glob,integer)))))))))).
+
+Definition read_output_options : Native.entry (opts -> output_options) :=
+  Native.Export (
+    get_passthru <- Native.Call_callback read_passthru tt ;;
+    get_replace <- Native.Call_callback read_replace tt ;;
+    get_heading <- Native.Call_callback read_heading tt ;;
+    get_null <- Native.Call_callback read_null tt ;;
+    get_before <- Native.Call_callback read_before tt ;;
+    get_after <- Native.Call_callback read_after tt ;;
+    get_vimgrep <- Native.Call_callback read_vimgrep tt ;;
+    get_column <- Native.Call_callback read_column tt ;;
+    get_line_number <- Native.Call_callback read_line_number tt ;;
+    get_quiet <- Native.Call_callback read_quiet tt ;;
+    get_only <- Native.Call_callback read_only tt ;;
+    get_max_count <- Native.Call_callback read_max_count tt ;;
+    get_files_without <- Native.Call_callback read_files_without tt ;;
+    get_files_with <- Native.Call_callback read_files_with tt ;;
+    get_count_matches <- Native.Call_callback read_count_matches tt ;;
+    get_count_zero <- Native.Call_callback read_count_zero tt ;;
+    get_count <- Native.Call_callback read_count tt ;;
+    get_invert <- Native.Call_callback read_invert tt ;;
+    assemble <- Native.Call_callback assemble_options tt ;;
+    Native.Return (fun options =>
+      assemble (get_invert options) (get_count options) (get_count_zero options)
+        (get_count_matches options) (get_files_with options) (get_files_without options)
+        (get_max_count options) (get_only options) (get_quiet options) (get_line_number options)
+        (get_column options) (get_vimgrep options) (get_after options) (get_before options)
+        (get_null options) (get_heading options) (get_replace options) (get_passthru options))).
+
+Definition main := (command_primitives, read_output_options).

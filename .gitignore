@@ -662,3 +662,6 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/kernel_descriptor_native.ml
 /unikernel/lx/kernel_descriptor_native.mli
+
+/unikernel/lx/search_root_runtime.ml
+/unikernel/lx/search_root_runtime.mli

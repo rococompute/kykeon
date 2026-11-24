@@ -196,5 +196,7 @@ Definition run {G} (append : Native.text_buffer -> string -> unit)
     (advance_action native opts label get set (append buffer)) terminal_action
     (output_step native opts label (output_start opts))
     (finish_action out buffer)).
+Definition make_output_options := Build_output_options.
+
 Definition main := (@output_step,@before_step,output_start,select_binary_plan,binary_selection,
-  finish_binary,@span_count,@run).
+  finish_binary,@span_count,@run,make_output_options).

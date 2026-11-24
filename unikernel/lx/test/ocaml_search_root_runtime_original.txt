@@ -1,0 +1,19 @@
+let primitives : Command.primitives = {
+  getopt = Cmd.getopt;
+  no_argument = Cmd.No;
+  required_argument = Cmd.Req;
+  optional_argument = Cmd.Opt;
+  build_matcher = build;
+  bre = Regex.Bre;
+  ere = Regex.Ere;
+  rust = Regex.Rust;
+  glob = Glob.matches;
+  int_value = Cmd.int_value;
+}
+
+  let options : P.output_options = {
+    P.o_invert=o.invert; o_count=o.count; o_count_zero=o.count_zero; o_count_matches=o.count_matches;
+    o_files_with=o.files_with; o_files_without=o.files_without; o_max_count=o.max_count;
+    o_only=o.only; o_quiet=o.quiet; o_line_number=o.line_number; o_column=o.column; o_vimgrep=o.vimgrep;
+    o_after=o.after; o_before=o.before; o_null=o.null; o_heading=o.heading; o_replace=o.replace; o_passthru=o.passthru
+  } in

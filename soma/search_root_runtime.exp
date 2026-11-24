@@ -1,0 +1,15 @@
+Theorem primitive_assembly_preserves_the_supplied_matcher :
+  forall build_matcher, command_primitives build_matcher =
+   Native.Export (
+    getopt <- Native.Call_callback raw_getopt tt ;;
+    no <- Native.Call_callback option_no tt ;;
+    required <- Native.Call_callback option_req tt ;;
+    optional <- Native.Call_callback option_opt tt ;;
+    bre <- Native.Call_callback regex_bre tt ;;
+    ere <- Native.Call_callback regex_ere tt ;;
+    rust <- Native.Call_callback regex_rust tt ;;
+    glob <- Native.Call_callback glob_match tt ;;
+    integer <- Native.Call_callback contextual_word tt ;;
+    Native.Call_callback assemble_primitives
+      (getopt,(no,(required,(optional,(build_matcher,(bre,(ere,(rust,(glob,integer)))))))))).
+Proof. reflexivity. Qed.

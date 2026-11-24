@@ -1,0 +1,47 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import search_owned search_native.
+
+Local Notation word := PrimInt63.int.
+
+OCaml Native External Type output_options := "Search_output.output_options".
+OCaml Native Get AsFunction read_invert : opts -> bool := "invert".
+OCaml Native Get AsFunction read_count : opts -> bool := "count".
+OCaml Native Get AsFunction read_count_zero : opts -> bool := "count_zero".
+OCaml Native Get AsFunction read_count_matches : opts -> bool := "count_matches".
+OCaml Native Get AsFunction read_files_with : opts -> bool := "files_with".
+OCaml Native Get AsFunction read_files_without : opts -> bool := "files_without".
+OCaml Native Get AsFunction read_max_count : opts -> option word := "max_count".
+OCaml Native Get AsFunction read_only : opts -> bool := "only".
+OCaml Native Get AsFunction read_quiet : opts -> bool := "quiet".
+OCaml Native Get AsFunction read_line_number : opts -> bool := "line_number".
+OCaml Native Get AsFunction read_column : opts -> bool := "column".
+OCaml Native Get AsFunction read_vimgrep : opts -> bool := "vimgrep".
+OCaml Native Get AsFunction read_after : opts -> word := "after".
+OCaml Native Get AsFunction read_before : opts -> word := "before".
+OCaml Native Get AsFunction read_null : opts -> bool := "null".
+OCaml Native Get AsFunction read_heading : opts -> bool := "heading".
+OCaml Native Get AsFunction read_replace : opts -> option string := "replace".
+OCaml Native Get AsFunction read_passthru : opts -> bool := "passthru".
+
+OCaml Native External Value assemble_options :
+  bool -> bool -> bool -> bool -> bool -> bool -> option word -> bool -> bool ->
+  bool -> bool -> bool -> word -> word -> bool -> bool -> option string -> bool ->
+  output_options := "Search_output.make_output_options".
+
+OCaml Native External Type primitives := "Search_command_native.primitives".
+OCaml Native External Value raw_getopt : getopt_call := "Cmd.getopt".
+OCaml Native Constructor option_no : unit -> argument := "Cmd.No" 0.
+OCaml Native Constructor option_req : unit -> argument := "Cmd.Req" 0.
+OCaml Native Constructor option_opt : unit -> argument := "Cmd.Opt" 0.
+OCaml Native Constructor regex_bre : unit -> syntax := "Regex.Bre" 0.
+OCaml Native Constructor regex_ere : unit -> syntax := "Regex.Ere" 0.
+OCaml Native Constructor regex_rust : unit -> syntax := "Regex.Rust" 0.
+OCaml Native External Value glob_match : glob_call := "Glob.matches".
+OCaml Native External Value contextual_word : context_call := "Cmd.int_value".
+OCaml Native Build assemble_primitives :
+  getopt_call -> argument -> argument -> argument -> build_call -> syntax -> syntax -> syntax ->
+  glob_call -> context_call -> primitives :=
+  "getopt" "no_argument" "required_argument" "optional_argument" "build_matcher"
+  "bre" "ere" "rust" "glob" "int_value".

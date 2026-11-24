@@ -480,3 +480,32 @@ let () =
  let current=measure generated in
  if current>old+.8192. then fail "Search quiet loop introduced allocation proportional to the number of lines";
  Printf.printf "PASS: raw Search output phases, exact exceptions, promise identity, Weak lifetimes and 200,000-line allocation (frozen %.0f/generated %.0f B).\n" old current
+
+let () =
+ let primitive = Search.primitives in
+ assert (primitive.getopt == Cmd.getopt && primitive.int_value == Cmd.int_value &&
+         primitive.build_matcher == Search.build && primitive.glob == Glob.matches);
+ let replacement = Some (Bytes.to_string (Bytes.of_string "$1")) in
+ let maximum = Some max_int in
+ let options : Search.opts =
+  {invert=true; count=false; count_zero=true; count_matches=false; files_with=true;
+   files_without=false; max_count=maximum; only=true; quiet=false; with_name=false;
+   line_number=true; column=false; vimgrep=true; after=(-1); before=min_int;
+   null=true; heading=false; replace=replacement; passthru=true;
+   binary_text=false; binary_skip=false; binary_quiet=false} in
+ let frozen (o : Search.opts) : Search_output.output_options =
+  {o_invert=o.invert; o_count=o.count; o_count_zero=o.count_zero; o_count_matches=o.count_matches;
+   o_files_with=o.files_with; o_files_without=o.files_without; o_max_count=o.max_count;
+   o_only=o.only; o_quiet=o.quiet; o_line_number=o.line_number; o_column=o.column; o_vimgrep=o.vimgrep;
+   o_after=o.after; o_before=o.before; o_null=o.null; o_heading=o.heading; o_replace=o.replace; o_passthru=o.passthru} in
+ let checked = Search_root_runtime.read_output_options in
+ let actual = checked options in
+ assert (actual = frozen options && actual.o_replace == replacement && actual.o_max_count == maximum);
+ let allocation read =
+  Gc.full_major ();
+  let before = Gc.allocated_bytes () in
+  for _ = 1 to 100_000 do ignore (Sys.opaque_identity (read options)) done;
+  Gc.allocated_bytes () -. before in
+ let expected = allocation frozen and actual = allocation checked in
+ assert (actual <= expected +. 4096.);
+ Printf.printf "PASS: production Search providers and output option aliases (%.0f/%.0f bytes).\n" expected actual

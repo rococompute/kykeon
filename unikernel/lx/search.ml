@@ -19,18 +19,7 @@ module Command = Search_command_native
 let _, (build, (word_ok, (spans, (expand_replacement, replace_line)))) =
   Search_match_native.commands Regex.Bre Regex.Ere Regex.Rust
 
-let primitives : Command.primitives = {
-  getopt = Cmd.getopt;
-  no_argument = Cmd.No;
-  required_argument = Cmd.Req;
-  optional_argument = Cmd.Opt;
-  build_matcher = build;
-  bre = Regex.Bre;
-  ere = Regex.Ere;
-  rust = Regex.Rust;
-  glob = Glob.matches;
-  int_value = Cmd.int_value;
-}
+let primitives = Search_root_runtime.command_primitives build
 
 let native = Command.native primitives
 
@@ -55,12 +44,7 @@ let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) (st
     output_word = Fun.id; output_line = Array.get ls; output_line_count = Array.length ls;
     output_with_name = (fun () -> o.with_name)
   } in
-  let options : P.output_options = {
-    P.o_invert=o.invert; o_count=o.count; o_count_zero=o.count_zero; o_count_matches=o.count_matches;
-    o_files_with=o.files_with; o_files_without=o.files_without; o_max_count=o.max_count;
-    o_only=o.only; o_quiet=o.quiet; o_line_number=o.line_number; o_column=o.column; o_vimgrep=o.vimgrep;
-    o_after=o.after; o_before=o.before; o_null=o.null; o_heading=o.heading; o_replace=o.replace; o_passthru=o.passthru
-  } in
+  let options = Search_root_runtime.read_output_options o in
   let get = function P.Selected -> st.selected | P.Printed_group -> st.printed_group | P.First_file -> st.first_file in
   let set field value = match field with P.Selected -> st.selected <- value | P.Printed_group -> st.printed_group <- value | P.First_file -> st.first_file <- value in
   P.run Buffer.add_string ctx.out get set native options label
