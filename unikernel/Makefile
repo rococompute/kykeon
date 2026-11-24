@@ -57,6 +57,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_ls
 	python3 ../soma/generate-allocator.py --module shell_chmod
 	python3 ../soma/generate-allocator.py --module shell_mutation
+	python3 ../soma/generate-allocator.py --module shell_mutation_provider
 	python3 ../soma/generate-allocator.py --module shell_links
 	python3 ../soma/generate-allocator.py --module regex_api
 	python3 ../soma/generate-allocator.py --module glob_api
@@ -83,7 +84,9 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_output
 	python3 ../soma/generate-allocator.py --module shell_output_native
 	python3 ../soma/generate-allocator.py --module shell_command
+	python3 ../soma/generate-allocator.py --module shell_command_tools
 	python3 ../soma/generate-allocator.py --module shell_state
+	python3 ../soma/generate-allocator.py --module shell_state_builtins
 	python3 ../soma/generate-allocator.py --module shell_execution
 	python3 ../soma/generate-allocator.py --module textutil_date
 	python3 ../soma/generate-allocator.py --module textutil_date_native
@@ -213,11 +216,13 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module guest_layout
 	python3 ../soma/generate-allocator.py --module kernel_small
 	python3 ../soma/generate-allocator.py --module kernel_object_io
+	python3 ../soma/generate-allocator.py --module kernel_object_provider
 	python3 ../soma/generate-allocator.py --module kernel_objects
 	python3 ../soma/generate-allocator.py --module kernel_public_object
 	python3 ../soma/generate-allocator.py --module kernel_proc_layout
 	python3 ../soma/generate-allocator.py --module kernel_initial_state
 	python3 ../soma/generate-allocator.py --module kernel_creation
+	python3 ../soma/generate-allocator.py --module kernel_creation_provider
 	python3 ../soma/generate-allocator.py --module kernel_flow
 	python3 ../soma/generate-allocator.py --module kernel_flow_runtime
 	python3 ../soma/generate-allocator.py --module kernel_envelope
@@ -256,6 +261,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_filesystem
 	python3 ../soma/generate-allocator.py --module kernel_network
 	python3 ../soma/generate-allocator.py --module kernel_network_storage
+	python3 ../soma/generate-allocator.py --module kernel_network_provider
 	python3 ../soma/generate-allocator.py --module kernel_events
 	python3 ../soma/generate-allocator.py --module kernel_program
 	python3 ../soma/generate-allocator.py --module kernel_runtime
