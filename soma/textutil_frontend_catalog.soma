@@ -1,0 +1,45 @@
+(** Borrow the original Textutil table cells and public names. *)
+From Soma Require Import Native.
+Import textutil_frontend_catalog_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition public_names := Native.Export (
+  value_cat <- Native.Call_callback name_cat tt ;;
+  value_wc <- Native.Call_callback name_wc tt ;;
+  value_sort <- Native.Call_callback name_sort tt ;;
+  value_uniq <- Native.Call_callback name_uniq tt ;;
+  value_cut <- Native.Call_callback name_cut tt ;;
+  value_tr <- Native.Call_callback name_tr tt ;;
+  value_seq <- Native.Call_callback name_seq tt ;;
+  value_tac <- Native.Call_callback name_tac tt ;;
+  value_rev <- Native.Call_callback name_rev tt ;;
+  value_paste <- Native.Call_callback name_paste tt ;;
+  value_comm <- Native.Call_callback name_comm tt ;;
+  value_cmp <- Native.Call_callback name_cmp tt ;;
+  value_mktemp <- Native.Call_callback name_mktemp tt ;;
+  value_date <- Native.Call_callback name_date tt ;;
+  value_head <- Native.Call_callback name_head tt ;;
+  value_checksum <- Native.Call_callback name_checksum tt ;;
+  Native.Call_callback make_names
+    (value_cat, (value_wc, (value_sort, (value_uniq, (value_cut, (value_tr, (value_seq,
+    (value_tac, (value_rev, (value_paste, (value_comm, (value_cmp, (value_mktemp,
+    (value_date, (value_head, value_checksum)))))))))))))))).
+
+Definition public_codes := Native.Export (
+  value_default_error <- Native.Call_callback default_error tt ;;
+  value_sort_error <- Native.Call_callback sort_error tt ;;
+  value_cmp_error <- Native.Call_callback cmp_error tt ;;
+  value_success <- Native.Call_callback success tt ;;
+  Native.Call_callback make_codes (value_default_error,(value_sort_error,(value_cmp_error,value_success)))).
+
+Definition borrow_tables {A B C : Type} (read : A -> B -> C) build canonical :=
+  read build canonical.
+
+Definition public_tables := Native.Export (
+  raw <- Native.Call_callback table_values tt ;;
+  read <- Native.Call_callback read_tables tt ;;
+  build <- Native.Call_callback build_tables tt ;;
+  Native.Return (borrow_tables read build raw)).
+
+Definition main := (public_names, public_codes, public_tables).

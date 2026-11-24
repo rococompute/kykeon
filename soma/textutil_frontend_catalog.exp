@@ -1,0 +1,4 @@
+Theorem catalog_borrows_its_canonical_tables :
+  forall (A B C : Type) (read : A -> B -> C) build canonical,
+    borrow_tables read build canonical = read build canonical.
+Proof. reflexivity. Qed.

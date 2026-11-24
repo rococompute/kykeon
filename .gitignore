@@ -685,3 +685,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/pinbox_bid_runtime.ml
 
 /unikernel/lx/pinbox_bid_runtime.mli
+
+/unikernel/lx/textutil_frontend_catalog.ml
+
+/unikernel/lx/textutil_frontend_catalog.mli

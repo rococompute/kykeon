@@ -231,4 +231,15 @@ Definition diff_numeric_for {A} (table : configuration A) := Native.Export (
   else
     Native.Pure_callback (fun (_ : unit) => numeric table)).
 
-Definition main := (policy_entries, native_tables,@diff_numeric_for).
+Definition forward_tables {A R : Type}
+    (receive : configuration A -> configuration A -> configuration A -> configuration A ->
+    configuration A -> configuration A -> configuration A -> configuration A ->
+    configuration A -> configuration A -> configuration A -> configuration A ->
+    configuration A -> R)
+    (native : tables A) :=
+  receive (cat_table A native) (head_tail_table A native) (wc_table A native) (sort_table A
+    native) (uniq_table A native) (cut_table A native) (tr_table A native) (paste_table A
+    native) (comm_table A native) (diff_table A native) (cmp_table A native) (mktemp_table A
+    native) (checksum_table A native).
+
+Definition main := (policy_entries, native_tables,@diff_numeric_for,@forward_tables).

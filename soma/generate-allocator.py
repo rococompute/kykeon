@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'textutil_frontend_catalog': ("textutil_frontend_catalog", {"catalog_borrows_its_canonical_tables"},
+                                  {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'pinbox_bid_runtime': ("pinbox_bid_runtime", {"archive_mapping_preserves_the_two_operands"},
                            {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2811,6 +2814,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'textutil_frontend_catalog': ("textutil_frontend_catalog_primitives.definition",),
+
     'pinbox_bid_runtime': ("pinbox_bid_primitives.definition",),
 
     'shell_runtime_top': ("shell_io_native.definition", "shell_runtime_top_primitives.definition"),

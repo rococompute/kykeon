@@ -1,0 +1,53 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+OCaml Native External Type names := "Textutil_frontend.names".
+OCaml Native External Type codes := "Textutil_frontend.codes".
+OCaml Native External Type arg := "Cmd.arg".
+OCaml Native External Type option_table (A : Type) := "Textutil_options.configuration".
+OCaml Native External Type frontend_tables (T : Type) := "Textutil_frontend.tables".
+OCaml Native External Type canonical_tables (A : Type) := "Textutil_options.tables".
+Local Notation word := PrimInt63.int.
+Local Notation table := (option_table arg).
+OCaml Native External Value name_cat : string := "Textutil_options.cat_name".
+OCaml Native External Value name_wc : string := "Textutil_options.wc_name".
+OCaml Native External Value name_sort : string := "Textutil_options.sort_name".
+OCaml Native External Value name_uniq : string := "Textutil_options.uniq_name".
+OCaml Native External Value name_cut : string := "Textutil_options.cut_name".
+OCaml Native External Value name_tr : string := "Textutil_options.tr_name".
+OCaml Native External Value name_seq : string := "Textutil_options.seq_name".
+OCaml Native External Value name_tac : string := "Textutil_options.tac_name".
+OCaml Native External Value name_rev : string := "Textutil_options.rev_name".
+OCaml Native External Value name_paste : string := "Textutil_options.paste_name".
+OCaml Native External Value name_comm : string := "Textutil_options.comm_name".
+OCaml Native External Value name_cmp : string := "Textutil_options.cmp_name".
+OCaml Native External Value name_mktemp : string := "Textutil_options.mktemp_name".
+OCaml Native External Value name_date : string := "Textutil_options.date_name".
+OCaml Native External Value name_head : bool -> string := "Textutil_options.head_name".
+OCaml Native External Value name_checksum : string -> string := "Textutil_options.checksum_name".
+OCaml Native External Value default_error : word := "Textutil_options.default_error".
+OCaml Native External Value sort_error : word := "Textutil_options.sort_error".
+OCaml Native External Value cmp_error : word := "Textutil_options.cmp_error".
+OCaml Native External Value success : word := "Textutil_options.success".
+
+OCaml Native Build make_names :
+  string -> string -> string -> string -> string -> string -> string -> string -> string
+  -> string -> string -> string -> string -> string -> (bool -> string) -> (string ->
+  string) -> names :=
+  "name_cat" "name_wc" "name_sort" "name_uniq" "name_cut" "name_tr" "name_seq"
+  "name_tac" "name_rev" "name_paste" "name_comm" "name_cmp" "name_mktemp" "name_date"
+  "name_head" "name_checksum".
+
+OCaml Native Build make_codes :
+  word -> word -> word -> word -> codes :=
+  "default_error" "sort_error" "cmp_error" "success".
+
+OCaml Native External Value table_values : canonical_tables arg := "Textutil_options.native_tables".
+OCaml Native External Value build_tables : table -> table -> table -> table -> table ->
+    table -> table -> table -> table -> table -> table -> table -> table -> frontend_tables
+    table := "Textutil_frontend.build_tables".
+OCaml Native External Value read_tables : (table -> table -> table -> table -> table ->
+    table -> table -> table -> table -> table -> table -> table -> table -> frontend_tables
+    table) -> canonical_tables arg -> frontend_tables table :=
+    "Textutil_options.forward_tables".

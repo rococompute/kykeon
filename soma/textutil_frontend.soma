@@ -173,4 +173,5 @@ Definition run ops operation context arguments := Native.Export (
   Native.Call_callback execute (start (api ops) operation context arguments)).
 End Execution.
 
-Definition main := (policy_entries,@run).
+Definition build_tables := @Tables.
+Definition main := (policy_entries,@run,build_tables).

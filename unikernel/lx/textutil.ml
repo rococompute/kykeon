@@ -32,13 +32,9 @@ let join_lines ~sep ~final lines = P.join_lines sep final lines
    passed without enum/list/context rebuilding. Source chooses each route. *)
 let frontend_native = {
  Textutil_frontend.api={
-  Textutil_frontend.api_names={
-   Textutil_frontend.name_cat=O.cat_name;name_wc=O.wc_name;name_sort=O.sort_name;name_uniq=O.uniq_name;name_cut=O.cut_name;name_tr=O.tr_name;
-   name_seq=O.seq_name;name_tac=O.tac_name;name_rev=O.rev_name;name_paste=O.paste_name;name_comm=O.comm_name;name_cmp=O.cmp_name;name_mktemp=O.mktemp_name;name_date=O.date_name;
-   name_head=O.head_name;name_checksum=O.checksum_name};
-  api_codes={Textutil_frontend.default_error=O.default_error;sort_error=O.sort_error;cmp_error=O.cmp_error;success=O.success};
-  api_tables={Textutil_frontend.table_cat=O.native_tables.cat_table;table_head=O.native_tables.head_tail_table;table_wc=O.native_tables.wc_table;table_sort=O.native_tables.sort_table;table_uniq=O.native_tables.uniq_table;table_cut=O.native_tables.cut_table;table_tr=O.native_tables.tr_table;
-   table_paste=O.native_tables.paste_table;table_comm=O.native_tables.comm_table;table_diff=O.native_tables.diff_table;table_cmp=O.native_tables.cmp_table;table_mktemp=O.native_tables.mktemp_table;table_checksum=O.native_tables.checksum_table};
+  Textutil_frontend.api_names=Textutil_frontend_catalog.public_names;
+  api_codes=Textutil_frontend_catalog.public_codes;
+  api_tables=Textutil_frontend_catalog.public_tables;
   api_runners={Textutil_frontend.runner_cat=ST.run_cat;runner_head=(fun tail ctx opts files->ST.run_head ctx tail opts files);runner_wc=ST.run_wc;runner_sort=SC.run;
    runner_uniq=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Uniq opts operands);
    runner_cut=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Cut opts operands);
