@@ -1,0 +1,23 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type device := "Blk_policy.device".
+OCaml Native External Type block := "Cstruct.t".
+OCaml Native External Type factory := "Blk_policy.factory".
+OCaml Native External Type operations (D : Type; C : Type; B : Type) := "Blk_policy.operations".
+
+OCaml Native External Value policy_chunk : word := "Blk_policy.chunk".
+OCaml Native External Value policy_max_cached : word := "Blk_policy.max_cached".
+OCaml Native External Value policy_create : factory := "Blk_policy.Storage.create".
+OCaml Native External Value policy_native : operations device block buffer := "Blk_policy.Storage.native".
+OCaml Native External Value policy_load : operations device block buffer -> device -> word -> promise block :=
+  "Blk_policy.load_with".
+OCaml Native External Value policy_iter : forall (A : Type),
+  device -> word -> word -> (block -> word -> word -> word -> A) -> promise unit :=
+  "Blk_policy.iter".
+OCaml Native External Value policy_string : operations device block buffer -> device -> word -> word -> promise string :=
+  "Blk_policy.string_with".
+OCaml Native External Value policy_guest : operations device block buffer -> device -> word -> word -> word -> promise unit :=
+  "Blk_policy.guest_with".

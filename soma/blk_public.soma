@@ -1,0 +1,22 @@
+(** The block device's public entry points use the original native storage. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import blk_public_native.
+
+Definition chunk := Native.Export (Native.Call_callback policy_chunk tt).
+Definition max_cached := Native.Export (Native.Call_callback policy_max_cached tt).
+Definition v := Native.Export (Native.Call_callback policy_create tt).
+Definition load := Native.Export (
+  Native.Bind (Native.Call_callback policy_load tt) (fun run =>
+  Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
+  Native.Return (run ops)))).
+Definition iter {A} := Native.Export (Native.Call_callback (policy_iter A) tt).
+Definition read_string := Native.Export (
+  Native.Bind (Native.Call_callback policy_string tt) (fun run =>
+  Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
+  Native.Return (run ops)))).
+Definition read_into_guest := Native.Export (
+  Native.Bind (Native.Call_callback policy_guest tt) (fun run =>
+  Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
+  Native.Return (run ops)))).
+Definition main := (chunk, max_cached, v, load, @iter, read_string, read_into_guest).

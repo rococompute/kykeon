@@ -551,3 +551,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/vfs_storage.ml
 /unikernel/lx/vfs_storage.mli
 /unikernel/lx/soma_algebraic_*.ml
+
+/unikernel/lx/blk.ml
+/unikernel/lx/blk.mli
+/unikernel/lx/blk_bindings.mli

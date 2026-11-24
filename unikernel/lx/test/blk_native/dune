@@ -1,5 +1,5 @@
-(copy_files# ../../{blk,blk_policy,blk_policy_bindings,soma_effect,soma_handles,soma_nat,soma_word64,uint63,float64}.ml)
-(copy_files# ../../blk_policy.mli)
+(copy_files# ../../{blk,blk_bindings,blk_policy,blk_policy_bindings,soma_effect,soma_handles,soma_nat,soma_word64,uint63,float64}.ml)
+(copy_files# ../../{blk,blk_bindings,blk_policy}.mli)
 (copy_files# ../../soma_owned_c2b239e7bb31625505a737f1620d26d256e366e4ea49daecde897e8c75b05676.ml)
 (copy_files# ../../soma_callable_8170e5742d4ffb89ad1d97fd8acaf5f0111b89b6e1724a04c51997cd22dc7f1d.ml)
 
@@ -7,7 +7,7 @@
  (name blk_policy_test)
  (enabled_if (= %{context_name} "default"))
  (modes exe byte)
- (modules blk_policy_test blk_test_trace ocaml_blk_reference guest blk blk_policy blk_policy_adapter
+ (modules blk_policy_test blk_test_trace ocaml_blk_reference guest blk blk_bindings blk_policy blk_policy_adapter
    blk_policy_bindings uint63 soma_nat soma_effect soma_handles soma_word64 float64
    soma_owned_c2b239e7bb31625505a737f1620d26d256e366e4ea49daecde897e8c75b05676
    soma_callable_8170e5742d4ffb89ad1d97fd8acaf5f0111b89b6e1724a04c51997cd22dc7f1d)

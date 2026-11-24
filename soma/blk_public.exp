@@ -1,0 +1,6 @@
+Theorem load_uses_the_native_operations :
+  load = Native.Export (
+    Native.Bind (Native.Call_callback policy_load tt) (fun run =>
+    Native.Bind (Native.Call_callback policy_native tt) (fun ops =>
+    Native.Return (run ops)))).
+Proof. reflexivity. Qed.
