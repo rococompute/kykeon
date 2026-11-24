@@ -28,4 +28,72 @@ Definition bfs{C}sort regex default args:preparation C:=
  Strip sort regex default args(fun selected=>Context(fun context=>Ready context None selected)).
 Definition checksum{C}name args:preparation C:=
  Context(fun context=>Length name(fun count=>Substring name 0%uint63(PrimInt63.sub count 3%uint63)(fun algorithm=>Ready context(Some algorithm)args))).
-Definition main:=(keep,strip_step,@prefixed,@ugrep,@bfs,@checksum).
+
+(** The native list collector and context factory remain borrowed. The request
+    is consumed before invoking the command that receives the result. *)
+From Soma Require Native.
+
+Record arguments_intrinsics (C : Type) := {
+  filter_args : (string -> bool) -> list string -> list string;
+  starts_text : string -> string -> bool;
+  text_length : string -> PrimInt63.int;
+  text_slice : string -> PrimInt63.int -> PrimInt63.int -> string;
+  create_context : (unit -> C) -> C
+}.
+Arguments filter_args {C} _.
+Arguments starts_text {C} _.
+Arguments text_length {C} _.
+Arguments text_slice {C} _.
+Arguments create_context {C} _.
+
+Fixpoint strip_initial sort regex default args {struct args} : list string :=
+  match args with
+  | first :: second :: tail =>
+      if String.eqb first sort || (String.eqb first regex && String.eqb second default)
+      then strip_initial sort regex default tail
+      else args
+  | _ => args
+  end.
+
+Fixpoint execute_preparation {C} (native : arguments_intrinsics C) (context : unit -> C)
+    (current : preparation C) {struct current} : Native.triple C (option string) (list string) :=
+  match current with
+  | Ready context algorithm args => Native.Triple context algorithm args
+  | Context next =>
+      let value := create_context native context in
+      execute_preparation native context (next value)
+  | Filter ignore hidden encoding args next =>
+      let values := filter_args native (keep ignore hidden encoding (starts_text native)) args in
+      execute_preparation native context (next values)
+  | Strip sort regex default args next =>
+      let values := strip_initial sort regex default args in
+      execute_preparation native context (next values)
+  | Length name next =>
+      let value := text_length native name in
+      execute_preparation native context (next value)
+  | Substring name start count next =>
+      let value := text_slice native name start count in
+      execute_preparation native context (next value)
+  end.
+
+Definition selected_arguments {C} (answer : Native.triple C (option string) (list string)) :=
+  match answer with Native.Triple context _ args => (context, args) end.
+
+Definition prefixed_with {C} native (context : unit -> C) prefix args :=
+  selected_arguments (execute_preparation native context (prefixed prefix args)).
+Definition ugrep_with {C} (native : arguments_intrinsics C) (context : unit -> C)
+    ignore hidden encoding args :=
+  let values := filter_args native (keep ignore hidden encoding (starts_text native)) args in
+  let bound := create_context native context in
+  (bound, values).
+Definition bfs_with {C} native (context : unit -> C) sort regex default args :=
+  selected_arguments (execute_preparation native context (bfs sort regex default args)).
+Definition checksum_with {C} native (context : unit -> C) name (args : list string)
+    : Native.triple string C (list string) :=
+  let bound := create_context native context in
+  let length := text_length native name in
+  let algorithm := text_slice native name 0%uint63 (PrimInt63.sub length 3%uint63) in
+  Native.Triple algorithm bound args.
+
+Definition main := (keep,strip_step,@prefixed,@ugrep,@bfs,@checksum,
+  @prefixed_with,@ugrep_with,@bfs_with,@checksum_with).

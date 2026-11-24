@@ -1,0 +1,3 @@
+Theorem context_factory_preserves_borrowed_value : forall context_value,
+  (fun make : unit -> context => make tt) (fun _ => context_value) = context_value.
+Proof. reflexivity. Qed.

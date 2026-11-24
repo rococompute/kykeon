@@ -35,3 +35,14 @@ Proof. intros;unfold strip_step;rewrite H,H0;reflexivity. Qed.
 Theorem encoding_filter_follows_both_exact_tests:forall ignore hidden encoding starts text,
  String.eqb text ignore=false->String.eqb text hidden=false->starts encoding text=true->keep ignore hidden encoding starts text=false.
 Proof. intros;unfold keep;rewrite H,H0,H1;reflexivity. Qed.
+
+Theorem strip_initial_empty : forall sort regex default,
+  strip_initial sort regex default [] = [].
+Proof. reflexivity. Qed.
+
+Theorem original_context_precedes_checksum_length : forall C native (context : unit -> C) name args,
+  checksum_with native context name args =
+    Native.Triple
+      (text_slice native name 0%uint63 (PrimInt63.sub (text_length native name) 3%uint63))
+      (create_context native context) args.
+Proof. reflexivity. Qed.

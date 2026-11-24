@@ -14,7 +14,10 @@ let replace_fields record fields body=
  let record=Obj.repr record in let old=List.map(fun(i,v)->i,Obj.field record i,v)fields in
  List.iter(fun(i,_,v)->Obj.set_field record i v)old;
  Fun.protect body~finally:(fun()->List.iter(fun(i,v,_)->Obj.set_field record i v)old)
-let with_observations body=replace_fields A.native[0,Obj.repr R.filter;1,Obj.repr R.starts_with;2,Obj.repr R.length;3,Obj.repr R.substring;4,Obj.repr R.context]body
+let with_observations body =
+ let fields = [0,Obj.repr R.filter;1,Obj.repr R.starts_with;2,Obj.repr R.length;3,Obj.repr R.substring;4,Obj.repr R.context] in
+ replace_fields A.native fields (fun () ->
+   replace_fields Shell_compat_arguments_native.native fields body)
 let operations=[Command.Builtin_egrep;Command.Builtin_fgrep;Command.Builtin_ugrep;Command.Builtin_bfs;Command.Builtin_md5sum]
 let fixtures=[[];[""];["x"];["--ignore-files"];["--hidden"];["--encoding="];["--encoding=utf8"];["--Encoding=utf8"];["--hidden";"x";"--ignore-files";"--encoding=ascii";"tail"];
  ["-S"];["-S";"x"];["-S";"x";"tail"];["-regextype";"findutils-default";"tail"];["-regextype";"other";"-S";"x"];

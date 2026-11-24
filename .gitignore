@@ -579,3 +579,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_io.ml
 /unikernel/lx/shell_io.mli
 /unikernel/lx/shell_io_bindings.mli
+
+/unikernel/lx/shell_compat_arguments_native.ml
+/unikernel/lx/shell_compat_arguments_native.mli

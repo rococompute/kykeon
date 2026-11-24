@@ -609,20 +609,20 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_wc -> Textutil.wc (ctx ()) args
       | Command.Builtin_grep -> Search.grep (ctx ()) args
       | Command.Builtin_egrep ->
-          let context,selected=Shell_compat_arguments_adapter.prefixed ctx "-E" args in
+          let context,selected=Shell_compat_arguments.prefixed_with Shell_compat_arguments_native.native ctx "-E" args in
           Search.grep context selected
       | Command.Builtin_fgrep ->
-          let context,selected=Shell_compat_arguments_adapter.prefixed ctx "-F" args in
+          let context,selected=Shell_compat_arguments.prefixed_with Shell_compat_arguments_native.native ctx "-F" args in
           Search.grep context selected
       | Command.Builtin_rg -> Search.rg (ctx ()) args
       (* Claude Code's shell snapshot runs grep and find as its embedded
          ugrep and bfs, (exec -a ugrep /usr/bin/claude -G --ignore-files
          ...): the same searches, with their extra options dropped *)
       | Command.Builtin_ugrep ->
-          let context,selected=Shell_compat_arguments_adapter.ugrep ctx ~ignore:"--ignore-files" ~hidden:"--hidden" ~encoding:"--encoding=" args in
+          let context,selected=Shell_compat_arguments.ugrep_with Shell_compat_arguments_native.native ctx "--ignore-files" "--hidden" "--encoding=" args in
           Search.grep context selected
       | Command.Builtin_bfs ->
-          let context,selected=Shell_compat_arguments_adapter.bfs ctx ~sort:"-S" ~regex:"-regextype" ~default:"findutils-default" args in
+          let context,selected=Shell_compat_arguments.bfs_with Shell_compat_arguments_native.native ctx "-S" "-regextype" "findutils-default" args in
           Findx.find context selected
       | Command.Builtin_sed -> Sed.run (ctx ()) args
       | Command.Builtin_find -> Findx.find (ctx ()) args
@@ -640,7 +640,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_cmp -> Textutil.cmp (ctx ()) args
       | Command.Builtin_mktemp -> Textutil.mktemp (ctx ()) args
       | Command.Builtin_md5sum ->
-          let algorithm,context,selected=Shell_compat_arguments_adapter.checksum ctx name args in
+          let algorithm,context,selected=Shell_compat_arguments.checksum_with Shell_compat_arguments_native.native ctx name args in
           Textutil.checksum algorithm context selected
       | Command.Builtin_date -> Textutil.date (ctx ()) args
       | Command.Builtin_nl ->

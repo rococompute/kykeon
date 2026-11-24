@@ -1,0 +1,15 @@
+From Soma Require Import Native.
+Import shell_compat_arguments_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_program : Native.program (intrinsics context) :=
+  filter <- Native.Call_callback raw_filter tt ;;
+  starts <- Native.Call_callback raw_prefix tt ;;
+  length <- Native.Call_callback raw_length tt ;;
+  substring <- Native.Call_callback raw_substring tt ;;
+  Native.Call_callback make_arguments
+    (filter,(starts,(length,(substring,fun make => make tt)))).
+Definition native := Native.Export native_program.
+Definition main := native.

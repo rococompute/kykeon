@@ -1,0 +1,19 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Value raw_filter : (string -> bool) -> list string -> list string :=
+  "List.filter".
+OCaml Native External Value raw_prefix : string -> string -> bool := "Cmd.starts_with".
+OCaml Native External Value raw_length : string -> PrimInt63.int := "String.length".
+OCaml Native External Value raw_substring : string -> PrimInt63.int -> PrimInt63.int -> string :=
+  "String.sub".
+OCaml Native External Type intrinsics (C : Type) := "Shell_compat_arguments.arguments_intrinsics".
+OCaml Native Build make_arguments :
+  ((string -> bool) -> list string -> list string) ->
+  (string -> string -> bool) ->
+  (string -> PrimInt63.int) ->
+  (string -> PrimInt63.int -> PrimInt63.int -> string) ->
+  ((unit -> context) -> context) -> intrinsics context :=
+  "filter_args" "starts_text" "text_length" "text_slice" "create_context".
