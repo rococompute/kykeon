@@ -565,3 +565,4 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_objects.ml
 /unikernel/lx/kernel_objects.mli
 /unikernel/lx/kernel_objects_bindings.mli
+/unikernel/config.ml

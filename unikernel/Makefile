@@ -3,12 +3,13 @@
 # from kykeon's opam switch (../scripts/setup-toolchain.sh creates it), or
 # from PATH with OPAM_EXEC= .
 #
-# config.ml links the unikernel at 3 GiB (~text_start) and declares the solo5
+# The generated config.ml links the unikernel at 3 GiB (~text_start) and declares the solo5
 # user memory below it (~user_memory), where the guest's non-PIE Linux
 # executables (linked at 0x400000 or 0x1000000) are loaded and run. Run with
 # --mem=4096. Needs solo5 and mirage with user memory (solo5-mac).
 
 KYKEON_SWITCH ?= kykeon
+SOMA ?= soma
 OPAM_EXEC ?= opam exec --switch=$(KYKEON_SWITCH) --
 
 all: dist/agent.hvt
@@ -205,6 +206,10 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module elf_stack
 	python3 ../soma/generate-allocator.py --module elf_header
 	python3 ../soma/generate-allocator.py --module elf_load
+
+config.ml: soma.toml
+	@set -e; tmp=$$(mktemp "$@.XXXXXXXX"); trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
+	  "$(SOMA)" mirage-config . > "$$tmp"; mv "$$tmp" "$@"
 
 dune.build: config.ml
 	$(OPAM_EXEC) mirage configure -t hvt
