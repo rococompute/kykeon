@@ -1,6 +1,7 @@
 (** Public regex composition. Re trees, compilation, records and exception
     views are native primitives; existing checked AST choices remain bridges. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
 From Stdlib Require Import List Strings.String.
 Import ListNotations.
 Inductive problem E:=Pattern_bad(message:string)|Pattern_other(error:E).
@@ -35,4 +36,119 @@ Arguments Map_single{G}_ _. Arguments Map_pair{G}_ _ _ _. Arguments Map_done{G}.
 Definition map_step {G}(values:list G):mapping G:=match values with
  |[]=>Map_done|[one]=>Map_single one 0%uint63
  |first::second::rest=>Map_pair first second 0%uint63 rest end.
-Definition main:=(@to_re,@compile,@fixed,@map_step).
+Definition policy_entries:=(@to_re,@compile,@fixed,@map_step).
+
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Execution.
+Context {A C R Y : Type}.
+Local Notation plan := (action A C R Y Handles.exception_value).
+Local Notation output := (outcome A R).
+
+Record operations := {
+  parse : Y -> string -> (A * word)%type;
+  icase : bool -> A -> A;
+  prepare : Y -> A -> A;
+  literal : bool -> string -> A;
+  compile_tree : A -> C;
+  record_compiled : C -> word -> R;
+  classify : Handles.exception_value -> problem Handles.exception_value
+}.
+
+Definition finish (work : plan) : Native.program output :=
+  match work with
+  | Done value => Native.Return value
+  | Raise error => Native.Throw error
+  | _ => Native.Assert_failure "lx/regex_api_adapter.ml" 6 70
+  end.
+
+Definition parse_phase
+ (parse : Y -> string -> (A * word)%type)
+ (classify : Handles.exception_value -> problem Handles.exception_value)
+ (after : plan -> Native.program output) (work : plan) :=
+  match work with
+  | Parse syntax pattern next failed =>
+    Native.Borrowed_scope tt
+      (Native.Protect
+        (Native.Invoke (fun _ => parse syntax pattern) (fun value => Native.Return (Native.Ok value)))
+        (fun error => Native.Return (Native.Error error)))
+      (fun parsed => match parsed with
+       | Native.Ok value => after (next value)
+       | Native.Error error => finish (failed (classify error))
+       end)
+  | other => finish other
+  end.
+
+Definition icase_phase icase (after : plan -> Native.program output) (work : plan) :=
+  match work with
+  | Icase enabled tree next => Native.Invoke (fun _ => icase enabled tree) (fun value => after (next value))
+  | other => finish other
+  end.
+
+Definition prepare_phase prepare (after : plan -> Native.program output) (work : plan) :=
+  match work with
+  | Prepare syntax tree next => Native.Invoke (fun _ => prepare syntax tree) (fun value => after (next value))
+  | other => finish other
+  end.
+
+Definition literal_phase literal (after : plan -> Native.program output) (work : plan) :=
+  match work with
+  | Literal enabled text next => Native.Invoke (fun _ => literal enabled text) (fun value => after (next value))
+  | other => finish other
+  end.
+
+Definition compile_phase compile (after : plan -> Native.program output) (work : plan) :=
+  match work with
+  | Compile tree next => Native.Invoke (fun _ => compile tree) (fun value => after (next value))
+  | other => finish other
+  end.
+
+Definition record_phase record_value (work : plan) :=
+  match work with
+  | Record compiled groups next =>
+    Native.Invoke (fun _ => record_value compiled groups) (fun value => finish (next value))
+  | other => finish other
+  end.
+
+Definition run_tree parse classify icase work :=
+  parse_phase parse classify (icase_phase icase finish) work.
+
+Definition run_compiled parse classify icase prepare compile record_value work :=
+  parse_phase parse classify (icase_phase icase
+    (prepare_phase prepare (compile_phase compile (record_phase record_value)))) work.
+
+Definition run_fixed literal compile record_value work :=
+  literal_phase literal (compile_phase compile (record_phase record_value)) work.
+
+Definition tree (ops : operations) work := Native.Export (
+  Native.Borrowed_scope tt (run_tree (parse ops) (classify ops) (icase ops) work)
+    (fun result => match result with
+  | Tree value => Native.Return (Native.Ok value)
+  | Rejected message => Native.Return (Native.Error message)
+  | _ => Native.Assert_failure "lx/regex_api_adapter.ml" 35 103
+    end)).
+
+Definition compile_checked (ops : operations) work := Native.Export (
+  Native.Borrowed_scope tt (run_compiled (parse ops) (classify ops) (icase ops) (prepare ops)
+      (compile_tree ops) (record_compiled ops) work)
+    (fun result => match result with
+  | Built value => Native.Return (Native.Ok value)
+  | Rejected message => Native.Return (Native.Error message)
+  | _ => Native.Assert_failure "lx/regex_api_adapter.ml" 36 112
+    end)).
+
+Definition fixed_checked (ops : operations) work := Native.Export (
+  Native.Borrowed_scope tt (run_fixed (literal ops) (compile_tree ops) (record_compiled ops) work)
+    (fun result => match result with
+  | Built value => Native.Return value
+  | _ => Native.Assert_failure "lx/regex_api_adapter.ml" 37 69
+    end)).
+End Execution.
+
+Definition offset_program {G V} (offset : G -> word -> V) (groups : list G) :=
+  mapper <- Native.New_callback (fun _ group => Native.tail_invoke (fun _ => offset group 0%uint63)) ;;
+  Native.List_map mapper groups.
+Definition offsets {G V} offset groups := Native.Export (@offset_program G V offset groups).
+Definition main := (policy_entries,@tree,@compile_checked,@fixed_checked,@offsets).

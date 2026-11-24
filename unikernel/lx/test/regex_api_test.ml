@@ -1,5 +1,6 @@
 module O=Ocaml_regex_api_reference
-module A=Regex_api_adapter
+module A=Regex_api
+module Frozen=Regex_api_adapter
 module P=Regex_api
 exception Fault of string
 let checked=ref 0
@@ -180,3 +181,27 @@ let ()=
  for _=1 to 1500 do let text=String.init(Random.State.int rng 24)(fun _->"abc.*+?()[]{}\\|^$".[Random.State.int rng 17])in
  ignore(compare(Random.State.int rng 4)(Random.State.bool rng)(List.nth[Regex.Bre;Regex.Ere;Regex.Rust](Random.State.int rng 3))text)done;
  Printf.printf "PASS: %d regex public wrapper/record/error-alias/Re-result/ordered fault comparisons match frozen OCaml.\n%!" !checked
+
+let () =
+ let error = Failure "native stage" in
+ let emit label value = events := (label,[]) :: !events;value in
+ let old = {
+  Frozen.parse=(fun () _ -> emit "parse" (17,2));
+  icase=(fun _ tree -> emit "icase" tree);prepare=(fun () tree -> emit "prepare" tree);
+  literal=(fun _ _ -> emit "literal" 17);compile=(fun _ -> raise error);
+  record=(fun tree groups -> emit "record" (tree,groups));
+  classify=(fun fault -> emit "classify" (P.Pattern_other fault))
+ } in
+ let fresh = {
+  P.parse=old.parse;icase=old.icase;prepare=old.prepare;literal=old.literal;
+  compile_tree=old.compile;record_compiled=old.record;classify=old.classify
+ } in
+ let trace run =
+  events := [];
+  let escaped = try ignore (run (P.compile true () "a")); false with actual -> actual == error in
+  escaped, List.rev !events
+ in
+ let expected = trace (Frozen.compiled old) in
+ if not (fst expected) || trace (P.compile_checked fresh) <> expected then
+  failwith "regex protected the wrong native invocation";
+ print_endline "PASS: exact frozen parser/compile failure boundary and exception identity."

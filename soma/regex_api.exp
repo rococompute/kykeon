@@ -25,3 +25,18 @@ Proof. reflexivity. Qed.
 Theorem paired_offsets_precede_output_construction : forall G first second rest,
  @map_step G(first::second::rest)=Map_pair first second 0%uint63 rest.
 Proof. reflexivity. Qed.
+Theorem native_parse_recovers_only_the_parser :
+ forall A C R Y parse classify after syntax pattern next failed,
+ @parse_phase A C R Y parse classify after (Parse syntax pattern next failed) =
+ Native.Borrowed_scope tt
+  (Native.Protect
+   (Native.Invoke (fun _ => parse syntax pattern) (fun value => Native.Return (Native.Ok value)))
+   (fun error => Native.Return (Native.Error error)))
+  (fun result => match result with
+   | Native.Ok value => after (next value)
+   | Native.Error error => finish (failed (classify error))
+   end).
+Proof. reflexivity. Qed.
+Theorem native_finished_plan_returns_directly : forall A C R Y value,
+ @finish A C R Y (Done value) = Native.Return value.
+Proof. reflexivity. Qed.

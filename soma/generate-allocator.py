@@ -723,6 +723,7 @@ MODULES = {
         'hardlink_increment_precedes_add',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'regex_api': ('regex_api', {
+        'native_parse_recovers_only_the_parser', 'native_finished_plan_returns_directly',
         'bad_parse_becomes_error',
         'other_parse_exception_is_forwarded',
         'case_mapping_follows_parse_success',
