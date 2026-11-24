@@ -1031,7 +1031,7 @@
  (name find_command_test)
  (modes byte exe)
  (enabled_if (= %{context_name} "default"))
- (modules find_command_test ocaml_find_command_reference)
+ (modules find_command_test ocaml_find_command_reference ocaml_findx_root_reference)
  (libraries shell_test_support lwt.unix)
  (flags (:standard -w -32-27-26-37-69)))
 (rule

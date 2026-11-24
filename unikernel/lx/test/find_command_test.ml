@@ -1,6 +1,7 @@
 module P=Find_command
 module E=Find_expression
 module R=Ocaml_find_command_reference
+module F=Ocaml_findx_root_reference
 let checked=ref 0
 let check label condition=incr checked;if not condition then failwith label
 let context=Lwt.new_key()
@@ -114,7 +115,7 @@ let public_routes()=
  let markers=[
   Failure(Bytes.to_string(Bytes.of_string "public Find provider failure"));
   Findx.Bad(Bytes.to_string(Bytes.of_string "public Find Bad outside setup"));
-  Vfs.Err 17
+  Vfs.Err 17; Findx.Quit
  ] in
  let run engine args mode cancel exact_error=
   let events=ref[] and pending=Queue.create() and promises=ref[] and calls=ref 0 in
@@ -142,7 +143,10 @@ let public_routes()=
   let prior_clock= !Vfs.now in
   let classify error=
    if error==exact_error then "exact marker"
-   else match error with Findx.Bad message->"setup Bad:"^message | _->Printexc.to_string error in
+   else match error with
+   | Findx.Bad message|F.Bad message->"setup Bad:"^message
+   | Findx.Quit|F.Quit->"public Quit"
+   | _->Printexc.to_string error in
   let observe()=
    let pending_result=try `Promise(engine ctx args)with e->`Thrown(classify e) in
    let stage()=match pending_result with
@@ -166,6 +170,9 @@ let public_routes()=
   (if mode=0 && List.mem "-exec" args then
     let _,_,_,events=expected in
     check "raw public fixture executes both command forms" (List.exists(fun (_,event,_)->event="exec")events));
+  let frozen_marker=match marker with Findx.Bad message->F.Bad message|Findx.Quit->F.Quit|other->other in
+  check "exact frozen Findx root has the same provider and exception phases"
+    (run F.find args mode cancel frozen_marker=expected);
   check ("public Find provider/phase/exception identity: "^String.concat " " args)
     (run Findx.find args mode cancel marker=expected)) [false;true] done)markers)cases;
  print_endline "Find public and exact frozen routes preserve provider order, context, exact faults, settlement and cancellation."
@@ -186,3 +193,52 @@ let ()=
  check "production Bad-only setup report"(run["-unknown"]=1&&Buffer.contents out=""&&Buffer.contents err="find: unknown predicate `-unknown'\n");
  public_stream_tail();public_routes();
  Printf.printf"Find command: %d handle/stream/primary/default/setup-catch/context/async/cancellation comparisons passed\n"!checked
+
+let ()=
+ let same name before after=check ("Findx borrowed public "^name) (Obj.repr before==Obj.repr after) in
+ same "replace_all" F.replace_all Findx.replace_all;
+ same "kind_char" F.kind_char Findx.kind_char;
+ same "perm_string" F.perm_string Findx.perm_string;
+ same "months" F.months Findx.months;
+ same "tm_of" F.tm_of Findx.tm_of;
+ same "ls_time" F.ls_time Findx.ls_time;
+ same "parse_size_units" F.parse_size_units Findx.parse_size_units;
+ same "parse_number" F.parse_number Findx.parse_number;
+ same "parse_perm" F.parse_perm Findx.parse_perm;
+ same "printf_directive" F.printf_directive Findx.printf_directive;
+ same "cmp_ok" F.cmp_ok Findx.cmp_ok;
+ same "xargs_spec" F.xargs_spec Findx.xargs_spec;
+ same "split_quoted" F.split_quoted Findx.split_quoted;
+ same "delim_of" F.delim_of Findx.delim_of;
+ same "xargs" F.xargs Findx.xargs;
+ let path=Bytes.to_string(Bytes.of_string "same-entry") in
+ let node=Vfs.new_file path in
+ let original:F.entry={display=path;rel=path;node;lnode=node;depth=4;start=path;pruned=false} in
+ let current:Findx.entry=original in
+ current.pruned<-true;
+ check "Findx re-exports the nominal borrowed entry record"
+  (original==current&&original.pruned&&current.node==node&&current.display==path);
+ let before : string F.expression=F.And(F.Prim path,F.Comma(F.Not(F.Prim path),F.Or(F.Prim path,F.Prim path))) in
+ let after : string Findx.expression=before in
+ check "Findx re-exports the nominal expression constructors" (after==before);
+ let message=Bytes.to_string(Bytes.of_string "meaningful Find error") in
+ let fault=Findx.Bad message in
+ check "Findx public exception declaration retains the slot and payload"
+  (Printexc.exn_slot_name fault="Findx.Bad" &&
+   Printexc.to_string fault=Printf.sprintf "Findx.Bad(%S)" message &&
+   (match fault with Findx.Bad raw->raw==message|_->false) &&
+   Printexc.exn_slot_name Findx.Quit="Findx.Quit" &&
+   Printexc.to_string Findx.Quit="Findx.Quit");
+ let old fn argument=try `Value(fn argument)with
+  | F.Bad message->`Bad message
+  | fault->`Throw(Printexc.exn_slot_name fault,Printexc.to_string fault) in
+ let fresh fn argument=try `Value(fn argument)with
+  | Findx.Bad message->`Bad message
+  | fault->`Throw(Printexc.exn_slot_name fault,Printexc.to_string fault) in
+ List.iter(fun argument->
+  check "Findx size parser value or typed Bad payload"
+    (old F.size_units argument=fresh Findx.size_units argument);
+  check "Findx comparison parser value or typed Bad payload"
+    (old F.num_cmp argument=fresh Findx.num_cmp argument)
+ )["";"1";"+7";"-12";"0c";"3k";"1M";"7T";"bad";"9223372036854775807";"\000q"];
+ Printf.printf"PASS: exact Findx public helper, type and exception slot aliases (%d total).\n" !checked

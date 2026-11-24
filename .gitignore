@@ -173,6 +173,7 @@ unikernel/lx/find_expression.ml
 unikernel/lx/find_expression.mli
 unikernel/lx/find_expression_native.ml
 unikernel/lx/find_expression_native.mli
+unikernel/lx/findx.ml
 unikernel/lx/tty_screen.ml
 unikernel/lx/tty_screen.mli
 unikernel/lx/pinbox_protocol.ml

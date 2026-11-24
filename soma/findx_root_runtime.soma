@@ -1,0 +1,38 @@
+(** Public Find error handling over the existing command and formatter. *)
+From Soma Require Native.
+From Soma Require Import Handles.
+From Stdlib Require Import List Strings.String.
+Import findx_root_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition recover_bad error :=
+  message <- Native.Call_callback bad_message error ;;
+  match message with
+  | Some message => Native.Return (Native.Error message : Native.result expression string)
+  | None => Native.Throw error
+  end.
+Definition catch_bad body :=
+  Native.Protect (Native.Invoke body (fun value => Native.Return (Native.Ok value))) recover_bad.
+Definition is_quit error :=
+  marker <- Native.Call_callback quit_case error ;;
+  Native.Return (match marker with Some _ => true | None => false end).
+
+Definition unwrap_result {A} (result : Native.result A string) :=
+  match result with
+  | Native.Ok value => Native.Return value
+  | Native.Error message =>
+    error <- Native.Call_callback make_bad message ;;
+    Native.Throw error
+  end.
+Definition unwrap {A} (parse : string -> Native.result A string) spec := Native.Export (
+  Native.Invoke (fun _ => parse spec) unwrap_result).
+
+Definition find := Native.Export (
+  run <- Native.Call_callback command_driver tt ;;
+  catch <- Native.New_callback (fun _ => catch_bad) ;;
+  quit <- Native.Call_callback quit_value tt ;;
+  check <- Native.New_callback (fun _ => is_quit) ;;
+  Native.Return (run make_bad catch quit check)).
+Definition main := (@unwrap,find).

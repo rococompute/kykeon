@@ -1,0 +1,19 @@
+From Soma Require Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+OCaml Native External Type ctx := "Cmd.ctx".
+OCaml Native External Type expression := "Find_expression.native_expression".
+
+(* The public root declares these exceptions before its generated bindings.
+   Keeping the declarations there preserves their OCaml exception slot names. *)
+OCaml Native Constructor make_bad : string -> Handles.exception_value := "Bad" 1.
+OCaml Native Case bad_message : Handles.exception_value -> option string := "Bad" 1.
+OCaml Native External Exception quit_value := "Quit".
+OCaml Native Case quit_case : Handles.exception_value -> option unit := "Quit" 0.
+
+OCaml Native External Value command_driver :
+  Native.callback string Handles.exception_value ->
+  Native.callback (unit -> expression) (Native.result expression string) ->
+  Handles.exception_value -> Native.callback Handles.exception_value bool ->
+  ctx -> list string -> Handles.promise PrimInt63.int := "Find_command_native.run".

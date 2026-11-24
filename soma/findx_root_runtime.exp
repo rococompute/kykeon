@@ -1,0 +1,12 @@
+Theorem successful_parse_returns_original_payload : forall A (value : A),
+  unwrap_result (Native.Ok value) = Native.Return value.
+Proof. reflexivity. Qed.
+
+Theorem catches_only_the_native_bad_constructor : forall error,
+  recover_bad error = Native.Bind (Native.Call_callback bad_message error)
+    (fun message =>
+      match message with
+      | Some message => Native.Return (Native.Error message : Native.result expression string)
+      | None => Native.Throw error
+      end).
+Proof. reflexivity. Qed.
