@@ -75,3 +75,21 @@ Proof. intros. eexists. reflexivity. Qed.
 Theorem string_allocates_before_iteration : forall T B(device:T)offset size,
  @string_start T B device offset size=String_make size(fun buffer=>String_map device offset size buffer).
 Proof. reflexivity. Qed.
+
+Theorem load_read_keeps_bind_boundary : forall T C B (ops : @operations T C B)
+    (self : Native.callback (@load_action T C) (promise C)) device sector buffer next,
+  load_dispatch ops self (Pending_read device sector buffer next) =
+    Native.Promise_bind_entry
+      (fun _ => Native.Export (Native.Call_callback3 (op_read ops) device sector buffer))
+      (fun _ => Native.Export (Native.Call_callback self (next tt))).
+Proof. reflexivity. Qed.
+
+Theorem guest_read_carries_only_following_action : forall T C B R (ops : @operations T C B)
+    (self : Native.callback (@unit_action T C
+      (Native.callback C (Native.callback PrimInt63.int (Native.callback PrimInt63.int
+        (Native.callback PrimInt63.int R))))) (promise unit)) device sector buffer next,
+  unit_dispatch ops self (Pending_unit_read device sector buffer next) =
+    Native.Promise_bind_entry
+      (fun _ => Native.Export (Native.Call_callback3 (op_read ops) device sector buffer))
+      (fun _ => Native.Export (Native.Call_callback self next)).
+Proof. reflexivity. Qed.

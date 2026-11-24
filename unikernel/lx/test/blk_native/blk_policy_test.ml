@@ -10,18 +10,31 @@ type case={operation:operation;sector:int;size:int;order:int list;cached:int lis
  modes:T.delivery list;mutation:int;cancel:int option;pending:bool;production:bool}
 let base={operation=Load 0;sector=512;size=128*P.chunk;order=[];cached=[];modes=[];
  mutation=0;cancel=None;pending=false;production=false}
-type device=Old of O.t|New of Blk.t
-let cache=function Old t->t.O.cache|New t->t.Blk.cache
-let order=function Old t->t.O.order|New t->t.Blk.order
-let set_order device value=match device with Old t->t.O.order<-value|New t->t.Blk.order<-value
-let ops={A.native with
+type implementation=Original|Frozen|Source
+type device=Old of O.t|Adapter of A.t|New of Blk.t
+let cache=function Old t->t.O.cache|Adapter t->t.A.cache|New t->t.Blk.cache
+let order=function Old t->t.O.order|Adapter t->t.A.order|New t->t.Blk.order
+let set_order device value=match device with Old t->t.O.order<-value|Adapter t->t.A.order<-value|New t->t.Blk.order<-value
+let frozen_ops={A.native with
  A.find=(fun device index->T.Hashtbl.find_opt device.A.cache index);
  make=T.Cstruct.create;replace=(fun device index value->T.Hashtbl.replace device.A.cache index value);
  remove=(fun device index->T.Hashtbl.remove device.A.cache index);
  sub=T.Cstruct.sub;poke=T.poke_cstruct;bytes=T.Bytes.create;blit=T.Cstruct.blit_to_bytes;text=T.Bytes.unsafe_to_string}
-let capture ?failure ?(fault=T.Injected 0)c original=
+let ops={P.Storage.native with
+ P.op_find=(fun device index->T.Hashtbl.find_opt device.Blk.cache index);
+ op_make=T.Cstruct.create;op_replace=(fun device index value->T.Hashtbl.replace device.Blk.cache index value);
+ op_remove=(fun device index->T.Hashtbl.remove device.Blk.cache index);
+ op_sub_block=T.Cstruct.sub;op_poke=T.poke_cstruct;op_bytes=T.Bytes.create;op_blit=T.Cstruct.blit_to_bytes;op_text=T.Bytes.unsafe_to_string}
+let capture ?failure ?(fault=T.Injected 0)c implementation=
+ let error e=
+  if (e=fault && e!=fault) || (e=Division_by_zero && e!=Division_by_zero)
+  then raise(T.Harness_failure"primitive exception identity changed");
+  error e in
  T.enabled:=false;T.pending:=[];T.promises:=[];T.writes:=[];T.modes:=c.modes;T.read_number:=0;
- let device=if original then Old(O.v ~sector:c.sector ~size:c.size T.read)else New(Blk.v ~sector:c.sector ~size:c.size T.read)in
+ let device=match implementation with
+ |Original->Old(O.v ~sector:c.sector ~size:c.size T.read)
+ |Frozen->Adapter(A.create ~sector:c.sector ~size:c.size T.read)
+ |Source->New(Blk.v ~sector:c.sector ~size:c.size T.read)in
  set_order device c.order;
  List.iter(fun index->let buffer=Cstruct.create 32 in Cstruct.memset buffer(index land 255);Hashtbl.replace(cache device)index buffer)c.cached;
  T.reset ?failure ~exception_:fault();
@@ -33,10 +46,14 @@ let capture ?failure ?(fault=T.Injected 0)c original=
  |4,"find" when not !once->once:=true;Hashtbl.clear(cache device)
  |6,"driver.wake"->set_order device(List.init 65(fun i->100+i))
  |_->());
- let load index=match device with Old t->O.load t index|New t->if c.production then Blk.load t index else A.load_with ops t index in
- let iter offset size callback=match device with Old t->O.iter t offset size callback|New t->if c.production then Blk.iter t offset size callback else A.iter_with ops t offset size callback in
- let text offset size=match device with Old t->O.read_string t offset size|New t->if c.production then Blk.read_string t offset size else A.string_with ops t offset size in
- let guest offset size address=match device with Old t->O.read_into_guest t offset size address|New t->if c.production then Blk.read_into_guest t offset size address else A.guest_with ops t offset size address in
+ let load index=match device with Old t->O.load t index|Adapter t->if c.production then A.load t index else A.load_with frozen_ops t index
+  |New t->if c.production then Blk.load t index else P.load_with ops t index in
+ let iter offset size callback=match device with Old t->O.iter t offset size callback|Adapter t->if c.production then A.iter t offset size callback else A.iter_with frozen_ops t offset size callback
+  |New t->if c.production then Blk.iter t offset size callback else P.iter_with ops t offset size callback in
+ let text offset size=match device with Old t->O.read_string t offset size|Adapter t->if c.production then A.read_string t offset size else A.string_with frozen_ops t offset size
+  |New t->if c.production then Blk.read_string t offset size else P.string_with ops t offset size in
+ let guest offset size address=match device with Old t->O.read_into_guest t offset size address|Adapter t->if c.production then A.read_into_guest t offset size address else A.guest_with frozen_ops t offset size address
+  |New t->if c.production then Blk.read_into_guest t offset size address else P.guest_with ops t offset size address in
  let stages=ref[]and observed=ref false in
  let drive render invoke=
   try
@@ -72,14 +89,15 @@ let capture ?failure ?(fault=T.Injected 0)c original=
  let events=if c.production then[]else List.rev !(T.events)in
  (result,List.rev !stages,!observed),events,(entries,order device,List.rev !(T.writes),promises,!(T.read_number))
 let check ?failure ?fault c=
- let old=capture ?failure ?fault c true and fresh=capture ?failure ?fault c false in
- incr checked;if old<>fresh then begin
+ let old=capture ?failure ?fault c Original in
+ let frozen=capture ?failure ?fault c Frozen and fresh=capture ?failure ?fault c Source in
+ incr checked;if old<>fresh || frozen<>fresh then begin
   Printf.eprintf"Blk mismatch #%d sector=%d size=%d mutation=%d failure=%s\n" !checked c.sector c.size c.mutation(match failure with None->"none"|Some n->string_of_int n);
   let dump((result,stages,_),events,(_,order,_,_,_))=
    Printf.eprintf" result=%s stages=%s order=%s\n"(match result with `Returned _->"return"|`Failed e->"fail:"^e|`Thrown e->"throw:"^e|`Pending->"pending")
    (String.concat","stages)(String.concat","(List.map string_of_int order));
    List.iter(fun(name,values,scope)->Printf.eprintf" %s [%s] scope=%s\n"name(String.concat","(List.map string_of_int values))(match scope with None->"none"|Some n->string_of_int n))events in
-  dump old;dump fresh;failwith"Blk differs from frozen original"end;old
+  dump old;dump frozen;dump fresh;failwith"Blk differs from frozen original"end;old
 let contract label value=incr checked;if not value then failwith("Blk contract: "^label)
 (* Compile witnesses cover the original polymorphic ignored callback result
    and the public record ABI, not just string-returning command clients. *)
@@ -126,17 +144,47 @@ let contracts()=
  List.iter(fun operation->ignore(check{base with operation;modes=[T.Later;T.Later];cancel=Some 1}))
   [Iter(P.chunk-1,4);Text(P.chunk-1,4);Guest(0,2*P.big,7)];
  List.iter(fun old->let escaped=try ignore(capture{base with modes=[T.Parked]}old);false with T.Harness_failure _->true in
-  contract"unscripted stalls escape program observations"escaped)[true;false]
+  contract"unscripted stalls escape program observations"escaped)[Original;Frozen;Source]
+let alias_contracts()=
+ let reader _ _=raise(T.Harness_failure"cached read called the driver")in
+ let frozen=A.create ~size:P.chunk ~sector:512 reader in
+ let current=Blk.v ~size:P.chunk ~sector:512 reader in
+ contract"the labelled factory keeps the exact reader and a fresh cache"
+  (frozen.A.read_sectors==reader&&current.Blk.read_sectors==reader&&
+   Hashtbl.length frozen.A.cache=0&&Hashtbl.length current.Blk.cache=0);
+ let buffer=Cstruct.of_string "abc"in
+ Hashtbl.replace frozen.A.cache 0 buffer;
+ Hashtbl.replace current.Blk.cache 0 buffer;
+ let bytes=Bytes.create 3 in
+ let frozen_ops={A.native with A.bytes=(fun _->bytes)}in
+ let source_ops={P.Storage.native with P.op_bytes=(fun _->bytes)}in
+ let text=function
+ |Lwt.Return text->text
+ |_->raise(T.Harness_failure"cached byte read did not settle")in
+ let frozen_text=text(Lwt.state(A.string_with frozen_ops frozen 0 3))in
+ let source_text=text(Lwt.state(P.string_with source_ops current 0 3))in
+ contract"converted Cstruct bytes preserve the output string alias"
+  (frozen_text==source_text&&frozen_text="abc");
+ Bytes.set bytes 1 'z';
+ contract"mutating the output bytes is visible through both returned strings"
+  (frozen_text="azc"&&source_text="azc");
+ let skipped _ _ _ _=raise(T.Harness_failure"empty iteration called the callback")in
+ contract"empty iterations and guest reads return the original ready unit promise"
+  (A.iter frozen 0 0 skipped==Lwt.return_unit&&Blk.iter current 0 0 skipped==Lwt.return_unit&&
+   A.read_into_guest frozen 0 0 7==Lwt.return_unit&&Blk.read_into_guest current 0 0 7==Lwt.return_unit)
 let gc()=Gc.full_major();Gc.full_major()
-let[@inline never] suspended_guest old=
+let[@inline never] suspended_guest implementation=
  T.enabled:=false;T.pending:=[];T.promises:=[];T.writes:=[];T.read_number:=0;T.modes:=[T.Later;T.Later];
  T.hook:=(fun _->());T.fault_at:=None;
  let first=Weak.create 1 and second=Weak.create 1 and device_weak=Weak.create 1 and calls=ref 0 in
  let reader sector buffer=let weak=if !calls=0 then first else second in incr calls;
   Weak.set weak 0(Some buffer);T.read sector buffer in
- let promise=if old then let device=O.v ~sector:512 ~size:(2*P.big)reader in
+ let promise=match implementation with
+  |Original->let device=O.v ~sector:512 ~size:(2*P.big)reader in
    Weak.set device_weak 0(Some(Obj.repr device));O.read_into_guest device 0(2*P.big)7
-  else let device=Blk.v ~sector:512 ~size:(2*P.big)reader in
+  |Frozen->let device=A.create ~sector:512 ~size:(2*P.big)reader in
+   Weak.set device_weak 0(Some(Obj.repr device));A.read_into_guest device 0(2*P.big)7
+  |Source->let device=Blk.v ~sector:512 ~size:(2*P.big)reader in
    Weak.set device_weak 0(Some(Obj.repr device));Blk.read_into_guest device 0(2*P.big)7 in
  first,second,device_weak,promise
 let[@inline never] wake_first()=match !(T.pending)with wake::rest->T.pending:=rest;wake()|[]->raise(T.Harness_failure"missing first weak wake")
@@ -147,6 +195,25 @@ let weak_contracts()=List.iter(fun old->
  contract"consumed bypass buffer is released during following wait"(not(Weak.check first 0)&&Weak.check second 0&&Weak.check device 0);
  Lwt.cancel promise;T.pending:=[];T.promises:=[];gc();
  contract"cancellation releases the remaining bypass buffer"(not(Weak.check second 0)&&not(Weak.check device 0)&&match Lwt.state promise with Lwt.Fail Lwt.Canceled->true|_->false)
+ )[Original;Frozen;Source]
+let[@inline never] suspended_text frozen=
+ let bytes_weak=Weak.create 1 in
+ let bytes size=let buffer=Bytes.create size in Weak.set bytes_weak 0(Some buffer);buffer in
+ let pending,_=Lwt.task()in
+ let read _ _=pending in
+ let result=if frozen then
+   A.string_with {A.native with A.bytes=bytes} (A.create ~sector:512 ~size:P.chunk read) 0 1
+  else
+   P.string_with {P.Storage.native with P.op_bytes=bytes} (Blk.v ~sector:512 ~size:P.chunk read) 0 1 in
+ bytes_weak,result
+let text_lifetimes()=List.iter(fun frozen->
+ let bytes,promise=suspended_text frozen in
+ gc();
+ contract"the string output buffer stays live while primitive reads are pending"
+  (Weak.check bytes 0&&Lwt.state promise=Lwt.Sleep);
+ Lwt.cancel promise;gc();
+ contract"cancelling the read releases the output bytes and rejects with Canceled"
+  (not(Weak.check bytes 0)&&match Lwt.state promise with Lwt.Fail Lwt.Canceled->true|_->false)
  )[true;false]
 let resource_contracts()=
  List.iter(fun old->T.enabled:=false;T.hook:=(fun _->());T.pending:=[];T.promises:=[];T.modes:=[];
@@ -195,5 +262,5 @@ let ()=
  List.iter(fun operation->List.iter(fun modes->ignore(check{base with operation;modes;production=true}))
  [[];[T.Fail];[T.Throw];[T.Later];[T.Later_fail]])
  [Load 0;Iter(P.chunk-1,3);Text(17,33);Guest(0,P.big+1,4096);Guest(1,513,4096);Pair 0];
- contracts();weak_contracts();resource_contracts();
+ contracts();alias_contracts();weak_contracts();text_lifetimes();resource_contracts();
  Printf.printf"PASS: %d Blk cache/read/partial-fault/promise/cancellation/production comparisons\n" !checked

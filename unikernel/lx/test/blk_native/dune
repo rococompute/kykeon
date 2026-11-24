@@ -1,19 +1,19 @@
-(rule
- (targets blk.ml blk_policy.ml blk_policy.mli blk_policy_adapter.ml uint63.ml soma_nat.ml)
- (deps ../../blk.ml ../../blk_policy.ml ../../blk_policy.mli ../../blk_policy_adapter.ml ../../uint63.ml ../../soma_nat.ml)
- (action (progn
-  (copy ../../blk.ml blk.ml)
-  (copy ../../blk_policy.ml blk_policy.ml)
-  (copy ../../blk_policy.mli blk_policy.mli)
-  (copy ../../blk_policy_adapter.ml blk_policy_adapter.ml)
-  (copy ../../uint63.ml uint63.ml)
-  (copy ../../soma_nat.ml soma_nat.ml))))
+(copy_files# ../../{blk,blk_policy,blk_policy_bindings,soma_effect,soma_handles,soma_nat,soma_word64,uint63,float64}.ml)
+(copy_files# ../../blk_policy.mli)
+(copy_files# ../../soma_owned_c2b239e7bb31625505a737f1620d26d256e366e4ea49daecde897e8c75b05676.ml)
+(copy_files# ../../soma_callable_8170e5742d4ffb89ad1d97fd8acaf5f0111b89b6e1724a04c51997cd22dc7f1d.ml)
+
 (executable
  (name blk_policy_test)
  (enabled_if (= %{context_name} "default"))
- (modules blk_policy_test blk_test_trace ocaml_blk_reference guest blk blk_policy blk_policy_adapter uint63 soma_nat)
+ (modes exe byte)
+ (modules blk_policy_test blk_test_trace ocaml_blk_reference guest blk blk_policy blk_policy_adapter
+   blk_policy_bindings uint63 soma_nat soma_effect soma_handles soma_word64 float64
+   soma_owned_c2b239e7bb31625505a737f1620d26d256e366e4ea49daecde897e8c75b05676
+   soma_callable_8170e5742d4ffb89ad1d97fd8acaf5f0111b89b6e1724a04c51997cd22dc7f1d)
  (libraries lwt cstruct))
+
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
- (action (run %{exe:blk_policy_test.exe})))
+ (action (progn (run %{exe:blk_policy_test.exe}) (run %{exe:blk_policy_test.bc}))))

@@ -1028,7 +1028,7 @@ lx/kernel_system.ml: ../soma/kernel_system.soma ../soma/kernel_system.exp ../som
 lx/kernel_system.mli: lx/kernel_system.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_system
 
-lx/blk_policy.ml: ../soma/blk_policy.soma ../soma/blk_policy.exp ../soma/generate-allocator.py
+lx/blk_policy.ml: ../soma/blk_policy.soma ../soma/blk_policy.exp ../soma/blk_policy_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module blk_policy
 
 lx/blk_policy.mli: lx/blk_policy.ml

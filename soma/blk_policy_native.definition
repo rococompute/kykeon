@@ -1,0 +1,39 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+
+OCaml Native External Type block := "Cstruct.t".
+OCaml Native Record device := {
+  sector : PrimInt63.int;
+  size : PrimInt63.int;
+  read_sectors : PrimInt63.int -> block -> promise unit;
+  cache : Native.table PrimInt63.int block;
+  mutable order : list PrimInt63.int
+}.
+
+OCaml Native Build make_device :
+  PrimInt63.int -> PrimInt63.int -> (PrimInt63.int -> block -> promise unit) ->
+  Native.table PrimInt63.int block -> list PrimInt63.int -> device :=
+  "sector" "size" "read_sectors" "cache" "order".
+OCaml Native Get device_sector : device -> PrimInt63.int := "sector".
+OCaml Native Get device_size : device -> PrimInt63.int := "size".
+OCaml Native Get reader : device -> (PrimInt63.int -> block -> promise unit) := "read_sectors".
+OCaml Native Get cache : device -> Native.table PrimInt63.int block := "cache".
+OCaml Native Get device_order : device -> list PrimInt63.int := "order".
+OCaml Native Set set_device_order : device -> list PrimInt63.int -> unit := "order".
+
+OCaml Native Callable factory :=
+  forall (sector : PrimInt63.int) (size : PrimInt63.int),
+  (PrimInt63.int -> block -> promise unit) -> device.
+OCaml Native Wrap label_factory :
+  Native.callback PrimInt63.int (Native.callback PrimInt63.int
+    (Native.callback (PrimInt63.int -> block -> promise unit) device)) -> factory.
+
+OCaml Native External Exception division_by_zero := "Stdlib.Division_by_zero".
+OCaml Native External Value make_block : Native.callback PrimInt63.int (block) := "Cstruct.create".
+OCaml Native External Value slice : Native.callback block (Native.callback PrimInt63.int (Native.callback PrimInt63.int (block))) := "Cstruct.sub".
+OCaml Native External Value guest_poke : Native.callback PrimInt63.int (Native.callback block (unit)) := "Guest.poke_cstruct".
+OCaml Native External Value make_bytes : Native.callback PrimInt63.int (buffer) := "Bytes.create".
+OCaml Native External Value block_blit :
+  Native.callback block (Native.callback PrimInt63.int (Native.callback buffer (Native.callback PrimInt63.int (Native.callback PrimInt63.int (unit))))) := "Cstruct.blit_to_bytes".
+OCaml Native External Value bytes_text : Native.callback buffer (string) := "Bytes.unsafe_to_string".

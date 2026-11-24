@@ -1,8 +1,10 @@
 (** Rootfs cache/read policy: signed wrapping native words, original 64-entry
     cache and 4 MiB bypass, and unbounded loop transitions. *)
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Bool.
+From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
+From Soma Require Native.
+Import blk_policy_native.
 Definition zero:=0%uint63. Definition one:=1%uint63.
 Definition chunk:=262144%uint63. Definition max_cached:=64%uint63. Definition big:=4194304%uint63.
 Definition add:=PrimInt63.add. Definition sub:=PrimInt63.sub.
@@ -89,5 +91,216 @@ Inductive string_action(T B:Type):=String_make(size:PrimInt63.int)(next:B->strin
  |String_map(device:T)(offset size:PrimInt63.int)(buffer:B).
 Arguments String_make {T B} _ _. Arguments String_map {T B} _ _ _ _.
 Definition string_start {T B}(device:T)offset size:string_action T B:=String_make size(fun buffer=>String_map device offset size buffer).
-Definition main:=(chunk,max_cached,big,order_length,split,@prune,@loaded,@remove_step,@load_start,
+Definition policy_entries:=(chunk,max_cached,big,order_length,split,@prune,@loaded,@remove_step,@load_start,
  @iter_step,@guest_step,@iter_start,@guest_start,@string_start).
+
+Section Execution.
+Context {T C B : Type}.
+
+Record operations := {
+  op_find : Native.callback T (Native.callback PrimInt63.int (option C));
+  op_size : Native.callback T (PrimInt63.int);
+  op_sector : Native.callback T (PrimInt63.int);
+  op_make : Native.callback PrimInt63.int (C);
+  op_read : Native.callback T (Native.callback PrimInt63.int (Native.callback C (promise unit)));
+  op_replace : Native.callback T (Native.callback PrimInt63.int (Native.callback C (unit)));
+  op_order : Native.callback T (list PrimInt63.int);
+  op_set_order : Native.callback T (Native.callback (list PrimInt63.int) unit);
+  op_remove : Native.callback T (Native.callback PrimInt63.int (unit));
+  op_sub_block : Native.callback C (Native.callback PrimInt63.int (Native.callback PrimInt63.int (C)));
+  op_poke : Native.callback PrimInt63.int (Native.callback C (unit));
+  op_bytes : Native.callback PrimInt63.int (B);
+  op_blit : Native.callback C (Native.callback PrimInt63.int (Native.callback B (Native.callback PrimInt63.int (Native.callback PrimInt63.int (unit)))));
+  op_text : Native.callback B (string)
+}.
+Variable ops : operations.
+
+Inductive load_boundary :=
+| Loaded (buffer : C)
+| Pending_read (device : T) (block : PrimInt63.int) (buffer : C) (next : unit -> @load_action T C)
+| Invalid_load_sector.
+
+Definition load_step (action : @load_action T C) :
+    Native.program (Native.progress (@load_action T C) load_boundary) :=
+  match action with
+  | Load_find device index next =>
+    Native.Bind (Native.Call_callback2 (op_find ops) device index) (fun found => Native.Return (Native.Continue (next found)))
+  | Load_size device next =>
+    Native.Bind (Native.Call_callback (op_size ops) device) (fun value => Native.Return (Native.Continue (next value)))
+  | Load_sector device next =>
+    Native.Bind (Native.Call_callback (op_sector ops) device) (fun value => Native.Return (Native.Continue (next value)))
+  | Load_make count next =>
+    Native.Bind (Native.Call_callback (op_make ops) count) (fun buffer => Native.Return (Native.Continue (next buffer)))
+  | Load_replace device index buffer next =>
+    Native.Bind (Native.Call_callback3 (op_replace ops) device index buffer) (fun _ => Native.Return (Native.Continue next))
+  | Load_order device next =>
+    Native.Bind (Native.Call_callback (op_order ops) device) (fun value => Native.Return (Native.Continue (next value)))
+  | Load_set_order device value next =>
+    Native.Bind (Native.Call_callback2 (op_set_order ops) device value) (fun _ => Native.Return (Native.Continue next))
+  | Load_remove device index next =>
+    Native.Bind (Native.Call_callback2 (op_remove ops) device index) (fun _ => Native.Return (Native.Continue next))
+  | Load_remove_many device drop next => Native.Return (Native.Continue (remove_step device drop next))
+  | Load_done buffer => Native.Return (Native.Finish (Loaded buffer))
+  | Load_read device block buffer next => Native.Return (Native.Finish (Pending_read device block buffer next))
+  | Load_division_by_zero => Native.Return (Native.Finish Invalid_load_sector)
+  end.
+
+Definition load_dispatch (self : Native.callback (@load_action T C) (promise C))
+    (action : load_boundary) : Native.program (promise C) :=
+  match action with
+  | Loaded buffer => Native.Promise_return buffer
+  | Pending_read device block buffer next =>
+    Native.Promise_bind_entry
+      (fun _ => Native.Export (Native.Call_callback3 (op_read ops) device block buffer))
+      (fun _ => Native.Export (Native.Call_callback self (next tt)))
+  | Invalid_load_sector =>
+    Native.Bind (Native.Call_callback blk_policy_native.division_by_zero tt) Native.Throw
+  end.
+
+Definition load_program action : Native.program (promise C) :=
+  Native.Bind (Native.New_callback (fun self current =>
+    Native.loop_then load_step current (load_dispatch self)))
+    (fun self => Native.Call_callback self action).
+
+Definition load_with device index :=
+  Native.Export (load_program (load_start device index)).
+
+Section Unit.
+Context {R : Type}.
+Local Abbreviation callback := (Native.callback C (Native.callback PrimInt63.int
+  (Native.callback PrimInt63.int (Native.callback PrimInt63.int R)))).
+Local Abbreviation action := (@unit_action T C callback).
+
+Inductive unit_boundary :=
+| Unit_returned
+| Pending_load (device : T) (index : PrimInt63.int) (next : C -> action)
+| Pending_unit_read (device : T) (block : PrimInt63.int) (buffer : C) (next : action)
+| Invalid_unit_sector.
+
+Definition unit_step (current : action) : Native.program (Native.progress action unit_boundary) :=
+  match current with
+  | Unit_callback invoke buffer offset count destination next =>
+    Native.Bind (Native.Call_callback4 invoke buffer offset count destination) (fun _ => Native.Return (Native.Continue next))
+  | Unit_sector device next =>
+    Native.Bind (Native.Call_callback (op_sector ops) device) (fun value => Native.Return (Native.Continue (next value)))
+  | Unit_make count next =>
+    Native.Bind (Native.Call_callback (op_make ops) count) (fun value => Native.Return (Native.Continue (next value)))
+  | Unit_sub buffer offset count next =>
+    Native.Bind (Native.Call_callback3 (op_sub_block ops) buffer offset count) (fun value => Native.Return (Native.Continue (next value)))
+  | Unit_poke address buffer next =>
+    Native.Bind (Native.Call_callback2 (op_poke ops) address buffer) (fun _ => Native.Return (Native.Continue next))
+  | Unit_iter device offset count destination invoke =>
+    Native.Return (Native.Continue (iter_step device offset count destination invoke))
+  | Unit_guest device offset count address => Native.Return (Native.Continue (guest_step device offset count address))
+  | Unit_done => Native.Return (Native.Finish Unit_returned)
+  | Unit_load device index next => Native.Return (Native.Finish (Pending_load device index next))
+  | Unit_read device block buffer next => Native.Return (Native.Finish (Pending_unit_read device block buffer next))
+  | Unit_division_by_zero => Native.Return (Native.Finish Invalid_unit_sector)
+  end.
+
+Definition unit_dispatch (self : Native.callback action (promise unit)) (current : unit_boundary) :
+    Native.program (promise unit) :=
+  match current with
+  | Unit_returned => Native.Promise_unit
+  | Pending_load device index next =>
+    Native.Promise_bind_entry (fun _ => load_with device index)
+      (fun buffer => Native.Export (Native.Call_callback self (next buffer)))
+  | Pending_unit_read device block buffer next =>
+    Native.Promise_bind_entry
+      (fun _ => Native.Export (Native.Call_callback3 (op_read ops) device block buffer))
+      (fun _ => Native.Export (Native.Call_callback self next))
+  | Invalid_unit_sector =>
+    Native.Bind (Native.Call_callback blk_policy_native.division_by_zero tt) Native.Throw
+  end.
+
+Definition unit_program current :=
+  Native.Bind (Native.New_callback (fun self initial =>
+    Native.loop_then unit_step initial (unit_dispatch self)))
+    (fun self => Native.Call_callback self current).
+
+Definition iter_program device offset count (invoke : callback) :=
+  unit_program (iter_start device offset count invoke).
+Definition iter_with device offset count (invoke : callback) :=
+  Native.Export (iter_program device offset count invoke).
+End Unit.
+
+Definition guest_program device offset count address :=
+  @unit_program unit (guest_start device offset count address).
+Definition guest_with device offset count address :=
+  Native.Export (guest_program device offset count address).
+
+Fixpoint string_program (action : string_action T B) : Native.program (promise string) :=
+  match action with
+  | String_make count next =>
+    Native.Bind (Native.Call_callback (op_bytes ops) count) (fun buffer => string_program (next buffer))
+  | String_map device offset count buffer =>
+    Native.Promise_map_entry
+      (fun _ => Native.Export
+        (Native.Bind
+          (Native.New_callback4 (fun _ chunk start count destination =>
+            Native.Call_callback5 (op_blit ops) chunk start buffer destination count))
+          (fun invoke => iter_program device offset count invoke)))
+      (fun _ => Native.Export (Native.Call_callback (op_text ops) buffer))
+  end.
+
+Definition string_with device offset count :=
+  Native.Export (string_program (string_start device offset count)).
+End Execution.
+
+Module Storage.
+Import blk_policy_native.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_program : Native.program (@operations device block buffer) :=
+  find <- Native.New_callback2 (fun _ device index =>
+    table <- Native.Call_callback cache device ;;
+    Native.Table_find_opt table index) ;;
+  replace <- Native.New_callback3 (fun _ device index buffer =>
+    table <- Native.Call_callback cache device ;;
+    Native.Table_replace table index buffer) ;;
+  remove <- Native.New_callback2 (fun _ device index =>
+    table <- Native.Call_callback cache device ;;
+    Native.Table_remove table index) ;;
+  read <- Native.New_callback3 (fun _ device index buffer =>
+    invoke <- Native.Call_callback reader device ;;
+    Native.Invoke (fun _ => invoke index buffer) Native.Return) ;;
+  set_order <- Native.New_callback2 (fun _ device value =>
+    Native.Call_callback set_device_order (device,value)) ;;
+  make <- Native.Call_callback make_block tt ;;
+  sub <- Native.Call_callback slice tt ;;
+  poke <- Native.Call_callback guest_poke tt ;;
+  bytes <- Native.Call_callback make_bytes tt ;;
+  blit <- Native.Call_callback block_blit tt ;;
+  text <- Native.Call_callback bytes_text tt ;;
+  Native.Return {|
+    op_find := find; op_size := device_size; op_sector := device_sector; op_make := make;
+    op_read := read; op_replace := replace; op_order := device_order; op_set_order := set_order;
+    op_remove := remove; op_sub_block := sub; op_poke := poke; op_bytes := bytes;
+    op_blit := blit; op_text := text
+  |}.
+
+Definition native := Native.Export native_program.
+
+Definition factory_program :=
+  Native.New_callback3 (fun _ sector size reader =>
+    Native.Bind (Native.New_table max_cached)
+      (fun cache => Native.Call_callback make_device (sector,(size,(reader,(cache,[])))))).
+Definition create := Native.Export (Native.Bind factory_program (Native.Call_callback label_factory)).
+End Storage.
+
+Definition load device index := Native.Export (Native.Bind Storage.native_program (fun ops =>
+  load_program ops (load_start device index))).
+Definition iter {R} device offset count
+    (invoke : Native.callback blk_policy_native.block
+      (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int R)))) :=
+  Native.Export (Native.Bind Storage.native_program (fun ops =>
+    iter_program ops device offset count invoke)).
+Definition read_string device offset count := Native.Export (Native.Bind Storage.native_program (fun ops =>
+  string_program ops (string_start device offset count))).
+Definition read_into_guest device offset count address := Native.Export (Native.Bind Storage.native_program
+  (fun ops => guest_program ops device offset count address)).
+
+Definition main := (policy_entries,@load_with,@iter_with,@guest_with,@string_with,
+  Storage.native,Storage.create,load,@iter,read_string,read_into_guest).
