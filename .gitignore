@@ -620,3 +620,9 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_channel_native.ml
 
 /unikernel/lx/shell_channel_native.mli
+
+/unikernel/lx/cmd.ml
+
+/unikernel/lx/cmd_root_runtime.ml
+
+/unikernel/lx/cmd_root_runtime.mli

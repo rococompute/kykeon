@@ -1,0 +1,7 @@
+Theorem getenv_uses_the_original_environment : forall get ctx key,
+  getenv_with get ctx key = get (env ctx) key.
+Proof. reflexivity. Qed.
+
+Theorem usage_uses_the_original_error_callback : forall A notify ctx name message (status : A),
+  usage_with notify ctx name message status = notify (err ctx) name message status.
+Proof. reflexivity. Qed.

@@ -1,0 +1,58 @@
+(** Raw Cmd entry points preserve borrowed context fields and labelled calls. *)
+From Soma Require Native.
+From Stdlib Require Import List Strings.String.
+Import cmd_path_native cmd_path_primitives cmd_root_native.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition getenv_with (get : list (string * string) -> string -> option string) ctx key :=
+  get (env ctx) key.
+
+Definition getenv := Native.Export (
+  get <- Native.Call_callback raw_getenv tt ;;
+  Native.Return (getenv_with get)).
+
+Definition absolute_with (absolute : string -> string -> string) ctx path :=
+  absolute (cwd ctx) path.
+
+Definition abs := Native.Export (
+  absolute <- Native.Call_callback raw_absolute tt ;;
+  Native.Return (absolute_with absolute)).
+
+Definition usage_with {A} (notify : (string -> promise unit) -> string -> string -> A -> promise A)
+    ctx name message status :=
+  notify (err ctx) name message status.
+
+Definition usage {A} ctx name message (status : A) := Native.Export (
+  notify <- Native.Call_callback (raw_usage A) tt ;;
+  Native.Return (usage_with notify ctx name message status)).
+
+Definition read_with
+    (apply : (read_callable * (string * (Native.callback unit (promise string) * string))) ->
+             promise (Native.result string string)) raw ctx path :=
+  apply (raw,(cwd ctx,(stdin ctx,path))).
+
+Definition read_path := Native.Export (
+  raw <- Native.Call_callback raw_read_path tt ;;
+  borrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  Native.Return (read_with (borrow call_read_path) raw)).
+
+Definition write_with
+    (apply : (write_callable * (option bool * (string * (string * string)))) ->
+             promise (Native.result unit string)) raw append ctx path text :=
+  apply (raw,(append,(cwd ctx,(path,text)))).
+
+Definition write_path := Native.Export (
+  raw <- Native.Call_callback raw_write_path tt ;;
+  borrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  callback <- Native.Call_callback as_write_callback tt ;;
+  Native.Call_callback label_public_write (callback (write_with (borrow call_write_path) raw))).
+
+Definition int_value {A} := Native.Export (
+  raw <- Native.Call_callback (raw_int_value A) tt ;;
+  strings <- Native.Call_callback raw_strings tt ;;
+  callback <- Native.Call_callback (as_int_callback A) tt ;;
+  Native.Call_callback (label_int_value A) (callback (raw strings))).
+
+Definition main := (getenv,abs,@usage,read_path,write_path,@int_value).

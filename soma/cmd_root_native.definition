@@ -1,0 +1,56 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Import cmd_path_native cmd_path_primitives.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation input := (Native.callback unit (promise string)).
+Local Abbreviation output := (string -> promise unit).
+Local Abbreviation read_result := (promise (Native.result string string)).
+Local Abbreviation write_result := (promise (Native.result unit string)).
+
+OCaml Native Callable command_run := list string ->
+  forall (stdin : input) (out : output), promise word.
+
+OCaml Native Immutable Record ctx := {
+  cwd : string;
+  env : list (string * string);
+  out : output;
+  err : output;
+  stdin : input;
+  piped : bool;
+  run : command_run
+}.
+
+OCaml Native External Value raw_getenv : (list (string * string) -> string -> option string) := "Cmd_helpers.getenv".
+OCaml Native External Value raw_absolute : (string -> string -> string) := "Cmd_helpers.native_absolute".
+OCaml Native External Value raw_usage : forall A : Type,
+  (output -> string -> string -> A -> promise A) := "Cmd_helpers.native_usage".
+OCaml Native External Type strings := "Cmd_helpers.strings".
+OCaml Native External Value raw_strings : strings := "Cmd_helpers.native_strings".
+OCaml Native External Value raw_int_value : forall A : Type,
+  (strings -> list (A * option string) -> A -> word -> word) := "Cmd_helpers.native_int_value".
+
+OCaml Native External Value raw_read_path : read_callable := "Cmd_path_factory.read_path".
+OCaml Native External Value raw_write_path : write_callable := "Cmd_path_factory.write_path".
+OCaml Native Apply call_read_path : read_callable -> string -> input -> string -> read_result.
+OCaml Native Apply call_write_path : write_callable -> option bool -> string -> string -> string -> write_result.
+OCaml Native External Value borrow_callback : forall A B : Type, (Native.callback A B -> A -> B) := "Fun.id".
+
+OCaml Native Callable public_write Optional append :=
+  forall (append : option bool), ctx -> string -> string -> write_result.
+OCaml Native External Value as_write_callback :
+  (option bool -> ctx -> string -> string -> write_result) ->
+  Native.callback (option bool) (Native.callback ctx (Native.callback string
+    (Native.callback string write_result))) := "Fun.id".
+OCaml Native Wrap label_public_write : Native.callback (option bool)
+  (Native.callback ctx (Native.callback string (Native.callback string write_result))) -> public_write.
+
+OCaml Native Callable int_value_callable :=
+  forall A : Type, list (A * option string) -> A -> forall (default : word), word.
+OCaml Native External Value as_int_callback : forall A : Type,
+  (list (A * option string) -> A -> word -> word) ->
+  Native.callback (list (A * option string)) (Native.callback A (Native.callback word word)) := "Fun.id".
+OCaml Native Wrap label_int_value : forall A : Type, Native.callback (list (A * option string))
+  (Native.callback A (Native.callback word word)) -> int_value_callable A.
