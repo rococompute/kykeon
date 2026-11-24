@@ -8,7 +8,7 @@ let make implementation ops =
  | Original -> O.make ()
  | Frozen_adapter -> A.make ops
  | Source -> Boot_network.make {
-  address=ops.A.address;address_text=ops.address_text;
+  Boot_network.address=ops.A.address;address_text=ops.address_text;
   to_buffer=ops.to_buffer;to_text=ops.to_text;
   tcp=ops.tcp;connect=ops.connect;read=ops.read;write=ops.write;close=ops.close;
   error=ops.error;write_error=ops.write_error;
