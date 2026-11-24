@@ -1,0 +1,5 @@
+From Soma Require Native.
+From Stdlib Require Import List.
+
+OCaml Native External Callback iter_s : forall (A : Type),
+  Native.callback A (promise unit) -> list A -> promise unit := "Lwt_list.iter_s".

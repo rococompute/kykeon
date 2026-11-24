@@ -1,0 +1,157 @@
+(** Native state and providers for checked find actions. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Import find_entry find_format_storage find_action_storage.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition create_program ctx follow quit :=
+  seed <- Native.Call_callback initial tt ;;
+  capacity <- Native.Call_callback initial_buffer_size seed ;;
+  output <- Native.New_text_buffer capacity ;;
+  batches <- Native.New_reference [] ;;
+  code <- Native.Call_callback initial_status seed ;;
+  status <- Native.New_reference code ;;
+  active <- Native.Call_callback initial_has_action seed ;;
+  has_action <- Native.New_reference active ;;
+  basic <- Native.Call_callback initial_regex_bre seed ;;
+  regex_bre <- Native.New_reference basic ;;
+  depth <- Native.Call_callback initial_depth_first seed ;;
+  depth_first <- Native.New_reference depth ;;
+  minimum <- Native.Call_callback initial_mindepth seed ;;
+  mindepth <- Native.New_reference minimum ;;
+  maximum <- Native.Call_callback initial_maxdepth seed ;;
+  maxdepth <- Native.New_reference maximum ;;
+  follow <- Native.New_reference follow ;;
+  Native.Call_callback make_state (ctx, (follow, (maxdepth, (mindepth, (depth_first,
+    (regex_bre, (has_action, (status, (batches, (output, quit)))))))))).
+Definition create ctx follow quit := Native.Export (create_program ctx follow quit).
+
+Definition flush_program state :=
+  buffer <- Native.Call_callback state_output state ;;
+  text <- Native.Text_buffer_contents buffer ;;
+  _ <- Native.Call_callback clear buffer ;;
+  pending <- Native.Call_callback flush_text text ;;
+  match pending with
+  | None => Native.Promise_unit
+  | Some text => ctx <- Native.Call_callback state_context state ;;
+      emit <- Native.Call_callback out ctx ;; Native.Call_callback emit text
+  end.
+Definition flush state := Native.Export (flush_program state).
+
+Definition recover_missing {T : Type} error : Native.program (option T) :=
+  missing <- Native.Call_callback filesystem_error error ;;
+  if missing then Native.Return None else Native.Throw error.
+
+Definition lookup_program state path :=
+  Native.Protect (
+    ctx <- Native.Call_callback state_context state ;;
+    base <- Native.Call_callback cwd ctx ;;
+    value <- Native.Call_callback resolve (base, path) ;;
+    Native.Return (Some (fst value))) recover_missing.
+Definition lookup state path := Native.Export (lookup_program state path).
+
+Definition parent_program state path :=
+  Native.Protect (
+    ctx <- Native.Call_callback state_context state ;;
+    base <- Native.Call_callback cwd ctx ;;
+    value <- Native.Call_callback parent (base, path) ;;
+    Native.Return (Some value)) recover_missing.
+
+Definition compilation state argument next token := Native.Export (
+  add_batch <- Native.New_callback (fun _ base =>
+    handle <- Native.New_reference [] ;;
+    field <- Native.Call_callback state_batches state ;;
+    current <- Native.Read_reference field ;;
+    _ <- Native.Write_reference field ((base, handle) :: current) ;;
+    Native.Return handle) ;;
+  set_depth <- Native.New_callback (fun _ _ =>
+    field <- Native.Call_callback state_depth_first state ;; Native.Write_reference field true) ;;
+  set_action <- Native.New_callback (fun _ _ =>
+    field <- Native.Call_callback state_has_action state ;; Native.Write_reference field true) ;;
+  Native.Call_callback compile_with (set_action, (set_depth, (argument, (next, (add_batch, token)))))).
+
+Definition read_kind item :=
+  node <- Native.Call_callback entry_lnode item ;; Native.Call_callback node_kind node.
+
+(** The provider record is assembled in OCaml field evaluation order. *)
+Definition intrinsics_program state :=
+  all_formats <- Native.Call_callback formats tt ;;
+  let '(_, (permissions, (_, (_, (time, (_, (_, (_, (printf, _))))))))) := all_formats in
+  values <- Native.New_callback (fun _ handle => Native.Read_reference handle) ;;
+  children <- Native.New_callback (fun _ item =>
+    kind <- read_kind item ;;
+    table <- Native.Call_callback directory_entries kind ;;
+    match table with
+    | None => Native.Return 0%uint63
+    | Some table => Native.Call_callback table_length table
+    end) ;;
+  directory <- Native.New_callback (fun _ item =>
+    kind <- read_kind item ;; Native.Call_callback is_directory kind) ;;
+  parent <- Native.New_callback (fun _ => parent_program state) ;;
+  format <- Native.Call_callback render_ls tt ;;
+  ino <- Native.New_callback (fun _ item =>
+    node <- Native.Call_callback entry_node item ;; Native.Call_callback node_ino node) ;;
+  links <- Native.New_callback (fun _ item =>
+    node <- Native.Call_callback entry_node item ;; Native.Call_callback node_nlink node) ;;
+  bytes <- Native.New_callback (fun _ item =>
+    node <- Native.Call_callback entry_node item ;; Native.Call_callback size node) ;;
+  target <- Native.New_callback (fun _ item =>
+    kind <- read_kind item ;; Native.Call_callback link_target kind) ;;
+  ls_time <- Native.New_callback (fun _ item =>
+    node <- Native.Call_callback entry_node item ;;
+    stamp <- Native.Call_callback node_time node ;; Native.Call_callback time stamp) ;;
+  link_permissions <- Native.New_callback (fun _ item =>
+    node <- Native.Call_callback entry_lnode item ;; Native.Call_callback permissions node) ;;
+  replace <- Native.Call_callback replace tt ;;
+  dirname <- Native.Call_callback dirname tt ;;
+  basename <- Native.Call_callback basename tt ;;
+  show <- Native.New_callback (fun _ item => Native.Call_callback display item) ;;
+  Native.Call_callback make_intrinsics (show, (basename, (dirname, (replace, (printf, (link_permissions,
+    (ls_time, (target, (bytes, (links, (ino, (format, (parent, (directory, (children, values))))))))))))))).
+Definition intrinsics state := Native.Export (intrinsics_program state).
+
+Definition run_program state argv :=
+  ctx <- Native.Call_callback state_context state ;;
+  stdout <- Native.Call_callback out ctx ;;
+  input <- Native.Call_callback no_input tt ;;
+  child <- Native.Call_callback run ctx ;;
+  Native.Call_callback invoke_run (child, (argv, (input, stdout))).
+
+Definition fail_program state :=
+  field <- Native.Call_callback state_status state ;; Native.Write_reference field 1%uint63.
+
+Definition evaluate state := Native.Export (
+  run <- Native.New_callback (fun _ => run_program state) ;;
+  flush <- Native.New_callback (fun _ _ => flush_program state) ;;
+  set_batch <- Native.New_callback2 (fun _ handle values => Native.Write_reference handle values) ;;
+  remove <- Native.New_callback2 (fun _ parent name =>
+    children <- Native.Call_callback entries parent ;; Native.Table_remove children name) ;;
+  ctx <- Native.Call_callback state_context state ;;
+  report <- Native.Call_callback err ctx ;;
+  set_failed <- Native.New_callback (fun _ _ => fail_program state) ;;
+  quit <- Native.Call_callback state_quit state ;;
+  prune <- Native.New_callback (fun _ entry => Native.Call_callback prune (entry, true)) ;;
+  buffer <- Native.Call_callback state_output state ;;
+  append <- Native.Call_callback append_buffer tt ;;
+  append <- Native.New_callback (fun _ text => Native.Call_callback2 append buffer text) ;;
+  native <- intrinsics_program state ;;
+  Native.New_callback2 (fun _ op item =>
+    Native.Call_callback evaluate_with (native, (append, (prune, (quit, (set_failed, (report, (remove,
+      (set_batch, (flush, (run, (op, item))))))))))))).
+
+Definition finish state := Native.Export (
+  status <- Native.New_callback (fun _ _ =>
+    field <- Native.Call_callback state_status state ;; Native.Read_reference field) ;;
+  set_failed <- Native.New_callback (fun _ _ => fail_program state) ;;
+  run <- Native.New_callback (fun _ => run_program state) ;;
+  batches <- Native.New_callback (fun _ _ =>
+    field <- Native.Call_callback state_batches state ;; Native.Read_reference field) ;;
+  flush <- Native.New_callback (fun _ _ => flush_program state) ;;
+  native <- intrinsics_program state ;;
+  Native.Call_callback finish_with (native, (flush, (batches, (run, (set_failed, status)))))).
+
+Definition main := (create, flush, lookup, compilation, intrinsics, evaluate, finish).

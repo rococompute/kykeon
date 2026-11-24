@@ -48,3 +48,16 @@ Proof.
  intros A prefix suffix. unfold append_tail, reverse.
  rewrite <- rev_alt, rev_append_rev, rev_involutive. reflexivity.
 Qed.
+
+Theorem compile_marks_action_before_reading_printf : forall H set_action set_depth arg next (add_batch : Native.callback (list string) H),
+  compile_transition set_action set_depth arg next add_batch (Compile "-printf") =
+  Native.Bind (Native.Call_callback set_action tt) (fun _ =>
+    Native.Return (Native.Continue (Compile_argument "-printf" true))).
+Proof. reflexivity. Qed.
+
+Theorem execute_marks_failure_before_continuing : forall E N H (native : execution_intrinsics E N H)
+    set_failed work tail,
+  execution_step native work = E_set_failed tail ->
+  execute_transition native set_failed work =
+  Native.Bind (Native.Call_callback set_failed tt) (fun _ => Native.Return (Native.Continue tail)).
+Proof. intros E N H native set_failed work tail step. unfold execute_transition. now rewrite step. Qed.

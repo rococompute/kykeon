@@ -214,6 +214,8 @@ unikernel/lx/find_xargs.ml
 unikernel/lx/find_xargs.mli
 unikernel/lx/find_action.ml
 unikernel/lx/find_action.mli
+unikernel/lx/find_action_native.ml
+unikernel/lx/find_action_native.mli
 unikernel/lx/kernel_events.ml
 unikernel/lx/kernel_events.mli
 unikernel/lx/boot_network.ml

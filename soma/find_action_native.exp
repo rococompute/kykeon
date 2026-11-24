@@ -1,0 +1,12 @@
+Theorem clears_before_emitting : forall state,
+  flush_program state =
+  Native.Bind (Native.Call_callback state_output state) (fun buffer =>
+  Native.Bind (Native.Text_buffer_contents buffer) (fun text =>
+  Native.Bind (Native.Call_callback clear buffer) (fun _ =>
+  Native.Bind (Native.Call_callback flush_text text) (fun pending =>
+    match pending with
+    | None => Native.Promise_unit
+    | Some text => Native.Bind (Native.Call_callback state_context state) (fun ctx =>
+        Native.Bind (Native.Call_callback out ctx) (fun emit => Native.Call_callback emit text))
+    end)))).
+Proof. reflexivity. Qed.

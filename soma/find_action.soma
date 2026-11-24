@@ -1,7 +1,8 @@
 (** Find actions, exec collection/batching and completion policy. Native storage,
     formatting and I/O remain explicit primitives; control and mutation order
     are expressed as requests, with distinct bind and map boundaries. *)
-Import shell_words.
+From Soma Require Native.
+Import shell_words find_entry find_action_loop.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
@@ -141,4 +142,124 @@ Definition batch_step {E N H} (native : execution_intrinsics E N H) base handle 
  match native_batch_values native handle with [] => Batch_skip
  | _ => Batch_run (append_tail base (reverse (native_batch_values native handle))) end.
 Definition finish_order {H} (batches : list (list string * H)) := reverse batches.
-Definition main := (initial,@compile_step,required_argument,primary_token,@execution_step,command_ok,flush_text,batch_result,@batch_step,@finish_order).
+Definition batch_handle := reference (list string).
+Definition native_operation := operation batch_handle.
+Definition native_intrinsics := execution_intrinsics entry node batch_handle.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition argument next failure name := Native.Export (
+  value <- Native.Call_callback next tt ;;
+  match required_argument name value with
+  | inl text => Native.Return text
+  | inr message => error <- Native.Call_callback failure message ;; Native.Throw error
+  end).
+Definition read_primary_token next failure := Native.Export (
+  value <- Native.Call_callback next tt ;;
+  match primary_token value with
+  | inl token => Native.Return token
+  | inr message => error <- Native.Call_callback failure message ;; Native.Throw error
+  end).
+
+Section Compile.
+Context {H : Type}.
+Context (set_action set_depth : Native.callback unit unit)
+  (arg : Native.callback string string) (next : Native.callback unit (option string))
+  (add_batch : Native.callback (list string) H).
+
+Definition compile_transition (work : compile_work H) :=
+  match compile_step work with
+  | C_more tail => Native.Return (Native.Continue tail)
+  | C_done op => Native.Return (Native.Finish (Native.Ok op))
+  | C_error message => Native.Return (Native.Finish (Native.Error message))
+  | C_set_action tail => _ <- Native.Call_callback set_action tt ;; Native.Return (Native.Continue tail)
+  | C_set_depth tail => _ <- Native.Call_callback set_depth tt ;; Native.Return (Native.Continue tail)
+  | C_argument name k => value <- Native.Call_callback arg name ;; Native.Return (Native.Continue (k value))
+  | C_next k => value <- Native.Call_callback next tt ;; Native.Return (Native.Continue (k value))
+  | C_add_batch base k => handle <- Native.Call_callback add_batch base ;; Native.Return (Native.Continue (k handle))
+  end.
+
+Definition compile_with token := Native.Export (Native.Loop compile_transition (Compile token)).
+End Compile.
+
+Section Execute.
+Context {E N H : Type}.
+Context (native : execution_intrinsics E N H)
+  (append : Native.callback string unit) (prune : Native.callback E unit)
+  (quit : exception_value) (set_failed : Native.callback unit unit)
+  (report : Native.callback string (promise unit))
+  (remove : Native.callback N (Native.callback string unit))
+  (set_batch : Native.callback H (Native.callback (list string) unit))
+  (flush : Native.callback unit (promise unit))
+  (run : Native.callback (list string) (promise PrimInt63.int)).
+
+Definition execute_transition (work : execution_work E N H) :=
+  match execution_step native work with
+  | E_set_failed tail => _ <- Native.Call_callback set_failed tt ;; Native.Return (Native.Continue tail)
+  | action => Native.Return (Native.Finish action)
+  end.
+
+Definition evaluate_with op item := Native.Export (
+  loop <- Native.New_callback (fun self work =>
+    Native.loop_then execute_transition work (fun action =>
+      match action with
+      | E_return value => Native.Promise_return value
+      | E_append text => _ <- Native.Call_callback append text ;; Native.Promise_return true
+      | E_prune item => _ <- Native.Call_callback prune item ;; Native.Promise_return true
+      | E_quit => Native.Promise_fail quit
+      | E_set_failed tail => Native.Call_callback self tail
+      | E_report_false message => Native.Promise_map_entry
+          (fun _ => Native.Export (Native.Call_callback report message))
+          (fun _ => Native.Export (Native.Return false))
+      | E_remove parent name => _ <- Native.Call_callback2 remove parent name ;; Native.Promise_return true
+      | E_set_batch handle values => _ <- Native.Call_callback2 set_batch handle values ;; Native.Promise_return true
+      | E_flush tail => Native.Promise_bind_entry
+          (fun _ => Native.Export (Native.Call_callback flush tt))
+          (fun _ => Native.Export (Native.Call_callback self tail))
+      | E_run argv => Native.Promise_map_entry
+          (fun _ => Native.Export (Native.Call_callback run argv))
+          (fun rc => Native.Export (Native.Return (command_ok rc)))
+      end)) ;;
+  Native.Call_callback loop (Evaluate op item)).
+End Execute.
+
+Definition finish_with {E N H} (native : execution_intrinsics E N H)
+    (flush : Native.callback unit (promise unit))
+    (batches : Native.callback unit (list (list string * H)))
+    (run : Native.callback (list string) (promise PrimInt63.int))
+    (set_failed : Native.callback unit unit) (status : Native.callback unit PrimInt63.int) :=
+  Native.Export (Native.Promise_bind_entry
+    (fun _ => Native.Export (Native.Call_callback flush tt))
+    (fun _ => Native.Export (Native.Promise_map_entry
+      (fun _ => Native.Export (
+        snapshot <- Native.Call_callback batches tt ;;
+        let ordered := finish_order snapshot in
+        process <- Native.New_callback (fun _ batch =>
+          let '(base, handle) := batch in
+          match batch_step native base handle with
+          | Batch_skip => Native.Promise_unit
+          | Batch_run argv => Native.Promise_map_entry
+              (fun _ => Native.Export (Native.Call_callback run argv))
+              (fun rc => Native.Export (match batch_result rc with
+                | Keep_status => Native.Return tt
+                | Fail_status => Native.Call_callback set_failed tt
+                end))
+          end) ;;
+        Native.Call_callback (iter_s (list string * H)) (process, ordered)))
+      (fun _ => Native.Export (Native.Call_callback status tt))))).
+
+Definition compile_native set_action set_depth arg next add_batch token :
+  Native.entry (Native.result native_operation string) :=
+  compile_with set_action set_depth arg next add_batch token.
+
+Definition evaluate_native (native : native_intrinsics) append prune quit set_failed report
+    remove set_batch flush run (op : native_operation) item :=
+  evaluate_with native append prune quit set_failed report remove set_batch flush run op item.
+
+Definition finish_native (native : native_intrinsics) flush batches run set_failed status :=
+  finish_with native flush batches run set_failed status.
+
+Definition main := (initial, @compile_step, required_argument, primary_token, @execution_step,
+  command_ok, flush_text, batch_result, @batch_step, @finish_order,
+  argument, read_primary_token, @compile_with, @evaluate_with, @finish_with, compile_native, evaluate_native, finish_native).

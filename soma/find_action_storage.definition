@@ -1,0 +1,111 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import find_entry find_format_storage.
+
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type operation := "Find_action.native_operation".
+OCaml Native External Type action_intrinsics := "Find_action.native_intrinsics".
+
+OCaml Native Record state := {
+  ctx : context;
+  follow : reference bool;
+  maxdepth : reference (option PrimInt63.int);
+  mindepth : reference PrimInt63.int;
+  depth_first : reference bool;
+  regex_bre : reference bool;
+  has_action : reference bool;
+  status : reference PrimInt63.int;
+  batches : reference (list (list string * reference (list string)));
+  output : Native.text_buffer;
+  quit : exception_value
+}.
+
+OCaml Native Build make_state : context -> reference bool -> reference (option PrimInt63.int) ->
+  reference PrimInt63.int -> reference bool -> reference bool -> reference bool ->
+  reference PrimInt63.int -> reference (list (list string * reference (list string))) -> Native.text_buffer -> exception_value -> state :=
+  "ctx" "follow" "maxdepth" "mindepth" "depth_first" "regex_bre" "has_action" "status" "batches" "output" "quit".
+
+OCaml Native Get state_context : state -> context := "ctx".
+OCaml Native Get state_depth_first : state -> reference bool := "depth_first".
+OCaml Native Get state_has_action : state -> reference bool := "has_action".
+OCaml Native Get state_status : state -> reference PrimInt63.int := "status".
+OCaml Native Get state_batches : state -> reference (list (list string * reference (list string))) := "batches".
+OCaml Native Get state_output : state -> Native.text_buffer := "output".
+OCaml Native Get state_quit : state -> exception_value := "quit".
+
+OCaml Native Get cwd : context -> string := "cwd".
+OCaml Native Get out : context -> Native.callback string (promise unit) := "out".
+OCaml Native Get err : context -> Native.callback string (promise unit) := "err".
+OCaml Native Callable command_run := list string ->
+  forall (stdin : Native.callback unit (promise string)) (out : Native.callback string (promise unit)), promise PrimInt63.int.
+OCaml Native Get run : context -> command_run := "run".
+OCaml Native Apply invoke_run : command_run -> list string -> Native.callback unit (promise string) ->
+  Native.callback string (promise unit) -> promise PrimInt63.int.
+OCaml Native External Value no_input : Native.callback unit (promise string) := "Cmd.no_input".
+
+OCaml Native External Callback clear : Native.text_buffer -> unit := "Buffer.clear".
+OCaml Native External Value append_buffer : Native.callback Native.text_buffer (Native.callback string unit) := "Buffer.add_string".
+OCaml Native External Callback resolve : forall (cwd:string), string -> (node * string) := "Vfs.resolve".
+OCaml Native External Callback parent : forall (cwd:string), string -> (node * string) := "Vfs.parent".
+OCaml Native Tag filesystem_error : exception_value -> bool := "Vfs.Err" 1.
+OCaml Native Case directory_entries : kind -> option (Native.table string node) := "Vfs.Dir" 1.
+OCaml Native External Callback table_length : Native.table string node -> PrimInt63.int := "Hashtbl.length".
+OCaml Native External Callback entries : node -> Native.table string node := "Vfs.entries".
+OCaml Native Set prune : entry -> bool -> unit := "pruned".
+
+OCaml Native External Value basename : Native.callback string string := "Filename.basename".
+OCaml Native External Value dirname : Native.callback string string := "Filename.dirname".
+OCaml Native External Value replace : Native.callback string (Native.callback string (Native.callback string string)) :=
+  "Find_xargs_adapter.replace_all".
+OCaml Native External Value render_ls :
+  PrimInt63.int -> PrimInt63.int -> string -> PrimInt63.int -> PrimInt63.int -> string -> string -> string -> string :=
+  "Printf.sprintf" With "%9d %6d %s %3d agent agent %8d %s %s%s
+".
+
+OCaml Native External Value formats :
+  Native.callback node ascii * (Native.callback node string * (Native.vector string *
+  (Native.callback timestamp (Native.triple PrimInt63.int PrimInt63.int PrimInt63.int *
+    (Native.triple PrimInt63.int PrimInt63.int PrimInt63.int * PrimInt63.int)) * (Native.callback timestamp string *
+  (Native.callback string (Native.result (Native.triple numeric_comparison PrimInt63.int PrimInt63.int) string) *
+  (Native.callback string (Native.result (numeric_comparison * PrimInt63.int) string) *
+  (Native.callback string (permission * PrimInt63.int) *
+  (Native.callback entry (Native.callback string string) *
+  (argument_intrinsics * format_intrinsics))))))))) := "Find_format_native.commands".
+
+OCaml Native Build make_intrinsics :
+  Native.callback entry string -> Native.callback string string -> Native.callback string string ->
+  Native.callback string (Native.callback string (Native.callback string string)) ->
+  Native.callback entry (Native.callback string string) -> Native.callback entry string ->
+  Native.callback entry string -> Native.callback entry (option string) ->
+  Native.callback entry PrimInt63.int -> Native.callback entry PrimInt63.int -> Native.callback entry PrimInt63.int ->
+  (PrimInt63.int -> PrimInt63.int -> string -> PrimInt63.int -> PrimInt63.int -> string -> string -> string -> string) ->
+  Native.callback string (option (node * string)) -> Native.callback entry bool ->
+  Native.callback entry PrimInt63.int -> Native.callback (reference (list string)) (list string) -> action_intrinsics :=
+  "native_display" "native_basename" "native_dirname" "checked_replace" "checked_printf"
+  "checked_link_permissions" "checked_ls_time" "native_link_target" "native_size" "native_links"
+  "native_ino" "native_render_ls" "native_parent" "native_link_directory" "native_link_directory_size"
+  "native_batch_values".
+
+OCaml Native External Type initial_configuration := "Find_action.initial_configuration".
+OCaml Native External Value initial : initial_configuration := "Find_action.initial".
+OCaml Native Get initial_maxdepth : initial_configuration -> option PrimInt63.int := "initial_maxdepth".
+OCaml Native Get initial_mindepth : initial_configuration -> PrimInt63.int := "initial_mindepth".
+OCaml Native Get initial_depth_first : initial_configuration -> bool := "initial_depth_first".
+OCaml Native Get initial_regex_bre : initial_configuration -> bool := "initial_regex_bre".
+OCaml Native Get initial_has_action : initial_configuration -> bool := "initial_has_action".
+OCaml Native Get initial_status : initial_configuration -> PrimInt63.int := "initial_status".
+OCaml Native Get initial_buffer_size : initial_configuration -> PrimInt63.int := "initial_buffer_size".
+OCaml Native External Callback flush_text : string -> option string := "Find_action.flush_text".
+
+OCaml Native External Callback compile_with : Native.callback unit unit -> Native.callback unit unit ->
+  Native.callback string string -> Native.callback unit (option string) -> Native.callback (list string) (reference (list string)) ->
+  string -> Native.result operation string := "Find_action.compile_native".
+OCaml Native External Callback evaluate_with : action_intrinsics -> Native.callback string unit ->
+  Native.callback entry unit -> exception_value -> Native.callback unit unit -> Native.callback string (promise unit) ->
+  Native.callback node (Native.callback string unit) ->
+  Native.callback (reference (list string)) (Native.callback (list string) unit) -> Native.callback unit (promise unit) ->
+  Native.callback (list string) (promise PrimInt63.int) -> operation -> entry -> promise bool := "Find_action.evaluate_native".
+OCaml Native External Callback finish_with : action_intrinsics -> Native.callback unit (promise unit) ->
+  Native.callback unit (list (list string * reference (list string))) -> Native.callback (list string) (promise PrimInt63.int) -> Native.callback unit unit ->
+  Native.callback unit PrimInt63.int -> promise PrimInt63.int := "Find_action.finish_native".

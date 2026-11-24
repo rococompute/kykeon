@@ -4,7 +4,7 @@
 module X=Find_xargs
 module XA=Find_xargs_adapter
 module A=Find_action
-module AA=Find_action_adapter
+module AA=Find_action_native
 module E=Find_expression
 module P=Find_predicate
 module PA=Find_predicate_adapter
