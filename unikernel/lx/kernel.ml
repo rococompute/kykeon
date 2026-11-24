@@ -263,10 +263,10 @@ let epi_events e = Kernel_ready_adapter.epi_events readiness_effects e
 let deliverable th = Policy.signals_deliverable th.sigmask th.pending
 
 let wait_effects = {
-  Kernel_wait_adapter.alive=(fun th -> th.alive);signals=deliverable;clock=mono_ns;
+  Kernel_wait.alive=(fun th -> th.alive);signals=deliverable;clock=mono_ns;
   changed=(fun () -> Lwt_condition.wait changed);sleep=sleep_ns;pick=Lwt.pick;
 }
-let wait_until ?deadline th condition = Kernel_wait_adapter.wait_until wait_effects ?deadline th condition
+let wait_until ?deadline th condition = Kernel_wait.wait_until wait_effects deadline th condition
 
 let apply_abi_writes = Abi_memory.writes
 let ts_ns = Abi_memory.timespec
@@ -947,12 +947,13 @@ let ret v = Lwt.return v
 let nsys = Hashtbl.create 64
 
 let futex_effects arg = {
-  Kernel_wait_adapter.arg;read32=Guest.get_u32;timespec=ts_ns;clock=mono_ns;
+  Kernel_wait.arg;read32=Guest.get_u32;timespec=ts_ns;futex_clock=mono_ns;
   realtime=(fun () -> int_of_float (real_s () *. 1e9));translate=Guest.tr;
   lookup=(fun address -> Hashtbl.find_opt futexes address);
   store=(fun address values -> Hashtbl.replace futexes address values);remove=(fun address -> Hashtbl.remove futexes address);
   set_interrupt=(fun th value -> th.interrupt <- value);deliverable;wake=futex_wake;
-  new_wait=Lwt.wait;map_unit=Lwt.map;sleep=sleep_ns;pick=Lwt.pick;immediate=Lwt.return;map_result=Lwt.map;
+  new_wait=Lwt.wait;map_unit=Lwt.map;futex_sleep=sleep_ns;futex_pick=Lwt.pick;immediate=Lwt.return;map_result=Lwt.map;
+  wake_later=Lwt.wakeup_later;same_thread=(==);
 }
 
 let system_effects th arg = {
@@ -1069,7 +1070,7 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_clock_nanosleep -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.clock_nanosleep ())
   | Dispatch.Sys_yield -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.yield ())
   | Dispatch.Sys_affinity -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.affinity ())
-  | Dispatch.Sys_futex -> Kernel_wait_adapter.futex (futex_effects a) th
+  | Dispatch.Sys_futex -> Kernel_wait.futex (futex_effects a) th
   (* --- system info --- *)
   | Dispatch.Sys_uname -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.uname ())
   | Dispatch.Sys_getlimit legacy_limit -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.getlimit legacy_limit)

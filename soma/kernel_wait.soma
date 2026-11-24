@@ -3,6 +3,7 @@
     cleanup remain distinct primitive boundaries. *)
 Import kernel_policy.
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
 From Stdlib Require Import List Bool.
 Import ListNotations.
 Inductive wait_reply A:=Ready(value:A)|Dead|Interrupted|Timeout.
@@ -113,4 +114,178 @@ Definition futex_operation {T B U N}thread address operation expected:program T 
  else Return neg_nosys.
 Definition futex_start {T B U N}thread:program T B U N:=Perform(Arg 0%uint63(fun address=>Arg 1%uint63(fun operation=>Arg 2%uint63(fun expected=>
  Done(futex_operation thread address(PrimInt63.land operation 127%uint63)(kernel_policy.u32 expected)))))).
-Definition main:=(@wait_start,@lift_wait,@interrupt_start,@futex_start,@futex_operation,@wait_deadline,@register_wait,@build_waits,@select_waits,@cleanup,@keep_waiter,unit_value).
+Definition policy_entries:=(@wait_start,@lift_wait,@interrupt_start,@futex_start,@futex_operation,@wait_deadline,@register_wait,@build_waits,@select_waits,@cleanup,@keep_waiter,unit_value).
+
+Import process_wait_protocol kernel_wait_native.
+
+Definition wait_continue {S R V} (provider : unit -> V) (next : V -> S)
+    : Native.program (Native.progress S R) :=
+  Native.Invoke provider (fun value => Native.Return (Native.Continue (next value))).
+
+Definition wait_finish {S R} (result : R) : Native.program (Native.progress S R) :=
+  Native.Return (Native.Finish result).
+
+Section WaitExecution.
+Context {T V : Type}.
+Record wait_operations := {
+  alive : T -> bool;
+  signals : T -> bool;
+  clock : unit -> PrimInt63.int;
+  changed : unit -> promise unit;
+  sleep : PrimInt63.int -> promise unit;
+  pick : list (promise unit) -> promise unit
+}.
+
+Definition wait_value (value : wait_reply V) : Native.program (reply V) :=
+  match value with
+  | Ready value => Native.Call_callback (ready V) value
+  | Dead => Native.Call_callback (dead V) tt
+  | Interrupted => Native.Call_callback (interrupted V) tt
+  | Timeout => Native.Call_callback (timeout V) tt
+  end.
+
+Definition wait_plan := wait_action T (unit -> option V) (promise unit) V.
+Definition wait_step (ops : wait_operations)
+    (self : Native.callback wait_plan (promise (reply V))) (action : wait_plan) :=
+  match action with
+  | Wait_done result => Native.Bind (wait_value result) (fun value =>
+      Native.Bind (Native.Promise_return value) wait_finish)
+  | Wait_more thread deadline condition =>
+      Native.Return (Native.Continue (wait_start thread deadline condition))
+  | Wait_alive thread next => wait_continue (fun _ => alive ops thread) next
+  | Condition_poll condition next => wait_continue condition next
+  | Signals_poll thread next => wait_continue (fun _ => signals ops thread) next
+  | Clock_poll next => wait_continue (clock ops) next
+  | Wait_changed next => wait_continue (changed ops) next
+  | Wait_sleep duration next => wait_continue (fun _ => sleep ops duration) next
+  | Wait_pick promises next => wait_continue (fun _ => pick ops promises) next
+  | Wait_bind pending next => Native.Bind
+      (Native.Promise_bind (fun _ => pending)
+        (fun _ => Native.Export (Native.Call_callback self (next tt))))
+      wait_finish
+  end.
+
+Definition wait_until (ops : wait_operations) deadline thread condition :=
+  let deadline := match deadline with None => kernel_policy.signed_max | Some value => value end in
+  Native.Export (Native.Bind
+    (Native.New_callback (fun self action => Native.Loop (wait_step ops self) action))
+    (fun self => Native.Call_callback self (wait_start thread deadline condition))).
+End WaitExecution.
+
+Definition interrupt_program {U} (wake_later : U -> unit -> unit) initial :=
+  Native.Loop (fun action => match action with
+  | Interrupt_done => wait_finish tt
+  | Interrupt_sleeping pending next =>
+      Native.Bind (Native.Promise_settled pending)
+        (fun settled => Native.Return (Native.Continue (next (negb settled))))
+  | Interrupt_wake resolver => Native.Invoke (fun _ => wake_later resolver tt) wait_finish
+  end) initial.
+
+Definition new_setting {U} (wake_later : U -> unit -> unit) setting :=
+  match setting with
+  | None => Native.Return None
+  | Some (pending, resolver) => Native.Bind
+      (Native.New_callback (fun _ (_ : unit) =>
+        interrupt_program wake_later (interrupt_start pending resolver)))
+      (fun callback => Native.Return (Some callback))
+  end.
+
+Section FutexExecution.
+Context {T U : Type}.
+Record futex_operations := {
+  arg : PrimInt63.int -> PrimInt63.int;
+  read32 : PrimInt63.int -> PrimInt63.int;
+  timespec : PrimInt63.int -> option PrimInt63.int;
+  futex_clock : unit -> PrimInt63.int;
+  realtime : unit -> PrimInt63.int;
+  translate : PrimInt63.int -> PrimInt63.int;
+  lookup : PrimInt63.int -> option (list (T * U));
+  store : PrimInt63.int -> list (T * U) -> unit;
+  remove : PrimInt63.int -> unit;
+  set_interrupt : T -> option (Native.callback unit unit) -> unit;
+  deliverable : T -> bool;
+  wake : PrimInt63.int -> PrimInt63.int -> PrimInt63.int;
+  new_wait : unit -> promise unit * U;
+  map_unit : (unit -> PrimInt63.int) -> promise unit -> promise PrimInt63.int;
+  futex_sleep : PrimInt63.int -> promise unit;
+  futex_pick : list (promise PrimInt63.int) -> promise PrimInt63.int;
+  immediate : PrimInt63.int -> promise PrimInt63.int;
+  map_result : Native.callback PrimInt63.int PrimInt63.int -> promise PrimInt63.int -> promise PrimInt63.int;
+  wake_later : U -> unit -> unit;
+  same_thread : T -> T -> bool
+}.
+
+Record cleanup_operations := {
+  cleanup_lookup : PrimInt63.int -> option (list (T * U));
+  cleanup_store : PrimInt63.int -> list (T * U) -> unit;
+  cleanup_remove : PrimInt63.int -> unit;
+  cleanup_interrupt : T -> option (Native.callback unit unit) -> unit;
+  cleanup_wake_later : U -> unit -> unit;
+  cleanup_same_thread : T -> T -> bool
+}.
+
+Definition finish_interrupt {A} wake_later set thread value (next : core T (promise unit) U A) :=
+  Native.Bind (new_setting wake_later value) (fun setting =>
+    wait_continue (fun _ => set thread setting) (fun _ => next)).
+
+Definition filter_waiters {A} same thread waiters (next : list (T * U) -> core T (promise unit) U A) :=
+  Native.Bind (Native.Filter (keep_waiter same thread) waiters)
+    (fun remaining => Native.Return (Native.Continue (next remaining))).
+
+Definition perform_step {A} (ops : futex_operations) (action : core T (promise unit) U A) :=
+  match action with
+  | Done value => wait_finish value
+  | Arg index next => wait_continue (fun _ => arg ops index) next
+  | Read32 address next => wait_continue (fun _ => read32 ops address) next
+  | Timespec address next => wait_continue (fun _ => timespec ops address) next
+  | Clock next => wait_continue (futex_clock ops) next
+  | Realtime next => wait_continue (realtime ops) next
+  | Translate address next => wait_continue (fun _ => translate ops address) next
+  | Lookup address next => wait_continue (fun _ => lookup ops address) next
+  | Store address waiters next => wait_continue (fun _ => store ops address waiters) (fun _ => next)
+  | Remove address next => wait_continue (fun _ => remove ops address) (fun _ => next)
+  | Interrupt thread value next => finish_interrupt (wake_later ops) (set_interrupt ops) thread value next
+  | Deliverable thread next => wait_continue (fun _ => deliverable ops thread) next
+  | Filter thread waiters next => filter_waiters (same_thread ops) thread waiters next
+  | Wake address count next => wait_continue (fun _ => wake ops address count) next
+  end.
+
+Definition cleanup_step {A} (ops : cleanup_operations) (action : core T (promise unit) U A) :=
+  match action with
+  | Done value => wait_finish value
+  | Lookup address next => wait_continue (fun _ => cleanup_lookup ops address) next
+  | Store address waiters next => wait_continue (fun _ => cleanup_store ops address waiters) (fun _ => next)
+  | Remove address next => wait_continue (fun _ => cleanup_remove ops address) (fun _ => next)
+  | Interrupt thread value next =>
+      finish_interrupt (cleanup_wake_later ops) (cleanup_interrupt ops) thread value next
+  | Filter thread waiters next => filter_waiters (cleanup_same_thread ops) thread waiters next
+  | _ => Native.Assert_failure "lx/kernel_wait_adapter.ml" 53 4
+  end.
+
+Definition cleanup_mapped ops pending (map : PrimInt63.int -> core T (promise unit) U PrimInt63.int) :=
+  let terminal := {|
+    cleanup_lookup := lookup ops; cleanup_store := store ops; cleanup_remove := remove ops;
+    cleanup_interrupt := set_interrupt ops; cleanup_wake_later := wake_later ops;
+    cleanup_same_thread := same_thread ops
+  |} in
+  let mapper := map_result ops in
+  Native.Bind (Native.New_callback (fun _ value => Native.Loop (cleanup_step terminal) (map value)))
+    (fun cleanup => Native.Invoke (fun _ => mapper cleanup pending) wait_finish).
+
+Definition run_step (ops : futex_operations) (action : program T (promise unit) U (promise PrimInt63.int)) :=
+  match action with
+  | Return value => Native.Invoke (fun _ => immediate ops value) wait_finish
+  | Perform body => Native.Bind (Native.Loop (perform_step ops) body)
+      (fun next => Native.Return (Native.Continue next))
+  | New_wait next => wait_continue (new_wait ops) (fun '(pending, resolver) => next pending resolver)
+  | Map_unit pending value next => wait_continue (fun _ => map_unit ops (unit_value value) pending) next
+  | Sleep duration next => wait_continue (fun _ => futex_sleep ops duration) next
+  | Pick pending next => wait_continue (fun _ => futex_pick ops pending) next
+  | Immediate value next => wait_continue (fun _ => immediate ops value) next
+  | Finish pending map => cleanup_mapped ops pending map
+  end.
+
+Definition futex ops thread := Native.Export (Native.Loop (run_step ops) (futex_start thread)).
+End FutexExecution.
+
+Definition main := (policy_entries, @wait_until, @futex).

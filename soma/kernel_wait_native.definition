@@ -1,0 +1,7 @@
+From Soma Require Native.
+Import process_wait_protocol.
+
+OCaml Native Construct ready : forall (A : Type), A -> reply A := "Ok".
+OCaml Native Construct dead : forall (A : Type), unit -> reply A := "Dead".
+OCaml Native Construct interrupted : forall (A : Type), unit -> reply A := "Intr".
+OCaml Native Construct timeout : forall (A : Type), unit -> reply A := "Timeout".

@@ -12,7 +12,7 @@ following = re.search(r"\n(?=(?:let|module|type|exception|open)\b)", source[fute
 if following is None:
     raise RuntimeError("missing boundary after futex effects")
 futex = source[futex_start:futex_start + 1 + following.start()]
-assert "Kernel_wait_adapter.arg" in futex
+assert "Kernel_wait.arg" in futex
 
 arm = next(line.split("->", 1)[1].strip() for line in source.splitlines()
            if line.startswith("  | Dispatch.Sys_futex ->"))

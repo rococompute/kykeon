@@ -1,6 +1,7 @@
 open Lwt.Infix
 module O=Ocaml_kernel_wait_reference
-module A=Kernel_wait_adapter
+module Frozen=Kernel_wait_adapter
+module A=Kernel_wait
 module P=Kernel_wait
 let checked=ref 0
 let view promise=match Lwt.state promise with Lwt.Return _->"return"|Lwt.Fail e->"fail:"^Printexc.to_string e|Lwt.Sleep->"sleep"
@@ -15,11 +16,12 @@ let reset ?fault ?(kind=0)()=
  O.events:=[];O.count:=0;O.fault:=fault;O.fault_kind:=kind;O.identities:=[];Hashtbl.clear O.futexes;
  O.now:=0;O.real:=0.;O.duration:=None;O.memory:=7;O.translation:=13;
  O.on_translate:=(fun()->());O.on_store:=(fun()->());O.on_lookup:=(fun()->());O.observe_wait:=(fun _ _->());O.observe_map:=(fun _->());O.changed:=Lwt.return_unit;O.sleep:=(fun _->Lwt.return_unit)
-let base arg :O.thread A.futex_operations={
- A.arg;read32=O.Guest.get_u32;timespec=O.ts_ns;clock=O.mono_ns;realtime=(fun()->int_of_float(O.real_s()*.1e9));
+let base arg : (O.thread, unit Lwt.u) A.futex_operations = {
+ A.arg;read32=O.Guest.get_u32;timespec=O.ts_ns;futex_clock=O.mono_ns;realtime=(fun()->int_of_float(O.real_s()*.1e9));
  translate=O.Guest.tr;lookup=O.Hashtbl.find_opt O.futexes;store=O.Hashtbl.replace O.futexes;remove=O.Hashtbl.remove O.futexes;
  set_interrupt=(fun thread value->thread.O.interrupt<-value);deliverable=O.deliverable;wake=O.futex_wake;
- new_wait=O.Lwt.wait;map_unit=O.Lwt.map;sleep=O.sleep_ns;pick=O.Lwt.pick;immediate=Lwt.return;map_result=O.Lwt.map}
+ new_wait=O.Lwt.wait;map_unit=O.Lwt.map;futex_sleep=O.sleep_ns;futex_pick=O.Lwt.pick;immediate=Lwt.return;map_result=O.Lwt.map;
+ wake_later=Lwt.wakeup_later;same_thread=(==)}
 let futex original ?fault ?(kind=0) ?(now=100) ?(real=0.000000051) ?arguments operation timeout mode mask mismatch=
  reset ?fault ~kind();O.duration:=timeout;O.now:=now;O.real:=real;
  if mismatch then O.memory:=8;
@@ -65,7 +67,7 @@ let wait original ?fault ?(kind=0) deadline alive pending mode found=
   else if mode=1 then begin O.now:=max_int;if Lwt.is_sleeping tick then Lwt.wakeup tick_w()end
   else if mode=3 then if Lwt.is_sleeping changed then Lwt.wakeup_exn wake(Failure"changed failed"))in
  let result=Lwt.with_value O.context(Some 31)(fun()->capture(fun()->
-  if original then O.wait_until ~deadline th condition else A.wait_until ops ~deadline th condition)driver(mode=4))in
+  if original then O.wait_until ~deadline th condition else A.wait_until ops (Some deadline) th condition)driver(mode=4))in
  result,List.rev !(O.events),!iterations,view changed,view tick
 let check_wait ?fault ?kind deadline alive pending mode found=
  let old=wait true ?fault ?kind deadline alive pending mode found and fresh=wait false ?fault ?kind deadline alive pending mode found in
@@ -108,7 +110,7 @@ let large ()=
   let condition()=incr iterations;if !iterations=100000 then Some !iterations else None in
   let ops:O.thread A.wait_operations={alive=(fun t->t.O.alive);signals=O.deliverable;clock=O.mono_ns;
    changed=(fun()->O.Lwt_condition.wait());sleep=O.sleep_ns;pick=O.Lwt.pick}in
-  let result=Lwt_main.run(if original then O.wait_until th condition else A.wait_until ops th condition)in result,!iterations in
+  let result=Lwt_main.run(if original then O.wait_until th condition else A.wait_until ops None th condition)in result,!iterations in
  if perform true<>perform false then failwith"large unbounded wait retry";incr checked;
  let cleanup original=
   reset();let th=thread 1 and other=thread 1 in th.pending<-[2];other.pending<-th.pending;
@@ -140,13 +142,32 @@ let ()=
  let value=Sys.opaque_identity(fun n->n+1)in
  let condition()=Some value in
  let check promise=match Lwt_main.run promise with `Ok returned when returned==value->()|_->failwith"polymorphic wait result identity"in
- check(O.wait_until th condition);check(A.wait_until ops th condition);incr checked;
+ check(O.wait_until th condition);check(A.wait_until ops None th condition);incr checked;
  Printf.printf"PASS: %d final kernel wait/futex comparisons with polymorphic wait result identity\n" !checked
 let ()=
  reset();let th=thread 1 in
- (match Lwt_main.run(Kernel_wait_bindings.wait_until th(fun()->Some 17))with `Ok 17->()|_->failwith"production wait bridge");
+ (match Lwt_main.run(Kernel_wait_production_bridge.wait_until th(fun()->Some 17))with `Ok 17->()|_->failwith"production wait bridge");
  O.memory:=8;
  let arg=function 0->1000|1->0|2->7|_->0 in
- if Lwt_main.run(Kernel_wait_bindings.futex th arg)<>(-11)then failwith"production futex bridge";
+ if Lwt_main.run(Kernel_wait_production_bridge.futex th arg)<>(-11)then failwith"production futex bridge";
  checked:= !checked+2;
  Printf.printf"PASS: %d kernel wait/futex comparisons including actual extracted production bridge typechecks\n" !checked
+
+let () =
+  let thread = thread 51 in
+  let result = Bytes.to_string (Bytes.make 8192 'r') in
+  let failure = Failure "wait condition" in
+  let changed () = assert false and sleep _ = assert false and pick _ = assert false in
+  let alive _ = true and signals _ = false and clock () = assert false in
+  let frozen = { Frozen.alive; signals; clock; changed; sleep; pick } in
+  let source = { A.alive; signals; clock; changed; sleep; pick } in
+  let run label wait =
+    (match Lwt.state (wait (fun () -> Some result)) with
+     | Lwt.Return (`Ok returned) when returned == result -> ()
+     | _ -> failwith (label ^ " changed ready payload or promise phase"));
+    let same = try ignore (wait (fun () -> raise failure)); false with error -> error == failure in
+    if not same then failwith (label ^ " changed synchronous condition exception")
+  in
+  run "frozen" (Frozen.wait_until frozen thread);
+  run "Soma" (A.wait_until source None thread);
+  print_endline "PASS: exact frozen wait adapter and Source preserve ready payload and synchronous exception identity."

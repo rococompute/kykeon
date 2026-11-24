@@ -980,7 +980,7 @@ lx/guest_memory.ml: ../soma/guest_memory.soma ../soma/guest_memory.exp ../soma/g
 lx/guest_memory.mli: lx/guest_memory.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module guest_memory
 
-lx/kernel_wait.ml: ../soma/kernel_wait.soma ../soma/kernel_wait.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_wait.ml: ../soma/kernel_wait.soma ../soma/kernel_wait.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py ../soma/kernel_wait_native.definition ../soma/process_wait_protocol.definition
 	python3 ../soma/generate-allocator.py --module kernel_wait
 
 lx/kernel_wait.mli: lx/kernel_wait.ml
