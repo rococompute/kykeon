@@ -259,7 +259,7 @@ lx/shell_fields.ml: ../soma/shell_fields.soma ../soma/shell_fields.exp ../soma/s
 lx/shell_fields.mli: lx/shell_fields.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_fields
 
-lx/shell_output.ml: ../soma/shell_output.soma ../soma/shell_output.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/shell_output.ml: ../soma/shell_output_primitives.definition ../soma/shell_output.soma ../soma/shell_output.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_output
 
 lx/shell_output.mli: lx/shell_output.ml

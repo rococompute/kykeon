@@ -1,0 +1,22 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Local Notation word := PrimInt63.int.
+OCaml Native External Type real := "float".
+OCaml Native External Value parse_integer : string -> option word := "int_of_string_opt".
+OCaml Native External Value strict_integer : string -> word := "int_of_string".
+OCaml Native External Value integer_decimal : word -> string := "string_of_int".
+OCaml Native External Value integer_octal : word -> string := "Printf.sprintf" With "%o".
+OCaml Native External Value integer_hex : word -> string := "Printf.sprintf" With "%x".
+OCaml Native External Value integer_upper_hex : word -> string := "Printf.sprintf" With "%X".
+OCaml Native External Value parse_floating : string -> option real := "float_of_string_opt".
+OCaml Native External Value float_of_word : word -> real := "float_of_int".
+OCaml Native External Value float_zero : real := "Float.zero".
+OCaml Native External Value float_ge : real -> real -> bool := "Stdlib.( >= )".
+OCaml Native External Value floating_fixed : word -> real -> string := "Printf.sprintf" With "%.*f".
+OCaml Native External Value floating_scientific : word -> real -> string := "Printf.sprintf" With "%.*e".
+OCaml Native External Value floating_general : word -> real -> string := "Printf.sprintf" With "%.*g".
+OCaml Native External Value make_string : word -> ascii -> string := "String.make".
+OCaml Native External Value to_word : nat -> word := "Fun.id".
+OCaml Native External Value to_nat : word -> nat := "Fun.id".
+OCaml Native External Callback invalid_output : string -> string * list string := "invalid_arg".

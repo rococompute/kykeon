@@ -4,7 +4,7 @@ module A=Shell_output_adapter
 let checked=ref 0
 let same label expected actual=incr checked;if expected<>actual then begin
  Printf.eprintf "Output mismatch #%d: %s\n" !checked label;failwith "output policy differs"end
-let intrinsics={A.intrinsics with
+let intrinsics={P.intrinsics with
  P.native_int=R.int_of_string_opt;native_strict_int=R.int_of_string;
  native_format_int=(fun kind value->match kind with P.Integer_decimal->R.string_of_int value
  |P.Integer_octal->R.octal value|P.Integer_hex->R.hex value|P.Integer_upper_hex->R.upper_hex value);
@@ -17,7 +17,7 @@ let capture f=R.calls:=[];
  result,List.rev !(R.calls)
 let printf format args=
  let expected=capture(fun()->R.printf_format format args)in
- let actual=capture(fun()->A.format_with intrinsics format args)in
+ let actual=capture(fun()->P.format_with intrinsics format args)in
  incr checked;if expected<>actual then begin
   Printf.eprintf "Printf mismatch #%d format=%s args=%s\n" !checked(String.escaped format)(String.concat ","(List.map String.escaped args));
   let dump(result,calls)=Printf.eprintf "result=%s\n"(match result with `Result(text,errors)->Printf.sprintf "%S [%s]"text(String.concat ";" errors)|`Invalid m->"invalid:"^m|`Failure m->"failure:"^m);
@@ -68,3 +68,15 @@ let ()=
   [String.make(1024*1024)'a';String.init 65536(fun i->Char.chr(i mod 256))];
  printf "%s"(List.init 50000(fun _->"x"));
  Printf.printf "PASS: %d output/option result, diagnostic, conversion-trace and exception comparisons match original OCaml, including byte escapes, dynamic widths/precision, signed/float edges, repetition and large inputs.\n" !checked
+
+let () =
+  let observe f = fst (capture f) in
+  let values=["";"0";"010";"-17";"1.25";"-0.";"nan";"-nan";"inf";"-inf";
+    string_of_int min_int;string_of_int max_int;"'a";"bad";"a\\cignored"] in
+  List.iter (fun format -> List.iter (fun value ->
+    let args=[value] in
+    let expected=observe(fun()->A.printf_format format args) in
+    let actual=observe(fun()->Shell.printf_format format args) in
+    same ("checked native formatting "^format) expected actual) values)
+    ["%d";"%o";"%x";"%X";"%+f";"%+e";"%+g";"%E";"%G";"%08.3f";"%q";"%b";"%s"];
+  Printf.printf "PASS: 195 actual native conversion and formatting comparisons match the frozen adapter.\n"

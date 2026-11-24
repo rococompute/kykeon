@@ -227,4 +227,75 @@ Definition printf_step {F} (native : output_intrinsics F) format state :=
       else let '(literal,remaining) := span_chars (fun c => negb (char_in [92;37] c)) (printf_remaining state) [] in
         Printf_more (append_output state remaining (string_of_list_ascii literal))
     | [] => Printf_more (append_output state [] (singleton c)) end end.
-Definition main := (opt_flags,echo_start,echo_step,@output_integer,@printf_start,@printf_step,@pad_output,@min_digits,trim_text).
+From Soma Require Native.
+Import shell_output_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition intrinsics_program :=
+  integer <- Native.Call_callback parse_integer tt ;;
+  strict <- Native.Call_callback strict_integer tt ;;
+  floating <- Native.Call_callback parse_floating tt ;;
+  widen <- Native.Call_callback float_of_word tt ;;
+  zero <- Native.Call_callback float_zero tt ;;
+  make <- Native.Call_callback make_string tt ;;
+  word <- Native.Call_callback to_word tt ;;
+  nat <- Native.Call_callback to_nat tt ;;
+  decimal <- Native.Call_callback integer_decimal tt ;;
+  octal <- Native.Call_callback integer_octal tt ;;
+  hex <- Native.Call_callback integer_hex tt ;;
+  capital_hex <- Native.Call_callback integer_upper_hex tt ;;
+  fixed <- Native.Call_callback floating_fixed tt ;;
+  scientific <- Native.Call_callback floating_scientific tt ;;
+  general <- Native.Call_callback floating_general tt ;;
+  ge <- Native.Call_callback float_ge tt ;;
+  Native.Return {|
+    native_int := integer; native_strict_int := strict; native_format_int := (fun kind value => match kind with
+      | Integer_decimal => decimal value | Integer_octal => octal value
+      | Integer_hex => hex value | Integer_upper_hex => capital_hex value end);
+    native_float := floating; native_float_of_word := widen; native_float_zero := zero;
+    native_nonnegative := (fun value => ge value zero);
+    native_format_float := (fun kind precision value => match kind with
+      | Floating_fixed => fixed precision value
+      | Floating_scientific => scientific precision value
+      | Floating_general => general precision value end);
+    native_make := make; native_word := word; native_nat := nat
+  |}.
+
+Definition echo_loop (run : Native.callback echo_state (string * bool)) current :=
+  match echo_step current with
+  | Echo_done text stopped => Native.Return (text,stopped)
+  | Echo_more next => Native.Call_callback run next
+  end.
+
+Definition echo_escapes text := Native.Export (
+  echo <- Native.New_callback echo_loop ;;
+  Native.Call_callback echo (echo_start text)).
+
+Definition format_loop {F} (native : output_intrinsics F) format
+    (echo : Native.callback echo_state (string * bool))
+    (run : Native.callback printf_state (string * list string)) current :=
+  match printf_step native format current with
+  | Printf_done text errors => Native.Return (text,errors)
+  | Printf_more next => Native.Call_callback run next
+  | Printf_invalid message => Native.Call_callback invalid_output message
+  | Printf_echo current next =>
+      rendered <- Native.Call_callback echo current ;;
+      let '(text,stopped) := rendered in Native.Call_callback run (next text stopped)
+  end.
+
+Definition intrinsics := Native.Export intrinsics_program.
+
+Definition format_program {F} (native : output_intrinsics F) format args :=
+  echo <- Native.New_callback echo_loop ;;
+  run <- Native.New_callback (format_loop native format echo) ;;
+  Native.Call_callback run (printf_start format args).
+
+Definition format_with {F} (native : output_intrinsics F) format args :=
+  Native.Export (format_program native format args).
+
+Definition printf_format format args := Native.Export (
+  native <- intrinsics_program ;; format_program native format args).
+
+Definition main := (opt_flags,echo_start,echo_step,@output_integer,@printf_start,@printf_step,
+  @pad_output,@min_digits,trim_text,intrinsics,echo_escapes,@format_with,printf_format).
