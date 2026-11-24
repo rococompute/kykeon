@@ -573,3 +573,5 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/stubs_formatting.ml
 /unikernel/lx/stubs_formatting.mli
+/unikernel/lx/shell_lexical_native.ml
+/unikernel/lx/shell_lexical_native.mli

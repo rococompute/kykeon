@@ -444,7 +444,7 @@ let grok_wrapper = "IFS= builtin read -r -d '' __grok_user_cmd <&5;"
 let lex src =
   (* Keep initial slot contents in Shell's literal pool, as with the original
      ref "" occurrences; native and bytecode pooling differ across helpers. *)
-  Shell_lexical_adapter.lex ~empty_reference:(fun () -> ref "") src
+  Shell_lexical_native.lex ~empty_reference:(fun () -> ref "") src
 
 let parse_tokens toks =
   (* Bytecode retains the caller while the successful option is materialized. *)

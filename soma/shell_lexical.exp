@@ -24,3 +24,8 @@ Proof. intros. unfold convert. now rewrite H0. Qed.
 Theorem heredoc_uses_current_array_reference:forall slots token index,view native token=Heredoc index->convert native slots token=heredoc native(get native slots index).
 Proof. intros. unfold convert. now rewrite H0. Qed.
 End Replies.
+
+Theorem raw_run_rejects_before_materialization : forall R H O invalid
+    (build : (unit -> H) -> R -> list O) empty text,
+  raw_run build invalid (fun _ => None) empty text = invalid budget_error.
+Proof. reflexivity. Qed.

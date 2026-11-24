@@ -1,0 +1,57 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation cell := (Handles.reference string).
+
+OCaml Native External Type lex_result := "Shell_lexer.lexical_result".
+OCaml Native External Type lex_token := "Shell_lexer.lexical_token".
+OCaml Native External Type syntax_token (Slot : Type) := "Shell_parser.token".
+Local Abbreviation output := (syntax_token cell).
+
+OCaml Native External Value std_ref : (string -> cell) := "Stdlib.ref".
+OCaml Native External Value array_init : (word -> (word -> cell) -> Native.vector cell) := "Array.init".
+OCaml Native External Value array_get : (Native.vector cell -> word -> cell) := "Array.get".
+OCaml Native External Value assign : (cell -> string -> unit) := "Stdlib.( := )".
+OCaml Native External Value iterate : ((word * string -> unit) -> list (word * string) -> unit) := "List.iter".
+OCaml Native External Value mapping : ((lex_token -> output) -> list lex_token -> list output) := "List.map".
+OCaml Native External Value after : (unit -> (unit -> list output) -> list output) := "Stdlib.( |> )".
+OCaml Native External Value invalid_arg : forall A : Type, (string -> A) := "Stdlib.invalid_arg".
+OCaml Native External Value lexer : (string -> option lex_result) := "Shell_lexer.lex".
+
+OCaml Native Get count : lex_result -> word := "lexical_slots".
+OCaml Native Get bodies : lex_result -> list (word * string) := "lexical_bodies".
+OCaml Native Get tokens : lex_result -> list lex_token := "lexical_tokens".
+OCaml Native Case word_case : lex_token -> option string := "Shell_lexer.Lex_word" 1.
+OCaml Native Case operator_case : lex_token -> option string := "Shell_lexer.Lex_op" 1.
+OCaml Native Case redirect_case : lex_token -> option string := "Shell_lexer.Lex_redir" 1.
+OCaml Native Case heredoc_case : lex_token -> option word := "Shell_lexer.Lex_heredoc" 1.
+
+OCaml Native Constructor word_token : string -> output := "Shell_parser.W" 1.
+OCaml Native Constructor operator_token : string -> output := "Shell_parser.Op" 1.
+OCaml Native Constructor redirect_token : string -> output := "Shell_parser.Redir" 1.
+OCaml Native Constructor heredoc_token : cell -> output := "Shell_parser.Heredoc" 1.
+OCaml Native External Value borrow : forall A B : Type, (Native.callback A B -> A -> B) := "Fun.id".
+
+OCaml Native External Value converter :
+  (lex_token -> option string) -> (lex_token -> option string) -> (lex_token -> option string) ->
+  (lex_token -> option word) -> (string -> output) -> (string -> output) ->
+  (string -> output) -> (cell -> output) -> (Native.vector cell -> word -> cell) ->
+  (string -> output) -> Native.vector cell -> lex_token -> output := "Shell_lexical.convert_raw".
+OCaml Native External Value materialize :
+  (lex_result -> word) -> (lex_result -> list (word * string)) -> (lex_result -> list lex_token) ->
+  (word -> (word -> cell) -> Native.vector cell) ->
+  ((word * string -> unit) -> list (word * string) -> unit) ->
+  (Native.vector cell -> word -> cell) -> (cell -> string -> unit) ->
+  (unit -> (unit -> list output) -> list output) ->
+  ((lex_token -> output) -> list lex_token -> list output) ->
+  (Native.vector cell -> lex_token -> output) -> (unit -> cell) -> lex_result -> list output :=
+  "Shell_lexical.materialize_raw".
+OCaml Native External Value run_raw :
+  ((unit -> cell) -> lex_result -> list output) -> (string -> list output) ->
+  (string -> option lex_result) -> (unit -> cell) -> string -> list output := "Shell_lexical.raw_run".
+
+OCaml Native Callable lex_callable Optional empty_reference :=
+  forall (empty_reference : option (unit -> cell)), string -> list output.
+OCaml Native Wrap label_lex : Native.callback (option (unit -> cell))
+  (Native.callback string (list output)) -> lex_callable.

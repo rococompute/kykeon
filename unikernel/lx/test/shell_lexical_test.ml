@@ -2,6 +2,7 @@ module L=Shell_lexer
 module S=Shell_parser
 module P=Shell_lexical
 module A=Shell_lexical_adapter
+module Source=Shell_lexical_native
 module O=Ocaml_shell_lexical_reference
 module R=Ocaml_shell_lexical_production_reference
 let checked=ref 0
@@ -24,7 +25,7 @@ let capture original count indices token_indices mutation fail_at fault=
  |_->());
  let lexer _=O.emit"lexer"[];Some result in
  O.fail_at:=fail_at;
- let output=try Ok(if original then O.using lexer"source"else A.run~lexer native"source")with error->Error(error_text error)in
+ let output=try Ok(if original then O.using lexer"source"else P.run_with invalid_arg lexer native"source")with error->Error(error_text error)in
  O.fail_at:=None;O.hook:=(fun _->());
  let array= !(O.slots)in
  let id slot=match array with None-> -1|Some values->let rec find n=if n=Array.length values then -1 else if values.(n)==slot then n else find(n+1)in find 0 in
@@ -54,9 +55,9 @@ let ()=
  let random=Random.State.make[|1729;59|]in
  for _=1 to 3000 do actual(String.init(Random.State.int random 64)(fun _->Char.chr(Random.State.int random 256)))done;
  let check_error run=try ignore(run());"none"with error->error_text error in
- ensure"canonical lexer budget exception changed"(check_error(fun()->A.run~lexer:(fun _->None)A.native"x")="Invalid_argument(\"shell lexer budget exhausted\")");
+ ensure"canonical lexer budget exception changed"(check_error(fun()->Source.with_lexer (fun _->None) "x")="Invalid_argument(\"shell lexer budget exhausted\")");
  let fault=Failure"same object"in let thrown run=try ignore(run());false with error->error==fault in
- ensure"lexer invocation exception identity changed"(thrown(fun()->A.run~lexer:(fun _->raise fault)A.native"x")&&thrown(fun()->R.using(fun _->raise fault)"x"));
+ ensure"lexer invocation exception identity changed"(thrown(fun()->Source.with_lexer (fun _->raise fault) "x")&&thrown(fun()->R.using(fun _->raise fault)"x"));
  Printf.printf"PASS: %d lexical materialization canonical/slot-alias/byte/mutation/primitive-fault comparisons\n%!" !checked
 let weak value=let slot=Weak.create 1 in Weak.set slot 0(Some value);slot
 let[@inline never] lifetime original=
@@ -65,7 +66,7 @@ let[@inline never] lifetime original=
  let record={L.lexical_slots=3;lexical_bodies=[0,Bytes.unsafe_to_string used;1,Bytes.unsafe_to_string unused];lexical_tokens=[L.Lex_word"word";L.Lex_heredoc 0;L.Lex_heredoc 0]}in
  let lexer text=if String.length text<>1024*1024||Bytes.length(Sys.opaque_identity provider)<>1024*1024 then raise(O.Harness_failure"lexer provider");Some record in
  let weak_input=weak input and weak_provider=weak provider and weak_result=weak record and weak_used=weak used and weak_unused=weak unused in
- let result=if original then O.using lexer(Bytes.unsafe_to_string input)else A.run~lexer native(Bytes.unsafe_to_string input)in
+ let result=if original then O.using lexer(Bytes.unsafe_to_string input)else P.run_with invalid_arg lexer native(Bytes.unsafe_to_string input)in
  let refs=List.rev !(O.slot_pool)and array=weak(Option.get !(O.slots))in
  O.slots:=None;O.events:=[];O.slot_pool:=[];O.retained_body:=None;O.retained_token:=None;
  ref(Some result),weak_input,weak_provider,weak_result,weak_used,weak_unused,refs,array
@@ -84,26 +85,113 @@ let ()=
  let payload=Bytes.unsafe_to_string(Bytes.of_string"UTF8 ä𐍈\000\255")in
  let token=L.Lex_word payload in
  let record={L.lexical_slots=2;lexical_bodies=[0,payload;0,payload;1,"other"];lexical_tokens=[token;token;L.Lex_heredoc 0;L.Lex_heredoc 0;L.Lex_heredoc 1]}in
- let output=A.run~lexer:(fun _->Some record)A.native"input"in
+ let output=Source.with_lexer (fun _->Some record) "input"in
  (match output with[S.W a;S.W b;S.Heredoc first;S.Heredoc second;S.Heredoc third]->
   ensure"canonical payload/shared-ref/distinct-ref identities"(a==payload&&b==payload&&first==second&&first!=third&& !first==payload)
  |_->raise(O.Harness_failure"canonical constructor fixture"));
  let mutable_body=Bytes.of_string"body"in
  let record={record with L.lexical_bodies=[0,Bytes.unsafe_to_string mutable_body]}in
- let old=R.using(fun _->Some record)"input"and fresh=A.run~lexer:(fun _->Some record)A.native"input"in
+ let old=R.using(fun _->Some record)"input"and fresh=Source.with_lexer (fun _->Some record) "input"in
  Bytes.set mutable_body 0 'X';ensure"unsafe body payload alias was copied"(shape old=shape fresh&&match fresh with _::_::S.Heredoc slot::_-> !slot==Bytes.unsafe_to_string mutable_body&& !slot="Xody"|_->false)
 let ()=
  let payload="word"in let tokens=List.init 1000000(fun _->L.Lex_word payload)in
  let record={L.lexical_slots=0;lexical_bodies=[];lexical_tokens=tokens}in
- let measure original=
+ let measure label run =
   Gc.full_major();let before=Gc.allocated_bytes()and time=Sys.time()in
-  let output=if original then R.using(fun _->Some record)"input"else A.run~lexer:(fun _->Some record)A.native"input"in
+  let output=run (fun _->Some record) "input"in
   let allocated=Gc.allocated_bytes()-.before in
   ensure"million token TMC mapping length/constructor"(List.length output=1000000&&match List.hd output with S.W text->text==payload|_->false);
-  Printf.printf"Lexical %s1M tokens: %.0fB,%.6fs\n%!"(if original then"raw"else"Source")allocated(Sys.time()-.time);allocated in
- let old=measure true and fresh=measure false in ensure"token materialization allocated input-sized copies"(fresh<=old+.float_of_int(32*1000000)+.8192.);
+  Printf.printf"Lexical %s 1M tokens: %.0fB,%.6fs\n%!" label allocated(Sys.time()-.time);
+  allocated in
+ let frozen lexer src=A.run~lexer A.native src in
+ let current lexer src=Source.with_lexer lexer src in
+ let old=measure "raw original" R.using in
+ let baseline=measure "frozen" frozen and fresh=measure "Source" current in
+ ensure"token materialization allocated input-sized copies"(fresh<=old+.float_of_int(32*1000000)+.8192.);
+ ensure"typed lexical case changed the frozen per-token allocation" (abs_float(fresh-.baseline)<=8192.);
  let bodies=List.init 1000000(fun _->0,payload)in
  let record={L.lexical_slots=1;lexical_bodies=bodies;lexical_tokens=[L.Lex_heredoc 0;L.Lex_heredoc 0]}in
- let old=R.using(fun _->Some record)"input"and fresh=A.run~lexer:(fun _->Some record)A.native"input"in
- ensure"million body writes lost order/shared ref"(shape old=shape fresh&&match fresh with [S.Heredoc a;S.Heredoc b]->a==b&& !a==payload|_->false);
+ let measure_body run =
+  let before=Gc.allocated_bytes()in
+  let output=run (fun _->Some record) "input"in
+  output,Gc.allocated_bytes()-.before in
+ let baseline,old_bytes=measure_body frozen in
+ let fresh,new_bytes=measure_body current in
+ ensure"million body writes lost order/shared ref"(shape baseline=shape fresh&&match fresh with [S.Heredoc a;S.Heredoc b]->a==b&& !a==payload|_->false);
+ Printf.printf"Lexical 1M bodies: frozen %.0fB Source %.0fB\n%!" old_bytes new_bytes;
+ ensure"body assignments changed the frozen per-body allocation" (abs_float(new_bytes-.old_bytes)<=8192.);
  Printf.printf"PASS: %d lexical checks including raw GC leases,canonical aliases and1M native-list map/body passes\n%!" !checked
+
+let () =
+ let complete slots bodies tokens =
+  {L.lexical_slots=slots;lexical_bodies=bodies;lexical_tokens=tokens} in
+ let reason=Failure(Bytes.to_string(Bytes.of_string"slot constructor fault")) in
+ let observe run record stop =
+  let calls=ref 0 and slots=ref [] in
+  let make ()=
+   incr calls;
+   if Some !calls=stop then raise reason;
+   let slot=ref "" in slots:=slot::!slots;slot in
+  let outcome=try Ok(shape(run (fun _->Some record) make))with error->
+   if error==reason then Error "same slot fault" else Error(error_text error) in
+  outcome,!calls,List.rev_map (!) !slots in
+ let frozen lexer empty_reference=A.run~lexer {A.native with P.empty_reference} "input" in
+ let current lexer empty_reference=Source.with_lexer lexer ~empty_reference "input" in
+ List.iter(fun record->List.iter(fun stop->
+  ensure "raw Array phases, fault identity or partial initialization changed"
+   (observe frozen record stop=observe current record stop))
+   [None;Some 1;Some 2;Some 3])
+   [complete (-1) [] [];
+    complete 2 [0,"first";3,"bad"] [L.Lex_word "unreachable"];
+    complete 2 [0,"first";1,"second"] [L.Lex_heredoc 3];
+    complete 2 [0,"first";1,"second"] [L.Lex_heredoc 0;L.Lex_heredoc 1]];
+ let during_scope run =
+  let snapshot=ref None in
+  let[@inline never] start () =
+   let input=Bytes.make 8192 'i' and owner=Bytes.make 8192 'p' in
+   let source=Bytes.unsafe_to_string input in
+   let input_lease=weak input and owner_lease=weak owner in
+   let record=complete 1 [] [L.Lex_heredoc 0] in
+   let lexer text=
+    if String.length text<>Bytes.length(Sys.opaque_identity owner) then
+     raise(O.Harness_failure"phase provider");
+    Some record in
+   let empty_reference ()=
+    Gc.full_major();Gc.full_major();
+    snapshot:=Some(Weak.check input_lease 0,Weak.check owner_lease 0);
+    ref "" in
+   run lexer empty_reference source in
+  ignore(start ());!snapshot in
+ let old_phase=during_scope(fun lexer empty_reference src->A.run~lexer {A.native with P.empty_reference} src) in
+ let new_phase=during_scope(fun lexer empty_reference src->Source.with_lexer lexer ~empty_reference src) in
+ (match old_phase,new_phase with
+  | Some (old_input,old_lexer),Some (new_input,new_lexer) ->
+   Printf.printf "Lexical first-slot Weak input/lexer: frozen %b/%b Source %b/%b\n%!"
+    old_input old_lexer new_input new_lexer
+  | _ -> ());
+ ensure "incoming lexer input/provider Weak scope changed at the first slot constructor"
+  (old_phase=new_phase && old_phase<>None);
+ let raw_scope run =
+  let original=Bytes.make 8192 'i' and owner=Bytes.make 8192 'p' in
+  let used=Bytes.of_string"kept" and unused=Bytes.make 8192 'u'in
+  let record=complete 2 [0,Bytes.unsafe_to_string used;1,Bytes.unsafe_to_string unused]
+   [L.Lex_heredoc 0;L.Lex_heredoc 0] in
+  let leases=List.map weak [original;owner;used;unused] in
+  let record_lease=weak record in
+  let lexer src=
+   if String.length src<>8192 || Bytes.length(Sys.opaque_identity owner)<>8192 then
+    raise(O.Harness_failure"raw provider");
+   Some record in
+  let output=run lexer (Bytes.unsafe_to_string original) in
+  ref(Some output),leases,record_lease in
+ let old,old_bytes,old_record=raw_scope(fun lexer->A.run~lexer A.native) in
+ let current,new_bytes,new_record=raw_scope(fun lexer src->Source.with_lexer lexer src) in
+ Gc.full_major();Gc.full_major();
+ let observe bytes record=List.map(fun w->Weak.check w 0)bytes,Weak.check record 0 in
+ ensure "production raw lexical input, lexer, result or body lifetimes changed"
+  (observe old_bytes old_record=([false;false;true;false],false) &&
+   observe old_bytes old_record=observe new_bytes new_record);
+ old:=None;current:=None;Gc.full_major();Gc.full_major();
+ ensure "released raw lexical tokens retain body strings"
+  (List.for_all(fun w->not(Weak.check w 0))(old_bytes@new_bytes));
+ print_endline "PASS: actual typed lexical case/ref aliases, partial Array faults, and frozen Weak scopes"

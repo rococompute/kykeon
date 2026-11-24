@@ -1,0 +1,53 @@
+(** Use the canonical lexer and parser constructors at the native boundary. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_lexical_native_primitives.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation cell := (Handles.reference string).
+Local Abbreviation output := (syntax_token cell).
+Local Open Scope string_scope.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_program :=
+  borrow_case_text <- Native.Call_callback (borrow lex_token (option string)) tt ;;
+  borrow_case_word <- Native.Call_callback (borrow lex_token (option word)) tt ;;
+  borrow_text <- Native.Call_callback (borrow string output) tt ;;
+  borrow_cell <- Native.Call_callback (borrow cell output) tt ;;
+  borrow_count <- Native.Call_callback (borrow lex_result word) tt ;;
+  borrow_bodies <- Native.Call_callback (borrow lex_result (list (word * string))) tt ;;
+  borrow_tokens <- Native.Call_callback (borrow lex_result (list lex_token)) tt ;;
+  convert <- Native.Call_callback converter tt ;;
+  build <- Native.Call_callback materialize tt ;;
+  get <- Native.Call_callback array_get tt ;;
+  init <- Native.Call_callback array_init tt ;;
+  iter <- Native.Call_callback iterate tt ;;
+  map <- Native.Call_callback mapping tt ;;
+  set <- Native.Call_callback assign tt ;;
+  after <- Native.Call_callback after tt ;;
+  invalid <- Native.Call_callback (invalid_arg output) tt ;;
+  let convert := convert (borrow_case_text word_case) (borrow_case_text operator_case)
+    (borrow_case_text redirect_case) (borrow_case_word heredoc_case)
+    (borrow_text word_token) (borrow_text operator_token) (borrow_text redirect_token)
+    (borrow_cell heredoc_token) get invalid in
+  Native.Return (build (borrow_count count) (borrow_bodies bodies) (borrow_tokens tokens)
+    init iter get set after map convert).
+
+Definition using_program scan :=
+  build <- native_program ;;
+  raw <- Native.Call_callback run_raw tt ;;
+  empty <- Native.Call_callback std_ref tt ;;
+  invalid <- Native.Call_callback (invalid_arg (list output)) tt ;;
+  let default := fun (_ : unit) => empty "" in
+  callback <- Native.Pure_callback2 (fun make src =>
+    let make := match make with Some value => value | None => default end in
+    raw build invalid scan make src) ;;
+  Native.Call_callback label_lex callback.
+
+Definition with_lexer scan := Native.Export (using_program scan).
+Definition lex := Native.Export (
+  scan <- Native.Call_callback lexer tt ;; using_program scan).
+Definition main := (with_lexer,lex).

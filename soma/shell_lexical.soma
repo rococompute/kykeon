@@ -39,4 +39,46 @@ Definition materialize{R T H A O}(native:primitives R T H A O)result:=
  let entries:=bodies native result in
  let slots:=iterate native(body_write native slots)entries slots in
  let values:=tokens native result in mapping native(convert native slots)values.
-Definition main:=(@after_lex,@materialize,@body_write,@convert,budget_error).
+
+Definition run_with {R T H A O} (invalid : string -> list O)
+    (lexer : string -> option R) (native : primitives R T H A O) src :=
+  match after_lex (lexer src) with
+  | Exhausted => invalid budget_error
+  | Ready result => materialize native result
+  end.
+
+Definition convert_raw {T H A O}
+    (word_case operator_case redirect_case : T -> option string)
+    (heredoc_case : T -> option PrimInt63.int)
+    (word operator redirect : string -> O) (heredoc : H -> O)
+    (get : A -> PrimInt63.int -> H) (invalid : string -> O) slots token :=
+  match word_case token with Some text => word text | None =>
+  match operator_case token with Some text => operator text | None =>
+  match redirect_case token with Some text => redirect text | None =>
+  match heredoc_case token with Some index => heredoc (get slots index)
+  | None => invalid "invalid canonical lexer token"%string end end end end.
+
+Definition materialize_raw {R T H A O}
+    (count : R -> PrimInt63.int) (bodies : R -> list (PrimInt63.int * string))
+    (tokens : R -> list T)
+    (initialize : PrimInt63.int -> (PrimInt63.int -> H) -> A)
+    (iterate : (PrimInt63.int * string -> unit) -> list (PrimInt63.int * string) -> unit)
+    (get : A -> PrimInt63.int -> H) (assign : H -> string -> unit)
+    (after : unit -> (unit -> list O) -> list O)
+    (mapping : (T -> O) -> list T -> list O)
+    (convert : A -> T -> O)
+    (empty_reference : unit -> H) result :=
+  let size := count result in
+  let slots := initialize size (fun _ => empty_reference tt) in
+  let entries := bodies result in
+  let filled := iterate (fun '(index,body) => assign (get slots index) body) entries in
+  after filled (fun _ => let values := tokens result in mapping (convert slots) values).
+
+Definition raw_run {R H O} (build : (unit -> H) -> R -> list O)
+    (invalid : string -> list O) (lexer : string -> option R)
+    (empty_reference : unit -> H) src :=
+  match lexer src with None => invalid budget_error
+  | Some result => build empty_reference result end.
+
+Definition main := (@after_lex,@materialize,@body_write,@convert,budget_error,
+  @run_with,@convert_raw,@materialize_raw,@raw_run).
