@@ -64,3 +64,38 @@ let ()=
  for fault=0 to amount do ignore(check ~fault ~mutate ~reserve ~allocate ~forced:true op(Some(0,0x800000))initial 0x800000 4096 8192)done
  )[0;1;2])[0;1;2]done done;
  Printf.printf "PASS: %d Mem window/plan/zero/publication/alias/error and complete primitive fault-prefix comparisons match frozen OCaml.\n%!" !checked
+
+
+module Real = Mem_runtime_production
+let () =
+ let marker = Failure (Bytes.to_string (Bytes.of_string "raw memory provider")) in
+ let words = [0;4096;0x200000;0x700000;max_int] in
+ let public old operation a b region =
+  O.events:=[]; O.ordinal:=0; O.failure:=None; O.user_region:=region;
+  O.reserve_mode:=0; O.allocation_mode:=0; O.free_in_mode:=false;
+  let high = if old then O.hi else Real.hi and free = if old then O.free else Real.free in
+  high:=0x800000; free:=[range 0x200000 0x600000 true];
+  O.hook:=(fun event -> if operation=4 && event="zero" then raise marker);
+  let result = try Ok (if old then match operation with
+    | 0 -> O.init (); P.Unit
+    | 1 | 4 -> P.Boolean (O.reserve_at a b)
+    | 2 -> P.Address (O.alloc ~align:a b)
+    | _ -> P.Pairs (O.reserve_free_in a b)
+   else match operation with
+    | 0 -> Real.init (); P.Unit
+    | 1 | 4 -> P.Boolean (Real.reserve_at a b)
+    | 2 -> P.Address (Real.alloc ~align:a b)
+    | _ -> P.Pairs (Real.reserve_free_in a b))
+   with error -> Error (Printexc.to_string error,error==marker) in
+  let is_provider (name,_) = not (List.mem name ["get-hi";"put-hi";"get-free";"put-free"]) in
+  result, !high, !free, List.filter is_provider (List.rev !(O.events))
+ in
+ let count=ref 0 in
+ List.iter (fun region -> List.iter (fun a -> List.iter (fun b ->
+  for operation=0 to 4 do
+   if public true operation a b region <> public false operation a b region then
+     failwith "actual Mem public provider, failure identity or state changed";
+   incr count
+  done) words) words) [None;Some (0,0x800000);Some (0x200001,0x800000)];
+ O.hook:=(fun _ -> ());
+ Printf.printf "PASS: %d actual Mem entry-point state and raw provider/fault identity comparisons.\n%!" !count

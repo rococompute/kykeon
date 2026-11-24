@@ -1352,11 +1352,17 @@
  (enabled_if (= %{context_name} "default"))
  (action (run %{exe:pinbox_config_alias_test.exe})))
 
+(rule
+ (target mem_runtime_production.ml)
+ (deps mem_runtime_production_prefix.ml ../mem.ml)
+ (enabled_if (= %{context_name} "default"))
+ (action (with-stdout-to %{target} (progn (cat mem_runtime_production_prefix.ml) (cat ../mem.ml)))))
+
 (executable
  (name mem_runtime_test)
  (modes exe byte)
  (enabled_if (= %{context_name} "default"))
- (modules mem_runtime_test ocaml_mem_runtime_reference)
+ (modules mem_runtime_test mem_runtime_production ocaml_mem_runtime_reference)
  (libraries shell_test_support lwt.unix)
  (flags (:standard -w -32-27-26-37-69)))
 (rule
