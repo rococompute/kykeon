@@ -7,6 +7,7 @@ module Raw_encode=Shell_encode
 module Raw_runtime=Ocaml_shell_runtime_adapter_reference
 module Raw_fields=Shell_fields
 module Raw_field_adapter=Shell_fields_adapter
+module Raw_field_native=Shell_fields_native
 exception Fault of string
 let force_parse_none=ref false
 let conversion_hook:(string->string->unit)ref=ref(fun _ _->())
@@ -56,6 +57,13 @@ module Field_adapter=struct include Raw_field_adapter
   record"marked"[string_of_bool split;ifs;text];!ifs_hook "marked" ifs;
   Raw_field_adapter.marked ~variable ~command ~arithmetic ~environment ~split ~ifs text
  let fields glob plan=record"resolve fields"[];Raw_field_adapter.fields glob plan
+end
+
+module Field_native=struct include Raw_field_native
+ let marked variable command arithmetic environment split ifs text=
+  record"marked"[string_of_bool split;ifs;text];!ifs_hook "marked" ifs;
+  Raw_field_native.marked variable command arithmetic environment split ifs text
+ let fields glob plan=record"resolve fields"[];Raw_field_native.fields glob plan
 end
 
 module Lexer=struct include Raw_lexer

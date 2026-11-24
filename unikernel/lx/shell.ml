@@ -225,12 +225,12 @@ let to_pattern = Words.to_pattern
 
 (* pathname expansion; [pat] uses \ for literal characters *)
 let glob_paths cwd pattern =
-  Shell_fields_adapter.paths pattern
-    ~lookup:(fun path -> match Vfs.lookup ~cwd (if path = "" then "." else path) with
+  Shell_fields_native.paths
+    (fun path -> match Vfs.lookup ~cwd (if path = "" then "." else path) with
       | None -> None
       | Some ({kind=Dir _;_} as node) -> Some (Shell_fields.Path_directory node)
       | Some _ -> Some Shell_fields.Path_file)
-    ~entries:(fun node -> List.map fst (Cmd.sorted_entries node))
+    (fun node -> List.map fst (Cmd.sorted_entries node)) pattern
 
 (* Compiler output from soma/shell_catalog.soma/.exp, rendered by
    soma/render-shell-catalog.py; edit Source, not these expressions. Keeping
@@ -869,10 +869,8 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
     Shell_interpreter.marked {
       Shell_interpreter.Marked.marked_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
       marked_environment=(fun()->io.state.State.state_env);
-      invoke_marked=(fun split ifs word->Shell_fields_adapter.marked ~split ~ifs word
-      ~environment:(fun () -> io.state.State.state_cwd,io.state.State.state_env)
-      ~variable:var_value
-      ~command:(fun payload ->
+      invoke_marked=(fun split ifs word->Shell_fields_native.marked var_value
+      (fun payload ->
         Shell_interpreter.capture {
           Shell_interpreter.Capture.allocate=Buffer.create;append=Buffer.add_string;contents=Buffer.contents;
           stderr=(fun()->out.e);output=(fun stdout stderr->{o=stdout;e=stderr});
@@ -880,7 +878,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
           subshell=(subshell io);put_subst=(fun rc->io.state<-State.with_subst_status io.state rc);
           put_status=(fun rc->io.state<-State.with_status io.state rc);
         }payload)
-      ~arithmetic:(fun payload ->
+      (fun payload ->
         Shell_interpreter.arithmetic {
           Shell_interpreter.Arithmetic.canonical={Shell_interpreter.arithmetic_space=" ";arithmetic_prefix="sh: ";arithmetic_separator=": ";arithmetic_newline="\n"};
           strings={native_encode=encode;native_join=String.concat;native_trim=String.trim;native_decimal=string_of_int};
@@ -888,14 +886,15 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
           numeric=(fun body->match body()with value->Shell_interpreter.Arithmetic_value value
             |exception Arith_error message->Shell_interpreter.Arithmetic_error message);
           report=(fun text->out.e text);failed=(fun status->Cmd_failed status);
-        }payload))
+        }payload)
+      (fun () -> io.state.State.state_cwd,io.state.State.state_env) split ifs word)
     }split w
   and expand ?(glob = true) ?(split = true) ?(pattern = false) w =
     Shell_interpreter.expand_word {
       Shell_interpreter.Expansion.post_fields={Shell_interpreter.Fields.fields_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
         fields_environment=(fun()->io.state.State.state_env);fields_positions=(fun()->io.state.State.state_pos);
         prepare_fields=Shell_fields.expand_fields;
-        resolve_fields=(fun plan->Shell_fields_adapter.fields(fun pattern->glob_paths io.state.State.state_cwd pattern)plan)};
+        resolve_fields=(fun plan->Shell_fields_native.fields(fun pattern->glob_paths io.state.State.state_cwd pattern)plan)};
       expand_marked=(fun split word->expand_marked ~split word);
     }glob split pattern w
   and expand_all ?glob ws = Shell_interpreter.all {

@@ -1,0 +1,30 @@
+From Soma Require Native Handles.
+From Stdlib Require Import List Strings.String.
+OCaml Native External Type marked_value := "Shell_fields.marked_value".
+OCaml Native External Type marked_state := "Shell_fields.marked_state".
+OCaml Native External Type marked_action := "Shell_fields.marked_action".
+OCaml Native External Type fields_action := "Shell_fields.fields_action".
+OCaml Native External Type path_node (N : Type) := "Shell_fields.path_node".
+OCaml Native External Type path_action (N : Type) := "Shell_fields.path_action".
+Local Notation answer := (Handles.promise marked_value).
+Local Notation resume_text := (string -> marked_state).
+Local Notation resume_environment := (string -> list (string * string) -> marked_state).
+Local Notation provider := (Native.callback string (Native.callback resume_text answer)).
+OCaml Native External Value marked_start : bool -> string -> string -> marked_state := "Shell_fields.marked_start".
+OCaml Native External Value marked_step : marked_state -> marked_action := "Shell_fields.marked_step".
+OCaml Native External Value mark_next : marked_action -> marked_action := "Shell_fields.advance_marked".
+OCaml Native External Value mark_finish : marked_action -> option marked_action := "Shell_fields.finish_marked".
+OCaml Native External Value dispatch :
+  Native.callback marked_value answer -> Native.callback marked_state answer ->
+  provider -> provider -> provider -> Native.callback resume_environment answer ->
+  marked_action -> answer := "Shell_fields.dispatch_marked".
+
+OCaml Native External Value field_next : (string -> list string) -> fields_action -> fields_action := "Shell_fields.advance_fields".
+OCaml Native External Value field_finish : fields_action -> option (list string) := "Shell_fields.finish_fields".
+
+OCaml Native External Value path_start : forall (N : Type), string -> path_action N := "Shell_fields.start_path".
+OCaml Native External Value path_next : forall (N : Type), (string -> option (path_node N)) ->
+  (N -> list string) -> path_action N -> path_action N := "Shell_fields.advance_path".
+OCaml Native External Value path_finish : forall (N : Type),
+  (unit -> list string) -> path_action N -> option (list string) := "Shell_fields.finish_path".
+OCaml Native External Value invalid_name : string -> list string := "invalid_arg".

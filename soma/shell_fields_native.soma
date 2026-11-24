@@ -1,0 +1,52 @@
+(** Native entry points that consume the checked expansion actions. *)
+From Soma Require Import Handles.
+From Soma Require Native.
+From Stdlib Require Import List Strings.String.
+Import shell_fields_primitives.
+Local Open Scope string_scope.
+Local Notation expanded := (promise marked_value).
+Local Notation substitutions := (string -> promise string).
+Local Notation environment_values := (string * list (string * string))%type.
+Local Notation resume_text := (string -> marked_state).
+Local Notation resume_environment := (string -> list (string * string) -> marked_state).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition substitution_handler (substitute : substitutions) (again : Native.callback marked_state expanded) :=
+  Native.New_callback2 (fun _ (text : string) (next : resume_text) =>
+    Native.Promise_bind (fun _ => substitute text)
+      (fun value => Native.Export (Native.Call_callback again (next value)))).
+
+Definition marked (variable command arithmetic : substitutions) (environment : unit -> environment_values)
+    (split : bool) (ifs text : string) := Native.Export (
+  start <- Native.Call_callback marked_start tt ;;
+  step <- Native.Call_callback marked_step tt ;;
+  advance <- Native.Call_callback mark_next tt ;;
+  finish <- Native.Call_callback mark_finish tt ;;
+  dispatch <- Native.Call_callback dispatch tt ;;
+  run <- Native.New_callback (fun again (state : marked_state) =>
+    Native.loop_values_then advance finish (step state) (fun action =>
+      done <- Native.New_callback (fun _ (value : marked_value) => Native.Promise_return value) ;;
+      variable <- substitution_handler variable again ;;
+      command <- substitution_handler command again ;;
+      arithmetic <- substitution_handler arithmetic again ;;
+      environment <- Native.New_callback (fun _ (next : resume_environment) =>
+        let '(cwd, env) := environment tt in Native.Call_callback again (next cwd env)) ;;
+      Native.tail_invoke (fun _ => dispatch done again variable command arithmetic environment action))) ;;
+  Native.Call_callback run (start split ifs text)).
+
+Definition fields (glob : string -> list string) (action : fields_action) := Native.Export (
+  advance <- Native.Call_callback field_next tt ;;
+  finish <- Native.Call_callback field_finish tt ;;
+  Native.loop_values (advance glob) finish action).
+
+Definition paths {N} (lookup : string -> option (path_node N)) (entries : N -> list string)
+    (pattern : string) := Native.Export (
+  start <- Native.Call_callback (path_start N) tt ;;
+  advance <- Native.Call_callback (path_next N) tt ;;
+  finish <- Native.Call_callback (path_finish N) tt ;;
+  invalid <- Native.Call_callback invalid_name tt ;;
+  Native.loop_values (advance lookup entries) (finish (fun _ => invalid "index out of bounds"))
+    (start pattern)).
+Definition main := (marked, fields, @paths).

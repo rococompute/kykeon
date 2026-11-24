@@ -185,4 +185,42 @@ Definition path_step {N} state : path_action N :=
         end
     end
   end.
-Definition main := (marked_start,marked_step,expand_fields,path_start,@path_step,tilde_value,trim_substitution).
+Definition advance_marked action :=
+  match action with Marked_more state => marked_step state | _ => action end.
+Definition finish_marked action :=
+  match action with Marked_more _ => None | _ => Some action end.
+Definition dispatch_marked {A} (done : marked_value -> A) (more : marked_state -> A)
+    (variable command arithmetic : string -> (string -> marked_state) -> A)
+    (environment : (string -> list (string * string) -> marked_state) -> A) action :=
+  match action with
+  | Marked_done value => done value
+  | Marked_more state => more state
+  | Marked_variable text next => variable text next
+  | Marked_command text next => command text next
+  | Marked_arithmetic text next => arithmetic text next
+  | Marked_environment next => environment next
+  end.
+
+Definition advance_fields (glob : string -> list string) action :=
+  match action with Fields_glob pattern next => next (glob pattern) | _ => action end.
+Definition finish_fields action :=
+  match action with Fields_done values => Some values | _ => None end.
+
+Definition start_path {N} pattern : path_action N := path_step (path_start pattern).
+Definition advance_path {N} (lookup : string -> option (path_node N))
+    (entries : N -> list string) (action : path_action N) :=
+  match action with
+  | Path_more next => path_step next
+  | Path_lookup path next => next (lookup path)
+  | Path_entries node next => next (entries node)
+  | _ => action
+  end.
+Definition finish_path {N} (bad_name : unit -> list string) (action : path_action N) :=
+  match action with
+  | Path_done values => Some values
+  | Path_bad_name => Some (bad_name tt)
+  | _ => None
+  end.
+
+Definition main := (marked_start,marked_step,expand_fields,path_start,@path_step,tilde_value,trim_substitution,
+  advance_marked,finish_marked,@dispatch_marked,advance_fields,finish_fields,@start_path,@advance_path,@finish_path).

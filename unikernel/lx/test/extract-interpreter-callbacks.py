@@ -25,8 +25,17 @@ def body(header,from_index=None):
   index+=1
  raise SystemExit('callback extraction boundary changed')
 output='open Lwt.Infix\ninclude '+sys.argv[3]+'\n'
-output+='let command_callback io out payload =\n'+body('~command:(fun payload ->')+'\n'
-output+='let arithmetic_callback expand io out payload =\n'+body('~arithmetic:(fun payload ->')+'\n'
+marked_native=source.find('Shell_fields_native.marked',start)
+if marked_native>=0:
+ header='(fun payload ->'
+ command_start=source.index(header,marked_native)
+ command=body(header,command_start)
+ arithmetic=body(header,command_start+len(header)+len(command)+1)
+else:
+ command=body('~command:(fun payload ->')
+ arithmetic=body('~arithmetic:(fun payload ->')
+output+='let command_callback io out payload =\n'+command+'\n'
+output+='let arithmetic_callback expand io out payload =\n'+arithmetic+'\n'
 output+='let stage_callback run_cmd io stdin out c input capture =\n'+body('stage=(fun c input capture ->',0)+'\n'
 header='consumable=(fun (stdin,out) ->'
 if header in source:

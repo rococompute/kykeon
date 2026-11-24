@@ -80,3 +80,16 @@ Proof.
       simpl; intros; unfold marked_next; simpl; lia.
     + destruct (byte_is 3 c); unfold marked_next; simpl; lia.
 Qed.
+
+Theorem finish_fields_borrows_final_list : forall paths,
+  finish_fields (Fields_done paths) = Some paths.
+Proof. reflexivity. Qed.
+
+Theorem empty_path_name_invokes_original_error : forall N fail,
+  @finish_path N fail Path_bad_name = Some (fail tt).
+Proof. reflexivity. Qed.
+
+Theorem marked_dispatch_invokes_only_variable : forall A done more variable command arithmetic environment payload next,
+  @dispatch_marked A done more variable command arithmetic environment (Marked_variable payload next) =
+    variable payload next.
+Proof. reflexivity. Qed.

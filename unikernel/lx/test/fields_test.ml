@@ -1,7 +1,12 @@
 open Lwt.Infix
 module R=Ocaml_fields_reference
 module F=Shell_fields
-module A=Shell_fields_adapter
+module A=struct
+ let marked ~variable ~command ~arithmetic ~environment ~split ~ifs text =
+  Shell_fields_native.marked variable command arithmetic environment split ifs text
+ let fields = Shell_fields_native.fields
+ let paths ~lookup ~entries pattern = Shell_fields_native.paths lookup entries pattern
+end
 exception Fault
 let checked=ref 0
 let same label expected actual = incr checked; if expected<>actual then failwith("field expansion differs: "^label^" #"^string_of_int !checked)

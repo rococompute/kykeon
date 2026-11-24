@@ -1,0 +1,6 @@
+Theorem substitution_binds_before_advancing : forall substitute again,
+  substitution_handler substitute again =
+  Native.New_callback2 (fun _ (text : string) (next : resume_text) =>
+    Native.Promise_bind (fun _ => substitute text)
+      (fun value => Native.Export (Native.Call_callback again (next value)))).
+Proof. reflexivity. Qed.

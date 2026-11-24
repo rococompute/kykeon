@@ -83,6 +83,8 @@ unikernel/lx/kernel_space_policy.mli
 
 unikernel/lx/shell_fields.ml
 unikernel/lx/shell_fields.mli
+unikernel/lx/shell_fields_native.ml
+unikernel/lx/shell_fields_native.mli
 
 unikernel/lx/kernel_descriptor.ml
 unikernel/lx/kernel_descriptor.mli
