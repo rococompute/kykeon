@@ -534,7 +534,7 @@ lx/search_select.ml: ../soma/search_select.soma ../soma/search_select.exp ../som
 lx/search_select.mli: lx/search_select.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module search_select
 
-lx/pinbox_config.ml: ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/pinbox_config.ml: ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py ../soma/pinbox_config_native.definition
 	python3 ../soma/generate-allocator.py --module pinbox_config
 
 lx/pinbox_config.mli: lx/pinbox_config.ml

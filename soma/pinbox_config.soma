@@ -1,6 +1,7 @@
 (** Inbox configuration and address resolution. File reads are ordered requests;
     numeric conversion remains a native primitive, including its permissive syntax. *)
-Import shell_words.
+Import shell_words pinbox_config_native.
+From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
@@ -72,4 +73,40 @@ Definition valid_id id :=
  let chars := list_ascii_of_string id in
  negb (String.eqb id "") && forallb (fun c => shell_words.between 48 57 c || shell_words.between 97 102 c || byte_is 45 c) chars && existsb (byte_is 45) chars.
 Definition git_mode mode := if PrimInt63.eqb (PrimInt63.land mode 73%uint63) 0%uint63 then "100644" else "100755".
-Definition main := (configured,@resolve,valid_id,git_mode).
+(** Keep reads outside the asynchronous continuations. In particular a
+    synchronous read fault precedes the map, while a failed hosts lookup
+    raises inside its map callback. *)
+Definition reader := string -> promise (option string).
+Definition make_failure := string -> exception_value.
+
+Fixpoint run_program {A : Type} (read : reader) (failure : make_failure)
+    (action : effect A) : Native.program (promise A) :=
+  match action with
+  | Return value => Native.Promise_return value
+  | Failed message => Native.Invoke (fun _ => failure message) Native.Throw
+  | Read_file path next =>
+      Native.Promise_bind (fun _ => read path)
+        (fun text => Native.Export (run_program read failure (next text)))
+  | Map_file path next =>
+      Native.Promise_map (fun _ => read path)
+        (fun text => Native.Export (
+          match next text with
+          | inl result => Native.Return result
+          | inr message => Native.Invoke (fun _ => failure message) Native.Throw
+          end))
+  end.
+
+Definition run_with {A : Type} read failure (action : effect A) :=
+  Native.Export (run_program read failure action).
+
+Definition configure_native (read : reader) (failure : make_failure) env :=
+  Native.Export (
+    Native.Bind (Native.Call_callback parse_machine_integer tt)
+      (fun parse => run_program read failure (configured parse env))).
+
+Definition resolve_native (read : reader) (failure : make_failure) host :=
+  Native.Export (
+    Native.Bind (Native.Call_callback parse_machine_integer tt)
+      (fun parse => run_program read failure (resolve parse host (fun value => value)))).
+
+Definition main := (configured,@resolve,valid_id,git_mode,@run_with,configure_native,resolve_native).

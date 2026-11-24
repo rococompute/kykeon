@@ -31,3 +31,7 @@ Proof. reflexivity. Qed.
 Theorem configured_reads_canonical_file : forall parse env,
  configured parse env=Read_file config_file(configured_after parse env).
 Proof. reflexivity. Qed.
+
+Theorem run_exports_the_checked_effect : forall (A : Type) read failure (action : effect A),
+  run_with read failure action = Native.Export (run_program read failure action).
+Proof. reflexivity. Qed.

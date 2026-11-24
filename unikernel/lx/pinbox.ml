@@ -37,8 +37,8 @@ type inbox = Pinbox_config.inbox = { host : string; addr : string; port : int; t
 
 let read_file = Pinbox_command.read_file_with Pinbox_command.lookup Vfs.read_string
 let configuration_failed message = Failed message
-let resolve = Pinbox_config_adapter.resolve read_file configuration_failed
-let configured = Pinbox_config_adapter.configured read_file configuration_failed
+let resolve = Pinbox_config.resolve_native read_file configuration_failed
+let configured = Pinbox_config.configure_native read_file configuration_failed
 
 (* ---------- HTTP/1.1, one request per connection ---------- *)
 let protocol_native : Buffer.t Pinbox_protocol.intrinsics = {

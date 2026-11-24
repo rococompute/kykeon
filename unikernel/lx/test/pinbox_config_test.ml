@@ -1,4 +1,5 @@
 module P = Pinbox_config
+module Frozen = Pinbox_config_adapter
 module R = Ocaml_pinbox_config_reference
 let checks = ref 0
 let check label expected actual = incr checks; if expected<>actual then failwith label
@@ -22,18 +23,26 @@ let config ?fault env conf hosts =
  setup conf hosts fault;
  let expected=capture old_tuple (fun()->R.configured env) in let old_calls=List.rev !R.calls in
  setup conf hosts fault;
- let actual=capture new_tuple (fun()->Pinbox_config_adapter.run_with (read conf hosts) failed
+ let frozen=capture new_tuple (fun()->Frozen.run_with (read conf hosts) failed
+   (P.configured R.int_of_string_opt env)) in let frozen_calls=List.rev !R.calls in
+ setup conf hosts fault;
+ let actual=capture new_tuple (fun()->P.run_with (read conf hosts) failed
    (P.configured R.int_of_string_opt env)) in let new_calls=List.rev !R.calls in
  R.fault_after:=None;
+ check "exact frozen bridge" (frozen,frozen_calls) (actual,new_calls);
  check "configuration result/error" expected actual;check "configuration ordered primitives" old_calls new_calls;
  old_calls
 let resolve ?fault host hosts =
  setup None hosts fault;
  let expected=capture Fun.id (fun()->R.resolve host) in let old_calls=List.rev !R.calls in
  setup None hosts fault;
- let actual=capture Fun.id (fun()->Pinbox_config_adapter.run_with (read None hosts) failed
+ let frozen=capture Fun.id (fun()->Frozen.run_with (read None hosts) failed
+   (P.resolve R.int_of_string_opt host Fun.id)) in let frozen_calls=List.rev !R.calls in
+ setup None hosts fault;
+ let actual=capture Fun.id (fun()->P.run_with (read None hosts) failed
    (P.resolve R.int_of_string_opt host Fun.id)) in let new_calls=List.rev !R.calls in
  R.fault_after:=None;
+ check "exact frozen bridge" (frozen,frozen_calls) (actual,new_calls);
  check "resolution result/error" expected actual;check "resolution ordered primitives" old_calls new_calls;
  old_calls
 let () =
@@ -105,7 +114,9 @@ let () =
   List.iter(fun selected->List.iter(fun rejected->
    List.iter(fun fault->
     let old=delayed old_tuple (fun _->R.configured env) selected conf hosts fault rejected in
-    let current=delayed new_tuple (fun reader->Pinbox_config_adapter.run_with reader failed(P.configured R.int_of_string_opt env)) selected conf hosts fault rejected in
+    let current=delayed new_tuple (fun reader->P.run_with reader failed(P.configured R.int_of_string_opt env)) selected conf hosts fault rejected in
+    let frozen=delayed new_tuple (fun reader->Frozen.run_with reader failed(P.configured R.int_of_string_opt env)) selected conf hosts fault rejected in
+    check "delayed frozen configuration" frozen current;
     check "delayed configuration promise phase/scope/trace" old current)
     (None::List.init count(fun n->Some n))) [false;true])
    ["/home/agent/.config/pantheon/inbox";"/etc/hosts"]) configs;
@@ -113,7 +124,9 @@ let () =
   let count=List.length(resolve host hosts) in
   List.iter(fun rejected->List.iter(fun fault->
    let old=delayed Fun.id (fun _->R.resolve host) "/etc/hosts" None hosts fault rejected in
-   let current=delayed Fun.id (fun reader->Pinbox_config_adapter.run_with reader failed(P.resolve R.int_of_string_opt host Fun.id)) "/etc/hosts" None hosts fault rejected in
+   let current=delayed Fun.id (fun reader->P.run_with reader failed(P.resolve R.int_of_string_opt host Fun.id)) "/etc/hosts" None hosts fault rejected in
+   let frozen=delayed Fun.id (fun reader->Frozen.run_with reader failed(P.resolve R.int_of_string_opt host Fun.id)) "/etc/hosts" None hosts fault rejected in
+   check "delayed frozen resolution" frozen current;
    check "delayed resolution promise phase/scope/trace" old current)
    (None::List.init count(fun n->Some n))) [false;true])
   ["host",Some "1.2.3.4 host\n";"host",Some "bad host\n";"host",None;"1.2.3.4",None];

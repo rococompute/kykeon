@@ -1,0 +1,4 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+OCaml Native External Value parse_machine_integer : string -> option PrimInt63.int := "int_of_string_opt".
