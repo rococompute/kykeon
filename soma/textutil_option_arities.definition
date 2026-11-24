@@ -1,0 +1,10 @@
+From Soma Require Native.
+
+OCaml Native External Type arity := "Cmd.arg".
+OCaml Native Constructor no_argument : unit -> arity := "Cmd.No" 0.
+OCaml Native Constructor required_argument : unit -> arity := "Cmd.Req" 0.
+OCaml Native Constructor optional_argument : unit -> arity := "Cmd.Opt" 0.
+
+OCaml Native External Type host_backend_kind := "Sys.backend_type".
+OCaml Native External Value host_backend : host_backend_kind := "Sys.backend_type".
+OCaml Native Tag is_native : host_backend_kind -> bool := "Sys.Native" 0.

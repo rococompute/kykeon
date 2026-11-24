@@ -177,4 +177,58 @@ Definition checksum_name algorithm:=algorithm++"sum".
 Definition default_error:=1%uint63.
 Definition sort_error:=2%uint63. Definition cmp_error:=2%uint63.
 Definition success:=0%uint63.
-Definition main:=(@cat,@head_tail,@wc,@sort,@uniq,@cut,@tr,@paste,@comm,@cmp,@mktemp,@checksum,@diff,cat_name,wc_name,sort_name,uniq_name,cut_name,tr_name,seq_name,tac_name,rev_name,paste_name,comm_name,cmp_name,mktemp_name,date_name,head_name,checksum_name,default_error,sort_error,cmp_error,success).
+Definition policy_entries:=(@cat,@head_tail,@wc,@sort,@uniq,@cut,@tr,@paste,@comm,@cmp,@mktemp,@checksum,@diff,cat_name,wc_name,sort_name,uniq_name,cut_name,tr_name,seq_name,tac_name,rev_name,paste_name,comm_name,cmp_name,mktemp_name,date_name,head_name,checksum_name,default_error,sort_error,cmp_error,success).
+
+From Soma Require Native.
+Import textutil_option_arities.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record tables (A : Type) := {
+  cat_table : configuration A;
+  head_tail_table : configuration A;
+  wc_table : configuration A;
+  sort_table : configuration A;
+  uniq_table : configuration A;
+  cut_table : configuration A;
+  tr_table : configuration A;
+  paste_table : configuration A;
+  comm_table : configuration A;
+  cmp_table : configuration A;
+  mktemp_table : configuration A;
+  checksum_table : configuration A;
+  diff_table : configuration A
+}.
+
+Definition native_tables := Native.Export (
+  none <- Native.Call_callback no_argument tt ;;
+  required <- Native.Call_callback required_argument tt ;;
+  optional <- Native.Call_callback optional_argument tt ;;
+  Native.Return {|
+    cat_table := cat none required optional;
+    head_tail_table := head_tail none required optional;
+    wc_table := wc none required optional;
+    sort_table := sort none required optional;
+    uniq_table := uniq none required optional;
+    cut_table := cut none required optional;
+    tr_table := tr none required optional;
+    paste_table := paste none required optional;
+    comm_table := comm none required optional;
+    cmp_table := cmp none required optional;
+    mktemp_table := mktemp none required optional;
+    checksum_table := checksum none required optional;
+    diff_table := diff none required optional
+  |}).
+
+(** Native OCaml specializes the frozen diff numeric projection at module
+    initialization. Bytecode reads the original configuration for each call. *)
+Definition diff_numeric_for {A} (table : configuration A) := Native.Export (
+  backend <- Native.Call_callback host_backend tt ;;
+  native <- Native.Call_callback is_native backend ;;
+  if native then
+    Native.Invoke (fun _ => numeric table)
+      (fun borrowed => Native.Pure_callback (fun (_ : unit) => borrowed))
+  else
+    Native.Pure_callback (fun (_ : unit) => numeric table)).
+
+Definition main := (policy_entries, native_tables,@diff_numeric_for).

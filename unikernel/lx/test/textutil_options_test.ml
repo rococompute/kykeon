@@ -2,7 +2,7 @@ open Lwt.Infix
 module O=Ocaml_textutil_options_reference
 module N=Textutil_options_production
 module T=Textutil_options_trace
-module C=Textutil_options_adapter
+let configurations=Textutil_options.native_tables
 let checked=ref 0
 let scope:int Lwt.key=Lwt.new_key()
 type command=Cat|Head|Tail|Wc|Sort|Uniq|Cut|Tr|Paste|Comm|Diff|Cmp|Mktemp|Checksum of string|Seq|Date|Tac|Rev
@@ -87,24 +87,24 @@ let canonical_configuration command=
  let tables=N.frontend_native.Textutil_frontend.api.Textutil_frontend.api_tables in
  let same actual expected=if actual!=expected then failwith"Textutil canonical configuration record changed"in
  match command with
- |Cat->same tables.Textutil_frontend.table_cat C.cat
- |Head|Tail->same tables.table_head C.head_tail
- |Wc->same tables.table_wc C.wc|Sort->same tables.table_sort C.sort
- |Uniq->same tables.table_uniq C.uniq|Cut->same tables.table_cut C.cut|Tr->same tables.table_tr C.tr
- |Paste->same tables.table_paste C.paste|Comm->same tables.table_comm C.comm
- |Diff->same tables.table_diff C.diff|Cmp->same tables.table_cmp C.cmp
- |Mktemp->same tables.table_mktemp C.mktemp|Checksum _->same tables.table_checksum C.checksum
+ |Cat->same tables.Textutil_frontend.table_cat configurations.cat_table
+ |Head|Tail->same tables.table_head configurations.head_tail_table
+ |Wc->same tables.table_wc configurations.wc_table|Sort->same tables.table_sort configurations.sort_table
+ |Uniq->same tables.table_uniq configurations.uniq_table|Cut->same tables.table_cut configurations.cut_table|Tr->same tables.table_tr configurations.tr_table
+ |Paste->same tables.table_paste configurations.paste_table|Comm->same tables.table_comm configurations.comm_table
+ |Diff->same tables.table_diff configurations.diff_table|Cmp->same tables.table_cmp configurations.cmp_table
+ |Mktemp->same tables.table_mktemp configurations.mktemp_table|Checksum _->same tables.table_checksum configurations.checksum_table
  |_->invalid_arg"non-getopt cache command"
 let expected_parser_objects command=
  let from table=table.Textutil_options.options,table.Textutil_options.numeric in
  match command with
- |Cat->from C.cat|Head|Tail->from C.head_tail|Wc->from C.wc|Sort->from C.sort
- |Uniq->from C.uniq|Cut->from C.cut|Tr->from C.tr|Paste->from C.paste|Comm->from C.comm
- |Diff->N.diff_spec,C.diff.Textutil_options.numeric
- |Cmp->from C.cmp|Mktemp->from C.mktemp|Checksum _->from C.checksum
+ |Cat->from configurations.cat_table|Head|Tail->from configurations.head_tail_table|Wc->from configurations.wc_table|Sort->from configurations.sort_table
+ |Uniq->from configurations.uniq_table|Cut->from configurations.cut_table|Tr->from configurations.tr_table|Paste->from configurations.paste_table|Comm->from configurations.comm_table
+ |Diff->N.diff_spec,configurations.diff_table.Textutil_options.numeric
+ |Cmp->from configurations.cmp_table|Mktemp->from configurations.mktemp_table|Checksum _->from configurations.checksum_table
  |_->invalid_arg"non-getopt canonical parser command"
 let cache_guard_canaries()=
- let spec=C.head_tail.Textutil_options.options and numeric=C.head_tail.Textutil_options.numeric in
+ let spec=configurations.head_tail_table.Textutil_options.options and numeric=configurations.head_tail_table.Textutil_options.numeric in
  let expect_change change=
   T.reset();T.stop:=true;
   Fun.protect~finally:T.reset(fun()->
@@ -161,3 +161,17 @@ let ()=
  let huge="--"^String.make(1024*1024)'x'in List.iter(fun command->check command[huge])tables;
  public_alias_mutation();cache_guard_canaries();no_per_call_tables();
  Printf.printf"PASS: %d Textutil configuration/frozen-table/parser/arity/numeric/alias/status/promise/sharing/resource comparisons\n" !checked
+
+let () =
+ let module Frozen = Textutil_options_adapter in
+ let old = [Frozen.cat;Frozen.head_tail;Frozen.wc;Frozen.sort;Frozen.uniq;Frozen.cut;
+  Frozen.tr;Frozen.paste;Frozen.comm;Frozen.cmp;Frozen.mktemp;Frozen.checksum;Frozen.diff] in
+ let current = [configurations.cat_table;configurations.head_tail_table;configurations.wc_table;
+  configurations.sort_table;configurations.uniq_table;configurations.cut_table;configurations.tr_table;
+  configurations.paste_table;configurations.comm_table;configurations.cmp_table;configurations.mktemp_table;
+  configurations.checksum_table;configurations.diff_table] in
+ List.iter2 (fun a b ->
+  if a <> b || not (List.for_all2 (fun (_,old) (_,checked) -> old == checked) a.Textutil_options.options b.options) then
+   failwith "frozen option table changed values or native arity identity"
+ ) old current;
+ print_endline "PASS: all frozen option tables preserve physical native arities."

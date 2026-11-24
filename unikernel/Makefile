@@ -1190,7 +1190,7 @@ lx/shell_paths.ml: ../soma/shell_paths_primitives.definition ../soma/shell_paths
 lx/shell_paths.mli: lx/shell_paths.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_paths
 
-lx/textutil_options.ml: ../soma/textutil_options.soma ../soma/textutil_options.exp ../soma/generate-allocator.py
+lx/textutil_options.ml: ../soma/textutil_option_arities.definition ../soma/textutil_options.soma ../soma/textutil_options.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module textutil_options
 
 lx/textutil_options.mli: lx/textutil_options.ml

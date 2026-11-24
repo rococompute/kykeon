@@ -119,7 +119,12 @@ let context_lifetimes()=
 let canonical_leaves()=
  let api=Textutil.frontend_native.Textutil_frontend.api in
  let tables=api.Textutil_frontend.api_tables in
- if tables.Textutil_frontend.table_cat!=Textutil_options_adapter.cat||tables.table_head!=Textutil_options_adapter.head_tail||tables.table_diff!=Textutil_options_adapter.diff||tables.table_checksum!=Textutil_options_adapter.checksum then failwith"frontend reconstructed canonical configuration handles";
+ let canonical=Textutil_options.native_tables in
+ if tables.Textutil_frontend.table_cat!=canonical.cat_table||tables.table_head!=canonical.head_tail_table
+    ||tables.table_diff!=canonical.diff_table||tables.table_checksum!=canonical.checksum_table then
+   failwith"frontend reconstructed canonical configuration handles";
+ if Textutil.diff_spec!=canonical.diff_table.options||Raw.diff_spec!=Textutil_options_adapter.diff.options then
+   failwith"public diff spec does not share its canonical option list";
  let days,(months,(_,(_,(strftime,(_, _)))))=Textutil_date_native.commands in
  if Textutil.diff_spec!=Raw.diff_spec||Textutil.strftime!=strftime||Textutil.days!=days||Textutil.months_long!=months then failwith"canonical helper/table alias changed";
  if Raw.strftime!=Textutil_date_adapter.strftime||Raw.days!=Textutil_date_adapter.days||Raw.months_long!=Textutil_date_adapter.months_long then failwith"frozen canonical helper/table alias changed";
@@ -180,21 +185,29 @@ let date_result_lifetime()=
  Printf.printf"frontend date wrappers at formatter: old=%s Source=%s\n%!"(match old with Some(a,b)->Printf.sprintf"%b,%b"a b|_->"missing")(match current with Some(a,b)->Printf.sprintf"%b,%b"a b|_->"missing");
  if old=None||old<>current then failwith"date retained consumed option result wrappers"
 let diff_snapshot_and_live_numeric()=
- let table=Obj.repr Textutil_options_adapter.diff in
- let saved_options=Obj.field table 0 and saved_numeric=Obj.field table 1 in
+ let tables=List.map Obj.repr [Textutil_options_adapter.diff; Textutil_options.native_tables.diff_table] in
+ let saved=List.map (fun table -> table,Obj.field table 0,Obj.field table 1) tables in
  let run old arguments=
   H.reset();reset_fs();let output=Buffer.create 64 and errors=Buffer.create 64 in
   let ctx={Cmd.cwd="/";env=[];out=(fun text->Buffer.add_string output text;Lwt.return_unit);err=(fun text->Buffer.add_string errors text;Lwt.return_unit);stdin=Cmd.no_input;piped=true;run=(fun _~stdin:_~out:_->Lwt.return 0)}in
   let result=public old 13 ctx arguments in status result,Buffer.contents output,Buffer.contents errors in
- Fun.protect~finally:(fun()->Obj.set_field table 0 saved_options;Obj.set_field table 1 saved_numeric)(fun()->
-  Obj.set_field table 0(Obj.repr[]);
+ Fun.protect~finally:(fun()->List.iter(fun(table,options,numeric)->Obj.set_field table 0 options;Obj.set_field table 1 numeric)saved)(fun()->
+  List.iter(fun table->Obj.set_field table 0(Obj.repr[]))tables;
   let old=run true["-u";"/file";"/other"]and current=run false["-u";"/file";"/other"]in
   if old<>current then failwith"diff reread mutated options instead of public snapshot";
   (match old with `Return 1,text,"" when String.length text>0->()|_->failwith"diff options-snapshot fixture lost sensitivity");
-  Obj.set_field table 0 saved_options;Obj.set_field table 1(Obj.repr None);
+  List.iter(fun(table,options,_)->Obj.set_field table 0 options;Obj.set_field table 1(Obj.repr None))saved;
   let old=run true["-3";"/file";"/other"]and current=run false["-3";"/file";"/other"]in
-  if old<>current then failwith"diff numeric projection changed from the original per-call expression";
-  (match old with `Return(1|2),_,_->()|_->failwith"diff numeric mutation fixture failed"))
+  if old<>current then begin
+   let show (status,out,error) =
+     let result=match status with `Return n->string_of_int n|`Fail _->"fail"|`Sleep->"sleep" in
+     Printf.sprintf "%s [%s] [%s]" result (String.escaped out) (String.escaped error) in
+   failwith(Printf.sprintf "diff numeric projection changed old=%s Source=%s" (show old) (show current))
+  end;
+  (match Sys.backend_type,old with
+   | Sys.Native,(`Return 1,text,"") when text<>"" -> ()
+   | Sys.Bytecode,(`Return 2,"",diagnostic) when diagnostic<>"" -> ()
+   | _ -> failwith"diff numeric mutation fixture failed"))
 let genuine_phase_scopes()=
  let module W=Textutil_frontend_scope in
  let run old kind=

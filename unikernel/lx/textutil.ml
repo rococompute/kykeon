@@ -19,7 +19,7 @@ module DC = Textutil_diff_command
 module SC = Textutil_sort_command_native
 module ST = Textutil_stream_command_native
 module TC = Textutil_transform_command
-module O = Textutil_options_adapter
+module O = Textutil_options
 
 (* inputs: operands or stdin; "-" is stdin *)
 let read_inputs = SC.read_inputs
@@ -36,8 +36,8 @@ let frontend_native = {
    name_seq=O.seq_name;name_tac=O.tac_name;name_rev=O.rev_name;name_paste=O.paste_name;name_comm=O.comm_name;name_cmp=O.cmp_name;name_mktemp=O.mktemp_name;name_date=O.date_name;
    name_head=O.head_name;name_checksum=O.checksum_name};
   api_codes={Textutil_frontend.default_error=O.default_error;sort_error=O.sort_error;cmp_error=O.cmp_error;success=O.success};
-  api_tables={Textutil_frontend.table_cat=O.cat;table_head=O.head_tail;table_wc=O.wc;table_sort=O.sort;table_uniq=O.uniq;table_cut=O.cut;table_tr=O.tr;
-   table_paste=O.paste;table_comm=O.comm;table_diff=O.diff;table_cmp=O.cmp;table_mktemp=O.mktemp;table_checksum=O.checksum};
+  api_tables={Textutil_frontend.table_cat=O.native_tables.cat_table;table_head=O.native_tables.head_tail_table;table_wc=O.native_tables.wc_table;table_sort=O.native_tables.sort_table;table_uniq=O.native_tables.uniq_table;table_cut=O.native_tables.cut_table;table_tr=O.native_tables.tr_table;
+   table_paste=O.native_tables.paste_table;table_comm=O.native_tables.comm_table;table_diff=O.native_tables.diff_table;table_cmp=O.native_tables.cmp_table;table_mktemp=O.native_tables.mktemp_table;table_checksum=O.native_tables.checksum_table};
   api_runners={Textutil_frontend.runner_cat=ST.run_cat;runner_head=(fun tail ctx opts files->ST.run_head ctx tail opts files);runner_wc=ST.run_wc;runner_sort=SC.run;
    runner_uniq=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Uniq opts operands);
    runner_cut=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Cut opts operands);
@@ -144,11 +144,12 @@ let format_unified ~context a b bl = Textutil_diff_format.format_unified iso_tim
 let format_normal = Textutil_diff_format.format_normal
 
 let diff_spec =
-  O.diff.options
+  O.native_tables.diff_table.options
 
-(* The public options list is a module-load snapshot; numeric remains live. *)
-let diff_frontend = {frontend_native with
- Textutil_frontend.getopt=(fun _ args->getopt ?numeric:O.diff.numeric diff_spec args)}
+(* The public options list is captured at module initialization. *)
+let diff_frontend =
+ let numeric=O.diff_numeric_for O.native_tables.diff_table in
+ {frontend_native with Textutil_frontend.getopt=(fun _ args->getopt ?numeric:(numeric ()) diff_spec args)}
 let diff ctx args =
   Textutil_frontend.run diff_frontend (Textutil_frontend.Diff iso_time) ctx args
 

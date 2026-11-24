@@ -48,7 +48,11 @@ let promise label status=
   promise in save result
 let words arguments=List.map String.escaped arguments
 let spec_name spec=
- let candidates=["cat",Real_options.cat;"head",Real_options.head_tail;"wc",Real_options.wc;"sort",Real_options.sort;"uniq",Real_options.uniq;"cut",Real_options.cut;"tr",Real_options.tr;"paste",Real_options.paste;"comm",Real_options.comm;"diff",Real_options.diff;"cmp",Real_options.cmp;"mktemp",Real_options.mktemp;"checksum",Real_options.checksum]in
+ let candidates=["cat",Real_options.cat;"head",Real_options.head_tail;"wc",Real_options.wc;"sort",Real_options.sort;"uniq",Real_options.uniq;"cut",Real_options.cut;"tr",Real_options.tr;"paste",Real_options.paste;"comm",Real_options.comm;"diff",Real_options.diff;"cmp",Real_options.cmp;"mktemp",Real_options.mktemp;"checksum",Real_options.checksum]
+   @ (let t = Textutil_options.native_tables in
+      ["cat",t.cat_table;"head",t.head_tail_table;"wc",t.wc_table;"sort",t.sort_table;"uniq",t.uniq_table;
+       "cut",t.cut_table;"tr",t.tr_table;"paste",t.paste_table;"comm",t.comm_table;"diff",t.diff_table;
+       "cmp",t.cmp_table;"mktemp",t.mktemp_table;"checksum",t.checksum_table])in
  match List.find_opt(fun(_,table)->table.Textutil_options.options==spec)candidates with Some(name,table)->name,table|None->raise(Driver_failure"noncanonical option table")
 let checked_parse ?stop_at_operand ?numeric spec arguments=
  let name,table=spec_name spec in
@@ -67,6 +71,11 @@ module Options=struct
  include Real_options
  let head_name tail=emit"head-name"[string_of_bool tail];Real_options.head_name tail
  let checksum_name algorithm=emit"checksum-name"[alias expected_algorithm algorithm;algorithm];Real_options.checksum_name algorithm
+end
+module Options_source=struct
+ include Textutil_options
+ let head_name tail=emit"head-name"[string_of_bool tail];Textutil_options.head_name tail
+ let checksum_name algorithm=emit"checksum-name"[alias expected_algorithm algorithm;algorithm];Textutil_options.checksum_name algorithm
 end
 let runner label actual ctx options operands=
  emit label[alias expected_context ctx;alias parsed_options options;alias parsed_operands operands;String.concat","operands];
