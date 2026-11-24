@@ -1,0 +1,16 @@
+From Soma Require Native.
+From Stdlib Require Import List Strings.String.
+
+OCaml Library "re".
+
+OCaml Native External Type pattern := "Re.t".
+OCaml Native External Type engine := "Re.re".
+OCaml Native External Type capture := "Re.Group.t".
+OCaml Native Record matcher := {
+  test : string -> bool;
+  groups : string -> list capture
+}.
+OCaml Native Build make_matcher :
+  Native.callback string bool -> Native.callback string (list capture) -> matcher :=
+  "test" "groups".
+OCaml Native Get groups_of : matcher -> Native.callback string (list capture) := "groups".

@@ -1,0 +1,78 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import search_match_owned.
+
+OCaml Native External Type syntax := "Regex.syntax".
+OCaml Native External Type policy_syntax := "Search_match.syntax".
+OCaml Native External Type parsed_pattern := "Search_match.native_pattern_result".
+OCaml Native External Type intrinsics := "Search_match.native_intrinsics".
+
+OCaml Native Tag is_bre : syntax -> bool := "Regex.Bre" 0.
+OCaml Native Tag is_ere : syntax -> bool := "Regex.Ere" 0.
+OCaml Native Tag policy_is_bre : policy_syntax -> bool := "Search_match.Syntax_bre" 0.
+OCaml Native Tag policy_is_ere : policy_syntax -> bool := "Search_match.Syntax_ere" 0.
+OCaml Native External Value policy_syntaxes :
+  policy_syntax * (policy_syntax * policy_syntax) := "Search_match.syntax_values".
+
+OCaml Native External Callback convert : syntax -> string -> Native.result (pattern * PrimInt63.int) string := "Regex.to_re".
+OCaml Native External Callback pattern_ok : pattern -> parsed_pattern := "Search_match.native_pattern_ok".
+OCaml Native External Callback pattern_error : string -> parsed_pattern := "Search_match.native_pattern_error".
+OCaml Native External Value literal : Native.callback string pattern := "Re.str".
+OCaml Native External Value alternative : Native.callback (list pattern) pattern := "Re.alt".
+OCaml Native External Value bos : pattern := "Re.bos".
+OCaml Native External Value eos : pattern := "Re.eos".
+OCaml Native External Callback sequence : list pattern -> pattern := "Re.seq".
+OCaml Native External Value no_case : Native.callback pattern pattern := "Re.no_case".
+OCaml Native External Value longest : Native.callback pattern pattern := "Re.longest".
+OCaml Native External Value compile : Native.callback pattern engine := "Re.compile".
+OCaml Native Callable exec_call Optional pos len :=
+  forall (pos len : option PrimInt63.int), engine -> string -> option capture.
+OCaml Native Apply apply_exec : exec_call -> option PrimInt63.int -> option PrimInt63.int -> engine -> string -> option capture.
+OCaml Native External Value exec : exec_call := "Re.exec_opt".
+OCaml Native External Callback test_regex : engine -> string -> bool := "Re.execp".
+OCaml Native External Callback offsets : capture -> PrimInt63.int -> PrimInt63.int * PrimInt63.int := "Re.Group.offset".
+OCaml Native External Callback group : capture -> PrimInt63.int -> string := "Re.Group.get".
+OCaml Native External Value integer : Native.callback string (option PrimInt63.int) := "int_of_string_opt".
+OCaml Native External Value length : Native.callback string PrimInt63.int := "String.length".
+OCaml Native External Value substring : Native.callback string (Native.callback PrimInt63.int (Native.callback PrimInt63.int string)) := "String.sub".
+OCaml Native External Value byte : Native.callback string (Native.callback PrimInt63.int ascii) := "String.get".
+OCaml Native External Value find : Native.callback string (Native.callback PrimInt63.int (Native.callback ascii (option PrimInt63.int))) := "String.index_from_opt".
+
+OCaml Native Build make_intrinsics :
+  Native.callback policy_syntax (Native.callback string parsed_pattern) ->
+  Native.callback string pattern -> Native.callback (list pattern) pattern ->
+  Native.callback pattern pattern -> Native.callback pattern pattern -> Native.callback pattern pattern ->
+  Native.callback pattern engine ->
+  Native.callback PrimInt63.int (Native.callback engine (Native.callback string (option capture))) ->
+  Native.callback engine (Native.callback string bool) ->
+  Native.callback capture (PrimInt63.int * PrimInt63.int) ->
+  Native.callback capture (Native.callback PrimInt63.int string) ->
+  Native.callback string (option PrimInt63.int) -> Native.callback string PrimInt63.int ->
+  Native.callback string (Native.callback PrimInt63.int (Native.callback PrimInt63.int string)) ->
+  Native.callback string (Native.callback PrimInt63.int ascii) ->
+  Native.callback string (Native.callback PrimInt63.int (Native.callback ascii (option PrimInt63.int))) -> intrinsics :=
+  "native_pattern" "native_literal" "native_alternative" "native_whole_line"
+  "native_no_case" "native_longest" "native_compile" "native_exec" "native_test"
+  "native_offsets" "native_group" "native_integer" "native_length" "native_substring"
+  "native_byte" "native_find".
+
+OCaml Native External Callback checked_build :
+  intrinsics -> policy_syntax -> bool -> bool -> bool -> bool -> bool -> list string ->
+  Native.result matcher string := "Search_match.build_matcher".
+OCaml Native External Callback checked_word :
+  intrinsics -> string -> PrimInt63.int -> PrimInt63.int -> bool := "Search_match.word_ok".
+OCaml Native External Callback checked_spans :
+  intrinsics -> list capture -> list (PrimInt63.int * PrimInt63.int) := "Search_match.spans".
+OCaml Native External Callback checked_replace :
+  intrinsics -> Native.callback capture string -> list capture -> string -> string := "Search_match.replace_line".
+OCaml Native External Callback checked_expand :
+  intrinsics -> string -> capture -> string := "Search_match.expand_with".
+
+OCaml Native Callable build_call :=
+  forall (syntax : syntax) (fixed icase word line smart : bool),
+    list string -> Native.result matcher string.
+OCaml Native Wrap label_build :
+  Native.callback syntax (Native.callback bool (Native.callback bool (Native.callback bool
+    (Native.callback bool (Native.callback bool (Native.callback (list string) (Native.result matcher string))))))) ->
+  build_call.

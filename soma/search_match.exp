@@ -41,3 +41,13 @@ Proof.
   [inversion Result; subst; left; reflexivity|].
   destruct (PrimInt63.eqb (replacement_position state) start); inversion Result; subst; right; reflexivity.
 Qed.
+
+Theorem collecting_matches_continues_the_checked_step : forall A E G
+    (native : match_intrinsics A E G) regex word text state,
+  advance_match native regex word text (Matches_more state) =
+  match_step native regex word text state.
+Proof. reflexivity. Qed.
+
+Theorem completed_replacement_keeps_its_text : forall text,
+  finished_replacement (Replacement_done text) = Some text.
+Proof. reflexivity. Qed.

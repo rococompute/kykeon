@@ -1,0 +1,5 @@
+Theorem capture_getter_uses_the_empty_fallback : forall capture index,
+  group_program capture index =
+  Native.Protect (Native.Call_callback group (capture, index))
+    (fun _ => Native.Return "").
+Proof. reflexivity. Qed.

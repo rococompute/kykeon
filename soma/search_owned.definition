@@ -49,4 +49,4 @@ OCaml Native Get files_without : opts -> bool := "files_without".
 OCaml Native Get binary_quiet : opts -> bool := "binary_quiet".
 
 OCaml Native External Type node := "Vfs.node".
-OCaml Native External Type matcher := "Search_match_adapter.matcher".
+OCaml Native External Type matcher := "Search_match.matcher".

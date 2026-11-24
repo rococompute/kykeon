@@ -1,6 +1,7 @@
 (** grep/rg matching and replacement policies. Regex ASTs, compiled engines
     and capture handles are runtime primitives. No iteration quota is imposed. *)
-Import shell_words.
+From Soma Require Native.
+Import shell_words search_match_owned.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
@@ -129,4 +130,64 @@ Definition replace_line {A E G} (native : match_intrinsics A E G) (expand : G ->
       let replacement := expand group in (ending,replacement :: prefix :: fragments)) groups (0%uint63,[]) in
   let tail := native_substring native text position (PrimInt63.sub (native_length native text) position) in
   String.concat "" (reverse (tail :: fragments)).
-Definition main := (@build,@word_ok,@match_start,@match_step,@test_match,@spans,replacement_start,@replacement_step,@replace_line).
+
+Definition syntax_values := (Syntax_bre, (Syntax_ere, Syntax_rust)).
+
+Definition native_pattern_result := regex_result pattern.
+Definition native_pattern_ok (value : pattern) : native_pattern_result := Regex_ok value.
+Definition native_pattern_error (message : string) : native_pattern_result := Regex_error message.
+
+Definition native_intrinsics := match_intrinsics pattern engine capture.
+
+Definition advance_match {A E G} (native : match_intrinsics A E G) regex word text state :=
+  match state with
+  | Matches_more next => match_step native regex word text next
+  | Matches_done _ => state
+  end.
+
+Definition finished_match {G} (state : match_step_result G) :=
+  match state with Matches_done groups => Some groups | Matches_more _ => None end.
+
+Definition match_program {A E G} (native : match_intrinsics A E G) regex word text :=
+  Native.loop_values (advance_match native regex word text) finished_match
+    (Matches_more (match_start tt)).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition build_matcher_program (native : native_intrinsics) syntax fixed icase word line smart patterns :=
+  compiled <- Native.Invoke (fun _ => build native syntax fixed icase word line smart patterns) Native.Return ;;
+  match compiled with
+  | Regex_error message => Native.Return (Native.Error message)
+  | Regex_ok (regex, word) =>
+    groups <- Native.New_callback (fun _ => match_program native regex word) ;;
+    test <- Native.New_callback (fun _ text =>
+      if word then
+        matches <- Native.Call_callback groups text ;;
+        Native.Return (match matches with [] => false | _ => true end)
+      else Native.tail_invoke (fun _ => native_test native regex text)) ;;
+    matcher <- Native.Call_callback make_matcher (test, groups) ;;
+    Native.Return (Native.Ok matcher)
+  end.
+
+Definition build_matcher native syntax fixed icase word line smart patterns :=
+  Native.Export (build_matcher_program native syntax fixed icase word line smart patterns).
+
+Definition advance_replacement {A E G} (native : match_intrinsics A E G) template group state :=
+  match state with
+  | Replacement_more next => replacement_step native template group next
+  | Replacement_done _ => state
+  end.
+
+Definition finished_replacement state :=
+  match state with Replacement_done text => Some text | Replacement_more _ => None end.
+
+Definition expand_program {A E G} (native : match_intrinsics A E G) template group :=
+  Native.loop_values (advance_replacement native template group) finished_replacement
+    (Replacement_more (replacement_start tt)).
+
+Definition expand_with (native : native_intrinsics) template group :=
+  Native.Export (expand_program native template group).
+
+Definition main := (@build, @word_ok, @match_start, @match_step, @test_match, @spans,
+  replacement_start, @replacement_step, @replace_line, build_matcher, expand_with, syntax_values, native_pattern_ok, native_pattern_error).

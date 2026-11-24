@@ -16,13 +16,15 @@ open Lwt.Infix
 open Cmd
 module W = Search_walk
 module Command = Search_command_native
+let _, (build, (word_ok, (spans, (expand_replacement, replace_line)))) =
+  Search_match_native.commands Regex.Bre Regex.Ere Regex.Rust
 
 let primitives : Command.primitives = {
   getopt = Cmd.getopt;
   no_argument = Cmd.No;
   required_argument = Cmd.Req;
   optional_argument = Cmd.Opt;
-  build_matcher = Search_match_adapter.build;
+  build_matcher = build;
   bre = Regex.Bre;
   ere = Regex.Ere;
   rust = Regex.Rust;
@@ -34,12 +36,8 @@ let native = Command.native primitives
 
 (* ---------- matching ---------- *)
 
-type matcher = Search_match_adapter.matcher = { test : string -> bool; groups : string -> Re.Group.t list }
-let word_ok = Search_match_adapter.word_ok
-let spans = Search_match_adapter.spans
-let build = Search_match_adapter.build
-let expand_replacement = Search_match_adapter.expand_replacement
-let replace_line = Search_match_adapter.replace_line
+type matcher = Soma_owned_f6a306cb406f366db1f26476ce2da8670ac6adce723d5e5da8f76d5e62b1916a.t =
+  { test : string -> bool; groups : string -> Re.Group.t list }
 
 (* ---------- output ---------- *)
 

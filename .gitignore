@@ -124,6 +124,8 @@ unikernel/lx/textutil_date.mli
 
 unikernel/lx/search_match.ml
 unikernel/lx/search_match.mli
+unikernel/lx/search_match_native.ml
+unikernel/lx/search_match_native.mli
 
 unikernel/lx/kernel_filesystem.ml
 unikernel/lx/kernel_filesystem.mli

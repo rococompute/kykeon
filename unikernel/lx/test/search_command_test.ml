@@ -57,7 +57,8 @@ let check ?fault ?(mode=0) ?(mutate=false) ?(stub=false) ?(cycle=false) ?(rg=fal
   let ops={base with P.op_getopt=(fun numeric spec args->R.Cmd.getopt ?numeric(N.spec A.primitives spec)args);
    P.op_entries=R.Cmd.sorted_entries;P.op_builtin=R.Cmd.builtin_image;P.op_child=R.Hashtbl.find_opt;P.op_dirname=R.Filename.dirname;
    P.op_build=(fun options patterns->let syntax=match options.P.match_syntax with P.Match_bre->Regex.Bre|P.Match_ere->Regex.Ere|P.Match_rust->Regex.Rust in
-    R.build ~syntax ~fixed:options.match_fixed ~icase:options.match_icase ~word:options.match_word ~line:options.match_line ~smart:options.match_smart patterns);
+    R.build ~syntax ~fixed:options.match_fixed ~icase:options.match_icase ~word:options.match_word ~line:options.match_line ~smart:options.match_smart patterns
+    |> Result.map (fun (old : R.matcher) -> { Search.test=old.test; groups=old.groups }));
    P.op_options=(fun output with_name->R.emit "options"[];N.configured_options output with_name)}in
   R.search_hook:=Some old_search;
   R.reset ?fault();let result=phase ~cancel(fun()->if original then (if rg then R.rg_with else R.grep_with)runtime ctx args else (if rg then P.rg else P.grep) native ops args)in
@@ -77,14 +78,15 @@ let binary_check ?fault ?(mode=0) ?(cancel=false) ?(position=1) bits before hit 
   and fresh={fresh with binary_text=flag 0;binary_skip=flag 1;quiet=flag 2;count=flag 3;files_with=flag 4;files_without=flag 5;binary_quiet=flag 6;with_name=true}in
   let rs:R.state={selected=before;printed_group=false;first_file=true;errors=false}
   and ns:A.state={selected=before;printed_group=false;first_file=true;errors=false}in
-  let matcher:Search_match_adapter.matcher={test=(fun _->hit);groups=(fun _->[])}in
+  let legacy:Search_match_adapter.matcher={test=(fun _->hit);groups=(fun _->[])}in
+  let matcher:Search.matcher={test=legacy.test;groups=legacy.groups}in
   let selected()=if original then rs.selected else ns.selected in
   let ctx:Cmd.ctx={cwd="/";env=[];piped=false;out=(fun message->R.emit "binary-out"[message;string_of_bool(selected())];Lwt.return_unit);
    err=(fun message->R.emit "binary-err"[message;string_of_bool(selected())];Lwt.return_unit);
    stdin=(fun()->assert false);run=(fun _ ~stdin:_ ~out:_->assert false)}in
   let out_log opts same st_same m_same label text=R.emit "binary-text"[opts;string_of_bool same;string_of_bool st_same;string_of_bool m_same;label;text]in
   let search_old ctx(o:R.opts)(state:R.state)m ~label text=
-   out_log(old_options o)(o==old)(state==rs)(m==matcher)label text;
+   out_log(old_options o)(o==old)(state==rs)(m==legacy)label text;
    old.with_name<-not old.with_name;o.with_name<-not o.with_name;state.selected<-hit;state.printed_group<-true;state.first_file<-false;state.errors<-true;
    io mode "binary-io"(fun()->ctx.Cmd.out text)in
   let search_new ctx(o:A.opts)(state:A.state)m ~label text=
@@ -93,7 +95,7 @@ let binary_check ?fault ?(mode=0) ?(cancel=false) ?(position=1) bits before hit 
    io mode "binary-io"(fun()->ctx.Cmd.out text)in
   let index text=R.emit "binary-index"[text;string_of_bool(selected())];position
   and format number=R.emit "binary-format"[string_of_int number;string_of_bool(selected())];string_of_int number in
-  R.reset ?fault();let result=phase ~cancel(fun()->if original then R.search_file_with ~search_text:search_old ~format ~index ctx old rs matcher ~label:"fixture" ~explicit text
+  R.reset ?fault();let result=phase ~cancel(fun()->if original then R.search_file_with ~search_text:search_old ~format ~index ctx old rs legacy ~label:"fixture" ~explicit text
    else Search.search_file_with search_new format index ctx fresh ns matcher "fixture" explicit text)in
   let state=if original then rs.selected,rs.printed_group,rs.first_file,rs.errors,old.with_name else ns.selected,ns.printed_group,ns.first_file,ns.errors,fresh.with_name in
   let events=List.rev !(R.events)in R.reset();result,events,state in

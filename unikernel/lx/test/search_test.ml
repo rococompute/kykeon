@@ -1,6 +1,8 @@
 module O = Ocaml_search_reference
 module N = Search
 module P = Search_match
+module A = Search_match_adapter
+module S = Search_match_native
 let checked = ref 0
 let fail message = failwith ("search differential: " ^ message)
 let observe f = try Ok (f ()) with error -> Error (Printexc.to_string error)
@@ -32,17 +34,33 @@ let compare ?fault ?(syntax=Regex.Ere) patterns bits text template =
     let spans=O.spans m text in let replaced=O.replace_line m template text in Ok(test,groups,spans,replaced) in
  O.primitive_trace:=[];O.fault_after:=fault;
  let before=observe old in let expected= !(O.primitive_trace) in
- let trace=ref [] in let native=observed_native trace fault in
- let fresh () = match Search_match_adapter.build_with native ~syntax ~fixed ~icase ~word ~line ~smart patterns with
-  |Error error->Error error
-  |Ok m->let test=m.Search_match_adapter.test text in
-    let groups=List.map signature(m.groups text) in
-    let spans=P.spans native(m.groups text) in
-    let replaced=Search_match_adapter.replace_with native m template text in
-    Ok(test,groups,spans,replaced) in
- let after=observe fresh in
+ let run frozen =
+  let trace=ref [] in let native=observed_native trace fault in
+  let fresh () =
+   if frozen then begin
+    match A.build_with native ~syntax ~fixed ~icase ~word ~line ~smart patterns with
+    |Error error->Error error
+    |Ok m->
+      let test=m.A.test text in
+      let groups=List.map signature(m.groups text) in
+      let spans=P.spans native(m.groups text) in
+      let replaced=A.replace_with native m template text in
+      Ok(test,groups,spans,replaced)
+   end else begin
+    match S.build_with native ~syntax ~fixed ~icase ~word ~line ~smart patterns with
+    |Error error->Error error
+    |Ok (m:N.matcher)->
+      let test=m.test text in
+      let groups=List.map signature(m.groups text) in
+      let spans=P.spans native(m.groups text) in
+      let replaced=S.replace_with native m template text in
+      Ok(test,groups,spans,replaced)
+   end in
+  let result=observe fresh in result,!trace in
+ let frozen=run true and after,trace=run false in
+ if frozen<>(before,expected) then fail "frozen matcher differs from independent original";
  incr checked;
- if before<>after || expected<> !trace then fail(Printf.sprintf "patterns=%S bits=%d text=%S template=%S fault=%s" (String.concat ";" patterns) bits text template (match fault with None->"none"|Some k->string_of_int k))
+ if before<>after || expected<>trace then fail(Printf.sprintf "patterns=%S bits=%d text=%S template=%S fault=%s" (String.concat ";" patterns) bits text template (match fault with None->"none"|Some k->string_of_int k))
 let old_opts bits before after max_count replace =
  let flag n=bits land (1 lsl n)<>0 in
  {O.invert=flag 0;count=flag 1;count_zero=flag 2;count_matches=flag 3;files_with=flag 4;files_without=flag 5;
@@ -88,7 +106,7 @@ let output_compare ?fault ?(binary=false) ?(explicit=false) ?(mode=0) ?(hooks=fa
   groups=(fun line->log("groups:"^line);base.N.groups line)}in
  let new_ctx=make_context log(fun()->if hooks then new_state.errors<-not new_state.errors)in
  let spans m line=P.spans native(m.N.groups line)in
- let expand=Search_match_adapter.expand_with native in
+ let expand=S.expand_with native in
  let replace m template line=let groups=m.N.groups line in P.replace_line native(expand template)groups line in
  let search_text=N.search_text_with ~offsets:native.native_offsets ~format:(fun n->log("format:"^string_of_int n);string_of_int n) ~spans ~expand ~replace in
  let fresh=phase(fun()->if binary then N.search_file_with search_text string_of_int (fun text->String.index text '\000') new_ctx new_opts new_state new_matcher "fixture" explicit text
@@ -255,3 +273,66 @@ let () =
   if old<>fresh then fail "linear pattern file order") [[];[[]];[["a"]];[["a";"b"];[];["c";"d"]]];
  checked := !checked + Search_command_checks.run ();
  Printf.printf "search: %d policy/command result, state, effect and fault comparisons passed\n%!" !checked
+
+let () =
+ let raw,_ = S.commands Regex.Bre Regex.Ere Regex.Rust in
+ let frozen=A.intrinsics in
+ let aliases (ops:P.native_intrinsics) =
+  ops.native_literal==Re.str,ops.native_alternative==Re.alt,
+  ops.native_compile==Re.compile,ops.native_longest==Re.longest in
+ if aliases raw<>aliases frozen then fail "native regex primitive aliases changed";
+ let group=Re.exec (Re.compile (Re.str "hit")) "hit" in
+ let assert_identity ops =
+  let first=ops.P.native_group group 99 in
+  let second=ops.native_group group 100 in
+  first="", first==second, first=="" in
+ if assert_identity raw<>assert_identity frozen then fail "missing group empty-string aliases changed";
+ let build_native={raw with P.native_exec=(fun pos _ _->if pos=0 then Some group else None)} in
+ let build=S.build_with build_native ~syntax:Regex.Ere ~fixed:true ~icase:false ~word:false ~line:false ~smart:false in
+ (match build ["hit"] with
+  |Ok (matcher:N.matcher)->(match matcher.groups "hit" with
+    |[actual] when actual==group->()
+    |_->fail "matcher copied or dropped the borrowed capture")
+  |Error message->fail message);
+ let raised=Failure(Bytes.to_string(Bytes.of_string"regex engine failed")) in
+ let with_fault={raw with P.native_exec=(fun _ _ _->raise raised)} in
+ (match S.build_with with_fault ~syntax:Regex.Ere ~fixed:true ~icase:false ~word:false ~line:false ~smart:false ["hit"] with
+  |Ok (matcher:N.matcher)->(match matcher.groups "hit" with
+    |exception error when error==raised->()
+    |_->fail "strict match loop changed the raw engine fault identity")
+  |Error message->fail message);
+ print_endline "PASS: frozen Re primitive, empty capture and borrowed handle identities, plus exact engine faults"
+
+let () =
+ let probe make run =
+  let owner=Weak.create 1 and text_owner=Weak.create 1 and trace=ref [] in
+  let group=Re.exec (Re.compile (Re.str "hit")) "hit" in
+  let mark stage =
+   Gc.full_major();
+   trace:=(stage,Weak.check owner 0,Weak.check text_owner 0):: !trace in
+  let offsets groups=mark "offsets";Re.Group.offset groups 0 in
+  let bytes text start count=mark "slice";String.sub text start count in
+  let native={A.intrinsics with P.native_offsets=offsets;native_substring=bytes}in
+  let invoke () =
+   let matcher=make (fun _->mark "groups";[group]) in
+   let text=Bytes.to_string(Bytes.of_string "hit")in
+   Weak.set owner 0 (Some matcher);
+   Weak.set text_owner 0 (Some text);
+   run native matcher text in
+  let outcome=invoke () in
+  mark "complete";
+  outcome,List.rev !trace in
+ let check old fresh =
+ if old<>fresh then begin
+  let print which (_,stages)=List.iter(fun(stage,matcher,text)->
+   Printf.eprintf "%s %s matcher=%b text=%b\n" which stage matcher text)stages in
+  print "frozen" old;print "Source" fresh;
+  fail "strict matcher callback lifetime changed"
+ end in
+ let legacy groups={A.test=(fun _->false);groups}
+ and current groups={N.test=(fun _->false);groups}in
+ check (probe legacy (fun native matcher text->A.replace_with native matcher "$0" text))
+   (probe current (fun native matcher text->S.replace_with native matcher "$0" text));
+ check (probe legacy (fun _ matcher text->A.spans matcher text))
+   (probe current (fun _ matcher text->N.spans matcher text));
+ print_endline "PASS: exact frozen matcher and input Weak scopes through span and replacement callbacks"

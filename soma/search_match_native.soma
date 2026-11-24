@@ -1,0 +1,114 @@
+(** Re and Regex bindings for the checked matcher, with the existing public
+    argument labels and shared matcher factory. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Import search_match_owned search_match_storage.
+Local Open Scope string_scope.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition to_policy kind :=
+  values <- Native.Call_callback policy_syntaxes tt ;;
+  let '(bre, (ere, rust)) := values in
+  basic <- Native.Call_callback is_bre kind ;;
+  if basic then Native.Return bre else
+    extended <- Native.Call_callback is_ere kind ;;
+    Native.Return (if extended then ere else rust).
+
+Definition to_native bre ere rust kind :=
+  basic <- Native.Call_callback policy_is_bre kind ;;
+  if basic then Native.Return bre else
+    extended <- Native.Call_callback policy_is_ere kind ;;
+    Native.Return (if extended then ere else rust).
+
+Definition pattern_program bre ere rust kind text :=
+  kind <- to_native bre ere rust kind ;;
+  result <- Native.Call_callback convert (kind, text) ;;
+  match result with
+  | Native.Ok (pattern, _) => Native.Call_callback pattern_ok pattern
+  | Native.Error message => Native.Call_callback pattern_error message
+  end.
+
+Definition line_program pattern :=
+  last <- Native.Call_callback eos tt ;;
+  first <- Native.Call_callback bos tt ;;
+  Native.Call_callback sequence [first; pattern; last].
+
+Definition exec_program position regex text :=
+  run <- Native.Call_callback exec tt ;;
+  Native.Call_callback apply_exec (run, (Some position, (None, (regex, text)))).
+
+Definition group_program capture index :=
+  Native.Protect (Native.Call_callback group (capture, index))
+    (fun _ => Native.Return "").
+
+Definition intrinsics_program bre ere rust :=
+  find <- Native.Call_callback find tt ;;
+  byte <- Native.Call_callback byte tt ;;
+  substring <- Native.Call_callback substring tt ;;
+  length <- Native.Call_callback length tt ;;
+  integer <- Native.Call_callback integer tt ;;
+  group <- Native.New_callback2 (fun _ => group_program) ;;
+  offsets <- Native.New_callback (fun _ capture => Native.Call_callback offsets (capture, 0%uint63)) ;;
+  test <- Native.New_callback2 (fun _ regex text => Native.Call_callback test_regex (regex, text)) ;;
+  exec <- Native.New_callback3 (fun _ => exec_program) ;;
+  compile <- Native.Call_callback compile tt ;;
+  longest <- Native.Call_callback longest tt ;;
+  no_case <- Native.Call_callback no_case tt ;;
+  line <- Native.New_callback (fun _ => line_program) ;;
+  alternative <- Native.Call_callback alternative tt ;;
+  literal <- Native.Call_callback literal tt ;;
+  pattern <- Native.New_callback2 (fun _ => pattern_program bre ere rust) ;;
+  Native.Call_callback make_intrinsics (pattern, (literal, (alternative, (line,
+    (no_case, (longest, (compile, (exec, (test, (offsets, (group,
+    (integer, (length, (substring, (byte, find))))))))))))))).
+
+Definition build_program native kind fixed icase word line smart patterns :=
+  syntax <- to_policy kind ;;
+  Native.Call_callback checked_build (native, (syntax, (fixed,
+    (icase, (word, (line, (smart, patterns))))))).
+
+Definition build_factory native :=
+  apply <- Native.New_callback (fun _ syntax =>
+    Native.New_callback6 (fun _ => build_program native syntax)) ;;
+  Native.Call_callback label_build apply.
+
+Definition build_with native := Native.Export (build_factory native).
+
+Definition expand_program native template capture :=
+  Native.Call_callback checked_expand (native, (template, capture)).
+
+Definition expand_with native template capture :=
+  Native.Export (expand_program native template capture).
+
+(** Keep the matcher in the incoming frame until its capture callback returns. *)
+Definition spans_program native matcher text :=
+  groups <- Native.Call_callback groups_of matcher ;;
+  Native.Borrowed_scope matcher (Native.Call_callback groups text)
+    (fun matches => Native.Call_callback checked_spans (native, matches)).
+
+Definition replace_program native matcher template text :=
+  groups <- Native.Call_callback groups_of matcher ;;
+  Native.Borrowed_scope matcher (Native.Call_callback groups text) (fun matches =>
+    expand <- Native.New_callback (fun _ => expand_program native template) ;;
+    Native.Call_callback checked_replace (native, (expand, (matches, text)))).
+
+Definition replace_with native matcher template text :=
+  Native.Export (replace_program native matcher template text).
+
+Definition commands_program bre ere rust :=
+  native <- intrinsics_program bre ere rust ;;
+  build <- build_factory native ;;
+  word <- Native.New_callback2 (fun _ text range =>
+    let '(start, ending) := range in
+    Native.Call_callback checked_word (native, (text, (start, ending)))) ;;
+  spans <- Native.New_callback2 (fun _ => spans_program native) ;;
+  expand <- Native.New_callback2 (fun _ => expand_program native) ;;
+  replace <- Native.New_callback3 (fun _ => replace_program native) ;;
+  Native.Return (native, (build, (word, (spans, (expand, replace))))).
+
+Definition commands bre ere rust := Native.Export (commands_program bre ere rust).
+Definition main := (commands, build_with, expand_with, replace_with).
