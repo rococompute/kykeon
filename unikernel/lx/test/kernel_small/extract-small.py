@@ -9,7 +9,7 @@ def extract(source):
  ranges=between('let shared_ranges ino =','\nlet shared_lookup')
  if 'let shared_map_entries' in source:ranges=between('let shared_map_entries','\nlet shared_ranges')+'\n'+ranges
  record=between('    record_shared =',';\n    read_file').split('=',1)[1].strip()
- high=between('    high_log =',';\n    set_break').split('=',1)[1].strip()
+ high=between('    high_log =',';\n    store_break').split('=',1)[1].strip()
  helper=''
  if 'let mapping_high_log' in source:helper=between('let mapping_high_log','\nlet mapping_effects')+'\n'
  unmap=between('  | Dispatch.Sys_munmap ->','\n  | Dispatch.Sys_mremap').split('->',1)[1].strip()
