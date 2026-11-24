@@ -1,0 +1,7 @@
+Theorem setter_retains_the_live_owner_and_value :
+  forall D S C (put_state : D -> S -> unit) (put_channels : D -> C -> unit)
+     (put_piped : D -> bool -> unit),
+     fst (write_fields put_state put_channels put_piped) = put_state /\
+     fst (snd (write_fields put_state put_channels put_piped)) = put_channels /\
+     snd (snd (write_fields put_state put_channels put_piped)) = put_piped.
+Proof. repeat split. Qed.

@@ -378,11 +378,7 @@ let runtime_exit_view=function
  |Break depth->Shell_runtime.Exit_break depth|Continue depth->Shell_runtime.Exit_continue depth
  |error->Shell_runtime.Exit_other error
 let script_exit f=Shell_runtime.script_exit runtime_exit_view f
-let runtime_scope_native={
- Shell_runtime.ScopeBindings.scope_state=(fun (io:io)->io.state);scope_channels=(fun (io:io)->io.channels);scope_piped=(fun (io:io)->io.piped);
- scope_combine=State.restore_scope;scope_put_state=(fun (io:io)value->io.state<-value);
- scope_put_channels=(fun (io:io)value->io.channels<-value);scope_put_piped=(fun (io:io)value->io.piped<-value);
-}
+let runtime_scope_native = Shell_runtime_scope.scope_operations
 let subshell io f=Shell_runtime.subshell_with runtime_scope_native script_exit io f
 let runtime_top_native={
  Shell_runtime.TopBindings.top_env=(fun (io:io)->io.state.State.state_env);

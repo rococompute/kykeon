@@ -1,0 +1,22 @@
+(** Assemble public subshell state operations around the live IO record. *)
+From Soma Require Import Native Handles.
+Import shell_io_native shell_runtime_scope_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition write_fields {D S C : Type}
+    (put_state : D -> S -> unit) (put_channels : D -> C -> unit)
+    (put_piped : D -> bool -> unit) := (put_state,(put_channels,put_piped)).
+
+Definition scope_operations := Native.Export (
+  state <- Native.Call_callback get_state tt ;;
+  channels <- Native.Call_callback get_channels tt ;;
+  piped <- Native.Call_callback get_piped tt ;;
+  combine <- Native.Call_callback combine tt ;;
+  put_state <- Native.Call_callback put_state tt ;;
+  put_channels <- Native.Call_callback put_channels tt ;;
+  put_piped <- Native.Call_callback put_piped tt ;;
+  Native.Call_callback build_scope
+    (state,(channels,(piped,(combine,write_fields put_state put_channels put_piped))))).
+
+Definition main := scope_operations.

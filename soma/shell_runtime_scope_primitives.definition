@@ -1,0 +1,24 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native.
+
+Local Notation state := (shell_state (command (reference string))).
+Local Notation redirects := (list (PrimInt63.int * channel)).
+OCaml Native Get AsFunction get_state : io -> state := "state".
+OCaml Native Get AsFunction get_channels : io -> redirects := "channels".
+OCaml Native Get AsFunction get_piped : io -> bool := "piped".
+OCaml Native Set AsFunction put_state : io -> state -> unit := "state".
+OCaml Native Set AsFunction put_channels : io -> redirects -> unit := "channels".
+OCaml Native Set AsFunction put_piped : io -> bool -> unit := "piped".
+OCaml Native External Value combine : state -> state -> state := "Shell_state.restore_scope".
+OCaml Native External Type scope_effects (D : Type; S : Type; C : Type) :=
+  "Shell_runtime.ScopeBindings.effects".
+OCaml Native Build build_scope :
+  (io -> state) -> (io -> redirects) -> (io -> bool) -> (state -> state -> state) ->
+  (io -> state -> unit) ->
+  (io -> redirects -> unit) ->
+  (io -> bool -> unit) ->
+  scope_effects io state redirects :=
+  "scope_state" "scope_channels" "scope_piped" "scope_combine"
+  "scope_put_state" "scope_put_channels" "scope_put_piped".

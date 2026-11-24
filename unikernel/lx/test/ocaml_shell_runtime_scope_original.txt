@@ -1,0 +1,5 @@
+let runtime_scope_native={
+ Shell_runtime.ScopeBindings.scope_state=(fun (io:io)->io.state);scope_channels=(fun (io:io)->io.channels);scope_piped=(fun (io:io)->io.piped);
+ scope_combine=State.restore_scope;scope_put_state=(fun (io:io)value->io.state<-value);
+ scope_put_channels=(fun (io:io)value->io.channels<-value);scope_put_piped=(fun (io:io)value->io.piped<-value);
+}

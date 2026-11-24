@@ -183,3 +183,27 @@ let ()=
  [Value;Throw;Reject;Later;Later_reject;Pending])["read";"write";"spawn"])
  [[];["true"];["false"];["exit";"7"];["return";"9"];["cat"];["external"]];
  Printf.printf "PASS: %d script-exit/subshell/top-run state/alias/effect/context/fault/cancellation comparisons match frozen OCaml.\n%!" !checked
+
+let () =
+ let io = make_io ~read:(fun _ _ -> Lwt.return "") ~write:(fun _ _ -> Lwt.return_unit) () in
+ let state = io.Shell.state and channels = [9,Shell.closed_channel] in
+ let frozen io state channels piped =
+  io.Shell.state <- state;
+  io.channels <- channels;
+  io.piped <- piped in
+ let checked io state channels piped =
+  let ops = Shell.runtime_scope_native in
+  ops.scope_put_state io state;
+  ops.scope_put_channels io channels;
+  ops.scope_put_piped io piped in
+ let allocation set =
+  Gc.full_major ();
+  let before = Gc.allocated_bytes () in
+  for _ = 1 to 200_000 do set io state channels true done;
+  let bytes = Gc.allocated_bytes () -. before in
+  assert (io.state == state && io.channels == channels && io.piped);
+  bytes in
+ let frozen = allocation frozen and checked = allocation checked in
+ if checked > frozen +. 256. then
+  failwith (Printf.sprintf "Scope setter allocation changed (%.0f/%.0f bytes)" frozen checked);
+ Printf.printf "PASS: production scope setter allocation and state/channel aliasing (%.0f/%.0f bytes).\n" frozen checked

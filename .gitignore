@@ -666,3 +666,6 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/search_root_runtime.ml
 /unikernel/lx/search_root_runtime.mli
+
+/unikernel/lx/shell_runtime_scope.ml
+/unikernel/lx/shell_runtime_scope.mli
