@@ -83,8 +83,8 @@ let load ?claim ~resolve node =
 let hwcap = Elf_stack.hwcap
 let stack_size = Elf_stack.stack_size
 let setup_stack img ~argv ~envp ~execfn =
-  Elf_stack_adapter.setup_stack_with {
-    Elf_stack_adapter.allocate=(fun length->Mem.alloc length);poke=Guest.poke;
+  Elf_stack.setup_stack_with {
+    Elf_stack.allocate=(fun length->Mem.alloc length);poke=Guest.poke;
     random=(fun length->Mirage_crypto_rng.generate length);word=Guest.set_u64;length=String.length;
     image=(fun image field->match field with
       |Elf_stack.Image_phdr->image.phdr|Elf_stack.Image_phnum->image.phnum

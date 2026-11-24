@@ -21,3 +21,12 @@ Proof. reflexivity. Qed.
 Theorem auxv_ends_with_null_entry : forall phdr phnum interp entry random execfn platform,
  last (auxv phdr phnum interp entry random execfn platform) (1%uint63,1%uint63) = (0%uint63,0%uint63).
 Proof. reflexivity. Qed.
+
+Theorem stack_poke_precedes_exact_continuation : forall I (ops : operations I) bad address data next,
+  run_step ops bad (Stack_poke address data next) =
+    Native.Invoke (fun _ => poke ops address data) (fun result => Native.Return (Native.Continue (next result))).
+Proof. reflexivity. Qed.
+
+Theorem stack_failure_raises_native_exception : forall I (ops : operations I) bad message,
+  run_step ops bad (Stack_raise message) = Native.Throw (bad message).
+Proof. reflexivity. Qed.

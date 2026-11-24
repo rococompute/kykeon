@@ -1,6 +1,8 @@
 (** Initial stack construction: byte pushes, pointer order, auxv, word packing
     and alignment. Individual memory/RNG/image-field operations remain native. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+From Soma Require Import Handles.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -75,4 +77,33 @@ Definition step {I} native (current : action I) := match current with
    | value::rest => Stack_word (add pointer (mul 8%uint63 index)) value
       (fun _ => Stack_words base pointer (add index 1%uint63) rest) end
  | _ => current end.
-Definition main (_ : unit) := (@start,@step,stack_size,hwcap,auxv,words,word_count,aligned_pointer).
+Record operations I := {
+  allocate : PrimInt63.int -> option PrimInt63.int;
+  poke : PrimInt63.int -> string -> unit;
+  random : PrimInt63.int -> string;
+  image : I -> image_field -> PrimInt63.int;
+  word : PrimInt63.int -> PrimInt63.int -> unit;
+  length : string -> PrimInt63.int
+}.
+Arguments allocate {I} _ _. Arguments poke {I} _ _ _. Arguments random {I} _ _.
+Arguments image {I} _ _ _. Arguments word {I} _ _ _. Arguments length {I} _ _.
+
+Definition stack_result := (PrimInt63.int * (PrimInt63.int * PrimInt63.int))%type.
+Definition run_step {I} (ops : operations I) (bad : string -> exception_value)
+    (current : action I) : Native.program (Native.progress (action I) stack_result) :=
+  let continue {A} (provider : unit -> A) (next : A -> action I) :=
+    Native.Invoke provider (fun value => Native.Return (Native.Continue (next value))) in
+  match current with
+  | Stack_raise message => Native.Throw (bad message)
+  | Stack_allocate size next => continue (fun _ => allocate ops size) next
+  | Stack_poke address data next => continue (fun _ => poke ops address data) next
+  | Stack_random size next => continue (fun _ => random ops size) next
+  | Stack_image img field next => continue (fun _ => image ops img field) next
+  | Stack_word address value next => continue (fun _ => word ops address value) next
+  | Stack_done pointer base size => Native.Return (Native.Finish (pointer, (base, size)))
+  | _ => Native.Return (Native.Continue (step (Build_intrinsics (length ops)) current))
+  end.
+Definition setup_stack_with {I} (ops : operations I) bad img argv envp execfn :=
+  Native.Export (Native.Loop (run_step ops bad) (start (Build_intrinsics (length ops)) img argv envp execfn)).
+Definition main (_ : unit) :=
+  (@start,@step,stack_size,hwcap,auxv,words,word_count,aligned_pointer,@setup_stack_with).

@@ -1258,6 +1258,7 @@ MODULES = {
         'completed_table_stable',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'elf_stack': ('elf_stack', {
+        'stack_poke_precedes_exact_continuation', 'stack_failure_raises_native_exception',
         'original_stack_size_retained',
         'empty_aux_flattening',
         'empty_word_count',
