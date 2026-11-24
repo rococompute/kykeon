@@ -18,14 +18,14 @@ def extract(source, providers, mapping, mapping_bindings):
   raise RuntimeError("Missing checked mapping provider boundaries")
  helper = between('let mapping_high_log', '\nlet mapping_effects')
  record_body = """
-let record_shared =
+let record_shared : Vfs.node -> int -> int -> int -> unit =
   let shared_table = shared_maps in
   let record = Kernel_small.record in
   let inode0 (file : Vfs.node) = file.ino in
   let table_entries = Hashtbl.find_opt and table_store = Hashtbl.replace in
 """ + record[1]
  high_body = """
-let high_log owner =
+let high_log (owner : proc) : int -> int -> unit =
   let trace_cell = trace in
   let trace cell = !cell in
   let log0 = Kernel_small.native_high_log and log_high = mapping_high_log in
