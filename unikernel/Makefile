@@ -844,7 +844,7 @@ lx/shell_patch.ml: ../soma/shell_patch.soma ../soma/shell_patch.exp ../soma/shel
 lx/shell_patch.mli: lx/shell_patch.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_patch
 
-lx/shell_simple.ml: ../soma/shell_simple.soma ../soma/shell_simple.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/shell_simple.ml: ../soma/shell_simple.soma ../soma/shell_simple.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py ../soma/simple_native.definition
 	python3 ../soma/generate-allocator.py --module shell_simple
 
 lx/shell_simple.mli: lx/shell_simple.ml
