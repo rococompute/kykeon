@@ -1,0 +1,219 @@
+(** Assemble Workspace's existing checked drivers with its live native providers. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import workspace_public_primitives workspace_exchange_native vfs_storage_native workspace_root_native.
+Local Open Scope string_scope.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation strings := (list string).
+Local Abbreviation table := (Native.table string node).
+Local Abbreviation control_ops := (operations t mutex).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition rooted_lookup
+    (apply : lookup_call * (option bool * (string * string)) -> option node)
+    raw path :=
+  apply (raw,(Some false,("/",path))).
+
+Definition file_with
+    (apply : new_file_call * (option word * string) -> node) raw mode text :=
+  apply (raw,(Some mode,text)).
+
+Definition allocate_with
+    (apply : allocate_call * (option bool * word) -> table) raw capacity :=
+  apply (raw,(None,capacity)).
+
+Definition fold_names
+    (fold : (string -> node -> strings -> strings) -> table -> strings -> strings)
+    entries (visit : string -> strings -> strings) initial :=
+  fold (fun name _ acc => visit name acc) entries initial.
+
+Definition iterate_entries
+    (iter : (string -> node -> unit) -> table -> unit) entries visit :=
+  iter visit entries.
+
+Definition clock_with (read : reference (unit -> timestamp) -> unit -> timestamp) source (_ : unit) :=
+  read source tt.
+
+Definition snapshot_kind (read : node -> kind)
+    (classify : kind -> snapshot_view table) value :=
+  classify (read value).
+
+Definition apply_kind (read : node -> kind) (classify : kind -> apply_view table) value :=
+  let raw := read value in
+  (raw,classify raw).
+
+Definition make_directory (make : kind -> word -> node) table mode :=
+  wrapped <- Native.Call_callback directory table ;;
+  Native.tail_invoke (fun _ => make wrapped mode).
+
+Definition snapshot_providers :=
+  guest <- Native.Call_callback guest_only tt ;;
+  lookup_raw <- Native.Call_callback lookup tt ;;
+  lookup_arrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  kind_raw <- Native.Call_callback node_kind tt ;;
+  select <- Native.Call_callback (select_kind _) tt ;;
+  directory_arrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  leaf_arrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let other := leaf_arrow snapshot_other in
+  let classify := select (leaf_arrow snapshot_file) (directory_arrow snapshot_directory) other other other in
+  fold <- Native.Call_callback table_fold tt ;;
+  sort <- Native.Call_callback sort tt ;;
+  compare <- Native.Call_callback compare_strings tt ;;
+  find <- Native.Call_callback table_find tt ;;
+  size <- Native.Call_callback vfs_size tt ;;
+  read <- Native.Call_callback read_string tt ;;
+  mode <- Native.Call_callback node_mode tt ;;
+  length <- Native.Call_callback length tt ;;
+  print <- Native.Call_callback print tt ;;
+  encode <- Native.Call_callback encode tt ;;
+  Native.Call_callback build_snapshot
+    (guest,(rooted_lookup (lookup_arrow invoke_lookup) lookup_raw,(snapshot_kind kind_raw classify,
+     (fold_names fold,(sort compare,(find,(size,(read,
+     (mode,(length,(print,encode))))))))))).
+
+Definition apply_providers :=
+  parse <- Native.Call_callback wire_entries tt ;;
+  parts <- Native.Call_callback wire_parts tt ;;
+  borrow_path <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let path := borrow_path entry_path in
+  borrow_mode_of_entry <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let mode_of_entry := borrow_mode_of_entry entry_mode in
+  borrow_data <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let data := borrow_data entry_data in
+  allocate_raw <- Native.Call_callback allocate tt ;;
+  allocate_arrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  make <- Native.Call_callback make_node tt ;;
+  mkdir <- Native.New_callback2 (fun _ => make_directory make) ;;
+  mkdir_arrow <- Native.Call_callback (borrow_callback2 _ _ _) tt ;;
+  raw_kind <- Native.Call_callback node_kind tt ;;
+  select <- Native.Call_callback (select_kind _) tt ;;
+  directory_arrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  leaf_arrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let other := leaf_arrow apply_other in
+  let kind := select other (directory_arrow apply_directory) other other other in
+  mode <- Native.Call_callback node_mode tt ;;
+  set_mode <- Native.Call_callback store_mode tt ;;
+  set_kind <- Native.Call_callback store_kind tt ;;
+  time <- Native.Call_callback clock tt ;;
+  get_time <- Native.Call_callback (dereference _) tt ;;
+  set_time <- Native.Call_callback store_time tt ;;
+  entries <- Native.Call_callback vfs_entries tt ;;
+  find <- Native.Call_callback table_find_opt tt ;;
+  member <- Native.Call_callback table_mem tt ;;
+  add <- Native.Call_callback table_add tt ;;
+  add_file <- Native.Call_callback add_file tt ;;
+  remove <- Native.Call_callback table_remove tt ;;
+  create_raw <- Native.Call_callback new_file tt ;;
+  create_arrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  lookup_raw <- Native.Call_callback lookup tt ;;
+  lookup_arrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  install <- Native.Call_callback install tt ;;
+  fold <- Native.Call_callback table_fold tt ;;
+  iter <- Native.Call_callback table_iter tt ;;
+  Native.Call_callback build_apply
+    (parse,(parts,(path,(mode_of_entry,(data,
+     (allocate_with (allocate_arrow invoke_allocate) allocate_raw,(mkdir_arrow mkdir,(apply_kind raw_kind kind,
+     (mode,(set_mode,(set_kind,(clock_with get_time time,(set_time,
+     (entries,(find,(member,(add,(add_file,(remove,
+     (file_with (create_arrow invoke_new_file) create_raw,(rooted_lookup (lookup_arrow invoke_lookup) lookup_raw,
+     (install,(fold_names fold,iterate_entries iter))))))))))))))))))))))).
+
+Definition snapshot root := Native.Export (
+  run <- Native.Call_callback snapshot_run tt ;;
+  Native.Borrowed_scope tt snapshot_providers
+    (fun ops => Native.tail_invoke (fun _ => run ops root))).
+
+Definition apply root bytes := Native.Export (
+  run <- Native.Call_callback apply_run tt ;;
+  Native.Borrowed_scope tt apply_providers
+    (fun ops => Native.tail_invoke (fun _ => run ops root bytes))).
+
+Definition stack_with (read : reference (option stack) -> option stack) source (_ : unit) :=
+  read source.
+
+Definition connect_program
+    (connect : stack -> string -> word -> promise (Native.result flow string))
+    net host port :=
+  Native.tail_invoke (fun _ => connect net host port).
+
+Definition write_program (write : flow -> string -> promise (Native.result unit string)) flow text :=
+  Native.tail_invoke (fun _ => write flow text).
+
+Definition read_with (read : flow -> unit -> promise flow_reply) flow :=
+  read flow tt.
+
+Definition exchange_providers :=
+  allowed_ref <- Native.Call_callback net_allowed tt ;;
+  read_allowed <- Native.Call_callback (dereference _) tt ;;
+  (* These callbacks observe refs and fields only on full native application. *)
+  allow <- Native.New_callback2 (fun _ host port =>
+    Native.tail_invoke (fun _ => read_allowed allowed_ref host port)) ;;
+  allow_arrow <- Native.Call_callback (borrow_callback2 _ _ _) tt ;;
+  stack_ref <- Native.Call_callback net_stack tt ;;
+  read_stack <- Native.Call_callback (dereference _) tt ;;
+  borrow_connect <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let connect_field := borrow_connect net_connect in
+  connect <- Native.New_callback3 (fun _ => connect_program connect_field) ;;
+  connect_arrow <- Native.Call_callback (borrow_callback3 _ _ _ _) tt ;;
+  borrow_close <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let close := borrow_close flow_close in
+  encode <- Native.Call_callback encode tt ;;
+  create <- Native.Call_callback new_buffer tt ;;
+  length <- Native.Call_callback length tt ;;
+  put <- Native.Call_callback put_wire_int tt ;;
+  contents <- Native.Call_callback contents tt ;;
+  borrow_write <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let write_field := borrow_write flow_write in
+  write <- Native.New_callback2 (fun _ => write_program write_field) ;;
+  write_arrow <- Native.Call_callback (borrow_callback2 _ _ _) tt ;;
+  borrow_read <- Native.Call_callback (borrow_callback _ _) tt ;;
+  let read := borrow_read flow_read in
+  substring <- Native.Call_callback substring tt ;;
+  get <- Native.Call_callback get_byte tt ;;
+  byte <- Native.Call_callback byte tt ;;
+  decode <- Native.Call_callback decode tt ;;
+  Native.Call_callback build_exchange
+    (port,(host,(allow_arrow allow,(stack_with read_stack stack_ref,
+     (connect_arrow connect,(close,(encode,(create,(length,(put,(contents,
+     (write_arrow write,(read_with read,(substring,(get,(byte,decode)))))))))))))))).
+
+Definition exchange_operations (_ : unit) := Native.Export exchange_providers.
+
+Definition exchange workspace fields := Native.Export (
+  run <- Native.Call_callback exchange_run tt ;;
+  Native.Borrowed_scope tt exchange_providers
+    (fun ops => Native.tail_invoke (fun _ => run ops workspace fields))).
+
+Definition create_with (providers : unit -> control_ops)
+    (run : control_ops -> string -> word -> string -> string -> t) host port token root :=
+  run (providers tt) host port token root.
+
+Definition create_for (providers : unit -> control_ops) := Native.Export (
+  run <- Native.Call_callback control_create tt ;;
+  Native.Call_callback label_create (create_with providers run)).
+
+Definition call_with (providers : unit -> control_ops)
+    (run : control_ops -> t -> strings -> promise strings) workspace fields :=
+  run (providers tt) workspace fields.
+
+Definition call_for (providers : unit -> control_ops) := Native.Export (
+  run <- Native.Call_callback control_call tt ;;
+  Native.Return (call_with providers run)).
+
+Definition unit_control_with (providers : unit -> control_ops)
+    (run : control_ops -> t -> promise unit) workspace :=
+  run (providers tt) workspace.
+
+Definition fetch_for (providers : unit -> control_ops) := Native.Export (
+  run <- Native.Call_callback control_fetch tt ;;
+  Native.Return (unit_control_with providers run)).
+
+Definition checkpoint_for (providers : unit -> control_ops) := Native.Export (
+  run <- Native.Call_callback control_checkpoint tt ;;
+  Native.Return (unit_control_with providers run)).
+
+Definition main :=
+  (snapshot,apply,exchange_operations,exchange,create_for,call_for,fetch_for,checkpoint_for).

@@ -1,0 +1,144 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import workspace_public_primitives workspace_exchange_native vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type wire_entry := "Workspace_protocol.entry".
+OCaml Native External Type stack := "Net.t".
+OCaml Native External Type flow := "Net.flow".
+Local Abbreviation table := (Native.table string node).
+Local Abbreviation strings := (list string).
+
+OCaml Native External Value wire_entries : string -> list wire_entry := "Workspace_protocol.entries".
+OCaml Native External Value wire_parts : string -> strings := "Workspace_protocol.parts".
+OCaml Native External Value encode : strings -> string := "Workspace_protocol.encode_wire".
+OCaml Native External Value decode : string -> strings := "Workspace_protocol.decode_wire".
+OCaml Native External Value put_wire_int : Native.text_buffer -> word -> unit := "Workspace_protocol.put_wire_int".
+OCaml Native External Value guest_only : strings := "Workspace_apply.guest_only".
+OCaml Native Get entry_path : wire_entry -> string := "path".
+OCaml Native Get entry_mode : wire_entry -> word := "mode".
+OCaml Native Get entry_data : wire_entry -> option string := "data".
+
+OCaml Native Callable lookup_call Optional follow :=
+  forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native Apply invoke_lookup : lookup_call -> option bool -> string -> string -> option node.
+OCaml Native External Value lookup : lookup_call := "Vfs.lookup".
+OCaml Native Callable new_file_call Optional mode := forall (mode : option word), string -> node.
+OCaml Native Apply invoke_new_file : new_file_call -> option word -> string -> node.
+OCaml Native External Value new_file : new_file_call := "Vfs.new_file".
+OCaml Native Callable allocate_call Optional random := forall (random : option bool), word -> table.
+OCaml Native Apply invoke_allocate : allocate_call -> option bool -> word -> table.
+OCaml Native External Value allocate : allocate_call := "Hashtbl.create".
+OCaml Native Constructor directory : table -> kind := "Vfs.Dir" 1.
+OCaml Native Variant Dispatch select_kind : forall R : Type,
+  (unit -> R) -> (table -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) -> kind -> R :=
+  ["File" DiscardPayload; "Dir"; "Symlink" DiscardPayload; "Chr" DiscardPayload; "Builtin" DiscardPayload].
+OCaml Native Get AsFunction node_kind : node -> kind := "kind".
+OCaml Native Get AsFunction node_mode : node -> word := "mode".
+OCaml Native Set AsFunction store_mode : node -> word -> unit := "mode".
+OCaml Native Set AsFunction store_kind : node -> kind -> unit := "kind".
+OCaml Native Set AsFunction store_time : node -> timestamp -> unit := "mtime".
+OCaml Native External Value clock : reference (unit -> timestamp) := "Vfs.now".
+OCaml Native External Value make_node : kind -> word -> node := "Vfs.mk".
+OCaml Native External Value vfs_size : node -> word := "Vfs.size".
+OCaml Native External Value read_string : node -> promise string := "Vfs.read_string".
+OCaml Native External Value vfs_entries : node -> table := "Vfs.entries".
+OCaml Native External Value add_file : node -> string -> node -> unit := "Vfs.add".
+OCaml Native External Value install : string -> node -> unit := "Vfs.install".
+
+OCaml Native External Value table_find : table -> string -> node := "Hashtbl.find".
+OCaml Native External Value table_find_opt : table -> string -> option node := "Hashtbl.find_opt".
+OCaml Native External Value table_mem : table -> string -> bool := "Hashtbl.mem".
+OCaml Native External Value table_add : table -> string -> node -> unit := "Hashtbl.add".
+OCaml Native External Value table_remove : table -> string -> unit := "Hashtbl.remove".
+OCaml Native External Value table_fold : (string -> node -> strings -> strings) -> table -> strings -> strings := "Hashtbl.fold".
+OCaml Native External Value table_iter : (string -> node -> unit) -> table -> unit := "Hashtbl.iter".
+OCaml Native External Value sort : (string -> string -> word) -> strings -> strings := "List.sort".
+OCaml Native External Value compare_strings : string -> string -> word := "String.compare".
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value print : word -> string := "string_of_int".
+
+OCaml Native External Type snapshot_view (H : Type) := "Workspace_snapshot.view".
+OCaml Native External Type apply_view (H : Type) := "Workspace_apply.view".
+OCaml Native Constructor snapshot_directory : table -> snapshot_view table := "Workspace_snapshot.Directory" 1.
+OCaml Native Constructor snapshot_file : unit -> snapshot_view table := "Workspace_snapshot.File" 0.
+OCaml Native Constructor snapshot_other : unit -> snapshot_view table := "Workspace_snapshot.Other" 0.
+OCaml Native Constructor apply_directory : table -> apply_view table := "Workspace_apply.Directory" 1.
+OCaml Native Constructor apply_other : unit -> apply_view table := "Workspace_apply.Other" 0.
+
+OCaml Native External Type snapshot_operations (N : Type; H : Type) := "Workspace_snapshot.operations".
+OCaml Native External Type apply_operations (N : Type; H : Type; K : Type; C : Type; E : Type) :=
+  "Workspace_apply.operations".
+Local Abbreviation snapshot_ops := (snapshot_operations node table).
+Local Abbreviation apply_ops := (apply_operations node table kind timestamp wire_entry).
+OCaml Native Build build_snapshot :
+  strings -> (string -> option node) -> (node -> snapshot_view table) ->
+  (table -> (string -> strings -> strings) -> strings -> strings) ->
+  (strings -> strings) -> (table -> string -> node) -> (node -> word) ->
+  (node -> promise string) -> (node -> word) -> (string -> word) ->
+  (word -> string) -> (strings -> string) -> snapshot_ops :=
+  "guest_only" "lookup" "kind" "fold" "sort" "find_node" "size" "read"
+  "node_mode" "data_length" "print" "encode".
+OCaml Native Build build_apply :
+  (string -> list wire_entry) -> (string -> strings) ->
+  (wire_entry -> string) -> (wire_entry -> word) -> (wire_entry -> option string) ->
+  (word -> table) -> (table -> word -> node) -> (node -> kind * apply_view table) ->
+  (node -> word) -> (node -> word -> unit) -> (node -> kind -> unit) ->
+  (unit -> timestamp) -> (node -> timestamp -> unit) ->
+  (node -> table) -> (table -> string -> option node) -> (table -> string -> bool) ->
+  (table -> string -> node -> unit) -> (node -> string -> node -> unit) ->
+  (table -> string -> unit) -> (word -> string -> node) ->
+  (string -> option node) -> (string -> node -> unit) ->
+  (table -> (string -> strings -> strings) -> strings -> strings) ->
+  (table -> (string -> node -> unit) -> unit) -> apply_ops :=
+  "parse" "parts" "entry_path" "entry_mode" "entry_data" "allocate" "make_directory"
+  "kind" "mode" "store_mode" "store_kind" "now" "store_time" "entries" "find_entry"
+  "member" "add_entry" "add_file" "remove" "new_file" "lookup" "install" "fold" "iter".
+
+OCaml Native External Value snapshot_run : snapshot_ops -> string -> promise string := "Workspace_snapshot.snapshot".
+OCaml Native External Value apply_run : apply_ops -> string -> string -> unit := "Workspace_apply.apply".
+
+OCaml Native External Value net_allowed : reference (string -> word -> bool) := "Net.allowed".
+OCaml Native External Value net_stack : reference (option stack) := "Net.stack".
+OCaml Native Get net_connect : stack -> string -> word -> promise (Native.result flow string) := "connect".
+OCaml Native Get flow_close : flow -> unit -> promise unit := "close".
+OCaml Native Get flow_write : flow -> string -> promise (Native.result unit string) := "write".
+OCaml Native Get flow_read : flow -> unit -> promise flow_reply := "read".
+
+OCaml Native External Value new_buffer : word -> Native.text_buffer := "Buffer.create".
+OCaml Native External Value contents : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value get_byte : string -> word -> ascii := "String.get".
+OCaml Native External Value byte : ascii -> word := "Char.code".
+OCaml Native External Value dereference : forall A : Type, reference A -> A := "Stdlib.(!)".
+
+OCaml Native External Type exchange_fields (W : Type; S : Type; F : Type; B : Type) :=
+  "Workspace_exchange.operations".
+Local Abbreviation exchange_ops := (exchange_fields t stack flow Native.text_buffer).
+OCaml Native Build build_exchange :
+  (t -> word) -> (t -> string) -> (string -> word -> bool) -> (unit -> option stack) ->
+  (stack -> string -> word -> promise (Native.result flow string)) ->
+  (flow -> unit -> promise unit) -> (strings -> string) -> (word -> Native.text_buffer) ->
+  (string -> word) -> (Native.text_buffer -> word -> unit) -> (Native.text_buffer -> string) ->
+  (flow -> string -> promise (Native.result unit string)) -> (flow -> promise flow_reply) ->
+  (string -> word -> word -> string) -> (string -> word -> ascii) ->
+  (ascii -> word) -> (string -> strings) -> exchange_ops :=
+  "port" "host" "allowed" "stack" "connect" "cleanup" "encode" "create"
+  "length" "put" "contents" "write" "read" "substring" "get_byte" "byte" "decode".
+OCaml Native External Value exchange_run : exchange_ops -> t -> strings -> promise strings := "Workspace_exchange.run".
+
+Local Abbreviation control_ops := (operations t mutex).
+OCaml Native External Value control_create : control_ops -> string -> word -> string -> string -> t := "Workspace_control.create".
+OCaml Native External Value control_call : control_ops -> t -> strings -> promise strings := "Workspace_control.run_call".
+OCaml Native External Value control_fetch : control_ops -> t -> promise unit := "Workspace_control.run_fetch".
+OCaml Native External Value control_checkpoint : control_ops -> t -> promise unit := "Workspace_control.run_checkpoint".
+OCaml Native Callable create_call := forall (host : string) (port : word) (token : string) (root : string), t.
+OCaml Native Wrap AtFullApplication label_create : (string -> word -> string -> string -> t) -> create_call.
+
+OCaml Native External Value borrow_callback : forall A R : Type,
+  Native.callback A R -> A -> R := "Fun.id".
+OCaml Native External Value borrow_callback2 : forall A B R : Type,
+  Native.callback A (Native.callback B R) -> A -> B -> R := "Fun.id".
+OCaml Native External Value borrow_callback3 : forall A B C R : Type,
+  Native.callback A (Native.callback B (Native.callback C R)) -> A -> B -> C -> R := "Fun.id".

@@ -1,0 +1,11 @@
+Theorem lookup_borrows_the_path_from_root : forall invoke raw path,
+  rooted_lookup invoke raw path = invoke (raw,(Some false,("/",path))).
+Proof. reflexivity. Qed.
+
+Theorem create_forwards_the_original_label_values : forall providers run host port token root,
+  create_with providers run host port token root = run (providers tt) host port token root.
+Proof. reflexivity. Qed.
+
+Theorem call_forwards_the_original_request : forall providers run workspace fields,
+  call_with providers run workspace fields = run (providers tt) workspace fields.
+Proof. reflexivity. Qed.
