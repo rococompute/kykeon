@@ -620,29 +620,36 @@ let network_effects =
 
 module Process_calls = Kernel_process_calls
 module Process_calls_runtime = Kernel_process_calls.NativeBindings
-let process_call_effects ~arg ~path = {
-  Process_calls_runtime.selection={
-    field=(fun p field -> match field with Process_calls.Process_pid -> p.process_state.Process.proc_pid
-      | Process_calls.Process_ppid -> p.process_state.Process.proc_ppid | Process_calls.Process_pgid -> p.process_state.Process.proc_pgid);
-    reaped=(fun p -> p.process_state.Process.proc_reaped);status=(fun p -> p.process_state.Process.proc_status);
-    fold=(fun predicate -> Hashtbl.fold (fun _ p acc -> if predicate p then p::acc else acc) procs [])};
-  reaping={pid=(fun p -> p.process_state.Process.proc_pid);status=(fun p -> p.process_state.Process.proc_status);
-    mark=(fun p -> p.process_state <- Process.with_reaped p.process_state true);remove=(Hashtbl.remove procs);store=Guest.set_u32};
-  initialization={log=(fun argv errno -> Log.err(fun m -> m "cannot execute %s: errno %d" (List.hd argv) errno));
-    threads=(fun p -> p.process_state.Process.proc_threads);spawn=(fun th -> !spawn_thread_ref th);exited=init_exit};
-  arg;path;array=Guest.cstring_array;lookup=(Hashtbl.find_opt procs);owner=(fun th -> th.proc);
-  threads=(fun p -> p.process_state.Process.proc_threads);thread_exit;exit=proc_exit;
-  clear_tid=(fun th address -> th.clear_tid <- address);tid=(fun th -> th.tid);store=Guest.set_u32;
-  group=(fun p group -> p.process_state <- Process.with_pgid p.process_state group);
-  session=(fun p -> p.process_state <- Process.create_session p.process_state);
-  mask=(fun p value -> let state,previous=Process.set_umask p.process_state value in p.process_state <- state;previous);
-  trace=(fun () -> !trace);log=(fun p path argv -> Log.info(fun m -> m "[%d] execve %s %s" p.process_state.Process.proc_pid path (String.concat " " argv)));
-  exec=do_execve;wait=(fun th condition -> wait_until th condition);
-  console=(fun tty -> console_tty := Some tty);new_process=(fun () -> new_proc ());init_pid=(fun pid -> init_pid := pid);
-  cwd=(fun p cwd -> p.process_state <- Process.with_cwd p.process_state cwd);
-  object_new=(function None -> mkobj Null | Some tty -> mkobj(Tty tty));install=(fun p obj -> ignore(install_fd p obj));
-  context=Guest.ctx_new;thread=(fun p pid context -> new_thread ~tid:pid p context)
-}
+let process_call_effects ~arg ~path =
+  Process_calls.make_effects
+    (fun p -> p.process_state.Process.proc_pid)
+    (fun p -> p.process_state.Process.proc_ppid)
+    (fun p -> p.process_state.Process.proc_pgid)
+    (fun p -> p.process_state.Process.proc_reaped)
+    (fun p -> p.process_state.Process.proc_status)
+    (fun predicate -> Hashtbl.fold
+      (fun _ p candidates -> Process_calls.select_candidate predicate p candidates) procs [])
+    (fun p -> p.process_state <- Process.with_reaped p.process_state true)
+    (Hashtbl.remove procs) Guest.set_u32
+    (fun argv errno -> Log.err (fun m -> m "cannot execute %s: errno %d" (List.hd argv) errno))
+    (fun p -> p.process_state.Process.proc_threads)
+    (fun th -> !spawn_thread_ref th) init_exit arg path Guest.cstring_array
+    (Hashtbl.find_opt procs) (fun th -> th.proc) thread_exit proc_exit
+    (fun th address -> th.clear_tid <- address) (fun th -> th.tid)
+    (fun p group -> p.process_state <- Process.with_pgid p.process_state group)
+    (fun p -> p.process_state <- Process.create_session p.process_state)
+    (fun p value ->
+      let state, previous = Process.set_umask p.process_state value in
+      p.process_state <- state; previous)
+    (fun () -> !trace)
+    (fun p path argv -> Log.info (fun m -> m "[%d] execve %s %s"
+      p.process_state.Process.proc_pid path (String.concat " " argv)))
+    do_execve (fun th condition -> wait_until th condition)
+    (fun tty -> console_tty := Some tty) (fun () -> new_proc ()) (fun pid -> init_pid := pid)
+    (fun p cwd -> p.process_state <- Process.with_cwd p.process_state cwd)
+    (function None -> mkobj Null | Some tty -> mkobj (Tty tty))
+    (fun p obj -> ignore (install_fd p obj)) Guest.ctx_new
+    (fun p pid context -> new_thread ~tid:pid p context)
 
 (* ---------------- the system call table ---------------- *)
 
@@ -725,5 +732,4 @@ let () = do_execve_ref := do_execve
 (* Start the first process: [argv.(0)] is resolved like execve does. *)
 let start_init ~argv ~env ~cwd ~tty ~stdin_null =
   let effects = process_call_effects ~arg:(fun _ -> assert false) ~path:(fun _ -> assert false) in
-  let initialization = {effects.Process_calls_runtime.initialization with spawn=spawn_thread} in
-  Process_calls.native_start_init {effects with initialization} argv env cwd tty stdin_null
+  Process_calls.native_start_init (Process_calls.with_spawn effects spawn_thread) argv env cwd tty stdin_null

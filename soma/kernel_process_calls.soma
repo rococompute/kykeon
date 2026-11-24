@@ -191,6 +191,39 @@ Arguments cwd{P T O C D}_ _ _. Arguments object_new{P T O C D}_ _.
 Arguments install{P T O C D}_ _ _. Arguments context{P T O C D}_ _.
 Arguments thread{P T O C D}_ _ _ _.
 End NativeBindings.
+Definition selection_field {P : Type} (pid ppid pgid : P -> PrimInt63.int) p field :=
+  match field with Process_pid => pid p | Process_ppid => ppid p | Process_pgid => pgid p end.
+
+Definition select_candidate {P : Type} (predicate : P -> bool) p (candidates : list P) :=
+  if predicate p then p :: candidates else candidates.
+
+Definition make_effects {P T O C D : Type}
+    (pid ppid pgid : P -> PrimInt63.int) reaped status fold mark remove store
+    init_log threads spawn exited arg path array lookup owner thread_exit exit
+    clear_tid tid group session mask trace log exec wait console new_process init_pid cwd
+    object_new install context thread : NativeBindings.effects P T O C D :=
+  NativeBindings.Effects P T O C D
+    (SelectionBindings.Effects P (selection_field pid ppid pgid) reaped status fold)
+    (ReapingBindings.Effects P pid status mark remove store)
+    (InitializationBindings.Effects P T init_log threads spawn exited)
+    arg path array lookup owner threads thread_exit exit clear_tid tid store group session
+    mask trace log exec wait console new_process init_pid cwd object_new install context thread.
+
+Definition with_spawn {P T O C D : Type} (effects : NativeBindings.effects P T O C D) spawn :=
+  let i := NativeBindings.initialization effects in
+  NativeBindings.Effects P T O C D (NativeBindings.selection effects) (NativeBindings.reaping effects)
+    (InitializationBindings.Effects P T (InitializationBindings.log i)
+      (InitializationBindings.threads i) spawn (InitializationBindings.exited i))
+    (NativeBindings.arg effects) (NativeBindings.path effects) (NativeBindings.array effects)
+    (NativeBindings.lookup effects) (NativeBindings.owner effects) (NativeBindings.threads effects)
+    (NativeBindings.thread_exit effects) (NativeBindings.exit effects) (NativeBindings.clear_tid effects)
+    (NativeBindings.tid effects) (NativeBindings.store effects) (NativeBindings.group effects)
+    (NativeBindings.session effects) (NativeBindings.mask effects) (NativeBindings.trace effects)
+    (NativeBindings.log effects) (NativeBindings.exec effects) (NativeBindings.wait effects)
+    (NativeBindings.console effects) (NativeBindings.new_process effects) (NativeBindings.init_pid effects)
+    (NativeBindings.cwd effects) (NativeBindings.object_new effects) (NativeBindings.install effects)
+    (NativeBindings.context effects) (NativeBindings.thread effects).
+
 Definition native_invoke {Owner A B:Type}(current:Owner)(primitive:unit->A)
  (next:A->Native.program B):=Native.Invoke
  (fun _=>let value:=primitive tt in Native.opaque(current,value))
@@ -294,4 +327,4 @@ Definition native_perform initial:=Native.Export(native_perform_program initial)
 Definition native_run call thread parent:=Native.Export(native_perform_program(start call thread parent)).
 Definition native_start_init argv env cwd tty stdin_null:=Native.Export(native_perform_program(start_init argv env cwd tty stdin_null)).
 End NativeExecution.
-Definition main:=(policy_main,@native_select,@native_reap,@native_initialize,@native_perform,@native_run,@native_start_init).
+Definition main:=(policy_main,@native_select,@native_reap,@native_initialize,@native_perform,@native_run,@native_start_init,@select_candidate,@make_effects,@with_spawn).
