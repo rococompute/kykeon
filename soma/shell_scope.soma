@@ -2,6 +2,7 @@
     helpers remain explicit effects; parsing, formatting, sequencing and cleanup
     choices live here. There is no new argument/environment/traversal bound. *)
 From Corelib Require Import PrimInt63.
+From Corelib Require Extraction.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 From Soma Require Native.
 Import ListNotations.
@@ -497,7 +498,40 @@ Definition run_prepared_source {O N : Type} (owner : O) (effects : Source.effect
             end)))
       published_scope_output).
 
+(** The borrowed command argument occupies the ordinary bytecode frame
+    until a terminal writer or the ordinary continuation takes over. *)
+Definition export_dispatch {Owner : Type} (_owner : Owner)
+    (prepare : Scoped.effects -> action -> action) (effects : Scoped.effects) name arguments :=
+  let initial := prepare effects (export_start (Scoped.native effects) (Scoped.canonical effects) name arguments) in
+  match initial with
+  | Scope_output which text status =>
+    let '(Scoped.Effects _ _ _ _ _ _ stdout stderr) := effects in
+    let write := match which with Scope_stdout => stdout | Scope_stderr => stderr end in
+    output write text status
+  | other => Native.ordinary (run_scoped effects other)
+  end.
+
+(** Project the report capabilities before rendering. The renderer takes
+    neither the directory effects record nor the command owner. *)
+Definition render_cd_terminal canonical (stdout stderr : scope_writer) plan :=
+  let '(Cd_completed which text status) := cd_report canonical plan in
+  let write := match which with Scope_stdout => stdout | Scope_stderr => stderr end in
+  Native.Triple write text status.
+Extraction NoInline render_cd_terminal.
+
+Definition cd_dispatch {Owner Node : Type} (_owner : Owner)
+    (prepare : Directory.effects Node -> cd_action Node -> cd_action Node)
+    (effects : Directory.effects Node) arguments :=
+  let initial := prepare effects (cd_start (Directory.cd_canonical effects) arguments) in
+  match initial with
+  | Cd_report plan =>
+    let '(Directory.Effects canonical _ _ _ _ _ _ _ stdout stderr) := effects in
+    let '(Native.Triple write text status) := render_cd_terminal canonical stdout stderr plan in
+    source_output write text status
+  | other => Native.ordinary (cd_resume effects other)
+  end.
+
 Definition build_environment := Environment.Effects.
 Definition build_path := @Path_effects.
 Definition build_source := @Source.Effects.
-Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main,build_environment,@build_path,@build_source,@run_prepared_source).
+Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main,build_environment,@build_path,@build_source,@run_prepared_source,@export_dispatch,@cd_dispatch).

@@ -377,12 +377,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             (scope_source_effects io out (fun text -> run_script io text ~stdin out)) name args
       | Command.Builtin_unset -> unset_builtin io args
       | Command.Builtin_export ->
-          let module P=Shell_scope in
-          let effects=P.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
-          let initial=P.export_prepare effects(P.export_start effects.P.Scoped.native effects.P.Scoped.canonical name args)in
-          (match initial with
-          |P.Scope_output(which,text,status)->let write=match which with P.Scope_stdout->effects.P.Scoped.stdout|P.Scope_stderr->effects.P.Scoped.stderr in P.output write text status
-          |other->Fun.id(P.run_scoped effects other))
+          let effects = Shell_scope.scoped_effects
+            (scope_environment_effects io out (fun args -> command io args ~stdin out)) in
+          Shell_scope.export_dispatch (stdin, out, io, argv)
+            Shell_scope.export_prepare effects name args
       | Command.Builtin_set ->
           Fun.id(Shell_scope.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args)
       | Command.Builtin_shift -> shift_builtin io args
@@ -415,16 +413,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_cd ->
           let effects = Shell_scope_provider.directory_effects State.with_cwd scope_canonical io out
             (fun cwd path -> Vfs.resolve ~cwd path) (set_var io) in
-          let initial=Shell_scope.cd_prepare effects(Shell_scope.cd_start effects.cd_canonical args)in
-          (match initial with
-          |Shell_scope.Cd_report plan->
-             (* Formatting still belongs to this command frame; terminal
-                reporting must release it before invoking the writer. *)
-             let canonical=effects.cd_canonical and stdout=effects.cd_stdout and stderr=effects.cd_stderr in
-             let{Shell_scope.cd_stream;cd_text;cd_status}=Shell_scope.cd_report canonical plan in
-             let write=match cd_stream with Shell_scope.Scope_stdout->stdout|Shell_scope.Scope_stderr->stderr in
-             Shell_scope.source_output write cd_text cd_status
-          |other->Fun.id(Shell_scope.cd_resume effects other))
+          Shell_scope.cd_dispatch (stdin, out, io, argv)
+            Shell_scope.cd_prepare effects args
       | Command.Builtin_tee ->
           Shell_path_io.tee path_io_native io out args stdin
       | Command.Builtin_ls ->
