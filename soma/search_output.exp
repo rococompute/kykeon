@@ -54,3 +54,11 @@ Lemma span_count_from_exact : forall A (items:list A) count,
 Proof. intros A items. induction items; intros; cbn [span_count_from List.length];[lia|rewrite IHitems;lia]. Qed.
 Theorem span_count_preserves_full_length : forall A (items:list A),span_count items=List.length items.
 Proof. intros. unfold span_count. rewrite span_count_from_exact. lia. Qed.
+
+Theorem writes_state_before_continuation : forall G (native : output_intrinsics G) opts label get set emit field value next,
+  advance_action native opts label get set emit (Text_set field value next) = next (set field value).
+Proof. reflexivity. Qed.
+
+Theorem terminal_write_returns_raw_promise : forall out buffer text,
+  finish_action out buffer (Write_text text) = Native.tail_invoke (fun _ => out text).
+Proof. reflexivity. Qed.

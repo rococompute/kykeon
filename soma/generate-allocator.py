@@ -2390,6 +2390,7 @@ MODULES = {
         'configured_reads_canonical_file',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'search_output': ('search_output', {
+        'writes_state_before_continuation', 'terminal_write_returns_raw_promise',
         'passthru_skips_matcher',
         'explicit_limit_preserved',
         'quiet_start_selected',

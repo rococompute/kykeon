@@ -63,7 +63,7 @@ let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) (st
   } in
   let get = function P.Selected -> st.selected | P.Printed_group -> st.printed_group | P.First_file -> st.first_file in
   let set field value = match field with P.Selected -> st.selected <- value | P.Printed_group -> st.printed_group <- value | P.First_file -> st.first_file <- value in
-  Search_output_adapter.run ~out:ctx.out ~get ~set native options label
+  P.run Buffer.add_string ctx.out get set native options label
 let search_text = search_text_with ~offsets:(fun group -> Re.Group.offset group 0) ~format:string_of_int ~spans ~expand:expand_replacement ~replace:replace_line
 
 let search_file_with = Command.search_file primitives native Search_walk_runtime.native

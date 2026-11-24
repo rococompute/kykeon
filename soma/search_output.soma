@@ -156,4 +156,45 @@ Definition finish_binary (position : unit -> PrimInt63.int) (format : PrimInt63.
     Binary_stdout (label ++ ": binary file matches (found " ++ bytes [34;92;48;34] ++ " byte around offset " ++ number ++ ")" ++ bytes [10])
     else Binary_stderr ("grep: " ++ label ++ ": binary file matches" ++ bytes [10])
   else Binary_silent.
-Definition main := (@output_step,@before_step,output_start,select_binary_plan,binary_selection,finish_binary,@span_count).
+
+From Soma Require Native.
+From Soma Require Import Handles.
+
+Inductive terminal := Complete | Write_text (text : string) | Flush_buffer.
+Definition terminal_action action :=
+  match action with
+  | Text_done => Some Complete
+  | Text_write text => Some (Write_text text)
+  | Text_flush => Some Flush_buffer
+  | _ => None
+  end.
+Definition advance_action {G} (native : output_intrinsics G) opts label
+    (read : output_field -> bool) (write : output_field -> bool -> unit) (emit : string -> unit)
+    action :=
+  match action with
+  | Text_more work => output_step native opts label work
+  | Text_read field next => next (read field)
+  | Text_set field value next => next (write field value)
+  | Text_emit text next => next (emit text)
+  | Text_before index ending any next => before_step native opts label index ending any next
+  | _ => action
+  end.
+Definition finish_action (out : string -> promise unit) (buffer : Native.text_buffer) action :=
+  match action with
+  | Complete => Native.Promise_unit
+  | Write_text text => Native.tail_invoke (fun _ => out text)
+  | Flush_buffer => Native.Bind (Native.Text_buffer_contents buffer)
+      (fun text => Native.tail_invoke (fun _ => out text))
+  end.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Definition run {G} (append : Native.text_buffer -> string -> unit)
+    out get set (native : output_intrinsics G) opts label := Native.Export (
+  buffer <- Native.New_text_buffer 1024%uint63 ;;
+  Native.loop_values_then
+    (advance_action native opts label get set (append buffer)) terminal_action
+    (output_step native opts label (output_start opts))
+    (finish_action out buffer)).
+Definition main := (@output_step,@before_step,output_start,select_binary_plan,binary_selection,
+  finish_binary,@span_count,@run).

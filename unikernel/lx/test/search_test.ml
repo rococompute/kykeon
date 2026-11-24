@@ -378,3 +378,103 @@ let () =
    fail "native ignore selection changed labelled timing, provider scope or exception identity"
  )[false;true];
  Printf.printf "PASS: public selector labels, raw callback argument identity, invocation scope and exact exceptions.\n"
+ let module P=Search_output in
+ let marker=Failure(Bytes.to_string(Bytes.of_string "native Search output fault")) in
+ let line=Bytes.to_string(Bytes.of_string "borrowed line") in
+ let label=Bytes.to_string(Bytes.of_string "borrowed filename") in
+ let scope=Lwt.new_key() in
+ let options:P.output_options={
+  o_invert=false;o_count=false;o_count_zero=true;o_count_matches=false;
+  o_files_with=false;o_files_without=false;o_max_count=None;o_only=false;o_quiet=false;
+  o_line_number=false;o_column=false;o_vimgrep=false;o_after=0;o_before=0;
+  o_null=false;o_heading=true;o_replace=None;o_passthru=false} in
+ let native_output (test:string->bool) count : unit P.output_intrinsics={
+  output_test=test;output_groups=(fun _->[]);output_spans=(fun _->[]);
+  output_expand=(fun _ _->assert false);output_replace=(fun _ _->assert false);
+  output_offsets=(fun _->assert false);output_substring=String.sub;
+  output_format=string_of_int;output_word=Fun.id;output_line=(fun _->line);
+  output_line_count=count;output_with_name=(fun()->false)} in
+ let original out get set native options label=Search_output_adapter.run ~out ~get ~set native options label in
+ let generated out get set native options label=P.run Buffer.add_string out get set native options label in
+ let run engine mode fault =
+  let events=ref [] in
+  let state=ref false in
+  let pending,wake=Lwt.task() in
+  let emitted=ref None in
+  let event tag=
+   events:=(tag,Lwt.get scope)::!events;
+   if fault=tag then raise marker in
+  let out text=
+   event "write";
+   let response=if fault="rejected" then Lwt.fail marker else pending in
+   emitted:=Some(text,response);
+   response in
+  let get _=event "get";!state in
+  let set field value=event (match field with P.Selected->"selected"|P.First_file->"first_file"|P.Printed_group->"printed_group");state:=value in
+  let native=native_output (fun text->
+   if text!=line then fail "Search matcher did not borrow input line";
+   event "match";true) 1 in
+  let opts={options with P.o_quiet=mode=0;o_count=mode=1} in
+  let result=try Some(Lwt.with_value scope (Some "output") (fun()->engine out get set native opts label))
+   with error when error==marker->None in
+  let inspect ()=match result with
+   | None->`Exact_throw
+   | Some p->match Lwt.state p with
+    | Lwt.Return()->`Done|Lwt.Sleep->`Pending
+    | Lwt.Fail e when e==marker->`Exact_rejection
+    | Lwt.Fail Lwt.Canceled->`Cancelled
+    | Lwt.Fail e->raise e in
+  let initial=inspect() in
+  let output=match result,!emitted with
+    | Some p,Some(text,raw) -> Some(text,p==raw,text==line,text==label)
+    | _ -> None in
+  (match fault with
+   | "cancel" -> Option.iter Lwt.cancel result
+   | _ -> if Lwt.is_sleeping pending then Lwt.wakeup wake());
+  initial,inspect(),output,!state,List.rev !events in
+ for mode=0 to 2 do
+  List.iter(fun fault->
+   let expected=run original mode fault in
+   if expected<>run generated mode fault then fail "Search changed output promise identity, callback phase or fault prefix"
+  )["";"match";"get";"selected";"first_file";"printed_group";"write";"rejected";"cancel"]
+ done;
+ let observe_release engine cancel =
+  let weak_matcher=Weak.create 1 and weak_state=Weak.create 1 in
+  let pending,wake=Lwt.task() in
+  let trace=ref [] in
+  let observe tag=
+   Gc.full_major();
+   trace:=(tag,Weak.check weak_matcher 0,Weak.check weak_state 0)::!trace in
+  let enter ()=
+   let matcher_owner=Bytes.make (1024*1024) 'm' in
+   let state_owner=Bytes.make (1024*1024) 's' in
+   Weak.set weak_matcher 0 (Some matcher_owner);
+   Weak.set weak_state 0 (Some state_owner);
+   let test _=Bytes.length(Sys.opaque_identity matcher_owner)>0 in
+   let get _=Bytes.length(Sys.opaque_identity state_owner)>0 in
+   let set _ _=ignore(Sys.opaque_identity state_owner) in
+   let out _=observe "write";pending in
+   engine out get set (native_output test 1) options label in
+  let result=enter() in
+  assert (result==pending);
+  observe "pending";
+  if cancel then Lwt.cancel result else Lwt.wakeup wake();
+  observe "complete";
+  List.rev !trace in
+ List.iter(fun cancel->
+  if observe_release original cancel<>observe_release generated cancel then
+   fail "Search output changed consumed matcher/state Weak lifetimes"
+ )[false;true];
+ let quiet=Sys.opaque_identity {options with P.o_quiet=true} in
+ let native=native_output (fun _->false) 200_000 in
+ let measure engine=
+  Gc.full_major();
+  let before=Gc.allocated_bytes() in
+  let unexpected _=fail "quiet non-matches invoked a state or output provider" in
+  let p=engine unexpected unexpected (fun _ _->unexpected ()) native quiet label in
+  if p!=Lwt.return_unit then fail "quiet completion did not reuse the native unit promise";
+  Gc.allocated_bytes()-.before in
+ let old=measure original in
+ let current=measure generated in
+ if current>old+.8192. then fail "Search quiet loop introduced allocation proportional to the number of lines";
+ Printf.printf "PASS: raw Search output phases, exact exceptions, promise identity, Weak lifetimes and 200,000-line allocation (frozen %.0f/generated %.0f B).\n" old current
