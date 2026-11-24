@@ -118,8 +118,8 @@ OCaml Native Build make_cache :
   (option string -> cache) -> (cache -> option string) -> (cache -> option string -> unit) ->
   cb unit cache_map -> cb cache_map unit -> (cb_reader -> cb_reader -> bool) ->
   cache_effects cache := "make_cache" "read_cache" "write_cache" "registry" "publish" "same_source".
-OCaml Native External Value consumable :
-  cache_effects cache -> context -> context * (unit -> promise unit) := "Shell_interpreter.consumable".
+OCaml Native External Value consumable : forall (O : Type),
+  cache_effects cache -> (reader * O) -> (reader * O) * (unit -> promise unit) := "Shell_interpreter.consumable".
 OCaml Native Callable expansion Optional glob split pattern :=
   forall (glob split pattern : option bool), string -> produce.
 OCaml Native Apply apply_expand :

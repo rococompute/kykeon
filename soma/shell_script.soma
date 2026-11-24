@@ -102,7 +102,9 @@ Definition classify_command error :=
     end
   end.
 
-Definition cache_program registry :=
+Definition cache_program {O : Type} registry : Native.program
+    (((unit -> Soma.Handles.promise string) * O) ->
+     ((unit -> Soma.Handles.promise string) * O) * (unit -> Soma.Handles.promise unit)) :=
   create <-! raw_reference tt ;;
   read <-! raw_read tt ;;
   write <-! raw_write tt ;;
@@ -110,10 +112,11 @@ Definition cache_program registry :=
   registry_read <- Native.New_callback (fun _ _ => Native.Read_reference registry) ;;
   publish <- Native.New_callback (fun _ value => Native.Write_reference registry value) ;;
   cache <-! make_cache (create,(read,(write,(registry_read,(publish,same))))) ;;
-  get_consumable <-! consumable tt ;;
+  get_consumable <-! (consumable O) tt ;;
   Native.Return (get_consumable cache).
 
-Definition consumable_context registry context := Native.Export (
+Definition consumable_context {O : Type} registry
+    (context : (unit -> Soma.Handles.promise string) * O) := Native.Export (
   apply <- cache_program registry ;;
   Native.tail_invoke (fun _ => apply context)).
 
@@ -155,4 +158,4 @@ Definition run_command (stable : entry_value_type providers) owner condition sco
        (strerror,(report,exit_shell))))))))))))))))))))))))) ;;
     Native.tail_invoke (fun _ => run effects (input,output) script)).
 
-Definition main := (condition,@stage,run_list,consumable_context,view_command,providers,run_command).
+Definition main := (condition,@stage,run_list,@consumable_context,view_command,providers,run_command).
