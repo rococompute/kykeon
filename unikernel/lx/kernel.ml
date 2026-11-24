@@ -647,12 +647,12 @@ let close_cloexec p =
 let builtin_of_node (n : Vfs.node) = match n.kind with Builtin b -> Some b | _ -> None
 
 module Exec = Kernel_exec
-module Exec_runtime = Kernel_exec_adapter
+module Exec_runtime = Kernel_exec
 let exec_search_effects = {
-  Exec_runtime.cwd=(fun p -> p.process_state.Process.proc_cwd);
-  lookup=(fun ~cwd path -> Vfs.lookup ~cwd path); normalize=Vfs.normalize
+  Exec_runtime.SearchBindings.cwd=(fun p -> p.process_state.Process.proc_cwd);
+  lookup=(fun cwd path -> Vfs.lookup ~cwd path); normalize=Vfs.normalize
 }
-let find_exec p env path = Exec_runtime.find_exec exec_search_effects p env path
+let find_exec p env path = Exec_runtime.find_exec_native exec_search_effects p env path
 
 let spawn_thread_ref : (thread -> unit) ref = ref (fun _ -> ())
 
@@ -717,12 +717,12 @@ let run_program ~cwd ~env argv =
 let run_builtin p name argv env = Program_runtime.run_builtin_native program_effects p 0 name argv env
 
 let exec_effects = {
-  Exec_runtime.search=exec_search_effects;
+  Exec_runtime.NativeBindings.search=exec_search_effects;
   sp_register=Guest.r_sp; pc_register=Guest.r_pc; pstate_register=Guest.r_pstate; tls_register=Guest.r_tpidr;
   parent=(fun th -> th.proc); builtin=builtin_of_node;
   threads=(fun p -> p.process_state.Process.proc_threads); same_thread=(==);
   alive=(fun th value -> th.alive <- value);
-  set_threads=(fun p threads -> p.process_state <- Process.with_threads p.process_state threads);
+  assign_threads=(fun p threads -> p.process_state <- Process.with_threads p.process_state threads);
   close=close_cloexec;
   text=(fun p Exec.Exec_exe value -> p.process_state <- Process.with_exe p.process_state value);
   texts=(fun p field value -> p.process_state <- (match field with

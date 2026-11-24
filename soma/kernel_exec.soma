@@ -1,6 +1,8 @@
 (** Executable search and replacement policy. Handles are opaque; recursive
     hashbang dispatch and variable-size work use explicit unbounded steps. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import exec_callables.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import kernel_policy.
 Import ListNotations.
@@ -187,4 +189,161 @@ Arguments Exec_sync {P T N I X} continue.
 Arguments Exec_register {P T N I X} thread index value continue.
 Arguments Exec_warn {P T N I X} full message continue.
 Arguments Exec_fail {P T N I X} error.
-Definition main := (@find_exec,@directories_step,@begin_exec,@selected_exec,@after_head,@load_image,@install_image,@finish_image,@end_threads_step,@maps_step,@clear_registers,hashbang,interpreter_parts,path_variable,split_on,page_up,sigreturn_code).
+Definition policy_main := (@find_exec,@directories_step,@begin_exec,@selected_exec,@after_head,@load_image,@install_image,@finish_image,@end_threads_step,@maps_step,@clear_registers,hashbang,interpreter_parts,path_variable,split_on,page_up,sigreturn_code).
+
+(** The old synchronous interpreter frame keeps its action alive through the
+    primitive call, then consumes it before dispatch. Keep that same borrowed
+    owner across the call; asynchronous head/load providers remain tailcalls. *)
+Definition invoke_borrowed {Owner A B:Type} (owner:Owner) (primitive:unit->B)
+ (next:B->Native.program A) :=
+ Native.Invoke(fun _=>let value:=primitive tt in Native.opaque(owner,value))
+  (fun reply=>let '(_,value):=reply in next value).
+Definition borrow_program {Owner A B:Type} (owner:Owner) (before:Native.program A)
+ (next:A->Native.program B) := Native.Bind before
+ (fun value=>Native.Invoke(fun _=>Native.opaque(owner,value))
+  (fun reply=>let '(_,value):=reply in next value)).
+Module SearchBindings.
+Record effects (P N : Type) := Effects {
+ cwd : P -> string;
+ lookup : string -> string -> option N;
+ normalize : exec_callables.normalizer
+}.
+Arguments Effects {P N} _ _ _.
+Arguments cwd {P N} _. Arguments lookup {P N} _. Arguments normalize {P N} _.
+End SearchBindings.
+Definition find_step {P N} (ops : SearchBindings.effects P N) (current : @find_action P N)
+ : Native.program (Native.progress (@find_action P N) (option (N * string))) := match current with
+ | Find_done value => Native.Return (Native.Finish value)
+ | Find_cwd process next => invoke_borrowed current (fun _ => SearchBindings.cwd ops process) (fun value => Native.Return (Native.Continue (next value)))
+ | Find_lookup directory path next => invoke_borrowed current (fun _ => SearchBindings.lookup ops directory path) (fun value => Native.Return (Native.Continue (next value)))
+ | Find_normalize directory path next => borrow_program current
+   (Native.Call_callback exec_callables.normalize (SearchBindings.normalize ops,(directory,path)))
+   (fun value => Native.Return (Native.Continue (next value)))
+ | Find_directories path directories => Native.Return (Native.Continue (directories_step path directories)) end.
+Definition find_program {P N} (ops : SearchBindings.effects P N) current := Native.Loop (find_step ops) current.
+Definition find {P N} (ops : SearchBindings.effects P N) current := Native.Export (find_program ops current).
+Definition find_exec_native {P N} (ops : SearchBindings.effects P N) process env path := Native.Export
+ (find_program ops (find_exec process env path)).
+
+Module NativeBindings.
+Record effects (P T N I : Type) := Effects {
+ search : SearchBindings.effects P N;
+ sp_register : nat; pc_register : nat; pstate_register : nat; tls_register : nat;
+ parent : T -> P; builtin : N -> option string;
+ threads : P -> list T; same_thread : T -> T -> bool;
+ alive : T -> bool -> unit; assign_threads : P -> list T -> unit;
+ close : P -> unit;
+ text : P -> exec_text -> string -> unit; texts : P -> exec_texts -> list string -> unit;
+ word : P -> exec_word -> PrimInt63.int -> unit; brk_read : P -> PrimInt63.int;
+ release : P -> unit; run_builtin : P -> string -> list string -> list string -> unit;
+ classify : Soma.Handles.exception_value -> exec_error Soma.Handles.exception_value;
+ head : N -> nat -> Soma.Handles.promise string;
+ clear_maps : P -> unit; leave_fixed : P -> unit; drop_space : P -> unit;
+ without_translation : Native.callback (Native.callback unit (Soma.Handles.promise PrimInt63.int)) (Soma.Handles.promise PrimInt63.int);
+ load : P -> N -> Soma.Handles.promise I; image : I -> image_view;
+ add_map : P -> PrimInt63.int -> PrimInt63.int -> unit;
+ file_maps : P -> list (PrimInt63.int * PrimInt63.int) -> unit;
+ stack : I -> list string -> list string -> string -> (PrimInt63.int * (PrimInt63.int * PrimInt63.int));
+ allocate : PrimInt63.int -> option PrimInt63.int;
+ bad : string -> Soma.Handles.exception_value;
+ poke : PrimInt63.int -> string -> unit; sync : unit -> unit;
+ register : T -> nat -> PrimInt63.int -> unit;
+ warn : string -> string -> unit
+}.
+Arguments search {P T N I} _.
+Arguments sp_register {P T N I} _.
+Arguments pc_register {P T N I} _.
+Arguments pstate_register {P T N I} _.
+Arguments tls_register {P T N I} _.
+Arguments parent {P T N I} _.
+Arguments builtin {P T N I} _.
+Arguments threads {P T N I} _.
+Arguments same_thread {P T N I} _.
+Arguments alive {P T N I} _.
+Arguments assign_threads {P T N I} _.
+Arguments close {P T N I} _.
+Arguments text {P T N I} _.
+Arguments texts {P T N I} _.
+Arguments word {P T N I} _.
+Arguments brk_read {P T N I} _.
+Arguments release {P T N I} _.
+Arguments run_builtin {P T N I} _.
+Arguments classify {P T N I} _.
+Arguments head {P T N I} _.
+Arguments clear_maps {P T N I} _.
+Arguments leave_fixed {P T N I} _.
+Arguments drop_space {P T N I} _.
+Arguments without_translation {P T N I} _.
+Arguments load {P T N I} _.
+Arguments image {P T N I} _.
+Arguments add_map {P T N I} _.
+Arguments file_maps {P T N I} _.
+Arguments stack {P T N I} _.
+Arguments allocate {P T N I} _.
+Arguments bad {P T N I} _.
+Arguments poke {P T N I} _.
+Arguments sync {P T N I} _.
+Arguments register {P T N I} _.
+Arguments warn {P T N I} _.
+End NativeBindings.
+Section NativeExecution.
+Context {P T N I : Type} (ops : NativeBindings.effects P T N I).
+Import NativeBindings.
+Definition translation_callback
+ (self:Native.callback (@exec_action P T N I Soma.Handles.exception_value)(Soma.Handles.promise PrimInt63.int)) body :=
+ Native.New_callback(fun _ _=>Native.Call_callback self body).
+Definition translation_run (run:Native.callback unit(Soma.Handles.promise PrimInt63.int)) :=
+ Native.Call_callback (without_translation ops) run.
+Definition perform_step (self : Native.callback (@exec_action P T N I Soma.Handles.exception_value) (Soma.Handles.promise PrimInt63.int))
+ (current : @exec_action P T N I Soma.Handles.exception_value) := match current with
+ | Exec_done value => Native.Promise_return value
+ | Exec_find process env path next => borrow_program current (find_program (search ops) (find_exec process env path))
+   (fun value => Native.Call_callback self (next value))
+ | Exec_end_threads keep threads next => Native.Call_callback self (end_threads_step keep threads next)
+ | Exec_map_list process maps next => Native.Call_callback self (maps_step process maps next)
+ | Exec_catch body handler => Native.Promise_catch (fun _ => Native.Export (Native.Call_callback self (body tt)))
+   (fun error => Native.Export (Native.Invoke (fun _ => classify ops error) (fun problem => Native.Call_callback self (handler problem))))
+ | Exec_head node length next => Native.Promise_bind_borrowed current (fun _ => head ops node length)
+   (fun value => Native.Export (Native.Call_callback self (next value)))
+ | Exec_load process node next => Native.Promise_bind_borrowed current (fun _ => load ops process node)
+   (fun value => Native.Export (Native.Call_callback self (next value)))
+ | Exec_recur thread path argv env => Native.Call_callback self
+   (begin_exec (sp_register ops) (pc_register ops) (pstate_register ops) (tls_register ops) thread path argv env)
+ | Exec_tl_failure => Native.Raise_failure "tl"
+ | Exec_without_translation body => Native.Bind (translation_callback self body) translation_run
+ | Exec_stack image argv env full next => invoke_borrowed current (fun _ => stack ops image argv env full)
+   (fun value => let '(sp,(base,length)) := value in Native.Call_callback self (next sp base length))
+ | Exec_bad message => invoke_borrowed current (fun _ => bad ops message) Native.Throw
+ | Exec_fail error => Native.Promise_fail error
+ | Exec_parent thread next => invoke_borrowed current (fun _ => parent ops thread) (fun value => Native.Call_callback self (next value))
+ | Exec_builtin node next => invoke_borrowed current (fun _ => builtin ops node) (fun value => Native.Call_callback self (next value))
+ | Exec_threads process next => invoke_borrowed current (fun _ => threads ops process) (fun value => Native.Call_callback self (next value))
+ | Exec_same_thread first second next => invoke_borrowed current (fun _ => same_thread ops first second) (fun value => Native.Call_callback self (next value))
+ | Exec_brk_read process next => invoke_borrowed current (fun _ => brk_read ops process) (fun value => Native.Call_callback self (next value))
+ | Exec_image image next => invoke_borrowed current (fun _ => NativeBindings.image ops image) (fun value => Native.Call_callback self (next value))
+ | Exec_allocate length next => invoke_borrowed current (fun _ => allocate ops length) (fun value => Native.Call_callback self (next value))
+ | Exec_alive thread value next => invoke_borrowed current (fun _ => alive ops thread value) (fun _ => Native.Call_callback self next)
+ | Exec_set_threads process threads next => invoke_borrowed current (fun _ => assign_threads ops process threads) (fun _ => Native.Call_callback self next)
+ | Exec_close process next => invoke_borrowed current (fun _ => close ops process) (fun _ => Native.Call_callback self next)
+ | Exec_text process field value next => invoke_borrowed current (fun _ => text ops process field value) (fun _ => Native.Call_callback self next)
+ | Exec_texts process field values next => invoke_borrowed current (fun _ => texts ops process field values) (fun _ => Native.Call_callback self next)
+ | Exec_word process field value next => invoke_borrowed current (fun _ => word ops process field value) (fun _ => Native.Call_callback self next)
+ | Exec_release process next => invoke_borrowed current (fun _ => release ops process) (fun _ => Native.Call_callback self next)
+ | Exec_run_builtin process name argv env next => invoke_borrowed current (fun _ => run_builtin ops process name argv env) (fun _ => Native.Call_callback self next)
+ | Exec_clear_maps process next => invoke_borrowed current (fun _ => clear_maps ops process) (fun _ => Native.Call_callback self next)
+ | Exec_leave_fixed process next => invoke_borrowed current (fun _ => leave_fixed ops process) (fun _ => Native.Call_callback self next)
+ | Exec_drop_space process next => invoke_borrowed current (fun _ => drop_space ops process) (fun _ => Native.Call_callback self next)
+ | Exec_add_map process address length next => invoke_borrowed current (fun _ => add_map ops process address length) (fun _ => Native.Call_callback self next)
+ | Exec_file_maps process maps next => invoke_borrowed current (fun _ => file_maps ops process maps) (fun _ => Native.Call_callback self next)
+ | Exec_poke address data next => invoke_borrowed current (fun _ => poke ops address data) (fun _ => Native.Call_callback self next)
+ | Exec_sync  next => invoke_borrowed current (fun _ => sync ops tt) (fun _ => Native.Call_callback self next)
+ | Exec_register thread index value next => invoke_borrowed current (fun _ => register ops thread index value) (fun _ => Native.Call_callback self next)
+ | Exec_warn full message next => invoke_borrowed current (fun _ => warn ops full message) (fun _ => Native.Call_callback self next)
+ end.
+Definition perform_program (initial : @exec_action P T N I Soma.Handles.exception_value) :=
+ Native.Bind (Native.New_callback perform_step) (fun self => Native.Call_callback self initial).
+Definition perform initial := Native.Export (perform_program initial).
+Definition execute thread path argv env := Native.Export (perform_program
+ (begin_exec (sp_register ops) (pc_register ops) (pstate_register ops) (tls_register ops) thread path argv env)).
+End NativeExecution.
+Definition main := (@find,@find_exec_native,@perform,@execute,policy_main).

@@ -2343,6 +2343,23 @@ MODULES = {
         "slash_path_looks_up_before_normalizing", "empty_script_has_no_image_teardown", "script_empty_argv_preserves_tail_failure",
         "script_dispatch_has_no_recursion_budget", "builtin_threads_outside_loader_catch", "nonbuiltin_establishes_loader_catch",
         "first_register_zeroed_before_rest",
+        "native_find_terminal_keeps_result",
+        "native_find_reloads_cwd",
+        "native_find_lookup_precedes_continuation",
+        "native_normalize_calls_borrowed_labelled_function",
+        "native_directory_work_has_no_budget",
+        "native_terminal_returns_promise",
+        "native_catch_only_wraps_body_and_handler",
+        "native_head_binds_before_dispatch",
+        "native_load_binds_before_dispatch",
+        "native_translation_scope_preserves_callback_and_promise",
+        "native_recursive_dispatch_has_no_budget",
+        "native_threads_step_preserves_fresh_work",
+        "native_maps_step_preserves_fresh_work",
+        "native_stack_keeps_nested_tuple_abi",
+        "native_bad_raises_exact_provider_exception",
+        "native_failure_keeps_exact_exception",
+        "native_tail_failure_preserves_literal",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_predicates": ("shell_predicates", {
         "empty_expression_starts_call", "completed_expression_keeps_value", "trailing_expression_argument_rejected",
@@ -2462,7 +2479,7 @@ MODULES = {
         "zero_fuel_match_rejected", "zero_fuel_pattern_rejected",
     }, set()),
 }
-FOREIGN_SOURCES = {"kernel_network": ("network_protocol.definition",)}
+FOREIGN_SOURCES = {"kernel_network": ("network_protocol.definition",), "kernel_exec": ("exec_callables.definition",)}
 
 DEPENDENCIES = {'shell_compat_arguments': [], 'shell_catalog': [], 'kernel_small': [], 'shell_interpreter': [], 'textutil_frontend': [], 'shell_api': [], 'boot_arguments': [], 'shell_command_envelope': [], 'vfs_creation': [], 'shell_scope': [], 'shell_lines': [], 'kernel_object_io': [], 'kernel_creation': [], 'kernel_flow': [], 'shell_lexical': [], 'shell_scanner_api': [], 'shell_checks': ['shell_words'], 'shell_clock': ['shell_words', 'shell_output'], 'shell_permissions': [], 'shell_channel': [], 'shell_lookup': ['shell_words'], 'shell_path_io': ['shell_words'], 'shell_heredoc': [], 'kernel_envelope': [], 'shell_utilities': [], 'shell_git': [], 'shell_file': [], 'shell_runtime': [], 'shell_ls': ['shell_words', 'shell_output'], 'shell_chmod': ['shell_words'], 'shell_mutation': ['shell_words', 'shell_output'], 'shell_links': [], 'regex_api': [], 'glob_api': [], 'shell_stat': ['shell_words'], 'shell_compgen': [], 'mem_runtime': [], 'workspace_exchange': [], 'workspace_control': [], 'kernel_process_calls': ['kernel_policy'], 'kernel_ready': ['kernel_policy'], 'kernel_high_init': [], 'pinbox_frontend': ['shell_words', 'pinbox_config', 'pinbox_command'], 'kernel_sysio': ['kernel_policy', 'kernel_vector'], 'shell_paths': ['shell_words', 'shell_output'], 'textutil_options': [], 'kernel_system': [], 'blk_policy': [], 'pinbox_persistence': ['shell_words', 'pinbox_config', 'pinbox_command'], 'guest_memory': [], 'kernel_wait': ['kernel_policy'], 'kernel_signal_calls': ['kernel_policy'], 'shell_read': ['shell_words'], 'workspace_snapshot': [], 'tar_fields': [], 'tar_load': ['tar_fields'], 'elf_segments': [], 'elf_stack': [], 'elf_header': [], 'elf_load': [], 'boot_layout': [], 'boot_jj': [], 'boot_screen': [], 'vfs_path': [], 'vfs_content': [], 'stubs_policy': ['shell_words'], 'cmd_path': [], 'cmd_helpers': ['shell_words', 'find_xargs'], 'workspace_protocol': [], 'workspace_apply': [], 'kernel_runtime': ['kernel_policy'], 'shell_transfer': ['shell_words', 'shell_output'], 'shell_patch': ['shell_words'], 'shell_simple': ['shell_words'], 'shell_launch': ['shell_words'], 'kernel_program': ['kernel_policy'], 'search_command': ['shell_words', 'search_options', 'search_select', 'search_walk', 'search_output'], 'find_command': ['shell_words'], 'textutil_transform_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'cmd_getopt': [], 'boot_network': [], 'kernel_events': ['kernel_policy'], 'textutil_stream_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'sed_runtime': ['shell_words', 'sed_policy'], 'pinbox_walk': ['shell_words'], 'find_xargs': ['shell_words'], 'find_action': ['shell_words'], 'boot_setup': [], 'boot_run': [], 'pinbox_hunks': ['shell_words'], 'pinbox_wait': ['shell_words'], 'textutil_sort_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_sort'], 'pinbox_command': ['shell_words', 'pinbox_config'], 'boot_policy': ['shell_words'], 'find_traversal': [], 'tty_policy': ['shell_words'], 'shell_redirection': ['shell_words'], 'textutil_diff_command': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core', 'textutil_diff'], 'pinbox_bid': ['shell_words', 'pinbox_config'], 'tty_stream': ['shell_words'], 'find_predicate': ['shell_words', 'find_format'], 'pinbox_archive': ['shell_words'], 'regex_parser': ['shell_words'], 'kernel_network': ['kernel_policy'], 'pinbox_protocol': ['shell_words'], 'tty_screen': ['shell_words'], 'find_expression': ['shell_words'], 'search_walk': ['shell_words'], 'find_format': ['shell_words'], 'search_options': ['shell_words'], 'textutil_checksum': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], 'textutil_mktemp': ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "textutil_seq": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_select": ['shell_words'], "pinbox_config": ['shell_words'], "shell_execution": ["shell_words"], "search_output": ["shell_words"], "textutil_date": ['shell_words', 'shell_scan', 'shell_glob', 'textutil_core'], "search_match": ['shell_words'], "kernel_filesystem": ['kernel_policy'], "pinbox_json": ['shell_words'], "textutil_diff": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "kernel_exec": ["kernel_policy"], "shell_predicates": ["shell_words", "shell_scan", "shell_glob"], "textutil_core": ["shell_words", "shell_scan", "shell_glob"], "textutil_sort": ["shell_words", "shell_scan", "shell_glob", "textutil_core"], "sed_policy": ["shell_words"], "shell_output": ["shell_words"], "shell_fields": ["shell_words", "shell_scan", "shell_glob"], "shell_state": ["shell_words"], "shell_scan": ["shell_words"], "shell_glob": ["shell_words", "shell_scan"],
                 "shell_encode": ["shell_words", "shell_scan"],
@@ -2549,7 +2566,8 @@ def generate(destination, module="allocator"):
             bindings = binding_module[:1].lower() + binding_module[1:] + ".ml"
             products[bindings] = (native / bindings).read_bytes()
             for manifest_name, header in (("native_variants.manifest", "soma-native-variants-v1"),
-                                           ("native_owned.manifest", "soma-native-owned-v1")):
+                                           ("native_owned.manifest", "soma-native-owned-v1"),
+                                           ("native_callables.manifest", "soma-native-callables-v1")):
                 data = (native / manifest_name).read_bytes()
                 lines = data.decode().splitlines()
                 if lines[0] != header:
@@ -2564,12 +2582,12 @@ def generate(destination, module="allocator"):
                     if hashlib.sha256(contents).hexdigest() != generated_hash:
                         raise RuntimeError("Native schema product provenance differs: " + symbol)
                     products[filename] = contents
-                products[manifest_name] = data
-            products["native_abi.manifest"] = (native / "native_abi.manifest").read_bytes()
+                products[product + "_" + manifest_name] = data
+            products[product + "_native_abi.manifest"] = (native / "native_abi.manifest").read_bytes()
         for name, data in products.items():
             replace_if_changed(destination / name, data)
         native_modules = sorted({path.stem[:1].upper() + path.stem[1:]
-                                 for pattern in ("soma_variant_*.ml", "soma_owned_*.ml", "*_bindings.ml")
+                                 for pattern in ("soma_variant_*.ml", "soma_owned_*.ml", "soma_callable_*.ml", "*_bindings.ml")
                                  for path in destination.glob(pattern)})
         if native_modules:
             prepare_dune_project(destination.parent / "dune-project")

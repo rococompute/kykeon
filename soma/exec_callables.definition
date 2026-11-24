@@ -1,0 +1,3 @@
+From Soma Require Native.
+OCaml Native Callable normalizer := forall (cwd : string), string -> string.
+OCaml Native Apply normalize : normalizer -> string -> string -> string.

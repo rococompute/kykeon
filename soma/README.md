@@ -269,9 +269,21 @@ parsing, recursive interpreter dispatch, builtin versus ELF replacement,
 thread teardown, mappings/stack/trampoline installation, process metadata,
 register initialization and vfork release. It retains loader-only error
 handling and the complete asynchronous load/install translation scope.
-Twenty-eight local properties and 177,001 original-reference checks cover
-ordered effects, complete process/thread state, live mutations, all primitive
-fault prefixes, recursion and immediate/delayed promises. Native storage,
+The synchronous search and asynchronous executor are also written in Soma;
+the handwritten execution adapter has been removed. Forty-five checked local
+properties, 353,991 differential/contract checks per backend and 183 native
+boundary checks per backend cover ordered effects, process/thread state,
+live mutations, primitive fault prefixes, recursive dispatch, immediate and
+delayed promises, exact exceptions, cancellation and dynamic scope. The
+independent original implementation and exact frozen adapter remain test-only.
+Weak-reference matrices check consumed action/argument lifetimes in native
+and bytecode builds, including 100,001-item thread and mapping work.
+`exec_callables.definition` declares the existing labelled `Vfs.normalize`
+function type; generated, typed application preserves its direct assignment
+and native argument/result identities. The translation-scope provider is
+called through its native callback type so its promise and tailcall lifetime
+are preserved. Schema manifests are named per consumer so extraction of
+another module cannot overwrite their provenance. Native storage,
 filesystem/ELF/machine primitives and Lwt remain explicit boundaries; complete
 exec or loader correctness is not proved. The audit is
 `build/soma-kernel_exec.json`.

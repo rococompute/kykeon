@@ -1,13 +1,13 @@
 module E=Kernel_exec
-module A=Kernel_exec_adapter
+module A=Kernel_exec
 module R=Ocaml_kernel_exec_reference
 module P=Kernel_process
 open R
-let search={A.cwd=(fun p->p.process_state.P.proc_cwd);lookup=R.Vfs.lookup;normalize=R.Vfs.normalize}
+let search={A.SearchBindings.cwd=(fun p->p.process_state.P.proc_cwd);lookup=(fun cwd path->R.Vfs.lookup ~cwd path);normalize=R.Vfs.normalize}
 let effects={
- A.search;sp_register=Guest.r_sp;pc_register=Guest.r_pc;pstate_register=Guest.r_pstate;tls_register=Guest.r_tpidr;
+ A.NativeBindings.search;sp_register=Guest.r_sp;pc_register=Guest.r_pc;pstate_register=Guest.r_pstate;tls_register=Guest.r_tpidr;
  parent=(fun t->t.proc);builtin=R.builtin_of_node;threads=(fun p->p.process_state.P.proc_threads);same_thread=(==);
- alive=R.set_alive;set_threads=(fun p value->R.assign "threads" p(fun state->R.Process.with_threads state value));
+ alive=R.set_alive;assign_threads=(fun p value->R.assign "threads" p(fun state->R.Process.with_threads state value));
  close=R.close_cloexec;text=(fun p E.Exec_exe value->R.assign "exe" p(fun state->R.Process.with_exe state value));
  texts=(fun p field value->match field with E.Exec_cmdline->R.assign "cmdline" p(fun state->R.Process.with_cmdline state value)|E.Exec_env->R.assign "env" p(fun state->R.Process.with_env state value));
  word=(fun p field value->match field with
@@ -26,6 +26,50 @@ let effects={
  allocate=R.Mem.alloc;bad=(fun m->R.Elf.Bad m);poke=Guest.poke;sync=Guest.sync_icache;register=R.set_reg;
  warn=(fun full message->R.Log.warn(fun f->f "execve %s: %s" full message))
 }
+module F=Ocaml_kernel_exec_adapter_reference
+let frozen_search (e:('p,'n)A.SearchBindings.effects)={
+ F.cwd=e.cwd;lookup=(fun ~cwd path->e.lookup cwd path);normalize=e.normalize}
+let frozen_effects (e:('p,'t,'n,'i)A.NativeBindings.effects)={
+ F.search=frozen_search e.search;
+ sp_register=e.sp_register;
+ pc_register=e.pc_register;
+ pstate_register=e.pstate_register;
+ tls_register=e.tls_register;
+ parent=e.parent;
+ builtin=e.builtin;
+ threads=e.threads;
+ same_thread=e.same_thread;
+ alive=e.alive;
+ set_threads=e.assign_threads;
+ close=e.close;
+ text=e.text;
+ texts=e.texts;
+ word=e.word;
+ brk_read=e.brk_read;
+ release=e.release;
+ run_builtin=e.run_builtin;
+ classify=e.classify;
+ head=e.head;
+ clear_maps=e.clear_maps;
+ leave_fixed=e.leave_fixed;
+ drop_space=e.drop_space;
+ without_translation=e.without_translation;
+ load=e.load;
+ image=e.image;
+ add_map=e.add_map;
+ file_maps=e.file_maps;
+ stack=e.stack;
+ allocate=e.allocate;
+ bad=e.bad;
+ poke=e.poke;
+ sync=e.sync;
+ register=e.register;
+ warn=e.warn;
+}
+let frozen_backend=ref false
+let with_frozen f=Fun.protect ~finally:(fun()->frozen_backend:=false)(fun()->frozen_backend:=true;f())
+let execute ops thread path argv env=if !frozen_backend then F.execute(frozen_effects ops)thread path argv env else A.execute ops thread path argv env
+let find_exec ops process env path=if !frozen_backend then F.find_exec(frozen_search ops)process env path else A.find_exec_native ops process env path
 let count=ref 0
 let err=function Fault->"fault"|Unknown n->"unknown:"^string_of_int n|R.Elf.Bad m->"bad:"^m|R.Vfs.Err n->"fs:"^string_of_int n|e->Printexc.to_string e
 let state p=match Lwt.state p with Lwt.Sleep->`Sleep|Lwt.Return n->`Return n|Lwt.Fail e->`Fail(err e)
@@ -90,7 +134,7 @@ let capture ?failure ?(error=R.Fault)c original=
  |14,"cmdline"->p.process_state<-P.with_env p.process_state["side-env"]
  |15,"register"->t.tid<-t.tid+1
  |_->());
- let run()=if original then R.do_execve t c.path c.argv c.env else A.execute effects t c.path c.argv c.env in
+ let run()=if original then R.do_execve t c.path c.argv c.env else execute effects t c.path c.argv c.env in
  let answer=try Ok(Lwt.with_value R.scope(Some 700)run)with e->Error(err e)in
  let snap()=status answer,List.rev !(R.events),List.map process_snapshot[p;other],List.map thread_snapshot[t;a;b;external_thread],List.map(fun fd->fd.id,fd.closed)originals in
  let phases=ref[snap()]in
@@ -105,6 +149,8 @@ let dump phases=List.iteri(fun i(status,events,_,_,_)->Printf.eprintf "phase %d 
  List.iter(fun(name,ints,strings,scope)->Printf.eprintf " %s [%s] [%s] scope=%s\n"name(String.concat","(List.map string_of_int ints))(String.concat","(List.map String.escaped strings))(match scope with None->"none"|Some n->string_of_int n))events)phases
 let check ?failure ?error c=
  let expected=capture ?failure ?error c true in let actual=capture ?failure ?error c false in
+ let frozen=with_frozen(fun()->capture ?failure ?error c false)in
+ incr count;if frozen<>actual then failwith "native exec differs from frozen adapter";
  incr count;if expected<>actual then begin
  Printf.eprintf "Exec mismatch #%d path=%S mode=%d delay=%d node=%d failure=%s error=%s\n" !count c.path c.mode c.delay c.selected.Vfs.id(match failure with None->"none"|Some n->string_of_int n)(match error with None->"fault"|Some e->err e);
  dump expected;dump actual;failwith"exec policy differs"end;expected
@@ -139,12 +185,14 @@ let search_capture ?failure env path entries mode original=
  let p=make_parent 7 in
  R.hook:=(fun name->if mode=1&&name="lookup" then p.process_state<-P.with_cwd p.process_state"/changed");
  let result=try Ok(Lwt.with_value R.scope(Some 700)(fun()->
-  let found=if original then R.find_exec p env path else A.find_exec search p env path in
+  let found=if original then R.find_exec p env path else find_exec search p env path in
   Option.map(fun(n,full)->n.Vfs.id,full)found))with e->Error(err e)in
  result,List.rev !(R.events),p.process_state.P.proc_cwd
 let check_search ?failure env path entries mode=
  let expected=search_capture ?failure env path entries mode true in
  let actual=search_capture ?failure env path entries mode false in
+ let frozen=with_frozen(fun()->search_capture ?failure env path entries mode false)in
+ incr count;if frozen<>actual then failwith "native search differs from frozen adapter";
  incr count;if expected<>actual then begin
  Printf.eprintf"find_exec mismatch #%d path=%S mode=%d failure=%s\n" !count path mode(match failure with None->"none"|Some n->string_of_int n);
  failwith"find_exec policy differs"end;expected

@@ -483,3 +483,7 @@ unikernel/lx/pinbox_persistence.mli
 /unikernel/lx/*_bindings.ml
 /unikernel/lx/native_schema_modules.sexp
 /unikernel/lx/native_*.manifest
+
+/unikernel/lx/soma_callable_*.ml
+
+/unikernel/lx/*_native_*.manifest

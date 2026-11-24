@@ -81,3 +81,78 @@ Proof. intros. eexists. reflexivity. Qed.
 Theorem first_register_zeroed_before_rest : forall P T N I X count index thread (next:@exec_action P T N I X),
  clear_registers (S count) index thread next = Exec_register thread index zero (clear_registers count (S index) thread next).
 Proof. reflexivity. Qed.
+
+Section NativeSearchContracts.
+Context {P N:Type} (ops:SearchBindings.effects P N).
+Theorem native_find_terminal_keeps_result : forall value,
+ find_step ops (Find_done value) = Native.Return (Native.Finish value).
+Proof. reflexivity. Qed.
+Theorem native_find_reloads_cwd : forall process next,
+ find_step ops (Find_cwd process next) = invoke_borrowed (Find_cwd process next) (fun _=>SearchBindings.cwd ops process)
+  (fun value=>Native.Return(Native.Continue(next value))).
+Proof. reflexivity. Qed.
+Theorem native_find_lookup_precedes_continuation : forall directory path next,
+ find_step ops (Find_lookup directory path next) = invoke_borrowed (Find_lookup directory path next) (fun _=>SearchBindings.lookup ops directory path)
+  (fun value=>Native.Return(Native.Continue(next value))).
+Proof. reflexivity. Qed.
+Theorem native_normalize_calls_borrowed_labelled_function : forall directory path next,
+ find_step ops (Find_normalize directory path next) = borrow_program (Find_normalize directory path next)
+  (Native.Call_callback exec_callables.normalize (SearchBindings.normalize ops,(directory,path)))
+  (fun value=>Native.Return(Native.Continue(next value))).
+Proof. reflexivity. Qed.
+Theorem native_directory_work_has_no_budget : forall path directories,
+ find_step ops (Find_directories path directories) = Native.Return(Native.Continue(directories_step path directories)).
+Proof. reflexivity. Qed.
+End NativeSearchContracts.
+Section NativeExecutorContracts.
+Context {P T N I:Type}(ops:NativeBindings.effects P T N I)
+ (self:Native.callback (@exec_action P T N I Soma.Handles.exception_value) (Soma.Handles.promise PrimInt63.int)).
+Theorem native_terminal_returns_promise : forall value,
+ perform_step ops self (Exec_done value) = Native.Promise_return value.
+Proof. reflexivity. Qed.
+Theorem native_catch_only_wraps_body_and_handler : forall body handler,
+ perform_step ops self (Exec_catch body handler) =
+ Native.Promise_catch (fun _=>Native.Export(Native.Call_callback self (body tt)))
+ (fun error=>Native.Export(Native.Invoke(fun _=>NativeBindings.classify ops error)
+  (fun problem=>Native.Call_callback self (handler problem)))).
+Proof. reflexivity. Qed.
+Theorem native_head_binds_before_dispatch : forall node length next,
+ perform_step ops self (Exec_head node length next) =
+ Native.Promise_bind_borrowed (Exec_head node length next) (fun _=>NativeBindings.head ops node length)
+  (fun value=>Native.Export(Native.Call_callback self (next value))).
+Proof. reflexivity. Qed.
+Theorem native_load_binds_before_dispatch : forall process node next,
+ perform_step ops self (Exec_load process node next) =
+ Native.Promise_bind_borrowed (Exec_load process node next) (fun _=>NativeBindings.load ops process node)
+  (fun value=>Native.Export(Native.Call_callback self (next value))).
+Proof. reflexivity. Qed.
+Theorem native_translation_scope_preserves_callback_and_promise : forall body,
+ perform_step ops self (Exec_without_translation body) =
+ Native.Bind (translation_callback self body) (translation_run ops).
+Proof. reflexivity. Qed.
+Theorem native_recursive_dispatch_has_no_budget : forall thread path argv env,
+ perform_step ops self (Exec_recur thread path argv env) = Native.Call_callback self
+  (begin_exec (NativeBindings.sp_register ops)(NativeBindings.pc_register ops)
+   (NativeBindings.pstate_register ops)(NativeBindings.tls_register ops)thread path argv env).
+Proof. reflexivity. Qed.
+Theorem native_threads_step_preserves_fresh_work : forall keep threads next,
+ perform_step ops self (Exec_end_threads keep threads next) = Native.Call_callback self(end_threads_step keep threads next).
+Proof. reflexivity. Qed.
+Theorem native_maps_step_preserves_fresh_work : forall process maps next,
+ perform_step ops self (Exec_map_list process maps next) = Native.Call_callback self(maps_step process maps next).
+Proof. reflexivity. Qed.
+Theorem native_stack_keeps_nested_tuple_abi : forall image argv env full next,
+ perform_step ops self (Exec_stack image argv env full next) =
+ invoke_borrowed (Exec_stack image argv env full next) (fun _=>NativeBindings.stack ops image argv env full)
+  (fun value=>let '(sp,(base,length)):=value in Native.Call_callback self(next sp base length)).
+Proof. reflexivity. Qed.
+Theorem native_bad_raises_exact_provider_exception : forall message,
+ perform_step ops self (Exec_bad message) = invoke_borrowed (@Exec_bad P T N I Soma.Handles.exception_value message) (fun _=>NativeBindings.bad ops message) Native.Throw.
+Proof. reflexivity. Qed.
+Theorem native_failure_keeps_exact_exception : forall error,
+ perform_step ops self (Exec_fail error) = Native.Promise_fail error.
+Proof. reflexivity. Qed.
+Theorem native_tail_failure_preserves_literal :
+ perform_step ops self Exec_tl_failure = Native.Raise_failure "tl".
+Proof. reflexivity. Qed.
+End NativeExecutorContracts.
