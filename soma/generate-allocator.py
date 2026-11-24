@@ -2894,7 +2894,8 @@ FOREIGN_SOURCES = {
     "boot_outer_execution": ("boot_outer_execution_native.definition",),
     "boot_outer_coordinator": ("boot_outer_coordinator_native.definition",),
     "boot_outer_arguments": ("boot_outer_arguments_native.definition",),
-    "pinbox_root_runtime": ("pinbox_json_primitives.definition", "pinbox_transport_primitives.definition", "pinbox_root_native.definition"),
+    "pinbox_root_runtime": ("pinbox_json_primitives.definition", "pinbox_transport_primitives.definition", "pinbox_root_native.definition",
+    "pinbox_archive_primitives.definition", "pinbox_config_native.definition", "pinbox_protocol_native.definition", "pinbox_command_native.definition", "pinbox_frontend_primitives.definition", "pinbox_bid_primitives.definition"),
     'shell_path_provider': ("shell_io_native.definition", "vfs_storage_native.definition",
                              "shell_path_provider_primitives.definition"),
 

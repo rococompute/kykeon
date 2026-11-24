@@ -1936,7 +1936,7 @@ lx/kernel_network_storage.ml: ../soma/kernel_network_storage.soma ../soma/kernel
 lx/kernel_network_storage.mli: lx/kernel_network_storage.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_network_storage
 
-lx/pinbox.ml: ../soma/pinbox_root_runtime.soma ../soma/pinbox_root_runtime.exp ../soma/pinbox_root_native.definition ../soma/pinbox_json_primitives.definition ../soma/pinbox_transport_primitives.definition ../soma/generate-allocator.py lx/pinbox_json.mli lx/pinbox_json_native.mli lx/pinbox_config.mli lx/pinbox_archive.mli lx/pinbox_protocol.mli lx/pinbox_command.mli lx/pinbox_wait.mli lx/pinbox_frontend.mli lx/pinbox_persistence.mli lx/pinbox_transport_runtime.mli lx/pinbox_bid_runtime.mli
+lx/pinbox.ml: ../soma/pinbox_archive_primitives.definition ../soma/pinbox_config_native.definition ../soma/pinbox_protocol_native.definition ../soma/pinbox_command_native.definition ../soma/pinbox_frontend_primitives.definition ../soma/pinbox_bid_primitives.definition ../soma/pinbox_root_runtime.soma ../soma/pinbox_root_runtime.exp ../soma/pinbox_root_native.definition ../soma/pinbox_json_primitives.definition ../soma/pinbox_transport_primitives.definition ../soma/generate-allocator.py lx/pinbox_json.mli lx/pinbox_json_native.mli lx/pinbox_config.mli lx/pinbox_archive.mli lx/pinbox_protocol.mli lx/pinbox_command.mli lx/pinbox_wait.mli lx/pinbox_frontend.mli lx/pinbox_persistence.mli lx/pinbox_transport_runtime.mli lx/pinbox_bid_runtime.mli
 	python3 ../soma/generate-allocator.py --module pinbox_root_runtime
 
 lx/pinbox_transport_runtime.ml: ../soma/pinbox_transport_runtime.soma ../soma/pinbox_transport_runtime.exp ../soma/pinbox_transport_primitives.definition ../soma/generate-allocator.py lx/pinbox_config.mli lx/pinbox_protocol.mli
