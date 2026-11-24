@@ -457,7 +457,47 @@ Definition cd_prepare_step {N} (effects : Directory.effects N) (current : cd_act
  | Cd_directory node next => Native.Invoke (fun _ => Directory.directory effects node) (fun value => Native.Return (Native.Finish (next value)))
  | other => Native.Return (Native.Finish other) end.
 Definition cd_prepare {N} (effects : Directory.effects N) current := Native.Export (Native.Loop (cd_prepare_step effects) current).
+Inductive prepared_scope_output :=
+| Prepared_scope_write (write : string -> Soma.Handles.promise unit) (text : string) (status : PrimInt63.int)
+| Prepared_scope_pending (pending : Soma.Handles.promise PrimInt63.int)
+| Prepared_scope_bind
+    (pending : Soma.Handles.promise (Native.result string string))
+    (next : Native.callback (Native.result string string) (Soma.Handles.promise PrimInt63.int)).
+
+Definition published_scope_output initial :=
+  match initial with
+  | Prepared_scope_write write text status => source_output_program write text status
+  | Prepared_scope_pending pending => Native.Return pending
+  | Prepared_scope_bind pending next =>
+    Native.Promise_bind (fun _ => pending)
+      (fun result => Native.Export (Native.Call_callback next result))
+  end.
+
+Definition run_prepared_source {O N : Type} (owner : O) (effects : Source.effects N) name arguments :=
+  Native.Export (
+    Native.Borrowed_scope owner
+      (Native.Bind (source_runner_program effects) (fun run =>
+        let paths := Source.paths effects in
+        let canonical := path_canonical paths in
+        Native.Bind (Native.Loop (source_prepare_step paths) (source_start (path_native paths) canonical name arguments))
+          (fun initial =>
+            match initial with
+            | Source_read path next =>
+              let read := Source.read effects in
+              let report := Source.report effects in
+              Native.Bind (Native.New_callback (fun _ result => source_callback_program canonical report run next result))
+                (fun callback =>
+                  Native.Invoke (fun _ => read path)
+                    (fun pending => Native.Return (Prepared_scope_bind pending callback)))
+            | Source_report problem =>
+              let '(text,status) := source_report canonical problem in
+              Native.Return (Prepared_scope_write (Source.report effects) text status)
+            | other => Native.Bind (Native.Call_callback run other)
+                (fun pending => Native.Return (Prepared_scope_pending pending))
+            end)))
+      published_scope_output).
+
 Definition build_environment := Environment.Effects.
 Definition build_path := @Path_effects.
 Definition build_source := @Source.Effects.
-Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main,build_environment,@build_path,@build_source).
+Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main,build_environment,@build_path,@build_source,@run_prepared_source).

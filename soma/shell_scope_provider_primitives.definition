@@ -1,6 +1,6 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Strings.String.
+From Stdlib Require Import List Strings.String Strings.Ascii.
 Import shell_io_native.
 
 Local Abbreviation word := PrimInt63.int.
@@ -33,3 +33,33 @@ OCaml Native External Value source_record : path_ops node -> read ->
   Native.callback exception_value (option word) -> output -> source_ops node := "Shell_scope.build_source".
 
 OCaml Native Case returned : exception_value -> option word := "Shell_io.Layout.Return" 1.
+
+OCaml Native External Type assignment := "Shell_scope.assignment".
+OCaml Native Build make_assignment : string -> bool -> string -> assignment :=
+  "assignment_name" "assignment_append" "assignment_value".
+OCaml Native Build make_canonical :
+  string -> string -> string -> string -> string -> string -> string ->
+  string -> string -> string -> string -> string -> string -> string -> canonical :=
+  "local_name" "local_error" "path_key" "home_key" "oldpwd_lookup" "oldpwd_store" "pwd_key"
+  "default_path" "root_path" "dot_path" "source_missing_suffix" "line_end" "zero_end" "zero_flag".
+OCaml Native Build make_intrinsics :
+  (string -> string) -> (string -> word -> ascii) -> (string -> ascii -> bool) ->
+  (ascii -> string -> list string) -> (string -> bool) -> Native.callback string (option assignment) ->
+  (string -> string) -> (list string -> string) -> (environment -> environment) -> native_scope :=
+  "native_keep" "native_byte" "native_contains" "native_split" "native_assign" "native_assignment"
+  "native_quote" "native_unlines" "native_sort".
+
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Type cd_ops (N : Type) := "Shell_scope.Directory.effects".
+OCaml Native Get native_kind : node -> kind := "kind".
+OCaml Native Tag native_directory : kind -> bool := "Vfs.Dir" 1.
+OCaml Native Case vfs_error : exception_value -> option word := "Vfs.Err" 1.
+OCaml Native External Value native_cwd : state -> string := "Shell_state.read_directory".
+OCaml Native Get AsFunction stdout : out -> output := "o".
+OCaml Native Get AsFunction stderr : out -> output := "e".
+OCaml Native Build make_cd :
+  canonical -> (unit -> environment) -> (unit -> string) -> (string -> string -> node * string) ->
+  Native.callback node bool -> Native.callback exception_value bool -> (string -> string -> unit) ->
+  (string -> unit) -> output -> output -> cd_ops node :=
+  "cd_canonical" "cd_environment" "cd_cwd" "resolve" "directory" "missing"
+  "set_variable" "put_cwd" "cd_stdout" "cd_stderr".

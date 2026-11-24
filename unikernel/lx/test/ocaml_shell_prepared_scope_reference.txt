@@ -1,0 +1,53 @@
+let scope_canonical : Shell_scope.canonical = {
+  local_name="local";local_error="sh: local: can only be used in a function\n";
+  path_key="PATH";home_key="HOME";oldpwd_lookup="OLDPWD";oldpwd_store="OLDPWD";pwd_key="PWD";
+  default_path="/usr/bin:/bin";root_path="/";dot_path=".";source_missing_suffix=": filename argument required\n";line_end="\n";zero_end="\000";zero_flag="-0";
+}
+let scope_native : Shell_scope.intrinsics = {
+  native_keep=Sys.opaque_identity;native_byte=String.get;native_contains=String.contains;native_split=String.split_on_char;native_assign=is_assign;
+  native_assignment=(fun text->match assign_parts text with None->None|Some(key,append,value)->
+    Some{Shell_scope.assignment_name=key;assignment_append=append;assignment_value=value});
+  native_quote=shell_quote;native_unlines=unlines;native_sort=List.sort compare;
+}
+      | Command.Builtin_source ->
+          let module P=Shell_scope in
+          let effects=scope_source_effects io out (fun text->run_script io text ~stdin out)in
+          let run=Shell_scope.source_runner effects in
+          let initial=Shell_scope.source_prepare effects(P.source_start effects.paths.path_native effects.paths.path_canonical name args)in
+          (match initial with
+          |P.Source_read(path,next)->
+             let canonical=effects.paths.path_canonical and report=effects.report and read=effects.read in
+             (* The old >>= prepares its right-hand callback before the read. *)
+             let callback=Shell_scope.source_callback canonical report run next in
+             let promise=read path in
+             Lwt.bind promise callback
+          |P.Source_report problem->
+             let canonical=effects.paths.path_canonical and report=effects.report in
+             let text,status=P.source_report canonical problem in
+             Shell_scope.source_output report text status
+          |other->run other)
+      | Command.Builtin_export ->
+          let module P=Shell_scope in
+          let effects=P.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
+          let initial=P.export_prepare effects(P.export_start effects.P.Scoped.native effects.P.Scoped.canonical name args)in
+          (match initial with
+          |P.Scope_output(which,text,status)->let write=match which with P.Scope_stdout->effects.P.Scoped.stdout|P.Scope_stderr->effects.P.Scoped.stderr in P.output write text status
+          |other->Fun.id(P.run_scoped effects other))
+      | Command.Builtin_cd ->
+          let effects : Vfs.node Shell_scope.Directory.effects = {
+            cd_canonical=scope_canonical;cd_environment=(fun()->io.state.State.state_env);
+            cd_cwd=(fun()->io.state.State.state_cwd);resolve=(fun cwd path->Vfs.resolve ~cwd path);
+            directory=(fun node->match node.Vfs.kind with Dir _->true|_->false);
+            missing=(function Vfs.Err _->true|_->false);set_variable=(set_var io);
+            put_cwd=(fun path->io.state<-State.with_cwd io.state path);
+            cd_stdout=(fun text->out.o text);cd_stderr=(fun text->out.e text);
+          }in let initial=Shell_scope.cd_prepare effects(Shell_scope.cd_start effects.cd_canonical args)in
+          (match initial with
+          |Shell_scope.Cd_report plan->
+             (* Formatting still belongs to this command frame; terminal
+                reporting must release it before invoking the writer. *)
+             let canonical=effects.cd_canonical and stdout=effects.cd_stdout and stderr=effects.cd_stderr in
+             let{Shell_scope.cd_stream;cd_text;cd_status}=Shell_scope.cd_report canonical plan in
+             let write=match cd_stream with Shell_scope.Scope_stdout->stdout|Shell_scope.Scope_stderr->stderr in
+             Shell_scope.source_output write cd_text cd_status
+          |other->Fun.id(Shell_scope.cd_resume effects other))

@@ -46,4 +46,38 @@ Definition source_effects (replace : state_type -> list string -> state_type) :=
     Native.Return (fun paths io read run stderr =>
       build paths read (read_field state pos io) (update_field state put replace io) run classify stderr)).
 
-Definition main := (environment_effects,path_effects,source_effects).
+Definition canonical_fields local_name local_error path home oldpwd_lookup oldpwd_store pwd
+    default_path root dot missing line_end zero_end zero_flag := Native.Export (
+  Native.Call_callback make_canonical (local_name,(local_error,(path,(home,(oldpwd_lookup,
+    (oldpwd_store,(pwd,(default_path,(root,(dot,(missing,(line_end,(zero_end,zero_flag)))))))))))))).
+
+Definition intrinsic_fields keep byte contains split assign parts quote unlines sort := Native.Export (
+  assignment <- Native.New_callback (fun _ text =>
+    Native.Invoke (fun _ => parts text) (fun classified =>
+      match classified with
+      | None => Native.Return None
+      | Some (Native.Triple name append value) =>
+        assigned <- Native.Call_callback make_assignment (name,(append,value)) ;;
+        Native.Return (Some assigned)
+      end)) ;;
+  Native.Call_callback make_intrinsics (keep,(byte,(contains,(split,(assign,(assignment,(quote,(unlines,sort))))))))).
+
+Definition directory_effects (update : state_type -> string -> state_type)
+    canonical io output resolve set := Native.Export (
+  state <- Native.Call_callback get_state tt ;;
+  store <- Native.Call_callback put_state tt ;;
+  environment <- Native.Call_callback vars tt ;;
+  cwd <- Native.Call_callback native_cwd tt ;;
+  stdout <- Native.Call_callback stdout tt ;;
+  stderr <- Native.Call_callback stderr tt ;;
+  directory <- Native.New_callback (fun _ node =>
+    kind <- Native.Call_callback native_kind node ;;
+    Native.Call_callback native_directory kind) ;;
+  missing <- Native.New_callback (fun _ error =>
+    code <- Native.Call_callback vfs_error error ;;
+    Native.Return (match code with Some _ => true | None => false end)) ;;
+  Native.Call_callback make_cd (canonical,(read_field state environment io,
+    (read_field state cwd io,(resolve,(directory,(missing,(set,(update_field state store update io,
+      ((fun text => stdout output text),(fun text => stderr output text))))))))))).
+
+Definition main := (environment_effects,path_effects,source_effects,canonical_fields,intrinsic_fields,directory_effects).
