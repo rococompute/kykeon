@@ -2,6 +2,8 @@
     operations, error printing and Lwt.map are native primitives. Source
     owns request order, reply selection and callback/local-address policy. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import boot_network_native.
 From Stdlib Require Import List Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -77,5 +79,171 @@ Arguments Local_format {I P A} _ _. Arguments Local_done {I P A} _.
 Definition local_choose {I P A:Type}(prefixes:list P):local_action I P A:=match prefixes with
  |[]=>Local_done "0.0.0.0"|prefix::_=>Local_address prefix(fun address=>Local_format address Local_done)end.
 Definition local_start {I P A:Type}:local_action I P A:=Local_stack(fun stack=>Local_prefixes stack local_choose).
-Definition main:=(@connect_start,@connection_result,@read_result,@write_start,@write_result,@close_start,@close_value,
+Definition pure_entries:=(@connect_start,@connection_result,@read_result,@write_start,@write_result,@close_start,@close_value,
  @udp_start,@ignore_udp_reply,@receive_start,@listen_start,@local_start,@local_choose).
+
+Section Execution.
+Context {A T U F C I P E W R : Type}.
+
+Record operations := {
+  address : string -> A;
+  address_text : A -> string;
+  to_buffer : string -> C;
+  to_text : C -> string;
+  tcp : unit -> T;
+  connect : T -> A * PrimInt63.int -> promise (Native.result F E);
+  read : F -> promise (Native.result (stack_read C) E);
+  write : F -> C -> promise (Native.result unit W);
+  close : F -> promise unit;
+  error : E -> string;
+  write_error : W -> string;
+  udp : unit -> U;
+  send : U -> PrimInt63.int -> A -> PrimInt63.int -> C -> promise R;
+  listen : U -> PrimInt63.int -> Native.callback A (Native.callback PrimInt63.int
+    (Native.callback C (promise unit))) -> unit;
+  ip : unit -> I;
+  prefixes : I -> list P;
+  prefix_address : P -> A
+}.
+
+(** A mapped connection and a retained flow borrow only the flow primitives. *)
+Record flow_operations := {
+  flow_read : F -> promise (Native.result (stack_read C) E);
+  flow_write : F -> C -> promise (Native.result unit W);
+  flow_close : F -> promise unit;
+  flow_error : E -> string;
+  flow_write_error : W -> string;
+  flow_to_text : C -> string;
+  flow_to_buffer : string -> C
+}.
+
+Definition flow_providers ops : flow_operations := {|
+  flow_read := read ops; flow_write := write ops; flow_close := close ops;
+  flow_error := error ops; flow_write_error := write_error ops;
+  flow_to_text := to_text ops; flow_to_buffer := to_buffer ops
+|}.
+
+Record receive_operations := {
+  receive_to_text : C -> string;
+  receive_address_text : A -> string
+}.
+
+Fixpoint map_read ops (action : read_mapping C E) : Native.program agent_read :=
+  match action with
+  | Read_done (Output_data text) => Native.Call_callback data_reply text
+  | Read_done Output_eof => Native.Call_callback eof_reply tt
+  | Read_done (Output_error text) => Native.Call_callback error_reply text
+  | Read_copy buffer next => Native.Invoke (fun _ => flow_to_text ops buffer) (fun text => map_read ops (next text))
+  | Read_format error next => Native.Invoke (fun _ => flow_error ops error) (fun text => map_read ops (next text))
+  end.
+
+Definition read_program ops flow :=
+  Native.Promise_map (fun _ => flow_read ops flow) (fun result =>
+    Native.Export (match result with
+    | Native.Error error => map_read ops (read_result (Read_error error))
+    | Native.Ok reply =>
+      Native.Bind (Native.Call_callback (inspect_read C) reply) (fun tag => match tag with
+      | Native.Ok buffer => map_read ops (read_result (Read_data buffer))
+      | Native.Error _ => map_read ops (read_result Read_eof)
+      end)
+    end)).
+
+Fixpoint map_write ops (action : write_mapping W) : Native.program (Native.result unit string) :=
+  match action with
+  | Write_done None => Native.Return (Native.Ok tt)
+  | Write_done (Some text) => Native.Return (Native.Error text)
+  | Write_format error next => Native.Invoke (fun _ => flow_write_error ops error) (fun text => map_write ops (next text))
+  end.
+
+Fixpoint write_program ops (action : write_action F C W) : Native.program (promise (Native.result unit string)) :=
+  match action with
+  | Write_buffer text next => Native.Invoke (fun _ => flow_to_buffer ops text) (fun buffer => write_program ops (next buffer))
+  | Write_request flow buffer next =>
+    Native.Promise_map (fun _ => flow_write ops flow buffer) (fun reply =>
+      Native.Export (map_write ops (next (match reply with
+      | Native.Ok _ => inl true | Native.Error error => inr error end))))
+  end.
+
+Definition flow_program ops flow : Native.program boot_network_native.flow :=
+  Native.Bind (Native.New_callback (fun _ _ => Native.Invoke
+    (fun _ => flow_close ops (close_value (close_start flow))) Native.Return)) (fun close =>
+  Native.Bind (Native.New_callback (fun _ text => write_program ops (write_start flow text))) (fun write =>
+  Native.Bind (Native.New_callback (fun _ _ => read_program ops flow)) (fun read =>
+    Native.Call_callback make_flow (read, (write, close))))).
+
+Fixpoint map_connection ops (action : connection_mapping F E flow) : Native.program (Native.result flow string) :=
+  match action with
+  | Connection_done (inl flow) => Native.Return (Native.Ok flow)
+  | Connection_done (inr text) => Native.Return (Native.Error text)
+  | Connection_wrap flow next => Native.Bind (flow_program ops flow) (fun wrapped => map_connection ops (next wrapped))
+  | Connection_format error next => Native.Invoke (fun _ => flow_error ops error) (fun text => map_connection ops (next text))
+  end.
+
+Definition request_connect (request : T -> A * PrimInt63.int -> promise (Native.result F E))
+  flow_ops stack address port (next : F + E -> connection_mapping F E flow) :=
+  Native.Promise_map (fun _ => request stack (address, port)) (fun reply =>
+    Native.Export (map_connection flow_ops (next (match reply with
+    | Native.Ok flow => inl flow | Native.Error error => inr error end)))).
+
+Fixpoint connect_program ops (action : connect_action A T F E flow) : Native.program (promise (Native.result flow string)) :=
+  match action with
+  | Connect_address text next => Native.Invoke (fun _ => address ops text) (fun addr => connect_program ops (next addr))
+  | Connect_stack next => Native.Invoke (tcp ops) (fun stack => connect_program ops (next stack))
+  | Connect_request stack addr port next => request_connect (connect ops) (flow_providers ops) stack addr port next
+  end.
+
+Fixpoint send_program ops (action : udp_action A U C) : Native.program (promise unit) :=
+  match action with
+  | Udp_buffer text next => Native.Invoke (fun _ => to_buffer ops text) (fun buffer => send_program ops (next buffer))
+  | Udp_stack next => Native.Invoke (udp ops) (fun stack => send_program ops (next stack))
+  | Udp_address text next => Native.Invoke (fun _ => address ops text) (fun addr => send_program ops (next addr))
+  | Udp_write stack source addr port buffer =>
+    Native.Promise_map (fun _ => send ops stack source addr port buffer)
+      (fun reply => Native.Export (Native.Return (ignore_udp_reply reply)))
+  end.
+
+Definition agent_listener := string -> PrimInt63.int -> string -> unit.
+
+Fixpoint receive_program ops (action : receive_action A C agent_listener) : Native.program (promise unit) :=
+  match action with
+  | Receive_copy buffer next => Native.Invoke (fun _ => receive_to_text ops buffer) (fun text => receive_program ops (next text))
+  | Receive_address address next => Native.Invoke (fun _ => receive_address_text ops address) (fun text => receive_program ops (next text))
+  | Receive_callback callback address port text =>
+    Native.Invoke (fun _ => callback address port text) (fun _ => Native.Promise_unit)
+  end.
+
+Definition install_listener
+  (register : U -> PrimInt63.int -> Native.callback A (Native.callback PrimInt63.int (Native.callback C (promise unit))) -> unit)
+  receive_ops stack port callback :=
+  Native.Bind (Native.New_callback3 (fun _ addr source buffer =>
+      receive_program receive_ops (receive_start addr source buffer callback))) (fun receive =>
+    Native.Invoke (fun _ => register stack port receive) Native.Return).
+
+Fixpoint listen_program ops (action : listen_action U agent_listener) : Native.program unit :=
+  match action with
+  | Listen_stack next => Native.Invoke (udp ops) (fun stack => listen_program ops (next stack))
+  | Listen_request stack port callback =>
+    install_listener (listen ops) {| receive_to_text := to_text ops; receive_address_text := address_text ops |} stack port callback
+  end.
+
+Fixpoint local_program ops (action : local_action I P A) : Native.program string :=
+  match action with
+  | Local_stack next => Native.Invoke (ip ops) (fun stack => local_program ops (next stack))
+  | Local_prefixes stack next => Native.Invoke (fun _ => prefixes ops stack) (fun configured => local_program ops (next configured))
+  | Local_address prefix next => Native.Invoke (fun _ => prefix_address ops prefix) (fun address => local_program ops (next address))
+  | Local_format address next => Native.Invoke (fun _ => address_text ops address) (fun text => local_program ops (next text))
+  | Local_done text => Native.Return text
+  end.
+
+Definition network_program ops :=
+  Native.Bind (Native.New_callback (fun _ _ => local_program ops local_start)) (fun local_ip =>
+  Native.Bind (Native.New_callback2 (fun _ port callback => listen_program ops (listen_start port callback))) (fun udp_listen =>
+  Native.Bind (Native.New_callback4 (fun _ source address port text => send_program ops (udp_start source address port text))) (fun send =>
+  Native.Bind (Native.Call_callback label_udp_sender send) (fun udp_send =>
+  Native.Bind (Native.New_callback2 (fun _ address port => connect_program ops (connect_start address port))) (fun connect =>
+    Native.Call_callback make_network (connect, (udp_send, (udp_listen, local_ip)))))))).
+
+Definition make ops := Native.Export (network_program ops).
+End Execution.
+
+Definition main := (pure_entries, @make).

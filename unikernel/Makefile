@@ -804,7 +804,7 @@ lx/kernel_events.ml: ../soma/kernel_events.soma ../soma/kernel_events.exp ../som
 lx/kernel_events.mli: lx/kernel_events.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_events
 
-lx/boot_network.ml: ../soma/boot_network.soma ../soma/boot_network.exp ../soma/generate-allocator.py
+lx/boot_network.ml: ../soma/boot_network.soma ../soma/boot_network.exp ../soma/generate-allocator.py ../soma/boot_network_native.definition
 	python3 ../soma/generate-allocator.py --module boot_network
 
 lx/boot_network.mli: lx/boot_network.ml

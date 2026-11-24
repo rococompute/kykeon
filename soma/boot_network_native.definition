@@ -1,0 +1,36 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native Polymorphic Variant stack_read (C : Type) :=
+  ["Data" : C; "Eof"].
+OCaml Native View inspect_read : forall C : Type,
+  stack_read C -> Native.result C unit.
+
+OCaml Native Polymorphic Variant agent_read :=
+  ["Data" : string; "Eof"; "Error" : string].
+OCaml Native Construct data_reply : string -> agent_read := "Data".
+OCaml Native Construct eof_reply : unit -> agent_read := "Eof".
+OCaml Native Construct error_reply : string -> agent_read := "Error".
+
+OCaml Native External Type flow := "Net.flow".
+OCaml Native Build make_flow :
+  Native.callback unit (promise agent_read) ->
+  Native.callback string (promise (Native.result unit string)) ->
+  Native.callback unit (promise unit) ->
+  flow := "read" "write" "close".
+
+OCaml Native Callable udp_sender :=
+  forall (src_port : PrimInt63.int), string -> PrimInt63.int -> string -> promise unit.
+OCaml Native Wrap label_udp_sender :
+  Native.callback PrimInt63.int
+    (Native.callback string (Native.callback PrimInt63.int (Native.callback string (promise unit)))) ->
+  udp_sender.
+
+OCaml Native External Type network := "Net.t".
+OCaml Native Build make_network :
+  Native.callback string (Native.callback PrimInt63.int (promise (Native.result flow string))) ->
+  udp_sender ->
+  Native.callback PrimInt63.int (Native.callback (string -> PrimInt63.int -> string -> unit) unit) ->
+  Native.callback unit string ->
+  network := "connect" "udp_send" "udp_listen" "local_ip".

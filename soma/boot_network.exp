@@ -50,3 +50,26 @@ Proof. reflexivity. Qed.
 Theorem first_prefix_ignores_tail : forall I P A (prefix:P) tail,
  @local_choose I P A (prefix::tail) = Local_address prefix (fun address => Local_format address Local_done).
 Proof. reflexivity. Qed.
+
+Theorem native_connect_maps_with_detached_flow_providers :
+  forall A T U F C I P E W R (ops : @operations A T U F C I P E W R)
+    stack addr port next,
+  connect_program ops (Connect_request stack addr port next) =
+  Native.Promise_map (fun _ => connect ops stack (addr, port)) (fun reply =>
+    Native.Export (map_connection (flow_providers ops) (next (match reply with
+    | Native.Ok flow => inl flow | Native.Error error => inr error end)))).
+Proof. reflexivity. Qed.
+
+Theorem native_udp_maps_reply_to_unit :
+  forall A T U F C I P E W R (ops : @operations A T U F C I P E W R)
+    stack source addr port buffer,
+  send_program ops (Udp_write stack source addr port buffer) =
+  Native.Promise_map (fun _ => send ops stack source addr port buffer)
+    (fun reply => Native.Export (Native.Return (ignore_udp_reply reply))).
+Proof. reflexivity. Qed.
+
+Theorem native_callback_invokes_before_shared_unit :
+  forall A C (ops : @receive_operations A C) callback address port text,
+  receive_program ops (Receive_callback callback address port text) =
+  Native.Invoke (fun _ => callback address port text) (fun _ => Native.Promise_unit).
+Proof. reflexivity. Qed.

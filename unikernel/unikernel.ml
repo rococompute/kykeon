@@ -77,7 +77,7 @@ let drive tty script = Lx.Boot_policy_adapter.drive {
 let allow = Lx.Boot_arguments_adapter.strings boot_arguments
 
 module Net_of (S : Tcpip.Stack.V4V6) = struct
-  let make s : Lx.Net.t = Lx.Boot_network_adapter.make {
+  let make s : Lx.Net.t = Lx.Boot_network.make {
     address=Ipaddr.of_string_exn;address_text=Ipaddr.to_string;
     to_buffer=Cstruct.of_string;to_text=Cstruct.to_string;
     tcp=(fun () -> S.tcp s);connect=S.TCP.create_connection;
