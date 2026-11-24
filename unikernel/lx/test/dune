@@ -2881,3 +2881,26 @@
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_file_providers_test.exe})
                 (run %{exe:kernel_file_providers_test.bc}))))
+
+(rule
+ (target kernel_event_providers_frozen.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps kernel_event_providers_frozen_prefix.ml ocaml_kernel_event_providers_original.txt)
+ (action
+  (with-stdout-to %{target}
+   (cat %{dep:kernel_event_providers_frozen_prefix.ml}
+        %{dep:ocaml_kernel_event_providers_original.txt}))))
+
+(executable
+ (name kernel_event_providers_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_event_providers_test kernel_event_providers_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-37-69)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_event_providers_test.exe})
+                (run %{exe:kernel_event_providers_test.bc}))))
