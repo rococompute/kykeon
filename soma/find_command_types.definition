@@ -1,0 +1,5 @@
+From Soma Require Native.
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type state := "Find_action_native.state".
+OCaml Native External Type operation := "Find_action.native_operation".
+OCaml Native External Type expression := "Find_expression.native_expression".

@@ -1,0 +1,89 @@
+From Soma Require Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import find_entry find_command_types.
+Local Notation word := PrimInt63.int.
+Local Notation stream := (Handles.reference (list string)).
+Local Notation primitive := (entry -> Handles.promise bool).
+Local Notation next := (Native.callback unit (option string)).
+Local Notation argument := (Native.callback string string).
+Local Notation failure := (Native.callback string Handles.exception_value).
+
+OCaml Native External Type controls := "Find_predicate.controls".
+OCaml Native External Type predicate_result := "Find_command.native_predicate_result".
+OCaml Native External Type action_result := "Find_command.native_action_result".
+OCaml Native External Type expression_result := "Find_command.native_expression_result".
+OCaml Native External Type intrinsic := "Find_command.native_intrinsics".
+
+OCaml Native External Value select : list string -> ((bool * list string) * list string) := "Find_expression.initial".
+OCaml Native External Value create :
+  context -> bool -> Handles.exception_value -> state := "Find_action_native.create".
+OCaml Native External Value clock : Handles.reference (unit -> timestamp) := "Vfs.now".
+OCaml Native External Value stream_ref : list string -> stream := "Stdlib.ref".
+OCaml Native External Callback state_follow : state -> Handles.reference bool := "Find_action_native.state_follow".
+OCaml Native External Callback state_maxdepth : state -> Handles.reference (option word) := "Find_action_native.state_maxdepth".
+OCaml Native External Callback state_mindepth : state -> Handles.reference word := "Find_action_native.state_mindepth".
+OCaml Native External Callback state_depth_first : state -> Handles.reference bool := "Find_action_native.state_depth_first".
+OCaml Native External Callback state_regex : state -> Handles.reference bool := "Find_action_native.state_regex".
+OCaml Native External Callback state_has_action : state -> Handles.reference bool := "Find_action_native.state_has_action".
+OCaml Native External Callback state_status : state -> Handles.reference word := "Find_action_native.state_status".
+OCaml Native Get cwd : context -> string := "cwd".
+OCaml Native Get report : context -> (string -> Handles.promise unit) := "err".
+OCaml Native Build make_controls :
+  Handles.reference bool -> Handles.reference (option word) -> Handles.reference word ->
+  Handles.reference bool -> Handles.reference bool -> controls :=
+  "follow" "maxdepth" "mindepth" "depth_first" "regex_bre".
+
+OCaml Native External Value get_argument : next -> failure -> argument := "Find_action.argument".
+OCaml Native External Value lookup : state -> string -> option node := "Find_action_native.lookup".
+OCaml Native External Callback build :
+  forall (now : timestamp) (arg : argument) (lookup : string -> option node),
+  controls -> string -> Native.result (option primitive) string := "Find_predicate_factory.build".
+OCaml Native External Value compile : state -> argument -> next -> string -> Native.result operation string :=
+  "Find_action_native.compilation".
+OCaml Native External Value evaluate : state -> operation -> primitive := "Find_action_native.evaluate".
+OCaml Native External Value flush : state -> Handles.promise unit := "Find_action_native.flush".
+OCaml Native External Value finish : state -> Handles.promise word := "Find_action_native.finish".
+OCaml Native Constructor noop : bool -> operation := "Find_action.Noop" 1.
+OCaml Native Constructor print : string -> operation := "Find_action.Print" 1.
+OCaml Native Constructor wrap_primitive : primitive -> expression := "Find_expression.Prim" 1.
+OCaml Native External Callback predicate_outcome :
+  Native.result (option primitive) string -> predicate_result := "Find_command.predicate_outcome".
+OCaml Native External Callback action_outcome :
+  Native.result operation string -> action_result := "Find_command.action_outcome".
+OCaml Native External Callback expression_outcome :
+  Native.result expression string -> expression_result := "Find_command.expression_outcome".
+
+OCaml Native External Value parse :
+  (unit -> expression) -> stream -> Native.result expression string := "Find_expression_adapter.parse_with".
+OCaml Native External Value default_action : bool -> expression -> primitive -> expression :=
+  "Find_expression.native_default".
+OCaml Native External Value evaluate_tree : expression -> primitive := "Find_expression_adapter.evaluate".
+OCaml Native External Value traverse :
+  string -> Handles.reference bool -> Handles.reference (option word) ->
+  Handles.reference word -> Handles.reference bool -> (Handles.exception_value -> bool) ->
+  primitive -> (unit -> Handles.promise unit) -> (string -> Handles.promise unit) ->
+  Handles.reference word -> list string -> Handles.promise unit := "Find_traversal_factory.traverse".
+OCaml Native External Value bind : Handles.promise unit -> (unit -> Handles.promise word) -> Handles.promise word :=
+  "Lwt.bind".
+
+OCaml Native Build make_intrinsics :
+  (list string -> ((bool * list string) * list string)) ->
+  Native.callback bool state -> Native.callback unit timestamp -> (list string -> stream) ->
+  Native.callback stream (option string) ->
+  Native.callback state (Native.callback timestamp (Native.callback stream (Native.callback string predicate_result))) ->
+  Native.callback state (Native.callback stream (Native.callback string action_result)) ->
+  (state -> operation -> primitive) ->
+  Native.callback state (Native.callback bool primitive) -> Native.callback state (Native.callback string primitive) ->
+  Native.callback primitive expression -> Native.callback stream (Native.callback (unit -> expression) expression_result) ->
+  Native.callback string expression -> Native.callback (unit -> expression) expression_result ->
+  Native.callback state bool -> (bool -> expression -> primitive -> expression) ->
+  Native.callback state (Native.callback (list string) (Native.callback expression (Handles.promise unit))) ->
+  (state -> Handles.promise word) -> (Handles.promise unit -> (unit -> Handles.promise word) -> Handles.promise word) ->
+  (string -> Handles.promise unit) ->
+  Native.callback (Handles.promise unit) (Native.callback word (Handles.promise word)) -> intrinsic :=
+  "checked_selection" "native_create" "native_now" "native_stream" "native_pop"
+  "checked_predicate" "checked_action" "checked_evaluate" "checked_constant" "checked_print"
+  "native_primitive" "checked_parse" "native_bad" "native_catch_bad" "native_has_action"
+  "checked_default" "checked_traverse" "checked_finish" "native_bind" "native_report" "native_map_status".
+OCaml Native External Value execute : intrinsic -> list string -> Handles.promise word := "Find_command.run_native".

@@ -2,6 +2,8 @@
     evaluation. Primary parsing and Lwt combinators are explicit boundaries;
     the parser carries its unbounded continuation stack directly. *)
 Import shell_words.
+From Soma Require Handles.
+Import find_expression_types.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -82,4 +84,7 @@ Fixpoint evaluate {P E L} (native : evaluation_intrinsics P E L) tree entry := m
 | Not body => evaluate_map native (evaluate native body entry) negb
 | Comma lhs rhs => evaluate_bind native (evaluate native lhs entry) (fun _ => evaluate native rhs entry)
 | Prim primitive => evaluate_primitive native primitive entry end.
-Definition main := (initial,@start,@step,@default_action,@evaluate).
+Definition native_expression := expr (entry -> Handles.promise bool).
+Definition native_default has_action (tree : native_expression) :=
+  default_action has_action tree.
+Definition main := (initial,@start,@step,@default_action,@evaluate,native_default).

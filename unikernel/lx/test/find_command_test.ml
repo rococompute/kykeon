@@ -78,6 +78,97 @@ let scenario ?fault ?(kind=0) ?(cancel=false) ?cancel_after ?(future=false) seed
   dump"old"expected;dump"new"actual
  end;
  check("find command scope/state "^String.concat" "args)(expected=actual);count
+let frozen_find ctx args =
+ Find_command_adapter.run ~failure:(fun message -> Findx.Bad message)
+   ~catch_bad:(fun body -> try Ok (body ()) with Findx.Bad message -> Error message)
+   ~quit:Findx.Quit ~is_quit:(function Findx.Quit -> true | _ -> false) ctx args
+
+let public_stream_tail()=
+ let token=Bytes.to_string(Bytes.of_string "-name") in
+ let last=[Bytes.to_string(Bytes.of_string "leaf")] in
+ let stream=ref(token::last)in
+ let pop()=Find_command_native.pop_program stream () in
+ (match pop() with Some found -> check "native pop borrows token and remaining list" (found==token && !stream==last)
+  |None->failwith"native pop skipped token");
+ (match pop() with Some found -> check "native pop borrows final argument" (found==List.hd last && !stream=[])
+  |None->failwith"native pop skipped final argument");
+ check "native pop leaves empty stream untouched" (pop()=None && !stream=[])
+
+let public_routes()=
+ let base="/find-command-route" in
+ ignore(Vfs.mkdir_p base);
+ ignore(Vfs.mkdir_p(base^"/sub"));
+ Vfs.install (base^"/leaf") (Vfs.new_file "contents");
+ Vfs.install (base^"/sub/left") (Vfs.new_file "");
+ let cases=[
+   [];[base];[base;"-name";"leaf"];[base;"-mindepth";"1";"-maxdepth";"1";"-print"];
+   [base;"-type";"d";"-print0"];[base;"-regextype";"posix-basic";"-regex";".*leaf"];
+   [base;"!";"(";"-name";"leaf";"-o";"-name";"left";")"];
+   [base;"-name";"leaf";"-prune";"-o";"-print"];
+   [base;"-name";"leaf";"-exec";"trace";"{}";";"];
+   [base;"-type";"f";"-exec";"batch";"{}";"+"];
+   [base;"-name";"leaf";"-quit"];[base;"-printf";"%p:%P\n"];
+   [base;"-unknown"];[base;"-name"];[base;"(";"-print"];
+   [base^"/missing"];["-L";base;"-depth";"-print"]
+ ] in
+ let markers=[
+  Failure(Bytes.to_string(Bytes.of_string "public Find provider failure"));
+  Findx.Bad(Bytes.to_string(Bytes.of_string "public Find Bad outside setup"));
+  Vfs.Err 17
+ ] in
+ let run engine args mode cancel exact_error=
+  let events=ref[] and pending=Queue.create() and promises=ref[] and calls=ref 0 in
+  let borrowed_exec=ref true in
+  let event label values=events:=(Lwt.get context,label,values)::!events in
+  let response label values result =
+   event label values;incr calls;
+   match mode,!calls with
+   |1,1 -> raise exact_error
+   |2,1 -> Lwt.fail exact_error
+   |(3|4),_ ->
+      let p,wake=Lwt.task() in
+      promises:=Obj.repr p::!promises;
+      Lwt.on_cancel p (fun()->event "cancel" [label]);
+      Queue.add(fun()->if Lwt.is_sleeping p then
+        if mode=4 then Lwt.wakeup_exn wake exact_error else Lwt.wakeup wake result)pending;
+      p
+   |_->Lwt.return result in
+  let stdout text=response "out" [text] () in
+  let ctx={Cmd.cwd="/";env=[];out=stdout;
+   err=(fun text->response "err" [text] ());stdin=Cmd.no_input;piped=false;
+   run=(fun argv ~stdin ~out ->
+     borrowed_exec:= !borrowed_exec && stdin==Cmd.no_input && out==stdout;
+     response "exec" argv 0)} in
+  let prior_clock= !Vfs.now in
+  let classify error=
+   if error==exact_error then "exact marker"
+   else match error with Findx.Bad message->"setup Bad:"^message | _->Printexc.to_string error in
+  let observe()=
+   let pending_result=try `Promise(engine ctx args)with e->`Thrown(classify e) in
+   let stage()=match pending_result with
+    | `Thrown error->`Thrown error
+    | `Promise p->match Lwt.state p with Lwt.Return n->`Return n | Lwt.Fail error->`Rejected(classify error) | Lwt.Sleep->`Pending in
+   let initial=stage() in
+   if cancel then (match pending_result with `Promise p->Lwt.cancel p|_->());
+   let phases=ref[stage()]in
+   while not(Queue.is_empty pending)do
+    Lwt.with_value context(Some 999)(Queue.take pending);
+    phases:=stage()::!phases
+   done;
+   let shared=match pending_result with `Promise p->List.exists((==)(Obj.repr p))!promises|_->false in
+   check "public exec borrows the exact stdin and stdout callbacks" !borrowed_exec;
+   initial,List.rev !phases,shared,List.rev !events in
+  Fun.protect ~finally:(fun()->Vfs.now:=prior_clock)(fun()->
+   Vfs.now:=(fun()->event "clock" [];if mode=5 then raise exact_error;1700000000.);
+   Lwt.with_value context(Some 777)observe) in
+ List.iter(fun args->List.iter(fun marker->for mode=0 to 5 do List.iter(fun cancel->
+  let expected=run frozen_find args mode cancel marker in
+  (if mode=0 && List.mem "-exec" args then
+    let _,_,_,events=expected in
+    check "raw public fixture executes both command forms" (List.exists(fun (_,event,_)->event="exec")events));
+  check ("public Find provider/phase/exception identity: "^String.concat " " args)
+    (run Findx.find args mode cancel marker=expected)) [false;true] done)markers)cases;
+ print_endline "Find public and exact frozen routes preserve provider order, context, exact faults, settlement and cancellation."
 let ()=
  let cases=[[];["path"];["-pred"];["-act"];["-noop"];["-parg";"value"];["-arg";"value"];["-arg"];["-pbad"];["-unknown"];
  ["-pred";"-a";"-act"];["!";"-pred";"-o";"-arg";"x"];["(";"-pred";")"];["(";"-pred"];["-pred";")"];["-L";"path";"-noop"]]in
@@ -93,4 +184,5 @@ let ()=
  check "production empty expression/default print"(run[]=0&&Buffer.contents out=".\n"&&Buffer.contents err="");
  Buffer.clear out;Buffer.clear err;
  check "production Bad-only setup report"(run["-unknown"]=1&&Buffer.contents out=""&&Buffer.contents err="find: unknown predicate `-unknown'\n");
+ public_stream_tail();public_routes();
  Printf.printf"Find command: %d handle/stream/primary/default/setup-catch/context/async/cancellation comparisons passed\n"!checked

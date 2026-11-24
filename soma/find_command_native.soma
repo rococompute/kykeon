@@ -1,0 +1,127 @@
+(** Checked native Find command composition. Each provider remains at
+    its existing checked entry and the setup catch is supplied by Findx. *)
+From Soma Require Import Handles.
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Import find_entry find_command_types find_command_storage.
+Local Open Scope string_scope.
+Local Notation word := PrimInt63.int.
+Local Notation token_stream := (reference (list string)).
+Local Notation pop_callback := (Native.callback token_stream (option string)).
+Local Notation next_token := (Native.callback unit (option string)).
+Local Notation on_missing := (Native.callback string exception_value).
+Local Notation argument_builder := (next_token -> on_missing -> Native.callback string string).
+Local Notation primitive := (entry -> promise bool).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition pop_program (stream : reference (list string)) :=
+  tokens <- Native.Read_reference stream ;;
+  match tokens with
+  | [] => Native.Return (None : option string)
+  | token :: rest =>
+      ignored <- Native.Write_reference stream rest ;;
+      Native.Return (Some token)
+  end.
+
+Definition controls_program (state : state) :=
+  follow <- Native.Call_callback state_follow state ;;
+  maxdepth <- Native.Call_callback state_maxdepth state ;;
+  mindepth <- Native.Call_callback state_mindepth state ;;
+  depth <- Native.Call_callback state_depth_first state ;;
+  bre <- Native.Call_callback state_regex state ;;
+  Native.Call_callback make_controls (follow, (maxdepth, (mindepth, (depth, bre)))).
+
+Definition predicate_provider (pop : pop_callback) (failure : on_missing)
+    (argument : argument_builder) (lookup : state -> string -> option node) :=
+  Native.New_callback4 (fun _ (state : state) (now : timestamp) (stream : token_stream) (token : string) =>
+    controls <- controls_program state ;;
+    next <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback pop stream) ;;
+    found <- Native.Call_callback build (now, (argument next failure, (lookup state, (controls, token)))) ;;
+    Native.Call_callback predicate_outcome found).
+
+Definition action_provider (pop : pop_callback) (failure : on_missing)
+    (argument : argument_builder)
+    (compile : state -> Native.callback string string -> next_token -> string -> Native.result operation string) :=
+  Native.New_callback3 (fun _ (state : state) (stream : token_stream) (token : string) =>
+    next <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback pop stream) ;;
+    result <- Native.Invoke (fun _ => compile state (argument next failure) next token) Native.Return ;;
+    Native.Call_callback action_outcome result).
+
+Definition traversal_provider (ctx : context) (is_quit : exception_value -> bool)
+    (report : string -> promise unit) (flush : state -> promise unit)
+    (evaluate_tree : expression -> primitive)
+    (traverse : string -> reference bool -> reference (option word) ->
+      reference word -> reference bool -> (exception_value -> bool) ->
+      primitive -> (unit -> promise unit) -> (string -> promise unit) ->
+      reference word -> list string -> promise unit) :=
+  Native.New_callback3 (fun _ (state : state) (paths : list string) (expression : expression) =>
+    root <- Native.Call_callback cwd ctx ;;
+    follow <- Native.Call_callback state_follow state ;;
+    maxdepth <- Native.Call_callback state_maxdepth state ;;
+    mindepth <- Native.Call_callback state_mindepth state ;;
+    depth <- Native.Call_callback state_depth_first state ;;
+    status <- Native.Call_callback state_status state ;;
+    Native.tail_invoke (fun _ => traverse root follow maxdepth mindepth depth is_quit
+      (evaluate_tree expression) (fun _ => flush state) report status paths)).
+
+Definition run_program :=
+  select <- Native.Call_callback select tt ;;
+  create <- Native.Call_callback create tt ;;
+  clock <- Native.Call_callback clock tt ;;
+  stream <- Native.Call_callback stream_ref tt ;;
+  extract_argument <- Native.Call_callback get_argument tt ;;
+  lookup <- Native.Call_callback lookup tt ;;
+  compile <- Native.Call_callback compile tt ;;
+  evaluate <- Native.Call_callback evaluate tt ;;
+  flush <- Native.Call_callback flush tt ;;
+  finish <- Native.Call_callback finish tt ;;
+  parse <- Native.Call_callback parse tt ;;
+  default <- Native.Call_callback default_action tt ;;
+  evaluate_tree <- Native.Call_callback evaluate_tree tt ;;
+  traverse <- Native.Call_callback traverse tt ;;
+  bind <- Native.Call_callback bind tt ;;
+  checked <- Native.Call_callback execute tt ;;
+  now <- Native.New_callback (fun _ (_ : unit) =>
+    read <- Native.Read_reference clock ;;
+    Native.tail_invoke read) ;;
+  pop <- Native.New_callback (fun _ => pop_program) ;;
+  constant <- Native.New_callback2 (fun _ (state : state) (value : bool) =>
+    operation <- Native.Call_callback noop value ;;
+    Native.Return (evaluate state operation)) ;;
+  print <- Native.New_callback2 (fun _ (state : state) (suffix : string) =>
+    operation <- Native.Call_callback print suffix ;;
+    Native.Return (evaluate state operation)) ;;
+  parse <- Native.New_callback2 (fun _ (stream : token_stream) (primary : unit -> expression) =>
+    result <- Native.Invoke (fun _ => parse primary stream) Native.Return ;;
+    Native.Call_callback expression_outcome result) ;;
+  has_action <- Native.New_callback (fun _ (state : state) =>
+    location <- Native.Call_callback state_has_action state ;;
+    Native.Read_reference location) ;;
+  map_status <- Native.New_callback2 (fun _ (pending : promise unit) (status : word) =>
+    Native.Promise_map (fun _ => pending) (fun _ => Native.Export (Native.Return status))) ;;
+  Native.New_callback6 (fun _ (failure : on_missing)
+      (catch_bad : (unit -> expression) -> Native.result expression string)
+      (quit : exception_value) (is_quit : exception_value -> bool)
+      (ctx : context) (args : list string) =>
+    report <- Native.Call_callback report ctx ;;
+    create <- Native.Pure_callback (fun follow => create ctx follow quit) ;;
+    predicate <- predicate_provider pop failure extract_argument lookup ;;
+    action <- action_provider pop failure extract_argument compile ;;
+    bad <- Native.New_callback (fun _ (message : string) =>
+      error <- Native.Call_callback failure message ;;
+      Native.Throw (A:=expression) error) ;;
+    catch_bad <- Native.New_callback (fun _ (body : unit -> expression) =>
+      result <- Native.Invoke (fun _ => catch_bad body) Native.Return ;;
+      Native.Call_callback expression_outcome result) ;;
+    traverse <- traversal_provider ctx is_quit report flush evaluate_tree traverse ;;
+    native <- Native.Call_callback make_intrinsics (select, (create, (now, (stream, (pop, (predicate, (action,
+      (evaluate, (constant, (print, (wrap_primitive, (parse, (bad, (catch_bad, (has_action, (default,
+      (traverse, (finish, (bind, (report, map_status)))))))))))))))))))) ;;
+    Native.tail_invoke (fun _ => checked native args)).
+
+Definition run := Native.Export run_program.
+Definition main := (run, pop_program).

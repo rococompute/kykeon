@@ -68,4 +68,21 @@ Definition run {S F R X B A U L} (native : intrinsics S F R X B A U L) args :=
  let stream := native_stream native tokens in
  let result := native_catch_bad native (fun _ => setup native state now stream tokens) in
  after_setup native state paths result.
-Definition main := (@primary,@setup,setup_error,@after_setup,@run).
+From Soma Require Native Handles.
+Import find_entry find_command_types.
+Definition native_primitive_kind := entry -> Handles.promise bool.
+Definition native_predicate_result := (option native_primitive_kind + string)%type.
+Definition native_action_result := (operation + string)%type.
+Definition native_expression_result := (expression + string)%type.
+Definition native_intrinsics := intrinsics state timestamp (Handles.reference (list string))
+  expression native_primitive_kind operation (Handles.promise unit) (Handles.promise PrimInt63.int).
+Definition run_native (native : native_intrinsics) := run native.
+Definition predicate_outcome (value : Native.result (option native_primitive_kind) string)
+    : native_predicate_result :=
+  match value with Native.Ok result => inl result | Native.Error message => inr message end.
+Definition action_outcome (value : Native.result operation string) : native_action_result :=
+  match value with Native.Ok result => inl result | Native.Error message => inr message end.
+Definition expression_outcome (value : Native.result expression string) : native_expression_result :=
+  match value with Native.Ok result => inl result | Native.Error message => inr message end.
+Definition main := (@primary,@setup,setup_error,@after_setup,@run,run_native,
+  predicate_outcome,action_outcome,expression_outcome).

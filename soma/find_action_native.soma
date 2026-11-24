@@ -154,4 +154,5 @@ Definition finish state := Native.Export (
   native <- intrinsics_program state ;;
   Native.Call_callback finish_with (native, (flush, (batches, (run, (set_failed, status)))))).
 
-Definition main := (create, flush, lookup, compilation, intrinsics, evaluate, finish).
+Definition main := (create, flush, lookup, compilation, intrinsics, evaluate, finish,
+  state_follow, state_maxdepth, state_mindepth, state_regex).

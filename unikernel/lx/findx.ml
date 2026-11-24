@@ -42,9 +42,9 @@ let num_cmp spec = match parse_number spec with Ok result -> result | Error mess
 let cmp_ok = Find_format.compare_with
 
 let find ctx args =
-  Find_command_adapter.run ~failure:(fun message -> Bad message)
-    ~catch_bad:(fun body -> try Ok (body ()) with Bad message -> Error message)
-    ~quit:Quit ~is_quit:(function Quit -> true | _ -> false) ctx args
+  Find_command_native.run (fun message -> Bad message)
+    (fun body -> try Ok (body ()) with Bad message -> Error message)
+    Quit (function Quit -> true | _ -> false) ctx args
 
 (* ---------- xargs ---------- *)
 

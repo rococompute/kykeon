@@ -27,6 +27,10 @@ OCaml Native Build make_state : context -> reference bool -> reference (option P
   "ctx" "follow" "maxdepth" "mindepth" "depth_first" "regex_bre" "has_action" "status" "batches" "output" "quit".
 
 OCaml Native Get state_context : state -> context := "ctx".
+OCaml Native Get state_follow : state -> reference bool := "follow".
+OCaml Native Get state_maxdepth : state -> reference (option PrimInt63.int) := "maxdepth".
+OCaml Native Get state_mindepth : state -> reference PrimInt63.int := "mindepth".
+OCaml Native Get state_regex : state -> reference bool := "regex_bre".
 OCaml Native Get state_depth_first : state -> reference bool := "depth_first".
 OCaml Native Get state_has_action : state -> reference bool := "has_action".
 OCaml Native Get state_status : state -> reference PrimInt63.int := "status".

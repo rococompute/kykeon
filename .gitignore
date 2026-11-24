@@ -241,6 +241,8 @@ unikernel/lx/search_command_native.ml
 unikernel/lx/search_command_native.mli
 unikernel/lx/find_command.ml
 unikernel/lx/find_command.mli
+unikernel/lx/find_command_native.ml
+unikernel/lx/find_command_native.mli
 unikernel/lx/textutil_transform_command.ml
 unikernel/lx/textutil_transform_command.mli
 unikernel/lx/cmd_getopt.ml

@@ -1,0 +1,7 @@
+Theorem empty_native_stream_does_not_write : forall (stream : reference (list string)),
+  pop_program stream = Native.Bind (Native.Read_reference stream) (fun tokens =>
+    match tokens with
+    | [] => Native.Return (None : option string)
+    | token :: rest => Native.Bind (Native.Write_reference stream rest) (fun _ => Native.Return (Some token))
+    end).
+Proof. reflexivity. Qed.
