@@ -145,10 +145,9 @@ let epi_events e = Kernel_ready.epi_events readiness_effects e
 
 let deliverable th = Policy.signals_deliverable th.sigmask th.pending
 
-let wait_effects = {
-  Kernel_wait.alive=(fun th -> th.alive);signals=deliverable;clock=mono_ns;
-  changed=(fun () -> Lwt_condition.wait changed);sleep=sleep_ns;pick=Lwt.pick;
-}
+let wait_effects =
+  Kernel_wait.build_wait (fun th -> th.alive) deliverable mono_ns
+    (fun () -> Lwt_condition.wait changed) sleep_ns Lwt.pick
 let wait_until ?deadline th condition = Kernel_wait.wait_until wait_effects deadline th condition
 
 let apply_abi_writes, ts_ns = Kernel_abi_runtime.guest
@@ -586,23 +585,19 @@ let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
 let ret v = Lwt.return v
 let nsys = Hashtbl.create 64
 
-let futex_effects arg = {
-  Kernel_wait.arg;read32=Guest.get_u32;timespec=ts_ns;futex_clock=mono_ns;
-  realtime=(fun () -> int_of_float (real_s () *. 1e9));translate=Guest.tr;
-  lookup=(fun address -> Hashtbl.find_opt futexes address);
-  store=(fun address values -> Hashtbl.replace futexes address values);remove=(fun address -> Hashtbl.remove futexes address);
-  set_interrupt=(fun th value -> th.interrupt <- value);deliverable;wake=futex_wake;
-  new_wait=Lwt.wait;map_unit=Lwt.map;futex_sleep=sleep_ns;futex_pick=Lwt.pick;immediate=Lwt.return;map_result=Lwt.map;
-  wake_later=Lwt.wakeup_later;same_thread=(==);
-}
+let futex_effects arg =
+  Kernel_wait.build_futex Guest.get_u32 ts_ns mono_ns
+    (fst Kernel_service_provider.make real_s) Guest.tr
+    (fun address -> Hashtbl.find_opt futexes address) (Hashtbl.replace futexes)
+    (Hashtbl.remove futexes) (fun th value -> th.interrupt <- value)
+    deliverable futex_wake Lwt.wait Lwt.map sleep_ns Lwt.pick Lwt.return
+    Lwt.map Lwt.wakeup_later (==) arg
 
-let system_effects th arg = {
-  Kernel_system.arg;clock=mono_ns;realtime_ns=(fun () -> int_of_float (real_s () *. 1e9));real=real_s;
-  seconds=int_of_float;micros=(fun t -> int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e6));
-  timespec=ts_ns;write_ts;write64=Guest.set_u64;write32=Guest.set_u32;zero_bytes=Guest.memset;
-  free=Mem.total_free;random=Mirage_crypto_rng.generate;poke=Guest.poke;uname_buffer=(fun address -> ignore (uname_buf address));
-  wait=(fun deadline -> wait_until ~deadline th (fun () -> (None : unit option)));pause=Lwt.pause;
-}
+let system_effects th arg =
+  snd Kernel_service_provider.make real_s mono_ns ts_ns write_ts
+    Guest.set_u64 Guest.set_u32 Guest.memset Mem.total_free Mirage_crypto_rng.generate
+    Guest.poke (fun address -> ignore (uname_buf address))
+    (fun deadline -> wait_until ~deadline th (fun () -> (None : unit option))) Lwt.pause arg
 
 let syscall_path_log p th nr s =
   Log.info (fun m -> m "[%d/%d] sys %d path %S" p.process_state.Process.proc_pid th.tid nr s)

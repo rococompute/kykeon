@@ -922,3 +922,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_vfs_commands.ml
 
 /unikernel/lx/shell_vfs_commands.mli
+
+/unikernel/lx/kernel_service_provider.ml
+
+/unikernel/lx/kernel_service_provider.mli

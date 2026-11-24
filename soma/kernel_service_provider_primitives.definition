@@ -1,0 +1,20 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+OCaml Native External Type seconds := "float".
+OCaml Native External Value integral : seconds -> PrimInt63.int := "int_of_float".
+OCaml Native External Value to_float : PrimInt63.int -> seconds := "Float.of_int".
+OCaml Native External Value subtract : seconds -> seconds -> seconds := "Float.sub".
+OCaml Native External Value multiply : seconds -> seconds -> seconds := "Float.mul".
+
+From Soma Require Import Handles.
+From Stdlib Require Import Strings.String.
+Import process_wait_protocol.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type system_operations (F : Type) := "Kernel_system.operations".
+OCaml Native External Value build_system :
+  (unit -> word) -> (unit -> seconds) -> (seconds -> word) -> (seconds -> word) ->
+  (unit -> word) -> (word -> option word) -> (word -> word -> unit) ->
+  (word -> word -> unit) -> (word -> word -> unit) -> (word -> word -> word -> unit) ->
+  (unit -> word) -> (word -> string) -> (word -> string -> unit) -> (word -> unit) ->
+  (word -> Handles.promise (reply unit)) -> (unit -> Handles.promise unit) ->
+  (word -> word) -> system_operations seconds := "Kernel_system.build_system".

@@ -1,0 +1,22 @@
+let wait_effects = {
+  Kernel_wait.alive=(fun th -> th.alive);signals=deliverable;clock=mono_ns;
+  changed=(fun () -> Lwt_condition.wait changed);sleep=sleep_ns;pick=Lwt.pick;
+}
+let futex_effects arg = {
+  Kernel_wait.arg;read32=Guest.get_u32;timespec=ts_ns;futex_clock=mono_ns;
+  realtime=(fun () -> int_of_float (real_s () *. 1e9));translate=Guest.tr;
+  lookup=(fun address -> Hashtbl.find_opt futexes address);
+  store=(fun address values -> Hashtbl.replace futexes address values);remove=(fun address -> Hashtbl.remove futexes address);
+  set_interrupt=(fun th value -> th.interrupt <- value);deliverable;wake=futex_wake;
+  new_wait=Lwt.wait;map_unit=Lwt.map;futex_sleep=sleep_ns;futex_pick=Lwt.pick;immediate=Lwt.return;map_result=Lwt.map;
+  wake_later=Lwt.wakeup_later;same_thread=(==);
+}
+
+let system_effects th arg = {
+  Kernel_system.arg;clock=mono_ns;realtime_ns=(fun () -> int_of_float (real_s () *. 1e9));real=real_s;
+  seconds=int_of_float;micros=(fun t -> int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e6));
+  timespec=ts_ns;write_ts;write64=Guest.set_u64;write32=Guest.set_u32;zero_bytes=Guest.memset;
+  free=Mem.total_free;random=Mirage_crypto_rng.generate;poke=Guest.poke;uname_buffer=(fun address -> ignore (uname_buf address));
+  wait=(fun deadline -> wait_until ~deadline th (fun () -> (None : unit option)));pause=Lwt.pause;
+}
+

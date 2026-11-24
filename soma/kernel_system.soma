@@ -94,6 +94,14 @@ Record operations := {
   wait : word -> Handles.promise (reply unit);
   pause : unit -> Handles.promise unit
 }.
+Definition build_system (realtime_ns : unit -> PrimInt63.int) (real : unit -> F)
+    seconds micros clock timespec write_ts write64 write32 zero_bytes free random poke
+    uname_buffer wait pause arg : operations :=
+  {| arg := arg; clock := clock; realtime_ns := realtime_ns; real := real;
+     seconds := seconds; micros := micros; timespec := timespec; write_ts := write_ts;
+     write64 := write64; write32 := write32; zero_bytes := zero_bytes; free := free;
+     random := random; poke := poke; uname_buffer := uname_buffer; wait := wait; pause := pause |}.
+
 Variable ops : operations.
 
 Definition advance (after : request -> unit -> request) (current : request) :=
@@ -143,4 +151,4 @@ Definition run (current : request) :=
       end))).
 End Execution.
 
-Definition main := (policy_entries, @run).
+Definition main := (policy_entries, @run, @build_system).

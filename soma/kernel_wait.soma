@@ -136,6 +136,10 @@ Record wait_operations := {
   pick : list (promise unit) -> promise unit
 }.
 
+Definition build_wait alive signals clock changed sleep pick : wait_operations :=
+  {| alive := alive; signals := signals; clock := clock; changed := changed;
+     sleep := sleep; pick := pick |}.
+
 Definition wait_value (value : wait_reply V) : Native.program (reply V) :=
   match value with
   | Ready value => Native.Call_callback (ready V) value
@@ -215,6 +219,16 @@ Record futex_operations := {
   same_thread : T -> T -> bool
 }.
 
+Definition build_futex read32 timespec futex_clock realtime translate lookup store remove
+    set_interrupt deliverable wake new_wait map_unit futex_sleep futex_pick immediate map_result
+    wake_later same_thread arg : futex_operations :=
+  {| arg := arg; read32 := read32; timespec := timespec; futex_clock := futex_clock;
+     realtime := realtime; translate := translate; lookup := lookup; store := store; remove := remove;
+     set_interrupt := set_interrupt; deliverable := deliverable; wake := wake; new_wait := new_wait;
+     map_unit := map_unit; futex_sleep := futex_sleep; futex_pick := futex_pick;
+     immediate := immediate; map_result := map_result; wake_later := wake_later;
+     same_thread := same_thread |}.
+
 Record cleanup_operations := {
   cleanup_lookup : PrimInt63.int -> option (list (T * U));
   cleanup_store : PrimInt63.int -> list (T * U) -> unit;
@@ -288,4 +302,4 @@ Definition run_step (ops : futex_operations) (action : program T (promise unit) 
 Definition futex ops thread := Native.Export (Native.Loop (run_step ops) (futex_start thread)).
 End FutexExecution.
 
-Definition main := (policy_entries, @wait_until, @futex).
+Definition main := (policy_entries, @wait_until, @futex, @build_wait, @build_futex).

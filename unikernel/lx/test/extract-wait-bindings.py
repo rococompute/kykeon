@@ -12,7 +12,7 @@ following = re.search(r"\n(?=(?:let|module|type|exception|open)\b)", source[fute
 if following is None:
     raise RuntimeError("missing boundary after futex effects")
 futex = source[futex_start:futex_start + 1 + following.start()]
-assert "Kernel_wait.arg" in futex
+assert "Kernel_wait.build_futex" in futex
 
 prefix = """module O=Ocaml_kernel_wait_reference
 open O

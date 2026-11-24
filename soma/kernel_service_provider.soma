@@ -1,0 +1,23 @@
+(** Compose the production clock and syscall effects with native float conversion. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_service_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make :=
+  Native.Export (
+    multiply <- raw multiply ;;
+    integral <- raw integral ;;
+    to_float <- raw to_float ;;
+    subtract <- raw subtract ;;
+    build_system <- raw build_system ;;
+    Native.Return (
+      let nanos := to_float 1000000000%uint63 in
+      let micros := to_float 1000000%uint63 in
+      let realtime real_time _ := integral (multiply (real_time tt) nanos) in
+      (realtime, (fun real_time =>
+        build_system (realtime real_time) real_time integral
+          (fun t => integral (multiply (subtract t (to_float (integral t))) micros)))))).
+Definition main := make.
