@@ -217,6 +217,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_script_substitution
 	python3 ../soma/generate-allocator.py --module shell_script_redirection
 	python3 ../soma/generate-allocator.py --module shell_script_simple
+	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_transport_provider
@@ -299,6 +300,9 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module elf_load
 	python3 ../soma/generate-allocator.py --module elf_layout
 	python3 ../soma/generate-allocator.py --module elf_root_runtime
+	python3 ../soma/generate-allocator.py --module kernel_io_effect_provider
+	python3 ../soma/generate-allocator.py --module kernel_network_effects
+	python3 ../soma/generate-allocator.py --module kernel_service_provider
 
 config.ml: soma.toml
 	@set -e; tmp=$$(mktemp "$@.XXXXXXXX"); trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
