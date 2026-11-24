@@ -79,3 +79,15 @@ Theorem terminal_resize_keeps_read_order : forall F O P S Flow object address fi
   reply_read32 (reply_read32 (@ioctl_terminal F O P S Flow 21524%uint63 object address) first) second =
     Descriptor_terminal_resize object (PrimInt63.land second 65535%uint63) (PrimInt63.lsr first 16%uint63) (Descriptor_done zero).
 Proof. reflexivity. Qed.
+
+Theorem native_descriptor_scan_continues : forall F O P S Flow A
+    (ops : @effects F O P S Flow) number (next : PrimInt63.int -> @descriptor_action F O P S Flow A),
+  execute_step ops (Descriptor_scan number next) =
+  Native.Return (Native.Continue (scan_step number next)).
+Proof. reflexivity. Qed.
+
+Theorem native_descriptor_close_at_provider_boundary : forall F O P S Flow A
+    (ops : @effects F O P S Flow) socket handle (next : @descriptor_action F O P S Flow A),
+  execute_step ops (Descriptor_async_close socket handle next) =
+  advance (fun _ => async_close ops socket handle) (fun _ => next).
+Proof. reflexivity. Qed.

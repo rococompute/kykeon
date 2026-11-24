@@ -1,6 +1,7 @@
 (** Descriptor allocation, reference lifecycle, duplication and controls.
     Runtime handles stay opaque; every mutation and primitive is ordered. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool.
 Import kernel_policy.
 Import ListNotations.
@@ -250,4 +251,85 @@ Arguments Descriptor_terminal_resize {F O P S Flow A} object rows columns contin
 Arguments Descriptor_buffer_length {F O P S Flow A} object continue.
 Arguments Descriptor_keys {F O P S Flow A} continue.
 Arguments Descriptor_scan {F O P S Flow A} number continue.
-Definition main := (@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range,@ioctl,@ioctl_terminal,@ioctl_other,@ioctl_nonblock).
+
+Section Execution.
+Context {F O P S Flow : Type}.
+Record effects := {
+  arg : nat -> PrimInt63.int;
+  lookup : PrimInt63.int -> option F;
+  required : PrimInt63.int -> F;
+  member : PrimInt63.int -> bool;
+  insert : PrimInt63.int -> O -> bool -> unit;
+  remove : PrimInt63.int -> unit;
+  object_of : F -> O;
+  get_cloexec : F -> bool;
+  set_cloexec : F -> bool -> unit;
+  get : O -> object_field -> PrimInt63.int;
+  set : O -> object_field -> PrimInt63.int -> unit;
+  kind : O -> descriptor_kind P S;
+  pipe_get : P -> pipe_field -> PrimInt63.int;
+  pipe_set : P -> pipe_field -> PrimInt63.int -> unit;
+  flow : S -> option Flow;
+  clear_flow : S -> unit;
+  async_close : S -> Flow -> unit;
+  notify : unit -> unit;
+  size : O -> PrimInt63.int;
+  clear_directory : O -> unit;
+  write16 : PrimInt63.int -> PrimInt63.int -> unit;
+  read32 : PrimInt63.int -> PrimInt63.int;
+  write32 : PrimInt63.int -> PrimInt63.int -> unit;
+  termios_out : O -> PrimInt63.int -> PrimInt63.int -> unit;
+  termios_in : O -> PrimInt63.int -> PrimInt63.int -> unit;
+  terminal_get : O -> terminal_field -> PrimInt63.int;
+  terminal_group : O -> PrimInt63.int -> unit;
+  terminal_resize : O -> PrimInt63.int -> PrimInt63.int -> unit;
+  buffer_length : O -> PrimInt63.int;
+  keys : unit -> list PrimInt63.int
+}.
+
+Definition advance {A B} (provider : unit -> B)
+    (next : B -> @descriptor_action F O P S Flow A) :=
+  Native.Invoke provider (fun value => Native.Return (Native.Continue (next value))).
+
+Definition execute_step {A} (e : effects) (plan : @descriptor_action F O P S Flow A)
+    : Native.program (Native.progress (@descriptor_action F O P S Flow A) A) :=
+  match plan with
+  | Descriptor_done value => Native.Return (Native.Finish value)
+  | Descriptor_arg index next => advance (fun _ => arg e index) next
+  | Descriptor_lookup number next => advance (fun _ => lookup e number) next
+  | Descriptor_required number next => advance (fun _ => required e number) next
+  | Descriptor_member number next => advance (fun _ => member e number) next
+  | Descriptor_insert number obj cloexec next => advance (fun _ => insert e number obj cloexec) (fun _ => next)
+  | Descriptor_remove number next => advance (fun _ => remove e number) (fun _ => next)
+  | Descriptor_object fd next => advance (fun _ => object_of e fd) next
+  | Descriptor_get_cloexec fd next => advance (fun _ => get_cloexec e fd) next
+  | Descriptor_set_cloexec fd value next => advance (fun _ => set_cloexec e fd value) (fun _ => next)
+  | Descriptor_get obj field next => advance (fun _ => get e obj field) next
+  | Descriptor_set obj field value next => advance (fun _ => set e obj field value) (fun _ => next)
+  | Descriptor_kind obj next => advance (fun _ => kind e obj) next
+  | Descriptor_pipe_get pipe field next => advance (fun _ => pipe_get e pipe field) next
+  | Descriptor_pipe_set pipe field value next => advance (fun _ => pipe_set e pipe field value) (fun _ => next)
+  | Descriptor_flow socket next => advance (fun _ => flow e socket) next
+  | Descriptor_clear_flow socket next => advance (fun _ => clear_flow e socket) (fun _ => next)
+  | Descriptor_async_close socket handle next => advance (fun _ => async_close e socket handle) (fun _ => next)
+  | Descriptor_notify next => advance (notify e) (fun _ => next)
+  | Descriptor_size obj next => advance (fun _ => size e obj) next
+  | Descriptor_clear_directory obj next => advance (fun _ => clear_directory e obj) (fun _ => next)
+  | Descriptor_write16 address value next => advance (fun _ => write16 e address value) (fun _ => next)
+  | Descriptor_read32 address next => advance (fun _ => read32 e address) next
+  | Descriptor_write32 address value next => advance (fun _ => write32 e address value) (fun _ => next)
+  | Descriptor_termios_out obj address length next => advance (fun _ => termios_out e obj address length) (fun _ => next)
+  | Descriptor_termios_in obj address length next => advance (fun _ => termios_in e obj address length) (fun _ => next)
+  | Descriptor_terminal_get obj field next => advance (fun _ => terminal_get e obj field) next
+  | Descriptor_terminal_group obj group next => advance (fun _ => terminal_group e obj group) (fun _ => next)
+  | Descriptor_terminal_resize obj rows columns next => advance (fun _ => terminal_resize e obj rows columns) (fun _ => next)
+  | Descriptor_buffer_length obj next => advance (fun _ => buffer_length e obj) next
+  | Descriptor_keys next => advance (keys e) next
+  | Descriptor_scan number next => Native.Return (Native.Continue (scan_step number next))
+  end.
+
+Definition perform {A} (e : effects) (plan : @descriptor_action F O P S Flow A) :=
+  Native.Export (Native.Loop (execute_step e) plan).
+End Execution.
+
+Definition main := (@perform,@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range,@ioctl,@ioctl_terminal,@ioctl_other,@ioctl_nonblock).

@@ -2345,6 +2345,7 @@ MODULES = {
         "missing_zero_root_allocates", "zero_root_invalid",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_descriptor": ("kernel_descriptor", {
+        "native_descriptor_scan_continues", "native_descriptor_close_at_provider_boundary",
         "scan_empty_slot_finishes", "scan_busy_slot_increments", "open_reads_kind_first",
         "close_updates_refs_first", "missing_close_has_no_mutation", "same_descriptor_dup_rejected",
         "missing_dup_has_no_mutation", "missing_control_has_no_mutation", "missing_seek_has_no_mutation",

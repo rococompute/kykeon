@@ -1,5 +1,5 @@
 module D=Kernel_descriptor
-module A=Kernel_descriptor_adapter
+module A=Kernel_descriptor
 module R=Ocaml_kernel_descriptor_reference
 open R
 let effects p arg={
@@ -112,3 +112,87 @@ let ()=
    check 0 1 true [|0;request;0|]`ioctl
  done;
  Printf.printf "PASS: %d ioctl result/state/ordered-primitive comparisons match original OCaml, including all low-16-bit requests, signed aliases, terminal structures, repeated resize reads and injected faults.\n"(!checked-before)
+
+let frozen_effects (e : (_, _, _, _, _) D.effects) = {
+  Kernel_descriptor_adapter.arg = e.arg;
+  lookup = e.lookup;
+  required = e.required;
+  member = e.member;
+  insert = e.insert;
+  remove = e.remove;
+  object_of = e.object_of;
+  get_cloexec = e.get_cloexec;
+  set_cloexec = e.set_cloexec;
+  get = e.get;
+  set = e.set;
+  kind = e.kind;
+  pipe_get = e.pipe_get;
+  pipe_set = e.pipe_set;
+  flow = e.flow;
+  clear_flow = e.clear_flow;
+  async_close = e.async_close;
+  notify = e.notify;
+  size = e.size;
+  clear_directory = e.clear_directory;
+  write16 = e.write16;
+  read32 = e.read32;
+  write32 = e.write32;
+  termios_out = e.termios_out;
+  termios_in = e.termios_in;
+  terminal_get = e.terminal_get;
+  terminal_group = e.terminal_group;
+  terminal_resize = e.terminal_resize;
+  buffer_length = e.buffer_length;
+  keys = e.keys
+}
+
+let[@inline never] provider_trace frozen fault =
+  let process, source, _, _, _ = make 0 0 false in
+  let borrow = Bytes.to_string (Bytes.make 8192 'f') in
+  let weak = Weak.create 1 in
+  Weak.set weak 0 (Some borrow);
+  let live () =
+    Gc.full_major ();
+    Gc.full_major ();
+    Weak.check weak 0
+  in
+  let events = ref [] and reason = Failure "descriptor read" in
+  let observed label = events := (label, live ()) :: !events in
+  let effects = effects process (fun _ -> observed "next-provider"; 17) in
+  let effects = { effects with get = (fun object_ _ ->
+    observed "read-provider";
+    if fault then raise reason;
+    ignore (Sys.opaque_identity object_);
+    43)
+  } in
+  let action = D.Descriptor_get ({ source.obj with opath = borrow }, D.Object_flags,
+    fun value ->
+      observed "read-continuation";
+      D.Descriptor_arg (0, fun next -> D.Descriptor_done (next, value)))
+  in
+  let outcome =
+    try
+      let pair = if frozen then
+        Kernel_descriptor_adapter.perform (frozen_effects effects) action
+      else
+        D.perform effects action
+      in
+      Ok pair
+    with thrown when thrown == reason -> Error ()
+  in
+  List.rev !events, outcome
+
+let () =
+  List.iter (fun fault ->
+    let expected = provider_trace true fault in
+    let actual = provider_trace false fault in
+    if expected <> actual then begin
+      let print name (events, _) =
+        List.iter (fun (phase, alive) -> Printf.eprintf "%s %s %b\n" name phase alive) events
+      in
+      print "frozen" expected;
+      print "Source" actual;
+      failwith "descriptor provider Weak trace differs"
+    end
+  ) [false; true];
+  print_endline "PASS: exact frozen descriptor provider/continuation Weak traces and exception identity matched."
