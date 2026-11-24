@@ -318,6 +318,8 @@ unikernel/lx/kernel_signal_calls.mli
 
 unikernel/lx/shell_read.ml
 unikernel/lx/shell_read.mli
+unikernel/lx/shell_read_native.ml
+unikernel/lx/shell_read_native.mli
 
 unikernel/lx/workspace_snapshot.ml
 unikernel/lx/workspace_snapshot.mli

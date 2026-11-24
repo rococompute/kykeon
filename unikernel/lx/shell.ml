@@ -537,11 +537,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_continue -> Lwt.fail (Continue (State.loop_levels int_of_string_opt args))
       | Command.Builtin_read ->
           let effects = {
-            Shell_read_adapter.strings=Shell_read_adapter.native_strings;
+            Shell_read.io_strings=Shell_read_native.strings;
             consumable=(fun () -> List.assq_opt stdin !consumable);get_cache=(fun state -> !state);put_cache=(fun state value -> state:=value);stdin;
-            buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;
+            make_buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;
             environment=(fun () -> io.state.State.state_env);set=(set_var io);
-          } in Shell_read_adapter.run effects args
+          } in Shell_read.run effects args
       | (Command.Builtin_double_test | Command.Builtin_test | Command.Builtin_arithmetic | Command.Builtin_let | Command.Builtin_expr as checked) ->
           let operation = match checked with
             | Command.Builtin_test -> Shell_checks.Check_test | Command.Builtin_double_test -> Shell_checks.Check_double

@@ -1,12 +1,18 @@
 open Lwt.Infix
 module P=Shell_read
 module A=Shell_read_adapter
+let checked_run (ops : (_,_) A.effects) =
+ Shell_read.run {
+  io_strings=ops.strings;consumable=ops.consumable;get_cache=ops.get_cache;
+  put_cache=ops.put_cache;stdin=ops.stdin;make_buffer=ops.buffer;iter=ops.iter;
+  append=ops.append;contents=ops.contents;environment=ops.environment;set=ops.set
+ }
 module O=Ocaml_shell_read_reference
 let ()=if Array.length Sys.argv=3 && (Sys.argv.(1)="--heap-read"||Sys.argv.(1)="--heap-span")then begin
  let size=int_of_string Sys.argv.(2)in let text=String.make size 'x'and result=ref None in
- let effects={A.strings=A.native_strings;consumable=(fun()->None);get_cache=(fun _->None);put_cache=(fun _ _->());stdin=(fun()->Lwt.return text);
+ let effects={A.strings=Shell_read_native.strings;consumable=(fun()->None);get_cache=(fun _->None);put_cache=(fun _ _->());stdin=(fun()->Lwt.return text);
   buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;environment=(fun()->[]);set=(fun _ value->if !result=None then result:=Some value)}in
- Gc.full_major();let before=Gc.allocated_bytes()in let arguments=if Sys.argv.(1)="--heap-span"then["-r";"first";"rest"]else["value"]in let status=Lwt_main.run(A.run effects arguments)in
+ Gc.full_major();let before=Gc.allocated_bytes()in let arguments=if Sys.argv.(1)="--heap-span"then["-r";"first";"rest"]else["value"]in let status=Lwt_main.run(checked_run effects arguments)in
  let allocated=Gc.allocated_bytes()-.before in
  if status<>1 || !result<>Some text || allocated>float_of_int((if Sys.argv.(1)="--heap-span"then 2 else 6)*size+1048576)then failwith"read allocated per-byte lists or changed large record";
  Printf.printf"read heap probe: kind=%s bytes=%d allocated=%.0f\n%!"Sys.argv.(1)size allocated;exit 0
@@ -19,8 +25,8 @@ let[@inline never] pending_provider engine registered=
  let io:O.raw_io={env=[]}in let promise=engine io~stdin["-r";"value"]in weak,promise,resolver,io
 let provider_retention ()=
  let source io~stdin args=
-  let effects={A.strings=A.native_strings;consumable=(fun()->List.assq_opt stdin !(O.raw_consumable));get_cache=(fun state-> !state);put_cache=(fun state value->state:=value);stdin;
-   buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;environment=(fun()->io.O.env);set=(O.raw_set_var io)}in A.run effects args in
+  let effects={A.strings=Shell_read_native.strings;consumable=(fun()->List.assq_opt stdin !(O.raw_consumable));get_cache=(fun state-> !state);put_cache=(fun state value->state:=value);stdin;
+   buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;environment=(fun()->io.O.env);set=(O.raw_set_var io)}in checked_run effects args in
  List.iter(fun registered->
   O.raw_consumable:=[];
   let old,op,ow,oi=pending_provider O.raw_native registered and fresh,np,nw,ni=pending_provider source registered in
@@ -50,7 +56,7 @@ let make ~mode ~fault ~kind ~mutation ~cache ~ifs text=
  let after event=if kind>=3 then log(event^":written")in
  let seen_line=ref None and changed=ref false in
  let identify buffer=fst(List.find(fun(_,known)->known==buffer)!buffers)in
- let native=A.native_strings in
+ let native=Shell_read_native.strings in
  let strings={native with
   P.native_length=(fun text->log("length:"^text);seen_line:=Some text;native.P.native_length text);
   native_at=(fun text index->log(Printf.sprintf"at:%d:%s"index text);native.P.native_at text index);
@@ -94,7 +100,7 @@ let checked=ref 0
 let check ?(mode=0)?fault?(kind=0)?(mutation=0)?(cache=0)?ifs args text=
  incr checked;
  let old,oe=make~mode~fault~kind~mutation~cache~ifs text and fresh,ne=make~mode~fault~kind~mutation~cache~ifs text in
- let expected=observe old(fun()->O.run oe args)and actual=observe fresh(fun()->A.run ne args)in
+ let expected=observe old(fun()->O.run oe args)and actual=observe fresh(fun()->checked_run ne args)in
  if expected<>actual then failwith(Printf.sprintf"read mismatch #%d mode=%d cache=%d fault=%s kind=%d mutation=%d args=%s text=%S ifs=%s old=%s new=%s"!checked mode cache(match fault with None->"none"|Some n->string_of_int n)kind mutation(String.concat"|"args)text(Option.value~default:"default"ifs)(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
 let ()=
  let arguments=[[];["value"];["a";"b";"c"];["-r";"a";"b"];["-d";"|";"a";"b"];["-d";"";"a";"b"];
@@ -141,7 +147,7 @@ let ()=
   let world,effects=make~mode:0~fault:None~kind:0~mutation:0~cache:1~ifs:None"one\ntwo\n"in
   let pending,_=Lwt.task()in let effects={effects with A.stdin=(fun()->pending)}in
   let result=engine effects["-r";"value"]in let before=snapshot world(`Promise result)in Lwt.cancel result;before,snapshot world(`Promise result)in
- if run O.run<>run A.run then failwith"pending input cancellation changed cache/env state";
+ if run O.run<>run checked_run then failwith"pending input cancellation changed cache/env state";
  Printf.printf"shell read: pending input cancellation and cache/env effect prefix matched\n%!"
 
 let ()=
@@ -149,12 +155,12 @@ let ()=
  let cache=ref(Some input)and names=[Bytes.unsafe_to_string(Bytes.of_string"first");Bytes.unsafe_to_string(Bytes.of_string"second")]in
  List.iter(fun engine->
   cache:=Some input;let count=ref 0 in
-  let effects={A.strings={A.native_strings with P.native_index=(fun text delimiter->if text!=input then failwith"cached source string identity changed";String.index_opt text delimiter)};
+  let effects={A.strings={Shell_read_native.strings with P.native_index=(fun text delimiter->if text!=input then failwith"cached source string identity changed";String.index_opt text delimiter)};
    consumable=(fun()->Some cache);get_cache=(fun handle->if handle!=cache then failwith"cache getter identity changed";!handle);put_cache=(fun handle value->if handle!=cache then failwith"cache setter identity changed";handle:=value);
    stdin=(fun()->failwith"cached input unexpectedly called stdin");buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;
    environment=(fun()->[]);set=(fun name _->if name!=List.nth names !count then failwith"variable argument string identity changed";incr count)}in
   ignore(Lwt_main.run(engine effects("-r"::names)));if !count<>2 then failwith"variable count changed"
- )[O.run;A.run];
+ )[O.run;A.run;checked_run];
  Printf.printf"shell read: cache, input string and variable-name identities passed\n%!"
 
 let ()=

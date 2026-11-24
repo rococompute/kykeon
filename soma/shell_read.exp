@@ -83,3 +83,12 @@ Theorem assignment_remainder_is_strictly_smaller : forall H B native line ifs si
  List.length(match @assign_step H B native line ifs size start(first::second::remaining)found with
  Read_set _ _ (Read_next _ _ _ _ names _) =>names|_=>[]end)<List.length(first::second::remaining).
 Proof. intros. cbn [assign_step List.length]. lia. Qed.
+Theorem native_record_maps_before_assignment :
+ forall H B (mapped : @record_effects H) (resumed : @continuation_effects B) state handle pending,
+ record_then_continue mapped resumed state handle pending =
+ Native.Promise_bind_entry
+   (fun _ => Native.Export (
+     Native.Promise_map (fun _ => pending) (fun text => Native.Export (
+       record_program mapped (record_step (record_strings mapped) state handle text)))))
+   (fun '(line,found) => @resume H B resumed (@after_record H B state line found)).
+Proof. reflexivity. Qed.

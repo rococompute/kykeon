@@ -1,0 +1,33 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Bool Strings.String Strings.Ascii.
+Local Notation word := PrimInt63.int.
+Import shell_read_storage.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition span_program (at_index : string -> word -> ascii) (predicate : ascii -> bool)
+  (text : string) (start limit : word) :=
+  Native.loop_values (fun index => PrimInt63.add index 1%uint63)
+    (fun index => if PrimInt63.ltsb index limit && predicate (at_index text index)
+                  then None else Some index) start.
+Definition backspan_program (at_index : string -> word -> ascii) (predicate : ascii -> bool)
+  (text : string) (start : word) :=
+  Native.loop_values (fun index => PrimInt63.sub index 1%uint63)
+    (fun index => if PrimInt63.ltsb 0%uint63 index && predicate (at_index text (PrimInt63.sub index 1%uint63))
+                  then None else Some index) start.
+
+Definition strings_program :=
+  length <- Native.Call_callback raw_length tt ;;
+  get_char <- Native.Call_callback raw_at tt ;;
+  sub <- Native.Call_callback raw_sub tt ;;
+  drop <- Native.Call_callback raw_drop tt ;;
+  contains <- Native.Call_callback raw_contains tt ;;
+  index <- Native.Call_callback raw_index tt ;;
+  parse <- Native.Call_callback raw_parse tt ;;
+  span <- Native.New_callback4 (fun _ => span_program get_char) ;;
+  backspan <- Native.New_callback3 (fun _ => backspan_program get_char) ;;
+  Native.Call_callback make_strings
+    (length,(get_char,(sub,(drop,(contains,(index,(parse,(span,backspan)))))))).
+Definition strings := Native.Export strings_program.
+Definition main := strings.

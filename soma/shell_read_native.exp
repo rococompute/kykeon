@@ -1,0 +1,7 @@
+Theorem native_span_stops_at_bound :
+ forall at_index predicate text start limit,
+ span_program at_index predicate text start limit =
+ Native.loop_values (fun index => PrimInt63.add index 1%uint63)
+   (fun index => if PrimInt63.ltsb index limit && predicate (at_index text index)
+                 then None else Some index) start.
+Proof. reflexivity. Qed.

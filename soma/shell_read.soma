@@ -3,6 +3,8 @@
     ordered across the original mapped record boundary. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
+Import shell_read_references.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -95,4 +97,121 @@ Definition next_step{H B}native line ifs size start variables found:read_action 
  let start:=if PrimInt63.ltsb start size&&is_ifs native ifs(native_at native line start)&&negb(is_ws native ifs(native_at native line start))then
  native_span native(is_ws native ifs)line(PrimInt63.add start one)size else start in
  Read_assign line ifs size start variables found.
-Definition main:=(@start,@consumable_step,@cached_step,@record_step,@after_record,escape_step,escape_emits,escape_pending,@begin_assignment,@assign_step,@next_step).
+Definition policy_entries:=(@start,@consumable_step,@cached_step,@record_step,@after_record,escape_step,escape_emits,escape_pending,@begin_assignment,@assign_step,@next_step).
+
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Storage.
+Context {H B : Type}.
+Record effects := {
+  io_strings : strings;
+  consumable : unit -> option H;
+  get_cache : H -> option string;
+  put_cache : H -> option string -> unit;
+  stdin : unit -> Handles.promise string;
+  make_buffer : word -> B;
+  iter : Native.callback ascii unit -> string -> unit;
+  append : B -> ascii -> unit;
+  contents : B -> string;
+  environment : unit -> list (string * string);
+  set : string -> string -> unit
+}.
+
+Record record_effects := {
+  record_strings : strings;
+  write_cache : H -> option string -> unit
+}.
+Record continuation_effects := {
+  post_strings : strings;
+  new_buffer : word -> B;
+  iter_bytes : Native.callback ascii unit -> string -> unit;
+  emit : B -> ascii -> unit;
+  buffer_contents : B -> string;
+  get_environment : unit -> list (string * string);
+  set_variable : string -> string -> unit
+}.
+Definition recording ops := {|record_strings := io_strings ops; write_cache := put_cache ops|}.
+Definition continuing ops := {|
+  post_strings := io_strings ops; new_buffer := make_buffer ops; iter_bytes := iter ops;
+  emit := append ops; buffer_contents := contents ops;
+  get_environment := environment ops; set_variable := set ops
+|}.
+
+Definition record_program (ops : record_effects) initial :=
+  Native.Loop (fun plan => match plan with
+   | Cache_done line found => Native.Return (Native.Finish (line,found))
+   | Cache_store handle text next =>
+       Native.Invoke (fun _ => write_cache ops handle (Some text)) (fun _ => Native.Return (Native.Continue next))
+   end) initial.
+
+Definition escape_bytes (ops : continuation_effects) buffer text initial :=
+  pending <- Native.New_reference initial ;;
+  read <- Native.Call_callback get_pending tt ;;
+  write <- Native.Call_callback put_pending tt ;;
+  then_run <- Native.Call_callback after_emit tt ;;
+  clear <- Native.Pure_callback (fun (_ : unit) => write pending false) ;;
+  one <- Native.Pure_callback (fun character =>
+    let instruction := escape_step character (read pending) in
+    if escape_emits instruction then
+      then_run (emit ops buffer character) clear
+    else write pending (escape_pending instruction)) ;;
+  Native.Invoke (fun _ => iter_bytes ops one text) Native.Return.
+
+Definition continue_step (ops : continuation_effects) (plan : read_action H B) :=
+  match plan with
+  | Read_done value => Native.Return (Native.Finish value)
+  | Read_make_buffer text next =>
+      Native.Invoke (fun _ => new_buffer ops (native_length (post_strings ops) text))
+        (fun buffer => Native.Return (Native.Continue (next buffer)))
+  | Read_iter buffer text initial next =>
+      Native.Bind (escape_bytes ops buffer text initial) (fun _ => Native.Return (Native.Continue next))
+  | Read_contents buffer next =>
+      Native.Invoke (fun _ => buffer_contents ops buffer)
+        (fun text => Native.Return (Native.Continue (next text)))
+  | Read_environment line variables found =>
+      Native.Invoke (get_environment ops) (fun values =>
+        Native.Return (Native.Continue (begin_assignment (post_strings ops) values line variables found)))
+  | Read_assign line ifs size start names found =>
+      Native.Return (Native.Continue (assign_step (post_strings ops) line ifs size start names found))
+  | Read_set name value next =>
+      Native.Invoke (fun _ => set_variable ops name value) (fun _ => Native.Return (Native.Continue next))
+  | Read_next line ifs size start names found =>
+      Native.Return (Native.Continue (next_step (post_strings ops) line ifs size start names found))
+  | _ => Native.Assert_failure "lx/shell_read_adapter.ml" 36 54
+  end.
+Definition resume ops initial := Native.Export (
+  Native.loop_then (continue_step ops) initial Native.Promise_return).
+
+Definition record_then_continue (mapped : record_effects) (resumed : continuation_effects)
+  state handle (pending : Handles.promise string) :=
+  Native.Promise_bind_entry
+    (fun _ => Native.Export (
+      Native.Promise_map (fun _ => pending) (fun text => Native.Export (
+        record_program mapped (record_step (record_strings mapped) state handle text)))))
+    (fun '(line,found) => resume resumed (after_record state line found)).
+
+Definition execute_step (ops : effects)
+ (self : Native.callback (read_action H B) (Handles.promise word)) plan :=
+  match plan with
+  | Read_consumable state =>
+      Native.Invoke (consumable ops)
+        (fun handle => Native.Call_callback self (consumable_step state handle))
+  | Read_cached state handle =>
+      Native.Invoke (fun _ => get_cache ops handle)
+        (fun cached => Native.Call_callback self (cached_step state handle cached))
+  | Read_input state handle source =>
+      pending <- (match source with
+        | Input_stdin => Native.Invoke (stdin ops) Native.Return
+        | Input_cached text => Native.Promise_return text
+        end) ;;
+      record_then_continue (recording ops) (continuing ops) state handle pending
+  | other => Native.loop_then (continue_step (continuing ops)) other Native.Promise_return
+  end.
+Definition run ops args := Native.Export (
+  execute <- Native.New_callback (execute_step ops) ;;
+  Native.Call_callback execute (start (io_strings ops) args)).
+End Storage.
+
+Definition main := (policy_entries,@run).

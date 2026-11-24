@@ -1,0 +1,20 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Local Notation word := PrimInt63.int.
+OCaml Native External Type string_ops := "Shell_read.strings".
+OCaml Native External Value raw_length : string -> word := "String.length".
+OCaml Native External Value raw_at : string -> word -> ascii := "String.get".
+OCaml Native External Value raw_sub : string -> word -> word -> string := "String.sub".
+OCaml Native External Value raw_drop : word -> string -> string := "Cmd.drop".
+OCaml Native External Value raw_contains : string -> ascii -> bool := "String.contains".
+OCaml Native External Value raw_index : string -> ascii -> option word := "String.index_opt".
+OCaml Native External Value raw_parse : string -> option word := "int_of_string_opt".
+OCaml Native Build make_strings :
+ (string -> word) -> (string -> word -> ascii) -> (string -> word -> word -> string) ->
+ (word -> string -> string) -> (string -> ascii -> bool) -> (string -> ascii -> option word) ->
+ (string -> option word) ->
+ Native.callback (ascii -> bool) (Native.callback string (Native.callback word (Native.callback word word))) ->
+ Native.callback (ascii -> bool) (Native.callback string (Native.callback word word)) -> string_ops :=
+ "native_length" "native_at" "native_sub" "native_drop" "native_contains" "native_index"
+ "native_parse" "native_span" "native_backspan".

@@ -1,0 +1,5 @@
+From Soma Require Native Handles.
+OCaml Native External Value get_pending : Handles.reference bool -> bool := "Stdlib.(!)".
+OCaml Native External Value put_pending : Handles.reference bool -> bool -> unit := "Stdlib.(:=)".
+
+OCaml Native External Value after_emit : unit -> Native.callback unit unit -> unit := "Stdlib.(|>)".
