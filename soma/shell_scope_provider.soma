@@ -30,16 +30,11 @@ Definition environment_effects
         (update_field state put arguments io) (update_field state put replace io)
         stdout stderr command)).
 
-Definition path_effects (raw : lookup_call) :=
+Definition path_effects (lookup : string -> string -> option node) :=
   Native.Export (
-    state <- Native.Call_callback get_state tt ;;
-    env <- Native.Call_callback vars tt ;;
-    cwd <- Native.Call_callback directory tt ;;
-    call <- Native.New_callback2 (fun _ directory path =>
-      Native.Call_callback lookup_at (raw,(None,(directory,path)))) ;;
     build <- Native.Call_callback path_record tt ;;
-    Native.Return (fun native canonical io =>
-      build native canonical (read_field state env io) (read_field state cwd io) call)).
+    Native.Return (fun native canonical environment directory =>
+      build native canonical environment directory lookup)).
 
 Definition source_effects (replace : state_type -> list string -> state_type) :=
   Native.Export (

@@ -18,7 +18,7 @@ if __name__=='__main__':
  text=source[start:end]
  # PATH lookup was independently migrated before this envelope. Include its
  # exact current primitive dictionary, retaining the same observed leaves.
- path_start=source.index('let scope_path_effects io')
+ path_start=source.index('let scope_path_factory =')
  path_end=source.index('let scope_source_effects io',path_start)
  path=source[path_start:path_end]
  text=text.replace('      match Command.classify (fun () -> path_lookup "jj" <> None) name args with','      let selected=Command.classify (fun () -> path_lookup "jj" <> None) name args in\n      dispatch io argv name args selected ctx fail stdin out)')

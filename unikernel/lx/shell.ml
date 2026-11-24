@@ -238,7 +238,10 @@ let scope_environment_effects io out run_command =
     scope_native scope_canonical io
     (fun text -> out.o text) (fun text -> out.e text) run_command
 
-let scope_path_effects = Shell_scope_provider.path_effects Vfs.lookup scope_native scope_canonical
+let scope_path_factory =
+  Shell_scope_provider.path_effects (fun cwd path -> Vfs.lookup ~cwd path) scope_native scope_canonical
+let scope_path_effects io =
+  scope_path_factory (fun () -> io.state.State.state_env) (fun () -> io.state.State.state_cwd)
 
 let scope_source_effects io out run_source =
   Shell_scope_provider.source_effects State.with_pos (scope_path_effects io) io (read_path io)

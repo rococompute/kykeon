@@ -19,7 +19,6 @@ OCaml Native External Type node := "Vfs.node".
 OCaml Native Get AsFunction get_state : io -> state := "state".
 OCaml Native Set AsFunction put_state : io -> state -> unit := "state".
 OCaml Native External Value vars : state -> environment := "Shell_state.read_environment".
-OCaml Native External Value directory : state -> string := "Shell_state.read_directory".
 OCaml Native External Value locals : state -> bool := "Shell_state.empty_locals".
 OCaml Native External Value positions : state -> list string := "Shell_state.read_positions".
 OCaml Native External Value environment_record : native_scope -> canonical ->
@@ -27,12 +26,10 @@ OCaml Native External Value environment_record : native_scope -> canonical ->
   (list string -> unit) -> (environment -> unit) -> output -> output -> exec -> environment_ops :=
   "Shell_scope.build_environment".
 OCaml Native External Value path_record : native_scope -> canonical ->
-  (unit -> environment) -> (unit -> string) -> Native.callback string (Native.callback string (option node)) -> path_ops node :=
+  (unit -> environment) -> (unit -> string) -> (string -> string -> option node) -> path_ops node :=
   "Shell_scope.build_path".
 OCaml Native External Value source_record : path_ops node -> read ->
   (unit -> list string) -> (list string -> unit) -> (string -> promise word) ->
   Native.callback exception_value (option word) -> output -> source_ops node := "Shell_scope.build_source".
 
-OCaml Native Callable lookup_call Optional follow := forall (follow : option bool) (cwd : string), string -> option node.
-OCaml Native Apply lookup_at : lookup_call -> option bool -> string -> string -> option node.
 OCaml Native Case returned : exception_value -> option word := "Shell_io.Layout.Return" 1.
