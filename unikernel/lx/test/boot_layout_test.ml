@@ -68,3 +68,26 @@ let ()=
  check ~names:(List.init 10000(fun i->"builtin"^string_of_int i))~twice:true();
  check ~brokers:[]();check ~servers:[]();
  Printf.printf"PASS: %d boot layout ordered VFS/state/getter/fault cases matched\n" !checked
+
+let () =
+ let root_table = Vfs.entries Vfs.root in
+ Hashtbl.clear root_table;
+ let broker_calls = ref [] and resolver_calls = ref 0 in
+ let broker () =
+  broker_calls := "broker" :: !broker_calls;
+  if List.length !broker_calls = 1 then "configured" else "10.0.0.5" in
+ let resolver () = incr resolver_calls; "10.0.0.6" in
+ let existing = Vfs.new_file "existing shell" in
+ Vfs.install "/bin/sh" existing;
+ Boot_layout_runtime.lay_down_system broker resolver ["sh"; "wc"];
+ let lookup path = Option.get (Vfs.lookup ~follow:false ~cwd:"/" path) in
+ assert (lookup "/bin/sh" == existing);
+ assert ((lookup "/tmp").mode = 0o1777);
+ assert ((lookup "/dev/tty").kind = Vfs.Chr "tty");
+ assert ((lookup "/bin/wc").kind = Vfs.Builtin "wc");
+ assert ((lookup "/etc/localtime").kind = Vfs.Symlink "/usr/share/zoneinfo/Etc/UTC");
+ assert (List.length !broker_calls = 2 && !resolver_calls = 1);
+ assert (match Lwt.state (Vfs.read_string (lookup "/etc/hosts")) with
+  | Lwt.Return text -> text = "127.0.0.1 localhost\n10.0.0.5 broker.internal\n"
+  | _ -> false);
+ print_endline "PASS: production boot population preserves existing nodes, modes, kinds and live getters."

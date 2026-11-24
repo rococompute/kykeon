@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'boot_layout_runtime': ("boot_layout_runtime", {"namespace_lookup_uses_default_follow_from_root"},
+                            {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'textutil_timestamp': ("textutil_timestamp", {"negative_fraction_renders_as_zero", "nonnegative_fraction_is_unchanged"},
                            {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2817,6 +2820,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'boot_layout_runtime': ("vfs_storage_native.definition", "boot_layout_primitives.definition"),
+
     'textutil_timestamp': ("textutil_timestamp_primitives.definition",),
 
     'textutil_frontend_catalog': ("textutil_frontend_catalog_primitives.definition",),

@@ -1,0 +1,32 @@
+(** Use the same VFS storage and CLI getter functions during system population. *)
+From Soma Require Import Native.
+From Stdlib Require Import List Strings.String.
+Import vfs_storage_native boot_layout_primitives.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition lookup_from_root lookup path := Native.Call_callback lookup_in (lookup,(None,("/",path))).
+
+Definition lay_down_system (broker nameserver : unit -> string) (names : list string) :=
+  Native.Export (
+    mkdir <- Native.Call_callback mkdir tt ;;
+    set_mode <- Native.Call_callback set_mode tt ;;
+    mk <- Native.Call_callback mk tt ;;
+    install <- Native.Call_callback install tt ;;
+    lookup <- Native.Call_callback lookup tt ;;
+    write <- Native.Call_callback write tt ;;
+    dirname <- Native.Call_callback dirname tt ;;
+    run <- Native.Call_callback execute tt ;;
+    lookup_node <- Native.New_callback (fun _ => lookup_from_root lookup) ;;
+    make_node <- Native.New_callback2 (fun _ requested mode =>
+      select <- Native.Call_callback choose_kind tt ;;
+      device <- Native.New_callback (fun _ text => Native.Call_callback make_device text) ;;
+      link <- Native.New_callback (fun _ text => Native.Call_callback make_symlink text) ;;
+      builtin <- Native.New_callback (fun _ text => Native.Call_callback make_builtin text) ;;
+      Native.Return (mk (select device link builtin requested) mode)) ;;
+    ops <- Native.Call_callback build
+      (mkdir,(set_mode,(make_node,(install,(lookup_node,(write,(broker,(nameserver,dirname)))))))) ;;
+    Native.tail_invoke (fun _ => run ops names)).
+
+Definition main := lay_down_system.

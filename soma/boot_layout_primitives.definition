@@ -1,0 +1,33 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import vfs_storage_native.
+Local Notation word := PrimInt63.int.
+
+OCaml Native External Type requested_kind := "Boot_layout.node_kind".
+OCaml Native External Type operations (N : Type) := "Boot_layout.operations".
+OCaml Native External Value choose_kind :
+  Native.callback string kind -> Native.callback string kind -> Native.callback string kind ->
+  requested_kind -> kind := "Boot_layout.choose_kind".
+OCaml Native Constructor make_device : string -> kind := "Vfs_storage.Storage.Chr" 1.
+OCaml Native Constructor make_symlink : string -> kind := "Vfs_storage.Storage.Symlink" 1.
+OCaml Native Constructor make_builtin : string -> kind := "Vfs_storage.Storage.Builtin" 1.
+OCaml Native External Value mkdir : string -> node := "Vfs.mkdir_p".
+OCaml Native Set AsFunction set_mode : node -> word -> unit := "mode".
+OCaml Native External Value mk : kind -> word -> node := "Vfs.mk".
+OCaml Native External Value install : string -> node -> unit := "Vfs.install".
+OCaml Native External Value write : string -> string -> unit := "Vfs.write_file".
+OCaml Native External Value dirname : string -> string := "Filename.dirname".
+OCaml Native Callable lookup_call Optional follow :=
+  forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native External Value lookup : lookup_call := "Vfs.lookup".
+OCaml Native Apply lookup_in : lookup_call -> option bool -> string -> string -> option node.
+OCaml Native Build build :
+  (string -> node) -> (node -> word -> unit) ->
+  Native.callback requested_kind (Native.callback word node) -> (string -> node -> unit) ->
+  Native.callback string (option node) -> (string -> string -> unit) ->
+  (unit -> string) -> (unit -> string) -> (string -> string) -> operations node :=
+  "mkdir_node" "change_mode" "make_node" "install_node" "lookup_node" "write_file"
+  "read_broker" "read_nameserver" "parent_path".
+OCaml Native External Value execute : operations node -> list string -> unit :=
+  "Boot_layout.run".

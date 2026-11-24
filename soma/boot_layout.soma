@@ -105,5 +105,12 @@ Definition run {N} (ops : operations N) names := Native.Export (
   Native.Bind (Native.New_callback (execute ops))
     (fun execute => Native.Call_callback execute (start names))).
 
+Definition choose_kind {K : Type} (device symlink builtin : string -> K) requested :=
+  match requested with
+  | Character name => device name
+  | Symbolic_link target => symlink target
+  | Builtin name => builtin name
+  end.
+
 Definition main:=(@start,@ifmissing,@write_missing,@hosts,@zone,@localtime,@resolver,@make_builtins,
- @builtin_directories,@make_devices,@make_directories,utc,directories,devices,passwd,group,localhost,os_release,@run).
+ @builtin_directories,@make_devices,@make_directories,utc,directories,devices,passwd,group,localhost,os_release,@run,@choose_kind).

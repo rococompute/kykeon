@@ -1,0 +1,10 @@
+let lay_down_system () = Lx.Boot_layout.run {
+  mkdir_node=Lx.Vfs.mkdir_p;change_mode=(fun node mode -> node.Lx.Vfs.mode <- mode);
+  make_node=(fun kind mode -> Lx.Vfs.mk (match kind with
+    |Lx.Boot_layout.Character name -> Lx.Vfs.Chr name
+    |Lx.Boot_layout.Symbolic_link target -> Lx.Vfs.Symlink target
+    |Lx.Boot_layout.Builtin name -> Lx.Vfs.Builtin name) mode);
+  install_node=Lx.Vfs.install;lookup_node=Lx.Vfs.lookup ~cwd:"/";write_file=Lx.Vfs.write_file;
+  read_broker=argument_getters.getter_broker;read_nameserver=argument_getters.getter_nameserver;parent_path=Filename.dirname;
+} Lx.Shell.builtins
+

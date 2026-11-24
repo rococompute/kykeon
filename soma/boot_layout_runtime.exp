@@ -1,0 +1,3 @@
+Theorem namespace_lookup_uses_default_follow_from_root : forall lookup path,
+  lookup_from_root lookup path = Native.Call_callback lookup_in (lookup,(None,("/",path))).
+Proof. reflexivity. Qed.
