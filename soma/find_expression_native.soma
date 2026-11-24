@@ -1,0 +1,52 @@
+(** Native stream and promise boundaries for the checked Find expression. *)
+From Soma Require Native.
+From Soma Require Import Handles.
+From Stdlib Require Import List Strings.String.
+Import find_expression_runtime.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition invoke_primary {P} (primary : unit -> expression P)
+    (stream : reference (list string)) tokens
+    (next : expression P -> list string -> Native.program (Native.result (expression P) string)) :=
+  Native.Bind (Native.Write_reference stream tokens) (fun _ =>
+    Native.Invoke primary (fun value =>
+      Native.Bind (Native.Read_reference stream) (fun remaining => next value remaining))).
+
+Inductive parser_view P :=
+| Resume (state : parser P)
+| Delegate (tokens : list string) (next : expression P -> list string -> parser P)
+| Success (value : expression P) (tokens : list string)
+| Invalid (message : string) (tokens : list string).
+Arguments Resume {P} _. Arguments Delegate {P} _ _.
+Arguments Success {P} _ _. Arguments Invalid {P} _ _.
+
+Definition parse_with {P} (primary : unit -> expression P) stream := Native.Export (
+  initialize <- Native.Call_callback (initialize P) tt ;;
+  step <- Native.Call_callback (step P) tt ;;
+  advance <- Native.Call_callback (advance P) tt ;;
+  ready <- Native.Call_callback (ready P) tt ;;
+  choose <- Native.Call_callback (choose_action P (parser_view P)) tt ;;
+  let view := choose Resume Delegate Success Invalid in
+  drive <- Native.New_callback (fun again current =>
+    Native.loop_values_then advance ready current (fun boundary =>
+      match view boundary with
+      | Resume state => Native.Call_callback again (step state)
+      | Delegate tokens next => invoke_primary primary stream tokens
+        (fun value remaining => Native.Call_callback again (step (next value remaining)))
+      | Success value tokens => Native.Bind (Native.Write_reference stream tokens)
+        (fun _ => Native.Return (Native.Ok value))
+      | Invalid message tokens => Native.Bind (Native.Write_reference stream tokens)
+        (fun _ => Native.Return (Native.Error message))
+      end)) ;;
+  tokens <- Native.Read_reference stream ;;
+  Native.Call_callback drive (step (initialize tokens))).
+
+Definition evaluate {E} (tree : expression (E -> promise bool)) := Native.Export (
+  evaluate <- Native.Call_callback (evaluate_using E) tt ;;
+  bind <- Native.Call_callback bind_bool tt ;;
+  map <- Native.Call_callback map_bool tt ;;
+  value <- Native.Call_callback return_bool tt ;;
+  Native.Return (evaluate bind map value tree)).
+Definition main := (@parse_with,@evaluate).

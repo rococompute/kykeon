@@ -55,10 +55,10 @@ OCaml Native External Callback expression_outcome :
   Native.result expression string -> expression_result := "Find_command.expression_outcome".
 
 OCaml Native External Value parse :
-  (unit -> expression) -> stream -> Native.result expression string := "Find_expression_adapter.parse_with".
+  (unit -> expression) -> stream -> Native.result expression string := "Find_expression_native.parse_with".
 OCaml Native External Value default_action : bool -> expression -> primitive -> expression :=
   "Find_expression.native_default".
-OCaml Native External Value evaluate_tree : expression -> primitive := "Find_expression_adapter.evaluate".
+OCaml Native External Value evaluate_tree : expression -> primitive := "Find_expression_native.evaluate".
 OCaml Native External Value traverse :
   string -> Handles.reference bool -> Handles.reference (option word) ->
   Handles.reference word -> Handles.reference bool -> (Handles.exception_value -> bool) ->

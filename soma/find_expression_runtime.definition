@@ -1,0 +1,29 @@
+From Soma Require Native Handles.
+From Stdlib Require Import List Strings.String.
+
+OCaml Native External Type expression (P : Type) := "Find_expression.expr".
+OCaml Native External Type parser (P : Type) := "Find_expression.parser0".
+OCaml Native External Type action (P : Type) := "Find_expression.action".
+OCaml Native External Value initialize : forall P : Type, list string -> parser P := "Find_expression.start".
+OCaml Native External Value step : forall P : Type, parser P -> action P := "Find_expression.step".
+OCaml Native External Value advance : forall P : Type, action P -> action P := "Find_expression.advance_action".
+OCaml Native External Value ready : forall P : Type, action P -> option (action P) := "Find_expression.ready_action".
+OCaml Native External Value choose_action :
+  forall P R : Type,
+  (parser P -> R) ->
+  (list string -> (expression P -> list string -> parser P) -> R) ->
+  (expression P -> list string -> R) ->
+  (string -> list string -> R) -> action P -> R :=
+  "Find_expression.choose_action".
+
+OCaml Native External Value bind_bool :
+  Handles.promise bool -> (bool -> Handles.promise bool) -> Handles.promise bool := "Lwt.bind".
+OCaml Native External Value map_bool :
+  (bool -> bool) -> Handles.promise bool -> Handles.promise bool := "Lwt.map".
+OCaml Native External Value return_bool : bool -> Handles.promise bool := "Lwt.return".
+OCaml Native External Value evaluate_using :
+  forall E : Type,
+  (Handles.promise bool -> (bool -> Handles.promise bool) -> Handles.promise bool) ->
+  ((bool -> bool) -> Handles.promise bool -> Handles.promise bool) ->
+  (bool -> Handles.promise bool) -> expression (E -> Handles.promise bool) -> E -> Handles.promise bool :=
+  "Find_expression.evaluate_using".

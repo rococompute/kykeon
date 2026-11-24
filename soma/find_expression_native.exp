@@ -1,0 +1,6 @@
+Theorem primary_observes_written_stream : forall P (primary : unit -> expression P) stream tokens next,
+  invoke_primary primary stream tokens next =
+    Native.Bind (Native.Write_reference stream tokens) (fun _ =>
+      Native.Invoke primary (fun value =>
+        Native.Bind (Native.Read_reference stream) (fun remaining => next value remaining))).
+Proof. reflexivity. Qed.

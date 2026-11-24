@@ -87,4 +87,29 @@ Fixpoint evaluate {P E L} (native : evaluation_intrinsics P E L) tree entry := m
 Definition native_expression := expr (entry -> Handles.promise bool).
 Definition native_default has_action (tree : native_expression) :=
   default_action has_action tree.
-Definition main := (initial,@start,@step,@default_action,@evaluate,native_default).
+Definition advance_action {P} (current : action P) :=
+  match current with More state => step state | _ => current end.
+Definition ready_action {P} (current : action P) :=
+  match current with More _ => None | _ => Some current end.
+Definition choose_action {P R}
+    (more : parser P -> R)
+    (primary : list string -> (expr P -> list string -> parser P) -> R)
+    (parsed : expr P -> list string -> R) (bad : string -> list string -> R)
+    (current : action P) :=
+  match current with
+  | More state => more state
+  | Primary tokens next => primary tokens next
+  | Parsed value tokens => parsed value tokens
+  | Bad message tokens => bad message tokens
+  end.
+Definition evaluate_using {E}
+    (bind : Handles.promise bool -> (bool -> Handles.promise bool) -> Handles.promise bool)
+    (map : (bool -> bool) -> Handles.promise bool -> Handles.promise bool)
+    (value : bool -> Handles.promise bool) (tree : expr (E -> Handles.promise bool)) entry :=
+  evaluate {|
+    evaluate_primitive := (fun primitive entry => primitive entry);
+    evaluate_bind := bind; evaluate_map := (fun pending mapper => map mapper pending);
+    evaluate_return := value
+  |} tree entry.
+Definition main := (initial,@start,@step,@default_action,@evaluate,native_default,
+  @advance_action,@ready_action,@choose_action,@evaluate_using).
