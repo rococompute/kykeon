@@ -140,3 +140,30 @@ let ()=List.iter(fun args->
  for kind=0 to 3 do for fault=0 to List.length events do check~mode:1~fault~kind C.Builtin_time args done done
  )[[];["cmd"];["-p";"cmd";"arg"]];
  Printf.printf"shell clock: delayed command/output fault prefixes preserve saved Lwt context and failure scope\n%!"
+
+let () =
+ let module Frozen = Shell_clock_adapter in
+ let module Checked = Shell_clock in
+ let marker = N.Injected 155 in
+ let run call =
+  let context = Lwt.new_key () in
+  let observed = ref [] in
+  let input, resolve = Lwt.wait () in
+  let command _ = observed := Lwt.get context :: !observed; input in
+  let render _ = observed := Lwt.get context :: !observed; raise marker in
+  let result = Lwt.with_value context (Some 40) (fun () -> call command render) in
+  let pending = Lwt.is_sleeping result in
+  Lwt.with_value context (Some 60) (fun () -> Lwt.wakeup resolve 21);
+  let same = match Lwt.state result with Lwt.Fail error -> error == marker | _ -> false in
+  pending,same,List.rev !observed
+ in
+ let frozen command render =
+  Frozen.time (fun () -> 40) command
+    {now=(fun () -> 60);subtract=(-);render;emit=(fun _ -> Lwt.return_unit)} ["cmd"] in
+ let checked command render =
+  Checked.time (fun () -> 40) command
+    {now=(fun () -> 60);subtract=(-);render;emit=(fun _ -> Lwt.return_unit)} ["cmd"] in
+ let old = run frozen and fresh = run checked in
+ if fresh <> old || fresh <> (true,true,[Some 40;Some 40]) then
+  failwith "frozen time changed pending stage, callback context or exception identity";
+ print_endline "PASS: frozen time retains exact pending stage, context and exception identity."

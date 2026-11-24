@@ -469,9 +469,9 @@ let clock_texts () = {
   whoami_line="agent\n";hostname_line="mirage\n";nproc_line="1\n";timeout_missing="timeout: missing operand\n";newline="\n";
 }
 let sleep_clock_effects = {
-  Shell_clock_adapter.fold=List.fold_left;length=String.length;last=String.get;substring=String.sub;parse=float_of_string;zero=(fun () -> 0.);
+  Shell_clock.fold=List.fold_left;length=String.length;last=String.get;substring=String.sub;parse=float_of_string;parse_zero=(fun () -> 0.);
   constant=(function Shell_clock.Seconds -> 1. | Shell_clock.Minutes -> 60. | Shell_clock.Hours -> 3600. | Shell_clock.Days -> 86400. | Shell_clock.Nanoseconds -> 1e9);
-  multiply=(fun a b -> a *. b);add=(fun a b -> a +. b);
+  multiply=(fun a b -> a *. b);add_scalar=(fun a b -> a +. b);
 }
 
 (* Original literal sites and scalar/string/list operations for nl/yes. *)
@@ -721,16 +721,16 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           |other->Fun.id(P.run_scoped effects other))
       | (Command.Builtin_uname | Command.Builtin_whoami | Command.Builtin_hostname | Command.Builtin_nproc | Command.Builtin_id) as compatibility ->
           let operation = match compatibility with Command.Builtin_uname -> Shell_clock.Uname | Command.Builtin_whoami -> Shell_clock.Whoami | Command.Builtin_hostname -> Shell_clock.Hostname | Command.Builtin_nproc -> Shell_clock.Nproc | _ -> Shell_clock.Id in
-          Shell_clock_adapter.compatibility (fun text -> out.o text) (clock_texts ()) operation args
-      | Command.Builtin_sleep -> Shell_clock_adapter.sleep sleep_clock_effects 0. Int64.of_float Mirage_sleep.ns args
+          Shell_clock.compatibility_output (fun text -> out.o text) (clock_texts ()) operation args
+      | Command.Builtin_sleep -> Shell_clock.sleep sleep_clock_effects 0. Int64.of_float Mirage_sleep.ns args
       | Command.Builtin_timeout ->
-          Shell_clock_adapter.timeout_command {
-            length=String.length;drop=Cmd.drop;all=String.for_all;
+          Shell_clock.timeout_command {
+            timeout_size=String.length;drop=Cmd.drop;all=String.for_all;
             delegate=(fun cmd -> command io cmd ~stdin out);
             missing=(fun () -> fail ~rc:125 (clock_texts ()).Shell_clock.timeout_missing);
           } args
       | Command.Builtin_time ->
-          Shell_clock_adapter.time (fun () -> !Vfs.now ()) (fun cmd -> command io cmd ~stdin out) {
+          Shell_clock.time (fun () -> !Vfs.now ()) (fun cmd -> command io cmd ~stdin out) {
             now=(fun () -> !Vfs.now ());subtract=(fun now start -> now -. start);
             render=(fun dt -> Printf.sprintf "\nreal\t%dm%.3fs\nuser\t0m0.000s\nsys\t0m0.000s\n" (int_of_float (dt /. 60.)) (Float.rem dt 60.));
             emit=(fun text -> out.e text);

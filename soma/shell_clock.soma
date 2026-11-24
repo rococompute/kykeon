@@ -70,4 +70,142 @@ Definition time_after{F}start status:time_action F:=Time_clock(fun now=>Time_sub
 Definition time_command args:=match args with first::tail=>if String.eqb first "-p"then tail else args|[]=>[]end.
 Definition time_start{F}args:time_action F:=Time_clock(fun start=>let command:=time_command args in match command with
 |[]=>Time_pure zero(time_after start)|_=>Time_call command(time_after start)end).
-Definition main:=(compat,duration_character,timeout_start,timeout_length,timeout_numeric,parse_text,@sleep_item,@sleep_duration,@time_start).
+Definition policy_entries:=(compat,duration_character,timeout_start,timeout_length,timeout_numeric,parse_text,@sleep_item,@sleep_duration,@time_start).
+
+From Soma Require Import Native.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition compatibility_output output pool operation args :=
+  Native.Export (Native.Promise_map (fun _ => output (compat pool operation args))
+    (fun _ => Native.Export (Native.Return zero))).
+
+Record timeout_effects := {
+  timeout_size : string -> word;
+  drop : word -> string -> string;
+  all : (ascii -> bool) -> string -> bool;
+  delegate : list string -> promise word;
+  missing : unit -> promise word
+}.
+
+Definition timeout_execute e (run : Native.callback timeout_action (promise word)) action :=
+  match action with
+  | Timeout_strip args => Native.Call_callback run (timeout_start args)
+  | Timeout_length text tail =>
+      Native.Invoke (fun _ => timeout_size e text)
+        (fun length => Native.Call_callback run (timeout_length text tail length))
+  | Timeout_numeric text offset tail =>
+      Native.Invoke (fun _ => drop e offset text) (fun suffix =>
+        Native.Invoke (fun _ => all e duration_character suffix) (fun numeric =>
+          Native.Call_callback run (timeout_numeric tail numeric)))
+  | Timeout_delegate command => Native.tail_invoke (fun _ => delegate e command)
+  | Timeout_missing => Native.tail_invoke (missing e)
+  end.
+
+Definition timeout_command e args := Native.Export (
+  run <- Native.New_callback (timeout_execute e) ;;
+  Native.Call_callback run (timeout_start args)).
+
+Section Sleep.
+Context {F : Type}.
+
+Record sleep_effects := {
+  fold : Native.callback F (Native.callback string F) -> F -> list string -> F;
+  length : string -> word;
+  last : string -> word -> ascii;
+  substring : string -> word -> word -> string;
+  parse : string -> F;
+  parse_zero : unit -> F;
+  constant : scale -> F;
+  multiply : F -> F -> F;
+  add_scalar : F -> F -> F
+}.
+
+Definition parse_string_step e (run : Native.callback parse_action string) action :=
+  match action with
+  | Parse_done text => Native.Return text
+  | Parse_length text next => Native.Invoke (fun _ => length e text)
+      (fun size => Native.Call_callback run (next size))
+  | Parse_last text index next => Native.Invoke (fun _ => last e text index)
+      (fun suffix => Native.Call_callback run (next suffix))
+  | Parse_substring text size => Native.Invoke (fun _ => substring e text zero size) Native.Return
+  end.
+
+Definition parse_float e text := Native.Protect (
+  run <- Native.New_callback (parse_string_step e) ;;
+  source <- Native.Call_callback run (parse_text text) ;;
+  Native.Invoke (fun _ => parse e source) Native.Return)
+  (fun _ => Native.Invoke (parse_zero e) Native.Return).
+
+Definition evaluate_sleep e (run : Native.callback (sleep_step F) F) action :=
+  let invoke {A} (primitive : unit -> A) next :=
+    Native.Invoke primitive (fun value => Native.Call_callback run (next value)) in
+  match action with
+  | Sleep_parse text next => Native.Bind (parse_float e text)
+      (fun value => Native.Call_callback run (next value))
+  | Sleep_length text next => invoke (fun _ => length e text) next
+  | Sleep_last text index next => invoke (fun _ => last e text index) next
+  | Sleep_constant scale next => invoke (fun _ => constant e scale) next
+  | Sleep_multiply left_value right_value next =>
+      invoke (fun _ => multiply e left_value right_value) next
+  | Sleep_add left_value right_value next => invoke (fun _ => add_scalar e left_value right_value) next
+  | Sleep_value value => Native.Return value
+  end.
+
+Definition measure_duration e initial args :=
+  run <- Native.New_callback (evaluate_sleep e) ;;
+  each <- Native.New_callback2 (fun _ total text => Native.Call_callback run (sleep_item total text)) ;;
+  Native.Invoke (fun _ => fold e each initial args)
+    (fun total => Native.Call_callback run (sleep_duration total)).
+
+Definition sleep {N : Type} e initial (convert : F -> N) (wait : N -> promise unit) args :=
+  Native.Export (Native.Promise_map_entry
+    (fun _ => Native.Export (
+      duration <- measure_duration e initial args ;;
+      Native.Invoke (fun _ => wait (convert duration)) Native.Return))
+    (fun _ => Native.Export (Native.Return zero))).
+End Sleep.
+
+Section Time.
+Context {F : Type}.
+
+Record time_finish := {
+  now : unit -> F;
+  subtract : F -> F -> F;
+  render : F -> string;
+  emit : string -> promise unit
+}.
+
+Definition finish_time e (run : Native.callback (time_action F) (promise word)) action :=
+  let invoke {A} (primitive : unit -> A) next :=
+    Native.Invoke primitive (fun value => Native.Call_callback run (next value)) in
+  match action with
+  | Time_clock next => invoke (now e) next
+  | Time_subtract current start next => invoke (fun _ => subtract e current start) next
+  | Time_render duration next => invoke (fun _ => render e duration) next
+  | Time_emit text status => Native.Promise_map (fun _ => emit e text)
+       (fun _ => Native.Export (Native.Return status))
+  | _ => Native.Assert_failure "lx/shell_clock_adapter.ml" 38 40
+  end.
+
+Definition finish_after e next status := Native.Export (
+  run <- Native.New_callback (finish_time e) ;;
+  Native.Call_callback run (next status)).
+
+Definition start_time clock command finish (run : Native.callback (time_action F) (promise word))
+  action :=
+  match action with
+  | Time_clock next => Native.Invoke clock (fun value => Native.Call_callback run (next value))
+  | Time_call cmd next => Native.Promise_bind (fun _ => command cmd) (finish_after finish next)
+  | Time_pure status next => Native.Promise_bind_entry
+      (fun _ => Native.Export (Native.Promise_return status)) (finish_after finish next)
+  | _ => Native.Assert_failure "lx/shell_clock_adapter.ml" 43 5
+  end.
+
+Definition time clock command finish args := Native.Export (
+  run <- Native.New_callback (start_time clock command finish) ;;
+  Native.Call_callback run (time_start args)).
+End Time.
+
+Definition main := (policy_entries, compatibility_output, timeout_command, @sleep, @time).
