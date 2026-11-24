@@ -187,4 +187,195 @@ Definition step {O B} (native : policy_intrinsics O B) current : action O := mat
    else if eq status 255%uint63 then Map_report ("xargs: " ++ policy_head native argv ++ ": exited with status 255; aborting
 ") 124%uint63
    else More (Execute opts command replacement rest (if lt status 126%uint63 then 123%uint63 else worst)) end.
-Definition main := (option_spec,@quote_start,@quote_step,@leading_step,@replacement_step,chunk_step,@delimiter,@step).
+Definition policy_entries := (option_spec,@quote_start,@quote_step,@leading_step,@replacement_step,chunk_step,@delimiter,@step).
+
+From Soma Require Import Native.
+Import find_xargs_primitives.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition quote_outcome {B} (action : quote_action B) := match action with
+  | Quote_done words => Some (inl words)
+  | Quote_error message => Some (inr message)
+  | Quote_more _ => None
+  end.
+Definition advance_quote {B} (native : bytes_intrinsics B) action := match action with
+  | Quote_more state => quote_step native state
+  | _ => action
+  end.
+Definition quote_program {B} (native : bytes_intrinsics B) text :=
+  Native.loop_values (advance_quote native) quote_outcome (Quote_more (quote_start native text)).
+Definition quoted_with {B} (native : bytes_intrinsics B) text := Native.Export (quote_program native text).
+
+Definition leading_program {B} (native : bytes_intrinsics B) text :=
+  Native.loop_values (fun state => match state with
+    | Leading_more index => leading_step native text index | _ => state end)
+    (fun state => match state with Leading_done text => Some text | _ => None end) (Leading_more 0).
+Definition leading_with {B} (native : bytes_intrinsics B) text := Native.Export (leading_program native text).
+
+Definition replace_program {B} (native : bytes_intrinsics B) needle replacement text :=
+  Native.loop_values (fun state => match state with
+    | Replacement_more state => replacement_step native needle replacement state
+    | _ => state end)
+    (fun state => match state with Replacement_done text => Some text | _ => None end)
+    (Replacement_more {|replacement_remaining := text; replacement_parts := []|}).
+Definition replace_with {B} (native : bytes_intrinsics B) needle replacement text :=
+  Native.Export (replace_program native needle replacement text).
+
+Definition chunks_program quote per values :=
+  Native.loop_values (fun action => match action with
+    | Chunk_more state => chunk_step per state
+    | Chunk_quote text next => Chunk_more (next (quote text))
+    | _ => action end)
+    (fun state => match state with Chunk_done answer => Some answer | _ => None end)
+    (Chunk_more (Chunk_descend values [])).
+
+Definition chunks_with {B} (native : bytes_intrinsics B) per values := Native.Export (
+  quote <- Native.New_callback (fun _ => quote_program native) ;;
+  as_quote <- Native.Call_callback (borrow1 string (list string + string)%type) tt ;;
+  chunks_program (as_quote quote) per values).
+
+Definition bytes_program :=
+  length <- Native.Call_callback length_text tt ;;
+  get <- Native.Call_callback get_byte tt ;;
+  substring <- Native.Call_callback substr tt ;;
+  code <- Native.Call_callback code tt ;;
+  index <- Native.Call_callback index_byte tt ;;
+  trim <- Native.Call_callback trim tt ;;
+  split <- Native.Call_callback split_byte tt ;;
+  unescape <- Native.Call_callback unescape tt ;;
+  cut <- Native.Call_callback cut tt ;;
+  create <- Native.Call_callback buffer_new tt ;;
+  contents <- Native.Call_callback contents tt ;;
+  add_char <- Native.New_callback2 (fun _ buffer value =>
+    done <- Native.Call_callback buffer_add (buffer,value) ;; Native.Return buffer) ;;
+  add_text <- Native.New_callback2 (fun _ buffer value =>
+    done <- Native.Call_callback buffer_append (buffer,value) ;; Native.Return buffer) ;;
+  clear <- Native.New_callback (fun _ buffer =>
+    done <- Native.Call_callback buffer_clear buffer ;; Native.Return buffer) ;;
+  native_add <- Native.Call_callback (borrow2 Native.text_buffer ascii Native.text_buffer) tt ;;
+  native_append <- Native.Call_callback (borrow2 Native.text_buffer string Native.text_buffer) tt ;;
+  native_clear <- Native.Call_callback (borrow1 Native.text_buffer Native.text_buffer) tt ;;
+  Native.Return {|
+    byte_length := length; byte_get := get; byte_sub := substring; byte_code := code; byte_index := index;
+    byte_trim := trim; byte_split := split; byte_unescape := unescape; byte_cut := cut;
+    byte_buffer := create; byte_add := native_add add_char; byte_append := native_append add_text;
+    byte_clear := native_clear clear; byte_contents := contents
+  |}.
+
+Definition unpack {A} (result : Native.result A string) : A + string :=
+  match result with Native.Ok value => inl value | Native.Error message => inr message end.
+
+Definition native_arg flag := match flag with
+  | No_argument => Native.Call_callback no_argument tt
+  | Required_argument => Native.Call_callback required_argument tt
+  | Optional_argument => Native.Call_callback optional_argument tt
+  end.
+Definition native_spec :=
+  convert <- Native.New_callback (fun _ '(names,arity) =>
+    flag <- native_arg arity ;;
+    Native.Return (names,flag)) ;;
+  Native.List_map convert option_spec.
+
+Local Notation parsed_options := (list (string * option string))%type.
+Definition built_policy bytes spec :=
+  parse <- Native.New_callback (fun _ args =>
+    result <- Native.Call_callback getopt (true,(spec,args)) ;;
+    Native.Return (unpack result)) ;;
+  default <- Native.New_callback3 (fun _ opt name value => Native.Call_callback int_option (opt,(name,value))) ;;
+  quote <- Native.New_callback (fun _ => quote_program bytes) ;;
+  leading <- Native.New_callback (fun _ => leading_program bytes) ;;
+  replace <- Native.New_callback3 (fun _ => replace_program bytes) ;;
+  as_parser <- Native.Call_callback (borrow1 (list string) ((parsed_options * list string) + string)%type) tt ;;
+  as_default <- Native.Call_callback (borrow3 parsed_options string word word) tt ;;
+  as_quote <- Native.Call_callback (borrow1 string (list string + string)%type) tt ;;
+  as_leading <- Native.Call_callback (borrow1 string string) tt ;;
+  as_replace <- Native.Call_callback (borrow3 string string string string) tt ;;
+  chunks <- Native.New_callback2 (fun _ => chunks_program (as_quote quote)) ;;
+  as_chunks <- Native.Call_callback (borrow2 word (list string) (list (list string) + string)%type) tt ;;
+  has <- Native.Call_callback has_option tt ;;
+  value <- Native.Call_callback get_option tt ;;
+  integer <- Native.Call_callback parse_integer tt ;;
+  required <- Native.Call_callback required tt ;;
+  head <- Native.Call_callback head tt ;;
+  Native.Return {|policy_bytes := bytes;policy_getopt := as_parser parse;policy_has := has;
+    policy_value := value;policy_int_value := as_default default;policy_int := integer;
+    policy_required := required;policy_head := head;checked_quote := as_quote quote;
+    checked_leading := as_leading leading;checked_replace := as_replace replace;checked_chunks := as_chunks chunks|}.
+
+Record operations := {
+  read_file : string -> promise (Native.result string string);
+  input : unit -> promise string;
+  stdout : string -> promise unit;
+  stderr : string -> promise unit;
+  run_cmd : Native.callback (list string) (promise word)
+}.
+
+Definition runtime_step {O B} (native : policy_intrinsics O B) e (run : Native.callback (work O) (promise word)) current :=
+  let continue next := Native.Call_callback run next in
+  let map_output output text status := Native.Promise_map (fun _ => output text)
+    (fun _ => Native.Export (Native.Return status)) in
+  match step native current with
+  | More next => continue next
+  | find_xargs.Return status => Native.Promise_return status
+  | Read_file path next => Native.Promise_bind (fun _ => read_file e path)
+      (fun result => Native.Export (continue (next (unpack result))))
+  | Read_stdin next => Native.Promise_bind_entry
+      (fun _ => Native.Export (Native.Promise_map (input e)
+        (fun text => Native.Export (Native.Return (inl text)))))
+      (fun result => Native.Export (continue (next result)))
+  | Before_run verbose next => Native.Promise_bind_entry
+      (fun _ => Native.Export (match verbose with
+        | Some text => Native.tail_invoke (fun _ => stderr e text)
+        | None => Native.Promise_unit end))
+      (fun _ => Native.Export (continue next))
+  | find_xargs.Invoke argv next => Native.Promise_bind_entry
+      (fun _ => Native.Export (Native.Call_callback (run_cmd e) argv))
+      (fun status => Native.Export (continue (next status)))
+  | Map_output text status => map_output (stdout e) text status
+  | Map_report text status => map_output (stderr e) text status
+  end.
+
+Definition run_program {O B} (native : policy_intrinsics O B) e args :=
+  run <- Native.New_callback (runtime_step native e) ;;
+  Native.Call_callback run (Start args).
+Definition run_with {O B} (native : policy_intrinsics O B) e args :=
+  Native.Export (run_program native e args).
+
+Definition run_command native ctx operands :=
+  read <- Native.Call_callback read_path tt ;;
+  input <- Native.Call_callback get_stdin ctx ;;
+  stdout <- Native.Call_callback get_stdout ctx ;;
+  stderr <- Native.Call_callback get_err ctx ;;
+  run <- Native.New_callback (fun _ argv =>
+    output <- Native.Call_callback run_out ctx ;;
+    call <- Native.Call_callback get_run ctx ;;
+    stdin <- Native.Call_callback no_input tt ;;
+    Native.Call_callback dispatch (call,(argv,(stdin,output)))) ;;
+  run_program native {|read_file := read ctx;input := input;stdout := stdout;stderr := stderr;run_cmd := run|}
+    operands.
+
+Record native_runtime := {
+  byte_operations : bytes_intrinsics Native.text_buffer;
+  intrinsics : policy_intrinsics parsed_options Native.text_buffer;
+  spec : list (list string * argument_kind);
+  xargs : Native.callback context (Native.callback (list string) (promise word));
+  split_quoted : Native.callback string (Native.result (list string) string);
+  delim_of : string -> ascii
+}.
+
+Definition runtime := Native.Export (
+  bytes <- bytes_program ;;
+  spec <- native_spec ;;
+  intrinsic <- built_policy bytes spec ;;
+  xargs <- Native.New_callback2 (fun _ => run_command intrinsic) ;;
+  split <- Native.New_callback (fun _ text =>
+    answer <- quote_program bytes text ;;
+    Native.Return (match answer with inl words => Native.Ok words | inr error => Native.Error error end)) ;;
+  Native.Return {|byte_operations := bytes;intrinsics := intrinsic;spec := spec;xargs := xargs;
+    split_quoted := split;delim_of := delimiter bytes|}).
+
+Definition replace_all := Native.Export (bytes <- bytes_program ;;
+  Native.New_callback3 (fun _ => replace_program bytes)).
+
+Definition main := (policy_entries, @quoted_with, @leading_with, @replace_with, @chunks_with, @run_with, runtime, replace_all).

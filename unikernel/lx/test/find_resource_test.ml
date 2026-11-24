@@ -2,7 +2,6 @@
    Allocation assertions allow fixed extraction overhead, but no input-sized
    discarded string copies. Large lists must retain native tail-safe behavior. *)
 module X=Find_xargs
-module XA=Find_xargs_adapter
 module A=Find_action
 module AA=Find_action_native
 module E=Find_expression
@@ -64,7 +63,7 @@ let large_lists()=
  check_values "find action kept filter"count(A.filter_tail(fun _->true)values);
  check_values "xargs tail append"(count+1)(X.append_tail values[tail]);
  check_values "action tail append"(count+1)(A.append_tail values[tail]);
- let result=X.step XA.intrinsics(X.Execute([],values,None,[X.Args[tail]],0))in
+ let result=X.step X.runtime.intrinsics(X.Execute([],values,None,[X.Args[tail]],0))in
  (match result with X.Before_run(None,X.Run(_,_,_,argv,_,_))->check_values "xargs command argv"(count+1)argv|_->failwith"xargs invocation plan changed");
  let command=values@["{}"]in
  (match A.compile_step(A.Exec_ready("-exec",command,true))with
@@ -76,10 +75,10 @@ let large_lists()=
  |A.Batch_run argv->check_values "find batch argv"(count+1)argv|_->failwith"nonempty batch skipped");
  (* Actual input with a million kept lines exercises both grouping filters. *)
  let input=String.concat"\n"values in
- (match X.prepare_groups XA.intrinsics[](Some"{}")input with
+ (match X.prepare_groups X.runtime.intrinsics[](Some"{}")input with
  |X.Inl(X.Lines lines)->check "replacement kept lines"(List.length lines=count)|_->failwith"replacement grouping changed");
  let observed=ref 0 in
- let native={XA.intrinsics with X.checked_chunks=(fun _ values->observed:=List.length values;X.Inl[])}in
+ let native={X.runtime.intrinsics with X.checked_chunks=(fun _ values->observed:=List.length values;X.Inl[])}in
  ignore(X.prepare_groups native["L",Some"1"]None input);
  check "line grouping kept lines"(!observed=count)
 let ()=

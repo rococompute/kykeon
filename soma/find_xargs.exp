@@ -15,16 +15,16 @@ Proof. reflexivity. Qed.
 Theorem empty_chunk_finishes : forall per, chunk_step per (Chunk_return (inl []) []) = Chunk_done (inl []).
 Proof. reflexivity. Qed.
 Theorem completed_invocations_keep_status : forall O B (native : policy_intrinsics O B) opts command replacement worst,
- step native (Execute opts command replacement [] worst) = Return worst.
+ step native (Execute opts command replacement [] worst) = find_xargs.Return worst.
 Proof. reflexivity. Qed.
 Theorem run_uses_command_callback : forall O B (native : policy_intrinsics O B) opts command replacement argv rest worst,
- step native (Run opts command replacement argv rest worst) = Invoke argv (fun status => Completed opts command replacement argv rest worst status).
+ step native (Run opts command replacement argv rest worst) = find_xargs.Invoke argv (fun status => Completed opts command replacement argv rest worst status).
 Proof. reflexivity. Qed.
 Theorem status_127_stops : forall O B (native : policy_intrinsics O B) opts command replacement argv rest worst,
- step native (Completed opts command replacement argv rest worst 127%uint63) = Return 127%uint63.
+ step native (Completed opts command replacement argv rest worst 127%uint63) = find_xargs.Return 127%uint63.
 Proof. reflexivity. Qed.
 Theorem status_126_stops : forall O B (native : policy_intrinsics O B) opts command replacement argv rest worst,
- step native (Completed opts command replacement argv rest worst 126%uint63) = Return 126%uint63.
+ step native (Completed opts command replacement argv rest worst 126%uint63) = find_xargs.Return 126%uint63.
 Proof. reflexivity. Qed.
 Theorem status_255_reports_with_map : forall O B (native : policy_intrinsics O B) opts command replacement argv rest worst,
  step native (Completed opts command replacement argv rest worst 255%uint63) = Map_report ("xargs: " ++ policy_head native argv ++ ": exited with status 255; aborting

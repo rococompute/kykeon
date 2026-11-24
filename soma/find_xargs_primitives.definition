@@ -1,0 +1,53 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+Local Notation options := (list (string * option string))%type.
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type argument_kind := "Cmd.arg".
+OCaml Native Constructor no_argument : unit -> argument_kind := "Cmd.No" 0.
+OCaml Native Constructor required_argument : unit -> argument_kind := "Cmd.Req" 0.
+OCaml Native Constructor optional_argument : unit -> argument_kind := "Cmd.Opt" 0.
+OCaml Native External Callback getopt : forall (stop_at_operand : bool),
+  list (list string * argument_kind) -> list string ->
+  Native.result ((options * list string)%type) string := "Cmd.getopt".
+OCaml Native External Value has_option : options -> string -> bool := "Cmd.has".
+OCaml Native External Value get_option : options -> string -> option string := "Cmd.value".
+OCaml Native External Callback int_option : options -> string -> forall (default : word), word := "Cmd.int_value".
+OCaml Native External Value parse_integer : string -> option word := "int_of_string_opt".
+OCaml Native External Value required : option string -> string := "Option.get".
+OCaml Native External Value head : list string -> string := "List.hd".
+
+OCaml Native External Value length_text : string -> nat := "String.length".
+OCaml Native External Value get_byte : string -> nat -> ascii := "String.get".
+OCaml Native External Value substr : string -> nat -> nat -> string := "String.sub".
+OCaml Native External Value code : ascii -> nat := "Char.code".
+OCaml Native External Value index_byte : string -> nat -> ascii -> option nat := "String.index_from_opt".
+OCaml Native External Value trim : string -> string := "String.trim".
+OCaml Native External Value split_byte : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value unescape : string -> string := "Stubs.unescape".
+OCaml Native External Value cut : string -> string -> option ((string * string)%type) := "Stubs.cut".
+OCaml Native External Value buffer_new : nat -> Native.text_buffer := "Buffer.create".
+OCaml Native External Callback buffer_add : Native.text_buffer -> ascii -> unit := "Buffer.add_char".
+OCaml Native External Callback buffer_append : Native.text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Callback buffer_clear : Native.text_buffer -> unit := "Buffer.clear".
+OCaml Native External Value contents : Native.text_buffer -> string := "Buffer.contents".
+
+OCaml Native External Value borrow1 : forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value borrow2 : forall (A B C : Type),
+  Native.callback A (Native.callback B C) -> A -> B -> C := "Fun.id".
+OCaml Native External Value borrow3 : forall (A B C D : Type),
+  Native.callback A (Native.callback B (Native.callback C D)) -> A -> B -> C -> D := "Fun.id".
+
+OCaml Native External Value read_path : context -> string -> promise (Native.result string string) := "Cmd.read_path".
+OCaml Native External Value no_input : Native.callback unit (promise string) := "Cmd.no_input".
+OCaml Native Callable runner := list string -> forall (stdin : Native.callback unit (promise string))
+  (out : Native.callback string (promise unit)), promise word.
+OCaml Native Apply dispatch : runner -> list string ->
+  Native.callback unit (promise string) -> Native.callback string (promise unit) -> promise word.
+OCaml Native Get get_run : context -> runner := "run".
+OCaml Native Get get_stdin : context -> (unit -> promise string) := "stdin".
+OCaml Native Get get_stdout : context -> (string -> promise unit) := "out".
+OCaml Native Get get_err : context -> (string -> promise unit) := "err".
+OCaml Native Get run_out : context -> Native.callback string (promise unit) := "out".

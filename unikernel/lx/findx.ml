@@ -23,7 +23,7 @@ type entry = Soma_owned_820a0aa92e5cd1bdf329209497db000b2be1311d8bcf2cc950e26fed
 
 exception Quit
 
-let replace_all = Find_xargs_adapter.replace_all
+let replace_all = Find_xargs.replace_all
 exception Bad of string
 
 type 'a expression = 'a Find_expression.expr =
@@ -48,7 +48,7 @@ let find ctx args =
 
 (* ---------- xargs ---------- *)
 
-let xargs_spec = Find_xargs_adapter.spec
-let split_quoted = Find_xargs_adapter.split_quoted
-let delim_of = Find_xargs_adapter.delim_of
-let xargs = Find_xargs_adapter.xargs
+let xargs_spec = Find_xargs.runtime.spec
+let split_quoted = Find_xargs.runtime.split_quoted
+let delim_of = Find_xargs.runtime.delim_of
+let xargs = Find_xargs.runtime.xargs

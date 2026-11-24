@@ -4,16 +4,16 @@ module R=Ocaml_find_xargs_reference
 let checks=ref 0
 let check label a b=incr checks;if a<>b then failwith label
 let observe f=try Ok(f())with e->Error(Printexc.to_string e)
-let bytes={A.bytes with P.byte_index=R.String.index_from_opt;byte_trim=R.String.trim;byte_cut=R.Stubs.cut;byte_unescape=R.Stubs.unescape}
-let native={A.intrinsics with
+let bytes={P.runtime.byte_operations with P.byte_index=R.String.index_from_opt;byte_trim=R.String.trim;byte_cut=R.Stubs.cut;byte_unescape=R.Stubs.unescape}
+let native={P.runtime.intrinsics with
  P.policy_bytes=bytes;
  policy_getopt=(fun args->match R.getopt ~stop_at_operand:true R.xargs_spec args with Ok result->P.Inl result|Error message->P.Inr message);
  policy_has=R.has;policy_value=R.value;policy_int_value=(fun opts key default->R.int_value opts key ~default);
  policy_int=R.int_of_string_opt;
- checked_quote=A.quoted_with bytes;checked_leading=A.leading_with bytes;checked_replace=A.replace_with bytes;checked_chunks=A.chunks_with bytes}
+ checked_quote=P.quoted_with bytes;checked_leading=P.leading_with bytes;checked_replace=P.replace_with bytes;checked_chunks=P.chunks_with bytes}
 let quotes text=
  R.calls:=[];let old=observe(fun()->R.split_quoted text)in let trace=List.rev !R.calls in
- R.calls:=[];let current=observe(fun()->match A.quoted_with bytes text with P.Inl words->Ok words|P.Inr message->Error message)in
+ R.calls:=[];let current=observe(fun()->match P.quoted_with bytes text with P.Inl words->Ok words|P.Inr message->Error message)in
  check "quoted bytes/output/index order"(old,trace)(current,List.rev !R.calls)
 let scenario ?fault ?(cancel=false) ?cancel_after ?(production=false) args input file_result statuses mode=
  let run old=
@@ -39,8 +39,8 @@ let scenario ?fault ?(cancel=false) ?cancel_after ?(production=false) args input
    respond "run" status in
   let ctx={Cmd.cwd="/";env=[];out;err;stdin;piped=true;run}in
   let made=try Some(if old then R.xargs ctx args else if production then Findx.xargs ctx args else
-   A.run_with native ~read_file:(fun path->R.call("read-file:"^path);reader ctx path) ~stdin ~out ~err
-    ~run:(fun argv->run argv ~stdin:Cmd.no_input ~out)args),None with e->None,Some(Printexc.to_string e)in
+   P.run_with native {P.read_file=(fun path->R.call("read-file:"^path);reader ctx path);
+    input=stdin;stdout=out;stderr=err;run_cmd=(fun argv->run argv ~stdin:Cmd.no_input ~out)} args),None with e->None,Some(Printexc.to_string e)in
   let phase()=match made with Some promise,_->(match Lwt.state promise with Lwt.Return status->`Return status|Lwt.Fail e->`Failed(Printexc.to_string e)|Lwt.Sleep->`Pending)
    |_,Some error->`Thrown error|_->assert false in
   let observations=ref[("initial",phase(),!remaining,List.rev !R.calls)]in
@@ -71,7 +71,7 @@ let scenario ?fault ?(cancel=false) ?cancel_after ?(production=false) args input
  end;
  count
 let ()=
- check "option specification"R.xargs_spec A.spec;
+ check "option specification"R.xargs_spec P.runtime.spec;
  List.iter quotes["";"a b";"'a b' c";"\"a b\"c";"''\"\"";"a\\ b";"a\\";"'\\n'";"\r\012\000\255";"'bad";"\"bad"];
  for a=0 to 255 do for b=0 to 255 do quotes(String.init 2(function 0->Char.chr a|_->Char.chr b))done done;
  let rng=Random.State.make[|44991;90|]in
@@ -105,12 +105,31 @@ let ()=
  (* Original nonpositive -L/-l and empty replacement recursion can terminate
     via Stack_overflow. These finite observations check non-progress only;
     they do not claim identical terminal resource failures for the drivers. *)
- List.iter(fun per->let rec unfold count state=if count=0 then state else match P.chunk_step per state with P.Chunk_more next->unfold(count-1)next|P.Chunk_quote(text,next)->unfold(count-1)(next(A.quoted_with A.bytes text))|_->failwith"nonpositive group unexpectedly finished"in
+ List.iter(fun per->let rec unfold count state=if count=0 then state else match P.chunk_step per state with P.Chunk_more next->unfold(count-1)next|P.Chunk_quote(text,next)->unfold(count-1)(next(P.quoted_with P.runtime.byte_operations text))|_->failwith"nonpositive group unexpectedly finished"in
   match unfold 64(P.Chunk_descend(["line"],[]))with P.Chunk_descend(values,stack)->check "nonpositive input unchanged"["line"]values;check "nonpositive continuation growth"64(List.length stack)|_->assert false)
   [0;-1;min_int];
- let rec unfold count state=if count=0 then state else match P.replacement_step A.bytes "" "x" state with
+ let rec unfold count state=if count=0 then state else match P.replacement_step P.runtime.byte_operations "" "x" state with
   P.Replacement_more next->unfold(count-1)next|_->failwith"empty replacement unexpectedly finished"in
  let state=unfold 64{P.replacement_remaining="text";replacement_parts=[]}in
  check "empty replacement input unchanged""text"state.P.replacement_remaining;check "empty replacement work grows"64(List.length state.P.replacement_parts);
  quotes(String.make 1000000 'x');
  Printf.printf"Xargs: %d lexical/grouping/options/result/context/async-scope/cancellation/fault comparisons passed\n"!checks
+
+let () =
+ let error = Failure (String.make 256 'x') in
+ let gate, wake = Lwt.task () in
+ let context = Lwt.new_key () in
+ let checks = ref [] in
+ let stdin () = checks := Lwt.get context :: !checks; gate in
+ let read_file _ = assert false and run _ = assert false in
+ let out _ = assert false and err _ = assert false in
+ let frozen = Lwt.with_value context (Some 40) (fun () ->
+  A.run_with native ~read_file ~stdin ~out ~err ~run []) in
+ let checked = Lwt.with_value context (Some 40) (fun () ->
+  P.run_with native {read_file;input=stdin;stdout=out;stderr=err;run_cmd=run} []) in
+ if not (Lwt.is_sleeping frozen && Lwt.is_sleeping checked) then failwith "xargs stdin did not suspend";
+ Lwt.with_value context (Some 99) (fun () -> Lwt.wakeup_exn wake error);
+ let seen promise = match Lwt.state promise with Lwt.Fail fault -> fault == error | _ -> false in
+ if !checks <> [Some 40;Some 40] || not (seen frozen && seen checked) then
+  failwith "frozen xargs stdin rejection identity or context changed";
+ print_endline "PASS: frozen xargs stdin preserves the exact rejection and saved scope."

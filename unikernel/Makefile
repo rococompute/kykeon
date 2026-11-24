@@ -856,7 +856,7 @@ lx/pinbox_walk.ml: ../soma/pinbox_walk.soma ../soma/pinbox_walk.exp ../soma/shel
 lx/pinbox_walk.mli: lx/pinbox_walk.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module pinbox_walk
 
-lx/find_xargs.ml: ../soma/find_xargs.soma ../soma/find_xargs.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/find_xargs.ml: ../soma/find_xargs_primitives.definition ../soma/find_xargs.soma ../soma/find_xargs.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module find_xargs
 
 lx/find_xargs.mli: lx/find_xargs.ml

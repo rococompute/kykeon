@@ -57,7 +57,7 @@ OCaml Native Set prune : entry -> bool -> unit := "pruned".
 OCaml Native External Value basename : Native.callback string string := "Filename.basename".
 OCaml Native External Value dirname : Native.callback string string := "Filename.dirname".
 OCaml Native External Value replace : Native.callback string (Native.callback string (Native.callback string string)) :=
-  "Find_xargs_adapter.replace_all".
+  "Find_xargs.replace_all".
 OCaml Native External Value render_ls :
   PrimInt63.int -> PrimInt63.int -> string -> PrimInt63.int -> PrimInt63.int -> string -> string -> string -> string :=
   "Printf.sprintf" With "%9d %6d %s %3d agent agent %8d %s %s%s
