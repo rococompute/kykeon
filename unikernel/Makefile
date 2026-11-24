@@ -386,7 +386,7 @@ lx/textutil_sort.ml: ../soma/textutil_sort.soma ../soma/textutil_sort.exp ../som
 lx/textutil_sort.mli: lx/textutil_sort.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module textutil_sort
 
-lx/kernel_exec.ml: ../soma/kernel_exec.soma ../soma/kernel_exec.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_exec.ml: ../soma/exec_callables.definition ../soma/kernel_exec.soma ../soma/kernel_exec.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_exec
 
 lx/kernel_exec.mli: lx/kernel_exec.ml
@@ -434,7 +434,7 @@ lx/search_match_native.ml: ../soma/search_match_native.soma ../soma/search_match
 lx/search_match_native.mli: lx/search_match_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module search_match_native
 
-lx/kernel_filesystem.ml: ../soma/kernel_filesystem.soma ../soma/kernel_filesystem.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_filesystem.ml: ../soma/exec_callables.definition ../soma/kernel_filesystem.soma ../soma/kernel_filesystem.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_filesystem
 
 lx/kernel_filesystem.mli: lx/kernel_filesystem.ml
@@ -712,7 +712,7 @@ lx/pinbox_protocol.ml: ../soma/pinbox_protocol.soma ../soma/pinbox_protocol.exp 
 lx/pinbox_protocol.mli: lx/pinbox_protocol.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module pinbox_protocol
 
-lx/kernel_network.ml: ../soma/kernel_network.soma ../soma/kernel_network.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_network.ml: ../soma/network_protocol.definition ../soma/kernel_network.soma ../soma/kernel_network.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_network
 
 lx/kernel_network.mli: lx/kernel_network.ml
@@ -1132,7 +1132,7 @@ lx/workspace_control.ml: ../soma/workspace_control_primitives.definition ../soma
 lx/workspace_control.mli: lx/workspace_control.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module workspace_control
 
-lx/kernel_process_calls.ml: ../soma/kernel_process_calls.soma ../soma/kernel_process_calls.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_process_calls.ml: ../soma/process_wait_protocol.definition ../soma/kernel_process_calls.soma ../soma/kernel_process_calls.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_process_calls
 
 lx/kernel_process_calls.mli: lx/kernel_process_calls.ml
