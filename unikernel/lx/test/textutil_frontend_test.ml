@@ -126,7 +126,9 @@ let canonical_leaves()=
  if Textutil.diff_spec!=canonical.diff_table.options||Raw.diff_spec!=Textutil_options_adapter.diff.options then
    failwith"public diff spec does not share its canonical option list";
  let days,(months,(_,(_,(strftime,(_, _)))))=Textutil_date_native.commands in
- if Textutil.diff_spec!=Raw.diff_spec||Textutil.strftime!=strftime||Textutil.days!=days||Textutil.months_long!=months then failwith"canonical helper/table alias changed";
+ if Textutil.diff_spec<>Raw.diff_spec then failwith"canonical diff option list changed";
+ if Textutil.strftime!=strftime||Textutil.days!=days||Textutil.months_long!=months then
+   failwith"canonical native date alias changed";
  if Raw.strftime!=Textutil_date_adapter.strftime||Raw.days!=Textutil_date_adapter.days||Raw.months_long!=Textutil_date_adapter.months_long then failwith"frozen canonical helper/table alias changed";
  if api.Textutil_frontend.strftime!=Textutil.strftime then failwith"date callback identity was wrapped"
 let driver_canaries()=
