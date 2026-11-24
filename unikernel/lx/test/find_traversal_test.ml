@@ -37,11 +37,11 @@ let scenario ?fault ?(fault_errno=false) ?(cancel=false) ?cancel_after ?bounds s
   let native_seen node seen=record("seen:"^label node^":"^String.concat","(List.map label seen));List.memq node seen in
   let native_join a b=record("join:"^a^":"^b);Cmd.join a b in
   R.resolver:=native_resolve;R.children:=native_children;R.seen:=native_seen;R.joiner:=native_join;
-  let mutate entry=
-   if seed land 16<>0&&entry.Find_format_adapter.display="root/dir"then entry.pruned<-true;
+  let mutate display prune=
+   if seed land 16<>0&&display="root/dir"then prune();
    if seed land 32<>0 then begin
     if !count=1 then (depth_first:=not !depth_first;follow:=not !follow;mindepth:=1);
-    if !count=2 then(maxdepth:=Some 1;entry.pruned<-true)
+    if !count=2 then(maxdepth:=Some 1;prune())
    end;
    if seed land 64<>0&& !count=1 then Hashtbl.remove(Vfs.entries root)"broken"in
   let callback name value=
@@ -55,17 +55,21 @@ let scenario ?fault ?(fault_errno=false) ?(cancel=false) ?cancel_after ?bounds s
     Queue.add((fun()->if mode=5 then Lwt.wakeup_exn wake(Failure"delayed callback fault")
      else if mode=6 then Lwt.wakeup_exn wake R.Quit
      else if mode=7 then Lwt.wakeup_exn wake Lwt.Canceled else Lwt.wakeup wake value))pending;promise in
-  let evaluate entry=
-   record(Printf.sprintf"entry:%s:%s:%s:%d"entry.Find_format_adapter.display(label entry.node)(label entry.lnode)entry.depth);
-   mutate entry;callback "evaluate" false in
+  let evaluate display node lnode depth prune=
+   record(Printf.sprintf"entry:%s:%s:%s:%d"display(label node)(label lnode)depth);
+   mutate display prune;callback "evaluate" false in
+  let evaluate_frozen (entry:Find_format_adapter.entry)=
+   evaluate entry.display entry.node entry.lnode entry.depth (fun()->entry.pruned<-true) in
+  let evaluate_source (entry:Findx.entry)=
+   evaluate entry.display entry.node entry.lnode entry.depth (fun()->entry.pruned<-true) in
   let flush()=callback "flush"()in
   let report message=record("report:"^message);callback "error"()in
   let set_failed()=status:=1 in
   let native={(A.intrinsics ~cwd:"/" ~follow ~maxdepth ~mindepth ~depth_first ~is_quit:(function R.Quit->true|_->false))with
    P.native_try_resolve=(fun follow path->try Some(native_resolve follow path)with Vfs.Err _->None);
    native_resolve=native_resolve true;native_children;native_seen;native_join}in
-  let made=try Some(if old then R.run ~follow ~maxdepth ~mindepth ~depth_first ~eval:evaluate ~flush_out:flush ~status {R.cwd="/";err=report} paths
-    else A.run_with native ~evaluate ~flush ~report ~set_failed(P.Traverse paths)),None with e->None,Some(error e)in
+  let made=try Some(if old then R.run ~follow ~maxdepth ~mindepth ~depth_first ~eval:evaluate_frozen ~flush_out:flush ~status {R.cwd="/";err=report} paths
+    else A.run_with native ~evaluate:evaluate_source ~flush ~report ~set_failed(P.Traverse paths)),None with e->None,Some(error e)in
   let phase()=match made with Some promise,_->(match Lwt.state promise with Lwt.Return()->`Return|Lwt.Fail e->`Failed(error e)|Lwt.Sleep->`Pending)
    |_,Some e->`Thrown e|_->assert false in
   let state()= !status,!follow,!depth_first,!maxdepth,!mindepth,List.map(fun(name,node)->name,node.Vfs.mode,List.map fst(Cmd.sorted_entries node))nodes in

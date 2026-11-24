@@ -11,7 +11,7 @@ let control_state(c:A.controls)= !(c.follow),!(c.maxdepth),!(c.mindepth),!(c.dep
 let fixtures kind size mode time=
  let node={Vfs.ino=73;kind=(match kind with 0->Vfs.File{data=Vfs.Disk{off=0;size}}|1->Vfs.Dir(Hashtbl.create 1)|2->Vfs.Symlink "target"|3->Vfs.Chr"null"|_->Vfs.Builtin"echo");mode;mtime=time;nlink=3}in
  let lnode={node with Vfs.ino=74;kind=Vfs.Symlink "link/target";mode=0o777}in
- let current={Find_format_adapter.display="./dir/name.txt";rel="name.txt";node;lnode;depth=4;start="./dir";pruned=false}in
+ let current={Findx.display="./dir/name.txt";rel="name.txt";node;lnode;depth=4;start="./dir";pruned=false}in
  let old={R.display=current.display;rel=current.rel;node;lnode;depth=current.depth;start=current.start;pruned=false}in
  old,current
 let test ?(faults=false) ?(mutate=false) ?(prefix=[]) seed now kind size mode time token args=
@@ -31,8 +31,8 @@ let test ?(faults=false) ?(mutate=false) ?(prefix=[]) seed now kind size mode ti
   let eval_native={(A.evaluation ~now controls) with
    P.predicate_glob=(fun icase pattern text->R.Glob.matches ~icase pattern text);
    predicate_basename=R.Filename.basename;predicate_regex=R.Re.execp;
-   predicate_size=(fun e->R.Vfs.size e.Find_format_adapter.node);
-   predicate_age=(fun e days->let scale=if days then 86400. else 60. in R.int_of_float(floor((now-.e.Find_format_adapter.node.mtime)/.scale)))}in
+   predicate_size=(fun e->R.Vfs.size e.Findx.node);
+   predicate_age=(fun e days->let scale=if days then 86400. else 60. in R.int_of_float(floor((now-.e.Findx.node.mtime)/.scale)))}in
   let compiled=try
    List.iter(fun(token,arguments)->stream:=arguments;
     if old then ignore(R.compile ~now ~arg:argument ~lookup_node:lookup(old_controls controls)token)

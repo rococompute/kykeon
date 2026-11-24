@@ -1,0 +1,150 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import find_entry.
+
+OCaml Library "ptime".
+
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Type view := "Find_format.node_kind".
+OCaml Native External Type calendar := "Find_format.calendar".
+OCaml Native External Type time_value := "Ptime.t".
+OCaml Native External Type integer_style := "Find_format.integer_style".
+OCaml Native External Type calendar_style := "Find_format.calendar_style".
+OCaml Native External Type argument_intrinsics := "Find_format.argument_intrinsics".
+OCaml Native External Type format_intrinsics := "Find_format.native_format".
+
+OCaml Native Get node_kind : node -> kind := "kind".
+OCaml Native Get node_mode : node -> PrimInt63.int := "mode".
+OCaml Native Get node_ino : node -> PrimInt63.int := "ino".
+OCaml Native Get node_nlink : node -> PrimInt63.int := "nlink".
+OCaml Native Get node_time : node -> timestamp := "mtime".
+OCaml Native Tag is_directory : kind -> bool := "Vfs.Dir" 1.
+OCaml Native Tag is_character : kind -> bool := "Vfs.Chr" 1.
+OCaml Native Tag is_ordinary : kind -> bool := "Vfs.File" 1.
+OCaml Native Case link_target : kind -> option string := "Vfs.Symlink" 1.
+OCaml Native External Value directory : view := "Find_format.directory_kind".
+OCaml Native External Value character : view := "Find_format.character_kind".
+OCaml Native External Value ordinary : view := "Find_format.ordinary_kind".
+OCaml Native External Value builtin : view := "Find_format.builtin_kind".
+OCaml Native External Callback link : string -> view := "Find_format.link_kind".
+OCaml Native External Callback kind_char : view -> ascii := "Find_format.kind_char".
+OCaml Native External Callback permission_text : PrimInt63.int -> view -> string := "Find_format.permission_text".
+
+OCaml Native Get display : entry -> string := "display".
+OCaml Native Get relative : entry -> string := "rel".
+OCaml Native Get start_path : entry -> string := "start".
+OCaml Native Get entry_node : entry -> node := "node".
+OCaml Native Get entry_lnode : entry -> node := "lnode".
+OCaml Native Get depth : entry -> PrimInt63.int := "depth".
+OCaml Native External Callback size : node -> PrimInt63.int := "Vfs.size".
+
+OCaml Native Tag is_decimal : integer_style -> bool := "Find_format.Decimal" 0.
+OCaml Native Tag is_octal : integer_style -> bool := "Find_format.Octal" 0.
+OCaml Native Tag is_two_digits : integer_style -> bool := "Find_format.Two_digits" 0.
+OCaml Native Tag is_four_digits : integer_style -> bool := "Find_format.Four_digits" 0.
+OCaml Native Tag is_date : calendar_style -> bool := "Find_format.Date" 0.
+OCaml Native Tag is_clock : calendar_style -> bool := "Find_format.Clock" 0.
+
+OCaml Native External Value decimal : PrimInt63.int -> string := "string_of_int".
+OCaml Native External Value octal : PrimInt63.int -> string := "Printf.sprintf" With "%o".
+OCaml Native External Value two_digits : PrimInt63.int -> string := "Printf.sprintf" With "%02d".
+OCaml Native External Value four_digits : PrimInt63.int -> string := "Printf.sprintf" With "%04d".
+OCaml Native External Value space_two : PrimInt63.int -> string := "Printf.sprintf" With "%2d".
+OCaml Native External Value raw_time : timestamp -> string := "Printf.sprintf" With "%.10f".
+OCaml Native External Value raw_date :
+  PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> string := "Printf.sprintf" With "%04d-%02d-%02d".
+OCaml Native External Value raw_clock :
+  PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> string := "Printf.sprintf" With "%02d:%02d:%02d".
+OCaml Native External Value raw_date_clock :
+  PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int ->
+  string := "Printf.sprintf" With "%04d-%02d-%02d+%02d:%02d:%02d".
+OCaml Native External Value raw_ls :
+  string -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> string :=
+  "Printf.sprintf" With "%s %2d %02d:%02d".
+OCaml Native External Value raw_ctime :
+  string -> string -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int ->
+  string := "Printf.sprintf" With "%s %s %2d %02d:%02d:%02d %d".
+
+OCaml Native External Callback time_of_float : timestamp -> option time_value := "Ptime.of_float_s".
+OCaml Native External Callback date_time : time_value ->
+  Native.triple PrimInt63.int PrimInt63.int PrimInt63.int *
+  (Native.triple PrimInt63.int PrimInt63.int PrimInt63.int * PrimInt63.int) :=
+  "Ptime.to_date_time".
+OCaml Native Get year : calendar -> PrimInt63.int := "year".
+OCaml Native Get month : calendar -> PrimInt63.int := "month".
+OCaml Native Get day : calendar -> PrimInt63.int := "day".
+OCaml Native Get hour : calendar -> PrimInt63.int := "hour".
+OCaml Native Get minute : calendar -> PrimInt63.int := "minute".
+OCaml Native Get second : calendar -> PrimInt63.int := "second".
+OCaml Native Build make_calendar :
+  PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int ->
+  calendar := "year" "month" "day" "hour" "minute" "second".
+
+OCaml Native External Callback character_at : string -> PrimInt63.int -> ascii := "String.get".
+OCaml Native External Callback length_word : string -> PrimInt63.int := "String.length".
+OCaml Native External Callback substring_word : string -> PrimInt63.int -> PrimInt63.int -> string := "String.sub".
+OCaml Native External Value raw_length : string -> nat := "String.length".
+OCaml Native External Value raw_get : string -> nat -> ascii := "String.get".
+OCaml Native External Value raw_sub : string -> nat -> nat -> string := "String.sub".
+OCaml Native External Value raw_integer : string -> option PrimInt63.int := "int_of_string_opt".
+OCaml Native External Value raw_code : ascii -> nat := "Char.code".
+OCaml Native External Value raw_drop : nat -> string -> string := "Cmd.drop".
+OCaml Native External Value raw_basename : string -> string := "Filename.basename".
+OCaml Native External Value raw_dirname : string -> string := "Filename.dirname".
+OCaml Native External Value raw_contains : string -> ascii -> bool := "String.contains".
+OCaml Native External Value raw_make : PrimInt63.int -> ascii -> string := "String.make".
+OCaml Native External Value raw_word : nat -> PrimInt63.int := "Fun.id".
+OCaml Native External Value raw_buffer : nat -> Native.text_buffer := "Buffer.create".
+OCaml Native External Value raw_contents : Native.text_buffer -> string := "Buffer.contents".
+
+OCaml Native Build make_argument_intrinsics :
+  (string -> option PrimInt63.int) ->
+  Native.callback string ascii -> Native.callback string ascii ->
+  (nat -> string -> string) -> Native.callback string string ->
+  (string -> nat) -> (string -> nat -> ascii) -> (ascii -> nat) ->
+  argument_intrinsics :=
+  "argument_int" "argument_first" "argument_last" "argument_drop" "argument_init"
+  "argument_length" "argument_get" "argument_code".
+
+OCaml Native Build make_format_intrinsics :
+  (string -> option PrimInt63.int) ->
+  Native.callback integer_style (Native.callback PrimInt63.int string) ->
+  (timestamp -> string) ->
+  Native.callback calendar_style (Native.callback calendar string) ->
+  Native.callback string (Native.callback calendar string) ->
+  Native.callback string (Native.callback calendar string) ->
+  Native.callback timestamp calendar -> Native.callback PrimInt63.int string ->
+  Native.callback entry string -> Native.callback entry string -> Native.callback entry string ->
+  (string -> string) -> (string -> string) -> (string -> ascii -> bool) ->
+  Native.callback entry PrimInt63.int -> Native.callback entry PrimInt63.int ->
+  Native.callback entry PrimInt63.int -> Native.callback entry PrimInt63.int -> Native.callback entry PrimInt63.int ->
+  Native.callback entry timestamp ->
+  Native.callback entry (Native.callback bool view) ->
+  (string -> nat) -> (string -> nat -> ascii) -> (string -> nat -> nat -> string) ->
+  (ascii -> nat) -> (PrimInt63.int -> ascii -> string) -> (nat -> PrimInt63.int) ->
+  (nat -> Native.text_buffer) ->
+  Native.callback Native.text_buffer (Native.callback ascii Native.text_buffer) ->
+  Native.callback Native.text_buffer (Native.callback string Native.text_buffer) ->
+  (Native.text_buffer -> string) ->
+  format_intrinsics :=
+  "format_int" "format_integer" "format_raw_time" "format_date" "format_ls" "format_ctime"
+  "format_calendar" "format_month" "format_display" "format_rel" "format_start_path" "format_basename"
+  "format_dirname" "format_contains" "format_size" "format_depth" "format_mode" "format_ino"
+  "format_nlink" "format_mtime" "format_kind" "format_length" "format_get" "format_sub" "format_code"
+  "format_make" "format_word" "format_buffer" "format_add" "format_append" "format_contents".
+
+OCaml Native External Callback raw_size_units :
+  argument_intrinsics -> string ->
+  Native.result (Native.triple numeric_comparison PrimInt63.int PrimInt63.int) string :=
+  "Find_format.size_units_with".
+OCaml Native External Callback raw_num_cmp :
+  argument_intrinsics -> string -> Native.result (numeric_comparison * PrimInt63.int) string :=
+  "Find_format.num_cmp_with".
+OCaml Native External Callback raw_parse_perm :
+  argument_intrinsics -> string -> permission * PrimInt63.int :=
+  "Find_format.parse_perm_with".
+OCaml Native External Callback raw_printf :
+  format_intrinsics -> entry -> string -> string := "Find_format.format_with".
+OCaml Native External Callback raw_ls_time :
+  format_intrinsics -> timestamp -> string := "Find_format.ls_time_with".

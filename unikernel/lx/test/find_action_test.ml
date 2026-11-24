@@ -16,7 +16,7 @@ let scenario ?fault ?(fault_errno=false) ?(cancel=false) ?cancel_after seed mode
   let lnode=if seed land 1<>0 then {node with Vfs.ino=72;kind=Vfs.Symlink"target"}else if seed land 2<>0 then {node with Vfs.ino=72;kind=Vfs.Dir(Hashtbl.create 3)}else node in
   if seed land 4<>0 then(match lnode.kind with Vfs.Dir h->Hashtbl.add h "child"node|_->());
   Hashtbl.add(Vfs.entries parent)"name"node;
-  let entry={Find_format_adapter.display=(if seed land 8<>0 then"."else"dir/name");rel="name";node;lnode;depth=4;start="dir";pruned=false}in
+  let entry={Findx.display=(if seed land 8<>0 then"."else"dir/name");rel="name";node;lnode;depth=4;start="dir";pruned=false}in
   let old_entry={R.display=entry.display;rel=entry.rel;node;lnode;depth=entry.depth;start=entry.start;pruned=false}in
   R.parent_reader:=(fun ~cwd:_ path->if seed land 16<>0 then raise(Vfs.Err Vfs.enoent)else(parent,"name"));
   let respond name value=
@@ -43,19 +43,19 @@ let scenario ?fault ?(fault_errno=false) ?(cancel=false) ?cancel_after seed mode
    if seed land 256<>0&&name="basename"then(match !batches with(_,acc)::_->acc:=["basename-hook"]|_->());
    if seed land 512<>0&&name="size"then(node.mode<-0o642;node.mtime<-0.;node.nlink<-99);
    if seed land 1024<>0&&name="size"then(lnode.kind<-Vfs.Dir(Hashtbl.create 1);node.mtime<-nan));
-  let original_view e={R.display=e.Find_format_adapter.display;rel=e.rel;node=e.node;lnode=e.lnode;depth=e.depth;start=e.start;pruned=e.pruned}in
+  let original_view e={R.display=e.Findx.display;rel=e.rel;node=e.node;lnode=e.lnode;depth=e.depth;start=e.start;pruned=e.pruned}in
   let native={(A.intrinsics native_state) with
    P.native_basename=R.Filename.basename;native_dirname=R.Filename.dirname;
    checked_replace=Find_xargs_adapter.replace_with{Find_xargs_adapter.bytes with Find_xargs.byte_cut=R.Stubs.cut};
    checked_printf=(fun e fmt->R.printf_directive(original_view e)fmt);
-   checked_link_permissions=(fun e->R.perm_string e.Find_format_adapter.lnode);
-   checked_ls_time=(fun e->R.ls_time e.Find_format_adapter.node.mtime);
-   native_size=(fun e->R.Vfs.size e.Find_format_adapter.node);
+   checked_link_permissions=(fun e->R.perm_string e.Findx.lnode);
+   checked_ls_time=(fun e->R.ls_time e.Findx.node.mtime);
+   native_size=(fun e->R.Vfs.size e.Findx.node);
    native_render_ls=R.Printf.sprintf "%9d %6d %s %3d agent agent %8d %s %s%s\n";
    native_parent=(fun path->try Some(R.Vfs.parent ~cwd:"/"path)with Vfs.Err _->None);
-   native_link_directory_size=(fun e->match e.Find_format_adapter.lnode.kind with Vfs.Dir h->R.Hashtbl.length h|_->0)}in
+   native_link_directory_size=(fun e->match e.Findx.lnode.kind with Vfs.Dir h->R.Hashtbl.length h|_->0)}in
   let flush()=R.flush st in
-  let evaluate op=A.evaluate_with native ~append:(R.Buffer.add_string out) ~prune:(fun e->e.Find_format_adapter.pruned<-true)
+  let evaluate op=A.evaluate_with native ~append:(R.Buffer.add_string out) ~prune:(fun e->e.Findx.pruned<-true)
    ~quit:R.Quit ~set_failed:(fun()->status:=1) ~report:err ~remove:(fun parent name->R.Hashtbl.remove(R.Vfs.entries parent)name)
    ~set_batch:(fun handle values->handle:=values) ~flush ~run:(fun argv->run argv ~stdin:Cmd.no_input ~out:output)op entry in
   let compile(token,args)=
@@ -76,7 +76,7 @@ let scenario ?fault ?(fault_errno=false) ?(cancel=false) ?cancel_after seed mode
    A.finish_with native ~flush ~batches:(fun()-> !batches) ~run:(fun argv->run argv ~stdin:Cmd.no_input ~out:output)
     ~set_failed:(fun()->status:=1) ~status:(fun()-> !status))),None with e->None,Some(error e)in
   let phase()=match made with Some p,_->(match Lwt.state p with Lwt.Return n->`Return n|Lwt.Fail e->`Failed(error e)|Lwt.Sleep->`Pending)|_,Some e->`Thrown e|_->assert false in
-  let state()= !has_action,!depth_first,!status,Buffer.contents out,(if old then old_entry.R.pruned else entry.Find_format_adapter.pruned),
+  let state()= !has_action,!depth_first,!status,Buffer.contents out,(if old then old_entry.R.pruned else entry.Findx.pruned),
    List.map(fun(base,acc)->base,!acc)!batches,node.mode,Int64.bits_of_float node.mtime,node.nlink,Hashtbl.mem(Vfs.entries parent)"name"in
   let snapshots=ref[("initial",phase(),state(),List.rev !R.calls)]in
   let cancel_now()=let scope=try(match made with Some p,_->Lwt.cancel p|_->());"cancel returned"with e->"cancel threw:"^error e in snapshots:=(scope,phase(),state(),List.rev !R.calls):: !snapshots in

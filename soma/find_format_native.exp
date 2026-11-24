@@ -1,0 +1,15 @@
+Theorem permissions_read_mode_before_kind : forall node,
+  permissions_program node =
+  Native.Bind (Native.Call_callback node_mode node) (fun mode =>
+  Native.Bind (kind_program node) (fun kind =>
+    Native.Call_callback permission_text (mode, kind))).
+Proof. reflexivity. Qed.
+
+Theorem timestamp_uses_raw_optional_conversion : forall time,
+  tm_program time =
+  Native.Bind (Native.Call_callback time_of_float time) (fun converted =>
+    match converted with
+    | Some value => Native.Call_callback date_time value
+    | None => Native.Return epoch
+    end).
+Proof. reflexivity. Qed.

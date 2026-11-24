@@ -3,6 +3,8 @@
     explicit primitives. Both scanners are unbounded native-cursor machines. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import find_entry.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -202,4 +204,85 @@ Definition format_step {E B F} (native : format_intrinsics E B F) entry state :=
    else if Nat.eqb code 37 && Nat.ltb (S pos) limit then continue (S pos) output (Some (S pos)) pos
    else continue (S pos) (format_add native output c) None 0
    else Format_done (format_contents native output) end.
-Definition main := (size_units,num_cmp,cmp_ok,permission_start,permission_step,permission_text,kind_char,@ls_time,@format_start,@format_step).
+Definition policy_entries := (size_units,num_cmp,cmp_ok,permission_start,permission_step,permission_text,kind_char,@ls_time,@format_start,@format_step).
+
+Definition entry := find_entry.entry.
+Definition native_format := format_intrinsics entry Native.text_buffer timestamp.
+Definition directory_kind := Directory.
+Definition link_kind target := Link target.
+Definition character_kind := Character.
+Definition ordinary_kind := Ordinary.
+Definition builtin_kind := Builtin.
+
+Definition native_comparison comparison : Native.program numeric_comparison :=
+  match comparison with
+  | Equal => Native.Call_callback equal tt
+  | Greater => Native.Call_callback greater tt
+  | Less => Native.Call_callback less tt
+  end.
+
+Definition size_units_with native spec := Native.Export
+  (match size_units native spec with
+  | inl (comparison, value, scale) =>
+    Native.Bind (native_comparison comparison) (fun tag =>
+      Native.Return (Native.Ok (Native.Triple tag value scale)))
+  | inr text => Native.Return (Native.Error text)
+  end).
+
+Definition num_cmp_with native spec := Native.Export
+  (match num_cmp native spec with
+  | inl (comparison, value) =>
+    Native.Bind (native_comparison comparison) (fun tag =>
+      Native.Return (Native.Ok (tag, value)))
+  | inr text => Native.Return (Native.Error text)
+  end).
+
+Definition compare_with cmp value count := Native.Export
+  (Native.Bind (Native.Call_callback comparison_view cmp) (fun selected =>
+    let cmp := match selected with
+      | Native.Ok _ => Equal
+      | Native.Error (Native.Ok _) => Greater
+      | Native.Error (Native.Error _) => Less
+      end in
+    Native.Return (cmp_ok cmp value count))).
+
+Definition native_permission mode : Native.program permission :=
+  match mode with
+  | Exact => Native.Call_callback exact tt
+  | All => Native.Call_callback all tt
+  | Any => Native.Call_callback any tt
+  end.
+
+Definition execute_permission native action :=
+  match action with
+  | Permission_more state => Native.Return (Native.Continue (permission_step native state))
+  | Permission_done mode bits =>
+    Native.Bind (native_permission mode) (fun tag => Native.Return (Native.Finish (tag, bits)))
+  end.
+
+Definition parse_perm_with native spec :=
+  Native.Export (Native.Loop (execute_permission native) (permission_start native spec)).
+
+Definition advance_format (native : native_format) (entry : entry) action :=
+  match action with
+  | Format_more state => format_step native entry state
+  | Format_done _ => action
+  end.
+
+Definition finished_format action :=
+  match action with
+  | Format_done text => Some text
+  | Format_more _ => None
+  end.
+
+Definition format_program (native : native_format) (entry : entry) text :=
+  Native.loop_values (advance_format native entry) finished_format
+    (Format_more (format_start native text)).
+
+Definition format_with (native : native_format) (entry : entry) text :=
+  Native.Export (format_program native entry text).
+
+Definition ls_time_with (native : native_format) time := ls_time native time.
+
+Definition main := (policy_entries, directory_kind, link_kind, character_kind, ordinary_kind, builtin_kind,
+  size_units_with, num_cmp_with, compare_with, parse_perm_with, format_with, ls_time_with).

@@ -1,5 +1,6 @@
 (* Native primary-predicate effects; all predicate policy is extracted. *)
 module P=Find_predicate
+module Entry=Soma_owned_820a0aa92e5cd1bdf329209497db000b2be1311d8bcf2cc950e26fed4f0082d1
 type controls={follow:bool ref;maxdepth:int option ref;mindepth:int ref;depth_first:bool ref;regex_bre:bool ref}
 let arguments : P.argument_intrinsics={
  P.argument_int=int_of_string_opt;argument_first=(fun s->s.[0]);argument_last=(fun s->s.[String.length s-1]);
@@ -25,17 +26,17 @@ let compile_with native update token=
  in loop(P.compile native token)
 let kind_view(node:Vfs.node)=match node.kind with
  |Dir _->P.Directory|File _->P.Ordinary|Builtin _->P.Builtin|Chr _->P.Character|Symlink target->P.Link target
-let evaluation ~now controls : (Find_format_adapter.entry,Vfs.node,Re.re,float)P.predicate_intrinsics={
- P.predicate_display=(fun e->e.Find_format_adapter.display);predicate_basename=Filename.basename;
+let evaluation ~now controls : (Entry.t,Vfs.node,Re.re,float)P.predicate_intrinsics={
+ P.predicate_display=(fun e->e.Entry.display);predicate_basename=Filename.basename;
  predicate_glob=(fun icase pattern text->Glob.matches ~icase pattern text);predicate_regex=Re.execp;
- predicate_kind=(fun e link->kind_view(if link then e.Find_format_adapter.lnode else e.node));
- predicate_follow=(fun()-> !(controls.follow));predicate_size=(fun e->Vfs.size e.Find_format_adapter.node);
- predicate_empty_directory=(fun e->match e.Find_format_adapter.node.kind with Dir h->Hashtbl.length h=0|_->false);
- predicate_mtime=(fun e->e.Find_format_adapter.node.mtime);predicate_newer=(fun (left:float) (right:float)->left>right);
+ predicate_kind=(fun e link->kind_view(if link then e.Entry.lnode else e.node));
+ predicate_follow=(fun()-> !(controls.follow));predicate_size=(fun e->Vfs.size e.Entry.node);
+ predicate_empty_directory=(fun e->match e.Entry.node.kind with Dir h->Hashtbl.length h=0|_->false);
+ predicate_mtime=(fun e->e.Entry.node.mtime);predicate_newer=(fun (left:float) (right:float)->left>right);
  (* Keep this exact native scalar expression, including NaN/overflow conversion. *)
- predicate_age=(fun e days->let scale=if days then 86400. else 60. in int_of_float(floor((now-.e.Find_format_adapter.node.mtime)/.scale)));
- predicate_mode=(fun e->e.Find_format_adapter.node.mode);predicate_links=(fun e->e.Find_format_adapter.node.nlink);
- predicate_ino=(fun e->e.Find_format_adapter.node.ino);predicate_same=(fun e reference->e.Find_format_adapter.node==reference)
+ predicate_age=(fun e days->let scale=if days then 86400. else 60. in int_of_float(floor((now-.e.Entry.node.mtime)/.scale)));
+ predicate_mode=(fun e->e.Entry.node.mode);predicate_links=(fun e->e.Entry.node.nlink);
+ predicate_ino=(fun e->e.Entry.node.ino);predicate_same=(fun e reference->e.Entry.node==reference)
 }
 let build ~now ~arg ~lookup controls token=
  match compile_with(compilation arg lookup controls)(update controls)token with

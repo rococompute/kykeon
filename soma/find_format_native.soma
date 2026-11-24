@@ -1,0 +1,182 @@
+(** Native argument, calendar and filesystem providers. Formatted values and
+    parser results retain their existing OCaml types at the public boundary. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import ListNotations.
+Import find_entry find_format_storage.
+Local Open Scope string_scope.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition kind_program node :=
+  kind <- Native.Call_callback node_kind node ;;
+  directory_flag <- Native.Call_callback is_directory kind ;;
+  if directory_flag then Native.Call_callback directory tt else
+  target <- Native.Call_callback link_target kind ;;
+  match target with
+  | Some target => Native.Call_callback link target
+  | None =>
+    chr <- Native.Call_callback is_character kind ;;
+    if chr then Native.Call_callback character tt else
+    file <- Native.Call_callback is_ordinary kind ;;
+    if file then Native.Call_callback ordinary tt else Native.Call_callback builtin tt
+  end.
+
+Definition kind_char_program node :=
+  kind <- kind_program node ;;
+  Native.Call_callback kind_char kind.
+
+Definition permissions_program node :=
+  mode <- Native.Call_callback node_mode node ;;
+  kind <- kind_program node ;;
+  Native.Call_callback permission_text (mode, kind).
+
+Definition epoch :=
+  (Native.Triple 1970%uint63 1%uint63 1%uint63,
+   (Native.Triple 0%uint63 0%uint63 0%uint63, 0%uint63)).
+
+Definition tm_program time :=
+  converted <- Native.Call_callback time_of_float time ;;
+  match converted with
+  | Some value => Native.Call_callback date_time value
+  | None => Native.Return epoch
+  end.
+
+Definition calendar_program time :=
+  value <- tm_program time ;;
+  let '(Native.Triple y mo d, (Native.Triple h mi s, _)) := value in
+  Native.Call_callback make_calendar (y, (mo, (d, (h, (mi, s))))).
+
+Definition integer_program style number :=
+  decimal_style <- Native.Call_callback is_decimal style ;;
+  format <- (if decimal_style then Native.Call_callback decimal tt else
+    octal_style <- Native.Call_callback is_octal style ;;
+    if octal_style then Native.Call_callback octal tt else
+    two_style <- Native.Call_callback is_two_digits style ;;
+    if two_style then Native.Call_callback two_digits tt else
+    four_style <- Native.Call_callback is_four_digits style ;;
+    if four_style then Native.Call_callback four_digits tt else Native.Call_callback space_two tt) ;;
+  Native.Invoke (fun _ => format number) Native.Return.
+
+Definition date_program style calendar :=
+  s <- Native.Call_callback second calendar ;;
+  mi <- Native.Call_callback minute calendar ;;
+  h <- Native.Call_callback hour calendar ;;
+  d <- Native.Call_callback day calendar ;;
+  mo <- Native.Call_callback month calendar ;;
+  y <- Native.Call_callback year calendar ;;
+  date_style <- Native.Call_callback is_date style ;;
+  if date_style then
+    format <- Native.Call_callback raw_date tt ;;
+    Native.Invoke (fun _ => format y mo d) Native.Return
+  else
+    clock_style <- Native.Call_callback is_clock style ;;
+    if clock_style then
+      format <- Native.Call_callback raw_clock tt ;;
+      Native.Invoke (fun _ => format h mi s) Native.Return
+    else
+      format <- Native.Call_callback raw_date_clock tt ;;
+      Native.Invoke (fun _ => format y mo d h mi s) Native.Return.
+
+Definition ls_program name calendar :=
+  mi <- Native.Call_callback minute calendar ;;
+  h <- Native.Call_callback hour calendar ;;
+  d <- Native.Call_callback day calendar ;;
+  format <- Native.Call_callback raw_ls tt ;;
+  Native.Invoke (fun _ => format name d h mi) Native.Return.
+
+Definition ctime_program name calendar :=
+  y <- Native.Call_callback year calendar ;;
+  s <- Native.Call_callback second calendar ;;
+  mi <- Native.Call_callback minute calendar ;;
+  h <- Native.Call_callback hour calendar ;;
+  d <- Native.Call_callback day calendar ;;
+  format <- Native.Call_callback raw_ctime tt ;;
+  Native.Invoke (fun _ => format "Thu" name d h mi s y) Native.Return.
+
+Definition argument_program :=
+  code <- Native.Call_callback raw_code tt ;;
+  get <- Native.Call_callback raw_get tt ;;
+  length <- Native.Call_callback raw_length tt ;;
+  init <- Native.New_callback (fun _ text =>
+    length <- Native.Call_callback length_word text ;;
+    Native.Call_callback substring_word (text, (0%uint63, PrimInt63.sub length 1%uint63))) ;;
+  drop <- Native.Call_callback raw_drop tt ;;
+  last <- Native.New_callback (fun _ text =>
+    length <- Native.Call_callback length_word text ;;
+    Native.Call_callback character_at (text, PrimInt63.sub length 1%uint63)) ;;
+  first <- Native.New_callback (fun _ text => Native.Call_callback character_at (text, 0%uint63)) ;;
+  integer <- Native.Call_callback raw_integer tt ;;
+  Native.Call_callback make_argument_intrinsics (integer, (first, (last, (drop, (init, (length, (get, code))))))).
+
+Definition format_program (months : Native.vector string) :=
+  contents <- Native.Call_callback raw_contents tt ;;
+  append <- Native.New_callback2 (fun _ buffer text =>
+    Native.Bind (Native.Text_buffer_append buffer text) (fun _ => Native.Return buffer)) ;;
+  add <- Native.New_callback2 (fun _ buffer byte =>
+    Native.Bind (Native.Text_buffer_char buffer byte) (fun _ => Native.Return buffer)) ;;
+  buffer <- Native.Call_callback raw_buffer tt ;;
+  word <- Native.Call_callback raw_word tt ;;
+  make <- Native.Call_callback raw_make tt ;;
+  code <- Native.Call_callback raw_code tt ;;
+  substring <- Native.Call_callback raw_sub tt ;;
+  get <- Native.Call_callback raw_get tt ;;
+  length <- Native.Call_callback raw_length tt ;;
+  kind <- Native.New_callback2 (fun _ entry (follow_link : bool) =>
+    node <- (if follow_link then Native.Call_callback entry_lnode entry else Native.Call_callback entry_node entry) ;;
+    kind_program node) ;;
+  mtime <- Native.New_callback (fun _ entry =>
+    node <- Native.Call_callback entry_node entry ;;
+    Native.Call_callback node_time node) ;;
+  nlink <- Native.New_callback (fun _ entry =>
+    node <- Native.Call_callback entry_node entry ;;
+    Native.Call_callback node_nlink node) ;;
+  ino <- Native.New_callback (fun _ entry =>
+    node <- Native.Call_callback entry_node entry ;;
+    Native.Call_callback node_ino node) ;;
+  mode <- Native.New_callback (fun _ entry =>
+    node <- Native.Call_callback entry_node entry ;;
+    Native.Call_callback node_mode node) ;;
+  depth <- Native.New_callback (fun _ entry => Native.Call_callback depth entry) ;;
+  size <- Native.New_callback (fun _ entry =>
+    node <- Native.Call_callback entry_node entry ;;
+    Native.Call_callback size node) ;;
+  contains <- Native.Call_callback raw_contains tt ;;
+  dirname <- Native.Call_callback raw_dirname tt ;;
+  basename <- Native.Call_callback raw_basename tt ;;
+  start <- Native.New_callback (fun _ entry => Native.Call_callback start_path entry) ;;
+  rel <- Native.New_callback (fun _ entry => Native.Call_callback relative entry) ;;
+  display <- Native.New_callback (fun _ entry => Native.Call_callback display entry) ;;
+  month <- Native.New_callback (fun _ month => Native.Vector_get months (PrimInt63.sub month 1%uint63)) ;;
+  calendar <- Native.New_callback (fun _ => calendar_program) ;;
+  ctime <- Native.New_callback2 (fun _ => ctime_program) ;;
+  ls <- Native.New_callback2 (fun _ => ls_program) ;;
+  date <- Native.New_callback2 (fun _ => date_program) ;;
+  raw_time <- Native.Call_callback raw_time tt ;;
+  format_integer <- Native.New_callback2 (fun _ => integer_program) ;;
+  integer <- Native.Call_callback raw_integer tt ;;
+  Native.Call_callback make_format_intrinsics
+    (integer, (format_integer, (raw_time, (date, (ls, (ctime, (calendar, (month, (display, (rel,
+     (start, (basename, (dirname, (contains, (size, (depth, (mode, (ino, (nlink, (mtime,
+     (kind, (length, (get, (substring, (code, (make, (word, (buffer, (add, (append, contents)))))))))))))))))))))))))))))).
+
+Definition commands_program :=
+  months <- Native.Vector_of_list ["Jan"; "Feb"; "Mar"; "Apr"; "May"; "Jun";
+    "Jul"; "Aug"; "Sep"; "Oct"; "Nov"; "Dec"] ;;
+  arguments <- argument_program ;;
+  native <- format_program months ;;
+  kind_char <- Native.New_callback (fun _ => kind_char_program) ;;
+  perm_string <- Native.New_callback (fun _ => permissions_program) ;;
+  tm_of <- Native.New_callback (fun _ => tm_program) ;;
+  ls_time <- Native.New_callback (fun _ time => Native.Call_callback raw_ls_time (native, time)) ;;
+  size_units <- Native.New_callback (fun _ spec => Native.Call_callback raw_size_units (arguments, spec)) ;;
+  num_cmp <- Native.New_callback (fun _ spec => Native.Call_callback raw_num_cmp (arguments, spec)) ;;
+  parse_perm <- Native.New_callback (fun _ spec => Native.Call_callback raw_parse_perm (arguments, spec)) ;;
+  printf_directive <- Native.New_callback2 (fun _ entry text => Native.Call_callback raw_printf (native, (entry, text))) ;;
+  Native.Return (kind_char, (perm_string, (months, (tm_of, (ls_time,
+    (size_units, (num_cmp, (parse_perm, (printf_directive, (arguments, native)))))))))).
+
+Definition commands := Native.Export commands_program.
+Definition main := commands.

@@ -1,0 +1,26 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type timestamp := "Float.t".
+OCaml Native Record entry := {
+  display : string;
+  rel : string;
+  node : node;
+  lnode : node;
+  depth : PrimInt63.int;
+  start : string;
+  mutable pruned : bool
+}.
+
+OCaml Native Polymorphic Variant numeric_comparison := ["Eq"; "Gt"; "Lt"].
+OCaml Native Construct equal : unit -> numeric_comparison := "Eq".
+OCaml Native Construct greater : unit -> numeric_comparison := "Gt".
+OCaml Native Construct less : unit -> numeric_comparison := "Lt".
+OCaml Native View comparison_view :
+  numeric_comparison -> Native.result unit (Native.result unit unit).
+
+OCaml Native Polymorphic Variant permission := ["Exact"; "All"; "Any"].
+OCaml Native Construct exact : unit -> permission := "Exact".
+OCaml Native Construct all : unit -> permission := "All".
+OCaml Native Construct any : unit -> permission := "Any".

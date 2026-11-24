@@ -48,3 +48,14 @@ Theorem width_scan_advances : forall E B F (native : format_intrinsics E B F) en
 Proof. intros E B F native entry text pos limit output beginning origin c H H0 H1.
  unfold format_step. cbn [format_source format_position format_limit format_output format_width_start format_origin].
  now rewrite H,H0,H1. Qed.
+
+Theorem native_format_finishes_without_extra_step : forall native entry text,
+  advance_format native entry (Format_done text) = Format_done text
+  /\ finished_format (Format_done (B:=Native.text_buffer) text) = Some text.
+Proof. intros; split; reflexivity. Qed.
+
+Theorem native_format_has_no_iteration_budget : forall native entry text,
+  format_program native entry text =
+  Native.loop_values (advance_format native entry) finished_format
+    (Format_more (format_start native text)).
+Proof. reflexivity. Qed.
