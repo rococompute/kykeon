@@ -24,6 +24,12 @@ if __name__=='__main__':
  source=Path(sys.argv[1]).read_text()
  a=source.index('module Object_io=');b=source.index('let queue_transport_write',a)
  first=source[a:b]
+ raw = first.index("let io_effects ")
+ if "Kernel_io_effect_provider.make" not in first[raw:]:
+    raise RuntimeError("expected the checked concrete object effects")
+ # The frozen instrumented branch uses its own nominal layouts. The same
+ # executable also exercises the production provider on actual layouts.
+ first = first[:raw] + Path(sys.argv[2]).read_text()
  start=first.index('let object_io_native =')
  end=first.index('let io_source',start)
  # The frozen test owns a distinct object algebra with observed field leaves.
@@ -86,4 +92,4 @@ let transport_effects socket network =
   set=provider.set;listen=provider.listen;send=provider.send;queue_write=provider.queue_write;
   enqueue=provider.enqueue;notify=provider.notify}
 '''
- Path(sys.argv[2]).write_text(header+instrument(first)+instrument(second))
+ Path(sys.argv[3]).write_text(header+instrument(first)+instrument(second))

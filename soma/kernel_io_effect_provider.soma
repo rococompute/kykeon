@@ -1,0 +1,75 @@
+(** Bind object I/O to live files, descriptors, sockets and buffer storage. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native vfs_storage_native kernel_io_effect_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition if_present {I A R : Type} (view : I -> option A) (read : A -> R)
+    (missing : unit -> R) source :=
+  match view source with Some payload => read payload | None => missing tt end.
+
+Definition packet_body {A B C : Type} (packet : Native.triple A B C) :=
+  let '(Native.Triple _ _ body) := packet in body.
+
+Definition make member mirror random buffer wait (ready : unit -> option unit) on_wait clock notify
+    invalid_async invalid_word invalid_bool invalid_unit invalid_string invalid_packet owner send retry :=
+  Native.Export (
+    kind <- raw kind_of ;; position <- raw position ;; put_position <- raw put_position ;;
+    file <- raw (use_case okind (option file_node)) ;;
+    pipe <- raw (use_case okind (option pipe)) ;;
+    terminal <- raw (use_case okind (option terminal)) ;;
+    socket <- raw (use_case okind (option sock)) ;;
+    inline <- raw inline_setter ;; to_setter <- raw use_setter ;; after_set <- raw after_set ;;
+    put_pipe_gen <- raw put_pipe_gen ;; put_socket_error <- raw put_socket_error ;;
+    count <- Native.New_callback2 (fun _ object value => Native.Call_callback put_count (object,value)) ;;
+    event_gen <- Native.New_callback2 (fun _ object value => Native.Call_callback put_generation (object,value)) ;;
+    ticks <- Native.New_callback2 (fun _ object value => Native.Call_callback put_ticks (object,value)) ;;
+    next <- Native.New_callback2 (fun _ object value => Native.Call_callback put_next (object,value)) ;;
+    read <- raw read ;; write <- raw write ;; size <- raw size ;; to_bytes <- raw to_bytes ;;
+    inode <- raw inode ;; as_node <- raw as_node ;; length <- raw length ;;
+    tty_read <- raw tty_read ;; tty_write <- raw tty_write ;;
+    sub <- raw buffer_sub ;; clear <- raw buffer_clear ;; append <- raw buffer_append ;;
+    queue <- raw socket_queue ;; take <- raw take ;; map_ready <- raw map_ready ;;
+    assign <- raw assign ;; build <- raw build ;;
+    let pipe_writer := pipe writer_case in
+    let pair_writer := pipe pair_writer in
+    let socket := socket socket_case in
+    let terminal := terminal tty_case in
+    let file := file file_case in
+    let change_generation shape value :=
+      if inline event_gen shape value then true else
+      match pipe_writer shape with
+      | Some writer => after_set true (put_pipe_gen writer value)
+      | None => match pair_writer shape with
+        | Some writer => after_set true (put_pipe_gen writer value)
+        | None => false end
+      end in
+    let change_error shape value :=
+      match socket shape with Some sock => after_set true (put_socket_error sock value) | None => false end in
+    let set := assign put_position (inline count) change_generation (inline ticks) (inline next)
+      change_error invalid_unit owner in
+    update <- Native.New_callback2 (fun _ field value =>
+      Native.Invoke (fun _ => kind owner) (fun shape =>
+        Native.Invoke (fun _ => set shape field value) Native.Return)) ;;
+    Native.Return (build
+      (fun address count => if_present file
+        (fun n => read n (position owner) address count) invalid_async (kind owner))
+      (fun start data => if_present file
+        (fun n => write n start (to_bytes data) 0%uint63 (length data)) invalid_async (kind owner))
+      (fun _ => position owner)
+      (fun _ => if_present file size invalid_word (kind owner))
+      (fun _ => if_present file (fun n => member (inode (as_node n))) invalid_bool (kind owner))
+      (fun start data => if_present file (fun n => mirror (inode (as_node n)) start data) invalid_unit (kind owner))
+      (to_setter update) random
+      (fun count => if_present terminal (fun tty => tty_read tty count) invalid_string (kind owner))
+      (fun data => if_present terminal (fun tty => tty_write tty data) invalid_unit (kind owner))
+      (fun offset count => sub (buffer tt) offset count) (fun _ => clear (buffer tt))
+      (fun data => append (buffer tt) data)
+      (fun _ => if_present socket (fun sock =>
+        match take (queue sock) with Some packet => Some (packet_body packet) | None => None end)
+        invalid_packet (kind owner))
+      send clock notify (fun deadline => map_ready on_wait (wait deadline ready)) retry)).
+
+Definition main := make.

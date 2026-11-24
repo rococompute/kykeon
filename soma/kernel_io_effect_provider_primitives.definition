@@ -1,0 +1,60 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native vfs_storage_native process_wait_protocol.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation packet := (Native.triple string word string).
+Local Abbreviation packets := (queue packet).
+Local Abbreviation bytes := Handles.buffer.
+Local Abbreviation text_buffer := Native.text_buffer.
+Local Abbreviation pending := (promise word).
+
+OCaml Native External Type effects := "Kernel_io.effects".
+OCaml Native External Type io_field := "Kernel_io.io_field".
+OCaml Native Get AsFunction kind_of : obj -> okind := "k".
+OCaml Native Get AsFunction position : obj -> word := "pos".
+OCaml Native Set AsFunction put_position : obj -> word -> unit := "pos".
+OCaml Native Inline Set put_count : okind -> word -> bool := "Event" "cnt".
+OCaml Native Inline Set put_generation : okind -> word -> bool := "Event" "egen".
+OCaml Native Inline Set put_ticks : okind -> word -> bool := "Timer" "ticks".
+OCaml Native Inline Set put_next : okind -> word -> bool := "Timer" "next".
+OCaml Native Set AsFunction put_pipe_gen : pipe -> word -> unit := "pgen".
+OCaml Native Set AsFunction put_socket_error : sock -> word -> unit := "serr".
+OCaml Native Inline Get pair_writer : okind -> option pipe := "Sockpair" "tx".
+OCaml Native Case file_case : okind -> option file_node := "Kernel_objects.Layout.Reg" 1.
+OCaml Native Case writer_case : okind -> option pipe := "Kernel_objects.Layout.PipeW" 1.
+OCaml Native Case tty_case : okind -> option terminal := "Kernel_objects.Layout.Tty" 1.
+OCaml Native Case socket_case : okind -> option sock := "Kernel_objects.Layout.Sock" 1.
+OCaml Native External Value use_case : forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value inline_setter : Native.callback okind (Native.callback word bool) -> okind -> word -> bool := "Fun.id".
+OCaml Native External Value use_setter : Native.callback io_field (Native.callback word unit) ->
+ io_field -> word -> unit := "Fun.id".
+
+OCaml Native External Value as_node : file_node -> node := "Fun.id".
+OCaml Native Get AsFunction inode : node -> word := "ino".
+OCaml Native Get AsFunction socket_queue : sock -> packets := "udpq".
+OCaml Native External Value take : packets -> option packet := "Queue.take_opt".
+OCaml Native External Value read : file_node -> word -> word -> word -> pending := "Vfs.pread_guest".
+OCaml Native External Value write : file_node -> word -> bytes -> word -> word -> pending := "Vfs.write_bytes".
+OCaml Native External Value size : file_node -> word := "Vfs.size".
+OCaml Native External Value to_bytes : string -> bytes := "Bytes.unsafe_of_string".
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value tty_read : terminal -> word -> string := "Tty.read".
+OCaml Native External Value tty_write : terminal -> string -> unit := "Tty.write".
+OCaml Native External Value buffer_sub : text_buffer -> word -> word -> string := "Buffer.sub".
+OCaml Native External Value buffer_clear : text_buffer -> unit := "Buffer.clear".
+OCaml Native External Value buffer_append : text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value map_ready : (reply unit -> bool) -> promise (reply unit) -> promise bool := "Lwt.map".
+OCaml Native External Value after_set : bool -> unit -> bool := "Fun.const".
+
+OCaml Native External Value assign : (obj -> word -> unit) ->
+ (okind -> word -> bool) -> (okind -> word -> bool) -> (okind -> word -> bool) ->
+ (okind -> word -> bool) -> (okind -> word -> bool) -> (unit -> unit) ->
+ obj -> okind -> io_field -> word -> unit := "Kernel_io.assign_field".
+OCaml Native External Value build :
+ (word -> word -> pending) -> (word -> string -> pending) -> (unit -> word) -> (unit -> word) ->
+ (unit -> bool) -> (word -> string -> unit) -> (io_field -> word -> unit) -> (word -> string) ->
+ (word -> string) -> (string -> unit) -> (word -> word -> string) -> (unit -> unit) ->
+ (string -> unit) -> (unit -> option string) -> Native.callback string pending ->
+ (unit -> word) -> (unit -> unit) -> (word -> promise bool) -> Native.callback unit pending ->
+ effects := "Kernel_io.build_effects".

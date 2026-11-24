@@ -1,3 +1,6 @@
+module Host_vfs = Vfs
+module Host_buffer = Buffer
+module Host_queue = Queue
 open Lwt.Infix
 module R=Ocaml_kernel_object_io_reference
 module Native=Production_object_io_binding
@@ -197,3 +200,62 @@ let () =
  let expected = observe frozen and actual = observe checked in
  ensure "frozen send changed synchronous transport exception or captured stack" (expected = actual && actual = (true,[Some 7]));
  Printf.printf "PASS: frozen send preserves physical socket, captured stack and exact synchronous exception.\n%!"
+
+let () =
+  let module Vfs = Host_vfs in
+  let module Buffer = Host_buffer in
+  let module Queue = Host_queue in
+  let open Kernel_objects.Layout in
+  let pipe = {pbuf=Buffer.create 4;readers=2;writers=3;pgen=5} in
+  let socket = {
+    domain=2;stype=2;flow=None;connecting=false;rx=Buffer.create 4;eof=false;serr=0;
+    lport=0;peer=None;udpq=Queue.create ();wq=Lwt.return_unit;sgen=7
+  } in
+  let file = Vfs.new_file "z" in
+  let node = {k=Reg file;fl=2;pos=3;refs=1;opath="/checked"} in
+  let observed = ref [] in
+  let invalid = Failure "wrong object kind" in
+  let fail () = raise invalid in
+  let waiter, wake = Lwt.wait () in
+  let provider = Kernel_io_effect_provider.make ((=) file.ino)
+    (fun inode offset data -> observed := (inode,offset,data)::!observed)
+    (fun count -> String.make count 'r') (fun () -> pipe.pbuf)
+    (fun deadline condition -> assert (deadline=9 && condition () = Some ()); waiter)
+    (fun () -> Some ()) Kernel_object_io.native_wait_result
+    (fun () -> 7) (fun () -> ()) fail fail fail fail fail fail node
+    (fun data -> Lwt.return (String.length data)) (fun () -> Lwt.return 0) in
+  assert (provider.file_size () = 1 && provider.shared () && provider.position () = 3);
+  provider.mirror 13 "borrowed";
+  assert (!observed = [(file.ino,13,"borrowed")]);
+  provider.set I.Io_position 17;
+  assert (node.pos = 17);
+  node.k <- Event {cnt=2;sema=true;egen=3};
+  provider.set I.Io_count 5;
+  provider.set I.Io_generation 7;
+  (match node.k with Event {cnt;egen;_} -> assert (cnt=5 && egen=7) | _ -> assert false);
+  node.k <- Timer {next=2;interval=3;ticks=5};
+  provider.set I.Io_ticks 11;
+  provider.set I.Io_next 13;
+  (match node.k with Timer {ticks;next;_} -> assert (ticks=11 && next=13) | _ -> assert false);
+  node.k <- PipeW pipe;
+  provider.set I.Io_generation 19;
+  assert (pipe.pgen = 19);
+  node.k <- Sockpair {rx=pipe;tx=pipe;creator_pid=2};
+  provider.set I.Io_generation 23;
+  assert (pipe.pgen = 23);
+  provider.buffer_add "live";
+  assert (provider.buffer_sub 1 2 = "iv");
+  provider.buffer_clear ();
+  assert (Buffer.length pipe.pbuf = 0);
+  node.k <- Sock socket;
+  provider.set I.Io_error 29;
+  assert (socket.serr = 29);
+  let payload = Bytes.to_string (Bytes.of_string "datagram") in
+  Queue.add ("peer",31,payload) socket.udpq;
+  assert (Option.get (provider.take_datagram ()) == payload && Queue.is_empty socket.udpq);
+  let waited = provider.wait 9 in
+  assert (Lwt.is_sleeping waited);
+  Lwt.wakeup wake (`Ok ());
+  assert (Lwt.state waited = Lwt.Return true);
+  (try ignore (provider.shared ()); assert false with fault -> assert (fault == invalid));
+  print_endline "PASS: checked object I/O effects use the live file, event, timer, pipe, packet, wait and fault owners."

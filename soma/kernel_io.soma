@@ -153,6 +153,22 @@ Record effects := {
   retry : unit -> pending
 }.
 
+Definition build_effects := Build_effects.
+
+Definition assign_field {O K : Type}
+    (position : O -> word -> unit)
+    (count generation ticks next error : K -> word -> bool)
+    (invalid : unit -> unit) (owner : O) (kind : K) field value :=
+  let store (setter : K -> word -> bool) := if setter kind value then tt else invalid tt in
+  match field with
+  | Io_position => position owner value
+  | Io_count => store count
+  | Io_generation => store generation
+  | Io_ticks => store ticks
+  | Io_next => store next
+  | Io_error => store error
+  end.
+
 Definition perform_step (mem : memory) (ops : effects) (self : Native.callback io_action pending)
  (current : io_action) : Native.program pending :=
  let invoke {A} (before : unit -> A) (next : A -> io_action) :=
@@ -203,4 +219,4 @@ Definition perform mem ops action := Native.Export (
   body <- Native.New_callback (perform_step mem ops) ;;
   Native.Call_callback body action).
 
-Definition main := (read_object, write_object, wait_ready, perform).
+Definition main := (read_object, write_object, wait_ready, perform, build_effects, @assign_field).

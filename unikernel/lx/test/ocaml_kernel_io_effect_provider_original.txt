@@ -1,0 +1,32 @@
+let io_effects th o ~write ~send ~retry =
+  let buffer () = Object_io_runtime.native_buffer object_io_native write o in
+  { Io_runtime.read_file = (fun address length -> match o.k with
+      | Reg n -> Vfs.pread_guest n o.pos address length | _ -> assert false);
+    write_file = (fun position data -> match o.k with
+      | Reg n -> Vfs.write_bytes n position (Bytes.unsafe_of_string data) 0 (String.length data) | _ -> assert false);
+    position = (fun () -> o.pos);
+    file_size = (fun () -> match o.k with Reg n -> Vfs.size n | _ -> assert false);
+    shared = (fun () -> match o.k with Reg n -> Hashtbl.mem shared_maps n.ino | _ -> assert false);
+    mirror = (fun position data -> match o.k with Reg n -> shared_mirror_write n.ino position data | _ -> assert false);
+    set = (fun field value -> match field, o.k with
+      | Io.Io_position, _ -> o.pos <- value
+      | Io.Io_count, Event e -> e.cnt <- value
+      | Io.Io_generation, Event e -> e.egen <- value
+      | Io.Io_generation, PipeW p -> p.pgen <- value
+      | Io.Io_generation, Sockpair {tx;_} -> tx.pgen <- value
+      | Io.Io_ticks, Timer t -> t.ticks <- value
+      | Io.Io_next, Timer t -> t.next <- value
+      | Io.Io_error, Sock k -> k.serr <- value
+      | _ -> assert false);
+    random = (fun length -> Mirage_crypto_rng.generate length);
+    tty_read = (fun length -> match o.k with Tty t -> Tty.read t length | _ -> assert false);
+    tty_write = (fun data -> match o.k with Tty t -> tty_write t data | _ -> assert false);
+    buffer_sub = (fun offset length -> Buffer.sub (buffer ()) offset length);
+    buffer_clear = (fun () -> Buffer.clear (buffer ()));
+    buffer_add = (fun data -> Buffer.add_string (buffer ()) data);
+    take_datagram = (fun () -> match o.k with Sock k -> Option.map (fun (_,_,data) -> data) (Queue.take_opt k.udpq) | _ -> assert false);
+    send; clock = mono_ns; notify;
+    wait = (fun deadline -> wait_until ~deadline th (fun () -> Object_io_runtime.native_ready object_io_native write o)
+      >|= Object_io_runtime.native_wait_result);
+    retry }
+

@@ -938,3 +938,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_event_providers.ml
 
 /unikernel/lx/kernel_event_providers.mli
+
+/unikernel/lx/kernel_io_effect_provider.ml
+
+/unikernel/lx/kernel_io_effect_provider.mli
