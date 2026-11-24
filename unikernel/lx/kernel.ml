@@ -180,25 +180,9 @@ let tty_write t s = Tty.write t s
 
 module Object_io=Kernel_object_io
 module Object_io_runtime=Kernel_object_io
-let object_io_native = {
-  Object_io.view=(fun o -> let kind=o.k in match kind with
-    |Reg _->Object_io.File|Dirh _->Object_io.Directory|Null->Object_io.Null|Zero->Object_io.Zero|Rand->Object_io.Random
-    |Tty tty->Object_io.Terminal tty|PipeR pipe->Object_io.Reader pipe|PipeW pipe->Object_io.Writer pipe
-    |Sockpair pair->Object_io.Pair(pair.rx,pair.tx)|Event _->Object_io.Event kind|Timer _->Object_io.Timer kind
-    |Sock socket->Object_io.Socket socket|_->Object_io.Other);
-  flags=(fun o->o.fl);readable=Tty.readable;pipe_buffer=(fun p->p.pbuf);
-  pipe_word=(fun p field->match field with Object_io.Pipe_readers->p.readers|Object_io.Pipe_writers->p.writers|Object_io.Pipe_generation->p.pgen);
-  kind_word=(fun kind field->match kind,field with
-    |Event e,Object_io.Event_count->e.cnt|Event e,Object_io.Event_generation->e.egen
-    |Timer t,Object_io.Timer_ticks->t.ticks|Timer t,Object_io.Timer_next->t.next|Timer t,Object_io.Timer_interval->t.interval|_->assert false);
-  semaphore=(function Event event->event.sema|_->assert false);
-  socket_word=(fun socket field->match field with Object_io.Socket_type->socket.stype|Object_io.Socket_error->socket.serr);
-  socket_flag=(fun socket field->match field with Object_io.Socket_connecting->socket.connecting|Object_io.Socket_eof->socket.eof);
-  flow=(fun socket->socket.flow);socket_buffer=(fun socket->socket.rx);
-  queue_empty=(fun socket->Queue.is_empty socket.udpq);peer=(fun socket->socket.peer);stack=(fun()-> !Net.stack);
-  buffer_length=Buffer.length;length=String.length;
-  ready_source=Object_io_runtime.native_ready_source;read_plan=Object_io_runtime.native_read_plan String.length;write_plan=Object_io_runtime.native_write_plan String.length;transport_plan=Transport.send_plan;
-}
+let object_io_native =
+  Kernel_object_provider.make (fun () -> assert false) (fun () -> assert false)
+
 let io_source ~write o=Object_io_runtime.canonical_source(Object_io.source object_io_native write o)
 
 let io_effects th o ~write ~send ~retry =

@@ -811,3 +811,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_mutation_provider.ml
 
 /unikernel/lx/shell_mutation_provider.mli
+
+/unikernel/lx/kernel_object_provider.ml
+
+/unikernel/lx/kernel_object_provider.mli

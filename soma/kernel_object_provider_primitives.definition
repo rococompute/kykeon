@@ -1,0 +1,107 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation text_buffer := Native.text_buffer.
+Local Abbreviation address := (string * word)%type.
+OCaml Native External Type object_view (T : Type; P : Type; K : Type; S : Type) := "Kernel_object_io.kind_view".
+OCaml Native External Type pipe_field := "Kernel_object_io.pipe_field".
+OCaml Native External Type kind_field := "Kernel_object_io.kind_field".
+OCaml Native External Type socket_word := "Kernel_object_io.socket_field".
+OCaml Native External Type socket_flag := "Kernel_object_io.socket_bool".
+OCaml Native External Type observed := "Kernel_object_io.observed_source".
+OCaml Native External Type io_action := "Kernel_io.io_action".
+OCaml Native External Type transport_action (A : Type) := "Kernel_transport.transport_action".
+OCaml Native External Type net := "Net.t".
+OCaml Native External Type intrinsics (O : Type; T : Type; P : Type; K : Type;
+  S : Type; B : Type; F : Type; N : Type; A : Type; J : Type) := "Kernel_object_io.intrinsics".
+Local Abbreviation view := (object_view terminal pipe okind sock).
+Local Abbreviation native_io := (intrinsics obj terminal pipe okind sock text_buffer flow net io_action (transport_action word)).
+Local Abbreviation packets := (queue (Native.triple string word string)).
+
+OCaml Native External Value file : unit -> view := "Kernel_object_io.view_file".
+OCaml Native External Value directory : unit -> view := "Kernel_object_io.view_directory".
+OCaml Native External Value null : unit -> view := "Kernel_object_io.view_null".
+OCaml Native External Value zero : unit -> view := "Kernel_object_io.view_zero".
+OCaml Native External Value random : unit -> view := "Kernel_object_io.view_random".
+OCaml Native External Value other : unit -> view := "Kernel_object_io.view_other".
+OCaml Native External Value tty : terminal -> view := "Kernel_object_io.view_terminal".
+OCaml Native External Value reader : pipe -> view := "Kernel_object_io.view_reader".
+OCaml Native External Value writer : pipe -> view := "Kernel_object_io.view_writer".
+OCaml Native External Value pair : pipe -> pipe -> view := "Kernel_object_io.view_pair".
+OCaml Native External Value event : okind -> view := "Kernel_object_io.view_event".
+OCaml Native External Value timer : okind -> view := "Kernel_object_io.view_timer".
+OCaml Native External Value socket : sock -> view := "Kernel_object_io.view_socket".
+
+OCaml Native Variant Dispatch classify :
+  (unit -> view) -> (unit -> view) -> (terminal -> view) ->
+  (pipe -> view) -> (pipe -> view) -> (pipe -> pipe -> view) ->
+  (okind -> view) -> (unit -> view) -> (okind -> view) ->
+  (unit -> view) -> (unit -> view) -> (unit -> view) -> (sock -> view) ->
+  okind -> view :=
+  ["Reg" DiscardPayload; "Dirh" DiscardPayload; "Tty"; "PipeR"; "PipeW";
+   "Sockpair" ReadFields ["rx"; "tx"]; "Event" DiscardPayload KeepReceiver;
+   "Epoll" DiscardPayload; "Timer" DiscardPayload KeepReceiver; "Null"; "Zero"; "Rand"; "Sock"].
+
+OCaml Native Get AsFunction object_kind : obj -> okind := "k".
+OCaml Native Get AsFunction flags : obj -> word := "fl".
+OCaml Native Get AsFunction pipe_buffer : pipe -> text_buffer := "pbuf".
+OCaml Native Get AsFunction readers : pipe -> word := "readers".
+OCaml Native Get AsFunction writers : pipe -> word := "writers".
+OCaml Native Get AsFunction pipe_generation : pipe -> word := "pgen".
+OCaml Native Inline Get event_count : okind -> option word := "Event" "cnt".
+OCaml Native Inline Get event_generation : okind -> option word := "Event" "egen".
+OCaml Native Inline Get event_semaphore : okind -> option bool := "Event" "sema".
+OCaml Native Inline Get timer_ticks : okind -> option word := "Timer" "ticks".
+OCaml Native Inline Get timer_next : okind -> option word := "Timer" "next".
+OCaml Native Inline Get timer_interval : okind -> option word := "Timer" "interval".
+OCaml Native Get AsFunction socket_type : sock -> word := "stype".
+OCaml Native Get AsFunction socket_error : sock -> word := "serr".
+OCaml Native Get AsFunction socket_connecting : sock -> bool := "connecting".
+OCaml Native Get AsFunction socket_eof : sock -> bool := "eof".
+OCaml Native Get AsFunction socket_flow : sock -> option flow := "flow".
+OCaml Native Get AsFunction socket_buffer : sock -> text_buffer := "rx".
+OCaml Native Get AsFunction socket_queue : sock -> packets := "udpq".
+OCaml Native Get AsFunction socket_peer : sock -> option address := "peer".
+
+OCaml Native External Value borrow : forall (A B : Type), Native.callback A B -> A -> B :=
+  "Fun.id".
+OCaml Native External Value pipe_word :
+  (pipe -> word) -> (pipe -> word) -> (pipe -> word) -> pipe -> pipe_field -> word :=
+  "Kernel_object_io.get_pipe_word".
+OCaml Native External Value kind_word :
+  (okind -> option word) -> (okind -> option word) -> (okind -> option word) ->
+  (okind -> option word) -> (okind -> option word) -> (unit -> word) -> okind -> kind_field -> word :=
+  "Kernel_object_io.get_kind_word".
+OCaml Native External Value semaphore :
+  (okind -> option bool) -> (unit -> bool) -> okind -> bool := "Kernel_object_io.unwrap_owned".
+OCaml Native External Value get_socket_word :
+  (sock -> word) -> (sock -> word) -> sock -> socket_word -> word := "Kernel_object_io.get_socket_word".
+OCaml Native External Value get_socket_flag :
+  (sock -> bool) -> (sock -> bool) -> sock -> socket_flag -> bool := "Kernel_object_io.get_socket_flag".
+OCaml Native External Value terminal_readable : terminal -> bool := "Tty.readable".
+OCaml Native External Value queue_empty : packets -> bool := "Queue.is_empty".
+OCaml Native External Value stack_ref : reference (option net) := "Net.stack".
+OCaml Native External Value read_stack : reference (option net) -> option net := "Stdlib.(!)".
+OCaml Native External Value buffer_length : text_buffer -> word := "Buffer.length".
+OCaml Native External Value text_length : string -> word := "String.length".
+OCaml Native External Value ready : observed -> bool := "Kernel_object_io.native_ready_source".
+OCaml Native External Value read_plan :
+  (string -> word) -> observed -> bool -> word -> word -> io_action := "Kernel_object_io.native_read_plan".
+OCaml Native External Value write_plan :
+  (string -> word) -> observed -> bool -> bool -> string -> io_action := "Kernel_object_io.native_write_plan".
+OCaml Native External Value transport_plan :
+  word -> word -> bool -> bool -> bool -> bool -> option address ->
+  option address -> string -> word -> transport_action word := "Kernel_transport.send_plan".
+OCaml Native External Value build :
+  (obj -> view) -> (obj -> word) -> (terminal -> bool) -> (pipe -> text_buffer) ->
+  (pipe -> pipe_field -> word) -> (okind -> kind_field -> word) -> (okind -> bool) ->
+  (sock -> socket_word -> word) -> (sock -> socket_flag -> bool) -> (sock -> option flow) ->
+  (sock -> text_buffer) -> (sock -> bool) -> (sock -> option address) ->
+  (unit -> option net) -> (text_buffer -> word) -> (string -> word) ->
+  (observed -> bool) -> (observed -> bool -> word -> word -> io_action) ->
+  (observed -> bool -> bool -> string -> io_action) ->
+  (word -> word -> bool -> bool -> bool -> bool -> option address -> option address ->
+    string -> word -> transport_action word) -> native_io := "Kernel_object_io.make_intrinsics".

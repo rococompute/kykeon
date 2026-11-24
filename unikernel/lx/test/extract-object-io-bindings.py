@@ -24,6 +24,41 @@ if __name__=='__main__':
  source=Path(sys.argv[1]).read_text()
  a=source.index('module Object_io=');b=source.index('let rec transport_effects',a)
  first=source[a:b]
+ start=first.index('let object_io_native =')
+ end=first.index('let io_source',start)
+ # The frozen test owns a distinct object algebra with observed field leaves.
+ # Bind it to the same checked I/O record with the production field selectors.
+ owned='\n'.join(f"""    (function {kind} value -> Some (Observed.{field} value) | _ -> None)"""
+                  for kind,field in [('Event','event_count'),('Event','event_generation'),
+                    ('Timer','timer_ticks'),('Timer','timer_next'),('Timer','timer_interval')])
+ observed="""let object_io_native =
+  let module P=Kernel_object_io in
+  let view o =
+    let kind=Observed.kind o in
+    match kind with
+    | Reg _ -> P.view_file () | Dirh _ -> P.view_directory ()
+    | Null -> P.view_null () | Zero -> P.view_zero () | Rand -> P.view_random ()
+    | Tty tty -> P.view_terminal tty | PipeR pipe -> P.view_reader pipe
+    | PipeW pipe -> P.view_writer pipe | Sockpair {rx;tx} -> P.view_pair rx tx
+    | Event _ -> P.view_event kind | Timer _ -> P.view_timer kind
+    | Sock socket -> P.view_socket socket | Epoll _ -> P.view_other () in
+  let kind_word = P.get_kind_word
+""" + owned + """
+    (fun () -> assert false) in
+  P.make_intrinsics view Observed.flags Tty.readable Observed.pipe_buffer
+    (P.get_pipe_word Observed.pipe_readers Observed.pipe_writers Observed.pipe_generation)
+    kind_word
+    (P.unwrap_owned (function Event value -> Some (Observed.event_semaphore value) | _ -> None)
+      (fun () -> assert false))
+    (P.get_socket_word Observed.socket_type Observed.socket_error)
+    (P.get_socket_flag Observed.socket_connecting Observed.socket_eof)
+    Observed.socket_flow Observed.socket_buffer
+    (fun socket -> Queue.is_empty (Observed.socket_queue socket))
+    Observed.socket_peer Observed.network Buffer.length String.length
+    P.native_ready_source (P.native_read_plan String.length) (P.native_write_plan String.length)
+    Transport.send_plan
+"""
+ first=first[:start]+observed+first[end:]
  a=source.index('let object_io_effects =');b=source.index('(* ---------------- filesystem primitives',a)
  second=source[a:b]
  # The fake wait does not constrain its thread type. Hoist the actual

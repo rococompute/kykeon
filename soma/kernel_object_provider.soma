@@ -1,0 +1,44 @@
+(** Borrow live objects and inline event/timer fields for the checked I/O plan. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native kernel_object_provider_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make :=
+  Native.Export (
+    kind <- raw object_kind ;; dispatch <- raw classify ;;
+    file <- raw file ;; directory <- raw directory ;; null <- raw null ;; zero <- raw zero ;;
+    random <- raw random ;; other <- raw other ;; tty <- raw tty ;; reader <- raw reader ;;
+    writer <- raw writer ;; pair <- raw pair ;; event <- raw event ;; timer <- raw timer ;;
+    socket <- raw socket ;;
+    flags <- raw flags ;; readable <- raw terminal_readable ;; buffer <- raw pipe_buffer ;;
+    readers <- raw readers ;; writers <- raw writers ;; generation <- raw pipe_generation ;;
+    pipe_word <- raw pipe_word ;; kind_word <- raw kind_word ;; semaphore <- raw semaphore ;;
+    optional_word <- raw (borrow okind (option word)) ;;
+    optional_bool <- raw (borrow okind (option bool)) ;;
+    socket_word <- raw get_socket_word ;; socket_flag <- raw get_socket_flag ;;
+    socket_type <- raw socket_type ;; socket_error <- raw socket_error ;;
+    socket_connecting <- raw socket_connecting ;; socket_eof <- raw socket_eof ;;
+    flow <- raw socket_flow ;; socket_buffer <- raw socket_buffer ;;
+    queue <- raw socket_queue ;; empty <- raw queue_empty ;; peer <- raw socket_peer ;;
+    stack <- raw stack_ref ;; read_stack <- raw read_stack ;;
+    buffer_length <- raw buffer_length ;; length <- raw text_length ;;
+    ready <- raw ready ;; read <- raw read_plan ;; write <- raw write_plan ;;
+    send <- raw transport_plan ;; build <- raw build ;;
+    Native.Return (fun invalid_word invalid_bool =>
+      let view owner :=
+        dispatch file directory tty reader writer pair event other timer null zero random socket
+          (kind owner) in
+      build view flags readable buffer (pipe_word readers writers generation)
+        (kind_word (optional_word event_count) (optional_word event_generation)
+          (optional_word timer_ticks) (optional_word timer_next) (optional_word timer_interval)
+          invalid_word)
+        (semaphore (optional_bool event_semaphore) invalid_bool)
+        (socket_word socket_type socket_error) (socket_flag socket_connecting socket_eof)
+        flow socket_buffer (fun owner => empty (queue owner)) peer
+        (fun _ => read_stack stack) buffer_length length ready (read length) (write length) send)).
+
+Definition main := make.

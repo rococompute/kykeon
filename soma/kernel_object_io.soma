@@ -222,5 +222,47 @@ Definition write e thread object data := Native.Export (
   Native.Call_callback3 again thread object data).
 End Runtime.
 
+Definition view_file {T P K S : Type} (_ : unit) := @File T P K S.
+Definition view_directory {T P K S : Type} (_ : unit) := @Directory T P K S.
+Definition view_null {T P K S : Type} (_ : unit) := @Null T P K S.
+Definition view_zero {T P K S : Type} (_ : unit) := @Zero T P K S.
+Definition view_random {T P K S : Type} (_ : unit) := @Random T P K S.
+Definition view_other {T P K S : Type} (_ : unit) := @Other T P K S.
+Definition view_terminal {T P K S : Type} := @Terminal T P K S.
+Definition view_reader {T P K S : Type} := @Reader T P K S.
+Definition view_writer {T P K S : Type} := @Writer T P K S.
+Definition view_pair {T P K S : Type} := @Pair T P K S.
+Definition view_event {T P K S : Type} := @Event T P K S.
+Definition view_timer {T P K S : Type} := @Timer T P K S.
+Definition view_socket {T P K S : Type} := @Socket T P K S.
+
+Definition unwrap_owned {K A : Type} (raw : K -> option A) (invalid : unit -> A) owner :=
+  match raw owner with Some value => value | None => invalid tt end.
+
+Definition get_pipe_word {P : Type} (readers writers generation : P -> word) owner field :=
+  match field with
+  | Pipe_readers => readers owner | Pipe_writers => writers owner
+  | Pipe_generation => generation owner
+  end.
+
+Definition get_kind_word {K : Type} (count epoch ticks next interval : K -> option word)
+    invalid owner field :=
+  match field with
+  | Event_count => unwrap_owned count invalid owner
+  | Event_generation => unwrap_owned epoch invalid owner
+  | Timer_ticks => unwrap_owned ticks invalid owner
+  | Timer_next => unwrap_owned next invalid owner
+  | Timer_interval => unwrap_owned interval invalid owner
+  end.
+
+Definition get_socket_word {S : Type} (kind error : S -> word) owner field :=
+  match field with Socket_type => kind owner | Socket_error => error owner end.
+Definition get_socket_flag {S : Type} (connecting eof : S -> bool) owner field :=
+  match field with Socket_connecting => connecting owner | Socket_eof => eof owner end.
+Definition make_intrinsics := @Build_intrinsics.
+
 Definition main := (policy_entries, canonical_source, native_read_plan, native_write_plan, native_ready_source,
-  @native_buffer, @native_ready, native_wait_result, @send, @read, @write).
+  @native_buffer, @native_ready, native_wait_result, @send, @read, @write, @view_file, @view_directory, @view_null, @view_zero,
+  @view_random, @view_other, @view_terminal, @view_reader, @view_writer, @view_pair,
+  @view_event, @view_timer, @view_socket, @unwrap_owned, @get_pipe_word, @get_kind_word,
+  @get_socket_word, @get_socket_flag, @make_intrinsics).
