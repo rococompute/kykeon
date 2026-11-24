@@ -1379,7 +1379,7 @@ lx/shell_scope.ml: ../soma/shell_scope.soma ../soma/shell_scope.exp ../soma/gene
 lx/shell_scope.mli: lx/shell_scope.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_scope
 
-lx/shell_lines.ml: ../soma/shell_lines.soma ../soma/shell_lines.exp ../soma/generate-allocator.py
+lx/shell_lines.ml: ../soma/shell_lines_primitives.definition ../soma/shell_lines.soma ../soma/shell_lines.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_lines
 
 lx/shell_lines.mli: lx/shell_lines.ml

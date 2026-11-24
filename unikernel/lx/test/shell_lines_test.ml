@@ -1,6 +1,6 @@
 module N=Shell_lines_native
 module O=Ocaml_shell_lines_reference
-module B=Shell_lines_bindings
+module B=Shell_lines_production_bindings
 module C=Shell_command
 module F=Shell_lines_complete_reference
 let checked=ref 0
@@ -155,7 +155,14 @@ let ()=
   let old_start=if ordinary then F.__frame_ordinary else F.__frame_tail in
   let new_start=if ordinary then Complete_production.__frame_ordinary else Complete_production.__frame_tail in
   let old=frame_run old_start mode delay and fresh=frame_run new_start mode delay in
-  if old<>fresh then failwith(Printf.sprintf"complete-Shell public call-frame lifetime mismatch ordinary=%b mode=%d delay=%d old=%s new=%s"ordinary mode delay(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])))
+  if old<>fresh then begin
+    let show (result,at_return,finished) =
+      let phases rows = String.concat " " (List.map (fun (name,bits) ->
+        name^"="^String.concat "" (List.map (fun live -> if live then "1" else "0") bits)) rows) in
+      Printf.sprintf "%s [%s] [%s]" result (phases at_return) (phases finished) in
+    failwith(Printf.sprintf "complete-Shell public call-frame lifetime mismatch ordinary=%b mode=%d delay=%d old=%s Source=%s"
+      ordinary mode delay (show old) (show fresh))
+  end
  )[0;1;2])[0;1;2;3;4])[false;true];
  Printf.printf"shell lines: genuine tail/ordinary callers preserve complete formatting/append/join/output/pending/cancel frames\n%!"
 

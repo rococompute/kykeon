@@ -479,7 +479,7 @@ let lines_literals () = {
   Shell_lines.default_word="y";word_separator=" ";yes_newline="\n";number_separator="";yes_separator="";error_prefix="nl: ";error_newline="\n";
 }
 let lines_text_effects = {
-  Shell_lines_adapter.concat=String.concat;append=( ^ );lines=Cmd.lines;mapi=List.mapi;init=List.init;
+  Shell_lines.concat=String.concat;append=( ^ );lines=Cmd.lines;mapi=List.mapi;init=List.init;
   render=(fun index text -> Printf.sprintf "%6d\t%s\n" index text);
 }
 
@@ -674,12 +674,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Textutil.checksum algorithm context selected
       | Command.Builtin_date -> Textutil.date (ctx ()) args
       | Command.Builtin_nl ->
-          Shell_lines_adapter.nl {
+          Shell_lines.nl {
             strings={Shell_lines.nonempty=(fun text -> text <> "");get=String.get};filter=List.filter;stdin;
             read_path=(fun path -> read_path io path);
           } {
-            text=lines_text_effects;literals=lines_literals ();
-            case=(fun reply ~ok ~error -> match reply with Ok text -> ok text | Error text -> error text);
+            text=lines_text_effects;texts=lines_literals ();
             stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
           } args
       | Command.Builtin_cp ->
@@ -790,7 +789,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           } args
       | Command.Builtin_yes ->
           (* A pipe holds the command's whole output: retain the original 1000 lines. *)
-          Fun.id (Shell_lines_adapter.yes lines_text_effects (fun text -> out.o text) (lines_literals ()) args)
+          Fun.id (Shell_lines.yes lines_text_effects (fun text -> out.o text) (lines_literals ()) args)
       | Command.Builtin_external -> external_ io argv ~stdin out)
 
 and external_ io argv ~stdin out =

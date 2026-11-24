@@ -1,6 +1,8 @@
 (** Numbered/repeated output policy. Native literal sites, canonical Cmd.lines,
     collection callbacks, formatting and promise boundaries remain explicit. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import shell_lines_primitives.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Definition zero:=0%uint63. Definition one:=1%uint63. Definition yes_count:=1000%uint63.
@@ -30,4 +32,132 @@ Inductive output_action(R:Type):=
 |Stderr(program:build_action)(status:PrimInt63.int).
 Arguments Result_case{R}reply ok error. Arguments Stdout{R}program status. Arguments Stderr{R}program status.
 Definition nl_after{R}texts reply:output_action R:=Result_case reply(fun text=>Stdout(numbered texts text)zero)(fun error=>Stderr(error_text texts error)one).
-Definition main:=(candidate,choose_input,yes_text,@nl_after).
+Local Notation word := PrimInt63.int.
+Local Notation promise := Soma.Handles.promise.
+Local Notation "x <- c ;; d" := (Native.Bind c (fun x => d))
+  (at level 100, c at next level, right associativity).
+
+Record text_effects := {
+  concat : string -> list string -> string;
+  append : string -> string -> string;
+  lines : string -> list string;
+  mapi : Native.callback word (Native.callback string string) -> list string -> list string;
+  init : word -> Native.callback word string -> list string;
+  render : word -> string -> string
+}.
+
+Definition build_step {R} e (finish : string -> Native.program R) (build : Native.callback build_action R) action :=
+  match action with
+  | Built text => finish text
+  | Concat separator items next =>
+      Native.Invoke (fun _ => concat e separator items) (fun text => Native.Call_callback build (next text))
+  | Append lhs rhs next =>
+      Native.Invoke (fun _ => append e lhs rhs) (fun text => Native.Call_callback build (next text))
+  | Lines text next =>
+      Native.Invoke (fun _ => lines e text) (fun rows => Native.Call_callback build (next rows))
+  | Mapi items each next =>
+      format <- Native.Pure_callback2 (fun index text =>
+        let 'Line_request number body := each index text in render e number body) ;;
+      Native.Invoke (fun _ => mapi e format items) (fun rows => Native.Call_callback build (next rows))
+  | Init count each next =>
+      row <- Native.Pure_callback (fun index =>
+        let 'Append_request lhs rhs := each index in append e lhs rhs) ;;
+      Native.Invoke (fun _ => init e count row) (fun rows => Native.Call_callback build (next rows))
+  end.
+
+Definition build {R} e (finish : string -> Native.program R) action :=
+  run <- Native.New_callback (build_step e finish) ;;
+  Native.Call_callback run action.
+
+Definition build_text_step e (build : Native.callback build_action string) action :=
+  match action with
+  | Built text => Native.Return text
+  | Concat separator items next =>
+      Native.Invoke (fun _ => concat e separator items) (fun text => Native.Call_callback build (next text))
+  | Append lhs rhs next =>
+      Native.Invoke (fun _ => append e lhs rhs) (fun text => Native.Call_callback build (next text))
+  | Lines text next =>
+      Native.Invoke (fun _ => lines e text) (fun rows => Native.Call_callback build (next rows))
+  | Mapi items each next =>
+      format <- Native.Pure_callback2 (fun index text =>
+        let 'Line_request number body := each index text in render e number body) ;;
+      Native.Invoke (fun _ => mapi e format items) (fun rows => Native.Call_callback build (next rows))
+  | Init count each next =>
+      row <- Native.Pure_callback (fun index =>
+        let 'Append_request lhs rhs := each index in append e lhs rhs) ;;
+      Native.Invoke (fun _ => init e count row) (fun rows => Native.Call_callback build (next rows))
+  end.
+
+Definition build_text e action :=
+  run <- Native.New_callback (build_text_step e) ;;
+  Native.Call_callback run action.
+
+Record input_effects := {
+  strings : string_ops;
+  filter : (string -> bool) -> list string -> list string;
+  stdin : unit -> promise string;
+  read_path : string -> promise (Native.result string string)
+}.
+Record output_effects := {
+  text : text_effects;
+  texts : literals;
+  stdout : string -> promise unit;
+  stderr : string -> promise unit
+}.
+
+Definition emit provider e action status :=
+  rendered <- build_text (text e) action ;;
+  Native.Promise_map (fun _ => provider e rendered)
+    (fun _ => Native.Export (Native.Return status)).
+
+Definition output_step e (output : Native.callback
+  (output_action (Native.result string string)) (promise word)) action :=
+  match action with
+  | Result_case reply ok error => match reply with
+    | Native.Ok body => Native.Call_callback output (ok body)
+    | Native.Error message => Native.Call_callback output (error message)
+    end
+  | Stdout program status => emit stdout e program status
+  | Stderr program status => emit stderr e program status
+  end.
+
+Definition read_input e choice := Native.Export (
+  match choice with
+  | From_stdin => Native.Promise_map (fun _ => stdin e tt)
+      (fun value => Native.Export (Native.Return (Native.Ok value)))
+  | From_path path => Native.tail_invoke (fun _ => read_path e path)
+  end).
+
+Definition nl_native input finish args : Native.program (promise word) :=
+  files <- Native.Invoke (fun _ => filter input (candidate (strings input)) args) Native.Return ;;
+  Native.Promise_bind_entry (fun _ => read_input input (choose_input files)) (fun reply => Native.Export (
+    output <- Native.New_callback (output_step finish) ;;
+    Native.Call_callback output (nl_after (texts finish) reply))).
+
+Definition read_input_byte e (args : list string) choice := Native.Export (
+  match choice with
+  | From_stdin => Native.Promise_map
+      (fun _ => let pending := stdin e tt in snd (Native.opaque (args,pending)))
+      (fun value => Native.Export (Native.Return (Native.Ok value)))
+  | From_path path => Native.tail_invoke (fun _ => read_path e path)
+  end).
+
+Definition nl_byte input finish args : Native.program (promise word) :=
+  files <- Native.Invoke (fun _ => filter input (candidate (strings input)) args) Native.Return ;;
+  Native.Promise_bind_entry (fun _ => read_input_byte input args (choose_input files)) (fun reply => Native.Export (
+    output <- Native.New_callback (output_step finish) ;;
+    Native.Call_callback output (nl_after (texts finish) reply))).
+
+(** Select the lifetime of the original immediate stdin call once. The native
+    frame releases the provider and argv, and bytecode keeps argv until return. *)
+Definition nl input finish args := Native.Export (
+  backend <- Native.Call_callback host_backend tt ;;
+  native <- Native.Call_callback is_native backend ;;
+  if native then nl_native input finish args else nl_byte input finish args).
+
+Definition yes effects output texts args := Native.Export (
+  build effects (fun rendered =>
+    Native.Promise_map (fun _ => output rendered)
+      (fun _ => Native.Export (Native.Return zero))) (yes_text texts args)).
+
+Definition main:=(candidate,choose_input,yes_text,@nl_after,nl,yes).

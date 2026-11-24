@@ -1,0 +1,4 @@
+From Soma Require Native.
+OCaml Native External Type host_backend_kind := "Sys.backend_type".
+OCaml Native External Value host_backend : host_backend_kind := "Sys.backend_type".
+OCaml Native Tag is_native : host_backend_kind -> bool := "Sys.Native" 0.
