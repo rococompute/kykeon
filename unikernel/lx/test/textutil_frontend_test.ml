@@ -303,3 +303,24 @@ let () =
    [bits; Int64.logor bits Int64.min_int]
  done;
  print_endline "PASS: checked diff timestamps retain dates, fractional boundaries and native faults."
+
+let () =
+  let module Frozen = Ocaml_textutil_public_root_reference in
+  assert (Textutil.days == Frozen.days && Textutil.months_long == Frozen.months_long);
+  assert (Textutil.strftime == Frozen.strftime && Textutil.parse_date == Frozen.parse_date);
+  assert (Textutil.rng == Frozen.rng && Textutil.diff_spec == Frozen.diff_spec);
+  assert (Textutil.key_text == Frozen.key_text && Textutil.format_normal == Frozen.format_normal);
+  List.iter (fun specification ->
+    match Textutil.parse_list specification, Frozen.parse_list specification with
+    | Ok actual, Ok expected ->
+        for index = -2 to 20 do assert (actual index = expected index) done
+    | Error actual, Error expected -> assert (actual = expected)
+    | _ -> failwith "public range driver changed its result"
+  ) [""; "1"; "1-2,5-8"; "5-"; "-4"; "4-1"; "7-7"; "1,$"; "999999999999999999999"];
+  List.iter (fun sep ->
+    List.iter (fun final ->
+      assert (Textutil.join_lines ~sep ~final [""; "one"; "two\000"] =
+              Frozen.join_lines ~sep ~final [""; "one"; "two\000"])
+    ) [false; true]
+  ) ['\000'; '\n'; ':'];
+  print_endline "PASS: the Textutil public root retains borrowed calendar, RNG, option, and formatter handles."

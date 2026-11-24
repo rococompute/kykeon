@@ -2218,7 +2218,7 @@
  (name textutil_frontend_test)
  (modes exe byte)
  (enabled_if (= %{context_name} "default"))
- (modules textutil_frontend_test textutil_frontend_probe textutil_frontend_scope ocaml_textutil_frontend_original ocaml_textutil_frontend_reference textutil_frontend_production ocaml_textutil_frontend_plain textutil_frontend_plain)
+ (modules textutil_frontend_test textutil_frontend_probe textutil_frontend_scope ocaml_textutil_frontend_original ocaml_textutil_frontend_reference textutil_frontend_production ocaml_textutil_frontend_plain textutil_frontend_plain ocaml_textutil_public_root_reference)
  (libraries shell_test_support lwt.unix)
  (flags (:standard -w -32-27-26-37-69)))
 (rule

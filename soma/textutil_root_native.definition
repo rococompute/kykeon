@@ -1,0 +1,155 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import cmd_root_native vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation arguments := (list string).
+Local Abbreviation options := (list (string * option string)%type).
+Local Abbreviation status := (promise word).
+OCaml Native External Type cmd_arg := "Cmd.arg".
+Local Abbreviation specification := (list (list string * cmd_arg)%type).
+OCaml Native External Type configuration (A : Type) := "Textutil_options.configuration".
+OCaml Native External Type configurations (A : Type) := "Textutil_options.tables".
+Local Abbreviation table := (configuration cmd_arg).
+OCaml Native External Type names := "Textutil_frontend.names".
+OCaml Native External Type codes := "Textutil_frontend.codes".
+OCaml Native External Type tables (T : Type) := "Textutil_frontend.tables".
+OCaml Native External Type runners (F : Type; R : Type) := "Textutil_frontend.runners".
+OCaml Native External Type api (S : Type; F : Type; R : Type; T : Type) := "Textutil_frontend.interface".
+OCaml Native External Type effects (C : Type; S : Type; F : Type; R : Type; O : Type; T : Type) :=
+  "Textutil_frontend.effects".
+OCaml Native External Type real := "float".
+OCaml Native External Type sequence_native (T : Type) := "Textutil_seq.seq_intrinsics".
+OCaml Native External Type date_fields := "Textutil_date.calendar".
+OCaml Native External Type date_intrinsics := "Textutil_date.native_intrinsics".
+OCaml Native External Type rng_state := "Textutil_mktemp.rng_state".
+OCaml Native External Type transform_native := "Textutil_transform_command.intrinsics".
+OCaml Native External Type transform_kind := "Textutil_transform_command.command".
+
+Local Abbreviation formatter := (real -> string).
+Local Abbreviation runner := (ctx -> options -> arguments -> status).
+Local Abbreviation frontend := (effects ctx table formatter runner options real).
+Local Abbreviation frontend_api := (api table formatter runner real).
+Local Abbreviation parsed := (Native.result (options * arguments)%type string).
+Local Abbreviation date_result := (Native.result (string * real)%type string).
+Local Abbreviation sink := (Native.callback string (Native.callback string status)).
+
+OCaml Native External Value build_runners :
+  runner -> (bool -> runner) -> runner -> runner -> runner -> runner -> runner ->
+  runner -> runner -> (formatter -> runner) -> runner -> runner -> (string -> runner) ->
+  runners formatter runner := "Textutil_frontend.build_runners".
+OCaml Native External Value build_api : names -> codes -> tables table ->
+  runners formatter runner -> (string -> string) -> (string -> string) ->
+  (string -> real -> string) -> frontend_api := "Textutil_frontend.build_interface".
+OCaml Native External Value build_effects : frontend_api -> (table -> arguments -> parsed) ->
+  (bool -> arguments -> arguments) -> (arguments -> arguments) ->
+  (runner -> runner) -> (ctx -> string -> string -> word -> status) ->
+  (ctx -> formatter -> string -> status) -> (arguments -> Native.result string string) ->
+  (ctx -> arguments -> date_result) -> (ctx -> string -> arguments -> sink -> status) ->
+  (ctx -> string -> promise unit) -> frontend := "Textutil_frontend.build_effects".
+OCaml Native External Value with_getopt :
+  frontend -> (table -> arguments -> parsed) -> frontend := "Textutil_frontend.with_getopt".
+OCaml Native External Value make_names :
+  (bool -> string) -> (string -> string) -> names := "Textutil_frontend_catalog.names_with".
+OCaml Native External Value head_name : bool -> string := "Textutil_options.head_name".
+OCaml Native External Value checksum_name : string -> string := "Textutil_options.checksum_name".
+OCaml Native External Value values_codes : codes := "Textutil_frontend_catalog.public_codes".
+OCaml Native External Value values_tables : tables table := "Textutil_frontend_catalog.public_tables".
+OCaml Native External Value all_tables : configurations cmd_arg := "Textutil_options.native_tables".
+OCaml Native External Value option_spec : table -> specification := "Textutil_options.table_options".
+OCaml Native External Value option_numeric : table -> option string := "Textutil_options.table_numeric".
+OCaml Native External Value diff_table : configurations cmd_arg -> table := "Textutil_options.table_diff".
+OCaml Native External Value diff_numeric :
+  table -> (unit -> option string) := "Textutil_options.diff_numeric_for".
+OCaml Native Callable parse_options Optional stop_at_operand numeric :=
+  forall (stop_at_operand : option bool) (numeric : option string),
+    specification -> arguments -> parsed.
+OCaml Native External Value raw_options : parse_options := "Cmd.getopt".
+OCaml Native Apply parse_command_options :
+  parse_options -> option bool -> option string -> specification -> arguments -> parsed.
+OCaml Native External Value borrow_parse :
+  Native.callback table (Native.callback arguments parsed) -> table -> arguments -> parsed := "Fun.id".
+
+OCaml Native External Value stream_cat : runner := "Textutil_stream_command_native.run_cat".
+OCaml Native External Value stream_head : ctx -> bool -> options -> arguments -> status :=
+  "Textutil_stream_command_native.run_head".
+OCaml Native External Value stream_wc : runner := "Textutil_stream_command_native.run_wc".
+OCaml Native External Value sort : runner := "Textutil_sort_command_native.run".
+OCaml Native External Value transform : transform_native -> ctx -> transform_kind -> options ->
+  arguments -> status := "Textutil_transform_command.run".
+OCaml Native External Value transform_support : transform_native := "Textutil_transform_command.native".
+OCaml Native Constructor make_uniq : unit -> transform_kind := "Textutil_transform_command.Uniq" 0.
+OCaml Native Constructor make_cut : unit -> transform_kind := "Textutil_transform_command.Cut" 0.
+OCaml Native Constructor make_tr : unit -> transform_kind := "Textutil_transform_command.Tr" 0.
+OCaml Native Constructor make_paste : unit -> transform_kind := "Textutil_transform_command.Paste" 0.
+OCaml Native Constructor make_comm : unit -> transform_kind := "Textutil_transform_command.Comm" 0.
+OCaml Native Constructor make_cmp : unit -> transform_kind := "Textutil_transform_command.Cmp" 0.
+OCaml Native External Value diff : ctx -> formatter -> options -> arguments -> status :=
+  "Textutil_diff_command.native_run".
+OCaml Native External Value new_temp :
+  (reference (option rng_state) * runner) := "Textutil_mktemp.native_services".
+OCaml Native External Value checksum : ctx -> string -> options -> arguments -> status :=
+  "Textutil_checksum.run_native".
+OCaml Native External Value reverse_lines : string -> string := "Textutil_core.tac_text".
+OCaml Native External Value reverse_text : string -> string := "Textutil_core.reverse_text".
+OCaml Native External Value stream_arguments : bool -> arguments -> arguments := "Textutil_stream_command_native.head_arguments".
+OCaml Native External Value diff_arguments : arguments -> arguments := "Textutil_diff_command.rewrite_arguments".
+OCaml Native External Value usage : ctx -> string -> string -> word -> status := "Cmd.usage".
+OCaml Native External Value diff_error : ctx -> formatter -> string -> status := "Textutil_diff_command.native_error".
+OCaml Native External Value sequence :
+  sequence_native real -> arguments -> Native.result string string := "Textutil_seq.run_with".
+OCaml Native External Value sequence_config :
+  (string -> real -> string) -> sequence_native real := "Textutil_seq.native_with".
+OCaml Native External Value sequence_format : string -> real -> string := "Textutil_seq.native_render_user".
+OCaml Native External Value read_inputs : ctx -> string -> arguments -> sink -> status :=
+  "Textutil_sort_command_native.read_inputs".
+OCaml Native Get AsFunction get_cwd : ctx -> string := "cwd".
+OCaml Native Get AsFunction get_stdout : ctx -> (string -> promise unit) := "out".
+OCaml Native Get AsFunction get_modified : node -> timestamp := "mtime".
+
+OCaml Native Callable date_options :=
+  forall (clock : unit -> real) (reference : string -> option real), arguments -> date_result.
+OCaml Native Apply select_date :
+  date_options -> (unit -> real) -> (string -> option real) -> arguments -> date_result.
+OCaml Native External Value date_values :
+  (Native.vector string * (Native.vector string * ((real -> date_fields) * (date_intrinsics *
+   ((string -> real -> string) * ((real -> string -> option real) * date_options)))))) :=
+  "Textutil_date_native.commands".
+OCaml Native Callable lookup_node Optional follow :=
+  forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native External Value find_path : lookup_node := "Vfs.lookup".
+OCaml Native Apply find_file : lookup_node -> option bool -> string -> string -> option node.
+OCaml Native External Value clock_cell : reference (unit -> real) := "Vfs.now".
+OCaml Native External Callback read_clock : reference (unit -> real) -> unit -> real := "Stdlib.(!)".
+OCaml Native External Value borrow_clock : Native.callback unit real -> unit -> real := "Fun.id".
+OCaml Native External Value borrow_reference : Native.callback string (option real) -> string -> option real := "Fun.id".
+OCaml Native External Value borrow_date :
+  Native.callback ctx (Native.callback arguments date_result) -> ctx -> arguments -> date_result := "Fun.id".
+OCaml Native External Value as_time : timestamp -> real := "Fun.id".
+
+OCaml Native External Type file := "Textutil_diff_format.dfile".
+Local Abbreviation blocks := (list (Native.quadruple word word word word)).
+Local Abbreviation positions := (list (word * word)%type).
+Local Abbreviation route := (ctx -> arguments -> status).
+Local Abbreviation commands :=
+  ((route * (bool -> route)) *
+   ((route * (route * (route * route))) *
+    ((route * (route * (route * route))) *
+     ((route * (route * route)) * (route * (route * ((string -> route) * route)))))))%type.
+OCaml Native External Value run_routes : frontend -> frontend -> formatter -> commands :=
+  "Textutil_frontend.public_commands".
+OCaml Native External Value iso_time : formatter := "Textutil_timestamp.iso_time".
+OCaml Native External Value parse_positions :
+  string -> Native.result positions string := "Textutil_core_native.parse_list".
+OCaml Native External Value in_range : positions -> word -> bool := "Textutil_core.range_pick".
+OCaml Native External Value join : ascii -> bool -> arguments -> string := "Textutil_core.join_lines".
+OCaml Native External Value unified : formatter -> word -> file -> file -> blocks -> string :=
+  "Textutil_diff_format.format_unified".
+
+OCaml Native Callable run_head := forall (tail : bool), route.
+OCaml Native Wrap AtFullApplication label_head : (bool -> route) -> run_head.
+OCaml Native Callable join_call := forall (sep : ascii) (final : bool), arguments -> string.
+OCaml Native Wrap AtFullApplication label_join : (ascii -> bool -> arguments -> string) -> join_call.
+OCaml Native Callable format_call := forall (context : word), file -> file -> blocks -> string.
+OCaml Native Wrap AtFullApplication label_format : (word -> file -> file -> blocks -> string) -> format_call.

@@ -1,0 +1,115 @@
+(** Assemble Textutil's public frontend from the live native command providers. *)
+From Soma Require Import Native.
+From Stdlib Require Import List Strings.String.
+Import cmd_root_native vfs_storage_native textutil_root_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition run_transform {N C K O A R : Type}
+    (run : N -> C -> K -> O -> A -> R) native kind context options arguments :=
+  run native context kind options arguments.
+
+Definition parse_range_list {P W : Type} (decode : string -> Native.result P string)
+    (inside : P -> W -> bool) specification :=
+  match decode specification with
+  | Native.Ok positions => Native.Ok (fun index => inside positions index)
+  | Native.Error message => Native.Error message
+  end.
+
+Definition public_frontend :=
+  Native.Export (
+    build_runners <- Native.Call_callback build_runners tt ;;
+    build_api <- Native.Call_callback build_api tt ;;
+    build_effects <- Native.Call_callback build_effects tt ;;
+    with_getopt <- Native.Call_callback with_getopt tt ;;
+    make_names <- Native.Call_callback make_names tt ;;
+    name_head <- Native.Call_callback head_name tt ;;
+    name_checksum <- Native.Call_callback checksum_name tt ;;
+    codes <- Native.Call_callback values_codes tt ;;
+    tables <- Native.Call_callback values_tables tt ;;
+    all_tables <- Native.Call_callback all_tables tt ;;
+    read_spec <- Native.Call_callback option_spec tt ;;
+    read_numeric <- Native.Call_callback option_numeric tt ;;
+    diff_table <- Native.Call_callback diff_table tt ;;
+    capture_numeric <- Native.Call_callback diff_numeric tt ;;
+    options <- Native.Call_callback raw_options tt ;;
+    parse <- Native.Call_callback borrow_parse tt ;;
+    let diff_options := diff_table all_tables in
+    let diff_spec := read_spec diff_options in
+    let diff_numeric := capture_numeric diff_options in
+    regular <- Native.New_callback2 (fun _ table argv =>
+      Native.Call_callback parse_command_options
+        (options,(None,(read_numeric table,(read_spec table,argv))))) ;;
+    specific <- Native.New_callback2 (fun _ _ argv =>
+      Native.Call_callback parse_command_options
+        (options,(None,(diff_numeric tt,(diff_spec,argv))))) ;;
+    cat <- Native.Call_callback stream_cat tt ;;
+    head <- Native.Call_callback stream_head tt ;;
+    wc <- Native.Call_callback stream_wc tt ;;
+    sort <- Native.Call_callback sort tt ;;
+    transform <- Native.Call_callback transform tt ;;
+    native_transform <- Native.Call_callback transform_support tt ;;
+    uniq <- Native.Call_callback make_uniq tt ;;
+    cut <- Native.Call_callback make_cut tt ;;
+    tr <- Native.Call_callback make_tr tt ;;
+    paste <- Native.Call_callback make_paste tt ;;
+    comm <- Native.Call_callback make_comm tt ;;
+    cmp <- Native.Call_callback make_cmp tt ;;
+    diff <- Native.Call_callback diff tt ;;
+    temp <- Native.Call_callback new_temp tt ;;
+    checksum <- Native.Call_callback checksum tt ;;
+    tac <- Native.Call_callback reverse_lines tt ;;
+    rev <- Native.Call_callback reverse_text tt ;;
+    head_arguments <- Native.Call_callback stream_arguments tt ;;
+    diff_arguments <- Native.Call_callback diff_arguments tt ;;
+    usage <- Native.Call_callback usage tt ;;
+    diff_error <- Native.Call_callback diff_error tt ;;
+    sequence <- Native.Call_callback sequence tt ;;
+    sequence_config <- Native.Call_callback sequence_config tt ;;
+    sequence_format <- Native.Call_callback sequence_format tt ;;
+    inputs <- Native.Call_callback read_inputs tt ;;
+    output <- Native.Call_callback get_stdout tt ;;
+    dates <- Native.Call_callback date_values tt ;;
+    cwd <- Native.Call_callback get_cwd tt ;;
+    modified <- Native.Call_callback get_modified tt ;;
+    time_value <- Native.Call_callback as_time tt ;;
+    lookup <- Native.Call_callback find_path tt ;;
+    time_cell <- Native.Call_callback clock_cell tt ;;
+    clock <- Native.Call_callback borrow_clock tt ;;
+    reference <- Native.Call_callback borrow_reference tt ;;
+    date <- Native.Call_callback borrow_date tt ;;
+    let '(days,(months,(_,(_,(strftime,(parse_date,choose_date)))))) := dates in
+    let seq_native := sequence_config sequence_format in
+    let '(rng,mktemp) := temp in
+    let run := run_transform transform native_transform in
+    now <- Native.New_callback (fun _ _ => Native.Call_callback read_clock (time_cell,tt)) ;;
+    dates <- Native.New_callback2 (fun _ context argv =>
+      file <- Native.New_callback (fun _ path =>
+        inode <- Native.Call_callback find_file (lookup,(None,(cwd context,path))) ;;
+        Native.Return (option_map (fun node => time_value (modified node)) inode)) ;;
+      Native.Call_callback select_date (choose_date,(clock now,(reference file,argv)))) ;;
+    let providers := build_runners cat (fun tail context => head context tail) wc sort
+      (run uniq) (run cut) (run tr) (run paste) (run comm)
+      (fun format context => diff context format) (run cmp) mktemp
+      (fun algorithm context => checksum context algorithm) in
+    let api := build_api (make_names name_head name_checksum) codes tables providers tac rev strftime in
+    let invoke := fun f context options arguments => f context options arguments in
+    let normal := build_effects api (parse regular) head_arguments diff_arguments invoke usage
+      diff_error (sequence seq_native) (date dates) inputs (fun context text => output context text) in
+    let alternate := with_getopt normal (parse specific) in
+    routes <- Native.Call_callback run_routes tt ;;
+    timestamp <- Native.Call_callback iso_time tt ;;
+    parse_positions <- Native.Call_callback parse_positions tt ;;
+    inside <- Native.Call_callback in_range tt ;;
+    join <- Native.Call_callback join tt ;;
+    unified <- Native.Call_callback unified tt ;;
+    let '((cat,head_with),rest) := routes normal alternate timestamp in
+    head <- Native.Call_callback label_head head_with ;;
+    join <- Native.Call_callback label_join join ;;
+    format <- Native.Call_callback label_format (unified timestamp) ;;
+    Native.Return (((days,(months,(strftime,(parse_date,choose_date)))),
+      ((seq_native,(inputs,rng)),(normal,(alternate,diff_spec)))),
+      (((cat,(head_with,head)),rest),(join,(parse_range_list parse_positions inside,format))))).
+
+Definition main := public_frontend.

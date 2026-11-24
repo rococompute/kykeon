@@ -785,3 +785,5 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/unikernel.ml
 
 /unikernel/lx/boot_outer_coordinator.rendered
+
+/unikernel/lx/textutil.ml

@@ -1,0 +1,9 @@
+Theorem transform_keeps_the_native_context :
+  forall N C K (transform : N -> C -> K -> unit -> unit -> C) native kind context,
+  run_transform transform native kind context tt tt = transform native context kind tt tt.
+Proof. reflexivity. Qed.
+
+Theorem range_parse_returns_the_original_error :
+  forall (P W : Type) (inside : P -> W -> bool) error input,
+  parse_range_list (fun _ => Native.Error error) inside input = Native.Error error.
+Proof. reflexivity. Qed.

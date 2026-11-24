@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    "textutil_root_runtime": ("textutil_root_runtime",
+                             {"transform_keeps_the_native_context", "range_parse_returns_the_original_error"},
+                             {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "boot_outer_setup": ("boot_outer_setup", {"setup_exports_the_live_device_providers"},
                          {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "boot_outer_services": ("boot_outer_services", {"worktree_lookup_keeps_the_root"},
@@ -2881,6 +2884,9 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "textutil_root_runtime": ("cmd_path_native.definition", "cmd_path_primitives.definition",
+                             "cmd_root_native.definition", "vfs_storage_native.definition",
+                             "textutil_root_native.definition"),
     "boot_outer_setup": ("boot_outer_setup_native.definition",),
     "boot_outer_services": ("boot_outer_services_native.definition",),
     "boot_outer_net": ("boot_outer_net_native.definition",),
@@ -3611,6 +3617,74 @@ def render_boot_outer(module, products):
             + projection + footer).encode()
 
 
+def render_textutil_root(destination, products):
+    def checked_artifact(module, name):
+        receipt = json.loads((ROOT / "build" / f"soma-{module}.json").read_text())
+        for source, expected in receipt["source"].items():
+            if hashlib.sha256((ROOT / "soma" / source).read_bytes()).hexdigest() != expected:
+                raise RuntimeError("Stale Textutil dependency: " + source)
+        data = (destination / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != receipt["products"][name]:
+            raise RuntimeError("Textutil dependency provenance differs: " + name)
+        return data.decode()
+
+    def owned_record(module, symbol):
+        manifest = checked_artifact(module, module + "_native_owned.manifest")
+        row = next(shlex.split(line) for line in manifest.splitlines()[1:]
+                   if shlex.split(line)[0] == symbol)
+        source = checked_artifact(module, row[-2])
+        record = re.search(r"^type t = ({[^}]+})", source, re.MULTILINE)
+        if record is None:
+            raise RuntimeError("Missing checked Textutil storage layout: " + symbol)
+        return Path(row[-2]).stem.capitalize(), record[1]
+
+    key_owner, key = owned_record("textutil_sort_native", "textutil_sort_adapter_primitives.key")
+    file_owner, file = owned_record("textutil_diff_format", "diff_file.file")
+    source = checked_artifact("textutil_diff", "textutil_diff.mli")
+    edit = re.search(r"^type edit =\n((?:\| [^\n]+\n)+)", source, re.MULTILINE)
+    if edit is None:
+        raise RuntimeError("Missing checked Textutil edit constructors")
+
+    program = products.pop("textutil_root_runtime.ml").decode()
+    interface = products.pop("textutil_root_runtime.mli").decode()
+    bindings = products.pop("textutil_root_runtime_bindings.ml").decode()
+    products.pop("textutil_root_runtime_bindings.mli", None)
+    aliases = (
+        ("P", "Textutil_core"), ("A", "Textutil_core_native"),
+        ("S", "Textutil_sort"), ("SA", "Textutil_sort_native"), ("D", "Textutil_diff"),
+        ("SQ", "Textutil_seq"), ("MT", "Textutil_mktemp"), ("CS", "Textutil_checksum"),
+        ("DC", "Textutil_diff_command"), ("SC", "Textutil_sort_command_native"),
+        ("ST", "Textutil_stream_command_native"), ("TC", "Textutil_transform_command"),
+        ("O", "Textutil_options"),
+    )
+    entries = (
+        ("split_keep_last", "P.split_keep_last"), ("parse_key", "SA.parse_key"),
+        ("is_blank", "P.blank"), ("fields", "SA.fields"), ("key_text", "SA.key_text"),
+        ("leading_number", "SA.leading_number"), ("human", "SA.human"),
+        ("version_compare", "SA.version_compare"), ("compare_by", "SA.compare_by"),
+        ("tr_set", "P.tr_set"), ("myers", "D.myers"), ("blocks", "D.native_blocks"),
+        ("iso_time", "Textutil_timestamp.iso_time"), ("range_u", "D.native_range_u"),
+        ("range_n", "D.native_range_n"), ("format_normal", "Textutil_diff_format.format_normal"),
+        ("digest", "CS.digest"),
+    )
+    return ("(* Generated from checked Textutil schemas and textutil_root_runtime.soma. *)\n"
+            + "".join(f"module {short} = {name}\n" for short, name in aliases)
+            + f"type key = {key_owner}.t = {key}\n"
+            + f"type dfile = {file_owner}.t = {file}\n"
+            + f"type edit = D.edit =\n{edit[1]}"
+            + "".join(f"let {name} = {value}\n" for name, value in entries)
+            + "let (((days, (months_long, (strftime, (parse_date, date_options)))),\n"
+              "      ((seq_native, (read_inputs, rng)), (frontend_native, (diff_frontend, diff_spec)))),\n"
+              "     (((cat, (head_tail_with, head_tail)),\n"
+              "       ((wc, (sort, (uniq, cut))), ((tr, (seq, (tac, rev))),\n"
+              "        ((paste, (comm, diff)), (cmp, (mktemp, (checksum, date))))))),\n"
+              "      (join_lines, (parse_list, format_unified)))) =\n"
+              "  let module Checked : sig\n" + interface +
+              "  end = struct\n    module Textutil_root_runtime_bindings = struct\n"
+              + bindings + "\n    end\n" + program +
+              "  end in\n  Checked.public_frontend\n").encode()
+
+
 def generate(destination, module="allocator"):
     product, required, trusted = MODULES[module]
     layout = NATIVE_LAYOUTS.get(module)
@@ -3626,7 +3700,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
@@ -3811,6 +3885,8 @@ def generate(destination, module="allocator"):
                 products[output] = banner + aliases + extracted + b"\n" + view
         if module == "regex_root_runtime":
             products["regex.ml"] = render_regex_root(destination, products)
+        if module == "textutil_root_runtime":
+            products["textutil.ml"] = render_textutil_root(destination, products)
         if module == "vfs_root_runtime":
             products["vfs.ml"] = render_vfs_root(destination, products)
         if module in {"boot_outer_arguments", "boot_outer_net", "boot_outer_setup", "boot_outer_services",

@@ -242,4 +242,8 @@ Definition forward_tables {A R : Type}
     native) (comm_table A native) (diff_table A native) (cmp_table A native) (mktemp_table A
     native) (checksum_table A native).
 
-Definition main := (policy_entries, native_tables,@diff_numeric_for,@forward_tables).
+Definition table_options {A} (table : configuration A) := options table.
+Definition table_numeric {A} (table : configuration A) := numeric table.
+Definition table_diff {A} (tables : tables A) := diff_table A tables.
+
+Definition main := (policy_entries, native_tables,@diff_numeric_for,@forward_tables,@table_options,@table_numeric,@table_diff).

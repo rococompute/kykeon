@@ -182,7 +182,17 @@ Definition public_commands (normal diff_ops : effects) (timestamp : F) :=
        run normal Date))))))).
 
 
+Definition with_getopt (original : effects)
+    (parse : S -> list string -> Native.result ((O * list string)%type) string) : effects :=
+  {| api := api original; getopt := parse; head_arguments := head_arguments original;
+     diff_arguments := diff_arguments original; invoke := invoke original;
+     usage := usage original; diff_error := diff_error original; sequence := sequence original;
+     date_options := date_options original; inputs := inputs original; output := output original |}.
 End Execution.
 
 Definition build_tables := @Tables.
-Definition main := (policy_entries,@run,build_tables,@public_commands).
+Definition build_runners := @Runners.
+Definition build_interface := @Interface.
+Definition build_effects := @Build_effects.
+Definition main := (policy_entries,@run,build_tables,@public_commands,
+  @build_runners,@build_interface,@build_effects,@with_getopt).
