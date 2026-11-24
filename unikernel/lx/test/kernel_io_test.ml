@@ -1,6 +1,7 @@
 module I = Kernel_io
 module R = Ocaml_kernel_io_reference
-module Native = Kernel_io_adapter.Make(R.Guest)
+module Native = Kernel_io
+module Frozen = Kernel_io_adapter.Make(R.Guest)
 open R
 open Lwt.Infix
 let source ~write o = match o.k with
@@ -45,11 +46,12 @@ let effects o ~write ~retry =
     wait=(fun deadline->wait_until ~deadline () (fun ()->if I.wait_ready(source ~write o) then Some() else None)
       >|=function `Ok ()->true|_->false);
     retry }
+let memory : Native.memory = {memset=Guest.memset;poke=Guest.poke;store64=Guest.set_u64}
 let rec read o a n =
-  Native.perform (effects o ~write:false ~retry:(fun ()->read o a n))
+  Native.perform memory (effects o ~write:false ~retry:(fun ()->read o a n))
     (I.read_object String.length (source ~write:false o) (o.fl land o_nonblock<>0) a n)
 let rec write o s =
-  Native.perform (effects o ~write:true ~retry:(fun ()->write o s))
+  Native.perform memory (effects o ~write:true ~retry:(fun ()->write o s))
     (I.write_object String.length (source ~write:true o) (o.fl land o_nonblock<>0) (o.fl land o_append<>0) s)
 let buffer text = let b=Stdlib.Buffer.create(String.length text) in Stdlib.Buffer.add_string b text;b
 let pipe text value generation = {pbuf=buffer text;readers=value;writers=value;pgen=generation}
@@ -134,3 +136,57 @@ let () =
   Hashtbl.clear shared_maps;
   check false (fun()->make 0 9 0 0 o_append) 0 8 "12345678";
   Printf.printf "PASS: %d object I/O result/effect traces and final-state comparisons match original OCaml, including retries, timer firing, buffer faults and post-read position changes.\n" !checked
+
+let () =
+ let source = effects (make 2 0 0 0 0) ~write:true ~retry:(fun () -> Lwt.return 4) in
+ let frozen = {
+  Frozen.read_file=source.read_file;write_file=source.write_file;position=source.position;
+  file_size=source.file_size;shared=source.shared;mirror=source.mirror;set=source.set;
+  random=source.random;tty_read=source.tty_read;tty_write=source.tty_write;
+  buffer_sub=source.buffer_sub;buffer_clear=source.buffer_clear;buffer_add=source.buffer_add;
+  take_datagram=source.take_datagram;send=source.send;clock=source.clock;notify=source.notify;
+  wait=source.wait;retry=source.retry
+ } in
+ let pending, _ = Lwt.task () in
+ let raw = Bytes.to_string (Bytes.make 520 'n') in
+ let send actual = if actual != raw then failwith "I/O changed borrowed send buffer"; pending in
+ if Frozen.perform {frozen with send} (I.Io_send raw) != pending ||
+    Native.perform memory {source with send} (I.Io_send raw) != pending then
+    failwith "I/O wrapped the raw send promise";
+ let key = Lwt.new_key () in
+ let marker = Failure "I/O actual write failure" in
+ let trace perform =
+  let owner = Weak.create 1 and contexts = ref [] in
+  let observe () =
+   Gc.full_major (); Gc.full_major ();
+   contexts := (Lwt.get key, Weak.check owner 0) :: !contexts
+  in
+  let pending, wake = Lwt.task () in
+  let write offset bytes =
+   if offset <> 48 || (match Weak.get owner 0 with Some original -> original != bytes | None -> true) then failwith "I/O write changed callback inputs";
+   observe (); pending
+  in
+  let[@inline never] start () =
+   let data = Bytes.to_string (Bytes.make 8192 'b') in
+   Weak.set owner 0 (Some data);
+   perform write (I.Io_write_file (48,data,fun result ->
+    if result <> 7 then failwith "I/O changed write result";
+    observe (); raise marker))
+  in
+  let result = Lwt.with_value key (Some 17) start in
+  observe ();
+  Lwt.with_value key (Some 22) (fun () -> Lwt.wakeup wake 7);
+  observe ();
+  if (match Lwt.state result with Lwt.Fail error -> error != marker | _ -> true) then
+    failwith "I/O changed delayed continuation exception identity";
+  List.rev !contexts
+ in
+ let old = trace (fun write_file -> Frozen.perform {frozen with write_file}) in
+ let fresh = trace (fun write_file -> Native.perform memory {source with write_file}) in
+ if old <> fresh then begin
+  let show stages = String.concat "," (List.map (fun (scope,alive) ->
+    Printf.sprintf "%s:%b" (Option.fold ~none:"-" ~some:string_of_int scope) alive) stages) in
+  Printf.eprintf "I/O write Weak phases frozen=%s source=%s\n" (show old) (show fresh);
+  failwith "I/O changed write-buffer or Lwt scope lifetimes"
+ end;
+ print_endline "PASS: exact frozen write Weak/context/fault phases and raw send promise and buffer identity."

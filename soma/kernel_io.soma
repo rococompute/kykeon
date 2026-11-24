@@ -1,6 +1,8 @@
 (** Object I/O decisions and ordered primitive effects. Retry is a scheduler
     request, allowing unbounded waiting without inventing a finite I/O budget. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
+Import kernel_io_native.
 From Stdlib Require Import Bool Strings.String.
 Import kernel_policy.
 Inductive io_source :=
@@ -118,4 +120,87 @@ Definition write_object length_of source (nonblock append : bool) data :=
       (Io_set Io_generation (add generation one) (Io_notify (Io_done 8%uint63))))
 | Io_datagram _ | Io_stream _ _ _ _ _ => Io_send data
 | _ => Io_done (sub zero 9%uint63) end.
-Definition main := (read_object, write_object, wait_ready).
+
+Local Notation word := PrimInt63.int.
+Local Notation pending := (Handles.promise word).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record memory := {
+  memset : word -> word -> word -> unit;
+  poke : word -> string -> unit;
+  store64 : word -> word -> unit
+}.
+Record effects := {
+  read_file : word -> word -> pending;
+  write_file : word -> string -> pending;
+  position : unit -> word;
+  file_size : unit -> word;
+  shared : unit -> bool;
+  mirror : word -> string -> unit;
+  set : io_field -> word -> unit;
+  random : word -> string;
+  tty_read : word -> string;
+  tty_write : string -> unit;
+  buffer_sub : word -> word -> string;
+  buffer_clear : unit -> unit;
+  buffer_add : string -> unit;
+  take_datagram : unit -> option string;
+  send : string -> pending;
+  clock : unit -> word;
+  notify : unit -> unit;
+  wait : word -> Handles.promise bool;
+  retry : unit -> pending
+}.
+
+Definition perform_step (mem : memory) (ops : effects) (self : Native.callback io_action pending)
+ (current : io_action) : Native.program pending :=
+ let invoke {A} (before : unit -> A) (next : A -> io_action) :=
+   Native.Invoke (fun _ => let value := before tt in Native.opaque (current, value))
+     (fun '(_, value) => Native.Call_callback self (next value)) in
+ let continue {A} (before : unit -> A) (next : io_action) :=
+   invoke before (fun _ => next) in
+ match current with
+ | Io_done result => Native.Promise_return result
+ | Io_retry => Native.tail_invoke (retry ops)
+ | Io_read_file address length next => Native.Promise_bind_borrowed current
+     (fun _ => read_file ops address length)
+     (fun result => Native.Export (Native.Call_callback self (next result)))
+ | Io_write_file offset data next => Native.Promise_bind_borrowed current
+     (fun _ => write_file ops offset data)
+     (fun result => Native.Export (Native.Call_callback self (next result)))
+ | Io_get_position next => invoke (position ops) next
+ | Io_file_size next => invoke (file_size ops) next
+ | Io_shared next => invoke (shared ops) next
+ | Io_mirror offset data next => continue (fun _ => mirror ops offset data) next
+ | Io_set field value next => continue (fun _ => set ops field value) next
+ | Io_zero_memory address length next => continue (fun _ => memset mem address zero length) next
+ | Io_poke address data next => continue (fun _ => poke mem address data) next
+ | Io_store64 address value next => continue (fun _ => store64 mem address value) next
+ | Io_random_bytes length next => invoke (fun _ => random ops length) next
+ | Io_tty_read length next => invoke (fun _ => tty_read ops length) next
+ | Io_tty_write data next => continue (fun _ => tty_write ops data) next
+ | Io_buffer_sub offset length next => invoke (fun _ => buffer_sub ops offset length) next
+ | Io_buffer_clear next => continue (buffer_clear ops) next
+ | Io_buffer_add data next => continue (fun _ => buffer_add ops data) next
+ | Io_slice data offset length next =>
+     value <- Native.String_substring data offset length ;;
+     Native.Invoke (fun _ => Native.opaque (current, value))
+       (fun '(_, value) => Native.Call_callback self (next value))
+ | Io_decode64 data next =>
+     decode <- Native.Call_callback decode_int64 tt ;;
+     to_word <- Native.Call_callback word_of_int64 tt ;;
+     invoke (fun _ => to_word (decode data zero)) next
+ | Io_take_datagram next => invoke (take_datagram ops) next
+ | Io_send data => Native.tail_invoke (fun _ => send ops data)
+ | Io_clock next => invoke (clock ops) next
+ | Io_notify next => continue (notify ops) next
+ | Io_wait deadline next => Native.Promise_bind_borrowed current (fun _ => wait ops deadline)
+     (fun result => Native.Export (Native.Call_callback self (next result)))
+ end.
+
+Definition perform mem ops action := Native.Export (
+  body <- Native.New_callback (perform_step mem ops) ;;
+  Native.Call_callback body action).
+
+Definition main := (read_object, write_object, wait_ready, perform).

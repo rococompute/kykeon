@@ -26,3 +26,12 @@ Theorem empty_pipe_wait_not_ready : wait_ready (Io_pipe_read zero one) = false.
 Proof. reflexivity. Qed.
 Theorem closed_pipe_wait_ready : wait_ready (Io_pipe_read zero zero) = true.
 Proof. reflexivity. Qed.
+Theorem native_send_keeps_primitive_promise : forall mem ops self data,
+ perform_step mem ops self (Io_send data) =
+ Native.tail_invoke (fun _ => send ops data).
+Proof. reflexivity. Qed.
+Theorem native_wait_binds_with_the_live_deadline : forall mem ops self deadline next,
+ perform_step mem ops self (Io_wait deadline next) =
+ Native.Promise_bind_borrowed (Io_wait deadline next) (fun _ => wait ops deadline)
+  (fun result => Native.Export (Native.Call_callback self (next result))).
+Proof. reflexivity. Qed.

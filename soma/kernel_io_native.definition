@@ -1,0 +1,6 @@
+From Soma Require Native Handles Word64.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native External Value decode_int64 : string -> PrimInt63.int -> Word64.word64 := "String.get_int64_le".
+OCaml Native External Value word_of_int64 : Word64.word64 -> PrimInt63.int := "Int64.to_int".

@@ -42,7 +42,7 @@ module Vector_runtime = Kernel_vector_adapter.Make(Guest)
 module Transport = Kernel_transport
 module Transport_runtime = Kernel_transport_adapter
 module Io = Kernel_io
-module Io_runtime = Kernel_io_adapter.Make(Guest)
+module Io_runtime = Kernel_io
 module Socket = Kernel_socket
 module Socket_memory = Kernel_socket_adapter.Make(Guest)
 module Signal = Kernel_signal
@@ -354,7 +354,8 @@ let rec transport_effects k network =
     notify }
 
 let object_io_effects = {
-  Object_io_runtime.native=object_io_native;io=io_effects;perform=Io_runtime.perform;
+  Object_io_runtime.native=object_io_native;io=io_effects;
+  perform=Io_runtime.perform {memset=Guest.memset;poke=Guest.poke;store64=Guest.set_u64};
   transport=transport_effects;perform_transport=Transport_runtime.perform;
 }
 let obj_read th o address length=Object_io_runtime.read object_io_effects th o address length

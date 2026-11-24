@@ -26,11 +26,21 @@ if __name__=='__main__':
  first=source[a:b]
  a=source.index('let object_io_effects =');b=source.index('(* ---------------- filesystem primitives',a)
  second=source[a:b]
+ # The fake wait does not constrain its thread type. Hoist the actual
+ # memory-only partial application so the replay still accepts borrowed
+ # thread witnesses of any type under OCaml's value restriction.
+ runner=re.search(r'^  perform=(Io_runtime\.perform .*);$',second,flags=re.M)
+ if runner is None:
+    raise ValueError("missing production I/O runner")
+ second='let perform_io = '+runner.group(1)+'\n'+second[:runner.start()]+'  perform=perform_io;'+second[runner.end():]
  header='''(* Current production binding, primitive fakes only. *)
 open Lwt.Infix
 open Ocaml_kernel_object_io_reference
 module Io=Kernel_io
-module Io_runtime=Ocaml_kernel_object_io_reference.Io_runtime
+module Io_runtime=struct
+ include Kernel_io
+ let perform memory effects program=emit "io.perform" [];perform memory effects program
+end
 module Transport=Kernel_transport
 module Transport_runtime=Ocaml_kernel_object_io_reference.Transport_runtime
 '''

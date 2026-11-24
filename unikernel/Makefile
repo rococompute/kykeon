@@ -280,7 +280,7 @@ lx/kernel_socket.ml: ../soma/kernel_socket.soma ../soma/kernel_socket.exp ../som
 lx/kernel_socket.mli: lx/kernel_socket.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_socket
 
-lx/kernel_io.ml: ../soma/kernel_io.soma ../soma/kernel_io.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_io.ml: ../soma/kernel_io_native.definition ../soma/kernel_io.soma ../soma/kernel_io.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_io
 
 lx/kernel_io.mli: lx/kernel_io.ml
