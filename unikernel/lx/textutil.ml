@@ -53,21 +53,6 @@ let frontend_native = {
  inputs=read_inputs;output=(fun ctx text->ctx.out text);
 }
 
-(* ---------- cat ---------- *)
-
-let cat ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Cat ctx args
-
-(* ---------- head / tail ---------- *)
-
-let head_tail ~tail ctx args =
-  Textutil_frontend.run frontend_native (Textutil_frontend.Head_tail tail) ctx args
-
-(* ---------- wc ---------- *)
-
-let wc ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Wc ctx args
-
 (* ---------- sort ---------- *)
 
 type key = Soma_owned_db8535382f44312f5bad023360b8d1c1c7be03b45debee34ac1bfb17d1a5e7e7.t = { f1 : int; c1 : int; f2 : int option; c2 : int; kopts : string }
@@ -80,47 +65,16 @@ let human = SA.human
 let version_compare = SA.version_compare
 let compare_by = SA.compare_by
 
-let sort ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Sort ctx args
-
 (* ---------- uniq ---------- *)
-
-let uniq ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Uniq ctx args
 
 (* ---------- cut ---------- *)
 
 let parse_list spec =
   Result.map (fun ranges k -> P.range_pick ranges k) (A.parse_list spec)
 
-let cut ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Cut ctx args
-
 (* ---------- tr ---------- *)
 
 let tr_set = P.tr_set
-
-let tr ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Tr ctx args
-
-(* ---------- seq ---------- *)
-
-let seq ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Seq ctx args
-
-(* ---------- tac / rev / paste / comm ---------- *)
-
-let tac ctx files =
-  Textutil_frontend.run frontend_native Textutil_frontend.Tac ctx files
-
-let rev ctx files =
-  Textutil_frontend.run frontend_native Textutil_frontend.Rev ctx files
-
-let paste ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Paste ctx args
-
-let comm ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Comm ctx args
 
 (* ---------- diff ---------- *)
 
@@ -144,27 +98,20 @@ let diff_spec =
 let diff_frontend =
  let numeric=O.diff_numeric_for O.native_tables.diff_table in
  {frontend_native with Textutil_frontend.getopt=(fun _ args->getopt ?numeric:(numeric ()) diff_spec args)}
-let diff ctx args =
-  Textutil_frontend.run diff_frontend (Textutil_frontend.Diff iso_time) ctx args
-
-let cmp ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Cmp ctx args
 
 (* ---------- mktemp ---------- *)
 
 let rng = fst MT.native_services
 
-let mktemp ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Mktemp ctx args
-
 (* ---------- checksums ---------- *)
 
 let digest = CS.digest
 
-let checksum algo ctx args =
-  Textutil_frontend.run frontend_native (Textutil_frontend.Checksum algo) ctx args
+let ((cat, head_tail_with),
+     ((wc, (sort, (uniq, cut))),
+      ((tr, (seq, (tac, rev))),
+       ((paste, (comm, diff)),
+        (cmp, (mktemp, (checksum, date))))))) =
+  Textutil_frontend.public_commands frontend_native diff_frontend iso_time
 
-(* ---------- date ---------- *)
-
-let date ctx args =
-  Textutil_frontend.run frontend_native Textutil_frontend.Date ctx args
+let head_tail ~tail ctx args = head_tail_with tail ctx args

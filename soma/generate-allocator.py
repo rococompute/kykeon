@@ -234,7 +234,7 @@ MODULES = {
         'piped_executor_borrows_original_text',
         'test_executor_converts_pattern_before_display',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
-    'textutil_frontend': ('textutil_frontend', {
+    'textutil_frontend': ('textutil_frontend', {"public_commands_preserve_the_arbitrary_checksum_name",
         'native_final_runner_keeps_original_promise', 'native_map_keeps_return_status',
         'parse_error_uses_supplied_status',
         'parse_success_forwards_original_handles',

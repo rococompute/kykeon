@@ -171,7 +171,18 @@ Definition execute_step (ops : effects) (self : Native.callback plan pending) (n
 Definition run ops operation context arguments := Native.Export (
   execute <- Native.New_callback (execute_step ops) ;;
   Native.Call_callback execute (start (api ops) operation context arguments)).
+Definition public_commands (normal diff_ops : effects) (timestamp : F) :=
+  ((run normal Cat, fun tail context arguments => run normal (Head_tail tail) context arguments),
+   ((run normal Wc, (run normal Sort, (run normal Uniq, run normal Cut))),
+   ((run normal Tr, (run normal Seq, (run normal Tac, run normal Rev))),
+   ((run normal Paste, (run normal Comm,
+      fun context arguments => run diff_ops (Diff timestamp) context arguments)),
+    (run normal Cmp, (run normal Mktemp,
+      ((fun algorithm context arguments => run normal (Checksum algorithm) context arguments),
+       run normal Date))))))).
+
+
 End Execution.
 
 Definition build_tables := @Tables.
-Definition main := (policy_entries,@run,build_tables).
+Definition main := (policy_entries,@run,build_tables,@public_commands).

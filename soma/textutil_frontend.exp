@@ -160,3 +160,9 @@ Theorem native_map_keeps_return_status : forall C writer (context : C) text stat
  @map_output C writer context text status =
  Native.Promise_map (fun _ => writer context text) (fun _ => Native.Export (Native.Return status)).
 Proof. reflexivity. Qed.
+
+Theorem public_commands_preserve_the_arbitrary_checksum_name :
+  forall C S F R O T (normal alternate : @effects C S F R O T) timestamp algorithm,
+  let '(_, (_, (_, (_, (_, (_, (run_checksum, _))))))) := public_commands normal alternate timestamp in
+  run_checksum algorithm = run normal (Checksum algorithm).
+Proof. reflexivity. Qed.

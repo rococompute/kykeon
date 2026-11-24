@@ -1,0 +1,50 @@
+let cat ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Cat ctx args
+
+let head_tail ~tail ctx args =
+  Textutil_frontend.run frontend_native (Textutil_frontend.Head_tail tail) ctx args
+
+let wc ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Wc ctx args
+
+let sort ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Sort ctx args
+
+let uniq ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Uniq ctx args
+
+let cut ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Cut ctx args
+
+let tr ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Tr ctx args
+
+let seq ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Seq ctx args
+
+let tac ctx files =
+  Textutil_frontend.run frontend_native Textutil_frontend.Tac ctx files
+
+let rev ctx files =
+  Textutil_frontend.run frontend_native Textutil_frontend.Rev ctx files
+
+let paste ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Paste ctx args
+
+let comm ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Comm ctx args
+
+let diff ctx args =
+  Textutil_frontend.run diff_frontend (Textutil_frontend.Diff iso_time) ctx args
+
+let cmp ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Cmp ctx args
+
+let mktemp ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Mktemp ctx args
+
+let checksum algo ctx args =
+  Textutil_frontend.run frontend_native (Textutil_frontend.Checksum algo) ctx args
+
+let date ctx args =
+  Textutil_frontend.run frontend_native Textutil_frontend.Date ctx args
