@@ -68,54 +68,9 @@ let sleep_ns n = Kernel_small.sleep Int64.of_int Mirage_sleep.ns n
 
 (* ---------------- open file objects ---------------- *)
 
-type pipe = { pbuf : Buffer.t; mutable readers : int; mutable writers : int; mutable pgen : int }
+include Kernel_objects.Layout
 
-type obj = {
-  mutable k : okind;
-  mutable fl : int; (* O_* status flags *)
-  mutable pos : int;
-  mutable refs : int;
-  mutable opath : string;
-}
-
-and okind =
-  | Reg of Vfs.node
-  | Dirh of Vfs.node * (string * Vfs.node) array option ref
-  | Tty of Tty.t
-  | PipeR of pipe
-  | PipeW of pipe
-  | Sockpair of { rx : pipe; tx : pipe; creator_pid : int }
-  | Event of { mutable cnt : int; sema : bool; mutable egen : int }
-  | Epoll of (int, epi) Hashtbl.t (* fd -> registration *)
-  | Timer of { mutable next : int; mutable interval : int; mutable ticks : int } (* ns, mono *)
-  | Null
-  | Zero
-  | Rand
-  | Sock of sock
-
-(* An internet socket over the unikernel's TCP/IP stack. *)
-and sock = {
-  domain : int; (* AF_INET / AF_INET6 (v4-mapped addresses only) *)
-  stype : int; (* SOCK_STREAM / SOCK_DGRAM *)
-  mutable flow : Net.flow option;
-  mutable connecting : bool;
-  rx : Buffer.t;
-  mutable eof : bool;
-  mutable serr : int; (* pending SO_ERROR *)
-  mutable lport : int;
-  mutable peer : (string * int) option;
-  udpq : (string * int * string) Queue.t;
-  mutable wq : unit Lwt.t; (* serialises writes *)
-  mutable sgen : int;
-}
-
-(* An epoll registration.  [last] is the readiness last reported, for
-   EPOLLET: an edge-triggered event is reported when a bit rises. *)
-and epi = { mutable ev : int; mutable data : int; eobj : obj; mutable last : int; mutable lastgen : int }
-
-type fd = { obj : obj; mutable cloexec : bool }
-
-let o_wronly = 1 and o_rdwr = 2 and o_creat = 0o100 and o_excl = 0o200 and o_trunc = 0o1000
+let o_wronly = 1 and o_rdwr = Kernel_objects.open_read_write and o_creat = 0o100 and o_excl = 0o200 and o_trunc = 0o1000
 and o_append = 0o2000 and o_nonblock = 0o4000 and o_directory = 0o40000
 and o_nofollow = 0o100000 and o_cloexec = 0o2000000 and o_path = 0o10000000
 
@@ -423,7 +378,7 @@ let filesystem_effects = {
   file=(fun mode contents -> Vfs.new_file ?mode contents);
   make=(fun flags path kind -> mkobj ~fl:flags ~path (match kind with
     | Filesystem.Make_regular node -> Reg node | Filesystem.Make_directory node -> Dirh (node,ref None)
-    | Filesystem.Make_terminal terminal -> Tty terminal | Filesystem.Make_null -> Null | Filesystem.Make_zero -> Zero | Filesystem.Make_random -> Rand));
+    | Filesystem.Make_terminal terminal -> Tty terminal | Filesystem.Make_null -> Kernel_objects.null_kind | Filesystem.Make_zero -> Zero | Filesystem.Make_random -> Rand));
   console=(fun () -> !console_tty); add=Vfs.add;
   arg=(fun _ -> assert false); path_arg=(fun _ -> assert false);
   lookup=(fun follow cwd path -> Vfs.lookup ~follow ~cwd path);
@@ -681,7 +636,7 @@ let program_effects = {
   buffer=(fun capacity -> {pbuf=Buffer.create capacity;readers=0;writers=0;pgen=0});
   pipe=(fun capacity readers writers pgen -> {pbuf=Buffer.create capacity;readers;writers;pgen});
   append=(fun buffer text -> Buffer.add_string buffer.pbuf text);
-  object_new=(fun fl kind -> mkobj ~fl (match kind with Program.Program_null -> Null | Program.Program_pipe_read p -> PipeR p | Program.Program_pipe_write p -> PipeW p));
+  object_new=(fun fl kind -> mkobj ~fl (match kind with Program.Program_null -> Kernel_objects.null_kind | Program.Program_pipe_read p -> PipeR p | Program.Program_pipe_write p -> PipeW p));
   install=(fun p object_ -> ignore (install_fd p object_));fd=(fun p number -> Option.map (fun fd -> fd.obj) (get_fd p number));open_object=obj_open;
   context=Guest.ctx_new;thread=(fun p tid ctx -> new_thread ~tid p ctx);
   trace=(fun () -> !trace);
@@ -918,7 +873,7 @@ let process_call_effects ~arg ~path = {
   exec=do_execve;wait=(fun th condition -> wait_until th condition);
   console=(fun tty -> console_tty := Some tty);new_process=(fun () -> new_proc ());init_pid=(fun pid -> init_pid := pid);
   cwd=(fun p cwd -> p.process_state <- Process.with_cwd p.process_state cwd);
-  object_new=(function None -> mkobj Null | Some tty -> mkobj(Tty tty));install=(fun p obj -> ignore(install_fd p obj));
+  object_new=(function None -> mkobj Kernel_objects.null_kind | Some tty -> mkobj(Tty tty));install=(fun p obj -> ignore(install_fd p obj));
   context=Guest.ctx_new;thread=(fun p pid context -> new_thread ~tid:pid p context)
 }
 

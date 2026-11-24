@@ -1,0 +1,35 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type file_node := "Vfs.node".
+OCaml Native External Type terminal := "Tty.t".
+OCaml Native External Type flow := "Net.flow".
+OCaml Native External Type queue (A : Type) := "Queue.t".
+
+OCaml Native Algebraic kernel_objects := [
+  pipe := { pbuf : Native.text_buffer; mutable readers : word;
+            mutable writers : word; mutable pgen : word };
+  obj := { mutable k : okind; mutable fl : word; mutable pos : word;
+           mutable refs : word; mutable opath : string };
+  okind := ["Reg" Of [file_node];
+            "Dirh" Of [file_node; Handles.reference (option (Native.vector (string * file_node)))];
+            "Tty" Of [terminal]; "PipeR" Of [pipe]; "PipeW" Of [pipe];
+            "Sockpair" { rx : pipe; tx : pipe; creator_pid : word };
+            "Event" { mutable cnt : word; sema : bool; mutable egen : word };
+            "Epoll" Of [Native.table word epi];
+            "Timer" { mutable next : word; mutable interval : word; mutable ticks : word };
+            "Null"; "Zero"; "Rand"; "Sock" Of [sock]];
+  sock := { domain : word; stype : word; mutable flow : option flow;
+            mutable connecting : bool; rx : Native.text_buffer; mutable eof : bool;
+            mutable serr : word; mutable lport : word;
+            mutable peer : option (string * word);
+            udpq : queue (string * word * string);
+            mutable wq : promise unit; mutable sgen : word };
+  epi := { mutable ev : word; mutable data : word; eobj : obj;
+           mutable last : word; mutable lastgen : word };
+  fd := { obj : obj; mutable cloexec : bool }
+].
+
+OCaml Native Constructor null_object : unit -> okind := "Null" 0.

@@ -1,0 +1,2 @@
+Theorem open_read_write_uses_linux_flag : open_read_write = 2%uint63.
+Proof. reflexivity. Qed.
