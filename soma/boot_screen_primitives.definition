@@ -1,0 +1,8 @@
+From Soma Require Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+OCaml Native External Value byte_length : string -> nat := "String.length".
+OCaml Native External Value byte_at : string -> nat -> ascii := "String.get".
+OCaml Native External Value initial_buffer : nat -> Native.text_buffer := "Buffer.create".
+OCaml Native External Value buffer_contents : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Value append_byte_raw : Native.text_buffer -> Native.text_buffer -> ascii -> Native.text_buffer :=
+  "Fun.const" Composing "Buffer.add_char" After 1.

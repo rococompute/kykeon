@@ -3,7 +3,7 @@ let checked=ref 0
 let observe f=try Ok(f())with e->Error(Printexc.to_string e)
 let run fault label text original=
  O.current:=text;O.events:=[];O.calls:=0;O.fault:=fault;
- let result=observe(fun()->if original then O.show_screen 17 label else Boot_screen_adapter.show {
+ let result=observe(fun()->if original then O.show_screen 17 label else Boot_screen_native.show {
   screen=(fun()->O.Lx.Tty.screen_text 17);write=O.Lx.Guest.console_write}label)in
  result,List.rev !(O.events)
 let check ?fault label text=

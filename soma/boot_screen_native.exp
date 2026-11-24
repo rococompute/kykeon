@@ -1,0 +1,5 @@
+Theorem completed_screen_returns_the_rendered_text : forall B
+  (text : strings B) run current output,
+  boot_screen.step text current = Done output ->
+  render_step text run current = Native.Return output.
+Proof. intros. unfold render_step. now rewrite H. Qed.

@@ -62,7 +62,7 @@ let lay_down_system () = Lx.Boot_layout.run {
 let key_name = Lx.Boot_policy.key_name
 let unescape = Lx.Boot_policy.unescape_with Lx.Boot_policy.native_strings
 
-let show_screen tty label = Lx.Boot_screen_adapter.show {
+let show_screen tty label = Lx.Boot_screen_native.show {
   screen=(fun () -> Lx.Tty.screen_text tty);write=Lx.Guest.console_write;
 } label
 

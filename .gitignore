@@ -273,6 +273,8 @@ unikernel/lx/boot_jj.mli
 
 unikernel/lx/boot_screen.ml
 unikernel/lx/boot_screen.mli
+unikernel/lx/boot_screen_native.ml
+unikernel/lx/boot_screen_native.mli
 
 unikernel/lx/vfs_path.ml
 unikernel/lx/vfs_path.mli

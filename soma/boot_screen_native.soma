@@ -1,0 +1,36 @@
+(** Native providers for the checked boot screen frame and byte conversion. *)
+Import boot_screen.
+From Soma Require Native.
+Import boot_screen_primitives.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_program :=
+  length <- Native.Call_callback byte_length tt ;;
+  get <- Native.Call_callback byte_at tt ;;
+  create <- Native.Call_callback initial_buffer tt ;;
+  contents <- Native.Call_callback buffer_contents tt ;;
+  append_byte <- Native.Call_callback append_byte_raw tt ;;
+  let add buffer byte := append_byte buffer buffer byte in
+  Native.Return (Strings _ length get create add contents).
+
+Record operations := {
+  screen : unit -> string;
+  write : string -> unit
+}.
+
+Definition render_step {B} (text : strings B)
+    (run : Native.callback (state B) string) current :=
+  match boot_screen.step text current with
+  | More next => Native.Call_callback run next
+  | Done text => Native.Return text
+  end.
+
+Definition show effects label := Native.Export (
+  native <- native_program ;;
+  text <- Native.Invoke (screen effects) Native.Return ;;
+  run <- Native.New_callback (render_step native) ;;
+  rendered <- Native.Call_callback run (start native label text) ;;
+  Native.tail_invoke (fun _ => write effects rendered)).
+
+Definition main := show.
