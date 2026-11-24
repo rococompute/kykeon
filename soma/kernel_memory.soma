@@ -179,4 +179,5 @@ Definition cow_range {P : Type} (state : space_state P) := space_cow state.
 Definition reservations {P : Type} (state : space_state P) := space_resv state.
 Definition registered_owner {P : Type} (state : space_state P) := space_owner state.
 Definition registered_chunks {P : Type} (state : space_state P) := space_chunks state.
-Definition main := (policy_entries,@perform,@build_effects,@live_pages,@parent_pages,@cow_range,@reservations,@registered_owner,@registered_chunks).
+Definition next_address {P : Type} (state : space_state P) := space_next_va state.
+Definition main := (policy_entries,@perform,@build_effects,@live_pages,@parent_pages,@cow_range,@reservations,@registered_owner,@registered_chunks,@next_address).

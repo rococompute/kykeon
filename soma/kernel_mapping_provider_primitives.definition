@@ -1,0 +1,66 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native kernel_objects_native vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation page_table := (Native.table word word).
+Local Abbreviation ranges := (list (word * word)%type).
+Local Abbreviation high_memory := (high_state page_table).
+Local Abbreviation state :=
+  (process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation region := (Native.triple word word word).
+Local Abbreviation registry := (Native.table word (list region)).
+OCaml Native External Type mapping_state := "Kernel_mapping.mapping_state".
+OCaml Native External Type effects (N : Type) := "Kernel_mapping.effects".
+
+OCaml Native Get AsFunction read_process : proc -> state := "process_state".
+OCaml Native Set AsFunction store_process : proc -> state -> unit := "process_state".
+OCaml Native Get AsFunction read_high : hvm -> high_memory := "high_state".
+OCaml Native Set AsFunction store_high : hvm -> high_memory -> unit := "high_state".
+OCaml Native Get AsFunction object_of_fd : fd -> obj := "obj".
+OCaml Native External Value raw_descriptor : descriptor -> fd := "Fun.id".
+OCaml Native Get AsFunction object_kind : obj -> okind := "k".
+OCaml Native Case regular_node : okind -> option file_node := "Kernel_objects.Layout.Reg" 1.
+OCaml Native External Value raw_node : file_node -> node := "Fun.id".
+OCaml Native External Value borrow_case :
+  Native.callback okind (option file_node) -> okind -> option file_node := "Fun.id".
+OCaml Native Get AsFunction inode : node -> word := "ino".
+OCaml Native Record Factory build_state :
+  ranges -> ranges -> word -> word -> word -> bool -> mapping_state :=
+  "map_ranges" "file_ranges" "break_lower" "break_current" "break_upper" "has_high".
+
+OCaml Native External Value maps : state -> ranges := "Kernel_process.read_maps".
+OCaml Native External Value fmaps : state -> ranges := "Kernel_process.read_fmaps".
+OCaml Native External Value brk_low : state -> word := "Kernel_process.read_brk_lo".
+OCaml Native External Value brk : state -> word := "Kernel_process.read_brk".
+OCaml Native External Value brk_high : state -> word := "Kernel_process.read_brk_hi".
+OCaml Native External Value root : state -> word := "Kernel_process.read_space".
+OCaml Native External Value high : state -> option hvm := "Kernel_process.read_high_memory".
+OCaml Native External Value write_fmaps : state -> ranges -> state := "Kernel_process.with_fmaps".
+OCaml Native External Value write_brk : state -> word -> state := "Kernel_process.with_brk".
+OCaml Native External Value write_brk_high : state -> word -> state := "Kernel_process.with_brk_hi".
+
+OCaml Native External Value high_next : high_memory -> word := "Kernel_memory.next_address".
+OCaml Native External Value reservations : high_memory -> ranges := "Kernel_memory.reservations".
+OCaml Native External Value write_reserved : high_memory -> ranges -> high_memory := "Kernel_memory.space_with_resv".
+OCaml Native External Value write_next : high_memory -> word -> high_memory := "Kernel_memory.space_with_next_va".
+OCaml Native External Value pread : node -> word -> word -> word -> promise word := "Vfs.pread_guest".
+OCaml Native External Value shared_entries : registry -> word -> option (list region) := "Hashtbl.find_opt".
+OCaml Native External Value shared_store : registry -> word -> list region -> unit := "Hashtbl.replace".
+OCaml Native External Value record_shared :
+  (node -> option (list region)) -> (word -> word -> word -> region) ->
+  (node -> list region -> unit) -> node -> word -> word -> word -> unit := "Kernel_small.record".
+OCaml Native External Value read_trace : reference bool -> bool := "Stdlib.(!)".
+OCaml Native External Value log :
+  bool -> (proc -> word -> word -> unit) -> proc -> word -> word -> unit := "Kernel_small.native_high_log".
+OCaml Native External Value build :
+  (word -> word -> bool) -> (word -> word -> bool) -> (word -> option word) ->
+  (word -> option node) -> (node -> word -> word -> option word) ->
+  (node -> word -> word -> word -> unit) -> (node -> word -> word -> word -> promise word) ->
+  (word -> word -> unit) -> (word -> word -> unit) -> (word -> word -> unit) ->
+  (unit -> word * ranges) -> (word -> word -> unit) -> (word -> word -> unit) ->
+  (word -> word -> unit) -> (word -> unit) -> (word -> word -> unit) ->
+  (word -> unit) -> (word -> unit) -> (word -> word -> word -> unit) ->
+  (word -> word -> word -> unit) -> (unit -> unit) -> effects node :=
+  "Kernel_mapping.build_effects".

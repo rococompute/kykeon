@@ -222,4 +222,5 @@ Definition perform ops action := Native.Export (
  body <- Native.New_callback (perform_step ops) ;;
  Native.Call_callback body action).
 End Execution.
-Definition main := (policy_entries,@perform).
+Definition build_effects := @Build_effects.
+Definition main := (policy_entries,@perform,@build_effects).

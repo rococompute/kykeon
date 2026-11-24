@@ -404,40 +404,16 @@ let drop_space p =
 let claim_fixed p ~ino segs =
   Kernel_image_provider.claim p (Image.perform image_memory (image_effects p) (Image.claim ino (image_segments segs)))
 
-let mapping_state p = {
-  Mapping.map_ranges = (p).process_state.Process.proc_maps; file_ranges = (p).process_state.Process.proc_fmaps;
-  break_lower = (p).process_state.Process.proc_brk_lo; break_current = (p).process_state.Process.proc_brk; break_upper = (p).process_state.Process.proc_brk_hi;
-  has_high = (p).process_state.Process.proc_hvm <> None
-}
+let mapping_state = Kernel_mapping_provider.snapshot
 
 let mapping_high_log p address stop =
   Log.info (fun m -> m "[%d] high reservation %#x-%#x" (p).process_state.Process.proc_pid address stop)
 
-let mapping_effects p =
-  let high () = match (p).process_state.Process.proc_hvm with Some h -> h | None -> assert false in
-  { Mapping_runtime.is_free = Mem.is_free;
-    reserve = Mem.reserve_at; allocate = (fun length -> Mem.alloc length);
-    file = (fun fd -> match get_fd p fd with Some {obj={k=Reg n;_};_} -> Some n | _ -> None);
-    shared_lookup = (fun n offset length -> shared_lookup n.Vfs.ino offset length);
-    record_shared = (fun n offset length address ->
-      Kernel_small.record
-        (fun n -> Hashtbl.find_opt shared_maps n.Vfs.ino)
-        (fun offset length address -> (offset,length,address))
-        (fun n entries -> Hashtbl.replace shared_maps n.Vfs.ino entries)
-        n offset length address);
-    read_file = Vfs.pread_guest; memmove = Guest.memmove; memset = Guest.memset; sync_icache = Guest.sync_icache;
-    add_map = add_map p; remove_map = remove_range p;
-    file_add = (fun address length -> (let __kykeon_process_value = ((address,length)::(p).process_state.Process.proc_fmaps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fmaps __kykeon_process_target.process_state __kykeon_process_value));
-    ensure_high = (fun () -> let h=ensure_hvm p in (h).high_state.Memory.space_next_va,(h).high_state.Memory.space_resv);
-    high_release = (fun address length -> hvm_release (high ()) (p).process_state.Process.proc_space address length);
-    high_add = (fun address length -> let h=high () in (let __kykeon_space_value = ((address,length)::(h).high_state.Memory.space_resv) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_resv __kykeon_space_target.high_state __kykeon_space_value));
-    high_remove = (fun address length -> resv_remove (high ()) address length);
-    high_next = (fun address -> (let __kykeon_space_value = (address) in let __kykeon_space_target = ((high ())) in __kykeon_space_target.high_state <- Memory.space_with_next_va __kykeon_space_target.high_state __kykeon_space_value));
-    high_log = (fun address stop -> Kernel_small.native_high_log !trace
-      mapping_high_log
-      p address stop);
-    store_break = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value)); store_break_upper = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value))
-  }
+let mapping_effects =
+  Kernel_mapping_provider.make shared_maps trace Mem.is_free Mem.reserve_at
+    (fun length -> Mem.alloc length) get_fd shared_lookup add_map remove_range
+    ensure_hvm hvm_release resv_remove mapping_high_log Guest.memmove Guest.memset
+    Guest.sync_icache (fun () -> assert false)
 
 (* ---------------- process lifecycle ---------------- *)
 

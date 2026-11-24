@@ -1,3 +1,4 @@
+module Live_vfs = Vfs
 module M=Kernel_mapping
 module R=Ocaml_kernel_mapping_reference
 module Native=Kernel_mapping
@@ -164,3 +165,56 @@ let () =
   failwith "mapping changed the zero-list spine lifetime"
  end;
  print_endline "PASS: exact frozen mapping file identity, zero-list lifetime, and exception context."
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module S = Kernel_process in
+  let module F = Kernel_objects.Layout in
+  let mappings = Stdlib.Hashtbl.create 4 and files = Stdlib.Hashtbl.create 4 in
+  let trace = ref false and logs = ref [] and release = ref None in
+  let pages = Stdlib.Hashtbl.create 4 in
+  let hvm : O.hvm = { high_state = Kernel_memory.space_initial 16384 95 pages } in
+  let proc : O.proc =
+    { process_state = S.initial 95 None files (Stdlib.Hashtbl.create 4) } in
+  let root = proc.process_state in
+  let borrowed = [11,22] and borrowed_files = [30,40] in
+  let initial =
+    root |> fun value -> S.with_space value 125 |> fun value -> S.with_maps value borrowed
+    |> fun value -> S.with_fmaps value borrowed_files |> fun value -> S.with_hvm value (Some hvm) in
+  proc.process_state <- initial;
+  let get (proc : O.proc) fd = Stdlib.Hashtbl.find_opt proc.process_state.S.proc_fds fd in
+  let effects = Kernel_mapping_provider.make mappings trace
+    (fun _ _ -> false) (fun _ _ -> false) (fun _ -> None)
+    get (fun _ _ _ -> Some 190)
+    (fun _ _ _ -> ()) (fun _ _ _ -> ()) (fun _ -> hvm)
+    (fun high space address length -> release := Some (high,space,address,length))
+    (fun _ _ _ -> ()) (fun owner address stop -> logs := (owner,address,stop) :: !logs)
+    (fun _ _ _ -> ()) (fun _ _ _ -> ()) (fun () -> ()) (fun () -> raise Exit) proc in
+  let state = Kernel_mapping_provider.snapshot proc in
+  assert (state.map_ranges == borrowed && state.file_ranges == borrowed_files && state.has_high);
+  let node = Live_vfs.new_file "map" in
+  let file : F.obj = { k=Reg node; fl=0; pos=0; refs=1; opath="" } in
+  let null : F.obj = { k=Null; fl=0; pos=0; refs=1; opath="" } in
+  Stdlib.Hashtbl.add files 3 { F.obj=file; cloexec=false };
+  Stdlib.Hashtbl.add files 4 { F.obj=null; cloexec=false };
+  assert (Option.get (effects.file 3) == node && effects.file 4 = None && effects.file 5 = None);
+  effects.record_shared node 5 6 7;
+  assert (Stdlib.Hashtbl.find mappings node.Live_vfs.ino = [5,6,7]);
+  effects.file_add 50 60;
+  (match proc.process_state.S.proc_fmaps with
+  | (50,60) :: tail -> assert (tail == borrowed_files) | _ -> assert false);
+  effects.high_add 8192 4096;
+  effects.high_next 32768;
+  assert (effects.ensure_high () = (32768,[8192,4096]));
+  effects.high_release 11 12;
+  (match !release with Some (actual,125,11,12) -> assert (actual == hvm) | _ -> assert false);
+  effects.store_break 1000;
+  effects.store_break_upper 2000;
+  let state = Kernel_mapping_provider.snapshot proc in
+  assert (state.break_current = 1000 && state.break_upper = 2000);
+  effects.high_log 1 2;
+  assert (!logs = []);
+  trace := true;
+  effects.high_log 1 2;
+  (match !logs with [(owner,1,2)] -> assert (owner == proc) | _ -> assert false);
+  Printf.printf "PASS: checked mapping providers mutate original process, maps, fd and high-page storage.\n"

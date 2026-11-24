@@ -1,0 +1,70 @@
+(** Assemble the real process, descriptor and high-page mapping providers. *)
+From Soma Require Import Native.
+From Stdlib Require Import List.
+Import ListNotations.
+Import kernel_proc_layout_native kernel_objects_native vfs_storage_native
+       kernel_mapping_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition snapshot :=
+  Native.Export (
+    read <- raw read_process ;; maps <- raw maps ;; fmaps <- raw fmaps ;;
+    lo <- raw brk_low ;; current <- raw brk ;; hi <- raw brk_high ;;
+    high <- raw high ;; build <- raw build_state ;;
+    Native.Return (fun p => build (maps (read p)) (fmaps (read p))
+      (lo (read p)) (current (read p)) (hi (read p))
+      (match high (read p) with Some _ => true | None => false end))).
+
+Definition patch {P S A : Type} (read : P -> S) (write : P -> S -> unit)
+    (update : S -> A -> S) owner value :=
+  write owner (update (read owner) value).
+
+Definition make :=
+  Native.Export (
+    read <- raw read_process ;; write <- raw store_process ;;
+    read_h <- raw read_high ;; write_h <- raw store_high ;;
+    raw_fd <- raw raw_descriptor ;; object <- raw object_of_fd ;;
+    kind <- raw object_kind ;; node <- raw raw_node ;; use_case <- raw borrow_case ;;
+    inode <- raw inode ;; read_file <- raw pread ;; trace <- raw read_trace ;; log <- raw log ;;
+    fmaps <- raw fmaps ;; root <- raw root ;; current <- raw high ;;
+    write_fmaps <- raw write_fmaps ;; write_brk <- raw write_brk ;; write_upper <- raw write_brk_high ;;
+    next <- raw high_next ;; ranges <- raw reservations ;;
+    write_ranges <- raw write_reserved ;; write_next <- raw write_next ;;
+    table_entries <- raw shared_entries ;; table_store <- raw shared_store ;;
+    record <- raw record_shared ;; build <- raw build ;;
+    let regular := use_case regular_node in
+    Native.Return (fun shared_table trace_cell is_free reserve allocate get_fd shared_lookup
+      add_map remove_range ensure release remove log_high memmove memset sync invalid owner =>
+      let high _ := match current (read owner) with Some h => h | None => invalid tt end in
+      let file number :=
+        match get_fd owner number with
+        | None => None
+        | Some entry =>
+          match regular (kind (object (raw_fd entry))) with
+          | None => None
+          | Some file => Some (node file)
+          end
+        end in
+      let record_shared := record
+        (fun file => table_entries shared_table (inode file))
+        Native.Triple
+        (fun file entries => table_store shared_table (inode file) entries) in
+      let file_add address length :=
+        patch read write write_fmaps owner ((address,length) :: fmaps (read owner)) in
+      let ensure_high _ :=
+        let h := ensure owner in (next (read_h h), ranges (read_h h)) in
+      let reserve_high address length :=
+        let h := high tt in
+        patch read_h write_h write_ranges h ((address,length) :: ranges (read_h h)) in
+      build is_free reserve allocate file (fun file => shared_lookup (inode file))
+        record_shared read_file (add_map owner) (remove_range owner) file_add ensure_high
+        (fun address length => release (high tt) (root (read owner)) address length)
+        reserve_high (fun address length => remove (high tt) address length)
+        (fun address => patch read_h write_h write_next (high tt) address)
+        (fun address stop => log (trace trace_cell) log_high owner address stop)
+        (patch read write write_brk owner) (patch read write write_upper owner)
+        memmove memset sync)).
+
+Definition main := (snapshot,make).
