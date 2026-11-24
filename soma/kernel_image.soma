@@ -222,4 +222,20 @@ Definition perform {A} memory (ops : effects) (initial : image_action F A) :=
   Native.Export (Native.Loop (execute_step memory ops) initial).
 End Execution.
 
-Definition main := (@perform,@claim,@leave,@leave_step,@release_all,@drop_space).
+Definition flatten_segments
+    (collector : (Native.triple PrimInt63.int PrimInt63.int bool -> image_segment) ->
+      list (Native.triple PrimInt63.int PrimInt63.int bool) -> list image_segment) :=
+  collector (fun segment => match segment with Native.Triple address length writable =>
+    ((address,length),writable) end).
+
+Definition resolve_claim {P G R : Type} (fresh : unit -> R)
+    (shared private : option G -> R) (window : P -> option G) owner outcome :=
+  match outcome with
+  | Image_fresh => fresh tt
+  | Image_shared false => shared None
+  | Image_shared true => shared (window owner)
+  | Image_private => private (window owner)
+  end.
+Definition make_effects := @Build_effects.
+Definition main := (@perform,@claim,@leave,@leave_step,@release_all,@drop_space,
+  flatten_segments,@resolve_claim,@make_effects).

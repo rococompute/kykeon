@@ -153,3 +153,51 @@ let () =
     end
   ) [false; true];
   print_endline "PASS: exact frozen image iteration argument lifetimes, prefix faults, and result/exception identities."
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module S = Kernel_process in
+  let module P = Kernel_image_provider in
+  let module I = Kernel_image in
+  let image = Hashtbl.create 4 in
+  let proc : O.proc =
+    { process_state = S.initial 303 None (Hashtbl.create 4) (Hashtbl.create 4) } in
+  let add owner address length =
+    let state = owner.O.process_state in
+    owner.process_state <- S.with_maps state ((address,length) :: state.S.proc_maps) in
+  let effects = P.make image (fun _ _ -> false) (fun _ -> None)
+    (fun _ _ -> ()) (fun _ _ -> false) (fun _ _ -> []) add
+    (fun owner address -> assert (owner == proc); address + 1)
+    (fun _ _ _ _ _ -> ()) (fun _ _ _ _ _ -> ()) proc in
+  let segments = [1,4096,true; 4097,8192,false] in
+  effects.register 25 1 12289 segments;
+  let entry = Option.get (effects.lookup 25) in
+  assert (entry == Hashtbl.find image 25 && entry.P.Layout.segs == segments);
+  let state = effects.snapshot entry in
+  assert (state.image_low = 1 && state.image_high = 12289 && state.image_refs = 1);
+  assert (state.image_segments = [((1,4096),true);((4097,8192),false)]);
+  effects.refs entry 7;
+  assert ((effects.snapshot entry).image_refs = 7 && effects.spans () = [1,12289]);
+  effects.add_fixed 25;
+  effects.add_maps [4096,20;8192,25];
+  effects.space 101;
+  effects.window 10 100 5;
+  effects.owned 101 200 90;
+  let current_images, (current_ranges, drop_state) = P.state in
+  assert (current_images proc = [25] && current_ranges proc = [8192,25;4096,20]);
+  assert (drop_state proc = (303,(None,Some ((101,200),90))));
+  let window = Option.get proc.process_state.S.proc_gspace in
+  assert (window.Guest_layout.Layout.page 83 = 84);
+  assert (P.claim proc I.Image_fresh = `Fresh && P.claim proc (I.Image_shared false) = `Shared None);
+  (match P.claim proc (I.Image_shared true), P.claim proc I.Image_private with
+   | `Shared (Some borrowed), `Private (Some also_borrowed) ->
+       assert (borrowed == window && also_borrowed == window)
+   | _ -> assert false);
+  effects.clear_fixed ();
+  effects.clear_maps ();
+  effects.clear_window ();
+  effects.clear_owned ();
+  effects.remove 25;
+  assert (current_images proc = [] && current_ranges proc = [] &&
+    proc.process_state.S.proc_gspace = None && effects.lookup 25 = None);
+  Printf.printf "PASS: checked image storage preserves registry, original segment aliases, live maps and ELF window ownership.\n"

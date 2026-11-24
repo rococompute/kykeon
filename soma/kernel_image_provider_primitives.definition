@@ -1,0 +1,81 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native guest_layout_native kernel_image_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation span := (word * word)%type.
+Local Abbreviation ranges := (list span).
+Local Abbreviation segment := (Native.triple word word bool).
+Local Abbreviation view_segment := ((word * word) * bool)%type.
+Local Abbreviation state :=
+  (process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation high_memory := (high_state (Native.table word word)).
+Local Abbreviation images := (Native.table word fimg).
+Local Abbreviation owned := (option (span * word)).
+OCaml Native External Type image_state := "Kernel_image.image_state".
+OCaml Native External Type outcome := "Kernel_image.image_result".
+OCaml Native External Type effects (F : Type) := "Kernel_image.effects".
+OCaml Native Polymorphic Variant claim_result :=
+  ["Fresh"; "Shared" : option guest_space; "Private" : option guest_space].
+OCaml Native Construct fresh : unit -> claim_result := "Fresh".
+OCaml Native Construct shared : option guest_space -> claim_result := "Shared".
+OCaml Native Construct private_image : option guest_space -> claim_result := "Private".
+OCaml Native External Value borrow_result :
+  Native.callback (option guest_space) claim_result -> option guest_space -> claim_result :=
+  "Fun.id".
+OCaml Native External Value resolve_claim :
+  (unit -> claim_result) -> (option guest_space -> claim_result) ->
+  (option guest_space -> claim_result) -> (proc -> option guest_space) -> proc ->
+  outcome -> claim_result := "Kernel_image.resolve_claim".
+OCaml Native External Value flatten_segments :
+  ((segment -> view_segment) -> list segment -> list view_segment) ->
+  list segment -> list view_segment := "Kernel_image.flatten_segments".
+OCaml Native External Value map_segments :
+  (segment -> view_segment) -> list segment -> list view_segment := "List.map".
+
+OCaml Native Get AsFunction image_span : fimg -> span := "span".
+OCaml Native Get AsFunction image_segments : fimg -> list segment := "segs".
+OCaml Native Get AsFunction image_refs : fimg -> word := "refs".
+OCaml Native Set AsFunction set_refs : fimg -> word -> unit := "refs".
+OCaml Native Record Factory make_image : span -> list segment -> word -> fimg :=
+  "span" "segs" "refs".
+OCaml Native Record Factory make_view :
+  word -> word -> list view_segment -> word -> image_state :=
+  "image_low" "image_high" "image_segments" "image_refs".
+OCaml Native Get AsFunction proc_read : proc -> state := "process_state".
+OCaml Native Set AsFunction proc_write : proc -> state -> unit := "process_state".
+OCaml Native Get AsFunction high_read : hvm -> high_memory := "high_state".
+OCaml Native Record Factory guest_window :
+  word -> word -> word -> (word -> word) -> word -> word -> space :=
+  "lo" "hi" "delta" "page" "cow_lo" "cow_hi".
+OCaml Native External Value window_alias : space -> guest_space := "Fun.id".
+OCaml Native External Value get_pid : state -> word := "Kernel_process.read_pid".
+OCaml Native External Value get_maps : state -> ranges := "Kernel_process.read_maps".
+OCaml Native External Value get_fixed : state -> list word := "Kernel_process.read_fixed".
+OCaml Native External Value get_window : state -> option guest_space := "Kernel_process.read_guest_window".
+OCaml Native External Value get_high : state -> option hvm := "Kernel_process.read_high_memory".
+OCaml Native External Value high_owner : high_memory -> word := "Kernel_memory.registered_owner".
+OCaml Native External Value high_chunks : high_memory -> ranges := "Kernel_memory.registered_chunks".
+OCaml Native External Value with_fixed : state -> list word -> state := "Kernel_process.with_fixed".
+OCaml Native External Value with_maps : state -> ranges -> state := "Kernel_process.with_maps".
+OCaml Native External Value with_space : state -> word -> state := "Kernel_process.with_space".
+OCaml Native External Value with_window : state -> option guest_space -> state := "Kernel_process.with_gspace".
+OCaml Native External Value with_owned : state -> owned -> state := "Kernel_process.with_owned_space".
+OCaml Native External Value with_high : state -> option hvm -> state := "Kernel_process.with_hvm".
+
+OCaml Native External Value find : images -> word -> option fimg := "Hashtbl.find_opt".
+OCaml Native External Value fold : (word -> fimg -> ranges -> ranges) -> images -> ranges -> ranges := "Hashtbl.fold".
+OCaml Native External Value remove : images -> word -> unit := "Hashtbl.remove".
+OCaml Native External Value insert : images -> word -> fimg -> unit := "Hashtbl.replace".
+OCaml Native External Value iterate : (span -> unit) -> ranges -> unit := "List.iter".
+OCaml Native External Value build :
+  (word -> option fimg) -> (fimg -> image_state) -> (unit -> ranges) ->
+  (word -> word -> bool) -> (word -> option word) -> (word -> word -> unit) ->
+  (word -> word -> bool) -> (word -> word -> ranges) -> (fimg -> word -> unit) -> (word -> unit) ->
+  (word -> word -> word -> list segment -> unit) -> (word -> unit) -> (unit -> unit) ->
+  (ranges -> unit) -> (unit -> unit) -> (word -> unit) ->
+  (word -> word -> word -> unit) -> (unit -> unit) -> (word -> word -> word -> unit) ->
+  (unit -> unit) -> (unit -> unit) -> (word -> word -> word -> word -> unit) ->
+  (word -> word -> word -> word -> unit) -> effects fimg := "Kernel_image.make_effects".
+OCaml Native External Value owned_span : state -> owned := "Kernel_process.read_owned_span".

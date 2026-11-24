@@ -1,0 +1,8 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native Algebraic fixed_image_storage := [
+  fimg := { span : word * word; segs : list (Native.triple word word bool); mutable refs : word }
+].

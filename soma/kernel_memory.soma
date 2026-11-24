@@ -177,4 +177,6 @@ Definition live_pages {P : Type} (state : space_state P) := space_pages state.
 Definition parent_pages {P : Type} (state : space_state P) := space_parent_pages state.
 Definition cow_range {P : Type} (state : space_state P) := space_cow state.
 Definition reservations {P : Type} (state : space_state P) := space_resv state.
-Definition main := (policy_entries,@perform,@build_effects,@live_pages,@parent_pages,@cow_range,@reservations).
+Definition registered_owner {P : Type} (state : space_state P) := space_owner state.
+Definition registered_chunks {P : Type} (state : space_state P) := space_chunks state.
+Definition main := (policy_entries,@perform,@build_effects,@live_pages,@parent_pages,@cow_range,@reservations,@registered_owner,@registered_chunks).

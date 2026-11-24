@@ -1,0 +1,77 @@
+(** Keep real fixed-image registry entries, process maps and guest windows. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import ListNotations.
+Import kernel_proc_layout_native guest_layout_native kernel_image_storage_native
+       kernel_image_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition segments :=
+  Native.Export (
+    convert <- raw flatten_segments ;; collect <- raw map_segments ;;
+    Native.Return (convert collect)).
+
+Definition patch {P S V : Type} (read : P -> S) (write : P -> S -> unit)
+    (update : S -> V -> S) owner value :=
+  write owner (update (read owner) value).
+
+Definition make :=
+  Native.Export (
+    low_high <- raw image_span ;; stored_segments <- raw image_segments ;; refs <- raw image_refs ;;
+    convert <- raw flatten_segments ;; collect <- raw map_segments ;;
+    view <- raw make_view ;; set_refs <- raw set_refs ;; make_image <- raw make_image ;;
+    read <- raw proc_read ;; write <- raw proc_write ;; fixed <- raw get_fixed ;;
+    write_fixed <- raw with_fixed ;; write_maps <- raw with_maps ;;
+    write_space <- raw with_space ;; write_window <- raw with_window ;;
+    write_owned <- raw with_owned ;; write_high <- raw with_high ;;
+    make_window <- raw guest_window ;; window_alias <- raw window_alias ;;
+    find <- raw find ;; fold <- raw fold ;; remove <- raw remove ;; insert <- raw insert ;;
+    iterate <- raw iterate ;; build <- raw build ;;
+    Native.Return (fun images is_free allocate release reserve holes add_map page log_shared log_private owner =>
+      let snapshot image :=
+        let '(low,high) := low_high image in
+        view low high (convert collect (stored_segments image)) (refs image) in
+      let spans _ := fold (fun _ image before => low_high image :: before) images nil in
+      let put_fixed := patch read write write_fixed owner in
+      let put_maps := patch read write write_maps owner in
+      let put_space := patch read write write_space owner in
+      let put_window := patch read write write_window owner in
+      let put_owned := patch read write write_owned owner in
+      let put_high := patch read write write_high owner in
+      build (find images) snapshot spans is_free allocate release reserve holes set_refs (remove images)
+        (fun inode low high segments => insert images inode (make_image (low,high) segments 1%uint63))
+        (fun inode => put_fixed (inode :: fixed (read owner))) (fun _ => put_fixed nil)
+        (fun ranges => iterate (fun '(address,length) => add_map owner address length) ranges)
+        (fun _ => put_maps nil) put_space
+        (fun low high delta => put_window (Some (window_alias
+            (make_window low high delta (fun address => page owner address) 0%uint63 0%uint63))))
+        (fun _ => put_window None)
+        (fun space private_address length => put_owned (Some ((space,private_address),length)))
+        (fun _ => put_owned None) (fun _ => put_high None)
+        (log_shared owner) (log_private owner))).
+
+Definition state :=
+  Native.Export (
+    read <- raw proc_read ;; high <- raw get_high ;; high_read <- raw high_read ;;
+    owner <- raw high_owner ;; chunks <- raw high_chunks ;;
+    pid <- raw get_pid ;; fixed <- raw get_fixed ;; maps <- raw get_maps ;;
+    owned <- raw owned_span ;;
+    Native.Return ((fun p => fixed (read p)),((fun p => maps (read p)),fun p =>
+      let high := match high (read p) with
+      | None => None
+      | Some h => Some (owner (high_read h),chunks (high_read h))
+      end in
+      let owned := owned (read p) in
+      (pid (read p),(high,owned))))).
+
+Definition claim :=
+  Native.Export (
+    read <- raw proc_read ;; field <- raw get_window ;;
+    fresh <- raw fresh ;; borrow <- raw borrow_result ;; resolve <- raw resolve_claim ;;
+    Native.Return (resolve (fun _ => fresh) (borrow shared) (borrow private_image)
+      (fun p => field (read p)))).
+
+Definition main := (segments,make,state,claim).

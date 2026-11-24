@@ -344,7 +344,11 @@ let map_len_at p a = Policy.map_len_at (p).process_state.Process.proc_maps a
    maps to frames of its own (Guest.space_new).  The span stays reserved
    until the last process using it is gone. *)
 
-type fimg = { span : int * int; segs : (int * int * bool) list; mutable refs : int }
+type fimg = Kernel_image_provider.Layout.fimg = {
+  span : int * int;
+  segs : (int * int * bool) list;
+  mutable refs : int;
+}
 
 let fixed_images : (int, fimg) Hashtbl.t = Hashtbl.create 4
 
@@ -377,41 +381,28 @@ let ensure_hvm p = Kernel_high_init.run_ensure high_init_effects p
 let make_cow_child ~(parent : proc) p = Kernel_high_init.run_cow_child high_init_effects parent p
 
 (* Decide where process [p]'s new fixed image goes (Elf.claim). *)
-let image_segments segments = List.map (fun (address,length,writable) -> ((address,length),writable)) segments
+let image_segments = Kernel_image_provider.segments
 
-let image_effects p = {
-  Image.lookup = (fun inode -> Hashtbl.find_opt fixed_images inode);
-  snapshot = (fun f -> { Image.image_low = fst f.span; image_high = snd f.span;
-    image_segments = image_segments f.segs; image_refs = f.refs });
-  spans = (fun () -> Hashtbl.fold (fun _ f acc -> f.span::acc) fixed_images []);
-  is_free = Mem.is_free; allocate = (fun length -> Mem.alloc length); release = Mem.release;
-  reserve = Mem.reserve_at; holes = Mem.reserve_free_in;
-  refs = (fun f refs -> f.refs <- refs); remove = (fun inode -> Hashtbl.remove fixed_images inode);
-  register = (fun inode low high segments -> Hashtbl.replace fixed_images inode {span=(low,high);segs=segments;refs=1});
-  add_fixed = (fun inode -> (let __kykeon_process_value = (inode::(p).process_state.Process.proc_fixed) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fixed __kykeon_process_target.process_state __kykeon_process_value)); clear_fixed = (fun () -> (let __kykeon_process_value = ([]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fixed __kykeon_process_target.process_state __kykeon_process_value));
-  add_maps = (fun ranges -> List.iter (fun (address,length) -> add_map p address length) ranges);
-  clear_maps = (fun () -> (let __kykeon_process_value = ([]) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value)); space = (fun space -> (let __kykeon_process_value = (space) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_space __kykeon_process_target.process_state __kykeon_process_value));
-  window = (fun lo hi delta -> (let __kykeon_process_value = (Some {Guest.lo;hi;delta;page=(fun address -> hvm_page p address);cow_lo=0;cow_hi=0}) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value));
-  clear_window = (fun () -> (let __kykeon_process_value = (None) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_gspace __kykeon_process_target.process_state __kykeon_process_value));
-  owned = (fun space private_address length -> (let __kykeon_process_value = (Some (space,private_address,length)) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value)));
-  clear_owned = (fun () -> (let __kykeon_process_value = (None) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_owned_space __kykeon_process_target.process_state (Option.map (fun (root,private_address,length) -> ((root,private_address),length)) __kykeon_process_value))); clear_high = (fun () -> (let __kykeon_process_value = (None) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_hvm __kykeon_process_target.process_state __kykeon_process_value));
-  log_shared = (fun length private_address low high -> Log.info (fun m -> m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x" (p).process_state.Process.proc_pid (length lsr 20) private_address low high));
-  log_private = (fun low high length private_address -> Log.info (fun m -> m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x" (p).process_state.Process.proc_pid low high (length lsr 20) private_address))
-}
+let image_effects =
+  Kernel_image_provider.make fixed_images Mem.is_free (fun length -> Mem.alloc length)
+    Mem.release Mem.reserve_at Mem.reserve_free_in add_map hvm_page
+    (fun p length private_address low high -> Log.info (fun m ->
+      m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x"
+        (p).process_state.Process.proc_pid (length lsr 20) private_address low high))
+    (fun p low high length private_address -> Log.info (fun m ->
+      m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x"
+        (p).process_state.Process.proc_pid low high (length lsr 20) private_address))
 
-let release_all p = Image.perform image_memory (image_effects p) (Image.release_all (p).process_state.Process.proc_maps)
-let leave_fixed p = Image.perform image_memory (image_effects p) (Image.leave (p).process_state.Process.proc_fixed)
+let current_images, (current_ranges, drop_state) = Kernel_image_provider.state
+
+let release_all p = Image.perform image_memory (image_effects p) (Image.release_all (current_ranges p))
+let leave_fixed p = Image.perform image_memory (image_effects p) (Image.leave (current_images p))
 let drop_space p =
-  let high = Option.map (fun h -> (h).high_state.Memory.space_owner,(h).high_state.Memory.space_chunks) (p).process_state.Process.proc_hvm in
-  let owned = Option.map (fun (space,private_address,length) -> ((space,private_address),length)) (process_owned (p)) in
-  Image.perform image_memory (image_effects p) (Image.drop_space (p).process_state.Process.proc_pid high owned)
+  let pid, (high, owned) = drop_state p in
+  Image.perform image_memory (image_effects p) (Image.drop_space pid high owned)
 
 let claim_fixed p ~ino segs =
-  match Image.perform image_memory (image_effects p) (Image.claim ino (image_segments segs)) with
-  | Image.Image_fresh -> `Fresh
-  | Image.Image_shared false -> `Shared None
-  | Image.Image_shared true -> `Shared (p).process_state.Process.proc_gspace
-  | Image.Image_private -> `Private (p).process_state.Process.proc_gspace
+  Kernel_image_provider.claim p (Image.perform image_memory (image_effects p) (Image.claim ino (image_segments segs)))
 
 let mapping_state p = {
   Mapping.map_ranges = (p).process_state.Process.proc_maps; file_ranges = (p).process_state.Process.proc_fmaps;
