@@ -1,6 +1,9 @@
 (** file operand selection, classification and per-file control. String/list
     primitives keep original byte cursors, copying and exception order. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+From Soma Require Import Handles.
+Import shell_file_primitives.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -39,4 +42,67 @@ Definition file_start {N}path:action N:=Resolve path(fun found=>match found with
 |Some node=>View node(viewed node path)
 |None=>Write(path++": cannot open `"++path++"' (No such file or directory)"++newline)end).
 Definition final_status(_:unit):PrimInt63.int:=0%uint63.
-Definition main:=(operand,binary,classify,after_read,@file_start,@viewed,final_status).
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_strings := Native.Export (
+  size <- Native.Call_callback shell_file_primitives.byte_length tt ;;
+  slice <- Native.Call_callback shell_file_primitives.substring tt ;;
+  begins <- Native.Call_callback shell_file_primitives.prefix tt ;;
+  split_on <- Native.Call_callback shell_file_primitives.split_byte tt ;;
+  line <- Native.Call_callback shell_file_primitives.first_line tt ;;
+  drop_first <- Native.Call_callback shell_file_primitives.drop_bytes tt ;;
+  strip <- Native.Call_callback shell_file_primitives.trim_text tt ;;
+  rev <- Native.Call_callback shell_file_primitives.reverse_words tt ;;
+  base <- Native.Call_callback shell_file_primitives.filename tt ;;
+  any <- Native.Call_callback shell_file_primitives.exists_byte tt ;;
+  number <- Native.Call_callback shell_file_primitives.byte_code tt ;;
+  byte <- Native.Call_callback shell_file_primitives.get_byte tt ;;
+  Native.Return {|
+    length := size;sub := slice;starts := begins;split := split_on;head := line;
+    drop := drop_first;trim := strip;reverse := rev;basename := base;
+    any_byte := any;code := number;first := (fun text => byte text 0%uint63)
+  |}).
+
+Record operations N := {
+  primitives : strings;
+  filter : (string -> bool) -> list string -> list string;
+  resolve : string -> N;
+  inspect : N -> view;
+  read : N -> promise string;
+  stdout : string -> promise unit
+}.
+Arguments primitives {N} _. Arguments filter {N} _ _ _. Arguments resolve {N} _ _.
+Arguments inspect {N} _ _. Arguments read {N} _ _. Arguments stdout {N} _ _.
+
+Definition resolve_only {N} (lookup : unit -> N) :=
+  Native.Protect (Native.Invoke lookup (fun node => Native.Return (Some node)))
+    (fun error => handled <- Native.Call_callback shell_file_primitives.filesystem_error error ;;
+      if handled then Native.Return None else Native.Throw error).
+Definition read_then_write {N} (provider : N -> promise string) node
+    (native : strings) (writer : string -> promise unit) path :=
+  Native.Promise_bind_borrowed node (fun _ => provider node)
+    (fun text => Native.Export (Native.tail_invoke (fun _ => writer (after_read native path text)))).
+
+Definition file_step {N} (e : operations N)
+    (again : Native.callback (action N) (promise unit)) (current : action N) :=
+  match current with
+  | Write text => Native.tail_invoke (fun _ => stdout e text)
+  | Resolve path next =>
+    node <- resolve_only (fun _ => resolve e path) ;;
+    Native.Call_callback again (next node)
+  | View node next =>
+    Native.Invoke (fun _ => inspect e node) (fun viewed => Native.Call_callback again (next viewed))
+  | Read node path => read_then_write (read e) node (primitives e) (stdout e) path
+  end.
+Definition file_driver {N} (e : operations N) := Native.New_callback (file_step e).
+Definition file {N} (e : operations N) path := Native.Export (
+  drive <- file_driver e ;; Native.Call_callback drive (file_start path)).
+Definition run {N} (e : operations N) args := Native.Export (
+  Native.Invoke (fun _ => filter e (operand (primitives e)) args) (fun paths =>
+    drive <- file_driver e ;;
+    next <- Native.New_callback (fun _ path => Native.Call_callback drive (file_start path)) ;;
+    Native.Promise_map_entry (fun _ => Native.Export (Native.Call_callback shell_file_primitives.iter_paths (next,paths)))
+      (fun status => Native.Export (Native.Return (final_status status))))).
+Definition main:=(operand,binary,classify,after_read,@file_start,@viewed,final_status,native_strings,@file,@run).

@@ -18,3 +18,13 @@ Theorem binary_control_nul:forall native char,code native char=0%uint63->binary 
 Proof. intros. unfold binary. now rewrite H. Qed.
 Theorem binary_space_is_text:forall native char,code native char=32%uint63->binary native char=false.
 Proof. intros. unfold binary. now rewrite H. Qed.
+
+Theorem directory_write_returns_raw_provider : forall N (e : operations N) again text,
+  file_step e again (Write text) = Native.tail_invoke (fun _ => stdout e text).
+Proof. reflexivity. Qed.
+
+Theorem resolver_scope_ends_before_next_action : forall N (e : operations N) again path next,
+  file_step e again (Resolve path next) =
+    Native.Bind (resolve_only (fun _ => resolve e path))
+      (fun node => Native.Call_callback again (next node)).
+Proof. reflexivity. Qed.

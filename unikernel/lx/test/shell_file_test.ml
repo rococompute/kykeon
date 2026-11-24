@@ -12,7 +12,12 @@ let strings={P.length=O.String.length;sub=O.String.sub;starts=O.starts_with;spli
  reverse=O.List.rev;basename=O.Filename.basename;any_byte=O.String.exists;code=O.Char.code;first=(fun text->O.String.get text 0)}
 let operations io stdout={A.strings;filter=O.List.filter;resolve=(fun path->fst(O.Vfs.resolve~cwd:io.state.State.state_cwd path));
  view=(fun node->match node.kind with Dir _->P.Directory|Builtin _->P.Builtin|Chr _->P.Character|_->P.Generic);read=O.Vfs.read_string;stdout}
-let capture original args kind text read output cancel mutation fail_at fault=
+let source_effects (raw : 'n A.operations) : 'n P.operations={
+ P.primitives=raw.strings;filter=raw.filter;resolve=raw.resolve;inspect=raw.view;read=raw.read;stdout=raw.stdout
+}
+let generated raw args=P.run(source_effects raw)args
+let generated_file raw path=P.file(source_effects raw)path
+let capture engine args kind text read output cancel mutation fail_at fault=
  O.events:=[];O.ordinal:=0;O.fail_at:=None;O.error:=fault;O.hook:=(fun _->());O.pending:=[];O.read_mode:=read;
  Hashtbl.clear O.Vfs.nodes;
  let bytes=Bytes.of_string text in let data=Bytes.unsafe_to_string bytes in
@@ -30,7 +35,11 @@ let capture original args kind text read output cancel mutation fail_at fault=
  let gate,wake=Lwt.task()in
  let stdout text=emit "write"[text];match output with 0->Lwt.return_unit|1->Lwt.fail(Failure"output reject")|2->raise(Failure"output throw")|_->gate in
  O.fail_at:=fail_at;
- let observed=Lwt.with_value O.scope(Some"caller")(fun()->try `Promise(if original then O.run io args{o=stdout}else A.run(operations io stdout)args)with Harness_failure _ as error->raise error|error->`Throw(error_text error))in
+ let run()=match engine with
+  | `Original->O.run io args{o=stdout}
+  | `Frozen->A.run(operations io stdout)args
+  | `Generated->generated(operations io stdout)args in
+ let observed=Lwt.with_value O.scope(Some"caller")(fun()->try `Promise(run())with Harness_failure _ as error->raise error|error->`Throw(error_text error))in
  let initial=match observed with `Promise promise->phase promise|`Throw text->`Throw text in
  let prior=Stdlib.List.rev !(O.events)in
  (match observed with `Promise promise->if cancel then Lwt.cancel promise|_->());
@@ -44,7 +53,10 @@ let capture original args kind text read output cancel mutation fail_at fault=
  let final=match observed with `Promise promise->phase promise|`Throw text->`Throw text in
  O.fail_at:=None;O.hook:=(fun _->());initial,final,prior,Stdlib.List.rev !(O.events),io.state,!(node.data)
 let check args kind text read output cancel mutation fail_at fault=
- let old=capture true args kind text read output cancel mutation fail_at fault and fresh=capture false args kind text read output cancel mutation fail_at fault in
+ let old=capture `Original args kind text read output cancel mutation fail_at fault in
+ let frozen=capture `Frozen args kind text read output cancel mutation fail_at fault in
+ if old<>frozen then failwith "frozen file adapter differs from independent original";
+ let fresh=capture `Generated args kind text read output cancel mutation fail_at fault in
  incr checked;if old<>fresh then (let show(_,_,_,events,_,_)=String.concat"|"(List.map(fun(n,args,scope)->n^":"^String.concat","args^"@"^Option.value scope~default:"none")events)in Printf.eprintf"OLD %s\nNEW %s\n%!"(show old)(show fresh);failwith(Printf.sprintf"file#%d kind%d read%d output%d mutation%d fault%s" !checked kind read output mutation(Option.fold~none:"none"~some:string_of_int fail_at)));old
 let ()=
  let samples=["";"x";"text";"\127ELF";"\127ELFrest";"#! /usr/bin/env python\nrest";"#!/bin/sh";"#!";"#! \n";"#!  a  b \t";"\000";"a\009b\013c";"a\014b";String.make 513 'x';String.make 512 'x'^"\001"]in
@@ -85,7 +97,7 @@ let[@inline never] per_file_provider original=
  let io={state={State.state_cwd=Bytes.unsafe_to_string marker}}in
  let node={id=9;kind=File;data=ref"plain"}in Hashtbl.replace O.Vfs.nodes"a"node;
  let out={o=(fun _->Lwt.return_unit)}in
- let promise=if original then O.file io"a"out else A.file(operations io out.o)"a"in
+ let promise=if original then O.file io"a"out else generated_file(operations io out.o)"a"in
  O.events:=[];weak,promise,!(O.pending)
 let ()=
  let old,op,oq=per_file_provider true and fresh,np,nq=per_file_provider false in
@@ -97,7 +109,7 @@ let ()=
   O.fail_at:=None;O.hook:=(fun _->());O.read_mode:=0;Hashtbl.clear O.Vfs.nodes;
   let node={id=11;kind;data=ref"plain"}in Hashtbl.replace O.Vfs.nodes"a"node;
   let io={state={State.state_cwd="/"}}in let gate,wake=Lwt.task()in let stdout _=gate in
-  let old=O.file io"a"{o=stdout}and fresh=A.file(operations io stdout)"a"in
+  let old=O.file io"a"{o=stdout}and fresh=generated_file(operations io stdout)"a"in
   ensure"per-file raw stdout identity changed"(old==gate&&fresh==gate);Lwt.wakeup wake()
  )[Dir();Builtin"x";Chr"x";File];
  let escaped=try ignore(check["a"]3"plain"0 0 false 0(Some 0)(Harness_failure"guard"));false with Harness_failure"guard"->true in
@@ -108,11 +120,47 @@ let ()=
   let bytes=Gc.allocated_bytes()-.before in Printf.printf"File %s: %.0fB,%.6fs\n%!"label bytes(Sys.time()-.time);result,bytes in
  List.iter(fun(size,shebang)->let text=(if shebang then"#!/"else"")^String.make size 'x'in
   let old,ob=measure(Printf.sprintf"raw%d%s"size(if shebang then"shebang"else"plain"))Ocaml_shell_file_production_reference.classify text in
-  let fresh,nb=measure(Printf.sprintf"Source%d%s"size(if shebang then"shebang"else"plain"))(P.classify A.native_strings)text in
+  let fresh,nb=measure(Printf.sprintf"Source%d%s"size(if shebang then"shebang"else"plain"))(P.classify P.native_strings)text in
   ensure"large file classification result changed"(old=fresh);ensure"file classification allocation amplified"(nb<=ob+.8192.)
  )[1024*1024,false;64*1024*1024,false;1024*1024,true];
  let args=List.init 1000000(fun _->"-flag")in let out={Shell.o=(fun _->raise(Harness_failure"filtered flags output"));e=(fun _->raise(Harness_failure"file stderr"))}in
  let old=Ocaml_shell_file_production_reference.run(io())args out
- and fresh=A.run{A.strings=A.native_strings;filter=List.filter;resolve=(fun _->raise(Harness_failure"filtered flags resolve"));view=(fun _->assert false);read=(fun _->assert false);stdout=out.o}args in
+ and fresh=generated{A.strings=P.native_strings;filter=List.filter;resolve=(fun _->raise(Harness_failure"filtered flags resolve"));view=(fun _->assert false);read=(fun _->assert false);stdout=out.o}args in
  ensure"million operand filtering tail safety"(phase old=`Return 0&&phase fresh=`Return 0);
  Printf.printf"PASS: %d file final checks incl actual/raw-output GC,per-file raw promises/provider release,large bytes and1M flags\n%!" !checked
+
+let ()=
+ let marker=Native_vfs.Err 123 in
+ let path=Bytes.to_string(Bytes.of_string "borrowed file") in
+ let node=ref 0 in
+ let fixture engine fault =
+  let trace=ref [] in
+  let pending,wake=Lwt.task() in
+  let op label=trace:=(label,Lwt.get O.scope)::!trace;if label=fault then raise marker in
+  let operations={
+   A.strings=P.native_strings;filter=Stdlib.List.filter;
+   resolve=(fun exact->ensure "file resolver copied the operand" (exact==path);op "resolve";node);
+   view=(fun exact->ensure "file inspection rebuilt the node" (exact==node);op "inspect";P.Generic);
+   read=(fun exact->ensure "file read rebuilt the node" (exact==node);op "read";
+    if fault="rejected read" then Lwt.fail marker
+    else if fault="pending read" then pending else Lwt.return "ascii");
+   stdout=(fun text->op "stdout";if fault="rejected write" then Lwt.fail marker else Lwt.return_unit)
+  } in
+  let result=try Some(Lwt.with_value O.scope (Some "caller") (fun()->engine operations path))
+   with error when error==marker->None in
+  let inspect()=match result with
+   | None->`Throw
+   | Some p->match Lwt.state p with
+    | Lwt.Return()->`Done
+    | Lwt.Sleep->`Pending
+    | Lwt.Fail error when error==marker->`Exact_rejection
+    | Lwt.Fail error->raise error in
+  let before=inspect() in
+  if fault="pending read" then Lwt.with_value O.scope (Some "resolver")(fun()->Lwt.wakeup wake "late");
+  before,inspect(),Stdlib.List.rev !trace in
+ Stdlib.List.iter(fun fault->
+  let expected=fixture A.file fault in
+  ensure "file catch escaped the resolver or changed borrowed callback phase"
+   (expected=fixture generated_file fault)
+ )["resolve";"inspect";"read";"stdout";"rejected read";"pending read";"rejected write";""];
+ Printf.printf"PASS: exact Vfs exception boundaries, borrowed path/node and read/output context (%d total)\n%!" !checked

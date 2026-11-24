@@ -1,0 +1,19 @@
+From Soma Require Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+OCaml Native Tag filesystem_error : Handles.exception_value -> bool := "Vfs.Err" 1.
+OCaml Native External Callback iter_paths :
+  Native.callback string (Handles.promise unit) -> list string -> Handles.promise unit :=
+  "Lwt_list.iter_s".
+OCaml Native External Value byte_length : string -> PrimInt63.int := "String.length".
+OCaml Native External Value substring : string -> PrimInt63.int -> PrimInt63.int -> string := "String.sub".
+OCaml Native External Value prefix : string -> string -> bool := "Cmd.starts_with".
+OCaml Native External Value split_byte : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value first_line : list string -> string := "List.hd".
+OCaml Native External Value drop_bytes : PrimInt63.int -> string -> string := "Cmd.drop".
+OCaml Native External Value trim_text : string -> string := "String.trim".
+OCaml Native External Value reverse_words : list string -> list string := "List.rev".
+OCaml Native External Value filename : string -> string := "Filename.basename".
+OCaml Native External Value exists_byte : (ascii -> bool) -> string -> bool := "String.exists".
+OCaml Native External Value byte_code : ascii -> PrimInt63.int := "Char.code".
+OCaml Native External Value get_byte : string -> PrimInt63.int -> ascii := "String.get".

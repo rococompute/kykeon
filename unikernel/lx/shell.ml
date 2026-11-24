@@ -750,10 +750,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             recurse=(fun args -> command io ("ln" :: args @ [ "." ]) ~stdin out);
           } args
       | Command.Builtin_file ->
-          Shell_file_adapter.run {
-            strings=Shell_file_adapter.native_strings;filter=List.filter;
+          Shell_file.run {
+            primitives=Shell_file.native_strings;filter=List.filter;
             resolve=(fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path));
-            view=(fun node -> match node.kind with Dir _ -> Shell_file.Directory | Builtin _ -> Shell_file.Builtin
+            inspect=(fun node -> match node.kind with Dir _ -> Shell_file.Directory | Builtin _ -> Shell_file.Builtin
               | Chr _ -> Shell_file.Character | _ -> Shell_file.Generic);
             read=Vfs.read_string;stdout=(fun text -> out.o text);
           } args

@@ -1350,7 +1350,7 @@ lx/shell_mutation.ml: ../soma/shell_mutation.soma ../soma/shell_mutation.exp ../
 lx/shell_mutation.mli: lx/shell_mutation.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_mutation
 
-lx/shell_file.ml: ../soma/shell_file.soma ../soma/shell_file.exp ../soma/generate-allocator.py
+lx/shell_file.ml: ../soma/shell_file_primitives.definition ../soma/shell_file.soma ../soma/shell_file.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_file
 
 lx/shell_file.mli: lx/shell_file.ml
