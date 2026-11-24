@@ -1,0 +1,28 @@
+(** The public tables share each name list from the checked Search options. *)
+From Soma Require Import Native.
+From Stdlib Require Import List Strings.String.
+Import search_options_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition option_kind (option : query_option) : Native.program cmd_option :=
+  empty <- Native.Call_callback has_no_arg option ;;
+  if empty then Native.Call_callback no_arg tt else
+    required <- Native.Call_callback needs_arg option ;;
+    if required then Native.Call_callback required_arg tt else Native.Call_callback optional_arg tt.
+
+Definition preserve_name (names : list string) (value : cmd_option) := (names,value).
+Definition converted (entry : list string * query_option) :=
+  let '(names,option) := entry in
+  value <- option_kind option ;;
+  Native.Return (preserve_name names value).
+
+Definition map_options (options : list (list string * query_option)) :=
+  mapper <- Native.New_callback (fun _ => converted) ;;
+  Native.List_map mapper options.
+
+Definition spec options := Native.Export (map_options options).
+Definition grep := Native.Export (Native.Bind (Native.Call_callback grep_options tt) map_options).
+Definition rg := Native.Export (Native.Bind (Native.Call_callback rg_options tt) map_options).
+Definition main := (spec,grep,rg).

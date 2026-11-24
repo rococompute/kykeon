@@ -71,7 +71,7 @@ let search_file = search_file_with search_text string_of_int Command.binary_inde
 
 (* ---------- grep ---------- *)
 
-let grep_spec = Search_options_adapter.spec Search_options.grep_spec
+let grep_spec = Search_options_runtime.grep
 
 let grep_with runtime ctx args =
   Command.grep_command primitives native runtime ctx (search_file ctx) args
@@ -79,7 +79,7 @@ let grep_with runtime ctx args =
 (* ---------- rg ---------- *)
 
 let rg_types = Search_options.rg_types
-let rg_spec = Search_options_adapter.spec Search_options.rg_spec
+let rg_spec = Search_options_runtime.rg
 
 (* gitignore-style rules: (pattern, negated, dir_only, anchored) relative to a base dir *)
 type rule = Search_select.rule = { pat : string; neg : bool; dir_only : bool; anchored : bool; base : string }

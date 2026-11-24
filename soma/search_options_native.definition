@@ -1,0 +1,14 @@
+From Soma Require Import Native.
+From Stdlib Require Import List Strings.String.
+
+OCaml Native External Type query_option := "Search_options.option_argument".
+OCaml Native External Type cmd_option := "Cmd.arg".
+OCaml Native Tag has_no_arg : query_option -> bool := "Search_options.Option_none" 0.
+OCaml Native Tag needs_arg : query_option -> bool := "Search_options.Option_required" 0.
+OCaml Native Constructor no_arg : unit -> cmd_option := "Cmd.No" 0.
+OCaml Native Constructor required_arg : unit -> cmd_option := "Cmd.Req" 0.
+OCaml Native Constructor optional_arg : unit -> cmd_option := "Cmd.Opt" 0.
+OCaml Native External Value grep_options : list (list string * query_option) :=
+  "Search_options.grep_spec".
+OCaml Native External Value rg_options : list (list string * query_option) :=
+  "Search_options.rg_spec".

@@ -399,3 +399,18 @@ let ()=
  List.iter(fun text->List.iter(fun bits->ignore(binary_check bits true true false text))[0;2;64;66])
   [String.make 65535 'a'^"\000";String.make 65536 'a'^"\000";String.make 65537 'a'^"\000";String.make 65536 'a'];
  Printf.printf "PASS: %d grep/rg command and binary flow sequencing/state/ordered primitive/fault/Lwt-phase comparisons match frozen OCaml, including short-circuit pattern files, mutable names/selections, live VFS nodes and bounded cycle observations.\n" !checked
+
+let () =
+ let check frozen actual source =
+   assert (actual = frozen);
+   List.iter2 (fun (names, _) (borrowed, _) -> assert (names == borrowed)) source actual in
+ let module Options = Search_options in
+ let module Old = Search_options_adapter in
+ check (Old.spec Options.grep_spec) Search.grep_spec Options.grep_spec;
+ check (Old.spec Options.rg_spec) Search.rg_spec Options.rg_spec;
+ let names = [Bytes.to_string (Bytes.of_string "borrowed-key")] in
+ let source = [names, Options.Option_none; names, Options.Option_required; names, Options.Option_optional] in
+ let fresh = Search_options_runtime.spec source in
+ check (Old.spec source) fresh source;
+ assert (fst (List.hd fresh) == names);
+ print_endline "PASS: both published Search option tables preserve nominal tags and borrow every original name list."

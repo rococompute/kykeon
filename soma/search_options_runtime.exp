@@ -1,0 +1,3 @@
+Theorem converted_tags_retain_the_name_list : forall names value,
+  fst (preserve_name names value) = names.
+Proof. reflexivity. Qed.
