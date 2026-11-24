@@ -260,4 +260,6 @@ Definition run e (resolve : string -> N) (is_vfs_error : exception_value -> bool
   finish_setup e state paths resolved).
 End Runtime.
 
-Definition main := (policy_entries, native_observations, @run).
+Definition make_effects := @Build_runtime.
+
+Definition main := (policy_entries, native_observations, @run,@make_effects).

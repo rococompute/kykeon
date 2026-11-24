@@ -1,0 +1,84 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import shell_io_native vfs_storage_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation state := (shell_state (command (reference string))).
+Local Abbreviation first_cell := (reference bool).
+Local Abbreviation perm := (node -> string).
+Local Abbreviation calendar := (timestamp -> string).
+Local Abbreviation format_date := (string -> timestamp -> string).
+Local Abbreviation text_buffer := Native.text_buffer.
+
+OCaml Native Get AsFunction io_state : io -> state := "state".
+OCaml Native Get AsFunction stdout : out -> writer := "o".
+OCaml Native Get AsFunction stderr : out -> writer := "e".
+OCaml Native External Value cwd : state -> string := "Shell_state.read_directory".
+OCaml Native Get AsFunction node_kind : node -> kind := "kind".
+OCaml Native Get AsFunction mode : node -> word := "mode".
+OCaml Native Get AsFunction links : node -> word := "nlink".
+OCaml Native Get AsFunction inode : node -> word := "ino".
+OCaml Native Get AsFunction mtime : node -> timestamp := "mtime".
+OCaml Native External Value size : node -> word := "Vfs.size".
+OCaml Native External Value read : node -> promise string := "Vfs.read_string".
+OCaml Native Tag vfs_fault : exception_value -> bool := "Vfs.Err" 1.
+OCaml Native External Value borrow_fault : Native.callback exception_value bool -> exception_value -> bool := "Fun.id".
+OCaml Native Variant Dispatch kind_view : forall (R : Type),
+  (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) -> kind -> R :=
+  ["File" DiscardPayload; "Dir" DiscardPayload; "Symlink" DiscardPayload;
+   "Chr" DiscardPayload; "Builtin" DiscardPayload].
+
+OCaml Native External Type ls_observations (N : Type; F : Type) := "Shell_ls.observations".
+OCaml Native External Type ls_effects (N : Type; F : Type; C : Type) := "Shell_ls.runtime".
+Local Abbreviation observations := (ls_observations node timestamp).
+OCaml Native External Value ls_observe : perm -> calendar -> observations := "Shell_ls.native_observations".
+OCaml Native External Value first : bool -> first_cell := "ref".
+OCaml Native External Value get_first : first_cell -> bool := "Stdlib.(!)".
+OCaml Native External Value set_first : first_cell -> bool -> unit := "Stdlib.(:=)".
+OCaml Native External Value build_ls :
+  observations -> writer -> writer -> (bool -> first_cell) -> (first_cell -> bool) ->
+  (first_cell -> bool -> unit) -> ls_effects node timestamp first_cell := "Shell_ls.make_effects".
+
+OCaml Native External Type file_strings := "Shell_file.strings".
+OCaml Native External Type file_view := "Shell_file.view".
+OCaml Native External Type file_ops (N : Type) := "Shell_file.operations".
+OCaml Native External Value file_primitives : file_strings := "Shell_file.native_strings".
+OCaml Native External Value file_directory : unit -> file_view := "Shell_file.view_directory".
+OCaml Native External Value file_builtin : unit -> file_view := "Shell_file.view_builtin".
+OCaml Native External Value file_character : unit -> file_view := "Shell_file.view_character".
+OCaml Native External Value file_generic : unit -> file_view := "Shell_file.view_generic".
+OCaml Native External Value filter : (string -> bool) -> list string -> list string := "List.filter".
+OCaml Native External Value build_file :
+  file_strings -> ((string -> bool) -> list string -> list string) ->
+  (string -> node) -> (node -> file_view) -> (node -> promise string) -> writer ->
+  file_ops node := "Shell_file.make_effects".
+
+OCaml Native External Type stat_strings := "Shell_stat.strings".
+OCaml Native External Type stat_view := "Shell_stat.kind".
+OCaml Native External Type stat_ops (N : Type; B : Type; T : Type) := "Shell_stat.effects".
+OCaml Native External Value stat_directory : unit -> stat_view := "Shell_stat.view_directory".
+OCaml Native External Value stat_symlink : unit -> stat_view := "Shell_stat.view_symlink".
+OCaml Native External Value stat_character : unit -> stat_view := "Shell_stat.view_character".
+OCaml Native External Value stat_other : unit -> stat_view := "Shell_stat.view_other".
+OCaml Native External Value starts : string -> string -> bool := "Cmd.starts_with".
+OCaml Native External Value drop : word -> string -> string := "Cmd.drop".
+OCaml Native External Value get : string -> word -> ascii := "String.get".
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value build_strings :
+  (string -> string -> bool) -> (word -> string -> string) ->
+  (string -> word -> ascii) -> stat_strings := "Shell_stat.make_strings".
+OCaml Native External Value format_float : timestamp -> string := "Shell_stat.format_float".
+OCaml Native External Value format_decimal : word -> string := "Shell_stat.format_decimal".
+OCaml Native External Value format_octal : bool -> word -> string := "Shell_stat.format_octal".
+OCaml Native External Value buffer : word -> text_buffer := "Buffer.create".
+OCaml Native External Value add_string : text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value add_char : text_buffer -> ascii -> unit := "Buffer.add_char".
+OCaml Native External Value contents : text_buffer -> string := "Buffer.contents".
+OCaml Native External Value build_stat :
+  stat_strings -> (bool -> string -> node) -> (exception_value -> bool) -> (node -> stat_view) ->
+  (node -> word) -> (node -> word) -> (node -> word) -> (node -> word) -> (node -> timestamp) ->
+  format_date -> (timestamp -> string) -> (word -> string) -> (bool -> word -> string) ->
+  perm -> (word -> text_buffer) -> (text_buffer -> string -> unit) ->
+  (text_buffer -> ascii -> unit) -> (text_buffer -> string) -> (string -> word) ->
+  writer -> writer -> stat_ops node text_buffer timestamp := "Shell_stat.make_effects".

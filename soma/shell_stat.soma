@@ -199,4 +199,11 @@ Definition run (ops : effects) args :=
     Native.Call_callback execute (start (strings_for_stat ops) args))).
 End Execution.
 
-Definition main := (policy_entries, @run, format_float, format_decimal, format_octal).
+Definition view_directory (_ : unit) := Directory.
+Definition view_symlink (_ : unit) := Symlink.
+Definition view_character (_ : unit) := Character.
+Definition view_other (_ : unit) := Other.
+Definition make_effects := @Build_effects.
+Definition make_strings := Strings.
+
+Definition main := (policy_entries, @run, format_float, format_decimal, format_octal,view_directory, view_symlink, view_character, view_other, @make_effects, make_strings).

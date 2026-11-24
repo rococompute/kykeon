@@ -105,4 +105,10 @@ Definition run {N} (e : operations N) args := Native.Export (
     next <- Native.New_callback (fun _ path => Native.Call_callback drive (file_start path)) ;;
     Native.Promise_map_entry (fun _ => Native.Export (Native.Call_callback shell_file_primitives.iter_paths (next,paths)))
       (fun status => Native.Export (Native.Return (final_status status))))).
-Definition main:=(operand,binary,classify,after_read,@file_start,@viewed,final_status,native_strings,@file,@run).
+Definition view_directory (_ : unit) := Directory.
+Definition view_builtin (_ : unit) := Builtin.
+Definition view_character (_ : unit) := Character.
+Definition view_generic (_ : unit) := Generic.
+Definition make_effects := @Build_operations.
+
+Definition main:=(operand,binary,classify,after_read,@file_start,@viewed,final_status,native_strings,@file,@run,view_directory, view_builtin, view_character, view_generic, @make_effects).

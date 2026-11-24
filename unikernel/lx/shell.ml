@@ -481,11 +481,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_tee ->
           Shell_path_io.tee path_io_native io out args stdin
       | Command.Builtin_ls ->
-          Shell_ls.run {
-            Shell_ls.native=Shell_ls.native_observations perm_bits Findx.ls_time;
-            stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
-            make_first=ref;get_first=(!);put_first=(:=);
-          } (fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path))
+          Shell_ls.run (Shell_inspection_provider.directory_listing perm_bits Findx.ls_time out)
+            (fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path))
             (function Vfs.Err _ -> true | _ -> false) args
       | (Command.Builtin_mkdir | Command.Builtin_rm | Command.Builtin_touch) as mutation ->
           let effects = Shell_mutation_provider.make
@@ -606,17 +603,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           iter=Hashtbl.iter;stderr=(fun text->out.e text);
         } args
       | Command.Builtin_apply_patch -> Shell_patch.command (patch_effects io out stdin) args
-      | Command.Builtin_stat -> Shell_stat.run {
-          Shell_stat.strings_for_stat={Shell_stat.starts=starts_with;drop;get=String.get};
-          resolve=(fun follow path->fst(Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path));
-          is_vfs_error=(function Vfs.Err _->true|_->false);
-          kind_of=(fun n->match n.Vfs.kind with Dir _->Shell_stat.Directory|Symlink _->Shell_stat.Symlink|Chr _->Shell_stat.Character|_->Shell_stat.Other);
-          size=Vfs.size;mode=(fun n->n.Vfs.mode);links=(fun n->n.Vfs.nlink);inode=(fun n->n.Vfs.ino);mtime=(fun n->n.Vfs.mtime);
-          time=Textutil.strftime;float=Shell_stat.format_float;decimal=Shell_stat.format_decimal;
-          octal=Shell_stat.format_octal;
-          permissions=perm_bits;buffer=Buffer.create;add_string=Buffer.add_string;add_char=Buffer.add_char;contents=Buffer.contents;length_text=String.length;
-          stdout=(fun text->out.o text);stderr=(fun text->out.e text);
-        } args
+      | Command.Builtin_stat ->
+          Shell_stat.run (Shell_inspection_provider.stat_inspection
+            (fun follow cwd path -> fst (Vfs.resolve ~follow ~cwd path)) Textutil.strftime perm_bits io out) args
       | Command.Builtin_ln ->
           Shell_links.run {
             parse=opt_flags;length=List.length;lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
@@ -629,13 +618,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             recurse=(fun args -> command io ("ln" :: args @ [ "." ]) ~stdin out);
           } args
       | Command.Builtin_file ->
-          Shell_file.run {
-            primitives=Shell_file.native_strings;filter=List.filter;
-            resolve=(fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path));
-            inspect=(fun node -> match node.kind with Dir _ -> Shell_file.Directory | Builtin _ -> Shell_file.Builtin
-              | Chr _ -> Shell_file.Character | _ -> Shell_file.Generic);
-            read=Vfs.read_string;stdout=(fun text -> out.o text);
-          } args
+          Shell_file.run (Shell_inspection_provider.file_inspection
+            (fun cwd path -> fst (Vfs.resolve ~cwd path)) io out) args
       | Command.Builtin_yes ->
           (* A pipe holds the command's whole output: retain the original 1000 lines. *)
           Fun.id (Shell_lines.yes lines_text_effects (fun text -> out.o text) (lines_literals ()) args)

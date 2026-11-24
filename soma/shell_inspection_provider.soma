@@ -1,0 +1,50 @@
+(** Preserve live cwd, native node fields and output owners in read-only commands. *)
+From Soma Require Import Native.
+Import shell_io_native vfs_storage_native shell_inspection_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition directory_listing :=
+  Native.Export (
+    stdout <- raw stdout ;; stderr <- raw stderr ;; observe <- raw ls_observe ;;
+    first <- raw first ;; get_first <- raw get_first ;; set_first <- raw set_first ;;
+    build <- raw build_ls ;;
+    Native.Return (fun permissions time output =>
+      build (observe permissions time) (fun text => stdout output text)
+        (fun text => stderr output text) first get_first set_first)).
+
+Definition file_inspection :=
+  Native.Export (
+    state <- raw io_state ;; cwd <- raw cwd ;; stdout <- raw stdout ;;
+    kind <- raw node_kind ;; view <- raw (kind_view file_view) ;;
+    directory <- raw file_directory ;; builtin <- raw file_builtin ;;
+    character <- raw file_character ;; generic <- raw file_generic ;;
+    native <- raw file_primitives ;; filter <- raw filter ;; read <- raw read ;;
+    build <- raw build_file ;;
+    Native.Return (fun resolve owner output =>
+      build native filter (fun path => resolve (cwd (state owner)) path)
+        (fun node => view generic directory generic character builtin (kind node))
+        read (fun text => stdout output text))).
+
+Definition stat_inspection :=
+  Native.Export (
+    state <- raw io_state ;; cwd <- raw cwd ;; stdout <- raw stdout ;; stderr <- raw stderr ;;
+    kind <- raw node_kind ;; view <- raw (kind_view stat_view) ;;
+    directory <- raw stat_directory ;; link <- raw stat_symlink ;;
+    character <- raw stat_character ;; other <- raw stat_other ;; borrow <- raw borrow_fault ;;
+    size <- raw size ;; mode <- raw mode ;; links <- raw links ;; inode <- raw inode ;; mtime <- raw mtime ;;
+    starts <- raw starts ;; drop <- raw drop ;; get <- raw get ;; length <- raw length ;;
+    build_strings <- raw build_strings ;;
+    float <- raw format_float ;; decimal <- raw format_decimal ;; octal <- raw format_octal ;;
+    buffer <- raw buffer ;; add_string <- raw add_string ;; add_char <- raw add_char ;; contents <- raw contents ;;
+    build <- raw build_stat ;;
+    let strings := build_strings starts drop get in
+    let classify := borrow vfs_fault in
+    Native.Return (fun resolve format permissions owner output =>
+      build strings (fun follow path => resolve follow (cwd (state owner)) path) classify
+        (fun node => view other directory link character other (kind node))
+        size mode links inode mtime format float decimal octal permissions buffer add_string
+        add_char contents length (fun text => stdout output text) (fun text => stderr output text))).
+
+Definition main := (directory_listing,file_inspection,stat_inspection).
