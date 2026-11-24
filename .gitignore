@@ -726,3 +726,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_scope_provider.ml
 
 /unikernel/lx/shell_scope_provider.mli
+
+/unikernel/lx/search.ml
+/unikernel/lx/search_public_root.ml
+/unikernel/lx/search_public_root.mli

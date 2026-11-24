@@ -1,0 +1,66 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import search_owned search_native search_match_owned cmd_root_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation raw_matcher := search_match_owned.matcher.
+Local Abbreviation group := search_match_owned.capture.
+Local Abbreviation raw_context := cmd_root_native.ctx.
+Local Abbreviation raw_match_runtime := search_native.runtime.
+Local Abbreviation raw_search_text := search_native.search_text_call.
+Local Abbreviation route :=
+  (opts -> state -> raw_matcher -> string -> bool -> string -> promise unit).
+
+OCaml Native External Type regex_intrinsics := "Search_match.native_intrinsics".
+OCaml Native External Type primitives := "Search_command_native.primitives".
+OCaml Native External Type command_intrinsics := "Search_command.command_intrinsics".
+OCaml Native Constructor bre : unit -> syntax := "Regex.Bre" 0.
+OCaml Native Constructor ere : unit -> syntax := "Regex.Ere" 0.
+OCaml Native Constructor rust : unit -> syntax := "Regex.Rust" 0.
+OCaml Native External Value matcher_commands :
+  syntax -> syntax -> syntax ->
+  (regex_intrinsics *
+   (build_call *
+    ((string -> word * word -> bool) *
+     ((raw_matcher -> string -> list (word * word)) *
+      ((string -> group -> string) * (raw_matcher -> string -> string -> string)))))) :=
+  "Search_match_native.commands".
+OCaml Native External Value command_primitives : build_call -> primitives :=
+  "Search_root_runtime.command_primitives".
+OCaml Native External Value make_native : primitives -> command_intrinsics :=
+  "Search_command_native.native".
+OCaml Native External Value walk_runtime : raw_match_runtime := "Search_walk_runtime.native".
+OCaml Native External Value build_search_file :
+  primitives -> command_intrinsics -> raw_match_runtime -> raw_search_text ->
+  (word -> string) -> (string -> word) -> raw_context -> route :=
+  "Search_command_native.search_file".
+OCaml Native External Value index_binary : string -> word :=
+  "Search_command_native.binary_index".
+OCaml Native External Value decimal : word -> string := "string_of_int".
+OCaml Native External Value group_offsets : group -> word -> (word * word) := "Re.Group.offset".
+
+OCaml Native Callable search_with_hooks :=
+  forall (offsets : group -> (word * word)) (format : word -> string)
+    (spans : raw_matcher -> string -> list (word * word))
+    (expand : string -> group -> string) (replace : raw_matcher -> string -> string -> string),
+  raw_context -> opts -> state -> raw_matcher -> forall (label : string), string -> promise unit.
+OCaml Native External Value text_search : search_with_hooks := "Search_output_runtime.search_with_runtime".
+OCaml Native External Value specialize_text :
+  (group -> (word * word)) -> (word -> string) ->
+  (raw_matcher -> string -> list (word * word)) -> (string -> group -> string) ->
+  (raw_matcher -> string -> string -> string) -> raw_search_text :=
+  "Search_output_runtime.specialize".
+OCaml Native External Value as_route :
+  route -> Native.callback opts (Native.callback state (Native.callback raw_matcher
+    (Native.callback string (Native.callback bool (Native.callback string (promise unit)))))) := "Fun.id".
+OCaml Native External Value run_grep :
+  primitives -> command_intrinsics -> raw_match_runtime -> raw_context ->
+  Native.callback opts (Native.callback state (Native.callback raw_matcher
+    (Native.callback string (Native.callback bool (Native.callback string (promise unit)))))) ->
+  list string -> promise word := "Search_command_native.grep_command".
+OCaml Native External Value run_rg :
+  primitives -> command_intrinsics -> raw_match_runtime -> raw_context ->
+  Native.callback opts (Native.callback state (Native.callback raw_matcher
+    (Native.callback string (Native.callback bool (Native.callback string (promise unit)))))) ->
+  list string -> promise word := "Search_command_native.rg_command".

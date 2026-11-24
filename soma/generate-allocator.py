@@ -36,6 +36,8 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    "search_public_root": ("search_public_root", {"search_routes_use_the_original_context"},
+                           {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_scope_provider': ("shell_scope_provider", {"state_patch_retains_the_owner"},
                              {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2844,6 +2846,9 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "search_public_root": ("search_owned.definition", "search_native.definition", "search_match_owned.definition",
+                           "cmd_path_native.definition", "cmd_path_primitives.definition",
+                           "cmd_root_native.definition", "search_public_primitives.definition"),
     'shell_scope_provider': ("shell_io_native.definition", "shell_scope_provider_primitives.definition"),
 
     "elf_root_runtime": ("vfs_storage_native.definition", "elf_layout_native.definition", "elf_root_native.definition"),
@@ -3329,6 +3334,38 @@ def render_workspace_root(destination, products):
             "let checkpoint = Workspace_root_runtime.checkpoint_for control_operations\n").encode()
 
 
+def render_search_root(destination, products):
+    manifest = products["search_public_root_native_owned.manifest"].decode().splitlines()
+    row = next(shlex.split(line) for line in manifest[1:]
+               if shlex.split(line)[0] == "search_match_owned.matcher")
+    schema = products[row[-2]].decode()
+    matcher = re.search(r"^type t = ({[^}]+})", schema, re.MULTILINE)
+    receipt = json.loads((ROOT / "build/soma-search_select.json").read_text())
+    interface = (destination / "search_select.mli").read_bytes()
+    if hashlib.sha256(interface).hexdigest() != receipt["products"]["search_select.mli"]:
+        raise RuntimeError("Search rule interface provenance differs")
+    rule = re.search(rb"^type rule = ({[^}]+})", interface, re.MULTILINE)
+    if matcher is None or rule is None:
+        raise RuntimeError("Missing checked Search matcher and ignore rule layouts")
+    owner = Path(row[-2]).stem.capitalize()
+    return ("(* Generated from checked Search schemas and search_public_root.soma. *)\n"
+            "module W = Search_walk\n"
+            "module Command = Search_command_native\n"
+            f"type matcher = {owner}.t = {matcher[1]}\n"
+            "type opts = Search_command.opts\n"
+            "type state = Search_command.state\n"
+            f"type rule = Search_select.rule = {rule[1].decode()}\n"
+            "let grep_spec = Search_options_runtime.grep\n"
+            "let rg_spec = Search_options_runtime.rg\n"
+            "let rg_types = Search_options.rg_types\n"
+            "let parse_ignore = Search_select.parse_ignore\n"
+            "let ignore_verdict = Search_select_native.ignore_verdict\n"
+            "let ((build, (word_ok, (spans, (expand_replacement, replace_line)))),\n"
+            "     ((primitives, native), ((search_text_with, search_text),\n"
+            "      ((search_file_with, search_file), ((grep_with, rg_with), (grep, rg)))))) =\n"
+            "  Search_public_root.public_api\n").encode()
+
+
 def generate(destination, module="allocator"):
     product, required, trusted = MODULES[module]
     layout = NATIVE_LAYOUTS.get(module)
@@ -3344,7 +3381,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
@@ -3459,6 +3496,8 @@ def generate(destination, module="allocator"):
             products["elf.ml"] = render_elf_root(destination, products)
         if module == "guest_public_runtime":
             products["guest.ml"] = render_guest_root()
+        if module == "search_public_root":
+            products["search.ml"] = render_search_root(destination, products)
         if module == "workspace_root_runtime":
             products["workspace.ml"] = render_workspace_root(destination, products)
         if module == "sed_root_runtime":

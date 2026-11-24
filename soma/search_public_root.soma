@@ -1,0 +1,46 @@
+(** Assemble the original Search closures from the checked matching, walk,
+    output, and command programs. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import search_owned search_native search_match_owned cmd_root_native search_public_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition with_route {P N R C F A V : Type} (run : P -> N -> R -> C -> F -> A -> V)
+    (file : C -> F) p native runtime ctx args :=
+  run p native runtime ctx (file ctx) args.
+
+Definition public_api :=
+  Native.Export (
+    get_matchers <- Native.Call_callback matcher_commands tt ;;
+    basic <- Native.Call_callback bre tt ;;
+    extended <- Native.Call_callback ere tt ;;
+    ripgrep <- Native.Call_callback rust tt ;;
+    init <- Native.Call_callback command_primitives tt ;;
+    make <- Native.Call_callback make_native tt ;;
+    walk <- Native.Call_callback walk_runtime tt ;;
+    get_file <- Native.Call_callback build_search_file tt ;;
+    format <- Native.Call_callback decimal tt ;;
+    index <- Native.Call_callback index_binary tt ;;
+    offsets <- Native.Call_callback group_offsets tt ;;
+    raw_text <- Native.Call_callback text_search tt ;;
+    specialize <- Native.Call_callback specialize_text tt ;;
+    adapt <- Native.Call_callback as_route tt ;;
+    run_grep <- Native.Call_callback run_grep tt ;;
+    run_rg <- Native.Call_callback run_rg tt ;;
+    let '(_, (build, (word_ok, (spans, (expand, replace))))) :=
+      get_matchers basic extended ripgrep in
+    let first_group := fun group => offsets group 0%uint63 in
+    let search_text := specialize first_group format spans expand replace in
+    let primitives := init build in
+    let native := make primitives in
+    let file_with := get_file primitives native walk in
+    let file := file_with search_text format index in
+    let route := fun ctx => adapt (file ctx) in
+    let grep_with := with_route run_grep route primitives native in
+    let rg_with := with_route run_rg route primitives native in
+    Native.Return ((build,(word_ok,(spans,(expand,replace)))),
+      ((primitives,native),((raw_text,search_text),((file_with,file),
+      ((grep_with,rg_with),(grep_with walk,rg_with walk))))))).
+
+Definition main := public_api.

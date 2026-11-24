@@ -1,0 +1,5 @@
+Theorem search_routes_use_the_original_context :
+  forall C F V (file : C -> F) (pick : C -> F -> V) ctx,
+  with_route (fun (_ _ _ : unit) c f (_ : unit) => pick c f) file tt tt tt ctx tt =
+    pick ctx (file ctx).
+Proof. reflexivity. Qed.

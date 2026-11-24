@@ -51,3 +51,9 @@ OCaml Native Callable search_with :=
 OCaml Native Wrap AtFullApplication with_labels :
   (offsets_type -> format_type -> spans_type -> expand_type -> replace_type ->
    public_context -> opts -> state -> raw_matcher -> string -> string -> promise unit) -> search_with.
+
+
+OCaml Native Callable direct_search := public_context -> opts -> state -> raw_matcher ->
+  forall (label : string), string -> promise unit.
+OCaml Native Wrap AtFullApplication label_direct :
+  (public_context -> opts -> state -> raw_matcher -> string -> string -> promise unit) -> direct_search.

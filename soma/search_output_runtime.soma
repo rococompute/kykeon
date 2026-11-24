@@ -6,8 +6,7 @@ Import search_owned search_output_runtime_primitives.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 
-Definition search_with_runtime : Native.entry search_with :=
-  Native.Export (
+Definition raw_search_program :=
     selected <- Native.Call_callback get_selected tt ;;
     printed <- Native.Call_callback get_printed tt ;;
     first <- Native.Call_callback get_first tt ;;
@@ -28,13 +27,23 @@ Definition search_with_runtime : Native.entry search_with :=
     make_options <- Native.Call_callback output_options_from tt ;;
     make_native <- Native.Call_callback build_intrinsics tt ;;
     run_output <- Native.Call_callback run_bound tt ;;
-    Native.Call_callback with_labels (fun offsets format spans expand replace ctx options state matcher label text =>
+    Native.Return (fun offsets format spans expand replace ctx options state matcher label text =>
         let lines := array_of (lines_of text) in
         let native := make_native (test_of matcher) (groups_of matcher) (spans matcher) expand (replace matcher)
           offsets slice format convert (line_at lines) (line_count lines)
           (fun _ : unit => with_name options) in
         let opts := make_options options in
         run_output append (out_of ctx) selected printed first
-          set_selected set_printed set_first state native opts label)).
+          set_selected set_printed set_first state native opts label).
 
-Definition main := search_with_runtime.
+Definition search_with_runtime : Native.entry search_with :=
+  Native.Export (
+    raw <- raw_search_program ;;
+    Native.Call_callback with_labels raw).
+
+Definition specialize offsets format spans expand replace : Native.entry direct_search :=
+  Native.Export (
+    raw <- raw_search_program ;;
+    Native.Call_callback label_direct (raw offsets format spans expand replace)).
+
+Definition main := (search_with_runtime, specialize).

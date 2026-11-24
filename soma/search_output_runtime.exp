@@ -1,4 +1,4 @@
 From Soma Require Import Native.
 
 Definition output_provider_keeps_the_public_callable :
-  search_output_runtime.main = search_with_runtime := eq_refl.
+  fst search_output_runtime.main = search_with_runtime := eq_refl.

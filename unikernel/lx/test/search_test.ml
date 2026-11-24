@@ -509,3 +509,14 @@ let () =
  let expected = allocation frozen and actual = allocation checked in
  assert (actual <= expected +. 4096.);
  Printf.printf "PASS: production Search providers and output option aliases (%.0f/%.0f bytes).\n" expected actual
+
+let () =
+  let module Frozen = Ocaml_search_production_reference in
+  assert (Search.rg_types == Frozen.rg_types);
+  assert (Search.grep_spec == Frozen.grep_spec && Search.rg_spec == Frozen.rg_spec);
+  let groups _ = [] and test _ = false in
+  let x : Search.matcher = { test; groups } in
+  let y : Frozen.matcher = x in
+  assert (x == y && x.test == test && y.groups == groups);
+  assert (Search.parse_ignore == Frozen.parse_ignore && Search.ignore_verdict == Frozen.ignore_verdict);
+  print_endline "PASS: the public Search root exposes the original nominal matcher and table/selector aliases."
