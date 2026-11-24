@@ -123,9 +123,9 @@ let usage = CP.usage
    restarted, or the connection dropped mid-wait while the server kept the
    wait open): nothing else will offer it again, so wait offers it first. *)
 let seen_file = CP.seen_file
-let seen = Pinbox_persistence_adapter.seen_with seen_file (String.split_on_char '\n') read_file
-let remember = Pinbox_persistence_adapter.remember_with seen_file CP.remember_write (String.split_on_char '\n') read_file Vfs.write_file
-let checkout_of = Pinbox_persistence_adapter.checkout_with state read_file files_of command_native.CP.trim configuration_failed
+let seen = Pinbox_persistence.seen_with seen_file (String.split_on_char '\n') read_file
+let remember = Pinbox_persistence.remember_with seen_file CP.remember_write (String.split_on_char '\n') read_file Vfs.write_file
+let checkout_of = Pinbox_persistence.checkout_with state read_file files_of command_native.CP.trim configuration_failed
 
 module WP = Pinbox_wait
 let wait_native : (json,float) WP.intrinsics = {

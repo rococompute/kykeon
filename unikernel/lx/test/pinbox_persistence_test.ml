@@ -1,4 +1,4 @@
-module A=Pinbox_persistence_adapter
+module A=Pinbox_persistence
 module O=Ocaml_pinbox_persistence_reference
 let checked=ref 0
 let show=function O.Failed message->"failed:"^message|O.Fault message->"fault:"^message|exn->Printexc.to_string exn

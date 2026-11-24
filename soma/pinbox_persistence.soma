@@ -30,4 +30,56 @@ Inductive directory_plan E:=Checkout_directory(path:string)(next:option string->
 Arguments Checkout_directory {E} _ _.
 Definition checkout_start {E} root id :directory_plan E:=Checkout_directory(root++"/"++id++"/dir")
  (fun directory=>Checkout_tar(root++"/"++id++"/checkout.tar")(checkout_complete id directory)).
-Definition main:=(seen_start,remember_start,@checkout_start,@checkout_complete,checkout_fields).
+From Soma Require Import Native Handles.
+
+Definition seen_with seen_file split (read : string -> promise (option string)) (_ : unit) :=
+  Native.Export (
+    match seen_start seen_file split with
+    | Seen_map path next => Native.Promise_map (fun _ => read path)
+        (fun text => Native.Export (Native.Return (next text)))
+    end).
+
+Definition remember_with seen_file choose split (read : string -> promise (option string))
+    (write : string -> string -> unit) id := Native.Export (
+  match remember_start seen_file choose split id with
+  | Remember_maps path first next =>
+      Native.Promise_map_entry
+        (fun _ => Native.Export (Native.Promise_map (fun _ => read path)
+          (fun text => Native.Export (Native.Return (first text)))))
+        (fun mine => Native.Export (
+          match next mine with
+          | Remember_done => Native.Return tt
+          | Remember_write path contents => Native.tail_invoke (fun _ => write path contents)
+          end))
+  end).
+
+Definition archive_completion {E} (archive : string -> list E) (trim : string -> string)
+    (failure : string -> exception_value) (current : completion E) :=
+  Native.Export (
+    match current with
+    | Checkout_bad message => Native.Invoke (fun _ => failure message) Native.Throw
+    | Checkout_unpack data next =>
+        Native.Invoke (fun _ => archive data) (fun files =>
+          match next files with
+          | Checkout_trim directory files =>
+              Native.Invoke (fun _ => trim directory) (fun trimmed => Native.Return (trimmed,files))
+          end)
+    end).
+
+Definition checkout_archive {E} (read : string -> promise (option string))
+    (archive : string -> list E) trim failure current :=
+  Native.Export (
+    match current with
+    | Checkout_tar path next => Native.Promise_map (fun _ => read path)
+        (fun contents => archive_completion archive trim failure (next contents))
+    end).
+
+Definition checkout_with {E} state (read : string -> promise (option string))
+    (archive : string -> list E) trim failure id := Native.Export (
+  match checkout_start state id with
+  | Checkout_directory path next => Native.Promise_bind (fun _ => read path)
+      (fun contents => checkout_archive read archive trim failure (next contents))
+  end).
+
+Definition main:=(seen_start,remember_start,@checkout_start,@checkout_complete,checkout_fields,
+  seen_with,remember_with,@checkout_with).
