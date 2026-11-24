@@ -681,3 +681,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_runtime_top.ml
 
 /unikernel/lx/shell_runtime_top.mli
+
+/unikernel/lx/pinbox_bid_runtime.ml
+
+/unikernel/lx/pinbox_bid_runtime.mli

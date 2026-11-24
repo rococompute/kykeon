@@ -1,0 +1,31 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+OCaml Native External Type archive_entry := "Pinbox_archive.entry".
+OCaml Native External Value archive_path : archive_entry -> string := "Pinbox_archive.entry_path".
+OCaml Native External Value archive_mode : archive_entry -> PrimInt63.int := "Pinbox_archive.entry_mode".
+OCaml Native External Value archive_data : archive_entry -> string := "Pinbox_archive.entry_data".
+OCaml Native External Value map_entries : forall B : Type, (archive_entry -> B) -> list archive_entry -> list B := "List.map".
+OCaml Native External Value compare_paths : string -> string -> PrimInt63.int := "Stdlib.compare".
+OCaml Native External Value sort_paths :
+ (string -> string -> PrimInt63.int) -> list string -> list string := "List.sort_uniq".
+OCaml Native External Value string_exists : (ascii -> bool) -> string -> bool := "String.exists".
+OCaml Native External Value contains : string -> ascii -> bool := "String.contains".
+OCaml Native External Value code : ascii -> PrimInt63.int := "Char.code".
+
+
+OCaml Native External Type bid_entry := "Pinbox_bid.bid_entry".
+OCaml Native External Type native_intrinsics := "Pinbox_bid.intrinsics".
+OCaml Native External Type bid_action := "Pinbox_bid.action".
+OCaml Native External Value make_entry : string -> PrimInt63.int -> string -> bid_entry :=
+ "Pinbox_bid.make_entry".
+OCaml Native External Value start : native_intrinsics -> list bid_entry -> list bid_entry -> bid_action :=
+ "Pinbox_bid.start".
+OCaml Native External Value advance :
+ native_intrinsics -> (string -> string -> string) -> bid_action -> bid_action := "Pinbox_bid.advance".
+OCaml Native External Value completed : bid_action -> option (Native.result string string) :=
+ "Pinbox_bid.completed".
+OCaml Native Build build_intrinsics : (list string -> list string) -> ((ascii -> bool) -> string -> bool) ->
+ (string -> ascii -> bool) -> (ascii -> PrimInt63.int) -> native_intrinsics :=
+ "native_sort" "native_exists" "native_contains" "native_code".

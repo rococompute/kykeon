@@ -134,4 +134,8 @@ Definition commands (skip : list string) (failure : string -> Handles.exception_
    Native.Bind (Native.New_callback (fun _ text => run_program native failure (files_of native text))) (fun select =>
      Native.Return (unpack, select))))).
 
-Definition main := (@step,untar,files_of,field,octal,next_block,@run_with,native_with,commands).
+Definition entry_path := path.
+Definition entry_mode := mode.
+Definition entry_data := data.
+
+Definition main := (@step,untar,files_of,field,octal,next_block,@run_with,native_with,commands,entry_path,entry_mode,entry_data).

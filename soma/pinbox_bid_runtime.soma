@@ -1,0 +1,55 @@
+(** Run checked bid transitions with the archive and hunk engine's live values. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import pinbox_bid_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition run_program (native : native_intrinsics) (failure : string -> exception_value)
+    (hunks : string -> string -> string) (action : bid_action) :=
+ next <- Native.Call_callback advance tt ;;
+ terminal <- Native.Call_callback completed tt ;;
+ Native.loop_values_then (next native hunks) terminal action
+   (fun result => match result with
+      | Native.Ok text => Native.Return text
+      | Native.Error message => Native.Invoke (fun _ => failure message) Native.Throw
+    end).
+
+Definition run_with native failure hunks action :=
+ Native.Export (run_program native failure hunks action).
+
+Definition native_program : Native.program native_intrinsics :=
+ compare <- Native.Call_callback compare_paths tt ;;
+ sort <- Native.Call_callback sort_paths tt ;;
+ has_byte <- Native.Call_callback string_exists tt ;;
+ contains_byte <- Native.Call_callback contains tt ;;
+ byte_code <- Native.Call_callback code tt ;;
+ Native.Call_callback build_intrinsics (sort compare,(has_byte,(contains_byte,byte_code))).
+
+Definition native := Native.Export native_program.
+
+Definition map_archives (entry : string -> PrimInt63.int -> string -> bid_entry)
+    (path : archive_entry -> string) (mode : archive_entry -> PrimInt63.int)
+    (data : archive_entry -> string)
+    (map : (archive_entry -> bid_entry) -> list archive_entry -> list bid_entry)
+    (entries : list archive_entry) :=
+ map (fun value => entry (path value) (mode value) (data value)) entries.
+
+Definition mapped_inputs {A B : Type} (map : list A -> list B)
+    (base current : list A) :=
+ let current := map current in
+ let base := map base in (base,current).
+
+Definition diff_using native failure hunks base current :=
+ Native.Export (
+   entry <- Native.Call_callback make_entry tt ;;
+   path <- Native.Call_callback archive_path tt ;;
+   mode <- Native.Call_callback archive_mode tt ;;
+   data <- Native.Call_callback archive_data tt ;;
+   map <- Native.Call_callback (map_entries bid_entry) tt ;;
+   start <- Native.Call_callback start tt ;;
+   let '(base,current) := mapped_inputs (map_archives entry path mode data map) base current in
+   run_program native failure hunks (start native base current)).
+
+Definition main := (native,run_with,diff_using).

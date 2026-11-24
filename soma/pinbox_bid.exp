@@ -16,3 +16,9 @@ Theorem rejected_path_skips_contents : forall native name rest base current befo
  native_exists native (unsafe_character native) name = true ->
  select native name rest base current before = path_error name.
 Proof. intros native name rest base current before Unsafe. unfold select. now rewrite Unsafe. Qed.
+
+Theorem hunk_action_resumes_with_the_callback_result :
+ forall native hunks old_text new_text next,
+  advance native hunks (Bid_hunks old_text new_text next) =
+  next (hunks old_text new_text).
+Proof. reflexivity. Qed.

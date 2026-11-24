@@ -1,0 +1,4 @@
+Theorem archive_mapping_preserves_the_two_operands :
+  forall (A B : Type) (map : list A -> list B) base current,
+    mapped_inputs map base current = (map base,map current).
+Proof. reflexivity. Qed.

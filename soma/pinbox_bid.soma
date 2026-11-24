@@ -51,4 +51,21 @@ Definition step native action := match action with
  | Bid_files [] _ _ before => Bid_done (String.concat "" (reverse before))
  | Bid_files (name::rest) base current before => select native name rest base current before
  | _ => action end.
-Definition main := (start,step,unsafe_character,find_path,paths).
+Definition make_entry := Bid_entry.
+
+Definition advance native (hunks : string -> string -> string) current :=
+ match current with
+ | Bid_hunks old_text new_text next => next (hunks old_text new_text)
+ | _ => step native current
+ end.
+
+From Soma Require Native.
+
+Definition completed current : option (Native.result string string) :=
+ match current with
+ | Bid_done text => Some (Native.Ok text)
+ | Bid_bad message => Some (Native.Error message)
+ | _ => None
+ end.
+
+Definition main := (start,step,unsafe_character,find_path,paths,make_entry,advance,completed).
