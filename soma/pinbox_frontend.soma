@@ -1,7 +1,7 @@
 (** Agent entrypoint composition. Help precedes configuration; every other
     invocation configures before selecting its terminal checked backend. Error
     classification is a native exception view; report/rethrow policy is Source. *)
-Import shell_words pinbox_config pinbox_command.
+Import pinbox_command.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
 Import ListNotations.

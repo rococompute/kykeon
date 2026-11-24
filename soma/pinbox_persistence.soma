@@ -1,7 +1,7 @@
 (** Persistent inbox record composition. Exact map/bind stage constructors
     retain the existing callback protection; archive-before-trim and conditional
     remember writes are policy, while file/archive/string effects remain explicit. *)
-Import shell_words pinbox_config pinbox_command.
+Import pinbox_command.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
