@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'kernel_network_storage': ("kernel_network_storage", {"pipe_borrows_the_supplied_buffer"},
+                               {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     "search_public_root": ("search_public_root", {"search_routes_use_the_original_context"},
                            {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_scope_provider': ("shell_scope_provider", {"state_patch_retains_the_owner"},
@@ -2846,6 +2849,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'kernel_network_storage': ("kernel_objects_native.definition", "kernel_network_storage_primitives.definition"),
+
     "search_public_root": ("search_owned.definition", "search_native.definition", "search_match_owned.definition",
                            "cmd_path_native.definition", "cmd_path_primitives.definition",
                            "cmd_root_native.definition", "search_public_primitives.definition"),

@@ -580,8 +580,8 @@ let program_effects = {
     | Program.Program_owned -> process_fields.live_clear_owned p);
   cwd=process_fields.live_set_cwd;
   normalize=(fun cwd path -> Vfs.normalize ~cwd path);length=String.length;
-  buffer=(fun capacity -> {pbuf=Buffer.create capacity;readers=0;writers=0;pgen=0});
-  pipe=(fun capacity readers writers pgen -> {pbuf=Buffer.create capacity;readers;writers;pgen});
+  buffer=Kernel_network_storage.idle_pipe;
+  pipe=Kernel_network_storage.make_pipe_storage;
   append=(fun buffer text -> Buffer.add_string buffer.pbuf text);
   object_new=(fun fl kind -> mkobj ~fl (match kind with Program.Program_null -> Kernel_objects.null_kind | Program.Program_pipe_read p -> PipeR p | Program.Program_pipe_write p -> PipeW p));
   install=(fun p object_ -> ignore (install_fd p object_));fd=(fun p number -> Option.map (fun fd -> fd.obj) (get_fd p number));open_object=obj_open;
@@ -756,13 +756,9 @@ module Network_runtime = Kernel_network
 let network_native = {Network.data_length=String.length;data_byte=(fun text offset -> Char.code text.[offset]);data_slice=String.sub}
 let network_effects th arg = {
   Network_runtime.NativeBindings.arg; pid=(fun p -> p.process_state.Process.proc_pid);
-  pipe=(fun capacity readers writers generation -> {pbuf=Buffer.create capacity;readers;writers;pgen=generation});
+  pipe=Kernel_network_storage.make_pipe_storage;
   pair=(fun flags creator rx tx -> mkobj ~fl:flags (Sockpair {rx;tx;creator_pid=creator}));
-  socket=(fun capacity initial -> {
-    domain=initial.Network.socket_domain; stype=initial.Network.socket_type; flow=initial.Network.socket_flow;
-    connecting=initial.Network.socket_connecting; rx=Buffer.create capacity; eof=initial.Network.socket_eof;
-    serr=initial.Network.socket_error; lport=initial.Network.socket_port; peer=initial.Network.socket_peer;
-    udpq=Queue.create (); wq=Lwt.return_unit; sgen=initial.Network.socket_generation});
+  socket=Kernel_network_storage.socket;
   object_=(fun flags socket -> mkobj ~fl:flags (Sock socket));
   install=(fun p object_ cloexec -> install_fd ~cloexec p object_);
   write16=Guest.set_u16; write32=Guest.set_u32; read32=Guest.get_u32;

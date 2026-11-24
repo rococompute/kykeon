@@ -425,4 +425,13 @@ Definition perform_program initial := Native.Bind (Native.New_callback (fun self
  (fun self => Native.Call_callback self initial).
 Definition perform initial := Native.Export (perform_program initial).
 End NativeExecution.
-Definition main := (@pump,@complete,@control,@perform,policy_main).
+Definition carry_socket_view {F B Q P R : Type}
+    (construct : PrimInt63.int -> PrimInt63.int -> option F -> bool -> B -> bool ->
+      PrimInt63.int -> PrimInt63.int -> option (string * PrimInt63.int) ->
+      Q -> P -> PrimInt63.int -> R) (snapshot : socket_view F)
+    (receive : B) (datagrams : Q) (idle : P) :=
+  construct (socket_domain snapshot) (socket_type snapshot) (socket_flow snapshot)
+    (socket_connecting snapshot) receive (socket_eof snapshot) (socket_error snapshot)
+    (socket_port snapshot) (socket_peer snapshot) datagrams idle (socket_generation snapshot).
+
+Definition main := (@pump,@complete,@control,@perform,policy_main,@carry_socket_view).

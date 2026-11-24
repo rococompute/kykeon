@@ -1,0 +1,36 @@
+(** Build the raw socket and pipe records with their original live handles. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native kernel_network_storage_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition pipe_with {B R : Type} (build : B -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> R)
+    (allocate : PrimInt63.int -> B) capacity readers writers generation :=
+  build (allocate capacity) readers writers generation.
+
+Definition make_pipe_storage : Native.entry (PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> pipe) :=
+ Native.Export (
+  build <- Native.Call_callback make_pipe tt ;;
+  allocate <- Native.Call_callback create_buffer tt ;;
+  Native.Return (pipe_with build allocate)).
+
+Definition idle_pipe : Native.entry (PrimInt63.int -> pipe) :=
+ Native.Export (
+  build <- Native.Call_callback make_pipe tt ;;
+  allocate <- Native.Call_callback create_buffer tt ;;
+  Native.Return (fun capacity => pipe_with build allocate capacity 0%uint63 0%uint63 0%uint63)).
+
+Definition socket : Native.entry (PrimInt63.int -> socket_view flow -> sock) :=
+ Native.Export (
+  build <- Native.Call_callback make_socket tt ;;
+  buffer <- Native.Call_callback create_buffer tt ;;
+  queue <- Native.Call_callback create_queue tt ;;
+  ready <- Native.Call_callback idle_write tt ;;
+  fields <- Native.Call_callback carry tt ;;
+  Native.Return (fun capacity snapshot =>
+    let packets := queue tt in
+    let receive := buffer capacity in
+    fields build snapshot receive packets ready)).
+
+Definition main := (make_pipe_storage,idle_pipe,socket).

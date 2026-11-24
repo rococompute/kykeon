@@ -1,0 +1,7 @@
+  pipe=(fun capacity readers writers generation -> {pbuf=Buffer.create capacity;readers;writers;pgen=generation});
+  pair=(fun flags creator rx tx -> mkobj ~fl:flags (Sockpair {rx;tx;creator_pid=creator}));
+  socket=(fun capacity initial -> {
+    domain=initial.Network.socket_domain; stype=initial.Network.socket_type; flow=initial.Network.socket_flow;
+    connecting=initial.Network.socket_connecting; rx=Buffer.create capacity; eof=initial.Network.socket_eof;
+    serr=initial.Network.socket_error; lport=initial.Network.socket_port; peer=initial.Network.socket_peer;
+    udpq=Queue.create (); wq=Lwt.return_unit; sgen=initial.Network.socket_generation});

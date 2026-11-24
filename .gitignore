@@ -730,3 +730,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/search.ml
 /unikernel/lx/search_public_root.ml
 /unikernel/lx/search_public_root.mli
+
+/unikernel/lx/kernel_network_storage.ml
+
+/unikernel/lx/kernel_network_storage.mli

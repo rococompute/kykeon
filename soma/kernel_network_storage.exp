@@ -1,0 +1,7 @@
+From Corelib Require Import PrimInt63.
+
+Theorem pipe_borrows_the_supplied_buffer :
+  forall (B : Type) (allocate : PrimInt63.int -> B) capacity readers writers generation,
+    pipe_with (fun buffer _ _ _ => buffer) allocate capacity readers writers generation =
+      allocate capacity.
+Proof. reflexivity. Qed.

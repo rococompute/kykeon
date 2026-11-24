@@ -1,0 +1,22 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation packets := (queue (Native.triple string word string)).
+OCaml Native External Type socket_view (F : Type) := "Kernel_network.socket_view".
+Local Abbreviation peer := (option (string * word)%type).
+Local Abbreviation assemble_socket := (word -> word -> option flow -> bool -> Native.text_buffer -> bool ->
+  word -> word -> peer -> packets -> promise unit -> word -> sock).
+
+OCaml Native Record Factory make_pipe : Native.text_buffer -> word -> word -> word -> pipe :=
+  "pbuf" "readers" "writers" "pgen".
+OCaml Native Record Factory make_socket : word -> word -> option flow ->
+  bool -> Native.text_buffer -> bool -> word -> word -> peer -> packets -> promise unit -> word -> sock :=
+  "domain" "stype" "flow" "connecting" "rx" "eof" "serr" "lport" "peer" "udpq" "wq" "sgen".
+OCaml Native External Value create_buffer : word -> Native.text_buffer := "Buffer.create".
+OCaml Native External Value create_queue : unit -> packets := "Queue.create".
+OCaml Native External Value idle_write : promise unit := "Lwt.return_unit".
+OCaml Native External Value carry : assemble_socket -> socket_view flow -> Native.text_buffer -> packets -> promise unit -> sock :=
+  "Kernel_network.carry_socket_view".
