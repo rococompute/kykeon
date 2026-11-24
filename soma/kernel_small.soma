@@ -11,8 +11,11 @@ Definition sleep_start{C}value:sleep_action C:=Sleep_convert(clamp_sleep value)S
 Inductive range_layout:=Shared_range_layout.
 Definition range_projection:=Shared_range_layout.
 Definition existing{V}(found:option(list V)):=match found with None=>[]|Some entries=>entries end.
-Definition shared_ranges{K V R}(lookup:K->option(list V))(map:(V->R)->list V->list R)
- (materialize:range_layout->V->R)(key:K):=map(materialize range_projection)(existing(lookup key)).
+Definition map_ranges {K V R} (lookup : K -> option (list V)) (map : (V -> R) -> list V -> list R)
+  (materialize : V -> R) (key : K) := map materialize (existing (lookup key)).
+Definition shared_ranges {K V R} (lookup : K -> option (list V)) (map : (V -> R) -> list V -> list R)
+  (materialize : range_layout -> V -> R) (key : K) :=
+  map_ranges lookup map (materialize range_projection) key.
 Inductive record_action N V:=
  |Record_lookup(node:N)(next:option(list V)->record_action N V)
  |Record_materialize(offset length address:PrimInt63.int)(next:V->record_action N V)
@@ -49,5 +52,65 @@ Definition flock_result{D}bad(found:option D):flock_finish:=Flock_result(match f
 Definition flock_start{D}bad:flock_action D:=Flock_argument(fun descriptor=>Flock_lookup descriptor(flock_result bad)).
 Definition high_log{P R}(enabled:bool)(emit:P->PrimInt63.int->PrimInt63.int->R)(skip:unit->R)(process:P)address stop:=
  if enabled then emit process address stop else skip tt.
-Definition main:=(clamp_sleep,@sleep_start,range_projection,@existing,@shared_ranges,@record_start,@record_tail,@record_build,@record_store,
+Definition policy_entries:=(clamp_sleep,@sleep_start,range_projection,@existing,@shared_ranges,@record_start,@record_tail,@record_build,@record_store,
  @flatten_step,@unmap_start,@flock_start,@flock_result,@high_log).
+
+From Soma Require Import Native.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition sleep {C P} (convert : word -> C) (call : C -> P) value := Native.Export (
+  Native.Invoke (fun _ => convert (clamp_sleep value))
+    (fun converted => Native.tail_invoke (fun _ => call converted))).
+
+Definition ranges {K} list_map (lookup : K -> option (list (Native.triple word word word))) key :=
+  map_ranges lookup list_map
+    (fun '(Native.Triple offset length address) => ((offset,length),address)) key.
+
+Definition record_step {N V}
+  (lookup : N -> option (list V)) (materialize : word -> word -> word -> V)
+  (replace : N -> list V -> unit) (run : Native.callback (record_action N V) unit) action :=
+  match action with
+  | Record_lookup node next => Native.Invoke (fun _ => lookup node)
+      (fun found => Native.Call_callback run (next found))
+  | Record_materialize offset length address next => Native.Invoke (fun _ => materialize offset length address)
+      (fun entry => Native.Call_callback run (next entry))
+  | Record_replace node entries => Native.tail_invoke (fun _ => replace node entries)
+  end.
+
+Definition record {N V} lookup materialize replace (node : N) offset length address := Native.Export (
+  run <- Native.New_callback (@record_step N V lookup materialize replace) ;;
+  Native.Call_callback run (record_start node offset length address)).
+
+Definition native_flatten {K V R}
+  (rev_append : list R -> list R -> list R)
+  (fold : (K -> V -> list R -> list R) -> list R -> list R) (ranges : K -> list R) :=
+  fold (flatten_step ranges rev_append) [].
+
+Definition native_unmap {R M E P} (flatten : unit -> list R) (argument : word -> word)
+  (plan : list R -> word -> word -> M) (effects : unit -> E) (perform : E -> M -> P) :=
+  let 'Unmap_flatten first := @unmap_start R M E tt in
+  let shared := flatten tt in
+  let 'Unmap_length index next := first shared in
+  let length := argument index in
+  let 'Unmap_address index next := next length in
+  let address := argument index in
+  let 'Unmap_plan shared address length next := next address in
+  let result := plan shared address length in
+  let 'Unmap_effects next := next result in
+  let state := effects tt in
+  let 'Unmap_perform state result := next state in
+  perform state result.
+
+Definition flock {D} (argument : word -> word) (lookup : word -> option D) bad :=
+  let 'Flock_argument first := @flock_start D bad in
+  let descriptor := argument zero in
+  let 'Flock_lookup descriptor next := first descriptor in
+  let found := lookup descriptor in
+  let 'Flock_result value := next found in value.
+
+Definition native_high_log {P} enabled (emit : P -> word -> word -> unit) process address stop :=
+  high_log enabled emit (fun _ => tt) process address stop.
+
+Definition main := (policy_entries, @sleep, @ranges, @record, @native_flatten, @native_unmap, @flock, @native_high_log).

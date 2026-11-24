@@ -1,10 +1,11 @@
 (rule
- (targets kernel_small.ml kernel_small.mli kernel_small_adapter.ml uint63.ml soma_nat.ml)
- (deps ../../kernel_small.ml ../../kernel_small.mli ../../kernel_small_adapter.ml ../../uint63.ml ../../soma_nat.ml)
+ (targets kernel_small.ml kernel_small.mli uint63.ml soma_nat.ml soma_effect.ml soma_handles.ml)
+ (deps ../../kernel_small.ml ../../kernel_small.mli ../../uint63.ml ../../soma_nat.ml ../../soma_effect.ml ../../soma_handles.ml)
  (action (progn
   (copy ../../kernel_small.ml kernel_small.ml)
   (copy ../../kernel_small.mli kernel_small.mli)
-  (copy ../../kernel_small_adapter.ml kernel_small_adapter.ml)
+  (copy ../../soma_effect.ml soma_effect.ml)
+  (copy ../../soma_handles.ml soma_handles.ml)
   (copy ../../uint63.ml uint63.ml)
   (copy ../../soma_nat.ml soma_nat.ml))))
 (rule
@@ -15,7 +16,7 @@
  (name kernel_small_test)
  (modes byte exe)
  (enabled_if (= %{context_name} "default"))
- (modules kernel_small_test small_fixture small_production ocaml_small_reference kernel_small kernel_small_adapter uint63 soma_nat)
+ (modules kernel_small_test small_fixture small_production ocaml_small_reference kernel_small kernel_small_adapter uint63 soma_nat soma_effect soma_handles)
  (libraries lwt)
  (flags (:standard -w -32-27-26-37-69)))
 (rule
