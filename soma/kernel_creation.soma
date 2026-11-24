@@ -120,5 +120,25 @@ Definition thread (e : effects) identifier (owner : P) (context : C) := Native.E
       (finish (Some (fun _ => fst (Native.opaque (tt,identifier)))))).
 End Execution.
 
+Definition default_stack (config : thread_defaults) :=
+  Native.Triple (default_stack_pointer config)
+    (default_stack_flags config) (default_stack_size config).
+Definition native_thread {P T C : Type}
+    (create : PrimInt63.int -> P -> C -> PrimInt63.int -> bool -> PrimInt63.int ->
+      Native.triple PrimInt63.int PrimInt63.int PrimInt63.int -> list PrimInt63.int ->
+      option (unit -> unit) -> T)
+    stack config id owner context :=
+  create id owner context (default_clear_tid config) (default_alive config)
+    (default_mask config) stack (default_pending config) (default_interrupt config).
+Definition make_live_effects {P T S F H C : Type}
+    (read : P -> S) (write : P -> S -> unit)
+    (counter : unit -> PrimInt63.int) (store_counter : PrimInt63.int -> unit)
+    next signals descriptors init make_process register make_thread
+    (threads : S -> list T) (set_threads : S -> list T -> S) :
+    @effects P T S F H C :=
+  @Build_effects P T S F H C counter next store_counter signals descriptors read
+    init make_process register make_thread (fun proc => threads (read proc))
+    (fun proc list => write proc (set_threads (read proc) list)).
+
 Definition main:=(defaults,table_capacity,@process_start,@thread_start,@process_tables,@process_parent,
-  @process_initial,@process_finish,@thread_record,@thread_finish,@process,@thread).
+  @process_initial,@process_finish,@thread_record,@thread_finish,@process,@thread,default_stack,@native_thread,@make_live_effects).

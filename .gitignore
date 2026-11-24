@@ -815,3 +815,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_object_provider.ml
 
 /unikernel/lx/kernel_object_provider.mli
+
+/unikernel/lx/kernel_creation_provider.ml
+
+/unikernel/lx/kernel_creation_provider.mli

@@ -25,6 +25,22 @@ if mode=="types":
 else:
  start=source.index("module Creation=Kernel_creation")
  end=source.index("(* ---------------- exec ---------------- *)",start)
- result="open Creation_fixture\n"+source[start:end]
+ prefix = """open Creation_fixture
+module Kernel_creation_provider = struct
+ let make =
+  let stack = Kernel_creation.default_stack Kernel_creation.defaults in
+  stack, (fun counter process_table signals descriptors ->
+   let thread_record tid proc ctx clear_tid alive sigmask altstack pending interrupt =
+    { tid; proc; ctx; clear_tid; alive; sigmask; altstack; pending; interrupt } in
+   Kernel_creation.make_live_effects
+    (fun owner -> owner.process_state) (fun owner state -> owner.process_state <- state)
+    (fun () -> !counter) (fun value -> counter := value)
+    Process.next_identifier signals descriptors Process.initial
+    (fun process_state -> { process_state }) (Hashtbl.replace process_table)
+    (Kernel_creation.native_thread thread_record stack)
+    Process.read_threads Process.with_threads)
+end
+"""
+ result=prefix+source[start:end]
  target=sys.argv[3]
 Path(target).write_text(result)

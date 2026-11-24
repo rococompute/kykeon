@@ -1,0 +1,44 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation sig_table := (Native.table word string).
+Local Abbreviation fd_table := (Native.table word descriptor).
+Local Abbreviation table := (Native.table word proc).
+Local Abbreviation stack := (Native.triple word word word).
+Local Abbreviation state := (process_state fd_table thread (wakeup unit) guest_space hvm sig_table).
+OCaml Native External Type defaults := "Kernel_creation.thread_defaults".
+OCaml Native External Type effects (P : Type; T : Type; S : Type; F : Type; H : Type; C : Type) :=
+  "Kernel_creation.effects".
+Local Abbreviation maintain := (effects proc thread state fd_table sig_table guest_context).
+Local Abbreviation thread_config := (word -> proc -> guest_context -> word -> bool -> word ->
+  stack -> list word -> option (unit -> unit) -> thread).
+
+OCaml Native Get AsFunction current_state : proc -> state := "process_state".
+OCaml Native Set AsFunction publish_state : proc -> state -> unit := "process_state".
+OCaml Native Record Factory process_record : state -> proc := "process_state".
+OCaml Native Record Factory thread_record : thread_config :=
+  "tid" "proc" "ctx" "clear_tid" "alive" "sigmask" "altstack" "pending" "interrupt".
+OCaml Native External Value read_cell : reference word -> word := "Stdlib.(!)".
+OCaml Native External Value put_cell : reference word -> word -> unit := "Stdlib.(:=)".
+OCaml Native External Value register_process : table -> word -> proc -> unit := "Hashtbl.replace".
+OCaml Native External Value next_identifier : word -> word := "Kernel_process.next_identifier".
+OCaml Native External Value initial : word -> option state -> fd_table -> sig_table -> state :=
+  "Kernel_process.initial".
+OCaml Native External Value get_threads : state -> list thread := "Kernel_process.read_threads".
+OCaml Native External Value with_threads : state -> list thread -> state := "Kernel_process.with_threads".
+OCaml Native External Value thread_defaults : defaults := "Kernel_creation.defaults".
+OCaml Native External Value default_stack : defaults -> stack := "Kernel_creation.default_stack".
+OCaml Native External Value assemble_thread :
+  thread_config -> stack -> defaults -> word -> proc -> guest_context -> thread :=
+  "Kernel_creation.native_thread".
+OCaml Native External Value assemble :
+ (proc -> state) -> (proc -> state -> unit) ->
+ (unit -> word) -> (word -> unit) -> (word -> word) ->
+ (word -> sig_table) -> (word -> fd_table) ->
+ (word -> option state -> fd_table -> sig_table -> state) -> (state -> proc) ->
+ (word -> proc -> unit) -> (defaults -> word -> proc -> guest_context -> thread) ->
+ (state -> list thread) -> (state -> list thread -> state) -> maintain :=
+ "Kernel_creation.make_live_effects".

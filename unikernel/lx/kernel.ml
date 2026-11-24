@@ -483,22 +483,8 @@ let release_vfork p = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.rel
 let proc_exit p status = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.process_exit (==) p status)
 
 module Creation=Kernel_creation
-(* Cache the native triple once, as the original literal was shared by all
-   newly allocated threads. Its field values remain Source configuration. *)
-let creation_stack=let defaults=Creation.defaults in
- (defaults.Creation.default_stack_pointer,defaults.default_stack_flags,defaults.default_stack_size)
-let creation_effects={
- Creation.counter=(fun()-> !next_pid);next_identifier=Process.next_identifier;
- store_counter=(fun value->next_pid:=value);
- signal_table=Hashtbl.create;descriptor_table=Hashtbl.create;
- snapshot=(fun (parent:proc)->parent.process_state);initial=Process.initial;
- process_record=(fun state->{process_state=state});register=(fun identifier process->Hashtbl.replace procs identifier process);
- record_thread=(fun defaults tid proc ctx->{tid;proc;ctx;clear_tid=defaults.Creation.default_clear_tid;
-  alive=defaults.default_alive;sigmask=defaults.default_mask;altstack=creation_stack;
-  pending=defaults.default_pending;interrupt=defaults.default_interrupt});
- threads=(fun process->process.process_state.Process.proc_threads);
- publish=(fun process threads->process.process_state<-Process.with_threads process.process_state threads);
-}
+let creation_stack, creation_factory = Kernel_creation_provider.make
+let creation_effects = creation_factory next_pid procs Hashtbl.create Hashtbl.create
 let new_proc ?parent ()=Creation.process creation_effects parent
 let new_thread ?tid process context=Creation.thread creation_effects tid process context
 

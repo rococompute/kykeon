@@ -1,0 +1,23 @@
+(** Allocate actual process/thread records and retain the shared default stack. *)
+From Soma Require Import Native.
+Import kernel_proc_layout_native kernel_creation_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make :=
+  Native.Export (
+    read <- raw current_state ;; write <- raw publish_state ;;
+    process <- raw process_record ;; thread <- raw thread_record ;;
+    count <- raw read_cell ;; put_count <- raw put_cell ;; register <- raw register_process ;;
+    next <- raw next_identifier ;; init <- raw initial ;;
+    threads <- raw get_threads ;; set_threads <- raw with_threads ;;
+    defaults <- raw thread_defaults ;; stack_default <- raw default_stack ;;
+    construct <- raw assemble_thread ;; assemble <- raw assemble ;;
+    let stack := stack_default defaults in
+    Native.Return (stack, fun counter process_table signals descriptors =>
+      assemble read write (fun _ => count counter) (put_count counter)
+        next signals descriptors init process (register process_table)
+        (construct thread stack) threads set_threads)).
+
+Definition main := make.

@@ -132,3 +132,24 @@ let lifetimes()=
 let ()=
  corpus();stack_identity(fun~tid p ctx->O.new_thread~tid p ctx);stack_identity(fun~tid p ctx->P.new_thread~tid p ctx);table_resource();thread_resources();collision(fun()->O.new_proc());collision(fun()->P.new_proc());lifetimes();
  Printf.printf"kernel creation: %d actual-production/frozen-original cases and identity/resource contracts passed\n%!"!count
+
+let () =
+  let counter = ref 40 and table = Hashtbl.create 8 in
+  let stack, factory = Kernel_creation_provider.make in
+  let effects = factory counter table Hashtbl.create Hashtbl.create in
+  let first = Kernel_creation.process effects None in
+  let inherited = Kernel_creation.process effects (Some first) in
+  assert (!counter = 42 && Hashtbl.find table 41 == first && Hashtbl.find table 42 == inherited);
+  let first_thread = Kernel_creation.thread effects (Some 440) first 1 in
+  let second_thread = Kernel_creation.thread effects None first 2 in
+  let state = first.Kernel_proc_layout.Layout.process_state in
+  let open Kernel_proc_layout.Layout in
+  assert (!counter = 43 && first_thread.tid = 440 && second_thread.tid = 43);
+  assert (first_thread.proc == first && second_thread.proc == first);
+  assert (first_thread.ctx = 1 && second_thread.ctx = 2);
+  assert (first_thread.altstack == stack && second_thread.altstack == stack);
+  assert (first_thread.alive && first_thread.clear_tid = 0 && first_thread.sigmask = 0);
+  (match state.S.proc_threads with
+  | newer :: older :: [] -> assert (newer == second_thread && older == first_thread)
+  | _ -> assert false);
+  Printf.printf "PASS: checked creation uses the original mutable process table, stack and thread links.\n"
