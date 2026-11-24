@@ -277,3 +277,109 @@ let ()=
   if expected<>actual || not(snd expected)then failwith"map/bind continuation throw phase or exception identity changed"
  )actions)[0;1];
  print_endline"shell simple: immediate/delayed command/assignment/test continuation throw phases and identities matched"
+
+(* Each run creates its action/continuations in a tail-called frame and keeps
+   only Weak slots outside it. Traces compare the frozen executor on the same
+   backend, including the Lwt context at each collection point. *)
+let retention_trace engine branch prefix mode target=
+ let _,base=make~mode:0~target:"none"~fault:None~kind:0~mutation:0~result:0~trace:false()in
+ let watches=ref[]and traces=ref[]and pending=Queue.create()and calls=ref 0 in
+ let watch name value=
+  let slot=weak value in watches:= !watches@[name,(fun()->Weak.check slot 0)] in
+ let observe stage=
+  Gc.full_major();Gc.full_major();
+  traces:=(stage,Lwt.get context,List.map(fun(name,alive)->name,alive())!watches)::!traces in
+ let reason=Failure"retention provider failure"in
+ let selected stage=target="all" || target=stage in
+ let provider stage invoke argument=
+  observe(stage^":provider");
+  let behavior=if selected stage then mode else 0 in
+  match behavior with
+  |2->Lwt.fail reason
+  |3->raise reason
+  |1|4|5->
+   let result=if behavior=1 then Some(invoke argument)else None in
+   let promise,resolver=Lwt.task()in
+   Queue.add(fun()->
+    observe(stage^":wake");
+    if behavior=1 then match result with
+     |Some result->Lwt.on_any result(Lwt.wakeup resolver)(Lwt.wakeup_exn resolver)
+     |None->assert false
+    else Lwt.wakeup_exn resolver reason)pending;
+   promise
+  |_->invoke argument in
+ let mapper invoke value=
+  incr calls;provider("mapper-"^string_of_int !calls)invoke value in
+ let ops={base with
+  A.view=(fun token->observe"inspect-provider";base.view token);
+  expand=mapper base.expand;expand_assignment=mapper base.expand_assignment;
+  expand_test=mapper base.expand_test;
+  command=(fun argv scope->provider"command"(fun()->base.command argv scope)())}in
+ let[@inline never] start()=
+  let owner=Bytes.create 1031 in
+  let rec next values=
+   watch"next-argument"values;observe"next";
+   ignore(Sys.opaque_identity(next,owner,values));
+   let final=P.Simple_command([Bytes.to_string(Bytes.make 1033 'f')],false)in
+   watch"final-action"final;final in
+  watch"next"next;watch"next-owner"owner;
+  let inputs=List.init 2(fun index->Bytes.to_string(Bytes.make(1009+index)(if branch="assignments"then 'a'else 'w')))in
+  let action=match branch with
+  |"commands"->P.Simple_expand_commands(inputs,next)
+  |"assignments"->P.Simple_expand_assignments(List.map(fun value->"A="^value)inputs,next)
+  |"tests"->P.Simple_expand_tests(inputs,next)
+  |_->assert false in
+  watch"action"action;
+  let initial=if prefix then
+   let owner=Bytes.create 1039 in
+   let rec proceed view=
+    observe"inspect-next";ignore(Sys.opaque_identity(proceed,owner,view));action in
+   let token=S.W(Bytes.to_string(Bytes.make 1049 'p'))in
+   let initial=P.Simple_inspect(token,proceed)in
+   watch"prefix"initial;watch"prefix-next"proceed;watch"prefix-owner"owner;
+   initial
+  else action in
+  engine ops 0 initial in
+ let result=try Ok(Lwt.with_value context(Some 777)start)with error->Error error in
+ let state()=match result with
+  |Error error->"throw:"^Printexc.to_string error
+  |Ok promise->match Lwt.state promise with
+   |Lwt.Return value->"return:"^string_of_int value
+   |Lwt.Fail error->"reject:"^Printexc.to_string error
+   |Lwt.Sleep->"pending" in
+ observe("entry-return:"^state());
+ if mode=5 then begin
+  (match result with Ok promise->Lwt.cancel promise|Error _->());
+  observe("after-cancel:"^state());
+  Queue.clear pending;observe("after-cancel-clear:"^state())
+ end else begin
+  let[@inline never] resolve_one()=
+   let resolve=Queue.take pending in
+   Lwt.with_value context(Some 999)resolve in
+  while not(Queue.is_empty pending)do
+   observe("before-wake:"^state());resolve_one();observe("after-wake:"^state())
+  done
+ end;
+ observe("finished:"^state());ignore(Sys.opaque_identity result);List.rev !traces
+
+let render_retention trace=String.concat"\n"(List.map(fun(stage,key,slots)->
+ stage^"@"^(match key with None->"none"|Some key->string_of_int key)^":"^
+ String.concat","(List.map(fun(name,alive)->name^"="^string_of_bool alive)slots))trace)
+
+let ()=
+ let scenarios=("ready",0,"none")::("pending-all",1,"all")::
+  List.concat_map(fun(name,mode)->List.map(fun target->name^":"^target,mode,target)
+   ["mapper-1";"mapper-2";"command"])
+  ["reject",2;"throw",3;"delayed-reject",4;"cancel",5]in
+ let checked=ref 0 and failures=ref[]in
+ List.iter(fun branch->List.iter(fun prefix->List.iter(fun(name,mode,target)->
+  let expected=retention_trace(fun e c a->Frozen.execute(frozen e)c a)branch prefix mode target
+  and actual=retention_trace A.execute branch prefix mode target in
+  incr checked;
+  if expected<>actual then failures:=(branch,prefix,name,expected,actual)::!failures
+ )scenarios)[false;true])["assignments";"commands";"tests"];
+ List.iter(fun(branch,prefix,name,expected,actual)->
+  Printf.eprintf"retention mismatch branch=%s prefix=%b scenario=%s\nFROZEN:\n%s\nSOURCE:\n%s\n%!"
+   branch prefix name(render_retention expected)(render_retention actual)) (List.rev !failures);
+ if !failures<>[]then failwith(Printf.sprintf"%d/%d frozen/Source Weak scope traces mismatched"(List.length !failures)!checked);
+ Printf.printf"shell simple: %d frozen/Source Weak scope traces for fresh expansion actions/next closures and consumed inspect prefixes passed\n%!"!checked

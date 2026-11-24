@@ -138,3 +138,17 @@ Theorem native_execution_has_no_budget:forall T C Q(ops:effects T C Q)context in
  Native.Bind(Native.Loop(execute_sync ops)current)(execute_dispatch self ops context)))
  (fun self=>Native.Call_callback self(context,initial)).
 Proof. reflexivity. Qed.
+
+Theorem native_inspect_finishes_view_scope_before_next:forall T C Q(ops:effects T C Q)token next,
+ execute_sync ops(Simple_inspect token next)=
+ Native.Borrowed_scope(@Simple_inspect T C token next)
+ (native_invoke(@Simple_inspect T C token next)(fun _=>view ops token)Native.Return)
+ (fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following))).
+Proof. reflexivity. Qed.
+Theorem native_assignment_map_borrows_action_during_entry:forall T C Q self(ops:effects T C Q)context assignments next,
+ execute_dispatch self ops context(Simple_expand_assignments assignments next)=
+ Native.Borrowed_scope(@Simple_expand_assignments T C assignments next)
+ (Native.Promise_map_s(fun word=>Native.Export(assignment_program ops word))assignments)
+ (fun pending=>Native.Promise_bind(fun _=>pending)
+ (fun values=>Native.Export(native_apply next values(fun following=>Native.Call_callback self(context,following))))).
+Proof. reflexivity. Qed.

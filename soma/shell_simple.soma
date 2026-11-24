@@ -192,7 +192,8 @@ Definition cleanup{T C Q}(ops:effects T C Q)initial:=Native.Export(cleanup_progr
 Definition execute_sync{T C Q}(ops:effects T C Q)(action:simple_action T C)
  :Native.program(Native.progress(simple_action T C)(simple_action T C)):=match action with
  |Simple_scan original remaining reversed=>Native.Return(Native.Continue(scan_step original remaining reversed))
- |Simple_inspect token next=>native_invoke action(fun _=>view ops token)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Simple_inspect token next=>Native.Borrowed_scope action(native_invoke action(fun _=>view ops token)Native.Return)
+   (fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
  |Simple_prepare items words=>Native.Return(Native.Continue(prepare items words))
  |Simple_reset items assignments commands=>native_invoke action(fun _=>reset ops tt)(fun _=>Native.Return(Native.Continue(Simple_choose items assignments commands)))
  |Simple_choose items assignments commands=>Native.Return(Native.Continue(choose items assignments commands))
@@ -233,9 +234,10 @@ Definition execute_dispatch{T C Q}
    (fun _=>Native.Export(Native.Promise_map(fun _=>pending)
      (fun values=>Native.Export(Native.Call_callback(native_concat string)values))))
    (fun argv=>Native.Export(native_apply next argv(fun following=>Native.Call_callback self(context,following)))))
- |Simple_expand_assignments assignments next=>Native.Promise_bind_entry
-   (fun _=>Native.Export(Native.Promise_map_s(fun word=>Native.Export(assignment_program ops word))assignments))
-   (fun values=>Native.Export(native_apply next values(fun following=>Native.Call_callback self(context,following))))
+ |Simple_expand_assignments assignments next=>Native.Borrowed_scope action
+   (Native.Promise_map_s(fun word=>Native.Export(assignment_program ops word))assignments)
+   (fun pending=>Native.Promise_bind(fun _=>pending)
+    (fun values=>Native.Export(native_apply next values(fun following=>Native.Call_callback self(context,following)))))
  |Simple_trace_output text next=>Native.Promise_bind_borrowed action(fun _=>trace_output ops text)
    (fun _=>Native.Export(Native.Call_callback self(context,next)))
  |Simple_redirect persist delimiter items body=>Native.Bind
@@ -264,7 +266,7 @@ Definition execute_dispatch{T C Q}
  |other=>Native.Call_callback self(context,other)end.
 Definition execute_program{T C Q}(ops:effects T C Q)context initial:=
  Native.Bind(Native.New_callback(fun self invocation=>let '(context,current):=invocation in
-   Native.Bind(Native.Loop(execute_sync ops)current)(execute_dispatch self ops context)))
+   Native.loop_then(execute_sync ops)current(execute_dispatch self ops context)))
  (fun self=>Native.Call_callback self(context,initial)).
 Definition execute{T C Q}(ops:effects T C Q)context initial:=Native.Export(execute_program ops context initial).
 Definition run{T C Q}(ops:effects T C Q)items context:=Native.Export(execute_program ops context(start items)).

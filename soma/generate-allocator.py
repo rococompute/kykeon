@@ -1505,6 +1505,8 @@ MODULES = {
         'flag_reversal_is_separate_from_initialization',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_simple': ('shell_simple', {
+        'native_inspect_finishes_view_scope_before_next',
+        'native_assignment_map_borrows_action_during_entry',
         'native_cleanup_done_uses_shared_unit',
         'native_cleanup_reads_live_locals',
         'native_reset_precedes_choose',

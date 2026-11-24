@@ -732,12 +732,14 @@ expansion order, live environment saves/restoration, tracing, exec dispatch,
 function/local/positional scopes, and double-bracket test orchestration.
 The complete production executor and cleanup loop are checked Source;
 the former 73-line OCaml adapter is frozen byte-for-byte only in tests, beside
-the independent full-body reference. Thirty-eight local properties fix scope,
+the independent full-body reference. Forty local properties fix scope,
 map/bind/finalizer and exception-filter boundaries. Native and bytecode tests
 compare complete states and ordered effects, delayed faults, cancellation,
 cleanup frames, persistence decisions after tracing and read-delimiter snapshots,
-plus direct promise identities, Weak lifetimes and 120,000-step execution and
-cleanup. Raw labelled redirect, sequential native maps and word expansion/test
+plus direct promise identities, 84 complete Weak traces for fresh expansion
+actions/continuations and consumed inspection prefixes, and 120,000-step execution
+and cleanup. The traces cover ready/pending/rejected/throwing/cancelled providers,
+wakes, bound continuations and final command calls on both backends. Raw labelled redirect, sequential native maps and word expansion/test
 primitives retain their native representations through typed declarations.
 The audit is `build/soma-shell_simple.json`.
 
