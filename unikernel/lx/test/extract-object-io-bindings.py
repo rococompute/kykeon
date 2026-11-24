@@ -42,6 +42,13 @@ module Io_runtime=struct
  let perform memory effects program=emit "io.perform" [];perform memory effects program
 end
 module Transport=Kernel_transport
-module Transport_runtime=Ocaml_kernel_object_io_reference.Transport_runtime
+module Transport_runtime=struct
+ let perform effects plan=emit "transport.perform" [];Transport.perform effects plan
+end
+let transport_effects socket network =
+ let provider = Ocaml_kernel_object_io_reference.transport_effects socket network in
+ {Transport.allowed=provider.allowed;random_byte=provider.random_byte;port=provider.port;
+  set=provider.set;listen=provider.listen;send=provider.send;queue_write=provider.queue_write;
+  enqueue=provider.enqueue;notify=provider.notify}
 '''
  Path(sys.argv[2]).write_text(header+instrument(first)+instrument(second))

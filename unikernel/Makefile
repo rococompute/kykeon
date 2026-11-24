@@ -299,7 +299,7 @@ lx/kernel_io.ml: ../soma/kernel_io_native.definition ../soma/kernel_io.soma ../s
 lx/kernel_io.mli: lx/kernel_io.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_io
 
-lx/kernel_transport.ml: ../soma/kernel_transport.soma ../soma/kernel_transport.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_transport.ml: ../soma/kernel_transport.soma ../soma/kernel_transport.exp ../soma/kernel_transport_native.definition ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_transport
 
 lx/kernel_transport.mli: lx/kernel_transport.ml

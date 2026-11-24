@@ -22,3 +22,11 @@ Theorem pending_stream_error_cleared_first : forall error connecting network pee
   send_plan one error connecting false false network peer destination data length =
   Transport_set Transport_error zero (Transport_done (sub zero error)).
 Proof. intros. unfold send_plan. rewrite H. reflexivity. Qed.
+Theorem native_queue_boundary_borrows_original_work : forall A data complete (next : transport_action A),
+  @terminal A (Transport_queue_write data complete next) = Some (Transport_queue_write data complete next).
+Proof. reflexivity. Qed.
+Theorem native_send_invokes_provider_before_continuing : forall A (ops : effects)
+  after source ip port payload (next : transport_action A),
+  @advance ops A after (Transport_send source ip port payload next) =
+  after next (send ops source ip port payload).
+Proof. reflexivity. Qed.

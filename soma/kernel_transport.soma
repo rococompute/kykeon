@@ -2,7 +2,8 @@
     primitives preserve the existing immediate-success queued-write API. *)
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import Bool Strings.String.
-Import kernel_policy.
+Import kernel_policy kernel_transport_native.
+From Soma Require Import Native.
 Inductive transport_field := Transport_port | Transport_error | Transport_eof | Transport_generation.
 Inductive transport_action (A : Type) :=
 | Transport_done (result : A)
@@ -55,4 +56,76 @@ Definition send_plan kind error (connecting flow eof network : bool) peer destin
   else if negb (eq error zero) then Transport_set Transport_error zero (Transport_done (sub zero error))
   else if connecting then Transport_done (sub zero 11%uint63)
   else Transport_done (sub zero 32%uint63).
-Definition main := (send_plan, bind_udp, received, write_complete).
+Definition policy_entries := (send_plan, bind_udp, received, write_complete).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation request := transport_action.
+
+Record effects := {
+  allowed : string -> word -> bool;
+  random_byte : unit -> word;
+  port : unit -> word;
+  set : transport_field -> word -> unit;
+  listen : word -> unit;
+  send : word -> string -> word -> string -> unit;
+  queue_write : string -> Native.callback bool unit -> unit;
+  enqueue : string -> word -> string -> unit;
+  notify : unit -> unit
+}.
+
+Section Execution.
+Variable ops : effects.
+Definition advance {A} (after : request A -> unit -> request A) (current : request A) :=
+  match current with
+  | Transport_allowed ip port next => next (allowed ops ip port)
+  | Transport_random_byte next => next (random_byte ops tt)
+  | Transport_get_port next => next (port ops tt)
+  | Transport_set field value next => after next (set ops field value)
+  | Transport_listen port next => after next (listen ops port)
+  | Transport_send source ip port data next => after next (send ops source ip port data)
+  | Transport_enqueue ip port data next => after next (enqueue ops ip port data)
+  | Transport_notify next => after next (notify ops tt)
+  | _ => current
+  end.
+
+Definition terminal {A} (current : request A) :=
+  match current with
+  | Transport_done _ | Transport_queue_write _ _ _ => Some current
+  | _ => None
+  end.
+
+Definition finish {A} (run_unit : Native.callback (request unit) unit)
+    (resume : Native.callback (request A) A) (current : request A) :=
+  match current with
+  | Transport_done value => Native.Return value
+  | Transport_queue_write data complete next =>
+    callback <- Native.New_callback (fun _ success =>
+      Native.Call_callback run_unit (complete success)) ;;
+    Native.Invoke
+      (fun _ => let written := queue_write ops data callback in Native.opaque (current, written))
+      (fun _ => Native.Call_callback resume next)
+  | _ => Native.Call_callback resume current
+  end.
+
+Definition perform_program {A} (current : request A) :=
+  after <- Native.Call_callback (after_effect (request A)) tt ;;
+  Native.loop_values_then (advance after) terminal current (fun completed =>
+    match completed with
+    | Transport_done value => Native.Return value
+    | _ =>
+      after_unit <- Native.Call_callback (after_effect (request unit)) tt ;;
+      run_unit <- Native.New_callback (fun self action =>
+        Native.loop_values_then (advance after_unit) terminal action (finish self self)) ;;
+      resume <- Native.New_callback (fun self action =>
+        Native.loop_values_then (advance after) terminal action (finish run_unit self)) ;;
+      finish run_unit resume completed
+    end).
+
+Definition perform {A} (current : request A) :=
+  Native.Export (perform_program current).
+End Execution.
+
+Definition main := (policy_entries, @perform).
