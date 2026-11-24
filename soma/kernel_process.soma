@@ -710,4 +710,10 @@ Definition select_group pid argument := if PrimInt63.eqb argument 0%uint63 then 
 Definition masked_umask value := PrimInt63.land value 511%uint63.
 Definition set_umask {F T W G H S} (state : process_state F T W G H S) value := (with_umask state (masked_umask value),proc_umask state).
 Definition create_session {F T W G H S} (state : process_state F T W G H S) := with_pgid state (proc_pid state).
-Definition main := (@initial,@with_ppid,@with_fds,@with_cwd,@with_exe,@with_cmdline,@with_env,@with_brk_lo,@with_brk,@with_brk_hi,@with_sigreturn_pc,@with_threads,@with_status,@with_reaped,@with_vfork_waiter,@with_maps,@with_fmaps,@with_umask,@with_pgid,@with_fixed,@with_space,@with_gspace,@with_owned_space,@with_hvm,next_identifier,select_pid,select_group,masked_umask,@set_umask,@create_session).
+Definition read_pid := @proc_pid.
+Definition read_fds := @proc_fds.
+Definition read_cwd := @proc_cwd.
+Definition read_threads := @proc_threads.
+Definition read_status := @proc_status.
+
+Definition main := (@initial,@with_ppid,@with_fds,@with_cwd,@with_exe,@with_cmdline,@with_env,@with_brk_lo,@with_brk,@with_brk_hi,@with_sigreturn_pc,@with_threads,@with_status,@with_reaped,@with_vfork_waiter,@with_maps,@with_fmaps,@with_umask,@with_pgid,@with_fixed,@with_space,@with_gspace,@with_owned_space,@with_hvm,next_identifier,select_pid,select_group,masked_umask,@set_umask,@create_session,@read_pid,@read_fds,@read_cwd,@read_threads,@read_status).

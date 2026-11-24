@@ -1,0 +1,28 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native.
+Local Notation word := PrimInt63.int.
+Local Notation fd_table := (Native.table word descriptor).
+Local Notation state :=
+  (process_state fd_table thread (wakeup unit) guest_space hvm (Native.table word string)).
+Local Notation span := ((word * word) * word)%type.
+Local Notation maps := (list (word * word)%type).
+
+OCaml Native Get AsFunction read_state : proc -> state := "process_state".
+OCaml Native Set AsFunction store_state : proc -> state -> unit := "process_state".
+OCaml Native External Value read_pid : state -> word := "Kernel_process.read_pid".
+OCaml Native External Value read_fds : state -> fd_table := "Kernel_process.read_fds".
+OCaml Native External Value read_cwd : state -> string := "Kernel_process.read_cwd".
+OCaml Native External Value read_threads : state -> list thread := "Kernel_process.read_threads".
+OCaml Native External Value read_status : state -> option word := "Kernel_process.read_status".
+OCaml Native External Value with_space : state -> word -> state := "Kernel_process.with_space".
+OCaml Native External Value with_cwd : state -> string -> state := "Kernel_process.with_cwd".
+OCaml Native External Value with_reaped : state -> bool -> state := "Kernel_process.with_reaped".
+OCaml Native External Value with_gspace : state -> option guest_space -> state := "Kernel_process.with_gspace".
+OCaml Native External Value with_hvm : state -> option hvm -> state := "Kernel_process.with_hvm".
+OCaml Native External Value with_owned : state -> option span -> state := "Kernel_process.with_owned_space".
+OCaml Native External Value with_threads : state -> list thread -> state := "Kernel_process.with_threads".
+OCaml Native External Value with_status : state -> option word -> state := "Kernel_process.with_status".
+OCaml Native External Value with_fmaps : state -> maps -> state := "Kernel_process.with_fmaps".
+OCaml Native External Value find_fd : fd_table -> word -> option descriptor := "Hashtbl.find_opt".

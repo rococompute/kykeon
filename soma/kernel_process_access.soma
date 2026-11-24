@@ -1,0 +1,70 @@
+(** Read and update the current process state through the actual mutable owner. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native kernel_process_access_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation fd_table := (Native.table word descriptor).
+Local Notation maps := (list (word * word)%type).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition read_field {P S A : Type} (get : P -> S) (field : S -> A) (owner : P) :=
+  field (get owner).
+
+Definition update_field {P S A : Type} (get : P -> S) (put : P -> S -> unit)
+    (patch : S -> A -> S) (owner : P) (value : A) :=
+  put owner (patch (get owner) value).
+
+Record operations := {
+  live_pid : proc -> word;
+  live_cwd : proc -> string;
+  live_threads : proc -> list thread;
+  live_status : proc -> option word;
+  live_fd : proc -> word -> option descriptor;
+  live_set_space : proc -> word -> unit;
+  live_set_cwd : proc -> string -> unit;
+  live_mark_reaped : proc -> unit;
+  live_clear_gspace : proc -> unit;
+  live_clear_hvm : proc -> unit;
+  live_clear_owned : proc -> unit;
+  live_set_threads : proc -> list thread -> unit;
+  live_set_status : proc -> word -> unit;
+  live_set_fmaps : proc -> maps -> unit
+}.
+
+Definition fields : Native.entry operations :=
+ Native.Export (
+  get <- Native.Call_callback read_state tt ;;
+  put <- Native.Call_callback store_state tt ;;
+  pid <- Native.Call_callback read_pid tt ;;
+  cwd <- Native.Call_callback read_cwd tt ;;
+  threads <- Native.Call_callback read_threads tt ;;
+  status <- Native.Call_callback read_status tt ;;
+  fds <- Native.Call_callback read_fds tt ;;
+  find <- Native.Call_callback find_fd tt ;;
+  space <- Native.Call_callback with_space tt ;;
+  directory <- Native.Call_callback with_cwd tt ;;
+  reaped <- Native.Call_callback with_reaped tt ;;
+  gspace <- Native.Call_callback with_gspace tt ;;
+  hvm <- Native.Call_callback with_hvm tt ;;
+  owned <- Native.Call_callback with_owned tt ;;
+  assign_threads <- Native.Call_callback with_threads tt ;;
+  assign_status <- Native.Call_callback with_status tt ;;
+  file_maps <- Native.Call_callback with_fmaps tt ;;
+  Native.Return {|
+    live_pid := read_field get pid; live_cwd := read_field get cwd;
+    live_threads := read_field get threads; live_status := read_field get status;
+    live_fd := fun owner number => find (fds (get owner)) number;
+    live_set_space := update_field get put space;
+    live_set_cwd := update_field get put directory;
+    live_mark_reaped := fun owner => update_field get put reaped owner true;
+    live_clear_gspace := fun owner => update_field get put gspace owner None;
+    live_clear_hvm := fun owner => update_field get put hvm owner None;
+    live_clear_owned := fun owner => update_field get put owned owner None;
+    live_set_threads := update_field get put assign_threads;
+    live_set_status := fun owner value => update_field get put assign_status owner (Some value);
+    live_set_fmaps := update_field get put file_maps
+  |}).
+
+Definition main := fields.

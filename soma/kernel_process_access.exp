@@ -1,0 +1,5 @@
+Theorem each_update_uses_the_owner_current_state :
+  forall (P S A : Type) (get : P -> S) (put : P -> S -> unit)
+    (patch : S -> A -> S) owner value,
+  update_field get put patch owner value = put owner (patch (get owner) value).
+Proof. reflexivity. Qed.

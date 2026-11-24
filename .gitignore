@@ -705,3 +705,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_expand_runtime.ml
 
 /unikernel/lx/shell_expand_runtime.mli
+
+/unikernel/lx/kernel_process_access.ml
+
+/unikernel/lx/kernel_process_access.mli

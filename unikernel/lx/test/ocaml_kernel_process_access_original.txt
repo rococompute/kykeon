@@ -1,0 +1,85 @@
+let get_fd p n = Hashtbl.find_opt (p).process_state.Process.proc_fds n
+
+let program_effects = {
+  Program_runtime.NativeBindings.find=(fun p cwd env path -> let lookup={process_state=Process.with_cwd p.process_state cwd} in find_exec lookup env path);
+  mode=(fun node -> match node.Vfs.kind with File _ -> Some node.mode | _ -> None);
+  head=Elf.head;input=(fun input -> input ());make_sink=Fun.id;
+  new_process=(fun parent -> new_proc ?parent ());pid=(fun p -> p.process_state.Process.proc_pid);
+  space=(fun p value -> p.process_state <- Process.with_space p.process_state value);
+  reset=(fun p field -> p.process_state <- match field with
+    | Program.Program_gspace -> Process.with_gspace p.process_state None
+    | Program.Program_hvm -> Process.with_hvm p.process_state None
+    | Program.Program_owned -> Process.with_owned_space p.process_state None);
+  cwd=(fun p cwd -> p.process_state <- Process.with_cwd p.process_state cwd);
+  normalize=(fun cwd path -> Vfs.normalize ~cwd path);length=String.length;
+  buffer=(fun capacity -> {pbuf=Buffer.create capacity;readers=0;writers=0;pgen=0});
+  pipe=(fun capacity readers writers pgen -> {pbuf=Buffer.create capacity;readers;writers;pgen});
+  append=(fun buffer text -> Buffer.add_string buffer.pbuf text);
+  object_new=(fun fl kind -> mkobj ~fl (match kind with Program.Program_null -> Kernel_objects.null_kind | Program.Program_pipe_read p -> PipeR p | Program.Program_pipe_write p -> PipeW p));
+  install=(fun p object_ -> ignore (install_fd p object_));fd=(fun p number -> Option.map (fun fd -> fd.obj) (get_fd p number));open_object=obj_open;
+  context=Guest.ctx_new;thread=(fun p tid ctx -> new_thread ~tid p ctx);
+  trace=(fun () -> !trace);
+  log_spawn=(fun p argv child -> Log.info (fun m -> m "[%d] shell runs %s as [%d]" p.process_state.Process.proc_pid (String.concat " " argv) child.process_state.Process.proc_pid));
+  exec=(fun th path argv env -> !do_execve_ref th path argv env);exit=proc_exit;
+  reaped=(fun p -> p.process_state <- Process.with_reaped p.process_state true);
+  remove=(fun pid -> Hashtbl.remove procs pid);
+  error_text=(fun path errno -> Printf.sprintf "sh: %s: cannot execute (errno %d)\n" path errno);
+  sink=(fun sink text -> sink text);threads=(fun p -> p.process_state.Process.proc_threads);spawn=(fun thread -> !spawn_thread_ref thread);
+  contents=(fun buffer -> Buffer.contents buffer.pbuf);size=(fun buffer -> Buffer.length buffer.pbuf);clear=(fun buffer -> Buffer.clear buffer.pbuf);
+  writers=(fun pipe -> pipe.writers);readers=(fun pipe value -> pipe.readers <- value);
+  status=(fun p -> p.process_state.Process.proc_status);put_status=(fun p value -> p.process_state <- Process.with_status p.process_state (Some value));
+  notify;wait=(fun () -> Lwt_condition.wait changed);
+  index=(fun text -> String.index_opt text '=');slice=String.sub;
+  read_view=(fun object_ -> match object_.k with PipeR p | Sockpair {rx=p;_} -> Program.Program_read_pipe p | Tty t -> Program.Program_read_tty t | Reg n -> Program.Program_read_regular n | _ -> Program.Program_read_other);
+  buffer_slice=(fun buffer offset length -> Buffer.sub buffer.pbuf offset length);
+  tty_readable=Tty.readable;tty_read=Tty.read;read_string=Vfs.read_string;
+  position=(fun object_ -> object_.pos);put_position=(fun object_ position -> object_.pos <- position);write=obj_write;
+  dummy=(fun proc ctx spec -> {tid=spec.Program.program_tid;proc;ctx;clear_tid=spec.Program.program_clear_tid;alive=spec.Program.program_alive;
+    sigmask=spec.Program.program_mask;altstack=(spec.Program.program_stack_pointer,spec.Program.program_stack_flags,spec.Program.program_stack_size);
+    pending=spec.Program.program_pending;interrupt=None});
+  make_io=(fun p spawn read write env -> Shell.make_io ~spawn:(fun ~cwd ~env argv ~stdin ~out ~err -> spawn cwd env argv stdin out err)
+    ~read ~write ~cwd:p.process_state.Process.proc_cwd ~env ~action:!action_hook ());
+  shell_run=Shell.run;log_builtin=(fun p name status -> Log.info (fun m -> m "[%d] builtin %s exited %d" p.process_state.Process.proc_pid name status));async=Lwt.async
+}
+let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
+  Program_runtime.perform program_effects (Program.spawn_program p cwd env argv stdin out err)
+
+let run_program ~cwd ~env argv =
+  Program_runtime.run_program_native program_effects cwd env argv (fun () -> Lwt.return "")
+
+(* Run a dummy-shell builtin as the body of process [p]. *)
+let run_builtin p name argv env = Program_runtime.run_builtin_native program_effects p 0 name argv env
+
+let exec_effects = {
+  Exec_runtime.NativeBindings.search=exec_search_effects;
+  sp_register=Guest.r_sp; pc_register=Guest.r_pc; pstate_register=Guest.r_pstate; tls_register=Guest.r_tpidr;
+  parent=(fun th -> th.proc); builtin=builtin_of_node;
+  threads=(fun p -> p.process_state.Process.proc_threads); same_thread=(==);
+  alive=(fun th value -> th.alive <- value);
+  assign_threads=(fun p threads -> p.process_state <- Process.with_threads p.process_state threads);
+  close=close_cloexec;
+  text=(fun p Exec.Exec_exe value -> p.process_state <- Process.with_exe p.process_state value);
+  texts=(fun p field value -> p.process_state <- (match field with
+    | Exec.Exec_cmdline -> Process.with_cmdline p.process_state value
+    | Exec.Exec_env -> Process.with_env p.process_state value));
+  word=(fun p field value -> p.process_state <- (match field with
+    | Exec.Exec_sigreturn -> Process.with_sigreturn_pc p.process_state value
+    | Exec.Exec_brk_low -> Process.with_brk_lo p.process_state value
+    | Exec.Exec_brk -> Process.with_brk p.process_state value
+    | Exec.Exec_brk_high -> Process.with_brk_hi p.process_state value));
+  brk_read=(fun p -> p.process_state.Process.proc_brk_lo);
+  release=release_vfork; run_builtin;
+  classify=(function Elf.Bad message -> Exec.Exec_bad_error message | Vfs.Err errno -> Exec.Exec_fs_error errno
+    | error -> Exec.Exec_unknown_error error);
+  head=Elf.head;
+  clear_maps=(fun p -> p.process_state <- Process.with_maps p.process_state []);
+  leave_fixed; drop_space;
+  without_translation=(fun body -> Guest.with_space None body);
+  load=(fun p node -> Elf.load ~claim:(claim_fixed p) ~resolve:(fun path -> Vfs.lookup ~cwd:"/" path) node);
+  image=(fun img -> {Exec.exec_maps=img.Elf.maps; exec_fixed=List.map (fun (address,length,_) -> address,length) img.Elf.fixed;
+    exec_break=img.Elf.brk; exec_entry=img.Elf.entry});
+  add_map; file_maps=(fun p maps -> p.process_state <- Process.with_fmaps p.process_state maps);
+  stack=(fun img argv env full -> Elf.setup_stack img ~argv ~envp:env ~execfn:full);
+  allocate=Mem.alloc; bad=(fun message -> Elf.Bad message); poke=Guest.poke; sync=Guest.sync_icache;
+  register=set_reg; warn=(fun full message -> Log.warn (fun f -> f "execve %s: %s" full message))
+}

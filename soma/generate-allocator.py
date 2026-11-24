@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'kernel_process_access': ("kernel_process_access", {"each_update_uses_the_owner_current_state"},
+                               {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'shell_expand_runtime': ("shell_expand_runtime", {"public_expansion_uses_the_checked_entry"},
                                {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2827,6 +2830,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'kernel_process_access': ("kernel_proc_layout_native.definition", "kernel_process_access_primitives.definition"),
+
     "shell_expand": ("shell_expand_execution.definition",),
     'shell_expand_runtime': ("shell_expand_public.definition",),
 
