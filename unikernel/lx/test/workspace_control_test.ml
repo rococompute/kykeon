@@ -2,6 +2,7 @@ open Lwt.Infix
 module T=Workspace_control_trace
 module O=Ocaml_workspace_control_reference
 module A=Workspace_control_adapter
+module P=Workspace_control
 let checked=ref 0
 let observe f=try Ok(f())with e->Error(Printexc.to_string e)
 let view promise=match Lwt.state promise with Lwt.Return _->"return"|Lwt.Fail e->"fail:"^Printexc.to_string e|Lwt.Sleep->"sleep"
@@ -10,13 +11,19 @@ let operations ()={A.create_lock=T.Lwt_mutex.create;normalize=T.Vfs.normalize ~c
  exchange=(fun w fields->(!T.exchange)w fields);pick=T.pick;
  token=(fun(w:T.workspace)->w.token);root=(fun(w:T.workspace)->w.root);lock=(fun(w:T.workspace)->w.lock);
  apply=(fun root bytes->(!T.apply)root bytes);snapshot=(fun root->(!T.snapshot)root);with_lock=T.Lwt_mutex.with_lock}
+let checked_operations () =
+ let e = operations () in {
+  P.create_lock=e.create_lock;normalize=e.normalize;make=e.make;sleep=e.sleep;exchange=e.exchange;pick=e.pick;
+  workspace_token=e.token;workspace_root=e.root;workspace_lock=e.lock;apply=e.apply;snapshot=e.snapshot;with_lock=e.with_lock;
+ }
+
 let run_create ?fault ?(token="cap") ?(root="relative") ?(port=(-9)) ?(mutate=false) original=
  T.reset();let host=Bytes.to_string(Bytes.of_string"host")and token=Bytes.to_string(Bytes.of_string token)and root=Bytes.to_string(Bytes.of_string root)in
  T.hook:=(fun event->if mutate&&event="mutex.create"then begin
   Bytes.set(Bytes.unsafe_of_string host)0 'x';if String.length token>0 then Bytes.set(Bytes.unsafe_of_string token)0 'x';
   if String.length root>1 then Bytes.set(Bytes.unsafe_of_string root)1 'x'end);
  T.fault:=fault;
- let result=observe(fun()->let w=if original then O.create ~host ~port ~token ~root else A.create(operations())host port token root in
+ let result=observe(fun()->let w=if original then O.create ~host ~port ~token ~root else P.create(checked_operations())host port token root in
   w.host,w.port,w.token,w.root,T.lock_id w.lock,w.host==host,w.token==token,Lwt_mutex.is_locked w.lock)in
  result,List.rev !(T.events),List.length !(T.locks)
 let check_create ?fault ?token ?root ?port ?mutate()=
@@ -46,8 +53,8 @@ let run ?fault ?(fault_kind=0) ?(timer_mode=5) ?(exchange_mode=0) ?(snapshot_mod
  let invoked=Lwt.with_value T.context(Some 42)(fun()->try `Promise(
   if original then match operation with 0->O.call workspace["request"]>|=fun fields->String.concat"|"fields
    |1->O.fetch workspace>|=fun()->"fetched"|_->O.checkpoint workspace>|=fun()->"saved"
-  else match operation with 0->A.run_call(operations())workspace["request"]>|=fun fields->String.concat"|"fields
-   |1->A.run_fetch(operations())workspace>|=fun()->"fetched"|_->A.run_checkpoint(operations())workspace>|=fun()->"saved")with e->`Thrown(Printexc.to_string e))in
+  else match operation with 0->P.run_call(checked_operations())workspace["request"]>|=fun fields->String.concat"|"fields
+   |1->P.run_fetch(checked_operations())workspace>|=fun()->"fetched"|_->P.run_checkpoint(checked_operations())workspace>|=fun()->"saved")with e->`Thrown(Printexc.to_string e))in
  let result=match invoked with `Thrown e->"throw",Error e
  |`Promise promise->let phase=view promise in
   if cancel||exchange_mode=5||snapshot_mode=5 then Lwt.cancel promise;
@@ -78,7 +85,7 @@ let[@inline never] retained_handle original operation=
  if operation=2 then Lwt_main.run(Lwt_mutex.lock lock);
  let weak=Weak.create 1 in Weak.set weak 0(Some workspace);
  let promise=if original then match operation with 0->O.call workspace["request"]>|=ignore|1->O.fetch workspace|_->O.checkpoint workspace
-  else match operation with 0->A.run_call(operations())workspace["request"]>|=ignore|1->A.run_fetch(operations())workspace|_->A.run_checkpoint(operations())workspace in
+  else match operation with 0->P.run_call(checked_operations())workspace["request"]>|=ignore|1->P.run_fetch(checked_operations())workspace|_->P.run_checkpoint(checked_operations())workspace in
  weak,promise,lock,sleep_wake,exchange_wake
 let handle_retention_regressions ()=
  for operation=0 to 2 do List.iter(fun original->
@@ -112,3 +119,26 @@ let ()=
  done;
  handle_retention_regressions();
  Printf.printf"PASS: %d workspace create/race/fetch/lock/checkpoint/alias/fault/cancellation comparisons matched\n" !checked
+
+let () =
+ let failure = Failure (String.make 257 'f') in
+ let e = operations () in
+ let workspace = A.create e "host" 12 "capability" "directory" in
+ let stages = ref [] in
+ let never _ = stages := "sleep" :: !stages; fst (Lwt.task ()) in
+ let exchange actual _ =
+  if actual != workspace then failwith "workspace alias changed";
+  stages := "exchange" :: !stages;
+  raise failure
+ in
+ let frozen = {e with A.sleep=never;exchange} in
+ let checked = { (checked_operations ()) with P.sleep=never;exchange } in
+ let compare call =
+  stages := [];
+  let same = try ignore (call workspace ["fetch"]); false with error -> error == failure in
+  same,List.rev !stages
+ in
+ if compare (A.run_call frozen) <> (true,["sleep";"exchange"])
+    || compare (P.run_call checked) <> (true,["sleep";"exchange"]) then
+  failwith "exact frozen workspace timer/exchange phase or fault alias changed";
+ print_endline "PASS: frozen workspace call preserves exact synchronous fault and timer-before-exchange order."

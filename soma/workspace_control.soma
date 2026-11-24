@@ -45,5 +45,106 @@ Definition checkpoint_body_start {W:Type}(workspace:W):checkpoint_body W:=Checkp
  Checkpoint_snapshot root(fun bytes=>Checkpoint_token workspace(fun token=>Checkpoint_call workspace["checkpoint";token;bytes]))).
 Definition checkpoint_start {W:Type}(workspace:W):checkpoint W:=Checkpoint_lock workspace(checkpoint_body_start workspace).
 Definition checkpoint_success(_ : list string):unit:=tt.
-Definition main:=(@create_start,@call_start,@fetch_start,@fetch_reply,@checkpoint_start,@checkpoint_body_start,
+Definition policy_entries:=(@create_start,@call_start,@fetch_start,@fetch_reply,@checkpoint_start,@checkpoint_body_start,
  checkpoint_success,timeout_ns,timeout_error).
+
+From Soma Require Import Native.
+Import workspace_control_primitives.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Runtime.
+Context {W L : Type}.
+
+Record operations := {
+  create_lock : unit -> L;
+  normalize : string -> string;
+  make : string -> word -> string -> string -> L -> W;
+  sleep : word -> promise unit;
+  exchange : W -> list string -> promise (list string);
+  pick : list (promise (list string)) -> promise (list string);
+  workspace_token : W -> string;
+  workspace_root : W -> string;
+  workspace_lock : W -> L;
+  apply : string -> string -> unit;
+  snapshot : string -> promise string;
+  with_lock : L -> Native.callback unit (promise unit) -> promise unit
+}.
+
+Definition creation_step e (run : Native.callback (creation L) W) action :=
+  match action with
+  | Create_lock next => Native.Invoke (create_lock e) (fun lock => Native.Call_callback run (next lock))
+  | Create_normalize root next => Native.Invoke (fun _ => normalize e root)
+      (fun path => Native.Call_callback run (next path))
+  | Create_done host port token root lock =>
+      Native.tail_invoke (fun _ => make e host port token root lock)
+  | Create_failed message => Native.Call_callback (fail_sync W) message
+  end.
+
+Definition create e host port token root := Native.Export (
+  run <- Native.New_callback (creation_step e) ;;
+  Native.Call_callback run (create_start host port token root)).
+
+Definition call_step e (run : Native.callback (call W (promise (list string))) (promise (list string))) action :=
+  match action with
+  | Call_timer duration failure next =>
+      timer <- Native.Promise_bind (fun _ => sleep e duration)
+        (fun _ => Native.Export (Native.Call_callback fail_async failure)) ;;
+      Native.Call_callback run (next timer)
+  | Call_exchange workspace fields next =>
+      Native.Invoke (fun _ => exchange e workspace fields) (fun reply => Native.Call_callback run (next reply))
+  | Call_pick requests => Native.tail_invoke (fun _ => pick e requests)
+  end.
+
+Definition call_program e workspace fields :=
+  run <- Native.New_callback (call_step e) ;;
+  Native.Call_callback run (call_start workspace fields).
+Definition run_call e workspace fields := Native.Export (call_program e workspace fields).
+
+Definition fetch_map_step e (run : Native.callback (fetch_map W) unit) action :=
+  match action with
+  | Fetch_root workspace next =>
+      Native.Invoke (fun _ => workspace_root e workspace) (fun path => Native.Call_callback run (next path))
+  | Fetch_apply root bytes => Native.tail_invoke (fun _ => apply e root bytes)
+  | Fetch_failed message => Native.Call_callback (fail_sync unit) message
+  end.
+
+Definition fetch_step e (run : Native.callback (fetch W) (promise unit)) action :=
+  match action with
+  | Fetch_token workspace next =>
+      Native.Invoke (fun _ => workspace_token e workspace) (fun token => Native.Call_callback run (next token))
+  | Fetch_call workspace fields map =>
+      Native.Promise_map_entry (fun _ => Native.Export (call_program e workspace fields))
+        (fun reply => Native.Export (
+          apply_reply <- Native.New_callback (fetch_map_step e) ;;
+          Native.Call_callback apply_reply (map reply)))
+  end.
+
+Definition run_fetch e workspace := Native.Export (
+  run <- Native.New_callback (fetch_step e) ;;
+  Native.Call_callback run (fetch_start workspace)).
+
+Definition checkpoint_step e (run : Native.callback (checkpoint_body W) (promise unit)) action :=
+  match action with
+  | Checkpoint_root workspace next =>
+      Native.Invoke (fun _ => workspace_root e workspace) (fun root => Native.Call_callback run (next root))
+  | Checkpoint_snapshot root next =>
+      Native.Promise_bind (fun _ => snapshot e root)
+        (fun bytes => Native.Export (Native.Call_callback run (next bytes)))
+  | Checkpoint_token workspace next =>
+      Native.Invoke (fun _ => workspace_token e workspace) (fun token => Native.Call_callback run (next token))
+  | Checkpoint_call workspace fields =>
+      Native.Promise_map_entry (fun _ => Native.Export (call_program e workspace fields))
+        (fun reply => Native.Export (Native.Return (checkpoint_success reply)))
+  end.
+
+Definition run_checkpoint e workspace := Native.Export (
+  let 'Checkpoint_lock workspace body := checkpoint_start workspace in
+  start <- Native.New_callback (fun _ (_ : unit) =>
+    run <- Native.New_callback (checkpoint_step e) ;;
+    Native.Call_callback run body) ;;
+  Native.tail_invoke (fun _ => with_lock e (workspace_lock e workspace) start)).
+End Runtime.
+
+Definition main := (policy_entries, @create, @run_call, @run_fetch, @run_checkpoint).

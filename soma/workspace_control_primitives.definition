@@ -1,0 +1,5 @@
+From Soma Require Native.
+From Stdlib Require Import List Strings.String.
+
+OCaml Native External Callback fail_sync : forall (A : Type), string -> A := "Stdlib.failwith".
+OCaml Native External Callback fail_async : string -> promise (list string) := "Lwt.fail_with".

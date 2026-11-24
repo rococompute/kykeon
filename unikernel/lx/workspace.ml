@@ -46,13 +46,13 @@ let exchange_operations () = {
 let exchange workspace fields = Workspace_exchange.run (exchange_operations ()) workspace fields
 
 let control_operations () = {
-  Workspace_control_adapter.create_lock=Lwt_mutex.create;normalize=Vfs.normalize ~cwd:"/";
+  Workspace_control.create_lock=Lwt_mutex.create;normalize=Vfs.normalize ~cwd:"/";
   make=(fun host port token root lock -> {host;port;token;root;lock});
   sleep=(fun ns -> Mirage_sleep.ns (Int64.of_int ns));exchange;pick=Lwt.pick;
-  token=(fun workspace -> workspace.token);root=(fun workspace -> workspace.root);lock=(fun workspace -> workspace.lock);
+  workspace_token=(fun workspace -> workspace.token);workspace_root=(fun workspace -> workspace.root);workspace_lock=(fun workspace -> workspace.lock);
   apply;snapshot;with_lock=Lwt_mutex.with_lock;
 }
-let create ~host ~port ~token ~root = Workspace_control_adapter.create (control_operations ()) host port token root
-let call workspace fields = Workspace_control_adapter.run_call (control_operations ()) workspace fields
-let fetch workspace = Workspace_control_adapter.run_fetch (control_operations ()) workspace
-let checkpoint workspace = Workspace_control_adapter.run_checkpoint (control_operations ()) workspace
+let create ~host ~port ~token ~root = Workspace_control.create (control_operations ()) host port token root
+let call workspace fields = Workspace_control.run_call (control_operations ()) workspace fields
+let fetch workspace = Workspace_control.run_fetch (control_operations ()) workspace
+let checkpoint workspace = Workspace_control.run_checkpoint (control_operations ()) workspace

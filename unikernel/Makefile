@@ -1126,7 +1126,7 @@ lx/workspace_exchange.ml: ../soma/workspace_exchange_native.definition ../soma/w
 lx/workspace_exchange.mli: lx/workspace_exchange.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module workspace_exchange
 
-lx/workspace_control.ml: ../soma/workspace_control.soma ../soma/workspace_control.exp ../soma/generate-allocator.py
+lx/workspace_control.ml: ../soma/workspace_control_primitives.definition ../soma/workspace_control.soma ../soma/workspace_control.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module workspace_control
 
 lx/workspace_control.mli: lx/workspace_control.ml
