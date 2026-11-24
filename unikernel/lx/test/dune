@@ -2592,3 +2592,15 @@
 (rule
  (alias runtest)
  (action (progn (run %{exe:regex_root_test.exe}) (run %{exe:regex_root_test.bc}))))
+
+(executable
+ (name kernel_process_access_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_process_access_test)
+ (libraries shell_test_support lwt.unix))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_process_access_test.exe})
+                (run %{exe:kernel_process_access_test.bc}))))

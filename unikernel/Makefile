@@ -431,7 +431,6 @@ lx/shell_state.mli: lx/shell_state.ml
 
 lx/kernel_process.ml: ../soma/kernel_process.soma ../soma/kernel_process.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_process
-	python3 ../soma/generate-allocator.py --module kernel_process_access
 
 lx/kernel_process.mli: lx/kernel_process.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_process
