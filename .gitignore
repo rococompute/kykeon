@@ -689,3 +689,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/textutil_frontend_catalog.ml
 
 /unikernel/lx/textutil_frontend_catalog.mli
+
+/unikernel/lx/textutil_timestamp.ml
+
+/unikernel/lx/textutil_timestamp.mli

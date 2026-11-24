@@ -1,0 +1,7 @@
+Theorem negative_fraction_renders_as_zero : forall value,
+ PrimInt63.ltsb value 0%uint63 = true -> clamp_fraction value = 0%uint63.
+Proof. intros value negative. unfold clamp_fraction. now rewrite negative. Qed.
+
+Theorem nonnegative_fraction_is_unchanged : forall value,
+ PrimInt63.ltsb value 0%uint63 = false -> clamp_fraction value = value.
+Proof. intros value nonnegative. unfold clamp_fraction. now rewrite nonnegative. Qed.

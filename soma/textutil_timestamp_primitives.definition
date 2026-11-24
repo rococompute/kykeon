@@ -1,0 +1,14 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Local Notation word := PrimInt63.int.
+Local Notation parts := (Native.triple word word word).
+
+OCaml Native External Type timestamp := "float".
+OCaml Native External Value date_time : timestamp -> (parts * (parts * word)) := "Findx.tm_of".
+OCaml Native External Value float_to_word : timestamp -> word := "int_of_float".
+OCaml Native External Value word_to_float : word -> timestamp := "Float.of_int".
+OCaml Native External Value subtract : timestamp -> timestamp -> timestamp := "Float.sub".
+OCaml Native External Value multiply : timestamp -> timestamp -> timestamp := "Float.mul".
+OCaml Native External Value render : word -> word -> word -> word -> word -> word -> word -> string :=
+ "Printf.sprintf" With "%04d-%02d-%02d %02d:%02d:%02d.%09d +0000".

@@ -284,3 +284,22 @@ let () =
  if old <> (true,[Some 51],true) || fresh <> old then
   failwith "frontend changed frozen output scope or exact rejection";
  print_endline "PASS: exact frozen frontend context, borrowed output, and rejection identity."
+
+let () =
+ let original = Raw.iso_time in
+ let current = Textutil.iso_time in
+ let observe f value = try Ok (f value) with error -> Error (Printexc.to_string error) in
+ List.iter (fun value -> assert (observe original value = observe current value))
+  [0.; -0.; 1.; -1.; 0.999999999999; -0.999999999999; 1.000000000001;
+   -1.000000000001; 86400.9999999; -86400.9999999; infinity; neg_infinity; nan;
+   max_float; -.max_float; (Int64.float_of_bits 1L); -.(Int64.float_of_bits 1L);
+   253402300799.999; -62167219200.998];
+ let random = Random.State.make [|0x54494d45|] in
+ for _ = 1 to 4096 do
+  let bits = Random.State.int64 random Int64.max_int in
+  List.iter (fun bits ->
+   let value = Int64.float_of_bits bits in
+   assert (observe original value = observe current value))
+   [bits; Int64.logor bits Int64.min_int]
+ done;
+ print_endline "PASS: checked diff timestamps retain dates, fractional boundaries and native faults."

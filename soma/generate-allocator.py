@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'textutil_timestamp': ("textutil_timestamp", {"negative_fraction_renders_as_zero", "nonnegative_fraction_is_unchanged"},
+                           {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'textutil_frontend_catalog': ("textutil_frontend_catalog", {"catalog_borrows_its_canonical_tables"},
                                   {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2814,6 +2817,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'textutil_timestamp': ("textutil_timestamp_primitives.definition",),
+
     'textutil_frontend_catalog': ("textutil_frontend_catalog_primitives.definition",),
 
     'pinbox_bid_runtime': ("pinbox_bid_primitives.definition",),

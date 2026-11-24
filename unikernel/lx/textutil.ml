@@ -129,10 +129,7 @@ let myers = D.myers
 
 let blocks = D.native_blocks
 
-let iso_time t =
-  let (y, mo, d), ((h, mi, s), _) = Findx.tm_of t in
-  let frac = int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e9) in
-  Printf.sprintf "%04d-%02d-%02d %02d:%02d:%02d.%09d +0000" y mo d h mi s (max 0 frac)
+let iso_time = Textutil_timestamp.iso_time
 
 type dfile = Soma_owned_a852fd965247713d503d7c9a0bcb8bd12b9edbb513a4f058e06dde128550e901.t = { label : string; lines : string array; missing_nl : bool; time : float }
 let range_u = D.native_range_u

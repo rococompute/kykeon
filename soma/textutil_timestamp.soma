@@ -1,0 +1,33 @@
+(** Preserve diff timestamp decomposition, numeric conversion, and rendering. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import textutil_timestamp_primitives.
+Local Notation word := PrimInt63.int.
+Local Open Scope uint63_scope.
+Local Notation parts := (Native.triple word word word).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition clamp_fraction (fraction : word) :=
+ if PrimInt63.ltsb fraction 0 then 0 else fraction.
+
+Definition format_with {T : Type} (date_time : T -> (parts * (parts * word)))
+    (to_word : T -> word) (to_float : word -> T)
+    (subtract multiply : T -> T -> T) (scale : T)
+    (render : word -> word -> word -> word -> word -> word -> word -> string)
+    (timestamp : T) :=
+ let '(Native.Triple year month day,(Native.Triple hour minute second,_)) :=
+   date_time timestamp in
+ let fraction := to_word (multiply (subtract timestamp (to_float (to_word timestamp))) scale) in
+ render year month day hour minute second (clamp_fraction fraction).
+
+Definition iso_time := Native.Export (
+ decompose <- Native.Call_callback date_time tt ;;
+ to_word <- Native.Call_callback float_to_word tt ;;
+ to_float <- Native.Call_callback word_to_float tt ;;
+ subtract <- Native.Call_callback subtract tt ;;
+ multiply <- Native.Call_callback multiply tt ;;
+ output <- Native.Call_callback render tt ;;
+ Native.Return (format_with decompose to_word to_float subtract multiply (to_float 1000000000) output)).
+Definition main := iso_time.
