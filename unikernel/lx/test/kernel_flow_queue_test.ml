@@ -116,3 +116,37 @@ let ()=
   for at=0 to amount do ignore(compare ~at true prior write mutation present cancel)done
  )[false;true])[false;true]done done done;
  Printf.printf "PASS: %d raw/actual-production write queue result/alias/publication/reentrancy/context/fault/cancel comparisons match.\n%!" !checks
+
+let () =
+ let key = Lwt.new_key () in
+ let payload = Bytes.to_string (Bytes.make 4096 'f') in
+ let trace run =
+  let before, wake_before = Lwt.task () in
+  let written, wake_written = Lwt.task () in
+  let published = ref None and stages = ref [] in
+  let socket = ref 31 and flow = ref 29 in
+  let note name = stages := (name,Lwt.get key) :: !stages in
+  let check_socket actual = if actual != socket then failwith "queue copied borrowed socket" in
+  let select actual = check_socket actual; note "flow"; Some flow in
+  let current actual = check_socket actual; note "current"; before in
+  let publish actual pending = check_socket actual; note "publish"; published := Some pending in
+  let write actual text =
+   if actual != flow || text != payload then failwith "queue copied borrowed flow or write text";
+   note "write"; written
+  in
+  let complete success = if not success then failwith "queue lost Ok result";note "complete" in
+  Lwt.with_value key (Some 19) (fun () -> run select current publish write socket payload complete);
+  let pending = Option.get !published in
+  if not (Lwt.is_sleeping pending) then failwith "queue published a settled bind";
+  Lwt.with_value key (Some 31) (fun () -> Lwt.wakeup wake_before ());
+  if not (Lwt.is_sleeping pending) then failwith "queued write settled before its provider";
+  Lwt.with_value key (Some 47) (fun () -> Lwt.wakeup wake_written (Ok ()));
+  Lwt.state pending,List.rev !stages
+ in
+ let old = trace (fun queue_flow queue_current queue_publish flow_write ->
+  Kernel_flow_adapter.queue_write {queue_flow;queue_current;queue_publish;flow_write;no_flow=(fun () -> assert false)}) in
+ let fresh = trace (fun queue_flow queue_current queue_publish flow_write ->
+  Kernel_flow_runtime.queue_write Kernel_flow_runtime.native_operators
+    {queue_flow;queue_current;queue_publish;flow_write;no_flow=(fun () -> assert false)}) in
+ if old <> fresh then failwith "byte-exact frozen queue timing or saved context changed";
+ print_endline "PASS: byte-exact frozen queue stage, socket/flow/buffer aliases and saved Lwt context."

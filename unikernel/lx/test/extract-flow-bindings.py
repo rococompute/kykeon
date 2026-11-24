@@ -13,4 +13,13 @@ write=once(r'queue_write\s*=\s*(.*?)\s*;\n\s*enqueue\s*=',source)
 Path(sys.argv[2]).write_text('(* Actual kernel sock declaration; standalone type keyword only. *)\ntype sock = '+sock+'\n')
 body='open Lwt.Infix\nopen Kernel_flow_native\nlet async_close : sock -> Net.flow -> unit = '+close+'\nlet queue_write (k:sock) = '+write+'\n'
 Path(sys.argv[3]).write_text('(* Actual production closures extracted without policy rewriting. *)\n'+body)
-Path(sys.argv[4]).write_text('module Kernel_flow_adapter=struct include Kernel_flow_adapter include Make(Kernel_flow_trace.Lwt)end\n'+body)
+observed = """module Kernel_flow_runtime = struct
+ include Kernel_flow_runtime
+ let native_operators = {
+  schedule=Kernel_flow_trace.Lwt.async; catch=Kernel_flow_trace.Lwt.catch;
+  bind=Kernel_flow_trace.Lwt.bind; map_reply=Kernel_flow_trace.Lwt.map;
+  ready=Kernel_flow_trace.Lwt.return_unit
+ }
+end
+"""
+Path(sys.argv[4]).write_text(observed+body)

@@ -441,6 +441,8 @@ unikernel/lx/pinbox_persistence.mli
 
 /unikernel/lx/kernel_flow.ml
 /unikernel/lx/kernel_flow.mli
+unikernel/lx/kernel_flow_runtime.ml
+unikernel/lx/kernel_flow_runtime.mli
 
 
 /unikernel/lx/kernel_object_io.ml

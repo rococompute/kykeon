@@ -1,0 +1,11 @@
+From Soma Require Native Handles.
+From Stdlib Require Import Strings.String.
+Local Notation unit_promise := (Handles.promise unit).
+Local Notation close_callback := (Native.callback unit unit_promise).
+Local Notation reply := (Native.result unit string).
+Local Notation write_mapper := (Native.callback reply unit).
+OCaml Native External Value raw_async : close_callback -> unit := "Lwt.async".
+OCaml Native External Value raw_catch : close_callback -> Native.callback Handles.exception_value unit_promise -> unit_promise := "Lwt.catch".
+OCaml Native External Value raw_bind : unit_promise -> close_callback -> unit_promise := "Lwt.bind".
+OCaml Native External Value raw_map : write_mapper -> Handles.promise reply -> unit_promise := "Lwt.map".
+OCaml Native External Value raw_ready : unit_promise := "Lwt.return_unit".

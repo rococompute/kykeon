@@ -1,0 +1,10 @@
+Theorem native_close_uses_original_queue_bind :
+ forall S F lwt (ops : @close_effects S F) self previous callback,
+ close_step lwt ops self (Close_bind previous callback) =
+ Native.tail_invoke (fun _ => bind lwt previous callback).
+Proof. reflexivity. Qed.
+Theorem native_write_uses_original_reply_map :
+ forall S F lwt (ops : @queue_effects S F) self pending mapper,
+ write_step lwt ops self (Write_map pending mapper) =
+ Native.tail_invoke (fun _ => map_reply lwt mapper pending).
+Proof. reflexivity. Qed.

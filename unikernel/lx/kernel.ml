@@ -189,8 +189,8 @@ let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () = {
   pipe_get=(fun p -> function Descriptor.Pipe_readers -> p.readers | Descriptor.Pipe_writers -> p.writers | Descriptor.Pipe_generation -> p.pgen);
   pipe_set=(fun p field v -> match field with Descriptor.Pipe_readers -> p.readers <- v | Descriptor.Pipe_writers -> p.writers <- v | Descriptor.Pipe_generation -> p.pgen <- v);
   flow=(fun s -> s.flow); clear_flow=(fun s -> s.flow <- None);
-  async_close=(fun s f -> Kernel_flow_adapter.async_close {
-    Kernel_flow_adapter.close_function=(fun (flow:Net.flow)->flow.Net.close);
+  async_close=(fun s f -> Kernel_flow_runtime.async_close Kernel_flow_runtime.native_operators {
+    Kernel_flow_runtime.close_function=(fun (flow:Net.flow)->flow.Net.close);
     close_queue=(fun (socket:sock)->socket.wq);
   } s f);
   notify;
@@ -345,8 +345,8 @@ let rec transport_effects k network =
         Transport_runtime.perform (transport_effects k network) (Transport.received k.sgen ip port data)));
     send = (fun source_port ip port data -> match network with None -> assert false | Some net ->
       Lwt.async (fun () -> net.Net.udp_send ~src_port:source_port ip port data));
-    queue_write = (fun data complete -> Kernel_flow_adapter.queue_write {
-      Kernel_flow_adapter.queue_flow=(fun (socket:sock)->socket.flow);
+    queue_write = (fun data complete -> Kernel_flow_runtime.queue_write Kernel_flow_runtime.native_operators {
+      Kernel_flow_runtime.queue_flow=(fun (socket:sock)->socket.flow);
       queue_current=(fun (socket:sock)->socket.wq);queue_publish=(fun (socket:sock) promise->socket.wq<-promise);
       flow_write=(fun (flow:Net.flow) data->flow.Net.write data);no_flow=(fun()->assert false);
     } k data complete);

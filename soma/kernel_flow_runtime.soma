@@ -1,0 +1,112 @@
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String.
+Import kernel_flow kernel_flow_primitives.
+
+Local Notation unit_promise := (Handles.promise unit).
+Local Notation close_callback := (Native.callback unit unit_promise).
+Local Notation reply := (Native.result unit string).
+Local Notation write_mapper := (Native.callback reply unit).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record operators := {
+  schedule : close_callback -> unit;
+  catch : close_callback -> Native.callback Handles.exception_value unit_promise -> unit_promise;
+  bind : unit_promise -> close_callback -> unit_promise;
+  map_reply : write_mapper -> Handles.promise reply -> unit_promise;
+  ready : unit_promise
+}.
+Definition operators_program :=
+  schedule <- Native.Call_callback raw_async tt ;;
+  catch <- Native.Call_callback raw_catch tt ;;
+  bind <- Native.Call_callback raw_bind tt ;;
+  map_reply <- Native.Call_callback raw_map tt ;;
+  ready <- Native.Call_callback raw_ready tt ;;
+  Native.Return {| schedule := schedule; catch := catch; bind := bind; map_reply := map_reply; ready := ready |}.
+Definition native_operators := Native.Export operators_program.
+
+Section Execution.
+Context {S F : Type}.
+Record close_effects := {
+  close_function : F -> close_callback;
+  close_queue : S -> unit_promise
+}.
+Record queue_effects := {
+  queue_flow : S -> option F;
+  queue_current : S -> unit_promise;
+  queue_publish : S -> unit_promise -> unit;
+  flow_write : F -> string -> Handles.promise reply;
+  no_flow : unit -> unit
+}.
+Local Notation close_plan := (close_action S F close_callback unit_promise).
+Local Notation complete_callback := (Native.callback bool unit).
+Local Notation write_plan := (write_action F complete_callback write_mapper (Handles.promise reply)).
+Local Notation queue_plan := (queue_action S F unit_promise complete_callback write_mapper (Handles.promise reply) close_callback).
+
+Definition close_step (lwt : operators) (ops : close_effects)
+ (self : Native.callback close_plan unit_promise) (plan : close_plan) :=
+ match plan with
+ | Close_catch body handler =>
+      body <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback self body) ;;
+      recover <- Native.New_callback (fun _ (_ : Handles.exception_value) => Native.Call_callback self handler) ;;
+      Native.tail_invoke (fun _ => catch lwt body recover)
+ | Close_function flow next =>
+      Native.Invoke (fun _ => close_function ops flow) (fun callback => Native.Call_callback self (next callback))
+ | Close_queue socket next =>
+      Native.Invoke (fun _ => close_queue ops socket) (fun previous => Native.Call_callback self (next previous))
+ | Close_bind previous callback => Native.tail_invoke (fun _ => bind lwt previous callback)
+ | Close_return => Native.Return (ready lwt)
+ | Close_async _ => Native.Assert_failure "lx/kernel_flow_adapter.ml" 20 19
+ end.
+
+Definition async_close (lwt : operators) (ops : close_effects) socket flow := Native.Export (
+ match close_start socket flow with
+ | Close_async body =>
+     run <- Native.New_callback (close_step lwt ops) ;;
+     callback <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback run body) ;;
+     Native.tail_invoke (fun _ => schedule lwt callback)
+ | _ => Native.Assert_failure "lx/kernel_flow_adapter.ml" 23 5
+ end).
+
+Definition finish_write (complete : complete_callback) (result : reply) :=
+ match write_finished complete (match result with Native.Ok _ => Write_ok | Native.Error _ => Write_error end) with
+ | Write_complete callback success => Native.Call_callback callback success
+ end.
+
+Definition write_step (lwt : operators) (ops : queue_effects)
+ (self : Native.callback write_plan unit_promise) (plan : write_plan) :=
+ match plan with
+ | Write_prepare complete next =>
+     mapper <- Native.New_callback (fun _ => finish_write complete) ;;
+     Native.Call_callback self (next mapper)
+ | Write_call flow data next =>
+     Native.Invoke (fun _ => flow_write ops flow data) (fun pending => Native.Call_callback self (next pending))
+ | Write_map pending mapper => Native.tail_invoke (fun _ => map_reply lwt mapper pending)
+ end.
+
+Definition queue_step (lwt : operators) (ops : queue_effects)
+ (self : Native.callback queue_plan unit) (plan : queue_plan) :=
+ match plan with
+ | Queue_flow socket next =>
+     Native.Invoke (fun _ => queue_flow ops socket) (fun flow => Native.Call_callback self (next flow))
+ | Queue_prepare body next =>
+     callback <- Native.New_callback (fun _ (_ : unit) =>
+       write <- Native.New_callback (write_step lwt ops) ;;
+       Native.Call_callback write body) ;;
+     Native.Call_callback self (next callback)
+ | Queue_current socket next =>
+     Native.Invoke (fun _ => queue_current ops socket) (fun previous => Native.Call_callback self (next previous))
+ | Queue_bind previous callback next =>
+     Native.Invoke (fun _ => bind lwt previous callback) (fun pending => Native.Call_callback self (next pending))
+ | Queue_publish socket pending next =>
+     Native.Invoke (fun _ => queue_publish ops socket pending) (fun _ => Native.Call_callback self next)
+ | Queue_missing => Native.tail_invoke (no_flow ops)
+ | Queue_done => Native.Return tt
+ end.
+
+Definition queue_write lwt ops socket data (callback : complete_callback) := Native.Export (
+ run <- Native.New_callback (queue_step lwt ops) ;;
+ Native.Call_callback run (queue_start socket data callback)).
+End Execution.
+
+Definition main := (native_operators,@async_close,@queue_write).
