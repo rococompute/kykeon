@@ -537,3 +537,5 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/guest_abi.ml
 /unikernel/lx/guest_abi.mli
 /unikernel/lx/guest_abi_bindings.mli
+/unikernel/lx/textutil_sort_native.ml
+/unikernel/lx/textutil_sort_native.mli

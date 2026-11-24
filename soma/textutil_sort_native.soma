@@ -1,0 +1,105 @@
+(** Public sort-key operations over the checked ordering policy. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import textutil_sort_types textutil_sort_adapter_primitives.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition base_program :=
+  word <- Native.Call_callback word tt ;;
+  index <- Native.Call_callback index tt ;;
+  parse_int <- Native.Call_callback parse_int tt ;;
+  maximum <- Native.Call_callback maximum tt ;;
+  decimal <- Native.Call_callback decimal tt ;;
+  padded <- Native.Call_callback padded tt ;;
+  substring <- Native.Call_callback substring tt ;;
+  Native.Call_callback make_base (word,(index,(parse_int,(maximum,(decimal,(padded,substring)))))).
+
+Definition native_program :=
+  base <- base_program ;;
+  of_list <- Native.Call_callback of_list tt ;;
+  get <- Native.Call_callback get tt ;;
+  sub <- Native.Call_callback sub tt ;;
+  to_list <- Native.Call_callback to_list tt ;;
+  raw_get <- Native.Call_callback raw_get tt ;;
+  raw_slice <- Native.Call_callback raw_slice tt ;;
+  parse_float <- Native.Call_callback parse_float tt ;;
+  float_word <- Native.Call_callback float_word tt ;;
+  zero_float <- Native.Call_callback zero_float tt ;;
+  negative_infinity <- Native.Call_callback negative_infinity tt ;;
+  multiply <- Native.Call_callback multiply tt ;;
+  compare_float <- Native.Call_callback (compare float_value) tt ;;
+  compare_string <- Native.Call_callback (compare string) tt ;;
+  Native.Call_callback make_intrinsics
+    (base, (raw_get of_list get, (raw_slice of_list sub to_list,
+      (parse_float, (float_word, (zero_float, (negative_infinity,
+        (multiply, (compare_float, compare_string))))))))).
+
+Definition native := Native.Export native_program.
+
+Definition policy_key_program key := Native.Call_callback make_key
+  (f1 key,(c1 key,(f2 key,(c2 key,kopts key)))).
+Definition policy_key := Native.Export (Native.New_callback (fun _ => policy_key_program)).
+
+Definition from_policy key :=
+  first <- Native.Call_callback field1 key ;;
+   start <- Native.Call_callback character1 key ;;
+   last <- Native.Call_callback field2 key ;;
+   finish <- Native.Call_callback character2 key ;;
+   options <- Native.Call_callback key_options key ;;
+   Native.Return {| f1 := first; c1 := start; f2 := last; c2 := finish; kopts := options |}.
+
+Definition parse_key := Native.Export
+  (base <- base_program ;;
+   map <- Native.Call_callback (map_option _ _) tt ;;
+   parse <- Native.Call_callback parse tt ;;
+   convert <- Native.New_callback (fun _ => from_policy) ;;
+   Native.New_callback (fun _ text => Native.Return (map convert (parse base text)))).
+
+Definition fields := Native.Export
+  (of_list <- Native.Call_callback of_list tt ;;
+   fields <- Native.Call_callback run_fields tt ;;
+   callback <- Native.New_callback2 (fun _ tab text => Native.Return (of_list (fields tab text))) ;;
+   Native.Call_callback labelled_fields callback).
+
+(* The remaining wrappers preserve application before the caller supplies the line. *)
+Definition leading_number := Native.Export
+  (intrinsics <- native_program ;;
+   leading <- Native.Call_callback leading tt ;; Native.Return (leading intrinsics)).
+Definition human := Native.Export
+  (intrinsics <- native_program ;;
+   human <- Native.Call_callback run_human tt ;; Native.Return (human intrinsics)).
+Definition version_compare := Native.Export
+  (version <- Native.Call_callback version tt ;;
+   compare <- Native.Call_callback (compare string) tt ;;
+   Native.Return (version compare)).
+Definition compare_by := Native.Export
+  (intrinsics <- native_program ;;
+   compare_by <- Native.Call_callback run_compare_by tt ;; Native.Return (compare_by intrinsics)).
+
+Definition disorder := Native.Export
+  (base <- base_program ;;
+   disorder <- Native.Call_callback run_disorder tt ;;
+   run <- Native.New_callback3 (fun _ unique cmp lines => Native.Return (disorder base cmp unique 1%uint63 lines)) ;;
+   Native.Call_callback labelled_disorder run).
+
+Definition key_text := Native.Export
+  (intrinsics <- native_program ;;
+   get <- Native.Call_callback run_key_text tt ;;
+   callback <- Native.New_callback3 (fun _ tab key text =>
+     projected <- policy_key_program key ;;
+     Native.Return (get intrinsics tab projected text)) ;;
+   Native.Call_callback labelled_key_text callback).
+Definition compare_lines := Native.Export
+  (intrinsics <- native_program ;;
+   compare <- Native.Call_callback run_compare_lines tt ;;
+   map <- Native.Call_callback (map_list _ _) tt ;;
+   convert <- Native.New_callback (fun _ => policy_key_program) ;;
+   callback <- Native.New_callback5 (fun _ stable unique global tab keys =>
+     Native.Return (compare intrinsics stable unique global tab (map convert keys))) ;;
+   Native.Call_callback labelled_compare_lines callback).
+
+Definition main := (native, policy_key, parse_key, fields, key_text, leading_number, human,
+  version_compare, compare_by, compare_lines, disorder).

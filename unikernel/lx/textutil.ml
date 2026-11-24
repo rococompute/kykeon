@@ -8,7 +8,7 @@ open Cmd
 module P = Textutil_core
 module A = Textutil_core_adapter
 module S = Textutil_sort
-module SA = Textutil_sort_adapter
+module SA = Textutil_sort_native
 module D = Textutil_diff
 let days, (months_long, (_, (_, (strftime, (parse_date, date_options))))) =
   Textutil_date_native.commands
@@ -73,7 +73,7 @@ let wc ctx args =
 
 (* ---------- sort ---------- *)
 
-type key = SA.key = { f1 : int; c1 : int; f2 : int option; c2 : int; kopts : string }
+type key = Soma_owned_db8535382f44312f5bad023360b8d1c1c7be03b45debee34ac1bfb17d1a5e7e7.t = { f1 : int; c1 : int; f2 : int option; c2 : int; kopts : string }
 let parse_key = SA.parse_key
 let is_blank = P.blank
 let fields = SA.fields

@@ -1,0 +1,100 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import textutil_sort_types.
+
+OCaml Native External Type base := "Textutil_sort.text_intrinsics".
+OCaml Native External Type intrinsics (F : Type) := "Textutil_sort.sort_intrinsics".
+OCaml Native External Type policy_sort_key := "Textutil_sort.sort_key".
+
+OCaml Native External Value word : (nat -> PrimInt63.int) := "Fun.id".
+OCaml Native External Value index : (PrimInt63.int -> nat) := "Fun.id".
+OCaml Native External Value parse_int : (string -> option PrimInt63.int) := "Stdlib.int_of_string_opt".
+OCaml Native External Value maximum : PrimInt63.int := "Stdlib.max_int".
+OCaml Native External Value decimal : (PrimInt63.int -> string) := "Stdlib.string_of_int".
+OCaml Native External Value padded : (PrimInt63.int -> PrimInt63.int -> string) := "Printf.sprintf" With "%*d".
+OCaml Native External Value substring : (string -> PrimInt63.int -> PrimInt63.int -> string) := "String.sub".
+OCaml Native External Value parse_float : (string -> option float_value) := "Stdlib.float_of_string_opt".
+OCaml Native External Value float_word : (PrimInt63.int -> float_value) := "Stdlib.float_of_int".
+OCaml Native External Value zero_float : float_value := "Float.zero".
+OCaml Native External Value negative_infinity : float_value := "Stdlib.neg_infinity".
+OCaml Native External Value multiply : (float_value -> float_value -> float_value) := "Stdlib.( *. )".
+OCaml Native External Value compare : forall A : Type, (A -> A -> PrimInt63.int) := "Stdlib.compare".
+OCaml Native External Value of_list : (list string -> Native.vector string) := "Array.of_list".
+OCaml Native External Value get : (Native.vector string -> PrimInt63.int -> string) := "Array.get".
+OCaml Native External Value sub :
+  (Native.vector string -> PrimInt63.int -> PrimInt63.int -> Native.vector string) := "Array.sub".
+OCaml Native External Value to_list : (Native.vector string -> list string) := "Array.to_list".
+OCaml Native External Value raw_get :
+  ((list string -> Native.vector string) -> (Native.vector string -> PrimInt63.int -> string) ->
+   list string -> PrimInt63.int -> string) := "Textutil_sort_command.raw_get_field".
+OCaml Native External Value raw_slice :
+  ((list string -> Native.vector string) ->
+   (Native.vector string -> PrimInt63.int -> PrimInt63.int -> Native.vector string) ->
+   (Native.vector string -> list string) -> list string -> PrimInt63.int -> PrimInt63.int -> list string) :=
+  "Textutil_sort_command.raw_slice_fields".
+
+OCaml Native Build make_base :
+  (nat -> PrimInt63.int) -> (PrimInt63.int -> nat) ->
+  (string -> option PrimInt63.int) -> PrimInt63.int -> (PrimInt63.int -> string) ->
+  (PrimInt63.int -> PrimInt63.int -> string) ->
+  (string -> PrimInt63.int -> PrimInt63.int -> string) -> base :=
+  "word" "index" "parse_int" "maximum_int" "decimal" "padded_decimal" "substring".
+OCaml Native Build make_intrinsics :
+  base -> (list string -> PrimInt63.int -> string) ->
+  (list string -> PrimInt63.int -> PrimInt63.int -> list string) ->
+  (string -> option float_value) -> (PrimInt63.int -> float_value) ->
+  float_value -> float_value -> (float_value -> float_value -> float_value) ->
+  (float_value -> float_value -> PrimInt63.int) -> (string -> string -> PrimInt63.int) -> intrinsics float_value :=
+  "base" "get_field" "slice_fields" "parse_float" "float_word" "float_zero"
+  "float_negative_infinity" "float_multiply" "compare_float" "compare_string".
+
+OCaml Native Build make_key : PrimInt63.int -> PrimInt63.int -> option PrimInt63.int ->
+  PrimInt63.int -> string -> policy_sort_key := "field1" "character1" "field2" "character2" "key_options".
+OCaml Native Get field1 : policy_sort_key -> PrimInt63.int := "field1".
+OCaml Native Get character1 : policy_sort_key -> PrimInt63.int := "character1".
+OCaml Native Get field2 : policy_sort_key -> option PrimInt63.int := "field2".
+OCaml Native Get character2 : policy_sort_key -> PrimInt63.int := "character2".
+OCaml Native Get key_options : policy_sort_key -> string := "key_options".
+OCaml Native External Value map_option : forall A B : Type, (Native.callback A B -> option A -> option B) := "Option.map".
+OCaml Native External Value map_list : forall A B : Type, (Native.callback A B -> list A -> list B) := "List.map".
+OCaml Native External Value parse : (base -> string -> option policy_sort_key) := "Textutil_sort.parse_key".
+OCaml Native External Value run_fields : (option ascii -> string -> list string) := "Textutil_sort.fields".
+OCaml Native External Value run_key_text : (intrinsics float_value -> option ascii -> policy_sort_key -> string -> string) := "Textutil_sort.key_text".
+OCaml Native External Value leading :
+  (intrinsics float_value -> string -> float_value * nat) := "Textutil_sort.leading_number".
+OCaml Native External Value run_human : (intrinsics float_value -> string -> float_value) := "Textutil_sort.human".
+OCaml Native External Value version :
+  ((string -> string -> PrimInt63.int) -> string -> string -> PrimInt63.int) := "Textutil_sort.version_compare".
+OCaml Native External Value run_compare_by : (intrinsics float_value -> string -> string -> string -> PrimInt63.int) := "Textutil_sort.compare_by".
+OCaml Native External Value run_compare_lines :
+  (intrinsics float_value -> bool -> bool -> string -> option ascii -> list policy_sort_key ->
+   Native.callback string (Native.callback string PrimInt63.int)) := "Textutil_sort.compare_lines".
+OCaml Native External Value run_disorder :
+  (base -> (string -> string -> PrimInt63.int) -> bool -> PrimInt63.int ->
+   list string -> option (PrimInt63.int * string)) := "Textutil_sort.disorder".
+
+OCaml Native Callable fields_callable Optional tab := forall (tab : option ascii), string -> Native.vector string.
+OCaml Native Wrap labelled_fields : Native.callback (option ascii)
+  (Native.callback string (Native.vector string)) -> fields_callable.
+OCaml Native Callable disorder_callable := forall (unique : bool),
+  (string -> string -> PrimInt63.int) -> list string -> option (PrimInt63.int * string).
+OCaml Native Wrap labelled_disorder :
+  Native.callback bool (Native.callback (string -> string -> PrimInt63.int)
+    (Native.callback (list string) (option (PrimInt63.int * string)))) -> disorder_callable.
+
+OCaml Native Immutable Record key := {
+  f1 : PrimInt63.int; c1 : PrimInt63.int;
+  f2 : option PrimInt63.int; c2 : PrimInt63.int; kopts : string
+}.
+
+OCaml Native Callable key_text_callable Optional tab := forall (tab : option ascii), key -> string -> string.
+OCaml Native Wrap labelled_key_text :
+  Native.callback (option ascii) (Native.callback key (Native.callback string string)) -> key_text_callable.
+OCaml Native Callable compare_lines_callable Optional tab :=
+  forall (stable unique : bool) (global : string) (tab : option ascii),
+  list key -> Native.callback string (Native.callback string PrimInt63.int).
+OCaml Native Wrap labelled_compare_lines :
+  Native.callback bool (Native.callback bool (Native.callback string (Native.callback (option ascii)
+    (Native.callback (list key) (Native.callback string (Native.callback string PrimInt63.int)))))) ->
+  compare_lines_callable.

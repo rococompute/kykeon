@@ -1,0 +1,4 @@
+Theorem public_key_projection_preserves_all_fields : forall first start last finish options,
+  policy_key_program {| f1 := first; c1 := start; f2 := last; c2 := finish; kopts := options |} =
+  Native.Call_callback make_key (first,(start,(last,(finish,options)))).
+Proof. reflexivity. Qed.
