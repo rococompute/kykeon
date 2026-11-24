@@ -65,16 +65,16 @@ let map_segments ?(claim : claim = fun ~ino:_ _ -> `Fresh) node etype phoff ph =
   }(fun message->Bad message)node etype phoff ph
 
 let load ?claim ~resolve node =
-  Elf_load_adapter.load_with {
-    Elf_load_adapter.parse;
+  Elf_load.load_with {
+    Elf_load.parse;
     map_main=(fun node etype offset headers->map_segments ?claim node etype offset headers);
     map_interpreter=(fun node etype offset headers->map_segments node etype offset headers);
-    field=(fun header field->match field with
+    header_field=(fun header field->match field with
       |Elf_load.Header_type->header.typ|Elf_load.Header_flags->header.flags
       |Elf_load.Header_offset->header.off|Elf_load.Header_filesz->header.filesz);
     range=(fun start length writable->start,length,writable);
-    head;sub=String.sub;resolve;sync=Guest.sync_icache;
-    image=(fun image->{entry=image.Elf_load.image_entry;prog_entry=image.image_prog_entry;
+    head;sub_text=String.sub;resolve;sync=Guest.sync_icache;
+    build_image=(fun image->{entry=image.Elf_load.image_entry;prog_entry=image.image_prog_entry;
       phdr=image.image_phdr;phnum=image.image_phnum;interp_base=image.image_interp_base;
       brk=image.image_break;maps=image.image_maps;fixed=image.image_fixed});
   }(fun message->Bad message)node

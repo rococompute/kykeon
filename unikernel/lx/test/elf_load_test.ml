@@ -9,9 +9,18 @@ let ops claim={A.parse=O.parse;
  field=O.field;range=(fun s n w->s,n,w);head=O.head;sub=O.String.sub;resolve=O.resolve;sync=O.Guest.sync_icache;
  image=(fun image->({O.entry=image.P.image_entry;prog_entry=image.image_prog_entry;phdr=image.image_phdr;
  phnum=image.image_phnum;interp_base=image.image_interp_base;brk=image.image_break;maps=image.image_maps;fixed=image.image_fixed}:O.image))}
+type implementation=Original|Frozen|Source
+let load_source (ops : (_,_,_,_) A.operations) bad node =
+ P.load_with {P.parse=ops.parse;map_main=ops.map_main;map_interpreter=ops.map_interpreter;
+  header_field=ops.field;range=ops.range;head=ops.head;sub_text=ops.sub;
+  resolve=ops.resolve;sync=ops.sync;build_image=ops.image} bad node
+let run_adapter implementation = match implementation with
+ | Frozen->A.load_with
+ | Source->load_source
+ | Original->invalid_arg "use original loader directly"
 let state promise=match Lwt.state promise with Lwt.Return value->`Value value|Lwt.Fail exn->`Fail(show exn)|Lwt.Sleep->`Sleep
 let header id typ flags off filesz:O.phdr={id;typ;flags;off;filesz}
-let run ?fault ?(modes=[]) ?(changing=false) ?(target=Some 2) ?(claim=false) ?(scalar=100) original etype specs ranges=
+let run ?fault ?(modes=[]) ?(changing=false) ?(target=Some 2) ?(claim=false) ?(scalar=100) implementation etype specs ranges=
  let old_hook= !Lwt.async_exception_hook in let async_errors=ref []in Lwt.async_exception_hook:=(fun exn->async_errors:=show exn::!async_errors);
  O.events:=[];O.serial:=0;O.fault:=fault;O.modes:=modes;O.calls:=0;O.wakes:=[];
  O.target:=target;O.changing:=changing;
@@ -20,15 +29,17 @@ let run ?fault ?(modes=[]) ?(changing=false) ?(target=Some 2) ?(claim=false) ?(s
  O.main:=(etype,scalar,64,List.length headers,headers);O.interpreter:=(42,scalar+200,96,8,[]);
  O.main_map:=(scalar+10,scalar+20,ranges,scalar+30);O.interp_map:=(scalar+40,scalar+50,[(scalar+60,4096);(scalar+70,8192)],scalar+80);
  let claim=if claim then Some(fun()->())else None in
- let invoked=try `Promise(if original then O.load ?claim ~resolve:O.resolve 1 else A.load_with(ops claim)(fun message->O.Bad message)1)with exn->`Throw(show exn)in
+ let invoked=try `Promise(if implementation=Original then O.load ?claim ~resolve:O.resolve 1 else run_adapter implementation(ops claim)(fun message->O.Bad message)1)with exn->`Throw(show exn)in
  let snap()=(match invoked with `Throw error->`Throw error|`Promise promise->`Promise(state promise)),List.rev !(O.events),List.map(fun h->h.O.id,h.typ,h.flags,h.off,h.filesz)headers in
  let before=snap()in
  let rec wake()=match !(O.wakes)with []->()|next::rest->O.wakes:=rest;next();wake()in wake();let after=snap()in
  (match invoked with `Promise promise when Lwt.is_sleeping promise->Lwt.cancel promise|_->());
  let cancelled=snap()in Lwt.async_exception_hook:=old_hook;before,after,cancelled,List.rev !async_errors
 let compare ?fault ?modes ?changing ?target ?claim ?scalar etype specs ranges=
- let expected=run ?fault ?modes ?changing ?target ?claim ?scalar true etype specs ranges in
- let actual=run ?fault ?modes ?changing ?target ?claim ?scalar false etype specs ranges in
+ let expected=run ?fault ?modes ?changing ?target ?claim ?scalar Original etype specs ranges in
+ let frozen=run ?fault ?modes ?changing ?target ?claim ?scalar Frozen etype specs ranges in
+ let actual=run ?fault ?modes ?changing ?target ?claim ?scalar Source etype specs ranges in
+ if expected<>frozen then failwith "frozen loader disagrees with the independent original";
  incr checked;if expected<>actual then begin
  Printf.eprintf "ELF load mismatch #%d fault=%s\n" !checked(match fault with None->"none"|Some n->string_of_int n);
  let dump(a,b,c,errors)=let one(status,events,_)=Printf.eprintf"status %s\n"(match status with `Throw e->"throw:"^e|`Promise(`Fail e)->"fail:"^e|`Promise `Sleep->"sleep"|`Promise(`Value _)->"value");
@@ -36,10 +47,10 @@ let compare ?fault ?modes ?changing ?target ?claim ?scalar etype specs ranges=
  dump expected;dump actual;failwith"ELF load differs"end
 let inspect ?modes ?changing ?target ?claim ?scalar etype specs ranges=
  compare ?modes ?changing ?target ?claim ?scalar etype specs ranges;
- let _,_,(_,events,_),_=run ?modes ?changing ?target ?claim ?scalar true etype specs ranges in
+ let _,_,(_,events,_),_=run ?modes ?changing ?target ?claim ?scalar Original etype specs ranges in
  for fault=0 to List.length events do compare ~fault ?modes ?changing ?target ?claim ?scalar etype specs ranges done
 let weak value=let handle=Weak.create 1 in Weak.set handle 0(Some value);fun()->Weak.check handle 0
-let[@inline never] lifetime_prepare original etype stage=
+let[@inline never] lifetime_prepare implementation etype stage=
  O.events:=[];O.serial:=0;O.fault:=None;O.calls:=0;O.wakes:=[];
  O.modes:=List.init(stage+1)(fun index->if index=stage then O.Pending else O.Value);
  O.target:=Some 2;O.changing:=false;
@@ -58,29 +69,31 @@ let[@inline never] lifetime_prepare original etype stage=
  O.interpreter:=(42,300,96,1,interpreter_headers);O.interp_map:=(40,50,[],60);
  O.path_header:=Some ip;
  let operations={(ops(Some claim))with A.resolve=resolve}in
- let promise=if original then O.load ~claim ~resolve 1 else A.load_with operations(fun message->O.Bad message)1 in
+ let promise=if implementation=Original then O.load ~claim ~resolve 1 else run_adapter implementation operations(fun message->O.Bad message)1 in
  O.main:=(0,0,0,0,[]);O.main_map:=(0,0,[],0);O.interpreter:=(0,0,0,0,[]);O.path_header:=None;
  handles,promise
 let lifetime_check()=
  let cases=ref 0 in
  List.iter(fun etype->List.iter(fun stage->
-  let old_handles,old_promise=lifetime_prepare true etype stage in
-  let new_handles,new_promise=lifetime_prepare false etype stage in
+  let old_handles,old_promise=lifetime_prepare Original etype stage in
+  let frozen_handles,frozen_promise=lifetime_prepare Frozen etype stage in
+  let new_handles,new_promise=lifetime_prepare Source etype stage in
   let snapshot handles=Gc.full_major();Gc.full_major();List.map(fun(name,check)->name,check())handles in
   let expected=snapshot old_handles and actual=snapshot new_handles in
   List.iter(fun(name,alive)->let retained=match name with
    |"ip"|"resolver"->stage=2|"ranges"->etype=3&&stage<> -1|"range-pair"->etype=3|_->false in
    if alive<>retained then failwith("original pending lifetime probe lost sensitivity: "^name))expected;
+  if snapshot frozen_handles<>expected then failwith "frozen loader pending lifetime differs from the original";
   if expected<>actual then begin
    Printf.eprintf "ELF lifetime mismatch type=%d stage=%d\n"etype stage;
    List.iter(fun(name,alive)->Printf.eprintf "old %s=%b\n"name alive)expected;
    List.iter(fun(name,alive)->Printf.eprintf "new %s=%b\n"name alive)actual;
    failwith "ELF pending phase retains consumed state"end;
-  Lwt.cancel old_promise;Lwt.cancel new_promise;
+  Lwt.cancel old_promise;Lwt.cancel frozen_promise;Lwt.cancel new_promise;
   let expected=snapshot old_handles and actual=snapshot new_handles in
   if List.exists(fun(name,alive)->alive<>(stage= -1&&etype=3&&name="range-pair"))expected then failwith "original cancellation/completion probe unexpectedly retains state";
-  if expected<>actual then failwith "ELF cancelled phase retains consumed state";
-  ignore(Sys.opaque_identity old_promise);ignore(Sys.opaque_identity new_promise);
+  if expected<>actual||snapshot frozen_handles<>expected then failwith "ELF cancelled phase retains consumed state";
+  ignore(Sys.opaque_identity old_promise);ignore(Sys.opaque_identity frozen_promise);ignore(Sys.opaque_identity new_promise);
   incr cases
  )[-1;2;3;4])[2;3];
  Printf.printf "PASS: %d ELF pending/completed/cancelled phase header/range/claim/resolver Weak lifetime comparisons match original OCaml.\n" !cases
@@ -111,3 +124,104 @@ let ()=
  done;
  compare 2(List.init 20000(fun _->load))(List.init 20000(fun i->i*4096,4096));
  Printf.printf"PASS: %d ELF load/interpreter state/effect/order/sync-map-bind/cancellation/fault comparisons match original OCaml.\n" !checked
+
+let () =
+ let fault=O.Fault(String.make 23 'x') in
+ let trace load stage behavior =
+  let key=Lwt.new_key () and events=ref [] and wake=ref None in
+  let mark name=events:=(name,Lwt.get key):: !events in
+  let respond index name value =
+   mark name;
+   if stage<>index then Lwt.return value else match behavior with
+   |`Throw->raise fault
+   |`Reject->Lwt.fail fault
+   |`Pending->
+     let pending,waker=Lwt.task () in
+     wake:=Some(fun()->Lwt.wakeup waker value);
+     pending in
+  let ip=header 1 3 0 0 2 in
+  let main=(3,100,64,1,[ip]) and interpreter=(3,200,96,0,[]) in
+  let maps=(0,12,[],0) in
+  let operations={ (ops None) with
+   A.parse=(fun node->if node=1 then respond 0 "main parse" main else respond 3 "interpreter parse" interpreter);
+   map_main=(fun _ _ _ _->respond 1 "main map" maps);
+   head=(fun _ _->respond 2 "interpreter path" "x\000");
+   resolve=(fun path->mark "resolve";if path="x"then Some 2 else None);
+   map_interpreter=(fun _ _ _ _->respond 4 "interpreter map" maps);
+   sync=(fun()->mark "sync");
+  }in
+  let result=Lwt.with_value key (Some "initial") (fun()->
+   try Ok(load operations (fun message->O.Bad message) 1)with error->Error error)in
+  let phase ()=match result with
+   |Error error->if error==fault then `Exact_throw else `Other_error
+   |Ok pending->match Lwt.state pending with
+    |Lwt.Sleep->`Pending
+    |Lwt.Return image->`Image image.O.entry
+    |Lwt.Fail error->if error==fault then `Exact_failure else `Other_error in
+  let before=phase(),List.rev !events in
+  Lwt.with_value key (Some "wake") (fun()->Option.iter(fun ready->ready()) !wake);
+  before,(phase(),List.rev !events) in
+ for stage=0 to 4 do
+  List.iter(fun behavior->
+   let expected=trace A.load_with stage behavior in
+   let actual=trace load_source stage behavior in
+   if expected<>actual then failwith(Printf.sprintf "ELF callback phase, exception identity or Lwt context changed at stage %d" stage))
+  [`Throw;`Reject;`Pending]
+ done;
+ print_endline "PASS: exact ELF callback exception identities, Lwt context and construction/wakeup stages"
+
+let () =
+ let scopes load located =
+  let main_tuple=Weak.create 1 and main_headers=Weak.create 1 and interpreter_tuple=Weak.create 1
+  and main_mapping=Weak.create 1 and main_claim=Weak.create 1 and resolver=Weak.create 1 in
+  let marks=ref [] in
+  let mark name =
+   Gc.full_major ();
+   marks:=(name,[Weak.check main_tuple 0;Weak.check main_headers 0;Weak.check interpreter_tuple 0;
+    Weak.check main_mapping 0;Weak.check main_claim 0;Weak.check resolver 0]):: !marks in
+  let parse node =
+   mark (if node=1 then "main parse" else "interpreter parse");
+   if node=1 then begin
+    let headers=[header 10 3 0 0 2] in
+    let tuple=(3,100,64,1,headers) in
+    Weak.set main_headers 0 (Some headers);
+    Weak.set main_tuple 0 (Some tuple);
+    Lwt.return tuple
+   end else begin
+    let tuple=(3,200,96,1,[header 20 1 0 0 0]) in
+    Weak.set interpreter_tuple 0 (Some tuple);
+    Lwt.return tuple
+   end in
+  let begin_load () =
+   let claim=ref 0 and resolved=ref 0 in
+   Weak.set main_claim 0 (Some claim);
+   Weak.set resolver 0 (Some resolved);
+   let operations={ (ops None) with
+    A.parse;
+    map_main=(fun _ _ _ headers->
+     incr claim;
+     mark "main map";
+     (match Weak.get main_headers 0 with Some received when received==headers->()|_->failwith "main headers copied");
+     let start=Sys.opaque_identity 4096 in
+     let mapped=(0,12,[(start,4096)],0) in
+     Weak.set main_mapping 0 (Some mapped);
+     Lwt.return mapped);
+    head=(fun _ _->mark "interpreter path";Lwt.return "x\000");
+    resolve=(fun _->incr resolved;mark "resolve";if located then Some 2 else None);
+    map_interpreter=(fun _ _ _ _->mark "interpreter map";Lwt.return(0,14,[],0));
+    sync=(fun()->mark "sync");
+   }in
+   load operations (fun message->mark "bad";O.Bad message) 1 in
+  let loaded=begin_load () in
+  mark "complete";
+  state loaded,List.rev !marks in
+ List.iter(fun located->
+ let frozen=scopes A.load_with located and current=scopes load_source located in
+ if frozen<>current then begin
+  let print label (_,rows)=List.iter(fun(stage,live)->
+   Printf.eprintf "%s %s %s\n" label stage (String.concat ","(List.map string_of_bool live)))rows in
+  print "frozen" frozen;
+  print "Source" current;
+  failwith "ELF consumed provider/tuple scopes changed during callback construction"
+ end)[true;false];
+ print_endline "PASS: exact in-callback ELF Weak scopes and borrowed header list identity"

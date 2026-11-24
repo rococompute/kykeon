@@ -1189,6 +1189,8 @@ MODULES = {
         'replacement_retains_original_byte_rule',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'elf_load': ('elf_load', {
+        'parsed_record_keeps_native_headers',
+        'interpreter_mapping_preserves_final_map_phase',
         'missing_interpreter_fails',
         'found_interpreter_retains_node',
         'no_headers_complete',

@@ -13,3 +13,15 @@ Theorem mismatched_headers_fail : forall N H F node parsed mapped start length r
 Proof. intros N H F node parsed mapped start length ranges before. destruct ranges as [|[a b] rest]; reflexivity. Qed.
 Theorem empty_append_retains_right : forall A (right:list A), append [] right=right.
 Proof. reflexivity. Qed.
+
+Theorem parsed_record_keeps_native_headers : forall H etype entry offset count (headers : list H),
+  parsed_record (Native.Quintuple etype entry offset count headers) =
+  Parsed etype entry offset count headers.
+Proof. reflexivity. Qed.
+
+Theorem interpreter_mapping_preserves_final_map_phase : forall N H F I
+    map_interpreter sync (build : image F -> I) (node : N) etype offset (headers : list H) next,
+  final_map map_interpreter sync build (Load_map_last node etype offset headers next) =
+  Native.Promise_map (fun _ => map_interpreter node etype offset headers)
+      (fun mapped => Native.Export (complete sync build (next (mapping_record mapped)))).
+Proof. reflexivity. Qed.

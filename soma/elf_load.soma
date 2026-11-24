@@ -1,6 +1,7 @@
 (** Whole-image/interpreter orchestration. Headers and VFS nodes are opaque;
     Source selects/maps ranges, finds the first interpreter and constructs the
     resulting image. Each native field/read/resolve/cache operation is explicit. *)
+From Soma Require Import Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
@@ -98,4 +99,130 @@ Definition step {N H F} (current:action N H F) : action N H F :=match current wi
   |[]=>Load_complete(no_interpreter context)
   |header::rest=>Load_field header Header_type(fun typ=>if eq typ 3%uint63 then with_interpreter node header context else Load_find node context rest)end
  |other=>other end.
-Definition main := (@start,@step,@resolve_result,@no_interpreter,@interpreter_image,append).
+
+Definition word := PrimInt63.int.
+Definition parsed_tuple H := Native.quintuple word word word word (list H).
+Definition mapped_tuple := Native.quadruple word word (list (word * word)) word.
+
+Record operations (N H F I : Type) := Load_operations {
+  parse : N -> promise (parsed_tuple H);
+  map_main : N -> word -> word -> list H -> promise mapped_tuple;
+  map_interpreter : N -> word -> word -> list H -> promise mapped_tuple;
+  header_field : H -> field -> word;
+  range : word -> word -> bool -> F;
+  head : N -> word -> promise string;
+  sub_text : string -> word -> word -> string;
+  resolve : string -> option N;
+  sync : unit -> unit;
+  build_image : image F -> I
+}.
+
+Arguments Load_operations {N H F I} _ _ _ _ _ _ _ _ _ _.
+
+Definition parsed_record {H} (value : parsed_tuple H) :=
+  let 'Native.Quintuple etype entry offset count headers := value in
+  Parsed etype entry offset count headers.
+
+Definition mapping_record (value : mapped_tuple) :=
+  let 'Native.Quadruple bias phdr ranges brk := value in
+  Mapping bias phdr ranges brk.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition completion_step {F} (sync : unit -> unit) (plan : completion F) :=
+  match plan with
+  | Complete_sync next =>
+    Native.Invoke sync (fun _ => Native.Return (Native.Continue (next tt)))
+  | Complete_image value => Native.Return (Native.Finish value)
+  end.
+
+Definition complete {F I} sync (build : image F -> I) plan :=
+  Native.loop_then (completion_step sync) plan
+    (fun value => Native.tail_invoke (fun _ => build value)).
+
+Definition final_map {N H F I}
+    (map_interpreter : N -> word -> word -> list H -> promise mapped_tuple)
+    sync (build : image F -> I) (current : action N H F) :=
+  match current with
+  | Load_map_last node etype offset headers next =>
+    Native.Promise_map (fun _ => map_interpreter node etype offset headers)
+      (fun mapped => Native.Export (complete sync build (next (mapping_record mapped))))
+  | _ => Native.Raise_invalid_argument "ELF interpreter mapping phase"
+  end.
+
+Definition parse_interpreter {N H F I} (parse : N -> promise (parsed_tuple H))
+    map_interpreter sync (build : image F -> I) (current : action N H F) :=
+  match current with
+  | Load_parse node next =>
+    Native.Promise_bind (fun _ => parse node)
+      (fun value => Native.Export
+        (final_map map_interpreter sync build (next (parsed_record value))))
+  | _ => Native.Raise_invalid_argument "ELF interpreter parsing phase"
+  end.
+
+Definition files_step {N H F} (field : H -> field -> word)
+    (range : word -> word -> bool -> F) (sub : string -> word -> word -> string)
+    (current : action N H F) :=
+  match current with
+  | Load_field header which next => Native.Invoke (fun _ => field header which)
+      (fun value => Native.Return (Native.Continue (next value)))
+  | Load_range start length writable next => Native.Invoke (fun _ => range start length writable)
+      (fun value => Native.Return (Native.Continue (next value)))
+  | Load_sub text offset length next => Native.Invoke (fun _ => sub text offset length)
+      (fun value => Native.Return (Native.Continue (next value)))
+  | Load_invalid _ | Load_head _ _ _ | Load_resolve _ _ | Load_complete _ =>
+    Native.Return (Native.Finish current)
+  | action => Native.Return (Native.Continue (step action))
+  end.
+
+Definition files_dispatch {N H F I} (parse : N -> promise (parsed_tuple H))
+    map_interpreter (head : N -> word -> promise string) (resolve : string -> option N)
+    (bad : string -> exception_value) sync (build : image F -> I)
+    (self : Native.callback (action N H F) (promise I)) current :=
+  match current with
+  | Load_invalid message => Native.Raise_invalid_argument message
+  | Load_head node length next =>
+    Native.Promise_bind (fun _ => head node length)
+      (fun text => Native.Export (Native.Call_callback self (next text)))
+  | Load_resolve path next =>
+    (** Resolution and construction of a missing-interpreter exception share
+        the native resolver's scope. Interpreter parsing does not own it. *)
+    Native.Invoke (fun _ => resolve path) (fun found =>
+      ready <- (match resolve_result path found with
+      | Resolved_node node => Native.Promise_return node
+      | Resolved_fail message => Native.Invoke (fun _ =>
+          let error := bad message in snd (Native.opaque (resolve, error))) Native.Promise_fail
+      end) ;;
+      Native.Promise_bind (fun _ => ready)
+        (fun node => Native.Export (parse_interpreter parse map_interpreter sync build (next node))))
+  | Load_complete plan => Native.Bind (complete sync build plan) Native.Promise_return
+  | action => Native.Call_callback self action
+  end.
+
+Definition main_mapping {N H F I} (map_main : N -> word -> word -> list H -> promise mapped_tuple)
+    (files : Native.callback (action N H F) (promise I)) current :=
+  match current with
+  | Load_map node etype offset headers next =>
+    Native.Promise_bind (fun _ => map_main node etype offset headers)
+      (fun value => Native.Export (Native.Call_callback files (next (mapping_record value))))
+  | _ => Native.Raise_invalid_argument "ELF main mapping phase"
+  end.
+
+Definition load_program {N H F I} (ops : operations N H F I) bad node :=
+  let 'Load_operations parse map_main_file map_interpreter field range head sub resolve sync build := ops in
+  files <- Native.New_callback (fun self current =>
+    Native.loop_then (files_step field range sub) current
+      (files_dispatch parse map_interpreter head resolve bad sync build self)) ;;
+  match @start N H F node with
+  | Load_parse node next =>
+    Native.Promise_bind (fun _ => parse node)
+      (fun value => Native.Export (main_mapping map_main_file files (next (parsed_record value))))
+  | _ => Native.Raise_invalid_argument "ELF main parsing phase"
+  end.
+
+Definition load_with {N H F I} (ops : operations N H F I) bad node :=
+  Native.Export (load_program ops bad node).
+
+Definition main := (@start, @step, @resolve_result, @no_interpreter, @interpreter_image,
+  append, @load_with).
