@@ -20,3 +20,13 @@ Theorem command_path_operand_recurses : command_options ["-p";"echo"] = Builtin_
 Proof. reflexivity. Qed.
 Theorem command_empty_operand_uses_lookup : command_options [""] = Builtin_which.
 Proof. reflexivity. Qed.
+
+Theorem text_tools_call_their_selected_provider : forall C R
+  (effects : tool_effects C R) unselected context args,
+  run_tool effects unselected Builtin_head context args =
+    tool_head effects (context tt) args.
+Proof. reflexivity. Qed.
+Theorem non_tools_use_the_original_fallback : forall C R
+  (effects : tool_effects C R) unselected context args,
+  run_tool effects unselected Builtin_external context args = unselected tt.
+Proof. reflexivity. Qed.

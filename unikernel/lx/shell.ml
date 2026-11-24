@@ -398,6 +398,11 @@ let lines_text_effects = {
   render=(fun index text -> Printf.sprintf "%6d\t%s\n" index text);
 }
 
+let fixed_tools =
+  Shell_command_tools.tools
+    (fun context args -> Textutil.head_tail ~tail:false context args)
+    (fun context args -> Textutil.head_tail ~tail:true context args)
+
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = Shell_command_envelope_native.context_with command_context_native
@@ -546,18 +551,21 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           } in
           let operation = match mutation with Command.Builtin_mkdir -> Shell_mutation.Make_directory | Command.Builtin_rm -> Shell_mutation.Remove | _ -> Shell_mutation.Touch in
           Shell_mutation.run effects operation name args
-      | Command.Builtin_cat -> Textutil.cat (ctx ()) args
-      | Command.Builtin_head -> Textutil.head_tail ~tail:false (ctx ()) args
-      | Command.Builtin_tail -> Textutil.head_tail ~tail:true (ctx ()) args
-      | Command.Builtin_wc -> Textutil.wc (ctx ()) args
-      | Command.Builtin_grep -> Search.grep (ctx ()) args
+      | (Command.Builtin_cat | Command.Builtin_head | Command.Builtin_tail |
+         Command.Builtin_wc | Command.Builtin_grep | Command.Builtin_rg |
+         Command.Builtin_sed | Command.Builtin_find | Command.Builtin_xargs |
+         Command.Builtin_sort | Command.Builtin_uniq | Command.Builtin_cut |
+         Command.Builtin_tr | Command.Builtin_seq | Command.Builtin_tac |
+         Command.Builtin_rev | Command.Builtin_paste | Command.Builtin_comm |
+         Command.Builtin_diff | Command.Builtin_cmp | Command.Builtin_mktemp |
+         Command.Builtin_date as tool) ->
+          fixed_tools (fun () -> assert false) tool ctx args
       | Command.Builtin_egrep ->
           let context,selected=Shell_compat_arguments.prefixed_with Shell_compat_arguments_native.native ctx "-E" args in
           Search.grep context selected
       | Command.Builtin_fgrep ->
           let context,selected=Shell_compat_arguments.prefixed_with Shell_compat_arguments_native.native ctx "-F" args in
           Search.grep context selected
-      | Command.Builtin_rg -> Search.rg (ctx ()) args
       (* Claude Code's shell snapshot runs grep and find as its embedded
          ugrep and bfs, (exec -a ugrep /usr/bin/claude -G --ignore-files
          ...): the same searches, with their extra options dropped *)
@@ -567,25 +575,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_bfs ->
           let context,selected=Shell_compat_arguments.bfs_with Shell_compat_arguments_native.native ctx "-S" "-regextype" "findutils-default" args in
           Findx.find context selected
-      | Command.Builtin_sed -> Sed.run (ctx ()) args
-      | Command.Builtin_find -> Findx.find (ctx ()) args
-      | Command.Builtin_xargs -> Findx.xargs (ctx ()) args
-      | Command.Builtin_sort -> Textutil.sort (ctx ()) args
-      | Command.Builtin_uniq -> Textutil.uniq (ctx ()) args
-      | Command.Builtin_cut -> Textutil.cut (ctx ()) args
-      | Command.Builtin_tr -> Textutil.tr (ctx ()) args
-      | Command.Builtin_seq -> Textutil.seq (ctx ()) args
-      | Command.Builtin_tac -> Textutil.tac (ctx ()) args
-      | Command.Builtin_rev -> Textutil.rev (ctx ()) args
-      | Command.Builtin_paste -> Textutil.paste (ctx ()) args
-      | Command.Builtin_comm -> Textutil.comm (ctx ()) args
-      | Command.Builtin_diff -> Textutil.diff (ctx ()) args
-      | Command.Builtin_cmp -> Textutil.cmp (ctx ()) args
-      | Command.Builtin_mktemp -> Textutil.mktemp (ctx ()) args
       | Command.Builtin_md5sum ->
           let algorithm,context,selected=Shell_compat_arguments.checksum_with Shell_compat_arguments_native.native ctx name args in
           Textutil.checksum algorithm context selected
-      | Command.Builtin_date -> Textutil.date (ctx ()) args
       | Command.Builtin_nl ->
           Shell_lines.nl {
             strings={Shell_lines.nonempty=(fun text -> text <> "");get=String.get};filter=List.filter;stdin;

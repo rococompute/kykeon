@@ -799,3 +799,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_state_builtins.ml
 
 /unikernel/lx/shell_state_builtins.mli
+
+/unikernel/lx/shell_command_tools.ml
+
+/unikernel/lx/shell_command_tools.mli

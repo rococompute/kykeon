@@ -463,4 +463,81 @@ Definition classify (has_jj : unit -> bool) name args := match command_lookup na
 | Some Builtin_git => if has_jj tt then Builtin_git else Builtin_external
 | Some Builtin_which => if String.eqb name "command" then command_options args else Builtin_which
 | Some kind => kind end.
-Definition main := classify.
+Record tool_effects (C R : Type) := {
+  tool_cat : C -> list string -> R;
+  tool_head : C -> list string -> R;
+  tool_tail : C -> list string -> R;
+  tool_wc : C -> list string -> R;
+  tool_grep : C -> list string -> R;
+  tool_rg : C -> list string -> R;
+  tool_sed : C -> list string -> R;
+  tool_find : C -> list string -> R;
+  tool_xargs : C -> list string -> R;
+  tool_sort : C -> list string -> R;
+  tool_uniq : C -> list string -> R;
+  tool_cut : C -> list string -> R;
+  tool_tr : C -> list string -> R;
+  tool_seq : C -> list string -> R;
+  tool_tac : C -> list string -> R;
+  tool_rev : C -> list string -> R;
+  tool_paste : C -> list string -> R;
+  tool_comm : C -> list string -> R;
+  tool_diff : C -> list string -> R;
+  tool_cmp : C -> list string -> R;
+  tool_mktemp : C -> list string -> R;
+  tool_date : C -> list string -> R
+}.
+
+Arguments tool_cat {C R} _ _ _.
+Arguments tool_head {C R} _ _ _.
+Arguments tool_tail {C R} _ _ _.
+Arguments tool_wc {C R} _ _ _.
+Arguments tool_grep {C R} _ _ _.
+Arguments tool_rg {C R} _ _ _.
+Arguments tool_sed {C R} _ _ _.
+Arguments tool_find {C R} _ _ _.
+Arguments tool_xargs {C R} _ _ _.
+Arguments tool_sort {C R} _ _ _.
+Arguments tool_uniq {C R} _ _ _.
+Arguments tool_cut {C R} _ _ _.
+Arguments tool_tr {C R} _ _ _.
+Arguments tool_seq {C R} _ _ _.
+Arguments tool_tac {C R} _ _ _.
+Arguments tool_rev {C R} _ _ _.
+Arguments tool_paste {C R} _ _ _.
+Arguments tool_comm {C R} _ _ _.
+Arguments tool_diff {C R} _ _ _.
+Arguments tool_cmp {C R} _ _ _.
+Arguments tool_mktemp {C R} _ _ _.
+Arguments tool_date {C R} _ _ _.
+
+Definition run_tool {C R : Type} (effects : tool_effects C R)
+    (unselected : unit -> R) (selected : builtin_kind)
+    (context : unit -> C) (args : list string) : R :=
+  match selected with
+  | Builtin_cat => tool_cat effects (context tt) args
+  | Builtin_head => tool_head effects (context tt) args
+  | Builtin_tail => tool_tail effects (context tt) args
+  | Builtin_wc => tool_wc effects (context tt) args
+  | Builtin_grep => tool_grep effects (context tt) args
+  | Builtin_rg => tool_rg effects (context tt) args
+  | Builtin_sed => tool_sed effects (context tt) args
+  | Builtin_find => tool_find effects (context tt) args
+  | Builtin_xargs => tool_xargs effects (context tt) args
+  | Builtin_sort => tool_sort effects (context tt) args
+  | Builtin_uniq => tool_uniq effects (context tt) args
+  | Builtin_cut => tool_cut effects (context tt) args
+  | Builtin_tr => tool_tr effects (context tt) args
+  | Builtin_seq => tool_seq effects (context tt) args
+  | Builtin_tac => tool_tac effects (context tt) args
+  | Builtin_rev => tool_rev effects (context tt) args
+  | Builtin_paste => tool_paste effects (context tt) args
+  | Builtin_comm => tool_comm effects (context tt) args
+  | Builtin_diff => tool_diff effects (context tt) args
+  | Builtin_cmp => tool_cmp effects (context tt) args
+  | Builtin_mktemp => tool_mktemp effects (context tt) args
+  | Builtin_date => tool_date effects (context tt) args
+  | _ => unselected tt
+  end.
+
+Definition main := (classify, @run_tool).

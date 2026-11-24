@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_command_tools': ("shell_command_tools", set(),
+                            {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'shell_state_builtins': ("shell_state_builtins", set(),
                              {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2844,6 +2847,7 @@ MODULES = {
         "tree_exactly_declared", "declared_commands_selected", "echo_has_no_path_query", "empty_name_is_external",
         "git_without_jj_is_external", "git_with_jj_uses_wrapper", "bare_command_uses_lookup",
         "command_operand_recurses", "command_path_operand_recurses", "command_empty_operand_uses_lookup",
+        "text_tools_call_their_selected_provider", "non_tools_use_the_original_fallback",
     }, set()),
     "kernel_image": ("kernel_image", {
         "native_image_release_uses_original_iteration", "native_image_bad_preserves_exception_provider",
@@ -2894,6 +2898,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_command_tools': ("shell_command_tools_primitives.definition",),
+
     'shell_state_builtins': ("shell_io_native.definition", "shell_state_builtins_primitives.definition"),
 
     'kernel_high_provider': ("kernel_proc_layout_native.definition", "guest_layout_native.definition",
@@ -3745,7 +3751,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {"shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],

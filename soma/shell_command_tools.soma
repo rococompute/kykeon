@@ -1,0 +1,39 @@
+(** Attach the checked shell tool routes to the public command modules. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_command_tools_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition tools (head tail : context -> list string -> promise PrimInt63.int) :=
+  Native.Export (
+    cat <- Native.Call_callback call_cat tt ;;
+    wc <- Native.Call_callback call_wc tt ;;
+    grep <- Native.Call_callback call_grep tt ;;
+    rg <- Native.Call_callback call_rg tt ;;
+    sed <- Native.Call_callback call_sed tt ;;
+    find <- Native.Call_callback call_find tt ;;
+    xargs <- Native.Call_callback call_xargs tt ;;
+    sort <- Native.Call_callback call_sort tt ;;
+    uniq <- Native.Call_callback call_uniq tt ;;
+    cut <- Native.Call_callback call_cut tt ;;
+    tr <- Native.Call_callback call_tr tt ;;
+    seq <- Native.Call_callback call_seq tt ;;
+    tac <- Native.Call_callback call_tac tt ;;
+    rev <- Native.Call_callback call_rev tt ;;
+    paste <- Native.Call_callback call_paste tt ;;
+    comm <- Native.Call_callback call_comm tt ;;
+    diff <- Native.Call_callback call_diff tt ;;
+    cmp <- Native.Call_callback call_cmp tt ;;
+    mktemp <- Native.Call_callback call_mktemp tt ;;
+    date <- Native.Call_callback call_date tt ;;
+
+    route <- Native.Call_callback run tt ;;
+    effects <- Native.Call_callback build
+      (cat,(head,(tail,(wc,(grep,(rg,(sed,(find,(xargs,(sort,(uniq,(cut,(tr,(seq,
+       (tac,(rev,(paste,(comm,(diff,(cmp,(mktemp,date))))))))))))))))))))) ;;
+    Native.Return (route effects)).
+
+Definition main := tools.

@@ -1,0 +1,37 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Abbreviation status := (promise PrimInt63.int).
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type builtin := "Shell_command.builtin_kind".
+OCaml Native External Type effects (C : Type; R : Type) := "Shell_command.tool_effects".
+Local Abbreviation route := (context -> list string -> status).
+
+OCaml Native External Value call_cat : route := "Textutil.cat".
+OCaml Native External Value call_wc : route := "Textutil.wc".
+OCaml Native External Value call_grep : route := "Search.grep".
+OCaml Native External Value call_rg : route := "Search.rg".
+OCaml Native External Value call_sed : route := "Sed.run".
+OCaml Native External Value call_find : route := "Findx.find".
+OCaml Native External Value call_xargs : route := "Findx.xargs".
+OCaml Native External Value call_sort : route := "Textutil.sort".
+OCaml Native External Value call_uniq : route := "Textutil.uniq".
+OCaml Native External Value call_cut : route := "Textutil.cut".
+OCaml Native External Value call_tr : route := "Textutil.tr".
+OCaml Native External Value call_seq : route := "Textutil.seq".
+OCaml Native External Value call_tac : route := "Textutil.tac".
+OCaml Native External Value call_rev : route := "Textutil.rev".
+OCaml Native External Value call_paste : route := "Textutil.paste".
+OCaml Native External Value call_comm : route := "Textutil.comm".
+OCaml Native External Value call_diff : route := "Textutil.diff".
+OCaml Native External Value call_cmp : route := "Textutil.cmp".
+OCaml Native External Value call_mktemp : route := "Textutil.mktemp".
+OCaml Native External Value call_date : route := "Textutil.date".
+
+OCaml Native Build build : route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route -> route ->
+  effects context status :=
+  "tool_cat" "tool_head" "tool_tail" "tool_wc" "tool_grep" "tool_rg" "tool_sed" "tool_find" "tool_xargs" "tool_sort" "tool_uniq" "tool_cut" "tool_tr" "tool_seq" "tool_tac" "tool_rev" "tool_paste" "tool_comm" "tool_diff" "tool_cmp" "tool_mktemp" "tool_date".
+OCaml Native External Value run :
+  effects context status -> (unit -> status) -> builtin ->
+  (unit -> context) -> list string -> status := "Shell_command.run_tool".
