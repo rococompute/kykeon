@@ -26,14 +26,11 @@ type 'a json_value = 'a Pinbox_json.json =
   | Arr of 'a json_value list | Obj of (string * 'a json_value) list
 type json = float json_value
 
-let utf8 = Pinbox_json_adapter.utf8
-let parse_json s = match Pinbox_json_adapter.parse_json s with
+let _, (utf8, (parse_native_json, (quote, (obj, text)))) = Pinbox_json_native.commands
+let parse_json s = match parse_native_json s with
   | Ok value -> value
   | Error position -> raise(Failed(Pinbox_protocol.json_parse_error string_of_int position))
-let quote = Pinbox_json_adapter.quote
-let obj = Pinbox_json_adapter.obj
 let member = Pinbox_json.member
-let text = Pinbox_json_adapter.text
 
 (* ---------- where the inbox is ---------- *)
 type inbox = Pinbox_config.inbox = { host : string; addr : string; port : int; token : string }

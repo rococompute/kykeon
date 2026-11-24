@@ -187,4 +187,18 @@ Definition text {F B} (native : intrinsics F B) key value := match member key va
  | Str value => value | Num value => native_format_float native value
  | Bool value => if value then "true" else "false" | _ => "" end.
 Definition obj (quote : string -> string) fields := "{" ++ String.concat ", " (map_tail (fun '(key,value) => quote key ++ ": " ++ quote value) fields) ++ "}".
-Definition main := (@start,@step,utf8_codes,@quote_start,@quote_step,obj,@member,@text).
+Definition start_parse {F B} (native : intrinsics F B) text : action F B :=
+  More (start native text).
+Definition advance_parse {F B} (native : intrinsics F B) (phase : action F B) :=
+  match phase with More state => step native state | _ => phase end.
+Definition finish_parse {F B A} (success : json F -> A) (failure : nat -> A)
+    (phase : action F B) : option A :=
+  match phase with More _ => None | Done value => Some (success value) | Bad position => Some (failure position) end.
+Definition start_quote {F B} (native : intrinsics F B) text : quote_action B :=
+  Quote_more (quote_start native text).
+Definition advance_quote {F B} (native : intrinsics F B) (phase : quote_action B) :=
+  match phase with Quote_more state => quote_step native state | _ => phase end.
+Definition finish_quote {B} (phase : quote_action B) :=
+  match phase with Quote_done value => Some value | _ => None end.
+Definition main := (@start,@step,utf8_codes,@quote_start,@quote_step,obj,@member,@text,
+  @start_parse,@advance_parse,@finish_parse,@start_quote,@advance_quote,@finish_quote).

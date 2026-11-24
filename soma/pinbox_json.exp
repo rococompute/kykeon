@@ -37,3 +37,12 @@ Theorem quote_plain_byte_advances : forall F B (native : intrinsics F B) state c
  quote_step native state = Quote_more (Quote_state (advance (quote_input state) 1)
   (native_add native (quote_output state) c)).
 Proof. intros F B native state c H H0. unfold quote_step. now rewrite H,H0. Qed.
+
+Theorem native_parse_preserves_success_value : forall (F B A : Type)
+  (success : json F -> A) failure value,
+  finish_parse success failure (@Done F B value) = Some (success value).
+Proof. reflexivity. Qed.
+
+Theorem native_quote_preserves_completed_text : forall (B : Type) value,
+  finish_quote (@Quote_done B value) = Some value.
+Proof. reflexivity. Qed.

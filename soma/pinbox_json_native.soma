@@ -1,0 +1,56 @@
+(** Native providers for the checked JSON byte and quoting state machines. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import pinbox_json_primitives.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation providers := (intrinsics real buffer).
+Local Notation parse_result := (Native.result (json real) nat).
+
+Definition parsing (native : providers) :=
+  start <- Native.Call_callback start_parse tt ;;
+  advance <- Native.Call_callback advance_parse tt ;;
+  finish <- Native.Call_callback (finish_parse parse_result) tt ;;
+  Native.New_callback (fun _ (text : string) =>
+    Native.loop_values (advance native) (finish (@Native.Ok _ _) (@Native.Error _ _)) (start native text)).
+
+Definition quoting (native : providers) :=
+  start <- Native.Call_callback start_quote tt ;;
+  advance <- Native.Call_callback advance_quote tt ;;
+  finish <- Native.Call_callback finish_quote tt ;;
+  Native.New_callback (fun _ (text : string) =>
+    Native.loop_values (advance native) finish (start native text)).
+
+Definition parse_with native := Native.Export (parsing native).
+Definition quote_with native := Native.Export (quoting native).
+
+Definition commands_program :=
+  hex <- Native.Call_callback hex tt ;;
+  float <- Native.Call_callback float tt ;;
+  character <- Native.Call_callback character tt ;;
+  code <- Native.Call_callback code tt ;;
+  format <- Native.Call_callback format tt ;;
+  length <- Native.Call_callback length tt ;;
+  get <- Native.Call_callback get tt ;;
+  sub <- Native.Call_callback sub tt ;;
+  new_buffer <- Native.Call_callback new_buffer tt ;;
+  add_char <- Native.Call_callback add_char tt ;;
+  keep_char <- Native.Call_callback retained_char tt ;;
+  keep_string <- Native.Call_callback retained_string tt ;;
+  contents <- Native.Call_callback contents tt ;;
+  iterate <- Native.Call_callback iterate tt ;;
+  codes <- Native.Call_callback utf8_codes tt ;;
+  object_with <- Native.Call_callback object_with tt ;;
+  text_with <- Native.Call_callback text_with tt ;;
+  native <- Native.Call_callback make_providers (hex, (float, (character, (code, (format, (length,
+    (get, (sub, (new_buffer, ((fun output byte => keep_char output output byte),
+    ((fun output text => keep_string output output text), contents))))))))))) ;;
+  parse <- parsing native ;;
+  quote <- quoting native ;;
+  utf8 <- Native.Pure_callback2 (fun (output : pinbox_json_primitives.buffer) (code : PrimInt63.int) =>
+    iterate (fun n => add_char output (character n)) (codes code)) ;;
+  Native.Return (native, (utf8, (parse, (quote, (object_with quote, text_with native))))).
+Definition commands := Native.Export commands_program.
+Definition main := (commands, parse_with, quote_with).

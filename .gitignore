@@ -136,6 +136,8 @@ unikernel/lx/kernel_filesystem.mli
 
 unikernel/lx/pinbox_json.ml
 unikernel/lx/pinbox_json.mli
+unikernel/lx/pinbox_json_native.ml
+unikernel/lx/pinbox_json_native.mli
 
 unikernel/lx/search_output.ml
 unikernel/lx/search_output.mli

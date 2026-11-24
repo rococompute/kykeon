@@ -1,0 +1,9 @@
+Theorem native_parse_has_unbounded_driver : forall (native : providers),
+  parsing native =
+    Native.Bind (Native.Call_callback start_parse tt) (fun start =>
+    Native.Bind (Native.Call_callback advance_parse tt) (fun advance =>
+    Native.Bind (Native.Call_callback (finish_parse parse_result) tt) (fun finish =>
+    Native.New_callback (fun _ (text : string) =>
+      Native.loop_values (advance native) (finish (@Native.Ok _ _) (@Native.Error _ _))
+        (start native text))))).
+Proof. reflexivity. Qed.
