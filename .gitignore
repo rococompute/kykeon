@@ -647,3 +647,6 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/textutil_core_native.ml
 /unikernel/lx/textutil_core_native.mli
+
+/unikernel/lx/elf_layout.ml
+/unikernel/lx/elf_layout.mli

@@ -1,0 +1,24 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation word := PrimInt63.int.
+Local Notation range := (Native.triple word word bool).
+OCaml Native Algebraic loaded_image := [
+  image := { entry : word; prog_entry : word; phdr : word; phnum : word;
+             interp_base : word; brk : word; maps : list (word * word); fixed : list range }
+].
+OCaml Native External Type parsed_image (R : Type) := "Elf_load.image".
+OCaml Native External Type int32 := "Int32.t".
+OCaml Native External Type int64 := "Int64.t".
+OCaml Native External Value raw_u16 : string -> word -> word := "String.get_uint16_le".
+OCaml Native External Value raw_u32 : string -> word -> int32 := "String.get_int32_le".
+OCaml Native External Value raw_u64 : string -> word -> int64 := "String.get_int64_le".
+OCaml Native External Value widen32 : int32 -> word := "Int32.to_int".
+OCaml Native External Value widen64 : int64 -> word := "Int64.to_int".
+OCaml Native Record Factory make_image :
+  word -> word -> word -> word -> word -> word -> list (word * word) -> list range -> image :=
+  "entry" "prog_entry" "phdr" "phnum" "interp_base" "brk" "maps" "fixed".
+OCaml Native External Value project_loaded :
+  (word -> word -> word -> word -> word -> word -> list (word * word) -> list range -> image) ->
+  parsed_image range -> image := "Elf_load.public_shape".

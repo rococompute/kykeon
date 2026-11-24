@@ -1,0 +1,35 @@
+(** Preserve the public image and exception layout and the native ELF readers. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import elf_layout_native.
+Local Open Scope uint63_scope.
+Local Notation word := PrimInt63.int.
+Local Notation range := (Native.triple word word bool).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition mask32 := 4294967295%uint63.
+Definition unsigned_word (get : string -> word -> int32) (widen : int32 -> word)
+    (source : string) (offset : word) := PrimInt63.land (widen (get source offset)) mask32.
+
+Definition u16 := Native.Export (Native.Call_callback raw_u16 tt).
+Definition u32 := Native.Export (
+  get <- Native.Call_callback raw_u32 tt ;;
+  widen <- Native.Call_callback widen32 tt ;;
+  Native.Return (unsigned_word get widen)).
+Definition u64 := Native.Export (
+  get <- Native.Call_callback raw_u64 tt ;;
+  widen <- Native.Call_callback widen64 tt ;;
+  Native.Return (fun (source : string) (offset : word) => widen (get source offset))).
+
+Definition copy_image : Native.entry (parsed_image range -> image) :=
+  Native.Export (
+    make <- Native.Call_callback make_image tt ;;
+    project <- Native.Call_callback project_loaded tt ;;
+    Native.Return (project make)).
+
+Definition pt_load := 1%uint63.
+Definition pt_interp := 3%uint63.
+Definition pt_phdr := 6%uint63.
+Definition main := (u16,u32,u64,copy_image,pt_load,pt_interp,pt_phdr).

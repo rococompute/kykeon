@@ -224,5 +224,13 @@ Definition load_program {N H F I} (ops : operations N H F I) bad node :=
 Definition load_with {N H F I} (ops : operations N H F I) bad node :=
   Native.Export (load_program ops bad node).
 
+(** Build the public storage with the original mode, ranges and segment list. *)
+Definition public_shape {F I : Type}
+    (make : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int ->
+       PrimInt63.int -> PrimInt63.int -> list (PrimInt63.int * PrimInt63.int) -> list F -> I)
+    (source : image F) :=
+  make (image_entry F source) (image_prog_entry F source) (image_phdr F source) (image_phnum F source)
+       (image_interp_base F source) (image_break F source) (image_maps F source) (image_fixed F source).
+
 Definition main := (@start, @step, @resolve_result, @no_interpreter, @interpreter_image,
-  append, @load_with).
+  append, @load_with, @public_shape).

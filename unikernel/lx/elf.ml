@@ -3,16 +3,7 @@
 
 open Lwt.Infix
 
-type image = {
-  entry : int; (* where to start: the interpreter's entry if any *)
-  prog_entry : int; (* AT_ENTRY *)
-  phdr : int;
-  phnum : int;
-  interp_base : int;
-  brk : int; (* end of the highest segment *)
-  maps : (int * int) list; (* relocatable mappings, owned by the process *)
-  fixed : (int * int * bool) list; (* an ET_EXEC's segments: start, len, writable *)
-}
+include Elf_layout.Layout
 
 (* Where a fixed-address (ET_EXEC) image goes, decided by the kernel:
    `Fresh: the ranges are free, map it normally; `Shared: another process
@@ -26,9 +17,9 @@ type claim =
 
 exception Bad of string
 
-let u16 s o = String.get_uint16_le s o
-let u32 s o = Int32.to_int (String.get_int32_le s o) land 0xffffffff
-let u64 s o = Int64.to_int (String.get_int64_le s o)
+let u16 = Elf_layout.u16
+let u32 = Elf_layout.u32
+let u64 = Elf_layout.u64
 
 let head node length =
   Elf_header.head_with {
@@ -48,7 +39,7 @@ let parse node =
     header=(fun typ flags off vaddr filesz memsz->{typ;flags;off;vaddr;filesz;memsz});
   }(fun message->Bad message)node
 
-let pt_load = 1 and pt_interp = 3 and pt_phdr = 6
+let pt_load, pt_interp, pt_phdr = Elf_layout.(pt_load, pt_interp, pt_phdr)
 
 (* Map the PT_LOAD segments; returns (bias, phdr address, maps, brk). *)
 let map_segments ?(claim : claim = fun ~ino:_ _ -> `Fresh) node etype phoff ph =
@@ -74,9 +65,7 @@ let load ?claim ~resolve node =
       |Elf_load.Header_offset->header.off|Elf_load.Header_filesz->header.filesz);
     range=(fun start length writable->start,length,writable);
     head;sub_text=String.sub;resolve;sync=Guest.sync_icache;
-    build_image=(fun image->{entry=image.Elf_load.image_entry;prog_entry=image.image_prog_entry;
-      phdr=image.image_phdr;phnum=image.image_phnum;interp_base=image.image_interp_base;
-      brk=image.image_break;maps=image.image_maps;fixed=image.image_fixed});
+    build_image=Elf_layout.copy_image;
   }(fun message->Bad message)node
 
 (* Initial-stack policy is checked Source; scalar/memory operations stay native. *)

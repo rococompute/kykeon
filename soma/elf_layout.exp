@@ -1,0 +1,3 @@
+Theorem unsigned_word_keeps_the_native_read_and_masks_high_bits : forall get widen source offset,
+   unsigned_word get widen source offset = PrimInt63.land (widen (get source offset)) 4294967295%uint63.
+Proof. reflexivity. Qed.
