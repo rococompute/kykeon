@@ -2,6 +2,8 @@
     native. Source owns targeting, live reads, memory order and map scopes.
     Generic native list append/filter preserve OCaml5 tail-mod-cons behavior. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
+Import process_wait_protocol.
 From Stdlib Require Import List Bool.
 Import kernel_policy.
 Import ListNotations.
@@ -138,4 +140,120 @@ Arguments Calls_sleep {P T I} duration result.
 Arguments Calls_sigreturn {P T I} thread continue.
 Arguments Calls_find_thread {P T I} pid threads continue.
 Arguments Calls_find_signal {P T I} thread numbers continue.
-Definition main:=(@sys_signal,@sys_sigaction,@sys_invalid_sigprocmask,@sys_sigprocmask,@sys_sigaltstack,@sys_sigsuspend,@sys_sigpending,@sys_sigtimedwait,@sys_sigreturn,@find_thread_step,@find_signal_step,@after_suspend).
+Definition policy_entries:=(@sys_signal,@sys_sigaction,@sys_invalid_sigprocmask,@sys_sigprocmask,@sys_sigaltstack,@sys_sigsuspend,@sys_sigpending,@sys_sigtimedwait,@sys_sigreturn,@find_thread_step,@find_signal_step,@after_suspend).
+
+Section Execution.
+Context {P T I : Type}.
+Local Notation word := PrimInt63.int.
+Record effects := {
+  arg : nat -> word;
+  process_member : word -> bool;
+  process_find : word -> option P;
+  same : P -> P -> bool;
+  pid : P -> word;
+  threads : P -> list T;
+  tid : T -> word;
+  pending : T -> list word;
+  pending_set : T -> list word -> unit;
+  append_pending : list word -> list word -> list word;
+  filter_pending : (word -> bool) -> list word -> list word;
+  interrupt : T -> option I;
+  interrupt_call : I -> unit;
+  notify : unit -> unit;
+  exit : P -> word -> unit;
+  lookup : P -> word -> option string;
+  replace : P -> word -> string -> unit;
+  peek : word -> word -> string;
+  poke : word -> string -> unit;
+  clear_memory : word -> word -> unit;
+  hi : unit -> word;
+  read32 : word -> word;
+  read64 : word -> word;
+  write32 : word -> word -> unit;
+  write64 : word -> word -> unit;
+  mask : T -> word;
+  mask_set : T -> word -> unit;
+  stack : T -> Native.triple word word word;
+  stack_set : T -> word -> word -> word -> unit;
+  wait : T -> promise (reply unit);
+  get : T -> word -> word;
+  set : T -> word -> word -> unit;
+  deliver : T -> word -> word -> word -> bool;
+  timespec : word -> option word;
+  sleep : word -> promise unit;
+  sigreturn : T -> unit
+}.
+
+Definition action := @calls_action P T I.
+Inductive dispatch :=
+| Finish_done (status : word)
+| Finish_wait (thread : T) (next : action)
+| Finish_sleep (duration result : word).
+
+Definition advance {A} (provide : unit -> A) (next : A -> action) :=
+  Native.Invoke provide (fun value => Native.Return (Native.Continue (next value))).
+
+Definition execute_step (e : effects) (plan : action) : Native.program (Native.progress action dispatch) :=
+  match plan with
+  | Calls_done value => Native.Return (Native.Finish (Finish_done value))
+  | Calls_arg index next => advance (fun _ => arg e index) next
+  | Calls_process_member pid next => advance (fun _ => process_member e pid) next
+  | Calls_process_find pid next => advance (fun _ => process_find e pid) next
+  | Calls_same first second next => advance (fun _ => same e first second) next
+  | Calls_pid p next => advance (fun _ => pid e p) next
+  | Calls_threads p next => advance (fun _ => threads e p) next
+  | Calls_tid t next => advance (fun _ => tid e t) next
+  | Calls_pending t next => advance (fun _ => pending e t) next
+  | Calls_pending_set t values next => advance (fun _ => pending_set e t values) (fun _ => next)
+  | Calls_append first second next => advance (fun _ => append_pending e first second) next
+  | Calls_filter values keep next => advance (fun _ => filter_pending e keep values) next
+  | Calls_interrupt t next => advance (fun _ => interrupt e t) next
+  | Calls_interrupt_call handle next => advance (fun _ => interrupt_call e handle) (fun _ => next)
+  | Calls_notify next => advance (notify e) (fun _ => next)
+  | Calls_exit p status next => advance (fun _ => exit e p status) (fun _ => next)
+  | Calls_lookup p number next => advance (fun _ => lookup e p number) next
+  | Calls_replace p number bytes next => advance (fun _ => replace e p number bytes) (fun _ => next)
+  | Calls_peek address length next => advance (fun _ => peek e address length) next
+  | Calls_poke address bytes next => advance (fun _ => poke e address bytes) (fun _ => next)
+  | Calls_zero address length next => advance (fun _ => clear_memory e address length) (fun _ => next)
+  | Calls_hi next => advance (hi e) next
+  | Calls_read32 address next => advance (fun _ => read32 e address) next
+  | Calls_read64 address next => advance (fun _ => read64 e address) next
+  | Calls_write32 address value next => advance (fun _ => write32 e address value) (fun _ => next)
+  | Calls_write64 address value next => advance (fun _ => write64 e address value) (fun _ => next)
+  | Calls_mask t next => advance (fun _ => mask e t) next
+  | Calls_mask_set t value next => advance (fun _ => mask_set e t value) (fun _ => next)
+  | Calls_stack t next => advance (fun _ => stack e t) (fun '(Native.Triple pointer flags size) => next pointer flags size)
+  | Calls_stack_set t pointer flags size next => advance (fun _ => stack_set e t pointer flags size) (fun _ => next)
+  | Calls_get t index next => advance (fun _ => get e t index) next
+  | Calls_set t index value next => advance (fun _ => set e t index value) (fun _ => next)
+  | Calls_deliver t number code address next => advance (fun _ => deliver e t number code address) next
+  | Calls_timespec address next => advance (fun _ => timespec e address) next
+  | Calls_sigreturn t next => advance (fun _ => sigreturn e t) (fun _ => next)
+  | Calls_find_thread pid threads next => Native.Return (Native.Continue (find_thread_step pid threads next))
+  | Calls_find_signal t numbers next => Native.Return (Native.Continue (find_signal_step t numbers next))
+  | Calls_wait_map t next => Native.Return (Native.Finish (Finish_wait t next))
+  | Calls_sleep duration result => Native.Return (Native.Finish (Finish_sleep duration result))
+  end.
+
+Definition sync_program ops initial :=
+  Native.loop_then (execute_step ops) initial (fun ready => match ready with
+    | Finish_done value => Native.Return value
+    | _ => Native.Assert_failure "lx/kernel_signal_calls_adapter.ml" 55 38
+    end).
+
+Definition dispatch_program ops ready :=
+  match ready with
+  | Finish_done value => Native.Promise_return value
+  | Finish_wait t next => Native.Promise_map (fun _ => wait ops t)
+      (fun _ => Native.Export (sync_program ops next))
+  | Finish_sleep duration result => Native.Promise_map (fun _ => sleep ops duration)
+      (fun _ => Native.Export (Native.Return result))
+  end.
+
+Definition synchronous ops initial := Native.Export (sync_program ops initial).
+Definition perform ops initial :=
+  Native.Export (Native.loop_then (execute_step ops) initial (dispatch_program ops)).
+End Execution.
+
+Definition main := (policy_entries, @synchronous, @perform).

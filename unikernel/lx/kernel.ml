@@ -925,15 +925,15 @@ let process_call_effects ~arg ~path = {
 (* ---------------- the system call table ---------------- *)
 
 module Signal_calls = Kernel_signal_calls
-module Signal_calls_runtime = Kernel_signal_calls_adapter
+module Signal_calls_runtime = Kernel_signal_calls
 let signal_call_effects arg = {
   Signal_calls_runtime.arg;process_member=(fun pid -> Hashtbl.mem procs pid);process_find=(fun pid -> Hashtbl.find_opt procs pid);same=(==);
   pid=(fun p -> p.process_state.Process.proc_pid);threads=(fun p -> p.process_state.Process.proc_threads);tid=(fun th -> th.tid);
-  pending=(fun th -> th.pending);pending_set=(fun th values -> th.pending <- values);append=List.append;filter=List.filter;
+  pending=(fun th -> th.pending);pending_set=(fun th values -> th.pending <- values);append_pending=List.append;filter_pending=List.filter;
   interrupt=(fun th -> th.interrupt);interrupt_call=(fun interrupt -> interrupt ());notify;exit=proc_exit;
   lookup=(fun p number -> Hashtbl.find_opt p.process_state.Process.proc_sigact number);
   replace=(fun p number bytes -> Hashtbl.replace p.process_state.Process.proc_sigact number bytes);
-  peek=Guest.peek;poke=Guest.poke;zero=(fun address length -> Guest.memset address 0 length);hi=(fun () -> !Mem.hi);
+  peek=Guest.peek;poke=Guest.poke;clear_memory=(fun address length -> Guest.memset address 0 length);hi=(fun () -> !Mem.hi);
   read32=Guest.get_u32;read64=Guest.get_u64;write32=Guest.set_u32;write64=Guest.set_u64;
   mask=(fun th -> th.sigmask);mask_set=(fun th mask -> th.sigmask <- mask);stack=(fun th -> th.altstack);stack_set=(fun th pointer flags size -> th.altstack <- (pointer,flags,size));
   wait=(fun th -> wait_until th (fun () -> (None:unit option)));

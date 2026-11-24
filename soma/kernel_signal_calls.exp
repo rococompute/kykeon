@@ -76,3 +76,11 @@ Proof. reflexivity. Qed.
 Theorem missing_new_mask_pointer_skips_how : forall P T I thread,
  reply_arg(reply_arg(@sys_sigprocmask P T I thread)zero)zero=Calls_done zero.
 Proof. reflexivity. Qed.
+Theorem native_wait_maps_the_supplied_continuation : forall P T I (ops : @effects P T I) thread next,
+ dispatch_program ops (Finish_wait thread next) =
+ Native.Promise_map (fun _ => wait ops thread) (fun _ => Native.Export (sync_program ops next)).
+Proof. reflexivity. Qed.
+Theorem native_sleep_maps_the_supplied_result : forall P T I (ops : @effects P T I) duration result,
+ dispatch_program ops (Finish_sleep duration result) =
+ Native.Promise_map (fun _ => sleep ops duration) (fun _ => Native.Export (Native.Return result)).
+Proof. reflexivity. Qed.

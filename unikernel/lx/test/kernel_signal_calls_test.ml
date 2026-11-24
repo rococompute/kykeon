@@ -1,12 +1,12 @@
 module S=Kernel_signal_calls
-module A=Kernel_signal_calls_adapter
+module A=Kernel_signal_calls
 module R=Ocaml_kernel_signal_calls_reference
 module D=Kernel_syscall
 open R
 let effects arg={
  A.arg;process_member=R.process_member;process_find=R.process_find;same=R.same;pid=R.get_pid;threads=R.get_threads;tid=R.get_tid;
- pending=R.get_pending;pending_set=R.set_pending;append=R.append;filter=R.filter;interrupt=R.get_interrupt;interrupt_call=R.call_interrupt;notify=R.notify;exit=R.proc_exit;
- lookup=R.lookup;replace=R.replace;peek=Guest.peek;poke=Guest.poke;zero=(fun address length->Guest.memset address 0 length);hi=Mem.get_hi;
+ pending=R.get_pending;pending_set=R.set_pending;append_pending=R.append;filter_pending=R.filter;interrupt=R.get_interrupt;interrupt_call=R.call_interrupt;notify=R.notify;exit=R.proc_exit;
+ lookup=R.lookup;replace=R.replace;peek=Guest.peek;poke=Guest.poke;clear_memory=(fun address length->Guest.memset address 0 length);hi=Mem.get_hi;
  read32=Guest.get_u32;read64=Guest.get_u64;write32=Guest.set_u32;write64=Guest.set_u64;mask=R.get_mask;mask_set=R.set_mask;
  stack=R.get_stack;stack_set=(fun t pointer flags size->R.set_stack t(pointer,flags,size));wait=(fun(t:R.thread)->R.wait_until t(fun()->None));
  get=(fun t index->Guest.get t.ctx index);set=(fun t index value->Guest.set t.ctx index value);deliver=(fun t number code address->R.deliver t number ~code ~addr:address);
@@ -191,3 +191,67 @@ let ()=
  let escaped=try ignore(capture{base with kind=D.Sys_sigsuspend;args=[|0x1000;0;0;0;0;0|];wait=Parked}true);false with Harness_failure _->true in
  contract"missing resolver is a fixture failure, never a program result"escaped;
  Printf.printf"PASS: %d final strict signal-call comparisons/contracts.\n" !count
+
+let () =
+ let module Frozen = Kernel_signal_calls_adapter in
+ let source = effects (fun _ -> 0) in
+ let frozen = {
+  Frozen.arg=source.arg;process_member=source.process_member;process_find=source.process_find;
+  same=source.same;pid=source.pid;threads=source.threads;tid=source.tid;
+  pending=source.pending;pending_set=source.pending_set;append=source.append_pending;filter=source.filter_pending;
+  interrupt=source.interrupt;interrupt_call=source.interrupt_call;notify=source.notify;exit=source.exit;
+  lookup=source.lookup;replace=source.replace;peek=source.peek;poke=source.poke;zero=source.clear_memory;
+  hi=source.hi;read32=source.read32;read64=source.read64;write32=source.write32;write64=source.write64;
+  mask=source.mask;mask_set=source.mask_set;stack=source.stack;stack_set=source.stack_set;
+  wait=source.wait;get=source.get;set=source.set;deliver=source.deliver;
+  timespec=source.timespec;sleep=source.sleep;sigreturn=source.sigreturn
+ } in
+ let marker = Foreign 937 in
+ let observe perform =
+  let promise, resolver = Lwt.task () in
+  let scope = ref None in
+  let next = S.Calls_notify (S.Calls_done 3) in
+  let thread = {
+   tid=31;proc={process_state={Process.proc_pid=7;proc_threads=[];proc_sigact=Hashtbl.create 1};status=None};
+   ctx={Guest.id=31;regs=Array.make 40 0};sigmask=0;altstack=(0,0,0);pending=[];interrupt=None
+  } in
+  let wait actual = contract "wait receives the original thread" (actual == thread); promise in
+  let notify () = scope := Lwt.get R.scope; raise marker in
+  let mapped = Lwt.with_value R.scope (Some 700) (fun () ->
+   perform wait notify (S.Calls_wait_map (thread,next))) in
+  contract "maps an unresolved promise" (Lwt.state mapped = Lwt.Sleep);
+  Lwt.with_value R.scope (Some 999) (fun () -> Lwt.wakeup resolver `Intr);
+  contract "mapped callback retains registration context" (!scope = Some 700);
+  contract "mapped exception retains identity" (match Lwt.state mapped with Lwt.Fail e -> e == marker | _ -> false)
+ in
+ observe (fun wait notify -> Frozen.perform {frozen with wait;notify});
+ observe (fun wait notify -> A.perform {source with wait;notify});
+ let trace perform =
+  let owner = Weak.create 1 and stages = ref [] in
+  let observe () =
+   Gc.full_major (); Gc.full_major ();
+   stages := Weak.check owner 0 :: !stages
+  in
+  let pending, wake = Lwt.task () in
+  let[@inline never] start () =
+   let text = Bytes.to_string (Bytes.make 4096 'x') in
+   Weak.set owner 0 (Some text);
+   perform (fun _ -> observe (); pending) observe
+    (S.Calls_arg (0, fun _ ->
+      if String.length text = 4096 then S.Calls_sleep (25,7) else S.Calls_done 4))
+  in
+  let mapped = start () in
+  observe ();
+  Lwt.wakeup wake ();
+  contract "mapped sleep keeps the supplied result" (Lwt.state mapped = Lwt.Return 7);
+  observe ();
+  List.rev !stages
+ in
+ let expected = trace (fun sleep arg -> Frozen.perform {frozen with arg=(fun index -> arg (); frozen.arg index);sleep}) in
+ let actual = trace (fun sleep arg -> A.perform {source with arg=(fun index -> arg (); source.arg index);sleep}) in
+ if actual <> expected then begin
+  let show stages = String.concat "," (List.map string_of_bool stages) in
+  Printf.eprintf "Signal sleep Weak phases frozen=%s source=%s\n" (show expected) (show actual);
+  failwith "signal sleep retains a consumed action"
+ end;
+ Printf.printf "PASS: %d signal-call comparisons including frozen wait scope, identity and sleep Weak phases.\n" !count

@@ -996,7 +996,7 @@ lx/kernel_wait.ml: ../soma/kernel_wait.soma ../soma/kernel_wait.exp ../soma/kern
 lx/kernel_wait.mli: lx/kernel_wait.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_wait
 
-lx/kernel_signal_calls.ml: ../soma/kernel_signal_calls.soma ../soma/kernel_signal_calls.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_signal_calls.ml: ../soma/process_wait_protocol.definition ../soma/kernel_signal_calls.soma ../soma/kernel_signal_calls.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_signal_calls
 
 lx/kernel_signal_calls.mli: lx/kernel_signal_calls.ml
