@@ -1,0 +1,104 @@
+(** Build the public predicate and checked-command providers over the live shell. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_script_native shell_script_fields_native vfs_storage_native shell_checked_commands_native.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition node_view_of candidate :=
+  raw <-! node_kind candidate ;;
+  unwrap <-! (borrow1 unit node_view) tt ;;
+  choose <-! inspect tt ;;
+  Native.tail_invoke (fun _ => choose (unwrap file_node) (unwrap dir_node)
+    (unwrap symlink_node) (unwrap chr_node) (unwrap builtin_node) raw).
+
+Definition time_compare relation a b : Native.program bool :=
+  right <-! node_time b ;;
+  left <-! node_time a ;;
+  call relation (left,right).
+
+Definition read_flag owner flag :=
+  state <-! read_state owner ;;
+  check <-! is_errexit flag ;;
+  if check then call get_errexit state else
+  check <-! is_nounset flag ;;
+  if check then call nounset state else
+  check <-! is_xtrace flag ;;
+  if check then call xtrace_flag state else call get_pipefail state.
+
+Definition arithmetic_value arithmetic (text : string) : Native.program PrimInt63.int :=
+  Native.Protect (Native.tail_invoke (fun _ => arithmetic text))
+    (fun error =>
+      message <-! arith_error error ;;
+      match message with
+      | None => Native.Throw error
+      | Some text => Native.Raise_failure text
+      end).
+
+Definition evaluate owner native_map effects_map (getenv : string -> option string) set arithmetic dbl words := Native.Export (
+  base <-! expression tt ;;
+  view <- Native.New_callback (fun _ => node_view_of) ;;
+  size <-! file_size tt ;;
+  newer_time <- Native.New_callback2 (fun _ => time_compare newer) ;;
+  older_time <- Native.New_callback2 (fun _ => time_compare older) ;;
+  same <-! same_node tt ;;
+  native <-! make_native (base,(view,(size,(node_mode,(newer_time,(older_time,same)))))) ;;
+  lookup_node <- Native.New_callback2 (fun _ follow path =>
+    state <-! read_state owner ;;
+    directory <-! cwd state ;;
+    call lookup (follow,(directory,path))) ;;
+  variable <- Native.New_callback (fun _ name =>
+    Native.Invoke (fun _ => getenv name)
+      (fun value => Native.Return (match value with Some _ => true | None => false end))) ;;
+  flag <- Native.New_callback (fun _ => read_flag owner) ;;
+  numeric <- Native.New_callback (fun _ => arithmetic_value arithmetic) ;;
+  keep <-! keep_rematch tt ;;
+  update <-! with_environment tt ;;
+  clear <- Native.New_callback (fun _ _ =>
+    state <-! read_state owner ;;
+    current <-! environment state ;;
+    kept <-! filtered_environment (keep,current) ;;
+    call write_state (owner,update state kept)) ;;
+  syntax <-! ere tt ;;
+  build <- Native.New_callback (fun _ text => call compile (syntax,text)) ;;
+  execute <- Native.New_callback2 (fun _ regex text => call execute_regex (regex,text)) ;;
+  group <-! get_group tt ;;
+  effects <-! make_effects (lookup_node,(variable,(flag,(numeric,
+    (clear,(build,(execute,(group_count,(group,set))))))))) ;;
+  run <-! predicate_runner tt ;;
+  Native.Invoke (fun _ => effects_map effects) (fun effects =>
+    Native.Invoke (fun _ => native_map native) (fun native =>
+      Native.tail_invoke (fun _ => run native effects dbl words)))).
+
+Definition operation_of builtin :=
+  test <-! is_test builtin ;;
+  if test then call test_kind tt else
+  double <-! is_double builtin ;;
+  if double then call double_kind tt else
+  numeric <-! is_arithmetic builtin ;;
+  if numeric then call arithmetic_kind tt else
+  let_ <-! is_let builtin ;;
+  if let_ then call let_kind tt else call expression_kind tt.
+
+Definition run output test expr join arithmetic builtin name args := Native.Export (
+  operation <- operation_of builtin ;;
+  reverse <-! reverse_arguments tt ;;
+  pairs <-! map_pairs tt ;;
+  fold <-! fold_arguments tt ;;
+  stdout <- Native.New_callback2 (fun _ output text =>
+    write <-! check_stdout output ;;
+    Native.tail_invoke (fun _ => write text)) ;;
+  stderr <- Native.New_callback2 (fun _ output text =>
+    write <-! error_writer output ;;
+    Native.tail_invoke (fun _ => write text)) ;;
+  effects <-! make_checks (reverse,(pairs,(test,(expr,(join,(arithmetic,
+    (fold,(arith_error,(output,(stdout,stderr)))))))))) ;;
+  execute <-! check_runner tt ;;
+  Native.tail_invoke (fun _ => execute effects operation name args)).
+
+Definition main := (evaluate,run).

@@ -1,0 +1,4 @@
+Theorem launch_updates_the_current_state (A : Type) owner update (value : A) :
+  live_write owner update value =
+  Native.call_then read_state owner (fun state => Native.Call_callback write_state (owner,update state value)).
+Proof. reflexivity. Qed.

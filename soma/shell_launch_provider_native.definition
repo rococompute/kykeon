@@ -1,0 +1,56 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native shell_script_native shell_script_fields_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation reader := (unit -> promise string).
+Local Notation writer := (string -> promise unit).
+Local Notation status := (promise word).
+Local Notation context := (reader * out)%type.
+Local Notation scope := (cb unit status -> status).
+Local Notation cmd := (command (reference string)).
+Local Notation state := (shell_state cmd).
+Local Notation env := (list (string * string)).
+Local Notation funcs := (list (string * cmd)).
+Local Notation locals := (list (list (string * option string))).
+Local Notation trap := (option string).
+Local Notation buffer := shell_script_native.buffer.
+
+OCaml Native External Type flags := "Shell_launch.flag".
+OCaml Native External Type strings := "Shell_launch.string_intrinsics".
+OCaml Native External Type effects (B : Type; Q : Type) := "Shell_launch.effects".
+OCaml Native External Value arguments : strings := "Shell_launch_native.strings".
+OCaml Native Get stdout : out -> writer := "o".
+OCaml Native Build streams : writer -> writer -> out := "o" "e".
+OCaml Native Get get_trap : state -> trap := "state_exit_trap".
+OCaml Native Tag is_errexit : flags -> bool := "Shell_launch.Flag_errexit" 0.
+OCaml Native Tag is_nounset : flags -> bool := "Shell_launch.Flag_nounset" 0.
+OCaml Native Tag is_xtrace : flags -> bool := "Shell_launch.Flag_xtrace" 0.
+OCaml Native External Value with_errexit : state -> bool -> state := "Shell_state.with_errexit".
+OCaml Native External Value with_nounset : state -> bool -> state := "Shell_state.with_nounset".
+OCaml Native External Value with_xtrace : state -> bool -> state := "Shell_state.with_xtrace".
+OCaml Native External Value with_pipefail : state -> bool -> state := "Shell_state.with_pipefail".
+OCaml Native External Value with_arg0 : state -> string -> state := "Shell_state.with_arg0".
+OCaml Native External Value with_args : state -> list string -> state := "Shell_state.with_pos".
+OCaml Native External Value with_cond : state -> word -> state := "Shell_state.with_cond".
+OCaml Native External Value with_exit_trap : state -> trap -> state := "Shell_state.with_exit_trap".
+OCaml Native External Value with_status : state -> word -> state := "Shell_state.with_status".
+OCaml Native External Value with_locals : state -> locals -> state := "Shell_state.with_locals".
+OCaml Native External Value with_env : state -> env -> state := "Shell_state.with_env".
+OCaml Native Build make_launch :
+  strings -> string -> cb context (promise string) -> (string -> promise (Native.result string string)) ->
+  scope -> scope -> (context -> context) -> cb context context -> (string -> context -> status) ->
+  cb string unit -> cb (list string) unit -> cb unit unit -> cb unit unit -> cb word unit ->
+  cb trap unit -> cb unit trap -> cb flags (cb bool unit) -> cb word unit ->
+  cb unit env -> cb env unit -> cb unit buffer -> (word -> word -> promise string) ->
+  (string -> ascii -> option word) -> (string -> word -> word -> string) ->
+  (buffer -> string -> unit) -> (buffer -> string) -> cb context (cb string (promise unit)) ->
+  effects buffer context :=
+  "strings" "wrapper" "stdin" "read" "subshell" "script_exit" "empty_input" "merged_output" "run_script"
+  "arg0" "positions" "clear_functions" "clear_locals" "condition" "put_trap" "get_trap" "set_flag"
+  "set_status" "environment" "put_environment" "make_buffer" "read_descriptor" "index" "slice"
+  "append_text" "contents" "report".
+OCaml Native External Value run_launch : effects buffer context -> string -> list string -> context -> status :=
+  "Shell_launch.run".

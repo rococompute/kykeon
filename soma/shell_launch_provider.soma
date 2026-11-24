@@ -1,0 +1,76 @@
+(** Native launch providers read and update the live shell state in callback order. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import ListNotations.
+Import shell_io_native shell_script_native shell_script_fields_native shell_launch_provider_native.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition live_write {A : Type} owner update (value : A) :=
+  state <-! read_state owner ;;
+  call write_state (owner,update state value).
+
+Definition write_flag owner flag value :=
+  state <-! read_state owner ;;
+  errored <-! is_errexit flag ;;
+  if errored then
+    update <-! with_errexit tt ;; call write_state (owner,update state value)
+  else nounset <-! is_nounset flag ;;
+  if nounset then
+    update <-! with_nounset tt ;; call write_state (owner,update state value)
+  else traced <-! is_xtrace flag ;;
+  if traced then
+    update <-! with_xtrace tt ;; call write_state (owner,update state value)
+  else
+    update <-! with_pipefail tt ;; call write_state (owner,update state value).
+
+Definition run owner wrapper empty read read_fd scope exit_script execute allocate
+    index slice append contents name argv (stdin : unit -> Soma.Handles.promise string) output := Native.Export (
+  strings <-! arguments tt ;;
+  get_input <- Native.New_callback (fun _ context =>
+    let '(input,_) := context in Native.tail_invoke input) ;;
+  merged <- Native.New_callback (fun _ context =>
+    let '(input,output) := context in
+    write <-! stdout output ;;
+    merged <-! streams (write,write) ;;
+    Native.Return (input,merged)) ;;
+  arg0 <-! with_arg0 tt ;;
+  set_arg0 <- Native.New_callback (fun _ => live_write owner arg0) ;;
+  positions <-! with_args tt ;;
+  set_positions <- Native.New_callback (fun _ => live_write owner positions) ;;
+  functions <-! with_funcs tt ;;
+  clear_functions <- Native.New_callback (fun _ _ => live_write owner functions []) ;;
+  locals <-! with_locals tt ;;
+  clear_locals <- Native.New_callback (fun _ _ => live_write owner locals []) ;;
+  condition <-! with_cond tt ;;
+  set_condition <- Native.New_callback (fun _ => live_write owner condition) ;;
+  trap <-! with_exit_trap tt ;;
+  set_trap <- Native.New_callback (fun _ => live_write owner trap) ;;
+  read_trap <- Native.New_callback (fun _ _ =>
+    state <-! read_state owner ;; call get_trap state) ;;
+  set_flag <- Native.New_callback2 (fun _ => write_flag owner) ;;
+  status <-! with_status tt ;;
+  set_status <- Native.New_callback (fun _ => live_write owner status) ;;
+  read_environment <- Native.New_callback (fun _ _ =>
+    state <-! read_state owner ;; call environment state) ;;
+  environment <-! with_env tt ;;
+  set_environment <- Native.New_callback (fun _ => live_write owner environment) ;;
+  buffer <- Native.New_callback (fun _ _ => Native.tail_invoke (fun _ => allocate 256)) ;;
+  report <- Native.New_callback2 (fun _ context text =>
+    let '(_,output) := context in
+    write <-! error_writer output ;;
+    Native.tail_invoke (fun _ => write text)) ;;
+  effects <-! make_launch (strings,(wrapper,(get_input,(read,(scope,(exit_script,
+    ((fun context => (empty,snd context)),(merged,(execute,(set_arg0,(set_positions,(clear_functions,
+    (clear_locals,(set_condition,(set_trap,(read_trap,(set_flag,(set_status,(read_environment,
+    (set_environment,(buffer,(read_fd,(index,(slice,(append,(contents,report)))))))))))))))))))))))))) ;;
+  launch <-! run_launch tt ;;
+  Native.tail_invoke (fun _ => launch effects name argv (stdin,output))).
+
+Definition main := run.

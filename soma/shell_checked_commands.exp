@@ -1,0 +1,11 @@
+Theorem predicate_operations_observe_live_state owner flag :
+  read_flag owner flag =
+  Native.call_then read_state owner (fun state =>
+    Native.call_then is_errexit flag (fun check =>
+      if check then Native.Call_callback get_errexit state else
+      Native.call_then is_nounset flag (fun check =>
+        if check then Native.Call_callback nounset state else
+        Native.call_then is_xtrace flag (fun check =>
+          if check then Native.Call_callback xtrace_flag state else
+          Native.Call_callback get_pipefail state)))).
+Proof. reflexivity. Qed.

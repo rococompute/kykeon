@@ -1,0 +1,97 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_script_native shell_script_fields_native vfs_storage_native.
+
+Local Notation cb := Native.callback.
+Local Notation word := PrimInt63.int.
+Local Notation writer := (string -> promise unit).
+Local Notation status := (promise word).
+Local Notation env := (list (string * string)).
+Local Notation cmd := (command (reference string)).
+Local Notation state := (shell_state cmd).
+Local Notation pairs := (list (string * string)).
+Local Notation args := (list string).
+
+OCaml Native External Type regex := "Regex.t".
+OCaml Native External Type group := "Re.Group.t".
+OCaml Native External Type syntax := "Regex.syntax".
+OCaml Native External Type node_view := "Shell_predicates.predicate_node_kind".
+OCaml Native External Type option_flag := "Shell_predicates.predicate_option".
+OCaml Native External Type expression_native (R : Type; G : Type) := "Shell_predicates.expr_intrinsics".
+OCaml Native External Type native_ops (V : Type; R : Type; G : Type) := "Shell_predicates.test_intrinsics".
+OCaml Native External Type predicate_ops (V : Type; R : Type; G : Type) := "Shell_predicates.test_effects".
+Local Notation native := (native_ops node regex group).
+Local Notation effects := (predicate_ops node regex group).
+
+OCaml Native Get node_kind : node -> kind := "kind".
+OCaml Native Variant Dispatch inspect :
+  (unit -> node_view) -> (unit -> node_view) -> (unit -> node_view) ->
+  (unit -> node_view) -> (unit -> node_view) -> kind -> node_view :=
+  ["File" DiscardPayload; "Dir" DiscardPayload; "Symlink" DiscardPayload; "Chr" DiscardPayload; "Builtin" DiscardPayload].
+OCaml Native Constructor file_node : unit -> node_view := "Shell_predicates.Predicate_file" 0.
+OCaml Native Constructor dir_node : unit -> node_view := "Shell_predicates.Predicate_directory" 0.
+OCaml Native Constructor symlink_node : unit -> node_view := "Shell_predicates.Predicate_symlink" 0.
+OCaml Native Constructor chr_node : unit -> node_view := "Shell_predicates.Predicate_character" 0.
+OCaml Native Constructor builtin_node : unit -> node_view := "Shell_predicates.Predicate_builtin" 0.
+OCaml Native Get node_mode : node -> word := "mode".
+OCaml Native Get node_time : node -> timestamp := "mtime".
+OCaml Native External Callback newer : timestamp -> timestamp -> bool := "Stdlib.(>)".
+OCaml Native External Callback older : timestamp -> timestamp -> bool := "Stdlib.(<)".
+OCaml Native External Value file_size : node -> word := "Vfs.size".
+OCaml Native External Value same_node : node -> node -> bool := "Stdlib.(==)".
+OCaml Native External Value expression : expression_native regex group := "Shell_predicates_native.expr_native".
+OCaml Native Build make_native :
+  expression_native regex group -> cb node node_view -> (node -> word) -> cb node word ->
+  cb node (cb node bool) -> cb node (cb node bool) -> (node -> node -> bool) -> native :=
+  "expression_native" "node_kind" "node_size" "node_mode" "node_time_newer" "node_time_older" "node_same".
+
+OCaml Native External Callback lookup : forall (follow : bool) (cwd : string), string -> option node := "Vfs.lookup".
+OCaml Native Tag is_errexit : option_flag -> bool := "Shell_predicates.Predicate_errexit" 0.
+OCaml Native Tag is_nounset : option_flag -> bool := "Shell_predicates.Predicate_nounset" 0.
+OCaml Native Tag is_xtrace : option_flag -> bool := "Shell_predicates.Predicate_xtrace" 0.
+OCaml Native Get xtrace_flag : state -> bool := "state_xtrace".
+OCaml Native External Callback filtered_environment : ((string * string) -> bool) -> env -> env := "List.filter".
+OCaml Native External Value keep_rematch : ((string * string) -> bool) := "Shell_predicates.keep_rematch_binding".
+OCaml Native External Value with_environment : state -> env -> state := "Shell_state.with_env".
+OCaml Native External Value ere : syntax := "Regex_parser.ere_syntax".
+OCaml Native External Callback compile : syntax -> string -> Native.result regex string := "Regex.compile".
+OCaml Native External Callback execute_regex : regex -> string -> option group := "Regex.exec".
+OCaml Native Get group_count : regex -> word := "groups".
+OCaml Native External Value get_group : group -> word -> string := "Re.Group.get".
+OCaml Native Case arith_error : exception_value -> option string := "Shell_io.Layout.Arith_error" 1.
+OCaml Native Build make_effects :
+  cb bool (cb string (option node)) -> cb string bool -> cb option_flag bool -> cb string word ->
+  cb unit unit -> cb string (Native.result regex string) -> cb regex (cb string (option group)) ->
+  cb regex word -> (group -> word -> string) -> (string -> string -> unit) -> effects :=
+  "lookup" "variable" "option_flag" "arithmetic" "clear_rematch" "compile"
+  "execute" "group_count" "group" "set".
+OCaml Native External Value predicate_runner :
+  native -> effects -> bool -> pairs -> Native.result bool string := "Shell_predicates.test_eval_with".
+
+OCaml Native External Type operation := "Shell_checks.operation".
+OCaml Native External Type check_ops (O : Type) := "Shell_checks.effects".
+OCaml Native External Type builtin := "Shell_command.builtin_kind".
+OCaml Native Tag is_test : builtin -> bool := "Shell_command.Builtin_test" 0.
+OCaml Native Tag is_double : builtin -> bool := "Shell_command.Builtin_double_test" 0.
+OCaml Native Tag is_arithmetic : builtin -> bool := "Shell_command.Builtin_arithmetic" 0.
+OCaml Native Tag is_let : builtin -> bool := "Shell_command.Builtin_let" 0.
+OCaml Native Constructor test_kind : unit -> operation := "Shell_checks.Check_test" 0.
+OCaml Native Constructor double_kind : unit -> operation := "Shell_checks.Check_double" 0.
+OCaml Native Constructor arithmetic_kind : unit -> operation := "Shell_checks.Check_arithmetic" 0.
+OCaml Native Constructor let_kind : unit -> operation := "Shell_checks.Check_let" 0.
+OCaml Native Constructor expression_kind : unit -> operation := "Shell_checks.Check_expr" 0.
+OCaml Native Get check_stdout : out -> writer := "o".
+OCaml Native External Value reverse_arguments : args -> args := "List.rev".
+OCaml Native External Value map_pairs : (string -> string * string) -> args -> pairs := "List.map".
+OCaml Native External Value fold_arguments :
+  cb word (cb string word) -> word -> args -> word := "List.fold_left".
+OCaml Native Build make_checks :
+  (args -> args) -> ((string -> string * string) -> args -> pairs) ->
+  (bool -> pairs -> Native.result bool string) -> (args -> Native.result string string) ->
+  (string -> args -> string) -> (string -> word) -> (cb word (cb string word) -> word -> args -> word) ->
+  cb exception_value (option string) -> out -> cb out (cb string (promise unit)) ->
+  cb out (cb string (promise unit)) -> check_ops out :=
+  "reverse_args" "pairs" "test" "expression" "join" "arithmetic" "fold" "arithmetic_error"
+  "output" "stdout" "stderr".
+OCaml Native External Value check_runner : check_ops out -> operation -> string -> args -> status := "Shell_checks.run".

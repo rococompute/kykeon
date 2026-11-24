@@ -1,0 +1,33 @@
+let test_eval_with ~native_map ~effects_map io ~dbl args =
+  let module P = Shell_predicates in
+  let native : (Vfs.node, Regex.t, Re.Group.t) P.test_intrinsics = {
+    P.expression_native=Shell_predicates_native.expr_native;
+    node_kind=(fun node -> match node.Vfs.kind with
+      | File _ -> P.Predicate_file | Builtin _ -> P.Predicate_builtin | Dir _ -> P.Predicate_directory
+      | Symlink _ -> P.Predicate_symlink | Chr _ -> P.Predicate_character);
+    node_size=Vfs.size;node_mode=(fun node -> node.Vfs.mode);
+    node_time_newer=(fun a b -> a.Vfs.mtime > b.Vfs.mtime);
+    node_time_older=(fun a b -> a.Vfs.mtime < b.Vfs.mtime);node_same=(==);
+  } in
+  let effects : (Vfs.node,Regex.t,Re.Group.t) Shell_predicates.test_effects = {
+    lookup=(fun follow path -> Vfs.lookup ~follow ~cwd:io.state.State.state_cwd path);
+    variable=(fun name -> io_get io name <> None);
+    option_flag=(function P.Predicate_errexit -> io.state.State.state_errexit
+      | P.Predicate_nounset -> io.state.State.state_nounset | P.Predicate_xtrace -> io.state.State.state_xtrace
+      | P.Predicate_pipefail -> io.state.State.state_pipefail);
+    arithmetic=(fun text -> try arith_io io text with Arith_error message -> raise (Failure message));
+    clear_rematch=(fun () -> io.state <- State.with_env io.state (List.filter P.keep_rematch_binding io.state.State.state_env));
+    compile=(Regex.compile Regex.Ere);execute=(fun regex text -> Regex.exec regex text);
+    group_count=(fun regex -> regex.Regex.groups);group=Re.Group.get;set=(set_var io);
+  } in Shell_predicates.test_eval_with (native_map native) (effects_map effects) dbl args
+      | (Command.Builtin_double_test | Command.Builtin_test | Command.Builtin_arithmetic | Command.Builtin_let | Command.Builtin_expr as checked) ->
+          let operation = match checked with
+            | Command.Builtin_test -> Shell_checks.Check_test | Command.Builtin_double_test -> Shell_checks.Check_double
+            | Command.Builtin_arithmetic -> Shell_checks.Check_arithmetic | Command.Builtin_let -> Shell_checks.Check_let
+            | _ -> Shell_checks.Check_expr in
+          Shell_checks.run {
+            reverse_args=List.rev;pairs=List.map;test=(fun dbl args->test_eval io ~dbl args);expression=expr_eval;
+            join=String.concat;arithmetic=(arith_io io);fold=List.fold_left;
+            arithmetic_error=(function Arith_error message->Some message|_->None);output=out;
+            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
+          } operation name args

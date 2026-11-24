@@ -246,28 +246,13 @@ let scope_source_effects io out run_source =
 let printf_format = Shell_output_native.printf_format
 
 (* test / [ / [[ : args are (text, pattern) pairs *)
-let test_eval_with ~native_map ~effects_map io ~dbl args =
-  let module P = Shell_predicates in
-  let native : (Vfs.node, Regex.t, Re.Group.t) P.test_intrinsics = {
-    P.expression_native=Shell_predicates_native.expr_native;
-    node_kind=(fun node -> match node.Vfs.kind with
-      | File _ -> P.Predicate_file | Builtin _ -> P.Predicate_builtin | Dir _ -> P.Predicate_directory
-      | Symlink _ -> P.Predicate_symlink | Chr _ -> P.Predicate_character);
-    node_size=Vfs.size;node_mode=(fun node -> node.Vfs.mode);
-    node_time_newer=(fun a b -> a.Vfs.mtime > b.Vfs.mtime);
-    node_time_older=(fun a b -> a.Vfs.mtime < b.Vfs.mtime);node_same=(==);
-  } in
-  let effects : (Vfs.node,Regex.t,Re.Group.t) Shell_predicates.test_effects = {
-    lookup=(fun follow path -> Vfs.lookup ~follow ~cwd:io.state.State.state_cwd path);
-    variable=(fun name -> io_get io name <> None);
-    option_flag=(function P.Predicate_errexit -> io.state.State.state_errexit
-      | P.Predicate_nounset -> io.state.State.state_nounset | P.Predicate_xtrace -> io.state.State.state_xtrace
-      | P.Predicate_pipefail -> io.state.State.state_pipefail);
-    arithmetic=(fun text -> try arith_io io text with Arith_error message -> raise (Failure message));
-    clear_rematch=(fun () -> io.state <- State.with_env io.state (List.filter P.keep_rematch_binding io.state.State.state_env));
-    compile=(Regex.compile Regex.Ere);execute=(fun regex text -> Regex.exec regex text);
-    group_count=(fun regex -> regex.Regex.groups);group=Re.Group.get;set=(set_var io);
-  } in Shell_predicates.test_eval_with (native_map native) (effects_map effects) dbl args
+let test_eval_with
+    ~(native_map : (Vfs.node, Regex.t, Re.Group.t) Shell_predicates.test_intrinsics ->
+      (Vfs.node, Regex.t, Re.Group.t) Shell_predicates.test_intrinsics)
+    ~(effects_map : (Vfs.node, Regex.t, Re.Group.t) Shell_predicates.test_effects ->
+      (Vfs.node, Regex.t, Re.Group.t) Shell_predicates.test_effects)
+    io ~dbl (args : (string * string) list) : (bool, string) result =
+  Shell_checked_commands.evaluate io native_map effects_map (io_get io) (set_var io) (arith_io io) dbl args
 
 let test_eval = test_eval_with ~native_map:Fun.id ~effects_map:Fun.id
 
@@ -457,16 +442,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Shell_read_completion.read io consumable stdin Buffer.create String.iter Buffer.add_char
             Buffer.contents (set_var io) args
       | (Command.Builtin_double_test | Command.Builtin_test | Command.Builtin_arithmetic | Command.Builtin_let | Command.Builtin_expr as checked) ->
-          let operation = match checked with
-            | Command.Builtin_test -> Shell_checks.Check_test | Command.Builtin_double_test -> Shell_checks.Check_double
-            | Command.Builtin_arithmetic -> Shell_checks.Check_arithmetic | Command.Builtin_let -> Shell_checks.Check_let
-            | _ -> Shell_checks.Check_expr in
-          Shell_checks.run {
-            reverse_args=List.rev;pairs=List.map;test=(fun dbl args->test_eval io ~dbl args);expression=expr_eval;
-            join=String.concat;arithmetic=(arith_io io);fold=List.fold_left;
-            arithmetic_error=(function Arith_error message->Some message|_->None);output=out;
-            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
-          } operation name args
+          Shell_checked_commands.run out (fun dbl args -> test_eval io ~dbl args) expr_eval
+            String.concat (arith_io io) checked name args
       | Command.Builtin_trap -> trap_builtin io args
       | Command.Builtin_compgen ->
           Shell_read_completion.complete io out shell_builtins builtins starts_with unlines args
@@ -474,23 +451,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           (* shell state this interpreter does not keep *)
           Lwt.return 0
       | Command.Builtin_sh ->
-          let effects = {
-            Shell_launch.strings=Shell_launch_native.strings;wrapper=grok_wrapper;stdin=(fun (stdin,_) -> stdin());read=(read_path io);
-            subshell=(subshell io);script_exit;
-            empty_input=(fun (_,out) -> (Cmd.no_input,out));merged_output=(fun (stdin,out) -> (stdin,{o=out.o;e=out.o}));
-            run_script=(fun source (stdin,out) -> run_script io source ~stdin out);
-            arg0=(fun value -> io.state <- State.with_arg0 io.state value);
-            positions=(fun values -> io.state <- State.with_pos io.state values);
-            clear_functions=(fun () -> io.state <- State.with_funcs io.state []);clear_locals=(fun () -> io.state <- State.with_locals io.state []);
-            condition=(fun value -> io.state <- State.with_cond io.state value);
-            put_trap=(fun value -> io.state <- State.with_exit_trap io.state value);get_trap=(fun () -> io.state.State.state_exit_trap);
-            set_flag=(fun which value -> io.state <- (match which with Shell_launch.Flag_errexit -> State.with_errexit io.state value
-              | Shell_launch.Flag_nounset -> State.with_nounset io.state value | Shell_launch.Flag_xtrace -> State.with_xtrace io.state value | Shell_launch.Flag_pipefail -> State.with_pipefail io.state value));
-            set_status=(fun value -> io.state <- State.with_status io.state value);
-            environment=(fun () -> io.state.State.state_env);put_environment=(fun values -> io.state <- State.with_env io.state values);
-            make_buffer=(fun () -> Buffer.create 256);read_descriptor=(read_fd io);index=String.index_opt;slice=String.sub;append_text=Buffer.add_string;contents=Buffer.contents;
-            report=(fun (_,out) text -> out.e text);
-          } in Shell_launch.run effects name args (stdin,out)
+          Shell_launch_provider.run io grok_wrapper Cmd.no_input (read_path io) (read_fd io)
+            (subshell io) script_exit (fun text (stdin,out) -> run_script io text ~stdin out)
+            Buffer.create String.index_opt String.sub Buffer.add_string Buffer.contents name args stdin out
       | Command.Builtin_echo ->
           Shell_utilities.run_echo Shell_utilities.native_strings echo_escapes (fun text -> out.o text) args
       | Command.Builtin_printf ->
