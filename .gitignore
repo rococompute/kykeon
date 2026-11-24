@@ -608,3 +608,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/tty_root_runtime.ml
 
 /unikernel/lx/tty_root_runtime.mli
+
+/unikernel/lx/guest_layout.ml
+
+/unikernel/lx/guest_layout.mli

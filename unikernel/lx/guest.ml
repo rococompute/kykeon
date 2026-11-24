@@ -4,29 +4,15 @@
 
 type ctx = int
 
-exception Fault
-let () = Callback.register_exception "lx_fault" Fault
+include Guest_layout.Layout
 include Guest_abi_bindings.Guest_abi_native
 let space_new lo hi priv = space_new_ro lo hi priv 0 0
 
-(* Address translation for processes with a private address space (see
-   lx_space_new).  [lo, hi) of the process lives at [lo + delta, ...), and
-   addresses from [high_base] up are demand-paged: [page va] returns the
-   frame holding va's page (mapping one if va is reserved) or raises Fault.
-   The current process travels with Lwt's implicit storage, so a system call
-   that blocks and resumes later still reads and writes the right process. *)
-type space = { lo : int; hi : int; delta : int; page : int -> int; cow_lo : int; cow_hi : int }
-(* [cow_lo, cow_hi): a fork child's copy-on-write view of guest memory;
-   [page] gives the child's own copy of a page (copying it on first use) *)
-
-let high_base = 0x2_0000_0000 (* 8 GiB: above RAM and solo5's MMIO window *)
-let high_top = 0x100_0000_0000 (* 1 TiB: VA_BITS = 40 *)
-
-[@@@alert "-deprecated"]
-let space_key : space Lwt.key = Lwt.new_key ()
-let with_space sp f = Lwt.with_value space_key sp f
-let current_space () = Lwt.get space_key
-[@@@alert "+deprecated"]
+let high_base = Guest_layout.high_base
+let high_top = Guest_layout.high_top
+let space_key = Guest_layout.space_key
+let with_space value body = Guest_layout.with_space space_key value body
+let current_space = Guest_layout.current_space space_key
 
 module Policy=Guest_memory
 let native:space Policy.intrinsics={Policy.current=current_space;native_lo=(fun sp->sp.lo);native_hi=(fun sp->sp.hi);

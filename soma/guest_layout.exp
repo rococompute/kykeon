@@ -1,0 +1,3 @@
+Theorem space_key_uses_the_existing_scope :
+  space_key = Native.Export (Native.Call_callback new_space_key tt).
+Proof. reflexivity. Qed.

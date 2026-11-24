@@ -55,8 +55,8 @@ for name, text in (("implementation", implementation), ("interface", interface))
     assert "module Guest_abi_native" in text, name
 for text in inferred:
     assert declarations(text) == expected, "inferred Guest primitive interface changed"
-prefix, _, code = original.partition("external set_bounds")
-suffix = code[code.index("(* Address translation"):]
-assert guest == (prefix + "include Guest_abi_bindings.Guest_abi_native\n"
-                + "let space_new lo hi priv = space_new_ro lo hi priv 0 0\n\n" + suffix)
-print("PASS: all 27 Guest external declarations, both symbol slots, noalloc attributes and unaffected Guest source")
+assert "include Guest_abi_bindings.Guest_abi_native\n" in guest
+assert "include Guest_layout.Layout\n" in guest
+expected_adapters = original[original.index("module Policy"):]
+assert guest[guest.index("module Policy"):] == expected_adapters
+print("PASS: all 27 Guest external declarations, both symbol slots, noalloc attributes and unaffected Guest storage adapters")

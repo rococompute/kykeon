@@ -1,0 +1,17 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+Local Notation word := PrimInt63.int.
+OCaml Native Algebraic address_space := [
+  space := { lo : word; hi : word; delta : word; page : word -> word;
+             cow_lo : word; cow_hi : word }
+] Exceptions ["Fault"].
+OCaml Native Constructor fault_value : unit -> exception_value := "Fault" 0 In space.
+OCaml Native External Callback register_fault : string -> exception_value -> unit :=
+  "Callback.register_exception".
+OCaml Native External Type scope_key (A : Type) := "Lwt.key".
+OCaml Native External Callback new_space_key : unit -> scope_key space := "Lwt.new_key".
+OCaml Native External Value get_space : scope_key space -> option space := "Lwt.get".
+OCaml Native External Value use_space : forall (R : Type),
+  scope_key space -> option space -> (unit -> R) -> R := "Lwt.with_value".
