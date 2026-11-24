@@ -948,7 +948,7 @@
  (name sed_runtime_test)
  (modes exe byte)
  (enabled_if (= %{context_name} "default"))
- (modules sed_runtime_test sed_runtime_command_checks ocaml_sed_runtime_reference)
+ (modules sed_runtime_test sed_runtime_command_checks ocaml_sed_runtime_reference ocaml_sed_root_reference)
  (libraries shell_test_support lwt.unix)
  (flags (:standard -w -32-27-26-37-69)))
 (rule

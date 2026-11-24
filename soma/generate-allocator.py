@@ -1982,6 +1982,8 @@ MODULES = {
     'sed_native': ('sed_native', {
         'option_arg_required_keeps_names', 'option_arg_optional_keeps_names',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    'sed_root_runtime': ('sed_root_runtime', {'raise_layout_keeps_exception'},
+                         {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'sed_runtime': ('sed_runtime', {
         'empty_label_lookup',
         'first_label_wins',
@@ -2830,6 +2832,7 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "sed_root_runtime": ("sed_native_abi.definition", "sed_root_native.definition"),
     'kernel_process_access': ("kernel_proc_layout_native.definition", "kernel_process_access_primitives.definition"),
 
     "shell_expand": ("shell_expand_execution.definition",),
@@ -2945,6 +2948,71 @@ def render_tty_root(destination, products):
               "let feed_byte, (write, (type_, (read, (reply, (_, _))))) = Tty_stream_native.commands\n"
               "let params = Screen.params_buffer\n"
               "let csi = Tty_root_runtime.csi_with reply\nlet osc = Tty_root_runtime.osc_with reply\n").encode()
+
+
+def render_sed_root(destination, products):
+    schema = products["sed_root_runtime_native_algebraic.manifest"].decode().splitlines()
+    if len(schema) != 2:
+        raise RuntimeError("Missing checked Sed storage group")
+    symbol, _, _, filename, _ = shlex.split(schema[1])
+    if symbol != "sed_root_native.cmd":
+        raise RuntimeError("Unexpected checked Sed storage group")
+    owner = Path(filename).stem.capitalize()
+    nominal = products[filename].decode().split("\n", 1)[1]
+    nominal, count = re.subn(r"^(type|and) (\w+) = ",
+                             rf"\1 \2 = {owner}.\2 = ", nominal, flags=re.MULTILINE)
+    if count != 5:
+        raise RuntimeError("Unexpected checked Sed public layouts")
+    # The checked bindings use the ordinary polymorphic OCaml result type.
+    # Publish Sed's monomorphic result record after those bindings.
+    nominal, result = nominal.split("\nand result = ", 1)
+    result = "type result = " + result
+
+    receipt = json.loads((ROOT / "build/soma-sed_policy.json").read_text())
+    interface = (destination / "sed_policy.mli").read_bytes()
+    if hashlib.sha256(interface).hexdigest() != receipt["products"]["sed_policy.mli"]:
+        raise RuntimeError("Sed policy interface provenance differs")
+    declarations = []
+    for name, parameter in (("address", "'r "), ("second_address", "'r "), ("piece", "")):
+        cases = re.search(rf"^type {parameter}{name} =\n((?:\| [^\n]+\n)+)",
+                          interface.decode(), re.MULTILINE)
+        if cases is None:
+            raise RuntimeError("Missing checked Sed policy type " + name)
+        declarations.append(f"type {parameter}{name} = {parameter}Sed_policy.{name} =\n{cases[1]}")
+    names = ("execution_bindings", "parse_with", "parse", "flatten", "split_input", "apply_case",
+             "expand_repl", "substitute", "execute_runtime", "execute_with", "execute", "run_with", "run")
+    def nested_tuple(values):
+        pair = values[0]
+        for name in values[1:]:
+            pair = f"({pair}, {name})"
+        return pair
+    bindings = products.pop("sed_root_runtime_bindings.ml").decode()
+    products.pop("sed_root_runtime_bindings.mli", None)
+    runtime_interface = products.pop("sed_root_runtime.mli").decode()
+    runtime = products.pop("sed_root_runtime.ml").decode()
+    return ("(* Generated from checked Sed schemas and sed_root_runtime.soma. *)\n"
+            "exception Sed_error of string\n"
+            + "".join(declarations) +
+            "type addr = Regex.t address\n"
+            "type addr2 = Regex.t second_address\n"
+            + nominal + "\n"
+            "let visual = Sed_policy.visual\n"
+            "let spec = fst Sed_native.command_services\n"
+            "let " + ", ".join(names) + " =\n"
+            "  let module Checked : sig\n"
+            + runtime_interface +
+            "  end = struct\n"
+            "    module Sed_root_runtime_bindings = struct\n"
+            "      module Soma_handles = struct\n"
+            "        include Soma_handles\n"
+            "        exception Sed_error = Sed_error\n"
+            "      end\n"
+            + bindings + "    end\n" + runtime +
+            "  end in\n"
+            "  let " + nested_tuple(names) + " = Checked.public_api in\n"
+            "  " + ", ".join(names) + "\n"
+            "let apply_case (mode : [< `U | `L | `N]) text = apply_case (mode :> [`U | `L | `N]) text\n"
+            + result).encode()
 
 
 def render_cmd_root(destination, products):
@@ -3165,7 +3233,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
@@ -3278,6 +3346,8 @@ def generate(destination, module="allocator"):
             products["findx.ml"] = render_findx_root(destination, products)
         if module == "guest_public_runtime":
             products["guest.ml"] = render_guest_root()
+        if module == "sed_root_runtime":
+            products["sed.ml"] = render_sed_root(destination, products)
         if module == "cmd_root_runtime":
             products["cmd.ml"] = render_cmd_root(destination, products)
         if module == "tty_root_runtime":

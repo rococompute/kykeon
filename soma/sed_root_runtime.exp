@@ -1,0 +1,3 @@
+Theorem raise_layout_keeps_exception : forall message,
+  @raise_sed unit message = Native.Bind (Native.Call_callback sed_error message) Native.Throw.
+Proof. reflexivity. Qed.

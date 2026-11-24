@@ -764,4 +764,34 @@ Definition run_command_native{R I G}(native:substitution_intrinsics R G)(parser:
  (fun value=>Native.Export(match value with Command_status status=>Native.Return status
  |_=>Native.Assert_failure "lx/sed_runtime_adapter.ml" 138 68 end))))).
 
-Definition main := (@run_command_native,@run_native,@native_runtime_program,@runtime_step,@begin_execution,@begin_parse,@command_step,@begin_command,option_spec).
+(* The public root bridges the six native substitution fields without packing
+   them into an intermediate tuple or retaining the runtime command. *)
+Definition build_exec_subst {R} re repl global nth print wfile : execution_command R :=
+  Execute_substitute re repl global nth print wfile.
+
+Definition dispatch_execution {R A : Type}
+  (subst : option R -> list piece -> bool -> PrimInt63.int -> bool -> option string -> A)
+  (translate : string -> string -> A) (text : ascii -> string -> A)
+  (simple : ascii -> A) (quit : bool -> PrimInt63.int -> A) (label : unit -> A)
+  (branch : ascii -> string -> A) (read write : string -> A) command :=
+  match command with
+  | Execute_substitute re repl global nth print wfile => subst re repl global nth print wfile
+  | Execute_translate a b => translate a b
+  | Execute_text kind value => text kind value
+  | Execute_simple kind => simple kind
+  | Execute_quit print status => quit print status
+  | Execute_label => label tt
+  | Execute_branch kind name => branch kind name
+  | Execute_read file => read file
+  | Execute_write file => write file
+  end.
+
+Definition dispatch_content {R I A : Type}
+  (block : list I -> A) (label : string -> A) (execute : execution_command R -> A) content :=
+  match content with
+  | Native_block body => block body
+  | Native_label name => label name
+  | Native_execute command => execute command
+  end.
+
+Definition main := (@run_command_native,@run_native,@native_runtime_program,@runtime_step,@begin_execution,@begin_parse,@command_step,@begin_command,option_spec,@build_exec_subst,@dispatch_execution,@dispatch_content).

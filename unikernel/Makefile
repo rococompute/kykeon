@@ -173,6 +173,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module textutil_stream_command
 	python3 ../soma/generate-allocator.py --module textutil_stream_command_native
 	python3 ../soma/generate-allocator.py --module sed_runtime
+	python3 ../soma/generate-allocator.py --module sed_root_runtime
 	python3 ../soma/generate-allocator.py --module pinbox_walk
 	python3 ../soma/generate-allocator.py --module find_xargs
 	python3 ../soma/generate-allocator.py --module find_action
@@ -758,6 +759,7 @@ test: lx/kernel_process_access.ml lx/kernel_process_access.mli lx/shell_expand_r
 	python3 ../soma/generate-allocator.py --module textutil_stream_command
 	python3 ../soma/generate-allocator.py --module textutil_stream_command_native
 	python3 ../soma/generate-allocator.py --module sed_runtime
+	python3 ../soma/generate-allocator.py --module sed_root_runtime
 	python3 ../soma/generate-allocator.py --module pinbox_walk
 	python3 ../soma/generate-allocator.py --module find_xargs
 	python3 ../soma/generate-allocator.py --module find_action
@@ -1010,6 +1012,11 @@ lx/textutil_stream_command_native.ml: ../soma/textutil_stream_command_native.som
 
 lx/textutil_stream_command_native.mli: lx/textutil_stream_command_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module textutil_stream_command_native
+
+dist/agent.hvt test: lx/sed.ml
+
+lx/sed.ml: ../soma/sed_root_runtime.soma ../soma/sed_root_runtime.exp ../soma/sed_root_native.definition ../soma/sed_native_abi.definition ../soma/generate-allocator.py lx/sed_native.mli lx/sed_runtime.mli lx/sed_policy.mli
+	python3 ../soma/generate-allocator.py --module sed_root_runtime
 
 lx/sed_native.ml: ../soma/sed_native.soma ../soma/sed_native.exp ../soma/sed_native_abi.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module sed_native

@@ -1,0 +1,198 @@
+(** Public Sed assembly over native storage and the existing parser and runtime. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import sed_native_abi sed_root_native.
+
+Local Open Scope string_scope.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition stored_command_program :=
+  select <- call (dispatch_content cmd) tt ;;
+  execute <- call (dispatch_execution cmd) tt ;;
+  group <- call (borrow (list instr) cmd) tt ;;
+  name <- call (borrow string cmd) tt ;;
+  kind <- call (borrow ascii cmd) tt ;;
+  both <- call (borrow2 string string cmd) tt ;;
+  token <- call (borrow2 ascii string cmd) tt ;;
+  status <- call (borrow2 bool PrimInt63.int cmd) tt ;;
+  six <- call (borrow6 _ _ _ _ _ _ _) tt ;;
+  pieces <- call convert_native_pieces tt ;;
+  subst <- Native.New_callback6 (fun _ re repl global nth print wfile =>
+    call make_subst (re,(pieces repl,(global,(nth,(print,wfile)))))) ;;
+  translate <- Native.New_callback2 (fun _ a b => call make_trans (a,b)) ;;
+  text <- Native.New_callback2 (fun _ kind value => call make_text (kind,value)) ;;
+  quit <- Native.New_callback2 (fun _ print status => call make_quit (print,status)) ;;
+  branch <- Native.New_callback2 (fun _ kind name => call make_branch (kind,name)) ;;
+  fallback <- call make_label "" ;;
+  let run := execute (six subst) (both translate) (token text)
+    (kind make_simple) (status quit) (fun _ => fallback) (token branch)
+    (name make_read) (name make_write) in
+  Native.Return (select (group make_block) (name make_label) run).
+
+Definition execution_command_program :=
+  select <- call (dispatch_command (runtime_execution regex)) tt ;;
+  get <- call ins_command tt ;;
+  group <- call (borrow (list instr) (runtime_execution regex)) tt ;;
+  name <- call (borrow string (runtime_execution regex)) tt ;;
+  kind <- call (borrow ascii (runtime_execution regex)) tt ;;
+  both <- call (borrow2 string string (runtime_execution regex)) tt ;;
+  token <- call (borrow2 ascii string (runtime_execution regex)) tt ;;
+  status <- call (borrow2 bool PrimInt63.int (runtime_execution regex)) tt ;;
+  build_subst <- call build_exec_subst tt ;;
+  pieces <- call convert_pieces tt ;;
+  label <- Native.New_callback (fun _ (_ : list instr) => call exec_label tt) ;;
+  skip <- Native.New_callback (fun _ (_ : string) => call exec_label tt) ;;
+  translate <- Native.New_callback2 (fun _ a b => call exec_trans (a,b)) ;;
+  text <- Native.New_callback2 (fun _ kind value => call exec_text (kind,value)) ;;
+  quit <- Native.New_callback2 (fun _ print status => call exec_quit (print,status)) ;;
+  branch <- Native.New_callback2 (fun _ kind name => call exec_branch (kind,name)) ;;
+  let run := select (group label)
+    (fun re repl global nth print wfile => build_subst re (pieces repl) global nth print wfile)
+    (both translate) (token text) (kind exec_simple) (status quit) (name skip)
+    (token branch) (name exec_read) (name exec_write) in
+  Native.Return (fun ins => run (get ins)).
+
+Definition instructions_program :=
+  store <- stored_command_program ;;
+  command <- execution_command_program ;;
+  get_command <- call ins_command tt ;;
+  address <- call convert_native_address tt ;;
+  second_address <- call convert_native_second tt ;;
+  store_first <- call convert_address tt ;;
+  store_second <- call convert_second tt ;;
+  first <- call ins_first tt ;;
+  second <- call ins_second tt ;;
+  negative <- call ins_negated tt ;;
+  active <- call ins_active tt ;;
+  ending <- call ins_ending tt ;;
+  setactive <- call set_active tt ;;
+  setending <- call set_ending tt ;;
+  make <- Native.New_callback2 (fun _ header content =>
+    Native.Invoke (fun _ => store content) (fun command =>
+    negated <- call get_header_negated header ;;
+    second <- call get_header_second header ;;
+    Native.Invoke (fun _ => option_map second_address second) (fun a2 =>
+    first <- call get_header_first header ;;
+    Native.Invoke (fun _ => option_map address first) (fun a1 =>
+    call make_instr (a1,(a2,(negated,(command,(false,0))))))))) ;;
+  body <- Native.New_callback (fun _ ins => call block_body (get_command ins)) ;;
+  readfile <- Native.New_callback (fun _ ins => call readfile_name (get_command ins)) ;;
+  label <- Native.New_callback (fun _ ins => call label_name (get_command ins)) ;;
+  metadata <- Native.New_callback (fun _ ins =>
+    Native.Invoke (fun _ => ending ins) (fun range_end =>
+    Native.Invoke (fun _ => active ins) (fun in_range =>
+    Native.Invoke (fun _ => negative ins) (fun negated =>
+    Native.Invoke (fun _ => option_map store_second (second ins)) (fun a2 =>
+    Native.Invoke (fun _ => option_map store_first (first ins)) (fun a1 =>
+    call make_meta (a1,(a2,(negated,(in_range,range_end)))))))))) ;;
+  flags <- Native.New_callback (fun _ ins => call make_flags
+    ((match second ins with Some _ => true | None => false end),(active ins,negative ins))) ;;
+  bindings <- Native.New_callback (fun _ substitute =>
+    supplied <- Native.New_callback5 (fun _ ins re global nth text =>
+      field <- call substitution_repl (get_command ins) ;;
+      match field, substitute with
+      | Some repl, Some replace => call invoke_substitution (replace,(re,(repl,(global,(nth,text)))))
+      | Some _, None => Native.Assert_failure "lx/sed.ml" 79 55
+      | None, _ => Native.Assert_failure "lx/sed.ml" 73 68
+      end) ;;
+    call make_bindings (body,(readfile,(make,(label,(metadata,(flags,
+      (command,(setactive,(setending,supplied)))))))))) ;;
+  Native.Return (bindings,body).
+
+Definition raise_sed {A : Type} message : Native.program A :=
+  error <- call sed_error message ;;
+  Native.Throw error.
+
+Definition assemble :=
+  instructions <- instructions_program ;;
+  let '(bindings,body) := instructions in
+  native <- call runtime_intrinsics tt ;;
+  parsers <- call make_parsers tt ;;
+  parser <- call parser_from tt ;;
+  matches <- call regex_matches tt ;;
+  parse_initial <- call begin_parse tt ;;
+  run_parse <- call (run_native (list instr)) tt ;;
+  fail_parse <- Native.New_callback (fun _ => raise_sed) ;;
+  parse_file <- Native.New_callback (fun _ (_ : string) => Native.Assert_failure "lx/sed.ml" 80 14) ;;
+  parse_call <- Native.New_callback3 (fun _ provider ere script =>
+    Native.Invoke (fun _ => parse_initial ere script done_parse) (fun initial =>
+    Native.Invoke (fun _ => parser provider) (fun parse_provider =>
+    binding <- call bindings None ;;
+    Native.Invoke (fun _ => run_parse native parse_provider binding matches parse_file fail_parse initial)
+      Native.Return))) ;;
+  positional_parse <- call (borrow3 _ _ _ _) tt ;;
+  let parse_call := positional_parse parse_call in
+  parse_with <- call label_parse_with parse_call ;;
+  parse <- call label_parse (parse_call (fst parsers)) ;;
+  flatten_policy <- call flatten_policy tt ;;
+  open_block <- Native.New_callback2 (fun _ ins target => call make_open (ins,target)) ;;
+  close_block <- call make_close tt ;;
+  let flatten := flatten_policy body make_one open_block close_block in
+  split_policy <- call split_policy tt ;;
+  split <- Native.New_callback2 (fun _ sep text =>
+    let '(lines,missing) := split_policy sep text in
+    vector <- Native.Vector_of_list lines ;;
+    call make_input (vector,missing)) ;;
+  positional_split <- call (borrow2 _ _ _) tt ;;
+  split_input <- call label_split (positional_split split) ;;
+  case_policy <- call case_policy tt ;;
+  apply_case <- Native.New_callback2 (fun _ mode text =>
+    view <- call case_view mode ;;
+    casing <- match view with
+    | Native.Ok _ => call case_upper tt
+    | Native.Error (Native.Ok _) => call case_lower tt
+    | Native.Error (Native.Error _) => call case_normal tt
+    end ;;
+    Native.Return (case_policy casing text)) ;;
+  policy <- call policy_services tt ;;
+  expand <- call expand_policy tt ;;
+  let expand_repl repl groups := expand (fst policy) repl groups in
+  substitute_policy <- call substitute_policy tt ;;
+  substitute <- call label_substitution (substitute_policy (snd policy)) ;;
+  get_lines <- call get_lines tt ;;
+  get_missing <- call get_missing tt ;;
+  execution_initial <- call begin_execution tt ;;
+  run_execution <- call (run_native runtime_result) tt ;;
+  fail_execution <- Native.New_callback (fun _ => raise_sed) ;;
+  execute_call <- Native.New_callback4 (fun _ supplied regex_matches substitute program =>
+    Native.New_callback5 (fun _ quiet sep read_file filename inp =>
+    spec <- call make_input_spec ((get_lines inp),(get_missing inp,(quiet,(sep,(filename,(supplied,None)))))) ;;
+    Native.Invoke (fun _ => execution_initial program spec) (fun initial =>
+    binding <- call bindings (Some substitute) ;;
+    read <- Native.Pure_callback read_file ;;
+    value <- Native.Invoke
+      (fun _ => run_execution native (snd parsers) binding regex_matches read fail_execution initial)
+      Native.Return ;;
+    writes <- call get_writes value ;;
+    status <- call get_status value ;;
+    output <- call get_output value ;;
+    call make_result (output,(status,writes))))) ;;
+  positional_execute <- call borrow_execute tt ;;
+  let execute_call := positional_execute execute_call in
+  execute_runtime <- call label_execute_runtime execute_call ;;
+  execute_with <- call label_execute_with (execute_call true) ;;
+  execute <- call label_execute (execute_call false matches substitute) ;;
+  command_initial <- call begin_command tt ;;
+  run_command <- call run_command tt ;;
+  command_services <- call command_services tt ;;
+  fail_command <- Native.New_callback (fun _ => raise_sed) ;;
+  let run_program operations args :=
+    Native.Invoke (fun _ => command_initial args) (fun initial =>
+    binding <- call bindings (Some substitute) ;;
+    Native.Invoke (fun _ => run_command native (snd parsers) binding matches fail_command classify_error
+      operations initial) Native.Return) in
+  run_with <- Native.New_callback2 (fun _ => run_program) ;;
+  run <- Native.New_callback2 (fun _ ctx args =>
+    operations <- call (snd command_services) ctx ;;
+    run_program operations args) ;;
+  execution_bindings <- Native.New_callback (fun _ substitute => call bindings (Some substitute)) ;;
+  Native.Return (execution_bindings,parse_with,parse,flatten,split_input,apply_case,
+    expand_repl,substitute,execute_runtime,execute_with,execute,run_with,run).
+
+Definition public_api := Native.Export assemble.
+Definition main := public_api.
