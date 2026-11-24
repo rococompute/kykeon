@@ -612,3 +612,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/guest_layout.ml
 
 /unikernel/lx/guest_layout.mli
+
+/unikernel/lx/kernel_initial_state.ml
+
+/unikernel/lx/kernel_initial_state.mli

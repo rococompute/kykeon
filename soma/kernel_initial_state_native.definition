@@ -1,0 +1,16 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import List Strings.String.
+From Corelib Require Import PrimInt63.
+Import kernel_proc_layout_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation input := (unit -> promise string).
+Local Notation reply := (option (Native.triple word string string)).
+OCaml Native External Type terminal := "Tty.t".
+OCaml Native External Type condition (T : Type) := "Lwt_condition.t".
+OCaml Native Callable action :=
+  forall (cwd : string), list string -> forall (stdin : input), promise reply.
+OCaml Native External Value initial_action : action := "Stubs.run".
+OCaml Native External Callback new_condition : unit -> condition unit := "Lwt_condition.create".
+OCaml Native External Value broadcast : condition unit -> unit -> unit := "Lwt_condition.broadcast".
+OCaml Native External Callback wait_exit : unit -> (promise unit * wakeup unit) := "Lwt.wait".

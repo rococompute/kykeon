@@ -82,20 +82,8 @@ include Kernel_proc_layout.Layout
 
 let process_owned = Kernel_proc_layout.process_owned
 
-let procs : (int, proc) Hashtbl.t = Hashtbl.create 16
-let next_pid = ref 1
-let changed : unit Lwt_condition.t = Lwt_condition.create ()
-let notify () = Lwt_condition.broadcast changed ()
-let console_tty : Tty.t option ref = ref None
-let syscalls = ref 0
-
-(* Hook for the dummy shell's unknown commands: canned stub answers (stubs.ml) unless the unikernel installs something that really runs them. *)
-let action_hook :
-    (cwd:string -> string list -> stdin:(unit -> string Lwt.t) -> (int * string * string) option Lwt.t) ref =
-  ref Stubs.run
-
-let init_exit, init_exit_u = Lwt.wait ()
-let init_pid = ref 0
+let { Kernel_initial_state.procs; next_pid; changed; notify; console_tty; syscalls;
+      action_hook; init_exit; init_exit_u; init_pid } = Kernel_initial_state.initial
 
 (* ---------------- helpers ---------------- *)
 

@@ -1,0 +1,2 @@
+Theorem initial_exports_the_state : initial = Native.Export assemble.
+Proof. reflexivity. Qed.

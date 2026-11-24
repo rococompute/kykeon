@@ -1,0 +1,43 @@
+(** Allocate the process registry and the shared wakeup and action state once. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native kernel_initial_state_native.
+Local Open Scope uint63_scope.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record state := {
+  procs : Native.table word proc;
+  next_pid : reference word;
+  changed : condition unit;
+  notify : unit -> unit;
+  console_tty : reference (option terminal);
+  syscalls : reference word;
+  action_hook : reference action;
+  init_exit : promise unit;
+  init_exit_u : wakeup unit;
+  init_pid : reference word
+}.
+
+Definition assemble : Native.program state :=
+  registry <- Native.New_table 16 ;;
+  next <- Native.New_reference 1 ;;
+  signal <- Native.Call_callback new_condition tt ;;
+  send <- Native.Call_callback broadcast tt ;;
+  console <- Native.New_reference (None : option terminal) ;;
+  count <- Native.New_reference 0 ;;
+  default_action <- Native.Call_callback initial_action tt ;;
+  hook <- Native.New_reference default_action ;;
+  exit <- Native.Call_callback wait_exit tt ;;
+  init <- Native.New_reference 0 ;;
+  let '(task, wake) := exit in
+  Native.Return {|
+    procs := registry; next_pid := next; changed := signal; notify := fun _ => send signal tt;
+    console_tty := console; syscalls := count; action_hook := hook;
+    init_exit := task; init_exit_u := wake; init_pid := init
+  |}.
+
+Definition initial := Native.Export assemble.
+Definition main := initial.
