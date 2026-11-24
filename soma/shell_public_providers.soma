@@ -1,0 +1,115 @@
+(** Public state mutation, arithmetic and lexical adapters over the original providers. *)
+From Soma Require Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_script_native shell_arith_primitives shell_expand_public vfs_storage_native shell_public_providers_native.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition assign_parts (parts : string -> option assignment) text := Native.Export (
+  Native.Invoke (fun _ => parts text) (fun parsed =>
+    match parsed with
+    | None => Native.Return None
+    | Some fields =>
+      value <-! assignment_value fields ;;
+      append <-! assignment_append fields ;;
+      name <-! assignment_name fields ;;
+      Native.Return (Some (Native.Triple name append value))
+    end)).
+
+Local Abbreviation state := (shell_state (command (Handles.reference string))).
+Definition value_api classify found_value value_message
+    (absent_found : unit -> option string) (absent_message : unit -> string) := Native.Export (
+  found <-! found_kind tt ;;
+  failure <-! failure_kind tt ;;
+  invalid <-! invalid_kind tt ;;
+  call assemble_api (classify found failure invalid,(found_value absent_found,value_message absent_message))).
+
+Definition state_reader {R : Type} (decode : state -> string -> R)
+    (resolve : R -> option string) (ordinary : option string -> option string) := Native.Export (
+  read <-! read_owner tt ;;
+  Native.Return (fun owner key => ordinary (resolve (decode (read owner) key)))).
+
+Definition update_one_with {A : Type} (read : io -> state) (store : io -> state -> unit)
+    (update : state -> A -> state) owner value :=
+  store owner (update (read owner) value).
+Definition update_two_with {A B : Type} (read : io -> state) (store : io -> state -> unit)
+    (update : state -> A -> B -> state) owner key value :=
+  store owner (update (read owner) key value).
+
+Definition update_one {A : Type} (update : state -> A -> state) := Native.Export (
+  read <-! read_owner tt ;;
+  store <-! store_owner tt ;;
+  Native.Return (update_one_with read store update)).
+Definition update_two {A B : Type} (update : state -> A -> B -> state) := Native.Export (
+  read <-! read_owner tt ;;
+  store <-! store_owner tt ;;
+  Native.Return (update_two_with read store update)).
+
+Definition token_error {A : Type} message : Native.program A :=
+  error <-! arith_error message ;;
+  Native.Throw error.
+
+Definition arithmetic_tokens {A : Type}
+    (tokenize : (string -> option PrimInt63.int) -> string -> token_result)
+    (inspect : (PrimInt63.int -> A) -> (string -> A) -> (string -> A) -> token -> A)
+    (select : (list token -> list A) -> (string -> list A) -> (unit -> list A) -> token_result -> list A)
+    parse (number : PrimInt63.int -> A) (variable operator : string -> A) budget source :=
+  Native.Export (
+    map <-! (token_map A) tt ;;
+    borrow_error <-! (borrow1 string (list A)) tt ;;
+    borrow_budget <-! (borrow1 unit (list A)) tt ;;
+    invalid <- Native.New_callback (fun _ message => token_error message) ;;
+    exhausted <- Native.New_callback (fun _ _ => token_error budget) ;;
+    Native.tail_invoke (fun _ =>
+      select (map (inspect number variable operator))
+        (borrow_error invalid) (borrow_budget exhausted) (tokenize parse source))).
+
+Definition discard_write {A : Type} (write : string -> string -> A) :=
+  ignore <-! (ignore_result A) tt ;;
+  Native.Pure_callback2 (fun name value => ignore (write name value)).
+
+Definition arithmetic {A : Type} (run : evaluator) := Native.Export (
+  body <- Native.New_callback3 (fun _ get (set : string -> string -> A) source =>
+    setter <- discard_write set ;;
+    as_function <-! (borrow2 string string unit) tt ;;
+    call apply_evaluator (run,(get,(as_function setter,source)))) ;;
+  as_function <-! (borrow3 _ _ _ _) tt ;;
+  call (label_public_arith A) (as_function body)).
+
+Definition arithmetic_io (run : public_arith unit) get set (owner : io) source :=
+  Native.Export (call (apply_public_arith unit) (run,(get owner,(set owner,source)))).
+
+Definition parameter_value {A : Type} (run : expansion) nounset pos get
+    (set : string -> string -> A) word pattern arithmetic report source := Native.Export (
+  setter <- discard_write set ;;
+  borrow_set <-! (borrow2 string string unit) tt ;;
+  call apply_expansion
+    (run,(nounset,(pos,(get,(borrow_set setter,(word,(pattern,(arithmetic,(report,source)))))))))).
+
+Definition path_lookup (lookup : string -> string -> option node) cwd dot path :=
+  Native.Invoke (fun _ => lookup cwd (if String.eqb path "" then dot else path))
+    (fun found => match found with
+      | None => Native.Return None
+      | Some inode =>
+        kind <-! node_kind inode ;;
+        is_dir <-! is_directory kind ;;
+        value <- (if is_dir then call directory inode else call file tt) ;;
+        Native.Return (Some value)
+      end).
+
+Definition glob_paths (paths : (string -> option (path_view node)) -> (node -> list string) -> string -> list string)
+    lookup (sorted : node -> list (string * node)) cwd dot pattern := Native.Export (
+  walk <- Native.New_callback (fun _ => path_lookup lookup cwd dot) ;;
+  names <- Native.New_callback (fun _ node =>
+    Native.Invoke (fun _ => sorted node) (fun entries => call entry_names (fst,entries))) ;;
+  path_function <-! (borrow1 _ _) tt ;;
+  names_function <-! (borrow1 _ _) tt ;;
+  Native.tail_invoke (fun _ => paths (path_function walk) (names_function names) pattern)).
+
+Definition main := (assign_parts,value_api,@state_reader,@update_one,@update_two,@arithmetic_tokens,@arithmetic,arithmetic_io,@parameter_value,glob_paths).

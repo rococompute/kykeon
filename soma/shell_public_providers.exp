@@ -1,0 +1,3 @@
+Theorem public_updates_read_the_current_owner {A : Type} read store update owner (value : A) :
+  update_one_with read store update owner value = store owner (update (read owner) value).
+Proof. reflexivity. Qed.

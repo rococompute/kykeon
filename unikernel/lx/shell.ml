@@ -58,53 +58,41 @@ let starts_with = Cmd.starts_with
 let drop = Cmd.drop
 
 let is_name = Words.is_name
-let assign_parts word =
-  match Words.assign_parts word with
-  | None -> None
-  | Some parts -> Some (parts.Words.assignment_name, parts.Words.assignment_append, parts.Words.assignment_value)
+let assign_parts = Shell_public_providers.assign_parts Words.assign_parts
 let is_assign = Words.is_assign
 
 (* the shell's own parameters, then variables *)
 let natural_index value =
   Shell_api.checked_index (fun () -> invalid_arg "negative shell index") value
-let api_value_native = {
-  Shell_api.result_kind=(function State.Value_found _->Shell_api.Found
-    |State.Value_failure _->Shell_api.Failure|State.Value_invalid _->Shell_api.Invalid);
-  found_value=(function State.Value_found value->value|_->assert false);
-  result_message=(function State.Value_failure message|State.Value_invalid message->message|_->assert false);
-}
-let io_get io key =
-  (* Retain the original match frame in bytecode through exception creation. *)
-  Fun.id (Shell_api.state_value api_value_native failwith invalid_arg
-    (State.value_get int_of_string_opt string_of_int Fun.id natural_index io.state key))
+let api_value_native = Shell_public_providers.value_api
+  State.value_kind_with State.found_value_with State.value_message_with
+  (fun () -> assert false) (fun () -> assert false)
+let io_get = Shell_public_providers.state_reader
+  (State.value_get int_of_string_opt string_of_int Fun.id natural_index)
+  (Shell_api.state_value api_value_native failwith invalid_arg) Fun.id
 
-let set_var io name value = io.state <- State.set_var io.state name value
-let unset_var io name = io.state <- State.unset_var io.state name
-let make_local io name = io.state <- State.make_local io.state name
-let assign_builtin io name args = io.state <- State.assign_builtin io.state name args
+let set_var = Shell_public_providers.update_two State.set_var
+let unset_var = Shell_public_providers.update_one State.unset_var
+let make_local = Shell_public_providers.update_one State.make_local
+let assign_builtin = Shell_public_providers.update_two State.assign_builtin
 
 (* ---------- arithmetic: $(( )), (( )), let ---------- *)
 
 let arith_tokens expr =
-  let module A = Shell_arith in
-  match A.tokenize int_of_string_opt expr with
-  | A.Token_error message -> raise (Arith_error message)
-  | A.Token_budget_exhausted -> raise (Arith_error "arithmetic token budget exhausted")
-  | A.Tokenized tokens -> List.map (function
-      | A.Arith_number value -> `N value
-      | A.Arith_variable name -> `V name
-      | A.Arith_operator op -> `O op) tokens
+  Shell_public_providers.arithmetic_tokens Shell_arith.tokenize
+    Shell_arith.token_view Shell_arith.token_result_with int_of_string_opt
+    (fun n -> `N n) (fun name -> `V name) (fun op -> `O op)
+    "arithmetic token budget exhausted" expr
 
 let arithmetic_evaluator = Shell_arith.evaluator_with int_of_string_opt string_of_int
 let arith ~get ~set expr =
-  arithmetic_evaluator ~get ~set:(fun name value -> ignore (set name value)) expr
+  Shell_public_providers.arithmetic arithmetic_evaluator ~get ~set expr
 
-let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
+let arith_io io expr = Shell_public_providers.arithmetic_io arith io_get set_var io expr
 
-(* Interpret parameter-expansion effects; all operator decisions are Soma. *)
 let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error spec =
-  Shell_expand_runtime.parameter_value ~nounset ~pos ~get
-    ~set:(fun name value -> ignore (set name value)) ~word ~pattern ~arith ~report_error spec
+  Shell_public_providers.parameter_value Shell_expand_runtime.parameter_value
+    nounset pos get set word pattern arith report_error spec
 
 (* ---------- words ----------
 
@@ -156,12 +144,8 @@ let to_pattern = Words.to_pattern
 
 (* pathname expansion; [pat] uses \ for literal characters *)
 let glob_paths cwd pattern =
-  Shell_fields_native.paths
-    (fun path -> match Vfs.lookup ~cwd (if path = "" then "." else path) with
-      | None -> None
-      | Some ({kind=Dir _;_} as node) -> Some (Shell_fields.Path_directory node)
-      | Some _ -> Some Shell_fields.Path_file)
-    (fun node -> List.map fst (Cmd.sorted_entries node)) pattern
+  Shell_public_providers.glob_paths Shell_fields_native.paths
+    (fun cwd path -> Vfs.lookup ~cwd path) Cmd.sorted_entries cwd "." pattern
 
 (* Compiler output from soma/shell_catalog.soma/.exp, rendered by
    soma/render-shell-catalog.py; edit Source, not these expressions. Keeping

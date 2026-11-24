@@ -1,0 +1,50 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_script_native shell_arith_primitives shell_expand_public vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation cb := Native.callback.
+Local Abbreviation get := (string -> option string).
+Local Abbreviation put := (string -> string -> unit).
+Local Abbreviation expand := (string -> promise string).
+
+OCaml Native Get AsFunction read_owner : io -> shell_state (command (reference string)) := "state".
+OCaml Native Set AsFunction store_owner : io -> shell_state (command (reference string)) -> unit := "state".
+
+OCaml Native External Type result := "Shell_state.value_result".
+OCaml Native External Type result_kind := "Shell_api.state_kind".
+OCaml Native External Type state_results (R : Type) := "Shell_api.state_results".
+OCaml Native Constructor found_kind : unit -> result_kind := "Shell_api.Found" 0.
+OCaml Native Constructor failure_kind : unit -> result_kind := "Shell_api.Failure" 0.
+OCaml Native Constructor invalid_kind : unit -> result_kind := "Shell_api.Invalid" 0.
+OCaml Native Build assemble_api :
+  (result -> result_kind) -> (result -> option string) -> (result -> string) ->
+  state_results result := "result_kind" "found_value" "result_message".
+
+OCaml Native External Type assignment := "Shell_words.assignment".
+OCaml Native Get assignment_name : assignment -> string := "assignment_name".
+OCaml Native Get assignment_append : assignment -> bool := "assignment_append".
+OCaml Native Get assignment_value : assignment -> string := "assignment_value".
+
+OCaml Native External Type token := "Shell_arith.arithmetic_token".
+OCaml Native External Type token_result := "Shell_arith.token_result".
+OCaml Native External Value token_map : forall (A : Type),
+  (token -> A) -> list token -> list A := "List.map".
+
+OCaml Native External Value ignore_result : forall (A : Type), A -> unit := "Stdlib.ignore".
+OCaml Native Apply apply_evaluator : evaluator -> get -> put -> string -> word.
+OCaml Native Callable public_arith := forall (R : Type) (get : get) (set : string -> string -> R), string -> word.
+OCaml Native Wrap AtFullApplication label_public_arith : forall (R : Type),
+  (get -> (string -> string -> R) -> string -> word) -> public_arith R.
+OCaml Native Apply apply_public_arith : forall (R : Type), public_arith R -> get -> (string -> string -> R) -> string -> word.
+OCaml Native Apply apply_expansion :
+  expansion -> bool -> list string -> get -> put -> expand -> expand ->
+  (string -> word) -> (string -> promise unit) -> string -> promise string.
+OCaml Native External Type path_view (N : Type) := "Shell_fields.path_node".
+OCaml Native Get node_kind : node -> kind := "kind".
+OCaml Native Tag is_directory : kind -> bool := "Dir" 1.
+OCaml Native Constructor directory : node -> path_view node := "Shell_fields.Path_directory" 1.
+OCaml Native Constructor file : unit -> path_view node := "Shell_fields.Path_file" 0.
+OCaml Native External Callback entry_names : ((string * node) -> string) ->
+  list (string * node) -> list string := "List.map".

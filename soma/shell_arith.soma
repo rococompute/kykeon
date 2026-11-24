@@ -286,4 +286,19 @@ Definition evaluator_with (parse : string -> option word) (format : word -> stri
   adapt <- Native.Call_callback as_function tt ;;
   Native.Call_callback label_evaluator (adapt run)).
 
-Definition main := (parse_number, tokenize, evaluate, evaluator_with).
+Definition token_view {A : Type} (number : word -> A) (variable operator : string -> A) token :=
+  match token with
+  | Arith_number value => number value
+  | Arith_variable name => variable name
+  | Arith_operator name => operator name
+  end.
+
+Definition token_result_with {A : Type} (continue : list arithmetic_token -> A)
+    (failure : string -> A) (exhausted : unit -> A) result :=
+  match result with
+  | Tokenized tokens => continue tokens
+  | Token_error message => failure message
+  | Token_budget_exhausted => exhausted tt
+  end.
+
+Definition main := (parse_number, tokenize, evaluate, evaluator_with, @token_view, @token_result_with).

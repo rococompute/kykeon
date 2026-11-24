@@ -400,5 +400,18 @@ Definition read_positions {F : Type} (state : shell_state F) := state_pos state.
 Definition empty_locals {F : Type} (state : shell_state F) :=
   match state_locals state with [] => true | _ => false end.
 
+Definition value_kind_with {A : Type} (found failure invalid : A) result :=
+  match result with
+  | Value_found _ => found
+  | Value_failure _ => failure
+  | Value_invalid _ => invalid
+  end.
+Definition found_value_with (missing : unit -> option string) result :=
+  match result with Value_found value => value | _ => missing tt end.
+Definition value_message_with (missing : unit -> string) result :=
+  match result with
+  | Value_failure message | Value_invalid message => message
+  | Value_found _ => missing tt
+  end.
 Definition main := (@initial,@value_get,@set_var,@unset_var,@make_local,@assign_builtin,@unset_builtin,
-  @set_arguments,@shift_positions,exit_status,loop_levels,@trap,@restore_scope,@with_cwd,@with_env,@with_pos,@with_arg0,@with_funcs,@with_status,@with_errexit,@with_nounset,@with_xtrace,@with_pipefail,@with_cond,@with_locals,@with_subst_status,@with_exit_trap,@read_environment,@read_directory,@read_positions,@read_status,@empty_locals).
+  @set_arguments,@shift_positions,exit_status,loop_levels,@trap,@restore_scope,@with_cwd,@with_env,@with_pos,@with_arg0,@with_funcs,@with_status,@with_errexit,@with_nounset,@with_xtrace,@with_pipefail,@with_cond,@with_locals,@with_subst_status,@with_exit_trap,@read_environment,@read_directory,@read_positions,@read_status,@empty_locals,@value_kind_with,found_value_with,value_message_with).

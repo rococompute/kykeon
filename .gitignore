@@ -946,3 +946,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_network_effects.ml
 
 /unikernel/lx/kernel_network_effects.mli
+
+/unikernel/lx/shell_public_providers.ml
+
+/unikernel/lx/shell_public_providers.mli
