@@ -304,7 +304,6 @@ lx/shell_arith.mli: lx/shell_arith.ml
 
 lx/shell_expand.ml: ../soma/shell_expand.soma ../soma/shell_expand.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py ../soma/shell_expand_execution.definition
 	python3 ../soma/generate-allocator.py --module shell_expand
-	python3 ../soma/generate-allocator.py --module shell_expand_runtime
 
 lx/shell_expand.mli: lx/shell_expand.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_expand

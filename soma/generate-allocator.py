@@ -2827,6 +2827,7 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "shell_expand": ("shell_expand_execution.definition",),
     'shell_expand_runtime': ("shell_expand_public.definition",),
 
     "shell_arith": ("shell_arith_primitives.definition",),
