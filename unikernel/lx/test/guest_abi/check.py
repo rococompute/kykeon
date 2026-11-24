@@ -1,0 +1,62 @@
+"""Compare the exact Guest FFI contract to the frozen OCaml declarations."""
+
+import re
+import sys
+from pathlib import Path
+
+
+def strip_wrapper(text):
+    while text.startswith("(") and text.endswith(")"):
+        level = 0
+        for index, char in enumerate(text):
+            level += (char == "(") - (char == ")")
+            if level == 0:
+                break
+        if index != len(text) - 1:
+            break
+        text = text[1:-1]
+    return text
+
+
+def signature(text):
+    text = re.sub(r"\b(?:Uint63\.t|ctx)\b", "int", text)
+    text = "".join(text.split())
+    level = 0
+    parts = []
+    start = 0
+    for index, char in enumerate(text):
+        level += (char == "(") - (char == ")")
+        if level == 0 and text.startswith("->", index):
+            parts.append(strip_wrapper(text[start:index]))
+            start = index + 2
+    parts.append(strip_wrapper(text[start:]))
+    return tuple(parts)
+
+
+def declarations(contents):
+    pattern = (
+        r'^\s*external (\w+)\s*:\s*([^=]+?)\s*=\s*"([^"]+)"'
+        r'(?:\s+"([^"]+)")?(\s*\[@@noalloc\])?$'
+    )
+    return {
+        name: (signature(ty), byte, native, bool(noalloc))
+        for name, ty, byte, native, noalloc in re.findall(pattern, contents, re.M)
+    }
+
+
+original, implementation, interface, guest, *inferred = [Path(path).read_text() for path in sys.argv[1:]]
+expected = declarations(original)
+assert len(expected) == 27
+for name, text in (("implementation", implementation), ("interface", interface)):
+    actual = declarations(text)
+    assert actual == expected, (name, sorted(
+        key for key in actual.keys() | expected.keys() if actual.get(key) != expected.get(key)
+    ))
+    assert "module Guest_abi_native" in text, name
+for text in inferred:
+    assert declarations(text) == expected, "inferred Guest primitive interface changed"
+prefix, _, code = original.partition("external set_bounds")
+suffix = code[code.index("(* Address translation"):]
+assert guest == (prefix + "include Guest_abi_bindings.Guest_abi_native\n"
+                + "let space_new lo hi priv = space_new_ro lo hi priv 0 0\n\n" + suffix)
+print("PASS: all 27 Guest external declarations, both symbol slots, noalloc attributes and unaffected Guest source")

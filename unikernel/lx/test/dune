@@ -8,6 +8,7 @@
 (copy_files# ../pinbox_walk.mli)
 (copy_files# ../shell_mutation.mli)
 (copy_files# ../shell_paths.mli)
+(copy_files# ../guest_abi_bindings.mli)
 (copy_files# ../pinbox_wait.mli)
 (copy_files# ../{find_traversal,find_traversal_factory}.mli)
 (copy_files# ../cmd_helpers.mli)

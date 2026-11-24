@@ -531,3 +531,7 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/find_traversal_factory.ml
 /unikernel/lx/find_traversal_factory.mli
+
+/unikernel/lx/guest_abi.ml
+/unikernel/lx/guest_abi.mli
+/unikernel/lx/guest_abi_bindings.mli

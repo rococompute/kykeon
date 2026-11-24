@@ -1,0 +1,3 @@
+(** The checked raw ABI of the existing lx_stubs.c primitive table. *)
+Import guest_abi_native.
+Definition main := (set_bounds, space_new_ro).

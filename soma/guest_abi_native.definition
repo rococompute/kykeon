@@ -1,0 +1,35 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+OCaml Library "cstruct".
+
+OCaml Native External Type byte_buffer := "bytes".
+OCaml Native External Type bigarray_buffer := "Cstruct.buffer".
+
+OCaml Native Primitive set_bounds : PrimInt63.int -> PrimInt63.int -> unit := "lx_set_bounds" Noalloc.
+OCaml Native Primitive ctx_new : unit -> PrimInt63.int := "lx_ctx_new".
+OCaml Native Primitive ctx_copy : PrimInt63.int -> PrimInt63.int := "lx_ctx_copy".
+OCaml Native Primitive ctx_free : PrimInt63.int -> unit := "lx_ctx_free".
+OCaml Native Primitive get : PrimInt63.int -> PrimInt63.int -> PrimInt63.int := "lx_ctx_get" Noalloc.
+OCaml Native Primitive set : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit := "lx_ctx_set" Noalloc.
+OCaml Native Primitive enter : PrimInt63.int -> unit := "lx_enter".
+OCaml Native Primitive enter_space : PrimInt63.int -> PrimInt63.int -> unit := "lx_enter_space".
+OCaml Native Primitive space_new_ro : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int := "lx_space_new" Native "lx_space_new_native".
+OCaml Native Primitive space_free : PrimInt63.int -> unit := "lx_space_free".
+OCaml Native Primitive space_map : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> bool := "lx_space_map".
+OCaml Native Primitive space_unmap : PrimInt63.int -> PrimInt63.int -> unit := "lx_space_unmap".
+OCaml Native Primitive raw_peek : PrimInt63.int -> PrimInt63.int -> string := "lx_peek".
+OCaml Native Primitive raw_poke_sub : PrimInt63.int -> byte_buffer -> PrimInt63.int -> PrimInt63.int -> unit := "lx_poke".
+OCaml Native Primitive raw_memset : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit := "lx_memset".
+OCaml Native Primitive raw_memmove : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit := "lx_memmove" Noalloc.
+OCaml Native Primitive raw_strlen : PrimInt63.int -> PrimInt63.int -> PrimInt63.int := "lx_strlen".
+OCaml Native Primitive raw_get_u64 : PrimInt63.int -> PrimInt63.int := "lx_get_u64".
+OCaml Native Primitive raw_set_u64 : PrimInt63.int -> PrimInt63.int -> unit := "lx_set_u64".
+OCaml Native Primitive raw_get_u32 : PrimInt63.int -> PrimInt63.int := "lx_get_u32".
+OCaml Native Primitive raw_set_u32 : PrimInt63.int -> PrimInt63.int -> unit := "lx_set_u32".
+OCaml Native Primitive raw_poke_ba : PrimInt63.int -> bigarray_buffer -> PrimInt63.int -> PrimInt63.int -> unit := "lx_poke_ba".
+OCaml Native Primitive raw_peek_ba : PrimInt63.int -> bigarray_buffer -> PrimInt63.int -> PrimInt63.int -> unit := "lx_peek_ba".
+OCaml Native Primitive sync_icache : unit -> unit := "lx_sync_icache" Noalloc.
+OCaml Native Primitive image_bounds : unit -> PrimInt63.int * PrimInt63.int := "lx_image_bounds".
+OCaml Native Primitive user_memory : unit -> option (PrimInt63.int * PrimInt63.int) := "lx_user_memory".
+OCaml Native Primitive console_write_sub : byte_buffer -> PrimInt63.int -> PrimInt63.int -> unit := "lx_console_write" Noalloc.

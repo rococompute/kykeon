@@ -1,0 +1,4 @@
+Theorem guest_bounds_uses_the_checked_primitive : fst main = set_bounds.
+Proof. reflexivity. Qed.
+Theorem guest_space_uses_the_checked_primitive : snd main = space_new_ro.
+Proof. reflexivity. Qed.

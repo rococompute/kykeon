@@ -6,36 +6,8 @@ type ctx = int
 
 exception Fault
 let () = Callback.register_exception "lx_fault" Fault
-external set_bounds : int -> int -> unit = "lx_set_bounds" [@@noalloc]
-
-external ctx_new : unit -> ctx = "lx_ctx_new"
-external ctx_copy : ctx -> ctx = "lx_ctx_copy"
-external ctx_free : ctx -> unit = "lx_ctx_free"
-external get : ctx -> int -> int = "lx_ctx_get" [@@noalloc]
-external set : ctx -> int -> int -> unit = "lx_ctx_set" [@@noalloc]
-external enter : ctx -> unit = "lx_enter"
-external enter_space : ctx -> int -> unit = "lx_enter_space"
-external space_new_ro : int -> int -> int -> int -> int -> int = "lx_space_new" "lx_space_new_native"
+include Guest_abi_bindings.Guest_abi_native
 let space_new lo hi priv = space_new_ro lo hi priv 0 0
-external space_free : int -> unit = "lx_space_free"
-external space_map : int -> int -> int -> bool = "lx_space_map"
-external space_unmap : int -> int -> unit = "lx_space_unmap"
-
-external raw_peek : int -> int -> string = "lx_peek"
-external raw_poke_sub : int -> bytes -> int -> int -> unit = "lx_poke"
-external raw_memset : int -> int -> int -> unit = "lx_memset"
-external raw_memmove : int -> int -> int -> unit = "lx_memmove" [@@noalloc]
-external raw_strlen : int -> int -> int = "lx_strlen"
-external raw_get_u64 : int -> int = "lx_get_u64"
-external raw_set_u64 : int -> int -> unit = "lx_set_u64"
-external raw_get_u32 : int -> int = "lx_get_u32"
-external raw_set_u32 : int -> int -> unit = "lx_set_u32"
-external raw_poke_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_poke_ba"
-external raw_peek_ba : int -> Cstruct.buffer -> int -> int -> unit = "lx_peek_ba"
-external sync_icache : unit -> unit = "lx_sync_icache" [@@noalloc]
-external image_bounds : unit -> int * int = "lx_image_bounds"
-external user_memory : unit -> (int * int) option = "lx_user_memory"
-external console_write_sub : bytes -> int -> int -> unit = "lx_console_write" [@@noalloc]
 
 (* Address translation for processes with a private address space (see
    lx_space_new).  [lo, hi) of the process lives at [lo + delta, ...), and
