@@ -756,7 +756,7 @@ lx/boot_setup.ml: ../soma/boot_setup.soma ../soma/boot_setup.exp ../soma/generat
 lx/boot_setup.mli: lx/boot_setup.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module boot_setup
 
-lx/boot_run.ml: ../soma/boot_run.soma ../soma/boot_run.exp ../soma/generate-allocator.py
+lx/boot_run.ml: ../soma/boot_run.soma ../soma/boot_run.exp ../soma/generate-allocator.py ../soma/boot_run_native.definition
 	python3 ../soma/generate-allocator.py --module boot_run
 
 lx/boot_run.mli: lx/boot_run.ml

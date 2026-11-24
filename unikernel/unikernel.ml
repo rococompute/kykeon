@@ -131,7 +131,7 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
     >>= fun () ->
     let module R = Lx.Boot_run in
     let operations = {
-      Lx.Boot_run_adapter.image_end=(fun () -> snd (Lx.Guest.image_bounds ()));
+      Lx.Boot_run.image_end=(fun () -> snd (Lx.Guest.image_bounds ()));
       summary=(fun n size img_end -> Logs.info (fun m -> m "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x"
         n (size lsr 20) Lx.Mem.lo !Lx.Mem.hi (Lx.Mem.total_free () lsr 20) img_end));
       cols;rows;terminal=(fun rows cols -> Lx.Tty.create ~rows ~cols ());
@@ -155,5 +155,5 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
       console_write=Lx.Guest.console_write;
       dump_missing=(fun path -> Logs.info (fun m -> m "dump %s: nothing there" path));exit;
     } in
-    Lx.Boot_run_adapter.run operations size n env workspace)
+    Lx.Boot_run.run operations size n env workspace)
 end

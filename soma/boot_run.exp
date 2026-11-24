@@ -40,3 +40,30 @@ Proof. intros. eexists. reflexivity. Qed.
 Theorem terminal_notification_precedes_console : forall T W Q F env workspace tty,
  exists next, @terminal_ready T W Q F env workspace tty = Run_notify tty next.
 Proof. intros. eexists. reflexivity. Qed.
+
+Theorem native_driver_waits_before_keys : forall T W H G F
+ (ops : @operations T W H G F) self ms next,
+ driver_step ops self (Driver_sleep ms next) =
+ Native.Bind (Native.Promise_bind (fun _ => sleep_ms ops ms)
+   (fun _ => Native.Export (Native.Call_callback self next))) finish.
+Proof. reflexivity. Qed.
+Theorem native_dump_file_remains_mapped : forall T W H G F
+ (ops : @operations T W H G F) self node path,
+ dump_dispatch ops self (Dump_ready_read node path) =
+ Native.Promise_map_borrowed (Dump_ready_read node path) (fun _ => read ops node)
+   (fun text => Native.Export (Native.Loop (mapped_dump_step ops) (file_mapping path text))).
+Proof. reflexivity. Qed.
+Theorem native_outcome_pick_binds_provider : forall T W H G F
+ (ops : @operations T W H G F) self promises next,
+ run_step ops self (Run_pick promises next) =
+ Native.Bind (Native.Promise_bind (fun _ => pick ops promises)
+   (fun outcome => Native.Export (Native.Call_callback self (next outcome)))) finish.
+Proof. reflexivity. Qed.
+Theorem native_checkpoint_preserves_catch_and_map : forall T W H G F
+ (ops : @operations T W H G F) workspace,
+ save ops workspace = Native.Promise_catch
+   (fun _ => Native.Export (Native.Promise_map (fun _ => checkpoint ops workspace)
+     (fun _ => Native.Export (Native.Loop (checkpoint_step ops) checkpoint_success))))
+   (fun error => Native.Export (Native.Bind
+     (Native.Loop (checkpoint_step ops) (checkpoint_failed error)) Native.Promise_return)).
+Proof. reflexivity. Qed.

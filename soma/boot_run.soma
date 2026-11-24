@@ -100,5 +100,169 @@ Definition terminal_ready env workspace tty:=Run_notify tty(Run_console(fun cons
  match console with Console_raw=>Run_raw_output tty after|_=>after end)).
 Definition start size count env workspace:=Run_image_end(fun image_end=>Run_summary count size image_end
  (Run_cols(fun cols=>Run_rows(fun rows=>Run_terminal rows cols(terminal_ready env workspace))))).
-Definition main:=(start,launch,timer_selection,exited,complete,exit_code,saved_code,@dump,child_path,file_mapping,@driver_start,@checkpoint_success,@checkpoint_failed).
+Definition policy_exports:=(start,launch,timer_selection,exited,complete,exit_code,saved_code,@dump,child_path,file_mapping,@driver_start,@checkpoint_success,@checkpoint_failed).
 End Run.
+
+From Soma Require Native.
+Import boot_run_native.
+
+Section Execution.
+Context {T W H G F : Type}.
+Record operations := {
+ image_end : unit -> PrimInt63.int;
+ summary : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit;
+ cols : unit -> PrimInt63.int; rows : unit -> PrimInt63.int;
+ terminal : PrimInt63.int -> PrimInt63.int -> T; notify : T -> unit;
+ console : unit -> console_mode; raw_output : T -> unit;
+ command : unit -> string; words : string -> list string;
+ log_exec : list string -> unit; now : unit -> PrimInt63.int;
+ async : Native.callback unit (promise unit) -> unit;
+ sleep_ms : PrimInt63.int -> promise unit; keys : unit -> string;
+ drive : T -> string -> promise unit;
+ stdin_null : unit -> bool; cwd : unit -> string;
+ init : T -> list string -> list string -> string -> bool -> promise PrimInt63.int;
+ timeout : unit -> PrimInt63.int; sleep_seconds : PrimInt63.int -> promise unit;
+ pick : list (promise outcome) -> promise outcome;
+ elapsed : PrimInt63.int -> PrimInt63.int -> F;
+ show_final : T -> unit; log_exit : PrimInt63.int -> F -> unit; log_timeout : F -> unit;
+ checkpoint : W -> promise unit; checkpoint_error : exception_value -> unit;
+ dump_paths : unit -> list string; lookup : string -> option H;
+ kind : H -> node_kind G; read : H -> promise string;
+ entries : G -> list string; sort : list string -> list string;
+ dump_file : string -> string -> unit; console_write : string -> unit;
+ dump_missing : string -> unit; exit : PrimInt63.int -> unit
+}.
+Context (ops : operations).
+
+Definition keep {S A} (next : S) : Native.program (Native.progress S A) :=
+  Native.Return (Native.Continue next).
+Definition finish {S A} (result : A) : Native.program (Native.progress S A) :=
+  Native.Return (Native.Finish result).
+Definition advance {S A V} (body : unit -> V) (next : V -> S) :
+    Native.program (Native.progress S A) :=
+  Native.Invoke body (fun value => keep (next value)).
+
+Definition mapped_dump_step mapping : Native.program (Native.progress dump_mapping unit) :=
+  match mapping with
+  | Dump_return => finish tt
+  | Dump_log_file path text next => advance (fun _ => dump_file ops path text) next
+  | Dump_console text next => advance (fun _ => console_write ops text) (fun _ => next)
+  end.
+
+Inductive dump_ready :=
+  | Dump_ready_read (node : H) (path : string)
+  | Dump_ready_children (path : string) (names : list string)
+  | Dump_ready_missing (path : string).
+
+Definition dump_step action : Native.program (Native.progress (@dump_action H G) dump_ready) :=
+  match action with
+  | Dump_lookup path next => advance (fun _ => lookup ops path) next
+  | Dump_kind node next => advance (fun _ => kind ops node) next
+  | Dump_read node path => finish (Dump_ready_read node path)
+  | Dump_entries table next => advance (fun _ => entries ops table) next
+  | Dump_sort names next => advance (fun _ => sort ops names) next
+  | Dump_children path names => finish (Dump_ready_children path names)
+  | Dump_missing path => finish (Dump_ready_missing path)
+  end.
+
+Definition dump_dispatch (self : Native.callback (@dump_action H G) (promise unit)) ready :=
+  match ready with
+  | Dump_ready_read node path =>
+    Native.Promise_map_borrowed ready (fun _ => read ops node)
+      (fun text => Native.Export (Native.Loop mapped_dump_step (file_mapping path text)))
+  | Dump_ready_children path names => Native.Bind
+      (Native.New_callback (fun _ name => Native.Call_callback self (dump (child_path path name))))
+      (fun item => Native.Call_callback (iter_s string) (item, names))
+  | Dump_ready_missing path =>
+    Native.Invoke (fun _ => dump_missing ops path) (fun _ => Native.Promise_unit)
+  end.
+
+Definition run_dump_action self action :=
+  Native.loop_then dump_step action (dump_dispatch self).
+
+Definition driver_step (self : Native.callback (driver_action T) (promise unit)) action :=
+  match action with
+  | Driver_sleep ms next => Native.Bind
+      (Native.Promise_bind (fun _ => sleep_ms ops ms)
+        (fun _ => Native.Export (Native.Call_callback self next))) finish
+  | Driver_keys _ next => advance (keys ops) next
+  | Driver_run tty script => Native.Invoke (fun _ => drive ops tty script) finish
+  end.
+
+Definition checkpoint_step action : Native.program (Native.progress (checkpoint_action exception_value) bool) :=
+  match action with
+  | Checkpoint_return saved => finish saved
+  | Checkpoint_log error next => advance (fun _ => checkpoint_error ops error) (fun _ => next)
+  end.
+Definition save workspace :=
+  Native.Promise_catch
+    (fun _ => Native.Export (Native.Promise_map (fun _ => checkpoint ops workspace)
+      (fun _ => Native.Export (Native.Loop checkpoint_step checkpoint_success))))
+    (fun error => Native.Export (Native.Bind (Native.Loop checkpoint_step (checkpoint_failed error))
+      Native.Promise_return)).
+
+Definition run_action_type := @action T W (promise outcome) F.
+Definition run_step (self : Native.callback run_action_type (promise unit)) current :=
+  match current with
+  | Run_image_end next => advance (image_end ops) next
+  | Run_summary count size ending next => advance (fun _ => summary ops count size ending) (fun _ => next)
+  | Run_cols next => advance (cols ops) next
+  | Run_rows next => advance (rows ops) next
+  | Run_terminal rows cols next => advance (fun _ => terminal ops rows cols) next
+  | Run_notify tty next => advance (fun _ => notify ops tty) (fun _ => next)
+  | Run_console next => advance (console ops) next
+  | Run_raw_output tty next => advance (fun _ => raw_output ops tty) (fun _ => next)
+  | Run_command next => advance (command ops) next
+  | Run_words command next => advance (fun _ => words ops command) next
+  | Run_log_exec argv next => advance (fun _ => log_exec ops argv) (fun _ => next)
+  | Run_now next => advance (now ops) next
+  | Run_async_driver _ body next => Native.Bind
+      (Native.New_callback (fun _ _ => Native.Bind
+        (Native.New_callback (fun again action => Native.Loop (driver_step again) action))
+        (fun driver => Native.Call_callback driver (body tt))))
+      (fun job => advance (fun _ => async ops job) (fun _ => next))
+  | Run_stdin_null next => advance (stdin_null ops) next
+  | Run_cwd next => advance (cwd ops) next
+  | Run_init tty argv env cwd null next => Native.Bind
+      (Native.Promise_map (fun _ => init ops tty argv env cwd null)
+        (fun code => Native.Export (Native.Return (Exited code))))
+      (fun main => keep (next main))
+  | Run_timeout next => advance (timeout ops) next
+  | Run_timer seconds next => Native.Bind
+      (Native.Promise_map (fun _ => sleep_seconds ops seconds)
+        (fun _ => Native.Export (Native.Return Timed_out)))
+      (fun timer => keep (next timer))
+  | Run_pick promises next => Native.Bind
+      (Native.Promise_bind (fun _ => pick ops promises)
+        (fun outcome => Native.Export (Native.Call_callback self (next outcome)))) finish
+  | Run_elapsed start now next => advance (fun _ => elapsed ops start now) next
+  | Run_show_final tty next => advance (fun _ => show_final ops tty) (fun _ => next)
+  | Run_log_exit code duration next => advance (fun _ => log_exit ops code duration) (fun _ => next)
+  | Run_log_timeout duration next => advance (fun _ => log_timeout ops duration) (fun _ => next)
+  | Run_checkpoint workspace next => Native.Bind
+      (Native.Promise_bind_entry (fun _ => Native.Export (save workspace))
+        (fun saved => Native.Export (Native.Call_callback self (next saved)))) finish
+  | Run_saved saved next => Native.Bind
+      (Native.Promise_bind_entry (fun _ => Native.Export (Native.Promise_return saved))
+        (fun value => Native.Export (Native.Call_callback self (next value)))) finish
+  | Run_dump_paths next => advance (dump_paths ops) next
+  | Run_dumps paths next => Native.Bind
+      (Native.New_callback (fun again action => run_dump_action again action))
+      (fun run_dump => Native.Bind (Native.New_callback (fun _ path => Native.Call_callback run_dump (dump path)))
+        (fun path_callback => Native.Bind
+          (Native.Promise_bind_entry
+            (fun _ => Native.Export (Native.Call_callback (iter_s string) (path_callback, paths)))
+            (fun _ => Native.Export (Native.Call_callback self next))) finish))
+  | Run_exit code => Native.Invoke (fun _ => exit ops code)
+      (fun _ => Native.Bind Native.Promise_unit finish)
+  | Run_done => Native.Bind Native.Promise_unit finish
+  end.
+
+Definition run_action_with initial := Native.Export (Native.Bind
+  (Native.New_callback (fun self current => Native.Loop (run_step self) current))
+  (fun self => Native.Call_callback self initial)).
+Definition run size count env workspace :=
+  run_action_with (start size count env workspace).
+End Execution.
+
+Definition main := (@policy_exports, @run_action_with, @run).
