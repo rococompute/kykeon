@@ -4,7 +4,7 @@ module A=Shell_patch_adapter
 module O=Ocaml_shell_patch_reference
 let ()=
  if Array.length Sys.argv=3 && String.starts_with~prefix:"--heap-"Sys.argv.(1)then begin
-  let size=int_of_string Sys.argv.(2)and native=A.native_strings in
+  let size=int_of_string Sys.argv.(2)and native=P.native_strings in
   let payload=String.make size 'x'in
   let text=if Sys.argv.(1)="--heap-patch"then "*** Begin Patch\n*** Add File: large\n+"^payload^"\n*** End Patch\n"else payload in
   Gc.full_major();let before=Gc.allocated_bytes()in
@@ -27,7 +27,7 @@ let ()=
   let count=int_of_string Sys.argv.(2)in
   let values=List.init count(fun _->"")in
   if P.count_values values<>count then failwith"tail count wrong";
-  (match P.hunks_step A.native_strings Fun.id "a"None[values][]0 true[](fun rc changed->P.Patch_operation_done(rc,changed))with
+  (match P.hunks_step P.native_strings Fun.id "a"None[values][]0 true[](fun rc changed->P.Patch_operation_done(rc,changed))with
   |P.Patch_array(_,next)->(match next()with P.Patch_search(_,_,_,actual,_,_,_,_)when actual=count->()|_->failwith"large old context count wrong")|_->assert false);
   let rec run=function
    |P.Patch_slice(_,_,_,next)->run(next())|P.Patch_values(_,next)->run(next[])|P.Patch_length(_,next)->run(next 0)
@@ -75,6 +75,13 @@ let make ~mode ~fault ~kind ~mutation initial=
   stdout=(fun text->io("stdout:"^text)(fun()->Buffer.add_string world.output text));
   stderr=(fun text->io("stderr:"^text)(fun()->Buffer.add_string world.errors text));stdin=(fun()->io"stdin"(fun()->"*** Begin Patch\n*** End Patch\n"));
  }in world,effects
+let checked_effects (effects : ('directory,'array) A.effects) : ('directory,'array) P.effects = {
+ P.strings=effects.strings;absolute=effects.absolute;dirname=effects.dirname;mkdir=effects.mkdir;
+ parent=effects.parent;is_vfs_error=effects.is_vfs_error;remove=effects.remove;
+ read=effects.read;write=effects.write;array=effects.array;values=effects.values;
+ array_length=effects.length;get=effects.get;slice=effects.slice;
+ stdout=effects.stdout;stderr=effects.stderr;stdin=effects.stdin;
+}
 let snapshot world result=
  let state=match result with`Thrown error->"Throw:"^Printexc.to_string error|`Promise p->match Lwt.state p with
  Lwt.Return rc->"Return:"^string_of_int rc|Lwt.Fail error->"Fail:"^Printexc.to_string error|Lwt.Sleep->"Sleep"in
@@ -90,7 +97,7 @@ let checked=ref 0
 let check ?(mode=0)?fault?(kind=0)?(mutation=0)?(initial=["/a","one\ntwo\nthree\n";"/b","old\n"])text=
  incr checked;
  let old,oe=make~mode~fault~kind~mutation initial and fresh,ne=make~mode~fault~kind~mutation initial in
- let expected=observe old(fun()->O.apply_patch oe text)and actual=observe fresh(fun()->A.apply ne text)in
+ let expected=observe old(fun()->O.apply_patch oe text)and actual=observe fresh(fun()->P.apply (checked_effects ne) text)in
  if expected<>actual then failwith(Printf.sprintf"patch mismatch case=%d mode=%d mutation=%d fault=%s input=%S old=%s new=%s"!checked mode mutation
   (match fault with None->"none"|Some n->string_of_int n)text(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
 let patch body="*** Begin Patch\n"^body^"*** End Patch\n"
@@ -140,7 +147,7 @@ let ()=
  List.iter(fun args->List.iter(fun mode->List.iter(fun kind->for fault=0 to 15 do
    incr checked;
    let old,oe=make~mode~fault:(Some fault)~kind~mutation:0[]and fresh,ne=make~mode~fault:(Some fault)~kind~mutation:0[]in
-   let expected=observe old(fun()->O.command oe args)and actual=observe fresh(fun()->A.command ne args)in
+   let expected=observe old(fun()->O.command oe args)and actual=observe fresh(fun()->P.command (checked_effects ne) args)in
    if expected<>actual then failwith"patch argument/stdin dispatch scope differed"
   done)[0;1;2])[0;1;2;3;4]) [ [];[patch"*** Add File: a\n+x\n"];["missing begin";patch""]];
  Printf.printf"shell patch total: %d comparisons including bytes/large input/argument dispatch passed\n%!"!checked
@@ -168,3 +175,21 @@ let ()=
   match wait()with Unix.WEXITED 0->()|_->failwith"patch large-input probe failed"in
  List.iter(fun size->probe"--heap-lines"size;probe"--heap-patch"size)[16777216;67108864];
  probe"--hunk-count"1000000
+
+let () =
+ let failure = Invalid_argument (String.make 256 'p') in
+ let text = patch "*** Delete File: old\n" in
+ let run call =
+  let _,effects = make ~mode:0 ~fault:None ~kind:0 ~mutation:0 [] in
+  let phases = ref [] in
+  let parent _ =
+   phases := Lwt.get context :: !phases;
+   raise failure
+  in
+  let result = Lwt.with_value context (Some 44) (fun () -> call {effects with parent} text) in
+  let same = match Lwt.state result with Lwt.Fail error -> error == failure | _ -> false in
+  same,List.rev !phases
+ in
+ let frozen = run A.apply and checked = run (fun e -> P.apply (checked_effects e)) in
+ if checked <> frozen || checked <> (true,[Some 44]) then failwith "exact frozen patch operation scope differs";
+ print_endline "PASS: frozen patch preserves exception identity, saved context and rejected promise."

@@ -1,0 +1,8 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+OCaml Native External Value native_trim_text : string -> string := "String.trim".
+OCaml Native External Value native_split_on : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value native_starts_with : string -> string -> bool := "Cmd.starts_with".
+OCaml Native External Value native_word : nat -> PrimInt63.int := "Fun.id".

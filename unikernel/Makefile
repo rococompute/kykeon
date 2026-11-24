@@ -912,7 +912,7 @@ lx/kernel_program.ml: ../soma/kernel_program.soma ../soma/kernel_program.exp ../
 lx/kernel_program.mli: lx/kernel_program.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_program
 
-lx/shell_patch.ml: ../soma/shell_patch.soma ../soma/shell_patch.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/shell_patch.ml: ../soma/shell_patch_primitives.definition ../soma/shell_patch.soma ../soma/shell_patch.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_patch
 
 lx/shell_patch.mli: lx/shell_patch.ml

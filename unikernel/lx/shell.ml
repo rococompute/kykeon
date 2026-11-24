@@ -347,14 +347,14 @@ let expr_eval = Shell_predicates.expr_eval_with Shell_predicates_native.expr_nat
 
 let patch_effects io out stdin =
   {
-    Shell_patch_adapter.strings=Shell_patch_adapter.native_strings;absolute=(abs io);dirname=Filename.dirname;mkdir=(fun path -> ignore (Vfs.mkdir_p path));
+    Shell_patch.strings=Shell_patch.native_strings;absolute=(abs io);dirname=Filename.dirname;mkdir=(fun path -> ignore (Vfs.mkdir_p path));
     parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
     remove=(fun directory name -> Hashtbl.remove (Vfs.entries directory) name);
-    read=(read_path io);write=(write_path io);array=Array.of_list;values=Array.to_list;length=Array.length;get=Array.get;slice=Array.sub;
+    read=(read_path io);write=(write_path io);array=Array.of_list;values=Array.to_list;array_length=Array.length;get=Array.get;slice=Array.sub;
     stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);stdin;
   }
 
-let apply_patch io text out = Shell_patch_adapter.apply (patch_effects io out Cmd.no_input) text
+let apply_patch io text out = Shell_patch.apply (patch_effects io out Cmd.no_input) text
 
 (* ---------- file commands that stay here ---------- *)
 
@@ -757,7 +757,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           view=(fun (node:Vfs.node)->match node.kind with Dir table->Some table|_->None);
           iter=Hashtbl.iter;stderr=(fun text->out.e text);
         } args
-      | Command.Builtin_apply_patch -> Shell_patch_adapter.command (patch_effects io out stdin) args
+      | Command.Builtin_apply_patch -> Shell_patch.command (patch_effects io out stdin) args
       | Command.Builtin_stat -> Shell_stat_adapter.run {
           Shell_stat_adapter.strings={Shell_stat.starts=starts_with;drop;get=String.get};
           resolve=(fun ~follow path->fst(Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path));

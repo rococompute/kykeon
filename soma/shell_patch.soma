@@ -131,4 +131,115 @@ Definition update_record{D A}path current changed next:patch_action D A:=
  let changed:=("M "++path)::changed in let text:=unlines current in Patch_write path text(next zero changed).
 Definition success_message changed:="Success. Updated the following files:"++bytes[10]++unlines(reverse changed).
 Definition error_message message:="apply_patch: "++message++bytes[10].
-Definition main:=(@patch_start,@patch_command,@operations_step,@operation_step,@hunks_step,@search_step,@match_step,success_message,error_message,@add_record,@delete_record,@update_record,@count_values).
+Definition policy_entries:=(@patch_start,@patch_command,@operations_step,@operation_step,@hunks_step,@search_step,@match_step,success_message,error_message,@add_record,@delete_record,@update_record,@count_values).
+
+From Soma Require Import Native.
+Import shell_patch_primitives.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_strings := Native.Export (
+  trim_text <- Native.Call_callback native_trim_text tt ;;
+  split_on <- Native.Call_callback native_split_on tt ;;
+  starts_with <- Native.Call_callback native_starts_with tt ;;
+  Native.Return {|native_trim := trim_text; native_split := split_on (ascii_of_nat 10);
+                  native_starts := starts_with|}).
+
+Section Runtime.
+Context {D A : Type}.
+
+Record effects := {
+  strings : string_intrinsics;
+  absolute : string -> string;
+  dirname : string -> string;
+  mkdir : string -> unit;
+  parent : string -> (D * string)%type;
+  is_vfs_error : exception_value -> bool;
+  remove : D -> string -> unit;
+  read : string -> promise (Native.result string string);
+  write : string -> string -> promise unit;
+  array : list string -> A;
+  values : A -> list string;
+  array_length : A -> word;
+  get : A -> word -> string;
+  slice : A -> word -> word -> A;
+  stdout : string -> promise unit;
+  stderr : string -> promise unit;
+  stdin : unit -> promise string
+}.
+
+Inductive outcome :=
+| Finished (status : word)
+| Operation (status : word) (changed : list string).
+
+Definition execute_step e (self : Native.callback (patch_action D A) (promise outcome)) action :=
+  let continue next := Native.Call_callback self next in
+  let invoke {T} (primitive : unit -> T) next :=
+    Native.Invoke primitive (fun value => continue (next value)) in
+  let after {T} (primitive : unit -> promise T) next :=
+    Native.Promise_bind primitive (fun value => Native.Export (continue (next value))) in
+  match action with
+  | Patch_stdin => after (stdin e) (patch_start (strings e))
+  | Patch_done status => Native.Promise_return (Finished status)
+  | Patch_operation_done status changed => Native.Promise_return (Operation status changed)
+  | Patch_error message => Native.Promise_map (fun _ => stderr e (error_message message))
+      (fun _ => Native.Export (Native.Return (Finished 1%uint63)))
+  | Patch_success changed => Native.Promise_map (fun _ => stdout e (success_message changed))
+      (fun _ => Native.Export (Native.Return (Finished 0%uint63)))
+  | Patch_operations remaining changed status => continue (operations_step remaining changed status)
+  | Patch_operation name body next changed =>
+      Native.Promise_bind_entry
+        (fun _ => Native.Export (Native.Promise_apply (fun _ => Native.Export (
+          continue (operation_step (strings e) name body Patch_operation_done changed)))))
+        (fun result => Native.Export (continue (match result with
+         | Operation status updated => next status updated
+         | Finished status => next status changed
+         end)))
+  | Patch_absolute path next => invoke (fun _ => absolute e path) next
+  | Patch_dirname path next => invoke (fun _ => dirname e path) next
+  | Patch_mkdir path next => invoke (fun _ => mkdir e path) (fun _ => next)
+  | Patch_parent path next =>
+      selected <- Native.Protect (Native.Invoke (fun _ => parent e path)
+        (fun value => Native.Return (Some value)))
+        (fun error => Native.Invoke (fun _ => is_vfs_error e error)
+          (fun known => if known then Native.Return None else Native.Throw error)) ;;
+      continue (next selected)
+  | Patch_remove directory name next => invoke (fun _ => remove e directory name) (fun _ => next)
+  | Patch_write path text next => after (fun _ => write e path text) (fun _ => next)
+  | Patch_read path next => after (fun _ => read e path) (fun result =>
+      next (match result with Native.Ok text => inr text | Native.Error error => inl error end))
+  | Patch_array lines next => invoke (fun _ => array e lines) next
+  | Patch_values items next => invoke (fun _ => values e items) next
+  | Patch_length items next => invoke (fun _ => array_length e items) next
+  | Patch_get items index next => invoke (fun _ => get e items index) next
+  | Patch_slice items start count next => invoke (fun _ => slice e items start count) next
+  | Patch_hunks path move remaining current position valid changed next =>
+      as_word <- Native.Call_callback native_word tt ;;
+      continue (hunks_step (strings e) as_word path move remaining current position valid changed next)
+  | Patch_search items old replacement count position start phase next =>
+      continue (search_step items old replacement count position start phase next)
+  | Patch_match items old start offset trimmed next =>
+      continue (match_step (strings e) items old start offset trimmed next)
+  | Patch_add_record path text changed next => continue (add_record path text changed next)
+  | Patch_delete_record path changed next => continue (delete_record path changed next)
+  | Patch_update_record path current changed next => continue (update_record path current changed next)
+  end.
+
+Definition result_status line position result :=
+  match result with
+  | Finished status => Native.Return status
+  | Operation _ _ => Native.Assert_failure "lx/shell_patch_adapter.ml" line position
+  end.
+
+Definition run e action line position := Native.Export (Native.Promise_map_entry
+  (fun _ => Native.Export (
+    execute <- Native.New_callback (execute_step e) ;;
+    Native.Call_callback execute action))
+  (fun result => Native.Export (result_status line position result))).
+
+Definition apply e text := run e (patch_start (strings e) text) 43 123.
+Definition command e args := run e (patch_command (strings e) args) 45 127.
+End Runtime.
+
+Definition main := (policy_entries, native_strings, @apply, @command).
