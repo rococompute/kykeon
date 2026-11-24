@@ -115,3 +115,66 @@ let () =
   done;
   assert (native.data_slice text 11 237 = String.sub text 11 237);
   Printf.printf "PASS: checked live network views, sockets and datagram projections match native storage across 50,000 mutations.\n"
+
+let () =
+  let open Storage in
+  let _, create = Kernel_creation_provider.make in
+  let owner =
+    Kernel_creation.process (create (ref 700) (Hashtbl.create 3) Hashtbl.create Hashtbl.create) None in
+  let socket = Source.socket 8 (Policy.initial_socket 2 2) in
+  let make_obj flags kind = {k=kind;fl=flags;pos=0;refs=1;opath="/checked"} in
+  let object_ = make_obj 5 (Sock socket) in
+  let entry = {obj=object_;cloexec=false} in
+  let socket_read = Bytes.to_string (Bytes.of_string "borrowed") in
+  let flow : Net.flow = {
+    read=(fun () -> Lwt.return (`Data socket_read));
+    write=(fun _ -> Lwt.return (Ok ())); close=(fun () -> Lwt.return_unit)
+  } in
+  let net : Net.t = {
+    connect=(fun ip port -> assert (ip="peer" && port=19); Lwt.return (Ok flow));
+    udp_send=(fun ~src_port:_ _ _ _ -> assert false);
+    udp_listen=(fun _ _ -> assert false); local_ip=(fun () -> "local")
+  } in
+  let trace = ref false in
+  let provider =
+    Kernel_network_effects.make (fun () -> raise Exit) trace make_obj
+      (fun p obj cloexec -> assert (p == owner && obj == object_ && cloexec); 11)
+      (fun p number -> assert (p == owner); if number=7 then Some entry else None)
+      (fun _ _ -> ()) (fun _ _ -> ()) (fun _ -> 0) (fun _ -> None)
+      (fun _ _ _ _ _ -> ()) (fun _ _ _ -> ()) (fun _ _ _ -> ())
+      (fun _ _ _ _ -> ()) (fun _ -> ()) (fun () -> ())
+      (fun _ _ -> "") (fun _ -> 0) (fun _ _ -> ())
+      (fun o _ count -> assert (o == object_); Lwt.return count)
+      (fun o data -> assert (o == object_); Lwt.return (String.length data))
+      (fun owned o data _ -> assert (owned == socket && o == object_); Lwt.return (String.length data))
+      (fun index -> index + 1) in
+  let expected_pid = Kernel_process.read_pid owner.Kernel_proc_layout.Layout.process_state in
+  assert (provider.pid owner = expected_pid && provider.arg 10 = 11);
+  owner.process_state <- Kernel_process.with_ppid owner.process_state 111;
+  assert (Option.get (provider.fd owner 7) == object_ && provider.fd owner 29 = None);
+  assert (provider.install owner object_ true = 11);
+  let read = provider.pipe 4 1 2 3 and write = provider.pipe 5 7 11 13 in
+  (match (provider.pair 23 expected_pid read write).k with
+   | Sockpair {rx;tx;creator_pid} -> assert (rx == read && tx == write && creator_pid=expected_pid)
+   | _ -> assert false);
+  (match (provider.object_ 17 socket).k with Sock borrowed -> assert (borrowed == socket) | _ -> assert false);
+  trace := true;
+  assert (provider.trace ());
+  let old_stack = !Net.stack and old_allow = !Net.allowed in
+  Fun.protect ~finally:(fun () -> Net.stack := old_stack; Net.allowed := old_allow) (fun () ->
+    Net.stack := Some net;
+    Net.allowed := (fun ip port -> ip="peer" && port=19);
+    assert (Option.get (provider.stack ()) == net && provider.allowed "peer" 19);
+    assert (provider.local_ip net = "local");
+    (match Lwt.state (provider.connect net "peer" 19) with
+     | Lwt.Return (Ok raw) -> assert (raw == flow)
+     | _ -> assert false);
+    (match Lwt.state (provider.read flow) with
+     | Lwt.Return (`Data raw) -> assert (raw == socket_read)
+     | _ -> assert false);
+    let builder = provider.builder 4 in
+    provider.builder_char builder 65;
+    provider.builder_append builder "B";
+    assert (provider.builder_length builder = 2 && Buffer.contents builder = "AB");
+    assert (Lwt.state (provider.send socket object_ "body" None) = Lwt.Return 4));
+  print_endline "PASS: checked network syscall effects use live process/descriptors, socket layouts and the current native stack."

@@ -1,0 +1,31 @@
+let network_effects =
+ let view, (state, (get, (set, (peer, (flow, (append, (queue_empty, (queue_peek, queue_peek_opt)))))))) =
+   Kernel_network_provider.socket_operations (fun () -> assert false) in
+ fun th arg -> {
+  Network_runtime.NativeBindings.arg; pid=(fun p -> p.process_state.Process.proc_pid);
+  pipe=Kernel_network_storage.make_pipe_storage;
+  pair=(fun flags creator rx tx -> mkobj ~fl:flags (Sockpair {rx;tx;creator_pid=creator}));
+  socket=Kernel_network_storage.socket;
+  object_=(fun flags socket -> mkobj ~fl:flags (Sock socket));
+  install=(fun p object_ cloexec -> install_fd ~cloexec p object_);
+  write16=Guest.set_u16; write32=Guest.set_u32; read32=Guest.get_u32;
+  fd=(fun p number -> Option.map (fun f -> f.obj) (get_fd p number));
+  view; state; get; set; peer;
+  read_address=read_sockaddr; write_address=write_sockaddr;
+  stack=(fun () -> !Net.stack); local_ip=(fun net -> net.Net.local_ip ()); allowed=(fun ip port -> !Net.allowed ip port);
+  denied=(fun p ip port -> Log.info (fun m -> m "[%d] connect to %s:%d denied by egress policy" p.process_state.Process.proc_pid ip port));
+  trace=(fun () -> !trace);
+  log_connect=(fun p ip port -> Log.info (fun m -> m "[%d] connect %s:%d" p.process_state.Process.proc_pid ip port));
+  connect=(fun net ip port -> net.Net.connect ip port); async=Lwt.async;
+  flow; append; read=(fun flow -> flow.Net.read ());
+  notify;
+  log_failed=(fun p ip port message -> Log.info (fun m -> m "[%d] connect %s:%d failed: %s" p.process_state.Process.proc_pid ip port message));
+  peek=Guest.peek;read64=Guest.get_u64;write64=Guest.set_u64;
+  queue_empty; queue_peek; queue_peek_opt;
+  builder=Buffer.create;builder_length=Buffer.length;builder_append=Buffer.add_string;
+  builder_char=(fun builder byte -> Buffer.add_char builder (Char.chr byte));
+  log_dns=(fun builder -> Log.info (fun m -> m "udp send: dns query %s" (Buffer.contents builder)));
+  read_object=(fun object_ address size -> obj_read th object_ address size);
+  write_object=(fun object_ data -> obj_write th object_ data);
+  send=(fun k object_ data destination -> sock_send th k object_ data destination)
+}

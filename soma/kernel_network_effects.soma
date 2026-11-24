@@ -1,0 +1,45 @@
+(** Connect network policy to live descriptors, sockets and the current stack. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_proc_layout_native net_state_native kernel_network_effects_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make invalid :=
+  Native.Export (
+    prepared <- raw socket_operations ;;
+    pipe <- raw make_pipe ;; socket <- raw socket_storage ;;
+    state <- raw live_process ;; pid <- raw pid_of ;;
+    fd <- raw fd_layout ;; object_of <- raw object_of ;;
+    stack <- raw stack ;; allowed <- raw allowed ;;
+    get_stack <- raw (read_cell (option t)) ;; get_allow <- raw (read_cell (string -> PrimInt63.int -> bool)) ;;
+    get_trace <- raw (read_cell bool) ;;
+    local_ip <- raw local_ip ;; connect <- raw connect ;; read <- raw read ;; read_reply <- raw read_reply ;;
+    schedule <- raw schedule ;; make_builder <- raw make_buffer ;; builder_size <- raw buffer_size ;;
+    builder_append <- raw add_string ;; builder_char <- raw add_char ;; char <- raw char ;;
+    build <- raw build ;;
+    for_pair <- raw pair_function ;; for_socket <- raw socket_function ;;
+    make_pair <- Native.New_callback3 (fun _ rx tx creator => Native.Call_callback make_pair (rx,(tx,creator))) ;;
+    let pair_kind := for_pair make_pair in
+    let socket_kind := for_socket make_socket in
+    let '(view, (observe, (get, (set, (peer, (flow, (append, (empty, (peek, peek_opt))))))))) :=
+      prepared invalid in
+    Native.Return (fun trace make_object install get_fd write16 write32 read32 read_address
+      write_address denied logged failed log_dns notify peek_memory read64 write64
+      read_object write_object send arg =>
+      let pair flags creator rx tx :=
+        make_object flags (pair_kind rx tx creator) in
+      let wrap flags sock := make_object flags (socket_kind sock) in
+      let fetch p number := match get_fd p number with
+        | None => None | Some entry => Some (object_of (fd entry)) end in
+      build arg (fun p => pid (state p)) pipe pair socket wrap install write16 write32 read32
+        fetch view observe get set peer read_address write_address (fun _ => get_stack stack)
+        (fun net => local_ip net tt) (fun ip port => get_allow allowed ip port)
+        denied (fun _ => get_trace trace) logged connect schedule flow append
+        (fun flow => read_reply (read flow tt)) notify failed peek_memory read64 write64
+        empty peek peek_opt make_builder builder_size builder_append
+        (fun out value => builder_char out (char value)) log_dns read_object write_object send)).
+
+Definition main := make.

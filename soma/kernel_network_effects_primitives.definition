@@ -1,0 +1,80 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import kernel_objects_native kernel_proc_layout_native network_protocol net_state_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation netflow := net_state_native.flow.
+Local Abbreviation state := (process_state (Native.table word descriptor) thread (wakeup unit)
+  guest_space hvm (Native.table word string)).
+Local Abbreviation address := (string * word)%type.
+Local Abbreviation permission := (string -> word -> bool).
+Local Abbreviation datagram := (address * string)%type.
+Local Abbreviation buffer := Native.text_buffer.
+OCaml Native External Type socket_view (F : Type) := "Kernel_network.socket_view".
+OCaml Native External Type object_view (K : Type) := "Kernel_network.object_view".
+OCaml Native External Type socket_field := "Kernel_network.socket_field".
+OCaml Native External Type effects (P : Type; O : Type; K : Type; B : Type; F : Type; N : Type; S : Type) :=
+ "Kernel_network.NativeBindings.effects".
+Local Abbreviation operations := (effects proc obj sock pipe netflow t buffer).
+Local Abbreviation socket_select := (obj -> object_view sock).
+Local Abbreviation socket_state := (sock -> socket_view netflow).
+Local Abbreviation socket_get := (sock -> socket_field -> word).
+Local Abbreviation socket_set := (sock -> socket_field -> word -> unit).
+Local Abbreviation socket_peer := (sock -> address -> unit).
+Local Abbreviation socket_flow := (sock -> netflow -> unit).
+Local Abbreviation socket_append := (sock -> string -> unit).
+Local Abbreviation socket_empty := (sock -> bool).
+Local Abbreviation socket_peek := (sock -> datagram).
+Local Abbreviation socket_optional := (sock -> option datagram).
+Local Abbreviation io_read := (obj -> word -> word -> promise word).
+Local Abbreviation io_write := (obj -> string -> promise word).
+Local Abbreviation io_send := (sock -> obj -> string -> option address -> promise word).
+
+OCaml Native Inline Build make_pair : pipe -> pipe -> word -> okind := "Sockpair" "rx" "tx" "creator_pid".
+OCaml Native Constructor make_socket : sock -> okind := "Kernel_objects.Layout.Sock" 1.
+OCaml Native External Value pair_function :
+ Native.callback pipe (Native.callback pipe (Native.callback word okind)) ->
+ pipe -> pipe -> word -> okind := "Fun.id".
+OCaml Native External Value socket_function : Native.callback sock okind -> sock -> okind := "Fun.id".
+OCaml Native External Value make_pipe : word -> word -> word -> word -> pipe := "Kernel_network_storage.make_pipe_storage".
+OCaml Native External Value socket_storage : word -> socket_view netflow -> sock := "Kernel_network_storage.socket".
+OCaml Native External Value socket_operations : (unit -> unit) ->
+ socket_select * (socket_state * (socket_get * (socket_set * (socket_peer *
+  (socket_flow * (socket_append * (socket_empty * (socket_peek * socket_optional)))))))) :=
+ "Kernel_network_provider.socket_operations".
+
+OCaml Native Get AsFunction live_process : proc -> state := "process_state".
+OCaml Native External Value pid_of : state -> word := "Kernel_process.read_pid".
+OCaml Native External Value fd_layout : descriptor -> fd := "Fun.id".
+OCaml Native Get AsFunction object_of : fd -> obj := "obj".
+OCaml Native External Value stack : reference (option t) := "Net.stack".
+OCaml Native External Value allowed : reference permission := "Net.allowed".
+OCaml Native External Value read_cell : forall (A : Type), reference A -> A := "Stdlib.(!)".
+OCaml Native Get AsFunction local_ip : t -> unit -> string := "local_ip".
+OCaml Native Get AsFunction connect : t -> string -> word -> promise (Native.result netflow string) := "connect".
+OCaml Native Get AsFunction read : netflow -> unit -> promise read_status := "read".
+OCaml Native External Value read_reply : promise read_status -> promise read_reply := "Fun.id".
+OCaml Native External Value schedule : Native.callback unit (promise unit) -> unit := "Lwt.async".
+OCaml Native External Value make_buffer : word -> buffer := "Buffer.create".
+OCaml Native External Value buffer_size : buffer -> word := "Buffer.length".
+OCaml Native External Value add_string : buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value add_char : buffer -> ascii -> unit := "Buffer.add_char".
+OCaml Native External Value char : word -> ascii := "Char.chr".
+
+OCaml Native External Value build :
+ (nat -> word) -> (proc -> word) -> (word -> word -> word -> word -> pipe) ->
+ (word -> word -> pipe -> pipe -> obj) -> (word -> socket_view netflow -> sock) ->
+ (word -> sock -> obj) -> (proc -> obj -> bool -> word) ->
+ (word -> word -> unit) -> (word -> word -> unit) -> (word -> word) ->
+ (proc -> word -> option obj) -> socket_select -> socket_state -> socket_get -> socket_set -> socket_peer ->
+ (word -> option address) -> (word -> word -> word -> string -> word -> unit) ->
+ (unit -> option t) -> (t -> string) -> permission ->
+ (proc -> string -> word -> unit) -> (unit -> bool) -> (proc -> string -> word -> unit) ->
+ (t -> string -> word -> promise (Native.result netflow string)) -> (Native.callback unit (promise unit) -> unit) ->
+ socket_flow -> socket_append -> (netflow -> promise network_protocol.read_reply) ->
+ (unit -> unit) -> (proc -> string -> word -> string -> unit) ->
+ (word -> word -> string) -> (word -> word) -> (word -> word -> unit) -> socket_empty -> socket_peek ->
+ socket_optional -> (word -> buffer) -> (buffer -> word) -> (buffer -> string -> unit) ->
+ (buffer -> word -> unit) -> (buffer -> unit) -> io_read -> io_write -> io_send -> operations :=
+ "Kernel_network.build_effects".

@@ -328,6 +328,8 @@ Arguments read_object {P O K B F N S} _.
 Arguments write_object {P O K B F N S} _.
 Arguments send {P O K B F N S} _.
 End NativeBindings.
+Definition build_effects := NativeBindings.Build_effects.
+
 Definition native_read_reply (value : Native.result string (Native.result unit string)) := match value with
  | Native.Ok data => Read_data data
  | Native.Error (Native.Ok _) => Read_eof
@@ -463,4 +465,4 @@ Definition write_socket_field {K : Type}
   | Socket_type | Socket_domain => invalid tt
   end.
 
-Definition main := (@pump,@complete,@control,@perform,policy_main,@carry_socket_view, @make_socket_kind, @read_socket_field, @write_socket_field).
+Definition main := (@pump,@complete,@control,@perform,policy_main,@carry_socket_view, @make_socket_kind, @read_socket_field, @write_socket_field, @build_effects).
