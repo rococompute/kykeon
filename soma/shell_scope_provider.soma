@@ -14,11 +14,10 @@ Definition update_field {O S A : Type} (get : O -> S) (put : O -> S -> unit)
 
 Local Abbreviation state_type := (shell_state (command (reference string))).
 
-Definition environment_effects
+Definition environment_effects_program
     (assign : state_type -> string -> list string -> state_type)
     (arguments : state_type -> list string -> state_type)
     (replace : state_type -> list (string * string) -> state_type) :=
-  Native.Export (
     state <- Native.Call_callback get_state tt ;;
     put <- Native.Call_callback put_state tt ;;
     env <- Native.Call_callback vars tt ;;
@@ -28,7 +27,18 @@ Definition environment_effects
       build native canonical (read_field state env io) (read_field state empty io)
         (fun name args => put io (assign (state io) name args))
         (update_field state put arguments io) (update_field state put replace io)
-        stdout stderr command)).
+        stdout stderr command).
+
+Definition environment_effects assign arguments replace :=
+  Native.Export (environment_effects_program assign arguments replace).
+
+Definition environment_for assign arguments replace := Native.Export (
+  build <- environment_effects_program assign arguments replace ;;
+  stdout <- Native.Call_callback stdout tt ;;
+  stderr <- Native.Call_callback stderr tt ;;
+  Native.Return (fun native canonical io output command =>
+    build native canonical io (fun text => stdout output text)
+      (fun text => stderr output text) command)).
 
 Definition path_effects (lookup : string -> string -> option node) :=
   Native.Export (
@@ -36,15 +46,22 @@ Definition path_effects (lookup : string -> string -> option node) :=
     Native.Return (fun native canonical environment directory =>
       build native canonical environment directory lookup)).
 
-Definition source_effects (replace : state_type -> list string -> state_type) :=
-  Native.Export (
+Definition source_effects_program (replace : state_type -> list string -> state_type) :=
     state <- Native.Call_callback get_state tt ;;
     put <- Native.Call_callback put_state tt ;;
     pos <- Native.Call_callback positions tt ;;
     classify <- Native.New_callback (fun _ error => Native.Call_callback returned error) ;;
     build <- Native.Call_callback source_record tt ;;
     Native.Return (fun paths io read run stderr =>
-      build paths read (read_field state pos io) (update_field state put replace io) run classify stderr)).
+      build paths read (read_field state pos io) (update_field state put replace io) run classify stderr).
+
+Definition source_effects replace := Native.Export (source_effects_program replace).
+
+Definition source_for replace := Native.Export (
+  build <- source_effects_program replace ;;
+  stderr <- Native.Call_callback stderr tt ;;
+  Native.Return (fun paths io read run output =>
+    build paths io read run (fun text => stderr output text))).
 
 Definition canonical_fields local_name local_error path home oldpwd_lookup oldpwd_store pwd
     default_path root dot missing line_end zero_end zero_flag := Native.Export (
@@ -80,4 +97,4 @@ Definition directory_effects (update : state_type -> string -> state_type)
     (read_field state cwd io,(resolve,(directory,(missing,(set,(update_field state store update io,
       ((fun text => stdout output text),(fun text => stderr output text))))))))))).
 
-Definition main := (environment_effects,path_effects,source_effects,canonical_fields,intrinsic_fields,directory_effects).
+Definition main := (environment_effects,path_effects,source_effects,canonical_fields,intrinsic_fields,directory_effects,environment_for,source_for).

@@ -199,9 +199,8 @@ let scope_native : Shell_scope.intrinsics =
     String.split_on_char is_assign assign_parts shell_quote unlines (List.sort compare)
 
 let scope_environment_effects io out run_command =
-  Shell_scope_provider.environment_effects State.assign_builtin State.set_arguments State.with_env
-    scope_native scope_canonical io
-    (fun text -> out.o text) (fun text -> out.e text) run_command
+  Shell_scope_provider.environment_for State.assign_builtin State.set_arguments State.with_env
+    scope_native scope_canonical io out run_command
 
 let scope_path_factory =
   Shell_scope_provider.path_effects (fun cwd path -> Vfs.lookup ~cwd path) scope_native scope_canonical
@@ -209,8 +208,8 @@ let scope_path_effects io =
   scope_path_factory (fun () -> io.state.State.state_env) (fun () -> io.state.State.state_cwd)
 
 let scope_source_effects io out run_source =
-  Shell_scope_provider.source_effects State.with_pos (scope_path_effects io) io (read_path io)
-    run_source (fun text -> out.e text)
+  Shell_scope_provider.source_for State.with_pos (scope_path_effects io) io (read_path io)
+    run_source out
 
 (* printf FORMAT ARGS: the format is reused while arguments remain *)
 let printf_format = Shell_output_native.printf_format
@@ -361,7 +360,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Shell_scope.export_dispatch (stdin, out, io, argv)
             Shell_scope.export_prepare effects name args
       | Command.Builtin_set ->
-          Fun.id(Shell_scope.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args)
+          Shell_scope.set_dispatch (stdin, out, io, argv)
+            (scope_environment_effects io out (fun args -> command io args ~stdin out)) args
       | Command.Builtin_shift -> shift_builtin io args
       | Command.Builtin_exit -> Shell_state_builtins.exit_command io args
       | Command.Builtin_return -> Shell_state_builtins.return_command io args
@@ -460,18 +460,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
           } name args
       | Command.Builtin_env ->
-          let module P=Shell_scope in
-          let effects=scope_environment_effects io out (fun args->command io args ~stdin out)in
-          let initial=P.environment_prepare effects(P.environment_start args)in
-          (match initial with P.Scope_environment_display _->Fun.id(P.run_environment effects initial)
-          |other->P.run_environment effects other)
+          Shell_scope.environment_dispatch (stdin, out, io, argv) Shell_scope.environment_prepare
+            (scope_environment_effects io out (fun args -> command io args ~stdin out)) args
       | Command.Builtin_printenv ->
-          let module P=Shell_scope in
-          let effects=P.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
-          let initial=P.printenv_start effects.P.Scoped.native args in
-          (match initial with
-          |P.Scope_print_fold _->P.run_scoped effects initial
-          |other->Fun.id(P.run_scoped effects other))
+          Shell_scope.printenv_dispatch (stdin, out, io, argv)
+            (scope_environment_effects io out (fun args -> command io args ~stdin out)) args
       | (Command.Builtin_uname | Command.Builtin_whoami | Command.Builtin_hostname | Command.Builtin_nproc | Command.Builtin_id) as compatibility ->
           let operation = match compatibility with Command.Builtin_uname -> Shell_clock.Uname | Command.Builtin_whoami -> Shell_clock.Whoami | Command.Builtin_hostname -> Shell_clock.Hostname | Command.Builtin_nproc -> Shell_clock.Nproc | _ -> Shell_clock.Id in
           Shell_clock.compatibility_output (fun text -> out.o text) (clock_texts ()) operation args

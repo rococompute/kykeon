@@ -1,0 +1,24 @@
+let scope_environment_effects io out run_command =
+  Shell_scope_provider.environment_effects State.assign_builtin State.set_arguments State.with_env
+    scope_native scope_canonical io
+    (fun text -> out.o text) (fun text -> out.e text) run_command
+
+let scope_source_effects io out run_source =
+  Shell_scope_provider.source_effects State.with_pos (scope_path_effects io) io (read_path io)
+    run_source (fun text -> out.e text)
+
+      | Command.Builtin_set ->
+          Fun.id(Shell_scope.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args)
+      | Command.Builtin_env ->
+          let module P=Shell_scope in
+          let effects=scope_environment_effects io out (fun args->command io args ~stdin out)in
+          let initial=P.environment_prepare effects(P.environment_start args)in
+          (match initial with P.Scope_environment_display _->Fun.id(P.run_environment effects initial)
+          |other->P.run_environment effects other)
+      | Command.Builtin_printenv ->
+          let module P=Shell_scope in
+          let effects=P.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
+          let initial=P.printenv_start effects.P.Scoped.native args in
+          (match initial with
+          |P.Scope_print_fold _->P.run_scoped effects initial
+          |other->Fun.id(P.run_scoped effects other))

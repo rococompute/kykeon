@@ -531,7 +531,26 @@ Definition cd_dispatch {Owner Node : Type} (_owner : Owner)
   | other => Native.ordinary (cd_resume effects other)
   end.
 
+Definition environment_dispatch {Owner : Type} (_owner : Owner)
+    (prepare : Environment.effects -> action -> action) (effects : Environment.effects) arguments :=
+  let initial := prepare effects (environment_start arguments) in
+  match initial with
+  | Scope_environment_display _ _ => Native.ordinary (run_environment effects initial)
+  | other => run_environment effects other
+  end.
+
+Definition printenv_dispatch {Owner : Type} (_owner : Owner) (effects : Environment.effects) arguments :=
+  let scoped := scoped_effects effects in
+  let initial := printenv_start (Scoped.native scoped) arguments in
+  match initial with
+  | Scope_print_fold _ => run_scoped scoped initial
+  | other => Native.ordinary (run_scoped scoped other)
+  end.
+
+Definition set_dispatch {Owner : Type} (_owner : Owner) (effects : Environment.effects) arguments :=
+  Native.ordinary (set effects arguments).
+
 Definition build_environment := Environment.Effects.
 Definition build_path := @Path_effects.
 Definition build_source := @Source.Effects.
-Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main,build_environment,@build_path,@build_source,@run_prepared_source,@export_dispatch,@cd_dispatch).
+Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main,build_environment,@build_path,@build_source,@run_prepared_source,@export_dispatch,@cd_dispatch,@environment_dispatch,@printenv_dispatch,@set_dispatch).
