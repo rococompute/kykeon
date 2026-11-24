@@ -1,0 +1,52 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+OCaml Native Record opts := {invert : bool;
+  count : bool;
+  count_zero : bool;
+  count_matches : bool;
+  files_with : bool;
+  files_without : bool;
+  max_count : option PrimInt63.int;
+  only : bool;
+  quiet : bool;
+  mutable with_name : bool;
+  line_number : bool;
+  column : bool;
+  vimgrep : bool;
+  after : PrimInt63.int;
+  before : PrimInt63.int;
+  null : bool;
+  heading : bool;
+  replace : option string;
+  passthru : bool;
+  binary_text : bool;
+  binary_skip : bool;
+  binary_quiet : bool}.
+OCaml Native Record state := {mutable selected : bool;
+  mutable printed_group : bool;
+  mutable first_file : bool;
+  mutable errors : bool}.
+OCaml Native Build make_opts :
+  bool -> bool -> bool -> bool -> bool -> bool -> option PrimInt63.int -> bool -> bool -> bool -> bool -> bool -> bool -> PrimInt63.int -> PrimInt63.int -> bool -> bool -> option string -> bool -> bool -> bool -> bool -> opts :=
+  "invert" "count" "count_zero" "count_matches" "files_with" "files_without" "max_count" "only" "quiet" "with_name" "line_number" "column" "vimgrep" "after" "before" "null" "heading" "replace" "passthru" "binary_text" "binary_skip" "binary_quiet".
+
+OCaml Native Copy copy_quiet : opts -> bool -> opts := "quiet".
+OCaml Native Set set_name : opts -> bool -> unit := "with_name".
+OCaml Native Build make_state : bool -> bool -> bool -> bool -> state :=
+  "selected" "printed_group" "first_file" "errors".
+OCaml Native Get selected : state -> bool := "selected".
+OCaml Native Get errors : state -> bool := "errors".
+OCaml Native Set set_selected : state -> bool -> unit := "selected".
+OCaml Native Set set_error : state -> bool -> unit := "errors".
+OCaml Native Get binary_text : opts -> bool := "binary_text".
+OCaml Native Get binary_skip : opts -> bool := "binary_skip".
+OCaml Native Get quiet : opts -> bool := "quiet".
+OCaml Native Get count : opts -> bool := "count".
+OCaml Native Get files_with : opts -> bool := "files_with".
+OCaml Native Get files_without : opts -> bool := "files_without".
+OCaml Native Get binary_quiet : opts -> bool := "binary_quiet".
+
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type matcher := "Search_match_adapter.matcher".

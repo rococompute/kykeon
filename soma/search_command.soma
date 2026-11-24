@@ -387,5 +387,22 @@ Definition rg native ops args:=Native.Export(Native.Promise_map_entry
 Definition binary native ops flags options state matcher label explicit text:=Native.Export(Native.Promise_map_entry
  (fun _=>Native.Export(run_program native ops(binary_start native flags options state matcher label explicit text)))
  (fun value=>Native.Export(match value with Result_unit=>Native.Return tt|_=>Native.Assert_failure "lx/search_command_adapter.ml" 116 126 end))).
-Definition main:=(@run,@grep,@rg,@binary,@execute_step,@dispatch,@run_program,@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line,@count_list,binary_test,binary_scan,binary_span,binary_window,binary_chunk_size,binary_fuel,binary_chunk,binary_chunks).
+Definition policy_entries:=(@run,@grep,@rg,@binary,@execute_step,@dispatch,@run_program,@grep_start,@rg_start,@binary_start,@step,join_path,lines,strip_final_empty_line,@count_list,binary_test,binary_scan,binary_span,binary_window,binary_chunk_size,binary_fuel,binary_chunk,binary_chunks).
 End Actions.
+
+Import search_owned.
+Definition production_operations :=
+  @operations search_owned.node search_owned.matcher search_owned.opts
+    search_owned.state (Native.table string search_owned.node).
+
+Definition invoke_grep intrinsics (ops : production_operations) args := grep intrinsics ops args.
+Definition invoke_rg intrinsics (ops : production_operations) args := rg intrinsics ops args.
+Definition invoke_binary intrinsics (ops : production_operations) flags options state matcher label explicit text :=
+  binary intrinsics ops flags options state matcher label explicit text.
+Definition kind_directory := Kind_directory.
+Definition kind_file := Kind_file.
+Definition kind_symlink := Kind_symlink.
+Definition kind_other := Kind_other.
+Definition kind_builtin name := Kind_builtin name.
+Definition main := (policy_entries, invoke_grep, invoke_rg, invoke_binary,
+  kind_directory, kind_file, kind_symlink, kind_other, kind_builtin).

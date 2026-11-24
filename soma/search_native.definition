@@ -1,0 +1,181 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Import search_owned.
+
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type runtime := "Search_walk_adapter.runtime".
+OCaml Native External Type argument := "Cmd.arg".
+OCaml Native External Type syntax := "Regex.syntax".
+
+OCaml Native Get node_kind : node -> kind := "kind".
+OCaml Native Tag is_file : kind -> bool := "Vfs.File" 1.
+OCaml Native Tag is_directory : kind -> bool := "Vfs.Dir" 1.
+OCaml Native Tag is_symlink : kind -> bool := "Vfs.Symlink" 1.
+OCaml Native Case builtin_case : kind -> option string := "Vfs.Builtin" 1.
+OCaml Native Case directory_case : kind -> option (Native.table string node) := "Vfs.Dir" 1.
+OCaml Native Tag is_vfs_error : exception_value -> bool := "Vfs.Err" 1.
+OCaml Native Get cwd : context -> string := "cwd".
+OCaml Native Get piped : context -> bool := "piped".
+OCaml Native Get stdout : context -> (string -> promise unit) := "out".
+OCaml Native Get stderr : context -> (string -> promise unit) := "err".
+OCaml Native Get stdin : context -> (unit -> promise string) := "stdin".
+OCaml Native Callable resolve_call := forall (cwd:string), string -> node * string.
+OCaml Native Apply apply_resolve : resolve_call -> string -> string -> node * string.
+OCaml Native Callable lookup_call := forall (cwd:string), string -> option node.
+OCaml Native Apply apply_lookup : lookup_call -> string -> string -> option node.
+OCaml Native Get resolve : runtime -> resolve_call := "resolve".
+OCaml Native Get lookup : runtime -> lookup_call := "lookup".
+OCaml Native Get read_string : runtime -> (node -> promise string) := "read_string".
+OCaml Native External Callback char_at : string -> nat -> ascii := "String.get".
+OCaml Native External Value read_character : (string -> nat -> ascii) := "String.get".
+OCaml Native External Value character_code : (ascii -> nat) := "Char.code".
+OCaml Native External Callback length : string -> nat := "String.length".
+OCaml Native External Callback index : string -> ascii -> PrimInt63.int := "String.index".
+
+OCaml Native Callable getopt_call Optional stop_at_operand numeric :=
+  forall (stop_at_operand : option bool) (numeric : option string),
+  list (list string * argument) -> list string ->
+  Native.result (list (string * option string) * list string) string.
+OCaml Native Apply apply_getopt : getopt_call -> option bool -> option string ->
+  list (list string * argument) -> list string ->
+  Native.result (list (string * option string) * list string) string.
+OCaml Native Callable glob_call Optional slash icase :=
+  forall (slash icase : option bool), string -> string -> bool.
+OCaml Native Apply apply_glob : glob_call -> option bool -> option bool -> string -> string -> bool.
+OCaml Native Callable context_call := list (string * option string) -> string -> forall (default : PrimInt63.int), PrimInt63.int.
+OCaml Native Apply apply_context : context_call -> list (string * option string) -> string -> PrimInt63.int -> PrimInt63.int.
+OCaml Native Get read_path : runtime -> (context -> string -> promise (Native.result string string)) := "read_path".
+OCaml Native Callable build_call :=
+  forall (syntax:syntax) (fixed icase word line smart:bool),
+  list string -> Native.result matcher string.
+OCaml Native Apply apply_build : build_call -> syntax -> bool -> bool -> bool ->
+  bool -> bool -> list string -> Native.result matcher string.
+OCaml Native Callable search_text_call :=
+  context -> opts -> state -> matcher -> forall (label : string), string -> promise unit.
+OCaml Native Apply apply_search_text : search_text_call -> context -> opts -> state ->
+  matcher -> string -> string -> promise unit.
+
+OCaml Native External Type match_kind := "Search_command.regex_syntax".
+OCaml Native Tag match_bre : match_kind -> bool := "Search_command.Match_bre" 0.
+OCaml Native Tag match_ere : match_kind -> bool := "Search_command.Match_ere" 0.
+OCaml Native External Type spec_argument := "Search_command.option_argument".
+OCaml Native Tag no_arg : spec_argument -> bool := "Search_command.Option_none" 0.
+OCaml Native Tag required_arg : spec_argument -> bool := "Search_command.Option_required" 0.
+OCaml Native External Type channel := "Search_command.channel".
+OCaml Native Tag is_stdout : channel -> bool := "Search_command.Stdout" 0.
+OCaml Native External Type state_field := "Search_command.state_field".
+OCaml Native Tag is_selected : state_field -> bool := "Search_command.Selected" 0.
+OCaml Native External Type command_kind := "Search_command.node_kind".
+OCaml Native External Value command_directory : command_kind := "Search_command.kind_directory".
+OCaml Native External Value command_file : command_kind := "Search_command.kind_file".
+OCaml Native External Value command_symlink : command_kind := "Search_command.kind_symlink".
+OCaml Native External Value command_other : command_kind := "Search_command.kind_other".
+OCaml Native External Callback command_builtin : string -> command_kind := "Search_command.kind_builtin".
+
+OCaml Native External Type configured := "Search_command.configured_options".
+OCaml Native Get q_invert : configured -> bool := "q_invert".
+OCaml Native Get q_count : configured -> bool := "q_count".
+OCaml Native Get q_count_zero : configured -> bool := "q_count_zero".
+OCaml Native Get q_count_matches : configured -> bool := "q_count_matches".
+OCaml Native Get q_files_with : configured -> bool := "q_files_with".
+OCaml Native Get q_files_without : configured -> bool := "q_files_without".
+OCaml Native Get q_max_count : configured -> option PrimInt63.int := "q_max_count".
+OCaml Native Get q_only : configured -> bool := "q_only".
+OCaml Native Get q_quiet : configured -> bool := "q_quiet".
+OCaml Native Get q_line_number : configured -> bool := "q_line_number".
+OCaml Native Get q_column : configured -> bool := "q_column".
+OCaml Native Get q_vimgrep : configured -> bool := "q_vimgrep".
+OCaml Native Get q_after : configured -> PrimInt63.int := "q_after".
+OCaml Native Get q_before : configured -> PrimInt63.int := "q_before".
+OCaml Native Get q_null : configured -> bool := "q_null".
+OCaml Native Get q_heading : configured -> bool := "q_heading".
+OCaml Native Get q_replace : configured -> option string := "q_replace".
+OCaml Native Get q_passthru : configured -> bool := "q_passthru".
+OCaml Native Get q_binary_text : configured -> bool := "q_binary_text".
+OCaml Native Get q_binary_skip : configured -> bool := "q_binary_skip".
+OCaml Native Get q_binary_quiet : configured -> bool := "q_binary_quiet".
+
+OCaml Native External Type matching := "Search_command.matching_options".
+OCaml Native Get match_syntax : matching -> match_kind := "match_syntax".
+OCaml Native Get match_fixed : matching -> bool := "match_fixed".
+OCaml Native Get match_icase : matching -> bool := "match_icase".
+OCaml Native Get match_word : matching -> bool := "match_word".
+OCaml Native Get match_line : matching -> bool := "match_line".
+OCaml Native Get match_smart : matching -> bool := "match_smart".
+
+OCaml Native External Type binary_cursor := "Search_command.binary_cursor".
+OCaml Native Build make_cursor : nat -> Native.callback nat nat -> binary_cursor :=
+  "binary_size" "binary_code".
+OCaml Native External Type option_intrinsics := "Search_command.option_intrinsics".
+OCaml Native Build make_option_intrinsics :
+  (string -> option PrimInt63.int) ->
+  Native.callback string (Native.callback PrimInt63.int PrimInt63.int) -> option_intrinsics :=
+  "native_integer" "native_context".
+OCaml Native External Type selection_intrinsics := "Search_command.selection_intrinsics".
+OCaml Native Build make_selection_intrinsics :
+  Native.callback bool (Native.callback bool (Native.callback string (Native.callback string bool))) ->
+  (string -> string) -> selection_intrinsics := "native_glob" "native_basename".
+
+OCaml Native External Type command_intrinsics := "Search_command.command_intrinsics".
+OCaml Native Build make_command_intrinsics :
+  Native.callback (list (string * option string)) option_intrinsics -> selection_intrinsics ->
+  Native.callback string ascii -> (list (string * list string) -> list (string * list string)) ->
+  (ascii -> string -> list string) -> Native.callback string binary_cursor ->
+  Native.callback string PrimInt63.int -> (PrimInt63.int -> string) -> command_intrinsics :=
+  "option_native" "selection_native" "first_character" "sort_types" "split_char"
+  "make_binary_cursor" "binary_index" "integer_format".
+OCaml Native Copy override_binary : command_intrinsics -> (string -> PrimInt63.int) ->
+  (PrimInt63.int -> string) -> command_intrinsics := "binary_index" "integer_format".
+
+OCaml Native External Value raw_integer : (string -> option PrimInt63.int) := "int_of_string_opt".
+OCaml Native External Value raw_basename : (string -> string) := "Filename.basename".
+OCaml Native External Value raw_split : (ascii -> string -> list string) := "String.split_on_char".
+OCaml Native External Value raw_format : (PrimInt63.int -> string) := "string_of_int".
+OCaml Native External Value raw_entries : (node -> list (string * node)) := "Cmd.sorted_entries".
+OCaml Native External Value raw_builtin : (string -> string) := "Cmd.builtin_image".
+OCaml Native External Value raw_child : (Native.table string node -> string -> option node) := "Hashtbl.find_opt".
+OCaml Native External Value raw_dirname : (string -> string) := "Filename.dirname".
+OCaml Native External Value raw_sort : 
+  ((string * list string -> string * list string -> PrimInt63.int) ->
+  list (string * list string) -> list (string * list string)) := "List.sort".
+OCaml Native External Value raw_compare : 
+  (string * list string -> string * list string -> PrimInt63.int) := "compare".
+
+OCaml Native External Type operations := "Search_command.production_operations".
+OCaml Native Build make_operations :
+  Native.callback (option string) (Native.callback (list (list string * spec_argument))
+    (Native.callback (list string) (Native.result (list (string * option string) * list string) string))) ->
+  Native.callback channel (string -> promise unit) ->
+  (string -> promise (Native.result string string)) -> (node -> promise string) -> (unit -> promise string) ->
+  Native.callback node command_kind -> Native.callback string (node * string) -> Native.callback exception_value bool ->
+  (node -> list (string * node)) -> (string -> string) ->
+  Native.callback matching (Native.callback (list string) (Native.result matcher string)) ->
+  Native.callback configured (Native.callback bool opts) ->
+  Native.callback bool (Native.callback bool (Native.callback bool (Native.callback bool state))) ->
+  Native.callback state (Native.callback state_field bool) ->
+  Native.callback state (Native.callback bool unit) -> Native.callback opts (Native.callback bool unit) ->
+  Native.callback opts (Native.callback state (Native.callback matcher
+    (Native.callback string (Native.callback bool (Native.callback string (promise unit)))))) ->
+  Native.callback unit bool -> Native.callback node (option (Native.table string node)) ->
+  (Native.table string node -> string -> option node) -> Native.callback string (option node) ->
+  (string -> string) -> Native.callback state (Native.callback bool unit) ->
+  Native.callback opts (Native.callback bool opts) -> operations :=
+  "op_getopt" "op_emit" "op_read_path" "op_read_string" "op_stdin" "op_kind"
+  "op_resolve" "op_resolve_error" "op_entries" "op_builtin" "op_build" "op_options"
+  "op_state" "op_get" "op_set_error" "op_set_name" "op_search" "op_piped"
+  "op_directory" "op_child" "op_lookup_root" "op_dirname" "op_set_selected" "op_copy_quiet".
+
+OCaml Native External Type binary_flags := "Search_command.binary_flags".
+OCaml Native Build make_flags : bool -> bool -> bool -> bool -> bool -> bool -> bool -> binary_flags :=
+  "b_text" "b_skip" "b_quiet" "b_count" "b_files_with" "b_files_without" "b_binary_quiet".
+
+OCaml Native External Callback grep :
+  command_intrinsics -> operations -> list string -> promise PrimInt63.int := "Search_command.invoke_grep".
+OCaml Native External Callback rg :
+  command_intrinsics -> operations -> list string -> promise PrimInt63.int := "Search_command.invoke_rg".
+OCaml Native External Callback binary :
+  command_intrinsics -> operations -> binary_flags -> opts -> state -> matcher -> string -> bool ->
+  string -> promise unit := "Search_command.invoke_binary".

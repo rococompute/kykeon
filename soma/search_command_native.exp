@@ -1,0 +1,10 @@
+Theorem parser_forwards_optional_numeric : forall p entries numeric args,
+  getopt_program p numeric entries args =
+  Native.Bind (spec_program p entries) (fun args_spec =>
+    Native.Call_callback apply_getopt (getopt p, (None, (numeric, (args_spec, args))))).
+Proof. reflexivity. Qed.
+
+Theorem directory_reads_kind_once : forall node,
+  directory_program node =
+  Native.Bind (Native.Call_callback node_kind node) (Native.Call_callback directory_case).
+Proof. reflexivity. Qed.

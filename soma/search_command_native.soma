@@ -1,0 +1,205 @@
+(** Search's native primitive factory. The checked command policies are
+    called through their typed extracted entry points. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import search_owned search_native.
+Local Open Scope string_scope.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record primitives := {
+  getopt : getopt_call;
+  no_argument : argument;
+  required_argument : argument;
+  optional_argument : argument;
+  build_matcher : build_call;
+  bre : syntax;
+  ere : syntax;
+  rust : syntax;
+  glob : glob_call;
+  int_value : context_call
+}.
+
+Definition configure_program (config : configured) with_name :=
+  binary_quiet <- Native.Call_callback q_binary_quiet config ;;
+  binary_skip <- Native.Call_callback q_binary_skip config ;;
+  binary_text <- Native.Call_callback q_binary_text config ;;
+  passthru <- Native.Call_callback q_passthru config ;;
+  replace <- Native.Call_callback q_replace config ;;
+  heading <- Native.Call_callback q_heading config ;;
+  null <- Native.Call_callback q_null config ;;
+  before <- Native.Call_callback q_before config ;;
+  after <- Native.Call_callback q_after config ;;
+  vimgrep <- Native.Call_callback q_vimgrep config ;;
+  column <- Native.Call_callback q_column config ;;
+  line_number <- Native.Call_callback q_line_number config ;;
+  quiet <- Native.Call_callback q_quiet config ;;
+  only <- Native.Call_callback q_only config ;;
+  max_count <- Native.Call_callback q_max_count config ;;
+  files_without <- Native.Call_callback q_files_without config ;;
+  files_with <- Native.Call_callback q_files_with config ;;
+  count_matches <- Native.Call_callback q_count_matches config ;;
+  count_zero <- Native.Call_callback q_count_zero config ;;
+  count <- Native.Call_callback q_count config ;;
+  invert <- Native.Call_callback q_invert config ;;
+  Native.Call_callback make_opts
+    (invert, (count, (count_zero, (count_matches, (files_with, (files_without,
+    (max_count, (only, (quiet, (with_name, (line_number, (column, (vimgrep,
+    (after, (before, (null, (heading, (replace, (passthru, (binary_text,
+    (binary_skip, binary_quiet))))))))))))))))))))).
+
+Definition configured_options config with_name := Native.Export (configure_program config with_name).
+
+Definition spec_program (p : primitives) entries :=
+  map_argument <- Native.New_callback (fun _ (entry : list string * spec_argument) =>
+    let '(names, arity) := entry in
+    none <- Native.Call_callback no_arg arity ;;
+    if none then Native.Return (names, no_argument p) else
+    required <- Native.Call_callback required_arg arity ;;
+    Native.Return (names, if required then required_argument p else optional_argument p)) ;;
+  Native.List_map map_argument entries.
+
+Definition spec p entries := Native.Export (spec_program p entries).
+
+Definition getopt_program p numeric entries args :=
+  args_spec <- spec_program p entries ;;
+  Native.Call_callback apply_getopt (getopt p, (None, (numeric, (args_spec, args)))).
+
+Definition build_program p (options : matching) patterns :=
+  kind <- Native.Call_callback match_syntax options ;;
+  basic <- Native.Call_callback match_bre kind ;;
+  syntax <- (if basic then Native.Return (bre p) else
+    extended <- Native.Call_callback match_ere kind ;;
+    Native.Return (if extended then ere p else rust p)) ;;
+  fixed <- Native.Call_callback match_fixed options ;;
+  icase <- Native.Call_callback match_icase options ;;
+  word <- Native.Call_callback match_word options ;;
+  line <- Native.Call_callback match_line options ;;
+  smart <- Native.Call_callback match_smart options ;;
+  Native.Call_callback apply_build (build_matcher p, (syntax, (fixed,
+    (icase, (word, (line, (smart, patterns))))))).
+
+Definition cursor_program text :=
+  size <- Native.Call_callback length text ;;
+  read <- Native.Call_callback read_character tt ;;
+  byte <- Native.Call_callback character_code tt ;;
+  code <- Native.Pure_callback (fun position => byte (read text position)) ;;
+  Native.Call_callback make_cursor (size, code).
+
+Definition index_program text := Native.Call_callback index (text, ascii_of_nat 0).
+Definition binary_index text := Native.Export (index_program text).
+
+Definition native_program p :=
+  index <- Native.New_callback (fun _ => index_program) ;;
+  format <- Native.Call_callback raw_format tt ;;
+  cursor <- Native.New_callback (fun _ => cursor_program) ;;
+  split <- Native.Call_callback raw_split tt ;;
+  sort <- Native.Call_callback raw_sort tt ;;
+  compare <- Native.Call_callback raw_compare tt ;;
+  sort_types <- Native.Invoke (fun _ => sort compare) Native.Return ;;
+  first <- Native.New_callback (fun _ text => Native.Call_callback char_at (text, 0)) ;;
+  basename <- Native.Call_callback raw_basename tt ;;
+  glob_match <- Native.New_callback4 (fun _ slash icase pattern path =>
+    Native.Call_callback apply_glob (glob p, (Some slash, (Some icase, (pattern, path))))) ;;
+  selection <- Native.Call_callback make_selection_intrinsics (glob_match, basename) ;;
+  option_factory <- Native.New_callback (fun _ options =>
+    integer <- Native.Call_callback raw_integer tt ;;
+    context <- Native.New_callback2 (fun _ key default =>
+      Native.Call_callback apply_context (int_value p, (options, (key, default)))) ;;
+    Native.Call_callback make_option_intrinsics (integer, context)) ;;
+  Native.Call_callback make_command_intrinsics (option_factory, (selection, (first,
+    (sort_types, (split, (cursor, (index, format))))))).
+
+Definition native p := Native.Export (native_program p).
+
+Definition kind_program node :=
+  kind <- Native.Call_callback node_kind node ;;
+  directory <- Native.Call_callback is_directory kind ;;
+  if directory then Native.Call_callback command_directory tt else
+  file <- Native.Call_callback is_file kind ;;
+  if file then Native.Call_callback command_file tt else
+  symlink <- Native.Call_callback is_symlink kind ;;
+  if symlink then Native.Call_callback command_symlink tt else
+  name <- Native.Call_callback builtin_case kind ;;
+  match name with
+  | Some name => Native.Call_callback command_builtin name
+  | None => Native.Call_callback command_other tt
+  end.
+
+Definition directory_program node :=
+  kind <- Native.Call_callback node_kind node ;;
+  Native.Call_callback directory_case kind.
+
+Definition operations_program p runtime ctx search :=
+  copy_quiet <- Native.New_callback2 (fun _ options value => Native.Call_callback copy_quiet (options, value)) ;;
+  set_selected <- Native.New_callback2 (fun _ state value => Native.Call_callback set_selected (state, value)) ;;
+  dirname <- Native.Call_callback raw_dirname tt ;;
+  lookup_root <- Native.New_callback (fun _ path =>
+    lookup <- Native.Call_callback lookup runtime ;;
+    Native.Call_callback apply_lookup (lookup, ("/", path))) ;;
+  child <- Native.Call_callback raw_child tt ;;
+  directory <- Native.New_callback (fun _ => directory_program) ;;
+  piped <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback piped ctx) ;;
+  set_name <- Native.New_callback2 (fun _ options value => Native.Call_callback set_name (options, value)) ;;
+  set_error <- Native.New_callback2 (fun _ state value => Native.Call_callback set_error (state, value)) ;;
+  get <- Native.New_callback2 (fun _ state field =>
+    selected_field <- Native.Call_callback is_selected field ;;
+    if selected_field then Native.Call_callback selected state else Native.Call_callback errors state) ;;
+  make_state <- Native.New_callback4 (fun _ selected group first errors =>
+    Native.Call_callback make_state (selected, (group, (first, errors)))) ;;
+  configure <- Native.New_callback2 (fun _ => configure_program) ;;
+  build <- Native.New_callback2 (fun _ => build_program p) ;;
+  builtin <- Native.Call_callback raw_builtin tt ;;
+  entries <- Native.Call_callback raw_entries tt ;;
+  resolve_error <- Native.New_callback (fun _ reason => Native.Call_callback is_vfs_error reason) ;;
+  resolve <- Native.New_callback (fun _ path =>
+    resolve <- Native.Call_callback resolve runtime ;;
+    cwd <- Native.Call_callback cwd ctx ;;
+    Native.Call_callback apply_resolve (resolve, (cwd, path))) ;;
+  kind <- Native.New_callback (fun _ => kind_program) ;;
+  stdin <- Native.Call_callback stdin ctx ;;
+  read_string <- Native.Call_callback read_string runtime ;;
+  read_path <- Native.Call_callback read_path runtime ;;
+  read_path <- Native.Invoke (fun _ => read_path ctx) Native.Return ;;
+  emit <- Native.New_callback (fun _ channel =>
+    is_output <- Native.Call_callback is_stdout channel ;;
+    if is_output then Native.Call_callback stdout ctx else Native.Call_callback stderr ctx) ;;
+  parse <- Native.New_callback3 (fun _ => getopt_program p) ;;
+  Native.Call_callback make_operations (parse, (emit, (read_path, (read_string,
+    (stdin, (kind, (resolve, (resolve_error, (entries, (builtin, (build,
+    (configure, (make_state, (get, (set_error, (set_name, (search, (piped,
+    (directory, (child, (lookup_root, (dirname, (set_selected, copy_quiet))))))))))))))))))))))).
+
+Definition command_operations p runtime ctx search := Native.Export (operations_program p runtime ctx search).
+
+Definition flags_program options :=
+  binary_quiet <- Native.Call_callback binary_quiet options ;;
+  files_without <- Native.Call_callback files_without options ;;
+  files_with <- Native.Call_callback files_with options ;;
+  count <- Native.Call_callback count options ;;
+  quiet <- Native.Call_callback quiet options ;;
+  binary_skip <- Native.Call_callback binary_skip options ;;
+  binary_text <- Native.Call_callback binary_text options ;;
+  Native.Call_callback make_flags
+    (binary_text, (binary_skip, (quiet, (count, (files_with, (files_without, binary_quiet)))))).
+
+Definition grep_command p intrinsics runtime ctx search args :=
+  Native.Export (ops <- operations_program p runtime ctx search ;;
+    Native.Call_callback grep (intrinsics, (ops, args))).
+
+Definition rg_command p intrinsics runtime ctx search args :=
+  Native.Export (ops <- operations_program p runtime ctx search ;;
+    Native.Call_callback rg (intrinsics, (ops, args))).
+
+Definition search_file p base runtime search_text format index ctx options state matcher label explicit text :=
+  Native.Export (
+    intrinsics <- Native.Call_callback override_binary (base, (index, format)) ;;
+    search <- Native.New_callback6 (fun _ options state matcher label _ text =>
+      Native.Call_callback apply_search_text
+        (search_text, (ctx, (options, (state, (matcher, (label, text))))))) ;;
+    ops <- operations_program p runtime ctx search ;;
+    flags <- flags_program options ;;
+    Native.Call_callback binary (intrinsics, (ops, (flags, (options, (state, (matcher, (label, (explicit, text))))))))).
+Definition main := (configured_options, spec, native, command_operations, grep_command, rg_command, search_file, binary_index).

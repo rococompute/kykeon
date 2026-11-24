@@ -1,6 +1,7 @@
 open Lwt.Infix
 module R=Ocaml_search_command_reference
-module A=Search_command_adapter
+module A=Search
+module N=Search_command_native
 module P=Search_command
 let checked=ref 0
 let error e=match e with R.Fault->"fault"|Vfs.Err n->"vfs:"^string_of_int n|Invalid_argument s->"invalid:"^s|Failure s->"failure:"^s|Stack_overflow->"stack"|_->Printexc.to_string e
@@ -51,15 +52,15 @@ let check ?fault ?(mode=0) ?(mutate=false) ?(stub=false) ?(cycle=false) ?(rg=fal
    if stub then begin s.selected<-s.selected||String.contains text 'a';s.printed_group<-not s.printed_group;s.first_file<-false;
     if mutate then(o.with_name<-not o.with_name;s.errors<-not s.errors);
     io mode "search_io"(fun()->ctx.Cmd.out(label^":"^text))
-   end else Search.search_file ctx o s m ~label ~explicit text in
-  let base=A.operations runtime ctx new_search in
-  let ops={base with P.op_getopt=(fun numeric spec args->R.Cmd.getopt ?numeric(A.spec spec)args);
+   end else Search.search_file ctx o s m label explicit text in
+  let base=N.command_operations A.primitives runtime ctx new_search in
+  let ops={base with P.op_getopt=(fun numeric spec args->R.Cmd.getopt ?numeric(N.spec A.primitives spec)args);
    P.op_entries=R.Cmd.sorted_entries;P.op_builtin=R.Cmd.builtin_image;P.op_child=R.Hashtbl.find_opt;P.op_dirname=R.Filename.dirname;
    P.op_build=(fun options patterns->let syntax=match options.P.match_syntax with P.Match_bre->Regex.Bre|P.Match_ere->Regex.Ere|P.Match_rust->Regex.Rust in
     R.build ~syntax ~fixed:options.match_fixed ~icase:options.match_icase ~word:options.match_word ~line:options.match_line ~smart:options.match_smart patterns);
-   P.op_options=(fun output with_name->R.emit "options"[];A.configured output with_name)}in
+   P.op_options=(fun output with_name->R.emit "options"[];N.configured_options output with_name)}in
   R.search_hook:=Some old_search;
-  R.reset ?fault();let result=phase ~cancel(fun()->if original then (if rg then R.rg_with else R.grep_with)runtime ctx args else (if rg then A.rg_with_ops else A.grep_with_ops) ~native ops args)in
+  R.reset ?fault();let result=phase ~cancel(fun()->if original then (if rg then R.rg_with else R.grep_with)runtime ctx args else (if rg then P.rg else P.grep) native ops args)in
   let events=List.rev !(R.events)and snapshots=List.rev !snapshots in R.reset();result,events,snapshots,!input,!out_count in
  let expected=run true and actual=run false in incr checked;
  if expected<>actual then begin
@@ -71,9 +72,9 @@ let binary_check ?fault ?(mode=0) ?(cancel=false) ?(position=1) bits before hit 
  let run original=
   let flag n=bits land(1 lsl n)<>0 in
   R.reset();let q=Search_options.grep_output(Search_options_adapter.intrinsics[])[]in
-  let old=R.configured_unhooked q and fresh=Search.configured q in
+  let old=R.configured_unhooked q and fresh=N.configured_options (P.grep_output (A.native.P.option_native []) []) false in
   let old={old with R.binary_text=flag 0;binary_skip=flag 1;quiet=flag 2;count=flag 3;files_with=flag 4;files_without=flag 5;binary_quiet=flag 6;with_name=true}
-  and fresh={fresh with A.binary_text=flag 0;binary_skip=flag 1;quiet=flag 2;count=flag 3;files_with=flag 4;files_without=flag 5;binary_quiet=flag 6;with_name=true}in
+  and fresh={fresh with binary_text=flag 0;binary_skip=flag 1;quiet=flag 2;count=flag 3;files_with=flag 4;files_without=flag 5;binary_quiet=flag 6;with_name=true}in
   let rs:R.state={selected=before;printed_group=false;first_file=true;errors=false}
   and ns:A.state={selected=before;printed_group=false;first_file=true;errors=false}in
   let matcher:Search_match_adapter.matcher={test=(fun _->hit);groups=(fun _->[])}in
@@ -93,7 +94,7 @@ let binary_check ?fault ?(mode=0) ?(cancel=false) ?(position=1) bits before hit 
   let index text=R.emit "binary-index"[text;string_of_bool(selected())];position
   and format number=R.emit "binary-format"[string_of_int number;string_of_bool(selected())];string_of_int number in
   R.reset ?fault();let result=phase ~cancel(fun()->if original then R.search_file_with ~search_text:search_old ~format ~index ctx old rs matcher ~label:"fixture" ~explicit text
-   else Search.search_file_with ~search_text:search_new ~format ~index ctx fresh ns matcher ~label:"fixture" ~explicit text)in
+   else Search.search_file_with search_new format index ctx fresh ns matcher "fixture" explicit text)in
   let state=if original then rs.selected,rs.printed_group,rs.first_file,rs.errors,old.with_name else ns.selected,ns.printed_group,ns.first_file,ns.errors,fresh.with_name in
   let events=List.rev !(R.events)in R.reset();result,events,state in
  let expected=run true and actual=run false in incr checked;
@@ -124,7 +125,7 @@ let staged_contexts()=
     read_path=(fun _ _->assert false)}in
    let promise=Lwt.with_value key(Some 700)(fun()->
     if original then(if rg then R.rg_with else R.grep_with)runtime ctx args
-    else(if rg then A.rg_with_ops else A.grep_with_ops)(A.operations runtime ctx(fun o s m label explicit text->Search.search_file ctx o s m ~label ~explicit text))args)in
+    else(if rg then P.rg else P.grep) A.native (N.command_operations A.primitives runtime ctx(fun o s m label explicit text->Search.search_file ctx o s m label explicit text))args)in
    let observe()=phases:=(match Lwt.state promise with Lwt.Sleep->"pending"|Lwt.Return n->"return:"^string_of_int n|Lwt.Fail e->"fail:"^error e):: !phases in
    observe();
    Lwt.with_value key(Some 999)(fun()->
@@ -177,7 +178,116 @@ let ()=
   let result=if Sys.argv.(2)="old"then Cmd.lines text else P.lines A.native text in
   Printf.printf "lines=%d bytes=%d\n%!"(List.length result)(List.fold_left(fun n text->n+String.length text)0 result);exit 0
  end
+let frozen_factory () =
+ let module F = Ocaml_search_command_adapter_reference in
+ let run frozen =
+  let read_count = ref 0 and token = Failure "partially applied read_path" in
+  let cwd = Bytes.to_string (Bytes.of_string "/factory") in
+  let ctx : Cmd.ctx = {
+   cwd; env = []; piped = true; out = (fun _ -> Lwt.return_unit);
+   err = (fun _ -> Lwt.return_unit); stdin = (fun () -> Lwt.return "input");
+   run = (fun _ ~stdin:_ ~out:_ -> assert false);
+  } in
+  let read_path actual =
+   if actual != ctx then failwith "read_path received a different context";
+   incr read_count;
+   fun path -> Lwt.return (Ok path)
+  in
+  let runtime = { Search_walk_adapter.runtime with read_path } in
+  let aliases ops =
+   P.(ops.op_stdin == ctx.stdin, ops.op_read_string == runtime.read_string,
+      ops.op_emit Stdout == ctx.out, ops.op_emit Stderr == ctx.err,
+      ops.op_child == Hashtbl.find_opt, ops.op_piped (), !read_count)
+  in
+  let failure = { runtime with read_path = (fun _ -> raise token) } in
+  let initial, exact =
+   if frozen then
+    let mk runtime = F.operations runtime ctx (fun _ _ _ _ _ _ -> Lwt.return_unit) in
+    let initial = aliases (mk runtime) in
+    let exact = try ignore (mk failure); false with e -> e == token in
+    initial, exact
+   else
+    let mk runtime = N.command_operations A.primitives runtime ctx (fun _ _ _ _ _ _ -> Lwt.return_unit) in
+    let initial = aliases (mk runtime) in
+    let exact = try ignore (mk failure); false with e -> e == token in
+    initial, exact
+  in
+  initial, exact
+ in
+ let expected = (true, true, true, true, true, true, 1), true in
+ if run true <> expected || run false <> expected then
+  failwith "native factory changed primitive identity or the partial read_path throw phase";
+ Printf.printf "PASS: exact frozen factory preserves direct primitive aliases and partial read_path exception identity.\n%!"
+
+let weak value =
+ let reference = Weak.create 1 in
+ Weak.set reference 0 (Some value);
+ fun () -> Weak.check reference 0
+
+let[@inline never] pending_factory frozen rg args =
+ let module F = Ocaml_search_command_adapter_reference in
+ let output, wake = Lwt.task () in
+ let callback_owner = Bytes.create 8192 in
+ let unused_owner = Bytes.create 16384 in
+ let observed = ref [] in
+ let out text =
+  observed := [text, Lwt.state output] ;
+  ignore (Sys.opaque_identity callback_owner);
+  output
+ in
+ let err text =
+  ignore (Sys.opaque_identity unused_owner);
+  out text
+ in
+ let ctx : Cmd.ctx = {
+  cwd = "/"; env = []; piped = false; stdin = (fun () -> Lwt.return "");
+  out; err; run = (fun _ ~stdin:_ ~out:_ -> assert false);
+ } in
+ let alive = [weak ctx; weak out; weak err; weak callback_owner; weak unused_owner] in
+ let runtime = Search_walk_adapter.runtime in
+ let search _ _ _ _ _ text = ctx.out text in
+ let result =
+  if frozen then (if rg then F.rg else F.grep) runtime ctx search args
+  else (if rg then N.rg_command else N.grep_command) A.primitives A.native runtime ctx search args
+ in
+ result, wake, alive, !observed
+
+let frozen_lifetimes () =
+ let run frozen rg args finish =
+  fixture ();
+  let result, wake, alive, initial = pending_factory frozen rg args in
+  let observation () =
+   Gc.full_major ();
+   Gc.full_major ();
+   List.map (fun read -> read ()) alive
+  in
+  let pending = observation () in
+  if Lwt.state result <> Lwt.Sleep then failwith "missing frozen Search output suspension";
+  let reason = Failure "pending Search output" in
+  (match finish with
+   | 0 -> Lwt.wakeup wake ()
+   | 1 -> Lwt.wakeup_exn wake reason
+   | _ -> Lwt.cancel result);
+  let status = match Lwt.state result with
+   | Lwt.Return code -> code
+   | Lwt.Fail error when error == reason -> -1
+   | Lwt.Fail Lwt.Canceled -> -2
+   | _ -> failwith "unexpected Search output outcome"
+  in
+  pending, observation (), status, initial
+ in
+ List.iter (fun (rg,args) ->
+  List.iter (fun finish ->
+   let expected = run true rg args finish in
+   let actual = run false rg args finish in
+   if actual <> expected then failwith "Search pending factory Weak trace differs"
+  ) [0;1;2]
+ ) [false,["--help"]; false,["--unknown"]; true,["--type-list"]; true,["a";"tree/a"]];
+ Printf.printf "PASS: 12 exact frozen pending Search owner Weak traces across settlement, rejection and cancellation.\n%!"
+
 let ()=
+ frozen_factory ();
+ frozen_lifetimes ();
  staged_contexts();
  scan_contracts();
  large_operands 200000;

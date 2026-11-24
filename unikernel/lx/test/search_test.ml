@@ -48,9 +48,9 @@ let old_opts bits before after max_count replace =
  {O.invert=flag 0;count=flag 1;count_zero=flag 2;count_matches=flag 3;files_with=flag 4;files_without=flag 5;
   max_count;only=flag 6;quiet=flag 7;with_name=flag 8;line_number=flag 9;column=flag 10;vimgrep=flag 11;
   before;after;null=flag 12;heading=flag 13;replace;passthru=flag 14;binary_text=flag 15;binary_skip=flag 16;binary_quiet=flag 17}
-let new_opts bits before after max_count replace =
+let new_opts bits before after max_count replace : N.opts =
  let flag n=bits land (1 lsl n)<>0 in
- {N.invert=flag 0;count=flag 1;count_zero=flag 2;count_matches=flag 3;files_with=flag 4;files_without=flag 5;
+ {invert=flag 0;count=flag 1;count_zero=flag 2;count_matches=flag 3;files_with=flag 4;files_without=flag 5;
   max_count;only=flag 6;quiet=flag 7;with_name=flag 8;line_number=flag 9;column=flag 10;vimgrep=flag 11;
   before;after;null=flag 12;heading=flag 13;replace;passthru=flag 14;binary_text=flag 15;binary_skip=flag 16;binary_quiet=flag 17}
 let phase f =
@@ -62,7 +62,7 @@ let output_compare ?fault ?(binary=false) ?(explicit=false) ?(mode=0) ?(hooks=fa
  let base=match N.build ~syntax:Regex.Ere ~fixed:false ~icase:false ~word:false ~line:false ~smart:false [(if bits land 4096<>0 then "(a*)" else "(a+)")] with Ok m->m|Error e->fail e in
  let old_opts=old_opts bits before after max_count replace and new_opts=new_opts bits before after max_count replace in
  let old_state={O.selected=bits land 1<>0;printed_group=bits land 2<>0;first_file=bits land 4=0;errors=bits land 8<>0} in
- let new_state={N.selected=old_state.O.selected;printed_group=old_state.printed_group;first_file=old_state.first_file;errors=old_state.errors} in
+ let new_state : N.state = {selected=old_state.O.selected;printed_group=old_state.printed_group;first_file=old_state.first_file;errors=old_state.errors} in
  let make_context log mutate =
   let out text=log("out:"^text);mutate();match mode with
    |1->failwith "injected output fault"|2->Lwt.fail(Failure "injected output fault")
@@ -84,17 +84,17 @@ let output_compare ?fault ?(binary=false) ?(explicit=false) ?(mode=0) ?(hooks=fa
  let native={native with P.native_offsets=(fun group->log "offset:0";Re.Group.offset group 0);
   native_group=(fun group k->try log("group:"^string_of_int k);Re.Group.get group k with _->"");
   native_integer=(fun text->log("integer:"^text);int_of_string_opt text)}in
- let new_matcher={N.test=(fun line->log("select:"^line);if hooks then(new_opts.N.with_name<-not new_opts.with_name;new_state.N.printed_group<-not new_state.printed_group);base.N.test line);
+ let new_matcher={N.test=(fun line->log("select:"^line);if hooks then(new_opts.with_name<-not new_opts.with_name;new_state.printed_group<-not new_state.printed_group);base.N.test line);
   groups=(fun line->log("groups:"^line);base.N.groups line)}in
- let new_ctx=make_context log(fun()->if hooks then new_state.N.errors<-not new_state.errors)in
+ let new_ctx=make_context log(fun()->if hooks then new_state.errors<-not new_state.errors)in
  let spans m line=P.spans native(m.N.groups line)in
  let expand=Search_match_adapter.expand_with native in
  let replace m template line=let groups=m.N.groups line in P.replace_line native(expand template)groups line in
  let search_text=N.search_text_with ~offsets:native.native_offsets ~format:(fun n->log("format:"^string_of_int n);string_of_int n) ~spans ~expand ~replace in
- let fresh=phase(fun()->if binary then N.search_file_with ~search_text ~format:string_of_int ~index:(fun text->String.index text '\000') new_ctx new_opts new_state new_matcher ~label:"fixture" ~explicit text
+ let fresh=phase(fun()->if binary then N.search_file_with search_text string_of_int (fun text->String.index text '\000') new_ctx new_opts new_state new_matcher "fixture" explicit text
    else search_text new_ctx new_opts new_state new_matcher ~label:"fixture" text)in
  let states=(old_state.O.selected,old_state.printed_group,old_state.first_file,old_state.errors,old_opts.O.with_name),
-  (new_state.N.selected,new_state.printed_group,new_state.first_file,new_state.errors,new_opts.N.with_name)in
+  (new_state.selected,new_state.printed_group,new_state.first_file,new_state.errors,new_opts.with_name)in
  incr checked;
  if old<>fresh || expected<> !trace || fst states<>snd states then
    fail(Printf.sprintf "output bits=%d before=%d after=%d text=%S mode=%d fault=%s"bits before after text mode(match fault with None->"none"|Some n->string_of_int n))
@@ -127,11 +127,11 @@ let option_compare ?fault opts =
   let old=observe(fun()->Marshal.to_string(old_options opts)[])in let expected= !(O.primitive_trace)in
   let trace=ref [] and remaining=ref fault in
   let log event=trace:=event::!trace;match !remaining with Some 0->failwith "injected search primitive fault"|Some n->remaining:=Some(n-1)|None->()in
-  let native={Search_options.native_integer=(fun text->log("integer:"^text);int_of_string_opt text);
+  let native={Search_command.native_integer=(fun text->log("integer:"^text);int_of_string_opt text);
    native_context=(fun key default->log("context:"^key);Cmd.int_value opts key ~default)}in
-  let fresh=observe(fun()->Marshal.to_string(N.configured(new_options native opts))[])in
+  let fresh=observe(fun()->Marshal.to_string(Search_command_native.configured_options (new_options native opts) false)[])in
   incr checked;if old<>fresh || expected<> !trace then fail "output option values/native conversion order"
- in check O.grep_output_options Search_options.grep_output;check O.rg_output_options Search_options.rg_output;
+ in check O.grep_output_options Search_command.grep_output;check O.rg_output_options Search_command.rg_output;
  List.iter(fun from_files->List.iter(fun operands->List.iter(fun list_files->
   let explicit=Cmd.values opts "e" @ from_files in
   let expected=if list_files || explicit<>[] || Cmd.has opts "f" then explicit,operands else match operands with p::r->[p],r|[]->[],[]in

@@ -15,7 +15,22 @@
 open Lwt.Infix
 open Cmd
 module W = Search_walk
-module Command = Search_command_adapter
+module Command = Search_command_native
+
+let primitives : Command.primitives = {
+  getopt = Cmd.getopt;
+  no_argument = Cmd.No;
+  required_argument = Cmd.Req;
+  optional_argument = Cmd.Opt;
+  build_matcher = Search_match_adapter.build;
+  bre = Regex.Bre;
+  ere = Regex.Ere;
+  rust = Regex.Rust;
+  glob = Glob.matches;
+  int_value = Cmd.int_value;
+}
+
+let native = Command.native primitives
 
 (* ---------- matching ---------- *)
 
@@ -28,47 +43,11 @@ let replace_line = Search_match_adapter.replace_line
 
 (* ---------- output ---------- *)
 
-type opts = Command.opts = {
-  invert : bool;
-  count : bool;
-  count_zero : bool; (* -c prints files with no match (grep) *)
-  count_matches : bool; (* rg --count-matches *)
-  files_with : bool;
-  files_without : bool;
-  max_count : int option;
-  only : bool;
-  quiet : bool;
-  mutable with_name : bool;
-  line_number : bool;
-  column : bool;
-  vimgrep : bool;
-  after : int;
-  before : int;
-  null : bool;
-  heading : bool;
-  replace : string option;
-  passthru : bool;
-  binary_text : bool; (* -a: search binary files as text *)
-  binary_skip : bool; (* -I / rg's default: skip binary files *)
-  binary_quiet : bool; (* rg: no "binary file matches" line *)
-}
+type opts = Search_command.opts
 
-let configured (o : Search_options.configured_options) = {
-  invert=o.q_invert;count=o.q_count;count_zero=o.q_count_zero;count_matches=o.q_count_matches;
-  files_with=o.q_files_with;files_without=o.q_files_without;max_count=o.q_max_count;
-  only=o.q_only;quiet=o.q_quiet;with_name=false;line_number=o.q_line_number;column=o.q_column;vimgrep=o.q_vimgrep;
-  after=o.q_after;before=o.q_before;null=o.q_null;heading=o.q_heading;replace=o.q_replace;passthru=o.q_passthru;
-  binary_text=o.q_binary_text;binary_skip=o.q_binary_skip;binary_quiet=o.q_binary_quiet
-}
+type state = Search_command.state
 
-type state = Command.state = {
-  mutable selected : bool; (* any line selected anywhere: exit 0 *)
-  mutable printed_group : bool; (* for "--" separators across files *)
-  mutable first_file : bool; (* rg --heading blank lines *)
-  mutable errors : bool;
-}
-
-let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) st m ~label text =
+let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) (st : state) m ~label text =
   let module P = Search_output in
   let ls = Array.of_list (lines text) in
   let native : Re.Group.t P.output_intrinsics = {
@@ -89,15 +68,15 @@ let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) st 
   Search_output_adapter.run ~out:ctx.out ~get ~set native options label
 let search_text = search_text_with ~offsets:(fun group -> Re.Group.offset group 0) ~format:string_of_int ~spans ~expand:expand_replacement ~replace:replace_line
 
-let search_file_with = Command.search_file_with
-let search_file = search_file_with ~search_text ~format:string_of_int ~index:(fun text -> String.index text '\000')
+let search_file_with = Command.search_file primitives native Search_walk_adapter.runtime
+let search_file = search_file_with search_text string_of_int Command.binary_index
 
 (* ---------- grep ---------- *)
 
 let grep_spec = Search_options_adapter.spec Search_options.grep_spec
 
 let grep_with runtime ctx args =
-  Command.grep runtime ctx (fun o st matcher label explicit text -> search_file ctx o st matcher ~label ~explicit text) args
+  Command.grep_command primitives native runtime ctx (search_file ctx) args
 
 (* ---------- rg ---------- *)
 
@@ -110,7 +89,7 @@ let parse_ignore = Search_select.parse_ignore
 let ignore_verdict = Search_select_adapter.ignore_verdict
 
 let rg_with runtime ctx args =
-  Command.rg runtime ctx (fun o st matcher label explicit text -> search_file ctx o st matcher ~label ~explicit text) args
+  Command.rg_command primitives native runtime ctx (search_file ctx) args
 
 let grep = grep_with Search_walk_adapter.runtime
 let rg = rg_with Search_walk_adapter.runtime
