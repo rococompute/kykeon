@@ -38,7 +38,6 @@ module Memory_runtime = Kernel_memory
 module Mapping = Kernel_mapping
 module Mapping_runtime = Kernel_mapping
 module Vector = Kernel_vector
-module Vector_runtime = Kernel_vector_adapter.Make(Guest)
 module Transport = Kernel_transport
 module Transport_runtime = Kernel_transport_adapter
 module Io = Kernel_io
