@@ -3,9 +3,7 @@
 
 open Lwt.Infix
 
-let octal = Tar_fields_adapter.octal
-let cstr = Tar_fields_adapter.cstr
-let pax = Tar_fields_adapter.pax
+let octal, cstr, pax = Tar_fields_native.entries
 
 let load (d : Blk.t) =
   let fields={Tar_load.native_length=String.length;native_sub=String.sub;native_index=String.index_opt;

@@ -10,7 +10,7 @@ let run ?fault original task text=
  let result=try `Value(match task with
  |`Octal->`Int(if original then O.octal text else P.octal native text)
  |`Cstr->`Text(if original then O.cstr text else P.cstr native text)
- |`Pax->`Pairs(if original then O.pax text else A.pax_with native text))with exn->`Error(show exn)in result,List.rev !(O.events)
+ |`Pax->`Pairs(if original then O.pax text else Tar_fields_native.pax_with native text))with exn->`Error(show exn)in result,List.rev !(O.events)
 let compare ?fault task text=
  let expected=run ?fault true task text and actual=run ?fault false task text in incr checked;
  if expected<>actual then begin Printf.eprintf"TAR fields mismatch #%d input=%S\n" !checked text;
@@ -23,7 +23,8 @@ let allocation_check()=
  let measure f text=Gc.full_major();let before=Gc.allocated_bytes()in
   ignore(Sys.opaque_identity(f text));Gc.allocated_bytes()-.before in
  List.iter(fun byte->let text=String.make(1024*1024)byte in
-  let original=measure O.octal text and extracted=measure A.octal text in
+  let octal,_,_ = Tar_fields_native.entries in
+  let original=measure O.octal text and extracted=measure octal text in
   if extracted>original*.2.+.65536. then failwith "TAR octal per-byte allocation regression"
  )['\000';'0'];
  Printf.printf "PASS: TAR octal NUL/numeric 1MiB allocation remains within native-sized bounds.\n"
@@ -43,3 +44,11 @@ let ()=
  compare `Pax(String.concat""(List.init 20000(fun i->record"path"(string_of_int i))));
  compare `Octal(String.make(1024*1024)'0');compare `Cstr(String.make(1024*1024)'a');
  Printf.printf"PASS: %d strict TAR octal/C-string/PAX result/effect/fault comparisons match original OCaml.\n" !checked
+
+let () =
+ let octal, cstr, pax = Tar_fields_native.entries in
+ let input = Bytes.to_string (Bytes.of_string "borrowed") in
+ assert (A.cstr input == input && cstr input == input);
+ assert (octal "000777" = A.octal "000777");
+ assert (pax (record "path" input) = A.pax (record "path" input));
+ Printf.printf "PASS: public TAR field callbacks preserve raw string borrowing and results.\n%!"

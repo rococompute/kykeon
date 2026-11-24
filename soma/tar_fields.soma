@@ -45,4 +45,6 @@ Definition step native current:=match current with
     let key:=native_sub native record 0%uint63 equal in (key,value)::before end in
    Pax_at text(add position length)before end
  |other=>other end.
-Definition main:=(octal,cstr,start,step).
+Definition completed current :=
+  match current with Pax_done value => Some value | _ => None end.
+Definition main := (octal,cstr,start,step,completed).

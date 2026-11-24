@@ -1,0 +1,3 @@
+Theorem pax_with_exports_the_checked_loop : forall native text,
+  pax_with native text = Native.Export (pax_program native text).
+Proof. reflexivity. Qed.

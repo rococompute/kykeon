@@ -1,0 +1,39 @@
+(** Bind the strict native string providers and consume PAX state without a
+    limit or an intermediate action for each string primitive. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import tar_fields_primitives.
+
+Local Notation pairs := (list (string * string)).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition operations : Native.program strings :=
+  length <- Native.Call_callback raw_length tt ;;
+  sub <- Native.Call_callback raw_sub tt ;;
+  index <- Native.Call_callback raw_index tt ;;
+  index_from <- Native.Call_callback raw_index_from tt ;;
+  map <- Native.Call_callback raw_map tt ;;
+  trim <- Native.Call_callback raw_trim tt ;;
+  integer <- Native.Call_callback raw_integer tt ;;
+  Native.Call_callback string_operations (length,(sub,(index,(index_from,(map,(trim,integer)))))).
+
+Definition pax_program (native : strings) (text : string) : Native.program pairs :=
+  begin <- Native.Call_callback start tt ;;
+  advance <- Native.Call_callback step tt ;;
+  finish <- Native.Call_callback completed tt ;;
+  @Native.loop_values action pairs (advance native) finish (begin text).
+
+Definition pax_with (native : strings) (text : string) : Native.entry pairs :=
+  Native.Export (pax_program native text).
+Definition entries : Native.entry
+    (Native.triple (string -> PrimInt63.int) (string -> string) (Native.callback string pairs)) :=
+  Native.Export (
+  native <- operations ;;
+  octal <- Native.Call_callback read_octal tt ;;
+  cstr <- Native.Call_callback read_cstr tt ;;
+  pax <- Native.New_callback (fun _ (text : string) => pax_program native text) ;;
+  Native.Return (@Native.Triple (string -> PrimInt63.int) (string -> string)
+    (Native.callback string pairs) (octal native) (cstr native) pax)).
+Definition main := (entries,pax_with).

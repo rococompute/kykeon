@@ -1,0 +1,29 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type action := "Tar_fields.action".
+OCaml Native External Type strings := "Tar_fields.intrinsics".
+
+OCaml Native External Value raw_length : string -> word := "String.length".
+OCaml Native External Value raw_sub : string -> word -> word -> string := "String.sub".
+OCaml Native External Value raw_index : string -> ascii -> option word := "String.index_opt".
+OCaml Native External Value raw_index_from :
+  string -> word -> ascii -> option word := "String.index_from_opt".
+OCaml Native External Value raw_map : (ascii -> ascii) -> string -> string := "String.map".
+OCaml Native External Value raw_trim : string -> string := "String.trim".
+OCaml Native External Value raw_integer : string -> word := "int_of_string".
+OCaml Native Build string_operations :
+  (string -> word) -> (string -> word -> word -> string) ->
+  (string -> ascii -> option word) -> (string -> word -> ascii -> option word) ->
+  ((ascii -> ascii) -> string -> string) -> (string -> string) -> (string -> word) ->
+  strings := "native_length" "native_sub" "native_index" "native_index_from"
+             "native_map" "native_trim" "native_int".
+
+OCaml Native External Value read_octal : strings -> string -> word := "Tar_fields.octal".
+OCaml Native External Value read_cstr : strings -> string -> string := "Tar_fields.cstr".
+OCaml Native External Value start : string -> action := "Tar_fields.start".
+OCaml Native External Value step : strings -> action -> action := "Tar_fields.step".
+OCaml Native External Value completed : action -> option (list (string * string)) :=
+  "Tar_fields.completed".

@@ -594,3 +594,5 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/search_walk_runtime.ml
 
 /unikernel/lx/search_walk_runtime.mli
+/unikernel/lx/tar_fields_native.ml
+/unikernel/lx/tar_fields_native.mli
