@@ -1228,7 +1228,7 @@ lx/shell_ls.ml: ../soma/shell_ls.soma ../soma/shell_ls.exp ../soma/shell_words.s
 lx/shell_ls.mli: lx/shell_ls.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_ls
 
-lx/shell_chmod.ml: ../soma/shell_chmod.soma ../soma/shell_chmod.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/shell_chmod.ml: ../soma/shell_chmod_primitives.definition ../soma/shell_chmod.soma ../soma/shell_chmod.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_chmod
 
 lx/shell_chmod.mli: lx/shell_chmod.ml

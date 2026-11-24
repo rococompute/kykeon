@@ -362,11 +362,11 @@ let perm_bits (n : Vfs.node) = Shell_permissions.perm_bits n.mode
 
 (* Public mode application retains the original synchronous API. *)
 let mode_effects = {
-  Shell_chmod_adapter.integer=int_of_string_opt;split=String.split_on_char;length=String.length;get=String.get;drop;
+  Shell_chmod.integer=int_of_string_opt;split=String.split_on_char;length=String.length;get=String.get;drop_text=drop;
   read=(fun (node:Vfs.node)->node.mode);put=(fun (node:Vfs.node) value->node.mode<-value);
   directory=(fun (node:Vfs.node)->match node.kind with Dir _->true|_->false);fold=String.fold_left;
 }
-let apply_mode spec node = Shell_chmod_adapter.apply_mode mode_effects spec node
+let apply_mode spec node = Shell_chmod.apply_mode mode_effects spec node
 
 let copy_effects = {
   Shell_transfer.view=(fun (node:Vfs.node) -> match node.kind with
@@ -748,8 +748,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             view=(fun (node:Vfs.node) -> match node.kind with Symlink target -> Shell_paths.Path_symlink target | _ -> Shell_paths.Path_other);
             stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
           } in Shell_paths_adapter.run effects name args
-      | Command.Builtin_chmod -> Shell_chmod_adapter.run {
-          Shell_chmod_adapter.modes=mode_effects;
+      | Command.Builtin_chmod -> Shell_chmod.run {
+          Shell_chmod.modes=mode_effects;
           options=(fun args->ignore(opt_flags args));
           resolve=(fun path->fst(Vfs.resolve ~cwd:io.state.State.state_cwd path));
           is_vfs_error=(function Vfs.Err _->true|_->false);

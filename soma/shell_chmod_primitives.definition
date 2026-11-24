@@ -1,0 +1,4 @@
+From Soma Require Native.
+
+OCaml Native External Value sequence_unit :
+  forall (A : Type), unit -> (unit -> A) -> A := "Stdlib.(|>)".

@@ -34,7 +34,7 @@ Theorem recurse_after_even_false_mode : forall spec(node:N),
  exists next,@tree_step N H spec true node=Tree_mode spec node next /\ next false=Tree_kind node(fun table=>match table with None=>Tree_done|Some table=>Tree_iter table(fun child=>Tree_node spec true child)end).
 Proof. intros;eexists;split;reflexivity. Qed.
 Theorem resolve_before_dummy : forall spec recurse status path,
- @one_file N H spec recurse status path=Resolve path(fun found=>match found with None=>Error(inaccessible path)one|Some node=>Dummy(fun dummy=>Validate spec dummy(fun okay=>if okay then Tree(Tree_node spec recurse node)status else Error(invalid spec)one))end).
+ @one_file N H spec recurse status path=Resolve path(fun found=>match found with None=>shell_chmod.Error(inaccessible path)one|Some node=>Dummy(fun dummy=>Validate spec dummy(fun okay=>if okay then Tree(Tree_node spec recurse node)status else shell_chmod.Error(invalid spec)one))end).
 Proof. reflexivity. Qed.
 Theorem options_call_is_not_eliminated : forall args,exists next,@start N H args=Options(filtered args)next.
 Proof. intros;eexists;reflexivity. Qed.

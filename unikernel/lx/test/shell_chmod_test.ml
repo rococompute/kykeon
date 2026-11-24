@@ -16,6 +16,14 @@ let native ~resolve ~stderr={A.modes=native_modes;options=(fun args->ignore(Shel
  resolve;stderr;is_vfs_error=(function V.Err _->true|_->false);
  dummy=(fun()->V.mk(V.File{data=V.Mem{b=Bytes.empty;size=0}})0);
  view=(fun(n:V.node)->match n.kind with V.Dir table->Some table|_->None);iter=Hashtbl.iter}
+let checked_modes (e : 'node A.mode_effects) : 'node P.mode_effects = {
+ P.integer=e.integer;split=e.split;length=e.length;get=e.get;drop_text=e.drop;
+ read=e.read;put=e.put;directory=e.directory;fold=e.fold;
+}
+let checked_effects (e : ('node,'table) A.effects) : ('node,'table) P.effects = {
+ P.modes=checked_modes e.modes;options=e.options;resolve=e.resolve;is_vfs_error=e.is_vfs_error;
+ dummy=e.dummy;view=e.view;iter=e.iter;stderr=e.stderr;
+}
 let run ?fault ?(vfs=false) ?(mutation=0) ?(mode=0) original public input=
  V.next_ino:=10;
  let a=V.new_file"a"and b=V.new_file"b"and c=V.mk(V.Symlink"target")0o777 in
@@ -53,8 +61,8 @@ let run ?fault ?(vfs=false) ?(mutation=0) ?(mode=0) original public input=
  O.current:=Some e;
  let async=ref[]and previous= !Lwt.async_exception_hook in Lwt.async_exception_hook:=(fun exn->async:=message exn::!async);
  let result=try Lwt.with_value scope(Some 1)(fun()->if public then
-  let spec=match args with spec::_->spec|[]->""in `Bool(if original then O.apply_mode spec a else A.apply_mode e.modes spec a)
-  else `Promise(if original then O.run e args else A.run e args))with exn->`Throw(message exn)in
+  let spec=match args with spec::_->spec|[]->""in `Bool(if original then O.apply_mode spec a else P.apply_mode (checked_modes e.modes) spec a)
+  else `Promise(if original then O.run e args else P.run (checked_effects e) args))with exn->`Throw(message exn)in
  let state()=match result with `Bool v->"bool:"^string_of_bool v|`Throw e->"throw:"^e|`Promise p->match Lwt.state p with Lwt.Return n->"return:"^string_of_int n|Lwt.Fail e->"fail:"^message e|Lwt.Sleep->"sleep"in
  let states=ref[state()]in
  while not(Queue.is_empty pending)do let wake=Queue.take pending in(try Lwt.with_value scope(Some 2)wake with exn->events:=("wake:"^message exn)::!events);states:=state()::!states done;
@@ -84,7 +92,7 @@ let ()=
  Printf.printf"shell chmod: %d result/mutation/native callback/fault/cancel comparisons passed\n%!" !checked
 let apply_plain original spec node=
  if original then begin O.current:=Some(native~resolve:(fun _->node)~stderr:(fun _->Lwt.return_unit));O.apply_mode spec node end
- else A.apply_mode native_modes spec node
+ else P.apply_mode (checked_modes native_modes) spec node
 let ()=
  let specs=[String.make(1024*1024)'u'^"+x";"a+"^String.make(1024*1024)'X';String.concat","(List.init 100001(fun _->"u+r"))]in
  List.iteri(fun index spec->List.iter(fun original->
@@ -103,7 +111,7 @@ let ()=
   List.iter(fun original->
    Array.iter(fun n->n.V.mode<-0o755)nodes;root.mode<-0o755;
    let e=native~resolve:(fun _->root)~stderr:(fun _->assert false)in O.current:=Some e;
-   let status=Lwt_main.run(if original then O.run e["-R";"700";"root"]else A.run e["-R";"700";"root"])in
+   let status=Lwt_main.run(if original then O.run e["-R";"700";"root"]else P.run (checked_effects e)["-R";"700";"root"])in
    if status<>0 || root.mode<>0o700 || Array.exists(fun n->n.V.mode<>0o700)nodes then failwith"wide recursion lost nodes"
   )[true;false]
  )[100001];
@@ -113,7 +121,7 @@ let ()=
  List.iter(fun original->
   List.iter(fun n->n.V.mode<-0o755)!nodes;
   let e=native~resolve:(fun _-> !root)~stderr:(fun _->assert false)in O.current:=Some e;
-  if Lwt_main.run(if original then O.run e["-R";"700";"root"]else A.run e["-R";"700";"root"])<>0 || List.exists(fun n->n.V.mode<>0o700)!nodes then failwith"deep recursive mode application changed"
+  if Lwt_main.run(if original then O.run e["-R";"700";"root"]else P.run (checked_effects e)["-R";"700";"root"])<>0 || List.exists(fun n->n.V.mode<>0o700)!nodes then failwith"deep recursive mode application changed"
  )[true;false];
  Printf.printf"shell chmod: 1MiB mode cursors,100001 clauses/children,5000-level tree passed\n%!"
 let ()=
@@ -122,7 +130,7 @@ let ()=
   let callbacks=ref 0 in
   let e=native~resolve:(fun _->node)~stderr:(fun _->assert false)in
   let e={e with A.iter=(fun callback table->incr callbacks;if !callbacks=65 then raise(Fault"native-cycle-prefix");Hashtbl.iter callback table)}in O.current:=Some e;
-  let state=try match Lwt.state(if original then O.run e["-R";"u+x";"root"]else A.run e["-R";"u+x";"root"])with Lwt.Return n->"return:"^string_of_int n|Lwt.Fail exn->"fail:"^message exn|Lwt.Sleep->"sleep"with exn->"throw:"^message exn in
+  let state=try match Lwt.state(if original then O.run e["-R";"u+x";"root"]else P.run (checked_effects e)["-R";"u+x";"root"])with Lwt.Return n->"return:"^string_of_int n|Lwt.Fail exn->"fail:"^message exn|Lwt.Sleep->"sleep"with exn->"throw:"^message exn in
   !callbacks,node.V.mode,state in
  if bounded_cycle true<>bounded_cycle false then failwith"cyclic native iteration fault prefix changed";
  Printf.printf"shell chmod: cyclic tree native-fault prefix passed without policy fuel\n%!"
@@ -137,7 +145,7 @@ let ()=
     if variant=1&&index=1&& !phase<2 then(begin Bytes.set(Bytes.unsafe_of_string text)index(if !phase=0 then '-'else '?');incr phase end);c);
    fold=(fun callback initial text->String.fold_left(fun before c->if variant=0&& !phase=0 then(begin incr phase;Bytes.set(Bytes.unsafe_of_string text)1 'x'end);callback before c)initial text)}in
   let base=native~resolve:(fun _->node)~stderr:(fun _->assert false)in let e={base with A.modes}in O.current:=Some e;
-  let result=if original then O.apply_mode spec node else A.apply_mode modes spec node in result,node.V.mode,spec,!phase in
+  let result=if original then O.apply_mode spec node else P.apply_mode (checked_modes modes) spec node in result,node.V.mode,spec,!phase in
  List.iter(fun variant->if unsafe_case true variant<>unsafe_case false variant then failwith"unsafe mode input/copy/live-byte semantics changed")[0;1;2];
  Printf.printf"shell chmod: unsafe spec/parser-copy/operator/perms aliases passed\n%!"
 let[@inline never] raw_output_resources original args=
@@ -183,7 +191,18 @@ let ()=
   let e={e with A.iter=(fun f h->Hashtbl.iter(fun key node->seen:=key::!seen;
    if not !changed then(begin changed:=true;Hashtbl.remove table key;for i=20 to 1999 do Hashtbl.replace table(string_of_int i)nodes.(i)done end);
    f key node)h)}in O.current:=Some e;
-  let status=Lwt_main.run(if original then O.run e["-R";"700";"root"]else A.run e["-R";"700";"root"])in
+  let status=Lwt_main.run(if original then O.run e["-R";"700";"root"]else P.run (checked_effects e)["-R";"700";"root"])in
   status,List.rev !seen,Array.map(fun n->n.V.mode)nodes,Hashtbl.length table in
  if resize true<>resize false then failwith"reentrant native Hashtbl resize traversal changed";
  Printf.printf"shell chmod: public API signed masks and reentrant table resize passed\n%!"
+
+let () =
+ let error = Fault (String.make 16384 'x') in
+ let node = V.new_file "original" in
+ let failing = {native_modes with A.read=(fun actual -> assert (actual == node); raise error)} in
+ let run apply =
+  try ignore (apply "a+r" node); false with caught -> caught == error
+ in
+ if not (run (A.apply_mode failing) && run (P.apply_mode (checked_modes failing))) then
+  failwith "mode provider changed node or exception identity";
+ print_endline "PASS: frozen mode preserves custom exception identity and live node alias."

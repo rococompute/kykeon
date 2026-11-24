@@ -34,14 +34,21 @@ Arguments Mode_done{A}_. Arguments Parse{A}_ _. Arguments Split{A}_ _ _.
 Arguments Length{A}_ _. Arguments Get{A}_ _ _. Arguments Drop{A}_ _ _.
 Arguments Read{A}_ _. Arguments Put{A}_ _ _. Arguments Directory{A}_ _.
 Arguments Fold_perms{A}_ _ _. Arguments Clauses{A}_ _ _. Arguments Who{A}_ _ _ _ _.
-Definition permission node before character:mode_action word:=
- let finish bits:=Mode_done(bor before bits)in
- if Ascii.eqb character "r"%char then finish 292%uint63 else
- if Ascii.eqb character "w"%char then finish 146%uint63 else
- if Ascii.eqb character "x"%char then finish rwx else
- if Ascii.eqb character "X"%char then Directory node(fun directory=>if directory then finish rwx else Read node(fun mode=>finish(if eq(band mode rwx)zero then zero else rwx)))else
- if Ascii.eqb character "s"%char then finish 3072%uint63 else
- if Ascii.eqb character "t"%char then finish 512%uint63 else finish zero.
+Definition permission_bits character :=
+ if Ascii.eqb character "r"%char then Some 292%uint63 else
+ if Ascii.eqb character "w"%char then Some 146%uint63 else
+ if Ascii.eqb character "x"%char then Some rwx else
+ if Ascii.eqb character "X"%char then None else
+ if Ascii.eqb character "s"%char then Some 3072%uint63 else
+ if Ascii.eqb character "t"%char then Some 512%uint63 else Some zero.
+Definition executable_bits mode := if eq (band mode rwx) zero then zero else rwx.
+Definition permission node before character : mode_action word :=
+ let finish bits := Mode_done (bor before bits) in
+ match permission_bits character with
+ | Some bits => finish bits
+ | None => Directory node (fun directory =>
+    if directory then finish rwx else Read node (fun mode => finish (executable_bits mode)))
+ end.
 Definition apply_bits{A}node who op perms(next:bool->mode_action A):mode_action A:=
  let bits:=band perms who in Read node(fun current=>Put node(update op current who bits)(fun _=>next true)).
 Definition operator{A}node clause index who(next:bool->mode_action A):mode_action A:=
@@ -97,4 +104,117 @@ Definition after_options args:=let values:=filtered args in
  if String.eqb spec ""then Error missing one else match files with []=>Error missing one|_=>Fold spec recurse files end.
 Definition start args:=Options(filtered args)(fun _=>after_options args).
 End Tree.
-Definition main:=(@mode_start,@permission,@who_step,@clauses_step,@tree_step,@one_file,@start).
+Definition policy_entries:=(@mode_start,@permission,@who_step,@clauses_step,@tree_step,@one_file,@start).
+
+From Soma Require Import Native.
+Import shell_chmod_primitives.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section NativeMode.
+Context {N : Type}.
+
+Record mode_effects := {
+  integer : string -> option word;
+  split : ascii -> string -> list string;
+  length : string -> word;
+  get : string -> word -> ascii;
+  drop_text : word -> string -> string;
+  read : N -> word;
+  put : N -> word -> unit;
+  directory : N -> bool;
+  fold : (word -> ascii -> word) -> word -> string -> word
+}.
+
+Definition accumulate_permissions e node before character :=
+  let bits := match permission_bits character with
+  | Some bits => bits
+  | None => if directory e node then rwx else executable_bits (read e node)
+  end in bor before bits.
+
+Definition advance_mode {A} e (continue_after : unit -> (unit -> @mode_action N A) -> @mode_action N A)
+  (plan : @mode_action N A) :=
+  match plan with
+  | Mode_done _ => plan
+  | Parse text next => next (integer e text)
+  | Split separator text next => next (split e separator text)
+  | Length text next => next (length e text)
+  | Get text index next => next (get e text index)
+  | Drop index text next => next (drop_text e index text)
+  | Read node next => next (read e node)
+  | Put node value next => continue_after (put e node value) next
+  | Directory node next => next (directory e node)
+  | Fold_perms node text next => next (fold e (accumulate_permissions e node) zero text)
+  | Clauses node remaining next => clauses_step node remaining next
+  | Who node clause index who next => who_step node clause index who next
+  end.
+
+Definition mode_outcome {A} (plan : @mode_action N A) :=
+  match plan with Mode_done value => Some value | _ => None end.
+
+Definition apply_mode_program e spec node :=
+  after_put <- Native.Call_callback (sequence_unit (@mode_action N bool)) tt ;;
+  Native.loop_values (advance_mode e after_put) mode_outcome (mode_start spec node).
+
+Definition apply_mode e spec node := Native.Export (apply_mode_program e spec node).
+End NativeMode.
+
+Section NativeTree.
+Context {N H : Type}.
+
+Record effects := {
+  modes : @mode_effects N;
+  options : list string -> unit;
+  resolve : string -> N;
+  is_vfs_error : exception_value -> bool;
+  dummy : unit -> N;
+  view : N -> option H;
+  iter : Native.callback string (Native.callback N unit) -> H -> unit;
+  stderr : string -> promise unit
+}.
+
+Definition walk_step e (run : Native.callback (@tree_action N H) unit) subtree :=
+  match subtree with
+  | @Tree_done _ _ => Native.Return tt
+  | @Tree_node _ _ spec recurse node => Native.Call_callback run (tree_step spec recurse node)
+  | @Tree_mode _ _ spec node next =>
+      value <- apply_mode_program (modes e) spec node ;;
+      Native.Call_callback run (next value)
+  | @Tree_kind _ _ node next => Native.Invoke (fun _ => view e node)
+      (fun children => Native.Call_callback run (next children))
+  | @Tree_iter _ _ table child =>
+      each <- Native.New_callback2 (fun _ (_ : string) node => Native.Call_callback run (child node)) ;;
+      Native.Invoke (fun _ => iter e each table) Native.Return
+  end.
+
+Definition command_step e (run : Native.callback (@action N H) (promise word)) plan :=
+  let continue next := Native.Call_callback run next in
+  match plan with
+  | @Done _ _ status => Native.Promise_return status
+  | @Options _ _ args next => Native.Invoke (fun _ => options e args) (fun _ => continue (next tt))
+  | @Fold _ _ spec recurse files => Native.Promise_fold
+      (fun status path => Native.Export (continue (one_file spec recurse status path))) zero files
+  | @Resolve _ _ path next =>
+      selected <- Native.Protect (Native.Invoke (fun _ => resolve e path)
+        (fun value => Native.Return (Some value)))
+        (fun error => Native.Invoke (fun _ => is_vfs_error e error)
+          (fun known => if known then Native.Return None else Native.Throw error)) ;;
+      continue (next selected)
+  | @Dummy _ _ next => Native.Invoke (dummy e) (fun node => continue (next node))
+  | @Validate _ _ spec node next =>
+      okay <- apply_mode_program (modes e) spec node ;;
+      continue (next okay)
+  | @Tree _ _ subtree status =>
+      walk <- Native.New_callback (walk_step e) ;;
+      done <- Native.Call_callback walk subtree ;;
+      Native.Promise_return status
+  | @shell_chmod.Error _ _ text status => Native.Promise_map (fun _ => stderr e text)
+      (fun _ => Native.Export (Native.Return status))
+  end.
+
+Definition run e args := Native.Export (
+  execute <- Native.New_callback (command_step e) ;;
+  Native.Call_callback execute (start args)).
+End NativeTree.
+
+Definition main := (policy_entries, @apply_mode, @run).
