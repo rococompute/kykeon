@@ -10,8 +10,14 @@ let phase p=match Lwt.state p with Lwt.Return n->`Return n|Lwt.Fail e->`Fail(err
 let effects io output={A.byte=(fun text->O.String.get text 0);filter=O.List.filter;functions=(fun()->O.functions io);has_function=O.List.mem_assoc;
  builtin=O.builtin;lookup=O.lookup io;output;
  stdout=(fun (out:Shell.out)text->out.o text);stderr=(fun (out:Shell.out)text->out.e text)}
+let source_effects (raw : ('f, 'o) A.effects) : ('f, 'o) P.effects = {
+ P.byte=raw.byte;filter=raw.filter;functions=raw.functions;has_function=raw.has_function;
+ builtin=raw.builtin;lookup=raw.lookup;output=raw.output;stdout=raw.stdout;stderr=raw.stderr
+}
+let generated_type raw args = P.type_command (source_effects raw) args
+let generated_which raw command args = P.which_command (source_effects raw) command args
 let initial={State.state_funcs=["function",1;"same",2;"function_builtin",3];paths=["path","/bin/path";"same","/bin/same";"echo","/bin/echo";"function","/bin/function"]}
-let capture ?fault_at ?(injected=Fault 77) original which command args mode cancel mutation=
+let capture ?fault_at ?(injected=Fault 77) ?(frozen=false) original which command args mode cancel mutation=
  O.events:=[];O.ordinal:=0;O.fault:=None;O.injected:=injected;O.hook:=(fun _->());
  let args=Stdlib.List.map(fun value->Bytes.to_string(Bytes.of_string value))args in
  let command=Bytes.to_string(Bytes.of_string command)in
@@ -34,8 +40,10 @@ let capture ?fault_at ?(injected=Fault 77) original which command args mode canc
    if mode<>5 then Queue.add(fun()->if Lwt.is_sleeping promise then if mode=3 then Lwt.wakeup wake()else Lwt.wakeup_exn wake(Fault 703))queue;promise
   |_->Lwt.return_unit in
  let out={Shell.o=write false;e=write true}in O.fault:=fault_at;
- let start()=if original then if which then O.which_command io command args out(O.lookup io)else O.type_command io args out(O.lookup io)
- else if which then A.which_command(effects io out)command args else A.type_command(effects io out)args in
+ let start()=
+  if original then if which then O.which_command io command args out(O.lookup io)else O.type_command io args out(O.lookup io)
+  else if frozen then if which then A.which_command(effects io out)command args else A.type_command(effects io out)args
+  else if which then generated_which(effects io out)command args else generated_type(effects io out)args in
  let observed=Lwt.with_value O.scope(Some"caller")(fun()->try `Promise(start())with Harness_failure _ as e->raise e|e->`Throw(error e))in
  let state()=match observed with `Throw e->`Throw e|`Promise p->phase p in
  let states=ref[state()]and before=List.rev !(O.events)in
@@ -45,7 +53,10 @@ let capture ?fault_at ?(injected=Fault 77) original which command args mode canc
  let raw_states=Stdlib.List.map(fun p->match Lwt.state p with Lwt.Return()->"return"|Lwt.Fail e->error e|Lwt.Sleep->"pending")!raw in
  O.fault:=None;O.hook:=(fun _->());Stdlib.List.rev !states,before,List.rev !(O.events),io.state,args,command,raw_states
 let compare_case ?fault_at ?injected which command args mode cancel mutation=
- let old=capture ?fault_at ?injected true which command args mode cancel mutation and fresh=capture ?fault_at ?injected false which command args mode cancel mutation in
+ let old=capture ?fault_at ?injected true which command args mode cancel mutation in
+ let frozen=capture ?fault_at ?injected ~frozen:true false which command args mode cancel mutation in
+ if old<>frozen then failwith"exact frozen lookup adapter differs from independent original";
+ let fresh=capture ?fault_at ?injected false which command args mode cancel mutation in
  incr checked;incr comparisons;if old<>fresh then begin
   let show(states,_,events,_,_,_,_)=Format.asprintf"%s\n%s"(Marshal.to_string states[]|>String.escaped)(String.concat"\n"(Stdlib.List.map(fun(n,t,s)->n^":"^String.concat"|"t^"@"^Option.value s~default:"none")events))in
   failwith(Printf.sprintf"lookup mismatch#%d which=%b command=%S args=%s mode%d mut%d fault%s\nOLD%s\nNEW%s" !checked which command(String.concat"|"args)mode mutation(Option.fold~none:"none"~some:string_of_int fault_at)(show old)(show fresh))end;old
@@ -136,7 +147,7 @@ let ()=
   let out={Shell.o=write false;e=write true}in
   let args=if which then[operand;operand]else[flag;operand;operand]in
   let promise=if original then if which then O.which_command io command args out(O.lookup io)else O.type_command io args out(O.lookup io)
-   else if which then A.which_command(effects io out)command args else A.type_command(effects io out)args in
+   else if which then generated_which(effects io out)command args else generated_type(effects io out)args in
   let before=phase promise in Lwt.wakeup wake();phase promise,before,List.rev !output,List.rev !(O.events)in
  Stdlib.List.iter(fun which->ensure"unsafe shared command/operand/flag aliases changed"(run true which=run false which))[false;true];
  let _,_,events,_,_,_,_=capture true false"type"["function";"function"]3 false 0 in
@@ -162,13 +173,13 @@ let ()=
  let out={Shell.o=(fun _->raise(Harness_failure"unexpected flags output"));e=(fun _->raise(Harness_failure"unexpected flags diagnostic"))}in
  let io={state={State.state_funcs=[];paths=[]}}in
  ensure"million-option raw type result changed"(phase(O.type_command io flags out(O.lookup io))=`Return 0);
- O.events:=[];ensure"million-option Source type result changed"(phase(A.type_command(effects io out)flags)=`Return 0);O.events:=[];
+ O.events:=[];ensure"million-option Source type result changed"(phase(generated_type(effects io out)flags)=`Return 0);O.events:=[];
  let actual=actual_io()and written=ref 0 in
  let output={Shell.o=(fun _->incr written;Lwt.return_unit);e=(fun _->raise(Harness_failure"unexpected long-file diagnostic"))}in
  let files=L.init 100001(fun _->"file")in
  let run original=written:=0;
   let promise=if original then O.actual_type actual files output(fun _->Some"/file")
-   else A.type_command{A.byte=(fun text->text.[0]);filter=L.filter;functions=(fun()->actual.Shell.state.Shell_state.state_funcs);has_function=L.mem_assoc;
+   else P.type_command{P.byte=(fun text->text.[0]);filter=L.filter;functions=(fun()->actual.Shell.state.Shell_state.state_funcs);has_function=L.mem_assoc;
     builtin=(fun name->L.mem name Shell.shell_builtins);lookup=(fun _->Some"/file");output;stdout=(fun (out:Shell.out)text->out.o text);stderr=(fun (out:Shell.out)text->out.e text)}files in
   ensure"100001-file query lost tail safety/output"(phase promise=`Return 0&& !written=100001)in
  run true;run false;
@@ -210,3 +221,39 @@ let ()=
   "type",["function"],0,false;"type",["pwd"],0,false;"type",["path"],0,false;"type",["-p";"path"],0,false;
   "type",["missing"],1,true;"which",["path"],0,false;"command",["-v";"function"],0,false;"command",["-V";"function"],0,false];
  Printf.printf"PASS: static terse labels stay canonical while name/path/which/diagnostic replies stay fresh (%d differential +%d contracts =%d total)\n%!" !comparisons(!checked - !comparisons)!checked
+
+let ()=
+ let marker=Failure(Bytes.to_string(Bytes.of_string "lookup provider exception")) in
+ let text=Bytes.to_string(Bytes.of_string "borrowed lookup output") in
+ let owner=ref 0 in
+ let unused _=raise(Harness_failure"unexpected terminal operation") in
+ let run engine is_error mode =
+  let seen=ref [] in
+  let pending,wake=Lwt.task() in
+  let response=if mode=1 then Lwt.fail marker else pending in
+  let emit error actual value=
+   ensure"lookup borrows raw output record and text"(actual==owner && value==text && error=is_error);
+   seen:=Lwt.get O.scope::!seen;
+   if mode=0 then raise marker else response in
+  let native={A.byte=unused;filter=unused;functions=unused;has_function=unused;
+   builtin=unused;lookup=unused;output=owner;stdout=emit false;stderr=emit true}in
+  let observed=try `Result(Lwt.with_value O.scope(Some"direct-caller")
+   (fun()->engine native(P.Output(is_error,text,23))))with exn when exn==marker->`Exact_throw in
+  let inspect=function
+   | `Exact_throw->`Thrown,false
+   | `Result result->
+     let phase=match Lwt.state result with
+      |Lwt.Return status->`Return status|Lwt.Sleep->`Pending
+      |Lwt.Fail exn when exn==marker->`Exact_failure
+      |Lwt.Fail exn->raise exn in
+     phase,Obj.repr result==Obj.repr response in
+  let before=inspect observed in
+  if mode>=2 then Lwt.with_value O.scope(Some"direct-resolver")(fun()->
+   if mode=2 then Lwt.wakeup wake()else Lwt.wakeup_exn wake marker);
+  before,inspect observed,!seen in
+ Stdlib.List.iter(fun error_output->for mode=0 to 3 do
+  let old=run A.execute error_output mode in
+  let current=run (fun effects action->P.execute(source_effects effects)action) error_output mode in
+  ensure"lookup raw output synchronous/mapped identity phase changed"(old=current)
+ done)[false;true];
+ Printf.printf"PASS: direct lookup output record/string, exact boxed exceptions and promise phases (%d total)\n%!" !checked

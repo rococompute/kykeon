@@ -2,6 +2,8 @@
     opaque; reads stay at each legacy call site and native folds are unbounded. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Import Handles.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -45,4 +47,46 @@ Definition one_file state status name:=match state with Type_plan terse paths=>t
 Definition start_type args:=Filter args(fun files=>Fold(type_plan args)files).
 Definition start_which command args:=Filter args(fun files=>Fold(which_plan command args)files).
 End Query.
-Definition main:=(@start_type,@start_which,@one_file,keep,type_plan,which_plan).
+Local Notation word := PrimInt63.int.
+Record effects F O := {
+  byte : string -> ascii;
+  filter : (string -> bool) -> list string -> list string;
+  functions : unit -> F;
+  has_function : string -> F -> bool;
+  builtin : string -> bool;
+  lookup : string -> option string;
+  output : O;
+  stdout : O -> string -> promise unit;
+  stderr : O -> string -> promise unit
+}.
+Arguments byte {F O} _ _. Arguments filter {F O} _ _ _.
+Arguments functions {F O} _ _. Arguments has_function {F O} _ _ _.
+Arguments builtin {F O} _ _. Arguments lookup {F O} _ _. Arguments output {F O} _.
+Arguments stdout {F O} _ _ _. Arguments stderr {F O} _ _ _.
+
+Definition execute_step {F O} (e : effects F O)
+    (again : Native.callback (@action F) (promise word)) (current : @action F) :=
+  let invoke {A} (primitive : unit -> A) (next : A -> @action F) :=
+    Native.Invoke primitive (fun value => Native.Call_callback again (next value)) in
+  match current with
+  | Done status => Native.Promise_return status
+  | Filter args next => invoke (fun _ => filter e (keep (byte e)) args) next
+  | Fold state files => Native.Promise_fold
+    (fun status name => Native.Export (Native.Call_callback again (one_file state status name)))
+    zero files
+  | Functions next => invoke (functions e) next
+  | Has_function name functions next => invoke (fun _ => has_function e name functions) next
+  | Builtin name next => invoke (fun _ => builtin e name) next
+  | Lookup name next => invoke (fun _ => lookup e name) next
+  | Output error text status => Native.Promise_map
+    (fun _ => (if error then stderr e else stdout e) (output e) text)
+    (fun _ => Native.Export (Native.Return status))
+  | Silent status => Native.Promise_map_entry
+    (fun _ => Native.Export Native.Promise_unit)
+    (fun _ => Native.Export (Native.Return status))
+  end.
+Definition execute {F O} (e : effects F O) (current : @action F) := Native.Export (
+  Native.Bind (Native.New_callback (execute_step e)) (fun drive => Native.Call_callback drive current)).
+Definition type_command {F O} (e : effects F O) args := execute e (start_type args).
+Definition which_command {F O} (e : effects F O) command args := execute e (start_which command args).
+Definition main:=(@start_type,@start_which,@one_file,keep,type_plan,which_plan,@execute,@type_command,@which_command).

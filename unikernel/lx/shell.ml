@@ -691,16 +691,16 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             entries=Vfs.entries;find=Hashtbl.find_opt;remove=Hashtbl.remove;put_node=Vfs.add;
             copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=(fun text -> out.e text);
           } in Shell_transfer.run effects name args
-      | Command.Builtin_type -> Shell_lookup_adapter.type_command {
-            Shell_lookup_adapter.byte=(fun value->value.[0]);filter=List.filter;
+      | Command.Builtin_type -> Shell_lookup.type_command {
+            Shell_lookup.byte=(fun value->value.[0]);filter=List.filter;
             functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
             builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
             stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
           } args
       | Command.Builtin_command_args -> command io args ~stdin out
       | Command.Builtin_command_path -> command io (List.tl args) ~stdin out
-      | Command.Builtin_which -> Shell_lookup_adapter.which_command {
-            Shell_lookup_adapter.byte=(fun value->value.[0]);filter=List.filter;
+      | Command.Builtin_which -> Shell_lookup.which_command {
+            Shell_lookup.byte=(fun value->value.[0]);filter=List.filter;
             functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
             builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
             stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);

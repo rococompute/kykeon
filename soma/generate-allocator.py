@@ -500,6 +500,8 @@ MODULES = {
         'executor_write_returns_provider_result',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_lookup': ('shell_lookup', {
+        'native_fold_reuses_original_files',
+        'silent_maps_original_unit_promise',
         'type_filter_precedes_flags',
         'which_filter_precedes_flags',
         'empty_type_flags',

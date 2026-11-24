@@ -52,3 +52,15 @@ Theorem canonical_terse_builtin_reply: label_builtin="builtin"++bytes[10].
 Proof. reflexivity. Qed.
 Theorem canonical_terse_file_reply: label_file="file"++bytes[10].
 Proof. reflexivity. Qed.
+
+Theorem native_fold_reuses_original_files : forall F O (e : effects F O) again state files,
+  execute_step e again (Fold state files) =
+    Native.Promise_fold (fun status name => Native.Export (Native.Call_callback again (one_file state status name)))
+      zero files.
+Proof. reflexivity. Qed.
+
+Theorem silent_maps_original_unit_promise : forall F O (e : effects F O) again status,
+  execute_step e again (Silent status) =
+    Native.Promise_map_entry (fun _ => Native.Export Native.Promise_unit)
+      (fun _ => Native.Export (Native.Return status)).
+Proof. reflexivity. Qed.
