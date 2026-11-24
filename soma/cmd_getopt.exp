@@ -47,3 +47,12 @@ Proof. intros. cbn [step]. now rewrite H. Qed.
 Theorem digit_keeps_native_byte_range : forall native c,
  digit native c = Nat.leb digit_zero(native_byte native c) && Nat.leb(native_byte native c)digit_nine.
 Proof. reflexivity. Qed.
+
+Theorem prepared_entry_borrows_original_tuple : forall names requirement,
+  identity (original_entry (names, requirement)) = (names, requirement).
+Proof. reflexivity. Qed.
+
+Theorem parsed_outcome_preserves_lists : forall (R : Type)
+    (success : selected * list string -> R) failure options operands,
+  finish_native success failure (Parsed options operands) = Some (success (options, operands)).
+Proof. reflexivity. Qed.

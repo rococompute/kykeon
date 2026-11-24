@@ -41,7 +41,7 @@ let is_binary = Cmd_helpers.is_binary
 
 type arg = Cmd_getopt.arg = No | Req | Opt
 
-let getopt = Cmd_getopt_adapter.run
+let getopt = snd Cmd_getopt_native.native_commands
 
 let has = Cmd_helpers.native_has
 let value = Cmd_helpers.native_value

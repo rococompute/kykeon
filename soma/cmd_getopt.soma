@@ -101,4 +101,23 @@ Definition step {E} (native:string_intrinsics) (same:E->E->bool) (state:work E) 
         else match rest with value::tail => More (Go env ((key item,Some value)::opts) operands tail)
           | [] => Failed ("option requires an argument -- '" ++ character ++ "'") end end end end end.
 Definition start {E} spec stop number args : work E := Build_spec spec spec [] stop number args.
-Definition main := (@start,@step,@find_long,@same_entries,@matching,@short,@exact_long,digit).
+Local Notation spec_tuple := (list string * arg)%type.
+Definition prepared_entry := entry spec_tuple.
+Definition parse_phase := action spec_tuple.
+
+Definition original_entry (original : spec_tuple) : prepared_entry :=
+  let '(names, requirement) := original in Entry names requirement original.
+Definition start_native (entries : list prepared_entry) stop numeric args : parse_phase :=
+  More (start entries stop numeric args).
+Definition advance_native (native : string_intrinsics) (same : spec_tuple -> spec_tuple -> bool)
+    (state : parse_phase) :=
+  match state with More next => step native same next | _ => state end.
+Definition finish_native {R} (success : selected * list string -> R) (failure : string -> R)
+    (state : parse_phase) : option R :=
+  match state with
+  | More _ => None
+  | Parsed options operands => Some (success (options, operands))
+  | Failed message => Some (failure message)
+  end.
+Definition main := (@start,@step,@find_long,@same_entries,@matching,@short,@exact_long,digit,
+  original_entry,start_native,advance_native,@finish_native).

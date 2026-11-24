@@ -1,0 +1,36 @@
+From Soma Require Native.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+OCaml Native External Value index : string -> ascii -> option nat := "String.index_opt".
+OCaml Native External Value for_all : (ascii -> bool) -> string -> bool := "String.for_all".
+OCaml Native External Value byte : ascii -> nat := "Char.code".
+OCaml Native External Value same : forall (A : Type), A -> A -> bool := "Stdlib.( == )".
+OCaml Native External Value reverse_map : forall (A B : Type), (A -> B) -> list A -> list B := "List.rev_map".
+OCaml Native External Value reverse_list : forall (A : Type), list A -> list A := "List.rev".
+
+OCaml Native External Type arg := "Cmd_getopt.arg".
+OCaml Native External Type prepared_entry := "Cmd_getopt.prepared_entry".
+OCaml Native External Type phase := "Cmd_getopt.parse_phase".
+OCaml Native External Type strings := "Cmd_getopt.string_intrinsics".
+
+Local Notation spec_tuple := (list string * arg)%type.
+Local Notation answer := (list (string * option string) * list string)%type.
+Local Notation parse_result := (Native.result answer string).
+
+OCaml Native Build make_strings :
+  (string -> ascii -> option nat) -> ((ascii -> bool) -> string -> bool) -> (ascii -> nat) -> strings :=
+  "native_index" "native_for_all" "native_byte".
+OCaml Native External Value prepare : spec_tuple -> prepared_entry := "Cmd_getopt.original_entry".
+OCaml Native External Value start : list prepared_entry -> bool -> option string -> list string -> phase :=
+  "Cmd_getopt.start_native".
+OCaml Native External Value advance : strings -> (spec_tuple -> spec_tuple -> bool) -> phase -> phase :=
+  "Cmd_getopt.advance_native".
+OCaml Native External Value finish : forall (A : Type),
+  (answer -> A) -> (string -> A) -> phase -> option A := "Cmd_getopt.finish_native".
+
+OCaml Native Callable getopt_call Optional stop_at_operand numeric :=
+  forall (stop_at_operand : option bool) (numeric : option string),
+  list spec_tuple -> list string -> parse_result.
+OCaml Native Wrap label_getopt :
+  Native.callback (option bool) (Native.callback (option string)
+    (Native.callback (list spec_tuple) (Native.callback (list string) parse_result))) -> getopt_call.

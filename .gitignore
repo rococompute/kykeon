@@ -249,6 +249,8 @@ unikernel/lx/textutil_transform_command.ml
 unikernel/lx/textutil_transform_command.mli
 unikernel/lx/cmd_getopt.ml
 unikernel/lx/cmd_getopt.mli
+unikernel/lx/cmd_getopt_native.ml
+unikernel/lx/cmd_getopt_native.mli
 unikernel/lx/kernel_program.ml
 unikernel/lx/kernel_program.mli
 

@@ -1,0 +1,39 @@
+(** Checked raw primitives and the original optional-callable boundary. *)
+From Soma Require Native.
+From Stdlib Require Import List Strings.String.
+Import cmd_getopt_primitives.
+Local Open Scope string_scope.
+Local Notation spec_tuple := (list string * arg)%type.
+Local Notation parse_result := (Native.result (list (string * option string) * list string) string).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition stop_flag (stop : option bool) := match stop with Some stop => stop | None => false end.
+
+Definition make_getopt (native : strings) (same : spec_tuple -> spec_tuple -> bool)
+    (map : (spec_tuple -> prepared_entry) -> list spec_tuple -> list prepared_entry)
+    (rev : list prepared_entry -> list prepared_entry) :=
+  prepare <- Native.Call_callback prepare tt ;;
+  start <- Native.Call_callback start tt ;;
+  step <- Native.Call_callback advance tt ;;
+  finish <- Native.Call_callback (finish parse_result) tt ;;
+  callback <- Native.New_callback4 (fun _ (stop : option bool) (numeric : option string)
+      (spec : list spec_tuple) (args : list string) =>
+    let entries := rev (map prepare spec) in
+    Native.loop_values (step native same) (finish (@Native.Ok _ _) (@Native.Error _ _))
+      (start entries (stop_flag stop) numeric args)) ;;
+  Native.Call_callback label_getopt callback.
+
+Definition commands_program :=
+  index <- Native.Call_callback index tt ;;
+  for_all <- Native.Call_callback for_all tt ;;
+  byte <- Native.Call_callback byte tt ;;
+  same <- Native.Call_callback (same spec_tuple) tt ;;
+  map <- Native.Call_callback (reverse_map spec_tuple prepared_entry) tt ;;
+  rev <- Native.Call_callback (reverse_list prepared_entry) tt ;;
+  native <- Native.Call_callback make_strings (index, (for_all, byte)) ;;
+  getopt <- make_getopt native same map rev ;;
+  Native.Return (native, getopt).
+Definition native_commands := Native.Export commands_program.
+Definition main := (make_getopt, native_commands).

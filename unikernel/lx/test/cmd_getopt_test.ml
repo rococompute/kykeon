@@ -1,5 +1,9 @@
 module O=Ocaml_cmd_getopt_reference
 module N=Cmd
+module P=Cmd_getopt
+module Native=Cmd_getopt_native
+module A=Cmd_getopt_adapter
+module Probe=Cmd_getopt_probe
 let checked=ref 0
 let observe f=try Ok(f())with e->Error(Printexc.to_string e)
 let convert spec=
@@ -11,14 +15,16 @@ let convert spec=
 let check ?(stop=false) ?numeric spec args=
  let fresh=convert spec in
  let a=observe(fun()->O.getopt ~stop_at_operand:stop ?numeric spec args)and
- b=observe(fun()->N.getopt ~stop_at_operand:stop ?numeric fresh args)in
+ b=observe(fun()->N.getopt ~stop_at_operand:stop ?numeric fresh args)and
+ frozen=observe(fun()->A.run ~stop_at_operand:stop ?numeric fresh args)in
+ if a<>frozen then failwith"exact frozen getopt result differs from original";
  incr checked;if a<>b then failwith(Printf.sprintf"getopt mismatch #%d args=%S" !checked(String.concat"|"args));
  (* Key and unconsumed operand strings retain their original identities. *)
  let known=List.concat_map fst spec @ args @ (match numeric with None->[]|Some n->[n])in
  let ids s=List.map(fun value->value==s)known in
  let shape=function Ok(Ok(opts,operands))->
    Some(List.map(fun(k,v)->ids k,Option.map ids v)opts,List.map ids operands)|_->None in
- if shape a<>shape b then failwith"getopt returned string identity changed"
+ if shape a<>shape b || shape a<>shape frozen then failwith"getopt returned string identity changed"
 let item names arg=List.map(fun s->Bytes.to_string(Bytes.of_string s))names,arg
 let suite ()=
  let shared=item["x";"alpha";"alpine"]O.No in
@@ -77,8 +83,9 @@ let sharing_regressions ()=
  List.iter(fun stop->List.iter(fun tokens->
   let args=List.map(fun text->Bytes.to_string(Bytes.of_string text))tokens in
   let old=O.getopt ~stop_at_operand:stop[(["x"],O.No)]args and fresh=N.getopt ~stop_at_operand:stop[(["x"],N.No)]args in
-  (match old,fresh with Ok(_,left),Ok(_,right)->
-   if shape args left<>shape args right then failwith"getopt operand cons sharing changed"
+  let frozen=A.run ~stop_at_operand:stop[(["x"],N.No)]args in
+  (match old,fresh,frozen with Ok(_,left),Ok(_,right),Ok(_,frozen)->
+   if shape args left<>shape args right || shape args left<>shape args frozen then failwith"getopt operand cons sharing changed"
   |_->failwith"sharing fixture failed");incr checked
  )[["operand";"-x"];["-x";"operand";"tail"];["before";"--";"tail"];
    ["--";"tail"];["-x";"--";"tail"];[]])[false;true];
@@ -106,14 +113,66 @@ let benchmark implementation mode size=
 let allocations ()=
  for byte=0 to 255 do
   let c=Char.chr byte in
-  if Cmd_getopt.digit Cmd_getopt_adapter.strings c<>(c>='0'&&c<='9')then failwith"ASCII digit classification changed";
+  let native,_=Native.native_commands in
+  let expected=(c>='0'&&c<='9')in
+  if P.digit A.strings c<>expected||P.digit native c<>expected then failwith"ASCII digit classification changed";
   incr checked
  done;
  List.iter(fun mode->let baseline=benchmark"native"mode(1024*1024)in
   let actual=benchmark"source"mode(1024*1024)in
   if actual>baseline+.65536. then failwith"getopt long-token allocation amplified";incr checked)["long";"numeric"]
+let provider_phases ()=
+ let native={P.native_index=Probe.String.index_opt;native_for_all=Probe.String.for_all;native_byte=Probe.Char.code}in
+ let native_run=Native.make_getopt native Probe.(==) Probe.List.rev_map Probe.List.rev () in
+ let exact_error=Failure(Bytes.to_string(Bytes.of_string "getopt raw provider fault"))in
+ let context=Lwt.new_key()in
+ let shared=(["a";"alpha";"alpine"],N.No) and distinct=(["a";"alpine"],N.No)in
+ let arg=(["r";"required"],N.Req)in
+ let scenarios=[
+  [shared;shared;arg],["--al";"--required";"literal"],None;
+  [shared;distinct;arg],["--al"],None;
+  [arg],["--required=value";"tail"],None;
+  [arg],["-12345";"-12a"],Some"number";
+  [arg],["-r";"kept";"--";"tail"],Some"number";
+  [arg],["first";"--required";"tail"],None
+ ]in
+ let run engine stop fault spec args numeric=
+  let events=ref[]and count=ref 0 in
+  let original=List.map Obj.repr spec in
+  let classify value=
+   if value==Obj.repr spec then ["spec"]else
+   List.filter_map (fun(i,item)->if item==value then Some(string_of_int i)else None)
+     (List.mapi(fun i item->i,item)original)in
+  let event label pointers =
+   let identities=List.map classify pointers in
+   if (label="map-entry" || label="physical-equality")&&List.exists((=)[])identities
+   then failwith"getopt provider saw a copied spec tuple";
+   events:=(Lwt.get context,label,identities)::!events;
+   let position= !count in incr count;
+   if fault=Some position then raise exact_error in
+  let result=Fun.protect ~finally:(fun()->Probe.observe:=(fun _ _->()))(fun()->
+   Probe.observe:=event;
+   try
+    let with_flags=Lwt.with_value context(Some 31)(fun()->engine ?stop_at_operand:stop ?numeric)in
+    let with_spec=Lwt.with_value context(Some 53)(fun()->with_flags spec)in
+    `Result(Lwt.with_value context(Some 77)(fun()->with_spec args))
+   with e when e==exact_error->`Raised_exact)in
+  result,List.rev !events,!count in
+ List.iter(fun(spec,args,numeric)->List.iter(fun stop->
+  let old=run Cmd_getopt_hooked_adapter.run stop None spec args numeric in
+  let check_at fault expected =
+   let fresh=run native_run stop fault spec args numeric in
+   if expected<>fresh then failwith"getopt provider order, alias or exact exception phase changed";
+   incr checked in
+  check_at None old;
+  let _,_,count=old in
+  for i=0 to count-1 do check_at (Some i)(run Cmd_getopt_hooked_adapter.run stop (Some i) spec args numeric)done
+ )[None;Some false;Some true])scenarios;
+ let _,getopt=Native.native_commands in
+ if N.getopt!=getopt then failwith"public getopt rewrapped generated optional callable";
+ print_endline "PASS: getopt raw provider identity, stage, context and exact exception checks"
 let ()=match Array.to_list Sys.argv with
  |[_;"--benchmark";implementation;mode;size] when (implementation="native"||implementation="source")&&(mode="long"||mode="numeric")->
   ignore(benchmark implementation mode(int_of_string size))
- |[_]->suite();sharing_regressions();allocations();Printf.printf"PASS: %d total Cmd getopt comparisons including cons sharing/allocation guards\n" !checked
+ |[_]->suite();sharing_regressions();allocations();provider_phases();Printf.printf"PASS: %d total Cmd getopt comparisons including cons sharing/allocation guards\n" !checked
  |_->failwith"usage: cmd_getopt_test [--benchmark native|source long|numeric SIZE]"

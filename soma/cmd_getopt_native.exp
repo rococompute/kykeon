@@ -1,0 +1,2 @@
+Theorem missing_stop_option_uses_false : stop_flag None = false.
+Proof. reflexivity. Qed.
