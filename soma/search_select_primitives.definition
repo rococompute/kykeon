@@ -1,0 +1,20 @@
+From Soma Require Native.
+From Stdlib Require Import List Strings.String.
+
+OCaml Native External Type ignore_rule := "Search_select.rule".
+OCaml Native External Type selection := "Search_select.selection_intrinsics".
+OCaml Native Callable glob_call Optional slash icase :=
+  forall (slash icase : option bool), string -> string -> bool.
+OCaml Native Apply match_glob : glob_call -> option bool -> option bool -> string -> string -> bool.
+OCaml Native External Value match_path : glob_call := "Glob.matches".
+OCaml Native External Value pathname_basename : string -> string := "Filename.basename".
+OCaml Native Build configure_selection :
+  Native.callback bool (Native.callback bool (Native.callback string (Native.callback string bool))) ->
+  (string -> string) -> selection := "native_glob" "native_basename".
+OCaml Native External Value select_ignore : selection -> list ignore_rule -> string -> bool -> option bool :=
+  "Search_select.ignore_verdict".
+OCaml Native Callable verdict_call := list ignore_rule ->
+  forall (rel : string) (is_dir : bool), option bool.
+OCaml Native Wrap AtFullApplication label_verdict :
+  (list ignore_rule -> string -> bool -> option bool) ->
+  verdict_call.

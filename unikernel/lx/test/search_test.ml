@@ -132,10 +132,20 @@ let selector_compare ?fault base text rel is_dir gcase globs iglobs wanted exclu
  let log event=trace:=event::!trace;match !remaining with Some 0->failwith "injected search primitive fault"|Some n->remaining:=Some(n-1)|None->()in
  let native={Search_select.native_glob=(fun slash icase pattern path->log(Printf.sprintf "glob:%b:%b:%s:%s"slash icase pattern path);Glob.matches ~slash ~icase pattern path);
   native_basename=(fun path->log("basename:"^path);Filename.basename path)}in
- let fresh=observe(fun()->let ignored=Search_select_adapter.ignore_verdict_with native new_rules ~rel ~is_dir in
+ let frozen=observe(fun()->let ignored=Search_select_adapter.ignore_verdict_with native new_rules ~rel ~is_dir in
   let file=Search_select_adapter.file_ok_with native new_globs wanted excluded rel in
   let dir=Search_select_adapter.dir_ok_with native new_globs rel in
   let grep=Search_select_adapter.grep_file_ok_with native wanted excluded rel in ignored,file,dir,grep)in
+ if old<>frozen || expected<> !trace then fail "frozen selection changed from original";
+ trace:=[];remaining:=fault;
+ let fresh=observe(fun()->let ignored=Search_select.ignore_verdict native new_rules rel is_dir in
+  let file=Search_select.file_ok native new_globs wanted excluded rel in
+  let dir=Search_select.dir_ok native new_globs rel in
+  let grep=Search_select.grep_file_ok native wanted excluded rel in ignored,file,dir,grep)in
+ (match fault,old with
+ | None,Ok(ignored,_,_,_) when N.ignore_verdict new_rules ~rel ~is_dir<>ignored ->
+   fail "public labelled ignore verdict changed"
+ | _ -> ());
  incr checked;if old<>fresh || expected<> !trace then fail(Printf.sprintf "selection base=%S text=%S rel=%S"base text rel)
 let option_compare ?fault opts =
  let shape q=Search_options_adapter.syntax q.Search_options.match_syntax,q.match_fixed,q.match_icase,q.match_word,q.match_line,q.match_smart in
@@ -336,3 +346,35 @@ let () =
  check (probe legacy (fun _ matcher text->A.spans matcher text))
    (probe current (fun _ matcher text->N.spans matcher text));
  print_endline "PASS: exact frozen matcher and input Weak scopes through span and replacement callbacks"
+
+let () =
+ let pattern=Bytes.to_string(Bytes.of_string "borrowed pattern") in
+ let original_path=Bytes.to_string(Bytes.of_string "sample/path") in
+ let scope=Lwt.new_key() in
+ let marker=Failure(Bytes.to_string(Bytes.of_string "injected native selection error")) in
+ let probe run throwing =
+  let events=ref [] in
+  let basename path=
+   if path!=original_path then fail "platform basename input lost borrowed path";
+   events:=("basename",Lwt.get scope)::!events;
+   path in
+  let glob ?slash ?icase value path=
+   if slash<>Some false || icase<>Some false || value!=pattern || path!=original_path then
+    fail "glob callback lost labels or original pattern/path";
+   events:=("glob",Lwt.get scope)::!events;
+   if throwing then raise marker else true in
+  let rule:Search_select.rule={pat=pattern;neg=false;dir_only=false;anchored=false;base=""} in
+  let select=run glob basename [rule] ~rel:original_path in
+  if !events<>[] then fail "partially applied ignore verdict invoked providers early";
+  let result=try Lwt.with_value scope (Some "selector") (fun()->`Result(select ~is_dir:false))
+   with exact when exact==marker->`Exact_exception in
+  result,List.rev !events in
+ let reference (glob : ?slash:bool -> ?icase:bool -> string -> string -> bool) basename =
+  Search_select_adapter.ignore_verdict_with
+   {Search_select.native_glob=(fun slash icase pat path->glob ~slash ~icase pat path);native_basename=basename} in
+ List.iter(fun throwing->
+  let expected=probe reference throwing in
+  if expected<>probe Search_select_native.with_providers throwing then
+   fail "native ignore selection changed labelled timing, provider scope or exception identity"
+ )[false;true];
+ Printf.printf "PASS: public selector labels, raw callback argument identity, invocation scope and exact exceptions.\n"

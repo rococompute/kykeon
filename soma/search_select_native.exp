@@ -1,0 +1,7 @@
+Theorem forwards_explicit_glob_flags : forall glob slash icase pattern path,
+  glob_arguments glob slash icase pattern path = (glob,(Some slash,(Some icase,(pattern,path)))).
+Proof. reflexivity. Qed.
+
+Theorem verdict_uses_original_rule_list : forall select native rules rel is_dir,
+  verdict_with select native rules rel is_dir = select native rules rel is_dir.
+Proof. reflexivity. Qed.

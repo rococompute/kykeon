@@ -1,0 +1,27 @@
+(** Existing ignore selection with the platform glob and basename providers. *)
+From Soma Require Native.
+From Stdlib Require Import List Strings.String.
+Import search_select_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition glob_arguments (glob : glob_call) (slash icase : bool) (pattern path : string) :=
+  (glob,(Some slash,(Some icase,(pattern,path)))).
+Definition glob_program glob slash icase pattern path :=
+  Native.Call_callback match_glob (glob_arguments glob slash icase pattern path).
+Definition verdict_with
+    (select : selection -> list ignore_rule -> string -> bool -> option bool)
+    native rules rel is_dir := select native rules rel is_dir.
+Definition using_program glob basename :=
+  matcher <- Native.New_callback4 (fun _ => glob_program glob) ;;
+  native <- Native.Call_callback configure_selection (matcher,basename) ;;
+  select <- Native.Call_callback select_ignore tt ;;
+  Native.Call_callback label_verdict (verdict_with select native).
+
+Definition with_providers glob basename := Native.Export (using_program glob basename).
+Definition ignore_verdict := Native.Export (
+  glob <- Native.Call_callback match_path tt ;;
+  basename <- Native.Call_callback pathname_basename tt ;;
+  using_program glob basename).
+Definition main := (ignore_verdict,with_providers).

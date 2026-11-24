@@ -149,6 +149,8 @@ unikernel/lx/textutil_seq.mli
 
 unikernel/lx/search_select.ml
 unikernel/lx/search_select.mli
+unikernel/lx/search_select_native.ml
+unikernel/lx/search_select_native.mli
 
 unikernel/lx/pinbox_config.ml
 unikernel/lx/pinbox_config.mli

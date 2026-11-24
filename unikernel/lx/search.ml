@@ -84,7 +84,7 @@ let rg_spec = Search_options_adapter.spec Search_options.rg_spec
 (* gitignore-style rules: (pattern, negated, dir_only, anchored) relative to a base dir *)
 type rule = Search_select.rule = { pat : string; neg : bool; dir_only : bool; anchored : bool; base : string }
 let parse_ignore = Search_select.parse_ignore
-let ignore_verdict = Search_select_adapter.ignore_verdict
+let ignore_verdict = Search_select_native.ignore_verdict
 
 let rg_with runtime ctx args =
   Command.rg_command primitives native runtime ctx (search_file ctx) args
