@@ -1,9 +1,17 @@
 module M=Kernel_memory
 module R=Ocaml_kernel_memory_reference
-module Native=Kernel_memory_adapter.Make(R.Guest)
+module Native=Kernel_memory
+let before_zero = ref (fun () -> ())
+module Frozen=Kernel_memory_adapter.Make(struct
+ include R.Guest
+ let raw_memset address value length =
+  (!before_zero) ();R.Guest.raw_memset address value length
+end)
 open R
 let effects={
  Native.allocate=(fun alignment length->Mem.alloc ~align:alignment length);
+ fault=Guest.Fault;raw_memset=Guest.raw_memset;raw_memmove=Guest.raw_memmove;
+ space_map=Guest.space_map;space_unmap=Guest.space_unmap;
  snapshot=(fun h->{M.high_spare=h.spare;high_chunks=h.chunks;high_current=h.cur;high_end=h.cur_end;
    high_cow_low=fst h.cow;high_cow_high=snd h.cow;high_reservations=h.resv;high_parent=h.parent_pages<>None});
  current=(fun h v->h.cur<-v);set_end=(fun h v->h.cur_end<-v);
@@ -83,3 +91,47 @@ let () =
    release(fun()->make mode cur stop spare)(Random.State.int rng 16384)(Random.State.int rng 65536-4096)
  done;
  Printf.printf "PASS: %d frame/page/release result and effect/final-state comparisons match original OCaml, including both release paths, inherited/COW copies, map failure and partial faults.\n" !checked
+
+let () =
+ let frozen = {
+  Frozen.allocate=effects.allocate;snapshot=effects.snapshot;current=effects.current;set_end=effects.set_end;
+  spare=effects.spare;chunks=effects.chunks;lookup=effects.lookup;parent_lookup=effects.parent_lookup;
+  store_page=effects.store_page;remove_page=effects.remove_page;count=effects.count;entries=effects.entries
+ } in
+ let exact_fault perform =
+  try ignore (perform M.Memory_fault); false with error -> error == Guest.Fault in
+ if not (exact_fault (Frozen.perform frozen) && exact_fault (Native.perform effects)) then
+  failwith "memory changed the supplied fault identity";
+ let trace perform =
+  events := [];failure := None;
+  let watched = Weak.create 1 and phases = ref [] in
+  let inspect () =
+   Gc.full_major ();Gc.full_major ();
+   phases := Weak.check watched 0 :: !phases
+  in
+  let snapshot high =
+   inspect ();effects.snapshot high
+  in
+  let payload=Bytes.to_string (Bytes.make 420 'd') in
+  let[@inline never] start () =
+   let high = make 1 0 0 [] in
+   Weak.set watched 0 (Some high);
+   perform snapshot inspect (M.Memory_snapshot (high,fun _ ->
+    M.Memory_zero (4096,37,M.Memory_done payload)))
+  in
+  let returned = start () in
+  inspect ();
+  (returned == payload),List.rev !phases
+ in
+ let old = trace (fun snapshot inspect action ->
+  Fun.protect ~finally:(fun () -> before_zero := (fun () -> ())) (fun () ->
+   before_zero := inspect;Frozen.perform {frozen with snapshot} action))
+ and fresh = trace (fun snapshot inspect ->
+  Native.perform {effects with snapshot;raw_memset=(fun address value length ->
+   inspect ();Guest.raw_memset address value length)}) in
+ let show (identity, phases) =
+  Printf.sprintf "%b [%s]" identity (String.concat ";" (List.map string_of_bool phases)) in
+ if old <> fresh || not (fst fresh) then
+  failwith (Printf.sprintf "memory scope or terminal payload identity: frozen %s; checked %s"
+    (show old) (show fresh));
+ print_endline "PASS: exact frozen memory fault/result identities and high-state Weak phases."

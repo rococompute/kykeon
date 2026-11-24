@@ -34,7 +34,7 @@ let image_memory : Image.memory_operations = {
   free_space = Guest.space_free;
 }
 module Memory = Kernel_memory
-module Memory_runtime = Kernel_memory_adapter.Make(Guest)
+module Memory_runtime = Kernel_memory
 module Mapping = Kernel_mapping
 module Mapping_runtime = Kernel_mapping
 module Vector = Kernel_vector
@@ -466,6 +466,7 @@ let in_resv h a = Policy.in_reservations a (h).high_state.Memory.space_resv
 
 let memory_effects = {
   Memory_runtime.allocate = (fun alignment length -> Mem.alloc ~align:alignment length);
+  fault=Guest.Fault;raw_memset=Guest.raw_memset;raw_memmove=Guest.raw_memmove;space_map=Guest.space_map;space_unmap=Guest.space_unmap;
   snapshot = (fun h -> Memory.space_memory_view h.high_state);
   current = (fun h value -> (let __kykeon_space_value = (value) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_cur __kykeon_space_target.high_state __kykeon_space_value)); set_end = (fun h value -> (let __kykeon_space_value = (value) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_cur_end __kykeon_space_target.high_state __kykeon_space_value));
   spare = (fun h values -> (let __kykeon_space_value = (values) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_spare __kykeon_space_target.high_state __kykeon_space_value)); chunks = (fun h values -> (let __kykeon_space_value = (values) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_chunks __kykeon_space_target.high_state __kykeon_space_value));

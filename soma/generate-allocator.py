@@ -2574,6 +2574,7 @@ MODULES = {
         "empty_leave_finishes", "empty_space_drop_clears_in_order",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_memory": ("kernel_memory", {
+        "native_memory_fault_is_the_supplied_fault", "native_memory_done_returns_the_same_payload",
         "missing_high_page_faults", "empty_scan_finishes", "empty_drop_finishes",
         "recycled_frame_removed_before_zero", "failed_map_does_not_record_frame", "drop_unmaps_before_recycling", "released_entries_in_range", "memory_view_preserves_cursor", "memory_view_preserves_reservations",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),

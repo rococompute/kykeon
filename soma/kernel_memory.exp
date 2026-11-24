@@ -35,3 +35,9 @@ Theorem memory_view_preserves_cursor : forall P (state : space_state P), high_cu
 Proof. reflexivity. Qed.
 Theorem memory_view_preserves_reservations : forall P (state : space_state P), high_reservations (space_memory_view state) = space_resv state.
 Proof. reflexivity. Qed.
+Theorem native_memory_fault_is_the_supplied_fault : forall H A (ops : @effects H) self,
+ @perform_step H A ops self Memory_fault = Native.Throw (fault ops).
+Proof. reflexivity. Qed.
+Theorem native_memory_done_returns_the_same_payload : forall H A (ops : @effects H) self value,
+ @perform_step H A ops self (Memory_done value) = Native.Return value.
+Proof. reflexivity. Qed.
