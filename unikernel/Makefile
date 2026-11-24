@@ -1375,7 +1375,7 @@ lx/textutil_options.ml: ../soma/textutil_option_arities.definition ../soma/textu
 lx/textutil_options.mli: lx/textutil_options.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module textutil_options
 
-lx/regex_root_runtime.ml: ../soma/regex_root_runtime.soma ../soma/regex_root_runtime.exp ../soma/regex_root_native.definition ../soma/generate-allocator.py lx/regex_parser.mli lx/regex_api.mli
+lx/regex_root_runtime.ml: ../soma/regex_root_runtime.soma ../soma/regex_root_runtime.exp ../soma/regex_root_native.definition ../soma/regex_parser.soma ../soma/regex_parser.exp ../soma/regex_parser_native.definition ../soma/regex_api.soma ../soma/regex_api.exp ../soma/generate-allocator.py lx/regex_parser.mli lx/regex_api.mli
 	python3 ../soma/generate-allocator.py --module regex_root_runtime
 
 lx/regex_root_runtime.mli lx/regex.ml: lx/regex_root_runtime.ml
