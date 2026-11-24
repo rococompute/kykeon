@@ -1,0 +1,4 @@
+Theorem key_uses_the_checked_cursor : forall (ops : intrinsics) icase fields chars width text,
+  key_with ops icase fields chars width text =
+    Native.Export (key_program ops icase fields chars width text).
+Proof. reflexivity. Qed.

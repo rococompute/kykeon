@@ -6,7 +6,7 @@ open Lwt.Infix
 open Cmd
 
 module P = Textutil_core
-module A = Textutil_core_adapter
+module A = Textutil_core_native
 module S = Textutil_sort
 module SA = Textutil_sort_native
 module D = Textutil_diff

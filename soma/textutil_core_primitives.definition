@@ -1,0 +1,33 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type intrinsics := "Textutil_core.text_intrinsics".
+OCaml Native External Type cursor := "Textutil_core.key_cursor".
+OCaml Native External Type core_sum (A : Type; E : Type) := "Textutil_core.sum".
+OCaml Native External Type ordering := "Textutil_core.comparison".
+OCaml Native External Value to_word : nat -> word := "Fun.id".
+OCaml Native External Value to_index : word -> nat := "Fun.id".
+OCaml Native External Value parse_int : string -> option word := "int_of_string_opt".
+OCaml Native External Value max_word : word := "max_int".
+OCaml Native External Value decimal : word -> string := "string_of_int".
+OCaml Native External Value padded : word -> word -> string := "Printf.sprintf" With "%*d".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native Build operations :
+  (nat -> word) -> (word -> nat) -> (string -> option word) -> word -> (word -> string) ->
+  (word -> word -> string) -> (string -> word -> word -> string) -> intrinsics :=
+  "word" "index" "parse_int" "maximum_int" "decimal" "padded_decimal" "substring".
+OCaml Native External Value compare_strings : string -> string -> word := "Stdlib.compare".
+OCaml Native External Value classify_order : word -> ordering := "Textutil_core.signed_order".
+OCaml Native External Value read_ranges :
+  intrinsics -> string -> core_sum (list (word * word)) string := "Textutil_core.parse_list".
+OCaml Native Case parsed_ranges : core_sum (list (word * word)) string -> option (list (word * word)) :=
+  "Textutil_core.Inl" 1.
+OCaml Native Case rejected_ranges : core_sum (list (word * word)) string -> option string :=
+  "Textutil_core.Inr" 1.
+OCaml Native External Value start_key : word -> string -> cursor := "Textutil_core.uniq_key_step".
+OCaml Native External Value step_key : cursor -> cursor := "Textutil_core.advance_key".
+OCaml Native External Value done_key : cursor -> option string := "Textutil_core.finish_key".
+OCaml Native External Value complete_key : intrinsics -> bool -> word -> option word -> string -> string :=
+  "Textutil_core.uniq_key_finish".

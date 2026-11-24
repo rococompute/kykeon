@@ -644,3 +644,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/guest.ml
 /unikernel/lx/guest_public_runtime.ml
 /unikernel/lx/guest_public_runtime.mli
+
+/unikernel/lx/textutil_core_native.ml
+/unikernel/lx/textutil_core_native.mli

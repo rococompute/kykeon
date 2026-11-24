@@ -266,4 +266,15 @@ Fixpoint cmp_first (native : text_intrinsics) left right pos line := match left,
   else Some (pos,line)
 | _,_ => None end.
 Definition cmp_difference native left right := cmp_first native (list_ascii_of_string left) (list_ascii_of_string right) zero one.
-Definition main := (parse_count,cat_text,head_tail_text,wc_count,parse_list,cut_text,uniq_key_step,uniq_key_finish,uniq_text,tr_set,tr_text,reverse_text,tac_text,paste_text,comm_text,cmp_difference).
+(** Expose the raw key cursor to the native executor. The left branch
+    borrows the next input and the right branch borrows the terminal text. *)
+Definition key_cursor := ((PrimInt63.int * string) + string)%type.
+Definition advance_key (cursor : key_cursor) : key_cursor :=
+  match cursor with inl (count,text) => uniq_key_step count text | inr _ => cursor end.
+Definition finish_key (cursor : key_cursor) : option string :=
+  match cursor with inl _ => None | inr text => Some text end.
+Definition signed_order value :=
+  if PrimInt63.ltsb value zero then Lt
+  else if PrimInt63.ltsb zero value then Gt else Eq.
+
+Definition main := (parse_count,cat_text,head_tail_text,wc_count,parse_list,cut_text,uniq_key_step,uniq_key_finish,uniq_text,tr_set,tr_text,reverse_text,tac_text,paste_text,comm_text,cmp_difference,advance_key,finish_key,signed_order).

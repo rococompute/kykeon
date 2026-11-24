@@ -7,15 +7,15 @@ OCaml Native External Type context := "Cmd.ctx".
 OCaml Native External Type core_text := "Textutil_core.text_intrinsics".
 OCaml Native External Type ordering := "Textutil_core.comparison".
 OCaml Native External Type input_operations := "Textutil_sort_command.input_operations".
-OCaml Native External Value core : core_text := "Textutil_core_adapter.native".
-OCaml Native External Value compare_text : string -> string -> ordering := "Textutil_core_adapter.comparison".
+OCaml Native External Value core : core_text := "Textutil_core_native.native".
+OCaml Native External Value compare_text : string -> string -> ordering := "Textutil_core_native.comparison".
 OCaml Native External Value raw_integer : string -> option word := "int_of_string_opt".
 OCaml Native External Value raw_trim : string -> string := "String.trim".
 OCaml Native External Value raw_lines : ascii -> string -> (list string * bool)%type := "Textutil_core.split_keep_last".
-OCaml Native External Callback raw_key : forall (icase : bool) (skip_fields skip_chars : word) (width : option word),
-  string -> string := "Textutil_core_adapter.uniq_key".
+OCaml Native External Callback raw_key : bool -> word -> word -> option word ->
+  string -> string := "Textutil_core_native.uniq_key".
 OCaml Native External Value raw_uniq : core_text -> bool -> bool -> bool -> bool -> ascii -> list (string * string) -> string := "Textutil_core.uniq_text".
-OCaml Native External Callback raw_ranges : string -> Native.result (list (word * word)) string := "Textutil_core_adapter.parse_list".
+OCaml Native External Callback raw_ranges : string -> Native.result (list (word * word)) string := "Textutil_core_native.parse_list".
 OCaml Native External Value raw_cut : core_text -> bool -> bool -> bool -> list (word * word) -> ascii -> string -> ascii -> string ->
   string := "Textutil_core.cut_text".
 OCaml Native External Value raw_set : string -> list ascii := "Textutil_core.tr_set".

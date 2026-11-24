@@ -178,3 +178,32 @@ let () =
   )[["dir";"other"];["dir";"missing"];["-";"other/a"];[];["a"];["a";"b";"c"]])
     [["-r"];["-ru"];["-Nru"];["-qNr"];["-Bsru"];["-U";"0";"-r"]];
   Printf.printf "PASS: %d textutil differential comparisons match the original OCaml, including byte sets, range/count overflow, native exceptions, command effects, asynchronous faults, file errors and large inputs.\n" !checked
+
+let () =
+ let module Old = Textutil_core_adapter in
+ let module Source = Textutil_core_native in
+ assert (Source.native.word == Old.native.word && Source.native.index == Old.native.index);
+ assert (Source.native.parse_int == Old.native.parse_int && Source.native.substring == Old.native.substring);
+ List.iter (fun spec -> assert (Source.parse_list spec = Old.parse_list spec))
+   [""; "1-3,5"; "-4,8-"; "2-1"; "0"; "1,2,3,4"; "10000000000000000000000"];
+ let raw_key icase fields chars width text =
+   Old.uniq_key ~icase ~skip_fields:fields ~skip_chars:chars ~width text in
+ let outcome call = try Ok (call ()) with Invalid_argument error -> Error error in
+ List.iter (fun (icase,fields,chars,width,text) ->
+   assert (outcome (fun () -> Source.uniq_key icase fields chars width text) =
+           outcome (fun () -> raw_key icase fields chars width text)))
+   [false,0,0,None,"left";
+    true,1,0,Some 3,"LEAD TRAIL";
+    false,9,2,Some 0,"short";
+    true,3,min_int,None,"\tOne Two Three Four"];
+ let measure key =
+   Gc.full_major ();
+   let before = Gc.allocated_bytes () in
+   let result = key false 200000 0 None "word" in
+   assert (result = "");
+   Gc.allocated_bytes () -. before in
+ let old = measure raw_key in
+ let actual = measure Source.uniq_key in
+ assert (actual <= old +. 32768.);
+ Printf.printf "PASS: native core ranges, direct primitive aliases and 200,000 key cursor steps preserve results and allocation (%.0f/%.0f).\n"
+   old actual

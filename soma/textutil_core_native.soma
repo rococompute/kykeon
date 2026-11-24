@@ -1,0 +1,56 @@
+(** Use the raw host word/string providers with the checked coreutils logic. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import textutil_core_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native :=
+  Native.Export (
+    word_of <- Native.Call_callback to_word tt ;;
+    index_of <- Native.Call_callback to_index tt ;;
+    parse <- Native.Call_callback parse_int tt ;;
+    limit <- Native.Call_callback max_word tt ;;
+    decimal <- Native.Call_callback decimal tt ;;
+    padded <- Native.Call_callback padded tt ;;
+    slice <- Native.Call_callback substring tt ;;
+    Native.Call_callback operations (word_of,(index_of,(parse,(limit,(decimal,(padded,slice))))))).
+
+Definition comparison (left right : string) : Native.entry ordering :=
+  Native.Export (
+    compare <- Native.Call_callback compare_strings tt ;;
+    classify <- Native.Call_callback classify_order tt ;;
+    Native.Return (classify (compare left right))).
+
+Definition parse_with (native : intrinsics) (text : string)
+    : Native.entry (Native.result (list (word * word)) string) :=
+  Native.Export (
+    parse <- Native.Call_callback read_ranges tt ;;
+    let ranges := parse native text in
+    parsed <- Native.Call_callback parsed_ranges ranges ;;
+    match parsed with
+    | Some result => Native.Return (Native.Ok result)
+    | None =>
+      rejected <- Native.Call_callback rejected_ranges ranges ;;
+      match rejected with
+      | Some error => Native.Return (Native.Error error)
+      | None => Native.Assert_failure "lx/textutil_core_adapter.ml" 11 22
+      end
+    end).
+
+Definition key_program (native : intrinsics) (icase : bool) (fields chars : word)
+    (width : option word) (text : string) : Native.program string :=
+    start <- Native.Call_callback start_key tt ;;
+    step <- Native.Call_callback step_key tt ;;
+    done <- Native.Call_callback done_key tt ;;
+    render <- Native.Call_callback complete_key tt ;;
+    Native.loop_values_then step done (start fields text)
+      (fun result => Native.Return (render native icase chars width result)).
+
+Definition key_with (native : intrinsics) (icase : bool) (fields chars : word)
+    (width : option word) (text : string) : Native.entry string :=
+  Native.Export (key_program native icase fields chars width text).
+
+Definition main := (native,comparison,parse_with,key_with).
