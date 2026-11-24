@@ -1,0 +1,101 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import textutil_sort_types.
+
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type base := "Textutil_sort_command.text_intrinsics".
+OCaml Native External Type intrinsics := "Textutil_sort_command.native_sort_intrinsics".
+OCaml Native External Type config := "Textutil_sort_command.sort_config".
+OCaml Native External Type inputs := "Textutil_sort_command.input_operations".
+OCaml Native External Type operations := "Textutil_sort_command.sort_operations".
+
+OCaml Native External Value word : Native.callback nat PrimInt63.int := "Fun.id".
+OCaml Native External Value index : Native.callback PrimInt63.int nat := "Fun.id".
+OCaml Native External Value parse_int : Native.callback string (option PrimInt63.int) := "Stdlib.int_of_string_opt".
+OCaml Native External Value maximum : PrimInt63.int := "Stdlib.max_int".
+OCaml Native External Value decimal : Native.callback PrimInt63.int string := "Stdlib.string_of_int".
+OCaml Native External Value padded : Native.callback PrimInt63.int (Native.callback PrimInt63.int string) := "Printf.sprintf" With "%*d".
+OCaml Native External Value substring : Native.callback string
+  (Native.callback PrimInt63.int (Native.callback PrimInt63.int string)) := "String.sub".
+OCaml Native External Value float : Native.callback string (option float_value) := "Stdlib.float_of_string_opt".
+OCaml Native External Value float_word : Native.callback PrimInt63.int float_value := "Stdlib.float_of_int".
+OCaml Native External Value zero_float : float_value := "Float.zero".
+OCaml Native External Value negative_infinity : float_value := "Stdlib.neg_infinity".
+OCaml Native External Value multiply : Native.callback float_value
+  (Native.callback float_value float_value) := "Stdlib.( *. )".
+OCaml Native External Value compare : forall (A : Type), Native.callback A
+  (Native.callback A PrimInt63.int) := "Stdlib.compare".
+OCaml Native External Value array_of_list : (list string -> Native.vector string) := "Array.of_list".
+OCaml Native External Value array_get : (Native.vector string -> PrimInt63.int -> string) := "Array.get".
+OCaml Native External Value array_sub :
+  (Native.vector string -> PrimInt63.int -> PrimInt63.int -> Native.vector string) := "Array.sub".
+OCaml Native External Value array_to_list : (Native.vector string -> list string) := "Array.to_list".
+OCaml Native External Callback make_get_field :
+  (list string -> Native.vector string) -> (Native.vector string -> PrimInt63.int -> string) ->
+  Native.callback (list string) (Native.callback PrimInt63.int string) :=
+  "Textutil_sort_command.raw_get_field".
+OCaml Native External Callback make_slice_fields :
+  (list string -> Native.vector string) ->
+  (Native.vector string -> PrimInt63.int -> PrimInt63.int -> Native.vector string) ->
+  (Native.vector string -> list string) ->
+  Native.callback (list string) (Native.callback PrimInt63.int (Native.callback PrimInt63.int (list string))) :=
+  "Textutil_sort_command.raw_slice_fields".
+OCaml Native External Callback string_get : string -> PrimInt63.int -> ascii := "String.get".
+
+OCaml Native Build create_base :
+  Native.callback nat PrimInt63.int -> Native.callback PrimInt63.int nat ->
+  Native.callback string (option PrimInt63.int) -> PrimInt63.int ->
+  Native.callback PrimInt63.int string ->
+  Native.callback PrimInt63.int (Native.callback PrimInt63.int string) ->
+  Native.callback string (Native.callback PrimInt63.int (Native.callback PrimInt63.int string)) ->
+  base := "word" "index" "parse_int" "maximum_int" "decimal" "padded_decimal" "substring".
+
+OCaml Native Build create_intrinsics :
+  base -> Native.callback (list string) (Native.callback PrimInt63.int string) ->
+  Native.callback (list string) (Native.callback PrimInt63.int (Native.callback PrimInt63.int (list string))) ->
+  Native.callback string (option float_value) -> Native.callback PrimInt63.int float_value ->
+  float_value -> float_value -> Native.callback float_value (Native.callback float_value float_value) ->
+  Native.callback float_value (Native.callback float_value PrimInt63.int) ->
+  Native.callback string (Native.callback string PrimInt63.int) -> intrinsics :=
+  "base" "get_field" "slice_fields" "parse_float" "float_word" "float_zero"
+  "float_negative_infinity" "float_multiply" "compare_float" "compare_string".
+
+OCaml Native External Callback compare_lines : intrinsics -> config ->
+  Native.callback string (Native.callback string PrimInt63.int) := "Textutil_sort_command.compare_native".
+OCaml Native External Callback stable : Native.callback string (Native.callback string PrimInt63.int) ->
+  list string -> list string := "List.stable_sort".
+OCaml Native External Value hash : forall (A : Type), (A -> PrimInt63.int) := "Hashtbl.hash".
+OCaml Native External Value map : forall (A B : Type), ((A -> B) -> list A -> list B) := "List.map".
+OCaml Native External Value sort_pairs : forall (A : Type),
+  (((PrimInt63.int * A) -> (PrimInt63.int * A) -> PrimInt63.int) ->
+  list (PrimInt63.int * A) -> list (PrimInt63.int * A)) := "List.sort".
+OCaml Native External Value compare_pairs : forall (A : Type),
+  ((PrimInt63.int * A) -> (PrimInt63.int * A) -> PrimInt63.int) := "Stdlib.compare".
+OCaml Native External Callback run_hash : forall (A : Type),
+  (A -> PrimInt63.int) ->
+  ((A -> PrimInt63.int * A) -> list A -> list (PrimInt63.int * A)) ->
+  (((PrimInt63.int * A) -> (PrimInt63.int * A) -> PrimInt63.int) ->
+    list (PrimInt63.int * A) -> list (PrimInt63.int * A)) ->
+  ((PrimInt63.int * A) -> (PrimInt63.int * A) -> PrimInt63.int) ->
+  (((PrimInt63.int * A) -> A) -> list (PrimInt63.int * A) -> list A) ->
+  list A -> list A := "Textutil_sort_command.hash_sort".
+
+OCaml Native Get report : context -> Native.callback string (promise unit) := "err".
+OCaml Native Get stdout : context -> Native.callback string (promise unit) := "out".
+OCaml Native External Callback read_path : context -> string -> promise (Native.result string string) := "Cmd.read_path".
+OCaml Native External Callback write_path : context -> string -> string -> promise (Native.result unit string) := "Cmd.write_path".
+OCaml Native Build create_inputs : Native.callback string (promise (Native.result string string)) ->
+  Native.callback string (promise unit) -> inputs := "read" "error".
+OCaml Native Build create_operations :
+  inputs -> Native.callback string ascii ->
+  Native.callback config (Native.callback (list string) (list string)) ->
+  Native.callback (list string) (list string) ->
+  Native.callback string (Native.callback string (promise (Native.result unit string))) ->
+  Native.callback string (promise unit) -> Native.callback string (promise unit) -> operations :=
+  "inputs" "byte" "stable_sort" "hash_sort_lines" "write" "out" "report".
+OCaml Native External Callback run_inputs : inputs -> string -> list string ->
+  Native.callback string (Native.callback string (promise PrimInt63.int)) -> promise PrimInt63.int :=
+  "Textutil_sort_command.read_with".
+OCaml Native External Callback run_sort : intrinsics -> operations -> list (string * option string) ->
+  list string -> promise PrimInt63.int := "Textutil_sort_command.run_with".

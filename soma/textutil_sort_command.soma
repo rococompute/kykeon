@@ -4,6 +4,9 @@
     sort policy, while stable/hash sorting remain native library primitives. *)
 Import shell_words shell_scan shell_glob textutil_core textutil_sort.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+From Soma Require Import Handles.
+Import textutil_sort_types.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -118,4 +121,122 @@ Definition hash_sort{A}(hash:A->PrimInt63.int)
  (compare:(PrimInt63.int*A)->(PrimInt63.int*A)->PrimInt63.int)
  (line_map:((PrimInt63.int*A)->A)->list(PrimInt63.int*A)->list A)(lines:list A):=
  line_map snd(sort compare(pair_map(hashed_pair hash)lines)).
-Definition main := (@input_start,@input_step,@input_result,sort_start,@sort_step,@command_compare,accept_input,@hashed_pair,@hash_sort).
+Definition policy_entries := (@input_start,@input_step,@input_result,sort_start,@sort_step,@command_compare,accept_input,@hashed_pair,@hash_sort).
+
+Record input_operations := {
+  read : string -> promise (Native.result string string);
+  error : string -> promise unit
+}.
+
+Definition input_reply A := promise (Native.result (PrimInt63.int * A) (input_action A)).
+Definition input_program {A} (ops : input_operations)
+    (process : A -> string -> string -> Native.entry (promise (PrimInt63.int * A)))
+    (self : Native.callback (input_action A) (input_reply A)) (current : input_action A) :
+    Native.program (input_reply A) :=
+  match current with
+  | Input_done status state => Native.Promise_return (Native.Ok (status,state))
+  | Input_boundary next => Native.Promise_return (Native.Error next)
+  | Input_entry next =>
+    Native.Borrowed_scope current
+      (Native.Promise_apply (fun _ => Native.Export (Native.Call_callback self (next tt))))
+      (fun pending => Native.Promise_bind (fun _ => pending)
+        (fun reply => Native.Export (match reply with
+          | Native.Ok result => Native.Promise_return (Native.Ok result)
+          | Native.Error next => Native.Call_callback self next
+          end)))
+  | Input_read path next =>
+    Native.Promise_bind_borrowed current (fun _ => read ops path)
+      (fun reply => Native.Export (Native.Call_callback self
+        (next (match reply with Native.Ok text => inl text | Native.Error message => inr message end))))
+  | Input_process state path text next =>
+    Native.Promise_bind_entry (fun _ => process state path text)
+      (fun result => let '(status,state) := result in
+        Native.Export (Native.Call_callback self (next status state)))
+  | Input_error text next =>
+    Native.Promise_bind_borrowed current (fun _ => error ops text)
+      (fun _ => Native.Export (Native.Call_callback self next))
+  | Input_files _ _ _ _ => Native.Call_callback self (input_step current)
+  end.
+
+Definition input_runner {A} ops process name files (state : A) :=
+  Native.Bind (Native.New_callback (input_program ops process)) (fun loop =>
+    Native.Bind (Native.New_callback (fun resume current =>
+      Native.Promise_bind_entry (fun _ => Native.Export (Native.Call_callback loop current))
+        (fun reply => Native.Export (match reply with
+          | Native.Ok result => Native.Promise_return result
+          | Native.Error next => Native.Call_callback resume next
+          end)))) (fun resume => Native.Call_callback resume (input_start name files state))).
+
+Definition run_inputs_with {A} ops process name files (state : A) :=
+  Native.Export (input_runner ops process name files state).
+
+Definition read_with ops name files (process : string -> string -> promise PrimInt63.int) :=
+  Native.Export (Native.Promise_map_entry
+    (fun _ => run_inputs_with ops (fun (_ : unit) path text =>
+      Native.Export (Native.Promise_map (fun _ => process path text)
+        (fun status => Native.Export (Native.Return (status,tt))))) name files tt)
+    (fun pair => Native.Export (Native.Return (fst pair)))).
+
+(** Raw array conversions remain local to each field access. These combinators
+    are applied once, leaving the comparator with ordinary curried providers. *)
+Definition raw_get_field (of_list : list string -> Native.vector string)
+    (get : Native.vector string -> PrimInt63.int -> string) fields offset :=
+  get (of_list fields) offset.
+Definition raw_slice_fields (of_list : list string -> Native.vector string)
+    (slice : Native.vector string -> PrimInt63.int -> PrimInt63.int -> Native.vector string)
+    (to_list : Native.vector string -> list string) fields offset count :=
+  to_list (slice (of_list fields) offset count).
+
+Definition native_sort_intrinsics := sort_intrinsics float_value.
+Definition compare_native (native : native_sort_intrinsics) config :=
+  command_compare native config.
+
+Record sort_operations := {
+  inputs : input_operations;
+  byte : string -> ascii;
+  stable_sort : sort_config -> list string -> list string;
+  hash_sort_lines : list string -> list string;
+  write : string -> string -> promise (Native.result unit string);
+  out : string -> promise unit;
+  report : string -> promise unit
+}.
+
+Definition sort_program (native : native_sort_intrinsics) (ops : sort_operations)
+    (self : Native.callback sort_action (promise PrimInt63.int)) current :
+    Native.program (promise PrimInt63.int) :=
+  match current with
+  | Sort_done status => Native.Promise_return status
+  | Sort_error text next =>
+    Native.Promise_bind_borrowed current (fun _ => report ops text)
+      (fun _ => Native.Export (Native.Call_callback self next))
+  | Sort_out text next =>
+    Native.Promise_bind_borrowed current (fun _ => out ops text)
+      (fun _ => Native.Export (Native.Call_callback self next))
+  | Sort_write path text next =>
+    Native.Promise_bind_borrowed current (fun _ => write ops path text)
+      (fun reply => Native.Export (Native.Call_callback self
+        (next (match reply with Native.Ok _ => inl tt | Native.Error message => inr message end))))
+  | Sort_byte text next =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => byte ops text) Native.Return)
+      (fun value => Native.Call_callback self (next value))
+  | Sort_inputs separator files next =>
+    Native.Borrowed_scope current
+      (input_runner (inputs ops) (fun state path text =>
+        Native.Export (Native.Promise_return (accept_input separator state path text))) "sort" files [])
+      (fun pending => Native.Promise_bind (fun _ => pending)
+        (fun result => let '(status,state) := result in
+          Native.Export (Native.Call_callback self (next status state))))
+  | Sort_stable config lines next =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => stable_sort ops config lines) Native.Return)
+      (fun sorted => Native.Call_callback self (next sorted))
+  | Sort_hash lines next =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => hash_sort_lines ops lines) Native.Return)
+      (fun sorted => Native.Call_callback self (next sorted))
+  | _ => Native.Call_callback self (sort_step native current)
+  end.
+
+Definition run_with native ops options files :=
+  Native.Export (Native.Bind (Native.New_callback (sort_program native ops))
+    (fun loop => Native.Call_callback loop (sort_start options files))).
+
+Definition main := (policy_entries, @run_inputs_with, read_with, compare_native, raw_get_field, raw_slice_fields, run_with).

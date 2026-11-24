@@ -3,6 +3,8 @@ module R=Ocaml_textutil_reference
 module O=Ocaml_textutil_sort_command_reference
 module P=Textutil_sort_command
 module A=Textutil_sort_command_adapter
+module N=Textutil_sort_command_native
+type implementation=Original|Frozen|Source
 let checked=ref 0
 let exception_view=function O.Fault->"fault"|Invalid_argument m->"invalid:"^m|Failure m->"failure:"^m|Stack_overflow->"stack"|e->Printexc.to_string e
 let evaluate action=match(try Ok(action())with e->Error(exception_view e))with
@@ -23,7 +25,7 @@ let context ?(write_delay=false) ?(mutate=false) ()=
  let ctx:Cmd.ctx={cwd="/work";env=[];piped=true;out=write "out";err=write "err";
  stdin=(fun()->O.emit "stdin"[];let text=match !input with []->""|x::rest->input:=rest;x in Lwt.return text);
  run=(fun _ ~stdin:_ ~out:_->assert false)}in ctx,input
-let input_run ?fault ?(delay=false) ?(write_delay=false) ?(callback_failure=0) original files codes=
+let input_run ?fault ?(delay=false) ?(write_delay=false) ?(callback_failure=0) implementation files codes=
  setup();O.reset ?fault ~delay();let ctx,input=context ~write_delay ~mutate:true()in
  let codes=ref codes and progress=ref []in
  let process file text=
@@ -32,45 +34,108 @@ let input_run ?fault ?(delay=false) ?(write_delay=false) ?(callback_failure=0) o
   if callback_failure=1 then Lwt.fail O.Fault else if callback_failure=2 then raise O.Fault
   else if callback_failure=3 then Lwt.pause() >>=fun()->Lwt.fail O.Fault
   else if write_delay then Lwt.pause()>|=fun()->code else Lwt.return code in
- let action()=if original then O.read_inputs ctx "input-test"files process else
-  A.run_inputs_with {A.read=O.read_path ctx;error=ctx.err}
-   (fun () file text->process file text >|=fun code->code,())"input-test"files() >|=fst in
+ let call _ file text=process file text >|=fun code->code,() in
+ let action()=match implementation with
+ |Original->O.read_inputs ctx "input-test"files process
+ |Frozen->A.run_inputs_with {A.read=O.read_path ctx;error=ctx.err} call "input-test" files () >|=fst
+ |Source->P.run_inputs_with {P.read=O.read_path ctx;error=ctx.err} call "input-test" files () >|=fst in
  evaluate action,List.rev !(O.events),!input,!codes,List.rev !progress,file_view()
 let input_check ?fault ?delay ?write_delay ?callback_failure files codes=
- let expected=input_run ?fault ?delay ?write_delay ?callback_failure true files codes and actual=input_run ?fault ?delay ?write_delay ?callback_failure false files codes in
- incr checked;if expected<>actual then failwith("input fold differs #"^string_of_int !checked)
+ let expected=input_run ?fault ?delay ?write_delay ?callback_failure Original files codes in
+ let frozen=input_run ?fault ?delay ?write_delay ?callback_failure Frozen files codes in
+ let actual=input_run ?fault ?delay ?write_delay ?callback_failure Source files codes in
+ incr checked;if expected<>actual||frozen<>actual then failwith("input fold differs #"^string_of_int !checked)
 let spec=[(["n";"numeric-sort"],Cmd.No);(["r";"reverse"],No);(["u";"unique"],No);(["f";"ignore-case"],No);(["b";"ignore-leading-blanks"],No);
  (["d";"dictionary-order"],No);(["g";"general-numeric-sort"],No);(["h";"human-numeric-sort"],No);(["V";"version-sort"],No);(["M";"month-sort"],No);(["R";"random-sort"],No);
  (["k";"key"],Req);(["t";"field-separator"],Req);(["o";"output"],Req);(["s";"stable"],No);(["c";"check"],Opt);(["C"],No);(["z";"zero-terminated"],No);
  (["S";"buffer-size"],Req);(["T";"temporary-directory"],Req);(["parallel"],Req);(["i";"ignore-nonprinting"],No);(["m";"merge"],No);(["sort"],Req)]
-let sort_run ?fault ?(delay=false) ?(write_delay=false) ?(mutate=false) original args=
+let sort_run ?fault ?(delay=false) ?(write_delay=false) ?(mutate=false) implementation args=
  setup();O.reset ?fault ~delay();let ctx,input=context ~write_delay ~mutate()in
- let ops:A.sort_operations={
-  A.inputs={read=O.read_path ctx;error=ctx.err};byte=(fun text->O.emit "byte"[text];text.[0]);
-  stable_sort=(fun config lines->O.emit "stable"[];A.stable_sort config lines);
-  hash_sort=(fun lines->O.emit "hash"[];A.hash_sort lines);
-  write=O.write_path ctx;out=ctx.out;error=ctx.err;
- }in
- let action()=if original then O.sort ctx args else match Cmd.getopt spec args with
- |Error e->Cmd.usage ctx "sort"e 2|Ok(opts,files)->A.run_with ops opts files in
+ let byte text=O.emit "byte"[text];text.[0] in
+ let action()=match implementation with
+ |Original->O.sort ctx args
+ |Frozen|Source->match Cmd.getopt spec args with
+  |Error e->Cmd.usage ctx "sort" e 2
+  |Ok(opts,files)->match implementation with
+   |Frozen->A.run_with {A.inputs={read=O.read_path ctx;error=ctx.err};byte;
+      stable_sort=(fun config lines->O.emit "stable"[];A.stable_sort config lines);
+      hash_sort=(fun lines->O.emit "hash"[];A.hash_sort lines);
+      write=O.write_path ctx;out=ctx.out;error=ctx.err} opts files
+   |Source->P.run_with N.native {P.inputs={read=O.read_path ctx;error=ctx.err};byte;
+      stable_sort=(fun config lines->O.emit "stable"[];N.stable_sort config lines);
+      hash_sort_lines=(fun lines->O.emit "hash"[];N.hash_sort lines);
+      write=O.write_path ctx;out=ctx.out;report=ctx.err} opts files
+   |Original->assert false in
  evaluate action,List.rev !(O.events),!input,file_view()
 let sort_check ?fault ?delay ?write_delay ?mutate args=
- let expected=sort_run ?fault ?delay ?write_delay ?mutate true args and actual=sort_run ?fault ?delay ?write_delay ?mutate false args in
- incr checked;if expected<>actual then begin
+ let expected=sort_run ?fault ?delay ?write_delay ?mutate Original args in
+ let frozen=sort_run ?fault ?delay ?write_delay ?mutate Frozen args in
+ let actual=sort_run ?fault ?delay ?write_delay ?mutate Source args in
+ incr checked;if expected<>actual||frozen<>actual then begin
   Printf.eprintf "Sort command mismatch #%d args=%s fault=%s\n" !checked(String.concat " "(List.map(Printf.sprintf "%S")args))(match fault with None->"none"|Some n->string_of_int n);
   let dump((initial,result),events,_,_)=Printf.eprintf "initial=%s result=%s\n"initial(match result with Ok n->string_of_int n|Error e->e);
    List.iter(fun(k,vs)->Printf.eprintf "%s %s\n"k(String.concat ","(List.map(Printf.sprintf "%S")vs)))events in
-  dump expected;dump actual;failwith "sort command differs"
+  dump expected;dump frozen;dump actual;failwith "sort command differs"
  end
 let public original args=
  setup();let ctx,_=context()in O.reset ~delay:false();
  evaluate(fun()->(if original then R.sort else Textutil.sort)ctx args),List.rev !(O.events),file_view()
+let contract label passed =
+ incr checked;if not passed then failwith("sort contract: "^label)
+let collect()=Gc.full_major();Gc.full_major()
+let fields_and_stable()=
+ let field_source=["";"a";"b";String.make 20 'c'] in
+ let observe f=try `Value(f())with e->`Error(exception_view e)in
+ List.iter(fun offset->
+  let old=A.native.P.get_field field_source and source=N.native.P.get_field field_source in
+  let same=match observe(fun()->old offset),observe(fun()->source offset)with
+   |`Value a,`Value b->a==b|`Error a,`Error b->a=b|_->false in
+  contract"strict borrowed field access and exception payload"same;
+  List.iter(fun count->
+   let old=A.native.P.slice_fields field_source and source=N.native.P.slice_fields field_source in
+   let same=match observe(fun()->old offset count),observe(fun()->source offset count)with
+    |`Value a,`Value b->List.for_all2(==)a b|`Error a,`Error b->a=b|_->false in
+   contract"borrow original array elements through strict native slicing"same
+  )[-1;0;1;3;4;max_int]
+ )[min_int;-1;0;1;3;4;max_int];
+ let keys=[Option.get(Textutil_sort_command.parse_key A.native.P.base "1,1n")]in
+ let config=P.make_config ["s",None] [] "" None keys in
+ let lines=List.init 3000(fun index->
+  Bytes.unsafe_to_string(Bytes.of_string(Printf.sprintf "%d trailing %d"(index mod 13)index)))in
+ let measure sort=
+  collect();let prior=Gc.allocated_bytes()in
+  let sorted=sort config lines in sorted,Gc.allocated_bytes()-.prior in
+ let old,old_bytes=measure A.stable_sort and source,new_bytes=measure N.stable_sort in
+ contract"stable native sorting returns the same borrowed strings in equal-key order"
+  (List.for_all2(==)old source);
+ contract"stable native sort adds only constant allocation"
+  (abs_float(new_bytes-.old_bytes)<8192.);
+ Printf.printf"stable sort 3k keyed lines: frozen %.0fB Source %.0fB\n"old_bytes new_bytes
+let input_scope()=
+ let check run=
+  let scope=Lwt.new_key()and events=ref [] in
+  let note phase=events:=(phase,Lwt.get scope)::!events in
+  let pending,wake=Lwt.task()in
+  let read path=note("read:"^path);if path="first"then pending else Lwt.return(Ok "two")in
+  let process state path _=note("process:"^path);Lwt.return(0,state+1)in
+  let error _=note"error";Lwt.return_unit in
+  let promise=Lwt.with_value scope(Some 71)(fun()->run read error process)in
+  contract"suspends before invoking the first process" (Lwt.is_sleeping promise);
+  Lwt.with_value scope(Some 29)(fun()->Lwt.wakeup wake(Ok "one"));
+  List.rev !events,Lwt.state promise in
+ let frozen=check(fun read error process->A.run_inputs_with {A.read;error} process "sort" ["first";"second"] 0)in
+ let source=check(fun read error process->P.run_inputs_with {P.read;error} process "sort" ["first";"second"] 0)in
+ contract"callback and subsequent input observe the saved initiating Lwt scope"
+  (frozen=source&&source=
+   (["read:first",Some 71;"process:first",Some 71;"read:second",Some 71;"process:second",Some 71],
+    Lwt.Return(0,2)))
 let ()=
+ fields_and_stable();input_scope();
  let files_cases=[[];["a"];["-"];["-";"-"];["a";"missing";"-";"b"];["missing";"missing2";"a"];["dir";"a"];["a";"a"];["empty";"-"]]in
  let codes_cases=[[];[0];[9;0;-1;max_int];[max_int;min_int;3];[min_int;-1;0;1];[1;1;1]]in
  List.iter(fun files->List.iter(fun codes->List.iter(fun delay->List.iter(fun write_delay->
   input_check ~delay ~write_delay files codes;
-  let _,events,_,_,_,_=input_run ~delay ~write_delay true files codes in
+  let _,events,_,_,_,_=input_run ~delay ~write_delay Original files codes in
   for fault=0 to List.length events do input_check ~fault ~delay ~write_delay files codes done
  )[false;true])[false;true])codes_cases)files_cases;
  List.iter(fun callback_failure->List.iter(fun files->List.iter(fun delay->
@@ -84,7 +149,7 @@ let ()=
   incr checked;if public true args<>public false args then failwith "public sort command differs"
  )files_cases)modes;
  List.iter(fun args->List.iter(fun delay->List.iter(fun write_delay->
-  let _,events,_,_=sort_run ~delay ~write_delay true args in
+  let _,events,_,_=sort_run ~delay ~write_delay Original args in
   for fault=0 to List.length events do sort_check ~fault ~delay ~write_delay ~mutate:true args done
  )[false;true])[false;true])
  [["a";"missing";"-";"b"];["-Rnu";"a";"b"];["-ooutput";"missing";"a"];["-c";"missing";"ordered"];["-k0";"a"];["-t";"";"-kbad";"a"]];

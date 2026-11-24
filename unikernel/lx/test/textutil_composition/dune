@@ -1,6 +1,6 @@
 (rule
  (target hash_production.ml)
- (deps ../../textutil_sort_command_adapter.ml)
+ (deps ../textutil_sort_command_adapter.ml)
  (action (with-stdout-to %{target} (progn (echo "open Hash_fixture\n") (cat %{deps})))))
 (executable
  (name hash_composition_test)

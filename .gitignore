@@ -194,6 +194,8 @@ unikernel/lx/pinbox_command.mli
 
 unikernel/lx/textutil_sort_command.ml
 unikernel/lx/textutil_sort_command.mli
+unikernel/lx/textutil_sort_command_native.ml
+unikernel/lx/textutil_sort_command_native.mli
 unikernel/lx/pinbox_wait.ml
 unikernel/lx/pinbox_wait.mli
 

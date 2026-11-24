@@ -1,7 +1,7 @@
 (* Native transform/render primitives and the original Lwt library scopes. *)
 open Lwt.Infix
 module P=Textutil_stream_command
-module I=Textutil_sort_command_adapter
+module I=Textutil_sort_command
 let base : P.text_intrinsics={
  P.word=Fun.id;index=Fun.id;parse_int=int_of_string_opt;maximum_int=max_int;decimal=string_of_int;
  padded_decimal=(fun width value->Printf.sprintf "%*d"width value);substring=String.sub;

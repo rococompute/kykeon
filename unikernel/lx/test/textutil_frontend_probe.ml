@@ -2,7 +2,7 @@ open Lwt.Infix
 module Real_cmd=Cmd
 module Real_options=Textutil_options_adapter
 module Real_stream=Textutil_stream_command_adapter
-module Real_sort=Textutil_sort_command_adapter
+module Real_sort=Textutil_sort_command_native
 module Real_transform=Textutil_transform_command_adapter
 module Real_diff=Textutil_diff_command_adapter
 module Real_mktemp=Textutil_mktemp_adapter
@@ -75,12 +75,18 @@ module Stream=struct
  let run_wc ctx opts files=runner"wc"Real_stream.run_wc ctx opts files
  let run_head ctx tail opts files=runner("head:"^string_of_bool tail)(fun ctx opts files->Real_stream.run_head ctx tail opts files)ctx opts files
 end
+let sort_inputs read ctx name files process=
+ emit"inputs"[alias expected_context ctx;name;String.concat","files];
+ save(read ctx name files process)
+module Frozen_sort=struct
+ include Textutil_sort_command_adapter
+ let run ctx opts files=runner"sort"run ctx opts files
+ let read_inputs ctx name files process=sort_inputs read_inputs ctx name files process
+end
 module Sort=struct
  include Real_sort
  let run ctx opts files=runner"sort"Real_sort.run ctx opts files
- let read_inputs ctx name files process=
-  emit"inputs"[alias expected_context ctx;name;String.concat","files];
-  save(Real_sort.read_inputs ctx name files process)
+ let read_inputs ctx name files process=sort_inputs Real_sort.read_inputs ctx name files process
 end
 module Transform=struct
  include Real_transform

@@ -4,7 +4,7 @@ open Lwt.Infix
 module P=Textutil_transform_command
 module C=Textutil_core
 module A=Textutil_core_adapter
-module I=Textutil_sort_command_adapter
+module I=Textutil_sort_command
 let native:P.intrinsics={
  P.parse_integer=int_of_string_opt;trim=String.trim;split_lines=C.split_keep_last;
  uniq_key=(fun icase fields chars width text->A.uniq_key ~icase ~skip_fields:fields ~skip_chars:chars ~width text);

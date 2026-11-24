@@ -1,0 +1,15 @@
+Theorem stable_uses_checked_comparator : forall native configuration lines,
+  stable_program native configuration lines =
+    Native.Bind (Native.Call_callback compare_lines (native,configuration))
+      (fun comparator => Native.Call_callback stable (comparator,lines)).
+Proof. reflexivity. Qed.
+
+Theorem hash_uses_exact_pair_comparison : forall (A : Type) (lines : list A),
+  @hash_program A lines =
+    (hash_line <- Native.Call_callback (hash A) tt ;;
+     pair_map <- Native.Call_callback (map A (PrimInt63.int * A)) tt ;;
+     sort <- Native.Call_callback (sort_pairs A) tt ;;
+     compare <- Native.Call_callback (compare_pairs A) tt ;;
+     payload_map <- Native.Call_callback (map (PrimInt63.int * A) A) tt ;;
+     Native.Call_callback (run_hash A) (hash_line,(pair_map,(sort,(compare,(payload_map,lines)))))).
+Proof. reflexivity. Qed.
