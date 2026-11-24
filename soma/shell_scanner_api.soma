@@ -123,5 +123,11 @@ Definition scan_dollar {D U} (e : effects D U) text position quoted mark add :=
       result <- execute e (dollar_start quoted text position) ;;
       emit_byte e mark add result).
 
+Definition literal := Literal.
+Definition marker := Marker.
+Definition make_effects := @Build_effects.
+Definition message_for (paren brace dollar tilde : string) (site : site) :=
+  match site with Paren => paren | Brace => brace | Dollar => dollar | Tilde => tilde end.
+
 Definition main:=(@paren_start,@brace_start,@dollar_start,@tilde_start,@finish,
-  @close_paren,@close_brace,@tilde_prefix,@scan_dollar).
+  @close_paren,@close_brace,@tilde_prefix,@scan_dollar,literal,marker,@make_effects,message_for).

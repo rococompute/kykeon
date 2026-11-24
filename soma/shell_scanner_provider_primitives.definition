@@ -1,0 +1,34 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Local Abbreviation word := PrimInt63.int.
+
+OCaml Native External Type scan_result := "Shell_scan.dollar_scan".
+OCaml Native External Type scan_output := "Shell_scan.dollar_emission".
+OCaml Native External Type emission := "Shell_scanner_api.emission".
+OCaml Native External Type site := "Shell_scanner_api.site".
+OCaml Native External Type effects (D : Type; U : Type) := "Shell_scanner_api.effects".
+Local Abbreviation scanner := (effects scan_result scan_output).
+
+OCaml Native External Value paren : string -> word -> word := "Shell_scan.close_paren".
+OCaml Native External Value brace : string -> word -> option word := "Shell_scan.close_brace".
+OCaml Native External Value dollar : bool -> string -> word -> scan_result := "Shell_scan.scan_dollar".
+OCaml Native External Value tilde : bool -> string -> word -> option (string * word) := "Shell_scan.tilde_prefix".
+OCaml Native External Value output : scan_result -> scan_output := "Shell_scan.read_output".
+OCaml Native External Value next : scan_result -> word := "Shell_scan.read_next".
+OCaml Native External Value literal : string -> emission := "Shell_scanner_api.literal".
+OCaml Native External Value marker : ascii -> string -> emission := "Shell_scanner_api.marker".
+OCaml Native External Value select_emission :
+  (string -> emission) -> (ascii -> string -> emission) -> scan_output -> emission :=
+  "Shell_scan.select_emission".
+OCaml Native External Value message_for :
+  string -> string -> string -> string -> site -> string := "Shell_scanner_api.message_for".
+OCaml Native External Value paren_message : string := "Fun.id" With "shell scanner index".
+OCaml Native External Value brace_message : string := "Fun.id" With "shell scanner index".
+OCaml Native External Value dollar_message : string := "Fun.id" With "shell dollar index".
+OCaml Native External Value tilde_message : string := "Fun.id" With "shell tilde index".
+OCaml Native External Value build :
+  (string -> word) -> (string -> word -> word) -> (string -> word -> option word) ->
+  (bool -> string -> word -> scan_result) -> (bool -> string -> word -> option (string * word)) ->
+  (scan_result -> scan_output) -> (scan_output -> emission) -> (scan_result -> word) ->
+  (site -> string) -> scanner := "Shell_scanner_api.make_effects".

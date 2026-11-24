@@ -101,4 +101,9 @@ Definition scan_dollar (quoted : bool) src start :=
     let ending := scan_while (S n) src (S start) name_character in
     if Nat.eqb ending (S start) then literal_result "$" (S start)
     else marker_result quoted 118 (String.substring (S start) (ending - S start) src) ending.
-Definition main := (close_paren, close_brace, tilde_prefix, scan_dollar).
+Definition read_next := dollar_next.
+Definition read_output := dollar_output.
+Definition select_emission {A : Type} (literal : string -> A) (marker : ascii -> string -> A) payload :=
+  match payload with Dollar_literal text => literal text | Dollar_marker kind text => marker kind text end.
+
+Definition main := (close_paren, close_brace, tilde_prefix, scan_dollar, read_next, read_output, @select_emission).

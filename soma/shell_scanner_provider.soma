@@ -1,0 +1,21 @@
+(** Use the original native scanner result and each diagnostic literal occurrence. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import shell_scanner_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition scanner (length : string -> PrimInt63.int) :=
+  Native.Export (
+    paren <- raw paren ;; brace <- raw brace ;;
+    dollar <- raw dollar ;; tilde <- raw tilde ;; output <- raw output ;; next <- raw next ;;
+    literal <- raw literal ;; marker <- raw marker ;; select <- raw select_emission ;;
+    message <- raw message_for ;; paren_message <- raw paren_message ;;
+    brace_message <- raw brace_message ;; dollar_message <- raw dollar_message ;;
+    tilde_message <- raw tilde_message ;; build <- raw build ;;
+    Native.Return (build length paren brace dollar tilde output (select literal marker) next
+      (message paren_message brace_message dollar_message tilde_message))).
+
+Definition main := scanner.
