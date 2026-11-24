@@ -1,0 +1,4 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+OCaml Native External Callback invalid_phase : string -> promise PrimInt63.int := "invalid_arg".

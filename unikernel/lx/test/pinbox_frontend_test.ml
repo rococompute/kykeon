@@ -1,5 +1,5 @@
 module O=Ocaml_pinbox_frontend_reference
-module A=Pinbox_frontend_adapter
+module A=Pinbox_frontend
 module P=Pinbox_frontend
 let checked=ref 0
 let events=ref []

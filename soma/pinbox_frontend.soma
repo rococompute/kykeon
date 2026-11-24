@@ -24,4 +24,50 @@ Arguments Frontend_report {E} _ _. Arguments Frontend_rethrow {E} _.
 Definition handle {E}(render:string->string*PrimInt63.int)(problem:problem E):handling E:=match problem with
  |Frontend_failed message=>let '(text,status):=render message in Frontend_report text status
  |Frontend_other error=>Frontend_rethrow error end.
-Definition main:=(@start,@after_configure,@handle).
+From Soma Require Import Native Handles.
+Import pinbox_frontend_primitives.
+Local Notation status := PrimInt63.int.
+
+Record operations I := Frontend_operations {
+  configure : unit -> promise I;
+  out : string -> promise unit;
+  wait : I -> list string -> promise status;
+  command : I -> list string -> promise status;
+  err : string -> promise unit;
+  caught : string -> string * status;
+  classify : exception_value -> problem exception_value
+}.
+Arguments Frontend_operations {I} _ _ _ _ _ _ _.
+
+Definition terminal {I} (wait command : I -> list string -> promise status) current :=
+  Native.Export (
+    match current with
+    | Frontend_wait inbox args => Native.tail_invoke (fun _ => wait inbox args)
+    | Frontend_command inbox args => Native.tail_invoke (fun _ => command inbox args)
+    | _ => Native.Call_callback invalid_phase "inbox frontend terminal phase"
+    end).
+
+Definition initial_phase {I} (configure : unit -> promise I) (out : string -> promise unit)
+    wait command current :=
+  Native.Export (
+    match current with
+    | Frontend_help text status => Native.Promise_map (fun _ => out text)
+        (fun _ => Native.Export (Native.Return status))
+    | Frontend_configure next => Native.Promise_bind configure (fun inbox => terminal wait command (next inbox))
+    | _ => Native.Call_callback invalid_phase "inbox frontend initial phase"
+    end).
+
+Definition handler err caught classify error := Native.Export (
+  match handle caught (classify error) with
+  | Frontend_report text status => Native.Promise_map (fun _ => err text)
+      (fun _ => Native.Export (Native.Return status))
+  | Frontend_rethrow error => Native.Promise_fail error
+  end).
+
+Definition run_with {I} (ops : operations I) usage args :=
+  let '(Frontend_operations configure out wait command err caught classify) := ops in
+  Native.Export (Native.Promise_catch
+    (fun _ => initial_phase configure out wait command (start usage args))
+    (handler err caught classify)).
+
+Definition main:=(@start,@after_configure,@handle,@run_with).
