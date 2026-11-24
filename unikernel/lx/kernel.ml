@@ -873,7 +873,7 @@ let process_call_effects ~arg ~path = {
   exec=do_execve;wait=(fun th condition -> wait_until th condition);
   console=(fun tty -> console_tty := Some tty);new_process=(fun () -> new_proc ());init_pid=(fun pid -> init_pid := pid);
   cwd=(fun p cwd -> p.process_state <- Process.with_cwd p.process_state cwd);
-  object_new=(function None -> mkobj Kernel_objects.null_kind | Some tty -> mkobj(Tty tty));install=(fun p obj -> ignore(install_fd p obj));
+  object_new=(function None -> mkobj Null | Some tty -> mkobj(Tty tty));install=(fun p obj -> ignore(install_fd p obj));
   context=Guest.ctx_new;thread=(fun p pid context -> new_thread ~tid:pid p context)
 }
 
