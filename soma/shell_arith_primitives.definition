@@ -1,0 +1,18 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Local Notation word := PrimInt63.int.
+Local Notation read_variable := (string -> option string).
+Local Notation write_variable := (string -> string -> unit).
+
+OCaml Native External Value parse_integer : string -> option word := "int_of_string_opt".
+OCaml Native External Value format_integer : word -> string := "string_of_int".
+OCaml Native Constructor arith_error : string -> exception_value := "Shell_io.Layout.Arith_error" 1.
+OCaml Native Callable evaluator :=
+  forall (get : read_variable) (set : write_variable), string -> word.
+OCaml Native Wrap AtFullApplication label_evaluator :
+  (read_variable -> write_variable -> string -> word) -> evaluator.
+OCaml Native External Value as_function :
+  Native.callback read_variable (Native.callback write_variable (Native.callback string word)) ->
+  read_variable -> write_variable -> string -> word := "Fun.id".
+OCaml Native External Value keep_after_effect : forall (A : Type), A -> unit -> A := "Fun.const".

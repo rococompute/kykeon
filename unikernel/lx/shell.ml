@@ -95,15 +95,7 @@ let arith_tokens expr =
       | A.Arith_variable name -> `V name
       | A.Arith_operator op -> `O op) tokens
 
-let arith ~get ~set expr =
-  let module A = Shell_arith in
-  let rec perform = function
-    | A.Arith_done value -> value
-    | A.Arith_failed message -> raise (Arith_error message)
-    | A.Arith_read (name, continue) -> perform (continue (get name))
-    | A.Arith_write (name, value, continue) -> set name value; perform continue
-  in
-  perform (A.evaluate int_of_string_opt string_of_int expr)
+let arith = Shell_arith.public_evaluator
 
 let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
 

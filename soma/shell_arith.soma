@@ -248,4 +248,43 @@ Definition evaluate native format src := match tokenize native src with
         | [] => Arith_done value
         | Arith_operator op :: _ => Arith_failed (trailing_error op)
         | _ => Arith_failed "syntax error in expression" end) end.
-Definition main := (parse_number, tokenize, evaluate).
+
+From Soma Require Import Native.
+Import shell_arith_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition advance_variables (get : string -> option string) (set : string -> string -> unit)
+    (keep : arithmetic_action word -> unit -> arithmetic_action word) (action : arithmetic_action word) :=
+ match action with
+ | Arith_read name next => next (get name)
+ | Arith_write name value next => keep next (set name value)
+ | _ => action
+ end.
+
+Definition arithmetic_result (action : arithmetic_action word) :=
+ match action with
+ | Arith_done value => Some (Native.Ok value)
+ | Arith_failed message => Some (Native.Error message)
+ | _ => None
+ end.
+
+Definition run_variables get set keep action :=
+ Native.loop_values_then (advance_variables get set keep) arithmetic_result action
+   (fun result => match result with
+    | Native.Ok value => Native.Return value
+    | Native.Error message => Native.Bind (Native.Call_callback arith_error message) Native.Throw
+    end).
+
+Definition public_evaluator : Native.entry evaluator :=
+ Native.Export (
+  parse <- Native.Call_callback parse_integer tt ;;
+  format <- Native.Call_callback format_integer tt ;;
+  keep <- Native.Call_callback (keep_after_effect (arithmetic_action word)) tt ;;
+  run <- Native.New_callback3 (fun _ get set source =>
+    run_variables get set keep (evaluate parse format source)) ;;
+  adapt <- Native.Call_callback as_function tt ;;
+  Native.Call_callback label_evaluator (adapt run)).
+
+Definition main := (parse_number, tokenize, evaluate, public_evaluator).

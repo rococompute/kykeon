@@ -2550,6 +2550,7 @@ MODULES = {
         "finish_lexer_preserves_slots",
     }, set()),
     "shell_arith": ("shell_arith", {
+        "native_arithmetic_write_precedes_the_next_transition",
         "empty_tokenization", "zero_token_budget_rejected", "completed_tokenization_preserves_tokens",
         "zero_digit_value", "explicit_base_empty_value",
         "empty_evaluation", "zero_parser_budget_rejected", "inactive_read_has_no_effect",
@@ -2823,6 +2824,7 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "shell_arith": ("shell_arith_primitives.definition",),
     'kernel_public_object': ("kernel_objects_native.definition", "kernel_public_object_primitives.definition"),
 
     'boot_layout_runtime': ("vfs_storage_native.definition", "boot_layout_primitives.definition"),

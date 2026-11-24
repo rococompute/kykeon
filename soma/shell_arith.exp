@@ -52,3 +52,9 @@ Proof.
   intros native text hash base Found Parsed Base Empty. unfold parse_number.
   now rewrite Found, Parsed, Base, Empty.
 Qed.
+
+Theorem native_arithmetic_write_precedes_the_next_transition :
+  forall get set keep name value next,
+    advance_variables get set keep (Arith_write name value next) =
+      keep next (set name value).
+Proof. reflexivity. Qed.

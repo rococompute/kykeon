@@ -90,3 +90,43 @@ let () =
   done;
   Printf.printf "PASS: %d arithmetic token streams and %d results/errors/ordered read-write traces match OCaml.\n"
     !tokens_checked !expressions_checked
+
+let () =
+ let scope = Lwt.new_key () in
+ let fault = Failure (Bytes.to_string (Bytes.of_string "arith variable provider fault")) in
+ let run arith operation =
+  let events = ref [] in
+  let get name =
+   events := ("get",name,Lwt.get scope) :: !events;
+   if operation = "get" then raise fault;
+   Some "3" in
+  let set name value =
+   events := ("set",name ^ "=" ^ value,Lwt.get scope) :: !events;
+   if operation = "set" then raise fault in
+  let evaluate = arith ~get ~set in
+  assert (!events = []);
+  let result = try Ok (Lwt.with_value scope (Some "arithmetic") (fun () -> evaluate "x++,x"))
+    with error when error == fault -> Error () in
+  result,List.rev !events in
+ List.iter (fun operation -> assert (run R.arith operation = run Shell.arith operation))
+  ["get";"set";"complete"];
+ print_endline "PASS: arithmetic passes ordered exact native read/write faults and saved caller scope."
+
+let () =
+ let source = String.concat "," (List.init 1_000 (fun _ -> "x++")) in
+ let frozen ~get ~set source =
+  let rec run = function
+   | Shell_arith.Arith_done value -> value
+   | Shell_arith.Arith_failed message -> raise (Shell.Arith_error message)
+   | Shell_arith.Arith_read (name,next) -> run (next (get name))
+   | Shell_arith.Arith_write (name,value,next) -> set name value; run next in
+  run (Shell_arith.evaluate int_of_string_opt string_of_int source) in
+ let measure arith =
+  let get _ = Some "5" and set _ _ = () in
+  Gc.full_major ();
+  let before = Gc.allocated_bytes () in
+  assert (arith ~get ~set source = 5);
+  Gc.allocated_bytes () -. before in
+ let old = measure frozen and fresh = measure Shell.arith in
+ assert (fresh <= old +. 4096.);
+ Printf.printf "PASS: native arithmetic driver keeps the frozen allocation over 1,000 writes (%.0f/%.0f B).\n" old fresh

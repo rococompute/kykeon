@@ -203,6 +203,7 @@
 
 (executable
  (name arith_test)
+ (modes byte exe)
  (enabled_if (= %{context_name} "default"))
  (modules arith_test)
  (libraries shell_test_support policy_test_references))
@@ -210,7 +211,7 @@
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
- (action (run %{exe:arith_test.exe})))
+ (action (progn (run %{exe:arith_test.exe}) (run %{exe:arith_test.bc}))))
 
 (executable
  (name expand_test)
