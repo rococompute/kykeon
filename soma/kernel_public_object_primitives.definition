@@ -1,0 +1,13 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native.
+Local Notation word := PrimInt63.int.
+
+OCaml Native External Value open_read_write : word := "Kernel_objects.open_read_write".
+OCaml Native Record Factory make_record : okind -> word -> word -> word -> string -> obj :=
+  "k" "fl" "pos" "refs" "opath".
+OCaml Native Callable object_factory Optional fl path :=
+  forall (fl : option word) (path : option string), okind -> obj.
+OCaml Native Wrap AtFullApplication label_object :
+  (option word -> option string -> okind -> obj) -> object_factory.

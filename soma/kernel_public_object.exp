@@ -1,0 +1,7 @@
+Theorem explicit_flags_are_borrowed : forall standard flags,
+  flag_default standard (Some flags) = flags.
+Proof. reflexivity. Qed.
+
+Theorem explicit_path_is_borrowed : forall path,
+  path_default (Some path) = path.
+Proof. reflexivity. Qed.

@@ -1,0 +1,70 @@
+(** Preserve the kernel ABI values and the native object factory. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_public_object_primitives.
+Local Notation word := PrimInt63.int.
+Local Open Scope uint63_scope.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition eperm : word := 1.
+Definition enoent : word := 2.
+Definition esrch : word := 3.
+Definition eintr : word := 4.
+Definition eio : word := 5.
+Definition ebadf : word := 9.
+Definition echild : word := 10.
+Definition eagain : word := 11.
+Definition enomem : word := 12.
+Definition eacces : word := 13.
+Definition efault : word := 14.
+Definition eexist : word := 17.
+Definition enotdir : word := 20.
+Definition eisdir : word := 21.
+Definition einval : word := 22.
+Definition emfile : word := 24.
+Definition enotty : word := 25.
+Definition espipe : word := 29.
+Definition epipe : word := 32.
+Definition erange : word := 34.
+Definition enosys : word := 38.
+Definition enotempty : word := 39.
+Definition enotsock : word := 88.
+Definition enoprotoopt : word := 92.
+Definition eopnotsupp : word := 95.
+Definition eafnosupport : word := 97.
+Definition etimedout : word := 110.
+Definition econnrefused : word := 111.
+Definition o_wronly : word := 1.
+Definition o_creat : word := 64.
+Definition o_excl : word := 128.
+Definition o_trunc : word := 512.
+Definition o_append : word := 1024.
+Definition o_nonblock : word := 2048.
+Definition o_directory : word := 16384.
+Definition o_nofollow : word := 32768.
+Definition o_cloexec : word := 524288.
+Definition o_path : word := 2097152.
+
+Definition flag_default (standard : word) (requested : option word) :=
+  match requested with Some value => value | None => standard end.
+Definition path_default (requested : option string) :=
+  match requested with Some value => value | None => "" end.
+
+Definition o_rdwr := Native.Export (Native.Call_callback open_read_write tt).
+
+Definition mkobj := Native.Export (
+  default <- Native.Call_callback open_read_write tt ;;
+  make <- Native.Call_callback make_record tt ;;
+  Native.Call_callback label_object (fun flags path kind =>
+    make kind (flag_default default flags) 0 1 (path_default path))).
+
+Definition main := (
+  eperm, enoent, esrch, eintr, eio, ebadf, echild, eagain,
+  enomem, eacces, efault, eexist, enotdir, eisdir, einval, emfile,
+  enotty, espipe, epipe, erange, enosys, enotempty, enotsock, enoprotoopt,
+  eopnotsupp, eafnosupport, etimedout, econnrefused, o_wronly, o_creat, o_excl, o_trunc,
+  o_append, o_nonblock, o_directory, o_nofollow, o_cloexec, o_path,
+  o_rdwr,mkobj).

@@ -53,12 +53,7 @@ let trace = ref false
 let ( let* ) = Lwt.bind
 
 (* errno *)
-let eperm = 1 and enoent = 2 and esrch = 3 and eintr = 4 and eio = 5 and ebadf = 9
-and echild = 10 and eagain = 11 and enomem = 12 and eacces = 13 and efault = 14
-and eexist = 17 and enotdir = 20 and eisdir = 21 and einval = 22 and emfile = 24
-and enotty = 25 and espipe = 29 and epipe = 32 and erange = 34 and enosys = 38
-and enotempty = 39 and enotsock = 88 and enoprotoopt = 92 and eopnotsupp = 95 and eafnosupport = 97
-and etimedout = 110 and econnrefused = 111
+include Kernel_public_object
 
 (* ---------------- time ---------------- *)
 
@@ -70,11 +65,7 @@ let sleep_ns n = Kernel_small.sleep Int64.of_int Mirage_sleep.ns n
 
 include Kernel_objects.Layout
 
-let o_wronly = 1 and o_rdwr = Kernel_objects.open_read_write and o_creat = 0o100 and o_excl = 0o200 and o_trunc = 0o1000
-and o_append = 0o2000 and o_nonblock = 0o4000 and o_directory = 0o40000
-and o_nofollow = 0o100000 and o_cloexec = 0o2000000 and o_path = 0o10000000
-
-let mkobj ?(fl = o_rdwr) ?(path = "") k = { k; fl; pos = 0; refs = 1; opath = path }
+let mkobj = Kernel_public_object.mkobj
 
 (* ---------------- processes and threads ---------------- *)
 
