@@ -1,0 +1,228 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_objects_native kernel_proc_layout_native kernel_syscall_support_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation path_arg := (nat -> string).
+Local Abbreviation result := (promise word).
+Local Abbreviation contents := (Native.table string file_node).
+Local Abbreviation files := (Native.vector (string * file_node)).
+Local Abbreviation snapshot := (reference (option files)).
+Local Abbreviation cache := (reference (option Native.text_buffer)).
+Local Abbreviation epoll := (Native.table word epi).
+Local Abbreviation deadline := (reference word).
+Local Abbreviation shared_range := ((word * word) * word)%type.
+Local Abbreviation shared_map := (Native.table word (list (Native.triple word word word))).
+
+OCaml Native External Type seconds := "float".
+OCaml Native External Type bytes := "Bytes.t".
+OCaml Native External Type stack := "Net.t".
+OCaml Native External Type file_native (F : Type) := "Kernel_filesystem.filesystem_intrinsics".
+OCaml Native External Type network_native := "Kernel_network.network_intrinsics".
+OCaml Native External Type file_completion (P : Type; T : Type; N : Type; O : Type; D : Type; H : Type; F : Type) :=
+  "Kernel_filesystem.filesystem_completion".
+OCaml Native External Type file_plan (P : Type; T : Type; N : Type; O : Type; D : Type; H : Type; F : Type; A : Type) :=
+  "Kernel_filesystem.filesystem_action".
+Local Abbreviation file_action := (file_plan proc thread file_node obj contents terminal seconds
+  (file_completion proc thread file_node obj contents terminal seconds)).
+OCaml Native External Type io_plan (P : Type; D : Type; O : Type; N : Type; S : Type; C : Type; H : Type;
+  Q : Type; V : Type; B : Type; X : Type) := "Kernel_sysio.action".
+Local Abbreviation file_text := (file_plan proc thread file_node obj contents terminal seconds string).
+Local Abbreviation io_action := (io_plan proc fd obj file_node snapshot files contents pipe cache Native.text_buffer bytes).
+OCaml Native External Type fd_plan (D : Type; O : Type; P : Type; S : Type; F : Type; A : Type) :=
+  "Kernel_descriptor.descriptor_action".
+Local Abbreviation fd_action := (fd_plan fd obj pipe sock flow word).
+OCaml Native External Type event_plan (P : Type; O : Type; H : Type; E : Type; C : Type; M : Type; A : Type) :=
+  "Kernel_events.event_action".
+OCaml Native External Type event_program (P : Type; O : Type; H : Type; E : Type; C : Type; M : Type) :=
+  "Kernel_events.event_program".
+Local Abbreviation event_action := (event_plan proc obj epoll epi deadline okind word).
+Local Abbreviation poll_action := (event_plan proc obj epoll epi deadline okind
+  (event_program proc obj epoll epi deadline okind)).
+OCaml Native External Type process_call := "Kernel_process_calls.process_call".
+OCaml Native External Type signal_plan (P : Type; T : Type; I : Type) := "Kernel_signal_calls.action".
+Local Abbreviation signal_action := (signal_plan proc thread (unit -> unit)).
+OCaml Native External Type system_plan (F : Type) := "Kernel_system.action".
+Local Abbreviation system_action := (system_plan seconds).
+OCaml Native External Type network_plan (P : Type; O : Type; K : Type; B : Type; F : Type;
+  N : Type; Q : Type; S : Type) := "Kernel_network.network_action".
+Local Abbreviation network_action := (network_plan proc obj sock pipe flow stack result Native.text_buffer).
+OCaml Native External Type mapping_plan (N : Type) := "Kernel_mapping.mapping_action".
+Local Abbreviation map_action := (mapping_plan file_node).
+OCaml Native External Type map_state := "Kernel_mapping.mapping_state".
+
+OCaml Native External Type file_effects (P : Type; T : Type; N : Type; O : Type; D : Type; H : Type; F : Type) :=
+  "Kernel_filesystem.NativeBindings.effects".
+Local Abbreviation file_ops := (file_effects proc thread file_node obj contents terminal seconds).
+OCaml Native External Type io_effects (P : Type; D : Type; O : Type; N : Type; S : Type; C : Type; H : Type;
+  Q : Type; V : Type; B : Type; X : Type) := "Kernel_sysio.NativeBindings.effects".
+Local Abbreviation io_ops := (io_effects proc fd obj file_node snapshot files contents pipe cache Native.text_buffer bytes).
+OCaml Native External Type fd_effects (D : Type; O : Type; P : Type; S : Type; F : Type) :=
+  "Kernel_descriptor.effects".
+Local Abbreviation fd_ops := (fd_effects fd obj pipe sock flow).
+OCaml Native External Type event_effects (P : Type; O : Type; H : Type; E : Type; C : Type; M : Type) :=
+  "Kernel_events.NativeBindings.effects".
+Local Abbreviation event_ops := (event_effects proc obj epoll epi deadline okind).
+OCaml Native External Type process_effects (P : Type; T : Type; O : Type; C : Type; D : Type) :=
+  "Kernel_process_calls.NativeBindings.effects".
+Local Abbreviation process_ops := (process_effects proc thread obj word terminal).
+OCaml Native External Type signal_effects (P : Type; T : Type; I : Type) := "Kernel_signal_calls.effects".
+Local Abbreviation signal_ops := (signal_effects proc thread (unit -> unit)).
+OCaml Native External Type system_effects (F : Type) := "Kernel_system.operations".
+Local Abbreviation system_ops := (system_effects seconds).
+OCaml Native External Type network_effects (P : Type; O : Type; K : Type; B : Type; F : Type; N : Type; S : Type) :=
+  "Kernel_network.NativeBindings.effects".
+Local Abbreviation network_ops := (network_effects proc obj sock pipe flow stack Native.text_buffer).
+OCaml Native External Type mapping_effects (N : Type) := "Kernel_mapping.effects".
+Local Abbreviation map_ops := (mapping_effects file_node).
+OCaml Native External Type futex_effects (T : Type; W : Type) := "Kernel_wait.futex_operations".
+Local Abbreviation futex_ops := (futex_effects thread (kernel_proc_layout_native.wakeup unit)).
+OCaml Native External Type event_reply (A : Type) := "Kernel_events.reply".
+Local Abbreviation condition := (Native.callback unit (option word)).
+Local Abbreviation event_wait := (word -> condition -> promise (event_reply word)).
+
+OCaml Native Callable fd_factory Optional arg :=
+  forall (arg : option arguments), proc -> fd_ops.
+OCaml Native Apply fd_with : fd_factory -> option arguments -> proc -> fd_ops.
+OCaml Native Callable event_factory Optional arg wait :=
+  forall (arg : option arguments) (wait : option event_wait), unit -> event_ops.
+OCaml Native Apply events_with : event_factory -> option arguments -> option event_wait -> unit -> event_ops.
+OCaml Native Callable wait_factory Optional deadline :=
+  forall (deadline : option word), thread -> condition -> promise (event_reply word).
+OCaml Native Apply wait_with : wait_factory -> option word -> thread -> condition -> promise (event_reply word).
+OCaml Native Callable process_factory := forall (arg : arguments) (path : path_arg), process_ops.
+OCaml Native Apply process_with : process_factory -> arguments -> path_arg -> process_ops.
+
+OCaml Native External Value borrow : forall A R : Type, Native.callback A R -> A -> R := "Fun.id".
+OCaml Native Get AsFunction owner : thread -> proc := "proc".
+OCaml Native External Value file_run : file_ops -> file_action -> result := "Kernel_filesystem.native_syscall".
+OCaml Native External Value expand_path :
+  file_native seconds -> proc -> string -> (string -> file_text) -> file_text := "Kernel_filesystem.expand_path".
+OCaml Native Constructor finish_path : string -> file_text := "Kernel_filesystem.Fs_done" 1.
+OCaml Native External Value io_run : io_ops -> io_action -> result := "Kernel_sysio.perform".
+OCaml Native External Value descriptor_run : fd_ops -> fd_action -> word := "Kernel_descriptor.perform".
+OCaml Native External Value event_run : event_ops -> event_action -> word := "Kernel_events.native_perform".
+OCaml Native External Value poll_run : event_ops -> poll_action -> result := "Kernel_events.native_syscall".
+OCaml Native External Value signal_run : signal_ops -> signal_action -> result := "Kernel_signal_calls.perform".
+OCaml Native External Value system_run : system_ops -> system_action -> result := "Kernel_system.run".
+OCaml Native External Value network_run : network_ops -> network_action -> result := "Kernel_network.perform".
+OCaml Native External Value process_run : process_ops -> process_call -> thread -> proc -> result := "Kernel_process_calls.native_run".
+OCaml Native External Value mapping_run : map_ops -> map_action -> result := "Kernel_mapping.perform".
+OCaml Native External Value futex_run : futex_ops -> thread -> result := "Kernel_wait.futex".
+OCaml Native External Value signed32 : word -> word := "Kernel_policy.s32".
+OCaml Native External Value map_brk : map_state -> word -> map_action := "Kernel_mapping.brk".
+OCaml Native External Value map_mmap : word -> word -> word -> word -> word -> word -> word -> word -> map_action :=
+  "Kernel_mapping.mmap".
+OCaml Native External Value map_high_munmap : map_state -> word -> word -> map_action := "Kernel_mapping.high_munmap".
+OCaml Native External Value map_high_madvise : map_state -> word -> word -> word -> map_action := "Kernel_mapping.high_madvise".
+OCaml Native External Value map_mremap : map_state -> word -> word -> word -> word -> map_action := "Kernel_mapping.mremap".
+OCaml Native External Value map_dontneed : map_state -> word -> word -> map_action := "Kernel_mapping.dontneed".
+OCaml Native External Value map_munmap : list shared_range -> word -> word -> map_action := "Kernel_mapping.munmap".
+OCaml Native External Value native_unmap :
+  (unit -> list shared_range) -> arguments -> (list shared_range -> word -> word -> map_action) ->
+  (unit -> map_ops) -> (map_ops -> map_action -> result) -> result := "Kernel_small.native_unmap".
+OCaml Native External Value native_flatten :
+  (list shared_range -> list shared_range -> list shared_range) ->
+  ((word -> list (Native.triple word word word) -> list shared_range -> list shared_range) ->
+    list shared_range -> list shared_range) -> (word -> list shared_range) -> list shared_range :=
+  "Kernel_small.native_flatten".
+OCaml Native External Value rev_append : list shared_range -> list shared_range -> list shared_range := "List.rev_append".
+OCaml Native External Value fold_shared :
+  (word -> list (Native.triple word word word) -> list shared_range -> list shared_range) ->
+  shared_map -> list shared_range -> list shared_range := "Hashtbl.fold".
+OCaml Native External Value flock : arguments -> (word -> option fd) -> word -> word := "Kernel_small.flock".
+OCaml Native External Value member : Native.table word unit -> word -> bool := "Hashtbl.mem".
+OCaml Native External Value remember : Native.table word unit -> word -> unit -> unit := "Hashtbl.replace".
+OCaml Native External Value syscall_path : guest_cstring -> reference bool ->
+  (string -> unit) -> (string -> string) -> arguments -> nat -> string := "Kernel_syscall_support.path_provider".
+OCaml Native External Value syscall_unknown :
+  (Native.table word unit -> word -> bool) -> (Native.table word unit -> word -> unit -> unit) ->
+  Native.table word unit -> word -> word -> (unit -> unit) -> word := "Kernel_syscall_support.unknown_provider".
+OCaml Native External Value syscall_socket :
+  unit -> arguments -> (word -> option fd) -> word := "Kernel_syscall_support.socket_provider".
+OCaml Native External Value syscall_flush :
+  (unit -> unit) -> (unit -> result) -> result := "Kernel_syscall_support.flush_with".
+
+OCaml Native External Value action_openat : file_native seconds -> proc -> file_action := "Kernel_filesystem.sys_openat".
+OCaml Native External Value action_read : proc -> io_action := "Kernel_sysio.sys_read".
+OCaml Native External Value action_write : proc -> io_action := "Kernel_sysio.sys_write".
+OCaml Native External Value action_vector_io : proc -> bool -> io_action := "Kernel_sysio.sys_vector".
+OCaml Native External Value action_positional_io : proc -> bool -> io_action := "Kernel_sysio.sys_positional".
+OCaml Native External Value action_seek : fd_action := "Kernel_descriptor.seek".
+OCaml Native External Value action_getdents : proc -> io_action := "Kernel_sysio.sys_getdents".
+OCaml Native External Value action_stat_at : file_native seconds -> proc -> bool -> file_action := "Kernel_filesystem.sys_stat_at".
+OCaml Native External Value action_stat : file_native seconds -> proc -> file_action := "Kernel_filesystem.sys_stat".
+OCaml Native External Value action_access_at : file_native seconds -> proc -> file_action := "Kernel_filesystem.sys_access".
+OCaml Native External Value action_readlink_at : file_native seconds -> proc -> file_action := "Kernel_filesystem.sys_readlink".
+OCaml Native External Value action_getcwd : file_native seconds -> proc -> file_action := "Kernel_filesystem.sys_getcwd".
+OCaml Native External Value action_chdir : proc -> file_action := "Kernel_filesystem.sys_chdir".
+OCaml Native External Value action_fchdir : proc -> file_action := "Kernel_filesystem.sys_fchdir".
+OCaml Native External Value action_mkdir_at : proc -> file_action := "Kernel_filesystem.sys_mkdir".
+OCaml Native External Value action_unlink_at : proc -> file_action := "Kernel_filesystem.sys_unlink".
+OCaml Native External Value action_rename_at : proc -> file_action := "Kernel_filesystem.sys_rename".
+OCaml Native External Value action_symlink_at : proc -> file_action := "Kernel_filesystem.sys_symlink".
+OCaml Native External Value action_link_at : proc -> file_action := "Kernel_filesystem.sys_link".
+OCaml Native External Value action_truncate : proc -> file_action := "Kernel_filesystem.sys_truncate".
+OCaml Native External Value action_statfs : unit -> file_action := "Kernel_filesystem.sys_statfs".
+OCaml Native External Value action_dup : fd_action := "Kernel_descriptor.duplicate".
+OCaml Native External Value action_dup3 : fd_action := "Kernel_descriptor.duplicate_to".
+OCaml Native External Value action_fcntl : word -> fd_action := "Kernel_descriptor.control".
+OCaml Native External Value action_pipe : proc -> io_action := "Kernel_sysio.sys_pipe".
+OCaml Native External Value action_ioctl : unit -> fd_action := "Kernel_descriptor.ioctl".
+OCaml Native External Value action_eventfd : proc -> event_action := "Kernel_events.sys_eventfd".
+OCaml Native External Value action_timer_create : proc -> event_action := "Kernel_events.sys_timer_create".
+OCaml Native External Value action_timer_set : proc -> event_action := "Kernel_events.sys_timer_set".
+OCaml Native External Value action_timer_get : unit -> event_action := "Kernel_events.sys_timer_get".
+OCaml Native External Value action_memfd : proc -> file_action := "Kernel_filesystem.sys_memfd".
+OCaml Native External Value action_epoll_create : proc -> event_action := "Kernel_events.sys_epoll_create".
+OCaml Native External Value action_epoll_ctl : proc -> event_action := "Kernel_events.sys_epoll_ctl".
+OCaml Native External Value action_epoll_wait : proc -> bool -> poll_action := "Kernel_events.sys_epoll_wait".
+OCaml Native External Value action_ppoll : proc -> poll_action := "Kernel_events.sys_ppoll".
+OCaml Native External Value action_pselect : unit -> poll_action := "Kernel_events.sys_pselect".
+OCaml Native External Value action_close_range : fd_action := "Kernel_descriptor.close_range".
+OCaml Native Constructor action_execve : unit -> process_call := "Kernel_process_calls.Call_execve" 0.
+OCaml Native Constructor action_exit : unit -> process_call := "Kernel_process_calls.Call_exit" 0.
+OCaml Native Constructor action_exit_group : unit -> process_call := "Kernel_process_calls.Call_exit_group" 0.
+OCaml Native Constructor action_wait4 : unit -> process_call := "Kernel_process_calls.Call_wait4" 0.
+OCaml Native Constructor action_set_tid_address : unit -> process_call := "Kernel_process_calls.Call_set_tid" 0.
+OCaml Native Constructor action_getpid : unit -> process_call := "Kernel_process_calls.Call_getpid" 0.
+OCaml Native Constructor action_getppid : unit -> process_call := "Kernel_process_calls.Call_getppid" 0.
+OCaml Native Constructor action_gettid : unit -> process_call := "Kernel_process_calls.Call_gettid" 0.
+OCaml Native Constructor action_getresid : unit -> process_call := "Kernel_process_calls.Call_getresid" 0.
+OCaml Native Constructor action_getgroups : unit -> process_call := "Kernel_process_calls.Call_getgroups" 0.
+OCaml Native Constructor action_setpgid : unit -> process_call := "Kernel_process_calls.Call_setpgid" 0.
+OCaml Native Constructor action_getpgid : unit -> process_call := "Kernel_process_calls.Call_getpgid" 0.
+OCaml Native Constructor action_setsid : unit -> process_call := "Kernel_process_calls.Call_setsid" 0.
+OCaml Native Constructor action_umask : unit -> process_call := "Kernel_process_calls.Call_umask" 0.
+OCaml Native Constructor action_prctl : unit -> process_call := "Kernel_process_calls.Call_prctl" 0.
+OCaml Native External Value action_signal : proc -> bool -> bool -> signal_action := "Kernel_signal_calls.sys_signal".
+OCaml Native External Value action_sigaction : proc -> signal_action := "Kernel_signal_calls.sys_sigaction".
+OCaml Native External Value action_invalid_sigprocmask : word -> signal_action := "Kernel_signal_calls.sys_invalid_sigprocmask".
+OCaml Native External Value action_sigprocmask : thread -> signal_action := "Kernel_signal_calls.sys_sigprocmask".
+OCaml Native External Value action_sigaltstack : thread -> signal_action := "Kernel_signal_calls.sys_sigaltstack".
+OCaml Native External Value action_sigsuspend : thread -> signal_action := "Kernel_signal_calls.sys_sigsuspend".
+OCaml Native External Value action_sigpending : unit -> signal_action := "Kernel_signal_calls.sys_sigpending".
+OCaml Native External Value action_sigtimedwait : unit -> signal_action := "Kernel_signal_calls.sys_sigtimedwait".
+OCaml Native External Value action_sigreturn : thread -> signal_action := "Kernel_signal_calls.sys_sigreturn".
+OCaml Native External Value action_clock_gettime : unit -> system_action := "Kernel_system.clock_gettime".
+OCaml Native External Value action_clock_getres : unit -> system_action := "Kernel_system.clock_getres".
+OCaml Native External Value action_gettimeofday : unit -> system_action := "Kernel_system.gettimeofday".
+OCaml Native External Value action_nanosleep : unit -> system_action := "Kernel_system.nanosleep".
+OCaml Native External Value action_clock_nanosleep : unit -> system_action := "Kernel_system.clock_nanosleep".
+OCaml Native External Value action_yield : unit -> system_action := "Kernel_system.yield".
+OCaml Native External Value action_affinity : unit -> system_action := "Kernel_system.affinity".
+OCaml Native External Value action_uname : unit -> system_action := "Kernel_system.uname".
+OCaml Native External Value action_getlimit : bool -> system_action := "Kernel_system.getlimit".
+OCaml Native External Value action_getusage : unit -> system_action := "Kernel_system.getusage".
+OCaml Native External Value action_times : unit -> system_action := "Kernel_system.times".
+OCaml Native External Value action_sysinfo : unit -> system_action := "Kernel_system.sysinfo".
+OCaml Native External Value action_getrandom : unit -> system_action := "Kernel_system.getrandom".
+OCaml Native External Value action_socketpair : proc -> network_action := "Kernel_network.sys_socketpair".
+OCaml Native External Value action_socket : proc -> network_action := "Kernel_network.sys_socket".
+OCaml Native External Value action_connect : proc -> network_action := "Kernel_network.sys_connect".
+OCaml Native External Value action_bind : proc -> network_action := "Kernel_network.sys_bind".
+OCaml Native External Value action_sockname : proc -> bool -> network_action := "Kernel_network.sys_sockname".
+OCaml Native External Value action_sendto : network_native -> proc -> network_action := "Kernel_network.sys_sendto".
+OCaml Native External Value action_recvfrom : proc -> network_action := "Kernel_network.sys_recvfrom".
+OCaml Native External Value action_message_io : proc -> bool -> network_action := "Kernel_network.sys_message_io".

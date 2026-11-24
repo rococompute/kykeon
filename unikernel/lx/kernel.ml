@@ -786,135 +786,14 @@ let syscall_unsupported_log p nr =
   Log.warn (fun m -> m "[%d] unimplemented syscall %d" p.process_state.Process.proc_pid nr)
 
 let syscall_routes =
-  let module Support = Kernel_syscall_support in
-  let path = Support.path_provider Guest.cstring trace in
-  let unimplemented = Support.unknown_provider Hashtbl.mem Hashtbl.replace nsys enosys in
-  let socket_option = Support.socket_provider () in
-  {
-    Kernel_syscall_dispatch.process = (fun th -> th.proc);
-    read_register = reg;
-    path_argument = (fun proc thread number arg index ->
-      path (syscall_path_log proc thread number) (fun name ->
-        filesystem_perform (Filesystem.expand_path filesystem_native proc name
-          (fun value -> Filesystem.Fs_done value))) arg index);
-    result = ret;
-    file_run = (fun arg path_arg action ->
-      Filesystem.native_syscall {filesystem_effects with arg; path_arg} action);
-    io_run = (fun thread arg action -> Sysio.perform (sysio_effects thread arg) action);
-    descriptor_run = (fun proc arg action -> Descriptor.perform (fd_effects ~arg proc) action);
-    event_run = (fun arg action -> Events.native_perform (events_effects ~arg ()) action);
-    poll_run = (fun thread arg action ->
-      Events.native_syscall (events_effects ~arg ~wait:(fun deadline condition ->
-        wait_until ~deadline thread condition) ()) action);
-    process_run = (fun arg path thread proc call ->
-      Process_calls.native_run (process_call_effects ~arg ~path) call thread proc);
-    signal_run = (fun arg action -> Signal_calls.perform (signal_call_effects arg) action);
-    system_run = (fun thread arg action -> Kernel_system.run (system_effects thread arg) action);
-    network_run = (fun thread arg action -> Network.perform (network_effects thread arg) action);
-    map_run = (fun proc action -> Mapping.perform (mapping_effects proc) action);
-    map_state = mapping_state;
-    signed32 = s32;
-    map_brk = Mapping.brk;
-    map_mmap = Mapping.mmap;
-    map_high_munmap = Mapping.high_munmap;
-    map_high_madvise = Mapping.high_madvise;
-    map_shared_unmap = (fun arg proc ->
-      Kernel_small.native_unmap
-        (fun () -> Kernel_small.native_flatten List.rev_append
-          (fun step initial -> Hashtbl.fold step shared_maps initial) shared_ranges)
-        arg Mapping.munmap (fun () -> mapping_effects proc) Mapping_runtime.perform);
-    map_mremap = Mapping.mremap;
-    map_dontneed = Mapping.dontneed;
-    close = close_fd;
-    flock = (fun arg proc -> Kernel_small.flock arg (get_fd proc) ebadf);
-    flush_cache = Support.flush_with Guest.sync_icache;
-    clone = do_clone;
-    futex = (fun arg thread -> Kernel_wait.futex (futex_effects arg) thread);
-    socket_option = (fun arg proc -> socket_option arg (get_fd proc));
-    unimplemented = (fun proc number -> unimplemented number (fun () -> syscall_unsupported_log proc number));
-    plan_openat = (Filesystem.sys_openat filesystem_native);
-    plan_read = Sysio.sys_read;
-    plan_write = Sysio.sys_write;
-    plan_vector_io = Sysio.sys_vector;
-    plan_positional_io = Sysio.sys_positional;
-    plan_seek = Descriptor.seek;
-    plan_getdents = Sysio.sys_getdents;
-    plan_stat_at = (Filesystem.sys_stat_at filesystem_native);
-    plan_stat = (Filesystem.sys_stat filesystem_native);
-    plan_access_at = (Filesystem.sys_access filesystem_native);
-    plan_readlink_at = (Filesystem.sys_readlink filesystem_native);
-    plan_getcwd = (Filesystem.sys_getcwd filesystem_native);
-    plan_chdir = Filesystem.sys_chdir;
-    plan_fchdir = Filesystem.sys_fchdir;
-    plan_mkdir_at = Filesystem.sys_mkdir;
-    plan_unlink_at = Filesystem.sys_unlink;
-    plan_rename_at = Filesystem.sys_rename;
-    plan_symlink_at = Filesystem.sys_symlink;
-    plan_link_at = Filesystem.sys_link;
-    plan_truncate = Filesystem.sys_truncate;
-    plan_statfs = Filesystem.sys_statfs;
-    plan_dup = Descriptor.duplicate;
-    plan_dup3 = Descriptor.duplicate_to;
-    plan_fcntl = (fun () -> Descriptor.control pipe_cap);
-    plan_pipe = Sysio.sys_pipe;
-    plan_ioctl = Descriptor.ioctl;
-    plan_eventfd = Events.sys_eventfd;
-    plan_timer_create = Events.sys_timer_create;
-    plan_timer_set = Events.sys_timer_set;
-    plan_timer_get = Events.sys_timer_get;
-    plan_memfd = Filesystem.sys_memfd;
-    plan_epoll_create = Events.sys_epoll_create;
-    plan_epoll_ctl = Events.sys_epoll_ctl;
-    plan_epoll_wait = Events.sys_epoll_wait;
-    plan_ppoll = Events.sys_ppoll;
-    plan_pselect = Events.sys_pselect;
-    plan_close_range = Descriptor.close_range;
-    plan_execve = Process_calls.Call_execve;
-    plan_exit = Process_calls.Call_exit;
-    plan_exit_group = Process_calls.Call_exit_group;
-    plan_wait4 = Process_calls.Call_wait4;
-    plan_set_tid_address = Process_calls.Call_set_tid;
-    plan_getpid = Process_calls.Call_getpid;
-    plan_getppid = Process_calls.Call_getppid;
-    plan_gettid = Process_calls.Call_gettid;
-    plan_getresid = Process_calls.Call_getresid;
-    plan_getgroups = Process_calls.Call_getgroups;
-    plan_setpgid = Process_calls.Call_setpgid;
-    plan_getpgid = Process_calls.Call_getpgid;
-    plan_setsid = Process_calls.Call_setsid;
-    plan_umask = Process_calls.Call_umask;
-    plan_prctl = Process_calls.Call_prctl;
-    plan_signal = Signal_calls.sys_signal;
-    plan_sigaction = Signal_calls.sys_sigaction;
-    plan_invalid_sigprocmask = Signal_calls.sys_invalid_sigprocmask;
-    plan_sigprocmask = Signal_calls.sys_sigprocmask;
-    plan_sigaltstack = Signal_calls.sys_sigaltstack;
-    plan_sigsuspend = Signal_calls.sys_sigsuspend;
-    plan_sigpending = Signal_calls.sys_sigpending;
-    plan_sigtimedwait = Signal_calls.sys_sigtimedwait;
-    plan_sigreturn = Signal_calls.sys_sigreturn;
-    plan_clock_gettime = Kernel_system.clock_gettime;
-    plan_clock_getres = Kernel_system.clock_getres;
-    plan_gettimeofday = Kernel_system.gettimeofday;
-    plan_nanosleep = Kernel_system.nanosleep;
-    plan_clock_nanosleep = Kernel_system.clock_nanosleep;
-    plan_yield = Kernel_system.yield;
-    plan_affinity = Kernel_system.affinity;
-    plan_uname = Kernel_system.uname;
-    plan_getlimit = Kernel_system.getlimit;
-    plan_getusage = Kernel_system.getusage;
-    plan_times = Kernel_system.times;
-    plan_sysinfo = Kernel_system.sysinfo;
-    plan_getrandom = Kernel_system.getrandom;
-    plan_socketpair = Network.sys_socketpair;
-    plan_socket = Network.sys_socket;
-    plan_connect = Network.sys_connect;
-    plan_bind = Network.sys_bind;
-    plan_sockname = Network.sys_sockname;
-    plan_sendto = (Network.sys_sendto network_native);
-    plan_recvfrom = Network.sys_recvfrom;
-    plan_message_io = Network.sys_message_io;
-  }
+  Kernel_syscall_providers.assemble
+    reg ret trace Guest.cstring syscall_path_log
+    filesystem_native (fun arg path_arg -> {filesystem_effects with arg; path_arg}) filesystem_perform
+    sysio_effects fd_effects events_effects wait_until process_call_effects
+    signal_call_effects system_effects network_effects network_native
+    mapping_effects mapping_state shared_maps shared_ranges
+    close_fd get_fd pipe_cap ebadf do_clone futex_effects Guest.sync_icache
+    nsys syscall_unsupported_log enosys
 
 let syscall =
   Kernel_syscall_dispatch.dispatch_with syscall_routes Dispatch.classify Guest.high_base Guest.high_top

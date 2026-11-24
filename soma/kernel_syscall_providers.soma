@@ -1,0 +1,391 @@
+(** Bind actual syscall action families to their typed native interfaces. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_syscall kernel_syscall_dispatch.
+Import kernel_objects_native kernel_proc_layout_native kernel_syscall_support_native kernel_syscall_providers_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation path_arg := (nat -> string).
+Local Abbreviation result := (promise word).
+Local Abbreviation contents := (Native.table string file_node).
+Local Abbreviation files := (Native.vector (string * file_node)).
+Local Abbreviation snapshot := (reference (option files)).
+Local Abbreviation cache := (reference (option Native.text_buffer)).
+Local Abbreviation epoll := (Native.table word epi).
+Local Abbreviation deadline := (reference word).
+Local Abbreviation shared_range := ((word * word) * word)%type.
+Local Abbreviation shared_map := (Native.table word (list (Native.triple word word word))).
+
+Local Abbreviation file_action := (file_plan proc thread file_node obj contents terminal seconds
+  (file_completion proc thread file_node obj contents terminal seconds)).
+Local Abbreviation file_text := (file_plan proc thread file_node obj contents terminal seconds string).
+Local Abbreviation io_action := (io_plan proc fd obj file_node snapshot files contents pipe cache Native.text_buffer bytes).
+Local Abbreviation fd_action := (fd_plan fd obj pipe sock flow word).
+Local Abbreviation event_action := (event_plan proc obj epoll epi deadline okind word).
+Local Abbreviation poll_action := (event_plan proc obj epoll epi deadline okind
+  (event_program proc obj epoll epi deadline okind)).
+Local Abbreviation signal_action := (signal_plan proc thread (unit -> unit)).
+Local Abbreviation system_action := (system_plan seconds).
+Local Abbreviation network_action := (network_plan proc obj sock pipe flow stack result Native.text_buffer).
+Local Abbreviation map_action := (mapping_plan file_node).
+Local Abbreviation file_ops := (file_effects proc thread file_node obj contents terminal seconds).
+Local Abbreviation io_ops := (io_effects proc fd obj file_node snapshot files contents pipe cache Native.text_buffer bytes).
+Local Abbreviation fd_ops := (fd_effects fd obj pipe sock flow).
+Local Abbreviation event_ops := (event_effects proc obj epoll epi deadline okind).
+Local Abbreviation process_ops := (process_effects proc thread obj word terminal).
+Local Abbreviation signal_ops := (signal_effects proc thread (unit -> unit)).
+Local Abbreviation system_ops := (system_effects seconds).
+Local Abbreviation network_ops := (network_effects proc obj sock pipe flow stack Native.text_buffer).
+Local Abbreviation map_ops := (mapping_effects file_node).
+Local Abbreviation futex_ops := (futex_effects thread (kernel_proc_layout_native.wakeup unit)).
+Local Abbreviation condition := (Native.callback unit (option word)).
+Local Abbreviation event_wait := (word -> condition -> promise (event_reply word)).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition apply_thread {T E A R} (run : E -> A -> R)
+    (configure : T -> arguments -> E) thread arg action :=
+  run (configure thread arg) action.
+
+Definition apply_arguments {E A R} (run : E -> A -> R)
+    (configure : arguments -> E) arg action := run (configure arg) action.
+
+Definition apply_file {E A R} (run : E -> A -> R)
+    (configure : arguments -> path_arg -> E) arg path action :=
+  run (configure arg path) action.
+
+Definition apply_mapping {P E A R} (run : E -> A -> R)
+    (configure : P -> E) process action := run (configure process) action.
+
+Definition flatten_with
+    (flatten : (list shared_range -> list shared_range -> list shared_range) ->
+      ((word -> list (Native.triple word word word) -> list shared_range -> list shared_range) ->
+        list shared_range -> list shared_range) -> (word -> list shared_range) -> list shared_range)
+    (append : list shared_range -> list shared_range -> list shared_range)
+    (fold : (word -> list (Native.triple word word word) -> list shared_range -> list shared_range) ->
+      shared_map -> list shared_range -> list shared_range)
+    (maps : shared_map) (ranges : word -> list shared_range) (_ : unit) :=
+  flatten append (fun step initial => fold step maps initial) ranges.
+
+Definition unmap_with {P A E R}
+    (run : (unit -> list shared_range) -> arguments ->
+      (list shared_range -> word -> word -> A) -> (unit -> E) -> (E -> A -> R) -> R)
+    (flatten : unit -> list shared_range)
+    (plan : list shared_range -> word -> word -> A) (configure : P -> E)
+    (perform : E -> A -> R) arg process :=
+  run flatten arg plan (fun _ => configure process) perform.
+
+Definition run_fd
+    (apply : fd_factory * (option arguments * proc) -> fd_ops)
+    (effects : fd_factory) (run : fd_ops -> fd_action -> word) process arg action :=
+  run (apply (effects,(Some arg,process))) action.
+
+Definition wait_for
+    (apply : wait_factory * (option word * (thread * condition)) -> promise (event_reply word))
+    (wait : wait_factory) thread deadline when_ready :=
+  apply (wait,(Some deadline,(thread,when_ready))).
+
+Definition event_for
+    (apply : event_factory * (option arguments * (option event_wait * unit)) -> event_ops)
+    (effects : event_factory) (drive : event_ops -> event_action -> word) arg action :=
+  drive (apply (effects,(Some arg,(None,tt)))) action.
+
+Definition poll_for
+    (apply : event_factory * (option arguments * (option event_wait * unit)) -> event_ops)
+    (effects : event_factory) (drive : event_ops -> poll_action -> result)
+    (wait : thread -> event_wait) thread arg action :=
+  drive (apply (effects,(Some arg,(Some (wait thread),tt)))) action.
+
+Definition apply_process {T P E A R} (configure : arguments -> path_arg -> E)
+    (drive : E -> A -> T -> P -> R) arg path thread process call :=
+  drive (configure arg path) call thread process.
+
+Definition proc_for
+    (apply : process_factory * (arguments * path_arg) -> process_ops)
+    (effects : process_factory) (drive : process_ops -> process_call -> thread -> proc -> result) :=
+  apply_process (fun arg path => apply (effects,(arg,path))) drive.
+
+Definition expand_for
+    (expand : file_native seconds -> proc -> string -> (string -> file_text) -> file_text)
+    (filesystem : file_native seconds) (perform : file_text -> string)
+    (finish : string -> file_text) process name :=
+  perform (expand filesystem process name finish).
+
+Definition path_for {P T}
+    (read_path : (string -> unit) -> (string -> string) -> arguments -> nat -> string)
+    (log : P -> T -> word -> string -> unit) (expand : P -> string -> string)
+    proc thread number arg index :=
+  read_path (fun name => log proc thread number name)
+    (fun name => expand proc name) arg index.
+
+Definition unknown_for {P} (unsupported : word -> (unit -> unit) -> word)
+    (log : P -> word -> unit) proc number :=
+  unsupported number (fun _ => log proc number).
+
+Definition socket_for {P} (get : arguments -> (word -> option fd) -> word)
+    (lookup : P -> word -> option fd) arg process :=
+  get arg (lookup process).
+
+Definition flock_for {P} (check : arguments -> (word -> option fd) -> word -> word)
+    (lookup : P -> word -> option fd) bad arg process :=
+  check arg (lookup process) bad.
+
+Definition assemble
+    (reg : thread -> arguments) (ret : word -> result) (trace : reference bool)
+    (cstring : guest_cstring)
+    (path_log : proc -> thread -> word -> string -> unit)
+    (filesystem : file_native seconds) (filesystem_effects : arguments -> path_arg -> file_ops)
+    (perform_path : file_text -> string)
+    (sysio_effects : thread -> arguments -> io_ops)
+    (descriptor_effects : fd_factory) (events_effects : event_factory)
+    (wait_until : wait_factory) (process_call_effects : process_factory)
+    (signal_call_effects : arguments -> signal_ops)
+    (system_effects : thread -> arguments -> system_ops)
+    (network_effects : thread -> arguments -> network_ops) (network : network_native)
+    (mapping_effects : proc -> map_ops) (mapping_state : proc -> map_state)
+    (shared_maps : shared_map) (shared_ranges : word -> list shared_range)
+    (close : proc -> word -> word) (get_fd : proc -> word -> option fd)
+    (pipe_capacity badfd : word)
+    (clone : thread -> word -> word -> word -> word -> word -> result)
+    (futex_effects : arguments -> futex_ops) (sync_icache : unit -> unit)
+    (unsupported : Native.table word unit) (unsupported_log : proc -> word -> unit) (enosys : word) :=
+  Native.Export (
+  owner <- Native.Call_callback owner tt ;;
+  file <- Native.Call_callback file_run tt ;;
+  expand <- Native.Call_callback expand_path tt ;;
+  finish <- Native.Call_callback (borrow _ _) tt ;;
+  io <- Native.Call_callback io_run tt ;;
+  fd <- Native.Call_callback descriptor_run tt ;;
+  fd_apply <- Native.Call_callback (borrow _ _) tt ;;
+  event <- Native.Call_callback event_run tt ;;
+  poll <- Native.Call_callback poll_run tt ;;
+  event_apply <- Native.Call_callback (borrow _ _) tt ;;
+  wait_apply <- Native.Call_callback (borrow _ _) tt ;;
+  process <- Native.Call_callback process_run tt ;;
+  process_apply <- Native.Call_callback (borrow _ _) tt ;;
+  signal <- Native.Call_callback signal_run tt ;;
+  system <- Native.Call_callback system_run tt ;;
+  network_run <- Native.Call_callback network_run tt ;;
+  map <- Native.Call_callback mapping_run tt ;;
+  map_brk <- Native.Call_callback map_brk tt ;;
+  map_mmap <- Native.Call_callback map_mmap tt ;;
+  map_high_munmap <- Native.Call_callback map_high_munmap tt ;;
+  map_high_madvise <- Native.Call_callback map_high_madvise tt ;;
+  map_mremap <- Native.Call_callback map_mremap tt ;;
+  map_dontneed <- Native.Call_callback map_dontneed tt ;;
+  map_munmap <- Native.Call_callback map_munmap tt ;;
+  flatten <- Native.Call_callback native_flatten tt ;;
+  unmap <- Native.Call_callback native_unmap tt ;;
+  append <- Native.Call_callback rev_append tt ;;
+  fold <- Native.Call_callback fold_shared tt ;;
+  flock <- Native.Call_callback flock tt ;;
+  signed <- Native.Call_callback signed32 tt ;;
+  futex <- Native.Call_callback futex_run tt ;;
+  socket <- Native.Call_callback syscall_socket tt ;;
+  flush <- Native.Call_callback syscall_flush tt ;;
+  report <- Native.Call_callback syscall_unknown tt ;;
+  member <- Native.Call_callback member tt ;;
+  remember <- Native.Call_callback remember tt ;;
+  path <- Native.Call_callback syscall_path tt ;;
+  action_openat <- Native.Call_callback action_openat tt ;;
+  action_read <- Native.Call_callback action_read tt ;;
+  action_write <- Native.Call_callback action_write tt ;;
+  action_vector_io <- Native.Call_callback action_vector_io tt ;;
+  action_positional_io <- Native.Call_callback action_positional_io tt ;;
+  action_seek <- Native.Call_callback action_seek tt ;;
+  action_getdents <- Native.Call_callback action_getdents tt ;;
+  action_stat_at <- Native.Call_callback action_stat_at tt ;;
+  action_stat <- Native.Call_callback action_stat tt ;;
+  action_access_at <- Native.Call_callback action_access_at tt ;;
+  action_readlink_at <- Native.Call_callback action_readlink_at tt ;;
+  action_getcwd <- Native.Call_callback action_getcwd tt ;;
+  action_chdir <- Native.Call_callback action_chdir tt ;;
+  action_fchdir <- Native.Call_callback action_fchdir tt ;;
+  action_mkdir_at <- Native.Call_callback action_mkdir_at tt ;;
+  action_unlink_at <- Native.Call_callback action_unlink_at tt ;;
+  action_rename_at <- Native.Call_callback action_rename_at tt ;;
+  action_symlink_at <- Native.Call_callback action_symlink_at tt ;;
+  action_link_at <- Native.Call_callback action_link_at tt ;;
+  action_truncate <- Native.Call_callback action_truncate tt ;;
+  action_statfs <- Native.Call_callback action_statfs tt ;;
+  action_dup <- Native.Call_callback action_dup tt ;;
+  action_dup3 <- Native.Call_callback action_dup3 tt ;;
+  action_fcntl <- Native.Call_callback action_fcntl tt ;;
+  action_pipe <- Native.Call_callback action_pipe tt ;;
+  action_ioctl <- Native.Call_callback action_ioctl tt ;;
+  action_eventfd <- Native.Call_callback action_eventfd tt ;;
+  action_timer_create <- Native.Call_callback action_timer_create tt ;;
+  action_timer_set <- Native.Call_callback action_timer_set tt ;;
+  action_timer_get <- Native.Call_callback action_timer_get tt ;;
+  action_memfd <- Native.Call_callback action_memfd tt ;;
+  action_epoll_create <- Native.Call_callback action_epoll_create tt ;;
+  action_epoll_ctl <- Native.Call_callback action_epoll_ctl tt ;;
+  action_epoll_wait <- Native.Call_callback action_epoll_wait tt ;;
+  action_ppoll <- Native.Call_callback action_ppoll tt ;;
+  action_pselect <- Native.Call_callback action_pselect tt ;;
+  action_close_range <- Native.Call_callback action_close_range tt ;;
+  action_execve <- Native.Call_callback action_execve tt ;;
+  action_exit <- Native.Call_callback action_exit tt ;;
+  action_exit_group <- Native.Call_callback action_exit_group tt ;;
+  action_wait4 <- Native.Call_callback action_wait4 tt ;;
+  action_set_tid_address <- Native.Call_callback action_set_tid_address tt ;;
+  action_getpid <- Native.Call_callback action_getpid tt ;;
+  action_getppid <- Native.Call_callback action_getppid tt ;;
+  action_gettid <- Native.Call_callback action_gettid tt ;;
+  action_getresid <- Native.Call_callback action_getresid tt ;;
+  action_getgroups <- Native.Call_callback action_getgroups tt ;;
+  action_setpgid <- Native.Call_callback action_setpgid tt ;;
+  action_getpgid <- Native.Call_callback action_getpgid tt ;;
+  action_setsid <- Native.Call_callback action_setsid tt ;;
+  action_umask <- Native.Call_callback action_umask tt ;;
+  action_prctl <- Native.Call_callback action_prctl tt ;;
+  action_signal <- Native.Call_callback action_signal tt ;;
+  action_sigaction <- Native.Call_callback action_sigaction tt ;;
+  action_invalid_sigprocmask <- Native.Call_callback action_invalid_sigprocmask tt ;;
+  action_sigprocmask <- Native.Call_callback action_sigprocmask tt ;;
+  action_sigaltstack <- Native.Call_callback action_sigaltstack tt ;;
+  action_sigsuspend <- Native.Call_callback action_sigsuspend tt ;;
+  action_sigpending <- Native.Call_callback action_sigpending tt ;;
+  action_sigtimedwait <- Native.Call_callback action_sigtimedwait tt ;;
+  action_sigreturn <- Native.Call_callback action_sigreturn tt ;;
+  action_clock_gettime <- Native.Call_callback action_clock_gettime tt ;;
+  action_clock_getres <- Native.Call_callback action_clock_getres tt ;;
+  action_gettimeofday <- Native.Call_callback action_gettimeofday tt ;;
+  action_nanosleep <- Native.Call_callback action_nanosleep tt ;;
+  action_clock_nanosleep <- Native.Call_callback action_clock_nanosleep tt ;;
+  action_yield <- Native.Call_callback action_yield tt ;;
+  action_affinity <- Native.Call_callback action_affinity tt ;;
+  action_uname <- Native.Call_callback action_uname tt ;;
+  action_getlimit <- Native.Call_callback action_getlimit tt ;;
+  action_getusage <- Native.Call_callback action_getusage tt ;;
+  action_times <- Native.Call_callback action_times tt ;;
+  action_sysinfo <- Native.Call_callback action_sysinfo tt ;;
+  action_getrandom <- Native.Call_callback action_getrandom tt ;;
+  action_socketpair <- Native.Call_callback action_socketpair tt ;;
+  action_socket <- Native.Call_callback action_socket tt ;;
+  action_connect <- Native.Call_callback action_connect tt ;;
+  action_bind <- Native.Call_callback action_bind tt ;;
+  action_sockname <- Native.Call_callback action_sockname tt ;;
+  action_sendto <- Native.Call_callback action_sendto tt ;;
+  action_recvfrom <- Native.Call_callback action_recvfrom tt ;;
+  action_message_io <- Native.Call_callback action_message_io tt ;;
+  Native.Return {|
+    kernel_syscall_dispatch.process := owner;
+    kernel_syscall_dispatch.read_register := reg;
+    kernel_syscall_dispatch.path_argument := path_for (path cstring trace) path_log (expand_for expand filesystem perform_path (finish finish_path));
+    kernel_syscall_dispatch.result := ret;
+    kernel_syscall_dispatch.file_run := apply_file file filesystem_effects;
+    kernel_syscall_dispatch.io_run := apply_thread io sysio_effects;
+    kernel_syscall_dispatch.descriptor_run := run_fd (fd_apply fd_with) descriptor_effects fd;
+    kernel_syscall_dispatch.event_run := event_for (event_apply events_with) events_effects event;
+    kernel_syscall_dispatch.poll_run := poll_for (event_apply events_with) events_effects poll (wait_for (wait_apply wait_with) wait_until);
+    kernel_syscall_dispatch.process_run := proc_for (process_apply process_with) process_call_effects process;
+    kernel_syscall_dispatch.signal_run := apply_arguments signal signal_call_effects;
+    kernel_syscall_dispatch.system_run := apply_thread system system_effects;
+    kernel_syscall_dispatch.network_run := apply_thread network_run network_effects;
+    kernel_syscall_dispatch.map_run := apply_mapping map mapping_effects;
+    kernel_syscall_dispatch.map_state := mapping_state;
+    kernel_syscall_dispatch.signed32 := signed;
+    kernel_syscall_dispatch.map_brk := map_brk;
+    kernel_syscall_dispatch.map_mmap := map_mmap;
+    kernel_syscall_dispatch.map_high_munmap := map_high_munmap;
+    kernel_syscall_dispatch.map_high_madvise := map_high_madvise;
+    kernel_syscall_dispatch.map_shared_unmap := unmap_with unmap (flatten_with flatten append fold shared_maps shared_ranges)
+      map_munmap mapping_effects map;
+    kernel_syscall_dispatch.map_mremap := map_mremap;
+    kernel_syscall_dispatch.map_dontneed := map_dontneed;
+    kernel_syscall_dispatch.close := close;
+    kernel_syscall_dispatch.flock := flock_for flock get_fd badfd;
+    kernel_syscall_dispatch.flush_cache := flush sync_icache;
+    kernel_syscall_dispatch.clone := clone;
+    kernel_syscall_dispatch.futex := apply_arguments futex futex_effects;
+    kernel_syscall_dispatch.socket_option := socket_for (socket tt) get_fd;
+    kernel_syscall_dispatch.unimplemented := unknown_for (report member remember unsupported enosys) unsupported_log;
+    kernel_syscall_dispatch.plan_openat := action_openat filesystem;
+    kernel_syscall_dispatch.plan_read := action_read;
+    kernel_syscall_dispatch.plan_write := action_write;
+    kernel_syscall_dispatch.plan_vector_io := action_vector_io;
+    kernel_syscall_dispatch.plan_positional_io := action_positional_io;
+    kernel_syscall_dispatch.plan_seek := action_seek;
+    kernel_syscall_dispatch.plan_getdents := action_getdents;
+    kernel_syscall_dispatch.plan_stat_at := action_stat_at filesystem;
+    kernel_syscall_dispatch.plan_stat := action_stat filesystem;
+    kernel_syscall_dispatch.plan_access_at := action_access_at filesystem;
+    kernel_syscall_dispatch.plan_readlink_at := action_readlink_at filesystem;
+    kernel_syscall_dispatch.plan_getcwd := action_getcwd filesystem;
+    kernel_syscall_dispatch.plan_chdir := action_chdir;
+    kernel_syscall_dispatch.plan_fchdir := action_fchdir;
+    kernel_syscall_dispatch.plan_mkdir_at := action_mkdir_at;
+    kernel_syscall_dispatch.plan_unlink_at := action_unlink_at;
+    kernel_syscall_dispatch.plan_rename_at := action_rename_at;
+    kernel_syscall_dispatch.plan_symlink_at := action_symlink_at;
+    kernel_syscall_dispatch.plan_link_at := action_link_at;
+    kernel_syscall_dispatch.plan_truncate := action_truncate;
+    kernel_syscall_dispatch.plan_statfs := action_statfs;
+    kernel_syscall_dispatch.plan_dup := action_dup;
+    kernel_syscall_dispatch.plan_dup3 := action_dup3;
+    kernel_syscall_dispatch.plan_fcntl := fun _ => action_fcntl pipe_capacity;
+    kernel_syscall_dispatch.plan_pipe := action_pipe;
+    kernel_syscall_dispatch.plan_ioctl := action_ioctl;
+    kernel_syscall_dispatch.plan_eventfd := action_eventfd;
+    kernel_syscall_dispatch.plan_timer_create := action_timer_create;
+    kernel_syscall_dispatch.plan_timer_set := action_timer_set;
+    kernel_syscall_dispatch.plan_timer_get := action_timer_get;
+    kernel_syscall_dispatch.plan_memfd := action_memfd;
+    kernel_syscall_dispatch.plan_epoll_create := action_epoll_create;
+    kernel_syscall_dispatch.plan_epoll_ctl := action_epoll_ctl;
+    kernel_syscall_dispatch.plan_epoll_wait := action_epoll_wait;
+    kernel_syscall_dispatch.plan_ppoll := action_ppoll;
+    kernel_syscall_dispatch.plan_pselect := action_pselect;
+    kernel_syscall_dispatch.plan_close_range := action_close_range;
+    kernel_syscall_dispatch.plan_execve := action_execve;
+    kernel_syscall_dispatch.plan_exit := action_exit;
+    kernel_syscall_dispatch.plan_exit_group := action_exit_group;
+    kernel_syscall_dispatch.plan_wait4 := action_wait4;
+    kernel_syscall_dispatch.plan_set_tid_address := action_set_tid_address;
+    kernel_syscall_dispatch.plan_getpid := action_getpid;
+    kernel_syscall_dispatch.plan_getppid := action_getppid;
+    kernel_syscall_dispatch.plan_gettid := action_gettid;
+    kernel_syscall_dispatch.plan_getresid := action_getresid;
+    kernel_syscall_dispatch.plan_getgroups := action_getgroups;
+    kernel_syscall_dispatch.plan_setpgid := action_setpgid;
+    kernel_syscall_dispatch.plan_getpgid := action_getpgid;
+    kernel_syscall_dispatch.plan_setsid := action_setsid;
+    kernel_syscall_dispatch.plan_umask := action_umask;
+    kernel_syscall_dispatch.plan_prctl := action_prctl;
+    kernel_syscall_dispatch.plan_signal := action_signal;
+    kernel_syscall_dispatch.plan_sigaction := action_sigaction;
+    kernel_syscall_dispatch.plan_invalid_sigprocmask := action_invalid_sigprocmask;
+    kernel_syscall_dispatch.plan_sigprocmask := action_sigprocmask;
+    kernel_syscall_dispatch.plan_sigaltstack := action_sigaltstack;
+    kernel_syscall_dispatch.plan_sigsuspend := action_sigsuspend;
+    kernel_syscall_dispatch.plan_sigpending := action_sigpending;
+    kernel_syscall_dispatch.plan_sigtimedwait := action_sigtimedwait;
+    kernel_syscall_dispatch.plan_sigreturn := action_sigreturn;
+    kernel_syscall_dispatch.plan_clock_gettime := action_clock_gettime;
+    kernel_syscall_dispatch.plan_clock_getres := action_clock_getres;
+    kernel_syscall_dispatch.plan_gettimeofday := action_gettimeofday;
+    kernel_syscall_dispatch.plan_nanosleep := action_nanosleep;
+    kernel_syscall_dispatch.plan_clock_nanosleep := action_clock_nanosleep;
+    kernel_syscall_dispatch.plan_yield := action_yield;
+    kernel_syscall_dispatch.plan_affinity := action_affinity;
+    kernel_syscall_dispatch.plan_uname := action_uname;
+    kernel_syscall_dispatch.plan_getlimit := action_getlimit;
+    kernel_syscall_dispatch.plan_getusage := action_getusage;
+    kernel_syscall_dispatch.plan_times := action_times;
+    kernel_syscall_dispatch.plan_sysinfo := action_sysinfo;
+    kernel_syscall_dispatch.plan_getrandom := action_getrandom;
+    kernel_syscall_dispatch.plan_socketpair := action_socketpair;
+    kernel_syscall_dispatch.plan_socket := action_socket;
+    kernel_syscall_dispatch.plan_connect := action_connect;
+    kernel_syscall_dispatch.plan_bind := action_bind;
+    kernel_syscall_dispatch.plan_sockname := action_sockname;
+    kernel_syscall_dispatch.plan_sendto := action_sendto network;
+    kernel_syscall_dispatch.plan_recvfrom := action_recvfrom;
+    kernel_syscall_dispatch.plan_message_io := action_message_io;
+  |}).
+
+Definition main := assemble.

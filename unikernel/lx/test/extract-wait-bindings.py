@@ -14,9 +14,6 @@ if following is None:
 futex = source[futex_start:futex_start + 1 + following.start()]
 assert "Kernel_wait.arg" in futex
 
-arm = re.search(r"^    futex = (.*);$", source, re.MULTILINE)
-if arm is None:
-    raise RuntimeError("Missing native futex provider")
 prefix = """module O=Ocaml_kernel_wait_reference
 open O
 module Guest=O.Guest
@@ -32,4 +29,7 @@ let deliverable=O.deliverable
 let futex_wake=O.futex_wake
 let futexes=O.futexes
 """
-Path(sys.argv[2]).write_text(prefix + wait + futex + "\nlet futex th a = " + arm[1] + " a th\n")
+Path(sys.argv[2]).write_text(prefix + wait + futex + """
+let futex th a =
+  Kernel_syscall_providers.apply_arguments Kernel_wait.futex futex_effects a th
+""")

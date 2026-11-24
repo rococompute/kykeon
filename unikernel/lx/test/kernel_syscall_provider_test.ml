@@ -108,3 +108,86 @@ let () =
   require "checked clear runs in the same phase on the borrowed socket"
     (socket_probe ~clear:true true (descriptor (Objects.Sock socket)) = original && socket.Objects.serr = 0);
   print_endline "PASS: syscall providers keep optional path reads, live trace/table state, borrowed raw paths, exact faults and socket argument order."
+
+let () =
+  let module Layout = Kernel_proc_layout.Layout in
+  let proc id = {
+    Layout.process_state = Kernel_process.initial id None (Hashtbl.create 4) (Hashtbl.create 4);
+  } in
+  let origin = proc 11 and replacement = proc 17 in
+  let thread = {
+    Layout.tid=23; proc=origin; ctx=5; clear_tid=0; alive=true; sigmask=0;
+    altstack=(0,0,0); pending=[]; interrupt=None;
+  } in
+  let events = ref [] and sync_fault = ref false in
+  let record name args = events := (name,args) :: !events in
+  let pending, _ = Lwt.task () in
+  let reg captured index =
+    require "assembled register keeps its raw thread" (captured == thread);
+    record "register" [index];
+    captured.Layout.proc <- replacement;
+    index + 20
+  in
+  let ret value = record "return" [value]; pending in
+  let close owner number =
+    require "dispatch keeps the original process snapshot" (owner == origin);
+    record "close" [number];
+    71
+  in
+  let clone owner a b c d e =
+    require "assemble passes the actual thread to clone" (owner == thread);
+    record "clone" [a;b;c;d;e];
+    pending
+  in
+  let sync () =
+    record "sync" [];
+    if !sync_fault then raise fault
+  in
+  let filesystem_native = {
+    Kernel_filesystem.parse_int=int_of_string_opt; length=String.length; substring=String.sub;
+    basename=Filename.basename; sort_ranges=List.sort;
+    render_map=(fun _ -> assert false); render_stat=(fun _ -> assert false); time_zero=0.;
+  } in
+  let network_native = {
+    Kernel_network.data_length=String.length;data_byte=(fun _ -> assert false);data_slice=String.sub;
+  } in
+  let filesystem_effects arg _ =
+    record "filesystem" [arg 3];
+    raise fault
+  in
+  let unreachable _ = assert false in
+  let routes =
+    Kernel_syscall_providers.assemble
+      reg ret (ref false) (fun ?max:_ _ -> assert false) unreachable
+      filesystem_native filesystem_effects unreachable
+      unreachable (fun ?arg:_ _ -> assert false) (fun ?arg:_ ?wait:_ () -> assert false)
+      (fun ?deadline:_ _ _ -> assert false) (fun ~arg:_ ~path:_ -> assert false)
+      unreachable unreachable unreachable network_native
+      unreachable unreachable (Hashtbl.create 4) unreachable close unreachable 4096 9
+      clone unreachable sync (Hashtbl.create 4) unreachable 38
+  in
+  require "assembly does not invoke a dynamic provider" (!events = []);
+  let enter = Kernel_syscall_dispatch.dispatch_with routes Kernel_syscall.classify 4096 8192 thread in
+  let trace expected =
+    require "assembled provider invokes its original phases" (List.rev !events = expected);
+    events := [];
+    thread.Layout.proc <- origin
+  in
+  require "compatibility return preserves raw promise identity" (enter 435 == pending);
+  trace ["return",[-38]];
+  require "close preserves raw promise identity" (enter 57 == pending);
+  trace ["register",[0];"close",[20];"return",[71]];
+  require "clone borrows the actual pending promise" (enter 220 == pending);
+  trace ["register",[4];"register",[3];"register",[2];"register",[1];"register",[0];"clone",[20;21;22;23;24]];
+  (match enter 56 with
+   | exception error -> require "filesystem setup throws its original exception" (error == fault)
+   | _ -> failwith "filesystem setup changed its synchronous fault phase");
+  trace ["register",[3];"filesystem",[23]];
+  require "cache sync returns the actual provider promise" (enter 226 == pending);
+  trace ["sync",[];"return",[0]];
+  sync_fault := true;
+  (match enter 226 with
+   | exception error -> require "cache sync throws its original exception" (error == fault)
+   | _ -> failwith "cache sync changed its synchronous fault phase");
+  trace ["sync",[]];
+  print_endline "PASS: actual checked assembly preserves process and thread aliases, register order, raw promises and synchronous native faults."

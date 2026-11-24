@@ -10,8 +10,8 @@
   (copy ../../soma_nat.ml soma_nat.ml))))
 (rule
  (target small_production.ml)
- (deps extract-small.py ../../kernel.ml)
- (action (run python3 %{dep:extract-small.py} %{dep:../../kernel.ml} %{target})))
+ (deps extract-small.py ../../kernel.ml ../../kernel_syscall_providers.ml)
+ (action (run python3 %{dep:extract-small.py} %{dep:../../kernel.ml} %{dep:../../kernel_syscall_providers.ml} %{target})))
 (executable
  (name kernel_small_test)
  (modes byte exe)

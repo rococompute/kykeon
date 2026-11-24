@@ -2,18 +2,21 @@
 import re
 
 
-def route_fields(signature, source, driver, action_module, overrides):
-    start = source.index("let syscall_routes =")
-    stop = source.index("let syscall =", start)
-    assembly = source[start:stop]
+def route_fields(signature, providers, action_type, overrides):
     declaration = re.search(r"routes = \{(.*?)\}\nval __soma_brand_routes", signature, re.DOTALL)
     if declaration is None:
         raise RuntimeError("Missing checked syscall routes")
-    actions = dict(re.findall(r"^    (plan_\w+|\w+_run) = (.*?);$", assembly, re.MULTILINE | re.DOTALL))
-    selected = {name: value for name, value in actions.items()
-                if name == driver or value.startswith(action_module + ".")}
-    if driver not in selected or len(selected) < 2:
-        raise RuntimeError("Missing generated syscall family: " + driver)
+    actions = re.findall(r"^val action_(\w+)\s*:(.*?)(?=^val |^type |\Z)",
+                         providers, re.MULTILINE | re.DOTALL)
+    selected = {
+        "plan_" + name: (
+            "Soma_effect.export (Soma_effect.call_callback "
+            "(Kernel_syscall_providers.action_" + name + ", ()))"
+        )
+        for name, typ in actions if re.search(r"\b" + action_type + r"\b", typ)
+    }
+    if not selected:
+        raise RuntimeError("Missing generated syscall family: " + action_type)
     selected.update(overrides)
     fields = []
     for field in declaration[1].split(";"):

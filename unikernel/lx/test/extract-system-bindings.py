@@ -4,9 +4,10 @@ from pathlib import Path
 import sys
 from syscall_projection import route_fields
 
-source, signature = (Path(path).read_text() for path in sys.argv[1:3])
+source, signature, providers = (Path(path).read_text() for path in sys.argv[1:4])
 helper = source[source.index("let system_effects "):source.index("let syscall_path_log ")]
-fields = route_fields(signature, source, "system_run", "Kernel_system", {
+fields = route_fields(signature, providers, "system_plan", {
+    "system_run": "Kernel_syscall_providers.apply_thread Kernel_system.run system_effects",
     "process": "(fun _ -> ())",
     "read_register": "(fun _ index -> a index)",
 })
@@ -21,7 +22,7 @@ let write_ts = O.write_ts
 let uname_buf = O.uname_buf
 let wait_until = O.wait_until
 '''
-Path(sys.argv[3]).write_text(prefix + helper + '''
+Path(sys.argv[4]).write_text(prefix + helper + '''
 let syscall th a kind =
   let routes = Kernel_syscall_dispatch.{
 ''' + fields + '''

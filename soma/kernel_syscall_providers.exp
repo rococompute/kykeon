@@ -1,0 +1,9 @@
+Theorem file_provider_uses_the_given_argument_and_path :
+  forall (E A R : Type) (run : E -> A -> R) configure arg path action,
+  apply_file run configure arg path action = run (configure arg path) action.
+Proof. reflexivity. Qed.
+
+Theorem mapping_uses_the_original_process :
+  forall (P E A R : Type) (run : E -> A -> R) (configure : P -> E) process action,
+  apply_mapping run configure process action = run (configure process) action.
+Proof. reflexivity. Qed.

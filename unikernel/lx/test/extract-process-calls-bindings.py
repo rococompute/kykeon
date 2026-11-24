@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 from syscall_projection import route_fields
-source, signature = (Path(path).read_text() for path in sys.argv[1:3])
+source, signature, providers = (Path(path).read_text() for path in sys.argv[1:4])
 header='''(* Extracted from current kernel.ml, test-only primitive resources. *)
 module R=Ocaml_kernel_process_calls_reference
 open R
@@ -36,7 +36,9 @@ end
 start=source.index('module Process_calls =')
 end=source.index('(* ---------------- the system call table',start)
 bridge=source[start:end]
-fields = route_fields(signature, source, "process_run", "Process_calls", {
+fields = route_fields(signature, providers, "process_call", {
+    "process_run": "Kernel_syscall_providers.apply_process "
+                   "(fun arg path -> process_call_effects ~arg ~path) Process_calls.native_run",
     "process": "(fun thread -> thread.proc)",
     "read_register": "(fun _ index -> a index)",
     "path_argument": "(fun _ _ _ _ index -> path_arg index)",
@@ -49,4 +51,4 @@ let syscall th path_arg a kind =
   } in
   Kernel_syscall_dispatch.dispatch_with routes (fun _ _ _ -> kind) 0 0 th 0
 '''
-Path(sys.argv[3]).write_text(header + bridge + entry + startup)
+Path(sys.argv[4]).write_text(header + bridge + entry + startup)
