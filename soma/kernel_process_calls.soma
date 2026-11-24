@@ -1,6 +1,8 @@
 (** Process syscall selection, reaping and first-process startup. Handles and
     storage stay native; queries remain live and wait callbacks are unbounded. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import process_wait_protocol.
 From Stdlib Require Import List Bool Strings.String.
 Import kernel_policy.
 Import ListNotations.
@@ -136,4 +138,160 @@ Arguments Select_field {P A} process field continue.
 Arguments Select_reaped {P A} process continue.
 Arguments Select_status {P A} process continue.
 Arguments Select_fold {P A} predicate continue.
-Definition main:=(@start,@start_init,@mine,@children,@find_status,@find_child,@reap,@after_init).
+Definition policy_main:=(@start,@start_init,@mine,@children,@find_status,@find_child,@reap,@after_init).
+
+(** Native resources retain their existing representation. All sequencing,
+    waiting-event classification and process policy below is checked Source. *)
+Module SelectionBindings.
+Record effects(P:Type):=Effects{
+ field:P->process_field->PrimInt63.int;reaped:P->bool;
+ status:P->option PrimInt63.int;fold:Native.callback P bool->list P}.
+Arguments field{P}_ _ _. Arguments reaped{P}_ _. Arguments status{P}_ _. Arguments fold{P}_ _.
+End SelectionBindings.
+Module ReapingBindings.
+Record effects(P:Type):=Effects{
+ pid:P->PrimInt63.int;status:P->option PrimInt63.int;mark:P->unit;
+ remove:PrimInt63.int->unit;store:PrimInt63.int->PrimInt63.int->unit}.
+Arguments pid{P}_ _. Arguments status{P}_ _. Arguments mark{P}_ _.
+Arguments remove{P}_ _. Arguments store{P}_ _ _.
+End ReapingBindings.
+Module InitializationBindings.
+Record effects(P T:Type):=Effects{
+ log:list string->PrimInt63.int->unit;threads:P->list T;spawn:T->unit;
+ exited:Soma.Handles.promise PrimInt63.int}.
+Arguments log{P T}_ _ _. Arguments threads{P T}_ _. Arguments spawn{P T}_ _.
+Arguments exited{P T}_.
+End InitializationBindings.
+Module NativeBindings.
+Record effects(P T O C D:Type):=Effects{
+ selection:SelectionBindings.effects P;reaping:ReapingBindings.effects P;
+ initialization:InitializationBindings.effects P T;
+ arg:PrimInt63.int->PrimInt63.int;path:PrimInt63.int->string;
+ array:PrimInt63.int->list string;lookup:PrimInt63.int->option P;
+ owner:T->P;threads:P->list T;thread_exit:T->unit;exit:P->PrimInt63.int->unit;
+ clear_tid:T->PrimInt63.int->unit;tid:T->PrimInt63.int;
+ store:PrimInt63.int->PrimInt63.int->unit;group:P->PrimInt63.int->unit;
+ session:P->unit;mask:P->PrimInt63.int->PrimInt63.int;trace:unit->bool;
+ log:P->string->list string->unit;
+ exec:T->string->list string->list string->Soma.Handles.promise PrimInt63.int;
+ wait:T->Native.callback unit(option P)->Soma.Handles.promise(process_wait_protocol.reply P);
+ console:D->unit;new_process:unit->P;init_pid:PrimInt63.int->unit;cwd:P->string->unit;
+ object_new:option D->O;install:P->O->unit;context:unit->C;thread:P->PrimInt63.int->C->T}.
+Arguments selection{P T O C D}_. Arguments reaping{P T O C D}_. Arguments initialization{P T O C D}_.
+Arguments arg{P T O C D}_ _. Arguments path{P T O C D}_ _. Arguments array{P T O C D}_ _.
+Arguments lookup{P T O C D}_ _. Arguments owner{P T O C D}_ _. Arguments threads{P T O C D}_ _.
+Arguments thread_exit{P T O C D}_ _. Arguments exit{P T O C D}_ _ _.
+Arguments clear_tid{P T O C D}_ _ _. Arguments tid{P T O C D}_ _.
+Arguments store{P T O C D}_ _ _. Arguments group{P T O C D}_ _ _.
+Arguments session{P T O C D}_ _. Arguments mask{P T O C D}_ _ _. Arguments trace{P T O C D}_ _.
+Arguments log{P T O C D}_ _ _ _. Arguments exec{P T O C D}_ _ _ _ _.
+Arguments wait{P T O C D}_ _ _. Arguments console{P T O C D}_ _.
+Arguments new_process{P T O C D}_ _. Arguments init_pid{P T O C D}_ _.
+Arguments cwd{P T O C D}_ _ _. Arguments object_new{P T O C D}_ _.
+Arguments install{P T O C D}_ _ _. Arguments context{P T O C D}_ _.
+Arguments thread{P T O C D}_ _ _ _.
+End NativeBindings.
+Definition native_invoke {Owner A B:Type}(current:Owner)(primitive:unit->A)
+ (next:A->Native.program B):=Native.Invoke
+ (fun _=>let value:=primitive tt in Native.opaque(current,value))
+ (fun reply=>let '(_,value):=reply in next value).
+Definition native_borrow {Owner A B:Type}(current:Owner)(body:Native.program A)
+ (next:A->Native.program B):=Native.Bind body(fun value=>
+ Native.Invoke(fun _=>Native.opaque(current,value))(fun reply=>let '(_,value):=reply in next value)).
+Definition native_apply {A B R:Type}(body:A->B)(argument:A)(next:B->Native.program R):=
+ Native.Bind(Native.Pure_callback body)(fun callback=>Native.call_then callback argument next).
+(** One typed loop keeps the result type fixed. A separately typed native
+    callback handles boolean predicates, including nested folds, without
+    erasing a result type or bounding the number of callbacks. *)
+Definition native_select_step {P A:Type}(ops:SelectionBindings.effects P)
+ (predicate_run:Native.callback(@select_action P bool)bool)(action:@select_action P A)
+ :Native.program(Native.progress(@select_action P A)A):=match action with
+ |Select_done value=>Native.Return(Native.Finish value)
+ |Select_field process which next=>native_invoke action(fun _=>SelectionBindings.field ops process which)
+   (fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Select_reaped process next=>native_invoke action(fun _=>SelectionBindings.reaped ops process)
+   (fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Select_status process next=>native_invoke action(fun _=>SelectionBindings.status ops process)
+   (fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Select_fold predicate next=>Native.Bind
+   (Native.New_callback(fun _ process=>native_apply predicate process(fun selected=>Native.Call_callback predicate_run selected)))
+   (fun callback=>native_invoke action(fun _=>SelectionBindings.fold ops callback)
+    (fun children=>native_apply next children(fun following=>Native.Return(Native.Continue following))))end.
+Definition native_select_program {P A:Type}(ops:SelectionBindings.effects P)(action:@select_action P A):=
+ Native.Bind(Native.New_callback(fun self initial=>Native.Loop(native_select_step ops self)initial))
+ (fun predicate_run=>Native.Loop(native_select_step ops predicate_run)action).
+Definition native_select {P A:Type} ops action:=Native.Export(@native_select_program P A ops action).
+Definition native_reap_step {P:Type}(ops:ReapingBindings.effects P)(action:@reap_action P)
+ :Native.program(Native.progress(@reap_action P)PrimInt63.int):=match action with
+ |Reap_done value=>Native.Return(Native.Finish value)
+ |Reap_mark child next=>native_invoke action(fun _=>ReapingBindings.mark ops child)(fun _=>Native.Return(Native.Continue next))
+ |Reap_pid child next=>native_invoke action(fun _=>ReapingBindings.pid ops child)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Reap_status child next=>native_invoke action(fun _=>ReapingBindings.status ops child)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Reap_remove pid next=>native_invoke action(fun _=>ReapingBindings.remove ops pid)(fun _=>Native.Return(Native.Continue next))
+ |Reap_store address value next=>native_invoke action(fun _=>ReapingBindings.store ops address value)(fun _=>Native.Return(Native.Continue next))
+ |Reap_missing_status=>Native.Raise_invalid_argument "option is None"end.
+Definition native_reap_program {P:Type}(ops:ReapingBindings.effects P)(action:@reap_action P):=Native.Loop(native_reap_step ops)action.
+Definition native_reap {P:Type} ops action:=Native.Export(@native_reap_program P ops action).
+Definition native_initialize_step {P T:Type}(ops:InitializationBindings.effects P T)
+ (action:@init_action P T):Native.program(Native.progress(@init_action P T)(Soma.Handles.promise PrimInt63.int)):=match action with
+ |Init_done value=>Native.Bind(Native.Promise_return value)(fun waiting=>Native.Return(Native.Finish waiting))
+ |Init_log argv errno next=>native_invoke action(fun _=>InitializationBindings.log ops argv errno)(fun _=>Native.Return(Native.Continue next))
+ |Init_threads process next=>native_invoke action(fun _=>InitializationBindings.threads ops process)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Init_spawn thread next=>native_invoke action(fun _=>InitializationBindings.spawn ops thread)(fun _=>Native.Return(Native.Continue next))
+ |Init_exit=>Native.Invoke(fun _=>InitializationBindings.exited ops)(fun waiting=>Native.Return(Native.Finish waiting))end.
+Definition native_initialize_program {P T:Type}(ops:InitializationBindings.effects P T)(action:@init_action P T):=Native.Loop(native_initialize_step ops)action.
+Definition native_initialize {P T:Type} ops action:=Native.Export(@native_initialize_program P T ops action).
+Definition native_wait_result {P:Type}(value:Native.result P(Native.result unit(Native.result unit unit))):=
+ match value with Native.Ok child=>Process_ready child|Native.Error _=>Process_interrupted end.
+Section NativeExecution.
+Context {P T O C D:Type}(ops:NativeBindings.effects P T O C D).
+Import NativeBindings.
+Definition native_perform_step
+ (self:Native.callback(@process_action P T O C D)(Soma.Handles.promise PrimInt63.int))
+ (action:@process_action P T O C D):Native.program(Soma.Handles.promise PrimInt63.int):=match action with
+ |Process_done value=>Native.Promise_return value
+ |Process_arg index next=>native_invoke action(fun _=>arg ops index)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_path index next=>native_invoke action(fun _=>path ops index)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_array address next=>native_invoke action(fun _=>array ops address)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_field_get process which next=>native_invoke action(fun _=>SelectionBindings.field(selection ops)process which)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_lookup pid next=>native_invoke action(fun _=>lookup ops pid)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_owner thread next=>native_invoke action(fun _=>owner ops thread)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_threads process next=>native_invoke action(fun _=>threads ops process)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_thread_exit thread next=>native_invoke action(fun _=>thread_exit ops thread)(fun _=>Native.Call_callback self next)
+ |Process_exit process status next=>native_invoke action(fun _=>exit ops process status)(fun _=>Native.Call_callback self next)
+ |Process_clear_tid thread address next=>native_invoke action(fun _=>clear_tid ops thread address)(fun _=>Native.Call_callback self next)
+ |Process_tid thread next=>native_invoke action(fun _=>tid ops thread)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_store address value next=>native_invoke action(fun _=>store ops address value)(fun _=>Native.Call_callback self next)
+ |Process_group process value next=>native_invoke action(fun _=>group ops process value)(fun _=>Native.Call_callback self next)
+ |Process_session process next=>native_invoke action(fun _=>session ops process)(fun _=>Native.Call_callback self next)
+ |Process_mask process value next=>native_invoke action(fun _=>mask ops process value)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_trace next=>native_invoke action(fun _=>trace ops tt)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_log process path argv next=>native_invoke action(fun _=>log ops process path argv)(fun _=>Native.Call_callback self next)
+ |Process_exec thread path argv env next=>Native.Promise_map_borrowed action(fun _=>exec ops thread path argv env)(fun value=>Native.Export(Native.Return(next value)))
+ |Process_select selected next=>native_borrow action(native_select_program(selection ops)selected)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_find children next=>native_borrow action(native_select_program(selection ops)(find_status children))(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_reap selected=>Native.Bind(native_reap_program(reaping ops)selected)Native.Promise_return
+ |Process_wait thread find next=>Native.Invoke(fun _=>(selection ops,reaping ops))(fun bindings=>let '(select_ops,reap_ops):=bindings in
+   Native.Bind(Native.New_callback(fun _ _=>native_select_program select_ops(find tt)))(fun predicate=>
+    Native.Promise_bind_borrowed action(fun _=>wait ops thread predicate)(fun reply=>Native.Export
+     (Native.Bind(Native.Call_callback (process_wait_protocol.inspect P) reply)(fun result=>
+      Native.Bind(native_reap_program reap_ops(next(native_wait_result result)))Native.Promise_return)))))
+ |Process_console tty next=>native_invoke action(fun _=>console ops tty)(fun _=>Native.Call_callback self next)
+ |Process_new next=>native_invoke action(fun _=>new_process ops tt)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_init_pid pid next=>native_invoke action(fun _=>init_pid ops pid)(fun _=>Native.Call_callback self next)
+ |Process_cwd process directory next=>native_invoke action(fun _=>cwd ops process directory)(fun _=>Native.Call_callback self next)
+ |Process_object tty next=>native_invoke action(fun _=>object_new ops tty)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_install process object next=>native_invoke action(fun _=>install ops process object)(fun _=>Native.Call_callback self next)
+ |Process_context next=>native_invoke action(fun _=>context ops tt)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_thread process pid context next=>native_invoke action(fun _=>thread ops process pid context)(fun value=>native_apply next value (fun following=>Native.Call_callback self following))
+ |Process_init_exec thread path argv env next=>Native.Borrowed_scope action
+   (Native.Invoke(fun _=>let result:=exec ops thread path argv env in (result,initialization ops))Native.Return)
+   (fun reply=>let '(result,initialize_ops):=reply in Native.Promise_bind(fun _=>result)
+    (fun value=>Native.Export(native_initialize_program initialize_ops(next value))))
+ |Process_empty_argv=>Native.Raise_failure "hd"end.
+Definition native_perform_program initial:=Native.Bind(Native.New_callback native_perform_step)(fun self=>Native.Call_callback self initial).
+Definition native_perform initial:=Native.Export(native_perform_program initial).
+Definition native_run call thread parent:=Native.Export(native_perform_program(start call thread parent)).
+Definition native_start_init argv env cwd tty stdin_null:=Native.Export(native_perform_program(start_init argv env cwd tty stdin_null)).
+End NativeExecution.
+Definition main:=(policy_main,@native_select,@native_reap,@native_initialize,@native_perform,@native_run,@native_start_init).

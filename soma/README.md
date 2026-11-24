@@ -1348,12 +1348,24 @@ page callbacks observe current process state. A million shared reservations
 require no traversal: modeled fork allocation is 1,912 versus 2,560 bytes.
 
 `kernel_process_calls.soma` owns exec/exit/wait/identity/group/session/umask
-syscalls and startup composition (29 contracts, 20,896 checks). Actual kernel
-bridge fixtures distinguish direct startup spawn from the mutable syscall
-hook. Startup reference fixtures capture their own exit promises before await
-and independently resolve different statuses. A 200,001-child scan stays tail
-safe; a modeled million-child selection allocates 24 MB originally versus
-384 MB Source in bytecode, so this is not a resource-equivalence claim.
+syscalls, startup composition and their native executors. The 79-line
+handwritten process-call adapter is removed. Thirty-two local contracts and
+20,896 original-reference checks per backend cover live process reads, ordered
+faults, cancellation, production dispatch and direct startup spawn. Another
+22,607 frozen-adapter checks per native/bytecode backend exercise every action,
+nested boolean selection folds, all four native wait tags, primitive and
+continuation throws, saved Lwt scopes, borrowed values/promises, weak-reference
+lifetimes and 100,001 execution steps. Selection, reaping and initialization
+use typed unbounded loops; callback application consumes the original closure
+before following the next action. Wait captures selection and cleanup before
+calling its provider, while startup reads initialization after the exec
+provider returns. Valid same-type record mutations check both boundaries.
+Startup fixtures independently resolve their captured exit promises; the
+200,001-child status scan stays tail safe. The earlier modeled million-child
+selection allocated 24 MB originally versus 384 MB Source in bytecode, so
+this does not claim resource equivalence. The shared parameterized native
+wait schema and its provenance are compiler products, with no handwritten
+production conversion wrapper. The audit is `build/soma-kernel_process_calls.json`.
 
 `kernel_sysio.soma` owns scalar/vector/positional I/O, directory snapshots,
 pipe setup, shared-mirror sequencing and all three native execution loops.

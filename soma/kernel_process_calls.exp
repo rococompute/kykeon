@@ -90,3 +90,14 @@ Proof. reflexivity. Qed.
 Theorem zero_status_output_skips_status_read: forall P child,
  @reap P 0%uint63 child=Reap_mark child(Reap_pid child(fun pid=>Reap_remove pid(Reap_pid child Reap_done))).
 Proof. reflexivity. Qed.
+(** The shared native wait schema preserves a successful borrowed child and
+    maps every other tag to the existing interrupted-process policy. *)
+Theorem native_wait_success_preserves_child:forall(P:Type)(child:P),
+ native_wait_result(Native.Ok child)=Process_ready child.
+Proof. reflexivity. Qed.
+Theorem native_wait_other_tags_interrupt:forall(P:Type)(other:Native.result unit(Native.result unit unit)),
+ @native_wait_result P(Native.Error other)=Process_interrupted.
+Proof. reflexivity. Qed.
+Theorem native_selection_done_preserves_value:forall(P A:Type)ops driver(value:A),
+ @native_select_step P A ops driver(Select_done value)=Native.Return(Native.Finish value).
+Proof. reflexivity. Qed.

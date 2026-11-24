@@ -1,0 +1,3 @@
+From Soma Require Native.
+OCaml Native Polymorphic Variant reply(P:Type):=["Ok":P;"Dead";"Intr";"Timeout"].
+OCaml Native View inspect:forall(P:Type),reply P->Native.result P(Native.result unit(Native.result unit unit)).

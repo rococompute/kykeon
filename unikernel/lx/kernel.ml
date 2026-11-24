@@ -897,7 +897,7 @@ let network_effects th arg = {
 }
 
 module Process_calls = Kernel_process_calls
-module Process_calls_runtime = Kernel_process_calls_adapter
+module Process_calls_runtime = Kernel_process_calls.NativeBindings
 let process_call_effects ~arg ~path = {
   Process_calls_runtime.selection={
     field=(fun p field -> match field with Process_calls.Process_pid -> p.process_state.Process.proc_pid
@@ -1037,21 +1037,21 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_flock -> ret (Kernel_small_adapter.flock a (get_fd p) ebadf)
   | Dispatch.Sys_sync_cache -> Guest.sync_icache (); ret 0
   | Dispatch.Sys_clone -> do_clone th (a 0) (a 1) (a 2) (a 3) (a 4)
-  | Dispatch.Sys_execve -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_execve th p
-  | Dispatch.Sys_exit -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_exit th p
-  | Dispatch.Sys_exit_group -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_exit_group th p
-  | Dispatch.Sys_wait4 -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_wait4 th p
-  | Dispatch.Sys_set_tid_address -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_set_tid th p
-  | Dispatch.Sys_getpid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getpid th p
-  | Dispatch.Sys_getppid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getppid th p
-  | Dispatch.Sys_gettid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_gettid th p
-  | Dispatch.Sys_getresid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getresid th p
-  | Dispatch.Sys_getgroups -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getgroups th p
-  | Dispatch.Sys_setpgid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_setpgid th p
-  | Dispatch.Sys_getpgid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getpgid th p
-  | Dispatch.Sys_setsid -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_setsid th p
-  | Dispatch.Sys_umask -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_umask th p
-  | Dispatch.Sys_prctl -> Process_calls_runtime.run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_prctl th p
+  | Dispatch.Sys_execve -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_execve th p
+  | Dispatch.Sys_exit -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_exit th p
+  | Dispatch.Sys_exit_group -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_exit_group th p
+  | Dispatch.Sys_wait4 -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_wait4 th p
+  | Dispatch.Sys_set_tid_address -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_set_tid th p
+  | Dispatch.Sys_getpid -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getpid th p
+  | Dispatch.Sys_getppid -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getppid th p
+  | Dispatch.Sys_gettid -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_gettid th p
+  | Dispatch.Sys_getresid -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getresid th p
+  | Dispatch.Sys_getgroups -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getgroups th p
+  | Dispatch.Sys_setpgid -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_setpgid th p
+  | Dispatch.Sys_getpgid -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_getpgid th p
+  | Dispatch.Sys_setsid -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_setsid th p
+  | Dispatch.Sys_umask -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_umask th p
+  | Dispatch.Sys_prctl -> Process_calls.native_run (process_call_effects ~arg:a ~path:path_arg) Process_calls.Call_prctl th p
   | Dispatch.Sys_signal (is_tgkill, is_kill) -> signal_calls (Signal_calls.sys_signal p is_tgkill is_kill)
   | Dispatch.Sys_sigaction -> signal_calls (Signal_calls.sys_sigaction p)
   | Dispatch.Sys_invalid_sigprocmask -> signal_calls (Signal_calls.sys_invalid_sigprocmask Guest.high_base)
@@ -1145,4 +1145,4 @@ let () = do_execve_ref := do_execve
 let start_init ~argv ~env ~cwd ~tty ~stdin_null =
   let effects = process_call_effects ~arg:(fun _ -> assert false) ~path:(fun _ -> assert false) in
   let initialization = {effects.Process_calls_runtime.initialization with spawn=spawn_thread} in
-  Process_calls_runtime.start_init {effects with initialization} ~argv ~env ~cwd ~tty ~stdin_null
+  Process_calls.native_start_init {effects with initialization} argv env cwd tty stdin_null
