@@ -1,3 +1,5 @@
+From Soma Require Import Native.
+Import pinbox_command_native.
 (** Inbox non-wait command policy. Service effects are individual reads/writes,
     HTTP requests and calls into the previously checked archive/bid policies. *)
 Import shell_words pinbox_config.
@@ -192,4 +194,110 @@ Definition step {I J N E} (native : intrinsics J E) (action : command I J N E) :
      Command_new_file mode (entry_data native file) (fun node => Command_install (directory ++ "/" ++ entry_path native file) node
        (fun _ => Command_install_files directory rest next)) end
  | _ => action end.
-Definition main := (@start,@step,@error_body,identifier_check,@read_start,initial,select_command,caught,usage,@seen_values,remember_write,@checkout_result,@describe,@list_text,@reply_after,@checkout_received).
+Definition policy_entries := (@start,@step,@error_body,identifier_check,@read_start,initial,select_command,caught,usage,@seen_values,remember_write,@checkout_result,@describe,@list_text,@reply_after,@checkout_received).
+
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Execution.
+Context {I J N E : Type}.
+Record operations := {
+  out : string -> Handles.promise unit;
+  json : I -> string -> string -> string -> Handles.promise (Native.result J string);
+  raw : I -> word -> string -> string -> string -> Handles.promise ((word * string)%type);
+  remember : string -> Handles.promise unit;
+  stdin : unit -> Handles.promise string;
+  observe_node : string -> string -> node_kind N;
+  read : N -> Handles.promise string;
+  normalize : string -> string -> string;
+  directory_size : N -> word;
+  archive : string -> list E;
+  mkdir : string -> unit;
+  new_file : word -> string -> N;
+  install : string -> N -> unit;
+  write : string -> string -> unit;
+  checkout : string -> Handles.promise ((string * list E)%type);
+  walk : string -> Handles.promise (list E);
+  diff : list E -> list E -> string
+}.
+
+Definition run_step (native : intrinsics J E) (ops : operations)
+ (failure : string -> Handles.exception_value)
+ (self : Native.callback (command I J N E) (Handles.promise word)) current
+ : Native.program (Handles.promise word) :=
+ let advance {A} (provider : unit -> A) (next : A -> command I J N E) :=
+   Native.Invoke provider (fun value => Native.Call_callback self (next value)) in
+ let await {A} (provider : unit -> Handles.promise A) (next : A -> command I J N E) :=
+   Native.Promise_bind_borrowed current provider
+     (fun value => Native.Export (Native.Call_callback self (next value))) in
+ match current with
+ | Command_done status => Native.Promise_return status
+ | Command_bad message => Native.Throw (failure message)
+ | Command_out text status => Native.Promise_map_borrowed current (fun _ => out ops text)
+     (fun _ => Native.Export (Native.Return status))
+ | Command_json inbox meth path body next => await (fun _ => json ops inbox meth path body)
+     (fun result => next (match result with Native.Ok value => inl value | Native.Error message => inr message end))
+ | Command_raw inbox timeout meth path body next =>
+     await (fun _ => raw ops inbox timeout meth path body) next
+ | Command_remember id next => await (fun _ => remember ops id) next
+ | Command_stdin next => await (stdin ops) next
+ | Command_lookup cwd path next => advance (fun _ => observe_node ops cwd path) next
+ | Command_read node next => await (fun _ => read ops node) next
+ | Command_normalize cwd path next => advance (fun _ => normalize ops cwd path) next
+ | Command_directory_size node next => advance (fun _ => directory_size ops node) next
+ | Command_archive text next => advance (fun _ => archive ops text) next
+ | Command_mkdir path next => advance (fun _ => mkdir ops path) next
+ | Command_new_file mode data next => advance (fun _ => new_file ops mode data) next
+ | Command_install path node next => advance (fun _ => install ops path node) next
+ | Command_write path data next => advance (fun _ => write ops path data) next
+ | Command_checkout id next => await (fun _ => checkout ops id) (fun '(dir,base) => next dir base)
+ | Command_walk path next => await (fun _ => walk ops path) next
+ | Command_diff base current next => advance (fun _ => diff ops base current) next
+ | action => Native.Call_callback self (step native action)
+ end.
+
+Definition run_with native ops failure usage cwd inbox args :=
+ Native.Export (
+  run <- Native.New_callback (run_step native ops failure) ;;
+  Native.Call_callback run (start native usage cwd inbox args)).
+End Execution.
+
+Definition lookup cwd path := Native.Export (
+  found <- Native.Call_callback lookup_path (cwd,path) ;;
+  match found with
+  | None => Native.Return Node_missing
+  | Some node =>
+      kind <- Native.Call_callback node_kind_value node ;;
+      file <- Native.Call_callback regular kind ;;
+      if file then Native.Return (Node_file node)
+      else
+        dir <- Native.Call_callback directory kind ;;
+        if dir then Native.Return (Node_directory node) else Native.Return Node_other
+  end).
+
+Definition read_file_step {N}
+ (observe : Native.callback string (Native.callback string (node_kind N)))
+ (read : N -> Handles.promise string)
+ (self : Native.callback (file_read N) (Handles.promise (option string))) action :=
+ match action with
+ | File_none => Native.Promise_none
+ | File_node node => Native.Promise_map (fun _ => read node)
+     (fun value => Native.Export (Native.Return (Some value)))
+ | File_lookup cwd path next =>
+     found <- Native.Call_callback2 observe cwd path ;;
+     Native.Call_callback self (next found)
+ end.
+
+Definition read_file_with {N} observe read path :=
+ Native.Export (
+  run <- Native.New_callback (@read_file_step N observe read) ;;
+  Native.Call_callback run (read_start path)).
+
+Definition require_id (failure : string -> Handles.exception_value) id := Native.Export (
+  match identifier_check id with
+  | None => Native.Return tt
+  | Some message => Native.Throw (failure message)
+  end).
+
+Definition main := (policy_entries,@run_with,lookup,@read_file_with,require_id).

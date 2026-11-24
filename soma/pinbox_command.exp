@@ -55,3 +55,13 @@ Proof. reflexivity. Qed.
 Theorem nonwait_selection_keeps_original : forall first rest,
  String.eqb first "wait" = false -> select_command (first::rest) = Selected_command (first::rest).
 Proof. intros first rest Different. unfold select_command. now rewrite Different. Qed.
+Theorem native_output_maps_the_original_reply :
+ forall I J N E (native : intrinsics J E) (ops : @operations I J N E) failure self text status,
+ run_step native ops failure self (Command_out text status) =
+ Native.Promise_map_borrowed (@Command_out I J N E text status) (fun _ => out ops text)
+  (fun _ => Native.Export (Native.Return status)).
+Proof. reflexivity. Qed.
+Theorem native_missing_file_uses_return_none :
+ forall N observe read self,
+ @read_file_step N observe read self File_none = Native.Promise_none.
+Proof. reflexivity. Qed.

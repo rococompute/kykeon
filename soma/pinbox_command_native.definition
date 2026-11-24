@@ -1,0 +1,9 @@
+From Soma Require Native.
+From Stdlib Require Import Strings.String.
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native Get node_kind_value : node -> kind := "kind".
+OCaml Native Tag regular : kind -> bool := "Vfs.File" 1.
+OCaml Native Tag directory : kind -> bool := "Vfs.Dir" 1.
+OCaml Native External Callback lookup_path :
+  forall (cwd : string), string -> option node := "Vfs.lookup".

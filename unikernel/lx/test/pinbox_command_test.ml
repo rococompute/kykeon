@@ -1,7 +1,8 @@
 open Lwt.Infix
 module O=Ocaml_pinbox_command_reference
 module P=Pinbox_command
-module A=Pinbox_command_adapter
+module A=Pinbox_command
+module Frozen=Pinbox_command_adapter
 let checks=ref 0
 let identifier="1794091815-1a2b3c4d"
 let ib:Pinbox_config.inbox={host="host";addr="127.0.0.1";port=80;token="token"}
@@ -22,7 +23,7 @@ let tar name data=
  let set off count text=String.iteri(fun i c->if i<count then Bytes.set h(off+i)c)text in
  set 0 100 name;set 100 8 "0000755";set 124 12(Printf.sprintf "%011o"(String.length data));Bytes.set h 156 '0';set 257 5 "ustar";
  Bytes.to_string h^data^String.make((512-String.length data mod 512)mod 512)'\000'
-let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(files=[]) ?(public=false) ?times ?(responses=[]) ?change_seen ?fail_event ?(fail_delayed=false) ?(environment=["PANTHEON_INBOX_URL","http://127.0.0.1:80";"PANTHEON_INBOX_TOKEN","token"]) original args=
+let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(files=[]) ?(public=false) ?(frozen_command=false) ?times ?(responses=[]) ?change_seen ?fail_event ?(fail_delayed=false) ?(environment=["PANTHEON_INBOX_URL","http://127.0.0.1:80";"PANTHEON_INBOX_TOKEN","token"]) original args=
  setup ~files();O.reset ?at:fault ~async();
  (match times with None->()|Some values->let remaining=ref values and last=ref 0. in
  Vfs.now:=(fun()->O.emit "clock"[];match !remaining with []-> !last|value::rest->remaining:=rest;last:=value;value));
@@ -49,16 +50,16 @@ let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(fil
  let native=Pinbox.command_native in
  let new_entry(e:O.entry):Pinbox_archive.entry={path=e.path;mode=e.mode;data=e.data}in
  let seen()=O.read_file P.seen_file >|= P.seen_values native in
- let remember id=seen()>|=fun mine->A.write_plan O.Vfs.write_file(P.remember_write id mine)in
+ let remember id=seen()>|=fun mine->Frozen.write_plan O.Vfs.write_file(P.remember_write id mine)in
  let checkout id=
   O.read_file(P.state^"/"^id^"/dir")>>=fun directory->
   O.read_file(P.state^"/"^id^"/checkout.tar")>|=fun archive->
-  A.checkout_plan(fun message->Pinbox.Failed message)Pinbox.files_of native.P.trim(P.checkout_result native id directory archive)in
+  Frozen.checkout_plan(fun message->Pinbox.Failed message)Pinbox.files_of native.P.trim(P.checkout_result native id directory archive)in
  let ops:(Pinbox_config.inbox,Pinbox.json,Vfs.node,Pinbox_archive.entry)A.operations={
   A.out=c.out;json=(fun ib meth path body->Pinbox.json_call ib meth path body);
   raw=(fun ib timeout meth path body->Pinbox.call ~timeout:(float_of_int timeout)ib meth path body);
   remember;stdin=c.stdin;
-  lookup=(fun cwd path->match O.Vfs.lookup ~cwd path with None->P.Node_missing|Some({kind=File _;_}as n)->P.Node_file n|Some({kind=Dir _;_}as n)->P.Node_directory n|Some _->P.Node_other);
+  observe_node=(fun cwd path->match O.Vfs.lookup ~cwd path with None->P.Node_missing|Some({kind=File _;_}as n)->P.Node_file n|Some({kind=Dir _;_}as n)->P.Node_directory n|Some _->P.Node_other);
   read=O.Vfs.read_string;normalize=(fun cwd path->O.Vfs.normalize ~cwd path);directory_size=(fun node->Hashtbl.length(Vfs.entries node));
   archive=Pinbox.files_of;mkdir=(fun path->ignore(O.Vfs.mkdir_p path));new_file=(fun mode data->O.Vfs.new_file ~mode data);
   install=O.Vfs.install;write=O.Vfs.write_file;checkout;
@@ -70,6 +71,13 @@ let run ?fault ?(async=false) ?(status=200) ?(response="{}") ?(stdin="{}") ?(fil
   json=(fun inbox timeout meth path body->Pinbox.json_call ?timeout inbox meth path body);
   seen;remember;out=c.out;
  }(fun message->Pinbox.Failed message)ib rest
+ | _ when frozen_command ->
+   Frozen.run_with native {
+    out=ops.out;json=ops.json;raw=ops.raw;remember=ops.remember;stdin=ops.stdin;
+    lookup=ops.observe_node;read=ops.read;normalize=ops.normalize;directory_size=ops.directory_size;
+    archive=ops.archive;mkdir=ops.mkdir;new_file=ops.new_file;install=ops.install;write=ops.write;
+    checkout=ops.checkout;walk=ops.walk;diff=ops.diff
+   } (fun message -> Pinbox.Failed message) O.usage c.cwd ib args
  |_->A.run_with native ops(fun m->Pinbox.Failed m)O.usage c.cwd ib args in
  let promise()=if public then (if original then O.run else Pinbox.run)c args else Lwt.catch(fun()->if original then O.run_configured c ib args else engine())
   (function O.Failed message|Pinbox.Failed message->c.err("pantheon-inbox: "^message^"\n")>|=fun()->1|exn->Lwt.fail exn)in
@@ -193,3 +201,46 @@ let () =
   if allocated>4096. then failwith"command selection copied a long unused string tail"
  )["x";"w";"wa";"wai";"wait"];
  Printf.printf"PASS: inbox command selection retains long operands without tail copies\n%!"
+
+let () =
+ List.iter (fun args ->
+  List.iter (fun async ->
+   for fault = 0 to 20 do
+    let observed frozen_command = run ~frozen_command ~async ~fault false args in
+    if observed true <> observed false then failwith "exact frozen inbox command trace changed";
+    incr checks
+   done
+  ) [false;true]
+ ) [["list"];["detail";identifier];["show";identifier];["skip";identifier;"reason"];
+    ["reply";identifier];["checkout";identifier];["limited";"temporary"]];
+ let key = Lwt.new_key () in
+ let marker = Failure "native file read" in
+ let trace read_file =
+  let pending, wake = Lwt.task () in
+  let owner = Weak.create 1 and stages = ref [] in
+  let inspect () =
+   Gc.full_major (); Gc.full_major ();
+   stages := (Weak.check owner 0, Lwt.get key) :: !stages
+  in
+  let[@inline never] start () =
+   let node = ref (Bytes.to_string (Bytes.make 4096 'b')) in
+   Weak.set owner 0 (Some node);
+   read_file
+     (fun _ _ -> if Lwt.get key <> Some 41 then failwith "inbox lookup scope"; P.Node_file node)
+     (fun actual ->
+       if (match Weak.get owner 0 with Some expected -> actual != expected | None -> true)
+       then failwith "borrowed inbox node changed";
+       inspect (); pending)
+     "selected"
+  in
+  let promise = Lwt.with_value key (Some 41) start in
+  inspect ();
+  Lwt.with_value key (Some 58) (fun () -> Lwt.wakeup_exn wake marker);
+  inspect ();
+  let exact = match Lwt.state promise with Lwt.Fail error -> error == marker | _ -> false in
+  exact, List.rev !stages
+ in
+ let old = trace Frozen.read_file_with and fresh = trace A.read_file_with in
+ if not (fst old) || old <> fresh then
+  failwith "inbox read changed exact rejection identity or node Weak phases";
+ Printf.printf "PASS: %d inbox checks including exact frozen command phases and file rejection identity.\n" !checks

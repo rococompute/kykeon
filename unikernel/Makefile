@@ -752,7 +752,7 @@ lx/boot_policy.ml: ../soma/boot_policy.soma ../soma/boot_policy.exp ../soma/shel
 lx/boot_policy.mli: lx/boot_policy.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module boot_policy
 
-lx/pinbox_command.ml: ../soma/pinbox_command.soma ../soma/pinbox_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/generate-allocator.py
+lx/pinbox_command.ml: ../soma/pinbox_command_native.definition ../soma/pinbox_command.soma ../soma/pinbox_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module pinbox_command
 
 lx/pinbox_command.mli: lx/pinbox_command.ml

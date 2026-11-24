@@ -38,7 +38,7 @@ let text = Pinbox_json_adapter.text
 (* ---------- where the inbox is ---------- *)
 type inbox = Pinbox_config.inbox = { host : string; addr : string; port : int; token : string }
 
-let read_file = Pinbox_command_adapter.read_file_with Pinbox_command_adapter.lookup Vfs.read_string
+let read_file = Pinbox_command.read_file_with Pinbox_command.lookup Vfs.read_string
 let configuration_failed message = Failed message
 let resolve = Pinbox_config_adapter.resolve read_file configuration_failed
 let configured = Pinbox_config_adapter.configured read_file configuration_failed
@@ -89,7 +89,7 @@ let ok_or_fail = function Ok j -> j | Error e -> raise (Failed e)
 
 (* ---------- a request ---------- *)
 let valid_id = Pinbox_config.valid_id
-let need_id = Pinbox_command_adapter.need_id configuration_failed
+let need_id = Pinbox_command.require_id configuration_failed
 let default_dir = Pinbox_command.default_dir
 
 module CP = Pinbox_command
@@ -150,11 +150,11 @@ let run (c : Cmd.ctx) args =
         json=(fun ib timeout meth path body->json_call ?timeout ib meth path body);
         seen;remember;out;
       } configuration_failed ib rest);
-    command=(fun ib args->Pinbox_command_adapter.run_with command_native {
-        Pinbox_command_adapter.out=out;json=(fun ib meth path body->json_call ib meth path body);
+    command=(fun ib args->Pinbox_command.run_with command_native {
+        Pinbox_command.out=out;json=(fun ib meth path body->json_call ib meth path body);
         raw=(fun ib timeout meth path body->call ~timeout:(float_of_int timeout)ib meth path body);
         remember;stdin=body;
-        lookup=Pinbox_command_adapter.lookup;
+        observe_node=Pinbox_command.lookup;
         read=Vfs.read_string;normalize=(fun cwd path->Vfs.normalize ~cwd path);
         directory_size=(fun node->Hashtbl.length(Vfs.entries node));
         archive=files_of;mkdir=(fun path->ignore(Vfs.mkdir_p path));
