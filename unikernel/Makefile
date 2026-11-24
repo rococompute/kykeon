@@ -782,7 +782,7 @@ lx/find_traversal.ml: ../soma/find_traversal.soma ../soma/find_traversal.exp ../
 lx/find_traversal.mli: lx/find_traversal.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module find_traversal
 
-lx/boot_policy.ml: ../soma/boot_policy.soma ../soma/boot_policy.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/boot_policy.ml: ../soma/boot_policy.soma ../soma/boot_policy.exp ../soma/boot_policy_primitives.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module boot_policy
 
 lx/boot_policy.mli: lx/boot_policy.ml

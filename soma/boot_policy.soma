@@ -144,5 +144,105 @@ Definition driver_step {B} (native : strings B) step unescaped :=
  |"screen"=>Driver_screen
  |"wait"=>Driver_wait arg 600%uint63
  |_=>Driver_unknown step end.
-Definition main := (@words_start,@words_step,default_env,@merge_env,key_name,@unescape_start,@unescape_step,
+Definition policy_entries := (@words_start,@words_step,default_env,@merge_env,key_name,@unescape_start,@unescape_step,
  @egress_rules,@egress_allowed,@split_start,@split_step,@trim_steps,@driver_step,wait_step).
+
+From Soma Require Import Native.
+Import boot_policy_primitives.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_strings := Native.Export (
+  length <- Native.Call_callback raw_text_length tt ;;
+  byte <- Native.Call_callback raw_text_get tt ;;
+  slice <- Native.Call_callback raw_text_sub tt ;;
+  trim <- Native.Call_callback raw_trim tt ;;
+  index <- Native.Call_callback raw_index tt ;;
+  split <- Native.Call_callback raw_split tt ;;
+  contains <- Native.Call_callback raw_contains tt ;;
+  create <- Native.Call_callback raw_buffer tt ;;
+  contents <- Native.Call_callback raw_contents tt ;;
+  integer <- Native.Call_callback raw_integer tt ;;
+  append <- Native.New_callback2 (fun _ buffer byte =>
+     added <- Native.Call_callback raw_add (buffer,byte) ;;
+     Native.Return buffer) ;;
+  clear <- Native.New_callback (fun _ buffer =>
+     cleared <- Native.Call_callback raw_clear buffer ;;
+     Native.Return buffer) ;;
+  append_buffer <- Native.Call_callback append_function tt ;;
+  clear_buffer <- Native.Call_callback clear_function tt ;;
+  Native.Return {|
+    text_length := length; text_get := byte; text_sub := slice; text_trim := trim;
+    text_index := index; text_colons := split ":"%char;
+    text_has_slash := fun text => contains text "/"%char;
+    buffer_new := create; buffer_add := append_buffer append; buffer_text := contents;
+    buffer_clear := clear_buffer clear; text_integer := integer
+  |}).
+
+Definition advance_words {B} (native : strings B) (run : Native.callback (word_state B) (list string)) state :=
+  match words_step native state with
+  | Words_done words => Native.Return words
+  | Words_more next => Native.Call_callback run next
+  end.
+Definition words_with {B} (native : strings B) text := Native.Export (
+  run <- Native.New_callback (advance_words native) ;;
+  Native.Call_callback run (words_start native text)).
+
+Definition advance_escape {B} (native : strings B) (run : Native.callback (escape_state B) string) state :=
+  match unescape_step native state with
+  | Escape_done text => Native.Return text
+  | Escape_more next => Native.Call_callback run next
+  end.
+Definition unescape_program {B} (native : strings B) text :=
+  run <- Native.New_callback (advance_escape native) ;;
+  Native.Call_callback run (unescape_start native text).
+Definition unescape_with {B} (native : strings B) text := Native.Export (unescape_program native text).
+
+Definition egress_policy_with {B P A} (native : strings B) (network : egress_intrinsics P A) entries :=
+  let rules := egress_rules native network entries in
+  egress_allowed network (match entries with [] => true | _ => false end) rules.
+
+Definition advance_split {B} (native : strings B) (run : Native.callback split_action (list string)) state :=
+  match state with
+  | Split_done parts => Native.Return parts
+  | Split_more next => Native.Call_callback run (split_step native next)
+  end.
+Definition split_program {B} (native : strings B) text :=
+  run <- Native.New_callback (advance_split native) ;;
+  Native.Call_callback run (split_start native text).
+Definition split_with {B} (native : strings B) text := Native.Export (split_program native text).
+
+Record driver_operations := {
+  sleep : PrimInt63.int -> promise unit;
+  type_ : string -> unit;
+  screen : unit -> unit;
+  contains : string -> bool;
+  unknown : string -> unit
+}.
+
+Definition driver_execute ops (run : Native.callback driver_action (promise unit)) action :=
+  match action with
+  | Driver_done => Native.Promise_return tt
+  | Driver_sleep milliseconds => Native.tail_invoke (fun _ => sleep ops milliseconds)
+  | Driver_type text => Native.Invoke (fun _ => type_ ops text) Native.Promise_return
+  | Driver_screen => Native.Invoke (screen ops) Native.Promise_return
+  | Driver_unknown step => Native.Invoke (fun _ => unknown ops step) Native.Promise_return
+  | Driver_wait text remaining => Native.Call_callback run (wait_step text remaining)
+  | Driver_contains text next => Native.Invoke (fun _ => contains ops text)
+      (fun found => Native.Call_callback run (next found))
+  | Driver_sleep_then milliseconds next =>
+      Native.Promise_bind (fun _ => sleep ops milliseconds)
+        (fun _ => Native.Export (Native.Call_callback run next))
+  end.
+
+Definition drive_with {B} (native : strings B) ops script := Native.Export (
+  run <- Native.New_callback (driver_execute ops) ;;
+  parts <- split_program native script ;;
+  unescape <- Native.New_callback (fun _ => unescape_program native) ;;
+  as_function <- Native.Call_callback unescaped_text tt ;;
+  each <- Native.New_callback (fun _ step =>
+    Native.Call_callback run (driver_step native step (as_function unescape))) ;;
+  Native.Call_callback iter_steps (each,trim_steps native parts)).
+
+Definition main := (policy_entries, native_strings, @words_with, @unescape_with,
+  @egress_policy_with, @split_with, @drive_with).

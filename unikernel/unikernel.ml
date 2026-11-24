@@ -45,9 +45,9 @@ let workspace_root = Lx.Boot_arguments_adapter.string boot_arguments
 
 (* split a command line like sh: single and double quotes, and backslash
    escapes outside single quotes (so 'it'\''s' works) *)
-let words = Lx.Boot_policy_adapter.words
+let words = Lx.Boot_policy.words_with Lx.Boot_policy.native_strings
 let default_env = Lx.Boot_policy.default_env
-let merge_env = Lx.Boot_policy_adapter.merge_env
+let merge_env = Lx.Boot_policy.merge_env Lx.Boot_policy.native_strings
 
 let lay_down_system () = Lx.Boot_layout_adapter.run {
   mkdir=Lx.Vfs.mkdir_p;set_mode=(fun node mode -> node.Lx.Vfs.mode <- mode);
@@ -60,14 +60,14 @@ let lay_down_system () = Lx.Boot_layout_adapter.run {
 } Lx.Shell.builtins
 
 let key_name = Lx.Boot_policy.key_name
-let unescape = Lx.Boot_policy_adapter.unescape
+let unescape = Lx.Boot_policy.unescape_with Lx.Boot_policy.native_strings
 
 let show_screen tty label = Lx.Boot_screen_adapter.show {
   screen=(fun () -> Lx.Tty.screen_text tty);write=Lx.Guest.console_write;
 } label
 
 (* The terminal driver: types into the agent's tty on a script. *)
-let drive tty script = Lx.Boot_policy_adapter.drive {
+let drive tty script = Lx.Boot_policy.drive_with Lx.Boot_policy.native_strings {
   sleep=(fun ms -> Mirage_sleep.ns (Duration.of_ms ms));
   type_=(Lx.Tty.type_ tty);screen=(fun () -> show_screen tty "driver");
   contains=(Lx.Tty.screen_contains tty);
@@ -90,7 +90,7 @@ module Net_of (S : Tcpip.Stack.V4V6) = struct
   }
 end
 
-let egress_policy entries = Lx.Boot_policy_adapter.egress_policy {
+let egress_policy entries = Lx.Boot_policy.egress_policy_with Lx.Boot_policy.native_strings {
   Lx.Boot_policy.parse_prefix=Ipaddr.V4.Prefix.of_string_exn;
   parse_address=(fun text -> match Ipaddr.V4.of_string text with Ok address -> Some address | Error _ -> None);
   prefix_contains=Ipaddr.V4.Prefix.mem;

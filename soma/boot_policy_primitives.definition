@@ -1,0 +1,24 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+OCaml Native External Value raw_text_length : string -> nat := "String.length".
+OCaml Native External Value raw_text_get : string -> nat -> ascii := "String.get".
+OCaml Native External Value raw_text_sub : string -> nat -> nat -> string := "String.sub".
+OCaml Native External Value raw_trim : string -> string := "String.trim".
+OCaml Native External Value raw_index : string -> ascii -> option nat := "String.index_opt".
+OCaml Native External Value raw_split : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value raw_contains : string -> ascii -> bool := "String.contains".
+OCaml Native External Value raw_buffer : nat -> Native.text_buffer := "Buffer.create".
+OCaml Native External Callback raw_add : Native.text_buffer -> ascii -> unit := "Buffer.add_char".
+OCaml Native External Value raw_contents : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Callback raw_clear : Native.text_buffer -> unit := "Buffer.clear".
+OCaml Native External Value raw_integer : string -> PrimInt63.int := "int_of_string".
+OCaml Native External Callback iter_steps : Native.callback string (promise unit) -> list string -> promise unit := "Lwt_list.iter_s".
+OCaml Native External Value unescaped_text : Native.callback string string -> string -> string := "Fun.id".
+OCaml Native External Value append_function :
+  Native.callback Native.text_buffer (Native.callback ascii Native.text_buffer) ->
+  Native.text_buffer -> ascii -> Native.text_buffer := "Fun.id".
+OCaml Native External Value clear_function :
+  Native.callback Native.text_buffer Native.text_buffer ->
+  Native.text_buffer -> Native.text_buffer := "Fun.id".
