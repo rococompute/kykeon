@@ -1,0 +1,85 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native guest_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation waiter := (wakeup unit).
+Local Abbreviation fds := (Native.table word descriptor).
+Local Abbreviation state := (process_state fds thread waiter guest_space hvm (Native.table word string)).
+Local Abbreviation pages := (Native.table word word).
+Local Abbreviation high_memory := (high_state pages).
+Local Abbreviation maps := (list (word * word)%type).
+Local Abbreviation altstack := (Native.triple word word word).
+OCaml Native External Type inherited_field := "Kernel_clone.inherited_field".
+OCaml Native External Type cow_view := "Kernel_clone.cow_view".
+OCaml Native External Type effects (P : Type; T : Type; C : Type; Q : Type; W : Type) :=
+  "Kernel_clone.effects".
+Local Abbreviation clone_ops := (effects proc thread guest_context (promise unit) waiter).
+
+OCaml Native Get AsFunction state_read : proc -> state := "process_state".
+OCaml Native Set AsFunction state_write : proc -> state -> unit := "process_state".
+OCaml Native Get AsFunction high_read : hvm -> high_memory := "high_state".
+OCaml Native Get AsFunction thread_owner : thread -> proc := "proc".
+OCaml Native Get AsFunction context : thread -> guest_context := "ctx".
+OCaml Native Get AsFunction identifier : thread -> word := "tid".
+OCaml Native Get AsFunction mask : thread -> word := "sigmask".
+OCaml Native Get AsFunction stack : thread -> altstack := "altstack".
+OCaml Native Set AsFunction put_mask : thread -> word -> unit := "sigmask".
+OCaml Native Set AsFunction put_stack : thread -> altstack -> unit := "altstack".
+OCaml Native Set AsFunction put_clear_tid : thread -> word -> unit := "clear_tid".
+OCaml Native Get AsFunction low : space -> word := "lo".
+OCaml Native Get AsFunction high : space -> word := "hi".
+
+OCaml Native External Value pid : state -> word := "Kernel_process.read_pid".
+OCaml Native External Value exe : state -> string := "Kernel_process.read_exe".
+OCaml Native External Value cmdline : state -> list string := "Kernel_process.read_cmdline".
+OCaml Native External Value environment : state -> list string := "Kernel_process.read_env".
+OCaml Native External Value umask : state -> word := "Kernel_process.read_umask".
+OCaml Native External Value break_low : state -> word := "Kernel_process.read_brk_lo".
+OCaml Native External Value break_now : state -> word := "Kernel_process.read_brk".
+OCaml Native External Value break_high : state -> word := "Kernel_process.read_brk_hi".
+OCaml Native External Value process_maps : state -> maps := "Kernel_process.read_maps".
+OCaml Native External Value descriptors : state -> fds := "Kernel_process.read_fds".
+OCaml Native External Value process_high : state -> option hvm := "Kernel_process.read_high_memory".
+OCaml Native External Value process_window : state -> option guest_space := "Kernel_process.read_guest_window".
+OCaml Native External Value process_root : state -> word := "Kernel_process.read_space".
+OCaml Native External Value window : guest_space -> space := "Fun.id".
+OCaml Native External Value range : high_memory -> word * word := "Kernel_memory.cow_range".
+OCaml Native External Value parent_pages : high_memory -> option pages := "Kernel_memory.parent_pages".
+OCaml Native External Value with_exe : state -> string -> state := "Kernel_process.with_exe".
+OCaml Native External Value with_cmdline : state -> list string -> state := "Kernel_process.with_cmdline".
+OCaml Native External Value with_env : state -> list string -> state := "Kernel_process.with_env".
+OCaml Native External Value with_umask : state -> word -> state := "Kernel_process.with_umask".
+OCaml Native External Value with_break_low : state -> word -> state := "Kernel_process.with_brk_lo".
+OCaml Native External Value with_break : state -> word -> state := "Kernel_process.with_brk".
+OCaml Native External Value with_break_high : state -> word -> state := "Kernel_process.with_brk_hi".
+OCaml Native External Value with_waiter : state -> option waiter -> state := "Kernel_process.with_vfork_waiter".
+
+OCaml Native External Value inherit_state :
+  (proc -> state) -> (proc -> state -> unit) -> (state -> string) ->
+  (state -> list string) -> (state -> list string) ->
+  (state -> word) -> (state -> word) -> (state -> word) -> (state -> word) ->
+  (state -> string -> state) -> (state -> list string -> state) -> (state -> list string -> state) ->
+  (state -> word -> state) -> (state -> word -> state) -> (state -> word -> state) ->
+  (state -> word -> state) -> proc -> proc -> inherited_field -> unit := "Kernel_clone.inherit_state".
+OCaml Native External Value current_cow :
+  (proc -> option hvm) -> (proc -> option guest_space) -> (proc -> word) ->
+  (hvm -> high_memory) -> (high_memory -> word * word) -> (high_memory -> bool) ->
+  (guest_space -> word) -> (guest_space -> word) -> proc -> cow_view := "Kernel_clone.current_cow".
+OCaml Native External Value walk_fds : (word -> descriptor -> unit) -> fds -> unit := "Hashtbl.iter".
+OCaml Native External Value wait : unit -> promise unit * waiter := "Lwt.wait".
+OCaml Native External Value force_spawn : reference (thread -> unit) -> thread -> unit := "Stdlib.(!)".
+OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
+OCaml Native External Value peek : word -> word -> string := "Guest.peek".
+OCaml Native External Value poke : word -> string -> unit := "Guest.poke".
+OCaml Native External Value build :
+  (thread -> proc) -> (thread -> guest_context) -> (guest_context -> nat -> word -> unit) ->
+  (proc -> option word -> guest_context -> thread) -> (thread -> thread -> unit) ->
+  (thread -> thread -> unit) -> (thread -> word) -> (proc -> word) ->
+  (word -> word -> unit) -> (thread -> word -> unit) -> (thread -> unit) -> (proc -> proc) ->
+  (proc -> proc -> inherited_field -> unit) -> (proc -> proc -> unit) -> (proc -> cow_view) ->
+  (proc -> proc -> bool) -> (thread -> nat -> word) -> (proc -> maps) ->
+  (word -> word -> string) -> (unit -> promise unit * waiter) -> (proc -> waiter -> unit) ->
+  (promise unit -> promise unit) -> (word -> string -> unit) -> clone_ops :=
+  "Kernel_clone.build_effects".

@@ -862,3 +862,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_syscall_providers.ml
 
 /unikernel/lx/kernel_syscall_providers.mli
+
+/unikernel/lx/kernel_clone_provider.ml
+
+/unikernel/lx/kernel_clone_provider.mli

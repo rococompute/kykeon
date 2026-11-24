@@ -580,33 +580,12 @@ let do_execve th path argv env = Exec_runtime.execute exec_effects th path argv 
 
 (* ---------------- clone ---------------- *)
 
-let clone_effects = {
-  Clone.parent=(fun t -> t.proc); copy_context=(fun t -> Guest.ctx_copy t.ctx); register=Guest.set;
-  new_thread=(fun p tid context -> new_thread ?tid p context);
-  copy_mask=(fun source target -> target.sigmask <- source.sigmask);
-  copy_altstack=(fun source target -> target.altstack <- source.altstack);
-  thread_id=(fun t -> t.tid); process_id=(fun p -> p.process_state.Process.proc_pid);
-  write32=Guest.set_u32; clear_tid=(fun t address -> t.clear_tid <- address);
-  spawn=(fun t -> !spawn_thread_ref t); allocate_process=(fun parent -> new_proc ~parent ());
-  inherit_field=(fun source target -> function
-    | Clone.Inherit_exe -> target.process_state <- Process.with_exe target.process_state source.process_state.Process.proc_exe
-    | Clone.Inherit_cmdline -> target.process_state <- Process.with_cmdline target.process_state source.process_state.Process.proc_cmdline
-    | Clone.Inherit_env -> target.process_state <- Process.with_env target.process_state source.process_state.Process.proc_env
-    | Clone.Inherit_umask -> target.process_state <- Process.with_umask target.process_state source.process_state.Process.proc_umask
-    | Clone.Inherit_brk_low -> target.process_state <- Process.with_brk_lo target.process_state source.process_state.Process.proc_brk_lo
-    | Clone.Inherit_brk -> target.process_state <- Process.with_brk target.process_state source.process_state.Process.proc_brk
-    | Clone.Inherit_brk_high -> target.process_state <- Process.with_brk_hi target.process_state source.process_state.Process.proc_brk_hi);
-  descriptors=(fun source target -> Hashtbl.iter (fun n f -> Descriptor_runtime.perform (fd_effects target) (Descriptor.copy_entry n f)) source.process_state.Process.proc_fds);
-  cow_state=(fun p -> let high=p.process_state.Process.proc_hvm in
-    let low,upper,borrowed=match high with None -> 0,0,false | Some h ->
-      let lo,hi=h.high_state.Memory.space_cow in lo,hi,Option.is_some h.high_state.Memory.space_parent_pages in
-    {Clone.clone_has_high=Option.is_some high; clone_translation=Option.map (fun g -> g.Guest.lo,g.Guest.hi) p.process_state.Process.proc_gspace;
-      clone_space=p.process_state.Process.proc_space; clone_cow_low=low; clone_cow_high=upper; clone_borrowed_pages=borrowed});
-  make_cow=(fun parent child -> make_cow_child ~parent child);
-  stack_pointer=(fun t index -> Guest.get t.ctx index); maps=(fun p -> p.process_state.Process.proc_maps); peek=Guest.peek;
-  waiter=Lwt.wait; store_waiter=(fun p waiter -> p.process_state <- Process.with_vfork_waiter p.process_state (Some waiter));
-  await=(fun promise -> promise); poke=Guest.poke
-}
+let clone_effects =
+  Kernel_clone_provider.make Guest.ctx_copy Guest.set
+    (fun process tid context -> new_thread ?tid process context) spawn_thread_ref
+    (fun parent -> new_proc ~parent ())
+    (fun target number fd -> Descriptor_runtime.perform (fd_effects target) (Descriptor.copy_entry number fd))
+    (fun parent child -> make_cow_child ~parent child) Guest.get
 let do_clone th flags newsp ptid tls ctid =
   Clone.perform clone_effects (Clone.begin_clone Guest.r_sp Guest.r_tpidr th flags newsp ptid tls ctid)
 

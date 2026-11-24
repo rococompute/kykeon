@@ -251,4 +251,44 @@ Definition perform initial :=
     (fun self => Native.Call_callback self initial)).
 End Execute.
 
-Definition main := (policy_exports, @perform).
+Definition inherit_state {P S : Type} (read : P -> S) (write : P -> S -> unit)
+    (exe : S -> string) (cmdline env : S -> list string)
+    (umask brk_low brk brk_high : S -> PrimInt63.int)
+    (set_exe : S -> string -> S) (set_cmdline set_env : S -> list string -> S)
+    (set_umask set_brk_low set_brk set_brk_high : S -> PrimInt63.int -> S)
+    source target field :=
+  let copy {A : Type} (get : S -> A) (set : S -> A -> S) :=
+    write target (set (read target) (get (read source))) in
+  match field with
+  | Inherit_exe => copy exe set_exe
+  | Inherit_cmdline => copy cmdline set_cmdline
+  | Inherit_env => copy env set_env
+  | Inherit_umask => copy umask set_umask
+  | Inherit_brk_low => copy brk_low set_brk_low
+  | Inherit_brk => copy brk set_brk
+  | Inherit_brk_high => copy brk_high set_brk_high
+  end.
+
+Definition current_cow {P H G S : Type}
+    (high : P -> option H) (window : P -> option G) (root : P -> PrimInt63.int)
+    (state : H -> S) (range : S -> PrimInt63.int * PrimInt63.int)
+    (borrowed : S -> bool) (window_low window_high : G -> PrimInt63.int) owner :=
+  let high := high owner in
+  let '(low, upper, parent) :=
+    match high with
+    | None => (0%uint63,0%uint63,false)
+    | Some handle =>
+        let '(lo, hi) := range (state handle) in
+        (lo,hi,borrowed (state handle))
+    end in
+  let space := root owner in
+  {| clone_has_high := match high with None => false | Some _ => true end;
+     clone_translation := match window owner with
+       | None => None | Some g => Some (window_low g,window_high g) end;
+     clone_space := space;
+     clone_cow_low := low;
+     clone_cow_high := upper;
+     clone_borrowed_pages := parent |}.
+
+Definition build_effects := @Build_effects.
+Definition main := (policy_exports, @perform, @inherit_state, @current_cow, @build_effects).

@@ -724,4 +724,13 @@ Definition read_ppid := @proc_ppid.
 Definition read_vfork_waiter := @proc_vfork_waiter.
 Definition read_signal_actions := @proc_sigact.
 
-Definition main := (@initial,@with_ppid,@with_fds,@with_cwd,@with_exe,@with_cmdline,@with_env,@with_brk_lo,@with_brk,@with_brk_hi,@with_sigreturn_pc,@with_threads,@with_status,@with_reaped,@with_vfork_waiter,@with_maps,@with_fmaps,@with_umask,@with_pgid,@with_fixed,@with_space,@with_gspace,@with_owned_space,@with_hvm,next_identifier,select_pid,select_group,masked_umask,@set_umask,@create_session,@read_pid,@read_fds,@read_cwd,@read_threads,@read_status,@read_space,@read_high_memory,@read_guest_window,@read_ppid,@read_vfork_waiter,@read_signal_actions).
+Definition read_exe := @proc_exe.
+Definition read_cmdline := @proc_cmdline.
+Definition read_env := @proc_env.
+Definition read_umask := @proc_umask.
+Definition read_brk_lo := @proc_brk_lo.
+Definition read_brk := @proc_brk.
+Definition read_brk_hi := @proc_brk_hi.
+Definition read_maps := @proc_maps.
+
+Definition main := (@initial,@with_ppid,@with_fds,@with_cwd,@with_exe,@with_cmdline,@with_env,@with_brk_lo,@with_brk,@with_brk_hi,@with_sigreturn_pc,@with_threads,@with_status,@with_reaped,@with_vfork_waiter,@with_maps,@with_fmaps,@with_umask,@with_pgid,@with_fixed,@with_space,@with_gspace,@with_owned_space,@with_hvm,next_identifier,select_pid,select_group,masked_umask,@set_umask,@create_session,@read_pid,@read_fds,@read_cwd,@read_threads,@read_status,@read_space,@read_high_memory,@read_guest_window,@read_ppid,@read_vfork_waiter,@read_signal_actions,@read_exe,@read_cmdline,@read_env,@read_umask,@read_brk_lo,@read_brk,@read_brk_hi,@read_maps).

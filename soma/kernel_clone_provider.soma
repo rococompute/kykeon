@@ -1,0 +1,42 @@
+(** Bind clone to current process storage, register contexts and the vfork waiter. *)
+From Soma Require Import Native.
+Import kernel_proc_layout_native guest_layout_native kernel_clone_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make :=
+  Native.Export (
+    read <- raw state_read ;; write <- raw state_write ;; high_read <- raw high_read ;;
+    owner <- raw thread_owner ;; context <- raw context ;; tid <- raw identifier ;;
+    mask <- raw mask ;; stack <- raw stack ;; put_mask <- raw put_mask ;; put_stack <- raw put_stack ;;
+    clear <- raw put_clear_tid ;; low <- raw low ;; high <- raw high ;;
+    pid <- raw pid ;; exe <- raw exe ;; cmdline <- raw cmdline ;; env <- raw environment ;;
+    umask <- raw umask ;; low_break <- raw break_low ;; brk <- raw break_now ;; high_break <- raw break_high ;;
+    maps <- raw process_maps ;; descriptors <- raw descriptors ;;
+    proc_high <- raw process_high ;; proc_window <- raw process_window ;; root <- raw process_root ;;
+    window <- raw window ;; range <- raw range ;; parent_pages <- raw parent_pages ;;
+    with_exe <- raw with_exe ;; with_cmdline <- raw with_cmdline ;; with_env <- raw with_env ;;
+    with_umask <- raw with_umask ;; with_low_break <- raw with_break_low ;;
+    with_break <- raw with_break ;; with_high_break <- raw with_break_high ;; with_waiter <- raw with_waiter ;;
+    inherit_state <- raw inherit_state ;; cow <- raw current_cow ;;
+    walk <- raw walk_fds ;; wait <- raw wait ;; spawn <- raw force_spawn ;;
+    write32 <- raw write32 ;; peek <- raw peek ;; poke <- raw poke ;; build <- raw build ;;
+    Native.Return (fun copy_context register new_thread spawn_ref new_process copy_descriptor
+      make_cow register_get =>
+      build owner (fun thread => copy_context (context thread)) register new_thread
+        (fun source target => put_mask target (mask source))
+        (fun source target => put_stack target (stack source)) tid (fun p => pid (read p))
+        write32 clear (fun thread => spawn spawn_ref thread) new_process
+        (inherit_state read write exe cmdline env umask low_break brk high_break
+          with_exe with_cmdline with_env with_umask with_low_break with_break with_high_break)
+        (fun source target => walk (fun number fd => copy_descriptor target number fd)
+          (descriptors (read source)))
+        (cow (fun p => proc_high (read p)) (fun p => proc_window (read p)) (fun p => root (read p))
+          high_read range (fun memory => match parent_pages memory with None => false | Some _ => true end)
+          (fun g => low (window g)) (fun g => high (window g)))
+        make_cow (fun thread => register_get (context thread)) (fun p => maps (read p))
+        peek wait (fun p waiter => write p (with_waiter (read p) (Some waiter)))
+        (fun promise => promise) poke)).
+
+Definition main := make.

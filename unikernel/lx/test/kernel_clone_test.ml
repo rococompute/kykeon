@@ -301,3 +301,63 @@ let () =
   ) [`Ready; `Wake; `Cancel];
   exact_exception_phases ();
   print_endline "PASS: clone borrowed waiter/stack aliases and Weak phases, saved Lwt scope, cancellation and exact exceptions"
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module S = Kernel_process in
+  let make id : O.proc =
+    { process_state = S.initial id None (Stdlib.Hashtbl.create 4) (Stdlib.Hashtbl.create 4) } in
+  let source = make 31 and target = make 32 in
+  let args = [Bytes.to_string (Bytes.of_string "argv")] in
+  let env = [Bytes.to_string (Bytes.of_string "ENV=borrowed")] in
+  let original = source.process_state in
+  let inherited =
+    original |> fun state -> S.with_exe state "program" |> fun state ->
+    S.with_cmdline state args |> fun state -> S.with_env state env |> fun state ->
+    S.with_umask state 0o321 |> fun state -> S.with_brk_lo state 400 |> fun state ->
+    S.with_brk state 500 |> fun state -> S.with_brk_hi state 600 in
+  source.process_state <- inherited;
+  let context = 7 in
+  let stack = (91,0,8192) in
+  let thread owner : O.thread =
+    { tid = 121; proc = owner; ctx = context; clear_tid = 0; alive = true;
+      sigmask = 17; altstack = stack; pending = []; interrupt = None } in
+  let first = thread source and next = thread target in
+  let called = ref None in
+  let spawn = ref (fun _ -> assert false) in
+  let effects = Kernel_clone_provider.make
+    ((+) 10) (fun _ _ _ -> ()) (fun _ _ _ -> next) spawn
+    (fun _ -> target) (fun _ _ _ -> assert false) (fun _ _ -> true) ( + ) in
+  List.iter (effects.inherit_field source target)
+    [C.Inherit_exe; C.Inherit_cmdline; C.Inherit_env; C.Inherit_umask;
+     C.Inherit_brk_low; C.Inherit_brk; C.Inherit_brk_high];
+  let copied = target.process_state in
+  assert (copied.S.proc_exe = "program" && copied.proc_cmdline == args && copied.proc_env == env);
+  assert (copied.proc_umask = 0o321 && copied.proc_brk_lo = 400 &&
+    copied.proc_brk = 500 && copied.proc_brk_hi = 600 && copied.proc_pid = 32);
+  first.sigmask <- 321;
+  effects.copy_mask first next;
+  effects.copy_altstack first next;
+  assert (next.sigmask = 321 && next.altstack == first.altstack);
+  assert (effects.parent first == source && effects.thread_id first = 121 &&
+    effects.copy_context first = 17 && effects.stack_pointer first 5 = 12);
+  spawn := (fun value -> called := Some value);
+  effects.spawn next;
+  assert (Option.get !called == next);
+  let map = [1024,4096] in
+  let parent_pages = Stdlib.Hashtbl.create 4 and pages = Stdlib.Hashtbl.create 4 in
+  let memory = Kernel_memory.space_initial 16384 31 parent_pages in
+  let high : O.hvm =
+    { high_state = Kernel_memory.space_fork 16384 32 450 650 pages (Some memory) } in
+  let guest = { Guest_layout.Layout.lo = 442; hi = 750; delta = 2;
+    page = Fun.id; cow_lo = 450; cow_hi = 650 } in
+  let with_cow = copied |> fun state -> S.with_space state 43 |> fun state ->
+    S.with_gspace state (Some guest) |> fun state -> S.with_hvm state (Some high) |> fun state ->
+    S.with_maps state map in
+  target.process_state <- with_cow;
+  let read = effects.cow_state target in
+  assert (read.clone_has_high && read.clone_space = 43 &&
+    read.clone_translation = Some (442,750) && read.clone_cow_low = 450 &&
+    read.clone_cow_high = 650 && read.clone_borrowed_pages);
+  assert (effects.maps target == map);
+  Printf.printf "PASS: checked clone providers read and mutate the original process, thread, and COW storage.\n"
