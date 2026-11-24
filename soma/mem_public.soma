@@ -1,0 +1,107 @@
+(** Native storage for the checked allocator policy and its public entry points. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import mem_public_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation intervals := (list (word * word)).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition low := 2097152%uint63.
+Definition alignment (page : word) (override : option word) :=
+  match override with Some explicit => explicit | None => page end.
+
+Record public_memory := {
+  api_page : word;
+  api_round_up : word -> word;
+  api_round_down : word -> word;
+  api_lo : word;
+  api_hi : Handles.reference word;
+  api_free : Handles.reference (list range);
+  api_effects : effects range;
+  api_init : Native.callback unit unit;
+  api_total_free : Native.callback unit word;
+  api_release : Native.callback word (Native.callback word unit);
+  api_reserve_at : Native.callback word (Native.callback word bool);
+  api_runs : Native.callback unit intervals;
+  api_alloc : allocator;
+  api_is_free : Native.callback word (Native.callback word bool);
+  api_reserve_free_in : Native.callback word (Native.callback word intervals)
+}.
+
+Definition build_operations high free : Native.program (effects range) :=
+  window <- Native.Call_callback user_window tt ;;
+  bounds <- Native.Call_callback set_bounds tt ;;
+  format <- Native.Call_callback describe_window tt ;;
+  initial <- Native.Call_callback initial_ranges tt ;;
+  round_down <- Native.Call_callback round_address_down tt ;;
+  round_up <- Native.Call_callback round_address_up tt ;;
+  reserve <- Native.Call_callback reserve_ranges tt ;;
+  allocation <- Native.Call_callback allocate_range tt ;;
+  free_in <- Native.Call_callback free_intersection tt ;;
+  get_high <- Native.New_callback (fun _ (_ : unit) => Native.Read_reference high) ;;
+  set_high <- Native.New_callback (fun _ value => Native.Write_reference high value) ;;
+  get_free <- Native.New_callback (fun _ (_ : unit) => Native.Read_reference free) ;;
+  set_free <- Native.New_callback (fun _ value => Native.Write_reference free value) ;;
+  zero <- Native.New_callback (fun _ value =>
+    count <- Native.Call_callback range_length value ;;
+    start <- Native.Call_callback range_start value ;;
+    Native.Call_callback clear_bytes (start,(0%uint63,count))) ;;
+  Native.Call_callback make_effects
+    (window,(get_high,(set_high,(get_free,(set_free,(initial,(round_down,(round_up,
+      (bounds,(reserve,(zero,(allocation,(free_in,format))))))))))))).
+
+Definition assemble : Native.program public_memory :=
+  page <- Native.Call_callback page_size tt ;;
+  round_up <- Native.Call_callback round_address_up tt ;;
+  round_down <- Native.Call_callback round_address_down tt ;;
+  high <- Native.New_reference 0%uint63 ;;
+  free <- Native.New_reference (nil : list range) ;;
+  effects <- build_operations high free ;;
+  begin_init <- Native.Call_callback init_action tt ;;
+  begin_reserve <- Native.Call_callback reserve_action tt ;;
+  begin_alloc <- Native.Call_callback allocate_action tt ;;
+  begin_free <- Native.Call_callback reserve_free_action tt ;;
+  invoke_init <- Native.Call_callback run_unit tt ;;
+  invoke_reserve <- Native.Call_callback run_boolean tt ;;
+  invoke_alloc <- Native.Call_callback run_address tt ;;
+  invoke_free <- Native.Call_callback run_pairs tt ;;
+  sum_ranges <- Native.Call_callback total_ranges tt ;;
+  discard_ranges <- Native.Call_callback release_ranges tt ;;
+  list_runs <- Native.Call_callback range_runs tt ;;
+  all_free <- Native.Call_callback ranges_are_free tt ;;
+  done_reserve <- Native.New_callback (fun _ value =>
+    answer <- Native.Call_callback boolean_result value ;;
+    Native.Call_callback done_action answer) ;;
+  init <- Native.New_callback (fun _ (_ : unit) =>
+    Native.tail_invoke (fun _ => invoke_init effects (begin_init low))) ;;
+  total_free <- Native.New_callback (fun _ (_ : unit) =>
+    ranges <- Native.Read_reference free ;;
+    Native.Return (sum_ranges ranges)) ;;
+  release <- Native.New_callback2 (fun _ start len =>
+    ranges <- Native.Read_reference free ;;
+    Native.Write_reference free (discard_ranges start len ranges)) ;;
+  reserve_at <- Native.New_callback2 (fun _ start len =>
+    Native.tail_invoke (fun _ => invoke_reserve effects (begin_reserve low start len done_reserve))) ;;
+  runs <- Native.New_callback (fun _ (_ : unit) =>
+    ranges <- Native.Read_reference free ;;
+    Native.Return (list_runs ranges)) ;;
+  allocate <- Native.New_callback2 (fun _ align len =>
+    Native.tail_invoke (fun _ => invoke_alloc effects (begin_alloc low (alignment page align) len))) ;;
+  alloc <- Native.Call_callback label_allocator allocate ;;
+  is_free <- Native.New_callback2 (fun _ start len =>
+    ranges <- Native.Read_reference free ;;
+    Native.Return (all_free start len ranges)) ;;
+  reserve_free_in <- Native.New_callback2 (fun _ start stop =>
+    Native.tail_invoke (fun _ => invoke_free effects (begin_free start stop))) ;;
+  Native.Return {|
+    api_page := page; api_round_up := round_up; api_round_down := round_down; api_lo := low;
+    api_hi := high; api_free := free; api_effects := effects; api_init := init;
+    api_total_free := total_free; api_release := release; api_reserve_at := reserve_at;
+    api_runs := runs; api_alloc := alloc; api_is_free := is_free; api_reserve_free_in := reserve_free_in
+  |}.
+
+Definition bindings := Native.Export assemble.
+Definition main := bindings.

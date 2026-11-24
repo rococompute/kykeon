@@ -99,3 +99,25 @@ let () =
   done) words) words) [None;Some (0,0x800000);Some (0x200001,0x800000)];
  O.hook:=(fun _ -> ());
  Printf.printf "PASS: %d actual Mem entry-point state and raw provider/fault identity comparisons.\n%!" !count
+
+let () =
+ let module Frozen = Mem_runtime_frozen in
+ let existing = [range 0x200000 0x10000 true] in
+ let run hi free (effects : Allocator_policy.range P.effects) total runs is_free release alloc =
+  hi := 0x800000;
+  free := existing;
+  assert (effects.hi () = 0x800000 && effects.free () == existing);
+  let before = total (), runs (), is_free 0x200000 4096 in
+  let allocated = alloc 4096 in
+  release 0x200000 4096;
+  assert (effects.free () == !free);
+  before, allocated, !hi, !free
+ in
+ let frozen =
+  run Frozen.hi Frozen.free Frozen.effects Frozen.total_free Frozen.runs Frozen.is_free Frozen.release
+    (Frozen.alloc ?align:None) in
+ let generated =
+  run Real.hi Real.free Real.effects Real.total_free Real.runs Real.is_free Real.release
+    (Real.alloc ?align:None) in
+ assert (frozen = generated);
+ Printf.printf "PASS: the public allocator borrows its state cells and preserves default alignment and release.\n%!"

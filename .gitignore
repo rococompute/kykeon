@@ -584,3 +584,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_compat_arguments_native.mli
 /unikernel/lx/kernel_socket_runtime.ml
 /unikernel/lx/kernel_socket_runtime.mli
+
+/unikernel/lx/mem.ml
+/unikernel/lx/mem.mli
+/unikernel/lx/mem_bindings.mli

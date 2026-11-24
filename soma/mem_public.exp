@@ -1,0 +1,5 @@
+Theorem unlabelled_alignment_defaults_to_page : forall page, alignment page None = page.
+Proof. reflexivity. Qed.
+
+Theorem explicit_alignment_is_borrowed : forall page align, alignment page (Some align) = align.
+Proof. reflexivity. Qed.

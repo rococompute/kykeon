@@ -1,0 +1,80 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation word := PrimInt63.int.
+Local Notation intervals := (list (word * word)).
+OCaml Native External Type range := "Allocator_policy.range".
+OCaml Native External Type action (R : Type) := "Mem_runtime.action".
+OCaml Native External Type effects (R : Type) := "Mem_runtime.effects".
+OCaml Native External Type result := "Mem_runtime.result".
+
+OCaml Native External Value page_size : word := "Allocator_policy.page".
+OCaml Native External Value round_address_up : word -> word := "Allocator_policy.round_up".
+OCaml Native External Value round_address_down : word -> word := "Allocator_policy.round_down".
+OCaml Native External Value initial_ranges : word -> word -> list range := "Allocator_policy.initial".
+OCaml Native External Value reserve_ranges :
+  word -> word -> word -> word -> list range -> option (list range * list range) :=
+  "Allocator_policy.reserve_at".
+OCaml Native External Value allocate_range : word -> word -> list range -> option word :=
+  "Allocator_policy.allocation".
+OCaml Native External Value free_intersection :
+  word -> word -> list range -> (list range * intervals) :=
+  "Allocator_policy.reserve_free_in".
+OCaml Native External Value total_ranges : list range -> word := "Allocator_policy.total_free".
+OCaml Native External Value release_ranges : word -> word -> list range -> list range :=
+  "Allocator_policy.release".
+OCaml Native External Value range_runs : list range -> intervals := "Allocator_policy.runs".
+OCaml Native External Value ranges_are_free : word -> word -> list range -> bool :=
+  "Allocator_policy.is_free".
+
+OCaml Native External Value user_window : unit -> option (word * word) := "Guest.user_memory".
+OCaml Native External Value set_bounds : word -> word -> unit := "Guest.set_bounds".
+OCaml Native External Callback clear_bytes : word -> word -> word -> unit := "Guest.raw_memset".
+OCaml Native Get range_start : range -> word := "start".
+OCaml Native Get range_length : range -> word := "len".
+OCaml Native External Value describe_window : word -> word -> word -> string :=
+  "Printf.sprintf" With "solo5 user memory [0x%x, 0x%x) does not cover 0x%x".
+
+OCaml Native Build make_effects :
+  (unit -> option (word * word)) ->
+  Native.callback unit word ->
+  Native.callback word unit ->
+  Native.callback unit (list range) ->
+  Native.callback (list range) unit ->
+  (word -> word -> list range) ->
+  (word -> word) ->
+  (word -> word) ->
+  (word -> word -> unit) ->
+  (word -> word -> word -> word -> list range -> option (list range * list range)) ->
+  Native.callback range unit ->
+  (word -> word -> list range -> option word) ->
+  (word -> word -> list range -> (list range * intervals)) ->
+  (word -> word -> word -> string) ->
+  effects range :=
+  "user_memory" "hi" "put_hi" "free" "put_free" "initial" "round_down" "round_up"
+  "bounds" "reserve" "zero" "allocation" "free_in" "window_message".
+
+OCaml Native External Value init_action : word -> action range := "Mem_runtime.init".
+OCaml Native Constructor boolean_result : bool -> result := "Mem_runtime.Boolean" 1.
+OCaml Native Constructor done_action : result -> action range := "Mem_runtime.Done" 1.
+OCaml Native External Value reserve_action :
+  word -> word -> word -> Native.callback bool (action range) -> action range :=
+  "Mem_runtime.reserve_at".
+OCaml Native External Value allocate_action :
+  word -> word -> word -> action range := "Mem_runtime.alloc".
+OCaml Native External Value reserve_free_action :
+  word -> word -> action range := "Mem_runtime.reserve_free_in".
+OCaml Native External Value run_unit :
+  effects range -> action range -> unit := "Mem_runtime.run_unit".
+OCaml Native External Value run_boolean :
+  effects range -> action range -> bool := "Mem_runtime.run_boolean".
+OCaml Native External Value run_address :
+  effects range -> action range -> option word := "Mem_runtime.run_address".
+OCaml Native External Value run_pairs :
+  effects range -> action range -> intervals := "Mem_runtime.run_pairs".
+
+OCaml Native Callable allocator Optional align :=
+  forall (align : option word), word -> option word.
+OCaml Native Wrap label_allocator :
+  Native.callback (option word) (Native.callback word (option word)) -> allocator.
