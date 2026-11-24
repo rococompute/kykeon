@@ -1,0 +1,4 @@
+Theorem injected_memory_assembles_before_invocation : forall A read peek zero set16 set32 poke,
+  @create A read peek zero set16 set32 poke =
+  Native.Export (@create_program A read peek zero set16 set32 poke).
+Proof. reflexivity. Qed.

@@ -15,3 +15,7 @@ Theorem known_pair_requires_length : forall creator data_pointer,
 Proof. reflexivity. Qed.
 Theorem byte_conversion_roundtrip : forall c, ascii_of_nat (byte_nat 8 (ascii_word c)) = c.
 Proof. intros [a b c d e f g h]. destruct a,b,c,d,e,f,g,h; reflexivity. Qed.
+
+Theorem completed_socket_performs_no_memory_access : forall A memory invalid failure default_parse parse clear (value : A),
+  perform_with memory invalid failure default_parse parse clear (Socket_done value) = value.
+Proof. reflexivity. Qed.

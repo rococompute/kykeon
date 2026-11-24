@@ -1,0 +1,33 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type socket_action (A : Type) := "Kernel_socket.socket_action".
+OCaml Native External Value get32 : (word -> word) := "Guest.get_u32".
+OCaml Native External Value peek : (word -> nat -> string) := "Guest.peek".
+OCaml Native External Value memset : (word -> word -> nat -> unit) := "Guest.memset".
+OCaml Native External Value set16 : (word -> word -> unit) := "Guest.set_u16".
+OCaml Native External Value set32 : (word -> word -> unit) := "Guest.set_u32".
+OCaml Native External Value poke : (word -> string -> unit) := "Guest.poke".
+OCaml Native External Value invalid_arg : forall A : Type, (string -> A) := "Stdlib.invalid_arg".
+OCaml Native External Value failwith : forall A : Type, (string -> A) := "Stdlib.failwith".
+OCaml Native External Value parse_native : (string -> option word) := "Stdlib.int_of_string_opt".
+
+OCaml Native External Value assemble : forall A : Type,
+  (word -> word) -> (word -> nat -> string) -> (word -> word -> nat -> unit) ->
+  (word -> word -> unit) -> (word -> word -> unit) -> (word -> string -> unit) ->
+  (string -> A) -> (string -> A) -> (string -> option word) ->
+  option (string -> option word) -> option (unit -> unit) -> socket_action A -> A :=
+  "Kernel_socket.assemble".
+
+OCaml Native Callable socket_callable Optional parse clear_error :=
+  forall (A : Type) (parse : option (string -> option word)) (clear_error : option (unit -> unit)),
+  socket_action A -> A.
+OCaml Native External Value as_callback : forall A : Type,
+  (option (string -> option word) -> option (unit -> unit) -> socket_action A -> A) ->
+  Native.callback (option (string -> option word))
+    (Native.callback (option (unit -> unit)) (Native.callback (socket_action A) A)) := "Fun.id".
+OCaml Native Wrap label_socket : forall A : Type,
+  Native.callback (option (string -> option word))
+    (Native.callback (option (unit -> unit)) (Native.callback (socket_action A) A)) -> socket_callable A.

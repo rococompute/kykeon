@@ -1,11 +1,20 @@
 (** Socket address/option policies. Peek replies obey the guest-memory
     primitive's exact-length-or-fault contract. All effects are requests. *)
 From Corelib Require Import PrimInt63.
+From Corelib Require Extraction.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
-Import kernel_policy.
 Import ListNotations.
 Local Open Scope string_scope.
 Local Open Scope nat_scope.
+Definition zero := 0%uint63.
+Definition one := 1%uint63.
+Definition eq := PrimInt63.eqb.
+Definition lt := PrimInt63.ltsb.
+Definition le := PrimInt63.lesb.
+Definition add := PrimInt63.add.
+Definition sub := PrimInt63.sub.
+Definition word_min a b := if le a b then a else b.
+Definition reverse {A} (items : list A) := rev_append items [].
 Definition byte_string values := string_of_list_ascii (map ascii_of_nat values).
 Definition byte_at text index := match String.get index text with Some c => c | None => ascii_of_nat 0 end.
 Definition ascii_word c := let '(Ascii a b c d e f g h) := c in
@@ -117,4 +126,62 @@ Definition get_option view level option data_pointer length_pointer := match vie
     if eq level one && eq option 4%uint63 then Socket_clear_error finish else finish
 | Socket_other => if eq data_pointer zero then Socket_done zero else Socket_store32 data_pointer zero (Socket_done zero)
 end.
-Definition main := (read_sockaddr, write_sockaddr, get_option).
+
+Abbreviation word := PrimInt63.int.
+
+Record memory := {
+  mem_read : word -> word;
+  mem_peek : word -> nat -> string;
+  mem_zero : word -> word -> nat -> unit;
+  mem_store16 : word -> word -> unit;
+  mem_store32 : word -> word -> unit;
+  mem_poke : word -> string -> unit
+}.
+
+(* The native unit reply must be evaluated before the next action. Keep
+   this argument through extraction so a unit pattern cannot erase it. *)
+Definition after_effect {A} (next : A) (_ : unit) := next.
+Extraction NoInline after_effect.
+
+Definition default_clear (_ : unit) := tt.
+
+(* The original optional parameters are supplied on every recursive call.
+   Keeping those option arguments preserves the native and bytecode GC points. *)
+Fixpoint perform_with {A} (memory : memory) (invalid failure : string -> A)
+    (default_parse : string -> option word) (supplied_parse : option (string -> option word))
+    (supplied_clear : option (unit -> unit)) (action : socket_action A) : A :=
+  let parse := match supplied_parse with Some f => f | None => default_parse end in
+  let clear_error := match supplied_clear with Some f => f | None => default_clear end in
+  match action with
+  | Socket_done value => value
+  | Socket_read32 address next =>
+      perform_with memory invalid failure default_parse (Some parse) (Some clear_error) (next (mem_read memory address))
+  | Socket_peek address size next =>
+      perform_with memory invalid failure default_parse (Some parse) (Some clear_error) (next (mem_peek memory address size))
+  | Socket_zero address size next =>
+      perform_with memory invalid failure default_parse (Some parse) (Some clear_error)
+        (after_effect next (mem_zero memory address 0%uint63 size))
+  | Socket_store16 address value next =>
+      perform_with memory invalid failure default_parse (Some parse) (Some clear_error)
+        (after_effect next (mem_store16 memory address value))
+  | Socket_store32 address value next =>
+      perform_with memory invalid failure default_parse (Some parse) (Some clear_error)
+        (after_effect next (mem_store32 memory address value))
+  | Socket_poke address bytes next =>
+      perform_with memory invalid failure default_parse (Some parse) (Some clear_error)
+        (after_effect next (mem_poke memory address bytes))
+  | Socket_parse text next =>
+      perform_with memory invalid failure default_parse (Some parse) (Some clear_error) (next (parse text))
+  | Socket_clear_error next =>
+      perform_with memory invalid failure default_parse (Some parse) (Some clear_error) (after_effect next (clear_error tt))
+  | Socket_invalid message => invalid message
+  | Socket_failure message => failure message
+  end.
+
+Definition assemble {A} read peek zero store16 store32 poke
+    (invalid failure : string -> A) (default_parse : string -> option word) :=
+  let providers := {| mem_read := read; mem_peek := peek; mem_zero := zero;
+    mem_store16 := store16; mem_store32 := store32; mem_poke := poke |} in
+  perform_with providers invalid failure default_parse.
+
+Definition main := (read_sockaddr, write_sockaddr, get_option, @assemble).

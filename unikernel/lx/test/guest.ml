@@ -15,3 +15,8 @@ let set_u32 a value = !abi_set_u32 a value
 let set_u64 a value = !abi_set_u64 a value
 let poke a value = !abi_poke a value
 let get_u64 a = !abi_get_u64 a
+
+let socket_get_u32 : (int -> int) ref = ref (fun _ -> assert false)
+let socket_peek : (int -> int -> string) ref = ref (fun _ _ -> assert false)
+let get_u32 a = !socket_get_u32 a
+let peek a n = !socket_peek a n

@@ -1,0 +1,29 @@
+(** Bind the checked socket runner to the unchanged Guest memory interface. *)
+From Soma Require Native.
+Import kernel_socket_runtime_native.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition create_program {A} read peek zero set16 set32 poke :=
+  run <- Native.Call_callback (assemble A) tt ;;
+  invalid <- Native.Call_callback (invalid_arg A) tt ;;
+  failure <- Native.Call_callback (failwith A) tt ;;
+  default_parse <- Native.Call_callback parse_native tt ;;
+  let run := run read peek zero set16 set32 poke invalid failure default_parse in
+  as_callback <- Native.Call_callback (as_callback A) tt ;;
+  Native.Call_callback (label_socket A) (as_callback run).
+
+Definition create {A} read peek zero set16 set32 poke :=
+  Native.Export (@create_program A read peek zero set16 set32 poke).
+
+Definition perform {A} := Native.Export (
+  read <- Native.Call_callback get32 tt ;;
+  peek <- Native.Call_callback peek tt ;;
+  zero <- Native.Call_callback memset tt ;;
+  set16 <- Native.Call_callback set16 tt ;;
+  set32 <- Native.Call_callback set32 tt ;;
+  poke <- Native.Call_callback poke tt ;;
+  @create_program A read peek zero set16 set32 poke).
+
+Definition main := (@create,@perform).

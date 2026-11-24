@@ -42,7 +42,7 @@ module Transport_runtime = Kernel_transport
 module Io = Kernel_io
 module Io_runtime = Kernel_io
 module Socket = Kernel_socket
-module Socket_memory = Kernel_socket_adapter.Make(Guest)
+module Socket_memory = Kernel_socket_runtime
 module Signal = Kernel_signal
 let signal_memory = {
   Signal.get_register=Guest.get;set_register=Guest.set;get_u32=Guest.get_u32;get_u64=Guest.get_u64;
