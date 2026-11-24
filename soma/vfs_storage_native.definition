@@ -19,3 +19,7 @@ OCaml Native Inline Build make_file : data -> kind := "File" "data".
 OCaml Native Inline Build make_mem : buffer -> word -> data := "Mem" "b" "size".
 OCaml Native Constructor make_error : word -> exception_value := "Err" 1 In node.
 OCaml Native Case classify_error : exception_value -> option word := "Err" 1 In node.
+
+OCaml Native Record Factory raw_node :
+  Handles.reference word -> kind -> word -> timestamp -> word -> node :=
+  "ino" "kind" "mode" "mtime" "nlink" Reading "ino".

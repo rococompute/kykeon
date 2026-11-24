@@ -10,4 +10,5 @@ Definition memory_file contents length := Native.Export (
 
 Definition inode_error errno := Native.Export (Native.Call_callback make_error errno).
 Definition inode_errno error := Native.Export (Native.Call_callback classify_error error).
-Definition main := (memory_file,inode_error,inode_errno).
+Definition node_factory := Native.Export (Native.Call_callback raw_node tt).
+Definition main := (memory_file,inode_error,inode_errno,node_factory).
