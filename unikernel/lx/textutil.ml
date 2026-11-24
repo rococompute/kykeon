@@ -12,7 +12,7 @@ module SA = Textutil_sort_adapter
 module D = Textutil_diff
 module DT = Textutil_date_adapter
 module SQ = Textutil_seq_adapter
-module MT = Textutil_mktemp_adapter
+module MT = Textutil_mktemp
 module CS = Textutil_checksum_adapter
 module DC = Textutil_diff_command
 module SC = Textutil_sort_command_native
@@ -44,7 +44,7 @@ let frontend_native = {
    runner_paste=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Paste opts operands);
    runner_comm=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Comm opts operands);
    runner_diff=(fun formatter ctx opts operands->DC.native_run ctx formatter opts operands);
-   runner_cmp=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Cmp opts operands);runner_mktemp=MT.run;
+   runner_cmp=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Cmp opts operands);runner_mktemp=(snd MT.native_services);
    runner_checksum=(fun algorithm ctx opts files->CS.run ctx algorithm opts files)};
   tac_text=P.tac_text;reverse_text=P.reverse_text;strftime=DT.strftime};
  getopt=(fun table args->getopt ?numeric:table.Textutil_options.numeric table.Textutil_options.options args);
@@ -156,7 +156,7 @@ let cmp ctx args =
 
 (* ---------- mktemp ---------- *)
 
-let rng = MT.rng
+let rng = fst MT.native_services
 
 let mktemp ctx args =
   Textutil_frontend.run frontend_native Textutil_frontend.Mktemp ctx args

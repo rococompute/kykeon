@@ -1,0 +1,34 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type time := "Float.t".
+OCaml Native External Type rng_state := "Random.State.t".
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Callback raw_has : list (string * option string) -> string -> bool := "Cmd.has".
+OCaml Native External Callback raw_value : list (string * option string) -> string -> option string := "Cmd.value".
+OCaml Native External Value raw_character : string -> word -> ascii := "String.get".
+OCaml Native External Value random_word : rng_state -> word -> word := "Random.State.int".
+OCaml Native External Callback make_random : Native.vector word -> rng_state := "Random.State.make".
+OCaml Native External Callback float_word : time -> word := "int_of_float".
+OCaml Native External Callback float_constant : word -> time := "Float.of_int".
+OCaml Native External Callback float_multiply : time -> time -> time := "Stdlib.( *. )".
+OCaml Native External Value clock_reference : reference (unit -> time) := "Vfs.now".
+OCaml Native External Value get_variable : context -> string -> option string := "Cmd.getenv".
+OCaml Native Get working_dir : context -> string := "cwd".
+OCaml Native Get output : context -> (string -> promise unit) := "out".
+OCaml Native Get error_output : context -> (string -> promise unit) := "err".
+OCaml Native External Callback lookup : forall (cwd : string), string -> option node := "Vfs.lookup".
+OCaml Native External Callback parent : forall (cwd : string), string -> (node * string)%type := "Vfs.parent".
+OCaml Native External Callback allocate_directory : word -> Native.table string node := "Hashtbl.create".
+OCaml Native Constructor directory_kind : Native.table string node -> kind := "Vfs.Dir" 1.
+OCaml Native External Callback make_node : kind -> word -> node := "Vfs.mk".
+OCaml Native External Callback make_file : forall (mode : word), string -> node := "Vfs.new_file".
+OCaml Native Tag is_vfs_error : exception_value -> bool := "Vfs.Err" 1.
+OCaml Native Set change_time : node -> time -> unit := "mtime".
+OCaml Native External Value insert_node : node -> string -> node -> unit := "Vfs.add".
+OCaml Native External Value dereference : forall (A : Type), reference A -> A := "Stdlib.(!)".
+OCaml Native External Value change_reference : forall (A : Type), reference A -> A -> unit := "Stdlib.(:=)".

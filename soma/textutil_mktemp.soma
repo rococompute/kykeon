@@ -105,4 +105,149 @@ Definition mktemp_step {F R N} native (action : mktemp_action F R N) := match ac
     let name := base ++ random ++ suffix options in let path := if in_tmp then join_path tmpdir name else name in
     lookup_attempt state options tmpdir in_tmp base count counter path)
 | _ => action end.
-Definition main := (@mktemp_start,@mktemp_step,trailing_x,join_path,@lookup_attempt,@random_name).
+Definition policy_entries := (@mktemp_start,@mktemp_step,trailing_x,join_path,@lookup_attempt,@random_name).
+
+From Soma Require Import Native.
+Import textutil_mktemp_primitives.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Runtime.
+Context {F R N : Type}.
+
+Record operations := {
+  get_rng : unit -> option R;
+  set_rng : R -> unit;
+  clock : unit -> F;
+  seed : Native.callback F R;
+  random : R -> word -> word;
+  environment : string -> option string;
+  path_exists : Native.callback string bool;
+  parent_node : Native.callback string (option ((N * string)%type));
+  new_node : Native.callback bool N;
+  set_time : Native.callback ((N * F)%type) unit;
+  install : N -> string -> N -> unit;
+  out : string -> promise unit;
+  error : string -> promise unit
+}.
+
+Definition execute_step native e (run : Native.callback (mktemp_action F R N) (promise word)) action :=
+  let continue next := Native.Call_callback run next in
+  let invoke {A} (primitive : unit -> A) next :=
+    Native.Invoke primitive (fun value => continue (next value)) in
+  let after text output next :=
+    Native.Promise_bind (fun _ => output text) (fun _ => Native.Export (continue next)) in
+  match action with
+  | Mktemp_done status => Native.Promise_return status
+  | Mktemp_out text next => after text (out e) next
+  | Mktemp_error text next => after text (error e) next
+  | Mktemp_get_rng next => invoke (get_rng e) next
+  | Mktemp_clock next => invoke (clock e) next
+  | Mktemp_seed time next =>
+      state <- Native.Call_callback (seed e) time ;;
+      continue (next state)
+  | Mktemp_set_rng state next => invoke (fun _ => set_rng e state) (fun _ => next)
+  | Mktemp_random state bound next => invoke (fun _ => random e state bound) next
+  | Mktemp_environment name next => invoke (fun _ => environment e name) next
+  | Mktemp_exists path next =>
+      present <- Native.Call_callback (path_exists e) path ;;
+      continue (next present)
+  | Mktemp_parent path next =>
+      parent <- Native.Call_callback (parent_node e) path ;;
+      continue (next parent)
+  | Mktemp_new_node directory next =>
+      created <- Native.Call_callback (new_node e) directory ;;
+      continue (next created)
+  | Mktemp_set_time node time next =>
+      changed <- Native.Call_callback (set_time e) (node,time) ;;
+      continue next
+  | Mktemp_install parent name node next =>
+      invoke (fun _ => install e parent name node) (fun _ => next)
+  | native_step => continue (mktemp_step native native_step)
+  end.
+
+Definition run_program native e opts operands :=
+  interpret <- Native.New_callback (execute_step native e) ;;
+  Native.Call_callback interpret (mktemp_start opts operands).
+End Runtime.
+
+Definition options_program parsed :=
+  suffix_value <- Native.Call_callback raw_value (parsed,"suffix") ;;
+  temp_value <- Native.Call_callback raw_value (parsed,"tmpdir") ;;
+  parent_value <- Native.Call_callback raw_value (parsed,"p") ;;
+  use_tmp <- Native.Call_callback raw_has (parsed,"t") ;;
+  tmpdir_seen <- Native.Call_callback raw_has (parsed,"tmpdir") ;;
+  parent_seen <- Native.Call_callback raw_has (parsed,"p") ;;
+  quiet_requested <- Native.Call_callback raw_has (parsed,"q") ;;
+  dry <- Native.Call_callback raw_has (parsed,"u") ;;
+  dir <- Native.Call_callback raw_has (parsed,"d") ;;
+  Native.Return {|directory := dir; dry_run := dry; quiet := quiet_requested;
+    p_present := parent_seen; tmpdir_present := tmpdir_seen; use_tmpdir := use_tmp;
+    p_value := parent_value; tmpdir_value := temp_value;
+    suffix := match suffix_value with Some text => text | None => "" end|}.
+Definition options parsed := Native.Export (options_program parsed).
+
+Definition seed_program timestamp :=
+  factor <- Native.Call_callback float_constant 1000%uint63 ;;
+  scaled <- Native.Call_callback float_multiply (timestamp,factor) ;;
+  bits <- Native.Call_callback float_word scaled ;;
+  words <- Native.Vector_of_list [PrimInt63.land bits 1073741823%uint63;1729%uint63] ;;
+  Native.Call_callback make_random words.
+
+Definition parent_program ctx path :=
+  Native.Protect (
+    cwd <- Native.Call_callback working_dir ctx ;;
+    result <- Native.Call_callback parent (cwd,path) ;;
+    Native.Return (Some result))
+    (fun error =>
+      known <- Native.Call_callback is_vfs_error error ;;
+      if known then Native.Return None else Native.Throw error).
+
+Definition exists_program ctx path :=
+  cwd <- Native.Call_callback working_dir ctx ;;
+  found <- Native.Call_callback lookup (cwd,path) ;;
+  Native.Return (match found with Some _ => true | None => false end).
+
+Definition node_program (directory : bool) :=
+  if directory then
+    table <- Native.Call_callback allocate_directory 8%uint63 ;;
+    kind <- Native.Call_callback directory_kind table ;;
+    Native.Call_callback make_node (kind,448%uint63)
+  else Native.Call_callback make_file (384%uint63,"").
+
+Definition command_program native get_rng set_rng clock random install ctx parsed operands :=
+  opts <- options_program parsed ;;
+  getenv <- Native.Call_callback get_variable tt ;;
+  query_exists <- Native.New_callback (fun _ => exists_program ctx) ;;
+  parent <- Native.New_callback (fun _ => parent_program ctx) ;;
+  create <- Native.New_callback (fun _ => node_program) ;;
+  seed <- Native.New_callback (fun _ => seed_program) ;;
+  stdout <- Native.Call_callback output ctx ;;
+  stderr <- Native.Call_callback error_output ctx ;;
+  run_program native {|get_rng := get_rng; set_rng := set_rng; clock := clock;
+    seed := seed; random := random; environment := getenv ctx; path_exists := query_exists;
+    parent_node := parent; new_node := create; set_time := change_time; install := install;
+    out := stdout; error := stderr|} opts operands.
+
+Definition native_services := Native.Export (
+  rng <- Native.New_reference (None : option rng_state) ;;
+  read_rng <- Native.Call_callback (dereference (option rng_state)) tt ;;
+  write_rng <- Native.Call_callback (change_reference (option rng_state)) tt ;;
+  read_clock <- Native.Call_callback (dereference (unit -> time)) tt ;;
+  clock <- Native.Call_callback clock_reference tt ;;
+  get_char <- Native.Call_callback raw_character tt ;;
+  random <- Native.Call_callback random_word tt ;;
+  install <- Native.Call_callback insert_node tt ;;
+  let native := {|strict_character := get_char|} in
+  run <- Native.New_callback3 (fun _ =>
+    command_program native (fun _ => read_rng rng)
+      (fun state => write_rng rng (Some state))
+      (fun _ => read_clock clock tt) random install) ;;
+  Native.Return (rng,run)).
+
+Definition run_with {F R N} (e : @operations F R N) opts operands := Native.Export (
+  get_char <- Native.Call_callback raw_character tt ;;
+  run_program {|strict_character := get_char|} e opts operands).
+
+Definition main := (policy_entries, options, native_services, @run_with).

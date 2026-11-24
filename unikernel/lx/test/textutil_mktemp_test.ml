@@ -18,6 +18,11 @@ let setup collision=
  List.iter(fun path->ignore(Vfs.mkdir_p path))["/work";"/tmp";"/env";"/chosen"];
  if collision then List.iter(fun path->Vfs.install path(Vfs.new_file ~mode:0o644 "old"))
    ["/work/aaa";"/tmp/aaa";"/env/aaa";"/chosen/aaa"]
+let checked_operations (e : ('f,'r,'n) A.operations) : ('f,'r,'n) P.operations = {
+ P.get_rng=e.get_rng;set_rng=e.set_rng;clock=e.clock;seed=e.seed;random=e.random;
+ environment=e.environment;path_exists=e.exists;parent_node=e.parent;new_node=e.new_node;
+ set_time=(fun (node,time) -> e.set_time node time);install=e.install;out=e.out;error=e.error;
+}
 let run ?fault ?force ?(collision=false) ?(fresh=true) ?(async=false) ?(time=1700000000.123) ?(env=[]) original args=
  setup collision;O.reset ?fault ?force();
  let initial=if fresh then None else Some(Random.State.make[|271828;1729|])in
@@ -37,7 +42,7 @@ let run ?fault ?force ?(collision=false) ?(fresh=true) ?(async=false) ?(time=170
  }in
  let action()=if original then O.mktemp ctx args else
    match Cmd.getopt[(["d";"directory"],Cmd.No);(["u";"dry-run"],No);(["q";"quiet"],No);(["p"],Req);(["tmpdir"],Opt);(["t"],No);(["suffix"],Req)]args with
-   |Error e->Cmd.usage ctx "mktemp"e 1|Ok(opts,operands)->A.run_with ops(A.options opts)operands in
+   |Error e->Cmd.usage ctx "mktemp"e 1|Ok(opts,operands)->P.run_with (checked_operations ops) (P.options opts) operands in
  let result=capture(fun()->Lwt_main.run(action()))in
  result,List.rev !(O.events),snapshot(),rng_view(if original then !O.rng else !A.rng),!Vfs.next_ino,!ticks
 let check ?fault ?force ?collision ?fresh ?async ?time ?env args=

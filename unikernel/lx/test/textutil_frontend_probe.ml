@@ -7,6 +7,7 @@ module Real_transform=Textutil_transform_command_adapter
 module Real_transform_source=Textutil_transform_command
 module Real_diff=Textutil_diff_command_adapter
 module Real_mktemp=Textutil_mktemp_adapter
+module Real_mktemp_source=Textutil_mktemp
 module Real_checksum=Textutil_checksum_adapter
 module Real_seq=Textutil_seq_adapter
 module Real_date=Textutil_date_adapter
@@ -124,6 +125,12 @@ module Diff_policy=struct
  let rewrite_arguments args=emit"diff-arguments"[alias expected_arguments args];let rewritten=Textutil_diff_command.rewrite_arguments args in expected_parser_arguments:=Some(Obj.repr rewritten);rewritten
 end
 module Mktemp=struct include Real_mktemp let run ctx opts files=runner"mktemp"Real_mktemp.run ctx opts files end
+module Mktemp_source=struct
+ include Real_mktemp_source
+ let native_services =
+  let rng,run = Real_mktemp_source.native_services in
+  rng,(fun ctx opts files -> runner "mktemp" run ctx opts files)
+end
 module Checksum=struct
  include Real_checksum
  let run ctx algorithm opts files=emit"checksum-algorithm"[alias expected_algorithm algorithm;algorithm];runner"checksum"(fun ctx opts files->Real_checksum.run ctx algorithm opts files)ctx opts files

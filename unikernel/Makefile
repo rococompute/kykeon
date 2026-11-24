@@ -658,7 +658,7 @@ clean:
 
 .PHONY: all clean test test-soma soma-allocator soma-shell soma-kernel
 
-lx/textutil_mktemp.ml: ../soma/textutil_mktemp.soma ../soma/textutil_mktemp.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/generate-allocator.py
+lx/textutil_mktemp.ml: ../soma/textutil_mktemp.soma ../soma/textutil_mktemp.exp ../soma/textutil_mktemp_primitives.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module textutil_mktemp
 
 lx/textutil_mktemp.mli: lx/textutil_mktemp.ml

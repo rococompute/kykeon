@@ -68,6 +68,7 @@ let fs_state()=
  in visit""Vfs.root
 let real_observe old kind args mode mutate=
  H.reset();reset_fs();ignore(Vfs.mkdir_p"/tmp");Textutil_mktemp_adapter.rng:=Some(Random.State.make[|77;128;3|]);
+ (fst Textutil_mktemp.native_services):=Some(Random.State.make[|77;128;3|]);
  let queue=Queue.create()and trace=ref[]and out=Buffer.create 64 and err=Buffer.create 64 in
  let emit label text=trace:=(label,text,Lwt.get H.context)::!trace in
  let operation label value=
