@@ -34,7 +34,9 @@ let run ?fault ?(kind=0) ?(dir="/work") ?(presence=1) ?(init=0) ?(commit=0) ?(in
   run=(fun cwd actual argv->O.emit(Printf.sprintf"run:%s:%s:%d"cwd(String.concat"|"argv)!state);aliases:=(actual==env)::!aliases;perform argv);
   missing=O.missing;failed=O.failed;ready=O.ready;
  }in O.effects:=Some ops;
- let result=Lwt.with_value O.context(Some 12)(fun()->phase ~cancel:(cancel||init_mode=5||commit_mode=5)(fun()->if original then O.run env else A.run ops env))in
+ let production={Boot_jj.setting=ops.setting;lookup=ops.lookup;clock=ops.clock;run_program=ops.run;
+  missing=ops.missing;failed=ops.failed;ready=ops.ready}in
+ let result=Lwt.with_value O.context(Some 12)(fun()->phase ~cancel:(cancel||init_mode=5||commit_mode=5)(fun()->if original then O.run env else Boot_jj.run production env))in
  let replay=Lwt.with_value O.context(Some 73)(fun()->List.rev_map observe !(O.deferred))in
  result,replay,List.rev !(O.events),!state,!calls,!now,!aliases,List.rev_map(fun(name,f)->name,f())!promises
 let check ?fault ?kind ?dir ?presence ?init ?commit ?init_mode ?commit_mode ?logging ?mutate ?cancel ?err ?clock()=

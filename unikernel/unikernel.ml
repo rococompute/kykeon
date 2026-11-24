@@ -121,9 +121,9 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
     let env = merge_env default_env (envs ()) in
     (* the workspace as a jj repository: jj st and jj diff then show what the
        agent changed since the run began *)
-    Lx.Boot_jj_adapter.run {
+    Lx.Boot_jj.run {
       setting=jj_init;lookup=Lx.Vfs.lookup ~cwd:"/";clock=Lx.Kernel.mono_ns;
-      run=(fun cwd env argv -> Lx.Kernel.run_program ~cwd ~env argv);
+      run_program=(fun cwd env argv -> Lx.Kernel.run_program ~cwd ~env argv);
       missing=(fun dir -> Logs.warn (fun m -> m "--jj-init %s: no /usr/bin/jj" dir));
       failed=(fun dir rc error -> Logs.warn (fun m -> m "--jj-init %s: jj exited %d: %s" dir rc (String.trim error)));
       ready=(fun dir start -> Logs.info (fun m -> m "jj repository at %s (%.2fs)" dir (float_of_int (Lx.Kernel.mono_ns () - start) /. 1e9)));

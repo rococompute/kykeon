@@ -1,0 +1,2 @@
+From Soma Require Import Native Handles.
+OCaml Native External Value returned_unit : promise unit := "Lwt.return_unit".

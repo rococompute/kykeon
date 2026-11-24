@@ -974,7 +974,7 @@ lx/boot_layout.ml: ../soma/boot_layout.soma ../soma/boot_layout.exp ../soma/gene
 lx/boot_layout.mli: lx/boot_layout.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module boot_layout
 
-lx/boot_jj.ml: ../soma/boot_jj.soma ../soma/boot_jj.exp ../soma/generate-allocator.py
+lx/boot_jj.ml: ../soma/boot_jj_primitives.definition ../soma/boot_jj.soma ../soma/boot_jj.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module boot_jj
 
 lx/boot_jj.mli: lx/boot_jj.ml

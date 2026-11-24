@@ -32,4 +32,66 @@ Definition jj_guard {N E:Type}dir(env:E):action N E:=Lookup(dir++"/.jj")
 Definition choose {N E:Type}(env:E)dir:action N E:=if String.eqb dir "" then Return_unit
  else Lookup "/usr/bin/jj"(fun executable=>match executable with None=>Missing dir|Some _=>jj_guard dir env end).
 Definition start {N E:Type}(env:E):action N E:=Setting(choose env).
-Definition main:=(@start,@choose,@jj_guard,@git_guard,@initialize,@after_initial,completed).
+From Soma Require Import Native Handles.
+Import boot_jj_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation raw_reply := (Native.triple word string string).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record operations N E := {
+  setting : unit -> string;
+  lookup : string -> option N;
+  clock : unit -> word;
+  run_program : string -> E -> list string -> promise raw_reply;
+  missing : string -> unit;
+  failed : string -> word -> string -> unit;
+  ready : string -> word -> unit
+}.
+Arguments setting {N E} _ _.
+Arguments lookup {N E} _ _.
+Arguments clock {N E} _ _.
+Arguments run_program {N E} _ _ _ _.
+Arguments missing {N E} _ _.
+Arguments failed {N E} _ _ _ _.
+Arguments ready {N E} _ _ _.
+
+Definition source_reply (value : raw_reply) :=
+  let '(Native.Triple status output error) := value in Reply status output error.
+
+Definition command_step {N E} (ops : operations N E) current := Native.Export (
+  match current with
+  | Return_reply value => Native.Promise_return
+      (Native.Triple value.(status) value.(output) value.(error))
+  | Execute directory env argv => Native.tail_invoke (fun _ => run_program ops directory env argv)
+  end).
+
+Definition report {N E} (ops : operations N E) current := Native.Export (
+  match current with
+  | Failed directory status error => Native.tail_invoke (fun _ => failed ops directory status error)
+  | Ready directory started => Native.tail_invoke (fun _ => ready ops directory started)
+  end).
+
+Definition execute {N E} (ops : operations N E)
+    (run : Native.callback (action N E) (promise unit)) current :=
+  let invoke {A} (provider : unit -> A) (next : A -> action N E) :=
+    Native.Invoke provider (fun value => Native.Call_callback run (next value)) in
+  match current with
+  | Return_unit => Native.Call_callback returned_unit tt
+  | Setting next => invoke (setting ops) next
+  | Lookup path next => invoke (fun _ => lookup ops path) next
+  | Missing directory => Native.Invoke (fun _ => missing ops directory)
+      (fun _ => Native.Call_callback returned_unit tt)
+  | Clock next => invoke (clock ops) next
+  | Initial directory env argv next completed =>
+      Native.Promise_bind (fun _ => run_program ops directory env argv)
+        (fun result => Native.Export (
+          Native.Promise_map_entry (fun _ => command_step ops (next (source_reply result)))
+            (fun final => report ops (completed (source_reply final)))))
+  end.
+
+Definition run {N E} (ops : operations N E) env := Native.Export (
+  interpret <- Native.New_callback (execute ops) ;;
+  Native.Call_callback interpret (start env)).
+
+Definition main:=(@start,@choose,@jj_guard,@git_guard,@initialize,@after_initial,completed,@run).
