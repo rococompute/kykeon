@@ -1,0 +1,18 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+
+Import tty_screen_storage tty_stream_storage.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native Set write_window_rows : tty -> word -> unit := "ws_rows".
+OCaml Native Set write_window_cols : tty -> word -> unit := "ws_cols".
+OCaml Native External Callback resize_window :
+  screen -> word -> word -> Native.callback word (Native.callback word unit) -> unit :=
+  "Tty_screen.resize_screen".
+
+OCaml Native External Value borrow_screen : (Native.callback tty screen -> tty -> screen) := "Fun.id".
+OCaml Native External Value raw_root_csi :
+  (screen -> Native.callback string unit -> Native.text_buffer -> ascii -> unit) := "Tty_screen.csi_screen".
+OCaml Native External Value raw_root_osc :
+  (Native.callback string unit -> Native.text_buffer -> unit) := "Tty_screen.osc_buffer".

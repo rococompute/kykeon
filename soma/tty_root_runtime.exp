@@ -1,0 +1,5 @@
+Theorem window_rows_are_committed_before_columns : forall terminal rows cols,
+  update_window terminal rows cols =
+  Native.Bind (Native.Call_callback write_window_rows (terminal,rows))
+    (fun _ => Native.Call_callback write_window_cols (terminal,cols)).
+Proof. reflexivity. Qed.

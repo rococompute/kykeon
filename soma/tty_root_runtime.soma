@@ -1,0 +1,36 @@
+(** Root terminal operations over the existing typed screen and stream APIs. *)
+From Soma Require Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import tty_screen_storage tty_stream_storage tty_root_native.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition update_window terminal rows cols :=
+  Native.Bind (Native.Call_callback write_window_rows (terminal,rows))
+    (fun _ => Native.Call_callback write_window_cols (terminal,cols)).
+
+Definition resize terminal rows cols := Native.Export (
+  window <- Native.New_callback2 (fun _ => update_window terminal) ;;
+  screen <- Native.Call_callback terminal_screen terminal ;;
+  Native.Call_callback resize_window (screen,(rows,(cols,window)))).
+
+Definition csi_entry (screen_of : tty -> screen)
+    (apply : screen -> Native.callback string unit -> Native.text_buffer -> ascii -> unit)
+    (reply : tty -> Native.callback string unit) terminal contents final :=
+  apply (screen_of terminal) (reply terminal) contents final.
+
+Definition csi_with := Native.Export (
+  borrow <- Native.Call_callback borrow_screen tt ;;
+  apply <- Native.Call_callback raw_root_csi tt ;;
+  Native.Return (csi_entry (borrow terminal_screen) apply)).
+
+Definition osc_entry (apply : Native.callback string unit -> Native.text_buffer -> unit)
+    (reply : tty -> Native.callback string unit) terminal contents :=
+  apply (reply terminal) contents.
+
+Definition osc_with := Native.Export (
+  apply <- Native.Call_callback raw_root_osc tt ;;
+  Native.Return (osc_entry apply)).
+
+Definition main := (resize,csi_with,osc_with).
