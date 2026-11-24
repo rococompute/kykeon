@@ -2641,3 +2641,15 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:elf_root_test.exe}) (run %{exe:elf_root_test.bc}))))
+
+(executable
+ (name kernel_network_storage_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_network_storage_test)
+ (libraries shell_test_support lwt.unix))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_network_storage_test.exe})
+                (run %{exe:kernel_network_storage_test.bc}))))
