@@ -1,0 +1,4 @@
+Theorem path_operations_read_the_live_owner : forall owner,
+  live_cwd owner =
+    Native.Bind (Native.Call_callback read_state owner) (fun state => Native.Call_callback cwd state).
+Proof. reflexivity. Qed.

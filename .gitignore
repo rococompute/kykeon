@@ -829,3 +829,23 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_syscall_support.ml
 
 /unikernel/lx/kernel_syscall_support.mli
+
+/unikernel/lx/shell_script.ml
+
+/unikernel/lx/shell_script.mli
+
+/unikernel/lx/shell_script_fields.ml
+
+/unikernel/lx/shell_script_fields.mli
+
+/unikernel/lx/shell_script_substitution.ml
+
+/unikernel/lx/shell_script_substitution.mli
+
+/unikernel/lx/shell_script_redirection.ml
+
+/unikernel/lx/shell_script_redirection.mli
+
+/unikernel/lx/shell_script_simple.ml
+
+/unikernel/lx/shell_script_simple.mli

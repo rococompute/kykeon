@@ -1,0 +1,14 @@
+Theorem wrapped_numeric_keeps_the_provider_body : forall body,
+  numeric body =
+    Native.Bind (Native.Protect (Native.Invoke body (fun value => Native.Return (Native.Ok value)))
+      (fun error =>
+        Native.Bind (Native.Call_callback arithmetic_error error) (fun message =>
+          match message with
+          | Some message => Native.Return (Native.Error message)
+          | None => Native.Throw error
+          end)))
+      (fun result => match result with
+         | Native.Ok value => Native.Call_callback arithmetic_value value
+         | Native.Error message => Native.Call_callback arithmetic_failed message
+         end).
+Proof. reflexivity. Qed.

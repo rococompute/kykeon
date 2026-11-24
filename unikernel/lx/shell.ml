@@ -701,163 +701,55 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   | Shell_interpreter.Script_lex _|Shell_interpreter.Script_parse _ -> assert false
   | Shell_interpreter.Script_run script ->
   (* ---- running ---- *)
-  let condition = {
-    Shell_execution.get_condition=(fun () -> io.state.State.state_cond);
-    put_condition=(fun value -> io.state <- State.with_cond io.state value);
-  } in
-  let in_cond f = Shell_execution.in_cond condition f in
-  let rec run_list l ~stdin out =
-    let effects : (cmd,Buffer.t) Shell_execution.effects = {
-      condition;
-      get_status=(fun () -> io.state.State.state_status);
-      put_status=(fun value -> io.state <- State.with_status io.state value);
-      get_errexit=(fun () -> io.state.State.state_errexit);
-      get_pipefail=(fun () -> io.state.State.state_pipefail);
-      is_negated=(function Syntax.Not _ -> true | _ -> false);
-      run_command_effect=(fun c -> run_cmd c ~stdin out);
-      stage=(fun c input capture ->Shell_interpreter.stage {
-        Shell_interpreter.Stage.stage_append=Buffer.add_string;override_output=(fun out writer->{out with o=writer});
-        stage_scope=(subshell io);put_piped=(fun value->io.piped<-value);
-        run_stage=(fun c stdin out->run_cmd c ~stdin out);
-      }stdin out c input capture);
-      capture=(fun () -> Buffer.create 256);contents=Buffer.contents;
-      exit=(fun status -> Exit_shell status);
-    } in Shell_execution.run_list effects l
+  let condition = Shell_script.condition State.with_cond io in
+  let rec run_list script ~stdin out =
+    Shell_script.run_list io condition (subshell io)
+      (fun c stdin out -> run_cmd c ~stdin out) State.with_status
+      Buffer.create Buffer.add_string Buffer.contents stdin out script
   and run_cmd c ~stdin out =
-    let module P = Shell_execution in
-    let effects = {
-      Shell_execution.command_condition=condition;
-      pause=Lwt.pause;
-      view=(function
-        | Syntax.Simple items -> P.Command_simple_view items
-        | Syntax.Not command -> P.Command_not_view command
-        | Syntax.Group (body,rd) -> P.Command_group_view (body,rd)
-        | Syntax.Subshell (body,rd) -> P.Command_subshell_view (body,rd)
-        | Syntax.If (arms,otherwise,rd) -> P.Command_if_view (arms,otherwise,rd)
-        | Syntax.While (until,condition,body,rd) -> P.Command_while_view (until,condition,body,rd)
-        | Syntax.For (name,words,body,rd) -> P.Command_for_view (name,words,body,rd)
-        | Syntax.Case (subject,arms,rd) -> P.Command_case_view (subject,arms,rd)
-        | Syntax.Func (name,body) -> P.Command_function_view (name,body));
-      simple=(fun items (stdin,out) -> exec_simple items ~stdin out);
-      invoke_command=(fun command (stdin,out) -> run_cmd command ~stdin out);
-      command_list=(fun body (stdin,out) -> run_list body ~stdin out);
-      redirect=(fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)));
-      subshell=(fun body -> subshell io body);
-      consumable=(Shell_interpreter.consumable {
-        Shell_interpreter.Cache.make_cache=ref;read_cache=(!);write_cache=(:=);registry=(fun()-> !consumable);
-        publish=(fun entries->consumable:=entries);same_source=(==);
-      });
-      expand_values=(fun words _ -> expand_all words);positions=(fun () -> io.state.State.state_pos);
-      set_variable=(set_var io);
-      classify_loop=(function Break depth -> P.Failure_break depth | Continue depth -> P.Failure_continue depth | error -> P.Failure_loop_other error);
-      break=(fun depth -> Break depth);continue=(fun depth -> Continue depth);
-      word=(function Syntax.W word -> Some word | _ -> None);
-      expand_subject=(fun word _ -> expand ~glob:false ~split:false word);
-      expand_pattern=(fun word _ -> expand ~pattern:true word);matches=Glob.matches;
-      get_functions=(fun () -> io.state.State.state_funcs);
-      put_functions=(fun functions -> io.state <- State.with_funcs io.state functions);
-      classify=(function Unbound name -> P.Failure_unbound name | Cmd_failed status -> P.Failure_command status
-        | Vfs.Err code -> P.Failure_filesystem code | error -> P.Failure_other error);
-      simple_word=(function Syntax.Simple (Syntax.W word::_) -> Some word | _ -> None);
-      strerror=Cmd.strerror;report=(fun text (_,out) -> out.e text);
-      command_exit=(fun status -> Exit_shell status);
-    } in Shell_execution.run_command effects (stdin,out) c
+    Shell_script.run_command Shell_script.providers io condition (subshell io) consumable Shell_script.view_command
+      (fun items (stdin,out) -> exec_simple items ~stdin out)
+      (fun command (stdin,out) -> run_cmd command ~stdin out)
+      (fun body (stdin,out) -> run_list body ~stdin out)
+      (fun rd (stdin,out) k -> with_redirs rd ~stdin out (fun ~stdin out -> k (stdin,out)))
+      expand expand_all (set_var io) stdin out c
   (* expansion of one word: its text with the markers above kept *)
   and expand_marked ?(split = true) w =
-    Shell_interpreter.marked {
-      Shell_interpreter.Marked.marked_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
-      marked_environment=(fun()->io.state.State.state_env);
-      invoke_marked=(fun split ifs word->Shell_fields_native.marked var_value
-      (fun payload ->
-        Shell_interpreter.capture {
-          Shell_interpreter.Capture.allocate=Buffer.create;append=Buffer.add_string;contents=Buffer.contents;
-          stderr=(fun()->out.e);output=(fun stdout stderr->{o=stdout;e=stderr});
-          no_input=Cmd.no_input;script=(fun payload stdin output->run_script io payload ~stdin output);
-          subshell=(subshell io);put_subst=(fun rc->io.state<-State.with_subst_status io.state rc);
-          put_status=(fun rc->io.state<-State.with_status io.state rc);
-        }payload)
-      (fun payload ->
-        Shell_interpreter.arithmetic {
-          Shell_interpreter.Arithmetic.canonical={Shell_interpreter.arithmetic_space=" ";arithmetic_prefix="sh: ";arithmetic_separator=": ";arithmetic_newline="\n"};
-          strings={native_encode=encode;native_join=String.concat;native_trim=String.trim;native_decimal=string_of_int};
-          expand=(fun glob split word->expand ~glob ~split word);number=(arith_io io);
-          numeric=(fun body->match body()with value->Shell_interpreter.Arithmetic_value value
-            |exception Arith_error message->Shell_interpreter.Arithmetic_error message);
-          report=(fun text->out.e text);failed=(fun status->Cmd_failed status);
-        }payload)
-      (fun () -> io.state.State.state_cwd,io.state.State.state_env) split ifs word)
-    }split w
+    Shell_script_fields.marked_word io "IFS" " \t\n"
+      (fun split ifs word -> Shell_fields_native.marked var_value
+        (fun payload ->
+          Shell_script_substitution.capture io out Buffer.create Buffer.add_string Buffer.contents Cmd.no_input
+            (fun src stdin out -> run_script io src ~stdin out) (subshell io)
+            State.with_subst_status State.with_status payload)
+        (fun payload ->
+          Shell_script_substitution.arithmetic out " " "sh: " ": " "\n" encode String.concat
+            String.trim string_of_int (fun glob split word -> expand ~glob ~split word) (arith_io io) payload)
+        (fun () -> Shell_script_fields.live_context io) split ifs word)
+      split w
   and expand ?(glob = true) ?(split = true) ?(pattern = false) w =
-    Shell_interpreter.expand_word {
-      Shell_interpreter.Expansion.post_fields={Shell_interpreter.Fields.fields_origin={Shell_interpreter.ifs_key="IFS";ifs_default=" \t\n"};
-        fields_environment=(fun()->io.state.State.state_env);fields_positions=(fun()->io.state.State.state_pos);
-        prepare_fields=Shell_fields.expand_fields;
-        resolve_fields=(fun plan->Shell_fields_native.fields(fun pattern->glob_paths io.state.State.state_cwd pattern)plan)};
-      expand_marked=(fun split word->expand_marked ~split word);
-    }glob split pattern w
-  and expand_all ?glob ws = Shell_interpreter.all {
-    Shell_interpreter.All.word=(function Syntax.W word->Some word|_->None);expand_all_word=(fun glob word->expand ?glob word);flatten=List.concat;
-  }glob ws
-  (* operands of ${...} operators: expanded words and patterns *)
-  and word s = Shell_interpreter.operand {
-    Shell_interpreter.Operand.op_origin={Shell_interpreter.operand_space=" ";operand_empty=""};op_encode=encode;
-    op_expand=(fun glob split pattern word->expand ~glob ~split ~pattern word);op_join=String.concat;
-  }Shell_interpreter.Operand_word s
-  and pattern s = Shell_interpreter.operand {
-    Shell_interpreter.Operand.op_origin={Shell_interpreter.operand_space=" ";operand_empty=""};op_encode=encode;
-    op_expand=(fun glob split pattern word->expand ~glob ~split ~pattern word);op_join=String.concat;
-  }Shell_interpreter.Operand_pattern s
+    Shell_script_fields.expand_word io "IFS" " \t\n" Shell_fields.expand_fields
+      Shell_fields_native.fields glob_paths (fun split word -> expand_marked ~split word) glob split pattern w
+  and expand_all ?glob ws = Shell_script_fields.expand_all expand glob ws
+  and word s = Shell_script_fields.operand " " "" encode String.concat expand Shell_interpreter.Operand_word s
+  and pattern s = Shell_script_fields.operand " " "" encode String.concat expand Shell_interpreter.Operand_pattern s
   and var_value spec =
-    let invoke=parameter_value ~get:(io_get io) ~set:(set_var io) ~word ~pattern ~arith:(arith_io io) ~report_error:out.e in
-    Shell_interpreter.parameter {
-      Shell_interpreter.Parameter_exec.parameter_positions=(fun()->io.state.State.state_pos);parameter_nounset=(fun()->io.state.State.state_nounset);
-      invoke_parameter=(fun nounset positions spec->invoke ~nounset ~pos:positions spec);
-    }spec
+    let invoke = parameter_value ~get:(io_get io) ~set:(set_var io) ~word ~pattern ~arith:(arith_io io) ~report_error:out.e in
+    Shell_script_fields.parameter io (fun nounset positions spec -> invoke ~nounset ~pos:positions spec) spec
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
-    let module P = Shell_redirection in
-    let scanner = {
-      Shell_redirection.view=(function Syntax.W word -> P.Word word | Syntax.Redir operator -> P.Redirect operator | Syntax.Heredoc slot -> P.Heredoc slot | _ -> P.Other);
-      expand=(fun word -> expand ~glob:false ~split:false word);
-      buffer=(fun () -> Buffer.create 256);parse=int_of_string_opt;
-    } in
-    let effects = {
-      Shell_redirection.scanner;
-      channels=(fun () -> io.channels);put_channels=(fun value -> io.channels <- value);
-      piped=(fun () -> io.piped);put_piped=(fun value -> io.piped <- value);
-      channel=(channel io);put_channel=(set_channel io);closed=(fun () -> closed_channel);
-      channel_output=(fun channel output -> {channel with output});
-      stdout=(fun () -> out.o);stderr=(fun () -> out.e);null_writer=(fun () -> fun _ -> Lwt.return_unit);
-      descriptor_writer=(fun fd -> write_fd io fd);buffer_writer=(fun buffer -> fun text -> Buffer.add_string buffer text;Lwt.return_unit);
-      stdin;read_file=(read_path io);write_file=(fun append path text -> write_path ~append io path text);
-      present=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path <> None);
-      parent=(fun path -> ignore (Vfs.parent ~cwd:io.state.State.state_cwd path));is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
-      slot=(fun slot -> !slot);encode=encode_heredoc;read_descriptor=(read_fd io);
-      append=Buffer.add_string;contents=Buffer.contents;contains=String.contains;read_channel=(fun input -> {input;output=closed_channel.output});
-      report=out.e;body=(fun stdin stdout stderr -> k ~stdin {o=stdout;e=stderr});
-    } in Shell_redirection.redirect effects persist line_delim items
+    Shell_script_redirection.redirect Shell_script_redirection.providers io expand (channel io) (set_channel io) closed_channel
+      (read_fd io) (write_fd io) (read_path io) (fun append path text -> write_path ~append io path text)
+      Buffer.create Buffer.add_string Buffer.contents String.contains encode_heredoc
+      persist line_delim items stdin out (fun stdin out -> k ~stdin out)
   (* a here-document body with an unquoted delimiter: $ ` and \ are special *)
   and encode_heredoc body = Shell_heredoc.encode scan_dollar body
   and exec_simple items ~stdin out =
-    let effects = {
-      Shell_simple.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
-      reset=(fun () -> io.state <- State.with_subst_status io.state 0);
-      expand=(fun word -> expand word);expand_assignment=(fun word -> expand ~glob:false ~split:false word);
-      expand_test=(fun word -> Shell_interpreter.test {
-        Shell_interpreter.Test.test_marked=(fun split word->expand_marked ~split word);
-        test_text=(fun value->value.Shell_fields.marked_text);test_pattern=to_pattern;test_display=display;
-      }word);
-      environment=(fun () -> io.state.State.state_env);variable=(io_get io);set=(set_var io);unset=(unset_var io);
-      xtrace=(fun () -> io.state.State.state_xtrace);trace_output=out.e;
-      redirect=(fun ~persist ~delimiter items (stdin,out) body -> with_redirs ~persist ?line_delim:delimiter items ~stdin out (fun ~stdin out -> body (stdin,out)));
-      substitution_status=(fun () -> io.state.State.state_subst_status);status=(fun () -> io.state.State.state_status);
-      assign_builtin=(assign_builtin io);builtins;
-      command=(fun argv (stdin,out) -> command io argv ~stdin out);exit=(fun status -> Exit_shell status);
-      functions=(fun () -> io.state.State.state_funcs);positions=(fun () -> io.state.State.state_pos);
-      put_positions=(fun values -> io.state <- State.with_pos io.state values);
-      locals=(fun () -> io.state.State.state_locals);put_locals=(fun values -> io.state <- State.with_locals io.state values);
-      run_function=(fun body (stdin,out) -> run_cmd body ~stdin out);return_status=(function Return status -> Some status | _ -> None);
-      test=(test_eval io ~dbl:true);report=(fun (_,out) text -> out.e text);
-    } in Shell_simple.run effects items (stdin,out)
+    Shell_script_simple.run Shell_script_simple.providers io State.with_subst_status expand
+      (fun split word -> expand_marked ~split word) to_pattern display
+      (io_get io) (set_var io) (unset_var io)
+      (fun ~persist ~delimiter items (stdin,out) body ->
+        with_redirs ~persist ?line_delim:delimiter items ~stdin out (fun ~stdin out -> body (stdin,out)))
+      (assign_builtin io) builtins (fun argv (stdin,out) -> command io argv ~stdin out)
+      (fun body (stdin,out) -> run_cmd body ~stdin out) (test_eval io ~dbl:true) stdin out items
   in
   run_list script ~stdin out
 

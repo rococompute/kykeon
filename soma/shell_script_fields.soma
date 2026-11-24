@@ -1,0 +1,66 @@
+(** Field and operand wiring over the live shell owner and lexical providers. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_script_native shell_script_fields_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition read_slot {A : Type} field owner : Native.program A :=
+  state <-! read_state owner ;;
+  call field state.
+
+Definition live_context owner := Native.Export (
+  env <- read_slot environment owner ;;
+  cwd <- read_slot cwd owner ;;
+  Native.Return (cwd,env)).
+
+Definition marked_word owner key fallback invoke split word := Native.Export (
+  origin <-! make_ifs (key,fallback) ;;
+  environment <- Native.New_callback (fun _ _ => read_slot environment owner) ;;
+  operations <-! make_marked (origin,(environment,invoke)) ;;
+  run <-! marked_runner tt ;;
+  Native.tail_invoke (fun _ => run operations split word)).
+
+Definition expand_word owner key fallback prepare resolve (paths : string -> string -> list string) marked glob split pattern word := Native.Export (
+  origin <-! make_ifs (key,fallback) ;;
+  environment <- Native.New_callback (fun _ _ => read_slot environment owner) ;;
+  positions <- Native.New_callback (fun _ _ => read_slot get_positions owner) ;;
+  glob_path <- Native.New_callback (fun _ pattern =>
+    cwd <- read_slot cwd owner ;;
+    Native.tail_invoke (fun _ => paths cwd pattern)) ;;
+  borrow <- call (borrow1 _ _) tt ;;
+  resolve <- Native.New_callback (fun _ plan => Native.tail_invoke (fun _ => resolve (borrow glob_path) plan)) ;;
+  fields <-! make_fields (origin,(environment,(positions,(prepare,resolve)))) ;;
+  operations <-! make_expand (fields,marked) ;;
+  run <-! expand_runner tt ;;
+  Native.tail_invoke (fun _ => run operations glob split pattern word)).
+
+Definition expand_all expand glob items := Native.Export (
+  concat <-! concat tt ;;
+  expand <- Native.New_callback2 (fun _ glob word => call apply_expand (expand,(glob,(None,(None,word))))) ;;
+  operations <-! make_all (token_word,(expand,concat)) ;;
+  run <-! all_runner tt ;;
+  Native.tail_invoke (fun _ => run operations glob items)).
+
+Definition operand space empty encode join expand mode input := Native.Export (
+  origin <-! make_operand_origin (space,empty) ;;
+  expand <- Native.New_callback4 (fun _ glob split pattern word =>
+    call apply_expand (expand,(Some glob,(Some split,(Some pattern,word))))) ;;
+  operations <-! make_operand (origin,(encode,(expand,join))) ;;
+  run <-! operand_runner tt ;;
+  Native.tail_invoke (fun _ => run operations mode input)).
+
+Definition parameter owner invoke input := Native.Export (
+  positions <- Native.New_callback (fun _ _ => read_slot get_positions owner) ;;
+  nounset <- Native.New_callback (fun _ _ => read_slot nounset owner) ;;
+  operations <-! make_parameter (positions,(nounset,invoke)) ;;
+  run <-! parameter_runner tt ;;
+  Native.tail_invoke (fun _ => run operations input)).
+
+Definition main := (live_context,marked_word,expand_word,expand_all,operand,parameter).

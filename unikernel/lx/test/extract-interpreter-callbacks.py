@@ -36,14 +36,24 @@ else:
  arithmetic=body('~arithmetic:(fun payload ->')
 output+='let command_callback io out payload =\n'+command+'\n'
 output+='let arithmetic_callback expand io out payload =\n'+arithmetic+'\n'
-output+='let stage_callback run_cmd io stdin out c input capture =\n'+body('stage=(fun c input capture ->',0)+'\n'
+if 'Shell_script.run_list' in source:
+ output+='let stage_callback run_cmd io stdin out command input capture =\n'
+ output+='  Shell_script.stage io (subshell io) (fun c stdin out -> run_cmd c ~stdin out) Buffer.add_string stdin out command input capture\n'
+else:
+ output+='let stage_callback run_cmd io stdin out c input capture =\n'+body('stage=(fun c input capture ->',0)+'\n'
 header='consumable=(fun (stdin,out) ->'
-if header in source:
+if 'Shell_script.run_command' in source:
+ output+='let consumable_callback context = Shell_script.consumable_context consumable context\n'
+elif header in source:
  output+='let consumable_callback (stdin,out) =\n'+body(header,0)+'\n'
 else:
  begin=source.index('consumable=(',source.index('  and run_cmd '))
  end=source.index('      expand_values=',begin)
  expression=source[begin+len('consumable='):end].rstrip().removesuffix(';')
  output+='let consumable_callback context =\n'+expression+' context\n'
-output+='let test_callback expand_marked word =\n'+body('expand_test=(fun word ->',0)+'\n'
+if 'Shell_script_simple.run' in source:
+ output+='let test_callback expand_marked word =\n'
+ output+='  Shell_script_simple.test_word (fun split word -> expand_marked ~split word) to_pattern display word\n'
+else:
+ output+='let test_callback expand_marked word =\n'+body('expand_test=(fun word ->',0)+'\n'
 Path(sys.argv[2]).write_text(output)

@@ -1,0 +1,5 @@
+Theorem position_source_reads_current_shell_state : forall owner,
+  read_slot get_positions owner =
+    Native.Bind (Native.Call_callback read_state owner)
+      (fun state => Native.Call_callback get_positions state).
+Proof. reflexivity. Qed.

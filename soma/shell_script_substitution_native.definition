@@ -1,0 +1,44 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_script_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation reader := (unit -> promise string).
+Local Notation writer := (string -> promise unit).
+Local Notation status := (promise word).
+Local Notation scope := (cb unit status -> status).
+
+OCaml Native External Type capture_ops (B : Type; O : Type) := "Shell_interpreter.Capture.effects".
+OCaml Native External Type arithmetic_ops := "Shell_interpreter.Arithmetic.effects".
+OCaml Native External Type canonical := "Shell_interpreter.canonical".
+OCaml Native External Type strings := "Shell_interpreter.strings".
+OCaml Native External Type arithmetic_result := "Shell_interpreter.arithmetic_result".
+
+OCaml Native Build capture_output : cb string (promise unit) -> writer -> out := "o" "e".
+OCaml Native Build make_capture :
+  (word -> buffer) -> (buffer -> string -> unit) -> (buffer -> string) ->
+  cb unit writer -> cb (cb string (promise unit)) (cb writer out) ->
+  reader -> (string -> reader -> out -> status) -> scope -> cb word unit -> cb word unit ->
+  capture_ops buffer out :=
+  "allocate" "append" "contents" "stderr" "output" "no_input" "script" "subshell"
+  "put_subst" "put_status".
+OCaml Native External Value capture_runner : capture_ops buffer out -> string -> promise string :=
+  "Shell_interpreter.capture".
+
+OCaml Native Build make_canonical : string -> string -> string -> string -> canonical :=
+  "arithmetic_space" "arithmetic_prefix" "arithmetic_separator" "arithmetic_newline".
+OCaml Native Build make_strings :
+  (string -> string) -> (string -> list string -> string) -> (string -> string) ->
+  (word -> string) -> strings := "native_encode" "native_join" "native_trim" "native_decimal".
+OCaml Native Build make_arithmetic :
+  canonical -> strings -> (bool -> bool -> string -> promise (list string)) ->
+  (string -> word) -> cb (unit -> word) arithmetic_result -> cb string (promise unit) -> cb word exception_value ->
+  arithmetic_ops := "canonical" "strings" "expand" "number" "numeric" "report" "failed".
+OCaml Native Case arithmetic_error : exception_value -> option string := "Shell_io.Layout.Arith_error" 1.
+OCaml Native Constructor arithmetic_value : word -> arithmetic_result := "Shell_interpreter.Arithmetic_value" 1.
+OCaml Native Constructor arithmetic_failed : string -> arithmetic_result := "Shell_interpreter.Arithmetic_error" 1.
+OCaml Native Constructor command_failed : word -> exception_value := "Shell_io.Layout.Cmd_failed" 1.
+OCaml Native External Value arithmetic_runner : arithmetic_ops -> string -> promise string :=
+  "Shell_interpreter.arithmetic".

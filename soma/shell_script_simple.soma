@@ -1,0 +1,83 @@
+(** Simple command effects borrow the original environment, arguments, and channels. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_script_native shell_script_fields_native shell_script_redirection_native shell_script_simple_native.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition token_view token :=
+  word <-! token_word token ;;
+  match word with
+  | Some word => call simple_word word
+  | None =>
+    redirect <-! redirect_token token ;;
+    if redirect then call simple_redirect_token tt else
+    heredoc <-! heredoc_token token ;;
+    if heredoc then call simple_heredoc tt else call simple_other tt
+  end.
+
+Definition test_program expand pattern display input :=
+  operations <-! make_test (expand,(marked_text,(pattern,display))) ;;
+  run <-! test_runner tt ;;
+  Native.tail_invoke (fun _ => run operations input).
+
+Definition test_word expand pattern display input := Native.Export (
+  test_program expand pattern display input).
+
+Definition read_slot {A : Type} field owner : Native.program A :=
+  state <-! read_state owner ;;
+  call field state.
+
+Local Definition entry_value_type {A : Type} (_ : Native.entry A) : Type := A.
+
+Definition providers := Native.Export (
+  view <- Native.New_callback (fun _ => token_view) ;;
+  update_positions <-! with_positions tt ;;
+  update_locals <-! with_locals tt ;;
+  report <- Native.New_callback2 (fun _ (context : (unit -> Soma.Handles.promise string) * out) text =>
+    let '(_,output) := context in
+    writer <-! error_writer output ;;
+    Native.tail_invoke (fun _ => writer text)) ;;
+  run <-! simple_runner tt ;;
+  Native.Return (view,(update_positions,(update_locals,(report,run))))).
+
+Definition run (stable : entry_value_type providers) owner update_subst expand marked pattern display get set unset
+    redirect assign builtins execute run_function test input output items :=
+  let '(view,(update_positions,(update_locals,(report,run)))) := stable in
+  Native.Export (
+    reset <- Native.New_callback (fun _ _ =>
+      state <-! read_state owner ;;
+      call write_state (owner,update_subst state 0)) ;;
+    expanded <- Native.New_callback (fun _ word =>
+      call apply_expand (expand,(None,(None,(None,word))))) ;;
+    assignment <- Native.New_callback (fun _ word =>
+      call apply_expand (expand,(Some false,(Some false,(None,word))))) ;;
+    test_expansion <- Native.New_callback (fun _ => test_program marked pattern display) ;;
+    borrow <- call (borrow1 _ _) tt ;;
+    environment <- Native.New_callback (fun _ _ => read_slot environment owner) ;;
+    trace <- Native.New_callback (fun _ _ => read_slot xtrace owner) ;;
+    trace_output <-! error_writer output ;;
+    subst <- Native.New_callback (fun _ _ => read_slot subst_status owner) ;;
+    status <- Native.New_callback (fun _ _ => read_slot get_status owner) ;;
+    functions <- Native.New_callback (fun _ _ => read_slot get_functions owner) ;;
+    positions <- Native.New_callback (fun _ _ => read_slot get_positions owner) ;;
+    put_positions <- Native.New_callback (fun _ value =>
+      state <-! read_state owner ;;
+      call write_state (owner,update_positions state value)) ;;
+    locals <- Native.New_callback (fun _ _ => read_slot current_locals owner) ;;
+    put_locals <- Native.New_callback (fun _ value =>
+      state <-! read_state owner ;;
+      call write_state (owner,update_locals state value)) ;;
+    operations <-! make_simple
+      (view,(reset,(expanded,(assignment,(borrow test_expansion,(environment,(get,(set,(unset,(trace,
+       (trace_output,(redirect,(subst,(status,(assign,(builtins,(execute,(exit_shell,(functions,
+       (positions,(put_positions,(locals,(put_locals,(run_function,(return_status,(test,report)))))))))))))))))))))))))) ;;
+    Native.tail_invoke (fun _ => run operations items (input,output))).
+
+Definition main := (test_word,providers,run).

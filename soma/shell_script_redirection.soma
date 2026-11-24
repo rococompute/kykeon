@@ -1,0 +1,85 @@
+(** Read live redirected channels and hand the original providers to the checked redirection machine. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_script_native shell_script_fields_native shell_script_redirection_native.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition view_token token :=
+  word <-! token_word token ;;
+  match word with
+  | Some word => call word_view word
+  | None =>
+    operator <-! token_redirect token ;;
+    match operator with
+    | Some operator => call redirect_view operator
+    | None =>
+      slot <-! token_heredoc token ;;
+      match slot with
+      | Some slot => call heredoc_view slot
+      | None => call other_view tt
+      end
+    end
+  end.
+
+Definition live_cwd owner :=
+  state <-! read_state owner ;;
+  call cwd state.
+
+Local Definition entry_value_type {A : Type} (_ : Native.entry A) : Type := A.
+
+Definition providers := Native.Export (
+  view <- Native.New_callback (fun _ => view_token) ;;
+  parse <-! parse_int tt ;;
+  unit_value <-! returned_unit tt ;;
+  run <-! run_redirect tt ;;
+  Native.Return (view,(parse,(unit_value,run)))).
+
+Definition redirect (stable : entry_value_type providers) owner expand get_channel set_channel closed read_fd write_fd
+    reader writer allocate append contents contains encode persist delimiter items input output body :=
+  let '(view,(parse,(unit_value,run))) := stable in
+  Native.Export (
+    expand <- Native.New_callback (fun _ word =>
+      call apply_expand (expand,(Some false,(Some false,(None,word))))) ;;
+    buffer <- Native.New_callback (fun _ _ => Native.Invoke (fun _ => allocate 256) Native.Return) ;;
+    scan <-! make_scan (view,(expand,(buffer,parse))) ;;
+    channels <- Native.New_callback (fun _ _ => call current_channels owner) ;;
+    store_channels <- Native.New_callback (fun _ channels => call store_channels (owner,channels)) ;;
+    piped <- Native.New_callback (fun _ _ => call current_piped owner) ;;
+    store_piped <- Native.New_callback (fun _ value => call write_piped (owner,value)) ;;
+    replace_output <- Native.New_callback2 (fun _ owner output => call put_output (owner,output)) ;;
+    stdout <- Native.New_callback (fun _ _ => call stdout output) ;;
+    stderr <- Native.New_callback (fun _ _ => call error_writer output) ;;
+    let null_writer (_ : unit) (_ : string) := unit_value in
+    buffer_writer <- Native.New_callback2 (fun _ buffer text =>
+      Native.Invoke (fun _ => append buffer text) (fun _ => Native.Return unit_value)) ;;
+    present <- Native.New_callback (fun _ path =>
+      cwd <- live_cwd owner ;;
+      node <-! lookup_vfs (cwd,path) ;;
+      Native.Return (match node with Some _ => true | None => false end)) ;;
+    parent <- Native.New_callback (fun _ path =>
+      cwd <- live_cwd owner ;;
+      ignored <-! parent_vfs (cwd,path) ;;
+      Native.Return tt) ;;
+    slot <- Native.New_callback (fun _ reference => Native.Read_reference reference) ;;
+    read_channel <- Native.New_callback (fun _ input =>
+      ignore_output <-! channel_writer closed ;;
+      call make_channel (input,ignore_output)) ;;
+    report <-! error_writer output ;;
+    body <- Native.New_callback3 (fun _ input stdout stderr =>
+      output <-! make_output (stdout,stderr) ;;
+      Native.tail_invoke (fun _ => body input output)) ;;
+    effects <-! make_redirect
+      (scan,(channels,(store_channels,(piped,(store_piped,(get_channel,(set_channel,((fun _ => closed),
+       (replace_output,(stdout,(stderr,(null_writer,(write_fd,(buffer_writer,(input,(reader,(writer,
+       (present,(parent,(is_vfs_error,(slot,(encode,(read_fd,(append,(contents,(contains,
+       (read_channel,(report,body)))))))))))))))))))))))))))) ;;
+    Native.tail_invoke (fun _ => run effects persist delimiter items)).
+
+Definition main := (providers,redirect).

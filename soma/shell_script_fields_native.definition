@@ -1,0 +1,63 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_script_native.
+
+Local Notation cb := Native.callback.
+Local Notation cmd := (command (reference string)).
+Local Notation state := (shell_state cmd).
+Local Notation env := (list (string * string)).
+Local Notation tok := (token (reference string)).
+Local Notation text_list := (promise (list string)).
+
+OCaml Native External Type marked := "Shell_fields.marked_value".
+OCaml Native External Type fields := "Shell_fields.fields_action".
+OCaml Native External Type ifs := "Shell_interpreter.ifs_origin".
+OCaml Native External Type marked_ops (M : Type) := "Shell_interpreter.Marked.effects".
+OCaml Native External Type fields_ops (M : Type; F : Type) := "Shell_interpreter.Fields.effects".
+OCaml Native External Type expansion_ops (M : Type; F : Type) := "Shell_interpreter.Expansion.effects".
+OCaml Native External Type all_ops (T : Type) := "Shell_interpreter.All.effects".
+OCaml Native External Type operand_origin := "Shell_interpreter.operand_origin".
+OCaml Native External Type operand_mode := "Shell_interpreter.operand_mode".
+OCaml Native External Type operand_ops := "Shell_interpreter.Operand.effects".
+OCaml Native External Type parameter_ops := "Shell_interpreter.Parameter_exec.effects".
+Local Notation expand_fields := (bool -> bool -> bool -> list string -> string -> marked -> fields).
+
+OCaml Native Get environment : state -> env := "state_env".
+OCaml Native Get cwd : state -> string := "state_cwd".
+OCaml Native Get nounset : state -> bool := "state_nounset".
+OCaml Native Build make_ifs : string -> string -> ifs := "ifs_key" "ifs_default".
+OCaml Native Build make_marked :
+  ifs -> cb unit env -> (bool -> string -> string -> promise marked) -> marked_ops marked :=
+  "marked_origin" "marked_environment" "invoke_marked".
+OCaml Native External Value marked_runner : marked_ops marked -> bool -> string -> promise marked :=
+  "Shell_interpreter.marked".
+OCaml Native Build make_fields :
+  ifs -> cb unit env -> cb unit (list string) -> expand_fields -> cb fields (list string) ->
+  fields_ops marked fields :=
+  "fields_origin" "fields_environment" "fields_positions" "prepare_fields" "resolve_fields".
+OCaml Native Build make_expand :
+  fields_ops marked fields -> (bool -> string -> promise marked) -> expansion_ops marked fields :=
+  "post_fields" "expand_marked".
+OCaml Native External Value expand_runner :
+  expansion_ops marked fields -> bool -> bool -> bool -> string -> text_list :=
+  "Shell_interpreter.expand_word".
+OCaml Native External Value concat : list (list string) -> list string := "List.concat".
+OCaml Native Build make_all :
+  cb tok (option string) -> cb (option bool) (cb string text_list) ->
+  (list (list string) -> list string) -> all_ops tok := "word" "expand_all_word" "flatten".
+OCaml Native External Value all_runner : all_ops tok -> option bool -> list tok -> text_list :=
+  "Shell_interpreter.all".
+OCaml Native Build make_operand_origin : string -> string -> operand_origin :=
+  "operand_space" "operand_empty".
+OCaml Native Build make_operand :
+  operand_origin -> (string -> string) ->
+  cb bool (cb bool (cb bool (cb string text_list))) ->
+  (string -> list string -> string) -> operand_ops := "op_origin" "op_encode" "op_expand" "op_join".
+OCaml Native External Value operand_runner :
+  operand_ops -> operand_mode -> string -> promise string := "Shell_interpreter.operand".
+OCaml Native Build make_parameter :
+  cb unit (list string) -> cb unit bool -> (bool -> list string -> string -> promise string) ->
+  parameter_ops := "parameter_positions" "parameter_nounset" "invoke_parameter".
+OCaml Native External Value parameter_runner : parameter_ops -> string -> promise string :=
+  "Shell_interpreter.parameter".

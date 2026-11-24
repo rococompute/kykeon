@@ -1,0 +1,4 @@
+Theorem state_reads_before_the_simple_command_field : forall owner,
+  read_slot get_positions owner =
+    Native.Bind (Native.Call_callback read_state owner) (fun state => Native.Call_callback get_positions state).
+Proof. reflexivity. Qed.

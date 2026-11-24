@@ -1,0 +1,145 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation status := (promise word).
+Local Notation reader := (unit -> promise string).
+Local Notation writer := (string -> promise unit).
+Local Notation cmd := (command (reference string)).
+Local Notation state := (shell_state cmd).
+Local Notation andor := (list cmd * list (string * list cmd))%type.
+Local Notation runner := (cmd -> reader -> out -> status).
+Local Notation scope := (cb unit status -> status).
+
+OCaml Native External Type cond := "Shell_execution.condition_effects".
+OCaml Native External Type list_effects (C : Type; B : Type) := "Shell_execution.effects".
+OCaml Native External Type stage_effects (C : Type; O : Type; B : Type) := "Shell_interpreter.Stage.effects".
+OCaml Native External Type buffer := "Buffer.t".
+OCaml Native Get read_state : io -> state := "state".
+OCaml Native Set write_state : io -> state -> unit := "state".
+OCaml Native Set write_piped : io -> bool -> unit := "piped".
+OCaml Native Get get_cond : state -> word := "state_cond".
+OCaml Native Get get_status : state -> word := "state_status".
+OCaml Native Get get_errexit : state -> bool := "state_errexit".
+OCaml Native Get get_pipefail : state -> bool := "state_pipefail".
+OCaml Native Constructor exit_shell : word -> exception_value := "Shell_io.Layout.Exit_shell" 1.
+OCaml Native Tag is_negated : cmd -> bool := "Shell_parser.Not" 1.
+OCaml Native Copy override_output : out -> writer -> out := "o".
+OCaml Native Build make_condition : cb unit word -> cb word unit -> cond :=
+  "get_condition" "put_condition".
+OCaml Native Build make_stage : forall (C : Type),
+  (buffer -> string -> unit) -> cb out (cb writer out) -> scope ->
+  cb bool unit -> (C -> reader -> out -> status) -> stage_effects C out buffer :=
+  "stage_append" "override_output" "stage_scope" "put_piped" "run_stage".
+OCaml Native Build make_list :
+  cond -> cb unit word -> cb word unit -> cb unit bool -> cb unit bool ->
+  cb cmd bool -> (cmd -> status) -> cb cmd (cb (option string) (cb (option buffer) status)) ->
+  cb unit buffer -> (buffer -> string) -> cb word exception_value -> list_effects cmd buffer :=
+  "condition" "get_status" "put_status" "get_errexit" "get_pipefail" "is_negated"
+  "run_command_effect" "stage" "capture" "contents" "exit".
+OCaml Native External Value run_stage : forall (C : Type),
+  stage_effects C out buffer -> reader -> out -> C -> option string -> option buffer -> status :=
+  "Shell_interpreter.stage".
+OCaml Native External Value list_runner :
+  list_effects cmd buffer -> list andor -> status := "Shell_execution.run_list".
+
+OCaml Native External Type token (H : Type) := "Shell_parser.token".
+OCaml Native External Type cmd_view (C : Type; I : Type; T : Type) := "Shell_execution.command_view".
+OCaml Native External Type cmd_failure (E : Type) := "Shell_execution.command_failure".
+OCaml Native External Type loop_failure (E : Type) := "Shell_execution.loop_failure".
+OCaml Native External Type cmd_effects (C : Type; I : Type; T : Type; Q : Type) :=
+  "Shell_execution.command_effects".
+OCaml Native External Type cache_effects (H : Type) := "Shell_interpreter.Cache.effects".
+
+Local Notation tok := (token (reference string)).
+Local Notation toks := (list tok).
+Local Notation script := (list andor).
+Local Notation context := (reader * out)%type.
+Local Notation fnmap := (list (string * cmd)).
+Local Notation view := (cmd_view cmd toks tok).
+Local Notation cache := (reference (option string)).
+Local Notation cache_map := (list (reader * cache)).
+Local Notation produce := (promise (list string)).
+Local Notation cb_reader := (cb unit (promise string)).
+Local Notation cb_ctx := (cb context status).
+
+OCaml Native External Value dispatch : forall (R : Type),
+  (toks -> R) -> (cmd -> R) ->
+  (script -> toks -> R) -> (script -> toks -> R) ->
+  (list (script * script) -> script -> toks -> R) ->
+  (bool -> script -> script -> toks -> R) ->
+  (string -> option toks -> script -> toks -> R) ->
+  (tok -> list (toks * script) -> toks -> R) -> (string -> cmd -> R) ->
+  cmd -> R := "Shell_parser.dispatch_command".
+OCaml Native Constructor view_simple : toks -> view := "Shell_execution.Command_simple_view" 1.
+OCaml Native Constructor view_not : cmd -> view := "Shell_execution.Command_not_view" 1.
+OCaml Native Constructor view_group : script -> toks -> view := "Shell_execution.Command_group_view" 2.
+OCaml Native Constructor view_subshell : script -> toks -> view := "Shell_execution.Command_subshell_view" 2.
+OCaml Native Constructor view_if : list (script * script) -> script -> toks -> view := "Shell_execution.Command_if_view" 3.
+OCaml Native Constructor view_while : bool -> script -> script -> toks -> view := "Shell_execution.Command_while_view" 4.
+OCaml Native Constructor view_for : string -> option toks -> script -> toks -> view := "Shell_execution.Command_for_view" 4.
+OCaml Native Constructor view_case : tok -> list (toks * script) -> toks -> view := "Shell_execution.Command_case_view" 3.
+OCaml Native Constructor view_func : string -> cmd -> view := "Shell_execution.Command_function_view" 2.
+OCaml Native Case token_word : tok -> option string := "Shell_parser.W" 1.
+OCaml Native External Value first_simple_word : cmd -> option string := "Shell_parser.first_simple_word".
+OCaml Native Case break_depth : exception_value -> option word := "Shell_io.Layout.Break" 1.
+OCaml Native Case continue_depth : exception_value -> option word := "Shell_io.Layout.Continue" 1.
+OCaml Native Case unbound_name : exception_value -> option string := "Shell_io.Layout.Unbound" 1.
+OCaml Native Case failed_status : exception_value -> option word := "Shell_io.Layout.Cmd_failed" 1.
+OCaml Native Case filesystem_code : exception_value -> option word := "Vfs.Err" 1.
+OCaml Native Constructor make_break : word -> exception_value := "Shell_io.Layout.Break" 1.
+OCaml Native Constructor make_continue : word -> exception_value := "Shell_io.Layout.Continue" 1.
+OCaml Native Constructor mark_break : word -> loop_failure exception_value := "Shell_execution.Failure_break" 1.
+OCaml Native Constructor mark_continue : word -> loop_failure exception_value := "Shell_execution.Failure_continue" 1.
+OCaml Native Constructor loop_other : exception_value -> loop_failure exception_value := "Shell_execution.Failure_loop_other" 1.
+OCaml Native Constructor mark_unbound : string -> cmd_failure exception_value := "Shell_execution.Failure_unbound" 1.
+OCaml Native Constructor mark_failed : word -> cmd_failure exception_value := "Shell_execution.Failure_command" 1.
+OCaml Native Constructor mark_filesystem : word -> cmd_failure exception_value := "Shell_execution.Failure_filesystem" 1.
+OCaml Native Constructor command_other : exception_value -> cmd_failure exception_value := "Shell_execution.Failure_other" 1.
+OCaml Native Get get_positions : state -> list string := "state_pos".
+OCaml Native Get get_functions : state -> fnmap := "state_funcs".
+OCaml Native Get error_writer : out -> writer := "e".
+OCaml Native External Value with_funcs : state -> fnmap -> state := "Shell_state.with_funcs".
+OCaml Native External Value pause : unit -> promise unit := "Lwt.pause".
+OCaml Native External Callback matches : string -> string -> bool := "Glob.matches".
+OCaml Native External Value error_message : word -> string := "Cmd.strerror".
+OCaml Native External Value borrow1 : forall (A B : Type), cb A B -> A -> B := "Fun.id".
+OCaml Native External Value borrow2 : forall (A B C : Type), cb A (cb B C) -> A -> B -> C := "Fun.id".
+OCaml Native External Value borrow3 : forall (A B C D : Type), cb A (cb B (cb C D)) -> A -> B -> C -> D := "Fun.id".
+OCaml Native External Value borrow4 : forall (A B C D E : Type), cb A (cb B (cb C (cb D E))) -> A -> B -> C -> D -> E := "Fun.id".
+OCaml Native External Value raw_reference : option string -> cache := "ref".
+OCaml Native External Value raw_read : cache -> option string := "Stdlib.(!)".
+OCaml Native External Value raw_write : cache -> option string -> unit := "Stdlib.(:=)".
+OCaml Native External Value same_source : cb_reader -> cb_reader -> bool := "Stdlib.(==)".
+OCaml Native Build make_cache :
+  (option string -> cache) -> (cache -> option string) -> (cache -> option string -> unit) ->
+  cb unit cache_map -> cb cache_map unit -> (cb_reader -> cb_reader -> bool) ->
+  cache_effects cache := "make_cache" "read_cache" "write_cache" "registry" "publish" "same_source".
+OCaml Native External Value consumable :
+  cache_effects cache -> context -> context * (unit -> promise unit) := "Shell_interpreter.consumable".
+OCaml Native Callable expansion Optional glob split pattern :=
+  forall (glob split pattern : option bool), string -> produce.
+OCaml Native Apply apply_expand :
+  expansion -> option bool -> option bool -> option bool -> string -> produce.
+OCaml Native Callable expansion_all Optional glob := forall (glob : option bool), toks -> produce.
+OCaml Native Apply apply_all : expansion_all -> option bool -> toks -> produce.
+OCaml Native Build make_command :
+  cond -> (unit -> promise unit) -> (cmd -> view) ->
+  (toks -> context -> status) -> (cmd -> context -> status) -> (script -> context -> status) ->
+  (toks -> context -> cb_ctx -> status) -> scope ->
+  (context -> context * (unit -> promise unit)) -> cb toks (cb context produce) ->
+  cb unit (list string) -> (string -> string -> unit) -> cb exception_value (loop_failure exception_value) ->
+  cb word exception_value -> cb word exception_value -> cb tok (option string) ->
+  cb string (cb context produce) -> cb string (cb context produce) -> cb string (cb string bool) ->
+  cb unit fnmap -> cb fnmap unit -> cb exception_value (cmd_failure exception_value) ->
+  (cmd -> option string) -> (word -> string) -> cb string (cb context (promise unit)) ->
+  cb word exception_value -> cmd_effects cmd toks tok context :=
+  "command_condition" "pause" "view" "simple" "invoke_command" "command_list" "redirect" "subshell"
+  "consumable" "expand_values" "positions" "set_variable" "classify_loop" "break" "continue"
+  "word" "expand_subject" "expand_pattern" "matches" "get_functions" "put_functions" "classify"
+  "simple_word" "strerror" "report" "command_exit".
+OCaml Native External Value command_runner : cmd_effects cmd toks tok context -> context -> cmd -> status :=
+  "Shell_execution.run_command".

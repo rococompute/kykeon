@@ -1,0 +1,59 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_script_native shell_script_fields_native shell_script_redirection_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation cmd := (command (reference string)).
+Local Notation state := (shell_state cmd).
+Local Notation tok := (token (reference string)).
+Local Notation status := (promise word).
+Local Notation reader := (unit -> promise string).
+Local Notation context := (reader * out)%type.
+Local Notation env := (list (string * string)).
+Local Notation fnmap := (list (string * cmd)).
+Local Notation locals := (list (list (string * option string))).
+Local Notation result_list := (promise (list string)).
+Local Notation test_result := (promise (string * string)).
+
+OCaml Native External Type simple_view := "Shell_simple.token_view".
+OCaml Native External Type simple_ops (T : Type; C : Type; Q : Type) := "Shell_simple.effects".
+OCaml Native External Type simple_redirect (T : Type; Q : Type) := "Shell_simple.native_redirect".
+OCaml Native External Type test_ops (M : Type) := "Shell_interpreter.Test.effects".
+
+OCaml Native Constructor simple_word : string -> simple_view := "Shell_simple.Token_word" 1.
+OCaml Native Constructor simple_redirect_token : unit -> simple_view := "Shell_simple.Token_redirect" 0.
+OCaml Native Constructor simple_heredoc : unit -> simple_view := "Shell_simple.Token_heredoc" 0.
+OCaml Native Constructor simple_other : unit -> simple_view := "Shell_simple.Token_other" 0.
+OCaml Native Tag redirect_token : tok -> bool := "Shell_parser.Redir" 1.
+OCaml Native Tag heredoc_token : tok -> bool := "Shell_parser.Heredoc" 1.
+OCaml Native Get marked_text : marked -> string := "marked_text".
+OCaml Native Build make_test :
+  (bool -> string -> promise marked) -> cb marked string ->
+  (string -> string) -> (string -> string) -> test_ops marked :=
+  "test_marked" "test_text" "test_pattern" "test_display".
+OCaml Native External Value test_runner : test_ops marked -> string -> test_result :=
+  "Shell_interpreter.test".
+OCaml Native Get xtrace : state -> bool := "state_xtrace".
+OCaml Native Get subst_status : state -> word := "state_subst_status".
+OCaml Native Get current_locals : state -> locals := "state_locals".
+OCaml Native External Value with_positions : state -> list string -> state := "Shell_state.with_pos".
+OCaml Native External Value with_locals : state -> locals -> state := "Shell_state.with_locals".
+OCaml Native Case return_status : exception_value -> option word := "Shell_io.Layout.Return" 1.
+
+OCaml Native Build make_simple :
+  cb tok simple_view -> cb unit unit -> cb string result_list -> cb string result_list ->
+  (string -> test_result) -> cb unit env -> (string -> option string) ->
+  (string -> string -> unit) -> (string -> unit) -> cb unit bool -> (string -> promise unit) ->
+  simple_redirect tok context -> cb unit word -> cb unit word ->
+  (string -> list string -> unit) -> list string -> (list string -> context -> status) ->
+  cb word exception_value -> cb unit fnmap -> cb unit (list string) -> cb (list string) unit ->
+  cb unit locals -> cb locals unit -> (cmd -> context -> status) -> cb exception_value (option word) ->
+  (env -> Native.result bool string) -> cb context (cb string (promise unit)) -> simple_ops tok cmd context :=
+  "view" "reset" "expand" "expand_assignment" "expand_test" "environment" "variable"
+  "set" "unset" "xtrace" "trace_output" "redirect" "substitution_status" "status" "assign_builtin" "builtins"
+  "command" "exit" "functions" "positions" "put_positions" "locals" "put_locals"
+  "run_function" "return_status" "test" "report".
+OCaml Native External Value simple_runner : simple_ops tok cmd context -> list tok -> context -> status :=
+  "Shell_simple.run".

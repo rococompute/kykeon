@@ -221,4 +221,32 @@ with parse_case_arms {slot} fuel (s : cursor slot) :
 
 Definition parse {slot} (tokens : list (token slot)) :=
   parse_list (8 * (List.length tokens + 1)) [] (Cursor tokens 0).
-Definition main := @parse.
+Definition dispatch_command {H A : Type}
+    (simple : list (token H) -> A)
+    (not : command H -> A)
+    (group subshell : block (command H) -> list (token H) -> A)
+    (if_ : list (block (command H) * block (command H)) -> block (command H) -> list (token H) -> A)
+    (while_ : bool -> block (command H) -> block (command H) -> list (token H) -> A)
+    (for_ : string -> option (list (token H)) -> block (command H) -> list (token H) -> A)
+    (case_ : token H -> list (list (token H) * block (command H)) -> list (token H) -> A)
+    (func : string -> command H -> A)
+    (value : command H) :=
+  match value with
+  | Simple items => simple items
+  | Not command => not command
+  | Group body rd => group body rd
+  | Subshell body rd => subshell body rd
+  | If arms otherwise rd => if_ arms otherwise rd
+  | While until condition body rd => while_ until condition body rd
+  | For name words body rd => for_ name words body rd
+  | Case subject arms rd => case_ subject arms rd
+  | Func name body => func name body
+  end.
+
+Definition first_simple_word {H} (value : command H) :=
+  match value with
+  | Simple (W word :: _) => Some word
+  | _ => None
+  end.
+
+Definition main := (@parse,@dispatch_command,@first_simple_word).

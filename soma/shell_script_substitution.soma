@@ -1,0 +1,53 @@
+(** Command and arithmetic substitution keep the original native writers and recursive providers. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_script_native shell_script_substitution_native.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition capture owner output allocate append contents no_input execute scope
+    put_subst put_status payload := Native.Export (
+  stderr <- Native.New_callback (fun _ _ => call error_writer output) ;;
+  output <- Native.New_callback2 (fun _ stdout stderr => call capture_output (stdout,stderr)) ;;
+  subst <- Native.New_callback (fun _ value =>
+    state <-! read_state owner ;;
+    call write_state (owner,put_subst state value)) ;;
+  status <- Native.New_callback (fun _ value =>
+    state <-! read_state owner ;;
+    call write_state (owner,put_status state value)) ;;
+  effects <-! make_capture (allocate,(append,(contents,(stderr,(output,(no_input,
+    (execute,(scope,(subst,status))))))))) ;;
+  run <-! capture_runner tt ;;
+  Native.tail_invoke (fun _ => run effects payload)).
+
+Definition numeric body :=
+  classified <- Native.Protect (Native.Invoke body (fun value => Native.Return (Native.Ok value)))
+    (fun error =>
+      message <-! arithmetic_error error ;;
+      match message with
+      | Some message => Native.Return (Native.Error message)
+      | None => Native.Throw error
+      end) ;;
+  match classified with
+  | Native.Ok value => call arithmetic_value value
+  | Native.Error message => call arithmetic_failed message
+  end.
+
+Definition arithmetic output space prefix separator newline encode join trim decimal expand number payload :=
+  Native.Export (
+    literals <-! make_canonical (space,(prefix,(separator,newline))) ;;
+    strings <-! make_strings (encode,(join,(trim,decimal))) ;;
+    numeric <- Native.New_callback (fun _ => numeric) ;;
+    write <- Native.New_callback (fun _ text =>
+      writer <-! error_writer output ;;
+      Native.tail_invoke (fun _ => writer text)) ;;
+    effects <-! make_arithmetic (literals,(strings,(expand,(number,(numeric,(write,command_failed)))))) ;;
+    run <-! arithmetic_runner tt ;;
+    Native.tail_invoke (fun _ => run effects payload)).
+
+Definition main := (capture,arithmetic).

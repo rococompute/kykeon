@@ -1,0 +1,64 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import shell_io_native shell_script_native shell_script_fields_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation cmd := (command (reference string)).
+Local Notation state := (shell_state cmd).
+Local Notation slot := (reference string).
+Local Notation tok := (token slot).
+Local Notation channels := (list (word * channel)).
+Local Notation writer := (string -> promise unit).
+Local Notation reader := (unit -> promise string).
+Local Notation status := (promise word).
+Local Notation read_result := (Native.result string string).
+OCaml Native External Type vfs_node := "Vfs.node".
+OCaml Native External Type token_view (H : Type) := "Shell_redirection.token_view".
+OCaml Native External Type scan_ops (T : Type; H : Type; B : Type) := "Shell_redirection.scan_effects".
+OCaml Native External Type redirect_ops (T : Type; H : Type; B : Type; K : Type; C : Type; W : Type) :=
+  "Shell_redirection.post_effects".
+Local Notation scanner := (scan_ops tok slot shell_script_native.buffer).
+Local Notation redirect := (redirect_ops tok slot shell_script_native.buffer channels channel writer).
+
+OCaml Native Case token_redirect : tok -> option string := "Shell_parser.Redir" 1.
+OCaml Native Case token_heredoc : tok -> option slot := "Shell_parser.Heredoc" 1.
+OCaml Native Constructor word_view : string -> token_view slot := "Shell_redirection.Word" 1.
+OCaml Native Constructor redirect_view : string -> token_view slot := "Shell_redirection.Redirect" 1.
+OCaml Native Constructor heredoc_view : slot -> token_view slot := "Shell_redirection.Heredoc" 1.
+OCaml Native Constructor other_view : unit -> token_view slot := "Shell_redirection.Other" 0.
+OCaml Native Tag is_vfs_error : exception_value -> bool := "Vfs.Err" 1.
+OCaml Native Get current_channels : io -> channels := "channels".
+OCaml Native Set store_channels : io -> channels -> unit := "channels".
+OCaml Native Get current_piped : io -> bool := "piped".
+OCaml Native Get stdout : out -> writer := "o".
+OCaml Native Get channel_writer : channel -> writer := "output".
+OCaml Native Get channel_reader : channel -> (word -> promise string) := "input".
+OCaml Native Copy put_output : channel -> writer -> channel := "output".
+OCaml Native Build make_channel : cb word (promise string) -> writer -> channel := "input" "output".
+OCaml Native Build make_output : writer -> writer -> out := "o" "e".
+OCaml Native External Value returned_unit : promise unit := "Lwt.return_unit".
+OCaml Native External Value parse_int : string -> option word := "int_of_string_opt".
+OCaml Native External Callback lookup_vfs : forall (cwd : string), string -> option vfs_node := "Vfs.lookup".
+OCaml Native External Callback parent_vfs : forall (cwd : string), string -> vfs_node * string := "Vfs.parent".
+OCaml Native Build make_scan :
+  cb tok (token_view slot) -> cb string (promise (list string)) -> cb unit shell_script_native.buffer ->
+  (string -> option word) -> scanner := "view" "expand" "buffer" "parse".
+OCaml Native Build make_redirect :
+  scanner -> cb unit channels -> cb channels unit -> cb unit bool -> cb bool unit ->
+  (word -> channel) -> (word -> channel -> unit) -> (unit -> channel) ->
+  cb channel (cb writer channel) -> cb unit writer -> cb unit writer ->
+  (unit -> writer) -> (word -> writer) -> cb shell_script_native.buffer (cb string (promise unit)) -> reader ->
+  (string -> promise read_result) -> (bool -> string -> string -> promise unit) ->
+  cb string bool -> cb string unit -> cb exception_value bool -> cb slot string ->
+  (string -> string) -> (word -> word -> promise string) ->
+  (shell_script_native.buffer -> string -> unit) -> (shell_script_native.buffer -> string) -> (string -> ascii -> bool) ->
+  cb (cb word (promise string)) channel -> writer -> cb reader (cb writer (cb writer status)) ->
+  redirect :=
+  "scanner" "channels" "put_channels" "piped" "put_piped" "channel" "put_channel" "closed"
+  "channel_output" "stdout" "stderr" "null_writer" "descriptor_writer" "buffer_writer"
+  "stdin" "read_file" "write_file" "present" "parent" "is_vfs_error" "slot" "encode"
+  "read_descriptor" "append" "contents" "contains" "read_channel" "report" "body".
+OCaml Native External Value run_redirect : redirect -> bool -> option ascii -> list tok -> status :=
+  "Shell_redirection.redirect".

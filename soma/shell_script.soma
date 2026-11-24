@@ -1,0 +1,158 @@
+(** Live shell state and stage providers for a parsed script. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_script_native.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition read_slot {A : Type} field owner : Native.program A :=
+  state <-! read_state owner ;;
+  call field state.
+
+Definition condition_program state_with_cond owner :=
+  get <- Native.New_callback (fun _ _ => read_slot get_cond owner) ;;
+  put <- Native.New_callback (fun _ value =>
+    state <-! read_state owner ;;
+    call write_state (owner,state_with_cond state value)) ;;
+  call make_condition (get,put).
+
+Definition condition update owner := Native.Export (condition_program update owner).
+
+Definition stage_program {C : Type} owner scope run append input output (command : C) supplied capture :=
+  runner <-! (run_stage _) tt ;;
+  override <- Native.New_callback2 (fun _ output writer => call override_output (output,writer)) ;;
+  set_piped <- Native.New_callback (fun _ value => call write_piped (owner,value)) ;;
+  effects <-! (make_stage _) (append,(override,(scope,(set_piped,run)))) ;;
+  Native.tail_invoke (fun _ => runner effects input output command supplied capture).
+
+Definition stage {C : Type} owner scope run append input output (command : C) supplied capture :=
+  Native.Export (stage_program owner scope run append input output command supplied capture).
+
+Definition run_list owner condition scope run update allocate append contents input output script := Native.Export (
+  get_status <- Native.New_callback (fun _ _ => read_slot get_status owner) ;;
+  put_status <- Native.New_callback (fun _ value =>
+    state <-! read_state owner ;;
+    call write_state (owner,update state value)) ;;
+  errexit <- Native.New_callback (fun _ _ => read_slot get_errexit owner) ;;
+  pipefail <- Native.New_callback (fun _ _ => read_slot get_pipefail owner) ;;
+  stage <- Native.New_callback3 (fun _ => stage_program owner scope run append input output) ;;
+  capture <- Native.New_callback (fun _ _ => Native.Invoke (fun _ => allocate 256) Native.Return) ;;
+  effects <-! make_list (condition,(get_status,(put_status,(errexit,(pipefail,(is_negated,
+    (fun command => run command input output,(stage,(capture,(contents,exit_shell)))))))))) ;;
+  execute <-! list_runner tt ;;
+  Native.tail_invoke (fun _ => execute effects script)).
+
+
+Definition command_view_program :=
+  choose <- call (dispatch _) tt ;;
+  simple <- call (borrow1 _ _) tt ;;
+  not <- call (borrow1 _ _) tt ;;
+  group <- call (borrow2 _ _ _) tt ;;
+  if_ <- call (borrow3 _ _ _ _) tt ;;
+  while_ <- call (borrow4 _ _ _ _ _) tt ;;
+  for_ <- call (borrow4 _ _ _ _ _) tt ;;
+  case_ <- call (borrow3 _ _ _ _) tt ;;
+  func <- call (borrow2 _ _ _) tt ;;
+  group_branch <- Native.New_callback2 (fun _ body rd => call view_group (body,rd)) ;;
+  subshell_branch <- Native.New_callback2 (fun _ body rd => call view_subshell (body,rd)) ;;
+  if_branch <- Native.New_callback3 (fun _ arms otherwise rd => call view_if (arms,(otherwise,rd))) ;;
+  while_branch <- Native.New_callback4 (fun _ until condition body rd =>
+    call view_while (until,(condition,(body,rd)))) ;;
+  for_branch <- Native.New_callback4 (fun _ name words body rd => call view_for (name,(words,(body,rd)))) ;;
+  case_branch <- Native.New_callback3 (fun _ subject arms rd => call view_case (subject,(arms,rd))) ;;
+  func_branch <- Native.New_callback2 (fun _ name body => call view_func (name,body)) ;;
+  Native.Return (choose (simple view_simple) (not view_not)
+    (group group_branch) (group subshell_branch) (if_ if_branch)
+    (while_ while_branch) (for_ for_branch) (case_ case_branch) (func func_branch)).
+
+Definition view_command := Native.Export command_view_program.
+
+Definition classify_loop error :=
+  break <-! break_depth error ;;
+  match break with
+  | Some depth => call mark_break depth
+  | None =>
+    continue <-! continue_depth error ;;
+    match continue with
+    | Some depth => call mark_continue depth
+    | None => call loop_other error
+    end
+  end.
+
+Definition classify_command error :=
+  unbound <-! unbound_name error ;;
+  match unbound with
+  | Some name => call mark_unbound name
+  | None =>
+    failed <-! failed_status error ;;
+    match failed with
+    | Some status => call mark_failed status
+    | None =>
+      filesystem <-! filesystem_code error ;;
+      match filesystem with
+      | Some code => call mark_filesystem code
+      | None => call command_other error
+      end
+    end
+  end.
+
+Definition cache_program registry :=
+  create <-! raw_reference tt ;;
+  read <-! raw_read tt ;;
+  write <-! raw_write tt ;;
+  same <-! same_source tt ;;
+  registry_read <- Native.New_callback (fun _ _ => Native.Read_reference registry) ;;
+  publish <- Native.New_callback (fun _ value => Native.Write_reference registry value) ;;
+  cache <-! make_cache (create,(read,(write,(registry_read,(publish,same))))) ;;
+  get_consumable <-! consumable tt ;;
+  Native.Return (get_consumable cache).
+
+Definition consumable_context registry context := Native.Export (
+  apply <- cache_program registry ;;
+  Native.tail_invoke (fun _ => apply context)).
+
+Local Definition entry_value_type {A : Type} (_ : Native.entry A) : Type := A.
+
+Definition providers := Native.Export (
+  pause <-! pause tt ;;
+  loop_failure <- Native.New_callback (fun _ => classify_loop) ;;
+  glob <- Native.New_callback2 (fun _ pattern text => call matches (pattern,text)) ;;
+  update <-! with_funcs tt ;;
+  classify <- Native.New_callback (fun _ => classify_command) ;;
+  simple_word <-! first_simple_word tt ;;
+  strerror <-! error_message tt ;;
+  report <- Native.New_callback2 (fun _ text (context : (unit -> Soma.Handles.promise string) * out) =>
+    let '(_,output) := context in
+    writer <-! error_writer output ;;
+    Native.tail_invoke (fun _ => writer text)) ;;
+  run <-! command_runner tt ;;
+  Native.Return (pause,(loop_failure,(glob,(update,(classify,(simple_word,(strerror,(report,run))))))))).
+
+Definition run_command (stable : entry_value_type providers) owner condition scope registry view simple invoke list redirect expand all set input output script :=
+  let '(pause,(loop_failure,(glob,(update,(classify,(simple_word,(strerror,(report,run)))))))) := stable in
+  Native.Export (
+    get_consumable <- cache_program registry ;;
+    expand_values <- Native.New_callback2 (fun _ words _ => call apply_all (all,(None,words))) ;;
+    positions <- Native.New_callback (fun _ _ => read_slot get_positions owner) ;;
+    subject <- Native.New_callback2 (fun _ word _ =>
+      call apply_expand (expand,(Some false,(Some false,(None,word))))) ;;
+    pattern <- Native.New_callback2 (fun _ word _ =>
+      call apply_expand (expand,(None,(None,(Some true,word))))) ;;
+    functions <- Native.New_callback (fun _ _ => read_slot get_functions owner) ;;
+    put_functions <- Native.New_callback (fun _ value =>
+      state <-! read_state owner ;;
+      call write_state (owner,update state value)) ;;
+    effects <-! make_command
+      (condition,(pause,(view,(simple,(invoke,(list,(redirect,(scope,(get_consumable,
+       (expand_values,(positions,(set,(loop_failure,(make_break,(make_continue,(token_word,
+       (subject,(pattern,(glob,(functions,(put_functions,(classify,(simple_word,
+       (strerror,(report,exit_shell))))))))))))))))))))))))) ;;
+    Native.tail_invoke (fun _ => run effects (input,output) script)).
+
+Definition main := (condition,@stage,run_list,consumable_context,view_command,providers,run_command).
