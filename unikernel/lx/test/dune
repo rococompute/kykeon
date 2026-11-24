@@ -1,3 +1,4 @@
+(copy_files# ../{pinbox_config,pinbox_archive}.mli)
 (copy_files# ../cmd_root_runtime.mli)
 (copy_files# ../shell_channel_native.mli)
 (copy_files# ../shell_heredoc.mli)
