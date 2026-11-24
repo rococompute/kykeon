@@ -208,6 +208,8 @@ unikernel/lx/pinbox_hunks.mli
 
 unikernel/lx/textutil_stream_command.ml
 unikernel/lx/textutil_stream_command.mli
+unikernel/lx/textutil_stream_command_native.ml
+unikernel/lx/textutil_stream_command_native.mli
 unikernel/lx/sed_runtime.ml
 unikernel/lx/sed_runtime.mli
 unikernel/lx/pinbox_walk.ml

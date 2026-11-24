@@ -1,0 +1,59 @@
+(** Typed primitive factory for the existing Cat, Head, Tail and Wc routes. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import textutil_stream_primitives.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition base_program :=
+  word <- Native.Call_callback word tt ;;
+  index <- Native.Call_callback index tt ;;
+  parse <- Native.Call_callback parse_int tt ;;
+  maximum <- Native.Call_callback maximum tt ;;
+  decimal <- Native.Call_callback decimal tt ;;
+  padded <- Native.Call_callback padded tt ;;
+  substring <- Native.Call_callback substring tt ;;
+  Native.Call_callback make_base (word,(index,(parse,(maximum,(decimal,(padded,substring)))))).
+
+Definition primitive_program :=
+  base <- base_program ;;
+  strict <- Native.Call_callback strict_option tt ;;
+  cat <- Native.Call_callback cat base ;;
+  head <- Native.Call_callback head base ;;
+  wc <- Native.Call_callback wc base ;;
+  Native.Call_callback make_intrinsics (base,(strict,(cat,(head,wc)))).
+Definition native := Native.Export primitive_program.
+
+Definition cursor_program :=
+  size <- Native.Call_callback strlen tt ;;
+  get <- Native.Call_callback text_get tt ;;
+  code <- Native.Call_callback char_code tt ;;
+  Native.Call_callback make_cursor (size,(get,code)).
+Definition argument_cursor := Native.Export cursor_program.
+Definition head_arguments tail args :=
+  Native.Export (cursor <- cursor_program ;;
+     Native.Call_callback rewrite_head_arguments (cursor,(tail,args))).
+
+Definition operations_program ctx :=
+  read <- Native.Call_callback read_path ctx ;;
+  err <- Native.Call_callback stderr ctx ;;
+  input <- Native.Call_callback make_inputs (read,err) ;;
+  out <- Native.Call_callback stdout ctx ;;
+  Native.Call_callback make_operations (input,(out,err)).
+Definition run_cat ctx options files :=
+  Native.Export (native <- primitive_program ;;
+    ops <- operations_program ctx ;; Native.Call_callback launch_cat (native,(ops,(options,files)))).
+Definition run_head ctx (tail : bool) options files :=
+  Native.Export (native <- primitive_program ;;
+    ops <- operations_program ctx ;; Native.Call_callback launch_head (native,(ops,(tail,(options,files))))).
+Definition run_wc ctx options files :=
+  Native.Export (native <- primitive_program ;;
+    read <- Native.Call_callback read_path ctx ;;
+    out <- Native.Call_callback stdout ctx ;;
+    err <- Native.Call_callback stderr ctx ;;
+    ops <- Native.Call_callback make_wc_operations (read,(out,err)) ;;
+    Native.Call_callback launch_wc (native,(ops,(options,files)))).
+
+Definition main := (native,argument_cursor,head_arguments,run_cat,run_head,run_wc).

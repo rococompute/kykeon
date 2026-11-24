@@ -1,0 +1,6 @@
+Theorem cursor_keeps_native_byte_providers :
+  cursor_program = Native.Bind (Native.Call_callback strlen tt) (fun size =>
+    Native.Bind (Native.Call_callback text_get tt) (fun get =>
+    Native.Bind (Native.Call_callback char_code tt) (fun code =>
+      Native.Call_callback make_cursor (size,(get,code))))).
+Proof. reflexivity. Qed.

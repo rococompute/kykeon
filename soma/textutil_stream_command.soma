@@ -3,6 +3,8 @@
     actions retain state stores and native Lwt map/iteration boundaries. *)
 Import shell_words shell_scan shell_glob textutil_core.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import textutil_stream_loop.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -116,5 +118,92 @@ Definition wc_step native action := match action with
  Wc_errors results (fun _ => Wc_render width rows status)
 | Wc_render width rows status => Wc_out (wc_render (base native) width rows) status
 | _ => action end.
-Definition main := (cat_config,head_config,head_arguments,initial_state,process_input,wc_start,wc_step,wc_error,diagnostic,
+Definition policy_entries := (cat_config,head_config,head_arguments,initial_state,process_input,wc_start,wc_step,wc_error,diagnostic,
  cat_text,head_tail_text,wc_count).
+
+Record stream_operations := {
+  inputs : input_operations;
+  out : string -> promise unit;
+  error : string -> promise unit
+}.
+
+Definition process_program (ops : stream_operations) (state : reference stream_state)
+    (self : Native.callback process_action (promise PrimInt63.int)) (current : process_action) :=
+  match current with
+  | Process_out text =>
+    Native.Promise_map_borrowed current (fun _ => out ops text)
+      (fun _ => Native.Export (Native.Return zero))
+  | Process_store updated next =>
+    Native.Bind (Native.Write_reference state updated)
+      (fun _ => Native.Call_callback self (next tt))
+  end.
+
+Definition stream_program native ops config name files :=
+  Native.Bind (Native.New_reference initial_state) (fun state =>
+    Native.Bind (Native.New_callback (process_program ops state)) (fun process =>
+      Native.Bind (Native.New_callback2 (fun _ path text =>
+        Native.Bind (Native.Read_reference state) (fun saved =>
+          Native.Call_callback process (process_input native config saved path text)))) (fun input =>
+        Native.Call_callback run_inputs (inputs ops,(name,(files,input)))))).
+
+Definition run_stream_with native ops config name files :=
+  Native.Export (stream_program native ops config name files).
+Definition run_cat_with native ops options files :=
+  Native.Export (stream_program native ops (cat_config options) "cat" files).
+Definition run_head_with native ops (tail : bool) options files :=
+  Native.Export (
+    let name := if tail then "tail" else "head" in
+    match head_config native tail options files with
+    | inl config => stream_program native ops config name files
+    | inr message => Native.Promise_map (fun _ => error ops (diagnostic name message))
+        (fun _ => Native.Export (Native.Return one))
+    end).
+
+Definition make_argument_cursor (size : string -> nat)
+    (get : string -> nat -> ascii) (code : ascii -> nat) text :=
+  {| argument_size := size text; argument_code := fun position => code (get text position) |}.
+
+Record wc_operations := {
+  read : string -> promise (Native.result string string);
+  wc_out : string -> promise unit;
+  wc_report : string -> promise unit
+}.
+
+Definition wc_input := (string * (string + string))%type.
+Definition wc_read_program (ops : wc_operations) path :=
+  Native.Promise_map (fun _ => read ops path) (fun value => Native.Export
+    (Native.Return (path, match value with Native.Ok text => inl text | Native.Error message => inr message end))).
+Definition wc_error_program (ops : wc_operations) (entry : wc_input) :=
+  let '(path,reply) := entry in
+  match reply with
+  | inl _ => Native.Promise_unit
+  | inr message => Native.Invoke (fun _ => wc_report ops (wc_error path message)) Native.Return
+  end.
+
+Definition wc_program native (ops : wc_operations)
+    (self : Native.callback wc_action (promise PrimInt63.int)) current :=
+  match current with
+  | Wc_done status => Native.Promise_return status
+  | Wc_read_all files next =>
+    Native.Borrowed_scope current
+      (Native.Bind (Native.New_callback (fun _ => wc_read_program ops)) (fun read_one =>
+        Native.Call_callback (map_s string wc_input) (read_one,files)))
+      (fun pending => Native.Promise_bind (fun _ => pending)
+        (fun results => Native.Export (Native.Call_callback self (next results))))
+  | Wc_errors results next =>
+    Native.Borrowed_scope current
+      (Native.Bind (Native.New_callback (fun _ => wc_error_program ops)) (fun report =>
+        Native.Call_callback (iter_s wc_input) (report,results)))
+      (fun pending => Native.Promise_bind (fun _ => pending)
+        (fun _ => Native.Export (Native.Call_callback self (next tt))))
+  | Wc_out text status =>
+    Native.Promise_map_borrowed current (fun _ => wc_out ops text)
+      (fun _ => Native.Export (Native.Return status))
+  | _ => Native.Call_callback self (wc_step native current)
+  end.
+
+Definition run_wc_with native ops options files :=
+  Native.Export (Native.Bind (Native.New_callback (wc_program native ops))
+    (fun run => Native.Call_callback run (wc_start options files))).
+
+Definition main := (policy_entries, make_argument_cursor, run_stream_with, run_cat_with, run_head_with, run_wc_with).

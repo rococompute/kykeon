@@ -16,7 +16,7 @@ module MT = Textutil_mktemp_adapter
 module CS = Textutil_checksum_adapter
 module DC = Textutil_diff_command
 module SC = Textutil_sort_command_native
-module ST = Textutil_stream_command_adapter
+module ST = Textutil_stream_command_native
 module TC = Textutil_transform_command_adapter
 module O = Textutil_options_adapter
 

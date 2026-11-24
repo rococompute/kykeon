@@ -85,3 +85,16 @@ Proof. intros. apply in_seq in H0. lia. Qed.
 Theorem digit_string_uses_exact_length : forall cursor,
  digit_string cursor = forallb (digit_at (argument_code cursor)) (seq 0 (argument_size cursor)).
 Proof. intros. unfold digit_string. apply digit_cursor_matches_exact_span. Qed.
+
+Theorem stream_store_precedes_callback : forall ops state
+    (self : Native.callback process_action (promise PrimInt63.int)) updated next,
+  process_program ops state self (Process_store updated next) =
+    Native.Bind (Native.Write_reference state updated)
+      (fun _ => Native.Call_callback self (next tt)).
+Proof. reflexivity. Qed.
+
+Theorem wc_read_preserves_mapping_before_aggregation : forall ops path,
+  wc_read_program ops path =
+    Native.Promise_map (fun _ => read ops path) (fun value => Native.Export
+      (Native.Return (path, match value with Native.Ok text => inl text | Native.Error message => inr message end))).
+Proof. reflexivity. Qed.

@@ -1,0 +1,67 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import textutil_stream_loop.
+
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type base := "Textutil_stream_command.text_intrinsics".
+OCaml Native External Type intrinsics := "Textutil_stream_command.stream_intrinsics".
+OCaml Native External Type cat_options := "Textutil_stream_command.cat_options".
+OCaml Native External Type cursor := "Textutil_stream_command.argument_cursor".
+OCaml Native External Type operations := "Textutil_stream_command.stream_operations".
+OCaml Native External Type wc_operations := "Textutil_stream_command.wc_operations".
+
+OCaml Native External Value word : (nat -> PrimInt63.int) := "Fun.id".
+OCaml Native External Value index : (PrimInt63.int -> nat) := "Fun.id".
+OCaml Native External Value parse_int : (string -> option PrimInt63.int) := "Stdlib.int_of_string_opt".
+OCaml Native External Value maximum : PrimInt63.int := "Stdlib.max_int".
+OCaml Native External Value decimal : (PrimInt63.int -> string) := "Stdlib.string_of_int".
+OCaml Native External Value padded : (PrimInt63.int -> PrimInt63.int -> string) := "Printf.sprintf" With "%*d".
+OCaml Native External Value substring : (string -> PrimInt63.int -> PrimInt63.int -> string) := "String.sub".
+OCaml Native External Value strict_option : (option string -> string) := "Option.get".
+OCaml Native External Value strlen : (string -> nat) := "String.length".
+OCaml Native External Value text_get : (string -> nat -> ascii) := "String.get".
+OCaml Native External Value char_code : (ascii -> nat) := "Char.code".
+
+OCaml Native Build make_base :
+  (nat -> PrimInt63.int) -> (PrimInt63.int -> nat) -> (string -> option PrimInt63.int) ->
+  PrimInt63.int -> (PrimInt63.int -> string) -> (PrimInt63.int -> PrimInt63.int -> string) ->
+  (string -> PrimInt63.int -> PrimInt63.int -> string) -> base :=
+  "word" "index" "parse_int" "maximum_int" "decimal" "padded_decimal" "substring".
+OCaml Native External Callback cat : base -> Native.callback cat_options
+  (Native.callback PrimInt63.int (Native.callback bool (Native.callback string
+    ((PrimInt63.int * bool) * string)))) := "Textutil_stream_command.cat_text".
+OCaml Native External Callback head : base -> Native.callback bool
+  (Native.callback bool (Native.callback bool (Native.callback bool (Native.callback PrimInt63.int
+    (Native.callback ascii (Native.callback string string)))))) := "Textutil_stream_command.head_tail_text".
+OCaml Native External Callback wc : base -> Native.callback (list string)
+  (Native.callback string (list PrimInt63.int)) := "Textutil_stream_command.wc_count".
+OCaml Native Build make_intrinsics :
+  base -> (option string -> string) -> Native.callback cat_options
+  (Native.callback PrimInt63.int (Native.callback bool (Native.callback string
+    ((PrimInt63.int * bool) * string)))) -> Native.callback bool
+  (Native.callback bool (Native.callback bool (Native.callback bool (Native.callback PrimInt63.int
+    (Native.callback ascii (Native.callback string string)))))) -> Native.callback (list string)
+  (Native.callback string (list PrimInt63.int)) -> intrinsics :=
+  "base" "strict_option" "apply_cat" "apply_head" "apply_wc".
+OCaml Native External Callback make_cursor : (string -> nat) -> (string -> nat -> ascii) ->
+  (ascii -> nat) -> Native.callback string cursor := "Textutil_stream_command.make_argument_cursor".
+OCaml Native External Callback rewrite_head_arguments : Native.callback string cursor -> bool ->
+  list string -> list string := "Textutil_stream_command.head_arguments".
+
+OCaml Native Get stdout : context -> (string -> promise unit) := "out".
+OCaml Native Get stderr : context -> (string -> promise unit) := "err".
+OCaml Native External Callback read_path : context -> Native.callback string
+  (promise (Native.result string string)) := "Cmd.read_path".
+OCaml Native Build make_inputs : Native.callback string (promise (Native.result string string)) ->
+  (string -> promise unit) -> input_operations := "read" "error".
+OCaml Native Build make_operations : input_operations -> (string -> promise unit) ->
+  (string -> promise unit) -> operations := "inputs" "out" "error".
+OCaml Native Build make_wc_operations : Native.callback string (promise (Native.result string string)) ->
+  (string -> promise unit) -> (string -> promise unit) -> wc_operations := "read" "wc_out" "wc_report".
+OCaml Native External Callback launch_cat : intrinsics -> operations ->
+  list (string * option string) -> list string -> promise PrimInt63.int := "Textutil_stream_command.run_cat_with".
+OCaml Native External Callback launch_head : intrinsics -> operations -> bool ->
+  list (string * option string) -> list string -> promise PrimInt63.int := "Textutil_stream_command.run_head_with".
+OCaml Native External Callback launch_wc : intrinsics -> wc_operations ->
+  list (string * option string) -> list string -> promise PrimInt63.int := "Textutil_stream_command.run_wc_with".
