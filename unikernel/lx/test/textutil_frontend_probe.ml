@@ -68,20 +68,20 @@ end
 let runner label actual ctx options operands=
  emit label[alias expected_context ctx;alias parsed_options options;alias parsed_operands operands;String.concat","operands];
  if !simulated then promise label(-71)else save(actual ctx options operands)
-let head_arguments actual tail args=
+let traced_head_arguments actual tail args=
  emit"head-arguments"[string_of_bool tail;alias expected_arguments args];
  let rewritten=actual tail args in expected_parser_arguments:=Some(Obj.repr rewritten);rewritten
 module Frozen_stream=struct
  module Real=Textutil_stream_command_adapter
  include Real
- let head_arguments tail args=head_arguments Real.head_arguments tail args
+ let head_arguments tail args=traced_head_arguments Real.head_arguments tail args
  let run_cat ctx opts files=runner"cat"Real.run_cat ctx opts files
  let run_wc ctx opts files=runner"wc"Real.run_wc ctx opts files
  let run_head ctx tail opts files=runner("head:"^string_of_bool tail)(fun ctx opts files->Real.run_head ctx tail opts files)ctx opts files
 end
 module Stream=struct
  include Real_stream
- let head_arguments tail args=head_arguments Real_stream.head_arguments tail args
+ let head_arguments tail args=traced_head_arguments Real_stream.head_arguments tail args
  let run_cat ctx opts files=runner"cat"Real_stream.run_cat ctx opts files
  let run_wc ctx opts files=runner"wc"Real_stream.run_wc ctx opts files
  let run_head ctx tail opts files=runner("head:"^string_of_bool tail)(fun ctx opts files->Real_stream.run_head ctx tail opts files)ctx opts files
