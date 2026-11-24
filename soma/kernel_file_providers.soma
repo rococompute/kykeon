@@ -1,0 +1,403 @@
+(** Native filesystem and system I/O providers over the live kernel records. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import kernel_objects_native kernel_proc_layout_native vfs_storage_native exec_callables.
+Import kernel_syscall_providers_native kernel_file_providers_native.
+Local Open Scope string_scope.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation path_arg := (nat -> string).
+Local Abbreviation result := (promise word).
+Local Abbreviation contents := (Native.table string file_node).
+Local Abbreviation node_contents := (Native.table string vfs_storage_native.node).
+Local Abbreviation files := (Native.vector (string * file_node)).
+Local Abbreviation snapshot := (reference (option files)).
+Local Abbreviation cache := (reference (option Native.text_buffer)).
+Local Abbreviation data := (process_state (Native.table word descriptor) thread
+  (kernel_proc_layout_native.wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation resolved := (Native.result (file_node * string) word).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition raw {A} (callback : Native.callback unit A) := Native.Call_callback callback tt.
+Definition project {A R} (callback : Native.callback A R) :=
+  convert <- raw (use_callback A R) ;;
+  Native.Return (convert callback).
+
+Definition static {A} (produce : unit -> A) :=
+  Native.Invoke produce (fun value => Native.Return value).
+
+Definition filesystem_intrinsics := Native.Export (
+  build <- raw build_intrinsics ;;
+  parse <- raw decode_int ;;
+  length <- raw string_length ;;
+  slice <- raw substring ;;
+  basename <- raw basename ;;
+  sort <- raw map_sort ;;
+  map <- raw render_map ;;
+  stat <- raw render_stat ;;
+  zero <- raw zero_time ;;
+  Native.Return (build parse length slice basename sort map stat zero)).
+
+Definition from_current {A} (state : proc -> data) (get : data -> A) p :=
+  get (state p).
+
+Definition select_field {K A} (select : K -> bool) (state : proc -> data)
+    (first second : data -> A) proc kind :=
+  if select kind then from_current state first proc else from_current state second proc.
+
+Definition read_process_word (pid ppid pgid : process_word -> bool) (state : proc -> data)
+    (own parent group mask : data -> word) proc kind :=
+  if pid kind then from_current state own proc
+  else if ppid kind then from_current state parent proc
+  else if pgid kind then from_current state group proc
+  else from_current state mask proc.
+
+Definition set_directory (state : proc -> data) (write : proc -> data -> unit)
+    (modify : data -> string -> data) proc cwd :=
+  write proc (modify (state proc) cwd).
+
+Definition object_of (lookup : proc -> word -> option fd) (object : fd -> obj) proc number :=
+  match lookup proc number with Some fd => Some (object fd) | None => None end.
+
+Definition file_view_for (build : string -> file_kind file_node -> file_view file_node)
+    (path : obj -> string) (kind : obj -> okind) (view : okind -> file_kind file_node) object :=
+  build (path object) (view (kind object)).
+
+Definition node_view_for (kind : file_node -> vfs_storage_native.kind)
+    (view : vfs_storage_native.kind -> node_view contents) node :=
+  view (kind node).
+
+Definition run_resolve
+    (apply : resolve_path * (option bool * (option word * (string * string))) -> file_node * string)
+    (resolve : resolve_path) follow cwd path :=
+  apply (resolve,(Some follow,(None,(cwd,path)))).
+
+Definition run_parent (apply : parent_path * (string * string) -> file_node * string)
+    (parent : parent_path) cwd path :=
+  apply (parent,(cwd,path)).
+
+Definition recover_path (errno : exception_value -> option word)
+    (call : unit -> file_node * string) : Native.program resolved :=
+  Native.Borrowed_scope tt
+    (Native.Protect
+      (Native.Invoke call (fun value => Native.Return (Native.Ok value)))
+      (fun error => Native.Return (Native.Error error)))
+    (fun value => match value with
+      | Native.Ok result => Native.Return (Native.Ok result)
+      | Native.Error error =>
+        match errno error with
+        | Some code => Native.Return (Native.Error code)
+        | None => Native.Throw error
+        end
+      end).
+
+Definition lookup_for
+    (apply : lookup_path * (option bool * (string * string)) -> option file_node)
+    (lookup : lookup_path) follow cwd path :=
+  apply (lookup,(Some follow,(cwd,path))).
+
+Definition file_for (apply : mkfile * (option word * string) -> file_node)
+    (factory : mkfile) mode data := apply (factory,(mode,data)).
+
+Definition classify_request
+    (regular directory : object_request file_node terminal -> option file_node)
+    (terminal_request : object_request file_node terminal -> option terminal)
+    (null zero : object_request file_node terminal -> bool)
+    (make_regular : file_node -> okind) (make_directory : file_node -> okind)
+    (make_terminal : terminal -> okind) (make_null : okind) (make_zero make_rand : unit -> okind)
+    request :=
+  match regular request with
+  | Some node => make_regular node
+  | None => match directory request with
+    | Some node => make_directory node
+    | None => match terminal_request request with
+      | Some terminal => make_terminal terminal
+      | None => if null request then make_null else if zero request then make_zero tt else make_rand tt
+      end
+    end
+  end.
+
+Definition directory_object (make : file_node * snapshot -> okind)
+    (cell : option files -> snapshot) node :=
+  make (node,cell None).
+
+Definition object_for
+    (apply : object_factory * (option word * (option string * okind)) -> obj)
+    (make : object_factory) (kind : object_request file_node terminal -> okind) flags path request :=
+  apply (make,(Some flags,(Some path,kind request))).
+
+Definition pipe_for
+    (apply : object_factory * (option word * (option string * okind)) -> obj)
+    (make : object_factory) (reader writer : pipe -> okind) pipe (write : bool) flags :=
+  apply (make,(Some flags,(None,(if write then writer pipe else reader pipe)))).
+
+Definition install_for
+    (apply : install_factory * (option bool * (option word * (proc * obj))) -> word)
+    (install : install_factory) process object cloexec :=
+  apply (install,(Some cloexec,(None,(process,object)))).
+
+Definition install_pipe
+    (apply : install_factory * (option bool * (option word * (proc * obj))) -> word)
+    (install : install_factory) cloexec process object :=
+  install_for apply install process object cloexec.
+
+Definition zero_for (fill : word -> word -> word -> unit) address count :=
+  fill address 0%uint63 count.
+
+Definition char_for (poke : word -> string -> unit) (make : word -> ascii -> string)
+    (chr : word -> ascii) address octet := poke address (make 1%uint63 (chr octet)).
+
+Definition stat_for (write : (unit -> word) -> list abi_write -> unit)
+    (mode inode size device : stat_value seconds -> word)
+    (time : stat_value seconds -> seconds) (convert : seconds -> word)
+    (stat statx : word -> word -> word -> word -> word -> list abi_write) (legacy : bool) address value :=
+  write (fun _ => convert (time value))
+    ((if legacy then stat else statx) address (mode value) (inode value) (size value) (device value)).
+
+Definition read_cell {A} (read : reference A -> A) cell (_ : unit) :=
+  read cell.
+
+Definition filesystem
+    (reg : thread -> nat -> word) (stack_pointer : nat) (descriptor : proc -> word -> option fd)
+    (create : object_factory) (console : reference (option terminal)) (now : unit -> seconds)
+    (install : install_factory) (abi : (unit -> word) -> list abi_write -> unit) :=
+  Native.Export (
+  build <- raw build_file_ops ;;
+  state <- project kernel_proc_layout_native.read_process_state ;;
+  store <- raw store_state ;;
+  change <- raw set_cwd ;;
+  cwd_kind <- project is_cwd ;;
+  cmd_kind <- project is_cmdline ;;
+  pid_kind <- project is_pid ;;
+  ppid_kind <- project is_ppid ;;
+  pgid_kind <- project is_pgid ;;
+  cwd <- project get_cwd ;;
+  exe <- project get_exe ;;
+  cmd <- project get_cmdline ;;
+  env <- project get_env ;;
+  pid <- project get_pid ;;
+  ppid <- project get_ppid ;;
+  pgid <- project get_pgid ;;
+  mask <- project get_umask ;;
+  maps <- project get_maps ;;
+  fmaps <- project get_fmaps ;;
+  threads <- project get_threads ;;
+  object <- raw get_object ;;
+  get_kind <- raw get_object_kind ;;
+  path <- raw get_object_path ;;
+  object_view <- raw file_object_view ;;
+  inspect <- raw (inspect_object (file_kind file_node)) ;;
+  regular <- project file_regular ;;
+  directory <- project file_directory ;;
+  terminal_view <- project file_terminal ;;
+  character <- project file_character ;;
+  pipe <- project file_pipe ;;
+  socket <- project file_socket ;;
+  other <- project file_other ;;
+  view <- static (fun _ => file_view_for object_view path get_kind
+    (inspect regular (fun node _ => directory node) terminal_view pipe pipe socket other other other
+      character character character (fun _ => socket tt))) ;;
+  get_kind <- project get_node_kind ;;
+  inspect_node <- raw (inspect_node (node_view contents)) ;;
+  node_directory <- project view_directory ;;
+  node_symlink <- project view_symlink ;;
+  node_character <- project view_character ;;
+  node_other <- project view_other ;;
+  visible <- raw visible_table ;;
+  node <- static (fun _ => node_view_for get_kind
+    (inspect_node node_other (fun table => node_directory (visible table)) node_symlink node_character node_other)) ;;
+  time <- project get_node_time ;;
+  ino <- project get_inode ;;
+  mode <- project get_mode ;;
+  size <- raw file_size ;;
+  typ <- raw file_type ;;
+  read_console <- raw (read_ref (option terminal)) ;;
+  normalize <- raw normalize_path ;;
+  resolve <- raw resolve ;;
+  parent <- raw parent ;;
+  call_resolve <- project call_resolve ;;
+  call_parent <- project call_parent ;;
+  errno <- project is_vfs_error ;;
+  resolve_cb <- Native.New_callback3 (fun _ follow cwd path =>
+    recover_path errno (fun _ => run_resolve call_resolve resolve follow cwd path)) ;;
+  parent_cb <- Native.New_callback2 (fun _ cwd path =>
+    recover_path errno (fun _ => run_parent call_parent parent cwd path)) ;;
+  expose_resolve <- raw (use_callback3 _ _ _ _) ;;
+  expose_parent <- raw (use_callback2 _ _ _) ;;
+  new_file <- raw new_file ;;
+  call_file <- project call_file ;;
+  new_object <- project make_object ;;
+  request_regular <- project request_regular ;;
+  request_directory <- project request_directory ;;
+  request_terminal <- project request_terminal ;;
+  request_null <- project request_null ;;
+  request_zero <- project request_zero ;;
+  reg_kind <- project regular_kind ;;
+  dir_kind <- project directory_kind ;;
+  tty_kind <- project terminal_kind ;;
+  null_kind <- raw null_value ;;
+  zero_kind <- project zero_kind ;;
+  rand_kind <- project random_kind ;;
+  cell <- raw (make_ref (option files)) ;;
+  make <- static (fun _ => object_for new_object create
+    (classify_request request_regular request_directory request_terminal request_null request_zero
+      reg_kind (directory_object dir_kind cell) tty_kind null_kind zero_kind rand_kind)) ;;
+  add <- raw insert_node ;;
+  lookup <- raw lookup ;;
+  call_lookup <- project call_lookup ;;
+  dir <- project directory_node ;;
+  sym <- project symlink_node ;;
+  table <- raw table_new ;;
+  create_table <- project create_table ;;
+  own <- raw owned_table ;;
+  new_node <- raw new_node ;;
+  directory <- static (fun _ => fun mode => new_node (dir (own (create_table (table,(None,8%uint63))))) mode) ;;
+  symlink <- static (fun _ => fun target mode => new_node (sym target) mode) ;;
+  entries <- raw get_entries ;;
+  find <- raw table_find ;;
+  count <- raw table_length ;;
+  remove <- raw table_remove ;;
+  mtime <- project put_node_time ;;
+  install_native <- project install_native ;;
+  poke <- raw poke ;;
+  fill <- raw fill ;;
+  write64 <- raw write64 ;;
+  stat_mode <- project stat_mode ;;
+  stat_ino <- project stat_inode ;;
+  stat_size <- project stat_size ;;
+  stat_dev <- project stat_device ;;
+  stat_time <- project stat_time ;;
+  convert <- raw seconds_word ;;
+  stat <- raw stat_plan ;;
+  statx <- raw statx_plan ;;
+  truncate <- raw truncate ;;
+  read_text <- static (fun _ => select_field cwd_kind state cwd exe) ;;
+  read_texts <- static (fun _ => select_field cmd_kind state cmd env) ;;
+  read_word <- static (fun _ => read_process_word pid_kind ppid_kind pgid_kind state pid ppid pgid mask) ;;
+  read_ranges <- static (fun _ => select_field (fun files : bool => files) state fmaps maps) ;;
+  read_threads <- static (fun _ => from_current state threads) ;;
+  read_stack <- static (fun _ => fun thread => reg thread stack_pointer) ;;
+  lookup_fd <- static (fun _ => object_of descriptor object) ;;
+  resolve <- static (fun _ => expose_resolve resolve_cb) ;;
+  parent <- static (fun _ => expose_parent parent_cb) ;;
+  file <- static (fun _ => file_for call_file new_file) ;;
+  console <- static (fun _ => read_cell read_console console) ;;
+  lookup <- static (fun _ => lookup_for call_lookup lookup) ;;
+  mtime <- static (fun _ => fun node time => mtime (node,time)) ;;
+  cwd <- static (fun _ => set_directory state store change) ;;
+  install <- static (fun _ => install_for install_native install) ;;
+  zero <- static (fun _ => zero_for fill) ;;
+  write_stat <- static (fun _ => stat_for abi stat_mode stat_ino stat_size stat_dev stat_time convert stat statx) ;;
+  bad_arg <- Native.New_callback (fun _ (_ : nat) => Native.Assert_failure "lx/kernel.ml" 314 16) ;;
+  bad_path <- Native.New_callback (fun _ (_ : nat) => Native.Assert_failure "lx/kernel.ml" 314 50) ;;
+  expose_arg <- raw (use_callback nat word) ;;
+  expose_path <- raw (use_callback nat string) ;;
+  let configure := fun (arg : arguments) (path : path_arg) =>
+    build read_text read_texts read_word read_ranges read_threads read_stack lookup_fd view node
+      time ino mode size typ normalize resolve parent file make console add arg path lookup directory
+      symlink entries find count remove now mtime cwd install poke zero write64 write_stat truncate in
+  Native.Return (configure (expose_arg bad_arg) (expose_path bad_path),configure)).
+
+Definition io_view_for (kind : obj -> okind) (view : okind -> io_view file_node snapshot) object :=
+  view (kind object).
+
+Definition read_for (read : thread -> obj -> word -> word -> result) thread object address size :=
+  read thread object address (Native.opaque size).
+
+Definition write_for (write : thread -> obj -> string -> result) thread object data :=
+  write thread object (Native.opaque data).
+
+Definition write_bytes_for (write : file_node -> word -> bytes -> word -> word -> result) node offset data count :=
+  write node offset data 0%uint63 count.
+
+Definition write_some {A} (write : reference (option A) -> option A -> unit) owner value :=
+  write owner (Some value).
+
+Definition syscall_io
+    (descriptor : proc -> word -> option fd) (trace : reference bool)
+    (log : (unit -> (word * string)) -> unit)
+    (read : thread -> obj -> word -> word -> result) (write : thread -> obj -> string -> result)
+    (shared : Native.table word (list (Native.triple word word word))) (mirror : mirror_ops)
+    (create : object_factory) (install : install_factory) :=
+  Native.Export (
+  build <- raw build_io_ops ;;
+  object <- raw get_object ;;
+  get_kind <- raw get_object_kind ;;
+  inspect <- raw (inspect_object (io_view file_node snapshot)) ;;
+  regular <- project io_regular ;;
+  directory <- project io_directory ;;
+  null <- project io_null ;;
+  zero <- project io_zero ;;
+  random <- project io_random ;;
+  other <- project io_other ;;
+  view <- static (fun _ => io_view_for get_kind
+    (inspect regular (fun node snap => directory (node,snap)) other other other other other other other
+      null zero random other)) ;;
+  position <- raw get_position ;;
+  set_position <- raw store_position ;;
+  peek <- raw peek ;;
+  read_trace <- raw (read_ref bool) ;;
+  state <- project kernel_proc_layout_native.read_process_state ;;
+  pid <- project get_pid ;;
+  length <- raw string_length ;;
+  sub <- raw substring ;;
+  pread <- raw pread ;;
+  bytes <- raw to_bytes ;;
+  pwrite <- raw pwrite ;;
+  ino <- project get_inode ;;
+  dtype <- raw dtype ;;
+  member <- raw in_shared ;;
+  snapshot_get <- raw (read_ref (option files)) ;;
+  snapshot_set <- raw (write_ref (option files)) ;;
+  entries <- raw get_entries ;;
+  fold <- raw table_fold ;;
+  sort <- raw entry_sort ;;
+  compare <- raw entry_compare ;;
+  array_new <- raw array_new ;;
+  array_length <- raw array_length ;;
+  array_get <- raw array_get ;;
+  make_slot <- raw (make_ref (option Native.text_buffer)) ;;
+  read_slot <- raw (read_ref (option Native.text_buffer)) ;;
+  write_slot <- raw (write_ref (option Native.text_buffer)) ;;
+  buffer_new <- raw buffer_new ;;
+  buffer_add <- raw buffer_add ;;
+  buffer_contents <- raw buffer_contents ;;
+  read64 <- raw read64 ;;
+  fill <- raw fill ;;
+  store64 <- raw write64 ;;
+  store32 <- raw write32 ;;
+  store16 <- raw write16 ;;
+  chr <- raw character ;;
+  string <- raw make_string ;;
+  poke <- raw poke ;;
+  pipe <- raw new_pipe ;;
+  read_pipe <- project read_pipe_kind ;;
+  write_pipe <- project write_pipe_kind ;;
+  make_object <- project make_object ;;
+  install_native <- project install_native ;;
+  trace_now <- static (fun _ => read_cell read_trace trace) ;;
+  owner_pid <- static (fun _ => from_current state pid) ;;
+  write_at <- static (fun _ => write_bytes_for pwrite) ;;
+  is_shared <- static (fun _ => member shared) ;;
+  put_snapshot <- static (fun _ => write_some snapshot_set) ;;
+  sorted_entries <- static (fun _ => sort compare) ;;
+  new_slot <- static (fun _ => fun (_ : unit) => make_slot None) ;;
+  put_slot <- static (fun _ => write_some write_slot) ;;
+  clear <- static (fun _ => zero_for fill) ;;
+  poke_char <- static (fun _ => char_for poke string chr) ;;
+  pipe_object <- static (fun _ => pipe_for make_object create read_pipe write_pipe) ;;
+  install <- static (fun _ => install_pipe install_native install) ;;
+  Native.Return (fun thread (arg : word -> word) =>
+    build arg descriptor object view position set_position peek trace_now
+      owner_pid length sub log (read_for read thread) (write_for write thread)
+      pread bytes write_at ino dtype is_shared mirror snapshot_get put_snapshot
+      entries fold sorted_entries array_new array_length array_get new_slot read_slot put_slot
+      buffer_new buffer_add buffer_contents read64 clear store64 store16 store32 poke_char poke
+      buffer_new pipe pipe_object install)).
+
+
+Definition main := (filesystem_intrinsics, filesystem, syscall_io).

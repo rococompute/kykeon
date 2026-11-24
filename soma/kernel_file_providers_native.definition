@@ -1,0 +1,256 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import kernel_objects_native kernel_proc_layout_native vfs_storage_native exec_callables kernel_syscall_providers_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation path_arg := (nat -> string).
+Local Abbreviation result := (promise word).
+Local Abbreviation contents := (Native.table string file_node).
+Local Abbreviation files := (Native.vector (string * file_node)).
+Local Abbreviation snapshot := (reference (option files)).
+Local Abbreviation cache := (reference (option Native.text_buffer)).
+Local Abbreviation data := (process_state (Native.table word descriptor) thread
+  (kernel_proc_layout_native.wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation file_ops := (file_effects proc thread file_node obj contents terminal seconds).
+Local Abbreviation io_ops := (io_effects proc fd obj file_node snapshot files contents pipe cache Native.text_buffer bytes).
+Local Abbreviation node_contents := (Native.table string vfs_storage_native.node).
+Local Abbreviation resolved := (Native.result (file_node * string) word).
+
+OCaml Native External Value use_callback : forall A R : Type, Native.callback A R -> A -> R := "Fun.id".
+OCaml Native External Value use_callback2 : forall A B R : Type,
+  Native.callback A (Native.callback B R) -> A -> B -> R := "Fun.id".
+OCaml Native External Value use_callback3 : forall A B C R : Type,
+  Native.callback A (Native.callback B (Native.callback C R)) -> A -> B -> C -> R := "Fun.id".
+
+OCaml Native External Value read_ref : forall A : Type, reference A -> A := "Stdlib.(!)".
+OCaml Native External Value make_ref : forall A : Type, A -> reference A := "Stdlib.ref".
+OCaml Native External Value write_ref : forall A : Type, reference A -> A -> unit := "Stdlib.(:=)".
+OCaml Native Callable table_factory Optional random :=
+  forall (random : option bool), word -> contents.
+OCaml Native Apply create_table : table_factory -> option bool -> word -> contents.
+OCaml Native External Value table_new : table_factory := "Hashtbl.create".
+OCaml Native External Value table_find : contents -> string -> option file_node := "Hashtbl.find_opt".
+OCaml Native External Value table_length : contents -> word := "Hashtbl.length".
+OCaml Native External Value table_remove : contents -> string -> unit := "Hashtbl.remove".
+OCaml Native External Value table_fold : (string -> file_node -> list (string * file_node) -> list (string * file_node)) ->
+  contents -> list (string * file_node) -> list (string * file_node) := "Hashtbl.fold".
+OCaml Native External Value map_sort : ((word * word) -> (word * word) -> word) ->
+  list (word * word) -> list (word * word) := "List.sort".
+OCaml Native External Value entry_sort :
+  ((string * file_node) -> (string * file_node) -> word) -> list (string * file_node) -> list (string * file_node) := "List.sort".
+OCaml Native External Value entry_compare : (string * file_node) -> (string * file_node) -> word := "Stdlib.compare".
+
+OCaml Native External Value decode_int : string -> option word := "int_of_string_opt".
+OCaml Native External Value string_length : string -> word := "String.length".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value basename : string -> string := "Filename.basename".
+OCaml Native External Value render_map :
+  word -> word -> string -> string := "Printf.sprintf" With "%012x-%012x rwxp 00000000 00:00 0%s
+".
+OCaml Native External Value render_stat :
+  word -> string -> word -> word -> word -> string :=
+  "Printf.sprintf" With "%d (%s) R %d %d %d 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0
+".
+OCaml Native External Value zero_time : seconds := "Float.of_string" With "0.".
+OCaml Native Record Factory build_intrinsics :
+  (string -> option word) -> (string -> word) -> (string -> word -> word -> string) ->
+  (string -> string) -> (((word * word) -> (word * word) -> word) -> list (word * word) -> list (word * word)) ->
+  (word -> word -> string -> string) -> (word -> string -> word -> word -> word -> string) ->
+  seconds -> file_native seconds :=
+  "parse_int" "length" "substring" "basename" "sort_ranges" "render_map" "render_stat" "time_zero".
+
+OCaml Native External Type process_text := "Kernel_filesystem.process_text".
+OCaml Native External Type process_texts := "Kernel_filesystem.process_texts".
+OCaml Native External Type process_word := "Kernel_filesystem.process_word".
+OCaml Native Tag is_cwd : process_text -> bool := "Kernel_filesystem.Process_cwd" 0.
+OCaml Native Tag is_cmdline : process_texts -> bool := "Kernel_filesystem.Process_cmdline" 0.
+OCaml Native Tag is_pid : process_word -> bool := "Kernel_filesystem.Process_pid" 0.
+OCaml Native Tag is_ppid : process_word -> bool := "Kernel_filesystem.Process_ppid" 0.
+OCaml Native Tag is_pgid : process_word -> bool := "Kernel_filesystem.Process_pgid" 0.
+OCaml Native Get get_cwd : data -> string := "proc_cwd".
+OCaml Native Get get_exe : data -> string := "proc_exe".
+OCaml Native Get get_cmdline : data -> list string := "proc_cmdline".
+OCaml Native Get get_env : data -> list string := "proc_env".
+OCaml Native Get get_pid : data -> word := "proc_pid".
+OCaml Native Get get_ppid : data -> word := "proc_ppid".
+OCaml Native Get get_pgid : data -> word := "proc_pgid".
+OCaml Native Get get_umask : data -> word := "proc_umask".
+OCaml Native Get get_maps : data -> list (word * word) := "proc_maps".
+OCaml Native Get get_fmaps : data -> list (word * word) := "proc_fmaps".
+OCaml Native Get get_threads : data -> list thread := "proc_threads".
+OCaml Native Set AsFunction store_state : proc -> data -> unit := "process_state".
+OCaml Native External Value set_cwd : data -> string -> data := "Kernel_process.with_cwd".
+OCaml Native Get AsFunction get_object : fd -> obj := "obj".
+OCaml Native Get AsFunction get_object_kind : obj -> okind := "k".
+OCaml Native Get AsFunction get_object_path : obj -> string := "opath".
+OCaml Native Get AsFunction get_position : obj -> word := "pos".
+OCaml Native Set AsFunction store_position : obj -> word -> unit := "pos".
+
+OCaml Native External Type file_kind (N : Type) := "Kernel_filesystem.object_kind".
+OCaml Native External Type file_view (N : Type) := "Kernel_filesystem.object_view".
+OCaml Native External Type node_view (C : Type) := "Kernel_filesystem.node_kind".
+OCaml Native External Type object_request (N : Type; H : Type) := "Kernel_filesystem.object_request".
+OCaml Native External Type io_view (N : Type; S : Type) := "Kernel_sysio.object_view".
+OCaml Native Variant Dispatch inspect_object : forall R : Type,
+  (file_node -> R) -> (file_node -> snapshot -> R) -> (unit -> R) -> (unit -> R) ->
+  (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) ->
+  (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) -> okind -> R :=
+  ["Reg"; "Dirh"; "Tty" DiscardPayload; "PipeR" DiscardPayload; "PipeW" DiscardPayload;
+   "Sockpair" DiscardPayload; "Event" DiscardPayload; "Epoll" DiscardPayload;
+   "Timer" DiscardPayload; "Null"; "Zero"; "Rand"; "Sock" DiscardPayload].
+OCaml Native Constructor file_regular : file_node -> file_kind file_node := "Kernel_filesystem.Object_regular" 1.
+OCaml Native Constructor file_directory : file_node -> file_kind file_node := "Kernel_filesystem.Object_directory" 1.
+OCaml Native Constructor file_terminal : unit -> file_kind file_node := "Kernel_filesystem.Object_terminal" 0.
+OCaml Native Constructor file_character : unit -> file_kind file_node := "Kernel_filesystem.Object_character" 0.
+OCaml Native Constructor file_pipe : unit -> file_kind file_node := "Kernel_filesystem.Object_pipe" 0.
+OCaml Native Constructor file_socket : unit -> file_kind file_node := "Kernel_filesystem.Object_socket" 0.
+OCaml Native Constructor file_other : unit -> file_kind file_node := "Kernel_filesystem.Object_other" 0.
+OCaml Native Record Factory file_object_view : string -> file_kind file_node -> file_view file_node :=
+  "object_path" "object_type".
+OCaml Native Constructor io_regular : file_node -> io_view file_node snapshot := "Kernel_sysio.Object_regular" 1.
+OCaml Native Constructor io_directory : file_node -> snapshot -> io_view file_node snapshot := "Kernel_sysio.Object_directory" 2.
+OCaml Native Constructor io_null : unit -> io_view file_node snapshot := "Kernel_sysio.Object_null" 0.
+OCaml Native Constructor io_zero : unit -> io_view file_node snapshot := "Kernel_sysio.Object_zero" 0.
+OCaml Native Constructor io_random : unit -> io_view file_node snapshot := "Kernel_sysio.Object_random" 0.
+OCaml Native Constructor io_other : unit -> io_view file_node snapshot := "Kernel_sysio.Object_other" 0.
+
+OCaml Native Get get_node_kind : file_node -> vfs_storage_native.kind := "kind".
+OCaml Native Get get_node_time : file_node -> seconds := "mtime".
+OCaml Native Get get_inode : file_node -> word := "ino".
+OCaml Native Get get_mode : file_node -> word := "mode".
+OCaml Native Set put_node_time : file_node -> seconds -> unit := "mtime".
+OCaml Native Variant Dispatch inspect_node : forall R : Type,
+  (unit -> R) -> (node_contents -> R) -> (string -> R) -> (string -> R) ->
+  (unit -> R) -> vfs_storage_native.kind -> R :=
+  ["File" DiscardPayload; "Dir"; "Symlink"; "Chr"; "Builtin" DiscardPayload].
+OCaml Native Constructor view_directory : contents -> node_view contents := "Kernel_filesystem.Node_directory" 1.
+OCaml Native Constructor view_symlink : string -> node_view contents := "Kernel_filesystem.Node_symlink" 1.
+OCaml Native Constructor view_character : string -> node_view contents := "Kernel_filesystem.Node_character" 1.
+OCaml Native Constructor view_other : unit -> node_view contents := "Kernel_filesystem.Node_other" 0.
+
+OCaml Native Callable resolve_path Optional follow depth :=
+  forall (follow : option bool) (depth : option word) (cwd : string), string -> file_node * string.
+OCaml Native Apply call_resolve : resolve_path -> option bool -> option word -> string -> string -> file_node * string.
+OCaml Native External Value resolve : resolve_path := "Vfs.resolve".
+OCaml Native Callable parent_path := forall (cwd : string), string -> file_node * string.
+OCaml Native Apply call_parent : parent_path -> string -> string -> file_node * string.
+OCaml Native External Value parent : parent_path := "Vfs.parent".
+OCaml Native Callable lookup_path Optional follow :=
+  forall (follow : option bool) (cwd : string), string -> option file_node.
+OCaml Native Apply call_lookup : lookup_path -> option bool -> string -> string -> option file_node.
+OCaml Native External Value lookup : lookup_path := "Vfs.lookup".
+OCaml Native Callable mkfile Optional mode :=
+  forall (mode : option word), string -> file_node.
+OCaml Native Apply call_file : mkfile -> option word -> string -> file_node.
+OCaml Native External Value new_file : mkfile := "Vfs.new_file".
+OCaml Native Callable object_factory Optional fl path :=
+  forall (fl : option word) (path : option string), okind -> obj.
+OCaml Native Apply make_object : object_factory -> option word -> option string -> okind -> obj.
+OCaml Native Callable install_factory Optional cloexec min :=
+  forall (cloexec : option bool) (min : option word), proc -> obj -> word.
+OCaml Native Apply install_native : install_factory -> option bool -> option word -> proc -> obj -> word.
+
+OCaml Native Case request_regular : object_request file_node terminal -> option file_node := "Kernel_filesystem.Make_regular" 1.
+OCaml Native Case request_directory : object_request file_node terminal -> option file_node := "Kernel_filesystem.Make_directory" 1.
+OCaml Native Case request_terminal : object_request file_node terminal -> option terminal := "Kernel_filesystem.Make_terminal" 1.
+OCaml Native Tag request_null : object_request file_node terminal -> bool := "Kernel_filesystem.Make_null" 0.
+OCaml Native Tag request_zero : object_request file_node terminal -> bool := "Kernel_filesystem.Make_zero" 0.
+OCaml Native Constructor regular_kind : file_node -> okind := "Reg" 1.
+OCaml Native Constructor directory_kind : file_node -> snapshot -> okind := "Dirh" 2.
+OCaml Native Constructor terminal_kind : terminal -> okind := "Tty" 1.
+OCaml Native Constructor zero_kind : unit -> okind := "Zero" 0.
+OCaml Native Constructor random_kind : unit -> okind := "Rand" 0.
+OCaml Native Constructor read_pipe_kind : pipe -> okind := "PipeR" 1.
+OCaml Native Constructor write_pipe_kind : pipe -> okind := "PipeW" 1.
+OCaml Native Constructor directory_node : node_contents -> vfs_storage_native.kind := "Dir" 1.
+OCaml Native Constructor symlink_node : string -> vfs_storage_native.kind := "Symlink" 1.
+OCaml Native External Value owned_table : contents -> node_contents := "Fun.id".
+OCaml Native External Value visible_table : node_contents -> contents := "Fun.id".
+OCaml Native External Value null_value : okind := "Kernel_objects.null_kind".
+OCaml Native External Value new_node : vfs_storage_native.kind -> word -> file_node := "Vfs.mk".
+OCaml Native Case is_vfs_error : exception_value -> option word := "Vfs.Err" 1.
+
+OCaml Native External Type stat_value (F : Type) := "Kernel_filesystem.stat_value".
+OCaml Native External Type abi_write := "Kernel_abi_runtime.abi_write".
+OCaml Native Get stat_time : stat_value seconds -> seconds := "stat_time".
+OCaml Native Get stat_mode : stat_value seconds -> word := "stat_mode".
+OCaml Native Get stat_inode : stat_value seconds -> word := "stat_ino".
+OCaml Native Get stat_size : stat_value seconds -> word := "stat_size".
+OCaml Native Get stat_device : stat_value seconds -> word := "stat_device".
+OCaml Native External Value stat_plan : word -> word -> word -> word -> word -> list abi_write := "Kernel_abi.stat_plan".
+OCaml Native External Value statx_plan : word -> word -> word -> word -> word -> list abi_write := "Kernel_abi.statx_plan".
+OCaml Native External Value seconds_word : seconds -> word := "int_of_float".
+OCaml Native External Value normalize_path : normalizer := "Vfs.normalize".
+OCaml Native External Value file_size : file_node -> word := "Vfs.size".
+OCaml Native External Value file_type : file_node -> word := "Vfs.s_ifmt".
+OCaml Native External Value insert_node : file_node -> string -> file_node -> unit := "Vfs.add".
+OCaml Native External Value get_entries : file_node -> contents := "Vfs.entries".
+OCaml Native External Value truncate : file_node -> word -> promise unit := "Vfs.truncate".
+OCaml Native External Value poke : word -> string -> unit := "Guest.poke".
+OCaml Native External Value fill : word -> word -> word -> unit := "Guest.memset".
+OCaml Native External Value write64 : word -> word -> unit := "Guest.set_u64".
+OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
+OCaml Native External Value write16 : word -> word -> unit := "Guest.set_u16".
+OCaml Native External Value read64 : word -> word := "Guest.get_u64".
+OCaml Native External Value peek : word -> word -> string := "Guest.peek".
+OCaml Native External Value pread : file_node -> word -> word -> word -> result := "Vfs.pread_guest".
+OCaml Native External Value pwrite : file_node -> word -> bytes -> word -> word -> result := "Vfs.write_bytes".
+OCaml Native External Value dtype : file_node -> word := "Vfs.dtype".
+OCaml Native External Value to_bytes : string -> bytes := "Bytes.of_string".
+OCaml Native External Value array_new : list (string * file_node) -> files := "Array.of_list".
+OCaml Native External Value array_length : files -> word := "Array.length".
+OCaml Native External Value array_get : files -> word -> string * file_node := "Array.get".
+OCaml Native External Value buffer_new : word -> Native.text_buffer := "Buffer.create".
+OCaml Native External Value buffer_add : Native.text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value buffer_contents : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Value character : word -> ascii := "Char.chr".
+OCaml Native External Value make_string : word -> ascii -> string := "String.make".
+OCaml Native Record Factory new_pipe : Native.text_buffer -> word -> word -> word -> pipe :=
+  "pbuf" "readers" "writers" "pgen".
+OCaml Native External Value in_shared : Native.table word (list (Native.triple word word word)) ->
+  word -> bool := "Hashtbl.mem".
+OCaml Native External Type mirror_ops := "Kernel_sysio.MirrorBindings.effects".
+
+OCaml Native Record Factory build_file_ops :
+  (proc -> process_text -> string) -> (proc -> process_texts -> list string) -> (proc -> process_word ->
+  word) -> (proc -> bool -> list(word * word)) -> (proc -> list thread) -> (thread -> word) -> (proc ->
+  word -> option obj) -> (obj -> file_view file_node) -> (file_node -> node_view contents) -> (file_node
+  -> seconds) -> (file_node -> word) -> (file_node -> word) -> (file_node -> word) -> (file_node -> word)
+  -> (normalizer) -> (bool -> string -> string -> Native.result(file_node * string)word) -> (string ->
+  string -> Native.result(file_node * string)word) -> (option word -> string -> file_node) -> (word ->
+  string -> object_request file_node terminal -> obj) -> (unit -> option terminal) -> (file_node ->
+  string -> file_node -> unit) -> (nat -> word) -> (nat -> string) -> (bool -> string -> string -> option
+  file_node) -> (word -> file_node) -> (string -> word -> file_node) -> (file_node -> contents) ->
+  (contents -> string -> option file_node) -> (contents -> word) -> (contents -> string -> unit) -> (unit
+  -> seconds) -> (file_node -> seconds -> unit) -> (proc -> string -> unit) -> (proc -> obj -> bool ->
+  word) -> (word -> string -> unit) -> (word -> word -> unit) -> (word -> word -> unit) -> (bool -> word
+  -> stat_value seconds -> unit) -> (file_node -> word -> promise unit) -> file_ops :=
+  "text" "texts" "word" "ranges" "threads" "sp" "fd" "view" "node" "node_time" "node_ino" "node_mode"
+  "node_size" "node_type" "normalize" "resolve" "parent" "file" "make" "console" "add" "arg" "path_arg"
+  "lookup" "directory" "symlink" "entries" "find" "table_length" "remove" "now" "mtime" "set_cwd"
+  "install" "poke" "zero" "write64" "write_stat" "truncate".
+
+OCaml Native Record Factory build_io_ops :
+  (word -> word) -> (proc -> word -> option fd) -> (fd -> obj) -> (obj -> io_view file_node snapshot) ->
+  (obj -> word) -> (obj -> word -> unit) -> (word -> word -> string) -> (unit -> bool) -> (proc -> word)
+  -> (string -> word) -> (string -> word -> word -> string) -> ((unit -> (word * string)) ->
+  unit) -> (obj -> word -> word -> result) -> (obj -> string -> result) -> (file_node -> word -> word ->
+  word -> result) -> (string -> bytes) -> (file_node -> word -> bytes -> word -> result) -> (file_node ->
+  word) -> (file_node -> word) -> (word -> bool) -> (mirror_ops) -> (snapshot -> option files) ->
+  (snapshot -> files -> unit) -> (file_node -> contents) -> ((string -> file_node -> list(string *
+  file_node) -> list(string * file_node)) -> contents -> list(string * file_node) -> list(string *
+  file_node)) -> (list(string * file_node) -> list(string * file_node)) -> (list(string * file_node) ->
+  files) -> (files -> word) -> (files -> word -> string * file_node) -> (unit -> cache) -> (cache ->
+  option Native.text_buffer) -> (cache -> Native.text_buffer -> unit) -> (word -> Native.text_buffer) ->
+  (Native.text_buffer -> string -> unit) -> (Native.text_buffer -> string) -> (word -> word) -> (word ->
+  word -> unit) -> (word -> word -> unit) -> (word -> word -> unit) -> (word -> word -> unit) -> (word ->
+  word -> unit) -> (word -> string -> unit) -> (word -> Native.text_buffer) -> (Native.text_buffer ->
+  word -> word -> word -> pipe) -> (pipe -> bool -> word -> obj) -> (bool -> proc -> obj -> word) ->
+  io_ops :=
+  "arg" "descriptor" "object_" "view" "position" "assign_position" "peek" "trace" "pid" "length"
+  "substring" "log" "read" "write" "pread" "bytes" "pwrite" "inode" "dtype" "shared" "mirror"
+  "snapshot_get" "snapshot_set" "entries" "fold" "sort" "array_new" "array_length" "array_get" "slot_new"
+  "slot_get" "slot_set" "buffer_new" "buffer_add" "buffer_contents" "read64" "zero" "store64" "store16"
+  "store32" "char" "poke" "pipe_buffer" "pipe_new" "pipe_object" "install".

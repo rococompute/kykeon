@@ -1,0 +1,9 @@
+Theorem process_field_reads_the_current_owner :
+  forall (A : Type) read (get : _ -> A) process,
+  from_current read get process = get (read process).
+Proof. reflexivity. Qed.
+
+Theorem snapshot_update_keeps_the_original_reference :
+  forall (A : Type) put owner (value : A),
+  write_some put owner value = put owner (Some value).
+Proof. reflexivity. Qed.
