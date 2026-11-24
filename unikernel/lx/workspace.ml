@@ -3,12 +3,12 @@
    unikernel. No storage implementation is selected here.
    See docs/WORKSPACE-PROTOCOL.md. *)
 let limit = Workspace_protocol.frame_limit
-let put_int = Workspace_protocol_adapter.put_int
-let encode = Workspace_protocol_adapter.encode
-let decode = Workspace_protocol_adapter.decode
-let parts = Workspace_protocol_adapter.parts
+let put_int = Workspace_protocol.put_wire_int
+let encode = Workspace_protocol.encode_wire
+let decode = Workspace_protocol.decode_wire
+let parts = Workspace_protocol.parts
 type entry = Workspace_protocol.entry = {path:string;mode:int;data:string option}
-let entries = Workspace_protocol_adapter.entries
+let entries = Workspace_protocol.entries
 (* Version-control state at the top of the workspace (the guest's jj repo,
    colocated with git) stays in the guest: snapshots leave it out and
    applying the host's tree keeps it. *)

@@ -88,5 +88,101 @@ Fixpoint entries_walk(fields:list string)(seen:list string)count total(before:li
 Definition entries_start text:=Entries_decode text(fun fields=>match fields with
  |version::rest=>if String.eqb version "workspace-v1"then entries_walk rest []zero zero []else Entries_failed "unknown workspace version"
  |_=>Entries_failed "unknown workspace version"end).
+From Soma Require Native.
+Import workspace_protocol_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_program :=
+  length <- Native.Call_callback text_length tt ;;
+  get <- Native.Call_callback text_get tt ;;
+  substring <- Native.Call_callback text_substring tt ;;
+  code <- Native.Call_callback char_code tt ;;
+  chr <- Native.Call_callback word_char tt ;;
+  create <- Native.Call_callback create_buffer tt ;;
+  char <- Native.Call_callback append_char tt ;;
+  text <- Native.Call_callback append_text tt ;;
+  size <- Native.Call_callback size_buffer tt ;;
+  contents <- Native.Call_callback read_buffer tt ;;
+  let add_byte buffer byte := char buffer buffer byte in
+  let add_text buffer value := text buffer buffer value in
+  Native.Return (Primitives _ length get substring code chr create add_byte add_text size contents).
+
+Definition native := Native.Export native_program.
+
+Definition put_wire_int buffer value := Native.Export (
+  native <- native_program ;;
+  Native.Invoke (fun _ => put_int native buffer value) (fun _ => Native.Return tt)).
+
+Definition encode_wire fields := Native.Export (
+  native <- native_program ;;
+  match encode native fields with
+  | Encoded text => Native.Return text
+  | Encode_failed message => Native.Raise_failure message
+  end).
+
+Definition decode_current (native : primitives Native.text_buffer) (run : Native.callback decoded (list string)) current :=
+  match current with
+  | Decode_done fields => Native.Return fields
+  | Decode_failed message => Native.Raise_failure message
+  | Decode_more state => Native.Call_callback run (decode_step native state)
+  end.
+
+Definition decode_program (native : primitives Native.text_buffer) text :=
+  run <- Native.New_callback (decode_current native) ;;
+  Native.Call_callback run (decode_start native text).
+
+Definition decode_wire text := Native.Export (
+  native <- native_program ;; decode_program native text).
+
+Definition path_current (run : Native.callback path_action (list string)) current :=
+  match current with
+  | Path_done parts => Native.Return parts
+  | Path_failed message => Native.Raise_failure message
+  | Path_split path next =>
+      parts <- Native.Call_callback split_path (slash,path) ;;
+      Native.Call_callback run (next parts)
+  | Path_contains_nul path next =>
+      contains <- Native.Call_callback has_char (path,nul) ;;
+      Native.Call_callback run (next contains)
+  end.
+
+Definition path_program path :=
+  run <- Native.New_callback path_current ;;
+  Native.Call_callback run (parts_start path).
+
+Definition parts path := Native.Export (path_program path).
+
+Definition entries_current (native : primitives Native.text_buffer) (integer length : string -> word)
+    (run : Native.callback entries_action (list entry)) current :=
+  match current with
+  | Entries_done entries => Native.Return entries
+  | Entries_failed message => Native.Raise_failure message
+  | Entries_decode text next =>
+      fields <- decode_program native text ;;
+      Native.Call_callback run (next fields)
+  | Entries_parts path next =>
+      paths <- path_program path ;;
+      Native.Call_callback run (next paths)
+  | Entries_length text next =>
+      Native.Invoke (fun _ => length text) (fun length => Native.Call_callback run (next length))
+  | Entries_integer text next =>
+      Native.Invoke (fun _ => integer text) (fun integer => Native.Call_callback run (next integer))
+  end.
+
+Definition entries_program (integer length : string -> word) text :=
+  native <- native_program ;;
+  run <- Native.New_callback (entries_current native integer length) ;;
+  Native.Call_callback run (entries_start text).
+
+Definition entries_with (integer length : string -> word) text :=
+  Native.Export (entries_program integer length text).
+
+Definition entries text := Native.Export (
+  integer <- Native.Call_callback parse_integer tt ;;
+  length <- Native.Call_callback text_length tt ;;
+  entries_program integer length text).
+
 Definition main:=(@encode,@put_int,@decode_start,@decode_step,@number,parts_start,entries_start,entries_walk,
- frame_limit,field_limit,entry_limit,file_limit,total_limit,valid_mode,@reverse,invalid_component).
+ frame_limit,field_limit,entry_limit,file_limit,total_limit,valid_mode,@reverse,invalid_component,native,put_wire_int,encode_wire,decode_wire,parts,entries_with,entries).

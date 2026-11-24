@@ -1,0 +1,20 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Local Notation word := PrimInt63.int.
+Local Notation buffer := Native.text_buffer.
+OCaml Native External Value text_length : string -> word := "String.length".
+OCaml Native External Value text_get : string -> word -> ascii := "String.get".
+OCaml Native External Value text_substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value char_code : ascii -> word := "Char.code".
+OCaml Native External Value word_char : word -> ascii := "Char.chr".
+OCaml Native External Value create_buffer : word -> buffer := "Buffer.create".
+OCaml Native External Value append_char : buffer -> buffer -> ascii -> buffer :=
+  "Fun.const" Composing "Buffer.add_char" After 1.
+OCaml Native External Value append_text : buffer -> buffer -> string -> buffer :=
+  "Fun.const" Composing "Buffer.add_string" After 1.
+OCaml Native External Value size_buffer : buffer -> word := "Buffer.length".
+OCaml Native External Value read_buffer : buffer -> string := "Buffer.contents".
+OCaml Native External Callback split_path : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Callback has_char : string -> ascii -> bool := "String.contains".
+OCaml Native External Value parse_integer : string -> word := "int_of_string".

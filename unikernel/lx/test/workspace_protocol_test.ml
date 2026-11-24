@@ -1,5 +1,5 @@
 module O=Ocaml_workspace_protocol_reference
-module A=Workspace_protocol_adapter
+module A=Workspace
 module P=Workspace_protocol
 module T=Workspace_protocol_trace
 let checked=ref 0
@@ -12,7 +12,7 @@ let entries bytes=
  let old=observe(fun()->O.entries bytes|>List.map(fun(e:O.entry)->e.path,e.mode,e.data))
  and fresh=observe(fun()->A.entries bytes|>List.map(fun(e:P.entry)->e.path,e.mode,e.data))in same"entries"old fresh
 let raw fields=O.encode fields
-let native={A.native with P.create=T.Buffer.create;
+let native={P.native with P.create=T.Buffer.create;
  add_byte=(fun b c->T.Buffer.add_char b c;b);add_text=(fun b s->T.Buffer.add_string b s;b);
  buffer_length=T.Buffer.length;contents=T.Buffer.contents}
 let source_encode fields=match P.encode native fields with P.Encoded s->s|P.Encode_failed e->failwith e
@@ -21,7 +21,7 @@ let traced ?fault original fields=
 let traced_entries ?fault original fields=
  T.reset ?after:fault();let bytes=A.encode fields in T.events:=[];T.count:=0;
  let result=observe(fun()->if original then O.entries bytes|>List.map(fun(e:O.entry)->e.path,e.mode,e.data)
-  else A.entries_with ~integer:T.integer ~length:String.length bytes|>List.map(fun(e:P.entry)->e.path,e.mode,e.data))in T.enabled:=false;result,List.rev !(T.events)
+  else P.entries_with T.integer String.length bytes|>List.map(fun(e:P.entry)->e.path,e.mode,e.data))in T.enabled:=false;result,List.rev !(T.events)
 let fault_checks fields=
  let _,events=traced true fields in for fault=0 to List.length events do
   same"encode ordered fault"(traced ~fault true fields)(traced ~fault false fields)done

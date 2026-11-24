@@ -1074,7 +1074,7 @@ lx/cmd_helpers.ml: ../soma/cmd_helpers_primitives.definition ../soma/cmd_helpers
 lx/cmd_helpers.mli: lx/cmd_helpers.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module cmd_helpers
 
-lx/workspace_protocol.ml: ../soma/workspace_protocol.soma ../soma/workspace_protocol.exp ../soma/generate-allocator.py
+lx/workspace_protocol.ml: ../soma/workspace_protocol_primitives.definition ../soma/workspace_protocol.soma ../soma/workspace_protocol.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module workspace_protocol
 
 lx/workspace_protocol.mli: lx/workspace_protocol.ml
