@@ -32,7 +32,7 @@ let join_lines ~sep ~final lines = P.join_lines sep final lines
    passed without enum/list/context rebuilding. Source chooses each route. *)
 let frontend_native = {
  Textutil_frontend.api={
-  Textutil_frontend.api_names=Textutil_frontend_catalog.public_names;
+  Textutil_frontend.api_names=Textutil_frontend_catalog.names_with O.head_name O.checksum_name;
   api_codes=Textutil_frontend_catalog.public_codes;
   api_tables=Textutil_frontend_catalog.public_tables;
   api_runners={Textutil_frontend.runner_cat=ST.run_cat;runner_head=(fun tail ctx opts files->ST.run_head ctx tail opts files);runner_wc=ST.run_wc;runner_sort=SC.run;

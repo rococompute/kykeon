@@ -277,14 +277,13 @@ Definition run_variables get set keep action :=
     | Native.Error message => Native.Bind (Native.Call_callback arith_error message) Native.Throw
     end).
 
-Definition public_evaluator : Native.entry evaluator :=
+Definition evaluator_with (parse : string -> option word) (format : word -> string) :
+    Native.entry evaluator :=
  Native.Export (
-  parse <- Native.Call_callback parse_integer tt ;;
-  format <- Native.Call_callback format_integer tt ;;
   keep <- Native.Call_callback (keep_after_effect (arithmetic_action word)) tt ;;
   run <- Native.New_callback3 (fun _ get set source =>
     run_variables get set keep (evaluate parse format source)) ;;
   adapt <- Native.Call_callback as_function tt ;;
   Native.Call_callback label_evaluator (adapt run)).
 
-Definition main := (parse_number, tokenize, evaluate, public_evaluator).
+Definition main := (parse_number, tokenize, evaluate, evaluator_with).

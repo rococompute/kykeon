@@ -4,7 +4,7 @@ Import textutil_frontend_catalog_primitives.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 
-Definition public_names := Native.Export (
+Definition names_with (value_head : bool -> string) (value_checksum : string -> string) := Native.Export (
   value_cat <- Native.Call_callback name_cat tt ;;
   value_wc <- Native.Call_callback name_wc tt ;;
   value_sort <- Native.Call_callback name_sort tt ;;
@@ -19,8 +19,6 @@ Definition public_names := Native.Export (
   value_cmp <- Native.Call_callback name_cmp tt ;;
   value_mktemp <- Native.Call_callback name_mktemp tt ;;
   value_date <- Native.Call_callback name_date tt ;;
-  value_head <- Native.Call_callback name_head tt ;;
-  value_checksum <- Native.Call_callback name_checksum tt ;;
   Native.Call_callback make_names
     (value_cat, (value_wc, (value_sort, (value_uniq, (value_cut, (value_tr, (value_seq,
     (value_tac, (value_rev, (value_paste, (value_comm, (value_cmp, (value_mktemp,
@@ -42,4 +40,4 @@ Definition public_tables := Native.Export (
   build <- Native.Call_callback build_tables tt ;;
   Native.Return (borrow_tables read build raw)).
 
-Definition main := (public_names, public_codes, public_tables).
+Definition main := (names_with, public_codes, public_tables).
