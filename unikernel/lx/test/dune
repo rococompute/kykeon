@@ -1,3 +1,8 @@
+(copy_files# ../shell_script.mli)
+(copy_files# ../shell_script_fields.mli)
+(copy_files# ../shell_script_substitution.mli)
+(copy_files# ../shell_script_redirection.mli)
+(copy_files# ../shell_script_simple.mli)
 (copy_files# ../kernel_syscall_providers.mli)
 (copy_files# ../kernel_lifecycle_provider.mli)
 (copy_files# ../kernel_syscall_support.mli)
@@ -148,7 +153,7 @@
 (copy_files# ../boot_network.mli)
 (copy_files# ../{kernel_descriptor,regex_api,regex_root_runtime}.mli)
 
-(copy_files# ../{kernel_syscall_providers,kernel_small}.{ml,mli})
+(copy_files# ../kernel_small.{ml,mli})
 
 (library
  (name shell_test_support)
