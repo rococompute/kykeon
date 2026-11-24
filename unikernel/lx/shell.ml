@@ -305,7 +305,7 @@ let scope_path_effects io : Vfs.node Shell_scope.path_effects = {
   path_environment=(fun()->io.state.State.state_env);cwd=(fun()->io.state.State.state_cwd);
   lookup=(fun cwd path->Vfs.lookup ~cwd path);
 }
-let scope_source_effects io out run_source : Vfs.node Shell_scope_adapter.source_effects = {
+let scope_source_effects io out run_source : Vfs.node Shell_scope.Source.effects = {
   paths=scope_path_effects io;read=(read_path io);positions=(fun()->io.state.State.state_pos);
   put_positions=(fun values->io.state<-State.with_pos io.state values);script=run_source;
   returned=(function Return status->Some status|_->None);report=(fun text->out.e text);
@@ -504,19 +504,19 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_source ->
           let module P=Shell_scope in
           let effects=scope_source_effects io out (fun text->run_script io text ~stdin out)in
-          let run=Shell_scope_adapter.source_runner effects in
-          let initial=Shell_scope_adapter.source_prepare effects(P.source_start effects.paths.path_native effects.paths.path_canonical name args)in
+          let run=Shell_scope.source_runner effects in
+          let initial=Shell_scope.source_prepare effects(P.source_start effects.paths.path_native effects.paths.path_canonical name args)in
           (match initial with
           |P.Source_read(path,next)->
              let canonical=effects.paths.path_canonical and report=effects.report and read=effects.read in
              (* The old >>= prepares its right-hand callback before the read. *)
-             let callback=Shell_scope_adapter.source_callback canonical report run next in
+             let callback=Shell_scope.source_callback canonical report run next in
              let promise=read path in
              Lwt.bind promise callback
           |P.Source_report problem->
              let canonical=effects.paths.path_canonical and report=effects.report in
              let text,status=P.source_report canonical problem in
-             Shell_scope_adapter.source_output report text status
+             Shell_scope.source_output report text status
           |other->run other)
       | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
       | Command.Builtin_export ->
@@ -592,14 +592,14 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
       | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
       | Command.Builtin_cd ->
-          let effects : Vfs.node Shell_scope_adapter.cd_effects = {
+          let effects : Vfs.node Shell_scope.Directory.effects = {
             cd_canonical=scope_canonical;cd_environment=(fun()->io.state.State.state_env);
             cd_cwd=(fun()->io.state.State.state_cwd);resolve=(fun cwd path->Vfs.resolve ~cwd path);
             directory=(fun node->match node.Vfs.kind with Dir _->true|_->false);
             missing=(function Vfs.Err _->true|_->false);set_variable=(set_var io);
             put_cwd=(fun path->io.state<-State.with_cwd io.state path);
             cd_stdout=(fun text->out.o text);cd_stderr=(fun text->out.e text);
-          }in let initial=Shell_scope_adapter.cd_prepare effects(Shell_scope.cd_start effects.cd_canonical args)in
+          }in let initial=Shell_scope.cd_prepare effects(Shell_scope.cd_start effects.cd_canonical args)in
           (match initial with
           |Shell_scope.Cd_report plan->
              (* Formatting still belongs to this command frame; terminal
@@ -607,8 +607,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
              let canonical=effects.cd_canonical and stdout=effects.cd_stdout and stderr=effects.cd_stderr in
              let{Shell_scope.cd_stream;cd_text;cd_status}=Shell_scope.cd_report canonical plan in
              let write=match cd_stream with Shell_scope.Scope_stdout->stdout|Shell_scope.Scope_stderr->stderr in
-             Shell_scope_adapter.output write cd_text cd_status
-          |other->Fun.id(Shell_scope_adapter.cd_resume effects other))
+             Shell_scope.source_output write cd_text cd_status
+          |other->Fun.id(Shell_scope.cd_resume effects other))
       | Command.Builtin_tee ->
           Shell_path_io_adapter.tee path_io_native io out args stdin
       | Command.Builtin_ls ->

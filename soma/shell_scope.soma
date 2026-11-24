@@ -322,6 +322,8 @@ Record path_effects(N:Type):=Path_effects{
  lookup:string->string->option N
 }.
 Arguments Path_effects {N} _ _ _ _ _.
+Arguments path_native {N} _. Arguments path_canonical {N} _.
+Arguments path_environment {N} _. Arguments cwd {N} _. Arguments lookup {N} _.
 Definition path_execute_step{N} canonical environment cwd lookup(current:path_action N)
  :Native.program(Native.progress(path_action N)(option string)):=match current with
  |Path_environment next=>Native.Invoke environment(fun values=>Native.Return(Native.Continue(next values)))
@@ -336,7 +338,123 @@ Definition path_program{N}(effects:path_effects N)name:Native.program(option str
  Native.Loop (path_execute_step canonical environment cwd lookup)(path_start native canonical name).
 Definition path_lookup{N}(effects:path_effects N)name:Native.entry(option string):=
  Native.Export(path_program effects name).
-Definition main:=(run_environment,run_scoped,scoped_effects,export_scoped,set_scoped,printenv_scoped,export,set,printenv,environment,export_prepare,environment_prepare,output,
+Definition policy_main:=(run_environment,run_scoped,scoped_effects,export_scoped,set_scoped,printenv_scoped,export,set,printenv,environment,export_prepare,environment_prepare,output,
  export_start,set_start,printenv_start,print_entry,environment_start,step,environment_cleanup,remove_first,without_keys,environment_text,
  @path_program,@path_lookup,
  @path_start,@path_step,@source_start,source_cleanup,@source_catch,source_report,@cd_start,@cd_after_resolve,cd_report).
+
+(** Source and directory execution preserve the public preparation/runner
+    handoff and the original native map/finalizer scopes. *)
+Module Source.
+Record effects (N : Type) := Effects {
+ paths : path_effects N;
+ read : string -> Soma.Handles.promise (Native.result string string);
+ positions : unit -> list string; put_positions : list string -> unit;
+ script : string -> Soma.Handles.promise PrimInt63.int;
+ returned : Soma.Handles.exception_value -> option PrimInt63.int;
+ report : string -> Soma.Handles.promise unit
+}.
+Arguments Effects {N} _ _ _ _ _ _ _.
+Arguments paths {N} _. Arguments read {N} _. Arguments positions {N} _.
+Arguments put_positions {N} _. Arguments script {N} _. Arguments returned {N} _. Arguments report {N} _.
+End Source.
+Definition source_output_program (write : string -> Soma.Handles.promise unit) text status :=
+ Native.Promise_map (fun _ => write text) (fun _ => Native.Export (Native.Return status)).
+Definition source_output write text status := Native.Export (source_output_program write text status).
+Definition source_reply (value : Native.result string string) := match value with
+ | Native.Ok text => Source_text text | Native.Error message => Source_error message end.
+Definition source_callback_program {N} canonical report
+ (run : Native.callback (source_action N) (Soma.Handles.promise PrimInt63.int))
+ (next : source_read -> source_action N) result :=
+ match next (source_reply result) with
+ | Source_report problem => let '(text,status) := source_report canonical problem in
+   Native.Invoke (fun _ => Native.opaque (next,run)) (fun _ => source_output_program report text status)
+ | other => Native.Call_callback run other end.
+Definition source_callback {N} canonical report run (next : source_read -> source_action N) result :=
+ Native.Export (source_callback_program canonical report run next result).
+Definition source_cleanup_program put_positions current := match current with
+ | Source_cleanup_done => Native.Promise_unit
+ | Source_cleanup_positions saved => Native.Invoke (fun _ => put_positions saved) (fun _ => Native.Promise_unit) end.
+Definition source_catch_program returned error :=
+ Native.Invoke (fun _ => returned error) (fun status => match source_catch status error with
+ | Source_return value => Native.Promise_return value
+ | Source_rethrow error => Native.Promise_fail error end).
+Definition source_runner_program {N} (effects : Source.effects N) :=
+ let '(Source.Effects paths read positions put_positions script returned report) := effects in
+ let canonical := path_canonical paths in
+ Native.New_callback (fun self current => match current with
+ | Source_path name next => Native.Bind (path_program paths name) (fun value => Native.Call_callback self (next value))
+ | Source_local path next => Native.Invoke (fun _ => cwd paths tt) (fun directory =>
+   Native.Invoke (fun _ => lookup paths directory path) (fun value => Native.Call_callback self (next value)))
+ | Source_read path next => Native.Promise_bind (fun _ => read path)
+   (fun result => Native.Export (source_callback_program canonical report self next result))
+ | Source_positions next => Native.Invoke positions (fun value => Native.Call_callback self (next value))
+ | Source_put_positions values next => Native.Invoke (fun _ => put_positions values) (fun _ => Native.Call_callback self (next tt))
+ | Source_finally text arguments saved => Native.Promise_finally
+   (fun _ => Native.Export (Native.Promise_catch (fun _ => Native.Export (Native.Invoke (fun _ => script text) Native.Return))
+    (fun error => Native.Export (source_catch_program returned error))))
+   (fun _ => Native.Export (source_cleanup_program put_positions (source_cleanup arguments saved)))
+ | Source_report problem => let '(text,status) := source_report canonical problem in source_output_program report text status end).
+Definition source_runner {N} (effects : Source.effects N) := Native.Export (source_runner_program effects).
+Definition source {N} (effects : Source.effects N) name arguments := Native.Export
+ (Native.Bind (source_runner_program effects) (fun run => Native.Call_callback run
+  (source_start (path_native (Source.paths effects)) (path_canonical (Source.paths effects)) name arguments))).
+Definition source_prepare_step {N} (paths : path_effects N) (current : source_action N)
+ : Native.program (Native.progress (source_action N) (source_action N)) := match current with
+ | Source_path name next => Native.Bind (path_program paths name) (fun value => Native.Return (Native.Continue (next value)))
+ | Source_local path next => Native.Invoke (fun _ => cwd paths tt) (fun directory =>
+   Native.Invoke (fun _ => lookup paths directory path) (fun value => Native.Return (Native.Continue (next value))))
+ | other => Native.Return (Native.Finish other) end.
+Definition source_prepare {N} (effects : Source.effects N) current := Native.Export
+ (Native.Loop (source_prepare_step (Source.paths effects)) current).
+
+Module Directory.
+Record effects (N : Type) := Effects {
+ cd_canonical : canonical; cd_environment : unit -> list (string * string);
+ cd_cwd : unit -> string; resolve : string -> string -> (N * string); directory : N -> bool;
+ missing : Soma.Handles.exception_value -> bool;
+ set_variable : string -> string -> unit; put_cwd : string -> unit;
+ cd_stdout : string -> Soma.Handles.promise unit; cd_stderr : string -> Soma.Handles.promise unit
+}.
+Arguments Effects {N} _ _ _ _ _ _ _ _ _ _.
+Arguments cd_canonical {N} _. Arguments cd_environment {N} _. Arguments cd_cwd {N} _. Arguments resolve {N} _.
+Arguments directory {N} _. Arguments missing {N} _. Arguments set_variable {N} _. Arguments put_cwd {N} _.
+Arguments cd_stdout {N} _. Arguments cd_stderr {N} _.
+End Directory.
+Definition cd_resolve_program {N} (resolve : string -> string -> (N * string))
+ (missing : Soma.Handles.exception_value -> bool) (directory target : string) : Native.program (cd_resolution N) :=
+ Native.Protect
+  (Native.Invoke (fun _ => resolve directory target) (fun value => Native.Return (Cd_resolved (fst value) (snd value))))
+  (fun error => Native.Invoke (fun _ => missing error) (fun found =>
+   if found then Native.Return Cd_noent else Native.Throw error)).
+Definition cd_output_program canonical stdout stderr plan :=
+ let '(Cd_completed stream text status) := cd_report canonical plan in
+ let write := match stream with Scope_stdout => stdout | Scope_stderr => stderr end in
+ source_output_program write text status.
+Definition cd_output canonical stdout stderr plan := Native.Export (cd_output_program canonical stdout stderr plan).
+Definition cd_program {N} (effects : Directory.effects N) initial :=
+ let '(Directory.Effects canonical environment cwd resolve directory missing set_variable put_cwd stdout stderr) := effects in
+ Native.Bind (Native.New_callback (fun self current => match current with
+ | Cd_done status => Native.Promise_return status
+ | Cd_environment next => Native.Invoke environment (fun value => Native.Call_callback self (next value))
+ | Cd_cwd next => Native.Invoke cwd (fun value => Native.Call_callback self (next value))
+ | Cd_resolve cwd target back => Native.Bind (cd_resolve_program resolve missing cwd target)
+   (fun result => Native.Call_callback self (cd_after_resolve canonical back target result))
+ | Cd_directory node next => Native.Invoke (fun _ => directory node) (fun value => Native.Call_callback self (next value))
+ | Cd_set_variable key value next => Native.Invoke (fun _ => set_variable key value) (fun _ => Native.Call_callback self (next tt))
+ | Cd_put_cwd path next => Native.Invoke (fun _ => put_cwd path) (fun _ => Native.Call_callback self (next tt))
+ | Cd_report plan => cd_output_program canonical stdout stderr plan end))
+ (fun run => Native.Call_callback run initial).
+Definition cd_resume {N} (effects : Directory.effects N) current := Native.Export (cd_program effects current).
+Definition cd {N} (effects : Directory.effects N) arguments := Native.Export
+ (cd_program effects (cd_start (Directory.cd_canonical effects) arguments)).
+Definition cd_prepare_step {N} (effects : Directory.effects N) (current : cd_action N)
+ : Native.program (Native.progress (cd_action N) (cd_action N)) := match current with
+ | Cd_environment next => Native.Invoke (Directory.cd_environment effects) (fun value => Native.Return (Native.Continue (next value)))
+ | Cd_cwd next => Native.Invoke (Directory.cd_cwd effects) (fun value => Native.Return (Native.Continue (next value)))
+ | Cd_resolve cwd target back => Native.Bind (cd_resolve_program (Directory.resolve effects) (Directory.missing effects) cwd target)
+   (fun result => Native.Return (Native.Continue (cd_after_resolve (Directory.cd_canonical effects) back target result)))
+ | Cd_directory node next => Native.Invoke (fun _ => Directory.directory effects node) (fun value => Native.Return (Native.Finish (next value)))
+ | other => Native.Return (Native.Finish other) end.
+Definition cd_prepare {N} (effects : Directory.effects N) current := Native.Export (Native.Loop (cd_prepare_step effects) current).
+Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main).

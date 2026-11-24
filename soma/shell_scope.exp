@@ -126,3 +126,52 @@ Theorem environment_finalizer_restores_original_snapshot : forall command put_en
  (fun _=>Native.Export(Native.Invoke(fun _=>command arguments)Native.Return))
  (fun _=>Native.Export(Native.Invoke(fun _=>put_environment saved)(fun _=>Native.Promise_return tt))).
 Proof. reflexivity. Qed.
+
+Theorem native_source_text_keeps_the_borrowed_reply : forall text,
+ source_reply (Native.Ok text) = Source_text text.
+Proof. reflexivity. Qed.
+Theorem native_source_error_keeps_the_borrowed_reply : forall message,
+ source_reply (Native.Error message) = Source_error message.
+Proof. reflexivity. Qed.
+Theorem native_source_output_retains_the_map_boundary : forall write text (status : PrimInt63.int),
+ source_output_program write text status = Native.Promise_map (fun _ => write text)
+  (fun _ => Native.Export (Native.Return status)).
+Proof. reflexivity. Qed.
+Theorem native_source_empty_cleanup_uses_the_shared_promise : forall (put : list string -> unit),
+ source_cleanup_program put Source_cleanup_done = Native.Promise_unit.
+Proof. reflexivity. Qed.
+Theorem native_source_cleanup_restores_before_return : forall (put : list string -> unit) saved,
+ source_cleanup_program put (Source_cleanup_positions saved) =
+ Native.Invoke (fun _ => put saved) (fun _ => Native.Promise_unit).
+Proof. reflexivity. Qed.
+Theorem native_source_error_formatting_keeps_the_borrowed_callback : forall (N : Set) canonical report
+ (run : Native.callback (source_action N) (Soma.Handles.promise PrimInt63.int)) next message problem,
+ next (Source_error message) = Source_report problem ->
+ source_callback_program canonical report run next (Native.Error message) =
+ let '(text,status) := source_report canonical problem in
+ Native.Invoke (fun _ => Native.opaque (next,run)) (fun _ => source_output_program report text status).
+Proof. intros. unfold source_callback_program. cbn [source_reply]. rewrite H. reflexivity. Qed.
+Theorem native_source_prepare_stops_at_read_handoff : forall (N : Set) (paths : path_effects N) path next,
+ source_prepare_step paths (Source_read path next) = Native.Return (Native.Finish (Source_read path next)).
+Proof. reflexivity. Qed.
+Theorem native_source_local_lookup_reads_cwd_before_lookup : forall (N : Set) (paths : path_effects N) path next,
+ source_prepare_step paths (Source_local path next) = Native.Invoke (fun _ => cwd paths tt)
+  (fun directory => Native.Invoke (fun _ => lookup paths directory path)
+   (fun value => Native.Return (Native.Continue (next value)))).
+Proof. reflexivity. Qed.
+Theorem native_directory_resolution_classifies_only_the_protected_invocation : forall (N : Set) resolve missing cwd target,
+ @cd_resolve_program N resolve missing cwd target = Native.Protect
+  (Native.Invoke (fun _ => resolve cwd target) (fun value => Native.Return (Cd_resolved (fst value) (snd value))))
+  (fun error => Native.Invoke (fun _ => missing error)
+   (fun found => if found then Native.Return Cd_noent else Native.Throw error)).
+Proof. reflexivity. Qed.
+Theorem native_directory_prepare_stops_after_kind_read : forall (N : Set) (effects : Directory.effects N) node next,
+ cd_prepare_step effects (Cd_directory node next) = Native.Invoke (fun _ => Directory.directory effects node)
+  (fun value => Native.Return (Native.Finish (next value))).
+Proof. reflexivity. Qed.
+Theorem native_directory_prepare_report_has_no_primitive : forall (N : Set) (effects : Directory.effects N) plan,
+ cd_prepare_step effects (Cd_report plan) = Native.Return (Native.Finish (Cd_report plan)).
+Proof. reflexivity. Qed.
+Theorem native_directory_back_maps_stdout_to_success : forall canonical stdout stderr path,
+ cd_output_program canonical stdout stderr (Cd_back path) = source_output_program stdout (path++line_end canonical) 0%uint63.
+Proof. reflexivity. Qed.

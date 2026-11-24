@@ -1604,6 +1604,26 @@ clients cover this directly in Soma, while Kykeon's frozen full-shell reference
 checks synchronous/asynchronous exceptions, cancellation, callback phases,
 borrowed arguments and provider lifetimes without weakening the oracle.
 
+Source/read/report, callback construction and directory execution now also run
+from Soma, bringing the scope audit to 51 contracts. The remaining 93-nonblank-
+line production `shell_scope_adapter.ml` is removed. Source and directory
+records live in `Shell_scope.Source` and `Shell_scope.Directory`; existing
+Shell factories and command-frame branches only change module/type names.
+The public preparation, read callback, runner and terminal-output handoffs
+stay separate. Source error formatting keeps the borrowed continuation and
+runner alive until formatting completes, then releases them before the writer.
+Directory resolution's guarded exception boundary excludes subsequent kind,
+state and output callbacks.
+
+The exact old adapter remains only in tests (SHA-256
+`11ae00b9cc1d09da7ab23c188cfb062f1871cb231dbc54fd21b97e112aaf36d2`).
+`source_cd_native_test` runs 5,090 direct/split helper comparisons in each
+backend, checking primitive faults, pending/rejected promises, cancellation,
+return classification, positional restoration and the resolve-only guard.
+Existing complete-Shell tests retain 2,330 base comparisons, 52 callback-phase,
+26 output/pending/cancel, two argv and six large-diagnostic GC comparisons per
+backend, plus source read/format/write/pending/cancel ownership matrices.
+
 `vfs_creation.soma` owns inode increment, store-before-construction order and
 node defaults (6 contracts, 40,960 base comparisons per backend). Storage
 returns the original counter handle: the native constructor dereferences it
