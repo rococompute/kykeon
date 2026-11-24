@@ -11,7 +11,7 @@ module String=struct
  include String
  let get text index= !get_hook text index;Stdlib.String.get text index
 end
-module Adapter=struct
- include Shell_utilities_adapter
+module Native=struct
+ include Shell_utilities
  let native_strings={native_strings with Shell_utilities.get=String.get}
 end

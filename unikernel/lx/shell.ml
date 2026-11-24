@@ -586,10 +586,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             report=(fun (_,out) text -> out.e text);
           } in Shell_launch.run effects name args (stdin,out)
       | Command.Builtin_echo ->
-          Shell_utilities_adapter.echo Shell_utilities_adapter.native_strings echo_escapes ~stdout:(fun text -> out.o text) args
+          Shell_utilities.run_echo Shell_utilities.native_strings echo_escapes (fun text -> out.o text) args
       | Command.Builtin_printf ->
-          Shell_utilities_adapter.printf printf_format ~assign:(set_var io)
-            ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
+          Shell_utilities.run_printf printf_format (set_var io)
+            (fun text -> out.o text) (fun text -> out.e text) args
       | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
       | Command.Builtin_cd ->
           let effects : Vfs.node Shell_scope.Directory.effects = {
@@ -736,11 +736,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             emit=(fun text -> out.e text);
           } args
       | Command.Builtin_basename ->
-          Shell_utilities_adapter.basename Shell_utilities_adapter.native_strings
-            ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
+          Shell_utilities.run_basename Shell_utilities.strip_factory Shell_utilities.native_strings
+            (fun text -> out.o text) (fun text -> out.e text) args
       | Command.Builtin_dirname ->
-          Shell_utilities_adapter.dirname Shell_utilities_adapter.native_strings
-            ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
+          Shell_utilities.run_dirname Shell_utilities.strip_factory Shell_utilities.native_strings
+            (fun text -> out.o text) (fun text -> out.e text) args
       | Command.Builtin_realpath ->
           let effects = {
             Shell_paths.core=path_core io;max_missing=max_int;

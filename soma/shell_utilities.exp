@@ -82,3 +82,13 @@ Proof.
      * exists 0%nat. split;[apply Nat.le_0_l|]. split;[constructor|]. right. right. exact G.
    + exists 0%nat. split;[apply Nat.le_0_l|]. split;[constructor|]. right. left. exact H.
 Qed.
+
+Theorem native_strip_advances_after_full_chunk : forall lookup position,
+  strip_continue position (strip_chunk strip_tokens lookup position) = true ->
+  strip_advance lookup position = strip_chunk strip_tokens lookup position.
+Proof. intros lookup position H. unfold strip_advance. now rewrite H. Qed.
+
+Theorem native_strip_stops_after_partial_chunk : forall lookup position,
+  strip_continue position (strip_chunk strip_tokens lookup position) = false ->
+  strip_advance lookup position = strip_complement (strip_chunk strip_tokens lookup position).
+Proof. intros lookup position H. unfold strip_advance. now rewrite H. Qed.

@@ -14,6 +14,14 @@ let outcome=function
  |Lwt.Return status->`Return status|Lwt.Fail error->`Fail(Printexc.to_string error)|Lwt.Sleep->`Sleep
 let original=Ocaml_shell_utilities_reference.run
 let production=Shell_utilities_production.run
+let frozen io (out : S.out) utility args =
+ let stdout text = out.o text and stderr text = out.e text in
+ match utility with
+ | C.Builtin_echo -> A.echo A.native_strings Shell_utilities_probe.echo_escapes ~stdout args
+ | C.Builtin_printf -> A.printf Shell_utilities_probe.printf_format ~assign:(S.set_var io) ~stdout ~stderr args
+ | C.Builtin_basename -> A.basename A.native_strings ~stdout ~stderr args
+ | C.Builtin_dirname -> A.dirname A.native_strings ~stdout ~stderr args
+ | _ -> invalid_arg "utility frozen command"
 let reset_hooks()=Shell_utilities_probe.format_hook:=S.printf_format;Shell_utilities_probe.escapes_hook:=S.echo_escapes
 let observe engine utility args mode=
  let io=io()in let trace=ref[]and queue=Queue.create()and writes=ref 0 and promises=ref[]in
@@ -65,6 +73,7 @@ let observe engine utility args mode=
  reset_hooks();final,List.rev !phases,List.rev !trace,io.S.state.S.State.state_env
 let compare utility args mode=
  let before=observe original utility args mode in
+ if before<>observe frozen utility args mode then failwith"frozen utility differs from independent original";
  let after=observe production utility args mode in
  incr count;
  if before<>after then failwith(Printf.sprintf "utility mismatch #%d mode%d args=%s" !count mode(String.concat"|"args))
@@ -103,7 +112,7 @@ let constant_diagnostics()=
     Fun.protect ~finally:(fun()->Bytes.set bytes 0 first)(fun()->Bytes.set bytes 0 'Q';ignore(engine(io())out command[]);
      match !found with c::_->check(c==a&&c.[0]='Q')"static diagnostic mutation not retained"|_->assert false)
    |_->failwith"static diagnostic count"in
-  messages original;messages production)[C.Builtin_printf;C.Builtin_basename;C.Builtin_dirname]
+  messages original;messages frozen;messages production)[C.Builtin_printf;C.Builtin_basename;C.Builtin_dirname]
 let pure_order()=
  let events=ref[]in let add x=events:=x::!events in
  let native={A.native_strings with
@@ -116,9 +125,31 @@ let pure_order()=
  check(List.rev !events=["length:-nE";"get:-nE:0";"drop:-nE";"all:nE";"contains:e";"contains:E";"contains:n";"length:word";"get:word:0"])"echo primitive evaluation order";
  let raw text=let k=ref(String.length text)in while !k>1&&text.[!k-1]='/'do decr k done;String.sub text 0 !k in
  for size=0 to 800 do
-  List.iter(fun text->check(raw text=A.strip A.native_strings text)"chunk boundary strip";
-   check((raw text==text)=(A.strip A.native_strings text==text))"strip substring identity")
+  List.iter(fun text->
+   let expected=raw text and frozen=A.strip A.native_strings text and current=P.strip_factory P.native_strings text in
+   check(expected=frozen&&expected=current)"chunk boundary strip";
+   check((expected==text)=(frozen==text)&&(expected==text)=(current==text))"strip substring identity")
    [String.make size '/';"a"^String.make size '/';String.make size 'a']
+ done
+let strip_provider_stages()=
+ let text=Bytes.to_string(Bytes.of_string("p/"^String.make 256 '/')) in
+ let error=Probe_failure 43 in
+ let observe strip fault=
+  let calls=ref[]in
+  let check_input input=check(input==text)"strip provider received a copied path"in
+  let native={A.native_strings with
+   P.get=(fun input->check_input input;calls:="get"::!calls;
+    if fault=0 then raise error;
+    fun index->calls:=string_of_int index::!calls;String.get input index);
+   length=(fun input->check_input input;calls:="length"::!calls;
+    if fault=1 then raise error;String.length input);
+   slice=(fun input at count->check_input input;calls:="slice"::!calls;
+    if fault=2 then raise error;String.sub input at count)}in
+  let result=try `Return(strip native text)with got when got==error->`Fault in
+  result,List.rev !calls in
+ for fault=0 to 3 do
+  let frozen=observe A.strip fault and current=observe P.strip_factory fault in
+  check(frozen=current)"strip provider partial application, fault stage or argument alias changed"
  done
 let large_cases()=
  let flags=List.init 200000(fun i->if i mod 2=0 then"-e"else"-n")in compare C.Builtin_echo(flags@["x"])0;
@@ -146,11 +177,11 @@ let error_lifetime engine=
  let weak,promise=prepare()in gc();let pending=Weak.check weak 0 in Lwt.cancel promise;gc();pending,Weak.check weak 0
 let lifetimes()=
  List.iter(fun variable->let old=lifetime original variable and current=lifetime production variable in
-  check(old=current)"printf io/output/peer retention mismatch";
+  check(old=lifetime frozen variable&&old=current)"printf io/output/peer retention mismatch";
   check(old=((false,true,true),(false,false,false)))"printf output-record lifetime fixture";
   Printf.printf"utility printf lifetime variable=%b: io released, output/peer pending, all released after cancel\n%!"variable)[false;true];
  let old=error_lifetime original and current=error_lifetime production in
- check(old=current&&old=(true,false))"printf final error-list mapper lifetime";
+ check(old=error_lifetime frozen&&old=current&&old=(true,false))"printf final error-list mapper lifetime";
  Printf.printf"utility printf errors: consumed head retained to final mapper, released after cancellation\n%!"
 let allocation engine command args=
  reset_hooks();let out={S.o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}in let context=io()in
@@ -190,7 +221,7 @@ let consumed_paths()=
  (match Sys.backend_type with Sys.Native->check(old=Some false)"native consumed path fixture retained caller input"|_->())
 let strict_driver()=
  List.iter(fun engine->let escaped=try ignore(observe engine C.Builtin_echo["x"]9);false with Driver_failure _->true in
- check escaped "harness pending guard was observed as a program failure")[original;production]
+ check escaped "harness pending guard was observed as a program failure")[original;frozen;production]
 let ()=
- strict_driver();consumed_paths();corpus();constant_diagnostics();pure_order();large_cases();lifetimes();resources();
+ strict_driver();consumed_paths();corpus();constant_diagnostics();pure_order();strip_provider_stages();large_cases();lifetimes();resources();
  Printf.printf"shell utilities: %d actual-production/native-original behavior, fault, map/bind/cancel comparisons passed\n%!" !count

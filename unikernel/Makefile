@@ -1256,7 +1256,7 @@ lx/shell_chmod.ml: ../soma/shell_chmod_primitives.definition ../soma/shell_chmod
 lx/shell_chmod.mli: lx/shell_chmod.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_chmod
 
-lx/shell_utilities.ml: ../soma/shell_utilities.soma ../soma/shell_utilities.exp ../soma/generate-allocator.py
+lx/shell_utilities.ml: ../soma/shell_utilities.soma ../soma/shell_utilities.exp ../soma/shell_utilities_primitives.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_utilities
 
 lx/shell_utilities.mli: lx/shell_utilities.ml

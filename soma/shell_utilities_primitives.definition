@@ -1,0 +1,21 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Value byte_length : string -> word := "String.length".
+OCaml Native External Value byte_get : string -> word -> ascii := "String.get".
+OCaml Native External Value byte_slice : string -> word -> word -> string := "String.sub".
+OCaml Native External Value drop_bytes : word -> string -> string := "Cmd.drop".
+OCaml Native External Value last_byte : string -> ascii -> option word := "String.rindex_opt".
+OCaml Native External Value starts_with : string -> string -> bool := "Cmd.starts_with".
+OCaml Native External Value ends_with : string -> string -> bool := "Cmd.ends_with".
+OCaml Native External Value for_all_bytes : (ascii -> bool) -> string -> bool := "String.for_all".
+OCaml Native External Value contains_byte : string -> ascii -> bool := "String.contains".
+OCaml Native External Value join_strings : string -> list string -> string := "String.concat".
+OCaml Native External Value map_strings : (string -> string) -> list string -> list string := "List.map".
+OCaml Native External Value filter_strings : (string -> bool) -> list string -> list string := "List.filter".
+OCaml Native External Value curried :
+  forall (A B R : Type), Native.callback A (Native.callback B R) -> A -> B -> R := "Fun.id".
+OCaml Native External Callback iter_errors :
+  Native.callback string (promise unit) -> list string -> promise unit := "Lwt_list.iter_s".

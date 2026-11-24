@@ -1,5 +1,7 @@
 (** Shell utility argument/path decisions. Native strings, checked renderers,
     TMC list traversals, and the original Lwt operators remain explicit. *)
+From Soma Require Import Handles.
+From Soma Require Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
@@ -101,5 +103,83 @@ Definition printf_destination variable text:=match variable with Some name=>Prin
 Definition printf_error text:="printf: "++text++newline.
 Definition printf_status(errors:list string):=match errors with []=>zero|_=>one end.
 Definition success(_ : unit):=zero.
+Import shell_utilities_primitives.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_strings_program :=
+  length <- Native.Call_callback byte_length tt ;;
+  get <- Native.Call_callback byte_get tt ;;
+  slice <- Native.Call_callback byte_slice tt ;;
+  drop <- Native.Call_callback drop_bytes tt ;;
+  rindex <- Native.Call_callback last_byte tt ;;
+  prefix <- Native.Call_callback starts_with tt ;;
+  suffix <- Native.Call_callback ends_with tt ;;
+  all <- Native.Call_callback for_all_bytes tt ;;
+  contains <- Native.Call_callback contains_byte tt ;;
+  concat <- Native.Call_callback join_strings tt ;;
+  map <- Native.Call_callback map_strings tt ;;
+  filter <- Native.Call_callback filter_strings tt ;;
+  Native.Return (Strings length get slice drop rindex prefix suffix all contains concat map filter).
+Definition native_strings := Native.Export native_strings_program.
+
+(** An index returned by String.length is nonnegative. Its complement
+    encodes the final index in one machine word, including zero, so
+    the outer loop neither allocates nor repeats a read per chunk. *)
+Definition strip_complement position := PrimInt63.sub (PrimInt63.sub zero one) position.
+Definition strip_advance lookup position :=
+  let next := strip_chunk strip_tokens lookup position in
+  if strip_continue position next then next else strip_complement next.
+Definition strip_finish position :=
+  if PrimInt63.ltsb position zero then Some (strip_complement position) else None.
+
+Definition strip_program native text :=
+  let lookup := get native text in
+  let initial := length native text in
+  if PrimInt63.ltsb initial zero then Native.tail_invoke (fun _ => slice native text zero initial)
+  else Native.loop_values_then (strip_advance lookup) strip_finish initial
+    (fun final => Native.tail_invoke (fun _ => slice native text zero final)).
+Definition strip_factory := Native.Export (
+  callback <- Native.New_callback2 (fun _ => strip_program) ;;
+  expose <- Native.Call_callback (curried strings string string) tt ;;
+  Native.Return (expose callback)).
+
+Definition output_program (stdout stderr : string -> promise unit) plan :=
+  match plan with
+  | Output text => Native.Promise_map (fun _ => stdout text) (fun _ => Native.Export (Native.Return zero))
+  | Failure text status => Native.Promise_map (fun _ => stderr text) (fun _ => Native.Export (Native.Return status))
+  end.
+Definition run_echo native escapes (stdout : string -> promise unit) args :=
+  Native.Export (Native.Promise_map (fun _ => stdout (echo native escapes args))
+    (fun _ => Native.Export (Native.Return zero))).
+Definition run_basename strip native stdout stderr args :=
+  Native.Export (output_program stdout stderr (basename_output native (strip native) args)).
+Definition run_dirname strip native stdout stderr args :=
+  Native.Export (output_program stdout stderr (dirname_output native (strip native) args)).
+
+Definition printf_write (assign : string -> string -> unit) (stdout : string -> promise unit) target :=
+  match target with
+  | Printf_assign name text => ignored <- Native.Invoke (fun _ => assign name text) Native.Return ;; Native.Promise_unit
+  | Printf_stdout text => Native.tail_invoke (fun _ => stdout text)
+  end.
+
+Definition printf_errors (stderr : string -> promise unit) errors :=
+  Native.Promise_map_entry
+    (fun _ => Native.Export (
+      write <- Native.Pure_callback (fun error => stderr (printf_error error)) ;;
+      Native.Call_callback iter_errors (write, errors)))
+    (fun _ => Native.Export (Native.Return (printf_status errors))).
+
+Definition run_printf (format : string -> list string -> string * list string) assign stdout stderr args :=
+  Native.Export (match printf_start args with
+  | Printf_usage => output_program stdout stderr (Failure printf_missing printf_usage_status)
+  | Printf_format variable format_text rest =>
+    let '(text, errors) := format format_text rest in
+    Native.Promise_bind_entry
+      (fun _ => Native.Export (printf_write assign stdout (printf_destination variable text)))
+      (fun _ => Native.Export (printf_errors stderr errors))
+  end).
+
 Definition main:=(echo_flag,echo_flags,echo,strip_tokens,strip_chunk,strip_continue,basename,cut_suffix,base_flags,basename_output,
- dirname,dirname_keep,dirname_output,printf_start,printf_destination,printf_error,printf_status,success,printf_missing,printf_usage_status).
+ dirname,dirname_keep,dirname_output,printf_start,printf_destination,printf_error,printf_status,success,printf_missing,printf_usage_status,
+ native_strings,strip_factory,run_echo,run_basename,run_dirname,run_printf).

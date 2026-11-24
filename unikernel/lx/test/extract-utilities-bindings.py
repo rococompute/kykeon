@@ -14,5 +14,5 @@ else:
   start=source.index("      | Command.Builtin_"+first+" ->")
   end=source.index("      | Command.Builtin_"+last+" ->",start)
   regions.append(source[start:end])
- hook="module Shell_utilities_adapter=Shell_utilities_probe.Adapter\n" if len(sys.argv)>3 else ""
+ hook="module Shell_utilities=Shell_utilities_probe.Native\n" if len(sys.argv)>3 else ""
  Path(sys.argv[2]).write_text("open Shell\n"+hook+"let printf_format=Shell_utilities_probe.printf_format\nlet echo_escapes=Shell_utilities_probe.echo_escapes\nlet run io out utility args=match utility with\n"+"".join(regions)+"      | _->invalid_arg \"utility production command\"\n")
