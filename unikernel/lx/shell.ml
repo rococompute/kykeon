@@ -41,30 +41,10 @@ type tok = string ref Syntax.token
 type cmd = string ref Syntax.command
 type andor = cmd list * (string * cmd list) list
 
-type channel = { input : int -> string Lwt.t; output : string -> unit Lwt.t }
+include Shell_io.Layout
+type spawn = Shell_io.spawn
 
-type io = {
-  read : int -> int -> string Lwt.t;
-  write : int -> string -> unit Lwt.t;
-  mutable state : cmd State.shell_state;
-  action : cwd:string -> string list -> stdin:(unit -> string Lwt.t) -> (int * string * string) option Lwt.t;
-  mutable channels : (int * channel) list;
-  mutable piped : bool;
-  spawn : spawn option;
-}
-
-(* Running a real program from the guest's filesystem (an ELF such as jj):
-   the kernel starts it as a child process.  [stdin] is None when the
-   command's input is the shell's own (the child then inherits it, as a
-   real shell's child would); its output streams to [out] and [err] as it
-   is written.  The answer is None when argv.(0) is not such a program, and
-   the command goes to [io.action] instead. *)
-and spawn =
-  cwd:string -> env:(string * string) list -> string list -> stdin:(unit -> string Lwt.t) option ->
-  out:(string -> unit Lwt.t) -> err:(string -> unit Lwt.t) -> int option Lwt.t
-
-let make_io ?spawn ~read ~write ~cwd ~env ~action () =
-  { read; write; state = State.initial cwd env; action; channels = []; piped = false; spawn }
+let make_io = Shell_io.make_io
 
 let channel_effects = {
   Shell_channel.writer=(fun (io:io) fd->io.write fd);reader=(fun (io:io) fd->io.read fd);
@@ -82,14 +62,6 @@ let channel_setter = {
 }
 let set_channel io fd value = Shell_channel.set channel_setter io fd value
 let closed_channel = { input = (fun _ -> Lwt.return ""); output = (fun _ -> Lwt.return_unit) }
-
-exception Exit_shell of int
-exception Break of int
-exception Continue of int
-exception Return of int
-exception Unbound of string (* set -u *)
-exception Cmd_failed of int (* an expansion error: the command fails *)
-exception Arith_error of string
 
 let starts_with = Cmd.starts_with
 let drop = Cmd.drop
@@ -247,8 +219,6 @@ let shell_builtins =
 (* END SOMA GENERATED SHELL CATALOG: shell_builtins *)
 
 (* ---------- output plumbing for one command ---------- *)
-
-type out = { o : string -> unit Lwt.t; e : string -> unit Lwt.t }
 
 let lines = Cmd.lines
 let unlines = Cmd.unlines

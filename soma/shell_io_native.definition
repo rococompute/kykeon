@@ -1,0 +1,48 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+Local Notation word := PrimInt63.int.
+Local Notation reader := (word -> word -> promise string).
+Local Notation writer := (word -> string -> promise unit).
+Local Notation output := (string -> promise unit).
+Local Notation input_source := (unit -> promise string).
+Local Notation environment := (list (string * string)).
+
+OCaml Native External Type command (S : Type) := "Shell_parser.command".
+OCaml Native External Type shell_state (C : Type) := "Shell_state.shell_state".
+
+OCaml Native Callable action :=
+  forall (cwd : string), list string ->
+  forall (stdin : input_source), promise (option (Native.triple word string string)).
+OCaml Native Callable spawn :=
+  forall (cwd : string) (env : environment), list string ->
+  forall (stdin : option input_source) (out : output) (err : output),
+  promise (option word).
+
+OCaml Native Algebraic shell_io := [
+  channel := { input : word -> promise string; output : output };
+  io := { read : reader; write : writer;
+          mutable state : shell_state (command (Handles.reference string)); action : action;
+          mutable channels : list (word * channel); mutable piped : bool;
+          spawn : option spawn };
+  out := { o : output; e : output }
+] Exceptions ["Exit_shell" Of [word]; "Break" Of [word]; "Continue" Of [word];
+              "Return" Of [word]; "Unbound" Of [string]; "Cmd_failed" Of [word];
+              "Arith_error" Of [string]].
+
+
+OCaml Native External Value initial_state :
+  string -> environment -> shell_state (command (Handles.reference string)) :=
+  "Shell_state.initial".
+OCaml Native Build build_io :
+  reader -> writer -> shell_state (command (Handles.reference string)) ->
+  action -> list (word * channel) -> bool -> option spawn -> io :=
+  "read" "write" "state" "action" "channels" "piped" "spawn".
+OCaml Native Callable io_factory Optional spawn :=
+  forall (spawn : option spawn) (read : reader) (write : writer)
+    (cwd : string) (env : environment) (action : action), unit -> io.
+OCaml Native Wrap label_io_factory :
+  Native.callback (option spawn) (Native.callback reader (Native.callback writer
+    (Native.callback string (Native.callback environment
+      (Native.callback action (Native.callback unit io)))))) -> io_factory.

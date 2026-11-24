@@ -1,0 +1,17 @@
+(** Shell I/O state retains the native record layout and labelled callbacks. *)
+From Soma Require Import Native Handles.
+Import shell_io_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition assemble
+    (initial : string -> list (string * string) -> shell_state (command (Handles.reference string)))
+    spawn read write cwd env action : Native.program io :=
+  Native.Call_callback build_io (read,(write,(initial cwd env,(action,([], (false,spawn)))))).
+Definition make_io := Native.Export (
+  initial <- Native.Call_callback initial_state tt ;;
+  factory <- Native.New_callback6 (fun _ spawn read write cwd env action =>
+    Native.New_callback (fun _ _ => assemble initial spawn read write cwd env action)) ;;
+  Native.Call_callback label_io_factory factory).
+Definition main := make_io.

@@ -111,3 +111,27 @@ let ()=
   let _,after,raw=old in if after<>(false,false,false,false,false)||not raw then failwith"weak channel/promise identity guard lost release witness"
  )[false;true];
  Printf.printf"shell channel: selected-call/default/io/record Weak lifetimes and raw promise identities passed\n%!"
+
+let () =
+  let module Original = Ocaml_shell_io_reference in
+  let read _ _ = Lwt.return "read" in
+  let write _ _ = Lwt.return_unit in
+  let action ~cwd:_ _ ~stdin:_ = Lwt.return_none in
+  let spawn ~cwd:_ ~env:_ _ ~stdin:_ ~out:_ ~err:_ = Lwt.return_none in
+  let cwd = Bytes.to_string (Bytes.of_string "/borrowed") in
+  let env = ["PATH", "/bin"; "HOME", cwd] in
+  List.iter (fun spawn_option ->
+    let expected = Original.make_io ?spawn:spawn_option ~read ~write ~cwd ~env ~action () in
+    let actual = Shell.make_io ?spawn:spawn_option ~read ~write ~cwd ~env ~action () in
+    assert (expected.read == read && actual.read == read);
+    assert (expected.write == write && actual.write == write);
+    assert (expected.action == action && actual.action == action);
+    assert (expected.spawn == spawn_option && actual.spawn == spawn_option);
+    assert (expected.state.state_cwd == cwd && actual.state.state_cwd == cwd);
+    assert (expected.state.state_env == env && actual.state.state_env == env);
+    assert (actual.state = expected.state && actual.channels = [] && not actual.piped);
+    assert (Obj.size (Obj.repr actual) = Obj.size (Obj.repr expected));
+    actual.piped <- true;
+    assert (actual.piped && not expected.piped)
+  ) [None; Some spawn];
+  Printf.printf "PASS: Shell.make_io preserves borrowed callbacks, initial state and mutable storage.\n%!"

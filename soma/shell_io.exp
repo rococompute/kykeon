@@ -1,0 +1,4 @@
+Theorem assemble_starts_with_empty_channels : forall initial spawn read write cwd env action,
+  assemble initial spawn read write cwd env action =
+    Native.Call_callback build_io (read,(write,(initial cwd env,(action,([], (false,spawn)))))).
+Proof. reflexivity. Qed.
