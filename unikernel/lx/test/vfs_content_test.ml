@@ -238,3 +238,51 @@ let ()=
  for i=0 to 255 do let payload=String.make 1(Char.chr i)in check ~payload 9;check ~payload ~kind:1 3 done;
  for mode=0 to 1 do List.iter(fun operation->check ~cancel:true ~kind:1 ~mode operation)[3;4;5;7;8]done;
  Printf.printf"PASS: %d VFS content result/storage/alias/primitive/fault/cancellation/promise-phase cases matched\n" !checked
+
+let frozen_content_kind : Vfs.node -> (Vfs.kind, Vfs.data) Vfs_content.view = (fun node -> let kind=node.kind in match kind with
+    |File {data=Disk {off;size}} -> Vfs_content.Disk_file(kind,off,size)
+    |File {data=(Mem _ as memory)} -> Vfs_content.Memory_file(kind,memory)
+    |Dir _ -> Vfs_content.Directory |Symlink target -> Vfs_content.Symlink target
+    |Chr _ -> Vfs_content.Character |Builtin _ -> Vfs_content.Builtin)
+
+let () =
+ let view = (Vfs.content_operations ()).Vfs_content.kind in
+ let text = Bytes.to_string (Bytes.of_string "borrowed-link") in
+ let memory = Vfs.Mem { b = Bytes.of_string "bytes"; size = 5 } in
+ let file = Vfs.File { data = memory } in
+ let inode = Vfs.mk file 0o644 in
+ assert (view inode = frozen_content_kind inode);
+ (match view inode with
+  | Vfs_content.Memory_file (actual_file, actual_memory) ->
+      assert (actual_file == file && actual_memory == memory)
+  | _ -> assert false);
+ (match file with
+  | Vfs.File record -> record.data <- Vfs.Disk { off = min_int; size = max_int }
+  | _ -> assert false);
+ assert (view inode = frozen_content_kind inode);
+ (match view inode with
+  | Vfs_content.Disk_file (actual_file, off, size) ->
+      assert (actual_file == file && off = min_int && size = max_int)
+  | _ -> assert false);
+ inode.kind <- Vfs.Symlink text;
+ assert (view inode = frozen_content_kind inode);
+ (match view inode with
+  | Vfs_content.Symlink target -> assert (target == text)
+  | _ -> assert false);
+ let measure classify =
+   Gc.full_major ();
+   let before = Gc.allocated_bytes () in
+   for _ = 1 to 100000 do ignore (Sys.opaque_identity (classify inode)) done;
+   Gc.allocated_bytes () -. before in
+ let allocation label kind =
+   inode.kind <- kind;
+   let frozen = measure frozen_content_kind in
+   let generated = measure view in
+   Printf.printf "VFS %s projection over 100,000 calls %.0f/%.0f bytes (frozen/generated).\n"
+     label frozen generated;
+   assert (generated <= frozen +. 1024.) in
+ allocation "disk" (Vfs.File {data=Vfs.Disk {off=2; size=4}});
+ allocation "memory" (Vfs.File {data=memory});
+ allocation "symlink" (Vfs.Symlink text);
+ allocation "builtin" (Vfs.Builtin "probe");
+ Printf.printf "PASS: VFS content dispatch borrows the live file, data, and symlink handles.\n%!"

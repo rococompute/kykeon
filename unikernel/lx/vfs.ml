@@ -29,11 +29,7 @@ let enoent = 2 and enotdir = 20 and eexist = 17 and eloop = 40 and eisdir = 21
 and enotempty = 39 and einval = 22
 
 let content_operations () = {
-  Vfs_content.kind=(fun node -> let kind=node.kind in match kind with
-    |File {data=Disk {off;size}} -> Vfs_content.Disk_file(kind,off,size)
-    |File {data=(Mem _ as memory)} -> Vfs_content.Memory_file(kind,memory)
-    |Dir _ -> Vfs_content.Directory |Symlink target -> Vfs_content.Symlink target
-    |Chr _ -> Vfs_content.Character |Builtin _ -> Vfs_content.Builtin);
+  Vfs_content.kind=Vfs_projection.content_view;
   buffer=(function Mem memory -> memory.b |Disk _ -> assert false);
   mem_size=(function Mem memory -> memory.size |Disk _ -> assert false);
   length=Bytes.length;text_length=String.length;make_bytes=Bytes.make;of_string=Bytes.of_string;

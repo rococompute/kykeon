@@ -1,0 +1,27 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import vfs_storage_native.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type view (F : Type; M : Type) := "Vfs_content.view".
+OCaml Native Get AsFunction get_kind : node -> kind := "kind".
+
+OCaml Native Variant Dispatch select_kind :
+  forall (R : Type),
+    (kind -> data -> R) -> (unit -> R) -> (string -> R) ->
+    (unit -> R) -> (unit -> R) -> kind -> R :=
+  ["File" ReadFields ["data"] KeepReceiver; "Dir" DiscardPayload; "Symlink";
+   "Chr" DiscardPayload; "Builtin" DiscardPayload].
+OCaml Native Variant Dispatch select_data :
+  forall (R : Type), (kind -> word -> word -> R) -> (kind -> data -> R) -> kind -> data -> R :=
+  ["Disk" ReadFields ["off"; "size"]; "Mem" DiscardPayload KeepReceiver] WithContext.
+
+OCaml Native External Value disk_view : kind -> word -> word -> view kind data :=
+  "Vfs_content.disk_view".
+OCaml Native External Value memory_view : kind -> data -> view kind data :=
+  "Vfs_content.memory_view".
+OCaml Native External Value directory_view : unit -> view kind data := "Vfs_content.directory_view".
+OCaml Native External Value symlink_view : string -> view kind data := "Vfs_content.symlink_view".
+OCaml Native External Value character_view : unit -> view kind data := "Vfs_content.character_view".
+OCaml Native External Value builtin_view : unit -> view kind data := "Vfs_content.builtin_view".

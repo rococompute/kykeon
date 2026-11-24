@@ -266,5 +266,15 @@ Definition truncate (ops : operations) node count := Native.Export (update_progr
 Definition new_file (ops : operations) mode text := Native.Export (sync_program ops (new_file_start mode text)).
 End Execution.
 
+(** Curried constructors for native variant projection, sharing the public
+    view's original representation. *)
+Definition disk_view {F M} (file : F) offset size : view F M := Disk_file file offset size.
+Definition memory_view {F M} (file : F) (memory : M) : view F M := Memory_file file memory.
+Definition directory_view {F M} (_ : unit) : view F M := Directory.
+Definition symlink_view {F M} (target : string) : view F M := Symlink target.
+Definition character_view {F M} (_ : unit) : view F M := Character.
+Definition builtin_view {F M} (_ : unit) : view F M := Builtin.
+
 Definition main := (policy_entries, @size, @mode, @dtype, @ensure_cap, @to_mem, @read_string,
-  @pread_guest, @write_bytes, @truncate, @new_file).
+  @pread_guest, @write_bytes, @truncate, @new_file, @disk_view, @memory_view,
+  @directory_view, @symlink_view, @character_view, @builtin_view).

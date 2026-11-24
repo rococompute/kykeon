@@ -628,3 +628,5 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/cmd_root_runtime.ml
 
 /unikernel/lx/cmd_root_runtime.mli
+/unikernel/lx/vfs_projection.ml
+/unikernel/lx/vfs_projection.mli

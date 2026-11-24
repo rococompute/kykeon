@@ -1,0 +1,3 @@
+Theorem content_view_is_the_checked_native_entry :
+  content_view = Native.Export content_view_program.
+Proof. reflexivity. Qed.

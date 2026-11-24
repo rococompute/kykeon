@@ -1,0 +1,25 @@
+(** Classify the live inode, retaining the original file and memory records. *)
+From Soma Require Import Native.
+Import vfs_storage_native vfs_projection_primitives.
+
+Local Notation outcome := (view kind data).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition content_view_program : Native.program (node -> outcome) :=
+  get <- Native.Call_callback get_kind tt ;;
+  kind_case <- Native.Call_callback (select_kind outcome) tt ;;
+  data_case <- Native.Call_callback (select_data outcome) tt ;;
+  disk <- Native.Call_callback disk_view tt ;;
+  memory <- Native.Call_callback memory_view tt ;;
+  directory <- Native.Call_callback directory_view tt ;;
+  link <- Native.Call_callback symlink_view tt ;;
+  character <- Native.Call_callback character_view tt ;;
+  builtin <- Native.Call_callback builtin_view tt ;;
+  let file := fun (owner : kind) (contents : data) =>
+    data_case disk memory owner contents in
+  let select := kind_case file directory link character builtin in
+  Native.Return (fun (inode : node) => select (get inode)).
+
+Definition content_view := Native.Export content_view_program.
+Definition main := content_view.
