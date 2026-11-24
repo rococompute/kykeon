@@ -1,0 +1,135 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_proc_layout_native.
+Local Notation word := PrimInt63.int.
+Local Abbreviation table := (Native.table word epi).
+
+OCaml Native External Type readiness (T : Type; P : Type; H : Type; S : Type) := "Kernel_ready.kind".
+Local Abbreviation view := (readiness terminal pipe table sock).
+OCaml Native Get AsFunction kind_of : obj -> okind := "k".
+OCaml Native Variant Dispatch classify_kind : forall R : Type,
+  (unit -> R) -> (unit -> R) -> (terminal -> R) -> (pipe -> R) -> (pipe -> R) ->
+  (pipe -> pipe -> R) -> (okind -> R) -> (table -> R) -> (okind -> R) ->
+  (unit -> R) -> (unit -> R) -> (unit -> R) -> (sock -> R) -> okind -> R :=
+  ["Reg" DiscardPayload; "Dirh" DiscardPayload; "Tty"; "PipeR"; "PipeW";
+   "Sockpair" ReadFields ["rx"; "tx"]; "Event" DiscardPayload KeepReceiver; "Epoll";
+   "Timer" DiscardPayload KeepReceiver; "Null"; "Zero"; "Rand"; "Sock"].
+OCaml Native Constructor always : unit -> view := "Kernel_ready.Always" 0.
+OCaml Native Constructor terminal_view : terminal -> view := "Kernel_ready.Terminal" 1.
+OCaml Native Constructor reader : pipe -> view := "Kernel_ready.Reader" 1.
+OCaml Native Constructor writer : pipe -> view := "Kernel_ready.Writer" 1.
+OCaml Native Constructor pair : pipe -> pipe -> view := "Kernel_ready.Pair" 2.
+OCaml Native Constructor event_view : (unit -> word) -> (unit -> word) -> view := "Kernel_ready.Event" 2.
+OCaml Native Constructor timer_view : (unit -> word) -> (unit -> word) -> view := "Kernel_ready.Timer" 2.
+OCaml Native Constructor epoll_view : table -> view := "Kernel_ready.Epoll" 1.
+OCaml Native Constructor socket_view : sock -> view := "Kernel_ready.Socket" 1.
+OCaml Native Inline Get count : okind -> option word := "Event" "cnt".
+OCaml Native Inline Get generation : okind -> option word := "Event" "egen".
+OCaml Native Inline Get ticks : okind -> option word := "Timer" "ticks".
+OCaml Native Inline Get next : okind -> option word := "Timer" "next".
+OCaml Native Inline Get interval : okind -> option word := "Timer" "interval".
+OCaml Native Inline Set write_ticks : okind -> word -> bool := "Timer" "ticks".
+OCaml Native Inline Set write_next : okind -> word -> bool := "Timer" "next".
+OCaml Native Inline Set write_interval : okind -> word -> bool := "Timer" "interval".
+
+OCaml Native External Type event_view_t (H : Type; M : Type) := "Kernel_events.object_view".
+OCaml Native External Type resource_request (H : Type) := "Kernel_events.resource_request".
+OCaml Native External Type timer_field := "Kernel_events.timer_field".
+OCaml Native External Type entry_field := "Kernel_events.entry_field".
+OCaml Native External Type event_reply (A : Type) := "Kernel_events.reply".
+OCaml Native External Type event_record (P : Type; O : Type; H : Type; E : Type; C : Type; M : Type) :=
+  "Kernel_events.NativeBindings.effects".
+Local Abbreviation cell := (Handles.reference word).
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation test_ready := (Native.callback unit (option word)).
+Local Abbreviation wait := (word -> test_ready -> promise (event_reply word)).
+Local Abbreviation events := (event_record proc obj table epi cell okind).
+
+OCaml Native Constructor no_event : unit -> event_view_t table okind := "Kernel_events.Object_other" 0.
+OCaml Native Constructor epoll_object : table -> event_view_t table okind := "Kernel_events.Object_epoll" 1.
+OCaml Native Constructor timer_object : okind -> event_view_t table okind := "Kernel_events.Object_timer" 1.
+OCaml Native Case event_request : resource_request table -> option (word * (bool * word)) :=
+  "Kernel_events.Resource_event" 3.
+OCaml Native Case timer_request : resource_request table -> option (word * (word * word)) :=
+  "Kernel_events.Resource_timer" 3.
+OCaml Native Case epoll_request : resource_request table -> option table := "Kernel_events.Resource_epoll" 1.
+OCaml Native Inline Build new_event : word -> bool -> word -> okind := "Event" "cnt" "sema" "egen".
+OCaml Native Inline Build new_timer : word -> word -> word -> okind := "Timer" "next" "interval" "ticks".
+OCaml Native Constructor new_epoll : table -> okind := "Epoll" 1.
+
+OCaml Native Tag select_next : timer_field -> bool := "Kernel_events.Timer_next" 0.
+OCaml Native Tag select_interval : timer_field -> bool := "Kernel_events.Timer_interval" 0.
+OCaml Native Tag select_mask : entry_field -> bool := "Kernel_events.Entry_mask" 0.
+OCaml Native Tag select_data : entry_field -> bool := "Kernel_events.Entry_data" 0.
+OCaml Native Tag select_last : entry_field -> bool := "Kernel_events.Entry_last" 0.
+OCaml Native Get AsFunction fd_object : fd -> obj := "obj".
+OCaml Native Get AsFunction obj_refs : obj -> word := "refs".
+OCaml Native Record Factory new_entry : word -> word -> obj -> word -> word -> epi :=
+  "ev" "data" "eobj" "last" "lastgen".
+OCaml Native Get AsFunction entry_object : epi -> obj := "eobj".
+OCaml Native Get AsFunction entry_mask : epi -> word := "ev".
+OCaml Native Get AsFunction entry_data : epi -> word := "data".
+OCaml Native Get AsFunction entry_last : epi -> word := "last".
+OCaml Native Get AsFunction entry_generation : epi -> word := "lastgen".
+OCaml Native Set AsFunction write_mask : epi -> word -> unit := "ev".
+OCaml Native Set AsFunction write_data : epi -> word -> unit := "data".
+OCaml Native Set AsFunction write_last : epi -> word -> unit := "last".
+OCaml Native Set AsFunction write_generation : epi -> word -> unit := "lastgen".
+
+OCaml Native Callable table_factory Optional random := forall (random : option bool), word -> table.
+OCaml Native Apply alloc_table : table_factory -> option bool -> word -> table.
+OCaml Native External Value table_create : table_factory := "Hashtbl.create".
+OCaml Native External Value member : table -> word -> bool := "Hashtbl.mem".
+OCaml Native External Value find : table -> word -> option epi := "Hashtbl.find_opt".
+OCaml Native External Value remove : table -> word -> unit := "Hashtbl.remove".
+OCaml Native External Value insert : table -> word -> epi -> unit := "Hashtbl.replace".
+OCaml Native External Value table_iter : (word -> epi -> unit) -> table -> unit := "Hashtbl.iter".
+OCaml Native External Value table_filter : (word -> epi -> option epi) -> table -> unit :=
+  "Hashtbl.filter_map_inplace".
+OCaml Native External Value table_fold : (word -> epi -> list obj -> list obj) -> table -> list obj -> list obj :=
+  "Hashtbl.fold".
+OCaml Native External Value list_init : word -> (word -> word) -> list word := "List.init".
+OCaml Native External Value cell_new : word -> cell := "Stdlib.ref".
+OCaml Native External Value cell_read : cell -> word := "Stdlib.(!)".
+OCaml Native External Value cell_write : cell -> word -> unit := "Stdlib.(:=)".
+OCaml Native External Value use_callback : forall A B : Type, Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value use_callback2 : forall A B R : Type,
+  Native.callback A (Native.callback B R) -> A -> B -> R := "Fun.id".
+OCaml Native External Value use_callback3 : forall A B C R : Type,
+  Native.callback A (Native.callback B (Native.callback C R)) -> A -> B -> C -> R := "Fun.id".
+OCaml Native Callable object_factory Optional fl path := forall (fl : option word) (path : option string), okind -> obj.
+OCaml Native Apply build_object : object_factory -> option word -> option string -> okind -> obj.
+OCaml Native Callable install_factory Optional cloexec min :=
+  forall (cloexec : option bool) (min : option word), proc -> obj -> word.
+OCaml Native Apply install_object : install_factory -> option bool -> option word -> proc -> obj -> word.
+OCaml Native Callable effects_factory Optional arg wait :=
+  forall (arg : option arguments) (wait : option wait), unit -> events.
+OCaml Native Wrap AtFullApplication label_factory :
+  (option arguments -> option wait -> unit -> events) -> effects_factory.
+OCaml Native External Value memset : word -> word -> word -> unit := "Guest.memset".
+OCaml Native External Value read32 : word -> word := "Guest.get_u32".
+OCaml Native External Value read64 : word -> word := "Guest.get_u64".
+OCaml Native External Value write16 : word -> word -> unit := "Guest.set_u16".
+OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
+OCaml Native External Value write64 : word -> word -> unit := "Guest.set_u64".
+
+OCaml Native Record Factory build_events :
+  arguments -> (proc -> word -> option obj) -> (obj -> event_view_t table okind) ->
+  (word -> table) -> (resource_request table -> okind) -> (word -> okind -> obj) ->
+  (proc -> obj -> bool -> word) -> (word -> option word) -> (unit -> word) ->
+  (word -> word -> unit) -> (unit -> unit) -> (okind -> timer_field -> word) ->
+  (okind -> timer_field -> word -> unit) -> (table -> word -> bool) ->
+  (table -> word -> option epi) -> (table -> word -> unit) -> (table -> word -> epi -> unit) ->
+  (word -> word -> obj -> word -> word -> epi) -> (epi -> obj) -> (epi -> entry_field -> word) ->
+  (epi -> entry_field -> word -> unit) -> (obj -> word) -> (obj -> word -> word) -> (epi -> word) ->
+  (word -> word) -> (word -> word) -> (word -> word -> unit) -> (word -> word -> unit) ->
+  (word -> cell) -> (cell -> word) -> (cell -> word -> unit) ->
+  (table -> Native.callback epi unit -> unit) -> (table -> Native.callback epi bool -> unit) ->
+  (table -> list obj) -> (obj -> word) -> (word -> word) -> (word -> word -> unit) ->
+  (word -> list word) -> (obj -> Native.triple bool bool bool) -> wait -> (word -> promise unit) -> events :=
+  "arg" "fd" "view" "table" "resource" "make" "install" "timespec" "clock" "zero" "notify"
+  "timer_get" "timer_set" "member" "find" "remove" "insert" "entry" "entry_object" "entry_get"
+  "entry_set" "generation" "ready" "report" "read32" "read64" "write32" "write64"
+  "counter" "counter_get" "counter_set" "iter" "filter" "objects" "refs" "read_i32"
+  "write16" "indices" "poll" "wait" "sleep".

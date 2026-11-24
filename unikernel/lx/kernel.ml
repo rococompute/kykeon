@@ -130,14 +130,8 @@ let shared_mirror_write inode position data =
   Sysio_runtime.mirror sysio_mirror_effects (Sysio.mirror_start inode position data)
 
 (* Live object fields and native table observation; readiness policy is Source. *)
-let readiness_effects = Kernel_ready_native.assemble (fun o -> match o.k with
-    | Reg _ | Dirh _ | Null | Zero | Rand -> Kernel_ready.Always
-    | Tty t -> Kernel_ready.Terminal t
-    | PipeR p -> Kernel_ready.Reader p | PipeW p -> Kernel_ready.Writer p
-    | Sockpair s -> Kernel_ready.Pair (s.rx,s.tx)
-    | Event e -> Kernel_ready.Event ((fun () -> e.cnt),(fun () -> e.egen))
-    | Timer t -> Kernel_ready.Timer ((fun () -> t.ticks),(fun () -> t.next))
-    | Epoll table -> Kernel_ready.Epoll table | Sock s -> Kernel_ready.Socket s) mono_ns
+let readiness_effects =
+  Kernel_ready_native.assemble Kernel_event_providers.readiness_classifier mono_ns
 let poll_obj o = Kernel_ready.poll_obj readiness_effects o
 let ready_mask o mask = Kernel_ready.mask_for readiness_effects o mask
 let gen_of o = Kernel_ready.gen_of readiness_effects o
@@ -437,30 +431,9 @@ let do_clone th flags newsp ptid tls ctid =
 (* ---------------- epoll / poll ---------------- *)
 
 module Events = Kernel_events
-module Events_runtime = Events.NativeBindings
-let events_effects ?(arg=(fun _ -> assert false)) ?(wait=(fun _ _ -> assert false)) () = {
-  Events_runtime.arg;fd=(fun p number -> Option.map (fun f -> f.obj) (get_fd p number));
-  view=(fun object_ -> let kind=object_.k in match kind with Epoll table -> Events.Object_epoll table | Timer _ -> Events.Object_timer kind | _ -> Events.Object_other);
-  table=(fun capacity -> Hashtbl.create capacity);
-  resource=(function Events.Resource_event (count,semaphore,generation) -> Event {cnt=count;sema=semaphore;egen=generation}
-    | Events.Resource_timer (next,interval,ticks) -> Timer {next;interval;ticks} | Events.Resource_epoll table -> Epoll table);
-  make=(fun flags kind -> mkobj ~fl:flags kind);install=(fun p object_ cloexec -> install_fd ~cloexec p object_);
-  timespec=ts_ns;clock=mono_ns;zero=(fun address size -> Guest.memset address 0 size);notify;
-  timer_get=(fun kind field -> match kind with Timer timer -> (match field with Events.Timer_next -> timer.next | Events.Timer_interval -> timer.interval | Events.Timer_ticks -> timer.ticks) | _ -> assert false);
-  timer_set=(fun kind field value -> match kind with Timer timer -> (match field with Events.Timer_next -> timer.next <- value | Events.Timer_interval -> timer.interval <- value | Events.Timer_ticks -> timer.ticks <- value) | _ -> assert false);
-  member=Hashtbl.mem;find=Hashtbl.find_opt;remove=Hashtbl.remove;insert=Hashtbl.replace;
-  entry=(fun ev data eobj last lastgen -> {ev;data;eobj;last;lastgen});entry_object=(fun entry -> entry.eobj);
-  entry_get=(fun entry -> function Events.Entry_mask -> entry.ev | Events.Entry_data -> entry.data | Events.Entry_last -> entry.last | Events.Entry_generation -> entry.lastgen);
-  entry_set=(fun entry field value -> match field with Events.Entry_mask -> entry.ev <- value | Events.Entry_data -> entry.data <- value | Events.Entry_last -> entry.last <- value | Events.Entry_generation -> entry.lastgen <- value);
-  generation=gen_of;ready=ready_mask;report=epi_events;
-  read32=Guest.get_u32;read64=Guest.get_u64;write32=Guest.set_u32;write64=Guest.set_u64;
-  counter=ref;counter_get=(fun counter -> !counter);counter_set=(fun counter value -> counter:=value);
-  iter=(fun table body -> Hashtbl.iter (fun _ entry -> body entry) table);
-  filter=(fun table keep -> Hashtbl.filter_map_inplace (fun _ entry -> if keep entry then Some entry else None) table);
-  objects=(fun table -> Hashtbl.fold (fun _ entry objects -> entry.eobj::objects) table []);refs=(fun object_ -> object_.refs);
-  read_i32=Guest.get_i32;write16=Guest.set_u16;indices=(fun count -> List.init count Fun.id);poll=poll_obj;
-  wait;sleep=sleep_ns
-}
+let events_effects =
+  Kernel_event_providers.events_effects get_fd mkobj install_fd ts_ns mono_ns notify
+    gen_of ready_mask epi_events poll_obj sleep_ns Guest.get_i32
 
 (* ---------------- signals ----------------
 

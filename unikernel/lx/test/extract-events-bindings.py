@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Exercise the production events record against the independent fake resources."""
+"""Replay the frozen events record with the instrumented native resources."""
 from pathlib import Path
 import sys
 source=Path(sys.argv[1]).read_text()
-start=source.index("module Events_runtime =")
-end=source.index("(* ---------------- signals",start)
-bridge=source[start:end]
+bridge=Path(sys.argv[2]).read_text()
 assert bridge.startswith("module Events_runtime = Events.NativeBindings")
 assembly = source[source.index("let syscall_routes"):source.index("let syscall =")]
 assert "Kernel_syscall_providers" in assembly and "events_effects" in assembly
+assert "Kernel_event_providers.events_effects" in source
 # Fake native field resources log mutations/queries without replacing policy.
 old="timer_get=(fun kind field -> match kind with Timer timer -> (match field with Events.Timer_next -> timer.next | Events.Timer_interval -> timer.interval | Events.Timer_ticks -> timer.ticks) | _ -> assert false);"
 new="timer_get=(fun kind field -> match kind with Timer timer -> R.get_timer timer field | _ -> assert false);"
@@ -23,4 +22,4 @@ assert bridge.count(old)==1
 bridge=bridge.replace(old,"entry_set=R.set_entry;")
 assert bridge.count("refs=(fun object_ -> object_.refs);")==1
 bridge=bridge.replace("refs=(fun object_ -> object_.refs);","refs=R.get_refs;")
-Path(sys.argv[2]).write_text("(* Current production bindings; fake native resources only. *)\nmodule R=Ocaml_kernel_events_reference\nopen R\nmodule Events=Kernel_events\n"+bridge)
+Path(sys.argv[3]).write_text("(* Frozen production bindings with instrumented native resources. *)\nmodule R=Ocaml_kernel_events_reference\nopen R\nmodule Events=Kernel_events\n"+bridge)

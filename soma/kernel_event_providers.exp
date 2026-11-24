@@ -1,0 +1,10 @@
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native kernel_event_providers_native.
+
+Theorem supplied_event_callback_stays_borrowed {A : Type} (default supplied : A) :
+  with_default default (Some supplied) = supplied.
+Proof. reflexivity. Qed.
+
+Theorem ready_observation_reads_selected_receiver (kind : okind) read value :
+  read kind = Some value -> observe kind read tt = value.
+Proof. intros observed. unfold observe. now rewrite observed. Qed.

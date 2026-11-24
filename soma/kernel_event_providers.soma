@@ -1,0 +1,208 @@
+(** Readiness observers and syscall event providers over the live kernel layouts. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_proc_layout_native kernel_event_providers_native.
+Local Open Scope string_scope.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation table := (Native.table word epi).
+Local Abbreviation view := (readiness terminal pipe table sock).
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation condition := (Native.callback unit (option word)).
+Local Abbreviation wait := (word -> condition -> promise (event_reply word)).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition raw {A} (callback : Native.callback unit A) := Native.Call_callback callback tt.
+Definition project {A B} (callback : Native.callback A B) :=
+  expose <- raw (use_callback A B) ;;
+  Native.Return (expose callback).
+
+Definition project2 {A B R} (callback : Native.callback A (Native.callback B R)) :=
+  expose <- raw (use_callback2 A B R) ;;
+  Native.Return (expose callback).
+
+Definition project3 {A B C R} (callback : Native.callback A (Native.callback B (Native.callback C R))) :=
+  expose <- raw (use_callback3 A B C R) ;;
+  Native.Return (expose callback).
+
+Definition static {A : Type} (produce : unit -> A) :=
+  Native.Invoke produce (fun value => Native.Return value).
+
+Definition zero_if_unavailable (value : option word) :=
+  match value with Some observed => observed | None => 0%uint63 end.
+
+Definition observe (kind : okind) (read : okind -> option word) (_ : unit) :=
+  zero_if_unavailable (read kind).
+
+Definition readiness_classifier :=
+  Native.Export (
+    get <- raw kind_of ;;
+    choose <- raw (classify_kind view) ;;
+    always <- project always ;;
+    terminal <- project terminal_view ;;
+    reader <- project reader ;;
+    writer <- project writer ;;
+    pair <- project pair ;;
+    event <- project event_view ;;
+    timer <- project timer_view ;;
+    epoll <- project epoll_view ;;
+    socket <- project socket_view ;;
+    count <- project count ;;
+    generation <- project generation ;;
+    ticks <- project ticks ;;
+    next <- project next ;;
+    pair <- static (fun _ => fun (rx tx : pipe) => pair (rx,tx)) ;;
+    event <- static (fun _ => fun kind => event (observe kind count,observe kind generation)) ;;
+    timer <- static (fun _ => fun kind => timer (observe kind ticks,observe kind next)) ;;
+    Native.Return (fun object => choose always always terminal reader writer pair event epoll timer
+      always always always socket (get object))).
+
+Definition file_object (lookup : proc -> word -> option fd) (object : fd -> obj) p number :=
+  match lookup p number with Some descriptor => Some (object descriptor) | None => None end.
+
+Definition make_resource
+    (event : resource_request table -> option (word * (bool * word)))
+    (timer : resource_request table -> option (word * (word * word)))
+    (epoll : resource_request table -> option table)
+    (make_event : word * (bool * word) -> okind) (make_timer : word * (word * word) -> okind)
+    (make_epoll : table -> okind) (request : resource_request table) : Native.program okind :=
+  match event request with
+  | Some (count,(semaphore,generation)) => Native.Return (make_event (count,(semaphore,generation)))
+  | None => match timer request with
+    | Some (next,(interval,ticks)) => Native.Return (make_timer (next,(interval,ticks)))
+    | None => match epoll request with
+      | Some table => Native.Return (make_epoll table)
+      | None => Native.Assert_failure "lx/kernel.ml" 457 12
+      end
+    end
+  end.
+
+Definition timer_field_for {A : Type} (next interval : timer_field -> bool)
+    (read_next read_interval read_ticks : A) field :=
+  if next field then read_next else if interval field then read_interval else read_ticks.
+
+Definition entry_field_for {A : Type} (mask data last : entry_field -> bool)
+    (with_mask with_data with_last with_generation : A) field :=
+  if mask field then with_mask else if data field then with_data
+  else if last field then with_last else with_generation.
+
+Definition timer_read (read : okind -> option word) kind : Native.program word :=
+  match read kind with
+  | Some value => Native.Return value
+  | None => Native.Assert_failure "lx/kernel.ml" 461 198
+  end.
+
+Definition timer_write (write : okind * word -> bool) kind value : Native.program unit :=
+  if write (kind,value) then Native.Return tt else Native.Assert_failure "lx/kernel.ml" 462 231.
+
+Definition default_argument (_ : nat) : Native.program word :=
+  Native.Assert_failure "lx/kernel.ml" 453 35.
+Definition default_wait (_ : word) (_ : condition) : Native.program (promise (event_reply word)) :=
+  Native.Assert_failure "lx/kernel.ml" 453 69.
+
+Definition with_default {A : Type} (default : A) (provided : option A) :=
+  match provided with Some value => value | None => default end.
+
+Definition events_effects
+    (lookup : proc -> word -> option fd) (create : object_factory) (install : install_factory)
+    (timespec : word -> option word) (clock : unit -> word) (notify : unit -> unit)
+    (generation : obj -> word) (ready : obj -> word -> word) (report : epi -> word)
+    (poll : obj -> Native.triple bool bool bool) (sleep : word -> promise unit) (read_i32 : word -> word) :=
+  Native.Export (
+    factory <- project label_factory ;;
+    build <- raw build_events ;;
+    fd_object <- raw fd_object ;;
+    kind_of <- raw kind_of ;;
+    select_kind <- raw (classify_kind (event_view_t table okind)) ;;
+    other <- project no_event ;;
+    epoll <- project epoll_object ;;
+    timer <- project timer_object ;;
+    allocate <- project alloc_table ;;
+    create_table <- raw table_create ;;
+    event_request <- project event_request ;;
+    timer_request <- project timer_request ;;
+    epoll_request <- project epoll_request ;;
+    new_event <- project new_event ;;
+    new_timer <- project new_timer ;;
+    new_epoll <- project new_epoll ;;
+    make <- project build_object ;;
+    install_at <- project install_object ;;
+    memset <- raw memset ;;
+    select_next <- project select_next ;;
+    select_interval <- project select_interval ;;
+    next <- project next ;;
+    interval <- project interval ;;
+    ticks <- project ticks ;;
+    set_next <- project write_next ;;
+    set_interval <- project write_interval ;;
+    set_ticks <- project write_ticks ;;
+    get_timer <- Native.New_callback2 (fun _ kind field =>
+      timer_read (timer_field_for select_next select_interval next interval ticks field) kind) ;;
+    set_timer <- Native.New_callback3 (fun _ kind field value =>
+      timer_write (timer_field_for select_next select_interval set_next set_interval set_ticks field) kind value) ;;
+    get_timer <- project2 get_timer ;;
+    set_timer <- project3 set_timer ;;
+    member <- raw member ;;
+    find <- raw find ;;
+    remove <- raw remove ;;
+    insert <- raw insert ;;
+    entry <- raw new_entry ;;
+    entry_object <- raw entry_object ;;
+    select_mask <- project select_mask ;;
+    select_data <- project select_data ;;
+    select_last <- project select_last ;;
+    mask <- raw entry_mask ;;
+    data <- raw entry_data ;;
+    last <- raw entry_last ;;
+    epoch <- raw entry_generation ;;
+    set_mask <- raw write_mask ;;
+    set_data <- raw write_data ;;
+    set_last <- raw write_last ;;
+    set_epoch <- raw write_generation ;;
+    read32 <- raw read32 ;;
+    read64 <- raw read64 ;;
+    write32 <- raw write32 ;;
+    write64 <- raw write64 ;;
+    counter <- raw cell_new ;;
+    counter_get <- raw cell_read ;;
+    counter_set <- raw cell_write ;;
+    iter <- raw table_iter ;;
+    filter <- raw table_filter ;;
+    fold <- raw table_fold ;;
+    refs <- raw obj_refs ;;
+    write16 <- raw write16 ;;
+    indices <- raw list_init ;;
+    invoke_unit <- raw (use_callback epi unit) ;;
+    invoke_bool <- raw (use_callback epi bool) ;;
+    arg_default <- Native.New_callback (fun _ index => default_argument index) ;;
+    wait_default <- Native.New_callback2 (fun _ limit predicate => default_wait limit predicate) ;;
+    arg_default <- project arg_default ;;
+    wait_default <- project2 wait_default ;;
+    resource <- Native.New_callback (fun _ request =>
+      make_resource event_request timer_request epoll_request new_event new_timer new_epoll request) ;;
+    resource <- project resource ;;
+    let view := fun object => select_kind other other (fun _ => other tt)
+       (fun _ => other tt) (fun _ => other tt) (fun _ _ => other tt) (fun _ => other tt)
+       epoll timer other other other (fun _ => other tt) (kind_of object) in
+    let read_entry := fun entry field =>
+      entry_field_for select_mask select_data select_last mask data last epoch field entry in
+    let store_entry := fun entry field value =>
+      entry_field_for select_mask select_data select_last set_mask set_data set_last set_epoch field entry value in
+    Native.Return (factory (fun arg waiting _ =>
+      build (with_default arg_default arg) (file_object lookup fd_object) view
+        (fun capacity => allocate (create_table,(None,capacity))) resource
+        (fun flags kind => make (create,(Some flags,(None,kind))))
+        (fun p object cloexec => install_at (install,(Some cloexec,(None,(p,object)))))
+        timespec clock (fun address size => memset address 0%uint63 size) notify
+        get_timer set_timer member find remove insert entry entry_object read_entry store_entry
+        generation ready report read32 read64 write32 write64 counter counter_get counter_set
+        (fun table body => iter (fun _ entry => invoke_unit body entry) table)
+        (fun table keep => filter (fun _ entry => if invoke_bool keep entry then Some entry else None) table)
+        (fun table => fold (fun _ entry objects => cons (entry_object entry) objects) table nil)
+        refs read_i32 write16 (fun count => indices count (fun index => index)) poll
+        (with_default wait_default waiting) sleep))).
+
+Definition main := (readiness_classifier, events_effects).
