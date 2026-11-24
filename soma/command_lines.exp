@@ -1,0 +1,2 @@
+Theorem empty_parts_stay_empty : drop_last_empty [] = [].
+Proof. reflexivity. Qed.

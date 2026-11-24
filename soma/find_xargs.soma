@@ -84,7 +84,7 @@ Definition chunk_step per state := match state with
  | Chunk_return result stack => match stack with [] => Chunk_done result
   | current::stack => Chunk_more (Chunk_return
     (match current,result with inl words,inl rest => inl (words::rest) | inr error,_ => inr error | _,inr error => inr error end) stack) end end.
-Definition drop_last_empty parts := match reverse parts with [] => parts | last::rest => if String.eqb last "" then reverse rest else parts end.
+Definition drop_last_empty := command_lines.drop_last_empty.
 Definition lines {B} (native : bytes_intrinsics B) text := drop_last_empty (byte_split native (ascii_of_nat 10) text).
 Definition delimiter {B} (native : bytes_intrinsics B) text := if String.eqb text (bytes [92;48]) then ascii_of_nat 0 else
  let expanded := byte_unescape native text in if String.eqb expanded "" then ascii_of_nat 0 else byte_get native expanded 0.
@@ -190,7 +190,7 @@ Definition step {O B} (native : policy_intrinsics O B) current : action O := mat
 Definition policy_entries := (option_spec,@quote_start,@quote_step,@leading_step,@replacement_step,chunk_step,@delimiter,@step).
 
 From Soma Require Import Native.
-Import find_xargs_primitives.
+Import find_xargs_primitives command_lines.
 Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 

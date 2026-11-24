@@ -1,0 +1,10 @@
+(** Shared trailing-line handling for command helpers and xargs. *)
+Import shell_words.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Local Open Scope string_scope.
+Definition drop_last_empty parts :=
+  match reverse parts with
+  | [] => parts
+  | last :: rest => if String.eqb last "" then reverse rest else parts
+  end.

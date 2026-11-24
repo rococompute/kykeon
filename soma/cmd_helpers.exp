@@ -4,7 +4,7 @@ Theorem first_environment_entry_wins : forall key value rest,
  getenv((key,value)::rest)key=Some value.
 Proof. intros. cbn [getenv]. now rewrite String.eqb_refl. Qed.
 Theorem lines_use_checked_final_empty_policy : forall native text,
- lines native text=find_xargs.drop_last_empty(split native lf text).
+ lines native text=command_lines.drop_last_empty(split native lf text).
 Proof. reflexivity. Qed.
 Theorem unlines_maps_before_concat : forall native values,
  unlines native values=concat native ""(map_text native(fun text=>text++newline)values).

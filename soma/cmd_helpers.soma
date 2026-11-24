@@ -1,7 +1,7 @@
 (** Shared command helpers. The checked final-empty-line
     policy is reused; generic option comparisons keep original native semantics; native stdlib splitting/mapping/substrings, scalar
     parsing and VFS table observation retain their original semantics. *)
-Import shell_words find_xargs.
+Import shell_words command_lines.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
@@ -20,7 +20,7 @@ Definition lf := ascii_of_nat 10.
 Definition no_input := "".
 Fixpoint getenv (environment:list(string*string)) key := match environment with
 | []=>None|(name,value)::rest=>if String.eqb key name then Some value else getenv rest key end.
-Definition lines native text := find_xargs.drop_last_empty(split native lf text).
+Definition lines native text := command_lines.drop_last_empty(split native lf text).
 Definition unlines native text := concat native ""(map_text native(fun line=>line++newline)text).
 Definition starts_with native prefix text :=
  let k:=length_word native prefix in let n:=length_word native text in
