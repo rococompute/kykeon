@@ -1,0 +1,2 @@
+From Soma Require Native.
+OCaml Native External Value after_write : forall (A : Type), A -> unit -> A := "Fun.const".

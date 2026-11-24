@@ -1,6 +1,8 @@
 (** Clock/sleep and system information syscall policy. Floating expressions
     are opaque exact native scalar primitives; all argument/memory ordering
     and terminal mapped results are selected here. *)
+Import process_wait_protocol kernel_system_native.
+From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import Bool Strings.String.
 Definition zero:=0%uint63.
@@ -66,4 +68,79 @@ Definition sysinfo {F}(_:unit):action F:=Arg zero(fun address=>Zero address zero
  Write64 address(PrimInt63.divs now 1000000000%uint63)(Write64(add address 32%uint63)3221225472%uint63
  (Free(fun free=>Write64(add address 40%uint63)free(Write32(add address 104%uint63)one(Return zero)))))))).
 Definition getrandom {F}(_:unit):action F:=Arg one(fun length=>Random length(fun data=>Arg zero(fun address=>Poke address data(Arg one Return)))).
-Definition main:=(@clock_gettime,@clock_getres,@gettimeofday,@nanosleep,@clock_nanosleep,@yield,@affinity,@uname,@getlimit,@getusage,@times,@sysinfo,@getrandom,sleep_result,pause_result).
+Definition policy_entries:=(@clock_gettime,@clock_getres,@gettimeofday,@nanosleep,@clock_nanosleep,@yield,@affinity,@uname,@getlimit,@getusage,@times,@sysinfo,@getrandom,sleep_result,pause_result).
+
+Section Execution.
+Context {F : Type}.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation request := (action F).
+
+Record operations := {
+  arg : word -> word;
+  clock : unit -> word;
+  realtime_ns : unit -> word;
+  real : unit -> F;
+  seconds : F -> word;
+  micros : F -> word;
+  timespec : word -> option word;
+  write_ts : word -> word -> unit;
+  write64 : word -> word -> unit;
+  write32 : word -> word -> unit;
+  zero_bytes : word -> word -> word -> unit;
+  free : unit -> word;
+  random : word -> string;
+  poke : word -> string -> unit;
+  uname_buffer : word -> unit;
+  wait : word -> Handles.promise (reply unit);
+  pause : unit -> Handles.promise unit
+}.
+Variable ops : operations.
+
+Definition advance (after : request -> unit -> request) (current : request) :=
+  match current with
+  | Arg index next => next (arg ops index)
+  | Clock next => next (clock ops tt)
+  | Realtime_ns next => next (realtime_ns ops tt)
+  | Real next => next (real ops tt)
+  | Seconds value next => next (seconds ops value)
+  | Micros value next => next (micros ops value)
+  | Timespec address next => next (timespec ops address)
+  | Write_ts address value next => after next (write_ts ops address value)
+  | Write64 address value next => after next (write64 ops address value)
+  | Write32 address value next => after next (write32 ops address value)
+  | Zero address byte length next => after next (zero_bytes ops address byte length)
+  | Free next => next (free ops tt)
+  | Random length next => next (random ops length)
+  | Poke address data next => after next (poke ops address data)
+  | Uname address next => after next (uname_buffer ops address)
+  | _ => current
+  end.
+
+Definition terminal (current : request) :=
+  match current with
+  | Return _ | Wait _ _ | Pause _ => Some current
+  | _ => None
+  end.
+
+Definition await_result (map : bool -> word) (value : reply unit) :=
+  Native.Export (Native.Bind (Native.Call_callback (inspect unit) value)
+    (fun shape => Native.Return (map (match shape with
+      | Native.Error (Native.Error (Native.Ok _)) => true
+      | _ => false
+      end)))).
+
+Definition run (current : request) :=
+  Native.Export (Native.Bind (Native.Call_callback (after_write request) tt) (fun after =>
+    Native.loop_values_then (advance after) terminal current (fun completed =>
+      match completed with
+      | Wait deadline map =>
+        Native.Promise_map_borrowed completed (fun _ => wait ops deadline) (await_result map)
+      | Pause map =>
+        Native.Promise_map_borrowed completed (pause ops)
+          (fun value => Native.Export (Native.Return (map value)))
+      | Return value => Native.Promise_return value
+      | _ => Native.Promise_return zero
+      end))).
+End Execution.
+
+Definition main := (policy_entries, @run).

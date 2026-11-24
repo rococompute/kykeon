@@ -34,3 +34,10 @@ Proof. reflexivity. Qed.
 Theorem random_reads_length_before_address_and_rechecks_result : forall F,
  @getrandom F tt=Arg one(fun length=>Random length(fun data=>Arg zero(fun address=>Poke address data(Arg one Return)))).
 Proof. reflexivity. Qed.
+Theorem native_poke_runs_before_the_same_continuation : forall F (ops : @operations F)
+  after address data (next : action F),
+  @advance F ops after (Poke address data next) = after next (poke ops address data).
+Proof. reflexivity. Qed.
+Theorem native_terminal_keeps_wait_mapper : forall F deadline map,
+  @terminal F (Wait deadline map) = Some (Wait deadline map).
+Proof. reflexivity. Qed.

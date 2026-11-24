@@ -960,10 +960,10 @@ let futex_effects arg = {
 }
 
 let system_effects th arg = {
-  Kernel_system_adapter.arg;clock=mono_ns;realtime_ns=(fun () -> int_of_float (real_s () *. 1e9));real=real_s;
+  Kernel_system.arg;clock=mono_ns;realtime_ns=(fun () -> int_of_float (real_s () *. 1e9));real=real_s;
   seconds=int_of_float;micros=(fun t -> int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e6));
-  timespec=ts_ns;write_ts;write64=Guest.set_u64;write32=Guest.set_u32;zero=Guest.memset;
-  free=Mem.total_free;random=Mirage_crypto_rng.generate;poke=Guest.poke;uname=(fun address -> ignore (uname_buf address));
+  timespec=ts_ns;write_ts;write64=Guest.set_u64;write32=Guest.set_u32;zero_bytes=Guest.memset;
+  free=Mem.total_free;random=Mirage_crypto_rng.generate;poke=Guest.poke;uname_buffer=(fun address -> ignore (uname_buf address));
   wait=(fun deadline -> wait_until ~deadline th (fun () -> (None : unit option)));pause=Lwt.pause;
 }
 
@@ -1066,21 +1066,21 @@ let syscall th nr : int Lwt.t =
   | Dispatch.Sys_sigtimedwait -> signal_calls (Signal_calls.sys_sigtimedwait ())
   | Dispatch.Sys_sigreturn -> signal_calls (Signal_calls.sys_sigreturn th)
   (* --- time --- *)
-  | Dispatch.Sys_clock_gettime -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.clock_gettime ())
-  | Dispatch.Sys_clock_getres -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.clock_getres ())
-  | Dispatch.Sys_gettimeofday -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.gettimeofday ())
-  | Dispatch.Sys_nanosleep -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.nanosleep ())
-  | Dispatch.Sys_clock_nanosleep -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.clock_nanosleep ())
-  | Dispatch.Sys_yield -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.yield ())
-  | Dispatch.Sys_affinity -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.affinity ())
+  | Dispatch.Sys_clock_gettime -> Kernel_system.run (system_effects th a) (Kernel_system.clock_gettime ())
+  | Dispatch.Sys_clock_getres -> Kernel_system.run (system_effects th a) (Kernel_system.clock_getres ())
+  | Dispatch.Sys_gettimeofday -> Kernel_system.run (system_effects th a) (Kernel_system.gettimeofday ())
+  | Dispatch.Sys_nanosleep -> Kernel_system.run (system_effects th a) (Kernel_system.nanosleep ())
+  | Dispatch.Sys_clock_nanosleep -> Kernel_system.run (system_effects th a) (Kernel_system.clock_nanosleep ())
+  | Dispatch.Sys_yield -> Kernel_system.run (system_effects th a) (Kernel_system.yield ())
+  | Dispatch.Sys_affinity -> Kernel_system.run (system_effects th a) (Kernel_system.affinity ())
   | Dispatch.Sys_futex -> Kernel_wait.futex (futex_effects a) th
   (* --- system info --- *)
-  | Dispatch.Sys_uname -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.uname ())
-  | Dispatch.Sys_getlimit legacy_limit -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.getlimit legacy_limit)
-  | Dispatch.Sys_getusage -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.getusage ())
-  | Dispatch.Sys_times -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.times ())
-  | Dispatch.Sys_sysinfo -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.sysinfo ())
-  | Dispatch.Sys_getrandom -> Kernel_system_adapter.run (system_effects th a) (Kernel_system.getrandom ())
+  | Dispatch.Sys_uname -> Kernel_system.run (system_effects th a) (Kernel_system.uname ())
+  | Dispatch.Sys_getlimit legacy_limit -> Kernel_system.run (system_effects th a) (Kernel_system.getlimit legacy_limit)
+  | Dispatch.Sys_getusage -> Kernel_system.run (system_effects th a) (Kernel_system.getusage ())
+  | Dispatch.Sys_times -> Kernel_system.run (system_effects th a) (Kernel_system.times ())
+  | Dispatch.Sys_sysinfo -> Kernel_system.run (system_effects th a) (Kernel_system.sysinfo ())
+  | Dispatch.Sys_getrandom -> Kernel_system.run (system_effects th a) (Kernel_system.getrandom ())
   (* --- sockets: only AF_UNIX socketpair so far; see DESIGN.md --- *)
   | Dispatch.Sys_socketpair -> Network_runtime.perform (network_effects th a) (Network.sys_socketpair p)
   | Dispatch.Sys_socket -> Network_runtime.perform (network_effects th a) (Network.sys_socket p)

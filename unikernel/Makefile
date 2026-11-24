@@ -1118,7 +1118,7 @@ lx/workspace_snapshot.ml: ../soma/workspace_snapshot_primitives.definition ../so
 lx/workspace_snapshot.mli: lx/workspace_snapshot.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module workspace_snapshot
 
-lx/kernel_system.ml: ../soma/kernel_system.soma ../soma/kernel_system.exp ../soma/generate-allocator.py
+lx/kernel_system.ml: ../soma/kernel_system.soma ../soma/kernel_system.exp ../soma/process_wait_protocol.definition ../soma/kernel_system_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_system
 
 lx/kernel_system.mli: lx/kernel_system.ml
