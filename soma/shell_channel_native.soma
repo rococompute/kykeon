@@ -1,0 +1,45 @@
+(** Bind the native channel fields without snapshotting the I/O owner. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_channel_primitives.
+
+Local Notation word := PrimInt63.int.
+Local Notation slots := (list (word * channel)).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition read (owner : io) (fd : word) :=
+  reader <- Native.Call_callback io_read owner ;;
+  Native.Return (reader fd).
+Definition write (owner : io) (fd : word) :=
+  writer <- Native.Call_callback io_write owner ;;
+  Native.Return (writer fd).
+Definition channels (owner : io) := Native.Call_callback io_channels owner.
+Definition input (selected : channel) := Native.Call_callback channel_input selected.
+Definition output (selected : channel) := Native.Call_callback channel_output selected.
+Definition default (reader : word -> promise string) (writer : string -> promise unit) :=
+  Native.Call_callback fallback (reader,writer).
+Definition store (owner : io) (value : slots) :=
+  Native.Call_callback put_channels (owner,value).
+
+Definition make :=
+  Native.Export (
+    write <- Native.New_callback2 (fun _ => write) ;;
+    read <- Native.New_callback2 (fun _ => read) ;;
+    default <- Native.New_callback2 (fun _ => default) ;;
+    channels <- Native.New_callback (fun _ => channels) ;;
+    input <- Native.New_callback (fun _ => input) ;;
+    output <- Native.New_callback (fun _ => output) ;;
+    Native.Call_callback make_effects
+      (write,(read,(default,(channels,(input,(output,
+        ((fun (reader : word -> promise string) count => reader count),
+         (fun (writer : string -> promise unit) text => writer text))))))))).
+
+Definition update_with (remove_assoc : word -> slots -> slots) :=
+  Native.Export (
+    channels <- Native.New_callback (fun _ => channels) ;;
+    store <- Native.New_callback2 (fun _ => store) ;;
+    Native.Call_callback make_setter (channels,(remove_assoc,store))).
+
+Definition main := (make,update_with).

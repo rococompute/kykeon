@@ -1,0 +1,28 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation reader := (word -> promise string).
+Local Notation writer := (string -> promise unit).
+Local Notation cb := Native.callback.
+Local Notation slots := (list (word * channel)).
+OCaml Native External Type effects (I : Type; C : Type; R : Type; W : Type; PR : Type; PW : Type) := "Shell_channel.effects".
+OCaml Native External Type setter (I : Type; F : Type; C : Type; U : Type) := "Shell_channel.setter_primitives".
+OCaml Native Get io_read : io -> (word -> reader) := "read".
+OCaml Native Get io_write : io -> (word -> writer) := "write".
+OCaml Native Get io_channels : io -> slots := "channels".
+OCaml Native Get channel_input : channel -> reader := "input".
+OCaml Native Get channel_output : channel -> writer := "output".
+OCaml Native Set put_channels : io -> slots -> unit := "channels".
+OCaml Native Build fallback : reader -> writer -> channel := "input" "output".
+OCaml Native Build make_effects :
+  (cb io (cb word writer)) -> (cb io (cb word reader)) -> (cb reader (cb writer channel)) ->
+  (cb io slots) -> (cb channel reader) -> (cb channel writer) ->
+  (reader -> word -> promise string) -> (writer -> string -> promise unit) ->
+  effects io channel reader writer (promise string) (promise unit) :=
+  "writer" "reader" "default" "channels" "input" "output" "call_read" "call_write".
+OCaml Native Build make_setter :
+  (cb io slots) -> (word -> slots -> slots) -> (cb io (cb slots unit)) ->
+  setter io word channel unit := "setter_channels" "setter_remove" "setter_store".

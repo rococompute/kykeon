@@ -1,0 +1,3 @@
+Theorem channel_list_reads_live_owner : forall owner,
+  channels owner = Native.Call_callback io_channels owner.
+Proof. reflexivity. Qed.

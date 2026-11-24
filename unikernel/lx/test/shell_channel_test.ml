@@ -1,4 +1,5 @@
 module O=Ocaml_shell_channel_reference
+module Frozen=Frozen_shell_channel_native
 module P=Shell_channel
 module A=Shell_channel
 exception Fault of string
@@ -7,7 +8,7 @@ let checked=ref 0
 let message=function Fault s->"fault:"^s|e->Printexc.to_string e
 let base_io ~read ~write=Shell.make_io~read~write~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return None)()
 type operation=Channel|Read|Write
-let run ?fault ?(mutation=0) ?(mode=0) ?(fd=7) ?(length=23) original operation found=
+let run ?(frozen=false) ?fault ?(mutation=0) ?(mode=0) ?(fd=7) ?(length=23) original operation found=
  let events=ref[]and ordinal=ref 0 and io_cell=ref None and queue=Queue.create()and raw_read=ref None and raw_write=ref None in
  let events_scope name=events:=(name,Option.value(Lwt.get scope)~default:(-1))::!events in
  let event name=let n= !ordinal in incr ordinal;events_scope name;if fault=Some n then raise(Fault name)in
@@ -33,10 +34,10 @@ let run ?fault ?(mutation=0) ?(mode=0) ?(fd=7) ?(length=23) original operation f
  io.Shell.channels<-(if found then[fd,a;fd,b]else[fd+1,a]);
  let previous= !Lwt.async_exception_hook and async=ref[]in Lwt.async_exception_hook:=(fun exn->async:=message exn::!async);
  let result=try Lwt.with_value scope(Some 7)(fun()->match operation with
-  |Channel->let selected=(if original then O.channel else Shell.channel)io fd in
+  |Channel->let selected=(if original then O.channel else if frozen then Frozen.channel else Shell.channel)io fd in
    `Channel((if selected==a then"a"else if selected==b then"b"else"default"),selected.input==a.input,selected.output==a.output)
-  |Read->`Read((if original then O.read_fd else Shell.read_fd)io fd length)
-  |Write->`Write((if original then O.write_fd else Shell.write_fd)io fd text))with exn->`Throw(message exn)in
+  |Read->`Read((if original then O.read_fd else if frozen then Frozen.read_fd else Shell.read_fd)io fd length)
+  |Write->`Write((if original then O.write_fd else if frozen then Frozen.write_fd else Shell.write_fd)io fd text))with exn->`Throw(message exn)in
  let state()=match result with
   |`Throw s->"throw:"^s|`Channel(name,r,w)->Printf.sprintf"channel:%s:%b:%b"name r w
   |`Read p->(match Lwt.state p with Lwt.Return s->"return:"^s|Lwt.Fail e->"fail:"^message e|Lwt.Sleep->"sleep")
@@ -49,7 +50,8 @@ let run ?fault ?(mutation=0) ?(mode=0) ?(fd=7) ?(length=23) original operation f
  let result=List.rev !states,List.rev !events,raw_identity,channels,List.rev !async in Lwt.async_exception_hook:=previous;result,!ordinal
 let check ?fault ?mutation ?mode ?fd ?length operation found=
  let old,n=run ?fault ?mutation ?mode ?fd ?length true operation found and fresh,_=run ?fault ?mutation ?mode ?fd ?length false operation found in
- incr checked;if old<>fresh then begin
+ let raw,_=run ~frozen:true ?fault ?mutation ?mode ?fd ?length false operation found in
+ incr checked;if old<>fresh || raw<>fresh then begin
   Printf.eprintf"channel mismatch #%d found=%b mutation=%d mode=%d fault=%d\n" !checked found(Option.value mutation~default:0)(Option.value mode~default:0)(Option.value fault~default:(-1));
   let show(s,e,r,_,_)=List.iter prerr_endline s;List.iter(fun(e,k)->Printf.eprintf"%d:%s\n"k e)e;Printf.eprintf"raw=%b\n"r in show old;prerr_endline"NEW";show fresh;failwith"channel helper differs"end;n
 let ()=
@@ -57,7 +59,7 @@ let ()=
   let amount=check~mutation~mode operation found in for fault=0 to amount do ignore(check~mutation~mode~fault operation found)done
  done done)[false;true])[Channel;Read;Write];
  List.iter(fun fd->List.iter(fun length->List.iter(fun operation->List.iter(fun found->ignore(check~fd~length operation found))[false;true])[Channel;Read;Write])[min_int;-1;0;1;max_int])[min_int;-1;0;1;max_int];
- Printf.printf"shell channel: %d raw/public provider-order/live-table/unsafe-field/fault/scoped-promise comparisons passed\n%!" !checked
+ Printf.printf"shell channel: %d raw/frozen/public provider-order/live-table/unsafe-field/fault/scoped-promise comparisons passed\n%!" !checked
 let ()=
  let events=ref[]and calls=ref 0 in let record s=events:=s::!events in
  let e={A.writer=(fun () _->record"writer";());reader=(fun () _->record"reader";());default=(fun () ()->incr calls;record"construct";2);

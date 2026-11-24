@@ -46,20 +46,11 @@ type spawn = Shell_io.spawn
 
 let make_io = Shell_io.make_io
 
-let channel_effects = {
-  Shell_channel.writer=(fun (io:io) fd->io.write fd);reader=(fun (io:io) fd->io.read fd);
-  default=(fun input output->{input;output});channels=(fun (io:io)->io.channels);
-  input=(fun (channel:channel)->channel.input);output=(fun (channel:channel)->channel.output);
-  call_read=(fun reader length->reader length);call_write=(fun writer text->writer text);
-}
+let channel_effects = Shell_channel_native.make
 let channel io fd = Shell_channel.channel channel_effects io fd
 let read_fd io fd n = Shell_channel.read channel_effects io fd n
 let write_fd io fd s = Shell_channel.write channel_effects io fd s
-let channel_setter = {
-  Shell_channel.setter_channels=(fun (io:io)->io.channels);
-  setter_remove=List.remove_assoc;
-  setter_store=(fun (io:io) channels->io.channels<-channels);
-}
+let channel_setter = Shell_channel_native.update_with List.remove_assoc
 let set_channel io fd value = Shell_channel.set channel_setter io fd value
 let closed_channel = { input = (fun _ -> Lwt.return ""); output = (fun _ -> Lwt.return_unit) }
 
