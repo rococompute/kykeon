@@ -7,11 +7,10 @@ Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
 
 Definition fold_program start step initial text :=
   state <- Native.New_reference initial ;;
-  character <- Native.New_callback2 (fun _ index value =>
-    if Nat.leb start index then
-      current <- Native.Read_reference state ;;
-      Native.Write_reference state (step value current)
-    else Native.Return tt) ;;
+  read <- Native.Call_callback read_state tt ;;
+  write <- Native.Call_callback write_state tt ;;
+  character <- Native.Pure_callback2 (fun index value =>
+    if Nat.leb start index then write state (step value (read state)) else tt) ;;
   iterate <- Native.Call_callback iterate_chars tt ;;
   Native.Invoke (fun _ => iterate character text) (fun _ => Native.Read_reference state).
 

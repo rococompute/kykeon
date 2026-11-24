@@ -10,3 +10,5 @@ OCaml Native Build make_intrinsics :
   Native.callback nat (Native.callback (ascii -> options -> options)
     (Native.callback options (Native.callback string options))) ->
   intrinsics := "native_at" "native_fold_from".
+OCaml Native External Value read_state : Handles.reference options -> options := "Stdlib.(!)".
+OCaml Native External Value write_state : Handles.reference options -> options -> unit := "Stdlib.(:=)".

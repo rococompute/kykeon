@@ -16,7 +16,7 @@ module St=Shell_state
 let ()=if Array.length Sys.argv=3 && Sys.argv.(1)="--heap-options"then begin
  let size=int_of_string Sys.argv.(2)in let text="-"^String.make(size-1)'q'in
  Gc.full_major();let before=Gc.allocated_bytes()in let live=(Gc.stat()).Gc.live_words in
- let state,remaining=P.parse_options A.native_strings[text]in
+ let state,remaining=P.parse_options Shell_launch_native.strings[text]in
  if remaining<>[] || state.P.command_string || state.P.no_execute || state.P.option_flags<>[]then failwith"large option scan changed";
  let allocated=Gc.allocated_bytes()-.before in if allocated>1048576. then failwith"option scan allocated per byte";Gc.full_major();
  Printf.printf"launch option probe: bytes=%d allocated=%.0f retained_words=%d\n%!"size allocated((Gc.stat()).Gc.live_words-live);exit 0
