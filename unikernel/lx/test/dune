@@ -1,3 +1,4 @@
+(copy_files# ../{pinbox_config,pinbox_archive}.mli)
 (copy_files# ../search_options_runtime.mli)
 (copy_files# ../vfs_projection.mli)
 (copy_files# ../search_select_native.mli)
