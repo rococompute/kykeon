@@ -46,6 +46,9 @@ Record text_effects := {
   render : word -> string -> string
 }.
 
+Definition make_text := Build_text_effects.
+Definition make_literals := Literals.
+
 Definition build_step {R} e (finish : string -> Native.program R) (build : Native.callback build_action R) action :=
   match action with
   | Built text => finish text
@@ -160,4 +163,4 @@ Definition yes effects output texts args := Native.Export (
     Native.Promise_map (fun _ => output rendered)
       (fun _ => Native.Export (Native.Return zero))) (yes_text texts args)).
 
-Definition main:=(candidate,choose_input,yes_text,@nl_after,nl,yes).
+Definition main:=(candidate,choose_input,yes_text,@nl_after,nl,yes,make_text,make_literals).

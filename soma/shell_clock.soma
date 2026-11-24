@@ -11,6 +11,8 @@ Record text_pool:=Texts{
  sysname:string;nodename:string;release:string;version:string;machine:string;operating:string;
  user:string;identifier:string;identity:string;whoami_line:string;hostname_line:string;nproc_line:string;timeout_missing:string;newline:string
 }.
+Definition make_texts := Texts.
+
 Inductive compatibility:=Uname|Whoami|Hostname|Nproc|Id.
 Definition uname_flags flags:=match flags with []=>["s"%char]|_=>if has flags "a"%char then["s"%char;"n"%char;"r"%char;"v"%char;"m"%char;"o"%char]else flags end.
 Definition uname_part texts char:=
@@ -122,6 +124,13 @@ Record sleep_effects := {
   add_scalar : F -> F -> F
 }.
 
+Definition select_scale seconds minutes hours days nanos scale : F :=
+  match scale with
+  | Seconds => seconds | Minutes => minutes | Hours => hours | Days => days | Nanoseconds => nanos
+  end.
+
+Definition make_sleep := Build_sleep_effects.
+
 Definition parse_string_step e (run : Native.callback parse_action string) action :=
   match action with
   | Parse_done text => Native.Return text
@@ -208,4 +217,4 @@ Definition time clock command finish args := Native.Export (
   Native.Call_callback run (time_start args)).
 End Time.
 
-Definition main := (policy_entries, compatibility_output, timeout_command, @sleep, @time).
+Definition main := (policy_entries, compatibility_output, timeout_command, @sleep, @time, make_texts, @make_sleep, @select_scale).

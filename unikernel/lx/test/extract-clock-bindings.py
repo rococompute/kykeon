@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 s=Path(sys.argv[1]).read_text()
 a=s.index('(* Native scalar and literal representations for the checked command policy. *)')
-b=s.index('\n}\n',s.index('let sleep_clock_effects =',a))+3
+b=s.index('(* Original literal sites',s.index('let sleep_clock_effects =',a))
 c=s.index('      | (Command.Builtin_uname | Command.Builtin_whoami')
 last=s.index('      | Command.Builtin_time ->',c)
 d=s.index('\n      | ',last)+1

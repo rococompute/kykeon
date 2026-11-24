@@ -1,0 +1,29 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type text_pool := "Shell_clock.text_pool".
+OCaml Native External Type line_literals := "Shell_lines.literals".
+OCaml Native External Type line_effects := "Shell_lines.text_effects".
+OCaml Native External Type scalar := "float".
+OCaml Native External Type scale := "Shell_clock.scale".
+OCaml Native External Type sleep_effects (F : Type) := "Shell_clock.sleep_effects".
+OCaml Native External Value clock_texts :
+ string -> string -> string -> string -> string -> string -> string -> string ->
+ string -> string -> string -> string -> string -> string -> text_pool := "Shell_clock.make_texts".
+OCaml Native External Value lines_texts :
+ string -> string -> string -> string -> string -> string -> string -> line_literals := "Shell_lines.make_literals".
+OCaml Native External Value lines_effects :
+ (string -> list string -> string) -> (string -> string -> string) -> (string -> list string) ->
+ (Native.callback word (Native.callback string string) -> list string -> list string) ->
+ (word -> Native.callback word string -> list string) -> (word -> string -> string) ->
+ line_effects := "Shell_lines.make_text".
+OCaml Native External Value build_sleep :
+ (Native.callback scalar (Native.callback string scalar) -> scalar -> list string -> scalar) ->
+ (string -> word) -> (string -> word -> ascii) -> (string -> word -> word -> string) ->
+ (string -> scalar) -> (unit -> scalar) -> (scale -> scalar) ->
+ (scalar -> scalar -> scalar) -> (scalar -> scalar -> scalar) -> sleep_effects scalar :=
+ "Shell_clock.make_sleep".
+OCaml Native External Value scale_for : scalar -> scalar -> scalar -> scalar -> scalar -> scale -> scalar :=
+ "Shell_clock.select_scale".

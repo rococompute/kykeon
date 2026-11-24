@@ -1,0 +1,30 @@
+(** Preserve the literal pool shared by clock, numbered lines and yes. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import shell_text_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition clocks system host release version machine operation user user_id identity
+    whoami hostname nproc timeout newline :=
+  Native.Export (
+    build <- raw clock_texts ;;
+    let pool := build system host release version machine operation user user_id identity
+      whoami hostname nproc timeout newline in
+    Native.Return (fun (_ : unit) => pool)).
+
+Definition lines word separator yes_newline number_separator yes_separator error_prefix error_newline :=
+  Native.Export (
+    literals <- raw lines_texts ;;
+    let pool := literals word separator yes_newline number_separator yes_separator error_prefix error_newline in
+    Native.Return (fun (_ : unit) => pool)).
+
+Definition sleep fold length get substring parse zero seconds minutes hours days nanos multiply add :=
+  Native.Export (
+    build <- raw build_sleep ;; scale <- raw scale_for ;;
+    Native.Return (build fold length get substring parse zero
+      (scale seconds minutes hours days nanos) multiply add)).
+
+Definition make_lines := Native.Export (raw lines_effects).
+Definition main := (clocks, lines, sleep, make_lines).

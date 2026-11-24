@@ -291,27 +291,20 @@ let command_name_native =
 let command_context_native = Shell_command_envelope_provider.make_context_defaults
 
 (* Native scalar and literal representations for the checked command policy. *)
-let clock_texts () = {
-  Shell_clock.sysname="Linux";nodename="mirage";release="6.8.0-mirage";version="#1 SMP";machine="aarch64";operating="GNU/Linux";
-  user="agent";identifier="1000";identity="uid=1000(agent) gid=1000(agent) groups=1000(agent)";
-  whoami_line="agent\n";hostname_line="mirage\n";nproc_line="1\n";timeout_missing="timeout: missing operand\n";newline="\n";
-}
+let clock_texts =
+  Shell_text_provider.clocks "Linux" "mirage" "6.8.0-mirage" "#1 SMP" "aarch64" "GNU/Linux"
+    "agent" "1000" "uid=1000(agent) gid=1000(agent) groups=1000(agent)"
+    "agent\n" "mirage\n" "1\n" "timeout: missing operand\n" "\n"
 let unset_builtin, (trap_builtin, shift_builtin) = Shell_state_builtins.fixed_updates
-
-let sleep_clock_effects = {
-  Shell_clock.fold=List.fold_left;length=String.length;last=String.get;substring=String.sub;parse=float_of_string;parse_zero=(fun () -> 0.);
-  constant=(function Shell_clock.Seconds -> 1. | Shell_clock.Minutes -> 60. | Shell_clock.Hours -> 3600. | Shell_clock.Days -> 86400. | Shell_clock.Nanoseconds -> 1e9);
-  multiply=(fun a b -> a *. b);add_scalar=(fun a b -> a +. b);
-}
+let sleep_clock_effects =
+  Shell_text_provider.sleep List.fold_left String.length String.get String.sub float_of_string
+    (fun () -> 0.) 1. 60. 3600. 86400. 1e9 ( *. ) ( +. )
 
 (* Original literal sites and scalar/string/list operations for nl/yes. *)
-let lines_literals () = {
-  Shell_lines.default_word="y";word_separator=" ";yes_newline="\n";number_separator="";yes_separator="";error_prefix="nl: ";error_newline="\n";
-}
-let lines_text_effects = {
-  Shell_lines.concat=String.concat;append=( ^ );lines=Cmd.lines;mapi=List.mapi;init=List.init;
-  render=(fun index text -> Printf.sprintf "%6d\t%s\n" index text);
-}
+let lines_literals = Shell_text_provider.lines "y" " " "\n" "" "" "nl: " "\n"
+let lines_text_effects =
+  Shell_text_provider.make_lines String.concat ( ^ ) Cmd.lines List.mapi List.init
+    (fun index text -> Printf.sprintf "%6d\t%s\n" index text)
 
 let fixed_tools =
   Shell_command_tools.tools
