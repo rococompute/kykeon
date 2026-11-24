@@ -1,0 +1,30 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type guest_space := "Guest.space".
+OCaml Native External Type guest_context := "Guest.ctx".
+OCaml Native External Type descriptor := "Kernel_objects.Layout.fd".
+OCaml Native External Type wakeup (T : Type) := "Lwt.u".
+OCaml Native External Type high_state (T : Type) := "Kernel_memory.space_state".
+OCaml Native External Type process_state (D : Type; T : Type; W : Type; G : Type;
+  H : Type; S : Type) := "Kernel_process.process_state".
+
+OCaml Native Algebraic process_layout := [
+  proc := { mutable process_state :
+     process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm
+       (Native.table word string) };
+  hvm := { mutable high_state : high_state (Native.table word word) };
+  thread := { tid : word; mutable proc : proc; ctx : guest_context;
+    mutable clear_tid : word; mutable alive : bool; mutable sigmask : word;
+    mutable altstack : Native.triple word word word;
+    mutable pending : list word; mutable interrupt : option (unit -> unit) }
+].
+
+OCaml Native Get read_process_state :
+  proc -> process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm
+            (Native.table word string) := "process_state".
+OCaml Native Get read_owned_span :
+  process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm
+    (Native.table word string) -> option ((word * word) * word) := "proc_owned_space".

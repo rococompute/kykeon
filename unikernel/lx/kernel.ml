@@ -78,28 +78,9 @@ let mkobj ?(fl = o_rdwr) ?(path = "") k = { k; fl; pos = 0; refs = 1; opath = pa
 
 (* ---------------- processes and threads ---------------- *)
 
-type proc = {
-  mutable process_state : ((int,fd) Hashtbl.t, thread, unit Lwt.u, Guest.space, hvm, (int,string) Hashtbl.t) Process.process_state
-}
+include Kernel_proc_layout.Layout
 
-(* Reservations above 4 GiB (V8 reserves a sandbox of hundreds of GiB),
-   backed page by page on first touch from 2 MiB chunks of guest memory. *)
-and hvm = { mutable high_state : (int,int) Hashtbl.t Memory.space_state }
-
-and thread = {
-  tid : int;
-  mutable proc : proc;
-  ctx : Guest.ctx;
-  mutable clear_tid : int;
-  mutable alive : bool;
-  mutable sigmask : int;
-  mutable altstack : int * int * int; (* ss_sp, ss_flags, ss_size *)
-  mutable pending : int list; (* asynchronous signals to deliver *)
-  mutable interrupt : (unit -> unit) option; (* wakes a blocked syscall *)
-}
-
-let process_owned p = Option.map (fun ((root,private_address),length) -> root,private_address,length)
-  p.process_state.Process.proc_owned_space
+let process_owned = Kernel_proc_layout.process_owned
 
 let procs : (int, proc) Hashtbl.t = Hashtbl.create 16
 let next_pid = ref 1

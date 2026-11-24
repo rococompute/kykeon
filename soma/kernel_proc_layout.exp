@@ -1,0 +1,3 @@
+Theorem owned_span_preserves_all_three_words : forall root address length,
+  flatten_span (Some ((root, address), length)) = Some (Native.Triple root address length).
+Proof. reflexivity. Qed.

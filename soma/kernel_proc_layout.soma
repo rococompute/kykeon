@@ -1,0 +1,20 @@
+(** Process/thread storage and the owned guest memory span. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_proc_layout_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition flatten_span (span : option ((word * word) * word)) :=
+  match span with
+  | None => None
+  | Some ((root, address), length) => Some (Native.Triple root address length)
+  end.
+
+Definition process_owned (process : proc) := Native.Export (
+  state <- Native.Call_callback read_process_state process ;;
+  span <- Native.Call_callback read_owned_span state ;;
+  Native.Return (flatten_span span)).
+Definition main := process_owned.

@@ -1,7 +1,8 @@
 (rule
  (target creation_fixture.ml)
- (deps extract-creation.py creation_fixture_prefix.ml creation_fixture_suffix.ml ../../kernel.ml)
- (action (run python3 %{dep:extract-creation.py} %{dep:../../kernel.ml} types %{dep:creation_fixture_prefix.ml} %{dep:creation_fixture_suffix.ml} %{target})))
+ (deps extract-creation.py creation_fixture_prefix.ml creation_fixture_suffix.ml ../../kernel.ml
+   ../../kernel_proc_layout_native_algebraic.manifest (glob_files ../../soma_algebraic_*.ml))
+ (action (run python3 %{dep:extract-creation.py} %{dep:../../kernel.ml} types %{dep:creation_fixture_prefix.ml} %{dep:creation_fixture_suffix.ml} %{target} %{dep:../../kernel_proc_layout_native_algebraic.manifest})))
 (rule
  (target creation_production.ml)
  (deps extract-creation.py ../../kernel.ml)
