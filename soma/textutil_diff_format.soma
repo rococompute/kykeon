@@ -1,0 +1,51 @@
+(** Adapt immutable native diff files at the formatting boundary. Only this
+    layer reads floating-point timestamps, which remain opaque to the formatter. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Corelib Require PrimFloat.
+From Stdlib Require Import Strings.String.
+Import diff_file diff_format.
+Local Open Scope string_scope.
+Local Notation "x <- body ;; next" := (Native.Bind body (fun x => next))
+  (at level 100, body at next level, right associativity).
+
+Definition dfile := file.
+Definition policy_file timestamp (value : dfile) :=
+  Native.Call_callback make_policy_file (label value, (lines value, (missing_nl value, timestamp))).
+
+Definition normal_program providers (a b : dfile) changes :=
+  changes <- Native.Call_callback convert_blocks changes ;;
+  right <- policy_file "" b ;;
+  left <- policy_file "" a ;;
+  Native.Call_callback diff_format.execute_normal (providers, (left, (right, changes))).
+
+Definition headers (iso_time : PrimFloat.float -> string) (a b : dfile) :=
+  new_time <- Native.Invoke (fun _ => iso_time (time b)) Native.Return ;;
+  old_time <- Native.Invoke (fun _ => iso_time (time a)) Native.Return ;;
+  Native.Return (old_time, new_time).
+
+Definition unified_program providers iso_time context (a b : dfile) changes :=
+  output <- Native.New_text_buffer 1024%uint63 ;;
+  rendered <- headers iso_time a b ;;
+  let '(old_time, new_time) := rendered in
+  changes <- Native.Call_callback convert_blocks changes ;;
+  right <- policy_file new_time b ;;
+  left <- policy_file old_time a ;;
+  Native.Call_callback diff_format.execute_unified
+    (providers, (output, (context, (left, (right, changes))))).
+
+Definition format_normal_with providers a b changes :=
+  Native.Export (normal_program providers a b changes).
+
+Definition format_unified_with providers iso_time context a b changes :=
+  Native.Export (unified_program providers iso_time context a b changes).
+
+Definition format_normal a b changes :=
+  Native.Export (providers <- Native.Call_callback default_lines tt ;;
+    normal_program providers a b changes).
+
+Definition format_unified iso_time context a b changes :=
+  Native.Export (providers <- Native.Call_callback default_lines tt ;;
+    unified_program providers iso_time context a b changes).
+
+Definition main := (format_normal_with, format_unified_with, format_normal, format_unified).

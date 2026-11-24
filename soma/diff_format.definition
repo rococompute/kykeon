@@ -1,0 +1,19 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+OCaml Native External Type format_file := "Textutil_diff.native_diff_file".
+OCaml Native External Type line_providers := "Textutil_diff.native_lines".
+OCaml Native External Type change_block := "Textutil_diff.change_block".
+OCaml Native Build make_policy_file : string -> Native.vector string -> bool -> string -> format_file :=
+ "file_label" "file_lines" "file_missing_newline" "file_time".
+OCaml Native External Callback convert_blocks :
+ list (Native.quadruple PrimInt63.int PrimInt63.int PrimInt63.int PrimInt63.int) -> list change_block :=
+ "Textutil_diff.native_change_blocks".
+OCaml Native External Callback default_lines : unit -> line_providers := "Textutil_diff.default_lines".
+OCaml Native External Callback execute_normal :
+ line_providers -> format_file -> format_file -> list change_block -> string :=
+ "Textutil_diff.format_normal_into".
+OCaml Native External Callback execute_unified :
+ line_providers -> Native.text_buffer -> PrimInt63.int -> format_file -> format_file -> list change_block -> string :=
+ "Textutil_diff.format_unified_into".

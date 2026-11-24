@@ -41,13 +41,29 @@ module List=struct
  let map f values=step"map";Raw_list.map(fun value->step"map-item";f value)values
 end
 let skip_format=ref false
-module D=struct
- include Textutil_diff_adapter
- let myers a b=step"myers";key_arrays:=(Raw_array.to_list a,Raw_array.to_list b)::!key_arrays;Raw_diff.myers a b
- let blocks edits=step"blocks";Raw_diff.blocks edits
- let format_unified iso_time ~context a b blocks=step"unified";if !skip_format then ""else Raw_diff.format_unified iso_time ~context a b blocks
- let format_normal a b blocks=step"normal";if !skip_format then ""else Raw_diff.format_normal a b blocks
+module type Diff = sig
+  val myers : string array -> string array -> Textutil_diff.edit list
+  val blocks : Textutil_diff.edit list -> (int*int*int*int) list
+  val format_unified :
+    (float -> string) -> context:int -> Raw_diff.dfile -> Raw_diff.dfile ->
+    (int*int*int*int) list -> string
+  val format_normal : Raw_diff.dfile -> Raw_diff.dfile -> (int*int*int*int) list -> string
 end
+module Instrument (Diff : Diff) = struct
+ include Textutil_diff_adapter
+ let myers a b=step"myers";key_arrays:=(Raw_array.to_list a,Raw_array.to_list b)::!key_arrays;Diff.myers a b
+ let blocks edits=step"blocks";Diff.blocks edits
+ let format_unified iso_time ~context a b blocks=step"unified";if !skip_format then ""else Diff.format_unified iso_time ~context a b blocks
+ let format_normal a b blocks=step"normal";if !skip_format then ""else Diff.format_normal a b blocks
+end
+module D = Instrument (Raw_diff)
+module Generated = Instrument (struct
+  let myers = Textutil_diff.myers
+  let blocks = Textutil_diff.native_blocks
+  let format_normal = Textutil_diff_format.format_normal
+  let format_unified iso_time ~context a b blocks =
+    Textutil_diff_format.format_unified iso_time context a b blocks
+end)
 let reset_effects()=effects:=[];key_arrays:=[];count:=0;fault_at:=max_int;on_step:=(fun _->());raised:=None
 let original_reset=reset
 let reset()=original_reset();reset_effects()

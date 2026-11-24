@@ -7,7 +7,7 @@ Proof. reflexivity. Qed.
 Theorem failed_prefix_enters_suffix : forall K V native a b n m pre,
   lt pre n && lt pre m = false ->
   myers_step native (@Diff_prefix K V a b n m pre) = Diff_suffix a b n m pre zero.
-Proof. intros. cbn [myers_step]. now rewrite H. Qed.
+Proof. intros. cbn [myers_step myers_step_using]. now rewrite H. Qed.
 Theorem exhausted_backtrack_finishes : forall K V native data distance x y edits,
   myers_step native (@Diff_backtrack K V data [] distance x y edits) = finish_middle native data edits.
 Proof. reflexivity. Qed.
@@ -16,7 +16,7 @@ Theorem prefix_comparison_guarded : forall K V native a b n m pre,
   lt pre n && lt pre m = true ->
   myers_step native (@Diff_prefix K V a b n m pre) =
     Diff_key_equal a pre b pre (fun same => if same then Diff_prefix a b n m (add pre one) else Diff_suffix a b n m pre zero).
-Proof. intros. cbn [myers_step]. now rewrite H. Qed.
+Proof. intros. cbn [myers_step myers_step_using]. now rewrite H. Qed.
 Theorem search_lower_boundary_uses_right : forall K V (data : middle K V) distance diagonal next,
   eq diagonal (sub zero distance) = true ->
   choose_search data distance diagonal next =
@@ -33,28 +33,28 @@ Theorem completed_snake_commits_before_backtrack : forall K V native data trace 
   myers_step native (@Diff_snake K V data trace distance diagonal x y) =
     Diff_vector_set (frontier data) (add (offset data) diagonal) x
       (Diff_backtrack data trace distance (old_size data) (new_size data) []).
-Proof. intros. cbn [myers_step]. now rewrite H,H0. Qed.
+Proof. intros. cbn [myers_step myers_step_using]. now rewrite H,H0. Qed.
 Theorem backtrack_keep_precedes_existing_edits : forall K V native data trace distance diagonal previous px py x y edits,
   lt px x && lt py y = true ->
   myers_step native (@Diff_back_snake K V data trace distance diagonal previous px py x y edits) =
     Diff_back_snake data trace distance diagonal previous px py (sub x one) (sub y one) (Keep (sub x one) (sub y one)::edits).
-Proof. intros. cbn [myers_step]. now rewrite H. Qed.
+Proof. intros. cbn [myers_step myers_step_using]. now rewrite H. Qed.
 Theorem backtrack_insertion_uses_new_coordinate : forall K V native data trace distance diagonal previous px py x y edits,
   lt px x && lt py y = false -> eq previous (add diagonal one) = true ->
   myers_step native (@Diff_back_snake K V data trace distance diagonal previous px py x y edits) =
     Diff_backtrack data trace (sub distance one) px py (Ins (sub y one)::edits).
-Proof. intros. cbn [myers_step]. now rewrite H,H0. Qed.
+Proof. intros. cbn [myers_step myers_step_using]. now rewrite H,H0. Qed.
 Theorem finished_format_stable : forall K native,
   format_step native (@Format_done K) = Format_done.
 Proof. reflexivity. Qed.
 Theorem empty_format_range_skipped : forall K native file prefix pos ending next,
   le pos ending = false ->
   format_step native (@Format_range K file prefix pos ending next) = next.
-Proof. intros. cbn [format_step]. now rewrite H. Qed.
+Proof. intros. cbn [format_step format_step_using]. now rewrite H. Qed.
 Theorem final_format_range_does_not_increment : forall K native file prefix pos ending next,
   le pos ending = true -> eq pos ending = true ->
   format_step native (@Format_range K file prefix pos ending next) = Format_line file prefix pos next.
-Proof. intros. cbn [format_step]. now rewrite H,H0. Qed.
+Proof. intros. cbn [format_step format_step_using]. now rewrite H,H0. Qed.
 Theorem empty_normal_format : forall K native a b,
   format_step native (@Format_normal K a b []) = Format_done.
 Proof. reflexivity. Qed.
@@ -107,3 +107,23 @@ Proof.
   destruct (pending_hunk state) as [|first rest]; [exact H|].
   constructor; [apply reverse_cons_nonempty|exact H].
 Qed.
+
+Theorem native_keys_read_left_length_before_right : forall K V using_index keep
+ (ops : arrays K V) a b next,
+ myers_execute_step using_index keep ops (Diff_key_lengths a b next) =
+ (let left := key_length ops a in let right := key_length ops b in next left right).
+Proof. reflexivity. Qed.
+
+Theorem native_frontier_write_keeps_successor : forall K V using_index keep
+ (ops : arrays K V) vector pos value next,
+ myers_execute_step using_index keep ops (Diff_vector_set vector pos value next) =
+ keep next (vector_set ops vector pos value).
+Proof. reflexivity. Qed.
+
+Theorem native_format_line_reads_data_and_length : forall K render_int keep
+ (providers : lines K) append file prefix pos next,
+ format_execute_step render_int keep providers append (Format_line file prefix pos next) =
+ (let text := line_get providers (file_lines file) pos in
+  let count := line_length providers (file_lines file) in
+  keep next (append (line_text count (file_missing_newline file) prefix pos text))).
+Proof. reflexivity. Qed.

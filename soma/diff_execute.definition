@@ -1,0 +1,24 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native External Value index_word : (PrimInt63.int -> nat) := "Fun.id".
+OCaml Native External Value decimal_word : (PrimInt63.int -> string) := "string_of_int".
+OCaml Native External Value array_length :
+  forall (A : Type), Native.vector A -> PrimInt63.int := "Array.length".
+OCaml Native External Value array_get :
+  forall (A : Type), Native.vector A -> PrimInt63.int -> A := "Array.get".
+OCaml Native External Value array_sub :
+  forall (A : Type), Native.vector A -> PrimInt63.int -> PrimInt63.int -> Native.vector A := "Array.sub".
+OCaml Native External Value array_equal :
+  forall (A : Type), A -> A -> bool := "Stdlib.(=)".
+OCaml Native External Value array_make :
+  (PrimInt63.int -> PrimInt63.int -> Native.vector PrimInt63.int) := "Array.make".
+OCaml Native External Value array_set :
+  (Native.vector PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit) := "Array.set".
+
+OCaml Native External Value buffer_add : (Native.text_buffer -> string -> unit) := "Buffer.add_string".
+OCaml Native External Value buffer_contents : (Native.text_buffer -> string) := "Buffer.contents".
+
+(* OCaml still evaluates unit-returning providers whose result is ignored. *)
+OCaml Native External Value keep_after_unit : forall (A : Type), A -> unit -> A := "Fun.const".

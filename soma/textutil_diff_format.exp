@@ -1,0 +1,11 @@
+Theorem native_file_uses_live_fields : forall stamp source,
+ policy_file stamp source =
+ Native.Call_callback make_policy_file (label source, (lines source, (missing_nl source, stamp))).
+Proof. reflexivity. Qed.
+
+Theorem unified_renders_new_before_old : forall render a b,
+ headers render a b =
+ Native.Bind (Native.Invoke (fun _ => render (time b)) Native.Return)
+   (fun new_time => Native.Bind (Native.Invoke (fun _ => render (time a)) Native.Return)
+     (fun old_time => Native.Return (old_time, new_time))).
+Proof. reflexivity. Qed.

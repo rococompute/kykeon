@@ -10,7 +10,6 @@ module A = Textutil_core_adapter
 module S = Textutil_sort
 module SA = Textutil_sort_adapter
 module D = Textutil_diff
-module DA = Textutil_diff_adapter
 module DT = Textutil_date_adapter
 module SQ = Textutil_seq_adapter
 module MT = Textutil_mktemp_adapter
@@ -128,20 +127,20 @@ let comm ctx args =
 (* ---------- diff ---------- *)
 
 type edit = D.edit = Keep of int * int | Del of int | Ins of int
-let myers = DA.myers
+let myers = D.myers
 
-let blocks = DA.blocks
+let blocks = D.native_blocks
 
 let iso_time t =
   let (y, mo, d), ((h, mi, s), _) = Findx.tm_of t in
   let frac = int_of_float ((t -. Float.of_int (int_of_float t)) *. 1e9) in
   Printf.sprintf "%04d-%02d-%02d %02d:%02d:%02d.%09d +0000" y mo d h mi s (max 0 frac)
 
-type dfile = DA.dfile = { label : string; lines : string array; missing_nl : bool; time : float }
-let range_u = DA.range_u
-let range_n = DA.range_n
-let format_unified ~context a b bl = DA.format_unified iso_time ~context a b bl
-let format_normal = DA.format_normal
+type dfile = Soma_owned_a852fd965247713d503d7c9a0bcb8bd12b9edbb513a4f058e06dde128550e901.t = { label : string; lines : string array; missing_nl : bool; time : float }
+let range_u = D.native_range_u
+let range_n = D.native_range_n
+let format_unified ~context a b bl = Textutil_diff_format.format_unified iso_time context a b bl
+let format_normal = Textutil_diff_format.format_normal
 
 let diff_spec =
   O.diff.options

@@ -74,15 +74,15 @@ Arguments Diff_back_snake {K V} _ _ _ _ _ _ _ _ _ _.
 Arguments Diff_back_initial {K V} _ _ _ _ _ _.
 Fixpoint word_sequence_go count current acc := match count with
 | 0 => reverse acc | S count => word_sequence_go count (add current one) (current::acc) end.
-Definition word_sequence native count := word_sequence_go (textutil_core.index native count) zero [].
-Definition finish_edits native n m pre suf edits :=
-  let before := map_tail (fun i => Keep i i) (word_sequence native pre) in
+Definition word_sequence using_index count := word_sequence_go (using_index count) zero [].
+Definition finish_edits_using using_index n m pre suf edits :=
+  let before := map_tail (fun i => Keep i i) (word_sequence using_index pre) in
   let changed := map_tail (fun e => match e with Keep i j => Keep (add i pre) (add j pre)
     | Del i => Del (add i pre) | Ins j => Ins (add j pre) end) edits in
-  let after := map_tail (fun k => Keep (add (sub n suf) k) (add (sub m suf) k)) (word_sequence native suf) in
+  let after := map_tail (fun k => Keep (add (sub n suf) k) (add (sub m suf) k)) (word_sequence using_index suf) in
   rev_append (reverse before) (rev_append (reverse changed) after).
-Definition finish_middle {K V} native (data : middle K V) edits :=
-  Diff_done (finish_edits native (original_old data) (original_new data) (prefix data) (suffix data) edits).
+Definition finish_middle_using {K V} using_index (data : middle K V) edits :=
+  Diff_done (finish_edits_using using_index (original_old data) (original_new data) (prefix data) (suffix data) edits).
 Definition choose_search {K V} (data : middle K V) distance diagonal (next : PrimInt63.int -> diff_state K V) :=
   let right := add (add (offset data) diagonal) one in
   let left := sub (add (offset data) diagonal) one in
@@ -100,7 +100,7 @@ Definition choose_previous {K V} (snapshot : V) distance diagonal (next : PrimIn
   else next (sub diagonal one).
 Definition myers_start {K V} (a b : K) (_ : unit) : diff_state K V :=
   Diff_key_lengths a b (fun n m => Diff_prefix a b n m zero).
-Definition myers_step {K V} native (state : diff_state K V) := match state with
+Definition myers_step_using {K V} using_index (state : diff_state K V) := match state with
 | Diff_prefix a b n m pre =>
     if lt pre n && lt pre m then Diff_key_equal a pre b pre (fun same =>
       if same then Diff_prefix a b n m (add pre one) else Diff_suffix a b n m pre zero)
@@ -115,8 +115,8 @@ Definition myers_step {K V} native (state : diff_state K V) := match state with
       Diff_key_lengths a b (fun size_a size_b => Diff_middle a b n m pre suf size_a size_b))
 | Diff_middle a b n m pre suf size_a size_b =>
     let maximum := add size_a size_b in
-    if eq size_a zero then Diff_done (finish_edits native n m pre suf (map_tail Ins (word_sequence native size_b)))
-    else if eq size_b zero then Diff_done (finish_edits native n m pre suf (map_tail Del (word_sequence native size_a)))
+    if eq size_a zero then Diff_done (finish_edits_using using_index n m pre suf (map_tail Ins (word_sequence using_index size_b)))
+    else if eq size_b zero then Diff_done (finish_edits_using using_index n m pre suf (map_tail Del (word_sequence using_index size_a)))
     else Diff_vector_new (add (mul 2%uint63 maximum) 3%uint63) (fun vector =>
       Diff_distance {|old_keys := a;new_keys := b;prefix := pre;suffix := suf;original_old := n;original_new := m;
         old_size := size_a;new_size := size_b;maximum := maximum;offset := add maximum one;frontier := vector|} [] zero)
@@ -137,7 +137,7 @@ Definition myers_step {K V} native (state : diff_state K V) := match state with
         if same then Diff_snake data trace distance diagonal (add x one) (add y one) else finish)
     else finish
 | Diff_backtrack data trace distance x y edits => match trace with
-    | [] => finish_middle native data edits
+    | [] => finish_middle_using using_index data edits
     | snapshot::rest => if lt zero distance then let diagonal := sub x y in
         choose_previous snapshot distance diagonal (fun previous =>
           Diff_vector_get snapshot (add (add previous distance) one) (fun px =>
@@ -152,6 +152,11 @@ Definition myers_step {K V} native (state : diff_state K V) := match state with
     if lt zero x && lt zero y then Diff_back_initial data trace distance (sub x one) (sub y one) (Keep (sub x one) (sub y one)::edits)
     else Diff_backtrack data trace (sub distance one) x y edits
 | _ => state end.
+
+Definition finish_middle {K V} native (data : middle K V) :=
+  finish_middle_using (textutil_core.index native) data.
+Definition myers_step {K V} native (state : diff_state K V) :=
+  myers_step_using (textutil_core.index native) state.
 
 Record change_block := { old_start : PrimInt63.int; old_count : PrimInt63.int;
   new_start : PrimInt63.int; new_count : PrimInt63.int }.
@@ -172,10 +177,12 @@ Definition block_step state edit := match edit with
 Definition blocks edits :=
   let state := fold_left block_step edits {|old_position := zero;new_position := zero;pending_block := None;completed_blocks := []|} in
   reverse (flush_block state).
-Definition range_u native start count := if eq count one then decimal native (add start one) else
-  decimal native (if eq count zero then start else add start one) ++ "," ++ decimal native count.
-Definition range_n native start count := if le count one then decimal native (add start (if eq count zero then zero else one)) else
-  decimal native (add start one) ++ "," ++ decimal native (add start count).
+Definition range_u_using render_int start count := if eq count one then render_int (add start one) else
+  render_int (if eq count zero then start else add start one) ++ "," ++ render_int count.
+Definition range_n_using render_int start count := if le count one then render_int (add start (if eq count zero then zero else one)) else
+  render_int (add start one) ++ "," ++ render_int (add start count).
+Definition range_u native := range_u_using (decimal native).
+Definition range_n native := range_n_using (decimal native).
 Record diff_file (K : Type) := {
   file_label : string; file_lines : K; file_missing_newline : bool; file_time : string
 }.
@@ -217,7 +224,7 @@ Definition unified_start {K} context (a b : diff_file K) blocks :=
   Format_text ("--- " ++ file_label a ++ singleton (ascii_of_nat 9) ++ file_time a ++ singleton (ascii_of_nat 10) ++
     "+++ " ++ file_label b ++ singleton (ascii_of_nat 9) ++ file_time b ++ singleton (ascii_of_nat 10))
     (Format_lengths (file_lines a) (file_lines b) (fun na nb => Format_hunks context a b na nb (hunks context blocks))).
-Definition format_step {K} native (state : format_state K) := match state with
+Definition format_step_using {K} render_int (state : format_state K) := match state with
 | Format_range file prefix pos ending next => if le pos ending then
     Format_line file prefix pos (if eq pos ending then next else Format_range file prefix (add pos one) ending next)
   else next
@@ -227,8 +234,8 @@ Definition format_step {K} native (state : format_state K) := match state with
       let old := old_count block in let new := new_count block in
       let change := lt zero old && lt zero new in
       let command := if change then "c" else if lt zero old then "d" else "a" in
-      let left := if String.eqb command "a" then decimal native (old_start block) else range_n native (old_start block) old in
-      let right := if String.eqb command "d" then decimal native (new_start block) else range_n native (new_start block) new in
+      let left := if String.eqb command "a" then render_int (old_start block) else range_n_using render_int (old_start block) old in
+      let right := if String.eqb command "d" then render_int (new_start block) else range_n_using render_int (new_start block) new in
       let after_old := Format_range b "> " (new_start block) (sub (add (new_start block) new) one) (Format_normal a b rest) in
       Format_text (left ++ command ++ right ++ singleton (ascii_of_nat 10))
         (Format_range a "< " (old_start block) (sub (add (old_start block) old) one)
@@ -242,7 +249,7 @@ Definition format_step {K} native (state : format_state K) := match state with
       let e1 := wmin na (add (add (old_start last) (old_count last)) context) in
       let s2 := wmax zero (sub (new_start first) context) in
       let e2 := wmin nb (add (add (new_start last) (new_count last)) context) in
-      Format_text ("@@ -" ++ range_u native s1 (sub e1 s1) ++ " +" ++ range_u native s2 (sub e2 s2) ++ " @@" ++ singleton (ascii_of_nat 10))
+      Format_text ("@@ -" ++ range_u_using render_int s1 (sub e1 s1) ++ " +" ++ range_u_using render_int s2 (sub e2 s2) ++ " @@" ++ singleton (ascii_of_nat 10))
         (Format_hunk_blocks a b (first::tail) s1 s2 e1 (Format_hunks context a b na nb rest)) end
 | Format_hunk_blocks a b blocks i j ending next => match blocks with
     | [] => if lt i ending then Format_line a " " i (Format_hunk_blocks a b [] (add i one) (add j one) ending next) else next
@@ -252,6 +259,8 @@ Definition format_step {K} native (state : format_state K) := match state with
         (Format_range b "+" (new_start block) (sub (add (new_start block) (new_count block)) one)
           (Format_hunk_blocks a b rest (add (old_start block) (old_count block)) (add (new_start block) (new_count block)) ending next)) end
 | _ => state end.
+Definition format_step {K} native (state : format_state K) :=
+  format_step_using (decimal native) state.
 Record key_options := { strip_cr : bool; ignore_case : bool; all_space : bool; space_change : bool; trailing_space : bool }.
 Definition normalize_key opts text :=
   let text := if strip_cr opts && (match String.get (String.length text - 1) text with Some c => byte_is 13 c | None => false end)
@@ -262,4 +271,162 @@ Definition normalize_key opts text :=
     String.concat " " (filter (fun text => negb (String.eqb text ""))
       (split_text (ascii_of_nat 32) (string_of_list_ascii (map_tail (fun c => if byte_is 9 c then ascii_of_nat 32 else c) (list_ascii_of_string text)))))
   else text.
-Definition main := (@myers_start,@myers_step,blocks,range_u,range_n,@normal_start,@unified_start,@format_step,normalize_key,line_text).
+Definition policy_exports := (@myers_start,@myers_step,blocks,range_u,range_n,@normal_start,@unified_start,@format_step,normalize_key,line_text).
+
+(** Use the original allocation-free resumption shape for synchronous native
+    array and Buffer providers. The existing policy states are the only
+    intermediate states allocated per step. *)
+From Soma Require Native.
+Import diff_execute.
+Local Notation "x <- body ;; next" := (Native.Bind body (fun x => next))
+  (at level 100, body at next level, right associativity).
+
+Record arrays (K V : Type) := {
+  key_length : K -> PrimInt63.int;
+  key_equal : K -> PrimInt63.int -> K -> PrimInt63.int -> bool;
+  key_sub : K -> PrimInt63.int -> PrimInt63.int -> K;
+  vector_new : PrimInt63.int -> V;
+  vector_get : V -> PrimInt63.int -> PrimInt63.int;
+  vector_set : V -> PrimInt63.int -> PrimInt63.int -> unit;
+  vector_sub : V -> PrimInt63.int -> PrimInt63.int -> V
+}.
+Arguments key_length {K V} _.
+Arguments key_equal {K V} _.
+Arguments key_sub {K V} _.
+Arguments vector_new {K V} _.
+Arguments vector_get {K V} _.
+Arguments vector_set {K V} _.
+Arguments vector_sub {K V} _.
+
+Definition myers_execute_step {K V} using_index keep (ops : arrays K V)
+    (current : diff_state K V) : diff_state K V :=
+  match current with
+  | Diff_key_lengths a b next =>
+    let n := key_length ops a in
+    let m := key_length ops b in
+    next n m
+  | Diff_key_equal a i b j next => next (key_equal ops a i b j)
+  | Diff_key_slices a b start count_a count_b next =>
+    let left := key_sub ops a start count_a in
+    let right := key_sub ops b start count_b in
+    next left right
+  | Diff_vector_new count next => next (vector_new ops count)
+  | Diff_vector_get vector position next => next (vector_get ops vector position)
+  | Diff_vector_set vector position value next =>
+    keep next (vector_set ops vector position value)
+  | Diff_vector_sub vector start count next => next (vector_sub ops vector start count)
+  | phase => myers_step_using using_index phase
+  end.
+
+Definition myers_finished {K V} (current : diff_state K V) :=
+  match current with Diff_done edits => Some edits | _ => None end.
+
+Definition myers_program {K V} using_index (ops : arrays K V) a b :=
+  keep <- Native.Call_callback (keep_after_unit (diff_state K V)) tt ;;
+  Native.loop_values (myers_execute_step using_index keep ops)
+    myers_finished (myers_start a b tt).
+
+Definition run_with {K V} (ops : arrays K V) a b :=
+  Native.Export (using_index <- Native.Call_callback index_word tt ;;
+    myers_program using_index ops a b).
+
+Definition array_providers (K : Type) (_ : unit) :
+    Native.program (arrays (Native.vector K) (Native.vector PrimInt63.int)) :=
+  length <- Native.Call_callback (array_length K) tt ;;
+  get_key <- Native.Call_callback (array_get K) tt ;;
+  equal <- Native.Call_callback (array_equal K) tt ;;
+  sub_keys <- Native.Call_callback (array_sub K) tt ;;
+  make <- Native.Call_callback array_make tt ;;
+  get_word <- Native.Call_callback (array_get PrimInt63.int) tt ;;
+  set <- Native.Call_callback array_set tt ;;
+  sub_words <- Native.Call_callback (array_sub PrimInt63.int) tt ;;
+  Native.Return {|
+    key_length := length;
+    key_equal := fun a i b j =>
+      let right := get_key b j in let left := get_key a i in equal left right;
+    key_sub := sub_keys;
+    vector_new := fun count => make count 0%uint63;
+    vector_get := get_word;
+    vector_set := set;
+    vector_sub := sub_words
+  |}.
+
+Definition myers {K} (a b : Native.vector K) :=
+  Native.Export (using_index <- Native.Call_callback index_word tt ;;
+    ops <- array_providers K tt ;;
+    myers_program using_index ops a b).
+
+Definition policy_block (block : Native.quadruple PrimInt63.int PrimInt63.int PrimInt63.int PrimInt63.int) :=
+  let '(Native.Quadruple os ol ns nl) := block in
+  {|old_start := os; old_count := ol; new_start := ns; new_count := nl|}.
+Definition native_block block :=
+  Native.Quadruple (old_start block) (old_count block) (new_start block) (new_count block).
+Definition native_blocks edits :=
+  Native.Export (convert <- Native.Pure_callback native_block ;;
+    Native.List_map convert (blocks edits)).
+
+Definition native_range_u start count := Native.Export (
+  render <- Native.Call_callback decimal_word tt ;;
+  Native.Return (range_u_using render start count)).
+Definition native_range_n start count := Native.Export (
+  render <- Native.Call_callback decimal_word tt ;;
+  Native.Return (range_n_using render start count)).
+
+Record lines (K : Type) := {
+  line_length : K -> PrimInt63.int;
+  line_get : K -> PrimInt63.int -> string
+}.
+Arguments line_length {K} _.
+Arguments line_get {K} _.
+
+Definition format_execute_step {K} render_int
+    (keep : format_state K -> unit -> format_state K) (providers : lines K)
+    (append : string -> unit)
+    (current : format_state K) : format_state K :=
+  match current with
+  | Format_text text next => keep next (append text)
+  | Format_lengths a b next =>
+    let na := line_length providers a in
+    let nb := line_length providers b in
+    next na nb
+  | Format_line file prefix pos next =>
+    let text := line_get providers (file_lines file) pos in
+    let count := line_length providers (file_lines file) in
+    keep next (append (line_text count (file_missing_newline file) prefix pos text))
+  | phase => format_step_using render_int phase
+  end.
+
+Definition format_into {K} providers output (initial : format_state K) :=
+  render <- Native.Call_callback decimal_word tt ;;
+  append <- Native.Call_callback buffer_add tt ;;
+  contents <- Native.Call_callback buffer_contents tt ;;
+  keep <- Native.Call_callback (keep_after_unit (format_state K)) tt ;;
+  Native.loop_values (format_execute_step render keep providers (append output))
+    (fun phase => match phase with
+      | Format_done => Some (contents output)
+      | _ => None
+      end) initial.
+
+Definition native_diff_file := diff_file (Native.vector string).
+Definition native_lines := lines (Native.vector string).
+
+Definition native_change_blocks changes :=
+  Native.Export (convert <- Native.Pure_callback policy_block ;;
+    Native.List_map convert changes).
+
+Definition format_normal_into (providers : native_lines) (a b : native_diff_file) changes :=
+  Native.Export (output <- Native.New_text_buffer 1024%uint63 ;;
+    format_into providers output (normal_start a b changes)).
+Definition format_unified_into (providers : native_lines) output context
+    (a b : native_diff_file) changes :=
+  Native.Export (format_into providers output (unified_start context a b changes)).
+
+Definition default_lines (_ : unit) : Native.entry native_lines :=
+  Native.Export (
+    length <- Native.Call_callback (array_length string) tt ;;
+    get <- Native.Call_callback (array_get string) tt ;;
+    Native.Return {|line_length := length; line_get := get|}).
+
+Definition main := (policy_exports, @run_with, @myers, native_blocks,
+  native_range_u, native_range_n, native_change_blocks, format_normal_into,
+  format_unified_into, default_lines).
