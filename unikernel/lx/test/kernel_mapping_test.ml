@@ -1,6 +1,11 @@
 module M=Kernel_mapping
 module R=Ocaml_kernel_mapping_reference
-module Native=Kernel_mapping_adapter.Make(R.Guest)
+module Native=Kernel_mapping
+let before_zero = ref (fun () -> ())
+module Frozen=Kernel_mapping_adapter.Make(struct
+ include R.Guest
+ let memset address value length = (!before_zero) (); R.Guest.memset address value length
+end)
 open R
 let effects p =
   let high ()=match p.hvm with Some h->h|None->assert false in
@@ -9,7 +14,8 @@ let effects p =
     shared_lookup=(fun n off len->shared_lookup n.Vfs.ino off len);
     record_shared=(fun n off len addr->Hashtbl.replace shared_maps n.Vfs.ino
       ((off,len,addr)::Option.value(Hashtbl.find_opt shared_maps n.Vfs.ino)~default:[]));
-    read_file=Vfs.pread_guest;add=add_map p;remove=remove_range p;
+    read_file=Vfs.pread_guest;add_map=add_map p;remove_map=remove_range p;
+    memmove=Guest.memmove;memset=Guest.memset;sync_icache=Guest.sync_icache;
     file_add=(fun a l->p.fmaps<-(a,l)::p.fmaps);
     ensure_high=(fun ()->let h=ensure_hvm p in h.next_va,h.resv);
     high_release=(fun a l->hvm_release(high())p.space a l);
@@ -17,7 +23,7 @@ let effects p =
     high_remove=(fun a l->resv_remove(high())a l);
     high_next=(fun a->(high()).next_va<-a);
     high_log=(fun a stop->if !trace then Log.info(fun m->m "[%d] high reservation %#x-%#x" p.pid a stop));
-    set_break=(fun v->p.brk<-v);set_break_upper=(fun v->p.brk_hi<-v) }
+    store_break=(fun v->p.brk<-v);store_break_upper=(fun v->p.brk_hi<-v) }
 let state p={M.map_ranges=p.maps;file_ranges=p.fmaps;break_lower=p.brk_lo;
   break_current=p.brk;break_upper=p.brk_hi;has_high=p.hvm<>None}
 let syscall p request args =
@@ -89,3 +95,72 @@ let () =
       (if Random.State.bool rng then Some(word())else None)request words
   done;
   Printf.printf "PASS: %d mapping result/ordered-effect/final-state comparisons match original OCaml, including shared reuse, high reservations, remap decisions, signed wraparound and post-read state changes.\n" !checked
+
+let () =
+ let source = effects (make 0) in
+ let frozen = {
+  Frozen.is_free=source.is_free;reserve=source.reserve;allocate=source.allocate;
+  file=source.file;shared_lookup=source.shared_lookup;record_shared=source.record_shared;
+  read_file=source.read_file;add=source.add_map;remove=source.remove_map;
+  file_add=source.file_add;ensure_high=source.ensure_high;high_release=source.high_release;
+  high_add=source.high_add;high_remove=source.high_remove;high_next=source.high_next;
+  high_log=source.high_log;set_break=source.store_break;set_break_upper=source.store_break_upper
+ } in
+ let key = Lwt.new_key () in
+ let marker = Failure "mapping file continuation" in
+ let trace perform =
+  let raw, wake = Lwt.task () in
+  let owner = Weak.create 1 in
+  let checkpoints = ref [] in
+  let inspect () =
+   Gc.full_major (); Gc.full_major ();
+   checkpoints := (Lwt.get key, Weak.check owner 0) :: !checkpoints
+  in
+  let[@inline never] start () =
+   let node = Vfs.{ino=29} in
+   Weak.set owner 0 (Some node);
+   let provider actual offset address length =
+    if offset <> 4 || address <> 4096 || length <> 14 ||
+       (match Weak.get owner 0 with Some expected -> actual != expected | None -> true) then
+     failwith "mapping copied the original file or changed its callback arguments";
+    inspect (); raw
+   in
+   perform provider (M.Mapping_read_file (node,4,4096,14,fun _ -> inspect (); raise marker))
+  in
+  let mapped = Lwt.with_value key (Some 13) start in
+  inspect ();
+  Lwt.with_value key (Some 88) (fun () -> Lwt.wakeup wake 8);
+  inspect ();
+  let same_error = match Lwt.state mapped with Lwt.Fail error -> error == marker | _ -> false in
+  same_error, List.rev !checkpoints
+ in
+ let old = trace (fun read_file -> Frozen.perform {frozen with read_file})
+ and fresh = trace (fun read_file -> Native.perform {source with read_file}) in
+ if not (fst old) || old <> fresh then failwith "mapping changed file Weak phases or exception context";
+ let zero_trace perform =
+  let owner = Weak.create 1 and stages = ref [] in
+  let watch () =
+   Gc.full_major (); Gc.full_major ();
+   stages := Weak.check owner 0 :: !stages
+  in
+  let[@inline never] start () =
+   let pieces = List.init 13 (fun index -> 4096 * index, 24) in
+   Weak.set owner 0 (Some pieces);
+   perform watch (M.Mapping_zeroes pieces)
+  in
+  let outcome = start () in
+  watch ();
+  Lwt.state outcome, List.rev !stages
+ in
+ let old = zero_trace (fun watch plan ->
+  Fun.protect ~finally:(fun () -> before_zero := (fun () -> ())) (fun () ->
+   before_zero := watch; Frozen.perform frozen plan))
+ and fresh = zero_trace (fun watch ->
+  Native.perform {source with memset=(fun address value length ->
+   watch (); Guest.memset address value length)}) in
+ if old <> fresh then begin
+  let show (_,stages) = String.concat "," (List.map string_of_bool stages) in
+  Printf.eprintf "Mapping zero-list Weak phases frozen=%s source=%s\n" (show old) (show fresh);
+  failwith "mapping changed the zero-list spine lifetime"
+ end;
+ print_endline "PASS: exact frozen mapping file identity, zero-list lifetime, and exception context."

@@ -1,6 +1,8 @@
 (** Mapping syscall policy. Native primitives own storage, allocation, guest
     memory and asynchronous file reads; all decisions/order are requests. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
+Import kernel_mapping_native.
 From Stdlib Require Import List Bool.
 Import kernel_policy.
 Import ListNotations.
@@ -147,4 +149,77 @@ Definition discard_pieces state address length :=
 Definition dontneed {Node} state address length : mapping_action Node :=
   Mapping_zeroes (reverse (fold_left (fun acc piece => let '(x, y) := piece in (x, sub y x) :: acc)
     (discard_pieces state address length) [])).
-Definition main := (@mmap, @brk, @mremap, @munmap, @high_munmap, @high_madvise, @dontneed).
+Definition policy_entries := (@mmap, @brk, @mremap, @munmap, @high_munmap, @high_madvise, @dontneed).
+
+Local Notation word := PrimInt63.int.
+Local Notation pending := (Handles.promise word).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Section Execution.
+Context {Node : Type}.
+Record effects := {
+  is_free : word -> word -> bool;
+  reserve : word -> word -> bool;
+  allocate : word -> option word;
+  file : word -> option Node;
+  shared_lookup : Node -> word -> word -> option word;
+  record_shared : Node -> word -> word -> word -> unit;
+  read_file : Node -> word -> word -> word -> pending;
+  add_map : word -> word -> unit;
+  remove_map : word -> word -> unit;
+  file_add : word -> word -> unit;
+  ensure_high : unit -> (word * list (word * word))%type;
+  high_release : word -> word -> unit;
+  high_add : word -> word -> unit;
+  high_remove : word -> word -> unit;
+  high_next : word -> unit;
+  high_log : word -> word -> unit;
+  store_break : word -> unit;
+  store_break_upper : word -> unit;
+  memmove : word -> word -> word -> unit;
+  memset : word -> word -> word -> unit;
+  sync_icache : unit -> unit
+}.
+Definition perform_step (ops : effects) (self : Native.callback (mapping_action Node) pending)
+ current : Native.program pending :=
+ let invoke {A} (before : unit -> A) (next : A -> mapping_action Node) :=
+   Native.Invoke (fun _ => let value := before tt in Native.opaque (current,value))
+     (fun '(_,value) => Native.Call_callback self (next value)) in
+ let continue {A} (before : unit -> A) (next : mapping_action Node) :=
+   invoke before (fun _ => next) in
+ match current with
+ | Mapping_done value => Native.Promise_return value
+ | Mapping_is_free address length next => invoke (fun _ => is_free ops address length) next
+ | Mapping_reserve address length next => invoke (fun _ => reserve ops address length) next
+ | Mapping_allocate length next => invoke (fun _ => allocate ops length) next
+ | Mapping_file fd next => invoke (fun _ => file ops fd) next
+ | Mapping_shared_lookup node offset length next => invoke (fun _ => shared_lookup ops node offset length) next
+ | Mapping_record_shared node offset length address next =>
+     continue (fun _ => record_shared ops node offset length address) next
+ | Mapping_read_file node offset address length next =>
+     Native.Promise_bind_borrowed current (fun _ => read_file ops node offset address length)
+       (fun result => Native.Export (Native.Call_callback self (next result)))
+ | Mapping_sync next => continue (sync_icache ops) next
+ | Mapping_add address length next => continue (fun _ => add_map ops address length) next
+ | Mapping_remove address length next => continue (fun _ => remove_map ops address length) next
+ | Mapping_file_add address length next => continue (fun _ => file_add ops address length) next
+ | Mapping_move destination source length next => continue (fun _ => memmove ops destination source length) next
+ | Mapping_zeroes pieces =>
+     each <- Native.New_callback (fun _ '(address,length) =>
+       Native.tail_invoke (fun _ => memset ops address zero length)) ;;
+     iterate <- Native.Call_callback iterate_pieces tt ;;
+     Native.Invoke (fun _ => iterate each pieces) (fun _ => Native.Promise_return zero)
+ | Mapping_ensure_high next => invoke (ensure_high ops) next
+ | Mapping_high_release address length next => continue (fun _ => high_release ops address length) next
+ | Mapping_high_add address length next => continue (fun _ => high_add ops address length) next
+ | Mapping_high_remove address length next => continue (fun _ => high_remove ops address length) next
+ | Mapping_high_next address next => continue (fun _ => high_next ops address) next
+ | Mapping_high_log address stop next => continue (fun _ => high_log ops address stop) next
+ | Mapping_break value next => continue (fun _ => store_break ops value) next
+ | Mapping_break_upper value next => continue (fun _ => store_break_upper ops value) next
+ end.
+Definition perform ops action := Native.Export (
+ body <- Native.New_callback (perform_step ops) ;;
+ Native.Call_callback body action).
+End Execution.
+Definition main := (policy_entries,@perform).

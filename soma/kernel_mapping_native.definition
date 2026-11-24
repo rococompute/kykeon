@@ -1,0 +1,6 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Local Notation word := PrimInt63.int.
+OCaml Native External Value iterate_pieces :
+  Native.callback ((word * word)%type) unit -> list (word * word) -> unit := "List.iter".

@@ -28,3 +28,14 @@ Theorem contained_break_avoids_allocator : forall Node state want,
   eq want zero = false -> lt want (break_lower state) = false -> le (map_up want) (break_upper state) = true ->
   @brk Node state want = Mapping_break want (Mapping_done want).
 Proof. intros. unfold brk. now rewrite H,H0,H1. Qed.
+Theorem native_mapping_binds_original_file_read :
+ forall Node (ops : @effects Node) self node offset address length next,
+ perform_step ops self (Mapping_read_file node offset address length next) =
+ Native.Promise_bind_borrowed (Mapping_read_file node offset address length next)
+  (fun _ => read_file ops node offset address length)
+  (fun value => Native.Export (Native.Call_callback self (next value))).
+Proof. reflexivity. Qed.
+Theorem native_mapping_finished_returns_status :
+ forall Node (ops : @effects Node) self value,
+ perform_step ops self (Mapping_done value) = Native.Promise_return value.
+Proof. reflexivity. Qed.

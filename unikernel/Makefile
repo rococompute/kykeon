@@ -298,7 +298,7 @@ lx/kernel_vector.ml: ../soma/kernel_vector.soma ../soma/kernel_vector.exp ../som
 lx/kernel_vector.mli: lx/kernel_vector.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_vector
 
-lx/kernel_mapping.ml: ../soma/kernel_mapping.soma ../soma/kernel_mapping.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_mapping.ml: ../soma/kernel_mapping_native.definition ../soma/kernel_mapping.soma ../soma/kernel_mapping.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_mapping
 
 lx/kernel_mapping.mli: lx/kernel_mapping.ml

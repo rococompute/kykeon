@@ -36,7 +36,7 @@ let image_memory : Image.memory_operations = {
 module Memory = Kernel_memory
 module Memory_runtime = Kernel_memory_adapter.Make(Guest)
 module Mapping = Kernel_mapping
-module Mapping_runtime = Kernel_mapping_adapter.Make(Guest)
+module Mapping_runtime = Kernel_mapping
 module Vector = Kernel_vector
 module Vector_runtime = Kernel_vector_adapter.Make(Guest)
 module Transport = Kernel_transport
@@ -570,8 +570,8 @@ let mapping_effects p =
         (fun offset length address -> (offset,length,address))
         (fun n entries -> Hashtbl.replace shared_maps n.Vfs.ino entries)
         n offset length address);
-    read_file = Vfs.pread_guest;
-    add = add_map p; remove = remove_range p;
+    read_file = Vfs.pread_guest; memmove = Guest.memmove; memset = Guest.memset; sync_icache = Guest.sync_icache;
+    add_map = add_map p; remove_map = remove_range p;
     file_add = (fun address length -> (let __kykeon_process_value = ((address,length)::(p).process_state.Process.proc_fmaps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_fmaps __kykeon_process_target.process_state __kykeon_process_value));
     ensure_high = (fun () -> let h=ensure_hvm p in (h).high_state.Memory.space_next_va,(h).high_state.Memory.space_resv);
     high_release = (fun address length -> hvm_release (high ()) (p).process_state.Process.proc_space address length);
@@ -581,7 +581,7 @@ let mapping_effects p =
     high_log = (fun address stop -> Kernel_small_adapter.high_log !trace
       mapping_high_log
       p address stop);
-    set_break = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value)); set_break_upper = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value))
+    store_break = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk __kykeon_process_target.process_state __kykeon_process_value)); store_break_upper = (fun value -> (let __kykeon_process_value = (value) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_brk_hi __kykeon_process_target.process_state __kykeon_process_value))
   }
 
 (* ---------------- process lifecycle ---------------- *)
