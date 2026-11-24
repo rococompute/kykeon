@@ -143,7 +143,8 @@ let exact_scopes () =
  List.iter(fun frozen ->
   let raw,wake=Lwt.task() in
   let ops={ (Vfs.content_operations()) with P.disk=(fun()->Some());
-    disk_read_string=(fun _ _ _->raw); error=(fun _->reason)} in
+    disk_read_string=(fun _ _ _->raw); disk_read_guest=(fun _ _ _ _->assert false);
+    error=(fun _->reason)} in
   let read ops=(if frozen then A.read_string(Frozen.frozen_operations ops) else P.read_string ops) in
   let memory ops=(if frozen then A.to_mem(Frozen.frozen_operations ops) else P.to_mem ops) in
   let write ops=(if frozen then A.write_bytes(Frozen.frozen_operations ops) else P.write_bytes ops) in
