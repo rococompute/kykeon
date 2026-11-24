@@ -1,6 +1,8 @@
 (** ELF backing selection and header policy. Each byte/numeric read stays an
     individual primitive; bind/map protection is explicit in the interpreter. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Handles.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -83,4 +85,110 @@ Definition table_step {H} (action : table_action H) := match action with
     Table_next meta text (add index 1%uint63) (header::before))))))))
  | other => other end.
 Definition table_start {H} meta text : table_action H := Table_next meta text 0%uint63 [].
-Definition main := (@head_view,@head_disk,@start,@parse_header,@table_start,@table_step).
+Definition policy_entries := (@head_view,@head_disk,@start,@parse_header,@table_start,@table_step).
+
+Record head_operations N D B := {
+  inspect : N -> backing B;
+  disk : unit -> option D;
+  read : D -> PrimInt63.int -> PrimInt63.int -> promise string;
+  memory : B -> PrimInt63.int -> PrimInt63.int -> string
+}.
+Arguments inspect {N D B} _ _.
+Arguments disk {N D B} _ _.
+Arguments read {N D B} _ _ _ _.
+Arguments memory {N D B} _ _ _ _.
+
+Definition head_program {N D B} (ops : head_operations N D B) (bad : string -> exception_value)
+    (self : Native.callback (head_action N D B) (promise string)) current :=
+  match current with
+  | Head_inspect node count =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => inspect ops node) Native.Return)
+      (fun view => Native.Call_callback self (head_view count view))
+  | Head_disk offset count =>
+    Native.Borrowed_scope current (Native.Invoke (disk ops) Native.Return)
+      (fun handle => Native.Call_callback self (head_disk offset count handle))
+  | Head_read handle offset count => Native.Invoke (fun _ => read ops handle offset count) Native.Return
+  | Head_memory buffer count =>
+    Native.Invoke (fun _ => memory ops buffer 0%uint63 count) Native.Promise_return
+  | Head_fail message => Native.Invoke (fun _ => bad message) Native.Promise_fail
+  end.
+
+Definition head_with {N D B} (ops : head_operations N D B) bad node count :=
+  Native.Export (Native.Bind (Native.New_callback (head_program ops bad))
+    (fun head => Native.Call_callback head (Head_inspect node count))).
+
+Record operations N H := {
+  head : N -> PrimInt63.int -> promise string;
+  length : string -> PrimInt63.int;
+  slice : string -> PrimInt63.int -> PrimInt63.int -> string;
+  byte : string -> PrimInt63.int -> PrimInt63.int;
+  u16 : string -> PrimInt63.int -> PrimInt63.int;
+  u32 : string -> PrimInt63.int -> PrimInt63.int;
+  u64 : string -> PrimInt63.int -> PrimInt63.int;
+  header : PrimInt63.int -> PrimInt63.int -> PrimInt63.int ->
+    PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> H
+}.
+Arguments head {N H} _ _ _.
+Arguments length {N H} _ _.
+Arguments slice {N H} _ _ _ _.
+Arguments byte {N H} _ _ _.
+Arguments u16 {N H} _ _ _.
+Arguments u32 {N H} _ _ _.
+Arguments u64 {N H} _ _ _.
+Arguments header {N H} _ _ _ _ _ _ _.
+
+Definition parsed_tuple H :=
+  Native.quintuple PrimInt63.int PrimInt63.int PrimInt63.int PrimInt63.int (list H).
+
+Definition table_ready {H} (current : table_action H) : option (parsed_tuple H) :=
+  match current with
+  | Table_done result => Some (Native.Quintuple (parsed_type H result) (parsed_entry H result)
+      (parsed_offset H result) (parsed_count H result) (parsed_headers H result))
+  | _ => None
+  end.
+
+Definition table_advance {N H} (ops : operations N H) current :=
+  match current with
+  | Table_u32 text offset next => next (u32 ops text offset)
+  | Table_u64 text offset next => next (u64 ops text offset)
+  | Table_make kind flags offset addr file_size mem_size next =>
+    next (header ops kind flags offset addr file_size mem_size)
+  | _ => table_step current
+  end.
+
+Definition table_program {N H} (ops : operations N H) meta text :=
+  Native.loop_values (table_advance ops) table_ready (table_start meta text).
+
+Definition map_table {N H} (ops : operations N H) meta pending :=
+  Native.Promise_map (fun _ => pending)
+    (fun text => Native.Export (table_program ops meta text)).
+
+Definition parse_program {N H} (ops : operations N H) (bad : string -> exception_value)
+    (self : Native.callback (parse_action N) (promise (parsed_tuple H))) current :=
+  let advance (before : unit -> PrimInt63.int) next :=
+    Native.Borrowed_scope current (Native.Invoke before Native.Return)
+      (fun value => Native.Call_callback self (next value)) in
+  match current with
+  | Parse_first node count =>
+    Native.Promise_bind_borrowed current (fun _ => head ops node count)
+      (fun text => Native.Export (Native.Call_callback self (parse_header node text)))
+  | Parse_length text next => advance (fun _ => length ops text) next
+  | Parse_sub text offset count next =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => slice ops text offset count) Native.Return)
+      (fun value => Native.Call_callback self (next value))
+  | Parse_byte text offset next => advance (fun _ => byte ops text offset) next
+  | Parse_u16 text offset next => advance (fun _ => u16 ops text offset) next
+  | Parse_u64 text offset next => advance (fun _ => u64 ops text offset) next
+  | Parse_cached meta text =>
+    Native.Borrowed_scope current (Native.Promise_return text) (map_table ops meta)
+  | Parse_again node count meta =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => head ops node count) Native.Return)
+      (map_table ops meta)
+  | Parse_fail message => Native.Invoke (fun _ => bad message) Native.Promise_fail
+  end.
+
+Definition parse_with {N H} (ops : operations N H) bad node :=
+  Native.Export (Native.Bind (Native.New_callback (parse_program ops bad))
+    (fun parse => Native.Call_callback parse (start node))).
+
+Definition main := (policy_entries, @head_with, @parse_with).

@@ -31,8 +31,8 @@ let u32 s o = Int32.to_int (String.get_int32_le s o) land 0xffffffff
 let u64 s o = Int64.to_int (String.get_int64_le s o)
 
 let head node length =
-  Elf_header_adapter.head_with {
-    Elf_header_adapter.inspect=(fun node->match node.Vfs.kind with
+  Elf_header.head_with {
+    Elf_header.inspect=(fun node->match node.Vfs.kind with
       |File{data=Disk{off;size}}->Elf_header.Back_disk(off,size)
       |File{data=Mem{b;size}}->Elf_header.Back_memory(b,size)
       |_->Elf_header.Back_other);
@@ -42,8 +42,8 @@ let head node length =
 type phdr = Elf_segments.phdr = { typ : int; flags : int; off : int; vaddr : int; filesz : int; memsz : int }
 
 let parse node =
-  Elf_header_adapter.parse_with {
-    Elf_header_adapter.head;length=String.length;sub=String.sub;
+  Elf_header.parse_with {
+    Elf_header.head;length=String.length;slice=String.sub;
     byte=(fun text offset->Char.code text.[offset]);u16;u32;u64;
     header=(fun typ flags off vaddr filesz memsz->{typ;flags;off;vaddr;filesz;memsz});
   }(fun message->Bad message)node

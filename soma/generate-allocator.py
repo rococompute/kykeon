@@ -1202,6 +1202,8 @@ MODULES = {
         'empty_append_retains_right',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'elf_header': ('elf_header', {
+        'disk_head_returns_provider_promise',
+        'parsed_table_preserves_flat_result_and_header_list',
         'initial_read_size',
         'absent_disk_fails',
         'other_backing_fails',

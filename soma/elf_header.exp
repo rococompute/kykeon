@@ -12,3 +12,16 @@ Theorem zero_headers_complete : forall H etype entry offset stride text,
 Proof. reflexivity. Qed.
 Theorem completed_table_stable : forall H (result:parsed H), table_step (Table_done result) = Table_done result.
 Proof. reflexivity. Qed.
+
+Theorem disk_head_returns_provider_promise :
+  forall N D B (ops : head_operations N D B) bad
+    (self : Native.callback (head_action N D B) (promise string)) handle offset count,
+    head_program ops bad self (Head_read handle offset count) =
+      Native.Invoke (fun _ => read ops handle offset count) Native.Return.
+Proof. reflexivity. Qed.
+
+Theorem parsed_table_preserves_flat_result_and_header_list :
+  forall H etype entry offset count (values : list H),
+    table_ready (Table_done (Parsed etype entry offset count values)) =
+    Some (Native.Quintuple etype entry offset count values).
+Proof. reflexivity. Qed.
