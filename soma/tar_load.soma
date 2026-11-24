@@ -103,4 +103,77 @@ Definition step {D N F} (native:intrinsics F) (current:action D N F):action D N 
   |_=>Tar_pax device offset count(tar_fields.step(native_fields native)state)end
  |other=>other end.
 Definition load_start {D N F} (device:D):action D N F:=Tar_go device 0%uint63 0%uint63 [].
-Definition main:=(@load_start,@step,@installation,@parse_header,padded,next_offset,assoc).
+From Soma Require Import Native Handles.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record operations (D N F : Type) := {
+  native : intrinsics F;
+  size : D -> PrimInt63.int;
+  read : D -> PrimInt63.int -> PrimInt63.int -> promise string;
+  normalize : string -> string;
+  protect : Native.callback unit unit -> unit;
+  mkdir : string -> N;
+  mode : N -> PrimInt63.int -> unit;
+  make : kind -> PrimInt63.int -> N;
+  mtime : N -> F -> unit;
+  lookup : string -> option N;
+  install_node : string -> N -> unit
+}.
+Arguments native {D N F} _.
+Arguments size {D N F} _ _.
+Arguments read {D N F} _ _ _ _.
+Arguments normalize {D N F} _ _.
+Arguments protect {D N F} _ _.
+Arguments mkdir {D N F} _ _.
+Arguments mode {D N F} _ _ _.
+Arguments make {D N F} _ _ _.
+Arguments mtime {D N F} _ _ _.
+Arguments lookup {D N F} _ _.
+Arguments install_node {D N F} _ _ _.
+
+Definition install_step {D N F} (ops : operations D N F)
+    (run : Native.callback (install N F) unit) plan :=
+  match plan with
+  | Install_mkdir path next =>
+      Native.Invoke (fun _ => mkdir ops path) (fun node => Native.Call_callback run (next node))
+  | Install_mode node permissions next =>
+      Native.Invoke (fun _ => mode ops node permissions) (fun _ => Native.Call_callback run (next tt))
+  | Install_make kind permissions next =>
+      Native.Invoke (fun _ => make ops kind permissions) (fun node => Native.Call_callback run (next node))
+  | Install_mtime node timestamp next =>
+      Native.Invoke (fun _ => mtime ops node timestamp) (fun _ => Native.Call_callback run (next tt))
+  | Install_lookup path next =>
+      Native.Invoke (fun _ => lookup ops path) (fun node => Native.Call_callback run (next node))
+  | Install_link path node next =>
+      Native.Invoke (fun _ => install_node ops path node) (fun _ => Native.Call_callback run (next tt))
+  | Install_done => Native.Return tt
+  end.
+
+Definition run_step {D N F} (ops : operations D N F)
+    (put : Native.callback (install N F) unit)
+    (run : Native.callback (action D N F) (promise PrimInt63.int)) current :=
+  match current with
+  | Tar_go device offset count pending =>
+      Native.Invoke (fun _ => size ops device)
+        (fun limit => Native.Call_callback run (Tar_size device offset count pending limit))
+  | Tar_read device offset length next =>
+      Native.Promise_bind (fun _ => read ops device offset length)
+        (fun text => Native.Export (Native.Call_callback run (next text)))
+  | Tar_normalize path next =>
+      Native.Invoke (fun _ => normalize ops path) (fun path => Native.Call_callback run (next path))
+  | Tar_install plan next =>
+      body <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback put plan) ;;
+      Native.Invoke (fun _ => protect ops body) (fun _ => Native.Call_callback run (next tt))
+  | Tar_done count => Native.Promise_return count
+  | other => Native.Call_callback run (step (native ops) other)
+  end.
+
+Definition load_with {D N F} (ops : operations D N F) (device : D) :=
+  Native.Export (
+    put <- Native.New_callback (install_step ops) ;;
+    run <- Native.New_callback (run_step ops put) ;;
+    Native.Promise_map_entry (fun _ => Native.Export (Native.Call_callback run (load_start device)))
+      (fun count => Native.Export (Native.Return count))).
+
+Definition main:=(@load_start,@step,@installation,@parse_header,padded,next_offset,assoc,@load_with).

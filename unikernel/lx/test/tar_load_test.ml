@@ -1,5 +1,5 @@
 module P=Tar_load
-module A=Tar_load_adapter
+module A=Tar_load
 module O=Ocaml_tar_load_reference
 module F=Ocaml_tar_fields_reference
 let checked=ref 0
@@ -10,7 +10,7 @@ let ops={A.native={P.native_fields=fields;native_byte=O.String.get;native_make=O
  size=O.device_size;read=O.Blk.read_string;normalize=(fun path->O.Vfs.normalize ~cwd:"/"path);
  protect=(fun body->try body()with O.Vfs.Err _->());mkdir=O.Vfs.mkdir_p;mode=O.Vfs.set_mode;
  make=(fun kind mode->O.Vfs.mk(match kind with P.Kind_symlink path->O.Vfs.Symlink path|Kind_file(off,size)->O.Vfs.File{data=Disk{off;size}})mode);
- mtime=O.Vfs.set_time;lookup=(fun path->O.Vfs.lookup ~cwd:"/"path);install=O.Vfs.install}
+ mtime=O.Vfs.set_time;lookup=(fun path->O.Vfs.lookup ~cwd:"/"path);install_node=O.Vfs.install}
 let state promise=match Lwt.state promise with Lwt.Return value->`Value value|Lwt.Fail exn->`Fail(show exn)|Lwt.Sleep->`Sleep
 let run ?fault ?(vfs_fault=false) ?(modes=[]) ?resize ?limit original bytes=
  let old_hook= !Lwt.async_exception_hook in let async_errors=ref []in Lwt.async_exception_hook:=(fun exn->async_errors:=show exn::!async_errors);

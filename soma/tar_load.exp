@@ -11,3 +11,9 @@ Theorem zero_size_has_no_padding : padded 0%uint63=0%uint63.
 Proof. reflexivity. Qed.
 Theorem exact_block_padding : padded 512%uint63=512%uint63.
 Proof. reflexivity. Qed.
+Theorem completed_installation_returns_unit : forall D N F (ops : operations D N F) put,
+ install_step ops put Install_done=Native.Return tt.
+Proof. reflexivity. Qed.
+Theorem completed_load_returns_count : forall D N F (ops : operations D N F) put run count,
+ run_step ops put run (Tar_done count)=Native.Promise_return count.
+Proof. reflexivity. Qed.

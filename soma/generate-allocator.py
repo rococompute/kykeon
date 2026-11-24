@@ -1193,6 +1193,8 @@ MODULES = {
         'empty_association',
         'zero_size_has_no_padding',
         'exact_block_padding',
+        'completed_installation_returns_unit',
+        'completed_load_returns_count',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'tar_fields': ('tar_fields', {
         'pax_starts_at_zero',
