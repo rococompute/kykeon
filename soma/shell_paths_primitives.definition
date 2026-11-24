@@ -1,0 +1,5 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+OCaml Native External Value raw_split : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value raw_drop : PrimInt63.int -> string -> string := "Cmd.drop".

@@ -2,6 +2,11 @@ open Lwt.Infix
 module P=Shell_paths
 module A=Shell_paths_adapter
 module O=Ocaml_shell_paths_reference
+let checked_core e = {P.path_strings=e.A.strings;normalize=e.normalize;resolve_root=e.resolve_root;
+  is_vfs_error=e.is_vfs_error}
+let checked_canonical e ~missing path = P.canonical (checked_core e) missing path
+let checked_run e name args = P.run {P.core=checked_core e.A.core;max_missing=e.maximum;
+  lookup=e.lookup;view=e.view;stdout=e.stdout;stderr=e.stderr} name args
 let ()=if Array.length Sys.argv=3 && Sys.argv.(1)="--large-path"then begin
  let count=int_of_string Sys.argv.(2)in let values=List.init count(fun _->"part")in
  Gc.full_major();let before=Gc.allocated_bytes()in
@@ -20,7 +25,7 @@ let[@inline never] normalized_context engine=
 let identity_probes ()=
  List.iter(fun engine->if normalized_context engine<>Some"resolved"then failwith"context release changed canonical value")
  [(fun normalize resolve_root->O.raw_canonical~normalize~resolve_root~missing:0"input");
-  (fun normalize resolve_root->A.canonical{A.strings=A.native_strings;normalize;resolve_root;is_vfs_error=(function Vfs.Err _->true|_->false)}~missing:0"input")];
+  (fun normalize resolve_root->checked_canonical{A.strings=A.native_strings;normalize;resolve_root;is_vfs_error=(function Vfs.Err _->true|_->false)}~missing:0"input")];
  List.iter(fun engine->
   let strings=A.native_strings in
   List.iter(fun raw->let input=Bytes.unsafe_to_string(Bytes.of_string raw)in
@@ -34,7 +39,7 @@ let identity_probes ()=
    let core={core with A.normalize=(fun _->path);resolve_root=(fun candidate->requested:=Some candidate;raise(Vfs.Err 2))}in
    match engine core~missing:1"input",!requested with Some value,Some requested when value==requested->()|_->failwith"empty missing suffix copied candidate"
   )["leaf";"leaf///"]
- )[O.canonical;A.canonical];
+ )[O.canonical;A.canonical;checked_canonical];
  List.iter(fun candidate->let candidate=Bytes.unsafe_to_string(Bytes.of_string candidate)in
   List.iter(fun remaining->let expected=List.fold_left(fun value item->if value="/"then"/"^item else value^"/"^item)candidate remaining in
    let actual=P.append_remaining candidate remaining in
@@ -101,14 +106,14 @@ let checked=ref 0
 let check ?(mode=0)?fault?(kind=0)?(mutation=0)?(fixture=0)name args=
  incr checked;
  let old,oe=make~mode~fault~kind~mutation fixture in let expected=observe old(fun()->O.run oe name args)in
- let fresh,ne=make~mode~fault~kind~mutation fixture in let actual=observe fresh(fun()->A.run ne name args)in
+ let fresh,ne=make~mode~fault~kind~mutation fixture in let actual=observe fresh(fun()->checked_run ne name args)in
  if expected<>actual then failwith(Printf.sprintf"paths mismatch #%d name=%s args=%s mode=%d fixture=%d fault=%s kind=%d mutation=%d old=%s new=%s"!checked name(String.concat"|"args)mode fixture(match fault with None->"none"|Some n->string_of_int n)kind mutation(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
 let helper_checked=ref 0
 let helper ?fault?(kind=0)?(mutation=0)?(fixture=0)missing path=
  incr helper_checked;
  let run engine=let world,effects=make~mode:0~fault~kind~mutation fixture in
   let result=try`Value(engine effects.A.core~missing path)with error->`Thrown(Printexc.to_string error)in result,world.cwd,fs(),List.rev !(world.events)in
- let old=run O.canonical and fresh=run A.canonical in
+ let old=run O.canonical and fresh=run checked_canonical in
  if old<>fresh then failwith(Printf.sprintf"canonical mismatch #%d missing=%d path=%S fault=%s kind=%d mutation=%d"!helper_checked missing path(match fault with None->"none"|Some n->string_of_int n)kind mutation)
 let ()=
  let files=["";"/";".";"..";"file";"dir";"dir/sub/file";"link/file";"rel/file";"broken/child";"loop";"root-link/file";"missing";"missing/child";"file/child";"/link/../file";"//dir///sub//";"../file";"/\000"]in
@@ -146,7 +151,7 @@ let ()=
   let effects={effects with A.stdout=(fun text->incr calls;if !calls=2 then pending else stdout text)}in
   let result=engine effects"realpath"["file";"link";"missing"]in let before=snapshot world(`Promise result)in
   Lwt.cancel result;before,snapshot world(`Promise result)in
- if run O.run<>run A.run then failwith"pending output cancellation changed path prefix/continuation";
+ if run O.run<>run checked_run then failwith"pending output cancellation changed path prefix/continuation";
  Printf.printf"shell paths: pending output cancellation stops later files with previous effects intact\n%!"
 
 let ()=

@@ -2,6 +2,8 @@
     remain explicit, with strict failure boundaries and no traversal quota. *)
 Import shell_words shell_output.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import shell_paths_primitives.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -74,4 +76,96 @@ Definition result_step{N}native state file status resolved:path_action N:=match 
  |Some base=>Path_canonical(maximum state)base(fun real=>let base:=match real with None=>base|Some real=>real end in
   Path_output(relative native base path++bytes[10])status)end
 |None=>match path_mode state with Mode_link=>Path_silent_error one|_=>if quiet state then Path_silent_error one else Path_error(name state++": "++file++": No such file or directory"++bytes[10])one end end.
-Definition main:=(canonical_start,canonical_step,relative,@start,@sources_step,@file_start,@result_step,count_parts,append_remaining).
+Local Notation word := PrimInt63.int.
+Local Notation promise := Soma.Handles.promise.
+Local Notation "x <- c ;; d" := (Native.Bind c (fun x => d))
+  (at level 100, c at next level, right associativity).
+
+Definition native_strings := Native.Export (
+  split_text <- Native.Call_callback raw_split tt ;;
+  drop_text <- Native.Call_callback raw_drop tt ;;
+  Native.Return (Strings (split_text "/"%char) drop_text)).
+
+Record canonical_effects := {
+  path_strings : strings;
+  normalize : string -> string;
+  resolve_root : string -> string;
+  is_vfs_error : Soma.Handles.exception_value -> bool
+}.
+
+Definition resolve_candidate (resolve : string -> string)
+  (classify : Soma.Handles.exception_value -> bool) path :=
+  Native.Protect (Native.Invoke (fun _ => resolve path) (fun real => Native.Return (Some real)))
+    (fun error => if classify error then Native.Return None else Native.Throw error).
+
+Definition walk_step resolve classify (walk : Native.callback canonical_action (option string)) action :=
+  match action with
+  | Canonical_done value => Native.Return value
+  | Canonical_resolve path next =>
+      found <- resolve_candidate resolve classify path ;; Native.Call_callback walk (next found)
+  | Canonical_walk missing resolved remaining =>
+      Native.Call_callback walk (canonical_step missing resolved remaining)
+  | Canonical_normalize _ _ => Native.Assert_failure "lx/shell_paths_adapter.ml" 11 27
+  end.
+
+Definition canonical_program e missing path := (
+  match canonical_start (path_strings e) missing path with
+  | Canonical_normalize path next =>
+      Native.Invoke (fun _ => normalize e path) (fun absolute =>
+        walk <- Native.New_callback (walk_step (resolve_root e) (is_vfs_error e)) ;;
+        Native.Call_callback walk (next absolute))
+  | _ => Native.Assert_failure "lx/shell_paths_adapter.ml" 16 5
+  end).
+
+Definition canonical e missing path := Native.Export (canonical_program e missing path).
+
+Record effects (N : Type) := {
+  core : canonical_effects;
+  max_missing : word;
+  lookup : string -> option N;
+  view : N -> node_view;
+  stdout : string -> promise unit;
+  stderr : string -> promise unit
+}.
+Arguments core {N} _.
+Arguments max_missing {N} _.
+Arguments lookup {N} _ _.
+Arguments view {N} _ _.
+Arguments stdout {N} _ _.
+Arguments stderr {N} _ _.
+
+Definition result_status provider message status :=
+  Native.Promise_map (fun _ => provider message)
+    (fun _ => Native.Export (Native.Return status)).
+
+Definition run_step {N} (e : effects N) (execute : Native.callback (path_action N) (promise word)) action :=
+  match action with
+  | Path_done status => Native.Promise_return status
+  | Path_sources state remaining status => Native.Call_callback execute (sources_step state remaining status)
+  | Path_source state file status next =>
+      Native.Promise_bind_entry (fun _ => Native.Export (Native.Promise_apply (fun _ =>
+        Native.Export (Native.Call_callback execute (file_start state file status)))))
+        (fun current => Native.Export (Native.Call_callback execute (next current)))
+  | Path_lookup file next => Native.Invoke (fun _ => lookup e file)
+      (fun value => Native.Call_callback execute (next value))
+  | Path_view node next => Native.Invoke (fun _ => view e node)
+      (fun value => Native.Call_callback execute (next value))
+  | Path_normalize file next => Native.Invoke (fun _ => normalize (core e) file)
+      (fun path => Native.Call_callback execute (next path))
+  | Path_canonical missing file next =>
+      found <- canonical_program (core e) missing file ;;
+      Native.Call_callback execute (next found)
+  | Path_result state file status resolved =>
+      Native.Call_callback execute (result_step (path_strings (core e)) state file status resolved)
+  | Path_output message status => result_status (stdout e) message status
+  | Path_error message status => result_status (stderr e) message status
+  | Path_silent_error status =>
+      Native.Promise_map_entry (fun _ => Native.Export Native.Promise_unit)
+        (fun _ => Native.Export (Native.Return status))
+  end.
+
+Definition run {N} (e : effects N) name args := Native.Export (
+  execute <- Native.New_callback (run_step e) ;;
+  Native.Call_callback execute (start (path_strings (core e)) (max_missing e) name args)).
+
+Definition main:=(canonical_start,canonical_step,relative,@start,@sources_step,@file_start,@result_step,count_parts,append_remaining,native_strings,canonical,@run).

@@ -385,13 +385,13 @@ let copy_node node = Shell_transfer.copy copy_effects node
 
 (* Canonical path keeps the public missing-component threshold. *)
 let path_core io = {
-  Shell_paths_adapter.strings=Shell_paths_adapter.native_strings;
+  Shell_paths.path_strings=Shell_paths.native_strings;
   normalize=(fun path -> Vfs.normalize ~cwd:io.state.State.state_cwd path);
   resolve_root=(fun path -> snd(Vfs.resolve ~cwd:"/" path));
   is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
 }
-let canonical io ~missing path = Shell_paths_adapter.canonical (path_core io) ~missing path
-let relative_to ~base path = Shell_paths_adapter.relative ~base path
+let canonical io ~missing path = Shell_paths.canonical (path_core io) missing path
+let relative_to ~base path = Shell_paths.relative Shell_paths.native_strings base path
 
 (* ---------- commands ---------- *)
 
@@ -743,11 +743,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             ~stdout:(fun text -> out.o text) ~stderr:(fun text -> out.e text) args
       | Command.Builtin_realpath ->
           let effects = {
-            Shell_paths_adapter.core=path_core io;maximum=max_int;
+            Shell_paths.core=path_core io;max_missing=max_int;
             lookup=(fun path -> Vfs.lookup ~follow:false ~cwd:io.state.State.state_cwd path);
             view=(fun (node:Vfs.node) -> match node.kind with Symlink target -> Shell_paths.Path_symlink target | _ -> Shell_paths.Path_other);
             stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
-          } in Shell_paths_adapter.run effects name args
+          } in Shell_paths.run effects name args
       | Command.Builtin_chmod -> Shell_chmod.run {
           Shell_chmod.modes=mode_effects;
           options=(fun args->ignore(opt_flags args));

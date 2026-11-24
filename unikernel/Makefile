@@ -1184,7 +1184,7 @@ lx/kernel_sysio.ml: ../soma/kernel_sysio.soma ../soma/kernel_sysio.exp ../soma/k
 lx/kernel_sysio.mli: lx/kernel_sysio.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_sysio
 
-lx/shell_paths.ml: ../soma/shell_paths.soma ../soma/shell_paths.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_output.soma ../soma/shell_output.exp ../soma/generate-allocator.py
+lx/shell_paths.ml: ../soma/shell_paths_primitives.definition ../soma/shell_paths.soma ../soma/shell_paths.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_output.soma ../soma/shell_output.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_paths
 
 lx/shell_paths.mli: lx/shell_paths.ml
