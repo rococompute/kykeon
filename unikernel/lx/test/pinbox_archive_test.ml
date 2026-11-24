@@ -1,21 +1,25 @@
 module O=Ocaml_pinbox_archive_reference
 module A=Pinbox_archive_adapter
 module P=Pinbox_archive
+let native = P.native_with Pinbox.skipped
 let checks=ref 0
 let show= function O.Failed message|Pinbox.Failed message->"Failed:"^message
  | Invalid_argument message->"Invalid:"^message|O.Primitive_fault->"primitive fault"|exn->Printexc.to_string exn
 let capture f=try `Value(f())with exn->`Error(show exn)
 let same label expected actual=incr checks;if expected<>actual then begin Printf.eprintf "archive mismatch #%d %s\n" !checks label;failwith "archive mismatch"end
 let compare ?fault select text=
- let run original=
+ let run original driver native=
   O.reset ?at:fault();
   let value=capture(fun()->if original then
    List.map(fun(e:O.entry)->e.path,e.mode,e.data)((if select then O.files_of else O.untar)text)
-  else let native={A.native with P.native_parse=O.int_of_string_opt}in
+  else let native={native with P.native_parse=O.int_of_string_opt}in
    List.map(fun(e:P.entry)->e.path,e.mode,e.data)
-    (A.run_with native(fun message->Pinbox.Failed message)((if select then P.files_of else P.untar)native text)))in
+    (driver native(fun message->Pinbox.Failed message)((if select then P.files_of else P.untar)native text)))in
   value,List.rev !(O.events)in
- let expected=run true in let actual=run false in
+ let expected=run true A.run_with A.native in
+ let frozen=run false A.run_with A.native in
+ let actual=run false P.run_with native in
+ same "frozen archive adapter result and native number trace" frozen actual;
  incr checks;if expected<>actual then begin
   Printf.eprintf "archive mismatch #%d select=%b bytes=%d\n" !checks select(String.length text);
   let dump(value,events)=Printf.eprintf "value %s, conversions %s\n"(match value with `Error e->e|`Value values->String.concat ";"(List.map(fun(p,m,d)->Printf.sprintf "%S:%o:%d"p m(String.length d))values))(String.concat ","(List.map(Printf.sprintf "%S")events))in

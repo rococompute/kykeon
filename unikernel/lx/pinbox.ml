@@ -103,8 +103,7 @@ let describe out json = out(CP.describe command_native json)
 
 (* ---------- tar: the checkout ---------- *)
 type entry = Pinbox_archive.entry = { path : string; mode : int; data : string }
-let untar text = Pinbox_archive_adapter.untar configuration_failed text
-let files_of text = Pinbox_archive_adapter.files_of configuration_failed text
+let untar, files_of = Pinbox_archive.commands skipped configuration_failed
 
 (* ---------- the bid: a git diff of the checkout against the tar ---------- *)
 let git_mode = Pinbox_config.git_mode

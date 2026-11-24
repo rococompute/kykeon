@@ -23,3 +23,7 @@ Theorem parent_path_part_rejected : forall A native original text start first sk
  filter_part native original text start first skipped entries before next ending more = unsafe (path original).
 Proof. intros A native original text start first skipped entries before next ending more Parent.
  unfold filter_part. rewrite Parent. reflexivity. Qed.
+
+Theorem run_consumes_the_checked_archive_actions : forall (A : Type) native failure (current : action A),
+  run_with native failure current = Native.Export (run_program native failure current).
+Proof. reflexivity. Qed.

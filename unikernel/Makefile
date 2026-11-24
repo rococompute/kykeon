@@ -818,7 +818,7 @@ lx/regex_parser.ml: lx/regex_parser_group.ml ../soma/regex_parser.soma ../soma/r
 lx/regex_parser.mli: lx/regex_parser.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module regex_parser
 
-lx/pinbox_archive.ml: ../soma/pinbox_archive.soma ../soma/pinbox_archive.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/pinbox_archive.ml: ../soma/pinbox_archive.soma ../soma/pinbox_archive.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py ../soma/pinbox_archive_primitives.definition
 	python3 ../soma/generate-allocator.py --module pinbox_archive
 
 lx/pinbox_archive.mli: lx/pinbox_archive.ml

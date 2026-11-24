@@ -1,6 +1,7 @@
 (** Checkout tar/PAX and path policy, retaining strict native string slices,
     permissive integer conversion, signed arithmetic and unbounded iteration. *)
-Import shell_words.
+Import shell_words pinbox_archive_primitives.
+From Soma Require Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
@@ -95,4 +96,42 @@ Definition step {A} native (current : action A) := match current with
 Definition untar native text := Archive_tar text (native_length native text) 0%uint63 None [] (fun entries => Archive_done entries).
 Definition files_of native text := Archive_tar text (native_length native text) 0%uint63 None []
  (fun entries => Archive_filter entries [] (fun selected => Archive_done selected)).
-Definition main := (@step,untar,files_of,field,octal,next_block).
+(** Consume the checked state machine without a transition limit or an
+    intermediate native program on each step. *)
+Definition completed {A} (current : action A) : option (A + string) :=
+ match current with
+ | Archive_done value => Some (inl value)
+ | Archive_bad message => Some (inr message)
+ | _ => None
+ end.
+
+Definition run_program {A} native (failure : string -> Handles.exception_value) (current : action A) :=
+ Native.loop_values_then (step native) (@completed A) current
+  (fun result => match result with
+    | inl value => Native.Return value
+    | inr message => Native.Invoke (fun _ => failure message) Native.Throw
+    end).
+
+Definition run_with {A} native failure (current : action A) :=
+ Native.Export (run_program native failure current).
+
+Definition operations (skip : list string) : Native.program intrinsics :=
+ Native.Bind (Native.Call_callback archive_length tt) (fun length =>
+ Native.Bind (Native.Call_callback archive_sub tt) (fun slice =>
+ Native.Bind (Native.Call_callback archive_get tt) (fun get =>
+ Native.Bind (Native.Call_callback archive_index tt) (fun index =>
+ Native.Bind (Native.Call_callback archive_parse tt) (fun parse =>
+ Native.Return {|
+   native_length := length; native_sub := slice; native_get := get;
+   native_index := index; native_skipped := skip; native_parse := parse
+ |}))))).
+
+Definition native_with (skip : list string) := Native.Export (operations skip).
+Definition commands (skip : list string) (failure : string -> Handles.exception_value) :=
+ Native.Export (
+   Native.Bind (operations skip) (fun native =>
+   Native.Bind (Native.New_callback (fun _ text => run_program native failure (untar native text))) (fun unpack =>
+   Native.Bind (Native.New_callback (fun _ text => run_program native failure (files_of native text))) (fun select =>
+     Native.Return (unpack, select))))).
+
+Definition main := (@step,untar,files_of,field,octal,next_block,@run_with,native_with,commands).
