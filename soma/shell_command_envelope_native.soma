@@ -1,0 +1,25 @@
+(** Build the nested labelled runner from the live owner and output pair. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_command_envelope_primitives.
+
+Local Notation input := (unit -> promise string).
+Local Notation writer := (string -> promise unit).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition build_context {I O C}
+    (native : contexts I O writer input nested_run C (I * O))
+    (call : I -> list string -> input -> O -> promise PrimInt63.int)
+    (io : I) (stdin : input) (output : O) : Native.program C :=
+  make <- Native.Call_callback (make_context I O C) tt ;;
+  delegate <- Native.Call_callback (call_delegate I O C) tt ;;
+  let binding := (io,output) in
+  let run := fun argv input writer => delegate native call binding argv input writer in
+  labelled <- Native.Call_callback label_nested_run run ;;
+  Native.Invoke (fun _ => make native io output stdin labelled) Native.Return.
+
+Definition context_with {I O C} (native : contexts I O writer input nested_run C (I * O))
+    call io stdin output := Native.Export (build_context native call io stdin output).
+Definition main := @context_with.

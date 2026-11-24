@@ -1,0 +1,4 @@
+Theorem context_with_exports_checked_builder : forall I O C
+    (native : contexts I O writer input nested_run C (I * O)) call io stdin output,
+  context_with native call io stdin output = Native.Export (build_context native call io stdin output).
+Proof. reflexivity. Qed.

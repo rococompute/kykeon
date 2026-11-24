@@ -421,7 +421,7 @@ let parse_tokens toks =
   Fun.id (Shell_api.parsed (Syntax.parse toks))
 
 let command_name_native = {
-  Shell_command_envelope_adapter.contains=(fun name->String.contains name '/');
+  Shell_command_envelope.contains=(fun name->String.contains name '/');
   cwd=(fun (io:io)->io.state.State.state_cwd);lookup=(fun cwd name->Vfs.lookup ~cwd name);
   builtin=(fun node->match node.kind with Builtin name->Some name|_->None);basename=Filename.basename;
 }
@@ -455,11 +455,11 @@ let lines_text_effects = {
 
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
-  let ctx () = Shell_command_envelope_adapter.context command_context_native
+  let ctx () = Shell_command_envelope_native.context_with command_context_native
     (fun io argv stdin out->command io argv ~stdin out)io stdin out in
   let path_lookup name = Shell_scope.path_lookup (scope_path_effects io) name
   in
-  match Shell_command_envelope_adapter.enter command_name_native io argv with
+  match Shell_command_envelope.enter_with command_name_native io argv with
   | Shell_command_envelope.Empty -> Lwt.return 0
   | Shell_command_envelope.Selected(name,args) -> (
       match Command.classify (fun () -> path_lookup "jj" <> None) name args with

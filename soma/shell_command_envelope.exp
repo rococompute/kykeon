@@ -47,3 +47,7 @@ Theorem second_builtin_target_is_borrowed_after_guard:forall I N(io:I)name direc
  |Name_lookup _ _ k=>match k(Some node)with Name_builtin _ b=>match b(Some target)with
  |Name_contains _ c=>c true|other=>other end|other=>other end|other=>other end|other=>other end)=next target.
 Proof. reflexivity. Qed.
+
+Theorem enter_with_empty_skips_all_providers : forall I N (native : name_effects I N) io,
+  enter_with native io [] = Empty.
+Proof. reflexivity. Qed.

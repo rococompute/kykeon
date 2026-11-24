@@ -43,4 +43,33 @@ Definition context{I O W U R C D}(native:contexts I O W U R C D)io out input run
 Definition delegate{I O W U R C D A}(native:contexts I O W U R C D)(call:I->list string->U->O->A)binding argv input writer:=
  let err:=bound_error native binding in let nested:=pair native writer err in
  let io:=owner native binding in call io argv input nested.
-Definition main:=(enter,context,delegate).
+
+
+Record name_effects (I N : Type) := {
+  contains : string -> bool;
+  cwd : I -> string;
+  lookup : string -> string -> option N;
+  builtin : N -> option string;
+  basename : string -> string
+}.
+Arguments contains {I N} _.
+Arguments cwd {I N} _.
+Arguments lookup {I N} _.
+Arguments builtin {I N} _.
+Arguments basename {I N} _.
+
+Fixpoint complete_name {I N} (native : name_effects I N)
+    (request : name_action I N) {struct request} : entry :=
+  match request with
+  | Name_done result => result
+  | Name_contains text next => complete_name native (next (contains native text))
+  | Name_cwd io next => complete_name native (next (cwd native io))
+  | Name_lookup path text next => complete_name native (next (lookup native path text))
+  | Name_builtin node next => complete_name native (next (builtin native node))
+  | Name_basename text next => complete_name native (next (basename native text))
+  end.
+
+Definition enter_with {I N} (native : name_effects I N) io argv :=
+  complete_name native (enter io argv).
+
+Definition main := (@enter,@context,@delegate,@enter_with).

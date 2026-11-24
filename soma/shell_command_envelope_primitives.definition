@@ -1,0 +1,22 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation input := (unit -> promise string).
+Local Notation writer := (string -> promise unit).
+Local Notation status := (promise PrimInt63.int).
+
+OCaml Native Callable nested_run :=
+  list string -> forall (stdin : input) (out : writer), status.
+OCaml Native Wrap AtFullApplication label_nested_run :
+  (list string -> input -> writer -> status) -> nested_run.
+
+OCaml Native External Type contexts (I : Type; O : Type; W : Type; U : Type;
+  R : Type; C : Type; D : Type) := "Shell_command_envelope.contexts".
+OCaml Native External Value make_context : forall (I O C : Type),
+  contexts I O writer input nested_run C (I * O) -> I -> O -> input -> nested_run -> C :=
+  "Shell_command_envelope.context".
+OCaml Native External Value call_delegate : forall (I O C : Type),
+  contexts I O writer input nested_run C (I * O) ->
+  (I -> list string -> input -> O -> status) -> (I * O) -> list string -> input -> writer -> status :=
+  "Shell_command_envelope.delegate".
