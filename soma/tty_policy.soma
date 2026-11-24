@@ -1,3 +1,5 @@
+From Soma Require Import Native.
+Import tty_policy_storage.
 (** Remaining terminal defaults, view rendering/search and feature flags.
     Primitive allocation/access and record storage remain native. *)
 Import shell_words.
@@ -23,6 +25,25 @@ Record initial(B G H:Type):={
  initial_top:PrimInt63.int;initial_bot:PrimInt63.int;initial_saved:PrimInt63.int*PrimInt63.int;initial_wrap:bool;
  initial_parser_state:initial_parser;initial_need:PrimInt63.int;initial_pgrp:PrimInt63.int;initial_total:PrimInt63.int;initial_generation:PrimInt63.int
 }.
+Arguments initial_input {B G H} _.
+Arguments initial_line {B G H} _.
+Arguments initial_utf8 {B G H} _.
+Arguments initial_grid {B G H} _.
+Arguments initial_termios {B G H} _.
+Arguments initial_alt {B G H} _.
+Arguments initial_rows {B G H} _.
+Arguments initial_cols {B G H} _.
+Arguments initial_cr {B G H} _.
+Arguments initial_cc {B G H} _.
+Arguments initial_top {B G H} _.
+Arguments initial_bot {B G H} _.
+Arguments initial_saved {B G H} _.
+Arguments initial_wrap {B G H} _.
+Arguments initial_parser_state {B G H} _.
+Arguments initial_need {B G H} _.
+Arguments initial_pgrp {B G H} _.
+Arguments initial_total {B G H} _.
+Arguments initial_generation {B G H} _.
 Section Actions.
 Context {B G H R:Type}.
 Inductive result:=Policy_text(text:string)|Policy_bool(value:bool)|Policy_initial(value:initial B G H)|Policy_termios(value:H).
@@ -69,5 +90,179 @@ Definition step native action:=match action with
  if negb(lt count(add index size))then if String.eqb(substring native hay index size)needle then Policy_done(Policy_bool true)
  else Policy_find hay needle size count(add index one)else Policy_done(Policy_bool false)
 |_=>action end.
-Definition main:=(@create,@default_termios,@screen_text,@screen_contains,@step,flag,icanon,echo,icrnl,onlcr,readable,default_rows,default_cols).
+Definition policy_entries:=(@create,@default_termios,@screen_text,@screen_contains,@step,flag,icanon,echo,icrnl,onlcr,readable,default_rows,default_cols).
 End Actions.
+
+Local Notation word := PrimInt63.int.
+Local Notation row_data := (Native.vector string).
+Local Notation grid_data := (Native.vector row_data).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Execution.
+Context {B G H R : Type}.
+Record operations := {
+  dimensions : Native.callback unit ((word * word)%type);
+  make_buffer : Native.callback word B;
+  blank : word -> word -> G;
+  make_bytes : word -> H;
+  write_word : H -> word -> word -> unit;
+  write_byte : H -> word -> word -> unit;
+  grid : Native.callback unit G;
+  grid_length : Native.callback G word;
+  row : Native.callback G (Native.callback word R);
+  row_text : Native.callback R string;
+  append_text : Native.callback B (Native.callback string unit);
+  append_char : Native.callback B (Native.callback ascii unit);
+  contents : Native.callback B string
+}.
+Definition run_step (native : intrinsics) (ops : operations) (plan : @action B G H R) :=
+  let advance {A} (provide : Native.program A) (next : A -> @action B G H R) :=
+    Native.Bind provide (fun value => Native.Return (Native.Continue (next value))) in
+  match plan with
+  | Policy_done result => Native.Return (Native.Finish result)
+  | Policy_dimensions next => advance (Native.Call_callback (dimensions ops) tt) (fun '(rows,cols) => next rows cols)
+  | Policy_buffer capacity next => advance (Native.Call_callback (make_buffer ops) capacity) next
+  | Policy_blank rows cols next => advance (Native.Invoke (fun _ => blank ops rows cols) Native.Return) next
+  | Policy_bytes count next => advance (Native.Invoke (fun _ => make_bytes ops count) Native.Return) next
+  | Policy_word bytes offset value next => advance (Native.Invoke (fun _ => write_word ops bytes offset value) Native.Return) (fun _ => next)
+  | Policy_byte bytes offset value next => advance (Native.Invoke (fun _ => write_byte ops bytes offset value) Native.Return) (fun _ => next)
+  | Policy_grid next => advance (Native.Call_callback (grid ops) tt) next
+  | Policy_grid_length g next => advance (Native.Call_callback (grid_length ops) g) next
+  | Policy_row g i next => advance (Native.Call_callback2 (row ops) g i) next
+  | Policy_row_text r next => advance (Native.Call_callback (row_text ops) r) next
+  | Policy_add_string b text next => advance (Native.Call_callback2 (append_text ops) b text) (fun _ => next)
+  | Policy_add_char b c next => advance (Native.Call_callback2 (append_char ops) b c) (fun _ => next)
+  | Policy_contents b next => advance (Native.Call_callback (contents ops) b) next
+  | phase => Native.Return (Native.Continue (step native phase))
+  end.
+
+Definition run_program native ops plan := Native.Loop (run_step native ops) plan.
+Definition run_with native ops plan := Native.Export (run_program native ops plan).
+End Execution.
+
+Definition native_program :=
+  length <- Native.Call_callback tty_stream_storage.raw_length tt ;;
+  character <- Native.Call_callback tty_stream_storage.raw_character tt ;;
+  substring <- Native.Call_callback raw_substring tt ;;
+  Native.Return {| length := length; character := character; substring := substring |}.
+Definition native (_ : unit) := Native.Export native_program.
+
+Definition make_operations (dimensions : Native.callback unit ((word * word)%type)) (grid : Native.callback unit grid_data)
+  : Native.program (@operations Native.text_buffer grid_data Handles.buffer row_data) :=
+  blank <- Native.Call_callback raw_blank tt ;;
+  make_bytes <- Native.Call_callback raw_bytes tt ;;
+  store32 <- Native.Call_callback raw_store32 tt ;;
+  store8 <- Native.Call_callback raw_store8 tt ;;
+  int32 <- Native.Call_callback raw_int32 tt ;;
+  join <- Native.Call_callback raw_join tt ;;
+  buffer <- Native.New_callback (fun _ capacity => Native.New_text_buffer capacity) ;;
+  append_text <- Native.New_callback2 (fun _ b text => Native.Text_buffer_append b text) ;;
+  append_char <- Native.New_callback2 (fun _ b c => Native.Text_buffer_char b c) ;;
+  contents <- Native.New_callback (fun _ b => Native.Text_buffer_contents b) ;;
+  length <- Native.New_callback (fun _ g => Native.Vector_length g) ;;
+  row <- Native.New_callback2 (fun _ g i => Native.Vector_get g i) ;;
+  row_text <- Native.New_callback (fun _ r =>
+    values <- Native.Vector_to_list r ;; Native.Return (join "" values)) ;;
+  Native.Return {|
+    dimensions := dimensions; make_buffer := buffer; blank := blank; make_bytes := fun count => make_bytes count (ascii_of_nat 0);
+    write_word := fun bytes offset value => store32 bytes offset (int32 value); write_byte := store8;
+    grid := grid; grid_length := length; row := row; row_text := row_text;
+    append_text := append_text; append_char := append_char; contents := contents
+  |}.
+
+Definition store_program (seed : initial Native.text_buffer grid_data Handles.buffer) :=
+  screen <- Native.Call_callback make_screen
+    (initial_rows seed,(initial_cols seed,(initial_grid seed,(initial_alt seed,
+      (initial_cr seed,(initial_cc seed,(initial_saved seed,(initial_wrap seed,(initial_top seed,initial_bot seed))))))))) ;;
+  parser <- match initial_parser_state seed with Initial_ground => Native.Call_callback raw_ground tt end ;;
+  let output (_ : string) := tt in
+  let change (_ : unit) := tt in
+  Native.Call_callback make_terminal
+    (initial_termios seed, (initial_rows seed, (initial_cols seed, (initial_input seed,
+     (initial_line seed, (screen, (parser, (initial_utf8 seed, (initial_need seed,
+     (output, (change, (initial_pgrp seed, (initial_total seed, initial_generation seed))))))))))))).
+Definition store seed := Native.Export (store_program seed).
+
+Definition storage_program :=
+  dimensions <- Native.New_callback (fun _ (_ : unit) =>
+    Native.Assert_failure "lx/tty_policy_adapter.ml" 30 20) ;;
+  grid <- Native.New_callback (fun _ (_ : unit) =>
+    Native.Assert_failure "lx/tty_policy_adapter.ml" 32 14) ;;
+  make_operations dimensions grid.
+
+Definition terminal_operations t :=
+  dimensions <- Native.New_callback (fun _ (_ : unit) =>
+    screen <- Native.Call_callback tty_stream_storage.terminal_screen t ;;
+    cols <- Native.Call_callback tty_screen_storage.screen_cols screen ;;
+    rows <- Native.Call_callback tty_screen_storage.screen_rows screen ;;
+    Native.Return (rows,cols)) ;;
+  grid <- Native.New_callback (fun _ (_ : unit) =>
+    screen <- Native.Call_callback tty_stream_storage.terminal_screen t ;;
+    Native.Call_callback tty_screen_storage.screen_grid screen) ;;
+  make_operations dimensions grid.
+
+Definition create_program rows cols :=
+  native <- native_program ;;
+  ops <- storage_program ;;
+  outcome <- run_program native ops (create rows cols) ;;
+  match outcome with
+  | Policy_initial seed => store_program seed
+  | _ => Native.Assert_failure "lx/tty_policy_adapter.ml" 43 149
+  end.
+
+Definition default_termios_program (_ : unit) :=
+  native <- native_program ;;
+  ops <- storage_program ;;
+  result <- run_program native ops (default_termios tt) ;;
+  match result with
+  | Policy_termios bytes => Native.Return bytes
+  | _ => Native.Assert_failure "lx/tty_policy_adapter.ml" 44 104
+  end.
+
+Definition screen_text_program t :=
+  native <- native_program ;;
+  ops <- terminal_operations t ;;
+  result <- run_program native ops (screen_text native (fun text => Policy_done (Policy_text text))) ;;
+  match result with
+  | Policy_text text => Native.Return text
+  | _ => Native.Assert_failure "lx/tty_policy_adapter.ml" 53 146
+  end.
+
+Definition screen_contains_program t needle :=
+  native <- native_program ;;
+  ops <- terminal_operations t ;;
+  result <- run_program native ops (screen_contains native needle) ;;
+  match result with
+  | Policy_bool value => Native.Return value
+  | _ => Native.Assert_failure "lx/tty_policy_adapter.ml" 54 125
+  end.
+
+Definition termios_program t (observe : (word -> word) -> bool) :=
+  bytes <- Native.Call_callback tty_stream_storage.termios t ;;
+  read <- Native.Call_callback raw_read32 tt ;;
+  convert <- Native.Call_callback raw_to_word tt ;;
+  Native.Return (observe (fun offset => convert (read bytes offset))).
+
+Definition readable_program t :=
+  input <- Native.Call_callback tty_stream_storage.input t ;;
+  length <- Native.Call_callback raw_buffer_length tt ;;
+  Native.Return (readable (length input)).
+
+Definition commands := Native.Export (
+  create <- Native.New_callback3 (fun _ rows cols (_ : unit) =>
+    create_program (match rows with Some value => value | None => default_rows end)
+                   (match cols with Some value => value | None => default_cols end)) ;;
+  create <- Native.Call_callback label_create create ;;
+  default_termios <- Native.New_callback (fun _ => default_termios_program) ;;
+  flag <- Native.New_callback3 (fun _ t offset bit => termios_program t (fun read => flag read offset bit)) ;;
+  icanon <- Native.New_callback (fun _ t => termios_program t icanon) ;;
+  echo <- Native.New_callback (fun _ t => termios_program t echo) ;;
+  icrnl <- Native.New_callback (fun _ t => termios_program t icrnl) ;;
+  onlcr <- Native.New_callback (fun _ t => termios_program t onlcr) ;;
+  text <- Native.New_callback (fun _ => screen_text_program) ;;
+  contains <- Native.New_callback2 (fun _ => screen_contains_program) ;;
+  readable <- Native.New_callback (fun _ => readable_program) ;;
+  Native.Return (create, (default_termios, (flag, (icanon, (echo, (icrnl, (onlcr, (text, (contains, readable)))))))))).
+
+Definition main := (policy_entries, native, @run_with, store, commands).

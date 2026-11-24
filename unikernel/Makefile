@@ -734,7 +734,7 @@ lx/shell_redirection.ml: ../soma/shell_redirection.soma ../soma/shell_redirectio
 lx/shell_redirection.mli: lx/shell_redirection.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_redirection
 
-lx/tty_policy.ml: ../soma/tty_policy.soma ../soma/tty_policy.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/tty_policy.ml: ../soma/tty_policy_storage.definition ../soma/tty_screen_storage.definition ../soma/tty_stream_storage.definition ../soma/tty_policy.soma ../soma/tty_policy.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py | lx/tty_screen.ml lx/tty_stream.ml
 	python3 ../soma/generate-allocator.py --module tty_policy
 
 lx/tty_policy.mli: lx/tty_policy.ml

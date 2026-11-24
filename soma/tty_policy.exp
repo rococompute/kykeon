@@ -26,3 +26,13 @@ Theorem control_offsets_advance : forall B G H R bytes offset value rest next,
 Proof. reflexivity. Qed.
 Theorem default_dimensions_retained : (default_rows,default_cols)=(40%uint63,120%uint63).
 Proof. reflexivity. Qed.
+Theorem native_dimensions_follow_live_snapshot :
+ forall B G H R intrinsic (ops : @operations B G H R) next,
+ run_step intrinsic ops (Policy_dimensions next) =
+ Native.Bind (Native.Call_callback (dimensions ops) tt)
+   (fun size => Native.Return (Native.Continue (let '(rows,cols) := size in next rows cols))).
+Proof. reflexivity. Qed.
+Theorem native_complete_action_has_no_storage_effect :
+ forall B G H R intrinsic (ops : @operations B G H R) result,
+ run_step intrinsic ops (Policy_done result) = Native.Return (Native.Finish result).
+Proof. reflexivity. Qed.

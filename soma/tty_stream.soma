@@ -129,6 +129,7 @@ Definition policy_entries:=(@feed,@write,@type_start,@read,@reply,@step).
 End Actions.
 
 Definition native_parser := parser_state Native.text_buffer.
+Definition ground : native_parser := Ground.
 Definition native_view := view Native.text_buffer.
 (** The old boundaries converted between variant types with distinct
     constructors, allocating a fresh box while borrowing the Buffer. *)
@@ -235,4 +236,4 @@ Definition read_with native ops count := Native.Export (Native.Bind (run_program
   | None => Native.Assert_failure "lx/tty_stream_adapter.ml" 65 86
   end)).
 
-Definition main := (policy_entries, copy_parser, scalar_index, screen_choice, run_with, reply_with, feed_with, write_with, type_with, read_with).
+Definition main := (policy_entries, ground, copy_parser, scalar_index, screen_choice, run_with, reply_with, feed_with, write_with, type_with, read_with).

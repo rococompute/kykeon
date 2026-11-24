@@ -14,7 +14,7 @@
 
 module Screen = Tty_screen
 module Stream = Tty_stream
-module Policy = Tty_policy_adapter
+module Policy = Tty_policy
 
 type screen = Soma_owned_c9436873a498192dff41f722ed4532ccb7ae7371f5d05acb6d088c76553e0158.t = {
   mutable rows : int;
@@ -39,7 +39,7 @@ type 'a parser_state = 'a Stream.parser_state =
 
 type pstate = Buffer.t parser_state
 
-type t = Policy.T.t = {
+type t = Soma_owned_817bbcffc1b62e6f7d92e0ef538fbc6b252618b29f13c9fb96bf8fe6d01aba04.t = {
   termios : Bytes.t; (* 36-byte kernel struct termios *)
   mutable ws_rows : int;
   mutable ws_cols : int;
@@ -58,15 +58,8 @@ type t = Policy.T.t = {
 
 let blank = Screen.blank
 
-let default_termios = Policy.default_termios
-let create = Policy.create
-let flag = Policy.flag
-let icanon = Policy.icanon
-let echo = Policy.echo
-let icrnl = Policy.icrnl
-let onlcr = Policy.onlcr
-
-(* ---------------- screen model ---------------- *)
+let create, (default_termios, (flag, (icanon, (echo, (icrnl, (onlcr, (screen_text, (screen_contains, readable)))))))) =
+  Policy.commands
 
 let scroll_up = Screen.scroll_up
 let scroll_down = Screen.scroll_down
@@ -82,10 +75,7 @@ let params = Screen.params_buffer
 let csi t b final = Screen.csi_screen t.scr (reply t) b final
 let osc t b = Screen.osc_buffer (reply t) b
 
-let screen_text = Policy.screen_text
-let screen_contains = Policy.screen_contains
 
 (* ---------------- slave side ---------------- *)
 
 (* Output from the guest (write(2) on the tty). *)
-let readable = Policy.readable

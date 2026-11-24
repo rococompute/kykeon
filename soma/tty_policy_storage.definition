@@ -1,0 +1,37 @@
+From Soma Require Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import tty_screen_storage tty_stream_storage.
+
+Local Notation word := PrimInt63.int.
+Local Notation native_grid := (Native.vector (Native.vector string)).
+
+OCaml Native Build make_screen :
+  word -> word -> native_grid -> option native_grid -> word -> word -> (word * word)%type ->
+  bool -> word -> word -> screen :=
+  "rows" "cols" "grid" "alt" "cr" "cc" "saved" "wrap_pending" "top" "bot".
+
+OCaml Native Build make_terminal :
+  Handles.buffer -> word -> word -> Native.text_buffer -> Native.text_buffer -> screen ->
+  parser -> Native.text_buffer -> word -> (string -> unit) -> (unit -> unit) ->
+  word -> word -> word -> tty :=
+  "termios" "ws_rows" "ws_cols" "input" "line" "scr" "ps" "utf8" "utf8_need"
+  "on_output" "on_change" "pgrp" "total_out" "in_gen".
+
+OCaml Native Callable terminal_creator Optional rows cols :=
+  forall (rows cols : option word), unit -> tty.
+OCaml Native Wrap label_create :
+  Native.callback (option word) (Native.callback (option word) (Native.callback unit tty)) ->
+  terminal_creator.
+
+OCaml Native External Value raw_blank : word -> word -> native_grid := "Tty_screen.blank".
+OCaml Native External Value raw_ground : parser := "Tty_stream.ground".
+OCaml Native External Value raw_bytes : word -> ascii -> Handles.buffer := "Bytes.make".
+OCaml Native External Value raw_store32 : Handles.buffer -> word -> int32 -> unit := "Bytes.set_int32_le".
+OCaml Native External Value raw_store8 : Handles.buffer -> word -> word -> unit := "Bytes.set_uint8".
+OCaml Native External Value raw_int32 : word -> int32 := "Int32.of_int".
+OCaml Native External Value raw_to_word : int32 -> word := "Int32.to_int".
+OCaml Native External Value raw_read32 : Handles.buffer -> word -> int32 := "Bytes.get_int32_le".
+OCaml Native External Value raw_substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value raw_join : string -> list string -> string := "String.concat".
+OCaml Native External Value raw_buffer_length : Native.text_buffer -> word := "Buffer.length".
