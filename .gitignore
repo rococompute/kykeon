@@ -882,3 +882,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_inspection_provider.ml
 
 /unikernel/lx/shell_inspection_provider.mli
+
+/unikernel/lx/kernel_program_storage.ml
+
+/unikernel/lx/kernel_program_storage.mli

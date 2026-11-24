@@ -1,3 +1,4 @@
+module Native_vfs = Vfs
 module S=Kernel_program
 module A=Kernel_program
 module R=Ocaml_kernel_program_reference
@@ -473,3 +474,48 @@ let ()=
  let expected=exercise true in let actual=exercise false in
  contract"IO handles keep the frozen native curried closure arities"(actual=expected);
  Printf.printf"PASS: %d comparisons/contracts with full, partial and stored IO callbacks and native closure arities.\n" !count
+
+let () =
+  let module O = Kernel_objects.Layout in
+  let module Q = Kernel_proc_layout.Layout in
+  let module S = Kernel_program_storage in
+  let fd, (position, (put_position, (writers, (readers,
+    (append, (contents, (size, (clear, (slice, dummy))))))))) = S.accessors in
+  let node = Native_vfs.new_file ~mode:0o640 "sample" in
+  assert (S.file_mode node = Some 0o640);
+  assert (S.file_mode (Native_vfs.mk (Native_vfs.Dir (Stdlib.Hashtbl.create 4)) 0o755) = None);
+  let pipe = Kernel_network_storage.make_pipe_storage 8 2 3 4 in
+  let make flags kind : O.obj = { k = kind; fl = flags; pos = 0; refs = 1; opath = "" } in
+  let reader = S.new_object make 17 (Kernel_program.Program_pipe_read pipe) in
+  let writer = S.new_object make 18 (Kernel_program.Program_pipe_write pipe) in
+  (match reader.k, writer.k with O.PipeR read, O.PipeW write ->
+    assert (read == pipe && write == pipe) | _ -> assert false);
+  (match S.read_object reader with Kernel_program.Program_read_pipe value ->
+     assert (value == pipe) | _ -> assert false);
+  (match S.read_object (make 0 (O.Reg node)) with Kernel_program.Program_read_regular value ->
+     assert (value == node) | _ -> assert false);
+  assert (S.read_object writer = Kernel_program.Program_read_other);
+  put_position reader 42;
+  assert (position reader = 42 && reader.pos = 42);
+  append pipe "payload";
+  assert (writers pipe = 3 && size pipe = 7 && contents pipe = "payload" && slice pipe 2 3 = "ylo");
+  readers pipe 19;
+  assert (pipe.readers = 19);
+  clear pipe;
+  assert (size pipe = 0);
+  let descriptors = Stdlib.Hashtbl.create 4 in
+  let proc : Q.proc =
+    { process_state = Kernel_process.initial 91 None descriptors (Stdlib.Hashtbl.create 4) } in
+  Stdlib.Hashtbl.replace descriptors 8 { O.obj=reader; cloexec=false };
+  let get (proc : Q.proc) number = Stdlib.Hashtbl.find_opt proc.process_state.P.proc_fds number in
+  assert (Option.get (fd get proc 8) == reader && fd get proc 9 = None);
+  let pending = [7; 8] in
+  let spec : Kernel_program.program_thread_spec =
+    { program_tid=123; program_clear_tid=2; program_alive=false; program_mask=15;
+      program_stack_pointer=100; program_stack_flags=3; program_stack_size=8192;
+      program_pending=pending } in
+  let first = dummy proc 88 spec and second = dummy proc 89 spec in
+  assert (first.proc == proc && first.tid = 123 && first.ctx = 88 && first.pending == pending);
+  assert (first.altstack = (100,3,8192) && first.altstack != second.altstack);
+  assert (first.clear_tid = 2 && not first.alive && first.sigmask = 15 && first.interrupt = None);
+  Printf.printf "PASS: checked program storage preserves file/pipe/descriptor/thread aliases and live mutations.\n"

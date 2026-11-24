@@ -1,0 +1,46 @@
+(** Bind program creation and streaming to the real file, object and pipe storage. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_proc_layout_native kernel_objects_native vfs_storage_native kernel_program_storage_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition file_mode :=
+  Native.Export (
+    kind <- raw kind_of_node ;; mode <- raw node_mode ;; select <- raw select_file ;;
+    let file receiver _ := Some (mode receiver) in
+    let other (_ : node) (_ : unit) := None in
+    Native.Return (fun receiver => select file other other other other receiver (kind receiver))).
+
+Definition read_object :=
+  Native.Export (
+    kind <- raw kind_of_object ;; select <- raw select_read ;;
+    regular <- raw view_regular ;; pipe <- raw view_pipe ;; tty <- raw view_tty ;; other <- raw view_other ;;
+    Native.Return (fun owner => select regular other tty pipe other pipe other other
+      other other other other other (kind owner))).
+
+Definition new_object :=
+  Native.Export (
+    select <- raw choose_object ;; null <- raw null_kind ;; borrow <- raw borrow ;;
+    let select := select null (borrow pipe_reader) (borrow pipe_writer) in
+    Native.Return (fun (allocate : PrimInt63.int -> okind -> obj) flags description => allocate flags (select description))).
+
+Definition accessors :=
+  Native.Export (
+    position <- raw position ;; put_position <- raw put_position ;;
+    as_descriptor <- raw as_descriptor ;; object <- raw fd_object ;;
+    buffer <- raw pipe_buffer ;; writers <- raw writers ;; readers <- raw readers ;;
+    append <- raw append ;; contents <- raw contents ;; size <- raw size ;; clear <- raw clear ;;
+    slice <- raw slice ;;
+    create <- raw thread_record ;; dummy <- raw make_thread ;;
+    let find (get : proc -> PrimInt63.int -> option descriptor) owner number :=
+      match get owner number with Some fd => Some (object (as_descriptor fd)) | None => None end in
+    Native.Return (find,(position,(put_position,(writers,(readers,
+      ((fun p text => append (buffer p) text),
+       ((fun p => contents (buffer p)),
+        ((fun p => size (buffer p)),
+         ((fun p => clear (buffer p)),
+          ((fun p offset length => slice (buffer p) offset length), dummy create))))))))))).
+
+Definition main := (file_mode,read_object,new_object,accessors).

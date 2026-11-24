@@ -576,4 +576,26 @@ Definition run_builtin_native process ctx name argv env := Native.Export
  (Native.Bind (perform_program (run_builtin process ctx name argv env)) (fun _ => Native.Return tt)).
 End NativeExecution.
 
-Definition main:=(@perform,@synchronous,@run_program_native,@run_builtin_native,@spawn_program,@run_program,@run_builtin,@read_loop_step,@write_loop_step,@regular_read,@environment_pairs,@env_step,@drain_step,@exited_step,@finish_child,@exit_code).
+Definition view_read_pipe {N B D : Type} := @Program_read_pipe N B D.
+Definition view_read_tty {N B D : Type} := @Program_read_tty N B D.
+Definition view_read_regular {N B D : Type} := @Program_read_regular N B D.
+Definition view_read_other {N B D : Type} (_ : unit) := @Program_read_other N B D.
+
+Definition select_object {B K : Type} (null : K) (reader writer : B -> K) kind :=
+  match kind with
+  | Program_null => null
+  | Program_pipe_read pipe => reader pipe
+  | Program_pipe_write pipe => writer pipe
+  end.
+
+Definition build_thread {P C T : Type}
+    (construct : PrimInt63.int -> P -> C -> PrimInt63.int -> bool -> PrimInt63.int ->
+      Native.triple PrimInt63.int PrimInt63.int PrimInt63.int -> list PrimInt63.int ->
+      option (unit -> unit) -> T)
+    owner context spec :=
+  construct (program_tid spec) owner context (program_clear_tid spec) (program_alive spec)
+    (program_mask spec)
+    (Native.Triple (program_stack_pointer spec) (program_stack_flags spec) (program_stack_size spec))
+    (program_pending spec) None.
+
+Definition main:=(@perform,@synchronous,@run_program_native,@run_builtin_native,@spawn_program,@run_program,@run_builtin,@read_loop_step,@write_loop_step,@regular_read,@environment_pairs,@env_step,@drain_step,@exited_step,@finish_child,@exit_code,@view_read_pipe,@view_read_tty,@view_read_regular,@view_read_other,@select_object,@build_thread).

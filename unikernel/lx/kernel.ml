@@ -493,9 +493,13 @@ let do_execve_ref : (thread -> string -> string list -> string list -> int Lwt.t
    is its exit status, or None for a name that is not such a program. *)
 module Program = Kernel_program
 module Program_runtime = Kernel_program
-let program_effects = {
+let program_effects =
+  let fd, (position, (put_position, (writers, (readers,
+    (append, (contents, (size, (clear, (buffer_slice, dummy))))))))) =
+    Kernel_program_storage.accessors in
+  {
   Program_runtime.NativeBindings.find=(fun p cwd env path -> let lookup={process_state=Process.with_cwd p.process_state cwd} in find_exec lookup env path);
-  mode=(fun node -> match node.Vfs.kind with File _ -> Some node.mode | _ -> None);
+  mode=Kernel_program_storage.file_mode;
   head=Elf.head;input=(fun input -> input ());make_sink=Fun.id;
   new_process=(fun parent -> new_proc ?parent ());pid=process_fields.live_pid;
   space=process_fields.live_set_space;
@@ -507,9 +511,9 @@ let program_effects = {
   normalize=(fun cwd path -> Vfs.normalize ~cwd path);length=String.length;
   buffer=Kernel_network_storage.idle_pipe;
   pipe=Kernel_network_storage.make_pipe_storage;
-  append=(fun buffer text -> Buffer.add_string buffer.pbuf text);
-  object_new=(fun fl kind -> mkobj ~fl (match kind with Program.Program_null -> Kernel_objects.null_kind | Program.Program_pipe_read p -> PipeR p | Program.Program_pipe_write p -> PipeW p));
-  install=(fun p object_ -> ignore (install_fd p object_));fd=(fun p number -> Option.map (fun fd -> fd.obj) (get_fd p number));open_object=obj_open;
+  append;
+  object_new=Kernel_program_storage.new_object (fun flags kind -> mkobj ~fl:flags kind);
+  install=(fun p object_ -> ignore (install_fd p object_));fd=fd get_fd;open_object=obj_open;
   context=Guest.ctx_new;thread=(fun p tid ctx -> new_thread ~tid p ctx);
   trace=(fun () -> !trace);
   log_spawn=(fun p argv child -> Log.info (fun m -> m "[%d] shell runs %s as [%d]" p.process_state.Process.proc_pid (String.concat " " argv) child.process_state.Process.proc_pid));
@@ -518,18 +522,13 @@ let program_effects = {
   remove=(fun pid -> Hashtbl.remove procs pid);
   error_text=(fun path errno -> Printf.sprintf "sh: %s: cannot execute (errno %d)\n" path errno);
   sink=(fun sink text -> sink text);threads=process_fields.live_threads;spawn=(fun thread -> !spawn_thread_ref thread);
-  contents=(fun buffer -> Buffer.contents buffer.pbuf);size=(fun buffer -> Buffer.length buffer.pbuf);clear=(fun buffer -> Buffer.clear buffer.pbuf);
-  writers=(fun pipe -> pipe.writers);readers=(fun pipe value -> pipe.readers <- value);
+  contents;size;clear;writers;readers;
   status=process_fields.live_status;put_status=process_fields.live_set_status;
   notify;wait=(fun () -> Lwt_condition.wait changed);
   index=(fun text -> String.index_opt text '=');slice=String.sub;
-  read_view=(fun object_ -> match object_.k with PipeR p | Sockpair {rx=p;_} -> Program.Program_read_pipe p | Tty t -> Program.Program_read_tty t | Reg n -> Program.Program_read_regular n | _ -> Program.Program_read_other);
-  buffer_slice=(fun buffer offset length -> Buffer.sub buffer.pbuf offset length);
+  read_view=Kernel_program_storage.read_object;buffer_slice;
   tty_readable=Tty.readable;tty_read=Tty.read;read_string=Vfs.read_string;
-  position=(fun object_ -> object_.pos);put_position=(fun object_ position -> object_.pos <- position);write=obj_write;
-  dummy=(fun proc ctx spec -> {tid=spec.Program.program_tid;proc;ctx;clear_tid=spec.Program.program_clear_tid;alive=spec.Program.program_alive;
-    sigmask=spec.Program.program_mask;altstack=(spec.Program.program_stack_pointer,spec.Program.program_stack_flags,spec.Program.program_stack_size);
-    pending=spec.Program.program_pending;interrupt=None});
+  position;put_position;write=obj_write;dummy;
   make_io=(fun p spawn read write env -> Shell.make_io ~spawn:(fun ~cwd ~env argv ~stdin ~out ~err -> spawn cwd env argv stdin out err)
     ~read ~write ~cwd:p.process_state.Process.proc_cwd ~env ~action:!action_hook ());
   shell_run=Shell.run;log_builtin=(fun p name status -> Log.info (fun m -> m "[%d] builtin %s exited %d" p.process_state.Process.proc_pid name status));async=Lwt.async

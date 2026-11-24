@@ -1,0 +1,63 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native kernel_objects_native vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation stack := (Native.triple word word word).
+OCaml Native External Type program_object (B : Type) := "Kernel_program.program_object".
+OCaml Native External Type read_view (N : Type; B : Type; D : Type) := "Kernel_program.program_read_view".
+OCaml Native External Type thread_spec := "Kernel_program.program_thread_spec".
+Local Abbreviation view := (read_view node pipe terminal).
+Local Abbreviation thread_config := (word -> proc -> guest_context -> word -> bool -> word ->
+  stack -> list word -> option (unit -> unit) -> thread).
+
+OCaml Native Get AsFunction kind_of_node : node -> kind := "kind".
+OCaml Native Get AsFunction node_mode : node -> word := "mode".
+OCaml Native Variant Dispatch select_file :
+  (node -> unit -> option word) -> (node -> unit -> option word) ->
+  (node -> unit -> option word) -> (node -> unit -> option word) ->
+  (node -> unit -> option word) -> node -> kind -> option word :=
+  ["File" DiscardPayload; "Dir" DiscardPayload; "Symlink" DiscardPayload;
+   "Chr" DiscardPayload; "Builtin" DiscardPayload] WithContext.
+
+OCaml Native Get AsFunction kind_of_object : obj -> okind := "k".
+OCaml Native External Value view_regular : file_node -> view := "Kernel_program.view_read_regular".
+OCaml Native External Value view_pipe : pipe -> view := "Kernel_program.view_read_pipe".
+OCaml Native External Value view_tty : terminal -> view := "Kernel_program.view_read_tty".
+OCaml Native External Value view_other : unit -> view := "Kernel_program.view_read_other".
+OCaml Native Variant Dispatch select_read :
+  (file_node -> view) -> (unit -> view) -> (terminal -> view) ->
+  (pipe -> view) -> (unit -> view) -> (pipe -> view) ->
+  (unit -> view) -> (unit -> view) -> (unit -> view) ->
+  (unit -> view) -> (unit -> view) -> (unit -> view) -> (unit -> view) ->
+  okind -> view :=
+  ["Reg"; "Dirh" DiscardPayload; "Tty"; "PipeR"; "PipeW" DiscardPayload;
+   "Sockpair" ReadFields ["rx"]; "Event" DiscardPayload; "Epoll" DiscardPayload;
+   "Timer" DiscardPayload; "Null"; "Zero"; "Rand"; "Sock" DiscardPayload].
+
+OCaml Native Get AsFunction position : obj -> word := "pos".
+OCaml Native Set AsFunction put_position : obj -> word -> unit := "pos".
+OCaml Native Get AsFunction pipe_buffer : pipe -> Native.text_buffer := "pbuf".
+OCaml Native Get AsFunction writers : pipe -> word := "writers".
+OCaml Native Set AsFunction readers : pipe -> word -> unit := "readers".
+OCaml Native External Value append : Native.text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value contents : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Value size : Native.text_buffer -> word := "Buffer.length".
+OCaml Native External Value clear : Native.text_buffer -> unit := "Buffer.clear".
+OCaml Native External Value slice : Native.text_buffer -> word -> word -> string := "Buffer.sub".
+OCaml Native Get AsFunction fd_object : fd -> obj := "obj".
+OCaml Native External Value as_descriptor : descriptor -> fd := "Fun.id".
+
+OCaml Native Constructor pipe_reader : pipe -> okind := "Kernel_objects.Layout.PipeR" 1.
+OCaml Native Constructor pipe_writer : pipe -> okind := "Kernel_objects.Layout.PipeW" 1.
+OCaml Native External Value null_kind : okind := "Kernel_objects.null_kind".
+OCaml Native External Value borrow : Native.callback pipe okind -> pipe -> okind := "Fun.id".
+OCaml Native External Value choose_object :
+  okind -> (pipe -> okind) -> (pipe -> okind) -> program_object pipe -> okind :=
+  "Kernel_program.select_object".
+
+OCaml Native Record Factory thread_record : thread_config :=
+  "tid" "proc" "ctx" "clear_tid" "alive" "sigmask" "altstack" "pending" "interrupt".
+OCaml Native External Value make_thread :
+  thread_config -> proc -> guest_context -> thread_spec -> thread := "Kernel_program.build_thread".
