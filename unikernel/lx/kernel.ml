@@ -437,14 +437,12 @@ let new_thread ?tid process context=Creation.thread creation_effects tid process
 let close_cloexec p =
   Hashtbl.filter_map_inplace (fun _ f -> Descriptor_runtime.perform (fd_effects p) (Descriptor.filter_entry f)) (p).process_state.Process.proc_fds
 
-let builtin_of_node (n : Vfs.node) = match n.kind with Builtin b -> Some b | _ -> None
+let builtin_of_node = Kernel_exec_provider.builtin_of_node
 
 module Exec = Kernel_exec
 module Exec_runtime = Kernel_exec
-let exec_search_effects = {
-  Exec_runtime.SearchBindings.cwd=(fun p -> p.process_state.Process.proc_cwd);
-  lookup=(fun cwd path -> Vfs.lookup ~cwd path); normalize=Vfs.normalize
-}
+let exec_search_effects =
+  Kernel_exec_provider.search_effects (fun cwd path -> Vfs.lookup ~cwd path) Vfs.normalize
 let find_exec p env path = Exec_runtime.find_exec_native exec_search_effects p env path
 
 let spawn_thread_ref : (thread -> unit) ref = ref (fun _ -> ())
@@ -508,39 +506,14 @@ let run_program ~cwd ~env argv =
 (* Run a dummy-shell builtin as the body of process [p]. *)
 let run_builtin p name argv env = Program_runtime.run_builtin_native program_effects p 0 name argv env
 
-let exec_effects = {
-  Exec_runtime.NativeBindings.search=exec_search_effects;
-  sp_register=Guest.r_sp; pc_register=Guest.r_pc; pstate_register=Guest.r_pstate; tls_register=Guest.r_tpidr;
-  parent=(fun th -> th.proc); builtin=builtin_of_node;
-  threads=process_fields.live_threads; same_thread=(==);
-  alive=(fun th value -> th.alive <- value);
-  assign_threads=process_fields.live_set_threads;
-  close=close_cloexec;
-  text=(fun p Exec.Exec_exe value -> p.process_state <- Process.with_exe p.process_state value);
-  texts=(fun p field value -> p.process_state <- (match field with
-    | Exec.Exec_cmdline -> Process.with_cmdline p.process_state value
-    | Exec.Exec_env -> Process.with_env p.process_state value));
-  word=(fun p field value -> p.process_state <- (match field with
-    | Exec.Exec_sigreturn -> Process.with_sigreturn_pc p.process_state value
-    | Exec.Exec_brk_low -> Process.with_brk_lo p.process_state value
-    | Exec.Exec_brk -> Process.with_brk p.process_state value
-    | Exec.Exec_brk_high -> Process.with_brk_hi p.process_state value));
-  brk_read=(fun p -> p.process_state.Process.proc_brk_lo);
-  release=release_vfork; run_builtin;
-  classify=(function Elf.Bad message -> Exec.Exec_bad_error message | Vfs.Err errno -> Exec.Exec_fs_error errno
-    | error -> Exec.Exec_unknown_error error);
-  head=Elf.head;
-  clear_maps=(fun p -> p.process_state <- Process.with_maps p.process_state []);
-  leave_fixed; drop_space;
-  without_translation=(fun body -> Guest.with_space None body);
-  load=(fun p node -> Elf.load ~claim:(claim_fixed p) ~resolve:(fun path -> Vfs.lookup ~cwd:"/" path) node);
-  image=(fun img -> {Exec.exec_maps=img.Elf.maps; exec_fixed=List.map (fun (address,length,_) -> address,length) img.Elf.fixed;
-    exec_break=img.Elf.brk; exec_entry=img.Elf.entry});
-  add_map; file_maps=process_fields.live_set_fmaps;
-  stack=(fun img argv env full -> Elf.setup_stack img ~argv ~envp:env ~execfn:full);
-  allocate=Mem.alloc; bad=(fun message -> Elf.Bad message); poke=Guest.poke; sync=Guest.sync_icache;
-  register=set_reg; warn=(fun full message -> Log.warn (fun f -> f "execve %s: %s" full message))
-}
+let exec_effects =
+  Kernel_exec_provider.make exec_search_effects Guest.r_sp Guest.r_pc Guest.r_pstate Guest.r_tpidr
+    builtin_of_node close_cloexec release_vfork run_builtin Elf.head leave_fixed drop_space
+    (fun body -> Guest.with_space None body)
+    (fun p node -> Elf.load ~claim:(claim_fixed p) ~resolve:(fun path -> Vfs.lookup ~cwd:"/" path) node)
+    add_map (fun img argv env full -> Elf.setup_stack img ~argv ~envp:env ~execfn:full)
+    Mem.alloc Guest.poke Guest.sync_icache set_reg
+    (fun full message -> Log.warn (fun f -> f "execve %s: %s" full message))
 let do_execve th path argv env = Exec_runtime.execute exec_effects th path argv env
 
 (* ---------------- clone ---------------- *)

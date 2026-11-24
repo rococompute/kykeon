@@ -346,4 +346,25 @@ Definition perform initial := Native.Export (perform_program initial).
 Definition execute thread path argv env := Native.Export (perform_program
  (begin_exec (sp_register ops) (pc_register ops) (pstate_register ops) (tls_register ops) thread path argv env)).
 End NativeExecution.
-Definition main := (@find,@find_exec_native,@perform,@execute,policy_main).
+Definition select_texts {P : Type} (cmdline environment : P -> list string -> unit)
+    owner field value :=
+  match field with Exec_cmdline => cmdline owner value | Exec_env => environment owner value end.
+Definition select_word {P : Type} (sigreturn low current high : P -> PrimInt63.int -> unit)
+    owner field value :=
+  match field with
+  | Exec_sigreturn => sigreturn owner value | Exec_brk_low => low owner value
+  | Exec_brk => current owner value | Exec_brk_high => high owner value
+  end.
+Definition classify_failure {E : Type} (bad : E -> option string) (fs : E -> option PrimInt63.int) error :=
+  match bad error with
+  | Some message => Exec_bad_error message
+  | None => match fs error with Some errno => Exec_fs_error errno | None => Exec_unknown_error error end
+  end.
+Definition keep_segments
+    (collect : (Native.triple PrimInt63.int PrimInt63.int bool -> PrimInt63.int * PrimInt63.int) ->
+       list (Native.triple PrimInt63.int PrimInt63.int bool) -> list (PrimInt63.int * PrimInt63.int)) :=
+  collect (fun segment => match segment with Native.Triple address length _ => (address,length) end).
+Definition make_search := @SearchBindings.Effects.
+Definition make_effects := @NativeBindings.Effects.
+Definition main := (@find,@find_exec_native,@perform,@execute,policy_main,
+  @select_texts,@select_word,@classify_failure,keep_segments,@make_search,@make_effects).

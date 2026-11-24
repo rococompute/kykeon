@@ -1,0 +1,33 @@
+let exec_effects = {
+  Exec_runtime.NativeBindings.search=exec_search_effects;
+  sp_register=Guest.r_sp; pc_register=Guest.r_pc; pstate_register=Guest.r_pstate; tls_register=Guest.r_tpidr;
+  parent=(fun th -> th.proc); builtin=builtin_of_node;
+  threads=process_fields.live_threads; same_thread=(==);
+  alive=(fun th value -> th.alive <- value);
+  assign_threads=process_fields.live_set_threads;
+  close=close_cloexec;
+  text=(fun p Exec.Exec_exe value -> p.process_state <- Process.with_exe p.process_state value);
+  texts=(fun p field value -> p.process_state <- (match field with
+    | Exec.Exec_cmdline -> Process.with_cmdline p.process_state value
+    | Exec.Exec_env -> Process.with_env p.process_state value));
+  word=(fun p field value -> p.process_state <- (match field with
+    | Exec.Exec_sigreturn -> Process.with_sigreturn_pc p.process_state value
+    | Exec.Exec_brk_low -> Process.with_brk_lo p.process_state value
+    | Exec.Exec_brk -> Process.with_brk p.process_state value
+    | Exec.Exec_brk_high -> Process.with_brk_hi p.process_state value));
+  brk_read=(fun p -> p.process_state.Process.proc_brk_lo);
+  release=release_vfork; run_builtin;
+  classify=(function Elf.Bad message -> Exec.Exec_bad_error message | Vfs.Err errno -> Exec.Exec_fs_error errno
+    | error -> Exec.Exec_unknown_error error);
+  head=Elf.head;
+  clear_maps=(fun p -> p.process_state <- Process.with_maps p.process_state []);
+  leave_fixed; drop_space;
+  without_translation=(fun body -> Guest.with_space None body);
+  load=(fun p node -> Elf.load ~claim:(claim_fixed p) ~resolve:(fun path -> Vfs.lookup ~cwd:"/" path) node);
+  image=(fun img -> {Exec.exec_maps=img.Elf.maps; exec_fixed=List.map (fun (address,length,_) -> address,length) img.Elf.fixed;
+    exec_break=img.Elf.brk; exec_entry=img.Elf.entry});
+  add_map; file_maps=process_fields.live_set_fmaps;
+  stack=(fun img argv env full -> Elf.setup_stack img ~argv ~envp:env ~execfn:full);
+  allocate=Mem.alloc; bad=(fun message -> Elf.Bad message); poke=Guest.poke; sync=Guest.sync_icache;
+  register=set_reg; warn=(fun full message -> Log.warn (fun f -> f "execve %s: %s" full message))
+}

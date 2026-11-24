@@ -1,0 +1,85 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native vfs_storage_native elf_layout_native exec_callables.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation names := (list string).
+Local Abbreviation ranges := (list (word * word)%type).
+Local Abbreviation segment := (Native.triple word word bool).
+Local Abbreviation state :=
+  (process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation text := (promise string).
+Local Abbreviation status := (promise word).
+Local Abbreviation continuation := (Native.callback unit status).
+OCaml Native External Type search (P : Type; N : Type) := "Kernel_exec.SearchBindings.effects".
+OCaml Native External Type effects (P : Type; T : Type; N : Type; I : Type) := "Kernel_exec.NativeBindings.effects".
+OCaml Native External Type image_view := "Kernel_exec.image_view".
+OCaml Native External Type text_field := "Kernel_exec.exec_text".
+OCaml Native External Type texts_field := "Kernel_exec.exec_texts".
+OCaml Native External Type word_field := "Kernel_exec.exec_word".
+OCaml Native External Type error_view (E : Type) := "Kernel_exec.exec_error".
+Local Abbreviation find := (search proc node).
+
+OCaml Native Get AsFunction read_state : proc -> state := "process_state".
+OCaml Native Set AsFunction write_state : proc -> state -> unit := "process_state".
+OCaml Native Get AsFunction parent : thread -> proc := "proc".
+OCaml Native Set AsFunction alive : thread -> bool -> unit := "alive".
+OCaml Native Get AsFunction node_kind : node -> kind := "kind".
+OCaml Native Case builtin : kind -> option string := "Vfs.Builtin" 1.
+OCaml Native Case bad_elf : exception_value -> option string := "Elf.Bad" 1.
+OCaml Native Case bad_vfs : exception_value -> option word := "Vfs.Err" 1.
+OCaml Native Constructor elf_error : string -> exception_value := "Elf.Bad" 1.
+OCaml Native External Value install_callback : forall (A B : Type),
+  Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value entry : forall (A B : Type),
+  (A -> B) -> Native.callback A B := "Fun.id".
+OCaml Native External Value same_thread : thread -> thread -> bool := "Stdlib.( == )".
+OCaml Native External Value cwd : state -> string := "Kernel_process.read_cwd".
+OCaml Native External Value threads : state -> list thread := "Kernel_process.read_threads".
+OCaml Native External Value with_threads : state -> list thread -> state := "Kernel_process.with_threads".
+OCaml Native External Value with_exe : state -> string -> state := "Kernel_process.with_exe".
+OCaml Native External Value with_cmdline : state -> names -> state := "Kernel_process.with_cmdline".
+OCaml Native External Value with_env : state -> names -> state := "Kernel_process.with_env".
+OCaml Native External Value with_sigreturn : state -> word -> state := "Kernel_process.with_sigreturn_pc".
+OCaml Native External Value with_brk_lo : state -> word -> state := "Kernel_process.with_brk_lo".
+OCaml Native External Value with_brk : state -> word -> state := "Kernel_process.with_brk".
+OCaml Native External Value with_brk_hi : state -> word -> state := "Kernel_process.with_brk_hi".
+OCaml Native External Value brk_read : state -> word := "Kernel_process.read_brk_lo".
+OCaml Native External Value with_maps : state -> ranges -> state := "Kernel_process.with_maps".
+OCaml Native External Value with_file_maps : state -> ranges -> state := "Kernel_process.with_fmaps".
+OCaml Native Get AsFunction image_maps : image -> ranges := "maps".
+OCaml Native Get AsFunction image_fixed : image -> list segment := "fixed".
+OCaml Native Get AsFunction image_brk : image -> word := "brk".
+OCaml Native Get AsFunction image_entry : image -> word := "entry".
+OCaml Native Record Factory project_image : ranges -> ranges -> word -> word -> image_view :=
+  "exec_maps" "exec_fixed" "exec_break" "exec_entry".
+OCaml Native External Value collect : (segment -> word * word) -> list segment -> ranges := "List.map".
+OCaml Native External Value fixed_ranges :
+  ((segment -> word * word) -> list segment -> ranges) -> list segment -> ranges := "Kernel_exec.keep_segments".
+OCaml Native External Value select_texts :
+  (proc -> names -> unit) -> (proc -> names -> unit) -> proc -> texts_field -> names -> unit :=
+  "Kernel_exec.select_texts".
+OCaml Native External Value select_word :
+  (proc -> word -> unit) -> (proc -> word -> unit) -> (proc -> word -> unit) ->
+  (proc -> word -> unit) -> proc -> word_field -> word -> unit := "Kernel_exec.select_word".
+OCaml Native External Value classify :
+  (exception_value -> option string) -> (exception_value -> option word) ->
+  exception_value -> error_view exception_value := "Kernel_exec.classify_failure".
+OCaml Native External Value build_search :
+  (proc -> string) -> (string -> string -> option node) -> normalizer -> find := "Kernel_exec.make_search".
+OCaml Native External Value build :
+  find -> nat -> nat -> nat -> nat -> (thread -> proc) -> (node -> option string) ->
+  (proc -> list thread) -> (thread -> thread -> bool) -> (thread -> bool -> unit) ->
+  (proc -> list thread -> unit) -> (proc -> unit) ->
+  (proc -> text_field -> string -> unit) -> (proc -> texts_field -> names -> unit) ->
+  (proc -> word_field -> word -> unit) -> (proc -> word) ->
+  (proc -> unit) -> (proc -> string -> names -> names -> unit) ->
+  (exception_value -> error_view exception_value) -> (node -> nat -> text) ->
+  (proc -> unit) -> (proc -> unit) -> (proc -> unit) ->
+  Native.callback continuation status -> (proc -> node -> promise image) ->
+  (image -> image_view) -> (proc -> word -> word -> unit) -> (proc -> ranges -> unit) ->
+  (image -> names -> names -> string -> word * (word * word)) ->
+  (word -> option word) -> (string -> exception_value) ->
+  (word -> string -> unit) -> (unit -> unit) -> (thread -> nat -> word -> unit) ->
+  (string -> string -> unit) -> effects proc thread node image := "Kernel_exec.make_effects".

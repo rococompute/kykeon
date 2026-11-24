@@ -1,0 +1,57 @@
+(** Bind exec to live process ownership, checked ELF loading and native fault slots. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native vfs_storage_native elf_layout_native exec_callables
+       kernel_exec_provider_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition patch {P S V : Type} (read : P -> S) (write : P -> S -> unit)
+    (update : S -> V -> S) owner value :=
+  write owner (update (read owner) value).
+
+Definition search_effects :=
+  Native.Export (
+    read <- raw read_state ;; cwd <- raw cwd ;; build <- raw build_search ;;
+    Native.Return (build (fun p => cwd (read p)))).
+
+Definition builtin_of_node :=
+  Native.Export (
+    read_kind <- raw node_kind ;; borrow <- raw (install_callback kind (option string)) ;;
+    Native.Return (fun node => borrow builtin (read_kind node))).
+
+Definition make :=
+  Native.Export (
+    read <- raw read_state ;; write <- raw write_state ;;
+    parent <- raw parent ;; same <- raw same_thread ;; alive <- raw alive ;;
+    threads <- raw threads ;; with_threads <- raw with_threads ;;
+    with_exe <- raw with_exe ;; with_cmdline <- raw with_cmdline ;; with_env <- raw with_env ;;
+    with_sigreturn <- raw with_sigreturn ;; with_brk_lo <- raw with_brk_lo ;;
+    with_brk <- raw with_brk ;; with_brk_hi <- raw with_brk_hi ;; brk <- raw brk_read ;;
+    maps <- raw with_maps ;; file_maps <- raw with_file_maps ;;
+    install_bad <- raw (install_callback exception_value (option string)) ;;
+    install_fs <- raw (install_callback exception_value (option word)) ;;
+    make_bad <- raw (install_callback string exception_value) ;; classify <- raw classify ;;
+    encode_callback <- raw (entry (Native.callback unit (promise word)) (promise word)) ;;
+    img_maps <- raw image_maps ;; img_fixed <- raw image_fixed ;;
+    img_brk <- raw image_brk ;; img_entry <- raw image_entry ;;
+    project <- raw project_image ;; collect <- raw collect ;; ranges <- raw fixed_ranges ;;
+    select_texts <- raw select_texts ;; select_word <- raw select_word ;; build <- raw build ;;
+    Native.Return (fun search sp pc pstate tls builtin close release run_builtin head
+      leave_fixed drop_space without_translation load add_map stack allocate poke sync register warn =>
+      let image view := project (img_maps view) (ranges collect (img_fixed view)) (img_brk view) (img_entry view) in
+      build search sp pc pstate tls parent builtin (fun p => threads (read p)) same alive
+        (patch read write with_threads) close (fun p _ value => patch read write with_exe p value)
+        (select_texts (patch read write with_cmdline) (patch read write with_env))
+        (select_word (patch read write with_sigreturn) (patch read write with_brk_lo)
+          (patch read write with_brk) (patch read write with_brk_hi))
+        (fun p => brk (read p)) release run_builtin
+        (classify (install_bad bad_elf) (install_fs bad_vfs)) head
+        (fun p => patch read write maps p nil) leave_fixed drop_space
+        (encode_callback without_translation) load image add_map (patch read write file_maps)
+        stack allocate (make_bad elf_error) poke sync register warn)).
+
+Definition main := (search_effects,builtin_of_node,make).

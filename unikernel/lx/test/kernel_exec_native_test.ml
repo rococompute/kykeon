@@ -228,3 +228,52 @@ let search_lifetime_matrix ()=
 let ()=
  promise_probes();translation_probes();catch_probes();error_and_alias_probes();search_probes();long_work_probes();lifetime_probes();primitive_lifetime_matrix();search_lifetime_matrix();
  Printf.printf"PASS: %d native exec boundary contracts: frozen adapter, exact promises/labels/aliases/exceptions, cancellation/context, scope reentry, 100001-item work and Weak lifetimes.\n" !count
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module P = Kernel_process in
+  let module E = Kernel_exec in
+  let module S = Kernel_exec_provider in
+  let proc : O.proc =
+    { process_state = P.initial 50 None (Stdlib.Hashtbl.create 4) (Stdlib.Hashtbl.create 4) } in
+  let thread : O.thread =
+    { tid=51; proc; ctx=88; clear_tid=0; alive=true; sigmask=0;
+      altstack=(0,2,0); pending=[]; interrupt=None } in
+  let search = S.search_effects (fun _ _ -> None) Vfs.normalize in
+  proc.process_state <- P.with_cwd proc.process_state "/live";
+  assert (search.E.SearchBindings.cwd proc = "/live");
+  let effects = S.make search 31 32 33 34 S.builtin_of_node
+    (fun _ -> ()) (fun _ -> ()) (fun _ _ _ _ -> ())
+    (fun _ _ -> Lwt.return "")
+    (fun _ -> ()) (fun _ -> ()) (fun body -> body ())
+    (fun _ _ -> Lwt.fail Exit) (fun _ _ _ -> ()) (fun _ _ _ _ -> (0,(0,0)))
+    (fun _ -> None) (fun _ _ -> ()) (fun () -> ()) (fun _ _ _ -> ()) (fun _ _ -> ()) in
+  assert (effects.parent thread == proc && effects.same_thread thread thread);
+  effects.alive thread false;
+  assert (not thread.alive);
+  effects.assign_threads proc [thread];
+  assert (List.hd (effects.threads proc) == thread);
+  let name = Bytes.to_string (Bytes.of_string "/program") and environ = ["VALUE=X"] in
+  effects.text proc E.Exec_exe name;
+  effects.texts proc E.Exec_cmdline [name];
+  effects.texts proc E.Exec_env environ;
+  effects.word proc E.Exec_brk_low 11;
+  effects.word proc E.Exec_brk 22;
+  effects.word proc E.Exec_brk_high 33;
+  effects.word proc E.Exec_sigreturn 44;
+  let state = proc.process_state in
+  assert (state.P.proc_exe == name && List.hd state.proc_cmdline == name && state.proc_env == environ);
+  assert (effects.brk_read proc = 11 && state.proc_brk = 22 && state.proc_brk_hi = 33 &&
+    state.proc_sigreturn_pc = 44);
+  let error = Failure name in
+  (match effects.classify error with E.Exec_unknown_error value -> assert (value == error) | _ -> assert false);
+  (match effects.classify (effects.bad name) with E.Exec_bad_error value -> assert (value == name) | _ -> assert false);
+  (match effects.classify (Vfs.Err 109) with E.Exec_fs_error 109 -> () | _ -> assert false);
+  let maps = [15,25] in
+  let elf : Elf_layout.Layout.image =
+    { entry=31; prog_entry=32; phdr=33; phnum=34; interp_base=35; brk=36;
+      maps; fixed=[18,19,true;21,22,false] } in
+  let observed = effects.image elf in
+  assert (observed.exec_maps == maps && observed.exec_fixed = [18,19;21,22] &&
+    observed.exec_break = 36 && observed.exec_entry = 31);
+  Printf.printf "PASS: checked exec providers preserve live process aliases, exact native fault slots and ELF layout.\n"

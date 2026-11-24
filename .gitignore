@@ -906,3 +906,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_signal_provider.ml
 
 /unikernel/lx/kernel_signal_provider.mli
+
+/unikernel/lx/kernel_exec_provider.ml
+
+/unikernel/lx/kernel_exec_provider.mli
