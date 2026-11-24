@@ -7,6 +7,7 @@
 (copy_files# ../soma_{owned,variant,callable}_*.ml)
 (copy_files# ../*_bindings.ml)
 (copy_files# ../search_command_native.mli)
+(copy_files# ../vfs_content.mli)
 (copy_files# ../pinbox_protocol.mli)
 (copy_files# ../boot_network.mli)
 (copy_files# ../kernel_descriptor.mli)
