@@ -25,23 +25,7 @@ let boot_arguments =
       Mirage_runtime.register_arg Arg.(value & opt (enum spec.B.console_values) spec.B.console_default & info metadata.B.option_names ?doc:metadata.B.option_doc));
   } `Raw `Screen `Quiet console_occurrence
 
-let cmd = Lx.Boot_arguments.register_string boot_arguments
-let envs = Lx.Boot_arguments.register_strings boot_arguments
-let cwd = Lx.Boot_arguments.register_string boot_arguments
-let rows = Lx.Boot_arguments.register_integer boot_arguments
-let cols = Lx.Boot_arguments.register_integer boot_arguments
-let keys = Lx.Boot_arguments.register_string boot_arguments
-let console = Lx.Boot_arguments.register_console boot_arguments
-let nameserver = Lx.Boot_arguments.register_string boot_arguments
-let broker = Lx.Boot_arguments.register_string boot_arguments
-let trace = Lx.Boot_arguments.register_flag boot_arguments
-let dumps = Lx.Boot_arguments.register_strings boot_arguments
-let timeout = Lx.Boot_arguments.register_integer boot_arguments
-let stdin_null = Lx.Boot_arguments.register_flag boot_arguments
-let workspace_backend = Lx.Boot_arguments.register_string boot_arguments
-let workspace_token = Lx.Boot_arguments.register_string boot_arguments
-let jj_init = Lx.Boot_arguments.register_string boot_arguments
-let workspace_root = Lx.Boot_arguments.register_string boot_arguments
+let argument_getters = Lx.Boot_arguments.register_public boot_arguments
 
 (* split a command line like sh: single and double quotes, and backslash
    escapes outside single quotes (so 'it'\''s' works) *)
@@ -56,7 +40,7 @@ let lay_down_system () = Lx.Boot_layout.run {
     |Lx.Boot_layout.Symbolic_link target -> Lx.Vfs.Symlink target
     |Lx.Boot_layout.Builtin name -> Lx.Vfs.Builtin name) mode);
   install_node=Lx.Vfs.install;lookup_node=Lx.Vfs.lookup ~cwd:"/";write_file=Lx.Vfs.write_file;
-  read_broker=broker;read_nameserver=nameserver;parent_path=Filename.dirname;
+  read_broker=argument_getters.getter_broker;read_nameserver=argument_getters.getter_nameserver;parent_path=Filename.dirname;
 } Lx.Shell.builtins
 
 let key_name = Lx.Boot_policy.key_name
@@ -104,7 +88,7 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
       Lx.Boot_setup.network=(fun () -> N.make s);
       install_network=(fun network -> Lx.Net.stack := Some network);allow;egress=egress_policy;
       install_allowed=(fun allowed -> Lx.Net.allowed := allowed);memory=Lx.Mem.init;
-      clock=(fun () -> Lx.Vfs.now := Lx.Kernel.real_s);trace;
+      clock=(fun () -> Lx.Vfs.now := Lx.Kernel.real_s);trace=argument_getters.getter_trace;
       install_trace=(fun trace -> Lx.Kernel.trace := trace);info=(fun () -> B.get_info b);
       sector=(fun info -> info.Mirage_block.sector_size);
       sectors=(fun info -> Int64.to_int info.Mirage_block.size_sectors);
@@ -112,17 +96,17 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
       format_error=(fun error -> Fmt.str "rootfs read: %a" B.pp_error error);
       disk=(fun sector size reader -> Lx.Blk.v ~sector ~size reader);
       install_disk=(fun disk -> Lx.Vfs.disk := Some disk);mount=Lx.Tar.load;
-      system=lay_down_system;stubs=Lx.Stubs.install;backend=workspace_backend;
-      backend_parts=String.split_on_char ':';integer=int_of_string;root=workspace_root;token=workspace_token;
+      system=lay_down_system;stubs=Lx.Stubs.install;backend=argument_getters.getter_workspace_backend;
+      backend_parts=String.split_on_char ':';integer=int_of_string;root=argument_getters.getter_workspace_root;token=argument_getters.getter_workspace_token;
       create_workspace=(fun host port token root -> Lx.Workspace.create ~host ~port ~token ~root);
       fetch=Lx.Workspace.fetch;
     } in
     Lx.Boot_setup.run operations (fun size n workspace ->
-    let env = merge_env default_env (envs ()) in
+    let env = merge_env default_env (argument_getters.getter_envs ()) in
     (* the workspace as a jj repository: jj st and jj diff then show what the
        agent changed since the run began *)
     Lx.Boot_jj.run {
-      setting=jj_init;lookup=Lx.Vfs.lookup ~cwd:"/";clock=Lx.Kernel.mono_ns;
+      setting=argument_getters.getter_jj_init;lookup=Lx.Vfs.lookup ~cwd:"/";clock=Lx.Kernel.mono_ns;
       run_program=(fun cwd env argv -> Lx.Kernel.run_program ~cwd ~env argv);
       missing=(fun dir -> Logs.warn (fun m -> m "--jj-init %s: no /usr/bin/jj" dir));
       failed=(fun dir rc error -> Logs.warn (fun m -> m "--jj-init %s: jj exited %d: %s" dir rc (String.trim error)));
@@ -134,21 +118,21 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
       Lx.Boot_run.image_end=(fun () -> snd (Lx.Guest.image_bounds ()));
       summary=(fun n size img_end -> Logs.info (fun m -> m "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x"
         n (size lsr 20) Lx.Mem.lo !Lx.Mem.hi (Lx.Mem.total_free () lsr 20) img_end));
-      cols;rows;terminal=(fun rows cols -> Lx.Tty.create ~rows ~cols ());
+      cols=argument_getters.getter_cols;rows=argument_getters.getter_rows;terminal=(fun rows cols -> Lx.Tty.create ~rows ~cols ());
       notify=(fun tty -> tty.Lx.Tty.on_change <- Lx.Kernel.notify);
-      console=(fun () -> match console () with `Raw -> R.Console_raw | `Screen -> R.Console_screen | `Quiet -> R.Console_quiet);
+      console=(fun () -> match argument_getters.getter_console () with `Raw -> R.Console_raw | `Screen -> R.Console_screen | `Quiet -> R.Console_quiet);
       raw_output=(fun tty -> tty.Lx.Tty.on_output <- Lx.Guest.console_write);
-      command=cmd;words;log_exec=(fun argv -> Logs.info (fun m -> m "exec %s" (String.concat " " argv)));
-      now=Lx.Kernel.mono_ns;async=Lwt.async;sleep_ms=(fun ms -> Mirage_sleep.ns (Duration.of_ms ms));keys;drive;
-      stdin_null;cwd;init=(fun tty argv env cwd stdin_null -> Lx.Kernel.start_init ~argv ~env ~cwd ~tty ~stdin_null);
-      timeout;sleep_seconds=(fun seconds -> Mirage_sleep.ns (Duration.of_sec seconds));pick=Lwt.pick;
+      command=argument_getters.getter_cmd;words;log_exec=(fun argv -> Logs.info (fun m -> m "exec %s" (String.concat " " argv)));
+      now=Lx.Kernel.mono_ns;async=Lwt.async;sleep_ms=(fun ms -> Mirage_sleep.ns (Duration.of_ms ms));keys=argument_getters.getter_keys;drive;
+      stdin_null=argument_getters.getter_stdin_null;cwd=argument_getters.getter_cwd;init=(fun tty argv env cwd stdin_null -> Lx.Kernel.start_init ~argv ~env ~cwd ~tty ~stdin_null);
+      timeout=argument_getters.getter_timeout;sleep_seconds=(fun seconds -> Mirage_sleep.ns (Duration.of_sec seconds));pick=Lwt.pick;
       elapsed=(fun start now -> float_of_int (now - start) /. 1e9);
       show_final=(fun tty -> show_screen tty "final");
       log_exit=(fun code dt -> Logs.info (fun m -> m "agent exited with status %d after %.2fs and %d system calls" code dt !Lx.Kernel.syscalls));
       log_timeout=(fun dt -> Logs.info (fun m -> m "timeout after %.2fs and %d system calls" dt !Lx.Kernel.syscalls));
       checkpoint=Lx.Workspace.checkpoint;
       checkpoint_error=(fun e -> Logs.err (fun m -> m "workspace checkpoint failed: %s" (Printexc.to_string e)));
-      dump_paths=dumps;lookup=(fun path -> Lx.Vfs.lookup ~cwd:"/" path);
+      dump_paths=argument_getters.getter_dumps;lookup=(fun path -> Lx.Vfs.lookup ~cwd:"/" path);
       kind=(fun node -> match node.Lx.Vfs.kind with File _ -> R.Node_file | Dir h -> R.Node_directory h | _ -> R.Node_other);
       read=Lx.Vfs.read_string;entries=(fun h -> Hashtbl.fold (fun k _ acc -> k :: acc) h []);sort=List.sort compare;
       dump_file=(fun path text -> Logs.info (fun m -> m "----- dump %s (%d bytes) -----" path (String.length text)));

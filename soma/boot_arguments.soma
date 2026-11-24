@@ -98,6 +98,65 @@ Definition register_flag (runner : registration) :=
   register runner (fun value => match value with Flag_false spec => Some spec | _ => None end) flag_false.
 Definition register_console (runner : registration) :=
   register runner (fun value => match value with Console_option spec => Some spec | _ => None end) console_option.
+(** Each getter is published only after its own native registration returns.
+    Allow remains a separate site after the other boot declarations. *)
+Record public_getters := {
+  getter_cmd : Native.entry S;
+  getter_envs : Native.entry L;
+  getter_cwd : Native.entry S;
+  getter_rows : Native.entry I;
+  getter_cols : Native.entry I;
+  getter_keys : Native.entry S;
+  getter_console : Native.entry C;
+  getter_nameserver : Native.entry S;
+  getter_broker : Native.entry S;
+  getter_trace : Native.entry B;
+  getter_dumps : Native.entry L;
+  getter_timeout : Native.entry I;
+  getter_stdin_null : Native.entry B;
+  getter_workspace_backend : Native.entry S;
+  getter_workspace_token : Native.entry S;
+  getter_jj_init : Native.entry S;
+  getter_workspace_root : Native.entry S
+}.
+
+Definition register_public (runner : registration) : public_getters :=
+  let cmd := register_string runner in
+  let envs := register_strings runner in
+  let cwd := register_string runner in
+  let rows := register_integer runner in
+  let cols := register_integer runner in
+  let keys := register_string runner in
+  let console := register_console runner in
+  let nameserver := register_string runner in
+  let broker := register_string runner in
+  let trace := register_flag runner in
+  let dumps := register_strings runner in
+  let timeout := register_integer runner in
+  let stdin_null := register_flag runner in
+  let workspace_backend := register_string runner in
+  let workspace_token := register_string runner in
+  let jj_init := register_string runner in
+  let workspace_root := register_string runner in
+  {|
+    getter_cmd := cmd;
+    getter_envs := envs;
+    getter_cwd := cwd;
+    getter_rows := rows;
+    getter_cols := cols;
+    getter_keys := keys;
+    getter_console := console;
+    getter_nameserver := nameserver;
+    getter_broker := broker;
+    getter_trace := trace;
+    getter_dumps := dumps;
+    getter_timeout := timeout;
+    getter_stdin_null := stdin_null;
+    getter_workspace_backend := workspace_backend;
+    getter_workspace_token := workspace_token;
+    getter_jj_init := jj_init;
+    getter_workspace_root := workspace_root
+  |}.
 End Registration.
 
-Definition main:=(initial,advance,@select,@console_choices,order,@create,@register_string,@register_strings,@register_integer,@register_flag,@register_console).
+Definition main:=(initial,advance,@select,@console_choices,order,@create,@register_string,@register_strings,@register_integer,@register_flag,@register_console,@register_public).
