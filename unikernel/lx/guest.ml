@@ -57,43 +57,42 @@ let current_space () = Lwt.get space_key
 [@@@alert "+deprecated"]
 
 module Policy=Guest_memory
-module Memory=Guest_memory_adapter
 let native:space Policy.intrinsics={Policy.current=current_space;native_lo=(fun sp->sp.lo);native_hi=(fun sp->sp.hi);
  native_delta=(fun sp->sp.delta);native_cow_lo=(fun sp->sp.cow_lo);native_cow_hi=(fun sp->sp.cow_hi);native_page=(fun sp address->sp.page address)}
-let memory_ops={Memory.strlen=raw_strlen}
+let length_primitive=raw_strlen
 let xl sp address=Policy.xl native sp address
 let tr address=Policy.tr native address
 let run_end sp address=Policy.run_end native sp address
-let pieces address length callback=Memory.pieces native memory_ops address length callback
+let pieces address length callback=Policy.run_pieces native length_primitive address length callback
 
-let storage={Memory.bytes=Bytes.create;bytes_string=Bytes.unsafe_to_string;string_bytes=Bytes.unsafe_of_string;
+let storage={Policy.bytes=Bytes.create;bytes_string=Bytes.unsafe_to_string;string_bytes=Bytes.unsafe_of_string;
  blit=(fun text buffer offset count->Bytes.blit_string text 0 buffer offset count);word16=(fun buffer value->Bytes.set_uint16_le buffer 0 value);
- peek=raw_peek;poke=raw_poke_sub;set=raw_memset;move=raw_memmove;array_write=raw_poke_ba;array_read=raw_peek_ba;
+ peek_bytes=raw_peek;poke_bytes=raw_poke_sub;fill_bytes=raw_memset;move=raw_memmove;array_write=raw_poke_ba;array_read=raw_peek_ba;
  get64=raw_get_u64;get32=raw_get_u32;set64=raw_set_u64;set32=raw_set_u32;
  console=(fun buffer count->console_write_sub buffer 0 count);raw_strlen}
 let done_unit()=Policy.Finish Policy.Unit
 let done_text value=Policy.Finish(Policy.Text value)
 let done_texts values=Policy.Finish(Policy.Texts values)
-let peek address count=Memory.text native storage(Policy.peek native address count done_text)
-let poke_sub address buffer offset count=Memory.unit native storage(Policy.poke_sub address buffer offset count done_unit)
-let memset address value count=Memory.unit native storage(Policy.memset address value count done_unit)
+let peek address count=Policy.run_text native storage(Policy.peek native address count done_text)
+let poke_sub address buffer offset count=Policy.run_unit native storage(Policy.poke_sub address buffer offset count done_unit)
+let memset address value count=Policy.run_unit native storage(Policy.memset address value count done_unit)
 let memmove destination source count=raw_memmove(tr destination)(tr source)count
-let strlen address maximum=Memory.strlen native memory_ops address maximum
+let strlen address maximum=Policy.run_strlen native length_primitive address maximum
 let get_u64 address=raw_get_u64(tr address)
 let get_u32 address=raw_get_u32(tr address)
 let set_u64 address value=raw_set_u64(tr address)value
 let set_u32 address value=raw_set_u32(tr address)value
-let poke_ba address buffer offset count=Memory.unit native storage(Policy.poke_ba address buffer offset count done_unit)
-let peek_ba address buffer offset count=Memory.unit native storage(Policy.peek_ba address buffer offset count done_unit)
+let poke_ba address buffer offset count=Policy.run_unit native storage(Policy.poke_ba address buffer offset count done_unit)
+let peek_ba address buffer offset count=Policy.run_unit native storage(Policy.peek_ba address buffer offset count done_unit)
 
 let r_sp = 31 and r_pc = 32 and r_pstate = 33 and r_tpidr = 34
 and r_esr = 37 and r_far = 38
 
-let poke address text=Memory.unit native storage(Policy.poke String.length address text done_unit)
+let poke address text=Policy.run_unit native storage(Policy.poke String.length address text done_unit)
 let poke_cstruct address(c:Cstruct.t)=poke_ba address c.buffer c.off c.len
 let peek_cstruct address(c:Cstruct.t)=peek_ba address c.buffer c.off c.len
-let console_write text=Memory.unit native storage(Policy.console_write String.length text done_unit)
-let cstring ?(max=65536)address=Memory.text native storage(Policy.cstring native max address done_text)
-let cstring_array address=Memory.texts native storage(Policy.cstring_array address done_texts)
-let set_u16 address value=Memory.unit native storage(Policy.set_u16 address value done_unit)
+let console_write text=Policy.run_unit native storage(Policy.console_write String.length text done_unit)
+let cstring ?(max=65536)address=Policy.run_text native storage(Policy.cstring native max address done_text)
+let cstring_array address=Policy.run_texts native storage(Policy.cstring_array address done_texts)
+let set_u16 address value=Policy.run_unit native storage(Policy.set_u16 address value done_unit)
 let get_i32 address=Policy.signed32(get_u32 address)

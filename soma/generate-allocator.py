@@ -1145,6 +1145,8 @@ MODULES = {
         'missing_timespec_registers_infinite_deadline',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'guest_memory': ('guest_memory', {
+        'scalar_applies_before_advancing',
+        'raw_poke_preserves_buffer_and_range',
         'untranslated_scalar_keeps_address',
         'paged_translation_calls_original_address',
         'paged_run_end_wraps_after_page',

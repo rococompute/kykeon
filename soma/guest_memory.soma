@@ -1,5 +1,6 @@
 (** Address translation and captured-space memory traversal. Native spaces,
     storage, callbacks and raw memory operations are explicit boundaries. *)
+From Soma Require Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
@@ -25,21 +26,21 @@ Definition boundary address before candidate:=if lt address candidate&&lt candid
 Definition run_end {S} native(sp:S)address:=if paged native sp address then add(PrimInt63.lor address 4095%uint63)one
  else fold_left(boundary address)[native_lo native sp;native_hi native sp;native_cow_lo native sp;native_cow_hi native sp]high_base.
 Inductive result:=Memory_unit|Memory_word(value:PrimInt63.int).
-Inductive action S:=
+Inductive traversal S Callback :=
 |Done(value:result)
-|Apply(callback:PrimInt63.int->PrimInt63.int->PrimInt63.int->unit)(physical offset count:PrimInt63.int)(next:unit->action S)
-|Pieces(space:S)(beginning stop position:PrimInt63.int)(callback:PrimInt63.int->PrimInt63.int->PrimInt63.int->unit)(next:unit->action S)
-|Raw_strlen(address maximum:PrimInt63.int)(next:PrimInt63.int->action S)
-|String_length(space:S)(address count remaining:PrimInt63.int)(next:PrimInt63.int->action S).
-Arguments Done{S}value. Arguments Apply{S}callback physical offset count next.
-Arguments Pieces{S}space beginning stop position callback next.
-Arguments Raw_strlen{S}address maximum next. Arguments String_length{S}space address count remaining next.
-Definition pieces {S} native beginning length callback next:action S:=match current native tt with
+|Apply(callback:Callback)(physical offset count:PrimInt63.int)(next:unit->traversal S Callback)
+|Pieces(space:S)(beginning stop position:PrimInt63.int)(callback:Callback)(next:unit->traversal S Callback)
+|Raw_strlen(address maximum:PrimInt63.int)(next:PrimInt63.int->traversal S Callback)
+|String_length(space:S)(address count remaining:PrimInt63.int)(next:PrimInt63.int->traversal S Callback).
+Arguments Done{S Callback}value. Arguments Apply{S Callback}callback physical offset count next.
+Arguments Pieces{S Callback}space beginning stop position callback next.
+Arguments Raw_strlen{S Callback}address maximum next. Arguments String_length{S Callback}space address count remaining next.
+Definition pieces_with {S Callback} native beginning length callback next:traversal S Callback:=match current native tt with
 |None=>Apply callback beginning zero length next
 |Some space=>Pieces space beginning(add beginning length)beginning callback next end.
-Definition strlen {S} native address maximum next:action S:=match current native tt with
+Definition strlen_with {S Callback} native address maximum next:traversal S Callback:=match current native tt with
 |None=>Raw_strlen address maximum next|Some space=>String_length space address zero maximum next end.
-Definition step {S} native (work:action S):action S:=match work with
+Definition traversal_step {S Callback} native (work:traversal S Callback):traversal S Callback:=match work with
 |Pieces space beginning stop position callback next=>if lt position stop then
  let ending:=minimum stop(run_end native space position)in
  let physical:=xl native space position in Apply callback physical(sub position beginning)(sub ending position)
@@ -51,6 +52,12 @@ Definition step {S} native (work:action S):action S:=match work with
  if lt found chunk||le remaining chunk then next(add count found)
  else String_length space(add address chunk)(add count chunk)(sub remaining chunk)next)
 |_=>work end.
+
+Definition piece_callback := PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit.
+Definition action S := traversal S piece_callback.
+Definition pieces {S} := @pieces_with S piece_callback.
+Definition strlen {S} := @strlen_with S piece_callback.
+Definition step {S} := @traversal_step S piece_callback.
 
 
 Definition reverse {A}(values:list A):=fold_left(fun before value=>value::before)values[].
@@ -109,6 +116,150 @@ Definition vector_step (native:intrinsics S) address index before next:=get_u64 
  if PrimInt63.eqb pointer zero then next(reverse before)else cstring native 65536%uint63 pointer(fun text=>Vector address(add index one)(text::before)next)).
 Definition set_u16 address value next:=Bytes_create 2%uint63(fun buffer=>Bytes_word16 buffer value(fun _=>poke_sub address buffer zero 2%uint63 next)).
 End Wrappers.
+
+Notation "value <- before ;; after" := (Native.Bind before (fun value => after))
+  (at level 100, before at next level, right associativity).
+
+Definition advance {A R} (primitive : unit -> A) (next : A -> R) :=
+  Native.Invoke primitive (fun value => Native.Return (Native.Continue (next value))).
+
+Definition scalar_transition {S K} (native : intrinsics S) raw_strlen
+    (apply : K -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> Native.program unit)
+    (work : traversal S K) :=
+  match work with
+  | Done value => Native.Return (Native.Finish value)
+  | Apply callback physical offset count next =>
+    _ <- apply callback physical offset count ;;
+    Native.Return (Native.Continue (next tt))
+  | Raw_strlen address maximum next => advance (fun _ => raw_strlen address maximum) next
+  | phase => Native.Return (Native.Continue (traversal_step native phase))
+  end.
+
+Definition raw_piece (callback : piece_callback) physical offset count :=
+  Native.Invoke (fun _ => callback physical offset count) Native.Return.
+
+Definition run_with {S} (native : intrinsics S) raw_strlen (work : action S) :=
+  Native.Export (Native.Loop (scalar_transition native raw_strlen raw_piece) work).
+
+Definition pieces_program {S K} (native : intrinsics S) raw_strlen apply address count (callback : K) :=
+  Native.loop_then (scalar_transition native raw_strlen apply)
+    (pieces_with native address count callback (fun _ => Done Memory_unit))
+    (fun value => match value with
+      | Memory_unit => Native.Return tt
+      | _ => Native.Assert_failure "lx/guest_memory_adapter.ml" 11 167
+      end).
+
+Definition run_pieces {S} (native : intrinsics S) raw_strlen address count callback :=
+  Native.Export (pieces_program native raw_strlen raw_piece address count callback).
+
+Definition length_program {S} (native : intrinsics S) raw_strlen address maximum :=
+  Native.loop_then (scalar_transition native raw_strlen raw_piece)
+    (strlen native address maximum (fun value => Done (Memory_word value)))
+    (fun value => match value with
+      | Memory_word value => Native.Return value
+      | _ => Native.Assert_failure "lx/guest_memory_adapter.ml" 12 171
+      end).
+
+Definition run_strlen {S} (native : intrinsics S) raw_strlen address maximum :=
+  Native.Export (length_program native raw_strlen address maximum).
+
+Section Storage.
+Context {S B C : Type}.
+
+Record storage := {
+  bytes : PrimInt63.int -> B;
+  bytes_string : B -> string;
+  string_bytes : string -> B;
+  blit : string -> B -> PrimInt63.int -> PrimInt63.int -> unit;
+  word16 : B -> PrimInt63.int -> unit;
+  peek_bytes : PrimInt63.int -> PrimInt63.int -> string;
+  poke_bytes : PrimInt63.int -> B -> PrimInt63.int -> PrimInt63.int -> unit;
+  fill_bytes : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit;
+  move : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit;
+  array_write : PrimInt63.int -> C -> PrimInt63.int -> PrimInt63.int -> unit;
+  array_read : PrimInt63.int -> C -> PrimInt63.int -> PrimInt63.int -> unit;
+  get64 : PrimInt63.int -> PrimInt63.int;
+  get32 : PrimInt63.int -> PrimInt63.int;
+  set64 : PrimInt63.int -> PrimInt63.int -> unit;
+  set32 : PrimInt63.int -> PrimInt63.int -> unit;
+  console : B -> PrimInt63.int -> unit;
+  raw_strlen : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+}.
+
+Context (native : intrinsics S) (ops : storage).
+
+Definition run_job (self : Native.callback (@work B C) answer) operation physical offset count :=
+  value <- Native.Call_callback self (do_job operation physical offset count) ;;
+  match value with
+  | Unit => Native.Return tt
+  | _ => Native.Assert_failure "lx/guest_memory_adapter.ml" 43 136
+  end.
+
+Definition memory_transition self (phase : @work B C) :=
+  match phase with
+  | Finish value => Native.Return (Native.Finish value)
+  | Bytes_create length next => advance (fun _ => bytes ops length) next
+  | Bytes_string buffer next => advance (fun _ => bytes_string ops buffer) next
+  | String_bytes text next => advance (fun _ => string_bytes ops text) next
+  | Bytes_blit text buffer offset count next => advance (fun _ => blit ops text buffer offset count) next
+  | Bytes_word16 buffer value next => advance (fun _ => word16 ops buffer value) next
+  | Peek_raw address count next => advance (fun _ => peek_bytes ops address count) next
+  | Poke_raw address buffer offset count next => advance (fun _ => poke_bytes ops address buffer offset count) next
+  | Set_raw address value count next => advance (fun _ => fill_bytes ops address value count) next
+  | Move_raw destination source count next => advance (fun _ => move ops destination source count) next
+  | Array_write_raw address buffer offset count next => advance (fun _ => array_write ops address buffer offset count) next
+  | Array_read_raw address buffer offset count next => advance (fun _ => array_read ops address buffer offset count) next
+  | Get64_raw address next => advance (fun _ => get64 ops address) next
+  | Get32_raw address next => advance (fun _ => get32 ops address) next
+  | Set64_raw address value next => advance (fun _ => set64 ops address value) next
+  | Set32_raw address value next => advance (fun _ => set32 ops address value) next
+  | Console_raw buffer count next => advance (fun _ => console ops buffer count) next
+  | Traverse address count operation next =>
+    _ <- pieces_program native (raw_strlen ops) (run_job self) address count operation ;;
+    Native.Return (Native.Continue (next tt))
+  | Length address maximum next =>
+    value <- length_program native (raw_strlen ops) address maximum ;;
+    Native.Return (Native.Continue (next value))
+  | Vector address index before next =>
+    Native.Return (Native.Continue (vector_step native address index before next))
+  end.
+
+Definition memory_program work :=
+  loop <- Native.New_callback (fun self phase => Native.Loop (memory_transition self) phase) ;;
+  Native.Call_callback loop work.
+
+Definition run_memory work := Native.Export (memory_program work).
+
+Definition run_unit work := Native.Export (
+  value <- memory_program work ;;
+  match value with
+  | Unit => Native.Return tt
+  | _ => Native.Assert_failure "lx/guest_memory_adapter.ml" 48 77
+  end).
+
+Definition run_word work := Native.Export (
+  result <- memory_program work ;;
+  match result with
+  | Word value => Native.Return value
+  | _ => Native.Assert_failure "lx/guest_memory_adapter.ml" 49 86
+  end).
+
+Definition run_text work := Native.Export (
+  result <- memory_program work ;;
+  match result with
+  | Text value => Native.Return value
+  | _ => Native.Assert_failure "lx/guest_memory_adapter.ml" 50 86
+  end).
+
+Definition run_texts work := Native.Export (
+  result <- memory_program work ;;
+  match result with
+  | Texts values => Native.Return values
+  | _ => Native.Assert_failure "lx/guest_memory_adapter.ml" 51 90
+  end).
+End Storage.
+
 Definition main:=(@xl,@tr,@run_end,@pieces,@strlen,@step,high_base,high_top,
  @do_job,@peek,@poke_sub,@memset,@memmove,@poke_ba,@peek_ba,@get_u64,@get_u32,@set_u64,@set_u32,@get_i32,
- @poke,@console_write,@cstring,@cstring_array,@vector_step,@set_u16,signed32).
+ @poke,@console_write,@cstring,@cstring_array,@vector_step,@set_u16,signed32,
+ @run_with,@run_pieces,@run_strlen,@run_memory,@run_unit,@run_word,@run_text,@run_texts).

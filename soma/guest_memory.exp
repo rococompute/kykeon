@@ -9,19 +9,19 @@ Theorem paged_run_end_wraps_after_page : forall S native(space:S)address,
 Proof. intros. unfold run_end. now rewrite H. Qed.
 Theorem no_space_pieces_calls_even_nonpositive_lengths : forall S native beginning length callback next,
  @current S native tt=None->pieces native beginning length callback next=Apply callback beginning zero length next.
-Proof. intros. unfold pieces. now rewrite H. Qed.
+Proof. intros. unfold pieces, pieces_with. now rewrite H. Qed.
 Theorem translated_pieces_capture_space_once : forall S native(space:S)beginning length callback next,
  current native tt=Some space->pieces native beginning length callback next=Pieces space beginning(add beginning length)beginning callback next.
-Proof. intros. unfold pieces. now rewrite H. Qed.
+Proof. intros. unfold pieces, pieces_with. now rewrite H. Qed.
 Theorem completed_pieces_do_not_call_callback : forall S native(space:S)beginning stop position callback next,
  lt position stop=false->step native(Pieces space beginning stop position callback next)=next tt.
-Proof. intros. cbn [step]. now rewrite H. Qed.
+Proof. intros. cbn [step traversal_step]. now rewrite H. Qed.
 Theorem no_space_strlen_calls_raw_directly : forall S native address maximum next,
  @current S native tt=None->strlen native address maximum next=Raw_strlen address maximum next.
-Proof. intros. unfold strlen. now rewrite H. Qed.
+Proof. intros. unfold strlen, strlen_with. now rewrite H. Qed.
 Theorem translated_strlen_captures_space_once : forall S native(space:S)address maximum next,
  current native tt=Some space->strlen native address maximum next=String_length space address zero maximum next.
-Proof. intros. unfold strlen. now rewrite H. Qed.
+Proof. intros. unfold strlen, strlen_with. now rewrite H. Qed.
 Theorem completed_action_stable : forall S native result,@step S native(Done result)=Done result.
 Proof. reflexivity. Qed.
 Theorem active_piece_uses_original_offsets : forall S native(space:S)beginning stop position callback next,
@@ -29,7 +29,7 @@ Theorem active_piece_uses_original_offsets : forall S native(space:S)beginning s
  let ending:=minimum stop(run_end native space position)in
  Apply callback(xl native space position)(sub position beginning)(sub ending position)
  (fun _=>Pieces space beginning stop ending callback next).
-Proof. intros. cbn [step]. now rewrite H. Qed.
+Proof. intros. cbn [step traversal_step]. now rewrite H. Qed.
 Theorem strlen_response_preserves_original_progression : forall S native(space:S)address count remaining next,
  step native(String_length space address count remaining next)=
  let chunk:=minimum remaining(sub(run_end native space address)address)in
@@ -62,4 +62,17 @@ Theorem string_length_precedes_poke_conversion : forall B C length address text 
 Proof. reflexivity. Qed.
 Theorem signed32_keeps_original_mask : forall value,
  signed32 value=if negb(PrimInt63.eqb(PrimInt63.land value 2147483648%uint63)zero)then sub value 4294967296%uint63 else value.
+Proof. reflexivity. Qed.
+
+Theorem scalar_applies_before_advancing : forall S K (native : intrinsics S) raw_strlen
+    apply callback physical offset count (next : unit -> traversal S K),
+  scalar_transition native raw_strlen apply (Apply callback physical offset count next) =
+  Native.Bind (apply callback physical offset count) (fun _ => Native.Return (Native.Continue (next tt))).
+Proof. reflexivity. Qed.
+
+Theorem raw_poke_preserves_buffer_and_range : forall S B C (native : intrinsics S)
+    (ops : @storage B C) self address buffer offset count next,
+  @memory_transition S B C native ops self (Poke_raw address buffer offset count next) =
+  Native.Invoke (fun _ => @poke_bytes B C ops address buffer offset count)
+    (fun value => Native.Return (Native.Continue (next value))).
 Proof. reflexivity. Qed.
