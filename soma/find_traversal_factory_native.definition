@@ -1,0 +1,52 @@
+From Soma Require Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import find_entry.
+
+OCaml Native External Type traversal_intrinsics := "Find_traversal.native_intrinsics".
+OCaml Native External Type node_kind := "Vfs.kind".
+
+OCaml Native Get kind_of : node -> node_kind := "kind".
+OCaml Native Tag is_link : node_kind -> bool := "Vfs.Symlink" 1.
+OCaml Native Tag is_directory : node_kind -> bool := "Vfs.Dir" 1.
+OCaml Native Tag is_filesystem_error : Handles.exception_value -> bool := "Vfs.Err" 1.
+OCaml Native External Callback resolve_follow :
+  forall (follow : bool) (cwd : string), string -> (node * string)%type := "Vfs.resolve".
+OCaml Native External Callback resolve_default :
+  forall (cwd : string), string -> (node * string)%type := "Vfs.resolve".
+
+OCaml Native External Value read_ref : forall (A : Type), Handles.reference A -> A := "Stdlib.(!)".
+OCaml Native Get main_node : entry -> node := "node".
+OCaml Native Get depth : entry -> PrimInt63.int := "depth".
+OCaml Native Get start : entry -> string := "start".
+OCaml Native Get display : entry -> string := "display".
+OCaml Native Get relative : entry -> string := "rel".
+OCaml Native Get pruned : entry -> bool := "pruned".
+
+OCaml Native Build make_entry :
+  string -> string -> string -> node -> node -> PrimInt63.int -> bool -> entry :=
+  "start" "display" "rel" "node" "lnode" "depth" "pruned".
+OCaml Native External Value memq : Native.callback node (Native.callback (list node) bool) := "List.memq".
+OCaml Native External Value children : Native.callback node (list (string * node)) := "Cmd.sorted_entries".
+OCaml Native External Value join : Native.callback string (Native.callback string string) := "Cmd.join".
+
+OCaml Native Build make_intrinsics :
+  Native.callback unit bool -> Native.callback unit bool ->
+  Native.callback unit PrimInt63.int -> Native.callback unit (option PrimInt63.int) ->
+  Native.callback node bool -> Native.callback node bool ->
+  Native.callback bool (Native.callback string (option node)) -> Native.callback string node ->
+  Native.callback string (Native.callback string (Native.callback string
+    (Native.callback node (Native.callback node (Native.callback PrimInt63.int entry))))) ->
+  Native.callback entry node -> Native.callback entry PrimInt63.int ->
+  Native.callback entry string -> Native.callback entry string -> Native.callback entry string ->
+  Native.callback entry bool -> Native.callback node (Native.callback (list node) bool) ->
+  Native.callback node (list (string * node)) -> Native.callback string (Native.callback string string) ->
+  Native.callback Handles.exception_value bool -> traversal_intrinsics :=
+  "native_follow" "native_depth_first" "native_mindepth" "native_maxdepth" "native_is_link" "native_is_directory"
+  "native_try_resolve" "native_resolve" "native_entry" "native_node" "native_depth" "native_start" "native_display"
+  "native_relative" "native_pruned" "native_seen" "native_children" "native_join" "native_quit".
+
+OCaml Native External Callback run :
+  traversal_intrinsics -> (entry -> Handles.promise bool) -> (unit -> Handles.promise unit) ->
+  (string -> Handles.promise unit) -> Native.callback unit unit -> list string -> Handles.promise unit :=
+  "Find_traversal.traverse".

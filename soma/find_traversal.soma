@@ -1,6 +1,8 @@
 (** Find traversal and starting-point lifecycle. Work is unbounded; VFS nodes
     and entries stay opaque. Bind/map/iteration/catch requests preserve the
     original Lwt scopes, including live mutable traversal-option reads. *)
+Import find_entry find_traversal_native.
+From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
@@ -94,4 +96,59 @@ Definition step {E N X} (native : intrinsics E N X) current : action E N X := ma
  | Missing_flush path => Bind Flush (fun _ => Report ("find: '" ++ path ++ "': No such file or directory
 "))
  | Flush => Flush_now | Report message => Report_now message | Done => Complete | Throw error => Fail error end.
-Definition main := @step.
+
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Execution.
+Context {E N Result : Type}.
+Local Abbreviation plan := (work E N Handles.exception_value).
+Local Abbreviation request := (action E N Handles.exception_value).
+Local Abbreviation result := (Handles.promise unit).
+Variable native : intrinsics E N Handles.exception_value.
+Variable evaluate : E -> Handles.promise Result.
+Variable flush : unit -> result.
+Variable report : string -> result.
+Variable set_failed : unit -> unit.
+
+Definition advance (current : request) :=
+  match current with More work => step native work | _ => current end.
+Definition terminal (current : request) :=
+  match current with More _ => None | _ => Some current end.
+
+Definition execute (self : Native.callback plan result) (current : plan) :=
+  Native.loop_values_then advance terminal (More current) (fun completed =>
+    match completed with
+    | Complete => Native.Promise_unit
+    | Bind first next => Native.Promise_bind_entry
+        (fun _ => Native.Export (Native.Call_callback self first))
+        (fun _ => Native.Export (Native.Call_callback self (next tt)))
+    | Map_evaluate entry => Native.Promise_map_borrowed completed
+        (fun _ => evaluate entry) (fun _ => Native.Export (Native.Return tt))
+    | Iterate_paths paths next =>
+        visit <- Native.New_callback (fun _ path => Native.Call_callback self (next path)) ;;
+        Native.Call_callback (iter_s string) (visit, paths)
+    | Iterate_children children next =>
+        visit <- Native.New_callback (fun _ child => Native.Call_callback self (next child)) ;;
+        Native.Call_callback (iter_s (string * N)) (visit, children)
+    | Catch body handle => Native.Promise_catch
+        (fun _ => Native.Export (Native.Call_callback self body))
+        (fun error => Native.Export (Native.Call_callback self (handle error)))
+    | Fail error => Native.Promise_fail error
+    | Flush_now => Native.tail_invoke flush
+    | Report_now message => Native.tail_invoke (fun _ => report message)
+    | Set_failed next => Native.Invoke set_failed (fun _ => Native.Call_callback self next)
+    | More next => Native.Call_callback self next
+    end).
+
+Definition run_with (current : plan) :=
+  Native.Export (run <- Native.New_callback execute ;; Native.Call_callback run current).
+End Execution.
+
+Definition native_intrinsics := intrinsics find_entry.entry find_entry.node Handles.exception_value.
+Definition traverse (native : native_intrinsics) (evaluate : find_entry.entry -> Handles.promise bool)
+    flush report set_failed paths :=
+  run_with native evaluate flush report set_failed (Traverse paths).
+
+Definition main := (@step, @run_with, traverse).

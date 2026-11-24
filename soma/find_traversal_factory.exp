@@ -1,0 +1,8 @@
+Theorem checked_resolve_uses_native_catch : forall cwd follow path,
+  resolve_checked cwd follow path =
+  Native.Protect
+    (Native.Bind (Native.Call_callback resolve_follow (follow, (cwd, path)))
+      (fun pair => Native.Return (Some (fst pair))))
+    (fun error => Native.Bind (Native.Call_callback is_filesystem_error error) (fun filesystem =>
+      if filesystem then Native.Return None else Native.Throw error)).
+Proof. reflexivity. Qed.

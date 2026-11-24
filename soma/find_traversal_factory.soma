@@ -1,0 +1,51 @@
+(** Native entry and VFS bindings for the checked traversal. *)
+Import find_traversal_factory_native.
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition read_live {A} (location : Handles.reference A) :=
+  get <- Native.Call_callback (read_ref A) tt ;;
+  Native.Pure_callback (fun _ : unit => get location).
+
+Definition resolve_checked cwd follow path :=
+  Native.Protect
+    (pair <- Native.Call_callback resolve_follow (follow, (cwd, path)) ;;
+     Native.Return (Some (fst pair)))
+    (fun error => filesystem <- Native.Call_callback is_filesystem_error error ;;
+      if filesystem then Native.Return None else Native.Throw error).
+
+Definition build cwd (follow : Handles.reference bool)
+    (maxdepth : Handles.reference (option PrimInt63.int)) (mindepth : Handles.reference PrimInt63.int)
+    (depth_first : Handles.reference bool) (is_quit : Handles.exception_value -> bool) :=
+  follow_live <- read_live follow ;;
+  depth_first_live <- read_live depth_first ;;
+  mindepth_live <- read_live mindepth ;;
+  maxdepth_live <- read_live maxdepth ;;
+  link <- Native.New_callback (fun _ node =>
+    kind <- Native.Call_callback kind_of node ;; Native.Call_callback is_link kind) ;;
+  directory <- Native.New_callback (fun _ node =>
+    kind <- Native.Call_callback kind_of node ;; Native.Call_callback is_directory kind) ;;
+  lookup <- Native.New_callback2 (fun _ follow path => resolve_checked cwd follow path) ;;
+  resolve <- Native.New_callback (fun _ path =>
+    pair <- Native.Call_callback resolve_default (cwd, path) ;; Native.Return (fst pair)) ;;
+  new_entry <- Native.New_callback6 (fun _ start display relative node target depth =>
+    Native.Call_callback make_entry (start, (display, (relative, (node, (target, (depth, false))))))) ;;
+  seen <- Native.Call_callback memq tt ;;
+  list_children <- Native.Call_callback children tt ;;
+  join_path <- Native.Call_callback join tt ;;
+  quit <- Native.Pure_callback is_quit ;;
+  Native.Call_callback make_intrinsics
+    (follow_live, (depth_first_live, (mindepth_live, (maxdepth_live, (link, (directory, (lookup, (resolve,
+     (new_entry, (main_node, (depth, (start, (display, (relative, (pruned, (seen, (list_children,
+     (join_path, quit)))))))))))))))))).
+
+Definition traverse cwd follow maxdepth mindepth depth_first is_quit evaluate flush report
+    (status : Handles.reference PrimInt63.int) paths :=
+  Native.Export (native <- build cwd follow maxdepth mindepth depth_first is_quit ;;
+    set_failed <- Native.New_callback (fun _ _ => Native.Write_reference status 1%uint63) ;;
+    Native.Call_callback run (native, (evaluate, (flush, (report, (set_failed, paths)))))).
+
+Definition main := traverse.

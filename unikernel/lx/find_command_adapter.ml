@@ -21,10 +21,9 @@ let run ~failure ~catch_bad ~quit ~is_quit ctx args=
   native_bad=(fun message->raise(failure message));
   native_catch_bad=(fun body->match catch_bad body with Ok value->P.Inl value|Error message->P.Inr message);
   native_has_action=(fun state-> !(state.has_action));checked_default=Find_expression.default_action;
-  checked_traverse=(fun state paths expression->Find_traversal_adapter.traverse ~cwd:ctx.Cmd.cwd ~follow:state.follow
-   ~maxdepth:state.maxdepth ~mindepth:state.mindepth ~depth_first:state.depth_first
-   ~is_quit ~evaluate:(Find_expression_adapter.evaluate expression)
-   ~flush:(fun()->A.flush state) ~report:ctx.err ~status:state.status paths);
+  checked_traverse=(fun state paths expression->Find_traversal_factory.traverse ctx.Cmd.cwd state.follow
+   state.maxdepth state.mindepth state.depth_first is_quit (Find_expression_adapter.evaluate expression)
+   (fun()->A.flush state) ctx.err state.status paths);
   checked_finish=A.finish;native_bind=Lwt.bind;native_report=ctx.err;
   native_map_status=(fun promise status->Lwt.map(fun()->status)promise)
  }in P.run native args

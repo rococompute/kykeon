@@ -26,3 +26,10 @@ Theorem completed_work_returns : forall E N X (native : intrinsics E N X), step 
 Proof. reflexivity. Qed.
 Theorem unhandled_error_stays_a_failure : forall E N X (native : intrinsics E N X) error, step native (Throw error) = Fail error.
 Proof. reflexivity. Qed.
+Theorem more_advances_via_the_existing_step : forall E N
+  (native : intrinsics E N Handles.exception_value) current,
+  @advance E N native (More current) = step native current.
+Proof. reflexivity. Qed.
+Theorem terminal_preserves_evaluator_entry : forall (E N : Type) (entry : E),
+  @terminal E N (Map_evaluate entry) = Some (Map_evaluate entry).
+Proof. reflexivity. Qed.

@@ -1,0 +1,7 @@
+From Soma Require Native Handles.
+From Stdlib Require Import List.
+Import find_entry.
+
+OCaml Native External Callback iter_s : forall (A : Type),
+  Native.callback A (Handles.promise unit) -> list A -> Handles.promise unit :=
+  "Lwt_list.iter_s".

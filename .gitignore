@@ -524,3 +524,6 @@ unikernel/lx/kernel_flow_runtime.mli
 
 # Generated primitive float runtime emitted with native file schemas.
 /unikernel/lx/float64.ml
+
+/unikernel/lx/find_traversal_factory.ml
+/unikernel/lx/find_traversal_factory.mli
