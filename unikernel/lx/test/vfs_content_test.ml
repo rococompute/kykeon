@@ -4,10 +4,11 @@ module A=Vfs_content_adapter
 module P=Vfs_content
 module Fresh=struct
  include Vfs
+ let disk : unit option ref = ref None
  let operations()=let ops=content_operations()in {ops with P.length=T.Bytes.length;text_length=T.string_length;
   make_bytes=T.Bytes.make;of_string=T.Bytes.of_string;substring=T.Bytes.sub_string;
   fill=T.Bytes.fill;blit=T.Bytes.blit;poke=T.Guest.poke_sub;
-  disk_read_string=T.Blk.read_string;disk_read_guest=T.Blk.read_into_guest}
+  disk=(fun () -> !disk);disk_read_string=T.Blk.read_string;disk_read_guest=T.Blk.read_into_guest}
  let size n=P.size(operations())n let s_ifmt n=P.mode(operations())n let dtype n=P.dtype(operations())n
  let to_mem n=P.to_mem(operations())n let read_string n=P.read_string(operations())n
  let pread_guest n p a l=P.pread_guest(operations())n p a l
@@ -19,6 +20,7 @@ module Fresh=struct
 end
 module Frozen=struct
  include Vfs
+ let disk = Fresh.disk
  let frozen_operations ops=
   {A.kind=ops.P.kind;buffer=ops.buffer;size=ops.mem_size;length=ops.length;text_length=ops.text_length;
    make_bytes=ops.make_bytes;of_string=ops.of_string;substring=ops.substring;fill=ops.fill;
