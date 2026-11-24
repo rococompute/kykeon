@@ -1,0 +1,8 @@
+(** The native call leaves Re.group's optional capture name omitted. *)
+Import regex_parser_group_native.
+From Soma Require Import Native.
+
+Definition group (tree : regex_tree) :=
+  Native.Export (Native.Call_callback default_group tree).
+
+Definition main := group.

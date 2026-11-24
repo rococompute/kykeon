@@ -20,12 +20,12 @@ type t = { re : Re.re; groups : int }
 exception Bad of string
 
 let word_char = Regex_parser.word_char
-let posix_class name = Regex_parser_adapter.posix_class_with Regex_parser_adapter.intrinsics ~fail:(fun message -> raise (Bad message)) name
+let posix_class name = Regex_parser.posix_class_with Regex_parser.native_intrinsics (fun message -> raise (Bad message)) name
 let hexval = Regex_parser.hexval
 
 let parse_with native syntax pat =
-  Regex_parser_adapter.parse_with native syntax pat ~fail:(fun message -> raise (Bad message))
-let parse = parse_with Regex_parser_adapter.intrinsics
+  Regex_parser.parse_with native syntax pat (fun message -> raise (Bad message))
+let parse = parse_with Regex_parser.native_intrinsics
 
 (* Checked public composition with the same native Re record and API. *)
 let api native compile = {
@@ -36,13 +36,13 @@ let api native compile = {
 }
 let to_re_with native ?(icase=false) syntax pat =
  Regex_api.tree(api native(fun _->assert false))(Regex_api.to_re icase syntax pat)
-let to_re=to_re_with Regex_parser_adapter.intrinsics
+let to_re=to_re_with Regex_parser.native_intrinsics
 let compile_with native ~compile ?(icase=false) syntax pat =
  Regex_api.compile_checked(api native compile)(Regex_api.compile icase syntax pat)
-let compile=compile_with Regex_parser_adapter.intrinsics ~compile:Re.compile
+let compile=compile_with Regex_parser.native_intrinsics ~compile:Re.compile
 let fixed_with native ~compile ?(icase=false) text =
  Regex_api.fixed_checked(api native compile)(Regex_api.fixed icase text)
-let fixed=fixed_with Regex_parser_adapter.intrinsics ~compile:Re.compile
+let fixed=fixed_with Regex_parser.native_intrinsics ~compile:Re.compile
 
 let exec ?(pos = 0) t s = Re.exec_opt ~pos t.re s
 

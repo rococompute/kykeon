@@ -1,5 +1,7 @@
 module O=Ocaml_regex_reference
 module N=Regex
+module P=Regex_parser
+module A=Regex_parser_adapter
 (* Standalone RSS probe: run this executable under /usr/bin/time -l. *)
 let ()=if Array.length Sys.argv=4 && Sys.argv.(1)="--memory-benchmark" then begin
  let mode=Sys.argv.(2) and length=int_of_string Sys.argv.(3)in
@@ -26,17 +28,21 @@ let compare ?after ?(kind=0) ?(semantics=true) syntax text=
  reset true;
  let old=observe(fun()->let ast,groups=O.parse old_syntax text in ast,groups,O.token ast)in let expected= !(O.primitive_trace)in
  reset false;
+ let frozen=observe(fun()->let ast,groups=A.parse_with native syntax text
+  ~fail:(fun message->raise(N.Bad message))in ast,groups,O.token ast)in
+ let frozen_trace= !(O.primitive_trace)in
+ reset false;
  let fresh=observe(fun()->let ast,groups=N.parse_with native syntax text in ast,groups,O.token ast)in
  let trace= !(O.primitive_trace)in
  incr checked;
- if expected<>trace then fail(Printf.sprintf "constructor graph/order pattern=%S"text);
- let results=match old,fresh with
+ if expected<>trace || frozen_trace<>trace then fail(Printf.sprintf "constructor graph/order pattern=%S"text);
+ let agrees old fresh=match old,fresh with
   |Error a,Error b->a=b
   |Ok(a,ga,ta),Ok(b,gb,tb)->ga=gb && ta=tb && (not semantics ||
    observe(fun()->List.map(signature(Re.compile a))["";"a";"b";"abc";"a\nb";"Aa0";"\000\255"]) =
    observe(fun()->List.map(signature(Re.compile b))["";"a";"b";"abc";"a\nb";"Aa0";"\000\255"]))
   |_->false in
- if not results then fail(Printf.sprintf "pattern=%S syntax=%s"text(match syntax with N.Bre->"bre"|N.Ere->"ere"|N.Rust->"rust"))
+ if not (agrees old fresh && agrees frozen fresh) then fail(Printf.sprintf "pattern=%S syntax=%s"text(match syntax with N.Bre->"bre"|N.Ere->"ere"|N.Rust->"rust"))
 let api_compare ?after ?(kind=0) operation icase syntax text=
  let old_syntax=match syntax with N.Bre->O.Bre|N.Ere->O.Ere|N.Rust->O.Rust in
  let reset old=O.reset ?after ~on_fault:(fun()->if kind=1 then(if old then raise(O.Bad "injected regex primitive fault")else raise(N.Bad "injected regex primitive fault"))else if kind=2 then invalid_arg "injected regex primitive fault"else failwith "injected regex primitive fault")()in
@@ -92,11 +98,128 @@ let ()=
   ["";"i";"-";"-i";"i-";"ii-i";"aia";"unknown";"i-a";"a-i";"i--i"];
  O.tracing:=false;
  let large syntax text = let old_syntax=match syntax with N.Bre->O.Bre|N.Ere->O.Ere|N.Rust->O.Rust in
-  let old=observe(fun()->snd(O.parse old_syntax text))in let fresh=observe(fun()->snd(N.parse syntax text))in
-  incr checked;if old<>fresh then fail "large unbounded parser"in
+  let measured run =
+   Gc.full_major ();
+   let before=Gc.allocated_bytes () in
+   let result=observe run in
+   result,Gc.allocated_bytes () -. before in
+  let old,_=measured(fun()->snd(O.parse old_syntax text))in
+  let frozen,frozen_bytes=measured(fun()->snd(A.parse_with A.intrinsics syntax text
+    ~fail:(fun message->raise(N.Bad message))))in
+  let fresh,fresh_bytes=measured(fun()->snd(N.parse syntax text))in
+  incr checked;if old<>fresh || frozen<>fresh then fail "large unbounded parser";
+  if String.length text>1048576 then begin
+   Printf.printf "regex scanner %d bytes: frozen %.0f B, Source %.0f B\n%!"
+    (String.length text) frozen_bytes fresh_bytes;
+   if fresh_bytes -. frozen_bytes>65536. then fail "scanner adds allocation per input byte"
+  end in
  large N.Rust("(?i"^String.make 1048576 'i'^")a");
  large N.Ere("a{"^String.make 1048576 '1'^"}");
  large N.Ere(String.make 300 '('^"a"^String.make 300 ')');
  large N.Ere(String.concat "|"(List.init 20000(fun _->"a")));
  O.reset();
  Printf.printf "regex: %d scanner/parser result and native fault comparisons passed\n%!" !checked
+
+let () =
+ let live=P.native_intrinsics and old=A.intrinsics in
+ let originals=[live.r_alpha,old.r_alpha;live.r_digit,old.r_digit;live.r_alnum,old.r_alnum;
+  live.r_upper,old.r_upper;live.r_lower,old.r_lower;live.r_space,old.r_space;
+  live.r_blank,old.r_blank;live.r_punct,old.r_punct;live.r_print,old.r_print;
+  live.r_graph,old.r_graph;live.r_cntrl,old.r_cntrl;live.r_xdigit,old.r_xdigit;
+  live.r_word,old.r_word;live.r_any,old.r_any;live.r_notnl,old.r_notnl;
+  live.r_bos,old.r_bos;live.r_eos,old.r_eos;live.r_bow,old.r_bow;
+  live.r_eow,old.r_eow;live.r_not_boundary,old.r_not_boundary] in
+ List.iter (fun (current,original)->if current!=original then fail "native Re constant identity") originals;
+ let result f=Format.asprintf "%a" Re.pp (f (Re.str "x")) in
+ if result live.r_group<>result old.r_group then fail "default unnamed Re.group";
+ Printf.printf "regex: all 20 shared Re constants and unnamed group shape preserved
+%!"
+
+let cursor_context = Lwt.new_key ()
+exception Cursor_fault of string
+
+let () =
+ let token=Cursor_fault (Sys.opaque_identity "cursor") in
+ let run source helper text start fault returns =
+  let cursor=ref start and trace=ref [] in
+  let hit name =
+   trace:=(name,!cursor,Lwt.get cursor_context):: !trace;
+   if fault=Some name then raise token in
+  let fail_callback message=hit ("fail:"^message);if not returns then raise token in
+  let ordinary=P.native_intrinsics in
+  let ops={ordinary with
+    P.native_find=(fun text index ch->hit "find";ordinary.native_find text index ch);
+    native_integer=(fun text->hit "integer";ordinary.native_integer text);
+    native_integer_option=(fun text->hit "integer_option";ordinary.native_integer_option text);
+    native_character=(fun cp->hit "character";ordinary.native_character cp);
+    r_char=(fun c->hit "char";ordinary.r_char c);
+    r_range=(fun low high->hit "range";ordinary.r_range low high);
+    r_alt=(fun values->hit "alt";ordinary.r_alt values);
+    r_complement=(fun values->hit "complement";ordinary.r_complement values)} in
+  let invoke () =
+   match helper with
+   | 0 ->
+     let value=if source then P.hex_escape_with ops text cursor fail_callback
+       else A.hex_escape_with ops text ~position:cursor ~fail:fail_callback in
+     string_of_int (Char.code value)
+   | 1 ->
+     let value=if source then P.bracket_with ops N.Rust text cursor fail_callback
+       else A.bracket_with ops N.Rust text ~position:cursor ~fail:fail_callback in
+     Format.asprintf "%a" Re.pp value
+   | 2 ->
+     let value=if source then P.interval_with ops text false cursor fail_callback
+       else A.interval_with ops text ~escaped:false ~position:cursor ~fail:fail_callback in
+     (match value with None->"none"|Some (low,high)->
+      Printf.sprintf "%d,%s" low (Option.fold ~none:"none" ~some:string_of_int high))
+   | _ ->
+     let value=if source then P.posix_class_with ops fail_callback text
+       else A.posix_class_with ops ~fail:fail_callback text in
+     Format.asprintf "%a" Re.pp value in
+  let result=try "return:"^ Lwt.with_value cursor_context (Some 37) invoke with
+   | error when error==token->"fault:physical"
+   | Assert_failure (file,line,column)->
+     if Filename.basename file<>"regex_parser_adapter.ml" then fail "assertion file changed";
+     Printf.sprintf "assert:%d:%d" line column
+   | error->"fault:"^ Printexc.to_string error in
+  result,!cursor,List.rev !trace in
+ let cases=[0,"{41}",0;0,"41",0;0,"{100}",0;0,"{x}",0;0,"{41",0;0,"?",0;
+  1,"[a-z_]",1;1,"[^ab-[:alpha:]]",1;1,"[[.a.]]",1;1,"[",1;1,"[[:bad:]]",1;
+  2,"2,4}",0;2,"999999999999999999999,4}",0;2,"2,}",0;2,"a}",0;
+  3,"alpha",0;3,"bad",0] in
+ List.iter (fun (helper,text,start)->
+  List.iter (fun fault->List.iter (fun returns->
+   incr checked;
+   if run false helper text start fault returns<>run true helper text start fault returns then
+    fail (Printf.sprintf "scanner physical error/cursor/order, helper=%d input=%S" helper text))
+   [false;true])
+   [None;Some "find";Some "integer";Some "integer_option";Some "character";
+    Some "char";Some "range";Some "alt";Some "complement"])
+  cases;
+ Printf.printf "regex: %d total cases including externally owned cursor and exact failure phases
+%!" !checked
+
+let[@inline never] failure_scope source =
+ let slot=Weak.create 1 in
+ let[@inline never] pattern () =
+  let bytes=Bytes.make 16385 'i' in
+  Bytes.set bytes 0 '('; Bytes.set bytes 1 '?';
+  let value=Bytes.unsafe_to_string bytes in
+  Weak.set slot 0 (Some value);value in
+ let failure=Cursor_fault (Sys.opaque_identity "failure") and trace=ref [] in
+ let reject _ =
+  Gc.full_major ();Gc.full_major ();
+  trace:=(Weak.check slot 0,Lwt.get cursor_context):: !trace;
+  raise failure in
+ let[@inline never] parse () =
+  if source then P.parse_with P.native_intrinsics N.Rust (pattern ()) reject
+  else A.parse_with A.intrinsics N.Rust (pattern ()) ~fail:reject in
+ (try ignore (Lwt.with_value cursor_context (Some 59) parse);fail "malformed flags accepted"
+  with error when error==failure->());
+ Gc.full_major ();Gc.full_major ();
+ List.rev !trace,Weak.check slot 0
+
+let () =
+ let old,old_after=failure_scope false and source,source_after=failure_scope true in
+ if old<>source || old_after<>source_after || source_after then fail "input Weak window around fail callback";
+ Printf.printf "regex: scanner failure keeps the same borrowed input lifetime and callback context
+%!"

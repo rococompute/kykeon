@@ -1,0 +1,3 @@
+Theorem group_uses_unnamed_call : forall tree,
+  group tree = Native.Export (Native.Call_callback default_group tree).
+Proof. reflexivity. Qed.

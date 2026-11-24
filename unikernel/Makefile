@@ -83,6 +83,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module find_expression
 	python3 ../soma/generate-allocator.py --module tty_screen
 	python3 ../soma/generate-allocator.py --module pinbox_protocol
+	python3 ../soma/generate-allocator.py --module regex_parser_group
 	python3 ../soma/generate-allocator.py --module regex_parser
 	python3 ../soma/generate-allocator.py --module boot_policy
 	python3 ../soma/generate-allocator.py --module pinbox_command
@@ -726,7 +727,13 @@ lx/kernel_network.ml: ../soma/network_protocol.definition ../soma/kernel_network
 lx/kernel_network.mli: lx/kernel_network.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_network
 
-lx/regex_parser.ml: ../soma/regex_parser.soma ../soma/regex_parser.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/regex_parser_group.ml: ../soma/regex_parser_group.soma ../soma/regex_parser_group.exp ../soma/regex_parser_group_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module regex_parser_group
+
+lx/regex_parser_group.mli: lx/regex_parser_group.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module regex_parser_group
+
+lx/regex_parser.ml: lx/regex_parser_group.ml lx/regex_parser_group.mli ../soma/regex_parser.soma ../soma/regex_parser.exp ../soma/regex_parser_native.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module regex_parser
 
 lx/regex_parser.mli: lx/regex_parser.ml

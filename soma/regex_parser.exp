@@ -169,3 +169,13 @@ Theorem flags_case_summary_equivalent : forall chars,
   flags_icase (fold_left add_flag chars empty_flags) =
   existsb (byte_is 105) chars && negb (existsb (byte_is 45) chars).
 Proof. intros chars. unfold flags_icase. rewrite flags_fold_tracks_i, flags_fold_tracks_dash. reflexivity. Qed.
+Theorem native_scan_terminal_keeps_parser_result : forall A S (result : parse_result A),
+  @scan_finish S A (Scanner_done result) = Some result.
+Proof. reflexivity. Qed.
+Theorem native_scan_publishes_position_before_advancing : forall A S
+  (after : scanner_step A S -> unit -> scanner_step A S)
+  publish cursor step current next,
+  step current = Scanner_more next ->
+  @scan_advance S A after publish cursor step (Scanner_more current) =
+  after (Scanner_more next) (publish (cursor next)).
+Proof. intros. unfold scan_advance. rewrite H. reflexivity. Qed.

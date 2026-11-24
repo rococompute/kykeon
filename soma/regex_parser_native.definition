@@ -1,0 +1,52 @@
+From Soma Require Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+OCaml Library "re".
+
+OCaml Native External Type regex_tree := "Re.t".
+
+OCaml Native External Value raw_alpha : regex_tree := "Re.alpha".
+OCaml Native External Value raw_digit : regex_tree := "Re.digit".
+OCaml Native External Value raw_alnum : regex_tree := "Re.alnum".
+OCaml Native External Value raw_upper : regex_tree := "Re.upper".
+OCaml Native External Value raw_lower : regex_tree := "Re.lower".
+OCaml Native External Value raw_space : regex_tree := "Re.space".
+OCaml Native External Value raw_blank : regex_tree := "Re.blank".
+OCaml Native External Value raw_punct : regex_tree := "Re.punct".
+OCaml Native External Value raw_print : regex_tree := "Re.print".
+OCaml Native External Value raw_graph : regex_tree := "Re.graph".
+OCaml Native External Value raw_cntrl : regex_tree := "Re.cntrl".
+OCaml Native External Value raw_xdigit : regex_tree := "Re.xdigit".
+OCaml Native External Value raw_word : regex_tree := "Re.wordc".
+OCaml Native External Value raw_any : regex_tree := "Re.any".
+OCaml Native External Value raw_notnl : regex_tree := "Re.notnl".
+OCaml Native External Value raw_bos : regex_tree := "Re.bos".
+OCaml Native External Value raw_eos : regex_tree := "Re.eos".
+OCaml Native External Value raw_bow : regex_tree := "Re.bow".
+OCaml Native External Value raw_eow : regex_tree := "Re.eow".
+OCaml Native External Value raw_not_boundary : regex_tree := "Re.not_boundary".
+
+OCaml Native External Value raw_literal : string -> regex_tree := "Re.str".
+OCaml Native External Value raw_longest : regex_tree -> regex_tree := "Re.longest".
+OCaml Native External Value raw_char : ascii -> regex_tree := "Re.char".
+OCaml Native External Value raw_range : ascii -> ascii -> regex_tree := "Re.rg".
+OCaml Native External Value raw_alt : list regex_tree -> regex_tree := "Re.alt".
+OCaml Native External Value raw_complement : list regex_tree -> regex_tree := "Re.compl".
+OCaml Native External Value raw_sequence : list regex_tree -> regex_tree := "Re.seq".
+OCaml Native External Value raw_repeat : regex_tree -> regex_tree := "Re.rep".
+OCaml Native External Value raw_repeat_one : regex_tree -> regex_tree := "Re.rep1".
+OCaml Native External Value raw_optional : regex_tree -> regex_tree := "Re.opt".
+OCaml Native External Value raw_repeat_count : regex_tree -> PrimInt63.int -> option PrimInt63.int -> regex_tree := "Re.repn".
+OCaml Native External Value raw_greedy : regex_tree -> regex_tree := "Re.greedy".
+OCaml Native External Value raw_nongreedy : regex_tree -> regex_tree := "Re.non_greedy".
+OCaml Native External Value raw_group : regex_tree -> regex_tree := "Regex_parser_group.group".
+OCaml Native External Value raw_nocase : regex_tree -> regex_tree := "Re.no_case".
+
+OCaml Native External Value raw_integer : string -> PrimInt63.int := "Stdlib.int_of_string".
+OCaml Native External Value raw_integer_option : string -> option PrimInt63.int := "Stdlib.int_of_string_opt".
+OCaml Native External Value raw_character : PrimInt63.int -> ascii := "Char.chr".
+OCaml Native External Value raw_find : string -> nat -> ascii -> option nat := "String.index_from_opt".
+
+OCaml Native External Value set_cursor : Handles.reference nat -> nat -> unit := "Stdlib.(:=)".
+OCaml Native External Value after_cursor : forall (T : Type), T -> unit -> T := "Fun.const".

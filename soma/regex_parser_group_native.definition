@@ -1,0 +1,6 @@
+From Soma Require Native.
+
+OCaml Library "re".
+
+OCaml Native External Type regex_tree := "Re.t".
+OCaml Native External Callback default_group : regex_tree -> regex_tree := "Re.group".

@@ -1,6 +1,7 @@
 (** BRE/ERE/Rust parser policies. Re AST values and native strict integer/
     character conversion are explicit primitives. Scanner steps are unbounded. *)
-Import shell_words.
+Import shell_words regex_parser_native.
+From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
@@ -347,4 +348,128 @@ Definition fixed_ast {A} (native : intrinsics A) icase text := let value := r_li
 Definition bre_syntax := Bre.
 Definition ere_syntax := Ere.
 Definition rust_syntax := Rust.
-Definition main := (bre_syntax,ere_syntax,rust_syntax,@posix_class,word_char,hexval,@class_escape,simple_escape,@hex_escape,@bracket_start,@bracket_step,interval_start_at,@interval_step,@parser_start,@parser_step,@apply_icase,@prepare_compile,@fixed_ast).
+Definition policy_entries := (bre_syntax,ere_syntax,rust_syntax,@posix_class,word_char,hexval,@class_escape,simple_escape,@hex_escape,@bracket_start,@bracket_step,interval_start_at,@interval_step,@parser_start,@parser_step,@apply_icase,@prepare_compile,@fixed_ast).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition build_intrinsics : Native.program (intrinsics regex_tree) :=
+  alpha <- Native.Call_callback raw_alpha tt ;;
+  digit <- Native.Call_callback raw_digit tt ;;
+  alnum <- Native.Call_callback raw_alnum tt ;;
+  upper <- Native.Call_callback raw_upper tt ;;
+  lower <- Native.Call_callback raw_lower tt ;;
+  space <- Native.Call_callback raw_space tt ;;
+  blank <- Native.Call_callback raw_blank tt ;;
+  punct <- Native.Call_callback raw_punct tt ;;
+  print <- Native.Call_callback raw_print tt ;;
+  graph <- Native.Call_callback raw_graph tt ;;
+  cntrl <- Native.Call_callback raw_cntrl tt ;;
+  xdigit <- Native.Call_callback raw_xdigit tt ;;
+  word <- Native.Call_callback raw_word tt ;;
+  any <- Native.Call_callback raw_any tt ;;
+  notnl <- Native.Call_callback raw_notnl tt ;;
+  bos <- Native.Call_callback raw_bos tt ;;
+  eos <- Native.Call_callback raw_eos tt ;;
+  bow <- Native.Call_callback raw_bow tt ;;
+  eow <- Native.Call_callback raw_eow tt ;;
+  not_boundary <- Native.Call_callback raw_not_boundary tt ;;
+  literal <- Native.Call_callback raw_literal tt ;;
+  longest <- Native.Call_callback raw_longest tt ;;
+  char <- Native.Call_callback raw_char tt ;;
+  range <- Native.Call_callback raw_range tt ;;
+  alt <- Native.Call_callback raw_alt tt ;;
+  complement <- Native.Call_callback raw_complement tt ;;
+  sequence <- Native.Call_callback raw_sequence tt ;;
+  repeat <- Native.Call_callback raw_repeat tt ;;
+  repeat_one <- Native.Call_callback raw_repeat_one tt ;;
+  optional <- Native.Call_callback raw_optional tt ;;
+  repeat_count <- Native.Call_callback raw_repeat_count tt ;;
+  greedy <- Native.Call_callback raw_greedy tt ;;
+  nongreedy <- Native.Call_callback raw_nongreedy tt ;;
+  group <- Native.Call_callback raw_group tt ;;
+  nocase <- Native.Call_callback raw_nocase tt ;;
+  integer <- Native.Call_callback raw_integer tt ;;
+  integer_option <- Native.Call_callback raw_integer_option tt ;;
+  character <- Native.Call_callback raw_character tt ;;
+  find <- Native.Call_callback raw_find tt ;;
+  Native.Return {|
+    r_alpha := alpha; r_digit := digit; r_alnum := alnum;
+    r_upper := upper; r_lower := lower; r_space := space;
+    r_blank := blank; r_punct := punct; r_print := print;
+    r_graph := graph; r_cntrl := cntrl; r_xdigit := xdigit;
+    r_word := word; r_any := any; r_notnl := notnl;
+    r_bos := bos; r_eos := eos; r_bow := bow;
+    r_eow := eow; r_not_boundary := not_boundary; r_literal := literal;
+    r_longest := longest; r_char := char; r_range := range;
+    r_alt := alt; r_complement := complement; r_sequence := sequence;
+    r_repeat := repeat; r_repeat_one := repeat_one; r_optional := optional;
+    r_repeat_count := repeat_count; r_greedy := greedy; r_nongreedy := nongreedy;
+    r_group := group; r_nocase := nocase;
+    native_integer := integer; native_integer_option := integer_option;
+    native_character := character; native_find := find
+  |}.
+
+Definition native_intrinsics := Native.Export build_intrinsics.
+
+Definition parse_result_program {A} (position : Handles.reference nat)
+    (fail : string -> unit) (result : parse_result A) : Native.program A :=
+  match result with
+  | Parsed value next => written <- Native.Write_reference position next ;; Native.Return value
+  | Parse_failed message next =>
+    written <- Native.Write_reference position next ;;
+    Native.Invoke (fun _ => fail message)
+      (fun _ => Native.Assert_failure "lx/regex_parser_adapter.ml" 15 60)
+  end.
+
+Definition scan_finish {S A} (scan : scanner_step A S) : option (parse_result A) :=
+  match scan with Scanner_done result => Some result | Scanner_more _ => None end.
+
+Definition scan_advance {S A} (after : scanner_step A S -> unit -> scanner_step A S)
+    (publish : nat -> unit) (get_position : S -> nat)
+    (step : S -> scanner_step A S) (scan : scanner_step A S) : scanner_step A S :=
+  match scan with
+  | Scanner_more current =>
+    let observed := step current in
+    match observed with
+    | Scanner_more next => after observed (publish (get_position next))
+    | Scanner_done _ => observed
+    end
+  | Scanner_done _ => scan
+  end.
+
+Definition scan_program {S A} (position : Handles.reference nat)
+    (get_position : S -> nat) (step : S -> scanner_step A S) (fail : string -> unit) (initial : S) :=
+  publish <- Native.Call_callback set_cursor tt ;;
+  after <- Native.Call_callback (after_cursor (scanner_step A S)) tt ;;
+  result <- Native.loop_values (scan_advance after (publish position) get_position step)
+    scan_finish (Scanner_more initial) ;;
+  parse_result_program position fail result.
+
+Definition posix_class_with {A} (native : intrinsics A) (fail : string -> unit) name :=
+  Native.Export (match posix_class native name with
+  | Some value => Native.Return value
+  | None => Native.Invoke (fun _ => fail (class_error name))
+    (fun _ => Native.Assert_failure "lx/regex_parser_adapter.ml" 21 121)
+  end).
+
+Definition hex_escape_with {A} (native : intrinsics A) text position fail :=
+  Native.Export (index <- Native.Read_reference position ;;
+    parse_result_program position fail (hex_escape native text index)).
+
+Definition bracket_with {A} (native : intrinsics A) syntax text position fail :=
+  Native.Export (index <- Native.Read_reference position ;;
+    let initial := bracket_start text index in
+    written <- Native.Write_reference position (bracket_position initial) ;;
+    scan_program position bracket_position (bracket_step native syntax text) fail initial).
+
+Definition interval_with {A} (native : intrinsics A) text escaped position fail :=
+  Native.Export (index <- Native.Read_reference position ;;
+    scan_program position interval_position (interval_step native text escaped) fail (interval_start_at index)).
+
+Definition parse_with {A} (native : intrinsics A) syntax text fail :=
+  Native.Export (position <- Native.New_reference 0 ;;
+    scan_program position parser_position (parser_step native syntax text) fail (parser_start tt)).
+
+Definition main := (policy_entries, native_intrinsics, @posix_class_with, @hex_escape_with,
+  @bracket_with, @interval_with, @parse_with).
