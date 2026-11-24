@@ -17,7 +17,7 @@ module CS = Textutil_checksum_adapter
 module DC = Textutil_diff_command
 module SC = Textutil_sort_command_native
 module ST = Textutil_stream_command_native
-module TC = Textutil_transform_command_adapter
+module TC = Textutil_transform_command
 module O = Textutil_options_adapter
 
 (* inputs: operands or stdin; "-" is stdin *)
@@ -38,13 +38,13 @@ let frontend_native = {
   api_tables={Textutil_frontend.table_cat=O.cat;table_head=O.head_tail;table_wc=O.wc;table_sort=O.sort;table_uniq=O.uniq;table_cut=O.cut;table_tr=O.tr;
    table_paste=O.paste;table_comm=O.comm;table_diff=O.diff;table_cmp=O.cmp;table_mktemp=O.mktemp;table_checksum=O.checksum};
   api_runners={Textutil_frontend.runner_cat=ST.run_cat;runner_head=(fun tail ctx opts files->ST.run_head ctx tail opts files);runner_wc=ST.run_wc;runner_sort=SC.run;
-   runner_uniq=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Uniq opts operands);
-   runner_cut=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Cut opts operands);
-   runner_tr=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Tr opts operands);
-   runner_paste=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Paste opts operands);
-   runner_comm=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Comm opts operands);
+   runner_uniq=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Uniq opts operands);
+   runner_cut=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Cut opts operands);
+   runner_tr=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Tr opts operands);
+   runner_paste=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Paste opts operands);
+   runner_comm=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Comm opts operands);
    runner_diff=(fun formatter ctx opts operands->DC.native_run ctx formatter opts operands);
-   runner_cmp=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Cmp opts operands);runner_mktemp=MT.run;
+   runner_cmp=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Cmp opts operands);runner_mktemp=MT.run;
    runner_checksum=(fun algorithm ctx opts files->CS.run ctx algorithm opts files)};
   tac_text=P.tac_text;reverse_text=P.reverse_text;strftime=DT.strftime};
  getopt=(fun table args->getopt ?numeric:table.Textutil_options.numeric table.Textutil_options.options args);

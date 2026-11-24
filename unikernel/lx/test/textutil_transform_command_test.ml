@@ -26,21 +26,21 @@ let context ?(write_delay=false) ?(mutate=false) ?(callback_failure=0)()=
  let ctx:Cmd.ctx={cwd="/work";env=[];piped=true;out=write "out";err=write "err";
   stdin=(fun()->O.emit "stdin"[];O.suspend "stdin"(fun()->let text=match !input with []->""|x::rest->input:=rest;x in Lwt.return text));
   run=(fun _ ~stdin:_ ~out:_->assert false)}in ctx,input
-let native={A.native with
+let native={P.native with
  P.parse_integer=O.int_of_string_opt;
- split_lines=(fun sep text->O.emit "split_lines"[String.make 1 sep;text];A.native.P.split_lines sep text);
- uniq_key=(fun icase fields chars width text->O.emit "key"[text];A.native.P.uniq_key icase fields chars width text);
- uniq_render=(fun c d all u sep lines->O.emit "uniq"[];A.native.P.uniq_render c d all u sep lines);
- parse_ranges=(fun text->O.emit "ranges"[text];A.native.P.parse_ranges text);
- cut_render=(fun fields suppress complement ranges delimiter output sep text->O.emit "cut"[];A.native.P.cut_render fields suppress complement ranges delimiter output sep text);
- expand_set=(fun text->O.emit "set"[text];A.native.P.expand_set text);
- tr_render=(fun delete squeeze complement truncate first second text->O.emit "tr"[];A.native.P.tr_render delete squeeze complement truncate first second text);
+ split_lines=(fun sep text->O.emit "split_lines"[String.make 1 sep;text];P.native.P.split_lines sep text);
+ uniq_key=(fun icase fields chars width text->O.emit "key"[text];P.native.P.uniq_key icase fields chars width text);
+ uniq_render=(fun c d all u sep lines->O.emit "uniq"[];P.native.P.uniq_render c d all u sep lines);
+ parse_ranges=(fun text->O.emit "ranges"[text];P.native.P.parse_ranges text);
+ cut_render=(fun fields suppress complement ranges delimiter output sep text->O.emit "cut"[];P.native.P.cut_render fields suppress complement ranges delimiter output sep text);
+ expand_set=(fun text->O.emit "set"[text];P.native.P.expand_set text);
+ tr_render=(fun delete squeeze complement truncate first second text->O.emit "tr"[];P.native.P.tr_render delete squeeze complement truncate first second text);
  split_char=O.String.split_on_char;unescape=O.Stubs.unescape;delimiter_bytes=O.delimiter_bytes;
- paste_render=(fun serial delimiters columns->O.emit "paste"[];A.native.P.paste_render serial delimiters columns);
- comm_render=(fun a b c delimiter x y->O.emit "comm"[];A.native.P.comm_render a b c delimiter x y);
- difference=(fun x y->O.emit "difference"[x;y];A.native.P.difference x y);
+ paste_render=(fun serial delimiters columns->O.emit "paste"[];P.native.P.paste_render serial delimiters columns);
+ comm_render=(fun a b c delimiter x y->O.emit "comm"[];P.native.P.comm_render a b c delimiter x y);
+ difference=(fun x y->O.emit "difference"[x;y];P.native.P.difference x y);
  native_substring=O.String.sub;
- make_cursor=(fun text->O.emit "cursor"[text];A.native.P.make_cursor text);
+ make_cursor=(fun text->O.emit "cursor"[text];P.native.P.make_cursor text);
  difference_report=O.difference_report;eof_report=O.eof_report;
 }
 let parse kind args=match kind with
@@ -61,7 +61,7 @@ let run ?fault ?block ?(cancel=false) ?(delay=false) ?(write_delay=false) ?(muta
  setup();O.reset ?fault ?block ~delay();let ctx,input=context ~write_delay ~mutate ~callback_failure()in
  let work()=if original then old name ctx args else match parse name args with
  |Error e->Cmd.usage ctx name e(if name="cmp"then 2 else 1)
- |Ok(options,operands)->A.run_with native {read=O.read_path ctx;stdin=ctx.stdin;write=O.write_path ctx;out=ctx.out;error=ctx.err}(kind name)options operands in
+ |Ok(options,operands)->P.run_with native {read=O.read_path ctx;stdin=ctx.stdin;write=O.write_path ctx;out=ctx.out;error=ctx.err}(kind name)options operands in
  let result=phase ~cancel work in
  let held=Option.map(fun promise->match Lwt.state promise with Lwt.Return()->"return"|Lwt.Fail e->error e|Lwt.Sleep->"sleep")!(O.held)in
  result,List.rev !(O.events),!input,view(),held
@@ -125,7 +125,7 @@ let ()=
  let flags=List.init 200000(fun _->"-c")in check "uniq"(flags@["empty"]);public "uniq"(flags@["empty"]);
  List.iter(fun initial->incr checked;if P.newline_cursor(fun _->10)0 2 initial<>(initial+2)then failwith "newline count wrapping differs")[min_int;max_int;-1;0;1];
  List.iter(fun size->let text=String.make size 'a'in
-  incr checked;if P.count_newlines(A.native.P.make_cursor text)<>0 then failwith "large prefix cursor differs";
+  incr checked;if P.count_newlines(P.native.P.make_cursor text)<>0 then failwith "large prefix cursor differs";
   let peak=(Gc.quick_stat()).Gc.top_heap_words*(Sys.word_size/8)in
   if peak>16*size then failwith "EOF cursor materialized per-byte nodes"
  )[16*1024*1024;64*1024*1024];

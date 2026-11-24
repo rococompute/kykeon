@@ -1,0 +1,60 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type core_text := "Textutil_core.text_intrinsics".
+OCaml Native External Type ordering := "Textutil_core.comparison".
+OCaml Native External Type input_operations := "Textutil_sort_command.input_operations".
+OCaml Native External Value core : core_text := "Textutil_core_adapter.native".
+OCaml Native External Value compare_text : string -> string -> ordering := "Textutil_core_adapter.comparison".
+OCaml Native External Value raw_integer : string -> option word := "int_of_string_opt".
+OCaml Native External Value raw_trim : string -> string := "String.trim".
+OCaml Native External Value raw_lines : ascii -> string -> (list string * bool)%type := "Textutil_core.split_keep_last".
+OCaml Native External Callback raw_key : forall (icase : bool) (skip_fields skip_chars : word) (width : option word),
+  string -> string := "Textutil_core_adapter.uniq_key".
+OCaml Native External Value raw_uniq : core_text -> bool -> bool -> bool -> bool -> ascii -> list (string * string) -> string := "Textutil_core.uniq_text".
+OCaml Native External Callback raw_ranges : string -> Native.result (list (word * word)) string := "Textutil_core_adapter.parse_list".
+OCaml Native External Value raw_cut : core_text -> bool -> bool -> bool -> list (word * word) -> ascii -> string -> ascii -> string ->
+  string := "Textutil_core.cut_text".
+OCaml Native External Value raw_set : string -> list ascii := "Textutil_core.tr_set".
+OCaml Native External Value raw_tr : bool -> bool -> bool -> bool -> list ascii -> option (list ascii) -> string -> string := "Textutil_core.tr_text".
+OCaml Native External Value raw_split : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value raw_unescape : string -> string := "Stubs.unescape".
+OCaml Native External Value raw_paste : bool -> list string -> list (list string) -> string := "Textutil_core.paste_text".
+OCaml Native External Value raw_comm : (string -> string -> ordering) -> bool -> bool -> bool -> string -> string ->
+  string -> string := "Textutil_core.comm_text".
+OCaml Native External Value raw_difference : core_text -> string -> string -> option ((word * word)%type) := "Textutil_core.cmp_difference".
+OCaml Native External Value length_word : string -> word := "String.length".
+OCaml Native External Value length_nat : string -> nat := "String.length".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value word_at : string -> word -> ascii := "String.get".
+OCaml Native External Value nat_at : string -> nat -> ascii := "String.get".
+OCaml Native External Value code_word : ascii -> word := "Char.code".
+OCaml Native External Value code_nat : ascii -> nat := "Char.code".
+OCaml Native External Value text_fold :
+  (list string -> ascii -> list string) -> list string -> string -> list string := "String.fold_left".
+OCaml Native External Value make_text : word -> ascii -> string := "String.make".
+OCaml Native External Value difference_message : string -> string -> word -> word -> string :=
+  "Printf.sprintf" With "%s %s differ: byte %d, line %d
+".
+OCaml Native External Value eof_message : string -> word -> word -> string :=
+  "Printf.sprintf" With "cmp: EOF on %s after byte %d, line %d
+".
+
+OCaml Native External Value borrow_unary : forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value borrow_key :
+  Native.callback bool (Native.callback word (Native.callback word (Native.callback (option word) (Native.callback string string)))) ->
+  bool -> word -> word -> option word -> string -> string := "Fun.id".
+
+OCaml Native Build build_inputs : (string -> promise (Native.result string string)) ->
+  (string -> promise unit) -> input_operations := "read" "error".
+OCaml Native External Callback cut_inputs : input_operations ->
+  Native.callback unit (Native.callback string (Native.callback string (promise ((word * unit)%type)))) ->
+  string -> list string -> unit -> promise ((word * unit)%type) := "Textutil_sort_command.run_inputs_with".
+OCaml Native External Value read_path : context -> string -> promise (Native.result string string) := "Cmd.read_path".
+OCaml Native External Callback write_path : context -> string -> string -> promise (Native.result unit string) := "Cmd.write_path".
+OCaml Native Get stdin_from : context -> (unit -> promise string) := "stdin".
+OCaml Native Get stdout_from : context -> (string -> promise unit) := "out".
+OCaml Native Get stderr_from : context -> (string -> promise unit) := "err".

@@ -904,7 +904,7 @@ lx/find_command.ml: ../soma/find_command.soma ../soma/find_command.exp ../soma/s
 lx/find_command.mli: lx/find_command.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module find_command
 
-lx/textutil_transform_command.ml: ../soma/textutil_transform_command.soma ../soma/textutil_transform_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/generate-allocator.py
+lx/textutil_transform_command.ml: ../soma/textutil_transform_primitives.definition ../soma/textutil_transform_command.soma ../soma/textutil_transform_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module textutil_transform_command
 
 lx/textutil_transform_command.mli: lx/textutil_transform_command.ml

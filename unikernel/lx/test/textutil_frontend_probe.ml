@@ -4,6 +4,7 @@ module Real_options=Textutil_options_adapter
 module Real_stream=Textutil_stream_command_native
 module Real_sort=Textutil_sort_command_native
 module Real_transform=Textutil_transform_command_adapter
+module Real_transform_source=Textutil_transform_command
 module Real_diff=Textutil_diff_command_adapter
 module Real_mktemp=Textutil_mktemp_adapter
 module Real_checksum=Textutil_checksum_adapter
@@ -104,6 +105,12 @@ module Transform=struct
  let run ctx command opts files=
   let name=match command with Textutil_transform_command.Uniq->"uniq"|Cut->"cut"|Tr->"tr"|Paste->"paste"|Comm->"comm"|Cmp->"cmp"in
   runner name(fun ctx opts files->Real_transform.run ctx command opts files)ctx opts files
+end
+module Transform_source=struct
+ include Real_transform_source
+ let run native ctx command opts files =
+  let name=match command with Textutil_transform_command.Uniq->"uniq"|Cut->"cut"|Tr->"tr"|Paste->"paste"|Comm->"comm"|Cmp->"cmp" in
+  runner name (fun ctx opts files -> Real_transform_source.run native ctx command opts files) ctx opts files
 end
 module Diff=struct
  include Real_diff

@@ -121,4 +121,115 @@ Definition step native action:=match action with
    Error(eof_report native short n lines)one end
 |_=>action end.
 Definition start which options operands:=Start which options operands.
-Definition main:=(start,step,paste_column,cut_action,count_newlines).
+Definition policy_entries:=(start,step,paste_column,cut_action,count_newlines).
+
+From Soma Require Import Native.
+Import textutil_transform_primitives.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition unpack {A} (result : Native.result A string) : (A + string)%type :=
+  match result with Native.Ok value => inl value | Native.Error message => inr message end.
+
+Definition native := Native.Export (
+  core_text <- Native.Call_callback core tt ;;
+  compare_text <- Native.Call_callback compare_text tt ;;
+  integer <- Native.Call_callback raw_integer tt ;;
+  trim <- Native.Call_callback raw_trim tt ;;
+  lines <- Native.Call_callback raw_lines tt ;;
+  uniq <- Native.Call_callback raw_uniq tt ;;
+  cut <- Native.Call_callback raw_cut tt ;;
+  expanded_set <- Native.Call_callback raw_set tt ;;
+  tr <- Native.Call_callback raw_tr tt ;;
+  split <- Native.Call_callback raw_split tt ;;
+  unescape <- Native.Call_callback raw_unescape tt ;;
+  paste <- Native.Call_callback raw_paste tt ;;
+  comm <- Native.Call_callback raw_comm tt ;;
+  difference <- Native.Call_callback raw_difference tt ;;
+  native_length <- Native.Call_callback length_word tt ;;
+  cursor_length <- Native.Call_callback length_nat tt ;;
+  native_substring <- Native.Call_callback substring tt ;;
+  word_get <- Native.Call_callback word_at tt ;;
+  nat_get <- Native.Call_callback nat_at tt ;;
+  word_code <- Native.Call_callback code_word tt ;;
+  nat_code <- Native.Call_callback code_nat tt ;;
+  fold <- Native.Call_callback text_fold tt ;;
+  make <- Native.Call_callback make_text tt ;;
+  report <- Native.Call_callback difference_message tt ;;
+  eof <- Native.Call_callback eof_message tt ;;
+  convert_key <- Native.Call_callback borrow_key tt ;;
+  convert_ranges <- Native.Call_callback (borrow_unary string (list (word * word) + string)%type) tt ;;
+  key <- Native.New_callback5 (fun _ icase skip_fields skip_chars width text =>
+    Native.Call_callback raw_key (icase,(skip_fields,(skip_chars,(width,text))))) ;;
+  ranges <- Native.New_callback (fun _ text =>
+    result <- Native.Call_callback raw_ranges text ;;
+    Native.Return (unpack result)) ;;
+  Native.Return {|
+    parse_integer := integer; trim := trim; split_lines := lines; uniq_key := convert_key key;
+    uniq_render := uniq core_text; parse_ranges := convert_ranges ranges; cut_render := cut core_text;
+    expand_set := expanded_set; tr_render := tr; split_char := split; unescape := unescape;
+    delimiter_bytes := fun text => reverse (fold (fun before value => make 1%uint63 value :: before) [] text);
+    paste_render := paste; comm_render := comm compare_text; difference := difference core_text;
+    native_length := native_length; native_substring := native_substring;
+    native_code := fun text index => word_code (word_get text index);
+    make_cursor := fun text => {|cursor_size := cursor_length text;
+      cursor_code := fun index => nat_code (nat_get text index)|};
+    difference_report := report; eof_report := eof
+  |}).
+
+Record operations := {
+  read : string -> promise (Native.result string string);
+  stdin : unit -> promise string;
+  write : Native.callback string (Native.callback string (promise (Native.result unit string)));
+  out : string -> promise unit;
+  error : string -> promise unit
+}.
+
+Definition execution_step native e (run : Native.callback action (promise word)) plan :=
+  let result output text status := Native.Promise_map (fun _ => output text)
+    (fun _ => Native.Export (Native.Return status)) in
+  match plan with
+  | Done status => Native.Promise_return status
+  | Out text status => result (out e) text status
+  | textutil_transform_command.Error text status => result (error e) text status
+  | Read path next => Native.Promise_bind (fun _ => read e path)
+      (fun reply => Native.Export (Native.Call_callback run (next (unpack reply))))
+  | Stdin next => Native.Promise_bind (stdin e)
+      (fun text => Native.Export (Native.Call_callback run (next text)))
+  | Write path text status => Native.Promise_map_entry
+      (fun _ => Native.Export (Native.Call_callback2 (write e) path text))
+      (fun _ => Native.Export (Native.Return status))
+  | Inputs config files =>
+      io <- Native.Call_callback build_inputs (read e,error e) ;;
+      each <- Native.New_callback3 (fun _ (_ : unit) (_ : string) text =>
+        Native.Promise_map_entry
+          (fun _ => Native.Export (Native.Call_callback run (cut_action native config text)))
+          (fun status => Native.Export (Native.Return (status,tt)))) ;;
+      Native.Promise_map_entry
+        (fun _ => Native.Export (Native.Call_callback cut_inputs (io,(each,("cut",(files,tt))))))
+        (fun '(status,_) => Native.Export (Native.Return status))
+  | Read_columns files next => Native.Promise_bind_entry
+      (fun _ => Native.Export (Native.Promise_map_s (fun path => Native.Export (
+        Native.Promise_map (fun _ => read e path)
+          (fun reply => Native.Export (Native.Return (paste_column native (unpack reply)))))) files))
+      (fun columns => Native.Export (Native.Call_callback run (next columns)))
+  | other => Native.Call_callback run (step native other)
+  end.
+
+Definition run_program native e which options operands :=
+  run <- Native.New_callback (execution_step native e) ;;
+  Native.Call_callback run (start which options operands).
+Definition run_with native e which options operands :=
+  Native.Export (run_program native e which options operands).
+
+Definition run native ctx which options operands := Native.Export (
+  read <- Native.Call_callback read_path tt ;;
+  stdin <- Native.Call_callback stdin_from ctx ;;
+  write <- Native.New_callback2 (fun _ path text => Native.Call_callback write_path (ctx,(path,text))) ;;
+  stdout <- Native.Call_callback stdout_from ctx ;;
+  stderr <- Native.Call_callback stderr_from ctx ;;
+  run_program native {|read := read ctx;stdin := stdin;write := write;out := stdout;error := stderr|}
+    which options operands).
+
+Definition main := (policy_entries, native, run_with, run).
