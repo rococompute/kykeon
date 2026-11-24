@@ -2141,3 +2141,12 @@ lx/kernel_lifecycle_provider.ml: ../soma/kernel_lifecycle_provider.soma ../soma/
 
 lx/kernel_lifecycle_provider.mli: lx/kernel_lifecycle_provider.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_lifecycle_provider
+
+
+dist/agent.hvt test: lx/shell_read_completion.ml lx/shell_read_completion.mli
+
+lx/shell_read_completion.ml: ../soma/shell_read_completion.soma ../soma/shell_read_completion.exp ../soma/shell_io_native.definition ../soma/shell_script_native.definition ../soma/shell_script_fields_native.definition ../soma/shell_read_completion_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module shell_read_completion
+
+lx/shell_read_completion.mli: lx/shell_read_completion.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_read_completion

@@ -1,0 +1,4 @@
+Theorem read_environment_uses_live_state owner :
+  read_environment owner =
+  Native.call_then read_state owner (fun state => Native.Call_callback environment state).
+Proof. reflexivity. Qed.

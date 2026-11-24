@@ -1,0 +1,57 @@
+(** Live read cache and completion providers for the public command route. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native shell_script_native shell_script_fields_native shell_read_completion_native.
+Local Open Scope uint63_scope.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition read_environment owner :=
+  state <-! read_state owner ;;
+  call environment state.
+
+Definition read owner registry stdin allocate iter append contents set args := Native.Export (
+  origin <-! read_literals tt ;;
+  find <- Native.New_callback (fun _ _ =>
+    entries <- Native.Read_reference registry ;;
+    call find_input (stdin,entries)) ;;
+  get <-! raw_read tt ;;
+  put <-! raw_write tt ;;
+  environment <- Native.New_callback (fun _ _ => read_environment owner) ;;
+  effects <-! make_read (origin,(find,(get,(put,(stdin,(allocate,(iter,(append,(contents,(environment,set)))))))))) ;;
+  execute <-! read_runner tt ;;
+  Native.tail_invoke (fun _ => execute effects args)).
+
+Definition is_dash text :=
+  if String.eqb text "" then Native.Return false else
+  first <-! head_byte (text,0) ;;
+  Native.Return (Ascii.eqb first "-"%char).
+
+Definition complete owner output shell builtins starts render args := Native.Export (
+  dash <- Native.New_callback (fun _ => is_dash) ;;
+  environment <- Native.New_callback (fun _ _ =>
+    state <-! read_state owner ;;
+    env <-! environment state ;;
+    call (environment_names _) (fst,env)) ;;
+  functions <- Native.New_callback (fun _ _ =>
+    state <-! read_state owner ;;
+    functions <-! get_functions state ;;
+    call (environment_names _) (fst,functions)) ;;
+  append <-! append_names tt ;;
+  concat <-! concat_names tt ;;
+  filter <-! filter_names tt ;;
+  compare <-! compare_names tt ;;
+  sort <-! sort_names tt ;;
+  write <-! output_writer output ;;
+  effects <-! make_completion (dash,(environment,(functions,(shell,(builtins,(append,
+    (concat,(filter,(starts,(sort compare,(render,write))))))))))) ;;
+  execute <-! completion_runner tt ;;
+  Native.tail_invoke (fun _ => execute effects args)).
+
+Definition main := (read,complete).

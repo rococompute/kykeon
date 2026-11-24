@@ -1,0 +1,50 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native shell_script_native shell_script_fields_native.
+
+Local Notation cb := Native.callback.
+Local Notation word := PrimInt63.int.
+Local Notation reader := (unit -> promise string).
+Local Notation writer := (string -> promise unit).
+Local Notation cache := (reference (option string)).
+Local Notation cache_map := (list (reader * cache)).
+Local Notation env := (list (string * string)).
+Local Notation cmd := (command (reference string)).
+
+OCaml Native External Type read_strings := "Shell_read.strings".
+OCaml Native External Type read_effects (C : Type; B : Type) := "Shell_read.effects".
+OCaml Native External Value read_literals : read_strings := "Shell_read_native.strings".
+OCaml Native External Callback find_input : reader -> cache_map -> option cache := "List.assq_opt".
+OCaml Native Build make_read :
+  read_strings -> cb unit (option cache) -> (cache -> option string) -> (cache -> option string -> unit) ->
+  reader -> (word -> shell_script_native.buffer) ->
+  ((ascii -> unit) -> string -> unit) -> (shell_script_native.buffer -> ascii -> unit) ->
+  (shell_script_native.buffer -> string) -> cb unit env -> (string -> string -> unit) ->
+  read_effects cache shell_script_native.buffer :=
+  "io_strings" "consumable" "get_cache" "put_cache" "stdin"
+  "make_buffer" "iter" "append" "contents" "environment" "set".
+OCaml Native External Value read_runner :
+  read_effects cache shell_script_native.buffer -> list string -> promise word := "Shell_read.run".
+
+OCaml Native External Type category := "Shell_compgen.category".
+OCaml Native External Type completion := "Shell_compgen.operations".
+OCaml Native External Callback head_byte : string -> word -> ascii := "String.get".
+OCaml Native External Callback environment_names : forall (A : Type),
+  ((string * A) -> string) -> list (string * A) -> list string := "List.map".
+OCaml Native External Value append_names : list string -> list string -> list string := "List.append".
+OCaml Native External Value concat_names :
+  cb category (list string) -> list category -> list string := "List.concat_map".
+OCaml Native External Value filter_names : (string -> bool) -> list string -> list string := "List.filter".
+OCaml Native External Value sort_names : (string -> string -> word) -> list string -> list string := "List.sort_uniq".
+OCaml Native External Value compare_names : string -> string -> word := "Stdlib.compare".
+OCaml Native Get output_writer : out -> writer := "o".
+OCaml Native Build make_completion :
+  cb string bool -> cb unit (list string) -> cb unit (list string) ->
+  list string -> list string -> (list string -> list string -> list string) ->
+  (cb category (list string) -> list category -> list string) ->
+  ((string -> bool) -> list string -> list string) -> (string -> string -> bool) ->
+  (list string -> list string) -> (list string -> string) -> writer -> completion :=
+  "dash" "environment" "functions" "shell" "builtins" "append"
+  "concat_map" "filter" "starts_with" "sort" "render" "write".
+OCaml Native External Value completion_runner : completion -> list string -> promise word := "Shell_compgen.run".

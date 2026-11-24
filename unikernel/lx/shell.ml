@@ -454,12 +454,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_break -> Shell_state_builtins.break_command args
       | Command.Builtin_continue -> Shell_state_builtins.continue_command args
       | Command.Builtin_read ->
-          let effects = {
-            Shell_read.io_strings=Shell_read_native.strings;
-            consumable=(fun () -> List.assq_opt stdin !consumable);get_cache=(fun state -> !state);put_cache=(fun state value -> state:=value);stdin;
-            make_buffer=Buffer.create;iter=String.iter;append=Buffer.add_char;contents=Buffer.contents;
-            environment=(fun () -> io.state.State.state_env);set=(set_var io);
-          } in Shell_read.run effects args
+          Shell_read_completion.read io consumable stdin Buffer.create String.iter Buffer.add_char
+            Buffer.contents (set_var io) args
       | (Command.Builtin_double_test | Command.Builtin_test | Command.Builtin_arithmetic | Command.Builtin_let | Command.Builtin_expr as checked) ->
           let operation = match checked with
             | Command.Builtin_test -> Shell_checks.Check_test | Command.Builtin_double_test -> Shell_checks.Check_double
@@ -473,15 +469,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           } operation name args
       | Command.Builtin_trap -> trap_builtin io args
       | Command.Builtin_compgen ->
-          (* Completion lists, including compgen -e for exported variables. *)
-          Shell_compgen.run {
-            dash=(fun arg -> arg <> "" && arg.[0] = '-');
-            environment=(fun () -> List.map fst io.state.State.state_env);
-            functions=(fun () -> List.map fst io.state.State.state_funcs);
-            shell=shell_builtins;builtins;
-            append=List.append;concat_map=List.concat_map;filter=List.filter;starts_with;
-            sort=List.sort_uniq compare;render=unlines;write=out.o;
-          } args
+          Shell_read_completion.complete io out shell_builtins builtins starts_with unlines args
       | Command.Builtin_shopt ->
           (* shell state this interpreter does not keep *)
           Lwt.return 0
