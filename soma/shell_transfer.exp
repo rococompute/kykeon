@@ -98,3 +98,19 @@ Proof. reflexivity. Qed.
 Theorem dangling_short_target_is_retained : forall reversed target,
  strip_arguments["-t"]reversed target=(reverse("-t"::reversed),target).
 Proof. reflexivity. Qed.
+Theorem clone_child_table_write_follows_recursive_copy :
+ forall N H B D K M target name (child : N),
+ @clone_child N H B D K M target name child =
+ Clone_start child (fun copied => Clone_replace target name copied Clone_done).
+Proof. reflexivity. Qed.
+Theorem native_resolution_recovers_only_vfs_errors :
+ forall N H M A (ops : @effects N H M) (before : Native.program A),
+ vfs_option ops before =
+ Native.Protect (Native.Bind before (fun value => Native.Return (Some value)))
+  (fun error => if is_vfs_error ops error then Native.Return None else Native.Throw error).
+Proof. reflexivity. Qed.
+Theorem native_report_maps_original_provider :
+ forall N H M (ops : @effects N H M) self text status,
+ finish_transfer ops self (Emit_report text status) =
+ Native.Promise_map (fun _ => report ops text) (fun _ => Native.Export (Native.Return status)).
+Proof. reflexivity. Qed.

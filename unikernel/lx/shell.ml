@@ -369,7 +369,7 @@ let mode_effects = {
 let apply_mode spec node = Shell_chmod_adapter.apply_mode mode_effects spec node
 
 let copy_effects = {
-  Shell_transfer_adapter.view=(fun (node:Vfs.node) -> match node.kind with
+  Shell_transfer.view=(fun (node:Vfs.node) -> match node.kind with
     | Dir table -> Shell_transfer.Clone_directory table
     | File {data=Vfs.Mem{b;size}} -> Shell_transfer.Clone_memory(b,size)
     | File {data=(Vfs.Disk _ as data)} -> Shell_transfer.Clone_disk data
@@ -381,7 +381,7 @@ let copy_effects = {
   make_disk=(fun data mode -> Vfs.mk (File{data}) mode);make_other=Vfs.mk;
   get_mtime=(fun (node:Vfs.node) -> node.mtime);put_mtime=(fun (node:Vfs.node) value -> node.mtime<-value);
 }
-let copy_node node = Shell_transfer_adapter.copy copy_effects node
+let copy_node node = Shell_transfer.copy copy_effects node
 
 (* Canonical path keeps the public missing-component threshold. *)
 let path_core io = {
@@ -684,14 +684,14 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           } args
       | Command.Builtin_cp ->
           let effects = {
-            Shell_transfer_adapter.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
+            Shell_transfer.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
             kind=(fun (node:Vfs.node) -> match node.kind with Dir _ -> Shell_transfer.Node_directory | File _ -> Shell_transfer.Node_file | _ -> Shell_transfer.Node_other);
             resolve=(fun ~follow path -> Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path);
             parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
             absolute=(abs io);basename=Filename.basename;join=Cmd.join;
-            entries=Vfs.entries;find=Hashtbl.find_opt;remove=Hashtbl.remove;add=Vfs.add;
-            copy=copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=(fun text -> out.e text);
-          } in Shell_transfer_adapter.run effects name args
+            entries=Vfs.entries;find=Hashtbl.find_opt;remove=Hashtbl.remove;put_node=Vfs.add;
+            copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=(fun text -> out.e text);
+          } in Shell_transfer.run effects name args
       | Command.Builtin_type -> Shell_lookup_adapter.type_command {
             Shell_lookup_adapter.byte=(fun value->value.[0]);filter=List.filter;
             functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;

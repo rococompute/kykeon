@@ -1,0 +1,5 @@
+From Soma Require Native.
+From Stdlib Require Import Strings.String.
+OCaml Native Callable resolver := forall (N : Type) (follow : bool), string -> (N * string)%type.
+OCaml Native Apply resolve_path :
+  forall (N : Type), resolver N -> bool -> string -> (N * string)%type.

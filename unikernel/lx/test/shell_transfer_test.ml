@@ -1,6 +1,21 @@
 module P=Shell_transfer
-module A=Shell_transfer_adapter
+module A=Shell_transfer
+module Frozen=Shell_transfer_adapter
 module O=Ocaml_shell_transfer_reference
+let frozen_clone (ops : (_,_,_,_,_,_) A.clone_effects) = {
+ Frozen.view=ops.view;table_size=ops.table_size;create_table=ops.create_table;
+ iter=ops.iter;replace=ops.replace;mode=ops.mode;subbytes=ops.subbytes;
+ make_directory=ops.make_directory;make_memory=ops.make_memory;make_disk=ops.make_disk;
+ make_other=ops.make_other;get_mtime=ops.get_mtime;put_mtime=ops.put_mtime
+}
+let frozen_transfer (ops : (_,_,_) A.effects) = {
+ Frozen.lookup=ops.lookup;kind=ops.kind;resolve=ops.resolve;
+ parent=ops.parent;is_vfs_error=ops.is_vfs_error;absolute=ops.absolute;basename=ops.basename;
+ join=ops.join;entries=ops.entries;find=ops.find;remove=ops.remove;add=ops.put_node;
+ copy=ops.copy_node;now=ops.now;mtime=ops.mtime;report=ops.report
+}
+let original_copy ops = O.copy (frozen_clone ops)
+let original_run ops = O.run (frozen_transfer ops)
 let ()=if Array.length Sys.argv=2 && Sys.argv.(1)="--identity-clone"then begin
  List.iter(fun engine->
   let disk=Vfs.Disk{off=19;size=31}and kind=Vfs.Symlink"destination"in
@@ -69,7 +84,7 @@ let check ?fault?(kind=0)?(mutation=0)fixture=
  let run engine=
   let root,effects,snapshot=make~fault~kind~mutation fixture in
   let result=try let node=engine effects root in `Node node.Vfs.ino with error->`Thrown(Printexc.to_string error)in snapshot result in
- let old=run O.copy and fresh=run A.copy in
+ let old=run original_copy and fresh=run A.copy in
  if old<>fresh then failwith(Printf.sprintf"clone mismatch #%d fixture=%d kind=%d mutation=%d fault=%s old=%s new=%s"!checked fixture kind mutation(match fault with None->"none"|Some n->string_of_int n)(Marshal.to_string old[]|>String.escaped)(Marshal.to_string fresh[]|>String.escaped))
 let ()=
  for fixture=0 to 7 do List.iter(fun mutation->check~mutation fixture;List.iter(fun kind->for fault=0 to 95 do check~fault~kind~mutation fixture done)[0;1;2;3;4;5])[0;1;2;3]done;
@@ -109,8 +124,8 @@ let transfer_world ~engine ~mode ~fault ~kind ~mutation fixture=
   entries=(fun directory->log("entries:"^id directory);Vfs.entries directory);
   find=(fun table name->log("find:"^name);let value=Hashtbl.find_opt table name in if mutation=4 then src.Vfs.kind<-Vfs.Dir(Hashtbl.create 0);value);
   remove=(fun table name->log("remove:"^name);Hashtbl.remove table name;if mutation=9 then raise(Vfs.Err 5);after"remove");
-  add=(fun directory name node->log("add:"^id directory^":"^name^":"^id node);Vfs.add directory name node;after"add");
-  copy=(fun node->log("copy:"^id node);let copied=engine Shell.copy_effects node in world.copies:=copied::!(world.copies);if mutation=7 then world.now<-99.;after"copy";copied);
+  put_node=(fun directory name node->log("add:"^id directory^":"^name^":"^id node);Vfs.add directory name node;after"add");
+  copy_node=(fun node->log("copy:"^id node);let copied=engine Shell.copy_effects node in world.copies:=copied::!(world.copies);if mutation=7 then world.now<-99.;after"copy";copied);
   now=(fun()->log"now";world.now);
   mtime=(fun node time->log("mtime:"^id node^":"^string_of_float time);node.Vfs.mtime<-time;if mutation=8 then directory.Vfs.kind<-Vfs.File{data=Vfs.Mem{b=Bytes.empty;size=0}};after"mtime");
   report=(fun message->
@@ -143,7 +158,7 @@ let check_transfer ?fault?(kind=0)?(mutation=0)?(mode=0)?(fixture=0)name args=
  incr transfers;
  let run copier engine=
   let world,effects=transfer_world~engine:copier~mode~fault~kind~mutation fixture in transfer_observe world(fun()->engine effects name args)in
- let expected=run O.copy O.run and actual=run A.copy A.run in
+ let expected=run original_copy original_run and actual=run A.copy A.run in
  if expected<>actual then failwith(Printf.sprintf"transfer mismatch #%d name=%s args=%s fault=%s kind=%d mutation=%d mode=%d old=%s new=%s"!transfers name(String.concat"|"args)(match fault with None->"none"|Some n->string_of_int n)kind mutation mode(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
 let ()=
  let fixtures=[[];["src"];["src";"dest"];["src";"dir"];["src";"other";"dir"];["missing";"src";"dir"];
@@ -207,7 +222,7 @@ let ()=
    if not !changed then begin changed:=true;Hashtbl.remove table"b";Hashtbl.replace table"late"(Vfs.new_file"late");root.Vfs.mode<-0o751;root.Vfs.mtime<-91.;root.Vfs.kind<-Vfs.Symlink"changed"end)}in
   let copied=copier effects root in
   match copied.Vfs.kind with Vfs.Dir target->List.rev !visited,copied.mode,copied.mtime,List.sort compare(List.of_seq(Hashtbl.to_seq target)|>List.map(fun(name,(node:Vfs.node))->name,node.ino))|_->failwith"captured directory view was lost"in
- if run O.copy<>run A.copy then failwith"live Hashtbl iteration or mode/mtime read order changed";
+ if run original_copy<>run A.copy then failwith"live Hashtbl iteration or mode/mtime read order changed";
  Printf.printf"shell clone: live table mutation, captured directory handle and later mode/mtime reads matched\n%!"
 
 let ()=
@@ -216,7 +231,7 @@ let ()=
   let pending,_=Lwt.task()in let effects={effects with A.report=(fun _->pending)}in
   let promise=engine effects"cp"["src";"missing";"other";"dir"]in
   let before=transfer_snapshot world(`Promise promise)in Lwt.cancel promise;before,transfer_snapshot world(`Promise promise)in
- if run O.copy O.run<>run A.copy A.run then failwith"report cancellation rolled back prior copies or continued later sources";
+ if run original_copy original_run<>run A.copy A.run then failwith"report cancellation rolled back prior copies or continued later sources";
  Printf.printf"shell transfer: pending diagnostic cancellation retained prior filesystem effects and stopped later sources\n%!"
 
 let ()=
@@ -226,9 +241,28 @@ let ()=
    let rc=Lwt_main.run(engine effects"cp"args)in
    rc,Buffer.contents world.errors,Vfs.lookup~cwd:"/""/--target-directory"<>None,Vfs.lookup~cwd:"/""/dest"<>None
   in
-  let old=run O.copy O.run and fresh=run A.copy A.run in
+  let old=run original_copy original_run and fresh=run A.copy A.run in
   if old<>fresh then failwith"dangling long target option changed exact original behavior";
   let status,_,created,destination=fresh in
   if created || (args=["src";"--target-directory"] && (status<>1 || destination)) || (args=["src";"dest";"--target-directory"] && (status<>0 || not destination))then failwith"dangling long target option created wrong file/status"
  )[ ["src";"--target-directory"];["src";"dest";"--target-directory"] ];
  Printf.printf"shell transfer: dangling long target option exact reference statuses/files passed\n%!"
+
+let () =
+ let frozen_copy ops = Frozen.copy (frozen_clone ops) in
+ let frozen_run ops = Frozen.run (frozen_transfer ops) in
+ let run ~mode ~fault ~kind copier engine =
+  let world,effects=transfer_world ~engine:copier ~mode ~fault ~kind ~mutation:7 0 in
+  transfer_observe world (fun () -> engine effects "cp" ["src";"missing";"other";"dir"])
+ in
+ for mode = 0 to 4 do
+  for attempt = 0 to 35 do
+   let fault = if attempt = 35 then None else Some attempt in
+   for kind = 0 to 7 do
+    let old = run ~mode ~fault ~kind frozen_copy frozen_run in
+    let fresh = run ~mode ~fault ~kind A.copy A.run in
+    if old <> fresh then failwith "frozen shell transfer promise, scope or partial mutation changed"
+   done
+  done
+ done;
+ Printf.printf "shell transfer: 1440 frozen adapter comparisons including failure phases and scope passed\n%!"

@@ -950,7 +950,7 @@ lx/kernel_runtime.ml: ../soma/kernel_runtime.soma ../soma/kernel_runtime.exp ../
 lx/kernel_runtime.mli: lx/kernel_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_runtime
 
-lx/shell_transfer.ml: ../soma/shell_transfer.soma ../soma/shell_transfer.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_output.soma ../soma/shell_output.exp ../soma/generate-allocator.py
+lx/shell_transfer.ml: ../soma/shell_transfer_native.definition ../soma/shell_transfer.soma ../soma/shell_transfer.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_output.soma ../soma/shell_output.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_transfer
 
 lx/shell_transfer.mli: lx/shell_transfer.ml

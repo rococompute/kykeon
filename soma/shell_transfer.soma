@@ -1,7 +1,8 @@
 (** Copy/move policy over opaque nodes, directories and byte storage. Native
     iteration retains live Hashtbl order; every child copy decision is here. *)
-Import shell_words shell_output.
+Import shell_words shell_output shell_transfer_native.
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -143,4 +144,155 @@ Definition source_start{N H M}plan destination(directory:bool)source status:tran
  let next status:=Transfer_done status in
  if directory then Transfer_basename(trim_source source)(fun name=>Transfer_join destination name(fun target=>resolve_step plan source target status next))
  else resolve_step plan source destination status next.
-Definition main:=(@clone_begin,@clone_finish,@clone_child,@transfer_start,@sources_step,@source_start,@install_node).
+
+Section Clone_execution.
+Context {N H B D K M : Type}.
+Record clone_effects := Clone_effects {
+  view : N -> clone_view H B D K;
+  table_size : H -> PrimInt63.int;
+  create_table : PrimInt63.int -> H;
+  iter : Native.callback string (Native.callback N unit) -> H -> unit;
+  replace : H -> string -> N -> unit;
+  mode : N -> PrimInt63.int;
+  subbytes : B -> PrimInt63.int -> B;
+  make_directory : H -> PrimInt63.int -> N;
+  make_memory : B -> PrimInt63.int -> PrimInt63.int -> N;
+  make_disk : D -> PrimInt63.int -> N;
+  make_other : K -> PrimInt63.int -> N;
+  get_mtime : N -> M;
+  put_mtime : N -> M -> unit
+}.
+
+Local Notation cloning := (clone_action N H B D K M).
+Definition clone_advance {A} (before : unit -> A) (next : A -> cloning) :=
+  Native.Invoke before (fun value => Native.Return (Native.Continue (next value))).
+
+Definition expect_node (value : option N) :=
+  match value with
+  | Some node => Native.Return node
+  | None => Native.Assert_failure "lx/shell_transfer_adapter.ml" 27 135
+  end.
+
+Definition clone_step (ops : clone_effects) (self : Native.callback cloning (option N))
+ (action : cloning) : Native.program (Native.progress cloning (option N)) :=
+  match action with
+  | Clone_return node => Native.Return (Native.Finish (Some node))
+  | Clone_done => Native.Return (Native.Finish None)
+  | Clone_start node next => Native.Bind
+      (Native.Call_callback self (clone_begin node (fun copied => Clone_return copied)))
+      (fun result => Native.Bind (expect_node result)
+        (fun copied => Native.Return (Native.Continue (next copied))))
+  | Clone_view node next => clone_advance (fun _ => view ops node) next
+  | Clone_table_size table next => clone_advance (fun _ => table_size ops table) next
+  | Clone_create_table size next => clone_advance (fun _ => create_table ops size) next
+  | Clone_iter table each next => Native.Bind
+      (Native.New_callback2 (fun _ name node =>
+        Native.Bind (Native.Call_callback self (each name node)) (fun result =>
+          match result with
+          | None => Native.Return tt
+          | Some _ => Native.Assert_failure "lx/shell_transfer_adapter.ml" 17 126
+          end)))
+      (fun callback => clone_advance (fun _ => iter ops callback table) (fun _ => next))
+  | Clone_replace table name node next => clone_advance (fun _ => replace ops table name node) (fun _ => next)
+  | Clone_mode node next => clone_advance (fun _ => mode ops node) next
+  | Clone_subbytes data count next => clone_advance (fun _ => subbytes ops data count) next
+  | Clone_make_directory table permissions next => clone_advance (fun _ => make_directory ops table permissions) next
+  | Clone_make_memory data count permissions next => clone_advance (fun _ => make_memory ops data count permissions) next
+  | Clone_make_disk data permissions next => clone_advance (fun _ => make_disk ops data permissions) next
+  | Clone_make_other kind permissions next => clone_advance (fun _ => make_other ops kind permissions) next
+  | Clone_get_mtime node next => clone_advance (fun _ => get_mtime ops node) next
+  | Clone_put_mtime node value next => clone_advance (fun _ => put_mtime ops node value) (fun _ => next)
+  end.
+
+Definition copy (ops : clone_effects) node := Native.Export
+  (Native.Bind (Native.New_callback (fun self => Native.Loop (clone_step ops self)))
+    (fun copy_action =>
+      Native.call_then copy_action (clone_begin node (fun copied => Clone_return copied)) expect_node)).
+End Clone_execution.
+
+Section Transfer_execution.
+Context {N H M : Type}.
+Record effects := Transfer_effects {
+  lookup : string -> option N;
+  kind : N -> node_class;
+  resolve : resolver N;
+  parent : string -> (N * string)%type;
+  is_vfs_error : Handles.exception_value -> bool;
+  absolute : string -> string;
+  basename : string -> string;
+  join : string -> string -> string;
+  entries : N -> H;
+  find : H -> string -> option N;
+  remove : H -> string -> unit;
+  put_node : N -> string -> N -> unit;
+  copy_node : N -> N;
+  now : unit -> M;
+  mtime : N -> M -> unit;
+  report : string -> Handles.promise unit
+}.
+Local Notation transferring := (transfer_action N H M).
+
+Inductive transfer_dispatch :=
+| Emit_report (text : string) (status : PrimInt63.int)
+| Finish_transfer (status : PrimInt63.int)
+| Start_source (plan : transfer_plan) (destination : string) (directory : bool)
+    (source : string) (status : PrimInt63.int) (next : PrimInt63.int -> transferring).
+
+Local Notation transfer_progress := (Native.progress transferring transfer_dispatch).
+Definition transfer_advance {A} (before : unit -> A) (next : A -> transferring) : Native.program transfer_progress :=
+  Native.Invoke before (fun value => Native.Return (Native.Continue (next value))).
+
+Definition vfs_option {A} (ops : effects) (before : Native.program A) :=
+  Native.Protect
+    (Native.Bind before (fun value => Native.Return (Some value)))
+    (fun error => if is_vfs_error ops error then Native.Return None else Native.Throw error).
+
+Definition transfer_step (ops : effects) (action : transferring) : Native.program transfer_progress :=
+  match action with
+  | Transfer_done status => Native.Return (Native.Finish (Finish_transfer status))
+  | Transfer_report text status => Native.Return (Native.Finish (Emit_report text status))
+  | Transfer_lookup path next => transfer_advance (fun _ => lookup ops path) next
+  | Transfer_kind node next => transfer_advance (fun _ => kind ops node) next
+  | Transfer_resolve follow path next =>
+      Native.Bind (vfs_option ops (Native.Call_callback (resolve_path N) (resolve ops,(follow,path)))) (fun found => Native.Return (Native.Continue (next found)))
+  | Transfer_parent path next =>
+      Native.Bind (vfs_option ops (Native.Invoke (fun _ => parent ops path) Native.Return)) (fun found => Native.Return (Native.Continue (next found)))
+  | Transfer_absolute path next => transfer_advance (fun _ => absolute ops path) next
+  | Transfer_basename path next => transfer_advance (fun _ => basename ops path) next
+  | Transfer_join directory name next => transfer_advance (fun _ => join ops directory name) next
+  | Transfer_entries directory next => transfer_advance (fun _ => entries ops directory) next
+  | Transfer_find table name next => transfer_advance (fun _ => find ops table name) next
+  | Transfer_remove table name next => transfer_advance (fun _ => remove ops table name) (fun _ => next)
+  | Transfer_add directory name node next => transfer_advance (fun _ => put_node ops directory name node) (fun _ => next)
+  | Transfer_copy node next => transfer_advance (fun _ => copy_node ops node) next
+  | Transfer_now next => transfer_advance (now ops) next
+  | Transfer_mtime node time next => transfer_advance (fun _ => mtime ops node time) (fun _ => next)
+  | Transfer_install plan source node directory name status next =>
+      Native.Return (Native.Continue (install_node plan source node directory name status next))
+  | Transfer_sources plan destination directory remaining status =>
+      Native.Return (Native.Continue (sources_step plan destination directory remaining status))
+  | Transfer_source plan destination directory source status next =>
+      Native.Return (Native.Finish (Start_source plan destination directory source status next))
+  end.
+
+Definition finish_transfer (ops : effects) (self : Native.callback transferring (Handles.promise PrimInt63.int)) dispatch :=
+  match dispatch with
+  | Finish_transfer status => Native.Promise_return status
+  | Emit_report text status => Native.Promise_map (fun _ => report ops text)
+      (fun _ => Native.Export (Native.Return status))
+  | Start_source plan destination directory source status next =>
+      Native.Promise_bind_entry
+        (fun _ => Native.Export (Native.Promise_apply (fun _ =>
+           Native.Export (Native.Call_callback self (source_start plan destination directory source status)))))
+        (fun value => Native.Export (Native.Call_callback self (next value)))
+  end.
+
+Definition execute (ops : effects) action := Native.Export
+  (Native.Bind (Native.New_callback (fun self initial =>
+     Native.loop_then (transfer_step ops) initial (finish_transfer ops self)))
+    (fun command => Native.Call_callback command action)).
+Definition run (ops : effects) name arguments := execute ops (transfer_start name arguments).
+End Transfer_execution.
+
+Definition main := (@clone_begin,@clone_finish,@clone_child,@transfer_start,@sources_step,
+                    @source_start,@install_node,@copy,@execute,@run).
