@@ -1,0 +1,152 @@
+(** Live process-call dictionaries over the kernel-owned process and thread layouts. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_proc_layout_native kernel_runtime_logging_primitives kernel_process_live_native.
+Local Open Scope string_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation registry := (Native.table word proc).
+Local Abbreviation state := (process_state (Native.table word descriptor) thread (wakeup unit)
+  guest_space hvm (Native.table word string)).
+Local Abbreviation condition := (Native.callback unit (option proc)).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition raw {A} (callback : Native.callback unit A) := Native.Call_callback callback tt.
+Definition project {A B} (callback : Native.callback A B) :=
+  expose <- raw (borrow A B) ;;
+  Native.Return (expose callback).
+
+Definition static {A} (produce : unit -> A) :=
+  Native.Invoke produce (fun value => Native.Return value).
+
+Definition state_field {S A : Type} (read : proc -> S) (field : S -> A) p :=
+  field (read p).
+Definition replace_state {S : Type} (read : proc -> S) (write : proc -> S -> unit)
+    (update : S -> S) p :=
+  write p (update (read p)).
+Definition update_state {S A : Type} (read : proc -> S) (write : proc -> S -> unit)
+    (update : S -> A -> S) p value :=
+  write p (update (read p) value).
+Definition set_state_result {S : Type} (read : proc -> S) (write : proc -> S -> unit)
+    (update : S -> word -> S * word) p value :=
+  updated <- Native.Invoke (fun _ => update (read p) value) Native.Return ;;
+  let '(state, previous) := updated in
+  Native.Invoke (fun _ => write p state) (fun _ => Native.Return previous).
+
+Definition report {F : Type} (log : Native.callback F unit -> unit)
+    (body : F -> Native.program unit) :=
+  render <- Native.New_callback (fun _ => body) ;;
+  Native.Invoke (fun _ => log render) Native.Return.
+
+Definition failure_log log argv errno :=
+  report log (fun output =>
+    program <- Native.Call_callback head argv ;;
+    Native.Call_callback print_failure (output,(program,errno))).
+
+Definition exec_log log (read_pid : proc -> word) p path argv :=
+  report log (fun output =>
+    joined <- Native.Call_callback join argv ;;
+    pid <- Native.Invoke (fun _ => read_pid p) Native.Return ;;
+    Native.Call_callback print_exec (output,(pid,(path,joined)))).
+
+Definition build_effects
+    (procs : registry) (spawn_ref : reference (thread -> unit))
+    (console : reference (option terminal)) (init_pid : reference word)
+    (trace : reference bool) (init_exit : promise word)
+    (error_logger : Native.callback error_format unit -> unit)
+    (info_logger : Native.callback exec_format unit -> unit)
+    (store : word -> word -> unit) (array : word -> list string)
+    (thread_exit : thread -> unit) (exit : proc -> word -> unit)
+    (execute : thread -> string -> list string -> list string -> promise word) (wait : wait_call)
+    (create : create_process) (create_object : create_object) (install : install_object)
+    (context : unit -> guest_context) (create_thread : create_thread) :=
+  Native.Export (
+    labelled <- project label_effects ;;
+    assemble <- raw assemble ;;
+    current <- raw current_state ;;
+    write_state <- raw store_state ;;
+    pid <- project pid ;;
+    ppid <- project ppid ;;
+    pgid <- project pgid ;;
+    reaped <- project reaped ;;
+    status <- project status ;;
+    threads <- project threads ;;
+    owner <- raw owner ;;
+    tid <- raw tid ;;
+    clear_tid <- raw clear_tid ;;
+    mark <- raw mark_reaped ;;
+    group <- raw set_group ;;
+    session <- raw session ;;
+    umask <- raw umask ;;
+    directory <- raw cwd ;;
+    fold <- raw fold ;;
+    find <- raw find ;;
+    remove <- raw remove ;;
+    candidate <- raw candidate ;;
+    check <- raw (borrow proc bool) ;;
+    spawn <- raw (read_ref (thread -> unit)) ;;
+    put_console <- raw (write_ref (option terminal)) ;;
+    put_init <- raw (write_ref word) ;;
+    tracing <- raw (read_ref bool) ;;
+    invoke_wait <- project invoke_wait ;;
+    invoke_process <- project invoke_process ;;
+    invoke_object <- project invoke_object ;;
+    invoke_install <- project invoke_install ;;
+    invoke_thread <- project invoke_thread ;;
+    terminal_object <- project terminal_object ;;
+    null <- project null_object ;;
+    log_failure <- Native.New_callback2 (fun _ argv errno => failure_log error_logger argv errno) ;;
+    log_exec <- Native.New_callback3 (fun _ p path argv => exec_log info_logger (state_field current pid) p path argv) ;;
+    expose2 <- raw (borrow2 (list string) word unit) ;;
+    expose3 <- raw (borrow3 proc string (list string) unit) ;;
+    mask <- Native.New_callback2 (fun _ p value => set_state_result current write_state umask p value) ;;
+    expose_mask <- raw (borrow2 proc word word) ;;
+    install_discard <- Native.New_callback2 (fun _ p obj =>
+      Native.Invoke (fun _ => invoke_install (install,(None,(None,(p,obj))))) (fun _ => Native.Return tt)) ;;
+    expose_install <- raw (borrow2 proc obj unit) ;;
+    read_pid <- static (fun _ => state_field current pid) ;;
+    read_ppid <- static (fun _ => state_field current ppid) ;;
+    read_pgid <- static (fun _ => state_field current pgid) ;;
+    read_reaped <- static (fun _ => state_field current reaped) ;;
+    read_status <- static (fun _ => state_field current status) ;;
+    read_threads <- static (fun _ => state_field current threads) ;;
+    select <- static (fun _ => fun predicate =>
+      fold (fun _ p candidates => candidate (check predicate) p candidates) procs nil) ;;
+    mark <- static (fun _ => replace_state current write_state (fun state => mark state true)) ;;
+    remove <- static (fun _ => remove procs) ;;
+    find <- static (fun _ => find procs) ;;
+    spawn <- static (fun _ => fun thread => spawn spawn_ref thread) ;;
+    group <- static (fun _ => update_state current write_state group) ;;
+    session <- static (fun _ => replace_state current write_state session) ;;
+    tracing <- static (fun _ => fun (_ : unit) => tracing trace) ;;
+    wait_live <- static (fun _ => fun thread condition => invoke_wait (wait,(None,(thread,condition)))) ;;
+    console <- static (fun _ => fun tty => put_console console (Some tty)) ;;
+    create <- static (fun _ => fun (_ : unit) => invoke_process (create,(None,tt))) ;;
+    put_init <- static (fun _ => put_init init_pid) ;;
+    directory <- static (fun _ => update_state current write_state directory) ;;
+    object_new <- static (fun _ => fun tty => invoke_object
+      (create_object,(None,(None,match tty with Some tty => terminal_object tty | None => null tt end)))) ;;
+    thread_new <- static (fun _ => fun p pid ctx => invoke_thread (create_thread,(Some pid,(p,ctx)))) ;;
+    Native.Return (labelled (fun arg path =>
+      assemble read_pid read_ppid read_pgid read_reaped read_status select mark remove store
+        (expose2 log_failure) read_threads spawn init_exit arg path array find owner thread_exit exit
+        clear_tid tid group session (expose_mask mask) tracing
+        (expose3 log_exec) execute wait_live console create put_init directory
+        object_new (expose_install install_discard) context thread_new))).
+
+Definition start_init (make : effects_factory) (spawn : thread -> unit) :=
+  Native.Export (
+    label <- project label_init ;;
+    invoke <- project invoke_effects ;;
+    replace_spawn <- raw with_spawn ;;
+    start <- raw start ;;
+    bad_arg <- Native.New_callback (fun _ (_ : nat) => Native.Assert_failure "lx/kernel.ml" 610 52) ;;
+    bad_path <- Native.New_callback (fun _ (_ : nat) => Native.Assert_failure "lx/kernel.ml" 610 82) ;;
+    bad_arg <- project bad_arg ;;
+    bad_path <- project bad_path ;;
+    Native.Return (label (fun argv env cwd tty stdin_null =>
+      start (replace_spawn (invoke (make,(bad_arg,bad_path))) spawn) argv env cwd tty stdin_null))).
+
+Definition main := (build_effects,start_init).

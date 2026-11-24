@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compile the current production bridge and selected arms against fake resources."""
+"""Replay the frozen live process bridge and current checked arms against fake resources."""
 from pathlib import Path
 import sys
 from syscall_projection import route_fields
 source, signature, providers = (Path(path).read_text() for path in sys.argv[1:4])
-header='''(* Extracted from current kernel.ml, test-only primitive resources. *)
+header='''(* Frozen live callbacks with test-only primitive resources and current checked dispatch. *)
 module R=Ocaml_kernel_process_calls_reference
 open R
 module Process=R.Process
@@ -33,9 +33,10 @@ module Log=struct
  let err body=R.log "log.err" (fun()->body(fun fmt->Printf.ksprintf(fun _->())fmt))
 end
 '''
-start=source.index('module Process_calls =')
-end=source.index('(* ---------------- the system call table',start)
-bridge=source[start:end]
+assert "Kernel_process_live.build_effects" in source and "Kernel_process_live.start_init" in source
+frozen=Path(sys.argv[4]).read_text()
+end=frozen.index("let start_init ~argv")
+bridge="module Process_calls = Kernel_process_calls\n"+frozen[:end]
 fields = route_fields(signature, providers, "process_call", {
     "process_run": "Kernel_syscall_providers.apply_process "
                    "(fun arg path -> process_call_effects ~arg ~path) Process_calls.native_run",
@@ -43,7 +44,7 @@ fields = route_fields(signature, providers, "process_call", {
     "read_register": "(fun _ index -> a index)",
     "path_argument": "(fun _ _ _ _ index -> path_arg index)",
 })
-startup=source[source.index('let start_init ~argv'):]
+startup=frozen[end:]
 entry = '''
 let syscall th path_arg a kind =
   let routes = Kernel_syscall_dispatch.{
@@ -51,4 +52,4 @@ let syscall th path_arg a kind =
   } in
   Kernel_syscall_dispatch.dispatch_with routes (fun _ _ _ -> kind) 0 0 th 0
 '''
-Path(sys.argv[4]).write_text(header + bridge + entry + startup)
+Path(sys.argv[5]).write_text(header + bridge + entry + startup)

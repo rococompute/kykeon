@@ -166,7 +166,7 @@ let ()=
  ensure"production startup completion/console wiring"(Lwt.state promise=Lwt.Return 77 && !console_tty=Some 123);
  let started=Option.get !current in
  ensure"production startup fd and thread wiring"(List.length started.proc.fds=3 && started.tid= !R.init_pid && started.proc.process_state.proc_cwd="/raw/..");
- Printf.printf"kernel process calls: actual production bridge/arms/startup fixture passed (%d total)\n%!" !count
+ Printf.printf"kernel process calls: frozen live bridge and checked dispatch fixture passed (%d total)\n%!" !count
 let[@inline never] provider_pending original call=
  R.fault_at:=None;hook:=(fun _->());trace:=false;exec_mode:=Later;wait_mode:=Later;wait_result:=1;queue:=[];events:=[];
  Hashtbl.clear procs;Hashtbl.clear arrays;
@@ -234,4 +234,4 @@ let ()=
  ensure"production startup used mutable spawn ref"(!redirected=0 && not(List.exists(fun(n,_,_,_)->n="redirected-spawn")ordered));
  ensure"production startup direct spawn order or caller scope changed"(List.filter_map(fun(n,_,_,scope)->if n="exec"||n="spawn"then Some(n,scope)else None)ordered=["exec",Some"direct-startup";"spawn",Some"direct-startup"] && state promise=`Return 77);
  B.spawn_thread_ref:=R.spawn_thread;
- Printf.printf"PASS: production startup uses direct spawn despite mutable ref override; delayed exec/caller scope preserved (%d differential +%d contracts =%d total)\n%!" !comparisons (!count - !comparisons) !count
+ Printf.printf"PASS: frozen startup uses direct spawn despite mutable ref override; delayed exec/caller scope preserved (%d differential +%d contracts =%d total)\n%!" !comparisons (!count - !comparisons) !count

@@ -1,0 +1,103 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_proc_layout_native kernel_runtime_logging_primitives.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation registry := (Native.table word proc).
+Local Abbreviation fd_table := (Native.table word descriptor).
+Local Abbreviation state := (process_state fd_table thread (wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation pathname := (nat -> string).
+Local Abbreviation condition := (Native.callback unit (option proc)).
+OCaml Native External Type reply (A : Type) := "Kernel_process_calls.reply".
+Local Abbreviation wait := (thread -> condition -> promise (reply proc)).
+OCaml Native External Type operations (P : Type; T : Type; O : Type; C : Type; D : Type) :=
+  "Kernel_process_calls.NativeBindings.effects".
+Local Abbreviation effects := (operations proc thread obj guest_context terminal).
+
+OCaml Native Get AsFunction current_state : proc -> state := "process_state".
+OCaml Native Set AsFunction store_state : proc -> state -> unit := "process_state".
+OCaml Native Get pid : state -> word := "proc_pid".
+OCaml Native Get ppid : state -> word := "proc_ppid".
+OCaml Native Get pgid : state -> word := "proc_pgid".
+OCaml Native Get reaped : state -> bool := "proc_reaped".
+OCaml Native Get status : state -> option word := "proc_status".
+OCaml Native Get threads : state -> list thread := "proc_threads".
+OCaml Native Get AsFunction owner : thread -> proc := "proc".
+OCaml Native Get AsFunction tid : thread -> word := "tid".
+OCaml Native Set AsFunction clear_tid : thread -> word -> unit := "clear_tid".
+
+OCaml Native External Value mark_reaped : state -> bool -> state := "Kernel_process.with_reaped".
+OCaml Native External Value set_group : state -> word -> state := "Kernel_process.with_pgid".
+OCaml Native External Value session : state -> state := "Kernel_process.create_session".
+OCaml Native External Value umask : state -> word -> state * word := "Kernel_process.set_umask".
+OCaml Native External Value cwd : state -> string -> state := "Kernel_process.with_cwd".
+OCaml Native External Value borrow : forall A B : Type, Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value borrow2 : forall A B R : Type,
+  Native.callback A (Native.callback B R) -> A -> B -> R := "Fun.id".
+OCaml Native External Value borrow3 : forall A B C R : Type,
+  Native.callback A (Native.callback B (Native.callback C R)) -> A -> B -> C -> R := "Fun.id".
+OCaml Native External Value read_ref : forall A : Type, reference A -> A := "Stdlib.(!)".
+OCaml Native External Value write_ref : forall A : Type, reference A -> A -> unit := "Stdlib.(:=)".
+OCaml Native External Value fold : (word -> proc -> list proc -> list proc) -> registry -> list proc -> list proc := "Hashtbl.fold".
+OCaml Native External Value find : registry -> word -> option proc := "Hashtbl.find_opt".
+OCaml Native External Value remove : registry -> word -> unit := "Hashtbl.remove".
+OCaml Native External Value candidate : (proc -> bool) -> proc -> list proc -> list proc :=
+  "Kernel_process_calls.select_candidate".
+OCaml Native Constructor terminal_object : terminal -> okind := "Tty" 1.
+
+OCaml Native Callable create_object Optional fl path :=
+  forall (fl : option word) (path : option string), okind -> obj.
+OCaml Native Apply invoke_object : create_object -> option word -> option string -> okind -> obj.
+OCaml Native Callable install_object Optional cloexec min :=
+  forall (cloexec : option bool) (min : option word), proc -> obj -> word.
+OCaml Native Apply invoke_install : install_object -> option bool -> option word -> proc -> obj -> word.
+OCaml Native Callable create_process Optional parent := forall (parent : option proc), unit -> proc.
+OCaml Native Apply invoke_process : create_process -> option proc -> unit -> proc.
+OCaml Native Callable create_thread Optional tid :=
+  forall (tid : option word), proc -> guest_context -> thread.
+OCaml Native Apply invoke_thread : create_thread -> option word -> proc -> guest_context -> thread.
+OCaml Native Callable wait_call Optional deadline :=
+  forall (deadline : option word), thread -> condition -> promise (reply proc).
+OCaml Native Apply invoke_wait : wait_call -> option word -> thread -> condition -> promise (reply proc).
+
+Local Abbreviation fail_text := (format4 (string -> word -> unit) formatter unit unit).
+Local Abbreviation exec_text := (format4 (word -> string -> string -> unit) formatter unit unit).
+OCaml Native Callable error_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fail_text -> string -> word -> unit.
+OCaml Native Callable exec_format Optional header tags :=
+  forall (header : option string) (tags : option tags), exec_text -> word -> string -> string -> unit.
+OCaml Native External Callback print_failure : error_format -> string -> word -> unit :=
+  "Fun.id" With "cannot execute %s: errno %d" After 1.
+OCaml Native External Callback print_exec : exec_format -> word -> string -> string -> unit :=
+  "Fun.id" With "[%d] execve %s %s" After 1.
+OCaml Native External Callback head : list string -> string := "List.hd".
+OCaml Native External Callback join : list string -> string := "String.concat" With " " After 0.
+
+OCaml Native External Value assemble :
+  (proc -> word) -> (proc -> word) -> (proc -> word) -> (proc -> bool) -> (proc -> option word) ->
+  (Native.callback proc bool -> list proc) -> (proc -> unit) -> (word -> unit) -> (word -> word -> unit) ->
+  (list string -> word -> unit) -> (proc -> list thread) -> (thread -> unit) -> promise word ->
+  arguments -> pathname -> (word -> list string) -> (word -> option proc) -> (thread -> proc) ->
+  (thread -> unit) -> (proc -> word -> unit) -> (thread -> word -> unit) -> (thread -> word) ->
+  (proc -> word -> unit) -> (proc -> unit) -> (proc -> word -> word) -> (unit -> bool) ->
+  (proc -> string -> list string -> unit) ->
+  (thread -> string -> list string -> list string -> promise word) -> wait -> (terminal -> unit) ->
+  (unit -> proc) -> (word -> unit) -> (proc -> string -> unit) -> (option terminal -> obj) ->
+  (proc -> obj -> unit) -> (unit -> guest_context) -> (proc -> word -> guest_context -> thread) -> effects :=
+  "Kernel_process_calls.make_effects".
+OCaml Native Callable effects_factory :=
+  forall (arg : arguments) (path : pathname), effects.
+OCaml Native Wrap AtFullApplication label_effects : (arguments -> pathname -> effects) -> effects_factory.
+OCaml Native Apply invoke_effects : effects_factory -> arguments -> pathname -> effects.
+
+OCaml Native External Value with_spawn : effects -> (thread -> unit) -> effects :=
+  "Kernel_process_calls.with_spawn".
+OCaml Native External Value start : effects -> list string -> list string -> string ->
+  terminal -> bool -> promise word := "Kernel_process_calls.native_start_init".
+OCaml Native Callable init_call :=
+  forall (argv : list string) (env : list string) (cwd : string) (tty : terminal) (stdin_null : bool),
+    promise word.
+OCaml Native Wrap AtFullApplication label_init :
+  (list string -> list string -> string -> terminal -> bool -> promise word) -> init_call.

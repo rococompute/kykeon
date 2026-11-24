@@ -950,3 +950,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_public_providers.ml
 
 /unikernel/lx/shell_public_providers.mli
+
+/unikernel/lx/kernel_process_live.ml
+
+/unikernel/lx/kernel_process_live.mli

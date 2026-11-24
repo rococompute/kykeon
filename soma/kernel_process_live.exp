@@ -1,0 +1,5 @@
+Import kernel_objects_native kernel_proc_layout_native.
+
+Theorem field_reads_selected_state {S A : Type} (read : proc -> S) (field : S -> A) p state :
+  read p = state -> state_field read field p = field state.
+Proof. intros current. unfold state_field. now rewrite current. Qed.
