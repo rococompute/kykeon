@@ -78,7 +78,7 @@ let allow = Lx.Boot_arguments_adapter.strings boot_arguments
 
 module Net_of (S : Tcpip.Stack.V4V6) = struct
   let make s : Lx.Net.t = Lx.Boot_network.make {
-    address=Ipaddr.of_string_exn;address_text=Ipaddr.to_string;
+    Lx.Boot_network.address=Ipaddr.of_string_exn;address_text=Ipaddr.to_string;
     to_buffer=Cstruct.of_string;to_text=Cstruct.to_string;
     tcp=(fun () -> S.tcp s);connect=S.TCP.create_connection;
     read=S.TCP.read;write=S.TCP.write;close=S.TCP.close;
