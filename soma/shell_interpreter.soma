@@ -120,6 +120,15 @@ Arguments Script_run {T S} _. Arguments Script_report {T S} _.
 Definition script_start {T S} diagnostic source:script_action T S:=Script_lex source(fun tokens=>
  Script_parse tokens(fun result=>match result with Some script=>Script_run script|None=>Script_report diagnostic end)).
 Definition script_reported(_:unit):PrimInt63.int:=2%uint63.
+
+Definition script_dispatch {T S W P : Type} (report : string -> W)
+    (map : (unit -> PrimInt63.int) -> W -> P)
+    (run : S -> P) (invalid : unit -> P) (prepared : script_action T S) :=
+  match prepared with
+  | Script_report text => map script_reported (report text)
+  | Script_run script => run script
+  | _ => invalid tt
+  end.
 Inductive test_action V:=Test_marked(split:bool)(word:string)(next:V->test_action V)
  |Test_text(value:V)(next:string->test_action V)
  |Test_pattern(text:string)(next:string->test_action V)
@@ -378,4 +387,4 @@ Definition test{V}(e:Test.effects V)word:=
  |_=>interpreter_assert 183 5 end).
 
 Definition main:=(@stage,@consumable,@capture,arithmetic,@marked,@fields,@expand_word,operand,parameter,@all,@script_prepare,@test,@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text,
- marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start,@script_start,script_reported,@test_start).
+ marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start,@script_start,script_reported,@script_dispatch,@test_start).

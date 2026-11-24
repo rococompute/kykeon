@@ -518,11 +518,12 @@ and external_ io argv ~stdin out =
 (* ---------- the interpreter ---------- *)
 
 and run_script io (src : string) ~stdin out : int Lwt.t =
-  match Shell_interpreter.script_prepare lex parse_tokens "sh: parser recursion budget exhausted\n" src with
-  | Shell_interpreter.Script_report text -> out.e text >|= Shell_interpreter.script_reported
-  | Shell_interpreter.Script_lex _|Shell_interpreter.Script_parse _ -> assert false
-  | Shell_interpreter.Script_run script ->
-  (* ---- running ---- *)
+  (* The syntax reporter retains the caller's source slot in bytecode. *)
+  Fun.id (Shell_interpreter.script_dispatch (fun text -> out.e text) Lwt.map
+    (fun script -> run_parsed io script ~stdin out) (fun () -> assert false)
+    (Shell_interpreter.script_prepare lex parse_tokens "sh: parser recursion budget exhausted\n" src))
+
+and run_parsed io script ~stdin out =
   let condition = Shell_script.condition State.with_cond io in
   let rec run_list script ~stdin out =
     Shell_script.run_list io condition (subshell io)

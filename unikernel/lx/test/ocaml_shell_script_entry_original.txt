@@ -1,0 +1,6 @@
+and run_script io (src : string) ~stdin out : int Lwt.t =
+  match Shell_interpreter.script_prepare lex parse_tokens "sh: parser recursion budget exhausted\n" src with
+  | Shell_interpreter.Script_report text -> out.e text >|= Shell_interpreter.script_reported
+  | Shell_interpreter.Script_lex _|Shell_interpreter.Script_parse _ -> assert false
+  | Shell_interpreter.Script_run script ->
+  (* ---- running ---- *)
