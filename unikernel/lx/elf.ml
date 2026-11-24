@@ -52,11 +52,11 @@ let pt_load = 1 and pt_interp = 3 and pt_phdr = 6
 
 (* Map the PT_LOAD segments; returns (bias, phdr address, maps, brk). *)
 let map_segments ?(claim : claim = fun ~ino:_ _ -> `Fresh) node etype phoff ph =
-  Elf_segments_adapter.map_segments_with {
-    Elf_segments_adapter.round_down=Mem.round_down;round_up=Mem.round_up;
+  Elf_segments.map_segments_with {
+    Elf_segments.round_down=Mem.round_down;round_up=Mem.round_up;
     allocate=(fun alignment length->Mem.alloc ~align:alignment length);
     inode=(fun node->node.Vfs.ino);
-    claim=(fun ino ranges->match claim ~ino ranges with
+    claim_space=(fun ino ranges->match claim ~ino ranges with
       |`Fresh->Elf_segments.Claim_fresh|`Shared space->Elf_segments.Claim_shared space
       |`Private space->Elf_segments.Claim_private space);
     reserve=Mem.reserve_at;with_space=(fun space body->Guest.with_space space body);

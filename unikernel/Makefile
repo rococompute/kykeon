@@ -948,7 +948,7 @@ lx/shell_transfer.ml: ../soma/shell_transfer.soma ../soma/shell_transfer.exp ../
 lx/shell_transfer.mli: lx/shell_transfer.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_transfer
 
-lx/elf_segments.ml: ../soma/elf_segments.soma ../soma/elf_segments.exp ../soma/generate-allocator.py
+lx/elf_segments.ml: ../soma/elf_segments_native.definition ../soma/elf_segments.soma ../soma/elf_segments.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module elf_segments
 
 lx/elf_segments.mli: lx/elf_segments.ml

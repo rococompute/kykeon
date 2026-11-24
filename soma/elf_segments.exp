@@ -20,3 +20,14 @@ Proof. reflexivity. Qed.
 Theorem final_result_keeps_bias_and_break : forall headers loads phoff high bias maps,
  finish headers loads phoff high bias maps = Segment_result bias (phdr_address headers loads phoff bias) maps (add high bias).
 Proof. reflexivity. Qed.
+Theorem native_segment_failure_builds_a_failed_promise :
+ forall N S (ops : @operations N S) bad message,
+ finish_load ops bad (Fail_load message) = Native.Promise_fail (bad message).
+Proof. reflexivity. Qed.
+Theorem native_segment_raise_remains_synchronous :
+ forall N S (ops : @operations N S) bad message,
+ finish_load ops bad (Raise_load message) = Native.Throw (bad message).
+Proof. reflexivity. Qed.
+Theorem native_skipped_copy_does_not_touch_guest :
+ forall N S (ops : @operations N S), copy_segment ops Copy_skip = Native.Promise_unit.
+Proof. reflexivity. Qed.

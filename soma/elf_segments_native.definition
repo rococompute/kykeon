@@ -1,0 +1,5 @@
+From Soma Require Native.
+From Stdlib Require Import List.
+OCaml Native External Value iterate_serial :
+  forall (A : Type), Native.callback A (Handles.promise unit) -> list A -> Handles.promise unit :=
+  "Lwt_list.iter_s".

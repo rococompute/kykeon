@@ -1,6 +1,8 @@
 (** ELF segment placement/copy policy, preserving signed native-width arithmetic,
     reserve-before-copy order and the existing unbounded per-segment traversal. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
+Import elf_segments_native.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -98,4 +100,94 @@ Arguments Copy_skip {N}. Arguments Copy_read {N} _ _ _ _ _.
 Definition copy_start {N} node (fresh all : bool) bias header : copying N :=
  if negb all && negb (writable header) then Copy_skip
  else Copy_read node (off header) (add (vaddr header) bias) (filesz header) (fun _ => copy_after fresh bias header).
-Definition main := (@start,@step,@copy_start,copy_after,finish,load_headers,claim_ranges,map_ranges,phdr_address).
+
+Local Notation word := PrimInt63.int.
+Local Notation mapping := (word * word)%type.
+Local Notation range := (Native.triple word word bool).
+Local Notation native_result := (Native.quadruple word word (list mapping) word).
+
+Section Execution.
+Context {N S : Type}.
+Record operations := {
+  round_down : word -> word;
+  round_up : word -> word;
+  allocate : word -> word -> option word;
+  inode : N -> word;
+  claim_space : word -> list range -> claim S;
+  reserve : word -> word -> bool;
+  with_space : option S -> Native.callback unit (Handles.promise unit) -> Handles.promise unit;
+  pread : N -> word -> word -> word -> Handles.promise word;
+  memset : word -> word -> word -> unit;
+  format_range : word -> word -> string
+}.
+
+Definition copy_segment (ops : operations) (plan : copying N) :=
+  match plan with
+  | Copy_skip => Native.Promise_unit
+  | Copy_read node offset address length next =>
+      Native.Promise_map (fun _ => pread ops node offset address length)
+        (fun _ => Native.Export
+          (match next tt with
+           | None => Native.Return tt
+           | Some zero => Native.Invoke
+               (fun _ => memset ops (zero_address zero) (zero_value zero) (zero_length zero))
+               Native.Return
+           end))
+  end.
+
+Inductive dispatch :=
+| Fail_load (message : string)
+| Raise_load (message : string)
+| Load_segments (space : option S) (node : N) (fresh all : bool) (bias phoff high : word)
+    (headers loads : list phdr) (maps : list mapping).
+
+Definition advance {A} (before : unit -> A) (next : A -> action N S) :=
+  Native.Invoke before (fun value => Native.Return (Native.Continue (next value))).
+
+Definition ranges_as_triples (ranges : list (mapping * bool)) :=
+  Native.Bind (Native.Pure_callback (fun '((address, length), writable) =>
+    Native.Triple address length writable)) (fun mapper => Native.List_map mapper ranges).
+
+Definition run_step (ops : operations) (plan : action N S) : Native.program (Native.progress (action N S) dispatch) :=
+  match plan with
+  | Segment_fail message => Native.Return (Native.Finish (Fail_load message))
+  | Segment_raise message => Native.Return (Native.Finish (Raise_load message))
+  | Segment_round_down address next => advance (fun _ => round_down ops address) next
+  | Segment_round_up address next => advance (fun _ => round_up ops address) next
+  | Segment_allocate alignment length next => advance (fun _ => allocate ops alignment length) next
+  | Segment_inode node next => advance (fun _ => inode ops node) next
+  | Segment_claim key ranges next => Native.Bind (ranges_as_triples ranges)
+      (fun native_ranges => advance (fun _ => claim_space ops key native_ranges) next)
+  | Segment_reserve address length next => advance (fun _ => reserve ops address length) next
+  | Segment_load space node fresh all bias phoff high headers loads maps =>
+      Native.Return (Native.Finish (Load_segments space node fresh all bias phoff high headers loads maps))
+  | other => Native.Return (Native.Continue (step (format_range ops) other))
+  end.
+
+Definition copying_body ops node fresh all bias loads :=
+  Native.New_callback (fun _ (_ : unit) =>
+    Native.Bind (Native.New_callback (fun _ header =>
+      copy_segment ops (copy_start node fresh all bias header)))
+      (fun copy_one =>
+        Native.Bind (Native.Call_callback (iterate_serial phdr) tt)
+          (fun iterate => Native.Invoke (fun _ => iterate copy_one loads) Native.Return))).
+
+Definition finish_load (ops : operations) (bad : string -> Handles.exception_value) (ready : dispatch)
+ : Native.program (Handles.promise native_result) :=
+  match ready with
+  | Fail_load message => Native.Promise_fail (bad message)
+  | Raise_load message => Native.Throw (bad message)
+  | Load_segments space node fresh all bias phoff high headers loads maps =>
+      Native.Bind (copying_body ops node fresh all bias loads) (fun body =>
+        Native.Promise_map (fun _ => with_space ops space body)
+          (fun _ => Native.Export (Native.Return
+            (let result := finish headers loads phoff high bias maps in
+             Native.Quadruple (result_bias result) (result_phdr result) (result_maps result) (result_brk result)))))
+  end.
+
+Definition map_segments_with ops bad node etype phoff headers :=
+  Native.Export (Native.loop_then (run_step ops) (start node etype phoff headers) (finish_load ops bad)).
+End Execution.
+
+Definition main := (@start,@step,@copy_start,copy_after,finish,load_headers,claim_ranges,
+                    map_ranges,phdr_address,@map_segments_with).

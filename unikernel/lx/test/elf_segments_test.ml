@@ -1,11 +1,12 @@
 open Lwt.Infix
 module P=Elf_segments
-module A=Elf_segments_adapter
+module A=Elf_segments
+module Frozen=Elf_segments_adapter
 module O=Ocaml_elf_segments_reference
 let checked=ref 0
 let show=function O.Bad message->"bad:"^message|O.Fault message->"fault:"^message|Lwt.Canceled->"canceled"|exn->Printexc.to_string exn
 let header ?(typ=1) ?(flags=2) ?(off=0) ?(vaddr=0x4000) ?(filesz=8) ?(memsz=32)() : P.phdr={typ;flags;off;vaddr;filesz;memsz}
-let run ?fault ?(mode=O.Return) ?allocation ?reserve ?(mutate=false) ?(count=8) ?(cancel=false) ?(after=false)
+let run ?fault ?(mode=O.Return) ?allocation ?reserve ?(mutate=false) ?(count=8) ?(cancel=false) ?(after=false) ?(frozen=false)
  original etype phoff how headers=
  O.reset ?at:fault ~mode ?allocation ?reserve ~mutate ~count();
  let outer:O.space={tag=7;delta=0x700000;epoch=ref 0}in
@@ -15,15 +16,20 @@ let run ?fault ?(mode=O.Return) ?allocation ?reserve ?(mutate=false) ?(count=8) 
  let ops:(O.Vfs.node,O.space)A.operations={
   A.round_down=O.Mem.round_down;round_up=O.Mem.round_up;allocate=(fun align length->O.Mem.alloc ~align length);
   inode=(fun node->node.O.Vfs.ino);
-  claim=(fun ino ranges->match claim ~ino ranges with `Fresh->P.Claim_fresh|`Shared s->P.Claim_shared s|`Private s->P.Claim_private s);
+  claim_space=(fun ino ranges->match claim ~ino ranges with `Fresh->P.Claim_fresh|`Shared s->P.Claim_shared s|`Private s->P.Claim_private s);
   reserve=O.Mem.reserve_at;
   with_space=(fun space body->(match space with Some value when value!=target->failwith "space identity changed"|_->());O.Guest.with_space space body);
   pread=O.Vfs.pread_guest;memset=O.Guest.memset;
   format_range=(fun start stop->Printf.sprintf "segment 0x%x-0x%x outside guest memory"start stop);
  }in
+ let old = {
+  Frozen.round_down=ops.round_down;round_up=ops.round_up;allocate=ops.allocate;
+  inode=ops.inode;claim=ops.claim_space;reserve=ops.reserve;with_space=ops.with_space;
+  pread=ops.pread;memset=ops.memset;format_range=ops.format_range
+ } in
  let node:O.Vfs.node={ino=19}in
  let action()=
-  let mapped=(if original then O.map_segments ~claim node etype phoff headers else A.map_segments_with ops(fun message->O.Bad message)node etype phoff headers)in
+  let mapped=(if original then O.map_segments ~claim node etype phoff headers else if frozen then Frozen.map_segments_with old (fun message -> O.Bad message) node etype phoff headers else A.map_segments_with ops(fun message->O.Bad message)node etype phoff headers)in
   Lwt.bind mapped(fun result->if after then(O.emit "after"[];raise(O.Fault "after"))else(O.emit "result"[];Lwt.return result))in
  let invoked=try `Promise(Lwt.with_value O.key(Some outer)action)with exn->`Throw(show exn)in
  let result=match invoked with `Throw error->`Throw error|`Promise promise->
@@ -80,3 +86,17 @@ let ()=
   (match run ~mode:O.Throw original 2 0 0 ph with `Promise(`Error _),_,_,_,_,_->()|_->failwith "iter callback invocation unprotected")
  )[true;false];
  Printf.printf "PASS: %d ELF segment result/memory/reservation/space/effect/fault/unwrapped phase comparisons match original OCaml.\n" !checked
+
+let () =
+ let headers=[header ~off:4 (); header ~flags:0 ~off:16 ()] in
+ List.iter (fun mode ->
+  List.iter (fun how ->
+   for fault = 0 to 20 do
+    let old = run ~mode ~fault ~frozen:true false 2 4 how headers in
+    let fresh = run ~mode ~fault false 2 4 how headers in
+    incr checked;
+    if old <> fresh then failwith "native segment adapter failure or Lwt context changed"
+   done
+  ) [0;2;4]
+ ) [O.Return;O.Throw;O.Fail;O.Delay;O.Partial_throw;O.Partial_fail];
+ Printf.printf "PASS: %d segment comparisons including frozen adapter failure and context traces.\n" !checked
