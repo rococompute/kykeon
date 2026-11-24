@@ -1,7 +1,22 @@
 open Lwt.Infix
 module P=Shell_path_io
-module A=Shell_path_io_adapter
+module A=Shell_path_io
+module Frozen=Shell_path_io_adapter
 module O=Ocaml_shell_path_io_reference
+let frozen (ops : (_,_,_,_,_) A.effects) =
+ let values : Frozen.literal_answers = {
+  null_content=ops.literals.null_content;empty_content=ops.literals.empty_content;
+  directory_content=ops.literals.directory_content
+ } in
+ { Frozen.literals=values;cwd=ops.cwd;resolve=ops.resolve;classify=ops.classify;kind=ops.kind;
+   image=ops.image;strerror=ops.strerror;read_string=ops.read_string;size=ops.size;
+   truncate=ops.truncate;length=ops.length_text;bytes=ops.bytes;write_bytes=ops.write_bytes;
+   parent=ops.parent;new_file=ops.new_file;add=ops.add_node;input=ops.input;stdout=ops.stdout;
+   first=ops.first_byte;filter=ops.filter_paths }
+let original_read ops = O.read (frozen ops)
+let original_write ops = O.write (frozen ops)
+let original_tee ops = O.tee (frozen ops)
+let checked_write ops ~append = A.write ops append
 exception Fault of int
 exception Driver_failure of string
 let primitive_result promise=match Lwt.state promise with
@@ -59,15 +74,15 @@ let make ~mode ~fault ~fault_kind ~mutation fixture=
   read_string=(fun node->async("read:"^string_of_int node.Vfs.ino)(fun()->base.A.read_string node));
   size=(fun node->log("size:"^string_of_int node.Vfs.ino);base.A.size node);
   truncate=(fun node amount->async("truncate:"^string_of_int node.Vfs.ino^":"^string_of_int amount)(fun()->let result=base.A.truncate node amount in mutate"truncate";result));
-  length=(fun text->log("length:"^string_of_bool(text==payload));if mutation=6 then Bytes.set(Bytes.unsafe_of_string text)0 'X';String.length text);
+  length_text=(fun text->log("length:"^string_of_bool(text==payload));if mutation=6 then Bytes.set(Bytes.unsafe_of_string text)0 'X';String.length text);
   bytes=(fun text->log("bytes:"^String.escaped text^":"^string_of_bool(text==payload));let value=Bytes.of_string text in ignore(identify bytes value);after"bytes";value);
   write_bytes=(fun node position data offset length->async(Printf.sprintf"write:%d:%d:%d:%d:%d"node.Vfs.ino position(identify bytes data)offset length)(fun()->let result=base.A.write_bytes node position data offset length in mutate"write";result));
   parent=(fun cwd path->log("parent:"^cwd^":"^path);base.A.parent cwd path);
   new_file=(fun text->log("new-file:"^String.escaped text);let node=base.A.new_file text in register node;after"new-file";node);
-  add=(fun directory name node->log(Printf.sprintf"add:%d:%s:%d"directory.Vfs.ino name node.Vfs.ino);base.A.add directory name node;after"add");
+  add_node=(fun directory name node->log(Printf.sprintf"add:%d:%s:%d"directory.Vfs.ino name node.Vfs.ino);base.A.add_node directory name node;after"add");
   input=(fun input->async"input"(fun()->mutate"input";input()));
   stdout=(fun _ text->async("stdout:"^String.escaped text^":"^string_of_bool(text==payload))(fun()->Buffer.add_string out text;Lwt.return_unit));
-  first=(fun text->log("first:"^String.escaped text);text.[0]);
+  first_byte=(fun text->log("first:"^String.escaped text);text.[0]);
  }in
  let output={Shell.o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}in
  let snapshot value initial=
@@ -88,13 +103,19 @@ let drive mode pending promise=
    Lwt.with_value context(Some"cancel")(fun()->Lwt.cancel promise);
    if Lwt.is_sleeping promise then raise(Driver_failure"explicit pending witness did not cancel")
   end else raise(Driver_failure"unscripted program pending")
-let run original operation args ~mode ~fault ~fault_kind ~mutation fixture=
+let run ?(frozen_adapter=false) original operation args ~mode ~fault ~fault_kind ~mutation fixture=
  let effects,io,output,payload,pending,snapshot=make~mode~fault~fault_kind~mutation fixture in
+ let reader = if frozen_adapter then (fun ops -> Frozen.read (frozen ops))
+   else if original then original_read else A.read in
+ let writer = if frozen_adapter then (fun ops -> Frozen.write (frozen ops))
+   else if original then original_write else checked_write in
+ let tee = if frozen_adapter then (fun ops -> Frozen.tee (frozen ops))
+   else if original then original_tee else A.tee in
  let call()=match operation,args with
- |0,path::_->(if original then O.read else A.read)effects io path>|=fun result->`Read result
- |1,path::_->(if original then O.write else A.write)effects~append:false io path payload>|=fun()->`Write
- |2,path::_->(if original then O.write else A.write)effects~append:true io path payload>|=fun()->`Write
- |_->(if original then O.tee else A.tee)effects io output args(fun()->Lwt.return payload)>|=fun code->`Tee code in
+ |0,path::_->reader effects io path>|=fun result->`Read result
+ |1,path::_->writer effects~append:false io path payload>|=fun()->`Write
+ |2,path::_->writer effects~append:true io path payload>|=fun()->`Write
+ |_->tee effects io output args(fun()->Lwt.return payload)>|=fun code->`Tee code in
  let initial=ref `Sleep in
  let outcome=try let promise=Lwt.with_value context(Some"initial")call in initial:=state promise;
   drive mode pending promise;
@@ -114,7 +135,7 @@ let helper_lifetimes original cancel=
  let prepare_read()=
   let io=io()and path=Bytes.to_string(Bytes.of_string"/file")and node=Vfs.new_file"contents"in Vfs.install path node;
   let slots=weak io,weak path,weak node in
-  let promise=(if original then O.read else A.read)lifetime_effects io path in
+  let promise=(if original then original_read else A.read)lifetime_effects io path in
   Vfs.root.Vfs.kind<-Vfs.Dir(Hashtbl.create 1);slots,promise in
  let (wi,wp,wn),promise=prepare_read()in let pending=live wi,live wp,live wn in
  if cancel then Lwt.cancel promise else Lwt.wakeup wake"answer";
@@ -126,7 +147,7 @@ let helper_lifetimes original cancel=
  let prepare_write()=
   let io=io()and path=Bytes.to_string(Bytes.of_string"/file")and text=Bytes.to_string(Bytes.make 1024 'x')and node=Vfs.new_file"old"in Vfs.install path node;
   let slots=weak io,weak path,weak node,weak text in
-  let promise=(if original then O.write else A.write)lifetime_effects~append:false io path text in
+  let promise=(if original then original_write else checked_write)lifetime_effects~append:false io path text in
   Vfs.root.Vfs.kind<-Vfs.Dir(Hashtbl.create 1);slots,promise in
  let (wi,wp,wn,wt),promise=prepare_write()in
  let first=live wi,live wp,live wn,live wt in
@@ -169,12 +190,12 @@ let numeric_edges()=
    let node=Vfs.new_file""and seen=ref None in
    let effects={Shell.path_io_native with A.resolve=(fun _ _->node);size=(fun _->edge);
     write_bytes=(fun given position bytes offset length->if given!=node then failwith"numeric write changed node identity";seen:=Some(position,Bytes.to_string bytes,offset,length);Lwt.return min_int)}in
-   let promise=(if original then O.write else A.write)effects~append:true(io())"path""data"in state promise,!seen in
+   let promise=(if original then original_write else checked_write)effects~append:true(io())"path""data"in state promise,!seen in
   let old=invoke true and fresh=invoke false in
   if old<>fresh||old<>(`Return(),Some(edge,"data",0,4))then failwith"native append position/result boundaries changed";
   let invoke original=
    let effects={Shell.path_io_native with A.resolve=(fun _ _->raise(Vfs.Err edge));strerror=string_of_int}in
-   state((if original then O.read else A.read)effects(io())"missing")in
+   state((if original then original_read else A.read)effects(io())"missing")in
   if invoke true<>invoke false then failwith"native errno boundary changed"
  )[min_int;max_int;(-1);0;1]
 let driver_canaries()=
@@ -203,7 +224,7 @@ let aliases()=
  reset();let builtin=Vfs.mk(Vfs.Builtin"name")0o755 and file=Vfs.new_file"file"in
  List.iter(fun original->
   let effects={Shell.path_io_native with A.image=(fun _->image);read_string=(fun _->Lwt.return contents);resolve=(fun _ name->if name="image"then builtin else file)}in
-  List.iter(fun(name,expected)->match Lwt.state((if original then O.read else A.read)effects(io())name)with Lwt.Return(Ok text)when text==expected->()|_->failwith"path read copied result string")["image",image;"file",contents]
+  List.iter(fun(name,expected)->match Lwt.state((if original then original_read else A.read)effects(io())name)with Lwt.Return(Ok text)when text==expected->()|_->failwith"path read copied result string")["image",image;"file",contents]
  )[true;false];
  List.iter(fun path->
   reset();Vfs.install"/file"(Vfs.new_file"");Vfs.install"/builtin"(Vfs.mk(Vfs.Builtin"echo")0o755);Vfs.install"/null"(Vfs.mk(Vfs.Chr"null")0o666);Vfs.install"/tty"(Vfs.mk(Vfs.Chr"tty")0o666);ignore(Vfs.mkdir_p"/dir");
@@ -275,3 +296,21 @@ let ()=
   if state promise<>`Return 0 then failwith"tee large argument scan failed"
  )[true;false];
  Printf.printf"path IO: %d values/errors/state/effect/async/fault/mutation comparisons plus 200k arguments passed\n%!"!count
+
+let () =
+ let compared = ref 0 in
+ List.iter (fun (operation,args) ->
+  for mode=0 to 5 do
+   for fault_kind=0 to 7 do
+    for attempt=0 to 24 do
+     let fault = if attempt = 24 then None else Some attempt in
+     let observe frozen_adapter =
+      run ~frozen_adapter false operation args ~mode ~fault ~fault_kind ~mutation:3 0
+     in
+     if observe true <> observe false then failwith "byte-exact path I/O adapter trace changed";
+     incr compared
+    done
+   done
+  done
+ ) [0,["/file"];1,["/file"];2,["/missing"];3,["/file";"/missing";"/alias"]];
+ Printf.printf "path IO: %d frozen adapter diagnostics, write and async traces passed\n%!" !compared

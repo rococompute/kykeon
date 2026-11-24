@@ -1,0 +1,5 @@
+From Soma Require Native Handles.
+From Stdlib Require Import List.
+OCaml Native External Value iterate_paths :
+  (Native.callback string (Handles.promise unit)) -> list string -> Handles.promise unit :=
+  "Lwt_list.iter_s".

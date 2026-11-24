@@ -1,7 +1,8 @@
 (** Public path IO and tee composition. Only the resolve expression (including its cwd argument) catches errors;
     native handles and generic Lwt traversal/operators remain explicit. *)
-Import shell_words.
+Import shell_words shell_path_io_native.
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -87,4 +88,139 @@ Definition tee_after_input{D O I}first collect(io:D)(output:O)args text:tee_acti
  Tee_files io append text paths(fun _=>Tee_output output text zero).
 Definition tee_start{D O I}first collect(io:D)(output:O)args(input:I):tee_action D O I:=
  Tee_input input(tee_after_input first collect io output args).
-Definition main:=(empty_text,directory_text,@read_start,@read_missing,@read_found,@read_other,@write_start,@write_found,@write_position,@write_invocation,@write_missing,@tee_start,@tee_after_input,tee_paths,tee_path,tee_append).
+Definition policy_entries:=(empty_text,directory_text,@read_start,@read_missing,@read_found,@read_other,@write_start,@write_found,@write_position,@write_invocation,@write_missing,@tee_start,@tee_after_input,tee_paths,tee_path,tee_append).
+
+Local Notation word := PrimInt63.int.
+Local Notation content_result := (Native.result string string).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record literal_answers := {
+  null_content : content_result;
+  empty_content : content_result;
+  directory_content : content_result
+}.
+
+Section Execution.
+Context {D N B O I : Type}.
+Record effects := {
+  literals : literal_answers;
+  cwd : D -> string;
+  resolve : string -> string -> N;
+  classify : Handles.exception_value -> option word;
+  kind : N -> node_kind;
+  image : string -> string;
+  strerror : word -> string;
+  read_string : N -> Handles.promise string;
+  size : N -> word;
+  truncate : N -> word -> Handles.promise unit;
+  length_text : string -> word;
+  bytes : string -> B;
+  write_bytes : N -> word -> B -> word -> word -> Handles.promise word;
+  parent : string -> string -> (N * string)%type;
+  new_file : string -> N;
+  add_node : N -> string -> N -> unit;
+  input : I -> Handles.promise string;
+  stdout : O -> string -> Handles.promise unit;
+  first_byte : string -> ascii;
+  filter_paths : (string -> bool) -> list string -> list string
+}.
+
+Definition catch_lookup {A} (ops : effects) (body : unit -> A) :=
+  Native.Protect (Native.Invoke body (fun value => Native.Return (Found value)))
+    (fun error => match classify ops error with
+      | Some code => Native.Return (Absent code)
+      | None => Native.Throw error
+      end).
+
+Definition content (values : literal_answers) result :=
+  match result with
+  | Content text => Native.Ok text
+  | Read_error text => Native.Error text
+  | Null_content => null_content values
+  | Empty_content => empty_content values
+  | Directory_content => directory_content values
+  end.
+
+Definition map_content (values : literal_answers) (provider : unit -> Handles.promise string) next :=
+  Native.Promise_map provider (fun text => Native.Export (Native.Return (content values (next text)))).
+
+Definition read_step (ops : effects)
+ (self : Native.callback (read_action D N) (Handles.promise content_result))
+ (action : read_action D N) : Native.program (Handles.promise content_result) :=
+  match action with
+  | Read_return result => Native.Promise_return (content (literals ops) result)
+  | Read_cwd io next => found <- catch_lookup ops (fun _ => cwd ops io) ;;
+      Native.Call_callback self (next found)
+  | Read_resolve directory path next => found <- catch_lookup ops (fun _ => resolve ops directory path) ;;
+      Native.Call_callback self (next found)
+  | Read_kind node next => Native.Invoke (fun _ => kind ops node) (fun value => Native.Call_callback self (next value))
+  | Read_image name next => Native.Invoke (fun _ => image ops name) (fun value => Native.Call_callback self (next value))
+  | Read_strerror code next => Native.Invoke (fun _ => strerror ops code) (fun value => Native.Call_callback self (next value))
+  | Read_data node next => Native.Invoke (fun _ => literals ops) (fun values =>
+      map_content values (fun _ => read_string ops node) next)
+  end.
+
+Definition read_program (ops : effects) initial :=
+  body <- Native.New_callback (read_step ops) ;;
+  Native.Call_callback body initial.
+
+Definition write_step (ops : effects)
+ (self : Native.callback (write_action D N B) (Handles.promise unit))
+ (action : write_action D N B) : Native.program (Handles.promise unit) :=
+  let advance {A} (before : unit -> A) (next : A -> write_action D N B) :=
+    Native.Invoke before (fun value => Native.Call_callback self (next value)) in
+  match action with
+  | Write_done => Native.Promise_unit
+  | Write_lookup_cwd io next => found <- catch_lookup ops (fun _ => cwd ops io) ;;
+      Native.Call_callback self (next found)
+  | Write_cwd io next => advance (fun _ => cwd ops io) next
+  | Write_resolve directory path next => found <- catch_lookup ops (fun _ => resolve ops directory path) ;;
+      Native.Call_callback self (next found)
+  | Write_kind node next => advance (fun _ => kind ops node) next
+  | Write_size node next => advance (fun _ => size ops node) next
+  | Write_ready next =>
+      Native.Promise_bind_entry (fun _ => Native.Export Native.Promise_unit)
+        (fun _ => Native.Export (Native.Call_callback self (next tt)))
+  | Write_truncate node next =>
+      Native.Promise_bind (fun _ => truncate ops node zero)
+        (fun _ => Native.Export (Native.Call_callback self (next tt)))
+  | Write_length text next => advance (fun _ => length_text ops text) next
+  | Write_bytes text next => advance (fun _ => bytes ops text) next
+  | Write_store node position data offset length =>
+      Native.Promise_map (fun _ => write_bytes ops node position data offset length)
+        (fun _ => Native.Export (Native.Return tt))
+  | Write_parent directory path next => advance (fun _ => parent ops directory path) next
+  | Write_new_file text next => advance (fun _ => new_file ops text) next
+  | Write_add directory name node next => advance (fun _ => add_node ops directory name node) (fun _ => next)
+  end.
+
+Definition write_program (ops : effects) initial :=
+  body <- Native.New_callback (write_step ops) ;;
+  Native.Call_callback body initial.
+Definition read (ops : effects) io path := Native.Export (read_program ops (read_start io path)).
+Definition write (ops : effects) append io path text := Native.Export (write_program ops (write_start append io path text)).
+
+Definition tee_step (ops : effects)
+ (self : Native.callback (tee_action D O I) (Handles.promise word))
+ (action : tee_action D O I) : Native.program (Handles.promise word) :=
+  match action with
+  | Tee_input source next => Native.Promise_bind (fun _ => input ops source)
+      (fun text => Native.Export (Native.Call_callback self (next text)))
+  | Tee_files io append text paths next =>
+      one <- Native.New_callback (fun _ path => write_program ops (write_start append io path text)) ;;
+      each <- Native.Call_callback iterate_paths tt ;;
+      Native.Promise_bind (fun _ => each one paths)
+        (fun _ => Native.Export (Native.Call_callback self (next tt)))
+  | Tee_output output text status =>
+      Native.Invoke (fun _ => stdout ops) (fun target =>
+        Native.Promise_map (fun _ => target output text)
+          (fun _ => Native.Export (Native.Return status)))
+  end.
+
+Definition tee (ops : effects) io output args source := Native.Export (
+  body <- Native.New_callback (tee_step ops) ;;
+  Native.Call_callback body (tee_start (first_byte ops) (filter_paths ops) io output args source)).
+End Execution.
+
+Definition main := (policy_entries, @read, @write, @tee).

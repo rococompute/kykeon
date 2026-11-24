@@ -64,3 +64,14 @@ Proof. reflexivity. Qed.
 Theorem initial_write_cwd_error_retries_parent_cwd : forall D N B append(io:D)path text code,
  match @write_start D N B append io path text with Write_lookup_cwd _ next=>next(Absent code)|other=>other end=write_missing io path text.
 Proof. reflexivity. Qed.
+Theorem native_read_map_uses_borrowed_literals : forall values provider next,
+ map_content values provider next =
+ Native.Promise_map provider (fun text => Native.Export (Native.Return (content values (next text)))).
+Proof. reflexivity. Qed.
+Theorem native_classifier_rethrows_original_error :
+ forall D N B O I A (ops : @effects D N B O I) (body : unit -> A),
+ catch_lookup ops body =
+ Native.Protect (Native.Invoke body (fun value => Native.Return (Found value)))
+  (fun error => match classify ops error with
+   | Some code => Native.Return (Absent code) | None => Native.Throw error end).
+Proof. reflexivity. Qed.

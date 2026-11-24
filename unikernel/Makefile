@@ -1202,7 +1202,7 @@ lx/shell_lookup.ml: ../soma/shell_lookup.soma ../soma/shell_lookup.exp ../soma/s
 lx/shell_lookup.mli: lx/shell_lookup.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_lookup
 
-lx/shell_path_io.ml: ../soma/shell_path_io.soma ../soma/shell_path_io.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/shell_path_io.ml: ../soma/shell_path_io_native.definition ../soma/shell_path_io.soma ../soma/shell_path_io.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_path_io
 
 lx/shell_path_io.mli: lx/shell_path_io.ml
