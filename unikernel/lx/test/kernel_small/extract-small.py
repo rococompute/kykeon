@@ -3,16 +3,33 @@ from pathlib import Path
 import sys
 import re
 
-def extract(source, providers):
+def extract(source, providers, mapping, mapping_bindings):
  def between(a,b):
   start=source.index(a);return source[start:source.index(b,start)].rstrip()
  sleep=between('let sleep_ns n =','\n\n')
  ranges=between('let shared_ranges ino =','\nlet shared_lookup')
  if 'let shared_map_entries' in source:ranges=between('let shared_map_entries','\nlet shared_ranges')+'\n'+ranges
- record=between('    record_shared =',';\n    read_file').split('=',1)[1].strip()
- high=between('    high_log =',';\n    store_break').split('=',1)[1].strip()
- helper=''
- if 'let mapping_high_log' in source:helper=between('let mapping_high_log','\nlet mapping_effects')+'\n'
+ assert "Kernel_mapping_provider.make shared_maps trace" in source
+ for leaf in ("Kernel_small.record", "Kernel_small.native_high_log", "Hashtbl.find_opt", "Hashtbl.replace"):
+  assert "fun a0 -> " + leaf in mapping_bindings, leaf
+ record = re.search(r"^    let record_shared[0-9]* =\n(.*?)\n    in$", mapping, re.M | re.S)
+ high = re.search(r"\(fun address stop ->\n\s*Obj\.magic log0 \(Obj\.magic trace trace_cell\) log_high owner address stop\)", mapping)
+ if record is None or high is None:
+  raise RuntimeError("Missing checked mapping provider boundaries")
+ helper = between('let mapping_high_log', '\nlet mapping_effects')
+ record_body = """
+let record_shared =
+  let shared_table = shared_maps in
+  let record = Kernel_small.record in
+  let inode0 (file : Vfs.node) = file.ino in
+  let table_entries = Hashtbl.find_opt and table_store = Hashtbl.replace in
+""" + record[1]
+ high_body = """
+let high_log owner =
+  let trace_cell = trace in
+  let trace cell = !cell in
+  let log0 = Kernel_small.native_high_log and log_high = mapping_high_log in
+  """ + high[0]
  def checked(name):
   match=re.search(r"^let "+name+r" (.*?)(?=\n\n(?:\(\*\* val|let ))",
                   providers, re.MULTILINE | re.DOTALL)
@@ -20,8 +37,7 @@ def extract(source, providers):
    raise RuntimeError("Missing checked syscall helper: " + name)
   return match[0]
  bridges="\n\n".join(map(checked, ["flatten_with", "unmap_with", "flock_for"]))
- return "\n\n".join([sleep,ranges,helper+"let record_shared = "+record,
-  "let high_log p = "+high,bridges,
+ return "\n\n".join([sleep,ranges,record_body,helper,high_body,bridges,
   """let flatten =
   flatten_with Kernel_small.native_flatten List.rev_append Hashtbl.fold shared_maps shared_ranges
 
@@ -31,5 +47,5 @@ let unmap p a =
 let flock p a = ret (flock_for Kernel_small.flock get_fd ebadf a p)
 """])+"\n"
 if __name__=="__main__":
- source,providers=(Path(path).read_text() for path in sys.argv[1:3])
- Path(sys.argv[3]).write_text("open Small_fixture\n"+extract(source,providers))
+ sources = (Path(path).read_text() for path in sys.argv[1:5])
+ Path(sys.argv[5]).write_text("open Small_fixture\n" + extract(*sources))
