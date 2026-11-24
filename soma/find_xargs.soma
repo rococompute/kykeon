@@ -4,7 +4,7 @@
     The original nonpositive -L/-l and empty replacement recursions can reach
     Stack_overflow. Finite state observations establish non-progress, not an
     equivalence of terminal resource exceptions for those divergent cases. *)
-Import shell_words.
+Import shell_words command_lines.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
@@ -190,7 +190,7 @@ Definition step {O B} (native : policy_intrinsics O B) current : action O := mat
 Definition policy_entries := (option_spec,@quote_start,@quote_step,@leading_step,@replacement_step,chunk_step,@delimiter,@step).
 
 From Soma Require Import Native.
-Import find_xargs_primitives command_lines.
+Import find_xargs_primitives.
 Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 
