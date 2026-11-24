@@ -53,4 +53,85 @@ Definition start operation name args:=match operation with
 |Check_test=>test_start name args|Check_double=>double_start name args
 |Check_arithmetic=>arithmetic_start args|Check_let=>let_start args
 |Check_expr=>Expression args expression_reply end.
-Definition main:=(start,pair,let_missing,expression_status).
+From Soma Require Import Native Handles.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record effects O := {
+  reverse_args : list string -> list string;
+  pairs : (string -> string * string) -> list string -> list (string * string);
+  test : bool -> list (string * string) -> Native.result bool string;
+  expression : list string -> Native.result string string;
+  join : string -> list string -> string;
+  arithmetic : string -> word;
+  fold : Native.callback word (Native.callback string word) -> word -> list string -> word;
+  arithmetic_error : exception_value -> option string;
+  output : O;
+  stdout : O -> string -> promise unit;
+  stderr : O -> string -> promise unit
+}.
+Arguments reverse_args {O} _ _.
+Arguments pairs {O} _ _ _.
+Arguments test {O} _ _ _.
+Arguments expression {O} _ _.
+Arguments join {O} _ _ _.
+Arguments arithmetic {O} _ _.
+Arguments fold {O} _ _ _ _.
+Arguments arithmetic_error {O} _ _.
+Arguments output {O} _.
+Arguments stdout {O} _ _ _.
+Arguments stderr {O} _ _ _.
+
+Definition number_step {O} (e : effects O) (run : Native.callback numeric_program word) current :=
+  match current with
+  | Number_done value => Native.Return value
+  | Number_join separator args next =>
+      Native.Invoke (fun _ => join e separator args) (fun joined => Native.Call_callback run (next joined))
+  | Number_arithmetic text next =>
+      Native.Invoke (fun _ => arithmetic e text) (fun result => Native.Call_callback run (next result))
+  | Number_fold initial args body =>
+      calculate <- Native.New_callback2 (fun _ before text => Native.Call_callback run (body before text)) ;;
+      Native.tail_invoke (fun _ => fold e calculate initial args)
+  end.
+
+Definition number_reply {O} (e : effects O) current :=
+  Native.Protect
+    (number <- Native.New_callback (number_step e) ;;
+     value <- Native.Call_callback number current ;;
+     Native.Return (Numeric_ok value))
+    (fun error =>
+      message <- Native.Invoke (fun _ => arithmetic_error e error) Native.Return ;;
+      match message with
+      | Some text => Native.Return (Numeric_error text)
+      | None => Native.Throw error
+      end).
+
+Definition execute {O} (e : effects O) (run : Native.callback action (promise word)) current :=
+  match current with
+  | Done status => Native.Promise_return status
+  | Reverse args next =>
+      Native.Invoke (fun _ => reverse_args e args) (fun args => Native.Call_callback run (next args))
+  | Pairs args next =>
+      Native.Invoke (fun _ => pairs e pair args) (fun args => Native.Call_callback run (next args))
+  | Test double pairs next =>
+      Native.Invoke (fun _ => test e double pairs) (fun answer =>
+        Native.Call_callback run (next (match answer with Native.Ok value => Test_ok value
+                                                | Native.Error message => Test_error message end)))
+  | Expression args next =>
+      Native.Invoke (fun _ => expression e args) (fun answer =>
+        Native.Call_callback run (next (match answer with Native.Ok value => Expression_ok value
+                                                | Native.Error message => Expression_error message end)))
+  | Number_catch program next =>
+      reply <- number_reply e program ;;
+      Native.Call_callback run (next reply)
+  | Output error text next =>
+      Native.Promise_map (fun _ => (if error then stderr else stdout) e (output e) text)
+        (fun value => Native.Export (Native.Return (next value)))
+  end.
+
+Definition run {O} (e : effects O) operation name args := Native.Export (
+  perform <- Native.New_callback (execute e) ;;
+  Native.Call_callback perform (start operation name args)).
+
+Definition main:=(start,pair,let_missing,expression_status,@run).

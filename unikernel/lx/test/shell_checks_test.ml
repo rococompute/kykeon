@@ -1,13 +1,13 @@
 open Lwt.Infix
 module P=Shell_checks
-module A=Shell_checks_adapter
+module A=Shell_checks
 module O=Ocaml_shell_checks_reference
 open O
 let checked=ref 0 and comparisons=ref 0
 let ensure name condition=incr checked;if not condition then failwith name
 let error=function Harness_failure _ as exn->raise exn|exn->Printexc.to_string exn
 let phase promise=match Lwt.state promise with Lwt.Return n->`Return n|Lwt.Fail exn->`Fail(error exn)|Lwt.Sleep->`Pending
-let operations output={A.reverse=O.List.rev;pairs=O.List.map;test=(fun dbl args->O.test_eval()~dbl args);expression=O.expr_eval;
+let operations output={A.reverse_args=O.List.rev;pairs=O.List.map;test=(fun dbl args->O.test_eval()~dbl args);expression=O.expr_eval;
  join=O.String.concat;arithmetic=O.arith_io();fold=O.List.fold_left;arithmetic_error=(function Arith_error text->Some text|_->None);
  output;stdout=(fun (output:Shell.out)text->output.o text);stderr=(fun (output:Shell.out)text->output.e text)}
 type case={operation:P.operation;name:string;args:string list;answer:int;values:int list;expression:string;mode:int;cancel:bool;mutation:int;writer_arith:bool}

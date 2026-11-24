@@ -547,8 +547,8 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             | Command.Builtin_test -> Shell_checks.Check_test | Command.Builtin_double_test -> Shell_checks.Check_double
             | Command.Builtin_arithmetic -> Shell_checks.Check_arithmetic | Command.Builtin_let -> Shell_checks.Check_let
             | _ -> Shell_checks.Check_expr in
-          Shell_checks_adapter.run {
-            reverse=List.rev;pairs=List.map;test=(fun dbl args->test_eval io ~dbl args);expression=expr_eval;
+          Shell_checks.run {
+            reverse_args=List.rev;pairs=List.map;test=(fun dbl args->test_eval io ~dbl args);expression=expr_eval;
             join=String.concat;arithmetic=(arith_io io);fold=List.fold_left;
             arithmetic_error=(function Arith_error message->Some message|_->None);output=out;
             stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
