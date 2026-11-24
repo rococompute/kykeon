@@ -1,0 +1,119 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Abbreviation word := PrimInt63.int.
+
+OCaml Native External Type syntax := "Regex_parser.syntax".
+OCaml Native External Type intrinsics (A : Type) := "Regex_parser.intrinsics".
+OCaml Native External Type engine_regex := "Re.re".
+OCaml Native External Type group := "Re.Group.t".
+
+OCaml Native Algebraic regex_root := [
+  regex := { re : engine_regex; groups : word }
+] Exceptions ["Bad" Of [string]].
+OCaml Native Constructor make_bad : string -> exception_value := "Bad" 1 In regex.
+OCaml Native Case bad_message : exception_value -> option string := "Bad" 1 In regex.
+OCaml Native Record Factory make_compiled : engine_regex -> word -> regex := "re" "groups".
+OCaml Native Get compiled_re : regex -> engine_regex := "re".
+
+OCaml Native External Value raw_parse : forall A : Type,
+  intrinsics A -> syntax -> string -> (string -> unit) -> A * word :=
+  "Regex_parser.parse_with".
+OCaml Native External Value raw_posix_class : forall A : Type,
+  intrinsics A -> (string -> unit) -> string -> A :=
+  "Regex_parser.posix_class_with".
+OCaml Native External Value raw_icase : forall A : Type,
+  intrinsics A -> bool -> A -> A := "Regex_parser.apply_icase".
+OCaml Native External Value raw_prepare : forall A : Type,
+  intrinsics A -> syntax -> A -> A := "Regex_parser.prepare_compile".
+OCaml Native External Value raw_literal : forall A : Type,
+  intrinsics A -> bool -> string -> A := "Regex_parser.fixed_ast".
+
+OCaml Native Callable public_tree Optional icase :=
+  forall A : Type, intrinsics A -> forall (icase : option bool),
+  syntax -> string -> Native.result (A * word) string.
+OCaml Native Wrap AtFullApplication wrap_tree : forall A : Type,
+  (intrinsics A -> option bool -> syntax -> string -> Native.result (A * word) string) -> public_tree A.
+
+OCaml Native Callable public_compile Optional icase :=
+  forall A : Type, intrinsics A -> forall (compile : A -> engine_regex) (icase : option bool),
+  syntax -> string -> Native.result regex string.
+OCaml Native Wrap AtFullApplication wrap_compile : forall A : Type,
+  (intrinsics A -> (A -> engine_regex) -> option bool -> syntax -> string -> Native.result regex string) -> public_compile A.
+
+OCaml Native Callable public_fixed Optional icase :=
+  forall A : Type, intrinsics A -> forall (compile : A -> engine_regex) (icase : option bool),
+  string -> regex.
+OCaml Native Wrap AtFullApplication wrap_fixed : forall A : Type,
+  (intrinsics A -> (A -> engine_regex) -> option bool -> string -> regex) -> public_fixed A.
+
+OCaml Native Callable raw_exec_call Optional pos len :=
+  forall (pos : option word) (len : option word), engine_regex -> string -> option group.
+OCaml Native External Value raw_exec : raw_exec_call := "Re.exec_opt".
+OCaml Native Apply apply_exec : raw_exec_call -> option word -> option word -> engine_regex -> string -> option group.
+OCaml Native Callable raw_matches_call Optional pos len :=
+  forall (pos : option word) (len : option word), engine_regex -> string -> bool.
+OCaml Native External Value raw_matches : raw_matches_call := "Re.execp".
+OCaml Native Apply apply_matches : raw_matches_call -> option word -> option word -> engine_regex -> string -> bool.
+OCaml Native Callable raw_all_call Optional pos len :=
+  forall (pos : option word) (len : option word), engine_regex -> string -> list group.
+OCaml Native External Value raw_all : raw_all_call := "Re.all".
+OCaml Native Apply apply_all : raw_all_call -> option word -> option word -> engine_regex -> string -> list group.
+OCaml Native External Value raw_offset : group -> word -> word * word := "Re.Group.offset".
+
+OCaml Native Callable public_exec Optional pos := forall (pos : option word), regex -> string -> option group.
+OCaml Native Wrap AtFullApplication wrap_exec :
+  (option word -> regex -> string -> option group) -> public_exec.
+
+OCaml Native External Value borrow_callback : forall A B : Type, (Native.callback A B -> A -> B) := "Fun.id".
+
+(* Keep the arity and captures of the checked callbacks when exposing their
+   native arrows to the existing Regex_api operations and labelled callables. *)
+OCaml Native External Value borrow_callback2 : forall A B R : Type,
+  Native.callback A (Native.callback B R) -> A -> B -> R := "Fun.id".
+OCaml Native External Value borrow_callback4 : forall A B C D R : Type,
+  Native.callback A (Native.callback B (Native.callback C (Native.callback D R))) ->
+  A -> B -> C -> D -> R := "Fun.id".
+OCaml Native External Value borrow_callback5 : forall A B C D E R : Type,
+  Native.callback A (Native.callback B (Native.callback C (Native.callback D (Native.callback E R)))) ->
+  A -> B -> C -> D -> E -> R := "Fun.id".
+
+OCaml Native External Type operations (A : Type; C : Type; R : Type; Y : Type) :=
+  "Regex_api.operations".
+OCaml Native External Type action (A : Type; C : Type; R : Type; Y : Type; E : Type) :=
+  "Regex_api.action".
+OCaml Native External Type problem (E : Type) := "Regex_api.problem".
+
+Local Abbreviation engine_operations A := (operations A engine_regex regex syntax).
+Local Abbreviation engine_action A := (action A engine_regex regex syntax exception_value).
+
+OCaml Native Constructor known_pattern_error : string -> problem exception_value :=
+  "Regex_api.Pattern_bad" 1.
+OCaml Native Constructor other_pattern_error : exception_value -> problem exception_value :=
+  "Regex_api.Pattern_other" 1.
+OCaml Native Build root_operations : forall A : Type,
+  (syntax -> string -> A * word) ->
+  (bool -> A -> A) -> (syntax -> A -> A) -> (bool -> string -> A) ->
+  (A -> engine_regex) -> (engine_regex -> word -> regex) ->
+  (exception_value -> problem exception_value) -> engine_operations A :=
+  "parse" "icase" "prepare" "literal" "compile_tree" "record_compiled" "classify".
+
+OCaml Native External Value tree_plan : forall A : Type,
+  bool -> syntax -> string -> engine_action A := "Regex_api.to_re".
+OCaml Native External Value compile_plan : forall A : Type,
+  bool -> syntax -> string -> engine_action A := "Regex_api.compile".
+OCaml Native External Value fixed_plan : forall A : Type,
+  bool -> string -> engine_action A := "Regex_api.fixed".
+OCaml Native External Value execute_tree : forall A : Type,
+  engine_operations A -> engine_action A -> Native.result (A * word) string := "Regex_api.tree".
+OCaml Native External Value execute_compile : forall A : Type,
+  engine_operations A -> engine_action A -> Native.result regex string := "Regex_api.compile_checked".
+OCaml Native External Value execute_fixed : forall A : Type,
+  engine_operations A -> engine_action A -> regex := "Regex_api.fixed_checked".
+OCaml Native External Value engine_offsets : (group -> word -> word * word) -> list group -> list (word * word) :=
+  "Regex_api.offsets".
+
+OCaml Native External Type host_backend_kind := "Sys.backend_type".
+OCaml Native External Value host_backend : host_backend_kind := "Sys.backend_type".
+OCaml Native Tag is_native : host_backend_kind -> bool := "Sys.Native" 0.

@@ -1,0 +1,5 @@
+Theorem absent_case_flag_is_false : default_icase None = false.
+Proof. reflexivity. Qed.
+
+Theorem absent_match_position_is_zero : position None = 0%uint63.
+Proof. reflexivity. Qed.

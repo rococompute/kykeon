@@ -1,0 +1,175 @@
+(** Typed assembly of the public Regex API and native Re entry points. *)
+From Corelib Require Import PrimInt63.
+From Soma Require Import Native Handles.
+From Stdlib Require Import List Strings.String.
+Import regex_root_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation engine_operations A := (operations A engine_regex regex syntax).
+Local Abbreviation engine_action A := (action A engine_regex regex syntax exception_value).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition raise_bad_program message : Native.program unit :=
+  error <- Native.Call_callback make_bad message ;;
+  Native.Throw error.
+
+Definition classify_bad_program error :=
+  message <- Native.Call_callback bad_message error ;;
+  match message with
+  | Some borrowed => Native.Call_callback known_pattern_error borrowed
+  | None => Native.Call_callback other_pattern_error error
+  end.
+
+Definition bad_handler :=
+  raise_error <- Native.New_callback (fun _ message => raise_bad_program message) ;;
+  borrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  Native.Return (borrow raise_error).
+
+Definition posix_class_with {A} (native : intrinsics A) name := Native.Export (
+  classify <- Native.Call_callback (raw_posix_class A) tt ;;
+  on_bad <- bad_handler ;;
+  Native.tail_invoke (fun _ => classify native on_bad name)).
+
+Definition parse_program {A} (native : intrinsics A) syntax pattern :=
+  parse_native <- Native.Call_callback (raw_parse A) tt ;;
+  on_bad <- bad_handler ;;
+  Native.tail_invoke (fun _ => parse_native native syntax pattern on_bad).
+
+Definition parse_with {A} (native : intrinsics A) syntax pattern :=
+  Native.Export (parse_program native syntax pattern).
+
+Definition api_primitives :=
+  record <- Native.Call_callback make_compiled tt ;;
+  classified <- Native.New_callback (fun _ error => classify_bad_program error) ;;
+  borrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  Native.Return (record,borrow classified).
+
+Definition root_api_program {A}
+    (record : engine_regex -> word -> regex)
+    (classify_error : exception_value -> problem exception_value)
+    (native : intrinsics A) (compile : A -> engine_regex) :=
+  parsed <- Native.New_callback2 (fun _ syntax pattern => parse_program native syntax pattern) ;;
+  borrow_parse <- Native.Call_callback (borrow_callback2 _ _ _) tt ;;
+  icase_native <- Native.Call_callback (raw_icase A) tt ;;
+  prepare_native <- Native.Call_callback (raw_prepare A) tt ;;
+  literal_native <- Native.Call_callback (raw_literal A) tt ;;
+  Native.Call_callback (root_operations A)
+    ((borrow_parse parsed),(icase_native native,(prepare_native native,(literal_native native,
+      (compile,(record,classify_error)))))).
+
+(* The old closed operations were shared by native compilation. Bytecode
+   materialized them when building each public API record. *)
+Definition api_factory {A} (shared : bool) :=
+  if shared then
+    primitives <- api_primitives ;;
+    Native.New_callback2 (fun _ =>
+      @root_api_program A (fst primitives) (snd primitives))
+  else
+    Native.New_callback2 (fun _ native compile =>
+      primitives <- api_primitives ;;
+      root_api_program (fst primitives) (snd primitives) native compile).
+
+Definition root_api {A} := Native.Export (
+  backend <- Native.Call_callback host_backend tt ;;
+  shared <- Native.Call_callback is_native backend ;;
+  f <- @api_factory A shared ;;
+  expose <- Native.Call_callback (borrow_callback2 _ _ _) tt ;;
+  Native.Return (expose f)).
+
+Definition default_icase enabled :=
+  match enabled with Some flag => flag | None => false end.
+
+Definition tree_with {A} record classify_error
+    (plan : bool -> syntax -> string -> engine_action A)
+    (execute : engine_operations A -> engine_action A -> Native.result (A * word) string)
+    (native : intrinsics A) enabled syntax pattern :=
+  invalid_tree <- Native.New_callback (fun _ (_ : A) =>
+    Native.Assert_failure "lx/regex.ml" 38 34) ;;
+  borrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  Native.Borrowed_scope tt (root_api_program record classify_error native (borrow invalid_tree))
+    (fun ops => Native.tail_invoke (fun _ => execute ops (plan (default_icase enabled) syntax pattern))).
+
+Definition compiled_with {A} record classify_error
+    (plan : bool -> syntax -> string -> engine_action A)
+    (execute : engine_operations A -> engine_action A -> Native.result regex string)
+    (native : intrinsics A) compile_tree enabled syntax pattern :=
+  Native.Borrowed_scope tt (root_api_program record classify_error native compile_tree)
+    (fun ops => Native.tail_invoke (fun _ => execute ops (plan (default_icase enabled) syntax pattern))).
+
+Definition fixed_with {A} record classify_error
+    (plan : bool -> string -> engine_action A)
+    (execute : engine_operations A -> engine_action A -> regex)
+    (native : intrinsics A) compile_tree enabled text :=
+  Native.Borrowed_scope tt (root_api_program record classify_error native compile_tree)
+    (fun ops => Native.tail_invoke (fun _ => execute ops (plan (default_icase enabled) text))).
+
+Definition public_to_re {A} := Native.Export (
+  primitives <- api_primitives ;;
+  plan <- Native.Call_callback (tree_plan A) tt ;;
+  execute <- Native.Call_callback (execute_tree A) tt ;;
+  callback <- Native.New_callback4 (fun _ =>
+    @tree_with A (fst primitives) (snd primitives) plan execute) ;;
+  borrow <- Native.Call_callback (borrow_callback4 _ _ _ _ _) tt ;;
+  Native.Call_callback (wrap_tree A) (borrow callback)).
+
+Definition public_compile_with {A} := Native.Export (
+  primitives <- api_primitives ;;
+  plan <- Native.Call_callback (compile_plan A) tt ;;
+  execute <- Native.Call_callback (execute_compile A) tt ;;
+  callback <- Native.New_callback5 (fun _ =>
+    @compiled_with A (fst primitives) (snd primitives) plan execute) ;;
+  borrow <- Native.Call_callback (borrow_callback5 _ _ _ _ _ _) tt ;;
+  Native.Call_callback (wrap_compile A) (borrow callback)).
+
+Definition public_fixed_with {A} := Native.Export (
+  primitives <- api_primitives ;;
+  plan <- Native.Call_callback (fixed_plan A) tt ;;
+  execute <- Native.Call_callback (execute_fixed A) tt ;;
+  callback <- Native.New_callback4 (fun _ =>
+    @fixed_with A (fst primitives) (snd primitives) plan execute) ;;
+  borrow <- Native.Call_callback (borrow_callback4 _ _ _ _ _) tt ;;
+  Native.Call_callback (wrap_fixed A) (borrow callback)).
+
+Definition position (pos : option word) :=
+  match pos with Some value => value | None => 0%uint63 end.
+
+Definition exec_with
+    (apply : raw_exec_call * (option word * (option word * (engine_regex * string))) -> option group)
+    (fetch : regex -> engine_regex) raw pos value text :=
+  apply (raw,(Some (position pos),(None,(fetch value,text)))).
+
+Definition public_exec_with := Native.Export (
+  raw <- Native.Call_callback raw_exec tt ;;
+  borrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  getter <- Native.Call_callback (borrow_callback _ _) tt ;;
+  Native.Call_callback wrap_exec (exec_with (borrow apply_exec) (getter compiled_re) raw)).
+
+Definition matches_with
+    (apply : raw_matches_call * (option word * (option word * (engine_regex * string))) -> bool)
+    (fetch : regex -> engine_regex) raw value text :=
+  apply (raw,(None,(None,(fetch value,text)))).
+
+Definition public_matches := Native.Export (
+  raw <- Native.Call_callback raw_matches tt ;;
+  borrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  getter <- Native.Call_callback (borrow_callback _ _) tt ;;
+  Native.Return (matches_with (borrow apply_matches) (getter compiled_re) raw)).
+
+Definition all_with
+    (apply : raw_all_call * (option word * (option word * (engine_regex * string))) -> list group)
+    (fetch : regex -> engine_regex) raw
+    (offsets : list group -> list (word * word)) value text :=
+  offsets (apply (raw,(None,(None,(fetch value,text))))).
+
+Definition public_all := Native.Export (
+  raw <- Native.Call_callback raw_all tt ;;
+  borrow <- Native.Call_callback (borrow_callback _ _) tt ;;
+  getter <- Native.Call_callback (borrow_callback _ _) tt ;;
+  offset <- Native.Call_callback raw_offset tt ;;
+  offsets <- Native.Call_callback engine_offsets tt ;;
+  Native.Return (all_with (borrow apply_all) (getter compiled_re) raw (offsets offset))).
+
+Definition main :=
+  (@root_api,@parse_with,@posix_class_with,@public_to_re,@public_compile_with,@public_fixed_with,
+   public_exec_with,public_matches,public_all).

@@ -394,6 +394,11 @@ unikernel/lx/pinbox_persistence.mli
 /unikernel/lx/textutil_options.mli
 
 
+/unikernel/lx/regex.ml
+/unikernel/lx/regex_root_runtime.ml
+/unikernel/lx/regex_root_runtime.mli
+/unikernel/lx/regex_root_runtime_bindings.ml
+/unikernel/lx/regex_root_runtime_native_*.manifest
 /unikernel/lx/regex_api.ml
 /unikernel/lx/regex_api.mli
 
