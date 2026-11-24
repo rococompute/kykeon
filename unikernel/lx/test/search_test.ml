@@ -378,6 +378,8 @@ let () =
    fail "native ignore selection changed labelled timing, provider scope or exception identity"
  )[false;true];
  Printf.printf "PASS: public selector labels, raw callback argument identity, invocation scope and exact exceptions.\n"
+
+let () =
  let module P=Search_output in
  let marker=Failure(Bytes.to_string(Bytes.of_string "native Search output fault")) in
  let line=Bytes.to_string(Bytes.of_string "borrowed line") in
