@@ -2479,6 +2479,19 @@ def replace_if_changed(path, data):
     temporary.replace(path)
 
 
+def prepare_dune_project(project):
+    """Mirage emits this file; generated schema module lists need Dune 3.13."""
+    if not project.is_file():
+        return
+    text = project.read_text()
+    language = re.search(r"\(lang dune ([0-9]+)\.([0-9]+)\)", text)
+    if language is None:
+        raise RuntimeError("Missing Dune language declaration in " + str(project))
+    if tuple(map(int, language.groups())) < (3, 13):
+        updated = text[:language.start()] + "(lang dune 3.13)" + text[language.end():]
+        replace_if_changed(project, updated.encode())
+
+
 def generate(destination, module="allocator"):
     product, required, trusted = MODULES[module]
     with tempfile.TemporaryDirectory(prefix="kykeon-soma-" + module + "-") as temporary:
@@ -2546,6 +2559,8 @@ def generate(destination, module="allocator"):
         native_modules = sorted({path.stem[:1].upper() + path.stem[1:]
                                  for pattern in ("soma_variant_*.ml", "soma_owned_*.ml", "*_bindings.ml")
                                  for path in destination.glob(pattern)})
+        if native_modules:
+            prepare_dune_project(destination.parent / "dune-project")
         replace_if_changed(destination / "native_schema_modules.sexp",
                            ("(" + " ".join(json.dumps(name) for name in native_modules) + ")\n").encode())
         manifest = {
@@ -2563,7 +2578,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "unikernel/lx")
     parser.add_argument("--module", choices=MODULES, default="allocator")
+    parser.add_argument("--prepare-build", action="store_true", help="prepare Mirage-generated Dune configuration without extraction")
     args = parser.parse_args()
+    if args.prepare_build:
+        prepare_dune_project(args.output.resolve().parent / "dune-project")
+        raise SystemExit(0)
     (ROOT / "build").mkdir(exist_ok=True)
     with (ROOT / "build/soma-allocator.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
