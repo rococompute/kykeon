@@ -2852,3 +2852,25 @@
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_runtime_logging_test.exe})
                 (run %{exe:kernel_runtime_logging_test.bc}))))
+
+(rule
+ (target kernel_file_providers_frozen.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps kernel_file_providers_frozen_prefix.ml ocaml_kernel_file_providers_reference.ml)
+ (action
+  (with-stdout-to %{target}
+   (cat %{dep:kernel_file_providers_frozen_prefix.ml} %{dep:ocaml_kernel_file_providers_reference.ml}))))
+
+(executable
+ (name kernel_file_providers_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_file_providers_test kernel_file_providers_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-37-69)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_file_providers_test.exe})
+                (run %{exe:kernel_file_providers_test.bc}))))
