@@ -7,10 +7,11 @@ def once(pattern,text):
  matches=list(re.finditer(pattern,text,re.S))
  if len(matches)!=1:raise SystemExit('expected one kernel flow boundary: '+pattern)
  return matches[0].group(1)
-sock=once(r'and sock = (\{.*?\n\})\n\n\(\* An epoll',source)
+if source.count("include Kernel_objects.Layout\n") != 1:
+ raise SystemExit("expected one checked kernel object layout include")
 close=once(r'async_close\s*=\s*(.*?)\s*;\n\s*notify;',source)
 write=once(r'queue_write\s*=\s*(.*?)\s*;\n\s*enqueue\s*=',source)
-Path(sys.argv[2]).write_text('(* Actual kernel sock declaration; standalone type keyword only. *)\ntype sock = '+sock+'\n')
+Path(sys.argv[2]).write_text('(* The socket layout included by production Kernel. *)\ninclude Kernel_objects.Layout\n')
 body='open Lwt.Infix\nopen Kernel_flow_native\nlet async_close : sock -> Net.flow -> unit = '+close+'\nlet queue_write (k:sock) = '+write+'\n'
 Path(sys.argv[3]).write_text('(* Actual production closures extracted without policy rewriting. *)\n'+body)
 observed = """module Kernel_flow_runtime = struct
