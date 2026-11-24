@@ -244,6 +244,8 @@ unikernel/lx/shell_simple.mli
 
 unikernel/lx/shell_launch.ml
 unikernel/lx/shell_launch.mli
+unikernel/lx/shell_launch_native.ml
+unikernel/lx/shell_launch_native.mli
 
 unikernel/lx/boot_layout.ml
 unikernel/lx/boot_layout.mli

@@ -89,3 +89,8 @@ Proof. intros negative c [command noexec flags] H. cbn in H. subst noexec. unfol
 Theorem flag_reversal_is_separate_from_initialization : forall B flags next,
  @flags_order B flags next=Launch_flags(reverse flags)next.
 Proof. reflexivity. Qed.
+Theorem native_direct_script_keeps_provider_promise :
+ forall B Q (ops : @effects B Q) self scope text mode,
+ execute_step ops self scope (Launch_direct_script text mode) =
+ Native.tail_invoke (fun _ => run_script ops text (input ops scope mode)).
+Proof. reflexivity. Qed.

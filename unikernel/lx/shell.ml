@@ -569,7 +569,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Lwt.return 0
       | Command.Builtin_sh ->
           let effects = {
-            Shell_launch_adapter.strings=Shell_launch_adapter.native_strings;wrapper=grok_wrapper;stdin=(fun (stdin,_) -> stdin());read=(read_path io);
+            Shell_launch.strings=Shell_launch_native.strings;wrapper=grok_wrapper;stdin=(fun (stdin,_) -> stdin());read=(read_path io);
             subshell=(subshell io);script_exit;
             empty_input=(fun (_,out) -> (Cmd.no_input,out));merged_output=(fun (stdin,out) -> (stdin,{o=out.o;e=out.o}));
             run_script=(fun source (stdin,out) -> run_script io source ~stdin out);
@@ -578,13 +578,13 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             clear_functions=(fun () -> io.state <- State.with_funcs io.state []);clear_locals=(fun () -> io.state <- State.with_locals io.state []);
             condition=(fun value -> io.state <- State.with_cond io.state value);
             put_trap=(fun value -> io.state <- State.with_exit_trap io.state value);get_trap=(fun () -> io.state.State.state_exit_trap);
-            flag=(fun which value -> io.state <- (match which with Shell_launch.Flag_errexit -> State.with_errexit io.state value
+            set_flag=(fun which value -> io.state <- (match which with Shell_launch.Flag_errexit -> State.with_errexit io.state value
               | Shell_launch.Flag_nounset -> State.with_nounset io.state value | Shell_launch.Flag_xtrace -> State.with_xtrace io.state value | Shell_launch.Flag_pipefail -> State.with_pipefail io.state value));
-            status=(fun value -> io.state <- State.with_status io.state value);
+            set_status=(fun value -> io.state <- State.with_status io.state value);
             environment=(fun () -> io.state.State.state_env);put_environment=(fun values -> io.state <- State.with_env io.state values);
-            buffer=(fun () -> Buffer.create 256);read_descriptor=(read_fd io);index=String.index_opt;slice=String.sub;append=Buffer.add_string;contents=Buffer.contents;
+            make_buffer=(fun () -> Buffer.create 256);read_descriptor=(read_fd io);index=String.index_opt;slice=String.sub;append_text=Buffer.add_string;contents=Buffer.contents;
             report=(fun (_,out) text -> out.e text);
-          } in Shell_launch_adapter.run effects name args (stdin,out)
+          } in Shell_launch.run effects name args (stdin,out)
       | Command.Builtin_echo ->
           Shell_utilities_adapter.echo Shell_utilities_adapter.native_strings echo_escapes ~stdout:(fun text -> out.o text) args
       | Command.Builtin_printf ->

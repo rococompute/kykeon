@@ -1,0 +1,12 @@
+From Soma Require Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+
+OCaml Native External Type intrinsics := "Shell_launch.string_intrinsics".
+OCaml Native External Type options := "Shell_launch.options".
+OCaml Native External Value raw_at : string -> nat -> ascii := "String.get".
+OCaml Native External Value iterate_chars : Native.callback nat (Native.callback ascii unit) -> string -> unit := "String.iteri".
+OCaml Native Build make_intrinsics :
+  (string -> nat -> ascii) ->
+  Native.callback nat (Native.callback (ascii -> options -> options)
+    (Native.callback options (Native.callback string options))) ->
+  intrinsics := "native_at" "native_fold_from".

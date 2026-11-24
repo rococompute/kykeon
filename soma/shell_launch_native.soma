@@ -1,0 +1,23 @@
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import shell_launch_storage.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition fold_program start step initial text :=
+  state <- Native.New_reference initial ;;
+  character <- Native.New_callback2 (fun _ index value =>
+    if Nat.leb start index then
+      current <- Native.Read_reference state ;;
+      Native.Write_reference state (step value current)
+    else Native.Return tt) ;;
+  iterate <- Native.Call_callback iterate_chars tt ;;
+  Native.Invoke (fun _ => iterate character text) (fun _ => Native.Read_reference state).
+
+Definition strings_program :=
+  get_char <- Native.Call_callback raw_at tt ;;
+  fold <- Native.New_callback4 (fun _ => fold_program) ;;
+  Native.Call_callback make_intrinsics (get_char,fold).
+Definition strings := Native.Export strings_program.
+Definition main := strings.

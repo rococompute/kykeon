@@ -1,0 +1,6 @@
+Theorem initial_folder_uses_the_supplied_primitive :
+ strings_program =
+ Native.Bind (Native.Call_callback raw_at tt) (fun get_char =>
+  Native.Bind (Native.New_callback4 (fun _ => fold_program)) (fun fold =>
+   Native.Call_callback make_intrinsics (get_char,fold))).
+Proof. reflexivity. Qed.

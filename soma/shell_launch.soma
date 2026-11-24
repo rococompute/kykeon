@@ -3,6 +3,7 @@
     are checked here. Strings are scanned with bounded native indices. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -119,4 +120,122 @@ Definition slurp_step{B}(index:string->ascii->option nat)(slice:string->nat->nat
  match index text(ascii_of_nat 0)with
  |Some stop=>Slurp_append buffer(slice text 0 stop)Slurp_done
  |None=>if String.eqb text""then Slurp_done else Slurp_append buffer text(Slurp_read buffer)end.
-Definition main:=(@start,@body_start,@flags_order,@flags_step,@trap_step,@grok_finish,@slurp_step).
+Definition policy_entries:=(@start,@body_start,@flags_order,@flags_step,@trap_step,@grok_finish,@slurp_step).
+
+Local Notation word := PrimInt63.int.
+Local Notation status_promise := (Handles.promise word).
+Local Notation body := (Native.callback unit status_promise).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Execution.
+Context {B Q : Type}.
+Record effects := {
+  strings : string_intrinsics;
+  wrapper : string;
+  stdin : Q -> Handles.promise string;
+  read : string -> Handles.promise (Native.result string string);
+  subshell : body -> status_promise;
+  script_exit : body -> status_promise;
+  empty_input : Q -> Q;
+  merged_output : Q -> Q;
+  run_script : string -> Q -> status_promise;
+  arg0 : string -> unit;
+  positions : list string -> unit;
+  clear_functions : unit -> unit;
+  clear_locals : unit -> unit;
+  condition : word -> unit;
+  put_trap : option string -> unit;
+  get_trap : unit -> option string;
+  set_flag : flag -> bool -> unit;
+  set_status : word -> unit;
+  environment : unit -> list (string * string);
+  put_environment : list (string * string) -> unit;
+  make_buffer : unit -> B;
+  read_descriptor : word -> word -> Handles.promise string;
+  index : string -> ascii -> option nat;
+  slice : string -> nat -> nat -> string;
+  append_text : B -> string -> unit;
+  contents : B -> string;
+  report : Q -> string -> Handles.promise unit
+}.
+Definition input (ops : effects) context mode :=
+  match mode with
+  | Input_current => context
+  | Input_empty => empty_input ops context
+  | Input_merged => merged_output ops context
+  end.
+
+Definition slurp_step_native (ops : effects)
+  (self : Native.callback (slurp_action B) (Handles.promise unit)) (action : slurp_action B) :=
+  match action with
+  | Slurp_done => Native.Promise_unit
+  | Slurp_read buffer => Native.Promise_bind_borrowed action
+      (fun _ => read_descriptor ops 5%uint63 65536%uint63)
+      (fun text => Native.Export (Native.Call_callback self (slurp_step (index ops) (slice ops) buffer text)))
+  | Slurp_append buffer text next => Native.Invoke (fun _ => append_text ops buffer text)
+      (fun _ => Native.Call_callback self next)
+  end.
+
+Definition slurp (ops : effects) initial := Native.Export (
+  loop <- Native.New_callback (slurp_step_native ops) ;;
+  Native.Call_callback loop initial).
+
+Definition execute_step (ops : effects)
+ (self : Native.callback Q (Native.callback (launch_action B) status_promise))
+ (context : Q) (action : launch_action B) : Native.program status_promise :=
+ let next := Native.Call_callback2 self context in
+ let advance {A} (before : unit -> A) (continue : A -> launch_action B) :=
+   Native.Invoke before (fun value => next (continue value)) in
+ let effect (before : unit -> unit) action := advance before (fun _ => action) in
+ let await {A} (before : unit -> Handles.promise A) (continue : A -> launch_action B) :=
+   Native.Promise_bind_borrowed action before (fun value => Native.Export (next (continue value))) in
+ match action with
+ | Launch_done value => Native.Promise_return value
+ | Launch_report text status => Native.Promise_map_borrowed action (fun _ => report ops context text)
+     (fun _ => Native.Export (Native.Return status))
+ | Launch_stdin continue => await (fun _ => stdin ops context) continue
+ | Launch_read path continue => await (fun _ => read ops path) (fun result =>
+     continue (match result with Native.Ok text => inr text | Native.Error message => inl message end))
+ | Launch_context mode plan => Native.Invoke (fun _ => input ops context mode)
+     (fun scope => Native.Call_callback2 self scope plan)
+ | Launch_body state source arg0 positions mode => next (body_start state source arg0 positions mode)
+ | Launch_subshell mode plan =>
+     scope <- Native.Invoke (fun _ => input ops context mode) Native.Return ;;
+     run <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback2 self scope plan) ;;
+     Native.tail_invoke (fun _ => subshell ops run)
+ | Launch_arg0 value continue => effect (fun _ => arg0 ops value) continue
+ | Launch_positions values continue => effect (fun _ => positions ops values) continue
+ | Launch_clear_functions continue => effect (clear_functions ops) continue
+ | Launch_clear_locals continue => effect (clear_locals ops) continue
+ | Launch_condition value continue => effect (fun _ => condition ops value) continue
+ | Launch_put_trap value continue => effect (fun _ => put_trap ops value) continue
+ | Launch_flag which value continue => effect (fun _ => set_flag ops which value) continue
+ | Launch_order_flags reversed continue => next (flags_order reversed continue)
+ | Launch_flags remaining continue => next (flags_step remaining continue)
+ | Launch_script source mode continue =>
+     body <- Native.New_callback (fun _ (_ : unit) =>
+       Native.tail_invoke (fun _ => run_script ops source (input ops context mode))) ;;
+     await (fun _ => script_exit ops body) continue
+ | Launch_exit_trap status => advance (get_trap ops) (trap_step status)
+ | Launch_trap source status =>
+     body <- Native.New_callback (fun _ (_ : unit) =>
+       Native.tail_invoke (fun _ => run_script ops source (empty_input ops context))) ;;
+     Native.Promise_map_borrowed action (fun _ => script_exit ops body)
+       (fun _ => Native.Export (Native.Return status))
+ | Launch_status value continue => effect (fun _ => set_status ops value) continue
+ | Launch_buffer continue => advance (make_buffer ops) continue
+ | Launch_grok buffer => Native.Promise_bind_entry (fun _ => slurp ops (Slurp_read buffer))
+     (fun _ => Native.Export (next (grok_finish buffer)))
+ | Launch_environment continue => advance (environment ops) continue
+ | Launch_put_environment values continue => effect (fun _ => put_environment ops values) continue
+ | Launch_contents buffer continue => advance (fun _ => contents ops buffer) continue
+ | Launch_direct_script source mode => Native.tail_invoke (fun _ => run_script ops source (input ops context mode))
+ end.
+
+Definition run ops name args context := Native.Export (
+  execute <- Native.New_callback2 (execute_step ops) ;;
+  Native.Call_callback2 execute context (start (strings ops) (wrapper ops) name args)).
+End Execution.
+
+Definition main := (policy_entries,@run).

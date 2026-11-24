@@ -1,6 +1,16 @@
 open Lwt.Infix
 module P=Shell_launch
 module A=Shell_launch_adapter
+let checked_run (ops : (_,_) A.effects) =
+ Shell_launch.run {
+  strings=Shell_launch_native.strings;wrapper=ops.wrapper;stdin=ops.stdin;read=ops.read;
+  subshell=ops.subshell;script_exit=ops.script_exit;empty_input=ops.empty_input;merged_output=ops.merged_output;
+  run_script=ops.run_script;arg0=ops.arg0;positions=ops.positions;clear_functions=ops.clear_functions;
+  clear_locals=ops.clear_locals;condition=ops.condition;put_trap=ops.put_trap;get_trap=ops.get_trap;
+  set_flag=ops.flag;set_status=ops.status;environment=ops.environment;put_environment=ops.put_environment;
+  make_buffer=ops.buffer;read_descriptor=ops.read_descriptor;index=ops.index;slice=ops.slice;
+  append_text=ops.append;contents=ops.contents;report=ops.report
+ }
 module O=Ocaml_shell_launch_reference
 module St=Shell_state
 let ()=if Array.length Sys.argv=3 && Sys.argv.(1)="--heap-options"then begin
@@ -106,7 +116,7 @@ let check ?(mode=0)?(target="script")?fault?(kind=0)?(mutation=0)?(result=0)?(ch
  incr checked;
  let old,oe=make~mode~target~fault~kind~mutation~result~chunks()and fresh,ne=make~mode~target~fault~kind~mutation~result~chunks()in
  let entry={source=1;output=2;errors=3}in
- let expected=observe old(fun()->O.run oe "bash"args entry)and actual=observe fresh(fun()->A.run ne "bash"args entry)in
+ let expected=observe old(fun()->O.run oe "bash"args entry)and actual=observe fresh(fun()->checked_run ne "bash"args entry)in
  if expected<>actual then failwith(Printf.sprintf"launch mismatch #%d mode=%d target=%s fault=%s kind=%d mutation=%d result=%d args=%s old=%s new=%s"!checked mode target(match fault with None->"none"|Some n->string_of_int n)kind mutation result(String.concat"|"args)(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
 let ()=
  let fixtures=[[];["-c"];["-c";"command"];["-c";"command";"arg0";"arg1";"arg2"];["-lc";"command"];
@@ -153,7 +163,7 @@ let ()=
    let positions=effects.A.positions in
    let effects={effects with A.positions=(fun values->if values!=expected then failwith"positional argument suffix was copied";positions values)}in
    ignore(observe world(fun()->engine effects"bash"args{source=1;output=2;errors=3}))
-  )[O.run;A.run]
+  )[O.run;A.run;checked_run]
  )[ ["-c";"command";"arg0";"first";"second"];["script";"first";"second"] ];
  Printf.printf"shell launch: positional suffix identity retained\n%!"
 
@@ -197,7 +207,7 @@ let ()=
    let args=match target with "stdin"->[]|"file"->["script"]|"descriptor"->["-c";Shell.grok_wrapper]|_->["-c";"trap-source"]in
    let result=engine effects"bash"args{source=1;output=2;errors=3}in
    let before=snapshot world(`Promise result)in Lwt.cancel result;before,snapshot world(`Promise result)
-  in if run O.run<>run A.run then failwith"pending launch cancellation cleanup differed"
+  in if run O.run<>run checked_run then failwith"pending launch cancellation cleanup differed"
  )["body";"trap";"stdin";"file";"descriptor"];
  Printf.printf"shell launch: pending body/trap/stdin/file/descriptor cancellation matched\n%!"
 
@@ -214,7 +224,7 @@ let ()=
    let world,effects=make~mode:0~target:"none"~fault:None~kind:0~mutation:0~result:0~chunks:["abc"]()in
    let effects={effects with A.index=(fun _ _->Some index)}in
    observe world(fun()->engine effects"bash"["-c";Shell.grok_wrapper]{source=1;output=2;errors=3})
-  in if run O.run<>run A.run then failwith"strict native NUL substring errors differed"
+  in if run O.run<>run checked_run then failwith"strict native NUL substring errors differed"
  )[min_int;-1;0;3;4;max_int];
  Printf.printf"shell launch: strict substring native faults matched\n%!"
 
@@ -235,7 +245,7 @@ let ()=
     (match values with _::remaining->List.iter2(fun old fresh->if old!=fresh then failwith"Grok copied retained environment pair")expected remaining;check_suffix remaining|_->assert false);
     put values)}in
    ignore(observe world(fun()->engine effects"bash"["-c";Shell.grok_wrapper]{source=1;output=2;errors=3}))
-  )[O.run;A.run]
+  )[O.run;A.run;checked_run]
  )[ [first;marker;second;tail];[first;second;tail];[marker;first;second;tail];[first;second;marker;tail] ];
  let suffix=[second;tail]in let original=first::marker::suffix in
  (match P.remove_binding"GROK_AGENT"original[]with preserved::remaining when preserved==first && remaining==suffix->()|_->failwith"remove_binding prefix pair/suffix identity changed");
