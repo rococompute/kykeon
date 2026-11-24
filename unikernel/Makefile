@@ -250,6 +250,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module elf_header
 	python3 ../soma/generate-allocator.py --module elf_load
 	python3 ../soma/generate-allocator.py --module elf_layout
+	python3 ../soma/generate-allocator.py --module elf_root_runtime
 
 config.ml: soma.toml
 	@set -e; tmp=$$(mktemp "$@.XXXXXXXX"); trap 'rm -f "$$tmp"' EXIT HUP INT TERM; \
@@ -1776,6 +1777,11 @@ lx/textutil_core_native.ml: ../soma/textutil_core_native.soma ../soma/textutil_c
 
 lx/textutil_core_native.mli: lx/textutil_core_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module textutil_core_native
+
+dist/agent.hvt test: lx/elf.ml
+
+lx/elf.ml: ../soma/elf_root_runtime.soma ../soma/elf_root_runtime.exp ../soma/elf_root_native.definition ../soma/vfs_storage_native.definition ../soma/elf_layout_native.definition ../soma/generate-allocator.py lx/elf_layout.mli lx/elf_segments.mli
+	python3 ../soma/generate-allocator.py --module elf_root_runtime
 
 lx/elf_layout.ml: ../soma/elf_layout.soma ../soma/elf_layout.exp ../soma/elf_layout_native.definition ../soma/generate-allocator.py lx/elf_load.mli
 	python3 ../soma/generate-allocator.py --module elf_layout

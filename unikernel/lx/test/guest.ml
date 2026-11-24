@@ -23,3 +23,9 @@ let socket_get_u32 : (int -> int) ref = ref (fun _ -> assert false)
 let socket_peek : (int -> int -> string) ref = ref (fun _ _ -> assert false)
 let get_u32 a = !socket_get_u32 a
 let peek a n = !socket_peek a n
+
+let elf_with_space : (space option -> (unit -> unit Lwt.t) -> unit Lwt.t) ref =
+  ref (fun _ body -> body ())
+let elf_sync_icache : (unit -> unit) ref = ref (fun () -> assert false)
+let with_space space body = !elf_with_space space body
+let sync_icache () = !elf_sync_icache ()

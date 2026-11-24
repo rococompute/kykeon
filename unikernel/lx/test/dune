@@ -14,6 +14,7 @@
 (copy_files# ../kernel_ready_native.mli)
 (copy_files# ../{workspace_public_runtime,workspace_root_runtime}.mli)
 (copy_files# ../elf_layout.mli)
+(copy_files# ../elf.ml)
 (copy_files# ../textutil_core_native.mli)
 (copy_files# ../find_expression_native.mli)
 (copy_files# ../search_output.mli)
@@ -2616,3 +2617,24 @@
 (rule
  (alias runtest)
  (action (progn (run %{exe:workspace_root_test.exe}) (run %{exe:workspace_root_test.bc}))))
+
+(library
+ (name elf_host_test_support)
+ (wrapped false)
+ (enabled_if (= %{context_name} "default"))
+ (modules elf mem mirage_crypto_rng)
+ (libraries shell_test_support)
+ (flags (:standard -w -32-27-26-37-69)))
+
+(executable
+ (name elf_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules elf_root_test ocaml_elf_root_reference)
+ (libraries elf_host_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:elf_root_test.exe}) (run %{exe:elf_root_test.bc}))))

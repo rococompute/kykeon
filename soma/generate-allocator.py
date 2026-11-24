@@ -81,6 +81,8 @@ MODULES = {
                             {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "workspace_public_runtime": ("workspace_public_runtime", {"sleep_forwards_the_converted_duration"},
                                  {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "elf_root_runtime": ("elf_root_runtime", {"default_claim_routes_to_fresh"},
+                         {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "elf_layout": ("elf_layout", {"unsigned_word_keeps_the_native_read_and_masks_high_bits"},
                    {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "textutil_core_native": ("textutil_core_native", {"key_uses_the_checked_cursor"},
@@ -2839,6 +2841,7 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "elf_root_runtime": ("vfs_storage_native.definition", "elf_layout_native.definition", "elf_root_native.definition"),
     'search_output_runtime': ("search_owned.definition", "search_match_owned.definition", "cmd_path_native.definition",
                               "cmd_path_primitives.definition", "cmd_root_native.definition",
                               "search_output_runtime_primitives.definition"),
@@ -3068,6 +3071,48 @@ def render_cmd_root(destination, products):
               "let getopt = snd Cmd_getopt_native.native_commands\n").encode()
 
 
+def render_elf_root(destination, products):
+    callable_manifest = products["elf_root_runtime_native_callables.manifest"].decode().splitlines()
+    claim = next(shlex.split(row) for row in callable_manifest[1:]
+                 if shlex.split(row)[0] == "elf_root_native.claim")
+    claim_owner = Path(claim[3]).stem.capitalize()
+    receipt = json.loads((ROOT / "build/soma-elf_segments.json").read_text())
+    interface = (destination / "elf_segments.mli").read_bytes()
+    if hashlib.sha256(interface).hexdigest() != receipt["products"]["elf_segments.mli"]:
+        raise RuntimeError("ELF segment interface provenance differs")
+    header = re.search(rb"^type phdr = (\{[^}]+\})", interface, re.MULTILINE)
+    if header is None:
+        raise RuntimeError("Missing checked ELF program header record")
+    bindings = products.pop("elf_root_runtime_bindings.ml").decode()
+    products.pop("elf_root_runtime_bindings.mli", None)
+    interface = products.pop("elf_root_runtime.mli").decode()
+    runtime = products.pop("elf_root_runtime.ml").decode()
+    return ("(* Generated from checked ELF layouts and elf_root_runtime.soma. *)\n"
+            "include Elf_layout.Layout\n"
+            "exception Bad of string\n"
+            f"type claim = {claim_owner}.t\n"
+            "let u16 = Elf_layout.u16\n"
+            "let u32 = Elf_layout.u32\n"
+            "let u64 = Elf_layout.u64\n"
+            "let pt_load, pt_interp, pt_phdr = Elf_layout.(pt_load, pt_interp, pt_phdr)\n"
+            "let hwcap = Elf_stack.hwcap\n"
+            "let stack_size = Elf_stack.stack_size\n"
+            f"type phdr = Elf_segments.phdr = {header[1].decode()}\n"
+            "let head, parse, map_segments, load, setup_stack =\n"
+            "  let module Checked : sig\n"
+            + interface +
+            "  end = struct\n"
+            "    module Elf_root_runtime_bindings = struct\n"
+            "      module Soma_handles = struct\n"
+            "        include Soma_handles\n"
+            "        exception Bad = Bad\n"
+            "      end\n"
+            + bindings + "    end\n" + runtime +
+            "  end in\n"
+            "  let ((((head, parse), map_segments), load), setup_stack) = Checked.public_api in\n"
+            "  head, parse, map_segments, load, setup_stack\n").encode()
+
+
 def render_guest_root():
     # Direct aliases retain the raw C declarations and the checked public stages.
     runtime = ("r_sp", "r_pc", "r_pstate", "r_tpidr", "r_esr", "r_far")
@@ -3294,7 +3339,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
@@ -3405,6 +3450,8 @@ def generate(destination, module="allocator"):
                 products[output] = banner + declaration + products[output][len(banner):]
         if module == "findx_root_runtime":
             products["findx.ml"] = render_findx_root(destination, products)
+        if module == "elf_root_runtime":
+            products["elf.ml"] = render_elf_root(destination, products)
         if module == "guest_public_runtime":
             products["guest.ml"] = render_guest_root()
         if module == "workspace_root_runtime":

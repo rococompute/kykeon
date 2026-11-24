@@ -1,0 +1,124 @@
+(** Assemble the public ELF entry points from checked loaders and native providers. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import vfs_storage_native elf_layout_native elf_root_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition claim_program provider inode ranges :=
+  match provider with
+  | None => call fresh tt
+  | Some claim =>
+    value <- call invoke_claim (claim,(inode,ranges)) ;;
+    view <- call inspect_claim value ;;
+    match view with
+    | Native.Ok _ => call fresh tt
+    | Native.Error (Native.Ok space) => call shared space
+    | Native.Error (Native.Error space) => call private_space space
+    end
+  end.
+
+Definition inspect_program :=
+  kind <- call node_kind tt ;;
+  choose_kind <- call (choose_kind (backing buffer)) tt ;;
+  choose_data <- call (choose_data (backing buffer)) tt ;;
+  disk <- Native.New_callback2 (fun _ off size => call back_disk (off,size)) ;;
+  memory <- Native.New_callback2 (fun _ bytes size => call back_memory (bytes,size)) ;;
+  other <- call back_other tt ;;
+  disk_fn <- call (borrow2 _ _ _) tt ;;
+  memory_fn <- call (borrow2 _ _ _) tt ;;
+  let file := choose_data (disk_fn disk) (memory_fn memory) in
+  let empty := fun _ => other in
+  Native.Return (fun inode => choose_kind file empty empty empty empty (kind inode)).
+
+Definition read_header_field header field :=
+  type_case <- call field_type field ;;
+  if type_case then call header_type header else
+  flags_case <- call field_flags field ;;
+  if flags_case then call header_flags header else
+  offset_case <- call field_offset field ;;
+  if offset_case then call header_offset header else call header_filesz header.
+
+Definition read_image_field image field :=
+  phdr <- call field_phdr field ;;
+  if phdr then call image_phdr image else
+  phnum <- call field_phnum field ;;
+  if phnum then call image_phnum image else
+  interp <- call field_interp field ;;
+  if interp then call image_interp image else call image_entry image.
+
+Definition assemble :=
+  inspect <- inspect_program ;;
+  disk_ref <- call raw_disk tt ;;
+  disk <- Native.New_callback (fun _ _ => Native.Read_reference disk_ref) ;;
+  read <- call blk_read tt ;;
+  from_memory <- call from_memory tt ;;
+  run_head <- call run_head tt ;;
+  head <- Native.New_callback2 (fun _ node length =>
+    operations <- call make_head_ops (inspect,(disk,(read,from_memory))) ;;
+    Native.Return (run_head operations bad node length)) ;;
+  length <- call str_length tt ;;
+  slice <- call str_slice tt ;;
+  get <- call str_get tt ;;
+  code <- call char_code tt ;;
+  u16 <- call elf_u16 tt ;;
+  u32 <- call elf_u32 tt ;;
+  u64 <- call elf_u64 tt ;;
+  header <- Native.New_callback6 (fun _ typ flags off vaddr filesz memsz =>
+    call make_phdr (typ,(flags,(off,(vaddr,(filesz,memsz)))))) ;;
+  run_parse <- call run_parse tt ;;
+  parse <- Native.New_callback (fun _ node =>
+    operations <- call make_parse_ops (head,(length,(slice,(fun text offset => code (get text offset),
+      (u16,(u32,(u64,header))))))) ;;
+    Native.Return (run_parse operations bad node)) ;;
+  alloc <- call mem_alloc tt ;;
+  alloc_segment <- Native.New_callback2 (fun _ alignment length => call allocate (alloc,(Some alignment,length))) ;;
+  down <- call round_down tt ;;
+  up <- call round_up tt ;;
+  inode <- call node_inode tt ;;
+  reserve <- call reserve tt ;;
+  space <- call in_space tt ;;
+  pread <- call pread tt ;;
+  memset <- call memset tt ;;
+  format <- Native.New_callback2 (fun _ start stop => call format_range (start,stop)) ;;
+  run_map <- call run_map tt ;;
+  map <- Native.New_callback5 (fun _ provider node etype offset headers =>
+    claim_space <- Native.New_callback2 (fun _ => claim_program provider) ;;
+    operations <- call make_segment_ops (down,(up,(alloc_segment,(inode,(claim_space,
+      (reserve,(space,(pread,(memset,format))))))))) ;;
+    Native.Return (run_map operations bad node etype offset headers)) ;;
+  map_fn <- call (borrow5 _ _ _ _ _ _) tt ;;
+  map_segments <- call label_map (map_fn map) ;;
+  map_interpreter <- Native.New_callback4 (fun _ node etype offset headers =>
+    Native.Call_callback5 map None node etype offset headers) ;;
+  header_field <- Native.New_callback2 (fun _ => read_header_field) ;;
+  sync <- call sync tt ;;
+  image <- call public_image tt ;;
+  run_load <- call run_load tt ;;
+  load <- Native.New_callback3 (fun _ provider resolve node =>
+    map_main <- Native.New_callback4 (fun _ node etype offset headers =>
+      Native.Call_callback5 map provider node etype offset headers) ;;
+    operations <- call make_load_ops (parse,(map_main,(map_interpreter,(header_field,
+      (fun start length writable => Native.Triple start length writable,
+       (head,(slice,(resolve,(sync,image))))))))) ;;
+    Native.Return (run_load operations bad node)) ;;
+  load_fn <- call (borrow3 _ _ _ _) tt ;;
+  load <- call label_load (load_fn load) ;;
+  alloc_stack <- Native.New_callback (fun _ length => call allocate (alloc,(None,length))) ;;
+  poke <- call poke tt ;;
+  set_word <- call set_word tt ;;
+  image_field <- Native.New_callback2 (fun _ => read_image_field) ;;
+  run_stack <- call run_stack tt ;;
+  setup <- Native.New_callback4 (fun _ image argv envp execfn =>
+    operations <- call make_stack_ops (alloc_stack,(poke,(random,(image_field,(set_word,length))))) ;;
+    Native.Return (run_stack operations bad image argv envp execfn)) ;;
+  stack_fn <- call (borrow4 _ _ _ _ _) tt ;;
+  setup_stack <- call label_stack (stack_fn setup) ;;
+  Native.Return (head,parse,map_segments,load,setup_stack).
+
+Definition public_api := Native.Export assemble.
+Definition main := public_api.

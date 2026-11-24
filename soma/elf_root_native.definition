@@ -1,0 +1,162 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import vfs_storage_native elf_layout_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation ranges := (list (Native.triple word word bool)).
+Local Notation read_head := (cb node (cb word (promise string))).
+Local Notation mapped := (promise (Native.quadruple word word (list (word * word)) word)).
+Local Notation read_word := (string -> word -> word).
+
+OCaml Native External Type disk := "Blk.t".
+OCaml Native External Type space := "Guest.space".
+OCaml Native External Type phdr := "Elf_segments.phdr".
+OCaml Native External Type backing (B : Type) := "Elf_header.backing".
+OCaml Native External Type head_ops (N : Type; D : Type; B : Type) := "Elf_header.head_operations".
+OCaml Native External Type parse_ops (N : Type; H : Type) := "Elf_header.operations".
+OCaml Native External Type segment_ops (N : Type; S : Type) := "Elf_segments.operations".
+OCaml Native External Type load_ops (N : Type; H : Type; F : Type; I : Type) := "Elf_load.operations".
+OCaml Native External Type stack_ops (I : Type) := "Elf_stack.operations".
+OCaml Native External Type segment_claim (S : Type) := "Elf_segments.claim".
+OCaml Native External Type header_field := "Elf_load.field".
+OCaml Native External Type image_field := "Elf_stack.image_field".
+Local Notation read_parse := (cb node (promise (Native.quintuple word word word word (list phdr)))).
+Local Notation map_words := (cb node (cb word (cb word (cb (list phdr) mapped)))).
+Local Notation load_fn := (string -> option node).
+
+OCaml Native Polymorphic Variant claim_result := ["Fresh"; "Shared" : option space; "Private" : option space].
+OCaml Native Callable claim := forall (ino : word), ranges -> claim_result.
+OCaml Native Callable map_segments Optional claim :=
+  forall (claim : option claim), node -> word -> word -> list phdr -> mapped.
+OCaml Native Callable load Optional claim :=
+  forall (claim : option claim) (resolve : load_fn), node -> promise image.
+OCaml Native Callable setup_stack :=
+  image -> forall (argv : list string) (envp : list string) (execfn : string), word * (word * word).
+OCaml Native Apply invoke_claim : claim -> word -> ranges -> claim_result.
+OCaml Native View inspect_claim :
+  claim_result -> Native.result unit (Native.result (option space) (option space)).
+OCaml Native Constructor fresh : unit -> segment_claim space := "Elf_segments.Claim_fresh" 0.
+OCaml Native Constructor shared : option space -> segment_claim space := "Elf_segments.Claim_shared" 1.
+OCaml Native Constructor private_space : option space -> segment_claim space := "Elf_segments.Claim_private" 1.
+OCaml Native Wrap AtFullApplication label_map :
+  (option claim -> node -> word -> word -> list phdr -> mapped) -> map_segments.
+OCaml Native Wrap AtFullApplication label_load :
+  (option claim -> load_fn -> node -> promise image) -> load.
+OCaml Native Wrap AtFullApplication label_stack :
+  (image -> list string -> list string -> string -> word * (word * word)) -> setup_stack.
+
+OCaml Native Constructor bad : string -> exception_value := "Bad" 1.
+OCaml Native Get AsFunction node_kind : node -> kind := "kind".
+OCaml Native Get AsFunction node_inode : node -> word := "ino".
+OCaml Native Variant Dispatch choose_kind :
+  forall (R : Type), (data -> R) -> (unit -> R) -> (unit -> R) ->
+  (unit -> R) -> (unit -> R) -> kind -> R :=
+  ["File" ReadFields ["data"]; "Dir" DiscardPayload; "Symlink" DiscardPayload;
+   "Chr" DiscardPayload; "Builtin" DiscardPayload].
+OCaml Native Variant Dispatch choose_data :
+  forall (R : Type), (word -> word -> R) -> (buffer -> word -> R) -> data -> R :=
+  ["Disk" ReadFields ["off"; "size"]; "Mem" ReadFields ["b"; "size"]].
+OCaml Native Constructor back_disk : word -> word -> backing buffer := "Elf_header.Back_disk" 2.
+OCaml Native Constructor back_memory : buffer -> word -> backing buffer := "Elf_header.Back_memory" 2.
+OCaml Native Constructor back_other : unit -> backing buffer := "Elf_header.Back_other" 0.
+
+OCaml Native External Value raw_disk : reference (option disk) := "Vfs.disk".
+OCaml Native External Value blk_read : disk -> word -> word -> promise string := "Blk.read_string".
+OCaml Native External Value from_memory : buffer -> word -> word -> string := "Bytes.sub_string".
+OCaml Native External Value str_length : string -> word := "String.length".
+OCaml Native External Value str_slice : string -> word -> word -> string := "String.sub".
+OCaml Native External Value str_get : string -> word -> ascii := "String.get".
+OCaml Native External Value char_code : ascii -> word := "Char.code".
+OCaml Native External Value elf_u16 : read_word := "Elf_layout.u16".
+OCaml Native External Value elf_u32 : read_word := "Elf_layout.u32".
+OCaml Native External Value elf_u64 : read_word := "Elf_layout.u64".
+OCaml Native Build make_phdr : word -> word -> word -> word -> word -> word -> phdr :=
+  "typ" "flags" "off" "vaddr" "filesz" "memsz".
+OCaml Native Build make_head_ops :
+  (node -> backing buffer) -> cb unit (option disk) -> (disk -> word -> word -> promise string) ->
+  (buffer -> word -> word -> string) -> head_ops node disk buffer := "inspect" "disk" "read" "memory".
+OCaml Native Build make_parse_ops :
+  read_head -> (string -> word) -> (string -> word -> word -> string) ->
+  read_word -> read_word -> read_word -> read_word ->
+  cb word (cb word (cb word (cb word (cb word (cb word phdr))))) -> parse_ops node phdr :=
+  "head" "length" "slice" "byte" "u16" "u32" "u64" "header".
+OCaml Native External Value run_head :
+  head_ops node disk buffer -> cb string exception_value -> node -> word ->
+  promise string := "Elf_header.head_with".
+OCaml Native External Value run_parse :
+  parse_ops node phdr -> cb string exception_value -> node ->
+  promise (Native.quintuple word word word word (list phdr)) := "Elf_header.parse_with".
+
+OCaml Native Callable alloc Optional align := forall (align : option word), word -> option word.
+OCaml Native External Value mem_alloc : alloc := "Mem.alloc".
+OCaml Native Apply allocate : alloc -> option word -> word -> option word.
+OCaml Native External Value round_down : word -> word := "Mem.round_down".
+OCaml Native External Value round_up : word -> word := "Mem.round_up".
+OCaml Native External Value reserve : word -> word -> bool := "Mem.reserve_at".
+OCaml Native External Value in_space :
+  option space -> cb unit (promise unit) -> promise unit := "Guest.with_space".
+OCaml Native External Value pread :
+  node -> word -> word -> word -> promise word := "Vfs.pread_guest".
+OCaml Native External Value memset : word -> word -> word -> unit := "Guest.memset".
+OCaml Native External Callback format_range : word -> word -> string :=
+  "Printf.sprintf" With "segment 0x%x-0x%x outside guest memory" After 0.
+OCaml Native Build make_segment_ops :
+  (word -> word) -> (word -> word) -> cb word (cb word (option word)) ->
+  (node -> word) -> cb word (cb ranges (segment_claim space)) -> (word -> word -> bool) ->
+  (option space -> cb unit (promise unit) -> promise unit) ->
+  (node -> word -> word -> word -> promise word) -> (word -> word -> word -> unit) ->
+  cb word (cb word string) -> segment_ops node space :=
+  "round_down" "round_up" "allocate" "inode" "claim_space" "reserve" "with_space" "pread" "memset" "format_range".
+OCaml Native External Value run_map :
+  segment_ops node space -> cb string exception_value -> node -> word -> word ->
+  list phdr -> mapped := "Elf_segments.map_segments_with".
+
+OCaml Native Tag field_type : header_field -> bool := "Elf_load.Header_type" 0.
+OCaml Native Tag field_flags : header_field -> bool := "Elf_load.Header_flags" 0.
+OCaml Native Tag field_offset : header_field -> bool := "Elf_load.Header_offset" 0.
+OCaml Native Get header_type : phdr -> word := "typ".
+OCaml Native Get header_flags : phdr -> word := "flags".
+OCaml Native Get header_offset : phdr -> word := "off".
+OCaml Native Get header_filesz : phdr -> word := "filesz".
+OCaml Native External Value sync : unit -> unit := "Guest.sync_icache".
+OCaml Native External Value public_image :
+  parsed_image (Native.triple word word bool) -> image := "Elf_layout.copy_image".
+OCaml Native Build make_load_ops :
+  read_parse -> map_words -> map_words -> cb phdr (cb header_field word) ->
+  (word -> word -> bool -> Native.triple word word bool) ->
+  read_head -> (string -> word -> word -> string) -> load_fn -> (unit -> unit) ->
+  (parsed_image (Native.triple word word bool) -> image) ->
+  load_ops node phdr (Native.triple word word bool) image :=
+  "parse" "map_main" "map_interpreter" "header_field" "range" "head" "sub_text" "resolve" "sync" "build_image".
+OCaml Native External Value run_load :
+  load_ops node phdr (Native.triple word word bool) image ->
+  cb string exception_value -> node -> promise image := "Elf_load.load_with".
+
+OCaml Native Tag field_phdr : image_field -> bool := "Elf_stack.Image_phdr" 0.
+OCaml Native Tag field_phnum : image_field -> bool := "Elf_stack.Image_phnum" 0.
+OCaml Native Tag field_interp : image_field -> bool := "Elf_stack.Image_interp" 0.
+OCaml Native Get image_phdr : image -> word := "phdr".
+OCaml Native Get image_phnum : image -> word := "phnum".
+OCaml Native Get image_interp : image -> word := "interp_base".
+OCaml Native Get image_entry : image -> word := "prog_entry".
+OCaml Native External Value poke : word -> string -> unit := "Guest.poke".
+OCaml Native External Callback random : word -> string := "Mirage_crypto_rng.generate".
+OCaml Native External Value set_word : word -> word -> unit := "Guest.set_u64".
+OCaml Native Build make_stack_ops :
+  cb word (option word) -> (word -> string -> unit) -> cb word string ->
+  cb image (cb image_field word) -> (word -> word -> unit) -> (string -> word) ->
+  stack_ops image := "allocate" "poke" "random" "image" "word" "length".
+OCaml Native External Value run_stack :
+  stack_ops image -> cb string exception_value -> image -> list string -> list string -> string ->
+  word * (word * word) := "Elf_stack.setup_stack_with".
+
+OCaml Native External Value borrow2 :
+  forall (A B R : Type), cb A (cb B R) -> A -> B -> R := "Fun.id".
+OCaml Native External Value borrow3 :
+  forall (A B C R : Type), cb A (cb B (cb C R)) -> A -> B -> C -> R := "Fun.id".
+OCaml Native External Value borrow4 :
+  forall (A B C D R : Type), cb A (cb B (cb C (cb D R))) -> A -> B -> C -> D -> R := "Fun.id".
+OCaml Native External Value borrow5 :
+  forall (A B C D E R : Type), cb A (cb B (cb C (cb D (cb E R)))) -> A -> B -> C -> D -> E -> R := "Fun.id".

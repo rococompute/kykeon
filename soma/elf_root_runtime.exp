@@ -1,0 +1,3 @@
+Theorem default_claim_routes_to_fresh : forall inode ranges,
+  claim_program None inode ranges = Native.Call_callback fresh tt.
+Proof. reflexivity. Qed.
