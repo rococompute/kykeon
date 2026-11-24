@@ -779,11 +779,7 @@ let syscall =
 
 (* ---------------- the thread loop ---------------- *)
 
-let dump th =
-  let r i = Guest.get th.ctx i in
-  Log.err (fun m ->
-      m "[%d/%d] fault: esr=%#x far=%#x pc=%#x sp=%#x lr=%#x x0=%#x x1=%#x x2=%#x" (th.proc).process_state.Process.proc_pid th.tid
-        (r Guest.r_esr) (r Guest.r_far) (r Guest.r_pc) (r Guest.r_sp) (r 30) (r 0) (r 1) (r 2))
+let dump = Kernel_runtime_logging.dump Log.err reg Guest.r_esr Guest.r_far Guest.r_pc Guest.r_sp
 
 module Runtime = Kernel_runtime
 let runtime_config = {Runtime.runtime_high_base=Guest.high_base;runtime_esr=Guest.r_esr;runtime_far=Guest.r_far;runtime_pc=Guest.r_pc}
@@ -795,15 +791,15 @@ let runtime_effects = {
   syscall;classify=(function Guest.Fault -> Runtime.Runtime_guest_fault | error -> Runtime.Runtime_other error);
   state=(fun promise -> match Lwt.state promise with Lwt.Return value -> Runtime.Runtime_return value | Lwt.Fail error -> Runtime.Runtime_failed error | Lwt.Sleep -> Runtime.Runtime_pending);
   pause=Lwt.pause;trace=(fun () -> !trace);
-  log_error=(fun th nr error -> Log.err (fun m -> m "[%d] syscall %d raised %s" th.proc.process_state.Process.proc_pid nr (Printexc.to_string error)));
-  log_result=(fun th nr result -> Log.info (fun m -> m "[%d/%d] sys %d(%#x, %#x, %#x) = %d" th.proc.process_state.Process.proc_pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2) result));
-  log_block=(fun th nr -> Log.info (fun m -> m "[%d/%d] blocks in sys %d(%#x, %#x, %#x)" th.proc.process_state.Process.proc_pid th.tid nr (Guest.get th.ctx 0) (Guest.get th.ctx 1) (Guest.get th.ctx 2)));
-  log_signal=(fun th signo address -> Log.info (fun m -> m "[%d/%d] signal %d at pc=%#x addr=%#x" th.proc.process_state.Process.proc_pid th.tid signo (Guest.get th.ctx Guest.r_pc) address));dump;
+  log_error=Kernel_runtime_logging.log_error Log.err;
+  log_result=Kernel_runtime_logging.log_result Log.info reg;
+  log_block=Kernel_runtime_logging.log_block Log.info reg;
+  log_signal=Kernel_runtime_logging.log_signal Log.info reg Guest.r_pc;dump;
   hvm=(fun th -> th.proc.process_state.Process.proc_hvm);cow=(fun high -> high.high_state.Memory.space_cow);
   has_page=(fun high address -> Hashtbl.mem high.high_state.Memory.space_pages address);page=(fun th address -> ignore (hvm_page th.proc address));
   mask=(fun th -> th.sigmask);deliver=(fun th signo code address -> deliver th signo ~code ~addr:address);
   pid=(fun th -> th.proc.process_state.Process.proc_pid);init_pid=(fun () -> !init_pid);
-  console=(fun signo -> Guest.console_write (Printf.sprintf "\r\n[kykeon] guest killed by signal %d; see log above\r\n" signo));
+  console=Kernel_runtime_logging.console Guest.console_write;
   exit=(fun th status -> proc_exit th.proc status);async=Lwt.async
 }
 let run th = Runtime.run runtime_effects runtime_config th

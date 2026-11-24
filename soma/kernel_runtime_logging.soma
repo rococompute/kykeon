@@ -1,0 +1,73 @@
+(** Keep kernel diagnostics lazy and read each register in native evaluation order. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import kernel_proc_layout_native kernel_runtime_logging_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition report {F : Type} (log : Native.callback F unit -> unit)
+    (body : F -> Native.program unit) :=
+  render <- Native.New_callback (fun _ => body) ;;
+  Native.Invoke (fun _ => log render) Native.Return.
+
+Definition pid thread :=
+  owner <- call thread_owner thread ;;
+  state <- call proc_state owner ;;
+  call process_id state.
+
+Definition read_register (read : thread -> word -> word) thread index :=
+  Native.Invoke (fun _ => read thread index) Native.Return.
+
+Definition log_error log thread number error := Native.Export (
+  report log (fun output =>
+    message <- call explain error ;;
+    pid <- pid thread ;;
+    call print_error (output,(pid,(number,message))))).
+
+Definition arithmetic_registers read thread (continue : word -> word -> word -> Native.program unit) :=
+  x2 <- read_register read thread 2%uint63 ;;
+  x1 <- read_register read thread 1%uint63 ;;
+  x0 <- read_register read thread 0%uint63 ;;
+  continue x0 x1 x2.
+
+Definition log_result log read thread number result := Native.Export (
+  report log (fun output => arithmetic_registers read thread (fun x0 x1 x2 =>
+    tid <- call thread_id thread ;;
+    pid <- pid thread ;;
+    call print_result (output,(pid,(tid,(number,(x0,(x1,(x2,result)))))))))).
+
+Definition log_block log read thread number := Native.Export (
+  report log (fun output => arithmetic_registers read thread (fun x0 x1 x2 =>
+    tid <- call thread_id thread ;;
+    pid <- pid thread ;;
+    call print_block (output,(pid,(tid,(number,(x0,(x1,x2))))))))).
+
+Definition log_signal log read pc thread signo address := Native.Export (
+  report log (fun output =>
+    pc <- read_register read thread pc ;;
+    tid <- call thread_id thread ;;
+    pid <- pid thread ;;
+    call print_signal (output,(pid,(tid,(signo,(pc,address))))))).
+
+Definition dump log read esr far pc sp thread := Native.Export (
+  report log (fun output => arithmetic_registers read thread (fun x0 x1 x2 =>
+    lr <- read_register read thread 30%uint63 ;;
+    sp <- read_register read thread sp ;;
+    pc <- read_register read thread pc ;;
+    far <- read_register read thread far ;;
+    esr <- read_register read thread esr ;;
+    tid <- call thread_id thread ;;
+    pid <- pid thread ;;
+    call print_dump (output,(pid,(tid,(esr,(far,(pc,(sp,(lr,(x0,(x1,x2))))))))))))).
+
+Definition crlf := String (ascii_of_nat 13) (String (ascii_of_nat 10) EmptyString).
+
+Definition console (write : string -> unit) signo := Native.Export (
+  text <- call format_console (crlf,(signo,crlf)) ;;
+  Native.Invoke (fun _ => write text) Native.Return).
+
+Definition main := (dump,log_error,log_result,log_block,log_signal,console).

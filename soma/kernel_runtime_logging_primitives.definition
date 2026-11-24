@@ -1,0 +1,44 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_proc_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation fd_table := (Native.table word descriptor).
+Local Abbreviation state := (process_state fd_table thread (wakeup unit) guest_space hvm (Native.table word string)).
+OCaml Native External Type formatter := "Format.formatter".
+OCaml Native External Type tags := "Logs.Tag.set".
+OCaml Native External Type format4 (A : Type; B : Type; C : Type; D : Type) := "format4".
+Local Abbreviation fmt_error := (format4 (word -> word -> string -> unit) formatter unit unit).
+Local Abbreviation fmt_result := (format4 (word -> word -> word -> word -> word -> word -> word -> unit) formatter unit unit).
+Local Abbreviation fmt_block := (format4 (word -> word -> word -> word -> word -> word -> unit) formatter unit unit).
+Local Abbreviation fmt_signal := (format4 (word -> word -> word -> word -> word -> unit) formatter unit unit).
+Local Abbreviation fmt_dump := (format4 (word -> word -> word -> word -> word -> word -> word -> word -> word -> word -> unit) formatter unit unit).
+OCaml Native Callable error_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_error -> word -> word -> string -> unit.
+OCaml Native Callable result_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_result -> word -> word -> word -> word -> word -> word -> word -> unit.
+OCaml Native Callable block_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_block -> word -> word -> word -> word -> word -> word -> unit.
+OCaml Native Callable signal_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_signal -> word -> word -> word -> word -> word -> unit.
+OCaml Native Callable dump_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_dump -> word -> word -> word -> word -> word -> word -> word -> word -> word -> word -> unit.
+OCaml Native External Callback print_error : error_format -> word -> word -> string -> unit :=
+  "Fun.id" With "[%d] syscall %d raised %s" After 1.
+OCaml Native External Callback print_result : result_format -> word -> word -> word -> word -> word -> word -> word -> unit :=
+  "Fun.id" With "[%d/%d] sys %d(%#x, %#x, %#x) = %d" After 1.
+OCaml Native External Callback print_block : block_format -> word -> word -> word -> word -> word -> word -> unit :=
+  "Fun.id" With "[%d/%d] blocks in sys %d(%#x, %#x, %#x)" After 1.
+OCaml Native External Callback print_signal : signal_format -> word -> word -> word -> word -> word -> unit :=
+  "Fun.id" With "[%d/%d] signal %d at pc=%#x addr=%#x" After 1.
+OCaml Native External Callback print_dump :
+  dump_format -> word -> word -> word -> word -> word -> word -> word -> word -> word -> word -> unit :=
+  "Fun.id" With "[%d/%d] fault: esr=%#x far=%#x pc=%#x sp=%#x lr=%#x x0=%#x x1=%#x x2=%#x" After 1.
+OCaml Native External Callback format_console : string -> word -> string -> string :=
+  "Printf.sprintf" With "%s[kykeon] guest killed by signal %d; see log above%s" After 0.
+OCaml Native Get thread_owner : thread -> proc := "proc".
+OCaml Native Get thread_id : thread -> word := "tid".
+OCaml Native Get proc_state : proc -> state := "process_state".
+OCaml Native External Callback process_id : state -> word := "Kernel_process.read_pid".
+OCaml Native External Callback explain : exception_value -> string := "Printexc.to_string".
