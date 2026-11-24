@@ -1,0 +1,61 @@
+(** Bind platform primitives to the checked grammar and runtime executor. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import stubs_types stubs_bindings.
+Local Open Scope string_scope.
+Local Notation "x <- body ;; next" := (Native.Bind body (fun x => next))
+  (at level 100, body at next level, right associativity).
+
+Definition make_native format_record format_missing :=
+  Native.Export (
+    contains <- Native.Call_callback contains tt ;;
+    integer <- Native.Call_callback integer tt ;;
+    split <- Native.Call_callback split tt ;;
+    trim <- Native.Call_callback trim tt ;;
+    substring <- Native.Call_callback substring tt ;;
+    code <- Native.New_callback2 (fun _ text position =>
+      character <- Native.Call_callback get_char (text, position) ;;
+      Native.Call_callback char_code character) ;;
+    length <- Native.Call_callback string_length tt ;;
+    grammar <- Native.Call_callback make_grammar_intrinsics
+      (length, (code, (substring, (trim, (split, (integer, contains)))))) ;;
+    contents <- Native.Call_callback buffer_contents tt ;;
+    put_char <- Native.New_callback2 (fun _ buffer code =>
+      character <- Native.Call_callback char_chr code ;;
+      Native.Call_callback buffer_add (buffer, character)) ;;
+    create <- Native.Call_callback buffer_create tt ;;
+    storage <- Native.Call_callback make_grammar_storage (create, (put_char, contents)) ;;
+    concat <- Native.Call_callback concat tt ;;
+    dirname <- Native.Call_callback dirname tt ;;
+    basename <- Native.Call_callback basename tt ;;
+    runtime <- Native.Call_callback make_runtime_intrinsics
+      (grammar, (basename, (dirname, (concat, (format_record, format_missing))))) ;;
+    Native.Return (Native.Triple grammar storage runtime)).
+
+Definition lookup_at_root raw_lookup path :=
+  Native.Call_callback apply_lookup (raw_lookup, (None, ("/", path))).
+Definition write_from_start node offset data count :=
+  Native.Call_callback write (node, (offset, (data, (0%uint63, count)))).
+
+Definition make_storage parse debug make :=
+  Native.Export (
+    install <- Native.Call_callback install tt ;;
+    head <- Native.Call_callback head tt ;;
+    write_file <- Native.Call_callback write_file tt ;;
+    mkdir <- Native.New_callback (fun _ path =>
+      Native.Bind (Native.Call_callback mkdir path) (fun _ => Native.Return tt)) ;;
+    write <- Native.New_callback4 (fun _ => write_from_start) ;;
+    size <- Native.Call_callback size tt ;;
+    as_bytes <- Native.Call_callback as_bytes tt ;;
+    read <- Native.Call_callback read tt ;;
+    file <- Native.New_callback (fun _ node =>
+      kind <- Native.Call_callback node_kind node ;;
+      Native.Call_callback is_file kind) ;;
+    raw_lookup <- Native.Call_callback lookup tt ;;
+    lookup <- Native.New_callback (fun _ => lookup_at_root raw_lookup) ;;
+    Native.Call_callback make_runtime_storage
+      (lookup, (file, (read, (parse, (as_bytes, (size, (write, (mkdir, (write_file,
+        (debug, (head, (make, install))))))))))))).
+
+Definition main := (make_native, make_storage).

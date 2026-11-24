@@ -91,3 +91,25 @@ Proof. intros. eexists. reflexivity. Qed.
 Theorem runtime_completed_action_is_stable : forall N H native result,
  @runtime_step N H native(Runtime_done result)=Runtime_done result.
 Proof. reflexivity. Qed.
+
+Theorem native_append_invokes_provider_then_continuation : forall B native
+ (storage : @operations B) buffer value next,
+ grammar_step native storage (Add buffer value next) =
+ invoke_step (fun _ => put_char storage buffer value) next.
+Proof. reflexivity. Qed.
+
+Theorem native_read_maps_only_after_provider : forall N H
+ (ops : @runtime_operations N H) self node,
+ runtime_dispatch ops self (@Runtime_ready_read N H node) =
+ Native.Promise_map_borrowed (@Runtime_ready_read N H node) (fun _ => read ops node)
+   (fun text => Native.Export (Native.Return (Runtime_text text))).
+Proof. reflexivity. Qed.
+
+Theorem native_map_catches_only_continuation : forall N H
+ (ops : @runtime_operations N H) self body next,
+ runtime_dispatch ops self (Runtime_ready_map body next) =
+ Native.Promise_bind_entry (fun _ => Native.Export (Native.Call_callback self body))
+   (fun result => Native.Export (Native.Promise_catch
+     (fun _ => Native.Export (Native.Call_callback self (next result)))
+     (fun exn => Native.Export (Native.Promise_fail exn)))).
+Proof. reflexivity. Qed.

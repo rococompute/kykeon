@@ -252,6 +252,8 @@ unikernel/lx/vfs_content.mli
 
 unikernel/lx/stubs_policy.ml
 unikernel/lx/stubs_policy.mli
+unikernel/lx/stubs_policy_native.ml
+unikernel/lx/stubs_policy_native.mli
 
 unikernel/lx/cmd_path.ml
 unikernel/lx/cmd_path.mli

@@ -1,0 +1,9 @@
+Theorem lookup_uses_root_and_default_follow : forall raw_lookup path,
+ lookup_at_root raw_lookup path =
+ Native.Call_callback apply_lookup (raw_lookup, (None, ("/", path))).
+Proof. reflexivity. Qed.
+
+Theorem write_keeps_zero_source_offset : forall node offset data count,
+ write_from_start node offset data count =
+ Native.Call_callback write (node, (offset, (data, (0%uint63, count)))).
+Proof. reflexivity. Qed.

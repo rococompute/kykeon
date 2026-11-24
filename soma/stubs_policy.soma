@@ -75,16 +75,21 @@ Definition step native action:=match action with
 
 End Actions.
 
-(** Command effects. Native promise operators and VFS/byte/log primitives are
+(** Command effects. Native Soma.Handles.promise operators and VFS/byte/log primitives are
     interpreted separately from the synchronous grammar actions above. *)
 Definition rules_path:="/etc/kykeon/stubs".
 Definition log_path:="/var/log/kykeon/stubs.log".
 Definition not_repo:="fatal: not a git repository (or any of the parent directories): .git"++bytes[10].
 Definition default_rule words status output error:rule:={|prefix:=words;rc:=status;out:=output;err:=error|}.
-Definition git_version:="git version 2.47.0 (kykeon stub)"++bytes[10].
+Definition git_version:="git version 2.47.0 (kykeon stub)
+".
 Definition defaults:list rule:=[
- default_rule["git";"--version"]zero git_version "";
- default_rule["git";"version"]zero git_version "";
+ (* Keep the two literal occurrences so that each OCaml backend sees the
+    same allocation and identity as the original rule table. *)
+ default_rule["git";"--version"]zero "git version 2.47.0 (kykeon stub)
+" "";
+ default_rule["git";"version"]zero "git version 2.47.0 (kykeon stub)
+" "";
  default_rule["git";"config"]one "" "";
  default_rule["git";"rev-parse";"--is-inside-work-tree"]128%uint63 ""not_repo;
  default_rule["git"]128%uint63 ""not_repo;
@@ -148,5 +153,176 @@ Definition runtime_step native action:=match action with
 |_=>action end.
 End Runtime.
 
-Definition main:=(@unescape,@cut,@parse_line,@step,matches,find,git_args,strip,strip_end,escaped,@count,
+Definition policy_exports:=(@unescape,@cut,@parse_line,@step,matches,find,git_args,strip,strip_end,escaped,@count,
  @file_rules,@record,@run,@install,@runtime_step,defaults,rules_path,log_path,not_repo,git_version).
+
+(** The execution layer keeps native providers explicit. The outer loops only
+    consume synchronous states; borrowed promise calls leave those loops before
+    entering callbacks. *)
+From Soma Require Native.
+
+Definition returning {S R} (result : R) : Native.program (Native.progress S R) :=
+  Native.Return (Native.Finish result).
+Definition advancing {S R} (state : S) : Native.program (Native.progress S R) :=
+  Native.Return (Native.Continue state).
+Definition invoke_step {S R A} (primitive : unit -> A) (next : A -> S) :
+    Native.program (Native.progress S R) :=
+  Native.Invoke primitive (fun value => advancing (next value)).
+
+Section Grammar_execution.
+Context {B : Type}.
+Record operations := {
+  allocate_buffer : PrimInt63.int -> B;
+  put_char : B -> PrimInt63.int -> unit;
+  contents : B -> string
+}.
+Context (native : intrinsics) (storage : operations).
+Definition grammar_step (current : @action B) : Native.program (Native.progress (@action B) result) :=
+  match current with
+  | Done value => returning value
+  | Buffer capacity next => invoke_step (fun _ => allocate_buffer storage capacity) next
+  | Add handle value next => invoke_step (fun _ => put_char storage handle value) next
+  | Contents handle next => invoke_step (fun _ => contents storage handle) next
+  | phase => advancing (step native phase)
+  end.
+Definition grammar_program initial := Native.Loop grammar_step initial.
+Definition run_with initial := Native.Export (grammar_program initial).
+
+Definition unescape_with text :=
+  Native.Export (Native.loop_then grammar_step
+    (unescape native text (fun text => Done (Text text)))
+    (fun result => match result with Text text => Native.Return text
+      | _ => Native.Assert_failure "lx/stubs_policy_adapter.ml" 16 151 end)).
+Definition cut_with separator text :=
+  Native.Export (Native.loop_then grammar_step
+    (cut native separator text (fun value => Done (Cut value)))
+    (fun result => match result with Cut value => Native.Return value
+      | _ => Native.Assert_failure "lx/stubs_policy_adapter.ml" 17 163 end)).
+Definition parse_line_with text :=
+  Native.Export (Native.loop_then grammar_step
+    (parse_line native text (fun value => Done (Parsed value)))
+    (fun result => match result with Parsed value => Native.Return value
+      | _ => Native.Assert_failure "lx/stubs_policy_adapter.ml" 18 163 end)).
+End Grammar_execution.
+
+Section Runtime_execution.
+Context {N H : Type}.
+Record runtime_operations := {
+  lookup : string -> option N;
+  is_file : N -> bool;
+  read : N -> Soma.Handles.promise string;
+  parse : string -> option rule;
+  as_bytes : string -> H;
+  size : N -> PrimInt63.int;
+  write : N -> PrimInt63.int -> H -> PrimInt63.int -> Soma.Handles.promise PrimInt63.int;
+  mkdir : string -> unit;
+  write_file : string -> string -> unit;
+  debug : (unit -> string) -> unit;
+  head : list string -> string;
+  make : string -> PrimInt63.int -> N;
+  install_node : string -> N -> unit
+}.
+Context (native : runtime_intrinsics) (ops : runtime_operations).
+
+Inductive runtime_ready :=
+  | Runtime_ready_done (value : runtime_result)
+  | Runtime_ready_bind (body : @runtime_action N H) (next : runtime_result -> @runtime_action N H)
+  | Runtime_ready_map (body : @runtime_action N H) (next : runtime_result -> @runtime_action N H)
+  | Runtime_ready_read (node : N)
+  | Runtime_ready_write (node : N) (offset : PrimInt63.int) (data : H) (count : PrimInt63.int).
+
+Definition runtime_execute_step (current : @runtime_action N H) :
+    Native.program (Native.progress (@runtime_action N H) runtime_ready) :=
+  match current with
+  | Runtime_done result => returning (Runtime_ready_done result)
+  | Runtime_bind body next => returning (Runtime_ready_bind body next)
+  | Runtime_map body next => returning (Runtime_ready_map body next)
+  | Runtime_lookup path next => invoke_step (fun _ => lookup ops path) next
+  | Runtime_is_file node next => invoke_step (fun _ => is_file ops node) next
+  | Runtime_read node => returning (Runtime_ready_read node)
+  | Runtime_parse line next => invoke_step (fun _ => parse ops line) next
+  | Runtime_bytes line next => invoke_step (fun _ => as_bytes ops line) next
+  | Runtime_size node next => invoke_step (fun _ => size ops node) next
+  | Runtime_write node offset data count => returning (Runtime_ready_write node offset data count)
+  | Runtime_mkdir path next => invoke_step (fun _ => mkdir ops path) next
+  | Runtime_write_file path line next => invoke_step (fun _ => write_file ops path line) next
+  | Runtime_debug render next => invoke_step (fun _ => debug ops render) next
+  | Runtime_head words next => invoke_step (fun _ => head ops words) next
+  | Runtime_make name mode next => invoke_step (fun _ => make ops name mode) next
+  | Runtime_install path node next => invoke_step (fun _ => install_node ops path node) next
+  | phase => advancing (runtime_step native phase)
+  end.
+
+Definition runtime_dispatch
+    (self : Native.callback (@runtime_action N H) (Soma.Handles.promise runtime_result)) ready :=
+  match ready with
+  | Runtime_ready_done value => Native.Promise_return value
+  | Runtime_ready_bind body next =>
+    Native.Promise_bind_entry (fun _ => Native.Export (Native.Call_callback self body))
+      (fun result => Native.Export (Native.Call_callback self (next result)))
+  | Runtime_ready_map body next =>
+    Native.Promise_bind_entry (fun _ => Native.Export (Native.Call_callback self body))
+      (fun result => Native.Export (Native.Promise_catch
+        (fun _ => Native.Export (Native.Call_callback self (next result)))
+        (fun exn => Native.Export (Native.Promise_fail exn))))
+  | Runtime_ready_read node =>
+    Native.Promise_map_borrowed ready (fun _ => read ops node)
+      (fun text => Native.Export (Native.Return (Runtime_text text)))
+  | Runtime_ready_write node offset data count =>
+    Native.Promise_map_borrowed ready (fun _ => write ops node offset data count)
+      (fun amount => Native.Export (Native.Return (Runtime_amount amount)))
+  end.
+
+Definition runtime_program initial :=
+  Native.Bind (Native.New_callback (fun self action =>
+    Native.loop_then runtime_execute_step action (runtime_dispatch self)))
+    (fun self => Native.Call_callback self initial).
+
+Definition run_runtime_with initial := Native.Export (runtime_program initial).
+Definition runtime_file_rules (arg : unit) :=
+  Native.Export (Native.Promise_map_entry
+    (fun _ => Native.Export (runtime_program (file_rules native arg)))
+    (fun result => Native.Export (match result with
+     | Runtime_rules rules => Native.Return rules
+     | _ => Native.Assert_failure "lx/stubs_policy_adapter.ml" 66 147
+     end))).
+
+Definition runtime_record cwd argv status :=
+  Native.Export (Native.Promise_map_entry
+    (fun _ => Native.Export (runtime_program (record native cwd argv status)))
+    (fun result => Native.Export (match result with
+     | Runtime_unit => Native.Return tt
+     | _ => Native.Assert_failure "lx/stubs_policy_adapter.ml" 67 158
+     end))).
+
+Definition flatten_reply (reply : PrimInt63.int * string * string) :=
+  let '((status, output), error) := reply in Native.Triple status output error.
+
+Definition runtime_run cwd argv :=
+  Native.Export (Native.Promise_map_entry
+    (fun _ => Native.Export (runtime_program (run native cwd argv)))
+    (fun result => Native.Export (match result with
+     | Runtime_reply reply => Native.Return (option_map flatten_reply reply)
+     | _ => Native.Assert_failure "lx/stubs_policy_adapter.ml" 68 216
+     end))).
+
+Definition runtime_install (arg : unit) :=
+  Native.Export (Native.Promise_map_entry
+    (fun _ => Native.Export (runtime_program (install native arg)))
+    (fun result => Native.Export (match result with
+     | Runtime_unit => Native.Return tt
+     | _ => Native.Assert_failure "lx/stubs_policy_adapter.ml" 69 131
+     end))).
+End Runtime_execution.
+
+Import stubs_types.
+Definition buffer_operations := @operations Native.text_buffer.
+Definition vfs_operations := @runtime_operations node Soma.Handles.buffer.
+Definition native_unescape native (storage : buffer_operations) text :=
+  unescape_with native storage text.
+Definition native_run native (storage : vfs_operations) cwd argv :=
+  runtime_run native storage cwd argv.
+
+Definition main := (policy_exports, @run_with, @unescape_with, @cut_with,
+  @parse_line_with, @run_runtime_with, @runtime_file_rules, @runtime_record,
+  @runtime_run, @runtime_install, native_unescape, native_run).

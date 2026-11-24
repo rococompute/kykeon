@@ -1,0 +1,76 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import stubs_types.
+
+OCaml Native External Type grammar_intrinsics := "Stubs_policy.intrinsics".
+OCaml Native External Type grammar_storage := "Stubs_policy.buffer_operations".
+OCaml Native External Type runtime_intrinsics := "Stubs_policy.runtime_intrinsics".
+OCaml Native External Type runtime_storage := "Stubs_policy.vfs_operations".
+OCaml Native External Type rule := "Stubs_policy.rule".
+OCaml Native External Type kind := "Vfs.kind".
+
+OCaml Native Build make_grammar_intrinsics :
+  (string -> PrimInt63.int) ->
+  Native.callback string (Native.callback PrimInt63.int PrimInt63.int) ->
+  (string -> PrimInt63.int -> PrimInt63.int -> string) ->
+  (string -> string) -> (ascii -> string -> list string) ->
+  (string -> option PrimInt63.int) -> (string -> ascii -> bool) ->
+  grammar_intrinsics :=
+  "length" "code" "substring" "trim" "split" "integer" "contains".
+OCaml Native Build make_grammar_storage :
+  (PrimInt63.int -> Native.text_buffer) ->
+  Native.callback Native.text_buffer (Native.callback PrimInt63.int unit) ->
+  (Native.text_buffer -> string) -> grammar_storage :=
+  "allocate_buffer" "put_char" "contents".
+OCaml Native Build make_runtime_intrinsics :
+  grammar_intrinsics -> (string -> string) -> (string -> string) ->
+  (string -> list string -> string) ->
+  (PrimInt63.int -> string -> string -> string) -> (string -> string) ->
+  runtime_intrinsics :=
+  "strings" "basename" "dirname" "concat" "format_record" "format_missing".
+OCaml Native Build make_runtime_storage :
+  Native.callback string (option node) ->
+  Native.callback node bool ->
+  (node -> promise string) -> (string -> option rule) -> (string -> buffer) ->
+  (node -> PrimInt63.int) ->
+  Native.callback node (Native.callback PrimInt63.int
+    (Native.callback buffer (Native.callback PrimInt63.int (promise PrimInt63.int)))) ->
+  Native.callback string unit -> (string -> string -> unit) ->
+  ((unit -> string) -> unit) -> (list string -> string) ->
+  (string -> PrimInt63.int -> node) -> (string -> node -> unit) ->
+  runtime_storage :=
+  "lookup" "is_file" "read" "parse" "as_bytes" "size" "write" "mkdir" "write_file"
+  "debug" "head" "make" "install_node".
+
+OCaml Native External Value string_length : (string -> PrimInt63.int) := "String.length".
+OCaml Native External Value substring : (string -> PrimInt63.int -> PrimInt63.int -> string) := "String.sub".
+OCaml Native External Value trim : (string -> string) := "String.trim".
+OCaml Native External Value split : (ascii -> string -> list string) := "String.split_on_char".
+OCaml Native External Value integer : (string -> option PrimInt63.int) := "int_of_string_opt".
+OCaml Native External Value contains : (string -> ascii -> bool) := "String.contains".
+OCaml Native External Callback get_char : string -> PrimInt63.int -> ascii := "String.get".
+OCaml Native External Callback char_code : ascii -> PrimInt63.int := "Char.code".
+OCaml Native External Callback char_chr : PrimInt63.int -> ascii := "Char.chr".
+OCaml Native External Value buffer_create : (PrimInt63.int -> Native.text_buffer) := "Buffer.create".
+OCaml Native External Callback buffer_add : Native.text_buffer -> ascii -> unit := "Buffer.add_char".
+OCaml Native External Value buffer_contents : (Native.text_buffer -> string) := "Buffer.contents".
+OCaml Native External Value basename : (string -> string) := "Filename.basename".
+OCaml Native External Value dirname : (string -> string) := "Filename.dirname".
+OCaml Native External Value concat : (string -> list string -> string) := "String.concat".
+
+OCaml Native Callable vfs_lookup Optional follow :=
+  forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native Apply apply_lookup : vfs_lookup -> option bool -> string -> string -> option node.
+OCaml Native External Value lookup : vfs_lookup := "Vfs.lookup".
+OCaml Native Get node_kind : node -> kind := "kind".
+OCaml Native Tag is_file : kind -> bool := "Vfs.File" 1.
+OCaml Native External Value read : (node -> promise string) := "Vfs.read_string".
+OCaml Native External Value as_bytes : (string -> buffer) := "Bytes.of_string".
+OCaml Native External Value size : (node -> PrimInt63.int) := "Vfs.size".
+OCaml Native External Callback write : node -> PrimInt63.int -> buffer -> PrimInt63.int -> PrimInt63.int ->
+  promise PrimInt63.int := "Vfs.write_bytes".
+OCaml Native External Callback mkdir : string -> node := "Vfs.mkdir_p".
+OCaml Native External Value write_file : (string -> string -> unit) := "Vfs.write_file".
+OCaml Native External Value head : (list string -> string) := "List.hd".
+OCaml Native External Value install : (string -> node -> unit) := "Vfs.install".

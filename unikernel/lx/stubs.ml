@@ -24,21 +24,31 @@
    (status 127), with a note that it is a stub.  Every call is appended to
    /var/log/kykeon/stubs.log as RC<TAB>CWD<TAB>ARGV. *)
 
-open Lwt.Infix
+module Policy = Stubs_policy
 
-type rule = Stubs_policy_adapter.rule = { prefix : string list; rc : int; out : string; err : string }
+type rule = Policy.rule = { prefix : string list; rc : int; out : string; err : string }
 
-let rules_path = Stubs_policy.rules_path
-let log_path = Stubs_policy.log_path
-let not_repo = Stubs_policy.not_repo
-let defaults = Stubs_policy.defaults
-let unescape = Stubs_policy_adapter.unescape
-let cut = Stubs_policy_adapter.cut
-let parse_line = Stubs_policy_adapter.parse_line
-let file_rules = Stubs_policy_adapter.file_rules
-let matches = Stubs_policy_adapter.matches
-let find = Stubs_policy_adapter.find
-let record = Stubs_policy_adapter.record
-let git_args = Stubs_policy_adapter.git_args
-let run = Stubs_policy_adapter.run
-let install = Stubs_policy_adapter.install
+let native, storage, runtime_native = Stubs_policy_native.make_native
+    (fun status cwd joined -> Printf.sprintf "%d\t%s\t%s\n" status cwd joined)
+    (fun name ->
+      Printf.sprintf "sh: %s: command not found (kykeon: this unikernel has no %s; nothing ran)\n" name name)
+
+let rules_path = Policy.rules_path
+let log_path = Policy.log_path
+let not_repo = Policy.not_repo
+let defaults = Policy.defaults
+let unescape = Policy.native_unescape native storage
+let cut = Policy.cut_with native storage
+let parse_line = Policy.parse_line_with native storage
+let matches = Policy.matches
+let find = Policy.find
+let git_args = Policy.git_args native
+
+let runtime_storage = Stubs_policy_native.make_storage parse_line
+    (fun render -> Logs.debug (fun m -> m "stub: %s" (render ())))
+    (fun name mode -> Vfs.mk (Vfs.Builtin name) mode)
+
+let file_rules () = Policy.runtime_file_rules runtime_native runtime_storage ()
+let record ~cwd argv status = Policy.runtime_record runtime_native runtime_storage cwd argv status
+let run ~cwd argv ~stdin:_ = Policy.native_run runtime_native runtime_storage cwd argv
+let install () = Policy.runtime_install runtime_native runtime_storage ()
