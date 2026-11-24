@@ -156,4 +156,99 @@ Arguments Clone_waiter {P T C Q W A} continue.
 Arguments Clone_store_waiter {P T C Q W A} process waiter continue.
 Arguments Clone_await {P T C Q W A} promise continue.
 Arguments Clone_poke {P T C Q W A} address data continue.
-Definition main := (cow_allowed,inherited_altstack,parent_waits,stack_mapping,stack_span,@child_wait,@save_stack,@select_cow,@process_tids,@new_process,@new_shared_thread,@begin_clone).
+Definition policy_exports := (cow_allowed,inherited_altstack,parent_waits,stack_mapping,stack_span,@child_wait,@save_stack,@select_cow,@process_tids,@new_process,@new_shared_thread,@begin_clone).
+
+(** The synchronous launch steps run in order. Parent suspension exits the
+    loop before binding the wait promise and protecting restoration. *)
+From Soma Require Native.
+
+Section Execute.
+Context {P T C Q W A : Type}.
+Record effects := {
+  parent : T -> P;
+  copy_context : T -> C;
+  register : C -> nat -> PrimInt63.int -> unit;
+  new_thread : P -> option PrimInt63.int -> C -> T;
+  copy_mask : T -> T -> unit;
+  copy_altstack : T -> T -> unit;
+  thread_id : T -> PrimInt63.int;
+  process_id : P -> PrimInt63.int;
+  write32 : PrimInt63.int -> PrimInt63.int -> unit;
+  clear_tid : T -> PrimInt63.int -> unit;
+  spawn : T -> unit;
+  allocate_process : P -> P;
+  inherit_field : P -> P -> inherited_field -> unit;
+  descriptors : P -> P -> unit;
+  cow_state : P -> cow_view;
+  make_cow : P -> P -> bool;
+  stack_pointer : T -> nat -> PrimInt63.int;
+  maps : P -> list (PrimInt63.int * PrimInt63.int);
+  peek : PrimInt63.int -> PrimInt63.int -> string;
+  waiter : unit -> Q * W;
+  store_waiter : P -> W -> unit;
+  await : Q -> Soma.Handles.promise unit;
+  poke : PrimInt63.int -> string -> unit
+}.
+Context (e : effects).
+Definition action := @clone_action P T C Q W A.
+
+Inductive ready :=
+  | Clone_ready_done (value : A)
+  | Clone_ready_await (promise : Q) (next : action).
+
+Definition advance {V} (primitive : unit -> V) (next : V -> action) :
+    Native.program (Native.progress action ready) :=
+  Native.Invoke primitive (fun value => Native.Return (Native.Continue (next value))).
+
+Definition execute_step (current : action) : Native.program (Native.progress action ready) :=
+  match current with
+  | Clone_done value => Native.Return (Native.Finish (Clone_ready_done value))
+  | Clone_parent thread next => advance (fun _ => parent e thread) next
+  | Clone_copy_context thread next => advance (fun _ => copy_context e thread) next
+  | Clone_register ctx index value next =>
+    advance (fun _ => register e ctx index value) (fun _ => next)
+  | Clone_new_thread process tid ctx next => advance (fun _ => new_thread e process tid ctx) next
+  | Clone_copy_mask source target next =>
+    advance (fun _ => copy_mask e source target) (fun _ => next)
+  | Clone_copy_altstack source target next =>
+    advance (fun _ => copy_altstack e source target) (fun _ => next)
+  | Clone_thread_id thread next => advance (fun _ => thread_id e thread) next
+  | Clone_process_id process next => advance (fun _ => process_id e process) next
+  | Clone_write32 address value next => advance (fun _ => write32 e address value) (fun _ => next)
+  | Clone_clear_tid thread address next => advance (fun _ => clear_tid e thread address) (fun _ => next)
+  | Clone_spawn thread next => advance (fun _ => spawn e thread) (fun _ => next)
+  | Clone_new_process process next => advance (fun _ => allocate_process e process) next
+  | Clone_inherit source target field next =>
+    advance (fun _ => inherit_field e source target field) (fun _ => next)
+  | Clone_descriptors source target next =>
+    advance (fun _ => descriptors e source target) (fun _ => next)
+  | Clone_cow_state process next => advance (fun _ => cow_state e process) next
+  | Clone_make_cow parent child next => advance (fun _ => make_cow e parent child) next
+  | Clone_stack_pointer thread index next => advance (fun _ => stack_pointer e thread index) next
+  | Clone_maps process next => advance (fun _ => maps e process) next
+  | Clone_peek address length next => advance (fun _ => peek e address length) next
+  | Clone_waiter next => advance (waiter e) (fun '(promise, wakener) => next promise wakener)
+  | Clone_store_waiter process wakener next =>
+    advance (fun _ => store_waiter e process wakener) (fun _ => next)
+  | Clone_await promise next => Native.Return (Native.Finish (Clone_ready_await promise next))
+  | Clone_poke address data next => advance (fun _ => poke e address data) (fun _ => next)
+  end.
+
+Definition dispatch (self : Native.callback action (Soma.Handles.promise A)) plan :=
+  match plan with
+  | Clone_ready_done value => Native.Promise_return value
+  | Clone_ready_await promise next =>
+    Native.Promise_bind_borrowed plan (fun _ => await e promise)
+      (fun _ => Native.Export (Native.Promise_catch
+        (fun _ => Native.Export (Native.Call_callback self next))
+        (fun error => Native.Export (Native.Promise_fail error))))
+  end.
+
+Definition perform initial :=
+  Native.Export (Native.Bind
+    (Native.New_callback (fun self current =>
+      Native.loop_then execute_step current (dispatch self)))
+    (fun self => Native.Call_callback self initial)).
+End Execute.
+
+Definition main := (policy_exports, @perform).

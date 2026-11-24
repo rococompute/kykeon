@@ -23,7 +23,6 @@ module Abi_memory = Kernel_abi_adapter.Make(Guest)
 module Descriptor = Kernel_descriptor
 module Descriptor_runtime = Kernel_descriptor
 module Clone = Kernel_clone
-module Clone_runtime = Kernel_clone_adapter
 module Lifecycle = Kernel_lifecycle
 module Lifecycle_runtime = Kernel_lifecycle
 module Process = Kernel_process
@@ -754,13 +753,13 @@ let do_execve th path argv env = Exec_runtime.execute exec_effects th path argv 
 (* ---------------- clone ---------------- *)
 
 let clone_effects = {
-  Clone_runtime.parent=(fun t -> t.proc); copy_context=(fun t -> Guest.ctx_copy t.ctx); register=Guest.set;
+  Clone.parent=(fun t -> t.proc); copy_context=(fun t -> Guest.ctx_copy t.ctx); register=Guest.set;
   new_thread=(fun p tid context -> new_thread ?tid p context);
   copy_mask=(fun source target -> target.sigmask <- source.sigmask);
   copy_altstack=(fun source target -> target.altstack <- source.altstack);
   thread_id=(fun t -> t.tid); process_id=(fun p -> p.process_state.Process.proc_pid);
   write32=Guest.set_u32; clear_tid=(fun t address -> t.clear_tid <- address);
-  spawn=(fun t -> !spawn_thread_ref t); new_process=(fun parent -> new_proc ~parent ());
+  spawn=(fun t -> !spawn_thread_ref t); allocate_process=(fun parent -> new_proc ~parent ());
   inherit_field=(fun source target -> function
     | Clone.Inherit_exe -> target.process_state <- Process.with_exe target.process_state source.process_state.Process.proc_exe
     | Clone.Inherit_cmdline -> target.process_state <- Process.with_cmdline target.process_state source.process_state.Process.proc_cmdline
@@ -781,7 +780,7 @@ let clone_effects = {
   await=(fun promise -> promise); poke=Guest.poke
 }
 let do_clone th flags newsp ptid tls ctid =
-  Clone_runtime.perform clone_effects (Clone.begin_clone Guest.r_sp Guest.r_tpidr th flags newsp ptid tls ctid)
+  Clone.perform clone_effects (Clone.begin_clone Guest.r_sp Guest.r_tpidr th flags newsp ptid tls ctid)
 
 (* ---------------- epoll / poll ---------------- *)
 

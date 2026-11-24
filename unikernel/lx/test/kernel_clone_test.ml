@@ -1,12 +1,12 @@
 (* Differential execution of the production clone interpreter against the
    pre-migration do_clone body. The oracle owns primitives, never decisions. *)
 module C=Kernel_clone
-module A=Kernel_clone_adapter
+module Frozen=Kernel_clone_adapter
 module R=Ocaml_kernel_clone_reference
 module P=Kernel_process
 open R
-let effects={
- A.parent=(fun t->t.proc);copy_context=(fun t->Guest.ctx_copy t.ctx);register=Guest.set;
+let frozen_effects={
+ Frozen.parent=(fun t->t.proc);copy_context=(fun t->Guest.ctx_copy t.ctx);register=Guest.set;
  new_thread=(fun p tid ctx->R.new_thread ?tid p ctx);
  copy_mask=(fun source target->R.set_mask target source.sigmask);
  copy_altstack=(fun source target->R.set_altstack target source.altstack);
@@ -31,6 +31,32 @@ let effects={
  store_waiter=(fun p waiter->R.set_vfork_waiter p(Some waiter));
  await=(fun q->R.emit "await" [q.qid][];q.promise);poke=Guest.poke
 }
+let generated_effects (frozen : (_, _, _, _, _) Frozen.effects) = {
+  C.parent=frozen.parent;
+  copy_context=frozen.copy_context;
+  register=frozen.register;
+  new_thread=frozen.new_thread;
+  copy_mask=frozen.copy_mask;
+  copy_altstack=frozen.copy_altstack;
+  thread_id=frozen.thread_id;
+  process_id=frozen.process_id;
+  write32=frozen.write32;
+  clear_tid=frozen.clear_tid;
+  spawn=frozen.spawn;
+  allocate_process=frozen.new_process;
+  inherit_field=frozen.inherit_field;
+  descriptors=frozen.descriptors;
+  cow_state=frozen.cow_state;
+  make_cow=frozen.make_cow;
+  stack_pointer=frozen.stack_pointer;
+  maps=frozen.maps;
+  peek=frozen.peek;
+  waiter=frozen.waiter;
+  store_waiter=frozen.store_waiter;
+  await=frozen.await;
+  poke=frozen.poke;
+}
+let effects = generated_effects frozen_effects
 type config={flags:int;newsp:int;sp:int;maps:(int*int)list;cow:int;cow_success:bool;wait:int;mode:int;fds:int;ptid:int;ctid:int;tls:int}
 let checked=ref 0
 let base={flags=0;newsp=0;sp=0x4800;maps=[0x1000,0x8000];cow=0;cow_success=false;wait=0;mode=0;fds=3;ptid=0x7710;ctid=0x7720;tls=0x123456}
@@ -93,8 +119,11 @@ let capture ?failure c original=
  |14,"altstack"->configure_cow p 2
  |15,"register.read"->p.process_state<-P.with_maps p.process_state[0,0x10000]
  |_->());
- let run()=if original then R.do_clone t c.flags c.newsp c.ptid c.tls c.ctid
-  else A.perform effects(C.begin_clone Guest.r_sp Guest.r_tpidr t c.flags c.newsp c.ptid c.tls c.ctid)in
+ let run () =
+  match original with
+  | `Original -> R.do_clone t c.flags c.newsp c.ptid c.tls c.ctid
+  | `Frozen -> Frozen.perform frozen_effects (C.begin_clone Guest.r_sp Guest.r_tpidr t c.flags c.newsp c.ptid c.tls c.ctid)
+  | `Generated -> C.perform effects (C.begin_clone Guest.r_sp Guest.r_tpidr t c.flags c.newsp c.ptid c.tls c.ctid) in
  let result=try Ok(Real_lwt.with_value R.scope_key(Some 700)run)with R.Fault->Error "fault"|e->Error(Printexc.to_string e)in
  let before=status result in
  let prior=List.rev !(R.events)in
@@ -114,7 +143,8 @@ let dump(before,_,after,events,_,_,_,_,release_result)=
  Printf.eprintf "before=%s after=%s release=%s\n"(print_status before)(print_status after)(Option.value ~default:"ok" release_result);
  List.iter(fun(name,values,strings,scope)->Printf.eprintf " %s [%s] [%s] scope=%s\n"name(String.concat ","(List.map string_of_int values))(String.concat ","(List.map String.escaped strings))(match scope with None->"none"|Some n->string_of_int n))events
 let check ?failure c=
- let expected=capture ?failure c true in let actual=capture ?failure c false in
+ let expected=capture ?failure c `Original in let actual=capture ?failure c `Generated in
+ if capture ?failure c `Frozen <> actual then failwith "generated clone differs from frozen adapter";
  incr checked;if expected<>actual then begin
   Printf.eprintf "Clone mismatch #%d flags=%#x newsp=%d sp=%d cow=%d success=%b wait=%d mode=%d fds=%d failure=%s\n" !checked c.flags c.newsp c.sp c.cow c.cow_success c.wait c.mode c.fds (match failure with None->"none"|Some n->string_of_int n);
   dump expected;dump actual;failwith "clone policy differs from original OCaml"
@@ -128,22 +158,22 @@ let map_cases=[[];[0x1000,0x8000];[0,4096];[0x4800,1];[0x4800,0];[0x4800,-1];
 let assert_contract label value=incr checked;if not value then failwith("original clone contract: "^label)
 let has name events=List.exists(fun(n,_,_,_)->n=name)events
 let reference_contracts()=
- let(before,prior,after,events,_,_,_,_,_)=capture base true in
+ let(before,prior,after,events,_,_,_,_,_)=capture base `Original in
  assert_contract "mapped plain fork suspends before release"(before=`Sleep && after=`Return 100);
  assert_contract "saved bytes restored only after release"(not(has "poke" prior)&&has "poke" events);
  assert_contract "restore uses caller translation context"(List.for_all(fun(name,_,_,scope)->name<>"poke"||scope=Some 700)events);
  assert_contract "delayed release runs in distinct context"(List.exists(fun(name,_,_,scope)->name="release"&&scope=Some 999)events);
- let(before,_,after,events,_,_,_,_,_)=capture{base with wait=2}true in
+ let(before,_,after,events,_,_,_,_,_)=capture{base with wait=2} `Original in
  assert_contract "rejected wait fails without restoring bytes"(before=`Sleep && after=`Fail "fault" && not(has "poke" events));
- let(before,_,_,events,_,_,_,_,_)=capture{base with maps=[];cow=2}true in
+ let(before,_,_,events,_,_,_,_,_)=capture{base with maps=[];cow=2} `Original in
  assert_contract "unmapped plain fork returns immediately"(before=`Return 100 && not(has "await" events)&&not(has "peek" events));
- let(before,_,_,events,_,_,_,_,_)=capture{base with cow=3;cow_success=true}true in
+ let(before,_,_,events,_,_,_,_,_)=capture{base with cow=3;cow_success=true} `Original in
  assert_contract "successful COW skips stack and wait"(before=`Return 100&&has "cow.make" events&&not(has "register.read" events)&&not(has "await" events));
- let(before,_,_,events,_,_,_,_,_)=capture{base with flags=R.clone_vm lor R.clone_files}true in
+ let(before,_,_,events,_,_,_,_,_)=capture{base with flags=R.clone_vm lor R.clone_files} `Original in
  assert_contract "VM waits, copies files, resets altstack, skips COW"(before=`Sleep&&has "fd.copy" events&&not(has "altstack" events)&&not(has "cow.make" events));
- let(before,_,_,events,_,_,_,_,_)=capture{base with flags=R.clone_thread lor R.clone_vfork lor R.clone_vm}true in
+ let(before,_,_,events,_,_,_,_,_)=capture{base with flags=R.clone_thread lor R.clone_vfork lor R.clone_vm} `Original in
  assert_contract "thread path returns without process, descriptors, altstack or waiter"(before=`Return 100&&not(has "process.new" events)&&not(has "fd.copy" events)&&not(has "altstack" events)&&not(has "wait.create" events));
- let(before,_,after,events,_,_,_,_,_)=capture{base with mode=13}true in
+ let(before,_,after,events,_,_,_,_,_)=capture{base with mode=13} `Original in
  assert_contract "delayed result reads PID after release"(before=`Sleep&&after=`Return 133&&has "poke" events)
 let ()=
  reference_contracts();
@@ -170,3 +200,104 @@ let ()=
     cow_success=Random.State.bool rng;wait=Random.State.int rng 4;mode=Random.State.int rng 16;fds=Random.State.int rng 4})
  done;
  Printf.printf "PASS: %d clone/fork/vfork differential comparisons match original OCaml: all flag combinations, inheritance/defaults, descriptor identity, COW, stack/wrap, register/TID order, scoped delayed/rejected waits, mutation hooks and every primitive fault prefix.\n" !checked
+
+let with_await await =
+  { frozen_effects with
+    waiter=(fun () -> failwith "standalone await must not allocate a waiter");
+    await }
+
+let[@inline never] borrowed_wait generated phase =
+  let token = Weak.create 1 and saved_stack = Weak.create 1 in
+  let observations = ref [] and writes = ref [] in
+  let probe stage =
+    Gc.full_major ();
+    observations := (stage, Weak.check token 0, Weak.check saved_stack 0) :: !observations in
+  let pending, wake = Real_lwt.task () in
+  let await borrowed =
+    probe "await provider";
+    (match Weak.get token 0 with Some actual when actual == borrowed -> ()
+     | _ -> failwith "clone changed the borrowed wait handle");
+    match phase with `Ready -> Real_lwt.return_unit | `Wake | `Cancel -> pending in
+  let poke address data =
+    probe "restore";
+    (match Weak.get saved_stack 0 with Some original when original == data -> ()
+     | _ -> failwith "clone copied or pruned the captured stack bytes");
+    writes := (address, data.[0], Real_lwt.get R.scope_key) :: !writes in
+  let ops = { (with_await await) with poke } in
+  let[@inline never] launch () =
+    let borrowed = Bytes.create 1031 in
+    let data = Bytes.to_string (Bytes.make 257 's') in
+    Weak.set token 0 (Some borrowed);
+    Weak.set saved_stack 0 (Some data);
+    let initial = C.Clone_await (borrowed, C.Clone_poke (4096, data, C.Clone_done 31)) in
+    if generated then C.perform (generated_effects ops) initial else Frozen.perform ops initial in
+  let promise = Real_lwt.with_value R.scope_key (Some 33) launch in
+  probe "entry returned";
+  let mutate () =
+    match Weak.get saved_stack 0 with
+    | Some data -> Bytes.set (Bytes.unsafe_of_string data) 0 'w'
+    | None -> failwith "sleeping clone lost captured stack bytes" in
+  let expect state =
+    match state, Real_lwt.state promise with
+    | `Sleep, Real_lwt.Sleep
+    | `Return, Real_lwt.Return 31
+    | `Cancelled, Real_lwt.Fail Real_lwt.Canceled -> ()
+    | _ -> failwith "clone wait changed its promise phase" in
+  (match phase with
+   | `Ready -> expect `Return
+   | `Wake ->
+     expect `Sleep;
+     mutate ();
+     Real_lwt.with_value R.scope_key (Some 72) (fun () -> Real_lwt.wakeup wake ());
+     expect `Return
+   | `Cancel ->
+     expect `Sleep;
+     Real_lwt.cancel promise;
+     expect `Cancelled;
+     (match Real_lwt.state pending with Real_lwt.Fail Real_lwt.Canceled -> ()
+      | _ -> failwith "clone did not cancel the provider promise"));
+  let expected = match phase with
+    | `Ready -> [4096, 's', Some 33]
+    | `Wake -> [4096, 'w', Some 33]
+    | `Cancel -> [] in
+  if !writes <> expected then failwith "clone restored stack bytes at the wrong time or context";
+  probe "settled";
+  List.rev !observations
+
+let exact_exception_phases () =
+  let error = Failure (Bytes.to_string (Bytes.of_string "clone primitive fault")) in
+  let invoke generated ops =
+    let initial = C.Clone_await ((), C.Clone_poke (1, "saved", C.Clone_done 0)) in
+    if generated then C.perform (generated_effects ops) initial else Frozen.perform ops initial in
+  List.iter (fun generated ->
+    let failed_await = with_await (fun () -> raise error) in
+    let threw =
+      try ignore (invoke generated failed_await); false with actual -> actual == error in
+    if not threw then failwith "await provider exception must throw synchronously";
+    List.iter (fun ready ->
+      let pending, wake = Real_lwt.task () in
+      let ops = { (with_await (fun () -> if ready then Real_lwt.return_unit else pending))
+        with poke=(fun _ _ -> raise error) } in
+      let result = invoke generated ops in
+      if not ready then begin
+        if not (Real_lwt.is_sleeping result) then failwith "clone restore did not suspend";
+        Real_lwt.wakeup wake ();
+      end;
+      match Real_lwt.state result with
+      | Real_lwt.Fail actual when actual == error -> ()
+      | _ -> failwith "clone restore changed exception identity or rejection phase"
+    ) [false; true]
+  ) [false; true]
+
+let () =
+  List.iter (fun phase ->
+    let old = borrowed_wait false phase and actual = borrowed_wait true phase in
+    if old <> actual then begin
+      let display trace = String.concat ", " (List.map (fun (stage, token, data) ->
+        Printf.sprintf "%s=%b/%b" stage token data) trace) in
+      Printf.eprintf "Frozen clone %s\nGenerated clone %s\n" (display old) (display actual);
+      failwith "clone waiter or stack Weak lifetime differs"
+    end
+  ) [`Ready; `Wake; `Cancel];
+  exact_exception_phases ();
+  print_endline "PASS: clone borrowed waiter/stack aliases and Weak phases, saved Lwt scope, cancellation and exact exceptions"

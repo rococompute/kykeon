@@ -2488,6 +2488,8 @@ MODULES = {
         "zero_flags_inherit_altstack", "shared_vm_without_vfork_keeps_default_altstack", "saved_stack_requires_wait",
         "zero_flags_no_saved_stack_does_not_wait", "empty_maps_have_no_stack", "empty_inheritance_has_no_effect",
         "clone_reads_parent_first", "thread_spawn_precedes_id_result", "waiter_stored_before_spawn",
+        "native_waiter_keeps_original_pair", "native_await_protects_only_restoration",
+        "native_clone_store_preserves_waiter",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_process": ("kernel_process", {
         "initial_pid_selected", "initial_descriptors_fresh", "initial_signal_table_fresh", "initial_owned_space_empty",

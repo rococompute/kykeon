@@ -46,3 +46,24 @@ Theorem thread_spawn_precedes_id_result : forall P T C Q W original parent conte
     Clone_copy_mask original thread (Clone_spawn thread (Clone_thread_id thread Clone_done)).
 Proof. intros P T C Q W original parent context flags ptid ctid thread Hclear Hchild Hparent.
   unfold new_shared_thread,reply_thread. now rewrite Hclear,Hchild,Hparent. Qed.
+
+Theorem native_waiter_keeps_original_pair : forall P T C Q W A
+ (ops : @effects P T C Q W) (next : Q -> W -> @clone_action P T C Q W A),
+ execute_step ops (Clone_waiter next) =
+ @advance P T C Q W A _ (waiter ops) (fun '(promise, wakener) => next promise wakener).
+Proof. reflexivity. Qed.
+
+Theorem native_await_protects_only_restoration : forall P T C Q W A
+ (ops : @effects P T C Q W) self promise (next : @clone_action P T C Q W A),
+ dispatch ops self (Clone_ready_await promise next) =
+ Native.Promise_bind_borrowed (Clone_ready_await promise next) (fun _ => await ops promise)
+   (fun _ => Native.Export (Native.Promise_catch
+     (fun _ => Native.Export (Native.Call_callback self next))
+     (fun error => Native.Export (Native.Promise_fail error)))).
+Proof. reflexivity. Qed.
+
+Theorem native_clone_store_preserves_waiter : forall P T C Q W A
+ (ops : @effects P T C Q W) process wakener (next : @clone_action P T C Q W A),
+ execute_step ops (Clone_store_waiter process wakener next) =
+ @advance P T C Q W A _ (fun _ => store_waiter ops process wakener) (fun _ => next).
+Proof. reflexivity. Qed.
