@@ -174,8 +174,6 @@
 (copy_files# ../boot_network.mli)
 (copy_files# ../{kernel_descriptor,regex_api,regex_root_runtime}.mli)
 
-(copy_files# ../kernel_event_providers.{ml,mli})
-(copy_files# ../kernel_process_live.{ml,mli})
 (copy_files# ../kernel_small.{ml,mli})
 
 (library
@@ -2911,3 +2909,26 @@
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_event_providers_test.exe})
                 (run %{exe:kernel_event_providers_test.bc}))))
+
+(rule
+ (target kernel_process_live_frozen.ml)
+ (enabled_if (= %{context_name} "default"))
+ (deps kernel_process_live_frozen_prefix.ml ocaml_kernel_process_live_original.txt)
+ (action
+  (with-stdout-to %{target}
+   (cat %{dep:kernel_process_live_frozen_prefix.ml}
+        %{dep:ocaml_kernel_process_live_original.txt}))))
+
+(executable
+ (name kernel_process_live_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_process_live_test kernel_process_live_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-37-52-69)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_process_live_test.exe})
+                (run %{exe:kernel_process_live_test.bc}))))

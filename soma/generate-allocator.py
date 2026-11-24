@@ -3013,6 +3013,7 @@ MODULES = {
 }
 FOREIGN_SOURCES = {
     'kernel_process_live': (
+        "process_wait_protocol.definition",
         "kernel_objects_native.definition", "kernel_proc_layout_native.definition",
         "kernel_runtime_logging_primitives.definition", "kernel_process_live_native.definition",
     ),
@@ -3024,6 +3025,7 @@ FOREIGN_SOURCES = {
     'kernel_io_effect_provider': ('kernel_objects_native.definition', 'vfs_storage_native.definition', 'process_wait_protocol.definition', 'kernel_io_effect_provider_primitives.definition'),
 
     'kernel_event_providers': (
+        "process_wait_protocol.definition",
         "kernel_objects_native.definition", "kernel_proc_layout_native.definition",
         "kernel_event_providers_native.definition",
     ),
