@@ -345,15 +345,27 @@ addresses without sending packets. The audit is `build/soma-kernel_network.json`
 complete networking correctness is not established.
 
 `kernel_events.soma` owns event/timer creation and updates, epoll registration
-and packing, and epoll/ppoll/pselect wait orchestration. Thirty local properties
-and 221,575 original-reference comparisons cover live descriptors/masks, partial
+and packing, and epoll/ppoll/pselect wait orchestration. Its synchronous and
+promise executors also live in checked Soma; the complete 76-line production
+`kernel_events_adapter.ml` is deleted. Fixed-result loops and separately typed
+unit/boolean callbacks support arbitrarily nested native iteration and filtering.
+The native poll result uses a flat triple, and the shared typed wait schema
+distinguishes all four closed polymorphic-variant replies. Thirty-five local
+properties and 221,575 original-reference comparisons per backend cover live descriptors/masks, partial
 writes, output-capacity-independent probing, timer handles and native wrapping.
 Epoll retains its initially captured timer bound; ppoll refreshes it on each
 retry over captured objects. Tests distinguish invocation throws from rejected
 promises, pending-wait cancellation and saved Lwt scope, and run 5,000 retries
 without new fuel. Native tables, refs, memory, readiness and wait primitives
 remain explicit. The audit is `build/soma-kernel_events.json`; complete scheduler
-or event correctness is not established.
+or event correctness is not established. Native and bytecode tests retain the
+independent complete handler oracle, extract the current production primitive
+record, and replay every action and program arm against the exact frozen adapter
+(SHA-256 `b44039b5f592166b556e59a148ad72ae379d7bfc86479339e8ef2a4baca303f0`).
+The latter corpus runs 99,899 checks per backend, including
+callback/continuation exception identity and order,
+partial filter mutations, aliases and callbacks retained beyond the root call, Weak liveness at provider/continuation/promise
+stages, all wait replies and ready/pending/rejected/cancelled promises.
 
 `kernel_program.soma` owns shell child selection/setup, launch/drain/finalize
 and builtin descriptor I/O, detached execution and status policy. Its

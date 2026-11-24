@@ -786,7 +786,7 @@ let do_clone th flags newsp ptid tls ctid =
 (* ---------------- epoll / poll ---------------- *)
 
 module Events = Kernel_events
-module Events_runtime = Kernel_events_adapter
+module Events_runtime = Events.NativeBindings
 let events_effects ?(arg=(fun _ -> assert false)) ?(wait=(fun _ _ -> assert false)) () = {
   Events_runtime.arg;fd=(fun p number -> Option.map (fun f -> f.obj) (get_fd p number));
   view=(fun object_ -> let kind=object_.k in match kind with Epoll table -> Events.Object_epoll table | Timer _ -> Events.Object_timer kind | _ -> Events.Object_other);
@@ -974,8 +974,8 @@ let syscall th nr : int Lwt.t =
     } i
   in
   let filesystem action = Filesystem.native_syscall {filesystem_effects with arg=a; path_arg} action in
-  let events action = Events_runtime.perform (events_effects ~arg:a ()) action in
-  let event_wait action = Events_runtime.syscall (events_effects ~arg:a ~wait:(fun deadline condition -> wait_until ~deadline th condition) ()) action in
+  let events action = Events.native_perform (events_effects ~arg:a ()) action in
+  let event_wait action = Events.native_syscall (events_effects ~arg:a ~wait:(fun deadline condition -> wait_until ~deadline th condition) ()) action in
   let signal_calls action = Signal_calls_runtime.perform (signal_call_effects a) action in
   match Dispatch.classify Guest.high_base a nr with
   | Dispatch.Sys_return value -> ret value

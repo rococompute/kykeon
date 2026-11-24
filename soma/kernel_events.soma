@@ -2,6 +2,8 @@
     guest operations are opaque primitives; all decisions and live re-reads
     are explicit actions. Native table iteration preserves callback order. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import process_wait_protocol.
 From Stdlib Require Import List Bool.
 Import kernel_policy.
 Import ListNotations.
@@ -212,4 +214,167 @@ Arguments Program_timer_bound {P O H E C M} objects continue.
 Arguments Program_wait {P O H E C M} deadline condition continue. Arguments Program_sleep {P O H E C M} duration.
 Arguments Program_epoll_loop {P O H E C M} table address maximum deadline bound.
 Arguments Program_poll_loop {P O H E C M} process address count objects deadline.
-Definition main:=(@collect,@collect_entry,@packed,@rearm,@timer_deadline,@timer_fold_step,@sys_eventfd,@sys_timer_create,@sys_timer_set,@sys_timer_get,@sys_epoll_create,@sys_epoll_ctl,@sys_epoll_wait,@sys_ppoll,@sys_pselect,@epoll_loop_step,@poll_loop_step,@poll_objects_step,@poll_scan_step).
+Definition policy_main:=(@collect,@collect_entry,@packed,@rearm,@timer_deadline,@timer_fold_step,@sys_eventfd,@sys_timer_create,@sys_timer_set,@sys_timer_get,@sys_epoll_create,@sys_epoll_ctl,@sys_epoll_wait,@sys_ppoll,@sys_pselect,@epoll_loop_step,@poll_loop_step,@poll_objects_step,@poll_scan_step).
+
+(** Checked execution; native callbacks preserve table order and partial mutations. *)
+Module NativeBindings.
+Record effects(P O H E C M:Type):=Effects{
+ arg:nat->PrimInt63.int;fd:P->PrimInt63.int->option O;view:O->object_view H M;
+ table:PrimInt63.int->H;resource:resource_request H->M;make:PrimInt63.int->M->O;install:P->O->bool->PrimInt63.int;
+ timespec:PrimInt63.int->option PrimInt63.int;clock:unit->PrimInt63.int;zero:PrimInt63.int->PrimInt63.int->unit;notify:unit->unit;
+ timer_get:M->timer_field->PrimInt63.int;timer_set:M->timer_field->PrimInt63.int->unit;
+ member:H->PrimInt63.int->bool;find:H->PrimInt63.int->option E;remove:H->PrimInt63.int->unit;insert:H->PrimInt63.int->E->unit;
+ entry:PrimInt63.int->PrimInt63.int->O->PrimInt63.int->PrimInt63.int->E;entry_object:E->O;entry_get:E->entry_field->PrimInt63.int;entry_set:E->entry_field->PrimInt63.int->unit;
+ generation:O->PrimInt63.int;ready:O->PrimInt63.int->PrimInt63.int;report:E->PrimInt63.int;
+ read32:PrimInt63.int->PrimInt63.int;read64:PrimInt63.int->PrimInt63.int;write32:PrimInt63.int->PrimInt63.int->unit;write64:PrimInt63.int->PrimInt63.int->unit;
+ counter:PrimInt63.int->C;counter_get:C->PrimInt63.int;counter_set:C->PrimInt63.int->unit;
+ iter:H->Native.callback E unit->unit;filter:H->Native.callback E bool->unit;objects:H->list O;refs:O->PrimInt63.int;
+ read_i32:PrimInt63.int->PrimInt63.int;write16:PrimInt63.int->PrimInt63.int->unit;indices:PrimInt63.int->list PrimInt63.int;poll:O->Native.triple bool bool bool;
+ wait:PrimInt63.int->Native.callback unit(option PrimInt63.int)->Soma.Handles.promise(process_wait_protocol.reply PrimInt63.int);
+ sleep:PrimInt63.int->Soma.Handles.promise unit}.
+Arguments arg{P O H E C M} _ _.
+Arguments fd{P O H E C M} _ _ _.
+Arguments view{P O H E C M} _ _.
+Arguments table{P O H E C M} _ _.
+Arguments resource{P O H E C M} _ _.
+Arguments make{P O H E C M} _ _ _.
+Arguments install{P O H E C M} _ _ _ _.
+Arguments timespec{P O H E C M} _ _.
+Arguments clock{P O H E C M} _ _.
+Arguments zero{P O H E C M} _ _ _.
+Arguments notify{P O H E C M} _ _.
+Arguments timer_get{P O H E C M} _ _ _.
+Arguments timer_set{P O H E C M} _ _ _ _.
+Arguments member{P O H E C M} _ _ _.
+Arguments find{P O H E C M} _ _ _.
+Arguments remove{P O H E C M} _ _ _.
+Arguments insert{P O H E C M} _ _ _ _.
+Arguments entry{P O H E C M} _ _ _ _ _ _.
+Arguments entry_object{P O H E C M} _ _.
+Arguments entry_get{P O H E C M} _ _ _.
+Arguments entry_set{P O H E C M} _ _ _ _.
+Arguments generation{P O H E C M} _ _.
+Arguments ready{P O H E C M} _ _ _.
+Arguments report{P O H E C M} _ _.
+Arguments read32{P O H E C M} _ _.
+Arguments read64{P O H E C M} _ _.
+Arguments write32{P O H E C M} _ _ _.
+Arguments write64{P O H E C M} _ _ _.
+Arguments counter{P O H E C M} _ _.
+Arguments counter_get{P O H E C M} _ _.
+Arguments counter_set{P O H E C M} _ _ _.
+Arguments iter{P O H E C M} _ _ _.
+Arguments filter{P O H E C M} _ _ _.
+Arguments objects{P O H E C M} _ _.
+Arguments refs{P O H E C M} _ _.
+Arguments read_i32{P O H E C M} _ _.
+Arguments write16{P O H E C M} _ _ _.
+Arguments indices{P O H E C M} _ _.
+Arguments poll{P O H E C M} _ _.
+Arguments wait{P O H E C M} _ _ _.
+Arguments sleep{P O H E C M} _ _.
+End NativeBindings.
+Definition native_invoke {Owner A B:Type}(current:Owner)(primitive:unit->A)
+ (next:A->Native.program B):=Native.Invoke
+ (fun _=>let value:=primitive tt in Native.opaque(current,value))
+ (fun reply=>let '(_,value):=reply in next value).
+Definition native_borrow {Owner A B:Type}(current:Owner)(body:Native.program A)
+ (next:A->Native.program B):=Native.Bind body(fun value=>
+ Native.Invoke(fun _=>Native.opaque(current,value))(fun reply=>let '(_,value):=reply in next value)).
+Definition native_apply {A B R:Type}(body:A->B)(argument:A)(next:B->Native.program R):=
+ Native.Bind(Native.Pure_callback body)(fun callback=>Native.call_then callback argument next).
+Section NativeExecution.
+Context {P O H E C M:Type}(ops:NativeBindings.effects P O H E C M).
+Definition native_perform_step {A:Type}
+ (unit_run:Native.callback(@event_action P O H E C M unit)unit)
+ (bool_run:Native.callback(@event_action P O H E C M bool)bool)
+ (action:@event_action P O H E C M A)
+ :Native.program(Native.progress(@event_action P O H E C M A)A):=match action with
+ |Events_done value=>Native.Return(Native.Finish value)
+ |Events_arg index next=>native_invoke action(fun _=>NativeBindings.arg ops index)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_fd p number next=>native_invoke action(fun _=>NativeBindings.fd ops p number)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_object o next=>native_invoke action(fun _=>NativeBindings.view ops o)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_table capacity next=>native_invoke action(fun _=>NativeBindings.table ops capacity)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_resource request next=>native_invoke action(fun _=>NativeBindings.resource ops request)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_make flags kind next=>native_invoke action(fun _=>NativeBindings.make ops flags kind)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_install p o cloexec next=>native_invoke action(fun _=>NativeBindings.install ops p o cloexec)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_timespec address next=>native_invoke action(fun _=>NativeBindings.timespec ops address)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_clock next=>native_invoke action(fun _=>NativeBindings.clock ops tt)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_zero address size next=>native_invoke action(fun _=>NativeBindings.zero ops address size)(fun _=>Native.Return(Native.Continue next))
+ |Events_notify next=>native_invoke action(fun _=>NativeBindings.notify ops tt)(fun _=>Native.Return(Native.Continue next))
+ |Events_timer_get timer field next=>native_invoke action(fun _=>NativeBindings.timer_get ops timer field)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_timer_set timer field value next=>native_invoke action(fun _=>NativeBindings.timer_set ops timer field value)(fun _=>Native.Return(Native.Continue next))
+ |Events_member table number next=>native_invoke action(fun _=>NativeBindings.member ops table number)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_find table number next=>native_invoke action(fun _=>NativeBindings.find ops table number)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_remove table number next=>native_invoke action(fun _=>NativeBindings.remove ops table number)(fun _=>Native.Return(Native.Continue next))
+ |Events_insert table number entry next=>native_invoke action(fun _=>NativeBindings.insert ops table number entry)(fun _=>Native.Return(Native.Continue next))
+ |Events_entry mask data object_ last generation next=>native_invoke action(fun _=>NativeBindings.entry ops mask data object_ last generation)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_entry_object entry next=>native_invoke action(fun _=>NativeBindings.entry_object ops entry)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_entry_get entry field next=>native_invoke action(fun _=>NativeBindings.entry_get ops entry field)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_entry_set entry field value next=>native_invoke action(fun _=>NativeBindings.entry_set ops entry field value)(fun _=>Native.Return(Native.Continue next))
+ |Events_generation object_ next=>native_invoke action(fun _=>NativeBindings.generation ops object_)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_ready object_ mask next=>native_invoke action(fun _=>NativeBindings.ready ops object_ mask)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_report entry next=>native_invoke action(fun _=>NativeBindings.report ops entry)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_read32 address next=>native_invoke action(fun _=>NativeBindings.read32 ops address)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_read64 address next=>native_invoke action(fun _=>NativeBindings.read64 ops address)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_write32 address value next=>native_invoke action(fun _=>NativeBindings.write32 ops address value)(fun _=>Native.Return(Native.Continue next))
+ |Events_write64 address value next=>native_invoke action(fun _=>NativeBindings.write64 ops address value)(fun _=>Native.Return(Native.Continue next))
+ |Events_counter value next=>native_invoke action(fun _=>NativeBindings.counter ops value)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_counter_get counter next=>native_invoke action(fun _=>NativeBindings.counter_get ops counter)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_counter_set counter value next=>native_invoke action(fun _=>NativeBindings.counter_set ops counter value)(fun _=>Native.Return(Native.Continue next))
+ |Events_objects table next=>native_invoke action(fun _=>NativeBindings.objects ops table)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_refs object_ next=>native_invoke action(fun _=>NativeBindings.refs ops object_)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_read_i32 address next=>native_invoke action(fun _=>NativeBindings.read_i32 ops address)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_write16 address value next=>native_invoke action(fun _=>NativeBindings.write16 ops address value)(fun _=>Native.Return(Native.Continue next))
+ |Events_indices count next=>native_invoke action(fun _=>NativeBindings.indices ops count)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Events_iter table body next=>Native.Bind
+   (Native.New_callback(fun _ entry=>native_apply body entry(fun selected=>Native.Call_callback unit_run selected)))
+   (fun callback=>native_invoke action(fun _=>NativeBindings.iter ops table callback)(fun _=>Native.Return(Native.Continue next)))
+ |Events_filter table keep next=>Native.Bind
+   (Native.New_callback(fun _ entry=>native_apply keep entry(fun selected=>Native.Call_callback bool_run selected)))
+   (fun callback=>native_invoke action(fun _=>NativeBindings.filter ops table callback)(fun _=>Native.Return(Native.Continue next)))
+ |Events_timer_fold objects deadline next=>native_apply (fun _=>timer_fold_step objects deadline next) tt(fun following=>Native.Return(Native.Continue following))
+ |Events_poll object next=>native_invoke action(fun _=>NativeBindings.poll ops object)(fun reply=>let 'Native.Triple read write hangup:=reply in
+   native_apply (fun _=>next read write hangup) tt(fun following=>Native.Return(Native.Continue following)))
+ |Events_poll_objects process address indices objects next=>native_apply (fun _=>poll_objects_step process address indices objects next) tt(fun following=>Native.Return(Native.Continue following))
+ |Events_poll_scan process address index count total next=>native_apply (fun _=>poll_scan_step process address index count total next) tt(fun following=>Native.Return(Native.Continue following))end.
+(** The unit driver creates its boolean peer locally; both are unbounded
+    typed callbacks, including arbitrarily nested iteration and filtering. *)
+(** Use the named consuming-loop combinator: a separate Bind caller would
+    retain the initial action through policy callbacks in native code. *)
+Definition native_perform_then_program {A B:Type}(action:@event_action P O H E C M A)(finish:A->Native.program B):=
+ Native.Bind(Native.New_callback(fun unit_self initial=>
+   Native.Bind(Native.New_callback(fun bool_self initial=>
+     Native.Loop(native_perform_step unit_self bool_self)initial))
+    (fun bool_run=>Native.Loop(native_perform_step unit_self bool_run)initial)))
+ (fun unit_run=>Native.Bind(Native.New_callback(fun bool_self initial=>
+   Native.Loop(native_perform_step unit_run bool_self)initial))
+  (fun bool_run=>Native.loop_then(native_perform_step unit_run bool_run)action finish)).
+Definition native_perform_program {A:Type}(action:@event_action P O H E C M A):=native_perform_then_program action Native.Return.
+Definition native_perform {A:Type}(action:@event_action P O H E C M A):=Native.Export(native_perform_program action).
+Definition native_wait_result(value:Native.result PrimInt63.int(Native.result unit(Native.result unit unit))):=
+ match value with Native.Ok count=>Wait_ready count
+ |Native.Error(Native.Ok _)=>Wait_dead
+ |Native.Error(Native.Error(Native.Ok _))=>Wait_interrupted
+ |Native.Error(Native.Error(Native.Error _))=>Wait_timeout end.
+Definition native_run_step(self:Native.callback(@event_program P O H E C M)(Soma.Handles.promise PrimInt63.int))
+ (program:@event_program P O H E C M):Native.program(Soma.Handles.promise PrimInt63.int):=match program with
+ |Program_return value=>Native.Promise_return value
+ |Program_clock next=>native_invoke program(fun _=>NativeBindings.clock ops tt)(fun value=>native_apply next value(Native.Call_callback self))
+ |Program_timer_bound objects next=>native_borrow program(native_perform_program(timer_deadline objects Events_done))
+   (fun value=>native_apply next value(Native.Call_callback self))
+ (* Apply next inside the native bind continuation itself. Its closure stays
+    live through that call, then leaves before the following program runs. *)
+ |Program_wait deadline condition next=>Native.Bind
+   (Native.New_callback(fun _ _=>native_perform_program condition))(fun predicate=>
+    Native.Promise_bind_borrowed program(fun _=>NativeBindings.wait ops deadline predicate)(fun reply=>Native.Export
+     (Native.Bind(Native.Call_callback(process_wait_protocol.inspect PrimInt63.int)reply)(fun result=>
+      Native.Call_callback self(next(native_wait_result result))))))
+ |Program_sleep duration=>Native.Promise_map_borrowed program(fun _=>NativeBindings.sleep ops duration)(fun _=>Native.Export(Native.Return 0%uint63))
+ |Program_epoll_loop table address maximum deadline bound=>native_apply(fun _=>epoll_loop_step table address maximum deadline bound)tt(Native.Call_callback self)
+ |Program_poll_loop process address count objects deadline=>native_apply(fun _=>poll_loop_step process address count objects deadline)tt(Native.Call_callback self)end.
+Definition native_run_program program:=Native.Bind(Native.New_callback native_run_step)(fun self=>Native.Call_callback self program).
+Definition native_run program:=Native.Export(native_run_program program).
+Definition native_syscall action:=Native.Export(native_perform_then_program action native_run_program).
+End NativeExecution.
+Definition main:=(policy_main,@native_perform,@native_run,@native_syscall).

@@ -104,3 +104,19 @@ Proof. reflexivity. Qed.
 Theorem empty_poll_scan_has_no_memory_effect : forall P O H E C M A process address total(next:PrimInt63.int->@event_action P O H E C M A),
  poll_scan_step process address zero zero total next=next total.
 Proof. reflexivity. Qed.
+
+Theorem native_done_returns_borrowed_value:forall(P O H E C M A:Type)ops unit_driver bool_driver(value:A),
+ @native_perform_step P O H E C M ops A unit_driver bool_driver(Events_done value)=Native.Return(Native.Finish value).
+Proof. reflexivity. Qed.
+Theorem native_wait_success_preserves_count:forall count,
+ native_wait_result(Native.Ok count)=Wait_ready count.
+Proof. reflexivity. Qed.
+Theorem native_wait_dead_is_distinct:forall value,
+ native_wait_result(Native.Error(Native.Ok value))=Wait_dead.
+Proof. reflexivity. Qed.
+Theorem native_wait_interrupt_is_distinct:forall value,
+ native_wait_result(Native.Error(Native.Error(Native.Ok value)))=Wait_interrupted.
+Proof. reflexivity. Qed.
+Theorem native_wait_timeout_is_distinct:forall value,
+ native_wait_result(Native.Error(Native.Error(Native.Error value)))=Wait_timeout.
+Proof. reflexivity. Qed.

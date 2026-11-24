@@ -796,7 +796,7 @@ lx/find_action.ml: ../soma/find_action.soma ../soma/find_action.exp ../soma/shel
 lx/find_action.mli: lx/find_action.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module find_action
 
-lx/kernel_events.ml: ../soma/kernel_events.soma ../soma/kernel_events.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_events.ml: ../soma/kernel_events.soma ../soma/kernel_events.exp ../soma/process_wait_protocol.definition ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_events
 
 lx/kernel_events.mli: lx/kernel_events.ml

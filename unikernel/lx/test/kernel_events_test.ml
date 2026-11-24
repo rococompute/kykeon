@@ -6,26 +6,7 @@ module D=Kernel_syscall
 open R
 module Hashtbl=Stdlib.Hashtbl
 module List=Stdlib.List
-let effects arg={
- A.arg;fd=(fun p number->Option.map(fun f->f.obj)(R.get_fd p number));
- view=(fun object_->let kind=object_.k in match kind with Epoll table->E.Object_epoll table|Timer _->E.Object_timer kind|_->E.Object_other);
- table=R.Hashtbl.create;
- resource=(function E.Resource_event(count,semaphore,generation)->Event{cnt=count;sema=semaphore;egen=generation}|E.Resource_timer(next,interval,ticks)->Timer{next;interval;ticks}|E.Resource_epoll table->Epoll table);
- make=(fun flags kind->R.mkobj ~fl:flags kind);install=(fun p object_ cloexec->R.install_fd ~cloexec p object_);
- timespec=R.ts_ns;clock=R.mono_ns;zero=(fun address size->R.Guest.memset address 0 size);notify=R.notify;
- timer_get=(fun kind field->match kind with Timer timer->R.get_timer timer field|_->assert false);
- timer_set=(fun kind field value->match kind with Timer timer->R.set_timer timer field value|_->assert false);
- member=R.Hashtbl.mem;find=R.Hashtbl.find_opt;remove=R.Hashtbl.remove;insert=R.Hashtbl.replace;
- entry=(fun ev data eobj last lastgen->{ev;data;eobj;last;lastgen});entry_object=(fun entry->entry.eobj);entry_get=R.get_entry;entry_set=R.set_entry;
- generation=R.gen_of;ready=R.ready_mask;report=R.epi_events;
- read32=Guest.get_u32;read64=Guest.get_u64;write32=Guest.set_u32;write64=Guest.set_u64;
- counter=ref;counter_get=(fun counter-> !counter);counter_set=(fun counter value->counter:=value);
- iter=(fun table body->R.Hashtbl.iter(fun _ entry->body entry)table);
- filter=(fun table keep->R.Hashtbl.filter_map_inplace(fun _ entry->if keep entry then Some entry else None)table);
- objects=(fun table->R.Hashtbl.fold(fun _ entry objects->entry.eobj::objects)table[]);refs=R.get_refs;
- read_i32=Guest.get_i32;write16=Guest.set_u16;indices=(fun count->R.List.init count Fun.id);poll=R.poll_obj;
- wait=(fun _ _->assert false);sleep=R.sleep_ns
-}
+let effects arg=Production_events_binding.events_effects ~arg ()
 let action p=function D.Sys_eventfd->E.sys_eventfd p|D.Sys_timer_create->E.sys_timer_create p|D.Sys_timer_set->E.sys_timer_set p|D.Sys_timer_get->E.sys_timer_get()|D.Sys_epoll_create->E.sys_epoll_create p|D.Sys_epoll_ctl->E.sys_epoll_ctl p|_->assert false
 let err=function R.Fault->"fault"|R.Foreign n->"foreign:"^string_of_int n|e->Printexc.to_string e
 let count=ref 0
