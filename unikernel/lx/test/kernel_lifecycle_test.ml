@@ -1,3 +1,4 @@
+module Host_lwt = Lwt
 module L=Kernel_lifecycle
 module A=Kernel_lifecycle
 module R=Ocaml_kernel_lifecycle_reference
@@ -185,3 +186,58 @@ let () =
     if run false fail_inside <> expected then failwith "frozen lifecycle scope differs"
   ) [false; true];
   print_endline "PASS: exact frozen lifecycle translation/iteration scopes, result aliases and exception identity matched."
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module S = Kernel_process in
+  let module Hashtbl = Stdlib.Hashtbl in
+  let descriptors = Hashtbl.create 4 and signals = Hashtbl.create 4 in
+  let process : O.proc = { process_state = S.initial 11 None descriptors signals } in
+  let thread : O.thread =
+    { tid = 12; proc = process; ctx = 0; alive = true; clear_tid = 13;
+      sigmask = 14; altstack = (0,2,0); pending = [15]; interrupt = None } in
+  let futexes = Hashtbl.create 4 and procs = Hashtbl.create 4 in
+  let _, init_waiter = Host_lwt.wait () and _, waiter = Host_lwt.wait () in
+  let init_pid = ref 1 and seen = ref [] in
+  let effects =
+    Kernel_lifecycle_provider.make futexes procs init_waiter init_pid
+      (fun address -> address + 9) (fun _ callback -> callback ())
+      (fun obj -> seen := obj :: !seen)
+      ignore ignore ignore (fun () -> ()) in
+  Hashtbl.add procs 11 process;
+  assert (Option.get (effects.find_process 11) == process);
+  let pending = [17; 18] and threads = [thread] in
+  effects.pending thread pending;
+  effects.alive thread false;
+  effects.write_threads process threads;
+  assert ((effects.thread thread).lifecycle_pending == pending);
+  assert (not (effects.thread thread).lifecycle_alive);
+  assert ((effects.thread thread).lifecycle_owner == process);
+  assert (effects.threads process == threads);
+  effects.parent process 19;
+  effects.status process 20;
+  let snapshot = effects.process process in
+  assert (snapshot.lifecycle_pid = 11 && snapshot.lifecycle_ppid = 19 &&
+    snapshot.lifecycle_status = Some 20);
+  process.process_state <- S.with_vfork_waiter process.process_state (Some waiter);
+  assert (Option.get (effects.process process).lifecycle_vfork == waiter);
+  effects.clear_vfork process;
+  assert ((effects.process process).lifecycle_vfork = None);
+  let entries = [thread, waiter] in
+  effects.futex_store 31 entries;
+  assert (Option.get (effects.waiters 31) == entries);
+  effects.futex_remove 31;
+  assert (effects.waiters 31 = None);
+  let object_ : Kernel_objects.Layout.obj =
+    { k = Null; fl = 0; pos = 0; refs = 1; opath = "" } in
+  Hashtbl.add descriptors 8 { Kernel_objects.Layout.obj = object_; cloexec = false };
+  effects.close_descriptors process;
+  assert (List.hd !seen == object_ && Hashtbl.mem descriptors 8);
+  effects.reset_descriptors process;
+  assert (Hashtbl.length descriptors = 0);
+  let action = Bytes.to_string (Bytes.of_string "signal") in
+  Hashtbl.add signals 4 action;
+  assert (Option.get (effects.sigaction process 4) == action);
+  init_pid := 122;
+  assert (effects.init_pid () = 122 && effects.translate 5 = 14);
+  Printf.printf "PASS: actual lifecycle fields borrow live process, wait queue, fd and signal storage.\n"

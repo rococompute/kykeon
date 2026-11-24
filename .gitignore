@@ -849,3 +849,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_script_simple.ml
 
 /unikernel/lx/shell_script_simple.mli
+
+/unikernel/lx/kernel_lifecycle_provider.ml
+
+/unikernel/lx/kernel_lifecycle_provider.mli

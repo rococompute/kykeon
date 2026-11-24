@@ -272,4 +272,6 @@ Definition perform {A} (ops : effects) (initial : action A) :=
     (fun unit_step => Native.Loop (execution_step ops unit_step) initial)).
 End Execution.
 
-Definition main := (@perform,sigchld_handled,sigchld_open,@futex_scan_step,@futex_wake,@thread_exit,@exit_threads_step,@exit_threads,@release_vfork,@queue_sigchld,@select_sigchld,@notify_parent,@reparent,@process_exit).
+Definition build_effects := @Build_effects.
+
+Definition main := (@perform,sigchld_handled,sigchld_open,@futex_scan_step,@futex_wake,@thread_exit,@exit_threads_step,@exit_threads,@release_vfork,@queue_sigchld,@select_sigchld,@notify_parent,@reparent,@process_exit,@build_effects).

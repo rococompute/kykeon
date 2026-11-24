@@ -1,0 +1,46 @@
+(** Bind process lifecycle operations to the canonical storage and wait queues. *)
+From Soma Require Import Native.
+Import kernel_proc_layout_native kernel_objects_native kernel_lifecycle_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition patch {P S V : Type} (read : P -> S) (write : P -> S -> unit)
+    (update : S -> V -> S) owner value :=
+  write owner (update (read owner) value).
+
+Definition make :=
+  Native.Export (
+    read <- raw read_state ;; write <- raw write_state ;;
+    alive <- raw thread_alive ;; clear_tid <- raw thread_clear_tid ;; owner <- raw thread_process ;;
+    mask <- raw thread_mask ;; pending <- raw thread_pending ;; interrupt <- raw thread_interrupt ;;
+    set_alive <- raw write_alive ;; set_pending <- raw write_pending ;;
+    proc_view <- raw make_proc_view ;; thread_view <- raw make_thread_view ;;
+    pid <- raw pid ;; ppid <- raw ppid ;; status <- raw status ;; vfork <- raw vfork ;;
+    threads <- raw thread_list ;; publish_threads <- raw thread_set ;;
+    update_vfork <- raw with_vfork ;; update_status <- raw with_status ;; parent <- raw with_parent ;;
+    window <- raw window ;; fds <- raw descriptors ;; action <- raw signal_actions ;;
+    fd <- raw raw_descriptor ;; object <- raw descriptor_object ;;
+    write32 <- raw write32 ;;
+    wake <- raw wake ;; wake_init <- raw wake_init ;; init_pid <- raw read_pid_cell ;;
+    waiters <- raw find_waiters ;; remove <- raw remove_waiters ;; store <- raw store_waiters ;;
+    iterate_fds <- raw iterate_fds ;; reset <- raw clear_fds ;;
+    iterate_procs <- raw iterate_processes ;; find_proc <- raw find_process ;;
+    find_signal <- raw find_signal ;; borrow <- raw borrow ;; build <- raw make_effects ;;
+    Native.Return (fun futexes processes init_wait pid_cell translate scope close release_maps leave_images drop_space notify =>
+      build
+        (fun p => proc_view (pid (read p)) (ppid (read p)) (status (read p)) (vfork (read p)))
+        (fun t => thread_view (alive t) (clear_tid t) (owner t) (mask t) (pending t) (interrupt t))
+        (fun p => threads (read p)) (patch read write publish_threads)
+        set_alive set_pending (fun callback => callback tt) translate
+        (waiters futexes) (remove futexes) (store futexes)
+        (fun waiter => wake waiter tt) write32 (fun p => patch read write update_vfork p None)
+        (fun p body => scope (window (read p)) body)
+        (fun p status => patch read write update_status p (Some status))
+        (fun p => iterate_fds (fun _ descriptor => close (object (fd descriptor))) (fds (read p)))
+        (fun p => reset (fds (read p))) release_maps leave_images drop_space
+        (fun f => iterate_procs (fun _ p => borrow f p) processes)
+        (patch read write parent) (fun _ => init_pid pid_cell) (wake_init init_wait)
+        (find_proc processes) (fun p signal => find_signal (action (read p)) signal) notify)).
+
+Definition main := make.

@@ -1,0 +1,78 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native kernel_objects_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation interrupt := (unit -> unit).
+Local Abbreviation waiter := (wakeup unit).
+Local Abbreviation fds := (Native.table word descriptor).
+Local Abbreviation signals := (Native.table word string).
+Local Abbreviation processes := (Native.table word proc).
+Local Abbreviation waiters := (list (thread * waiter)).
+Local Abbreviation futex := (Native.table word waiters).
+Local Abbreviation state := (process_state fds thread waiter guest_space hvm signals).
+
+OCaml Native External Type process_view (W : Type) := "Kernel_lifecycle.process_view".
+OCaml Native External Type thread_view (P : Type; I : Type) := "Kernel_lifecycle.thread_view".
+OCaml Native External Type effects (P : Type; T : Type; W : Type; I : Type) := "Kernel_lifecycle.effects".
+Local Abbreviation lifecycle := (effects proc thread waiter interrupt).
+
+OCaml Native Get AsFunction read_state : proc -> state := "process_state".
+OCaml Native Set AsFunction write_state : proc -> state -> unit := "process_state".
+OCaml Native Get AsFunction thread_alive : thread -> bool := "alive".
+OCaml Native Get AsFunction thread_clear_tid : thread -> word := "clear_tid".
+OCaml Native Get AsFunction thread_process : thread -> proc := "proc".
+OCaml Native Get AsFunction thread_mask : thread -> word := "sigmask".
+OCaml Native Get AsFunction thread_pending : thread -> list word := "pending".
+OCaml Native Get AsFunction thread_interrupt : thread -> option interrupt := "interrupt".
+OCaml Native Set AsFunction write_alive : thread -> bool -> unit := "alive".
+OCaml Native Set AsFunction write_pending : thread -> list word -> unit := "pending".
+OCaml Native Get AsFunction descriptor_object : fd -> obj := "obj".
+
+OCaml Native Record Factory make_proc_view : word -> word -> option word -> option waiter -> process_view waiter :=
+  "lifecycle_pid" "lifecycle_ppid" "lifecycle_status" "lifecycle_vfork".
+OCaml Native Record Factory make_thread_view :
+  bool -> word -> proc -> word -> list word -> option interrupt -> thread_view proc interrupt :=
+  "lifecycle_alive" "lifecycle_clear_tid" "lifecycle_owner" "lifecycle_mask"
+  "lifecycle_pending" "lifecycle_interrupt".
+
+OCaml Native External Value pid : state -> word := "Kernel_process.read_pid".
+OCaml Native External Value ppid : state -> word := "Kernel_process.read_ppid".
+OCaml Native External Value status : state -> option word := "Kernel_process.read_status".
+OCaml Native External Value vfork : state -> option waiter := "Kernel_process.read_vfork_waiter".
+OCaml Native External Value thread_list : state -> list thread := "Kernel_process.read_threads".
+OCaml Native External Value thread_set : state -> list thread -> state := "Kernel_process.with_threads".
+OCaml Native External Value with_vfork : state -> option waiter -> state := "Kernel_process.with_vfork_waiter".
+OCaml Native External Value with_status : state -> option word -> state := "Kernel_process.with_status".
+OCaml Native External Value with_parent : state -> word -> state := "Kernel_process.with_ppid".
+OCaml Native External Value window : state -> option guest_space := "Kernel_process.read_guest_window".
+OCaml Native External Value descriptors : state -> fds := "Kernel_process.read_fds".
+OCaml Native External Value signal_actions : state -> signals := "Kernel_process.read_signal_actions".
+OCaml Native External Value raw_descriptor : descriptor -> fd := "Fun.id".
+
+OCaml Native External Value write32 : word -> word -> unit := "Guest.set_u32".
+OCaml Native External Value wake : waiter -> unit -> unit := "Lwt.wakeup_later".
+OCaml Native External Value wake_init : wakeup word -> word -> unit := "Lwt.wakeup_later".
+OCaml Native External Value read_pid_cell : reference word -> word := "Stdlib.(!)".
+OCaml Native External Value find_waiters : futex -> word -> option waiters := "Hashtbl.find_opt".
+OCaml Native External Value remove_waiters : futex -> word -> unit := "Hashtbl.remove".
+OCaml Native External Value store_waiters : futex -> word -> waiters -> unit := "Hashtbl.replace".
+OCaml Native External Value iterate_fds : (word -> descriptor -> unit) -> fds -> unit := "Hashtbl.iter".
+OCaml Native External Value clear_fds : fds -> unit := "Hashtbl.reset".
+OCaml Native External Value iterate_processes : (word -> proc -> unit) -> processes -> unit := "Hashtbl.iter".
+OCaml Native External Value find_process : processes -> word -> option proc := "Hashtbl.find_opt".
+OCaml Native External Value find_signal : signals -> word -> option string := "Hashtbl.find_opt".
+OCaml Native External Value borrow : Native.callback proc unit -> proc -> unit := "Fun.id".
+
+OCaml Native External Value make_effects :
+  (proc -> process_view waiter) -> (thread -> thread_view proc interrupt) ->
+  (proc -> list thread) -> (proc -> list thread -> unit) -> (thread -> bool -> unit) ->
+  (thread -> list word -> unit) -> (interrupt -> unit) -> (word -> word) ->
+  (word -> option waiters) -> (word -> unit) -> (word -> waiters -> unit) ->
+  (waiter -> unit) -> (word -> word -> unit) -> (proc -> unit) ->
+  (proc -> Native.callback unit unit -> unit) -> (proc -> word -> unit) ->
+  (proc -> unit) -> (proc -> unit) -> (proc -> unit) -> (proc -> unit) -> (proc -> unit) ->
+  (Native.callback proc unit -> unit) -> (proc -> word -> unit) -> (unit -> word) ->
+  (word -> unit) -> (word -> option proc) -> (proc -> word -> option string) ->
+  (unit -> unit) -> lifecycle := "Kernel_lifecycle.build_effects".
