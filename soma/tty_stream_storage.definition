@@ -1,0 +1,136 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+
+OCaml Native External Type parser := "Tty_stream.native_parser".
+OCaml Native External Type view := "Tty_stream.native_view".
+OCaml Native External Type screen := "Tty_screen_adapter.screen".
+OCaml Native External Type grid := "Tty_stream.native_grid".
+OCaml Native External Type int32 := "Int32.t".
+OCaml Native External Type scalar := "Tty_stream.scalar".
+OCaml Native External Type selected_buffer := "Tty_stream.selected_buffer".
+OCaml Native External Type screen_call := "Tty_stream.native_screen_call".
+OCaml Native External Type operations := "Tty_stream.operations".
+OCaml Native External Type intrinsics := "Tty_stream.intrinsics".
+
+OCaml Native Record tty := {
+  termios : buffer;
+  mutable ws_rows : PrimInt63.int;
+  mutable ws_cols : PrimInt63.int;
+  input : Native.text_buffer;
+  line : Native.text_buffer;
+  scr : screen;
+  mutable ps : parser;
+  mutable utf8 : Native.text_buffer;
+  mutable utf8_need : PrimInt63.int;
+  mutable on_output : string -> unit;
+  mutable on_change : unit -> unit;
+  mutable pgrp : PrimInt63.int;
+  mutable total_out : PrimInt63.int;
+  mutable in_gen : PrimInt63.int
+}.
+
+OCaml Native Get terminal_screen : tty -> screen := "scr".
+OCaml Native Get parser_state : tty -> parser := "ps".
+OCaml Native Get termios : tty -> buffer := "termios".
+OCaml Native Get input : tty -> Native.text_buffer := "input".
+OCaml Native Get line : tty -> Native.text_buffer := "line".
+OCaml Native Get utf8 : tty -> Native.text_buffer := "utf8".
+OCaml Native Get need : tty -> PrimInt63.int := "utf8_need".
+OCaml Native Get total : tty -> PrimInt63.int := "total_out".
+OCaml Native Get generation : tty -> PrimInt63.int := "in_gen".
+OCaml Native Get output_handler : tty -> (string -> unit) := "on_output".
+OCaml Native Get change_handler : tty -> (unit -> unit) := "on_change".
+OCaml Native Set set_parser : tty -> parser -> unit := "ps".
+OCaml Native Set set_need : tty -> PrimInt63.int -> unit := "utf8_need".
+OCaml Native Set set_total : tty -> PrimInt63.int -> unit := "total_out".
+OCaml Native Set set_generation : tty -> PrimInt63.int -> unit := "in_gen".
+
+OCaml Native Get rows : screen -> PrimInt63.int := "rows".
+OCaml Native Get cols : screen -> PrimInt63.int := "cols".
+OCaml Native Get cursor_row : screen -> PrimInt63.int := "cr".
+OCaml Native Get cursor_col : screen -> PrimInt63.int := "cc".
+OCaml Native Get top : screen -> PrimInt63.int := "top".
+OCaml Native Get bottom : screen -> PrimInt63.int := "bot".
+OCaml Native Get saved : screen -> (PrimInt63.int * PrimInt63.int) := "saved".
+OCaml Native Set set_cursor_row : screen -> PrimInt63.int -> unit := "cr".
+OCaml Native Set set_cursor_col : screen -> PrimInt63.int -> unit := "cc".
+OCaml Native Set set_top : screen -> PrimInt63.int -> unit := "top".
+OCaml Native Set set_bottom : screen -> PrimInt63.int -> unit := "bot".
+OCaml Native Set set_wrap : screen -> bool -> unit := "wrap_pending".
+OCaml Native Set set_saved : screen -> (PrimInt63.int * PrimInt63.int) -> unit := "saved".
+OCaml Native Set set_grid : screen -> grid -> unit := "grid".
+
+OCaml Native Build make_view :
+  parser -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int ->
+  PrimInt63.int -> PrimInt63.int -> (PrimInt63.int * PrimInt63.int) ->
+  PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> view :=
+  "ps" "rows" "cols" "cr" "cc" "top" "bot" "saved" "need" "total" "generation".
+
+OCaml Native Tag input_selected : selected_buffer -> bool := "Tty_stream.Input_buffer" 0.
+OCaml Native Tag line_selected : selected_buffer -> bool := "Tty_stream.Line_buffer" 0.
+
+OCaml Native External Callback screen_choice :
+  screen_call -> Native.result unit (Native.result PrimInt63.int
+    (Native.result string (Native.result (Native.text_buffer * ascii) Native.text_buffer))) :=
+  "Tty_stream.screen_choice".
+
+OCaml Native External Callback copy_parser : parser -> parser := "Tty_stream.copy_parser".
+OCaml Native External Callback scalar_index : scalar -> PrimInt63.int := "Tty_stream.scalar_index".
+OCaml Native External Callback linefeed : screen -> unit := "Tty_screen_adapter.linefeed".
+OCaml Native External Callback scroll_down : screen -> PrimInt63.int -> unit := "Tty_screen_adapter.scroll_down".
+OCaml Native External Callback put_glyph : screen -> string -> unit := "Tty_screen_adapter.put_glyph".
+OCaml Native External Callback csi : screen -> Native.callback string unit -> Native.text_buffer -> ascii -> unit := "Tty_screen_adapter.csi".
+OCaml Native External Callback osc : Native.callback string unit -> Native.text_buffer -> unit := "Tty_screen_adapter.osc".
+OCaml Native External Callback read_word : buffer -> PrimInt63.int -> int32 := "Bytes.get_int32_le".
+OCaml Native External Callback signed_word : int32 -> PrimInt63.int := "Int32.to_int".
+OCaml Native External Callback string_contains : string -> ascii -> bool := "String.contains".
+
+OCaml Native External Value raw_length : (string -> PrimInt63.int) := "String.length".
+OCaml Native External Value raw_character : (string -> PrimInt63.int -> ascii) := "String.get".
+OCaml Native External Value raw_code : (ascii -> PrimInt63.int) := "Char.code".
+OCaml Native Build make_intrinsics :
+  (string -> PrimInt63.int) -> (string -> PrimInt63.int -> ascii) -> (ascii -> PrimInt63.int) ->
+  Native.callback string bool -> intrinsics := "length" "character" "code" "contains_newline".
+
+OCaml Native External Value raw_blank : (PrimInt63.int -> PrimInt63.int -> grid) := "Tty_screen_adapter.blank".
+OCaml Native External Value raw_new_buffer : (PrimInt63.int -> Native.text_buffer) := "Buffer.create".
+OCaml Native External Value raw_add_char : (Native.text_buffer -> ascii -> unit) := "Buffer.add_char".
+OCaml Native External Value raw_add_string : (Native.text_buffer -> string -> unit) := "Buffer.add_string".
+OCaml Native External Value raw_add_buffer : (Native.text_buffer -> Native.text_buffer -> unit) := "Buffer.add_buffer".
+OCaml Native External Value raw_clear : (Native.text_buffer -> unit) := "Buffer.clear".
+OCaml Native External Value raw_truncate : (Native.text_buffer -> PrimInt63.int -> unit) := "Buffer.truncate".
+OCaml Native External Value raw_contents : (Native.text_buffer -> string) := "Buffer.contents".
+OCaml Native External Value raw_buffer_length : (Native.text_buffer -> PrimInt63.int) := "Buffer.length".
+OCaml Native External Value raw_slice : (Native.text_buffer -> PrimInt63.int -> PrimInt63.int -> string) := "Buffer.sub".
+OCaml Native Build make_operations :
+  Native.callback unit view ->
+  Native.callback scalar (Native.callback PrimInt63.int unit) ->
+  Native.callback parser unit -> Native.callback bool unit ->
+  Native.callback (PrimInt63.int * PrimInt63.int) unit ->
+  (PrimInt63.int -> PrimInt63.int -> grid) ->
+  Native.callback grid unit ->
+  Native.callback screen_call unit ->
+  Native.callback selected_buffer Native.text_buffer ->
+  (PrimInt63.int -> Native.text_buffer) ->
+  (Native.text_buffer -> ascii -> unit) ->
+  (Native.text_buffer -> string -> unit) ->
+  (Native.text_buffer -> Native.text_buffer -> unit) ->
+  (Native.text_buffer -> unit) ->
+  (Native.text_buffer -> PrimInt63.int -> unit) ->
+  (Native.text_buffer -> string) ->
+  (Native.text_buffer -> PrimInt63.int) ->
+  (Native.text_buffer -> PrimInt63.int -> PrimInt63.int -> string) ->
+  Native.callback PrimInt63.int PrimInt63.int ->
+  Native.callback string unit ->
+  Native.callback unit unit ->
+  operations :=
+  "state" "set" "put_parser" "wrap" "save" "blank" "grid" "screen" "buffer" "new_buffer"
+  "add_char" "add_string" "add_buffer" "clear" "truncate" "contents" "buffer_length"
+  "slice" "termios" "output" "change".
+
+OCaml Native External Callback reply_with : intrinsics -> operations -> string -> unit := "Tty_stream.reply_with".
+OCaml Native External Callback feed_with : intrinsics -> operations -> ascii -> unit := "Tty_stream.feed_with".
+OCaml Native External Callback write_with : intrinsics -> operations -> string -> unit := "Tty_stream.write_with".
+OCaml Native External Callback type_with : intrinsics -> operations -> string -> unit := "Tty_stream.type_with".
+OCaml Native External Callback read_with : intrinsics -> operations -> PrimInt63.int -> string := "Tty_stream.read_with".

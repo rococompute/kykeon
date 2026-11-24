@@ -1,0 +1,17 @@
+Theorem output_reads_current_callback : forall terminal text,
+  output_program terminal text =
+  Native.Bind (Native.Call_callback output_handler terminal) (fun callback =>
+    Native.Invoke (fun _ => callback text) Native.Return).
+Proof. reflexivity. Qed.
+
+Theorem change_reads_current_callback : forall terminal,
+  change_program terminal =
+  Native.Bind (Native.Call_callback change_handler terminal) (fun callback =>
+    Native.Invoke callback Native.Return).
+Proof. reflexivity. Qed.
+
+Theorem parser_changes_rebuild_variant_wrapper : forall terminal state,
+  parser_program terminal state =
+  Native.Bind (Native.Call_callback copy_parser state) (fun state =>
+    Native.Call_callback set_parser (terminal, state)).
+Proof. reflexivity. Qed.

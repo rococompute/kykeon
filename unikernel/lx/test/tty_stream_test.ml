@@ -1,7 +1,8 @@
 module R=Ocaml_tty_stream_reference
-module A=Tty_stream_adapter
+module Frozen=Tty_stream_adapter
 module P=Tty_stream
 module S=Tty_screen_adapter
+let _, (_, (_, (_, (_, (native, source_factory))))) = Tty_stream_native.commands
 let checked=ref 0
 let buffer text=let b=Stdlib.Buffer.create(String.length text)in Stdlib.Buffer.add_string b text;b
 let capture f=try `Ok(f())with R.Fault->`Fault|Invalid_argument text->`Invalid text|Failure text->`Failure text|Stack_overflow->`Stack
@@ -18,20 +19,20 @@ let snapshot(t:Tty.t)=let s=t.scr in
  (s.rows,s.cols,s.cr,s.cc,s.top,s.bot,s.saved,s.wrap_pending,Array.to_list(Array.map Array.to_list s.grid),Option.map(fun alt->alt==s.grid,Array.to_list(Array.map Array.to_list alt))s.alt,
  buffers_snapshot t.input t.line t.utf8(pstate t.ps),t.utf8_need,t.in_gen,t.total_out,Bytes.to_string t.termios)
 let rec operations t=
- let base=A.operations t in
- {base with A.new_buffer=R.Buffer.create;add_char=R.Buffer.add_char;add_string=R.Buffer.add_string;add_buffer=R.Buffer.add_buffer;
-  clear=R.Buffer.clear;truncate=R.Buffer.truncate;contents=R.Buffer.contents;length=R.Buffer.length;sub=R.Buffer.sub;
+ let base=source_factory t in
+ {base with P.new_buffer=R.Buffer.create;add_char=R.Buffer.add_char;add_string=R.Buffer.add_string;add_buffer=R.Buffer.add_buffer;
+  clear=R.Buffer.clear;truncate=R.Buffer.truncate;contents=R.Buffer.contents;buffer_length=R.Buffer.length;slice=R.Buffer.sub;
   blank=(fun rows cols->R.emit "blank"[string_of_int rows;string_of_int cols];S.blank rows cols);
   termios=(fun offset->Int32.to_int(R.Bytes.get_int32_le t.Tty.termios offset));
   screen=(function
    |P.Screen_linefeed->R.screen "linefeed"[](fun()->S.linefeed t.scr)
    |P.Screen_scroll_down n->R.screen "scroll_down"[string_of_int n](fun()->S.scroll_down t.scr n)
    |P.Screen_glyph text->R.screen "glyph"[text](fun()->S.put_glyph t.scr text)
-   |P.Screen_csi(b,c)->R.screen "csi"[Stdlib.Buffer.contents b;String.make 1 c](fun()->S.csi t.scr(fun text->ignore(A.run_with(operations t)(P.reply text P.Stream_done)))b c)
-   |P.Screen_osc b->R.screen "osc"[Stdlib.Buffer.contents b](fun()->S.osc(fun text->ignore(A.run_with(operations t)(P.reply text P.Stream_done)))b))}
+   |P.Screen_csi(b,c)->R.screen "csi"[Stdlib.Buffer.contents b;String.make 1 c](fun()->S.csi t.scr(fun text->ignore(P.run_with native (operations t)(P.reply text P.Stream_done)))b c)
+   |P.Screen_osc b->R.screen "osc"[Stdlib.Buffer.contents b](fun()->S.osc(fun text->ignore(P.run_with native (operations t)(P.reply text P.Stream_done)))b))}
 type command=Feed of char|Write of string|Type of string|Read of int|Reply of string
 let old_execute t=function Feed c->R.feed_byte t c;None|Write text->R.write t text;None|Type text->R.type_ t text;None|Read n->Some(R.read t n)|Reply text->R.reply t text;None
-let execute t command=A.run_with(operations t)(match command with Feed c->P.Stream_feed(c,P.Stream_done)|Write text->P.Stream_write(text,P.Stream_done)|Type text->P.type_start A.native text|Read n->P.read n|Reply text->P.reply text P.Stream_done)
+let execute t command=P.run_with native (operations t)(match command with Feed c->P.Stream_feed(c,P.Stream_done)|Write text->P.Stream_write(text,P.Stream_done)|Type text->P.type_start native text|Read n->P.read n|Reply text->P.reply text P.Stream_done)
 let setup mode flags need alias =
  R.reset();let r=R.create ~rows:3 ~cols:6()and t=Tty.create ~rows:3 ~cols:6()in
  Bytes.set_int32_le r.termios 0(Int32.of_int(fst flags));Bytes.set_int32_le t.termios 0(Int32.of_int(fst flags));
@@ -69,7 +70,133 @@ let check ?fault ?(reentrant=false) ?(production=false) mode flags need alias co
   Printf.eprintf "TTY stream mismatch #%d mode=%d flags=%d,%d need=%d alias=%b fault=%s\n" !checked mode(fst flags)(snd flags)need alias(match fault with None->"none"|Some i->string_of_int i);show("old",expected);show("soma",actual);failwith "TTY stream differs"
  end;
  let _,events,_,_,_,_=expected in R.reset();List.length events
+let frozen_terminal (t : Tty.t) : Frozen.t = {
+ termios=t.termios;ws_rows=t.ws_rows;ws_cols=t.ws_cols;
+ input=t.input;line=t.line;scr=t.scr;ps=Frozen.Ground;utf8=t.utf8;utf8_need=t.utf8_need;
+ on_output=t.on_output;on_change=t.on_change;pgrp=t.pgrp;total_out=t.total_out;in_gen=t.in_gen;
+}
+
+let gc_roots () =
+ Gc.full_major();
+ Gc.full_major()
+
+let lifetime_scopes () =
+ let typing set_change type_text =
+  let key=Lwt.new_key () in
+  let ready,wake=Lwt.task() in
+  let driver_context=ref None in
+  let watched=Lwt.with_value key (Some 51) (fun ()->
+    Lwt.map (fun result->driver_context:=Lwt.get key;result) ready) in
+  let owner=Weak.create 1 in
+  set_change(fun ()->gc_roots();Lwt.wakeup wake (Weak.check owner 0,Lwt.get key));
+  let[@inline never] run () =
+   let text=Bytes.to_string(Bytes.make 4096 'q') in
+   Weak.set owner 0 (Some text);
+   type_text text
+  in
+  Lwt.with_value key (Some 83) run;
+  let alive,context=Lwt_main.run watched in
+  gc_roots();
+  alive,context,!driver_context,Weak.check owner 0
+ in
+ let parsing set_change wrap install feed =
+  let parser=Weak.create 1 and payload=Weak.create 1 and at_reply=ref None in
+  set_change(fun ()->gc_roots();at_reply:=Some(Weak.check parser 0,Weak.check payload 0));
+  let[@inline never] run () =
+   let bytes=buffer "6" in
+   let state=wrap bytes in
+   Weak.set parser 0 (Some state);
+   Weak.set payload 0 (Some bytes);
+   install state;
+   feed 'n'
+  in
+  run();
+  gc_roots();
+  !at_reply,Weak.check parser 0,Weak.check payload 0
+ in
+ let faults set_change type_text =
+  let reason=Failure "on_change exception identity" in
+  set_change (fun ()->raise reason);
+  if not(try type_text "x";false with e->e==reason) then failwith "TTY wakeup exception identity changed"
+ in
+ let seed () =
+  let terminal=Tty.create ~rows:3 ~cols:6 () in
+  Bytes.set_int32_le terminal.Tty.termios 12 0l;
+  terminal
+ in
+ let old=frozen_terminal(seed()) and fresh=seed() in
+ let old_ops=Frozen.operations old and new_ops=source_factory fresh in
+ List.iter(fun (selected,old_buffer,new_buffer)->
+  if old_ops.Frozen.buffer selected!=old_buffer || new_ops.P.buffer selected!=new_buffer then
+   failwith "TTY buffer provider changed borrowed storage identity"
+ )[P.Input_buffer,old.input,fresh.input;
+   P.Line_buffer,old.line,fresh.line;
+   P.Utf8_buffer,old.utf8,fresh.utf8];
+ let parser_buffer=buffer "6" in
+ let parser=P.Csi parser_buffer in
+ old_ops.parser parser;
+ new_ops.put_parser parser;
+ if fresh.ps==parser then failwith "TTY parser setter reused the incoming box";
+ let fresh_view=(new_ops.state()).P.ps in
+ if fresh_view==fresh.ps then failwith "TTY state snapshot reused the stored parser box";
+ let parser_buffer_of=function P.Csi buffer->buffer|_->failwith "expected a CSI parser" in
+ if parser_buffer_of (old_ops.state()).P.ps!=parser_buffer ||
+    parser_buffer_of fresh_view!=parser_buffer then failwith "TTY parser snapshot copied a borrowed Buffer";
+ old.ps<-Frozen.Ground;
+ fresh.ps<-Tty.Ground;
+ let old_change callback=old.Frozen.on_change<-callback
+ and new_change callback=fresh.Tty.on_change<-callback in
+ let compare_text name frozen source =
+  let old_type=typing old_change frozen and new_type=typing new_change source in
+  if old_type<>new_type then begin
+   let show side (live,called,watched,after)=
+    Printf.eprintf "%s %s Weak input=%b after=%b change_context=%s watcher_context=%s\n"
+     side name live after (Option.fold ~none:"none" ~some:string_of_int called)
+     (Option.fold ~none:"none" ~some:string_of_int watched) in
+   show "frozen" old_type;
+   show "source" new_type;
+   failwith "TTY consumed text or Lwt readiness context changed"
+  end in
+ compare_text "type" (Frozen.type_ old) (Tty.type_ fresh);
+ compare_text "reply" (Frozen.reply old) (Tty.reply fresh);
+ let output set_output write =
+  let owner=Weak.create 1 and observed=ref None in
+  set_output(fun converted->gc_roots();observed:=Some(Weak.check owner 0,converted));
+  let[@inline never] run () =
+   let bytes=Bytes.make 65 'q' in
+   Bytes.set bytes 64 '\n';
+   let text=Bytes.to_string bytes in
+   Weak.set owner 0 (Some text);
+   write text
+  in
+  run();gc_roots();
+  !observed,Weak.check owner 0 in
+ let old_output=output (fun out->old.Frozen.on_output<-out) (Frozen.write old)
+ and new_output=output (fun out->fresh.Tty.on_output<-out) (Tty.write fresh) in
+ if old_output<>new_output then begin
+  let show side (observed,after)=
+   Printf.eprintf "%s converted write Weak input=%s after=%b\n"
+    side (Option.fold ~none:"unobserved" ~some:(fun (alive,_)->string_of_bool alive) observed) after in
+  show "frozen" old_output;
+  show "source" new_output;
+  failwith "TTY converted write input lifetime or output changed"
+ end;
+ let old_parser=parsing old_change (fun b->Frozen.Csi b) (fun p->old.Frozen.ps<-p) (Frozen.feed_byte old)
+ and new_parser=parsing new_change (fun b->Tty.Csi b) (fun p->fresh.Tty.ps<-p) (Tty.feed_byte fresh) in
+ if old_parser<>new_parser then begin
+  let show side (at_reply,parser,payload)=
+   Printf.eprintf "%s CSI reply Weak at_reply=%s parser_after=%b payload_after=%b\n"
+    side (Option.fold ~none:"absent" ~some:(fun (p,b)->Printf.sprintf "%b,%b" p b) at_reply) parser payload in
+  show "frozen" old_parser;
+  show "source" new_parser;
+  failwith "TTY parser wrapper or Buffer lifetime changed"
+ end;
+ faults old_change (Frozen.type_ old);
+ faults new_change (Tty.type_ fresh);
+ Printf.printf "PASS: exact frozen TTY typing/reply/write/CSI Weak lifetimes, Buffer/box aliases, wakeup context and exception identity.\n"
+
 let ()=
+ lifetime_scopes();
  for mode=0 to 7 do for byte=0 to 255 do List.iter(fun need->List.iter(fun alias->ignore(check mode(256,10)need alias[Feed(Char.chr byte)]))[false;true])[-1;0;1;2;3;min_int;max_int]done done;
  let flags=[0,0;256,2;0,8;256,10;0,2;0,10]in
  let samples=["";"abc";"a\rb\nc\127\b\004";"\240\159\152\128";"\195X\169";"\027[6n";"\027]10;?\007";"\027[?1049hhello\027[?1049l";"\027Pignored\027\\"]in

@@ -13,7 +13,7 @@
    Input comes from a driver (scripted keys, or a network session). *)
 
 module Screen = Tty_screen_adapter
-module Stream = Tty_stream_adapter
+module Stream = Tty_stream
 module Policy = Tty_policy_adapter
 
 type screen = Screen.screen = {
@@ -29,15 +29,17 @@ type screen = Screen.screen = {
   mutable bot : int;
 }
 
-type pstate = Stream.pstate =
+type 'a parser_state = 'a Stream.parser_state =
   | Ground
   | Esc
-  | Csi of Buffer.t
-  | Osc of Buffer.t * bool (* saw ESC *)
+  | Csi of 'a
+  | Osc of 'a * bool (* saw ESC *)
   | Str of bool (* DCS/APC/PM/SOS, saw ESC *)
   | Charset (* ESC ( x *)
 
-type t = Stream.t = {
+type pstate = Buffer.t parser_state
+
+type t = Policy.T.t = {
   termios : Bytes.t; (* 36-byte kernel struct termios *)
   mutable ws_rows : int;
   mutable ws_cols : int;
@@ -75,11 +77,10 @@ let erase_line = Screen.erase_line
 let resize t rows cols = Screen.resize t.scr rows cols (fun rows cols -> t.ws_rows <- rows; t.ws_cols <- cols)
 
 (* Bytes the terminal "types back" in answer to a query. *)
-let reply = Stream.reply
+let feed_byte, (write, (type_, (read, (reply, (_, _))))) = Tty_stream_native.commands
 let params = Screen.params
 let csi t b final = Screen.csi t.scr (reply t) b final
 let osc t b = Screen.osc (reply t) b
-let feed_byte = Stream.feed_byte
 
 let screen_text = Policy.screen_text
 let screen_contains = Policy.screen_contains
@@ -87,7 +88,4 @@ let screen_contains = Policy.screen_contains
 (* ---------------- slave side ---------------- *)
 
 (* Output from the guest (write(2) on the tty). *)
-let write = Stream.write
-let type_ = Stream.type_
 let readable = Policy.readable
-let read = Stream.read

@@ -169,6 +169,8 @@ unikernel/lx/find_predicate.ml
 unikernel/lx/find_predicate.mli
 unikernel/lx/tty_stream.ml
 unikernel/lx/tty_stream.mli
+unikernel/lx/tty_stream_native.ml
+unikernel/lx/tty_stream_native.mli
 unikernel/lx/pinbox_bid.ml
 unikernel/lx/pinbox_bid.mli
 unikernel/lx/textutil_diff_command.ml

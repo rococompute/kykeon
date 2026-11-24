@@ -29,3 +29,25 @@ Proof. reflexivity. Qed.
 Theorem reply_appends_before_notification : forall B G text next,
   exists k, @reply B G text next=Stream_buffer Input_buffer k.
 Proof. intros. eexists. reflexivity. Qed.
+
+Theorem native_stream_loop_has_no_transition_budget : forall native ops initial,
+  run_program native ops initial = Native.Loop (run_step native ops) initial.
+Proof. reflexivity. Qed.
+
+Theorem native_stream_output_precedes_continuation : forall native ops text next,
+  run_step native ops (Stream_output text next) =
+  Native.Invoke (fun _ => output ops text) (fun _ => continue next).
+Proof. reflexivity. Qed.
+
+Theorem native_stream_screen_keeps_call_through_provider : forall native ops call next,
+  run_step native ops (Stream_screen call next) =
+  Native.Invoke (fun _ => let result := screen ops call in Native.opaque (call, result))
+    (fun _ => continue next).
+Proof. reflexivity. Qed.
+
+Theorem native_stream_type_borrows_incoming_text : forall native ops text,
+  type_with native ops text =
+  Native.Export (Native.Borrowed_scope text
+    (Native.loop_then (run_step native ops) (type_start native text) (fun _ => Native.Return tt))
+    Native.Return).
+Proof. reflexivity. Qed.

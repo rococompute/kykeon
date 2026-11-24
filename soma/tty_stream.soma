@@ -3,6 +3,7 @@
     String.iter processing and per-byte live flag/callback behavior. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -124,5 +125,114 @@ Definition step native action:=match action with
  if byte_is 10 c && negb(lt zero index&&byte_is 13(character native text(sub index one)))then Stream_add_string buffer(bytes[13;10])after else Stream_add_char buffer c after
  else Stream_contents buffer next
 |_=>action end.
-Definition main:=(@feed,@write,@type_start,@read,@reply,@step).
+Definition policy_entries:=(@feed,@write,@type_start,@read,@reply,@step).
 End Actions.
+
+Definition native_parser := parser_state Native.text_buffer.
+Definition native_view := view Native.text_buffer.
+(** The old boundaries converted between variant types with distinct
+    constructors, allocating a fresh box while borrowing the Buffer. *)
+Definition copy_parser (value : native_parser) : native_parser :=
+  match value with
+  | Ground => Ground | Esc => Esc | Charset => Charset
+  | Csi buffer => Csi (Native.opaque buffer)
+  | Osc buffer escaped => Osc (Native.opaque buffer) escaped
+  | Str escaped => Str (Native.opaque escaped)
+  end.
+Definition scalar_index value := match value with
+  | Cursor_row => 0%uint63 | Cursor_col => 1%uint63 | Top => 2%uint63 | Bottom => 3%uint63
+  | Utf8_need => 4%uint63 | Total_out => 5%uint63 | Input_generation => 6%uint63
+  end.
+
+Definition native_grid := Native.vector (Native.vector string).
+Definition native_screen_call := @screen_call Native.text_buffer.
+Definition native_action := @action Native.text_buffer native_grid.
+
+Definition screen_choice (call : native_screen_call) :
+  Native.result unit (Native.result PrimInt63.int
+    (Native.result string (Native.result (Native.text_buffer * ascii) Native.text_buffer))) :=
+  match call with
+  | Screen_linefeed => Native.Ok tt
+  | Screen_scroll_down count => Native.Error (Native.Ok count)
+  | Screen_glyph text => Native.Error (Native.Error (Native.Ok text))
+  | Screen_csi buffer final => Native.Error (Native.Error (Native.Error (Native.Ok (buffer, final))))
+  | Screen_osc buffer => Native.Error (Native.Error (Native.Error (Native.Error buffer)))
+  end.
+
+Record operations := {
+  state : unit -> native_view;
+  set : scalar -> PrimInt63.int -> unit;
+  put_parser : native_parser -> unit;
+  wrap : bool -> unit;
+  save : PrimInt63.int * PrimInt63.int -> unit;
+  blank : PrimInt63.int -> PrimInt63.int -> native_grid;
+  grid : native_grid -> unit;
+  screen : native_screen_call -> unit;
+  buffer : selected_buffer -> Native.text_buffer;
+  new_buffer : PrimInt63.int -> Native.text_buffer;
+  add_char : Native.text_buffer -> ascii -> unit;
+  add_string : Native.text_buffer -> string -> unit;
+  add_buffer : Native.text_buffer -> Native.text_buffer -> unit;
+  clear : Native.text_buffer -> unit;
+  truncate : Native.text_buffer -> PrimInt63.int -> unit;
+  contents : Native.text_buffer -> string;
+  buffer_length : Native.text_buffer -> PrimInt63.int;
+  slice : Native.text_buffer -> PrimInt63.int -> PrimInt63.int -> string;
+  termios : PrimInt63.int -> PrimInt63.int;
+  output : string -> unit;
+  change : unit -> unit
+}.
+
+Definition continue (next : native_action) := Native.Return (@Native.Continue native_action (option string) next).
+Definition run_step native ops (action : native_action) : Native.program (Native.progress native_action (option string)) :=
+  match action with
+  | Stream_done => Native.Return (Native.Finish None)
+  | Stream_result text => Native.Return (Native.Finish (Some text))
+  | Stream_state next => Native.Invoke (state ops) (fun value => continue (next value))
+  | Stream_set field value next => Native.Invoke (fun _ => set ops field value) (fun _ => continue next)
+  | Stream_parser value next => Native.Invoke (fun _ => put_parser ops value) (fun _ => continue next)
+  | Stream_wrap value next => Native.Invoke (fun _ => wrap ops value) (fun _ => continue next)
+  | Stream_save value next => Native.Invoke (fun _ => save ops value) (fun _ => continue next)
+  | Stream_blank rows cols next => Native.Invoke (fun _ => blank ops rows cols) (fun value => continue (next value))
+  | Stream_grid value next => Native.Invoke (fun _ => grid ops value) (fun _ => continue next)
+  | Stream_screen call next =>
+    Native.Invoke (fun _ => let result := screen ops call in Native.opaque (call, result))
+      (fun _ => continue next)
+  | Stream_buffer which next => Native.Invoke (fun _ => buffer ops which) (fun value => continue (next value))
+  | Stream_new_buffer capacity next => Native.Invoke (fun _ => new_buffer ops capacity) (fun value => continue (next value))
+  | Stream_add_char buffer char next => Native.Invoke (fun _ => add_char ops buffer char) (fun _ => continue next)
+  | Stream_add_string buffer text next => Native.Invoke (fun _ => add_string ops buffer text) (fun _ => continue next)
+  | Stream_add_buffer target source next => Native.Invoke (fun _ => add_buffer ops target source) (fun _ => continue next)
+  | Stream_clear buffer next => Native.Invoke (fun _ => clear ops buffer) (fun _ => continue next)
+  | Stream_truncate buffer count next => Native.Invoke (fun _ => truncate ops buffer count) (fun _ => continue next)
+  | Stream_contents buffer next => Native.Invoke (fun _ => contents ops buffer) (fun value => continue (next value))
+  | Stream_length buffer next => Native.Invoke (fun _ => buffer_length ops buffer) (fun value => continue (next value))
+  | Stream_sub buffer first count next => Native.Invoke (fun _ => slice ops buffer first count) (fun value => continue (next value))
+  | Stream_termios offset next => Native.Invoke (fun _ => termios ops offset) (fun value => continue (next value))
+  | Stream_output text next => Native.Invoke (fun _ => output ops text) (fun _ => continue next)
+  | Stream_change next => Native.Invoke (change ops) (fun _ => continue next)
+  | phase => continue (step native phase)
+  end.
+
+Definition run_program native ops initial := Native.Loop (run_step native ops) initial.
+Definition run_with native ops initial := Native.Export (run_program native ops initial).
+
+Definition done_with native ops initial :=
+  Native.Export (Native.loop_then (run_step native ops) initial (fun _ => Native.Return tt)).
+(** The old caller frames retain the input in bytecode. Native releases
+    the consumed text before a terminal readiness callback when it is dead. *)
+Definition done_borrowing native ops (text : string) initial :=
+  Native.Export (Native.Borrowed_scope text
+    (Native.loop_then (run_step native ops) initial (fun _ => Native.Return tt))
+    Native.Return).
+Definition reply_with native ops text := done_borrowing native ops text (reply text Stream_done).
+Definition feed_with native ops octet := done_with native ops (Stream_feed octet Stream_done).
+Definition write_with native ops text := done_borrowing native ops text (Stream_write text Stream_done).
+Definition type_with native ops text := done_borrowing native ops text (type_start native text).
+Definition read_with native ops count := Native.Export (Native.Bind (run_program native ops (read count))
+  (fun value => match value with
+  | Some text => Native.Return text
+  | None => Native.Assert_failure "lx/tty_stream_adapter.ml" 65 86
+  end)).
+
+Definition main := (policy_entries, copy_parser, scalar_index, screen_choice, run_with, reply_with, feed_with, write_with, type_with, read_with).

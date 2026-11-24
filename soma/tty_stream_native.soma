@@ -1,0 +1,139 @@
+(** Typed primitive factory for terminal streams. Its screen callback borrows
+    only the terminal and the same recursive reply entry. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import tty_stream_storage.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition view_program terminal :=
+  generation <- Native.Call_callback generation terminal ;;
+  total <- Native.Call_callback total terminal ;;
+  need <- Native.Call_callback need terminal ;;
+  scr <- Native.Call_callback terminal_screen terminal ;;
+  saved <- Native.Call_callback saved scr ;;
+  bottom <- Native.Call_callback bottom scr ;;
+  top <- Native.Call_callback top scr ;;
+  col <- Native.Call_callback cursor_col scr ;;
+  row <- Native.Call_callback cursor_row scr ;;
+  cols <- Native.Call_callback cols scr ;;
+  rows <- Native.Call_callback rows scr ;;
+  parser <- Native.Call_callback parser_state terminal ;;
+  parser <- Native.Call_callback copy_parser parser ;;
+  Native.Call_callback make_view
+    (parser, (rows, (cols, (row, (col, (top, (bottom, (saved, (need, (total, generation)))))))))).
+
+Definition set_program terminal field value :=
+  index <- Native.Call_callback scalar_index field ;;
+  if PrimInt63.ltsb index 4%uint63 then
+    scr <- Native.Call_callback terminal_screen terminal ;;
+    if PrimInt63.eqb index 0%uint63 then Native.Call_callback set_cursor_row (scr, value)
+    else if PrimInt63.eqb index 1%uint63 then Native.Call_callback set_cursor_col (scr, value)
+    else if PrimInt63.eqb index 2%uint63 then Native.Call_callback set_top (scr, value)
+    else Native.Call_callback set_bottom (scr, value)
+  else if PrimInt63.eqb index 4%uint63 then Native.Call_callback set_need (terminal, value)
+  else if PrimInt63.eqb index 5%uint63 then Native.Call_callback set_total (terminal, value)
+  else Native.Call_callback set_generation (terminal, value).
+
+Definition parser_program terminal state :=
+  state <- Native.Call_callback copy_parser state ;;
+  Native.Call_callback set_parser (terminal, state).
+
+Definition screen_program (reply : Native.callback tty (Native.callback string unit)) terminal call :=
+  command <- Native.Call_callback screen_choice call ;;
+  match command with
+  | Native.Ok _ =>
+    scr <- Native.Call_callback terminal_screen terminal ;;
+    Native.Call_callback linefeed scr
+  | Native.Error (Native.Ok count) =>
+    scr <- Native.Call_callback terminal_screen terminal ;;
+    Native.Call_callback scroll_down (scr, count)
+  | Native.Error (Native.Error (Native.Ok text)) =>
+    scr <- Native.Call_callback terminal_screen terminal ;;
+    Native.Call_callback put_glyph (scr, text)
+  | Native.Error (Native.Error (Native.Error (Native.Ok (buffer, final)))) =>
+    respond <- Native.Call_callback reply terminal ;;
+    scr <- Native.Call_callback terminal_screen terminal ;;
+    Native.Call_callback csi (scr, (respond, (buffer, final)))
+  | Native.Error (Native.Error (Native.Error (Native.Error buffer))) =>
+    respond <- Native.Call_callback reply terminal ;;
+    Native.Call_callback osc (respond, buffer)
+  end.
+
+Definition buffer_program terminal selected :=
+  is_input <- Native.Call_callback input_selected selected ;;
+  if is_input then Native.Call_callback input terminal else
+  is_line <- Native.Call_callback line_selected selected ;;
+  if is_line then Native.Call_callback line terminal else Native.Call_callback utf8 terminal.
+
+Definition output_program terminal text :=
+  output <- Native.Call_callback output_handler terminal ;;
+  Native.Invoke (fun _ => output text) Native.Return.
+
+Definition change_program terminal :=
+  change <- Native.Call_callback change_handler terminal ;;
+  Native.Invoke change Native.Return.
+
+Definition operations_program reply terminal :=
+  change <- Native.New_callback (fun _ (_ : unit) => change_program terminal) ;;
+  output <- Native.New_callback (fun _ => output_program terminal) ;;
+  termios <- Native.New_callback (fun _ offset =>
+    bytes <- Native.Call_callback termios terminal ;;
+    word <- Native.Call_callback read_word (bytes, offset) ;;
+    Native.Call_callback signed_word word) ;;
+  slice <- Native.Call_callback raw_slice tt ;;
+  length <- Native.Call_callback raw_buffer_length tt ;;
+  contents <- Native.Call_callback raw_contents tt ;;
+  truncate <- Native.Call_callback raw_truncate tt ;;
+  clear <- Native.Call_callback raw_clear tt ;;
+  add_buffer <- Native.Call_callback raw_add_buffer tt ;;
+  add_string <- Native.Call_callback raw_add_string tt ;;
+  add_char <- Native.Call_callback raw_add_char tt ;;
+  new_buffer <- Native.Call_callback raw_new_buffer tt ;;
+  buffer <- Native.New_callback (fun _ => buffer_program terminal) ;;
+  screen <- Native.New_callback (fun _ => screen_program reply terminal) ;;
+  grid <- Native.New_callback (fun _ value =>
+    scr <- Native.Call_callback terminal_screen terminal ;;
+    Native.Call_callback set_grid (scr, value)) ;;
+  blank <- Native.Call_callback raw_blank tt ;;
+  save <- Native.New_callback (fun _ value =>
+    scr <- Native.Call_callback terminal_screen terminal ;;
+    Native.Call_callback set_saved (scr, value)) ;;
+  wrap <- Native.New_callback (fun _ value =>
+    scr <- Native.Call_callback terminal_screen terminal ;;
+    Native.Call_callback set_wrap (scr, value)) ;;
+  parser <- Native.New_callback (fun _ => parser_program terminal) ;;
+  set <- Native.New_callback2 (fun _ => set_program terminal) ;;
+  state <- Native.New_callback (fun _ (_ : unit) => view_program terminal) ;;
+  Native.Call_callback make_operations
+    (state, (set, (parser, (wrap, (save, (blank, (grid, (screen, (buffer, (new_buffer,
+    (add_char, (add_string, (add_buffer, (clear, (truncate, (contents, (length,
+    (slice, (termios, (output, change)))))))))))))))))))).
+
+Definition native_program :=
+  contains_newline <- Native.New_callback (fun _ text =>
+    Native.Call_callback string_contains (text, ascii_of_nat 10)) ;;
+  code <- Native.Call_callback raw_code tt ;;
+  character <- Native.Call_callback raw_character tt ;;
+  length <- Native.Call_callback raw_length tt ;;
+  Native.Call_callback make_intrinsics (length, (character, (code, contains_newline))).
+
+Definition run_command {A R : Type} (command : Native.callback (intrinsics * (operations * A)) R)
+  native reply terminal argument :=
+  ops <- operations_program reply terminal ;;
+  Native.Call_callback command (native, (ops, argument)).
+
+Definition commands_program :=
+  native <- native_program ;;
+  reply <- Native.New_callback2 (fun self => run_command reply_with native self) ;;
+  feed <- Native.New_callback2 (fun _ => run_command feed_with native reply) ;;
+  write <- Native.New_callback2 (fun _ => run_command write_with native reply) ;;
+  type_text <- Native.New_callback2 (fun _ => run_command type_with native reply) ;;
+  read <- Native.New_callback2 (fun _ => run_command read_with native reply) ;;
+  factory <- Native.New_callback (fun _ => operations_program reply) ;;
+  Native.Return (feed, (write, (type_text, (read, (reply, (native, factory)))))).
+
+Definition commands := Native.Export commands_program.
+Definition main := commands.
