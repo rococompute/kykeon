@@ -1,0 +1,168 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import pinbox_json_primitives pinbox_transport_primitives.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation json_value := (json real).
+Local Abbreviation strings := (list string).
+Local Abbreviation out := (string -> promise unit).
+Local Abbreviation status := (promise word).
+Local Abbreviation failure := (string -> exception_value).
+Local Abbreviation answer := (Native.result json_value string).
+Local Abbreviation pending := (promise (word * string)).
+Local Abbreviation remember := (string -> promise unit).
+
+OCaml Native Constructor failed : string -> exception_value := "Failed" 1.
+OCaml Native Case failed_message : exception_value -> option string := "Failed" 1.
+OCaml Native External Type format (A : Type; B : Type; C : Type; D : Type) := "format4".
+OCaml Native External Value ksprintf : forall A R : Type,
+  (string -> R) -> format A unit string R -> A := "Printf.ksprintf".
+OCaml Native External Callback raise_slot : forall A : Type, exception_value -> A := "Stdlib.raise".
+OCaml Native External Value borrow1 : forall A R : Type, Native.callback A R -> A -> R := "Fun.id".
+
+OCaml Native External Value number_text : word -> string := "string_of_int".
+OCaml Native External Value parse_error : (word -> string) -> word -> string := "Pinbox_protocol.json_parse_error".
+OCaml Native External Value trim_text : string -> string := "String.trim".
+OCaml Native External Value split_char : ascii -> string -> strings := "String.split_on_char".
+OCaml Native External Value length_word : string -> word := "String.length".
+OCaml Native External Value get_char : string -> word -> ascii := "String.get".
+OCaml Native Constructor string_json : string -> json_value := "Pinbox_json.Str" 1.
+OCaml Native Constructor object_json : list (string * json_value) -> json_value := "Pinbox_json.Obj" 1.
+OCaml Native Case array_json : json_value -> option (list json_value) := "Pinbox_json.Arr" 1.
+OCaml Native Case bool_json : json_value -> option bool := "Pinbox_json.Bool" 1.
+OCaml Native Tag is_object : json_value -> bool := "Pinbox_json.Obj" 1.
+OCaml Native Tag is_null : json_value -> bool := "Pinbox_json.Null" 0.
+OCaml Native External Value json_member : string -> json_value -> json_value := "Pinbox_json.member".
+OCaml Native External Type response (A : Type; B : Type) := "Pinbox_protocol.sum".
+OCaml Native Case success : response json_value string -> option json_value := "Pinbox_protocol.Inl" 1.
+OCaml Native Case rejected : response json_value string -> option string := "Pinbox_protocol.Inr" 1.
+OCaml Native External Type reply_fields (J : Type) := "Pinbox_protocol.reply_intrinsics".
+Local Abbreviation reply_ops := (reply_fields json_value).
+OCaml Native Build build_reply :
+  (string -> option json_value) -> (string -> json_value) -> (string -> string) ->
+  (string -> json_value -> string) -> (word -> string) -> reply_ops :=
+  "native_reply_decode" "native_reply_error" "native_reply_trim" "native_reply_text" "native_reply_decimal".
+OCaml Native External Value reply_result : reply_ops -> word -> string -> response json_value string :=
+  "Pinbox_protocol.json_reply".
+OCaml Native Apply invoke_http : call -> option seconds -> inbox -> string -> string -> string -> pending.
+OCaml Native Callable json_call Optional timeout :=
+  forall (timeout : option seconds), inbox -> string -> string -> string -> promise answer.
+OCaml Native Apply invoke_json : json_call -> option seconds -> inbox -> string -> string -> string -> promise answer.
+OCaml Native Wrap AtFullApplication label_json :
+  (option seconds -> inbox -> string -> string -> string -> promise answer) -> json_call.
+
+OCaml Native External Type archive_entry := "Pinbox_archive.entry".
+OCaml Native External Value archive_path : archive_entry -> string := "Pinbox_archive.entry_path".
+OCaml Native External Value archive_mode : archive_entry -> word := "Pinbox_archive.entry_mode".
+OCaml Native External Value archive_data : archive_entry -> string := "Pinbox_archive.entry_data".
+OCaml Native External Value archive_count : list archive_entry -> word := "List.length".
+OCaml Native External Type reply_kind := "Pinbox_command.reply_kind".
+OCaml Native Constructor reply_object : unit -> reply_kind := "Pinbox_command.Reply_object" 0.
+OCaml Native Constructor reply_other : unit -> reply_kind := "Pinbox_command.Reply_other" 0.
+OCaml Native Constructor reply_invalid : unit -> reply_kind := "Pinbox_command.Reply_invalid" 0.
+OCaml Native External Type command_fields (J : Type; E : Type) := "Pinbox_command.intrinsics".
+Local Abbreviation command_ops := (command_fields json_value archive_entry).
+OCaml Native Build build_command :
+  (string -> json_value -> string) -> (string -> json_value -> json_value) ->
+  (json_value -> bool) -> (json_value -> list json_value) ->
+  (list (string * string) -> string) -> (string -> reply_kind) ->
+  (string -> option json_value) -> (unit -> json_value) -> (string -> string) ->
+  (string -> strings) -> (string -> word) -> (string -> word -> ascii) ->
+  (word -> string) -> (archive_entry -> string) -> (archive_entry -> word) ->
+  (list archive_entry -> word) -> (archive_entry -> string) -> command_ops :=
+  "text" "member" "is_true" "array" "json_object" "parse_reply" "parse_error_body" "empty_object"
+  "trim" "split_lines" "length" "get" "decimal" "entry_path" "entry_mode" "entry_count" "entry_data".
+OCaml Native External Value describe_text : command_ops -> json_value -> string := "Pinbox_command.describe".
+
+OCaml Native External Value parse_limit : string -> option seconds := "float_of_string_opt".
+OCaml Native External Value seconds_of_word : word -> seconds := "float_of_int".
+OCaml Native External Value add_time : seconds -> seconds -> seconds := "Float.add".
+OCaml Native External Value subtract_time : seconds -> seconds -> seconds := "Float.sub".
+OCaml Native External Value greater_equal : seconds -> seconds -> bool := "Stdlib.(>=)".
+OCaml Native External Value ceiling : seconds -> seconds := "Float.ceil".
+OCaml Native External Value integer_of_seconds : seconds -> word := "int_of_float".
+OCaml Native External Value zero_time : seconds := "Float.of_string" With "0.".
+OCaml Native External Value grace_time : seconds := "Float.of_string" With "30.".
+OCaml Native External Value format_time : seconds -> string := "Printf.sprintf" With "%.0f".
+OCaml Native External Type wait_fields (J : Type; T : Type) := "Pinbox_wait.intrinsics".
+Local Abbreviation wait_ops := (wait_fields json_value seconds).
+OCaml Native Build build_wait :
+  (string -> json_value -> string) -> (string -> json_value -> json_value) ->
+  (json_value -> bool) -> (json_value -> bool) -> (json_value -> list json_value) ->
+  (string -> strings) -> (json_value -> string) -> (string -> option seconds) ->
+  (seconds -> bool) -> (word -> seconds) -> (seconds -> seconds -> seconds) ->
+  (seconds -> seconds -> seconds) -> (seconds -> word) -> (seconds -> seconds -> bool) ->
+  (word -> seconds) -> (seconds -> string) -> (word -> string) -> wait_ops :=
+  "text" "member" "is_null" "is_true" "array" "split_lines" "description" "parse_limit"
+  "nonnegative" "seconds" "add" "subtract" "ceiling_integer" "greater_equal" "timeout" "format_limit" "decimal".
+
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native Get ctx_env : context -> list (string * string) := "env".
+OCaml Native Get ctx_cwd : context -> string := "cwd".
+OCaml Native Get ctx_out : context -> out := "out".
+OCaml Native Get ctx_err : context -> out := "err".
+OCaml Native Get ctx_stdin : context -> (unit -> promise string) := "stdin".
+
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type node_kind (N : Type) := "Pinbox_command.node_kind".
+OCaml Native External Value observe_node : string -> string -> node_kind node := "Pinbox_command.lookup".
+OCaml Native External Value read_node : node -> promise string := "Vfs.read_string".
+OCaml Native External Value dir_entries : node -> Native.table string node := "Vfs.entries".
+OCaml Native External Value table_length : Native.table string node -> word := "Hashtbl.length".
+OCaml Native External Value mkdir_node : string -> node := "Vfs.mkdir_p".
+OCaml Native External Value install : string -> node -> unit := "Vfs.install".
+OCaml Native External Value write : string -> string -> unit := "Vfs.write_file".
+OCaml Native External Value now : reference (unit -> seconds) := "Vfs.now".
+OCaml Native External Value read_cell : forall A : Type, reference A -> A := "Stdlib.(!)".
+OCaml Native External Value sleep_initial : nanoseconds -> promise unit := "Mirage_sleep.ns".
+
+OCaml Native Callable normalize_call := forall (cwd : string), string -> string.
+OCaml Native External Value normalize : normalize_call := "Vfs.normalize".
+OCaml Native Apply invoke_normalize : normalize_call -> string -> string -> string.
+OCaml Native Callable new_file_call Optional mode := forall (mode : option word), string -> node.
+OCaml Native External Value new_file : new_file_call := "Vfs.new_file".
+OCaml Native Apply invoke_new_file : new_file_call -> option word -> string -> node.
+OCaml Native External Value ignore_node : node -> unit := "Stdlib.ignore".
+
+OCaml Native External Type raw_wait_fields (I : Type; J : Type; T : Type) := "Pinbox_wait.operations".
+Local Abbreviation raw_wait := (raw_wait_fields inbox json_value seconds).
+OCaml Native Build build_wait_run :
+  (unit -> seconds) -> (inbox -> option seconds -> string -> string -> string -> promise answer) ->
+  (unit -> promise strings) -> remember -> out -> raw_wait :=
+  "clock" "json" "seen" "remember" "out".
+OCaml Native External Value run_wait : wait_ops -> raw_wait -> failure -> inbox -> strings -> status :=
+  "Pinbox_wait.run_with".
+
+OCaml Native External Type raw_command_fields (I : Type; J : Type; N : Type; E : Type) := "Pinbox_command.operations".
+Local Abbreviation raw_command := (raw_command_fields inbox json_value node archive_entry).
+Local Abbreviation checkout := (string -> promise (string * list archive_entry)).
+Local Abbreviation archive := (string -> list archive_entry).
+Local Abbreviation diff := (list archive_entry -> list archive_entry -> string).
+OCaml Native Build build_command_run :
+  out -> (inbox -> string -> string -> string -> promise answer) ->
+  (inbox -> word -> string -> string -> string -> pending) -> remember ->
+  (unit -> promise string) -> (string -> string -> node_kind node) -> (node -> promise string) ->
+  (string -> string -> string) -> (node -> word) -> archive -> (string -> unit) ->
+  (word -> string -> node) -> (string -> node -> unit) -> (string -> string -> unit) ->
+  checkout -> (string -> promise (list archive_entry)) -> diff -> raw_command :=
+  "out" "json" "raw" "remember" "stdin" "observe_node" "read" "normalize" "directory_size"
+  "archive" "mkdir" "new_file" "install" "write" "checkout" "walk" "diff".
+OCaml Native External Value run_command :
+  command_ops -> raw_command -> failure -> string -> string -> inbox -> strings -> status :=
+  "Pinbox_command.run_with".
+
+OCaml Native External Type problem (E : Type) := "Pinbox_frontend.problem".
+OCaml Native Constructor frontend_failed : string -> problem exception_value := "Pinbox_frontend.Frontend_failed" 1.
+OCaml Native Constructor frontend_other : exception_value -> problem exception_value := "Pinbox_frontend.Frontend_other" 1.
+OCaml Native External Type frontend_fields (I : Type) := "Pinbox_frontend.operations".
+Local Abbreviation frontend_ops := (frontend_fields inbox).
+OCaml Native Build build_frontend :
+  (unit -> promise inbox) -> out -> (inbox -> strings -> status) -> (inbox -> strings -> status) -> out ->
+  (string -> string * word) -> (exception_value -> problem exception_value) -> frontend_ops :=
+  "configure" "out" "wait" "command" "err" "caught" "classify".
+OCaml Native External Value caught : string -> string * word := "Pinbox_command.caught".
+OCaml Native External Value run_frontend : frontend_ops -> string -> strings -> status := "Pinbox_frontend.run_with".
+OCaml Native External Value borrow5 : forall A B C D E R : Type,
+  Native.callback A (Native.callback B (Native.callback C (Native.callback D (Native.callback E R)))) ->
+  A -> B -> C -> D -> E -> R := "Fun.id".

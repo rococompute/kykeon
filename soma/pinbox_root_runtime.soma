@@ -1,0 +1,347 @@
+(** Public Pinbox assembly. The actual failure slot is owned by Pinbox. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import pinbox_json_primitives pinbox_transport_primitives pinbox_root_native.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation json_value := (json real).
+Local Abbreviation strings := (list string).
+Local Abbreviation out := (string -> promise unit).
+Local Abbreviation failure := (string -> exception_value).
+Local Abbreviation answer := (Native.result json_value string).
+Local Abbreviation pending := (promise (word * string)).
+Local Abbreviation reply_ops := (reply_fields json_value).
+Local Abbreviation command_ops := (command_fields json_value archive_entry).
+Local Abbreviation wait_ops := (wait_fields json_value seconds).
+Local Abbreviation remember := (string -> promise unit).
+Local Abbreviation checkout := (string -> promise (string * list archive_entry)).
+Local Abbreviation archive := (string -> list archive_entry).
+Local Abbreviation walk := (string -> string -> list archive_entry -> promise (list archive_entry)).
+Local Abbreviation diff := (list archive_entry -> list archive_entry -> string).
+Local Abbreviation status := (promise word).
+Local Abbreviation raw_wait := (raw_wait_fields inbox json_value seconds).
+Local Abbreviation raw_command := (raw_command_fields inbox json_value node archive_entry).
+Local Abbreviation frontend_ops := (frontend_fields inbox).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition configuration_failed := Native.Export (
+  expose <- Native.Call_callback (borrow1 _ _) tt ;;
+  Native.Return (expose failed)).
+
+Definition failf {A R : Type} (fmt : format A unit string R) := Native.Export (
+  print <- Native.Call_callback (ksprintf A R) tt ;;
+  throw <- Native.New_callback (fun _ message =>
+    error <- Native.Call_callback failed message ;;
+    Native.Call_callback (raise_slot R) error) ;;
+  expose <- Native.Call_callback (borrow1 _ _) tt ;;
+  Native.tail_invoke (fun _ => print (expose throw) fmt)).
+
+Definition parse_program (parser : string -> Native.result json_value word) message source :=
+  Native.Invoke (fun _ => parser source) (fun result =>
+    match result with
+    | Native.Ok value => Native.Return value
+    | Native.Error position =>
+      error <- Native.Call_callback failed (message position) ;;
+      Native.Throw error
+    end).
+
+Definition parse_for (parser : string -> Native.result json_value word) := Native.Export (
+  decimal <- Native.Call_callback number_text tt ;;
+  message <- Native.Call_callback parse_error tt ;;
+  callback <- Native.New_callback (fun _ => parse_program parser (message decimal)) ;;
+  expose <- Native.Call_callback (borrow1 _ _) tt ;;
+  Native.Return (expose callback)).
+
+Definition recover_parse {R} (parse : string -> json_value) (accept : json_value -> Native.program R)
+    (invalid : unit -> Native.program R) input :=
+  Native.Borrowed_scope tt
+    (Native.Protect
+      (Native.Invoke (fun _ => parse input) (fun value => Native.Return (Native.Ok value)))
+      (fun error => Native.Return (Native.Error error)))
+    (fun result => match result with
+     | Native.Ok value => accept value
+     | Native.Error error =>
+       message <- Native.Call_callback failed_message error ;;
+       match message with Some _ => invalid tt | None => Native.Throw error end
+     end).
+
+Definition decode_json parse :=
+  recover_parse parse (fun value => Native.Return (Some value)) (fun _ => Native.Return None).
+
+Definition error_object message :=
+  body <- Native.Call_callback string_json message ;;
+  Native.Call_callback object_json [("error",body)].
+
+Definition reply_for (parse : string -> json_value) (text : string -> json_value -> string) := Native.Export (
+  decode <- Native.New_callback (fun _ => decode_json parse) ;;
+  borrow_decode <- Native.Call_callback (borrow1 _ _) tt ;;
+  error <- Native.New_callback (fun _ => error_object) ;;
+  borrow_error <- Native.Call_callback (borrow1 _ _) tt ;;
+  trim <- Native.Call_callback trim_text tt ;;
+  decimal <- Native.Call_callback number_text tt ;;
+  Native.Call_callback build_reply (borrow_decode decode,(borrow_error error,(trim,(text,decimal))))).
+
+Definition map_reply (judge : reply_ops -> word -> string -> response json_value string) ops pair :=
+  let result := judge ops (fst pair) (snd pair) in
+  success <- Native.Call_callback success result ;;
+  match success with
+  | Some value => Native.Return (Native.Ok value)
+  | None =>
+    error <- Native.Call_callback rejected result ;;
+    match error with
+    | Some message => Native.Return (Native.Error message)
+    | None => Native.Assert_failure "lx/pinbox.ml" 52 2
+    end
+  end.
+
+Definition request_arguments {C} (caller : C) (timeout : option seconds) (ib : inbox)
+    (meth path body : string) :=
+  (caller,(timeout,(ib,(meth,(path,body))))).
+
+Definition json_program
+    (apply : call * (option seconds * (inbox * (string * (string * string)))) -> pending)
+    (judge : reply_ops -> word -> string -> response json_value string)
+    caller ops timeout ib meth path body :=
+  Native.Promise_map (fun _ => apply (request_arguments caller timeout ib meth path body))
+    (fun pair => Native.Export (map_reply judge ops pair)).
+
+Definition json_for (caller : call) (ops : reply_ops) := Native.Export (
+  apply <- Native.Call_callback (borrow1 _ _) tt ;;
+  judge <- Native.Call_callback reply_result tt ;;
+  callback <- Native.New_callback5 (fun _ => json_program (apply invoke_http) judge caller ops) ;;
+  expose <- Native.Call_callback (borrow5 _ _ _ _ _ _) tt ;;
+  Native.Call_callback label_json (expose callback)).
+
+Definition ok_or_fail {A : Type} (result : Native.result A string) := Native.Export (
+  match result with
+  | Native.Ok value => Native.Return value
+  | Native.Error message =>
+    failure <- Native.Call_callback failed message ;;
+    Native.Throw failure
+  end).
+
+Definition is_true_body value :=
+  decoded <- Native.Call_callback bool_json value ;;
+  match decoded with Some truth => Native.Return truth | None => Native.Return false end.
+
+Definition array_body value :=
+  decoded <- Native.Call_callback array_json value ;;
+  match decoded with Some items => Native.Return items | None => Native.Return [] end.
+
+Definition classify_reply parse :=
+  recover_parse parse (fun value =>
+    object <- Native.Call_callback is_object value ;;
+    if object then Native.Call_callback reply_object tt else Native.Call_callback reply_other tt)
+    (fun _ => Native.Call_callback reply_invalid tt).
+
+Definition split_lines (_ : unit) := Native.Export (
+  split <- Native.Call_callback split_char tt ;;
+  Native.Return (split (ascii_of_nat 10))).
+
+Definition projection_with {A} (get : archive_entry -> A) (entry : archive_entry) :=
+  get (Native.opaque entry).
+
+Definition command_for (parse : string -> json_value) (decode : string -> option json_value)
+    (text : string -> json_value -> string) (json_object : list (string * string) -> string)
+    (split : string -> strings) := Native.Export (
+  member <- Native.Call_callback json_member tt ;;
+  true_test <- Native.New_callback (fun _ => is_true_body) ;;
+  borrow_true <- Native.Call_callback (borrow1 _ _) tt ;;
+  array <- Native.New_callback (fun _ => array_body) ;;
+  borrow_array <- Native.Call_callback (borrow1 _ _) tt ;;
+  classify <- Native.New_callback (fun _ => classify_reply parse) ;;
+  borrow_classify <- Native.Call_callback (borrow1 _ _) tt ;;
+  empty <- Native.Call_callback object_json [] ;;
+  trim <- Native.Call_callback trim_text tt ;;
+  length <- Native.Call_callback length_word tt ;;
+  get <- Native.Call_callback get_char tt ;;
+  decimal <- Native.Call_callback number_text tt ;;
+  path <- Native.Call_callback archive_path tt ;;
+  mode <- Native.Call_callback archive_mode tt ;;
+  count <- Native.Call_callback archive_count tt ;;
+  data <- Native.Call_callback archive_data tt ;;
+  Native.Call_callback build_command
+    (text,(member,(borrow_true true_test,(borrow_array array,(json_object,
+     (borrow_classify classify,(decode,((fun _ : unit => empty),(trim,(split,(length,(get,
+     (decimal,(projection_with path,(projection_with mode,(count,projection_with data))))))))))))))))).
+
+Definition describe_for {A : Type} (native : command_ops)
+    (out : string -> A) (value : json_value) := Native.Export (
+  describe <- Native.Call_callback describe_text tt ;;
+  Native.tail_invoke (fun _ => out (describe native value))).
+
+Definition nonnegative_with (ge : seconds -> seconds -> bool) zero value := ge value zero.
+Definition upper_integer (coerce : seconds -> word) (ceil : seconds -> seconds) value := coerce (ceil value).
+Definition timeout_with (add : seconds -> seconds -> seconds) (coerce : word -> seconds) grace duration :=
+  add (coerce duration) grace.
+
+Definition wait_for (command : command_ops) (text : string -> json_value -> string)
+    (split : string -> strings) := Native.Export (
+  member <- Native.Call_callback json_member tt ;;
+  null <- Native.Call_callback (borrow1 _ _) tt ;;
+  true_test <- Native.New_callback (fun _ => is_true_body) ;;
+  borrow_true <- Native.Call_callback (borrow1 _ _) tt ;;
+  array <- Native.New_callback (fun _ => array_body) ;;
+  borrow_array <- Native.Call_callback (borrow1 _ _) tt ;;
+  describe <- Native.Call_callback describe_text tt ;;
+  parse <- Native.Call_callback parse_limit tt ;;
+  zero <- Native.Call_callback zero_time tt ;;
+  grace <- Native.Call_callback grace_time tt ;;
+  seconds <- Native.Call_callback seconds_of_word tt ;;
+  plus <- Native.Call_callback add_time tt ;;
+  minus <- Native.Call_callback subtract_time tt ;;
+  ceil <- Native.Call_callback ceiling tt ;;
+  int <- Native.Call_callback integer_of_seconds tt ;;
+  ge <- Native.Call_callback greater_equal tt ;;
+  format <- Native.Call_callback format_time tt ;;
+  decimal <- Native.Call_callback number_text tt ;;
+  Native.Call_callback build_wait
+    (text,(member,(null is_null,(borrow_true true_test,(borrow_array array,
+     (split,(describe command,(parse,(nonnegative_with ge zero,(seconds,(plus,(minus,
+     (upper_integer int ceil,(ge,(timeout_with plus seconds grace,(format,decimal))))))))))))))))).
+
+Definition sleep_cell := Native.Export (
+  initial <- Native.Call_callback sleep_initial tt ;;
+  Native.New_reference initial).
+
+Definition clock_with (read : reference (unit -> seconds) -> unit -> seconds) source (_ : unit) :=
+  read source tt.
+
+Definition normalize_with
+    (apply : normalize_call * (string * string) -> string) raw cwd path :=
+  apply (raw,(cwd,path)).
+
+Definition directory_size (count : Native.table string node -> word)
+    (entries : node -> Native.table string node) value :=
+  count (entries value).
+
+Definition mkdir_with (make : string -> node) (discard : node -> unit) path :=
+  discard (make path).
+
+Definition file_with (apply : new_file_call * (option word * string) -> node) raw mode data :=
+  apply (raw,(Some mode,data)).
+
+Definition walk_with (walk : walk) directory := walk directory "" [].
+
+Definition wait_json_with
+    (apply : json_call * (option seconds * (inbox * (string * (string * string)))) -> promise answer)
+    caller ib timeout meth path body :=
+  apply (request_arguments caller timeout ib meth path body).
+
+Definition command_json_with
+    (apply : json_call * (option seconds * (inbox * (string * (string * string)))) -> promise answer)
+    caller ib meth path body :=
+  apply (request_arguments caller None ib meth path body).
+
+Definition command_raw_with
+    (apply : call * (option seconds * (inbox * (string * (string * string)))) -> pending)
+    (seconds : word -> seconds) caller ib timeout meth path body :=
+  apply (request_arguments caller (Some (seconds timeout)) ib meth path body).
+
+Definition classify_frontend error :=
+  message <- Native.Call_callback failed_message error ;;
+  match message with
+  | Some value => Native.Call_callback frontend_failed value
+  | None => Native.Call_callback frontend_other error
+  end.
+
+Definition on_configure (env : context -> list (string * string))
+    (configured : list (string * string) -> promise inbox) ctx (_ : unit) :=
+  configured (env ctx).
+
+Definition stdin_with (get : context -> unit -> promise string) ctx (_ : unit) :=
+  get ctx tt.
+
+Definition err_with (get : context -> out) ctx message :=
+  get ctx (Native.opaque message).
+
+Local Abbreviation wait_args :=
+  ((unit -> seconds) * ((inbox -> option seconds -> string -> string -> string -> promise answer) *
+    ((unit -> promise strings) * (remember * out))))%type.
+Local Abbreviation command_args :=
+  (out * ((inbox -> string -> string -> string -> promise answer) *
+  ((inbox -> word -> string -> string -> string -> pending) * (remember *
+  ((unit -> promise string) * ((string -> string -> node_kind node) * ((node -> promise string) *
+  ((string -> string -> string) * ((node -> word) * (archive * ((string -> unit) *
+  ((word -> string -> node) * ((string -> node -> unit) * ((string -> string -> unit) *
+  (checkout * ((string -> promise (list archive_entry)) * diff))))))))))))))))%type.
+Local Abbreviation frontend_args :=
+  ((unit -> promise inbox) * (out * ((inbox -> strings -> status) * ((inbox -> strings -> status) *
+   (out * ((string -> string * word) * (exception_value -> problem exception_value)))))))%type.
+
+Definition wait_with
+    (build : wait_args -> raw_wait) (run : wait_ops -> raw_wait -> failure -> inbox -> strings -> status)
+    native failure clock json seen remember out ib args :=
+  run native (build (clock,(json,(seen,(remember,out))))) failure ib args.
+
+Definition command_with
+    (build : command_args -> raw_command)
+    (run : command_ops -> raw_command -> failure -> string -> string -> inbox -> strings -> status)
+    native failure usage (cwd : context -> string) context
+    out json raw remember stdin lookup read normalize directory_size archive mkdir new_file install write checkout walk diff ib args :=
+  run native (build
+    (out,(json,(raw,(remember,(stdin,(lookup,(read,
+     (normalize,(directory_size,(archive,(mkdir,(new_file,(install,(write,
+     (checkout,(walk,diff))))))))))))))))) failure usage (cwd context) ib args.
+
+Definition frontend_with
+    (build : frontend_args -> frontend_ops) (run : frontend_ops -> string -> strings -> status)
+    usage (get_out : context -> out) configure wait command err caught classify ctx args :=
+  let out := get_out ctx in
+  run (build (configure ctx,(out,(wait out,(command ctx out,(err ctx,(caught,classify))))))) usage args.
+
+Definition run_for (wait_native : wait_ops) (command_native : command_ops)
+    (fail : failure) usage (configured : list (string * string) -> promise inbox)
+    (json_call : json_call) (call : call) (seen : unit -> promise strings)
+    (remember : remember) (archive : archive) (checkout : checkout) (walk : walk) (diff : diff) :=
+  Native.Export (
+  env <- Native.Call_callback (borrow1 _ _) tt ;;
+  cwd <- Native.Call_callback (borrow1 _ _) tt ;;
+  out <- Native.Call_callback (borrow1 _ _) tt ;;
+  err <- Native.Call_callback (borrow1 _ _) tt ;;
+  stdin <- Native.Call_callback (borrow1 _ _) tt ;;
+  clock <- Native.Call_callback now tt ;;
+  read_clock <- Native.Call_callback (read_cell _) tt ;;
+  json <- Native.Call_callback (borrow1 _ _) tt ;;
+  raw <- Native.Call_callback (borrow1 _ _) tt ;;
+  seconds <- Native.Call_callback seconds_of_word tt ;;
+  wait_builder <- Native.Call_callback (borrow1 _ _) tt ;;
+  wait_driver <- Native.Call_callback run_wait tt ;;
+  command_builder <- Native.Call_callback (borrow1 _ _) tt ;;
+  command_driver <- Native.Call_callback run_command tt ;;
+  lookup <- Native.Call_callback observe_node tt ;;
+  file_read <- Native.Call_callback read_node tt ;;
+  normalize <- Native.Call_callback normalize tt ;;
+  normalizer <- Native.Call_callback (borrow1 _ _) tt ;;
+  entries <- Native.Call_callback dir_entries tt ;;
+  size <- Native.Call_callback table_length tt ;;
+  mkdir <- Native.Call_callback mkdir_node tt ;;
+  ignore <- Native.Call_callback ignore_node tt ;;
+  create <- Native.Call_callback new_file tt ;;
+  creator <- Native.Call_callback (borrow1 _ _) tt ;;
+  install <- Native.Call_callback install tt ;;
+  write <- Native.Call_callback write tt ;;
+  caught <- Native.Call_callback caught tt ;;
+  classify <- Native.New_callback (fun _ => classify_frontend) ;;
+  expose_classify <- Native.Call_callback (borrow1 _ _) tt ;;
+  frontend_builder <- Native.Call_callback (borrow1 _ _) tt ;;
+  frontend <- Native.Call_callback run_frontend tt ;;
+  let wait := wait_with (wait_builder build_wait_run) wait_driver wait_native fail
+    (clock_with read_clock clock) (wait_json_with (json invoke_json) json_call) seen remember in
+  let command := fun ctx output =>
+    command_with (command_builder build_command_run) command_driver command_native fail usage
+      (cwd ctx_cwd) ctx output (command_json_with (json invoke_json) json_call)
+      (command_raw_with (raw invoke_http) seconds call) remember (stdin_with (stdin ctx_stdin) ctx)
+      lookup file_read (normalize_with (normalizer invoke_normalize) normalize) (directory_size size entries)
+      archive (mkdir_with mkdir ignore) (file_with (creator invoke_new_file) create)
+      install write checkout (walk_with walk) diff in
+  Native.Return (frontend_with (frontend_builder build_frontend) frontend usage
+    (out ctx_out) (on_configure (env ctx_env) configured) wait command (err_with (err ctx_err))
+    caught (expose_classify classify))).
+
+Definition main :=
+  (@failf,configuration_failed,parse_for,reply_for,json_for,@ok_or_fail,split_lines,
+   command_for,@describe_for,wait_for,sleep_cell,run_for).

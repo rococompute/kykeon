@@ -2668,3 +2668,16 @@
 (rule
  (alias runtest)
  (action (progn (run %{exe:vfs_root_test.exe}) (run %{exe:vfs_root_test.bc}))))
+
+(executable
+ (name pinbox_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules pinbox_root_test ocaml_pinbox_root_reference)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -a)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:pinbox_root_test.exe}) (run %{exe:pinbox_root_test.bc}))))

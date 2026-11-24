@@ -1,0 +1,7 @@
+Theorem request_borrows_its_native_arguments : forall C (caller : C) timeout ib meth path body,
+  request_arguments caller timeout ib meth path body = (caller,(timeout,(ib,(meth,(path,body))))).
+Proof. reflexivity. Qed.
+
+Theorem live_clock_calls_the_current_callback : forall read source,
+  clock_with read source tt = read source tt.
+Proof. reflexivity. Qed.
