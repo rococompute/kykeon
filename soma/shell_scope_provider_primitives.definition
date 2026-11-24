@@ -1,0 +1,38 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation state := (shell_state (command (reference string))).
+Local Abbreviation environment := (list (string * string)).
+Local Abbreviation output := (string -> promise unit).
+Local Abbreviation exec := (list string -> promise word).
+Local Abbreviation read := (string -> promise (Native.result string string)).
+OCaml Native External Type native_scope := "Shell_scope.intrinsics".
+OCaml Native External Type canonical := "Shell_scope.canonical".
+OCaml Native External Type environment_ops := "Shell_scope.Environment.effects".
+OCaml Native External Type path_ops (N : Type) := "Shell_scope.path_effects".
+OCaml Native External Type source_ops (N : Type) := "Shell_scope.Source.effects".
+OCaml Native External Type node := "Vfs.node".
+
+OCaml Native Get AsFunction get_state : io -> state := "state".
+OCaml Native Set AsFunction put_state : io -> state -> unit := "state".
+OCaml Native External Value vars : state -> environment := "Shell_state.read_environment".
+OCaml Native External Value directory : state -> string := "Shell_state.read_directory".
+OCaml Native External Value locals : state -> bool := "Shell_state.empty_locals".
+OCaml Native External Value positions : state -> list string := "Shell_state.read_positions".
+OCaml Native External Value environment_record : native_scope -> canonical ->
+  (unit -> environment) -> (unit -> bool) -> (string -> list string -> unit) ->
+  (list string -> unit) -> (environment -> unit) -> output -> output -> exec -> environment_ops :=
+  "Shell_scope.build_environment".
+OCaml Native External Value path_record : native_scope -> canonical ->
+  (unit -> environment) -> (unit -> string) -> Native.callback string (Native.callback string (option node)) -> path_ops node :=
+  "Shell_scope.build_path".
+OCaml Native External Value source_record : path_ops node -> read ->
+  (unit -> list string) -> (list string -> unit) -> (string -> promise word) ->
+  Native.callback exception_value (option word) -> output -> source_ops node := "Shell_scope.build_source".
+
+OCaml Native Callable lookup_call Optional follow := forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native Apply lookup_at : lookup_call -> option bool -> string -> string -> option node.
+OCaml Native Case returned : exception_value -> option word := "Shell_io.Layout.Return" 1.

@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_scope_provider': ("shell_scope_provider", {"state_patch_retains_the_owner"},
+                             {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'search_output_runtime': ("search_output_runtime", {"output_provider_keeps_the_public_callable"},
                               {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2841,6 +2844,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_scope_provider': ("shell_io_native.definition", "shell_scope_provider_primitives.definition"),
+
     "elf_root_runtime": ("vfs_storage_native.definition", "elf_layout_native.definition", "elf_root_native.definition"),
     'search_output_runtime': ("search_owned.definition", "search_match_owned.definition", "cmd_path_native.definition",
                               "cmd_path_primitives.definition", "cmd_root_native.definition",

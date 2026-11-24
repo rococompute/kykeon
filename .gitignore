@@ -722,3 +722,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/search_output_runtime.mli
 
 /unikernel/lx/elf.ml
+
+/unikernel/lx/shell_scope_provider.ml
+
+/unikernel/lx/shell_scope_provider.mli

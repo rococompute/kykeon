@@ -233,24 +233,16 @@ let scope_native : Shell_scope.intrinsics = {
     Some{Shell_scope.assignment_name=key;assignment_append=append;assignment_value=value});
   native_quote=shell_quote;native_unlines=unlines;native_sort=List.sort compare;
 }
-let scope_environment_effects io out run_command : Shell_scope.Environment.effects = {
-  Shell_scope.Environment.native=scope_native;canonical=scope_canonical;
-  environment=(fun()->io.state.State.state_env);locals_empty=(fun()->io.state.State.state_locals=[]);
-  assign=(assign_builtin io);set_arguments=(fun args->io.state<-State.set_arguments io.state args);
-  put_environment=(fun values->io.state<-State.with_env io.state values);
-  stdout=(fun text->out.o text);stderr=(fun text->out.e text);command=run_command;
-}
+let scope_environment_effects io out run_command =
+  Shell_scope_provider.environment_effects State.assign_builtin State.set_arguments State.with_env
+    scope_native scope_canonical io
+    (fun text -> out.o text) (fun text -> out.e text) run_command
 
-let scope_path_effects io : Vfs.node Shell_scope.path_effects = {
-  path_native=scope_native;path_canonical=scope_canonical;
-  path_environment=(fun()->io.state.State.state_env);cwd=(fun()->io.state.State.state_cwd);
-  lookup=(fun cwd path->Vfs.lookup ~cwd path);
-}
-let scope_source_effects io out run_source : Vfs.node Shell_scope.Source.effects = {
-  paths=scope_path_effects io;read=(read_path io);positions=(fun()->io.state.State.state_pos);
-  put_positions=(fun values->io.state<-State.with_pos io.state values);script=run_source;
-  returned=(function Return status->Some status|_->None);report=(fun text->out.e text);
-}
+let scope_path_effects = Shell_scope_provider.path_effects Vfs.lookup scope_native scope_canonical
+
+let scope_source_effects io out run_source =
+  Shell_scope_provider.source_effects State.with_pos (scope_path_effects io) io (read_path io)
+    run_source (fun text -> out.e text)
 
 (* printf FORMAT ARGS: the format is reused while arguments remain *)
 let printf_format = Shell_output_native.printf_format

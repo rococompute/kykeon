@@ -1,0 +1,54 @@
+(** Construct scope callbacks that continue to read the original mutable IO state. *)
+From Soma Require Import Native Handles.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_scope_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition read_field {O S A : Type} (get : O -> S) (field : S -> A) (owner : O) (_ : unit) :=
+  field (get owner).
+
+Definition update_field {O S A : Type} (get : O -> S) (put : O -> S -> unit)
+    (patch : S -> A -> S) (owner : O) value :=
+  put owner (patch (get owner) value).
+
+Local Abbreviation state_type := (shell_state (command (reference string))).
+
+Definition environment_effects
+    (assign : state_type -> string -> list string -> state_type)
+    (arguments : state_type -> list string -> state_type)
+    (replace : state_type -> list (string * string) -> state_type) :=
+  Native.Export (
+    state <- Native.Call_callback get_state tt ;;
+    put <- Native.Call_callback put_state tt ;;
+    env <- Native.Call_callback vars tt ;;
+    empty <- Native.Call_callback locals tt ;;
+    build <- Native.Call_callback environment_record tt ;;
+    Native.Return (fun native canonical io stdout stderr command =>
+      build native canonical (read_field state env io) (read_field state empty io)
+        (fun name args => put io (assign (state io) name args))
+        (update_field state put arguments io) (update_field state put replace io)
+        stdout stderr command)).
+
+Definition path_effects (raw : lookup_call) :=
+  Native.Export (
+    state <- Native.Call_callback get_state tt ;;
+    env <- Native.Call_callback vars tt ;;
+    cwd <- Native.Call_callback directory tt ;;
+    call <- Native.New_callback2 (fun _ directory path =>
+      Native.Call_callback lookup_at (raw,(None,(directory,path)))) ;;
+    build <- Native.Call_callback path_record tt ;;
+    Native.Return (fun native canonical io =>
+      build native canonical (read_field state env io) (read_field state cwd io) call)).
+
+Definition source_effects (replace : state_type -> list string -> state_type) :=
+  Native.Export (
+    state <- Native.Call_callback get_state tt ;;
+    put <- Native.Call_callback put_state tt ;;
+    pos <- Native.Call_callback positions tt ;;
+    classify <- Native.New_callback (fun _ error => Native.Call_callback returned error) ;;
+    build <- Native.Call_callback source_record tt ;;
+    Native.Return (fun paths io read run stderr =>
+      build paths read (read_field state pos io) (update_field state put replace io) run classify stderr)).
+
+Definition main := (environment_effects,path_effects,source_effects).

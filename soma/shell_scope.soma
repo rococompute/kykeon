@@ -457,4 +457,7 @@ Definition cd_prepare_step {N} (effects : Directory.effects N) (current : cd_act
  | Cd_directory node next => Native.Invoke (fun _ => Directory.directory effects node) (fun value => Native.Return (Native.Finish (next value)))
  | other => Native.Return (Native.Finish other) end.
 Definition cd_prepare {N} (effects : Directory.effects N) current := Native.Export (Native.Loop (cd_prepare_step effects) current).
-Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main).
+Definition build_environment := Environment.Effects.
+Definition build_path := @Path_effects.
+Definition build_source := @Source.Effects.
+Definition main := (@source_output,@source_callback,@source_runner,@source,@source_prepare,@cd,@cd_prepare,@cd_output,@cd_resume,policy_main,build_environment,@build_path,@build_source).
