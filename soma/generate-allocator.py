@@ -878,6 +878,8 @@ MODULES = {
         'report_reads_initial_mask_before_object',
         'ready_uses_existing_mask_policy',
         'report_rereads_mask_after_generation',
+        'completed_action_yields_the_same_value',
+        'fold_boundary_carries_original_owner_and_callback',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'kernel_high_init': ('kernel_high_init', {
         'ensure_reads_root_before_high',

@@ -2,6 +2,7 @@
     native field access, buffers, clocks and table folding are primitives. *)
 Import kernel_policy.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import Bool.
 Inductive kind T P H S:=Always|Terminal(terminal:T)|Reader(pipe:P)|Writer(pipe:P)|Pair(rx tx:P)
  |Event(count generation:unit->PrimInt63.int)|Timer(ticks deadline:unit->PrimInt63.int)|Epoll(table:H)|Socket(socket:S).
@@ -77,4 +78,124 @@ Arguments Socket_error {O T P H S E A} _ _. Arguments Socket_eof {O T P H S E A}
 Arguments Socket_generation {O T P H S E A} _ _. Arguments Entry_mask {O T P H S E A} _ _. Arguments Entry_last {O T P H S E A} _ _.
 Arguments Entry_lastgen {O T P H S E A} _ _. Arguments Entry_object {O T P H S E A} _ _. Arguments Fold {O T P H S E A} _ _ _ _.
 Arguments Poll {O T P H S E A} _ _. Arguments Ready {O T P H S E A} _ _ _. Arguments Generation {O T P H S E A} _ _. Arguments Report {O T P H S E A} _ _.
-Definition main:=(@poll_start,@poll_kind,@ready_start,@generation_start,@generation_kind,@report_start).
+Definition policy_entries:=(@poll_start,@poll_kind,@ready_start,@generation_start,@generation_kind,@report_start).
+
+Section Execution.
+Context {O T P H S E : Type}.
+Local Abbreviation request := (@action O T P H S E).
+
+Record operations := {
+  kind_of : O -> kind T P H S;
+  readable : T -> bool;
+  terminal_generation : T -> PrimInt63.int;
+  pipe_size : P -> PrimInt63.int;
+  pipe_readers : P -> PrimInt63.int;
+  pipe_writers : P -> PrimInt63.int;
+  pipe_generation : P -> PrimInt63.int;
+  clock : unit -> PrimInt63.int;
+  socket_type : S -> PrimInt63.int;
+  socket_queue : S -> bool;
+  socket_flow : S -> bool;
+  socket_error : S -> PrimInt63.int;
+  socket_eof : S -> bool;
+  socket_size : S -> PrimInt63.int;
+  socket_generation : S -> PrimInt63.int;
+  entry_mask : E -> PrimInt63.int;
+  entry_last : E -> PrimInt63.int;
+  entry_lastgen : E -> PrimInt63.int;
+  entry_object : E -> O;
+  fold : H -> Native.callback E (Native.callback bool bool) -> bool -> bool
+}.
+Variable ops : operations.
+
+Inductive boundary A :=
+  | Finished (value : A)
+  | Fold_table (current : request A) (table : H) (initial : bool)
+    (evaluate : E -> bool -> request bool) (resume : bool -> request A).
+Arguments Finished {A} _.
+Arguments Fold_table {A} _ _ _ _ _.
+
+Definition finish_step {A} (current : request A) : option (boundary A) :=
+  match current with
+  | Done value => Some (Finished value)
+  | Fold table initial body next => Some (Fold_table current table initial body next)
+  | _ => None
+  end.
+
+Definition advance {A} (current : request A) : request A :=
+  match current with
+  | Kind object next => next (kind_of ops object)
+  | Word get next => next (get tt)
+  | Readable terminal next => next (readable ops terminal)
+  | Terminal_generation terminal next => next (terminal_generation ops terminal)
+  | Pipe_size pipe next => next (pipe_size ops pipe)
+  | Pipe_readers pipe next => next (pipe_readers ops pipe)
+  | Pipe_writers pipe next => next (pipe_writers ops pipe)
+  | Pipe_generation pipe next => next (pipe_generation ops pipe)
+  | Clock next => next (clock ops tt)
+  | Socket_type socket next => next (socket_type ops socket)
+  | Socket_queue socket next => next (socket_queue ops socket)
+  | Socket_flow socket next => next (socket_flow ops socket)
+  | Socket_error socket next => next (socket_error ops socket)
+  | Socket_eof socket next => next (socket_eof ops socket)
+  | Socket_size socket next => next (socket_size ops socket)
+  | Socket_generation socket next => next (socket_generation ops socket)
+  | Entry_mask entry next => next (entry_mask ops entry)
+  | Entry_last entry next => next (entry_last ops entry)
+  | Entry_lastgen entry next => next (entry_lastgen ops entry)
+  | Entry_object entry next => next (entry_object ops entry)
+  | Poll object next => poll_start object next
+  | Ready object mask next => ready_start object mask next
+  | Generation object next => generation_start object next
+  | Report entry next => report_start entry next
+  | _ => current
+  end.
+
+Definition loop_step {A} (current : request A) :=
+  Native.Return (match finish_step current with
+  | Some terminal => Native.Finish terminal
+  | None => Native.Continue (advance current)
+  end).
+
+Definition folding {A} (run_bool : Native.callback (request bool) bool)
+    (resume : Native.callback (request A) A)
+    (current : boundary A) : Native.program A :=
+  match current with
+  | Finished value => Native.Return value
+  | Fold_table owner table initial body next =>
+    Native.Bind (Native.New_callback2 (fun _ entry before => Native.Call_callback run_bool (body entry before)))
+      (fun callback => Native.Borrowed_scope owner
+        (Native.Invoke (fun _ => fold ops table callback initial) Native.Return)
+        (fun result => Native.Call_callback resume (next result)))
+  end.
+
+(** Keep the ordinary steps in one native loop. Only a fold needs
+    callbacks that can re-enter the interpreter and escape to the provider. *)
+Definition perform_then {A B} (current : request A) (finish : A -> Native.program B) :=
+  Native.loop_then loop_step current (fun terminal =>
+    match terminal with
+    | Finished value => finish value
+    | Fold_table owner table initial body next =>
+      Native.Bind (Native.New_callback (fun self action =>
+        Native.loop_then loop_step action (folding self self))) (fun run_bool =>
+        Native.Bind (Native.New_callback (fun self action =>
+          Native.loop_then loop_step action (folding run_bool self))) (fun resume =>
+          Native.Bind (folding run_bool resume (Fold_table owner table initial body next)) finish))
+    end).
+
+Definition perform {A} (current : request A) :=
+  Native.Export (perform_then current Native.Return).
+
+Definition poll_obj object :=
+  Native.Export (perform_then (poll_start object (fun value => Done value))
+    (fun result => let '((can_read,can_write),hangup) := result in
+      Native.Return (Native.Triple can_read can_write hangup))).
+Definition mask_for object mask :=
+  perform (ready_start object mask (fun value => Done value)).
+Definition gen_of object :=
+  perform (generation_start object (fun value => Done value)).
+Definition epi_events entry :=
+  perform (report_start entry (fun value => Done value)).
+End Execution.
+
+Definition main := (policy_entries, @perform, @poll_obj, @mask_for, @gen_of, @epi_events).

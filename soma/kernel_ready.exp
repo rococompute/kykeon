@@ -37,3 +37,11 @@ Theorem report_rereads_mask_after_generation : forall O T P H S E A(entry:E)next
  Entry_lastgen entry(fun lastgen=>Entry_object entry(fun object=>Generation object(fun generation=>Entry_last entry(fun last=>Entry_mask entry(fun mask=>
  next(kernel_policy.epoll_events mask current last generation lastgen))))))))).
 Proof. reflexivity. Qed.
+Theorem completed_action_yields_the_same_value : forall O T P H S E A (value : A),
+ @finish_step O T P H S E A (Done value) = Some (@Finished O T P H S E A value).
+Proof. reflexivity. Qed.
+Theorem fold_boundary_carries_original_owner_and_callback : forall O T P H S E A
+ (table : H) initial body (next : bool -> @action O T P H S E A),
+ @finish_step O T P H S E A (Fold table initial body next) =
+ Some (@Fold_table O T P H S E A (Fold table initial body next) table initial body next).
+Proof. reflexivity. Qed.

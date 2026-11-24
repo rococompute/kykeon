@@ -239,7 +239,7 @@ let shared_mirror_write inode position data =
 
 (* Live object fields and native table observation; readiness policy is Source. *)
 let readiness_effects = {
-  Kernel_ready_adapter.kind=(fun o -> match o.k with
+  Kernel_ready.kind_of=(fun o -> match o.k with
     | Reg _ | Dirh _ | Null | Zero | Rand -> Kernel_ready.Always
     | Tty t -> Kernel_ready.Terminal t
     | PipeR p -> Kernel_ready.Reader p | PipeW p -> Kernel_ready.Writer p
@@ -256,10 +256,10 @@ let readiness_effects = {
   entry_mask=(fun e -> e.ev);entry_last=(fun e -> e.last);entry_lastgen=(fun e -> e.lastgen);entry_object=(fun e -> e.eobj);
   fold=(fun table callback initial -> Hashtbl.fold (fun _ e before -> callback e before) table initial);
 }
-let poll_obj o = Kernel_ready_adapter.poll_obj readiness_effects o
-let ready_mask o mask = Kernel_ready_adapter.ready_mask readiness_effects o mask
-let gen_of o = Kernel_ready_adapter.gen_of readiness_effects o
-let epi_events e = Kernel_ready_adapter.epi_events readiness_effects e
+let poll_obj o = Kernel_ready.poll_obj readiness_effects o
+let ready_mask o mask = Kernel_ready.mask_for readiness_effects o mask
+let gen_of o = Kernel_ready.gen_of readiness_effects o
+let epi_events e = Kernel_ready.epi_events readiness_effects e
 
 let deliverable th = Policy.signals_deliverable th.sigmask th.pending
 

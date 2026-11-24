@@ -2,6 +2,15 @@ module O=Ocaml_kernel_ready_reference
 module A=Kernel_ready_adapter
 module P=Kernel_ready
 open O
+type implementation=Original|Frozen|Source
+let source_ops (ops:('o,'t,'p,'h,'s,'e) A.operations)={
+ P.kind_of=ops.kind;readable=ops.readable;terminal_generation=ops.terminal_generation;
+ pipe_size=ops.pipe_size;pipe_readers=ops.pipe_readers;pipe_writers=ops.pipe_writers;
+ pipe_generation=ops.pipe_generation;clock=ops.clock;socket_type=ops.socket_type;
+ socket_queue=ops.socket_queue;socket_flow=ops.socket_flow;socket_error=ops.socket_error;
+ socket_eof=ops.socket_eof;socket_size=ops.socket_size;socket_generation=ops.socket_generation;
+ entry_mask=ops.entry_mask;entry_last=ops.entry_last;entry_lastgen=ops.entry_lastgen;
+ entry_object=ops.entry_object;fold=ops.fold}
 let checked=ref 0
 let observe f=try Ok(f())with O.Fault->Error"fault"|O.Stop->Error"bounded prefix"|error->Error(Printexc.to_string error)
 let ops={A.kind=(fun o->match o.k with
@@ -15,7 +24,7 @@ let ops={A.kind=(fun o->match o.k with
  entry_mask=(fun e->e.ev);entry_last=(fun e->e.last);entry_lastgen=(fun e->e.lastgen);entry_object=(fun e->e.eobj);
  fold=(fun table callback initial->O.Hashtbl.fold(fun _ e before->callback e before)table initial)}
 let buffer length=let value=Buffer.create(max 0 length)in if length>0 then Buffer.add_string value(String.make length 'x');value
-let run original ?fault ?stop ?(mutation=0) operation kind a b c mask generation=
+let run implementation ?fault ?stop ?(mutation=0) operation kind a b c mask generation=
  O.events:=[];O.ordinal:=0;O.fault:=fault;O.stop:=stop;O.identities:=[];O.now:=c;
  let read={pbuf=buffer(max 0(a mod 17));readers=b;writers=b;pgen=generation}
  and write={pbuf=buffer(max 0(b mod 17));readers=a;writers=a;pgen=generation+1}in
@@ -43,15 +52,19 @@ let run original ?fault ?stop ?(mutation=0) operation kind a b c mask generation
  |6,"visit"->(match Hashtbl.find_opt table 0 with Some e->e.eobj.k<-Null|None->())
  |7,"fold"when not !once->once:=true;Hashtbl.add table 9{ev=1;eobj={k=Null};last=0;lastgen=0}
  |_->());
- let value=observe(fun()->match operation with
- |0->`Poll(if original then O.poll_obj object_ else A.poll_obj ops object_)
- |1->`Word(if original then O.ready_mask object_ mask else A.ready_mask ops object_ mask)
- |2->`Word(if original then O.gen_of object_ else A.gen_of ops object_)
- |_->`Word(if original then O.epi_events entry else A.epi_events ops entry))in
+ let value=observe(fun()->match implementation,operation with
+ |Original,0->`Poll(O.poll_obj object_) |Frozen,0->`Poll(A.poll_obj ops object_) |Source,0->`Poll(P.poll_obj(source_ops ops)object_)
+ |Original,1->`Word(O.ready_mask object_ mask) |Frozen,1->`Word(A.ready_mask ops object_ mask)
+ |Source,1->`Word(P.mask_for(source_ops ops)object_ mask)
+ |Original,2->`Word(O.gen_of object_) |Frozen,2->`Word(A.gen_of ops object_) |Source,2->`Word(P.gen_of(source_ops ops)object_)
+ |Original,_->`Word(O.epi_events entry) |Frozen,_->`Word(A.epi_events ops entry)
+ |Source,_->`Word(P.epi_events(source_ops ops)entry))in
  value,List.rev !(O.events),entry.ev,entry.last,entry.lastgen,read.readers,read.writers,read.pgen,tty.in_gen,socket.eof,socket.serr
 let check ?fault ?stop ?mutation operation kind a b c mask generation=
- let old=run true ?fault ?stop ?mutation operation kind a b c mask generation and fresh=run false ?fault ?stop ?mutation operation kind a b c mask generation in
- incr checked;if old<>fresh then begin let _,left,_,_,_,_,_,_,_,_,_=old and _,right,_,_,_,_,_,_,_,_,_=fresh in
+ let old=run Original ?fault ?stop ?mutation operation kind a b c mask generation in
+ let frozen=run Frozen ?fault ?stop ?mutation operation kind a b c mask generation in
+ let fresh=run Source ?fault ?stop ?mutation operation kind a b c mask generation in
+ incr checked;if old<>fresh||frozen<>fresh then begin let _,left,_,_,_,_,_,_,_,_,_=old and _,right,_,_,_,_,_,_,_,_,_=fresh in
  failwith(Printf.sprintf"readiness #%d op=%d kind=%d\n%s\n%s" !checked operation kind
   (String.concat"|"(List.map(fun(name,args)->name^":"^String.concat","(List.map string_of_int args))left))
   (String.concat"|"(List.map(fun(name,args)->name^":"^String.concat","(List.map string_of_int args))right)))end
@@ -80,16 +93,17 @@ let ()=
  for stop=0 to 20 do check ~stop ~mutation:9 3 11 0 0 0 0 0 done;
  (* The result is compared after the native fold visits every registration,
     even once its callback stops evaluating entry readiness. *)
- let run original=
+ let run implementation=
   O.events:=[];O.ordinal:=0;O.fault:=None;O.stop:=None;O.identities:=[];O.hook:=(fun _->());
   let table=Hashtbl.create ~random:false 131072 in
   let leaf={k=Null}in
   for index=0 to 99999 do Hashtbl.add table index{ev=1;eobj=leaf;last=0;lastgen=0}done;
-  let result=if original then O.poll_obj{k=Epoll table}else A.poll_obj ops{k=Epoll table}in
+  let result=match implementation with
+   |Original->O.poll_obj{k=Epoll table}|Frozen->A.poll_obj ops{k=Epoll table}|Source->P.poll_obj(source_ops ops){k=Epoll table}in
   let visits=List.fold_left(fun n(name,_)->if name="visit"then n+1 else n)0 !(O.events)in
   result,visits in
- let old=run true and fresh=run false in
- if old<>fresh||fresh<>((true,false,false),100000)then failwith"large fold short-circuit visitation";
+ let old=run Original and frozen=run Frozen and fresh=run Source in
+ if old<>fresh||frozen<>fresh||fresh<>((true,false,false),100000)then failwith"large fold short-circuit visitation";
  incr checked;
  Printf.printf"PASS: %d final kernel readiness comparisons including zero-mask cycles and100k complete fold visits\n" !checked
 let ()=
@@ -98,4 +112,66 @@ let ()=
   Gc.full_major();let before=Gc.allocated_bytes()and start=Sys.time()in
   for _=1 to 1000000 do if poll object_<>(true,true,false)then failwith"poll benchmark result"done;
   Printf.printf"Readiness %s event1M: %.0f allocated bytes,%.6f CPU seconds\n%!"label(Gc.allocated_bytes()-.before)(Sys.time()-.start)in
- measure"native"O.poll_obj;measure"Source"(A.poll_obj ops)
+ measure"native"O.poll_obj;measure"frozen"(A.poll_obj ops);measure"Source"(P.poll_obj(source_ops ops))
+
+let collect()=Gc.full_major();Gc.full_major()
+let weak value=let slot=Weak.create 1 in Weak.set slot 0(Some value);slot
+let require label value=incr checked;if not value then failwith label
+let[@inline never] socket_scope implementation=
+ let socket={stype=1;rx=buffer 3;eof=false;serr=0;flow=Some();sgen=9;udpq=Queue.create()}in
+ let wrapper={k=Sock socket}in
+ let socket=weak socket and owner=weak wrapper in
+ let checkpoints=ref [] in
+ let check phase=
+  collect();checkpoints:=(phase,Weak.check owner 0,Weak.check socket 0):: !checkpoints in
+ let observe phase value=
+  check phase;
+  require "socket callback received the original physical handle"
+   (match Weak.get socket 0 with Some original->value==original|None->false);
+  ignore(Sys.opaque_identity value)in
+ let observed={ops with A.kind=(fun o->check"kind";ops.kind o);
+  socket_type=(fun s->observe"type"s;s.stype);
+  socket_flow=(fun s->observe"flow"s;s.flow<>None);
+  socket_error=(fun s->observe"error"s;s.serr);
+  socket_eof=(fun s->observe"eof"s;s.eof);
+  socket_size=(fun s->observe"size"s;Buffer.length s.rx)}in
+ let result=if implementation=Frozen then A.poll_obj observed wrapper else P.poll_obj(source_ops observed)wrapper in
+ result,List.rev !checkpoints
+let[@inline never] timer_scope implementation =
+ let node={k=Timer{next=31;interval=0;ticks=0}}in
+ let owner=weak node and checkpoints=ref [] in
+ let mark name=collect();checkpoints:=(name,Weak.check owner 0):: !checkpoints in
+ let ops={ops with A.kind=(fun o->mark"kind";match o.k with
+  |Timer timer->P.Timer((fun()->mark"ticks";timer.ticks),(fun()->mark"deadline";timer.next))
+  |_->assert false);clock=(fun()->mark"clock";30)}in
+ let result=if implementation=Frozen then A.poll_obj ops node else P.poll_obj(source_ops ops)node in
+ result,List.rev !checkpoints
+let[@inline never] fold_scope implementation =
+ let table=Hashtbl.create 1 in
+ let wrapper={k=Epoll table}in
+ let owner=weak wrapper in
+ let entry={ev=1;eobj={k=Null};last=0;lastgen=0}in
+ let saved=ref None and context=Lwt.new_key()and events=ref [] in
+ let record stage=collect();events:=(stage,Lwt.get context,Weak.check owner 0):: !events in
+ let ops={ops with A.fold=(fun borrowed callback before->
+  require "epoll keeps the original table alias and initial value"(borrowed==table&&not before);
+  record"fold";saved:=Some callback;false);
+  entry_object=(fun actual->require "fold received the original registration"(actual==entry);
+   record"entry";actual.eobj)}in
+ let result=Lwt.with_value context(Some 47)(fun()->
+  if implementation=Frozen then A.poll_obj ops wrapper else P.poll_obj(source_ops ops)wrapper)in
+ let callback=Option.get !saved in
+ let later=Lwt.with_value context(Some 59)(fun()->callback entry false)in
+ result,later,List.rev !events
+let ()=
+ let native,source=socket_scope Frozen,socket_scope Source in
+ let render(_,trace)=String.concat","(List.map(fun(name,owner,socket)->Printf.sprintf"%s:%b/%b"name owner socket)trace)in
+ Printf.printf "Socket owner/handle live at callbacks: frozen=%s Source=%s\n%!"(render native)(render source);
+ require "socket caller Weak windows changed" (native=source);
+ let native,source=timer_scope Frozen,timer_scope Source in
+ let render(_,trace)=String.concat","(List.map(fun(name,owner)->Printf.sprintf"%s:%b"name owner)trace)in
+ Printf.printf "Timer owner live at callbacks: frozen=%s Source=%s\n%!"(render native)(render source);
+ require "timer caller Weak windows changed"(native=source);
+ require "stored epoll fold callback arity, aliases and context changed"
+  (fold_scope Frozen=fold_scope Source);
+ Printf.printf "PASS: %d kernel readiness checks including socket/timer Weak windows and stored epoll callback aliases\n%!" !checked
