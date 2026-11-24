@@ -25,6 +25,13 @@ let seed root_kind=
   if root_kind=2 then work.kind<-V.File{data=V.Mem{b=Bytes.of_string"root file";size=9}};
   if root_kind=3 then work.kind<-V.Symlink"/other"
  end
+let checked_operations (op : ('n,'h,'k,'c,'e) A.operations) : ('n,'h,'k,'c,'e) P.operations = {
+ P.parse=op.parse;parts=op.parts;entry_path=op.entry_path;entry_mode=op.entry_mode;entry_data=op.entry_data;
+ allocate=op.allocate;make_directory=op.make_directory;kind=op.kind;mode=op.mode;store_mode=op.set_mode;
+ store_kind=op.set_kind;now=op.now;store_time=op.set_time;entries=op.entries;find_entry=op.find;
+ member=op.member;add_entry=op.add;add_file=op.add_file;remove=op.remove;new_file=op.new_file;
+ lookup=op.lookup;install=op.install;fold=op.fold;iter=op.iter;
+}
 let run ?fault ?(fault_kind=0) ?(root_kind=1) ?(root="/work") ?(mutation=0) bytes original=
  T.reset();seed root_kind;
  let current=V.lookup ~follow:false ~cwd:"/"root in
@@ -65,7 +72,7 @@ let run ?fault ?(fault_kind=0) ?(root_kind=1) ?(root="/work") ?(mutation=0) byte
   lookup=T.Observed_vfs.lookup ~follow:false ~cwd:"/";install=T.Observed_vfs.install;
   fold=(fun table callback before->T.Hashtbl.fold(fun name _ acc->callback name acc)table before);
   iter=(fun table callback->T.Hashtbl.iter callback table)}in
- let result=observe(fun()->if original then O.apply root bytes else A.apply ops root bytes)in
+ let result=observe(fun()->if original then O.apply root bytes else P.apply (checked_operations ops) root bytes)in
  let fresh=List.map(fun n->snapshot[]"fresh"n)!(T.fresh)in
  let rec collect seen node=if List.exists((==)node)seen then seen else
   let seen=node::seen in match node.V.kind with V.Dir h->Hashtbl.fold(fun _ child seen->collect seen child)h seen|_->seen in

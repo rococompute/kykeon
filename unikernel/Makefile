@@ -990,7 +990,7 @@ lx/workspace_protocol.ml: ../soma/workspace_protocol.soma ../soma/workspace_prot
 lx/workspace_protocol.mli: lx/workspace_protocol.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module workspace_protocol
 
-lx/workspace_apply.ml: ../soma/workspace_apply.soma ../soma/workspace_apply.exp ../soma/generate-allocator.py
+lx/workspace_apply.ml: ../soma/workspace_apply.soma ../soma/workspace_apply.exp ../soma/workspace_apply_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module workspace_apply
 
 lx/workspace_apply.mli: lx/workspace_apply.ml

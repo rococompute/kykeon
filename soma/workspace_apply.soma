@@ -80,5 +80,96 @@ Fixpoint build {N H K C E:Type}(tree:N)(entries:list E)(k:unit->action N H K C E
   else Entry_mode entry(fun mode=>New_file mode data(fun node=>Add_file dir name node(fun _=>build tree tail k))))))end end)))end.
 Definition start {N H K C E:Type}root bytes:action N H K C E:=Parse bytes(fun entries=>Allocate 16(fun table=>
  Make_directory table 493%uint63(fun tree=>build tree entries(fun _=>publish root tree)))).
-Definition main:=(@start,@directory,@build,@publish,@update_start,@update_child,@removal_start,@remove_names,
+Definition policy_entries:=(@start,@directory,@build,@publish,@update_start,@update_child,@removal_start,@remove_names,
  @finish_directory,guest,guest_only).
+
+From Soma Require Import Native.
+Import workspace_apply_native.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Runtime.
+Context {N H K C E : Type}.
+
+Record operations := {
+  parse : string -> list E;
+  parts : string -> list string;
+  entry_path : E -> string;
+  entry_mode : E -> word;
+  entry_data : E -> option string;
+  allocate : nat -> H;
+  make_directory : H -> word -> N;
+  kind : N -> (K * view H)%type;
+  mode : N -> word;
+  store_mode : N -> word -> unit;
+  store_kind : N -> K -> unit;
+  now : unit -> C;
+  store_time : N -> C -> unit;
+  entries : N -> H;
+  find_entry : H -> string -> option N;
+  member : H -> string -> bool;
+  add_entry : H -> string -> N -> unit;
+  add_file : N -> string -> N -> unit;
+  remove : H -> string -> unit;
+  new_file : word -> string -> N;
+  lookup : string -> option N;
+  install : string -> N -> unit;
+  fold : H -> Native.callback string (Native.callback (list string) (list string)) ->
+    list string -> list string;
+  iter : H -> Native.callback string (Native.callback N unit) -> unit
+}.
+
+Definition removal_step e (run : Native.callback (removal H) (list string)) action :=
+  match action with
+  | Removal_done names => Native.Return names
+  | Removal_member table name next => Native.Invoke (fun _ => member e table name)
+      (fun present => Native.Call_callback run (next present))
+  end.
+
+Definition apply_step e (run : Native.callback (action N H K C E) unit) action :=
+  let continue next := Native.Call_callback run next in
+  let invoke {T} (primitive : unit -> T) next :=
+    Native.Invoke primitive (fun value => continue (next value)) in
+  match action with
+  | Done => Native.Return tt
+  | Failed message => Native.Call_callback fail_apply message
+  | Parse bytes next => invoke (fun _ => parse e bytes) next
+  | Parts path next => invoke (fun _ => parts e path) next
+  | Entry_path entry next => invoke (fun _ => entry_path e entry) next
+  | Entry_mode entry next => invoke (fun _ => entry_mode e entry) next
+  | Entry_data entry next => invoke (fun _ => entry_data e entry) next
+  | Allocate capacity next => invoke (fun _ => allocate e capacity) next
+  | Make_directory table mode next => invoke (fun _ => make_directory e table mode) next
+  | Kind node next => invoke (fun _ => kind e node) next
+  | Mode node next => invoke (fun _ => mode e node) next
+  | Set_mode node mode next => invoke (fun _ => store_mode e node mode) next
+  | Set_kind node kind next => invoke (fun _ => store_kind e node kind) next
+  | Now next => invoke (now e) next
+  | Set_time node time next => invoke (fun _ => store_time e node time) next
+  | Entries node next => invoke (fun _ => entries e node) next
+  | Find table name next => invoke (fun _ => find_entry e table name) next
+  | Member table name next => invoke (fun _ => member e table name) next
+  | Add table name node next => invoke (fun _ => add_entry e table name node) next
+  | Add_file directory name node next => invoke (fun _ => add_file e directory name node) next
+  | Remove table name next => invoke (fun _ => remove e table name) next
+  | New_file mode data next => invoke (fun _ => new_file e mode data) next
+  | Lookup path next => invoke (fun _ => lookup e path) next
+  | Install path node next => invoke (fun _ => install e path node) next
+  | Fold_removed current fresh top next =>
+      candidate <- Native.New_callback (removal_step e) ;;
+      collect <- Native.New_callback2 (fun _ name before =>
+        Native.Call_callback candidate (removal_start fresh top name before)) ;;
+      invoke (fun _ => fold e current collect []) next
+  | Iterate table callback next =>
+      each <- Native.New_callback2 (fun _ name node => continue (callback name node)) ;;
+      invoke (fun _ => iter e table each) next
+  | Update top current fresh next => continue (update_start top current fresh next)
+  end.
+
+Definition apply e root bytes := Native.Export (
+  run <- Native.New_callback (apply_step e) ;;
+  Native.Call_callback run (start root bytes)).
+End Runtime.
+
+Definition main := (policy_entries, @apply).

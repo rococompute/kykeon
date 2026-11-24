@@ -21,13 +21,13 @@ let snapshot root = Workspace_snapshot_adapter.snapshot {
   mode=(fun node -> node.Vfs.mode);length=String.length;print=string_of_int;encode;
 } root
 
-let apply root bytes = Workspace_apply_adapter.apply {
+let apply root bytes = Workspace_apply.apply {
   parse=entries;parts;entry_path=(fun entry -> entry.path);entry_mode=(fun entry -> entry.mode);entry_data=(fun entry -> entry.data);
   allocate=Hashtbl.create;make_directory=(fun table mode -> Vfs.mk (Vfs.Dir table) mode);
   kind=(fun node -> let kind=node.Vfs.kind in kind,(match kind with Vfs.Dir table -> Workspace_apply.Directory table |_->Workspace_apply.Other));
-  mode=(fun node -> node.Vfs.mode);set_mode=(fun node mode -> node.Vfs.mode <- mode);
-  set_kind=(fun node kind -> node.Vfs.kind <- kind);now=(fun () -> !Vfs.now ());set_time=(fun node time -> node.Vfs.mtime <- time);
-  entries=Vfs.entries;find=Hashtbl.find_opt;member=Hashtbl.mem;add=Hashtbl.add;
+  mode=(fun node -> node.Vfs.mode);store_mode=(fun node mode -> node.Vfs.mode <- mode);
+  store_kind=(fun node kind -> node.Vfs.kind <- kind);now=(fun () -> !Vfs.now ());store_time=(fun node time -> node.Vfs.mtime <- time);
+  entries=Vfs.entries;find_entry=Hashtbl.find_opt;member=Hashtbl.mem;add_entry=Hashtbl.add;
   add_file=Vfs.add;remove=Hashtbl.remove;new_file=(fun mode data -> Vfs.new_file ~mode data);
   lookup=Vfs.lookup ~follow:false ~cwd:"/";install=Vfs.install;
   fold=(fun table callback before -> Hashtbl.fold (fun name _ acc -> callback name acc) table before);
