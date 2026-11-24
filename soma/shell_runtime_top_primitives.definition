@@ -1,0 +1,31 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native.
+Local Notation word := PrimInt63.int.
+Local Notation state := (shell_state (command (reference string))).
+Local Notation env := (list (string * string)).
+Local Notation read := (io -> word -> word -> promise string).
+Local Notation write := (io -> word -> string -> promise unit).
+Local Notation output := (string -> promise unit).
+
+OCaml Native Get AsFunction load_state : io -> state := "state".
+OCaml Native Set AsFunction store_state : io -> state -> unit := "state".
+OCaml Native External Value state_environment : state -> env := "Shell_state.read_environment".
+OCaml Native External Value state_directory : state -> string := "Shell_state.read_directory".
+OCaml Native External Value put_environment : state -> env -> state := "Shell_state.with_env".
+OCaml Native External Value delete_binding : string -> env -> env -> env := "Shell_launch.remove_binding".
+OCaml Native External Value make_buffer : word -> text_buffer := "Buffer.create".
+OCaml Native External Value append_buffer : text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value buffer_contents : text_buffer -> string := "Buffer.contents".
+OCaml Native External Value stringify : exception_value -> string := "Printexc.to_string".
+OCaml Native Record Factory output_record : output -> output -> out := "o" "e".
+OCaml Native External Type native_top (I : Type; S : Type; B : Type; O : Type) :=
+ "Shell_runtime.TopBindings.effects".
+OCaml Native Build assemble :
+ (io -> env) -> (string -> env -> env) -> (io -> string) ->
+ (io -> state) -> (state -> env -> state) -> (io -> state -> unit) ->
+ (word -> text_buffer) -> (text_buffer -> string -> unit) -> (text_buffer -> string) ->
+ read -> write -> (io -> out) -> (exception_value -> string) -> native_top io state text_buffer out :=
+ "top_env" "top_remove" "top_cwd" "top_state" "top_with_env" "top_put"
+ "top_buffer" "top_append" "top_contents" "top_read" "top_write" "top_output" "top_stringify".

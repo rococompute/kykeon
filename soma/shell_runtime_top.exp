@@ -1,0 +1,4 @@
+Theorem standard_output_preserves_the_named_native_channels :
+  forall (I W O : Type) (make : W -> W -> O) write (io : I),
+    output_for make write io = make (write io 1%uint63) (write io 2%uint63).
+Proof. reflexivity. Qed.

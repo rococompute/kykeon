@@ -1,0 +1,37 @@
+(** Borrow the actual Shell IO record and standard-stream functions. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_runtime_top_primitives.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition output_for {I W O : Type} (make : W -> W -> O)
+    (write : I -> PrimInt63.int -> W) (io : I) :=
+  make (write io 1) (write io 2).
+
+Definition make_top
+    (read : io -> PrimInt63.int -> PrimInt63.int -> promise string)
+    (write : io -> PrimInt63.int -> string -> promise unit) :=
+ Native.Export (
+  state <- Native.Call_callback load_state tt ;;
+  put <- Native.Call_callback store_state tt ;;
+  environment <- Native.Call_callback state_environment tt ;;
+  directory <- Native.Call_callback state_directory tt ;;
+  with_environment <- Native.Call_callback put_environment tt ;;
+  remove <- Native.Call_callback delete_binding tt ;;
+  buffer <- Native.Call_callback make_buffer tt ;;
+  append <- Native.Call_callback append_buffer tt ;;
+  contents <- Native.Call_callback buffer_contents tt ;;
+  output <- Native.Call_callback output_record tt ;;
+  show <- Native.Call_callback stringify tt ;;
+  let env := fun io => environment (state io) in
+  let cwd := fun io => directory (state io) in
+  let without := fun name env => remove name env nil in
+  let channels := (read,(write,(output_for output write,show))) in
+  Native.Call_callback assemble
+   (env,(without,(cwd,(state,(with_environment,
+    (put,(buffer,(append,(contents,channels)))))))))).
+
+Definition main := make_top.

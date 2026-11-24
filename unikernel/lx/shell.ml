@@ -380,14 +380,7 @@ let runtime_exit_view=function
 let script_exit f=Shell_runtime.script_exit runtime_exit_view f
 let runtime_scope_native = Shell_runtime_scope.scope_operations
 let subshell io f=Shell_runtime.subshell_with runtime_scope_native script_exit io f
-let runtime_top_native={
- Shell_runtime.TopBindings.top_env=(fun (io:io)->io.state.State.state_env);
- top_remove=(fun name env->Shell_launch.remove_binding name env []);
- top_cwd=(fun (io:io)->io.state.State.state_cwd);top_state=(fun (io:io)->io.state);
- top_with_env=State.with_env;top_put=(fun (io:io)state->io.state<-state);
- top_buffer=Buffer.create;top_append=Buffer.add_string;top_contents=Buffer.contents;
- top_read=read_fd;top_write=write_fd;top_output=(fun io->{o=write_fd io 1;e=write_fd io 2});top_stringify=Printexc.to_string;
-}
+let runtime_top_native = Shell_runtime_top.make_top read_fd write_fd
 
 (* Images that ship jj (/usr/bin/jj) have no git. The answer names the jj
    command for the git subcommand the agent ran, so it can switch at once. *)

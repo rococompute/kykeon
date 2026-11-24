@@ -392,5 +392,8 @@ Definition trap {Fn} (state : shell_state Fn) arguments := match arguments with
     if existsb (fun signal => let signal := upper_ascii signal in
       String.eqb signal "EXIT" || String.eqb signal "0" || String.eqb signal "SIGEXIT") signals
     then with_exit_trap state (if String.eqb action "-" || String.eqb action "" then None else Some action) else state end.
+Definition read_environment {F : Type} (state : shell_state F) := state_env state.
+Definition read_directory {F : Type} (state : shell_state F) := state_cwd state.
+
 Definition main := (@initial,@value_get,@set_var,@unset_var,@make_local,@assign_builtin,@unset_builtin,
-  @set_arguments,@shift_positions,exit_status,loop_levels,@trap,@restore_scope,@with_cwd,@with_env,@with_pos,@with_arg0,@with_funcs,@with_status,@with_errexit,@with_nounset,@with_xtrace,@with_pipefail,@with_cond,@with_locals,@with_subst_status,@with_exit_trap).
+  @set_arguments,@shift_positions,exit_status,loop_levels,@trap,@restore_scope,@with_cwd,@with_env,@with_pos,@with_arg0,@with_funcs,@with_status,@with_errexit,@with_nounset,@with_xtrace,@with_pipefail,@with_cond,@with_locals,@with_subst_status,@with_exit_trap,@read_environment,@read_directory).
