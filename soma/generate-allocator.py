@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_state_builtins': ("shell_state_builtins", set(),
+                             {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'kernel_high_provider': ("kernel_high_provider", set(),
                              {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2891,6 +2894,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_state_builtins': ("shell_io_native.definition", "shell_state_builtins_primitives.definition"),
+
     'kernel_high_provider': ("kernel_proc_layout_native.definition", "guest_layout_native.definition",
                              "kernel_high_provider_primitives.definition"),
 
@@ -3740,7 +3745,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {"shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],

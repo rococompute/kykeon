@@ -381,6 +381,8 @@ let clock_texts () = {
   user="agent";identifier="1000";identity="uid=1000(agent) gid=1000(agent) groups=1000(agent)";
   whoami_line="agent\n";hostname_line="mirage\n";nproc_line="1\n";timeout_missing="timeout: missing operand\n";newline="\n";
 }
+let unset_builtin, (trap_builtin, shift_builtin) = Shell_state_builtins.fixed_updates
+
 let sleep_clock_effects = {
   Shell_clock.fold=List.fold_left;length=String.length;last=String.get;substring=String.sub;parse=float_of_string;parse_zero=(fun () -> 0.);
   constant=(function Shell_clock.Seconds -> 1. | Shell_clock.Minutes -> 60. | Shell_clock.Hours -> 3600. | Shell_clock.Days -> 86400. | Shell_clock.Nanoseconds -> 1e9);
@@ -431,7 +433,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
              let text,status=P.source_report canonical problem in
              Shell_scope.source_output report text status
           |other->run other)
-      | Command.Builtin_unset -> io.state <- State.unset_builtin io.state args; Lwt.return 0
+      | Command.Builtin_unset -> unset_builtin io args
       | Command.Builtin_export ->
           let module P=Shell_scope in
           let effects=P.scoped_effects(scope_environment_effects io out (fun args->command io args ~stdin out))in
@@ -441,13 +443,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           |other->Fun.id(P.run_scoped effects other))
       | Command.Builtin_set ->
           Fun.id(Shell_scope.set (scope_environment_effects io out (fun args->command io args ~stdin out)) args)
-      | Command.Builtin_shift ->
-          let state, result = State.shift_positions int_of_string_opt Fun.id io.state args in
-          io.state <- state; Lwt.return result
-      | Command.Builtin_exit -> Lwt.fail (Exit_shell (State.exit_status int_of_string_opt io.state.State.state_status args))
-      | Command.Builtin_return -> Lwt.fail (Return (State.exit_status int_of_string_opt io.state.State.state_status args))
-      | Command.Builtin_break -> Lwt.fail (Break (State.loop_levels int_of_string_opt args))
-      | Command.Builtin_continue -> Lwt.fail (Continue (State.loop_levels int_of_string_opt args))
+      | Command.Builtin_shift -> shift_builtin io args
+      | Command.Builtin_exit -> Shell_state_builtins.exit_command io args
+      | Command.Builtin_return -> Shell_state_builtins.return_command io args
+      | Command.Builtin_break -> Shell_state_builtins.break_command args
+      | Command.Builtin_continue -> Shell_state_builtins.continue_command args
       | Command.Builtin_read ->
           let effects = {
             Shell_read.io_strings=Shell_read_native.strings;
@@ -466,7 +466,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             arithmetic_error=(function Arith_error message->Some message|_->None);output=out;
             stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
           } operation name args
-      | Command.Builtin_trap -> io.state <- State.trap io.state args; Lwt.return 0
+      | Command.Builtin_trap -> trap_builtin io args
       | Command.Builtin_compgen ->
           (* Completion lists, including compgen -e for exported variables. *)
           Shell_compgen.run {

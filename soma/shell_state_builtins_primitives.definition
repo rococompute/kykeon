@@ -1,0 +1,30 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation state := (shell_state (command (reference string))).
+Local Abbreviation status := (promise word).
+Local Abbreviation arguments := (list string).
+
+OCaml Native Get AsFunction read_state : io -> state := "state".
+OCaml Native Set AsFunction write_state : io -> state -> unit := "state".
+OCaml Native External Value current_status : state -> word := "Shell_state.read_status".
+OCaml Native External Value unset : state -> arguments -> state := "Shell_state.unset_builtin".
+OCaml Native External Value trap : state -> arguments -> state := "Shell_state.trap".
+OCaml Native External Value shift :
+  (string -> option word) -> (nat -> word) -> state -> arguments -> state * word :=
+  "Shell_state.shift_positions".
+OCaml Native External Value exit_status :
+  (string -> option word) -> word -> arguments -> word := "Shell_state.exit_status".
+OCaml Native External Value loop_levels :
+  (string -> option word) -> arguments -> word := "Shell_state.loop_levels".
+OCaml Native External Value parse : string -> option word := "int_of_string_opt".
+OCaml Native External Value from_nat : nat -> word := "Fun.id".
+OCaml Native External Value return_status : word -> status := "Lwt.return".
+OCaml Native External Value fail_status : exception_value -> status := "Lwt.fail".
+OCaml Native Constructor exit_slot : word -> exception_value := "Shell_io.Layout.Exit_shell" 1.
+OCaml Native Constructor return_slot : word -> exception_value := "Shell_io.Layout.Return" 1.
+OCaml Native Constructor break_slot : word -> exception_value := "Shell_io.Layout.Break" 1.
+OCaml Native Constructor continue_slot : word -> exception_value := "Shell_io.Layout.Continue" 1.
