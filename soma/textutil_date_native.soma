@@ -1,0 +1,116 @@
+(** Native civil-time, numeric and scanner bindings for checked date policy. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Import textutil_date_types textutil_date_storage.
+Local Open Scope string_scope.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition construct_time (y month day h minute second : PrimInt63.int) :=
+  value <- Native.Call_callback from_date_time
+    (Native.Triple y month day, (Native.Triple h minute second, 0%uint63)) ;;
+  match value with
+  | Some p => seconds <- Native.Call_callback to_float p ;; Native.Return (Some seconds)
+  | None => Native.Return None
+  end.
+
+Definition scan_program (shape : absolute_shape) (text : string) :=
+  seconds <- Native.Call_callback seconds shape ;;
+  if seconds then
+    callback <- Native.lexical_callback6 construct_time ;;
+    Native.Call_callback scan_seconds (text, callback)
+  else
+    minutes <- Native.Call_callback minutes shape ;;
+    if minutes then
+      callback <- Native.lexical_callback5 (fun y month day h minute => construct_time y month day h minute 0%uint63) ;;
+      Native.Call_callback scan_minutes (text, callback)
+    else
+      callback <- Native.lexical_callback3 (fun y month day => construct_time y month day 0%uint63 0%uint63 0%uint63) ;;
+      Native.Call_callback scan_day (text, callback).
+
+Definition absolute_program (shape : absolute_shape) (text : string) : Native.program (option (option float_value)) :=
+  Native.Protect
+    (Native.Bind (scan_program shape text) (fun (result : option float_value) => Native.Return (Some result)))
+    (fun _ => Native.Return (None : option (option float_value))).
+Definition absolute shape text := Native.Export (absolute_program shape text).
+
+Definition calendar_factory :=
+  epoch <- Native.Call_callback epoch tt ;;
+  diff <- Native.Call_callback diff tt ;;
+  span <- Native.Call_callback span_seconds tt ;;
+  quotient <- Native.Call_callback day_quotient tt ;;
+  day <- Native.Call_callback seconds_per_day tt ;;
+  raw <- Native.Call_callback make_calendar_primitives (epoch, (from_float, (parts,
+    (weekday, (weekday_view, (from_date, (diff, (span, (quotient, day))))))))) ;;
+  provider <- Native.Call_callback calendar_function tt ;;
+  Native.Call_callback provider raw.
+
+Definition integer_provider :=
+  decimal <- Native.Call_callback decimal tt ;;
+  spaces <- Native.Call_callback spaces tt ;;
+  zeroes <- Native.Call_callback zeroes tt ;;
+  Native.New_callback3 (fun _ pad width value =>
+    plain <- Native.Call_callback plain pad ;;
+    if plain then Native.Call_callback decimal value else
+      space <- Native.Call_callback packed_spaces pad ;;
+      Native.Call_callback2 (if space then spaces else zeroes) width value).
+
+Definition numeric_providers :=
+  add <- Native.Call_callback add tt ;;
+  subtract <- Native.Call_callback subtract tt ;;
+  multiply <- Native.Call_callback multiply tt ;;
+  floor <- Native.Call_callback floor tt ;;
+  truncate <- Native.Call_callback truncate tt ;;
+  nanos <- Native.Call_callback nanos_per_second tt ;;
+  format_nanos <- Native.Call_callback nanos_format tt ;;
+  format_epoch <- Native.Call_callback epoch_format tt ;;
+  epoch <- Native.New_callback (fun _ time =>
+    value <- Native.Call_callback floor time ;; Native.Call_callback format_epoch value) ;;
+  nanoseconds <- Native.New_callback (fun _ time =>
+    whole <- Native.Call_callback floor time ;;
+    fraction <- Native.Call_callback2 subtract time whole ;;
+    value <- Native.Call_callback2 multiply fraction nanos ;;
+    count <- Native.Call_callback truncate value ;;
+    Native.Call_callback format_nanos count) ;;
+  earlier <- Native.Call_callback earlier_relative tt ;;
+  forward <- Native.Call_callback forward_relative tt ;;
+  relative <- Native.New_callback4 (fun _ (ago : bool) now number multiplier =>
+    Native.tail_invoke (fun _ => (if ago then earlier else forward) now number multiplier)) ;;
+  Native.Return (add, (subtract, (epoch, (nanoseconds, relative)))).
+
+Definition options_factory raw :=
+  runner <- Native.New_callback3 (fun _ clock reference args =>
+    Native.Call_callback options_function (raw, (clock, (reference, args)))) ;;
+  Native.Call_callback label_options runner.
+Definition options_with raw := Native.Export (options_factory raw).
+
+Definition commands_program :=
+  days <- Native.Vector_of_list ["Sunday"; "Monday"; "Tuesday"; "Wednesday"; "Thursday"; "Friday"; "Saturday"] ;;
+  months <- Native.Vector_of_list ["January"; "February"; "March"; "April"; "May"; "June";
+    "July"; "August"; "September"; "October"; "November"; "December"] ;;
+  calendar <- calendar_factory ;;
+  integer <- integer_provider ;;
+  numeric <- numeric_providers ;;
+  let '(add, (subtract, (epoch, (nanos, relative)))) := numeric in
+  array_get <- Native.Call_callback (array_get string) tt ;;
+  day_name <- Native.Call_callback array_get days ;;
+  month_name <- Native.Call_callback array_get months ;;
+  substring <- Native.Call_callback substring tt ;;
+  parse_float <- Native.Call_callback parse_float tt ;;
+  float_word <- Native.Call_callback float_word tt ;;
+  absolute <- Native.New_callback2 (fun _ => absolute_program) ;;
+  raw <- Native.Call_callback make_intrinsics (calendar, (integer, (nanos, (epoch,
+    (day_name, (month_name, (substring, (parse_float, (float_word,
+    (add, (subtract, (relative, absolute)))))))))))) ;;
+  format <- Native.Call_callback format_function tt ;;
+  format <- Native.Call_callback format raw ;;
+  parse <- Native.Call_callback parse_function tt ;;
+  parse <- Native.Call_callback parse raw ;;
+  options <- options_factory raw ;;
+  Native.Return (days, (months, (calendar, (raw, (format, (parse, options)))))).
+
+Definition commands := Native.Export commands_program.
+Definition main := (commands, absolute, options_with).

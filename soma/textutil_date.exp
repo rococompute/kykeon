@@ -57,3 +57,10 @@ Theorem present_january_first_adds_wrapping_one:forall T index(time first:T),cal
 Theorem absolute_seconds_selects_only_seconds:forall T R(seconds minutes day:T->R),absolute_select seconds minutes day Absolute_seconds=seconds. Proof. reflexivity. Qed.
 Theorem absolute_minutes_selects_only_minutes:forall T R(seconds minutes day:T->R),absolute_select seconds minutes day Absolute_minutes=minutes. Proof. reflexivity. Qed.
 Theorem absolute_day_selects_only_day:forall T R(seconds minutes day:T->R),absolute_select seconds minutes day Absolute_day=day. Proof. reflexivity. Qed.
+
+Theorem date_reference_invokes_before_resuming : forall F
+    (clock : unit -> F) reference path next,
+  date_transition clock reference (Date_reference path next) =
+  Native.Invoke (fun _ => reference path)
+    (fun found => Native.Return (Native.Continue (next found))).
+Proof. reflexivity. Qed.

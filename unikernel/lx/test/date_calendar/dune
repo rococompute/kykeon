@@ -1,31 +1,27 @@
 (rule
- (targets textutil_date.ml textutil_date.mli shell_words.ml shell_words.mli shell_scan.ml shell_scan.mli shell_glob.ml shell_glob.mli textutil_core.ml textutil_core.mli textutil_date_adapter.ml uint63.ml soma_nat.ml)
- (deps ../../textutil_date.ml ../../textutil_date.mli ../../shell_words.ml ../../shell_words.mli ../../shell_scan.ml ../../shell_scan.mli ../../shell_glob.ml ../../shell_glob.mli ../../textutil_core.ml ../../textutil_core.mli ../../textutil_date_adapter.ml ../../uint63.ml ../../soma_nat.ml)
- (action (progn
-  (copy ../../textutil_date.ml textutil_date.ml)
-  (copy ../../textutil_date.mli textutil_date.mli)
-  (copy ../../shell_words.ml shell_words.ml)
-  (copy ../../shell_words.mli shell_words.mli)
-  (copy ../../shell_scan.ml shell_scan.ml)
-  (copy ../../shell_scan.mli shell_scan.mli)
-  (copy ../../shell_glob.ml shell_glob.ml)
-  (copy ../../shell_glob.mli shell_glob.mli)
-  (copy ../../textutil_core.ml textutil_core.ml)
-  (copy ../../textutil_core.mli textutil_core.mli)
-  (copy ../../textutil_date_adapter.ml textutil_date_adapter.ml)
-  (copy ../../uint63.ml uint63.ml)
-  (copy ../../soma_nat.ml soma_nat.ml)
-)))
+ (target date_frozen.ml)
+ (deps ../textutil_date_adapter.ml)
+ (action (with-stdout-to %{target} (progn (echo "open Date_fixture\n") (cat %{deps})))))
+(rule
+ (target date_fixture_bindings.ml)
+ (deps ../../textutil_date_native_bindings.ml)
+ (action (with-stdout-to %{target} (progn (echo "open Date_fixture\n") (cat %{deps})))))
 (rule
  (target date_production.ml)
- (deps ../../textutil_date_adapter.ml)
- (action (with-stdout-to %{target} (progn (echo "open Date_fixture\n") (cat %{deps})))))
+ (deps ../../textutil_date_native.ml)
+ (action (with-stdout-to %{target}
+  (run sed s/Textutil_date_native_bindings/Date_fixture_bindings/g %{deps}))))
+(rule
+ (target date_production.mli)
+ (deps ../../textutil_date_native.mli)
+ (action (with-stdout-to %{target}
+  (run sed s/Textutil_date_native_bindings/Date_fixture_bindings/g %{deps}))))
 (executable
  (name date_calendar_test)
  (modes byte exe)
  (enabled_if (= %{context_name} "default"))
- (modules date_calendar_test date_fixture date_production ocaml_date_calendar_reference textutil_date shell_words shell_scan shell_glob textutil_core textutil_date_adapter uint63 soma_nat)
- (libraries ptime)
+ (modules date_calendar_test date_fixture date_frozen date_production date_fixture_bindings ocaml_date_calendar_reference)
+ (libraries shell_test_support ptime)
  (flags (:standard -w -32-27-26-37-69)))
 (rule
  (alias runtest)

@@ -1,0 +1,99 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import textutil_date_types.
+
+OCaml Native External Type calendar := "Textutil_date.calendar".
+OCaml Native External Type calendar_primitives := "Textutil_date.calendar_primitives".
+OCaml Native External Type padding := "Textutil_date.padding".
+OCaml Native External Type absolute_shape := "Textutil_date.absolute_shape".
+OCaml Native External Type intrinsics := "Textutil_date.native_intrinsics".
+
+OCaml Native External Value epoch : time := "Ptime.epoch".
+OCaml Native External Callback from_float : float_value -> option time := "Ptime.of_float_s".
+OCaml Native External Callback parts : time -> ((Native.triple PrimInt63.int PrimInt63.int PrimInt63.int) * ((Native.triple PrimInt63.int PrimInt63.int PrimInt63.int) * PrimInt63.int)) := "Ptime.to_date_time".
+OCaml Native External Callback weekday : time -> weekday_kind := "Ptime.weekday".
+OCaml Native External Callback from_date : (Native.triple PrimInt63.int PrimInt63.int PrimInt63.int) -> option time := "Ptime.of_date".
+OCaml Native External Value diff : Native.callback time (Native.callback time span) := "Ptime.diff".
+OCaml Native External Value span_seconds : Native.callback span float_value := "Ptime.Span.to_float_s".
+OCaml Native External Callback from_date_time : ((Native.triple PrimInt63.int PrimInt63.int PrimInt63.int) * ((Native.triple PrimInt63.int PrimInt63.int PrimInt63.int) * PrimInt63.int)) -> option time := "Ptime.of_date_time".
+OCaml Native External Callback to_float : time -> float_value := "Ptime.to_float_s".
+
+OCaml Native External Value decimal : Native.callback PrimInt63.int string := "string_of_int".
+OCaml Native External Value spaces : Native.callback PrimInt63.int (Native.callback PrimInt63.int string) := "Printf.sprintf" With "%*d".
+OCaml Native External Value zeroes : Native.callback PrimInt63.int (Native.callback PrimInt63.int string) := "Printf.sprintf" With "%0*d".
+OCaml Native External Value nanos_format : Native.callback PrimInt63.int string := "Printf.sprintf" With "%09d".
+OCaml Native External Value epoch_format : Native.callback float_value string := "Printf.sprintf" With "%.0f".
+OCaml Native External Value seconds_per_day : float_value := "Float.of_string" With "86400.".
+OCaml Native External Value nanos_per_second : float_value := "Float.of_string" With "1000000000.".
+OCaml Native External Value parse_float : Native.callback string (option float_value) := "float_of_string_opt".
+OCaml Native External Value float_word : Native.callback PrimInt63.int float_value := "float_of_int".
+OCaml Native External Value truncate : Native.callback float_value PrimInt63.int := "int_of_float".
+OCaml Native External Value add : Native.callback float_value (Native.callback float_value float_value) := "Stdlib.( +. )".
+OCaml Native External Value subtract : Native.callback float_value (Native.callback float_value float_value) := "Stdlib.( -. )".
+OCaml Native External Value multiply : Native.callback float_value (Native.callback float_value float_value) := "Stdlib.( *. )".
+OCaml Native External Value day_quotient : float_value -> float_value -> PrimInt63.int :=
+  "int_of_float" Composing "Stdlib.( /. )" After 0.
+OCaml Native External Value forward_relative : float_value -> float_value -> float_value -> float_value :=
+  "Stdlib.( +. )" Composing "Stdlib.( *. )" After 1.
+OCaml Native External Value earlier_relative : float_value -> float_value -> float_value -> float_value :=
+  "Stdlib.( -. )" Composing "Stdlib.( *. )" After 1.
+OCaml Native External Value floor : Native.callback float_value float_value := "floor".
+OCaml Native External Value substring : Native.callback string (Native.callback PrimInt63.int (Native.callback PrimInt63.int string)) := "String.sub".
+OCaml Native External Value array_get : forall (A : Type),
+  Native.callback (Native.vector A) (Native.callback PrimInt63.int A) := "Array.get".
+
+OCaml Native Tag plain : padding -> bool := "Textutil_date.Plain" 0.
+OCaml Native Tag packed_spaces : padding -> bool := "Textutil_date.Spaces" 0.
+OCaml Native Tag seconds : absolute_shape -> bool := "Textutil_date.Absolute_seconds" 0.
+OCaml Native Tag minutes : absolute_shape -> bool := "Textutil_date.Absolute_minutes" 0.
+
+OCaml Native External Callback scan_seconds :
+  string -> (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int (option float_value))))))) -> option float_value :=
+  "Scanf.sscanf" With "%d-%d-%d %d:%d:%d" After 1.
+OCaml Native External Callback scan_minutes :
+  string -> (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int (option float_value)))))) -> option float_value :=
+  "Scanf.sscanf" With "%d-%d-%d %d:%d" After 1.
+OCaml Native External Callback scan_day :
+  string -> (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int (option float_value)))) -> option float_value :=
+  "Scanf.sscanf" With "%d-%d-%d%!" After 1.
+
+OCaml Native Build make_calendar_primitives :
+  time -> Native.callback float_value (option time) ->
+  Native.callback time ((Native.triple PrimInt63.int PrimInt63.int PrimInt63.int) * ((Native.triple PrimInt63.int PrimInt63.int PrimInt63.int) * PrimInt63.int)) -> Native.callback time weekday_kind ->
+  Native.callback weekday_kind (Native.result unit (Native.result unit (Native.result unit (Native.result unit (Native.result unit (Native.result unit unit)))))) -> Native.callback (Native.triple PrimInt63.int PrimInt63.int PrimInt63.int) (option time) ->
+  Native.callback time (Native.callback time span) -> Native.callback span float_value ->
+  (float_value -> float_value -> PrimInt63.int) -> float_value -> calendar_primitives :=
+  "epoch" "from_float" "date_parts" "get_weekday" "view_weekday" "from_date"
+  "diff_time" "span_seconds" "day_quotient" "seconds_per_day".
+
+OCaml Native Build make_intrinsics :
+  Native.callback float_value calendar ->
+  Native.callback padding (Native.callback PrimInt63.int (Native.callback PrimInt63.int string)) ->
+  Native.callback float_value string -> Native.callback float_value string ->
+  Native.callback PrimInt63.int string -> Native.callback PrimInt63.int string ->
+  Native.callback string (Native.callback PrimInt63.int (Native.callback PrimInt63.int string)) ->
+  Native.callback string (option float_value) -> Native.callback PrimInt63.int float_value ->
+  Native.callback float_value (Native.callback float_value float_value) ->
+  Native.callback float_value (Native.callback float_value float_value) ->
+  Native.callback bool (Native.callback float_value (Native.callback float_value (Native.callback float_value float_value))) ->
+  Native.callback absolute_shape (Native.callback string (option (option float_value))) -> intrinsics :=
+  "civil" "integer" "nanoseconds" "epoch_seconds" "day_name" "month_name" "native_substring"
+  "native_float" "float_word" "float_add" "float_subtract" "relative_value" "absolute".
+
+OCaml Native External Value calendar_function :
+  Native.callback calendar_primitives (Native.callback float_value calendar) := "Textutil_date.calendar_using".
+OCaml Native External Value format_function :
+  Native.callback intrinsics (Native.callback string (Native.callback float_value string)) := "Textutil_date.format_using".
+OCaml Native External Value parse_function :
+  Native.callback intrinsics (Native.callback float_value (Native.callback string (option float_value))) := "Textutil_date.parse_using".
+OCaml Native External Callback options_function :
+  intrinsics -> (unit -> float_value) -> (string -> option float_value) -> list string ->
+    Native.result (string * float_value) string := "Textutil_date.options_using".
+OCaml Native Callable options_call :=
+  forall (clock : unit -> float_value) (reference : string -> option float_value),
+    list string -> Native.result (string * float_value) string.
+OCaml Native Wrap label_options :
+  Native.callback (unit -> float_value)
+    (Native.callback (string -> option float_value)
+      (Native.callback (list string) (Native.result (string * float_value) string))) -> options_call.

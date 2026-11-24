@@ -10,7 +10,8 @@ module A = Textutil_core_adapter
 module S = Textutil_sort
 module SA = Textutil_sort_adapter
 module D = Textutil_diff
-module DT = Textutil_date_adapter
+let days, (months_long, (_, (_, (strftime, (parse_date, date_options))))) =
+  Textutil_date_native.commands
 module SQ = Textutil_seq_adapter
 module MT = Textutil_mktemp
 module CS = Textutil_checksum_adapter
@@ -46,11 +47,11 @@ let frontend_native = {
    runner_diff=(fun formatter ctx opts operands->DC.native_run ctx formatter opts operands);
    runner_cmp=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Cmp opts operands);runner_mktemp=(snd MT.native_services);
    runner_checksum=(fun algorithm ctx opts files->CS.run ctx algorithm opts files)};
-  tac_text=P.tac_text;reverse_text=P.reverse_text;strftime=DT.strftime};
+  tac_text=P.tac_text;reverse_text=P.reverse_text;strftime};
  getopt=(fun table args->getopt ?numeric:table.Textutil_options.numeric table.Textutil_options.options args);
  head_arguments=ST.head_arguments;diff_arguments=Textutil_diff_command.rewrite_arguments;
  invoke=(fun runner ctx opts operands->runner ctx opts operands);usage;diff_error=DC.native_error;sequence=SQ.run;
- date_options=(fun ctx args->DT.options ~clock:(fun()-> !Vfs.now())
+ date_options=(fun ctx args->date_options ~clock:(fun()-> !Vfs.now())
   ~reference:(fun path->Option.map(fun node->node.Vfs.mtime)(Vfs.lookup ~cwd:ctx.cwd path))args);
  inputs=read_inputs;output=(fun ctx text->ctx.out text);
 }
@@ -170,9 +171,5 @@ let checksum algo ctx args =
 
 (* ---------- date ---------- *)
 
-let days = DT.days
-let months_long = DT.months_long
-let strftime = DT.strftime
-let parse_date = DT.parse_date
 let date ctx args =
   Textutil_frontend.run frontend_native Textutil_frontend.Date ctx args

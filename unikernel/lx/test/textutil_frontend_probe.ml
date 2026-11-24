@@ -11,6 +11,7 @@ module Real_mktemp_source=Textutil_mktemp
 module Real_checksum=Textutil_checksum_adapter
 module Real_seq=Textutil_seq_adapter
 module Real_date=Textutil_date_adapter
+module Real_date_native=Textutil_date_native
 module Real_core=Textutil_core
 module Real_vfs=Vfs
 exception Fault of int
@@ -151,14 +152,19 @@ end
 let[@inline never] same_box expected value=match expected with None->"unset"|Some object_->string_of_bool(object_==Obj.repr value)
 module Date=struct
  include Real_date
- let options ~clock ~reference args=
+ let observed_options run ~clock ~reference args=
   emit"date-options"[alias expected_arguments args];
-  let result=match !date_override with Some result->result|None->Real_date.options ~clock ~reference args in
+  let result=match !date_override with Some result->result|None->run ~clock ~reference args in
   date_result_slot:=weak_object result;
   (match result with Ok pair->date_pair_slot:=weak_object pair;let format,time=pair in format_text:=Some(Obj.repr format);format_time:=Some(Obj.repr time)|Error _->());result
- let strftime format time=
+ let observed_strftime run format time=
   if !date_lifetime_probe then begin Gc.full_major();Gc.full_major();date_lifetime_observed:=Some(Weak.check !date_result_slot 0,Weak.check !date_pair_slot 0)end;
-  emit"date-render"[same_box !format_text format;same_box !format_time time;format;Int64.to_string(Int64.bits_of_float time)];Real_date.strftime format time
+  emit"date-render"[same_box !format_text format;same_box !format_time time;format;Int64.to_string(Int64.bits_of_float time) ];run format time
+ let options=observed_options Real_date.options
+ let strftime=observed_strftime Real_date.strftime
+ let commands=
+  let days,(months,(calendar,(raw,(format,(parse,options)))))=Real_date_native.commands in
+  days,(months,(calendar,(raw,(observed_strftime format,(parse,observed_options options)))))
 end
 let reset()=
  events:=[];remaining:=None;fault_kind:=0;mode:=0;simulated:=true;Queue.clear pending;last_promise:=None;

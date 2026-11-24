@@ -1,7 +1,8 @@
 (** Date directive, relative/absolute parse fallback and command-option policy.
     Civil-time conversion, Scanf, float operations and rendering are native
     library intrinsics; clock/reference reads are explicit ordered actions. *)
-Import shell_words shell_scan shell_glob textutil_core.
+From Soma Require Native.
+Import shell_words shell_scan shell_glob textutil_core textutil_date_types.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
@@ -188,4 +189,68 @@ Fixpoint date_options {F} (native : date_intrinsics F) format time args := match
   else if String.prefix "+" arg then date_options native (Some (String.substring 1 (String.length arg - 1) arg)) time rest
   else Date_error ("invalid date '" ++ arg ++ "'") end.
 Definition date_start {F} (native : date_intrinsics F) args := date_options native None None args.
-Definition main := (@strftime,@parse_date,@date_start,unit_seconds,iso_format,rfc_format,@calendar_time,weekdays,@calendar_yearday,@absolute_select).
+
+Definition word := PrimInt63.int.
+Definition native_date := Native.triple word word word.
+Definition native_wall_time := (Native.triple word word word * word)%type.
+Definition native_date_time := (native_date * native_wall_time)%type.
+Definition viewed_weekday :=
+  Native.result unit (Native.result unit (Native.result unit
+    (Native.result unit (Native.result unit (Native.result unit unit))))).
+
+Record calendar_primitives := {
+  epoch : time;
+  from_float : float_value -> option time;
+  date_parts : time -> native_date_time;
+  get_weekday : time -> weekday_kind;
+  view_weekday : weekday_kind -> viewed_weekday;
+  from_date : native_date -> option time;
+  diff_time : time -> time -> span;
+  span_seconds : span -> float_value;
+  day_quotient : float_value -> float_value -> word;
+  seconds_per_day : float_value
+}.
+
+Definition weekday_code (view : viewed_weekday) :=
+  match view with
+  | Native.Ok _ => sunday_code weekdays
+  | Native.Error (Native.Ok _) => monday_code weekdays
+  | Native.Error (Native.Error (Native.Ok _)) => tuesday_code weekdays
+  | Native.Error (Native.Error (Native.Error (Native.Ok _))) => wednesday_code weekdays
+  | Native.Error (Native.Error (Native.Error (Native.Error (Native.Ok _)))) => thursday_code weekdays
+  | Native.Error (Native.Error (Native.Error (Native.Error (Native.Error (Native.Ok _))))) => friday_code weekdays
+  | Native.Error (Native.Error (Native.Error (Native.Error (Native.Error (Native.Error _))))) => saturday_code weekdays
+  end.
+
+Definition calendar_using (raw : calendar_primitives) value :=
+  let p := calendar_time (epoch raw) (from_float raw value) in
+  let '(Native.Triple y mo d, (Native.Triple h mi s, _)) := date_parts raw p in
+  let weekday := weekday_code (view_weekday raw (get_weekday raw p)) in
+  let yearday := match from_date raw (Native.Triple y one one) with
+    | Some jan1 => add (day_quotient raw (span_seconds raw (diff_time raw p jan1)) (seconds_per_day raw)) one
+    | None => one
+  end in
+  {| year := y; month := mo; day := d; hour := h; minute := mi;
+     second := s; weekday := weekday; yearday := yearday |}.
+
+Definition native_intrinsics := date_intrinsics float_value.
+
+Definition format_using (raw : native_intrinsics) := @strftime float_value raw.
+Definition parse_using (raw : native_intrinsics) := @parse_date float_value raw.
+
+Definition date_transition {F} (clock : unit -> F) (reference : string -> option F)
+    (current : date_action F) :=
+  match current with
+  | Date_done format time => Native.Return (Native.Finish (Native.Ok (format, time)))
+  | Date_error message => Native.Return (Native.Finish (Native.Error message))
+  | Date_clock next => Native.Invoke clock (fun now => Native.Return (Native.Continue (next now)))
+  | Date_reference path next =>
+    Native.Invoke (fun _ => reference path) (fun found => Native.Return (Native.Continue (next found)))
+  end.
+
+Definition options_using (raw : native_intrinsics) clock reference args :=
+  Native.Export (Native.Loop (date_transition clock reference) (date_start raw args)).
+
+Definition main := (@strftime, @parse_date, @date_start, unit_seconds, iso_format, rfc_format,
+  @calendar_time, weekdays, @calendar_yearday, @absolute_select, calendar_using,
+  format_using, parse_using, options_using).

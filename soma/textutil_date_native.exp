@@ -1,0 +1,6 @@
+Theorem scanner_faults_are_recovered_at_the_absolute_boundary : forall shape text,
+  absolute_program shape text =
+  Native.Protect
+    (Native.Bind (scan_program shape text) (fun (result : option float_value) => Native.Return (Some result)))
+    (fun _ => Native.Return (None : option (option float_value))).
+Proof. reflexivity. Qed.

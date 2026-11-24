@@ -121,6 +121,8 @@ unikernel/lx/shell_execution.mli
 
 unikernel/lx/textutil_date.ml
 unikernel/lx/textutil_date.mli
+unikernel/lx/textutil_date_native.ml
+unikernel/lx/textutil_date_native.mli
 
 unikernel/lx/search_match.ml
 unikernel/lx/search_match.mli

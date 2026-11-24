@@ -120,7 +120,9 @@ let canonical_leaves()=
  let api=Textutil.frontend_native.Textutil_frontend.api in
  let tables=api.Textutil_frontend.api_tables in
  if tables.Textutil_frontend.table_cat!=Textutil_options_adapter.cat||tables.table_head!=Textutil_options_adapter.head_tail||tables.table_diff!=Textutil_options_adapter.diff||tables.table_checksum!=Textutil_options_adapter.checksum then failwith"frontend reconstructed canonical configuration handles";
- if Textutil.diff_spec!=Raw.diff_spec||Textutil.strftime!=Raw.strftime||Textutil.days!=Raw.days||Textutil.months_long!=Raw.months_long then failwith"canonical helper/table alias changed";
+ let days,(months,(_,(_,(strftime,(_, _)))))=Textutil_date_native.commands in
+ if Textutil.diff_spec!=Raw.diff_spec||Textutil.strftime!=strftime||Textutil.days!=days||Textutil.months_long!=months then failwith"canonical helper/table alias changed";
+ if Raw.strftime!=Textutil_date_adapter.strftime||Raw.days!=Textutil_date_adapter.days||Raw.months_long!=Textutil_date_adapter.months_long then failwith"frozen canonical helper/table alias changed";
  if api.Textutil_frontend.strftime!=Textutil.strftime then failwith"date callback identity was wrapped"
 let driver_canaries()=
  List.iter(fun old->let escaped=try ignore(observe old 0["/file"]~mode:9~fault:None~fault_kind:0~override:2~mutation:0);false with Driver_failure _->true in

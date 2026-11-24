@@ -3,26 +3,32 @@ module R=Ocaml_textutil_reference
 module O=Ocaml_textutil_date_reference
 module P=Textutil_date
 module A=Textutil_date_adapter
+module N=Textutil_date_native
+let _,(_,(_, (native,_)))=N.commands
 let checked=ref 0
 let same label expected actual=incr checked;if expected<>actual then begin
  Printf.eprintf "Date mismatch #%d: %s\n" !checked label;failwith "date differs from original"end
 let float_view = Int64.bits_of_float
 let capture f=try `Result(f())with O.Fault->`Fault|Invalid_argument m->`Invalid m|Failure m->`Failure m|Stack_overflow->`Stack
 let shape_format=function P.Absolute_seconds->"%d-%d-%d %d:%d:%d"|P.Absolute_minutes->"%d-%d-%d %d:%d"|P.Absolute_day->"%d-%d-%d%!"
-let observed : float P.date_intrinsics={A.native with
+let observe_native (native : float P.date_intrinsics) absolute = {native with
   P.native_float=O.float_of_string_opt;
-  absolute=(fun shape text->try O.emit "scan" [text;shape_format shape];A.absolute shape text with _->None);
+  absolute=(fun shape text->try O.emit "scan" [text;shape_format shape];absolute shape text with _->None);
   day_name=(fun i->O.Array.get O.days i);month_name=(fun i->O.Array.get O.months_long i);
 }
+let observed=observe_native native N.absolute
+let frozen=observe_native A.native A.absolute
 let parse ?fault now text =
- let run original=O.reset ?fault();
-   let result=capture(fun()->Option.map float_view(if original then O.parse_date now text else A.parse_date_with observed now text))in
-   result,List.rev !(O.events)in
- same("parse "^String.escaped text)(run true)(run false)
+ let run parse=O.reset ?fault();
+   let result=capture(fun()->Option.map float_view(parse now text))in result,List.rev !(O.events)in
+ let original=run O.parse_date in
+ same("frozen parse "^String.escaped text)original(run(P.parse_date frozen));
+ same("parse "^String.escaped text)original(run(P.parse_date observed))
 let format ?fault fmt time=
- let run original=O.reset ?fault();let result=capture(fun()->if original then O.strftime fmt time else A.strftime_with observed fmt time)in
+ let run render=O.reset ?fault();let result=capture(fun()->render fmt time)in
    result,List.rev !(O.events)in
- let expected=run true and actual=run false in
+ let expected=run O.strftime and actual=run(P.strftime observed) in
+ same "frozen date rendering" expected (run(P.strftime frozen));
  incr checked;if expected<>actual then begin
   Printf.eprintf "Date format mismatch #%d fmt=%S time=%g\n" !checked fmt time;
   let dump(result,events)=Printf.eprintf "result=%s\n"(match result with `Result s->Printf.sprintf "%S"s|`Fault->"fault"|`Invalid m->"invalid:"^m|`Failure m->"failure:"^m|`Stack->"stack");
@@ -40,10 +46,10 @@ let command_capture ?fault ?(async=false) observed_native original args =
  let write_event name text=O.emit name[text];if async then Lwt.pause()else Lwt.return_unit in
  let ctx:Cmd.ctx={cwd="/work";env=[];piped=true;out=(write_event "out");err=(write_event "err");stdin=(fun()->assert false);run=(fun _ ~stdin:_ ~out:_->assert false)}in
  let run()=if original then O.date ctx args else
-   match A.options_with observed_native ~clock:(fun()-> !Vfs.now())
+   match N.options_with observed_native ~clock:(fun()-> !Vfs.now())
      ~reference:(fun path->Option.map(fun n->n.Vfs.mtime)(O.Vfs.lookup ~cwd:ctx.cwd path))args with
    |Error error->Cmd.usage ctx "date" error 1
-   |Ok(fmt,time)->ctx.out(A.strftime_with observed_native fmt time^"\n")>|=fun()->0 in
+   |Ok(fmt,time)->ctx.out(P.strftime observed_native fmt time^"\n")>|=fun()->0 in
  let result=capture(fun()->Lwt_main.run(run()))in result,List.rev !(O.events),!tick
 let command ?fault ?async args =
  same("options "^String.concat " "args)
@@ -95,7 +101,7 @@ let ()=
   same "production relative scalar bits"(capture(fun()->Option.map float_view(R.parse_date now text)))
     (capture(fun()->Option.map float_view(Textutil.parse_date now text)))
  done;
- (* The production adapter and public wrappers, with the frozen oracle. *)
+ (* The extracted provider and public wrappers, with the frozen oracle. *)
  List.iter(fun time->List.iter(fun fmt->
   same "production formatting"(capture(fun()->R.strftime fmt time))(capture(fun()->Textutil.strftime fmt time))
  )["";"%c %N %s";"%Y %C %y %j %V %G";"%a %A %b %B %h";"%_d %-m %0Y"] )times;

@@ -1,0 +1,13 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+OCaml Library "ptime".
+OCaml Native External Type float_value := "Float.t".
+OCaml Native External Type time := "Ptime.t".
+OCaml Native External Type span := "Ptime.Span.t".
+OCaml Native Polymorphic Variant weekday_kind :=
+  ["Sun"; "Mon"; "Tue"; "Wed"; "Thu"; "Fri"; "Sat"].
+OCaml Native View weekday_view : weekday_kind ->
+  Native.result unit (Native.result unit (Native.result unit
+    (Native.result unit (Native.result unit (Native.result unit unit))))).
