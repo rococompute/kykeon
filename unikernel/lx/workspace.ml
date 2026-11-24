@@ -36,14 +36,14 @@ let apply root bytes = Workspace_apply_adapter.apply {
 
 type t={host:string;port:int;token:string;root:string;lock:Lwt_mutex.t}
 let exchange_operations () = {
-  Workspace_exchange_adapter.port=(fun workspace -> workspace.port);host=(fun workspace -> workspace.host);
+  Workspace_exchange.port=(fun workspace -> workspace.port);host=(fun workspace -> workspace.host);
   allowed=(fun host port -> !Net.allowed host port);stack=(fun () -> !Net.stack);
   connect=(fun stack host port -> stack.Net.connect host port);cleanup=(fun flow -> flow.Net.close);
   encode;create=Buffer.create;length=String.length;put=put_int;contents=Buffer.contents;
   write=(fun flow text -> flow.Net.write text);read=(fun flow -> flow.Net.read ());
-  substring=String.sub;get=String.get;byte_value=Char.code;decode;
+  substring=String.sub;get_byte=String.get;byte=Char.code;decode;
 }
-let exchange workspace fields = Workspace_exchange_adapter.run (exchange_operations ()) workspace fields
+let exchange workspace fields = Workspace_exchange.run (exchange_operations ()) workspace fields
 
 let control_operations () = {
   Workspace_control_adapter.create_lock=Lwt_mutex.create;normalize=Vfs.normalize ~cwd:"/";

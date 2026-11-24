@@ -59,3 +59,13 @@ Theorem port_is_read_before_host_and_egress : forall W S F B workspace fields,
  @exchange_start W S F B workspace fields=Exchange_port workspace(fun port=>Exchange_host workspace(fun host=>
  Exchange_allowed host port(permitted workspace fields))).
 Proof. reflexivity. Qed.
+
+Theorem finalize_acquires_raw_close_before_body :
+  forall W S F B (ops : @operations W S F B)
+    (self : Native.callback (exchange W S F B) (promise (list string))) flow program,
+  exchange_program ops self (Exchange_finalize flow program) =
+    Native.Borrowed_scope (@Exchange_finalize W S F B flow program)
+      (Native.Invoke (fun _ => cleanup ops flow) Native.Return)
+      (fun close => Native.Bind (Native.New_callback (fun _ (_ : unit) => run_body ops flow program))
+        (fun body => Native.Call_callback (finalize (list string)) (body,close))).
+Proof. reflexivity. Qed.

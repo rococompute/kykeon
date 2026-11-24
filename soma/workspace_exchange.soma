@@ -1,7 +1,9 @@
 (** Workspace endpoint, framing, exact-read and response policy. Native
-    bind/finalize scopes and callback identities stay in the adapter. The
+    bind, map, and finalize scopes retain their distinct callback stages. The
     pending-byte guard is historical; empty reads have no new poll budget. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import workspace_exchange_native.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -82,5 +84,128 @@ Definition permitted {W S F B:Type}(workspace:W)fields(allowed:bool):exchange W 
  then Exchange_stack(selected_stack workspace fields)else Exchange_failed "workspace endpoint is outside egress policy".
 Definition exchange_start {W S F B:Type}(workspace:W)fields:exchange W S F B:=
  Exchange_port workspace(fun port=>Exchange_host workspace(fun host=>Exchange_allowed host port(permitted workspace fields))).
-Definition main:=(@exchange_start,@body_start,@written,@exact_start,@read_reply,response_start,response_fields,
+Definition policy_entries:=(@exchange_start,@body_start,@written,@exact_start,@read_reply,response_start,response_fields,
  frame_selection,header_word,@connected,@permitted,@selected_stack,frame_limit,pending_limit,four).
+
+Section Execution.
+Context {W S F B : Type}.
+
+Record operations := {
+  port : W -> PrimInt63.int;
+  host : W -> string;
+  allowed : string -> PrimInt63.int -> bool;
+  stack : unit -> option S;
+  connect : S -> string -> PrimInt63.int -> promise (Native.result F string);
+  cleanup : F -> Native.callback unit (promise unit);
+  encode : list string -> string;
+  create : PrimInt63.int -> B;
+  length : string -> PrimInt63.int;
+  put : B -> PrimInt63.int -> unit;
+  contents : B -> string;
+  write : F -> string -> promise (Native.result unit string);
+  read : F -> promise flow_reply;
+  substring : string -> PrimInt63.int -> PrimInt63.int -> string;
+  get_byte : string -> PrimInt63.int -> ascii;
+  byte : ascii -> PrimInt63.int;
+  decode : string -> list string
+}.
+
+Variable ops : operations.
+
+Definition exact_program (pending : reference string)
+    (self : Native.callback (exact F) (promise string)) (current : exact F) :=
+  let advance {T : Type} (before : Native.program T) (next : T -> exact F) :=
+    Native.Borrowed_scope current before
+      (fun value => Native.Call_callback self (next value)) in
+  match current with
+  | Exact_pending next => advance (Native.Read_reference pending) next
+  | Exact_length text next => advance (Native.Invoke (fun _ => length ops text) Native.Return) next
+  | Exact_substring text offset size next =>
+    advance (Native.Invoke (fun _ => substring ops text offset size) Native.Return) next
+  | Exact_set text next => advance (Native.Write_reference pending text) next
+  | Exact_read flow next =>
+    Native.Promise_bind_borrowed current (fun _ => read ops flow)
+      (fun result => Native.Export (Native.Bind (Native.Call_callback inspect_reply result)
+        (fun reply => Native.Call_callback self (next
+          (match reply with Native.Ok text => Read_chunk text | Native.Error _ => Read_ended end)))))
+  | Exact_again flow wanted => Native.Call_callback self (exact_start flow wanted)
+  | Exact_return text => Native.Promise_return text
+  | Exact_failed message => Native.Call_callback (reject string) message
+  end.
+
+Fixpoint response_program (current : response) : Native.program (list string) :=
+  match current with
+  | Response_decode text next =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => decode ops text) Native.Return)
+      (fun fields => response_program (next fields))
+  | Response_return fields => Native.Return fields
+  | Response_failed message => Native.Raise_failure message
+  end.
+
+Definition receive_program flow :=
+  Native.Bind (Native.New_reference "") (fun pending =>
+    Native.Bind (Native.New_callback (exact_program pending)) (fun exact =>
+      Native.Promise_bind_entry
+        (fun _ => Native.Export (Native.Call_callback exact (exact_start flow four)))
+        (fun header => Native.Export (
+          match frame_selection (header_word {| get := get_byte ops; byte_value := byte ops |} header) with
+          | Frame_failed message => Native.Call_callback (reject (list string)) message
+          | Frame_read size => Native.Promise_map_entry
+              (fun _ => Native.Export (Native.Call_callback exact (exact_start flow size)))
+              (fun text => Native.Export (response_program (response_start text)))
+          end)))).
+
+Definition body_program flow
+    (self : Native.callback (body B) (promise (list string))) (current : body B) :=
+  let advance {T : Type} (before : unit -> T) (next : T -> body B) :=
+    Native.Borrowed_scope current (Native.Invoke before Native.Return)
+      (fun value => Native.Call_callback self (next value)) in
+  match current with
+  | Body_encode fields next => advance (fun _ => encode ops fields) next
+  | Body_buffer capacity next => advance (fun _ => create ops capacity) next
+  | Body_length text next => advance (fun _ => length ops text) next
+  | Body_put buffer value next => advance (fun _ => put ops buffer value) next
+  | Body_contents buffer next => advance (fun _ => contents ops buffer) next
+  | Body_write text next =>
+    Native.Promise_bind_borrowed current (fun _ => write ops flow text)
+      (fun result => Native.Export (Native.Call_callback self
+        (next (match result with Native.Ok _ => None | Native.Error error => Some error end))))
+  | Body_receive => receive_program flow
+  | Body_failed message => Native.Call_callback (reject (list string)) message
+  end.
+
+Definition run_body flow current :=
+  Native.Bind (Native.New_callback (body_program flow))
+    (fun body => Native.Call_callback body current).
+
+Local Abbreviation exchange_action := (exchange W S F B).
+
+Definition exchange_program
+    (self : Native.callback exchange_action (promise (list string))) (current : exchange_action) :=
+  let advance {T : Type} (before : unit -> T) (next : T -> exchange_action) :=
+    Native.Borrowed_scope current (Native.Invoke before Native.Return)
+      (fun value => Native.Call_callback self (next value)) in
+  match current with
+  | Exchange_port workspace next => advance (fun _ => port ops workspace) next
+  | Exchange_host workspace next => advance (fun _ => host ops workspace) next
+  | Exchange_allowed host port next => advance (fun _ => allowed ops host port) next
+  | Exchange_stack next => advance (stack ops) next
+  | Exchange_connect stack host port next =>
+    Native.Promise_bind_borrowed current (fun _ => connect ops stack host port)
+      (fun result => Native.Export (Native.Call_callback self
+        (next (match result with Native.Ok flow => inl flow | Native.Error error => inr error end))))
+  | Exchange_finalize flow program =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => cleanup ops flow) Native.Return)
+      (fun cleanup => Native.Bind (Native.New_callback (fun _ (_ : unit) => run_body flow program))
+        (fun body => Native.Call_callback (finalize (list string)) (body,cleanup)))
+  | Exchange_failed message => Native.Call_callback (reject (list string)) message
+  | Exchange_raise message => Native.Raise_failure message
+  end.
+
+Definition run_action current :=
+  Native.Export (Native.Bind (Native.New_callback exchange_program)
+    (fun exchange => Native.Call_callback exchange current)).
+Definition run workspace fields := run_action (exchange_start workspace fields).
+End Execution.
+
+Definition main := (@policy_entries,@run_action,@run).

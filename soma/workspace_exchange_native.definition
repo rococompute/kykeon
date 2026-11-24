@@ -1,0 +1,9 @@
+From Soma Require Native.
+From Stdlib Require Import Strings.String.
+
+OCaml Native Polymorphic Variant flow_reply :=
+  ["Data" : string; "Eof"; "Error" : string].
+OCaml Native View inspect_reply : flow_reply -> Native.result string (Native.result unit string).
+OCaml Native External Callback reject : forall (A : Type), string -> promise A := "Lwt.fail_with".
+OCaml Native External Callback finalize : forall (A : Type),
+  Native.callback unit (promise A) -> Native.callback unit (promise unit) -> promise A := "Lwt.finalize".

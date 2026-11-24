@@ -1096,7 +1096,7 @@ lx/mem_runtime.ml: ../soma/mem_runtime.soma ../soma/mem_runtime.exp ../soma/gene
 lx/mem_runtime.mli: lx/mem_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module mem_runtime
 
-lx/workspace_exchange.ml: ../soma/workspace_exchange.soma ../soma/workspace_exchange.exp ../soma/generate-allocator.py
+lx/workspace_exchange.ml: ../soma/workspace_exchange_native.definition ../soma/workspace_exchange.soma ../soma/workspace_exchange.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module workspace_exchange
 
 lx/workspace_exchange.mli: lx/workspace_exchange.ml
