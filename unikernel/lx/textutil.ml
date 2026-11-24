@@ -12,7 +12,8 @@ module SA = Textutil_sort_native
 module D = Textutil_diff
 let days, (months_long, (_, (_, (strftime, (parse_date, date_options))))) =
   Textutil_date_native.commands
-module SQ = Textutil_seq_adapter
+module SQ = Textutil_seq
+let seq_native = SQ.native_with SQ.native_render_user
 module MT = Textutil_mktemp
 module CS = Textutil_checksum
 module DC = Textutil_diff_command
@@ -50,7 +51,7 @@ let frontend_native = {
   tac_text=P.tac_text;reverse_text=P.reverse_text;strftime};
  getopt=(fun table args->getopt ?numeric:table.Textutil_options.numeric table.Textutil_options.options args);
  head_arguments=ST.head_arguments;diff_arguments=Textutil_diff_command.rewrite_arguments;
- invoke=(fun runner ctx opts operands->runner ctx opts operands);usage;diff_error=DC.native_error;sequence=SQ.run;
+ invoke=(fun runner ctx opts operands->runner ctx opts operands);usage;diff_error=DC.native_error;sequence=SQ.run_with seq_native;
  date_options=(fun ctx args->date_options ~clock:(fun()-> !Vfs.now())
   ~reference:(fun path->Option.map(fun node->node.Vfs.mtime)(Vfs.lookup ~cwd:ctx.cwd path))args);
  inputs=read_inputs;output=(fun ctx text->ctx.out text);

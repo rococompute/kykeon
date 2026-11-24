@@ -19,3 +19,10 @@ Theorem original_sequence_limit_retained : forall F (native : seq_intrinsics F) 
 Proof.
   intros. cbn [seq_step]. rewrite H. repeat rewrite Bool.orb_true_r. reflexivity.
 Qed.
+Theorem finished_result_keeps_output : forall F text,
+  sequence_finished (@Seq_done F text) = Some (Native.Ok text).
+Proof. reflexivity. Qed.
+
+Theorem failed_result_keeps_diagnostic : forall F message,
+  sequence_finished (@Seq_error F message) = Some (Native.Error message).
+Proof. reflexivity. Qed.

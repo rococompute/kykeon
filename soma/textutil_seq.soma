@@ -2,6 +2,8 @@
     counter limit is retained exactly; float/format/unescape are native. *)
 Import shell_words shell_scan shell_glob textutil_core.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import textutil_seq_primitives.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -107,4 +109,55 @@ Definition seq_step {F} (native : seq_intrinsics F) (state : seq_state F) := mat
     then Seq_done (finish_values native options (reverse output))
     else Seq_generate options digits first increment last (add counter one) (format_value native options digits value::output)
 | _ => state end.
-Definition main := (@seq_start,@seq_step,@finish_values,@pad_value,decimal_places,@read_options).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition sequence_finished {F} (state : seq_state F) :=
+  match state with
+  | Seq_done text => Some (Native.Ok text)
+  | Seq_error message => Some (Native.Error message)
+  | _ => None
+  end.
+Definition run_from {F} (native : seq_intrinsics F) state :=
+  Native.Export (Native.loop_values (seq_step native) sequence_finished state).
+Definition run_with {F} (native : seq_intrinsics F) args :=
+  run_from native (seq_start native args).
+
+Definition native_render_user format value := Native.Export (
+  Native.Protect
+    (parsed <- Native.Call_callback read_format format ;;
+     Native.Call_callback print_format (parsed, value))
+    (fun _ => Native.Call_callback general_format value)).
+Definition native_with (render : string -> real -> string) := Native.Export (
+  parse_value <- Native.Call_callback parse tt ;;
+  widen_value <- Native.Call_callback widen tt ;;
+  zero_value <- Native.Call_callback real_zero tt ;;
+  epsilon_value <- Native.Call_callback tolerance tt ;;
+  gt <- Native.Call_callback greater tt ;;
+  lt <- Native.Call_callback less tt ;;
+  ne <- Native.Call_callback unequal tt ;;
+  add_float <- Native.Call_callback plus tt ;;
+  sub_float <- Native.Call_callback minus tt ;;
+  sequence <- Native.Call_callback calculate tt ;;
+  whole <- Native.Call_callback integer_format tt ;;
+  fixed <- Native.Call_callback fixed_format tt ;;
+  word <- Native.Call_callback to_word tt ;;
+  make_string <- Native.Call_callback make tt ;;
+  get_byte <- Native.Call_callback textutil_seq_primitives.get tt ;;
+  drop_bytes <- Native.Call_callback textutil_seq_primitives.drop tt ;;
+  unescape_text <- Native.Call_callback decode tt ;;
+  Native.Return {|
+    parse_number := parse_value; float_word := widen_value;
+    is_positive := (fun value => gt value zero_value);
+    is_negative := (fun value => lt value zero_value);
+    nonzero := (fun value => ne value zero_value);
+    above := gt; below := lt; float_add := add_float; float_subtract := sub_float;
+    sequence_value := sequence;
+    epsilon := epsilon_value;
+    render_user := render;
+    render_fixed := (fun digits value => if eq digits zero then whole value else fixed digits value);
+    native_word := word; make_text := make_string;
+    first_byte := (fun text => get_byte text zero); native_drop := drop_bytes; unescape := unescape_text
+  |}).
+Definition main := (@seq_start,@seq_step,@finish_values,@pad_value,decimal_places,@read_options,
+  @run_from,@run_with,native_render_user,native_with).

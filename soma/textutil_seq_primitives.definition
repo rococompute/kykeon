@@ -1,0 +1,31 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Local Notation word := PrimInt63.int.
+OCaml Native External Type real := "float".
+OCaml Native External Type printf_format (A : Type; B : Type; C : Type) := "format".
+OCaml Native External Value parse : string -> option real := "float_of_string_opt".
+OCaml Native External Value widen : word -> real := "float_of_int".
+OCaml Native External Value real_zero : real := "Float.zero".
+OCaml Native External Value tolerance : real := "Float.of_string" With "1e-9".
+OCaml Native External Value greater : real -> real -> bool := "Stdlib.( > )".
+OCaml Native External Value less : real -> real -> bool := "Stdlib.( < )".
+OCaml Native External Value unequal : real -> real -> bool := "Stdlib.( <> )".
+OCaml Native External Value plus : real -> real -> real := "Stdlib.( +. )".
+OCaml Native External Value minus : real -> real -> real := "Stdlib.( -. )".
+(* Keep the conversion and both operations in the same native expression.
+   A separate converted callback changes NaN payload propagation on ARM64. *)
+OCaml Native External Value calculate : real -> word -> real -> real :=
+  "Stdlib.( +. )" Composing "Stdlib.( *. )" After 1 Transforming "float_of_int" At 1.
+OCaml Native External Callback read_format : string -> printf_format (real -> string) unit string :=
+  "Scanf.format_from_string" With "%f" After 1.
+OCaml Native External Callback print_format : printf_format (real -> string) unit string -> real -> string :=
+  "Printf.sprintf".
+OCaml Native External Callback general_format : real -> string := "Printf.sprintf" With "%g" After 0.
+OCaml Native External Value integer_format : real -> string := "Printf.sprintf" With "%.0f".
+OCaml Native External Value fixed_format : word -> real -> string := "Printf.sprintf" With "%.*f".
+OCaml Native External Value to_word : nat -> word := "Fun.id".
+OCaml Native External Value make : word -> ascii -> string := "String.make".
+OCaml Native External Value get : string -> word -> ascii := "String.get".
+OCaml Native External Value drop : word -> string -> string := "Cmd.drop".
+OCaml Native External Value decode : string -> string := "Stubs.unescape".

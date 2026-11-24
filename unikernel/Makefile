@@ -515,7 +515,7 @@ lx/search_output.ml: ../soma/search_output.soma ../soma/search_output.exp ../som
 lx/search_output.mli: lx/search_output.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module search_output
 
-lx/textutil_seq.ml: ../soma/textutil_seq.soma ../soma/textutil_seq.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/generate-allocator.py
+lx/textutil_seq.ml: ../soma/textutil_seq_primitives.definition ../soma/textutil_seq.soma ../soma/textutil_seq.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module textutil_seq
 
 lx/textutil_seq.mli: lx/textutil_seq.ml
