@@ -1,0 +1,5 @@
+Theorem protected_directory_calls_the_checked_handler : forall body,
+  protect_directory body = Native.Protect (Native.Call_callback body tt) (fun error =>
+    Native.Bind (Native.Call_callback directory_error error)
+      (fun caught => if caught then Native.Return tt else Native.Throw error)).
+Proof. reflexivity. Qed.

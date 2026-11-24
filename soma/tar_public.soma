@@ -1,0 +1,78 @@
+(** Populate the VFS from a ustar/pax tar image on the block device.
+    Regular file contents stay on the disk and retain their byte ranges. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import vfs_storage_native tar_public_primitives.
+Local Open Scope string_scope.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition string_operations : Native.program (load_strings timestamp) :=
+  length <- Native.Call_callback raw_length tt ;;
+  sub <- Native.Call_callback raw_sub tt ;;
+  index <- Native.Call_callback raw_index tt ;;
+  index_from <- Native.Call_callback raw_index_from tt ;;
+  map <- Native.Call_callback raw_map tt ;;
+  trim <- Native.Call_callback raw_trim tt ;;
+  integer <- Native.Call_callback raw_int tt ;;
+  fields <- Native.Call_callback make_fields
+    (length,(sub,(index,(index_from,(map,(trim,integer)))))) ;;
+  byte <- Native.Call_callback raw_byte tt ;;
+  make <- Native.Call_callback raw_string tt ;;
+  convert <- Native.Call_callback raw_float tt ;;
+  Native.Call_callback make_strings (fields,(byte,(make,convert))).
+
+Definition canonical_path normalize (path : string) :=
+  Native.Call_callback apply_normalize (normalize,("/",path)).
+Definition lookup_path lookup (path : string) :=
+  Native.Call_callback apply_lookup (lookup,(None,("/",path))).
+
+Definition protect_directory (body : Native.callback unit unit) : Native.program unit :=
+  Native.Protect (Native.Call_callback body tt) (fun error =>
+    caught <- Native.Call_callback directory_error error ;;
+    if caught then Native.Return tt else Native.Throw error).
+
+Definition install_kind (description : load_kind) : Native.program kind :=
+  link <- Native.Call_callback as_symlink description ;;
+  match link with
+  | Some target => Native.Call_callback symlink target
+  | None =>
+    range <- Native.Call_callback as_disk description ;;
+    match range with
+    | Some (offset, length) =>
+      storage <- Native.Call_callback disk_data (offset,length) ;;
+      Native.Call_callback make_file storage
+    | None => Native.Assert_failure "lx/tar.ml" 19 26
+    end
+  end.
+
+Definition build_operations : Native.program (load_ops block_device node timestamp) :=
+  fields <- string_operations ;;
+  size <- Native.New_callback (fun _ device => Native.Call_callback disk_size device) ;;
+  read <- Native.Call_callback read_disk tt ;;
+  normalize <- Native.Call_callback raw_normalize tt ;;
+  normalize <- Native.New_callback (fun _ => canonical_path normalize) ;;
+  protect <- Native.New_callback (fun _ => protect_directory) ;;
+  mkdir <- Native.Call_callback raw_mkdir tt ;;
+  mode <- Native.New_callback2 (fun _ owner value => Native.Call_callback set_mode (owner,value)) ;;
+  construct <- Native.Call_callback mk tt ;;
+  make <- Native.New_callback2 (fun _ description permissions =>
+    native_kind <- install_kind description ;;
+    Native.Return (construct native_kind permissions)) ;;
+  mtime <- Native.New_callback2 (fun _ owner value => Native.Call_callback set_mtime (owner,value)) ;;
+  lookup <- Native.Call_callback raw_lookup tt ;;
+  lookup <- Native.New_callback (fun _ => lookup_path lookup) ;;
+  install <- Native.Call_callback raw_install tt ;;
+  Native.Call_callback make_operations
+    (fields,(size,(read,(normalize,(protect,(mkdir,(mode,(make,(mtime,(lookup,install)))))))))).
+
+Definition load (device : block_device) : Native.entry (promise word) :=
+  Native.Export (
+    operations <- build_operations ;;
+    run <- Native.Call_callback interpret tt ;;
+    Native.tail_invoke (fun _ => run operations device)).
+
+Definition fields := Native.Export (Native.Call_callback field_entries tt).
+Definition main := (fields,load).

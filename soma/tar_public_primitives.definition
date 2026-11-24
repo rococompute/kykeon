@@ -1,0 +1,65 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+From Corelib Require Import PrimInt63.
+Import vfs_storage_native.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type block_device := "Blk.t".
+OCaml Native External Type header_strings := "Tar_load.intrinsics".
+OCaml Native External Type load_strings (T : Type) := "Tar_load.intrinsics0".
+OCaml Native External Type load_kind := "Tar_load.kind".
+OCaml Native External Type load_ops (D : Type; N : Type; F : Type) := "Tar_load.operations".
+OCaml Native External Value field_entries :
+  Native.triple (string -> word) (string -> string) (string -> list (string * string)) :=
+  "Tar_fields_native.entries".
+
+OCaml Native External Value raw_length : string -> word := "String.length".
+OCaml Native External Value raw_sub : string -> word -> word -> string := "String.sub".
+OCaml Native External Value raw_index : string -> ascii -> option word := "String.index_opt".
+OCaml Native External Value raw_index_from : string -> word -> ascii -> option word := "String.index_from_opt".
+OCaml Native External Value raw_map : (ascii -> ascii) -> string -> string := "String.map".
+OCaml Native External Value raw_trim : string -> string := "String.trim".
+OCaml Native External Value raw_int : string -> word := "int_of_string".
+OCaml Native External Value raw_byte : string -> word -> ascii := "String.get".
+OCaml Native External Value raw_string : word -> ascii -> string := "String.make".
+OCaml Native External Value raw_float : word -> timestamp := "float_of_int".
+OCaml Native Build make_fields :
+  (string -> word) -> (string -> word -> word -> string) -> (string -> ascii -> option word) ->
+  (string -> word -> ascii -> option word) -> ((ascii -> ascii) -> string -> string) ->
+  (string -> string) -> (string -> word) -> header_strings :=
+  "native_length" "native_sub" "native_index" "native_index_from" "native_map" "native_trim" "native_int".
+OCaml Native Build make_strings :
+  header_strings -> (string -> word -> ascii) -> (word -> ascii -> string) ->
+  (word -> timestamp) -> load_strings timestamp :=
+  "native_fields" "native_byte" "native_make" "native_float".
+
+OCaml Native Get disk_size : block_device -> word := "size".
+OCaml Native External Value read_disk : block_device -> word -> word -> promise string := "Blk.read_string".
+OCaml Native Callable normalize_call := forall (cwd : string), string -> string.
+OCaml Native External Value raw_normalize : normalize_call := "Vfs.normalize".
+OCaml Native Apply apply_normalize : normalize_call -> string -> string -> string.
+OCaml Native Callable lookup_call Optional follow := forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native External Value raw_lookup : lookup_call := "Vfs.lookup".
+OCaml Native Apply apply_lookup : lookup_call -> option bool -> string -> string -> option node.
+OCaml Native Tag directory_error : exception_value -> bool := "Vfs.Err" 1.
+OCaml Native External Value raw_mkdir : string -> node := "Vfs.mkdir_p".
+OCaml Native Set set_mode : node -> word -> unit := "mode".
+OCaml Native Set set_mtime : node -> timestamp -> unit := "mtime".
+OCaml Native Case as_symlink : load_kind -> option string := "Tar_load.Kind_symlink" 1.
+OCaml Native Case as_disk : load_kind -> option (word * word) := "Tar_load.Kind_file" 2.
+OCaml Native Constructor symlink : string -> kind := "Symlink" 1.
+OCaml Native Inline Build disk_data : word -> word -> data := "Disk" "off" "size".
+OCaml Native External Value mk : kind -> word -> node := "Vfs.mk".
+OCaml Native External Value raw_install : string -> node -> unit := "Vfs.install".
+OCaml Native Build make_operations :
+  load_strings timestamp -> Native.callback block_device word ->
+  (block_device -> word -> word -> promise string) ->
+  Native.callback string string -> Native.callback (Native.callback unit unit) unit ->
+  (string -> node) -> Native.callback node (Native.callback word unit) ->
+  Native.callback load_kind (Native.callback word node) ->
+  Native.callback node (Native.callback timestamp unit) ->
+  Native.callback string (option node) -> (string -> node -> unit) ->
+  load_ops block_device node timestamp :=
+  "native" "size" "read" "normalize" "protect" "mkdir" "mode" "make" "mtime" "lookup" "install_node".
+OCaml Native External Value interpret :
+  load_ops block_device node timestamp -> block_device -> promise word := "Tar_load.load_with".
