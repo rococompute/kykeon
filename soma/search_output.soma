@@ -198,5 +198,22 @@ Definition run {G} (append : Native.text_buffer -> string -> unit)
     (finish_action out buffer)).
 Definition make_output_options := Build_output_options.
 
+Definition build_output_intrinsics {G : Type} := @Build_output_intrinsics G.
+
+Definition run_bound {G S : Type} append out
+    (get_selected get_printed get_first : S -> bool)
+    (set_selected set_printed set_first : S -> bool -> unit)
+    (state : S) (native : output_intrinsics G) opts label :=
+  run append out
+    (fun field => match field with
+     | Selected => get_selected state
+     | Printed_group => get_printed state
+     | First_file => get_first state end)
+    (fun field value => match field with
+     | Selected => set_selected state value
+     | Printed_group => set_printed state value
+     | First_file => set_first state value end)
+    native opts label.
+
 Definition main := (@output_step,@before_step,output_start,select_binary_plan,binary_selection,
-  finish_binary,@span_count,@run,make_output_options).
+  finish_binary,@span_count,@run,make_output_options,@build_output_intrinsics,@run_bound).

@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'search_output_runtime': ("search_output_runtime", {"output_provider_keeps_the_public_callable"},
+                              {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     "workspace_root_runtime": ("workspace_root_runtime", {
         "lookup_borrows_the_path_from_root", "create_forwards_the_original_label_values",
         "call_forwards_the_original_request",
@@ -2836,6 +2839,10 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'search_output_runtime': ("search_owned.definition", "search_match_owned.definition", "cmd_path_native.definition",
+                              "cmd_path_primitives.definition", "cmd_root_native.definition",
+                              "search_output_runtime_primitives.definition"),
+
     "workspace_root_runtime": ("workspace_public_primitives.definition", "workspace_exchange_native.definition", "vfs_storage_native.definition", "workspace_root_native.definition"),
     "sed_root_runtime": ("sed_native_abi.definition", "sed_root_native.definition"),
     'kernel_process_access': ("kernel_proc_layout_native.definition", "kernel_process_access_primitives.definition"),

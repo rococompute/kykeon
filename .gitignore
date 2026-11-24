@@ -716,3 +716,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_process_access.mli
 
 /unikernel/lx/sed.ml
+
+/unikernel/lx/search_output_runtime.ml
+
+/unikernel/lx/search_output_runtime.mli

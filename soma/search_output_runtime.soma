@@ -1,0 +1,40 @@
+(** Bind output to the live matcher, command context, and mutable search state. *)
+From Soma Require Import Native.
+From Stdlib Require Import List Strings.String.
+Import search_owned search_output_runtime_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition search_with_runtime : Native.entry search_with :=
+  Native.Export (
+    selected <- Native.Call_callback get_selected tt ;;
+    printed <- Native.Call_callback get_printed tt ;;
+    first <- Native.Call_callback get_first tt ;;
+    set_selected <- Native.Call_callback put_selected tt ;;
+    set_printed <- Native.Call_callback put_printed tt ;;
+    set_first <- Native.Call_callback put_first tt ;;
+    with_name <- Native.Call_callback get_with_name tt ;;
+    out_of <- Native.Call_callback output tt ;;
+    test_of <- Native.Call_callback test_text tt ;;
+    groups_of <- Native.Call_callback match_groups tt ;;
+    lines_of <- Native.Call_callback split_lines tt ;;
+    array_of <- Native.Call_callback array_of_lines tt ;;
+    line_at <- Native.Call_callback array_at tt ;;
+    line_count <- Native.Call_callback array_size tt ;;
+    slice <- Native.Call_callback substring tt ;;
+    convert <- Native.Call_callback convert_index tt ;;
+    append <- Native.Call_callback append_text tt ;;
+    make_options <- Native.Call_callback output_options_from tt ;;
+    make_native <- Native.Call_callback build_intrinsics tt ;;
+    run_output <- Native.Call_callback run_bound tt ;;
+    Native.Call_callback with_labels (fun offsets format spans expand replace ctx options state matcher label text =>
+        let lines := array_of (lines_of text) in
+        let native := make_native (test_of matcher) (groups_of matcher) (spans matcher) expand (replace matcher)
+          offsets slice format convert (line_at lines) (line_count lines)
+          (fun _ : unit => with_name options) in
+        let opts := make_options options in
+        run_output append (out_of ctx) selected printed first
+          set_selected set_printed set_first state native opts label)).
+
+Definition main := search_with_runtime.

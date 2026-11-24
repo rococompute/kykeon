@@ -1,0 +1,53 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import search_owned search_match_owned cmd_root_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation capture := search_match_owned.capture.
+OCaml Native External Type output_options := "Search_output.output_options".
+OCaml Native External Type raw_intrinsics (G : Type) := "Search_output.output_intrinsics".
+Local Abbreviation intrinsics := (raw_intrinsics capture).
+Local Abbreviation raw_matcher := search_match_owned.matcher.
+Local Abbreviation public_context := cmd_root_native.ctx.
+OCaml Native Get AsFunction output : public_context -> (string -> promise unit) := "out".
+OCaml Native Get AsFunction test_text : raw_matcher -> (string -> bool) := "test".
+OCaml Native Get AsFunction match_groups : raw_matcher -> (string -> list capture) := "groups".
+OCaml Native Get AsFunction get_selected : state -> bool := "selected".
+OCaml Native Get AsFunction get_printed : state -> bool := "printed_group".
+OCaml Native Get AsFunction get_first : state -> bool := "first_file".
+OCaml Native Set AsFunction put_selected : state -> bool -> unit := "selected".
+OCaml Native Set AsFunction put_printed : state -> bool -> unit := "printed_group".
+OCaml Native Set AsFunction put_first : state -> bool -> unit := "first_file".
+OCaml Native Get AsFunction get_with_name : opts -> bool := "with_name".
+OCaml Native External Value split_lines : string -> list string := "Cmd.lines".
+OCaml Native External Value array_of_lines : list string -> Native.vector string := "Array.of_list".
+OCaml Native External Value array_at : Native.vector string -> word -> string := "Array.get".
+OCaml Native External Value array_size : Native.vector string -> nat := "Array.length".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value convert_index : nat -> word := "Fun.id".
+OCaml Native External Value append_text : Native.text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value output_options_from : opts -> output_options := "Search_root_runtime.read_output_options".
+OCaml Native External Value build_intrinsics :
+  (string -> bool) -> (string -> list capture) -> (string -> list (word * word)) ->
+  (string -> capture -> string) -> (string -> string -> string) -> (capture -> word * word) ->
+  (string -> word -> word -> string) -> (word -> string) -> (nat -> word) ->
+  (word -> string) -> nat -> (unit -> bool) -> intrinsics := "Search_output.build_output_intrinsics".
+OCaml Native External Value run_bound :
+  (Native.text_buffer -> string -> unit) -> (string -> promise unit) ->
+  (state -> bool) -> (state -> bool) -> (state -> bool) ->
+  (state -> bool -> unit) -> (state -> bool -> unit) -> (state -> bool -> unit) ->
+  state -> intrinsics -> output_options -> string -> promise unit := "Search_output.run_bound".
+
+Local Abbreviation offsets_type := (capture -> word * word)%type.
+Local Abbreviation format_type := (word -> string).
+Local Abbreviation spans_type := (raw_matcher -> string -> list (word * word)).
+Local Abbreviation expand_type := (string -> capture -> string).
+Local Abbreviation replace_type := (raw_matcher -> string -> string -> string).
+OCaml Native Callable search_with :=
+  forall (offsets : offsets_type) (format : format_type) (spans : spans_type)
+         (expand : expand_type) (replace : replace_type),
+  public_context -> opts -> state -> raw_matcher -> forall (label : string), string -> promise unit.
+OCaml Native Wrap AtFullApplication with_labels :
+  (offsets_type -> format_type -> spans_type -> expand_type -> replace_type ->
+   public_context -> opts -> state -> raw_matcher -> string -> string -> promise unit) -> search_with.

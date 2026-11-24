@@ -1,0 +1,14 @@
+let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) (st : state) m ~label text =
+  let module P = Search_output in
+  let ls = Array.of_list (lines text) in
+  let native : Re.Group.t P.output_intrinsics = {
+    P.output_test = m.test; output_groups = m.groups; output_spans = spans m;
+    output_expand = expand; output_replace = replace m;
+    output_offsets = offsets; output_substring = String.sub; output_format = format;
+    output_word = Fun.id; output_line = Array.get ls; output_line_count = Array.length ls;
+    output_with_name = (fun () -> o.with_name)
+  } in
+  let options = Search_root_runtime.read_output_options o in
+  let get = function P.Selected -> st.selected | P.Printed_group -> st.printed_group | P.First_file -> st.first_file in
+  let set field value = match field with P.Selected -> st.selected <- value | P.Printed_group -> st.printed_group <- value | P.First_file -> st.first_file <- value in
+  P.run Buffer.add_string ctx.out get set native options label
