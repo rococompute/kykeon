@@ -303,6 +303,15 @@ Syscall checks include ordered register reads, live descriptor state, delayed
 truncate completion and exact synchronous/rejected failure scope.
 Native storage/VFS/formatting remains explicit; complete filesystem correctness
 is not proved.
+The production `kernel_filesystem_adapter.ml` is removed: its effect record,
+unbounded synchronous executor, native result conversion and syscall promise
+boundary now live in Soma. Kernel factories only change record namespaces and
+callee names. Labelled path normalization reuses the shared `exec_callables`
+ABI. A byte-for-byte frozen adapter independently checks native and bytecode
+argument/result identities, faults and callback context, incoming action and
+completion lifetimes, delayed/rejected/canceled truncation, and 100,001 steps.
+The non-truncating path retains the shared native ready-unit promise and its
+map boundary, so installation errors still become promise failures.
 The audit is `build/soma-kernel_filesystem.json`.
 
 `kernel_network.soma` owns socketpair/socket creation, connect/bind/name

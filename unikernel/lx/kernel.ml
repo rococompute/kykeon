@@ -394,7 +394,7 @@ let sysio_effects th arg = {
   install=(fun cloexec process object_->install_fd ~cloexec process object_);
 }
 
-module Filesystem_runtime = Kernel_filesystem_adapter
+module Filesystem_runtime = Kernel_filesystem.NativeBindings
 let filesystem_native = {
   Filesystem.parse_int=int_of_string_opt; length=String.length; substring=String.sub; basename=Filename.basename;
   sort_ranges=(fun compare ranges -> List.sort compare ranges);
@@ -438,7 +438,7 @@ let filesystem_effects = {
       ((if legacy then Abi.stat_plan else Abi.statx_plan) address value.Filesystem.stat_mode value.Filesystem.stat_ino value.Filesystem.stat_size value.Filesystem.stat_device));
   truncate=Vfs.truncate
 }
-let filesystem_perform action = Filesystem_runtime.perform filesystem_effects action
+let filesystem_perform action = Filesystem.native_perform filesystem_effects action
 (* ---------------- memory ---------------- *)
 
 let add_map p a l = (let __kykeon_process_value = ((a, l) :: (p).process_state.Process.proc_maps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value)
@@ -973,7 +973,7 @@ let syscall th nr : int Lwt.t =
       expand=(fun s -> filesystem_perform (Filesystem.expand_path filesystem_native p s (fun value -> Filesystem.Fs_done value)));
     } i
   in
-  let filesystem action = Filesystem_runtime.syscall {filesystem_effects with arg=a; path_arg} action in
+  let filesystem action = Filesystem.native_syscall {filesystem_effects with arg=a; path_arg} action in
   let events action = Events_runtime.perform (events_effects ~arg:a ()) action in
   let event_wait action = Events_runtime.syscall (events_effects ~arg:a ~wait:(fun deadline condition -> wait_until ~deadline th condition) ()) action in
   let signal_calls action = Signal_calls_runtime.perform (signal_call_effects a) action in

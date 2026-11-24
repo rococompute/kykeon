@@ -2,6 +2,8 @@
     handles. Native intrinsics retain OCaml parsing/formatting/library sort;
     signed comparisons, path/device decisions and ordered effects live here. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import exec_callables.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import kernel_policy.
 Import ListNotations.
@@ -292,4 +294,169 @@ Arguments Fs_now {P T N O D H F A} continue. Arguments Fs_mtime {P T N O D H F A
 Arguments Fs_install {P T N O D H F A} process object cloexec continue. Arguments Fs_poke {P T N O D H F A} address contents continue.
 Arguments Fs_zero {P T N O D H F A} address size continue. Arguments Fs_write64 {P T N O D H F A} address value continue. Arguments Fs_write_stat {P T N O D H F A} legacy address value continue.
 Arguments Fs_return {P T N O D H F} value. Arguments Fs_after_unit {P T N O D H F} node size continue.
-Definition main:=(@dir_of,@expand_path,@rewrite_proc,@map_ranges,@proc_maps,@proc_file,@stat_node,@stat_object,@open_path,@lines_step,@stack_step,@sys_openat,@sys_stat_at,@sys_stat,@sys_access,@sys_readlink,@sys_getcwd,@sys_chdir,@sys_fchdir,@sys_mkdir,@sys_unlink,@sys_rename,@sys_symlink,@sys_link,@sys_truncate,@sys_statfs,@sys_memfd).
+Definition policy_main:=(@dir_of,@expand_path,@rewrite_proc,@map_ranges,@proc_maps,@proc_file,@stat_node,@stat_object,@open_path,@lines_step,@stack_step,@sys_openat,@sys_stat_at,@sys_stat,@sys_access,@sys_readlink,@sys_getcwd,@sys_chdir,@sys_fchdir,@sys_mkdir,@sys_unlink,@sys_rename,@sys_symlink,@sys_link,@sys_truncate,@sys_statfs,@sys_memfd).
+
+
+(** The checked executor consumes the same native primitive functions. Only
+    labelled normalization needs the shared callable ABI, also used by exec. *)
+Module NativeBindings.
+Record effects(P T N O D H F:Type):=Effects{
+ text:P->process_text->string;
+ texts:P->process_texts->list string;
+ word:P->process_word->PrimInt63.int;
+ ranges:P->bool->list(PrimInt63.int*PrimInt63.int);
+ threads:P->list T;
+ sp:T->PrimInt63.int;
+ fd:P->PrimInt63.int->option O;
+ view:O->object_view N;
+ node:N->node_kind D;
+ node_time:N->F;
+ node_ino:N->PrimInt63.int;
+ node_mode:N->PrimInt63.int;
+ node_size:N->PrimInt63.int;
+ node_type:N->PrimInt63.int;
+ normalize:exec_callables.normalizer;
+ resolve:bool->string->string->Native.result(N*string)PrimInt63.int;
+ parent:string->string->Native.result(N*string)PrimInt63.int;
+ file:option PrimInt63.int->string->N;
+ make:PrimInt63.int->string->object_request N H->O;
+ console:unit->option H;
+ add:N->string->N->unit;
+ arg:nat->PrimInt63.int;
+ path_arg:nat->string;
+ lookup:bool->string->string->option N;
+ directory:PrimInt63.int->N;
+ symlink:string->PrimInt63.int->N;
+ entries:N->D;
+ find:D->string->option N;
+ table_length:D->PrimInt63.int;
+ remove:D->string->unit;
+ now:unit->F;
+ mtime:N->F->unit;
+ set_cwd:P->string->unit;
+ install:P->O->bool->PrimInt63.int;
+ poke:PrimInt63.int->string->unit;
+ zero:PrimInt63.int->PrimInt63.int->unit;
+ write64:PrimInt63.int->PrimInt63.int->unit;
+ write_stat:bool->PrimInt63.int->stat_value F->unit;
+ truncate:N->PrimInt63.int->promise unit
+}.
+Arguments text {P T N O D H F} _.
+Arguments texts {P T N O D H F} _.
+Arguments word {P T N O D H F} _.
+Arguments ranges {P T N O D H F} _.
+Arguments threads {P T N O D H F} _.
+Arguments sp {P T N O D H F} _.
+Arguments fd {P T N O D H F} _.
+Arguments view {P T N O D H F} _.
+Arguments node {P T N O D H F} _.
+Arguments node_time {P T N O D H F} _.
+Arguments node_ino {P T N O D H F} _.
+Arguments node_mode {P T N O D H F} _.
+Arguments node_size {P T N O D H F} _.
+Arguments node_type {P T N O D H F} _.
+Arguments normalize {P T N O D H F} _.
+Arguments resolve {P T N O D H F} _.
+Arguments parent {P T N O D H F} _.
+Arguments file {P T N O D H F} _.
+Arguments make {P T N O D H F} _.
+Arguments console {P T N O D H F} _.
+Arguments add {P T N O D H F} _.
+Arguments arg {P T N O D H F} _.
+Arguments path_arg {P T N O D H F} _.
+Arguments lookup {P T N O D H F} _.
+Arguments directory {P T N O D H F} _.
+Arguments symlink {P T N O D H F} _.
+Arguments entries {P T N O D H F} _.
+Arguments find {P T N O D H F} _.
+Arguments table_length {P T N O D H F} _.
+Arguments remove {P T N O D H F} _.
+Arguments now {P T N O D H F} _.
+Arguments mtime {P T N O D H F} _.
+Arguments set_cwd {P T N O D H F} _.
+Arguments install {P T N O D H F} _.
+Arguments poke {P T N O D H F} _.
+Arguments zero {P T N O D H F} _.
+Arguments write64 {P T N O D H F} _.
+Arguments write_stat {P T N O D H F} _.
+Arguments truncate {P T N O D H F} _.
+End NativeBindings.
+Definition native_result {A:Type}(value:Native.result A PrimInt63.int) : fs_result A :=
+ match value with Native.Ok reply=>Fs_ok reply|Native.Error error=>Fs_error error end.
+Section NativeExecution.
+Context {P T N O D H F:Type}(ops:NativeBindings.effects P T N O D H F).
+(** A native pattern reads its continuation after the provider returns.
+    Preserve that borrowed action through the call, then consume it before
+    advancing the unbounded loop. *)
+Definition native_invoke {A B:Type}(current:@filesystem_action P T N O D H F A)
+ (primitive:unit->B)(next:B->@filesystem_action P T N O D H F A) :=
+ Native.Invoke(fun _=>let value:=primitive tt in Native.opaque(current,value))
+ (fun reply=>let '(_,value):=reply in Native.Return(Native.Continue(next value))).
+Definition native_step {A:Type}(current:@filesystem_action P T N O D H F A)
+ : Native.program(Native.progress (@filesystem_action P T N O D H F A) A) := match current with
+ |Fs_done value=>Native.Return(Native.Finish value)
+ |Fs_text p field next=>native_invoke current(fun _=>NativeBindings.text ops p field)next
+ |Fs_texts p field next=>native_invoke current(fun _=>NativeBindings.texts ops p field)next
+ |Fs_word p field next=>native_invoke current(fun _=>NativeBindings.word ops p field)next
+ |Fs_ranges p files next=>native_invoke current(fun _=>NativeBindings.ranges ops p files)next
+ |Fs_threads p next=>native_invoke current(fun _=>NativeBindings.threads ops p)next
+ |Fs_sp thread next=>native_invoke current(fun _=>NativeBindings.sp ops thread)next
+ |Fs_fd p number next=>native_invoke current(fun _=>NativeBindings.fd ops p number)next
+ |Fs_object object next=>native_invoke current(fun _=>NativeBindings.view ops object)next
+ |Fs_node node next=>native_invoke current(fun _=>NativeBindings.node ops node)next
+ |Fs_node_time node next=>native_invoke current(fun _=>NativeBindings.node_time ops node)next
+ |Fs_node_ino node next=>native_invoke current(fun _=>NativeBindings.node_ino ops node)next
+ |Fs_node_mode node next=>native_invoke current(fun _=>NativeBindings.node_mode ops node)next
+ |Fs_node_size node next=>native_invoke current(fun _=>NativeBindings.node_size ops node)next
+ |Fs_node_type node next=>native_invoke current(fun _=>NativeBindings.node_type ops node)next
+ |Fs_file mode contents next=>native_invoke current(fun _=>NativeBindings.file ops mode contents)next
+ |Fs_make flags path kind next=>native_invoke current(fun _=>NativeBindings.make ops flags path kind)next
+ |Fs_console next=>native_invoke current(fun _=>NativeBindings.console ops tt)next
+ |Fs_arg index next=>native_invoke current(fun _=>NativeBindings.arg ops index)next
+ |Fs_path index next=>native_invoke current(fun _=>NativeBindings.path_arg ops index)next
+ |Fs_lookup follow cwd path next=>native_invoke current(fun _=>NativeBindings.lookup ops follow cwd path)next
+ |Fs_directory mode next=>native_invoke current(fun _=>NativeBindings.directory ops mode)next
+ |Fs_symlink target mode next=>native_invoke current(fun _=>NativeBindings.symlink ops target mode)next
+ |Fs_entries node next=>native_invoke current(fun _=>NativeBindings.entries ops node)next
+ |Fs_find table name next=>native_invoke current(fun _=>NativeBindings.find ops table name)next
+ |Fs_table_length table next=>native_invoke current(fun _=>NativeBindings.table_length ops table)next
+ |Fs_now next=>native_invoke current(fun _=>NativeBindings.now ops tt)next
+ |Fs_install p object cloexec next=>native_invoke current(fun _=>NativeBindings.install ops p object cloexec)next
+ |Fs_resolve follow cwd path next=>native_invoke current(fun _=>NativeBindings.resolve ops follow cwd path)(fun value=>next(native_result value))
+ |Fs_parent cwd path next=>native_invoke current(fun _=>NativeBindings.parent ops cwd path)(fun value=>next(native_result value))
+ |Fs_add dir name node next=>native_invoke current(fun _=>NativeBindings.add ops dir name node)(fun _=>next)
+ |Fs_remove table name next=>native_invoke current(fun _=>NativeBindings.remove ops table name)(fun _=>next)
+ |Fs_mtime node time next=>native_invoke current(fun _=>NativeBindings.mtime ops node time)(fun _=>next)
+ |Fs_set_cwd p cwd next=>native_invoke current(fun _=>NativeBindings.set_cwd ops p cwd)(fun _=>next)
+ |Fs_poke address text next=>native_invoke current(fun _=>NativeBindings.poke ops address text)(fun _=>next)
+ |Fs_zero address size next=>native_invoke current(fun _=>NativeBindings.zero ops address size)(fun _=>next)
+ |Fs_write64 address value next=>native_invoke current(fun _=>NativeBindings.write64 ops address value)(fun _=>next)
+ |Fs_write_stat legacy address value next=>native_invoke current(fun _=>NativeBindings.write_stat ops legacy address value)(fun _=>next)
+ |Fs_normalize cwd path next=>Native.Bind
+   (Native.Call_callback exec_callables.normalize(NativeBindings.normalize ops,(cwd,path)))
+   (fun value=>Native.Invoke(fun _=>Native.opaque(current,value))(fun reply=>let '(_,value):=reply in
+    Native.Return(Native.Continue(next value))))
+ |Fs_map_lines native p ranges lines next=>Native.Return(Native.Continue(lines_step native p ranges lines next))
+ |Fs_stack_scan low high threads next=>Native.Return(Native.Continue(stack_step low high threads next))
+ end.
+Definition native_perform_program {A:Type}(initial:@filesystem_action P T N O D H F A) :=
+ Native.Loop native_step initial.
+Definition native_perform {A:Type} initial:=Native.Export(@native_perform_program A initial).
+(** Initial bytecode arguments live until the tail map/return. The resolved
+    completion is kept by bytecode through truncation while native liveness
+    may discard its unused slot, with continuation outside
+    the primitive's synchronous failure scope. A missing node uses the native
+    shared ready-unit promise and still enters the map boundary. *)
+Definition native_syscall (initial:@filesystem_action P T N O D H F (@filesystem_completion P T N O D H F)) := Native.Export
+ (Native.Borrowed_scope initial
+  (Native.Bind(native_perform_program initial)(fun completion=>match completion with
+   |Fs_return value=>Native.Return(Native.Ok value)
+   |Fs_after_unit node size next=>Native.Borrowed_scope completion
+     (match node with None=>Native.Promise_unit|Some node=>Native.Invoke(fun _=>NativeBindings.truncate ops node size)Native.Return end)
+     (fun waiting=>Native.Return(Native.Error(waiting,next)))end))
+  (fun phase=>match phase with
+   |Native.Ok value=>Native.Promise_return value
+   |Native.Error mapped=>let '(waiting,next):=mapped in
+     Native.Promise_map(fun _=>waiting)(fun _=>Native.Export(native_perform_program next))end)).
+End NativeExecution.
+Definition main:=(policy_main,@native_result,@native_perform,@native_syscall).
