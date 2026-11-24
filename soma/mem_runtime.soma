@@ -1,6 +1,7 @@
 (** Allocator publication/effect policy. Arithmetic/range plans are existing
     checked allocator operations; refs, formatting and raw zeroes stay native. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -45,4 +46,72 @@ Definition reserve_free_in {R}start stop:action R:=Free(fun values=>Free_in star
 Definition step {R}(work:action R):action R:=match work with
 |Zeroes remaining next=>match remaining with []=>next|range::remaining=>Zero range(fun _=>Zeroes remaining next)end
 |_=>work end.
-Definition main:=(@init,@reserve_at,@alloc,@reserve_free_in,@step).
+Local Notation word := PrimInt63.int.
+Local Notation "x <- c ;; d" := (Native.Bind c (fun x => d))
+  (at level 100, c at next level, right associativity).
+
+Record effects R := {
+  user_memory : unit -> option (word * word);
+  hi : unit -> word;
+  put_hi : word -> unit;
+  free : unit -> list R;
+  put_free : list R -> unit;
+  initial : word -> word -> list R;
+  round_down : word -> word;
+  round_up : word -> word;
+  bounds : word -> word -> unit;
+  reserve : word -> word -> word -> word -> list R -> option (list R * list R);
+  zero : R -> unit;
+  allocation : word -> word -> list R -> option word;
+  free_in : word -> word -> list R -> list R * list (word * word);
+  window_message : word -> word -> word -> string
+}.
+
+Definition run_step {R} (e : effects R) (loop : Native.callback (action R) result) work :=
+  let invoke {A} (primitive : unit -> A) next :=
+    Native.Invoke primitive (fun value => Native.Call_callback loop (next value)) in
+  match work with
+  | Done value => Native.Return value
+  | User_memory next => invoke (user_memory R e) next
+  | Raise message => Native.Raise_failure message
+  | Window_message start stop low next => invoke (fun _ => window_message R e start stop low) next
+  | Hi next => invoke (hi R e) next
+  | Put_hi value next => invoke (fun _ => put_hi R e value) next
+  | Free next => invoke (free R e) next
+  | Put_free values next => invoke (fun _ => put_free R e values) next
+  | Initial low high next => invoke (fun _ => initial R e low high) next
+  | Round_down address next => invoke (fun _ => round_down R e address) next
+  | Round_up address next => invoke (fun _ => round_up R e address) next
+  | Bounds low high next => invoke (fun _ => bounds R e low high) next
+  | Reserve low high start length values next =>
+      invoke (fun _ => reserve R e low high start length values) next
+  | Zero range next => invoke (fun _ => zero R e range) next
+  | Allocation alignment length values next => invoke (fun _ => allocation R e alignment length values) next
+  | Free_in start stop values next => invoke (fun _ => free_in R e start stop values)
+      (fun '(remaining,taken) => next remaining taken)
+  | Zeroes _ _ => Native.Call_callback loop (step work)
+  end.
+
+Definition run_program {R} (e : effects R) work :=
+  loop <- Native.New_callback (run_step e) ;;
+  Native.Call_callback loop work.
+
+Definition run {R} (e : effects R) work := Native.Export (run_program e work).
+Definition run_unit {R} (e : effects R) work := Native.Export (
+  value <- run_program e work ;;
+  match value with Unit => Native.Return tt
+  | _ => Native.Assert_failure "lx/mem_runtime_adapter.ml" 27 56 end).
+Definition run_boolean {R} (e : effects R) work := Native.Export (
+  value <- run_program e work ;;
+  match value with Boolean flag => Native.Return flag
+  | _ => Native.Assert_failure "lx/mem_runtime_adapter.ml" 28 71 end).
+Definition run_address {R} (e : effects R) work := Native.Export (
+  value <- run_program e work ;;
+  match value with Address address => Native.Return address
+  | _ => Native.Assert_failure "lx/mem_runtime_adapter.ml" 29 71 end).
+Definition run_pairs {R} (e : effects R) work := Native.Export (
+  value <- run_program e work ;;
+  match value with Pairs pairs => Native.Return pairs
+  | _ => Native.Assert_failure "lx/mem_runtime_adapter.ml" 30 69 end).
+
+Definition main:=(@init,@reserve_at,@alloc,@reserve_free_in,@step,@run,@run_unit,@run_boolean,@run_address,@run_pairs).

@@ -2,7 +2,7 @@ module O=Ocaml_mem_runtime_reference
 module P=Mem_runtime
 module A=Mem_runtime_adapter
 module Range=Allocator_policy
-let effects={A.user_memory=O.Guest.user_memory;hi=O.get_hi;put_hi=O.set_hi;free=O.get_free;put_free=O.set_free;
+let effects={P.user_memory=O.Guest.user_memory;hi=O.get_hi;put_hi=O.set_hi;free=O.get_free;put_free=O.set_free;
  initial=O.Policy.initial;round_down=O.round_down;round_up=O.round_up;bounds=O.Guest.set_bounds;reserve=O.Policy.reserve_at;
  zero=(fun r->O.Guest.raw_memset r.Range.start 0 r.len);allocation=O.Policy.allocation;free_in=O.Policy.reserve_free_in;
  window_message=(fun start stop low->O.Printf.sprintf "solo5 user memory [0x%x, 0x%x) does not cover 0x%x"start stop low)}
@@ -26,7 +26,7 @@ let run ?fault ?(mutate=0) ?(reserve=0) ?(allocate=0) ?(forced=false) original o
  |_->P.Pairs(O.reserve_free_in start length)
  else let action=match op with
  |0->P.init O.lo|1->P.reserve_at O.lo start length(fun value->P.Done(P.Boolean value))|2->P.alloc O.lo start length
- |_->P.reserve_free_in start length in A.run effects action)
+ |_->P.reserve_free_in start length in P.run effects action)
  with error->Error(match error with O.Fault->"fault"|_->Printexc.to_string error)in
  let published= !O.free==remaining in
  let returned=match result with Ok(P.Pairs pairs)->pairs==taken|_->false in
@@ -46,7 +46,7 @@ let long_zeroes amount=
  let run original=
   O.free:=initial;O.hi:=0x800000;let count=ref 0 in
   O.hook:=(fun name->if name="zero"then begin if !O.free!=initial then failwith "free list published before all zeroes";incr count end);
-  let result=if original then O.reserve_at 0x200000 4096 else A.boolean effects(P.reserve_at O.lo 0x200000 4096(fun value->P.Done(P.Boolean value)))in
+  let result=if original then O.reserve_at 0x200000 4096 else P.run_boolean effects(P.reserve_at O.lo 0x200000 4096(fun value->P.Done(P.Boolean value)))in
   if not result|| !count<>amount|| !O.free!=remaining then failwith "long zero plan result/identity/order changed"in
  run true;run false;O.observing:=true;O.hook:=(fun _->());
  Printf.printf "PASS: %d zero-plan entries preserve publication order/list identity with bounded stack.\n%!"amount
