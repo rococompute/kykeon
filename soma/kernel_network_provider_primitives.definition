@@ -1,0 +1,74 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import kernel_objects_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation packet := (Native.triple string word string).
+Local Abbreviation packets := (queue packet).
+Local Abbreviation address := (string * word)%type.
+OCaml Native External Type socket_view (F : Type) := "Kernel_network.socket_view".
+OCaml Native External Type object_view (K : Type) := "Kernel_network.object_view".
+OCaml Native External Type object_view_kind (K : Type) := "Kernel_network.object_kind".
+OCaml Native External Type socket_field := "Kernel_network.socket_field".
+OCaml Native External Type net_data := "Kernel_network.network_intrinsics".
+
+OCaml Native External Value socket_kind : sock -> object_view_kind sock := "Kernel_network.make_socket_kind".
+OCaml Native Constructor pair_kind : unit -> object_view_kind sock := "Kernel_network.Object_pair" 0.
+OCaml Native Constructor other_kind : unit -> object_view_kind sock := "Kernel_network.Object_other" 0.
+OCaml Native Variant Dispatch select_kind : forall (R : Type),
+  (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) ->
+  (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) ->
+  (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) ->
+  (sock -> R) -> okind -> R :=
+  ["Reg" DiscardPayload; "Dirh" DiscardPayload; "Tty" DiscardPayload;
+   "PipeR" DiscardPayload; "PipeW" DiscardPayload; "Sockpair" DiscardPayload;
+   "Event" DiscardPayload; "Epoll" DiscardPayload; "Timer" DiscardPayload;
+   "Null"; "Zero"; "Rand"; "Sock"].
+OCaml Native Record Factory build_object : word -> object_view_kind sock -> object_view sock :=
+  "object_flags" "object_type".
+OCaml Native Record Factory build_socket :
+  word -> word -> option flow -> bool -> bool -> word -> word -> option address -> word ->
+  socket_view flow :=
+  "socket_domain" "socket_type" "socket_flow" "socket_connecting" "socket_eof"
+  "socket_error" "socket_port" "socket_peer" "socket_generation".
+OCaml Native Get AsFunction flags : obj -> word := "fl".
+OCaml Native Get AsFunction kind : obj -> okind := "k".
+OCaml Native Get AsFunction domain : sock -> word := "domain".
+OCaml Native Get AsFunction socket_type : sock -> word := "stype".
+OCaml Native Get AsFunction active_flow : sock -> option flow := "flow".
+OCaml Native Get AsFunction connecting : sock -> bool := "connecting".
+OCaml Native Get AsFunction eof : sock -> bool := "eof".
+OCaml Native Get AsFunction error : sock -> word := "serr".
+OCaml Native Get AsFunction port : sock -> word := "lport".
+OCaml Native Get AsFunction peer : sock -> option address := "peer".
+OCaml Native Get AsFunction generation : sock -> word := "sgen".
+OCaml Native Get AsFunction buffer : sock -> Native.text_buffer := "rx".
+OCaml Native Get AsFunction datagrams : sock -> packets := "udpq".
+OCaml Native Set AsFunction put_connecting : sock -> bool -> unit := "connecting".
+OCaml Native Set AsFunction put_eof : sock -> bool -> unit := "eof".
+OCaml Native Set AsFunction put_error : sock -> word -> unit := "serr".
+OCaml Native Set AsFunction put_port : sock -> word -> unit := "lport".
+OCaml Native Set AsFunction put_generation : sock -> word -> unit := "sgen".
+OCaml Native Set AsFunction put_flow : sock -> option flow -> unit := "flow".
+OCaml Native Set AsFunction put_peer : sock -> option address -> unit := "peer".
+OCaml Native External Value read_field :
+  (sock -> word) -> (sock -> word) -> (sock -> bool) -> (sock -> bool) ->
+  (sock -> word) -> (sock -> word) -> (sock -> word) -> (bool -> word) ->
+  sock -> socket_field -> word := "Kernel_network.read_socket_field".
+OCaml Native External Value write_field :
+  (sock -> bool -> unit) -> (sock -> bool -> unit) -> (sock -> word -> unit) ->
+  (sock -> word -> unit) -> (sock -> word -> unit) -> (unit -> unit) ->
+  sock -> socket_field -> word -> unit := "Kernel_network.write_socket_field".
+OCaml Native External Value int_of_bool : bool -> word := "Bool.to_int".
+OCaml Native External Value append : Native.text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value is_empty : packets -> bool := "Queue.is_empty".
+OCaml Native External Value peek : packets -> packet := "Queue.peek".
+OCaml Native External Value peek_opt : packets -> option packet := "Queue.peek_opt".
+OCaml Native External Value text_length : string -> word := "String.length".
+OCaml Native External Value text_get : string -> word -> ascii := "String.get".
+OCaml Native External Value code : ascii -> word := "Char.code".
+OCaml Native External Value slice : string -> word -> word -> string := "String.sub".
+OCaml Native Record Factory build_data :
+  (string -> word) -> (string -> word -> word) -> (string -> word -> word -> string) -> net_data :=
+  "data_length" "data_byte" "data_slice".

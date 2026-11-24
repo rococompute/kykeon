@@ -49,3 +49,69 @@ let () =
   assert (frozen_sock = generated_sock && frozen_pipe_bytes = generated_pipe);
   Printf.printf "PASS: raw sockets and pipes preserve borrowed aliases, live mutation and allocation (%g/%g B).\n"
     generated_sock generated_pipe
+
+let () =
+  let invalid () = raise Exit in
+  let view, (state, (get, (set, (set_peer, (set_flow, (append, (empty, (peek, peek_opt)))))))) =
+    Kernel_network_provider.socket_operations invalid in
+  let initial = Policy.initial_socket 2 1 in
+  let socket = Source.socket 16 initial in
+  let raw kind : Storage.obj = { k = kind; fl = 17; pos = 0; refs = 1; opath = "" } in
+  let pipe = Source.idle_pipe 16 in
+  let owner = raw (Storage.Sock socket) in
+  let snap = view owner in
+  assert (snap.Policy.object_flags = 17);
+  (match snap.object_type with Policy.Object_socket found -> assert (found == socket) | _ -> assert false);
+  owner.k <- Storage.Sockpair { rx = pipe; tx = pipe; creator_pid = 13 };
+  assert ((view owner).object_type = Policy.Object_pair);
+  List.iter (fun kind -> assert ((view (raw kind)).object_type = Policy.Object_other))
+    [Storage.Null; Storage.Zero; Storage.Rand; Storage.PipeR pipe; Storage.PipeW pipe];
+  assert (state socket = initial);
+  assert (get socket Policy.Socket_domain = 2 && get socket Policy.Socket_type = 1);
+  (try set socket Policy.Socket_type 11; assert false with Exit -> ());
+  (try set socket Policy.Socket_domain 11; assert false with Exit -> ());
+  let mismatches = ref 0 in
+  let values = [0; 1; -1; min_int; max_int] in
+  for index = 0 to 49_999 do
+    let value = List.nth values (index mod List.length values) in
+    set socket Policy.Socket_connecting value;
+    set socket Policy.Socket_eof value;
+    set socket Policy.Socket_error value;
+    set socket Policy.Socket_port value;
+    set socket Policy.Socket_generation value;
+    if socket.connecting <> (value <> 0) || socket.eof <> (value <> 0) ||
+       get socket Policy.Socket_connecting <> Bool.to_int socket.connecting ||
+       get socket Policy.Socket_eof <> Bool.to_int socket.eof ||
+       get socket Policy.Socket_error <> value || get socket Policy.Socket_port <> value ||
+       get socket Policy.Socket_generation <> value then incr mismatches
+  done;
+  assert (!mismatches = 0);
+  let ip = Bytes.to_string (Bytes.of_string "live.ip")
+  and data = Bytes.to_string (Bytes.of_string "payload") in
+  let peer = ip, -1 in
+  let flow : Net.flow =
+    { read = (fun () -> Lwt.return `Eof);
+      write = (fun _ -> Lwt.return (Ok ())); close = (fun () -> Lwt.return_unit) } in
+  set_peer socket peer;
+  set_flow socket flow;
+  append socket data;
+  let current = state socket in
+  assert (Option.get current.socket_peer == peer && Option.get current.socket_flow == flow);
+  assert (current.socket_connecting && current.socket_eof && current.socket_generation = max_int);
+  assert (Buffer.contents socket.rx = data && empty socket && peek_opt socket = None);
+  (try ignore (peek socket); assert false with Queue.Empty -> ());
+  Queue.add (ip, -1, data) socket.udpq;
+  let observe ((got_ip, got_port), got_data) =
+    assert (got_ip == ip && got_port = -1 && got_data == data) in
+  assert (not (empty socket) && Queue.length socket.udpq = 1);
+  observe (peek socket);
+  observe (Option.get (peek_opt socket));
+  assert (Queue.length socket.udpq = 1);
+  let text = Bytes.to_string (Bytes.init 256 Char.chr) in
+  let native = Kernel_network_provider.data_operations in
+  assert (native.data_length text = String.length text);
+  for offset = 0 to 255 do
+    assert (native.data_byte text offset = offset)
+  done;
+  assert (native.data_slice text 11 237 = String.sub text 11 237);
+  Printf.printf "PASS: checked live network views, sockets and datagram projections match native storage across 50,000 mutations.\n"

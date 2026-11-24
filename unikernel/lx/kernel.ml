@@ -730,8 +730,11 @@ let write_sockaddr domain address length_pointer ip port =
 
 module Network = Kernel_network
 module Network_runtime = Kernel_network
-let network_native = {Network.data_length=String.length;data_byte=(fun text offset -> Char.code text.[offset]);data_slice=String.sub}
-let network_effects th arg = {
+let network_native = Kernel_network_provider.data_operations
+let network_effects =
+ let view, (state, (get, (set, (peer, (flow, (append, (queue_empty, (queue_peek, queue_peek_opt)))))))) =
+   Kernel_network_provider.socket_operations (fun () -> assert false) in
+ fun th arg -> {
   Network_runtime.NativeBindings.arg; pid=(fun p -> p.process_state.Process.proc_pid);
   pipe=Kernel_network_storage.make_pipe_storage;
   pair=(fun flags creator rx tx -> mkobj ~fl:flags (Sockpair {rx;tx;creator_pid=creator}));
@@ -740,29 +743,18 @@ let network_effects th arg = {
   install=(fun p object_ cloexec -> install_fd ~cloexec p object_);
   write16=Guest.set_u16; write32=Guest.set_u32; read32=Guest.get_u32;
   fd=(fun p number -> Option.map (fun f -> f.obj) (get_fd p number));
-  view=(fun o -> {Network.object_flags=o.fl;object_type=(match o.k with Sock k -> Network.Object_socket k | Sockpair _ -> Network.Object_pair | _ -> Network.Object_other)});
-  state=(fun k -> {Network.socket_domain=k.domain;socket_type=k.stype;socket_flow=k.flow;socket_connecting=k.connecting;
-    socket_eof=k.eof;socket_error=k.serr;socket_port=k.lport;socket_peer=k.peer;socket_generation=k.sgen});
-  get=(fun k -> function Network.Socket_type -> k.stype | Network.Socket_domain -> k.domain
-    | Network.Socket_connecting -> Bool.to_int k.connecting | Network.Socket_eof -> Bool.to_int k.eof
-    | Network.Socket_error -> k.serr | Network.Socket_port -> k.lport | Network.Socket_generation -> k.sgen);
-  set=(fun k field value -> match field with Network.Socket_connecting -> k.connecting <- value <> 0
-    | Network.Socket_eof -> k.eof <- value <> 0 | Network.Socket_error -> k.serr <- value | Network.Socket_port -> k.lport <- value
-    | Network.Socket_generation -> k.sgen <- value | Network.Socket_type | Network.Socket_domain -> assert false);
-  peer=(fun k peer -> k.peer <- Some peer);
+  view; state; get; set; peer;
   read_address=read_sockaddr; write_address=write_sockaddr;
   stack=(fun () -> !Net.stack); local_ip=(fun net -> net.Net.local_ip ()); allowed=(fun ip port -> !Net.allowed ip port);
   denied=(fun p ip port -> Log.info (fun m -> m "[%d] connect to %s:%d denied by egress policy" p.process_state.Process.proc_pid ip port));
   trace=(fun () -> !trace);
   log_connect=(fun p ip port -> Log.info (fun m -> m "[%d] connect %s:%d" p.process_state.Process.proc_pid ip port));
   connect=(fun net ip port -> net.Net.connect ip port); async=Lwt.async;
-  flow=(fun k flow -> k.flow <- Some flow); append=(fun k data -> Buffer.add_string k.rx data); read=(fun flow -> flow.Net.read ());
+  flow; append; read=(fun flow -> flow.Net.read ());
   notify;
   log_failed=(fun p ip port message -> Log.info (fun m -> m "[%d] connect %s:%d failed: %s" p.process_state.Process.proc_pid ip port message));
   peek=Guest.peek;read64=Guest.get_u64;write64=Guest.set_u64;
-  queue_empty=(fun k -> Queue.is_empty k.udpq);
-  queue_peek=(fun k -> let ip,port,data=Queue.peek k.udpq in (ip,port),data);
-  queue_peek_opt=(fun k -> Option.map (fun (ip,port,data) -> (ip,port),data) (Queue.peek_opt k.udpq));
+  queue_empty; queue_peek; queue_peek_opt;
   builder=Buffer.create;builder_length=Buffer.length;builder_append=Buffer.add_string;
   builder_char=(fun builder byte -> Buffer.add_char builder (Char.chr byte));
   log_dns=(fun builder -> Log.info (fun m -> m "udp send: dns query %s" (Buffer.contents builder)));

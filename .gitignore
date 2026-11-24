@@ -803,3 +803,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_command_tools.ml
 
 /unikernel/lx/shell_command_tools.mli
+
+/unikernel/lx/kernel_network_provider.ml
+
+/unikernel/lx/kernel_network_provider.mli

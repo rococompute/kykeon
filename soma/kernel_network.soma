@@ -434,4 +434,33 @@ Definition carry_socket_view {F B Q P R : Type}
     (socket_connecting snapshot) receive (socket_eof snapshot) (socket_error snapshot)
     (socket_port snapshot) (socket_peer snapshot) datagrams idle (socket_generation snapshot).
 
-Definition main := (@pump,@complete,@control,@perform,policy_main,@carry_socket_view).
+Definition make_socket_kind {K : Type} := @Object_socket K.
+
+Definition read_socket_field {K : Type}
+    (kind domain : K -> PrimInt63.int) (connecting eof : K -> bool)
+    (error port generation : K -> PrimInt63.int) (int_of_bool : bool -> PrimInt63.int)
+    socket field :=
+  match field with
+  | Socket_type => kind socket
+  | Socket_domain => domain socket
+  | Socket_connecting => int_of_bool (connecting socket)
+  | Socket_eof => int_of_bool (eof socket)
+  | Socket_error => error socket
+  | Socket_port => port socket
+  | Socket_generation => generation socket
+  end.
+
+Definition write_socket_field {K : Type}
+    (connecting eof : K -> bool -> unit)
+    (error port generation : K -> PrimInt63.int -> unit)
+    (invalid : unit -> unit) socket field value :=
+  match field with
+  | Socket_connecting => connecting socket (negb (PrimInt63.eqb value zero))
+  | Socket_eof => eof socket (negb (PrimInt63.eqb value zero))
+  | Socket_error => error socket value
+  | Socket_port => port socket value
+  | Socket_generation => generation socket value
+  | Socket_type | Socket_domain => invalid tt
+  end.
+
+Definition main := (@pump,@complete,@control,@perform,policy_main,@carry_socket_view, @make_socket_kind, @read_socket_field, @write_socket_field).

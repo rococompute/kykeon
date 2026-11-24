@@ -1,0 +1,55 @@
+(** Read the real kernel network owners and bind the mutable socket slots. *)
+From Soma Require Import Native.
+Import kernel_objects_native kernel_network_provider_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition datagram_view {A B C : Type} (packet : Native.triple A B C) : (A * B) * C :=
+  match packet with Native.Triple ip port body => ((ip,port),body) end.
+
+Definition socket_operations :=
+  Native.Export (
+    socket_kind <- raw socket_kind ;; pair_kind <- raw pair_kind ;; other_kind <- raw other_kind ;;
+    classify <- raw (select_kind (object_view_kind sock)) ;; object <- raw build_object ;; flags <- raw flags ;; kind <- raw kind ;;
+    snapshot <- raw build_socket ;; domain <- raw domain ;; typ <- raw socket_type ;; flow <- raw active_flow ;;
+    connecting <- raw connecting ;; eof <- raw eof ;; error <- raw error ;;
+    port <- raw port ;; peer <- raw peer ;; generation <- raw generation ;;
+    store_connecting <- raw put_connecting ;; store_eof <- raw put_eof ;; store_error <- raw put_error ;;
+    store_port <- raw put_port ;; store_generation <- raw put_generation ;;
+    store_flow <- raw put_flow ;; store_peer <- raw put_peer ;;
+    read <- raw read_field ;; write <- raw write_field ;; int_of_bool <- raw int_of_bool ;;
+    buffer <- raw buffer ;; append <- raw append ;; queue <- raw datagrams ;;
+    empty <- raw is_empty ;; peek <- raw peek ;; peek_opt <- raw peek_opt ;;
+    Native.Return (fun invalid =>
+      let other _ := other_kind in
+      let pair _ := pair_kind in
+      let view owner := object (flags owner)
+        (classify other other other other other pair other
+          other other other other other socket_kind (kind owner)) in
+      let state socket := snapshot (domain socket) (typ socket) (flow socket)
+        (connecting socket) (eof socket) (error socket) (port socket) (peer socket) (generation socket) in
+      let get := read typ domain connecting eof error port generation int_of_bool in
+      let set := write store_connecting store_eof store_error store_port store_generation invalid in
+      let set_peer socket address := store_peer socket (Some address) in
+      let set_flow socket owner := store_flow socket (Some owner) in
+      let append_data socket data := append (buffer socket) data in
+      let queue_empty socket := empty (queue socket) in
+      let queue_peek socket := datagram_view (peek (queue socket)) in
+      let queue_peek_opt socket :=
+        match peek_opt (queue socket) with
+        | Some packet => Some (datagram_view packet)
+        | None => None
+        end in
+      (view,(state,(get,(set,(set_peer,(set_flow,(append_data,
+        (queue_empty,(queue_peek,queue_peek_opt))))))))))).
+
+
+Definition data_operations :=
+  Native.Export (
+    length <- raw text_length ;; get <- raw text_get ;; code <- raw code ;;
+    slice <- raw slice ;; build <- raw build_data ;;
+    Native.Return (build length (fun text offset => code (get text offset)) slice)).
+
+Definition main := (socket_operations,data_operations).
