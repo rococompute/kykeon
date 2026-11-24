@@ -1,15 +1,15 @@
-(copy_files# ../../{boot_arguments,boot_arguments_bindings,soma_effect,soma_handles,soma_nat,uint63}.ml)
+(copy_files# ../../{boot_arguments,boot_arguments_bindings,soma_effect,soma_handles,soma_nat,uint63,soma_variant_b10206b304161f84bd04af23fc62748789a2d97c47b36dc81c55fd635fbe8ed8}.ml)
 (copy_files# ../../boot_arguments.mli)
 (copy_files# ../boot_arguments_adapter.ml)
 (rule
  (target arguments_production.ml)
- (deps extract-arguments.py ../../../unikernel.ml)
- (action (run python3 %{dep:extract-arguments.py} %{dep:../../../unikernel.ml} %{target})))
+ (deps extract-arguments.py ../../../unikernel.ml ../../boot_outer_arguments.rendered)
+ (action (run python3 %{dep:extract-arguments.py} %{dep:../../../unikernel.ml} %{dep:../../boot_outer_arguments.rendered} %{target})))
 (executable
  (name boot_arguments_test)
  (modes byte exe)
  (enabled_if (= %{context_name} "default"))
- (modules boot_arguments boot_arguments_adapter boot_arguments_bindings soma_effect soma_handles soma_nat uint63 boot_arguments_probe ocaml_arguments_reference arguments_production boot_arguments_test)
+ (modules boot_arguments boot_arguments_adapter boot_arguments_bindings soma_effect soma_handles soma_nat uint63 soma_variant_b10206b304161f84bd04af23fc62748789a2d97c47b36dc81c55fd635fbe8ed8 boot_arguments_probe ocaml_arguments_reference arguments_production boot_arguments_test)
  (libraries cmdliner lwt))
 (rule
  (alias runtest)
