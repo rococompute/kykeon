@@ -12,5 +12,5 @@ let high_init_effects =
     (fun lo hi delta page cow_lo cow_hi -> { Guest.lo; hi; delta; page; cow_lo; cow_hi })
     (fun window -> ((window.Guest.lo,window.Guest.hi),window.Guest.delta))
     Guest.high_base Mem.lo (fun () -> !Mem.hi)
-    Guest.space_new Guest.space_new_ro Hashtbl.create O.hvm_page Guest.Fault
+    Guest.space_new Guest.space_new_ro Hashtbl.create hvm_page Guest.Fault
 
