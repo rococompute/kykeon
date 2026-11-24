@@ -1,0 +1,4 @@
+Theorem public_expansion_uses_the_checked_entry :
+  parameter_value = Native.Export (
+    Native.Bind (Native.Call_callback run tt) (Native.Call_callback label_expansion)).
+Proof. reflexivity. Qed.

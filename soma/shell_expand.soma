@@ -194,4 +194,54 @@ Definition parameter_value (format_nat : nat -> string) to_word to_nat nounset p
       match found with Some _ => finish found | None => match array_fallback name with
         Some base => Parameter_get base finish | None => finish None end end)
   end.
-Definition main := (parse_parameter, array_fallback, split_replacement, replace_pattern, change_case, parameter_value).
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import shell_expand_execution.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+
+Definition attempt_arithmetic (arith : string -> word) text :=
+ Native.Protect (Native.Invoke (fun _ => arith text)
+    (fun value => Native.Return (Some value)))
+   (fun error =>
+    is_arithmetic <- Native.Call_callback arith_error error ;;
+    if is_arithmetic then Native.Return None else Native.Throw error).
+
+Definition driver (get : string -> option string) (set : string -> string -> unit)
+    (expand pattern : string -> promise string) (arith : string -> word)
+    (report : string -> promise unit)
+    (run : Native.callback parameter_action (promise string)) current :=
+ match current with
+ | Parameter_done value => Native.Promise_return value
+ | Parameter_get name next =>
+     Native.Invoke (fun _ => get name) (fun value => Native.Call_callback run (next value))
+ | Parameter_set name value next =>
+     Native.Invoke (fun _ => set name value) (fun _ => Native.Call_callback run next)
+ | Parameter_word text next =>
+     Native.Promise_bind (fun _ => expand text)
+       (fun value => Native.Export (Native.Call_callback run (next value)))
+ | Parameter_pattern text next =>
+     Native.Promise_bind (fun _ => pattern text)
+       (fun value => Native.Export (Native.Call_callback run (next value)))
+ | Parameter_arith text next =>
+     Native.Bind (attempt_arithmetic arith text)
+       (fun value => Native.Call_callback run (next value))
+ | Parameter_unbound name =>
+     Native.Bind (Native.Call_callback unbound name) Native.Throw
+ | Parameter_fatal message status =>
+     Native.Promise_bind (fun _ => report message) (fun _ => Native.Export (
+       Native.Bind (Native.Call_callback exit_shell status) Native.Promise_fail))
+ end.
+
+Definition run_checked nounset positions get set expand pattern arith report spec :=
+ Native.Export (
+   format <- Native.Call_callback decimal tt ;;
+   to_word <- Native.Call_callback to_word tt ;;
+   checked <- Native.Call_callback checked_index tt ;;
+   invalid <- Native.Call_callback invalid_index tt ;;
+   let checked_nat := checked (fun _ => invalid "shell expansion index") in
+   run <- Native.New_callback (driver get set expand pattern arith report) ;;
+   Native.Call_callback run (parameter_value format to_word checked_nat nounset positions spec)).
+
+Definition main := (parse_parameter, array_fallback, split_replacement, replace_pattern, change_case, parameter_value,run_checked).

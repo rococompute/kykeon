@@ -1,0 +1,11 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Local Notation word := PrimInt63.int.
+OCaml Native External Value decimal : nat -> string := "string_of_int".
+OCaml Native External Value to_word : nat -> word := "Fun.id".
+OCaml Native External Value checked_index : (unit -> nat) -> word -> nat := "Shell_api.checked_index".
+OCaml Native External Value invalid_index : string -> nat := "invalid_arg".
+OCaml Native Tag arith_error : exception_value -> bool := "Shell_io.Layout.Arith_error" 1.
+OCaml Native Constructor unbound : string -> exception_value := "Shell_io.Layout.Unbound" 1.
+OCaml Native Constructor exit_shell : nat -> exception_value := "Shell_io.Layout.Exit_shell" 1.

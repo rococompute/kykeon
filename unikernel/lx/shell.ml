@@ -102,23 +102,7 @@ let arith ~get ~set expr =
 let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
 
 (* Interpret parameter-expansion effects; all operator decisions are Soma. *)
-let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error spec =
-  let module E = Shell_expand in
-  let checked_nat value =
-    Shell_api.checked_index (fun () -> invalid_arg "shell expansion index") value in
-  let rec perform = function
-    | E.Parameter_done value -> Lwt.return value
-    | E.Parameter_get (name, continue) -> perform (continue (get name))
-    | E.Parameter_set (name, value, continue) -> set name value; perform continue
-    | E.Parameter_word (text, continue) -> word text >>= fun value -> perform (continue value)
-    | E.Parameter_pattern (text, continue) -> pattern text >>= fun value -> perform (continue value)
-    | E.Parameter_arith (text, continue) ->
-        let result = try Some (arith text) with Arith_error _ -> None in
-        perform (continue result)
-    | E.Parameter_unbound name -> raise (Unbound name)
-    | E.Parameter_fatal (message, status) -> report_error message >>= fun () -> Lwt.fail (Exit_shell status)
-  in
-  perform (E.parameter_value string_of_int Fun.id checked_nat nounset pos spec)
+let parameter_value = Shell_expand_runtime.parameter_value
 
 (* ---------- words ----------
 

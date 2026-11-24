@@ -77,3 +77,41 @@ let () =
     [""; "^^"; "^"; ",,"; ","; "@Q"; ":0:10"; "/#*/R"; "/%*/R"])
     [String.make (1024 * 1024) 'a'; String.init 65536 (fun i -> Char.chr (i mod 256))];
   Printf.printf "PASS: %d parameter results, errors, environments and ordered effects match OCaml.\n" !checked
+
+let () =
+ let key = Lwt.new_key () in
+ let fault = Failure (Bytes.to_string (Bytes.of_string "nested provider fault")) in
+ let run expand mode =
+  let events = ref [] in
+  let pending, wake = Lwt.task () in
+  Lwt.on_cancel pending (fun () -> events := ("cancel", Lwt.get key) :: !events);
+  let word text =
+   events := (text, Lwt.get key) :: !events;
+   match mode with
+   | 0 -> raise fault
+   | 1 -> Lwt.fail fault
+   | 2 | 3 -> pending
+   | _ -> Lwt.return text in
+  let evaluate () =
+   expand ~nounset:false ~pos:[] ~get:(fun _ -> None) ~set:(fun _ _ -> ())
+    ~word ~pattern:word ~arith:(fun _ -> assert false)
+    ~report_error:(fun _ -> assert false) "missing:-native" in
+  let state promise = match Lwt.state promise with
+   | Lwt.Sleep -> "sleep"
+   | Lwt.Return value -> value
+   | Lwt.Fail error when error == fault -> "rejected"
+   | Lwt.Fail Lwt.Canceled -> "canceled"
+   | Lwt.Fail error -> raise error in
+  let result =
+   match Lwt.with_value key (Some "caller") evaluate with
+   | exception error when error == fault -> "thrown","thrown"
+   | promise ->
+       let before = state promise in
+       if mode = 2 then Lwt.wakeup wake "done"
+       else if mode = 3 then Lwt.cancel promise;
+       before,state promise in
+  result,List.rev !events in
+ for mode = 0 to 4 do
+  assert (run (fun ~nounset ~pos ~get ~set -> R.var_value ~get ~set ~nounset ~pos) mode = run Shell.parameter_value mode)
+ done;
+ print_endline "PASS: parameter expansion preserves nested promise phases, exact faults and saved Lwt scope."

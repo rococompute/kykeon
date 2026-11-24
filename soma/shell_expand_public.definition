@@ -1,0 +1,20 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Local Notation word := PrimInt63.int.
+Local Notation get_value := (string -> option string).
+Local Notation set_value := (string -> string -> unit).
+Local Notation expand := (string -> promise string).
+Local Notation arithmetic := (string -> word).
+Local Notation report := (string -> promise unit).
+
+OCaml Native Callable expansion :=
+ forall (nounset : bool) (pos : list string) (get : get_value) (set : set_value)
+   (word : expand) (pattern : expand) (arith : arithmetic) (report_error : report),
+ string -> promise string.
+OCaml Native External Value run :
+ bool -> list string -> get_value -> set_value -> expand -> expand -> arithmetic -> report ->
+ string -> promise string := "Shell_expand.run_checked".
+OCaml Native Wrap AtFullApplication label_expansion :
+ (bool -> list string -> get_value -> set_value -> expand -> expand -> arithmetic -> report ->
+  string -> promise string) -> expansion.

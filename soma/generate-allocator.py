@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_expand_runtime': ("shell_expand_runtime", {"public_expansion_uses_the_checked_entry"},
+                               {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'kernel_public_object': ("kernel_public_object", {"explicit_flags_are_borrowed", "explicit_path_is_borrowed"},
                              {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2824,6 +2827,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_expand_runtime': ("shell_expand_public.definition",),
+
     "shell_arith": ("shell_arith_primitives.definition",),
     'kernel_public_object': ("kernel_objects_native.definition", "kernel_public_object_primitives.definition"),
 
