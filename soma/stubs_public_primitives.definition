@@ -1,0 +1,56 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+Local Notation input := (unit -> promise string).
+Local Notation reply := (option (Native.triple word string string)).
+OCaml Native External Type rule := "Stubs_policy.rule".
+OCaml Native External Type grammar := "Stubs_policy.intrinsics".
+OCaml Native External Type buffer_operations := "Stubs_policy.buffer_operations".
+OCaml Native External Type runtime := "Stubs_policy.runtime_intrinsics".
+OCaml Native External Type runtime_storage := "Stubs_policy.vfs_operations".
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type kind := "Vfs.kind".
+
+OCaml Native External Value prepared : Native.triple grammar buffer_operations runtime :=
+  "Stubs_formatting.native".
+OCaml Native External Value read_rules_path : string := "Stubs_policy.rules_path".
+OCaml Native External Value read_log_path : string := "Stubs_policy.log_path".
+OCaml Native External Value not_repository : string := "Stubs_policy.not_repo".
+OCaml Native External Value default_rules : list rule := "Stubs_policy.defaults".
+OCaml Native External Value unescape_with :
+  grammar -> buffer_operations -> string -> string := "Stubs_policy.native_unescape".
+OCaml Native External Value cut_with :
+  grammar -> buffer_operations -> string -> string -> option (string * string) :=
+  "Stubs_policy.cut_with".
+OCaml Native External Value parse_with :
+  grammar -> buffer_operations -> string -> option rule := "Stubs_policy.parse_line_with".
+OCaml Native External Value match_rule : list string -> list string -> bool := "Stubs_policy.matches".
+OCaml Native External Value find_rule : list rule -> list string -> option rule := "Stubs_policy.find".
+OCaml Native External Value git_with : grammar -> list string -> list string := "Stubs_policy.git_args".
+OCaml Native External Value log_debug : (unit -> string) -> unit := "Stubs_formatting.debug".
+OCaml Native Constructor builtin_kind : string -> kind := "Vfs.Builtin" 1.
+OCaml Native External Value make_node : kind -> word -> node := "Vfs.mk".
+
+OCaml Native External Callback prepare_storage :
+  (string -> option rule) -> ((unit -> string) -> unit) ->
+  (Native.callback string (Native.callback word node)) -> runtime_storage := "Stubs_policy_native.make_storage".
+OCaml Native External Value load_rules :
+  runtime -> runtime_storage -> unit -> promise (list rule) := "Stubs_policy.runtime_file_rules".
+OCaml Native External Value append_record :
+  runtime -> runtime_storage -> string -> list string -> word -> promise unit :=
+  "Stubs_policy.runtime_record".
+OCaml Native External Value dispatch_run :
+  runtime -> runtime_storage -> string -> list string -> promise reply := "Stubs_policy.native_run".
+OCaml Native External Value install_rules :
+  runtime -> runtime_storage -> unit -> promise unit := "Stubs_policy.runtime_install".
+
+OCaml Native Callable record_entry :=
+  forall (cwd : string), list string -> word -> promise unit.
+OCaml Native Wrap AtFullApplication record_label :
+  (string -> list string -> word -> promise unit) -> record_entry.
+OCaml Native Callable run_entry :=
+  forall (cwd : string), list string -> forall (stdin : input), promise reply.
+OCaml Native Wrap AtFullApplication run_labels :
+  (string -> list string -> input -> promise reply) -> run_entry.

@@ -327,3 +327,23 @@ let () =
      ) [None; Some Logs.Info; Some Logs.Debug])
    ~finally:(fun () -> Logs.set_level prior_level; Logs.set_reporter prior_reporter);
  Printf.printf "PASS: actual Logs filtering, rendering order, bytes and exception identity.\n%!"
+
+let () =
+ let module Old = Ocaml_stubs_public_reference in
+ assert (Stubs.native == Old.native && Stubs.storage == Old.storage);
+ assert (Stubs.runtime_native == Old.runtime_native);
+ assert (Stubs.runtime_storage.P.read == Old.runtime_storage.P.read);
+ assert (Stubs.defaults == Old.defaults);
+ assert (Stubs.matches == Old.matches && Stubs.find == Old.find);
+ List.iter (fun text ->
+   assert (Stubs.unescape text = Old.unescape text);
+   assert (Stubs.cut "=>" text = Old.cut "=>" text);
+   assert (Stubs.parse_line text = Old.parse_line text)
+ ) [""; "git status=>0 | borrowed\\toutput"; "node=>127 || missing"; "bad=>bad"];
+ let input () = failwith "stub unexpectedly read stdin" in
+ List.iter (fun argv ->
+   let fresh = Lwt_main.run (Stubs.run ~cwd:"/" argv ~stdin:input) in
+   let frozen = Lwt_main.run (Old.run ~cwd:"/" argv ~stdin:input) in
+   assert (fresh = frozen)
+ ) [[]; ["git"; "--version"]; ["gnu-make-unsupported"]; ["node"; "--version"]];
+ print_endline "PASS: generated Stubs public entry points match the frozen bindings and share native provider aliases."

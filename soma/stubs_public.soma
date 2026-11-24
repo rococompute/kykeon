@@ -1,0 +1,73 @@
+(** The default shell action hook uses the checked stub rules and records each
+    invocation in the VFS. Native output, logger, and storage aliases are
+    shared by the public parser and command entry points. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import stubs_public_primitives.
+
+Local Notation word := PrimInt63.int.
+Local Notation reply := (option (Native.triple word string string)).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record public_stubs := {
+  api_native : grammar;
+  api_storage : buffer_operations;
+  api_runtime_native : runtime;
+  api_runtime_storage : runtime_storage;
+  api_rules_path : string;
+  api_log_path : string;
+  api_not_repo : string;
+  api_defaults : list rule;
+  api_unescape : string -> string;
+  api_cut : string -> string -> option (string * string);
+  api_parse_line : string -> option rule;
+  api_matches : list string -> list string -> bool;
+  api_find : list rule -> list string -> option rule;
+  api_git_args : list string -> list string;
+  api_file_rules : unit -> promise (list rule);
+  api_record : record_entry;
+  api_run : run_entry;
+  api_install : unit -> promise unit
+}.
+
+Definition run_without_input (run : string -> list string -> promise reply) (cwd : string) (argv : list string)
+    (_ : unit -> promise string) : promise reply := run cwd argv.
+
+Definition assemble : Native.program public_stubs :=
+  bundle <- Native.Call_callback prepared tt ;;
+  let '(Native.Triple grammar buffer runtime) := bundle in
+  rules_path <- Native.Call_callback read_rules_path tt ;;
+  log_path <- Native.Call_callback read_log_path tt ;;
+  not_repo <- Native.Call_callback not_repository tt ;;
+  defaults <- Native.Call_callback default_rules tt ;;
+  unescape <- Native.Call_callback unescape_with tt ;;
+  cut <- Native.Call_callback cut_with tt ;;
+  parse <- Native.Call_callback parse_with tt ;;
+  matches <- Native.Call_callback match_rule tt ;;
+  find <- Native.Call_callback find_rule tt ;;
+  git_args <- Native.Call_callback git_with tt ;;
+  debug <- Native.Call_callback log_debug tt ;;
+  make <- Native.Call_callback make_node tt ;;
+  node <- Native.New_callback2 (fun _ name mode =>
+    kind <- Native.Call_callback builtin_kind name ;;
+    Native.Return (make kind mode)) ;;
+  let parse_line := parse grammar buffer in
+  storage <- Native.Call_callback prepare_storage (parse_line,(debug,node)) ;;
+  load <- Native.Call_callback load_rules tt ;;
+  append <- Native.Call_callback append_record tt ;;
+  run <- Native.Call_callback dispatch_run tt ;;
+  install <- Native.Call_callback install_rules tt ;;
+  record <- Native.Call_callback record_label (append runtime storage) ;;
+  execute <- Native.Call_callback run_labels (run_without_input (run runtime storage)) ;;
+  Native.Return {|
+    api_native := grammar; api_storage := buffer; api_runtime_native := runtime; api_runtime_storage := storage;
+    api_rules_path := rules_path; api_log_path := log_path; api_not_repo := not_repo; api_defaults := defaults;
+    api_unescape := unescape grammar buffer; api_cut := cut grammar buffer; api_parse_line := parse_line;
+    api_matches := matches; api_find := find; api_git_args := git_args grammar;
+    api_file_rules := load runtime storage; api_record := record; api_run := execute; api_install := install runtime storage
+  |}.
+
+Definition bindings := Native.Export assemble.
+Definition main := bindings.

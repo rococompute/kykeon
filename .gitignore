@@ -598,3 +598,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/tar_fields_native.mli
 /unikernel/lx/shell_command_envelope_native.ml
 /unikernel/lx/shell_command_envelope_native.mli
+
+/unikernel/lx/stubs.ml
+
+/unikernel/lx/stubs.mli

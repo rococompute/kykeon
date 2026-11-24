@@ -1,0 +1,3 @@
+Theorem stub_run_ignores_shell_stdin : forall run cwd argv input,
+  run_without_input run cwd argv input = run cwd argv.
+Proof. reflexivity. Qed.

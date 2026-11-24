@@ -1,3 +1,4 @@
+(copy_files# ../stubs.mli)
 (copy_files# ../{shell_command_envelope,shell_command_envelope_native}.mli)
 (copy_files# ../{tar_fields,tar_fields_native}.mli)
 (copy_files# ../kernel_proc_layout.mli)
@@ -1157,7 +1158,7 @@
  (name stubs_policy_test)
  (enabled_if (= %{context_name} "default"))
  (modes exe byte)
- (modules stubs_policy_test ocaml_stubs_reference stubs_policy_adapter)
+ (modules stubs_policy_test ocaml_stubs_reference stubs_policy_adapter ocaml_stubs_public_reference)
  (libraries shell_test_support lwt.unix)
  (flags (:standard -w -32-27-26-37-69)))
 (rule
