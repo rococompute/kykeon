@@ -1,0 +1,20 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+
+OCaml Native Callable scan_call := string -> PrimInt63.int ->
+  forall (quoted : bool) (mark : ascii -> string -> unit) (add : string -> unit), PrimInt63.int.
+OCaml Native Apply scan_cursor : scan_call -> string -> PrimInt63.int -> bool ->
+  (ascii -> string -> unit) -> (string -> unit) -> PrimInt63.int.
+OCaml Native External Value borrow_apply : forall A B : Type, (Native.callback A B -> A -> B) := "Fun.id".
+OCaml Native External Value byte_length : string -> PrimInt63.int := "String.length".
+OCaml Native External Value byte_at : string -> PrimInt63.int -> ascii := "String.get".
+OCaml Native External Value index_byte : string -> PrimInt63.int -> ascii -> option PrimInt63.int := "String.index_from_opt".
+OCaml Native External Value sub_text : string -> PrimInt63.int -> PrimInt63.int -> string := "String.sub".
+OCaml Native External Value create_buffer : PrimInt63.int -> Native.text_buffer := "Buffer.create".
+OCaml Native External Value snapshot : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Value discard : Native.text_buffer -> unit := "ignore".
+OCaml Native External Value put_return : Native.text_buffer -> Native.text_buffer -> ascii -> Native.text_buffer :=
+  "Fun.const" Composing "Buffer.add_char" After 1.
+OCaml Native External Value append_return : Native.text_buffer -> Native.text_buffer -> string -> Native.text_buffer :=
+  "Fun.const" Composing "Buffer.add_string" After 1.

@@ -2,6 +2,8 @@
     Buffer operations directly; write primitives return the same opaque buffer
     so their effects are sequenced without per-byte action chains. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import shell_heredoc_primitives.
 From Stdlib Require Import Bool Strings.String Strings.Ascii.
 Definition zero:=0%uint63. Definition one:=1%uint63. Definition two:=2%uint63.
 Definition slash:=ascii_of_nat 92. Definition dollar:=ascii_of_nat 36.
@@ -48,4 +50,51 @@ Definition step{B C}(native:primitives B C)body size handle callbacks position:=
   else ordinary native body handle callbacks size position
  else ordinary native body handle callbacks size position
  else Stop handle.
-Definition main:=(@start,@step,@ordinary,@escaped,@marker,allowed).
+
+Definition next_cursor {B C} (native : primitives B C) body size callback current :=
+  match current with
+  | Stop _ => current
+  | Continue handle position => step native body size handle callback position
+  end.
+Definition finished {B C} (native : primitives B C) current :=
+  match current with Stop handle => Some (contents native handle) | Continue _ _ => None end.
+Definition run_program {B C} (native : primitives B C) body :=
+  let initial := start native body in
+  Native.loop_values (next_cursor native body (limit initial) (callbacks initial)) (finished native)
+    (Continue (handle initial) (position initial)).
+Definition run {B C} (native : primitives B C) body := Native.Export (run_program native body).
+
+Record scanner_callbacks := {
+  mark_callback : ascii -> string -> unit;
+  add_callback : string -> unit
+}.
+Definition make_scanner_callbacks
+    (native : writes Native.text_buffer) (ignore_buffer : Native.text_buffer -> unit) buffer :=
+  {| mark_callback := (fun kind payload => ignore_buffer (marker native buffer kind payload));
+     add_callback := (fun text => ignore_buffer (append native buffer text)) |}.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Definition native_program scanner :=
+  size <- Native.Call_callback byte_length tt ;;
+  byte <- Native.Call_callback byte_at tt ;;
+  find <- Native.Call_callback index_byte tt ;;
+  substring <- Native.Call_callback sub_text tt ;;
+  create <- Native.Call_callback create_buffer tt ;;
+  result <- Native.Call_callback snapshot tt ;;
+  ignored <- Native.Call_callback discard tt ;;
+  append_byte <- Native.Call_callback put_return tt ;;
+  append_string <- Native.Call_callback append_return tt ;;
+  borrow_scan <- Native.Call_callback (borrow_apply _ _) tt ;;
+  let apply := borrow_scan scan_cursor in
+  let output := Writes _ (fun b c => append_byte b b c) (fun b s => append_string b b s) in
+  Native.Return {|
+    write_ops := output; length := size; buffer := create;
+    make_callbacks := make_scanner_callbacks output ignored;
+    get := byte; index := find; sub := substring; contents := result;
+    scan := (fun body pos quoted callbacks =>
+      apply (scanner,(body,(pos,(quoted,(mark_callback callbacks,add_callback callbacks))))))
+  |}.
+Definition encode scanner body := Native.Export (
+  native <- native_program scanner ;; run_program native body).
+Definition main:=(@start,@step,@ordinary,@escaped,@marker,allowed,@run,encode).

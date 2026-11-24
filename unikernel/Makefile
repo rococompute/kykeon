@@ -1387,7 +1387,7 @@ lx/shell_git.ml: ../soma/shell_git.soma ../soma/shell_git.exp ../soma/generate-a
 lx/shell_git.mli: lx/shell_git.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_git
 
-lx/shell_heredoc.ml: ../soma/shell_heredoc.soma ../soma/shell_heredoc.exp ../soma/generate-allocator.py
+lx/shell_heredoc.ml: ../soma/shell_heredoc_primitives.definition ../soma/shell_heredoc.soma ../soma/shell_heredoc.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_heredoc
 
 lx/shell_heredoc.mli: lx/shell_heredoc.ml

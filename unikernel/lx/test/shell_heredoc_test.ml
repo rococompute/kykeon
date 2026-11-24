@@ -10,7 +10,7 @@ let primitives scan={P.write_ops=writes;length=O.String.length;buffer=O.Buffer.c
  make_callbacks=(fun b->{A.mark=(fun k p->ignore(P.marker writes b k p));add=(fun text->ignore(writes.P.append b text))});
  get=O.String.get;index=O.String.index_from_opt;sub0=O.String.sub;contents=O.Buffer.contents;
  scan=(fun body position quoted callbacks->scan body position~quoted~mark:callbacks.A.mark~add:callbacks.A.add)}
-let capture original input mutation fault error mode=
+let capture engine input mutation fault error mode=
  O.events:=[];O.ordinal:=0;O.fault:=None;O.error:=error;O.hook:=(fun _->());O.last_buffer:=None;
  let bytes=Bytes.of_string input in let body=Bytes.unsafe_to_string bytes in
  let reads=ref 0 and retained=ref None in
@@ -28,7 +28,11 @@ let capture original input mutation fault error mode=
   if mode=0 then Shell.scan_dollar body position~quoted~mark~add else
   (mark 'v' "saved";add "tail";position+1)in
  O.fault:=fault;
- let result=try Ok(if original then O.encode scan body else A.run(primitives scan)body)with error->Error(error_text error)in
+ let run()=match engine with
+  | `Original -> O.encode scan body
+  | `Frozen -> A.run(primitives scan)body
+  | `Generated -> P.run(primitives scan)body in
+ let result=try Ok(run())with error->Error(error_text error)in
  O.fault:=None;O.hook:=(fun _->());
  let before=match !(O.last_buffer)with None->None|Some b->Some(Buffer.contents b)in
  let trace=List.rev !(O.events)in
@@ -36,7 +40,10 @@ let capture original input mutation fault error mode=
  let after=match !(O.last_buffer)with None->None|Some b->Some(Buffer.contents b)in
  result,trace,Bytes.to_string bytes,before,after
 let check input mutation fault error mode=
- let old=capture true input mutation fault error mode and fresh=capture false input mutation fault error mode in
+ let old=capture `Original input mutation fault error mode in
+ let frozen=capture `Frozen input mutation fault error mode in
+ if old<>frozen then failwith "frozen heredoc adapter differs from independent original";
+ let fresh=capture `Generated input mutation fault error mode in
  incr checked;if old<>fresh then failwith(Printf.sprintf"heredoc#%d input=%S mutation%d fault%s mode%d\nold=%s\nnew=%s" !checked input mutation(Option.fold~none:"none"~some:string_of_int fault)mode(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])));old
 let benchmark encoder size=
  let body=String.make size 'x'in Gc.full_major();let bytes=Gc.allocated_bytes()and time=Sys.time()in
@@ -44,7 +51,7 @@ let benchmark encoder size=
  ensure "literal encoding changed large bytes"(result=body&&(size=0||result!=body));
  Printf.printf "Heredoc literal%d: %.0f allocated bytes,%.6f CPU seconds\n%!"size allocated(Sys.time()-.time);allocated
 let ()=if Array.length Sys.argv=4&&Sys.argv.(1)="--benchmark"then(
- let encode=if Sys.argv.(2)="native"then R.encode else if Sys.argv.(2)="source"then A.encode else invalid_arg"benchmark encoder"in
+ let encode=if Sys.argv.(2)="native"then R.encode else if Sys.argv.(2)="source"then P.encode else invalid_arg"benchmark encoder"in
  ignore(benchmark encode(int_of_string Sys.argv.(3)));exit 0)
 let ()=
  let chars=['x';'\\';'$';'`';'\n';'\000';'\001';'\002';'\255';'(';')';'{';'}']in
@@ -73,7 +80,7 @@ let[@inline never] retained_provider original=
  let scan _ position~quoted~mark~add=
   if not quoted||Bytes.length(Sys.opaque_identity marker)<>1024*1024 then raise(O.Harness_failure"scanner provider");
   add "before";retained:=Some(mark,add);position+1 in
- let result=if original then R.encode scan"$"else A.encode scan"$"in weak,retained,result
+ let result=if original then R.encode scan"$"else P.encode scan"$"in weak,retained,result
 exception Stop_prefix of int
 let ()=
  let old,old_callbacks,old_result=retained_provider true and fresh,new_callbacks,new_result=retained_provider false in
@@ -85,17 +92,17 @@ let ()=
   let calls=ref 0 in
   let scan _ position~quoted:_~mark:_~add=incr calls;if !calls=17 then raise(Stop_prefix !calls);add "x";position in
   try ignore(encode scan"$");raise(O.Harness_failure"nonprogress completed")with Stop_prefix n->n,!calls in
- ensure"delegated nonprogress prefix was bounded in production"(prefix R.encode=prefix A.encode&&prefix A.encode=(17,17));
+ ensure"delegated nonprogress prefix was bounded in production"(prefix R.encode=prefix P.encode&&prefix P.encode=(17,17));
  let escaped=try ignore(check"x"0(Some 0)(O.Harness_failure"guard")0);false with O.Harness_failure"guard"->true in
  ensure"driver exception became native result"escaped;
- let old=benchmark R.encode(1024*1024)and fresh=benchmark A.encode(1024*1024)in
+ let old=benchmark R.encode(1024*1024)and fresh=benchmark P.encode(1024*1024)in
  ensure"encoder literal allocation exceeds bounded cursor cost"(fresh<=old+.float_of_int(32*1024*1024)+.8192.);
  Printf.printf"PASS: %d final heredoc checks including actual branch,raw retained-provider release,nonprogress prefix and1MiB resource\n%!" !checked
 let[@inline never] retained_input original=
  let bytes=Bytes.make(1024*1024)'x'in Bytes.set bytes 0 '$';
  let weak=Weak.create 1 in Weak.set weak 0(Some bytes);let callbacks=ref None in
  let scan _ position~quoted:_~mark~add=callbacks:=Some(mark,add);position+1 in
- let result=if original then R.encode scan(Bytes.unsafe_to_string bytes)else A.encode scan(Bytes.unsafe_to_string bytes)in
+ let result=if original then R.encode scan(Bytes.unsafe_to_string bytes)else P.encode scan(Bytes.unsafe_to_string bytes)in
  weak,callbacks,result
 let ()=
  let old,old_callbacks,old_result=retained_input true and fresh,new_callbacks,new_result=retained_input false in
@@ -104,3 +111,31 @@ let ()=
  List.iter(fun callbacks->match !callbacks with Some(mark,add)->mark 'k'"later";add "again"|None->raise(O.Harness_failure"missing input callbacks"))[old_callbacks;new_callbacks];
  ensure"later callback writes mutated copied result"(old_result=new_result&&String.length old_result=1024*1024-1);
  Printf.printf"PASS: %d heredoc checks after raw retained-input GC/snapshot contracts\n%!" !checked
+
+let ()=
+ let failure=O.Fault 1234 in
+ let trace engine reject=
+  let bytes=Bytes.of_string "$x$y" in
+  let body=Bytes.unsafe_to_string bytes in
+  let saved=ref None and facts=ref [] in
+  let scan source position ~quoted ~mark ~add=
+   ensure "heredoc scan lost borrowed body or quoted label" (source==body&&quoted);
+   facts:=position::!facts;
+   (match !saved with
+   | None->saved:=Some(mark,add);Bytes.set bytes 1 'A'
+   | Some(first_mark,first_add)->
+      ensure "heredoc scanner callbacks were rebuilt in the same buffer"
+       (first_mark==mark&&first_add==add);
+      if reject then raise failure);
+   mark 'v' (String.make 1 source.[position+1]);
+   add "tail";
+   position+2 in
+  let result=try `Value(engine scan body)with error when error==failure->`Exact_exception in
+  (match !saved with Some(mark,add)->mark 'k' "deferred";add "later"|None->failwith "no heredoc callbacks escaped");
+  result,List.rev !facts in
+ List.iter(fun reject->
+  let expected=trace R.encode reject in
+  ensure "exact frozen heredoc scanner trace changed" (expected=trace A.encode reject);
+  ensure "generated heredoc scanner changed label/body/exception trace" (expected=trace P.encode reject)
+ )[false;true];
+ Printf.printf"PASS: heredoc labelled scanner exact body/callback aliases and exception identity (%d total)\n%!" !checked

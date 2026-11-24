@@ -30,3 +30,12 @@ Proof. intros. unfold escaped. now rewrite H. Qed.
 Theorem ordinary_byte_advances_one:forall B C(native:primitives B C)body handle callbacks size position,
  get native body position=ascii_of_nat 120->ordinary native body handle callbacks size position=Continue(put(write_ops native)handle(ascii_of_nat 120))(PrimInt63.add position one).
 Proof. intros. unfold ordinary. now rewrite H. Qed.
+
+Theorem finish_snapshots_original_buffer : forall B C (native : primitives B C) buffer,
+  finished native (Stop buffer) = Some (contents native buffer).
+Proof. reflexivity. Qed.
+
+Theorem running_cursor_keeps_original_callbacks : forall B C (native : primitives B C) body size callback buffer position,
+  next_cursor native body size callback (Continue buffer position) =
+    step native body size buffer callback position.
+Proof. reflexivity. Qed.

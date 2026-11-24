@@ -908,7 +908,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       report=out.e;body=(fun stdin stdout stderr -> k ~stdin {o=stdout;e=stderr});
     } in Shell_redirection.redirect effects persist line_delim items
   (* a here-document body with an unquoted delimiter: $ ` and \ are special *)
-  and encode_heredoc body = Shell_heredoc_adapter.encode scan_dollar body
+  and encode_heredoc body = Shell_heredoc.encode scan_dollar body
   and exec_simple items ~stdin out =
     let effects = {
       Shell_simple.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
