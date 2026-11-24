@@ -1,0 +1,70 @@
+(** Assemble the HTTP protocol and race against the current public sleep provider. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import pinbox_transport_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition protocol_intrinsics :=
+  Native.Export (
+    size <- Native.Call_callback text_length tt ;;
+    read <- Native.Call_callback text_get tt ;;
+    substring <- Native.Call_callback text_sub tt ;;
+    parse <- Native.Call_callback parse_number tt ;;
+    code <- Native.Call_callback char_code tt ;;
+    char <- Native.Call_callback char_of_code tt ;;
+    number <- Native.Call_callback decimal tt ;;
+    make <- Native.Call_callback buffer_create tt ;;
+    append <- Native.Call_callback append_buffer tt ;;
+    byte <- Native.Call_callback append_byte tt ;;
+    contents <- Native.Call_callback buffer_contents tt ;;
+    capacity <- Native.Call_callback buffer_size tt ;;
+    reset <- Native.Call_callback buffer_reset tt ;;
+    create <- Native.Call_callback from_fields tt ;;
+    Native.Return (create size read substring parse code char number make append byte contents capacity reset)).
+
+Definition with_inbox {I A R : Type} (address host : I -> A) (route : A -> A -> I -> R)
+    (owner : I) := route (address owner) (host owner) owner.
+
+Definition exchange_using (native : protocol_native Native.text_buffer) :=
+  Native.Export (
+    host <- Native.Call_callback inbox_host tt ;;
+    address <- Native.Call_callback inbox_address tt ;;
+    port <- Native.Call_callback inbox_port tt ;;
+    token <- Native.Call_callback inbox_token tt ;;
+    run <- Native.Call_callback exchange_with tt ;;
+    Native.Return (fun ops failure ib method path body =>
+      with_inbox address host
+        (fun endpoint name inbox => run native ops failure endpoint name (port inbox)
+          (token inbox) method path body) ib)).
+
+Definition timer_intrinsics :=
+  Native.Export (
+    integer <- Native.Call_callback of_integer tt ;;
+    mul <- Native.Call_callback times tt ;;
+    duration <- Native.Call_callback to_duration tt ;;
+    format <- Native.Call_callback display_timeout tt ;;
+    make <- Native.Call_callback make_timer tt ;;
+    let scale := integer 1000000000%uint63 in
+    Native.Return (make (fun value => duration (mul value scale)) format)).
+
+Definition call_using (timers : race_native seconds nanoseconds)
+    (live_sleep : reference (nanoseconds -> promise unit))
+    (failure : string -> exception_value)
+    (exchange : inbox -> string -> string -> string -> promise (PrimInt63.int * string))
+    : Native.entry call :=
+  Native.Export (
+    integer <- Native.Call_callback of_integer tt ;;
+    choose <- Native.Call_callback pick tt ;;
+    make <- Native.Call_callback make_race tt ;;
+    run <- Native.Call_callback call_with tt ;;
+    callback <- Native.New_callback
+      (fun _ duration => Native.Call_callback sleep_live (live_sleep,duration)) ;;
+    borrow <- Native.Call_callback borrow_timer tt ;;
+    let sleep := borrow callback in
+    Native.Call_callback label_call (fun timeout inbox method path body =>
+      let t := match timeout with Some value => value | None => integer 30%uint63 end in
+      run timers (make sleep (fun _ : unit => exchange inbox method path body)) failure choose t)).
+
+Definition main := (protocol_intrinsics, exchange_using, timer_intrinsics, call_using).

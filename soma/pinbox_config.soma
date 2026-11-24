@@ -109,4 +109,10 @@ Definition resolve_native (read : reader) (failure : make_failure) host :=
     Native.Bind (Native.Call_callback parse_machine_integer tt)
       (fun parse => run_program read failure (resolve parse host (fun value => value)))).
 
-Definition main := (configured,@resolve,valid_id,git_mode,@run_with,configure_native,resolve_native).
+Definition inbox_host := host.
+Definition inbox_address := addr.
+Definition inbox_port := port.
+Definition inbox_token := token.
+
+Definition main := (configured,@resolve,valid_id,git_mode,@run_with,configure_native,resolve_native,
+  inbox_host,inbox_address,inbox_port,inbox_token).

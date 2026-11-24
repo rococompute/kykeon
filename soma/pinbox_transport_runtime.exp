@@ -1,0 +1,3 @@
+
+Definition transport_preserves_the_raw_inbox {I A : Type} (address host : I -> A) (inbox : I) :
+  with_inbox address host (fun _ _ original => original) inbox = inbox := eq_refl.

@@ -1,0 +1,69 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Local Abbreviation word := PrimInt63.int.
+
+OCaml Native External Type inbox := "Pinbox_config.inbox".
+OCaml Native External Type net := "Net.t".
+OCaml Native External Type flow := "Net.flow".
+OCaml Native External Type seconds := "float".
+OCaml Native External Type nanoseconds := "int64".
+OCaml Native External Type protocol_ops (N : Type; F : Type) := "Pinbox_protocol.operations".
+OCaml Native External Type protocol_native (B : Type) := "Pinbox_protocol.intrinsics".
+OCaml Native External Type race_native (T : Type; D : Type) := "Pinbox_protocol.race_intrinsics".
+OCaml Native External Type race_ops (D : Type; R : Type) := "Pinbox_protocol.race_operations".
+
+Local Abbreviation text_buffer := Native.text_buffer.
+Local Abbreviation native := (protocol_native text_buffer).
+Local Abbreviation timers := (race_native seconds nanoseconds).
+Local Abbreviation reply := (word * string)%type.
+Local Abbreviation pending := (promise reply).
+Local Abbreviation exchange := (inbox -> string -> string -> string -> pending).
+Local Abbreviation timer := (nanoseconds -> promise unit).
+
+OCaml Native External Value text_length : string -> word := "String.length".
+OCaml Native External Value text_get : string -> word -> ascii := "String.get".
+OCaml Native External Value text_sub : string -> word -> word -> string := "String.sub".
+OCaml Native External Value parse_number : string -> option word := "int_of_string_opt".
+OCaml Native External Value char_code : ascii -> word := "Char.code".
+OCaml Native External Value char_of_code : word -> ascii := "Char.chr".
+OCaml Native External Value decimal : word -> string := "string_of_int".
+OCaml Native External Value buffer_create : word -> text_buffer := "Buffer.create".
+OCaml Native External Value append_buffer : text_buffer -> string -> text_buffer := "Pinbox_protocol.append_buffer".
+OCaml Native External Value append_byte : text_buffer -> ascii -> text_buffer := "Pinbox_protocol.append_byte".
+OCaml Native External Value buffer_contents : text_buffer -> string := "Buffer.contents".
+OCaml Native External Value buffer_size : text_buffer -> word := "Buffer.length".
+OCaml Native External Value buffer_reset : text_buffer -> text_buffer := "Pinbox_protocol.reset_buffer".
+OCaml Native External Value from_fields :
+  (string -> word) -> (string -> word -> ascii) -> (string -> word -> word -> string) ->
+  (string -> option word) -> (ascii -> word) -> (word -> ascii) -> (word -> string) ->
+  (word -> text_buffer) -> (text_buffer -> string -> text_buffer) ->
+  (text_buffer -> ascii -> text_buffer) -> (text_buffer -> string) ->
+  (text_buffer -> word) -> (text_buffer -> text_buffer) -> native := "Pinbox_protocol.build_intrinsics".
+OCaml Native External Value inbox_host : inbox -> string := "Pinbox_config.inbox_host".
+OCaml Native External Value inbox_address : inbox -> string := "Pinbox_config.inbox_address".
+OCaml Native External Value inbox_port : inbox -> word := "Pinbox_config.inbox_port".
+OCaml Native External Value inbox_token : inbox -> string := "Pinbox_config.inbox_token".
+OCaml Native External Value exchange_with :
+  native -> protocol_ops net flow -> (string -> exception_value) ->
+  string -> string -> word -> string -> string -> string -> string -> pending := "Pinbox_protocol.exchange_with".
+
+OCaml Native External Value of_integer : word -> seconds := "float_of_int".
+OCaml Native External Value times : seconds -> seconds -> seconds := "Float.mul".
+OCaml Native External Value to_duration : seconds -> nanoseconds := "Int64.of_float".
+OCaml Native External Value display_timeout : seconds -> string := "Printf.sprintf" With "%.0f".
+OCaml Native External Value make_timer :
+  (seconds -> nanoseconds) -> (seconds -> string) -> timers := "Pinbox_protocol.build_race_intrinsics".
+OCaml Native External Value make_race :
+  timer -> (unit -> pending) -> race_ops nanoseconds reply := "Pinbox_protocol.build_race_operations".
+OCaml Native External Callback sleep_live :
+  reference timer -> nanoseconds -> promise unit := "Stdlib.(!)".
+OCaml Native External Value borrow_timer : Native.callback nanoseconds (promise unit) -> timer := "Fun.id".
+OCaml Native External Value pick : list pending -> pending := "Lwt.pick".
+OCaml Native External Value call_with :
+  timers -> race_ops nanoseconds reply -> (string -> exception_value) ->
+  (list pending -> pending) -> seconds -> pending := "Pinbox_protocol.call_with".
+OCaml Native Callable call Optional timeout :=
+  forall (timeout : option seconds), inbox -> string -> string -> string -> pending.
+OCaml Native Wrap AtFullApplication label_call :
+  (option seconds -> inbox -> string -> string -> string -> pending) -> call.

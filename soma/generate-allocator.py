@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'pinbox_transport_runtime': ("pinbox_transport_runtime", {"transport_preserves_the_raw_inbox"},
+                                 {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'kernel_network_storage': ("kernel_network_storage", {"pipe_borrows_the_supplied_buffer"},
                                {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -2849,6 +2852,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'pinbox_transport_runtime': ("pinbox_transport_primitives.definition",),
+
     'kernel_network_storage': ("kernel_objects_native.definition", "kernel_network_storage_primitives.definition"),
 
     "search_public_root": ("search_owned.definition", "search_native.definition", "search_match_owned.definition",

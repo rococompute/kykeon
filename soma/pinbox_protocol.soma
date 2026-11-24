@@ -349,6 +349,10 @@ Definition make_network_operations : Native.program (@operations pinbox_protocol
     read := read; close := close |})))))).
 Definition network_operations (_ : unit) := Native.Export make_network_operations.
 
+Definition build_intrinsics := @Build_intrinsics.
+Definition build_race_intrinsics := @Build_race_intrinsics.
+Definition build_race_operations := @Build_race_operations.
+
 Definition main (_ : unit) := (protocol_main,race_main,reply_main,
   @query_with,@find_sub,@expected_buffer,@exchange_with,@call_with,
-  append_buffer,append_byte,reset_buffer,network_operations).
+  append_buffer,append_byte,reset_buffer,network_operations,@build_intrinsics,@build_race_intrinsics,@build_race_operations).
