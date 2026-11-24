@@ -52,4 +52,73 @@ Definition thread_record{P T S F H C}identifier(process:P)(context:C):@action P 
 Definition thread_start{P T S F H C}(identifier:option PrimInt63.int)(process:P)(context:C):@action P T S F H C T:=
  match identifier with Some identifier=>thread_record identifier process context
  |None=>Counter(fun previous=>Next_identifier previous(fun identifier=>Set_counter identifier(Counter(fun identifier=>thread_record identifier process context))))end.
-Definition main:=(defaults,table_capacity,@process_start,@thread_start,@process_tables,@process_parent,@process_initial,@process_finish,@thread_record,@thread_finish).
+From Soma Require Native.
+Import kernel_creation_primitives.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Execution.
+Context {P T S F H C : Type}.
+Record effects := {
+  counter : unit -> PrimInt63.int;
+  next_identifier : PrimInt63.int -> PrimInt63.int;
+  store_counter : PrimInt63.int -> unit;
+  signal_table : PrimInt63.int -> H;
+  descriptor_table : PrimInt63.int -> F;
+  snapshot : P -> S;
+  initial : PrimInt63.int -> option S -> F -> H -> S;
+  process_record : S -> P;
+  register : PrimInt63.int -> P -> unit;
+  record_thread : thread_defaults -> PrimInt63.int -> P -> C -> T;
+  threads : P -> list T;
+  publish : P -> list T -> unit
+}.
+
+Definition advance_action {R} (e : effects) (current : @action P T S F H C R) :=
+  match current with
+  | Done _ => current
+  | Counter next => next (counter e tt)
+  | Next_identifier previous next => next (next_identifier e previous)
+  | Set_counter value next => fst (Native.opaque (next, store_counter e value))
+  | Signal_table capacity next => next (signal_table e capacity)
+  | Descriptor_table capacity next => next (descriptor_table e capacity)
+  | Snapshot parent next => next (snapshot e parent)
+  | Initial identifier parent descriptors signals next =>
+      next (initial e identifier parent descriptors signals)
+  | Process_record state next => next (process_record e state)
+  | Register identifier process next => fst (Native.opaque (next, register e identifier process))
+  | Thread_record configuration identifier process context next =>
+      next (record_thread e configuration identifier process context)
+  | Threads process next => next (threads e process)
+  | Publish process list next => fst (Native.opaque (next, publish e process list))
+  end.
+
+Definition terminal {R} (current : @action P T S F H C R) :=
+  match current with Done value => Some value | _ => None end.
+
+Definition execute {R} (e : effects) (current : @action P T S F H C R) finished :=
+  Native.loop_values_then (advance_action e) terminal current finished.
+
+Definition finish {R} (retained : option (unit -> unit)) (result : R) :=
+  match retained with
+  | None => Native.Call_callback (completed R) result
+  | Some keep => Native.Invoke keep (fun _ => Native.Call_callback (completed R) result)
+  end.
+
+Definition process (e : effects) (parent : option P) := Native.Export (
+  backend <- Native.Call_callback host_backend tt ;;
+  native <- Native.Call_callback is_native backend ;;
+  if native then execute e (process_start parent) (finish None) else
+    execute e (process_start parent)
+      (finish (Some (fun _ => fst (Native.opaque (tt,parent)))))).
+
+Definition thread (e : effects) identifier (owner : P) (context : C) := Native.Export (
+  backend <- Native.Call_callback host_backend tt ;;
+  native <- Native.Call_callback is_native backend ;;
+  if native then execute e (thread_start identifier owner context) (finish None) else
+    execute e (thread_start identifier owner context)
+      (finish (Some (fun _ => fst (Native.opaque (tt,identifier)))))).
+End Execution.
+
+Definition main:=(defaults,table_capacity,@process_start,@thread_start,@process_tables,@process_parent,
+  @process_initial,@process_finish,@thread_record,@thread_finish,@process,@thread).

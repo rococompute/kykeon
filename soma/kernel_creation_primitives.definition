@@ -1,0 +1,6 @@
+From Soma Require Native.
+From Stdlib Require Import Strings.String.
+OCaml Native External Callback completed : forall (R : Type), R -> R := "Fun.id".
+OCaml Native External Type host_backend_kind := "Sys.backend_type".
+OCaml Native External Value host_backend : host_backend_kind := "Sys.backend_type".
+OCaml Native Tag is_native : host_backend_kind -> bool := "Sys.Native" 0.

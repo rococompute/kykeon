@@ -1356,7 +1356,7 @@ lx/shell_lexical.ml: ../soma/shell_lexical.soma ../soma/shell_lexical.exp ../som
 lx/shell_lexical.mli: lx/shell_lexical.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_lexical
 
-lx/kernel_creation.ml: ../soma/kernel_creation.soma ../soma/kernel_creation.exp ../soma/generate-allocator.py
+lx/kernel_creation.ml: ../soma/kernel_creation_primitives.definition ../soma/kernel_creation.soma ../soma/kernel_creation.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_creation
 
 lx/kernel_creation.mli: lx/kernel_creation.ml
