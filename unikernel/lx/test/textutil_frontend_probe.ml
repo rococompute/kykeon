@@ -149,9 +149,16 @@ module Checksum_source=struct
  include Textutil_checksum
  let run_native ctx algorithm opts files=emit"checksum-algorithm"[alias expected_algorithm algorithm;algorithm];runner"checksum"(fun ctx opts files->Textutil_checksum.run_native ctx algorithm opts files)ctx opts files
 end
+let observed_sequence run args =
+ emit "sequence" [alias expected_arguments args];
+ match !seq_override with Some result -> result | None -> run args
 module Seq=struct
  include Real_seq
- let run args=emit"sequence"[alias expected_arguments args];match !seq_override with Some result->result|None->Real_seq.run args
+ let run = observed_sequence Real_seq.run
+end
+module Seq_source=struct
+ include Textutil_seq
+ let run_with native args = observed_sequence (Textutil_seq.run_with native) args
 end
 module Core=struct
  include Real_core
