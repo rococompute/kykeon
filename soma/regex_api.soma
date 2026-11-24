@@ -148,7 +148,7 @@ Definition fixed_checked (ops : operations) work := Native.Export (
 End Execution.
 
 Definition offset_program {G V} (offset : G -> word -> V) (groups : list G) :=
-  mapper <- Native.New_callback (fun _ group => Native.tail_invoke (fun _ => offset group 0%uint63)) ;;
+  mapper <- Native.Pure_callback (fun group => offset group 0%uint63) ;;
   Native.List_map mapper groups.
 Definition offsets {G V} offset groups := Native.Export (@offset_program G V offset groups).
 Definition main := (policy_entries,@tree,@compile_checked,@fixed_checked,@offsets).

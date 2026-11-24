@@ -77,8 +77,10 @@ let long_offsets amount=
   let result=if original then O.offsets offset groups else A.offsets offset groups in
   let allocated=Gc.allocated_bytes()-.before in
   if !count<>amount||List.length result<>amount||not(List.for_all(fun p->p==pair)result)then failwith "long offset map identity/size";
-  Printf.printf "offset map %s: %d groups, %.0f bytes allocated\n%!"(if original then "old"else "Source")amount allocated in
- run true;run false
+  Printf.printf "offset map %s: %d groups, %.0f bytes allocated\n%!"(if original then "old"else "Source")amount allocated;
+  allocated in
+ let original=run true and source=run false in
+ if source > original +. 65536. then failwith "offset mapping allocated another per-group object"
 let exception_identity()=
  List.iter(fun original->
   List.iter(fun phase->
