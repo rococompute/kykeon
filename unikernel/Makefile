@@ -660,7 +660,7 @@ lx/tty_screen.ml: ../soma/tty_screen.soma ../soma/tty_screen.exp ../soma/shell_w
 lx/tty_screen.mli: lx/tty_screen.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module tty_screen
 
-lx/pinbox_protocol.ml: ../soma/pinbox_protocol.soma ../soma/pinbox_protocol.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/pinbox_protocol.ml: ../soma/pinbox_protocol.soma ../soma/pinbox_protocol.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py ../soma/pinbox_protocol_native.definition
 	python3 ../soma/generate-allocator.py --module pinbox_protocol
 
 lx/pinbox_protocol.mli: lx/pinbox_protocol.ml

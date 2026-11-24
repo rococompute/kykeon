@@ -48,3 +48,19 @@ Proof. intros J native body Failed. unfold json_reply. now rewrite Failed. Qed.
 Theorem parse_failure_keeps_position_message : forall decimal position,
  json_parse_error decimal position = "the inbox sent JSON this command can't read (at byte " ++ decimal position ++ ")".
 Proof. reflexivity. Qed.
+
+Theorem native_protocol_finalize_uses_live_close : forall S F B (native : intrinsics B)
+    (ops : @operations S F) failure collect run flow body,
+  exchange_step native ops failure collect run (Protocol_finalize flow body) =
+  Native.Bind (Native.Promise_finally
+    (fun _ => Native.Export (Native.Call_callback run (body tt)))
+    (fun _ => Native.Export (Native.Call_callback (close ops) flow)))
+    (fun pending => Native.Return (Native.Finish pending)).
+Proof. reflexivity. Qed.
+
+Theorem native_pinbox_network_reply_maps_provider : forall flow,
+  net_read_program flow = Native.Promise_map_entry
+    (fun _ => Native.Export (Native.Bind (Native.Call_callback pinbox_protocol_native.net_read flow)
+      (fun read => Native.Call_callback read tt)))
+    (fun result => Native.Export (classify_read result)).
+Proof. reflexivity. Qed.

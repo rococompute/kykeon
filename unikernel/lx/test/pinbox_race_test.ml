@@ -1,7 +1,6 @@
 (* Original call expression with individual scalar/sleep/exchange primitives
    injected. No catch surrounds call invocation. *)
 open Lwt.Infix
-module A=Pinbox_protocol_adapter
 module P=Pinbox_protocol
 exception Fault of string
 let checked=ref 0
@@ -23,11 +22,11 @@ let run ?fault original timeout sleep_mode exchange_mode wake=
  |Delay_fail->attach name(Lwt.pause()>>=fun()->emit(name^" completion")[];Lwt.fail(Fault(name^" fail")))
  |Pending->let promise,wakener=Lwt.task()in on_pending:=Some(fun()->if Lwt.is_sleeping promise then(observe("wake "^name)[];Lwt.wakeup_later wakener value));attach name promise in
  let native={
-  P.native_duration=(fun value->emit "duration"[Int64.to_string(Int64.bits_of_float value)];A.timer_native.P.native_duration value);
-  native_timeout_format=(fun value->emit "format"[];A.timer_native.P.native_timeout_format value)}in
- let ops:(int64,int*string)A.race_operations={
-  A.sleep=(fun duration->emit "sleep"[Int64.to_string duration];perform "sleep"sleep_mode()sleep_wake);
-  exchange=(fun()->emit "exchange"[];perform "exchange"exchange_mode(200,"response")exchange_wake);
+  P.native_duration=(fun value->emit "duration"[Int64.to_string(Int64.bits_of_float value)];Pinbox.timer_native.P.native_duration value);
+  native_timeout_format=(fun value->emit "format"[];Pinbox.timer_native.P.native_timeout_format value)}in
+ let ops:(int64,int*string)P.race_operations={
+  P.sleep=(fun duration->emit "sleep"[Int64.to_string duration];perform "sleep"sleep_mode()sleep_wake);
+  start_exchange=(fun()->emit "exchange"[];perform "exchange"exchange_mode(200,"response")exchange_wake);
  }in
  let failure message=Failure message in
  (* Lwt.pick randomizes already-resolved ties using a private PRNG.
@@ -39,10 +38,10 @@ let run ?fault original timeout sleep_mode exchange_mode wake=
   if List.length resolved>1 then tied:=resolved;
   Lwt.pick pending in
  let original_call()=
-  pick[ops.exchange();
+  pick[ops.start_exchange();
    (ops.sleep(native.P.native_duration timeout)>>=fun()->
      raise(failure("the inbox didn't answer in "^native.P.native_timeout_format timeout^"s")))]in
- let invoked=try `Promise(if original then original_call()else A.call_with ~pick native ops failure timeout)with exn->`Throw(show exn)in
+ let invoked=try `Promise(if original then original_call()else P.call_with native ops failure pick timeout)with exn->`Throw(show exn)in
  let result=match invoked with
  |`Throw message->`Throw message
  |`Promise promise->

@@ -2,6 +2,7 @@
     storage; all scans and asynchronous decisions are explicit unbounded steps. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -193,4 +194,161 @@ Definition json_reply {J} (native : reply_intrinsics J) status body :=
  inr (message ++ if String.eqb next "" then "" else bytes [10] ++ "next: " ++ next).
 Definition reply_main := (@json_reply,json_parse_error).
 
-Definition main (_ : unit) := (protocol_main,race_main,reply_main).
+(** Native execution follows the original provider and Lwt continuation scopes. *)
+Definition sync_failure {A} (failure : string -> exception_value) message : Native.program A :=
+  Native.Invoke (fun _ => failure message) Native.Throw.
+
+Definition query_program {B A} (native : intrinsics B)
+    (bad : string -> Native.program (Native.progress (query B A) A)) initial :=
+  Native.Loop (fun action => match action with
+    | Query_done value => Native.Return (Native.Finish value)
+    | Query_bad message => bad message
+    | other => Native.Return (Native.Continue (query_step native other))
+  end) initial.
+
+Definition query_with {B A} native failure (initial : query B A) :=
+  Native.Export (query_program native (sync_failure failure) initial).
+
+Definition find_sub {B} (native : intrinsics B) text needle position :=
+  Native.Export (query_program native Native.Raise_failure
+    (Query_find text needle position Query_done)).
+Definition expected_buffer {B} (native : intrinsics B) buffer :=
+  Native.Export (query_program native Native.Raise_failure
+    (expected native buffer Query_done)).
+
+Section Exchange.
+Context {S F B : Type}.
+Record operations := {
+  allowed : Native.callback string (Native.callback PrimInt63.int bool);
+  stack : Native.callback unit (option S);
+  connect : Native.callback S (Native.callback string (Native.callback PrimInt63.int (promise (Native.result F string))));
+  write : Native.callback F (Native.callback string (promise (Native.result unit string)));
+  read : Native.callback F (promise read_result);
+  close : Native.callback F (promise unit)
+}.
+Context (native : intrinsics B) (ops : operations) (failure : string -> exception_value).
+
+Definition collect_step_native (self : Native.callback (collecting F B) (promise unit)) action :=
+  match action with
+  | Collect_done => Native.Bind Native.Promise_unit (fun pending => Native.Return (Native.Finish pending))
+  | Collect_bad message => sync_failure failure message
+  | Collect_read flow next => Native.Bind
+    (Native.Promise_bind_entry (fun _ => Native.Export (Native.Call_callback (read ops) flow))
+      (fun result => Native.Export (Native.Call_callback self (next result))))
+    (fun pending => Native.Return (Native.Finish pending))
+  | other => Native.Bind (query_program native (sync_failure failure) (collect_step native other))
+    (fun next => Native.Return (Native.Continue next))
+  end.
+
+Definition result_sum {A E} (result : Native.result A E) :=
+  match result with Native.Ok value => inl value | Native.Error error => inr error end.
+Definition reply := (PrimInt63.int * string)%type.
+Definition reply_callback := Native.callback (protocol S F B) (promise reply).
+
+Definition exchange_step
+    (collect : Native.callback (collecting F B) (promise unit))
+    (self : reply_callback) action :=
+  match action with
+  | Protocol_bad message => sync_failure failure message
+  | Protocol_allowed address port next => Native.Bind (Native.Call_callback2 (allowed ops) address port)
+    (fun value => Native.Return (Native.Continue (next value)))
+  | Protocol_stack next => Native.Bind (Native.Call_callback (stack ops) tt)
+    (fun value => Native.Return (Native.Continue (next value)))
+  | Protocol_connect stack address port next => Native.Bind
+    (Native.Promise_bind_entry (fun _ => Native.Export (Native.Call_callback3 (connect ops) stack address port))
+      (fun result => Native.Export (Native.Call_callback self (next (result_sum result)))))
+    (fun pending => Native.Return (Native.Finish pending))
+  | Protocol_finalize flow body => Native.Bind
+    (Native.Promise_finally
+      (fun _ => Native.Export (Native.Call_callback self (body tt)))
+      (fun _ => Native.Export (Native.Call_callback (close ops) flow)))
+    (fun pending => Native.Return (Native.Finish pending))
+  | Protocol_write flow text next => Native.Bind
+    (Native.Promise_bind_entry (fun _ => Native.Export (Native.Call_callback2 (write ops) flow text))
+      (fun result => Native.Export (Native.Call_callback self (next
+        (match result with Native.Ok _ => inl true | Native.Error error => inr error end)))))
+    (fun pending => Native.Return (Native.Finish pending))
+  | Protocol_collect flow buffer => Native.Bind
+    (Native.Promise_map_entry
+      (fun _ => Native.Export (Native.Call_callback collect (Collect_more flow buffer)))
+      (fun _ => Native.Export (query_program native (sync_failure failure) (decode native buffer))))
+    (fun pending => Native.Return (Native.Finish pending))
+  end.
+
+Definition exchange_with address host port token meth path body :=
+  Native.Export (Native.Bind
+    (Native.New_callback (fun self action => Native.Loop (collect_step_native self) action))
+    (fun collect => Native.Bind
+      (Native.New_callback (fun self action => Native.Loop (exchange_step collect self) action))
+      (fun run => Native.Call_callback run (exchange native address host port token meth path body)))).
+End Exchange.
+
+Section Race.
+Context {T D R : Type}.
+Record race_operations := { sleep : D -> promise unit; start_exchange : unit -> promise R }.
+Context (native : race_intrinsics T D) (ops : race_operations) (failure : string -> exception_value)
+  (pick : list (promise R) -> promise R) (timeout : T).
+Definition race_step (self : Native.callback (race D (promise R)) (promise R)) action :=
+  match action with
+  | Race_sleep duration next => Native.Bind
+    (Native.Promise_bind (fun _ => sleep ops duration)
+      (fun _ => Native.Export (Native.Call_callback self (timer_complete native timeout))))
+    (fun timer => Native.Return (Native.Continue (next timer)))
+  | Race_exchange next => Native.Invoke (start_exchange ops)
+    (fun pending => Native.Return (Native.Continue (next pending)))
+  | Race_pick pending => Native.Invoke (fun _ => pick pending)
+    (fun selected => Native.Return (Native.Finish selected))
+  | Race_bad message => sync_failure failure message
+  end.
+
+Definition call_with := Native.Export (Native.Bind
+  (Native.New_callback (fun self action => Native.Loop (race_step self) action))
+  (fun run => Native.Call_callback run (call_start native timeout))).
+End Race.
+
+Import pinbox_protocol_native.
+
+Definition append_buffer buffer text := Native.Export
+  (Native.Bind (Native.Text_buffer_append buffer text) (fun _ => Native.Return buffer)).
+Definition append_byte buffer byte := Native.Export
+  (Native.Bind (Native.Text_buffer_char buffer byte) (fun _ => Native.Return buffer)).
+Definition reset_buffer buffer := Native.Export
+  (Native.Bind (Native.Call_callback pinbox_protocol_native.clear_buffer buffer) (fun _ => Native.Return buffer)).
+
+Definition classify_read result : Native.program read_result :=
+  Native.Bind (Native.Call_callback pinbox_protocol_native.view_reply result) (fun reply =>
+    match reply with
+    | Native.Ok data => Native.Return (Read_data data)
+    | Native.Error (Native.Ok _) => Native.Return Read_eof
+    | Native.Error (Native.Error error) => Native.Return (Read_error error)
+    end).
+
+Definition net_read_program flow :=
+  Native.Promise_map_entry
+    (fun _ => Native.Export (Native.Bind (Native.Call_callback pinbox_protocol_native.net_read flow)
+      (fun read => Native.Call_callback read tt)))
+    (fun result => Native.Export (classify_read result)).
+
+Definition make_network_operations : Native.program (@operations pinbox_protocol_native.net pinbox_protocol_native.flow) :=
+  Native.Bind (Native.New_callback2 (fun _ address port =>
+    Native.Bind (Native.Call_callback pinbox_protocol_native.allowed_location tt) (fun location =>
+    Native.Bind (Native.Read_reference location) (fun check =>
+    Native.Call_callback2 check address port)))) (fun allowed =>
+  Native.Bind (Native.New_callback (fun _ _ =>
+    Native.Bind (Native.Call_callback pinbox_protocol_native.stack_location tt) Native.Read_reference)) (fun stack =>
+  Native.Bind (Native.New_callback3 (fun _ net address port =>
+    Native.Bind (Native.Call_callback pinbox_protocol_native.net_connect net)
+      (fun connect => Native.Call_callback2 connect address port))) (fun connect =>
+  Native.Bind (Native.New_callback2 (fun _ flow text =>
+    Native.Bind (Native.Call_callback pinbox_protocol_native.net_write flow)
+      (fun write => Native.Call_callback write text))) (fun write =>
+  Native.Bind (Native.New_callback (fun _ => net_read_program)) (fun read =>
+  Native.Bind (Native.New_callback (fun _ flow =>
+    Native.Bind (Native.Call_callback pinbox_protocol_native.net_close flow) (fun close => Native.Call_callback close tt))) (fun close =>
+  Native.Return {| allowed := allowed; stack := stack; connect := connect; write := write;
+    read := read; close := close |})))))).
+Definition network_operations (_ : unit) := Native.Export make_network_operations.
+
+Definition main (_ : unit) := (protocol_main,race_main,reply_main,
+  @query_with,@find_sub,@expected_buffer,@exchange_with,@call_with,
+  append_buffer,append_byte,reset_buffer,network_operations).

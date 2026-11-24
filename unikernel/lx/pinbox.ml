@@ -44,17 +44,35 @@ let resolve = Pinbox_config_adapter.resolve read_file configuration_failed
 let configured = Pinbox_config_adapter.configured read_file configuration_failed
 
 (* ---------- HTTP/1.1, one request per connection ---------- *)
-let find_sub = Pinbox_protocol_adapter.find_sub
-let exchange ib meth path body = Pinbox_protocol_adapter.exchange configuration_failed ib meth path body
+let protocol_native : Buffer.t Pinbox_protocol.intrinsics = {
+  native_length = String.length; native_get = String.get; native_sub = String.sub;
+  native_parse = int_of_string_opt; native_code = Char.code; native_chr = Char.chr;
+  native_decimal = string_of_int; native_buffer = Buffer.create;
+  native_append = Pinbox_protocol.append_buffer;
+  native_byte = Pinbox_protocol.append_byte;
+  native_contents = Buffer.contents; native_size = Buffer.length;
+  native_clear = Pinbox_protocol.reset_buffer;
+}
+
+let protocol_operations = Pinbox_protocol.network_operations ()
+let find_sub = Pinbox_protocol.find_sub protocol_native
+let exchange (ib : inbox) meth path body =
+  Pinbox_protocol.exchange_with protocol_native protocol_operations configuration_failed
+    ib.addr ib.host ib.port ib.token meth path body
 
 (* the timer requests race against (tests put in one that never fires) *)
 let sleep = ref Mirage_sleep.ns
 
+let timer_native : (float, int64) Pinbox_protocol.race_intrinsics = {
+  native_duration = (fun timeout -> Int64.of_float (timeout *. 1e9));
+  native_timeout_format = Printf.sprintf "%.0f";
+}
+
 let call ?(timeout = 30.) ib meth path body =
-  Pinbox_protocol_adapter.call_with Pinbox_protocol_adapter.timer_native {
-    Pinbox_protocol_adapter.sleep=(fun duration-> !sleep duration);
-    exchange=(fun()->exchange ib meth path body);
-  } configuration_failed timeout
+  Pinbox_protocol.call_with timer_native {
+    Pinbox_protocol.sleep = (fun duration -> !sleep duration);
+    start_exchange = (fun () -> exchange ib meth path body);
+  } configuration_failed Lwt.pick timeout
 
 (* a JSON answer: Ok for 2xx, else the inbox's error and its next step *)
 let reply_native : json Pinbox_protocol.reply_intrinsics = {

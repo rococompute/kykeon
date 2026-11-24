@@ -1,6 +1,6 @@
 open Lwt.Infix
 module O=Ocaml_pinbox_protocol_reference
-module A=Pinbox_protocol_adapter
+module Frozen=Pinbox_protocol_adapter
 module P=Pinbox_protocol
 exception Fault of string
 let checks=ref 0
@@ -28,10 +28,12 @@ let original_decode buffer=
  status,String.sub raw(h+4)(total-h-4)
 let buffer text=let b=Buffer.create(String.length text)in Buffer.add_string b text;b
 let test_text text=
- same "expected"(capture(fun()->original_expected(buffer text)))(capture(fun()->A.expected(buffer text)));
- same "decode"(capture(fun()->original_decode(buffer text)))(capture(fun()->A.query_with A.native fail(P.decode A.native(buffer text))))
+ let actual = capture (fun () -> P.expected_buffer Pinbox.protocol_native (buffer text)) in
+ same "expected" (capture (fun () -> original_expected (buffer text))) actual;
+ same "frozen expected" (capture (fun () -> Frozen.expected (buffer text))) actual;
+ same "decode"(capture(fun()->original_decode(buffer text)))(capture(fun()->P.query_with Pinbox.protocol_native fail(P.decode Pinbox.protocol_native(buffer text))))
 type timing=Immediate|Rejected|Delayed|Delayed_rejected
-let run ?(denied=false) ?(network=true) ?(connect=Ok()) ?(write=Ok()) ?fault ?(timing=Immediate) ?(steps=[]) original chunks =
+let run ?(denied=false) ?(network=true) ?(connect=Ok()) ?(write=Ok()) ?fault ?(timing=Immediate) ?(steps=[]) implementation chunks =
  let events=ref[] and serial=ref 0 and pending=ref chunks in
  let emit name args=events:=(name,args)::!events;let i= !serial in incr serial;
   match fault with Some at when i=at->raise(Fault name)|_->()in
@@ -49,12 +51,18 @@ let run ?(denied=false) ?(network=true) ?(connect=Ok()) ?(write=Ok()) ?fault ?(t
  Net.allowed:=(fun addr port->emit "allowed"[addr;string_of_int port];not denied);
  Net.stack:=(if network then Some stack else None);
  let ib:Pinbox_config.inbox={host="inbox.local";addr="127.0.0.1";port=8080;token="secret"}in
- let invoked=try `Promise((if original then O.exchange else Pinbox.exchange)ib "POST" "/v1/test" "{\"x\":1}")with exn->`Throw(show exn)in
+ let exchange = match implementation with
+  | `Original -> O.exchange
+  | `Frozen -> Frozen.exchange Pinbox.configuration_failed
+  | `Source -> Pinbox.exchange in
+ let invoked=try `Promise(exchange ib "POST" "/v1/test" "{\"x\":1}")with exn->`Throw(show exn)in
  let result=match invoked with `Throw e->`Throw e|`Promise p->`Promise(outcome p)in
  result,List.rev !events,!pending
 let test_exchange ?denied ?network ?connect ?write ?fault ?timing ?steps chunks=
- let expected=run ?denied ?network ?connect ?write ?fault ?timing ?steps true chunks in
- let actual=run ?denied ?network ?connect ?write ?fault ?timing ?steps false chunks in
+ let expected=run ?denied ?network ?connect ?write ?fault ?timing ?steps `Original chunks in
+ let actual=run ?denied ?network ?connect ?write ?fault ?timing ?steps `Source chunks in
+ let frozen=run ?denied ?network ?connect ?write ?fault ?timing ?steps `Frozen chunks in
+ same "frozen exchange" frozen actual;
  incr checks;if expected<>actual then begin
   let dump(result,events,_)=Printf.eprintf "phase=%s\n"(match result with `Throw e->"throw:"^e|`Promise(`Error e)->"failed:"^e|`Promise(`Value(n,s))->Printf.sprintf "%d:%S"n s);
    List.iter(fun(name,args)->Printf.eprintf "%s %s\n"name(String.concat ","(List.map(Printf.sprintf "%S")args)))events in
@@ -70,10 +78,10 @@ let ()=
   "HTTP/1.1 200 OK\r\nContent-Length: 4611686018427387903\r\n\r\nx"];
  for a=0 to 255 do for b=0 to 255 do
   let text=String.init 2(function 0->Char.chr a|_->Char.chr b)in
-  same "find byte pair"(capture(fun()->O.find_sub text "\r"0))(capture(fun()->A.find_sub text "\r"0))
+  same "find byte pair"(capture(fun()->O.find_sub text "\r"0))(capture(fun()->Pinbox.find_sub text "\r"0))
  done done;
  List.iter(fun text->List.iter(fun needle->List.iter(fun start->same "find signed start"
-  (capture(fun()->O.find_sub text needle start))(capture(fun()->A.find_sub text needle start)))
+  (capture(fun()->O.find_sub text needle start))(capture(fun()->Pinbox.find_sub text needle start)))
  [min_int;-3;-1;0;1;2;3;4;max_int])["";"a";"ab";"\r\n\r\n"])["";"a";"abab";"\r\n\r\n"];
  let headers=["HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc";
  "HTTP/1.1 503 Error\r\n\r\nmore";"invalid";"\r\n\r\n";
@@ -81,7 +89,7 @@ let ()=
  List.iter(fun text->
   for cut=0 to String.length text do let chunks=[`Data(String.sub text 0 cut);`Data(String.sub text cut(String.length text-cut));`Eof]in
    List.iter(fun timing->test_exchange ~timing chunks)[Immediate;Delayed];
-   List.iter(fun timing->let _,events,_=run ~timing true chunks in for fault=0 to List.length events do test_exchange ~timing ~fault chunks done)[Immediate;Delayed]
+   List.iter(fun timing->let _,events,_=run ~timing `Original chunks in for fault=0 to List.length events do test_exchange ~timing ~fault chunks done)[Immediate;Delayed]
   done)headers;
  List.iter(fun chunks->List.iter(fun timing->test_exchange ~timing chunks;
   test_exchange ~denied:true ~timing chunks;test_exchange ~network:false ~timing chunks;
@@ -99,7 +107,7 @@ let ()=
  List.iter(fun port->List.iter(fun body->
   let request=Printf.sprintf "%s %s HTTP/1.1\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\nUser-Agent: kykeon-pantheon-inbox\r\nAccept: */*\r\nConnection: close\r\n%sContent-Length: %d\r\n\r\n%s"
     "POST" "/path\000\255" "host\r\n" port "token" (if body=""then ""else "Content-Type: application/json\r\n") (String.length body) body in
-  same "request" request(P.request A.native "POST" "/path\000\255" "host\r\n" port "token" body)
+  same "request" request(P.request Pinbox.protocol_native "POST" "/path\000\255" "host\r\n" port "token" body)
  )["";"abc";"\000\255\r\n"])[min_int;-1;0;80;65535;max_int];
  List.iter(fun status->List.iter(fun body->
   let run original=
@@ -124,3 +132,61 @@ let ()=
   test_text text
  done;
  Printf.printf "PASS: %d inbox HTTP framing/response/exchange phase, ordered-effect and fault comparisons match original OCaml.\n" !checks
+
+let weak value =
+ let slot = Weak.create 1 in
+ Weak.set slot 0 (Some value);
+ fun () -> Weak.check slot 0
+
+let[@inline never] pending_exchange frozen =
+ let read, wake = Lwt.task () in
+ let reader = Bytes.create 8192 and closer = Bytes.create 16384 in
+ let calls = ref [] in
+ let flow : Net.flow = {
+  read = (fun () -> calls := "read" :: !calls; ignore (Sys.opaque_identity reader); read);
+  write = (fun _ -> calls := "write" :: !calls; Lwt.return (Ok ()));
+  close = (fun () -> calls := "close" :: !calls; ignore (Sys.opaque_identity closer); Lwt.return_unit);
+ } in
+ let stack : Net.t = {
+  connect = (fun _ _ -> calls := "connect" :: !calls; Lwt.return (Ok flow));
+  udp_send = (fun ~src_port:_ _ _ _ -> assert false);
+  udp_listen = (fun _ _ -> assert false);
+  local_ip = (fun () -> assert false);
+ } in
+ let inbox : Pinbox_config.inbox = {host="inbox"; addr="127.0.0.1"; port=80; token="token"} in
+ let observe = [weak stack; weak flow; weak reader; weak closer] in
+ Net.allowed := (fun _ _ -> true);
+ Net.stack := Some stack;
+ let exchange = if frozen then Frozen.exchange Pinbox.configuration_failed else Pinbox.exchange in
+ let result = exchange inbox "GET" "/" "" in
+ Net.stack := None;
+ result, wake, calls, observe
+
+let () =
+ let run frozen finish =
+  let result, wake, calls, observe = pending_exchange frozen in
+  let alive () =
+   Gc.full_major ();
+   Gc.full_major ();
+   List.map (fun read -> read ()) observe
+  in
+  if Lwt.state result <> Lwt.Sleep then failwith "protocol read did not suspend";
+  let pending = alive () in
+  let failure = Failure "read rejected" in
+  (match finish with
+   | 0 -> Lwt.wakeup wake (`Data "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+   | 1 -> Lwt.wakeup_exn wake failure
+   | _ -> Lwt.cancel result);
+  let status = match Lwt.state result with
+   | Lwt.Return (200, "") -> 0
+   | Lwt.Fail error when error == failure -> 1
+   | Lwt.Fail Lwt.Canceled -> 2
+   | _ -> failwith "unexpected protocol result or changed exception identity"
+  in
+  status, pending, alive (), List.rev !calls
+ in
+ for finish=0 to 2 do
+  let expected = run true finish and actual = run false finish in
+  if expected <> actual then failwith "protocol pending read or settled flow Weak window differs"
+ done;
+ print_endline "PASS: exact frozen pending read/flow Weak windows, cleanup order and rejection identity."

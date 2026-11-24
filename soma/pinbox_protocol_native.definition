@@ -1,0 +1,17 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native External Type net := "Net.t".
+OCaml Native External Type flow := "Net.flow".
+OCaml Native Polymorphic Variant net_reply := ["Data":string; "Eof"; "Error":string].
+OCaml Native View view_reply : net_reply -> Native.result string (Native.result unit string).
+OCaml Native External Value allowed_location :
+  reference (Native.callback string (Native.callback PrimInt63.int bool)) := "Net.allowed".
+OCaml Native External Value stack_location : reference (option net) := "Net.stack".
+OCaml Native Get net_connect : net -> Native.callback string (Native.callback PrimInt63.int
+  (promise (Native.result flow string))) := "connect".
+OCaml Native Get net_write : flow -> Native.callback string (promise (Native.result unit string)) := "write".
+OCaml Native Get net_read : flow -> Native.callback unit (promise net_reply) := "read".
+OCaml Native Get net_close : flow -> Native.callback unit (promise unit) := "close".
+OCaml Native External Callback clear_buffer : Native.text_buffer -> unit := "Buffer.clear".
