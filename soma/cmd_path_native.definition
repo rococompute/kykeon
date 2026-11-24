@@ -1,0 +1,8 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native External Type node := "Vfs.node".
+OCaml Native Case vfs_error : exception_value -> option PrimInt63.int := "Vfs.Err" 1.
+OCaml Native External Callback bytes_of_string : string -> buffer := "Bytes.of_string".
+OCaml Native External Value decimal : (PrimInt63.int -> string) := "Stdlib.string_of_int".

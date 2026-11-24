@@ -1,0 +1,5 @@
+Theorem resolve_returns_the_original_node :
+  forall cwd path,
+  resolve_program cwd path =
+    Native.Bind (Native.Call_callback resolve (cwd,path)) (fun raw => Native.Return (fst raw)).
+Proof. reflexivity. Qed.

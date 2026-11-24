@@ -3,6 +3,12 @@ module O=Ocaml_cmd_path_reference
 module A=Cmd_path_adapter
 module P=Cmd_path
 module V=Vfs
+module N=Cmd_path_factory
+type implementation=Original|Frozen|Source
+let read_ops (ops:'n A.read_operations)={P.resolve_for_read=ops.resolve;kind_for_read=ops.kind;
+ read_data=ops.read;read_stdin=ops.stdin}
+let write_ops (ops:'n A.write_operations)={P.resolve_for_write=ops.resolve;kind_for_write=ops.kind;
+ size=ops.size;truncate=ops.truncate;write_data=ops.write;parent=ops.parent;new_file=ops.new_file;add=ops.add}
 let checked=ref 0
 let context=Lwt.new_key()
 let outcome f=try Ok(f())with e->Error(Printexc.to_string e)
@@ -17,7 +23,7 @@ let ctx stdin={Cmd.cwd="/work";env=["k","v"];stdin;out=(fun _->Lwt.return_unit);
 let kind_text node=match node.V.kind with V.Chr n->"chr:"^n|V.Dir _->"dir"|V.Builtin n->"builtin:"^n|V.Symlink n->"link:"^n
  |V.File{data=V.Mem{b;size}}->"file:"^Bytes.sub_string b 0 size|V.File{data=V.Disk{size;_}}->"disk:"^string_of_int size
 let classify=A.kind
-let run original write append path data mode fault error_code fault_kind mutate=
+let run implementation write append path data mode fault error_code fault_kind mutate=
  V.next_ino:=1;V.now:=(fun()->42.);
  let nodes=Hashtbl.create 8 in
  List.iter(fun(path,kind)->Hashtbl.add nodes path(V.mk kind 0o644))
@@ -59,20 +65,25 @@ let run original write append path data mode fault error_code fault_kind mutate=
  let wops:V.node A.write_operations={resolve=(fun p->fst(ops.resolve ~cwd:ctx.cwd p));kind=classify;size=ops.size;truncate=ops.truncate;write=ops.write_bytes;
   parent=ops.parent ~cwd:ctx.cwd;new_file=ops.new_file;add=ops.add}in
  let result=Lwt.with_value context(Some 17)(fun()->
-  if write then `Write(phase(mode=5)(fun()->if original then O.write_path ~append ctx path data else A.write_with ~append wops path data))
-  else `Read(phase(mode=5)(fun()->if original then O.read_path ctx path else A.read_with rops path)))in
+  if write then `Write(phase(mode=5)(fun()->match implementation with
+   |Original->O.write_path ~append ctx path data|Frozen->A.write_with ~append wops path data
+   |Source->P.write_with append (write_ops wops) path data))
+  else `Read(phase(mode=5)(fun()->match implementation with
+   |Original->O.read_path ctx path|Frozen->A.read_with rops path|Source->P.read_with(read_ops rops)path)))in
  result,List.rev !trace,
  List.sort compare(Hashtbl.fold(fun path node acc->(path,kind_text node,node.mode)::acc)nodes[]),
  List.sort compare(Hashtbl.fold(fun name node acc->(name,kind_text node)::acc)(V.entries parent)[])
 let check ?(data="data\000\255") ?(mode=0) ?(fault=(-1)) ?(code=2) ?(kind=0) ?(mutate=false) write append path=
- let old=run true write append path data mode fault code kind mutate and fresh=run false write append path data mode fault code kind mutate in
- incr checked;if old<>fresh then failwith(Printf.sprintf"Cmd path mismatch #%d write=%b append=%b path=%S mode=%d fault=%d code=%d kind=%d" !checked write append path mode fault code kind)
+ let old=run Original write append path data mode fault code kind mutate in
+ let frozen=run Frozen write append path data mode fault code kind mutate in
+ let fresh=run Source write append path data mode fault code kind mutate in
+ incr checked;if old<>fresh||frozen<>fresh then failwith(Printf.sprintf"Cmd path mismatch #%d write=%b append=%b path=%S mode=%d fault=%d code=%d kind=%d" !checked write append path mode fault code kind)
 
 let baseline:O.operations={resolve=(fun ~cwd:_ _->raise(V.Err 2));read_string=(fun _->Lwt.return"");size=V.size;
  truncate=(fun _ _->Lwt.return_unit);write_bytes=(fun _ _ _ _ length->Lwt.return length);
  parent=(fun ~cwd:_ _->raise(V.Err 2));new_file=(fun text->V.new_file text);add=V.add}
 let weak value=let handle=Weak.create 1 in Weak.set handle 0(Some value);handle
-let[@inline never] retained original stage=
+let[@inline never] retained implementation stage=
  let marker=Bytes.make(1024*1024)'c'and payload=Bytes.make(1024*1024)'p'in
  let cwd=Bytes.unsafe_to_string marker and data=Bytes.unsafe_to_string payload in
  let node=V.new_file"old"in let wc=weak marker and wn=weak node and wd=weak payload in
@@ -87,27 +98,35 @@ let[@inline never] retained original stage=
   run=(fun _ ~stdin:_ ~out:_->Lwt.return(Bytes.length marker))}in
  let pending,wake=if stage="read"||stage="stdin"then
   let path=if stage="stdin"then"-"else"/file"in
-  let mapped=if original then O.read_path ctx path else if stage="stdin"then Cmd.read_path ctx path else
-   A.read_with{resolve=(fun p->fst(ops.resolve ~cwd p));kind=classify;read=ops.read_string;stdin=ctx.stdin}path in
+  let ops={A.resolve=(fun p->fst(ops.resolve ~cwd p));kind=classify;read=ops.read_string;stdin=ctx.stdin}in
+  let mapped=match implementation with
+   |Original->O.read_path ctx path
+   |Frozen->A.read_with ops path
+   |Source->if stage="stdin"then Cmd.read_path ctx path else P.read_with(read_ops ops)path in
   (mapped>|=fun _->()),(fun()->Lwt.wakeup read_w"done")
  else
-  let mapped=if original then O.write_path ctx"/file"data else
-   A.write_with{resolve=(fun p->fst(ops.resolve ~cwd p));kind=classify;size=ops.size;truncate=ops.truncate;write=ops.write_bytes;
-    parent=ops.parent ~cwd;new_file=ops.new_file;add=ops.add}"/file"data in
+  let injected={A.resolve=(fun p->fst(ops.resolve ~cwd p));kind=classify;size=ops.size;truncate=ops.truncate;write=ops.write_bytes;
+    parent=ops.parent ~cwd;new_file=ops.new_file;add=ops.add}in
+  let mapped=match implementation with
+   |Original->O.write_path ctx"/file"data
+   |Frozen->A.write_with injected "/file"data
+   |Source->P.write_with false (write_ops injected) "/file"data in
   (mapped>|=fun _->()),(if stage="truncate"then(fun()->Lwt.wakeup truncate_w())else(fun()->Lwt.wakeup write_w 1))in
  O.effects:=Some baseline;
  wc,wn,wd,pending,wake
 let gc_regressions ()=
  List.iter(fun stage->
-  let oc,on,od,op,ow=retained true stage and nc,nn,nd,np,nw=retained false stage in
+  let phases=List.map(fun implementation->retained implementation stage)[Original;Frozen;Source]in
   Gc.full_major();Gc.full_major();
-  if Weak.check oc 0||Weak.check nc 0 then failwith("pending "^stage^" retains unrelated context");
-  let need=stage="truncate"in
-  if Weak.check on 0<>need||Weak.check nn 0<>need then failwith("pending "^stage^" node lifetime changed");
-  if Weak.check od 0<>need||Weak.check nd 0<>need then failwith("pending "^stage^" data lifetime changed");
-  if not(Lwt.is_sleeping op&&Lwt.is_sleeping np)then failwith"GC fixture resolved early";
-  ow();nw();Lwt_main.run op;Lwt_main.run np;Gc.full_major();Gc.full_major();
-  if Weak.check on 0||Weak.check nn 0||Weak.check od 0||Weak.check nd 0 then failwith("completed "^stage^" retains node/data");
+  List.iter(fun(c,n,d,promise,wake)->
+   if Weak.check c 0 then failwith("pending "^stage^" retains unrelated context");
+   let need=stage="truncate"in
+   if Weak.check n 0<>need then failwith("pending "^stage^" node lifetime changed");
+   if Weak.check d 0<>need then failwith("pending "^stage^" data lifetime changed");
+   if not(Lwt.is_sleeping promise)then failwith"GC fixture resolved early";
+   wake();Lwt_main.run promise;Gc.full_major();Gc.full_major();
+   if Weak.check n 0||Weak.check d 0 then failwith("completed "^stage^" retains node/data")
+  )phases;
   incr checked)["stdin";"read";"truncate";"write"]
 let real:O.operations={resolve=(fun ~cwd path->V.resolve ~cwd path);read_string=V.read_string;size=V.size;truncate=V.truncate;
  write_bytes=V.write_bytes;parent=V.parent;new_file=(fun text->V.new_file text);add=V.add}
@@ -126,15 +145,78 @@ let production_regressions ()=
    a,b,after in
   if execute true<>execute false then failwith"production VFS path wrapper changed";incr checked
  )[false;true])["-";"file";"link";"dir";"builtin";"null";"missing";"absent/missing";"/work/file"];
+ let default_route (writer : ?append:bool -> cwd:string -> string -> string -> (unit,string) result Lwt.t)=
+  reset();
+  let current()=Lwt_main.run(N.read_path ~cwd:"/work" ~stdin:(fun()->Lwt.return"")"file")in
+  let at_cwd=writer ~cwd:"/work"in
+  let before=current()in
+  let at_path=at_cwd"file"in
+  let ready=current()in
+  let written=Lwt_main.run(at_path"replacement")in
+  before,ready,written,current()in
+ let expected=Ok"old",Ok"old",Ok(),Ok"replacement"in
+ if default_route A.write_path<>expected||default_route N.write_path<>expected then
+  failwith"labelled cwd partial application or default truncation changed";
+ incr checked;
  (* Successful mapped reads forward the exact returned string. *)
  let raw=Bytes.to_string(Bytes.of_string"identity")in
  let c=ctx(fun()->Lwt.return raw)in
  let check promise=match Lwt_main.run promise with Ok text when text==raw->()|_->failwith"read string identity changed"in
- check(O.read_path c"-");check(Cmd.read_path c"-");
+ check(O.read_path c"-");check(Cmd.read_path c"-");check(N.read_path ~cwd:c.cwd ~stdin:c.stdin "-");
  let node=V.new_file"unused"in
  let ops={real with resolve=(fun ~cwd:_ _->node,"file");read_string=(fun _->Lwt.return raw)}in
  O.effects:=Some ops;check(O.read_path c"file");
  check(A.read_with{resolve=(fun _->node);kind=classify;read=ops.read_string;stdin=c.stdin}"file");incr checked
+let contract label condition=incr checked;if not condition then failwith("Cmd path contract: "^label)
+let exact_exceptions ()=
+ let node=V.new_file"node"in
+ let unix=Unix.Unix_error(Unix.EIO,"path","raw") in
+ let vfs=V.Err 13 in
+ let read={A.resolve=(fun _->node);kind=(fun _->P.Other);read=(fun _->Lwt.return"");stdin=(fun()->Lwt.return"")}in
+ let write={A.resolve=(fun _->node);kind=(fun _->P.Other);size=(fun _->0);truncate=(fun _ _->Lwt.return_unit);
+  write=(fun _ _ _ _ length->Lwt.return length);parent=(fun _->node,"new");new_file=(fun text->V.new_file text);add=V.add}in
+ let observe marker call=
+  try match Lwt.state(call())with
+   |Lwt.Fail exn when exn==marker->`Rejected
+   |_->`Other
+  with exn when exn==marker->`Thrown in
+ let do_read source ops=if source then P.read_with(read_ops ops)"path"else A.read_with ops"path"in
+ let do_write source ops=if source then P.write_with false (write_ops ops)"path""text"else A.write_with ops"path""text"in
+ List.iter(fun source->
+  contract"resolver does not catch or rebuild Unix exceptions"
+   (observe unix(fun()->do_read source {read with A.resolve=(fun _->raise unix)})=`Thrown);
+  contract"parent result catches Vfs.Err only"
+   (observe unix(fun()->do_write source {write with A.resolve=(fun _->raise vfs);parent=(fun _->raise unix)})=`Thrown);
+  contract"kind callback Vfs.Err escapes provider-only catch"
+   (observe vfs(fun()->do_read source {read with A.kind=(fun _->raise vfs)})=`Thrown);
+  contract"read Vfs.Err rejected from raw primitive stays a rejection"
+   (observe vfs(fun()->do_read source {read with A.read=(fun _->Lwt.fail vfs)})=`Rejected);
+  contract"raw truncation Vfs.Err throws outside the resolve catch"
+   (observe vfs(fun()->do_write source {write with A.truncate=(fun _ _->raise vfs)})=`Thrown)
+ )[false;true]
+let allocation_regression ()=
+ let size=16*1024*1024 in
+ let input=Bytes.unsafe_to_string(Bytes.make size 'x')in
+ let node=V.new_file"old"in
+ let callback _ position bytes offset count=
+  contract"raw write receives one detached native bytes copy"
+   (position=8&&offset=0&&count=size&&Bytes.length bytes=size&&
+    Bytes.unsafe_of_string input!=bytes);
+  Bytes.set bytes 0 'y';
+  Lwt.return count in
+ let ops={A.resolve=(fun _->node);kind=(fun _->P.Other);size=(fun _->8);
+  truncate=(fun _ _->assert false);write=callback;parent=(fun _->assert false);
+  new_file=(fun _->assert false);add=(fun _ _ _->assert false)}in
+ let measure invoke=
+  Gc.full_major();let before=Gc.allocated_bytes()in
+  let outcome=Lwt.state(invoke())in outcome,Gc.allocated_bytes()-.before in
+ let old,old_bytes=measure(fun()->A.write_with ~append:true ops "path" input)in
+ let source,new_bytes=measure(fun()->P.write_with true (write_ops ops) "path" input)in
+ contract"append matches the native terminal phase and leaves input unmodified"
+  (old=Lwt.Return(Ok())&&source=old&&input.[0]='x');
+ contract"large write uses exactly one input-sized copy"
+  (abs_float(new_bytes-.old_bytes)<65536.);
+ Printf.printf "Cmd path append 16 MiB: frozen %.0f B, Source %.0f B\n%!" old_bytes new_bytes
 let ()=
  List.iter(fun write->List.iter(fun append->List.iter(fun path->
   check write append path;
@@ -156,5 +238,5 @@ let ()=
   if O.strerror code<>Cmd.strerror code||O.builtin_image data<>Cmd.builtin_image data then failwith"helper mismatch";
   incr checked
  done;
- gc_regressions();production_regressions();
+ gc_regressions();production_regressions();exact_exceptions();allocation_regression();
  Printf.printf"PASS: %d Cmd path result/state/effect/fault/promise-phase/helper and Weak/GC lifetime comparisons matched\n" !checked

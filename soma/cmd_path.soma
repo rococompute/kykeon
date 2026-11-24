@@ -2,6 +2,8 @@
     VFS-error catches. Native effects and exact Lwt bind/map boundaries are
     separate actions; terminal mapper continuations carry no context. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import cmd_path_native.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -66,4 +68,127 @@ Definition write_resolved {N}append path text(result:option N):write_action N:=m
 | None=>Write_parent path(write_parent text)
 | Some node=>Write_kind node(write_kind append node text)end.
 Definition write_start {N}append path text:write_action N:=Write_resolve path(write_resolved append path text).
-Definition main:=(@read_start,@read_resolved,@read_kind,read_ok,@write_start,@write_resolved,@write_parent,@write_kind,@write_after,written,strerror,builtin_image).
+Definition policy_entries:=(@read_start,@read_resolved,@read_kind,read_ok,@write_start,@write_resolved,@write_parent,@write_kind,@write_after,written,strerror,builtin_image).
+
+Definition result {A B} (reply : A + B) : Native.result A B :=
+  match reply with inl value => Native.Ok value | inr error => Native.Error error end.
+
+(** A provider-only catch leaves continuations and every other primitive
+    outside the VFS error handler. *)
+Definition vfs_attempt {R : Type} (provider : unit -> R) :=
+  Native.Protect (Native.Invoke provider (fun value => Native.Return (Native.Ok value)))
+    (fun exception =>
+      Native.Bind (Native.Call_callback vfs_error exception) (fun code =>
+        match code with
+        | Some value => Native.Return (Native.Error value)
+        | None => Native.Throw exception
+        end)).
+
+Record read_operations N := {
+  resolve_for_read : string -> N;
+  kind_for_read : N -> kind;
+  read_data : N -> promise string;
+  read_stdin : unit -> promise string
+}.
+Arguments resolve_for_read {N} _ _.
+Arguments kind_for_read {N} _ _.
+Arguments read_data {N} _ _.
+Arguments read_stdin {N} _ _.
+
+Definition read_program {N} (ops : read_operations N)
+    (self : Native.callback (read_action N) (promise (Native.result string string))) current :=
+  match current with
+  | Read_done value => Native.Promise_return (result value)
+  | Read_stdin map => Native.Promise_map_borrowed current (read_stdin ops)
+      (fun text => Native.Export (Native.Return (result (map text))))
+  | Read_string node map => Native.Promise_map_borrowed current (fun _ => read_data ops node)
+      (fun text => Native.Export (Native.Return (result (map text))))
+  | Read_kind node next =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => kind_for_read ops node) Native.Return)
+      (fun value => Native.Call_callback self (next value))
+  | Read_resolve path next =>
+    Native.Borrowed_scope current (vfs_attempt (fun _ => resolve_for_read ops path))
+      (fun reply => Native.Call_callback self
+        (next (match reply with Native.Ok node => inr node | Native.Error code => inl code end)))
+  end.
+
+Definition read_with {N} (ops : read_operations N) path :=
+  Native.Export (Native.Bind (Native.Call_callback decimal tt) (fun render =>
+    Native.Bind (Native.New_callback (read_program ops))
+      (fun read => Native.Call_callback read (read_start render path)))).
+
+Record write_operations N := {
+  resolve_for_write : string -> N;
+  kind_for_write : N -> kind;
+  size : N -> PrimInt63.int;
+  truncate : N -> PrimInt63.int -> promise unit;
+  write_data : N -> PrimInt63.int -> buffer -> nat -> nat -> promise PrimInt63.int;
+  parent : string -> N * string;
+  new_file : string -> N;
+  add : N -> string -> N -> unit
+}.
+Arguments resolve_for_write {N} _ _.
+Arguments kind_for_write {N} _ _.
+Arguments size {N} _ _.
+Arguments truncate {N} _ _ _.
+Arguments write_data {N} _ _ _ _ _ _.
+Arguments parent {N} _ _.
+Arguments new_file {N} _ _.
+Arguments add {N} _ _ _ _.
+
+Definition found {N} (reply : Native.result N PrimInt63.int) :=
+  match reply with Native.Ok value => Some value | Native.Error _ => None end.
+
+Definition mapped_write {N}
+    (issue : N -> PrimInt63.int -> buffer -> nat -> nat -> promise PrimInt63.int)
+    (current : write_map N) :=
+  match current with
+  | Write_request node position text offset length map =>
+    Native.Borrowed_scope current
+      (Native.Bind (Native.Call_callback bytes_of_string text) (fun bytes =>
+        Native.Invoke (fun _ => issue node position bytes offset length) Native.Return))
+      (fun pending => Native.Promise_map (fun _ => pending)
+        (fun count => Native.Export (Native.Return (result (map count)))))
+  end.
+
+Definition write_program {N} (ops : write_operations N)
+    (self : Native.callback (write_action N) (promise (Native.result unit string))) current :=
+  let advance {R : Type} (before : Native.program R) (next : R -> write_action N) :=
+    Native.Borrowed_scope current before
+      (fun value => Native.Call_callback self (next value)) in
+  match current with
+  | Write_done value => Native.Promise_return (result value)
+  | Write_kind node next => advance (Native.Invoke (fun _ => kind_for_write ops node) Native.Return) next
+  | Write_size node next => advance (Native.Invoke (fun _ => size ops node) Native.Return) next
+  | Write_resolve path next => advance (vfs_attempt (fun _ => resolve_for_write ops path)) (fun value => next (found value))
+  | Write_parent path next => advance (vfs_attempt (fun _ => parent ops path)) (fun value => next (found value))
+  | Write_new text next => advance (Native.Invoke (fun _ => new_file ops text) Native.Return) next
+  | Write_add directory name node next =>
+    advance (Native.Invoke (fun _ => add ops directory name node) Native.Return) next
+  | Write_bind before next =>
+    let issue := write_data ops in
+    Native.Borrowed_scope current
+      (match before with
+       | Ready => Native.Promise_unit
+       | Truncate node length => Native.Invoke (fun _ => truncate ops node length) Native.Return
+       end)
+      (fun pending => Native.Promise_bind (fun _ => pending)
+        (fun _ => Native.Export (mapped_write issue (next tt))))
+  end.
+
+Definition write_with {N} append (ops : write_operations N) path text :=
+  Native.Export (Native.Bind (Native.New_callback (write_program ops))
+    (fun write => Native.Call_callback write (write_start append path text))).
+
+Definition native_reads := read_operations node.
+Definition native_writes := write_operations node.
+Definition read_native (ops : native_reads) path := read_with ops path.
+Definition write_native append (ops : native_writes) path text := write_with append ops path text.
+
+Definition char_kind := Character.
+Definition dir_kind := Directory.
+Definition builtin_kind name := Builtin name.
+Definition other_kind := Other.
+
+Definition main := (policy_entries, @read_with, @write_with, read_native, write_native,
+  char_kind, dir_kind, builtin_kind, other_kind).

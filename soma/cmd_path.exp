@@ -41,3 +41,24 @@ Proof. reflexivity. Qed.
 Theorem builtin_image_keeps_binary_header : forall name,
  builtin_image name=builtin_header++name++builtin_end.
 Proof. reflexivity. Qed.
+
+Theorem read_resolution_catches_only_provider :
+  forall N (ops : read_operations N)
+    (self : Native.callback (read_action N) (promise (Native.result string string))) path next,
+  read_program ops self (Read_resolve path next) =
+    Native.Borrowed_scope (@Read_resolve N path next)
+      (vfs_attempt (fun _ => resolve_for_read ops path))
+      (fun reply => Native.Call_callback self
+        (next (match reply with Native.Ok node => inr node | Native.Error code => inl code end))).
+Proof. reflexivity. Qed.
+
+Theorem write_copy_precedes_raw_write :
+  forall N (issue : N -> PrimInt63.int -> buffer -> nat -> nat -> promise PrimInt63.int)
+    node position text offset count map,
+  mapped_write issue (Write_request node position text offset count map) =
+    Native.Borrowed_scope (Write_request node position text offset count map)
+      (Native.Bind (Native.Call_callback bytes_of_string text) (fun bytes =>
+        Native.Invoke (fun _ => issue node position bytes offset count) Native.Return))
+      (fun pending => Native.Promise_map (fun _ => pending)
+        (fun written => Native.Export (Native.Return (result (map written))))).
+Proof. reflexivity. Qed.

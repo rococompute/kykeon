@@ -1,0 +1,55 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import cmd_path_native.
+
+OCaml Native External Type node_kind := "Vfs.kind".
+OCaml Native External Type kind := "Cmd_path.kind".
+OCaml Native External Type reads := "Cmd_path.native_reads".
+OCaml Native External Type writes := "Cmd_path.native_writes".
+
+OCaml Native Get kind_of : node -> node_kind := "kind".
+OCaml Native Tag character : node_kind -> bool := "Vfs.Chr" 1.
+OCaml Native Tag directory : node_kind -> bool := "Vfs.Dir" 1.
+OCaml Native Case builtin : node_kind -> option string := "Vfs.Builtin" 1.
+OCaml Native External Value char_kind : kind := "Cmd_path.char_kind".
+OCaml Native External Value dir_kind : kind := "Cmd_path.dir_kind".
+OCaml Native External Value other_kind : kind := "Cmd_path.other_kind".
+OCaml Native External Callback builtin_kind : string -> kind := "Cmd_path.builtin_kind".
+
+OCaml Native External Callback resolve : forall (cwd : string), string -> (node * string) := "Vfs.resolve".
+OCaml Native External Callback parent : forall (cwd : string), string -> (node * string) := "Vfs.parent".
+OCaml Native External Value read : (node -> promise string) := "Vfs.read_string".
+OCaml Native External Value size : (node -> PrimInt63.int) := "Vfs.size".
+OCaml Native External Value truncate : (node -> PrimInt63.int -> promise unit) := "Vfs.truncate".
+OCaml Native External Value write :
+  (node -> PrimInt63.int -> buffer -> nat -> nat -> promise PrimInt63.int) := "Vfs.write_bytes".
+OCaml Native External Callback new_file : string -> node := "Vfs.new_file".
+OCaml Native External Callback add : node -> string -> node -> unit := "Vfs.add".
+
+OCaml Native Build make_reads :
+  Native.callback string node -> Native.callback node kind -> (node -> promise string) ->
+  Native.callback unit (promise string) -> reads :=
+  "resolve_for_read" "kind_for_read" "read_data" "read_stdin".
+OCaml Native Build make_writes :
+  Native.callback string node -> Native.callback node kind -> (node -> PrimInt63.int) ->
+  (node -> PrimInt63.int -> promise unit) -> (node -> PrimInt63.int -> buffer -> nat -> nat -> promise PrimInt63.int) ->
+  Native.callback string (node * string) -> Native.callback string node ->
+  Native.callback node (Native.callback string (Native.callback node unit)) -> writes :=
+  "resolve_for_write" "kind_for_write" "size" "truncate" "write_data" "parent" "new_file" "add".
+OCaml Native External Callback launch_read : reads -> string -> promise (Native.result string string) := "Cmd_path.read_native".
+OCaml Native External Callback launch_write : bool -> writes -> string -> string ->
+  promise (Native.result unit string) := "Cmd_path.write_native".
+
+OCaml Native Callable read_callable :=
+  forall (cwd : string) (stdin : Native.callback unit (promise string)),
+  string -> promise (Native.result string string).
+OCaml Native Wrap label_read :
+  Native.callback string (Native.callback (Native.callback unit (promise string))
+    (Native.callback string (promise (Native.result string string)))) -> read_callable.
+OCaml Native Callable write_callable Optional append :=
+  forall (append : option bool) (cwd : string),
+  string -> string -> promise (Native.result unit string).
+OCaml Native Wrap label_write :
+  Native.callback (option bool) (Native.callback string (Native.callback string
+    (Native.callback string (promise (Native.result unit string))))) -> write_callable.

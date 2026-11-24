@@ -277,6 +277,8 @@ unikernel/lx/stubs_policy_native.mli
 
 unikernel/lx/cmd_path.ml
 unikernel/lx/cmd_path.mli
+unikernel/lx/cmd_path_factory.ml
+unikernel/lx/cmd_path_factory.mli
 
 unikernel/lx/cmd_helpers.ml
 unikernel/lx/cmd_helpers.mli

@@ -1,0 +1,48 @@
+(** Generated providers for the public labelled VFS path calls. *)
+From Soma Require Native.
+From Stdlib Require Import Strings.String.
+Import cmd_path_native cmd_path_primitives.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition kind_program node :=
+  raw <- Native.Call_callback kind_of node ;;
+  character <- Native.Call_callback character raw ;;
+  if character then Native.Call_callback char_kind tt else
+  directory <- Native.Call_callback directory raw ;;
+  if directory then Native.Call_callback dir_kind tt else
+  name <- Native.Call_callback builtin raw ;;
+  match name with
+  | Some value => Native.Call_callback builtin_kind value
+  | None => Native.Call_callback other_kind tt
+  end.
+Definition kind_view node := Native.Export (kind_program node).
+Definition resolve_program cwd path :=
+  pair <- Native.Call_callback resolve (cwd,path) ;;
+  Native.Return (fst pair).
+
+Definition read_program cwd stdin path :=
+  resolve <- Native.New_callback (fun _ => resolve_program cwd) ;;
+  kind <- Native.New_callback (fun _ => kind_program) ;;
+  read <- Native.Call_callback read tt ;;
+  ops <- Native.Call_callback make_reads (resolve,(kind,(read,stdin))) ;;
+  Native.Call_callback launch_read (ops,path).
+
+Definition write_program append cwd path text :=
+  resolve <- Native.New_callback (fun _ => resolve_program cwd) ;;
+  kind <- Native.New_callback (fun _ => kind_program) ;;
+  size <- Native.Call_callback size tt ;;
+  truncate <- Native.Call_callback truncate tt ;;
+  write <- Native.Call_callback write tt ;;
+  parent <- Native.New_callback (fun _ path => Native.Call_callback parent (cwd,path)) ;;
+  add <- Native.New_callback3 (fun _ directory name node => Native.Call_callback add (directory,(name,node))) ;;
+  ops <- Native.Call_callback make_writes (resolve,(kind,(size,(truncate,(write,(parent,(new_file,add))))))) ;;
+  let append := match append with Some value => value | None => false end in
+  Native.Call_callback launch_write (append,(ops,(path,text))).
+
+Definition read_path := Native.Export (
+  read <- Native.New_callback3 (fun _ => read_program) ;; Native.Call_callback label_read read).
+Definition write_path := Native.Export (
+  write <- Native.New_callback4 (fun _ => write_program) ;; Native.Call_callback label_write write).
+Definition main := (kind_view,read_path,write_path).

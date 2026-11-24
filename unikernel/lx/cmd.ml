@@ -22,10 +22,10 @@ let ends_with = Cmd_helpers_adapter.ends_with
 let drop = Cmd_helpers_adapter.drop
 let abs ctx path = Cmd_helpers_adapter.absolute ctx.cwd path
 
-let strerror = Cmd_path_adapter.strerror
+let strerror = Cmd_path.strerror string_of_int
 let builtin_image = Cmd_path.builtin_image
-let read_path ctx path = Cmd_path_adapter.read_path ~cwd:ctx.cwd ~stdin:ctx.stdin path
-let write_path ?append ctx path text = Cmd_path_adapter.write_path ?append ~cwd:ctx.cwd path text
+let read_path ctx path = Cmd_path_factory.read_path ~cwd:ctx.cwd ~stdin:ctx.stdin path
+let write_path ?append ctx path text = Cmd_path_factory.write_path ?append ~cwd:ctx.cwd path text
 
 let join = Cmd_helpers_adapter.join
 let sorted_entries = Cmd_helpers_adapter.sorted_entries
