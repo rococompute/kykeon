@@ -590,3 +590,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/mem_bindings.mli
 /unikernel/lx/kernel_proc_layout.ml
 /unikernel/lx/kernel_proc_layout.mli
+
+/unikernel/lx/search_walk_runtime.ml
+
+/unikernel/lx/search_walk_runtime.mli

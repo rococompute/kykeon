@@ -47,7 +47,7 @@ let command ?fault ?(mode=0) ?(cwd="/") ?(piped=false) rg args =
  let expected= !(O.primitive_trace)in
  let trace=ref [] and remaining=ref fault in
  let log event=trace:=event::!trace;match !remaining with Some 0->failwith "injected search primitive fault"|Some n->remaining:=Some(n-1)|None->()in
- let runtime : Search_walk_adapter.runtime={
+ let runtime : Search_command_native.runtime={
   resolve=(fun ~cwd path->log("vfs-resolve:"^cwd^":"^path);Vfs.resolve ~cwd path);
   lookup=(fun ~cwd path->log("vfs-lookup:"^cwd^":"^path);Vfs.lookup ~cwd path);
   read_string=(fun node->log("vfs-read:"^string_of_int node.Vfs.ino);delayed mode(fun()->Vfs.read_string node));

@@ -1,0 +1,60 @@
+(** Native Search traversal providers shared with the checked command driver. *)
+From Soma Require Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+
+Import search_owned search_native search_walk_runtime_native.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition resolve_with
+    (apply : (vfs_resolve_call * (option bool * (option nat * (string * string)))) -> node * string)
+    raw cwd path :=
+  apply (raw,(None,(None,(cwd,path)))).
+
+Definition lookup_with
+    (apply : (vfs_lookup_call * (option bool * (string * string))) -> option node)
+    raw cwd path :=
+  apply (raw,(None,(cwd,path))).
+
+Definition runtime_program :=
+  raw_resolve <- Native.Call_callback vfs_resolve tt ;;
+  raw_lookup <- Native.Call_callback vfs_lookup tt ;;
+  borrow_resolve <- Native.Call_callback (borrow_apply _ _) tt ;;
+  borrow_lookup <- Native.Call_callback (borrow_apply _ _) tt ;;
+  let apply_resolve := borrow_resolve call_vfs_resolve in
+  let apply_lookup := borrow_lookup call_vfs_lookup in
+  resolve <- Native.Pure_callback2 (resolve_with apply_resolve raw_resolve) ;;
+  lookup <- Native.Pure_callback2 (lookup_with apply_lookup raw_lookup) ;;
+  resolve <- Native.Call_callback label_resolve resolve ;;
+  lookup <- Native.Call_callback label_lookup lookup ;;
+  read_string <- Native.Call_callback vfs_read_string tt ;;
+  read_path <- Native.Call_callback cmd_read_path tt ;;
+  Native.Return {| resolve := resolve; lookup := lookup;
+                   read_string := read_string; read_path := read_path |}.
+
+Definition native := Native.Export runtime_program.
+
+Definition kind_program node :=
+  raw <- Native.Call_callback node_kind node ;;
+  directory <- Native.Call_callback is_directory raw ;;
+  if directory then Native.Call_callback walk_directory tt else
+  file <- Native.Call_callback is_file raw ;;
+  if file then Native.Call_callback walk_file tt else
+  symlink <- Native.Call_callback is_symlink raw ;;
+  if symlink then Native.Call_callback walk_symlink tt else
+  name <- Native.Call_callback builtin_case raw ;;
+  match name with
+  | Some name => Native.Call_callback walk_builtin name
+  | None => Native.Call_callback walk_other tt
+  end.
+Definition kind_of_node node := Native.Export (kind_program node).
+
+Definition intrinsics := Native.Export (
+  get <- Native.Call_callback read_character tt ;;
+  build <- Native.New_callback4 (fun _ ignored directory_ok file_ok directory_excluded =>
+    Native.Call_callback build_intrinsics
+      ((fun name => get name 0),(ignored,(directory_ok,(file_ok,directory_excluded))))) ;;
+  Native.Call_callback label_intrinsics build).
+
+Definition main := (native,kind_of_node,intrinsics).

@@ -1,3 +1,9 @@
+module Walk = Search_walk_runtime
+
+let frozen_runtime (runtime : Search_command_native.runtime) : Search_walk_adapter.runtime =
+  { resolve = runtime.resolve; lookup = runtime.lookup;
+    read_string = runtime.read_string; read_path = runtime.read_path }
+
 open Lwt.Infix
 module R=Ocaml_search_command_reference
 module A=Search
@@ -35,7 +41,7 @@ let check ?fault ?(mode=0) ?(mutate=false) ?(stub=false) ?(cycle=false) ?(rg=fal
    end in
   let ctx:Cmd.ctx={cwd="/";env=[];piped=false;out=(fun text->R.emit "out"[text];incr out_count;io mode "out_io"(fun()->Lwt.return_unit));
    err=(fun text->R.emit "err"[text];io mode "err_io"(fun()->Lwt.return_unit));stdin=(fun()->incr input;io mode "stdin"(fun()->Lwt.return"a\nb\n"));run=(fun _ ~stdin:_ ~out:_->assert false)}in
-  let runtime:Search_walk_adapter.runtime={
+  let runtime:Search_command_native.runtime={
    resolve=(fun ~cwd path->R.emit "resolve"[cwd;path];Vfs.resolve ~cwd path);
    lookup=(fun ~cwd path->R.emit "lookup"[cwd;path];Vfs.lookup ~cwd path);
    read_string=(fun node->R.emit "read"[string_of_int node.Vfs.ino];io mode "read_io"(fun()->Vfs.read_string node >|=fun text->
@@ -61,7 +67,7 @@ let check ?fault ?(mode=0) ?(mutate=false) ?(stub=false) ?(cycle=false) ?(rg=fal
     |> Result.map (fun (old : R.matcher) -> { Search.test=old.test; groups=old.groups }));
    P.op_options=(fun output with_name->R.emit "options"[];N.configured_options output with_name)}in
   R.search_hook:=Some old_search;
-  R.reset ?fault();let result=phase ~cancel(fun()->if original then (if rg then R.rg_with else R.grep_with)runtime ctx args else (if rg then P.rg else P.grep) native ops args)in
+  R.reset ?fault();let result=phase ~cancel(fun()->if original then (if rg then R.rg_with else R.grep_with)(frozen_runtime runtime) ctx args else (if rg then P.rg else P.grep) native ops args)in
   let events=List.rev !(R.events)and snapshots=List.rev !snapshots in R.reset();result,events,snapshots,!input,!out_count in
  let expected=run true and actual=run false in incr checked;
  if expected<>actual then begin
@@ -120,13 +126,13 @@ let staged_contexts()=
    let emit name text=note name text;if name=target then gate name()else Lwt.return_unit in
    let ctx:Cmd.ctx={cwd="/";env=[];piped=false;out=emit "out";err=emit "err";
     stdin=(fun()->assert false);run=(fun _ ~stdin:_ ~out:_->assert false)}in
-   let runtime:Search_walk_adapter.runtime={
+   let runtime:Search_command_native.runtime={
     resolve=(fun ~cwd path->note "resolve"path;Vfs.resolve ~cwd path);
     lookup=(fun ~cwd path->note "lookup"path;Vfs.lookup ~cwd path);
     read_string=(fun node->note "read"(string_of_int node.Vfs.ino);gate "read""a\nb\n");
     read_path=(fun _ _->assert false)}in
    let promise=Lwt.with_value key(Some 700)(fun()->
-    if original then(if rg then R.rg_with else R.grep_with)runtime ctx args
+    if original then(if rg then R.rg_with else R.grep_with)(frozen_runtime runtime) ctx args
     else(if rg then P.rg else P.grep) A.native (N.command_operations A.primitives runtime ctx(fun o s m label explicit text->Search.search_file ctx o s m label explicit text))args)in
    let observe()=phases:=(match Lwt.state promise with Lwt.Sleep->"pending"|Lwt.Return n->"return:"^string_of_int n|Lwt.Fail e->"fail:"^error e):: !phases in
    observe();
@@ -195,9 +201,9 @@ let frozen_factory () =
    incr read_count;
    fun path -> Lwt.return (Ok path)
   in
-  let runtime = { Search_walk_adapter.runtime with read_path } in
-  let aliases ops =
-   P.(ops.op_stdin == ctx.stdin, ops.op_read_string == runtime.read_string,
+  let runtime = { Walk.native with read_path } in
+  let aliases read_string ops =
+   P.(ops.op_stdin == ctx.stdin, ops.op_read_string == read_string,
       ops.op_emit Stdout == ctx.out, ops.op_emit Stderr == ctx.err,
       ops.op_child == Hashtbl.find_opt, ops.op_piped (), !read_count)
   in
@@ -205,12 +211,14 @@ let frozen_factory () =
   let initial, exact =
    if frozen then
     let mk runtime = F.operations runtime ctx (fun _ _ _ _ _ _ -> Lwt.return_unit) in
-    let initial = aliases (mk runtime) in
+    let runtime = { Search_walk_adapter.runtime with read_path } in
+    let failure = { runtime with read_path = (fun _ -> raise token) } in
+    let initial = aliases runtime.read_string (mk runtime) in
     let exact = try ignore (mk failure); false with e -> e == token in
     initial, exact
    else
     let mk runtime = N.command_operations A.primitives runtime ctx (fun _ _ _ _ _ _ -> Lwt.return_unit) in
-    let initial = aliases (mk runtime) in
+    let initial = aliases runtime.read_string (mk runtime) in
     let exact = try ignore (mk failure); false with e -> e == token in
     initial, exact
   in
@@ -246,11 +254,10 @@ let[@inline never] pending_factory frozen rg args =
   out; err; run = (fun _ ~stdin:_ ~out:_ -> assert false);
  } in
  let alive = [weak ctx; weak out; weak err; weak callback_owner; weak unused_owner] in
- let runtime = Search_walk_adapter.runtime in
  let search _ _ _ _ _ text = ctx.out text in
  let result =
-  if frozen then (if rg then F.rg else F.grep) runtime ctx search args
-  else (if rg then N.rg_command else N.grep_command) A.primitives A.native runtime ctx search args
+  if frozen then (if rg then F.rg else F.grep) Search_walk_adapter.runtime ctx search args
+  else (if rg then N.rg_command else N.grep_command) A.primitives A.native Walk.native ctx search args
  in
  result, wake, alive, !observed
 
@@ -287,7 +294,70 @@ let frozen_lifetimes () =
  ) [false,["--help"]; false,["--unknown"]; true,["--type-list"]; true,["a";"tree/a"]];
  Printf.printf "PASS: 12 exact frozen pending Search owner Weak traces across settlement, rejection and cancellation.\n%!"
 
+let native_walk_record () =
+ fixture ();
+ let old = Search_walk_adapter.runtime and current = Walk.native in
+ assert (current.read_string == Vfs.read_string && current.read_path == Cmd.read_path);
+ assert (old.read_string == current.read_string && old.read_path == current.read_path);
+ let payload = Bytes.to_string (Bytes.of_string "walk-built-in") in
+ let node = Vfs.new_file payload in
+ assert (Walk.kind_of_node node = Search_walk_adapter.kind node);
+ node.Vfs.kind <- Vfs.Builtin payload;
+ (match Walk.kind_of_node node, Search_walk_adapter.kind node with
+  | Search_walk.Kind_builtin lhs, Search_walk.Kind_builtin rhs ->
+   assert (lhs == payload && rhs == payload)
+  | _ -> failwith "live traversal kind didn't read the original builtin payload");
+ let ignored () = Some false and directory_ok () = true in
+ let file_ok () = true and directory_excluded () = false in
+ let new_intrinsics = Walk.intrinsics ~ignored ~directory_ok ~file_ok ~directory_excluded in
+ let old_intrinsics = Search_walk_adapter.intrinsics ~ignored ~directory_ok ~file_ok ~directory_excluded in
+ assert (new_intrinsics.Search_walk.native_ignored == ignored &&
+   new_intrinsics.native_directory_ok == directory_ok &&
+   new_intrinsics.native_file_ok == file_ok &&
+   new_intrinsics.native_directory_excluded == directory_excluded);
+ let first read text =
+  try Ok (read text) with Invalid_argument error -> Error error in
+ List.iter (fun text ->
+  assert (first old_intrinsics.native_first text = first new_intrinsics.native_first text))
+  [""; "a"; "\000"; "\255a"];
+ let observe resolve lookup =
+  fixture ();
+  let[@inline never] prepare () =
+   let cwd = Bytes.to_string (Bytes.of_string "/tree") in
+   let cwd_lease = Weak.create 1 in
+   Weak.set cwd_lease 0 (Some cwd);
+   (* Applying only the cwd leaves both VFS operations unstarted. *)
+   (ref (Some (resolve ~cwd, lookup ~cwd)), cwd_lease)
+  in
+  let pending, lease = prepare () in
+  Gc.full_major ();
+  assert (Weak.check lease 0);
+  let[@inline never] call () =
+   let resolve, lookup = Option.get !pending in
+   let target = Vfs.new_file "new child" in
+   let tree, _ = Vfs.resolve ~cwd:"/" "/tree" in
+   Vfs.add tree "partial-walk" target;
+   let node, display = resolve "partial-walk" in
+   assert (node == target);
+   (match lookup "partial-walk" with Some other -> assert (other == target) | _ -> assert false);
+   assert (lookup "missing-partial-walk" = None);
+   let absent =
+    match resolve "missing-partial-walk" with
+    | _ -> failwith "partial walk entered an absent path"
+    | exception Vfs.Err errno -> errno in
+   pending := None;
+   display, absent
+  in
+  let outcome = call () in
+  Gc.full_major (); Gc.full_major ();
+  assert (not (Weak.check lease 0));
+  outcome
+ in
+ assert (observe old.resolve old.lookup = observe current.resolve current.lookup);
+ print_endline "PASS: generated walk record borrows VFS/Cmd readers, live nodes and labelled partial cwd leases"
+
 let ()=
+ native_walk_record ();
  frozen_factory ();
  frozen_lifetimes ();
  staged_contexts();

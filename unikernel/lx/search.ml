@@ -66,7 +66,7 @@ let search_text_with ~offsets ~format ~spans ~expand ~replace ctx (o : opts) (st
   Search_output_adapter.run ~out:ctx.out ~get ~set native options label
 let search_text = search_text_with ~offsets:(fun group -> Re.Group.offset group 0) ~format:string_of_int ~spans ~expand:expand_replacement ~replace:replace_line
 
-let search_file_with = Command.search_file primitives native Search_walk_adapter.runtime
+let search_file_with = Command.search_file primitives native Search_walk_runtime.native
 let search_file = search_file_with search_text string_of_int Command.binary_index
 
 (* ---------- grep ---------- *)
@@ -89,5 +89,5 @@ let ignore_verdict = Search_select_adapter.ignore_verdict
 let rg_with runtime ctx args =
   Command.rg_command primitives native runtime ctx (search_file ctx) args
 
-let grep = grep_with Search_walk_adapter.runtime
-let rg = rg_with Search_walk_adapter.runtime
+let grep = grep_with Search_walk_runtime.native
+let rg = rg_with Search_walk_runtime.native

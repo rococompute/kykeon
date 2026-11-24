@@ -137,7 +137,7 @@ Definition operations_program p runtime ctx search :=
   set_selected <- Native.New_callback2 (fun _ state value => Native.Call_callback set_selected (state, value)) ;;
   dirname <- Native.Call_callback raw_dirname tt ;;
   lookup_root <- Native.New_callback (fun _ path =>
-    lookup <- Native.Call_callback lookup runtime ;;
+    lookup <- Native.Call_callback get_lookup runtime ;;
     Native.Call_callback apply_lookup (lookup, ("/", path))) ;;
   child <- Native.Call_callback raw_child tt ;;
   directory <- Native.New_callback (fun _ => directory_program) ;;
@@ -155,13 +155,13 @@ Definition operations_program p runtime ctx search :=
   entries <- Native.Call_callback raw_entries tt ;;
   resolve_error <- Native.New_callback (fun _ reason => Native.Call_callback is_vfs_error reason) ;;
   resolve <- Native.New_callback (fun _ path =>
-    resolve <- Native.Call_callback resolve runtime ;;
+    resolve <- Native.Call_callback get_resolve runtime ;;
     cwd <- Native.Call_callback cwd ctx ;;
     Native.Call_callback apply_resolve (resolve, (cwd, path))) ;;
   kind <- Native.New_callback (fun _ => kind_program) ;;
   stdin <- Native.Call_callback stdin ctx ;;
-  read_string <- Native.Call_callback read_string runtime ;;
-  read_path <- Native.Call_callback read_path runtime ;;
+  read_string <- Native.Call_callback get_read_string runtime ;;
+  read_path <- Native.Call_callback get_read_path runtime ;;
   read_path <- Native.Invoke (fun _ => read_path ctx) Native.Return ;;
   emit <- Native.New_callback (fun _ channel =>
     is_output <- Native.Call_callback is_stdout channel ;;

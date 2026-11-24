@@ -147,8 +147,11 @@ let tail_case original operation cancel=
  let after=snapshot()in R.hook:=(fun _->());watched:=[];
  List.rev !stages,pending,after
 let ()=with_observations(fun()->
- let original_read=Search_walk_adapter.runtime.Search_walk_adapter.read_path and original_clock= !(Vfs.now)in
- replace_fields Search_walk_adapter.runtime[3,Obj.repr(fun ctx path->R.emit"callee.read"[path];original_read ctx path)](fun()->
+ let frozen=Search_walk_adapter.runtime and current=Search_walk_runtime.native in
+ let original_clock= !(Vfs.now)in
+ let observe read ctx path=R.emit"callee.read"[path];read ctx path in
+ replace_fields frozen[3,Obj.repr(observe frozen.read_path)](fun()->
+ replace_fields current[3,Obj.repr(observe current.read_path)](fun()->
   Fun.protect(fun()->Vfs.now:=(fun()->R.emit"callee.clock"[];original_clock());
    for operation=0 to 4 do List.iter(fun cancel->
     let old=tail_case true operation cancel and fresh=tail_case false operation cancel in
@@ -162,7 +165,7 @@ let ()=with_observations(fun()->
     ensure"tail probe missed actual context callback"(List.exists(fun(n,_)->n="context.before")stages);
     ensure"settled/cancelled public compatibility command retained providers"(List.for_all(fun(_,live)->not live)after)
    )[false;true]done
-  )~finally:(fun()->Vfs.now:=original_clock));
+  )~finally:(fun()->Vfs.now:=original_clock)));
  R.record_arguments:=true;
  Printf.printf"PASS: genuine tail whole-public raw/production frame/filter/ctx/callee/pending/settle/cancel Weak phases (%d checks)\n%!" !checked)
 let last values=List.hd(List.rev values)

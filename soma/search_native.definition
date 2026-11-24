@@ -6,7 +6,6 @@ Import search_owned.
 
 OCaml Native External Type kind := "Vfs.kind".
 OCaml Native External Type context := "Cmd.ctx".
-OCaml Native External Type runtime := "Search_walk_adapter.runtime".
 OCaml Native External Type argument := "Cmd.arg".
 OCaml Native External Type syntax := "Regex.syntax".
 
@@ -26,9 +25,15 @@ OCaml Native Callable resolve_call := forall (cwd:string), string -> node * stri
 OCaml Native Apply apply_resolve : resolve_call -> string -> string -> node * string.
 OCaml Native Callable lookup_call := forall (cwd:string), string -> option node.
 OCaml Native Apply apply_lookup : lookup_call -> string -> string -> option node.
-OCaml Native Get resolve : runtime -> resolve_call := "resolve".
-OCaml Native Get lookup : runtime -> lookup_call := "lookup".
-OCaml Native Get read_string : runtime -> (node -> promise string) := "read_string".
+OCaml Native Immutable Record runtime := {
+  resolve : resolve_call;
+  lookup : lookup_call;
+  read_string : node -> promise string;
+  read_path : context -> string -> promise (Native.result string string)
+}.
+OCaml Native Get get_resolve : runtime -> resolve_call := "resolve".
+OCaml Native Get get_lookup : runtime -> lookup_call := "lookup".
+OCaml Native Get get_read_string : runtime -> (node -> promise string) := "read_string".
 OCaml Native External Callback char_at : string -> nat -> ascii := "String.get".
 OCaml Native External Value read_character : (string -> nat -> ascii) := "String.get".
 OCaml Native External Value character_code : (ascii -> nat) := "Char.code".
@@ -47,7 +52,7 @@ OCaml Native Callable glob_call Optional slash icase :=
 OCaml Native Apply apply_glob : glob_call -> option bool -> option bool -> string -> string -> bool.
 OCaml Native Callable context_call := list (string * option string) -> string -> forall (default : PrimInt63.int), PrimInt63.int.
 OCaml Native Apply apply_context : context_call -> list (string * option string) -> string -> PrimInt63.int -> PrimInt63.int.
-OCaml Native Get read_path : runtime -> (context -> string -> promise (Native.result string string)) := "read_path".
+OCaml Native Get get_read_path : runtime -> (context -> string -> promise (Native.result string string)) := "read_path".
 OCaml Native Callable build_call :=
   forall (syntax:syntax) (fixed icase word line smart:bool),
   list string -> Native.result matcher string.

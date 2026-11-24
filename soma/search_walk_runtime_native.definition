@@ -1,0 +1,38 @@
+From Soma Require Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+
+Import search_owned search_native.
+
+OCaml Native Callable vfs_resolve_call Optional follow depth :=
+  forall (follow : option bool) (depth : option nat) (cwd : string), string -> node * string.
+OCaml Native Apply call_vfs_resolve : vfs_resolve_call -> option bool -> option nat -> string -> string -> node * string.
+OCaml Native Callable vfs_lookup_call Optional follow :=
+  forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native Apply call_vfs_lookup : vfs_lookup_call -> option bool -> string -> string -> option node.
+OCaml Native External Value vfs_resolve : vfs_resolve_call := "Vfs.resolve".
+OCaml Native External Value vfs_lookup : vfs_lookup_call := "Vfs.lookup".
+OCaml Native External Value vfs_read_string : (node -> promise string) := "Vfs.read_string".
+OCaml Native External Value cmd_read_path : (context -> string -> promise (Native.result string string)) := "Cmd.read_path".
+OCaml Native External Value borrow_apply : forall A B : Type, (Native.callback A B -> A -> B) := "Fun.id".
+OCaml Native Wrap label_resolve :
+  Native.callback string (Native.callback string (node * string)) -> resolve_call.
+OCaml Native Wrap label_lookup :
+  Native.callback string (Native.callback string (option node)) -> lookup_call.
+
+OCaml Native External Type walk_kind := "Search_walk.node_kind".
+OCaml Native Constructor walk_directory : unit -> walk_kind := "Search_walk.Kind_directory" 0.
+OCaml Native Constructor walk_file : unit -> walk_kind := "Search_walk.Kind_file" 0.
+OCaml Native Constructor walk_symlink : unit -> walk_kind := "Search_walk.Kind_symlink" 0.
+OCaml Native Constructor walk_builtin : string -> walk_kind := "Search_walk.Kind_builtin" 1.
+OCaml Native Constructor walk_other : unit -> walk_kind := "Search_walk.Kind_other" 0.
+
+OCaml Native External Type walk_intrinsics := "Search_walk.walk_intrinsics".
+OCaml Native Build build_intrinsics : (string -> ascii) -> (unit -> option bool) ->
+  (unit -> bool) -> (unit -> bool) -> (unit -> bool) -> walk_intrinsics :=
+  "native_first" "native_ignored" "native_directory_ok" "native_file_ok" "native_directory_excluded".
+OCaml Native Callable intrinsics_call :=
+  forall (ignored : unit -> option bool) (directory_ok file_ok directory_excluded : unit -> bool),
+  walk_intrinsics.
+OCaml Native Wrap label_intrinsics : Native.callback (unit -> option bool)
+  (Native.callback (unit -> bool) (Native.callback (unit -> bool)
+    (Native.callback (unit -> bool) walk_intrinsics))) -> intrinsics_call.

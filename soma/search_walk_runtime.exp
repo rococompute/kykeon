@@ -1,0 +1,3 @@
+Theorem search_runtime_exports_one_provider_record :
+  native = Native.Export runtime_program.
+Proof. reflexivity. Qed.
