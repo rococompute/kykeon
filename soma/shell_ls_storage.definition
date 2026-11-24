@@ -1,0 +1,35 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Type timestamp := "Float.t".
+OCaml Native Get node_kind : node -> kind := "kind".
+OCaml Native Get node_mode : node -> word := "mode".
+OCaml Native Get node_links : node -> word := "nlink".
+OCaml Native Get node_mtime : node -> timestamp := "mtime".
+OCaml Native Case link_target : kind -> option string := "Vfs.Symlink" 1.
+OCaml Native Tag kind_directory : kind -> bool := "Vfs.Dir" 1.
+OCaml Native Tag kind_character : kind -> bool := "Vfs.Chr" 1.
+OCaml Native Tag kind_file : kind -> bool := "Vfs.File" 1.
+
+OCaml Native External Value borrow_function :
+  forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value filesize : node -> word := "Vfs.size".
+OCaml Native External Value raw_decimal : word -> string := "string_of_int".
+OCaml Native External Value pad : string -> string := "Printf.sprintf" With "%5s".
+OCaml Native External Value kilo : timestamp -> string := "Printf.sprintf" With "%.1fK".
+OCaml Native External Value mega : timestamp -> string := "Printf.sprintf" With "%.1fM".
+OCaml Native External Value raw_float : word -> timestamp := "float_of_int".
+OCaml Native External Value divide : timestamp -> timestamp -> timestamp := "Stdlib.( /. )".
+OCaml Native External Value char_at : string -> word -> ascii := "String.get".
+OCaml Native External Value sorted_entries : node -> list (string * node) := "Cmd.sorted_entries".
+OCaml Native External Value stable : ((string * node)%type -> (string * node)%type -> word) ->
+  list (string * node) -> list (string * node) := "List.stable_sort".
+OCaml Native External Value timestamps : timestamp -> timestamp -> word := "Stdlib.compare".
+OCaml Native External Value sizes : word -> word -> word := "Stdlib.compare".
+OCaml Native External Value concat_entries : string -> string -> string := "Cmd.join".
+OCaml Native External Callback iterate : forall (A : Type),
+  Native.callback A (promise unit) -> list A -> promise unit := "Lwt_list.iter_s".

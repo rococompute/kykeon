@@ -612,12 +612,12 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_tee ->
           Shell_path_io.tee path_io_native io out args stdin
       | Command.Builtin_ls ->
-          Shell_ls_adapter.run {
-            Shell_ls_adapter.native=Shell_ls_adapter.observations ~permissions:perm_bits ~time:Findx.ls_time;
+          Shell_ls.run {
+            Shell_ls.native=Shell_ls.native_observations perm_bits Findx.ls_time;
             stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
             make_first=ref;get_first=(!);put_first=(:=);
-          } ~resolve:(fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path))
-            ~is_vfs_error:(function Vfs.Err _ -> true | _ -> false) args
+          } (fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path))
+            (function Vfs.Err _ -> true | _ -> false) args
       | (Command.Builtin_mkdir | Command.Builtin_rm | Command.Builtin_touch) as mutation ->
           let effects = {
             Shell_mutation_adapter.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);

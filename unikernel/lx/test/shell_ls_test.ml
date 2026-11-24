@@ -7,6 +7,11 @@ exception Driver_failure of string
 let reject_driver = function Driver_failure _ as error -> raise error | _ -> ()
 let context=Lwt.new_key()
 let checked=ref 0
+let checked_run (runtime : ('node,'float,'reference) A.runtime) ~resolve ~is_vfs_error args =
+ P.run {P.native=runtime.native;stdout=runtime.stdout;stderr=runtime.stderr;
+   make_first=runtime.make_first;get_first=runtime.get_first;put_first=runtime.put_first}
+   resolve is_vfs_error args
+
 let perms=Shell.perm_bits
 let timestamp node=Int64.bits_of_float node.Vfs.mtime
 let reset()=Vfs.next_ino:=Vfs.root.Vfs.ino;Vfs.root.Vfs.kind<-Vfs.Dir(Hashtbl.create 16)
@@ -54,7 +59,7 @@ let run_world engine args ~fixture ~fault ~phase ~mutation=
   |4->raise(Failure"output sync throw")
   |_->let promise,wake=Lwt.task()in Queue.add(fun()->Lwt.cancel promise;ignore wake)pending;promise
  in
- let base=A.observations~permissions:perms~time:Findx.ls_time in
+ let base=P.native_observations perms Findx.ls_time in
  let id node=string_of_int node.Vfs.ino in
  let native={base with P.permissions=(fun node->log("perms:"^id node);mutate"perms";perms node);
   time=(fun time->log("time:"^Int64.to_string(Int64.bits_of_float time));mutate"time";Findx.ls_time time);
@@ -95,7 +100,7 @@ let ()=
   let rec repeat count=if count=0 then Lwt.return 0 else runtime.A.stdout "probe" >>=fun()->repeat(count-1)in repeat 1002);
  Printf.printf"PASS: ls observer propagates synchronous/rejected/queued/loop driver failures outside native outcomes\n%!"
 let check ?(fixture=0)?fault?(phase=0)?(mutation=0)args=
- incr checked;let old=run_world O.run args~fixture~fault~phase~mutation and fresh=run_world A.run args~fixture~fault~phase~mutation in
+ incr checked;let old=run_world O.run args~fixture~fault~phase~mutation and fresh=run_world checked_run args~fixture~fault~phase~mutation in
  if old<>fresh then failwith(Printf.sprintf"ls mismatch #%d args=%s fixture=%d phase=%d mutation=%d fault=%s\nold=%s\nnew=%s"!checked(String.concat","args)fixture phase mutation(match fault with None->"none"|Some n->string_of_int n)(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])))
 let weak value=let slot=Weak.create 1 in Weak.set slot 0(Some value);slot
 let live slot=Gc.full_major();Gc.full_major();Weak.check slot 0
@@ -150,14 +155,14 @@ let ()=if Array.length Sys.argv=2 &&Sys.argv.(1)="--lifetimes"then(lifetimes();e
 let ()=if Array.length Sys.argv=3 &&Sys.argv.(1)="--heap-row"then begin
  let amount=int_of_string Sys.argv.(2)in let target=String.make amount 'x'in
  let node=Vfs.mk(Vfs.Symlink target)0o777 in
- let native=A.observations~permissions:perms~time:Findx.ls_time in let state,_=P.parse_options["-l"]in
+ let native=P.native_observations perms Findx.ls_time in let state,_=P.parse_options["-l"]in
  Gc.full_major();let before=Gc.allocated_bytes()in let text=P.line native state("name",node)in let allocated=Gc.allocated_bytes()-.before in
  if String.length text<amount ||allocated>float_of_int(8*amount+4194304)then failwith"ls row allocated per-byte lists";
  Printf.printf"ls row heap: bytes=%d allocated=%.0f\n%!"amount allocated;exit 0
 end
 let aliases()=
  let node=Vfs.new_file"x"and display=Bytes.to_string(Bytes.of_string"")and name=Bytes.to_string(Bytes.of_string"sub")in
- let native=A.observations~permissions:perms~time:Findx.ls_time in let state,_=P.parse_options[]in
+ let native=P.native_observations perms Findx.ls_time in let state,_=P.parse_options[]in
  let first=name,node in let second="other",node in let entries=[first;second]in
  if List.hd(P.filter_visible_go native state entries[])!=first then failwith"ls visible filter reconstructed pair";
  if List.hd(P.order native state entries)!=first then failwith"ls default order reconstructed pair";
@@ -172,16 +177,16 @@ let mutable_strings()=
  let invoke engine=
   reset();let target=Bytes.of_string"original"and name=Bytes.of_string"/link"and clock=Bytes.of_string"clock"in
   let node=Vfs.mk(Vfs.Symlink(Bytes.unsafe_to_string target))0o777 in Vfs.install"/link"node;
-  let events=ref[]and output=Buffer.create 64 in let base=A.observations~permissions:perms~time:Findx.ls_time in
+  let events=ref[]and output=Buffer.create 64 in let base=P.native_observations perms Findx.ls_time in
   let native={base with P.time=(fun _->events:="time"::!events;Bytes.set target 0 'X';node.kind<-Vfs.Chr"late";Bytes.unsafe_to_string clock);
    permissions=(fun value->events:="permissions"::!events;Bytes.set clock 0 'Y';Bytes.set name 1 'L';perms value)}in
   let runtime={A.native;stdout=(fun text->Buffer.add_string output text;Lwt.return_unit);stderr=(fun _->Lwt.return_unit);make_first=ref;get_first=(!);put_first=(:=)}in
   let promise=engine runtime~resolve:(fun _->node)~is_vfs_error:(fun _->false)["-lF";Bytes.unsafe_to_string name]in
   Lwt.state promise,Buffer.contents output,List.rev !events in
- let old=invoke O.run and fresh=invoke A.run in if old<>fresh then failwith"ls mutable row snapshots differ";
+ let old=invoke O.run and fresh=invoke checked_run in if old<>fresh then failwith"ls mutable row snapshots differ";
  let _,text,_=old in
  if not(Cmd.ends_with"/Link@ -> original\n"text)||not(String.contains text 'Y')then failwith"ls mutable row test did not exercise native snapshots";
- let native=A.observations~permissions:perms~time:Findx.ls_time in let state,_=P.parse_options[]in
+ let native=P.native_observations perms Findx.ls_time in let state,_=P.parse_options[]in
  let text=Bytes.of_string"before"and written=ref false and observed=ref None in
  let runtime={A.native;stdout=(fun value->observed:=Some value;Lwt.return_unit);stderr=(fun _->Lwt.return_unit);make_first=ref;get_first=(!);
   put_first=(fun handle value->written:=true;Bytes.set text 0 'A';handle:=value)}in
@@ -208,3 +213,17 @@ let ()=
  let invoke engine=let text=Buffer.create 1024 in let out={Shell.o=(fun s->Buffer.add_string text s;Lwt.return_unit);e=(fun _->Lwt.return_unit)}in let promise=raw_or_production engine(io())out["-Sr";"/large"]in Lwt.state promise,Buffer.contents text in
  if invoke false<>invoke true then failwith"ls large flat listing differs";
  Printf.printf"ls: %d values/errors/phases/ordered faults/mutations plus aliases, lifetimes and 20,000-entry listing passed\n%!"!checked
+
+let () =
+ let fault = Primitive_fault 188 in
+ let run execute =
+  let native = P.native_observations perms Findx.ls_time in
+  let runtime : (Vfs.node,float,bool ref) A.runtime = {
+   native;stdout=(fun _ -> Lwt.return_unit);stderr=(fun _ -> Lwt.return_unit);
+   make_first=ref;get_first=(!);put_first=(:=);
+  } in
+  try ignore (execute runtime ~resolve:(fun _ -> raise fault) ~is_vfs_error:(fun _ -> false) ["/tree"]); false
+  with error -> error == fault
+ in
+ if not (run A.run && run checked_run) then failwith "frozen ls resolver changed exception identity or phase";
+ print_endline "PASS: frozen ls preserves exact synchronous resolver failure."

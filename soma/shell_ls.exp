@@ -1,9 +1,9 @@
 Theorem no_arguments_default_to_dot : snd(parse_options[])= ["."].
 Proof. reflexivity. Qed.
-Theorem all_entries_skip_first_character : forall N F (native:observations N F) state(item:entry N),
+Theorem all_entries_skip_first_character : forall N F (native:observations N F) state(item:shell_ls.entry N),
  show_all state=true -> visible native state item=true.
 Proof. intros N F native state item H. unfold visible. now rewrite H. Qed.
-Theorem almost_all_entries_skip_first_character : forall N F (native:observations N F) state(item:entry N),
+Theorem almost_all_entries_skip_first_character : forall N F (native:observations N F) state(item:shell_ls.entry N),
  show_almost state=true -> visible native state item=true.
 Proof. intros N F native state item H. unfold visible. rewrite H. now destruct(show_all state). Qed.
 Theorem directory_slash_suffix : forall N F (native:observations N F) state node,

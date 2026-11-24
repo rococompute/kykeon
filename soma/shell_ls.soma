@@ -137,4 +137,127 @@ Definition after_files{N H}data:run_action N H:=
  let first:=empty_list(setup_files data)in let dirs:=setup_dirs data in let missing:=setup_missing data in
  Run_make_first first(fun first=>Run_directories state headers first dirs missing).
 Definition finish{N}(missing:list(string*option N)):=if empty_list missing then zero else two.
-Definition main:=(@prepare_resolved,parse_options,@resolve_go,@start,@files_start,@after_files,@show_start,@show_ready,@after_show,@listing,@finish,@size_text,@suffix,type_text,@compare_entries,@order,@total_blocks,header_text,missing_message).
+Definition policy_entries:=(@prepare_resolved,parse_options,@resolve_go,@start,@files_start,@after_files,@show_start,@show_ready,@after_show,@listing,@finish,@size_text,@suffix,type_text,@compare_entries,@order,@total_blocks,header_text,missing_message).
+
+From Soma Require Import Native.
+Import shell_ls_storage.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition inspect_node value :=
+  kind <- Native.Call_callback node_kind value ;;
+  directory <- Native.Call_callback kind_directory kind ;;
+  if directory then Native.Return Directory else
+  link <- Native.Call_callback link_target kind ;;
+  match link with
+  | Some target => Native.Return (Link target)
+  | None =>
+      character <- Native.Call_callback kind_character kind ;;
+      if character then Native.Return Character else
+      ordinary <- Native.Call_callback kind_file kind ;;
+      Native.Return (if ordinary then Ordinary else Builtin)
+  end.
+
+Definition native_observations permissions time := Native.Export (
+  use_view <- Native.Call_callback (borrow_function node node_view) tt ;;
+  use_word <- Native.Call_callback (borrow_function node word) tt ;;
+  use_timestamp <- Native.Call_callback (borrow_function node timestamp) tt ;;
+  inspect <- Native.New_callback (fun _ => inspect_node) ;;
+  size <- Native.Call_callback filesize tt ;;
+  decimal <- Native.Call_callback raw_decimal tt ;;
+  pad_size <- Native.Call_callback pad tt ;;
+  render_kilo <- Native.Call_callback kilo tt ;;
+  render_mega <- Native.Call_callback mega tt ;;
+  to_float <- Native.Call_callback raw_float tt ;;
+  div <- Native.Call_callback divide tt ;;
+  kilo_unit <- Native.Invoke (fun _ => to_float 1024%uint63) Native.Return ;;
+  mega_unit <- Native.Invoke (fun _ => to_float 1048576%uint63) Native.Return ;;
+  at_byte <- Native.Call_callback char_at tt ;;
+  entries <- Native.Call_callback sorted_entries tt ;;
+  stable_sort <- Native.Call_callback stable tt ;;
+  compare_time <- Native.Call_callback timestamps tt ;;
+  compare_size <- Native.Call_callback sizes tt ;;
+  join <- Native.Call_callback concat_entries tt ;;
+  Native.Return {|
+    view := use_view inspect; mode := use_word node_mode; nlink := use_word node_links;
+    size := size; mtime := use_timestamp node_mtime; permissions := permissions; time := time;
+    render_size := fun style amount => match style with
+      | Size_decimal => decimal amount
+      | Size_kilo => render_kilo (div (to_float amount) kilo_unit)
+      | Size_mega => render_mega (div (to_float amount) mega_unit)
+      end;
+    decimal := decimal; pad_size := pad_size; first := fun text => at_byte text zero;
+    entries := entries; stable_sort := stable_sort; compare_time := compare_time; compare_size := compare_size; join := join
+  |}).
+
+Section Runtime.
+Context {N F H : Type}.
+
+Record runtime := {
+  native : observations N F;
+  stdout : string -> promise unit;
+  stderr : string -> promise unit;
+  make_first : bool -> H;
+  get_first : H -> bool;
+  put_first : H -> bool -> unit
+}.
+
+Definition show_step e (run : Native.callback (show_action N H) (promise unit)) action :=
+  match action with
+  | Show_done => Native.Promise_return tt
+  | Show_listing state headers first item =>
+      let '(display,node) := item in
+      let '(text,children) := listing (native e) state display node in
+      Native.Call_callback run (show_ready state headers first display text children)
+  | Show_get_first handle next => Native.Invoke (fun _ => get_first e handle)
+      (fun value => Native.Call_callback run (next value))
+  | Show_put_first handle value next => Native.Invoke (fun _ => put_first e handle value)
+      (fun _ => Native.Call_callback run (next tt))
+  | Show_output text next => Native.Promise_bind (fun _ => stdout e text)
+      (fun _ => Native.Export (Native.Call_callback run next))
+  | Show_after_output state headers first children =>
+      Native.Call_callback run (after_show state headers first children)
+  | Show_iter state headers first entries =>
+      visit <- Native.New_callback (fun _ item => Native.Call_callback run (show_start state headers first item)) ;;
+      Native.Call_callback (iterate (shell_ls.entry N)) (visit,entries)
+  end.
+
+Definition run_step e (run : Native.callback (run_action N H) (promise word)) action :=
+  match action with
+  | Run_errors data =>
+      report <- Native.New_callback (fun _ '(path,_) => Native.tail_invoke (fun _ => stderr e (missing_message path))) ;;
+      Native.Promise_bind_entry
+        (fun _ => Native.Export (Native.Call_callback (iterate ((string * option N)%type)) (report,setup_missing data)))
+        (fun _ => Native.Export (Native.Call_callback run (Run_files data)))
+  | Run_files data => Native.Call_callback run (files_start (native e) data)
+  | Run_output_files text data => Native.Promise_bind (fun _ => stdout e text)
+      (fun _ => Native.Export (Native.Call_callback run (Run_after_files data)))
+  | Run_after_files data => Native.Call_callback run (after_files data)
+  | Run_make_first value next => Native.Invoke (fun _ => make_first e value)
+      (fun handle => Native.Call_callback run (next handle))
+  | Run_directories state headers first entries missing =>
+      show <- Native.New_callback (show_step e) ;;
+      visit <- Native.New_callback (fun _ item => Native.Call_callback show (show_start state headers first item)) ;;
+      Native.Promise_map_entry
+        (fun _ => Native.Export (Native.Call_callback (iterate (shell_ls.entry N)) (visit,entries)))
+        (fun _ => Native.Export (Native.Return (finish missing)))
+  end.
+
+Definition finish_setup e state paths directions :=
+  let data := prepare_resolved (native e) state paths directions in
+  run <- Native.New_callback (run_step e) ;;
+  Native.Call_callback run (start data).
+
+Definition run e (resolve : string -> N) (is_vfs_error : exception_value -> bool) args := Native.Export (
+  let '(state,paths) := parse_options args in
+  found <- Native.New_callback (fun _ path =>
+    Native.Protect (Native.Invoke (fun _ => resolve path) (fun node => Native.Return (Some node)))
+      (fun error => Native.Invoke (fun _ => is_vfs_error error)
+        (fun known => if known then Native.Return None else Native.Throw error))) ;;
+  as_resolver <- Native.Call_callback (borrow_function string (option N)) tt ;;
+  resolved <- Native.Invoke (fun _ => resolve_go (as_resolver found) paths []) Native.Return ;;
+  finish_setup e state paths resolved).
+End Runtime.
+
+Definition main := (policy_entries, native_observations, @run).

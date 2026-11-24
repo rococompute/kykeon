@@ -1222,7 +1222,7 @@ lx/shell_runtime.ml: ../soma/shell_runtime.soma ../soma/shell_runtime.exp ../som
 lx/shell_runtime.mli: lx/shell_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_runtime
 
-lx/shell_ls.ml: ../soma/shell_ls.soma ../soma/shell_ls.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_output.soma ../soma/shell_output.exp ../soma/generate-allocator.py
+lx/shell_ls.ml: ../soma/shell_ls_storage.definition ../soma/shell_ls.soma ../soma/shell_ls.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_output.soma ../soma/shell_output.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_ls
 
 lx/shell_ls.mli: lx/shell_ls.ml
