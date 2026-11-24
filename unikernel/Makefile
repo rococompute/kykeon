@@ -866,7 +866,7 @@ lx/tty_stream_native.ml: ../soma/tty_stream_native.soma ../soma/tty_stream_nativ
 lx/tty_stream_native.mli: lx/tty_stream_native.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module tty_stream_native
 
-lx/pinbox_bid.ml: ../soma/pinbox_bid.soma ../soma/pinbox_bid.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/generate-allocator.py
+lx/pinbox_bid.ml: ../soma/pinbox_bid.soma ../soma/pinbox_bid.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/generate-allocator.py ../soma/pinbox_config_native.definition
 	python3 ../soma/generate-allocator.py --module pinbox_bid
 
 lx/pinbox_bid.mli: lx/pinbox_bid.ml
@@ -914,7 +914,7 @@ lx/boot_policy.ml: ../soma/boot_policy.soma ../soma/boot_policy.exp ../soma/boot
 lx/boot_policy.mli: lx/boot_policy.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module boot_policy
 
-lx/pinbox_command.ml: ../soma/pinbox_command_native.definition ../soma/pinbox_command.soma ../soma/pinbox_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/generate-allocator.py
+lx/pinbox_command.ml: ../soma/pinbox_command_native.definition ../soma/pinbox_command.soma ../soma/pinbox_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/generate-allocator.py ../soma/pinbox_config_native.definition
 	python3 ../soma/generate-allocator.py --module pinbox_command
 
 lx/pinbox_command.mli: lx/pinbox_command.ml
@@ -1274,7 +1274,7 @@ lx/blk_policy.ml: ../soma/blk_policy.soma ../soma/blk_policy.exp ../soma/blk_pol
 lx/blk_policy.mli: lx/blk_policy.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module blk_policy
 
-lx/pinbox_persistence.ml: ../soma/pinbox_command_native.definition ../soma/pinbox_persistence.soma ../soma/pinbox_persistence.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/pinbox_command.soma ../soma/pinbox_command.exp ../soma/generate-allocator.py
+lx/pinbox_persistence.ml: ../soma/pinbox_command_native.definition ../soma/pinbox_persistence.soma ../soma/pinbox_persistence.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/pinbox_command.soma ../soma/pinbox_command.exp ../soma/generate-allocator.py ../soma/pinbox_config_native.definition
 	python3 ../soma/generate-allocator.py --module pinbox_persistence
 
 lx/pinbox_persistence.mli: lx/pinbox_persistence.ml
@@ -1316,7 +1316,7 @@ lx/kernel_high_init.ml: ../soma/kernel_high_init.soma ../soma/kernel_high_init.e
 lx/kernel_high_init.mli: lx/kernel_high_init.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_high_init
 
-lx/pinbox_frontend.ml: ../soma/pinbox_frontend_primitives.definition ../soma/pinbox_command_native.definition ../soma/pinbox_frontend.soma ../soma/pinbox_frontend.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/pinbox_command.soma ../soma/pinbox_command.exp ../soma/generate-allocator.py
+lx/pinbox_frontend.ml: ../soma/pinbox_frontend_primitives.definition ../soma/pinbox_command_native.definition ../soma/pinbox_frontend.soma ../soma/pinbox_frontend.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/pinbox_config.soma ../soma/pinbox_config.exp ../soma/pinbox_command.soma ../soma/pinbox_command.exp ../soma/generate-allocator.py ../soma/pinbox_config_native.definition
 	python3 ../soma/generate-allocator.py --module pinbox_frontend
 
 lx/pinbox_frontend.mli: lx/pinbox_frontend.ml
