@@ -1,0 +1,33 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native Callable io_factory := forall (Thread Receiver Io : Type), Thread -> Receiver ->
+  forall (write : bool) (send : Native.callback string (promise PrimInt63.int))
+    (retry : Native.callback unit (promise PrimInt63.int)), Io.
+OCaml Native Apply create_io : forall (Thread Receiver Io : Type), io_factory Thread Receiver Io ->
+  Thread -> Receiver -> bool -> Native.callback string (promise PrimInt63.int) ->
+  Native.callback unit (promise PrimInt63.int) -> Io.
+
+OCaml Native Polymorphic Variant wait_status := ["Ok" : unit; "Timeout"; "Dead"; "Intr"].
+OCaml Native View wait_case : wait_status -> Native.result unit (Native.result unit (Native.result unit unit)).
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type io_source := "Kernel_io.io_source".
+OCaml Native External Type io_action := "Kernel_io.io_action".
+OCaml Native Constructor make_file : unit -> io_source := "Kernel_io.Io_file" 0.
+OCaml Native Constructor make_directory : unit -> io_source := "Kernel_io.Io_directory" 0.
+OCaml Native Constructor make_null : unit -> io_source := "Kernel_io.Io_null" 0.
+OCaml Native Constructor make_zero : unit -> io_source := "Kernel_io.Io_zero" 0.
+OCaml Native Constructor make_random : unit -> io_source := "Kernel_io.Io_random" 0.
+OCaml Native Constructor make_tty : bool -> io_source := "Kernel_io.Io_tty" 1.
+OCaml Native Constructor make_pipe_read : word -> word -> io_source := "Kernel_io.Io_pipe_read" 2.
+OCaml Native Constructor make_pipe_write : word -> word -> word -> io_source := "Kernel_io.Io_pipe_write" 3.
+OCaml Native Constructor make_event : word -> bool -> word -> io_source := "Kernel_io.Io_event" 3.
+OCaml Native Constructor make_timer : word -> word -> word -> io_source := "Kernel_io.Io_timer" 3.
+OCaml Native Constructor make_datagram : bool -> io_source := "Kernel_io.Io_datagram" 1.
+OCaml Native Constructor make_stream : word -> word -> bool -> bool -> bool -> io_source := "Kernel_io.Io_stream" 5.
+OCaml Native Constructor make_bad : unit -> io_source := "Kernel_io.Io_bad" 0.
+OCaml Native External Callback raw_read : (string -> word) -> io_source -> bool -> word -> word -> io_action := "Kernel_io.read_object".
+OCaml Native External Callback raw_write : (string -> word) -> io_source -> bool -> bool -> string -> io_action := "Kernel_io.write_object".
+OCaml Native External Callback raw_ready : io_source -> bool := "Kernel_io.wait_ready".

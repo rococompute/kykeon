@@ -106,4 +106,121 @@ Definition send_program socket data destination:=
 End Programs.
 Inductive wait_answer:=Wait_ok|Wait_timeout|Wait_dead|Wait_interrupted.
 Definition wait_result answer:=match answer with Wait_ok=>true|_=>false end.
-Definition main:=(source,buffer,socket_of,ready,read_program,write_program,send_program,wait_result).
+Definition policy_entries:=(source,buffer,socket_of,ready,read_program,write_program,send_program,wait_result).
+
+Definition buffer_selection := @buffer.
+Definition readiness_selection := @ready.
+
+From Soma Require Native.
+Import kernel_object_io_primitives.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition source_program (observed : observed_source) :=
+  match observed with
+  | Io_file => Native.Call_callback make_file tt
+  | Io_directory => Native.Call_callback make_directory tt
+  | Io_null => Native.Call_callback make_null tt
+  | Io_zero => Native.Call_callback make_zero tt
+  | Io_random => Native.Call_callback make_random tt
+  | Io_tty ready => Native.Call_callback make_tty ready
+  | Io_pipe_read queued writers => Native.Call_callback make_pipe_read (queued,writers)
+  | Io_pipe_write queued readers generation => Native.Call_callback make_pipe_write (queued,(readers,generation))
+  | Io_event count semaphore generation => Native.Call_callback make_event (count,(semaphore,generation))
+  | Io_timer ticks next interval => Native.Call_callback make_timer (ticks,(next,interval))
+  | Io_datagram ready => Native.Call_callback make_datagram ready
+  | Io_stream queued error eof connected connecting => Native.Call_callback make_stream (queued,(error,(eof,(connected,connecting))))
+  | Io_bad => Native.Call_callback make_bad tt
+  end.
+Definition canonical_source observed := Native.Export (source_program observed).
+
+Definition native_read_plan length observed nonblock address count := Native.Export (
+  source <- source_program observed ;;
+  Native.Call_callback raw_read (length,(source,(nonblock,(address,count))))).
+
+Definition native_write_plan length observed nonblock append data := Native.Export (
+  source <- source_program observed ;;
+  Native.Call_callback raw_write (length,(source,(nonblock,(append,data))))).
+
+Definition native_ready_source observed := Native.Export (
+  source <- source_program observed ;;
+  Native.Call_callback raw_ready source).
+
+Definition native_buffer {O T P K S B F N A J} (native : intrinsics O T P K S B F N A J) write object :=
+  Native.Export (match @buffer_selection O T P K S B F N A J native write object with
+    | Some buffer => Native.Return buffer
+    | None => Native.Assert_failure "lx/kernel_object_io_adapter.ml" 14 100
+    end).
+
+Definition native_ready {O T P K S B F N A J} (native : intrinsics O T P K S B F N A J) write object :=
+  @readiness_selection O T P K S B F N A J native write object.
+
+Definition native_wait_result answer := Native.Export (
+  tag <- Native.Call_callback wait_case answer ;;
+  Native.Return (wait_result (match tag with
+    | Native.Ok _ => Wait_ok
+    | Native.Error (Native.Ok _) => Wait_timeout
+    | Native.Error (Native.Error (Native.Ok _)) => Wait_dead
+    | Native.Error (Native.Error (Native.Error _)) => Wait_interrupted
+    end))).
+
+Section Runtime.
+Context {O T P K S B F N A J Thread Io Transport : Type}.
+
+Record effects := {
+  native : intrinsics O T P K S B F N A J;
+  io : io_factory Thread O Io;
+  perform : Io -> A -> Handles.promise word;
+  transport : S -> option N -> Transport;
+  perform_transport : Transport -> J -> word
+}.
+
+Definition execute_send e (_ : Thread) socket (_ : O) data destination :=
+  Native.Invoke (fun _ => send_program (native e) socket data destination)
+    (fun '(network,plan) =>
+      Native.Invoke (fun _ => perform_transport e (transport e socket network) plan)
+        Native.Promise_return).
+
+Definition send e thread socket object data destination :=
+  Native.Export (execute_send e thread socket object data destination).
+
+Definition send_current e thread object data :=
+  Native.Invoke (fun _ => socket_of (native e) object) (fun selected =>
+    match selected with
+    | Some socket => execute_send e thread socket object data None
+    | None => Native.Assert_failure "lx/kernel_object_io_adapter.ml" 40 111
+    end).
+
+Definition read_step e
+  (again : Native.callback Thread (Native.callback O
+    (Native.callback word (Native.callback word (Handles.promise word))))) thread object address length :=
+  plan <- Native.Invoke (fun _ => read_program (native e) object address length) Native.Return ;;
+  cannot_send <- Native.New_callback (fun _ (_ : string) =>
+    Native.Assert_failure "lx/kernel_object_io_adapter.ml" 28 61) ;;
+  retry <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback4 again thread object address length) ;;
+  operations <- Native.Call_callback (create_io Thread O Io)
+    (io e,(thread,(object,(false,(cannot_send,retry))))) ;;
+  Native.tail_invoke (fun _ => perform e operations plan).
+
+Definition write_step e
+  (again : Native.callback Thread (Native.callback O (Native.callback string (Handles.promise word))))
+  thread object data :=
+  plan <- Native.Invoke (fun _ => write_program (native e) object data) Native.Return ;;
+  send <- Native.New_callback (fun _ bytes => send_current e thread object bytes) ;;
+  retry <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback3 again thread object data) ;;
+  operations <- Native.Call_callback (create_io Thread O Io)
+    (io e,(thread,(object,(true,(send,retry))))) ;;
+  Native.tail_invoke (fun _ => perform e operations plan).
+
+Definition read e thread object address length := Native.Export (
+  again <- Native.New_callback4 (read_step e) ;;
+  Native.Call_callback4 again thread object address length).
+
+Definition write e thread object data := Native.Export (
+  again <- Native.New_callback3 (write_step e) ;;
+  Native.Call_callback3 again thread object data).
+End Runtime.
+
+Definition main := (policy_entries, canonical_source, native_read_plan, native_write_plan, native_ready_source,
+  @native_buffer, @native_ready, native_wait_result, @send, @read, @write).

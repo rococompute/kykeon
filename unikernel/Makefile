@@ -1324,7 +1324,7 @@ lx/kernel_flow_runtime.ml: ../soma/kernel_flow_runtime.soma ../soma/kernel_flow_
 lx/kernel_flow_runtime.mli: lx/kernel_flow_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_flow_runtime
 
-lx/kernel_object_io.ml: ../soma/kernel_object_io.soma ../soma/kernel_object_io.exp ../soma/generate-allocator.py
+lx/kernel_object_io.ml: ../soma/kernel_object_io.soma ../soma/kernel_object_io.exp ../soma/kernel_object_io_primitives.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_object_io
 
 lx/kernel_object_io.mli: lx/kernel_object_io.ml

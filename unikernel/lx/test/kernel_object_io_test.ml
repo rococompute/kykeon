@@ -57,10 +57,10 @@ let capture ?fault_at ?(fault=Fault 77) original c=
  let start()=match c.operation with
  |0|1->let value=(if original then R.io_source else Native.io_source)~write:(c.operation=1)object_ in `Value(`Source value)
  |2|3->let buffer=if original then(match Observed.kind object_ with PipeR p|PipeW p->Observed.pipe_buffer p|Sockpair{rx;tx}->Observed.pipe_buffer(if c.operation=3 then tx else rx)|Sock s->Observed.socket_buffer s|_->assert false)
-   else A.buffer Native.object_io_native~write:(c.operation=3)object_ in
+   else Kernel_object_io.native_buffer Native.object_io_native (c.operation=3)object_ in
    `Value(`Buffer(if buffer==left.pbuf then 0 else if buffer==right.pbuf then 1 else if buffer==socket.rx then 2 else 3))
  |4|5->let value=if original then(if I.wait_ready(R.io_source~write:(c.operation=5)object_)then Some()else None)
-   else A.ready Native.object_io_native~write:(c.operation=5)object_ in `Value(`Ready value)
+   else Kernel_object_io.native_ready Native.object_io_native (c.operation=5)object_ in `Value(`Ready value)
  |6->`Promise((if original then R.obj_read else Native.obj_read)()object_ address c.count)
  |7->`Promise((if original then R.obj_write else Native.obj_write)()object_ text)
  |_->`Promise((if original then R.sock_send else Native.sock_send)()socket object_ text destination)in
@@ -168,3 +168,32 @@ let ()=
   ignore(compare_case{base with operation=8;kind=11;variant;network;destination;mutation})
  done)[0;3;24;31])[false;true])[false;true];
  Printf.printf"PASS: native-word count/flag boundaries and all network/destination branches (%d checks; %d comparisons)\n%!" !checks !comparisons
+
+let () =
+ let marker = Fault 213 in
+ let socket = {stype=1;rx=Buffer.create 8;serr=0;eof=false;flow=Some 2;
+  connecting=false;udpq=Stdlib.Queue.create ();peer=None;lport=12;sgen=0} in
+ let object_ = {k=Sock socket;fl=0;pos=0} in
+ let payload = Bytes.to_string (Bytes.make 4096 'p') in
+ let observe execute =
+  let phases = ref [] in
+  let transport actual network =
+   ensure "send passed a different socket" (actual == socket);
+   phases := network :: !phases;
+   raise marker
+  in
+  let matched = try ignore (execute transport () socket object_ payload None); false
+    with caught -> caught == marker in
+  matched,List.rev !phases
+ in
+ let effects = Native.object_io_effects in
+ let frozen transport =
+  A.send {A.native=effects.P.native;io=effects.io;perform=effects.perform;transport;
+    perform_transport=effects.perform_transport}
+ and checked transport = P.send {effects with P.transport} in
+ R.failure := None;
+ R.hook := (fun _ -> ());
+ Net.stack := Some 7;
+ let expected = observe frozen and actual = observe checked in
+ ensure "frozen send changed synchronous transport exception or captured stack" (expected = actual && actual = (true,[Some 7]));
+ Printf.printf "PASS: frozen send preserves physical socket, captured stack and exact synchronous exception.\n%!"

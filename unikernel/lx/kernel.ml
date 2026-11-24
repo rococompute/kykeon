@@ -279,7 +279,7 @@ let write_ts a ns = apply_abi_writes (fun () -> 0) (Abi.timespec_plan a ns)
 let tty_write t s = Tty.write t s
 
 module Object_io=Kernel_object_io
-module Object_io_runtime=Kernel_object_io_adapter
+module Object_io_runtime=Kernel_object_io
 let object_io_native = {
   Object_io.view=(fun o -> let kind=o.k in match kind with
     |Reg _->Object_io.File|Dirh _->Object_io.Directory|Null->Object_io.Null|Zero->Object_io.Zero|Rand->Object_io.Random
@@ -297,12 +297,12 @@ let object_io_native = {
   flow=(fun socket->socket.flow);socket_buffer=(fun socket->socket.rx);
   queue_empty=(fun socket->Queue.is_empty socket.udpq);peer=(fun socket->socket.peer);stack=(fun()-> !Net.stack);
   buffer_length=Buffer.length;length=String.length;
-  ready_source=Object_io_runtime.ready_source;read_plan=Object_io_runtime.read_plan String.length;write_plan=Object_io_runtime.write_plan String.length;transport_plan=Transport.send_plan;
+  ready_source=Object_io_runtime.native_ready_source;read_plan=Object_io_runtime.native_read_plan String.length;write_plan=Object_io_runtime.native_write_plan String.length;transport_plan=Transport.send_plan;
 }
 let io_source ~write o=Object_io_runtime.canonical_source(Object_io.source object_io_native write o)
 
 let io_effects th o ~write ~send ~retry =
-  let buffer () = Object_io_runtime.buffer object_io_native ~write o in
+  let buffer () = Object_io_runtime.native_buffer object_io_native write o in
   { Io_runtime.read_file = (fun address length -> match o.k with
       | Reg n -> Vfs.pread_guest n o.pos address length | _ -> assert false);
     write_file = (fun position data -> match o.k with
@@ -329,8 +329,8 @@ let io_effects th o ~write ~send ~retry =
     buffer_add = (fun data -> Buffer.add_string (buffer ()) data);
     take_datagram = (fun () -> match o.k with Sock k -> Option.map (fun (_,_,data) -> data) (Queue.take_opt k.udpq) | _ -> assert false);
     send; clock = mono_ns; notify;
-    wait = (fun deadline -> wait_until ~deadline th (fun () -> Object_io_runtime.ready object_io_native ~write o)
-      >|= Object_io_runtime.wait_result);
+    wait = (fun deadline -> wait_until ~deadline th (fun () -> Object_io_runtime.native_ready object_io_native write o)
+      >|= Object_io_runtime.native_wait_result);
     retry }
 
 let rec transport_effects k network =

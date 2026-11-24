@@ -40,17 +40,17 @@ Theorem pair_write_selects_tx:forall O T P K S B F N A J(native:intrinsics O T P
  view native object=Pair rx tx->source native true object=pipe_write native tx.
 Proof. intros;unfold source;rewrite H;reflexivity. Qed.
 Theorem pair_buffer_read_selects_rx:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object rx tx,
- view native object=Pair rx tx->buffer native false object=Some(pipe_buffer native rx).
-Proof. intros;unfold buffer;rewrite H;reflexivity. Qed.
+ view native object=Pair rx tx->kernel_object_io.buffer native false object=Some(pipe_buffer native rx).
+Proof. intros;unfold kernel_object_io.buffer;rewrite H;reflexivity. Qed.
 Theorem pair_buffer_write_selects_tx:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object rx tx,
- view native object=Pair rx tx->buffer native true object=Some(pipe_buffer native tx).
-Proof. intros;unfold buffer;rewrite H;reflexivity. Qed.
+ view native object=Pair rx tx->kernel_object_io.buffer native true object=Some(pipe_buffer native tx).
+Proof. intros;unfold kernel_object_io.buffer;rewrite H;reflexivity. Qed.
 Theorem socket_send_rereads_current_view:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object socket,
  view native object=Socket socket->socket_of native object=Some socket.
 Proof. intros;unfold socket_of;rewrite H;reflexivity. Qed.
 Theorem file_has_no_buffer:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object,
- view native object=File->buffer native false object=None.
-Proof. intros;unfold buffer;rewrite H;reflexivity. Qed.
+ view native object=File->kernel_object_io.buffer native false object=None.
+Proof. intros;unfold kernel_object_io.buffer;rewrite H;reflexivity. Qed.
 Theorem datagram_observes_only_queue_after_type:forall O T P K S B F N A J(native:intrinsics O T P K S B F N A J)object socket,
  view native object=Socket socket->socket_word native socket Socket_type=2%uint63->
  source native false object=Io_datagram(negb(queue_empty native socket)).
