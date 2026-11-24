@@ -114,7 +114,7 @@ let git_mode = Pinbox_config.git_mode
 
 let hunks = Pinbox_hunks_adapter.hunks
 
-let walk = Pinbox_walk_adapter.walk configuration_failed
+let walk = Pinbox_walk.run_with Pinbox_walk.native_operations configuration_failed
 
 let diff base current = Pinbox_bid_adapter.diff configuration_failed hunks base current
 

@@ -1,0 +1,24 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Local Notation word := PrimInt63.int.
+Local Notation promise := Soma.Handles.promise.
+Local Notation callback := Native.callback.
+
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Type archive_entry := "Pinbox_archive.entry".
+OCaml Native External Callback lookup_path :
+  forall (follow : bool) (cwd : string), string -> option node := "Vfs.lookup".
+OCaml Native Get get_kind : node -> kind := "kind".
+OCaml Native Tag file : kind -> bool := "Vfs.File" 1.
+OCaml Native Tag directory : kind -> bool := "Vfs.Dir" 1.
+OCaml Native Get get_mode : node -> word := "mode".
+OCaml Native Build archive_entry_value : string -> word -> string -> archive_entry := "path" "mode" "data".
+OCaml Native External Callback entries : node -> Native.table string node := "Vfs.entries".
+OCaml Native External Callback table_names :
+  callback string (callback node (callback (list string) (list string))) ->
+  Native.table string node -> list string -> list string := "Hashtbl.fold".
+OCaml Native External Value sort_names : (string -> string -> word) -> list string -> list string := "List.sort".
+OCaml Native External Value compare_names : string -> string -> word := "Stdlib.compare".
+OCaml Native External Value read_node : node -> promise string := "Vfs.read_string".

@@ -31,9 +31,11 @@ let run ?fault ?(mode=O.Return) ?(mutate_mode=false) ?(mutate_tree=false) ?(afte
   names=(fun node->Hashtbl.fold(fun name _ before->name::before)(Vfs.entries node)[]);
   mode=(fun node->node.Vfs.mode);read=O.Vfs.read_string;
  }in
+ let source={P.lookup_node=ops.A.lookup;list_names=ops.names;node_mode=ops.mode;read_data=ops.read;
+  sort_paths=native.P.native_sort;make_entry=native.native_entry}in
  let action()=
   let walked=if original then O.walk directory relative[{O.path="before";mode=0o600;data="initial"}]>|=List.map(fun(e:O.entry)->e.path,e.mode,e.data)
-   else A.run_with native ops(fun message->Pinbox.Failed message)directory relative[{Pinbox_archive.path="before";mode=0o600;data="initial"}]>|=List.map(fun(e:Pinbox_archive.entry)->e.path,e.mode,e.data)in
+   else P.run_with source(fun message->Pinbox.Failed message)directory relative[{Pinbox_archive.path="before";mode=0o600;data="initial"}]>|=List.map(fun(e:Pinbox_archive.entry)->e.path,e.mode,e.data)in
   Lwt.bind walked(fun entries->if after_fault then(O.emit "after"[];raise(O.Primitive_fault "after"))else Lwt.return entries)in
  let invoked=try `Promise(action())with exn->`Throw(show exn)in
  let result=match invoked with `Throw error->`Throw error|`Promise promise->
@@ -77,3 +79,14 @@ let ()=
   if List.exists(fun(name,_)->name="after")events then failwith "walk continued after cancellation"
  )["";"a"])[true;false];
  Printf.printf "PASS: %d inbox walk traversal/state/effect/fault/unwrapped phase comparisons match original OCaml, including mode snapshots and directory mutations.\n" !checked
+
+
+let () =
+ setup ();
+ O.reset ~mode:O.Return ~mutate:(fun _ -> ()) ();
+ let original=Lwt_main.run(O.walk "/work/root" "" []) in
+ let actual=Lwt_main.run(Pinbox.walk "/work/root" "" []) in
+ let old=List.map(fun (e:O.entry)->e.path,e.mode,e.data)original in
+ let fresh=List.map(fun (e:Pinbox_archive.entry)->e.path,e.mode,e.data)actual in
+ if old<>fresh then failwith "actual Pinbox walk changed raw VFS record assembly";
+ print_endline "PASS: actual Pinbox walk matches the original public traversal"

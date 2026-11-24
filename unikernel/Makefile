@@ -872,7 +872,7 @@ lx/sed_runtime.ml: ../soma/sed_runtime.soma ../soma/sed_runtime.exp ../soma/shel
 lx/sed_runtime.mli: lx/sed_runtime.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module sed_runtime
 
-lx/pinbox_walk.ml: ../soma/pinbox_walk.soma ../soma/pinbox_walk.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/pinbox_walk.ml: ../soma/pinbox_walk_primitives.definition ../soma/pinbox_walk.soma ../soma/pinbox_walk.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module pinbox_walk
 
 lx/pinbox_walk.mli: lx/pinbox_walk.ml

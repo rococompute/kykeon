@@ -2,6 +2,8 @@
     and failure boundaries; there is no new directory-depth or file-count cap. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import pinbox_walk_primitives.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -29,13 +31,89 @@ Definition skipped := [".git";".jj"].
 Definition names relative entries := reverse (fold_left (fun before name =>
  if String.eqb relative "" && existsb (String.eqb name) skipped then before else name::before) entries []).
 Definition start {N E} directory relative (before : list E) : walking N E := Walk_more directory relative before.
-Definition step {N E} (native : intrinsics E) (current : walking N E) := match current with
+Definition step_with {N E} (sort : list string -> list string) (current : walking N E) := match current with
  | Walk_more directory relative before => Walk_lookup "/" (lookup_path directory relative) (fun found => match found with
    | Node_missing => Walk_done before
    | Node_file node => Walk_mode node (fun mode => Walk_read_map node relative mode before)
-   | Node_directory node => Walk_names node (fun entries => Walk_fold (native_sort native (names relative entries)) before
+   | Node_directory node => Walk_names node (fun entries => Walk_fold (sort (names relative entries)) before
       (fun before name => Walk_more directory (child_path relative name) before))
    | Node_other => Walk_bad (directory ++ "/" ++ relative ++ " is not a regular file: bids carry regular files only") end)
  | _ => current end.
+Definition step {N E} (native : intrinsics E) (current : walking N E) :=
+  step_with (native_sort native) current.
 Definition read_result {N E} (native : intrinsics E) (node : N) relative mode before data := native_entry native relative mode data::before.
-Definition main := (@start,@step,@read_result,lookup_path,child_path,names,skipped).
+Local Notation word := PrimInt63.int.
+Local Notation promise := Soma.Handles.promise.
+Local Notation "x <- c ;; d" := (Native.Bind c (fun x => d))
+  (at level 100, c at next level, right associativity).
+
+Record operations (N E : Type) := {
+  lookup_node : Native.callback string (Native.callback string (node_kind N));
+  list_names : Native.callback N (list string);
+  node_mode : Native.callback N word;
+  read_data : N -> promise string;
+  sort_paths : list string -> list string;
+  make_entry : Native.callback string (Native.callback word (Native.callback string E))
+}.
+Arguments lookup_node {N E} _.
+Arguments list_names {N E} _.
+Arguments node_mode {N E} _.
+Arguments read_data {N E} _ _.
+Arguments sort_paths {N E} _ _.
+Arguments make_entry {N E} _.
+
+Definition walk_step {N E} (ops : operations N E) (failure : string -> Soma.Handles.exception_value)
+  (walk : Native.callback (walking N E) (promise (list E))) action :=
+  match action with
+  | Walk_done entries => Native.Promise_return entries
+  | Walk_bad message => Native.Throw (failure message)
+  | Walk_lookup cwd path next =>
+      node <- Native.Call_callback2 (lookup_node ops) cwd path ;;
+      Native.Call_callback walk (next node)
+  | Walk_names node next =>
+      names <- Native.Call_callback (list_names ops) node ;;
+      Native.Call_callback walk (next names)
+  | Walk_mode node next =>
+      mode <- Native.Call_callback (node_mode ops) node ;;
+      Native.Call_callback walk (next mode)
+  | Walk_read_map node relative mode before =>
+      Native.Promise_map (fun _ => read_data ops node) (fun data => Native.Export (
+        entry <- Native.Call_callback3 (make_entry ops) relative mode data ;;
+        Native.Return (entry :: before)))
+  | Walk_fold names before child =>
+      Native.Promise_fold (fun before name => Native.Export
+        (Native.Call_callback walk (child before name))) before names
+  | Walk_more _ _ _ => Native.Call_callback walk (step_with (sort_paths ops) action)
+  end.
+
+Definition run_program {N E} (ops : operations N E) failure root relative before :=
+  walk <- Native.New_callback (walk_step ops failure) ;;
+  Native.Call_callback walk (start root relative before).
+Definition run_with {N E} (ops : operations N E) failure root relative before :=
+  Native.Export (run_program ops failure root relative before).
+
+Definition find_node cwd path :=
+  selected <- Native.Call_callback pinbox_walk_primitives.lookup_path (false,(cwd,path)) ;;
+  match selected with
+  | None => Native.Return Node_missing
+  | Some node =>
+      view <- Native.Call_callback get_kind node ;;
+      regular <- Native.Call_callback file view ;;
+      if regular then Native.Return (Node_file node) else
+      dir <- Native.Call_callback directory view ;;
+      Native.Return (if dir then Node_directory node else Node_other)
+  end.
+Definition native_operations := Native.Export (
+  find <- Native.New_callback2 (fun _ cwd path => find_node cwd path) ;;
+  name <- Native.New_callback3 (fun _ value _ before => Native.Return (value::before)) ;;
+  list <- Native.New_callback (fun _ node =>
+    table <- Native.Call_callback entries node ;;
+    Native.Call_callback table_names (name,(table,[]))) ;;
+  sort <- Native.Call_callback sort_names tt ;;
+  compare <- Native.Call_callback compare_names tt ;;
+  read <- Native.Call_callback read_node tt ;;
+  create <- Native.New_callback3 (fun _ path mode data =>
+    Native.Call_callback archive_entry_value (path,(mode,data))) ;;
+  Native.Return (Build_operations node archive_entry find list get_mode read (sort compare) create)).
+
+Definition main := (@start,@step,@read_result,lookup_path,child_path,names,skipped,@run_with,native_operations).
