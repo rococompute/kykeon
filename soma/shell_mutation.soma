@@ -2,6 +2,7 @@
     adapter keeps each original fold/map and exception-scrutinee boundary. *)
 Import shell_words shell_output.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -89,4 +90,92 @@ Definition item{N H M}plan status path:action N H M:=match plan with
  |Make_item flags=>mkdir_step flags path status
  |Remove_item name flags=>rm_step name flags path status
  |Touch_item flags=>touch_step flags path status end.
-Definition main:=(@start,select,@item).
+Local Notation word := PrimInt63.int.
+Local Notation promise := Soma.Handles.promise.
+Local Notation "x <- c ;; d" := (Native.Bind c (fun x => d))
+  (at level 100, c at next level, right associativity).
+
+Record effects (N H M : Type) := {
+  lookup : string -> option N;
+  parent : string -> N * string;
+  absolute : string -> string;
+  mkdir_p : string -> N;
+  is_vfs_error : Soma.Handles.exception_value -> bool;
+  entries : N -> H;
+  member : H -> string -> bool;
+  find : H -> string -> N;
+  node_kind : N -> kind H;
+  table_length : H -> word;
+  remove : H -> string -> unit;
+  create_table : word -> H;
+  make_node : H -> word -> N;
+  now : unit -> M;
+  mtime : N -> M -> unit;
+  install_node : N -> string -> N -> unit;
+  write : string -> string -> promise unit;
+  report : string -> promise unit
+}.
+
+Arguments lookup {N H M} _ _.
+Arguments parent {N H M} _ _.
+Arguments absolute {N H M} _ _.
+Arguments mkdir_p {N H M} _ _.
+Arguments is_vfs_error {N H M} _ _.
+Arguments entries {N H M} _ _.
+Arguments member {N H M} _ _ _.
+Arguments find {N H M} _ _ _.
+Arguments node_kind {N H M} _ _.
+Arguments table_length {N H M} _ _.
+Arguments remove {N H M} _ _ _.
+Arguments create_table {N H M} _ _.
+Arguments make_node {N H M} _ _ _.
+Arguments now {N H M} _ _.
+Arguments mtime {N H M} _ _ _.
+Arguments install_node {N H M} _ _ _ _.
+Arguments write {N H M} _ _ _.
+Arguments report {N H M} _ _.
+
+Definition protect_vfs {A} (classify : Soma.Handles.exception_value -> bool) (body : Native.program A) (fallback : A) :=
+  Native.Protect body (fun error => if classify error then Native.Return fallback else Native.Throw error).
+
+Definition run_step {N H M} (e : effects N H M)
+  (execute : Native.callback (action N H M) (promise word)) operation :=
+  let invoke {A} (primitive : unit -> A) next :=
+    Native.Invoke primitive (fun value => Native.Call_callback execute (next value)) in
+  match operation with
+  | Done status => Native.Promise_return status
+  | Report message status =>
+      Native.Promise_map (fun _ => report e message) (fun _ => Native.Export (Native.Return status))
+  | Fold conf =>
+      let per_item := select conf in let paths := paths_of conf in
+      Native.Promise_fold
+        (fun status path => Native.Export (Native.Call_callback execute (item per_item status path)))
+        zero paths
+  | Lookup path next => invoke (fun _ => lookup e path) next
+  | Parent path next =>
+      result <- protect_vfs (is_vfs_error e)
+        (Native.Invoke (fun _ => parent e path) (fun value => Native.Return (Some value))) None ;;
+      Native.Call_callback execute (next result)
+  | Mkdir_parents path next =>
+      success <- protect_vfs (is_vfs_error e)
+        (Native.Invoke (fun _ => mkdir_p e (absolute e path)) (fun _ => Native.Return true)) false ;;
+      Native.Call_callback execute (next success)
+  | Entries node next => invoke (fun _ => entries e node) next
+  | Member table name next => invoke (fun _ => member e table name) next
+  | Find table name next => invoke (fun _ => find e table name) next
+  | Kind node next => invoke (fun _ => node_kind e node) next
+  | Length table next => invoke (fun _ => table_length e table) next
+  | Remove_entry table name next => invoke (fun _ => remove e table name) (fun _ => next)
+  | Create_table size next => invoke (fun _ => create_table e size) next
+  | Make_node table mode next => invoke (fun _ => make_node e table mode) next
+  | Now next => invoke (now e) next
+  | Mtime node time next => invoke (fun _ => mtime e node time) (fun _ => next)
+  | Add directory name node next => invoke (fun _ => install_node e directory name node) (fun _ => next)
+  | Write path data status =>
+      Native.Promise_map (fun _ => write e path data) (fun _ => Native.Export (Native.Return status))
+  end.
+
+Definition run {N H M} (e : effects N H M) operation name args := Native.Export (
+  execute <- Native.New_callback (run_step e) ;;
+  Native.Call_callback execute (start operation name args)).
+Definition main:=(@start,select,@item,@run).

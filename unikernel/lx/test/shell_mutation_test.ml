@@ -1,5 +1,10 @@
 module P=Shell_mutation
 module A=Shell_mutation_adapter
+let checked_run e = P.run {
+ P.lookup=e.A.lookup;parent=e.parent;absolute=e.absolute;mkdir_p=e.mkdir_p;is_vfs_error=e.is_vfs_error;
+ entries=e.entries;member=e.member;find=e.find;node_kind=e.kind;table_length=e.length;
+ remove=e.remove;create_table=e.create_table;make_node=e.make_node;now=e.now;mtime=e.mtime;
+ install_node=e.add;write=e.write;report=e.report}
 module O=Ocaml_shell_mutation_reference
 open Lwt.Infix
 exception Callback_error of int
@@ -84,7 +89,7 @@ let run engine ~mode ~fault ~fault_kind ~mutation operation name args=
 let check ?(mode=0)?fault?(fault_kind=0)?(mutation=0)operation name args=
  incr checks;
  let old=run O.run~mode~fault~fault_kind~mutation operation name args in
- let fresh=run A.run~mode~fault~fault_kind~mutation operation name args in
+ let fresh=run checked_run~mode~fault~fault_kind~mutation operation name args in
  if old<>fresh then failwith(Printf.sprintf"mutation mismatch #%d name=%s mode=%d mutation=%d fault=%s kind=%d args=%s\nold=%s\nnew=%s"!checks name mode mutation(match fault with None->"none"|Some n->string_of_int n)fault_kind(String.concat","args)(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string fresh[])))
 let ()=
  let argument_sets=[[];[""];["file"];["alias"];["dir"];["tree"];["new"];["missing/new"];["file/new"];["link"];["broken"];["/"];["."];[".."];["new";"file";"other";"dir";"tree";"missing/new"];["--";"-x"];["-m"];["-m";"700";"new"];["--mode=700";"new"];["-d";"date";"new"];["-r";"file";"new"];["-t";"stamp";"new"];["--";"-d";"x";"new"];["-p";"file/new"];["-p";"new/child";"new/next"]]in
@@ -165,7 +170,7 @@ let retention engine operation name args=
  ignore(Sys.opaque_identity p);retained,after
 let ()=
  List.iter(fun(operation,name,args)->
-  let old=retention O.run operation name args and fresh=retention A.run operation name args in
+  let old=retention O.run operation name args and fresh=retention checked_run operation name args in
   if old<>fresh then failwith"mutation callback retention differs from frozen reference";
   Printf.printf"mutation callback lifetime %s: pending=%b cancelled=%b\n%!"name(fst fresh)(snd fresh)
  )[P.Make_directory,"mkdir",[];P.Make_directory,"mkdir",["-p";"bad"];P.Remove,"rm",["bad"];P.Remove,"rm",["bad";"next"];P.Touch,"touch",["new"];P.Touch,"touch",["new";"next"]]
@@ -253,7 +258,7 @@ let successful_large_remove engine path=
  let p=engine effects P.Remove "rm" args in let allocated=Gc.allocated_bytes()-.before in
  if Lwt.state p<>Lwt.Return 0 then failwith"large successful rm did not finish";allocated
 let ()=List.iter(fun size->let path=String.make size 'x'in
- let old=successful_large_remove O.run path in let fresh=successful_large_remove A.run path in
+ let old=successful_large_remove O.run path in let fresh=successful_large_remove checked_run path in
  if fresh>old+.65536. then failwith(Printf.sprintf"successful rm eagerly copies diagnostic path size=%d old=%.0f source=%.0f"size old fresh);
  Printf.printf"mutation successful rm allocation: size=%d old=%.0f source=%.0f\n%!"size old fresh
  )[16*1024*1024;64*1024*1024]
