@@ -25,7 +25,7 @@ module Descriptor_runtime = Kernel_descriptor
 module Clone = Kernel_clone
 module Clone_runtime = Kernel_clone_adapter
 module Lifecycle = Kernel_lifecycle
-module Lifecycle_runtime = Kernel_lifecycle_adapter
+module Lifecycle_runtime = Kernel_lifecycle
 module Process = Kernel_process
 module Image = Kernel_image
 module Image_runtime = Kernel_image_adapter.Make(struct
@@ -595,7 +595,7 @@ let lifecycle_effects = {
   thread=(fun t -> {Lifecycle.lifecycle_alive=t.alive; lifecycle_clear_tid=t.clear_tid; lifecycle_owner=t.proc;
     lifecycle_mask=t.sigmask; lifecycle_pending=t.pending; lifecycle_interrupt=t.interrupt});
   threads=(fun p -> p.process_state.Process.proc_threads);
-  set_threads=(fun p threads -> p.process_state <- Process.with_threads p.process_state threads);
+  write_threads=(fun p threads -> p.process_state <- Process.with_threads p.process_state threads);
   alive=(fun t value -> t.alive <- value); pending=(fun t pending -> t.pending <- pending); interrupt=(fun f -> f ());
   translate=Guest.tr; waiters=(fun a -> Hashtbl.find_opt futexes a);
   futex_remove=(fun a -> Hashtbl.remove futexes a); futex_store=(fun a values -> Hashtbl.replace futexes a values);

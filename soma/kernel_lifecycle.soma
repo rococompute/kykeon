@@ -1,6 +1,7 @@
 (** Process/thread exit, futex wake and SIGCHLD sequencing. Runtime resources
     are opaque; scoped translation and live table iteration remain explicit. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import kernel_policy.
 Import ListNotations.
@@ -185,4 +186,90 @@ Arguments Lifecycle_sigaction {P T W I A} process signo continue.
 Arguments Lifecycle_notify {P T W I A} continue.
 Arguments Lifecycle_exit_threads {P T W I A} same threads continue.
 Arguments Lifecycle_futex_scan {P T W I A} address limit count waiters continue.
-Definition main := (sigchld_handled,sigchld_open,@futex_scan_step,@futex_wake,@thread_exit,@exit_threads_step,@exit_threads,@release_vfork,@queue_sigchld,@select_sigchld,@notify_parent,@reparent,@process_exit).
+
+Section Execution.
+Context {P T W I : Type}.
+Record effects := {
+  process : P -> process_view W;
+  thread : T -> thread_view P I;
+  threads : P -> list T;
+  write_threads : P -> list T -> unit;
+  alive : T -> bool -> unit;
+  pending : T -> list PrimInt63.int -> unit;
+  interrupt : I -> unit;
+  translate : PrimInt63.int -> PrimInt63.int;
+  waiters : PrimInt63.int -> option (list (T * W));
+  futex_remove : PrimInt63.int -> unit;
+  futex_store : PrimInt63.int -> list (T * W) -> unit;
+  wake : W -> unit;
+  write32 : PrimInt63.int -> PrimInt63.int -> unit;
+  clear_vfork : P -> unit;
+  with_translation : P -> Native.callback unit unit -> unit;
+  status : P -> PrimInt63.int -> unit;
+  close_descriptors : P -> unit;
+  reset_descriptors : P -> unit;
+  release_maps : P -> unit;
+  leave_images : P -> unit;
+  drop_space : P -> unit;
+  processes : Native.callback P unit -> unit;
+  parent : P -> PrimInt63.int -> unit;
+  init_pid : unit -> PrimInt63.int;
+  init_exit : PrimInt63.int -> unit;
+  find_process : PrimInt63.int -> option P;
+  sigaction : P -> PrimInt63.int -> option string;
+  notify : unit -> unit
+}.
+Definition action A := @lifecycle_action P T W I A.
+Definition advance {A B} (provider : unit -> B) (next : B -> action A) :=
+  Native.Invoke provider (fun value => Native.Return (Native.Continue (next value))).
+
+Definition execution_step {A} (ops : effects)
+    (unit_step : Native.callback (action unit) unit) (plan : action A)
+    : Native.program (Native.progress (action A) A) :=
+  match plan with
+  | Lifecycle_done value => Native.Return (Native.Finish value)
+  | Lifecycle_process p next => advance (fun _ => process ops p) next
+  | Lifecycle_thread t next => advance (fun _ => thread ops t) next
+  | Lifecycle_threads p next => advance (fun _ => threads ops p) next
+  | Lifecycle_set_threads p values next => advance (fun _ => write_threads ops p values) (fun _ => next)
+  | Lifecycle_alive t value next => advance (fun _ => alive ops t value) (fun _ => next)
+  | Lifecycle_pending t values next => advance (fun _ => pending ops t values) (fun _ => next)
+  | Lifecycle_interrupt i next => advance (fun _ => interrupt ops i) (fun _ => next)
+  | Lifecycle_translate address next => advance (fun _ => translate ops address) next
+  | Lifecycle_waiters address next => advance (fun _ => waiters ops address) next
+  | Lifecycle_futex_remove address next => advance (fun _ => futex_remove ops address) (fun _ => next)
+  | Lifecycle_futex_store address values next => advance (fun _ => futex_store ops address values) (fun _ => next)
+  | Lifecycle_wake waiter next => advance (fun _ => wake ops waiter) (fun _ => next)
+  | Lifecycle_write32 address value next => advance (fun _ => write32 ops address value) (fun _ => next)
+  | Lifecycle_clear_vfork p next => advance (fun _ => clear_vfork ops p) (fun _ => next)
+  | Lifecycle_with_translation p body next =>
+      Native.Bind (Native.New_callback (fun _ (_ : unit) => Native.Call_callback unit_step body))
+        (fun scoped => advance (fun _ => with_translation ops p scoped) (fun _ => next))
+  | Lifecycle_status p value next => advance (fun _ => status ops p value) (fun _ => next)
+  | Lifecycle_close_descriptors p next => advance (fun _ => close_descriptors ops p) (fun _ => next)
+  | Lifecycle_reset_descriptors p next => advance (fun _ => reset_descriptors ops p) (fun _ => next)
+  | Lifecycle_release_maps p next => advance (fun _ => release_maps ops p) (fun _ => next)
+  | Lifecycle_leave_images p next => advance (fun _ => leave_images ops p) (fun _ => next)
+  | Lifecycle_drop_space p next => advance (fun _ => drop_space ops p) (fun _ => next)
+  | Lifecycle_processes body next =>
+      Native.Bind (Native.New_callback (fun _ p => Native.Call_callback unit_step (body p)))
+        (fun visit => advance (fun _ => processes ops visit) (fun _ => next))
+  | Lifecycle_parent p pid next => advance (fun _ => parent ops p pid) (fun _ => next)
+  | Lifecycle_init_pid next => advance (init_pid ops) next
+  | Lifecycle_init_exit value next => advance (fun _ => init_exit ops value) (fun _ => next)
+  | Lifecycle_find_process pid next => advance (fun _ => find_process ops pid) next
+  | Lifecycle_sigaction p signo next => advance (fun _ => sigaction ops p signo) next
+  | Lifecycle_notify next => advance (notify ops) (fun _ => next)
+  | Lifecycle_futex_scan address limit count waiters next =>
+      Native.Return (Native.Continue (futex_scan_step address limit count waiters next))
+  | Lifecycle_exit_threads same threads next =>
+      Native.Return (Native.Continue (exit_threads_step same threads next))
+  end.
+
+Definition perform {A} (ops : effects) (initial : action A) :=
+  Native.Export (Native.Bind
+    (Native.New_callback (fun self body => Native.Loop (execution_step ops self) body))
+    (fun unit_step => Native.Loop (execution_step ops unit_step) initial)).
+End Execution.
+
+Definition main := (@perform,sigchld_handled,sigchld_open,@futex_scan_step,@futex_wake,@thread_exit,@exit_threads_step,@exit_threads,@release_vfork,@queue_sigchld,@select_sigchld,@notify_parent,@reparent,@process_exit).

@@ -62,3 +62,18 @@ Theorem futex_wakes_before_advancing : forall P T W I A address limit count thre
   futex_scan_step address limit count ((thread,waiter)::rest) continue =
     Lifecycle_wake waiter (Lifecycle_futex_scan address limit (add count one) rest continue).
 Proof. intros P T W I A address limit count thread waiter rest continue H. cbn [futex_scan_step]. now rewrite H. Qed.
+
+Theorem native_lifecycle_translation_scope : forall P T W I A (ops : @effects P T W I)
+    (unit_step : Native.callback (@action P T W I unit) unit)
+    process body (next : @action P T W I A),
+  execution_step ops unit_step (Lifecycle_with_translation process body next) =
+  Native.Bind (Native.New_callback (fun _ (_ : unit) => Native.Call_callback unit_step body))
+    (fun scoped => advance (fun _ => with_translation ops process scoped) (fun _ => next)).
+Proof. reflexivity. Qed.
+
+Theorem native_lifecycle_processes_scope : forall P T W I A (ops : @effects P T W I)
+    (unit_step : Native.callback (@action P T W I unit) unit) body (next : @action P T W I A),
+  execution_step ops unit_step (Lifecycle_processes body next) =
+  Native.Bind (Native.New_callback (fun _ process => Native.Call_callback unit_step (body process)))
+    (fun visit => advance (fun _ => processes ops visit) (fun _ => next)).
+Proof. reflexivity. Qed.

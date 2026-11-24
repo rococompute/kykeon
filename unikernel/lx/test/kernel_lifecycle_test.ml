@@ -1,5 +1,5 @@
 module L=Kernel_lifecycle
-module A=Kernel_lifecycle_adapter
+module A=Kernel_lifecycle
 module R=Ocaml_kernel_lifecycle_reference
 module P=Kernel_process
 open R
@@ -8,7 +8,7 @@ let effects={
   lifecycle_status=p.process_state.P.proc_status;lifecycle_vfork=p.process_state.P.proc_vfork_waiter});
  thread=(fun t->{L.lifecycle_alive=t.alive;lifecycle_clear_tid=t.clear_tid;lifecycle_owner=t.proc;
   lifecycle_mask=t.sigmask;lifecycle_pending=t.pending;lifecycle_interrupt=t.interrupt});
- threads=(fun p->p.process_state.P.proc_threads);set_threads=R.set_threads;
+ threads=(fun p->p.process_state.P.proc_threads);write_threads=R.set_threads;
  alive=R.set_alive;pending=R.set_pending;interrupt=(fun f->f());
  translate=R.Guest.tr;waiters=(fun a->R.Hashtbl.find_opt R.futexes a);
  futex_remove=(fun a->R.Hashtbl.remove R.futexes a);futex_store=(fun a values->R.Hashtbl.replace R.futexes a values);
@@ -118,3 +118,70 @@ let ()=
  A.perform effects(L.exit_threads(==)threads);
  incr checked;if !(R.events)<>expected then failwith "large thread cleanup differs";
  Printf.printf "PASS: %d lifecycle/futex/handler comparisons match original OCaml, including translated cleanup, wake order, reparenting, SIGCHLD masking, state changes and fault prefixes.\n" !checked
+
+let frozen_effects (effects : (_, _, _, _) L.effects) = {
+  Kernel_lifecycle_adapter.process = effects.process;
+  thread = effects.thread;
+  threads = effects.threads;
+  set_threads = effects.write_threads;
+  alive = effects.alive;
+  pending = effects.pending;
+  interrupt = effects.interrupt;
+  translate = effects.translate;
+  waiters = effects.waiters;
+  futex_remove = effects.futex_remove;
+  futex_store = effects.futex_store;
+  wake = effects.wake;
+  write32 = effects.write32;
+  clear_vfork = effects.clear_vfork;
+  with_translation = effects.with_translation;
+  status = effects.status;
+  close_descriptors = effects.close_descriptors;
+  reset_descriptors = effects.reset_descriptors;
+  release_maps = effects.release_maps;
+  leave_images = effects.leave_images;
+  drop_space = effects.drop_space;
+  processes = effects.processes;
+  parent = effects.parent;
+  init_pid = effects.init_pid;
+  init_exit = effects.init_exit;
+  find_process = effects.find_process;
+  sigaction = effects.sigaction;
+  notify = effects.notify
+}
+
+let () =
+  let run frozen fail_inside =
+    let process = make_proc 8 0 None in
+    let borrowed = Bytes.to_string (Bytes.make 8192 'l') in
+    let reason = Failure "nested lifecycle call" in
+    let events = ref [] in
+    let note event = events := event :: !events in
+    let effects = { effects with
+      L.with_translation = (fun owner body ->
+        if owner != process then failwith "changed scoped process identity";
+        note "enter";
+        Fun.protect body ~finally:(fun () -> note "restore"));
+      processes = (fun callback -> note "iterate"; callback process; callback process; note "end");
+      notify = (fun () -> note "notify"; if fail_inside then raise reason);
+    } in
+    let inside = L.Lifecycle_processes ((fun owner ->
+      if owner != process then failwith "changed iteration process identity";
+      L.Lifecycle_notify (L.Lifecycle_done ())), L.Lifecycle_done ()) in
+    let next = L.Lifecycle_init_pid (fun _ -> note "outside"; L.Lifecycle_done borrowed) in
+    let plan = L.Lifecycle_with_translation (process, inside, next) in
+    let outcome =
+      try
+        let result = if frozen then Kernel_lifecycle_adapter.perform (frozen_effects effects) plan
+          else L.perform effects plan in
+        if result != borrowed then failwith "changed lifecycle result identity";
+        true
+      with thrown when thrown == reason -> false
+    in
+    outcome, List.rev !events
+  in
+  List.iter (fun fail_inside ->
+    let expected = run true fail_inside in
+    if run false fail_inside <> expected then failwith "frozen lifecycle scope differs"
+  ) [false; true];
+  print_endline "PASS: exact frozen lifecycle translation/iteration scopes, result aliases and exception identity matched."

@@ -2369,6 +2369,7 @@ MODULES = {
         "ioctl_cloexec_precedes_kind_lookup", "terminal_resize_keeps_read_order",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_lifecycle": ("kernel_lifecycle", {
+        "native_lifecycle_translation_scope", "native_lifecycle_processes_scope",
         "missing_handler_disabled", "short_handler_disabled", "default_handler_disabled", "ignored_handler_disabled",
         "negative_handler_disabled", "user_handler_enabled", "zero_mask_unblocked", "futex_translates_before_lookup",
         "futex_empty_removes_entry", "exited_process_has_no_effect", "vfork_clears_before_wakeup",
