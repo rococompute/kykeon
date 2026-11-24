@@ -31,3 +31,21 @@ Theorem empty_backend_returns_none_through_return_boundary : forall N A I D W si
  exists next, @workspace_step N A I D W size count = Setup_backend next /\
   next "" = Setup_return_workspace None (Setup_ready size count).
 Proof. intros. eexists. split; reflexivity. Qed.
+
+Theorem reported_read_error_uses_primitive_rejection :
+  forall N A I D W U E (ops : @operations N A I D W U E)
+    (self : Native.callback (read_action U E) (promise unit)) message,
+  read_program ops self (Read_fail message) = Native.Call_callback fail_read message.
+Proof. reflexivity. Qed.
+
+Theorem fetched_workspace_maps_before_bind :
+  forall N A I D W U E R (ops : @operations N A I D W U E)
+    (finish : PrimInt63.int -> PrimInt63.int -> option W -> promise R)
+    (self : Native.callback (@action N A I D W) (promise R)) workspace next,
+  setup_program ops finish self (Setup_fetch workspace next) =
+    Native.Borrowed_scope (Setup_fetch workspace next)
+      (Native.Promise_map (fun _ => fetch ops workspace)
+        (fun _ => Native.Export (Native.Return (Some workspace))))
+      (fun pending => Native.Promise_bind (fun _ => pending)
+        (fun value => Native.Export (Native.Call_callback self (next value)))).
+Proof. reflexivity. Qed.

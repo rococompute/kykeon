@@ -780,7 +780,7 @@ lx/pinbox_wait.ml: ../soma/pinbox_wait.soma ../soma/pinbox_wait.exp ../soma/shel
 lx/pinbox_wait.mli: lx/pinbox_wait.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module pinbox_wait
 
-lx/boot_setup.ml: ../soma/boot_setup.soma ../soma/boot_setup.exp ../soma/generate-allocator.py
+lx/boot_setup.ml: ../soma/boot_setup_native.definition ../soma/boot_setup.soma ../soma/boot_setup.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module boot_setup
 
 lx/boot_setup.mli: lx/boot_setup.ml

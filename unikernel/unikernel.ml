@@ -101,23 +101,23 @@ module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct
 
   let start b s =
     let operations = {
-      Lx.Boot_setup_adapter.network=(fun () -> N.make s);
-      set_network=(fun network -> Lx.Net.stack := Some network);allow;egress=egress_policy;
-      set_allowed=(fun allowed -> Lx.Net.allowed := allowed);memory=Lx.Mem.init;
+      Lx.Boot_setup.network=(fun () -> N.make s);
+      install_network=(fun network -> Lx.Net.stack := Some network);allow;egress=egress_policy;
+      install_allowed=(fun allowed -> Lx.Net.allowed := allowed);memory=Lx.Mem.init;
       clock=(fun () -> Lx.Vfs.now := Lx.Kernel.real_s);trace;
-      set_trace=(fun trace -> Lx.Kernel.trace := trace);info=(fun () -> B.get_info b);
+      install_trace=(fun trace -> Lx.Kernel.trace := trace);info=(fun () -> B.get_info b);
       sector=(fun info -> info.Mirage_block.sector_size);
       sectors=(fun info -> Int64.to_int info.Mirage_block.size_sectors);
       read=(fun index buffer -> B.read b (Int64.of_int index) [buffer]);
       format_error=(fun error -> Fmt.str "rootfs read: %a" B.pp_error error);
       disk=(fun sector size reader -> Lx.Blk.v ~sector ~size reader);
-      set_disk=(fun disk -> Lx.Vfs.disk := Some disk);mount=Lx.Tar.load;
+      install_disk=(fun disk -> Lx.Vfs.disk := Some disk);mount=Lx.Tar.load;
       system=lay_down_system;stubs=Lx.Stubs.install;backend=workspace_backend;
       backend_parts=String.split_on_char ':';integer=int_of_string;root=workspace_root;token=workspace_token;
       create_workspace=(fun host port token root -> Lx.Workspace.create ~host ~port ~token ~root);
       fetch=Lx.Workspace.fetch;
     } in
-    Lx.Boot_setup_adapter.run operations (fun size n workspace ->
+    Lx.Boot_setup.run operations (fun size n workspace ->
     let env = merge_env default_env (envs ()) in
     (* the workspace as a jj repository: jj st and jj diff then show what the
        agent changed since the run began *)

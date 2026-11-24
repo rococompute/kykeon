@@ -2,6 +2,8 @@
     block, conversion and workspace calls stay native; ordering, workspace
     selection and read-result policy are Source-owned. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import boot_setup_native.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -61,5 +63,124 @@ Definition start := Setup_network (fun network => Setup_set_network network
   let size := PrimInt63.mul sectors sector in Setup_disk sector size (fun disk => Setup_set_disk disk
   (Setup_mount disk (fun count => Setup_system (Setup_stubs (Setup_workspace size count))))))))))))))))).
 Definition step action := match action with Setup_workspace size count => workspace_step size count | _ => action end.
-Definition main := (start,step,@read_sectors,@read_result,workspace_parts,workspace_step).
+Definition policy_entries := (start,step,@read_sectors,@read_result,workspace_parts,workspace_step).
 End Startup.
+
+Section Execution.
+Context {N A I D W U E : Type}.
+
+Record operations := {
+  network : unit -> N;
+  install_network : N -> unit;
+  allow : unit -> list string;
+  egress : list string -> A;
+  install_allowed : A -> unit;
+  memory : unit -> unit;
+  clock : unit -> unit;
+  trace : unit -> bool;
+  install_trace : bool -> unit;
+  info : unit -> promise I;
+  sector : I -> PrimInt63.int;
+  sectors : I -> PrimInt63.int;
+  read : PrimInt63.int -> U -> promise (Native.result unit E);
+  format_error : E -> string;
+  disk : PrimInt63.int -> PrimInt63.int ->
+    Native.callback PrimInt63.int (Native.callback U (promise unit)) -> D;
+  install_disk : D -> unit;
+  mount : D -> promise PrimInt63.int;
+  system : unit -> unit;
+  stubs : unit -> promise unit;
+  backend : unit -> string;
+  backend_parts : string -> list string;
+  integer : string -> PrimInt63.int;
+  root : unit -> string;
+  token : unit -> string;
+  create_workspace : string -> PrimInt63.int -> string -> string -> W;
+  fetch : W -> promise unit
+}.
+
+Variable ops : operations.
+
+Definition read_program
+    (self : Native.callback (read_action U E) (promise unit)) (current : read_action U E) :
+    Native.program (promise unit) :=
+  match current with
+  | Read_done => Native.Promise_unit
+  | Read_request index buffer next =>
+    Native.Promise_bind_borrowed current (fun _ => read ops index buffer)
+      (fun result => Native.Export (Native.Call_callback self
+        (next (match result with Native.Ok _ => Block_ok | Native.Error error => Block_error error end))))
+  | Read_format error next =>
+    Native.Borrowed_scope current (Native.Invoke (fun _ => format_error ops error) Native.Return)
+      (fun result => Native.Call_callback self (next result))
+  | Read_fail message => Native.Call_callback fail_read message
+  end.
+
+Definition run_reader current :=
+  Native.Bind (Native.New_callback read_program) (fun read => Native.Call_callback read current).
+Definition read_with current := Native.Export (run_reader current).
+
+Context {R : Type}.
+Variable finish : PrimInt63.int -> PrimInt63.int -> option W -> promise R.
+Local Abbreviation setup_action := (@action N A I D W).
+
+Definition setup_program (self : Native.callback setup_action (promise R)) (current : setup_action) :
+    Native.program (promise R) :=
+  let advance {T : Type} (before : unit -> T) (next : T -> setup_action) :=
+    Native.Borrowed_scope current (Native.Invoke before Native.Return)
+      (fun result => Native.Call_callback self (next result)) in
+  let transition (before : unit -> unit) next := advance before (fun _ => next) in
+  let wait {T : Type} (before : unit -> promise T) next :=
+    Native.Promise_bind_borrowed current before
+      (fun result => Native.Export (Native.Call_callback self (next result))) in
+  match current with
+  | Setup_network next => advance (network ops) next
+  | Setup_set_network value next => transition (fun _ => install_network ops value) next
+  | Setup_allow next => advance (allow ops) next
+  | Setup_egress entries next => advance (fun _ => egress ops entries) next
+  | Setup_set_allowed value next => transition (fun _ => install_allowed ops value) next
+  | Setup_memory next => transition (memory ops) next
+  | Setup_clock next => transition (clock ops) next
+  | Setup_trace next => advance (trace ops) next
+  | Setup_set_trace value next => transition (fun _ => install_trace ops value) next
+  | Setup_info next => wait (info ops) next
+  | Setup_sector value next => advance (fun _ => sector ops value) next
+  | Setup_sectors value next => advance (fun _ => sectors ops value) next
+  | Setup_disk sector size next =>
+    Native.Borrowed_scope current
+      (Native.Bind (Native.New_callback2 (fun _ index buffer => run_reader (read_sectors index buffer)))
+        (fun reader => Native.Invoke (fun _ => disk ops sector size reader) Native.Return))
+      (fun value => Native.Call_callback self (next value))
+  | Setup_set_disk value next => transition (fun _ => install_disk ops value) next
+  | Setup_mount value next => wait (fun _ => mount ops value) next
+  | Setup_system next => transition (system ops) next
+  | Setup_stubs next => wait (stubs ops) (fun _ => next)
+  | Setup_backend next => advance (backend ops) next
+  | Setup_backend_parts text next => advance (fun _ => backend_parts ops text) next
+  | Setup_integer text next => advance (fun _ => integer ops text) next
+  | Setup_root next => advance (root ops) next
+  | Setup_token next => advance (token ops) next
+  | Setup_create_workspace host port token root next =>
+    advance (fun _ => create_workspace ops host port token root) next
+  | Setup_fetch workspace next =>
+    Native.Borrowed_scope current
+      (Native.Promise_map (fun _ => fetch ops workspace)
+        (fun _ => Native.Export (Native.Return (Some workspace))))
+      (fun pending => Native.Promise_bind (fun _ => pending)
+        (fun value => Native.Export (Native.Call_callback self (next value))))
+  | Setup_return_workspace workspace next =>
+    Native.Borrowed_scope current (Native.Promise_return workspace)
+      (fun pending => Native.Promise_bind (fun _ => pending)
+        (fun value => Native.Export (Native.Call_callback self (next value))))
+  | Setup_fail message => Native.Raise_failure message
+  | Setup_ready size count workspace => Native.Invoke (fun _ => finish size count workspace) Native.Return
+  | Setup_workspace _ _ => Native.Call_callback self (step current)
+  end.
+
+Definition run_action_with current :=
+  Native.Export (Native.Bind (Native.New_callback setup_program)
+    (fun run => Native.Call_callback run current)).
+Definition run := run_action_with start.
+End Execution.
+
+Definition main := (@policy_entries,@read_with,@run_action_with,@run).

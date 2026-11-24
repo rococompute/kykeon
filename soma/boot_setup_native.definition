@@ -1,0 +1,4 @@
+From Soma Require Native.
+From Stdlib Require Import Strings.String.
+
+OCaml Native External Callback fail_read : string -> promise unit := "Lwt.fail_with".
