@@ -19,7 +19,6 @@ module Log = (val Logs.src_log src : Logs.LOG)
 module Policy = Kernel_policy
 module Dispatch = Kernel_syscall
 module Abi = Kernel_abi
-module Abi_memory = Kernel_abi_adapter.Make(Guest)
 module Descriptor = Kernel_descriptor
 module Descriptor_runtime = Kernel_descriptor
 module Clone = Kernel_clone
@@ -269,8 +268,7 @@ let wait_effects = {
 }
 let wait_until ?deadline th condition = Kernel_wait.wait_until wait_effects deadline th condition
 
-let apply_abi_writes = Abi_memory.writes
-let ts_ns = Abi_memory.timespec
+let apply_abi_writes, ts_ns = Kernel_abi_runtime.guest
 
 let write_ts a ns = apply_abi_writes (fun () -> 0) (Abi.timespec_plan a ns)
 

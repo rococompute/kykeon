@@ -1,0 +1,27 @@
+(** Typed startup wiring for the checked ABI interpreter. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+Import kernel_abi_native.
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition create_program memset set_u16 set_u32 set_u64 poke get_u64 :=
+  each_write <- Native.Call_callback (iter abi_write) tt ;;
+  each_timestamp <- Native.Call_callback (iter PrimInt63.int) tt ;;
+  make <- Native.Call_callback assemble tt ;;
+  Native.Return (make each_write each_timestamp memset set_u16 set_u32 set_u64 poke get_u64).
+
+Definition create memset set_u16 set_u32 set_u64 poke get_u64 :=
+  Native.Export (create_program memset set_u16 set_u32 set_u64 poke get_u64).
+
+Definition guest := Native.Export (
+  memset <- Native.Call_callback memset tt ;;
+  set_u16 <- Native.Call_callback set_u16 tt ;;
+  set_u32 <- Native.Call_callback set_u32 tt ;;
+  set_u64 <- Native.Call_callback set_u64 tt ;;
+  poke <- Native.Call_callback poke tt ;;
+  get_u64 <- Native.Call_callback get_u64 tt ;;
+  create_program memset set_u16 set_u32 set_u64 poke get_u64).
+
+Definition main := (create, guest).

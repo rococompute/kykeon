@@ -1,0 +1,22 @@
+From Soma Require Native OCaml.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Abbreviation word := PrimInt63.int.
+
+OCaml Native External Value iter : forall A : Type, ((A -> unit) -> list A -> unit) := "List.iter".
+OCaml Native External Value memset : (word -> word -> word -> unit) := "Guest.memset".
+OCaml Native External Value set_u16 : (word -> word -> unit) := "Guest.set_u16".
+OCaml Native External Value set_u32 : (word -> word -> unit) := "Guest.set_u32".
+OCaml Native External Value set_u64 : (word -> word -> unit) := "Guest.set_u64".
+OCaml Native External Value poke : (word -> string -> unit) := "Guest.poke".
+OCaml Native External Value get_u64 : (word -> word) := "Guest.get_u64".
+
+OCaml Native External Type abi_write := "Kernel_abi.abi_write".
+OCaml Native External Value assemble :
+  ((abi_write -> unit) -> list abi_write -> unit) ->
+  ((word -> unit) -> list word -> unit) ->
+  (word -> word -> word -> unit) -> (word -> word -> unit) ->
+  (word -> word -> unit) -> (word -> word -> unit) ->
+  (word -> string -> unit) -> (word -> word) ->
+  (((unit -> word) -> list abi_write -> unit) * (word -> option word)) := "Kernel_abi.assemble".

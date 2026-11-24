@@ -28,3 +28,7 @@ Proof. reflexivity. Qed.
 Theorem uname_never_converts_timestamp : forall address,
   timestamp_requests (uname_plan address) = 0.
 Proof. reflexivity. Qed.
+
+Theorem null_timespec_performs_no_memory_access : forall providers,
+  timespec providers 0%uint63 = None.
+Proof. reflexivity. Qed.

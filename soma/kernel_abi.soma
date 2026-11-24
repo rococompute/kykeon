@@ -59,4 +59,43 @@ Definition uname_plan address := [
   Abi_zero (add address 195%uint63) 65%uint63; Abi_bytes (add address 195%uint63) "#1 SMP PREEMPT kykeon";
   Abi_zero (add address 260%uint63) 65%uint63; Abi_bytes (add address 260%uint63) "aarch64";
   Abi_zero (add address 325%uint63) 65%uint63; Abi_bytes (add address 325%uint63) "(none)"].
-Definition main := (stat_plan, statx_plan, read_timespec, timespec_plan, uname_plan).
+Abbreviation word := PrimInt63.int.
+
+Record memory := {
+  mem_zero : word -> word -> word -> unit;
+  mem_u16 : word -> word -> unit;
+  mem_u32 : word -> word -> unit;
+  mem_u64 : word -> word -> unit;
+  mem_poke : word -> string -> unit;
+  mem_read : word -> word;
+  each_timestamp : (word -> unit) -> list word -> unit
+}.
+
+Definition write_operations (each_write : (abi_write -> unit) -> list abi_write -> unit)
+    providers (timestamp : unit -> word) operations :=
+  each_write (fun operation =>
+    match operation with
+    | Abi_zero address count => mem_zero providers address 0%uint63 count
+    | Abi_u16 address value => mem_u16 providers address value
+    | Abi_u32 address value => mem_u32 providers address value
+    | Abi_u64 address value => mem_u64 providers address value
+    | Abi_bytes address value => mem_poke providers address value
+    | Abi_timestamp addresses =>
+        let value := timestamp tt in
+        each_timestamp providers (fun address => mem_u64 providers address value) addresses
+    end) operations.
+
+Definition timespec providers address :=
+  let fix perform (op : timespec_read) :=
+    match op with
+    | Timespec_done value => value
+    | Timespec_load address continue => perform (continue (mem_read providers address))
+    end in
+  perform (read_timespec address).
+
+Definition assemble each_write each_timestamp memset set_u16 set_u32 set_u64 poke get_u64 :=
+  let providers := {| mem_zero := memset; mem_u16 := set_u16; mem_u32 := set_u32;
+    mem_u64 := set_u64; mem_poke := poke; mem_read := get_u64; each_timestamp := each_timestamp |} in
+  (write_operations each_write providers, timespec providers).
+
+Definition main := (stat_plan, statx_plan, read_timespec, timespec_plan, uname_plan, assemble).

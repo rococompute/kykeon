@@ -1,3 +1,17 @@
 (* test fake: no guest memory *)
 let poke_sub _ _ _ _ = ()
 let poke_cstruct _ _ = ()
+
+(* Only the host ABI test installs instrumented implementations. *)
+let abi_memset : (int -> int -> int -> unit) ref = ref (fun _ _ _ -> assert false)
+let abi_set_u16 : (int -> int -> unit) ref = ref (fun _ _ -> assert false)
+let abi_set_u32 : (int -> int -> unit) ref = ref (fun _ _ -> assert false)
+let abi_set_u64 : (int -> int -> unit) ref = ref (fun _ _ -> assert false)
+let abi_poke : (int -> string -> unit) ref = ref (fun _ _ -> assert false)
+let abi_get_u64 : (int -> int) ref = ref (fun _ -> assert false)
+let memset a value n = !abi_memset a value n
+let set_u16 a value = !abi_set_u16 a value
+let set_u32 a value = !abi_set_u32 a value
+let set_u64 a value = !abi_set_u64 a value
+let poke a value = !abi_poke a value
+let get_u64 a = !abi_get_u64 a

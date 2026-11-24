@@ -1,0 +1,4 @@
+Theorem assembly_is_fully_bound_before_execution : forall zero set16 set32 set64 text read,
+  create zero set16 set32 set64 text read =
+  Native.Export (create_program zero set16 set32 set64 text read).
+Proof. reflexivity. Qed.
