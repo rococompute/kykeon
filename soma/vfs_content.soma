@@ -3,6 +3,8 @@
     primitives perform individual field, Bytes, block and guest operations.
     Typed programs keep direct, map and nested-map promise scopes distinct. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import vfs_content_native.
 From Stdlib Require Import Strings.String Strings.Ascii.
 Local Open Scope string_scope.
 Inductive view F M:=Disk_file(file:F)(offset size:PrimInt63.int)|Memory_file(file:F)(memory:M)
@@ -135,5 +137,134 @@ Definition new_file_start {N F M B C:Type}mode text:sync N F M B C N:=Of_string 
  Make_file buffer size mode(fun node=>modified node node))).
 Definition default_file_mode:=420%uint63.
 Definition write_file {N:Type}(install:string->N->unit)(new_file:string->N)path text:=install path(new_file text).
-Definition main:=(@metadata_size,@metadata_mode,@metadata_dtype,@ensure_capacity,@materialize,@read_start,@pread_start,
+Definition policy_entries:=(@metadata_size,@metadata_mode,@metadata_dtype,@ensure_capacity,@materialize,@read_start,@pread_start,
  @write_start,@truncate_start,@new_file_start,@loaded,@capacity,@write_after,@truncate_after,available,@mode_of,@dtype_of,maximum,minimum,default_file_mode,@write_file).
+
+Section Execution.
+Context {N F M B D C : Type}.
+
+Record operations := {
+  kind : N -> view F M;
+  buffer : M -> B;
+  mem_size : M -> PrimInt63.int;
+  length : B -> PrimInt63.int;
+  text_length : string -> PrimInt63.int;
+  make_bytes : PrimInt63.int -> ascii -> B;
+  of_string : string -> B;
+  substring : B -> PrimInt63.int -> PrimInt63.int -> string;
+  fill : B -> PrimInt63.int -> PrimInt63.int -> ascii -> unit;
+  blit : B -> PrimInt63.int -> B -> PrimInt63.int -> PrimInt63.int -> unit;
+  put_buffer : M -> B -> unit;
+  put_size : M -> PrimInt63.int -> unit;
+  store_memory : F -> B -> PrimInt63.int -> unit;
+  make_file : B -> PrimInt63.int -> PrimInt63.int -> N;
+  clock : unit -> C;
+  put_mtime : N -> C -> unit;
+  poke : PrimInt63.int -> B -> PrimInt63.int -> PrimInt63.int -> unit;
+  disk : unit -> option D;
+  disk_read_string : D -> PrimInt63.int -> PrimInt63.int -> promise string;
+  disk_read_guest : D -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> promise unit;
+  error : PrimInt63.int -> exception_value
+}.
+
+Fixpoint sync_program {R : Type} (ops : operations) (action : sync N F M B C R) : Native.program R :=
+  match action with
+  | Return value => Native.Return value
+  | Raise code => Native.Invoke (fun _ => error ops code) Native.Throw
+  | Kind node next => Native.Invoke (fun _ => kind ops node) (fun value => sync_program ops (next value))
+  | Buffer memory next => Native.Invoke (fun _ => buffer ops memory) (fun value => sync_program ops (next value))
+  | Size memory next => Native.Invoke (fun _ => mem_size ops memory) (fun value => sync_program ops (next value))
+  | Length bytes next => Native.Invoke (fun _ => length ops bytes) (fun value => sync_program ops (next value))
+  | Text_length text next => Native.Invoke (fun _ => text_length ops text) (fun value => sync_program ops (next value))
+  | Make_bytes count byte next => Native.Invoke (fun _ => make_bytes ops count byte) (fun value => sync_program ops (next value))
+  | Of_string text next => Native.Invoke (fun _ => of_string ops text) (fun value => sync_program ops (next value))
+  | Substring bytes offset count next =>
+    Native.Invoke (fun _ => substring ops bytes offset count) (fun value => sync_program ops (next value))
+  | Fill bytes offset count byte next =>
+    Native.Invoke (fun _ => fill ops bytes offset count byte) (fun _ => sync_program ops (next tt))
+  | Blit source source_offset target target_offset count next =>
+    Native.Invoke (fun _ => blit ops source source_offset target target_offset count) (fun _ => sync_program ops (next tt))
+  | Set_buffer memory bytes next =>
+    Native.Invoke (fun _ => put_buffer ops memory bytes) (fun _ => sync_program ops (next tt))
+  | Set_size memory count next =>
+    Native.Invoke (fun _ => put_size ops memory count) (fun _ => sync_program ops (next tt))
+  | Store_memory file bytes count next =>
+    Native.Invoke (fun _ => store_memory ops file bytes count) (fun _ => sync_program ops (next tt))
+  | Make_file bytes count mode next =>
+    Native.Invoke (fun _ => make_file ops bytes count mode) (fun value => sync_program ops (next value))
+  | Clock next => Native.Invoke (clock ops) (fun value => sync_program ops (next value))
+  | Set_mtime node time next =>
+    Native.Invoke (fun _ => put_mtime ops node time) (fun _ => sync_program ops (next tt))
+  | Poke address bytes offset count next =>
+    Native.Invoke (fun _ => poke ops address bytes offset count) (fun _ => sync_program ops (next tt))
+  end.
+
+Fixpoint memory_program (ops : operations) (action : memory N F M B D C) : Native.program (promise B) :=
+  match action with
+  | Memory_kind node next => Native.Invoke (fun _ => kind ops node) (fun value => memory_program ops (next value))
+  | Memory_disk next => Native.Invoke (disk ops) (fun value => memory_program ops (next value))
+  | Memory_buffer record next => Native.Invoke (fun _ => buffer ops record) (fun value => memory_program ops (next value))
+  | Memory_return bytes => Native.Promise_return bytes
+  | Memory_raise code => Native.Invoke (fun _ => error ops code) Native.Throw
+  | Memory_read storage offset count map =>
+    Native.Promise_map (fun _ => disk_read_string ops storage offset count)
+      (fun text => Native.Export (sync_program ops (map text)))
+  | Memory_value text map =>
+    Native.Promise_map_entry (fun _ => Native.Export (Native.Promise_return text))
+      (fun text => Native.Export (sync_program ops (map text)))
+  end.
+
+Fixpoint read_program (ops : operations) (action : read N F M B D C) : Native.program (promise string) :=
+  match action with
+  | Read_kind node next => Native.Invoke (fun _ => kind ops node) (fun value => read_program ops (next value))
+  | Read_disk next => Native.Invoke (disk ops) (fun value => read_program ops (next value))
+  | Read_return text => Native.Promise_return text
+  | Read_fail code => Native.Invoke (fun _ => error ops code) Native.Promise_fail
+  | Read_raw storage offset count => Native.Invoke (fun _ => disk_read_string ops storage offset count) Native.Return
+  | Read_sync body => Native.Bind (sync_program ops body) Native.Promise_return
+  end.
+
+Fixpoint pread_program (ops : operations) (action : pread N F M B D C) : Native.program (promise PrimInt63.int) :=
+  match action with
+  | Pread_kind node next => Native.Invoke (fun _ => kind ops node) (fun value => pread_program ops (next value))
+  | Pread_disk next => Native.Invoke (disk ops) (fun value => pread_program ops (next value))
+  | Pread_return count => Native.Promise_return count
+  | Pread_fail code => Native.Invoke (fun _ => error ops code) Native.Promise_fail
+  | Pread_sync body next => Native.Bind (sync_program ops body) (fun value => pread_program ops (next value))
+  | Pread_raw storage offset count address map =>
+    Native.Invoke (fun _ => disk_read_guest ops storage offset count address) (fun pending =>
+      Native.Call_callback (vfs_content_native.map unit PrimInt63.int) (map, pending))
+  end.
+
+Definition before_update (ops : operations) (body : initial N) :=
+  match body with
+  | Initial_return => Native.Promise_unit
+  | Initial_materialize node =>
+    Native.Promise_map_entry (fun _ => Native.Export (memory_program ops (materialize node)))
+      (fun _ => Native.Export (Native.Return tt))
+  end.
+
+Fixpoint update_program {R : Type} (ops : operations) (action : update N F M B C R) : Native.program (promise R) :=
+  match action with
+  | Update_kind node next => Native.Invoke (fun _ => kind ops node) (fun value => update_program ops (next value))
+  | Update_map body map =>
+    Native.Promise_map_entry (fun _ => Native.Export (before_update ops body))
+      (fun _ => Native.Export (sync_program ops (map tt)))
+  end.
+
+Definition size (ops : operations) node := Native.Export (sync_program ops (metadata_size node)).
+Definition mode (ops : operations) node := Native.Export (sync_program ops (metadata_mode node)).
+Definition dtype (ops : operations) node := Native.Export (sync_program ops (metadata_dtype node)).
+Definition ensure_cap (ops : operations) record need := Native.Export (sync_program ops (ensure_capacity record need)).
+Definition to_mem (ops : operations) node := Native.Export (memory_program ops (materialize node)).
+Definition read_string (ops : operations) node := Native.Export (read_program ops (read_start node)).
+Definition pread_guest (ops : operations) node position address count :=
+  Native.Export (pread_program ops (pread_start node position address count)).
+Definition write_bytes (ops : operations) node position source offset count :=
+  Native.Export (update_program ops (write_start node position source offset count)).
+Definition truncate (ops : operations) node count := Native.Export (update_program ops (truncate_start node count)).
+Definition new_file (ops : operations) mode text := Native.Export (sync_program ops (new_file_start mode text)).
+End Execution.
+
+Definition main := (policy_entries, @size, @mode, @dtype, @ensure_cap, @to_mem, @read_string,
+  @pread_guest, @write_bytes, @truncate, @new_file).

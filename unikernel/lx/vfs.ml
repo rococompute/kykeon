@@ -47,26 +47,26 @@ let enoent = 2 and enotdir = 20 and eexist = 17 and eloop = 40 and eisdir = 21
 and enotempty = 39 and einval = 22
 
 let content_operations () = {
-  Vfs_content_adapter.kind=(fun node -> let kind=node.kind in match kind with
+  Vfs_content.kind=(fun node -> let kind=node.kind in match kind with
     |File {data=Disk {off;size}} -> Vfs_content.Disk_file(kind,off,size)
     |File {data=(Mem _ as memory)} -> Vfs_content.Memory_file(kind,memory)
     |Dir _ -> Vfs_content.Directory |Symlink target -> Vfs_content.Symlink target
     |Chr _ -> Vfs_content.Character |Builtin _ -> Vfs_content.Builtin);
   buffer=(function Mem memory -> memory.b |Disk _ -> assert false);
-  size=(function Mem memory -> memory.size |Disk _ -> assert false);
+  mem_size=(function Mem memory -> memory.size |Disk _ -> assert false);
   length=Bytes.length;text_length=String.length;make_bytes=Bytes.make;of_string=Bytes.of_string;
   substring=Bytes.sub_string;fill=Bytes.fill;blit=Bytes.blit;
-  set_buffer=(fun record buffer -> match record with Mem memory -> memory.b <- buffer |Disk _ -> assert false);
-  set_size=(fun record size -> match record with Mem memory -> memory.size <- size |Disk _ -> assert false);
+  put_buffer=(fun record buffer -> match record with Mem memory -> memory.b <- buffer |Disk _ -> assert false);
+  put_size=(fun record size -> match record with Mem memory -> memory.size <- size |Disk _ -> assert false);
   store_memory=(fun kind buffer size -> match kind with File file -> file.data <- Mem {b=buffer;size} |_->assert false);
   make_file=(fun buffer size mode -> mk (File {data=Mem {b=buffer;size}}) mode);
-  clock=(fun () -> !now ());set_mtime=(fun node time -> node.mtime <- time);
-  poke=Guest.poke_sub;disk=(fun () -> !disk);read_string=Blk.read_string;
-  read_guest=Blk.read_into_guest;error=(fun code -> Err code);
+  clock=(fun () -> !now ());put_mtime=(fun node time -> node.mtime <- time);
+  poke=Guest.poke_sub;disk=(fun () -> !disk);disk_read_string=Blk.read_string;
+  disk_read_guest=Blk.read_into_guest;error=(fun code -> Err code);
 }
-let size node = Vfs_content_adapter.size (content_operations ()) node
-let s_ifmt node = Vfs_content_adapter.mode (content_operations ()) node
-let dtype node = Vfs_content_adapter.dtype (content_operations ()) node
+let size node = Vfs_content.size (content_operations ()) node
+let s_ifmt node = Vfs_content.mode (content_operations ()) node
+let dtype node = Vfs_content.dtype (content_operations ()) node
 
 let path_operations () = {
   Vfs_path_adapter.root;
@@ -88,11 +88,11 @@ let mkdir_p path = Vfs_path_adapter.mkdir_p (path_operations ()) path
 let install path node = Vfs_path_adapter.install (path_operations ()) path node
 
 (* Typed Source bridges retain the public storage and promise interfaces. *)
-let to_mem node = Vfs_content_adapter.to_mem (content_operations ()) node
-let read_string node = Vfs_content_adapter.read_string (content_operations ()) node
-let pread_guest node position address count = Vfs_content_adapter.pread_guest (content_operations ()) node position address count
-let ensure_cap record need = Vfs_content_adapter.ensure_cap (content_operations ()) (match record with Mem _ -> Some record |Disk _ -> None) need
-let write_bytes node position source source_offset count = Vfs_content_adapter.write_bytes (content_operations ()) node position source source_offset count
-let truncate node count = Vfs_content_adapter.truncate (content_operations ()) node count
-let new_file ?(mode=Vfs_content.default_file_mode) text = Vfs_content_adapter.new_file (content_operations ()) mode text
+let to_mem node = Vfs_content.to_mem (content_operations ()) node
+let read_string node = Vfs_content.read_string (content_operations ()) node
+let pread_guest node position address count = Vfs_content.pread_guest (content_operations ()) node position address count
+let ensure_cap record need = Vfs_content.ensure_cap (content_operations ()) (match record with Mem _ -> Some record |Disk _ -> None) need
+let write_bytes node position source source_offset count = Vfs_content.write_bytes (content_operations ()) node position source source_offset count
+let truncate node count = Vfs_content.truncate (content_operations ()) node count
+let new_file ?(mode=Vfs_content.default_file_mode) text = Vfs_content.new_file (content_operations ()) mode text
 let write_file path text = Vfs_content.write_file install (fun text -> new_file text) path text

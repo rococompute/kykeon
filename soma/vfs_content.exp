@@ -71,3 +71,25 @@ Proof. reflexivity. Qed.
 Theorem write_file_creates_before_install : forall N install new_file path text,
  @write_file N install new_file path text = install path(new_file text).
 Proof. reflexivity. Qed.
+
+Theorem native_disk_read_preserves_raw_promise :
+  forall N F M B D C (ops : @operations N F M B D C) disk offset count,
+  read_program ops (Read_raw disk offset count) =
+  Native.Invoke (fun _ => disk_read_string ops disk offset count) Native.Return.
+Proof. reflexivity. Qed.
+
+Theorem native_pread_uses_raw_mapping_callback :
+  forall N F M B D C (ops : @operations N F M B D C) disk offset count address map,
+  pread_program ops (Pread_raw disk offset count address map) =
+  Native.Invoke (fun _ => disk_read_guest ops disk offset count address) (fun pending =>
+    Native.Call_callback (vfs_content_native.map unit PrimInt63.int) (map, pending)).
+Proof. reflexivity. Qed.
+
+Theorem native_materialization_keeps_nested_update_maps :
+  forall N F M B D C R (ops : @operations N F M B D C) node (map : unit -> sync N F M B C R),
+  update_program ops (Update_map (Initial_materialize node) map) =
+  Native.Promise_map_entry (fun _ => Native.Export
+    (Native.Promise_map_entry (fun _ => Native.Export (memory_program ops (materialize node)))
+      (fun _ => Native.Export (Native.Return tt))))
+    (fun _ => Native.Export (sync_program ops (map tt))).
+Proof. reflexivity. Qed.

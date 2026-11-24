@@ -1,12 +1,31 @@
 open Lwt.Infix
 module T=Vfs_content_trace
 module A=Vfs_content_adapter
+module P=Vfs_content
 module Fresh=struct
  include Vfs
- let operations()=let ops=content_operations()in {ops with A.length=T.Bytes.length;text_length=T.string_length;
+ let operations()=let ops=content_operations()in {ops with P.length=T.Bytes.length;text_length=T.string_length;
   make_bytes=T.Bytes.make;of_string=T.Bytes.of_string;substring=T.Bytes.sub_string;
   fill=T.Bytes.fill;blit=T.Bytes.blit;poke=T.Guest.poke_sub;
-  read_string=T.Blk.read_string;read_guest=T.Blk.read_into_guest}
+  disk_read_string=T.Blk.read_string;disk_read_guest=T.Blk.read_into_guest}
+ let size n=P.size(operations())n let s_ifmt n=P.mode(operations())n let dtype n=P.dtype(operations())n
+ let to_mem n=P.to_mem(operations())n let read_string n=P.read_string(operations())n
+ let pread_guest n p a l=P.pread_guest(operations())n p a l
+ let ensure_cap record need=P.ensure_cap(operations())(match record with Mem _->Some record|Disk _->None)need
+ let write_bytes n p src off l=P.write_bytes(operations())n p src off l
+ let truncate n l=P.truncate(operations())n l
+ let new_file ?(mode=Vfs_content.default_file_mode)text=P.new_file(operations())mode text
+ let write_file path text=Vfs_content.write_file Vfs.install(fun text->new_file text)path text
+end
+module Frozen=struct
+ include Vfs
+ let frozen_operations ops=
+  {A.kind=ops.P.kind;buffer=ops.buffer;size=ops.mem_size;length=ops.length;text_length=ops.text_length;
+   make_bytes=ops.make_bytes;of_string=ops.of_string;substring=ops.substring;fill=ops.fill;
+   blit=ops.blit;set_buffer=ops.put_buffer;set_size=ops.put_size;store_memory=ops.store_memory;
+   make_file=ops.make_file;clock=ops.clock;set_mtime=ops.put_mtime;poke=ops.poke;disk=ops.disk;
+   read_string=ops.disk_read_string;read_guest=ops.disk_read_guest;error=ops.error}
+ let operations()=frozen_operations(Fresh.operations())
  let size n=A.size(operations())n let s_ifmt n=A.mode(operations())n let dtype n=A.dtype(operations())n
  let to_mem n=A.to_mem(operations())n let read_string n=A.read_string(operations())n
  let pread_guest n p a l=A.pread_guest(operations())n p a l
@@ -103,16 +122,100 @@ module Test(F:FS)=struct
 end
 module Old=Test(Ocaml_vfs_content_reference)
 module New=Test(Fresh)
+module Adapter=Test(Frozen)
 let checked=ref 0
 let check ?fault ?fault_kind ?kind ?mode ?with_disk ?pos ?count ?soff ?stored_size ?capacity ?mutation ?source_alias ?cancel ?payload ?file_mode operation=
- let old=Old.run ?fault ?fault_kind ?kind ?mode ?with_disk ?pos ?count ?soff ?stored_size ?capacity ?mutation ?source_alias ?cancel ?payload ?file_mode operation
- and fresh=New.run ?fault ?fault_kind ?kind ?mode ?with_disk ?pos ?count ?soff ?stored_size ?capacity ?mutation ?source_alias ?cancel ?payload ?file_mode operation in
+ let old=Old.run ?fault ?fault_kind ?kind ?mode ?with_disk ?pos ?count ?soff ?stored_size ?capacity ?mutation ?source_alias ?cancel ?payload ?file_mode operation in
+ let frozen=Adapter.run ?fault ?fault_kind ?kind ?mode ?with_disk ?pos ?count ?soff ?stored_size ?capacity ?mutation ?source_alias ?cancel ?payload ?file_mode operation in
+ let fresh=New.run ?fault ?fault_kind ?kind ?mode ?with_disk ?pos ?count ?soff ?stored_size ?capacity ?mutation ?source_alias ?cancel ?payload ?file_mode operation in
+ if old<>frozen then failwith "independent original and exact frozen adapter disagree";
  incr checked;if old<>fresh then begin
   Printf.eprintf"VFS content mismatch #%d op=%d kind=%d mode=%d pos=%d count=%d fault=%s mutation=%d\n" !checked operation(Option.value kind~default:0)(Option.value mode~default:0)(Option.value pos~default:1)(Option.value count~default:3)(match fault with None->"none"|Some n->string_of_int n)(Option.value mutation~default:0);
   let orv,oe,_,_,_,_,_,_,_,_,_,_=old and nrv,ne,_,_,_,_,_,_,_,_,_,_=fresh in
   let result(a,b)=a^":"^(match b with Ok s->s|Error e->e)in Printf.eprintf"old=%s new=%s\n"(result orv)(result nrv);
   let rec first i l r=match l,r with a::aa,b::bb when a=b->first(i+1)aa bb|a::_,b::_->Printf.eprintf"event %d old=%S new=%S\n"i a b|_->Printf.eprintf"event lengths %d/%d\n"(List.length oe)(List.length ne)in first 0 oe ne;failwith"VFS content differs"end
+let exact_scopes () =
+ let reason=Failure "storage exception identity" in
+ let node=Vfs.mk (Vfs.File {data=Vfs.Disk {off=12;size=8}}) 0o600 in
+ let nonfile=Vfs.mk (Vfs.Symlink "target") 0o600 in
+ List.iter(fun frozen ->
+  let raw,wake=Lwt.task() in
+  let ops={ (Vfs.content_operations()) with P.disk=(fun()->Some());
+    disk_read_string=(fun _ _ _->raw); error=(fun _->reason)} in
+  let read ops=(if frozen then A.read_string(Frozen.frozen_operations ops) else P.read_string ops) in
+  let memory ops=(if frozen then A.to_mem(Frozen.frozen_operations ops) else P.to_mem ops) in
+  let write ops=(if frozen then A.write_bytes(Frozen.frozen_operations ops) else P.write_bytes ops) in
+  let expect_throw f=
+   if not(try ignore(f());false with caught->caught==reason) then
+    failwith "storage throw phase or exception identity changed" in
+  let expect_rejection promise=match Lwt.state promise with
+   |Lwt.Fail caught when caught==reason->()
+   |_->failwith "storage rejection phase or exception identity changed" in
+  if read ops node!=raw then failwith "direct disk read changed promise identity";
+  let mapped=memory ops node in
+  Lwt.wakeup_exn wake reason;
+  expect_rejection mapped;
+  expect_rejection(read ops nonfile);
+  expect_throw(fun()->memory ops nonfile);
+  let throwing={ops with P.disk_read_string=(fun _ _ _->raise reason)} in
+  expect_throw(fun()->read throwing node);
+  expect_throw(fun()->memory throwing node);
+  expect_throw(fun()->write throwing node 0 (Bytes.of_string "x") 0 1)
+ )[true;false];
+ Printf.printf "PASS: exact disk promise, synchronous exception and mapped rejection identities\n"
+
+let pending_owners () =
+ let scenario frozen finish =
+  let key=Lwt.new_key () and events=ref [] in
+  let weak_node=Weak.create 1 and weak_source=Weak.create 1 and weak_disk=Weak.create 1 in
+  let pending,wake=Lwt.task() in
+  let collect stage =
+   Gc.full_major();Gc.full_major();
+   events:=(stage,Weak.check weak_node 0,Weak.check weak_source 0,Weak.check weak_disk 0,Lwt.get key):: !events in
+  let[@inline never] start () =
+   let node=Vfs.mk(Vfs.File {data=Vfs.Disk {off=3;size=4}}) 0o600 in
+   let source=Bytes.of_string "some borrowed bytes" in
+   Weak.set weak_node 0 (Some node);
+   Weak.set weak_source 0 (Some source);
+   let base=Vfs.content_operations() in
+   let ops={base with P.disk=(fun()->
+     let disk=Bytes.create 1024 in Weak.set weak_disk 0 (Some disk);Some disk);
+     disk_read_string=(fun disk _ _->collect "provider";ignore(Sys.opaque_identity disk);pending);
+     disk_read_guest=(fun _ _ _ _->assert false);
+     of_string=(fun text->collect "load";Bytes.of_string text);
+     clock=(fun()->collect "clock";1.)} in
+   Lwt.with_value key (Some 31) (fun ()->
+    if frozen then A.write_bytes(Frozen.frozen_operations ops) node 0 source 0 4
+    else P.write_bytes ops node 0 source 0 4)
+  in
+  let mapped=start() in
+  collect "pending";
+  Lwt.with_value key (Some 78) (fun ()->
+   match finish with
+   |0->Lwt.wakeup wake "disk"
+   |1->Lwt.wakeup_exn wake (Failure "reject")
+   |_->Lwt.cancel mapped);
+  collect "settled";
+  ignore(Sys.opaque_identity mapped);
+  List.rev !events
+ in
+ List.iter(fun finish->
+  let frozen=scenario true finish and source=scenario false finish in
+  if frozen<>source then begin
+   let render label observations=
+    List.iter(fun(stage,node,bytes,disk,key)->
+     Printf.eprintf "%s finish=%d stage=%s node=%b bytes=%b disk=%b context=%s\n"
+      label finish stage node bytes disk (Option.fold~none:"none"~some:string_of_int key)) observations in
+   render "frozen" frozen;
+   render "source" source;
+   failwith "VFS nested update lifetime or saved Lwt context"
+  end
+ )[0;1;2];
+ Printf.printf "PASS: nested update Weak owners and Lwt context through settlement, rejection and cancellation\n"
+
 let ()=
+ exact_scopes();
+ pending_owners();
  for operation=0 to 10 do for kind=0 to 5 do for mode=0 to 5 do List.iter(fun with_disk->check ~kind ~mode ~with_disk operation)[false;true]done done done;
  for operation=3 to 10 do for mutation=0 to 8 do for kind=0 to 1 do for mode=0 to 1 do check ~kind ~mode ~mutation ~pos:10~count:3 operation done done done done;
  List.iter(fun kind->for operation=0 to 10 do List.iter(fun pos->List.iter(fun count->check ~kind ~pos ~count ~mode:1 operation)

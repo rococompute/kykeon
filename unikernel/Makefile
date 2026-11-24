@@ -888,7 +888,7 @@ lx/vfs_path.ml: ../soma/vfs_path.soma ../soma/vfs_path.exp ../soma/generate-allo
 lx/vfs_path.mli: lx/vfs_path.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module vfs_path
 
-lx/vfs_content.ml: ../soma/vfs_content.soma ../soma/vfs_content.exp ../soma/generate-allocator.py
+lx/vfs_content.ml: ../soma/vfs_content.soma ../soma/vfs_content.exp ../soma/generate-allocator.py ../soma/vfs_content_native.definition
 	python3 ../soma/generate-allocator.py --module vfs_content
 
 lx/vfs_content.mli: lx/vfs_content.ml

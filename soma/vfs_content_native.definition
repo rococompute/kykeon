@@ -1,0 +1,5 @@
+From Soma Require Native.
+
+(* The disk pread plan already supplies the raw mapping callback. *)
+OCaml Native External Callback map : forall (A B : Type),
+  (A -> B) -> promise A -> promise B := "Lwt.map".
