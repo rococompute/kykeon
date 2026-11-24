@@ -47,3 +47,9 @@ Theorem access_permissions_before_live_kind : forall(node:N)path ty time(buffer:
  @field N B T node path ty time "A"%char buffer next=Permissions node(fun permissions=>Kind node(fun kind=>emit buffer(prefix kind++permissions)next)).
 Proof. reflexivity. Qed.
 End Facts.
+Theorem output_terminal_carries_original_line : forall N B T error line status,
+  @terminal N B T (Output error line status) = Some (Output error line status).
+Proof. reflexivity. Qed.
+Theorem file_fold_terminal_preserves_range : forall N B T format follow args files,
+  @terminal N B T (Fold format follow args files) = Some (Fold format follow args files).
+Proof. reflexivity. Qed.

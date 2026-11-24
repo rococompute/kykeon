@@ -1,0 +1,9 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native External Type timestamp := "Float.t".
+OCaml Native External Value decimal_word : PrimInt63.int -> string := "Stdlib.string_of_int".
+OCaml Native External Value octal_word : PrimInt63.int -> string := "Printf.sprintf" With "%o".
+OCaml Native External Value padded_octal_word : PrimInt63.int -> string := "Printf.sprintf" With "%04o".
+OCaml Native External Value rounded_time : timestamp -> string := "Printf.sprintf" With "%.0f".

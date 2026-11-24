@@ -1,6 +1,7 @@
 (** stat argument, live-field and formatting policy. Byte scanning is an
     unbounded native-word cursor; no input is converted to a byte list. *)
-Import shell_words.
+Import shell_words shell_stat_native.
+From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
@@ -106,4 +107,96 @@ Definition one_file native format follow args status path:=Resolve follow path(f
 Definition start native args:=let format:=format_option native args in let follow:=existsb(String.eqb "-L")args in
  Fold format follow args(file_options native args []).
 End Stat.
-Definition main:=(@start,@one_file,@scan_step,@field,@default_line).
+Definition policy_entries:=(@start,@one_file,@scan_step,@field,@default_line).
+
+Definition format_float := Native.Export (Native.Call_callback rounded_time tt).
+Definition format_decimal := Native.Export (Native.Call_callback decimal_word tt).
+Definition format_octal (padded : bool) :=
+  Native.Export (if padded then Native.Call_callback padded_octal_word tt
+    else Native.Call_callback octal_word tt).
+
+Section Execution.
+Context {N B T : Type}.
+Local Abbreviation command_action := (@action N B T).
+Record effects := {
+  strings_for_stat : strings;
+  resolve : bool -> string -> N;
+  is_vfs_error : Handles.exception_value -> bool;
+  kind_of : N -> kind;
+  size : N -> word;
+  mode : N -> word;
+  links : N -> word;
+  inode : N -> word;
+  mtime : N -> T;
+  time : string -> T -> string;
+  float : T -> string;
+  decimal : word -> string;
+  octal : bool -> word -> string;
+  permissions : N -> string;
+  buffer : word -> B;
+  add_string : B -> string -> unit;
+  add_char : B -> ascii -> unit;
+  contents : B -> string;
+  length_text : string -> word;
+  stdout : string -> Handles.promise unit;
+  stderr : string -> Handles.promise unit
+}.
+
+Definition resolve_now (ops : effects) follow path :=
+  Native.Protect (Native.Invoke (fun _ => resolve ops follow path)
+    (fun node => Native.Return (Some node)))
+    (fun error => if is_vfs_error ops error then Native.Return None else Native.Throw error).
+
+Definition advance (ops : effects) (current : command_action) : command_action :=
+  match current with
+  | Kind node next => next (kind_of ops node)
+  | Size node next => next (size ops node)
+  | Mode node next => next (mode ops node)
+  | Links node next => next (links ops node)
+  | Inode node next => next (inode ops node)
+  | Mtime node next => next (mtime ops node)
+  | Time format value next => next (time ops format value)
+  | Float value next => next (float ops value)
+  | Decimal value next => next (decimal ops value)
+  | Octal padded value next => next (octal ops padded value)
+  | Permissions node next => next (permissions ops node)
+  | Buffer_new capacity next => next (buffer ops capacity)
+  | Add buffer text next => let written := add_string ops buffer text in next written
+  | Char buffer character next => let written := add_char ops buffer character in next written
+  | Contents buffer next => next (contents ops buffer)
+  | Length text next => next (length_text ops text)
+  | Get text index next => next (get (strings_for_stat ops) text index)
+  | Scan context index next => scan_step context index next
+  | _ => current
+  end.
+
+Definition terminal (current : command_action) :=
+  match current with
+  | Done _ | Fold _ _ _ _ | Resolve _ _ _ | Output _ _ _ => Some current
+  | _ => None
+  end.
+
+Definition execute_result (ops : effects)
+    (self : Native.callback command_action (Handles.promise word))
+    (current : command_action) : Native.program (Handles.promise word) :=
+  Native.loop_values_then (advance ops) terminal current (fun completed =>
+    match completed with
+    | Fold format follow args files =>
+      Native.Promise_fold (fun status path =>
+        Native.Export (Native.Call_callback self
+          (one_file (strings_for_stat ops) format follow args status path))) zero files
+    | Resolve follow path next =>
+      Native.Bind (resolve_now ops follow path) (fun found => Native.Call_callback self (next found))
+    | Output error text status =>
+      Native.Promise_map_borrowed completed (fun _ => (if error then stderr ops else stdout ops) text)
+        (fun _ => Native.Export (Native.Return status))
+    | Done status => Native.Promise_return status
+    | _ => Native.Call_callback self completed
+    end).
+
+Definition run (ops : effects) args :=
+  Native.Export (Native.Bind (Native.New_callback (execute_result ops)) (fun execute =>
+    Native.Call_callback execute (start (strings_for_stat ops) args))).
+End Execution.
+
+Definition main := (policy_entries, @run, format_float, format_decimal, format_octal).

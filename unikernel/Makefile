@@ -1186,7 +1186,7 @@ lx/glob_api.ml: ../soma/glob_api.soma ../soma/glob_api.exp ../soma/generate-allo
 lx/glob_api.mli: lx/glob_api.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module glob_api
 
-lx/shell_stat.ml: ../soma/shell_stat.soma ../soma/shell_stat.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/shell_stat.ml: ../soma/shell_stat.soma ../soma/shell_stat.exp ../soma/shell_stat_native.definition ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_stat
 
 lx/shell_stat.mli: lx/shell_stat.ml

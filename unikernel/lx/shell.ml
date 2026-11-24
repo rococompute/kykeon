@@ -758,15 +758,15 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           iter=Hashtbl.iter;stderr=(fun text->out.e text);
         } args
       | Command.Builtin_apply_patch -> Shell_patch.command (patch_effects io out stdin) args
-      | Command.Builtin_stat -> Shell_stat_adapter.run {
-          Shell_stat_adapter.strings={Shell_stat.starts=starts_with;drop;get=String.get};
-          resolve=(fun ~follow path->fst(Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path));
+      | Command.Builtin_stat -> Shell_stat.run {
+          Shell_stat.strings_for_stat={Shell_stat.starts=starts_with;drop;get=String.get};
+          resolve=(fun follow path->fst(Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path));
           is_vfs_error=(function Vfs.Err _->true|_->false);
-          kind=(fun n->match n.Vfs.kind with Dir _->Shell_stat.Directory|Symlink _->Shell_stat.Symlink|Chr _->Shell_stat.Character|_->Shell_stat.Other);
+          kind_of=(fun n->match n.Vfs.kind with Dir _->Shell_stat.Directory|Symlink _->Shell_stat.Symlink|Chr _->Shell_stat.Character|_->Shell_stat.Other);
           size=Vfs.size;mode=(fun n->n.Vfs.mode);links=(fun n->n.Vfs.nlink);inode=(fun n->n.Vfs.ino);mtime=(fun n->n.Vfs.mtime);
-          time=Textutil.strftime;float=(Printf.sprintf "%.0f");decimal=string_of_int;
-          octal=(fun padded value->if padded then Printf.sprintf "%04o" value else Printf.sprintf "%o" value);
-          permissions=perm_bits;buffer=Buffer.create;add=Buffer.add_string;char=Buffer.add_char;contents=Buffer.contents;length=String.length;
+          time=Textutil.strftime;float=Shell_stat.format_float;decimal=Shell_stat.format_decimal;
+          octal=Shell_stat.format_octal;
+          permissions=perm_bits;buffer=Buffer.create;add_string=Buffer.add_string;add_char=Buffer.add_char;contents=Buffer.contents;length_text=String.length;
           stdout=(fun text->out.o text);stderr=(fun text->out.e text);
         } args
       | Command.Builtin_ln ->
