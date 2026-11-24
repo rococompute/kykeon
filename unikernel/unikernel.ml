@@ -12,7 +12,7 @@ let boot_arguments =
      module initializations. Source owns its schema/default/order contract. *)
   let console_occurrence=[("raw",`Raw);("screen",`Screen);("quiet",`Quiet)]in
   let module B = Lx.Boot_arguments in
-  Lx.Boot_arguments_adapter.create {
+  B.create {
     string_option=(fun spec -> let metadata=spec.B.string_info in
       Mirage_runtime.register_arg Arg.(value & opt string spec.B.string_default & info metadata.B.option_names ?doc:metadata.B.option_doc));
     strings_option=(fun spec -> let metadata=spec.B.strings_info in
@@ -23,25 +23,25 @@ let boot_arguments =
       Mirage_runtime.register_arg Arg.(value & flag & info metadata.B.option_names ?doc:metadata.B.option_doc));
     console_option=(fun spec -> let metadata=spec.B.console_info in
       Mirage_runtime.register_arg Arg.(value & opt (enum spec.B.console_values) spec.B.console_default & info metadata.B.option_names ?doc:metadata.B.option_doc));
-  } ~raw:`Raw ~screen:`Screen ~quiet:`Quiet ~console_values:console_occurrence
+  } `Raw `Screen `Quiet console_occurrence
 
-let cmd = Lx.Boot_arguments_adapter.string boot_arguments
-let envs = Lx.Boot_arguments_adapter.strings boot_arguments
-let cwd = Lx.Boot_arguments_adapter.string boot_arguments
-let rows = Lx.Boot_arguments_adapter.integer boot_arguments
-let cols = Lx.Boot_arguments_adapter.integer boot_arguments
-let keys = Lx.Boot_arguments_adapter.string boot_arguments
-let console = Lx.Boot_arguments_adapter.console boot_arguments
-let nameserver = Lx.Boot_arguments_adapter.string boot_arguments
-let broker = Lx.Boot_arguments_adapter.string boot_arguments
-let trace = Lx.Boot_arguments_adapter.flag boot_arguments
-let dumps = Lx.Boot_arguments_adapter.strings boot_arguments
-let timeout = Lx.Boot_arguments_adapter.integer boot_arguments
-let stdin_null = Lx.Boot_arguments_adapter.flag boot_arguments
-let workspace_backend = Lx.Boot_arguments_adapter.string boot_arguments
-let workspace_token = Lx.Boot_arguments_adapter.string boot_arguments
-let jj_init = Lx.Boot_arguments_adapter.string boot_arguments
-let workspace_root = Lx.Boot_arguments_adapter.string boot_arguments
+let cmd = Lx.Boot_arguments.register_string boot_arguments
+let envs = Lx.Boot_arguments.register_strings boot_arguments
+let cwd = Lx.Boot_arguments.register_string boot_arguments
+let rows = Lx.Boot_arguments.register_integer boot_arguments
+let cols = Lx.Boot_arguments.register_integer boot_arguments
+let keys = Lx.Boot_arguments.register_string boot_arguments
+let console = Lx.Boot_arguments.register_console boot_arguments
+let nameserver = Lx.Boot_arguments.register_string boot_arguments
+let broker = Lx.Boot_arguments.register_string boot_arguments
+let trace = Lx.Boot_arguments.register_flag boot_arguments
+let dumps = Lx.Boot_arguments.register_strings boot_arguments
+let timeout = Lx.Boot_arguments.register_integer boot_arguments
+let stdin_null = Lx.Boot_arguments.register_flag boot_arguments
+let workspace_backend = Lx.Boot_arguments.register_string boot_arguments
+let workspace_token = Lx.Boot_arguments.register_string boot_arguments
+let jj_init = Lx.Boot_arguments.register_string boot_arguments
+let workspace_root = Lx.Boot_arguments.register_string boot_arguments
 
 (* split a command line like sh: single and double quotes, and backslash
    escapes outside single quotes (so 'it'\''s' works) *)
@@ -74,7 +74,7 @@ let drive tty script = Lx.Boot_policy.drive_with Lx.Boot_policy.native_strings {
   unknown=(fun step -> Logs.warn (fun m -> m "driver: unknown step %S" step));
 } script
 
-let allow = Lx.Boot_arguments_adapter.strings boot_arguments
+let allow = Lx.Boot_arguments.register_strings boot_arguments
 
 module Net_of (S : Tcpip.Stack.V4V6) = struct
   let make s : Lx.Net.t = Lx.Boot_network.make {

@@ -1404,7 +1404,7 @@ lx/shell_command_envelope.ml: ../soma/shell_command_envelope.soma ../soma/shell_
 lx/shell_command_envelope.mli: lx/shell_command_envelope.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_command_envelope
 
-lx/boot_arguments.ml: ../soma/boot_arguments.soma ../soma/boot_arguments.exp ../soma/generate-allocator.py
+lx/boot_arguments.ml: ../soma/boot_arguments_primitives.definition ../soma/boot_arguments.soma ../soma/boot_arguments.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module boot_arguments
 
 lx/boot_arguments.mli: lx/boot_arguments.ml

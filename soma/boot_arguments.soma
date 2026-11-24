@@ -50,4 +50,54 @@ Definition select{V E}(console:console_schema V E)current:schema V E:=match curr
 |Workspace_root=>String_option workspace_root_schema|Allow=>Strings_option allow_schema|Finished=>Complete end.
 Definition order:=[Cmd;Env;Cwd;Rows;Cols;Keys;Console;Nameserver;Broker;Trace;Dump;Timeout;Stdin_null;Workspace_backend;Workspace_token;Jj_init;Workspace_root;Allow].
 Fixpoint stages count current:=match count with O=>[]|S rest=>current::stages rest(advance current)end.
-Definition main:=(initial,advance,@select,@console_choices,order).
+From Soma Require Import Native Handles.
+Import boot_arguments_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Registration.
+Context {S L I B C V E : Type}.
+Record registration_effects := {
+  string_option : string_schema -> S;
+  strings_option : strings_schema -> L;
+  integer_option : integer_schema -> I;
+  flag_false : info -> B;
+  console_option : console_schema V E -> C
+}.
+Record registration := {
+  effects : registration_effects;
+  console_config : console_schema V E;
+  current_stage : reference stage
+}.
+
+Definition create (native : registration_effects) raw screen quiet console_values := Native.Export (
+  current <- Native.New_reference initial ;;
+  Native.Return {|effects := native; console_config := console_choices raw screen quiet console_values;
+                  current_stage := current|}).
+
+Definition register {A R} (runner : registration) (choose : schema V E -> option A)
+    (apply : registration_effects -> A -> R) := Native.Export (
+  current <- Native.Read_reference (current_stage runner) ;;
+  match choose (select (console_config runner) current) with
+  | None => Native.Call_callback (invalid_registration R) "boot registration schema kind"
+  | Some spec =>
+      result <- Native.Invoke (fun _ => apply (effects runner) spec) Native.Return ;;
+      (** The register callback can reenter before the original stage advances. *)
+      live_stage <- Native.Read_reference (current_stage runner) ;;
+      _ <- Native.Write_reference (current_stage runner) (advance live_stage) ;;
+      Native.Return result
+  end).
+
+Definition register_string (runner : registration) :=
+  register runner (fun value => match value with String_option spec => Some spec | _ => None end) string_option.
+Definition register_strings (runner : registration) :=
+  register runner (fun value => match value with Strings_option spec => Some spec | _ => None end) strings_option.
+Definition register_integer (runner : registration) :=
+  register runner (fun value => match value with Integer_option spec => Some spec | _ => None end) integer_option.
+Definition register_flag (runner : registration) :=
+  register runner (fun value => match value with Flag_false spec => Some spec | _ => None end) flag_false.
+Definition register_console (runner : registration) :=
+  register runner (fun value => match value with Console_option spec => Some spec | _ => None end) console_option.
+End Registration.
+
+Definition main:=(initial,advance,@select,@console_choices,order,@create,@register_string,@register_strings,@register_integer,@register_flag,@register_console).

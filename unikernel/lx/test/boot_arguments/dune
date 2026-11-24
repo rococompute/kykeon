@@ -1,4 +1,6 @@
-(copy_files# ../../{boot_arguments,boot_arguments_adapter,uint63}.ml)
+(copy_files# ../../{boot_arguments,boot_arguments_bindings,soma_effect,soma_handles,soma_nat,uint63}.ml)
+(copy_files# ../../boot_arguments.mli)
+(copy_files# ../boot_arguments_adapter.ml)
 (rule
  (target arguments_production.ml)
  (deps extract-arguments.py ../../../unikernel.ml)
@@ -7,8 +9,8 @@
  (name boot_arguments_test)
  (modes byte exe)
  (enabled_if (= %{context_name} "default"))
- (modules boot_arguments boot_arguments_adapter uint63 boot_arguments_probe ocaml_arguments_reference arguments_production boot_arguments_test)
- (libraries cmdliner))
+ (modules boot_arguments boot_arguments_adapter boot_arguments_bindings soma_effect soma_handles soma_nat uint63 boot_arguments_probe ocaml_arguments_reference arguments_production boot_arguments_test)
+ (libraries cmdliner lwt))
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
