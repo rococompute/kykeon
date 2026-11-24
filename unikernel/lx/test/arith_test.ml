@@ -130,3 +130,9 @@ let () =
  let old = measure frozen and fresh = measure Shell.arith in
  assert (fresh <= old +. 4096.);
  Printf.printf "PASS: native arithmetic driver keeps the frozen allocation over 1,000 writes (%.0f/%.0f B).\n" old fresh
+
+let () =
+  let writes = ref [] in
+  let get _ = Some "4" in
+  let set key value = writes := (key, value) :: !writes; 17 in
+  assert (Shell.arith ~get ~set "x += 2" = 6 && !writes = ["x", "6"])

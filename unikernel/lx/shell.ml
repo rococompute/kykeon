@@ -95,7 +95,9 @@ let arith_tokens expr =
       | A.Arith_variable name -> `V name
       | A.Arith_operator op -> `O op) tokens
 
-let arith = Shell_arith.evaluator_with int_of_string_opt string_of_int
+let arithmetic_evaluator = Shell_arith.evaluator_with int_of_string_opt string_of_int
+let arith ~get ~set expr =
+  arithmetic_evaluator ~get ~set:(fun name value -> ignore (set name value)) expr
 
 let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
 
