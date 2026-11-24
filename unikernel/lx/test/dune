@@ -1,3 +1,4 @@
+(copy_files# ../net.mli)
 (copy_files# ../{kernel_abi,kernel_abi_runtime}.mli)
 (copy_files# ../vfs_storage.mli)
 (copy_files# ../{shell_fields,shell_fields_native}.mli)
@@ -965,7 +966,7 @@
  (name boot_network_test)
  (modes exe byte)
  (enabled_if (= %{context_name} "default"))
- (modules boot_network_test ocaml_boot_network_reference boot_network_adapter)
+ (modules boot_network_test ocaml_boot_network_reference boot_network_adapter ocaml_net_reference)
  (libraries shell_test_support lwt.unix ipaddr cstruct fmt)
  (flags (:standard -w -32-27-26-37-69)))
 (rule

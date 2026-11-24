@@ -208,7 +208,24 @@ let scoped_lifetimes () =
  end;
  Printf.printf "PASS: discarded prefix-tail and consumed receive-buffer lifetimes agree at the next primitive\n"
 
+let check_net_state () =
+  let module Original = Ocaml_net_reference in
+  assert (Option.is_none !Original.stack && Option.is_none !Net.stack);
+  List.iter (fun address ->
+    List.iter (fun port ->
+      assert ((!Original.allowed) address port = (!Net.allowed) address port))
+      [min_int; -1; 0; 443; max_int])
+    [""; "127.0.0.1"; "::1"; "bad address"];
+  let initial_policy = !Net.allowed in
+  let policy address port = address = "test" && port = 443 in
+  Net.allowed := policy;
+  assert (!Net.allowed == policy);
+  assert ((!Net.allowed) "test" 443 && not ((!Net.allowed) "test" (-1)));
+  Net.allowed := initial_policy;
+  Printf.printf "PASS: Net defaults and shared destination-policy cell match original behavior.\n%!"
+
 let ()=
+ check_net_state ();
  List.iter(fun mode->List.iter(fun reply->List.iter(fun ip->List.iter(fun prefixes->
   check ~mode ~reply ~ip ~prefixes();check ~mode ~reply ~ip ~prefixes ~immediate:true ~reentrant:true()
  )[[];["1.2.3.4/32"];["10.0.0.0/8";"::/0"]])["127.0.0.1";"::1";"bad"]) [0;1;2;3])[0;1;2;3;4];

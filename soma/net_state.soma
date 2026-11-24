@@ -1,0 +1,12 @@
+From Soma Require Import Native Handles.
+Import net_state_native.
+
+Definition allow_destination (_ : string) (_ : PrimInt63.int) : bool := true.
+
+Definition stack :=
+  Native.Export (Native.New_reference (None : option t)).
+
+Definition allowed :=
+  Native.Export (Native.New_reference allow_destination).
+
+Definition main := (stack, allowed).

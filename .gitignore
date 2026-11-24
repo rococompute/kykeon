@@ -557,3 +557,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/blk_bindings.mli
 /unikernel/lx/kernel_abi_runtime.ml
 /unikernel/lx/kernel_abi_runtime.mli
+
+/unikernel/lx/net.ml
+/unikernel/lx/net.mli
+/unikernel/lx/net_bindings.mli

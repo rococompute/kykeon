@@ -1,0 +1,21 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+Local Notation word := PrimInt63.int.
+
+OCaml Native Polymorphic Variant read_status :=
+  ["Data" : string; "Eof"; "Error" : string].
+
+OCaml Native Callable udp_sender :=
+  forall (src_port : word), string -> word -> string -> promise unit.
+
+OCaml Native Algebraic net := [
+  flow := { read : unit -> promise read_status;
+            write : string -> promise (Native.result unit string);
+            close : unit -> promise unit };
+  t := { connect : string -> word -> promise (Native.result flow string);
+         udp_send : udp_sender;
+         udp_listen : word -> (string -> word -> string -> unit) -> unit;
+         local_ip : unit -> string }
+].

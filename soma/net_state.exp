@@ -1,0 +1,3 @@
+Theorem allow_destination_defaults_to_true : forall address port,
+  allow_destination address port = true.
+Proof. reflexivity. Qed.
