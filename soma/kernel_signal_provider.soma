@@ -1,0 +1,54 @@
+(** Signal delivery and syscall actions observe the original live owners. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_proc_layout_native kernel_signal_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition memory := Native.Export (raw build_memory).
+
+Definition snapshot :=
+  Native.Export (
+    context <- raw context ;; address <- raw context_word ;;
+    stack <- raw stack ;; mask <- raw mask ;; owner <- raw owner ;;
+    read <- raw read_state ;; pc <- raw return_pc ;; build <- raw build_state ;;
+    Native.Return (fun thread =>
+      match stack thread with Native.Triple pointer flags size =>
+        build (address (context thread)) (mask thread) pointer flags size (pc (read (owner thread)))
+      end)).
+
+Definition for_thread :=
+  Native.Export (
+    context <- raw context ;; address <- raw context_word ;; owner <- raw owner ;;
+    read <- raw read_state ;; actions <- raw signal_table ;; lookup <- raw lookup ;; remove <- raw remove ;;
+    mask <- raw set_mask ;; pending <- raw set_pending ;; build <- raw build_signal ;;
+    Native.Return (fun exit thread =>
+      build (address (context thread)) (fun number => lookup (actions (read (owner thread))) number)
+        (mask thread) (fun number => remove (actions (read (owner thread))) number)
+        (pending thread) (fun status => exit (owner thread) status))).
+
+Definition for_calls :=
+  Native.Export (
+    context <- raw context ;; tid <- raw tid ;; read <- raw read_state ;;
+    pending <- raw pending ;; set_pending <- raw set_pending ;;
+    interrupt <- raw interrupt ;; stack <- raw stack ;; mask <- raw mask ;;
+    put_stack <- raw set_stack ;; put_mask <- raw set_mask ;;
+    signal_table <- raw signal_table ;; lookup <- raw lookup ;; replace <- raw replace ;;
+    find <- raw process_find ;; member <- raw process_member ;; same <- raw same ;;
+    pid <- raw pid ;; threads <- raw threads ;;
+    append <- raw append_pending ;; filter <- raw filter_pending ;; hi <- raw read_hi ;;
+    build <- raw build_calls ;;
+    Native.Return (fun procs high notify exit peek poke memset read32 read64 write32 write64
+      wait get set deliver timespec sleep sigreturn arg =>
+      build arg (member procs) (find procs) same
+        (fun p => pid (read p)) (fun p => threads (read p)) tid
+        pending set_pending append filter interrupt (fun interrupt => interrupt tt) notify exit
+        (fun p => lookup (signal_table (read p))) (fun p => replace (signal_table (read p)))
+        peek poke (fun address length => memset address 0%uint63 length) (fun _ => hi high)
+        read32 read64 write32 write64 mask put_mask stack
+        (fun thread pointer flags size => put_stack thread (Native.Triple pointer flags size))
+        wait (fun thread => get (context thread)) (fun thread => set (context thread))
+        deliver timespec sleep sigreturn)).
+
+Definition main := (memory,snapshot,for_thread,for_calls).

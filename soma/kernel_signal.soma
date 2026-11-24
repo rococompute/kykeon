@@ -203,4 +203,5 @@ Definition perform {A} mem e (action : signal_action A) := Native.Export (
   run <- Native.New_callback (execute mem (fun bytes offset => narrow (decode bytes offset)) e) ;;
   Native.Call_callback run action).
 
-Definition main := (policy_entries, @perform).
+Definition make_effects := @Build_effects.
+Definition main := (policy_entries, @perform, @make_effects).

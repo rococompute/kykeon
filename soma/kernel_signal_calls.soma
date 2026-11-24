@@ -256,4 +256,5 @@ Definition perform ops initial :=
   Native.Export (Native.loop_then (execute_step ops) initial (dispatch_program ops)).
 End Execution.
 
-Definition main := (policy_entries, @synchronous, @perform).
+Definition make_effects := @Build_effects.
+Definition main := (policy_entries, @synchronous, @perform, @make_effects).

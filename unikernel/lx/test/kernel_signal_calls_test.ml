@@ -255,3 +255,47 @@ let () =
   failwith "signal sleep retains a consumed action"
  end;
  Printf.printf "PASS: %d signal-call comparisons including frozen wait scope, identity and sleep Weak phases.\n" !count
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module P = Kernel_process in
+  let module S = Kernel_signal_provider in
+  let action = Bytes.to_string (Bytes.of_string "signal-bytes") in
+  let actions = Stdlib.Hashtbl.create 4 and procs = Stdlib.Hashtbl.create 4 in
+  let process : O.proc =
+    { process_state = P.initial 11 None (Stdlib.Hashtbl.create 4) actions } in
+  let thread : O.thread =
+    { tid=22; proc=process; ctx=33; clear_tid=0; alive=true; sigmask=44;
+      altstack=(55,66,77); pending=[]; interrupt=None } in
+  process.process_state <- P.with_sigreturn_pc process.process_state 88;
+  let snapshot = S.snapshot thread in
+  assert (snapshot.context_address=33 && snapshot.current_mask=44 && snapshot.alternate_sp=55 &&
+    snapshot.alternate_flags=66 && snapshot.alternate_size=77 && snapshot.return_pc=88);
+  let exit = ref None in
+  let current = S.for_thread (fun proc status -> exit := Some (proc,status)) thread in
+  let alt = [4; 6] in
+  Stdlib.Hashtbl.replace actions 12 action;
+  assert (Option.get (current.lookup 12) == action);
+  current.set_pending alt;
+  current.set_mask 11;
+  assert (thread.pending == alt && thread.sigmask = 11);
+  current.reset 12;
+  assert (current.lookup 12 = None && Stdlib.Hashtbl.length actions = 0);
+  current.exit 99;
+  (match !exit with Some (found,99) -> assert (found == process) | _ -> assert false);
+  let hi = ref 111 in
+  let calls = S.for_calls procs hi (fun () -> ()) (fun _ _ -> ())
+    (fun _ _ -> "") (fun _ _ -> ()) (fun _ _ _ -> ()) Fun.id Fun.id
+    (fun _ _ -> ()) (fun _ _ -> ()) (fun _ -> assert false)
+    ( + ) (fun _ _ _ -> ()) (fun _ _ _ _ -> false) (fun _ -> None)
+    (fun _ -> assert false) (fun _ -> ()) Fun.id in
+  Stdlib.Hashtbl.add procs 11 process;
+  assert (calls.arg 7 = 7 && calls.process_member 11 &&
+    Option.get (calls.process_find 11) == process && calls.pid process = 11 && calls.tid thread = 22);
+  calls.replace process 6 action;
+  assert (Option.get (calls.lookup process 6) == action);
+  calls.stack_set thread 123 2 4096;
+  assert (calls.stack thread == thread.altstack && calls.stack thread = (123,2,4096));
+  hi := 777;
+  assert (calls.hi () = 777 && calls.get thread 9 = 42);
+  Printf.printf "PASS: checked signal providers use the original live action table, thread mask, stack and registers.\n"

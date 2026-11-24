@@ -1,0 +1,72 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native process_wait_protocol.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation interrupt_callback := (unit -> unit).
+Local Abbreviation stack_layout := (Native.triple word word word).
+Local Abbreviation words := (list word).
+Local Abbreviation table := (Native.table word string).
+Local Abbreviation processes := (Native.table word proc).
+Local Abbreviation state :=
+  (process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm table).
+OCaml Native External Type signal_memory := "Kernel_signal.memory".
+OCaml Native External Type signal_effects := "Kernel_signal.effects".
+OCaml Native External Type signal_state := "Kernel_signal.signal_state".
+OCaml Native External Type signal_calls (P : Type; T : Type; I : Type) := "Kernel_signal_calls.effects".
+Local Abbreviation call_effects := (signal_calls proc thread interrupt_callback).
+
+OCaml Native Get AsFunction context : thread -> guest_context := "ctx".
+OCaml Native External Value context_word : guest_context -> word := "Fun.id".
+OCaml Native Get AsFunction owner : thread -> proc := "proc".
+OCaml Native Get AsFunction tid : thread -> word := "tid".
+OCaml Native Get AsFunction stack : thread -> stack_layout := "altstack".
+OCaml Native Get AsFunction mask : thread -> word := "sigmask".
+OCaml Native Get AsFunction pending : thread -> words := "pending".
+OCaml Native Get AsFunction interrupt : thread -> option interrupt_callback := "interrupt".
+OCaml Native Set AsFunction set_mask : thread -> word -> unit := "sigmask".
+OCaml Native Set AsFunction set_pending : thread -> words -> unit := "pending".
+OCaml Native Set AsFunction set_stack : thread -> stack_layout -> unit := "altstack".
+OCaml Native Get AsFunction read_state : proc -> state := "process_state".
+OCaml Native External Value signal_table : state -> table := "Kernel_process.read_signal_actions".
+OCaml Native External Value return_pc : state -> word := "Kernel_process.read_sigreturn".
+OCaml Native External Value pid : state -> word := "Kernel_process.read_pid".
+OCaml Native External Value threads : state -> list thread := "Kernel_process.read_threads".
+
+OCaml Native External Value lookup : table -> word -> option string := "Hashtbl.find_opt".
+OCaml Native External Value replace : table -> word -> string -> unit := "Hashtbl.replace".
+OCaml Native External Value remove : table -> word -> unit := "Hashtbl.remove".
+OCaml Native External Value process_member : processes -> word -> bool := "Hashtbl.mem".
+OCaml Native External Value process_find : processes -> word -> option proc := "Hashtbl.find_opt".
+OCaml Native External Value same : proc -> proc -> bool := "Stdlib.( == )".
+OCaml Native External Value append_pending : words -> words -> words := "List.append".
+OCaml Native External Value filter_pending : (word -> bool) -> words -> words := "List.filter".
+OCaml Native External Value read_hi : reference word -> word := "Stdlib.(!)".
+OCaml Native Record Factory build_state :
+  word -> word -> word -> word -> word -> word -> signal_state :=
+  "context_address" "current_mask" "alternate_sp" "alternate_flags" "alternate_size" "return_pc".
+OCaml Native Record Factory build_memory :
+  (word -> word -> word) -> (word -> word -> word -> unit) ->
+  (word -> word) -> (word -> word) -> (word -> word -> word -> unit) ->
+  (word -> word -> unit) -> (word -> word -> unit) ->
+  (word -> word -> word -> unit) -> signal_memory :=
+  "get_register" "set_register" "get_u32" "get_u64" "memset" "set_u32" "set_u64" "memmove".
+OCaml Native External Value build_signal :
+  word -> (word -> option string) -> (word -> unit) -> (word -> unit) ->
+  (words -> unit) -> (word -> unit) -> signal_effects := "Kernel_signal.make_effects".
+OCaml Native External Value build_calls :
+  (nat -> word) -> (word -> bool) -> (word -> option proc) ->
+  (proc -> proc -> bool) -> (proc -> word) -> (proc -> list thread) -> (thread -> word) ->
+  (thread -> words) -> (thread -> words -> unit) -> (words -> words -> words) ->
+  ((word -> bool) -> words -> words) -> (thread -> option interrupt_callback) -> (interrupt_callback -> unit) ->
+  (unit -> unit) -> (proc -> word -> unit) -> (proc -> word -> option string) ->
+  (proc -> word -> string -> unit) -> (word -> word -> string) -> (word -> string -> unit) ->
+  (word -> word -> unit) -> (unit -> word) -> (word -> word) -> (word -> word) ->
+  (word -> word -> unit) -> (word -> word -> unit) ->
+  (thread -> word) -> (thread -> word -> unit) -> (thread -> stack_layout) ->
+  (thread -> word -> word -> word -> unit) -> (thread -> promise (reply unit)) ->
+  (thread -> word -> word) -> (thread -> word -> word -> unit) ->
+  (thread -> word -> word -> word -> bool) -> (word -> option word) ->
+  (word -> promise unit) -> (thread -> unit) -> call_effects :=
+  "Kernel_signal_calls.make_effects".

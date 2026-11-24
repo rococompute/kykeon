@@ -44,10 +44,9 @@ module Io_runtime = Kernel_io
 module Socket = Kernel_socket
 module Socket_memory = Kernel_socket_runtime
 module Signal = Kernel_signal
-let signal_memory = {
-  Signal.get_register=Guest.get;set_register=Guest.set;get_u32=Guest.get_u32;get_u64=Guest.get_u64;
-  memset=Guest.memset;set_u32=Guest.set_u32;set_u64=Guest.set_u64;memmove=Guest.memmove;
-}
+let signal_memory =
+  Kernel_signal_provider.memory Guest.get Guest.set Guest.get_u32 Guest.get_u64
+    Guest.memset Guest.set_u32 Guest.set_u64 Guest.memmove
 
 let trace = ref false
 let ( let* ) = Lwt.bind
@@ -594,18 +593,8 @@ let events_effects ?(arg=(fun _ -> assert false)) ?(wait=(fun _ _ -> assert fals
    instruction, catch SIGILL, siglongjmp) and Rust's stack-overflow handler
    depend on this. *)
 
-let signal_state th =
-  let sp, flags, size = th.altstack in
-  { Signal.context_address = th.ctx; current_mask = th.sigmask; alternate_sp = sp;
-    alternate_flags = flags; alternate_size = size; return_pc = (th.proc).process_state.Process.proc_sigreturn_pc }
-
-let signal_effects th =
-  { Signal.context = th.ctx;
-    lookup = (fun number -> Hashtbl.find_opt (th.proc).process_state.Process.proc_sigact number);
-    set_mask = (fun value -> th.sigmask <- value);
-    reset = (fun number -> Hashtbl.remove (th.proc).process_state.Process.proc_sigact number);
-    set_pending = (fun numbers -> th.pending <- numbers);
-    exit = (fun status -> proc_exit th.proc status) }
+let signal_state = Kernel_signal_provider.snapshot
+let signal_effects = Kernel_signal_provider.for_thread proc_exit
 
 let deliver th signo ~code ~addr =
   Signal.perform signal_memory (signal_effects th) (Signal.deliver (signal_state th) signo code addr)
@@ -686,20 +675,12 @@ let process_call_effects ~arg ~path = {
 
 module Signal_calls = Kernel_signal_calls
 module Signal_calls_runtime = Kernel_signal_calls
-let signal_call_effects arg = {
-  Signal_calls_runtime.arg;process_member=(fun pid -> Hashtbl.mem procs pid);process_find=(fun pid -> Hashtbl.find_opt procs pid);same=(==);
-  pid=(fun p -> p.process_state.Process.proc_pid);threads=(fun p -> p.process_state.Process.proc_threads);tid=(fun th -> th.tid);
-  pending=(fun th -> th.pending);pending_set=(fun th values -> th.pending <- values);append_pending=List.append;filter_pending=List.filter;
-  interrupt=(fun th -> th.interrupt);interrupt_call=(fun interrupt -> interrupt ());notify;exit=proc_exit;
-  lookup=(fun p number -> Hashtbl.find_opt p.process_state.Process.proc_sigact number);
-  replace=(fun p number bytes -> Hashtbl.replace p.process_state.Process.proc_sigact number bytes);
-  peek=Guest.peek;poke=Guest.poke;clear_memory=(fun address length -> Guest.memset address 0 length);hi=(fun () -> !Mem.hi);
-  read32=Guest.get_u32;read64=Guest.get_u64;write32=Guest.set_u32;write64=Guest.set_u64;
-  mask=(fun th -> th.sigmask);mask_set=(fun th mask -> th.sigmask <- mask);stack=(fun th -> th.altstack);stack_set=(fun th pointer flags size -> th.altstack <- (pointer,flags,size));
-  wait=(fun th -> wait_until th (fun () -> (None:unit option)));
-  get=(fun th index -> Guest.get th.ctx index);set=(fun th index value -> Guest.set th.ctx index value);
-  deliver=(fun th number code address -> deliver th number ~code ~addr:address);timespec=ts_ns;sleep=sleep_ns;sigreturn
-}
+let signal_call_effects =
+  Kernel_signal_provider.for_calls procs Mem.hi notify proc_exit Guest.peek Guest.poke Guest.memset
+    Guest.get_u32 Guest.get_u64 Guest.set_u32 Guest.set_u64
+    (fun thread -> wait_until thread (fun () -> (None : unit option))) Guest.get Guest.set
+    (fun thread number code address -> deliver thread number ~code ~addr:address)
+    ts_ns sleep_ns sigreturn
 
 let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
 
