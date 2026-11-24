@@ -1,6 +1,8 @@
 (** compgen option grammar and live completion-category composition.
     Native list/text primitives preserve standard-library order and resources. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+From Soma Require Import Handles.
 From Stdlib Require Import List Bool Strings.String.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -35,4 +37,48 @@ Definition after_sort all:action:=match all with []=>Done 1%uint63|_::_=>Render 
 Definition selected kinds prefix:action:=Collect kinds(fun all=>Filter prefix all(fun kept=>Sort kept after_sort)).
 Definition start dash args:=let '(kinds,prefix):=parse dash [] "" args in selected kinds prefix.
 Definition output_status(_:unit):PrimInt63.int:=0%uint63.
-Definition main:=(parse,names,start,selected,after_sort,output_status).
+Record operations := {
+  dash : string -> bool;
+  environment : unit -> list string;
+  functions : unit -> list string;
+  shell : list string;
+  builtins : list string;
+  append : list string -> list string -> list string;
+  concat_map : Native.callback category (list string) -> list category -> list string;
+  filter : (string -> bool) -> list string -> list string;
+  starts_with : string -> string -> bool;
+  sort : list string -> list string;
+  render : list string -> string;
+  write : string -> promise unit
+}.
+
+Definition names_step (e : operations) current :=
+  let advance (provider : unit -> list string) next :=
+    Native.Invoke provider (fun value => Native.Return (Native.Continue (next value))) in
+  match current with
+  | Names_done value => Native.Return (Native.Finish value)
+  | Environment next => advance (environment e) next
+  | Functions_now next => advance (functions e) next
+  | Append first second next => advance (fun _ => append e first second) next
+  end.
+
+Definition run_step (e : operations) (again : Native.callback action (promise PrimInt63.int)) current :=
+  let advance {A} (provider : unit -> A) next :=
+    Native.Invoke provider (fun value => Native.Call_callback again (next value)) in
+  match current with
+  | Done value => Native.Promise_return value
+  | Write text => Native.Promise_map (fun _ => write e text)
+      (fun value => Native.Export (Native.Return (output_status value)))
+  | Collect kinds next =>
+    Native.Bind (Native.New_callback (fun _ kind =>
+      Native.Loop (names_step e) (names (shell e) (builtins e) kind)))
+      (fun project => advance (fun _ => concat_map e project kinds) next)
+  | Filter prefix names next => advance (fun _ => filter e (starts_with e prefix) names) next
+  | Sort names next => advance (fun _ => sort e names) next
+  | Render names next => advance (fun _ => render e names) next
+  end.
+
+Definition run_action e current := Native.Export (
+  Native.Bind (Native.New_callback (run_step e)) (fun drive => Native.Call_callback drive current)).
+Definition run e args := run_action e (start (dash e) args).
+Definition main:=(parse,names,start,selected,after_sort,output_status,run_action,run).

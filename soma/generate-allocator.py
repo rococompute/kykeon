@@ -810,6 +810,7 @@ MODULES = {
         'file_fold_terminal_preserves_range',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_compgen': ('shell_compgen', {
+        'native_output_uses_original_map', 'live_environment_precedes_names_continuation',
         'empty_parse_preserves_accumulator',
         'flag_categories_are_prepended',
         'unknown_A_value_consumes_two',

@@ -526,7 +526,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_trap -> io.state <- State.trap io.state args; Lwt.return 0
       | Command.Builtin_compgen ->
           (* Completion lists, including compgen -e for exported variables. *)
-          Shell_compgen_adapter.run {
+          Shell_compgen.run {
             dash=(fun arg -> arg <> "" && arg.[0] = '-');
             environment=(fun () -> List.map fst io.state.State.state_env);
             functions=(fun () -> List.map fst io.state.State.state_funcs);

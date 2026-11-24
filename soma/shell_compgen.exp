@@ -26,3 +26,13 @@ Theorem collection_precedes_filter_and_sort:forall kinds prefix,selected kinds p
 Proof. reflexivity. Qed.
 Theorem mapped_output_status_is_zero:output_status tt=0%uint63.
 Proof. reflexivity. Qed.
+
+Theorem native_output_uses_original_map : forall e again text,
+  run_step e again (Write text) = Native.Promise_map (fun _ => write e text)
+      (fun value => Native.Export (Native.Return (output_status value))).
+Proof. reflexivity. Qed.
+
+Theorem live_environment_precedes_names_continuation : forall e next,
+  names_step e (Environment next) = Native.Invoke (environment e)
+    (fun value => Native.Return (Native.Continue (next value))).
+Proof. reflexivity. Qed.
