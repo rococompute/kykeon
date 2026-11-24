@@ -714,7 +714,7 @@ lx/pinbox_bid.ml: ../soma/pinbox_bid.soma ../soma/pinbox_bid.exp ../soma/shell_w
 lx/pinbox_bid.mli: lx/pinbox_bid.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module pinbox_bid
 
-lx/textutil_diff_command.ml: ../soma/textutil_diff_command.soma ../soma/textutil_diff_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/textutil_diff.soma ../soma/textutil_diff.exp ../soma/generate-allocator.py ../soma/diff_execute.definition
+lx/textutil_diff_command.ml: ../soma/textutil_diff_command.soma ../soma/textutil_diff_command.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/textutil_diff.soma ../soma/textutil_diff.exp ../soma/generate-allocator.py ../soma/diff_execute.definition ../soma/diff_file.definition ../soma/diff_native.definition | lx/textutil_diff.ml lx/textutil_diff_format.ml
 	python3 ../soma/generate-allocator.py --module textutil_diff_command
 
 lx/textutil_diff_command.mli: lx/textutil_diff_command.ml
