@@ -57,3 +57,60 @@ let () =
  let expected = allocation frozen_kind and actual = allocation kind in
  assert (actual <= expected +. 4096.);
  Printf.printf "PASS: production descriptor classifier preserves native payloads, live fields and allocation (%.0f/%.0f bytes).\n" expected actual
+
+let () =
+ let get_object,(cloexec,(word,(kind,(pipe_word,flow)))) = Kernel_descriptor_native.providers in
+ let impossible = Failure "descriptor kind" in
+ let invalid () = raise impossible in
+ let queue = ref [] in
+ let push event = queue := event :: !queue in
+ let table = Hashtbl.create 3 in
+ let make table =
+   Kernel_descriptor_provider.make get_object cloexec word kind pipe_word flow
+     (fun _ _ -> push "close") (fun () -> push "notify")
+     (fun _ _ -> push "write16") (fun _ -> push "read32"; 7)
+     (fun _ _ -> push "write32")
+     (fun address count -> assert (address = 17 && count = 2); push "peek"; "AZ")
+     (fun address bytes offset count ->
+       assert (address = 17 && offset = 0 && count = 2);
+       push (Bytes.sub_string bytes offset count))
+     invalid invalid table (fun _ -> 19) in
+ let effects = make (Some table) in
+ let object_ = {k=Null;fl=2;pos=9;refs=3;opath="/checked"} in
+ effects.insert 11 object_ true;
+ let entry = effects.required 11 in
+ assert (effects.member 11 && effects.keys () = [11]);
+ assert (Option.get (effects.lookup 11) == entry && effects.object_of entry == object_);
+ effects.set_cloexec entry false;
+ assert (not entry.cloexec);
+ effects.set object_ D.Object_refs 13;
+ effects.set object_ D.Object_flags 17;
+ effects.set object_ D.Object_position 19;
+ assert ((object_.refs,object_.fl,object_.pos) = (13,17,19));
+ let pipe = {pbuf=Buffer.create 4;readers=2;writers=3;pgen=5} in
+ effects.pipe_set pipe D.Pipe_readers 23;
+ effects.pipe_set pipe D.Pipe_writers 29;
+ effects.pipe_set pipe D.Pipe_generation 31;
+ assert ((pipe.readers,pipe.writers,pipe.pgen) = (23,29,31));
+ object_.k <- PipeR pipe;
+ Buffer.add_string pipe.pbuf "pipe";
+ assert (effects.buffer_length object_ = 4);
+ object_.k <- PipeW pipe;
+ (try ignore (effects.buffer_length object_); assert false with fault -> assert (fault == impossible));
+ let snapshot = ref (Some [|"live", Vfs.root|]) in
+ object_.k <- Dirh (Vfs.root,snapshot);
+ effects.clear_directory object_;
+ assert (!snapshot = None);
+ let tty = Tty.create () in
+ object_.k <- Tty tty;
+ effects.terminal_group object_ 37;
+ assert (effects.terminal_get object_ D.Terminal_group = 37);
+ effects.termios_in object_ 17 2;
+ effects.termios_out object_ 17 2;
+ assert (!queue = ["AZ"; "peek"]);
+ effects.remove 11;
+ assert (effects.lookup 11 = None && effects.keys () = []);
+ let missing = make None in
+ assert (missing.arg 1 = 19);
+ (try ignore (missing.lookup 11); assert false with Invalid_argument _ -> ());
+ print_endline "PASS: checked descriptor factory uses the live descriptor table, owners and terminal bytes."

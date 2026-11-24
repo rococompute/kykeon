@@ -1,0 +1,73 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_objects_native tty_screen_storage tty_stream_storage.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation table := (Native.table word fd).
+Local Abbreviation text_buffer := Native.text_buffer.
+Local Abbreviation snapshot := (reference (option (Native.vector (string * file_node)))).
+Local Abbreviation dir_payload := (file_node * snapshot)%type.
+OCaml Native External Type object_field := "Kernel_descriptor.object_field".
+OCaml Native External Type pipe_field := "Kernel_descriptor.pipe_field".
+OCaml Native External Type tty_field := "Kernel_descriptor.terminal_field".
+OCaml Native External Type view (P : Type; S : Type) := "Kernel_descriptor.descriptor_kind".
+OCaml Native External Type effects (F : Type; O : Type; P : Type; S : Type; V : Type) := "Kernel_descriptor.effects".
+Local Abbreviation descriptor_kind := (view pipe sock).
+Local Abbreviation operations := (effects fd obj pipe sock flow).
+
+OCaml Native Get AsFunction kind : obj -> okind := "k".
+OCaml Native Set AsFunction set_refs : obj -> word -> unit := "refs".
+OCaml Native Set AsFunction set_flags : obj -> word -> unit := "fl".
+OCaml Native Set AsFunction set_pos : obj -> word -> unit := "pos".
+OCaml Native Set AsFunction set_readers : pipe -> word -> unit := "readers".
+OCaml Native Set AsFunction set_writers : pipe -> word -> unit := "writers".
+OCaml Native Set AsFunction set_generation : pipe -> word -> unit := "pgen".
+OCaml Native Set AsFunction set_close : fd -> bool -> unit := "cloexec".
+OCaml Native Set AsFunction set_flow : sock -> option flow -> unit := "flow".
+OCaml Native Get AsFunction socket_buffer : sock -> text_buffer := "rx".
+OCaml Native Get AsFunction pipe_buffer : pipe -> text_buffer := "pbuf".
+OCaml Native Record Factory make_descriptor : obj -> bool -> fd := "obj" "cloexec".
+
+OCaml Native Case regular : okind -> option file_node := "Kernel_objects.Layout.Reg" 1.
+OCaml Native Case directory : okind -> option dir_payload := "Kernel_objects.Layout.Dirh" 2.
+OCaml Native Case tty_value : okind -> option terminal := "Kernel_objects.Layout.Tty" 1.
+OCaml Native Case pipe_value : okind -> option pipe := "Kernel_objects.Layout.PipeR" 1.
+OCaml Native Case socket_value : okind -> option sock := "Kernel_objects.Layout.Sock" 1.
+OCaml Native External Value borrow : forall (A B : Type), Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value raw_tty : terminal -> tty := "Fun.id".
+OCaml Native Get AsFunction tty_termios : tty -> buffer := "termios".
+OCaml Native Get AsFunction tty_input : tty -> text_buffer := "input".
+OCaml Native Get AsFunction tty_rows : tty -> word := "ws_rows".
+OCaml Native Get AsFunction tty_columns : tty -> word := "ws_cols".
+OCaml Native Get AsFunction tty_group : tty -> word := "pgrp".
+OCaml Native Set AsFunction tty_set_group : tty -> word -> unit := "pgrp".
+OCaml Native External Value resize : terminal -> word -> word -> unit := "Tty.resize".
+OCaml Native External Value filesize : file_node -> word := "Vfs.size".
+OCaml Native External Value length : text_buffer -> word := "Buffer.length".
+OCaml Native External Value clear_snapshot : snapshot -> option (Native.vector (string * file_node)) -> unit := "Stdlib.(:=)".
+OCaml Native External Value blit : string -> word -> buffer -> word -> word -> unit := "Bytes.blit_string".
+
+OCaml Native External Value table_get : option table -> table := "Option.get".
+OCaml Native External Value lookup : table -> word -> option fd := "Hashtbl.find_opt".
+OCaml Native External Value required : table -> word -> fd := "Hashtbl.find".
+OCaml Native External Value member : table -> word -> bool := "Hashtbl.mem".
+OCaml Native External Value replace : table -> word -> fd -> unit := "Hashtbl.replace".
+OCaml Native External Value remove : table -> word -> unit := "Hashtbl.remove".
+OCaml Native External Value keys : (word -> fd -> list word -> list word) -> table -> list word -> list word := "Hashtbl.fold".
+OCaml Native External Value write_object : (obj -> word -> unit) -> (obj -> word -> unit) ->
+  (obj -> word -> unit) -> obj -> object_field -> word -> unit := "Kernel_descriptor.write_object_word".
+OCaml Native External Value write_pipe : (pipe -> word -> unit) -> (pipe -> word -> unit) ->
+  (pipe -> word -> unit) -> pipe -> pipe_field -> word -> unit := "Kernel_descriptor.write_pipe_word".
+OCaml Native External Value terminal_word : (tty -> word) -> (tty -> word) -> (tty -> word) ->
+  tty -> tty_field -> word := "Kernel_descriptor.terminal_word".
+OCaml Native External Value build :
+  (nat -> word) -> (word -> option fd) -> (word -> fd) -> (word -> bool) ->
+  (word -> obj -> bool -> unit) -> (word -> unit) -> (fd -> obj) -> (fd -> bool) ->
+  (fd -> bool -> unit) -> (obj -> object_field -> word) -> (obj -> object_field -> word -> unit) ->
+  (obj -> descriptor_kind) -> (pipe -> pipe_field -> word) -> (pipe -> pipe_field -> word -> unit) ->
+  (sock -> option flow) -> (sock -> unit) -> (sock -> flow -> unit) -> (unit -> unit) ->
+  (obj -> word) -> (obj -> unit) -> (word -> word -> unit) -> (word -> word) ->
+  (word -> word -> unit) -> (obj -> word -> word -> unit) -> (obj -> word -> word -> unit) ->
+  (obj -> tty_field -> word) -> (obj -> word -> unit) -> (obj -> word -> word -> unit) ->
+  (obj -> word) -> (unit -> list word) -> operations := "Kernel_descriptor.make_effects".

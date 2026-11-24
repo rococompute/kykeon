@@ -88,35 +88,17 @@ let get_fd = process_fields.live_fd
 let descriptor_object, (descriptor_cloexec, (descriptor_word, (descriptor_kind, (descriptor_pipe, descriptor_flow)))) =
   Kernel_descriptor_native.providers
 
-let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () = {
-  Descriptor_runtime.arg;
-  lookup=(fun n -> Hashtbl.find_opt (Option.get table) n);
-  required=(fun n -> Hashtbl.find (Option.get table) n);
-  member=(fun n -> Hashtbl.mem (Option.get table) n);
-  insert=(fun n obj cloexec -> Hashtbl.replace (Option.get table) n {obj;cloexec});
-  remove=(fun n -> Hashtbl.remove (Option.get table) n);
-  object_of=descriptor_object; get_cloexec=descriptor_cloexec; set_cloexec=(fun f v -> f.cloexec <- v);
-  get=descriptor_word;
-  set=(fun o field value -> match field with Descriptor.Object_refs -> o.refs <- value | Descriptor.Object_flags -> o.fl <- value | Descriptor.Object_position -> o.pos <- value);
-  kind=descriptor_kind; pipe_get=descriptor_pipe;
-  pipe_set=(fun p field v -> match field with Descriptor.Pipe_readers -> p.readers <- v | Descriptor.Pipe_writers -> p.writers <- v | Descriptor.Pipe_generation -> p.pgen <- v);
-  flow=descriptor_flow; clear_flow=(fun s -> s.flow <- None);
-  async_close=(fun s f -> Kernel_flow_runtime.async_close Kernel_flow_runtime.native_operators {
+let close_descriptor_flow s f =
+  Kernel_flow_runtime.async_close Kernel_flow_runtime.native_operators {
     Kernel_flow_runtime.close_function=(fun (flow:Net.flow)->flow.Net.close);
     close_queue=(fun (socket:sock)->socket.wq);
-  } s f);
-  notify;
-  size=(fun o -> match o.k with Reg n -> Vfs.size n | _ -> assert false);
-  clear_directory=(fun o -> match o.k with Dirh (_,snapshot) -> snapshot := None | _ -> assert false);
-  write16=Guest.set_u16; read32=Guest.get_u32; write32=Guest.set_u32;
-  termios_out=(fun o address length -> match o.k with Tty t -> Guest.poke_sub address t.termios 0 length | _ -> assert false);
-  termios_in=(fun o address length -> match o.k with Tty t -> Bytes.blit_string (Guest.peek address length) 0 t.termios 0 length | _ -> assert false);
-  terminal_get=(fun o field -> match o.k with Tty t -> (match field with Descriptor.Terminal_rows -> t.ws_rows | Descriptor.Terminal_columns -> t.ws_cols | Descriptor.Terminal_group -> t.pgrp) | _ -> assert false);
-  terminal_group=(fun o group -> match o.k with Tty t -> t.pgrp <- group | _ -> assert false);
-  terminal_resize=(fun o rows columns -> match o.k with Tty t -> Tty.resize t rows columns | _ -> assert false);
-  buffer_length=(fun o -> match o.k with Tty t -> Buffer.length t.input | PipeR p -> Buffer.length p.pbuf | Sock s -> Buffer.length s.rx | _ -> assert false);
-  keys=(fun () -> Hashtbl.fold (fun n _ acc -> n::acc) (Option.get table) [])
-}
+  } s f
+
+let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () =
+  Kernel_descriptor_provider.make descriptor_object descriptor_cloexec descriptor_word
+    descriptor_kind descriptor_pipe descriptor_flow close_descriptor_flow notify
+    Guest.set_u16 Guest.get_u32 Guest.set_u32 Guest.peek Guest.poke_sub
+    (fun () -> assert false) (fun () -> assert false) table arg
 let fd_effects ?arg p = descriptor_effects ~table:p.process_state.Process.proc_fds ?arg ()
 let alloc_fd ?(min=0) p = Descriptor_runtime.perform (fd_effects p) (Descriptor.Descriptor_scan (min,(fun value -> Descriptor.Descriptor_done value)))
 let install_fd ?(cloexec=false) ?(min=0) p obj = Descriptor_runtime.perform (fd_effects p) (Descriptor.install min obj cloexec (fun value -> Descriptor.Descriptor_done value))

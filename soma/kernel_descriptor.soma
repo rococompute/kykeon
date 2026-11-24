@@ -358,6 +358,26 @@ Definition view_writer := @Descriptor_writer.
 Definition view_pair := @Descriptor_pair.
 Definition view_socket := @Descriptor_socket.
 
+Definition write_object_word {O : Type}
+    (refs flags position : O -> PrimInt63.int -> unit) owner field value :=
+  match field with
+  | Object_refs => refs owner value | Object_flags => flags owner value
+  | Object_position => position owner value
+  end.
+Definition write_pipe_word {P : Type}
+    (readers writers generation : P -> PrimInt63.int -> unit) owner field value :=
+  match field with
+  | Pipe_readers => readers owner value | Pipe_writers => writers owner value
+  | Pipe_generation => generation owner value
+  end.
+Definition terminal_word {T : Type}
+    (rows columns group : T -> PrimInt63.int) owner field :=
+  match field with
+  | Terminal_rows => rows owner | Terminal_columns => columns owner
+  | Terminal_group => group owner
+  end.
+Definition make_effects := @Build_effects.
+
 Definition main := (@perform,@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range,@ioctl,@ioctl_terminal,@ioctl_other,@ioctl_nonblock,
   @object_word,@pipe_word,@view_regular,@view_directory,@view_terminal,@view_character,@view_other,
-  view_reader,view_writer,view_pair,view_socket).
+  view_reader,view_writer,view_pair,view_socket, @write_object_word,@write_pipe_word,@terminal_word,@make_effects).

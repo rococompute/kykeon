@@ -1,0 +1,73 @@
+(** Bind descriptor, terminal and pipe operations to their actual native owners. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Import kernel_objects_native tty_screen_storage tty_stream_storage kernel_descriptor_provider_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition branch {P A R : Type} (read : P -> option A) (invalid : unit -> R)
+    (keep : A -> R) owner :=
+  match read owner with Some payload => keep payload | None => invalid tt end.
+
+Definition make :=
+  Native.Export (
+    kind <- raw kind ;;
+    refs <- raw set_refs ;; flags <- raw set_flags ;; pos <- raw set_pos ;;
+    readers <- raw set_readers ;; writers <- raw set_writers ;; generation <- raw set_generation ;;
+    put_close <- raw set_close ;; put_flow <- raw set_flow ;;
+    socket_buffer <- raw socket_buffer ;; pipe_buffer <- raw pipe_buffer ;;
+    new_fd <- raw make_descriptor ;;
+    borrow_file <- raw (borrow okind (option file_node)) ;;
+    borrow_directory <- raw (borrow okind (option (file_node * reference (option (Native.vector (string * file_node)))))) ;;
+    borrow_terminal <- raw (borrow okind (option terminal)) ;;
+    borrow_pipe <- raw (borrow okind (option pipe)) ;;
+    borrow_socket <- raw (borrow okind (option sock)) ;;
+    actual_tty <- raw raw_tty ;; termios <- raw tty_termios ;; tty_buffer <- raw tty_input ;;
+    rows <- raw tty_rows ;; columns <- raw tty_columns ;; group <- raw tty_group ;; put_group <- raw tty_set_group ;;
+    resize <- raw resize ;; filesize <- raw filesize ;; length <- raw length ;;
+    clear_snapshot <- raw clear_snapshot ;; blit <- raw blit ;;
+    current <- raw table_get ;; lookup <- raw lookup ;; required <- raw required ;;
+    member <- raw member ;; replace <- raw replace ;; remove <- raw remove ;; keys <- raw keys ;;
+    write_object <- raw write_object ;; write_pipe <- raw write_pipe ;;
+    terminal_word <- raw terminal_word ;; build <- raw build ;;
+    let reg o := borrow_file regular (kind o) in
+    let dir o := borrow_directory directory (kind o) in
+    let terminal o := borrow_terminal tty_value (kind o) in
+    Native.Return (fun descriptor_object cloexec object_word type_view pipe_word flow async_close notify
+      write16 read32 write32 peek poke_sub invalid_word invalid_unit table arg =>
+      let terminal_word := terminal_word rows columns group in
+      let buffer_length owner :=
+        let chosen := kind owner in
+        match borrow_terminal tty_value chosen with
+        | Some terminal => length (tty_buffer (actual_tty terminal))
+        | None => match borrow_pipe pipe_value chosen with
+          | Some p => length (pipe_buffer p)
+          | None => match borrow_socket socket_value chosen with
+            | Some s => length (socket_buffer s)
+            | None => invalid_word tt
+            end
+          end
+        end in
+      build arg (fun n => lookup (current table) n) (fun n => required (current table) n)
+        (fun n => member (current table) n)
+        (fun n obj cloexec => replace (current table) n (new_fd obj cloexec))
+        (fun n => remove (current table) n) descriptor_object cloexec put_close object_word
+        (write_object refs flags pos) type_view pipe_word (write_pipe readers writers generation)
+        flow (fun s => put_flow s None) async_close notify (branch reg invalid_word filesize)
+        (branch dir invalid_unit (fun '(_, snapshot) => clear_snapshot snapshot None))
+        write16 read32 write32
+        (fun owner address count => branch terminal invalid_unit
+          (fun tty => poke_sub address (termios (actual_tty tty)) 0%uint63 count) owner)
+        (fun owner address count => branch terminal invalid_unit
+          (fun tty => blit (peek address count) 0%uint63 (termios (actual_tty tty)) 0%uint63 count) owner)
+        (fun owner field => branch terminal invalid_word
+          (fun tty => terminal_word (actual_tty tty) field) owner)
+        (fun owner group => branch terminal invalid_unit (fun tty => put_group (actual_tty tty) group) owner)
+        (fun owner rows columns => branch terminal invalid_unit (fun tty => resize tty rows columns) owner)
+        buffer_length (fun _ => keys (fun fd _ rest => fd :: rest) (current table) []))).
+
+Definition main := make.

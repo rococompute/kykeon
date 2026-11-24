@@ -910,3 +910,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_exec_provider.ml
 
 /unikernel/lx/kernel_exec_provider.mli
+
+/unikernel/lx/kernel_descriptor_provider.ml
+
+/unikernel/lx/kernel_descriptor_provider.mli
