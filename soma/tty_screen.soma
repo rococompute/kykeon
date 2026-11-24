@@ -3,6 +3,7 @@
     they add no new budget or screen-parameter validation. *)
 Import shell_words.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -145,5 +146,171 @@ Definition step action:=match action with
     let clear:=Screen_blank(rows s)(cols s)(fun blank=>Screen_set_grid blank after)in if eq mode 1049%uint63 then Screen_save(cr s,cc s)clear else clear)))end
    else match alt with None=>after|Some grid=>Screen_set_grid grid(Screen_set_alt None(if eq mode 1049%uint63 then saved_restore after else after))end)else after end
  |_=>action end.
-Definition main:=(@scroll,@clamp,@linefeed,@glyph,@erase,@resize,@csi,@step,params,osc).
+Definition policy_entries:=(@scroll,@clamp,@linefeed,@glyph,@erase,@resize,@csi,@step,params,osc).
 End Actions.
+
+Import tty_screen_storage.
+Local Notation word := PrimInt63.int.
+Local Notation native_row := (Native.vector string).
+Local Notation native_grid := (Native.vector native_row).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Execution.
+Context {G R : Type}.
+Record operations := {
+  op_state : Native.callback unit view;
+  op_set : Native.callback field (Native.callback word unit);
+  op_wrap : Native.callback bool unit;
+  op_save : Native.callback (word * word) unit;
+  op_grid : Native.callback unit G;
+  op_set_grid : Native.callback G unit;
+  op_alt : Native.callback unit (option G);
+  op_set_alt : Native.callback (option G) unit;
+  op_blank : Native.callback word (Native.callback word G);
+  op_blank_row : Native.callback word R;
+  op_row : Native.callback word R;
+  op_set_row : Native.callback word (Native.callback R unit);
+  op_grid_row : Native.callback G (Native.callback word R);
+  op_cell : Native.callback R (Native.callback word string);
+  op_set_cell : Native.callback R (Native.callback word (Native.callback string unit));
+  op_reply : Native.callback string unit;
+  op_window : Native.callback word (Native.callback word unit)
+}.
+Definition advance {A} (provider : Native.program A) (next : A -> @action G R) :=
+  Native.Bind provider (fun value => Native.Return (Native.Continue (next value))).
+Definition execute_step (ops : operations) (plan : @action G R) :=
+  match plan with
+  | Screen_done => Native.Return (Native.Finish tt)
+  | Screen_state next => advance (Native.Call_callback (op_state ops) tt) next
+  | Screen_set field value next => advance (Native.Call_callback2 (op_set ops) field value) (fun _ => next)
+  | Screen_wrap value next => advance (Native.Call_callback (op_wrap ops) value) (fun _ => next)
+  | Screen_save value next => advance (Native.Call_callback (op_save ops) value) (fun _ => next)
+  | Screen_grid next => advance (Native.Call_callback (op_grid ops) tt) next
+  | Screen_set_grid value next => advance (Native.Call_callback (op_set_grid ops) value) (fun _ => next)
+  | Screen_alt next => advance (Native.Call_callback (op_alt ops) tt) next
+  | Screen_set_alt value next => advance (Native.Call_callback (op_set_alt ops) value) (fun _ => next)
+  | Screen_blank rows cols next => advance (Native.Call_callback2 (op_blank ops) rows cols) next
+  | Screen_blank_row cols next => advance (Native.Call_callback (op_blank_row ops) cols) next
+  | Screen_row index next => advance (Native.Call_callback (op_row ops) index) next
+  | Screen_set_row index row next => advance (Native.Call_callback2 (op_set_row ops) index row) (fun _ => next)
+  | Screen_grid_row grid index next => advance (Native.Call_callback2 (op_grid_row ops) grid index) next
+  | Screen_cell row index next => advance (Native.Call_callback2 (op_cell ops) row index) next
+  | Screen_set_cell row index text next => advance (Native.Call_callback3 (op_set_cell ops) row index text) (fun _ => next)
+  | Screen_reply text next => advance (Native.Call_callback (op_reply ops) text) (fun _ => next)
+  | Screen_window rows cols next => advance (Native.Call_callback2 (op_window ops) rows cols) (fun _ => next)
+  | phase => Native.Return (Native.Continue (step phase))
+  end.
+Definition run_program ops initial := Native.Loop (execute_step ops) initial.
+Definition run_with ops initial := Native.Export (run_program ops initial).
+End Execution.
+
+Definition intrinsics_program :=
+  integer <- Native.Call_callback raw_integer tt ;;
+  decimal <- Native.Call_callback raw_decimal tt ;;
+  Native.Return {| integer := integer; decimal := decimal |}.
+Definition native (_ : unit) := Native.Export intrinsics_program.
+
+Definition view_program s :=
+  saved <- Native.Call_callback screen_saved s ;;
+  wrap <- Native.Call_callback screen_wrap_pending s ;;
+  bot <- Native.Call_callback screen_bot s ;;
+  top <- Native.Call_callback screen_top s ;;
+  cc <- Native.Call_callback screen_cc s ;;
+  cr <- Native.Call_callback screen_cr s ;;
+  cols <- Native.Call_callback screen_cols s ;;
+  rows <- Native.Call_callback screen_rows s ;;
+  Native.Return {| rows := rows; cols := cols; cr := cr; cc := cc;
+    top := top; bot := bot; wrap := wrap; saved := saved |}.
+
+Definition set_program s field value :=
+  match field with
+  | Rows => Native.Call_callback write_rows (s, value)
+  | Cols => Native.Call_callback write_cols (s, value)
+  | Cursor_row => Native.Call_callback write_cr (s, value)
+  | Cursor_col => Native.Call_callback write_cc (s, value)
+  | Top => Native.Call_callback write_top (s, value)
+  | Bottom => Native.Call_callback write_bot (s, value)
+  end.
+
+Definition blank_program rows cols :=
+  make <- Native.Call_callback raw_make_row tt ;;
+  init <- Native.Call_callback raw_init_grid tt ;;
+  Native.Invoke (fun _ => init rows (fun _ => make cols " ")) Native.Return.
+Definition blank rows cols := Native.Export (blank_program rows cols).
+
+Definition screen_operations s reply window : Native.program (@operations native_grid native_row) :=
+  state <- Native.New_callback (fun _ (_ : unit) => view_program s) ;;
+  set <- Native.New_callback2 (fun _ => set_program s) ;;
+  wrap <- Native.New_callback (fun _ value => Native.Call_callback write_wrap_pending (s, value)) ;;
+  save <- Native.New_callback (fun _ value => Native.Call_callback write_saved (s, value)) ;;
+  current_grid <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback screen_grid s) ;;
+  set_grid <- Native.New_callback (fun _ value => Native.Call_callback write_grid (s, value)) ;;
+  alt <- Native.New_callback (fun _ (_ : unit) => Native.Call_callback screen_alt s) ;;
+  set_alt <- Native.New_callback (fun _ value => Native.Call_callback write_alt (s, value)) ;;
+  blank <- Native.New_callback2 (fun _ => blank_program) ;;
+  make <- Native.Call_callback raw_make_row tt ;;
+  blank_row <- Native.Pure_callback (fun cols => make cols " ") ;;
+  get_row <- Native.New_callback (fun _ index =>
+    grid <- Native.Call_callback screen_grid s ;;
+    Native.Vector_get grid index) ;;
+  set_row <- Native.New_callback2 (fun _ index row =>
+    grid <- Native.Call_callback screen_grid s ;;
+    Native.Vector_set grid index row) ;;
+  grid_row <- Native.New_callback2 (fun _ grid index => Native.Vector_get grid index) ;;
+  cell <- Native.New_callback2 (fun _ row index => Native.Vector_get row index) ;;
+  set_cell <- Native.New_callback3 (fun _ row index text => Native.Vector_set row index text) ;;
+  Native.Return {|
+    op_state := state; op_set := set; op_wrap := wrap; op_save := save;
+    op_grid := current_grid; op_set_grid := set_grid; op_alt := alt; op_set_alt := set_alt;
+    op_blank := blank; op_blank_row := blank_row; op_row := get_row; op_set_row := set_row;
+    op_grid_row := grid_row; op_cell := cell; op_set_cell := set_cell;
+    op_reply := reply; op_window := window
+  |}.
+
+Definition operations_for s reply window := Native.Export (screen_operations s reply window).
+
+Definition silent_reply := Native.Pure_callback (fun (_ : string) => tt).
+Definition silent_window := Native.Pure_callback2 (fun (_ : word) (_ : word) => tt).
+
+Definition run_for s plan :=
+  reply <- silent_reply ;;
+  window <- silent_window ;;
+  ops <- screen_operations s reply window ;;
+  run_program ops plan.
+
+Definition scroll_up s count := Native.Export (run_for s (scroll true count Screen_done)).
+Definition scroll_down s count := Native.Export (run_for s (scroll false count Screen_done)).
+Definition clamp_screen s := Native.Export (run_for s (clamp Screen_done)).
+Definition linefeed_screen s := Native.Export (run_for s (linefeed Screen_done)).
+Definition put_glyph s text := Native.Export (run_for s (glyph text Screen_done)).
+Definition erase_line s row first last := Native.Export (run_for s (erase row first last Screen_done)).
+Definition resize_screen s rows cols window := Native.Export (
+  reply <- silent_reply ;;
+  ops <- screen_operations s reply window ;;
+  run_program ops (resize rows cols)).
+
+Definition params_buffer b := Native.Export (
+  native <- intrinsics_program ;;
+  contents <- Native.Text_buffer_contents b ;;
+  Native.Invoke (fun _ =>
+    let '((priv, parts), inter) := params native contents in
+    Native.Triple priv parts inter) Native.Return).
+
+Definition csi_screen s reply b final := Native.Export (
+  native <- intrinsics_program ;;
+  contents <- Native.Text_buffer_contents b ;;
+  plan <- Native.Invoke (fun _ => csi native (params native contents) final) Native.Return ;;
+  window <- silent_window ;;
+  ops <- screen_operations s reply window ;;
+  run_program ops plan).
+
+Definition osc_buffer reply b := Native.Export (
+  contents <- Native.Text_buffer_contents b ;;
+  match osc contents with
+  | None => Native.Return tt
+  | Some text => Native.Call_callback reply text
+  end).
+
+Definition main := (policy_entries, @run_with, native, operations_for, blank, scroll_up, scroll_down,
+  clamp_screen, linefeed_screen, put_glyph, erase_line, resize_screen, params_buffer, csi_screen, osc_buffer).

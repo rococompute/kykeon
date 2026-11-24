@@ -1,5 +1,7 @@
 module R = Ocaml_tty_reference
-module A = Tty_screen_adapter
+module A = Tty_screen
+module Frozen = Tty_screen_adapter
+let native = A.native ()
 module P = Tty_screen
 let checked = ref 0
 let buffer text = let b=Buffer.create(String.length text)in Buffer.add_string b text;b
@@ -24,16 +26,17 @@ let initialize rows cols cr cc top bot wrap saved alt =
  r.scr.wrap_pending<-wrap;t.scr.wrap_pending<-wrap;r.scr.saved<-saved;t.scr.saved<-saved;
  r,t
 let traced_operations t =
- let ops=A.operations ~reply:(fun text->Buffer.add_string t.Tty.input text;t.in_gen<-t.in_gen+1;R.emit "change"[Buffer.contents t.input])
-  ~window:(fun rows cols->t.ws_rows<-rows;t.ws_cols<-cols)t.Tty.scr in
- {ops with A.blank=(fun rows cols->R.Array.init rows(fun _->R.Array.make cols " "));
-  blank_row=(fun cols->R.Array.make cols " ");row=(fun i->R.Array.get t.scr.grid i);
-  set_row=(fun i row->R.Array.set t.scr.grid i row);grid_row=R.Array.get;
-  cell=R.Array.get;set_cell=R.Array.set}
+ let ops=A.operations_for t.Tty.scr
+  (fun text->Buffer.add_string t.input text;t.in_gen<-t.in_gen+1;R.emit "change"[Buffer.contents t.input])
+  (fun rows cols->t.ws_rows<-rows;t.ws_cols<-cols) in
+ {ops with A.op_blank=(fun rows cols->R.Array.init rows(fun _->R.Array.make cols " "));
+  op_blank_row=(fun cols->R.Array.make cols " ");op_row=(fun i->R.Array.get t.scr.grid i);
+  op_set_row=(fun i row->R.Array.set t.scr.grid i row);op_grid_row=R.Array.get;
+  op_cell=R.Array.get;op_set_cell=R.Array.set}
 type op = Csi of string*char | Resize of int*int | Scroll of bool*int | Clamp | Linefeed | Glyph of string | Erase of int*int*int | Osc of string
 let render_op = function Csi(text,c)->Printf.sprintf "CSI %S %C"text c|Resize(r,c)->Printf.sprintf "resize %d %d"r c|Scroll(up,n)->Printf.sprintf "scroll %b %d"up n|Clamp->"clamp"|Linefeed->"linefeed"|Glyph text->"glyph "^text|Erase(r,a,b)->Printf.sprintf "erase %d %d %d"r a b|Osc text->"osc "^text
 let native_action = function
- |Csi(text,c)->P.csi A.native(P.params {A.native with P.integer=R.int_of_string_opt}text)c
+ |Csi(text,c)->P.csi native(P.params {native with P.integer=R.int_of_string_opt}text)c
  |Resize(r,c)->P.resize r c|Scroll(up,n)->P.scroll up n P.Screen_done|Clamp->P.clamp P.Screen_done
  |Linefeed->P.linefeed P.Screen_done|Glyph text->P.glyph text P.Screen_done|Erase(r,a,b)->P.erase r a b P.Screen_done
  |Osc text->(match P.osc text with None->P.Screen_done|Some reply->P.Screen_reply(reply,P.Screen_done))
@@ -88,11 +91,11 @@ let () =
  List.iter(fun operations->let count=check default operations in for fault=0 to count do ignore(check ~fault default operations)done)
   [[Csi("?1049",'h');Glyph"x";Csi("?1049",'l')];[Csi("?1047;47;1049",'h');Csi("?47;1049",'l')];[Resize(2,2);Resize(5,7)];[Csi("2;3",'r');Scroll(true,2);Scroll(false,1)];[Csi("6",'n');Csi("14",'t')];[Osc"4;?;?";Osc"10;?";Osc"11;?";Osc"12;?";Osc"4;3;?";Osc"4;anything;?"]];
  for a=0 to 255 do for b=0 to 255 do let text=String.init 2(function 0->Char.chr a|_->Char.chr b)in
-  R.reset();let expected=R.params(buffer text)in let trace=List.rev !(R.events)in R.reset();let (priv,ps),inter=P.params {A.native with P.integer=R.int_of_string_opt}text in let actual=priv,ps,inter in
+  R.reset();let expected=R.params(buffer text)in let trace=List.rev !(R.events)in R.reset();let (priv,ps),inter=P.params {native with P.integer=R.int_of_string_opt}text in let actual=priv,ps,inter in
   same "params bytes"(expected,trace)(actual,List.rev !(R.events));R.reset();
   let old=R.create()in old.on_change<-(fun()->());R.osc old(buffer text);let actual=P.osc text in same "OSC bytes"(Buffer.contents old.input)(Option.value actual ~default:"")
  done done;
- List.iter(fun text->same "long params"(R.params(buffer text))(let (priv,ps),inter=P.params A.native text in priv,ps,inter))
+ List.iter(fun text->same "long params"(R.params(buffer text))(let (priv,ps),inter=P.params native text in priv,ps,inter))
   [String.make(1024*1024)' ';String.concat ";"(List.init 100000(fun _->"1:2"))];
  List.iter public_check
   [["abc\r\ndef\tghi\b" ];["\027[?1049hhello";"\027[2;3Hxy";"\027[?1049l\027[6n"];["\027]10;?\007\027]4;3;?\027\\"];["\240\159";"\152\128";"x\195";"\169"];["\027[2;4r";"abcdefghijklmnop\n\n\n";"\027[2S\027[T"];["\027[?6n\027[18t\027[14t\027[16t\027[?1$p"]];
@@ -101,3 +104,35 @@ let () =
   public_check chunks
  done;
  Printf.printf "PASS: %d TTY screen/CSI/OSC/parameter state, array alias, ordered primitive and fault comparisons match original OCaml.\n" !checked
+
+let () =
+ let observe frozen =
+  let terminal = Tty.create ~rows:3 ~cols:5 () in
+  let source = terminal.Tty.scr in
+  let old : Frozen.screen = {
+   rows=source.rows; cols=source.cols; grid=source.grid; alt=source.alt;
+   cr=source.cr; cc=source.cc; top=source.top; bot=source.bot;
+   saved=source.saved; wrap_pending=source.wrap_pending;
+  } in
+  let shifted_row = source.grid.(1) in
+  if frozen then Frozen.scroll_up old 1 else A.scroll_up source 1;
+  let grid = if frozen then old.grid else source.grid in
+  let alias = grid.(0) == shifted_row in
+  let notes = ref [] and failure = Failure "borrowed screen reply" in
+  let key = Lwt.new_key () in
+  let reply text = notes := (text,Lwt.get key) :: !notes; raise failure in
+  let caught =
+   try
+    let input = buffer "6" in
+    Lwt.with_value key (Some 89) (fun () ->
+      if frozen then Frozen.csi old reply input 'n' else A.csi_screen source reply input 'n');
+    false
+   with error -> error == failure
+  in
+  let blank = if frozen then Frozen.blank 1 2 else A.blank 1 2 in
+  alias, caught, List.rev !notes, Array.to_list (Array.map Array.to_list grid),
+  (blank.(0).(0) == blank.(0).(1)), (blank.(0).(0) == grid.(2).(0))
+ in
+ let expected = observe true in
+ if observe false <> expected then failwith "frozen screen row alias or reply stage changed";
+ print_endline "PASS: exact frozen screen scopes preserve shifted row identity, reply stage and exception identity."

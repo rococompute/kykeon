@@ -1,0 +1,42 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native Record screen := {
+  mutable rows : PrimInt63.int;
+  mutable cols : PrimInt63.int;
+  mutable grid : Native.vector (Native.vector string);
+  mutable alt : option (Native.vector (Native.vector string));
+  mutable cr : PrimInt63.int;
+  mutable cc : PrimInt63.int;
+  mutable saved : (PrimInt63.int * PrimInt63.int)%type;
+  mutable wrap_pending : bool;
+  mutable top : PrimInt63.int;
+  mutable bot : PrimInt63.int
+}.
+
+OCaml Native Get screen_rows : screen -> (PrimInt63.int) := "rows".
+OCaml Native Set write_rows : screen -> (PrimInt63.int) -> unit := "rows".
+OCaml Native Get screen_cols : screen -> (PrimInt63.int) := "cols".
+OCaml Native Set write_cols : screen -> (PrimInt63.int) -> unit := "cols".
+OCaml Native Get screen_grid : screen -> (Native.vector (Native.vector string)) := "grid".
+OCaml Native Set write_grid : screen -> (Native.vector (Native.vector string)) -> unit := "grid".
+OCaml Native Get screen_alt : screen -> (option (Native.vector (Native.vector string))) := "alt".
+OCaml Native Set write_alt : screen -> (option (Native.vector (Native.vector string))) -> unit := "alt".
+OCaml Native Get screen_cr : screen -> (PrimInt63.int) := "cr".
+OCaml Native Set write_cr : screen -> (PrimInt63.int) -> unit := "cr".
+OCaml Native Get screen_cc : screen -> (PrimInt63.int) := "cc".
+OCaml Native Set write_cc : screen -> (PrimInt63.int) -> unit := "cc".
+OCaml Native Get screen_saved : screen -> ((PrimInt63.int * PrimInt63.int)%type) := "saved".
+OCaml Native Set write_saved : screen -> ((PrimInt63.int * PrimInt63.int)%type) -> unit := "saved".
+OCaml Native Get screen_wrap_pending : screen -> (bool) := "wrap_pending".
+OCaml Native Set write_wrap_pending : screen -> (bool) -> unit := "wrap_pending".
+OCaml Native Get screen_top : screen -> (PrimInt63.int) := "top".
+OCaml Native Set write_top : screen -> (PrimInt63.int) -> unit := "top".
+OCaml Native Get screen_bot : screen -> (PrimInt63.int) := "bot".
+OCaml Native Set write_bot : screen -> (PrimInt63.int) -> unit := "bot".
+
+OCaml Native External Value raw_make_row : PrimInt63.int -> string -> Native.vector string := "Array.make".
+OCaml Native External Value raw_init_grid : PrimInt63.int -> (PrimInt63.int -> Native.vector string) -> Native.vector (Native.vector string) := "Array.init".
+OCaml Native External Value raw_integer : string -> option PrimInt63.int := "int_of_string_opt".
+OCaml Native External Value raw_decimal : PrimInt63.int -> string := "string_of_int".

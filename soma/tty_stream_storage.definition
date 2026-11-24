@@ -4,7 +4,7 @@ From Stdlib Require Import Strings.String Strings.Ascii.
 
 OCaml Native External Type parser := "Tty_stream.native_parser".
 OCaml Native External Type view := "Tty_stream.native_view".
-OCaml Native External Type screen := "Tty_screen_adapter.screen".
+Import tty_screen_storage.
 OCaml Native External Type grid := "Tty_stream.native_grid".
 OCaml Native External Type int32 := "Int32.t".
 OCaml Native External Type scalar := "Tty_stream.scalar".
@@ -77,11 +77,11 @@ OCaml Native External Callback screen_choice :
 
 OCaml Native External Callback copy_parser : parser -> parser := "Tty_stream.copy_parser".
 OCaml Native External Callback scalar_index : scalar -> PrimInt63.int := "Tty_stream.scalar_index".
-OCaml Native External Callback linefeed : screen -> unit := "Tty_screen_adapter.linefeed".
-OCaml Native External Callback scroll_down : screen -> PrimInt63.int -> unit := "Tty_screen_adapter.scroll_down".
-OCaml Native External Callback put_glyph : screen -> string -> unit := "Tty_screen_adapter.put_glyph".
-OCaml Native External Callback csi : screen -> Native.callback string unit -> Native.text_buffer -> ascii -> unit := "Tty_screen_adapter.csi".
-OCaml Native External Callback osc : Native.callback string unit -> Native.text_buffer -> unit := "Tty_screen_adapter.osc".
+OCaml Native External Callback linefeed : screen -> unit := "Tty_screen.linefeed_screen".
+OCaml Native External Callback scroll_down : screen -> PrimInt63.int -> unit := "Tty_screen.scroll_down".
+OCaml Native External Callback put_glyph : screen -> string -> unit := "Tty_screen.put_glyph".
+OCaml Native External Callback csi : screen -> Native.callback string unit -> Native.text_buffer -> ascii -> unit := "Tty_screen.csi_screen".
+OCaml Native External Callback osc : Native.callback string unit -> Native.text_buffer -> unit := "Tty_screen.osc_buffer".
 OCaml Native External Callback read_word : buffer -> PrimInt63.int -> int32 := "Bytes.get_int32_le".
 OCaml Native External Callback signed_word : int32 -> PrimInt63.int := "Int32.to_int".
 OCaml Native External Callback string_contains : string -> ascii -> bool := "String.contains".
@@ -93,7 +93,7 @@ OCaml Native Build make_intrinsics :
   (string -> PrimInt63.int) -> (string -> PrimInt63.int -> ascii) -> (ascii -> PrimInt63.int) ->
   Native.callback string bool -> intrinsics := "length" "character" "code" "contains_newline".
 
-OCaml Native External Value raw_blank : (PrimInt63.int -> PrimInt63.int -> grid) := "Tty_screen_adapter.blank".
+OCaml Native External Value raw_blank : (PrimInt63.int -> PrimInt63.int -> grid) := "Tty_screen.blank".
 OCaml Native External Value raw_new_buffer : (PrimInt63.int -> Native.text_buffer) := "Buffer.create".
 OCaml Native External Value raw_add_char : (Native.text_buffer -> ascii -> unit) := "Buffer.add_char".
 OCaml Native External Value raw_add_string : (Native.text_buffer -> string -> unit) := "Buffer.add_string".

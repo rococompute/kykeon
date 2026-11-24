@@ -660,7 +660,7 @@ lx/find_expression.ml: ../soma/find_expression.soma ../soma/find_expression.exp 
 lx/find_expression.mli: lx/find_expression.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module find_expression
 
-lx/tty_screen.ml: ../soma/tty_screen.soma ../soma/tty_screen.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py
+lx/tty_screen.ml: ../soma/tty_screen.soma ../soma/tty_screen.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/generate-allocator.py ../soma/tty_screen_storage.definition
 	python3 ../soma/generate-allocator.py --module tty_screen
 
 lx/tty_screen.mli: lx/tty_screen.ml
@@ -702,7 +702,7 @@ lx/tty_stream.ml: ../soma/tty_stream.soma ../soma/tty_stream.exp ../soma/shell_w
 lx/tty_stream.mli: lx/tty_stream.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module tty_stream
 
-lx/tty_stream_native.ml: ../soma/tty_stream_native.soma ../soma/tty_stream_native.exp ../soma/tty_stream_storage.definition ../soma/generate-allocator.py | lx/tty_stream.ml
+lx/tty_stream_native.ml: ../soma/tty_stream_native.soma ../soma/tty_stream_native.exp ../soma/tty_stream_storage.definition ../soma/tty_screen_storage.definition ../soma/generate-allocator.py | lx/tty_stream.ml lx/tty_screen.ml
 	python3 ../soma/generate-allocator.py --module tty_stream_native
 
 lx/tty_stream_native.mli: lx/tty_stream_native.ml

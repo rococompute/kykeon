@@ -1,6 +1,6 @@
 (* Primitive terminal allocation/view access and native record storage. *)
 module P=Tty_policy
-module S=Tty_screen_adapter
+module S=Tty_screen
 module T=Soma_owned_817bbcffc1b62e6f7d92e0ef538fbc6b252618b29f13c9fb96bf8fe6d01aba04
 let native:P.intrinsics={length=String.length;character=String.get;substring=String.sub}
 type ('b,'g,'h,'r) operations={
@@ -35,8 +35,8 @@ let storage={
 let store initial : T.t={
  termios=initial.P.initial_termios;ws_rows=initial.initial_rows;ws_cols=initial.initial_cols;
  input=initial.initial_input;line=initial.initial_line;utf8=initial.initial_utf8;
- scr={S.rows=initial.initial_rows;cols=initial.initial_cols;grid=initial.initial_grid;alt=initial.initial_alt;
-  cr=initial.initial_cr;cc=initial.initial_cc;saved=initial.initial_saved;wrap_pending=initial.initial_wrap;top=initial.initial_top;bot=initial.initial_bot};
+ scr=({rows=initial.initial_rows;cols=initial.initial_cols;grid=initial.initial_grid;alt=initial.initial_alt;
+  cr=initial.initial_cr;cc=initial.initial_cc;saved=initial.initial_saved;wrap_pending=initial.initial_wrap;top=initial.initial_top;bot=initial.initial_bot} : S.screen);
  ps=(match initial.initial_parser_state with P.Initial_ground->Tty_stream.Ground);utf8_need=initial.initial_need;
  on_output=(fun _->());on_change=(fun()->());pgrp=initial.initial_pgrp;total_out=initial.initial_total;in_gen=initial.initial_generation;
 }

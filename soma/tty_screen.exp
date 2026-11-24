@@ -26,3 +26,15 @@ Proof. reflexivity. Qed.
 Theorem private_keyboard_query_unanswered : forall G R native ps inter,
   @csi G R native(Some "?"%char,ps,inter) "u"%char=Screen_wrap false(Screen_state(fun _=>Screen_done)).
 Proof. reflexivity. Qed.
+
+Theorem native_screen_replies_before_continuing : forall G R
+    (ops : @operations G R) text (next : @action G R),
+  execute_step ops (Screen_reply text next) =
+  advance (Native.Call_callback (op_reply ops) text) (fun _ => next).
+Proof. reflexivity. Qed.
+
+Theorem native_screen_loop_uses_live_state : forall G R
+    (ops : @operations G R) (next : view -> @action G R),
+  execute_step ops (Screen_state next) =
+  advance (Native.Call_callback (op_state ops) tt) next.
+Proof. reflexivity. Qed.

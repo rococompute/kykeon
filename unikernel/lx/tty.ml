@@ -12,11 +12,11 @@
 
    Input comes from a driver (scripted keys, or a network session). *)
 
-module Screen = Tty_screen_adapter
+module Screen = Tty_screen
 module Stream = Tty_stream
 module Policy = Tty_policy_adapter
 
-type screen = Screen.screen = {
+type screen = Soma_owned_c9436873a498192dff41f722ed4532ccb7ae7371f5d05acb6d088c76553e0158.t = {
   mutable rows : int;
   mutable cols : int;
   mutable grid : string array array;
@@ -70,17 +70,17 @@ let onlcr = Policy.onlcr
 
 let scroll_up = Screen.scroll_up
 let scroll_down = Screen.scroll_down
-let clamp = Screen.clamp
-let linefeed = Screen.linefeed
+let clamp = Screen.clamp_screen
+let linefeed = Screen.linefeed_screen
 let put_glyph = Screen.put_glyph
 let erase_line = Screen.erase_line
-let resize t rows cols = Screen.resize t.scr rows cols (fun rows cols -> t.ws_rows <- rows; t.ws_cols <- cols)
+let resize t rows cols = Screen.resize_screen t.scr rows cols (fun rows cols -> t.ws_rows <- rows; t.ws_cols <- cols)
 
 (* Bytes the terminal "types back" in answer to a query. *)
 let feed_byte, (write, (type_, (read, (reply, (_, _))))) = Tty_stream_native.commands
-let params = Screen.params
-let csi t b final = Screen.csi t.scr (reply t) b final
-let osc t b = Screen.osc (reply t) b
+let params = Screen.params_buffer
+let csi t b final = Screen.csi_screen t.scr (reply t) b final
+let osc t b = Screen.osc_buffer (reply t) b
 
 let screen_text = Policy.screen_text
 let screen_contains = Policy.screen_contains

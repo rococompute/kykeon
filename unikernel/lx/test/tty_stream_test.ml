@@ -1,7 +1,7 @@
 module R=Ocaml_tty_stream_reference
 module Frozen=Tty_stream_adapter
 module P=Tty_stream
-module S=Tty_screen_adapter
+module S=Tty_screen
 let _, (_, (_, (_, (_, (native, source_factory))))) = Tty_stream_native.commands
 let checked=ref 0
 let buffer text=let b=Stdlib.Buffer.create(String.length text)in Stdlib.Buffer.add_string b text;b
@@ -25,11 +25,11 @@ let rec operations t=
   blank=(fun rows cols->R.emit "blank"[string_of_int rows;string_of_int cols];S.blank rows cols);
   termios=(fun offset->Int32.to_int(R.Bytes.get_int32_le t.Tty.termios offset));
   screen=(function
-   |P.Screen_linefeed->R.screen "linefeed"[](fun()->S.linefeed t.scr)
+   |P.Screen_linefeed->R.screen "linefeed"[](fun()->S.linefeed_screen t.scr)
    |P.Screen_scroll_down n->R.screen "scroll_down"[string_of_int n](fun()->S.scroll_down t.scr n)
    |P.Screen_glyph text->R.screen "glyph"[text](fun()->S.put_glyph t.scr text)
-   |P.Screen_csi(b,c)->R.screen "csi"[Stdlib.Buffer.contents b;String.make 1 c](fun()->S.csi t.scr(fun text->ignore(P.run_with native (operations t)(P.reply text P.Stream_done)))b c)
-   |P.Screen_osc b->R.screen "osc"[Stdlib.Buffer.contents b](fun()->S.osc(fun text->ignore(P.run_with native (operations t)(P.reply text P.Stream_done)))b))}
+   |P.Screen_csi(b,c)->R.screen "csi"[Stdlib.Buffer.contents b;String.make 1 c](fun()->S.csi_screen t.scr(fun text->ignore(P.run_with native (operations t)(P.reply text P.Stream_done)))b c)
+   |P.Screen_osc b->R.screen "osc"[Stdlib.Buffer.contents b](fun()->S.osc_buffer(fun text->ignore(P.run_with native (operations t)(P.reply text P.Stream_done)))b))}
 type command=Feed of char|Write of string|Type of string|Read of int|Reply of string
 let old_execute t=function Feed c->R.feed_byte t c;None|Write text->R.write t text;None|Type text->R.type_ t text;None|Read n->Some(R.read t n)|Reply text->R.reply t text;None
 let execute t command=P.run_with native (operations t)(match command with Feed c->P.Stream_feed(c,P.Stream_done)|Write text->P.Stream_write(text,P.Stream_done)|Type text->P.type_start native text|Read n->P.read n|Reply text->P.reply text P.Stream_done)
@@ -70,9 +70,15 @@ let check ?fault ?(reentrant=false) ?(production=false) mode flags need alias co
   Printf.eprintf "TTY stream mismatch #%d mode=%d flags=%d,%d need=%d alias=%b fault=%s\n" !checked mode(fst flags)(snd flags)need alias(match fault with None->"none"|Some i->string_of_int i);show("old",expected);show("soma",actual);failwith "TTY stream differs"
  end;
  let _,events,_,_,_,_=expected in R.reset();List.length events
-let frozen_terminal (t : Tty.t) : Frozen.t = {
+let frozen_terminal (t : Tty.t) : Frozen.t =
+ let s=t.scr in
+ let screen : Frozen.S.screen = {
+  rows=s.rows;cols=s.cols;grid=s.grid;alt=s.alt;cr=s.cr;cc=s.cc;
+  saved=s.saved;wrap_pending=s.wrap_pending;top=s.top;bot=s.bot;
+ } in
+ {
  termios=t.termios;ws_rows=t.ws_rows;ws_cols=t.ws_cols;
- input=t.input;line=t.line;scr=t.scr;ps=Frozen.Ground;utf8=t.utf8;utf8_need=t.utf8_need;
+ input=t.input;line=t.line;scr=screen;ps=Frozen.Ground;utf8=t.utf8;utf8_need=t.utf8_need;
  on_output=t.on_output;on_change=t.on_change;pgrp=t.pgrp;total_out=t.total_out;in_gen=t.in_gen;
 }
 
