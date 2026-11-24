@@ -8,7 +8,7 @@ prefix='\n'.join('module '+name+'=Textutil_frontend_probe.'+replacement for name
  ('Textutil_sort_command_native','Sort'),
  ('Textutil_transform_command_adapter','Transform'),('Textutil_transform_command','Transform_source'),('Textutil_diff_command_adapter','Diff'),
  ('Textutil_diff_command','Diff_policy'),('Textutil_mktemp_adapter','Mktemp'),('Textutil_mktemp','Mktemp_source'),
- ('Textutil_checksum_adapter','Checksum'),('Textutil_seq_adapter','Seq'),('Textutil_date_adapter','Date'),('Textutil_date_native','Date')])+'\n'
+ ('Textutil_checksum_adapter','Checksum'),('Textutil_checksum','Checksum_source'),('Textutil_seq_adapter','Seq'),('Textutil_date_adapter','Date'),('Textutil_date_native','Date')])+'\n'
 tail=''
 if len(sys.argv)>3:
  if sys.argv[3]!='--plain':raise SystemExit('unknown fixture mode')

@@ -1,0 +1,39 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Local Notation promise := Soma.Handles.promise.
+
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Value read_path : context -> string -> promise (Native.result string string) := "Cmd.read_path".
+OCaml Native Get output : context -> (string -> promise unit) := "out".
+OCaml Native Get diagnostic : context -> (string -> promise unit) := "err".
+OCaml Native External Value has_option : list (string * option string) -> string -> bool := "Cmd.has".
+OCaml Native External Value format_count : PrimInt63.int -> string := "string_of_int".
+
+OCaml Native External Type md5 := "Digestif.MD5.t".
+OCaml Native External Callback digest_md5 : string -> md5 := "Digestif.MD5.digest_string".
+OCaml Native External Callback hex_md5 : md5 -> string := "Digestif.MD5.to_hex".
+
+OCaml Native External Type sha1 := "Digestif.SHA1.t".
+OCaml Native External Callback digest_sha1 : string -> sha1 := "Digestif.SHA1.digest_string".
+OCaml Native External Callback hex_sha1 : sha1 -> string := "Digestif.SHA1.to_hex".
+
+OCaml Native External Type sha224 := "Digestif.SHA224.t".
+OCaml Native External Callback digest_sha224 : string -> sha224 := "Digestif.SHA224.digest_string".
+OCaml Native External Callback hex_sha224 : sha224 -> string := "Digestif.SHA224.to_hex".
+
+OCaml Native External Type sha256 := "Digestif.SHA256.t".
+OCaml Native External Callback digest_sha256 : string -> sha256 := "Digestif.SHA256.digest_string".
+OCaml Native External Callback hex_sha256 : sha256 -> string := "Digestif.SHA256.to_hex".
+
+OCaml Native External Type sha384 := "Digestif.SHA384.t".
+OCaml Native External Callback digest_sha384 : string -> sha384 := "Digestif.SHA384.digest_string".
+OCaml Native External Callback hex_sha384 : sha384 -> string := "Digestif.SHA384.to_hex".
+
+OCaml Native External Type sha512 := "Digestif.SHA512.t".
+OCaml Native External Callback digest_sha512 : string -> sha512 := "Digestif.SHA512.digest_string".
+OCaml Native External Callback hex_sha512 : sha512 -> string := "Digestif.SHA512.to_hex".
+
+OCaml Native External Type blake2b := "Digestif.BLAKE2B.t".
+OCaml Native External Callback digest_blake2b : string -> blake2b := "Digestif.BLAKE2B.digest_string".
+OCaml Native External Callback hex_blake2b : blake2b -> string := "Digestif.BLAKE2B.to_hex".

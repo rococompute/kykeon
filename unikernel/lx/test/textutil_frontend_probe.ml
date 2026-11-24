@@ -136,6 +136,10 @@ module Checksum=struct
  include Real_checksum
  let run ctx algorithm opts files=emit"checksum-algorithm"[alias expected_algorithm algorithm;algorithm];runner"checksum"(fun ctx opts files->Real_checksum.run ctx algorithm opts files)ctx opts files
 end
+module Checksum_source=struct
+ include Textutil_checksum
+ let run_native ctx algorithm opts files=emit"checksum-algorithm"[alias expected_algorithm algorithm;algorithm];runner"checksum"(fun ctx opts files->Textutil_checksum.run_native ctx algorithm opts files)ctx opts files
+end
 module Seq=struct
  include Real_seq
  let run args=emit"sequence"[alias expected_arguments args];match !seq_override with Some result->result|None->Real_seq.run args

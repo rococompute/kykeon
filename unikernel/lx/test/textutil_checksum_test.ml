@@ -21,8 +21,8 @@ let run ?fault ?(mutate=false) original algo args stdin files =
   run=(fun _ ~stdin:_ ~out:_->assert false)}in
  let action()=if original then O.checksum algo ctx args else
   match Cmd.getopt spec args with Error e->Cmd.usage ctx (algo^"sum")e 1|Ok(opts,files)->
-  A.run_with {A.read=O.read_path ctx;digest=(fun kind text->O.emit "digest"[algo;text];A.native_digest kind text);out=ctx.out;error=ctx.err}
-    algo(A.options opts)files in
+  P.run_with {P.read=O.read_path ctx;digest_text=(fun kind text->O.emit "digest"[algo;text];P.native_digest kind text);out=ctx.out;error=ctx.err}
+    algo(P.options opts)files in
  let result=capture(fun()->Lwt_main.run(action()))in result,List.rev !(O.events),!input,files_view()
 let check ?fault ?mutate algo args stdin files =
  let expected=run ?fault ?mutate true algo args stdin files in
@@ -51,11 +51,11 @@ let report_check mode opts rc bad missing =
     (if mode="bad"&&not(Cmd.has opts "status")then ctx.out "f: FAILED\n"
      else if mode="missing"&&not(Cmd.has opts "ignore-missing")then ctx.out "f: FAILED open or read\n"else Lwt.return_unit)
      >>=fun()->O.report "sha256" ctx opts rc bad missing
-   else let policy=A.options opts in
+   else let policy=P.options opts in
     let action=if mode="bad"then P.verified_result "sha256"policy[][]rc bad missing "f" "wrong" "actual"
       else if mode="missing"then P.missing_result "sha256"policy[][]rc bad missing "f"
       else P.Checksum_files("sha256",policy,[],rc,bad,missing)in
-    A.run_from {A.read=(fun _->assert false);digest=(fun _ _->assert false);out=ctx.out;error=ctx.err}action in
+    P.run_from {P.read=(fun _->assert false);digest_text=(fun _ _->assert false);out=ctx.out;error=ctx.err}action in
   capture(fun()->Lwt_main.run(action())),List.rev !(O.events)in
  same "signed warning/status counters"(run true)(run false)
 let ()=

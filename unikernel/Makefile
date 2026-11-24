@@ -672,7 +672,7 @@ lx/textutil_mktemp.ml: ../soma/textutil_mktemp.soma ../soma/textutil_mktemp.exp 
 lx/textutil_mktemp.mli: lx/textutil_mktemp.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module textutil_mktemp
 
-lx/textutil_checksum.ml: ../soma/textutil_checksum.soma ../soma/textutil_checksum.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/generate-allocator.py
+lx/textutil_checksum.ml: ../soma/textutil_checksum_primitives.definition ../soma/textutil_checksum.soma ../soma/textutil_checksum.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/shell_scan.soma ../soma/shell_scan.exp ../soma/shell_glob.soma ../soma/shell_glob.exp ../soma/textutil_core.soma ../soma/textutil_core.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module textutil_checksum
 
 lx/textutil_checksum.mli: lx/textutil_checksum.ml

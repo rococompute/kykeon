@@ -3,6 +3,8 @@
     native primitives. Accepted but historically ignored flags stay ignored. *)
 Import shell_words shell_scan shell_glob textutil_core.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import textutil_checksum_primitives.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -70,4 +72,72 @@ Definition checksum_step decimal action := match action with
         | inr _ => missing_result algo options files rest rc bad missing path
         | inl content => Checksum_digest (algorithm_kind algo) content (fun actual => verified_result algo options files rest rc bad missing path hash actual) end) end end
 | _ => action end.
-Definition main := (algorithm_kind,algorithm_tag,parse_listing,output_checksum,checksum_start,checksum_step,checksum_report,missing_result,verified_result).
+Local Notation promise := Soma.Handles.promise.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- c ;; d" := (Native.Bind c (fun x => d))
+  (at level 100, c at next level, right associativity).
+
+Definition encode {Digest : Type} (digest : Native.callback string Digest) hex text :=
+  sum <- Native.Call_callback digest text ;; Native.Call_callback hex sum.
+
+Definition digest_program kind text :=
+  match kind with
+  | Digest_md5 => encode digest_md5 hex_md5 text
+  | Digest_sha1 => encode digest_sha1 hex_sha1 text
+  | Digest_sha224 => encode digest_sha224 hex_sha224 text
+  | Digest_sha256 => encode digest_sha256 hex_sha256 text
+  | Digest_sha384 => encode digest_sha384 hex_sha384 text
+  | Digest_sha512 => encode digest_sha512 hex_sha512 text
+  | Digest_blake2b => encode digest_blake2b hex_blake2b text
+  end.
+Definition native_digest kind text := Native.Export (digest_program kind text).
+Definition digest name text := Native.Export (digest_program (algorithm_kind name) text).
+
+Record operations := {
+  read : string -> promise (Native.result string string);
+  digest_text : Native.callback digest_kind (Native.callback string string);
+  out : string -> promise unit;
+  error : string -> promise unit
+}.
+Definition run_step operations (decimal : word -> string) (run : Native.callback checksum_action (promise word)) action :=
+  match action with
+  | Checksum_done status => Native.Promise_return status
+  | Checksum_out text next => Native.Promise_bind (fun _ => out operations text)
+      (fun _ => Native.Export (Native.Call_callback run next))
+  | Checksum_error text next => Native.Promise_bind (fun _ => error operations text)
+      (fun _ => Native.Export (Native.Call_callback run next))
+  | Checksum_read path next => Native.Promise_bind (fun _ => read operations path)
+      (fun reply => Native.Export (Native.Call_callback run (next (match reply with
+        | Native.Ok text => inl text
+        | Native.Error message => inr message
+        end))))
+  | Checksum_digest kind text next => rendered <- Native.Call_callback2 (digest_text operations) kind text ;;
+      Native.Call_callback run (next rendered)
+  | phase => Native.Call_callback run (checksum_step decimal phase)
+  end.
+
+Definition run_program operations action :=
+  decimal <- Native.Call_callback format_count tt ;;
+  loop <- Native.New_callback (run_step operations decimal) ;;
+  Native.Call_callback loop action.
+Definition run_from operations action := Native.Export (run_program operations action).
+Definition run_with operations algo opts files := Native.Export (
+  run_program operations (checksum_start algo opts files)).
+
+Definition select_options (has : list (string * option string) -> string -> bool) opts :=
+  Build_checksum_options (has opts "c") (has opts "b")
+    (has opts "tag") (has opts "quiet") (has opts "status") (has opts "ignore-missing").
+Definition options opts := Native.Export (
+  has <- Native.Call_callback has_option tt ;; Native.Return (select_options has opts)).
+
+Definition run_native ctx algo opts files := Native.Export (
+  read_file <- Native.Call_callback read_path tt ;;
+  stdout <- Native.Call_callback output ctx ;;
+  stderr <- Native.Call_callback diagnostic ctx ;;
+  render <- Native.New_callback2 (fun _ kind text => digest_program kind text) ;;
+  let ops := Build_operations (read_file ctx) render stdout stderr in
+  has <- Native.Call_callback has_option tt ;;
+  run_program ops (checksum_start algo (select_options has opts) files)).
+
+Definition main := (algorithm_kind,algorithm_tag,parse_listing,output_checksum,checksum_start,checksum_step,
+  checksum_report,missing_result,verified_result,native_digest,digest,run_from,run_with,options,run_native).

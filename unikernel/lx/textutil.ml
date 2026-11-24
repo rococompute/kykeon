@@ -14,7 +14,7 @@ let days, (months_long, (_, (_, (strftime, (parse_date, date_options))))) =
   Textutil_date_native.commands
 module SQ = Textutil_seq_adapter
 module MT = Textutil_mktemp
-module CS = Textutil_checksum_adapter
+module CS = Textutil_checksum
 module DC = Textutil_diff_command
 module SC = Textutil_sort_command_native
 module ST = Textutil_stream_command_native
@@ -46,7 +46,7 @@ let frontend_native = {
    runner_comm=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Comm opts operands);
    runner_diff=(fun formatter ctx opts operands->DC.native_run ctx formatter opts operands);
    runner_cmp=(fun ctx opts operands->TC.run TC.native ctx Textutil_transform_command.Cmp opts operands);runner_mktemp=(snd MT.native_services);
-   runner_checksum=(fun algorithm ctx opts files->CS.run ctx algorithm opts files)};
+   runner_checksum=(fun algorithm ctx opts files->CS.run_native ctx algorithm opts files)};
   tac_text=P.tac_text;reverse_text=P.reverse_text;strftime};
  getopt=(fun table args->getopt ?numeric:table.Textutil_options.numeric table.Textutil_options.options args);
  head_arguments=ST.head_arguments;diff_arguments=Textutil_diff_command.rewrite_arguments;
