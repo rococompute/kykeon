@@ -1,12 +1,40 @@
 #!/usr/bin/env python3
-"""Compile actual production envelope glue against instrumented native leaves."""
+"""Exercise the production checked providers with the original instrumented leaves."""
 from pathlib import Path
 import sys
-s=Path(sys.argv[1]).read_text()
-a=s.index('  let path_arg i =',s.index('let syscall th nr'))
-b=s.index('  let filesystem action',a)
-c=s.index('  | Dispatch.Sys_getsockopt ->')
-d=s.index('  | Dispatch.Sys_sendto',c)
-e=s.index('  | Dispatch.Sys_unknown ->')
-f=s.index('\n(* ---------------- the thread loop',e)
-Path(sys.argv[2]).write_text('open Kernel_envelope_native\nlet path th nr i=\n let p=th.proc in let a i=reg th i in\n'+s[a:b]+' path_arg i\nlet syscall th nr category=\n let p=th.proc in let a i=reg th i in match category with\n'+s[c:d]+s[e:f]+' | _ -> invalid_arg "envelope category"\n')
+
+source = Path(sys.argv[1]).read_text()
+start = source.index("let syscall_path_log ")
+stop = source.index("let syscall_routes", start)
+loggers = source[start:stop]
+Path(sys.argv[2]).write_text('''open Kernel_envelope_native
+module Support = Kernel_syscall_support
+
+let path_provider = Support.path_provider (fun ?max:_ address -> Guest.cstring address) trace
+let unknown_provider = Support.unknown_provider Hashtbl.mem Hashtbl.replace nsys enosys
+
+let socket_provider = Support.socket_factory
+  (fun descriptor ~pair ~internet ~other -> match descriptor.obj.k with
+   | Sockpair state -> pair state.creator_pid
+   | Sock socket -> internet socket
+   | Other -> other ())
+  (fun socket -> socket.serr) (fun socket -> socket.stype)
+  (fun socket error -> socket.serr <- error)
+  (fun view clear_error level option data length ->
+    Socket_memory.perform ~clear_error (Socket.get_option view level option data length))
+''' + loggers + '''
+let path th nr index =
+  let proc = th.proc in
+  let arg i = reg th i in
+  path_provider (syscall_path_log proc th nr) (fun name ->
+    filesystem_perform (Filesystem.expand_path filesystem_native proc name
+      (fun value -> Filesystem.Fs_done value))) arg index
+
+let syscall th nr category =
+  let proc = th.proc in
+  let arg i = reg th i in
+  match category with
+  | Dispatch.Sys_getsockopt -> ret (socket_provider arg (get_fd proc))
+  | Dispatch.Sys_unknown -> ret (unknown_provider nr (fun () -> syscall_unsupported_log proc nr))
+  | _ -> invalid_arg "envelope category"
+''')

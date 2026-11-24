@@ -1,0 +1,128 @@
+(** Typed access to native paths, socket options and unsupported-syscall reporting. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_envelope_inspect kernel_socket_runtime_native kernel_syscall_support_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation step := (socket_step fd sock socket_view (unit -> unit)).
+Local Abbreviation clear_hook := (unit -> unit).
+Local Abbreviation option_effects D S := (socket_effects D S socket_view clear_hook).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition trace_at (read : reference bool -> bool) trace (_ : unit) := read trace.
+Definition member_at (check : Native.table word unit -> word -> bool) table nr (_ : unit) := check table nr.
+Definition record_at (write : Native.table word unit -> word -> unit -> unit) table nr (_ : unit) :=
+  write table nr tt.
+
+Definition path_using (build : (arguments * ((word -> string) * ((unit -> bool) *
+    ((string -> unit) * (string -> string))))) -> path_effects)
+    (run : path_effects -> word -> string) (read : word -> string) (trace : unit -> bool)
+    (info : string -> unit) (expand : string -> string) (arg : arguments) (index : word) :=
+  run (build (arg,(read,(trace,(info,expand))))) index.
+
+Definition cstring_with (apply : guest_cstring * (option nat * word) -> string)
+    (read : guest_cstring) address := apply (read,(None,address)).
+
+Definition path_provider (read : guest_cstring) (trace : reference bool) := Native.Export (
+  expose <- Native.Call_callback (borrow _ _) tt ;;
+  apply <- Native.Call_callback (borrow _ _) tt ;;
+  raw_trace <- Native.Call_callback (read_ref bool) tt ;;
+  run <- Native.Call_callback execute_path tt ;;
+  Native.Return (path_using (expose path_fields) run (cstring_with (apply read_cstring) read) (trace_at raw_trace trace))).
+
+Definition unknown_using
+    (build : (unit -> bool) * ((unit -> unit) * (unit -> unit)) -> unknown_effects)
+    (run : unknown_effects -> word -> word)
+    (check : Native.table word unit -> word -> bool)
+    (write : Native.table word unit -> word -> unit -> unit)
+    (table : Native.table word unit) (error number : word) (warn : unit -> unit) :=
+  run (build (member_at check table number,(record_at write table number,warn))) error.
+
+Definition unknown_provider
+    (check : Native.table word unit -> word -> bool)
+    (write : Native.table word unit -> word -> unit -> unit)
+    (table : Native.table word unit) (error : word) := Native.Export (
+  expose <- Native.Call_callback (borrow _ _) tt ;;
+  run <- Native.Call_callback unimplemented tt ;;
+  Native.Return (unknown_using (expose unknown_fields) run check write table error)).
+
+Definition inspect (kind : fd -> okind)
+    (choose : (unit -> step) -> (unit -> step) -> (unit -> step) -> (unit -> step) -> (unit -> step) ->
+      (word -> step) -> (unit -> step) -> (unit -> step) -> (unit -> step) -> (unit -> step) ->
+      (unit -> step) -> (unit -> step) -> (sock -> step) -> okind -> step)
+    descriptor pair internet other :=
+  choose other other other other other pair other other other other other other internet (kind descriptor).
+
+Definition clear_with {S} (set : S -> word -> unit) socket (_ : unit) :=
+  set socket 0%uint63.
+
+(** Each role has its own closure. The native backend shares closed callbacks per
+    role and bytecode constructs a callback for each use. *)
+Definition noop (missing other : noop_role -> bool) role : clear_hook :=
+  if missing role then Native.opaque (fun (_ : unit) => Native.opaque tt)
+  else if other role then Native.opaque (fun (_ : unit) => tt)
+  else Native.opaque (fun token => Native.opaque (Native.opaque token)).
+
+Definition perform_get
+    (execute : (socket_callable word * (option (string -> option word) * (option clear_hook * socket_action word))) -> word)
+    (driver : socket_callable word)
+    (plan : socket_view -> word -> word -> word -> word -> socket_action word)
+    view clear level option data length :=
+  execute (driver,(None,(Some clear,plan view level option data length))).
+
+Local Abbreviation socket_arguments D S :=
+  (arguments * ((word -> option D) * ((descriptor_inspector D S (socket_step D S socket_view clear_hook)) *
+   ((S -> word) * ((S -> word) * ((word -> socket_view) *
+   ((word -> word -> socket_view) * ((unit -> socket_view) * ((unit -> socket_view) *
+   ((noop_role -> clear_hook) * ((S -> clear_hook) *
+   (socket_view -> clear_hook -> word -> word -> word -> word -> word))))))))))))%type.
+
+Definition socket_using {D S} (build : socket_arguments D S -> option_effects D S)
+    (execute : option_effects D S -> word) inspect error kind pair internet missing other
+    noop clear perform arg lookup :=
+  execute (build (arg,(lookup,(inspect,(error,(kind,(pair,(internet,(missing,(other,(noop,(clear,perform)))))))))))).
+
+Definition make_socket {D S : Type}
+    (inspect : descriptor_inspector D S (socket_step D S socket_view clear_hook))
+    (error kind : S -> word) (set : S -> word -> unit)
+    (perform : socket_view -> clear_hook -> word -> word -> word -> word -> word) :=
+  pair <- Native.Call_callback (borrow _ _) tt ;;
+  internet <- Native.Call_callback (borrow _ _) tt ;;
+  missing <- Native.Call_callback (borrow _ _) tt ;;
+  other <- Native.Call_callback (borrow _ _) tt ;;
+  missing_role <- Native.Call_callback (borrow _ _) tt ;;
+  other_role <- Native.Call_callback (borrow _ _) tt ;;
+  build <- Native.Call_callback (borrow _ _) tt ;;
+  execute <- Native.Call_callback (execute_socket D S) tt ;;
+  Native.Return (socket_using (build (socket_fields D S)) execute inspect error kind
+    (pair pair_view) (fun k e => internet internet_view (k,e)) (missing missing_view) (other other_view)
+    (noop (missing_role is_missing_noop) (other_role is_other_noop))
+    (clear_with set) perform).
+
+Definition socket_factory {D S : Type}
+    (inspect : descriptor_inspector D S (socket_step D S socket_view clear_hook))
+    (error kind : S -> word) (set : S -> word -> unit)
+    (perform : socket_view -> clear_hook -> word -> word -> word -> word -> word) :=
+  Native.Export (make_socket inspect error kind set perform).
+
+Definition socket_provider (_ : unit) := Native.Export (
+  error <- Native.Call_callback socket_error tt ;;
+  kind <- Native.Call_callback socket_kind tt ;;
+  project <- Native.Call_callback descriptor_object tt ;;
+  project_kind <- Native.Call_callback object_kind tt ;;
+  choose <- Native.Call_callback (choose_socket step) tt ;;
+  label <- Native.Call_callback label_inspector
+    (inspect (fun descriptor => project_kind (project descriptor)) choose) ;;
+  set <- Native.Call_callback store_error tt ;;
+  execute_option <- Native.Call_callback (borrow _ _) tt ;;
+  driver <- Native.Call_callback perform_option tt ;;
+  plan <- Native.Call_callback get_option tt ;;
+  make_socket label error kind set
+    (perform_get (execute_option perform_with) driver plan)).
+
+Definition flush_with {R} (flush : unit -> unit) (next : unit -> R) :=
+  Native.Export (Native.Invoke flush (fun _ => Native.tail_invoke next)).
+
+Definition main := (path_provider, unknown_provider, @socket_factory, socket_provider, @flush_with).

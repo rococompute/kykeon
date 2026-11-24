@@ -1,0 +1,237 @@
+Import kernel_syscall.
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+(** Native operation families. The dispatch case selects actions before the corresponding
+    effect provider is constructed, just as in the original syscall entry point. *)
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation arguments := (nat -> word).
+
+Set Implicit Arguments.
+
+Record routes (P T R F I D E W C S Y N M MS : Type) := {
+  process : T -> P;
+  read_register : T -> arguments;
+  path_argument : P -> T -> word -> arguments -> nat -> string;
+  result : word -> R;
+  file_run : arguments -> (nat -> string) -> F -> R;
+  io_run : T -> arguments -> I -> R;
+  descriptor_run : P -> arguments -> D -> word;
+  event_run : arguments -> E -> word;
+  poll_run : T -> arguments -> W -> R;
+  process_run : arguments -> (nat -> string) -> T -> P -> C -> R;
+  signal_run : arguments -> S -> R;
+  system_run : T -> arguments -> Y -> R;
+  network_run : T -> arguments -> N -> R;
+  map_run : P -> M -> R;
+  map_state : P -> MS;
+  signed32 : word -> word;
+  map_brk : MS -> word -> M;
+  map_mmap : word -> word -> word -> word -> word -> word -> word -> word -> M;
+  map_high_munmap : MS -> word -> word -> M;
+  map_high_madvise : MS -> word -> word -> word -> M;
+  map_shared_unmap : arguments -> P -> R;
+  map_mremap : MS -> word -> word -> word -> word -> M;
+  map_dontneed : MS -> word -> word -> M;
+  close : P -> word -> word;
+  flock : arguments -> P -> word;
+  flush_cache : (unit -> R) -> R;
+  clone : T -> word -> word -> word -> word -> word -> R;
+  futex : arguments -> T -> R;
+  socket_option : arguments -> P -> word;
+  unimplemented : P -> word -> word;
+  plan_openat : P -> F;
+  plan_read : P -> I;
+  plan_write : P -> I;
+  plan_vector_io : P -> bool -> I;
+  plan_positional_io : P -> bool -> I;
+  plan_seek : D;
+  plan_getdents : P -> I;
+  plan_stat_at : P -> bool -> F;
+  plan_stat : P -> F;
+  plan_access_at : P -> F;
+  plan_readlink_at : P -> F;
+  plan_getcwd : P -> F;
+  plan_chdir : P -> F;
+  plan_fchdir : P -> F;
+  plan_mkdir_at : P -> F;
+  plan_unlink_at : P -> F;
+  plan_rename_at : P -> F;
+  plan_symlink_at : P -> F;
+  plan_link_at : P -> F;
+  plan_truncate : P -> F;
+  plan_statfs : unit -> F;
+  plan_dup : D;
+  plan_dup3 : D;
+  plan_fcntl : unit -> D;
+  plan_pipe : P -> I;
+  plan_ioctl : unit -> D;
+  plan_eventfd : P -> E;
+  plan_timer_create : P -> E;
+  plan_timer_set : P -> E;
+  plan_timer_get : unit -> E;
+  plan_memfd : P -> F;
+  plan_epoll_create : P -> E;
+  plan_epoll_ctl : P -> E;
+  plan_epoll_wait : P -> bool -> W;
+  plan_ppoll : P -> W;
+  plan_pselect : unit -> W;
+  plan_close_range : D;
+  plan_execve : C;
+  plan_exit : C;
+  plan_exit_group : C;
+  plan_wait4 : C;
+  plan_set_tid_address : C;
+  plan_getpid : C;
+  plan_getppid : C;
+  plan_gettid : C;
+  plan_getresid : C;
+  plan_getgroups : C;
+  plan_setpgid : C;
+  plan_getpgid : C;
+  plan_setsid : C;
+  plan_umask : C;
+  plan_prctl : C;
+  plan_signal : P -> bool -> bool -> S;
+  plan_sigaction : P -> S;
+  plan_invalid_sigprocmask : word -> S;
+  plan_sigprocmask : T -> S;
+  plan_sigaltstack : T -> S;
+  plan_sigsuspend : T -> S;
+  plan_sigpending : unit -> S;
+  plan_sigtimedwait : unit -> S;
+  plan_sigreturn : T -> S;
+  plan_clock_gettime : unit -> Y;
+  plan_clock_getres : unit -> Y;
+  plan_gettimeofday : unit -> Y;
+  plan_nanosleep : unit -> Y;
+  plan_clock_nanosleep : unit -> Y;
+  plan_yield : unit -> Y;
+  plan_affinity : unit -> Y;
+  plan_uname : unit -> Y;
+  plan_getlimit : bool -> Y;
+  plan_getusage : unit -> Y;
+  plan_times : unit -> Y;
+  plan_sysinfo : unit -> Y;
+  plan_getrandom : unit -> Y;
+  plan_socketpair : P -> N;
+  plan_socket : P -> N;
+  plan_connect : P -> N;
+  plan_bind : P -> N;
+  plan_sockname : P -> bool -> N;
+  plan_sendto : P -> N;
+  plan_recvfrom : P -> N;
+  plan_message_io : P -> bool -> N
+}.
+
+Definition dispatch_with {P T R F I D E W C S Y N M MS}
+    (routes : routes P T R F I D E W C S Y N M MS)
+    (select : word -> arguments -> word -> syscall_kind)
+    (high_base high_top : word) (th : T) (number : word) : R :=
+  let p := process routes th in
+  let a i := read_register routes th (Native.opaque i) in
+  let path i := path_argument routes p th number a (Native.opaque i) in
+  match select high_base a number with
+  | Sys_return value => result routes value
+  | Sys_openat => file_run routes a path (plan_openat routes p)
+  | Sys_close => result routes (close routes p (a 0))
+  | Sys_read => io_run routes th a (plan_read routes p)
+  | Sys_write => io_run routes th a (plan_write routes p)
+  | Sys_vector_io write_mode => io_run routes th a (plan_vector_io routes p write_mode)
+  | Sys_positional_io read_mode => io_run routes th a (plan_positional_io routes p read_mode)
+  | Sys_seek => result routes (descriptor_run routes p a (plan_seek routes))
+  | Sys_getdents => io_run routes th a (plan_getdents routes p)
+  | Sys_stat_at legacy_stat => file_run routes a path (plan_stat_at routes p legacy_stat)
+  | Sys_stat => file_run routes a path (plan_stat routes p)
+  | Sys_access_at => file_run routes a path (plan_access_at routes p)
+  | Sys_readlink_at => file_run routes a path (plan_readlink_at routes p)
+  | Sys_getcwd => file_run routes a path (plan_getcwd routes p)
+  | Sys_chdir => file_run routes a path (plan_chdir routes p)
+  | Sys_fchdir => file_run routes a path (plan_fchdir routes p)
+  | Sys_mkdir_at => file_run routes a path (plan_mkdir_at routes p)
+  | Sys_unlink_at => file_run routes a path (plan_unlink_at routes p)
+  | Sys_rename_at => file_run routes a path (plan_rename_at routes p)
+  | Sys_symlink_at => file_run routes a path (plan_symlink_at routes p)
+  | Sys_link_at => file_run routes a path (plan_link_at routes p)
+  | Sys_truncate => file_run routes a path (plan_truncate routes p)
+  | Sys_statfs => file_run routes a path (plan_statfs routes tt)
+  | Sys_dup => result routes (descriptor_run routes p a (plan_dup routes))
+  | Sys_dup3 => result routes (descriptor_run routes p a (plan_dup3 routes))
+  | Sys_fcntl => result routes (descriptor_run routes p a (plan_fcntl routes tt))
+  | Sys_pipe => io_run routes th a (plan_pipe routes p)
+  | Sys_ioctl => result routes (descriptor_run routes p a (plan_ioctl routes tt))
+  | Sys_eventfd => result routes (event_run routes a (plan_eventfd routes p))
+  | Sys_timer_create => result routes (event_run routes a (plan_timer_create routes p))
+  | Sys_timer_set => result routes (event_run routes a (plan_timer_set routes p))
+  | Sys_timer_get => result routes (event_run routes a (plan_timer_get routes tt))
+  | Sys_memfd => file_run routes a path (plan_memfd routes p)
+  | Sys_epoll_create => result routes (event_run routes a (plan_epoll_create routes p))
+  | Sys_epoll_ctl => result routes (event_run routes a (plan_epoll_ctl routes p))
+  | Sys_epoll_wait legacy_wait => poll_run routes th a (plan_epoll_wait routes p legacy_wait)
+  | Sys_ppoll => poll_run routes th a (plan_ppoll routes p)
+  | Sys_pselect => poll_run routes th a (plan_pselect routes tt)
+  | Sys_brk => map_run routes p (map_brk routes (map_state routes p) (a 0))
+  | Sys_mmap =>
+      map_run routes p (map_mmap routes high_base high_top
+        (a 0) (a 1) (a 2) (a 3) (signed32 routes (a 4)) (a 5))
+  | Sys_high_munmap => map_run routes p (map_high_munmap routes (map_state routes p) (a 0) (a 1))
+  | Sys_high_madvise => map_run routes p (map_high_madvise routes (map_state routes p) (a 0) (a 1) (a 2))
+  | Sys_munmap => map_shared_unmap routes a p
+  | Sys_mremap => map_run routes p (map_mremap routes (map_state routes p) (a 0) (a 1) (a 2) (a 3))
+  | Sys_dontneed => map_run routes p (map_dontneed routes (map_state routes p) (a 0) (a 1))
+  | Sys_close_range => result routes (descriptor_run routes p a (plan_close_range routes))
+  | Sys_flock => result routes (flock routes a p)
+  | Sys_sync_cache => flush_cache routes (fun _ => result routes 0%uint63)
+  | Sys_clone => clone routes th (a 0) (a 1) (a 2) (a 3) (a 4)
+  | Sys_execve => process_run routes a path th p (plan_execve routes)
+  | Sys_exit => process_run routes a path th p (plan_exit routes)
+  | Sys_exit_group => process_run routes a path th p (plan_exit_group routes)
+  | Sys_wait4 => process_run routes a path th p (plan_wait4 routes)
+  | Sys_set_tid_address => process_run routes a path th p (plan_set_tid_address routes)
+  | Sys_getpid => process_run routes a path th p (plan_getpid routes)
+  | Sys_getppid => process_run routes a path th p (plan_getppid routes)
+  | Sys_gettid => process_run routes a path th p (plan_gettid routes)
+  | Sys_getresid => process_run routes a path th p (plan_getresid routes)
+  | Sys_getgroups => process_run routes a path th p (plan_getgroups routes)
+  | Sys_setpgid => process_run routes a path th p (plan_setpgid routes)
+  | Sys_getpgid => process_run routes a path th p (plan_getpgid routes)
+  | Sys_setsid => process_run routes a path th p (plan_setsid routes)
+  | Sys_umask => process_run routes a path th p (plan_umask routes)
+  | Sys_prctl => process_run routes a path th p (plan_prctl routes)
+  | Sys_signal is_tgkill is_kill => signal_run routes a (plan_signal routes p is_tgkill is_kill)
+  | Sys_sigaction => signal_run routes a (plan_sigaction routes p)
+  | Sys_invalid_sigprocmask => signal_run routes a (plan_invalid_sigprocmask routes high_base)
+  | Sys_sigprocmask => signal_run routes a (plan_sigprocmask routes th)
+  | Sys_sigaltstack => signal_run routes a (plan_sigaltstack routes th)
+  | Sys_sigsuspend => signal_run routes a (plan_sigsuspend routes th)
+  | Sys_sigpending => signal_run routes a (plan_sigpending routes tt)
+  | Sys_sigtimedwait => signal_run routes a (plan_sigtimedwait routes tt)
+  | Sys_sigreturn => signal_run routes a (plan_sigreturn routes th)
+  | Sys_clock_gettime => system_run routes th a (plan_clock_gettime routes tt)
+  | Sys_clock_getres => system_run routes th a (plan_clock_getres routes tt)
+  | Sys_gettimeofday => system_run routes th a (plan_gettimeofday routes tt)
+  | Sys_nanosleep => system_run routes th a (plan_nanosleep routes tt)
+  | Sys_clock_nanosleep => system_run routes th a (plan_clock_nanosleep routes tt)
+  | Sys_yield => system_run routes th a (plan_yield routes tt)
+  | Sys_affinity => system_run routes th a (plan_affinity routes tt)
+  | Sys_futex => futex routes a th
+  | Sys_uname => system_run routes th a (plan_uname routes tt)
+  | Sys_getlimit legacy_limit => system_run routes th a (plan_getlimit routes legacy_limit)
+  | Sys_getusage => system_run routes th a (plan_getusage routes tt)
+  | Sys_times => system_run routes th a (plan_times routes tt)
+  | Sys_sysinfo => system_run routes th a (plan_sysinfo routes tt)
+  | Sys_getrandom => system_run routes th a (plan_getrandom routes tt)
+  | Sys_socketpair => network_run routes th a (plan_socketpair routes p)
+  | Sys_socket => network_run routes th a (plan_socket routes p)
+  | Sys_connect => network_run routes th a (plan_connect routes p)
+  | Sys_bind => network_run routes th a (plan_bind routes p)
+  | Sys_sockname local_name => network_run routes th a (plan_sockname routes p local_name)
+  | Sys_getsockopt => result routes (socket_option routes a p)
+  | Sys_sendto => network_run routes th a (plan_sendto routes p)
+  | Sys_recvfrom => network_run routes th a (plan_recvfrom routes p)
+  | Sys_message_io send_mode => network_run routes th a (plan_message_io routes p send_mode)
+  | Sys_unknown => result routes (unimplemented routes p number)
+  end.
+
+Definition main := @dispatch_with.

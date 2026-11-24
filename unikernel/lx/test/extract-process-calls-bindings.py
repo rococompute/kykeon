@@ -2,7 +2,8 @@
 """Compile the current production bridge and selected arms against fake resources."""
 from pathlib import Path
 import sys
-source=Path(sys.argv[1]).read_text()
+from syscall_projection import route_fields
+source, signature = (Path(path).read_text() for path in sys.argv[1:3])
 header='''(* Extracted from current kernel.ml, test-only primitive resources. *)
 module R=Ocaml_kernel_process_calls_reference
 open R
@@ -35,8 +36,17 @@ end
 start=source.index('module Process_calls =')
 end=source.index('(* ---------------- the system call table',start)
 bridge=source[start:end]
-start=source.index('  | Dispatch.Sys_execve ->')
-end=source.index('  | Dispatch.Sys_signal',start)
-arms=source[start:end]
+fields = route_fields(signature, source, "process_run", "Process_calls", {
+    "process": "(fun thread -> thread.proc)",
+    "read_register": "(fun _ index -> a index)",
+    "path_argument": "(fun _ _ _ _ index -> path_arg index)",
+})
 startup=source[source.index('let start_init ~argv'):]
-Path(sys.argv[2]).write_text(header+bridge+'\nlet syscall th path_arg a call=let p=th.proc in match call with\n'+arms+' |_->assert false\n'+startup)
+entry = '''
+let syscall th path_arg a kind =
+  let routes = Kernel_syscall_dispatch.{
+''' + fields + '''
+  } in
+  Kernel_syscall_dispatch.dispatch_with routes (fun _ _ _ -> kind) 0 0 th 0
+'''
+Path(sys.argv[3]).write_text(header + bridge + entry + startup)

@@ -819,3 +819,13 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_creation_provider.ml
 
 /unikernel/lx/kernel_creation_provider.mli
+
+/unikernel/lx/kernel_syscall_support_native_*.manifest
+
+/unikernel/lx/kernel_syscall_dispatch.ml
+
+/unikernel/lx/kernel_syscall_dispatch.mli
+
+/unikernel/lx/kernel_syscall_support.ml
+
+/unikernel/lx/kernel_syscall_support.mli

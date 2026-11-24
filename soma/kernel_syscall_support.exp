@@ -1,0 +1,7 @@
+Theorem trace_reads_its_live_reference : forall read trace,
+  trace_at read trace tt = read trace.
+Proof. reflexivity. Qed.
+
+Theorem clear_error_uses_the_original_socket : forall S (set : S -> PrimInt63.int -> unit) socket,
+  clear_with set socket tt = set socket 0%uint63.
+Proof. reflexivity. Qed.

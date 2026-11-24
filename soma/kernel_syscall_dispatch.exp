@@ -1,0 +1,14 @@
+Theorem dispatch_clone_uses_current_registers :
+  forall (P T R F I D E W C S Y N M MS : Type)
+    (operations : routes P T R F I D E W C S Y N M MS) high_base high_top th,
+  let a := read_register operations th in
+  dispatch_with operations classify high_base high_top th 220%uint63 =
+    clone operations th (a 0) (a 1) (a 2) (a 3) (a 4).
+Proof. reflexivity. Qed.
+
+Theorem dispatch_compatibility_return_does_not_read_an_argument :
+  forall (P T R F I D E W C S Y N M MS : Type)
+    (operations : routes P T R F I D E W C S Y N M MS) high_base high_top th,
+  dispatch_with operations classify high_base high_top th 435%uint63 =
+    result operations (PrimInt63.sub 0%uint63 38%uint63).
+Proof. reflexivity. Qed.

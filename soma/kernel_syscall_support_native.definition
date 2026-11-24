@@ -1,0 +1,68 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_envelope_inspect kernel_socket_runtime_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation arguments := (nat -> word).
+OCaml Native External Value borrow : forall A R : Type, Native.callback A R -> A -> R := "Fun.id".
+OCaml Native Callable guest_cstring Optional max := forall (max : option nat), word -> string.
+OCaml Native Apply read_cstring : guest_cstring -> option nat -> word -> string.
+OCaml Native External Value read_ref : forall A : Type, reference A -> A := "Stdlib.(!)".
+
+OCaml Native External Type path_effects := "Kernel_envelope.path_effects".
+OCaml Native Build path_fields :
+  arguments -> (word -> string) -> (unit -> bool) -> (string -> unit) ->
+  (string -> string) -> path_effects :=
+  "path_arg_read" "cstring" "trace" "info" "expand".
+OCaml Native External Value execute_path : path_effects -> word -> string := "Kernel_envelope.path_arg".
+
+OCaml Native External Type unknown_effects := "Kernel_envelope.unknown_effects".
+OCaml Native Build unknown_fields :
+  (unit -> bool) -> (unit -> unit) -> (unit -> unit) -> unknown_effects := "mem" "replace" "warn".
+OCaml Native External Value unimplemented : unknown_effects -> word -> word := "Kernel_envelope.unimplemented".
+OCaml Native External Type socket_effects (D : Type; S : Type; V : Type; C : Type) := "Kernel_envelope.socket_effects".
+OCaml Native External Type socket_step (D : Type; S : Type; V : Type; C : Type) := "Kernel_envelope.socket_action".
+OCaml Native External Type noop_role := "Kernel_envelope.noop_role".
+OCaml Native Tag is_missing_noop : noop_role -> bool := "Kernel_envelope.Noop_missing" 0.
+OCaml Native Tag is_other_noop : noop_role -> bool := "Kernel_envelope.Noop_other" 0.
+OCaml Native External Type socket_view := "Kernel_socket.socket_view".
+Local Abbreviation clear_hook := (unit -> unit).
+Local Abbreviation option_step := (socket_step fd sock socket_view clear_hook).
+OCaml Native Constructor pair_view : word -> socket_view := "Kernel_socket.Socket_pair" 1.
+OCaml Native Constructor internet_view : word -> word -> socket_view := "Kernel_socket.Socket_internet" 2.
+OCaml Native Constructor missing_view : unit -> socket_view := "Kernel_socket.Socket_missing" 0.
+OCaml Native Constructor other_view : unit -> socket_view := "Kernel_socket.Socket_other" 0.
+OCaml Native Get AsFunction descriptor_object : fd -> obj := "obj".
+OCaml Native Get AsFunction object_kind : obj -> okind := "k".
+OCaml Native Get AsFunction socket_error : sock -> word := "serr".
+OCaml Native Get AsFunction socket_kind : sock -> word := "stype".
+OCaml Native Set AsFunction store_error : sock -> word -> unit := "serr".
+OCaml Native Variant Dispatch choose_socket :
+  forall R : Type,
+    (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) ->
+    (word -> R) -> (unit -> R) -> (unit -> R) -> (unit -> R) ->
+    (unit -> R) -> (unit -> R) -> (unit -> R) -> (sock -> R) -> okind -> R :=
+  ["Reg" DiscardPayload; "Dirh" DiscardPayload; "Tty" DiscardPayload;
+   "PipeR" DiscardPayload; "PipeW" DiscardPayload; "Sockpair" ReadFields ["creator_pid"];
+   "Event" DiscardPayload; "Epoll" DiscardPayload; "Timer" DiscardPayload; "Null"; "Zero"; "Rand"; "Sock"].
+OCaml Native Wrap AtFullApplication label_inspector :
+  (fd -> (word -> option_step) -> (sock -> option_step) -> (unit -> option_step) -> option_step) ->
+  descriptor_inspector fd sock option_step.
+OCaml Native Build socket_fields :
+  forall D S : Type,
+  arguments -> (word -> option D) ->
+  descriptor_inspector D S (socket_step D S socket_view clear_hook) ->
+  (S -> word) -> (S -> word) -> (word -> socket_view) ->
+  (word -> word -> socket_view) -> (unit -> socket_view) -> (unit -> socket_view) ->
+  (noop_role -> clear_hook) -> (S -> clear_hook) ->
+  (socket_view -> clear_hook -> word -> word -> word -> word -> word) -> socket_effects D S socket_view clear_hook :=
+  "arg" "lookup" "inspect" "error" "kind" "pair" "internet_view" "missing" "other_view"
+  "noop" "clear" "perform".
+OCaml Native External Value execute_socket :
+  forall D S : Type, socket_effects D S socket_view clear_hook -> word := "Kernel_envelope.getsockopt_with".
+OCaml Native External Value get_option : socket_view -> word -> word -> word -> word -> socket_action word :=
+  "Kernel_socket.get_option".
+OCaml Native External Value perform_option : socket_callable word := "Kernel_socket_runtime.perform".
+OCaml Native Apply perform_with :
+  socket_callable word -> option (string -> option word) -> option clear_hook -> socket_action word -> word.
