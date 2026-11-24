@@ -1,0 +1,7 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+
+OCaml Native External Value iter_ranges :
+  (PrimInt63.int * PrimInt63.int -> unit) ->
+  list (PrimInt63.int * PrimInt63.int) -> unit := "List.iter".

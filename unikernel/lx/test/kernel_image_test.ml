@@ -1,6 +1,13 @@
 module I=Kernel_image
 module R=Ocaml_kernel_image_reference
-module Native=Kernel_image_adapter.Make(R.Memory)
+module Frozen=Kernel_image_adapter.Make(R.Memory)
+module Native=Kernel_image
+let memory : Native.memory_operations = {
+  make_bad = (fun message -> R.Memory.Bad message);
+  move = R.Memory.raw_memmove;
+  new_space = R.Memory.space_new;
+  free_space = R.Memory.space_free;
+}
 open R
 let segments values=List.map(fun(a,n,w)->((a,n),w))values
 let effects p={
@@ -18,7 +25,7 @@ let effects p={
  clear_owned=(fun()->p.owned_space<-None);clear_high=(fun()->p.hvm<-None);
  log_shared=(fun len priv lo hi->Log.info(fun m->m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x"p.pid(len lsr 20)priv lo hi));
  log_private=(fun lo hi len priv->Log.info(fun m->m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x"p.pid lo hi(len lsr 20)priv)) }
-let claim p segs=match Native.perform(effects p)(I.claim 1(segments segs))with
+let claim p segs=match Native.perform memory (effects p)(I.claim 1(segments segs))with
  | I.Image_fresh->`Fresh|I.Image_shared false->`Shared None|I.Image_shared true->`Shared p.gspace|I.Image_private->`Private p.gspace
 let window=Option.map(fun g->g.Guest.lo,g.hi,g.delta,g.cow_lo,g.cow_hi)
 let result=function `Fresh->`Fresh|`Shared g->`Shared(window g)|`Private g->`Private(window g)
@@ -48,12 +55,12 @@ let same label expected actual=incr checked;
 let check ?failure mode refs owner owned allocation space free reserve segs=
  let capture f=capture ?failure mode refs owner owned allocation space free reserve segs f in
  same "claim"(capture(fun p->result(R.claim_fixed p ~ino:1 segs)))(capture(fun p->result(claim p segs)));
- same "leave"(capture(fun p->R.leave_fixed p))(capture(fun p->Native.perform(effects p)(I.leave p.fixed)));
- same "release"(capture(fun p->R.release_all p))(capture(fun p->Native.perform(effects p)(I.release_all p.maps)));
+ same "leave"(capture(fun p->R.leave_fixed p))(capture(fun p->Native.perform memory (effects p)(I.leave p.fixed)));
+ same "release"(capture(fun p->R.release_all p))(capture(fun p->Native.perform memory (effects p)(I.release_all p.maps)));
  same "drop"(capture(fun p->R.drop_space p))(capture(fun p->
   let high=Option.map(fun h->h.owner,h.chunks)p.hvm in
   let owned=Option.map(fun(a,b,c)->((a,b),c))p.owned_space in
-  Native.perform(effects p)(I.drop_space p.pid high owned)))
+  Native.perform memory (effects p)(I.drop_space p.pid high owned)))
 let ()=
  let plans=[[];[0x400000,4096,false];[0x400000,8192,true];
    [0x400000,4096,false;0x401000,8192,true;0x403000,4096,false];
@@ -72,3 +79,77 @@ let ()=
      (Random.State.bool rng)(Random.State.bool rng)segs
  done;
  Printf.printf "PASS: %d image claim/ownership/cleanup result and effect/final-state comparisons match original OCaml, including allocation failures, refcount wrapping, overlap, edge-page copies and fault prefixes.\n" !checked
+
+let frozen_effects (e : _ I.effects) = {
+  Frozen.lookup = e.lookup;
+  snapshot = e.snapshot;
+  spans = e.spans;
+  is_free = e.is_free;
+  allocate = e.allocate;
+  release = e.release;
+  reserve = e.reserve;
+  holes = e.holes;
+  refs = e.refs;
+  remove = e.remove;
+  register = e.register;
+  add_fixed = e.add_fixed;
+  clear_fixed = e.clear_fixed;
+  add_maps = e.add_maps;
+  clear_maps = e.clear_maps;
+  space = e.space;
+  window = e.window;
+  clear_window = e.clear_window;
+  owned = e.owned;
+  clear_owned = e.clear_owned;
+  clear_high = e.clear_high;
+  log_shared = e.log_shared;
+  log_private = e.log_private
+}
+
+let plan_for_release result =
+  let ranges = List.init 3 (fun index -> index + 10, 1024 * (index + 1)) in
+  let weak = Weak.create 1 in
+  Weak.set weak 0 (Some ranges);
+  I.Image_release_many (ranges, I.Image_clear_fixed (I.Image_done result)), weak
+
+let () =
+  let run frozen fail_second =
+    let process = make 0 false in
+    let result = Bytes.to_string (Bytes.make 8192 'i') in
+    let plan, owner = plan_for_release result in
+    let reason = Failure "release range" and trace = ref [] in
+    let note address size =
+      Gc.full_major ();
+      Gc.full_major ();
+      trace := (address, size, Weak.check owner 0) :: !trace
+    in
+    let ops = { (effects process) with
+      I.release = (fun address size ->
+        note address size;
+        if address = 11 && fail_second then raise reason);
+      clear_fixed = (fun () -> note 99 0)
+    } in
+    let ok =
+      try
+        let value = if frozen then Frozen.perform (frozen_effects ops) plan
+          else I.perform memory ops plan in
+        if value != result then failwith "image provider changed the direct response";
+        true
+      with raised when raised == reason -> false
+    in
+    ok, List.rev !trace
+  in
+  List.iter (fun fail_second ->
+    let expected = run true fail_second in
+    let actual = run false fail_second in
+    if actual <> expected then begin
+      let dump label (_, trace) =
+        List.iter (fun (address, size, alive) ->
+          Printf.eprintf "%s range %d size %d owner %b\n" label address size alive) trace
+      in
+      dump "frozen" expected;
+      dump "Soma" actual;
+      failwith "frozen image range lifetime/fault trace differs"
+    end
+  ) [false; true];
+  print_endline "PASS: exact frozen image iteration argument lifetimes, prefix faults, and result/exception identities."

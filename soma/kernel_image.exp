@@ -15,3 +15,14 @@ Proof. reflexivity. Qed.
 Theorem empty_space_drop_clears_in_order : forall F pid,
   @drop_space F pid None None = Image_clear_high (Image_clear_owned (Image_space zero (Image_clear_window (Image_done tt)))).
 Proof. reflexivity. Qed.
+
+Theorem native_image_release_uses_original_iteration : forall F A memory
+    (ops : @effects F) ranges (next : image_action F A),
+  execute_step memory ops (Image_release_many ranges next) = release_ranges ops ranges next.
+Proof. reflexivity. Qed.
+
+Theorem native_image_bad_preserves_exception_provider : forall F A
+    memory (ops : @effects F) message,
+  execute_step memory ops (@Image_bad F A message) =
+  Native.Invoke (fun _ => make_bad memory message) Native.Throw.
+Proof. reflexivity. Qed.

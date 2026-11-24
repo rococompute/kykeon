@@ -28,12 +28,12 @@ module Lifecycle = Kernel_lifecycle
 module Lifecycle_runtime = Kernel_lifecycle
 module Process = Kernel_process
 module Image = Kernel_image
-module Image_runtime = Kernel_image_adapter.Make(struct
-  exception Bad = Elf.Bad
-  let raw_memmove = Guest.raw_memmove
-  let space_new = Guest.space_new
-  let space_free = Guest.space_free
-end)
+let image_memory : Image.memory_operations = {
+  make_bad = (fun message -> Elf.Bad message);
+  move = Guest.raw_memmove;
+  new_space = Guest.space_new;
+  free_space = Guest.space_free;
+}
 module Memory = Kernel_memory
 module Memory_runtime = Kernel_memory_adapter.Make(Guest)
 module Mapping = Kernel_mapping
@@ -516,7 +516,7 @@ let make_cow_child ~(parent : proc) p = Kernel_high_init_adapter.cow_child high_
 let image_segments segments = List.map (fun (address,length,writable) -> ((address,length),writable)) segments
 
 let image_effects p = {
-  Image_runtime.lookup = (fun inode -> Hashtbl.find_opt fixed_images inode);
+  Image.lookup = (fun inode -> Hashtbl.find_opt fixed_images inode);
   snapshot = (fun f -> { Image.image_low = fst f.span; image_high = snd f.span;
     image_segments = image_segments f.segs; image_refs = f.refs });
   spans = (fun () -> Hashtbl.fold (fun _ f acc -> f.span::acc) fixed_images []);
@@ -535,15 +535,15 @@ let image_effects p = {
   log_private = (fun low high length private_address -> Log.info (fun m -> m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x" (p).process_state.Process.proc_pid low high (length lsr 20) private_address))
 }
 
-let release_all p = Image_runtime.perform (image_effects p) (Image.release_all (p).process_state.Process.proc_maps)
-let leave_fixed p = Image_runtime.perform (image_effects p) (Image.leave (p).process_state.Process.proc_fixed)
+let release_all p = Image.perform image_memory (image_effects p) (Image.release_all (p).process_state.Process.proc_maps)
+let leave_fixed p = Image.perform image_memory (image_effects p) (Image.leave (p).process_state.Process.proc_fixed)
 let drop_space p =
   let high = Option.map (fun h -> (h).high_state.Memory.space_owner,(h).high_state.Memory.space_chunks) (p).process_state.Process.proc_hvm in
   let owned = Option.map (fun (space,private_address,length) -> ((space,private_address),length)) (process_owned (p)) in
-  Image_runtime.perform (image_effects p) (Image.drop_space (p).process_state.Process.proc_pid high owned)
+  Image.perform image_memory (image_effects p) (Image.drop_space (p).process_state.Process.proc_pid high owned)
 
 let claim_fixed p ~ino segs =
-  match Image_runtime.perform (image_effects p) (Image.claim ino (image_segments segs)) with
+  match Image.perform image_memory (image_effects p) (Image.claim ino (image_segments segs)) with
   | Image.Image_fresh -> `Fresh
   | Image.Image_shared false -> `Shared None
   | Image.Image_shared true -> `Shared (p).process_state.Process.proc_gspace

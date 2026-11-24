@@ -313,7 +313,7 @@ lx/kernel_memory.ml: ../soma/kernel_memory.soma ../soma/kernel_memory.exp ../som
 lx/kernel_memory.mli: lx/kernel_memory.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_memory
 
-lx/kernel_image.ml: ../soma/kernel_image.soma ../soma/kernel_image.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_image.ml: ../soma/kernel_image.soma ../soma/kernel_image.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py ../soma/kernel_image_native.definition
 	python3 ../soma/generate-allocator.py --module kernel_image
 
 lx/kernel_image.mli: lx/kernel_image.ml

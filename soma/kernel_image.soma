@@ -1,6 +1,8 @@
 (** Fixed-image ownership/placement and process-memory teardown. Storage and
     machine operations are explicit requests, including failure-prefix effects. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
+Import kernel_image_native.
 From Stdlib Require Import List Bool Strings.String.
 Import kernel_policy.
 Import ListNotations.
@@ -127,4 +129,97 @@ Definition drop_space {F} pid high owned : image_action F unit :=
         (Image_clear_owned (Image_space zero (Image_clear_window (Image_done tt))))) end in
   let finish := Image_clear_high finish in
   match high with None => finish | Some (owner,chunks) => if eq owner pid then Image_release_many chunks finish else finish end.
-Definition main := (@claim,@leave,@leave_step,@release_all,@drop_space).
+
+
+Record memory_operations := {
+  make_bad : string -> exception_value;
+  move : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> unit;
+  new_space : PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int;
+  free_space : PrimInt63.int -> unit
+}.
+
+Section Execution.
+Context {F : Type}.
+Local Notation word := PrimInt63.int.
+Record effects := {
+  lookup : word -> option F;
+  snapshot : F -> image_state;
+  spans : unit -> list (word * word);
+  is_free : word -> word -> bool;
+  allocate : word -> option word;
+  release : word -> word -> unit;
+  reserve : word -> word -> bool;
+  holes : word -> word -> list (word * word);
+  refs : F -> word -> unit;
+  remove : word -> unit;
+  register : word -> word -> word -> list (Native.triple word word bool) -> unit;
+  add_fixed : word -> unit;
+  clear_fixed : unit -> unit;
+  add_maps : list (word * word) -> unit;
+  clear_maps : unit -> unit;
+  space : word -> unit;
+  window : word -> word -> word -> unit;
+  clear_window : unit -> unit;
+  owned : word -> word -> word -> unit;
+  clear_owned : unit -> unit;
+  clear_high : unit -> unit;
+  log_shared : word -> word -> word -> word -> unit;
+  log_private : word -> word -> word -> word -> unit
+}.
+
+Definition advance {A B} (callback : unit -> B) (next : B -> image_action F A) :=
+  Native.Invoke callback (fun value => Native.Return (Native.Continue (next value))).
+
+Definition flat_segment (entry : image_segment) :=
+  let '((address, length), writable) := entry in Native.Triple address length writable.
+
+Definition release_ranges {A} (ops : effects) ranges (next : image_action F A) :=
+  Native.Bind (Native.Call_callback iter_ranges tt) (fun iter =>
+    advance (fun _ =>
+      let result := iter (fun '(address, length) => release ops address length) ranges in
+      snd (Native.opaque (ranges, result)))
+      (fun _ => next)).
+
+Definition execute_step {A} (memory : memory_operations) (ops : effects) (action : image_action F A) :=
+  match action with
+  | Image_done value => Native.Return (Native.Finish value)
+  | Image_bad message => Native.Invoke (fun _ => make_bad memory message) Native.Throw
+  | Image_lookup inode next => advance (fun _ => lookup ops inode) next
+  | Image_snapshot image next => advance (fun _ => snapshot ops image) next
+  | Image_spans next => advance (spans ops) next
+  | Image_free address length next => advance (fun _ => is_free ops address length) next
+  | Image_allocate length next => advance (fun _ => allocate ops length) next
+  | Image_release address length next => advance (fun _ => release ops address length) (fun _ => next)
+  | Image_release_many ranges next => release_ranges ops ranges next
+  | Image_reserve address length next => advance (fun _ => reserve ops address length) next
+  | Image_holes low high next => advance (fun _ => holes ops low high) next
+  | Image_new_space low high address next => advance (fun _ => new_space memory low high address) next
+  | Image_free_space address next => advance (fun _ => free_space memory address) (fun _ => next)
+  | Image_copy destination source length next => advance (fun _ => move memory destination source length) (fun _ => next)
+  | Image_refs image count next => advance (fun _ => refs ops image count) (fun _ => next)
+  | Image_remove inode next => advance (fun _ => remove ops inode) (fun _ => next)
+  | Image_register inode low high segments next =>
+      advance (fun _ => register ops inode low high (List.map flat_segment segments)) (fun _ => next)
+  | Image_add_fixed inode next => advance (fun _ => add_fixed ops inode) (fun _ => next)
+  | Image_clear_fixed next => advance (clear_fixed ops) (fun _ => next)
+  | Image_add_maps ranges next => advance (fun _ => add_maps ops ranges) (fun _ => next)
+  | Image_clear_maps next => advance (clear_maps ops) (fun _ => next)
+  | Image_space address next => advance (fun _ => space ops address) (fun _ => next)
+  | Image_window low high delta next => advance (fun _ => window ops low high delta) (fun _ => next)
+  | Image_clear_window next => advance (clear_window ops) (fun _ => next)
+  | Image_owned address private_address length next =>
+      advance (fun _ => owned ops address private_address length) (fun _ => next)
+  | Image_clear_owned next => advance (clear_owned ops) (fun _ => next)
+  | Image_clear_high next => advance (clear_high ops) (fun _ => next)
+  | Image_log_shared length address low high next =>
+      advance (fun _ => log_shared ops length address low high) (fun _ => next)
+  | Image_log_private low high length address next =>
+      advance (fun _ => log_private ops low high length address) (fun _ => next)
+  | Image_leave_list inodes next => Native.Return (Native.Continue (leave_step inodes next))
+  end.
+
+Definition perform {A} memory (ops : effects) (initial : image_action F A) :=
+  Native.Export (Native.Loop (execute_step memory ops) initial).
+End Execution.
+
+Definition main := (@perform,@claim,@leave,@leave_step,@release_all,@drop_space).
