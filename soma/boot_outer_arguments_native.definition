@@ -10,6 +10,7 @@ OCaml Native Construct raw_console : unit -> console := "Raw".
 OCaml Native Construct screen_console : unit -> console := "Screen".
 OCaml Native Construct quiet_console : unit -> console := "Quiet".
 Local Notation console_values := (list (string * console))%type.
+OCaml Native External Value shared_console_occurrence : console_values := "Platform.console_occurrence".
 
 OCaml Native External Type info := "Lx.Boot_arguments.info".
 OCaml Native External Type string_schema := "Lx.Boot_arguments.string_schema".

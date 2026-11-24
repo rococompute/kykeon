@@ -3548,6 +3548,30 @@ def render_pinbox_root(destination, products):
             "  json_call call seen remember files_of checkout_of walk diff\n").encode()
 
 
+def boot_console_literal(runtime, bindings):
+    recipe = re.search(r'^let console_occurrence raw screen quiet =\n  ([^\n]+)$',
+                       runtime, re.MULTILINE)
+    if recipe is None:
+        raise RuntimeError("Missing checked console occurrence")
+    expression = recipe.group(1)
+    tokens = re.findall(r'\("([a-z]+)", (raw|screen|quiet)\)', expression)
+    if (len(tokens) != 3 or len({case for _, case in tokens}) != 3
+            or re.fullmatch(r'[a-z"(), :\[\]]+', expression) is None
+            or re.sub(r'\("[a-z]+", (raw|screen|quiet)\)|::|[()\s]|\[\]', '',
+                      expression)):
+        raise RuntimeError("Unexpected checked console occurrence representation")
+    tags = {}
+    for _, case in tokens:
+        constructor = re.search(
+            rf'^\(\* native boot_outer_arguments_native\.{case}_console \*\)\n'
+            rf'let [^\n]+ =\n  fun [a-z0-9]+ -> (`[A-Z][a-z]*)$',
+            bindings, re.MULTILINE)
+        if constructor is None:
+            raise RuntimeError("Missing checked console constructor: " + case)
+        tags[case] = constructor.group(1)
+    return "[" + "; ".join(f'("{name}", {tags[case]})' for name, case in tokens) + "]"
+
+
 def render_boot_outer(module, products):
     coordinator = (
         "let boot_arguments = Boot_outer_arguments.create ()\n"
@@ -3597,6 +3621,9 @@ def render_boot_outer(module, products):
     products.pop(module + "_bindings.mli", None)
     interface = products.pop(module + ".mli").decode()
     runtime = products.pop(module + ".ml").decode()
+    if module == "boot_outer_arguments":
+        literal = boot_console_literal(runtime, bindings)
+        adapter = adapter.replace("end\n", f"  let console_occurrence = {literal}\nend\n")
     binding_module = module.capitalize() + "_bindings"
     projection = f"  Checked.{entry}\n"
     if module == "boot_outer_logging":

@@ -26,7 +26,7 @@ Definition prepare :=
   raw <- call raw_console tt ;;
   screen <- call screen_console tt ;;
   quiet <- call quiet_console tt ;;
-  let enum := console_occurrence raw screen quiet in
+  enum <- call shared_console_occurrence tt ;;
   create <- call create tt ;;
   string_option <- Native.New_callback (fun _ spec =>
     info <- call string_info spec ;;
@@ -65,4 +65,4 @@ Definition prepare :=
   Native.Return (fun (_ : unit) => create ops raw screen quiet enum).
 
 Definition native := Native.Export prepare.
-Definition main := native.
+Definition main := (console_occurrence, native).
