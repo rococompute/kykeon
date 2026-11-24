@@ -682,6 +682,11 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/vfs_path_runtime.ml
 /unikernel/lx/vfs_path_runtime.mli
+/unikernel/lx/vfs.ml
+/unikernel/lx/vfs_root_runtime.ml
+/unikernel/lx/vfs_root_runtime.mli
+/unikernel/lx/vfs_root_runtime_bindings.ml
+/unikernel/lx/vfs_root_runtime_native_*.manifest
 
 /unikernel/lx/shell_runtime_top.ml
 

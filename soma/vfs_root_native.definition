@@ -1,0 +1,132 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation entries := (Native.table string node).
+
+OCaml Native External Type backend := "Sys.backend_type".
+OCaml Native External Value backend_type : backend := "Sys.backend_type".
+OCaml Native Tag is_native : backend -> bool := "Sys.Native" 0.
+OCaml Native External Value zero_timestamp : timestamp := "Float.of_string" With "0.".
+OCaml Native External Value read_cell : forall A : Type, reference A -> A := "Stdlib.(!)".
+OCaml Native External Value store_counter :
+  reference word -> reference word -> word -> reference word :=
+  "Fun.const" Composing "Stdlib.(:=)" After 1.
+
+OCaml Native External Type node_configuration := "Vfs_creation.configuration".
+OCaml Native Get initial_links : node_configuration -> word := "initial_links".
+OCaml Native External Type creation_primitives (K : Type; N : Type; H : Type) :=
+  "Vfs_creation.primitives".
+Local Abbreviation creation := (creation_primitives kind node (reference word)).
+OCaml Native Build build_creation :
+  (unit -> word) -> (word -> reference word) ->
+  (node_configuration -> reference word -> kind -> word -> node) -> creation :=
+  "counter" "store" "construct".
+OCaml Native External Value construct_node :
+  reference word -> kind -> word -> timestamp -> word -> node := "Vfs_storage.node_factory".
+OCaml Native External Value mk_with : creation -> kind -> word -> node := "Vfs_creation.make".
+OCaml Native Constructor directory : entries -> kind := "Dir" 1.
+
+OCaml Native External Type disk_device := "Blk.t".
+OCaml Native External Type view (F : Type; M : Type) := "Vfs_content.view".
+OCaml Native External Type content_fields
+    (N : Type; F : Type; M : Type; B : Type; D : Type; C : Type) := "Vfs_content.operations".
+Local Abbreviation content_ops := (content_fields node kind data buffer disk_device timestamp).
+OCaml Native Build build_content :
+  (node -> view kind data) -> (data -> buffer) -> (data -> word) ->
+  (buffer -> word) -> (string -> word) -> (word -> ascii -> buffer) -> (string -> buffer) ->
+  (buffer -> word -> word -> string) -> (buffer -> word -> word -> ascii -> unit) ->
+  (buffer -> word -> buffer -> word -> word -> unit) ->
+  (data -> buffer -> unit) -> (data -> word -> unit) -> (kind -> buffer -> word -> unit) ->
+  (buffer -> word -> word -> node) -> (unit -> timestamp) -> (node -> timestamp -> unit) ->
+  (word -> buffer -> word -> word -> unit) -> (unit -> option disk_device) ->
+  (disk_device -> word -> word -> promise string) ->
+  (disk_device -> word -> word -> word -> promise unit) -> (word -> exception_value) ->
+  content_ops :=
+  "kind" "buffer" "mem_size" "length" "text_length" "make_bytes" "of_string" "substring"
+  "fill" "blit" "put_buffer" "put_size" "store_memory" "make_file" "clock" "put_mtime"
+  "poke" "disk" "disk_read_string" "disk_read_guest" "error".
+
+OCaml Native Variant Dispatch select_buffer :
+  (unit -> buffer) -> (buffer -> buffer) -> data -> buffer :=
+  ["Disk" DiscardPayload; "Mem" ReadFields ["b"]].
+OCaml Native Variant Dispatch select_size :
+  (unit -> word) -> (word -> word) -> data -> word :=
+  ["Disk" DiscardPayload; "Mem" ReadFields ["size"]].
+OCaml Native Tag is_mem : data -> bool := "Mem" 1.
+OCaml Native Tag is_file : kind -> bool := "File" 1.
+OCaml Native Inline Set set_buffer : data -> buffer -> bool := "Mem" "b".
+OCaml Native Inline Set set_size : data -> word -> bool := "Mem" "size".
+OCaml Native Inline Set set_file_data : kind -> data -> bool := "File" "data".
+OCaml Native Set AsFunction set_mtime : node -> timestamp -> unit := "mtime".
+
+OCaml Native External Value content_view : node -> view kind data := "Vfs_projection.content_view".
+OCaml Native External Value bytes_length : buffer -> word := "Bytes.length".
+OCaml Native External Value string_length : string -> word := "String.length".
+OCaml Native External Value bytes_make : word -> ascii -> buffer := "Bytes.make".
+OCaml Native External Value bytes_of_string : string -> buffer := "Bytes.of_string".
+OCaml Native External Value bytes_sub : buffer -> word -> word -> string := "Bytes.sub_string".
+OCaml Native External Value bytes_fill : buffer -> word -> word -> ascii -> unit := "Bytes.fill".
+OCaml Native External Value bytes_blit : buffer -> word -> buffer -> word -> word -> unit := "Bytes.blit".
+OCaml Native External Value memory_file : buffer -> word -> kind := "Vfs_storage.memory_file".
+OCaml Native External Value inode_error : word -> exception_value := "Vfs_storage.inode_error".
+OCaml Native External Value poke : word -> buffer -> word -> word -> unit := "Guest.poke_sub".
+OCaml Native External Value read_string_disk : disk_device -> word -> word -> promise string := "Blk.read_string".
+OCaml Native External Value read_guest_disk : disk_device -> word -> word -> word -> promise unit := "Blk.read_into_guest".
+
+OCaml Native External Value content_size : content_ops -> node -> word := "Vfs_content.size".
+OCaml Native External Value content_mode : content_ops -> node -> word := "Vfs_content.mode".
+OCaml Native External Value content_dtype : content_ops -> node -> word := "Vfs_content.dtype".
+OCaml Native External Value content_to_mem : content_ops -> node -> promise buffer := "Vfs_content.to_mem".
+OCaml Native External Value content_read_string : content_ops -> node -> promise string := "Vfs_content.read_string".
+OCaml Native External Value content_pread_guest :
+  content_ops -> node -> word -> word -> word -> promise word := "Vfs_content.pread_guest".
+OCaml Native External Value content_ensure_cap : content_ops -> option data -> word -> unit := "Vfs_content.ensure_cap".
+OCaml Native External Value content_write_bytes :
+  content_ops -> node -> word -> buffer -> word -> word -> promise word := "Vfs_content.write_bytes".
+OCaml Native External Value content_truncate : content_ops -> node -> word -> promise unit := "Vfs_content.truncate".
+OCaml Native External Value content_new_file : content_ops -> word -> string -> node := "Vfs_content.new_file".
+OCaml Native External Value default_mode : word := "Vfs_content.default_file_mode".
+OCaml Native External Value content_write_file :
+  (string -> node -> unit) -> (string -> node) -> string -> string -> unit := "Vfs_content.write_file".
+
+OCaml Native External Type path_fields (N : Type; H : Type; C : Type) := "Vfs_path.operations".
+Local Abbreviation path_ops := (path_fields node entries timestamp).
+OCaml Native External Value path_factory :
+  node -> (kind -> word -> node) -> reference (unit -> timestamp) -> unit -> path_ops :=
+  "Vfs_path_runtime.make_operations".
+OCaml Native External Type lexical_fields := "Vfs_path.lexical_operations".
+OCaml Native External Value path_lexical : lexical_fields := "Vfs_path.native_lexical".
+OCaml Native External Value path_normalize : lexical_fields -> string -> string -> string := "Vfs_path.normalize".
+OCaml Native External Value path_resolve : path_ops -> bool -> word -> string -> string -> node * string := "Vfs_path.resolve".
+OCaml Native External Value path_lookup : path_ops -> bool -> string -> string -> option node := "Vfs_path.lookup".
+OCaml Native External Value path_parent : path_ops -> string -> string -> node * string := "Vfs_path.parent".
+OCaml Native External Value path_entries : path_ops -> node -> entries := "Vfs_path.entries".
+OCaml Native External Value path_add : path_ops -> node -> string -> node -> unit := "Vfs_path.add_entry".
+OCaml Native External Value path_mkdir : path_ops -> string -> node := "Vfs_path.mkdir_p".
+OCaml Native External Value path_install : path_ops -> string -> node -> unit := "Vfs_path.install".
+OCaml Native External Value default_follow : bool := "Vfs_path.default_follow".
+OCaml Native External Value default_depth : word := "Vfs_path.default_depth".
+
+OCaml Native Callable normalize_call := forall (cwd : string), string -> string.
+OCaml Native Wrap AtFullApplication label_normalize : (string -> string -> string) -> normalize_call.
+OCaml Native Callable resolve_call Optional follow depth :=
+  forall (follow : option bool) (depth : option word) (cwd : string), string -> node * string.
+OCaml Native Wrap AtFullApplication label_resolve :
+  (option bool -> option word -> string -> string -> node * string) -> resolve_call.
+OCaml Native Callable lookup_call Optional follow :=
+  forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native Wrap AtFullApplication label_lookup :
+  (option bool -> string -> string -> option node) -> lookup_call.
+OCaml Native Callable parent_call := forall (cwd : string), string -> node * string.
+OCaml Native Wrap AtFullApplication label_parent : (string -> string -> node * string) -> parent_call.
+OCaml Native Callable new_file_call Optional mode := forall (mode : option word), string -> node.
+OCaml Native Wrap AtFullApplication label_new_file : (option word -> string -> node) -> new_file_call.
+
+OCaml Native External Value borrow1 : forall A R : Type, Native.callback A R -> A -> R := "Fun.id".
+OCaml Native External Value borrow2 : forall A B R : Type,
+  Native.callback A (Native.callback B R) -> A -> B -> R := "Fun.id".
+OCaml Native External Value borrow3 : forall A B C R : Type,
+  Native.callback A (Native.callback B (Native.callback C R)) -> A -> B -> C -> R := "Fun.id".

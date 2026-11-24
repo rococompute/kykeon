@@ -1,0 +1,246 @@
+(** Live public VFS state and the native providers of the checked engines. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import vfs_storage_native vfs_root_native.
+Local Open Scope string_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation entries := (Native.table string node).
+Local Abbreviation creation := (creation_primitives kind node (reference word)).
+Local Abbreviation content_ops := (content_fields node kind data buffer disk_device timestamp).
+Local Abbreviation path_ops := (path_fields node entries timestamp).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition read_for {A} (get : reference A -> A) reference (_ : unit) :=
+  get reference.
+
+Definition construct_for
+    (allocate : reference word -> kind -> word -> timestamp -> word -> node)
+    (links : node_configuration -> word) (zero : timestamp)
+    (config : node_configuration) counter kind mode :=
+  allocate counter kind mode zero (links config).
+
+Record state := {
+  next_ino : reference word;
+  creation_native : creation;
+  mk : kind -> word -> node;
+  root : node;
+  disk : reference (option disk_device);
+  now : reference (unit -> timestamp)
+}.
+
+Definition boot_program :=
+  counter <- Native.New_reference 1%uint63 ;;
+  zero <- Native.Call_callback zero_timestamp tt ;;
+  getter <- Native.Call_callback (read_cell _) tt ;;
+  setter <- Native.Call_callback store_counter tt ;;
+  allocate <- Native.Call_callback construct_node tt ;;
+  links <- Native.Call_callback (borrow1 _ _) tt ;;
+  providers <- Native.Call_callback build_creation
+    (read_for getter counter,(setter counter counter,(construct_for allocate (links initial_links) zero))) ;;
+  make <- Native.Call_callback mk_with tt ;;
+  table <- @Native.New_table string node 16%uint63 ;;
+  dir <- Native.Call_callback directory table ;;
+  let mk := make providers in
+  inode <- Native.Invoke (fun _ => mk dir 493%uint63) Native.Return ;;
+  disk <- Native.New_reference (None : option disk_device) ;;
+  backend <- Native.Call_callback backend_type tt ;;
+  native <- Native.Call_callback is_native backend ;;
+  (* Native compilation pools the original zero literals. Bytecode uses a
+     distinct time box for the clock, then returns that box on every read. *)
+  clock_zero <- (if native then Native.Return zero else Native.Call_callback zero_timestamp tt) ;;
+  clock <- Native.New_reference (fun _ : unit => clock_zero) ;;
+  Native.Return {| next_ino := counter; creation_native := providers;
+                   mk := mk; root := inode; disk := disk; now := clock |}.
+
+Definition live := Native.Export boot_program.
+
+Definition buffer_assert (_ : unit) : Native.program buffer :=
+  Native.Assert_failure "lx/vfs.ml" 33 53.
+Definition size_assert (_ : unit) : Native.program word :=
+  Native.Assert_failure "lx/vfs.ml" 34 58.
+
+Definition put_buffer record bytes :=
+  done <- Native.Call_callback set_buffer (record,bytes) ;;
+  if done then Native.Return tt else Native.Assert_failure "lx/vfs.ml" 37 97.
+
+Definition put_size record size :=
+  done <- Native.Call_callback set_size (record,size) ;;
+  if done then Native.Return tt else Native.Assert_failure "lx/vfs.ml" 38 94.
+
+Definition store_memory kind buffer count :=
+  is_file <- Native.Call_callback is_file kind ;;
+  if is_file then
+    data <- Native.Call_callback make_mem (buffer,count) ;;
+    done <- Native.Call_callback set_file_data (kind,data) ;;
+    if done then Native.Return tt else Native.Assert_failure "lx/vfs.ml" 39 106
+  else Native.Assert_failure "lx/vfs.ml" 39 106.
+
+Definition make_file_with (memory : buffer -> word -> kind) (make : kind -> word -> node)
+    bytes length mode :=
+  make (memory bytes length) mode.
+
+Definition clock_for (read : reference (unit -> timestamp) -> unit -> timestamp) source (_ : unit) :=
+  read source tt.
+
+Definition content_program (make : kind -> word -> node) (disk : reference (option disk_device))
+    (clock : reference (unit -> timestamp)) :=
+  kind <- Native.Call_callback content_view tt ;;
+  buffer <- Native.Call_callback select_buffer tt ;;
+  size <- Native.Call_callback select_size tt ;;
+  reject_buffer <- Native.New_callback (fun _ => buffer_assert) ;;
+  reject_size <- Native.New_callback (fun _ => size_assert) ;;
+  reject_buffer_arrow <- Native.Call_callback (borrow1 _ _) tt ;;
+  reject_size_arrow <- Native.Call_callback (borrow1 _ _) tt ;;
+  length <- Native.Call_callback bytes_length tt ;;
+  text_length <- Native.Call_callback string_length tt ;;
+  fresh <- Native.Call_callback bytes_make tt ;;
+  copy <- Native.Call_callback bytes_of_string tt ;;
+  sub <- Native.Call_callback bytes_sub tt ;;
+  fill <- Native.Call_callback bytes_fill tt ;;
+  blit <- Native.Call_callback bytes_blit tt ;;
+  set_buffer <- Native.New_callback2 (fun _ => put_buffer) ;;
+  set_size <- Native.New_callback2 (fun _ => put_size) ;;
+  set_data <- Native.New_callback3 (fun _ => store_memory) ;;
+  set_buffer_arrow <- Native.Call_callback (borrow2 _ _ _) tt ;;
+  set_size_arrow <- Native.Call_callback (borrow2 _ _ _) tt ;;
+  set_data_arrow <- Native.Call_callback (borrow3 _ _ _ _) tt ;;
+  memory <- Native.Call_callback memory_file tt ;;
+  get_clock <- Native.Call_callback (read_cell _) tt ;;
+  set_time <- Native.Call_callback set_mtime tt ;;
+  poke <- Native.Call_callback poke tt ;;
+  get_disk <- Native.Call_callback (read_cell _) tt ;;
+  read_string <- Native.Call_callback read_string_disk tt ;;
+  read_guest <- Native.Call_callback read_guest_disk tt ;;
+  error <- Native.Call_callback inode_error tt ;;
+  build <- Native.Call_callback (borrow1 _ _) tt ;;
+  let providers :=
+    (kind,(buffer (reject_buffer_arrow reject_buffer) (fun b => b),(size (reject_size_arrow reject_size) (fun n => n),
+     (length,(text_length,(fresh,(copy,(sub,(fill,(blit,
+     (set_buffer_arrow set_buffer,(set_size_arrow set_size,(set_data_arrow set_data,(make_file_with memory make,
+     (clock_for get_clock clock,(set_time,(poke,(read_for get_disk disk,
+     (read_string,(read_guest,error)))))))))))))))))))) in
+  Native.Return (fun _ : unit => build build_content providers).
+
+Definition content_for make disk clock := Native.Export (content_program make disk clock).
+
+Definition or_default {A} (value : A) (specified : option A) :=
+  match specified with Some other => other | None => value end.
+
+Definition with_operations1 {O A R} (ops : unit -> O) (run : O -> A -> R) value :=
+  run (ops tt) value.
+
+Definition with_operations2 {O A B R} (ops : unit -> O) (run : O -> A -> B -> R) a b :=
+  run (ops tt) a b.
+
+Definition with_operations3 {O A B C R} (ops : unit -> O) (run : O -> A -> B -> C -> R) a b c :=
+  run (ops tt) a b c.
+
+Definition read_into (ops : unit -> content_ops)
+    (run : content_ops -> node -> word -> word -> word -> promise word) node offset address count :=
+  run (ops tt) node offset address count.
+
+Definition write_from (ops : unit -> content_ops)
+    (run : content_ops -> node -> word -> buffer -> word -> word -> promise word)
+    node pos bytes offset count :=
+  run (ops tt) node pos bytes offset count.
+
+Definition ensure_with (ops : unit -> content_ops) (run : content_ops -> option data -> word -> unit)
+    (is_memory : data -> bool) record count :=
+  run (ops tt) (if is_memory record then Some record else None) count.
+
+Definition resolve_with (ops : unit -> path_ops)
+    (run : path_ops -> bool -> word -> string -> string -> node * string)
+    default_follow default_depth follow depth cwd path :=
+  run (ops tt) (or_default default_follow follow) (or_default default_depth depth) cwd path.
+
+Definition lookup_with (ops : unit -> path_ops)
+    (run : path_ops -> bool -> string -> string -> option node)
+    default_follow follow cwd path :=
+  run (ops tt) (or_default default_follow follow) cwd path.
+
+Definition new_with (ops : unit -> content_ops) (run : content_ops -> word -> string -> node)
+    default mode text :=
+  run (ops tt) (or_default default mode) text.
+
+Record endpoints := {
+  size : node -> word;
+  s_ifmt : node -> word;
+  dtype : node -> word;
+  normalize : normalize_call;
+  resolve : resolve_call;
+  lookup : lookup_call;
+  parent : parent_call;
+  list_entries : node -> entries;
+  add : node -> string -> node -> unit;
+  mkdir_p : string -> node;
+  install : string -> node -> unit;
+  to_mem : node -> promise buffer;
+  read_string : node -> promise string;
+  pread_guest : node -> word -> word -> word -> promise word;
+  ensure_cap : data -> word -> unit;
+  write_bytes : node -> word -> buffer -> word -> word -> promise word;
+  truncate : node -> word -> promise unit;
+  new_file : new_file_call;
+  write_file : string -> string -> unit
+}.
+
+Definition bind_endpoints (paths : unit -> path_ops) (contents : unit -> content_ops) :=
+  Native.Export (
+  size_run <- Native.Call_callback content_size tt ;;
+  mode <- Native.Call_callback content_mode tt ;;
+  dtype_run <- Native.Call_callback content_dtype tt ;;
+  lexical <- Native.Call_callback path_lexical tt ;;
+  normalize_run <- Native.Call_callback path_normalize tt ;;
+  normalize_run <- Native.Call_callback label_normalize (normalize_run lexical) ;;
+  follow <- Native.Call_callback default_follow tt ;;
+  depth <- Native.Call_callback default_depth tt ;;
+  resolve_run <- Native.Call_callback path_resolve tt ;;
+  resolve_run <- Native.Call_callback label_resolve (resolve_with paths resolve_run follow depth) ;;
+  lookup_run <- Native.Call_callback path_lookup tt ;;
+  lookup_run <- Native.Call_callback label_lookup (lookup_with paths lookup_run follow) ;;
+  parent_run <- Native.Call_callback path_parent tt ;;
+  parent_run <- Native.Call_callback label_parent (with_operations2 paths parent_run) ;;
+  entries <- Native.Call_callback path_entries tt ;;
+  add_run <- Native.Call_callback path_add tt ;;
+  mkdir <- Native.Call_callback path_mkdir tt ;;
+  install_run <- Native.Call_callback path_install tt ;;
+  to_mem_run <- Native.Call_callback content_to_mem tt ;;
+  read <- Native.Call_callback content_read_string tt ;;
+  pread <- Native.Call_callback content_pread_guest tt ;;
+  ensure <- Native.Call_callback content_ensure_cap tt ;;
+  is_memory <- Native.Call_callback (borrow1 _ _) tt ;;
+  write <- Native.Call_callback content_write_bytes tt ;;
+  truncate_run <- Native.Call_callback content_truncate tt ;;
+  default <- Native.Call_callback default_mode tt ;;
+  new_file_run <- Native.Call_callback content_new_file tt ;;
+  let create := new_with contents new_file_run default in
+  let install_entry := with_operations2 paths install_run in
+  write_file_run <- Native.Call_callback content_write_file tt ;;
+  label <- Native.Call_callback label_new_file create ;;
+  Native.Return {|
+    size := with_operations1 contents size_run;
+    s_ifmt := with_operations1 contents mode;
+    dtype := with_operations1 contents dtype_run;
+    normalize := normalize_run; resolve := resolve_run; lookup := lookup_run; parent := parent_run;
+    list_entries := with_operations1 paths entries;
+    add := with_operations3 paths add_run;
+    mkdir_p := with_operations1 paths mkdir; install := install_entry;
+    to_mem := with_operations1 contents to_mem_run;
+    read_string := with_operations1 contents read;
+    pread_guest := read_into contents pread;
+    ensure_cap := ensure_with contents ensure (is_memory is_mem);
+    write_bytes := write_from contents write;
+    truncate := with_operations2 contents truncate_run;
+    new_file := label; write_file := write_file_run install_entry (create None)
+  |}).
+
+Definition path_for (inode : node) (make : kind -> word -> node)
+    (clock : reference (unit -> timestamp)) :=
+  Native.Export (
+    build <- Native.Call_callback path_factory tt ;;
+    Native.Return (build inode make clock)).
+
+Definition errnos := (2%uint63,(20%uint63,(17%uint63,(40%uint63,(21%uint63,(39%uint63,22%uint63)))))).
+Definition main := (live,content_for,path_for,bind_endpoints,errnos).

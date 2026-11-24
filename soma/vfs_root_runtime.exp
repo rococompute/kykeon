@@ -1,0 +1,12 @@
+Theorem construct_uses_the_original_counter_cell : forall allocate links zero config counter kind mode,
+  construct_for allocate links zero config counter kind mode =
+    allocate counter kind mode zero (links config).
+Proof. reflexivity. Qed.
+
+Theorem default_lookup_keeps_the_supplied_directory : forall ops run follow cwd path,
+  lookup_with ops run follow None cwd path = run (ops tt) follow cwd path.
+Proof. reflexivity. Qed.
+
+Theorem default_file_creation_borrows_the_input : forall ops run mode text,
+  new_with ops run mode None text = run (ops tt) mode text.
+Proof. reflexivity. Qed.
