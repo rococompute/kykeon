@@ -13,4 +13,3 @@ let high_init_effects =
     (fun window -> ((window.Guest.lo,window.Guest.hi),window.Guest.delta))
     Guest.high_base Mem.lo (fun () -> !Mem.hi)
     Guest.space_new Guest.space_new_ro Hashtbl.create hvm_page Guest.Fault
-
