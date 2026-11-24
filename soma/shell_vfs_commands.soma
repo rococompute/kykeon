@@ -1,0 +1,197 @@
+(** VFS command providers preserve the live owner and native storage aliases. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native shell_script_native shell_script_fields_native vfs_storage_native shell_vfs_commands_native.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "x <-! f a ;; q" := (Native.call_then f a (fun x => q))
+  (at level 100, f at level 0, a at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition live_directory owner :=
+  state <-! read_state owner ;;
+  call cwd state.
+
+Definition ordinary_directory inode :=
+  read <-! raw_kind tt ;;
+  call is_directory (read inode).
+
+Definition raw_vfs_error failure :=
+  code <-! raw_error failure ;;
+  Native.Return (match code with Some _ => true | None => false end).
+
+Definition clone_effects := Native.Export (
+  get_kind <-! raw_kind tt ;;
+  classify_kind <-! classify_kind tt ;;
+  classify_data <-! classify_data tt ;;
+  wrap_dir <-! (borrow1 _ _) tt ;;
+  wrap_mem <-! (borrow2 _ _ _) tt ;;
+  wrap_disk <-! (borrow1 _ _) tt ;;
+  wrap_other <-! (borrow1 _ _) tt ;;
+  mem <- Native.New_callback2 (fun _ bytes size => call clone_mem (bytes,size)) ;;
+  let other := wrap_other clone_other in
+  view <- Native.Pure_callback (fun inode =>
+    classify_kind (classify_data (wrap_disk clone_disk) (wrap_mem mem))
+      (wrap_dir clone_dir) other other other (get_kind inode)) ;;
+  size <-! table_size tt ;;
+  create <- Native.New_callback (fun _ size => call create_table size) ;;
+  iterate <-! iterate tt ;;
+  replace <-! replace tt ;;
+  mode <-! mode tt ;;
+  sub <-! subbytes tt ;;
+  subbytes <- Native.Pure_callback2 (fun bytes size => sub bytes 0 size) ;;
+  create_node <-! make_node tt ;;
+  make_directory <- Native.New_callback2 (fun _ table mode =>
+    kind <-! directory table ;;
+    Native.tail_invoke (fun _ => create_node kind mode)) ;;
+  make_memory <- Native.New_callback3 (fun _ bytes size mode =>
+    data <-! make_mem (bytes,size) ;;
+    kind <-! make_file data ;;
+    Native.tail_invoke (fun _ => create_node kind mode)) ;;
+  make_disk <- Native.New_callback2 (fun _ data mode =>
+    kind <-! make_file data ;;
+    Native.tail_invoke (fun _ => create_node kind mode)) ;;
+  time <-! modification tt ;;
+  store <-! set_modification tt ;;
+  effects <-! make_clone (view,(size,(create,(iterate,(replace,(mode,(subbytes,
+    (make_directory,(make_memory,(make_disk,(create_node,(time,store)))))))))))) ;;
+  Native.Return effects).
+
+Definition copy effects inode := Native.Export (
+  run <-! clone_run tt ;;
+  Native.tail_invoke (fun _ => run effects inode)).
+
+Definition transfer_class inode :=
+  read <-! raw_kind tt ;;
+  let kind := read inode in
+  directory <-! is_directory kind ;;
+  if directory then call class_directory tt else
+  file <-! is_file kind ;;
+  if file then call class_file tt else call class_other tt.
+
+Definition path_lookup owner text :=
+  cwd <- live_directory owner ;;
+  call lookup (cwd,text).
+Definition path_parent owner text :=
+  cwd <- live_directory owner ;;
+  call parent (cwd,text).
+
+Definition write_error output text :=
+  write <-! error_writer output ;;
+  Native.tail_invoke (fun _ => write text).
+
+Definition run_copy owner output absolute copy_node name args := Native.Export (
+  lookup <- Native.New_callback (fun _ => path_lookup owner) ;;
+  inspect <- Native.New_callback (fun _ => transfer_class) ;;
+  resolve <- Native.New_callback2 (fun _ follow text =>
+    cwd <- live_directory owner ;;
+    call resolve_with (follow,(cwd,text))) ;;
+  resolve <-! with_follow resolve ;;
+  parent <- Native.New_callback (fun _ => path_parent owner) ;;
+  missing <- Native.New_callback (fun _ => raw_vfs_error) ;;
+  basename <-! basename tt ;;
+  join <-! join tt ;;
+  entries <-! entries tt ;;
+  find <-! find tt ;;
+  remove <-! remove tt ;;
+  install <-! install tt ;;
+  now <-! now tt ;;
+  clock <- Native.New_callback (fun _ _ =>
+    clock <- Native.Read_reference now ;; Native.tail_invoke clock) ;;
+  mtime <-! set_modification tt ;;
+  report <- Native.New_callback (fun _ => write_error output) ;;
+  effects <-! make_transfer (lookup,(inspect,(resolve,(parent,(missing,(absolute,
+    (basename,(join,(entries,(find,(remove,(install,(copy_node,(clock,(mtime,report))))))))))))))) ;;
+  run <-! transfer_run tt ;;
+  Native.tail_invoke (fun _ => run effects name args)).
+
+Definition resolved_node owner text :=
+  current <- live_directory owner ;;
+  pair <-! resolve (current,text) ;;
+  Native.Return (fst pair).
+
+Definition inc_links inode :=
+  old <-! link_count inode ;;
+  call set_link_count (inode,PrimInt63.add old 1).
+
+Definition run_link owner parse has fail recurse label tail args := Native.Export (
+  length <-! length_args tt ;;
+  lookup <- Native.New_callback (fun _ => path_lookup owner) ;;
+  directory <- Native.New_callback (fun _ => ordinary_directory) ;;
+  basename <-! basename tt ;;
+  join <-! join tt ;;
+  parent <- Native.New_callback (fun _ => path_parent owner) ;;
+  entries <-! entries tt ;;
+  contains <- Native.New_callback2 (fun _ inode name =>
+    call mem (entries inode,name)) ;;
+  make_node <-! make_node tt ;;
+  make_link <- Native.New_callback2 (fun _ target mode =>
+    kind <-! symlink target ;;
+    Native.tail_invoke (fun _ => make_node kind mode)) ;;
+  resolve <- Native.New_callback (fun _ => resolved_node owner) ;;
+  increment <- Native.New_callback (fun _ => inc_links) ;;
+  add <-! install tt ;;
+  retry <- Native.New_callback (fun _ args =>
+    combined <-! append_args (args,tail) ;;
+    Native.tail_invoke (fun _ => recurse (label::combined))) ;;
+  effects <-! make_links (parse,(length,(lookup,(directory,(has,(basename,(join,(parent,
+    (contains,(make_link,(resolve,(increment,(add,(fail,retry)))))))))))))) ;;
+  run <-! link_run tt ;;
+  Native.tail_invoke (fun _ => run effects args)).
+
+Definition modes integer split length get drop fold := Native.Export (
+  read <-! mode tt ;;
+  put <-! set_mode tt ;;
+  directory <- Native.New_callback (fun _ => ordinary_directory) ;;
+  modes <-! make_modes (integer,(split,(length,(get,(drop,(read,(put,(directory,fold)))))))) ;;
+  Native.Return modes).
+
+Definition run_chmod owner output modes (parse : list string -> list ascii * list string) args := Native.Export (
+  options <- Native.New_callback (fun _ args => Native.Invoke (fun _ => parse args) (fun _ => Native.Return tt)) ;;
+  resolve <- Native.New_callback (fun _ => resolved_node owner) ;;
+  missing <- Native.New_callback (fun _ => raw_vfs_error) ;;
+  make_node <-! make_node tt ;;
+  empty <-! empty_bytes tt ;;
+  dummy <- Native.New_callback (fun _ _ =>
+    data <-! make_mem (empty,0) ;;
+    kind <-! make_file data ;;
+    Native.tail_invoke (fun _ => make_node kind 0)) ;;
+  kind <-! raw_kind tt ;;
+  table <- Native.New_callback (fun _ node => call directory_table (kind node)) ;;
+  iter <-! iterate tt ;;
+  report <- Native.New_callback (fun _ => write_error output) ;;
+  operations <-! make_chmod (modes,(options,(resolve,(missing,(dummy,(table,(iter,report))))))) ;;
+  run <-! chmod_run tt ;;
+  Native.tail_invoke (fun _ => run operations args)).
+
+Definition path_core owner root := Native.Export (
+  literals <-! path_literals tt ;;
+  normalize <- Native.New_callback (fun _ name =>
+    cwd <- live_directory owner ;;
+    call normalize (cwd,name)) ;;
+  resolved <- Native.New_callback (fun _ path =>
+    pair <-! resolve (root,path) ;;
+    Native.Return (snd pair)) ;;
+  missing <- Native.New_callback (fun _ => raw_vfs_error) ;;
+  call make_path_core (literals,(normalize,(resolved,missing)))).
+
+Definition run_realpath owner output core maximum name args := Native.Export (
+  lookup <- Native.New_callback (fun _ text =>
+    cwd <- live_directory owner ;;
+    call lookup_with (false,(cwd,text))) ;;
+  kind <-! raw_kind tt ;;
+  view <- Native.New_callback (fun _ node =>
+    target <-! symlink_target (kind node) ;;
+    match target with Some text => call symlink_view text | None => call other_path tt end) ;;
+  stdout <- Native.New_callback (fun _ text =>
+    write <-! stdout output ;;
+    Native.tail_invoke (fun _ => write text)) ;;
+  stderr <- Native.New_callback (fun _ => write_error output) ;;
+  operations <-! make_path (core,(maximum,(lookup,(view,(stdout,stderr))))) ;;
+  run <-! run_paths tt ;;
+  Native.tail_invoke (fun _ => run operations name args)).
+
+Definition main := (clone_effects,copy,run_copy,run_link,modes,run_chmod,path_core,run_realpath).

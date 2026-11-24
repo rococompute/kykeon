@@ -1,0 +1,142 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native shell_script_native shell_script_fields_native vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation cb := Native.callback.
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation status := (promise word).
+Local Abbreviation children := (Native.table string node).
+Local Abbreviation args := (list string).
+
+OCaml Native Get AsFunction raw_kind : node -> kind := "kind".
+OCaml Native Get AsFunction mode : node -> word := "mode".
+OCaml Native Set AsFunction set_mode : node -> word -> unit := "mode".
+OCaml Native Get AsFunction modification : node -> timestamp := "mtime".
+OCaml Native Set AsFunction set_modification : node -> timestamp -> unit := "mtime".
+OCaml Native Get link_count : node -> word := "nlink".
+OCaml Native Set set_link_count : node -> word -> unit := "nlink".
+OCaml Native Constructor directory : children -> kind := "Dir" 1.
+OCaml Native Constructor symlink : string -> kind := "Symlink" 1.
+OCaml Native Tag is_directory : kind -> bool := "Dir" 1.
+OCaml Native Tag is_file : kind -> bool := "File" 1.
+OCaml Native Case directory_table : kind -> option children := "Dir" 1.
+OCaml Native Case symlink_target : kind -> option string := "Symlink" 1.
+OCaml Native Case raw_error : exception_value -> option word := "Vfs.Err" 1.
+OCaml Native External Value make_node : kind -> word -> node := "Vfs.mk".
+OCaml Native External Value now : reference (unit -> timestamp) := "Vfs.now".
+OCaml Native External Value entries : node -> children := "Vfs.entries".
+OCaml Native External Value table_size : children -> word := "Hashtbl.length".
+OCaml Native External Callback create_table : word -> children := "Hashtbl.create".
+OCaml Native External Value iterate : cb string (cb node unit) -> children -> unit := "Hashtbl.iter".
+OCaml Native External Value replace : children -> string -> node -> unit := "Hashtbl.replace".
+OCaml Native External Value find : children -> string -> option node := "Hashtbl.find_opt".
+OCaml Native External Callback mem : children -> string -> bool := "Hashtbl.mem".
+OCaml Native External Value remove : children -> string -> unit := "Hashtbl.remove".
+OCaml Native External Value install : node -> string -> node -> unit := "Vfs.add".
+OCaml Native External Value basename : string -> string := "Filename.basename".
+OCaml Native External Value join : string -> string -> string := "Cmd.join".
+
+OCaml Native External Callback lookup : forall (cwd : string), string -> option node := "Vfs.lookup".
+OCaml Native External Callback lookup_with : forall (follow : bool) (cwd : string), string -> option node := "Vfs.lookup".
+OCaml Native External Callback resolve : forall (cwd : string), string -> node * string := "Vfs.resolve".
+OCaml Native External Callback resolve_with : forall (follow : bool) (cwd : string), string -> node * string := "Vfs.resolve".
+OCaml Native External Callback parent : forall (cwd : string), string -> node * string := "Vfs.parent".
+OCaml Native External Callback normalize : forall (cwd : string), string -> string := "Vfs.normalize".
+OCaml Native Get stdout : out -> writer := "o".
+
+OCaml Native External Type clone_view (H : Type; B : Type; D : Type; K : Type) :=
+  "Shell_transfer.clone_view".
+OCaml Native External Type clone_fields
+    (N : Type; H : Type; B : Type; D : Type; K : Type; T : Type) := "Shell_transfer.clone_effects".
+Local Abbreviation view := (clone_view children Handles.buffer data kind).
+Local Abbreviation clone := (clone_fields node children Handles.buffer data kind timestamp).
+OCaml Native Variant Dispatch classify_kind :
+  (data -> view) -> (children -> view) -> (kind -> view) -> (kind -> view) -> (kind -> view) -> kind -> view :=
+  ["File" ReadFields ["data"]; "Dir"; "Symlink" DiscardPayload KeepReceiver;
+   "Chr" DiscardPayload KeepReceiver; "Builtin" DiscardPayload KeepReceiver].
+OCaml Native Variant Dispatch classify_data :
+  (data -> view) -> (Handles.buffer -> word -> view) -> data -> view :=
+  ["Disk" DiscardPayload KeepReceiver; "Mem" ReadFields ["b"; "size"]].
+OCaml Native Constructor clone_dir : children -> view := "Shell_transfer.Clone_directory" 1.
+OCaml Native Constructor clone_mem : Handles.buffer -> word -> view :=
+  "Shell_transfer.Clone_memory" 2.
+OCaml Native Constructor clone_disk : data -> view := "Shell_transfer.Clone_disk" 1.
+OCaml Native Constructor clone_other : kind -> view := "Shell_transfer.Clone_other" 1.
+OCaml Native External Value subbytes : Handles.buffer -> word -> word -> Handles.buffer :=
+  "Bytes.sub".
+OCaml Native Build make_clone :
+  cb node view -> (children -> word) -> cb word children -> (cb string (cb node unit) -> children -> unit) ->
+  (children -> string -> node -> unit) -> (node -> word) ->
+  cb Handles.buffer (cb word Handles.buffer) ->
+  cb children (cb word node) -> cb Handles.buffer (cb word (cb word node)) ->
+  cb data (cb word node) -> (kind -> word -> node) ->
+  (node -> timestamp) -> (node -> timestamp -> unit) -> clone :=
+  "view" "table_size" "create_table" "iter" "replace" "mode" "subbytes"
+  "make_directory" "make_memory" "make_disk" "make_other" "get_mtime" "put_mtime".
+OCaml Native External Value clone_run : clone -> node -> node := "Shell_transfer.copy".
+
+OCaml Native External Type node_class := "Shell_transfer.node_class".
+OCaml Native Constructor class_directory : unit -> node_class := "Shell_transfer.Node_directory" 0.
+OCaml Native Constructor class_file : unit -> node_class := "Shell_transfer.Node_file" 0.
+OCaml Native Constructor class_other : unit -> node_class := "Shell_transfer.Node_other" 0.
+OCaml Native Callable transfer_resolver := forall (follow : bool), string -> node * string.
+OCaml Native Wrap with_follow : cb bool (cb string (node * string)) -> transfer_resolver.
+OCaml Native External Type transfer_fields (N : Type; H : Type; T : Type) := "Shell_transfer.effects".
+Local Abbreviation transfer := (transfer_fields node children timestamp).
+OCaml Native Build make_transfer :
+  cb string (option node) -> cb node node_class -> transfer_resolver -> cb string (node * string) ->
+  cb exception_value bool -> (string -> string) -> (string -> string) -> (string -> string -> string) ->
+  (node -> children) -> (children -> string -> option node) -> (children -> string -> unit) ->
+  (node -> string -> node -> unit) -> (node -> node) -> cb unit timestamp ->
+  (node -> timestamp -> unit) -> cb string (promise unit) -> transfer :=
+  "lookup" "kind" "resolve" "parent" "is_vfs_error" "absolute" "basename" "join"
+  "entries" "find" "remove" "put_node" "copy_node" "now" "mtime" "report".
+OCaml Native External Value transfer_run : transfer -> string -> args -> status := "Shell_transfer.run".
+
+OCaml Native External Type link_fields (N : Type; F : Type) := "Shell_links.operations".
+Local Abbreviation flags := (list ascii).
+Local Abbreviation link_ops := (link_fields node flags).
+OCaml Native External Value length_args : args -> word := "List.length".
+OCaml Native External Callback append_args : args -> args -> args := "List.append".
+OCaml Native Build make_links :
+  (args -> flags * args) -> (args -> word) -> cb string (option node) -> cb node bool ->
+  (flags -> ascii -> bool) -> (string -> string) -> (string -> string -> string) ->
+  cb string (node * string) -> cb node (cb string bool) -> cb string (cb word node) ->
+  cb string node -> cb node unit -> (node -> string -> node -> unit) -> (string -> status) ->
+  cb args status -> link_ops :=
+  "parse" "length" "lookup" "directory" "has" "basename" "join" "parent" "has_entry" "symlink"
+  "resolve" "increment" "add" "fail" "recurse".
+OCaml Native External Value link_run : link_ops -> args -> status := "Shell_links.run".
+
+OCaml Native External Type mode_fields (N : Type) := "Shell_chmod.mode_effects".
+OCaml Native External Type chmod_fields (N : Type; H : Type) := "Shell_chmod.effects".
+OCaml Native External Value empty_bytes : Handles.buffer := "Bytes.empty".
+OCaml Native Build make_modes :
+  (string -> option word) -> (ascii -> string -> list string) -> (string -> word) ->
+  (string -> word -> ascii) -> (word -> string -> string) ->
+  (node -> word) -> (node -> word -> unit) -> cb node bool ->
+  ((word -> ascii -> word) -> word -> string -> word) -> mode_fields node :=
+  "integer" "split" "length" "get" "drop_text" "read" "put" "directory" "fold".
+OCaml Native Build make_chmod :
+  mode_fields node -> cb args unit -> cb string node -> cb exception_value bool -> cb unit node ->
+  cb node (option children) -> (cb string (cb node unit) -> children -> unit) -> cb string (promise unit) ->
+  chmod_fields node children := "modes" "options" "resolve" "is_vfs_error" "dummy" "view" "iter" "stderr".
+OCaml Native External Value chmod_run : chmod_fields node children -> args -> status := "Shell_chmod.run".
+
+OCaml Native External Type path_strings := "Shell_paths.strings".
+OCaml Native External Type core_paths := "Shell_paths.canonical_effects".
+OCaml Native External Type path_view := "Shell_paths.node_view".
+OCaml Native External Type path_fields (N : Type) := "Shell_paths.effects".
+OCaml Native External Value path_literals : path_strings := "Shell_paths.native_strings".
+OCaml Native Constructor symlink_view : string -> path_view := "Shell_paths.Path_symlink" 1.
+OCaml Native Constructor other_path : unit -> path_view := "Shell_paths.Path_other" 0.
+OCaml Native Build make_path_core :
+  path_strings -> cb string string -> cb string string -> cb exception_value bool -> core_paths :=
+  "path_strings" "normalize" "resolve_root" "is_vfs_error".
+OCaml Native Build make_path :
+  core_paths -> word -> cb string (option node) -> cb node path_view -> cb string (promise unit) ->
+  cb string (promise unit) -> path_fields node :=
+  "core" "max_missing" "lookup" "view" "stdout" "stderr".
+OCaml Native External Value run_paths : path_fields node -> string -> args -> status := "Shell_paths.run".

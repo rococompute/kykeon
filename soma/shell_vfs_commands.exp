@@ -1,0 +1,4 @@
+Theorem shell_vfs_reads_the_current_directory owner :
+  live_directory owner =
+    Native.call_then read_state owner (fun state => Native.Call_callback cwd state).
+Proof. reflexivity. Qed.

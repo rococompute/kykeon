@@ -263,35 +263,15 @@ let apply_patch io text out = Shell_patch.apply (patch_effects io out Cmd.no_inp
 let perm_bits (n : Vfs.node) = Shell_permissions.perm_bits n.mode
 
 (* Public mode application retains the original synchronous API. *)
-let mode_effects = {
-  Shell_chmod.integer=int_of_string_opt;split=String.split_on_char;length=String.length;get=String.get;drop_text=drop;
-  read=(fun (node:Vfs.node)->node.mode);put=(fun (node:Vfs.node) value->node.mode<-value);
-  directory=(fun (node:Vfs.node)->match node.kind with Dir _->true|_->false);fold=String.fold_left;
-}
+let mode_effects =
+  Shell_vfs_commands.modes int_of_string_opt String.split_on_char String.length String.get drop String.fold_left
 let apply_mode spec node = Shell_chmod.apply_mode mode_effects spec node
 
-let copy_effects = {
-  Shell_transfer.view=(fun (node:Vfs.node) -> match node.kind with
-    | Dir table -> Shell_transfer.Clone_directory table
-    | File {data=Vfs.Mem{b;size}} -> Shell_transfer.Clone_memory(b,size)
-    | File {data=(Vfs.Disk _ as data)} -> Shell_transfer.Clone_disk data
-    | kind -> Shell_transfer.Clone_other kind);
-  table_size=Hashtbl.length;create_table=Hashtbl.create;iter=Hashtbl.iter;replace=Hashtbl.replace;
-  mode=(fun (node:Vfs.node) -> node.mode);subbytes=(fun bytes size -> Bytes.sub bytes 0 size);
-  make_directory=(fun table mode -> Vfs.mk (Dir table) mode);
-  make_memory=(fun bytes size mode -> Vfs.mk (File{data=Vfs.Mem{b=bytes;size}}) mode);
-  make_disk=(fun data mode -> Vfs.mk (File{data}) mode);make_other=Vfs.mk;
-  get_mtime=(fun (node:Vfs.node) -> node.mtime);put_mtime=(fun (node:Vfs.node) value -> node.mtime<-value);
-}
-let copy_node node = Shell_transfer.copy copy_effects node
+let copy_effects = Shell_vfs_commands.clone_effects
+let copy_node node = Shell_vfs_commands.copy copy_effects node
 
 (* Canonical path keeps the public missing-component threshold. *)
-let path_core io = {
-  Shell_paths.path_strings=Shell_paths.native_strings;
-  normalize=(fun path -> Vfs.normalize ~cwd:io.state.State.state_cwd path);
-  resolve_root=(fun path -> snd(Vfs.resolve ~cwd:"/" path));
-  is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
-}
+let path_core io = Shell_vfs_commands.path_core io "/"
 let canonical io ~missing path = Shell_paths.canonical (path_core io) missing path
 let relative_to ~base path = Shell_paths.relative Shell_paths.native_strings base path
 
@@ -495,15 +475,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
           } args
       | Command.Builtin_cp ->
-          let effects = {
-            Shell_transfer.lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
-            kind=(fun (node:Vfs.node) -> match node.kind with Dir _ -> Shell_transfer.Node_directory | File _ -> Shell_transfer.Node_file | _ -> Shell_transfer.Node_other);
-            resolve=(fun ~follow path -> Vfs.resolve ~follow ~cwd:io.state.State.state_cwd path);
-            parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
-            absolute=(abs io);basename=Filename.basename;join=Cmd.join;
-            entries=Vfs.entries;find=Hashtbl.find_opt;remove=Hashtbl.remove;put_node=Vfs.add;
-            copy_node;now=(fun () -> !Vfs.now());mtime=(fun (node:Vfs.node) value -> node.mtime<-value);report=(fun text -> out.e text);
-          } in Shell_transfer.run effects name args
+          Shell_vfs_commands.run_copy io out (abs io) copy_node name args
       | Command.Builtin_type -> Shell_lookup.type_command {
             Shell_lookup.byte=(fun value->value.[0]);filter=List.filter;
             functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
@@ -554,36 +526,15 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Shell_utilities.run_dirname Shell_utilities.strip_factory Shell_utilities.native_strings
             (fun text -> out.o text) (fun text -> out.e text) args
       | Command.Builtin_realpath ->
-          let effects = {
-            Shell_paths.core=path_core io;max_missing=max_int;
-            lookup=(fun path -> Vfs.lookup ~follow:false ~cwd:io.state.State.state_cwd path);
-            view=(fun (node:Vfs.node) -> match node.kind with Symlink target -> Shell_paths.Path_symlink target | _ -> Shell_paths.Path_other);
-            stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
-          } in Shell_paths.run effects name args
-      | Command.Builtin_chmod -> Shell_chmod.run {
-          Shell_chmod.modes=mode_effects;
-          options=(fun args->ignore(opt_flags args));
-          resolve=(fun path->fst(Vfs.resolve ~cwd:io.state.State.state_cwd path));
-          is_vfs_error=(function Vfs.Err _->true|_->false);
-          dummy=(fun()->Vfs.mk(File{data=Vfs.Mem{b=Bytes.empty;size=0}})0);
-          view=(fun (node:Vfs.node)->match node.kind with Dir table->Some table|_->None);
-          iter=Hashtbl.iter;stderr=(fun text->out.e text);
-        } args
+          Shell_vfs_commands.run_realpath io out (path_core io) max_int name args
+      | Command.Builtin_chmod -> Shell_vfs_commands.run_chmod io out mode_effects opt_flags args
       | Command.Builtin_apply_patch -> Shell_patch.command (patch_effects io out stdin) args
       | Command.Builtin_stat ->
           Shell_stat.run (Shell_inspection_provider.stat_inspection
             (fun follow cwd path -> fst (Vfs.resolve ~follow ~cwd path)) Textutil.strftime perm_bits io out) args
       | Command.Builtin_ln ->
-          Shell_links.run {
-            parse=opt_flags;length=List.length;lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
-            directory=(fun node -> match node.kind with Dir _ -> true | _ -> false);has;
-            basename=Filename.basename;join=Cmd.join;parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);
-            has_entry=(fun dir name -> Hashtbl.mem (Vfs.entries dir) name);
-            symlink=(fun target mode -> Vfs.mk (Symlink target) mode);
-            resolve=(fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path));
-            increment=(fun node -> node.nlink <- node.nlink + 1);add=Vfs.add;fail;
-            recurse=(fun args -> command io ("ln" :: args @ [ "." ]) ~stdin out);
-          } args
+          Shell_vfs_commands.run_link io opt_flags has (fun message -> fail message)
+            (fun argv -> command io argv ~stdin out) "ln" ["."] args
       | Command.Builtin_file ->
           Shell_file.run (Shell_inspection_provider.file_inspection
             (fun cwd path -> fst (Vfs.resolve ~cwd path)) io out) args
