@@ -222,6 +222,8 @@ unikernel/lx/textutil_stream_command_native.ml
 unikernel/lx/textutil_stream_command_native.mli
 unikernel/lx/sed_runtime.ml
 unikernel/lx/sed_runtime.mli
+unikernel/lx/sed_native.ml
+unikernel/lx/sed_native.mli
 unikernel/lx/pinbox_walk.ml
 unikernel/lx/pinbox_walk.mli
 unikernel/lx/find_xargs.ml

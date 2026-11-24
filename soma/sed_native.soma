@@ -1,0 +1,203 @@
+(** Native storage and command primitive bindings. Policy and runtime each retain
+    their native constructors, with typed copies between the two ABIs. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import sed_native_abi.
+Local Notation word := PrimInt63.int.
+Local Notation "x <- c ;; d" := (Native.Bind c (fun x => d))
+  (at level 100, c at next level, right associativity).
+
+Section Address.
+Context {A B : Type}.
+Variable line : Native.callback A (option word).
+Variable last : Native.callback A bool.
+Variable pattern : Native.callback A (option (option regex)).
+Variable step : Native.callback A (option (word * word)).
+Variable put_line : Native.callback word B.
+Variable put_pattern : Native.callback (option regex) B.
+Variable put_step : Native.callback (word * word) B.
+Variables put_last put_zero : Native.callback unit B.
+
+Definition convert_address value :=
+  number <- Native.Call_callback line value ;;
+  match number with
+  | Some n => Native.Call_callback put_line n
+  | None =>
+      final <- Native.Call_callback last value ;;
+      if final then Native.Call_callback put_last tt else
+      re <- Native.Call_callback pattern value ;;
+      match re with
+      | Some re => Native.Call_callback put_pattern re
+      | None =>
+          stride <- Native.Call_callback step value ;;
+          match stride with
+          | Some (first, delta) => Native.Call_callback put_step (first,delta)
+          | None => Native.Call_callback put_zero tt
+          end
+      end
+  end.
+End Address.
+
+Definition address_step := @convert_address _ _ policy_line policy_last policy_regex policy_step
+  put_runtime_line put_runtime_regex put_runtime_step make_runtime_last make_runtime_zero.
+Definition native_address_step := @convert_address _ _ runtime_line runtime_last runtime_regex runtime_step
+  put_policy_line put_policy_regex put_policy_step make_policy_last make_policy_zero.
+Definition address value := Native.Export (address_step value).
+Definition native_address value := Native.Export (native_address_step value).
+
+Section Second.
+Context {A B X Y : Type}.
+Variable take_a : Native.callback A (option X).
+Variables take_plus take_mult : Native.callback A (option word).
+Variable translate : X -> Native.program Y.
+Variable put_a : Native.callback Y B.
+Variables put_plus put_mult : Native.callback word B.
+
+Definition convert_second value :=
+  direct <- Native.Call_callback take_a value ;;
+  match direct with
+  | Some first => pos <- translate first ;; Native.Call_callback put_a pos
+  | None =>
+      plus <- Native.Call_callback take_plus value ;;
+      match plus with
+      | Some amount => Native.Call_callback put_plus amount
+      | None =>
+          mult <- Native.Call_callback take_mult value ;;
+          match mult with
+          | Some amount => Native.Call_callback put_mult amount
+          | None => Native.Assert_failure "sed_native.soma" 55 20
+          end
+      end
+  end.
+End Second.
+
+Definition second_address value := Native.Export (@convert_second _ _ _ _
+  policy_a policy_plus policy_mult address_step put_runtime_a put_runtime_plus put_runtime_mult value).
+Definition native_second_address value := Native.Export (@convert_second _ _ _ _
+  runtime_a runtime_plus runtime_mult native_address_step put_policy_a put_policy_plus put_policy_mult value).
+
+Section Pieces.
+Context {A B : Type}.
+Variable lit : Native.callback A (option string).
+Variable group : Native.callback A (option word).
+Variable casing : Native.callback A (option ascii).
+Variable put_lit : Native.callback string B.
+Variable put_group : Native.callback word B.
+Variable put_case : Native.callback ascii B.
+Definition convert_piece value :=
+  text <- Native.Call_callback lit value ;;
+  match text with
+  | Some text => Native.Call_callback put_lit text
+  | None =>
+      number <- Native.Call_callback group value ;;
+      match number with
+      | Some number => Native.Call_callback put_group number
+      | None =>
+          mode <- Native.Call_callback casing value ;;
+          match mode with
+          | Some mode => Native.Call_callback put_case mode
+          | None => Native.Assert_failure "sed_native.soma" 88 20
+          end
+      end
+  end.
+Definition convert_pieces values := Native.Export (
+  convert <- Native.New_callback (fun _ value => convert_piece value) ;;
+  reversed <- Native.Call_callback (reverse_map A B) (convert,values) ;;
+  reverse <- Native.Call_callback (raw_reverse B) tt ;;
+  Native.Return (reverse reversed)).
+End Pieces.
+
+Definition pieces := @convert_pieces _ _ policy_lit policy_group policy_case
+  put_runtime_lit put_runtime_group put_runtime_case.
+Definition native_pieces := @convert_pieces _ _ runtime_lit runtime_group runtime_case
+  put_policy_lit put_policy_group put_policy_case.
+
+Definition group_text_step g number := Native.Protect
+  (Native.Call_callback raw_group (g,number)) (fun _ => Native.Return "").
+Definition build_intrinsics {T : Type} build := (
+
+  exec <- Native.New_callback3 (fun _ pos re text => Native.Call_callback raw_exec (pos,(re,text))) ;;
+  offset <- Native.New_callback (fun _ g => Native.Call_callback raw_offset (g,0%uint63)) ;;
+  group <- Native.New_callback2 (fun _ g number => group_text_step g number) ;;
+  character <- Native.New_callback2 (fun _ text pos =>
+    byte <- Native.Call_callback raw_at (text,pos) ;;
+    Native.Call_callback raw_character (1%uint63,byte)) ;;
+  length <- Native.Call_callback raw_length tt ;;
+  substring <- Native.Call_callback raw_substring tt ;;
+  intrinsics <- Native.Call_callback build (exec,(offset,(group,(length,(substring,character))))) ;;
+  Native.Return (group,(intrinsics : T))).
+
+Definition policy_services := Native.Export (build_intrinsics build_policy_subst).
+Definition runtime_intrinsics := Native.Export (
+  services <- build_intrinsics build_runtime_subst ;; Native.Return (snd services)).
+
+Definition parser_from_step native :=
+  compile <- Native.New_callback3 (fun _ (ere : bool) (icase : bool) (text : string) =>
+    verdict <- Native.Call_callback parser_regex native ;;
+    compiled <- Native.Call_callback3 verdict ere icase text ;;
+    value <- Native.Call_callback take_compiled compiled ;;
+    match value with
+    | Some re => Native.Call_callback runtime_compiled re
+    | None =>
+        error <- Native.Call_callback take_failure compiled ;;
+        match error with
+        | Some message => Native.Call_callback runtime_failed message
+        | None => Native.Assert_failure "sed_native.soma" 135 18
+        end
+    end) ;;
+  unescape <- Native.Call_callback parser_unescape native ;;
+  trim <- Native.Call_callback parser_trim native ;;
+  parse_int <- Native.Call_callback parser_integer native ;;
+  Native.Call_callback build_runtime_parser (parse_int,(compile,(unescape,trim))).
+
+Definition parser_from native := Native.Export (parser_from_step native).
+Definition make_parsers := Native.Export (
+  compile <- Native.New_callback3 (fun _ (ere : bool) (icase : bool) (text : string) =>
+    syntax <- Native.Call_callback (if ere then syntax_ere else syntax_bre) tt ;;
+    verdict <- Native.Call_callback raw_compile (icase,(syntax,text)) ;;
+    match verdict with
+    | Native.Ok re => Native.Call_callback policy_compiled re
+    | Native.Error message => Native.Call_callback policy_failed message
+    end) ;;
+  number <- Native.Call_callback integer tt ;;
+  unescape <- Native.Call_callback unescape_text tt ;;
+  trim <- Native.Call_callback trim_text tt ;;
+  policy <- Native.Call_callback build_policy_parser (number,(compile,(unescape,trim))) ;;
+  runtime <- parser_from_step policy ;;
+  Native.Return (policy,runtime)).
+
+Definition option_arg_for (when_required when_optional when_none : option_arg) (takes_value takes_optional : bool) :=
+  if takes_value then when_required else if takes_optional then when_optional else when_none.
+Definition option_spec_program :=
+  required_arg <- Native.Call_callback required_arg tt ;;
+  optional_arg <- Native.Call_callback optional_arg tt ;;
+  none_arg <- Native.Call_callback none_arg tt ;;
+  table <- Native.Call_callback raw_options tt ;;
+  convert <- Native.New_callback (fun _ '(names, requirement) =>
+    takes_value <- Native.Call_callback required requirement ;;
+    if takes_value then Native.Return (names,option_arg_for required_arg optional_arg none_arg true false) else
+    takes_optional <- Native.Call_callback optional requirement ;;
+    Native.Return (names,option_arg_for required_arg optional_arg none_arg false takes_optional)) ;;
+  reversed <- Native.Call_callback (reverse_map _ _) (convert,table) ;;
+  reverse <- Native.Call_callback (raw_reverse _) tt ;;
+  Native.Return (reverse reversed).
+
+Definition command_services := Native.Export (
+  table <- option_spec_program ;;
+  make <- Native.New_callback (fun _ ctx =>
+    getopt <- Native.New_callback (fun _ args =>
+      result <- Native.Call_callback raw_getopt (table,args) ;;
+      match result with
+      | Native.Ok (opts,args) => Native.Call_callback options_ok (opts,args)
+      | Native.Error message => Native.Call_callback options_error message
+      end) ;;
+    write <- Native.New_callback2 (fun _ path text => Native.Call_callback write_path (ctx,(path,text))) ;;
+    read_file <- Native.Call_callback read_path tt ;;
+    out <- Native.Call_callback context_out ctx ;;
+    error <- Native.Call_callback context_err ctx ;;
+    Native.Call_callback command_ops (getopt,(read_file ctx,(write,(out,error))))) ;;
+  Native.Return (table,make)).
+
+Definition main := (address,native_address,second_address,native_second_address,pieces,native_pieces,
+  policy_services,runtime_intrinsics,parser_from,make_parsers,command_services).

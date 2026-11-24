@@ -1,0 +1,147 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Local Notation word := PrimInt63.int.
+Local Notation promise := Soma.Handles.promise.
+Local Notation callback := Native.callback.
+
+OCaml Native External Type regex := "Regex.t".
+OCaml Native External Type groups := "Re.Group.t".
+OCaml Native External Type regex_syntax := "Regex.syntax".
+OCaml Native External Type policy_address (R : Type) := "Sed_policy.address".
+OCaml Native External Type runtime_address (R : Type) := "Sed_runtime.address".
+OCaml Native External Type policy_second (R : Type) := "Sed_policy.second_address".
+OCaml Native External Type runtime_second (R : Type) := "Sed_runtime.second_address".
+OCaml Native External Type policy_piece := "Sed_policy.piece".
+OCaml Native External Type runtime_piece := "Sed_runtime.piece".
+OCaml Native External Type policy_parse_result (R : Type) := "Sed_policy.compile_result".
+OCaml Native External Type runtime_parse_result (R : Type) := "Sed_runtime.compile_result".
+OCaml Native External Type policy_parser (R : Type) := "Sed_policy.parser_intrinsics".
+OCaml Native External Type runtime_parser (R : Type) := "Sed_runtime.parser_intrinsics".
+OCaml Native External Type policy_subst (R : Type; G : Type) := "Sed_policy.substitution_intrinsics".
+OCaml Native External Type runtime_subst (R : Type; G : Type) := "Sed_runtime.substitution_intrinsics".
+OCaml Native External Type option_requirement := "Sed_runtime.option_requirement".
+OCaml Native External Type option_arg := "Cmd.arg".
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type command_effects := "Sed_runtime.CommandIO.effects".
+OCaml Native External Type option_result := "Sed_runtime.option_result".
+Local Notation options := (list (string * option string)).
+Local Notation option_table := (list (list string * option_arg)).
+
+OCaml Native Case policy_line : policy_address regex -> option word := "Sed_policy.Line" 1.
+OCaml Native Case policy_regex : policy_address regex -> option (option regex) := "Sed_policy.Re" 1.
+OCaml Native Case policy_step : policy_address regex -> option (word * word) := "Sed_policy.Step" 2.
+OCaml Native Tag policy_last : policy_address regex -> bool := "Sed_policy.Last" 0.
+OCaml Native Constructor put_policy_line : word -> policy_address regex := "Sed_policy.Line" 1.
+OCaml Native Constructor put_policy_regex : option regex -> policy_address regex := "Sed_policy.Re" 1.
+OCaml Native Constructor put_policy_step : word -> word -> policy_address regex := "Sed_policy.Step" 2.
+OCaml Native Constructor make_policy_last : unit -> policy_address regex := "Sed_policy.Last" 0.
+OCaml Native Constructor make_policy_zero : unit -> policy_address regex := "Sed_policy.Zero" 0.
+
+OCaml Native Case runtime_line : runtime_address regex -> option word := "Sed_runtime.Line" 1.
+OCaml Native Case runtime_regex : runtime_address regex -> option (option regex) := "Sed_runtime.Re" 1.
+OCaml Native Case runtime_step : runtime_address regex -> option (word * word) := "Sed_runtime.Step" 2.
+OCaml Native Tag runtime_last : runtime_address regex -> bool := "Sed_runtime.Last" 0.
+OCaml Native Constructor put_runtime_line : word -> runtime_address regex := "Sed_runtime.Line" 1.
+OCaml Native Constructor put_runtime_regex : option regex -> runtime_address regex := "Sed_runtime.Re" 1.
+OCaml Native Constructor put_runtime_step : word -> word -> runtime_address regex := "Sed_runtime.Step" 2.
+OCaml Native Constructor make_runtime_last : unit -> runtime_address regex := "Sed_runtime.Last" 0.
+OCaml Native Constructor make_runtime_zero : unit -> runtime_address regex := "Sed_runtime.Zero" 0.
+
+OCaml Native Case policy_a : policy_second regex -> option (policy_address regex) := "Sed_policy.A" 1.
+OCaml Native Case policy_plus : policy_second regex -> option word := "Sed_policy.Plus" 1.
+OCaml Native Case policy_mult : policy_second regex -> option word := "Sed_policy.Mult" 1.
+OCaml Native Constructor put_policy_a : policy_address regex -> policy_second regex := "Sed_policy.A" 1.
+OCaml Native Constructor put_policy_plus : word -> policy_second regex := "Sed_policy.Plus" 1.
+OCaml Native Constructor put_policy_mult : word -> policy_second regex := "Sed_policy.Mult" 1.
+
+OCaml Native Case runtime_a : runtime_second regex -> option (runtime_address regex) := "Sed_runtime.A" 1.
+OCaml Native Case runtime_plus : runtime_second regex -> option word := "Sed_runtime.Plus" 1.
+OCaml Native Case runtime_mult : runtime_second regex -> option word := "Sed_runtime.Mult" 1.
+OCaml Native Constructor put_runtime_a : runtime_address regex -> runtime_second regex := "Sed_runtime.A" 1.
+OCaml Native Constructor put_runtime_plus : word -> runtime_second regex := "Sed_runtime.Plus" 1.
+OCaml Native Constructor put_runtime_mult : word -> runtime_second regex := "Sed_runtime.Mult" 1.
+
+OCaml Native Case policy_lit : policy_piece -> option string := "Sed_policy.Lit" 1.
+OCaml Native Case policy_group : policy_piece -> option word := "Sed_policy.Group" 1.
+OCaml Native Case policy_case : policy_piece -> option ascii := "Sed_policy.Case" 1.
+OCaml Native Constructor put_policy_lit : string -> policy_piece := "Sed_policy.Lit" 1.
+OCaml Native Constructor put_policy_group : word -> policy_piece := "Sed_policy.Group" 1.
+OCaml Native Constructor put_policy_case : ascii -> policy_piece := "Sed_policy.Case" 1.
+
+OCaml Native Case runtime_lit : runtime_piece -> option string := "Sed_runtime.Lit" 1.
+OCaml Native Case runtime_group : runtime_piece -> option word := "Sed_runtime.Group" 1.
+OCaml Native Case runtime_case : runtime_piece -> option ascii := "Sed_runtime.Case" 1.
+OCaml Native Constructor put_runtime_lit : string -> runtime_piece := "Sed_runtime.Lit" 1.
+OCaml Native Constructor put_runtime_group : word -> runtime_piece := "Sed_runtime.Group" 1.
+OCaml Native Constructor put_runtime_case : ascii -> runtime_piece := "Sed_runtime.Case" 1.
+OCaml Native External Callback reverse_map : forall (A B : Type), callback A B -> list A -> list B := "List.rev_map".
+OCaml Native External Value raw_reverse : forall (A : Type), list A -> list A := "List.rev".
+
+OCaml Native External Callback raw_exec : forall (pos : word), regex -> string -> option groups := "Regex.exec".
+OCaml Native External Callback raw_offset : groups -> word -> word * word := "Re.Group.offset".
+OCaml Native External Callback raw_group : groups -> word -> string := "Re.Group.get".
+OCaml Native External Value raw_length : string -> word := "String.length".
+OCaml Native External Value raw_substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Callback raw_at : string -> word -> ascii := "String.get".
+OCaml Native External Callback raw_character : word -> ascii -> string := "String.make".
+OCaml Native Build build_policy_subst :
+  callback word (callback regex (callback string (option groups))) ->
+  callback groups (word * word) -> callback groups (callback word string) ->
+  (string -> word) -> (string -> word -> word -> string) ->
+  callback string (callback word string) -> policy_subst regex groups :=
+  "regex_exec" "group_offset" "group_text" "native_length" "native_substring" "native_character".
+OCaml Native Build build_runtime_subst :
+  callback word (callback regex (callback string (option groups))) ->
+  callback groups (word * word) -> callback groups (callback word string) ->
+  (string -> word) -> (string -> word -> word -> string) ->
+  callback string (callback word string) -> runtime_subst regex groups :=
+  "regex_exec" "group_offset" "group_text" "native_length" "native_substring" "native_character".
+
+OCaml Native Constructor syntax_ere : unit -> regex_syntax := "Regex.Ere" 0.
+OCaml Native Constructor syntax_bre : unit -> regex_syntax := "Regex.Bre" 0.
+OCaml Native External Callback raw_compile : forall (icase : bool), regex_syntax -> string ->
+  Native.result regex string := "Regex.compile".
+OCaml Native External Value integer : string -> word := "int_of_string".
+OCaml Native External Value unescape_text : string -> string := "Stubs.unescape".
+OCaml Native External Value trim_text : string -> string := "String.trim".
+OCaml Native Constructor policy_compiled : regex -> policy_parse_result regex := "Sed_policy.Compiled" 1.
+OCaml Native Constructor policy_failed : string -> policy_parse_result regex := "Sed_policy.Compile_failed" 1.
+OCaml Native Constructor runtime_compiled : regex -> runtime_parse_result regex := "Sed_runtime.Compiled" 1.
+OCaml Native Constructor runtime_failed : string -> runtime_parse_result regex := "Sed_runtime.Compile_failed" 1.
+OCaml Native Case take_compiled : policy_parse_result regex -> option regex := "Sed_policy.Compiled" 1.
+OCaml Native Case take_failure : policy_parse_result regex -> option string := "Sed_policy.Compile_failed" 1.
+OCaml Native Build build_policy_parser :
+  (string -> word) -> callback bool (callback bool (callback string (policy_parse_result regex))) ->
+  (string -> string) -> (string -> string) -> policy_parser regex :=
+  "parse_native_integer" "parse_native_regex" "parse_native_unescape" "parse_native_trim".
+OCaml Native Build build_runtime_parser :
+  (string -> word) -> callback bool (callback bool (callback string (runtime_parse_result regex))) ->
+  (string -> string) -> (string -> string) -> runtime_parser regex :=
+  "parse_native_integer" "parse_native_regex" "parse_native_unescape" "parse_native_trim".
+OCaml Native Get parser_integer : policy_parser regex -> (string -> word) := "parse_native_integer".
+OCaml Native Get parser_regex : policy_parser regex ->
+  callback bool (callback bool (callback string (policy_parse_result regex))) := "parse_native_regex".
+OCaml Native Get parser_unescape : policy_parser regex -> (string -> string) := "parse_native_unescape".
+OCaml Native Get parser_trim : policy_parser regex -> (string -> string) := "parse_native_trim".
+
+OCaml Native External Value raw_options : list (list string * option_requirement) := "Sed_runtime.option_spec".
+OCaml Native Tag required : option_requirement -> bool := "Sed_runtime.Option_required" 0.
+OCaml Native Tag optional : option_requirement -> bool := "Sed_runtime.Option_optional" 0.
+OCaml Native Constructor none_arg : unit -> option_arg := "Cmd.No" 0.
+OCaml Native Constructor required_arg : unit -> option_arg := "Cmd.Req" 0.
+OCaml Native Constructor optional_arg : unit -> option_arg := "Cmd.Opt" 0.
+OCaml Native External Callback raw_getopt : option_table -> list string ->
+  Native.result (options * list string) string := "Cmd.getopt".
+OCaml Native Constructor options_ok : options -> list string -> option_result := "Sed_runtime.Options_ok" 2.
+OCaml Native Constructor options_error : string -> option_result := "Sed_runtime.Options_error" 1.
+OCaml Native External Value read_path : context -> string -> promise (Native.result string string) := "Cmd.read_path".
+OCaml Native External Callback write_path : context -> string -> string ->
+  promise (Native.result unit string) := "Cmd.write_path".
+OCaml Native Get context_out : context -> (string -> promise unit) := "out".
+OCaml Native Get context_err : context -> (string -> promise unit) := "err".
+OCaml Native Build command_ops :
+  callback (list string) option_result -> (string -> promise (Native.result string string)) ->
+  callback string (callback string (promise (Native.result unit string))) ->
+  (string -> promise unit) -> (string -> promise unit) -> command_effects :=
+  "getopt" "read" "write" "out" "error".

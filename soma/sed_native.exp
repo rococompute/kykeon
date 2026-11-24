@@ -1,0 +1,7 @@
+Theorem option_arg_required_keeps_names : forall (names : list string) required optional none flag,
+  (names, option_arg_for required optional none true flag) = (names, required).
+Proof. reflexivity. Qed.
+
+Theorem option_arg_optional_keeps_names : forall (names : list string) required optional none,
+  (names, option_arg_for required optional none false true) = (names, optional).
+Proof. reflexivity. Qed.
