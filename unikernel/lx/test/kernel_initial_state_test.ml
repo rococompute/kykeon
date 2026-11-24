@@ -12,13 +12,14 @@ let check_exit task wake =
   assert (Lwt.is_sleeping task);
   let suspended = Lwt.task () in
   let key = Lwt.new_key () in
-  let witness = ref false in
+  let witness = ref None in
   let finished = Lwt.with_value key (Some "parked") (fun () ->
-    Lwt.bind task (fun () ->
-      witness := Lwt.get key = Some "parked";
+    Lwt.bind task (fun status ->
+      witness := Some (status, Lwt.get key);
       fst suspended)) in
-  Lwt.wakeup wake ();
-  assert !witness;
+  let status = -17 in
+  Lwt.wakeup_later wake status;
+  assert (!witness = Some (status, Some "parked"));
   assert (Lwt.is_sleeping finished);
   Lwt.wakeup (snd suspended) ();
   assert (Lwt.state finished = Lwt.Return ())

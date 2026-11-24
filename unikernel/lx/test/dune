@@ -2488,7 +2488,7 @@
    (progn
     (echo "type proc = Kernel_proc_layout.Layout.proc\n")
     (cat %{deps})
-    (echo "let (_ : unit Lwt.t) = init_exit\n")))))
+    (echo "let (_ : int Lwt.t) = init_exit\n")))))
 (executable
  (name kernel_initial_state_test)
  (modes exe byte)

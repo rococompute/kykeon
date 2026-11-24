@@ -16,8 +16,8 @@ Record state := {
   console_tty : reference (option terminal);
   syscalls : reference word;
   action_hook : reference action;
-  init_exit : promise unit;
-  init_exit_u : wakeup unit;
+  init_exit : promise word;
+  init_exit_u : wakeup word;
   init_pid : reference word
 }.
 

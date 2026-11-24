@@ -13,4 +13,4 @@ OCaml Native Callable action :=
 OCaml Native External Value initial_action : action := "Stubs.run".
 OCaml Native External Callback new_condition : unit -> condition unit := "Lwt_condition.create".
 OCaml Native External Value broadcast : condition unit -> unit -> unit := "Lwt_condition.broadcast".
-OCaml Native External Callback wait_exit : unit -> (promise unit * wakeup unit) := "Lwt.wait".
+OCaml Native External Callback wait_exit : unit -> (promise PrimInt63.int * wakeup PrimInt63.int) := "Lwt.wait".
