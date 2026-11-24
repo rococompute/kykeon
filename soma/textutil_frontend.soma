@@ -1,6 +1,7 @@
 (** Front-end routing over canonical checked parser tables, names and runners.
     Contexts, option lists, formatters and times are borrowed opaque handles. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Local Open Scope string_scope.
 Definition newline:=String(ascii_of_nat 10)EmptyString.
@@ -79,4 +80,97 @@ Definition start{C S F R O T}(api:interface S F R T)(operation:command F)(contex
  |Rev=>Inputs context(name_rev names)arguments(fun text=>let text:=reverse_text api text in Output context text(success codes))
  |Date=>Date_options context arguments(date_step api context)
  end.
-Definition main:=(@start,@parsed_step,@diff_step,@sequence_step,@date_step).
+Definition policy_entries:=(@start,@parsed_step,@diff_step,@sequence_step,@date_step).
+
+Local Notation word := PrimInt63.int.
+Local Notation pending := (Handles.promise word).
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Section Execution.
+Context {C S F R O T : Type}.
+Local Notation plan := (action C S F R O T).
+Record effects := {
+  api : interface S F R T;
+  getopt : S -> list string -> Native.result ((O * list string)%type) string;
+  head_arguments : bool -> list string -> list string;
+  diff_arguments : list string -> list string;
+  invoke : R -> C -> O -> list string -> pending;
+  usage : C -> string -> string -> word -> pending;
+  diff_error : C -> F -> string -> pending;
+  sequence : list string -> Native.result string string;
+  date_options : C -> list string -> Native.result ((string * T)%type) string;
+  inputs : C -> string -> list string ->
+      Native.callback string (Native.callback string pending) -> pending;
+  output : C -> string -> Handles.promise unit
+}.
+
+Definition unpack_options (result : Native.result ((O * list string)%type) string) : parsed O :=
+  match result with
+  | Native.Ok (options, operands) => Parsed options operands
+  | Native.Error message => Parse_error message
+  end.
+
+Definition unpack_text (result : Native.result string string) : text_result :=
+  match result with
+  | Native.Ok text => Text_ok text
+  | Native.Error message => Text_error message
+  end.
+
+Definition unpack_date (result : Native.result ((string * T)%type) string) : date_result T :=
+  match result with
+  | Native.Ok (format, time) => Date_ok format time
+  | Native.Error message => Date_error message
+  end.
+
+Definition map_output (writer : C -> string -> Handles.promise unit) (context : C) (text : string) (status : word) :=
+  Native.Promise_map (fun _ => writer context text) (fun _ => Native.Export (Native.Return status)).
+
+Definition after_leaf (ops : effects) (self : Native.callback plan pending) native :=
+  match native with
+  | Output context text status =>
+      map_output (output ops) context text status
+  | work => Native.Call_callback self work
+  end.
+
+Definition execute_step (ops : effects) (self : Native.callback plan pending) (native : plan)
+ : Native.program pending :=
+  let select before continue :=
+    Native.Invoke before (fun value => Native.Call_callback self (continue (unpack_options value))) in
+  let rewrite (original : list string) (before : unit -> Native.result ((O * list string)%type) string) continue :=
+    Native.Borrowed_scope original (Native.Invoke before Native.Return)
+      (fun value => Native.Call_callback self (continue (unpack_options value))) in
+  match native with
+  | Getopt table arguments next => select (fun _ => getopt ops table arguments) next
+  | Head_parse tail arguments table next =>
+      rewrite arguments (fun _ => let rewritten := head_arguments ops tail arguments in getopt ops table rewritten) next
+  | Diff_parse arguments table next =>
+      rewrite arguments (fun _ => let rewritten := diff_arguments ops arguments in getopt ops table rewritten) next
+  | Run context runner options operands =>
+      Native.tail_invoke (fun _ => invoke ops runner context options operands)
+  | Usage context name message status =>
+      Native.tail_invoke (fun _ => usage ops context name message status)
+  | Diff_error context formatter message =>
+      Native.tail_invoke (fun _ => diff_error ops context formatter message)
+  | Sequence arguments next =>
+      Native.Borrowed_scope arguments
+        (Native.Invoke (fun _ => sequence ops arguments) (fun result =>
+          after_leaf ops self (next (unpack_text result))))
+        Native.Return
+  | Date_options context arguments next =>
+      Native.Borrowed_scope arguments
+        (Native.Invoke (fun _ => date_options ops context arguments) (fun result =>
+          after_leaf ops self (next (unpack_date result))))
+        Native.Return
+  | Inputs context name files process =>
+      callback <- Native.New_callback2 (fun _ (_ : string) text => Native.Call_callback self (process text)) ;;
+      Native.tail_invoke (fun _ => inputs ops context name files callback)
+  | Output context text status => map_output (output ops) context text status
+  end.
+
+Definition run ops operation context arguments := Native.Export (
+  execute <- Native.New_callback (execute_step ops) ;;
+  Native.Call_callback execute (start (api ops) operation context arguments)).
+End Execution.
+
+Definition main := (policy_entries,@run).

@@ -116,7 +116,7 @@ let context_lifetimes()=
   Printf.printf"frontend context kind%d cancel=%b: pending=%s; all released afterwards\n%!"kind cancel(String.concat","(let a,b,c,d=fst old in List.map string_of_bool[a;b;c;d]))
  )[false;true])[0,["--bad"];0,["/file"];8,["1";"2"];9,[];10,[];13,["--bad"];17,["+%s"]]
 let canonical_leaves()=
- let api=Textutil.frontend_native.Textutil_frontend_adapter.api in
+ let api=Textutil.frontend_native.Textutil_frontend.api in
  let tables=api.Textutil_frontend.api_tables in
  if tables.Textutil_frontend.table_cat!=Textutil_options_adapter.cat||tables.table_head!=Textutil_options_adapter.head_tail||tables.table_diff!=Textutil_options_adapter.diff||tables.table_checksum!=Textutil_options_adapter.checksum then failwith"frontend reconstructed canonical configuration handles";
  if Textutil.diff_spec!=Raw.diff_spec||Textutil.strftime!=Raw.strftime||Textutil.days!=Raw.days||Textutil.months_long!=Raw.months_long then failwith"canonical helper/table alias changed";
@@ -230,3 +230,39 @@ let ()=
   compare~override:(Random.State.int random 3)~mode:(Random.State.int random 6)(Random.State.int random 18)args done;
  for byte=0 to 255 do for kind=0 to 17 do List.iter(fun args->compare kind args)[["-"^String.make 1(Char.chr byte);"/file"];[String.make 1(Char.chr byte)]]done done;
  Printf.printf"textutil frontend: %d complete-original/actual-copy route/alias/effect/scope/fault comparisons passed\n%!"!checks
+
+let () =
+ let module Frozen = Textutil_frontend_adapter in
+ let module Source = Textutil_frontend in
+ let native = Textutil.frontend_native in
+ let frozen = {
+  Frozen.api=native.api;getopt=native.getopt;head_arguments=native.head_arguments;
+  diff_arguments=native.diff_arguments;invoke=native.invoke;usage=native.usage;
+  diff_error=native.diff_error;sequence=native.sequence;date_options=native.date_options;
+  inputs=native.inputs;output=native.output
+ } in
+ let key = Lwt.new_key () in
+ let marker = Failure "native sequence output" in
+ let payload = Bytes.to_string (Bytes.make 4096 '3') in
+ let trace perform =
+  let pending, wake = Lwt.task () in
+  let ctx : Cmd.ctx = {
+   cwd="/";env=[];out=(fun _ -> Lwt.return_unit);err=(fun _ -> Lwt.return_unit);
+   stdin=(fun () -> Lwt.return "");piped=false;run=(fun _ ~stdin:_ ~out:_ -> Lwt.return 0)
+  } in
+  let writes = ref [] in
+  let output actual contents =
+   if actual != ctx || contents != payload then failwith "frontend output lost borrowed identity";
+   writes := Lwt.get key :: !writes;
+   pending
+  in
+  let result = Lwt.with_value key (Some 51) (fun () -> perform output (fun _ -> Ok payload) ctx) in
+  let sleeping = Lwt.is_sleeping result in
+  Lwt.with_value key (Some 79) (fun () -> Lwt.wakeup_exn wake marker);
+  sleeping, !writes, (match Lwt.state result with Lwt.Fail error -> error == marker | _ -> false)
+ in
+ let old = trace (fun output sequence ctx -> Frozen.run {frozen with output;sequence} Source.Seq ctx []) in
+ let fresh = trace (fun output sequence ctx -> Source.run {native with output;sequence} Source.Seq ctx []) in
+ if old <> (true,[Some 51],true) || fresh <> old then
+  failwith "frontend changed frozen output scope or exact rejection";
+ print_endline "PASS: exact frozen frontend context, borrowed output, and rejection identity."

@@ -84,7 +84,7 @@ let public_alias_mutation()=
    Observe cache identities directly rather than interpreting every front-end
    allocation as an option-table reconstruction. *)
 let canonical_configuration command=
- let tables=N.frontend_native.Textutil_frontend_adapter.api.Textutil_frontend.api_tables in
+ let tables=N.frontend_native.Textutil_frontend.api.Textutil_frontend.api_tables in
  let same actual expected=if actual!=expected then failwith"Textutil canonical configuration record changed"in
  match command with
  |Cat->same tables.Textutil_frontend.table_cat C.cat

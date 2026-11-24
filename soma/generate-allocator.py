@@ -125,6 +125,7 @@ MODULES = {
         'test_executor_converts_pattern_before_display',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'textutil_frontend': ('textutil_frontend', {
+        'native_final_runner_keeps_original_promise', 'native_map_keeps_return_status',
         'parse_error_uses_supplied_status',
         'parse_success_forwards_original_handles',
         'diff_error_uses_checked_diff_handler',

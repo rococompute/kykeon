@@ -151,3 +151,12 @@ Proof. reflexivity. Qed.
 Theorem diff_start_success_keeps_formatter_runner : forall C S F R O T(api:interface S F R T)(context:C)formatter arguments options operands,
  match @start C S F R O T api(Diff formatter)context arguments with Diff_parse _ _ next=>Some(next(Parsed options operands))|_=>None end=Some(Run context(runner_diff(api_runners api)formatter)options operands).
 Proof. reflexivity. Qed.
+Theorem native_final_runner_keeps_original_promise :
+ forall C S F R O T (ops : @effects C S F R O T) self context runner options operands,
+ execute_step ops self (Run context runner options operands) =
+ Native.tail_invoke (fun _ => invoke ops runner context options operands).
+Proof. reflexivity. Qed.
+Theorem native_map_keeps_return_status : forall C writer (context : C) text status,
+ @map_output C writer context text status =
+ Native.Promise_map (fun _ => writer context text) (fun _ => Native.Export (Native.Return status)).
+Proof. reflexivity. Qed.
