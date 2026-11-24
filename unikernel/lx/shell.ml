@@ -769,11 +769,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           stdout=(fun text->out.o text);stderr=(fun text->out.e text);
         } args
       | Command.Builtin_ln ->
-          Shell_links_adapter.run {
+          Shell_links.run {
             parse=opt_flags;length=List.length;lookup=(fun path -> Vfs.lookup ~cwd:io.state.State.state_cwd path);
             directory=(fun node -> match node.kind with Dir _ -> true | _ -> false);has;
             basename=Filename.basename;join=Cmd.join;parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);
-            exists=(fun dir name -> Hashtbl.mem (Vfs.entries dir) name);
+            has_entry=(fun dir name -> Hashtbl.mem (Vfs.entries dir) name);
             symlink=(fun target mode -> Vfs.mk (Symlink target) mode);
             resolve=(fun path -> fst(Vfs.resolve ~cwd:io.state.State.state_cwd path));
             increment=(fun node -> node.nlink <- node.nlink + 1);add=Vfs.add;fail;

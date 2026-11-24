@@ -1,0 +1,2 @@
+From Soma Require Native Handles.
+OCaml Native Tag filesystem_error : Handles.exception_value -> bool := "Vfs.Err" 1.

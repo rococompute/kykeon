@@ -28,3 +28,15 @@ Theorem hardlink_increment_precedes_add:forall flags target link dir name node,
  resolve_reply(flag_reply(create flags target link dir name)false)(Some node)=Increment node(Add dir name node Done).
 Proof. reflexivity. Qed.
 End Replies.
+
+Theorem parent_catch_ends_before_the_continuation : forall N F (e : operations N F) again path next,
+  perform_step e again (Parent path next) =
+    Native.Bind (lookup_only (fun _ => parent e path))
+      (fun value => Native.Call_callback again (next value)).
+Proof. reflexivity. Qed.
+
+Theorem resolve_catch_ends_before_the_continuation : forall N F (e : operations N F) again path next,
+  perform_step e again (Resolve path next) =
+    Native.Bind (lookup_only (fun _ => resolve e path))
+      (fun value => Native.Call_callback again (next value)).
+Proof. reflexivity. Qed.

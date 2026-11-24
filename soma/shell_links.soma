@@ -1,6 +1,8 @@
 (** ln grammar, path selection and mutation order. Native path/storage
     operations preserve their resolve-only exception boundaries. *)
 From Corelib Require Import PrimInt63.
+From Soma Require Import Handles.
+From Soma Require Native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -52,4 +54,63 @@ Arguments Directory {N F} _ _. Arguments Flag {N F} _ _ _. Arguments Basename {N
 Arguments Join {N F} _ _ _. Arguments Parent {N F} _ _. Arguments Exists {N F} _ _ _.
 Arguments New_link {N F} _ _ _. Arguments Resolve {N F} _ _. Arguments Increment {N F} _ _.
 Arguments Add {N F} _ _ _ _.
-Definition main:=(@start,@operands,@choose,@selected,@create).
+Import shell_links_primitives.
+Local Notation word := PrimInt63.int.
+Record operations N F := {
+  parse : list string -> F * list string;
+  length : list string -> word;
+  lookup : string -> option N;
+  directory : N -> bool;
+  has : F -> ascii -> bool;
+  basename : string -> string;
+  join : string -> string -> string;
+  parent : string -> N * string;
+  has_entry : N -> string -> bool;
+  symlink : string -> word -> N;
+  resolve : string -> N;
+  increment : N -> unit;
+  add : N -> string -> N -> unit;
+  fail : string -> promise word;
+  recurse : list string -> promise word
+}.
+Arguments parse {N F} _ _. Arguments length {N F} _ _. Arguments lookup {N F} _ _.
+Arguments directory {N F} _ _. Arguments has {N F} _ _ _. Arguments basename {N F} _ _.
+Arguments join {N F} _ _ _. Arguments parent {N F} _ _. Arguments has_entry {N F} _ _ _.
+Arguments symlink {N F} _ _ _. Arguments resolve {N F} _ _. Arguments increment {N F} _ _.
+Arguments add {N F} _ _ _ _. Arguments fail {N F} _ _. Arguments recurse {N F} _ _.
+
+Definition recover_lookup {A} (error : exception_value) : Native.program (option A) :=
+  Native.Bind (Native.Call_callback filesystem_error error) (fun handled =>
+    if handled then Native.Return None else Native.Throw error).
+
+Definition lookup_only {A} (primitive : unit -> A) :=
+  Native.Protect (Native.Invoke primitive (fun value => Native.Return (Some value))) recover_lookup.
+
+Definition perform_step {N F} (e : operations N F)
+    (again : Native.callback (@action N F) (promise word)) (current : @action N F) :=
+  let invoke {A} (primitive : unit -> A) (next : A -> @action N F) :=
+    Native.Invoke primitive (fun value => Native.Call_callback again (next value)) in
+  match current with
+  | Done => Native.Promise_return 0%uint63
+  | Fail text => let report := fail e in Native.tail_invoke (fun _ => report text)
+  | Recurse args => let command := recurse e in Native.tail_invoke (fun _ => command args)
+  | Parse args next => invoke (fun _ => parse e args) next
+  | Length args next => invoke (fun _ => length e args) next
+  | Lookup path next => invoke (fun _ => lookup e path) next
+  | Directory node next => invoke (fun _ => directory e node) next
+  | Flag flags flag next => invoke (fun _ => has e flags flag) next
+  | Basename path next => invoke (fun _ => basename e path) next
+  | Join path name next => invoke (fun _ => join e path name) next
+  | Parent path next =>
+    Native.Bind (lookup_only (fun _ => parent e path)) (fun value => Native.Call_callback again (next value))
+  | Exists dir name next => invoke (fun _ => has_entry e dir name) next
+  | New_link target mode next => invoke (fun _ => symlink e target mode) next
+  | Resolve path next =>
+    Native.Bind (lookup_only (fun _ => resolve e path)) (fun value => Native.Call_callback again (next value))
+  | Increment node next => Native.Invoke (fun _ => increment e node) (fun _ => Native.Call_callback again next)
+  | Add dir name node next => Native.Invoke (fun _ => add e dir name node) (fun _ => Native.Call_callback again next)
+  end.
+Definition perform {N F} (e : operations N F) (current : @action N F) := Native.Export (
+  Native.Bind (Native.New_callback (perform_step e)) (fun execute => Native.Call_callback execute current)).
+Definition run {N F} (e : operations N F) args := perform e (start args).
+Definition main:=(@start,@operands,@choose,@selected,@create,@perform,@run).

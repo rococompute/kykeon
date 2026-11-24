@@ -1,6 +1,7 @@
 module Native_vfs=Vfs
 module O=Ocaml_shell_links_reference
 module A=Shell_links_adapter
+module P=Shell_links
 open O
 let checked=ref 0
 let error_text=function Harness_failure _ as error->raise error|error->Printexc.to_string error
@@ -11,7 +12,15 @@ let effects io fail recurse={A.parse=O.opt_flags;length=O.List.length;lookup=(fu
  parent=(fun path->O.Vfs.parent~cwd:io.state.State.state_cwd path);exists=(fun dir name->O.Hashtbl.mem(O.Vfs.entries dir)name);
  symlink=(fun target mode->O.Vfs.mk(Symlink target)mode);resolve=(fun path->fst(O.Vfs.resolve~cwd:io.state.State.state_cwd path));
  increment=(fun node->node.nlink<-node.nlink+1);add=O.Vfs.add;fail;recurse}
-let capture original args directory exists target_exists nlink mode mutation fail_at native_error=
+let native_effects (original : ('n,'f) A.operations) : ('n,'f) P.operations = {
+ P.parse=original.parse;length=original.length;lookup=original.lookup;
+ directory=original.directory;has=original.has;basename=original.basename;join=original.join;
+ parent=original.parent;has_entry=original.exists;symlink=original.symlink;
+ resolve=original.resolve;increment=original.increment;add=original.add;
+ fail=original.fail;recurse=original.recurse
+}
+type implementation = Original | Frozen | Generated
+let capture implementation args directory exists target_exists nlink mode mutation fail_at native_error=
  O.events:=[];O.ordinal:=0;O.fail_at:=None;O.error:=native_error;O.hook:=(fun _->());O.serial:=100;
  O.Hashtbl.clear O.Vfs.nodes;
  let dir={id=1;kind=Dir(Hashtbl.create 8);nlink=1;mode=0o755}and target={id=2;kind=File;nlink;mode=0o644}
@@ -35,7 +44,12 @@ let capture original args directory exists target_exists nlink mode mutation fai
  let fail text=write text|>Lwt.map(fun()->1)in
  let recurse args=O.command io("ln"::args@["."])~stdin:(fun()->Lwt.return "")()in
  O.events:=[];O.ordinal:=0;O.fail_at:=fail_at;
- let observed=Lwt.with_value O.scope(Some"caller")(fun()->try `Promise(if original then O.run io args (fun()->Lwt.return "")()else A.run(effects io fail recurse)args)with Harness_failure _ as error->raise error|error->`Throw(error_text error))in
+ let observed=Lwt.with_value O.scope(Some"caller")(fun()->try `Promise(
+  match implementation with
+  | Original -> O.run io args (fun()->Lwt.return "")()
+  | Frozen -> A.run (effects io fail recurse) args
+  | Generated -> P.run (native_effects(effects io fail recurse)) args)
+  with Harness_failure _ as error->raise error|error->`Throw(error_text error))in
  let initial=match observed with `Throw error->`Throw error|`Promise promise->phase promise in
  let raw=match observed with `Promise promise->promise==gate|_->false in
  if Lwt.is_sleeping gate then Lwt.with_value O.scope(Some"resolver")(fun()->Lwt.wakeup wake 31);
@@ -44,8 +58,10 @@ let capture original args directory exists target_exists nlink mode mutation fai
  let entries=match dir.kind with Dir table->Hashtbl.fold(fun key node acc->(key,node.id,node.nlink,node.mode,(match node.kind with Symlink text->Some text|_->None))::acc)table[]|>List.sort compare|_->[]in
  initial,final,raw,List.rev !(O.events),target.nlink,entries,io.state
 let check args directory exists target_exists nlink mode mutation fail_at native_error=
- let old=capture true args directory exists target_exists nlink mode mutation fail_at native_error
- and fresh=capture false args directory exists target_exists nlink mode mutation fail_at native_error in
+ let old=capture Original args directory exists target_exists nlink mode mutation fail_at native_error in
+ let frozen=capture Frozen args directory exists target_exists nlink mode mutation fail_at native_error in
+ let fresh=capture Generated args directory exists target_exists nlink mode mutation fail_at native_error in
+ ensure "ln byte-exact frozen adapter trace" (old=frozen);
  incr checked;if old<>fresh then failwith(Printf.sprintf"ln#%d args=%s mode%d mutation%d fault%s" !checked(String.concat","args)mode mutation(Option.fold~none:"none"~some:string_of_int fail_at));old
 let ()=
  let cases=[[];["target"];["target";"link"];["target";"link";"extra"];["target";"link";"x";"y"];["-s";"target";"link"];["-f";"target";"link"];["-sf";"target";"link"];["-n";"target";"link"];["-T";"target";"link"];["-sfnT";"target";"link"];["--";"target";"link"];["-s";"target"];["a/b";"link"]]in
@@ -82,7 +98,8 @@ let[@inline never] pending_provider original recursive=
  let fail text=Lwt.map(fun()->1)(write text)in
  let recurse args=O.command io("ln"::args@["."])~stdin:(fun()->Lwt.return"")()in
  let args=if recursive then["target"]else[]in
- let result=if original then O.run io args(fun()->Lwt.return"")()else A.run(effects io fail recurse)args in
+ let result=if original then O.run io args(fun()->Lwt.return"")()
+ else P.run(native_effects(effects io fail recurse))args in
  O.events:=[];O.fail_write:=(fun _->Lwt.return_unit);O.recurse:=(fun _->Lwt.return 29);weak,result,gate,wake
 let ()=
  List.iter(fun recursive->
@@ -127,3 +144,65 @@ let ()=
  let old=measure true and fresh=measure false in
  ensure"ln introduced target-sized allocation"(fresh<=old+.16384.);
  Printf.printf"PASS: %d ln final checks including raw actual output-record Weak/GC and1MiB alias/allocation\n%!" !checked
+
+let ()=
+ let node={id=92;kind=File;nlink=1;mode=0o600} in
+ let name=Bytes.to_string(Bytes.of_string "borrowed name") in
+ let path=Bytes.to_string(Bytes.of_string "borrowed path") in
+ let pair=Sys.opaque_identity(node,name) in
+ let args=[path;name] in
+ let gate,_=Lwt.task() in
+ let error=Vfs.Err 71 in
+ let unused _=raise(Harness_failure"unexpected link provider") in
+ let base={
+  (effects {state={State.state_cwd="/links"}} unused unused) with
+  A.parent=(fun provided->ensure"ln parent borrows pathname"(provided==path);pair);
+  resolve=(fun provided->ensure"ln resolve borrows pathname"(provided==path);node);
+  recurse=(fun provided->ensure"ln recurse borrows whole argv spine"(provided==args);gate)
+ } in
+ let cases=[A.perform; (fun e action->P.perform(native_effects e)action)] in
+ List.iter(fun run->
+  let parent=P.Parent(path,(function
+   |Some result->ensure"ln success preserves provider pair"(result==pair);P.Done
+   |None->raise(Harness_failure"unexpected parent failure")))in
+  ensure"ln borrowed parent result"(phase(run base parent)=`Return 0);
+  ensure"ln immediate raw recurse identity"(run base(P.Recurse args)==gate);
+  let exact_exception thunk=
+   let matched=try ignore(thunk());false with got when got==error->true in
+   ensure"ln raw Vfs exception escaped at exact continuation stage"matched in
+  exact_exception(fun()->run base(P.Parent(path,fun _->raise error)));
+  exact_exception(fun()->run base(P.Resolve(path,fun _->raise error)));
+  exact_exception(fun()->run {base with A.increment=(fun _->raise error)}
+   (P.Resolve(path,fun _->P.Increment(node,P.Done))));
+  exact_exception(fun()->run {base with A.add=(fun _ _ _->raise error)}
+   (P.Parent(path,fun _->P.Add(node,name,node,P.Done))));
+  let recovers operation=
+   ensure"ln sibling provider Vfs failure is caught"
+    (phase(run {base with A.parent=(fun _->raise error);resolve=(fun _->raise error)} operation)=`Return 0)in
+  recovers(P.Parent(path,(function None->P.Done|Some _->raise(Harness_failure"parent Err was not caught"))));
+  recovers(P.Resolve(path,(function None->P.Done|Some _->raise(Harness_failure"resolve Err was not caught"))))
+ )cases;
+ Printf.printf"PASS: %d ln checks including exact exceptions and borrowed pair/path/list handles\n%!" !checked
+
+let[@inline never] terminal_scope run =
+ let slot=Weak.create 1 and observed=ref None in
+ let terminal _=
+  Gc.full_major();Gc.full_major();
+  observed:=Some(Weak.check slot 0);
+  Lwt.return 1 in
+ let[@inline never] invoke()=
+  let owner=Bytes.make(1024*1024)'o' in
+  Weak.set slot 0(Some owner);
+  let unused _=raise(Harness_failure"unexpected terminal provider") in
+  let ops={(effects {state={State.state_cwd="/"}} terminal terminal)with
+   A.parse=(fun _->ignore(Sys.opaque_identity owner);unused ())}in
+  run ops(P.Fail "terminal")in
+ let result=invoke()in
+ !observed,phase result
+let ()=
+ let old=terminal_scope A.perform in
+ let fresh=terminal_scope(fun ops action->P.perform(native_effects ops)action)in
+ Printf.printf"Ln raw terminal sibling Weak phase frozen=%s generated=%s\n%!"
+  (match fst old with None->"unset"|Some live->string_of_bool live)
+  (match fst fresh with None->"unset"|Some live->string_of_bool live);
+ ensure"ln terminal sibling provider lifetime differs" (old=fresh&&old=(Some false,`Return 1))

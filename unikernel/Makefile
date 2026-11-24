@@ -1303,7 +1303,7 @@ lx/shell_compgen.ml: ../soma/shell_compgen.soma ../soma/shell_compgen.exp ../som
 lx/shell_compgen.mli: lx/shell_compgen.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_compgen
 
-lx/shell_links.ml: ../soma/shell_links.soma ../soma/shell_links.exp ../soma/generate-allocator.py
+lx/shell_links.ml: ../soma/shell_links.soma ../soma/shell_links.exp ../soma/shell_links_primitives.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_links
 
 lx/shell_links.mli: lx/shell_links.ml
