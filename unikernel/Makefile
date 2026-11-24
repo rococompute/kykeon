@@ -278,7 +278,7 @@ lx/kernel_abi.ml: ../soma/kernel_abi.soma ../soma/kernel_abi.exp ../soma/generat
 lx/kernel_abi.mli: lx/kernel_abi.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_abi
 
-lx/kernel_signal.ml: ../soma/kernel_signal.soma ../soma/kernel_signal.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
+lx/kernel_signal.ml: ../soma/kernel_signal_primitives.definition ../soma/kernel_signal.soma ../soma/kernel_signal.exp ../soma/kernel_policy.soma ../soma/kernel_policy.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_signal
 
 lx/kernel_signal.mli: lx/kernel_signal.ml

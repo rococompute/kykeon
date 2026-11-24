@@ -146,4 +146,61 @@ Definition deliver_pending state pending :=
         if handled then Signal_done tt else signal_bind (read_action number) (fun action =>
           let '(((handler, _), _), _) := action in
           if default_terminates handler number then Signal_exit number (Signal_done tt) else Signal_done tt))) end.
-Definition main := (read_action, deliver, sigreturn, deliver_pending).
+Definition policy_entries := (read_action, deliver, sigreturn, deliver_pending).
+
+From Soma Require Import Native.
+Import kernel_signal_primitives.
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record memory := {
+  get_register : word -> nat -> word;
+  set_register : word -> nat -> word -> unit;
+  get_u32 : word -> word;
+  get_u64 : word -> word;
+  memset : word -> word -> word -> unit;
+  set_u32 : word -> word -> unit;
+  set_u64 : word -> word -> unit;
+  memmove : word -> word -> word -> unit
+}.
+
+Record effects := {
+  context : word;
+  lookup : word -> option string;
+  set_mask : word -> unit;
+  reset : word -> unit;
+  set_pending : list word -> unit;
+  exit : word -> unit
+}.
+
+Definition execute {A} mem decode e (run : Native.callback (signal_action A) A) action :=
+  let dispatch next := Native.Call_callback run next in
+  let invoke {T} (primitive : unit -> T) next :=
+    Native.Invoke primitive (fun value => dispatch (next value)) in
+  let perform primitive next := invoke primitive (fun (_ : unit) => next) in
+  match action with
+  | Signal_done value => Native.Return value
+  | Signal_lookup number next => invoke (fun _ => lookup e number) next
+  | Signal_decode bytes offset next => invoke (fun _ => decode bytes offset) next
+  | Signal_get register next => invoke (fun _ => get_register mem (context e) register) next
+  | Signal_set register value next => perform (fun _ => set_register mem (context e) register value) next
+  | Signal_read32 address next => invoke (fun _ => get_u32 mem address) next
+  | Signal_read64 address next => invoke (fun _ => get_u64 mem address) next
+  | Signal_zero address size next => perform (fun _ => memset mem address 0%uint63 size) next
+  | Signal_store32 address value next => perform (fun _ => set_u32 mem address value) next
+  | Signal_store64 address value next => perform (fun _ => set_u64 mem address value) next
+  | Signal_copy destination source size next => perform (fun _ => memmove mem destination source size) next
+  | Signal_mask value next => perform (fun _ => set_mask e value) next
+  | Signal_reset number next => perform (fun _ => reset e number) next
+  | Signal_pending numbers next => perform (fun _ => set_pending e numbers) next
+  | Signal_exit status next => perform (fun _ => exit e status) next
+  end.
+
+Definition perform {A} mem e (action : signal_action A) := Native.Export (
+  decode <- Native.Call_callback decode_bytes tt ;;
+  narrow <- Native.Call_callback narrow_word tt ;;
+  run <- Native.New_callback (execute mem (fun bytes offset => narrow (decode bytes offset)) e) ;;
+  Native.Call_callback run action).
+
+Definition main := (policy_entries, @perform).

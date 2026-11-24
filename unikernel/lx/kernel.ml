@@ -45,7 +45,10 @@ module Io_runtime = Kernel_io
 module Socket = Kernel_socket
 module Socket_memory = Kernel_socket_adapter.Make(Guest)
 module Signal = Kernel_signal
-module Signal_memory = Kernel_signal_adapter.Make(Guest)
+let signal_memory = {
+  Signal.get_register=Guest.get;set_register=Guest.set;get_u32=Guest.get_u32;get_u64=Guest.get_u64;
+  memset=Guest.memset;set_u32=Guest.set_u32;set_u64=Guest.set_u64;memmove=Guest.memmove;
+}
 
 let trace = ref false
 let ( let* ) = Lwt.bind
@@ -828,7 +831,7 @@ let signal_state th =
     alternate_flags = flags; alternate_size = size; return_pc = (th.proc).process_state.Process.proc_sigreturn_pc }
 
 let signal_effects th =
-  { Signal_memory.context = th.ctx;
+  { Signal.context = th.ctx;
     lookup = (fun number -> Hashtbl.find_opt (th.proc).process_state.Process.proc_sigact number);
     set_mask = (fun value -> th.sigmask <- value);
     reset = (fun number -> Hashtbl.remove (th.proc).process_state.Process.proc_sigact number);
@@ -836,12 +839,12 @@ let signal_effects th =
     exit = (fun status -> proc_exit th.proc status) }
 
 let deliver th signo ~code ~addr =
-  Signal_memory.perform (signal_effects th) (Signal.deliver (signal_state th) signo code addr)
+  Signal.perform signal_memory (signal_effects th) (Signal.deliver (signal_state th) signo code addr)
 
-let sigreturn th = Signal_memory.perform (signal_effects th) (Signal.sigreturn (signal_state th))
+let sigreturn th = Signal.perform signal_memory (signal_effects th) (Signal.sigreturn (signal_state th))
 
 let deliver_pending th =
-  Signal_memory.perform (signal_effects th) (Signal.deliver_pending (signal_state th) th.pending)
+  Signal.perform signal_memory (signal_effects th) (Signal.deliver_pending (signal_state th) th.pending)
 
 (* sockaddr_in / sockaddr_in6 (v4-mapped) <-> dotted quad *)
 let read_sockaddr address = Socket_memory.perform (Socket.read_sockaddr string_of_int address)

@@ -3,7 +3,11 @@
 module S = Kernel_signal
 module R = Ocaml_kernel_signal_reference
 module G = R.Guest
-module Native = Kernel_signal_adapter.Make(G)
+module Frozen = Kernel_signal_adapter.Make(G)
+let memory = {
+ S.get_register=G.get;set_register=G.set;get_u32=G.get_u32;get_u64=G.get_u64;
+ memset=G.memset;set_u32=G.set_u32;set_u64=G.set_u64;memmove=G.memmove;
+}
 type scenario = {
   number : int; raw : string option; flags : int; mask : int;
   stack : int; alternate : int * int * int; pending : int list; corrupt_magic : bool;
@@ -17,7 +21,7 @@ let model (th : R.thread) =
   { S.context_address = th.ctx; current_mask = th.sigmask; alternate_sp = sp;
     alternate_flags = flags; alternate_size = size; return_pc = th.proc.sigreturn_pc }
 let native (th : R.thread) =
-  { Native.context = th.ctx; lookup = R.lookup th.proc; set_mask = R.set_mask th;
+  { S.context = th.ctx; lookup = R.lookup th.proc; set_mask = R.set_mask th;
     reset = R.remove_action th.proc; set_pending = R.set_pending th; exit = R.proc_exit th.proc }
 let snapshot (th : R.thread) =
   Array.to_list G.registers, th.sigmask, th.pending,
@@ -42,11 +46,11 @@ let capture original mode failure scenario =
   let result = try
     let value = match mode, original with
     | `Deliver, true -> R.deliver th scenario.number ~code:(-6) ~addr:0x123
-    | `Deliver, false -> Native.perform (native th) (S.deliver (model th) scenario.number (-6) 0x123)
+    | `Deliver, false -> S.perform memory (native th) (S.deliver (model th) scenario.number (-6) 0x123)
     | `Return, true -> R.sigreturn th; true
-    | `Return, false -> Native.perform (native th) (S.sigreturn (model th)); true
+    | `Return, false -> S.perform memory (native th) (S.sigreturn (model th)); true
     | `Pending, true -> R.deliver_pending th; true
-    | `Pending, false -> Native.perform (native th) (S.deliver_pending (model th) th.pending); true
+    | `Pending, false -> S.perform memory (native th) (S.deliver_pending (model th) th.pending); true
     in Ok value
   with G.Fault -> Error `Fault | Invalid_argument text -> Error (`Invalid text)
   in result, List.rev !(G.events), snapshot th
@@ -90,3 +94,23 @@ let () =
       for failure=0 to 119 do check ~failure mode input done) [`Deliver;`Return;`Pending]
   done;
   Printf.printf "PASS: %d signal delivery/return/pending traces and final states match OCaml, including alternate stacks, SIMD copies and injected faults.\n" !checked
+
+let () =
+ let marker = Invalid_argument (String.make 256 'm') in
+ let payload = Bytes.to_string (Bytes.make 4096 's') in
+ let lookup number = if number = 9 then Some payload else raise marker in
+ let ignore_value _ = () in
+ let frozen = {Frozen.context=81;lookup;set_mask=ignore_value;reset=ignore_value;
+   set_pending=ignore_value;exit=ignore_value} in
+ let checked = {S.context=81;lookup;set_mask=ignore_value;reset=ignore_value;
+   set_pending=ignore_value;exit=ignore_value} in
+ let run execute =
+  let resolve number = S.Signal_lookup (number,function
+   | Some text -> S.Signal_done text | None -> failwith "signal lookup did not return payload") in
+  let alias = execute (resolve 9) == payload in
+  let exact = try ignore (execute (resolve 10)); false with error -> error == marker in
+  alias,exact
+ in
+ if run (Frozen.perform frozen) <> (true,true) || run (S.perform memory checked) <> (true,true) then
+  failwith "frozen signal lookup lost payload or exception identity";
+ print_endline "PASS: exact frozen signal lookup payload and provider exception identities."
