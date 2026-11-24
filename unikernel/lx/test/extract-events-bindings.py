@@ -7,8 +7,8 @@ start=source.index("module Events_runtime =")
 end=source.index("(* ---------------- signals",start)
 bridge=source[start:end]
 assert bridge.startswith("module Events_runtime = Events.NativeBindings")
-assert "Events.native_perform (events_effects ~arg:a ()) action" in source
-assert "Events.native_syscall (events_effects ~arg:a ~wait:" in source
+assert "Events.native_perform (events_effects ~arg ()) action" in source
+assert "Events.native_syscall (events_effects ~arg ~wait:" in source
 # Fake native field resources log mutations/queries without replacing policy.
 old="timer_get=(fun kind field -> match kind with Timer timer -> (match field with Events.Timer_next -> timer.next | Events.Timer_interval -> timer.interval | Events.Timer_ticks -> timer.ticks) | _ -> assert false);"
 new="timer_get=(fun kind field -> match kind with Timer timer -> R.get_timer timer field | _ -> assert false);"

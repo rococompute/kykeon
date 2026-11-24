@@ -1,9 +1,4 @@
 (copy_files# ../kernel_lifecycle_provider.mli)
-(copy_files# ../shell_script_simple.mli)
-(copy_files# ../shell_script_redirection.mli)
-(copy_files# ../shell_script_substitution.mli)
-(copy_files# ../shell_script_fields.mli)
-(copy_files# ../shell_script.mli)
 (copy_files# ../kernel_syscall_support.mli)
 (copy_files# ../kernel_syscall_dispatch.mli)
 (copy_files# ../kernel_creation_provider.mli)
@@ -461,8 +456,8 @@
 (rule
  (targets production_space_binding.ml)
  (enabled_if (= %{context_name} "default"))
- (deps ../kernel.ml extract-space-bindings.py)
- (action (run python3 %{dep:extract-space-bindings.py} %{dep:../kernel.ml} %{targets})))
+ (deps ../kernel.ml extract-space-bindings.py high-init-observed-assembly.ml.inc)
+ (action (run python3 %{dep:extract-space-bindings.py} %{dep:../kernel.ml} %{dep:high-init-observed-assembly.ml.inc} %{targets})))
 
 (executable
  (name fields_test)
@@ -1697,8 +1692,8 @@
 (rule
  (targets kernel_high_bindings.ml)
  (enabled_if (= %{context_name} "default"))
- (deps ../kernel.ml extract-high-bindings.py)
- (action (run python3 %{dep:extract-high-bindings.py} %{dep:../kernel.ml} %{targets})))
+ (deps ../kernel.ml extract-high-bindings.py high-init-observed-assembly.ml.inc)
+ (action (run python3 %{dep:extract-high-bindings.py} %{dep:../kernel.ml} %{dep:high-init-observed-assembly.ml.inc} %{targets})))
 
 (rule
  (target textutil_options_production.ml)

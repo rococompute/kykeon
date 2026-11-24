@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 source = Path(sys.argv[1]).read_text()
-start = source.index("let high_init_effects =")
+start = source.index("let ensure_hvm p =")
 end = source.index("(* Decide where process", start)
 header = """(* Generated from the current kernel.ml; test-only runtime boundaries. *)
 module Memory = Kernel_memory
@@ -16,4 +16,5 @@ module Hashtbl = R.Hashtbl
  type proc = { mutable process_state : (int,int,int,Guest.space,hvm,int) Process.process_state }
 let hvm_page p address = p.process_state.Process.proc_space + address
 """
-Path(sys.argv[2]).write_text(header + source[start:end])
+assembly = Path(sys.argv[2]).read_text()
+Path(sys.argv[3]).write_text(header + assembly + source[start:end])
