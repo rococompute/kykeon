@@ -142,3 +142,25 @@ let () =
     || compare (P.run_call checked) <> (true,["sleep";"exchange"]) then
   failwith "exact frozen workspace timer/exchange phase or fault alias changed";
  print_endline "PASS: frozen workspace call preserves exact synchronous fault and timer-before-exchange order."
+
+let () =
+ let host = Bytes.to_string (Bytes.of_string "a host") in
+ let token = Bytes.to_string (Bytes.of_string "token") in
+ let workspace = Workspace.create ~host ~port:(-9) ~token ~root:"tree/../directory" in
+ let ops = Workspace.control_operations () in
+ assert (workspace.host == host && workspace.token == token);
+ assert (workspace.port = -9 && workspace.root = "/directory");
+ assert (ops.workspace_token workspace == token && ops.workspace_root workspace == workspace.root);
+ assert (ops.workspace_lock workspace == workspace.lock);
+ assert (ops.exchange == Workspace.exchange && ops.apply == Workspace.apply && ops.snapshot == Workspace.snapshot);
+ let scope = Lwt.new_key () in
+ let pending, wake = Lwt.task () in
+ let seen = ref false in
+ let result = Lwt.with_value scope (Some 18) (fun () ->
+   ops.with_lock workspace.lock (fun () ->
+    assert (Lwt.get scope = Some 18 && Lwt_mutex.is_locked workspace.lock);
+    Lwt.map (fun () -> assert (Lwt.get scope = Some 18); seen := true) pending)) in
+ assert (Lwt.is_sleeping result && Lwt_mutex.is_locked workspace.lock);
+ Lwt.wakeup wake ();
+ assert (!seen && Lwt.state result = Lwt.Return () && not (Lwt_mutex.is_locked workspace.lock));
+ print_endline "PASS: production workspace fields, callbacks and queued lock borrow the live values."

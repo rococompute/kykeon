@@ -1,0 +1,4 @@
+Theorem sleep_forwards_the_converted_duration :
+ forall (N R : Type) (widen : PrimInt63.int -> N) (sleep : N -> R) value,
+   sleep_in_ns widen sleep value = sleep (widen value).
+Proof. reflexivity. Qed.

@@ -650,3 +650,6 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/elf_layout.ml
 /unikernel/lx/elf_layout.mli
+
+/unikernel/lx/workspace_public_runtime.ml
+/unikernel/lx/workspace_public_runtime.mli

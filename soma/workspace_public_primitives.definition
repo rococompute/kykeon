@@ -1,0 +1,35 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Local Notation word := PrimInt63.int.
+
+OCaml Native External Type mutex := "Lwt_mutex.t".
+OCaml Native Immutable Record t := {
+  host : string; port : word; token : string; root : string; lock : mutex
+}.
+OCaml Native Build make : string -> word -> string -> string -> mutex -> t :=
+  "host" "port" "token" "root" "lock".
+OCaml Native Get AsFunction get_token : t -> string := "token".
+OCaml Native Get AsFunction get_root : t -> string := "root".
+OCaml Native Get AsFunction get_lock : t -> mutex := "lock".
+OCaml Native External Value mutex_create : unit -> mutex := "Lwt_mutex.create".
+OCaml Native External Value mutex_with_lock : mutex -> Native.callback unit (promise unit) -> promise unit := "Lwt_mutex.with_lock".
+OCaml Native External Value pick : list (promise (list string)) -> promise (list string) := "Lwt.pick".
+OCaml Native External Type nanoseconds := "int64".
+OCaml Native External Value widen : word -> nanoseconds := "Int64.of_int".
+OCaml Native External Value sleep : nanoseconds -> promise unit := "Mirage_sleep.ns".
+OCaml Native Callable normalize_call := forall (cwd : string), string -> string.
+OCaml Native External Value normalize : normalize_call := "Vfs.normalize".
+OCaml Native Apply normalize_at : normalize_call -> string -> string -> string.
+OCaml Native External Type operations (W : Type; L : Type) := "Workspace_control.operations".
+OCaml Native Build assemble :
+  (unit -> mutex) -> Native.callback string string ->
+  Native.callback string (Native.callback word (Native.callback string
+    (Native.callback string (Native.callback mutex t)))) ->
+  (word -> promise unit) -> (t -> list string -> promise (list string)) ->
+  (list (promise (list string)) -> promise (list string)) -> (t -> string) ->
+  (t -> string) -> (t -> mutex) -> (string -> string -> unit) ->
+  (string -> promise string) -> (mutex -> Native.callback unit (promise unit) -> promise unit) ->
+  operations t mutex :=
+  "create_lock" "normalize" "make" "sleep" "exchange" "pick" "workspace_token"
+  "workspace_root" "workspace_lock" "apply" "snapshot" "with_lock".

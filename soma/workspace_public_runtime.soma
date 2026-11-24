@@ -1,0 +1,34 @@
+(** Borrow the actual workspace values and preserve the external promises. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import workspace_public_primitives.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition sleep_in_ns {N R : Type} (widen : PrimInt63.int -> N) (real_sleep : N -> R) value :=
+  real_sleep (widen value).
+
+Definition assemble_operations
+    (exchange : t -> list string -> promise (list string))
+    (apply : string -> string -> unit) (snapshot : string -> promise string) (_ : unit) :=
+  Native.Export (
+    lock <- Native.Call_callback mutex_create tt ;;
+    normalize <- Native.Call_callback normalize tt ;;
+    make <- Native.New_callback5 (fun _ host port token root lock =>
+      Native.Call_callback make (host,(port,(token,(root,lock))))) ;;
+    widen <- Native.Call_callback widen tt ;;
+    sleep <- Native.Call_callback sleep tt ;;
+    pick <- Native.Call_callback pick tt ;;
+    token <- Native.Call_callback get_token tt ;;
+    root <- Native.Call_callback get_root tt ;;
+    mutex <- Native.Call_callback get_lock tt ;;
+    with_lock <- Native.Call_callback mutex_with_lock tt ;;
+    normalize_root <- Native.New_callback (fun _ path =>
+      Native.Call_callback normalize_at (normalize,("/",path))) ;;
+    Native.Call_callback assemble
+      (lock,(normalize_root,(make,(sleep_in_ns widen sleep,(exchange,(pick,
+        (token,(root,(mutex,(apply,(snapshot,with_lock)))))))))))).
+
+Definition main := assemble_operations.

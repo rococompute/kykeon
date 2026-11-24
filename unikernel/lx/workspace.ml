@@ -34,7 +34,7 @@ let apply root bytes = Workspace_apply.apply {
   iter=(fun table callback -> Hashtbl.iter callback table);
 } root bytes
 
-type t={host:string;port:int;token:string;root:string;lock:Lwt_mutex.t}
+type t = Workspace_public_runtime.Layout.t = {host:string;port:int;token:string;root:string;lock:Lwt_mutex.t}
 let exchange_operations () = {
   Workspace_exchange.port=(fun workspace -> workspace.port);host=(fun workspace -> workspace.host);
   allowed=(fun host port -> !Net.allowed host port);stack=(fun () -> !Net.stack);
@@ -45,13 +45,7 @@ let exchange_operations () = {
 }
 let exchange workspace fields = Workspace_exchange.run (exchange_operations ()) workspace fields
 
-let control_operations () = {
-  Workspace_control.create_lock=Lwt_mutex.create;normalize=Vfs.normalize ~cwd:"/";
-  make=(fun host port token root lock -> {host;port;token;root;lock});
-  sleep=(fun ns -> Mirage_sleep.ns (Int64.of_int ns));exchange;pick=Lwt.pick;
-  workspace_token=(fun workspace -> workspace.token);workspace_root=(fun workspace -> workspace.root);workspace_lock=(fun workspace -> workspace.lock);
-  apply;snapshot;with_lock=Lwt_mutex.with_lock;
-}
+let control_operations = Workspace_public_runtime.assemble_operations exchange apply snapshot
 let create ~host ~port ~token ~root = Workspace_control.create (control_operations ()) host port token root
 let call workspace fields = Workspace_control.run_call (control_operations ()) workspace fields
 let fetch workspace = Workspace_control.run_fetch (control_operations ()) workspace
