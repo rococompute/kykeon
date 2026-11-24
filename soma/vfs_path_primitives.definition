@@ -1,0 +1,39 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import vfs_storage_native.
+
+Local Notation word := PrimInt63.int.
+Local Notation entries := (Native.table string node).
+OCaml Native External Type view (H : Type) := "Vfs_path.view".
+OCaml Native External Type operations (N : Type; H : Type; C : Type) := "Vfs_path.operations".
+OCaml Native External Type lexical := "Vfs_path.lexical_operations".
+
+OCaml Native Get AsFunction get_kind : node -> kind := "kind".
+OCaml Native Set AsFunction set_mtime : node -> timestamp -> unit := "mtime".
+OCaml Native Variant Dispatch select_kind :
+  forall (R : Type), (unit -> R) -> (entries -> R) -> (string -> R) ->
+    (unit -> R) -> (unit -> R) -> kind -> R :=
+  ["File" DiscardPayload; "Dir"; "Symlink"; "Chr" DiscardPayload; "Builtin" DiscardPayload].
+OCaml Native External Value directory : entries -> view entries := "Vfs_path.directory_view".
+OCaml Native External Value link : string -> view entries := "Vfs_path.link_view".
+OCaml Native External Value other : unit -> view entries := "Vfs_path.other_view".
+OCaml Native External Value find : entries -> string -> option node := "Hashtbl.find_opt".
+OCaml Native External Value replace : entries -> string -> node -> unit := "Hashtbl.replace".
+OCaml Native Callable allocation Optional random :=
+  forall (random : option bool), nat -> entries.
+OCaml Native External Value allocate : allocation := "Hashtbl.create".
+OCaml Native Apply allocate_entries : allocation -> option bool -> nat -> entries.
+OCaml Native Constructor make_directory : entries -> kind := "Vfs_storage.Storage.Dir" 1.
+OCaml Native External Value read_clock :
+  reference (unit -> timestamp) -> unit -> timestamp := "Stdlib.(!)".
+OCaml Native External Value lexical_paths : lexical := "Vfs_path.native_lexical".
+OCaml Native External Value error : word -> exception_value := "Vfs_storage.inode_error".
+OCaml Native External Value classify : exception_value -> option word := "Vfs_storage.inode_errno".
+OCaml Native External Value build :
+  lexical -> node -> (node -> view entries) -> (entries -> string -> option node) ->
+  (entries -> string -> node -> unit) -> Native.callback nat entries -> Native.callback entries (Native.callback word node) ->
+  (unit -> timestamp) -> (node -> timestamp -> unit) ->
+  (word -> exception_value) -> (exception_value -> option word) ->
+  operations node entries timestamp :=
+  "Vfs_path.build_operations".

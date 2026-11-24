@@ -255,3 +255,55 @@ let () =
   show "Frozen" old;show "Source" fresh;failwith "VFS replace borrowed owner Weak scope changed"
  end;
  Printf.printf "PASS: %d VFS path cases including physical directory/table/key/payload and replace Weak windows\n%!" !checked
+
+let () =
+ let saved = !(Vfs.now) in
+ let key = Lwt.new_key () in
+ let clock_calls = ref 0 in
+ let clock () =
+  assert (Lwt.get key = Some "namespace");
+  incr clock_calls;
+  12.5 in
+ Fun.protect ~finally:(fun () -> Vfs.now := saved) (fun () ->
+  let root = Vfs.root in
+  let operations = Vfs.path_operations () in
+  assert (operations.root_node == root);
+  assert (match operations.kind root with
+    | P.Directory children -> children == Vfs.entries root
+    | _ -> false);
+  let link_target = Bytes.to_string (Bytes.of_string "/elsewhere") in
+  let link = Vfs.mk (Vfs.Symlink link_target) 0o777 in
+  assert (match operations.kind link with P.Link target -> target == link_target | _ -> false);
+  Vfs.now := clock;
+  let name = Bytes.to_string (Bytes.of_string "actual-namespace-clock") in
+  Lwt.with_value key (Some "namespace") (fun () ->
+   assert (operations.clock () = 12.5);
+   let directory = Vfs.mkdir_p ("/" ^ name) in
+   assert (directory.mtime = 12.5);
+   Vfs.add directory "target" link);
+  assert (!clock_calls = 2);
+  assert (match Vfs.lookup ~follow:false ~cwd:"/" (name ^ "/target") with
+    | Some actual -> actual == link
+    | None -> false);
+  Hashtbl.remove (Vfs.entries root) name);
+ print_endline "PASS: actual VFS path operations retain live inode tables, targets and clock scope."
+
+let () =
+ let frozen () = {
+  Vfs_path.lexical=Vfs_path.native_lexical;root_node=Vfs.root;
+  kind=(fun node -> match node.Vfs.kind with
+    |Dir table -> Vfs_path.Directory table |Symlink target -> Vfs_path.Link target |_->Vfs_path.Other);
+  find=Hashtbl.find_opt;replace=Hashtbl.replace;allocate=Hashtbl.create;
+  make=(fun table mode -> Vfs.mk (Dir table) mode);clock=(fun () -> !Vfs.now ());
+  set_mtime=(fun node time -> node.mtime <- time);
+  error=Vfs_storage.inode_error;classify=Vfs_storage.inode_errno;
+ } in
+ let allocation make =
+  Gc.full_major ();
+  let before = Gc.allocated_bytes () in
+  for _ = 1 to 100_000 do ignore (Sys.opaque_identity (make ())) done;
+  Gc.allocated_bytes () -. before in
+ let old = allocation frozen and fresh = allocation Vfs.path_operations in
+ if fresh > old +. 4096. then
+  failwith (Printf.sprintf "VFS path factory allocation changed (%.0f/%.0f bytes)" old fresh);
+ Printf.printf "PASS: VFS path factory borrows raw operations (%.0f/%.0f bytes).\n" old fresh

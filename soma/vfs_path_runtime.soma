@@ -1,0 +1,41 @@
+(** Assemble the path engine around the live VFS namespace and clock. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import vfs_storage_native vfs_path_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation entries := (Native.table string node).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition inode_view {R : Type} (get : node -> kind) (view : kind -> R)
+    (inode : node) := view (get inode).
+
+Definition make_operations (root : node) (mk : kind -> word -> node)
+    (clock : reference (unit -> timestamp)) :=
+  Native.Export (
+    lexical <- Native.Call_callback lexical_paths tt ;;
+    get <- Native.Call_callback get_kind tt ;;
+    select <- Native.Call_callback (select_kind (view entries)) tt ;;
+    directory <- Native.Call_callback directory tt ;;
+    link <- Native.Call_callback link tt ;;
+    other <- Native.Call_callback other tt ;;
+    find <- Native.Call_callback find tt ;;
+    replace <- Native.Call_callback replace tt ;;
+    allocator <- Native.Call_callback allocate tt ;;
+    allocate <- Native.New_callback (fun _ capacity =>
+      Native.Call_callback allocate_entries (allocator,(None,capacity))) ;;
+    read <- Native.Call_callback read_clock tt ;;
+    errno <- Native.Call_callback error tt ;;
+    classify <- Native.Call_callback classify tt ;;
+    make <- Native.New_callback2 (fun _ table mode =>
+      kind <- Native.Call_callback make_directory table ;;
+      Native.Return (mk kind mode)) ;;
+    set <- Native.Call_callback set_mtime tt ;;
+    build <- Native.Call_callback build tt ;;
+    let kind := inode_view get (select other directory link other other) in
+    let clock_now := fun _ : unit => read clock tt in
+    Native.Return (fun _ : unit =>
+      build lexical root kind find replace allocate make clock_now set errno classify)).
+
+Definition main := make_operations.

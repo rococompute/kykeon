@@ -1,0 +1,4 @@
+Theorem inode_view_reads_the_current_kind :
+  forall (R : Type) (get : node -> kind) (view : kind -> R) inode,
+    inode_view get view inode = view (get inode).
+Proof. reflexivity. Qed.

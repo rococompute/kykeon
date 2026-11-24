@@ -46,15 +46,7 @@ let size node = Vfs_content.size (content_operations ()) node
 let s_ifmt node = Vfs_content.mode (content_operations ()) node
 let dtype node = Vfs_content.dtype (content_operations ()) node
 
-let path_operations () = {
-  Vfs_path.lexical=Vfs_path.native_lexical;root_node=root;
-  kind=(fun node -> match node.kind with
-    |Dir table -> Vfs_path.Directory table |Symlink target -> Vfs_path.Link target |_->Vfs_path.Other);
-  find=Hashtbl.find_opt;replace=Hashtbl.replace;allocate=Hashtbl.create;
-  make=(fun table mode -> mk (Dir table) mode);clock=(fun () -> !now ());
-  set_mtime=(fun node time -> node.mtime <- time);
-  error=Vfs_storage.inode_error;classify=Vfs_storage.inode_errno;
-}
+let path_operations = Vfs_path_runtime.make_operations root mk now
 let split = Vfs_path.split_native Vfs_path.native_lexical
 let normalize ~cwd path = Vfs_path.normalize Vfs_path.native_lexical cwd path
 let resolve ?(follow=Vfs_path.default_follow) ?(depth=Vfs_path.default_depth) ~cwd path =

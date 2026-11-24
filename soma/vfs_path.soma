@@ -184,5 +184,11 @@ Definition install (ops : operations) path node :=
   interpret ops (install_start path node).
 End Execution.
 
+Definition directory_view {H : Type} (table : H) := Directory table.
+Definition link_view {H : Type} target := @Link H target.
+Definition other_view {H : Type} (_ : unit) := @Other H.
+
+Definition build_operations := @Build_operations.
+
 Definition main := (policy_entries, native_lexical, split_native, normalize, default_follow,
-  default_depth, @interpret, @resolve, @lookup, @parent, @entries, @add_entry, @mkdir_p, @install).
+  default_depth, @interpret, @resolve, @lookup, @parent, @entries, @add_entry, @mkdir_p, @install, @directory_view, @link_view, @other_view, build_operations).
