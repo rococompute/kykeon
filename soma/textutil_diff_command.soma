@@ -275,8 +275,10 @@ Definition native_policy_block (block:Native.quadruple PrimInt63.int PrimInt63.i
 Definition native_block block := Native.Quadruple
  (old_start block)(old_count block)(new_start block)(new_count block).
 Definition native_file_lines (file:diff_file.file):=diff_file.lines file.
+Definition native_file_missing (file : diff_file.file) := diff_file.missing_nl file.
 Definition native_line_fields (length:Native.vector string->PrimInt63.int) options (file:diff_file.file) index line :=
  comparison_key options (is_last index (length (diff_file.lines file))) (diff_file.missing_nl file) line.
+Definition native_file_with := diff_file.Build_file.
 Definition native_make_file_program label lines missing time :=
  Native.Bind (Native.Vector_of_list lines) (fun stored =>
  Native.Return (diff_file.Build_file label stored missing time)).
@@ -580,6 +582,6 @@ Definition native_error (ctx:diff_native.command_context)(iso_time:Native.callba
  (Native.Bind(native_operations_program ctx iso_time)(fun ops=>
  Native.Bind(runtime_runner_program ops 0%float)(fun runner=>Native.Call_callback runner action))).
 Definition main := (policy_main,native_policy_block,native_block,native_line_fields,native_make_file,
- native_changes,native_blank,native_render,native_file_lines,native_map_policy_blocks,native_map_native_blocks,
+ native_changes,native_blank,native_render,native_file_lines,native_file_missing,native_file_with,native_map_policy_blocks,native_map_native_blocks,
  @native_mapped_load,@native_run_action_with,@native_run_with,native_options,
  native_view,native_operations,native_run,native_error).

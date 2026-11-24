@@ -1,0 +1,40 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+OCaml Native External Type file := "Textutil_diff_command.file".
+Local Notation word := PrimInt63.int.
+Local Notation lines := (Native.vector string).
+Local Notation block := (Native.quadruple word word word word).
+OCaml Native External Type timestamp := "float".
+OCaml Native External Type edit := "Textutil.edit".
+OCaml Native External Type intrinsics (A : Type; D : Type; E : Type; B : Type; F : Type) :=
+  "Pinbox_hunks.intrinsics".
+OCaml Native External Value split : ascii -> string -> list string * bool := "Textutil.split_keep_last".
+OCaml Native External Value to_array : list string -> lines := "Array.of_list".
+OCaml Native External Value build_file : string -> lines -> bool -> timestamp -> file := "Textutil_diff_command.native_file_with".
+OCaml Native External Value zero : timestamp := "Float.zero".
+OCaml Native External Value read_lines : file -> lines := "Textutil_diff_command.native_file_lines".
+OCaml Native External Value read_missing : file -> bool := "Textutil_diff_command.native_file_missing".
+OCaml Native External Value array_map : (word -> string -> string) -> lines -> lines := "Array.mapi".
+OCaml Native External Value array_size : lines -> word := "Array.length".
+OCaml Native External Value myers : lines -> lines -> list edit := "Textutil.myers".
+OCaml Native External Value blocks : list edit -> list block := "Textutil.blocks".
+OCaml Native Callable format_call :=
+  forall (context : word), file -> file -> list block -> string.
+OCaml Native External Value format : format_call := "Textutil.format_unified".
+OCaml Native Apply call_format : format_call -> word -> file -> file -> list block -> string.
+OCaml Native External Value index : string -> word -> ascii -> option word := "String.index_from_opt".
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native Build build_intrinsics :
+  (ascii -> string -> list string * bool) -> (list string -> lines) ->
+  (string -> lines -> bool -> timestamp -> file) ->
+  timestamp -> (file -> lines) -> (file -> bool) ->
+  ((word -> string -> string) -> lines -> lines) -> (lines -> word) ->
+  (lines -> lines -> list edit) -> (list edit -> list block) ->
+  Native.callback word (Native.callback file (Native.callback file (Native.callback (list block) string))) ->
+  (string -> word -> ascii -> option word) -> (string -> word) -> (string -> word -> word -> string) ->
+  intrinsics lines file edit block timestamp :=
+  "native_split" "native_array" "native_file" "native_zero_time" "native_lines" "native_missing"
+  "native_map" "native_size" "native_myers" "native_blocks" "native_format"
+  "native_index" "native_length" "native_sub".

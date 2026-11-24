@@ -1,0 +1,41 @@
+(** Share the checked diff pipeline's file, edit, and block representations. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import pinbox_hunks_primitives.
+Local Notation word := PrimInt63.int.
+Local Notation lines := (Native.vector string).
+Local Notation block := (Native.quadruple word word word word).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition printer_arguments {C F : Type} (native : C) (context : word)
+    (left right : F) (changes : list block) :=
+  (native,(context,(left,(right,changes)))).
+
+Definition format_with (native : format_call) (context : word) (left right : file)
+    (changes : list block) :=
+  Native.Call_callback call_format (printer_arguments native context left right changes).
+
+Definition assemble : Native.program (intrinsics lines file edit block timestamp) :=
+  split <- Native.Call_callback split tt ;;
+  array <- Native.Call_callback to_array tt ;;
+  file <- Native.Call_callback build_file tt ;;
+  zero <- Native.Call_callback zero tt ;;
+  lines <- Native.Call_callback read_lines tt ;;
+  missing <- Native.Call_callback read_missing tt ;;
+  map <- Native.Call_callback array_map tt ;;
+  size <- Native.Call_callback array_size tt ;;
+  myers <- Native.Call_callback myers tt ;;
+  blocks <- Native.Call_callback blocks tt ;;
+  format <- Native.Call_callback format tt ;;
+  printer <- Native.New_callback4 (fun _ => format_with format) ;;
+  index <- Native.Call_callback index tt ;;
+  length <- Native.Call_callback length tt ;;
+  substring <- Native.Call_callback substring tt ;;
+  Native.Call_callback build_intrinsics
+    (split,(array,(file,(zero,(lines,(missing,(map,(size,(myers,(blocks,
+      (printer,(index,(length,substring))))))))))))).
+
+Definition native := Native.Export assemble.
+Definition main := native.

@@ -1,0 +1,6 @@
+Theorem printer_preserves_the_borrowed_files :
+  forall (C F : Type) (native : C) context (left right : F) blocks,
+    let '(_,(_, (forwarded_left,(forwarded_right,_)))) :=
+      printer_arguments native context left right blocks in
+    forwarded_left = left /\ forwarded_right = right.
+Proof. intros. split; reflexivity. Qed.

@@ -39,3 +39,22 @@ let ()=
  let region=String.concat ""(List.init 100000(fun _->"unchanged\n"))in
  compare region region;compare(region^"old\n")(region^"new\n");
  Printf.printf "PASS: %d inbox hunk preparation/marker/stage/context/header-strip result and ordered API/fault comparisons match original OCaml.\n" !checked
+
+let () =
+ let native = Pinbox_hunks_native.native in
+ let original = Pinbox_hunks_adapter.native in
+ assert (native.native_split == original.native_split && native.native_array == original.native_array);
+ assert (native.native_myers == original.native_myers && native.native_blocks == original.native_blocks);
+ let path = Bytes.to_string (Bytes.of_string "file") in
+ let contents = [|"borrowed"|] in
+ let stamp = Sys.opaque_identity (float_of_int 42) in
+ let previous = original.native_file path contents true stamp in
+ let actual = native.native_file path contents true stamp in
+ let borrowed (file : Textutil.dfile) =
+   file.label == path && file.lines == contents && file.time == stamp && file.missing_nl in
+ assert (borrowed previous && borrowed actual);
+ assert (native.native_lines actual == contents && native.native_missing actual);
+ List.iter (fun (before, after) ->
+   assert (Pinbox.hunks before after = Pinbox_hunks_adapter.hunks before after)
+ ) ["",""; "before\n","after"; "a\000\nb","a\255\nb"; "one\ntwo\n","one\nnew\ntwo\n"];
+ print_endline "PASS: public inbox diff preparation shares borrowed raw files and checked formatter outputs."

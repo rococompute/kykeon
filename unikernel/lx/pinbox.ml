@@ -108,7 +108,7 @@ let untar, files_of = Pinbox_archive.commands skipped configuration_failed
 (* ---------- the bid: a git diff of the checkout against the tar ---------- *)
 let git_mode = Pinbox_config.git_mode
 
-let hunks = Pinbox_hunks_adapter.hunks
+let hunks = Pinbox_hunks.hunks Pinbox_hunks_native.native
 
 let walk = Pinbox_walk.run_with Pinbox_walk.native_operations configuration_failed
 
