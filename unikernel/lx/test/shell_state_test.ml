@@ -63,3 +63,21 @@ let () =
  let huge=String.make 1048576 '9'in same "oversize numeric key"(outcome(fun()->R.io_get(make 0 0)huge))(outcome(fun()->get initial huge));
  check 0 0 ["-"^String.make 1048576 'e'];
  Printf.printf "PASS: %d shell-state values/errors and complete state transitions match original OCaml, including bindings, locals, scopes, option bundles, numeric boundaries and trap updates.\n" !checked
+
+let () =
+  let io = Shell.make_io ~read:(fun _ _ -> Lwt.return "")
+    ~write:(fun _ _ -> Lwt.return_unit) ~cwd:"/" ~env:[("old", "value")]
+    ~action:(fun ~cwd:_ _ ~stdin:_ -> Lwt.return_none) () in
+  let out = { Shell.o = (fun _ -> Lwt.return_unit); e = (fun _ -> Lwt.return_unit) } in
+  let run args = Lwt.state (Shell.command io args ~stdin:Cmd.no_input out) in
+  same "public unset status" (Lwt.Return 0) (run ["unset"; "old"]);
+  same "public unset writes before return" None (List.assoc_opt "old" io.state.S.state_env);
+  let trap = Bytes.to_string (Bytes.of_string "echo trap") in
+  same "public trap status" (Lwt.Return 0) (run ["trap"; trap; "EXIT"]);
+  same "public trap writes original value before return" true
+    (match io.state.S.state_exit_trap with Some value -> value == trap | None -> false);
+  let suffix = ["next"; "last"] in
+  io.state <- S.with_pos io.state ("first" :: suffix);
+  same "public shift status" (Lwt.Return 0) (run ["shift"; "1"]);
+  same "public shift writes borrowed suffix before return" true (io.state.S.state_pos == suffix);
+  Printf.printf "PASS: public unset, trap and shift publish their native state before returning.\n"

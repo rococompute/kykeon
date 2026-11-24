@@ -12,14 +12,17 @@ Definition fixed_updates :=
     read <- raw read_state ;; write <- raw write_state ;;
     unset <- raw unset ;; trap <- raw trap ;; shift <- raw shift ;;
     parse <- raw parse ;; count <- raw from_nat ;; done <- raw return_status ;;
-    let update operation owner args :=
-      let effect := write owner (operation (read owner) args) in
-      match effect with tt => done 0%uint63 end in
-    let shift owner args :=
+    let update operation :=
+      Native.New_callback2 (fun _ owner args =>
+        Native.Invoke (fun _ => write owner (operation (read owner) args))
+          (fun _ => Native.tail_invoke (fun _ => done 0%uint63))) in
+    unset <- update unset ;;
+    trap <- update trap ;;
+    shift <- Native.New_callback2 (fun _ owner args =>
       let '(next, status) := shift parse count (read owner) args in
-      let effect := write owner next in
-      match effect with tt => done status end in
-    Native.Return (update unset, (update trap, shift))).
+      Native.Invoke (fun _ => write owner next)
+        (fun _ => Native.tail_invoke (fun _ => done status))) ;;
+    Native.Return (unset, (trap, shift))).
 
 Definition control_exit (slot : Native.callback PrimInt63.int exception_value) owner args :=
   Native.Export (
