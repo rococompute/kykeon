@@ -248,13 +248,8 @@ let expr_eval = Shell_predicates.expr_eval_with Shell_predicates_native.expr_nat
 (* ---------- apply_patch (Codex patch format) ---------- *)
 
 let patch_effects io out stdin =
-  {
-    Shell_patch.strings=Shell_patch.native_strings;absolute=(abs io);dirname=Filename.dirname;mkdir=(fun path -> ignore (Vfs.mkdir_p path));
-    parent=(fun path -> Vfs.parent ~cwd:io.state.State.state_cwd path);is_vfs_error=(function Vfs.Err _ -> true | _ -> false);
-    remove=(fun directory name -> Hashtbl.remove (Vfs.entries directory) name);
-    read=(read_path io);write=(write_path io);array=Array.of_list;values=Array.to_list;array_length=Array.length;get=Array.get;slice=Array.sub;
-    stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);stdin;
-  }
+  Shell_patch_provider.make abs (fun cwd path -> Vfs.parent ~cwd path)
+    read_path (fun owner path text -> write_path owner path text) io out stdin
 
 let apply_patch io text out = Shell_patch.apply (patch_effects io out Cmd.no_input) text
 

@@ -169,6 +169,13 @@ Record effects := {
   stdin : unit -> promise string
 }.
 
+Definition build_effects strings absolute dirname mkdir parent is_vfs_error remove read write
+    array values array_length get slice stdout stderr stdin : effects :=
+  {| strings := strings; absolute := absolute; dirname := dirname; mkdir := mkdir;
+     parent := parent; is_vfs_error := is_vfs_error; remove := remove; read := read; write := write;
+     array := array; values := values; array_length := array_length; get := get; slice := slice;
+     stdout := stdout; stderr := stderr; stdin := stdin |}.
+
 Inductive outcome :=
 | Finished (status : word)
 | Operation (status : word) (changed : list string).
@@ -242,4 +249,4 @@ Definition apply e text := run e (patch_start (strings e) text) 43 123.
 Definition command e args := run e (patch_command (strings e) args) 45 127.
 End Runtime.
 
-Definition main := (policy_entries, native_strings, @apply, @command).
+Definition main := (policy_entries, native_strings, @apply, @command, @build_effects).

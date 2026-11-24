@@ -1,0 +1,37 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native vfs_storage_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation state := (shell_state (command (reference string))).
+Local Abbreviation table := (Native.table string node).
+Local Abbreviation texts := (Native.vector string).
+
+OCaml Native Get AsFunction io_state : io -> state := "state".
+OCaml Native Get AsFunction stdout : out -> writer := "o".
+OCaml Native Get AsFunction stderr : out -> writer := "e".
+OCaml Native External Value cwd : state -> string := "Shell_state.read_directory".
+OCaml Native Tag vfs_fault : exception_value -> bool := "Vfs.Err" 1.
+OCaml Native External Value borrow_fault : Native.callback exception_value bool -> exception_value -> bool := "Fun.id".
+OCaml Native External Value dirname : string -> string := "Filename.dirname".
+OCaml Native External Value mkdir : string -> node := "Vfs.mkdir_p".
+OCaml Native External Value entries : node -> table := "Vfs.entries".
+OCaml Native External Value remove : table -> string -> unit := "Hashtbl.remove".
+OCaml Native External Value make_array : list string -> texts := "Array.of_list".
+OCaml Native External Value values : texts -> list string := "Array.to_list".
+OCaml Native External Value length : texts -> word := "Array.length".
+OCaml Native External Value get : texts -> word -> string := "Array.get".
+OCaml Native External Value slice : texts -> word -> word -> texts := "Array.sub".
+OCaml Native External Value discard : forall (A : Type), A -> unit := "ignore".
+OCaml Native External Type string_intrinsics := "Shell_patch.string_intrinsics".
+OCaml Native External Value patch_strings : string_intrinsics := "Shell_patch.native_strings".
+OCaml Native External Type effects (D : Type; A : Type) := "Shell_patch.effects".
+OCaml Native External Value build :
+ string_intrinsics -> (string -> string) -> (string -> string) -> (string -> unit) -> (string -> node * string) ->
+ (exception_value -> bool) -> (node -> string -> unit) ->
+ (string -> promise (Native.result string string)) -> (string -> string -> promise unit) ->
+ (list string -> texts) -> (texts -> list string) -> (texts -> word) -> (texts -> word -> string) ->
+ (texts -> word -> word -> texts) -> writer -> writer -> (unit -> promise string) ->
+ effects node texts := "Shell_patch.build_effects".
