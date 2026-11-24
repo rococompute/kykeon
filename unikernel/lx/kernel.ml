@@ -748,26 +748,21 @@ let syscall =
 let dump = Kernel_runtime_logging.dump Log.err reg Guest.r_esr Guest.r_far Guest.r_pc Guest.r_sp
 
 module Runtime = Kernel_runtime
-let runtime_config = {Runtime.runtime_high_base=Guest.high_base;runtime_esr=Guest.r_esr;runtime_far=Guest.r_far;runtime_pc=Guest.r_pc}
-let runtime_effects = {
-  Runtime.alive=(fun th -> th.alive);pending=(fun th -> th.pending<>[]);deliver_pending;
-  scope=(fun th body -> Guest.with_space th.proc.process_state.Process.proc_gspace body);
-  enter=(fun th -> Guest.enter_space th.ctx th.proc.process_state.Process.proc_space);
-  get=(fun th index -> Guest.get th.ctx index);set=(fun th index value -> Guest.set th.ctx index value);increment=(fun () -> incr syscalls);
-  syscall;classify=(function Guest.Fault -> Runtime.Runtime_guest_fault | error -> Runtime.Runtime_other error);
-  state=(fun promise -> match Lwt.state promise with Lwt.Return value -> Runtime.Runtime_return value | Lwt.Fail error -> Runtime.Runtime_failed error | Lwt.Sleep -> Runtime.Runtime_pending);
-  pause=Lwt.pause;trace=(fun () -> !trace);
-  log_error=Kernel_runtime_logging.log_error Log.err;
-  log_result=Kernel_runtime_logging.log_result Log.info reg;
-  log_block=Kernel_runtime_logging.log_block Log.info reg;
-  log_signal=Kernel_runtime_logging.log_signal Log.info reg Guest.r_pc;dump;
-  hvm=(fun th -> th.proc.process_state.Process.proc_hvm);cow=(fun high -> high.high_state.Memory.space_cow);
-  has_page=(fun high address -> Hashtbl.mem high.high_state.Memory.space_pages address);page=(fun th address -> ignore (hvm_page th.proc address));
-  mask=(fun th -> th.sigmask);deliver=(fun th signo code address -> deliver th signo ~code ~addr:address);
-  pid=(fun th -> th.proc.process_state.Process.proc_pid);init_pid=(fun () -> !init_pid);
-  console=Kernel_runtime_logging.console Guest.console_write;
-  exit=(fun th status -> proc_exit th.proc status);async=Lwt.async
-}
+let runtime_config =
+  Kernel_runtime_provider.configuration Guest.high_base Guest.r_esr Guest.r_far Guest.r_pc
+
+let runtime_effects =
+  let observe promise = match Lwt.state promise with
+    | Lwt.Return value -> Runtime.Runtime_return value
+    | Lwt.Fail error -> Runtime.Runtime_failed error
+    | Lwt.Sleep -> Runtime.Runtime_pending in
+  Kernel_runtime_provider.make deliver_pending Guest.with_space Guest.enter_space Guest.get Guest.set
+    syscalls syscall observe trace (Kernel_runtime_logging.log_error Log.err)
+    (Kernel_runtime_logging.log_result Log.info reg) (Kernel_runtime_logging.log_block Log.info reg)
+    (Kernel_runtime_logging.log_signal Log.info reg Guest.r_pc) dump
+    (fun p address -> ignore (hvm_page p address))
+    (fun th signo code address -> deliver th signo ~code ~addr:address)
+    init_pid (Kernel_runtime_logging.console Guest.console_write) proc_exit
 let run th = Runtime.run runtime_effects runtime_config th
 let spawn_thread th = Runtime.spawn_thread runtime_effects runtime_config th
 let () = spawn_thread_ref := spawn_thread

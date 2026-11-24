@@ -262,4 +262,9 @@ Definition spawn_thread config thread :=
   Native.Export (Native.Bind (perform_program (spawn config thread)) (fun _ => Native.Return tt)).
 End Execute.
 
-Definition main := (policy_exports, @perform, @run, @spawn_thread).
+Definition guest_error {X : Type} (value : X) :=
+  @Runtime_guest_fault X.
+Definition other_error {X : Type} := @Runtime_other X.
+Definition make_effects := @Build_effects.
+Definition main := (policy_exports, @perform, @run, @spawn_thread,
+  @guest_error,@other_error,@make_effects).

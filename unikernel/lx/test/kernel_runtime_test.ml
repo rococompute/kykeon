@@ -1,3 +1,4 @@
+module Host_lwt = Lwt
 module S=Kernel_runtime
 module Frozen=Kernel_runtime_adapter
 module R=Ocaml_kernel_runtime_reference
@@ -332,3 +333,48 @@ let () =
   end;
   exception_checks ();
   print_endline "PASS: borrowed scope owner Weak traces, deferred context and exact page/await exception identities match"
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module P = Kernel_process in
+  let module K = Kernel_runtime in
+  let module S = Kernel_runtime_provider in
+  let proc : O.proc =
+    { process_state = P.initial 19 None (Stdlib.Hashtbl.create 4) (Stdlib.Hashtbl.create 4) } in
+  let thread : O.thread =
+    { tid=21; proc; ctx=101; clear_tid=0; alive=true; sigmask=22; altstack=(0,2,0);
+      pending=[]; interrupt=None } in
+  let init = ref 1 and calls = ref 2 and trace = ref false in
+  let exit = ref None and context = ref None in
+  let runtime =
+    S.make (fun _ -> ()) (fun window body -> context := window; body ())
+      (fun ctx root -> assert (ctx=101 && root=999)) ( + ) (fun _ _ _ -> ())
+      calls (fun _ value -> Host_lwt.return value)
+      (fun _ -> K.Runtime_pending) trace
+      (fun _ _ _ -> ()) (fun _ _ _ -> ()) (fun _ _ -> ()) (fun _ _ _ -> ()) (fun _ -> ())
+      (fun owner address -> assert (owner == proc && address = 551))
+      (fun _ _ _ _ -> false) init (fun _ -> ()) (fun owner value -> exit := Some (owner,value)) in
+  let configured = S.configuration 138 139 140 141 in
+  assert (configured.runtime_high_base=138 && configured.runtime_esr=139 &&
+    configured.runtime_far=140 && configured.runtime_pc=141);
+  assert (runtime.alive thread && not (runtime.pending thread) && runtime.mask thread = 22);
+  thread.pending <- [26];
+  thread.alive <- false;
+  assert (not (runtime.alive thread) && runtime.pending thread);
+  assert (runtime.pid thread = 19 && runtime.get thread 42 = 143 && runtime.init_pid () = 1);
+  init := 3; trace := true; runtime.increment ();
+  assert (runtime.init_pid () = 3 && runtime.trace () && !calls = 3);
+  let window : Guest_layout.Layout.space =
+    { lo=100; hi=200; delta=0; page=Fun.id; cow_lo=0; cow_hi=0 } in
+  let state = P.with_gspace (P.with_space proc.process_state 999) (Some window) in
+  proc.process_state <- state;
+  runtime.enter thread;
+  ignore (runtime.scope thread (fun () -> Host_lwt.return_unit));
+  assert (Option.get !context == window);
+  runtime.page thread 551;
+  runtime.exit thread 111;
+  (match !exit with Some (owner,111) -> assert (owner == proc) | _ -> assert false);
+  let error = Failure "live-runtime-error" in
+  (match runtime.classify error with K.Runtime_other value -> assert (value == error) | _ -> assert false);
+  assert (runtime.classify Guest_layout.Layout.Fault = K.Runtime_guest_fault);
+  Printf.printf "PASS: checked runtime providers observe the live raw guest/owner and retain original exceptions.\n"

@@ -1,0 +1,34 @@
+(** Bind the runner to the live guest, thread and process state. *)
+From Soma Require Import Native.
+Import kernel_proc_layout_native guest_layout_native kernel_runtime_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition configuration := Native.Export (raw config).
+
+Definition make :=
+  Native.Export (
+    alive <- raw alive ;; pending <- raw pending ;; owner <- raw owner ;; context <- raw context ;;
+    mask <- raw mask ;; read <- raw read_state ;; memory <- raw read_memory ;;
+    borrow <- raw borrow_fault ;; fault <- raw fault ;; other <- raw other ;;
+    pid <- raw pid ;; root <- raw root ;; window <- raw window ;; high <- raw high ;;
+    range <- raw range ;; pages <- raw pages ;; member <- raw has_page ;;
+    increment <- raw increment ;; trace <- raw active_trace ;; initial <- raw init_pid ;;
+    pause <- raw pause ;; async <- raw async ;; build <- raw build ;;
+    let process_state thread := read (owner thread) in
+    let classify error := if borrow guest_fault error then fault error else other error in
+    Native.Return (fun deliver_pending scope enter get set calls syscall observe trace_cell
+      log_error log_result log_block log_signal dump page deliver init console exit =>
+      build alive (fun thread => match pending thread with nil => false | _ => true end)
+        deliver_pending (fun thread body => scope (window (process_state thread)) body)
+        (fun thread => enter (context thread) (root (process_state thread)))
+        (fun thread => get (context thread)) (fun thread => set (context thread))
+        (fun _ => increment calls) syscall classify observe pause (fun _ => trace trace_cell)
+        log_error log_result log_block log_signal dump (fun thread => high (process_state thread))
+        (fun h => range (memory h)) (fun h address => member (pages (memory h)) address)
+        (fun thread address => page (owner thread) address) mask deliver
+        (fun thread => pid (process_state thread)) (fun _ => initial init)
+        console (fun thread status => exit (owner thread) status) async)).
+
+Definition main := (configuration,make).

@@ -898,3 +898,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_mapping_provider.ml
 
 /unikernel/lx/kernel_mapping_provider.mli
+
+/unikernel/lx/kernel_runtime_provider.ml
+
+/unikernel/lx/kernel_runtime_provider.mli

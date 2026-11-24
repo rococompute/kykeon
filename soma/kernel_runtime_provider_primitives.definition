@@ -1,0 +1,56 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native guest_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation page_table := (Native.table word word).
+Local Abbreviation high_memory := (high_state page_table).
+Local Abbreviation proc_state :=
+  (process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation status := (promise word).
+Local Abbreviation done := (promise unit).
+OCaml Native External Type runtime_error (E : Type) := "Kernel_runtime.runtime_error".
+OCaml Native External Type promise_state (E : Type) := "Kernel_runtime.runtime_promise_state".
+OCaml Native External Type runtime_config := "Kernel_runtime.runtime_config".
+OCaml Native External Type runtime_effects (T : Type; H : Type) := "Kernel_runtime.effects".
+
+OCaml Native Get AsFunction alive : thread -> bool := "alive".
+OCaml Native Get AsFunction pending : thread -> list word := "pending".
+OCaml Native Get AsFunction owner : thread -> proc := "proc".
+OCaml Native Get AsFunction context : thread -> guest_context := "ctx".
+OCaml Native Get AsFunction mask : thread -> word := "sigmask".
+OCaml Native Get AsFunction read_state : proc -> proc_state := "process_state".
+OCaml Native Get AsFunction read_memory : hvm -> high_memory := "high_state".
+OCaml Native Tag guest_fault : exception_value -> bool := "Guest_layout.Layout.Fault" 0.
+OCaml Native External Value borrow_fault :
+  Native.callback exception_value bool -> exception_value -> bool := "Fun.id".
+OCaml Native External Value fault : exception_value -> runtime_error exception_value := "Kernel_runtime.guest_error".
+OCaml Native External Value other : exception_value -> runtime_error exception_value := "Kernel_runtime.other_error".
+OCaml Native External Value pid : proc_state -> word := "Kernel_process.read_pid".
+OCaml Native External Value root : proc_state -> word := "Kernel_process.read_space".
+OCaml Native External Value window : proc_state -> option guest_space := "Kernel_process.read_guest_window".
+OCaml Native External Value high : proc_state -> option hvm := "Kernel_process.read_high_memory".
+OCaml Native External Value range : high_memory -> word * word := "Kernel_memory.cow_range".
+OCaml Native External Value pages : high_memory -> page_table := "Kernel_memory.live_pages".
+OCaml Native External Value has_page : page_table -> word -> bool := "Hashtbl.mem".
+OCaml Native External Value increment : reference word -> unit := "incr".
+OCaml Native External Value active_trace : reference bool -> bool := "Stdlib.(!)".
+OCaml Native External Value init_pid : reference word -> word := "Stdlib.(!)".
+OCaml Native External Value pause : unit -> done := "Lwt.pause".
+OCaml Native External Value async : Native.callback unit done -> unit := "Lwt.async".
+OCaml Native Record Factory config : word -> word -> word -> word -> runtime_config :=
+  "runtime_high_base" "runtime_esr" "runtime_far" "runtime_pc".
+
+OCaml Native External Value build :
+  (thread -> bool) -> (thread -> bool) -> (thread -> unit) ->
+  (thread -> Native.callback unit done -> done) -> (thread -> unit) ->
+  (thread -> word -> word) -> (thread -> word -> word -> unit) -> (unit -> unit) ->
+  (thread -> word -> status) -> (exception_value -> runtime_error exception_value) ->
+  (status -> promise_state exception_value) -> (unit -> done) -> (unit -> bool) ->
+  (thread -> word -> exception_value -> unit) -> (thread -> word -> word -> unit) ->
+  (thread -> word -> unit) -> (thread -> word -> word -> unit) -> (thread -> unit) ->
+  (thread -> option hvm) -> (hvm -> word * word) -> (hvm -> word -> bool) ->
+  (thread -> word -> unit) -> (thread -> word) -> (thread -> word -> word -> word -> bool) ->
+  (thread -> word) -> (unit -> word) -> (word -> unit) -> (thread -> word -> unit) ->
+  (Native.callback unit done -> unit) -> runtime_effects thread hvm := "Kernel_runtime.make_effects".
