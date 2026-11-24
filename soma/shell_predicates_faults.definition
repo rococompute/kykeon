@@ -1,0 +1,6 @@
+From Soma Require Native Handles.
+From Stdlib Require Import Strings.String.
+OCaml Native External Type expression_regex := "Regex.t".
+OCaml Native External Type expression_group := "Re.Group.t".
+OCaml Native Case failure_message : Handles.exception_value -> option string := "Stdlib.Failure" 1.
+OCaml Native Tag missing_group : Handles.exception_value -> bool := "Stdlib.Not_found" 0.

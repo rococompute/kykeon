@@ -1,0 +1,33 @@
+From Soma Require Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import shell_predicates_faults.
+
+Local Notation word := PrimInt63.int.
+OCaml Library "re".
+OCaml Native External Type syntax := "Regex.syntax".
+OCaml Native External Type expression := "Shell_predicates.native_expression".
+OCaml Native External Type compile_result := "Shell_predicates.native_compile_result".
+OCaml Native External Value basic_syntax : syntax := "Regex_parser.bre_syntax".
+OCaml Native External Callback compile_re : syntax -> string -> Native.result expression_regex string := "Regex.compile".
+OCaml Native External Callback compiled : expression_regex -> compile_result := "Shell_predicates.regex_compiled".
+OCaml Native External Callback rejected : string -> compile_result := "Shell_predicates.regex_rejected".
+OCaml Native External Value raw_integer : string -> option word := "int_of_string_opt".
+OCaml Native External Value raw_decimal : word -> string := "string_of_int".
+OCaml Native External Value raw_word : nat -> word := "Fun.id".
+OCaml Native External Value raw_compare : string -> string -> word := "Stdlib.compare".
+OCaml Native External Value raw_slice : string -> word -> word -> string := "String.sub".
+OCaml Native External Callback exec : expression_regex -> string -> option expression_group := "Regex.exec".
+OCaml Native Get regex_groups : expression_regex -> word := "groups".
+OCaml Native External Callback offset : expression_group -> word -> (word * word)%type := "Re.Group.offset".
+OCaml Native External Callback group_value : expression_group -> word -> string := "Re.Group.get".
+OCaml Native Build make_intrinsics :
+ (string -> option word) -> (word -> string) -> (nat -> word) ->
+ (string -> string -> word) -> (string -> word -> word -> string) ->
+ Native.callback string compile_result ->
+ Native.callback expression_regex (Native.callback string (option expression_group)) ->
+ Native.callback expression_regex word ->
+ Native.callback expression_group ((word * word)%type) ->
+ Native.callback expression_group (Native.callback word string) -> expression :=
+ "integer_parse" "integer_text" "native_word" "text_compare" "text_substring"
+ "regex_compile" "regex_execute" "regex_groups" "regex_offset" "regex_group".

@@ -70,3 +70,11 @@ Theorem test_or_evaluates_right_even_when_true : forall N R G (native : test_int
  test_step native false {|test_tokens := ("-o","-o")::token::rest;test_frames := Test_or_left::frames;test_control_state := Test_value value|} =
  test_descend (token::rest) frames Test_or (Test_or_right value).
 Proof. reflexivity. Qed.
+Theorem native_predicate_return_does_not_run_a_provider :
+ forall N R G intrinsic (ops : @test_effects N R G) dbl value,
+ run_test_step intrinsic ops dbl (Predicate_done value) =
+ Native.Return (Native.Finish (Native.Ok value)).
+Proof. reflexivity. Qed.
+Theorem native_expr_preserves_terminal_error :
+ forall message, expr_outcome (Expr_error message) = Some (Native.Error message).
+Proof. reflexivity. Qed.

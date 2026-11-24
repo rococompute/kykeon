@@ -7,6 +7,7 @@ Import ListNotations.
 Local Open Scope string_scope.
 Local Open Scope nat_scope.
 Inductive syntax := Bre | Ere | Rust.
+Definition bre_syntax := Bre.
 Definition rust syntax := match syntax with Rust => true | _ => false end.
 Definition bre syntax := match syntax with Bre => true | _ => false end.
 Definition word_char := name_character.
@@ -344,4 +345,4 @@ Definition parser_step {A} (native : intrinsics A) syntax text (state : parser_s
 Definition apply_icase {A} (native : intrinsics A) (icase : bool) value := if icase then r_nocase native value else value.
 Definition prepare_compile {A} (native : intrinsics A) syntax value := match syntax with Rust => value | _ => r_longest native value end.
 Definition fixed_ast {A} (native : intrinsics A) icase text := let value := r_literal native text in apply_icase native icase value.
-Definition main := (@posix_class,word_char,hexval,@class_escape,simple_escape,@hex_escape,@bracket_start,@bracket_step,interval_start_at,@interval_step,@parser_start,@parser_step,@apply_icase,@prepare_compile,@fixed_ast).
+Definition main := (@posix_class,word_char,hexval,@class_escape,simple_escape,@hex_escape,@bracket_start,@bracket_step,interval_start_at,@interval_step,@parser_start,@parser_step,@apply_icase,@prepare_compile,@fixed_ast,bre_syntax).

@@ -1,0 +1,3 @@
+Theorem native_expression_intrinsics_have_checked_bindings :
+ expr_native = Native.Export expr_native_program.
+Proof. reflexivity. Qed.

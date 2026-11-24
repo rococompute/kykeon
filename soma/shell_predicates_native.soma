@@ -1,0 +1,31 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import shell_predicates_faults shell_predicates_storage.
+Local Open Scope string_scope.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition expr_native_program :=
+  integer <- Native.Call_callback raw_integer tt ;;
+  decimal <- Native.Call_callback raw_decimal tt ;;
+  word <- Native.Call_callback raw_word tt ;;
+  compare <- Native.Call_callback raw_compare tt ;;
+  slice <- Native.Call_callback raw_slice tt ;;
+  syntax <- Native.Call_callback basic_syntax tt ;;
+  compile <- Native.New_callback (fun _ text =>
+    outcome <- Native.Call_callback compile_re (syntax,text) ;;
+    match outcome with
+    | Native.Ok value => Native.Call_callback compiled value
+    | Native.Error message => Native.Call_callback rejected message
+    end) ;;
+  run <- Native.New_callback2 (fun _ regex text => Native.Call_callback exec (regex,text)) ;;
+  offset0 <- Native.New_callback (fun _ groups => Native.Call_callback offset (groups,0%uint63)) ;;
+  group <- Native.New_callback2 (fun _ groups index =>
+    Native.Protect (Native.Call_callback group_value (groups,index)) (fun error =>
+      missing <- Native.Call_callback missing_group error ;;
+      if missing then Native.Return "" else Native.Throw error)) ;;
+  Native.Call_callback make_intrinsics
+    (integer,(decimal,(word,(compare,(slice,(compile,(run,(regex_groups,(offset0,group))))))))).
+Definition expr_native := Native.Export expr_native_program.
+Definition main := expr_native.

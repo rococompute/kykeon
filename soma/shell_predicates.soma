@@ -1,3 +1,5 @@
+From Soma Require Import Native.
+Import shell_predicates_faults.
 (** Shell expression policies. Parsing is a resumable machine with an explicit
     continuation stack; the native driver supplies no iteration limit. *)
 Import shell_words shell_scan shell_glob.
@@ -314,4 +316,90 @@ Definition test_step {N R G} (native : test_intrinsics N R G) (dbl : bool) state
          else Predicate_error "missing `)'" | [] => Predicate_error "missing `)'" end
      end end end.
 
-Definition main := (expr_start, @expr_step, test_start, @test_step, @capture_step, keep_rematch_binding).
+Definition policy_entries := (expr_start, @expr_step, test_start, @test_step, @capture_step, keep_rematch_binding).
+
+Local Notation word := PrimInt63.int.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native_expression := expr_intrinsics expression_regex expression_group.
+Definition native_compile_result := (string + expression_regex)%type.
+Definition regex_compiled (regex : expression_regex) : native_compile_result := inr regex.
+Definition regex_rejected (message : string) : native_compile_result := inl message.
+
+Definition failure_result {A} (error : Handles.exception_value) : Native.program (Native.result A string) :=
+  message <- Native.Call_callback failure_message error ;;
+  match message with
+  | Some message => Native.Return (Native.Error message)
+  | None => Native.Throw error
+  end.
+
+Definition expr_advance {R G} (native : expr_intrinsics R G) current :=
+  match current with Expr_more state => expr_step native state | _ => current end.
+Definition expr_outcome current : option (Native.result string string) :=
+  match current with
+  | Expr_done value => Some (Native.Ok value)
+  | Expr_error message => Some (Native.Error message)
+  | Expr_more _ => None
+  end.
+Definition expr_eval_with {R G} (native : expr_intrinsics R G) args := Native.Export (
+  Native.Protect
+   (Native.Invoke (fun _ => Expr_more (expr_start args))
+     (fun initial => Native.loop_values (expr_advance native) expr_outcome initial))
+   failure_result).
+
+Section Test_execution.
+Context {N R G : Type}.
+Record test_effects := {
+  lookup : bool -> string -> option N;
+  variable : string -> bool;
+  option_flag : predicate_option -> bool;
+  arithmetic : string -> word;
+  clear_rematch : unit -> unit;
+  compile : string -> Native.result R string;
+  execute : R -> string -> option G;
+  group_count : R -> word;
+  group : G -> word -> string;
+  set : string -> string -> unit
+}.
+
+Definition group_text (provider : unit -> string) (optional : bool) :=
+  let read := Native.Invoke provider Native.Return in
+  if optional then Native.Protect read (fun error =>
+    missing <- Native.Call_callback missing_group error ;;
+    if missing then Native.Return "" else Native.Throw error)
+  else read.
+
+Definition run_test_step (native : test_intrinsics N R G) (ops : test_effects) dbl current
+ : Native.program (Native.progress (test_action N R G) (Native.result bool string)) :=
+  let advance {A} (provider : unit -> A) (next : A -> test_action N R G) :=
+    Native.Invoke provider (fun result => Native.Return (Native.Continue (next result))) in
+  match current with
+  | Predicate_resume state => Native.Return (Native.Continue (test_step native dbl state))
+  | Predicate_done value => Native.Return (Native.Finish (Native.Ok value))
+  | Predicate_error message => Native.Return (Native.Finish (Native.Error message))
+  | Predicate_lookup follow path next => advance (fun _ => lookup ops follow path) next
+  | Predicate_variable name next => advance (fun _ => variable ops name) next
+  | Predicate_option name next => advance (fun _ => option_flag ops name) next
+  | Predicate_arithmetic text next => advance (fun _ => arithmetic ops text) next
+  | Predicate_clear_rematch next => advance (clear_rematch ops) (fun _ => next)
+  | Predicate_compile pattern next => advance (fun _ => compile ops pattern)
+      (fun result => next (match result with Native.Ok regex => inr regex | Native.Error message => inl message end))
+  | Predicate_execute regex text next => advance (fun _ => execute ops regex text) next
+  | Predicate_group_count regex next => advance (fun _ => group_count ops regex) next
+  | Predicate_group optional groups number next =>
+      text <- group_text (fun _ => group ops groups number) optional ;;
+      Native.Return (Native.Continue (next text))
+  | Predicate_set name text next => advance (fun _ => set ops name text) (fun _ => next)
+  | Predicate_captures groups index count next =>
+      Native.Return (Native.Continue (capture_step native groups index count next))
+  end.
+Definition test_eval_with native ops dbl args := Native.Export (
+  Native.Protect
+    (Native.Invoke (fun _ => Predicate_resume (test_start args))
+      (fun initial => Native.Loop (run_test_step native ops dbl) initial))
+    failure_result).
+End Test_execution.
+
+Definition expression_alias (value : native_expression) := value.
+Definition main := (policy_entries, expression_alias, regex_compiled, regex_rejected, @expr_eval_with,@test_eval_with).

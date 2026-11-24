@@ -318,7 +318,7 @@ let printf_format = Shell_output_adapter.printf_format
 let test_eval_with ~native_map ~effects_map io ~dbl args =
   let module P = Shell_predicates in
   let native : (Vfs.node, Regex.t, Re.Group.t) P.test_intrinsics = {
-    P.expression_native=Shell_predicates_adapter.expr_native;
+    P.expression_native=Shell_predicates_native.expr_native;
     node_kind=(fun node -> match node.Vfs.kind with
       | File _ -> P.Predicate_file | Builtin _ -> P.Predicate_builtin | Dir _ -> P.Predicate_directory
       | Symlink _ -> P.Predicate_symlink | Chr _ -> P.Predicate_character);
@@ -326,7 +326,7 @@ let test_eval_with ~native_map ~effects_map io ~dbl args =
     node_time_newer=(fun a b -> a.Vfs.mtime > b.Vfs.mtime);
     node_time_older=(fun a b -> a.Vfs.mtime < b.Vfs.mtime);node_same=(==);
   } in
-  let effects : (Vfs.node,Regex.t,Re.Group.t) Shell_predicates_adapter.test_effects = {
+  let effects : (Vfs.node,Regex.t,Re.Group.t) Shell_predicates.test_effects = {
     lookup=(fun follow path -> Vfs.lookup ~follow ~cwd:io.state.State.state_cwd path);
     variable=(fun name -> io_get io name <> None);
     option_flag=(function P.Predicate_errexit -> io.state.State.state_errexit
@@ -336,12 +336,12 @@ let test_eval_with ~native_map ~effects_map io ~dbl args =
     clear_rematch=(fun () -> io.state <- State.with_env io.state (List.filter P.keep_rematch_binding io.state.State.state_env));
     compile=(Regex.compile Regex.Ere);execute=(fun regex text -> Regex.exec regex text);
     group_count=(fun regex -> regex.Regex.groups);group=Re.Group.get;set=(set_var io);
-  } in Shell_predicates_adapter.test_eval_with (native_map native) (effects_map effects) ~dbl args
+  } in Shell_predicates.test_eval_with (native_map native) (effects_map effects) dbl args
 
 let test_eval = test_eval_with ~native_map:Fun.id ~effects_map:Fun.id
 
 (* expr ARGS: GNU expr's grammar *)
-let expr_eval = Shell_predicates_adapter.expr_eval
+let expr_eval = Shell_predicates.expr_eval_with Shell_predicates_native.expr_native
 
 (* ---------- apply_patch (Codex patch format) ---------- *)
 

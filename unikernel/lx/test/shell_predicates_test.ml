@@ -6,7 +6,7 @@ let events = ref []
 let fault_exception = ref (fun () -> Failure "injected predicate fault")
 let log event = events := event :: !events; match !fault with
  | Some 0 -> raise (!fault_exception ()) | Some n -> fault := Some (n-1) | None -> ()
-let native = {Shell_predicates_adapter.expr_native with
+let native = {Shell_predicates_native.expr_native with
  P.integer_parse=(fun text -> log ("parse:" ^ text); int_of_string_opt text);
  regex_compile=(fun text -> log ("compile:" ^ text); match Regex.compile Regex.Bre text with Ok r -> P.Inr r | Error m -> P.Inl m);
  regex_execute=(fun regex text -> log ("execute:" ^ text); Regex.exec regex text);
@@ -19,7 +19,7 @@ let check ?fails args =
  O.events:=[];O.remaining:=fails;
  let expected=observe(fun()->O.expr_eval args) in
  events:=[];fault:=fails;
- let actual=observe(fun()->Shell_predicates_adapter.expr_eval_with native args) in
+ let actual=observe(fun()->Shell_predicates.expr_eval_with native args) in
  if expected<>actual || !(O.events)<> !events then
    failwith (Printf.sprintf "expr mismatch args=[%s] old=%s new=%s traceold=[%s] tracenew=[%s]"
     (String.concat ";" (List.map (Printf.sprintf "%S") args))
@@ -49,7 +49,7 @@ let make_io () = Shell.make_io ~read:(fun _ _->Lwt.return "") ~write:(fun _ _->L
 let test_native native = {native with P.expression_native={native.P.expression_native with
   P.integer_parse=(fun text->log("parse:"^text);int_of_string_opt text)}}
 let test_effects io effects = {effects with
- Shell_predicates_adapter.lookup=(fun follow path->log("lookup:"^string_of_bool follow^":"^io.Shell.state.Shell.State.state_cwd^":"^path);effects.Shell_predicates_adapter.lookup follow path);
+ Shell_predicates.lookup=(fun follow path->log("lookup:"^string_of_bool follow^":"^io.Shell.state.Shell.State.state_cwd^":"^path);effects.Shell_predicates.lookup follow path);
  variable=(fun name->log("get:"^name);effects.variable name);
  arithmetic=(fun text->log("arith:"^text);effects.arithmetic text);
  compile=(fun text->log("compile:"^text);effects.compile text);
@@ -115,3 +115,20 @@ let () =
      [["x+=1";"-eq";"x+=1"];["file";"-nt";"empty"];["ab";"=~";"(a)(b)"];["b";"=~";"(a)?b"];["-v";"x"]]) [false;true]
  ) [(fun()->Failure "injected predicate fault");(fun()->Invalid_argument "injected predicate fault");(fun()->Not_found)];
  Printf.printf "shell predicates total: %d expr and %d test/[[ comparisons passed\n%!" !checked !predicate_checked
+
+let () =
+ let payload = Bytes.to_string (Bytes.make 117 'e') in
+ let marker = Invalid_argument "no expression recovery" in
+ let observe engine provider =
+  let intrinsic = {native with P.integer_parse=provider} in
+  try match engine intrinsic ["1";"+";"2"] with
+  | Error text -> `Text (text == payload)
+  | Ok _ -> `Unexpected
+  with error -> `Exception (error == marker)
+ in
+ let frozen = Shell_predicates_adapter.expr_eval_with and source = P.expr_eval_with in
+ let failure _ = raise (Failure payload) and foreign _ = raise marker in
+ if observe frozen failure <> `Text true || observe source failure <> `Text true ||
+    observe frozen foreign <> `Exception true || observe source foreign <> `Exception true then
+  failwith "predicate driver changed the native exception boundary";
+ print_endline "PASS: exact frozen predicate Failure message and foreign exception identities."

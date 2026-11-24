@@ -108,6 +108,8 @@ unikernel/lx/kernel_exec.ml
 unikernel/lx/kernel_exec.mli
 unikernel/lx/shell_predicates.ml
 unikernel/lx/shell_predicates.mli
+unikernel/lx/shell_predicates_native.ml
+unikernel/lx/shell_predicates_native.mli
 
 unikernel/lx/textutil_diff.ml
 unikernel/lx/textutil_diff.mli
