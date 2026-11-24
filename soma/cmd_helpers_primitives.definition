@@ -1,0 +1,27 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Local Notation word := PrimInt63.int.
+Local Notation callback := Native.callback.
+
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native Get node_kind : node -> kind := "kind".
+OCaml Native Case directory : kind -> option (Native.table string node) := "Vfs.Dir" 1.
+OCaml Native External Callback normalize : forall (cwd : string), string -> string := "Vfs.normalize".
+OCaml Native External Callback fold_entries :
+  callback string (callback node (callback (list (string * node)) (list (string * node)))) ->
+  Native.table string node -> list (string * node) -> list (string * node) := "Hashtbl.fold".
+OCaml Native External Value raw_sort : forall (A : Type),
+  (A -> A -> word) -> list A -> list A := "List.sort".
+OCaml Native External Value raw_split : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value raw_map : forall (A B : Type), (A -> B) -> list A -> list B := "List.map".
+OCaml Native External Value raw_concat : string -> list string -> string := "String.concat".
+OCaml Native External Value raw_length : string -> word := "String.length".
+OCaml Native External Value raw_substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Value raw_trim : string -> string := "String.trim".
+OCaml Native External Value raw_integer : string -> option word := "int_of_string_opt".
+OCaml Native External Value raw_compare : forall (A : Type), A -> A -> word := "Stdlib.compare".
+OCaml Native External Value raw_equal : forall (A : Type), A -> A -> bool := "Stdlib.(=)".
+OCaml Native External Value raw_filter : forall (A B : Type), (A -> option B) -> list A -> list B := "List.filter_map".
+OCaml Native External Value raw_byte : string -> word -> ascii := "String.get".

@@ -78,7 +78,7 @@ let sorted ?fault ?(kind=0) ?(mutate=false) names=
  let apply old=
   node.kind<-Vfs.Dir table;O.events:=[];O.count:=0;O.after:=fault;O.failure:=kind;O.observed_pairs:=[];
   O.mutation:=(fun()->if mutate then node.kind<-Vfs.Chr"changed");
-  let result=observe(fun()->let result=if old then O.sorted_entries node else A.entries ops(P.entries_start node)in
+  let result=observe(fun()->let result=if old then O.sorted_entries node else P.entries {P.entry_table=ops.table;snapshot=ops.snapshot;sort=ops.sort}(P.entries_start node)in
    let identities=List.map(fun pair->List.exists(fun original->pair==original)!(O.observed_pairs))result in
    List.map(fun(name,node)->name,node.Vfs.ino)result,identities)in
   result,List.rev !(O.events),(match node.kind with Vfs.Dir _->true|_->false)in

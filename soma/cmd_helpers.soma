@@ -3,6 +3,8 @@
     parsing and VFS table observation retain their original semantics. *)
 Import shell_words command_lines.
 From Corelib Require Import PrimInt63.
+From Soma Require Native.
+Import cmd_helpers_primitives.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -54,5 +56,86 @@ Arguments Entries_done {N H} _. Arguments Entries_table {N H} _ _.
 Arguments Entries_snapshot {N H} _ _. Arguments Entries_sort {N H} _ _.
 Definition entries_start {N H}node:entries_action N H := Entries_table node(fun table=>match table with
 | None=>Entries_done[]|Some table=>Entries_snapshot table(fun values=>Entries_sort values Entries_done)end).
+Local Notation word := PrimInt63.int.
+Local Notation promise := Soma.Handles.promise.
+Local Notation "x <- c ;; d" := (Native.Bind c (fun x => d))
+  (at level 100, c at next level, right associativity).
+
+Definition native_strings := Native.Export (
+  split <- Native.Call_callback raw_split tt ;;
+  map_text <- Native.Call_callback (raw_map string string) tt ;;
+  concat <- Native.Call_callback raw_concat tt ;;
+  length <- Native.Call_callback raw_length tt ;;
+  substring <- Native.Call_callback raw_substring tt ;;
+  trim <- Native.Call_callback raw_trim tt ;;
+  integer <- Native.Call_callback raw_integer tt ;;
+  Native.Return (Strings split map_text concat length substring trim integer)).
+Definition native_absolute cwd path := Native.Export (Native.Call_callback normalize (cwd,path)).
+Definition native_has {K V} opts key := Native.Export (
+  compare <- Native.Call_callback (raw_compare K) tt ;;
+  Native.Return (@has K V compare opts key)).
+Definition native_value {K V} opts key := Native.Export (
+  equal <- Native.Call_callback (raw_equal K) tt ;;
+  Native.Return (@value K V equal opts key)).
+Definition native_values {K V} opts key := Native.Export (
+  filter <- Native.Call_callback (raw_filter (K * option V)%type V) tt ;;
+  equal <- Native.Call_callback (raw_equal K) tt ;;
+  Native.Return (@values K V filter equal opts key)).
+Definition native_int_value {K} strings opts key fallback := Native.Export (
+  equal <- Native.Call_callback (raw_equal K) tt ;;
+  Native.Return (@int_value K strings equal opts key fallback)).
+
+Definition native_no_input (_ : unit) := Native.Export (Native.Promise_return no_input).
+Definition native_usage {A} (err : string -> promise unit) name message (code : A) := Native.Export (
+  Native.Promise_map (fun _ => err (usage_text name message))
+    (fun _ => Native.Export (Native.Return code))).
+
+Record entry_operations (N H : Type) := {
+  entry_table : Native.callback N (option H);
+  snapshot : Native.callback H (list (string * N));
+  sort : list (string * N) -> list (string * N)
+}.
+Definition entries_step {N H} (ops : entry_operations N H)
+  (run : Native.callback (entries_action N H) (list (string * N))) command :=
+  match command with
+  | Entries_done values => Native.Return values
+  | Entries_table node next =>
+      table <- Native.Call_callback (entry_table N H ops) node ;;
+      Native.Call_callback run (next table)
+  | Entries_snapshot table next =>
+      values <- Native.Call_callback (snapshot N H ops) table ;;
+      Native.Call_callback run (next values)
+  | Entries_sort values next =>
+      Native.Invoke (fun _ => sort N H ops values)
+        (fun sorted => Native.Call_callback run (next sorted))
+  end.
+Definition entries_program {N H} (ops : entry_operations N H) first :=
+  run <- Native.New_callback (entries_step ops) ;;
+  Native.Call_callback run first.
+Definition entries {N H} (ops : entry_operations N H) first := Native.Export (entries_program ops first).
+Definition sorted_entries n := Native.Export (
+  find_table <- Native.New_callback (fun _ n =>
+    k <- Native.Call_callback node_kind n ;; Native.Call_callback directory k) ;;
+  fold <- Native.New_callback3 (fun _ name node acc => Native.Return ((name,node) :: acc)) ;;
+  read <- Native.New_callback (fun _ table => Native.Call_callback fold_entries (fold,(table,[]))) ;;
+  sort_values <- Native.Call_callback (raw_sort (string * node)%type) tt ;;
+  compare <- Native.Call_callback (raw_compare string) tt ;;
+  let cmp := compare_entry compare in
+  entries_program (Build_entry_operations _ _ find_table read (sort_values cmp)) (entries_start n)).
+
+Definition binary_limit (length : word) := if PrimInt63.ltsb length 65536%uint63 then length else 65536%uint63.
+Definition binary_step (pos : word) := PrimInt63.add pos 1%uint63.
+Definition binary_probe byte (text : string) (limit pos : word) :=
+  if PrimInt63.ltsb pos limit then
+    if Ascii.eqb (byte text pos) (ascii_of_nat 0) then Some true else None
+  else Some false.
+Definition is_binary text := Native.Export (
+  length <- Native.Call_callback raw_length tt ;;
+  byte <- Native.Call_callback raw_byte tt ;;
+  let limit := binary_limit (length text) in
+  Native.loop_values binary_step (binary_probe byte text limit) 0%uint63).
+
 Definition main := (getenv,lines,unlines,starts_with,ends_with,drop,absolute,join,@int_value,usage_text,@usage_return,
- @entries_start,@compare_entry,@has,@value,@values,no_input).
+ @entries_start,@compare_entry,@has,@value,@values,no_input,
+ native_strings,native_absolute,
+ @native_has,@native_value,@native_values,@native_int_value,native_no_input,@native_usage,@entries,sorted_entries,is_binary).

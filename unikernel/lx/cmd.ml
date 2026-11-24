@@ -13,23 +13,23 @@ type ctx = {
       (* run another command in this shell (find -exec, xargs) *)
 }
 
-let no_input = Cmd_helpers_adapter.no_input
+let no_input = Cmd_helpers.native_no_input
 let getenv ctx key = Cmd_helpers.getenv ctx.env key
-let lines = Cmd_helpers_adapter.lines
-let unlines = Cmd_helpers_adapter.unlines
-let starts_with = Cmd_helpers_adapter.starts_with
-let ends_with = Cmd_helpers_adapter.ends_with
-let drop = Cmd_helpers_adapter.drop
-let abs ctx path = Cmd_helpers_adapter.absolute ctx.cwd path
+let lines = Cmd_helpers.lines Cmd_helpers.native_strings
+let unlines = Cmd_helpers.unlines Cmd_helpers.native_strings
+let starts_with = Cmd_helpers.starts_with Cmd_helpers.native_strings
+let ends_with = Cmd_helpers.ends_with Cmd_helpers.native_strings
+let drop = Cmd_helpers.drop Cmd_helpers.native_strings
+let abs ctx path = Cmd_helpers.native_absolute ctx.cwd path
 
 let strerror = Cmd_path.strerror string_of_int
 let builtin_image = Cmd_path.builtin_image
 let read_path ctx path = Cmd_path_factory.read_path ~cwd:ctx.cwd ~stdin:ctx.stdin path
 let write_path ?append ctx path text = Cmd_path_factory.write_path ?append ~cwd:ctx.cwd path text
 
-let join = Cmd_helpers_adapter.join
-let sorted_entries = Cmd_helpers_adapter.sorted_entries
-let is_binary = Cmd_helpers_adapter.is_binary
+let join = Cmd_helpers.join Cmd_helpers.native_strings
+let sorted_entries = Cmd_helpers.sorted_entries
+let is_binary = Cmd_helpers.is_binary
 
 (* ---- options ----
 
@@ -43,8 +43,8 @@ type arg = Cmd_getopt.arg = No | Req | Opt
 
 let getopt = Cmd_getopt_adapter.run
 
-let has = Cmd_helpers_adapter.has
-let value = Cmd_helpers_adapter.value
-let values = Cmd_helpers_adapter.values
-let int_value = Cmd_helpers_adapter.int_value
-let usage ctx name message code = Cmd_helpers_adapter.usage ctx.err name message code
+let has = Cmd_helpers.native_has
+let value = Cmd_helpers.native_value
+let values = Cmd_helpers.native_values
+let int_value options key ~default = Cmd_helpers.native_int_value Cmd_helpers.native_strings options key default
+let usage ctx name message code = Cmd_helpers.native_usage ctx.err name message code

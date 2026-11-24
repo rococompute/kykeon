@@ -1009,7 +1009,7 @@ lx/cmd_path_factory.ml: ../soma/cmd_path_factory.soma ../soma/cmd_path_factory.e
 lx/cmd_path_factory.mli: lx/cmd_path_factory.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module cmd_path_factory
 
-lx/cmd_helpers.ml: ../soma/cmd_helpers.soma ../soma/cmd_helpers.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/command_lines.soma ../soma/command_lines.exp ../soma/generate-allocator.py
+lx/cmd_helpers.ml: ../soma/cmd_helpers_primitives.definition ../soma/cmd_helpers.soma ../soma/cmd_helpers.exp ../soma/shell_words.soma ../soma/shell_words.exp ../soma/command_lines.soma ../soma/command_lines.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module cmd_helpers
 
 lx/cmd_helpers.mli: lx/cmd_helpers.ml
