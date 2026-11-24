@@ -1,0 +1,33 @@
+(** Labelled, checked access to the existing pattern and bracket policies. *)
+From Soma Require Import Native Handles.
+Import glob_public_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition class_pred := Native.Export (Native.Call_callback policy_class tt).
+Definition lower := Native.Export (Native.Call_callback policy_lower tt).
+Definition is_pattern := Native.Export (Native.Call_callback policy_pattern tt).
+Definition bracket := Native.Export (
+  run <- Native.Call_callback checked_bracket tt ;;
+  invalid <- Native.Call_callback invalid_index tt ;;
+  length <- Native.Call_callback text_length tt ;;
+  parse <- Native.Call_callback policy_bracket tt ;;
+  Native.Return (run invalid length parse)).
+
+Definition default_flag flag := match flag with None => false | Some value => value end.
+Definition matches := Native.Export (
+  run <- Native.Call_callback policy_matches tt ;;
+  callback <- Native.New_callback4 (fun _ slash icase pattern text =>
+    Native.Return (run (default_flag slash) (default_flag icase) pattern text)) ;;
+  Native.Call_callback label_matcher callback).
+Definition make_strip run :=
+  callback <- Native.New_callback3 (fun _ longest pattern text =>
+    Native.Return (run longest pattern text)) ;;
+  Native.Call_callback label_stripper callback.
+Definition strip_prefix := Native.Export (
+  run <- Native.Call_callback policy_prefix tt ;; make_strip run).
+Definition strip_suffix := Native.Export (
+  run <- Native.Call_callback policy_suffix tt ;; make_strip run).
+
+Definition main := (class_pred, lower, bracket, matches, is_pattern, strip_prefix, strip_suffix).

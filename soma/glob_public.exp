@@ -1,0 +1,6 @@
+Theorem omitted_match_flag_is_false : default_flag None = false.
+Proof. reflexivity. Qed.
+
+Theorem explicit_match_flag_is_borrowed : forall flag,
+  default_flag (Some flag) = flag.
+Proof. reflexivity. Qed.

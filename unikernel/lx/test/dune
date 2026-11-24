@@ -1,3 +1,4 @@
+(copy_files# ../glob.mli)
 (copy_files# ../shell_links.mli)
 (copy_files# ../kernel_objects.mli)
 (copy_files# ../net.mli)
@@ -1597,7 +1598,7 @@
  (name glob_api_test)
  (modes byte exe)
  (enabled_if (= %{context_name} "default"))
- (modules glob_api_test ocaml_glob_api_reference)
+ (modules glob_api_test ocaml_glob_api_reference ocaml_glob_public_reference)
  (libraries shell_test_support lwt.unix)
  (flags (:standard -w -32-27-26-37-69)))
 (rule

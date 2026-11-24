@@ -39,3 +39,32 @@ let ()=
   incr checked;if public<>reference then failwith "public Glob bracket guard differs"
  )[-1;0;1;3;String.length pattern])["";"[a-z]";"[!x]";"[[:digit:]]"];
  Printf.printf "PASS: %d glob signed-guard/parser/alias/order/fault comparisons match frozen OCaml.\n%!" !checked
+
+let () =
+ let module Original = Ocaml_glob_public_reference in
+ assert (Glob.class_pred == Original.class_pred && Glob.lower == Original.lower);
+ assert (Glob.is_pattern == Original.is_pattern);
+ let cases = ref 0 in
+ let patterns = [""; "*"; "a*"; "a?"; "a/b"; "a*b"; "a[bc]"; "[!a]"; "[[:digit:]]"; "**/b"] in
+ let examples = [""; "a"; "A"; "axb"; "AXb"; "a/b"; "abc"; "1"; "a\000b"] in
+ List.iter (fun pattern -> List.iter (fun value ->
+   assert (Glob.matches pattern value = Original.matches pattern value);
+   List.iter (fun slash -> List.iter (fun icase ->
+     let match_compiled = Glob.matches ?slash ?icase pattern in
+     let match_original = Original.matches ?slash ?icase pattern in
+     assert (match_compiled value = match_original value);
+     incr cases
+   ) [None; Some false; Some true]) [None; Some false; Some true];
+   let value = Bytes.to_string (Bytes.of_string value) in
+   List.iter (fun longest ->
+     let check strip reference =
+       let current = strip ~longest pattern value in
+       let old = reference ~longest pattern value in
+       assert (current = old && (current == value) = (old == value));
+       incr cases
+     in
+     check Glob.strip_prefix Original.strip_prefix;
+     check Glob.strip_suffix Original.strip_suffix
+   ) [false; true]
+ ) examples) patterns;
+ Printf.printf "PASS: %d public Glob optional/labelled match and strip comparisons.\n%!" !cases

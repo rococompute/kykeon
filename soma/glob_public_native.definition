@@ -1,0 +1,34 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+Local Notation bracket_result := (option ((ascii -> bool) * word)).
+
+OCaml Native External Value policy_class : string -> option (ascii -> bool) :=
+  "Shell_glob.class_pred".
+OCaml Native External Value policy_lower : ascii -> ascii := "Shell_glob.lower".
+OCaml Native External Value policy_bracket : string -> word -> bracket_result :=
+  "Shell_glob.bracket".
+OCaml Native External Value checked_bracket :
+  (string -> bracket_result) -> (string -> word) -> (string -> word -> bracket_result) ->
+  string -> word -> bracket_result := "Glob_api.bracket_with".
+OCaml Native External Value invalid_index : string -> bracket_result := "Stdlib.invalid_arg".
+OCaml Native External Value text_length : string -> word := "String.length".
+OCaml Native External Value policy_matches : bool -> bool -> string -> string -> bool :=
+  "Shell_glob.matches".
+OCaml Native External Value policy_pattern : string -> bool := "Shell_glob.is_pattern".
+OCaml Native External Value policy_prefix : bool -> string -> string -> string :=
+  "Shell_glob.strip_prefix".
+OCaml Native External Value policy_suffix : bool -> string -> string -> string :=
+  "Shell_glob.strip_suffix".
+
+OCaml Native Callable matcher Optional slash icase :=
+  forall (slash : option bool) (icase : option bool), string -> string -> bool.
+OCaml Native Wrap label_matcher :
+  Native.callback (option bool) (Native.callback (option bool)
+    (Native.callback string (Native.callback string bool))) -> matcher.
+OCaml Native Callable stripper :=
+  forall (longest : bool), string -> string -> string.
+OCaml Native Wrap label_stripper :
+  Native.callback bool (Native.callback string (Native.callback string string)) -> stripper.
