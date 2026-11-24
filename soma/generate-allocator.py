@@ -2861,7 +2861,8 @@ FOREIGN_SOURCES = {
                               "cmd_path_primitives.definition", "cmd_root_native.definition",
                               "search_output_runtime_primitives.definition"),
 
-    "workspace_root_runtime": ("workspace_public_primitives.definition", "workspace_exchange_native.definition", "vfs_storage_native.definition", "workspace_root_native.definition"),
+    "workspace_root_runtime": ("workspace_public_primitives.definition", "workspace_exchange_native.definition", "vfs_storage_native.definition", "workspace_root_native.definition",
+    "workspace_protocol_primitives.definition", "workspace_snapshot_primitives.definition", "workspace_apply_native.definition", "workspace_control_primitives.definition"),
     "sed_root_runtime": ("sed_native_abi.definition", "sed_root_native.definition"),
     'kernel_process_access': ("kernel_proc_layout_native.definition", "kernel_process_access_primitives.definition"),
 
