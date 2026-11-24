@@ -272,7 +272,7 @@ let write_path ?(append=false) io p data = Shell_path_io.write path_io_native ap
 
 let opt_flags = Shell_output.opt_flags
 let has fl c = List.mem c fl
-let echo_escapes = Shell_output.echo_escapes
+let echo_escapes = Shell_output_native.echo_escapes
 
 (* quoting as bash's printf %q and set -x write it *)
 let shell_quote = Words.shell_quote
@@ -312,7 +312,7 @@ let scope_source_effects io out run_source : Vfs.node Shell_scope.Source.effects
 }
 
 (* printf FORMAT ARGS: the format is reused while arguments remain *)
-let printf_format = Shell_output.printf_format
+let printf_format = Shell_output_native.printf_format
 
 (* test / [ / [[ : args are (text, pattern) pairs *)
 let test_eval_with ~native_map ~effects_map io ~dbl args =

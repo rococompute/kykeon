@@ -1,5 +1,5 @@
 module R=Ocaml_output_reference
-module P=Shell_output
+module P=Shell_output_native
 module A=Shell_output_adapter
 let checked=ref 0
 let same label expected actual=incr checked;if expected<>actual then begin

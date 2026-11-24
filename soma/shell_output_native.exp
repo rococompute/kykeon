@@ -1,0 +1,4 @@
+Theorem completed_echo_keeps_text_and_stop : forall run current text stopped,
+  echo_step current = Echo_done text stopped ->
+  echo_loop run current = Native.Return (text,stopped).
+Proof. intros. unfold echo_loop. now rewrite H. Qed.

@@ -92,6 +92,8 @@ unikernel/lx/kernel_lifecycle.mli
 
 unikernel/lx/shell_output.ml
 unikernel/lx/shell_output.mli
+unikernel/lx/shell_output_native.ml
+unikernel/lx/shell_output_native.mli
 
 unikernel/lx/kernel_clone.ml
 unikernel/lx/kernel_clone.mli
