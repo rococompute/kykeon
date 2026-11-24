@@ -69,3 +69,58 @@ Theorem pipe_initial_counts_and_generation : forall(process:P)(buffer:B),
  exists continue,next buffer=Pipe_new buffer one one zero continue.
 Proof. intros. eexists. split;[reflexivity|eexists;reflexivity]. Qed.
 End ControlFacts.
+
+Theorem native_mirror_terminal_has_no_call : forall ops,
+ mirror_step ops Mirror_done=Native.Return(Native.Finish tt).
+Proof. reflexivity. Qed.
+Theorem native_mirror_poke_precedes_resume : forall ops address text next,
+ mirror_step ops(Mirror_poke address text next)=invoke_borrowed(Mirror_poke address text next)
+ (fun _=>MirrorBindings.mirror_poke ops address text)(fun _=>Native.Return(Native.Continue(next tt))).
+Proof. reflexivity. Qed.
+Theorem native_render_keeps_borrowed_terminal_pair : forall P(ops:LogBindings.effects P)pid text,
+ render_step ops(Log_done pid text)=Native.Return(Native.Finish(pid,text)).
+Proof. reflexivity. Qed.
+Theorem native_log_callback_renders_lazily : forall P(ops:LogBindings.effects P)body,
+ log_callback ops body tt=Native.Export(render_program ops(body tt)).
+Proof. reflexivity. Qed.
+Section NativeExecutorContracts.
+Context{P F O N S C H Q V B X:Type}(ops:NativeBindings.effects P F O N S C H Q V B X)
+ (self:Native.callback(@action P F O N S C H Q V B X)(Soma.Handles.promise word)).
+Theorem native_terminal_returns_promise : forall value,
+ perform_step ops self(Done value)=Native.Promise_return value.
+Proof. reflexivity. Qed.
+Theorem native_impossible_preserves_assertion_site :
+ perform_step ops self Impossible=Native.Assert_failure "lx/kernel_sysio_adapter.ml" 37 47.
+Proof. reflexivity. Qed.
+Theorem native_read_preserves_tail_primitive : forall object address length,
+ perform_step ops self(Read object address length)=Native.tail_invoke(fun _=>NativeBindings.read ops object address length).
+Proof. reflexivity. Qed.
+Theorem native_write_preserves_tail_primitive : forall object text,
+ perform_step ops self(Write object text)=Native.tail_invoke(fun _=>NativeBindings.write ops object text).
+Proof. reflexivity. Qed.
+Theorem native_pread_preserves_tail_primitive : forall node offset address length,
+ perform_step ops self(Pread node offset address length)=Native.tail_invoke(fun _=>NativeBindings.pread ops node offset address length).
+Proof. reflexivity. Qed.
+Theorem native_pwrite_preserves_tail_primitive : forall node offset bytes count,
+ perform_step ops self(Pwrite node offset bytes count)=Native.tail_invoke(fun _=>NativeBindings.pwrite ops node offset bytes count).
+Proof. reflexivity. Qed.
+Theorem native_read_bind_has_original_provider_frame : forall object address length next,
+ perform_step ops self(Read_bind object address length next)=Native.Promise_bind_borrowed(Read_bind object address length next)
+ (fun _=>NativeBindings.read ops object address length)(fun value=>Native.Export(Native.Call_callback self(next value))).
+Proof. reflexivity. Qed.
+Theorem native_write_bind_has_original_provider_frame : forall object text next,
+ perform_step ops self(Write_bind object text next)=Native.Promise_bind_borrowed(Write_bind object text next)
+ (fun _=>NativeBindings.write ops object text)(fun value=>Native.Export(Native.Call_callback self(next value))).
+Proof. reflexivity. Qed.
+Theorem native_mirror_finishes_before_resume : forall inode position text next,
+ perform_step ops self(Mirror inode position text next)=borrow_program(Mirror inode position text next)
+ (mirror_program(NativeBindings.mirror ops)(mirror_start inode position text))(fun _=>Native.Call_callback self(next tt)).
+Proof. reflexivity. Qed.
+Theorem native_fold_keeps_original_callback : forall table next,
+ perform_step ops self(Fold table next)=invoke_borrowed(Fold table next)
+ (fun _=>NativeBindings.fold ops directory_pair table[])(fun value=>Native.Call_callback self(next value)).
+Proof. reflexivity. Qed.
+Theorem native_vector_step_has_word_sized_byte_length : forall context current,
+ perform_step ops self(Vector context current)=Native.Call_callback self(vector_step_action Native.word_length context current).
+Proof. reflexivity. Qed.
+End NativeExecutorContracts.

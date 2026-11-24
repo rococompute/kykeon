@@ -228,9 +228,9 @@ let shared_ranges ino =
 let shared_lookup ino off len = Policy.shared_lookup (shared_ranges ino) off len
 
 module Sysio = Kernel_sysio
-module Sysio_runtime = Kernel_sysio_adapter
+module Sysio_runtime = Kernel_sysio
 let sysio_mirror_effects = {
-  Sysio_runtime.mirror_length=String.length;mirror_ranges=shared_ranges;
+  Sysio_runtime.MirrorBindings.mirror_length=String.length;mirror_ranges=shared_ranges;
   mirror_sub=String.sub;mirror_poke=Guest.poke;
 }
 let shared_mirror_write inode position data =
@@ -367,11 +367,11 @@ let sock_send th socket object_ data destination=Object_io_runtime.send object_i
 module Filesystem = Kernel_filesystem
 (* Individual effects for syscall I/O; control and Vector policy compose in Source. *)
 let sysio_effects th arg = {
-  Sysio_runtime.arg;descriptor=get_fd;object_=(fun (fd:fd)->fd.obj);
+  Sysio_runtime.NativeBindings.arg;descriptor=get_fd;object_=(fun (fd:fd)->fd.obj);
   view=(fun object_->match object_.k with
     |Reg node->Sysio.Object_regular node|Dirh(node,snapshot)->Sysio.Object_directory(node,snapshot)
     |Null->Sysio.Object_null|Zero->Sysio.Object_zero|Rand->Sysio.Object_random|_->Sysio.Object_other);
-  position=(fun object_->object_.pos);set_position=(fun object_ position->object_.pos<-position);
+  position=(fun object_->object_.pos);assign_position=(fun object_ position->object_.pos<-position);
   peek=Guest.peek;trace=(fun()-> !trace);pid=(fun process->process.process_state.Process.proc_pid);
   length=String.length;substring=String.sub;
   log=(fun render->Log.info(fun m->let pid,text=render()in m "[%d] stderr: %S" pid text));

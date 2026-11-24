@@ -3,7 +3,7 @@
    patterns, evaluation order, caches and native Vector adapter are retained. *)
 open Lwt.Infix
 module P=Kernel_sysio
-module A=Kernel_sysio_adapter
+module A=Ocaml_kernel_sysio_adapter_reference
 module Policy=Kernel_policy
 module Actual_vfs=Vfs
 

@@ -1,6 +1,7 @@
 (** Syscall I/O control over opaque descriptors, storage and guest memory.
     Vector traversal composes the checked kernel_vector policy; terminal
     object/VFS calls keep their native promise, while vector calls bind. *)
+From Soma Require Native.
 Import kernel_policy kernel_vector.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
@@ -142,5 +143,171 @@ Definition vector_step_action length_of(context:vector_context F O C V)(current:
 |Vector_char address value next=>Char address value(fun _=>resume next)
 |Vector_bytes address text next=>Poke address text(fun _=>resume next)end.
 End Control.
-Definition main:=(@sys_read,@sys_write,@sys_vector,@sys_positional,@sys_getdents,@sys_pipe,@vector_step_action,
+Definition policy_main:=(@sys_read,@sys_write,@sys_vector,@sys_positional,@sys_getdents,@sys_pipe,@vector_step_action,
  mirror_start,mirror_items,@log_start,@directory_pair).
+
+(** Native execution; all storage and machine primitives remain borrowed. *)
+Definition invoke_borrowed {Owner A B:Type} (owner:Owner)(primitive:unit->B)(next:B->Native.program A) :=
+ Native.Invoke(fun _=>let value:=primitive tt in Native.opaque(owner,value))
+ (fun reply=>let '(_,value):=reply in next value).
+Definition borrow_program {Owner A B:Type}(owner:Owner)(before:Native.program A)(next:A->Native.program B) :=
+ Native.Bind before(fun value=>Native.Invoke(fun _=>Native.opaque(owner,value))
+ (fun reply=>let '(_,value):=reply in next value)).
+Module MirrorBindings.
+Record effects:=Effects{
+ mirror_length:string->word;mirror_ranges:word->list(word*word*word);
+ mirror_sub:string->word->word->string;mirror_poke:word->string->unit
+}.
+End MirrorBindings.
+Definition mirror_step(ops:MirrorBindings.effects)(current:mirror_action)
+ :Native.program(Native.progress mirror_action unit):=match current with
+|Mirror_done=>Native.Return(Native.Finish tt)
+|Mirror_length text next=>invoke_borrowed current(fun _=>MirrorBindings.mirror_length ops text)(fun value=>Native.Return(Native.Continue(next value)))
+|Mirror_ranges inode next=>invoke_borrowed current(fun _=>MirrorBindings.mirror_ranges ops inode)(fun value=>Native.Return(Native.Continue(next value)))
+|Mirror_sub text offset size next=>invoke_borrowed current(fun _=>MirrorBindings.mirror_sub ops text offset size)(fun value=>Native.Return(Native.Continue(next value)))
+|Mirror_poke address text next=>invoke_borrowed current(fun _=>MirrorBindings.mirror_poke ops address text)(fun _=>Native.Return(Native.Continue(next tt)))end.
+Definition mirror_program ops current:=Native.Loop(mirror_step ops)current.
+Definition mirror ops current:=Native.Export(mirror_program ops current).
+Module LogBindings.
+Record effects(P:Type):=Effects{log_length:string->word;log_sub:string->word->word->string;log_pid:P->word}.
+Arguments Effects{P}_ _ _.
+Arguments log_length{P}_. Arguments log_sub{P}_. Arguments log_pid{P}_.
+End LogBindings.
+Definition render_step{P}(ops:LogBindings.effects P)(current:log_action P)
+ :Native.program(Native.progress(log_action P)(word*string)):=match current with
+|Log_done pid text=>Native.Return(Native.Finish(pid,text))
+|Log_length text next=>invoke_borrowed current(fun _=>LogBindings.log_length ops text)(fun value=>Native.Return(Native.Continue(next value)))
+|Log_sub text length next=>invoke_borrowed current(fun _=>LogBindings.log_sub ops text zero length)(fun value=>Native.Return(Native.Continue(next value)))
+|Log_pid process next=>invoke_borrowed current(fun _=>LogBindings.log_pid ops process)(fun value=>Native.Return(Native.Continue(next value)))end.
+Definition render_program{P}(ops:LogBindings.effects P)current:=Native.Loop(render_step ops)current.
+Definition render{P}(ops:LogBindings.effects P)current:=Native.Export(render_program ops current).
+Definition log_callback{P}(ops:LogBindings.effects P)(body:unit->log_action P):=
+ fun _ : unit=>Native.Export(render_program ops(body tt)).
+Module NativeBindings.
+Record effects(P F O N S C H Q V B X:Type):=Effects{
+ arg:word->word;descriptor:P->word->option F;object_:F->O;view:O->object_view N S;
+ position:O->word;assign_position:O->word->unit;
+ peek:word->word->string;trace:unit->bool;pid:P->word;length:string->word;substring:string->word->word->string;
+ log:(unit->Native.entry(word*string))->unit;
+ read:O->word->word->Soma.Handles.promise word;write:O->string->Soma.Handles.promise word;
+ pread:N->word->word->word->Soma.Handles.promise word;bytes:string->X;pwrite:N->word->X->word->Soma.Handles.promise word;
+ inode:N->word;dtype:N->word;shared:word->bool;mirror:MirrorBindings.effects;
+ snapshot_get:S->option C;snapshot_set:S->C->unit;
+ entries:N->H;fold:(string->N->list(string*N)->list(string*N))->H->list(string*N)->list(string*N);
+ sort:list(string*N)->list(string*N);array_new:list(string*N)->C;array_length:C->word;array_get:C->word->string*N;
+ slot_new:unit->V;slot_get:V->option B;slot_set:V->B->unit;
+ buffer_new:word->B;buffer_add:B->string->unit;buffer_contents:B->string;
+ read64:word->word;zero:word->word->unit;store64:word->word->unit;store16:word->word->unit;store32:word->word->unit;
+ char:word->word->unit;poke:word->string->unit;
+ pipe_buffer:word->B;pipe_new:B->word->word->word->Q;pipe_object:Q->bool->word->O;install:bool->P->O->word
+}.
+Arguments arg{P F O N S C H Q V B X}_.
+Arguments descriptor{P F O N S C H Q V B X}_.
+Arguments object_{P F O N S C H Q V B X}_.
+Arguments view{P F O N S C H Q V B X}_.
+Arguments position{P F O N S C H Q V B X}_.
+Arguments assign_position{P F O N S C H Q V B X}_.
+Arguments peek{P F O N S C H Q V B X}_.
+Arguments trace{P F O N S C H Q V B X}_.
+Arguments pid{P F O N S C H Q V B X}_.
+Arguments length{P F O N S C H Q V B X}_.
+Arguments substring{P F O N S C H Q V B X}_.
+Arguments log{P F O N S C H Q V B X}_.
+Arguments read{P F O N S C H Q V B X}_.
+Arguments write{P F O N S C H Q V B X}_.
+Arguments pread{P F O N S C H Q V B X}_.
+Arguments bytes{P F O N S C H Q V B X}_.
+Arguments pwrite{P F O N S C H Q V B X}_.
+Arguments inode{P F O N S C H Q V B X}_.
+Arguments dtype{P F O N S C H Q V B X}_.
+Arguments shared{P F O N S C H Q V B X}_.
+Arguments mirror{P F O N S C H Q V B X}_.
+Arguments snapshot_get{P F O N S C H Q V B X}_.
+Arguments snapshot_set{P F O N S C H Q V B X}_.
+Arguments entries{P F O N S C H Q V B X}_.
+Arguments fold{P F O N S C H Q V B X}_.
+Arguments sort{P F O N S C H Q V B X}_.
+Arguments array_new{P F O N S C H Q V B X}_.
+Arguments array_length{P F O N S C H Q V B X}_.
+Arguments array_get{P F O N S C H Q V B X}_.
+Arguments slot_new{P F O N S C H Q V B X}_.
+Arguments slot_get{P F O N S C H Q V B X}_.
+Arguments slot_set{P F O N S C H Q V B X}_.
+Arguments buffer_new{P F O N S C H Q V B X}_.
+Arguments buffer_add{P F O N S C H Q V B X}_.
+Arguments buffer_contents{P F O N S C H Q V B X}_.
+Arguments read64{P F O N S C H Q V B X}_.
+Arguments zero{P F O N S C H Q V B X}_.
+Arguments store64{P F O N S C H Q V B X}_.
+Arguments store16{P F O N S C H Q V B X}_.
+Arguments store32{P F O N S C H Q V B X}_.
+Arguments char{P F O N S C H Q V B X}_.
+Arguments poke{P F O N S C H Q V B X}_.
+Arguments pipe_buffer{P F O N S C H Q V B X}_.
+Arguments pipe_new{P F O N S C H Q V B X}_.
+Arguments pipe_object{P F O N S C H Q V B X}_.
+Arguments install{P F O N S C H Q V B X}_.
+End NativeBindings.
+Section NativeExecution.
+Context{P F O N S C H Q V B X:Type}(ops:NativeBindings.effects P F O N S C H Q V B X).
+Import NativeBindings.
+Definition perform_step(self:Native.callback(@action P F O N S C H Q V B X)(Soma.Handles.promise word))
+ (current:@action P F O N S C H Q V B X):=match current with
+|Done value=>Native.Promise_return value
+|Impossible=>Native.Assert_failure "lx/kernel_sysio_adapter.ml" 37 47
+|Read object address length=>Native.tail_invoke(fun _=>read ops object address length)
+|Write object text=>Native.tail_invoke(fun _=>write ops object text)
+|Pread node offset address length=>Native.tail_invoke(fun _=>pread ops node offset address length)
+|Pwrite node offset bytes count=>Native.tail_invoke(fun _=>pwrite ops node offset bytes count)
+|Read_bind object address length next=>Native.Promise_bind_borrowed current(fun _=>read ops object address length)
+ (fun value=>Native.Export(Native.Call_callback self(next value)))
+|Write_bind object text next=>Native.Promise_bind_borrowed current(fun _=>write ops object text)
+ (fun value=>Native.Export(Native.Call_callback self(next value)))
+|Log body next=>
+ invoke_borrowed current(fun _=>log ops(log_callback(LogBindings.Effects(length ops)(substring ops)(pid ops))body))
+ (fun _=>Native.Call_callback self(next tt))
+|Mirror inode position text next=>borrow_program current(mirror_program(NativeBindings.mirror ops)(mirror_start inode position text))
+ (fun _=>Native.Call_callback self(next tt))
+|Fold table next=>invoke_borrowed current(fun _=>fold ops directory_pair table[])(fun value=>Native.Call_callback self(next value))
+|Vector context current=>Native.Call_callback self(vector_step_action Native.word_length context current)
+|Arg index next=>invoke_borrowed current(fun _=>arg ops index)(fun value=>Native.Call_callback self(next value))
+|Descriptor process number next=>invoke_borrowed current(fun _=>descriptor ops process number)(fun value=>Native.Call_callback self(next value))
+|Object fd next=>invoke_borrowed current(fun _=>object_ ops fd)(fun value=>Native.Call_callback self(next value))
+|View object next=>invoke_borrowed current(fun _=>view ops object)(fun value=>Native.Call_callback self(next value))
+|Position object next=>invoke_borrowed current(fun _=>position ops object)(fun value=>Native.Call_callback self(next value))
+|Peek address length next=>invoke_borrowed current(fun _=>peek ops address length)(fun value=>Native.Call_callback self(next value))
+|Trace  next=>invoke_borrowed current(fun _=>trace ops tt)(fun value=>Native.Call_callback self(next value))
+|Bytes text next=>invoke_borrowed current(fun _=>bytes ops text)(fun value=>Native.Call_callback self(next value))
+|Inode node next=>invoke_borrowed current(fun _=>inode ops node)(fun value=>Native.Call_callback self(next value))
+|Dtype node next=>invoke_borrowed current(fun _=>dtype ops node)(fun value=>Native.Call_callback self(next value))
+|Shared inode next=>invoke_borrowed current(fun _=>shared ops inode)(fun value=>Native.Call_callback self(next value))
+|Snapshot_get snapshot next=>invoke_borrowed current(fun _=>snapshot_get ops snapshot)(fun value=>Native.Call_callback self(next value))
+|Entries node next=>invoke_borrowed current(fun _=>entries ops node)(fun value=>Native.Call_callback self(next value))
+|Sort entries next=>invoke_borrowed current(fun _=>sort ops entries)(fun value=>Native.Call_callback self(next value))
+|Array_new entries next=>invoke_borrowed current(fun _=>array_new ops entries)(fun value=>Native.Call_callback self(next value))
+|Array_length entries next=>invoke_borrowed current(fun _=>array_length ops entries)(fun value=>Native.Call_callback self(next value))
+|Array_get entries position next=>invoke_borrowed current(fun _=>array_get ops entries position)(fun value=>Native.Call_callback self(next value))
+|Slot_new  next=>invoke_borrowed current(fun _=>slot_new ops tt)(fun value=>Native.Call_callback self(next value))
+|Slot_get slot next=>invoke_borrowed current(fun _=>slot_get ops slot)(fun value=>Native.Call_callback self(next value))
+|Buffer_new capacity next=>invoke_borrowed current(fun _=>buffer_new ops capacity)(fun value=>Native.Call_callback self(next value))
+|Buffer_contents buffer next=>invoke_borrowed current(fun _=>buffer_contents ops buffer)(fun value=>Native.Call_callback self(next value))
+|Read64 address next=>invoke_borrowed current(fun _=>read64 ops address)(fun value=>Native.Call_callback self(next value))
+|Pipe_buffer capacity next=>invoke_borrowed current(fun _=>pipe_buffer ops capacity)(fun value=>Native.Call_callback self(next value))
+|Pipe_new buffer readers writers generation next=>invoke_borrowed current(fun _=>pipe_new ops buffer readers writers generation)(fun value=>Native.Call_callback self(next value))
+|Pipe_object pipe writer flags next=>invoke_borrowed current(fun _=>pipe_object ops pipe writer flags)(fun value=>Native.Call_callback self(next value))
+|Install cloexec process object next=>invoke_borrowed current(fun _=>install ops cloexec process object)(fun value=>Native.Call_callback self(next value))
+|Set_position object value next=>invoke_borrowed current(fun _=>assign_position ops object value)(fun _=>Native.Call_callback self(next tt))
+|Snapshot_set snapshot entries next=>invoke_borrowed current(fun _=>snapshot_set ops snapshot entries)(fun _=>Native.Call_callback self(next tt))
+|Slot_set slot buffer next=>invoke_borrowed current(fun _=>slot_set ops slot buffer)(fun _=>Native.Call_callback self(next tt))
+|Buffer_add buffer text next=>invoke_borrowed current(fun _=>buffer_add ops buffer text)(fun _=>Native.Call_callback self(next tt))
+|Zero address length next=>invoke_borrowed current(fun _=>zero ops address length)(fun _=>Native.Call_callback self(next tt))
+|Store64 address value next=>invoke_borrowed current(fun _=>store64 ops address value)(fun _=>Native.Call_callback self(next tt))
+|Store16 address value next=>invoke_borrowed current(fun _=>store16 ops address value)(fun _=>Native.Call_callback self(next tt))
+|Store32 address value next=>invoke_borrowed current(fun _=>store32 ops address value)(fun _=>Native.Call_callback self(next tt))
+|Char address value next=>invoke_borrowed current(fun _=>char ops address value)(fun _=>Native.Call_callback self(next tt))
+|Poke address text next=>invoke_borrowed current(fun _=>poke ops address text)(fun _=>Native.Call_callback self(next tt))
+end.
+Definition perform_program initial:=Native.Bind(Native.New_callback perform_step)(fun self=>Native.Call_callback self initial).
+Definition perform initial:=Native.Export(perform_program initial).
+End NativeExecution.
+Definition main:=(@perform,@mirror,@render,policy_main).

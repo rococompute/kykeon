@@ -1347,11 +1347,25 @@ safe; a modeled million-child selection allocates 24 MB originally versus
 384 MB Source in bytecode, so this is not a resource-equivalence claim.
 
 `kernel_sysio.soma` owns scalar/vector/positional I/O, directory snapshots,
-pipe setup and shared-mirror sequencing (19 contracts, 6,870 native/bytecode
-checks). Existing checked vector policy and native storage remain boundaries.
-Tests cover live object reads, lazy stderr previews, promise identity,
-cancellation, shared endpoints, 150,001 vector/mirror items and 100,000 directory
-entries. Native buffer/table operations preserve aliasing and evaluation order.
+pipe setup, shared-mirror sequencing and all three native execution loops.
+The 87-line handwritten adapter has been removed. Thirty-four checked local
+contracts and 13,200 differential checks per native/bytecode backend cover
+live object reads, lazy stderr previews, promise identity, cancellation,
+shared endpoints, 150,001 vector/mirror items and 100,000 directory entries.
+The complete original syscall implementation and exact frozen adapter remain
+test-only; generated dispatch is also replayed against the frozen executor.
+Thirty-three explicit Weak-reference matrices compare primitive, log and
+mirror argument/action lifetimes in both backends. Assertion checks preserve
+the original production location, shared diagnostic tuple/filename aliases
+and fresh exceptions. Retained stderr callbacks capture only process/data and
+the three rendering primitives. Native buffer/table operations preserve
+aliasing and evaluation order; final provider calls preserve the exact native
+promise with `Native.tail_invoke`, while bound vector calls preserve the
+original provider frame. `Native.word_length` supplies the existing pure
+vector policy's machine-word byte length without a handwritten wrapper.
+Storage, VFS, Lwt and guest-memory primitives remain native boundaries;
+complete syscall correctness is not proved. The provenance audit is
+`build/soma-kernel_sysio.json`.
 
 `workspace_exchange.soma` and `workspace_control.soma` own framing, exact reads,
 response classification, connection/finalizer composition, handle validation,
