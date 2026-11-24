@@ -1344,7 +1344,7 @@ lx/shell_checks.ml: ../soma/shell_checks.soma ../soma/shell_checks.exp ../soma/s
 lx/shell_checks.mli: lx/shell_checks.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_checks
 
-lx/shell_scanner_api.ml: ../soma/shell_scanner_api.soma ../soma/shell_scanner_api.exp ../soma/generate-allocator.py
+lx/shell_scanner_api.ml: ../soma/shell_scanner_api_primitives.definition ../soma/shell_scanner_api.soma ../soma/shell_scanner_api.exp ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_scanner_api
 
 lx/shell_scanner_api.mli: lx/shell_scanner_api.ml

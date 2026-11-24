@@ -176,12 +176,12 @@ let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error 
      \005                  a field separator from an unquoted expansion *)
 
 let scanner_api_native = {
-  Shell_scanner_api_adapter.length=String.length;paren=Scan.close_paren;brace=Scan.close_brace;
+  Shell_scanner_api.length=String.length;paren=Scan.close_paren;brace=Scan.close_brace;
   dollar=Scan.scan_dollar;tilde=Scan.tilde_prefix;
   output=(fun result->result.Scan.dollar_output);view=(function
     |Scan.Dollar_literal text->Shell_scanner_api.Literal text
     |Scan.Dollar_marker(kind,payload)->Shell_scanner_api.Marker(kind,payload));
-  next=(fun result->result.Scan.dollar_next);
+  next_position=(fun result->result.Scan.dollar_next);
   (* Separate occurrences retain native pooling and bytecode separation. *)
   message=(function Shell_scanner_api.Paren->"shell scanner index"
     |Shell_scanner_api.Brace->"shell scanner index"
@@ -190,8 +190,8 @@ let scanner_api_native = {
 }
 
 (* index just past the ')' that closes the '(' at i, skipping quotes *)
-let close_paren src i = Shell_scanner_api_adapter.close_paren scanner_api_native src i
-let close_brace src i = Shell_scanner_api_adapter.close_brace scanner_api_native src i
+let close_paren src i = Shell_scanner_api.close_paren scanner_api_native src i
+let close_brace src i = Shell_scanner_api.close_brace scanner_api_native src i
 
 (* $'...': ANSI-C quoting *)
 let ansi_c = Words.ansi_c
@@ -201,13 +201,13 @@ let ansi_c = Words.ansi_c
 let scan_dollar src i ~quoted ~mark ~add =
   (* Preserve the original non-tail frame in bytecode. Native optimization
      still releases consumed input and the unused callback before emission. *)
-  Fun.id (Shell_scanner_api_adapter.scan_dollar scanner_api_native src i ~quoted ~mark ~add)
+  Fun.id (Shell_scanner_api.scan_dollar scanner_api_native src i quoted mark add)
 
 (* a tilde-prefix at src.[i] = '~': the login name after it (often "")
    and where it ends, when it ends at a '/', the end of the word, or (in an
    assignment's value) a ':' *)
 let tilde_prefix src i ~assignment =
-  Shell_scanner_api_adapter.tilde_prefix scanner_api_native src i ~assignment
+  Shell_scanner_api.tilde_prefix scanner_api_native src i assignment
 
 (* the word so far is NAME= or NAME=...: (tilde-prefixes follow its = and :) *)
 let in_assignment = Words.in_assignment

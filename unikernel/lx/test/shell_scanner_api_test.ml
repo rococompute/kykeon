@@ -1,6 +1,6 @@
 module O=Ocaml_shell_scanner_api_reference
 module N=Shell_scanner_api_production
-module A=Shell_scanner_api_adapter
+module A=Shell_scanner_api
 module P=Shell_scanner_api
 exception Token
 let cases=ref 0
@@ -54,12 +54,12 @@ let ()=
  let result={Shell_scan.dollar_next=4;dollar_output=Shell_scan.Dollar_marker('v',"payload")}in
  let e={Shell.scanner_api_native with A.brace=(fun _ _->brace);tilde=(fun _ _ _->tilde);dollar=(fun _ _ _->result)}in
  ensure "brace option reconstructed"(A.close_brace e "x"0==brace);
- ensure "tilde option reconstructed"(A.tilde_prefix e "x"0~assignment:true==tilde);
+ ensure "tilde option reconstructed"(A.tilde_prefix e "x" 0 true==tilde);
  let seen=ref false in
- let next=A.scan_dollar e "$x"0~quoted:true~mark:(fun kind payload->
+ let next=A.scan_dollar e "$x" 0 true (fun kind payload->
   seen:=kind='v'&&payload==(match result.dollar_output with Shell_scan.Dollar_marker(_,text)->text|_->assert false);
   (* The original reads dollar_next after invoking the selected callback. *)
-  Obj.set_field(Obj.repr result)0(Obj.repr 19))~add:(fun _->failwith "wrong emission")in
+  Obj.set_field(Obj.repr result)0(Obj.repr 19)) (fun _->failwith "wrong emission")in
  ensure "next index was snapshotted before callback or payload copied"(!seen&&next=19);
  Printf.printf "PASS: primitive fault/read order and borrowed results; dollar next remains a post-callback read (%d total).\n%!" !cases
 let message original operation=
@@ -153,7 +153,8 @@ let[@inline never] result_callback()=
 let[@inline never] invoke_observed original marker=
  Observed.Scan.dollar:=(fun _ _ _->result_leaf marker);
  let scan=if original then Observed.scan_dollar else
-  A.scan_dollar {Shell.scanner_api_native with A.dollar=Observed.Scan.scan_dollar}in
+  fun text index ~quoted ~mark ~add ->
+   A.scan_dollar {Shell.scanner_api_native with A.dollar=Observed.Scan.scan_dollar} text index quoted mark add in
  scan "$x"0~quoted:false~mark:(fun _ _->result_callback())~add:(fun _->result_callback())
 let ()=
  List.iter(fun marker->
@@ -166,6 +167,8 @@ let ()=
   let old=run true and current=run false in
   let expected=match Sys.backend_type with Sys.Native->[true;false;false]|Sys.Bytecode->[true;true;true]|Sys.Other _->old in
   ensure "raw union fixture lost backend-sensitive rooting"(old=expected);
-  ensure "borrowed native emission/result/payload lifetime changed"(old=current)
+  let show bits = String.concat "" (List.map (fun live -> if live then "1" else "0") bits) in
+  ensure (Printf.sprintf "borrowed emission/result/payload rooting changed marker=%b original=%s Source=%s"
+    marker (show old) (show current)) (old=current)
  )[false;true];
  Printf.printf "PASS: raw native result/output/payload rooting survives output replacement, with post-callback next reread.\n%!"

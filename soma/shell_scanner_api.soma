@@ -38,4 +38,90 @@ Arguments Done{D A}_. Arguments Invalid{D A}_. Arguments Length{D A}_ _.
 Arguments Call_paren{D A}_ _ _. Arguments Call_brace{D A}_ _ _.
 Arguments Call_dollar{D A}_ _ _ _. Arguments Call_tilde{D A}_ _ _ _.
 Arguments Emit_literal{D}_ _. Arguments Emit_marker{D}_ _ _.
-Definition main:=(@paren_start,@brace_start,@dollar_start,@tilde_start,@finish).
+From Soma Require Native.
+Import shell_scanner_api_primitives.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record effects (D U : Type) := {
+  length : string -> PrimInt63.int;
+  paren : string -> PrimInt63.int -> PrimInt63.int;
+  brace : string -> PrimInt63.int -> option PrimInt63.int;
+  dollar : bool -> string -> PrimInt63.int -> D;
+  tilde : bool -> string -> PrimInt63.int -> option (string * PrimInt63.int);
+  output : D -> U;
+  view : U -> emission;
+  next_position : D -> PrimInt63.int;
+  message : site -> string
+}.
+Arguments length {D U} _ _.
+Arguments paren {D U} _ _ _.
+Arguments brace {D U} _ _ _.
+Arguments dollar {D U} _ _ _ _.
+Arguments tilde {D U} _ _ _ _.
+Arguments output {D U} _ _.
+Arguments view {D U} _ _.
+Arguments next_position {D U} _ _.
+Arguments message {D U} _ _.
+
+Definition execute_step {D U A} (e : effects D U)
+    (run : Native.callback (action (D:=D) A) A) current :=
+  let apply {V} (call : unit -> V) (next : V -> action (D:=D) A) :=
+    Native.Invoke call (fun value => Native.Call_callback run (next value)) in
+  match current with
+  | Done value => Native.Return value
+  | Invalid at_site => Native.Call_callback (invalid_argument A) (message e at_site)
+  | Length text next => apply (fun _ => length e text) next
+  | Call_paren text position next => apply (fun _ => paren e text position) next
+  | Call_brace text position next => apply (fun _ => brace e text position) next
+  | Call_dollar quoted text position next => apply (fun _ => dollar e quoted text position) next
+  | Call_tilde assignment text position next => apply (fun _ => tilde e assignment text position) next
+  end.
+
+Definition execute {D U A} (e : effects D U) (current : action (D:=D) A) :=
+  run <- Native.New_callback (execute_step e) ;;
+  Native.Call_callback run current.
+
+Definition close_paren {D U} (e : effects D U) text position :=
+  Native.Export (execute e (paren_start text position)).
+Definition close_brace {D U} (e : effects D U) text position :=
+  Native.Export (execute e (brace_start text position)).
+Definition tilde_prefix {D U} (e : effects D U) text position assignment :=
+  Native.Export (execute e (tilde_start assignment text position)).
+
+Definition emit_literal {D} (next : D -> PrimInt63.int) (add : string -> unit) text result :=
+  Native.Invoke (fun _ => add text) (fun _ => Native.tail_invoke (fun _ => next result)).
+Definition emit_marker {D} (next : D -> PrimInt63.int) (mark : ascii -> string -> unit) kind payload result :=
+  Native.Invoke (fun _ => mark kind payload) (fun _ => Native.tail_invoke (fun _ => next result)).
+Definition emit {D U} (e : effects D U) mark add result :=
+  borrowed <- Native.Invoke (fun _ => output e result) Native.Return ;;
+  selected <- Native.Invoke (fun _ => finish result (view e borrowed)) Native.Return ;;
+  match selected with
+  | Emit_literal text result => emit_literal (next_position e) add text result
+  | Emit_marker kind payload result => emit_marker (next_position e) mark kind payload result
+  end.
+
+Definition emit_byte {D U} (e : effects D U) mark add result :=
+  borrowed <- Native.Invoke (fun _ => output e result) Native.Return ;;
+  selected <- Native.Invoke (fun _ => finish result (view e borrowed)) Native.Return ;;
+  position <- (match selected with
+  | Emit_literal text result => emit_literal (next_position e) add text result
+  | Emit_marker kind payload result => emit_marker (next_position e) mark kind payload result
+  end) ;;
+  Native.Return (snd (Native.opaque (borrowed,position))).
+
+Definition scan_dollar {D U} (e : effects D U) text position quoted mark add :=
+  Native.Export (
+    backend <- Native.Call_callback host_backend tt ;;
+    native <- Native.Call_callback is_native backend ;;
+    (** The bytecode emitter still owns the borrowed union after the callback.
+        The native frame releases it before the user callback inspects it. *)
+    if native then
+      result <- execute e (dollar_start quoted text position) ;;
+      emit e mark add result
+    else
+      result <- execute e (dollar_start quoted text position) ;;
+      emit_byte e mark add result).
+
+Definition main:=(@paren_start,@brace_start,@dollar_start,@tilde_start,@finish,
+  @close_paren,@close_brace,@tilde_prefix,@scan_dollar).
