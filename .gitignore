@@ -173,6 +173,8 @@ unikernel/lx/kernel_network.mli
 
 unikernel/lx/regex_parser.ml
 unikernel/lx/regex_parser.mli
+unikernel/lx/regex_parser_group.ml
+unikernel/lx/regex_parser_group.mli
 unikernel/lx/pinbox_archive.ml
 unikernel/lx/pinbox_archive.mli
 unikernel/lx/find_predicate.ml

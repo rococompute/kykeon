@@ -1,4 +1,4 @@
-(copy_files# ../{regex_parser,regex_parser_group,regex_api}.mli)
+(copy_files# ../{regex_parser,regex_parser_group}.mli)
 (copy_files# ../mem_runtime.mli)
 (copy_files# ../textutil_checksum.mli)
 (copy_files# ../{textutil_date,textutil_date_native}.mli)
