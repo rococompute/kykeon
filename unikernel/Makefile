@@ -1838,7 +1838,7 @@ lx/shell_runtime_scope.ml: ../soma/shell_runtime_scope.soma ../soma/shell_runtim
 lx/shell_runtime_scope.mli: lx/shell_runtime_scope.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_runtime_scope
 
-lx/vfs_root_runtime.ml: ../soma/vfs_root_runtime.soma ../soma/vfs_root_runtime.exp ../soma/vfs_root_native.definition ../soma/vfs_storage_native.definition ../soma/generate-allocator.py lx/vfs_creation.mli lx/vfs_storage.mli lx/vfs_projection.mli lx/vfs_content.mli lx/vfs_path.mli lx/vfs_path_runtime.mli
+lx/vfs_root_runtime.ml: ../soma/vfs_projection_primitives.definition ../soma/vfs_content_native.definition ../soma/vfs_path_native.definition ../soma/vfs_path_primitives.definition ../soma/vfs_root_runtime.soma ../soma/vfs_root_runtime.exp ../soma/vfs_root_native.definition ../soma/vfs_storage_native.definition ../soma/generate-allocator.py lx/vfs_creation.mli lx/vfs_storage.mli lx/vfs_projection.mli lx/vfs_content.mli lx/vfs_path.mli lx/vfs_path_runtime.mli
 	python3 ../soma/generate-allocator.py --module vfs_root_runtime
 
 lx/vfs_root_runtime.mli lx/vfs.ml: lx/vfs_root_runtime.ml

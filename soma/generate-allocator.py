@@ -2856,7 +2856,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
-    "vfs_root_runtime": ("vfs_storage_native.definition", "vfs_root_native.definition"),
+    "vfs_root_runtime": ("vfs_storage_native.definition", "vfs_root_native.definition",
+    "vfs_projection_primitives.definition", "vfs_content_native.definition", "vfs_path_native.definition", "vfs_path_primitives.definition"),
     'pinbox_transport_runtime': ("pinbox_transport_primitives.definition",),
 
     'kernel_network_storage': ("kernel_objects_native.definition", "kernel_network_storage_primitives.definition"),
