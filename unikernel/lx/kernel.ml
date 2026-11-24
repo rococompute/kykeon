@@ -378,23 +378,10 @@ let hvm_release h space address length = Memory_runtime.perform memory_effects (
 
 let resv_remove = Kernel_memory_provider.remove_reservation
 
-let high_init_effects = {
-  Kernel_high_init.read_root=(fun p -> p.process_state.Process.proc_space);
-  read_high=(fun p -> p.process_state.Process.proc_hvm);allocate_root=(fun () -> Guest.space_new 0 0 0);
-  store_root=(fun p root -> p.process_state <- Process.with_space p.process_state root);
-  store_owned=(fun p root -> p.process_state <- Process.with_owned_space p.process_state (Some ((root,0),0)));
-  make_initial=(fun p -> {high_state=Memory.space_initial Guest.high_base p.process_state.Process.proc_pid (Hashtbl.create 1024)});
-  store_high=(fun p h -> p.process_state <- Process.with_hvm p.process_state (Some h));
-  read_window=(fun p -> p.process_state.Process.proc_gspace);
-  view_window=(fun g -> (g.Guest.lo,g.Guest.hi),g.Guest.delta);
-  store_window=(fun p lo hi delta cow_lo cow_hi -> p.process_state <- Process.with_gspace p.process_state
-    (Some {Guest.lo;hi;delta;page=hvm_page p;cow_lo;cow_hi}));
-  read_low=(fun () -> Mem.lo);read_limit=(fun () -> !Mem.hi);
-  allocate_readonly=(fun low high -> Guest.space_new_ro 0 0 0 low high);
-  snapshot_high=(fun h -> h.high_state);
-  fork_high=(fun p low high parent_state -> {high_state=Memory.space_fork Guest.high_base p.process_state.Process.proc_pid low high (Hashtbl.create 64) parent_state});
-  allocation_fault=(fun () -> Guest.Fault);
-}
+let high_init_effects =
+  Kernel_high_provider.make_operations Guest.high_base Mem.lo (fun () -> !Mem.hi)
+    Guest.space_new Guest.space_new_ro (fun capacity -> Hashtbl.create capacity) hvm_page Guest.Fault
+
 let ensure_hvm p = Kernel_high_init.run_ensure high_init_effects p
 
 (* A fork child (clone without CLONE_VM): guest memory read-only in its page

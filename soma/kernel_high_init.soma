@@ -105,4 +105,42 @@ Definition run_ensure (ops : operations) process := execute ops (ensure process)
 Definition run_cow_child (ops : operations) parent process := execute ops (cow_child parent process).
 End Execution.
 
-Definition main:=(@ensure,@ensure_selected,@complete_initial,@install_initial_window,@cow_child,@fork_ready,@run_ensure,@run_cow_child).
+Definition patch_owner_field {O S A : Type} (read : O -> S) (write : O -> S -> unit)
+    (patch : S -> A -> S) owner value :=
+  write owner (patch (read owner) value).
+
+Definition build_live_operations {P H S W T A : Type}
+    (read : P -> A) (write : P -> A -> unit)
+    (pid root : A -> word) (high : A -> option H) (window : A -> option W)
+    (set_root : A -> word -> A) (set_owned : A -> option ((word * word) * word) -> A)
+    (set_high : A -> option H -> A) (set_window : A -> option W -> A)
+    (state : word -> word -> T -> S)
+    (fork : word -> word -> word -> word -> T -> option S -> S)
+    (snapshot : H -> S) (make_high : S -> H)
+    (make_window : word -> word -> word -> (word -> word) -> word -> word -> W)
+    (view_window : W -> (word * word) * word)
+    (base low : word) (limit : unit -> word)
+    (allocate : word -> word -> word -> word)
+    (readonly : word -> word -> word -> word -> word -> word)
+    (table : word -> T) (page : P -> word -> word) (fault : exception_value) :
+    @operations P H S W :=
+  @Build_operations P H S W
+    (fun owner => root (read owner)) (fun owner => high (read owner))
+    (fun _ : unit => allocate 0%uint63 0%uint63 0%uint63)
+    (patch_owner_field read write set_root)
+    (fun owner address =>
+      patch_owner_field read write set_owned owner (Some ((address,0%uint63),0%uint63)))
+    (fun owner => make_high (state base (pid (read owner)) (table 1024%uint63)))
+    (fun owner memory => patch_owner_field read write set_high owner (Some memory))
+    (fun owner => window (read owner)) view_window
+    (fun owner lo hi delta cow_lo cow_hi =>
+      patch_owner_field read write set_window owner
+        (Some (make_window lo hi delta (page owner) cow_lo cow_hi)))
+    (fun _ : unit => low) limit
+    (fun lo hi => readonly 0%uint63 0%uint63 0%uint63 lo hi)
+    snapshot
+    (fun owner lo hi parent =>
+      make_high (fork base (pid (read owner)) lo hi (table 64%uint63) parent))
+    (fun _ : unit => fault).
+
+Definition main:=(@ensure,@ensure_selected,@complete_initial,@install_initial_window,@cow_child,@fork_ready,@run_ensure,@run_cow_child,@build_live_operations).

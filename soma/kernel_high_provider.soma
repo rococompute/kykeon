@@ -1,0 +1,40 @@
+(** Live process high-memory initialization and guest window ownership. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_proc_layout_native guest_layout_native kernel_high_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition make_operations :=
+  Native.Export (
+    read <- Native.Call_callback get_proc tt ;;
+    write <- Native.Call_callback put_proc tt ;;
+    pid <- Native.Call_callback process_id tt ;;
+    root <- Native.Call_callback space_root tt ;;
+    high <- Native.Call_callback space_high tt ;;
+    window <- Native.Call_callback space_window tt ;;
+    set_root <- Native.Call_callback with_root tt ;;
+    set_owned <- Native.Call_callback with_owned tt ;;
+    set_high <- Native.Call_callback with_high tt ;;
+    set_window <- Native.Call_callback with_window tt ;;
+    state <- Native.Call_callback new_state tt ;;
+    fork <- Native.Call_callback fork_state tt ;;
+    snapshot <- Native.Call_callback get_high tt ;;
+    make_high <- Native.Call_callback make_high tt ;;
+    make_window <- Native.Call_callback make_window tt ;;
+    raw_window <- Native.Call_callback load_window tt ;;
+    to_window <- Native.Call_callback store_window tt ;;
+    read_lo <- Native.Call_callback window_lo tt ;;
+    read_hi <- Native.Call_callback window_hi tt ;;
+    read_delta <- Native.Call_callback window_delta tt ;;
+    build <- Native.Call_callback build tt ;;
+    Native.Return (fun base low limit allocate readonly table page fault =>
+      build read write pid root high window set_root set_owned set_high set_window
+        state fork snapshot make_high
+        (fun lo hi delta provider cow_lo cow_hi =>
+          to_window (make_window lo hi delta provider cow_lo cow_hi))
+        (fun view => let raw := raw_window view in ((read_lo raw,read_hi raw),read_delta raw))
+        base low limit allocate readonly table page fault)).
+
+
+Definition main := make_operations.

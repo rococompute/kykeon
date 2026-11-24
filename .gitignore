@@ -791,3 +791,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_external_provider.ml
 
 /unikernel/lx/shell_external_provider.mli
+
+/unikernel/lx/kernel_high_provider.ml
+
+/unikernel/lx/kernel_high_provider.mli

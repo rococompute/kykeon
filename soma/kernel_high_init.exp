@@ -32,3 +32,9 @@ Theorem existing_window_is_observed_before_install:forall P H S W(process:P)(hig
  @install_initial_window P H S W process high(Some window)=Window_view window(fun value=>let '((low,top),delta):=value in
  Set_window process low top delta 0%uint63 0%uint63(Done high)).
 Proof. reflexivity. Qed.
+
+Theorem word_patch_targets_the_original_owner :
+  forall (O S A : Type) (read : O -> S) (write : O -> S -> unit)
+    (patch : S -> A -> S) owner value,
+  patch_owner_field read write patch owner value = write owner (patch (read owner) value).
+Proof. reflexivity. Qed.

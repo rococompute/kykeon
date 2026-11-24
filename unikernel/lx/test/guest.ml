@@ -1,5 +1,5 @@
 type ctx = int
-type space = { lo : int; hi : int; delta : int; page : int -> int; cow_lo : int; cow_hi : int }
+type space = Guest_layout.Layout.space = { lo : int; hi : int; delta : int; page : int -> int; cow_lo : int; cow_hi : int }
 
 (* test fake: no guest memory *)
 let poke_sub _ _ _ _ = ()

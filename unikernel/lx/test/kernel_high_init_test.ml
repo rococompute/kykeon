@@ -94,3 +94,43 @@ let ()=
   assert_case"borrowed child remains valid"(Option.is_some child.process_state.Process.proc_hvm)
  )[true;false];
  Printf.printf"PASS: %d final kernel high-init comparisons including reentrancy,1M sharing and Weak/GC lifetimes\n%!" !checked
+
+let () =
+  let module Layout = Kernel_proc_layout.Layout in
+  let module Process = Kernel_process in
+  let module Source = Kernel_high_provider in
+  let old_table = Stdlib.Hashtbl.create 2 in
+  let signals = Stdlib.Hashtbl.create 2 in
+  let owner : Layout.proc = { process_state = Process.initial 31 None old_table signals } in
+  let boundary = ref 0x16000 in
+  let fault = Failure "original fresh high fault" in
+  let sizes = ref [] and roots = ref [] in
+  let table capacity =
+    sizes := capacity :: !sizes;
+    owner.process_state <- { owner.process_state with proc_pid = 79 };
+    Stdlib.Hashtbl.create capacity in
+  let allocate lo hi delta = roots := [lo; hi; delta] :: !roots; 0x8000 in
+  let readonly lo hi delta a b = roots := [lo; hi; delta; a; b] :: !roots; 0xc000 in
+  let page process address =
+    assert (process == owner);
+    address + process.process_state.proc_pid in
+  let ops = Source.make_operations 0x20000 0x4000 (fun () -> !boundary)
+      allocate readonly table page fault in
+  assert (ops.allocate_root () = 0x8000 && ops.allocate_readonly 0x1000 0x2000 = 0xc000);
+  assert (!roots = [[0; 0; 0; 0x1000; 0x2000]; [0; 0; 0]]);
+  assert (ops.allocation_fault () == fault && ops.read_low () = 0x4000 && ops.read_limit () = 0x16000);
+  boundary := 0x28000;
+  assert (ops.read_limit () = 0x28000);
+  ops.store_root owner 0x8000;
+  ops.store_owned owner 0x8000;
+  let fresh = ops.make_initial owner in
+  assert (fresh.high_state.space_owner = 79 && !sizes = [1024]);
+  ops.store_high owner fresh;
+  assert (ops.read_root owner = 0x8000 && Option.get (ops.read_high owner) == fresh);
+  assert (owner.process_state.proc_owned_space = Some ((0x8000, 0), 0));
+  ops.store_window owner 0x4000 0x10000 0 0x8000 0xc000;
+  let window = Option.get (ops.read_window owner) in
+  assert (ops.view_window window = ((0x4000, 0x10000), 0));
+  assert (window.cow_lo = 0x8000 && window.cow_hi = 0xc000 && window.page 11 = 90);
+  assert (owner.process_state.proc_fds == old_table);
+  print_endline "PASS: high-memory providers borrow the live process and re-read it after the allocating table callback."

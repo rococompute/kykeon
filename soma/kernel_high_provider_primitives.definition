@@ -1,0 +1,54 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_proc_layout_native guest_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation page_table := (Native.table word word).
+Local Abbreviation memory_state := (high_state page_table).
+Local Abbreviation proc_state :=
+  (process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation span := ((word * word) * word)%type.
+OCaml Native External Type operations (P : Type; H : Type; S : Type; W : Type) :=
+  "Kernel_high_init.operations".
+OCaml Native Get AsFunction get_proc : proc -> proc_state := "process_state".
+OCaml Native Set AsFunction put_proc : proc -> proc_state -> unit := "process_state".
+OCaml Native Get AsFunction get_high : hvm -> memory_state := "high_state".
+OCaml Native Record Factory make_high : memory_state -> hvm := "high_state".
+OCaml Native Record Factory make_window :
+  word -> word -> word -> (word -> word) -> word -> word -> space :=
+  "lo" "hi" "delta" "page" "cow_lo" "cow_hi".
+OCaml Native Get AsFunction window_lo : space -> word := "lo".
+OCaml Native Get AsFunction window_hi : space -> word := "hi".
+OCaml Native Get AsFunction window_delta : space -> word := "delta".
+OCaml Native External Value load_window : guest_space -> space := "Fun.id".
+OCaml Native External Value store_window : space -> guest_space := "Fun.id".
+OCaml Native External Value process_id : proc_state -> word := "Kernel_process.read_pid".
+OCaml Native External Value space_root : proc_state -> word := "Kernel_process.read_space".
+OCaml Native External Value space_high : proc_state -> option hvm := "Kernel_process.read_high_memory".
+OCaml Native External Value space_window : proc_state -> option guest_space := "Kernel_process.read_guest_window".
+OCaml Native External Value with_root : proc_state -> word -> proc_state := "Kernel_process.with_space".
+OCaml Native External Value with_owned : proc_state -> option span -> proc_state :=
+  "Kernel_process.with_owned_space".
+OCaml Native External Value with_high : proc_state -> option hvm -> proc_state := "Kernel_process.with_hvm".
+OCaml Native External Value with_window : proc_state -> option guest_space -> proc_state :=
+  "Kernel_process.with_gspace".
+OCaml Native External Value new_state : word -> word -> page_table -> memory_state := "Kernel_memory.space_initial".
+OCaml Native External Value fork_state :
+  word -> word -> word -> word -> page_table -> option memory_state -> memory_state :=
+  "Kernel_memory.space_fork".
+OCaml Native External Value build :
+  (proc -> proc_state) -> (proc -> proc_state -> unit) ->
+  (proc_state -> word) -> (proc_state -> word) ->
+  (proc_state -> option hvm) -> (proc_state -> option guest_space) ->
+  (proc_state -> word -> proc_state) -> (proc_state -> option span -> proc_state) ->
+  (proc_state -> option hvm -> proc_state) -> (proc_state -> option guest_space -> proc_state) ->
+  (word -> word -> page_table -> memory_state) ->
+  (word -> word -> word -> word -> page_table -> option memory_state -> memory_state) ->
+  (hvm -> memory_state) -> (memory_state -> hvm) ->
+  (word -> word -> word -> (word -> word) -> word -> word -> guest_space) ->
+  (guest_space -> span) -> word -> word -> (unit -> word) ->
+  (word -> word -> word -> word) -> (word -> word -> word -> word -> word -> word) ->
+  (word -> page_table) -> (proc -> word -> word) -> exception_value ->
+  operations proc hvm memory_state guest_space :=
+  "Kernel_high_init.build_live_operations".

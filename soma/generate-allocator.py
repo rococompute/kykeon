@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'kernel_high_provider': ("kernel_high_provider", set(),
+                             {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'shell_external_provider': ("shell_external_provider", {"fallback_preserves_the_native_error"},
                                  {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -1053,6 +1056,7 @@ MODULES = {
         'fold_boundary_carries_original_owner_and_callback',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'kernel_high_init': ('kernel_high_init', {
+        'word_patch_targets_the_original_owner',
         'ensure_reads_root_before_high',
         'ready_returns_same_high',
         'existing_root_only_initializes',
@@ -2887,6 +2891,9 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'kernel_high_provider': ("kernel_proc_layout_native.definition", "guest_layout_native.definition",
+                             "kernel_high_provider_primitives.definition"),
+
     'shell_external_provider': ("shell_io_native.definition", "shell_external_provider_primitives.definition"),
 
     "textutil_root_runtime": ("cmd_path_native.definition", "cmd_path_primitives.definition",
