@@ -1,4 +1,3 @@
-(copy_files# ../shell_utilities.mli)
 (copy_files# ../kernel_transport.mli)
 (copy_files# ../kernel_system.mli)
 (copy_files# ../pinbox_walk.mli)
