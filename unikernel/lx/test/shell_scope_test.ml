@@ -223,7 +223,9 @@ let[@inline never] environment_allocation_lifetime original=
  T.reset();let marker=Bytes.create 2048 in let alive_input=weak marker and observed=ref[]in
  let alive_io=ref(fun()->false)and alive_output=ref(fun()->false)in
  let stdin()=ignore(Sys.opaque_identity marker);Lwt.return ""in
- let environment=List.init 30000(fun n->string_of_int n,String.make 256 'v')in
+ (* Keep the 7.68 MB format workload and bound the list allocated by preparation.
+    The alarm should sample rendering of the long values once the terminal branch runs. *)
+ let environment=List.init 8000(fun n->string_of_int n,String.make 960 'v')in
  Gc.full_major();let rendering=ref true in
  let alarm=Gc.create_alarm(fun()->if !rendering then observed:=(alive_input(),(!alive_io)(),(!alive_output)())::!observed)in
  let stdout _=rendering:=false;Lwt.return_unit and stderr _=Lwt.return_unit in
@@ -242,7 +244,11 @@ let environment_allocation_lifetime_check()=
    let before=environment_allocation_lifetime true and after=environment_allocation_lifetime false in
    let terminal=if Sys.backend_type=Sys.Bytecode then true,true,true else false,false,true in
    if not(List.mem terminal before)then failwith"raw env rendering GC alarm did not observe terminal provider release";
-   if before<>after then failwith"env rendering allocations retain state/input after the terminal decision"
+   if before<>after then begin
+    let states values=String.concat "/" (List.map(fun (input,io,output)->
+      Printf.sprintf "%b,%b,%b" input io output)values) in
+    failwith(Printf.sprintf "env rendering allocation lifetimes differ, original=%s Source=%s" (states before) (states after))
+   end
   done);
  Printf.printf"PASS: 3 actual env rendering GC-alarm probes release input/IO and retain the output record at native allocation stages.\n"
 let canonical_alias_check()=
