@@ -1,0 +1,6 @@
+Theorem reporter_invokes_only_the_wrapped_message :
+  forall (F : Type) log (body : F -> Native.program unit),
+  report log body =
+    Native.Bind (Native.New_callback (fun _ => body))
+      (fun formatter => Native.Call_callback log formatter).
+Proof. reflexivity. Qed.

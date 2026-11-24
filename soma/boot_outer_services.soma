@@ -1,0 +1,60 @@
+(** Install terminal, network-filter, and workspace-initialization providers. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import boot_outer_services_native.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition lookup_root path := call lookup ("/",path).
+
+Definition screen_program (read : tty -> string) (write : string -> unit)
+    (show : screen_ops -> string -> unit) terminal label :=
+  operations <- call build_screen ((fun _ => read terminal),write) ;;
+  Native.Return (show operations label).
+
+Definition assemble :=
+  native <- call strings_native tt ;;
+  text <- call screen_text tt ;;
+  write <- call console_write tt ;;
+  show <- call show tt ;;
+  show_screen <- Native.New_callback2 (fun _ => screen_program text write show) ;;
+  contains <- call screen_contains tt ;;
+  type_ <- call tty_type tt ;;
+  ms <- call duration_ms tt ;;
+  ns <- call sleep_ns tt ;;
+  drive <- call drive tt ;;
+  driver <- Native.New_callback3 (fun _ unknown terminal script =>
+    render <- Native.New_callback (fun _ _ =>
+      Native.Call_callback2 show_screen terminal "driver") ;;
+    operations <- call build_driver ((fun milliseconds => ns (ms milliseconds)),
+      (type_ terminal,(render,(contains terminal,unknown)))) ;;
+    Native.Return (drive native operations script)) ;;
+  prefix <- call parse_prefix tt ;;
+  mem <- call prefix_contains tt ;;
+  apply_egress <- call apply_egress tt ;;
+  address <- Native.New_callback (fun _ text =>
+    outcome <- call parse_address text ;;
+    Native.Return (match outcome with Native.Ok value => Some value | Native.Error _ => None end)) ;;
+  egress <- Native.New_callback (fun _ entries =>
+    operations <- call build_egress (prefix,(address,mem)) ;;
+    Native.Return (apply_egress native operations entries)) ;;
+  lookup <- Native.New_callback (fun _ => lookup_root) ;;
+  clock <- call clock tt ;;
+  command <- Native.New_callback3 (fun _ cwd env argv => call run_program (cwd,(env,argv))) ;;
+  run_jj <- call run_jj tt ;;
+  jj <- Native.New_callback5 (fun _ setting missing failed ready env =>
+    operations <- call build_jj (setting,(lookup,(clock,(command,(missing,(failed,ready)))))) ;;
+    Native.Return (run_jj operations env)) ;;
+  Native.Return (show_screen,driver,egress,jj).
+
+Definition lay_down_system (broker nameserver : unit -> string) (_ : unit) := Native.Export (
+  builtins <- call shell_builtins tt ;;
+  layout <- call layout tt ;;
+  Native.Return (layout broker nameserver builtins)).
+
+Definition public_api := Native.Export assemble.
+Definition main := (public_api,lay_down_system).

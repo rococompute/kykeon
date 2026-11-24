@@ -1,0 +1,66 @@
+(** Render each message only when the original Logs severity requests it. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import boot_outer_logging_native.
+Local Open Scope uint63_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition report {F : Type} (log : Native.callback (Native.callback F unit) unit)
+    (body : F -> Native.program unit) :=
+  formatter <- Native.New_callback (fun _ => body) ;;
+  call log formatter.
+
+Definition unknown value := Native.Export (
+  report report_unknown (fun output => call print_unknown (output,value))).
+Definition missing dir := Native.Export (
+  report report_missing (fun output => call print_missing (output,dir))).
+Definition failed dir status error := Native.Export (
+  report report_failed (fun output =>
+    error <- call trim error ;;
+    call print_failed (output,(dir,(status,error))))).
+Definition ready dir start := Native.Export (
+  report report_ready (fun output =>
+    now <- call mono_ns tt ;;
+    convert <- call convert_time tt ;;
+    divide <- call divide_time tt ;;
+    Native.Invoke now (fun stop =>
+      call print_ready (output,(dir,divide (convert (PrimInt63.sub stop start)) (convert 1000000000)))))).
+Definition summary count size image_end := Native.Export (
+  report report_summary (fun output =>
+    total <- call total_free tt ;;
+    Native.Invoke total (fun free =>
+    high <- call memory_high tt ;;
+    high <- Native.Read_reference high ;;
+    low <- call memory_low tt ;;
+    call print_summary (output,(count,(PrimInt63.lsr size 20,(low,(high,
+      (PrimInt63.lsr free 20,image_end))))))))).
+Definition exec argv := Native.Export (
+  report report_exec (fun output =>
+    text <- call command_line argv ;;
+    call print_exec (output,text))).
+Definition exited status elapsed := Native.Export (
+  report report_exit (fun output =>
+    slot <- call syscalls tt ;;
+    calls <- Native.Read_reference slot ;;
+    call print_exit (output,(status,(elapsed,calls))))).
+Definition timeout elapsed := Native.Export (
+  report report_timeout (fun output =>
+    slot <- call syscalls tt ;;
+    calls <- Native.Read_reference slot ;;
+    call print_timeout (output,(elapsed,calls)))).
+Definition checkpoint error := Native.Export (
+  report report_checkpoint (fun output =>
+    text <- call describe error ;;
+    call print_checkpoint (output,text))).
+Definition dump path text := Native.Export (
+  report report_dump (fun output =>
+    size <- call length text ;;
+    call print_dump (output,(path,size)))).
+Definition absent path := Native.Export (
+  report report_absent (fun output => call print_absent (output,path))).
+
+Definition main := (unknown,missing,failed,ready,summary,exec,exited,timeout,checkpoint,dump,absent).

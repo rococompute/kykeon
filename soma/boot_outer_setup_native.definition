@@ -1,0 +1,68 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation unit_io := (unit -> unit).
+Local Notation get_text := (unit -> string).
+
+OCaml Native External Type device := "B.t".
+OCaml Native External Type block_error := "B.error".
+OCaml Native External Type block_info := "Mirage_block.info".
+OCaml Native External Type int64 := "Int64.t".
+OCaml Native External Type buffer := "Cstruct.t".
+OCaml Native External Type network := "Lx.Net.t".
+OCaml Native External Type disk := "Lx.Blk.t".
+OCaml Native External Type workspace := "Lx.Workspace.t".
+OCaml Native External Type timestamp := "float".
+OCaml Native External Type operations (N : Type; A : Type; I : Type; D : Type; W : Type; U : Type; E : Type) :=
+  "Lx.Boot_setup.operations".
+
+Local Notation allowed := (string -> word -> bool).
+Local Notation reader := (cb word (cb buffer (promise unit))).
+Local Notation providers := (operations network allowed block_info disk workspace buffer block_error).
+
+OCaml Native External Value raw_network : reference (option network) := "Lx.Net.stack".
+OCaml Native External Value raw_allowed : reference allowed := "Lx.Net.allowed".
+OCaml Native External Value raw_clock : reference (unit -> timestamp) := "Lx.Vfs.now".
+OCaml Native External Value real_time : unit -> timestamp := "Lx.Kernel.real_s".
+OCaml Native External Value raw_trace : reference bool := "Lx.Kernel.trace".
+OCaml Native External Value init_memory : unit_io := "Lx.Mem.init".
+OCaml Native External Value get_info : device -> promise block_info := "B.get_info".
+OCaml Native Get sector_size : block_info -> word := "sector_size".
+OCaml Native Get size_sectors : block_info -> int64 := "size_sectors".
+OCaml Native External Callback int_of_int64 : int64 -> word := "Int64.to_int".
+OCaml Native External Value int64_of_int : word -> int64 := "Int64.of_int".
+OCaml Native External Value read_block :
+  device -> int64 -> list buffer -> promise (Native.result unit block_error) := "B.read".
+OCaml Native External Callback build_disk :
+  forall (sector : word) (size : word), reader -> disk := "Lx.Blk.v".
+OCaml Native External Value raw_disk : reference (option disk) := "Lx.Vfs.disk".
+OCaml Native External Value mount : disk -> promise word := "Lx.Tar.load".
+OCaml Native External Value install_stubs : unit -> promise unit := "Lx.Stubs.install".
+OCaml Native External Callback split_char : ascii -> string -> list string := "String.split_on_char".
+OCaml Native External Value integer : string -> word := "int_of_string".
+OCaml Native External Callback create_workspace :
+  forall (host : string) (port : word) (token : string) (root : string), workspace := "Lx.Workspace.create".
+OCaml Native External Value fetch : workspace -> promise unit := "Lx.Workspace.fetch".
+
+OCaml Native Build build_setup :
+  (unit -> network) -> cb network unit -> (unit -> list string) -> (list string -> allowed) ->
+  cb allowed unit -> unit_io -> cb unit unit -> (unit -> bool) -> cb bool unit ->
+  (unit -> promise block_info) -> cb block_info word -> cb block_info word ->
+  (word -> buffer -> promise (Native.result unit block_error)) -> (cb block_error string) ->
+  cb word (cb word (cb reader disk)) -> cb disk unit -> (disk -> promise word) ->
+  unit_io -> (unit -> promise unit) -> get_text -> cb string (list string) ->
+  (string -> word) -> get_text -> get_text ->
+  cb string (cb word (cb string (cb string workspace))) -> (workspace -> promise unit) ->
+  providers :=
+  "network" "install_network" "allow" "egress" "install_allowed" "memory" "clock"
+  "trace" "install_trace" "info" "sector" "sectors" "read" "format_error" "disk"
+  "install_disk" "mount" "system" "stubs" "backend" "backend_parts" "integer"
+  "root" "token" "create_workspace" "fetch".
+
+OCaml Native External Type formatter := "Format.formatter".
+OCaml Native External Value pp_error : formatter -> block_error -> unit := "B.pp_error".
+OCaml Native External Callback display_error : (formatter -> block_error -> unit) -> block_error -> string :=
+  "Fmt.str" With "rootfs read: %a" After 0.

@@ -1,0 +1,71 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation env := (list string).
+Local Notation get_text := (unit -> string).
+Local Notation get_word := (unit -> word).
+Local Notation get_bool := (unit -> bool).
+OCaml Native External Type block := "B.t".
+OCaml Native External Type block_error := "B.error".
+OCaml Native External Type block_info := "Mirage_block.info".
+OCaml Native External Type stack := "S.t".
+OCaml Native External Type network := "Lx.Net.t".
+OCaml Native External Type disk := "Lx.Blk.t".
+OCaml Native External Type workspace := "Lx.Workspace.t".
+OCaml Native External Type buffer := "Cstruct.t".
+OCaml Native External Type tty := "Lx.Tty.t".
+OCaml Native External Type time := "float".
+OCaml Native External Type getters (S : Type; L : Type; I : Type; B : Type; C : Type) :=
+  "Lx.Boot_arguments.public_getters".
+OCaml Native External Type operations (N : Type; A : Type; I : Type; D : Type; W : Type; U : Type; E : Type) :=
+  "Lx.Boot_setup.operations".
+OCaml Native Polymorphic Variant console := ["Raw"; "Screen"; "Quiet"].
+Local Notation settings := (getters get_text (unit -> env) get_word get_bool (unit -> console)).
+Local Notation filter := (string -> word -> bool).
+Local Notation header := (operations network filter block_info disk workspace buffer block_error).
+Local Notation complete := (cb word (cb word (cb (option workspace) (promise unit)))).
+Local Notation final := (word -> word -> env -> option workspace -> promise unit).
+
+OCaml Native External Value arguments : settings := "argument_getters".
+OCaml Native Get trace : settings -> get_bool := "getter_trace".
+OCaml Native Get backend : settings -> get_text := "getter_workspace_backend".
+OCaml Native Get root : settings -> get_text := "getter_workspace_root".
+OCaml Native Get token : settings -> get_text := "getter_workspace_token".
+OCaml Native Get environment : settings -> (unit -> env) := "getter_envs".
+OCaml Native Get worktree : settings -> get_text := "getter_jj_init".
+OCaml Native External Value build_network : stack -> network := "N.make".
+OCaml Native External Value setup :
+  block -> (unit -> network) -> (unit -> env) -> (env -> filter) ->
+  get_bool -> (unit -> unit) -> get_text -> get_text -> get_text -> header := "Setup.operations".
+OCaml Native External Value allow : unit -> env := "allow".
+OCaml Native External Value egress : env -> filter := "egress_policy".
+OCaml Native External Value system : unit -> unit := "lay_down_system".
+OCaml Native External Value begin_setup : header -> complete -> promise unit := "Lx.Boot_setup.run".
+OCaml Native External Value launch :
+  (complete -> promise unit) -> (unit -> env) -> (env -> env) ->
+  (env -> promise unit) -> final -> promise unit := "Lx.Boot_outer_flow.start".
+OCaml Native External Value default_env : env := "default_env".
+OCaml Native External Value merge_env : env -> env -> env := "merge_env".
+OCaml Native External Value jj :
+  get_text -> (string -> unit) -> (string -> word -> string -> unit) ->
+  (string -> word -> unit) -> env -> promise unit := "Boot_outer_services.initialize_jj".
+OCaml Native External Value words : string -> env := "words".
+OCaml Native External Value drive : tty -> string -> promise unit := "drive".
+OCaml Native External Value screen : tty -> string -> unit := "show_screen".
+OCaml Native External Value initialized :
+  settings -> (string -> env) -> (tty -> string -> promise unit) -> (tty -> string -> unit) ->
+  (word -> word -> word -> unit) -> (env -> unit) -> (word -> time -> unit) -> (time -> unit) ->
+  (exception_value -> unit) -> (string -> string -> unit) -> (string -> unit) ->
+  final := "Boot_outer_execution.start".
+OCaml Native External Value log_jj_missing : string -> unit := "Boot_outer_logging.missing".
+OCaml Native External Value log_jj_failed : string -> word -> string -> unit := "Boot_outer_logging.failed".
+OCaml Native External Value log_jj_ready : string -> word -> unit := "Boot_outer_logging.ready".
+OCaml Native External Value log_summary : word -> word -> word -> unit := "Boot_outer_logging.summary".
+OCaml Native External Value log_exec : env -> unit := "Boot_outer_logging.exec".
+OCaml Native External Value log_exit : word -> time -> unit := "Boot_outer_logging.exited".
+OCaml Native External Value log_timeout : time -> unit := "Boot_outer_logging.timeout".
+OCaml Native External Value log_checkpoint : exception_value -> unit := "Boot_outer_logging.checkpoint".
+OCaml Native External Value log_dump : string -> string -> unit := "Boot_outer_logging.dump".
+OCaml Native External Value log_missing : string -> unit := "Boot_outer_logging.absent".

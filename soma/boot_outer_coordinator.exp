@@ -1,0 +1,3 @@
+Theorem start_keeps_the_original_device_and_stack : forall device stack,
+  start device stack = Native.Export (start_program device stack).
+Proof. reflexivity. Qed.

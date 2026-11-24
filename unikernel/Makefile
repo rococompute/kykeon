@@ -185,6 +185,14 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module find_action
 	python3 ../soma/generate-allocator.py --module find_action_native
 	python3 ../soma/generate-allocator.py --module boot_network
+	python3 ../soma/generate-allocator.py --module boot_outer_flow
+	python3 ../soma/generate-allocator.py --module boot_outer_arguments
+	python3 ../soma/generate-allocator.py --module boot_outer_net
+	python3 ../soma/generate-allocator.py --module boot_outer_setup
+	python3 ../soma/generate-allocator.py --module boot_outer_services
+	python3 ../soma/generate-allocator.py --module boot_outer_execution
+	python3 ../soma/generate-allocator.py --module boot_outer_logging
+	python3 ../soma/generate-allocator.py --module boot_outer_coordinator
 	python3 ../soma/generate-allocator.py --module search_command
 	python3 ../soma/generate-allocator.py --module search_command_native
 	python3 ../soma/generate-allocator.py --module search_root_runtime
@@ -1946,3 +1954,72 @@ lx/shell_path_provider.ml: ../soma/shell_path_provider.soma ../soma/shell_path_p
 
 lx/shell_path_provider.mli: lx/shell_path_provider.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_path_provider
+
+
+dist/agent.hvt test: lx/boot_outer_flow.ml lx/boot_outer_flow.mli
+
+lx/boot_outer_flow.ml: ../soma/boot_outer_flow.soma ../soma/boot_outer_flow.exp ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module boot_outer_flow
+
+lx/boot_outer_flow.mli: lx/boot_outer_flow.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module boot_outer_flow
+
+
+dist/agent.hvt test: boot_outer_net.ml
+
+boot_outer_net.ml: lx/boot_outer_net.rendered
+	cp $< $@
+
+lx/boot_outer_net.rendered: ../soma/boot_outer_net.soma ../soma/boot_outer_net.exp ../soma/boot_outer_net_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module boot_outer_net
+
+
+dist/agent.hvt test: boot_outer_arguments.ml
+
+boot_outer_arguments.ml: lx/boot_outer_arguments.rendered
+	cp $< $@
+
+lx/boot_outer_arguments.rendered: ../soma/boot_outer_arguments.soma ../soma/boot_outer_arguments.exp ../soma/boot_outer_arguments_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module boot_outer_arguments
+
+
+dist/agent.hvt test: boot_outer_setup.ml
+
+boot_outer_setup.ml: lx/boot_outer_setup.rendered
+	cp $< $@
+
+lx/boot_outer_setup.rendered: ../soma/boot_outer_setup.soma ../soma/boot_outer_setup.exp ../soma/boot_outer_setup_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module boot_outer_setup
+
+
+dist/agent.hvt test: boot_outer_services.ml
+
+boot_outer_services.ml: lx/boot_outer_services.rendered
+	cp $< $@
+
+lx/boot_outer_services.rendered: ../soma/boot_outer_services.soma ../soma/boot_outer_services.exp ../soma/boot_outer_services_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module boot_outer_services
+
+
+dist/agent.hvt test: boot_outer_execution.ml boot_outer_logging.ml
+
+boot_outer_execution.ml: lx/boot_outer_execution.rendered
+	cp $< $@
+
+boot_outer_logging.ml: lx/boot_outer_logging.rendered
+	cp $< $@
+
+lx/boot_outer_execution.rendered: ../soma/boot_outer_execution.soma ../soma/boot_outer_execution.exp ../soma/boot_outer_execution_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module boot_outer_execution
+
+lx/boot_outer_logging.rendered: ../soma/boot_outer_logging.soma ../soma/boot_outer_logging.exp ../soma/boot_outer_logging_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module boot_outer_logging
+
+
+dist/agent.hvt test: unikernel.ml
+
+unikernel.ml: lx/boot_outer_coordinator.rendered
+	cp $< $@
+
+lx/boot_outer_coordinator.rendered: ../soma/boot_outer_coordinator.soma ../soma/boot_outer_coordinator.exp ../soma/boot_outer_coordinator_native.definition ../soma/generate-allocator.py
+	python3 ../soma/generate-allocator.py --module boot_outer_coordinator

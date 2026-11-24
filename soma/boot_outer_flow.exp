@@ -1,0 +1,9 @@
+Theorem jj_success_controls_outer_run :
+  forall (W : Type) get_env merge initialize_jj run size count (workspace : option W),
+    after_setup get_env merge initialize_jj run size count workspace =
+    Native.Invoke get_env (fun extra =>
+      Native.Invoke (fun _ => merge extra) (fun environment =>
+        Native.Promise_bind (fun _ => initialize_jj environment)
+          (fun _ => Native.Export
+            (Native.Invoke (fun _ => run size count environment workspace) Native.Return)))).
+Proof. reflexivity. Qed.

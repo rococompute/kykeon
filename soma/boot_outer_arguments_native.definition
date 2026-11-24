@@ -1,0 +1,63 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation names := (list string).
+OCaml Native Polymorphic Variant console := ["Raw"; "Screen"; "Quiet"].
+OCaml Native Construct raw_console : unit -> console := "Raw".
+OCaml Native Construct screen_console : unit -> console := "Screen".
+OCaml Native Construct quiet_console : unit -> console := "Quiet".
+Local Notation console_values := (list (string * console))%type.
+
+OCaml Native External Type info := "Lx.Boot_arguments.info".
+OCaml Native External Type string_schema := "Lx.Boot_arguments.string_schema".
+OCaml Native External Type strings_schema := "Lx.Boot_arguments.strings_schema".
+OCaml Native External Type integer_schema := "Lx.Boot_arguments.integer_schema".
+OCaml Native External Type console_schema (V : Type; E : Type) := "Lx.Boot_arguments.console_schema".
+OCaml Native External Type effects (S : Type; L : Type; I : Type; B : Type; C : Type; V : Type; E : Type) :=
+  "Lx.Boot_arguments.registration_effects".
+OCaml Native External Type registration (S : Type; L : Type; I : Type; B : Type; C : Type; V : Type; E : Type) :=
+  "Lx.Boot_arguments.registration".
+OCaml Native External Type arg_info := "Cmdliner.Arg.info".
+OCaml Native External Type argument (A : Type) := "Cmdliner.Arg.t".
+OCaml Native External Type term (A : Type) := "Cmdliner.Term.t".
+OCaml Native External Type conv (A : Type) := "Cmdliner.Arg.conv".
+
+Local Notation providers := (effects (cb unit string) (cb unit names) (cb unit word) (cb unit bool)
+  (cb unit console) console console_values).
+Local Notation registry := (registration (cb unit string) (cb unit names) (cb unit word) (cb unit bool)
+  (cb unit console) console console_values).
+
+OCaml Native Get option_names : info -> names := "option_names".
+OCaml Native Get option_doc : info -> option string := "option_doc".
+OCaml Native Get string_info : string_schema -> info := "string_info".
+OCaml Native Get string_default : string_schema -> string := "string_default".
+OCaml Native Get strings_info : strings_schema -> info := "strings_info".
+OCaml Native Get strings_default : strings_schema -> names := "strings_default".
+OCaml Native Get integer_info : integer_schema -> info := "integer_info".
+OCaml Native Get integer_default : integer_schema -> word := "integer_default".
+OCaml Native Get console_info : console_schema console console_values -> info := "console_info".
+OCaml Native Get console_default : console_schema console console_values -> console := "console_default".
+OCaml Native Get values : console_schema console console_values -> console_values := "console_values".
+OCaml Native External Callback info_with_doc : names -> option string -> arg_info := "Platform.info".
+OCaml Native External Value string_conv : conv string := "Cmdliner.Arg.string".
+OCaml Native External Value integer_conv : conv word := "Cmdliner.Arg.int".
+OCaml Native External Callback option_term :
+  forall (A : Type), conv A -> A -> arg_info -> argument A := "Cmdliner.Arg.opt".
+OCaml Native External Callback list_term :
+  conv string -> names -> arg_info -> argument names := "Cmdliner.Arg.opt_all".
+OCaml Native External Callback flag_term : arg_info -> argument bool := "Cmdliner.Arg.flag".
+OCaml Native External Callback enum_conv : console_values -> conv console := "Cmdliner.Arg.enum".
+OCaml Native External Callback value :
+  forall (A : Type), argument A -> term A := "Cmdliner.Arg.value".
+OCaml Native External Callback register :
+  forall (A : Type), term A -> cb unit A := "Mirage_runtime.register_arg".
+OCaml Native Build build_options :
+  cb string_schema (cb unit string) -> cb strings_schema (cb unit names) ->
+  cb integer_schema (cb unit word) -> cb info (cb unit bool) ->
+  cb (console_schema console console_values) (cb unit console) -> providers :=
+  "string_option" "strings_option" "integer_option" "flag_false" "console_option".
+OCaml Native External Value create :
+  providers -> console -> console -> console -> console_values -> registry := "Lx.Boot_arguments.create".

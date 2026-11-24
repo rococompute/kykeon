@@ -1,0 +1,50 @@
+(** Connect the actual Mirage functors to the checked outer boot providers. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import boot_outer_coordinator_native.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition start_program device stack :=
+  config <- call arguments tt ;;
+  network <- call build_network tt ;;
+  allow <- call allow tt ;;
+  egress <- call egress tt ;;
+  trace <- call trace config ;;
+  system <- call system tt ;;
+  backend <- call backend config ;;
+  root <- call root config ;;
+  token <- call token config ;;
+  setup <- call setup tt ;;
+  Native.Invoke (fun _ => setup device (fun _ => network stack) allow egress
+    trace system backend root token) (fun operations =>
+  begin_setup <- call begin_setup tt ;;
+  getenv <- call environment config ;;
+  defaults <- call default_env tt ;;
+  merge <- call merge_env tt ;;
+  worktree <- call worktree config ;;
+  jj <- call jj tt ;;
+  jj_missing <- call log_jj_missing tt ;;
+  jj_failed <- call log_jj_failed tt ;;
+  jj_ready <- call log_jj_ready tt ;;
+  run <- call initialized tt ;;
+  words <- call words tt ;;
+  drive <- call drive tt ;;
+  screen <- call screen tt ;;
+  summary <- call log_summary tt ;;
+  exec <- call log_exec tt ;;
+  exit <- call log_exit tt ;;
+  timeout <- call log_timeout tt ;;
+  checkpoint <- call log_checkpoint tt ;;
+  dump <- call log_dump tt ;;
+  missing <- call log_missing tt ;;
+  launch <- call launch tt ;;
+  Native.Return (launch (begin_setup operations) getenv (merge defaults)
+    (jj worktree jj_missing jj_failed jj_ready)
+    (run config words drive screen summary exec exit timeout checkpoint dump missing))).
+
+Definition start device stack := Native.Export (start_program device stack).
+Definition main := start.

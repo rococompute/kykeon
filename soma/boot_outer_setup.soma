@@ -1,0 +1,51 @@
+(** Raw Mirage block and live-system providers for boot setup. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import boot_outer_setup_native.
+Import ListNotations.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition build_program device network allow egress trace system backend root token :=
+  pp <- call pp_error tt ;;
+  format_error <- Native.New_callback (fun _ error => call display_error (pp,error)) ;;
+  stack <- call raw_network tt ;;
+  install_network <- Native.New_callback (fun _ value => Native.Write_reference stack (Some value)) ;;
+  allowed <- call raw_allowed tt ;;
+  install_allowed <- Native.New_callback (fun _ value => Native.Write_reference allowed value) ;;
+  memory <- call init_memory tt ;;
+  clock_ref <- call raw_clock tt ;;
+  clock <- call real_time tt ;;
+  install_clock <- Native.New_callback (fun _ _ => Native.Write_reference clock_ref clock) ;;
+  trace_ref <- call raw_trace tt ;;
+  install_trace <- Native.New_callback (fun _ value => Native.Write_reference trace_ref value) ;;
+  info <- call get_info tt ;;
+  let info := fun (_ : unit) => info device in
+  sectors <- Native.New_callback (fun _ info =>
+    count <- call size_sectors info ;; call int_of_int64 count) ;;
+  offset <- call int64_of_int tt ;;
+  read <- call read_block tt ;;
+  let read := fun index buffer => read device (offset index) [buffer] in
+  make_disk <- Native.New_callback3 (fun _ sector size reader => call build_disk (sector,(size,reader))) ;;
+  disk_ref <- call raw_disk tt ;;
+  install_disk <- Native.New_callback (fun _ value => Native.Write_reference disk_ref (Some value)) ;;
+  mount <- call mount tt ;;
+  stubs <- call install_stubs tt ;;
+  parts <- Native.New_callback (fun _ text => call split_char (":"%char,text)) ;;
+  integer <- call integer tt ;;
+  make_workspace <- Native.New_callback4 (fun _ host port token root =>
+    call create_workspace (host,(port,(token,root)))) ;;
+  fetch <- call fetch tt ;;
+  call build_setup
+    (network,(install_network,(allow,(egress,(install_allowed,(memory,(install_clock,
+     (trace,(install_trace,(info,(sector_size,(sectors,(read,(format_error,(make_disk,
+     (install_disk,(mount,(system,(stubs,(backend,(parts,(integer,(root,(token,
+     (make_workspace,fetch))))))))))))))))))))))))).
+
+Definition setup_operations device network allow egress trace system backend root token :=
+  Native.Export (build_program device network allow egress trace system backend root token).
+
+Definition main := setup_operations.

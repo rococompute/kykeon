@@ -2681,3 +2681,76 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:pinbox_root_test.exe}) (run %{exe:pinbox_root_test.bc}))))
+
+(copy_files# ../boot_outer_flow.ml)
+(copy_files# ../boot_outer_flow.mli)
+
+(executable
+ (name boot_outer_flow_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules boot_outer_flow_test boot_outer_flow)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:boot_outer_flow_test.exe}) (run %{exe:boot_outer_flow_test.bc}))))
+
+
+(rule
+ (enabled_if (= %{context_name} "default"))
+ (target boot_outer_arguments.ml)
+ (deps ../boot_outer_arguments.rendered)
+ (action (copy# %{deps} %{target})))
+
+(rule
+ (enabled_if (= %{context_name} "default"))
+ (target boot_outer_logging.ml)
+ (deps ../boot_outer_logging.rendered)
+ (action (copy# %{deps} %{target})))
+
+(rule
+ (enabled_if (= %{context_name} "default"))
+ (target boot_outer_net.ml)
+ (deps ../boot_outer_net.rendered)
+ (action (copy# %{deps} %{target})))
+
+(copy_files# ../boot_arguments.ml)
+(copy_files# ../boot_arguments.mli)
+
+(library
+ (name boot_outer_fixture)
+ (wrapped false)
+ (enabled_if (= %{context_name} "default"))
+ (modules lx mirage_runtime tcpip boot_arguments)
+ (libraries shell_test_support cmdliner ipaddr lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+
+(executable
+ (name boot_outer_logging_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules boot_outer_logging_test boot_outer_logging)
+ (libraries boot_outer_fixture logs lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:boot_outer_logging_test.exe}) (run %{exe:boot_outer_logging_test.bc}))))
+
+
+(executable
+ (name boot_outer_platform_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules boot_outer_platform_test boot_outer_arguments boot_outer_net)
+ (libraries boot_outer_fixture cmdliner fmt ipaddr lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:boot_outer_platform_test.exe}) (run %{exe:boot_outer_platform_test.bc}))))

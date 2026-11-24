@@ -1,0 +1,27 @@
+(** Ordered outer boot stages over the actual registered environment provider. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation word := PrimInt63.int.
+Local Notation env := (list string).
+Local Notation promise := Soma.Handles.promise.
+Local Notation cb := Native.callback.
+
+Definition after_setup {W : Type} (get_env : unit -> env) (merge : env -> env)
+    (initialize_jj : env -> promise unit)
+    (run : word -> word -> env -> option W -> promise unit)
+    size count workspace :=
+  Native.Invoke get_env (fun extra =>
+    Native.Invoke (fun _ => merge extra) (fun environment =>
+      Native.Promise_bind (fun _ => initialize_jj environment)
+        (fun _ => Native.Export (Native.Invoke (fun _ => run size count environment workspace) Native.Return)))).
+
+Definition start {W : Type}
+    (setup : cb word (cb word (cb (option W) (promise unit))) -> promise unit)
+    get_env merge initialize_jj run :=
+  Native.Export (Native.Bind
+    (Native.New_callback3 (fun _ => after_setup get_env merge initialize_jj run))
+    (fun complete => Native.Invoke (fun _ => setup complete) Native.Return)).
+
+Definition main := @start.

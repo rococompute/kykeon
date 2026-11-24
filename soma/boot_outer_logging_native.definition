@@ -1,0 +1,77 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+OCaml Native External Type timestamp := "float".
+OCaml Native External Type formatter := "Format.formatter".
+OCaml Native External Type tags := "Logs.Tag.set".
+OCaml Native External Type format4 (A : Type; B : Type; C : Type; D : Type) := "format4".
+
+OCaml Native Callable text_format Optional header tags :=
+  forall (header : option string) (tags : option tags),
+  format4 (string -> unit) formatter unit unit -> string -> unit.
+OCaml Native Callable failed_format Optional header tags :=
+  forall (header : option string) (tags : option tags),
+  format4 (string -> word -> string -> unit) formatter unit unit -> string -> word -> string -> unit.
+OCaml Native Callable ready_format Optional header tags :=
+  forall (header : option string) (tags : option tags),
+  format4 (string -> timestamp -> unit) formatter unit unit -> string -> timestamp -> unit.
+OCaml Native Callable summary_format Optional header tags :=
+  forall (header : option string) (tags : option tags),
+  format4 (word -> word -> word -> word -> word -> word -> unit) formatter unit unit -> word -> word -> word -> word -> word -> word -> unit.
+OCaml Native Callable exit_format Optional header tags :=
+  forall (header : option string) (tags : option tags),
+  format4 (word -> timestamp -> word -> unit) formatter unit unit -> word -> timestamp -> word -> unit.
+OCaml Native Callable timeout_format Optional header tags :=
+  forall (header : option string) (tags : option tags),
+  format4 (timestamp -> word -> unit) formatter unit unit -> timestamp -> word -> unit.
+OCaml Native Callable dump_format Optional header tags :=
+  forall (header : option string) (tags : option tags),
+  format4 (string -> word -> unit) formatter unit unit -> string -> word -> unit.
+
+OCaml Native External Callback report_unknown : cb text_format unit -> unit := "Logs.warn".
+OCaml Native External Callback print_unknown : text_format -> string -> unit :=
+  "Fun.id" With "driver: unknown step %S" After 1.
+OCaml Native External Callback report_missing : cb text_format unit -> unit := "Logs.warn".
+OCaml Native External Callback print_missing : text_format -> string -> unit :=
+  "Fun.id" With "--jj-init %s: no /usr/bin/jj" After 1.
+OCaml Native External Callback report_failed : cb failed_format unit -> unit := "Logs.warn".
+OCaml Native External Callback print_failed : failed_format -> string -> word -> string -> unit :=
+  "Fun.id" With "--jj-init %s: jj exited %d: %s" After 1.
+OCaml Native External Callback report_ready : cb ready_format unit -> unit := "Logs.info".
+OCaml Native External Callback print_ready : ready_format -> string -> timestamp -> unit :=
+  "Fun.id" With "jj repository at %s (%.2fs)" After 1.
+OCaml Native External Callback report_summary : cb summary_format unit -> unit := "Logs.info".
+OCaml Native External Callback print_summary : summary_format -> word -> word -> word -> word -> word -> word -> unit :=
+  "Fun.id" With "rootfs: %d entries, %d MiB; guest memory %#x-%#x (%d MiB free); unikernel ends at %#x" After 1.
+OCaml Native External Callback report_exec : cb text_format unit -> unit := "Logs.info".
+OCaml Native External Callback print_exec : text_format -> string -> unit :=
+  "Fun.id" With "exec %s" After 1.
+OCaml Native External Callback report_exit : cb exit_format unit -> unit := "Logs.info".
+OCaml Native External Callback print_exit : exit_format -> word -> timestamp -> word -> unit :=
+  "Fun.id" With "agent exited with status %d after %.2fs and %d system calls" After 1.
+OCaml Native External Callback report_timeout : cb timeout_format unit -> unit := "Logs.info".
+OCaml Native External Callback print_timeout : timeout_format -> timestamp -> word -> unit :=
+  "Fun.id" With "timeout after %.2fs and %d system calls" After 1.
+OCaml Native External Callback report_checkpoint : cb text_format unit -> unit := "Logs.err".
+OCaml Native External Callback print_checkpoint : text_format -> string -> unit :=
+  "Fun.id" With "workspace checkpoint failed: %s" After 1.
+OCaml Native External Callback report_dump : cb dump_format unit -> unit := "Logs.info".
+OCaml Native External Callback print_dump : dump_format -> string -> word -> unit :=
+  "Fun.id" With "----- dump %s (%d bytes) -----" After 1.
+OCaml Native External Callback report_absent : cb text_format unit -> unit := "Logs.info".
+OCaml Native External Callback print_absent : text_format -> string -> unit :=
+  "Fun.id" With "dump %s: nothing there" After 1.
+
+OCaml Native External Value mono_ns : unit -> word := "Lx.Kernel.mono_ns".
+OCaml Native External Value memory_low : word := "Lx.Mem.lo".
+OCaml Native External Value memory_high : reference word := "Lx.Mem.hi".
+OCaml Native External Value total_free : unit -> word := "Lx.Mem.total_free".
+OCaml Native External Value syscalls : reference word := "Lx.Kernel.syscalls".
+OCaml Native External Value convert_time : word -> timestamp := "float_of_int".
+OCaml Native External Value divide_time : timestamp -> timestamp -> timestamp := "Stdlib.( /.)".
+OCaml Native External Callback trim : string -> string := "String.trim".
+OCaml Native External Callback length : string -> word := "String.length".
+OCaml Native External Callback describe : exception_value -> string := "Printexc.to_string".
+OCaml Native External Callback command_line : list string -> string := "String.concat" With " " After 0.

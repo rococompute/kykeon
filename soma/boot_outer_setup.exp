@@ -1,0 +1,5 @@
+Theorem setup_exports_the_live_device_providers :
+  forall dev network allow egress trace system backend root token,
+  setup_operations dev network allow egress trace system backend root token =
+    Native.Export (build_program dev network allow egress trace system backend root token).
+Proof. reflexivity. Qed.

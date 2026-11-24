@@ -1,0 +1,97 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+Local Notation env := (list string).
+Local Notation get_text := (unit -> string).
+Local Notation get_word := (unit -> word).
+Local Notation get_bool := (unit -> bool).
+OCaml Native External Type tty := "Lx.Tty.t".
+OCaml Native External Type node := "Lx.Vfs.node".
+OCaml Native External Type kind := "Lx.Vfs.kind".
+OCaml Native External Type workspace := "Lx.Workspace.t".
+OCaml Native External Type timestamp := "float".
+OCaml Native External Type duration := "Int64.t".
+OCaml Native External Type outcome := "Lx.Boot_run.outcome".
+OCaml Native External Type console_mode := "Lx.Boot_run.console_mode".
+OCaml Native External Type node_kind (D : Type) := "Lx.Boot_run.node_kind".
+OCaml Native External Type getters (S : Type; L : Type; I : Type; B : Type; C : Type) :=
+  "Lx.Boot_arguments.public_getters".
+OCaml Native External Type operations (T : Type; W : Type; H : Type; G : Type; F : Type) :=
+  "Lx.Boot_run.operations".
+OCaml Native Polymorphic Variant console := ["Raw"; "Screen"; "Quiet"].
+OCaml Native View inspect_console : console -> Native.result unit (Native.result unit unit).
+
+Local Notation directory := (Native.table string node).
+Local Notation settings := (getters get_text (unit -> env) get_word get_bool (unit -> console)).
+Local Notation runtime := (operations tty workspace node directory timestamp).
+Local Notation work := (cb unit (promise unit)).
+Local Notation describe := (word -> word -> word -> unit).
+
+OCaml Native Get cols : settings -> get_word := "getter_cols".
+OCaml Native Get rows : settings -> get_word := "getter_rows".
+OCaml Native Get selected_console : settings -> (unit -> console) := "getter_console".
+OCaml Native Get command : settings -> get_text := "getter_cmd".
+OCaml Native Get keys : settings -> get_text := "getter_keys".
+OCaml Native Get stdin_null : settings -> get_bool := "getter_stdin_null".
+OCaml Native Get cwd : settings -> get_text := "getter_cwd".
+OCaml Native Get timeout : settings -> get_word := "getter_timeout".
+OCaml Native Get dumps : settings -> (unit -> env) := "getter_dumps".
+OCaml Native Constructor console_raw : unit -> console_mode := "Lx.Boot_run.Console_raw" 0.
+OCaml Native Constructor console_screen : unit -> console_mode := "Lx.Boot_run.Console_screen" 0.
+OCaml Native Constructor console_quiet : unit -> console_mode := "Lx.Boot_run.Console_quiet" 0.
+
+OCaml Native External Value image_bounds : unit -> word * word := "Lx.Guest.image_bounds".
+OCaml Native External Callback terminal :
+  forall (rows cols : word), unit -> tty := "Lx.Tty.create".
+OCaml Native External Value notify : unit -> unit := "Lx.Kernel.notify".
+OCaml Native External Value console_write : string -> unit := "Lx.Guest.console_write".
+OCaml Native Set on_change : tty -> (unit -> unit) -> unit := "on_change".
+OCaml Native Set on_output : tty -> (string -> unit) -> unit := "on_output".
+OCaml Native External Value mono_time : unit -> word := "Lx.Kernel.mono_ns".
+OCaml Native External Value run_async : work -> unit := "Lwt.async".
+OCaml Native External Value to_ms : word -> duration := "Duration.of_ms".
+OCaml Native External Value to_seconds : word -> duration := "Duration.of_sec".
+OCaml Native External Value sleep_ns : duration -> promise unit := "Mirage_sleep.ns".
+OCaml Native External Callback start_init :
+  forall (argv env : env) (cwd : string) (tty : tty) (stdin_null : bool), promise word :=
+  "Lx.Kernel.start_init".
+OCaml Native External Value pick : list (promise outcome) -> promise outcome := "Lwt.pick".
+OCaml Native External Value convert_time : word -> timestamp := "float_of_int".
+OCaml Native External Value divide_time : timestamp -> timestamp -> timestamp := "Stdlib.( /.)".
+OCaml Native External Value checkpoint : workspace -> promise unit := "Lx.Workspace.checkpoint".
+OCaml Native External Callback lookup : forall (cwd : string), string -> option node := "Lx.Vfs.lookup".
+OCaml Native Get get_kind : node -> kind := "kind".
+OCaml Native Tag is_file : kind -> bool := "Lx.Vfs.File" 1.
+OCaml Native Case directory_tables : kind -> option directory := "Lx.Vfs.Dir" 1.
+OCaml Native Constructor node_file : unit -> node_kind directory := "Lx.Boot_run.Node_file" 0.
+OCaml Native Constructor node_directory : directory -> node_kind directory := "Lx.Boot_run.Node_directory" 1.
+OCaml Native Constructor node_other : unit -> node_kind directory := "Lx.Boot_run.Node_other" 0.
+OCaml Native External Value read_text : node -> promise string := "Lx.Vfs.read_string".
+OCaml Native External Value fold_directory :
+  (string -> node -> env -> env) -> directory -> env -> env := "Hashtbl.fold".
+OCaml Native External Value compare : string -> string -> word := "Stdlib.compare".
+OCaml Native External Value sort : (string -> string -> word) -> env -> env := "List.sort".
+OCaml Native External Value exit : word -> unit := "exit".
+
+OCaml Native Build make_operations :
+  (unit -> word) -> describe -> get_word -> get_word -> cb word (cb word tty) ->
+  cb tty unit -> cb unit console_mode -> cb tty unit -> get_text ->
+  (string -> env) -> (env -> unit) -> get_word -> (work -> unit) ->
+  (word -> promise unit) -> get_text -> (tty -> string -> promise unit) ->
+  get_bool -> get_text -> cb tty (cb env (cb env (cb string (cb bool (promise word))))) ->
+  get_word -> (word -> promise unit) -> (list (promise outcome) -> promise outcome) ->
+  (word -> word -> timestamp) -> (tty -> unit) -> (word -> timestamp -> unit) ->
+  (timestamp -> unit) -> (workspace -> promise unit) -> (exception_value -> unit) ->
+  (unit -> env) -> cb string (option node) -> cb node (node_kind directory) ->
+  (node -> promise string) -> (directory -> env) -> (env -> env) ->
+  (string -> string -> unit) -> (string -> unit) -> (string -> unit) -> (word -> unit) ->
+  runtime :=
+  "image_end" "summary" "cols" "rows" "terminal" "notify" "console" "raw_output" "command"
+  "words" "log_exec" "now" "async" "sleep_ms" "keys" "drive" "stdin_null" "cwd" "init"
+  "timeout" "sleep_seconds" "pick" "elapsed" "show_final" "log_exit" "log_timeout"
+  "checkpoint" "checkpoint_error" "dump_paths" "lookup" "kind" "read" "entries" "sort"
+  "dump_file" "console_write" "dump_missing" "exit".
+OCaml Native External Value run :
+  runtime -> word -> word -> env -> option workspace -> promise unit := "Lx.Boot_run.run".

@@ -1,0 +1,9 @@
+Theorem console_read_uses_the_live_getter : forall getter,
+  console_program getter = Native.Invoke getter (fun selection =>
+    Native.Bind (Native.Call_callback inspect_console selection) (fun view =>
+      match view with
+      | Native.Ok _ => Native.Call_callback console_raw tt
+      | Native.Error (Native.Ok _) => Native.Call_callback console_screen tt
+      | Native.Error (Native.Error _) => Native.Call_callback console_quiet tt
+      end)).
+Proof. reflexivity. Qed.

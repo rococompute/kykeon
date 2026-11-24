@@ -36,6 +36,22 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    "boot_outer_setup": ("boot_outer_setup", {"setup_exports_the_live_device_providers"},
+                         {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "boot_outer_services": ("boot_outer_services", {"worktree_lookup_keeps_the_root"},
+                            {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "boot_outer_net": ("boot_outer_net", {"udp_receive_keeps_source_and_payload"},
+                       {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "boot_outer_logging": ("boot_outer_logging", {"reporter_invokes_only_the_wrapped_message"},
+                           {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "boot_outer_flow": ("boot_outer_flow", {"jj_success_controls_outer_run"},
+                        {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "boot_outer_execution": ("boot_outer_execution", {"console_read_uses_the_live_getter"},
+                             {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "boot_outer_coordinator": ("boot_outer_coordinator", {"start_keeps_the_original_device_and_stack"},
+                               {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    "boot_outer_arguments": ("boot_outer_arguments", {"original_console_order"},
+                             {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "pinbox_root_runtime": ("pinbox_root_runtime", {
         "request_borrows_its_native_arguments", "live_clock_calls_the_current_callback",
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
@@ -2865,6 +2881,13 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    "boot_outer_setup": ("boot_outer_setup_native.definition",),
+    "boot_outer_services": ("boot_outer_services_native.definition",),
+    "boot_outer_net": ("boot_outer_net_native.definition",),
+    "boot_outer_logging": ("boot_outer_logging_native.definition",),
+    "boot_outer_execution": ("boot_outer_execution_native.definition",),
+    "boot_outer_coordinator": ("boot_outer_coordinator_native.definition",),
+    "boot_outer_arguments": ("boot_outer_arguments_native.definition",),
     "pinbox_root_runtime": ("pinbox_json_primitives.definition", "pinbox_transport_primitives.definition", "pinbox_root_native.definition"),
     'shell_path_provider': ("shell_io_native.definition", "vfs_storage_native.definition",
                              "shell_path_provider_primitives.definition"),
@@ -3518,6 +3541,76 @@ def render_pinbox_root(destination, products):
             "  json_call call seen remember files_of checkout_of walk diff\n").encode()
 
 
+def render_boot_outer(module, products):
+    coordinator = (
+        "let boot_arguments = Boot_outer_arguments.create ()\n"
+        "let argument_getters = Lx.Boot_arguments.register_public boot_arguments\n"
+        "let words = Lx.Boot_policy.words_with Lx.Boot_policy.native_strings\n"
+        "let default_env = Lx.Boot_policy.default_env\n"
+        "let merge_env = Lx.Boot_policy.merge_env Lx.Boot_policy.native_strings\n"
+        "let lay_down_system = Boot_outer_services.lay_down_system\n"
+        "  argument_getters.getter_broker argument_getters.getter_nameserver\n"
+        "let key_name = Lx.Boot_policy.key_name\n"
+        "let unescape = Lx.Boot_policy.unescape_with Lx.Boot_policy.native_strings\n"
+        "let show_screen = Boot_outer_services.show_screen\n"
+        "let drive = Boot_outer_services.drive Boot_outer_logging.unknown\n"
+        "let allow = Lx.Boot_arguments.register_strings boot_arguments\n"
+        "module Net_of = Boot_outer_net.Make\n"
+        "let egress_policy = Boot_outer_services.egress_policy\n"
+        "module Main (B : Mirage_block.S) (S : Tcpip.Stack.V4V6) = struct\n"
+        "  module N = Net_of (S)\n"
+    )
+    # Outer providers are typechecked in their original Mirage functor scope.
+    views = {
+        "boot_outer_arguments": ("", "", "create", "native",
+                                 "module Platform = struct\n"
+                                 "  let info names doc = Cmdliner.Arg.info names ?doc\n"
+                                 "end\n"),
+        "boot_outer_net": ("module Make (S : Tcpip.Stack.V4V6) = struct\n", "end\n",
+                           "make", "make", ""),
+        "boot_outer_setup": ("module Make (B : Mirage_block.S) = struct\n", "end\n",
+                             "operations", "setup_operations", ""),
+        "boot_outer_services": ("", "", "show_screen, drive, egress_policy, initialize_jj, lay_down_system",
+                                "public_api", ""),
+        "boot_outer_coordinator": (coordinator, "end\n", "start", "start", ""),
+        "boot_outer_execution": ("", "", "start", "start", ""),
+        "boot_outer_logging": ("", "", "unknown, missing, failed, ready, summary, exec, exited, timeout, checkpoint, dump, absent",
+                               "main", ""),
+    }
+    header, footer, public, entry, adapter = views[module]
+    lexical_schema = ""
+    if module in {"boot_outer_net", "boot_outer_logging"}:
+        manifest = products[module + "_native_callables.manifest"].decode().splitlines()
+        for filename in sorted({shlex.split(row)[3] for row in manifest[1:]}):
+            lexical_schema += (f"  let module {Path(filename).stem.capitalize()} = struct\n"
+                               + products.pop(filename).decode() + "  end in\n")
+    if module == "boot_outer_coordinator":
+        lexical_schema += "  let module Setup = Boot_outer_setup.Make (B) in\n"
+    bindings = products.pop(module + "_bindings.ml").decode()
+    products.pop(module + "_bindings.mli", None)
+    interface = products.pop(module + ".mli").decode()
+    runtime = products.pop(module + ".ml").decode()
+    binding_module = module.capitalize() + "_bindings"
+    projection = f"  Checked.{entry}\n"
+    if module == "boot_outer_logging":
+        projection = "  " + ", ".join("Checked." + name for name in public.split(", ")) + "\n"
+    if module == "boot_outer_services":
+        projection = ("  let (((screen, drive), egress), jj) = Checked.public_api in\n"
+                      "  screen, drive, egress, jj, Checked.lay_down_system\n")
+    return (f"(* Generated from checked {module}.soma. *)\n"
+            "open Lx\n"
+            + header +
+            f"let {public} =\n"
+            + lexical_schema +
+            "  let module Checked : sig\n"
+            + interface +
+            "  end = struct\n"
+            f"    module {binding_module} = struct\n"
+            + adapter + bindings + "    end\n" + runtime +
+            "  end in\n"
+            + projection + footer).encode()
+
+
 def generate(destination, module="allocator"):
     product, required, trusted = MODULES[module]
     layout = NATIVE_LAYOUTS.get(module)
@@ -3533,7 +3626,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {"kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
@@ -3720,6 +3813,9 @@ def generate(destination, module="allocator"):
             products["regex.ml"] = render_regex_root(destination, products)
         if module == "vfs_root_runtime":
             products["vfs.ml"] = render_vfs_root(destination, products)
+        if module in {"boot_outer_arguments", "boot_outer_net", "boot_outer_setup", "boot_outer_services",
+                      "boot_outer_execution", "boot_outer_logging", "boot_outer_coordinator"}:
+            products[module + ".rendered"] = render_boot_outer(module, products)
         if module == "pinbox_root_runtime":
             products["pinbox.ml"] = render_pinbox_root(destination, products)
         for name, data in products.items():

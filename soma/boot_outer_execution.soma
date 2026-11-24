@@ -1,0 +1,87 @@
+(** Assemble the original terminal and finalization providers without taking settings snapshots. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import boot_outer_execution_native.
+Import ListNotations.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition node_program owner :=
+  kind <- call get_kind owner ;;
+  file <- call is_file kind ;;
+  if file then call node_file tt else
+    result <- call directory_tables kind ;;
+    match result with
+    | Some table => call node_directory table
+    | None => call node_other tt
+    end.
+
+Definition console_program getter :=
+  Native.Invoke getter (fun selection =>
+    view <- call inspect_console selection ;;
+    match view with
+    | Native.Ok _ => call console_raw tt
+    | Native.Error (Native.Ok _) => call console_screen tt
+    | Native.Error (Native.Error _) => call console_quiet tt
+    end).
+
+Definition operations_program settings words drive screen summary log_exec log_exit log_timeout
+    checkpoint_error dump_file dump_missing :=
+  bounds <- call image_bounds tt ;;
+  let image_end (_ : unit) := snd (bounds tt) in
+  cols <- call cols settings ;;
+  rows <- call rows settings ;;
+  terminal <- Native.New_callback2 (fun _ rows cols => call terminal (rows,(cols,tt))) ;;
+  signal <- call notify tt ;;
+  notify <- Native.New_callback (fun _ tty => call on_change (tty,signal)) ;;
+  getter <- call selected_console settings ;;
+  console <- Native.New_callback (fun _ _ => console_program getter) ;;
+  write <- call console_write tt ;;
+  raw <- Native.New_callback (fun _ tty => call on_output (tty,write)) ;;
+  command <- call command settings ;;
+  now <- call mono_time tt ;;
+  async <- call run_async tt ;;
+  ms <- call to_ms tt ;;
+  seconds <- call to_seconds tt ;;
+  ns <- call sleep_ns tt ;;
+  keys <- call keys settings ;;
+  stdin_null <- call stdin_null settings ;;
+  cwd <- call cwd settings ;;
+  init <- Native.New_callback5 (fun _ tty argv env cwd stdin_null =>
+    call start_init (argv,(env,(cwd,(tty,stdin_null))))) ;;
+  timeout <- call timeout settings ;;
+  pick <- call pick tt ;;
+  float <- call convert_time tt ;;
+  divide <- call divide_time tt ;;
+  let elapsed start now := divide (float (PrimInt63.sub now start)) (float 1000000000%uint63) in
+  let show_final tty := screen tty "final" in
+  checkpoint <- call checkpoint tt ;;
+  dumps <- call dumps settings ;;
+  lookup <- Native.New_callback (fun _ path => call lookup ("/",path)) ;;
+  kind <- Native.New_callback (fun _ => node_program) ;;
+  read <- call read_text tt ;;
+  fold <- call fold_directory tt ;;
+  compare <- call compare tt ;;
+  sort <- call sort tt ;;
+  exit <- call exit tt ;;
+  call make_operations
+    (image_end,(summary,(cols,(rows,(terminal,(notify,(console,(raw,(command,(words,(log_exec,
+     (now,(async,((fun t => ns (ms t)),(keys,(drive,(stdin_null,(cwd,(init,(timeout,
+     ((fun t => ns (seconds t)),(pick,(elapsed,(show_final,(log_exit,(log_timeout,
+     (checkpoint,(checkpoint_error,(dumps,(lookup,(kind,(read,
+     ((fun table => fold (fun key _ list => key::list) table []),(sort compare,
+     (dump_file,(write,(dump_missing,exit))))))))))))))))))))))))))))))))))))).
+
+Definition start settings words drive screen summary log_exec log_exit log_timeout
+    checkpoint_error dump_file dump_missing size count env workspace :=
+  Native.Export (
+    operations <- operations_program settings words drive screen summary log_exec log_exit log_timeout
+      checkpoint_error dump_file dump_missing ;;
+    run <- call run tt ;;
+    Native.Return (run operations size count env workspace)).
+
+Definition main := start.

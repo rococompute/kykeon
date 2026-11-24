@@ -1,0 +1,66 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+
+Local Notation word := PrimInt63.int.
+Local Notation cb := Native.callback.
+OCaml Native External Type stack := "S.t".
+OCaml Native External Type tcp := "S.TCP.t".
+OCaml Native External Type flow := "S.TCP.flow".
+OCaml Native External Type tcp_error := "S.TCP.error".
+OCaml Native External Type write_error := "S.TCP.write_error".
+OCaml Native External Type udp := "S.UDP.t".
+OCaml Native External Type udp_error := "S.UDP.error".
+OCaml Native External Type ip := "S.IP.t".
+OCaml Native External Type address := "Ipaddr.t".
+OCaml Native External Type prefix := "Ipaddr.Prefix.t".
+OCaml Native External Type buffer := "Cstruct.t".
+OCaml Native External Type formatter := "Format.formatter".
+OCaml Native External Type reply (C : Type) := "Lx.Boot_network.stack_read".
+OCaml Native External Type network := "Lx.Net.t".
+OCaml Native External Type operations
+ (A : Type; T : Type; U : Type; F : Type; C : Type; I : Type; P : Type;
+  E : Type; W : Type; R : Type) := "Lx.Boot_network.operations".
+
+Local Notation incoming_raw := (cb address (cb word (cb buffer (promise unit)))).
+Local Notation udp_result := (Native.result unit udp_error).
+Local Notation send_fn := (cb udp (cb word (cb address (cb word (cb buffer (promise udp_result)))))).
+Local Notation listen_fn := (cb udp (cb word (cb incoming_raw unit))).
+Local Notation provider := (operations address tcp udp flow buffer ip prefix tcp_error write_error udp_result).
+
+OCaml Native External Value parse_address : string -> address := "Ipaddr.of_string_exn".
+OCaml Native External Value print_address : address -> string := "Ipaddr.to_string".
+OCaml Native External Callback buffer_of_string : string -> buffer := "Cstruct.of_string".
+OCaml Native External Callback string_of_buffer : buffer -> string := "Cstruct.to_string".
+OCaml Native External Value get_tcp : stack -> tcp := "S.tcp".
+OCaml Native External Value connect : tcp -> address * word -> promise (Native.result flow tcp_error) :=
+  "S.TCP.create_connection".
+OCaml Native External Value read : flow -> promise (Native.result (reply buffer) tcp_error) := "S.TCP.read".
+OCaml Native External Value write : flow -> buffer -> promise (Native.result unit write_error) := "S.TCP.write".
+OCaml Native External Value close : flow -> promise unit := "S.TCP.close".
+OCaml Native External Value print_tcp_error : formatter -> tcp_error -> unit := "S.TCP.pp_error".
+OCaml Native External Value print_write_error : formatter -> write_error -> unit := "S.TCP.pp_write_error".
+OCaml Native External Value format : forall (E : Type), (formatter -> E -> unit) -> E -> string :=
+  "Fmt.to_to_string".
+OCaml Native External Value get_udp : stack -> udp := "S.udp".
+OCaml Native External Callback send :
+  forall (src_port : word) (dst : address) (dst_port : word), udp -> buffer -> promise udp_result :=
+  "S.UDP.write".
+OCaml Native Callable incoming :=
+  forall (src : address) (dst : address) (src_port : word), buffer -> promise unit.
+OCaml Native Wrap label_incoming :
+  cb address (cb address (cb word (cb buffer (promise unit)))) -> incoming.
+OCaml Native External Callback listen : udp -> forall (port : word), incoming -> unit := "S.UDP.listen".
+OCaml Native External Value get_ip : stack -> ip := "S.ip".
+OCaml Native External Value prefixes : ip -> list prefix := "S.IP.configured_ips".
+OCaml Native External Value prefix_address : prefix -> address := "Ipaddr.Prefix.address".
+OCaml Native Build build_operations :
+  (string -> address) -> (address -> string) -> cb string buffer -> cb buffer string ->
+  cb unit tcp -> (tcp -> address * word -> promise (Native.result flow tcp_error)) ->
+  (flow -> promise (Native.result (reply buffer) tcp_error)) ->
+  (flow -> buffer -> promise (Native.result unit write_error)) -> (flow -> promise unit) ->
+  (tcp_error -> string) -> (write_error -> string) -> cb unit udp -> send_fn ->
+  listen_fn -> cb unit ip -> (ip -> list prefix) -> (prefix -> address) -> provider :=
+  "address" "address_text" "to_buffer" "to_text" "tcp" "connect" "read" "write" "close"
+  "error" "write_error" "udp" "send" "listen" "ip" "prefixes" "prefix_address".
+OCaml Native External Value build_network : provider -> network := "Lx.Boot_network.make".

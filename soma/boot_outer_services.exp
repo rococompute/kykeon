@@ -1,0 +1,3 @@
+Theorem worktree_lookup_keeps_the_root : forall path,
+  lookup_root path = Native.Call_callback lookup ("/",path).
+Proof. reflexivity. Qed.

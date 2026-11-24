@@ -1,0 +1,49 @@
+(** Keep the Mirage TCP/IP stack's accessors and labelled UDP calls at the boot boundary. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import boot_outer_net_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition deliver (receiver : Native.callback address (Native.callback PrimInt63.int
+  (Native.callback buffer (Soma.Handles.promise unit)))) source (_ : address) port data :=
+  Native.Call_callback3 receiver source port data.
+
+Definition make_program stack :=
+  address <- call parse_address tt ;;
+  address_text <- call print_address tt ;;
+  get_tcp <- call get_tcp tt ;;
+  tcp <- Native.New_callback (fun _ _ => Native.Return (get_tcp stack)) ;;
+  connect <- call connect tt ;;
+  read <- call read tt ;;
+  write <- call write tt ;;
+  close <- call close tt ;;
+  format_tcp <- call (format tcp_error) tt ;;
+  format_write <- call (format write_error) tt ;;
+  error <- call print_tcp_error tt ;;
+  write_error <- call print_write_error tt ;;
+  get_udp <- call get_udp tt ;;
+  udp <- Native.New_callback (fun _ _ => Native.Return (get_udp stack)) ;;
+  send <- Native.New_callback5 (fun _ socket source address port data =>
+    call send (source,(address,(port,(socket,data))))) ;;
+  listen <- Native.New_callback3 (fun _ socket port receive =>
+    body <- Native.New_callback4 (fun _ => deliver receive) ;;
+    incoming <- call label_incoming body ;;
+    call listen (socket,(port,incoming))) ;;
+  get_ip <- call get_ip tt ;;
+  ip <- Native.New_callback (fun _ _ => Native.Return (get_ip stack)) ;;
+  prefixes <- call prefixes tt ;;
+  prefix_address <- call prefix_address tt ;;
+  operations <- call build_operations
+    (address,(address_text,(buffer_of_string,(string_of_buffer,(tcp,(connect,(read,(write,
+     (close,(format_tcp error,(format_write write_error,(udp,(send,(listen,
+     (ip,(prefixes,prefix_address)))))))))))))))) ;;
+  build <- call build_network tt ;;
+  Native.Return (build operations).
+
+Definition make stack := Native.Export (make_program stack).
+Definition main := make.

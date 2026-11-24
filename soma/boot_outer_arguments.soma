@@ -1,0 +1,68 @@
+(** Register the checked boot schemas with the original Cmdliner providers. *)
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import ListNotations.
+Import boot_outer_arguments_native.
+Local Open Scope string_scope.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'call' f x" := (Native.Call_callback f x)
+  (at level 8, f at level 0, x at level 0).
+
+Definition metadata info :=
+  doc <- call option_doc info ;;
+  names <- call option_names info ;;
+  call info_with_doc (names,doc).
+
+Definition register_value {A : Type} (argument : argument A) :=
+  term <- call (value A) argument ;;
+  call (register A) term.
+
+Definition console_occurrence (raw screen quiet : console) :=
+  [("raw",raw);("screen",screen);("quiet",quiet)].
+
+Definition prepare :=
+  raw <- call raw_console tt ;;
+  screen <- call screen_console tt ;;
+  quiet <- call quiet_console tt ;;
+  let enum := console_occurrence raw screen quiet in
+  create <- call create tt ;;
+  string_option <- Native.New_callback (fun _ spec =>
+    info <- call string_info spec ;;
+    info <- metadata info ;;
+    default <- call string_default spec ;;
+    conv <- call string_conv tt ;;
+    option <- call (option_term string) (conv,(default,info)) ;;
+    register_value option) ;;
+  strings_option <- Native.New_callback (fun _ spec =>
+    info <- call strings_info spec ;;
+    info <- metadata info ;;
+    default <- call strings_default spec ;;
+    conv <- call string_conv tt ;;
+    option <- call list_term (conv,(default,info)) ;;
+    register_value option) ;;
+  integer_option <- Native.New_callback (fun _ spec =>
+    info <- call integer_info spec ;;
+    info <- metadata info ;;
+    default <- call integer_default spec ;;
+    conv <- call integer_conv tt ;;
+    option <- call (option_term PrimInt63.int) (conv,(default,info)) ;;
+    register_value option) ;;
+  flag_false <- Native.New_callback (fun _ info =>
+    info <- metadata info ;;
+    option <- call flag_term info ;;
+    register_value option) ;;
+  console_option <- Native.New_callback (fun _ spec =>
+    info <- call console_info spec ;;
+    info <- metadata info ;;
+    default <- call console_default spec ;;
+    options <- call values spec ;;
+    conv <- call enum_conv options ;;
+    option <- call (option_term console) (conv,(default,info)) ;;
+    register_value option) ;;
+  ops <- call build_options (string_option,(strings_option,(integer_option,(flag_false,console_option)))) ;;
+  Native.Return (fun (_ : unit) => create ops raw screen quiet enum).
+
+Definition native := Native.Export prepare.
+Definition main := native.

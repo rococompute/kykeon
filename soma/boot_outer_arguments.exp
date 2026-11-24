@@ -1,0 +1,4 @@
+Theorem original_console_order : forall raw screen quiet,
+  console_occurrence raw screen quiet =
+     [("raw",raw);("screen",screen);("quiet",quiet)].
+Proof. reflexivity. Qed.

@@ -1,0 +1,4 @@
+Theorem udp_receive_keeps_source_and_payload : forall receiver source destination port payload,
+  deliver receiver source destination port payload =
+    Native.Call_callback3 receiver source port payload.
+Proof. reflexivity. Qed.
