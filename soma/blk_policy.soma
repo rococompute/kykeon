@@ -290,17 +290,10 @@ Definition factory_program :=
 Definition create := Native.Export (Native.Bind factory_program (Native.Call_callback label_factory)).
 End Storage.
 
-Definition load device index := Native.Export (Native.Bind Storage.native_program (fun ops =>
-  load_program ops (load_start device index))).
 Definition iter {R} device offset count
     (invoke : Native.callback blk_policy_native.block
       (Native.callback PrimInt63.int (Native.callback PrimInt63.int (Native.callback PrimInt63.int R)))) :=
   Native.Export (Native.Bind Storage.native_program (fun ops =>
     iter_program ops device offset count invoke)).
-Definition read_string device offset count := Native.Export (Native.Bind Storage.native_program (fun ops =>
-  string_program ops (string_start device offset count))).
-Definition read_into_guest device offset count address := Native.Export (Native.Bind Storage.native_program
-  (fun ops => guest_program ops device offset count address)).
-
 Definition main := (policy_entries,@load_with,@iter_with,@guest_with,@string_with,
-  Storage.native,Storage.create,load,@iter,read_string,read_into_guest).
+  Storage.native,Storage.create,@iter).
