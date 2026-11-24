@@ -2,6 +2,8 @@
     Native delimiter splitting, first-byte access, single table/field operations, allocation and
     exception injection remain primitives. Normalization/traversal/creation
     and all recursion/guard/error choices are Source-owned. *)
+Import vfs_path_native.
+From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Arith.PeanoNat Strings.String Strings.Ascii.
 Import ListNotations.
@@ -82,5 +84,105 @@ Fixpoint mkdir_walk {N H C R:Type}(parts:list string)(dir:N)(k:N->action N H C R
 Definition mkdir_start {N H C R:Type}(root:N)path(k:N->action N H C R):action N H C R:=Split path(fun parts=>mkdir_walk parts root k).
 Definition install_start {N H C:Type}path(node:N):action N H C unit:=Split path(fun parts=>
  match reverse parts with []=>Failure "hd"|name::rest=>Mkdir(String.concat "/"(reverse rest))(fun dir=>add_start dir name node(fun _=>Return tt))end).
-Definition main:=(split_parts,absolute,normalize_parts,@resolve_start,@lookup_start,@parent_start,
+Definition policy_entries:=(split_parts,absolute,normalize_parts,@resolve_start,@lookup_start,@parent_start,
  @entries_start,@add_start,@mkdir_start,@install_start,@walk,@mkdir_walk,canonical).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Record lexical_operations := {
+  strings_for_path : strings;
+  split_on : ascii -> string -> list string
+}.
+
+Definition native_lexical :=
+  Native.Export (get_length <- Native.Call_callback text_length tt ;;
+    get_byte <- Native.Call_callback text_byte tt ;;
+    split_char <- Native.Call_callback split_on_char tt ;;
+    Native.Return {| strings_for_path := Strings get_length get_byte; split_on := split_char |}).
+
+Definition split_native (lexical : lexical_operations) path :=
+  split_parts (split_on lexical slash path).
+Definition normalize (lexical : lexical_operations) cwd path :=
+  normalize_parts (split_native lexical (absolute (strings_for_path lexical) cwd path)).
+
+Section Execution.
+Context {N H C : Type}.
+Record operations := {
+  lexical : lexical_operations;
+  root_node : N;
+  kind : N -> view H;
+  find : H -> string -> option N;
+  replace : H -> string -> N -> unit;
+  allocate : nat -> H;
+  make : H -> PrimInt63.int -> N;
+  clock : unit -> C;
+  set_mtime : N -> C -> unit;
+  error : PrimInt63.int -> Handles.exception_value;
+  classify : Handles.exception_value -> option PrimInt63.int
+}.
+Local Abbreviation request := (@action N H C).
+
+Definition advance {R} (ops : operations) (current : request R) :=
+  match current with
+  | Kind node next => next (kind ops node)
+  | Find table name next => next (find ops table name)
+  | Replace table name node next => next (replace ops table name node)
+  | Allocate capacity next => next (allocate ops capacity)
+  | Make table mode next => next (make ops table mode)
+  | Clock next => next (clock ops tt)
+  | Set_mtime node time next => next (set_mtime ops node time)
+  | Split path next => next (split_native (lexical ops) path)
+  | Normalize cwd path next => next (normalize (lexical ops) cwd path)
+  | Resolve follow depth cwd path next => resolve_start (root_node ops) follow depth cwd path next
+  | Mkdir path next => mkdir_start (root_node ops) path next
+  | _ => current
+  end.
+
+Definition terminal {R} (current : request R) :=
+  match current with
+  | Return _ | Error _ | Failure _ | Catch _ _ => Some current
+  | _ => None
+  end.
+
+Definition execute {R} (ops : operations) (self : Native.callback (request R) R)
+    (current : request R) :=
+  Native.loop_values_then (advance ops) terminal current (fun completed =>
+    match completed with
+    | Return value => Native.Return value
+    | Error code => Native.Invoke (fun _ => error ops code) Native.Throw
+    | Failure message => Native.Raise_failure message
+    | Catch body handle =>
+      Native.Protect (Native.Invoke body (fun request => Native.Call_callback self request))
+        (fun raised => match classify ops raised with
+        | Some code => Native.Call_callback self (handle code)
+        | None => Native.Throw raised
+        end)
+    | _ => Native.Call_callback self completed
+    end).
+
+Definition interpret {R} (ops : operations) (current : request R) :=
+  Native.Export (run <- Native.New_callback (execute ops) ;;
+    Native.Call_callback run current).
+
+Definition default_follow := true.
+Definition default_depth := 0%uint63.
+
+Definition resolve (ops : operations) follow depth cwd path :=
+  interpret ops (resolve_start (root_node ops) follow depth cwd path (fun pair => Return pair)).
+Definition lookup (ops : operations) follow cwd path :=
+  interpret ops (lookup_start (root_node ops) follow cwd path).
+Definition parent (ops : operations) cwd path :=
+  interpret ops (parent_start cwd path).
+Definition entries (ops : operations) directory :=
+  interpret ops (entries_start directory).
+Definition add_entry (ops : operations) directory name node :=
+  interpret ops (add_start directory name node (fun _ => Return tt)).
+Definition mkdir_p (ops : operations) path :=
+  interpret ops (mkdir_start (root_node ops) path (fun node => Return node)).
+Definition install (ops : operations) path node :=
+  interpret ops (install_start path node).
+End Execution.
+
+Definition main := (policy_entries, native_lexical, split_native, normalize, default_follow,
+  default_depth, @interpret, @resolve, @lookup, @parent, @entries, @add_entry, @mkdir_p, @install).

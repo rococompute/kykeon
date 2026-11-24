@@ -964,7 +964,7 @@ lx/boot_screen.ml: ../soma/boot_screen.soma ../soma/boot_screen.exp ../soma/gene
 lx/boot_screen.mli: lx/boot_screen.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module boot_screen
 
-lx/vfs_path.ml: ../soma/vfs_path.soma ../soma/vfs_path.exp ../soma/generate-allocator.py
+lx/vfs_path.ml: ../soma/vfs_path.soma ../soma/vfs_path.exp ../soma/vfs_path_native.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module vfs_path
 
 lx/vfs_path.mli: lx/vfs_path.ml

@@ -70,3 +70,15 @@ Proof. reflexivity. Qed.
 Theorem empty_install_fails_before_mkdir : forall N H C path node,
  match @install_start N H C path node with Split _ next=>next []|_=>Return tt end = Failure "hd".
 Proof. reflexivity. Qed.
+Theorem native_split_passes_slash_and_original_text : forall lexical path,
+  split_native lexical path = split_parts (split_on lexical slash path).
+Proof. reflexivity. Qed.
+Theorem native_replace_advances_after_provider : forall N H C R (ops : @operations N H C)
+  table name node (next : unit -> @action N H C R),
+  @advance N H C R ops (Replace table name node next) =
+  next (replace ops table name node).
+Proof. reflexivity. Qed.
+Theorem native_catch_boundary_keeps_body_and_handler : forall N H C R
+  (body : unit -> @action N H C R) handle,
+  @terminal N H C R (Catch body handle) = Some (Catch body handle).
+Proof. reflexivity. Qed.

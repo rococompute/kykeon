@@ -1,9 +1,19 @@
 module T=Vfs_path_trace
 module A=Vfs_path_adapter
+module P=Vfs_path
 module O=Ocaml_vfs_path_reference
-module Fresh=struct
+let frozen_operations (ops : (_,_,_) P.operations) = {
+ A.root=ops.root_node;kind=ops.kind;find=ops.find;replace=ops.replace;allocate=ops.allocate;
+ make=ops.make;clock=ops.clock;set_mtime=ops.set_mtime;error=ops.error;classify=ops.classify;
+}
+let traced () =
+ let ops=Vfs.path_operations () in
+ {ops with P.find=T.Hashtbl.find_opt;replace=T.Hashtbl.replace;allocate=T.Hashtbl.create}
+module Frozen=struct
  include Vfs
- let operations()=let ops=path_operations()in {ops with A.find=T.Hashtbl.find_opt;replace=T.Hashtbl.replace;allocate=T.Hashtbl.create}
+ let operations()=frozen_operations (traced())
+ let split=A.split
+ let normalize=A.normalize
  let resolve ?follow ?depth ~cwd path=A.resolve(operations())?follow ?depth ~cwd path
  let lookup ?follow ~cwd path=A.lookup(operations())?follow ~cwd path
  let parent ~cwd path=A.parent(operations())~cwd path
@@ -11,6 +21,17 @@ module Fresh=struct
  let add dir name node=A.add(operations())dir name node
  let mkdir_p path=A.mkdir_p(operations())path
  let install path node=A.install(operations())path node
+end
+module Fresh=struct
+ include Vfs
+ let resolve ?(follow=P.default_follow) ?(depth=P.default_depth) ~cwd path=
+  P.resolve (traced()) follow depth cwd path
+ let lookup ?(follow=P.default_follow) ~cwd path=P.lookup(traced())follow cwd path
+ let parent ~cwd path=P.parent(traced())cwd path
+ let entries node=P.entries(traced())node
+ let add dir name node=P.add_entry(traced())dir name node
+ let mkdir_p path=P.mkdir_p(traced())path
+ let install path node=P.install(traced())path node
 end
 module type FS=sig
  type data=Disk of{off:int;size:int}|Mem of{mutable b:Bytes.t;mutable size:int}
@@ -97,11 +118,15 @@ module Test(F:FS)=struct
   result,List.rev !(T.events),snapshot[]""F.root,!(F.next_ino),!clock
 end
 module Old=Test(O)
+module Freezer=Test(Frozen)
 module New=Test(Fresh)
+module Production=Test(Vfs)
 let checked=ref 0
 let check ?fault ?fault_kind ?mutate ?live ?follow ?depth ?cwd path operation=
- let old=Old.run ?fault ?fault_kind ?mutate ?live ?follow ?depth ?cwd path operation and fresh=New.run ?fault ?fault_kind ?mutate ?live ?follow ?depth ?cwd path operation in
- incr checked;if old<>fresh then begin
+ let old=Old.run ?fault ?fault_kind ?mutate ?live ?follow ?depth ?cwd path operation
+ and frozen=Freezer.run ?fault ?fault_kind ?mutate ?live ?follow ?depth ?cwd path operation
+ and fresh=New.run ?fault ?fault_kind ?mutate ?live ?follow ?depth ?cwd path operation in
+ incr checked;if old<>fresh || frozen<>fresh then begin
   Printf.eprintf"VFS path mismatch #%d op=%d path=%S cwd=%S follow=%b depth=%d fault=%s\n" !checked operation path(Option.value cwd~default:"/")(Option.value follow~default:true)(Option.value depth~default:0)(match fault with None->"none"|Some n->string_of_int n);
   let ore,oe,_,_,_=old and nre,ne,_,_,_=fresh in
   Printf.eprintf"old=%s new=%s\n"(match ore with Ok s->s|Error e->e)(match nre with Ok s->s|Error e->e);
@@ -114,13 +139,17 @@ let allocation_regressions ()=
   result,bytes,seconds in
  List.iter(fun mib->let size=mib*1024*1024 in List.iter(fun byte->let path=String.make size byte in
   let old,old_bytes,old_seconds=measure O.split path in
-  let fresh,new_bytes,new_seconds=measure A.split path in
-  if old<>fresh then failwith "large split values differ";
+  let frozen,frozen_bytes,_=measure A.split path in
+  let fresh,new_bytes,new_seconds=measure Vfs.split path in
+  if old<>fresh || frozen<>fresh then failwith "large split values differ";
+  if new_bytes -. frozen_bytes>4096. then failwith "split allocated another component list";
   if new_bytes>2.*.old_bytes+.4096. then failwith(Printf.sprintf"split allocation regression at %d MiB %C: old %.0f / new %.0f"mib byte old_bytes new_bytes);
   Printf.printf "VFS split %d MiB %C: old %.0f B %.4fs; Source %.0f B %.4fs\n%!"mib byte old_bytes old_seconds new_bytes new_seconds
  )['x';'/'])[16;64];
- List.iter(fun text->let old=Old.identities text and fresh=New.identities text in
-  if old<>(true,true,true)||fresh<>old then failwith "component or mkdir/install table-key identity changed")
+ List.iter(fun text->let old=Old.identities text and frozen=Freezer.identities text
+  and fresh=New.identities text and production=Production.identities text in
+  if old<>(true,true,true)||fresh<>old||frozen<>fresh||production<>fresh then
+   failwith "component or mkdir/install table-key identity changed")
  ["single-component";"..";"heap-key-123"];
  Printf.printf "PASS: 16/64 MiB split allocation and component/mkdir/install-key identities match original\n"
 let ()=
@@ -146,3 +175,83 @@ let ()=
   [String.make(1024*1024)'x';String.make(1024*1024)'/';String.concat"/"(List.init 20000(fun i->if i mod 3=0 then".."else"component"))];
  allocation_regressions();
  Printf.printf"PASS: %d VFS namespace result/state/alias/table/clock/fault cases matched\n" !checked
+
+exception Path_probe of string
+let path_context = Lwt.new_key ()
+let interpret source ops request =
+ if source then P.interpret ops request else A.interpret (frozen_operations ops) request
+
+let () =
+ let reason=Path_probe (Sys.opaque_identity "body") in
+ let raised_after=Path_probe (Sys.opaque_identity "handler") in
+ let returned=ref 71 in
+ let observe source phase =
+  let events=ref [] in
+  let record stage=events:=(stage,Lwt.get path_context):: !events in
+  let ops=Vfs.path_operations () in
+  let ops={ops with
+   P.kind=(fun _->record "kind";raise reason);
+   error=(fun code->record "error";if code=2 then reason else failwith "VFS changed the requested errno");
+   classify=(fun raised->
+    record "classify";
+    if raised!=reason then failwith "VFS catch changed the exception object";
+    if phase=2 then None else if phase=3 then raise raised_after else Some 2)} in
+  let body () =
+   record "body";
+   match phase with
+   | 0 -> raise reason
+   | 5 -> P.Error 2
+   | 6 -> P.Return returned
+   | _ -> P.Kind(Vfs.root,(fun _->P.Return returned)) in
+  let recover code =
+   record "recover";
+   if code<>2 then failwith "VFS catch changed the error code";
+   if phase=4 then raise raised_after else P.Return returned in
+  let outcome=try
+    if Lwt.with_value path_context (Some 39) (fun ()->
+      interpret source ops (P.Catch(body,recover)))!=returned then failwith "VFS catch copied its result";
+    "return"
+   with error when error==reason->"body" | error when error==raised_after->"handler" in
+  outcome,List.rev !events in
+ for phase=0 to 6 do
+  incr checked;
+  if observe true phase<>observe false phase then failwith "VFS catch crossed a native callback boundary"
+ done;
+ Printf.printf "PASS: path catch preserves body-thunk, classifier, handler scopes and exact boxed exceptions\n%!"
+
+let[@inline never] replace_scope source =
+ let directory_slot=Weak.create 1 and table_slot=Weak.create 1 in
+ let trace=ref [] in
+ let name=Bytes.to_string (Bytes.of_string "borrowed-key") in
+ let payload=Vfs.mk (Vfs.Chr "payload") 0o600 in
+ let record stage =
+  Gc.full_major ();Gc.full_major ();
+  trace:=(stage,Weak.check directory_slot 0,Weak.check table_slot 0,Lwt.get path_context):: !trace in
+ let[@inline never] directory () =
+  let table=Hashtbl.create 8 in
+  let dir=Vfs.mk (Vfs.Dir table) 0o755 in
+  Weak.set directory_slot 0 (Some dir);Weak.set table_slot 0 (Some table);dir in
+ let ops=Vfs.path_operations () in
+ let ops={ops with P.kind=(fun dir->
+   match Weak.get directory_slot 0 with
+   | Some expected when dir==expected->record "kind";ops.kind dir
+   | _->failwith "VFS add copied its directory");
+   replace=(fun table key node->
+    (match Weak.get table_slot 0 with
+     | Some expected when expected==table && key==name && node==payload->()
+     | _->failwith "VFS add copied its table, key or payload");
+    record "replace";ops.replace table key node)} in
+ Lwt.with_value path_context (Some 53) (fun ()->
+  interpret source ops (P.add_start (directory ()) name payload (fun ()->record "next";P.Return ())));
+ record "after";
+ List.rev !trace
+let () =
+ let old=replace_scope false and fresh=replace_scope true in
+ incr checked;
+ if old<>fresh then begin
+  let show label trace=List.iter(fun (stage,directory,table,scope)->
+   Printf.eprintf "%s %s directory=%b table=%b scope=%s\n" label stage directory table
+    (Option.fold ~none:"none" ~some:string_of_int scope))trace in
+  show "Frozen" old;show "Source" fresh;failwith "VFS replace borrowed owner Weak scope changed"
+ end;
+ Printf.printf "PASS: %d VFS path cases including physical directory/table/key/payload and replace Weak windows\n%!" !checked
