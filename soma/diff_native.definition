@@ -1,0 +1,40 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63 PrimFloat.
+Import diff_file.
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type vfs_kind := "Vfs.kind".
+OCaml Native External Type command_context := "Cmd.ctx".
+OCaml Native External Type diff_edit := "Textutil_diff.edit".
+OCaml Native Get node_kind_value : node -> vfs_kind := "kind".
+OCaml Native Get node_time : node -> PrimFloat.float := "mtime".
+OCaml Native Tag directory : vfs_kind -> bool := "Vfs.Dir" 1.
+OCaml Native Tag character : vfs_kind -> bool := "Vfs.Chr" 1.
+OCaml Native Case builtin : vfs_kind -> option string := "Vfs.Builtin" 1.
+OCaml Native Case filesystem_error : exception_value -> option PrimInt63.int := "Vfs.Err" 1.
+OCaml Native Get cwd : command_context -> string := "cwd".
+OCaml Native Get stdin : command_context -> Native.callback unit (promise string) := "stdin".
+OCaml Native Get out : command_context -> Native.callback string (promise unit) := "out".
+OCaml Native Get error : command_context -> Native.callback string (promise unit) := "err".
+OCaml Native External Callback lookup : forall (cwd:string), string -> option node := "Vfs.lookup".
+OCaml Native External Callback resolve : forall (cwd:string), string -> (node*string) := "Vfs.resolve".
+OCaml Native External Callback entries : node -> list (string*node) := "Cmd.sorted_entries".
+OCaml Native External Callback basename : string -> string := "Filename.basename".
+OCaml Native External Callback read : node -> promise string := "Vfs.read_string".
+OCaml Native External Callback builtin_image : string -> string := "Cmd.builtin_image".
+OCaml Native External Value clock : reference (Native.callback unit PrimFloat.float) := "Vfs.now".
+OCaml Native External Value compare_string : Native.callback string (Native.callback string PrimInt63.int) := "Stdlib.compare".
+OCaml Native External Callback sort_unique : Native.callback string (Native.callback string PrimInt63.int) -> list string -> list string := "List.sort_uniq".
+OCaml Native External Callback myers : Native.vector string -> Native.vector string -> list diff_edit := "Textutil_diff_adapter.myers".
+OCaml Native External Callback blocks : list diff_edit -> list (Native.quadruple PrimInt63.int PrimInt63.int PrimInt63.int PrimInt63.int) := "Textutil_diff_adapter.blocks".
+OCaml Native External Callback mapi : Native.callback PrimInt63.int (Native.callback string string) -> Native.vector string -> Native.vector string := "Array.mapi".
+OCaml Native External Callback slice : Native.vector string -> PrimInt63.int -> PrimInt63.int -> Native.vector string := "Array.sub".
+OCaml Native External Callback all : Native.callback string bool -> Native.vector string -> bool := "Array.for_all".
+OCaml Native External Callback format_normal : file -> file -> list (Native.quadruple PrimInt63.int PrimInt63.int PrimInt63.int PrimInt63.int) -> string := "Textutil_diff_adapter.format_normal".
+OCaml Native External Callback format_unified : Native.callback PrimFloat.float string -> forall (context:PrimInt63.int), file -> file -> list (Native.quadruple PrimInt63.int PrimInt63.int PrimInt63.int PrimInt63.int) -> string := "Textutil_diff_adapter.format_unified".
+OCaml Native External Callback has : list(string*option string) -> string -> bool := "Cmd.has".
+OCaml Native External Callback values : list(string*option string) -> string -> list string := "Cmd.values".
+OCaml Native External Callback int_value : list(string*option string) -> string -> forall (default:PrimInt63.int), PrimInt63.int := "Cmd.int_value".
+
+OCaml Native External Value basename_function : Native.callback string string := "Filename.basename".
+OCaml Native External Value read_function : Native.callback node (promise string) := "Vfs.read_string".
+OCaml Native External Value builtin_function : Native.callback string string := "Cmd.builtin_image".

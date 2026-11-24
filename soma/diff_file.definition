@@ -1,0 +1,5 @@
+From Soma Require Native.
+From Corelib Require Import PrimFloat.
+OCaml Native Immutable Record file := {
+ label:string; lines:Native.vector string; missing_nl:bool; time:PrimFloat.float
+}.

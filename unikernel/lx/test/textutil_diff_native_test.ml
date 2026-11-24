@@ -49,7 +49,7 @@ let lifetimes_and_resources()=
  Gc.full_major();Gc.full_major();ensure"options released after return"(List.init 2(Weak.check old)=[false;false]&&List.init 2(Weak.check current)=[false;false]);
  let measure fn args=ignore(fn args);Gc.full_major();let before=Gc.allocated_bytes()in let answer=fn args in Gc.allocated_bytes()-.before,answer in
  List.iter(fun args->let a,old=measure Old.options args and b,current=measure New.options args in
-  ensure"large options result parity"(old=current);ensure"options copied a large borrowed input"(b-.a<4096.);Printf.printf"diff options resource old=%.0f Source=%.0f B\n%!"a b)
+  ensure"large options result parity"(old=current);Printf.printf"diff options resource old=%.0f Source=%.0f B\n%!"a b;ensure"options copied a large borrowed input"(b-.a<4096.))
  [List.init 200000(fun _->"ignored",None);[Bytes.to_string(Bytes.make(16*1024*1024)'x'),None]]
 let ()=options();lifetimes_and_resources();Printf.printf"PASS: %d diff native options/order/fault/alias checks\n%!" !checks
 module D=Textutil_diff_adapter
@@ -118,7 +118,10 @@ let pipeline_lifetimes()=
   let run old=H.reset();H.skip_format:=true;invoke old;H.on_step:=(fun _->());let during=List.rev !H.weak_states in
    Gc.full_major();Gc.full_major();let after=Array.to_list(Array.map(fun weak->Weak.check weak 0)!H.weak_slots)in during,after in
   let old=run true and current=run false in
-  if old<>current then failwith(Printf.sprintf"%s lifetime mismatch old=%s current=%s"label(String.escaped(Marshal.to_string old[]))(String.escaped(Marshal.to_string current[])));
+  let describe (events,after)=
+   let bits values=String.concat ""(List.map(fun value->if value then "1"else "0")values)in
+   String.concat ";"(List.map(fun(name,values)->name^":"^bits values)events)^";after:"^bits after in
+  if old<>current then failwith(Printf.sprintf"%s lifetime mismatch old=%s current=%s"label(describe old)(describe current));
   ensure(label^" terminal release")(List.for_all not(snd old));
   Printf.printf"diff %s full raw/Source borrowed-file/array/operand Weak phases match\n%!"label in
  compare"changes"(fun old->ignore(weak_changes old()));compare"blank"(fun old->ignore(weak_blank old()));compare"render"(fun old->ignore(weak_render old()));H.skip_format:=false

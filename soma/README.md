@@ -1754,7 +1754,20 @@ Myers/block sequencing, blank-range scanning and render selection (34 total
 contracts; 178,027 native and 178,039 bytecode checks). Native field projection
 keeps the original comparison call shape so immutable-field load timing remains
 faithful around observable array primitives. Option key literals retain their
-separate native occurrence roles. `textutil_sort_command.soma` owns generic
+separate native occurrence roles. The native execution, callback factories and
+complete VFS/Lwt command boundary now also live in Soma; the production
+`textutil_diff_command_adapter.ml` is removed. A frozen byte-for-byte copy of
+the old adapter and a test-only naming facade remain independent test fixtures.
+The file layout comes from a shared immutable Soma record schema used by the
+formatter ABI. Direct callbacks and promises retain their borrowed identities;
+`Vfs.now` is read at each clock call, and resolution filters only `Vfs.Err`.
+Native and bytecode tests cover command/output/error phases, callback context,
+provider/map/bind/apply exceptions, delayed completion and cancellation,
+incoming action/mapping lifetimes and 100,001 synchronous steps. The 200,000-line
+and million-block allocation checks retain their existing limits. Supporting
+native callback, record projection and borrowed-scope capabilities live in the
+Soma compiler/runtime, rather than new Kykeon forwarding implementations.
+`textutil_sort_command.soma` owns generic
 hash-pair construction, sorting and payload projection (16 total contracts,
 426 checks per backend),
 including the original polymorphic payload tie-break and functional-value

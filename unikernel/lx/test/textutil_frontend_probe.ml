@@ -95,6 +95,8 @@ module Diff=struct
 end
 module Diff_policy=struct
  include Textutil_diff_command
+ let native_run=Diff.run
+ let native_error=Diff.error
  let rewrite_arguments args=emit"diff-arguments"[alias expected_arguments args];let rewritten=Textutil_diff_command.rewrite_arguments args in expected_parser_arguments:=Some(Obj.repr rewritten);rewritten
 end
 module Mktemp=struct include Real_mktemp let run ctx opts files=runner"mktemp"Real_mktemp.run ctx opts files end

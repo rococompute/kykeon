@@ -40,7 +40,7 @@ let blocks edits = List.map native_block (P.blocks edits)
 let range_u = P.range_u native
 let range_n = P.range_n native
 
-type dfile = {label:string;lines:string array;missing_nl:bool;time:float}
+type dfile = Soma_owned_a852fd965247713d503d7c9a0bcb8bd12b9edbb513a4f058e06dde128550e901.t = {label:string;lines:string array;missing_nl:bool;time:float}
 type 'keys lines = {line_length:'keys->int;line_get:'keys->int->string}
 let lines = {line_length=Array.length;line_get=Array.get}
 let policy_file time file = {P.file_label=file.label;file_lines=file.lines;file_missing_newline=file.missing_nl;file_time=time}

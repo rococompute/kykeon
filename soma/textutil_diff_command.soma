@@ -3,7 +3,9 @@
     traversal without introducing a recursion quota. Resolved-load and
     iteration barriers preserve native callback exception scope. *)
 Import shell_words shell_scan shell_glob textutil_core textutil_diff.
-From Corelib Require Import PrimInt63.
+From Corelib Require Import PrimInt63 PrimFloat.
+From Soma Require Native.
+Import diff_file diff_native.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith Lia.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -263,4 +265,321 @@ Definition command_start {F N H} options operands : command_action F N H :=
     | [] | [_] => Command_error ("diff: missing operand after '" ++ String.concat " " operands ++ "'" ++ newline ++
         "diff: Try 'diff --help' for more information." ++ newline) (Command_done two)
     | _::_::extra::_ => Command_error ("diff: extra operand '" ++ extra ++ "'" ++ newline) (Command_done two) end.
-Definition main := (@command_start,@command_step,@getopt_error,rewrite_arguments,directory_flags,comparison_key,blank_line,@prepare_options,is_last,keyed_line,@mapped_keys,@prepare_changes,@prepare_blank,@prepare_render).
+Definition policy_main := (@command_start,@command_step,@getopt_error,rewrite_arguments,directory_flags,comparison_key,blank_line,@prepare_options,is_last,keyed_line,@mapped_keys,@prepare_changes,@prepare_blank,@prepare_render).
+
+(** Readonly files share one generated native record with the formatter ABI.
+    The pure projection expression deliberately retains native argument order. *)
+Definition native_policy_block (block:Native.quadruple PrimInt63.int PrimInt63.int PrimInt63.int PrimInt63.int) :=
+ match block with Native.Quadruple os ol ns nl =>
+ {|old_start:=os;old_count:=ol;new_start:=ns;new_count:=nl|} end.
+Definition native_block block := Native.Quadruple
+ (old_start block)(old_count block)(new_start block)(new_count block).
+Definition native_file_lines (file:diff_file.file):=diff_file.lines file.
+Definition native_line_fields (length:Native.vector string->PrimInt63.int) options (file:diff_file.file) index line :=
+ comparison_key options (is_last index (length (diff_file.lines file))) (diff_file.missing_nl file) line.
+Definition native_make_file_program label lines missing time :=
+ Native.Bind (Native.Vector_of_list lines) (fun stored =>
+ Native.Return (diff_file.Build_file label stored missing time)).
+Definition native_make_file label lines missing time := Native.Export(native_make_file_program label lines missing time).
+Definition native_map_policy_blocks blocks := Native.Export
+ (Native.Bind (Native.Pure_callback native_policy_block) (fun mapper=>Native.List_map mapper blocks)).
+Definition native_map_native_blocks blocks := Native.Export
+ (Native.Bind (Native.Pure_callback native_block) (fun mapper=>Native.List_map mapper blocks)).
+Definition native_changes_program options (a b:diff_file.file) :=
+ Native.Borrowed_scope (options,(a,b))
+ (Native.Bind (Native.Pure_callback2 (native_line_fields (@Native.vector_word_size string) options a)) (fun first =>
+ Native.Bind (Native.Call_callback diff_native.mapi (first,diff_file.lines a)) (fun ka =>
+ Native.Bind (Native.Pure_callback2 (native_line_fields (@Native.vector_word_size string) options b)) (fun second =>
+ Native.Bind (Native.Call_callback diff_native.mapi (second,diff_file.lines b)) (fun kb =>
+ Native.Bind (Native.Call_callback diff_native.myers (ka,kb)) (fun edits =>
+ Native.Call_callback diff_native.blocks edits)))))) (fun blocks =>
+ Native.Bind (Native.Pure_callback native_policy_block) (fun mapper =>
+ Native.List_map mapper blocks)).
+Definition native_changes options a b := Native.Export (native_changes_program options a b).
+Definition native_blank_program (file:diff_file.file) start count :=
+ Native.Borrowed_scope (file,(start,count))
+ (Native.Call_callback diff_native.slice (diff_file.lines file,(start,count))) (fun selected =>
+ Native.Bind (Native.Pure_callback blank_line) (fun predicate =>
+ Native.Call_callback diff_native.all (predicate,selected))).
+Definition native_blank file start count := Native.Export (native_blank_program file start count).
+(** Allocate the shared pure mapper before accepting render operands. The
+    synchronous scope preserves incoming bytecode arguments through conversion
+    without retaining the consumed native list in a callback environment. *)
+Definition native_render_owned_program (iso_time:Native.callback PrimFloat.float string) :=
+ Native.Bind (Native.Pure_callback native_block) (fun mapper =>
+ Native.New_callback5 (fun _ (is_unified:bool) context (a b:diff_file.file) blocks =>
+ Native.Borrowed_scope (iso_time,(is_unified,(context,(a,(b,blocks)))))
+ (Native.List_map mapper blocks) (fun native_blocks =>
+ if is_unified then Native.Call_callback diff_native.format_unified (iso_time,(context,(a,(b,native_blocks))))
+ else Native.Call_callback diff_native.format_normal (a,(b,native_blocks))))).
+Definition native_render iso_time := Native.Export (native_render_owned_program iso_time).
+
+(** Native operations keep their real curried function ABI. Source owns all
+    stepping and promise boundaries; opaque handles have no logical evaluator. *)
+Module RuntimeBindings.
+Record operations (F N H:Type) := Operations {
+ lookup : Native.callback string (option(node_view N));
+ resolve : Native.callback string (option(node_view N));
+ entries : Native.callback N (list string);
+ sort_unique : Native.callback (list string) (list string);
+ basename : Native.callback string string;
+ stdin : Native.callback unit (promise string);
+ clock : Native.callback unit F;
+ read : Native.callback N (promise string);
+ mtime : Native.callback N F;
+ builtin : Native.callback string string;
+ make_file : Native.callback string (Native.callback (list string) (Native.callback bool (Native.callback F H)));
+ changes : Native.callback key_options (Native.callback H (Native.callback H (list change_block)));
+ blank : Native.callback H (Native.callback PrimInt63.int (Native.callback PrimInt63.int bool));
+ render : Native.callback bool (Native.callback PrimInt63.int (Native.callback H (Native.callback H (Native.callback (list change_block) string))));
+ out : Native.callback string (promise unit);
+ error : Native.callback string (promise unit)
+}.
+Arguments lookup {F N H} _.
+Arguments resolve {F N H} _.
+Arguments entries {F N H} _.
+Arguments sort_unique {F N H} _.
+Arguments basename {F N H} _.
+Arguments stdin {F N H} _.
+Arguments clock {F N H} _.
+Arguments read {F N H} _.
+Arguments mtime {F N H} _.
+Arguments builtin {F N H} _.
+Arguments make_file {F N H} _.
+Arguments changes {F N H} _.
+Arguments blank {F N H} _.
+Arguments render {F N H} _.
+Arguments out {F N H} _.
+Arguments error {F N H} _.
+End RuntimeBindings.
+Section NativeRuntime.
+Context {F N H:Type}.
+Variable ops:RuntimeBindings.operations F N H.
+Definition runtime_map_step {A:Type}(current:load_mapping F N A)
+ : Native.program (Native.progress (load_mapping F N A) (load_result F*(load_result F->A))) :=
+ match current with
+ | Map_loaded result next => Native.Return(Native.Finish(result,next))
+ | Map_clock next => Native.Borrowed_scope current
+   (Native.Bind(Native.Call_callback(RuntimeBindings.clock ops)tt)(fun value=>
+    Native.Invoke(fun _=>Native.opaque(current,value))(fun reply=>let '(_,value):=reply in Native.Return(next value))))
+   (fun following=>Native.Return(Native.Continue following))
+ | Map_time node next => Native.Borrowed_scope current
+   (Native.Bind(Native.Call_callback(RuntimeBindings.mtime ops)node)(fun value=>
+    Native.Invoke(fun _=>Native.opaque(current,value))(fun reply=>let '(_,value):=reply in Native.Return(next value))))
+   (fun following=>Native.Return(Native.Continue following))
+ end.
+Definition runtime_mapped_load_program {A:Type}(current:load_mapping F N A) := Native.Loop runtime_map_step current.
+Definition native_mapped_load {A:Type} current := Native.Export(@runtime_mapped_load_program A current).
+Definition runtime_advance {A:Type}(self:Native.callback (command_action F N H) (promise(Native.result PrimInt63.int (command_action F N H))))
+ (current:command_action F N H)(before:Native.program A)(next:A->command_action F N H) :=
+ Native.Borrowed_scope current (Native.Bind before(fun value=>
+ Native.Invoke(fun _=>Native.opaque(current,value))(fun reply=>let '(_,value):=reply in Native.Return(next value))))
+ (Native.Call_callback self).
+Definition runtime_loop_step (zero_time:F)
+ (self:Native.callback (command_action F N H) (promise(Native.result PrimInt63.int (command_action F N H))))
+ (current:command_action F N H) : Native.program(promise(Native.result PrimInt63.int (command_action F N H))) :=
+ match current with
+ | Command_done status => Native.Promise_return(Native.Ok status)
+ | Command_barrier next => Native.Promise_return(Native.Error next)
+ | Command_out text next => Native.Borrowed_scope current
+   (Native.Call_callback(RuntimeBindings.out ops)text)(fun pending=>
+   Native.Promise_bind(fun _=>pending)(fun _=>Native.Export(Native.Call_callback self next)))
+ | Command_error text next => Native.Borrowed_scope current
+   (Native.Call_callback(RuntimeBindings.error ops)text)(fun pending=>
+   Native.Promise_bind(fun _=>pending)(fun _=>Native.Export(Native.Call_callback self next)))
+ | Command_stdin next => Native.Borrowed_scope current
+   (Native.Bind(Native.Call_callback(RuntimeBindings.stdin ops)tt)(fun pending=>
+    Native.Promise_map(fun _=>pending)(fun (text:string)=>Native.Export(runtime_mapped_load_program(next text)))))
+   (fun mapped=>Native.Promise_bind(fun _=>mapped)(fun (pair:load_result F*(load_result F->command_action F N H))=>let '(result,next):=pair in
+    Native.Export(Native.Call_callback self(next result))))
+ | Command_read node next => Native.Borrowed_scope current
+   (Native.Bind(Native.Call_callback(RuntimeBindings.read ops)node)(fun pending=>
+    Native.Promise_map(fun _=>pending)(fun (text:string)=>Native.Export(runtime_mapped_load_program(next text)))))
+   (fun mapped=>Native.Promise_bind(fun _=>mapped)(fun (pair:load_result F*(load_result F->command_action F N H))=>let '(result,next):=pair in
+    Native.Export(Native.Call_callback self(next result))))
+ | Command_loaded result next => Native.Borrowed_scope current
+   (Native.Promise_return result)(fun pending=>Native.Promise_bind(fun _=>pending)(fun value=>
+    Native.Export(Native.Call_callback self(next value))))
+ | Command_iteration next => Native.Borrowed_scope current
+   (Native.Promise_apply(fun _=>Native.Export(Native.Call_callback self(next tt))))(fun pending=>
+   Native.Promise_bind(fun _=>pending)(fun (reply:Native.result PrimInt63.int (command_action F N H))=>Native.Export(match reply with
+    Native.Ok status=>Native.Promise_return(Native.Ok status)
+   |Native.Error next=>Native.Call_callback self next end)))
+ | Command_lookup path next => runtime_advance self current
+   (Native.Call_callback(RuntimeBindings.lookup ops)path) next
+ | Command_resolve path next => runtime_advance self current
+   (Native.Call_callback(RuntimeBindings.resolve ops)path) next
+ | Command_entries node next => runtime_advance self current
+   (Native.Call_callback(RuntimeBindings.entries ops)node) next
+ | Command_sort_unique names next => runtime_advance self current
+   (Native.Call_callback(RuntimeBindings.sort_unique ops)names) next
+ | Command_basename path next => runtime_advance self current
+   (Native.Call_callback(RuntimeBindings.basename ops)path) next
+ | Command_clock next => runtime_advance self current
+   (Native.Call_callback(RuntimeBindings.clock ops)tt) next
+ | Command_time node next => runtime_advance self current
+   (Native.Call_callback(RuntimeBindings.mtime ops)node) next
+ | Command_builtin name next => runtime_advance self current
+   (Native.Call_callback(RuntimeBindings.builtin ops)name) next
+ | Command_make_file label lines missing time next => runtime_advance self current
+   (Native.Call_callback4(RuntimeBindings.make_file ops)label lines missing time) next
+ | Command_changes options a b next => runtime_advance self current
+   (Native.Call_callback3(RuntimeBindings.changes ops)options a b) next
+ | Command_blank file start count next => runtime_advance self current
+   (Native.Call_callback3(RuntimeBindings.blank ops)file start count) next
+ | Command_render is_unified context a b blocks next => runtime_advance self current
+   (Native.Call_callback5(RuntimeBindings.render ops)is_unified context a b blocks) next
+ | phase => Native.Call_callback self(command_step zero_time phase)
+ end.
+Definition runtime_runner_program (zero_time:F) :=
+ Native.Bind(Native.New_callback(runtime_loop_step zero_time))(fun loop=>
+ Native.New_callback(fun (resume:Native.callback (command_action F N H)(promise PrimInt63.int)) (initial:command_action F N H)=>Native.Borrowed_scope initial
+  (Native.Call_callback loop initial)(fun pending=>
+   Native.Promise_bind(fun _=>pending)(fun (reply:Native.result PrimInt63.int (command_action F N H))=>Native.Export(match reply with
+    Native.Ok status=>Native.Promise_return status|Native.Error next=>Native.Call_callback resume next end))))).
+End NativeRuntime.
+Definition native_run_action_with {F N H:Type}(zero_time:F)(ops:RuntimeBindings.operations F N H) :=
+ Native.Export(runtime_runner_program ops zero_time).
+Definition native_run_with {F N H:Type}(zero_time:F)(ops:RuntimeBindings.operations F N H)
+ (options:command_options)(operands:list string) := Native.Export
+ (Native.Bind(runtime_runner_program ops zero_time)(fun runner=>
+ Native.Call_callback runner(@command_start F N H options operands))).
+
+Definition native_option_input := list(string*option string).
+Definition native_opt_y {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"y") next.
+Definition native_opt_e {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"e") next.
+Definition native_opt_c {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"c") next.
+Definition native_opt_C {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"C") next.
+Definition native_opt_version {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"version") next.
+Definition native_opt_Z {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"Z") next.
+Definition native_opt_b {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"b") next.
+Definition native_opt_w {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"w") next.
+Definition native_opt_i {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"i") next.
+Definition native_opt_strip_cr {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"strip-trailing-cr") next.
+Definition native_opt_B {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"B") next.
+Definition native_opt_N {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"N") next.
+Definition native_opt_r {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"r") next.
+Definition native_opt_s {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"s") next.
+Definition native_opt_q {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"q") next.
+Definition native_opt_u {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"u") next.
+Definition native_opt_U {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ Native.call_then diff_native.has (opts,"U") next.
+Definition native_opt_context {R:Type}(opts:native_option_input)(default:PrimInt63.int)(next:PrimInt63.int->Native.program R) :=
+ Native.call_then diff_native.int_value (opts,("U",default)) next.
+Definition native_opt_labels {R:Type}(opts:native_option_input)(next:list string->Native.program R) :=
+ Native.call_then diff_native.values(opts,"label")next.
+Definition native_opt_keys {R:Type}(opts:native_option_input)(next:list string->Native.program R) :=
+ Native.Bind(Native.Pure_callback (@fst string (option string)))(fun mapper=>Native.Bind(Native.List_map mapper opts)next).
+Definition native_unsupported_with {R:Type}(opts:native_option_input)(next:bool->Native.program R) :=
+ native_opt_y opts(fun y=>if y then next true else
+ native_opt_e opts(fun e=>if e then next true else
+ native_opt_c opts(fun c=>if c then next true else native_opt_C opts next))).
+Definition native_options_program(opts:native_option_input) : Native.program command_options :=
+ native_unsupported_with opts(fun unsupported=>
+ native_opt_version opts(fun version=>
+ native_opt_keys opts(fun keys=>
+ let flags:=directory_flags keys in
+ native_opt_Z opts(fun trailing_space=>
+ native_opt_b opts(fun space_change=>
+ native_opt_w opts(fun all_space=>
+ native_opt_i opts(fun ignore_case=>
+ native_opt_strip_cr opts(fun strip_cr=>
+ let key_flags:={|strip_cr:=strip_cr;ignore_case:=ignore_case;all_space:=all_space;
+ space_change:=space_change;trailing_space:=trailing_space|} in
+ native_opt_labels opts(fun labels=>
+ native_opt_B opts(fun ignore_blank=>
+ native_opt_N opts(fun new_file=>
+ native_opt_r opts(fun recursive=>
+ native_opt_s opts(fun identical=>
+ native_opt_q opts(fun brief=>
+ native_opt_context opts 3%uint63(fun context=>
+ native_opt_u opts(fun u=>
+ let finish unified:=Native.Return {|unified:=unified;context:=context;brief:=brief;identical:=identical;
+ recursive:=recursive;new_file:=new_file;ignore_blank:=ignore_blank;labels:=labels;
+ key_flags:=key_flags;flags:=flags;version:=version;unsupported:=unsupported|} in
+ if u then finish true else native_opt_U opts finish)))))))))))))))).
+Definition native_options opts:=Native.Export(native_options_program opts).
+
+Definition native_view_program (node:diff_native.node) : Native.program (node_view diff_native.node) :=
+ Native.call_then diff_native.node_kind_value node(fun kind=>
+ Native.call_then diff_native.directory kind(fun directory=>
+ if directory then Native.Return {|node_handle:=node;kind:=Node_directory|} else
+ Native.call_then diff_native.character kind(fun character=>
+ if character then Native.Return {|node_handle:=node;kind:=Node_character|} else
+ Native.call_then diff_native.builtin kind(fun builtin=>
+ Native.Return {|node_handle:=node;kind:=match builtin with Some name=>Node_builtin name|None=>Node_regular end|})))).
+Definition native_view node:=Native.Export(native_view_program node).
+Definition native_lookup_program (ctx:diff_native.command_context)(path:string) :=
+ Native.call_then diff_native.cwd ctx(fun cwd=>
+ Native.call_then diff_native.lookup(cwd,path)(fun found=>match found with
+ |None=>Native.Return None
+ |Some node=>Native.Bind(native_view_program node)(fun view=>Native.Return(Some view))end)).
+Definition native_resolve_program (ctx:diff_native.command_context)(path:string) :=
+ Native.call_then diff_native.cwd ctx(fun cwd=>
+ Native.Bind(Native.Protect
+  (Native.call_then diff_native.resolve(cwd,path)(fun pair=>Native.Return(Native.Ok pair)))
+  (fun error=>Native.Return(Native.Error error)))
+ (fun reply=>match reply with
+ |Native.Ok resolved=>let '(node,_):=resolved in Native.Bind(native_view_program node)(fun view=>Native.Return(Some view))
+ |Native.Error error=>Native.call_then diff_native.filesystem_error error(fun code=>match code with
+   Some _=>Native.Return None|None=>Native.Throw error end)end)).
+Definition native_entries_program (node:diff_native.node) :=
+ Native.call_then diff_native.entries node(fun entries=>
+ Native.Bind(Native.Pure_callback (@fst string diff_native.node))(fun mapper=>Native.List_map mapper entries)).
+Definition native_clock_program (_:unit) :=
+ Native.call_then diff_native.clock tt(fun cell=>
+ Native.Bind(Native.Read_reference cell)(fun clock=>Native.Call_callback clock tt)).
+Definition native_operations_program (ctx:diff_native.command_context)(iso_time:Native.callback PrimFloat.float string)
+ : Native.program(RuntimeBindings.operations PrimFloat.float diff_native.node diff_file.file) :=
+ Native.call_then diff_native.error ctx(fun error=>
+ Native.call_then diff_native.out ctx(fun out=>
+ Native.Bind(native_render_owned_program iso_time)(fun render=>
+ Native.Bind(Native.New_callback3(fun _ file start count=>native_blank_program file start count))(fun blank=>
+ Native.Bind(Native.New_callback3(fun _ options a b=>native_changes_program options a b))(fun changes=>
+ Native.Bind(Native.New_callback4(fun _ label lines missing time=>native_make_file_program label lines missing time))(fun make_file=>
+ Native.call_then diff_native.builtin_function tt(fun builtin=>
+ Native.Bind(Native.New_callback(fun _ node=>Native.Call_callback diff_native.node_time node))(fun mtime=>
+ Native.call_then diff_native.read_function tt(fun read=>
+ Native.Bind(Native.New_callback(fun _ unit=>native_clock_program unit))(fun clock=>
+ Native.call_then diff_native.stdin ctx(fun stdin=>
+ Native.call_then diff_native.basename_function tt(fun basename=>
+ Native.call_then diff_native.compare_string tt(fun compare=>
+ Native.Bind(Native.New_callback(fun _ names=>Native.Call_callback diff_native.sort_unique(compare,names)))(fun sort_unique=>
+ Native.Bind(Native.New_callback(fun _ node=>native_entries_program node))(fun entries=>
+ Native.Bind(Native.New_callback(fun _ path=>native_resolve_program ctx path))(fun resolve=>
+ Native.Bind(Native.New_callback(fun _ path=>native_lookup_program ctx path))(fun lookup=>
+ Native.Return {|RuntimeBindings.lookup:=lookup;RuntimeBindings.resolve:=resolve;
+ RuntimeBindings.entries:=entries;RuntimeBindings.sort_unique:=sort_unique;RuntimeBindings.basename:=basename;
+ RuntimeBindings.stdin:=stdin;RuntimeBindings.clock:=clock;RuntimeBindings.read:=read;RuntimeBindings.mtime:=mtime;
+ RuntimeBindings.builtin:=builtin;RuntimeBindings.make_file:=make_file;RuntimeBindings.changes:=changes;
+ RuntimeBindings.blank:=blank;RuntimeBindings.render:=render;RuntimeBindings.out:=out;RuntimeBindings.error:=error|}))))))))))))))))).
+Definition native_operations ctx iso_time:=Native.Export(native_operations_program ctx iso_time).
+Definition native_run (ctx:diff_native.command_context)(iso_time:Native.callback PrimFloat.float string)
+ (opts:native_option_input)(operands:list string) := Native.Export
+ (Native.Bind(native_options_program opts)(fun options=>
+ Native.Bind(native_operations_program ctx iso_time)(fun ops=>
+ Native.Bind(runtime_runner_program ops 0%float)(fun runner=>Native.Call_callback runner(command_start options operands))))).
+Definition native_error (ctx:diff_native.command_context)(iso_time:Native.callback PrimFloat.float string)(message:string) :=
+ let action:@command_action PrimFloat.float diff_native.node diff_file.file:=getopt_error message in Native.Export
+ (Native.Bind(native_operations_program ctx iso_time)(fun ops=>
+ Native.Bind(runtime_runner_program ops 0%float)(fun runner=>Native.Call_callback runner action))).
+Definition main := (policy_main,native_policy_block,native_block,native_line_fields,native_make_file,
+ native_changes,native_blank,native_render,native_file_lines,native_map_policy_blocks,native_map_native_blocks,
+ @native_mapped_load,@native_run_action_with,@native_run_with,native_options,
+ native_view,native_operations,native_run,native_error).

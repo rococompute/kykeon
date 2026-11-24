@@ -15,7 +15,7 @@ module DT = Textutil_date_adapter
 module SQ = Textutil_seq_adapter
 module MT = Textutil_mktemp_adapter
 module CS = Textutil_checksum_adapter
-module DC = Textutil_diff_command_adapter
+module DC = Textutil_diff_command
 module SC = Textutil_sort_command_adapter
 module ST = Textutil_stream_command_adapter
 module TC = Textutil_transform_command_adapter
@@ -44,13 +44,13 @@ let frontend_native = {
    runner_tr=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Tr opts operands);
    runner_paste=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Paste opts operands);
    runner_comm=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Comm opts operands);
-   runner_diff=(fun formatter ctx opts operands->DC.run ctx formatter opts operands);
+   runner_diff=(fun formatter ctx opts operands->DC.native_run ctx formatter opts operands);
    runner_cmp=(fun ctx opts operands->TC.run ctx Textutil_transform_command.Cmp opts operands);runner_mktemp=MT.run;
    runner_checksum=(fun algorithm ctx opts files->CS.run ctx algorithm opts files)};
   tac_text=P.tac_text;reverse_text=P.reverse_text;strftime=DT.strftime};
  getopt=(fun table args->getopt ?numeric:table.Textutil_options.numeric table.Textutil_options.options args);
  head_arguments=ST.head_arguments;diff_arguments=Textutil_diff_command.rewrite_arguments;
- invoke=(fun runner ctx opts operands->runner ctx opts operands);usage;diff_error=DC.error;sequence=SQ.run;
+ invoke=(fun runner ctx opts operands->runner ctx opts operands);usage;diff_error=DC.native_error;sequence=SQ.run;
  date_options=(fun ctx args->DT.options ~clock:(fun()-> !Vfs.now())
   ~reference:(fun path->Option.map(fun node->node.Vfs.mtime)(Vfs.lookup ~cwd:ctx.cwd path))args);
  inputs=read_inputs;output=(fun ctx text->ctx.out text);
