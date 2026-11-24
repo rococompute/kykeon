@@ -1,0 +1,13 @@
+(** The live VFS storage layouts shared by path, content and public callers. *)
+From Soma Require Import Native Handles.
+Import vfs_storage_native.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition memory_file contents length := Native.Export (
+  data <- Native.Call_callback make_mem (contents,length) ;;
+  Native.Call_callback make_file data).
+
+Definition inode_error errno := Native.Export (Native.Call_callback make_error errno).
+Definition inode_errno error := Native.Export (Native.Call_callback classify_error error).
+Definition main := (memory_file,inode_error,inode_errno).

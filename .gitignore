@@ -547,3 +547,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/guest_abi_bindings.mli
 /unikernel/lx/textutil_sort_native.ml
 /unikernel/lx/textutil_sort_native.mli
+
+/unikernel/lx/vfs_storage.ml
+/unikernel/lx/vfs_storage.mli
+/unikernel/lx/soma_algebraic_*.ml

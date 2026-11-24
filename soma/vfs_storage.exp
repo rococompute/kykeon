@@ -1,0 +1,5 @@
+Theorem memory_file_borrows_live_buffer : forall contents length,
+  memory_file contents length = Native.Export (
+    data <- Native.Call_callback make_mem (contents,length) ;;
+    Native.Call_callback make_file data).
+Proof. reflexivity. Qed.

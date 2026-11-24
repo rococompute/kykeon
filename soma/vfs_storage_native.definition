@@ -1,0 +1,21 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+Local Notation word := PrimInt63.int.
+OCaml Native External Type timestamp := "float".
+
+OCaml Native Algebraic vfs_storage := [
+  data := ["Disk" { off : word; size : word };
+           "Mem" { mutable b : buffer; mutable size : word }];
+  kind := ["File" { mutable data : data };
+           "Dir" Of [Native.table string node];
+           "Symlink" Of [string]; "Chr" Of [string]; "Builtin" Of [string]];
+  node := { ino : word; mutable kind : kind; mutable mode : word;
+            mutable mtime : timestamp; mutable nlink : word }
+] Exceptions ["Err" Of [word]].
+
+OCaml Native Inline Build make_file : data -> kind := "File" "data".
+OCaml Native Inline Build make_mem : buffer -> word -> data := "Mem" "b" "size".
+OCaml Native Constructor make_error : word -> exception_value := "Err" 1 In node.
+OCaml Native Case classify_error : exception_value -> option word := "Err" 1 In node.

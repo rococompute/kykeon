@@ -5,24 +5,7 @@
    ([Mem], after any write).  Some paths are "builtins": executing them runs an
    OCaml implementation (the dummy shell and its commands) instead of an ELF. *)
 
-type data =
-  | Disk of { off : int; size : int }
-  | Mem of { mutable b : Bytes.t; mutable size : int }
-
-type kind =
-  | File of { mutable data : data }
-  | Dir of (string, node) Hashtbl.t
-  | Symlink of string
-  | Chr of string (* device name: null, zero, urandom, tty *)
-  | Builtin of string (* name of an OCaml command *)
-
-and node = {
-  ino : int;
-  mutable kind : kind;
-  mutable mode : int; (* permission bits *)
-  mutable mtime : float;
-  mutable nlink : int;
-}
+include Vfs_storage.Storage
 
 let next_ino = ref 1
 
@@ -41,8 +24,6 @@ let root = mk (Dir (Hashtbl.create 16)) 0o755
 let disk : Blk.t option ref = ref None
 let now = ref (fun () -> 0.)
 
-exception Err of int (* errno *)
-
 let enoent = 2 and enotdir = 20 and eexist = 17 and eloop = 40 and eisdir = 21
 and enotempty = 39 and einval = 22
 
@@ -59,10 +40,10 @@ let content_operations () = {
   put_buffer=(fun record buffer -> match record with Mem memory -> memory.b <- buffer |Disk _ -> assert false);
   put_size=(fun record size -> match record with Mem memory -> memory.size <- size |Disk _ -> assert false);
   store_memory=(fun kind buffer size -> match kind with File file -> file.data <- Mem {b=buffer;size} |_->assert false);
-  make_file=(fun buffer size mode -> mk (File {data=Mem {b=buffer;size}}) mode);
+  make_file=(fun buffer size mode -> mk (Vfs_storage.memory_file buffer size) mode);
   clock=(fun () -> !now ());put_mtime=(fun node time -> node.mtime <- time);
   poke=Guest.poke_sub;disk=(fun () -> !disk);disk_read_string=Blk.read_string;
-  disk_read_guest=Blk.read_into_guest;error=(fun code -> Err code);
+  disk_read_guest=Blk.read_into_guest;error=Vfs_storage.inode_error;
 }
 let size node = Vfs_content.size (content_operations ()) node
 let s_ifmt node = Vfs_content.mode (content_operations ()) node
@@ -75,7 +56,7 @@ let path_operations () = {
   find=Hashtbl.find_opt;replace=Hashtbl.replace;allocate=Hashtbl.create;
   make=(fun table mode -> mk (Dir table) mode);clock=(fun () -> !now ());
   set_mtime=(fun node time -> node.mtime <- time);
-  error=(fun code -> Err code);classify=(function Err code -> Some code |_->None);
+  error=Vfs_storage.inode_error;classify=Vfs_storage.inode_errno;
 }
 let split = Vfs_path.split_native Vfs_path.native_lexical
 let normalize ~cwd path = Vfs_path.normalize Vfs_path.native_lexical cwd path
