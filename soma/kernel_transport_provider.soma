@@ -1,0 +1,45 @@
+(** Attach checked transport effects to live socket and network owners. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import net_state_native kernel_objects_native kernel_transport_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make random queue_write notify invalid owner network :=
+  Native.Export (
+    listen <- raw listen ;; to_receiver <- raw receive_callback ;; sender <- raw sender ;; async <- raw async ;;
+    allowed <- raw allowed ;; fetch <- raw dereference ;; get <- raw get ;; code <- raw code ;;
+    port <- raw port ;; generation <- raw generation ;; packets <- raw packets_of ;; add <- raw add ;;
+    set_port <- raw set_port ;; set_error <- raw set_error ;; set_generation <- raw set_generation ;;
+    set_eof <- raw set_eof ;; set_field <- raw set_field ;;
+    on_packet <- raw on_packet ;; perform <- raw perform ;; build <- raw build ;;
+    to_listen <- raw listen_function ;; to_send <- raw send_function ;;
+    build_again <- Native.New_callback
+      (fun self (_ : unit) =>
+        listen_on <- Native.New_callback (fun _ port =>
+          match network with
+          | None => Native.Invoke invalid Native.Return
+          | Some net =>
+              listener <- Native.New_callback3 (fun _ ip source data =>
+                plan <- Native.Invoke (fun _ => on_packet (generation owner) ip source data) Native.Return ;;
+                ops <- Native.Call_callback self tt ;;
+                Native.Invoke (fun _ => perform ops plan) Native.Return) ;;
+              Native.Invoke (fun _ => listen net port (to_receiver listener)) Native.Return
+          end) ;;
+        send_from <- Native.New_callback4 (fun _ source ip port data =>
+          match network with
+          | None => Native.Invoke invalid Native.Return
+          | Some net =>
+              deliver <- Native.New_callback (fun _ (_ : unit) =>
+                Native.Call_callback send_datagram (sender net, (source, (ip, (port, data))))) ;;
+              Native.Invoke (fun _ => async deliver) Native.Return
+          end) ;;
+        Native.Return (build
+          (fun ip port => fetch allowed ip port) (fun _ => code (get (random 1%uint63) 0%uint63))
+          (fun _ => port owner) (set_field set_port set_error set_generation set_eof owner)
+          (to_listen listen_on) (to_send send_from) (queue_write owner)
+          (fun ip port data => add (Native.Triple ip port data) (packets owner)) notify)) ;;
+    Native.Call_callback build_again tt).
+
+Definition main := make.

@@ -13,7 +13,9 @@ if "descriptor_kind descriptor_pipe descriptor_flow close_descriptor_flow notify
  raise SystemExit("expected checked descriptor provider to use the native close callback")
 close=once(r'let close_descriptor_flow s f =\s*(.*?)\n\nlet descriptor_effects',source)
 close="(fun s f -> "+close+")"
-write=once(r'queue_write\s*=\s*(.*?)\s*;\n\s*enqueue\s*=',source)
+if "Kernel_transport_provider.make Mirage_crypto_rng.generate queue_transport_write notify" not in source:
+ raise SystemExit("expected checked transport to use the native queue callback")
+write=once(r'let queue_transport_write k\s*=\s*(.*?)\n\nlet transport_effects',source)
 Path(sys.argv[2]).write_text('(* The socket layout included by production Kernel. *)\ninclude Kernel_objects.Layout\n')
 body='open Lwt.Infix\nopen Kernel_flow_native\nlet async_close : sock -> Net.flow -> unit = '+close+'\nlet queue_write (k:sock) = '+write+'\n'
 Path(sys.argv[3]).write_text('(* Actual production closures extracted without policy rewriting. *)\n'+body)

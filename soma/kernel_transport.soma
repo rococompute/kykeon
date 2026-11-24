@@ -76,6 +76,17 @@ Record effects := {
   notify : unit -> unit
 }.
 
+Definition set_field {S : Type}
+    (port error generation : S -> word -> unit) (eof : S -> bool -> unit) owner field value :=
+  match field with
+  | Transport_port => port owner value
+  | Transport_error => error owner value
+  | Transport_eof => eof owner (negb (PrimInt63.eqb value 0%uint63))
+  | Transport_generation => generation owner value
+  end.
+
+Definition build_effects := Build_effects.
+
 Section Execution.
 Variable ops : effects.
 Definition advance {A} (after : request A -> unit -> request A) (current : request A) :=
@@ -128,4 +139,4 @@ Definition perform {A} (current : request A) :=
   Native.Export (perform_program current).
 End Execution.
 
-Definition main := (policy_entries, @perform).
+Definition main := (policy_entries, @perform, @set_field, build_effects).

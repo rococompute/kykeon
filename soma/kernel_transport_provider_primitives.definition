@@ -1,0 +1,43 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import net_state_native kernel_objects_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation packet := (Native.triple string word string).
+Local Abbreviation packets := (queue packet).
+Local Abbreviation receiver := (string -> word -> string -> unit).
+Local Abbreviation permit := (string -> word -> bool).
+OCaml Native External Type effects := "Kernel_transport.effects".
+OCaml Native External Type field := "Kernel_transport.transport_field".
+OCaml Native External Type plan (A : Type) := "Kernel_transport.transport_action".
+OCaml Native Get AsFunction port : sock -> word := "lport".
+OCaml Native Get AsFunction generation : sock -> word := "sgen".
+OCaml Native Get AsFunction packets_of : sock -> packets := "udpq".
+OCaml Native Set AsFunction set_port : sock -> word -> unit := "lport".
+OCaml Native Set AsFunction set_error : sock -> word -> unit := "serr".
+OCaml Native Set AsFunction set_generation : sock -> word -> unit := "sgen".
+OCaml Native Set AsFunction set_eof : sock -> bool -> unit := "eof".
+OCaml Native Get AsFunction listen : t -> word -> receiver -> unit := "udp_listen".
+OCaml Native External Value receive_callback :
+  Native.callback string (Native.callback word (Native.callback string unit)) -> receiver := "Fun.id".
+OCaml Native Get AsFunction sender : t -> udp_sender := "udp_send".
+OCaml Native Apply send_datagram : udp_sender -> word -> string -> word -> string -> promise unit.
+OCaml Native External Value add : packet -> packets -> unit := "Queue.add".
+OCaml Native External Value allowed : reference permit := "Net.allowed".
+OCaml Native External Value dereference : reference permit -> permit := "Stdlib.(!)".
+OCaml Native External Value get : string -> word -> ascii := "String.get".
+OCaml Native External Value code : ascii -> word := "Char.code".
+OCaml Native External Value async : Native.callback unit (promise unit) -> unit := "Lwt.async".
+OCaml Native External Value on_packet : word -> string -> word -> string -> plan unit := "Kernel_transport.received".
+OCaml Native External Value perform : effects -> plan unit -> unit := "Kernel_transport.perform".
+OCaml Native External Value set_field : (sock -> word -> unit) -> (sock -> word -> unit) ->
+ (sock -> word -> unit) -> (sock -> bool -> unit) -> sock -> field -> word -> unit :=
+ "Kernel_transport.set_field".
+OCaml Native External Value listen_function : Native.callback word unit -> word -> unit := "Fun.id".
+OCaml Native External Value send_function :
+ Native.callback word (Native.callback string (Native.callback word (Native.callback string unit))) ->
+ word -> string -> word -> string -> unit := "Fun.id".
+OCaml Native External Value build : permit -> (unit -> word) -> (unit -> word) ->
+ (field -> word -> unit) -> (word -> unit) -> (word -> string -> word -> string -> unit) ->
+ (string -> Native.callback bool unit -> unit) -> receiver -> (unit -> unit) -> effects :=
+ "Kernel_transport.build_effects".

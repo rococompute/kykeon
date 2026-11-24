@@ -22,7 +22,7 @@ def instrument(text):
 
 if __name__=='__main__':
  source=Path(sys.argv[1]).read_text()
- a=source.index('module Object_io=');b=source.index('let rec transport_effects',a)
+ a=source.index('module Object_io=');b=source.index('let queue_transport_write',a)
  first=source[a:b]
  start=first.index('let object_io_native =')
  end=first.index('let io_source',start)

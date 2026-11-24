@@ -197,27 +197,16 @@ let io_effects th o ~write ~send ~retry =
       >|= Object_io_runtime.native_wait_result);
     retry }
 
-let rec transport_effects k network =
-  { Transport_runtime.allowed = (fun ip port -> !Net.allowed ip port);
-    random_byte = (fun () -> Char.code (Mirage_crypto_rng.generate 1).[0]);
-    port = (fun () -> k.lport);
-    set = (fun field value -> match field with
-      | Transport.Transport_port -> k.lport <- value
-      | Transport.Transport_error -> k.serr <- value
-      | Transport.Transport_eof -> k.eof <- value <> 0
-      | Transport.Transport_generation -> k.sgen <- value);
-    listen = (fun port -> match network with None -> assert false | Some net ->
-      net.Net.udp_listen port (fun ip port data ->
-        Transport_runtime.perform (transport_effects k network) (Transport.received k.sgen ip port data)));
-    send = (fun source_port ip port data -> match network with None -> assert false | Some net ->
-      Lwt.async (fun () -> net.Net.udp_send ~src_port:source_port ip port data));
-    queue_write = (fun data complete -> Kernel_flow_runtime.queue_write Kernel_flow_runtime.native_operators {
+let queue_transport_write k =
+  fun data complete -> Kernel_flow_runtime.queue_write Kernel_flow_runtime.native_operators {
       Kernel_flow_runtime.queue_flow=(fun (socket:sock)->socket.flow);
       queue_current=(fun (socket:sock)->socket.wq);queue_publish=(fun (socket:sock) promise->socket.wq<-promise);
       flow_write=(fun (flow:Net.flow) data->flow.Net.write data);no_flow=(fun()->assert false);
-    } k data complete);
-    enqueue = (fun ip port data -> Queue.add (ip,port,data) k.udpq);
-    notify }
+    } k data complete
+
+let transport_effects =
+  Kernel_transport_provider.make Mirage_crypto_rng.generate queue_transport_write notify
+    (fun () -> assert false)
 
 let object_io_effects = {
   Object_io_runtime.native=object_io_native;io=io_effects;

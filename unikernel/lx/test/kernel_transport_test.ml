@@ -1,3 +1,5 @@
+module Host_net = Net
+module Host_queue = Queue
 module T = Kernel_transport
 module Native = Kernel_transport_adapter
 module R = Ocaml_kernel_transport_reference
@@ -159,3 +161,53 @@ let () =
  incr checked;
  Printf.printf "PASS: %d total transport cases; 16 MiB packet, %d notifications, frozen %.0f B Source %.0f B\n%!"
   !checked branches frozen fresh
+
+let () =
+ let module Net = Host_net in
+ let module Queue = Host_queue in
+ let open Kernel_objects.Layout in
+ let open Kernel_transport in
+ let socket = {
+   domain=2;stype=2;flow=None;connecting=false;rx=Buffer.create 4;eof=false;serr=0;
+   lport=0;peer=None;udpq=Queue.create ();wq=Lwt.return_unit;sgen=7
+ } in
+ let listener = ref None in
+ let output = ref [] in
+ let notifications = ref 0 in
+ let network : Net.t = {
+   connect=(fun _ _ -> assert false);
+   udp_send=(fun ~src_port ip port data ->
+     output := (src_port,ip,port,data)::!output; Lwt.return_unit);
+   udp_listen=(fun port receive -> listener := Some (port,receive));
+   local_ip=(fun () -> "local")
+ } in
+ let random = Queue.create () in
+ Queue.add "\007" random;
+ Queue.add "\003" random;
+ let make net =
+   Kernel_transport_provider.make
+     (fun count -> assert (count = 1); Queue.take random)
+     (fun _ _ _ -> assert false) (fun () -> incr notifications)
+     (fun () -> raise Not_found) socket net in
+ let prior = !Net.allowed in
+ Fun.protect ~finally:(fun () -> Net.allowed := prior) (fun () ->
+   Net.allowed := (fun _ _ -> false);
+   let provider = make (Some network) in
+   let send = send_plan 2 0 false false false true None (Some ("server",9)) "body" 4 in
+   assert (perform provider send = -1 && socket.lport = 0);
+   Net.allowed := (fun ip port -> ip = "server" && port = 9);
+   assert (perform provider send = 4 && socket.lport = (32768 + 3 * 64 + 7));
+   let port,receive = Option.get !listener in
+   assert (port = socket.lport && !output = [(port,"server",9,"body")]);
+   socket.sgen <- 20;
+   let text = Bytes.to_string (Bytes.of_string "borrowed") in
+   receive "peer" 11 text;
+   let _,_,packet = Queue.take socket.udpq in
+   assert (packet == text && socket.sgen = 21 && !notifications = 1);
+   provider.set Transport_eof (-1);
+   provider.set Transport_error 19;
+   assert (socket.eof && socket.serr = 19);
+   let missing = make None in
+   (try missing.listen 0; assert false with Not_found -> ());
+   (try missing.send 0 "" 0 ""; assert false with Not_found -> ()));
+ print_endline "PASS: checked transport provider uses the live allowlist, socket, UDP listener and original payload."
