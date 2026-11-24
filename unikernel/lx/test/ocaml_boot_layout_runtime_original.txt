@@ -7,4 +7,3 @@ let lay_down_system () = Lx.Boot_layout.run {
   install_node=Lx.Vfs.install;lookup_node=Lx.Vfs.lookup ~cwd:"/";write_file=Lx.Vfs.write_file;
   read_broker=argument_getters.getter_broker;read_nameserver=argument_getters.getter_nameserver;parent_path=Filename.dirname;
 } Lx.Shell.builtins
-
