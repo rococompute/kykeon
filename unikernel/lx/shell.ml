@@ -102,7 +102,9 @@ let arith ~get ~set expr =
 let arith_io io expr = arith ~get:(io_get io) ~set:(set_var io) expr
 
 (* Interpret parameter-expansion effects; all operator decisions are Soma. *)
-let parameter_value = Shell_expand_runtime.parameter_value
+let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error spec =
+  Shell_expand_runtime.parameter_value ~nounset ~pos ~get
+    ~set:(fun name value -> ignore (set name value)) ~word ~pattern ~arith ~report_error spec
 
 (* ---------- words ----------
 

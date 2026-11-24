@@ -115,3 +115,13 @@ let () =
   assert (run (fun ~nounset ~pos ~get ~set -> R.var_value ~get ~set ~nounset ~pos) mode = run Shell.parameter_value mode)
  done;
  print_endline "PASS: parameter expansion preserves nested promise phases, exact faults and saved Lwt scope."
+
+let () =
+  let writes = ref [] in
+  let set key value = writes := (key, value) :: !writes; 17 in
+  let word = Lwt.return in
+  let get _ = None and report_error _ = Lwt.return_unit in
+  let arith _ = 0 in
+  let result = Shell.parameter_value ~nounset:false ~pos:[] ~get ~set ~word
+      ~pattern:word ~arith ~report_error "unset:=value" in
+  assert (Lwt.state result = Lwt.Return "value" && !writes = ["unset", "value"])
