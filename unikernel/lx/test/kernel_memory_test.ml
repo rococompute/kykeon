@@ -135,3 +135,42 @@ let () =
   failwith (Printf.sprintf "memory scope or terminal payload identity: frozen %s; checked %s"
     (show old) (show fresh));
  print_endline "PASS: exact frozen memory fault/result identities and high-state Weak phases."
+
+let () =
+  let module Layout = Kernel_proc_layout.Layout in
+  let module Memory = Kernel_memory in
+  let module Source = Kernel_memory_provider in
+  let pages = Hashtbl.create 4 in
+  let initial = Memory.space_initial 4096 91 pages in
+  let owner : Layout.hvm = { high_state = initial } in
+  let missing = Failure "missing borrowed parent table" in
+  let ops = Source.operations (fun _ _ -> None) (fun () -> raise missing)
+      Exit (fun _ _ _ -> ()) (fun _ _ _ -> ()) (fun _ _ _ -> false) (fun _ _ -> ()) in
+  assert (ops.lookup owner 9 = None);
+  ops.store_page owner 9 1024;
+  assert (Hashtbl.find pages 9 = 1024 && ops.lookup owner 9 = Some 1024);
+  assert (ops.count owner = 1 && ops.entries owner = [9, 1024]);
+  assert (try ignore (ops.parent_lookup owner 9); false with error -> error == missing);
+  let sibling_pages = Hashtbl.create 1 in
+  let sibling = Memory.space_fork 4096 92 8192 16384 sibling_pages (Some owner.high_state) in
+  owner.high_state <- sibling;
+  Hashtbl.replace pages 9 8192;
+  assert (ops.parent_lookup owner 9 = Some 8192 && ops.lookup owner 9 = None);
+  let chunks = [0x8000, 0x3000] and spare = [0x9000; 0xa000] in
+  ops.chunks owner chunks;
+  ops.spare owner spare;
+  ops.set_end owner 0xd000;
+  assert (owner.high_state.space_chunks == chunks && owner.high_state.space_spare == spare);
+  assert (Memory.live_pages owner.high_state == sibling_pages);
+  assert (Memory.live_pages initial == pages && initial.space_chunks <> chunks);
+  ops.store_page owner 2 8192;
+  ops.remove_page owner 2;
+  assert (Hashtbl.length sibling_pages = 0 && Hashtbl.find pages 9 = 8192);
+  let frozen (owner : Layout.hvm) value = owner.high_state <- Memory.space_with_cur owner.high_state value in
+  let allocated update =
+    let before = Gc.allocated_bytes () in
+    for step = 1 to 50_000 do update owner step done;
+    Gc.allocated_bytes () -. before in
+  let original = allocated frozen and generated = allocated ops.current in
+  assert (original = generated && owner.high_state.space_cur = 50_000);
+  Printf.printf "PASS: live high-memory owners, page table aliases, faults and allocation (%g B).\n" generated

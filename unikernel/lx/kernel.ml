@@ -364,21 +364,11 @@ type fimg = { span : int * int; segs : (int * int * bool) list; mutable refs : i
 
 let fixed_images : (int, fimg) Hashtbl.t = Hashtbl.create 4
 
-let in_resv h a = Policy.in_reservations a (h).high_state.Memory.space_resv
+let in_resv = Kernel_memory_provider.in_resv
 
-let memory_effects = {
-  Memory_runtime.allocate = (fun alignment length -> Mem.alloc ~align:alignment length);
-  fault=Guest.Fault;raw_memset=Guest.raw_memset;raw_memmove=Guest.raw_memmove;space_map=Guest.space_map;space_unmap=Guest.space_unmap;
-  snapshot = (fun h -> Memory.space_memory_view h.high_state);
-  current = (fun h value -> (let __kykeon_space_value = (value) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_cur __kykeon_space_target.high_state __kykeon_space_value)); set_end = (fun h value -> (let __kykeon_space_value = (value) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_cur_end __kykeon_space_target.high_state __kykeon_space_value));
-  spare = (fun h values -> (let __kykeon_space_value = (values) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_spare __kykeon_space_target.high_state __kykeon_space_value)); chunks = (fun h values -> (let __kykeon_space_value = (values) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_chunks __kykeon_space_target.high_state __kykeon_space_value));
-  lookup = (fun h page -> Hashtbl.find_opt (h).high_state.Memory.space_pages page);
-  parent_lookup = (fun h page -> match (h).high_state.Memory.space_parent_pages with Some pages -> Hashtbl.find_opt pages page | None -> assert false);
-  store_page = (fun h page frame -> Hashtbl.replace (h).high_state.Memory.space_pages page frame);
-  remove_page = (fun h page -> Hashtbl.remove (h).high_state.Memory.space_pages page);
-  count = (fun h -> Hashtbl.length (h).high_state.Memory.space_pages);
-  entries = (fun h -> Hashtbl.fold (fun page frame acc -> (page,frame)::acc) (h).high_state.Memory.space_pages [])
-}
+let memory_effects =
+  Kernel_memory_provider.operations (fun alignment length -> Mem.alloc ~align:alignment length)
+    (fun () -> assert false) Guest.Fault Guest.raw_memset Guest.raw_memmove Guest.space_map Guest.space_unmap
 
 let hvm_frame h = Memory_runtime.perform memory_effects (Memory.frame h (memory_effects.snapshot h) (fun value -> Memory.Memory_done value))
 
@@ -386,7 +376,7 @@ let hvm_page p address = Memory_runtime.perform memory_effects (Memory.page (p).
 
 let hvm_release h space address length = Memory_runtime.perform memory_effects (Memory.release h space address length)
 
-let resv_remove h a len = (let __kykeon_space_value = (Policy.remove_ranges a len (h).high_state.Memory.space_resv) in let __kykeon_space_target = (h) in __kykeon_space_target.high_state <- Memory.space_with_resv __kykeon_space_target.high_state __kykeon_space_value)
+let resv_remove = Kernel_memory_provider.remove_reservation
 
 let high_init_effects = {
   Kernel_high_init.read_root=(fun p -> p.process_state.Process.proc_space);

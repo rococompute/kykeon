@@ -36,6 +36,9 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'kernel_memory_provider': ("kernel_memory_provider", {"replace_passes_through_the_current_owner"},
+                               {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     "vfs_root_runtime": ("vfs_root_runtime", {
         "construct_uses_the_original_counter_cell", "default_lookup_keeps_the_supplied_directory",
         "default_file_creation_borrows_the_input",
@@ -2856,6 +2859,8 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'kernel_memory_provider': ("kernel_proc_layout_native.definition", "kernel_memory_provider_primitives.definition"),
+
     "vfs_root_runtime": ("vfs_storage_native.definition", "vfs_root_native.definition",
     "vfs_projection_primitives.definition", "vfs_content_native.definition", "vfs_path_native.definition", "vfs_path_primitives.definition"),
     'pinbox_transport_runtime': ("pinbox_transport_primitives.definition",),

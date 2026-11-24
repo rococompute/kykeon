@@ -1,0 +1,66 @@
+(** The live owner of high memory and its original machine page table. *)
+From Corelib Require Import PrimInt63.
+From Soma Require Import Native.
+From Stdlib Require Import List.
+Import kernel_proc_layout_native kernel_memory_provider_primitives.
+Import ListNotations.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition replace_field {P S A : Type} (get : P -> S) (put : P -> S -> unit)
+    (patch : S -> A -> S) owner value :=
+  put owner (patch (get owner) value).
+
+Definition collect_page (page frame : PrimInt63.int)
+    (old : list (PrimInt63.int * PrimInt63.int)) := (page,frame) :: old.
+
+Definition operations :=
+  Native.Export (
+    get <- Native.Call_callback load_state tt ;;
+    put <- Native.Call_callback store_state tt ;;
+    view <- Native.Call_callback describe tt ;;
+    pages <- Native.Call_callback memory_pages tt ;;
+    parents <- Native.Call_callback inherited_pages tt ;;
+    current <- Native.Call_callback with_current tt ;;
+    ending <- Native.Call_callback with_end tt ;;
+    spare <- Native.Call_callback with_spare tt ;;
+    chunks <- Native.Call_callback with_chunks tt ;;
+    lookup <- Native.Call_callback find_page tt ;;
+    insert <- Native.Call_callback store_page tt ;;
+    delete <- Native.Call_callback remove_page tt ;;
+    length <- Native.Call_callback count_pages tt ;;
+    fold <- Native.Call_callback fold_pages tt ;;
+    build <- Native.Call_callback build tt ;;
+    Native.Return (fun allocate missing fault memset memmove map unmap =>
+      build allocate (fun owner => view (get owner))
+        (replace_field get put current) (replace_field get put ending)
+        (replace_field get put spare) (replace_field get put chunks)
+        (fun owner page => lookup (pages (get owner)) page)
+        (fun owner page => match parents (get owner) with
+          | Some table => lookup table page | None => missing tt end)
+        (fun owner page frame => insert (pages (get owner)) page frame)
+        (fun owner page => delete (pages (get owner)) page)
+        (fun owner => length (pages (get owner)))
+        (fun owner => fold collect_page (pages (get owner)) [])
+        fault memset memmove map unmap)).
+
+Definition in_resv :=
+  Native.Export (
+    get <- Native.Call_callback load_state tt ;;
+    reservations <- Native.Call_callback memory_reservations tt ;;
+    contains <- Native.Call_callback inside tt ;;
+    Native.Return (fun owner address => contains address (reservations (get owner)))).
+
+Definition remove_reservation :=
+  Native.Export (
+    get <- Native.Call_callback load_state tt ;;
+    put <- Native.Call_callback store_state tt ;;
+    reservations <- Native.Call_callback memory_reservations tt ;;
+    with_reservations <- Native.Call_callback with_reservations tt ;;
+    remove <- Native.Call_callback remove tt ;;
+    Native.Return (fun owner address length =>
+      let ranges := remove address length (reservations (get owner)) in
+      replace_field get put with_reservations owner ranges)).
+
+Definition main := (operations, in_resv, remove_reservation).

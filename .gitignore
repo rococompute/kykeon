@@ -743,3 +743,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/pinbox_transport_runtime.ml
 
 /unikernel/lx/pinbox_transport_runtime.mli
+
+/unikernel/lx/kernel_memory_provider.ml
+
+/unikernel/lx/kernel_memory_provider.mli

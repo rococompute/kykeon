@@ -172,4 +172,8 @@ Definition perform {A} (ops : effects) (plan : memory_action H A) := Native.Expo
   run <- Native.New_callback (perform_step ops) ;;
   Native.Borrowed_scope plan (Native.Call_callback run plan) Native.Return).
 End Execution.
-Definition main := (policy_entries,@perform).
+Definition build_effects := @Build_effects.
+Definition live_pages {P : Type} (state : space_state P) := space_pages state.
+Definition parent_pages {P : Type} (state : space_state P) := space_parent_pages state.
+Definition reservations {P : Type} (state : space_state P) := space_resv state.
+Definition main := (policy_entries,@perform,@build_effects,@live_pages,@parent_pages,@reservations).

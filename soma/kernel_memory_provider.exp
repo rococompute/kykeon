@@ -1,0 +1,5 @@
+Theorem replace_passes_through_the_current_owner :
+  forall (P S A : Type) (get : P -> S) (put : P -> S -> unit)
+    (patch : S -> A -> S) owner value,
+  replace_field get put patch owner value = put owner (patch (get owner) value).
+Proof. reflexivity. Qed.

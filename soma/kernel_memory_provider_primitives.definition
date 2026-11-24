@@ -1,0 +1,36 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import kernel_proc_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation table := (Native.table word word).
+Local Abbreviation state := (high_state table).
+Local Abbreviation ranges := (list (word * word)%type).
+OCaml Native External Type snapshot := "Kernel_memory.high_state".
+OCaml Native External Type effects (H : Type) := "Kernel_memory.effects".
+OCaml Native Get AsFunction load_state : hvm -> state := "high_state".
+OCaml Native Set AsFunction store_state : hvm -> state -> unit := "high_state".
+OCaml Native External Value describe : state -> snapshot := "Kernel_memory.space_memory_view".
+OCaml Native External Value memory_pages : state -> table := "Kernel_memory.live_pages".
+OCaml Native External Value inherited_pages : state -> option table := "Kernel_memory.parent_pages".
+OCaml Native External Value memory_reservations : state -> ranges := "Kernel_memory.reservations".
+OCaml Native External Value with_current : state -> word -> state := "Kernel_memory.space_with_cur".
+OCaml Native External Value with_end : state -> word -> state := "Kernel_memory.space_with_cur_end".
+OCaml Native External Value with_spare : state -> list word -> state := "Kernel_memory.space_with_spare".
+OCaml Native External Value with_chunks : state -> ranges -> state := "Kernel_memory.space_with_chunks".
+OCaml Native External Value with_reservations : state -> ranges -> state := "Kernel_memory.space_with_resv".
+OCaml Native External Value inside : word -> ranges -> bool := "Kernel_policy.in_reservations".
+OCaml Native External Value remove : word -> word -> ranges -> ranges := "Kernel_policy.remove_ranges".
+OCaml Native External Value find_page : table -> word -> option word := "Hashtbl.find_opt".
+OCaml Native External Value store_page : table -> word -> word -> unit := "Hashtbl.replace".
+OCaml Native External Value remove_page : table -> word -> unit := "Hashtbl.remove".
+OCaml Native External Value count_pages : table -> word := "Hashtbl.length".
+OCaml Native External Value fold_pages : (word -> word -> ranges -> ranges) -> table -> ranges -> ranges := "Hashtbl.fold".
+OCaml Native External Value build :
+  (word -> word -> option word) -> (hvm -> snapshot) -> (hvm -> word -> unit) -> (hvm -> word -> unit) ->
+  (hvm -> list word -> unit) -> (hvm -> ranges -> unit) -> (hvm -> word -> option word) ->
+  (hvm -> word -> option word) -> (hvm -> word -> word -> unit) -> (hvm -> word -> unit) ->
+  (hvm -> word) -> (hvm -> ranges) -> exception_value ->
+  (word -> word -> word -> unit) -> (word -> word -> word -> unit) ->
+  (word -> word -> word -> bool) -> (word -> word -> unit) -> effects hvm := "Kernel_memory.build_effects".
