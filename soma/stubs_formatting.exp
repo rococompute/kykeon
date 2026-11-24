@@ -1,0 +1,9 @@
+Theorem rendering_stays_inside_debug_callback : forall render,
+  debug render = Native.Export (
+    Native.Bind (Native.Call_callback trace_format tt) (fun message_format =>
+    Native.Bind
+      (Native.New_callback (fun _ writer =>
+        Native.Bind (Native.Invoke render Native.Return) (fun text =>
+          Native.Call_callback write_message (writer,(None,(None,(message_format,text)))))))
+      (Native.Call_callback log_debug))).
+Proof. reflexivity. Qed.

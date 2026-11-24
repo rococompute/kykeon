@@ -296,3 +296,34 @@ let () =
  assert_traces "grammar buffer" grammar_borrow [()];
  assert_traces "write payload" write_borrow [false; true];
  print_endline "PASS: frozen and generated grammar buffers and ready/pending write payload Weak lifetimes matched"
+
+let () =
+ let prior_level = Logs.level () and prior_reporter = Logs.reporter () in
+ let old_debug render = Logs.debug (fun m -> m "stub: %s" (render ())) in
+ let events = ref [] in
+ let marker = Failure "native debug renderer" in
+ let reporter = { Logs.report = (fun _ _ ~over k message ->
+   message (fun ?header:_ ?tags:_ fmt ->
+     Format.kasprintf (fun text -> events := text :: !events; over (); k ()) fmt)) } in
+ let run debug level fail =
+   Logs.set_level level;
+   events := [];
+   let phase = try
+     debug (fun () ->
+       events := "render" :: !events;
+       if fail then raise marker;
+       "borrowed input\nwith line");
+     false
+   with error when error == marker -> true in
+   phase, List.rev !events
+ in
+ Fun.protect
+   (fun () ->
+     Logs.set_reporter reporter;
+     List.iter (fun level ->
+       List.iter (fun fail ->
+         assert (run old_debug level fail = run Stubs_formatting.debug level fail)
+       ) [false; true]
+     ) [None; Some Logs.Info; Some Logs.Debug])
+   ~finally:(fun () -> Logs.set_level prior_level; Logs.set_reporter prior_reporter);
+ Printf.printf "PASS: actual Logs filtering, rendering order, bytes and exception identity.\n%!"

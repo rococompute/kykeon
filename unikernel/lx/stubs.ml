@@ -28,10 +28,7 @@ module Policy = Stubs_policy
 
 type rule = Policy.rule = { prefix : string list; rc : int; out : string; err : string }
 
-let native, storage, runtime_native = Stubs_policy_native.make_native
-    (fun status cwd joined -> Printf.sprintf "%d\t%s\t%s\n" status cwd joined)
-    (fun name ->
-      Printf.sprintf "sh: %s: command not found (kykeon: this unikernel has no %s; nothing ran)\n" name name)
+let native, storage, runtime_native = Stubs_formatting.native
 
 let rules_path = Policy.rules_path
 let log_path = Policy.log_path
@@ -45,7 +42,7 @@ let find = Policy.find
 let git_args = Policy.git_args native
 
 let runtime_storage = Stubs_policy_native.make_storage parse_line
-    (fun render -> Logs.debug (fun m -> m "stub: %s" (render ())))
+    Stubs_formatting.debug
     (fun name mode -> Vfs.mk (Vfs.Builtin name) mode)
 
 let file_rules () = Policy.runtime_file_rules runtime_native runtime_storage ()

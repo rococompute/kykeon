@@ -1,0 +1,23 @@
+(** Keep the raw formatting calls and defer debug rendering until Logs
+    invokes the registered message formatter. *)
+From Soma Require Import Native.
+Import stubs_formatting_native.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition native := Native.Export (
+  record_line <- Native.Call_callback format_record tt ;;
+  missing_line <- Native.Call_callback format_missing tt ;;
+  missing <- Native.Pure_callback (fun name => missing_line name name) ;;
+  Native.Call_callback make_native (record_line,missing)).
+
+Definition debug_program render :=
+  message_format <- Native.Call_callback trace_format tt ;;
+  handler <- Native.New_callback (fun _ writer =>
+    text <- Native.Invoke render Native.Return ;;
+    Native.Call_callback write_message (writer,(None,(None,(message_format,text))))) ;;
+  Native.Call_callback log_debug handler.
+Definition debug render := Native.Export (debug_program render).
+
+Definition main := (native,debug).

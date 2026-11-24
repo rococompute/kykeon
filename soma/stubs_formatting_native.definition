@@ -1,0 +1,37 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+
+OCaml Native External Type grammar_intrinsics := "Stubs_policy.intrinsics".
+OCaml Native External Type grammar_storage := "Stubs_policy.buffer_operations".
+OCaml Native External Type runtime_intrinsics := "Stubs_policy.runtime_intrinsics".
+OCaml Native External Type formatter := "Format.formatter".
+OCaml Native External Type log_tags := "Logs.Tag.set".
+OCaml Native External Type format (A : Type; B : Type; C : Type; D : Type) := "format4".
+
+OCaml Native External Value format_record :
+  PrimInt63.int -> string -> string -> string :=
+  "Printf.sprintf" With "%d	%s	%s
+".
+OCaml Native External Value format_missing :
+  string -> string -> string :=
+  "Printf.sprintf" With "sh: %s: command not found (kykeon: this unikernel has no %s; nothing ran)
+".
+OCaml Native External Value trace_format :
+  format (string -> unit) formatter unit unit :=
+  "format_of_string" With "stub: %s".
+
+OCaml Native Callable message Optional header tags :=
+  forall (header : option string) (tags : option log_tags),
+  format (string -> unit) formatter unit unit -> string -> unit.
+OCaml Native Apply write_message :
+  message -> option string -> option log_tags ->
+  format (string -> unit) formatter unit unit -> string -> unit.
+OCaml Native External Callback log_debug : Native.callback message unit -> unit :=
+  "Logs.debug".
+
+OCaml Native External Callback make_native :
+  (PrimInt63.int -> string -> string -> string) ->
+  Native.callback string string ->
+  Native.triple grammar_intrinsics grammar_storage runtime_intrinsics :=
+  "Stubs_policy_native.make_native".
