@@ -1272,6 +1272,10 @@ MODULES = {
         'returned_syscall_continues_remaining_batch',
         'failed_syscall_state_is_forwarded',
         'pending_syscall_restarts_fresh_batch_after_finish',
+        'native_page_continuation_is_outside_recovery',
+        'native_scope_tails_into_provider',
+        'native_ready_await_binds_original_promise',
+        'native_runtime_restarts_without_budget',
     }, {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'workspace_apply': ('workspace_apply', {
         'top_level_jj_is_guest_only',

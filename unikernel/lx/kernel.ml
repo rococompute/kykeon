@@ -1116,10 +1116,9 @@ let dump th =
         (r Guest.r_esr) (r Guest.r_far) (r Guest.r_pc) (r Guest.r_sp) (r 30) (r 0) (r 1) (r 2))
 
 module Runtime = Kernel_runtime
-module Runtime_runtime = Kernel_runtime_adapter
 let runtime_config = {Runtime.runtime_high_base=Guest.high_base;runtime_esr=Guest.r_esr;runtime_far=Guest.r_far;runtime_pc=Guest.r_pc}
 let runtime_effects = {
-  Runtime_runtime.alive=(fun th -> th.alive);pending=(fun th -> th.pending<>[]);deliver_pending;
+  Runtime.alive=(fun th -> th.alive);pending=(fun th -> th.pending<>[]);deliver_pending;
   scope=(fun th body -> Guest.with_space th.proc.process_state.Process.proc_gspace body);
   enter=(fun th -> Guest.enter_space th.ctx th.proc.process_state.Process.proc_space);
   get=(fun th index -> Guest.get th.ctx index);set=(fun th index value -> Guest.set th.ctx index value);increment=(fun () -> incr syscalls);
@@ -1137,8 +1136,8 @@ let runtime_effects = {
   console=(fun signo -> Guest.console_write (Printf.sprintf "\r\n[kykeon] guest killed by signal %d; see log above\r\n" signo));
   exit=(fun th status -> proc_exit th.proc status);async=Lwt.async
 }
-let run th = Runtime_runtime.run runtime_effects runtime_config th
-let spawn_thread th = Runtime_runtime.spawn runtime_effects runtime_config th
+let run th = Runtime.run runtime_effects runtime_config th
+let spawn_thread th = Runtime.spawn_thread runtime_effects runtime_config th
 let () = spawn_thread_ref := spawn_thread
 let () = do_execve_ref := do_execve
 

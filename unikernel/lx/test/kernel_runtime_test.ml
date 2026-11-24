@@ -1,10 +1,10 @@
 module S=Kernel_runtime
-module A=Kernel_runtime_adapter
+module Frozen=Kernel_runtime_adapter
 module R=Ocaml_kernel_runtime_reference
 open R
 let config={S.runtime_high_base=Guest.high_base;runtime_esr=Guest.r_esr;runtime_far=Guest.r_far;runtime_pc=Guest.r_pc}
-let effects={
- A.alive=R.get_alive;pending=R.has_pending;deliver_pending=R.deliver_pending;
+let frozen_effects={
+ Frozen.alive=R.get_alive;pending=R.has_pending;deliver_pending=R.deliver_pending;
  scope=(fun thread body->Guest.with_space(R.get_gspace thread)body);enter=(fun thread->Guest.enter_space thread.ctx(R.get_space thread));
  get=(fun thread index->Guest.get thread.ctx index);set=(fun thread index value->Guest.set thread.ctx index value);increment;
  syscall;classify=(function Guest.Fault->S.Runtime_guest_fault|error->S.Runtime_other error);
@@ -19,6 +19,38 @@ let effects={
  console=(fun signo->Guest.console_write(Printf.sprintf"\r\n[kykeon] guest killed by signal %d; see log above\r\n"signo));
  exit=(fun thread status->R.proc_exit thread.proc status);async=R.async
 }
+let generated_effects (frozen_effects : (_, _) Frozen.effects) = {
+  S.alive=frozen_effects.alive;
+  pending=frozen_effects.pending;
+  deliver_pending=frozen_effects.deliver_pending;
+  scope=frozen_effects.scope;
+  enter=frozen_effects.enter;
+  get=frozen_effects.get;
+  set=frozen_effects.set;
+  increment=frozen_effects.increment;
+  syscall=frozen_effects.syscall;
+  classify=frozen_effects.classify;
+  state=frozen_effects.state;
+  pause=frozen_effects.pause;
+  trace=frozen_effects.trace;
+  log_error=frozen_effects.log_error;
+  log_result=frozen_effects.log_result;
+  log_block=frozen_effects.log_block;
+  log_signal=frozen_effects.log_signal;
+  dump=frozen_effects.dump;
+  hvm=frozen_effects.hvm;
+  cow=frozen_effects.cow;
+  has_page=frozen_effects.has_page;
+  page=frozen_effects.page;
+  mask=frozen_effects.mask;
+  deliver=frozen_effects.deliver;
+  pid=frozen_effects.pid;
+  init_pid=frozen_effects.init_pid;
+  console=frozen_effects.console;
+  exit=frozen_effects.exit;
+  async=frozen_effects.async;
+}
+let effects = generated_effects frozen_effects
 module String=Stdlib.String
 let count=ref 0
 let error=function Guest.Fault->"guest-fault"|Foreign n->"foreign:"^string_of_int n|Harness_failure _ as error->raise error|error->Printexc.to_string error
@@ -103,9 +135,15 @@ let capture ?failure ?(fault=Guest.Fault)c original=
      Lwt.with_value R.scope(Some 999)(fun()->marker"driver.wake"[label];wake());go(advances+1)cancelled in go 0 false in
  let outcome=try
   Lwt.with_value R.scope(Some 700)(fun()->if c.spawn then begin
-   if original then R.spawn_thread thread else A.spawn effects config thread;
+   (match original with
+    | `Original -> R.spawn_thread thread
+    | `Frozen -> Frozen.spawn frozen_effects config thread
+    | `Generated -> S.spawn_thread effects config thread);
    match !(R.detached)with promise::_->drive promise|[]->if named"driver.async_error"!(R.events)=[]then raise(Harness_failure"async start yielded neither promise nor error")
-  end else drive(if original then R.run thread else A.run effects config thread));
+  end else drive(match original with
+    | `Original -> R.run thread
+    | `Frozen -> Frozen.run frozen_effects config thread
+    | `Generated -> S.run effects config thread));
   if !observed then `Observed_pending else if c.spawn&& !(R.detached)=[]then `Observed_async_error else `Promise
  with Harness_failure _ as exception_->Lwt.async_exception_hook:=old_async;raise exception_|exception_->`Thrown(error exception_)in
  Lwt.async_exception_hook:=old_async;
@@ -116,7 +154,10 @@ let capture ?failure ?(fault=Guest.Fault)c original=
  (outcome,List.rev !stages),List.rev !(R.events),(process p0,process p1,process thread.proc,thread.alive,thread.pending,thread.sigmask,Array.to_list thread.ctx.regs,
   high h0,high h1,!(R.frames),!(R.enters),!(R.syscalls),!(R.init_pid),!(R.trace),promises,List.map fst !(R.pending),!(R.index))
 let check ?failure ?fault c=
- let expected=capture ?failure ?fault c true in let actual=capture ?failure ?fault c false in incr count;
+ let expected=capture ?failure ?fault c `Original in
+ let actual=capture ?failure ?fault c `Generated in
+ if capture ?failure ?fault c `Frozen <> actual then failwith "generated runtime differs from frozen adapter";
+ incr count;
  if expected<>actual then begin
   Printf.eprintf"Runtime mismatch #%d mutation=%d spawn=%b result=%d failure=%s\n" !count c.mutation c.spawn c.result(match failure with None->"none"|Some n->string_of_int n);
   let dump((outcome,stages),events,_)=Printf.eprintf"outcome=%s stages=%s\n"(match outcome with `Promise->"promise"|`Observed_pending->"pending"|`Observed_async_error->"async-error"|`Thrown e->"thrown:"^e)
@@ -212,6 +253,82 @@ let ()=
   contract"explicit permanently pending syscall witness"(outcome=`Observed_pending&&stages=[`Sleep]&&named"driver.observe_pending"events<>[]))[false;true];
  let((outcome,stages),events,_)=check{base with script=frames 5000}in
  contract"execution restarts past 5000 traps without new quota"(outcome=`Promise&&List.rev stages|>function `Return::_->List.length(named"enter"events)=5000&&List.length(named"pause"events)=19|_->false);
- let escaped=try ignore(capture{base with script=[]}true);false with Harness_failure _->true in
+ let escaped=try ignore(capture{base with script=[]}`Original);false with Harness_failure _->true in
  contract"fixture exhaustion escapes program observations"escaped;
  Printf.printf"PASS: %d runtime comparisons/contracts match frozen OCaml: trap/syscall/signal/page policy, live owners and hvm rereads, immediate/failed/pending phases, translation scope, cancellation, fault prefixes, explicit pending witnesses and 5000 traps.\n" !count
+
+let[@inline never] scope_owner_trace generated =
+  let owner = Weak.create 1 in
+  let observations = ref [] in
+  let probe stage =
+    Gc.full_major ();
+    observations := (stage, Weak.check owner 0) :: !observations in
+  let saved = ref None and observed_context = ref None in
+  let retained, _wake = Lwt.task () in
+  let operations = {
+    frozen_effects with
+    scope = (fun thread body ->
+      probe "scope";
+      (match Weak.get owner 0 with Some original when original == thread -> ()
+      | _ -> failwith "scope copied or dropped incoming owner");
+      saved := Some body;
+      retained);
+    pause = (fun () -> probe "detached body"; observed_context := Lwt.get R.scope; Lwt.return_unit);
+  } in
+  let[@inline never] launch () =
+    let thread : R.thread = { (Option.get !R.current) with tid = 961 } in
+    Weak.set owner 0 (Some thread);
+    let initial = S.Runtime_scope (thread, S.Runtime_pause S.Runtime_done) in
+    if generated then S.perform (generated_effects operations) initial
+    else Frozen.perform operations initial in
+  let exact_promise = Lwt.with_value R.scope (Some 11) launch in
+  if exact_promise != retained then failwith "scope changed the provider promise";
+  probe "entry returned";
+  let body = Option.get !saved in
+  saved := None;
+  let result = Lwt.with_value R.scope (Some 37) body in
+  if !observed_context <> Some 37 then failwith "deferred body chose the wrong Lwt context";
+  Lwt_main.run result;
+  probe "body returned";
+  List.rev !observations
+
+let exception_checks () =
+  let original = Failure (Bytes.to_string (Bytes.of_string "original page exception")) in
+  let replacement = Failure (Bytes.to_string (Bytes.of_string "classification payload")) in
+  let thread = Option.get !R.current in
+  let known : (_, _) Frozen.effects = {
+    frozen_effects with
+    page = (fun _ _ -> raise original);
+    classify = (fun received ->
+      if received != original then failwith "page classifier got a different exception";
+      S.Runtime_other replacement);
+  } in
+  List.iter (fun generated ->
+    let invoke initial =
+      if generated then S.perform (generated_effects known) initial
+      else Frozen.perform known initial in
+    let actual = try
+      ignore (invoke (S.Runtime_page (thread, 7, fun _ -> S.Runtime_done)));
+      None
+    with error -> Some error in
+    (match actual with Some error when error == original -> ()
+     | _ -> failwith "page recovery changed throw phase or exception identity");
+    let source, wake = Lwt.task () in
+    let active = invoke (S.Runtime_await (source, fun _ -> failwith "rejected await continued")) in
+    if not (Lwt.is_sleeping active) then failwith "await did not suspend";
+    Lwt.wakeup_exn wake original;
+    match Lwt.state active with Lwt.Fail reason when reason == original -> ()
+    | _ -> failwith "await changed rejection phase or exception identity"
+  ) [false; true]
+
+let () =
+  let expected = scope_owner_trace false and actual = scope_owner_trace true in
+  if expected <> actual then begin
+    let show trace = String.concat ", " (List.map (fun (stage, live) ->
+      stage ^ "=" ^ string_of_bool live) trace) in
+    Printf.eprintf "Frozen thread stages %s\nGenerated thread stages %s\n"
+      (show expected) (show actual);
+    failwith "Runtime scope owner lifetime"
+  end;
+  exception_checks ();
+  print_endline "PASS: borrowed scope owner Weak traces, deferred context and exact page/await exception identities match"

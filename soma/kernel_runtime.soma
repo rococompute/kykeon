@@ -108,4 +108,158 @@ Arguments Runtime_hvm {T H Q X} thread continue. Arguments Runtime_cow {T H Q X}
 Arguments Runtime_page {T H Q X} thread address continue. Arguments Runtime_mask {T H Q X} thread continue. Arguments Runtime_deliver {T H Q X} thread signo code address continue.
 Arguments Runtime_pid {T H Q X} thread continue. Arguments Runtime_init_pid {T H Q X} continue. Arguments Runtime_console {T H Q X} signo continue. Arguments Runtime_exit {T H Q X} thread status continue.
 Arguments Runtime_async {T H Q X} body continue. Arguments Runtime_loop {T H Q X} config thread remaining. Arguments Runtime_step {T H Q X} config thread remaining. Arguments Runtime_start {T H Q X} config thread.
-Definition main:=(@start,@spawn,@loop_step,@step,@step_after_pending,@syscall_step,@dispatch_state,@finish,@page_lookup,@populate,@signal_step,@terminate,@fault_signal,@syscall_error).
+Definition policy_exports:=(@start,@spawn,@loop_step,@step,@step_after_pending,@syscall_step,@dispatch_state,@finish,@page_lookup,@populate,@signal_step,@terminate,@fault_signal,@syscall_error).
+
+(** Execute the checked trap plan at the existing guest and Lwt boundaries. *)
+From Soma Require Native.
+
+Section Execute.
+Context {T H : Type}.
+Record effects := {
+  alive : T -> bool;
+  pending : T -> bool;
+  deliver_pending : T -> unit;
+  scope : T -> Native.callback unit (Soma.Handles.promise unit) -> Soma.Handles.promise unit;
+  enter : T -> unit;
+  get : T -> PrimInt63.int -> PrimInt63.int;
+  set : T -> PrimInt63.int -> PrimInt63.int -> unit;
+  increment : unit -> unit;
+  syscall : T -> PrimInt63.int -> Soma.Handles.promise PrimInt63.int;
+  classify : Soma.Handles.exception_value -> runtime_error Soma.Handles.exception_value;
+  state : Soma.Handles.promise PrimInt63.int -> runtime_promise_state Soma.Handles.exception_value;
+  pause : unit -> Soma.Handles.promise unit;
+  trace : unit -> bool;
+  log_error : T -> PrimInt63.int -> Soma.Handles.exception_value -> unit;
+  log_result : T -> PrimInt63.int -> PrimInt63.int -> unit;
+  log_block : T -> PrimInt63.int -> unit;
+  log_signal : T -> PrimInt63.int -> PrimInt63.int -> unit;
+  dump : T -> unit;
+  hvm : T -> option H;
+  cow : H -> PrimInt63.int * PrimInt63.int;
+  has_page : H -> PrimInt63.int -> bool;
+  page : T -> PrimInt63.int -> unit;
+  mask : T -> PrimInt63.int;
+  deliver : T -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int -> bool;
+  pid : T -> PrimInt63.int;
+  init_pid : unit -> PrimInt63.int;
+  console : PrimInt63.int -> unit;
+  exit : T -> PrimInt63.int -> unit;
+  async : Native.callback unit (Soma.Handles.promise unit) -> unit
+}.
+Context (e : effects).
+
+Definition action_type :=
+  @runtime_action T H (Soma.Handles.promise PrimInt63.int) Soma.Handles.exception_value.
+
+Definition continue {S R} (next : S) : Native.program (Native.progress S R) :=
+  Native.Return (Native.Continue next).
+Definition finish_step {S R} (result : R) : Native.program (Native.progress S R) :=
+  Native.Return (Native.Finish result).
+Definition advance {S R A} (primitive : unit -> A) (next : A -> S) :
+    Native.program (Native.progress S R) :=
+  Native.Invoke primitive (fun value => continue (next value)).
+
+Definition handler_step (current : handler_action T Soma.Handles.exception_value) :=
+  match current with
+  | Handler_done value => finish_step value
+  | Handler_log thread number error next =>
+    advance (fun _ => log_error e thread number error) (fun _ => next)
+  end.
+
+Definition syscall_catch thread number handler :=
+  Native.Promise_catch
+    (fun _ => Native.Export (Native.tail_invoke (fun _ => syscall e thread number)))
+    (fun error => Native.Export
+      (Native.Invoke (fun _ => classify e error) (fun classified =>
+        Native.loop_then handler_step (handler classified) Native.Promise_return))).
+
+Definition populate_catch thread address :=
+  Native.Protect
+    (Native.Invoke (fun _ => page e thread address) (fun _ => Native.Return true))
+    (fun error => Native.Invoke (fun _ => classify e error) (fun classified =>
+      match classified with
+      | Runtime_guest_fault => Native.Return false
+      | Runtime_other _ => Native.Throw error
+      end)).
+
+Inductive ready :=
+  | Ready_done
+  | Ready_scope (thread : T) (body : action_type)
+  | Ready_await (promise : Soma.Handles.promise PrimInt63.int) (next : PrimInt63.int -> action_type)
+  | Ready_fail (error : Soma.Handles.exception_value)
+  | Ready_pause (next : action_type).
+
+Definition execute_step (self : Native.callback action_type (Soma.Handles.promise unit))
+    (current : action_type) : Native.program (Native.progress action_type ready) :=
+  match current with
+  | Runtime_done => finish_step Ready_done
+  | Runtime_alive thread next => advance (fun _ => alive e thread) next
+  | Runtime_has_pending thread next => advance (fun _ => pending e thread) next
+  | Runtime_deliver_pending thread next => advance (fun _ => deliver_pending e thread) (fun _ => next)
+  | Runtime_scope thread body => finish_step (Ready_scope thread body)
+  | Runtime_enter thread next => advance (fun _ => enter e thread) (fun _ => next)
+  | Runtime_get thread index next => advance (fun _ => get e thread index) next
+  | Runtime_set thread index value next => advance (fun _ => set e thread index value) (fun _ => next)
+  | Runtime_increment next => advance (increment e) (fun _ => next)
+  | Runtime_call thread number handler next =>
+    Native.Bind (syscall_catch thread number handler) (fun answer => continue (next answer))
+  | Runtime_state promise next => advance (fun _ => state e promise) next
+  | Runtime_await promise next => finish_step (Ready_await promise next)
+  | Runtime_fail error => finish_step (Ready_fail error)
+  | Runtime_pause next => finish_step (Ready_pause next)
+  | Runtime_trace next => advance (trace e) next
+  | Runtime_log_result thread number result next =>
+    advance (fun _ => log_result e thread number result) (fun _ => next)
+  | Runtime_log_block thread number next =>
+    advance (fun _ => log_block e thread number) (fun _ => next)
+  | Runtime_log_signal thread signo address next =>
+    advance (fun _ => log_signal e thread signo address) (fun _ => next)
+  | Runtime_dump thread next => advance (fun _ => dump e thread) (fun _ => next)
+  | Runtime_hvm thread next => advance (fun _ => hvm e thread) next
+  | Runtime_cow high next =>
+    advance (fun _ => cow e high) (fun '(lower, upper) => next lower upper)
+  | Runtime_has_page high address next => advance (fun _ => has_page e high address) next
+  | Runtime_page thread address next =>
+    Native.Bind (populate_catch thread address) (fun populated => continue (next populated))
+  | Runtime_mask thread next => advance (fun _ => mask e thread) next
+  | Runtime_deliver thread signo code address next =>
+    advance (fun _ => deliver e thread signo code address) next
+  | Runtime_pid thread next => advance (fun _ => pid e thread) next
+  | Runtime_init_pid next => advance (init_pid e) next
+  | Runtime_console signo next => advance (fun _ => console e signo) (fun _ => next)
+  | Runtime_exit thread status next => advance (fun _ => exit e thread status) (fun _ => next)
+  | Runtime_async body next =>
+    Native.Bind (Native.New_callback (fun _ (_ : unit) => Native.Call_callback self body))
+      (fun job => advance (fun _ => async e job) (fun _ => next))
+  | Runtime_loop config thread remaining => continue (loop_step config thread remaining)
+  | Runtime_step config thread remaining => continue (step config thread remaining)
+  | Runtime_start config thread => continue (start config thread)
+  end.
+
+Definition dispatch (self : Native.callback action_type (Soma.Handles.promise unit)) plan :=
+  match plan with
+  | Ready_done => Native.Promise_unit
+  | Ready_scope thread body =>
+    Native.Bind (Native.New_callback (fun _ (_ : unit) => Native.Call_callback self body))
+      (fun job => Native.tail_invoke (fun _ => scope e thread job))
+  | Ready_await promise next =>
+    Native.Promise_bind (fun _ => promise)
+      (fun value => Native.Export (Native.Call_callback self (next value)))
+  | Ready_fail error => Native.Promise_fail error
+  | Ready_pause next =>
+    Native.Promise_bind_borrowed plan (pause e)
+      (fun _ => Native.Export (Native.Call_callback self next))
+  end.
+
+Definition perform_program initial :=
+  Native.Bind (Native.New_callback (fun self current =>
+    Native.loop_then (execute_step self) current (dispatch self)))
+    (fun self => Native.Call_callback self initial).
+
+Definition perform initial := Native.Export (perform_program initial).
+Definition run config thread := perform (start config thread).
+Definition spawn_thread config thread :=
+  Native.Export (Native.Bind (perform_program (spawn config thread)) (fun _ => Native.Return tt)).
+End Execute.
+
+Definition main := (policy_exports, @perform, @run, @spawn_thread).

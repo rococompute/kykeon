@@ -90,3 +90,29 @@ Theorem pending_syscall_restarts_fresh_batch_after_finish : forall T H Q X confi
  reply_trace(@dispatch_state T H Q X config thread remaining number pc promise Runtime_pending)false=
  Runtime_await promise(fun result=>finish config thread number pc result(Runtime_start config thread)).
 Proof. reflexivity. Qed.
+
+Theorem native_page_continuation_is_outside_recovery : forall T H (ops : @effects T H)
+ self thread address next,
+ execute_step ops self (Runtime_page thread address next) =
+ Native.Bind (populate_catch ops thread address) (fun populated => continue (next populated)).
+Proof. reflexivity. Qed.
+
+Theorem native_scope_tails_into_provider : forall T H (ops : @effects T H) self thread body,
+ dispatch ops self (Ready_scope thread body) =
+ Native.Bind (Native.New_callback (fun _ (_ : unit) => Native.Call_callback self body))
+   (fun job => Native.tail_invoke (fun _ => scope ops thread job)).
+Proof. reflexivity. Qed.
+
+Theorem native_ready_await_binds_original_promise : forall T H (ops : @effects T H)
+ self promise next,
+ dispatch ops self (Ready_await promise next) =
+ Native.Promise_bind (fun _ => promise)
+   (fun value => Native.Export (Native.Call_callback self (next value))).
+Proof. reflexivity. Qed.
+
+Theorem native_runtime_restarts_without_budget : forall T H (ops : @effects T H) initial,
+ perform_program ops initial =
+ Native.Bind (Native.New_callback (fun self current =>
+   Native.loop_then (execute_step ops self) current (dispatch ops self)))
+   (fun self => Native.Call_callback self initial).
+Proof. reflexivity. Qed.
