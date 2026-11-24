@@ -943,7 +943,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
   and encode_heredoc body = Shell_heredoc_adapter.encode scan_dollar body
   and exec_simple items ~stdin out =
     let effects = {
-      Shell_simple_adapter.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
+      Shell_simple.view=(function Syntax.W word -> Shell_simple.Token_word word | Syntax.Redir _ -> Shell_simple.Token_redirect | Syntax.Heredoc _ -> Shell_simple.Token_heredoc | _ -> Shell_simple.Token_other);
       reset=(fun () -> io.state <- State.with_subst_status io.state 0);
       expand=(fun word -> expand word);expand_assignment=(fun word -> expand ~glob:false ~split:false word);
       expand_test=(fun word -> Shell_interpreter.test {
@@ -961,7 +961,7 @@ and run_script io (src : string) ~stdin out : int Lwt.t =
       locals=(fun () -> io.state.State.state_locals);put_locals=(fun values -> io.state <- State.with_locals io.state values);
       run_function=(fun body (stdin,out) -> run_cmd body ~stdin out);return_status=(function Return status -> Some status | _ -> None);
       test=(test_eval io ~dbl:true);report=(fun (_,out) text -> out.e text);
-    } in Shell_simple_adapter.run effects items (stdin,out)
+    } in Shell_simple.run effects items (stdin,out)
   in
   run_list script ~stdin out
 

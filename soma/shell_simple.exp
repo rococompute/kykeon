@@ -84,3 +84,57 @@ Proof. reflexivity. Qed.
 Theorem local_restore_keeps_captured_tail : forall frame remaining,
  local_cleanup(frame::remaining)=Clean_restore frame(Clean_put_locals remaining Clean_done).
 Proof. reflexivity. Qed.
+
+(** Native execution contracts fix the actual scope and promise operators. *)
+Theorem native_cleanup_done_uses_shared_unit:forall T C Q(ops:effects T C Q),
+ cleanup_step ops Clean_done=Native.Bind Native.Promise_unit(fun result=>Native.Return(Native.Finish result)).
+Proof. reflexivity. Qed.
+Theorem native_cleanup_reads_live_locals:forall T C Q(ops:effects T C Q),
+ cleanup_step ops Clean_locals=native_invoke Clean_locals(fun _=>locals ops tt)
+ (fun values=>Native.Return(Native.Continue(local_cleanup values))).
+Proof. reflexivity. Qed.
+Theorem native_reset_precedes_choose:forall T C Q(ops:effects T C Q)items assignments commands,
+ execute_sync ops(Simple_reset items assignments commands)=native_invoke(@Simple_reset T C items assignments commands)
+ (fun _=>reset ops tt)(fun _=>Native.Return(Native.Continue(Simple_choose items assignments commands))).
+Proof. reflexivity. Qed.
+Theorem native_report_uses_map:forall T C Q self(ops:effects T C Q)context text status,
+ execute_dispatch self ops context(Simple_report text status)=
+ Native.Promise_map_borrowed(@Simple_report T C text status)(fun _=>report ops context text)
+ (fun _=>Native.Export(Native.Return status)).
+Proof. reflexivity. Qed.
+Theorem native_redirect_keeps_labelled_primitive:forall T C Q self(ops:effects T C Q)context persist delimiter items body,
+ execute_dispatch self ops context(Simple_redirect persist delimiter items body)=
+ Native.Bind(Native.New_callback(fun _ context=>Native.Call_callback self(context,body)))
+ (fun invoke=>Native.Call_callback(native_redirect_apply T Q)(redirect ops,(persist,(delimiter,(items,(context,invoke)))))).
+Proof. reflexivity. Qed.
+Theorem native_finalizer_wraps_body_and_cleanup:forall T C Q self(ops:effects T C Q)context body restore,
+ execute_dispatch self ops context(Simple_finalize body restore)=
+ Native.Promise_finally(fun _=>Native.Export(Native.Call_callback self(context,body)))
+ (fun _=>Native.Export(cleanup_program ops restore)).
+Proof. reflexivity. Qed.
+Theorem native_catch_keeps_filter_phase:forall T C Q self(ops:effects T C Q)context body,
+ execute_dispatch self ops context(Simple_catch_return body)=
+ Native.Promise_catch(fun _=>Native.Export(Native.Call_callback self(context,body)))
+ (fun error=>Native.Export(Native.Invoke(fun _=>return_status ops error)(fun result=>match result with
+ Some status=>Native.Promise_return status|None=>Native.Promise_fail error end))).
+Proof. reflexivity. Qed.
+Theorem native_direct_command_preserves_promise:forall T C Q self(ops:effects T C Q)context argv,
+ execute_dispatch self ops context(Simple_command argv false)=Native.Invoke(fun _=>command ops argv context)Native.Return.
+Proof. reflexivity. Qed.
+Theorem native_function_preserves_promise:forall T C Q self(ops:effects T C Q)context body,
+ execute_dispatch self ops context(Simple_run_function body)=Native.Invoke(fun _=>run_function ops body context)Native.Return.
+Proof. reflexivity. Qed.
+Theorem native_not_found_is_synchronous:forall T C Q self(ops:effects T C Q)context,
+ execute_dispatch self ops context Simple_not_found=Native.Raise_not_found.
+Proof. reflexivity. Qed.
+Theorem native_assignment_map_preserves_phase:forall T C Q(ops:effects T C Q)word name append value,
+ assignment_word word=Assignment_expand name append value->
+ assignment_program ops word=Native.Promise_map(fun _=>expand_assignment ops value)
+ (fun words=>Native.Export(Native.Return(assemble_assignment name append words))).
+Proof. intros T C Q ops word name append value H. unfold assignment_program. rewrite H. reflexivity. Qed.
+Theorem native_execution_has_no_budget:forall T C Q(ops:effects T C Q)context initial,
+ execute_program ops context initial=
+ Native.Bind(Native.New_callback(fun self invocation=>let '(context,current):=invocation in
+ Native.Bind(Native.Loop(execute_sync ops)current)(execute_dispatch self ops context)))
+ (fun self=>Native.Call_callback self(context,initial)).
+Proof. reflexivity. Qed.

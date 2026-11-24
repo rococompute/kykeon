@@ -730,10 +730,16 @@ native. The audit is `build/soma-shell_patch.json`.
 `shell_simple.soma` owns simple-command word filtering, assignment splitting,
 expansion order, live environment saves/restoration, tracing, exec dispatch,
 function/local/positional scopes, and double-bracket test orchestration.
-Twenty-six local properties and 49,880 comparisons include delayed faults,
-cleanup frames, persistence decisions after tracing and read-delimiter snapshots.
-Native word expansion/test execution and generic Lwt maps/finalizers remain
-boundaries. The audit is `build/soma-shell_simple.json`.
+The complete production executor and cleanup loop are checked Source;
+the former 73-line OCaml adapter is frozen byte-for-byte only in tests, beside
+the independent full-body reference. Thirty-eight local properties fix scope,
+map/bind/finalizer and exception-filter boundaries. Native and bytecode tests
+compare complete states and ordered effects, delayed faults, cancellation,
+cleanup frames, persistence decisions after tracing and read-delimiter snapshots,
+plus direct promise identities, Weak lifetimes and 120,000-step execution and
+cleanup. Raw labelled redirect, sequential native maps and word expansion/test
+primitives retain their native representations through typed declarations.
+The audit is `build/soma-shell_simple.json`.
 
 `shell_launch.soma` owns sh/bash option scanning, source selection, subshell
 state initialization, exit traps and the Grok fd5 wrapper route. Twenty-five

@@ -1,0 +1,7 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+OCaml Native Callable native_redirect:=forall(T Q:Type),forall(persist:bool)(delimiter:option ascii),list T->Q->Native.callback Q(promise PrimInt63.int)->promise PrimInt63.int.
+OCaml Native Apply native_redirect_apply:forall(T Q:Type),native_redirect T Q->bool->option ascii->list T->Q->Native.callback Q(promise PrimInt63.int)->promise PrimInt63.int.
+OCaml Native External Callback native_map_s:forall(A B:Type),Native.callback A(promise B)->list A->promise(list B):="Lwt_list.map_s".
+OCaml Native External Callback native_concat:forall(A:Type),list(list A)->list A:="List.concat".

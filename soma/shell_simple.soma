@@ -1,6 +1,8 @@
 (** Simple-command orchestration. Generic async maps and scoped cleanup are
     runtime effects; command/assignment/function decisions are checked here. *)
 Import shell_words.
+From Soma Require Native.
+Import simple_native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Bool Strings.String Strings.Ascii.
 Import ListNotations.
@@ -142,5 +144,128 @@ Definition test_trace_step{T C}values:simple_action T C:=Simple_trace(test_trace
 Definition test_result{T C}(value:string+bool):simple_action T C:=match value with
 |inl message=>Simple_report("sh: [[: "++message++bytes[10])two
 |inr matched=>Simple_done(if matched then zero else one)end.
-Definition main:=(@start,@scan_step,@prepare,@choose,@after_expansion,@assignment_trace_step,@save_step,@apply_step,
+Definition policy_main:=(@start,@scan_step,@prepare,@choose,@after_expansion,@assignment_trace_step,@save_step,@apply_step,
  @trace_step,@command_redirect,@dispatch,@exec_step,@function_start,@lookup_step,@test_trace_step,@test_result,assignment_word,empty_assignment,assemble_assignment,@restore_step,local_cleanup).
+
+(** Raw native primitives keep their callable representations. Source owns all
+    sequencing, exception filters, recursive callbacks and cleanup scopes. *)
+Record effects(T C Q:Type):=Effects{
+ view:T->token_view;reset:unit->unit;
+ expand:Native.callback string(promise(list string));expand_assignment:string->promise(list string);
+ expand_test:Native.callback string(promise(string*string));
+ environment:unit->list(string*string);variable:string->option string;set:string->string->unit;unset:string->unit;
+ xtrace:unit->bool;trace_output:string->promise unit;redirect:native_redirect T Q;
+ substitution_status:unit->PrimInt63.int;status:unit->PrimInt63.int;
+ assign_builtin:string->list string->unit;builtins:list string;command:list string->Q->promise PrimInt63.int;
+ exit:PrimInt63.int->exception_value;functions:unit->list(string*C);positions:unit->list string;put_positions:list string->unit;
+ locals:unit->list(list saved_binding);put_locals:list(list saved_binding)->unit;
+ run_function:C->Q->promise PrimInt63.int;return_status:exception_value->option PrimInt63.int;
+ test:list(string*string)->Native.result bool string;report:Q->string->promise unit}.
+Arguments view{T C Q}_ _. Arguments reset{T C Q}_ _.
+Arguments expand{T C Q}_. Arguments expand_assignment{T C Q}_ _. Arguments expand_test{T C Q}_.
+Arguments environment{T C Q}_ _. Arguments variable{T C Q}_ _.
+Arguments set{T C Q}_ _ _. Arguments unset{T C Q}_ _. Arguments xtrace{T C Q}_ _.
+Arguments trace_output{T C Q}_ _. Arguments redirect{T C Q}_.
+Arguments substitution_status{T C Q}_ _. Arguments status{T C Q}_ _.
+Arguments assign_builtin{T C Q}_ _ _. Arguments builtins{T C Q}_.
+Arguments command{T C Q}_ _ _. Arguments exit{T C Q}_ _.
+Arguments functions{T C Q}_ _. Arguments positions{T C Q}_ _. Arguments put_positions{T C Q}_ _.
+Arguments locals{T C Q}_ _. Arguments put_locals{T C Q}_ _.
+Arguments run_function{T C Q}_ _ _. Arguments return_status{T C Q}_ _.
+Arguments test{T C Q}_ _. Arguments report{T C Q}_ _ _.
+Definition native_invoke{Owner A R:Type}(owner:Owner)(body:unit->A)(next:A->Native.program R):=
+ Native.Invoke(fun _=>let value:=body tt in Native.opaque(owner,value))
+ (fun reply=>let '(_,value):=reply in next value).
+Definition native_apply{A B R:Type}(body:A->B)(argument:A)(next:B->Native.program R):=
+ Native.Bind(Native.Pure_callback body)(fun callback=>Native.call_then callback argument next).
+Definition cleanup_step{T C Q}(ops:effects T C Q)(action:cleanup_action)
+ :Native.program(Native.progress cleanup_action(promise unit)):=match action with
+ |Clean_done=>Native.Bind Native.Promise_unit(fun result=>Native.Return(Native.Finish result))
+ |Clean_restore remaining next=>Native.Return(Native.Continue(restore_step remaining next))
+ |Clean_set name value next=>native_invoke action(fun _=>set ops name value)(fun _=>Native.Return(Native.Continue next))
+ |Clean_unset name next=>native_invoke action(fun _=>unset ops name)(fun _=>Native.Return(Native.Continue next))
+ |Clean_positions values next=>native_invoke action(fun _=>put_positions ops values)(fun _=>Native.Return(Native.Continue next))
+ |Clean_locals=>native_invoke action(fun _=>locals ops tt)(fun values=>Native.Return(Native.Continue(local_cleanup values)))
+ |Clean_put_locals values next=>native_invoke action(fun _=>put_locals ops values)(fun _=>Native.Return(Native.Continue next))end.
+Definition cleanup_program{T C Q}(ops:effects T C Q)initial:=Native.Loop(cleanup_step ops)initial.
+Definition cleanup{T C Q}(ops:effects T C Q)initial:=Native.Export(cleanup_program ops initial).
+Definition execute_sync{T C Q}(ops:effects T C Q)(action:simple_action T C)
+ :Native.program(Native.progress(simple_action T C)(simple_action T C)):=match action with
+ |Simple_scan original remaining reversed=>Native.Return(Native.Continue(scan_step original remaining reversed))
+ |Simple_inspect token next=>native_invoke action(fun _=>view ops token)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Simple_prepare items words=>Native.Return(Native.Continue(prepare items words))
+ |Simple_reset items assignments commands=>native_invoke action(fun _=>reset ops tt)(fun _=>Native.Return(Native.Continue(Simple_choose items assignments commands)))
+ |Simple_choose items assignments commands=>Native.Return(Native.Continue(choose items assignments commands))
+ |Simple_after_expansion items argv assignments=>Native.Return(Native.Continue(after_expansion items argv assignments))
+ |Simple_save items argv delimiter assignments remaining reversed=>Native.Return(Native.Continue(save_step items argv delimiter assignments remaining reversed))
+ |Simple_environment next=>native_invoke action(fun _=>environment ops tt)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Simple_apply remaining next=>Native.Return(Native.Continue(apply_step remaining next))
+ |Simple_variable name next=>native_invoke action(fun _=>variable ops name)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Simple_set name value next=>native_invoke action(fun _=>set ops name value)(fun _=>Native.Return(Native.Continue next))
+ |Simple_assignment_trace items assignments=>Native.Return(Native.Continue(assignment_trace_step items assignments))
+ |Simple_trace words next=>Native.Return(Native.Continue(trace_step words next))
+ |Simple_trace_flag next=>native_invoke action(fun _=>xtrace ops tt)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Simple_command_redirect items argv delimiter temporary=>Native.Return(Native.Continue(command_redirect items argv delimiter temporary))
+ |Simple_dispatch argv temporary=>Native.Return(Native.Continue(dispatch argv temporary))
+ |Simple_assign_builtin name args next=>native_invoke action(fun _=>assign_builtin ops name args)(fun _=>Native.Return(Native.Continue next))
+ |Simple_exec args=>native_invoke action(fun _=>builtins ops)(fun values=>Native.Return(Native.Continue(exec_step values args)))
+ |Simple_functions next=>native_invoke action(fun _=>functions ops tt)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Simple_function name args=>Native.Return(Native.Continue(function_start name args))
+ |Simple_positions next=>native_invoke action(fun _=>positions ops tt)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Simple_put_positions values next=>native_invoke action(fun _=>put_positions ops values)(fun _=>Native.Return(Native.Continue next))
+ |Simple_locals next=>native_invoke action(fun _=>locals ops tt)(fun value=>native_apply next value(fun following=>Native.Return(Native.Continue following)))
+ |Simple_put_locals values next=>native_invoke action(fun _=>put_locals ops values)(fun _=>Native.Return(Native.Continue next))
+ |Simple_lookup_function name=>native_invoke action(fun _=>functions ops tt)(fun values=>Native.Return(Native.Continue(lookup_step name values)))
+ |Simple_trace_tests values=>Native.Return(Native.Continue(test_trace_step values))
+ |Simple_test values=>native_invoke action(fun _=>test ops values)(fun result=>Native.Return(Native.Continue(test_result(match result with Native.Ok value=>inr value|Native.Error message=>inl message end))))
+ |other=>Native.Return(Native.Finish other)end.
+Definition assignment_program{T C Q}(ops:effects T C Q)word:=match assignment_word word with
+ |Assignment_empty=>Native.Promise_return empty_assignment
+ |Assignment_expand name append value=>Native.Promise_map(fun _=>expand_assignment ops value)
+   (fun words=>Native.Export(Native.Return(assemble_assignment name append words)))end.
+Definition execute_dispatch{T C Q}
+ (self:Native.callback(Q*simple_action T C)(promise PrimInt63.int))
+ (ops:effects T C Q)(context:Q)(action:simple_action T C):Native.program(promise PrimInt63.int):=match action with
+ |Simple_done status=>Native.Promise_return status
+ |Simple_expand_commands commands next=>Native.Borrowed_scope action
+  (Native.Call_callback(native_map_s string(list string))(expand ops,commands))
+  (fun pending=>Native.Promise_bind_entry
+   (fun _=>Native.Export(Native.Promise_map(fun _=>pending)
+     (fun values=>Native.Export(Native.Call_callback(native_concat string)values))))
+   (fun argv=>Native.Export(native_apply next argv(fun following=>Native.Call_callback self(context,following)))))
+ |Simple_expand_assignments assignments next=>Native.Promise_bind_entry
+   (fun _=>Native.Export(Native.Promise_map_s(fun word=>Native.Export(assignment_program ops word))assignments))
+   (fun values=>Native.Export(native_apply next values(fun following=>Native.Call_callback self(context,following))))
+ |Simple_trace_output text next=>Native.Promise_bind_borrowed action(fun _=>trace_output ops text)
+   (fun _=>Native.Export(Native.Call_callback self(context,next)))
+ |Simple_redirect persist delimiter items body=>Native.Bind
+   (Native.New_callback(fun _ context=>Native.Call_callback self(context,body)))
+   (fun invoke=>Native.Call_callback(native_redirect_apply T Q)(redirect ops,(persist,(delimiter,(items,(context,invoke))))))
+ |Simple_substitution_status=>native_invoke action(fun _=>substitution_status ops tt)Native.Promise_return
+ |Simple_status=>native_invoke action(fun _=>status ops tt)Native.Promise_return
+ |Simple_finalize body restore=>Native.Promise_finally
+   (fun _=>Native.Export(Native.Call_callback self(context,body)))
+   (fun _=>Native.Export(cleanup_program ops restore))
+ |Simple_command argv leave=>if leave then Native.Promise_bind_borrowed action(fun _=>command ops argv context)
+   (fun status=>Native.Export(Native.Invoke(fun _=>exit ops status)Native.Promise_fail))
+   else Native.Invoke(fun _=>command ops argv context)Native.Return
+ |Simple_catch_return body=>Native.Promise_catch
+   (fun _=>Native.Export(Native.Call_callback self(context,body)))
+   (fun error=>Native.Export(Native.Invoke(fun _=>return_status ops error)(fun result=>match result with
+     Some status=>Native.Promise_return status|None=>Native.Promise_fail error end)))
+ |Simple_run_function body=>Native.Invoke(fun _=>run_function ops body context)Native.Return
+ |Simple_not_found=>Native.Raise_not_found
+ |Simple_expand_tests words next=>Native.Borrowed_scope action
+   (Native.Call_callback(native_map_s string(string*string))(expand_test ops,words))
+   (fun pending=>Native.Promise_bind(fun _=>pending)
+     (fun values=>Native.Export(native_apply next values(fun following=>Native.Call_callback self(context,following)))))
+ |Simple_report text status=>Native.Promise_map_borrowed action(fun _=>report ops context text)
+   (fun _=>Native.Export(Native.Return status))
+ |other=>Native.Call_callback self(context,other)end.
+Definition execute_program{T C Q}(ops:effects T C Q)context initial:=
+ Native.Bind(Native.New_callback(fun self invocation=>let '(context,current):=invocation in
+   Native.Bind(Native.Loop(execute_sync ops)current)(execute_dispatch self ops context)))
+ (fun self=>Native.Call_callback self(context,initial)).
+Definition execute{T C Q}(ops:effects T C Q)context initial:=Native.Export(execute_program ops context initial).
+Definition run{T C Q}(ops:effects T C Q)items context:=Native.Export(execute_program ops context(start items)).
+Definition main:=(policy_main,@cleanup,@execute,@run).

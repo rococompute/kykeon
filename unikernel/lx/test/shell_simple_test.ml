@@ -1,7 +1,15 @@
 open Lwt.Infix
 module P=Shell_simple
-module A=Shell_simple_adapter
-module O=Ocaml_shell_simple_reference
+module A=Shell_simple
+module Frozen=Shell_simple_adapter
+let frozen(e:('t,'c,'q)A.effects)={
+ Frozen.view=e.view;reset=e.reset;expand=e.expand;expand_assignment=e.expand_assignment;expand_test=e.expand_test;
+ environment=e.environment;variable=e.variable;set=e.set;unset=e.unset;xtrace=e.xtrace;trace_output=e.trace_output;redirect=e.redirect;
+ substitution_status=e.substitution_status;status=e.status;assign_builtin=e.assign_builtin;builtins=e.builtins;
+ command=e.command;exit=e.exit;functions=e.functions;positions=e.positions;put_positions=e.put_positions;
+ locals=e.locals;put_locals=e.put_locals;run_function=e.run_function;return_status=e.return_status;test=e.test;report=e.report}
+module O=struct let run effects=Ocaml_shell_simple_reference.run(frozen effects)end
+module F=struct let run effects=Frozen.run(frozen effects)end
 module S=Shell.Syntax
 exception Return of int
 exception Exit of int
@@ -80,7 +88,11 @@ let checked=ref 0
 let check ?(mode=0)?(target="expand")?fault?(kind=0)?(mutation=0)?(result=0)?(trace=false) items=
  incr checked;
  let old,oe=make~mode~target~fault~kind~mutation~result~trace()and fresh,ne=make~mode~target~fault~kind~mutation~result~trace()in
- let expected=observe old(fun()->O.run oe items 0)and actual=observe fresh(fun()->A.run ne items 0)in
+ let frozen_world,fe=make~mode~target~fault~kind~mutation~result~trace()in
+ let expected=observe old(fun()->O.run oe items 0)and actual=observe fresh(fun()->A.run ne items 0)
+ and adapter=observe frozen_world(fun()->F.run fe items 0)in
+ if expected<>adapter then failwith"frozen full body/adapter references disagree";
+
  if expected<>actual then failwith(Printf.sprintf"simple mismatch #%d mode=%d target=%s fault=%s kind=%d mutation=%d result=%d old=%s new=%s"!checked mode target(match fault with None->"none"|Some n->string_of_int n)kind mutation result(Marshal.to_string expected[]|>String.escaped)(Marshal.to_string actual[]|>String.escaped))
 let words=List.map(fun text->S.W text)
 let ()=
@@ -146,7 +158,7 @@ let ()=
    let before=snapshot world(`Promise result)in Lwt.cancel result;
    before,snapshot world(`Promise result)
   in
-  if run O.run<>run A.run then failwith"pending cancellation cleanup/scope differed"
+  if run O.run<>run A.run || run F.run<>run A.run then failwith"pending cancellation cleanup/scope differed"
  )["trace";"command";"function"];
  Printf.printf"shell simple: pending trace/command/function cancellation scope and cleanup matched\n%!"
 
@@ -164,6 +176,104 @@ let ()=
    let world,effects=make~mode:0~target:"none"~fault:None~kind:0~mutation:0~result:0~trace:true()in
    let effects={effects with A.trace_output=(fun _->Bytes.fill bytes 0(Bytes.length bytes)'x';Lwt.return_unit)}in
    observe world(fun()->engine effects(words["A=temp";name])0)
-  in if run O.run<>run A.run then failwith"persistence/read-delimiter timing around trace changed"
+  in if run O.run<>run A.run || run F.run<>run A.run then failwith"persistence/read-delimiter timing around trace changed"
  )["exec";"read"];
  Printf.printf"shell simple: live persistence decision after trace and earlier read delimiter snapshot matched\n%!"
+
+let ()=
+ let world,ops=make~mode:0~target:"none"~fault:None~kind:0~mutation:0~result:0~trace:false()in
+ let promise,_=Lwt.task()in
+ let ops={ops with A.command=(fun _ _->promise);run_function=(fun _ _->promise)}in
+ List.iter(fun action->
+  let original=Frozen.execute(frozen ops)0 action and current=A.execute ops 0 action in
+  if original!=promise || current!=promise then failwith"direct native promise identity changed"
+ )[P.Simple_command(["direct"],false);P.Simple_run_function(ref 17)];
+ let reason=Failure"return filter fault"in
+ let ops={ops with A.run_function=(fun _ _->Lwt.fail(Return 17));return_status=(fun _->raise reason)}in
+ let action=P.Simple_catch_return(P.Simple_run_function(ref 17))in
+ let observe engine=try match Lwt.state(engine ops 0 action)with
+  |Lwt.Fail e->"reject",e==reason|Lwt.Return _->"return",false|Lwt.Sleep->"sleep",false
+  with e->"throw",e==reason in
+ let expected=observe(fun e c a->Frozen.execute(frozen e)c a)and actual=observe A.execute in
+ if expected<>actual || not(snd expected)then failwith("throwing return filter changed catch phase/identity: old="^fst expected^" new="^fst actual);
+ ignore world;
+ print_endline"shell simple: direct provider promises and throwing exception-filter identity matched"
+
+let ()=
+ let run execute cleanup=
+  let world,ops=make~mode:0~target:"none"~fault:None~kind:0~mutation:0~result:0~trace:false()in
+  let visits=ref 0 in
+  let ops={ops with A.set=(fun _ _->incr visits);put_positions=(fun _->incr visits)}in
+  let action=List.fold_left(fun next _->P.Simple_set("x","v",next))(P.Simple_done 79)(List.init 120000 Fun.id)in
+  let result=execute ops 0 action in
+  if Lwt.state result<>Lwt.Return 79 || !visits<>120000 then failwith"unbounded synchronous execution changed";
+  let restore=P.Clean_restore(List.init 120000(fun _->"x",Some"v"),P.Clean_done)in
+  let result=cleanup ops restore in
+  if Lwt.state result<>Lwt.Return() || !visits<>240000 then failwith"unbounded cleanup changed";
+  ignore world
+ in
+ run A.execute A.cleanup;
+ run(fun e c a->Frozen.execute(frozen e)c a)(fun e a->Frozen.cleanup(frozen e)a);
+ print_endline"shell simple: 120000 execution and cleanup transitions matched without a budget"
+
+let weak value=let w=Weak.create 1 in Weak.set w 0(Some value);w
+let[@inline never] retained_action execute()=
+ let world,ops=make~mode:0~target:"none"~fault:None~kind:0~mutation:0~result:0~trace:false()in
+ let seen=ref[]and held=ref None in
+ let ops={ops with A.command=(fun _ _->
+   Gc.full_major();Gc.full_major();
+   seen:=(match !held with Some w->Weak.check w 0|None->false)::!seen;Lwt.return 71)}in
+ let[@inline never] begin_action()=
+  let argv=[Bytes.to_string(Bytes.make 1031 'w')]in
+  let action=P.Simple_command(argv,false)in held:=Some(weak action);
+  execute ops 0 action in
+ let result=begin_action()in Gc.full_major();Gc.full_major();
+ let after=match !held with Some w->Weak.check w 0|None->false in
+ ignore(Sys.opaque_identity result);ignore world;!seen,after
+let ()=
+ if retained_action A.execute()<>retained_action(fun e c a->Frozen.execute(frozen e)c a)()then failwith"consumed action Weak lifetime changed";
+ print_endline"shell simple: consumed direct-command action Weak lifetime matched"
+
+let ()=
+ let run engine=
+  let _,base=make~mode:0~target:"none"~fault:None~kind:0~mutation:0~result:0~trace:false()in
+  let context=ref 17 and body=ref 19 and items=words["alias"]and delimiter=Some '|'in
+  let pending,_=Lwt.task()in
+  let seen=ref[]in
+  let ops={base with
+   A.command=(fun _ given->if given!=context then failwith"command context copied";pending);
+   run_function=(fun actual given->seen:=(!actual,!given)::!seen;
+    if actual!=body || given!=context then failwith"function body/context copied";pending);
+   report=(fun given _->if given!=context then failwith"report context copied";Lwt.return_unit);
+   redirect=(fun ~persist ~delimiter:actual tokens given callback->
+    if not persist || actual!=delimiter || tokens!=items || given!=context then failwith"redirect borrowed arguments copied";
+    body:=37;context:=41;callback given)}in
+  let result=engine ops context(P.Simple_redirect(true,delimiter,items,P.Simple_run_function body))in
+  if result!=pending || !seen<>[37,41]then failwith"redirect/function callback or provider promise changed"
+ in
+ run A.execute;run(fun e c a->Frozen.execute(frozen e)c a);
+ print_endline"shell simple: labelled redirect token/delimiter/body/context aliases and provider promise matched"
+
+let ()=
+ let reason=Failure"simple continuation fault"in
+ let actions=[
+  P.Simple_expand_commands(["word"],(fun _->raise reason));
+  P.Simple_expand_assignments(["A=value"],(fun _->raise reason));
+  P.Simple_expand_tests(["word"],(fun _->raise reason))]in
+ List.iter(fun mode->List.iter(fun action->
+  let run engine=
+   let world,ops=make~mode~target:"none"~fault:None~kind:0~mutation:0~result:0~trace:false()in
+   let defer invoke word=
+    if mode=0 then invoke word else
+    let p,w=Lwt.wait()in Queue.add(fun()->try Lwt.wakeup w(Lwt_main.run(invoke word))with e->Lwt.wakeup_exn w e)world.pending;p in
+   let ops={ops with A.expand=defer ops.expand;expand_assignment=defer ops.expand_assignment;expand_test=defer ops.expand_test}in
+   let result=try Ok(engine ops 0 action)with e->Error e in
+   while not(Queue.is_empty world.pending)do Queue.take world.pending()done;
+   match result with
+   |Error e->"throw",e==reason
+   |Ok p->match Lwt.state p with Lwt.Fail e->"reject",e==reason|Lwt.Return _->"return",false|Lwt.Sleep->"sleep",false
+  in
+  let expected=run(fun e c a->Frozen.execute(frozen e)c a)and actual=run A.execute in
+  if expected<>actual || not(snd expected)then failwith"map/bind continuation throw phase or exception identity changed"
+ )actions)[0;1];
+ print_endline"shell simple: immediate/delayed command/assignment/test continuation throw phases and identities matched"
