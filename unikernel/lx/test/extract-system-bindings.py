@@ -21,7 +21,7 @@ let real_s = O.real_s
 let ts_ns = O.ts_ns
 let write_ts = O.write_ts
 let uname_buf = O.uname_buf
-let wait_until ?deadline th condition = O.wait_until ~deadline:(Option.get deadline) th condition
+let wait_until ?deadline (th : unit) condition = O.wait_until ~deadline:(Option.get deadline) th condition
 '''
 Path(sys.argv[4]).write_text(prefix + helper + '''
 let syscall th a kind =
