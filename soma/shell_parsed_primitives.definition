@@ -1,0 +1,113 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import shell_io_native shell_script_native shell_script_fields_native.
+Import shell_script shell_script_redirection shell_script_simple.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation status := (promise word).
+Local Abbreviation cmd := (command (reference string)).
+Local Abbreviation script := (list (list cmd * list (string * list cmd))).
+Local Abbreviation toks := (list (token (reference string))).
+Local Abbreviation state := (shell_state cmd).
+Local Abbreviation context := (input * out)%type.
+Local Abbreviation scope := (Native.callback unit status -> status).
+Local Abbreviation string_step := (string -> promise string).
+Local Abbreviation update := (state -> word -> state).
+Local Abbreviation cache := (reference (list (input * reference (option string)))).
+Local Abbreviation redirection := (toks -> context -> (context -> status) -> status).
+Local Abbreviation command_runner := (cmd -> input -> out -> status).
+Local Abbreviation list_runner := (script -> input -> out -> status).
+OCaml Native Callable marked_call Optional split := forall (split : option bool), string -> promise marked.
+OCaml Native Wrap AtFullApplication label_marked : (option bool -> string -> promise marked) -> marked_call.
+OCaml Native Apply AsFunction invoke_marked : marked_call -> option bool -> string -> promise marked.
+OCaml Native Wrap AtFullApplication label_expand :
+ (option bool -> option bool -> option bool -> string -> promise (list string)) -> expansion.
+OCaml Native Apply AsFunction invoke_expand : expansion -> option bool -> option bool -> option bool -> string -> promise (list string).
+OCaml Native Wrap AtFullApplication label_all : (option bool -> toks -> promise (list string)) -> expansion_all.
+OCaml Native Callable parsed_call :=
+ (io -> list string -> input -> out -> status) -> (io -> string -> input -> out -> status) ->
+ io -> script -> forall (stdin : input), out -> Native.function_knot status.
+OCaml Native Wrap AtFullApplication label_parsed :
+ ((io -> list string -> input -> out -> status) -> (io -> string -> input -> out -> status) ->
+ io -> script -> input -> out -> Native.function_knot status) -> parsed_call.
+OCaml Native External Value borrow : forall A B : Type, Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value raw4 : forall A B C D R : Type,
+ Native.callback A (Native.callback B (Native.callback C (Native.callback D R))) -> A -> B -> C -> D -> R := "Fun.id".
+OCaml Native External Value condition : update -> io -> cond := "Shell_script.condition".
+OCaml Native External Value with_cond : update := "State.with_cond".
+OCaml Native External Value with_subst : update := "State.with_subst_status".
+OCaml Native External Value with_status : update := "State.with_status".
+OCaml Native External Value marked_word : io -> string -> string -> (bool -> string -> string -> promise marked) -> bool -> string -> promise marked := "Shell_script_fields.marked_word".
+OCaml Native External Value marked_value : string_step -> string_step -> string_step -> (unit -> string * list (string * string)) -> bool -> string -> string -> promise marked := "Shell_fields_native.marked".
+OCaml Native External Value live_context : io -> string * list (string * string) := "Shell_script_fields.live_context".
+OCaml Native External Value expand_word : io -> string -> string -> (bool -> bool -> bool -> list string -> string -> marked -> fields) -> ((string -> list string) -> fields -> list string) -> (string -> string -> list string) -> (bool -> string -> promise marked) -> bool -> bool -> bool -> string -> promise (list string) := "Shell_script_fields.expand_word".
+OCaml Native External Value expand_fields : bool -> bool -> bool -> list string -> string -> marked -> fields := "Shell_fields.expand_fields".
+OCaml Native External Value resolve_fields : (string -> list string) -> fields -> list string := "Shell_fields_native.fields".
+OCaml Native External Value paths : string -> string -> list string := "glob_paths".
+OCaml Native External Value all_words : expansion -> option bool -> toks -> promise (list string) := "Shell_script_fields.expand_all".
+OCaml Native External Value operand : string -> string -> (string -> string) -> (string -> list string -> string) -> expansion -> operand_mode -> string -> promise string := "Shell_script_fields.operand".
+OCaml Native Constructor word_mode : unit -> operand_mode := "Shell_interpreter.Operand_word" 0.
+OCaml Native Constructor pattern_mode : unit -> operand_mode := "Shell_interpreter.Operand_pattern" 0.
+OCaml Native External Value parameter : io -> (bool -> list string -> string -> promise string) -> string -> promise string := "Shell_script_fields.parameter".
+OCaml Native Callable parameter_call := forall (nounset : bool) (pos : list string)
+ (get : string -> option string) (set : string -> string -> unit) (word : string_step)
+ (pattern : string_step) (arith : string -> PrimInt63.int) (report_error : writer), string -> promise string.
+OCaml Native External Value parameter_native : parameter_call := "parameter_value".
+OCaml Native Apply AsFunction invoke_parameter : parameter_call -> bool -> list string ->
+ (string -> option string) -> (string -> string -> unit) -> string_step -> string_step -> (string -> word) -> writer -> string -> promise string.
+OCaml Native External Value get : io -> string -> option string := "io_get".
+OCaml Native External Value set : io -> string -> string -> unit := "set_var".
+OCaml Native External Value unset : io -> string -> unit := "unset_var".
+OCaml Native External Value arithmetic_io : io -> string -> word := "arith_io".
+OCaml Native Get AsFunction stderr : out -> writer := "e".
+OCaml Native External Value capture : io -> out -> (word -> shell_script_native.buffer) -> (shell_script_native.buffer -> string -> unit) -> (shell_script_native.buffer -> string) -> input -> (string -> input -> out -> status) -> scope -> update -> update -> string -> promise string := "Shell_script_substitution.capture".
+OCaml Native External Value arithmetic : out -> string -> string -> string -> string -> (string -> string) -> (string -> list string -> string) -> (string -> string) -> (word -> string) -> (bool -> bool -> string -> promise (list string)) -> (string -> word) -> string -> promise string := "Shell_script_substitution.arithmetic".
+OCaml Native External Value allocate : word -> shell_script_native.buffer := "Buffer.create".
+OCaml Native External Value append : shell_script_native.buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value contents : shell_script_native.buffer -> string := "Buffer.contents".
+OCaml Native External Value no_input : input := "Cmd.no_input".
+OCaml Native External Value subshell : io -> scope := "subshell".
+OCaml Native External Value encode : string -> string := "encode".
+OCaml Native External Value join : string -> list string -> string := "String.concat".
+OCaml Native External Value trim : string -> string := "String.trim".
+OCaml Native External Value decimal : word -> string := "string_of_int".
+Local Abbreviation redirect_providers := (Native.entry_result shell_script_redirection.providers).
+Local Abbreviation simple_providers := (Native.entry_result shell_script_simple.providers).
+Local Abbreviation command_providers := (Native.entry_result shell_script.providers).
+OCaml Native External Value redirections : redirect_providers := "Shell_script_redirection.providers".
+OCaml Native External Value simples : simple_providers := "Shell_script_simple.providers".
+OCaml Native External Value commands : command_providers := "Shell_script.providers".
+OCaml Native External Value redirect : redirect_providers -> io -> expansion -> (word -> channel) -> (word -> channel -> unit) -> channel -> (word -> word -> promise string) -> (word -> writer) -> (string -> promise (Native.result string string)) -> (bool -> string -> string -> promise unit) -> (word -> shell_script_native.buffer) -> (shell_script_native.buffer -> string -> unit) -> (shell_script_native.buffer -> string) -> (string -> ascii -> bool) -> (string -> string) -> bool -> option ascii -> toks -> input -> out -> (input -> out -> status) -> status := "Shell_script_redirection.redirect".
+OCaml Native External Value channel : io -> word -> shell_io_native.channel := "channel".
+OCaml Native External Value set_channel : io -> word -> shell_io_native.channel -> unit := "set_channel".
+OCaml Native External Value closed : shell_io_native.channel := "closed_channel".
+OCaml Native External Value read_fd : io -> word -> word -> promise string := "read_fd".
+OCaml Native External Value write_fd : io -> word -> writer := "write_fd".
+OCaml Native External Value read_path : io -> string -> promise (Native.result string string) := "read_path".
+OCaml Native Callable write_path_call Optional append := forall (append : option bool), io -> string -> writer.
+OCaml Native External Value write_path_native : write_path_call := "write_path".
+OCaml Native Apply AsFunction write_path : write_path_call -> option bool -> io -> string -> writer.
+OCaml Native External Value contains : string -> ascii -> bool := "String.contains".
+OCaml Native Callable scan_call := string -> word ->
+ forall (quoted : bool) (mark : ascii -> string -> unit) (add : string -> unit), word.
+OCaml Native External Value scan_dollar : scan_call := "scan_dollar".
+OCaml Native External Value heredoc : scan_call -> string -> string := "Shell_heredoc.encode".
+OCaml Native Callable simple_redirect := forall (persist : bool) (delimiter : option ascii), toks -> context -> (context -> status) -> status.
+OCaml Native Wrap AtFullApplication label_redirect : (bool -> option ascii -> toks -> context -> (context -> status) -> status) -> simple_redirect.
+OCaml Native External Value simple : simple_providers -> io -> update -> expansion -> (bool -> string -> promise marked) -> (string -> string) -> (string -> string) -> (string -> option string) -> (string -> string -> unit) -> (string -> unit) -> simple_redirect -> (string -> list string -> unit) -> list string -> (list string -> context -> status) -> (cmd -> context -> status) -> (list (string * string) -> Native.result bool string) -> input -> out -> toks -> status := "Shell_script_simple.run".
+OCaml Native External Value pattern_text : string -> string := "to_pattern".
+OCaml Native External Value display : string -> string := "display".
+OCaml Native External Value assign : io -> string -> list string -> unit := "assign_builtin".
+OCaml Native External Value builtins : list string := "builtins".
+OCaml Native Callable test_call := io -> forall (dbl : bool), list (string * string) -> Native.result bool string.
+OCaml Native External Value test_native : test_call := "test_eval".
+OCaml Native Apply AsFunction test : test_call -> io -> bool -> list (string * string) -> Native.result bool string.
+Local Abbreviation list_entry := (io -> cond -> scope -> command_runner -> update -> (word -> shell_script_native.buffer) -> (shell_script_native.buffer -> string -> unit) -> (shell_script_native.buffer -> string) -> input -> out -> script -> status).
+Local Abbreviation command_entry := (io -> cond -> scope -> cache -> (cmd -> cmd_view cmd toks (token (reference string))) -> (toks -> context -> status) -> (cmd -> context -> status) -> (script -> context -> status) -> redirection -> expansion -> expansion_all -> (string -> string -> unit) -> input -> out -> cmd -> status).
+OCaml Native External Value list_body : list_entry := "Shell_script.run_list".
+OCaml Native External Value command_body : command_providers -> command_entry := "Shell_script.run_command".
+OCaml Native External Value registry : cache := "consumable".
+OCaml Native External Value view : cmd -> cmd_view cmd toks (token (reference string)) := "Shell_script.view_command".
+OCaml Native External Value scoped : list_entry -> command_entry -> io -> cond -> (io -> scope) -> cache -> (cmd -> cmd_view cmd toks (token (reference string))) -> (command_runner -> toks -> context -> status) -> redirection -> expansion -> expansion_all -> (string -> string -> unit) -> update -> (word -> shell_script_native.buffer) -> (shell_script_native.buffer -> string -> unit) -> (shell_script_native.buffer -> string) -> input -> out -> script -> status := "Shell_script_runners.run_scoped".

@@ -47,8 +47,31 @@ Definition providers := Native.Export (
   run <-! simple_runner tt ;;
   Native.Return (view,(update_positions,(update_locals,(report,run))))).
 
-Definition run (stable : entry_value_type providers) owner update_subst expand marked pattern display get set unset
-    redirect assign builtins execute run_function test input output items :=
+Local Definition callback_value {A B : Type} (_ : Native.callback A B) : Type := B.
+Record state_readers := {
+ read_make_simple : callback_value make_simple_direct;
+ read_live_state : io -> shell_state (shell_io_native.command (Soma.Handles.reference string));
+ read_env_field : Native.callback (shell_state (shell_io_native.command (Soma.Handles.reference string))) (list (string * string)) -> shell_state (shell_io_native.command (Soma.Handles.reference string)) -> list (string * string);
+ read_flag_field : Native.callback (shell_state (shell_io_native.command (Soma.Handles.reference string))) bool -> shell_state (shell_io_native.command (Soma.Handles.reference string)) -> bool;
+ read_word_field : Native.callback (shell_state (shell_io_native.command (Soma.Handles.reference string))) PrimInt63.int -> shell_state (shell_io_native.command (Soma.Handles.reference string)) -> PrimInt63.int;
+ read_funcs_field : Native.callback (shell_state (shell_io_native.command (Soma.Handles.reference string))) (list (string * shell_io_native.command (Soma.Handles.reference string))) -> shell_state (shell_io_native.command (Soma.Handles.reference string)) -> list (string * shell_io_native.command (Soma.Handles.reference string));
+ read_positions_field : Native.callback (shell_state (shell_io_native.command (Soma.Handles.reference string))) (list string) -> shell_state (shell_io_native.command (Soma.Handles.reference string)) -> list string;
+ read_locals_field : Native.callback (shell_state (shell_io_native.command (Soma.Handles.reference string))) (list (list (string * option string))) -> shell_state (shell_io_native.command (Soma.Handles.reference string)) -> list (list (string * option string))
+}.
+
+Definition run := Native.Prepare (
+    direct <- call make_simple_direct tt ;;
+    live_state <- call live_state tt ;;
+    env_field <- call (borrow_state (list (string * string))) tt ;;
+    flag_field <- call (borrow_state bool) tt ;;
+    word_field <- call (borrow_state PrimInt63.int) tt ;;
+    funcs_field <- call (borrow_state (list (string * shell_io_native.command (Soma.Handles.reference string)))) tt ;;
+    positions_field <- call (borrow_state (list string)) tt ;;
+    locals_field <- call (borrow_state (list (list (string * option string)))) tt ;;
+    Native.Return {| read_make_simple := direct; read_live_state := live_state; read_env_field := env_field; read_flag_field := flag_field; read_word_field := word_field; read_funcs_field := funcs_field; read_positions_field := positions_field; read_locals_field := locals_field |})
+    (fun readers =>
+    fun (stable : entry_value_type providers) owner update_subst expand marked pattern display get set unset
+    redirect assign builtins execute run_function test input output items =>
   let '(view,(update_positions,(update_locals,(report,run)))) := stable in
   Native.Export (
     reset <- Native.New_callback (fun _ _ =>
@@ -60,24 +83,24 @@ Definition run (stable : entry_value_type providers) owner update_subst expand m
       call apply_expand (expand,(Some false,(Some false,(None,word))))) ;;
     test_expansion <- Native.New_callback (fun _ => test_program marked pattern display) ;;
     borrow <- call (borrow1 _ _) tt ;;
-    environment <- Native.New_callback (fun _ _ => read_slot environment owner) ;;
-    trace <- Native.New_callback (fun _ _ => read_slot xtrace owner) ;;
+    let environment (_ : unit) := (read_env_field readers) environment ((read_live_state readers) owner) in
+    let trace (_ : unit) := (read_flag_field readers) xtrace ((read_live_state readers) owner) in
     trace_output <-! error_writer output ;;
-    subst <- Native.New_callback (fun _ _ => read_slot subst_status owner) ;;
-    status <- Native.New_callback (fun _ _ => read_slot get_status owner) ;;
-    functions <- Native.New_callback (fun _ _ => read_slot get_functions owner) ;;
-    positions <- Native.New_callback (fun _ _ => read_slot get_positions owner) ;;
+    let subst (_ : unit) := (read_word_field readers) subst_status ((read_live_state readers) owner) in
+    let status (_ : unit) := (read_word_field readers) get_status ((read_live_state readers) owner) in
+    let functions (_ : unit) := (read_funcs_field readers) get_functions ((read_live_state readers) owner) in
+    let positions (_ : unit) := (read_positions_field readers) get_positions ((read_live_state readers) owner) in
     put_positions <- Native.New_callback (fun _ value =>
       state <-! read_state owner ;;
       call write_state (owner,update_positions state value)) ;;
-    locals <- Native.New_callback (fun _ _ => read_slot current_locals owner) ;;
+    let locals (_ : unit) := (read_locals_field readers) current_locals ((read_live_state readers) owner) in
     put_locals <- Native.New_callback (fun _ value =>
       state <-! read_state owner ;;
       call write_state (owner,update_locals state value)) ;;
-    operations <-! make_simple
-      (view,(reset,(expanded,(assignment,(borrow test_expansion,(environment,(get,(set,(unset,(trace,
-       (trace_output,(redirect,(subst,(status,(assign,(builtins,(execute,(exit_shell,(functions,
-       (positions,(put_positions,(locals,(put_locals,(run_function,(return_status,(test,report)))))))))))))))))))))))))) ;;
-    Native.tail_invoke (fun _ => run operations items (input,output))).
+    let operations := (read_make_simple readers) view reset expanded assignment
+      (borrow test_expansion) environment get set unset trace trace_output redirect subst status
+      assign builtins execute exit_shell functions positions put_positions locals put_locals
+      run_function return_status test report in
+    Native.tail_invoke (fun _ => run operations items (input,output)))).
 
 Definition main := (test_word,providers,run).

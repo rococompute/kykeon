@@ -1,0 +1,234 @@
+(** Complete parsed interpreter assembly; native declarations are existing typed capabilities. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import shell_io_native shell_script_native shell_script_fields_native shell_parsed_primitives.
+Local Open Scope string_scope.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation status := (promise PrimInt63.int).
+Local Abbreviation cmd := (command (reference string)).
+Local Abbreviation script := (list (list cmd * list (string * list cmd))).
+Local Abbreviation toks := (list (token (reference string))).
+Local Abbreviation context := (input * out)%type.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+Record expansion_views := {
+ marked_view : marked_call;
+ expand_view : expansion;
+ word_view : string -> promise string;
+ pattern_view : string -> promise string;
+ value_view : string -> promise string
+}.
+Definition default (value : option bool) (fallback : bool) := match value with Some value => value | None => fallback end.
+(** Static native capabilities share one immutable preparation environment.
+    Recursive bodies capture it once instead of duplicating every getter. *)
+Local Definition callback_result {A B : Type} (_ : Native.callback A B) : Type := B.
+Record capabilities := {
+ cap_invoke_marked : callback_result invoke_marked;
+ cap_invoke_expand : callback_result invoke_expand;
+ cap_condition : callback_result condition;
+ cap_with_cond : callback_result with_cond;
+ cap_with_subst : callback_result with_subst;
+ cap_with_status : callback_result with_status;
+ cap_marked_word : callback_result marked_word;
+ cap_marked_value : callback_result marked_value;
+ cap_live_context : callback_result live_context;
+ cap_expand_word : callback_result expand_word;
+ cap_expand_fields : callback_result expand_fields;
+ cap_resolve_fields : callback_result resolve_fields;
+ cap_paths : callback_result paths;
+ cap_all_words : callback_result all_words;
+ cap_operand : callback_result operand;
+ cap_parameter : callback_result parameter;
+ cap_parameter_native : callback_result parameter_native;
+ cap_invoke_parameter : callback_result invoke_parameter;
+ cap_get : callback_result get;
+ cap_set : callback_result set;
+ cap_unset : callback_result unset;
+ cap_arithmetic_io : callback_result arithmetic_io;
+ cap_stderr : callback_result stderr;
+ cap_capture : callback_result capture;
+ cap_arithmetic : callback_result arithmetic;
+ cap_allocate : callback_result allocate;
+ cap_append : callback_result append;
+ cap_contents : callback_result contents;
+ cap_no_input : callback_result no_input;
+ cap_subshell : callback_result subshell;
+ cap_encode : callback_result encode;
+ cap_join : callback_result join;
+ cap_trim : callback_result trim;
+ cap_decimal : callback_result decimal;
+ cap_redirections : callback_result redirections;
+ cap_simples : callback_result simples;
+ cap_commands : callback_result commands;
+ cap_redirect : callback_result redirect;
+ cap_channel : callback_result channel;
+ cap_set_channel : callback_result set_channel;
+ cap_closed : callback_result closed;
+ cap_read_fd : callback_result read_fd;
+ cap_write_fd : callback_result write_fd;
+ cap_read_path : callback_result read_path;
+ cap_write_path_native : callback_result write_path_native;
+ cap_write_path : callback_result write_path;
+ cap_contains : callback_result contains;
+ cap_scan_dollar : callback_result scan_dollar;
+ cap_heredoc : callback_result heredoc;
+ cap_simple : callback_result simple;
+ cap_pattern_text : callback_result pattern_text;
+ cap_display : callback_result display;
+ cap_assign : callback_result assign;
+ cap_builtins : callback_result builtins;
+ cap_test_native : callback_result test_native;
+ cap_test : callback_result test;
+ cap_list_body : callback_result list_body;
+ cap_command_body : callback_result command_body;
+ cap_registry : callback_result registry;
+ cap_view : callback_result view;
+ cap_scoped : callback_result scoped;
+ cap_word_mode : callback_result word_mode;
+ cap_pattern_mode : callback_result pattern_mode
+}.
+Definition body := Native.Export (
+
+ invoke_marked <- raw invoke_marked ;;
+ invoke_expand <- raw invoke_expand ;;
+ condition <- raw condition ;;
+ with_cond <- raw with_cond ;;
+ with_subst <- raw with_subst ;;
+ with_status <- raw with_status ;;
+ marked_word <- raw marked_word ;;
+ marked_value <- raw marked_value ;;
+ live_context <- raw live_context ;;
+ expand_word <- raw expand_word ;;
+ expand_fields <- raw expand_fields ;;
+ resolve_fields <- raw resolve_fields ;;
+ paths <- raw paths ;;
+ all_words <- raw all_words ;;
+ operand <- raw operand ;;
+ parameter <- raw parameter ;;
+ parameter_native <- raw parameter_native ;;
+ invoke_parameter <- raw invoke_parameter ;;
+ get <- raw get ;;
+ set <- raw set ;;
+ unset <- raw unset ;;
+ arithmetic_io <- raw arithmetic_io ;;
+ stderr <- raw stderr ;;
+ capture <- raw capture ;;
+ arithmetic <- raw arithmetic ;;
+ allocate <- raw allocate ;;
+ append <- raw append ;;
+ contents <- raw contents ;;
+ no_input <- raw no_input ;;
+ subshell <- raw subshell ;;
+ encode <- raw encode ;;
+ join <- raw join ;;
+ trim <- raw trim ;;
+ decimal <- raw decimal ;;
+ redirections <- raw redirections ;;
+ simples <- raw simples ;;
+ commands <- raw commands ;;
+ redirect <- raw redirect ;;
+ channel <- raw channel ;;
+ set_channel <- raw set_channel ;;
+ closed <- raw closed ;;
+ read_fd <- raw read_fd ;;
+ write_fd <- raw write_fd ;;
+ read_path <- raw read_path ;;
+ write_path_native <- raw write_path_native ;;
+ write_path <- raw write_path ;;
+ contains <- raw contains ;;
+ scan_dollar <- raw scan_dollar ;;
+ heredoc <- raw heredoc ;;
+ simple <- raw simple ;;
+ pattern_text <- raw pattern_text ;;
+ display <- raw display ;;
+ assign <- raw assign ;;
+ builtins <- raw builtins ;;
+ test_native <- raw test_native ;;
+ test <- raw test ;;
+ list_body <- raw list_body ;;
+ command_body <- raw command_body ;;
+ registry <- raw registry ;;
+ view <- raw view ;;
+ scoped <- raw scoped ;;
+ word_mode <- raw word_mode ;;
+ pattern_mode <- raw pattern_mode ;;
+ as_marked <- raw (raw4 (option bool) string unit unit (promise marked)) ;;
+ as_expand <- raw (raw4 (option bool) (option bool) (option bool) string (promise (list string))) ;;
+ as_word <- raw (raw4 string unit unit unit (promise string)) ;;
+ as_label_marked <- raw (borrow _ _) ;;
+ as_label_expand <- raw (borrow _ _) ;;
+ as_label_all <- raw (borrow _ _) ;;
+ as_label_redirect <- raw (borrow _ _) ;;
+ let label_marked := as_label_marked label_marked in
+ let label_expand := as_label_expand label_expand in
+ let label_all := as_label_all label_all in
+ let label_redirect := as_label_redirect label_redirect in
+ let cap := {| cap_invoke_marked := invoke_marked; cap_invoke_expand := invoke_expand; cap_condition := condition; cap_with_cond := with_cond; cap_with_subst := with_subst; cap_with_status := with_status; cap_marked_word := marked_word; cap_marked_value := marked_value; cap_live_context := live_context; cap_expand_word := expand_word; cap_expand_fields := expand_fields; cap_resolve_fields := resolve_fields; cap_paths := paths; cap_all_words := all_words; cap_operand := operand; cap_parameter := parameter; cap_parameter_native := parameter_native; cap_invoke_parameter := invoke_parameter; cap_get := get; cap_set := set; cap_unset := unset; cap_arithmetic_io := arithmetic_io; cap_stderr := stderr; cap_capture := capture; cap_arithmetic := arithmetic; cap_allocate := allocate; cap_append := append; cap_contents := contents; cap_no_input := no_input; cap_subshell := subshell; cap_encode := encode; cap_join := join; cap_trim := trim; cap_decimal := decimal; cap_redirections := redirections; cap_simples := simples; cap_commands := commands; cap_redirect := redirect; cap_channel := channel; cap_set_channel := set_channel; cap_closed := closed; cap_read_fd := read_fd; cap_write_fd := write_fd; cap_read_path := read_path; cap_write_path_native := write_path_native; cap_write_path := write_path; cap_contains := contains; cap_scan_dollar := scan_dollar; cap_heredoc := heredoc; cap_simple := simple; cap_pattern_text := pattern_text; cap_display := display; cap_assign := assign; cap_builtins := builtins; cap_test_native := test_native; cap_test := test; cap_list_body := list_body; cap_command_body := command_body; cap_registry := registry; cap_view := view; cap_scoped := scoped; cap_word_mode := word_mode; cap_pattern_mode := pattern_mode |} in
+ Native.Call_callback label_parsed (fun command run_script io script stdin out =>
+ let condition_value := (cap_condition cap) (cap_with_cond cap) io in
+ Export_function_knot5_4
+  (fun marked expand word pattern value =>
+   let marked := as_marked marked in
+   let expand := as_expand expand in
+   let word := as_word word in
+   let pattern := as_word pattern in
+   let value := as_word value in
+   {| marked_view := label_marked (fun split word => marked split word tt tt);
+      expand_view := label_expand expand;
+      word_view := (fun text => word text tt tt tt);
+      pattern_view := (fun text => pattern text tt tt tt);
+      value_view := (fun text => value text tt tt tt) |})
+  (fun views split word _ _ =>
+   (cap_marked_word cap) io "IFS" " 	
+"
+    (fun split ifs word => (cap_marked_value cap) (value_view views)
+     (fun payload => (cap_capture cap) io out (cap_allocate cap) (cap_append cap) (cap_contents cap) (cap_no_input cap)
+       (fun src stdin out => run_script io src stdin out) ((cap_subshell cap) io) (cap_with_subst cap) (cap_with_status cap) payload)
+     (fun payload => (cap_arithmetic cap) out " " "sh: " ": " "
+" (cap_encode cap) (cap_join cap) (cap_trim cap) (cap_decimal cap)
+       (fun glob split word => (cap_invoke_expand cap) (expand_view views) (Some glob) (Some split) None word)
+       ((cap_arithmetic_io cap) io) payload)
+     (fun _ => (cap_live_context cap) io) split ifs word)
+    (default split true) word)
+  (fun views glob split pattern word =>
+   (cap_expand_word cap) io "IFS" " 	
+" (cap_expand_fields cap) (cap_resolve_fields cap) (cap_paths cap)
+    (fun split word => (cap_invoke_marked cap) (marked_view views) (Some split) word)
+    (default glob true) (default split true) (default pattern false) word)
+  (fun views text _ _ _ =>
+   (cap_operand cap) " " "" (cap_encode cap) (cap_join cap) (expand_view views) (cap_word_mode cap) text)
+  (fun views text _ _ _ =>
+   (cap_operand cap) " " "" (cap_encode cap) (cap_join cap) (expand_view views) (cap_pattern_mode cap) text)
+  (fun views spec _ _ _ =>
+   let getter := (cap_get cap) io in let setter := (cap_set cap) io in
+   let word := word_view views in let pattern := pattern_view views in
+   let arith := (cap_arithmetic_io cap) io in let report := (cap_stderr cap) out in
+   (cap_parameter cap) io (fun nounset positions spec =>
+     (cap_invoke_parameter cap) (cap_parameter_native cap) nounset positions getter setter word pattern arith report spec) spec)
+  (fun views =>
+   let expand := expand_view views in
+   let expand_marked split word := (cap_invoke_marked cap) (marked_view views) (Some split) word in
+   let expand_all := label_all (fun glob words => (cap_all_words cap) expand glob words) in
+   let encode_heredoc body := (cap_heredoc cap) (cap_scan_dollar cap) body in
+   let with_redirs persist delimiter items stdin out k :=
+    (cap_redirect cap) (cap_redirections cap) io expand ((cap_channel cap) io) ((cap_set_channel cap) io) (cap_closed cap)
+     ((cap_read_fd cap) io) ((cap_write_fd cap) io) ((cap_read_path cap) io)
+     (fun append_mode path text => (cap_write_path cap) (cap_write_path_native cap) (Some append_mode) io path text)
+     (cap_allocate cap) (cap_append cap) (cap_contents cap) (cap_contains cap) encode_heredoc persist delimiter items stdin out k in
+   let exec_simple run_cmd items (ctx : context) :=
+    let '(stdin,out) := ctx in
+    (cap_simple cap) (cap_simples cap) io (cap_with_subst cap) expand expand_marked (cap_pattern_text cap) (cap_display cap)
+     ((cap_get cap) io) ((cap_set cap) io) ((cap_unset cap) io)
+     (label_redirect (fun persist delimiter items ctx body =>
+       let '(stdin,out) := ctx in
+       with_redirs persist delimiter items stdin out (fun stdin out => body (stdin,out))))
+     ((cap_assign cap) io) (cap_builtins cap) (fun argv ctx => let '(stdin,out) := ctx in command io argv stdin out)
+     (fun body ctx => let '(stdin,out) := ctx in run_cmd body stdin out)
+     ((cap_test cap) (cap_test_native cap) io true) stdin out items in
+   (cap_scoped cap) (cap_list_body cap) ((cap_command_body cap) (cap_commands cap)) io condition_value (cap_subshell cap) (cap_registry cap) (cap_view cap) exec_simple
+    (fun rd ctx k => let '(stdin,out) := ctx in
+      with_redirs false None rd stdin out (fun stdin out => k (stdin,out)))
+    expand expand_all ((cap_set cap) io) (cap_with_status cap) (cap_allocate cap) (cap_append cap) (cap_contents cap) stdin out script))).
+Definition main := body.

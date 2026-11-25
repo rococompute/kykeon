@@ -38,10 +38,14 @@ def audit(root=ROOT):
  command=load('kykeon_command_render',root/'soma/render-shell-command.py')
  if command.rendered(shell,command.audited_fragment(root))!=shell:
   raise ValueError('tracked Shell dispatcher differs from authenticated Source')
+ parsed=load('kykeon_parsed_render',root/'soma/render-shell-parsed.py')
+ if parsed.rendered(shell,parsed.audited_fragment(root))!=shell:
+  raise ValueError('tracked Shell interpreter differs from authenticated Source')
  pairs={
   catalog.BEGIN.format(name=name):catalog.END.format(name=name)for name in catalog.NAMES
  }
  pairs[command.BEGIN]=command.END
+ pairs[parsed.BEGIN]=parsed.END
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0

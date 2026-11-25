@@ -57,3 +57,21 @@ OCaml Native Build make_simple :
   "run_function" "return_status" "test" "report".
 OCaml Native External Value simple_runner : simple_ops tok cmd context -> list tok -> context -> status :=
   "Shell_simple.run".
+
+(** Read the same live owned state through direct checked callback capabilities. *)
+OCaml Native Get AsFunction live_state : io -> state := "state".
+OCaml Native External Value borrow_state : forall A : Type, cb state A -> state -> A := "Fun.id".
+
+OCaml Native Record Factory make_simple_direct :
+  cb tok simple_view -> cb unit unit -> cb string result_list -> cb string result_list ->
+  (string -> test_result) -> (unit -> env) -> (string -> option string) ->
+  (string -> string -> unit) -> (string -> unit) -> (unit -> bool) -> (string -> promise unit) ->
+  simple_redirect tok context -> (unit -> word) -> (unit -> word) ->
+  (string -> list string -> unit) -> list string -> (list string -> context -> status) ->
+  cb word exception_value -> (unit -> fnmap) -> (unit -> list string) -> cb (list string) unit ->
+  (unit -> locals) -> cb locals unit -> (cmd -> context -> status) -> cb exception_value (option word) ->
+  (env -> Native.result bool string) -> cb context (cb string (promise unit)) -> simple_ops tok cmd context :=
+  "view" "reset" "expand" "expand_assignment" "expand_test" "environment" "variable"
+  "set" "unset" "xtrace" "trace_output" "redirect" "substitution_status" "status" "assign_builtin" "builtins"
+  "command" "exit" "functions" "positions" "put_positions" "locals" "put_locals"
+  "run_function" "return_status" "test" "report".

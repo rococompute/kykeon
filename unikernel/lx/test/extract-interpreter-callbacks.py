@@ -3,7 +3,8 @@
 from pathlib import Path
 import sys
 source=Path(sys.argv[1]).read_text()
-start=source.index('  and expand_marked ') if '  and expand_marked ' in source else source.index('  let rec expand_marked ')
+checked_parsed='(* BEGIN SOMA GENERATED SHELL PARSED INTERPRETER *)' in source
+start=0 if checked_parsed else (source.index('  and expand_marked ') if '  and expand_marked ' in source else source.index('  let rec expand_marked '))
 def body(header,from_index=None):
  begin=source.index(header,start if from_index is None else from_index)
  opening=source.index('(',begin)
@@ -26,7 +27,10 @@ def body(header,from_index=None):
  raise SystemExit('callback extraction boundary changed')
 output='open Lwt.Infix\ninclude '+sys.argv[3]+'\n'
 marked_native=source.find('Shell_fields_native.marked',start)
-if marked_native>=0:
+if checked_parsed:
+ from parsed_callbacks_projection import callbacks
+ output+=callbacks(source)
+elif marked_native>=0:
  header='(fun payload ->'
  command_start=source.index(header,marked_native)
  command=body(header,command_start)
@@ -34,8 +38,9 @@ if marked_native>=0:
 else:
  command=body('~command:(fun payload ->')
  arithmetic=body('~arithmetic:(fun payload ->')
-output+='let command_callback io out payload =\n'+command+'\n'
-output+='let arithmetic_callback expand io out payload =\n'+arithmetic+'\n'
+if not checked_parsed:
+ output+='let command_callback io out payload =\n'+command+'\n'
+ output+='let arithmetic_callback expand io out payload =\n'+arithmetic+'\n'
 if 'Shell_script.run_list' in source:
  output+='let stage_callback run_cmd io stdin out command input capture =\n'
  output+='  Shell_script.stage io (subshell io) (fun c stdin out -> run_cmd c ~stdin out) Buffer.add_string stdin out command input capture\n'
