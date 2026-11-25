@@ -4,6 +4,7 @@ module Host_queue = Queue
 open Lwt.Infix
 module R=Ocaml_kernel_object_io_reference
 module Native=Production_object_io_binding
+module Retention=Native.For_thread (struct type t = string ref end)
 module P=Kernel_object_io
 module A=Kernel_object_io_adapter
 module I=Kernel_io
@@ -143,8 +144,8 @@ let retention original write cancel=
   let node={Vfs.ino=77;size=19}in let object_={k=Reg node;fl=0;pos=0}in
   let data=Bytes.to_string(Bytes.make 1048576 'D')in
   let watches=[weak(Obj.repr thread);weak(Obj.repr marker);weak(Obj.repr object_);weak(Obj.repr node)]@(if write then[weak(Obj.repr data)]else[])in
-  let promise=if write then(if original then R.obj_write else Native.obj_write)thread object_ data
-   else(if original then R.obj_read else Native.obj_read)thread object_ 64 8 in
+  let promise=if write then(if original then R.obj_write else Retention.obj_write)thread object_ data
+   else(if original then R.obj_read else Retention.obj_read)thread object_ 64 8 in
   let pending=match !(R.raw)with p::_->p|[]->raise(Harness_failure"retention fixture has no observable pending file IO")in
   promise,pending,watches in
  let promise,pending,watches=setup()in

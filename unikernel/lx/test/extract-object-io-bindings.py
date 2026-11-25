@@ -67,13 +67,12 @@ if __name__=='__main__':
  first=first[:start]+observed+first[end:]
  a=source.index('let object_io_effects =');b=source.index('(* ---------------- filesystem primitives',a)
  second=source[a:b]
- # The fake wait does not constrain its thread type. Hoist the actual
- # memory-only partial application so the replay still accepts borrowed
- # thread witnesses of any type under OCaml's value restriction.
- runner=re.search(r'^  perform=(Io_runtime\.perform .*);$',second,flags=re.M)
- if runner is None:
-    raise ValueError("missing production I/O runner")
- second='let perform_io = '+runner.group(1)+'\n'+second[:runner.start()]+'  perform=perform_io;'+second[runner.end():]
+ # The raw witnesses instantiate the same production factory once each,
+ # using either a unit thread or the borrowed mutable liveness marker.
+ code = '''module For_thread (Thread : sig type t end) = struct
+let io_effects (thread : Thread.t) = io_effects thread
+'''
+ second=code+second+'end\ninclude For_thread (struct type t = unit end)\n'
  header='''(* Current production binding, primitive fakes only. *)
 open Lwt.Infix
 open Ocaml_kernel_object_io_reference
