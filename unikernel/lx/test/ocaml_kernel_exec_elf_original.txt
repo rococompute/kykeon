@@ -1,0 +1,2 @@
+    (fun p node -> Elf.load ~claim:(claim_fixed p) ~resolve:(fun path -> Vfs.lookup ~cwd:"/" path) node)
+    add_map (fun img argv env full -> Elf.setup_stack img ~argv ~envp:env ~execfn:full)

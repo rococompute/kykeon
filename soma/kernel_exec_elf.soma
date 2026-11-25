@@ -1,0 +1,33 @@
+(** Attach the ELF's native labelled callables to the checked exec policy. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_proc_layout_native vfs_storage_native elf_layout_native kernel_exec_elf_native.
+Local Open Scope string_scope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation resolver := (string -> option node).
+Local Abbreviation layout := (word * (word * word))%type.
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition project {A B} (callback : Native.callback A B) :=
+  expose <- Native.Call_callback (borrow A B) tt ;;
+  Native.Return (expose callback).
+
+Definition load_for (invoke : load * (option claim * (resolver * node)) -> promise image)
+    (loader : load) (resolve : resolver) (claim_for : proc -> claim) owner node :=
+  invoke (loader,(Some (claim_for owner),(resolve,node))).
+
+Definition stack_for (invoke : setup_stack * (image * (list string * (list string * string))) -> layout)
+    (setup : setup_stack) image argv env command :=
+  invoke (setup,(image,(argv,(env,command)))).
+
+Definition providers (loader : load) (lookup : lookup) (stack : setup_stack) (claim_for : proc -> claim) :=
+  Native.Export (
+    lookup_at <- project invoke_lookup ;;
+    load_at <- project invoke_load ;;
+    setup <- project invoke_stack ;;
+    resolve <- Native.Invoke (fun _ => fun path => lookup_at (lookup,(None,("/",path)))) Native.Return ;;
+    Native.Return (load_for load_at loader resolve claim_for, stack_for setup stack)).
+
+Definition main := providers.

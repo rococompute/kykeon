@@ -1,0 +1,10 @@
+Import kernel_proc_layout_native vfs_storage_native elf_layout_native kernel_exec_elf_native.
+
+Theorem exec_load_keeps_chosen_claim invoke loader resolve claim_for owner node :
+  load_for invoke loader resolve claim_for owner node =
+    invoke (loader,(Some (claim_for owner),(resolve,node))).
+Proof. reflexivity. Qed.
+
+Theorem exec_stack_keeps_supplied_arguments invoke setup image argv env command :
+  stack_for invoke setup image argv env command = invoke (setup,(image,(argv,(env,command)))).
+Proof. reflexivity. Qed.
