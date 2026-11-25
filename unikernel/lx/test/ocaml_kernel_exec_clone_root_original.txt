@@ -1,0 +1,19 @@
+let exec_effects =
+  let load_elf, stack_elf = Kernel_exec_elf.providers Elf.load Vfs.lookup Elf.setup_stack claim_fixed in
+  Kernel_exec_provider.make exec_search_effects Guest.r_sp Guest.r_pc Guest.r_pstate Guest.r_tpidr
+    builtin_of_node close_cloexec release_vfork run_builtin Elf.head leave_fixed drop_space
+    (fun body -> Guest.with_space None body)
+    load_elf add_map stack_elf
+    Mem.alloc Guest.poke Guest.sync_icache set_reg
+    (Kernel_runtime_logging.log_exec Log.warn)
+let do_execve th path argv env = Exec_runtime.execute exec_effects th path argv env
+
+(* ---------------- clone ---------------- *)
+
+let clone_effects =
+  Kernel_clone_provider.make Guest.ctx_copy Guest.set
+    (fun process tid context -> new_thread ?tid process context) spawn_thread_ref
+    (fun parent -> new_proc ~parent ())
+    (fun target number fd -> Descriptor_runtime.perform (fd_effects target) (Descriptor.copy_entry number fd))
+    (fun parent child -> make_cow_child ~parent child) Guest.get
+let do_clone = Clone.launch clone_effects Guest.r_sp Guest.r_tpidr

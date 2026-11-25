@@ -1,0 +1,138 @@
+(* Typed leaf observations; policy stays in existing checked production modules. *)
+module Native_mem=Mem
+module Native_exec_provider=Kernel_exec_provider
+module Native_elf=Kernel_exec_elf
+module Native_clone_provider=Kernel_clone_provider
+module Native_logging=Kernel_runtime_logging
+module Native_exec=Kernel_exec
+module Native_clone=Kernel_clone
+module Native_descriptor=Kernel_descriptor
+open Kernel_proc_layout.Layout
+open Kernel_objects.Layout
+let require name value=if not value then failwith name
+let fault=Failure "exec-clone-root leaf"
+let stages=ref[]
+let failure=ref None
+let context:string Lwt.key=Lwt.new_key()
+let leaf_hook=ref(fun (_:string)->())
+let record name=stages:=name :: !stages;if !failure=Some name then raise fault;(!leaf_hook)name
+let scope_hook : ((unit->int Lwt.t)->int Lwt.t) ref=ref(fun body->body())
+let exec_hook : (thread->string->string list->string list->int Lwt.t) option ref=ref None
+let clone_hook : (thread->int->int->int->int->int->int Lwt.t) option ref=ref None
+let thread_hook=ref(fun p id ctx->{tid=Option.value id ~default:0;proc=p;ctx;clear_tid=0;alive=false;sigmask=0;altstack=(0,2,0);pending=[];interrupt=None})
+let process_hook=ref(fun (parent:proc option)->{process_state=Kernel_process.initial 74 (Option.map(fun p->p.process_state)parent)(Hashtbl.create 4)(Hashtbl.create 4)})
+let cow_hook=ref(fun (_:proc) (_:proc)->true)
+let allocate_hook=ref(fun (_:int option) amount->Some amount)
+let descriptor_hook : (unit->unit)option ref=ref None
+module Build ()=struct
+ module Mem=struct include Native_mem let alloc ?align amount=record "allocate";(!allocate_hook)align amount end
+ module Log=(val Logs.src_log(Logs.Src.create "exec-clone-root-fixture"):Logs.LOG)
+ module Guest=struct
+  include Guest
+  let r_sp=31 and r_pc=32 and r_pstate=33 and r_tpidr=34
+  let with_space space body=record "scope";require "scope has no translation"(space=None);(!scope_hook)body
+  let ctx_copy context=record "context-copy";context
+  let get _ _=0
+  let set _ _ _=()
+ end
+ let exec_search_effects=Native_exec_provider.search_effects(fun cwd path->Vfs.lookup ~cwd path)Vfs.normalize
+ let builtin_of_node=Native_exec_provider.builtin_of_node
+ let close_cloexec _=()
+ let release_vfork _=()
+ let run_builtin _ _ _ _=()
+ let leave_fixed _=()
+ let drop_space _=()
+ let add_map _ _ _=()
+ let set_reg _ _ _=()
+ let claim_fixed _ ~ino:_ _=`Fresh
+ let spawn_thread_ref=ref(fun _->())
+ let new_thread ?tid p ctx=record "thread";(!thread_hook)p tid ctx
+ let new_proc ?parent ()=record "process";(!process_hook)parent
+ let make_cow_child ~parent child=record "cow";(!cow_hook)parent child
+ let descriptor_factory=Kernel_descriptor_api.configured(fun _ _->())(fun()->())(fun()->assert false)(fun()->assert false)
+ let _,(native_fd_effects,_)=Kernel_descriptor_api.make descriptor_factory(fun _->assert false)
+ let fd_seen=ref None and action_seen=ref None
+ let fd_effects ?arg target=record "fd-effects";let value=native_fd_effects ?arg target in fd_seen:=Some value;value
+ module Descriptor=struct
+  include Native_descriptor
+  let copy_entry number fd=record "copy-action";let value=Native_descriptor.copy_entry number fd in action_seen:=Some value;value
+ end
+ module Descriptor_runtime=struct
+  include Native_descriptor
+  let perform effects action=record "fd-perform";
+   require "descriptor effects borrowed"(match !fd_seen with Some v->v==effects|None->false);
+   require "descriptor action borrowed"(match !action_seen with Some v->v==action|None->false);
+   action_seen:=None;match !descriptor_hook with Some hook->hook()|None->Native_descriptor.perform effects action
+ end
+ let elf_seen=ref None and warn_seen=ref None and exec_seen=ref None and clone_seen=ref None and launch_seen=ref None
+ let allocate_seen=ref None
+ let scope_seen=ref None and thread_seen=ref None and process_seen=ref None and copy_seen=ref None and cow_seen=ref None
+ module Kernel_exec_elf=struct
+  include Native_elf
+  let providers load lookup stack claim=record "elf";
+   require "ELF input identities"(load==Elf.load&&lookup==Vfs.lookup&&stack==Elf.setup_stack&&claim==claim_fixed);
+   let value=Native_elf.providers load lookup stack claim in elf_seen:=Some value;value
+ end
+ module Kernel_runtime_logging=struct
+  include Native_logging
+  let log_exec logger=record "warn";require "exec logger borrowed"(logger==Log.warn);
+   let value=Native_logging.log_exec logger in warn_seen:=Some value;value
+ end
+ let expected_0=exec_search_effects
+ let expected_5=builtin_of_node
+ let expected_6=close_cloexec
+ let expected_7=release_vfork
+ let expected_8=run_builtin
+ let expected_9=Elf.head
+ let expected_10=leave_fixed
+ let expected_11=drop_space
+ let expected_14=add_map
+ let expected_17=Guest.poke
+ let expected_18=Guest.sync_icache
+ let expected_19=set_reg
+ module Kernel_exec_provider=struct
+  include Native_exec_provider
+  let make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20=
+   record "exec-effects";
+   require "exec input 0 borrowed"(a0==expected_0);
+   require "exec input 5 borrowed"(a5==expected_5);
+   require "exec input 6 borrowed"(a6==expected_6);
+   require "exec input 7 borrowed"(a7==expected_7);
+   require "exec input 8 borrowed"(a8==expected_8);
+   require "exec input 9 borrowed"(a9==expected_9);
+   require "exec input 10 borrowed"(a10==expected_10);
+   require "exec input 11 borrowed"(a11==expected_11);
+   require "exec input 14 borrowed"(a14==expected_14);
+   require "exec input 17 borrowed"(a17==expected_17);
+   require "exec input 18 borrowed"(a18==expected_18);
+   require "exec input 19 borrowed"(a19==expected_19);
+   require "exec register constants"(a1=Guest.r_sp&&a2=Guest.r_pc&&a3=Guest.r_pstate&&a4=Guest.r_tpidr);
+   require "ELF providers borrowed"(match !elf_seen with Some(load,stack)->load==a13&&stack==a15|None->false);
+   require "prepared warning callback borrowed"(match !warn_seen with Some warn->warn==a20|None->false);
+   allocate_seen:=Some a16;
+   scope_seen:=Some a12;
+   let value=Native_exec_provider.make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 in exec_seen:=Some value;value
+ end
+ module Exec_runtime=struct
+  include Native_exec
+  let execute effects thread path argv env=record "execute";
+   require "public execute borrows effects"(match !exec_seen with Some v->v==effects|None->false);
+   match !exec_hook with Some hook->hook thread path argv env|None->Native_exec.execute effects thread path argv env
+ end
+ let expected_copy=Guest.ctx_copy and expected_set=Guest.set and expected_spawn=spawn_thread_ref and expected_get=Guest.get
+ module Kernel_clone_provider=struct
+  include Native_clone_provider
+  let make a0 a1 a2 a3 a4 a5 a6 a7=record "clone-effects";
+   require "clone inputs borrowed"(a0==expected_copy&&a1==expected_set&&a3==expected_spawn&&a7==expected_get);
+   thread_seen:=Some a2;process_seen:=Some a4;copy_seen:=Some a5;cow_seen:=Some a6;
+   let value=Native_clone_provider.make a0 a1 a2 a3 a4 a5 a6 a7 in clone_seen:=Some value;value
+ end
+ module Clone=struct
+  include Native_clone
+  let launch effects sp tls_register=record "launch";
+   require "public clone borrows effects"(match !clone_seen with Some v->v==effects|None->false);
+   require "clone register constants"(sp=Guest.r_sp&&tls_register=Guest.r_tpidr);
+   let value thread flags stack parent tls child=record "clone-call";
+    match !clone_hook with Some hook->hook thread flags stack parent tls child|None->Native_clone.launch effects sp tls_register thread flags stack parent tls child in
+   launch_seen:=Some value;value
+ end

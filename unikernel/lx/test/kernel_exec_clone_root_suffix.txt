@@ -1,0 +1,12 @@
+
+ let ()=
+  require "public exec effects borrowed"(match !exec_seen with Some v->v==exec_effects|None->false);
+  require "public clone effects borrowed"(match !clone_seen with Some v->v==clone_effects|None->false);
+  require "direct public clone launcher"(match !launch_seen with Some v->v==do_clone|None->false)
+ let allocate size=match !allocate_seen with Some f->f size|None->assert false
+ let without_translation body=match !scope_seen with Some f->f body|None->assert false
+ let thread p id ctx=match !thread_seen with Some f->f p id ctx|None->assert false
+ let process p=match !process_seen with Some f->f p|None->assert false
+ let copy p number fd=match !copy_seen with Some f->f p number fd|None->assert false
+ let cow p c=match !cow_seen with Some f->f p c|None->assert false
+end

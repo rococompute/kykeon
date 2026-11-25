@@ -1,0 +1,68 @@
+(** Assemble exec and clone from the existing checked policy and live resources. *)
+From Soma Require Import Native.
+Import kernel_exec_clone_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ exec_entry <- raw exec_entry ;;
+ elf_entry <- raw elf_entry ;;
+ clone_entry <- raw clone_entry ;;
+ warn_entry <- raw warn_entry ;;
+ search_value <- raw search_value ;;
+ sp_value <- raw sp_value ;;
+ pc_value <- raw pc_value ;;
+ pstate_value <- raw pstate_value ;;
+ tls_value <- raw tls_value ;;
+ builtin_value <- raw builtin_value ;;
+ close_value <- raw close_value ;;
+ release_value <- raw release_value ;;
+ run_builtin_value <- raw run_builtin_value ;;
+ head_value <- raw head_value ;;
+ leave_value <- raw leave_value ;;
+ drop_value <- raw drop_value ;;
+ map_value <- raw map_value ;;
+ allocate_value <- raw allocate_value ;;
+ poke_value <- raw poke_value ;;
+ sync_value <- raw sync_value ;;
+ register_value <- raw register_value ;;
+ logger_value <- raw logger_value ;;
+ load_value <- raw load_value ;;
+ lookup_value <- raw lookup_value ;;
+ stack_value <- raw stack_value ;;
+ claim_value <- raw claim_value ;;
+ copy_context_value <- raw copy_context_value ;;
+ set_context_value <- raw set_context_value ;;
+ spawn_value <- raw spawn_value ;;
+ read_context_value <- raw read_context_value ;;
+ scope_value <- raw scope_value ;;
+ thread_value <- raw thread_value ;;
+ process_value <- raw process_value ;;
+ cow_value <- raw cow_value ;;
+ fd_value <- raw fd_value ;;
+ descriptor_copy <- raw descriptor_copy ;;
+ descriptor_perform <- raw descriptor_perform ;;
+ execute_entry <- raw execute_entry ;;
+ launch_entry <- raw launch_entry ;;
+ invoke_allocate <- raw invoke_allocate ;;
+ invoke_thread <- raw invoke_thread ;;
+ invoke_process <- raw invoke_process ;;
+ invoke_cow <- raw invoke_cow ;;
+ invoke_fd <- raw invoke_fd ;;
+ let '(load,stack) := elf_entry load_value lookup_value stack_value claim_value in
+ let warn := warn_entry logger_value in
+ let effects := exec_entry search_value sp_value pc_value pstate_value tls_value builtin_value
+   close_value release_value run_builtin_value head_value leave_value drop_value
+   (fun body => scope_value None body) load map_value stack (fun amount => invoke_allocate allocate_value None amount) poke_value sync_value register_value warn in
+ let execute thread path argv env := execute_entry effects thread path argv env in
+ let clone := clone_entry copy_context_value set_context_value
+   (fun process identifier context => invoke_thread thread_value identifier process context) spawn_value
+   (fun parent => invoke_process process_value (Some parent) tt)
+   (fun target number fd =>
+     let action := descriptor_copy number fd in
+     let effects := invoke_fd fd_value None target in
+     descriptor_perform effects action)
+   (fun parent child => invoke_cow cow_value parent child) read_context_value in
+ let launch := launch_entry clone sp_value tls_value in
+ Native.Return (effects,(execute,(clone,launch)))).
+Definition main := body.

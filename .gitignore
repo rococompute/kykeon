@@ -1040,3 +1040,5 @@ unikernel/lx/kernel_flow_runtime.mli
 
 # Checked Kernel program assembly
 /unikernel/lx/kernel_program_root.rendered
+
+/unikernel/lx/kernel_exec_clone_root.rendered
