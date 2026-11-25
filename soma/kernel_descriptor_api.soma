@@ -1,0 +1,35 @@
+(** Keep labelled descriptor operations connected to the current process table. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_descriptor_api_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition default_value {A : Type} (fallback : A) (given : option A) :=
+  match given with Some value => value | None => fallback end.
+
+Definition make factory invalid :=
+  Native.Export (
+    state <- raw owner_state ;; fds <- raw descriptor_table ;; view <- raw descriptors ;;
+    allocate <- raw allocate ;; install <- raw install ;; close <- raw close ;;
+    acquire <- raw borrow_object ;; release <- raw release_object ;;
+    filter <- raw filter_entry ;; filter_table <- raw filter_table ;;
+    let table owner := view (fds (state owner)) in
+    let effects table argument (_ : unit) := factory table (default_value invalid argument) in
+    let process argument owner := effects (Some (table owner)) argument tt in
+    let normal owner := process None owner in
+    pub_effects <- Native.Call_callback label_descriptor effects ;;
+    pub_process <- Native.Call_callback label_fd process ;;
+    pub_allocate <- Native.Call_callback label_allocator
+      (fun minimum owner => allocate (normal owner) (default_value 0%uint63 minimum)) ;;
+    pub_install <- Native.Call_callback label_installer
+      (fun cloexec minimum owner object =>
+        install (normal owner) (default_value 0%uint63 minimum) object (default_value false cloexec)) ;;
+    Native.Return (pub_effects, (pub_process, (pub_allocate, (pub_install,
+      ((fun object => acquire (effects None None tt) object),
+       ((fun object => release (effects None None tt) object),
+        ((fun owner number => close (normal owner) number),
+         (fun owner => filter_table (fun _ entry => filter (normal owner) entry) (table owner)))))))))).
+
+Definition main := make.

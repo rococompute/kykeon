@@ -1,0 +1,36 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_objects_native kernel_proc_layout_native kernel_descriptor_provider_primitives.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation table := (Native.table word fd).
+Local Abbreviation arguments := (nat -> word).
+Local Abbreviation ops := (effects fd obj pipe sock flow).
+Local Abbreviation state := (process_state (Native.table word descriptor) thread (wakeup unit) guest_space hvm (Native.table word string)).
+OCaml Native Get AsFunction owner_state : proc -> state := "process_state".
+OCaml Native External Value descriptor_table : state -> Native.table word descriptor := "Kernel_process.read_fds".
+OCaml Native External Value descriptors : Native.table word descriptor -> table := "Fun.id".
+OCaml Native External Value allocate : ops -> word -> word := "Kernel_descriptor.allocate_fd".
+OCaml Native External Value install : ops -> word -> obj -> bool -> word := "Kernel_descriptor.install_fd".
+OCaml Native External Value borrow_object : ops -> obj -> unit := "Kernel_descriptor.open_fd_object".
+OCaml Native External Value release_object : ops -> obj -> unit := "Kernel_descriptor.close_fd_object".
+OCaml Native External Value close : ops -> word -> word := "Kernel_descriptor.close_fd".
+OCaml Native External Value filter_entry : ops -> fd -> option fd := "Kernel_descriptor.filter_fd".
+OCaml Native External Value filter_table : (word -> fd -> option fd) -> table -> unit :=
+ "Hashtbl.filter_map_inplace".
+
+OCaml Native Callable descriptor_factory Optional table arg :=
+ forall (table : option table) (arg : option arguments), unit -> ops.
+OCaml Native Wrap AtFullApplication label_descriptor :
+ (option table -> option arguments -> unit -> ops) -> descriptor_factory.
+OCaml Native Callable fd_factory Optional arg :=
+ forall (arg : option arguments), proc -> ops.
+OCaml Native Wrap AtFullApplication label_fd :
+ (option arguments -> proc -> ops) -> fd_factory.
+OCaml Native Callable allocator Optional min :=
+ forall (min : option word), proc -> word.
+OCaml Native Wrap AtFullApplication label_allocator :
+ (option word -> proc -> word) -> allocator.
+OCaml Native Callable installer Optional cloexec min :=
+ forall (cloexec : option bool) (min : option word), proc -> obj -> word.
+OCaml Native Wrap AtFullApplication label_installer :
+ (option bool -> option word -> proc -> obj -> word) -> installer.

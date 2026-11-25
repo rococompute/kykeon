@@ -330,6 +330,17 @@ Definition execute_step {A} (e : effects) (plan : @descriptor_action F O P S Flo
 
 Definition perform {A} (e : effects) (plan : @descriptor_action F O P S Flow A) :=
   Native.Export (Native.Loop (execute_step e) plan).
+Definition allocate_fd e minimum :=
+  perform e (Descriptor_scan minimum (fun value => Descriptor_done value)).
+Definition install_fd e minimum obj cloexec :=
+  perform e (install minimum obj cloexec (fun value => Descriptor_done value)).
+Definition open_fd_object e obj :=
+  perform e (open_object obj (Descriptor_done tt)).
+Definition close_fd_object e obj :=
+  perform e (close_object obj (Descriptor_done tt)).
+Definition close_fd e number :=
+  perform e (close number (fun value => Descriptor_done value)).
+Definition filter_fd e entry := perform e (filter_entry entry).
 End Execution.
 
 Definition object_word {O : Type} (references flags position : O -> PrimInt63.int)
@@ -380,4 +391,5 @@ Definition make_effects := @Build_effects.
 
 Definition main := (@perform,@scan_step,@install,@open_object,@close_object,@close,@duplicate,@duplicate_to,@control,@seek,@filter_entry,@copy_entry,@range_entries,@close_range,@ioctl,@ioctl_terminal,@ioctl_other,@ioctl_nonblock,
   @object_word,@pipe_word,@view_regular,@view_directory,@view_terminal,@view_character,@view_other,
-  view_reader,view_writer,view_pair,view_socket, @write_object_word,@write_pipe_word,@terminal_word,@make_effects).
+  view_reader,view_writer,view_pair,view_socket, @write_object_word,@write_pipe_word,@terminal_word,@make_effects,
+  @allocate_fd,@install_fd,@open_fd_object,@close_fd_object,@close_fd,@filter_fd).

@@ -114,3 +114,37 @@ let () =
  assert (missing.arg 1 = 19);
  (try ignore (missing.lookup 11); assert false with Invalid_argument _ -> ());
  print_endline "PASS: checked descriptor factory uses the live descriptor table, owners and terminal bytes."
+
+let () =
+ let module O = Kernel_proc_layout.Layout in
+ let get_object,(cloexec,(word,(kind,(pipe_word,flow)))) = Kernel_descriptor_native.providers in
+ let invalid () = assert false in
+ let factory =
+   Kernel_descriptor_provider.make get_object cloexec word kind pipe_word flow
+     (fun _ _ -> invalid ()) (fun () -> ()) (fun _ _ -> invalid ()) (fun _ -> invalid ())
+     (fun _ _ -> invalid ()) (fun _ _ -> invalid ()) (fun _ _ _ _ -> invalid ()) invalid invalid in
+ let describe, (prepare, (allocate, (install, (acquire, (release, (close, sweep)))))) =
+   Kernel_descriptor_api.make factory (fun _ -> invalid ()) in
+ let table = Hashtbl.create 8 in
+ let owner : O.proc = {
+   process_state=Kernel_process.initial 42 None table (Hashtbl.create 8)
+ } in
+ let object_ = {k=Null;fl=2;pos=3;refs=0;opath="/checked"} in
+ acquire object_;
+ assert (object_.refs = 1);
+ release object_;
+ assert (object_.refs = 0 && allocate owner = 0);
+ acquire object_;
+ acquire object_;
+ assert (install ~cloexec:true ~min:8 owner object_ = 8);
+ assert (install ~min:8 owner object_ = 9 && allocate ~min:8 owner = 10);
+ let entry8 = Hashtbl.find table 8 and entry9 = Hashtbl.find table 9 in
+ assert (entry8.obj == object_ && entry9.obj == object_ && entry8.cloexec && not entry9.cloexec);
+ let provided = prepare ~arg:(fun index -> index * 3) owner in
+ assert (provided.arg 11 = 33 && provided.required 9 == entry9);
+ let object_only = describe ~table ~arg:(fun _ -> 7) () in
+ assert (object_only.required 8 == entry8 && object_only.arg 0 = 7);
+ sweep owner;
+ assert (not (Hashtbl.mem table 8) && Hashtbl.find table 9 == entry9 && object_.refs = 1);
+ assert (close owner 9 = 0 && object_.refs = 0 && Hashtbl.length table = 0);
+ print_endline "PASS: checked descriptor API preserves optional defaults, current handles and close-on-exec mutation."

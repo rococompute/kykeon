@@ -1,0 +1,15 @@
+let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () =
+  Kernel_descriptor_provider.make descriptor_object descriptor_cloexec descriptor_word
+    descriptor_kind descriptor_pipe descriptor_flow close_descriptor_flow notify
+    Guest.set_u16 Guest.get_u32 Guest.set_u32 Guest.peek Guest.poke_sub
+    (fun () -> assert false) (fun () -> assert false) table arg
+let fd_effects ?arg p = descriptor_effects ~table:p.process_state.Process.proc_fds ?arg ()
+let alloc_fd ?(min=0) p = Descriptor_runtime.perform (fd_effects p) (Descriptor.Descriptor_scan (min,(fun value -> Descriptor.Descriptor_done value)))
+let install_fd ?(cloexec=false) ?(min=0) p obj = Descriptor_runtime.perform (fd_effects p) (Descriptor.install min obj cloexec (fun value -> Descriptor.Descriptor_done value))
+let obj_open o = Descriptor_runtime.perform (descriptor_effects ()) (Descriptor.open_object o (Descriptor.Descriptor_done ()))
+let obj_close o = Descriptor_runtime.perform (descriptor_effects ()) (Descriptor.close_object o (Descriptor.Descriptor_done ()))
+let close_fd p number = Descriptor_runtime.perform (fd_effects p) (Descriptor.close number (fun value -> Descriptor.Descriptor_done value))
+
+let close_cloexec p =
+  Hashtbl.filter_map_inplace (fun _ f -> Descriptor_runtime.perform (fd_effects p) (Descriptor.filter_entry f)) (p).process_state.Process.proc_fds
+

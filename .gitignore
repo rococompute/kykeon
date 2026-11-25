@@ -978,3 +978,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_runtime_slots.ml
 
 /unikernel/lx/kernel_runtime_slots.mli
+
+/unikernel/lx/kernel_descriptor_api.ml
+
+/unikernel/lx/kernel_descriptor_api.mli

@@ -91,17 +91,13 @@ let descriptor_object, (descriptor_cloexec, (descriptor_word, (descriptor_kind, 
 let close_descriptor_flow =
   Kernel_flow_provider.async_close Kernel_flow_runtime.native_operators
 
-let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () =
+let descriptor_effects_factory =
   Kernel_descriptor_provider.make descriptor_object descriptor_cloexec descriptor_word
     descriptor_kind descriptor_pipe descriptor_flow close_descriptor_flow notify
     Guest.set_u16 Guest.get_u32 Guest.set_u32 Guest.peek Guest.poke_sub
-    (fun () -> assert false) (fun () -> assert false) table arg
-let fd_effects ?arg p = descriptor_effects ~table:p.process_state.Process.proc_fds ?arg ()
-let alloc_fd ?(min=0) p = Descriptor_runtime.perform (fd_effects p) (Descriptor.Descriptor_scan (min,(fun value -> Descriptor.Descriptor_done value)))
-let install_fd ?(cloexec=false) ?(min=0) p obj = Descriptor_runtime.perform (fd_effects p) (Descriptor.install min obj cloexec (fun value -> Descriptor.Descriptor_done value))
-let obj_open o = Descriptor_runtime.perform (descriptor_effects ()) (Descriptor.open_object o (Descriptor.Descriptor_done ()))
-let obj_close o = Descriptor_runtime.perform (descriptor_effects ()) (Descriptor.close_object o (Descriptor.Descriptor_done ()))
-let close_fd p number = Descriptor_runtime.perform (fd_effects p) (Descriptor.close number (fun value -> Descriptor.Descriptor_done value))
+    (fun () -> assert false) (fun () -> assert false)
+let descriptor_effects, (fd_effects, (alloc_fd, (install_fd, (obj_open, (obj_close, (close_fd, close_cloexec)))))) =
+  Kernel_descriptor_api.make descriptor_effects_factory (fun _ -> assert false)
 
 let pipe_cap = Policy.pipe_capacity
 
@@ -304,9 +300,6 @@ let new_proc ?parent ()=Creation.process creation_effects parent
 let new_thread ?tid process context=Creation.thread creation_effects tid process context
 
 (* ---------------- exec ---------------- *)
-
-let close_cloexec p =
-  Hashtbl.filter_map_inplace (fun _ f -> Descriptor_runtime.perform (fd_effects p) (Descriptor.filter_entry f)) (p).process_state.Process.proc_fds
 
 let builtin_of_node = Kernel_exec_provider.builtin_of_node
 
