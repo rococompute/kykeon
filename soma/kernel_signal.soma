@@ -203,5 +203,15 @@ Definition perform {A} mem e (action : signal_action A) := Native.Export (
   run <- Native.New_callback (execute mem (fun bytes offset => narrow (decode bytes offset)) e) ;;
   Native.Call_callback run action).
 
+Definition deliver_to {T : Type} mem (effects : T -> effects) read (thread : T) number code address :=
+  perform mem (effects thread) (deliver (read thread) number code address).
+
+Definition return_from {T : Type} mem (effects : T -> effects) read (thread : T) :=
+  perform mem (effects thread) (sigreturn (read thread)).
+
+Definition deliver_queued {T : Type} mem (effects : T -> effects) read
+    (pending : T -> list PrimInt63.int) (thread : T) :=
+  perform mem (effects thread) (deliver_pending (read thread) (pending thread)).
+
 Definition make_effects := @Build_effects.
-Definition main := (policy_entries, @perform, @make_effects).
+Definition main := (policy_entries, @perform, @make_effects, @deliver_to, @return_from, @deliver_queued).

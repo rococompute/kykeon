@@ -270,8 +270,20 @@ Definition perform {A} (ops : effects) (initial : action A) :=
   Native.Export (Native.Bind
     (Native.New_callback (fun self body => Native.Loop (execution_step ops self) body))
     (fun unit_step => Native.Loop (execution_step ops unit_step) initial)).
+Definition wake_waiters (ops : effects) address count :=
+  perform ops (futex_wake address count (fun value => Lifecycle_done value)).
+
+Definition terminate_thread (ops : effects) same thread :=
+  perform ops (thread_exit same thread (Lifecycle_done tt)).
+
+Definition wake_vfork_parent (ops : effects) process :=
+  perform ops (release_vfork process (Lifecycle_done tt)).
+
+Definition terminate_process (ops : effects) same process status :=
+  perform ops (process_exit same process status).
 End Execution.
 
 Definition build_effects := @Build_effects.
 
-Definition main := (@perform,sigchld_handled,sigchld_open,@futex_scan_step,@futex_wake,@thread_exit,@exit_threads_step,@exit_threads,@release_vfork,@queue_sigchld,@select_sigchld,@notify_parent,@reparent,@process_exit,@build_effects).
+Definition main := (@perform,sigchld_handled,sigchld_open,@futex_scan_step,@futex_wake,@thread_exit,@exit_threads_step,@exit_threads,@release_vfork,@queue_sigchld,@select_sigchld,@notify_parent,@reparent,@process_exit,@build_effects,
+  @wake_waiters,@terminate_thread,@wake_vfork_parent,@terminate_process).

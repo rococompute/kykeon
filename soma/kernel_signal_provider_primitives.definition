@@ -70,3 +70,10 @@ OCaml Native External Value build_calls :
   (thread -> word -> word -> word -> bool) -> (word -> option word) ->
   (word -> promise unit) -> (thread -> unit) -> call_effects :=
   "Kernel_signal_calls.make_effects".
+
+OCaml Native External Value deliver_to : signal_memory -> (thread -> signal_effects) ->
+  (thread -> signal_state) -> thread -> word -> word -> word -> bool := "Kernel_signal.deliver_to".
+OCaml Native External Value return_from : signal_memory -> (thread -> signal_effects) ->
+  (thread -> signal_state) -> thread -> unit := "Kernel_signal.return_from".
+OCaml Native External Value deliver_queued : signal_memory -> (thread -> signal_effects) ->
+  (thread -> signal_state) -> (thread -> words) -> thread -> unit := "Kernel_signal.deliver_queued".
