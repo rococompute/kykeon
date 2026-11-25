@@ -42,4 +42,18 @@ Definition update_with (remove_assoc : word -> slots -> slots) :=
     store <- Native.New_callback2 (fun _ => store) ;;
     Native.Call_callback make_setter (channels,(remove_assoc,store))).
 
-Definition main := (make,update_with).
+Definition closed (return_text : string -> promise string) (returned_unit : promise unit) empty :=
+  Native.Export (default (fun _ => return_text empty) (fun _ => returned_unit)).
+
+Definition bind_endpoints operations setter := Native.Export (
+  select <- Native.Call_callback channel_at tt ;;
+  read <- Native.Call_callback channel_read tt ;;
+  write <- Native.Call_callback channel_write tt ;;
+  install <- Native.Call_callback channel_set tt ;;
+  Native.Return (
+    (fun owner descriptor => select operations owner descriptor),
+    ((fun owner descriptor count => read operations owner descriptor count),
+     ((fun owner descriptor text => write operations owner descriptor text),
+      (fun owner descriptor value => install setter owner descriptor value))))).
+
+Definition main := (make,update_with,closed,bind_endpoints).

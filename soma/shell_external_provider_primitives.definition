@@ -35,3 +35,19 @@ OCaml Native External Value returned_exit : word -> exit_view := "Shell_runtime.
 OCaml Native External Value broken_exit : word -> exit_view := "Shell_runtime.broken_exit".
 OCaml Native External Value continued_exit : word -> exit_view := "Shell_runtime.continued_exit".
 OCaml Native External Value other_exit : exception_value -> exit_view := "Shell_runtime.other_exit".
+
+Local Abbreviation state := (shell_state (command (reference string))).
+OCaml Native Get AsFunction owner_state : io -> state := "state".
+OCaml Native Apply invoke_spawn :
+  spawn -> string -> environment -> list string -> option input -> writer -> writer -> promise (option word).
+OCaml Native Apply invoke_action :
+  action -> string -> list string -> input -> promise (option (Native.triple word string string)).
+OCaml Native External Value borrow_action : Native.callback action
+  (Native.callback string (Native.callback (list string) (Native.callback input
+    (promise (option (Native.triple word string string)))))) ->
+  action -> string -> list string -> input -> promise (option (Native.triple word string string)) := "Fun.id".
+OCaml Native External Value borrow_spawn : Native.callback spawn
+  (Native.callback string (Native.callback environment (Native.callback (list string)
+    (Native.callback (option input) (Native.callback writer (Native.callback writer
+      (promise (option word)))))))) ->
+  spawn -> string -> environment -> list string -> option input -> writer -> writer -> promise (option word) := "Fun.id".

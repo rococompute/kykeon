@@ -1,0 +1,28 @@
+let channel_effects = Shell_channel_native.make
+let channel io fd = Shell_channel.channel channel_effects io fd
+let read_fd io fd n = Shell_channel.read channel_effects io fd n
+let write_fd io fd s = Shell_channel.write channel_effects io fd s
+let channel_setter = Shell_channel_native.update_with List.remove_assoc
+let set_channel io fd value = Shell_channel.set channel_setter io fd value
+let closed_channel = { input = (fun _ -> Lwt.return ""); output = (fun _ -> Lwt.return_unit) }
+
+let abs io p = Vfs.normalize ~cwd:io.state.State.state_cwd p
+
+let path_io_native =
+  (* These literal occurrences also share the public closed-channel string pool. *)
+  Shell_path_provider.make
+    {Shell_path_io.null_content=Ok "";empty_content=Ok "";directory_content=Error "Is a directory"}
+    (fun io -> io.state.State.state_cwd) (fun cwd path -> fst (Vfs.resolve ~cwd path))
+    Cmd.builtin_image Cmd.strerror Vfs.read_string Vfs.size Vfs.truncate Vfs.write_bytes
+    (fun cwd path -> Vfs.parent ~cwd path) (fun data -> Vfs.new_file data) Vfs.add
+    (fun out text -> out.o text)
+let runtime_input_empty timer=Lwt.map(fun()->"")timer
+let runtime_external_native =
+  Shell_external_provider.make (Shell_runtime.prompt_input Mirage_sleep.ns runtime_input_empty)
+    (fun io -> io.state.State.state_env) (fun io -> io.state.State.state_cwd)
+    (fun hook cwd env args stdin out err -> hook ~cwd ~env args ~stdin ~out ~err)
+    (fun hook cwd args stdin -> hook ~cwd args ~stdin)
+
+let script_exit f=Shell_runtime.script_exit runtime_exit_view f
+let runtime_scope_native = Shell_runtime_scope.scope_operations
+let subshell io f=Shell_runtime.subshell_with runtime_scope_native script_exit io f

@@ -10,8 +10,7 @@ Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
 Definition inode_view {A B C : Type} (read : A -> B) (select : B -> C) owner :=
   select (read owner).
 
-Definition make :=
-  Native.Export (
+Definition make_program :=
     read <- Native.Call_callback node_type tt ;;
     select <- Native.Call_callback (select_kind node_kind) tt ;;
     directory <- Native.Call_callback directory tt ;;
@@ -29,7 +28,23 @@ Definition make :=
         compile literals cwd resolve classify
           (inode_view read (select other directory other character builtin)) image strerror read_string
           size truncate length bytes write_bytes parent new_file add (fun source => source tt) stdout
-          (fun text => get text 0%uint63) filter)).
+          (fun text => get text 0%uint63) filter).
+
+Definition make := Native.Export make_program.
+
+Definition make_with_owner null empty directory cwd resolve image strerror read_string size truncate
+    write_bytes parent new_file add := Native.Export (
+  make <- make_program ;;
+  state <- Native.Call_callback owner_state_of tt ;;
+  stdout <- Native.Call_callback path_stdout tt ;;
+  literals <- Native.Call_callback literal_fields (null,(empty,directory)) ;;
+  Native.Return (make literals (fun owner => cwd (state owner))
+    (fun cwd path => fst (resolve cwd path)) image strerror read_string size truncate
+    write_bytes parent new_file add (fun output text => stdout output text))).
+
+Definition absolute cwd (normalize : string -> string -> string) := Native.Export (
+  state <- Native.Call_callback owner_state_of tt ;;
+  Native.Return (fun owner path => normalize (cwd (state owner)) path)).
 
 Definition bind_endpoints (ops : effects io node buffer out (unit -> promise string)) :=
   Native.Export (
@@ -39,4 +54,4 @@ Definition bind_endpoints (ops : effects io node buffer out (unit -> promise str
       (match append with Some flag => flag | None => false end)) ;;
     Native.Return (read ops, labelled)).
 
-Definition main := (make, bind_endpoints).
+Definition main := (make,make_with_owner,absolute,bind_endpoints).

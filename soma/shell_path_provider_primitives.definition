@@ -45,3 +45,9 @@ OCaml Native Callable public_write Optional append :=
   forall (append : option bool), io -> string -> string -> write_result.
 OCaml Native Wrap AtFullApplication label_write :
   (option bool -> io -> string -> string -> write_result) -> public_write.
+
+Local Abbreviation owner_state := (shell_state (command (reference string))).
+OCaml Native Get AsFunction owner_state_of : io -> owner_state := "state".
+OCaml Native Get AsFunction path_stdout : out -> (string -> promise unit) := "o".
+OCaml Native Build literal_fields : content -> content -> content -> literal_answers :=
+  "null_content" "empty_content" "directory_content".

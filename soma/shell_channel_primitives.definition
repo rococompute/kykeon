@@ -26,3 +26,10 @@ OCaml Native Build make_effects :
 OCaml Native Build make_setter :
   (cb io slots) -> (word -> slots -> slots) -> (cb io (cb slots unit)) ->
   setter io word channel unit := "setter_channels" "setter_remove" "setter_store".
+
+Local Abbreviation channel_ops := (effects io channel reader writer (promise string) (promise unit)).
+Local Abbreviation setter_ops := (setter io word channel unit).
+OCaml Native External Value channel_at : channel_ops -> io -> word -> channel := "Shell_channel.channel".
+OCaml Native External Value channel_read : channel_ops -> io -> word -> word -> promise string := "Shell_channel.read".
+OCaml Native External Value channel_write : channel_ops -> io -> word -> string -> promise unit := "Shell_channel.write".
+OCaml Native External Value channel_set : setter_ops -> io -> word -> channel -> unit := "Shell_channel.set".

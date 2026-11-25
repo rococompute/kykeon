@@ -47,12 +47,10 @@ type spawn = Shell_io.spawn
 let make_io = Shell_io.make_io
 
 let channel_effects = Shell_channel_native.make
-let channel io fd = Shell_channel.channel channel_effects io fd
-let read_fd io fd n = Shell_channel.read channel_effects io fd n
-let write_fd io fd s = Shell_channel.write channel_effects io fd s
 let channel_setter = Shell_channel_native.update_with List.remove_assoc
-let set_channel io fd value = Shell_channel.set channel_setter io fd value
-let closed_channel = { input = (fun _ -> Lwt.return ""); output = (fun _ -> Lwt.return_unit) }
+let channel, (read_fd, (write_fd, set_channel)) =
+  Shell_channel_native.bind_endpoints channel_effects channel_setter
+let closed_channel = Shell_channel_native.closed Lwt.return Lwt.return_unit ""
 
 let starts_with = Cmd.starts_with
 let drop = Cmd.drop
@@ -166,16 +164,14 @@ let shell_builtins =
 let lines = Cmd.lines
 let unlines = Cmd.unlines
 
-let abs io p = Vfs.normalize ~cwd:io.state.State.state_cwd p
+let abs = Shell_path_provider.absolute State.read_directory (fun cwd path -> Vfs.normalize ~cwd path)
 
 let path_io_native =
-  (* These literal occurrences also share the public closed-channel string pool. *)
-  Shell_path_provider.make
-    {Shell_path_io.null_content=Ok "";empty_content=Ok "";directory_content=Error "Is a directory"}
-    (fun io -> io.state.State.state_cwd) (fun cwd path -> fst (Vfs.resolve ~cwd path))
+  (* Keep the result constructors and their payloads at the original literal sites. *)
+  Shell_path_provider.make_with_owner (Ok "") (Ok "") (Error "Is a directory")
+    State.read_directory (fun cwd path -> Vfs.resolve ~cwd path)
     Cmd.builtin_image Cmd.strerror Vfs.read_string Vfs.size Vfs.truncate Vfs.write_bytes
     (fun cwd path -> Vfs.parent ~cwd path) (fun data -> Vfs.new_file data) Vfs.add
-    (fun out text -> out.o text)
 let read_path, write_path = Shell_path_provider.bind_endpoints path_io_native
 
 let opt_flags = Shell_output.opt_flags
@@ -261,17 +257,15 @@ let consumable : ((unit -> string Lwt.t) * string option ref) list ref = ref []
 
 (* Keep the returned literal in Shell's native constant pool, shared with
    closed_channel just as the original prompt-input branch. *)
-let runtime_input_empty timer=Lwt.map(fun()->"")timer
+let runtime_input_empty = Shell_external_provider.empty_input Lwt.map ""
 let runtime_external_native =
-  Shell_external_provider.make (Shell_runtime.prompt_input Mirage_sleep.ns runtime_input_empty)
-    (fun io -> io.state.State.state_env) (fun io -> io.state.State.state_cwd)
-    (fun hook cwd env args stdin out err -> hook ~cwd ~env args ~stdin ~out ~err)
-    (fun hook cwd args stdin -> hook ~cwd args ~stdin)
+  Shell_external_provider.make_with_owner (Shell_runtime.prompt_input Mirage_sleep.ns runtime_input_empty)
+    State.read_environment State.read_directory
 
 let runtime_exit_view = Shell_external_provider.exit_view
-let script_exit f=Shell_runtime.script_exit runtime_exit_view f
 let runtime_scope_native = Shell_runtime_scope.scope_operations
-let subshell io f=Shell_runtime.subshell_with runtime_scope_native script_exit io f
+let script_exit, subshell = Shell_external_provider.bind_scope
+  Shell_runtime.script_exit Shell_runtime.subshell_with runtime_exit_view runtime_scope_native
 let runtime_top_native = Shell_runtime_top.make_top read_fd write_fd
 
 (* Images that ship jj (/usr/bin/jj) have no git. The answer names the jj

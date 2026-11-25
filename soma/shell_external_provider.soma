@@ -5,8 +5,7 @@ Import shell_io_native shell_external_provider_primitives.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
  (at level 100, p at next level, right associativity).
 
-Definition make :=
-  Native.Export (
+Definition make_program :=
     piped <- Native.Call_callback is_piped tt ;;
     spawn <- Native.Call_callback spawn_hook tt ;;
     action <- Native.Call_callback action_hook tt ;;
@@ -16,7 +15,25 @@ Definition make :=
     build <- Native.Call_callback build tt ;;
     Native.Return (fun wrap environment cwd invoke_spawn invoke_action =>
       build piped wrap spawn err out environment cwd invoke_spawn action invoke_action
-        (fun writer text => writer text) head)).
+        (fun writer text => writer text) head).
+
+Definition make := Native.Export make_program.
+
+Definition empty_input (map : (unit -> string) -> Handles.promise unit -> Handles.promise string)
+    (empty : string) timer := map (fun _ => empty) timer.
+
+Definition make_with_owner wrap environment cwd := Native.Export (
+  build <- make_program ;;
+  state <- Native.Call_callback owner_state tt ;;
+  apply_action <- Native.New_callback4 (fun _ hook cwd args stdin =>
+    Native.Call_callback invoke_action (hook,(cwd,(args,stdin)))) ;;
+  apply_spawn <- Native.New_callback6 (fun _ hook cwd env args stdin out =>
+    Native.New_callback (fun _ err =>
+      Native.Call_callback invoke_spawn (hook,(cwd,(env,(args,(stdin,(out,err)))))))) ;;
+  action <- Native.Call_callback borrow_action tt ;;
+  spawn <- Native.Call_callback borrow_spawn tt ;;
+  Native.Return (build wrap (fun owner => environment (state owner))
+    (fun owner => cwd (state owner)) (spawn apply_spawn) (action apply_action))).
 
 Definition fallback {E R : Type} (other : E -> R) error := other error.
 
@@ -49,4 +66,13 @@ Definition exit_view :=
         end
       end)).
 
-Definition main := (make, exit_view).
+Definition bind_scope {Scope Result : Type}
+    (exit : (Handles.exception_value -> exit_problem Handles.exception_value) ->
+      Native.callback unit Result -> Result)
+    (subshell : Scope -> (Native.callback unit Result -> Result) -> io ->
+      Native.callback unit Result -> Result)
+    view scope :=
+  let script_exit := fun body => exit view body in
+  (script_exit, (fun owner body => subshell scope script_exit owner body)).
+
+Definition main := (make,make_with_owner,empty_input,exit_view,@bind_scope).
