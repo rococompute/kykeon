@@ -118,6 +118,8 @@ MODULES = {
     'shell_launch_provider': ("shell_launch_provider", {"launch_updates_the_current_state"},
         {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
+    "shell_script_entry": ("shell_script_entry", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'shell_checked_commands': ("shell_checked_commands", {"predicate_operations_observe_live_state"},
         {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
 
@@ -3128,6 +3130,8 @@ FOREIGN_SOURCES = {
 
     'shell_launch_provider': ("shell_io_native.definition", "shell_script_native.definition", "shell_script_fields_native.definition", "shell_launch_provider_native.definition"),
 
+    "shell_script_entry": ('shell_io_native.definition', 'shell_script_entry_primitives.definition'),
+
     'shell_checked_commands': ("shell_io_native.definition", "shell_script_native.definition", "shell_script_fields_native.definition", "vfs_storage_native.definition", "shell_checked_commands_native.definition"),
 
     'kernel_runtime_logging': ("kernel_proc_layout_native.definition", "kernel_runtime_logging_primitives.definition", "kernel_deferred_logging_primitives.definition"),
@@ -4089,7 +4093,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {'shell_script_entry', 'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],

@@ -1,0 +1,20 @@
+(** Dispatch a prepared script through the live error writer. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import shell_io_native shell_script_entry_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition run {Prepared Script : Type}
+    (dispatch : (string -> promise unit) ->
+      ((unit -> PrimInt63.int) -> promise unit -> promise PrimInt63.int) ->
+      (Script -> promise PrimInt63.int) -> (unit -> promise PrimInt63.int) ->
+      Prepared -> promise PrimInt63.int)
+    map handler invalid (output : out) prepared :=
+  Native.Export (
+    write <- Native.Call_callback error_writer tt ;;
+    Native.tail_invoke (fun _ =>
+      dispatch (fun text => write output text) map handler invalid prepared)).
+
+Definition main := @run.
