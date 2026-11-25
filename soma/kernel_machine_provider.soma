@@ -1,0 +1,31 @@
+(** Native clock, register and ABI entry points used by the Kernel root. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List.
+Import kernel_proc_layout_native kernel_machine_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition clock {A B C : Type} (mono_now : unit -> A) (mono_convert : A -> PrimInt63.int)
+    (real_now : unit -> B) (real_convert : B -> C) := Native.Export (
+  Native.Return ((fun _ : unit => mono_convert (mono_now tt)),
+                 (fun _ : unit => real_convert (real_now tt)))).
+
+Definition register_io (read : guest_context -> PrimInt63.int -> PrimInt63.int)
+    (write : guest_context -> PrimInt63.int -> PrimInt63.int -> unit) := Native.Export (
+  context <- raw context ;;
+  Native.Return ((fun thread index => read (context thread) index),
+                 (fun thread index value => write (context thread) index value))).
+
+Definition build_image_memory bad move allocate release := Native.Export (
+  make <- raw make_image_memory ;;
+  Native.Return (make bad move allocate release)).
+
+Definition abi (apply : (unit -> PrimInt63.int) -> list abi_write -> unit) := Native.Export (
+  timespec <- raw timespec_plan ;;
+  uname <- raw uname_plan ;;
+  Native.Return ((fun address duration => apply (fun _ => 0%uint63) (timespec address duration)),
+                 (fun address => apply (fun _ => 0%uint63) (uname address)))).
+
+Definition main := (@clock, register_io, build_image_memory, abi).

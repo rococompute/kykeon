@@ -26,12 +26,9 @@ module Lifecycle = Kernel_lifecycle
 module Lifecycle_runtime = Kernel_lifecycle
 module Process = Kernel_process
 module Image = Kernel_image
-let image_memory : Image.memory_operations = {
-  make_bad = (fun message -> Elf.Bad message);
-  move = Guest.raw_memmove;
-  new_space = Guest.space_new;
-  free_space = Guest.space_free;
-}
+let image_memory =
+  Kernel_machine_provider.build_image_memory Kernel_exec_provider.elf_error
+    Guest.raw_memmove Guest.space_new Guest.space_free
 module Memory = Kernel_memory
 module Memory_runtime = Kernel_memory
 module Mapping = Kernel_mapping
@@ -56,8 +53,8 @@ include Kernel_public_object
 
 (* ---------------- time ---------------- *)
 
-let mono_ns () = Int64.to_int (Mirage_mtime.elapsed_ns ())
-let real_s () = Ptime.to_float_s (Mirage_ptime.now ())
+let mono_ns, real_s = Kernel_machine_provider.clock
+  Mirage_mtime.elapsed_ns Int64.to_int Mirage_ptime.now Ptime.to_float_s
 let sleep_ns n = Kernel_small.sleep Int64.of_int Mirage_sleep.ns n
 
 (* ---------------- open file objects ---------------- *)
@@ -77,8 +74,7 @@ let { Kernel_initial_state.procs; next_pid; changed; notify; console_tty; syscal
 
 (* ---------------- helpers ---------------- *)
 
-let reg th i = Guest.get th.ctx i
-let set_reg th i v = Guest.set th.ctx i v
+let reg, set_reg = Kernel_machine_provider.register_io Guest.get Guest.set
 let u32 = Policy.u32
 let s32 = Policy.s32
 
@@ -146,7 +142,7 @@ let wait_until ?deadline th condition = Kernel_wait.wait_until wait_effects dead
 
 let apply_abi_writes, ts_ns = Kernel_abi_runtime.guest
 
-let write_ts a ns = apply_abi_writes (fun () -> 0) (Abi.timespec_plan a ns)
+let write_ts, uname_buf = Kernel_machine_provider.abi apply_abi_writes
 
 (* ---------------- read / write on objects ---------------- *)
 
@@ -474,8 +470,6 @@ let signal_call_effects =
     (fun thread -> wait_until thread (fun () -> (None : unit option))) Guest.get Guest.set
     (fun thread number code address -> deliver thread number ~code ~addr:address)
     ts_ns sleep_ns sigreturn
-
-let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
 
 let ret v = Lwt.return v
 let nsys = Hashtbl.create 64

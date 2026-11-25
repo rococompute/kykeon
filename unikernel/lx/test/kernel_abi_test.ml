@@ -152,3 +152,45 @@ let () =
     compare_both ?failure (word ()) (word ()) (word ()) (word ()) (float_of_int (word ())) (word ())
   done;
   Printf.printf "PASS: %d ABI result/effect traces match OCaml, including signed boundaries, timestamp conversion order and injected faults.\n" !checked
+
+let () =
+  let writes, _ = instrumented in
+  let timespec, uname = Kernel_machine_provider.abi writes in
+  let compare planned checked =
+    let old_result, old_trace = R.capture (fun a -> a) planned in
+    let new_result, new_trace = R.capture (fun a -> a) checked in
+    assert (old_result = new_result && old_trace = new_trace)
+  in
+  List.iter (fun (address, duration) ->
+    compare (fun () -> writes (fun () -> 0) (A.timespec_plan address duration))
+      (fun () -> timespec address duration)) [0, 0; 5, max_int; 8, min_int];
+  compare (fun () -> writes (fun () -> 0) (A.uname_plan 128)) (fun () -> uname 128);
+  let mono = ref 23 and real = ref 5.5 in
+  let failure = Failure "clock callback" in
+  let paired, seconds = Kernel_machine_provider.clock
+    (fun () -> !mono) (fun value -> if value < 0 then raise failure else value + 1)
+    (fun () -> !real) Fun.id in
+  assert (paired () = 24 && seconds () == !real);
+  real := 7.25;
+  assert (seconds () == !real);
+  mono := -1;
+  (try ignore (paired ()); assert false with error -> assert (error == failure));
+  let module O = Kernel_proc_layout.Layout in
+  let proc : O.proc =
+    { process_state = Kernel_process.initial 17 None (Hashtbl.create 4) (Hashtbl.create 4) } in
+  let thread : O.thread =
+    { tid=19; proc; ctx=31; clear_tid=0; alive=true; sigmask=0; altstack=(0,0,0);
+      pending=[]; interrupt=None } in
+  let regs = ref [] in
+  let read, write = Kernel_machine_provider.register_io
+    (fun ctx index -> assert (ctx=31); index+1)
+    (fun ctx index value -> regs := (ctx, index, value) :: !regs) in
+  assert (read thread 5 = 6);
+  write thread 7 11;
+  assert (!regs = [31,7,11]);
+  let move _ _ _ = () and allocate a b c = a + b + c and release _ = () in
+  let bad _ = failure in
+  let memory = Kernel_machine_provider.build_image_memory bad move allocate release in
+  assert (memory.make_bad == bad && memory.move == move &&
+    memory.new_space == allocate && memory.free_space == release);
+  print_endline "PASS: checked Kernel machine providers preserve live clocks, register context and ABI writes."

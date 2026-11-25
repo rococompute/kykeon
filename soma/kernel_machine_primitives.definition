@@ -1,0 +1,17 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import kernel_proc_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native Get AsFunction context : thread -> guest_context := "ctx".
+OCaml Native External Type image_memory := "Kernel_image.memory_operations".
+OCaml Native Record Factory make_image_memory :
+  (string -> exception_value) -> (word -> word -> word -> unit) ->
+  (word -> word -> word -> word) -> (word -> unit) ->
+  image_memory := "make_bad" "move" "new_space" "free_space".
+
+OCaml Native External Type abi_write := "Kernel_abi.abi_write".
+OCaml Native External Value timespec_plan : word -> word -> list abi_write :=
+  "Kernel_abi.timespec_plan".
+OCaml Native External Value uname_plan : word -> list abi_write := "Kernel_abi.uname_plan".
