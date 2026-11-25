@@ -32,6 +32,9 @@ def audit(root=ROOT):
      raise ValueError(f'{module}: stale {section}: {name}')
   sources+=len(receipt['source']);products+=len(receipt['products']);contracts+=len(receipt['properties'])
  shell=(root/'unikernel/lx/shell.ml').read_text()
+ arithmetic=load('kykeon_arithmetic_root_render',root/'soma/render-shell-arithmetic.py')
+ if arithmetic.rendered(shell,arithmetic.audited_fragment(root))!=shell:
+  raise ValueError('tracked Shell arithmetic assembly differs from authenticated Source')
  path_root=load('kykeon_path_root_render',root/'soma/render-shell-path.py')
  if path_root.rendered(shell,path_root.audited_fragment(root))!=shell:
   raise ValueError('tracked Shell path assembly differs from authenticated Source')
@@ -50,6 +53,7 @@ def audit(root=ROOT):
  pairs={
   catalog.BEGIN.format(name=name):catalog.END.format(name=name)for name in catalog.NAMES
  }
+ pairs[arithmetic.BEGIN]=arithmetic.END
  pairs[path_root.BEGIN]=path_root.END
  pairs[filesystem.BEGIN]=filesystem.END
  pairs[command.BEGIN]=command.END

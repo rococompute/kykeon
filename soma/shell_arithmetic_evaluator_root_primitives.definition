@@ -1,0 +1,11 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_public_providers_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := (string -> option string).
+Local Abbreviation write R := (string -> string -> R).
+Local Abbreviation expand := (string -> promise string).
+OCaml Native External Value target : (string -> option word) -> (word -> string) -> shell_arith_primitives.evaluator := "Shell_arith.evaluator_with".
+OCaml Native External Value parse : string -> option word := "int_of_string_opt".
+OCaml Native External Value format : word -> string := "string_of_int".

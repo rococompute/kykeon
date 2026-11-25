@@ -37,6 +37,11 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_arithmetic_tokens_root': ('shell_arithmetic_tokens_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    'shell_arithmetic_evaluator_root': ('shell_arithmetic_evaluator_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    'shell_arithmetic_public_root': ('shell_arithmetic_public_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    'shell_arithmetic_io_root': ('shell_arithmetic_io_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    'shell_arithmetic_parameter_root': ('shell_arithmetic_parameter_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_early_root": ("kernel_early_root", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "kernel_filesystem_root": ("kernel_filesystem_root", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     "shell_path_root": ("shell_path_root", set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
@@ -3075,6 +3080,11 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_arithmetic_tokens_root': ('shell_io_native.definition', 'shell_script_native.definition', 'shell_arith_primitives.definition', 'shell_expand_public.definition', 'vfs_storage_native.definition', 'shell_public_providers_native.definition', 'shell_arithmetic_tokens_root_primitives.definition'),
+    'shell_arithmetic_evaluator_root': ('shell_io_native.definition', 'shell_script_native.definition', 'shell_arith_primitives.definition', 'shell_expand_public.definition', 'vfs_storage_native.definition', 'shell_public_providers_native.definition', 'shell_arithmetic_evaluator_root_primitives.definition'),
+    'shell_arithmetic_public_root': ('shell_io_native.definition', 'shell_script_native.definition', 'shell_arith_primitives.definition', 'shell_expand_public.definition', 'vfs_storage_native.definition', 'shell_public_providers_native.definition', 'shell_arithmetic_public_root_primitives.definition'),
+    'shell_arithmetic_io_root': ('shell_io_native.definition', 'shell_script_native.definition', 'shell_arith_primitives.definition', 'shell_expand_public.definition', 'vfs_storage_native.definition', 'shell_public_providers_native.definition', 'shell_arithmetic_io_root_primitives.definition'),
+    'shell_arithmetic_parameter_root': ('shell_io_native.definition', 'shell_script_native.definition', 'shell_arith_primitives.definition', 'shell_expand_public.definition', 'vfs_storage_native.definition', 'shell_public_providers_native.definition', 'shell_arithmetic_parameter_root_primitives.definition'),
     "kernel_early_root": ('kernel_proc_layout_native.definition', 'kernel_machine_primitives.definition', 'process_wait_protocol.definition', 'kernel_signal_provider_primitives.definition', 'kernel_image_storage_native.definition', 'kernel_runtime_slots_primitives.definition', 'kernel_root_base_primitives.definition', 'kernel_objects_native.definition', 'kernel_public_object_primitives.definition', 'kernel_initial_state_native.definition', 'kernel_early_root_primitives.definition'),
     "kernel_filesystem_root": ('exec_callables.definition', 'kernel_objects_native.definition', 'kernel_envelope_inspect.definition', 'kernel_socket_runtime_native.definition', 'kernel_syscall_support_native.definition', 'kernel_proc_layout_native.definition', 'kernel_syscall_providers_native.definition', 'vfs_storage_native.definition', 'kernel_file_providers_native.definition', 'kernel_runtime_logging_primitives.definition', 'kernel_file_log_primitives.definition', 'kernel_shared_maps_native.definition', 'kernel_filesystem_root_primitives.definition'),
     "shell_path_root": ('shell_io_native.definition', 'vfs_storage_native.definition', 'shell_path_provider_primitives.definition', 'shell_patch_provider_primitives.definition', 'shell_script_native.definition', 'shell_script_fields_native.definition', 'shell_vfs_commands_native.definition', 'shell_paths_primitives.definition', 'shell_chmod_primitives.definition', 'shell_patch_primitives.definition', 'shell_path_root_primitives.definition'),
@@ -4195,6 +4205,19 @@ def render_shell_command(products, name="shell_command_dispatch", export="comman
             "\n  end in\n  Checked.body\n").encode()
 
 
+def render_shell_static_module(products, name, export):
+    """Keep generic public exports as nonexpansive aliases of checked fields."""
+    program = products.pop(name + ".ml").decode()
+    interface = products.pop(name + ".mli").decode()
+    bindings = products.pop(name + "_bindings.ml").decode()
+    products.pop(name + "_bindings.mli", None)
+    owner = "Checked_" + name
+    binding_module = name[:1].upper() + name[1:] + "_bindings"
+    return ("module " + owner + " : sig\n" + interface +
+            "\nend = struct\n  module " + binding_module + " = struct\n" + bindings +
+            "\n  end\n" + program + "\nend\nlet " + export + " = " + owner + ".body\n").encode()
+
+
 def generate(destination, module="allocator"):
     product, required, trusted = MODULES[module]
     layout = NATIVE_LAYOUTS.get(module)
@@ -4210,7 +4233,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {"kernel_early_root", "kernel_filesystem_root", "shell_path_root", "shell_filesystem_root", "kernel_descriptor_readiness_root", "shell_command_runtime_root", "kernel_syscall_effects_root", "shell_scanner_root", "kernel_lifecycle_root", "shell_scope_root", "kernel_image_mapping_root", "shell_state_root", "kernel_io_root", "kernel_exec_clone_root", "kernel_program_root", "kernel_runtime_root", "kernel_routing_root", "shell_parsed", "shell_command_dispatch", "shell_command_scope", "kernel_memory_root", "shell_script_runners", "kernel_root_base", 'shell_mutual_entry', 'kernel_image_logging', 'shell_script_entry', 'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {'shell_arithmetic_tokens_root', 'shell_arithmetic_evaluator_root', 'shell_arithmetic_public_root', 'shell_arithmetic_io_root', 'shell_arithmetic_parameter_root', "kernel_early_root", "kernel_filesystem_root", "shell_path_root", "shell_filesystem_root", "kernel_descriptor_readiness_root", "shell_command_runtime_root", "kernel_syscall_effects_root", "shell_scanner_root", "kernel_lifecycle_root", "shell_scope_root", "kernel_image_mapping_root", "shell_state_root", "kernel_io_root", "kernel_exec_clone_root", "kernel_program_root", "kernel_runtime_root", "kernel_routing_root", "shell_parsed", "shell_command_dispatch", "shell_command_scope", "kernel_memory_root", "shell_script_runners", "kernel_root_base", 'shell_mutual_entry', 'kernel_image_logging', 'shell_script_entry', 'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
@@ -4395,6 +4418,16 @@ def generate(destination, module="allocator"):
                 if count != 1:
                     raise RuntimeError(f"Missing extracted {owner} record alias")
                 products[output] = banner + aliases + extracted + b"\n" + view
+        if module == 'shell_arithmetic_tokens_root':
+            products['shell_arithmetic_tokens_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_tokens_root', 'arith_tokens')
+        if module == 'shell_arithmetic_evaluator_root':
+            products['shell_arithmetic_evaluator_root.rendered'] = render_shell_command(products, 'shell_arithmetic_evaluator_root', 'arithmetic_evaluator')
+        if module == 'shell_arithmetic_public_root':
+            products['shell_arithmetic_public_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_public_root', 'arith')
+        if module == 'shell_arithmetic_io_root':
+            products['shell_arithmetic_io_root.rendered'] = render_shell_command(products, 'shell_arithmetic_io_root', 'arith_io')
+        if module == 'shell_arithmetic_parameter_root':
+            products['shell_arithmetic_parameter_root.rendered'] = render_shell_static_module(products, 'shell_arithmetic_parameter_root', 'parameter_value')
         if module == "kernel_early_root":
             products["kernel_early_root.rendered"] = render_shell_command(products, "kernel_early_root", '(image_memory, (signal_memory, (trace, (((mono_ns, real_s), sleep_ns), (mkobj, (process_owned, { Kernel_initial_state.procs; next_pid; changed; notify; console_tty; syscalls; action_hook; init_exit; init_exit_u; init_pid }))))))')
         if module == "kernel_filesystem_root":

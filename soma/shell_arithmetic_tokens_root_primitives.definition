@@ -1,0 +1,27 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_public_providers_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := (string -> option string).
+Local Abbreviation write R := (string -> string -> R).
+Local Abbreviation expand := (string -> promise string).
+OCaml Native Open Polymorphic Variant result_token (Row : Type) :=
+ ["N" : word; "V" : string; "O" : string].
+OCaml Native Construct Function number : forall Row:Type, word -> result_token Row := "N".
+OCaml Native Construct Function variable : forall Row:Type, string -> result_token Row := "V".
+OCaml Native Construct Function operator : forall Row:Type, string -> result_token Row := "O".
+Local Abbreviation tokenizer := ((string -> option word) -> string -> shell_public_providers_native.token_result).
+Local Abbreviation inspector Row := ((word -> result_token Row) -> (string -> result_token Row) -> (string -> result_token Row) -> shell_public_providers_native.token -> result_token Row).
+Local Abbreviation selector Row := ((list shell_public_providers_native.token -> list(result_token Row)) -> (string -> list(result_token Row)) -> (unit -> list(result_token Row)) -> shell_public_providers_native.token_result -> list(result_token Row)).
+OCaml Native External Value tokenize : tokenizer := "Shell_arith.tokenize".
+OCaml Native External Value inspect : forall Row:Type, inspector Row := "Shell_arith.token_view".
+OCaml Native External Value select : forall Row:Type, selector Row := "Shell_arith.token_result_with".
+OCaml Native External Value parse : string -> option word := "int_of_string_opt".
+OCaml Native External Value budget : string := "Fun.id" With "arithmetic token budget exhausted".
+OCaml Native External Value target : forall Row:Type,
+ tokenizer -> inspector Row -> selector Row -> (string -> option word) ->
+ (word -> result_token Row) -> (string -> result_token Row) -> (string -> result_token Row) ->
+ string -> string -> list(result_token Row) := "Shell_public_providers.arithmetic_tokens".
+OCaml Native Static Apply prepared : forall Row:Type, string -> list(result_token Row) :=
+ target With [tokenize;inspect;select;parse;number;variable;operator;budget] AtFullApplication.

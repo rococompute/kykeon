@@ -1,0 +1,40 @@
+(* Test-only typed leaf observers delegate to the real production providers. *)
+module Words=Shell_words
+module State=Shell_state
+let require label value=if not value then failwith label
+let stages=ref [] and failure=ref None
+let fault=Failure "arithmetic root leaf"
+let context:string Lwt.key=Lwt.new_key()
+let observations=ref []
+let record stage=stages:=stage:: !stages;observations:=(stage,Lwt.get context):: !observations;if !failure=Some stage then raise fault
+let tokens_seen=ref [] and budget_seen=ref []
+let numeric_seen=ref []
+let int_of_string_opt text=numeric_seen:=("parse",text,Lwt.get context):: !numeric_seen;Stdlib.int_of_string_opt text
+let string_of_int value=numeric_seen:=("format",Stdlib.string_of_int value,Lwt.get context):: !numeric_seen;Stdlib.string_of_int value
+module Build()=struct
+ let io_get=Shell.io_get and set_var=Shell.set_var
+ let evaluator_seen=ref None
+ let expected_arith:unit Shell_public_providers.public_arith option ref=ref None
+ module Shell_arith=struct
+  include Shell_arith
+  let evaluator_with parse format=record "evaluator";
+   require "standard-library numeric primitives borrowed"(parse==int_of_string_opt&&format==string_of_int);
+   let value=Shell_arith.evaluator_with parse format in evaluator_seen:=Some value;value
+ end
+ module Shell_public_providers=struct
+  include Shell_public_providers
+  let arithmetic_tokens tokenize inspect select parse number variable operator budget source=record "tokens";
+   require "token providers and parser borrowed"(tokenize==Shell_arith.tokenize&&inspect==Shell_arith.token_view&&select==Shell_arith.token_result_with&&parse==int_of_string_opt);
+   tokens_seen:=[Obj.repr number;Obj.repr variable;Obj.repr operator]:: !tokens_seen;budget_seen:=budget:: !budget_seen;
+   Shell_public_providers.arithmetic_tokens tokenize inspect select parse number variable operator budget source
+  let arithmetic evaluator ~get ~set source=record "arithmetic";
+   require "evaluator object borrowed"(match !evaluator_seen with Some value->value==evaluator|None->false);
+   Shell_public_providers.arithmetic evaluator ~get ~set source
+  let arithmetic_io arithmetic get put io source=record "arithmetic-io";
+   require "same public arithmetic function borrowed"(match !expected_arith with Some value->value==arithmetic|None->false);
+   require "I/O variable functions borrowed"(get==io_get&&put==set_var);
+   Shell_public_providers.arithmetic_io arithmetic get put io source
+  let parameter_value expansion nounset pos get set word pattern arithmetic report spec=record "parameter";
+   require "same expansion function borrowed"(expansion==Shell_expand_runtime.parameter_value);
+   Shell_public_providers.parameter_value expansion nounset pos get set word pattern arithmetic report spec
+ end

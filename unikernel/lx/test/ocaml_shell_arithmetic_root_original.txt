@@ -1,0 +1,15 @@
+let arith_tokens expr =
+  Shell_public_providers.arithmetic_tokens Shell_arith.tokenize
+    Shell_arith.token_view Shell_arith.token_result_with int_of_string_opt
+    (fun n -> `N n) (fun name -> `V name) (fun op -> `O op)
+    "arithmetic token budget exhausted" expr
+
+let arithmetic_evaluator = Shell_arith.evaluator_with int_of_string_opt string_of_int
+let arith ~get ~set expr =
+  Shell_public_providers.arithmetic arithmetic_evaluator ~get ~set expr
+
+let arith_io io expr = Shell_public_providers.arithmetic_io arith io_get set_var io expr
+
+let parameter_value ~nounset ~pos ~get ~set ~word ~pattern ~arith ~report_error spec =
+  Shell_public_providers.parameter_value Shell_expand_runtime.parameter_value
+    nounset pos get set word pattern arith report_error spec

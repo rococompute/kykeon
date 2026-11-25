@@ -1,0 +1,76 @@
+
+ let ()=require "prepared evaluator returned directly"(match !evaluator_seen with Some value->value==arithmetic_evaluator|None->false)
+ let make_io env=Shell.make_io ~read:(fun _ _->Lwt.return "") ~write:(fun _ _->Lwt.return_unit) ~cwd:"/" ~env ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()
+ let evaluate source=
+  let env=ref["x","7";"alias","x";"y","-3"]and effects=ref []in
+  let get name=effects:=(`Get name):: !effects;List.assoc_opt name !env in
+  let set name value=effects:=(`Set(name,value)):: !effects;env:=(name,value)::List.remove_assoc name !env in
+  let answer=try Ok(arith ~get ~set source)with Shell_io.Layout.Arith_error message->Error message in
+  answer,List.rev !effects,!env
+ let generic()=
+  let env=Hashtbl.create 4 in let get key=Hashtbl.find_opt env key in
+  let set key value=Hashtbl.replace env key value in
+  require "integer setter result remains generic"(arith ~get ~set:(fun key value->set key value;17) "x=31"=31);
+  require "bytes setter result remains generic"(arith ~get ~set:(fun key value->set key value;Bytes.create 7) "x+=2"=33);
+  require "function setter result remains generic"(arith ~get ~set:(fun key value->set key value;fun()->()) "x+=4"=37);
+  let word=Lwt.return and pattern=Lwt.return and arithmetic _=0 and report _=Lwt.return_unit in
+  let run set spec=parameter_value ~nounset:false ~pos:[] ~get ~set ~word ~pattern ~arith:arithmetic ~report_error:report spec in
+  require "parameter integer setter result remains generic"(Lwt_main.run(run(fun key value->set key value;19)"unset:=integer")="integer");
+  require "parameter bytes setter result remains generic"(Lwt_main.run(run(fun key value->set key value;Bytes.create 7)"other:=bytes")="bytes");
+  require "parameter function setter result remains generic"(Lwt_main.run(run(fun key value->set key value;fun()->())"function:=closure")="closure");
+  require "independent open row instantiation one"(match `Extra::arith_tokens "1+x"with[`Extra;`N 1;`O "+";`V "x"]->true|_->false);
+  require "independent open row instantiation two"(match `Other 31::arith_tokens "2"with[`Other 31;`N 2]->true|_->false)
+ let io_probe()=
+  expected_arith:=Some arith;
+  let io=make_io["x","5"]in let value=arith_io io "x+=7"in
+  require "I/O arithmetic updates original environment"(value=12&&io_get io "x"=Some "12");value
+ let parameter_probe spec=
+  let env=ref["v","Abc abc.txt";"empty","";"x","7"]and events=ref []in
+  let get name=events:=(`Get name):: !events;List.assoc_opt name !env in
+  let set name value=events:=(`Set(name,value)):: !events;env:=(name,value)::List.remove_assoc name !env in
+  let word text=events:=(`Word text):: !events;Lwt.return text in
+  let pattern text=events:=(`Pattern text):: !events;Lwt.return text in
+  let arithmetic text=events:=(`Arithmetic text):: !events;arith ~get ~set text in
+  let report text=events:=(`Report text):: !events;Lwt.return_unit in
+  let result=try Ok(Lwt_main.run(parameter_value ~nounset:false ~pos:["first";"second"] ~get ~set ~word ~pattern ~arith:arithmetic ~report_error:report spec))with Shell_io.Layout.Unbound text->Error text in
+  result,List.rev !events,!env
+ let promises()=
+  let pending,wake=Lwt.task()in
+  let call()=parameter_value ~nounset:false ~pos:[] ~get:(fun _->None) ~set:(fun _ _->()) ~word:(fun _->pending) ~pattern:Lwt.return ~arith:(fun _->0) ~report_error:(fun _->Lwt.return_unit) "missing:-word"in
+  let answer=Lwt.with_value context(Some "expansion")(fun()->call())in
+  require "parameter expansion pending"(Lwt.is_sleeping answer);
+  let payload=Bytes.to_string(Bytes.of_string "borrowed expansion")in Lwt.wakeup wake payload;
+  require "borrowed expansion result"(match Lwt.state answer with Lwt.Return value->value==payload|_->false);
+  let pending,_=Lwt.task()in
+  let answer=parameter_value ~nounset:false ~pos:[] ~get:(fun _->None) ~set:(fun _ _->()) ~word:(fun _->pending) ~pattern:Lwt.return ~arith:(fun _->0) ~report_error:(fun _->Lwt.return_unit) "missing:-word"in
+  Lwt.cancel answer;require "parameter cancellation"(match Lwt.state answer with Lwt.Fail Lwt.Canceled->true|_->false)
+ let partials()=
+  let before=List.length !stages in
+  let arithmetic=arith ~get:(fun _->None)~set:(fun _ _->())in
+  let parameter=parameter_value ~nounset:false ~pos:[] ~get:(fun _->None)~set:(fun _ _->())in
+  require "public labelled partials quiet"(List.length !stages=before);
+  ignore(arithmetic "1");ignore(parameter ~word:Lwt.return ~pattern:Lwt.return ~arith:(fun _->0)~report_error:(fun _->Lwt.return_unit) "missing")
+ let fault_call stage=
+  match stage with
+  |"tokens"->ignore(arith_tokens "1")
+  |"arithmetic"->ignore(arith ~get:(fun _->None)~set:(fun _ _->())"1")
+  |"arithmetic-io"->ignore(io_probe())
+  |"parameter"->ignore(parameter_probe "v")
+  |_->assert false
+ let getter_fault()=
+  let error=Failure "variable getter"in
+  try ignore(arith ~get:(fun _->raise error)~set:(fun _ _->())"x");failwith "missing getter error"
+  with caught->require "raw getter error identity"(caught==error)
+ let allocations()=
+  let get _=Some "7"and set _ _=()in
+  let measure fn=Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()))done;Gc.allocated_bytes()-.start in
+  let a=measure(fun()->let value=arith_tokens "1+x"in tokens_seen:=[];budget_seen:=[];stages:=[];observations:=[];value)in
+  let b=measure(fun()->arith ~get ~set "1+2")in
+  let c=measure(fun()->parameter_value ~nounset:false ~pos:[] ~get ~set ~word:Lwt.return ~pattern:Lwt.return ~arith:(fun _->0)~report_error:(fun _->Lwt.return_unit) "v")in
+  a,b,c
+ let lifetime()=
+  let weak=Weak.create 1 in
+  let[@inline never] call()=let owner=Bytes.make 4096 'x'in Weak.set weak 0(Some owner);
+   ignore(arith ~get:(fun _->Some(Bytes.to_string owner))~set:(fun _ _->()) "1+2")in
+  call();Gc.full_major();Gc.full_major();require "arithmetic releases borrowed setter/getter owner"(not(Weak.check weak 0))
+end

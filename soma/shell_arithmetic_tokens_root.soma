@@ -1,0 +1,5 @@
+(** Preserve the public Shell arithmetic tokens boundary. *)
+From Soma Require Import Native.
+Import shell_arithmetic_tokens_root_primitives.
+Definition body {Row:Type} := Native.Export(Native.Call_callback(prepared Row)tt).
+Definition main := @body.

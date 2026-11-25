@@ -1,0 +1,16 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_public_providers_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation get := (string -> option string).
+Local Abbreviation write R := (string -> string -> R).
+Local Abbreviation expand := (string -> promise string).
+OCaml Native External Value target : forall R:Type,
+ shell_expand_public.expansion -> bool -> list string -> get -> write R -> expand -> expand ->
+ (string -> word) -> (string -> promise unit) -> string -> promise string := "Shell_public_providers.parameter_value".
+OCaml Native External Value expansion : shell_expand_public.expansion := "Shell_expand_runtime.parameter_value".
+OCaml Native Callable public_parameter := forall R:Type,
+ forall(nounset:bool)(pos:list string)(get:get)(set:write R)(word:expand)(pattern:expand)
+ (arith:string->PrimInt63.int)(report_error:string->promise unit),string->promise string.
+OCaml Native Static Prefix prepared : forall R:Type, public_parameter R := target With expansion.

@@ -20,6 +20,12 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_arithmetic_tokens_root
+	python3 ../soma/generate-allocator.py --module shell_arithmetic_evaluator_root
+	python3 ../soma/generate-allocator.py --module shell_arithmetic_public_root
+	python3 ../soma/generate-allocator.py --module shell_arithmetic_io_root
+	python3 ../soma/generate-allocator.py --module shell_arithmetic_parameter_root
+	python3 ../soma/render-shell-arithmetic.py --write
 	python3 ../soma/generate-allocator.py --module shell_path_root
 	python3 ../soma/render-shell-path.py --write
 	python3 ../soma/generate-allocator.py --module shell_filesystem_root

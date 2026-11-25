@@ -1066,3 +1066,8 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_path_root.rendered
 /unikernel/lx/kernel_filesystem_root.rendered
 /unikernel/lx/kernel_early_root.rendered
+/unikernel/lx/shell_arithmetic_tokens_root.rendered
+/unikernel/lx/shell_arithmetic_evaluator_root.rendered
+/unikernel/lx/shell_arithmetic_public_root.rendered
+/unikernel/lx/shell_arithmetic_io_root.rendered
+/unikernel/lx/shell_arithmetic_parameter_root.rendered
