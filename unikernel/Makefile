@@ -2152,7 +2152,7 @@ lx/shell_state_builtins.ml: ../soma/shell_state_builtins.soma ../soma/shell_stat
 lx/shell_state_builtins.mli: lx/shell_state_builtins.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_state_builtins
 
-lx/shell_command_tools.ml: ../soma/shell_command_tools.soma ../soma/shell_command_tools.exp ../soma/shell_command_tools_primitives.definition ../soma/generate-allocator.py
+lx/shell_command_tools.ml: ../soma/shell_command_tools.soma ../soma/shell_command_tools.exp ../soma/shell_io_native.definition ../soma/shell_command_tools_primitives.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module shell_command_tools
 
 lx/shell_command_tools.mli: lx/shell_command_tools.ml
