@@ -85,16 +85,11 @@ let s32 = Policy.s32
 let process_fields = Kernel_process_access.fields
 let get_fd = process_fields.live_fd
 
-let descriptor_object, (descriptor_cloexec, (descriptor_word, (descriptor_kind, (descriptor_pipe, descriptor_flow)))) =
-  Kernel_descriptor_native.providers
-
 let close_descriptor_flow =
   Kernel_flow_provider.async_close Kernel_flow_runtime.native_operators
 
 let descriptor_effects_factory =
-  Kernel_descriptor_provider.make descriptor_object descriptor_cloexec descriptor_word
-    descriptor_kind descriptor_pipe descriptor_flow close_descriptor_flow notify
-    Guest.set_u16 Guest.get_u32 Guest.set_u32 Guest.peek Guest.poke_sub
+  Kernel_descriptor_api.configured close_descriptor_flow notify
     (fun () -> assert false) (fun () -> assert false)
 let descriptor_effects, (fd_effects, (alloc_fd, (install_fd, (obj_open, (obj_close, (close_fd, close_cloexec)))))) =
   Kernel_descriptor_api.make descriptor_effects_factory (fun _ -> assert false)

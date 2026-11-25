@@ -1,5 +1,6 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
 Import kernel_objects_native kernel_proc_layout_native kernel_descriptor_provider_primitives.
 Local Abbreviation word := PrimInt63.int.
 Local Abbreviation table := (Native.table word fd).
@@ -34,3 +35,27 @@ OCaml Native Callable installer Optional cloexec min :=
  forall (cloexec : option bool) (min : option word), proc -> obj -> word.
 OCaml Native Wrap AtFullApplication label_installer :
  (option bool -> option word -> proc -> obj -> word) -> installer.
+
+OCaml Native External Type buffer_bytes := "Bytes.t".
+Local Abbreviation fd_owner := (fd -> obj).
+Local Abbreviation fd_flags := (fd -> bool).
+Local Abbreviation object_word := (obj -> object_field -> word).
+Local Abbreviation object_kind_view := (obj -> view pipe sock).
+Local Abbreviation pipe_word := (pipe -> pipe_field -> word).
+Local Abbreviation socket_flow := (sock -> option flow).
+OCaml Native External Value selectors : fd_owner * (fd_flags *
+ (object_word * (object_kind_view * (pipe_word * socket_flow)))) :=
+ "Kernel_descriptor_native.providers".
+OCaml Native External Value make_provider :
+ fd_owner -> fd_flags -> object_word -> object_kind_view -> pipe_word -> socket_flow ->
+ (sock -> flow -> unit) -> (unit -> unit) ->
+ (word -> word -> unit) -> (word -> word) -> (word -> word -> unit) ->
+ (word -> word -> string) -> (word -> buffer_bytes -> word -> word -> unit) ->
+ (unit -> word) -> (unit -> unit) -> option table -> arguments -> ops :=
+ "Kernel_descriptor_provider.make".
+OCaml Native External Value guest_write16 : word -> word -> unit := "Guest.set_u16".
+OCaml Native External Value guest_read32 : word -> word := "Guest.get_u32".
+OCaml Native External Value guest_write32 : word -> word -> unit := "Guest.set_u32".
+OCaml Native External Value guest_read_bytes : word -> word -> string := "Guest.peek".
+OCaml Native External Value guest_write_bytes : word -> buffer_bytes -> word -> word -> unit :=
+ "Guest.poke_sub".
