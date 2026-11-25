@@ -3099,7 +3099,7 @@ FOREIGN_SOURCES = {
 
     'shell_checked_commands': ("shell_io_native.definition", "shell_script_native.definition", "shell_script_fields_native.definition", "vfs_storage_native.definition", "shell_checked_commands_native.definition"),
 
-    'kernel_runtime_logging': ("kernel_proc_layout_native.definition", "kernel_runtime_logging_primitives.definition"),
+    'kernel_runtime_logging': ("kernel_proc_layout_native.definition", "kernel_runtime_logging_primitives.definition", "kernel_deferred_logging_primitives.definition"),
 
     'kernel_clone_provider': ("kernel_proc_layout_native.definition", "guest_layout_native.definition", "kernel_clone_provider_primitives.definition"),
 

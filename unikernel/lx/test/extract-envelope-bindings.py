@@ -6,8 +6,10 @@ import sys
 source = Path(sys.argv[1]).read_text()
 start = source.index("let syscall_path_log ")
 stop = source.index("let syscall_routes", start)
-loggers = source[start:stop]
-Path(sys.argv[2]).write_text('''open Kernel_envelope_native
+assert "Kernel_runtime_logging.log_path Log.info" in source[start:stop]
+assert "Kernel_runtime_logging.log_unsupported Log.warn" in source[start:stop]
+loggers = Path(sys.argv[2]).read_text()
+Path(sys.argv[3]).write_text('''open Kernel_envelope_native
 module Support = Kernel_syscall_support
 
 let path_provider = Support.path_provider (fun ?max:_ address -> Guest.cstring address) trace

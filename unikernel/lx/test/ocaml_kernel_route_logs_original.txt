@@ -1,0 +1,6 @@
+let syscall_path_log p th nr s =
+  Log.info (fun m -> m "[%d/%d] sys %d path %S" p.process_state.Process.proc_pid th.tid nr s)
+
+let syscall_unsupported_log p nr =
+  Log.warn (fun m -> m "[%d] unimplemented syscall %d" p.process_state.Process.proc_pid nr)
+

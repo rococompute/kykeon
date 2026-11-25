@@ -1,0 +1,45 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_runtime_logging_primitives.
+Local Abbreviation word := PrimInt63.int.
+
+Local Abbreviation fmt_path := (format4 (word -> word -> word -> string -> unit) formatter unit unit).
+Local Abbreviation fmt_unknown := (format4 (word -> word -> unit) formatter unit unit).
+Local Abbreviation fmt_connect := (format4 (word -> string -> word -> unit) formatter unit unit).
+Local Abbreviation fmt_connect_error := (format4 (word -> string -> word -> string -> unit) formatter unit unit).
+Local Abbreviation fmt_text := (format4 (string -> unit) formatter unit unit).
+Local Abbreviation fmt_exec := (format4 (string -> string -> unit) formatter unit unit).
+OCaml Native Callable path_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_path -> word -> word -> word -> string -> unit.
+OCaml Native Callable unknown_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_unknown -> word -> word -> unit.
+OCaml Native Callable connect_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_connect -> word -> string -> word -> unit.
+OCaml Native Callable connect_error_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_connect_error -> word -> string -> word -> string -> unit.
+OCaml Native Callable text_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_text -> string -> unit.
+OCaml Native Callable exec_format Optional header tags :=
+  forall (header : option string) (tags : option tags), fmt_exec -> string -> string -> unit.
+
+OCaml Native External Callback print_path : path_format -> word -> word -> word -> string -> unit :=
+  "Fun.id" With "[%d/%d] sys %d path %S" After 1.
+OCaml Native External Callback print_unknown : unknown_format -> word -> word -> unit :=
+  "Fun.id" With "[%d] unimplemented syscall %d" After 1.
+OCaml Native External Callback print_denied : connect_format -> word -> string -> word -> unit :=
+  "Fun.id" With "[%d] connect to %s:%d denied by egress policy" After 1.
+OCaml Native External Callback print_connect : connect_format -> word -> string -> word -> unit :=
+  "Fun.id" With "[%d] connect %s:%d" After 1.
+OCaml Native External Callback print_connect_error : connect_error_format -> word -> string -> word -> string -> unit :=
+  "Fun.id" With "[%d] connect %s:%d failed: %s" After 1.
+OCaml Native External Callback print_dns : text_format -> string -> unit :=
+  "Fun.id" With "udp send: dns query %s" After 1.
+OCaml Native External Callback print_program : connect_format -> word -> string -> word -> unit :=
+  "Fun.id" With "[%d] shell runs %s as [%d]" After 1.
+OCaml Native External Callback print_builtin : connect_format -> word -> string -> word -> unit :=
+  "Fun.id" With "[%d] builtin %s exited %d" After 1.
+OCaml Native External Callback print_exec : exec_format -> string -> string -> unit :=
+  "Fun.id" With "execve %s: %s" After 1.
+OCaml Native External Callback buffer_text : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Callback join_arguments : list string -> string := "String.concat" With " " After 0.

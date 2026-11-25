@@ -1,8 +1,8 @@
 (** Keep kernel diagnostics lazy and read each register in native evaluation order. *)
 From Soma Require Import Native.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import Strings.String Strings.Ascii.
-Import kernel_proc_layout_native kernel_runtime_logging_primitives.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import kernel_proc_layout_native kernel_runtime_logging_primitives kernel_deferred_logging_primitives.
 Local Notation word := PrimInt63.int.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
@@ -70,4 +70,50 @@ Definition console (write : string -> unit) signo := Native.Export (
   text <- call format_console (crlf,(signo,crlf)) ;;
   Native.Invoke (fun _ => write text) Native.Return).
 
-Definition main := (dump,log_error,log_result,log_block,log_signal,console).
+Definition process_pid owner :=
+  state <- call proc_state owner ;;
+  call process_id state.
+
+Definition log_path log owner thread number path := Native.Export (
+  report log (fun output =>
+    tid <- call thread_id thread ;;
+    pid <- process_pid owner ;;
+    call print_path (output,(pid,(tid,(number,path)))))).
+
+Definition log_unsupported log owner number := Native.Export (
+  report log (fun output =>
+    pid <- process_pid owner ;;
+    call print_unknown (output,(pid,number)))).
+
+Definition log_connect_with (formatter : callback (connect_format * (word * (string * word))) unit) log owner ip port := Native.Export (
+  report log (fun output =>
+    pid <- process_pid owner ;;
+    call formatter (output,(pid,(ip,port))))).
+
+Definition log_denied := log_connect_with print_denied.
+Definition log_connect := log_connect_with print_connect.
+
+Definition log_connect_failed log owner ip port message := Native.Export (
+  report log (fun output =>
+    pid <- process_pid owner ;;
+    call print_connect_error (output,(pid,(ip,(port,message)))))).
+
+Definition log_dns log buffer := Native.Export (
+  report log (fun output =>
+    text <- call buffer_text buffer ;;
+    call print_dns (output,text))).
+
+Definition log_program log parent argv child := Native.Export (
+  report log (fun output =>
+    child <- process_pid child ;;
+    args <- call join_arguments argv ;;
+    parent <- process_pid parent ;;
+    call print_program (output,(parent,(args,child))))).
+
+Definition log_builtin := log_connect_with print_builtin.
+Definition log_exec log path message := Native.Export (
+  report log (fun output => call print_exec (output,(path,message)))).
+
+Definition main := (dump,log_error,log_result,log_block,log_signal,console,
+  log_path,log_unsupported,log_denied,log_connect,log_connect_failed,log_dns,
+  log_program,log_builtin,log_exec).

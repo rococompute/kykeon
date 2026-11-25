@@ -2217,7 +2217,7 @@ lx/kernel_clone_provider.ml: ../soma/kernel_clone_provider.soma ../soma/kernel_c
 lx/kernel_clone_provider.mli: lx/kernel_clone_provider.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_clone_provider
 
-lx/kernel_runtime_logging.ml: ../soma/kernel_runtime_logging.soma ../soma/kernel_runtime_logging.exp ../soma/kernel_proc_layout_native.definition ../soma/kernel_runtime_logging_primitives.definition ../soma/generate-allocator.py
+lx/kernel_runtime_logging.ml: ../soma/kernel_runtime_logging.soma ../soma/kernel_runtime_logging.exp ../soma/kernel_proc_layout_native.definition ../soma/kernel_runtime_logging_primitives.definition ../soma/generate-allocator.py ../soma/kernel_deferred_logging_primitives.definition
 	python3 ../soma/generate-allocator.py --module kernel_runtime_logging
 
 lx/kernel_runtime_logging.mli: lx/kernel_runtime_logging.ml

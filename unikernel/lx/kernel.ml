@@ -333,15 +333,13 @@ let program_effects =
     (fun cwd path -> Vfs.normalize ~cwd path) (fun flags kind -> mkobj ~fl:flags kind)
     (fun p object_ -> ignore (install_fd p object_)) get_fd obj_open Guest.ctx_new
     (fun p tid ctx -> new_thread ~tid p ctx) trace
-    (fun p argv child -> Log.info (fun m -> m "[%d] shell runs %s as [%d]"
-      p.process_state.Process.proc_pid (String.concat " " argv) child.process_state.Process.proc_pid))
+    (Kernel_runtime_logging.log_program Log.info)
     do_execve_ref proc_exit procs spawn_thread_ref notify (fun () -> Lwt_condition.wait changed)
     obj_write
     (fun p spawn read write env ->
       Shell.make_io ~spawn:(fun ~cwd ~env argv ~stdin ~out ~err -> spawn cwd env argv stdin out err)
         ~read ~write ~cwd:p.process_state.Process.proc_cwd ~env ~action:!action_hook ())
-    (fun p name status -> Log.info (fun m -> m "[%d] builtin %s exited %d"
-      p.process_state.Process.proc_pid name status))
+    (Kernel_runtime_logging.log_builtin Log.info)
 
 let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
   Program_runtime.perform program_effects (Program.spawn_program p cwd env argv stdin out err)
@@ -359,7 +357,7 @@ let exec_effects =
     (fun p node -> Elf.load ~claim:(claim_fixed p) ~resolve:(fun path -> Vfs.lookup ~cwd:"/" path) node)
     add_map (fun img argv env full -> Elf.setup_stack img ~argv ~envp:env ~execfn:full)
     Mem.alloc Guest.poke Guest.sync_icache set_reg
-    (fun full message -> Log.warn (fun f -> f "execve %s: %s" full message))
+    (Kernel_runtime_logging.log_exec Log.warn)
 let do_execve th path argv env = Exec_runtime.execute exec_effects th path argv env
 
 (* ---------------- clone ---------------- *)
@@ -416,12 +414,8 @@ let network_effects =
     (fun flags kind -> mkobj ~fl:flags kind)
     (fun p object_ cloexec -> install_fd ~cloexec p object_)
     get_fd Guest.set_u16 Guest.set_u32 Guest.get_u32 read_sockaddr write_sockaddr
-    (fun p ip port -> Log.info (fun m -> m "[%d] connect to %s:%d denied by egress policy"
-      p.process_state.Process.proc_pid ip port))
-    (fun p ip port -> Log.info (fun m -> m "[%d] connect %s:%d" p.process_state.Process.proc_pid ip port))
-    (fun p ip port message -> Log.info (fun m -> m "[%d] connect %s:%d failed: %s"
-      p.process_state.Process.proc_pid ip port message))
-    (fun builder -> Log.info (fun m -> m "udp send: dns query %s" (Buffer.contents builder)))
+    (Kernel_runtime_logging.log_denied Log.info) (Kernel_runtime_logging.log_connect Log.info)
+    (Kernel_runtime_logging.log_connect_failed Log.info) (Kernel_runtime_logging.log_dns Log.info)
     notify Guest.peek Guest.get_u64 Guest.set_u64 in
   fun th arg -> build (obj_read th) (obj_write th) (sock_send th) arg
 
@@ -462,11 +456,8 @@ let system_effects th arg =
     Guest.poke (fun address -> ignore (uname_buf address))
     (fun deadline -> wait_until ~deadline th (fun () -> (None : unit option))) Lwt.pause arg
 
-let syscall_path_log p th nr s =
-  Log.info (fun m -> m "[%d/%d] sys %d path %S" p.process_state.Process.proc_pid th.tid nr s)
-
-let syscall_unsupported_log p nr =
-  Log.warn (fun m -> m "[%d] unimplemented syscall %d" p.process_state.Process.proc_pid nr)
+let syscall_path_log = Kernel_runtime_logging.log_path Log.info
+let syscall_unsupported_log = Kernel_runtime_logging.log_unsupported Log.warn
 
 let syscall_routes =
   Kernel_syscall_providers.assemble

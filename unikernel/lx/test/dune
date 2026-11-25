@@ -1961,8 +1961,9 @@
   (run %{exe:shell_runtime_scope_test.bc}))))
 (rule
  (targets kernel_envelope_production.ml)
- (deps ../kernel.ml extract-envelope-bindings.py)
- (action (run python3 %{dep:extract-envelope-bindings.py} %{dep:../kernel.ml} %{targets})))
+ (deps ../kernel.ml extract-envelope-bindings.py ocaml_kernel_route_logs_original.txt)
+ (action (run python3 %{dep:extract-envelope-bindings.py} %{dep:../kernel.ml}
+              %{dep:ocaml_kernel_route_logs_original.txt} %{targets})))
 
 (executable
  (name shell_permissions_test)

@@ -37,3 +37,38 @@ let () =
    with got -> assert (got == fault));
   assert (!messages = []);
   Printf.printf "PASS: Kernel logging retains raw lazy log providers, register order, messages, CRLF and fault identity.\n"
+
+let () =
+  let owner : O.proc =
+    { process_state = Kernel_process.initial 17 None (Hashtbl.create 4) (Hashtbl.create 4) } in
+  let child : O.proc =
+    { process_state = Kernel_process.initial 23 None (Hashtbl.create 4) (Hashtbl.create 4) } in
+  let thread : O.thread =
+    { tid=42; proc=child; ctx=0; alive=true; clear_tid=0;
+      sigmask=0; altstack=(0,2,0); pending=[]; interrupt=None } in
+  let messages = ref [] in
+  let render ?header:_ ?tags:_ format =
+    Format.kasprintf (fun text -> messages := text :: !messages) format in
+  let deferred_path = ref None in
+  let deferred_program = ref None in
+  let path = Bytes.to_string (Bytes.of_string "x\ny") in
+  let argv = Bytes.to_string (Bytes.of_string "foo") in
+  S.log_path (fun body -> deferred_path := Some body) owner thread 51 path;
+  S.log_program (fun body -> deferred_program := Some body) owner [argv; "arg"] child;
+  assert (!messages = []);
+  owner.process_state <- Kernel_process.initial 61 None (Hashtbl.create 4) (Hashtbl.create 4);
+  child.process_state <- Kernel_process.initial 71 None (Hashtbl.create 4) (Hashtbl.create 4);
+  Bytes.set (Bytes.unsafe_of_string argv) 0 'B';
+  Option.get !deferred_path render;
+  Option.get !deferred_program render;
+  S.log_unsupported (fun body -> body render) owner 59;
+  S.log_denied (fun body -> body render) owner "host" 80;
+  S.log_connect_failed (fun body -> body render) owner "host" 80 "error";
+  let packet = Buffer.create 8 in
+  Buffer.add_string packet "question";
+  S.log_dns (fun body -> body render) packet;
+  assert (List.rev !messages =
+    ["[61/42] sys 51 path \"x\\ny\""; "[61] shell runs Boo arg as [71]";
+     "[61] unimplemented syscall 59"; "[61] connect to host:80 denied by egress policy";
+     "[61] connect host:80 failed: error"; "udp send: dns query question"]);
+  print_endline "PASS: checked syscall, program and network logs preserve late native fields and formatting."
