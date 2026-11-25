@@ -974,3 +974,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_text_provider.ml
 
 /unikernel/lx/shell_text_provider.mli
+
+/unikernel/lx/kernel_runtime_slots.ml
+
+/unikernel/lx/kernel_runtime_slots.mli

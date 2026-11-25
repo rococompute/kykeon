@@ -1,0 +1,3 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+OCaml Native External Value ready : PrimInt63.int -> promise PrimInt63.int := "Lwt.return".

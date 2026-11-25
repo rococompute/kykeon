@@ -38,3 +38,33 @@ let () =
   check_exit Old.init_exit Old.init_exit_u;
   check_exit state.init_exit state.init_exit_u;
   print_endline "PASS: kernel initial registry sizing, mutable aliases, direct action hook, condition broadcast and saved exit context match frozen OCaml."
+
+let () =
+  let module M = Kernel_runtime_slots in
+  let module P = Kernel_proc_layout.Layout in
+  let owner : P.proc = {
+    process_state=Kernel_process.initial 23 None (Hashtbl.create 4) (Hashtbl.create 4)
+  } in
+  let thread : P.thread = {
+    tid=27;proc=owner;ctx=0;alive=true;clear_tid=0;sigmask=0;altstack=(0,2,0);
+    pending=[];interrupt=None
+  } in
+  let trace = M.tracing () and other = M.tracing () in
+  trace := true;
+  assert (trace != other && not !other);
+  let images = M.fixed_images () and futexes = M.futexes () and unsupported = M.unsupported () in
+  assert (Hashtbl.stats images = Hashtbl.stats (Hashtbl.create 4));
+  assert (Hashtbl.stats futexes = Hashtbl.stats (Hashtbl.create 64));
+  assert (Hashtbl.stats unsupported = Hashtbl.stats (Hashtbl.create 64));
+  let spawn = M.spawn_slot () and exec = M.exec_slot (-38) in
+  !spawn thread;
+  assert (Lwt.state (!exec thread "/absent" [] []) = Lwt.Return (-38));
+  let pending, _ = Lwt.wait () in
+  let spawn_body th = assert (th == thread) in
+  let exec_body th path argv env =
+    assert (th == thread && path = "/test" && argv = ["test"] && env = ["X=1"]);
+    pending in
+  M.link spawn exec spawn_body exec_body;
+  assert (!spawn == spawn_body && !exec == exec_body);
+  assert (!exec thread "/test" ["test"] ["X=1"] == pending);
+  print_endline "PASS: checked Kernel tables and late callback slots use the live native owners."

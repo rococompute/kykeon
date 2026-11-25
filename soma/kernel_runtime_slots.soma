@@ -1,0 +1,34 @@
+(** Own the mutable Kernel runtime tables and initially disconnected callbacks. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import kernel_proc_layout_native kernel_image_storage_native kernel_runtime_slots_primitives.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation spawn := (thread -> unit).
+Local Abbreviation execute := (thread -> string -> list string -> list string -> promise word).
+
+Definition tracing (_ : unit) :=
+  Native.Export (Native.New_reference false).
+
+Definition fixed_images (_ : unit) :=
+  Native.Export (@Native.New_table word fimg 4%uint63).
+
+Definition futexes (_ : unit) :=
+  Native.Export (@Native.New_table word (list (thread * wakeup unit)) 64%uint63).
+
+Definition unsupported (_ : unit) :=
+  Native.Export (@Native.New_table word unit 64%uint63).
+
+Definition spawn_slot (_ : unit) : Native.entry (reference spawn) :=
+  Native.Export (Native.New_reference (fun _ => tt)).
+
+Definition exec_slot (unsupported : word) : Native.entry (reference execute) :=
+  Native.Export (
+    Native.Bind (Native.Call_callback ready tt) (fun ready =>
+      Native.New_reference (fun _ _ _ _ => ready unsupported))).
+
+Definition link (spawn_slot : reference spawn) (exec_slot : reference execute) spawn exec :=
+  Native.Export (Native.Bind (Native.Write_reference spawn_slot spawn) (fun _ =>
+    Native.Write_reference exec_slot exec)).
+
+Definition main := (tracing, fixed_images, futexes, unsupported, spawn_slot, exec_slot, link).

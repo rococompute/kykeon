@@ -48,7 +48,7 @@ let signal_memory =
   Kernel_signal_provider.memory Guest.get Guest.set Guest.get_u32 Guest.get_u64
     Guest.memset Guest.set_u32 Guest.set_u64 Guest.memmove
 
-let trace = ref false
+let trace = Kernel_runtime_slots.tracing ()
 let ( let* ) = Lwt.bind
 
 (* errno *)
@@ -220,7 +220,7 @@ type fimg = Kernel_image_provider.Layout.fimg = {
   mutable refs : int;
 }
 
-let fixed_images : (int, fimg) Hashtbl.t = Hashtbl.create 4
+let fixed_images = Kernel_runtime_slots.fixed_images ()
 
 let in_resv = Kernel_memory_provider.in_resv
 
@@ -287,7 +287,7 @@ let mapping_effects =
 
 (* ---------------- process lifecycle ---------------- *)
 
-let futexes : (int, (thread * unit Lwt.u) list) Hashtbl.t = Hashtbl.create 64
+let futexes = Kernel_runtime_slots.futexes ()
 
 let lifecycle_effects =
   Kernel_lifecycle_provider.make futexes procs init_exit_u init_pid Guest.tr Guest.with_space
@@ -316,9 +316,9 @@ let exec_search_effects =
   Kernel_exec_provider.search_effects (fun cwd path -> Vfs.lookup ~cwd path) Vfs.normalize
 let find_exec p env path = Exec_runtime.find_exec_native exec_search_effects p env path
 
-let spawn_thread_ref : (thread -> unit) ref = ref (fun _ -> ())
+let spawn_thread_ref = Kernel_runtime_slots.spawn_slot ()
 
-let do_execve_ref : (thread -> string -> string list -> string list -> int Lwt.t) ref = ref (fun _ _ _ _ -> Lwt.return (-enosys))
+let do_execve_ref = Kernel_runtime_slots.exec_slot (-enosys)
 
 (* The dummy shell's [spawn] hook for process [p]: run argv.(0), when it is
    an ELF in the guest's filesystem, as a child process of [p].  Its stdout
@@ -446,7 +446,7 @@ let signal_call_effects =
 let uname_buf a = apply_abi_writes (fun () -> 0) (Abi.uname_plan a)
 
 let ret v = Lwt.return v
-let nsys = Hashtbl.create 64
+let nsys = Kernel_runtime_slots.unsupported ()
 
 let futex_effects arg =
   Kernel_wait.build_futex Guest.get_u32 ts_ns mono_ns
@@ -499,8 +499,7 @@ let runtime_effects =
     init_pid (Kernel_runtime_logging.console Guest.console_write) proc_exit
 let run th = Runtime.run runtime_effects runtime_config th
 let spawn_thread th = Runtime.spawn_thread runtime_effects runtime_config th
-let () = spawn_thread_ref := spawn_thread
-let () = do_execve_ref := do_execve
+let () = Kernel_runtime_slots.link spawn_thread_ref do_execve_ref spawn_thread do_execve
 
 (* Start the first process: [argv.(0)] is resolved like execve does. *)
 let start_init = Kernel_process_live.start_init process_call_effects spawn_thread

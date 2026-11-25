@@ -1,0 +1,8 @@
+let trace = ref false
+let fixed_images : (int, fimg) Hashtbl.t = Hashtbl.create 4
+let futexes : (int, (thread * unit Lwt.u) list) Hashtbl.t = Hashtbl.create 64
+let spawn_thread_ref : (thread -> unit) ref = ref (fun _ -> ())
+let do_execve_ref : (thread -> string -> string list -> string list -> int Lwt.t) ref = ref (fun _ _ _ _ -> Lwt.return (-enosys))
+let nsys = Hashtbl.create 64
+let () = spawn_thread_ref := spawn_thread
+let () = do_execve_ref := do_execve
