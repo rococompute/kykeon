@@ -1,0 +1,42 @@
+(* Test observers wrap real providers; frozen and generated roots share this harness. *)
+let require label value=if not value then failwith label
+let events=ref [] and failure=ref None
+let context:string Lwt.key=Lwt.new_key()
+let observations=ref []
+let fault=Failure "dispatch helper leaf"
+let record stage=events:=stage:: !events;observations:=(stage,Lwt.get context):: !observations;if !failure=Some stage then raise fault
+let absent_parse=ref false
+let projection_hook=ref(fun()->())
+let callbacks=ref []
+let bypass:Uint63.t Lwt.t option ref=ref None
+module Build()=struct
+ let shell_builtins=List.map(fun text->Bytes.to_string(Bytes.of_string text))Shell.shell_builtins
+ let runtime_external_native={Shell.runtime_external_native with Shell_runtime.ExternalBindings.piped=Shell.runtime_external_native.Shell_runtime.ExternalBindings.piped}
+ let expected=ref None
+ let external_result=ref None
+ module Syntax=struct
+  include Shell_parser
+  let parse tokens=record "parse";if !absent_parse then None else Shell_parser.parse tokens
+ end
+ module Shell_api=struct
+  include Shell_api
+  let parsed answer=record "project";(!projection_hook)();Shell_api.parsed answer
+ end
+ module List=struct
+  include List
+  let mem name names=record "membership";require "same borrowed builtin catalog"(names==shell_builtins);List.mem name names
+ end
+ module Shell_lookup_provider=struct
+  include Shell_lookup_provider
+  let make io out builtin lookup=record "lookup";
+   callbacks:=builtin:: !callbacks;
+   Shell_lookup_provider.make io out builtin lookup
+ end
+ module Shell_runtime=struct
+  include Shell_runtime
+  let external_with effects io out argv stdin=record "external";
+   require "same external dictionary"(effects==runtime_external_native);
+   require "borrowed IO/output/argv/input"(match !expected with Some(a,b,c,d)->io==a&&out==b&&argv==c&&stdin==d|None->true);
+   let result=match !bypass with Some pending->pending|None->Shell_runtime.external_with effects io out argv stdin in
+   external_result:=Some result;result
+ end

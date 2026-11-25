@@ -1,0 +1,5 @@
+(** Preserve the public Shell dispatch helper at its original full-call phase. *)
+From Soma Require Import Native.
+Import shell_dispatch_lookup_root_primitives.
+Definition body := Native.Export(Native.Call_callback prepared tt).
+Definition main := body.

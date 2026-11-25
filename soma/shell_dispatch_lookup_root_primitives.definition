@@ -1,0 +1,12 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_lookup_provider_primitives.
+Local Abbreviation functions := (list(string * command(reference string))).
+OCaml Native Callable is_builtin := string -> bool.
+OCaml Native External Value target : io -> out -> is_builtin -> (string -> option string) ->
+ effects functions out := "Shell_lookup_provider.make".
+OCaml Native External Value membership : string -> list string -> bool := "List.mem".
+OCaml Native External Value names : list string := "shell_builtins".
+OCaml Native Static Invoke prepared : io -> out -> (string -> option string) -> effects functions out :=
+ target With [Argument 0;Argument 1;
+  Function is_builtin [Call membership [Argument 3;Value names]];Argument 2] AtFullApplication.

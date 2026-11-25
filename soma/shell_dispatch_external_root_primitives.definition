@@ -1,0 +1,13 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_external_provider_primitives.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation effects := (external_effects io out input spawn action writer).
+OCaml Native External Value target : effects -> io -> out -> list string -> input -> promise PrimInt63.int :=
+ "Shell_runtime.external_with".
+OCaml Native External Value runtime : effects := "runtime_external_native".
+OCaml Native Callable public_external := io -> list string -> forall(stdin:input), out -> promise PrimInt63.int.
+OCaml Native Static Invoke prepared : public_external :=
+ target With [Value runtime;Argument 0;Argument 3;Argument 1;Argument 2] AtFullApplication.

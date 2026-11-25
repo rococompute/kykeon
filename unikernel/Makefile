@@ -20,6 +20,10 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_dispatch_parse_root
+	python3 ../soma/generate-allocator.py --module shell_dispatch_lookup_root
+	python3 ../soma/generate-allocator.py --module shell_dispatch_external_root
+	python3 ../soma/render-shell-dispatch-helpers.py --write
 	python3 ../soma/generate-allocator.py --module shell_storage_types_root
 	python3 ../soma/render-public-storage-types.py --part shell --write
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_tokens_root

@@ -1,0 +1,88 @@
+ let make_io ?spawn ()=Shell.make_io ?spawn ~read:(fun _ _->Lwt.return "")~write:(fun _ _->Lwt.return_unit)~cwd:"/"~env:[]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()
+ let make_out() : Shell_io.Layout.out={o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}
+ let clear()=expected:=None;external_result:=None;events:=[];observations:=[];callbacks:=[]
+ let generic()=
+  let byte=Bytes.of_string "payload"in let fn x=x+1 in let slot=ref "here"in
+  let check input slot=match parse_tokens input with
+   |Some[( [Shell_parser.Simple[Shell_parser.W "cat";Shell_parser.Redir "<<";Shell_parser.Heredoc actual]],[])]->require "generic slot retains original identity"(actual==slot)
+   |_->failwith "generic parser result"in
+  check[Shell_parser.W "cat";Shell_parser.Redir "<<";Shell_parser.Heredoc byte]byte;
+  check[Shell_parser.W "cat";Shell_parser.Redir "<<";Shell_parser.Heredoc fn]fn;
+  check[Shell_parser.W "cat";Shell_parser.Redir "<<";Shell_parser.Heredoc slot]slot;
+  require "empty generic parser"(parse_tokens([]:int Shell_parser.token list)=Some[]);
+  absent_parse:=true;require "absent parser result"(parse_tokens[Shell_parser.W "if"]=None);absent_parse:=false
+ let lookup()=
+  let io=make_io()and out=make_out()in let lookup name=if name="app"then Some"/bin/app"else None in
+  events:=[];let partial=lookup_effects io in let partial=partial out in
+  require "lookup partials quiet"(!events=[]);
+  let effects=partial lookup in
+  require "lookup borrowed output and resolver"(effects.Shell_lookup.output==out&&effects.lookup==lookup);
+  require "known builtins"(effects.builtin "echo"&&not(effects.builtin "__not_a_builtin"));
+  require "original function state"(effects.functions()=[]);
+  let body=Shell_parser.Simple[Shell_parser.W "true"]in
+  io.Shell_io.Layout.state<-{io.state with Shell_state.state_funcs=["function",body]};
+  let functions=effects.functions()in
+  require "live replacement owner state"(effects.has_function "function"functions&&List.assoc "function"functions==body);
+  io.state<-{io.state with Shell_state.state_funcs=[]};
+  require "live function removal"(effects.functions()=[]);
+  require "actual command lookup"(Lwt_main.run(Shell_lookup.which_command effects "which"["app"])=Uint63.zero);
+  clear()
+ let external_call()=
+  let output=ref []and inputs=ref 0 in
+  let spawn ~cwd ~env:args_env argv ~stdin ~out ~err=
+   require "spawn cwd and args"(cwd="/"&&args_env=[]&&argv=["app";"arg"]);
+   require "stdin present"(Option.is_some stdin);
+   let open Lwt.Infix in Option.get stdin()>>=fun text->
+   require "stdin borrowed contents"(text="input");out "out" >>=fun()->err "err" >>=fun()->Lwt.return_some(Uint63.of_int 9)in
+  let io=make_io ~spawn ()in io.Shell_io.Layout.piped<-true;
+  let out:Shell_io.Layout.out={o=(fun text->output:=("out",text):: !output;Lwt.return_unit);e=(fun text->output:=("err",text):: !output;Lwt.return_unit)}in
+  let stdin()=incr inputs;Lwt.return "input"in let argv=["app";"arg"]in
+  expected:=Some(io,out,argv,stdin);events:=[];
+  let partial=external_ io in let partial=partial argv in let partial=partial ~stdin in
+  require "labelled external partials quiet"(!events=[]);
+  let promise=partial out in require "exact external returned promise"(match !external_result with Some value->value==promise|None->false);
+  let result=Lwt_main.run promise in clear();result,List.rev !output,!inputs
+ let pending()=
+  let io=make_io()and out=make_out()in let promise,_=Lwt.task()in bypass:=Some promise;
+  let result=Lwt.with_value context(Some "pending")(fun()->external_ io["app"]~stdin:(fun()->Lwt.return "")out)in
+  require "borrowed pending promise"(result==promise);Lwt.cancel result;
+  require "cancellation reaches original promise"(match Lwt.state promise with Lwt.Fail Lwt.Canceled->true|_->false);bypass:=None;clear()
+ let context_call()=
+  clear();bypass:=Some(Lwt.return Uint63.zero);
+  ignore(external_(make_io())["app"]~stdin:(fun()->Lwt.return "")(make_out()));
+  let result=List.rev !observations in bypass:=None;clear();result
+ let parse_lifetime()=
+  let weak=Weak.create 1 and observed=ref false in
+  projection_hook:=(fun()->Gc.full_major();Gc.full_major();observed:=Weak.check weak 0);
+  let[@inline never] call()=let tokens=[Shell_parser.W(Bytes.to_string(Bytes.of_string "true"))]in Weak.set weak 0(Some tokens);ignore(Sys.opaque_identity(parse_tokens tokens))in
+  call();projection_hook:=(fun()->());Gc.full_major();Gc.full_major();
+  require "parser releases consumed token list"(not(Weak.check weak 0));clear();!observed
+ let lookup_lifetime()=
+  let io_weak=Weak.create 1 and out_weak=Weak.create 1 in
+  let[@inline never] prepare()=let io=make_io()and out=make_out()in Weak.set io_weak 0(Some io);Weak.set out_weak 0(Some out);let effects=lookup_effects io out(fun _->None)in callbacks:=[];effects in
+  let[@inline never] hold()=let effects=prepare()in Gc.full_major();Gc.full_major();require "lookup dictionary retains owner and output"(Weak.check io_weak 0&&Weak.check out_weak 0);ignore(Sys.opaque_identity(effects.Shell_lookup.functions()))in
+  hold();Gc.full_major();Gc.full_major();require "dropped dictionary releases owners"(not(Weak.check io_weak 0)&&not(Weak.check out_weak 0));clear()
+ let partial_lifetime()=
+  let weak=Weak.create 1 in
+  let[@inline never] prepare()=let io=make_io()in Weak.set weak 0(Some io);external_ io["app"]~stdin:(fun()->Lwt.return "")in
+  let[@inline never] hold()=let partial=prepare()in Gc.full_major();Gc.full_major();require "external partial retains IO owner"(Weak.check weak 0);ignore(Sys.opaque_identity partial)in
+  hold();Gc.full_major();Gc.full_major();require "dropped external partial releases IO owner"(not(Weak.check weak 0));clear()
+ let callback_matrix()=let io=make_io()and out=make_out()in callbacks:=[];
+  ignore(lookup_effects io out(fun _->None));ignore(lookup_effects io out(fun _->None));
+  let values= !callbacks in let result=List.map(fun a->List.map((==)a)values)values in clear();result
+ let fault_at stage=
+  events:=[];failure:=Some stage;
+  require "exact synchronous leaf exception"(try
+   (if stage="parse"||stage="project"then ignore(parse_tokens[Shell_parser.W "true"])
+    else if stage="external"then ignore(external_(make_io())["app"]~stdin:(fun()->Lwt.return "")(make_out()))
+    else let effects=lookup_effects(make_io())(make_out())(fun _->None)in if stage="membership"then ignore(effects.Shell_lookup.builtin "echo"));false
+   with error->error==fault);
+  failure:=None;let result=List.rev !events in clear();result
+ let allocations()=
+  let io=make_io()and out=make_out()and argv=["app"]and tokens=[Shell_parser.W "true"]in
+  let input()=Lwt.return ""and lookup _=None in
+  let measure fn=Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()));clear()done;Gc.allocated_bytes()-.start in
+  let a=measure(fun()->parse_tokens tokens)in
+  let b=measure(fun()->lookup_effects io out lookup)in
+  bypass:=Some(Lwt.return Uint63.zero);let c=measure(fun()->external_ io argv ~stdin:input out)in bypass:=None;a,b,c
+end

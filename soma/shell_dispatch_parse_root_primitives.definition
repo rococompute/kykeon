@@ -1,0 +1,10 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_script_native.
+Local Abbreviation script H := (list (list(command H) * list(string * list(command H)))).
+OCaml Native External Type cursor (H:Type) := "Shell_parser.cursor".
+OCaml Native External Value parse : forall H:Type, list(token H) -> option(script H * cursor H) := "Syntax.parse".
+OCaml Native External Value project : forall H:Type, option(script H * cursor H) -> option(script H) := "Shell_api.parsed".
+OCaml Native External Value identity : forall H:Type, option(script H) -> option(script H) := "Fun.id".
+OCaml Native Static Invoke prepared : forall H:Type, list(token H) -> option(script H) :=
+ identity With [Call project [Call parse [Argument 0]]] AtFullApplication.

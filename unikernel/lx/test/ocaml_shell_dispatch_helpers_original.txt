@@ -1,0 +1,10 @@
+let parse_tokens toks =
+  (* Bytecode retains the caller while the successful option is materialized. *)
+  Fun.id (Shell_api.parsed (Syntax.parse toks))
+
+let lookup_effects io out lookup =
+  Shell_lookup_provider.make io out (fun name -> List.mem name shell_builtins) lookup
+
+let external_ io argv ~stdin out =
+  Shell_runtime.external_with runtime_external_native io out argv stdin
+

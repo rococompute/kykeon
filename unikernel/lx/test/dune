@@ -3533,3 +3533,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:public_storage_types_test.exe}) (run %{exe:public_storage_types_test.bc}))))
+
+(rule
+ (target shell_dispatch_helpers_production.ml)
+ (deps ../shell.ml extract-shell-dispatch-helpers.py shell_dispatch_helpers_prefix.txt shell_dispatch_helpers_suffix.txt)
+ (action (run python3 %{dep:extract-shell-dispatch-helpers.py} %{dep:../shell.ml}
+  %{dep:shell_dispatch_helpers_prefix.txt} %{dep:shell_dispatch_helpers_suffix.txt} %{target} current)))
+(rule
+ (target shell_dispatch_helpers_frozen.ml)
+ (deps ocaml_shell_dispatch_helpers_original.txt extract-shell-dispatch-helpers.py shell_dispatch_helpers_prefix.txt shell_dispatch_helpers_suffix.txt)
+ (action (run python3 %{dep:extract-shell-dispatch-helpers.py} %{dep:ocaml_shell_dispatch_helpers_original.txt}
+  %{dep:shell_dispatch_helpers_prefix.txt} %{dep:shell_dispatch_helpers_suffix.txt} %{target} frozen)))
+(executable
+ (name shell_dispatch_helpers_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_dispatch_helpers_test shell_dispatch_helpers_frozen shell_dispatch_helpers_production)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_dispatch_helpers_test.exe}) (run %{exe:shell_dispatch_helpers_test.bc}))))

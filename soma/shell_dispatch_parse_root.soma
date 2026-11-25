@@ -1,0 +1,5 @@
+(** Bytecode retains the caller while the successful option is materialized. The final Fun.id call is intentional. *)
+From Soma Require Import Native.
+Import shell_dispatch_parse_root_primitives.
+Definition body {H:Type} := Native.Export(Native.Call_callback (prepared H) tt).
+Definition main := @body.
