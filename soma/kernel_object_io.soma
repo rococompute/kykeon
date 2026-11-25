@@ -220,6 +220,7 @@ Definition read e thread object address length := Native.Export (
 Definition write e thread object data := Native.Export (
   again <- Native.New_callback3 (write_step e) ;;
   Native.Call_callback3 again thread object data).
+Definition make_effects := Build_effects.
 End Runtime.
 
 Definition view_file {T P K S : Type} (_ : unit) := @File T P K S.
@@ -265,4 +266,4 @@ Definition main := (policy_entries, canonical_source, native_read_plan, native_w
   @native_buffer, @native_ready, native_wait_result, @send, @read, @write, @view_file, @view_directory, @view_null, @view_zero,
   @view_random, @view_other, @view_terminal, @view_reader, @view_writer, @view_pair,
   @view_event, @view_timer, @view_socket, @unwrap_owned, @get_pipe_word, @get_kind_word,
-  @get_socket_word, @get_socket_flag, @make_intrinsics).
+  @get_socket_word, @get_socket_flag, @make_intrinsics, @make_effects).

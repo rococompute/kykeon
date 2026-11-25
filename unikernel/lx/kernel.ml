@@ -159,11 +159,11 @@ let transport_effects =
   Kernel_transport_provider.make Mirage_crypto_rng.generate queue_transport_write notify
     (fun () -> assert false)
 
-let object_io_effects = {
-  Object_io_runtime.native=object_io_native;io=io_effects;
-  perform=Io_runtime.perform {memset=Guest.memset;poke=Guest.poke;store64=Guest.set_u64};
-  transport=transport_effects;perform_transport=Transport_runtime.perform;
-}
+let object_io_effects =
+  Object_io_runtime.make_effects object_io_native io_effects
+    (Io_runtime.perform (Io_runtime.make_memory Guest.memset Guest.poke Guest.set_u64))
+    transport_effects Transport_runtime.perform
+
 let obj_read th o address length=Object_io_runtime.read object_io_effects th o address length
 let obj_write th o data=Object_io_runtime.write object_io_effects th o data
 let sock_send th socket object_ data destination=Object_io_runtime.send object_io_effects th socket object_ data destination
