@@ -1,0 +1,17 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_script_native.
+Definition input := (unit->promise string).
+Definition status := (promise PrimInt63.int).
+Definition cmd := (command(reference string)).
+Definition script := (list(list cmd * list(string * list cmd))).
+Definition tokens := (list(token(reference string))).
+Definition raw_command := (io->list string->input->out->status).
+Definition raw_script := (io->string->input->out->status).
+Definition command_body := (raw_command->raw_script->raw_command).
+Definition script_body := (raw_command->raw_script->raw_script).
+OCaml Native Callable public_command := io->list string->forall(stdin:input),out->status.
+OCaml Native Callable public_script := io->string->forall(stdin:input),out->status.
+OCaml Native External Type prepared_type(T:Type;S:Type) := "Shell_interpreter.script_action".
+Definition prepared := (prepared_type tokens script).

@@ -1,0 +1,23 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_entry_root_types.
+OCaml Native Callable complete_callback := prepared->status.
+OCaml Native Callable syntax_callback := script->status.
+OCaml Native Callable parsed_call := raw_command->raw_script->io->script->forall(stdin:input),out->status.
+Definition dispatch_type := ((string->promise unit)->((unit->PrimInt63.int)->promise unit->status)->syntax_callback->(unit->status)->prepared->status).
+OCaml Native External Value complete : (string->tokens)->(tokens->option script)->string->string->complete_callback->status := "Shell_interpreter.script_complete".
+OCaml Native External Value lex : string->tokens := "lex".
+OCaml Native External Value parse : tokens->option script := "parse_tokens".
+OCaml Native External Value dispatch : dispatch_type := "Shell_interpreter.script_dispatch".
+OCaml Native External Value map : (unit->PrimInt63.int)->promise unit->status := "Lwt.map".
+OCaml Native External Value entry : dispatch_type->((unit->PrimInt63.int)->promise unit->status)->syntax_callback->(unit->status)->out->prepared->status := "Shell_script_entry.run".
+OCaml Native External Value parsed : parsed_call := "run_parsed".
+OCaml Native External Value diagnostic : string := "Fun.id" With "sh: parser recursion budget exhausted
+".
+OCaml Native Assertion Function invalid : unit->status := 28204 86.
+OCaml Native Static Invoke prepared_body : script_body := complete With
+ [Value lex;Value parse;Value diagnostic;Argument 3;
+  Function complete_callback [Call entry [Value dispatch;Value map;
+   Function syntax_callback [Call parsed [Argument 0;Argument 1;Argument 2;Argument 7;Argument 4;Argument 5]];
+   Value invalid;Argument 5;Argument 6]]] AtFullApplication.

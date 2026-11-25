@@ -1,0 +1,54 @@
+(* Typed test observers delegate to real script/runtime providers. *)
+let require label value=if not value then failwith label
+let events=ref [] and failure=ref None
+let context:string Lwt.key=Lwt.new_key()
+let observations=ref []
+let fault=Failure "script entry leaf"
+let record stage=events:=stage:: !events;observations:=(stage,Lwt.get context):: !observations;if !failure=Some stage then raise fault
+let invalid_prepared=ref false
+let bypass=ref None
+let callbacks=ref [] and diagnostics=ref [] and keys=ref []
+module Build()=struct
+ let runtime_top_native={Shell.runtime_top_native with Shell_runtime.TopBindings.top_env=Shell.runtime_top_native.Shell_runtime.TopBindings.top_env}
+ let exit_owner=Bytes.make 16 'e'
+ let script_exit work=ignore(Bytes.length exit_owner);Shell.script_exit work
+ let command_body=Shell.command_body
+ let expect=ref None
+ let bound=ref None
+ let complete_result=ref None and run_result=ref None
+ let lex text=record "lex";Shell.lex text
+ let parse_tokens tokens=record "parse";Shell.parse_tokens tokens
+ let run_parsed command script io parsed ~stdin out=record "parsed";
+  require "parsed runner borrows all captured providers and IO"(match !expect with Some(a,b,c,d,e)->command==a&&script==b&&io==c&&stdin==d&&out==e|None->true);
+  Shell.run_parsed command script io parsed ~stdin out
+ module Shell_interpreter=struct
+  include Shell_interpreter
+  let script_complete lexer parser diagnostic source continue=record "complete";
+   require "actual lexer and parser borrowed"(lexer==lex&&parser==parse_tokens);
+   diagnostics:=diagnostic:: !diagnostics;
+   let value=if !invalid_prepared then continue(Shell_interpreter.Script_lex("unused",fun _->assert false))
+    else Shell_interpreter.script_complete lexer parser diagnostic source continue in
+   complete_result:=Some value;value
+ end
+ module Shell_script_entry=struct
+  include Shell_script_entry
+  let run dispatch map handler invalid out prepared=record "entry";
+   require "actual dispatch/map borrowed"(dispatch==Shell_interpreter.script_dispatch&&map==Lwt.map);
+   callbacks:=[Obj.repr handler;Obj.repr invalid]:: !callbacks;
+   Shell_script_entry.run dispatch map handler invalid out prepared
+ end
+ module Shell_mutual_entry=struct
+  include Shell_mutual_entry
+  let bind_entries command script=record "bind";
+   require "same public command body borrowed"(command==command_body);
+   let pair=Shell_mutual_entry.bind_entries command script in bound:=Some pair;pair
+ end
+ let expected_exit=script_exit
+ module Shell_runtime=struct
+  include Shell_runtime
+  let run_with top exit command io env_key cwd_key args=record "run";
+   require "same live top/exit providers borrowed"(top==runtime_top_native&&exit==expected_exit);
+   keys:=(env_key,cwd_key):: !keys;
+   let value=match !bypass with Some promise->promise|None->Shell_runtime.run_with top exit command io env_key cwd_key args in
+   run_result:=Some value;value
+ end

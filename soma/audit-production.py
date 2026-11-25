@@ -32,6 +32,9 @@ def audit(root=ROOT):
      raise ValueError(f'{module}: stale {section}: {name}')
   sources+=len(receipt['source']);products+=len(receipt['products']);contracts+=len(receipt['properties'])
  shell=(root/'unikernel/lx/shell.ml').read_text()
+ entry=load('kykeon_entry_root_render',root/'soma/render-shell-entry.py')
+ if entry.rendered(shell,entry.audited_fragment(root))!=shell:
+  raise ValueError('tracked Shell entry assembly differs from authenticated Source')
  predicates=load('kykeon_predicate_root_render',root/'soma/render-shell-predicates.py')
  if predicates.rendered(shell,predicates.audited_fragments(root))!=shell:
   raise ValueError('tracked Shell predicate bindings differ from authenticated Source')
@@ -56,6 +59,7 @@ def audit(root=ROOT):
  pairs={
   catalog.BEGIN.format(name=name):catalog.END.format(name=name)for name in catalog.NAMES
  }
+ pairs[entry.BEGIN]=entry.END
  pairs.update(predicates.PAIRS)
  pairs[arithmetic.BEGIN]=arithmetic.END
  pairs[path_root.BEGIN]=path_root.END

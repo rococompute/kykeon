@@ -30,6 +30,10 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_predicate_public_root
 	python3 ../soma/generate-allocator.py --module shell_predicate_expr_root
 	python3 ../soma/render-shell-predicates.py --write
+	python3 ../soma/generate-allocator.py --module shell_entry_body_root
+	python3 ../soma/generate-allocator.py --module shell_entry_binding_root
+	python3 ../soma/generate-allocator.py --module shell_entry_public_root
+	python3 ../soma/render-shell-entry.py --write
 	python3 ../soma/generate-allocator.py --module shell_path_root
 	python3 ../soma/render-shell-path.py --write
 	python3 ../soma/generate-allocator.py --module shell_filesystem_root

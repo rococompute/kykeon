@@ -1077,3 +1077,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_predicate_with_root.rendered
 /unikernel/lx/shell_predicate_public_root.rendered
 /unikernel/lx/shell_predicate_expr_root.rendered
+/unikernel/lx/shell_entry_body_root.rendered
+/unikernel/lx/shell_entry_binding_root.rendered
+/unikernel/lx/shell_entry_public_root.rendered

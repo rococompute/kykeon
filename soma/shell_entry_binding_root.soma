@@ -1,0 +1,7 @@
+(** Retain the original native mutual closure group and public labelled views. *)
+From Soma Require Import Native.
+Import shell_entry_binding_root_primitives.
+Definition body := Native.Export(Native.Bind(Native.Call_callback bind_entries tt)(fun bind=>
+ Native.Bind(Native.Call_callback command tt)(fun command=>
+ Native.Bind(Native.Call_callback script tt)(fun script=>Native.Return(bind command script))))).
+Definition main := body.

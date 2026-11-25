@@ -1,0 +1,50 @@
+
+ let ()=require "actual mutually bound public callbacks returned directly"(match !bound with Some(a,b)->a==command&&b==run_script|None->false)
+ let clear()=expect:=None;bound:=None;complete_result:=None;run_result:=None;callbacks:=[];diagnostics:=[];keys:=[]
+ let make_io()=
+  let writes=ref []in let io=Shell.make_io ~read:(fun _ _->Lwt.return "")~write:(fun fd text->writes:=(fd,text):: !writes;Lwt.return_unit)
+   ~cwd:"/"~env:["PWD","stale";"x","7"]~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()in io,writes
+ let raw_command io args stdin out=record "command.raw";Shell.command io args ~stdin out
+ let raw_script io text stdin out=record "script.raw";Shell.run_script io text ~stdin out
+ let call_script text=
+  let io,writes=make_io()in let chunks=ref []in let out:Shell_io.Layout.out={o=(fun text->chunks:=(`Out,text):: !chunks;Lwt.return_unit);e=(fun text->chunks:=(`Err,text):: !chunks;Lwt.return_unit)}in
+  let stdin()=Lwt.return ""in expect:=Some(raw_command,raw_script,io,stdin,out);
+  let result=script_body raw_command raw_script io text stdin out in
+  require "exact complete provider promise"(match !complete_result with Some value->value==result|None->false);
+  let answer=Lwt_main.run result in let output=List.rev !chunks and env=io.Shell_io.Layout.state.Shell_state.state_env in
+  clear();answer,output,env,List.rev !writes
+ let call_public args=
+  let io,writes=make_io()in let result=run io args in
+  require "exact top runner promise"(match !run_result with Some value->value==result|None->false);
+  let answer=Lwt_main.run result in let env=io.Shell_io.Layout.state.Shell_state.state_env in clear();answer,List.rev !writes,env
+ let partials()=
+  let io,_=make_io()and out:Shell_io.Layout.out={o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}in
+  events:=[];let a=script_body raw_command in let b=a raw_script in let c=b io in let d=c "printf hi"in let e=d(fun()->Lwt.return "")in
+  let public=run io in let command=command io["true"]and script=run_script io "true"in
+  require "all body/public labelled partials quiet"(!events=[]);
+  ignore(Lwt_main.run(e out));ignore(Lwt_main.run(public["true"]));
+  ignore(Lwt_main.run(command ~stdin:(fun()->Lwt.return "")out));ignore(Lwt_main.run(script ~stdin:(fun()->Lwt.return "")out));clear()
+ let assertion()=invalid_prepared:=true;
+  let value=try ignore(call_script "true");None with Assert_failure info->Some info in invalid_prepared:=false;clear();value
+ let fault_at stage=
+  events:=[];failure:=Some stage;
+  require "exact synchronous leaf exception"(try ignore(if stage="run"then call_public["true"]else let a,_,_,_=call_script "printf hi"in a,[],[]);false with error->error==fault);
+  failure:=None;clear();List.rev !events
+ let promise()=
+  let pending,_=Lwt.task()in bypass:=Some pending;
+  let io,_=make_io()in let result=Lwt.with_value context(Some "run")(fun()->run io["cat"])in
+  require "exact pending top promise"(result==pending);Lwt.cancel result;
+  require "exact top cancellation"(match Lwt.state pending with Lwt.Fail Lwt.Canceled->true|_->false);
+  bypass:=None;clear()
+ let identities()=
+  callbacks:=[];diagnostics:=[];keys:=[];
+  let io,_=make_io()and out:Shell_io.Layout.out={o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}in
+  let once()=ignore(Lwt_main.run(script_body raw_command raw_script io "true"(fun()->Lwt.return "")out))in
+  once();once();let a=List.concat !callbacks and b= !diagnostics in
+  ignore(Lwt_main.run(run io["true"]));ignore(Lwt_main.run(run io["true"]));let c=List.concat_map(fun(a,b)->[a;b]) !keys in clear();a,b,c
+ let allocation()=
+  let io,_=make_io()and out:Shell_io.Layout.out={o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}in let stdin()=Lwt.return ""in
+  let measure fn=Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()));clear();events:=[];observations:=[]done;Gc.allocated_bytes()-.start in
+  let a=measure(fun()->script_body raw_command raw_script io "true"stdin out)in
+  let b=measure(fun()->run io["true"])in a,b
+end

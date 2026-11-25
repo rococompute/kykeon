@@ -1,0 +1,10 @@
+let script_body command run_script io (src : string) stdin out : int Lwt.t =
+  Shell_interpreter.script_complete lex parse_tokens "sh: parser recursion budget exhausted\n" src
+    (fun prepared ->
+      Shell_script_entry.run Shell_interpreter.script_dispatch Lwt.map
+        (fun script -> run_parsed command run_script io script ~stdin out) (fun () -> assert false) out prepared)
+
+let command, run_script = Shell_mutual_entry.bind_entries command_body script_body
+
+let run io argv=Shell_runtime.run_with runtime_top_native script_exit
+ (fun io argv stdin out->command io argv ~stdin out)io "PWD" "PWD" argv

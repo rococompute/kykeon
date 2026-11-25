@@ -1,0 +1,6 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_entry_root_types.
+OCaml Native External Value bind_entries : command_body->script_body->(public_command*public_script) := "Shell_mutual_entry.bind_entries".
+OCaml Native External Value command : command_body := "command_body".
+OCaml Native External Value script : script_body := "script_body".

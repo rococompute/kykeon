@@ -1,0 +1,15 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_entry_root_types shell_runtime_top_primitives.
+OCaml Native Callable runner := io->list string->input->out->status.
+OCaml Native External Value target : native_top io (shell_state cmd) text_buffer out ->
+ (Native.callback unit status->status)->runner->io->string->string->list string->status := "Shell_runtime.run_with".
+OCaml Native External Value top : native_top io (shell_state cmd) text_buffer out := "runtime_top_native".
+OCaml Native External Value exit : Native.callback unit status->status := "script_exit".
+OCaml Native External Value command : public_command := "command".
+OCaml Native External Value environment_key : string := "Fun.id" With "PWD".
+OCaml Native External Value directory_key : string := "Fun.id" With "PWD".
+OCaml Native Static Invoke prepared_public : io->list string->status := target With
+ [Value top;Value exit;Function runner [Call command [Argument 2;Argument 3;Argument 4;Argument 5]];
+  Argument 0;Value environment_key;Value directory_key;Argument 1] AtFullApplication.

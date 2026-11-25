@@ -1,0 +1,5 @@
+(** Preserve native script entry callback scope and borrowed providers. *)
+From Soma Require Import Native.
+Import shell_entry_body_root_primitives.
+Definition body := Native.Export(Native.Call_callback prepared_body tt).
+Definition main := body.
