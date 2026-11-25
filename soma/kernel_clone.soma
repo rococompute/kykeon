@@ -251,6 +251,10 @@ Definition perform initial :=
     (fun self => Native.Call_callback self initial)).
 End Execute.
 
+Definition launch {P T C Q W : Type} (ops : @effects P T C Q W)
+    sp_register tls_register thread flags newsp ptid tls ctid :=
+  perform ops (begin_clone sp_register tls_register thread flags newsp ptid tls ctid).
+
 Definition inherit_state {P S : Type} (read : P -> S) (write : P -> S -> unit)
     (exe : S -> string) (cmdline env : S -> list string)
     (umask brk_low brk brk_high : S -> PrimInt63.int)
@@ -291,4 +295,4 @@ Definition current_cow {P H G S : Type}
      clone_borrowed_pages := parent |}.
 
 Definition build_effects := @Build_effects.
-Definition main := (policy_exports, @perform, @inherit_state, @current_cow, @build_effects).
+Definition main := (policy_exports, @perform, @inherit_state, @current_cow, @build_effects, @launch).

@@ -39,8 +39,14 @@ module Kernel_creation_provider = struct
     (fun process_state -> { process_state }) (Hashtbl.replace process_table)
     (Kernel_creation.native_thread thread_record stack)
     Process.read_threads Process.with_threads)
+ let operations effects =
+  (fun ?parent () -> Kernel_creation.process effects parent),
+  (fun ?tid owner context -> Kernel_creation.thread effects tid owner context)
 end
 """
- result=prefix+source[start:end]
+ production=source[start:end]
+ if "Kernel_creation_provider.operations creation_effects" not in production:
+  raise SystemExit("expected the checked creation callable factory")
+ result=prefix+production
  target=sys.argv[3]
 Path(target).write_text(result)

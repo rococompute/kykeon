@@ -20,4 +20,11 @@ Definition make :=
         next signals descriptors init process (register process_table)
         (construct thread stack) threads set_threads)).
 
-Definition main := make.
+Definition operations owner := Native.Export (
+  process <- raw create_process ;;
+  thread <- raw create_thread ;;
+  process <- Native.Call_callback label_process (fun parent _ => process owner parent) ;;
+  thread <- Native.Call_callback label_thread (thread owner) ;;
+  Native.Return (process,thread)).
+
+Definition main := (make, operations).

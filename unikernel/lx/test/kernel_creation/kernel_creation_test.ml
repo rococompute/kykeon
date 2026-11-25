@@ -137,11 +137,12 @@ let () =
   let counter = ref 40 and table = Hashtbl.create 8 in
   let stack, factory = Kernel_creation_provider.make in
   let effects = factory counter table Hashtbl.create Hashtbl.create in
-  let first = Kernel_creation.process effects None in
-  let inherited = Kernel_creation.process effects (Some first) in
+  let create_process, create_thread = Kernel_creation_provider.operations effects in
+  let first = create_process () in
+  let inherited = create_process ~parent:first () in
   assert (!counter = 42 && Hashtbl.find table 41 == first && Hashtbl.find table 42 == inherited);
-  let first_thread = Kernel_creation.thread effects (Some 440) first 1 in
-  let second_thread = Kernel_creation.thread effects None first 2 in
+  let first_thread = create_thread ~tid:440 first 1 in
+  let second_thread = create_thread first 2 in
   let state = first.Kernel_proc_layout.Layout.process_state in
   let open Kernel_proc_layout.Layout in
   assert (!counter = 43 && first_thread.tid = 440 && second_thread.tid = 43);
