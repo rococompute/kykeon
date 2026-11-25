@@ -1,0 +1,8 @@
+Import process_wait_protocol kernel_wait_root_primitives kernel_guest_services_native.
+
+Theorem service_wait_has_no_ready_value : idle tt = None.
+Proof. reflexivity. Qed.
+
+Theorem service_wait_borrows_deadline_and_thread {T : Type} invoke wait deadline (thread : T) :
+  wait_for invoke wait deadline thread = invoke (wait,(deadline,(thread,idle))).
+Proof. reflexivity. Qed.

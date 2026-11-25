@@ -6,6 +6,7 @@ from syscall_projection import route_fields
 
 source, signature, providers = (Path(path).read_text() for path in sys.argv[1:4])
 helper = source[source.index("let system_effects "):source.index("let syscall_path_log ")]
+assert "Kernel_guest_services.system" in helper
 fields = route_fields(signature, providers, "system_plan", {
     "system_run": "Kernel_syscall_providers.apply_thread Kernel_system.run system_effects",
     "process": "(fun _ -> ())",
@@ -20,7 +21,7 @@ let real_s = O.real_s
 let ts_ns = O.ts_ns
 let write_ts = O.write_ts
 let uname_buf = O.uname_buf
-let wait_until = O.wait_until
+let wait_until ?deadline th condition = O.wait_until ~deadline:(Option.get deadline) th condition
 '''
 Path(sys.argv[4]).write_text(prefix + helper + '''
 let syscall th a kind =

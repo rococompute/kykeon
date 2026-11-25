@@ -298,6 +298,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_program_storage
 	python3 ../soma/generate-allocator.py --module kernel_runtime
 	python3 ../soma/generate-allocator.py --module kernel_runtime_provider
+	python3 ../soma/generate-allocator.py --module kernel_guest_services
 	python3 ../soma/generate-allocator.py --module kernel_wait_root
 	python3 ../soma/generate-allocator.py --module kernel_image_logging
 	python3 ../soma/generate-allocator.py --module kernel_runtime_logging
@@ -2406,6 +2407,14 @@ lx/kernel_descriptor_api.ml: ../soma/kernel_descriptor_api.soma ../soma/kernel_d
 
 lx/kernel_descriptor_api.mli: lx/kernel_descriptor_api.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_descriptor_api
+
+lx/kernel_guest_services.ml: ../soma/kernel_guest_services.soma ../soma/kernel_guest_services.exp ../soma/kernel_guest_services_native.definition ../soma/kernel_proc_layout_native.definition ../soma/kernel_service_provider.exp ../soma/kernel_service_provider.soma ../soma/kernel_service_provider_primitives.definition ../soma/kernel_wait_root.exp ../soma/kernel_wait_root.soma ../soma/kernel_wait_root_primitives.definition ../soma/process_wait_protocol.definition ../soma/generate-allocator.py lx/kernel_wait_root.mli lx/kernel_service_provider.mli
+	python3 ../soma/generate-allocator.py --module kernel_guest_services
+
+lx/kernel_guest_services.mli: lx/kernel_guest_services.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_guest_services
+
+dist/agent.hvt test: lx/kernel_guest_services.ml lx/kernel_guest_services.mli
 
 lx/kernel_wait_root.ml: ../soma/kernel_wait_root.soma ../soma/kernel_wait_root.exp ../soma/kernel_proc_layout_native.definition ../soma/process_wait_protocol.definition ../soma/kernel_wait_root_primitives.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_wait_root
