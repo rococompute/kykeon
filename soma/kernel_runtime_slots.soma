@@ -27,8 +27,15 @@ Definition exec_slot (unsupported : word) : Native.entry (reference execute) :=
     Native.Bind (Native.Call_callback ready tt) (fun ready =>
       Native.New_reference (fun _ _ _ _ => ready unsupported))).
 
-Definition link (spawn_slot : reference spawn) (exec_slot : reference execute) spawn exec :=
-  Native.Export (Native.Bind (Native.Write_reference spawn_slot spawn) (fun _ =>
-    Native.Write_reference exec_slot exec)).
+Definition connect (spawn_slot : reference spawn) (exec_slot : reference execute) spawn exec :=
+  Native.Bind (Native.Write_reference spawn_slot spawn) (fun _ =>
+    Native.Write_reference exec_slot exec).
 
-Definition main := (tracing, fixed_images, futexes, unsupported, spawn_slot, exec_slot, link).
+Definition link spawn_slot exec_slot spawn exec :=
+  Native.Export (connect spawn_slot exec_slot spawn exec).
+
+Definition startup {A : Type} spawn_slot exec_slot run_thread exec (initialize : spawn -> A) :=
+  Native.Export (Native.Bind (connect spawn_slot exec_slot run_thread exec) (fun _ =>
+    Native.Invoke (fun _ => initialize run_thread) Native.Return)).
+
+Definition main := (tracing, fixed_images, futexes, unsupported, spawn_slot, exec_slot, link, @startup).

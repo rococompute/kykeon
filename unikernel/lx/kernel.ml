@@ -441,9 +441,10 @@ let runtime_effects =
     (fun p address -> ignore (hvm_page p address))
     deliver
     init_pid (Kernel_runtime_logging.console Guest.console_write) proc_exit
-let run th = Runtime.run runtime_effects runtime_config th
-let spawn_thread th = Runtime.spawn_thread runtime_effects runtime_config th
-let () = Kernel_runtime_slots.link spawn_thread_ref do_execve_ref spawn_thread do_execve
+let run = Runtime.run runtime_effects runtime_config
+let spawn_thread = Runtime.spawn_thread runtime_effects runtime_config
 
-(* Start the first process: [argv.(0)] is resolved like execve does. *)
-let start_init = Kernel_process_live.start_init process_call_effects spawn_thread
+(* Publish the runtime providers before preparing the first process. *)
+let start_init =
+  Kernel_runtime_slots.startup spawn_thread_ref do_execve_ref spawn_thread do_execve
+    (Kernel_process_live.start_init process_call_effects)
