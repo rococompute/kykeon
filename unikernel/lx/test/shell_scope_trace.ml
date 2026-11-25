@@ -30,7 +30,7 @@ end
 module Vfs=struct include Raw_vfs
  let read_string node= !read_hook Raw_vfs.read_string node
  let lookup ?(follow=true) ~cwd path=record "lookup"[string_of_bool follow;cwd;path];Raw_vfs.lookup ~follow ~cwd path
- let resolve ?(follow=true) ~cwd path=record "resolve"[string_of_bool follow;cwd;path];Raw_vfs.resolve ~follow ~cwd path
+ let resolve ?(follow=true) ?depth ~cwd path=record "resolve"[string_of_bool follow;cwd;path];Raw_vfs.resolve ~follow ?depth ~cwd path
 end
 
 module Cmd=struct include Raw_cmd

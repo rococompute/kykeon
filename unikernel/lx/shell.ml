@@ -317,6 +317,10 @@ let lookup_effects io out lookup =
 let external_ io argv ~stdin out =
   Shell_runtime.external_with runtime_external_native io out argv stdin
 
+let source_command, (export_command, (set_command, (environment_command, (printenv_command, directory_command)))) =
+  Shell_command_scope.routes scope_environment_effects scope_source_effects
+    State.with_cwd Vfs.resolve scope_canonical set_var
+
 let command_body command run_script io (argv : string list) (stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = Shell_command_envelope_native.context_with command_context_native
@@ -335,18 +339,10 @@ let command_body command run_script io (argv : string list) (stdin : unit -> str
       (* the agent's side of its Pantheon node (lx/pinbox.ml) *)
       | Command.Builtin_pantheon_inbox -> Pinbox.run (ctx ()) args
       | Command.Builtin_eval -> run_script io (String.concat " " args) stdin out
-      | Command.Builtin_source ->
-          Shell_scope.run_prepared_source argv
-            (scope_source_effects io out (fun text -> run_script io text stdin out)) name args
+      | Command.Builtin_source -> source_command run_script io argv stdin out name args
       | Command.Builtin_unset -> unset_builtin io args
-      | Command.Builtin_export ->
-          let effects = Shell_scope.scoped_effects
-            (scope_environment_effects io out (fun args -> command io args stdin out)) in
-          Shell_scope.export_dispatch (stdin, out, io, argv)
-            Shell_scope.export_prepare effects name args
-      | Command.Builtin_set ->
-          Shell_scope.set_dispatch (stdin, out, io, argv)
-            (scope_environment_effects io out (fun args -> command io args stdin out)) args
+      | Command.Builtin_export -> export_command command io argv stdin out name args
+      | Command.Builtin_set -> set_command command io argv stdin out args
       | Command.Builtin_shift -> shift_builtin io args
       | Command.Builtin_exit -> Shell_state_builtins.exit_command io args
       | Command.Builtin_return -> Shell_state_builtins.return_command io args
@@ -373,11 +369,7 @@ let command_body command run_script io (argv : string list) (stdin : unit -> str
       | Command.Builtin_printf ->
           Shell_command_tools.printf_to Shell_utilities.run_printf printf_format (set_var io) out args
       | Command.Builtin_pwd -> Shell_command_tools.pwd_to State.read_directory ( ^ ) "\n" io out
-      | Command.Builtin_cd ->
-          let effects = Shell_scope_provider.directory_effects State.with_cwd scope_canonical io out
-            (fun cwd path -> Vfs.resolve ~cwd path) (set_var io) in
-          Shell_scope.cd_dispatch (stdin, out, io, argv)
-            Shell_scope.cd_prepare effects args
+      | Command.Builtin_cd -> directory_command io argv stdin out args
       | Command.Builtin_tee ->
           Shell_path_io.tee path_io_native io out args stdin
       | Command.Builtin_ls ->
@@ -426,12 +418,8 @@ let command_body command run_script io (argv : string list) (stdin : unit -> str
       | Command.Builtin_command_args -> command io args stdin out
       | Command.Builtin_command_path -> command io (List.tl args) stdin out
       | Command.Builtin_which -> Shell_lookup.which_command (lookup_effects io out path_lookup) name args
-      | Command.Builtin_env ->
-          Shell_scope.environment_dispatch (stdin, out, io, argv) Shell_scope.environment_prepare
-            (scope_environment_effects io out (fun args -> command io args stdin out)) args
-      | Command.Builtin_printenv ->
-          Shell_scope.printenv_dispatch (stdin, out, io, argv)
-            (scope_environment_effects io out (fun args -> command io args stdin out)) args
+      | Command.Builtin_env -> environment_command command io argv stdin out args
+      | Command.Builtin_printenv -> printenv_command command io argv stdin out args
       | (Command.Builtin_uname | Command.Builtin_whoami | Command.Builtin_hostname | Command.Builtin_nproc | Command.Builtin_id) as compatibility ->
           let operation = match compatibility with Command.Builtin_uname -> Shell_clock.Uname | Command.Builtin_whoami -> Shell_clock.Whoami | Command.Builtin_hostname -> Shell_clock.Hostname | Command.Builtin_nproc -> Shell_clock.Nproc | _ -> Shell_clock.Id in
           Shell_clock.compatibility_output (fun text -> out.o text) (clock_texts ()) operation args

@@ -1022,3 +1022,7 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/kernel_memory_root.ml
 /unikernel/lx/kernel_memory_root.mli
+
+/unikernel/lx/shell_command_scope.ml
+/unikernel/lx/shell_command_scope.mli
+/unikernel/lx/shell_command_scope_native_*.manifest

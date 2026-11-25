@@ -1,0 +1,51 @@
+(** Scope command assembly at the existing checked public boundaries.
+    The original owner tuple, argument cells and callbacks stay borrowed. *)
+From Soma Require Import Native Handles.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native shell_command_scope_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation status := (promise PrimInt63.int).
+Local Abbreviation shell_state_type := (shell_state (shell_io_native.command (reference string))).
+Local Abbreviation command := (io -> list string -> input -> out -> status).
+Local Abbreviation script := (io -> string -> input -> out -> status).
+
+Definition routes
+    (environment_for : io -> out -> (list string -> status) -> environment)
+    (source_for : io -> out -> (string -> status) -> source node)
+    (update_directory : shell_state_type -> string -> shell_state_type)
+    (resolver : resolve_call) (canonical : canonical) (set : io -> string -> string -> unit) := Native.Export (
+  scoped <- raw make_scoped ;;
+  prepare_export <- raw prepare_export ;;
+  prepare_environment <- raw prepare_environment ;;
+  call_source <- raw run_source ;;
+  call_export <- raw run_export ;;
+  call_set <- raw run_set ;;
+  call_environment <- raw run_environment ;;
+  call_printenv <- raw run_printenv ;;
+  call_directory <- raw run_directory ;;
+  prepare_directory <- raw prepare_directory ;;
+  make_directory <- raw make_directory ;;
+  resolve <- raw resolve ;;
+  Native.Return (
+    (fun (run_script : script) io argv stdin out name args =>
+      call_source argv (source_for io out (fun text => run_script io text stdin out)) name args),
+    ((fun (run : command) io argv stdin out name args =>
+      let effects := scoped (environment_for io out (fun args => run io args stdin out)) in
+      call_export (Native.Quadruple stdin out io argv) prepare_export effects name args),
+    ((fun (run : command) io argv stdin out args =>
+      call_set (Native.Quadruple stdin out io argv)
+        (environment_for io out (fun args => run io args stdin out)) args),
+    ((fun (run : command) io argv stdin out args =>
+      call_environment (Native.Quadruple stdin out io argv) prepare_environment
+        (environment_for io out (fun args => run io args stdin out)) args),
+    ((fun (run : command) io argv stdin out args =>
+      call_printenv (Native.Quadruple stdin out io argv)
+        (environment_for io out (fun args => run io args stdin out)) args),
+     (fun io argv stdin out args =>
+       let effects := make_directory update_directory canonical io out
+         (fun cwd path => resolve resolver None None cwd path) (set io) in
+       call_directory (Native.Quadruple stdin out io argv) prepare_directory effects args))))))).
+Definition main := routes.

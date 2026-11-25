@@ -105,3 +105,36 @@ this combined checkpoint, including the concrete root and original reference
 suites. Independent audit: 310 receipts, 1,526 source hashes, 4,221 products,
 2,995 local contracts; 759 handwritten production lines remain in Kernel/Shell,
 with zero handwritten adapters. The complete migration is still in progress.
+
+## Scope command assembly after the Mini integration
+
+Soma `e936501e1b` adds a checked direct invoker for labelled/optional native
+callables and the type-only `Native.entry_result` projection. Its native and
+bytecode regression compares optional defaults, partial calls, borrowed input
+and output identities, exact faults/promises, cancellation, Lwt context,
+allocation, and consumed-owner Weak phases against independent direct calls.
+A deliberately failing export confirms that projecting its result type does
+not run its initializer. The enum, callback-pair, function-group and native
+effects regressions pass; nine existing Kykeon receipts reproduce byte-for-byte.
+The support was merged and pushed to Soma's `gradual` default before use here.
+
+`shell_command_scope.soma` now assembles source, export, set, env, printenv and cd
+at their unchanged checked public boundaries. It retains the native flat
+four-tuple owner and borrowed command/argument callbacks. The cd resolver calls
+the original optional native function through the new direct invoker. The
+Scope primitive trace now accepts and forwards Vfs's existing optional depth;
+its event observations and every frozen assertion remain unchanged.
+
+Validation at this checkpoint:
+
+- Fresh extraction and independent audit: 311 receipts, 1,530 source hashes,
+  4,240 products and 2,995 existing local contracts, with only the existing
+  permitted primitive integer assumption for the new assembly.
+- Complete host `@lx/test/runtest` release gate passed, including native and
+  bytecode frozen public Scope callback/output/preparation/GC phase tests,
+  source/cd tests, interpreter comparisons and all 268 shell cases.
+- All real production Lx implementations and interfaces type-check using the
+  production Guest declarations and interface-only Mirage device boundaries.
+- 746 handwritten nonblank production OCaml lines remain in Kernel and Shell;
+  there are still zero handwritten production adapters. The migration is not
+  complete, and no new guest image was booted for this checkpoint.

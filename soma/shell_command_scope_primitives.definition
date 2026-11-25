@@ -1,0 +1,40 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String.
+Import shell_io_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation status := (promise word).
+Local Abbreviation execute := (io -> list string -> input -> out -> status).
+Local Abbreviation script := (io -> string -> input -> out -> status).
+Local Abbreviation bound := (Native.quadruple input out io (list string)).
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type environment := "Shell_scope.Environment.effects".
+OCaml Native External Type scoped := "Shell_scope.Scoped.effects".
+OCaml Native External Type action := "Shell_scope.action".
+OCaml Native External Type source (N : Type) := "Shell_scope.Source.effects".
+OCaml Native External Type directory (N : Type) := "Shell_scope.Directory.effects".
+OCaml Native External Type directory_action (N : Type) := "Shell_scope.cd_action".
+OCaml Native External Type canonical := "Shell_scope.canonical".
+
+OCaml Native External Value make_scoped : environment -> scoped := "Shell_scope.scoped_effects".
+OCaml Native External Value prepare_export : scoped -> action -> action := "Shell_scope.export_prepare".
+OCaml Native External Value prepare_environment : environment -> action -> action := "Shell_scope.environment_prepare".
+OCaml Native External Value prepare_directory : directory node -> directory_action node -> directory_action node := "Shell_scope.cd_prepare".
+OCaml Native External Value run_source : list string -> source node -> string -> list string -> status := "Shell_scope.run_prepared_source".
+OCaml Native External Value run_export : bound -> (scoped -> action -> action) -> scoped -> string -> list string -> status := "Shell_scope.export_dispatch".
+OCaml Native External Value run_set : bound -> environment -> list string -> status := "Shell_scope.set_dispatch".
+OCaml Native External Value run_environment : bound -> (environment -> action -> action) -> environment -> list string -> status := "Shell_scope.environment_dispatch".
+OCaml Native External Value run_printenv : bound -> environment -> list string -> status := "Shell_scope.printenv_dispatch".
+OCaml Native External Value run_directory : bound -> (directory node -> directory_action node -> directory_action node) -> directory node -> list string -> status := "Shell_scope.cd_dispatch".
+
+Local Abbreviation shell_state_type := (shell_state (command (reference string))).
+OCaml Native External Value make_directory :
+  (shell_state_type -> string -> shell_state_type) -> canonical -> io -> out ->
+  (string -> string -> node * string) -> (string -> string -> unit) -> directory node :=
+  "Shell_scope_provider.directory_effects".
+OCaml Native Callable resolve_call Optional follow depth :=
+  forall (follow : option bool) (depth : option word) (cwd : string), string -> node * string.
+OCaml Native Apply AsFunction resolve :
+  resolve_call -> option bool -> option word -> string -> string -> node * string.
