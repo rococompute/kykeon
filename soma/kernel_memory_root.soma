@@ -1,0 +1,37 @@
+(** Wire the Kernel's memory ownership to concrete guest and allocator APIs. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_memory_root_primitives.
+
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition providers invalid := Native.Export (
+  alloc_mem <- raw allocator ;;
+  alloc_aligned <- Native.New_callback2 (fun _ alignment length =>
+    Native.Call_callback alloc (alloc_mem,(Some alignment,length))) ;;
+  alloc_plain <- Native.New_callback (fun _ length =>
+    Native.Call_callback alloc (alloc_mem,(None,length))) ;;
+  as_allocator <- raw borrow_alloc ;;
+  make_memory <- raw make_memory ;;
+  zero <- raw clear ;; copy <- raw copy ;; map <- raw map ;; unmap <- raw unmap ;;
+  fault <- raw guest_fault ;;
+  let memory := make_memory (as_allocator alloc_aligned) invalid fault zero copy map unmap in
+  get_frame <- raw frame_for ;; get_page <- raw page_for ;; release <- raw release_for ;;
+  let page := get_page memory in
+  high <- raw guest_high ;; low <- raw low_base ;; limit <- raw low_limit ;;
+  get_limit <- raw read_limit ;;
+  fresh <- raw expand_space ;; borrowed <- raw borrow_space ;;
+  make_table <- Native.New_callback (fun _ capacity =>
+    @Native.New_table PrimInt63.int PrimInt63.int capacity) ;;
+  table_function <- raw borrow_table ;;
+  make_high <- raw make_high ;;
+  let high_ops := make_high high low (fun _ => get_limit limit) fresh borrowed
+    (table_function make_table) page fault in
+  ensure <- raw ensure ;; child <- raw make_child ;;
+  child <- Native.Call_callback label_child (child high_ops) ;;
+  Native.Return (alloc_plain,
+    ((get_frame memory,(page,release memory)), (ensure high_ops, child)))).
+
+Definition main := providers.

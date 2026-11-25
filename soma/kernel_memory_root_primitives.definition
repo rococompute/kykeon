@@ -1,0 +1,49 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List.
+Import kernel_proc_layout_native kernel_memory_provider_primitives kernel_high_provider_primitives.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation page_table := (Native.table word word).
+Local Abbreviation high_ops := (operations proc hvm (high_state page_table) guest_space).
+Local Abbreviation memory_ops := (effects hvm).
+OCaml Native Callable allocation Optional align :=
+  forall (align : option word), word -> option word.
+OCaml Native External Value allocator : allocation := "Mem.alloc".
+OCaml Native Apply alloc : allocation -> option word -> word -> option word.
+OCaml Native External Value low_base : word := "Mem.lo".
+OCaml Native External Value low_limit : reference word := "Mem.hi".
+OCaml Native External Value guest_high : word := "Guest.high_base".
+OCaml Native External Value expand_space : word -> word -> word -> word := "Guest.space_new".
+OCaml Native External Value borrow_space : word -> word -> word -> word -> word -> word :=
+  "Guest.space_new_ro".
+OCaml Native External Value clear : word -> word -> word -> unit := "Guest.raw_memset".
+OCaml Native External Value copy : word -> word -> word -> unit := "Guest.raw_memmove".
+OCaml Native External Value map : word -> word -> word -> bool := "Guest.space_map".
+OCaml Native External Value unmap : word -> word -> unit := "Guest.space_unmap".
+OCaml Native Constructor guest_fault : unit -> exception_value := "Guest.Fault" 0.
+OCaml Native External Value make_memory :
+  (word -> word -> option word) -> (unit -> option word) -> exception_value ->
+  (word -> word -> word -> unit) -> (word -> word -> word -> unit) ->
+  (word -> word -> word -> bool) -> (word -> word -> unit) -> memory_ops :=
+  "Kernel_memory_provider.operations".
+OCaml Native External Value page_for : memory_ops -> proc -> word -> word :=
+  "Kernel_shared_maps.page_for".
+OCaml Native External Value frame_for : memory_ops -> hvm -> word := "Kernel_memory.frame_for".
+OCaml Native External Value release_for :
+  memory_ops -> hvm -> word -> word -> word -> unit := "Kernel_memory.release_for".
+
+OCaml Native External Value make_high :
+  word -> word -> (unit -> word) -> (word -> word -> word -> word) ->
+  (word -> word -> word -> word -> word -> word) -> (word -> page_table) ->
+  (proc -> word -> word) -> exception_value -> high_ops := "Kernel_high_provider.make_operations".
+OCaml Native External Value ensure : high_ops -> proc -> hvm := "Kernel_high_init.run_ensure".
+OCaml Native External Value make_child : high_ops -> proc -> proc -> bool :=
+  "Kernel_high_init.run_cow_child".
+OCaml Native Callable child_factory := forall (parent : proc), proc -> bool.
+OCaml Native Wrap AtFullApplication label_child : (proc -> proc -> bool) -> child_factory.
+OCaml Native External Value borrow_alloc :
+  Native.callback word (Native.callback word (option word)) -> word -> word -> option word := "Fun.id".
+OCaml Native External Value borrow_table :
+  Native.callback word page_table -> word -> page_table := "Fun.id".
+OCaml Native External Value read_limit : reference word -> word := "Stdlib.(!)".

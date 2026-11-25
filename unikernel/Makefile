@@ -225,6 +225,7 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_memory_root
 	python3 ../soma/generate-allocator.py --module kernel_root_base
 	python3 ../soma/generate-allocator.py --module kernel_descriptor_api
 	python3 ../soma/generate-allocator.py --module kernel_program_provider
@@ -2455,3 +2456,12 @@ lx/shell_script_runners.mli: lx/shell_script_runners.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module shell_script_runners
 
 dist/agent.hvt test: lx/shell_script_runners.ml lx/shell_script_runners.mli
+
+
+lx/kernel_memory_root.ml: ../soma/kernel_memory_root.soma ../soma/kernel_memory_root.exp ../soma/kernel_proc_layout_native.definition ../soma/guest_layout_native.definition ../soma/kernel_memory_provider_primitives.definition ../soma/kernel_high_provider_primitives.definition ../soma/kernel_memory_root_primitives.definition ../soma/generate-allocator.py lx/kernel_memory.mli
+	python3 ../soma/generate-allocator.py --module kernel_memory_root
+
+lx/kernel_memory_root.mli: lx/kernel_memory_root.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_memory_root
+
+dist/agent.hvt test: lx/kernel_memory_root.ml lx/kernel_memory_root.mli

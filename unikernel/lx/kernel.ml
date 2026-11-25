@@ -192,35 +192,13 @@ let fixed_images = Kernel_runtime_slots.fixed_images ()
 
 let in_resv = Kernel_memory_provider.in_resv
 
-let memory_effects =
-  Kernel_memory_provider.operations (fun alignment length -> Mem.alloc ~align:alignment length)
-    (fun () -> assert false) Guest.Fault Guest.raw_memset Guest.raw_memmove Guest.space_map Guest.space_unmap
-
-let hvm_frame h = Memory_runtime.perform memory_effects (Memory.frame h (memory_effects.snapshot h) (fun value -> Memory.Memory_done value))
-
-let hvm_page = Kernel_shared_maps.page_for memory_effects
-
-let hvm_release h space address length = Memory_runtime.perform memory_effects (Memory.release h space address length)
+let allocate_memory, ((hvm_frame, (hvm_page, hvm_release)), (ensure_hvm, make_cow_child)) =
+  Kernel_memory_root.providers (fun () -> assert false)
 
 let resv_remove = Kernel_memory_provider.remove_reservation
 
-let high_init_effects =
-  Kernel_high_provider.make_operations Guest.high_base Mem.lo (fun () -> !Mem.hi)
-    Guest.space_new Guest.space_new_ro (fun capacity -> Hashtbl.create capacity) hvm_page Guest.Fault
-
-let ensure_hvm p = Kernel_high_init.run_ensure high_init_effects p
-
-(* A fork child (clone without CLONE_VM): guest memory read-only in its page
-   table, copied page by page on write, so that what it does before execve
-   (musl's fork-child bookkeeping, pre_exec hooks, Rust setting `environ`
-   to the child's envp) never reaches the parent, whose other threads keep
-   running.  A parent with high memory (big reservations) lends its high
-   pages too: the child copies each one when it first touches it. *)
-let make_cow_child ~(parent : proc) p = Kernel_high_init.run_cow_child high_init_effects parent p
-
-(* Decide where process [p]'s new fixed image goes (Elf.claim). *)
 let image_effects =
-  Kernel_image_provider.make fixed_images Mem.is_free (fun length -> Mem.alloc length)
+  Kernel_image_provider.make fixed_images Mem.is_free allocate_memory
     Mem.release Mem.reserve_at Mem.reserve_free_in add_map hvm_page
     (Kernel_image_logging.image_shared Log.info)
     (Kernel_image_logging.image_private Log.info)
@@ -235,7 +213,7 @@ let mapping_high_log = Kernel_image_logging.mapping_high Log.info
 
 let mapping_effects =
   Kernel_mapping_provider.make shared_maps trace Mem.is_free Mem.reserve_at
-    (fun length -> Mem.alloc length) get_fd shared_lookup add_map remove_range
+    allocate_memory get_fd shared_lookup add_map remove_range
     ensure_hvm hvm_release resv_remove mapping_high_log Guest.memmove Guest.memset
     Guest.sync_icache (fun () -> assert false)
 

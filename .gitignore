@@ -1019,3 +1019,6 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/shell_script_runners.ml
 /unikernel/lx/shell_script_runners.mli
+
+/unikernel/lx/kernel_memory_root.ml
+/unikernel/lx/kernel_memory_root.mli

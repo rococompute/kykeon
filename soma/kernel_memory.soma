@@ -180,4 +180,10 @@ Definition reservations {P : Type} (state : space_state P) := space_resv state.
 Definition registered_owner {P : Type} (state : space_state P) := space_owner state.
 Definition registered_chunks {P : Type} (state : space_state P) := space_chunks state.
 Definition next_address {P : Type} (state : space_state P) := space_next_va state.
-Definition main := (policy_entries,@perform,@build_effects,@live_pages,@parent_pages,@cow_range,@reservations,@registered_owner,@registered_chunks,@next_address).
+Definition frame_for {H : Type} (ops : @effects H) owner :=
+  perform ops (frame owner (snapshot ops owner) (fun value => Memory_done value)).
+
+Definition release_for {H : Type} (ops : @effects H) owner space address count :=
+  perform ops (release owner space address count).
+
+Definition main := (policy_entries,@perform,@build_effects,@live_pages,@parent_pages,@cow_range,@reservations,@registered_owner,@registered_chunks,@next_address,@frame_for,@release_for).
