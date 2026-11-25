@@ -1,0 +1,39 @@
+ let clear()=events:=[];observations:=[]
+ let identities()=
+  require "same borrowed line functions"(lines==Cmd.lines&&unlines==Cmd.unlines);
+  require "same borrowed option and escape functions"(opt_flags==Shell_output.opt_flags&&echo_escapes==Shell_output_native.echo_escapes);
+  require "same borrowed quote functions"(shell_quote==Words.shell_quote&&backslash_quote==Words.backslash_quote);
+  require "same borrowed printf function"(printf_format==Shell_output_native.printf_format)
+ let generic()=
+  require "generic integer membership"(has[1;2;3]2&&not(has[1;2]3));
+  require "generic strings"(has["x";"y"]"y");
+  let cell=ref(Bytes.of_string "x")in require "generic references and bytes"(has[cell]cell);
+  require "generic nested products"(has[(1,[Some "x"])](1,[Some "x"]));
+  require "generic empty function list"(not(has([]:(unit->unit)list)(fun()->())));
+  let f x=x+1 and g x=x+2 in
+  let result=try ignore(has[f]g);false with Invalid_argument _->true in require "generic function comparison error"result;clear()
+ let partials()=
+  clear();let a=has["x"]and b=printf_format "%s"in require "partials quiet"(!events=[]);
+  require "membership partial result"(a "x");require "format partial result"(b["value"]=("value",[]));clear()
+ let evaluate text args=
+  let result=lines text,unlines args,opt_flags args,echo_escapes text,shell_quote text,backslash_quote text,printf_format text args in clear();result
+ let fault_at stage=
+  clear();failure:=Some stage;
+  require "exact borrowed provider exception"(try ignore(evaluate "%s"["word"]);false with error->error==fault);
+  failure:=None;let result=List.rev !events in clear();result
+ let membership_fault()=
+  clear();failure:=Some "has";
+  require "exact generic membership exception"(try ignore(has[1]1);false with error->error==fault);
+  failure:=None;let result=List.rev !events in clear();result
+ let context_call()=clear();ignore(shell_quote "x y");ignore(has["x"]"x");
+  let result=List.rev !observations in clear();result
+ let keep index=match index with
+  |0->Obj.repr lines|1->Obj.repr unlines|2->Obj.repr opt_flags|3->Obj.repr has
+  |4->Obj.repr echo_escapes|5->Obj.repr shell_quote|6->Obj.repr backslash_quote|_->Obj.repr printf_format
+ let allocations()=
+  let text="x y\nhello"and args=["-ab";"--";"value"]and items=[1;2;3]in
+  let measure fn=Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()));clear()done;Gc.allocated_bytes()-.start in
+  [measure(fun()->lines text);measure(fun()->unlines args);measure(fun()->opt_flags args);
+   measure(fun()->has items 2);measure(fun()->echo_escapes text);measure(fun()->shell_quote text);
+   measure(fun()->backslash_quote text);measure(fun()->printf_format "%s"args)]
+end

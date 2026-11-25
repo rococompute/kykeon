@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+From Stdlib Require Import Lists.List Strings.String.
+OCaml Native External Value borrowed_format : string -> list string -> (string * list string) := "Shell_output_native.printf_format".

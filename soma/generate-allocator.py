@@ -37,6 +37,10 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_output_lines_root': ('shell_output_lines_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    'shell_output_words_root': ('shell_output_words_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+    'shell_output_format_root': ('shell_output_format_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
+
     'shell_dispatch_parse_root': ('shell_dispatch_parse_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_dispatch_lookup_root': ('shell_dispatch_lookup_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_dispatch_external_root': ('shell_dispatch_external_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
@@ -3096,6 +3100,10 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_output_lines_root': ('shell_output_lines_root_primitives.definition',),
+    'shell_output_words_root': ('shell_output_words_root_primitives.definition',),
+    'shell_output_format_root': ('shell_output_format_root_primitives.definition',),
+
     'shell_dispatch_parse_root': ('shell_io_native.definition', 'shell_script_native.definition', 'shell_dispatch_parse_root_primitives.definition'),
     'shell_dispatch_lookup_root': ('shell_io_native.definition', 'shell_lookup_provider_primitives.definition', 'shell_dispatch_lookup_root_primitives.definition'),
     'shell_dispatch_external_root': ('shell_io_native.definition', 'shell_external_provider_primitives.definition', 'shell_dispatch_external_root_primitives.definition'),
@@ -4240,17 +4248,20 @@ def render_shell_command(products, name="shell_command_dispatch", export="comman
             "\n  end in\n  Checked.body\n").encode()
 
 
-def render_shell_static_module(products, name, export):
+def render_shell_static_module(products, name, export=None, *, fields=None):
     """Keep generic public exports as nonexpansive aliases of checked fields."""
     program = products.pop(name + ".ml").decode()
     interface = products.pop(name + ".mli").decode()
     bindings = products.pop(name + "_bindings.ml").decode()
     products.pop(name + "_bindings.mli", None)
+    fields = ((export, "body"),) if fields is None else fields
     owner = "Checked_" + name
     binding_module = name[:1].upper() + name[1:] + "_bindings"
     return ("module " + owner + " : sig\n" + interface +
             "\nend = struct\n  module " + binding_module + " = struct\n" + bindings +
-            "\n  end\n" + program + "\nend\nlet " + export + " = " + owner + ".body\n").encode()
+            "\n  end\n" + program + "\nend\n" +
+            "".join("let " + public + " = " + owner + "." + field + "\n"
+                    for public, field in fields)).encode()
 
 
 def generate(destination, module="allocator"):
@@ -4268,7 +4279,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {'shell_dispatch_parse_root', 'shell_dispatch_lookup_root', 'shell_dispatch_external_root', 'kernel_image_type_root', 'shell_storage_types_root', 'kernel_module_aliases_root', 'shell_entry_public_root', 'shell_entry_binding_root', 'shell_entry_body_root', 'shell_predicate_expr_root', 'shell_predicate_public_root', 'shell_predicate_with_root', 'kernel_execution_bootstrap_root', 'kernel_dump_bootstrap_root', 'kernel_startup_bootstrap_root', 'shell_arithmetic_tokens_root', 'shell_arithmetic_evaluator_root', 'shell_arithmetic_public_root', 'shell_arithmetic_io_root', 'shell_arithmetic_parameter_root', "kernel_early_root", "kernel_filesystem_root", "shell_path_root", "shell_filesystem_root", "kernel_descriptor_readiness_root", "shell_command_runtime_root", "kernel_syscall_effects_root", "shell_scanner_root", "kernel_lifecycle_root", "shell_scope_root", "kernel_image_mapping_root", "shell_state_root", "kernel_io_root", "kernel_exec_clone_root", "kernel_program_root", "kernel_runtime_root", "kernel_routing_root", "shell_parsed", "shell_command_dispatch", "shell_command_scope", "kernel_memory_root", "shell_script_runners", "kernel_root_base", 'shell_mutual_entry', 'kernel_image_logging', 'shell_script_entry', 'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {'shell_output_lines_root', 'shell_output_words_root', 'shell_output_format_root', 'shell_dispatch_parse_root', 'shell_dispatch_lookup_root', 'shell_dispatch_external_root', 'kernel_image_type_root', 'shell_storage_types_root', 'kernel_module_aliases_root', 'shell_entry_public_root', 'shell_entry_binding_root', 'shell_entry_body_root', 'shell_predicate_expr_root', 'shell_predicate_public_root', 'shell_predicate_with_root', 'kernel_execution_bootstrap_root', 'kernel_dump_bootstrap_root', 'kernel_startup_bootstrap_root', 'shell_arithmetic_tokens_root', 'shell_arithmetic_evaluator_root', 'shell_arithmetic_public_root', 'shell_arithmetic_io_root', 'shell_arithmetic_parameter_root', "kernel_early_root", "kernel_filesystem_root", "shell_path_root", "shell_filesystem_root", "kernel_descriptor_readiness_root", "shell_command_runtime_root", "kernel_syscall_effects_root", "shell_scanner_root", "kernel_lifecycle_root", "shell_scope_root", "kernel_image_mapping_root", "shell_state_root", "kernel_io_root", "kernel_exec_clone_root", "kernel_program_root", "kernel_runtime_root", "kernel_routing_root", "shell_parsed", "shell_command_dispatch", "shell_command_scope", "kernel_memory_root", "shell_script_runners", "kernel_root_base", 'shell_mutual_entry', 'kernel_image_logging', 'shell_script_entry', 'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
@@ -4543,6 +4554,12 @@ def generate(destination, module="allocator"):
             # standalone binding namespace are not runtime adapters.
             for suffix in ('.ml', '.mli', '_bindings.ml', '_bindings.mli'):
                 products.pop('kernel_module_aliases_root' + suffix, None)
+        if module == 'shell_output_lines_root':
+            products['shell_output_lines_root.rendered'] = render_shell_static_module(products, 'shell_output_lines_root', fields=(('lines', 'lines'), ('unlines', 'unlines')))
+        if module == 'shell_output_words_root':
+            products['shell_output_words_root.rendered'] = render_shell_static_module(products, 'shell_output_words_root', fields=(('opt_flags', 'opt_flags'), ('has', 'has'), ('echo_escapes', 'echo_escapes'), ('shell_quote', 'shell_quote'), ('backslash_quote', 'backslash_quote')))
+        if module == 'shell_output_format_root':
+            products['shell_output_format_root.rendered'] = render_shell_static_module(products, 'shell_output_format_root', fields=(('printf_format', 'printf_format'),))
         if module == 'shell_dispatch_parse_root':
             products['shell_dispatch_parse_root.rendered'] = render_shell_static_module(products, 'shell_dispatch_parse_root', 'parse_tokens')
         if module == 'shell_dispatch_lookup_root':

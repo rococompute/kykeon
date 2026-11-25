@@ -1,0 +1,6 @@
+(** Borrow the existing Shell output providers without wrapping their functions. *)
+From Soma Require Import Native.
+Import shell_output_format_root_primitives.
+(** printf FORMAT ARGS: the format is reused while arguments remain. *)
+Definition printf_format := Native.Export(Native.Call_callback borrowed_format tt).
+Definition main := printf_format.

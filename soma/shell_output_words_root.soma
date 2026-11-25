@@ -1,0 +1,10 @@
+(** Borrow the existing Shell output providers without wrapping their functions. *)
+From Soma Require Import Native.
+Import shell_output_words_root_primitives.
+Definition opt_flags := Native.Export(Native.Call_callback borrowed_flags tt).
+Definition has {A:Type} := Native.Export(Native.Call_callback(prepared_has A)tt).
+Definition echo_escapes := Native.Export(Native.Call_callback borrowed_escapes tt).
+(** Quoting as bash's printf %q and set -x write it. *)
+Definition shell_quote := Native.Export(Native.Call_callback borrowed_quote tt).
+Definition backslash_quote := Native.Export(Native.Call_callback borrowed_backslash tt).
+Definition main := (opt_flags,(@has,(echo_escapes,(shell_quote,backslash_quote)))).

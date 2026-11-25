@@ -3555,3 +3555,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_dispatch_helpers_test.exe}) (run %{exe:shell_dispatch_helpers_test.bc}))))
+
+(rule
+ (target shell_output_bindings_production.ml)
+ (deps ../shell.ml extract-shell-output-bindings.py shell_output_bindings_prefix.txt shell_output_bindings_suffix.txt)
+ (action (run python3 %{dep:extract-shell-output-bindings.py} %{dep:../shell.ml}
+  %{dep:shell_output_bindings_prefix.txt} %{dep:shell_output_bindings_suffix.txt} %{target} current)))
+(rule
+ (target shell_output_bindings_frozen.ml)
+ (deps ocaml_shell_output_bindings_original.json extract-shell-output-bindings.py shell_output_bindings_prefix.txt shell_output_bindings_suffix.txt)
+ (action (run python3 %{dep:extract-shell-output-bindings.py} %{dep:ocaml_shell_output_bindings_original.json}
+  %{dep:shell_output_bindings_prefix.txt} %{dep:shell_output_bindings_suffix.txt} %{target} frozen)))
+(executable
+ (name shell_output_bindings_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_output_bindings_test shell_output_bindings_frozen shell_output_bindings_production)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_output_bindings_test.exe}) (run %{exe:shell_output_bindings_test.bc}))))

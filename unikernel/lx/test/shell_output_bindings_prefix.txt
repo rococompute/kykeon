@@ -1,0 +1,42 @@
+(* Typed observers retain the actual production provider implementations. *)
+let require label value=if not value then failwith label
+let events=ref [] and failure=ref None
+let context:string Lwt.key=Lwt.new_key()
+let observations=ref []
+let fault=Failure "output helper leaf"
+let record stage=events:=stage:: !events;observations:=(stage,Lwt.get context):: !observations;if !failure=Some stage then raise fault
+let touch bytes=ignore(Sys.opaque_identity(Bytes.get bytes 0))
+module Build()=struct
+ let owner_lines=Bytes.make 32 'a'
+ let owner_unlines=Bytes.make 32 'b'
+ let owner_opt_flags=Bytes.make 32 'c'
+ let owner_has=Bytes.make 32 'd'
+ let owner_echo_escapes=Bytes.make 32 'e'
+ let owner_shell_quote=Bytes.make 32 'f'
+ let owner_backslash_quote=Bytes.make 32 'g'
+ let owner_printf_format=Bytes.make 32 'h'
+ let owners=Weak.create 8
+ let ()=Weak.set owners 0(Some owner_lines);Weak.set owners 1(Some owner_unlines);Weak.set owners 2(Some owner_opt_flags);Weak.set owners 3(Some owner_has);Weak.set owners 4(Some owner_echo_escapes);Weak.set owners 5(Some owner_shell_quote);Weak.set owners 6(Some owner_backslash_quote);Weak.set owners 7(Some owner_printf_format)
+ module Cmd=struct
+  include Cmd
+  let lines value=touch owner_lines;record "lines";Cmd.lines value
+  let unlines value=touch owner_unlines;record "unlines";Cmd.unlines value
+ end
+ module Shell_output=struct
+  include Shell_output
+  let opt_flags value=touch owner_opt_flags;record "opt_flags";Shell_output.opt_flags value
+ end
+ module List=struct
+  include List
+  let mem first second=touch owner_has;record "has";List.mem first second
+ end
+ module Shell_output_native=struct
+  include Shell_output_native
+  let echo_escapes value=touch owner_echo_escapes;record "echo_escapes";Shell_output_native.echo_escapes value
+  let printf_format first second=touch owner_printf_format;record "printf_format";Shell_output_native.printf_format first second
+ end
+ module Words=struct
+  include Shell_words
+  let shell_quote value=touch owner_shell_quote;record "shell_quote";Shell_words.shell_quote value
+  let backslash_quote value=touch owner_backslash_quote;record "backslash_quote";Shell_words.backslash_quote value
+ end

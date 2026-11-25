@@ -42,6 +42,9 @@ def audit(root=ROOT):
  predicates=load('kykeon_predicate_root_render',root/'soma/render-shell-predicates.py')
  if predicates.rendered(shell,predicates.audited_fragments(root))!=shell:
   raise ValueError('tracked Shell predicate bindings differ from authenticated Source')
+ output_bindings=load('kykeon_output_bindings_render',root/'soma/render-shell-output-bindings.py')
+ if output_bindings.rendered(shell,output_bindings.audited_fragments(root))!=shell:
+  raise ValueError('tracked Shell output bindings differ from authenticated Source')
  helpers=load('kykeon_dispatch_helpers_render',root/'soma/render-shell-dispatch-helpers.py')
  if helpers.rendered(shell,helpers.audited_fragment(root))!=shell:
   raise ValueError('tracked Shell dispatch helpers differ from authenticated Source')
@@ -69,6 +72,7 @@ def audit(root=ROOT):
  pairs[storage_types.PARTS['shell'][2]]=storage_types.PARTS['shell'][3]
  pairs[entry.BEGIN]=entry.END
  pairs[helpers.BEGIN]=helpers.END
+ pairs.update(output_bindings.PAIRS)
  pairs.update(predicates.PAIRS)
  pairs[arithmetic.BEGIN]=arithmetic.END
  pairs[path_root.BEGIN]=path_root.END

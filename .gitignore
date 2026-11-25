@@ -1088,3 +1088,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_dispatch_parse_root.rendered
 /unikernel/lx/shell_dispatch_lookup_root.rendered
 /unikernel/lx/shell_dispatch_external_root.rendered
+/unikernel/lx/shell_output_lines_root.rendered
+/unikernel/lx/shell_output_words_root.rendered
+/unikernel/lx/shell_output_format_root.rendered

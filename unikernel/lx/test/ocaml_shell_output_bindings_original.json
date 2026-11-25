@@ -1,0 +1,5 @@
+{
+  "lines": "let lines = Cmd.lines\nlet unlines = Cmd.unlines\n",
+  "words": "let opt_flags = Shell_output.opt_flags\nlet has fl c = List.mem c fl\nlet echo_escapes = Shell_output_native.echo_escapes\n\n(* quoting as bash's printf %q and set -x write it *)\nlet shell_quote = Words.shell_quote\nlet backslash_quote = Words.backslash_quote\n",
+  "format": "(* printf FORMAT ARGS: the format is reused while arguments remain *)\nlet printf_format = Shell_output_native.printf_format\n"
+}

@@ -1,0 +1,4 @@
+From Soma Require Import Native.
+From Stdlib Require Import Lists.List Strings.String.
+OCaml Native External Value borrowed_lines : string -> list string := "Cmd.lines".
+OCaml Native External Value borrowed_unlines : list string -> string := "Cmd.unlines".

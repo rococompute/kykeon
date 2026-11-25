@@ -20,6 +20,10 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_output_lines_root
+	python3 ../soma/generate-allocator.py --module shell_output_words_root
+	python3 ../soma/generate-allocator.py --module shell_output_format_root
+	python3 ../soma/render-shell-output-bindings.py --write
 	python3 ../soma/generate-allocator.py --module shell_dispatch_parse_root
 	python3 ../soma/generate-allocator.py --module shell_dispatch_lookup_root
 	python3 ../soma/generate-allocator.py --module shell_dispatch_external_root

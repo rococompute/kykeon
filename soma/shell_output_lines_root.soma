@@ -1,0 +1,6 @@
+(** Borrow the existing Shell output providers without wrapping their functions. *)
+From Soma Require Import Native.
+Import shell_output_lines_root_primitives.
+Definition lines := Native.Export(Native.Call_callback borrowed_lines tt).
+Definition unlines := Native.Export(Native.Call_callback borrowed_unlines tt).
+Definition main := (lines,unlines).

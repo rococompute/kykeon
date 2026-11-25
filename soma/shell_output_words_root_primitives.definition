@@ -1,0 +1,9 @@
+From Soma Require Import Native.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+OCaml Native External Value borrowed_flags : list string -> (list ascii * list string) := "Shell_output.opt_flags".
+OCaml Native External Value membership : forall A:Type, A -> list A -> bool := "List.mem".
+OCaml Native Static Invoke prepared_has : forall A:Type, list A -> A -> bool :=
+ membership With [Argument 1;Argument 0] AtFullApplication.
+OCaml Native External Value borrowed_escapes : string -> (string * bool) := "Shell_output_native.echo_escapes".
+OCaml Native External Value borrowed_quote : string -> string := "Words.shell_quote".
+OCaml Native External Value borrowed_backslash : string -> string := "Words.backslash_quote".
