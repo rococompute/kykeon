@@ -3175,7 +3175,7 @@ FOREIGN_SOURCES = {
 
     'kernel_network_provider': ("kernel_objects_native.definition", "kernel_network_provider_primitives.definition"),
 
-    'shell_command_tools': ("shell_command_tools_primitives.definition",),
+    'shell_command_tools': ("shell_io_native.definition", "shell_command_tools_primitives.definition"),
 
     'shell_state_builtins': ("shell_io_native.definition", "shell_state_builtins_primitives.definition"),
 

@@ -10,7 +10,7 @@ if len(sys.argv)>3 and sys.argv[3]=="reference-hook":
  Path(sys.argv[2]).write_text(source.replace("open Lwt.Infix\n","open Lwt.Infix\nmodule String=Shell_utilities_probe.String\n",1))
 else:
  regions=[]
- for first,last in [("echo","pwd"),("basename","realpath")]:
+ for first,last in [("echo","cd"),("basename","realpath")]:
   start=source.index("      | Command.Builtin_"+first+" ->")
   end=source.index("      | Command.Builtin_"+last+" ->",start)
   regions.append(source[start:end])

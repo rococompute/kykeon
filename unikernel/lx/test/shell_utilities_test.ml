@@ -219,9 +219,25 @@ let consumed_paths()=
   (match old with None->"not observed"|Some b->string_of_bool b)(match current with None->"not observed"|Some b->string_of_bool b);
  check(old<>None&&current=old)"basename map retained consumed input paths";
  (match Sys.backend_type with Sys.Native->check(old=Some false)"native consumed path fixture retained caller input"|_->())
+let pwd_routes()=
+ let reference io (out : S.out) utility _=
+  match utility with
+  | C.Builtin_pwd -> out.o (io.S.state.S.State.state_cwd ^ "\n") >|= fun () -> 0
+  | _ -> invalid_arg "pwd reference" in
+ List.iter(fun mode->
+  let expected=observe reference C.Builtin_pwd [] mode in
+  let actual=observe production C.Builtin_pwd [] mode in
+  check(expected=actual)"pwd output, fault, promise phase, or callback owner changed";
+  incr count)[0;1;2;3;4;8];
+ let owner=io() in
+ owner.S.state <- S.State.with_cwd owner.S.state "/live";
+ let seen=ref [] in
+ let out={S.o=(fun text->seen:=text:: !seen;Lwt.return_unit);e=(fun _->assert false)} in
+ check(Lwt.state(production owner out C.Builtin_pwd [])=Lwt.Return 0&& !seen=["/live\n"])
+   "pwd lost the live owner directory"
 let strict_driver()=
  List.iter(fun engine->let escaped=try ignore(observe engine C.Builtin_echo["x"]9);false with Driver_failure _->true in
  check escaped "harness pending guard was observed as a program failure")[original;frozen;production]
 let ()=
- strict_driver();consumed_paths();corpus();constant_diagnostics();pure_order();strip_provider_stages();large_cases();lifetimes();resources();
+ strict_driver();pwd_routes();consumed_paths();corpus();constant_diagnostics();pure_order();strip_provider_stages();large_cases();lifetimes();resources();
  Printf.printf"shell utilities: %d actual-production/native-original behavior, fault, map/bind/cancel comparisons passed\n%!" !count

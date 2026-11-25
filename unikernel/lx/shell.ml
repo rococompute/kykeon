@@ -366,11 +366,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             (subshell io) script_exit (fun text (stdin,out) -> run_script io text ~stdin out)
             Buffer.create String.index_opt String.sub Buffer.add_string Buffer.contents name args stdin out
       | Command.Builtin_echo ->
-          Shell_utilities.run_echo Shell_utilities.native_strings echo_escapes (fun text -> out.o text) args
+          Shell_command_tools.echo_to Shell_utilities.run_echo Shell_utilities.native_strings echo_escapes out args
       | Command.Builtin_printf ->
-          Shell_utilities.run_printf printf_format (set_var io)
-            (fun text -> out.o text) (fun text -> out.e text) args
-      | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
+          Shell_command_tools.printf_to Shell_utilities.run_printf printf_format (set_var io) out args
+      | Command.Builtin_pwd -> Shell_command_tools.pwd_to State.read_directory ( ^ ) "\n" io out
       | Command.Builtin_cd ->
           let effects = Shell_scope_provider.directory_effects State.with_cwd scope_canonical io out
             (fun cwd path -> Vfs.resolve ~cwd path) (set_var io) in
@@ -415,13 +414,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_md5sum ->
           Shell_compat_arguments.run_checksum argv Shell_compat_arguments_native.native ctx name Textutil.checksum args
       | Command.Builtin_nl ->
-          Shell_lines.nl {
-            strings={Shell_lines.nonempty=(fun text -> text <> "");get=String.get};filter=List.filter;stdin;
-            read_path=(fun path -> read_path io path);
-          } {
-            text=lines_text_effects;texts=lines_literals ();
-            stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
-          } args
+          Shell_command_tools.nl_route Shell_lines.nl (fun text -> text <> "") String.get List.filter stdin
+            (fun path -> read_path io path) lines_text_effects (lines_literals ())
+            (fun text -> out.o text) (fun text -> out.e text) args
       | Command.Builtin_cp ->
           Shell_vfs_commands.run_copy io out (abs io) copy_node name args
       | Command.Builtin_type -> Shell_lookup.type_command (lookup_effects io out path_lookup) args
@@ -451,11 +446,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             emit=(fun text -> out.e text);
           } args
       | Command.Builtin_basename ->
-          Shell_utilities.run_basename Shell_utilities.strip_factory Shell_utilities.native_strings
-            (fun text -> out.o text) (fun text -> out.e text) args
+          Shell_command_tools.path_to Shell_utilities.run_basename
+            Shell_utilities.strip_factory Shell_utilities.native_strings out args
       | Command.Builtin_dirname ->
-          Shell_utilities.run_dirname Shell_utilities.strip_factory Shell_utilities.native_strings
-            (fun text -> out.o text) (fun text -> out.e text) args
+          Shell_command_tools.path_to Shell_utilities.run_dirname
+            Shell_utilities.strip_factory Shell_utilities.native_strings out args
       | Command.Builtin_realpath ->
           Shell_vfs_commands.run_realpath io out (path_core io) max_int name args
       | Command.Builtin_chmod -> Shell_vfs_commands.run_chmod io out mode_effects opt_flags args

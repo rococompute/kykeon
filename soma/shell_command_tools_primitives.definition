@@ -1,6 +1,6 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Strings.String.
+From Stdlib Require Import List Strings.String Strings.Ascii.
 
 Local Abbreviation status := (promise PrimInt63.int).
 OCaml Native External Type context := "Cmd.ctx".
@@ -35,3 +35,25 @@ OCaml Native Build build : route -> route -> route -> route -> route -> route ->
 OCaml Native External Value run :
   effects context status -> (unit -> status) -> builtin ->
   (unit -> context) -> list string -> status := "Shell_command.run_tool".
+
+Import shell_io_native.
+OCaml Native External Type utility_strings := "Shell_utilities.strings".
+OCaml Native Get AsFunction utility_stdout : out -> string -> promise unit := "o".
+OCaml Native Get AsFunction utility_stderr : out -> string -> promise unit := "e".
+OCaml Native Get AsFunction utility_state : io -> shell_state (command (Handles.reference string)) := "state".
+
+OCaml Native External Type line_string_ops := "Shell_lines.string_ops".
+OCaml Native External Type line_input := "Shell_lines.input_effects".
+OCaml Native External Type line_output := "Shell_lines.output_effects".
+OCaml Native External Type line_text_effects := "Shell_lines.text_effects".
+OCaml Native External Type line_literals := "Shell_lines.literals".
+OCaml Native Build build_line_strings :
+  (string -> bool) -> (string -> PrimInt63.int -> ascii) -> line_string_ops :=
+  "nonempty" "get".
+OCaml Native Build build_line_input :
+  line_string_ops -> ((string -> bool) -> list string -> list string) ->
+  (unit -> promise string) -> (string -> promise (Native.result string string)) ->
+  line_input := "strings" "filter" "stdin" "read_path".
+OCaml Native Build build_line_output :
+  line_text_effects -> line_literals -> (string -> promise unit) -> (string -> promise unit) ->
+  line_output := "text" "texts" "stdout" "stderr".
