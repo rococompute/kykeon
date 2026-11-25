@@ -2060,7 +2060,7 @@
 
 (rule
  (targets shell_clock_bindings.ml)
- (deps command_dispatch_projection.py ../shell.ml extract-clock-bindings.py)
+ (deps command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-clock-bindings.py)
  (action (run python3 %{dep:extract-clock-bindings.py} %{dep:../shell.ml} %{targets})))
 
 (executable
@@ -2203,7 +2203,7 @@
   (progn (cat shell_scope_prefix.ml) (cat ../shell.ml)))))
 (rule
  (targets shell_lines_production_bindings.ml)
- (deps command_dispatch_projection.py ../shell.ml extract-lines-bindings.py)
+ (deps command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-lines-bindings.py)
  (action (run python3 %{dep:extract-lines-bindings.py} %{dep:../shell.ml} %{targets})))
 (rule
  (targets shell_lines_complete_reference.ml)
@@ -2280,7 +2280,7 @@
 
 (rule
  (targets production_command_envelope_binding.ml)
- (deps command_dispatch_projection.py ../shell.ml extract-command-envelope-bindings.py)
+ (deps command_dispatch_projection.py command_runtime_projection.py ../shell.ml extract-command-envelope-bindings.py)
  (action (run python3 %{dep:extract-command-envelope-bindings.py} %{dep:../shell.ml} %{targets})))
 
 (executable
@@ -3292,3 +3292,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_syscall_effects_root_test.exe}) (run %{exe:kernel_syscall_effects_root_test.bc}))))
+
+(rule
+ (target shell_command_runtime_root_production.ml)
+ (deps ../shell.ml extract-shell-command-runtime-root.py shell_command_runtime_root_prefix.txt shell_command_runtime_root_suffix.txt)
+ (action (run python3 %{dep:extract-shell-command-runtime-root.py} %{dep:../shell.ml}
+  %{dep:shell_command_runtime_root_prefix.txt} %{dep:shell_command_runtime_root_suffix.txt} %{target} current)))
+(rule
+ (target shell_command_runtime_root_frozen.ml)
+ (deps ocaml_shell_command_runtime_root_original.txt extract-shell-command-runtime-root.py shell_command_runtime_root_prefix.txt shell_command_runtime_root_suffix.txt)
+ (action (run python3 %{dep:extract-shell-command-runtime-root.py} %{dep:ocaml_shell_command_runtime_root_original.txt}
+  %{dep:shell_command_runtime_root_prefix.txt} %{dep:shell_command_runtime_root_suffix.txt} %{target} frozen)))
+(executable
+ (name shell_command_runtime_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_command_runtime_root_test shell_command_runtime_root_production shell_command_runtime_root_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_command_runtime_root_test.exe}) (run %{exe:shell_command_runtime_root_test.bc}))))

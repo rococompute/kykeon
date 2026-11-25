@@ -12,6 +12,8 @@ def instrument(text):
     text=text.replace('fun (_,out)->out.e','fun (_,out)->(Observed.error out)')
     text=text.replace('match node.kind with','match Observed.kind node with')
     text=text.replace('Some { kind = Builtin b; _ } when String.contains name \'/\' -> b | _ -> Filename.basename name','Some node -> (match Observed.kind node with Builtin b when String.contains name \'/\' -> b | _ -> Filename.basename name) | _ -> Filename.basename name')
+    if 'BEGIN SOMA GENERATED SHELL COMMAND RUNTIME ASSEMBLY' in text:
+        return text
     text=text.replace("Shell_command_envelope_provider.names String.contains",
                       "Shell_command_envelope_provider.names_with Observed.cwd Observed.kind String.contains")
     text=text.replace("Shell_command_envelope_provider.make_context_defaults\n",
@@ -38,7 +40,8 @@ if __name__=='__main__':
  if 'BEGIN SOMA GENERATED SHELL COMMAND DISPATCH' in source:
   import re
   from command_dispatch_projection import BEGIN,END,parenthesized_end
-  start=source.index('let command_name_native =')
+  from command_runtime_projection import BEGIN as RUNTIME_BEGIN
+  start=source.index(RUNTIME_BEGIN) if RUNTIME_BEGIN in source else source.index('let command_name_native =')
   end=source.index(END,start)+len(END)
   text=source[start:end]
   first=text.index('(match selected with')
@@ -51,7 +54,16 @@ if __name__=='__main__':
   text=re.sub(schema,lambda m:'(Observed.'+('output' if m[2]=='o' else 'error')+' '+m[1]+')',text)
   path=path_assembly(source)
   text+='\nlet command, _ = Shell_mutual_entry.bind_entries command_body (fun _ _ _ _ _ _ -> assert false)\n'
-  Path(sys.argv[2]).write_text('open Lwt.Infix\nopen Shell\nopen Ocaml_shell_command_envelope_reference\n'+instrument(path)+instrument(text))
+  leaves=''
+  if RUNTIME_BEGIN in source:
+   leaves="""module Native_envelope_provider=Shell_command_envelope_provider
+module Shell_command_envelope_provider=struct
+ include Native_envelope_provider
+ let names=Native_envelope_provider.names_with Observed.cwd Observed.kind
+ let make_context_defaults=Native_envelope_provider.contexts_with Observed.piped Observed.error Observed.output Observed.env Observed.cwd
+end
+"""
+  Path(sys.argv[2]).write_text('open Lwt.Infix\nopen Shell\nopen Ocaml_shell_command_envelope_reference\n'+instrument(path)+leaves+instrument(text))
   raise SystemExit(0)
  start=source.index('let command_name_native =')
  end=source.index('      | Command.Builtin_true ->',start)

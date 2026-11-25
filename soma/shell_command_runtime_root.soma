@@ -1,0 +1,109 @@
+(** Initialize the public command runtimes from the existing checked policies.
+    Preserve the original literal occurrences and closed callback phases. *)
+From Soma Require Import Native Handles.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_command_runtime_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ empty_input <- raw empty_input ;;
+ external_entry <- raw external_entry ;;
+ scope <- raw scope ;;
+ exit_view <- raw exit_view ;;
+ bind_scope <- raw bind_scope ;;
+ top_entry <- raw top_entry ;;
+ git_hint <- raw git_hint ;;
+ names_entry <- raw names_entry ;;
+ contexts <- raw contexts ;;
+ clocks_entry <- raw clocks_entry ;;
+ updates <- raw updates ;;
+ sleep_entry <- raw sleep_entry ;;
+ lines_entry <- raw lines_entry ;;
+ text_entry <- raw text_entry ;;
+ tools_entry <- raw tools_entry ;;
+ scope_entry <- raw scope_entry ;;
+ map_unit <- raw map_unit ;;
+ environment <- raw environment ;;
+ directory <- raw directory ;;
+ script_exit <- raw script_exit ;;
+ subshell <- raw subshell ;;
+ read <- raw read ;;
+ write <- raw write ;;
+ contains <- raw contains ;;
+ basename <- raw basename ;;
+ fold <- raw fold ;;
+ length <- raw length ;;
+ byte <- raw byte ;;
+ substring <- raw substring ;;
+ parse_float <- raw parse_float ;;
+ multiply <- raw multiply ;;
+ plus <- raw plus ;;
+ concat <- raw concat ;;
+ append <- raw append ;;
+ lines <- raw lines ;;
+ mapi <- raw mapi ;;
+ init <- raw init ;;
+ scope_environment <- raw scope_environment ;;
+ scope_source <- raw scope_source ;;
+ scope_directory <- raw scope_directory ;;
+ scope_resolver <- raw scope_resolver ;;
+ scope_canonical <- raw scope_canonical ;;
+ scope_set <- raw scope_set ;;
+ prompt <- raw prompt ;;
+ timer <- raw timer ;;
+ borrow_exit <- raw borrow_exit ;;
+ lookup <- raw lookup ;;
+ lexical <- raw lexical ;;
+ invoke_lex <- raw invoke_lex ;;
+ slot <- raw slot ;;
+ format_line <- raw format_line ;;
+ head <- raw head ;;
+ tail <- raw tail ;;
+ borrow_zero <- raw borrow_zero ;;
+ seconds <- raw seconds ;;
+ minutes <- raw minutes ;;
+ hours <- raw hours ;;
+ days <- raw days ;;
+ nanos <- raw nanos ;;
+ empty <- raw empty ;;
+ grok <- raw grok ;;
+ clock_0 <- raw clock_0 ;;
+ clock_1 <- raw clock_1 ;;
+ clock_2 <- raw clock_2 ;;
+ clock_3 <- raw clock_3 ;;
+ clock_4 <- raw clock_4 ;;
+ clock_5 <- raw clock_5 ;;
+ clock_6 <- raw clock_6 ;;
+ clock_7 <- raw clock_7 ;;
+ clock_8 <- raw clock_8 ;;
+ clock_9 <- raw clock_9 ;;
+ clock_10 <- raw clock_10 ;;
+ clock_11 <- raw clock_11 ;;
+ clock_12 <- raw clock_12 ;;
+ clock_13 <- raw clock_13 ;;
+ line_0 <- raw line_0 ;;
+ line_1 <- raw line_1 ;;
+ line_2 <- raw line_2 ;;
+ line_3 <- raw line_3 ;;
+ line_4 <- raw line_4 ;;
+ line_5 <- raw line_5 ;;
+ line_6 <- raw line_6 ;;
+ consumable <- Native.New_reference (@nil ((unit -> promise string) * reference (option string))) ;;
+ let empty_input := Native.opaque (empty_input map_unit empty) in
+ let external := external_entry (prompt timer empty_input) environment directory in
+ let scope_bound := bind_scope script_exit subshell (borrow_exit exit_view) scope in
+ let '(script_exit,subshell) := scope_bound in
+ let top := top_entry read write in
+ let lex source := invoke_lex lexical (Some (slot tt)) source in
+ let names := names_entry contains basename lookup in
+ let clocks := clocks_entry clock_0 clock_1 clock_2 clock_3 clock_4 clock_5 clock_6 clock_7 clock_8 clock_9 clock_10 clock_11 clock_12 clock_13 in
+ let '(unset,(trap,shift)) := updates in
+ let sleep := sleep_entry fold length byte substring parse_float (borrow_zero shell_command_runtime_root_primitives.zero) seconds minutes hours days nanos multiply plus in
+ let line_literals := lines_entry line_0 line_1 line_2 line_3 line_4 line_5 line_6 in
+ let text := text_entry concat append lines mapi init format_line in
+ let tools := tools_entry head tail in
+ let commands := scope_entry scope_environment scope_source scope_directory scope_resolver scope_canonical scope_set in
+ let '(source,(export,(set,(environment,(printenv,directory))))) := commands in
+ Native.Return (consumable,(empty_input,(external,(exit_view,(scope,(script_exit,(subshell,(top,(git_hint,(grok,(lex,(names,(contexts,(clocks,(unset,(trap,(shift,(sleep,(line_literals,(text,(tools,(source,(export,(set,(environment,(printenv,directory))))))))))))))))))))))))))).
+Definition main := body.

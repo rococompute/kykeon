@@ -1,0 +1,69 @@
+(* stdin sources that `read` consumes a line at a time (a while loop's
+   input), keyed by the closure itself *)
+let consumable : ((unit -> string Lwt.t) * string option ref) list ref = ref []
+
+(* Keep the returned literal in Shell's native constant pool, shared with
+   closed_channel just as the original prompt-input branch. *)
+let runtime_input_empty = Shell_external_provider.empty_input Lwt.map ""
+let runtime_external_native =
+  Shell_external_provider.make_with_owner (Shell_runtime.prompt_input Mirage_sleep.ns runtime_input_empty)
+    State.read_environment State.read_directory
+
+let runtime_exit_view = Shell_external_provider.exit_view
+let runtime_scope_native = Shell_runtime_scope.scope_operations
+let script_exit, subshell = Shell_external_provider.bind_scope
+  Shell_runtime.script_exit Shell_runtime.subshell_with runtime_exit_view runtime_scope_native
+let runtime_top_native = Shell_runtime_top.make_top read_fd write_fd
+
+(* Images that ship jj (/usr/bin/jj) have no git. The answer names the jj
+   command for the git subcommand the agent ran, so it can switch at once. *)
+let jj_for_git = Shell_git.jj_for_git
+
+(* how Grok Build's bash tool wrapper begins *)
+let grok_wrapper = "IFS= builtin read -r -d '' __grok_user_cmd <&5;"
+
+(* Lexing and parsing are explicit boundaries for the Soma migration.
+   Heredoc slots remain shared with the executor. *)
+let lex src =
+  (* Keep initial slot contents in Shell's literal pool, as with the original
+     ref "" occurrences; native and bytecode pooling differ across helpers. *)
+  Shell_lexical_native.lex ~empty_reference:(fun () -> ref "") src
+
+let parse_tokens toks =
+  (* Bytecode retains the caller while the successful option is materialized. *)
+  Fun.id (Shell_api.parsed (Syntax.parse toks))
+
+let command_name_native =
+  Shell_command_envelope_provider.names String.contains Filename.basename (fun cwd name -> Vfs.lookup ~cwd name)
+let command_context_native = Shell_command_envelope_provider.make_context_defaults
+
+(* Native scalar and literal representations for the checked command policy. *)
+let clock_texts =
+  Shell_text_provider.clocks "Linux" "mirage" "6.8.0-mirage" "#1 SMP" "aarch64" "GNU/Linux"
+    "agent" "1000" "uid=1000(agent) gid=1000(agent) groups=1000(agent)"
+    "agent\n" "mirage\n" "1\n" "timeout: missing operand\n" "\n"
+let unset_builtin, (trap_builtin, shift_builtin) = Shell_state_builtins.fixed_updates
+let sleep_clock_effects =
+  Shell_text_provider.sleep List.fold_left String.length String.get String.sub float_of_string
+    (fun () -> 0.) 1. 60. 3600. 86400. 1e9 ( *. ) ( +. )
+
+(* Original literal sites and scalar/string/list operations for nl/yes. *)
+let lines_literals = Shell_text_provider.lines "y" " " "\n" "" "" "nl: " "\n"
+let lines_text_effects =
+  Shell_text_provider.make_lines String.concat ( ^ ) Cmd.lines List.mapi List.init
+    (fun index text -> Printf.sprintf "%6d\t%s\n" index text)
+
+let fixed_tools =
+  Shell_command_tools.tools
+    (fun context args -> Textutil.head_tail ~tail:false context args)
+    (fun context args -> Textutil.head_tail ~tail:true context args)
+
+let lookup_effects io out lookup =
+  Shell_lookup_provider.make io out (fun name -> List.mem name shell_builtins) lookup
+
+let external_ io argv ~stdin out =
+  Shell_runtime.external_with runtime_external_native io out argv stdin
+
+let source_command, (export_command, (set_command, (environment_command, (printenv_command, directory_command)))) =
+  Shell_command_scope.routes scope_environment_effects scope_source_effects
+    State.with_cwd Vfs.resolve scope_canonical set_var

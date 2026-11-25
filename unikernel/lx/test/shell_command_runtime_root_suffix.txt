@@ -1,0 +1,23 @@
+ let ()=
+  require "empty mapper directly returned"(match !empty_seen with Some value->value==runtime_input_empty|None->false);
+  require "external dictionary directly returned"(match !external_seen with Some value->value==runtime_external_native|None->false);
+  require "scope operations and exit view directly borrowed"(runtime_scope_native==Shell_runtime_scope.scope_operations&&runtime_exit_view==Shell_external_provider.exit_view);
+  require "scope callbacks directly returned"(match !bound_seen with Some(a,b)->a==script_exit&&b==subshell|None->false);
+  require "top dictionary directly returned"(match !top_seen with Some value->value==runtime_top_native|None->false);
+  require "git advice direct alias"(jj_for_git==Shell_git.jj_for_git);
+  require "name dictionary directly returned"(match !names_seen with Some value->value==command_name_native|None->false);
+  require "context dictionary directly borrowed"(command_context_native==Shell_command_envelope_provider.make_context_defaults);
+  require "clock pool directly returned"(match !clocks_seen with Some value->value==clock_texts|None->false);
+  require "fixed updates directly returned"(let(a,(b,c))=Shell_state_builtins.fixed_updates in a==unset_builtin&&b==trap_builtin&&c==shift_builtin);
+  require "sleep dictionary directly returned"(match !sleep_seen with Some value->value==sleep_clock_effects|None->false);
+  require "line pool directly returned"(match !lines_seen with Some value->value==lines_literals|None->false);
+  require "line dictionary directly returned"(match !text_seen with Some value->value==lines_text_effects|None->false);
+  require "tool route directly returned"(match !tools_seen with Some value->value==fixed_tools|None->false);
+  require "scope routes directly returned"(match !commands_seen with Some(a,(b,(c,(d,(e,f)))))->a==source_command&&b==export_command&&c==set_command&&d==environment_command&&e==printenv_command&&f==directory_command|None->false)
+ let callback_ids()=let zero=Option.get !zero_seen and format=Option.get !formatter_seen and head,tail=Option.get !heads_seen and lookup=Option.get !lookup_seen in
+  [Obj.repr zero;Obj.repr format;Obj.repr head;Obj.repr tail;Obj.repr lookup]
+ let literal_texts()= !literals_seen@[grok_wrapper]
+ let float_values()= !floats_seen
+ let format index text=(Option.get !formatter_seen)index text
+ let zero()=(Option.get !zero_seen)()
+end

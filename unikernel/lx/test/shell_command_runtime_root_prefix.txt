@@ -1,0 +1,80 @@
+(* Typed test-only observations around complete original/current initialization. *)
+open Shell
+let require name value=if not value then failwith name
+let stages=ref [] and failure=ref None
+let fault=Failure "command-runtime leaf"
+let record name=stages:=name:: !stages;if !failure=Some name then raise fault
+let slots:(unit->string ref)list ref=ref []
+module Build()=struct
+ let empty_seen=ref None and wrap_seen=ref None and external_seen=ref None
+ let bound_seen:(((unit->int Lwt.t)->int Lwt.t)*(Shell.io->(unit->int Lwt.t)->int Lwt.t))option ref=ref None
+ let top_seen=ref None and names_seen=ref None
+ let clocks_seen=ref None and sleep_seen=ref None and lines_seen=ref None
+ let text_seen=ref None and tools_seen=ref None and commands_seen=ref None
+ let zero_seen=ref None and formatter_seen=ref None and heads_seen=ref None and lookup_seen=ref None
+ let literals_seen=ref [] and floats_seen=ref []
+ module Shell_external_provider=struct
+  include Shell_external_provider
+  let empty_input map empty=record "empty";require "map primitive borrowed"(map==Lwt.map);
+   literals_seen:=empty:: !literals_seen;
+   let value=Shell_external_provider.empty_input map empty in empty_seen:=Some value;value
+  let make_with_owner wrap environment directory=record "external";
+   require "live environment/directory readers borrowed"(environment==State.read_environment&&directory==State.read_directory);
+   require "prompt wrapper borrowed"(match !wrap_seen with Some value->value==wrap|None->false);
+   let value=Shell_external_provider.make_with_owner wrap environment directory in external_seen:=Some value;value
+  let bind_scope exit subshell view scope=record "scope";
+   require "scope functions/view/operations borrowed"(exit==Shell_runtime.script_exit&&subshell==Shell_runtime.subshell_with&&view==Shell_external_provider.exit_view&&scope==Shell_runtime_scope.scope_operations);
+   let value=Shell_external_provider.bind_scope exit subshell view scope in bound_seen:=Some value;value
+ end
+ module Shell_runtime=struct
+  include Shell_runtime
+  let prompt_input timer empty=record "prompt";
+   require "timer and prepared empty mapper borrowed"(timer==Mirage_sleep.ns&&(match !empty_seen with Some value->value==empty|None->false));
+   let value=Shell_runtime.prompt_input timer empty in wrap_seen:=Some value;value
+ end
+ module Shell_runtime_top=struct
+  include Shell_runtime_top
+  let make_top read write=record "top";require "stream endpoints borrowed"(read==read_fd&&write==write_fd);
+   let value=Shell_runtime_top.make_top read write in top_seen:=Some value;value
+ end
+ module Shell_command_envelope_provider=struct
+  include Shell_command_envelope_provider
+  let names contains basename lookup=record "names";
+   require "name primitives borrowed"(contains==String.contains&&basename==Filename.basename);
+   lookup_seen:=Some lookup;
+   let value=Shell_command_envelope_provider.names contains basename lookup in names_seen:=Some value;value
+ end
+ module Shell_text_provider=struct
+  include Shell_text_provider
+  let clocks a b c d e f g h i j k l m n=record "clocks";
+   literals_seen:= !literals_seen@[a;b;c;d;e;f;g;h;i;j;k;l;m;n];
+   let value=Shell_text_provider.clocks a b c d e f g h i j k l m n in clocks_seen:=Some value;value
+  let sleep fold length get substring parse zero seconds minutes hours days nanos multiply add=record "sleep";
+   zero_seen:=Some zero;floats_seen:=[zero();seconds;minutes;hours;days;nanos];
+   require "sleep native scalar behavior"(Int64.bits_of_float(multiply 2. 3.)=Int64.bits_of_float 6.&&add 2. 3.=5.);
+   let value=Shell_text_provider.sleep fold length get substring parse zero seconds minutes hours days nanos multiply add in sleep_seen:=Some value;value
+  let lines a b c d e f g=record "line-literals";
+   literals_seen:= !literals_seen@[a;b;c;d;e;f;g];
+   let value=Shell_text_provider.lines a b c d e f g in lines_seen:=Some value;value
+  let make_lines concat append lines mapi init format=record "line-text";
+   require "line library aliases borrowed"(concat==String.concat&&lines==Cmd.lines&&mapi==List.mapi&&init==List.init);
+   formatter_seen:=Some format;
+   let value=Shell_text_provider.make_lines concat append lines mapi init format in text_seen:=Some value;value
+ end
+ module Shell_command_tools=struct
+  include Shell_command_tools
+  let tools head tail=record "tools";heads_seen:=Some(head,tail);
+   let value=Shell_command_tools.tools head tail in tools_seen:=Some value;value
+ end
+ module Shell_command_scope=struct
+  include Shell_command_scope
+  let routes environment source directory resolve canonical set=record "routes";
+   require "scope roots and setters borrowed"(environment==scope_environment_effects&&source==scope_source_effects&&directory==State.with_cwd&&resolve==Vfs.resolve&&canonical==scope_canonical&&set==set_var);
+   let value=Shell_command_scope.routes environment source directory resolve canonical set in commands_seen:=Some value;value
+ end
+ module Shell_lexical_native=struct
+  include Shell_lexical_native
+  let lex ?empty_reference source=record "lex";
+   (match empty_reference with Some make->slots:=make:: !slots|None->failwith "missing original slot factory");
+   Shell_lexical_native.lex ?empty_reference source
+ end

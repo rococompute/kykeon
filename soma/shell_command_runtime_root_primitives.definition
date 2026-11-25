@@ -1,0 +1,151 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native shell_external_provider_primitives shell_runtime_scope_primitives shell_runtime_top_primitives shell_lexical_native_primitives vfs_storage_native cmd_path_native cmd_path_primitives cmd_root_native shell_command_envelope_primitives shell_command_envelope_provider_primitives shell_text_provider_primitives shell_state_builtins_primitives shell_command_tools_primitives shell_command_scope_primitives shell_external_provider shell_runtime_scope shell_runtime_top shell_runtime shell_git shell_lexical_native shell_command_envelope_provider shell_text_provider shell_state_builtins shell_command_tools shell_command_scope.
+Local Abbreviation word := PrimInt63.int.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition empty_input_signature : Type := ltac:(let typ := type of shell_external_provider.empty_input in let typ := raw_signature typ in exact typ).
+OCaml Native External Value empty_input : empty_input_signature := "Shell_external_provider.empty_input".
+Local Definition external_entry_signature : Type := ltac:(let typ := type of shell_external_provider.make_with_owner in let typ := raw_signature typ in exact typ).
+OCaml Native External Value external_entry : external_entry_signature := "Shell_external_provider.make_with_owner".
+Local Definition scope_signature : Type := ltac:(let typ := type of shell_runtime_scope.scope_operations in let typ := raw_signature typ in exact typ).
+OCaml Native External Value scope : scope_signature := "Shell_runtime_scope.scope_operations".
+Local Definition exit_view_signature : Type := ltac:(let typ := type of shell_external_provider.exit_view in let typ := raw_signature typ in exact typ).
+OCaml Native External Value exit_view : exit_view_signature := "Shell_external_provider.exit_view".
+Local Definition bind_scope_signature : Type := ltac:(let typ := type of (@shell_external_provider.bind_scope (Native.entry_result shell_runtime_scope.scope_operations) (promise word)) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value bind_scope : bind_scope_signature := "Shell_external_provider.bind_scope".
+Local Definition top_entry_signature : Type := ltac:(let typ := type of shell_runtime_top.make_top in let typ := raw_signature typ in exact typ).
+OCaml Native External Value top_entry : top_entry_signature := "Shell_runtime_top.make_top".
+Local Definition git_hint_signature : Type := ltac:(let typ := type of shell_git.jj_for_git in let typ := raw_signature typ in exact typ).
+OCaml Native External Value git_hint : git_hint_signature := "Shell_git.jj_for_git".
+Local Definition names_entry_signature : Type := ltac:(let typ := type of shell_command_envelope_provider.names in let typ := raw_signature typ in exact typ).
+OCaml Native External Value names_entry : names_entry_signature := "Shell_command_envelope_provider.names".
+Local Definition contexts_signature : Type := ltac:(let typ := type of shell_command_envelope_provider.make_context_defaults in let typ := raw_signature typ in exact typ).
+OCaml Native External Value contexts : contexts_signature := "Shell_command_envelope_provider.make_context_defaults".
+Local Definition clocks_entry_signature : Type := ltac:(let typ := type of shell_text_provider.clocks in let typ := raw_signature typ in exact typ).
+OCaml Native External Value clocks_entry : clocks_entry_signature := "Shell_text_provider.clocks".
+Local Definition updates_signature : Type := ltac:(let typ := type of shell_state_builtins.fixed_updates in let typ := raw_signature typ in exact typ).
+OCaml Native External Value updates : updates_signature := "Shell_state_builtins.fixed_updates".
+Local Definition sleep_entry_signature : Type := ltac:(let typ := type of shell_text_provider.sleep in let typ := raw_signature typ in exact typ).
+OCaml Native External Value sleep_entry : sleep_entry_signature := "Shell_text_provider.sleep".
+Local Definition lines_entry_signature : Type := ltac:(let typ := type of shell_text_provider.lines in let typ := raw_signature typ in exact typ).
+OCaml Native External Value lines_entry : lines_entry_signature := "Shell_text_provider.lines".
+Local Definition text_entry_signature : Type := ltac:(let typ := type of shell_text_provider.make_lines in let typ := raw_signature typ in exact typ).
+OCaml Native External Value text_entry : text_entry_signature := "Shell_text_provider.make_lines".
+Local Definition tools_entry_signature : Type := ltac:(let typ := type of shell_command_tools.tools in let typ := raw_signature typ in exact typ).
+OCaml Native External Value tools_entry : tools_entry_signature := "Shell_command_tools.tools".
+Local Definition scope_entry_signature : Type := ltac:(let typ := type of shell_command_scope.routes in let typ := raw_signature typ in exact typ).
+OCaml Native External Value scope_entry : scope_entry_signature := "Shell_command_scope.routes".
+Local Definition map_unit_type : Type := ltac:(let typ := eval unfold empty_input_signature in empty_input_signature in argument_type typ 0).
+OCaml Native External Value map_unit : map_unit_type := "Lwt.map".
+Local Definition environment_type : Type := ltac:(let typ := eval unfold external_entry_signature in external_entry_signature in argument_type typ 1).
+OCaml Native External Value environment : environment_type := "State.read_environment".
+Local Definition directory_type : Type := ltac:(let typ := eval unfold external_entry_signature in external_entry_signature in argument_type typ 2).
+OCaml Native External Value directory : directory_type := "State.read_directory".
+Local Definition script_exit_type : Type := ltac:(let typ := eval unfold bind_scope_signature in bind_scope_signature in argument_type typ 0).
+OCaml Native External Value script_exit : script_exit_type := "Shell_runtime.script_exit".
+Local Definition subshell_type : Type := ltac:(let typ := eval unfold bind_scope_signature in bind_scope_signature in argument_type typ 1).
+OCaml Native External Value subshell : subshell_type := "Shell_runtime.subshell_with".
+Local Definition read_type : Type := ltac:(let typ := eval unfold top_entry_signature in top_entry_signature in argument_type typ 0).
+OCaml Native External Value read : read_type := "read_fd".
+Local Definition write_type : Type := ltac:(let typ := eval unfold top_entry_signature in top_entry_signature in argument_type typ 1).
+OCaml Native External Value write : write_type := "write_fd".
+Local Definition contains_type : Type := ltac:(let typ := eval unfold names_entry_signature in names_entry_signature in argument_type typ 0).
+OCaml Native External Value contains : contains_type := "String.contains".
+Local Definition basename_type : Type := ltac:(let typ := eval unfold names_entry_signature in names_entry_signature in argument_type typ 1).
+OCaml Native External Value basename : basename_type := "Filename.basename".
+Local Definition fold_type : Type := ltac:(let typ := eval unfold sleep_entry_signature in sleep_entry_signature in argument_type typ 0).
+OCaml Native External Value fold : fold_type := "List.fold_left".
+Local Definition length_type : Type := ltac:(let typ := eval unfold sleep_entry_signature in sleep_entry_signature in argument_type typ 1).
+OCaml Native External Value length : length_type := "String.length".
+Local Definition byte_type : Type := ltac:(let typ := eval unfold sleep_entry_signature in sleep_entry_signature in argument_type typ 2).
+OCaml Native External Value byte : byte_type := "String.get".
+Local Definition substring_type : Type := ltac:(let typ := eval unfold sleep_entry_signature in sleep_entry_signature in argument_type typ 3).
+OCaml Native External Value substring : substring_type := "String.sub".
+Local Definition parse_float_type : Type := ltac:(let typ := eval unfold sleep_entry_signature in sleep_entry_signature in argument_type typ 4).
+OCaml Native External Value parse_float : parse_float_type := "float_of_string".
+Local Definition multiply_type : Type := ltac:(let typ := eval unfold sleep_entry_signature in sleep_entry_signature in argument_type typ 11).
+OCaml Native External Value multiply : multiply_type := "Stdlib.( *. )".
+Local Definition plus_type : Type := ltac:(let typ := eval unfold sleep_entry_signature in sleep_entry_signature in argument_type typ 12).
+OCaml Native External Value plus : plus_type := "Stdlib.( +. )".
+Local Definition concat_type : Type := ltac:(let typ := eval unfold text_entry_signature in text_entry_signature in argument_type typ 0).
+OCaml Native External Value concat : concat_type := "String.concat".
+Local Definition append_type : Type := ltac:(let typ := eval unfold text_entry_signature in text_entry_signature in argument_type typ 1).
+OCaml Native External Value append : append_type := "Stdlib.( ^ )".
+Local Definition lines_type : Type := ltac:(let typ := eval unfold text_entry_signature in text_entry_signature in argument_type typ 2).
+OCaml Native External Value lines : lines_type := "Cmd.lines".
+Local Definition mapi_type : Type := ltac:(let typ := eval unfold text_entry_signature in text_entry_signature in argument_type typ 3).
+OCaml Native External Value mapi : mapi_type := "List.mapi".
+Local Definition init_type : Type := ltac:(let typ := eval unfold text_entry_signature in text_entry_signature in argument_type typ 4).
+OCaml Native External Value init : init_type := "List.init".
+Local Definition scope_environment_type : Type := ltac:(let typ := eval unfold scope_entry_signature in scope_entry_signature in argument_type typ 0).
+OCaml Native External Value scope_environment : scope_environment_type := "scope_environment_effects".
+Local Definition scope_source_type : Type := ltac:(let typ := eval unfold scope_entry_signature in scope_entry_signature in argument_type typ 1).
+OCaml Native External Value scope_source : scope_source_type := "scope_source_effects".
+Local Definition scope_directory_type : Type := ltac:(let typ := eval unfold scope_entry_signature in scope_entry_signature in argument_type typ 2).
+OCaml Native External Value scope_directory : scope_directory_type := "State.with_cwd".
+Local Definition scope_resolver_type : Type := ltac:(let typ := eval unfold scope_entry_signature in scope_entry_signature in argument_type typ 3).
+OCaml Native External Value scope_resolver : scope_resolver_type := "Vfs.resolve".
+Local Definition scope_canonical_type : Type := ltac:(let typ := eval unfold scope_entry_signature in scope_entry_signature in argument_type typ 4).
+OCaml Native External Value scope_canonical : scope_canonical_type := "scope_canonical".
+Local Definition scope_set_type : Type := ltac:(let typ := eval unfold scope_entry_signature in scope_entry_signature in argument_type typ 5).
+OCaml Native External Value scope_set : scope_set_type := "set_var".
+Local Definition wrap_type : Type := ltac:(let typ := eval unfold external_entry_signature in external_entry_signature in argument_type typ 0).
+Local Definition timer_type : Type := ltac:(let typ := type of shell_runtime.prompt_input in argument_type typ 0).
+OCaml Native External Value prompt : timer_type -> (promise unit -> promise string) -> wrap_type := "Shell_runtime.prompt_input".
+OCaml Native External Value timer : timer_type := "Mirage_sleep.ns".
+Local Definition exit_function : Type := ltac:(let typ := eval unfold bind_scope_signature in bind_scope_signature in argument_type typ 2).
+OCaml Native External Value borrow_exit : Native.callback exception_value (shell_external_provider_primitives.exit_problem exception_value) -> exit_function := "Fun.id".
+OCaml Native Callable lookup_call Optional follow := forall (follow:option bool) (cwd:string), string -> option vfs_storage_native.node.
+OCaml Native External Defaulted Function lookup : string -> string -> option vfs_storage_native.node := "Vfs.lookup" Using lookup_call.
+OCaml Native External Value lexical : shell_lexical_native_primitives.lex_callable := "Shell_lexical_native.lex".
+OCaml Native Apply AsFunction invoke_lex : shell_lexical_native_primitives.lex_callable -> option (unit -> reference string) -> string -> list (shell_lexical_native_primitives.syntax_token (reference string)).
+OCaml Native External Thunk Factory slot : unit -> unit -> reference string := "Stdlib.ref" With "".
+OCaml Native External Value format_line : word -> string -> string := "Printf.sprintf" With "%6d	%s
+" AtFullApplication.
+OCaml Native Callable head_tail_call := forall (tail:bool), shell_command_tools_primitives.context -> list string -> promise word.
+OCaml Native External Bound Function head : shell_command_tools_primitives.context -> list string -> promise word := "Textutil.head_tail" Binding "tail" false Using head_tail_call.
+OCaml Native External Bound Function tail : shell_command_tools_primitives.context -> list string -> promise word := "Textutil.head_tail" Binding "tail" true Using head_tail_call.
+Local Definition scalar : Type := ltac:(let typ := eval unfold sleep_entry_signature in sleep_entry_signature in argument_type typ 6).
+OCaml Native Float zero : scalar := "0.".
+OCaml Native External Value borrow_zero : Native.callback unit scalar -> unit -> scalar := "Fun.id".
+OCaml Native Float seconds : scalar := "1.".
+OCaml Native Float minutes : scalar := "60.".
+OCaml Native Float hours : scalar := "3600.".
+OCaml Native Float days : scalar := "86400.".
+OCaml Native Float nanos : scalar := "1e9".
+OCaml Native External Value empty : string := "Fun.id" With "".
+OCaml Native External Value grok : string := "Fun.id" With "IFS= builtin read -r -d '' __grok_user_cmd <&5;".
+OCaml Native External Value clock_0 : string := "Fun.id" With "Linux".
+OCaml Native External Value clock_1 : string := "Fun.id" With "mirage".
+OCaml Native External Value clock_2 : string := "Fun.id" With "6.8.0-mirage".
+OCaml Native External Value clock_3 : string := "Fun.id" With "#1 SMP".
+OCaml Native External Value clock_4 : string := "Fun.id" With "aarch64".
+OCaml Native External Value clock_5 : string := "Fun.id" With "GNU/Linux".
+OCaml Native External Value clock_6 : string := "Fun.id" With "agent".
+OCaml Native External Value clock_7 : string := "Fun.id" With "1000".
+OCaml Native External Value clock_8 : string := "Fun.id" With "uid=1000(agent) gid=1000(agent) groups=1000(agent)".
+OCaml Native External Value clock_9 : string := "Fun.id" With "agent
+".
+OCaml Native External Value clock_10 : string := "Fun.id" With "mirage
+".
+OCaml Native External Value clock_11 : string := "Fun.id" With "1
+".
+OCaml Native External Value clock_12 : string := "Fun.id" With "timeout: missing operand
+".
+OCaml Native External Value clock_13 : string := "Fun.id" With "
+".
+OCaml Native External Value line_0 : string := "Fun.id" With "y".
+OCaml Native External Value line_1 : string := "Fun.id" With " ".
+OCaml Native External Value line_2 : string := "Fun.id" With "
+".
+OCaml Native External Value line_3 : string := "Fun.id" With "".
+OCaml Native External Value line_4 : string := "Fun.id" With "".
+OCaml Native External Value line_5 : string := "Fun.id" With "nl: ".
+OCaml Native External Value line_6 : string := "Fun.id" With "
+".

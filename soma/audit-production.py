@@ -54,6 +54,10 @@ def audit(root=ROOT):
  if scope.rendered(shell,scope.audited_fragment(root))!=shell:
   raise ValueError('tracked Shell scope assembly differs from authenticated Source')
  pairs[scope.BEGIN]=scope.END
+ command_runtime=load('kykeon_shell_command_runtime_render',root/'soma/render-shell-command-runtime.py')
+ if command_runtime.rendered(shell,command_runtime.audited_fragment(root))!=shell:
+  raise ValueError('tracked Shell command runtime assembly differs from authenticated Source')
+ pairs[command_runtime.BEGIN]=command_runtime.END
  scanner=load('kykeon_shell_scanner_render',root/'soma/render-shell-scanner.py')
  if scanner.rendered(shell,scanner.audited_fragment(root))!=shell:
   raise ValueError('tracked Shell scanner assembly differs from authenticated Source')
