@@ -2375,7 +2375,7 @@ lx/kernel_flow_provider.ml: ../soma/kernel_flow_provider.soma ../soma/kernel_flo
 lx/kernel_flow_provider.mli: lx/kernel_flow_provider.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_flow_provider
 
-lx/kernel_program_provider.ml: ../soma/kernel_program_provider.soma ../soma/kernel_program_provider.exp ../soma/kernel_proc_layout_native.definition ../soma/kernel_objects_native.definition ../soma/vfs_storage_native.definition ../soma/kernel_program_storage_primitives.definition ../soma/shell_io_native.definition ../soma/kernel_program_provider_primitives.definition ../soma/generate-allocator.py
+lx/kernel_program_provider.ml: ../soma/kernel_program_provider.soma ../soma/kernel_program_provider.exp ../soma/kernel_proc_layout_native.definition ../soma/kernel_objects_native.definition ../soma/vfs_storage_native.definition ../soma/kernel_program_storage_primitives.definition ../soma/shell_io_native.definition ../soma/kernel_program_provider_primitives.definition ../soma/generate-allocator.py ../soma/kernel_program_labels.definition
 	python3 ../soma/generate-allocator.py --module kernel_program_provider
 
 lx/kernel_program_provider.mli: lx/kernel_program_provider.ml

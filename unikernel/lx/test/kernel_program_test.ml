@@ -1,5 +1,6 @@
 module Native_vfs = Vfs
 module Host_shell = Shell
+module Host_condition = Lwt_condition
 module S=Kernel_program
 module A=Kernel_program
 module R=Ocaml_kernel_program_reference
@@ -603,3 +604,38 @@ let () =
       complete) in
   assert (launch ~cwd:"/cli" ~env:["A=B"] expected == complete);
   print_endline "PASS: labelled Program entry points preserve current owners and borrowed Shell capabilities."
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module K = Kernel_objects.Layout in
+  let process : O.proc = {process_state=Kernel_process.initial 82 None
+     (Stdlib.Hashtbl.create 4) (Stdlib.Hashtbl.create 4)} in
+  let created = ref [] and descriptors = ref [] in
+  let make_proc ?parent () =
+    created := parent :: !created;
+    process in
+  let normalize ~cwd path = cwd ^ "/" ^ path in
+  let make_object ?(fl=0) ?(path="default") kind =
+    { K.k=kind; fl; pos=0; refs=0; opath=path } in
+  let attach ?cloexec ?min owner object_ =
+    assert (cloexec = None && min = None && owner == process);
+    descriptors := object_ :: !descriptors;
+    7 in
+  let make_thread ?(tid=1) proc ctx : O.thread =
+    {tid; proc; ctx; clear_tid=0; alive=true; sigmask=0; altstack=(0,0,0);
+      pending=[];interrupt=None} in
+  let condition = Host_condition.create () in
+  let choose, (path, (open_object, (install, (thread,wait)))) =
+    Kernel_program_provider.label_providers make_proc normalize make_object attach make_thread condition in
+  assert (choose None == process && choose (Some process) == process && !created = [Some process;None]);
+  assert (path "/current" "name" = "/current/name");
+  let object_ = open_object 42 K.Null in
+  install process object_;
+  assert (object_.fl = 42 && object_.opath = "default" && List.hd !descriptors == object_);
+  let child = thread process 87 21 in
+  assert (child.proc == process && child.tid = 87 && child.ctx = 21);
+  let pending = wait () in
+  assert (Lwt.is_sleeping pending);
+  Host_condition.broadcast condition ();
+  assert (Lwt.state pending = Lwt.Return ());
+  print_endline "PASS: checked Program labels preserve optional defaults, original owners and the shared wait."
