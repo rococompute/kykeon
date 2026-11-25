@@ -3103,7 +3103,9 @@ FOREIGN_SOURCES = {
 
     'shell_public_providers': ("shell_io_native.definition", "shell_script_native.definition", "shell_arith_primitives.definition", "shell_expand_public.definition", "vfs_storage_native.definition", "shell_public_providers_native.definition"),
 
-    'kernel_network_effects': ('kernel_objects_native.definition', 'kernel_proc_layout_native.definition', 'network_protocol.definition', 'net_state_native.definition', 'kernel_network_effects_primitives.definition'),
+    'kernel_network_effects': ('kernel_objects_native.definition', 'kernel_proc_layout_native.definition', 'network_protocol.definition', 'net_state_native.definition', 'kernel_network_effects_primitives.definition',
+        "kernel_network_root_labels.definition",
+    ),
 
     'kernel_io_effect_provider': ('kernel_objects_native.definition', 'vfs_storage_native.definition', 'process_wait_protocol.definition', 'kernel_io_effect_provider_primitives.definition'),
 

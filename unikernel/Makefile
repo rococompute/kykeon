@@ -2354,7 +2354,7 @@ lx/kernel_io_effect_provider.ml: ../soma/kernel_io_effect_provider.soma ../soma/
 lx/kernel_io_effect_provider.mli: lx/kernel_io_effect_provider.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_io_effect_provider
 
-lx/kernel_network_effects.ml: ../soma/kernel_network_effects.soma ../soma/kernel_network_effects.exp ../soma/kernel_objects_native.definition ../soma/kernel_proc_layout_native.definition ../soma/network_protocol.definition ../soma/net_state_native.definition ../soma/kernel_network_effects_primitives.definition ../soma/generate-allocator.py
+lx/kernel_network_effects.ml: ../soma/kernel_network_effects.soma ../soma/kernel_network_effects.exp ../soma/kernel_objects_native.definition ../soma/kernel_proc_layout_native.definition ../soma/network_protocol.definition ../soma/net_state_native.definition ../soma/kernel_network_effects_primitives.definition ../soma/generate-allocator.py ../soma/kernel_network_root_labels.definition
 	python3 ../soma/generate-allocator.py --module kernel_network_effects
 
 lx/kernel_network_effects.mli: lx/kernel_network_effects.ml

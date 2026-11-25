@@ -3,12 +3,12 @@ From Soma Require Import Native.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import Strings.String.
 Import kernel_objects_native kernel_proc_layout_native net_state_native kernel_network_effects_primitives.
+Import kernel_network_root_labels.
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
 Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
 
-Definition make invalid :=
-  Native.Export (
+Definition make_program invalid :=
     prepared <- raw socket_operations ;;
     pipe <- raw make_pipe ;; socket <- raw socket_storage ;;
     state <- raw live_process ;; pid <- raw pid_of ;;
@@ -40,6 +40,23 @@ Definition make invalid :=
         denied (fun _ => get_trace trace) logged connect schedule flow append
         (fun flow => read_reply (read flow tt)) notify failed peek_memory read64 write64
         empty peek peek_opt make_builder builder_size builder_append
-        (fun out value => builder_char out (char value)) log_dns read_object write_object send)).
+        (fun out value => builder_char out (char value)) log_dns read_object write_object send).
 
-Definition main := make.
+Definition make invalid := Native.Export (make_program invalid).
+
+Definition for_thread invalid trace new_object install get_fd write16 write32 read32
+    read_address write_address denied logged failed log_dns notify peek read64 write64
+    read_object write_object send :=
+  Native.Export (
+    configure <- make_program invalid ;;
+    create <- Native.New_callback2 (fun _ flags kind =>
+      Native.Call_callback make_object (new_object,(Some flags,(None,kind)))) ;;
+    install <- Native.New_callback3 (fun _ owner object close =>
+      Native.Call_callback install_object (install,(Some close,(None,(owner,object))))) ;;
+    create_fn <- raw object_function ;; install_fn <- raw install_function ;;
+    let build := configure trace (create_fn create) (install_fn install) get_fd
+      write16 write32 read32 read_address write_address denied logged failed log_dns notify peek read64 write64 in
+    Native.Return (fun (owner : thread) arg =>
+      build (read_object owner) (write_object owner) (send owner) arg)).
+
+Definition main := (make, for_thread).

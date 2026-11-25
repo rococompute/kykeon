@@ -351,14 +351,11 @@ module Network = Kernel_network
 module Network_runtime = Kernel_network
 let network_native = Kernel_network_provider.data_operations
 let network_effects =
-  let build = Kernel_network_effects.make (fun () -> assert false) trace
-    (fun flags kind -> mkobj ~fl:flags kind)
-    (fun p object_ cloexec -> install_fd ~cloexec p object_)
-    get_fd Guest.set_u16 Guest.set_u32 Guest.get_u32 read_sockaddr write_sockaddr
+  Kernel_network_effects.for_thread (fun () -> assert false) trace
+    mkobj install_fd get_fd Guest.set_u16 Guest.set_u32 Guest.get_u32 read_sockaddr write_sockaddr
     (Kernel_runtime_logging.log_denied Log.info) (Kernel_runtime_logging.log_connect Log.info)
     (Kernel_runtime_logging.log_connect_failed Log.info) (Kernel_runtime_logging.log_dns Log.info)
-    notify Guest.peek Guest.get_u64 Guest.set_u64 in
-  fun th arg -> build (obj_read th) (obj_write th) (sock_send th) arg
+    notify Guest.peek Guest.get_u64 Guest.set_u64 obj_read obj_write sock_send
 
 module Process_calls = Kernel_process_calls
 module Process_calls_runtime = Kernel_process_calls.NativeBindings
