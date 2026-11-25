@@ -22,7 +22,7 @@ let replies:Actual_vfs.node option list ref=ref[]
 let real_lookup=ref false
 let default_reply:Actual_vfs.node option ref=ref None
 module Vfs=struct include Actual_vfs
- let lookup ~cwd path=emit"lookup"[cwd;path];if !real_lookup then Actual_vfs.lookup ~cwd path else match !replies with value::rest->replies:=rest;value|[]-> !default_reply
+ let lookup ?(follow=true) ~cwd path=emit"lookup"[cwd;path];if !real_lookup then Actual_vfs.lookup ~follow ~cwd path else match !replies with value::rest->replies:=rest;value|[]-> !default_reply
 end
 module Observed=struct
  let cwd(io:Shell.io)=observe"cwd"io.state.State.state_cwd

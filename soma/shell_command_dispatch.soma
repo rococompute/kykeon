@@ -1,0 +1,299 @@
+(** The complete public command dispatcher. All branch selection and callback
+    assembly is checked here. Native declarations supply existing capabilities;
+    generated bodies are rendered in Shell's unit to preserve its literal pool. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import ListNotations.
+Import shell_command shell_io_native shell_command_envelope shell_command_dispatch_primitives.
+Local Open Scope string_scope.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation status := (promise PrimInt63.int).
+Local Abbreviation arguments := (list string).
+Local Abbreviation command_type := (io -> arguments -> input -> out -> status).
+Local Abbreviation script_type := (io -> string -> input -> out -> status).
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+(** Keep the ordinary return position of the original [Fun.id] site. *)
+Definition returned {A : Type} (value : A) := value.
+
+Definition body := Native.Export (
+  stdout <- raw stdout ;;
+  stderr <- raw stderr ;;
+  io_state <- raw io_state ;;
+  directory <- raw directory ;;
+  length <- raw length ;;
+  byte <- raw byte ;;
+  concat <- raw concat ;;
+  append <- raw append ;;
+  tail <- raw tail ;;
+  filter <- raw filter ;;
+  all <- raw all ;;
+  drop <- raw drop ;;
+  buffer <- raw buffer ;;
+  iter <- raw iter ;;
+  add_char <- raw add_char ;;
+  add_text <- raw add_text ;;
+  contents <- raw contents ;;
+  index <- raw index ;;
+  substring <- raw substring ;;
+  make_node <- raw make_node ;;
+  make_directory <- raw make_directory ;;
+  remove <- raw remove ;;
+  touch <- raw touch ;;
+  uname <- raw uname ;;
+  whoami <- raw whoami ;;
+  hostname <- raw hostname ;;
+  nproc <- raw nproc ;;
+  identity <- raw identity ;;
+  zero_float <- raw zero_float ;;
+  minute_divide <- raw minute_divide ;;
+  minute_remainder <- raw minute_remainder ;;
+  integer <- raw integer ;;
+  subtract <- raw subtract ;;
+  divide <- raw divide ;;
+  remainder <- raw remainder ;;
+  render_time <- raw render_time ;;
+  wide <- raw wide ;;
+  sleep_ns <- raw sleep_ns ;;
+  clock <- raw clock ;;
+  read_clock <- raw read_clock ;;
+  maximum <- raw maximum ;;
+  timeout_record <- raw timeout_record ;;
+  time_record <- raw time_record ;;
+  resolve_native <- raw resolve_native ;;
+  resolve <- raw resolve ;;
+  lookup_native <- raw lookup_native ;;
+  lookup <- raw lookup ;;
+  parent_native <- raw parent_native ;;
+  parent <- raw parent ;;
+  predicate_native <- raw predicate_native ;;
+  predicate <- raw predicate ;;
+  external_native <- raw external_native ;;
+  external <- raw external ;;
+  names_value <- raw names_value ;;
+  contexts_value <- raw contexts_value ;;
+  enter <- raw enter ;;
+  context_for <- raw context_for ;;
+  path_effects <- raw path_effects ;;
+  path_lookup <- raw path_lookup ;;
+  classify <- raw classify ;;
+  jj <- raw jj ;;
+  inbox <- raw inbox ;;
+  source_command <- raw source_command ;;
+  export_command <- raw export_command ;;
+  set_command <- raw set_command ;;
+  environment_command <- raw environment_command ;;
+  printenv_command <- raw printenv_command ;;
+  directory_command <- raw directory_command ;;
+  unset <- raw unset ;;
+  shift <- raw shift ;;
+  trap <- raw trap ;;
+  exit <- raw exit ;;
+  flow_return <- raw flow_return ;;
+  flow_break <- raw flow_break ;;
+  flow_continue <- raw flow_continue ;;
+  consumable <- raw consumable ;;
+  set_variable <- raw set_variable ;;
+  read <- raw read ;;
+  expr <- raw expr ;;
+  arithmetic <- raw arithmetic ;;
+  checked <- raw checked ;;
+  builtins <- raw builtins ;;
+  shell_builtins <- raw shell_builtins ;;
+  starts <- raw starts ;;
+  unlines <- raw unlines ;;
+  complete <- raw complete ;;
+  wrapper <- raw wrapper ;;
+  no_input <- raw no_input ;;
+  read_path <- raw read_path ;;
+  write_native <- raw write_native ;;
+  write_path <- raw write_path ;;
+  read_fd <- raw read_fd ;;
+  subshell <- raw subshell ;;
+  script_exit <- raw script_exit ;;
+  launch <- raw launch ;;
+  strings <- raw strings ;;
+  escape <- raw escape ;;
+  echo <- raw echo ;;
+  echo_to <- raw echo_to ;;
+  printf_format <- raw printf_format ;;
+  printf <- raw printf ;;
+  printf_to <- raw printf_to ;;
+  read_directory <- raw read_directory ;;
+  pwd <- raw pwd ;;
+  path_io <- raw path_io ;;
+  tee <- raw tee ;;
+  permissions <- raw permissions ;;
+  ls_time <- raw ls_time ;;
+  directory_listing <- raw directory_listing ;;
+  ls <- raw ls ;;
+  absolute <- raw absolute ;;
+  mutation_effects <- raw mutation_effects ;;
+  mutate <- raw mutate ;;
+  tools <- raw tools ;;
+  compat <- raw compat ;;
+  grep <- raw grep ;;
+  find <- raw find ;;
+  checksum <- raw checksum ;;
+  prefixed <- raw prefixed ;;
+  ugrep <- raw ugrep ;;
+  bfs <- raw bfs ;;
+  checksum_route <- raw checksum_route ;;
+  lines <- raw lines ;;
+  line_texts <- raw line_texts ;;
+  nl <- raw nl ;;
+  nl_route <- raw nl_route ;;
+  copy_node <- raw copy_node ;;
+  copy <- raw copy ;;
+  lookup_effects <- raw lookup_effects ;;
+  type_command <- raw type_command ;;
+  which <- raw which ;;
+  clock_texts <- raw clock_texts ;;
+  compatibility_output <- raw compatibility_output ;;
+  sleep_effects <- raw sleep_effects ;;
+  sleep <- raw sleep ;;
+  timeout <- raw timeout ;;
+  time <- raw time ;;
+  strip <- raw strip ;;
+  basename <- raw basename ;;
+  dirname <- raw dirname ;;
+  path_to <- raw path_to ;;
+  path_core <- raw path_core ;;
+  realpath <- raw realpath ;;
+  mode_effects <- raw mode_effects ;;
+  opt_flags <- raw opt_flags ;;
+  chmod <- raw chmod ;;
+  patch_effects <- raw patch_effects ;;
+  patch <- raw patch ;;
+  strftime <- raw strftime ;;
+  stat_inspection <- raw stat_inspection ;;
+  stat <- raw stat ;;
+  has <- raw has ;;
+  link <- raw link ;;
+  file_inspection <- raw file_inspection ;;
+  file <- raw file ;;
+  yes <- raw yes ;;
+  pure <- raw (pure PrimInt63.int) ;;
+  map <- raw (map unit PrimInt63.int) ;;
+  different_node <- raw (different (option string)) ;;
+  different_text <- raw (different string) ;;
+  borrow_text <- raw (borrow texts string) ;;
+  borrow_table <- raw (borrow PrimInt63.int (Native.table string node)) ;;
+  borrow_fault <- raw (borrow exception_value bool) ;;
+  borrow_directory <- raw (borrow (Native.table string node) kind) ;;
+  borrow_unreachable <- raw (borrow unit status) ;;
+  unreachable <- Native.New_callback (fun _ _ =>
+    error <- Native.Call_callback assertion ("unikernel/lx/shell.ml",(399%uint63,30%uint63)) ;;
+    Native.Throw error) ;;
+  let unreachable := borrow_unreachable unreachable in
+  let timeout_missing := borrow_text timeout_missing in
+  let string_table := borrow_table string_table in
+  let is_vfs_error := borrow_fault vfs_fault in
+  let directory_kind := borrow_directory directory_kind in
+  Native.Return (fun (command : command_type) (run_script : script_type)
+      (io : io) (argv : arguments) (stdin : input) (out : out) =>
+    let fail rc message := map (fun _ => rc) (stderr out message) in
+    let ctx (_ : unit) := context_for contexts_value
+      (fun io argv stdin out => command io argv stdin out) io stdin out in
+    let path_lookup name := path_lookup (path_effects io) name in
+    match enter names_value io argv with
+    | shell_command_envelope.Empty => pure 0%uint63
+    | shell_command_envelope.Selected name args =>
+        let selected := classify (fun _ => different_node (path_lookup "jj") None) name args in
+        match selected with
+| Builtin_true => pure 0%uint63
+| Builtin_false => pure 1%uint63
+| Builtin_builtin => command io args stdin out
+| Builtin_git => fail 1%uint63 (jj args)
+| Builtin_pantheon_inbox => inbox (ctx tt) args
+| Builtin_eval => run_script io (concat " " args) stdin out
+| Builtin_source => source_command run_script io argv stdin out name args
+| Builtin_unset => unset io args
+| Builtin_export => export_command command io argv stdin out name args
+| Builtin_set => set_command command io argv stdin out args
+| Builtin_shift => shift io args
+| Builtin_exit => exit io args
+| Builtin_return => flow_return io args
+| Builtin_break => flow_break args
+| Builtin_continue => flow_continue args
+| Builtin_read => read io consumable stdin buffer iter add_char contents (set_variable io) args
+| Builtin_double_test | Builtin_test | Builtin_arithmetic | Builtin_let | Builtin_expr =>
+    checked out (fun dbl args => predicate predicate_native io dbl args) expr concat (arithmetic io)
+      selected name args
+| Builtin_trap => trap io args
+| Builtin_compgen => complete io out shell_builtins builtins starts unlines args
+| Builtin_shopt => pure 0%uint63
+| Builtin_sh => launch io wrapper no_input (read_path io) (read_fd io) (subshell io) script_exit
+    (fun text streams => let '(stdin,out) := streams in run_script io text stdin out)
+    buffer index substring add_text contents name args stdin out
+| Builtin_echo => echo_to echo strings escape out args
+| Builtin_printf => printf_to printf printf_format (set_variable io) out args
+| Builtin_pwd => pwd read_directory append "
+" io out
+| Builtin_cd => directory_command io argv stdin out args
+| Builtin_tee => tee path_io io out args stdin
+| Builtin_ls => ls (directory_listing permissions ls_time out)
+    (fun path => fst (resolve resolve_native None None (directory (io_state io)) path))
+    is_vfs_error args
+| Builtin_mkdir | Builtin_rm | Builtin_touch =>
+    let effects := mutation_effects
+      (fun cwd path => lookup lookup_native None cwd path)
+      (fun cwd path => parent parent_native cwd path) (absolute io) is_vfs_error string_table
+      (fun table mode => make_node (directory_kind table) mode)
+      (fun path data => write_path write_native None io path data) io out in
+    let operation := match selected with
+      | Builtin_mkdir => make_directory | Builtin_rm => remove | _ => touch end in
+    mutate effects operation name args
+| Builtin_cat | Builtin_head | Builtin_tail | Builtin_wc | Builtin_grep | Builtin_rg |
+  Builtin_sed | Builtin_find | Builtin_xargs | Builtin_sort | Builtin_uniq | Builtin_cut |
+  Builtin_tr | Builtin_seq | Builtin_tac | Builtin_rev | Builtin_paste | Builtin_comm |
+  Builtin_diff | Builtin_cmp | Builtin_mktemp | Builtin_date =>
+    tools unreachable selected ctx args
+| Builtin_egrep => prefixed argv compat ctx "-E" grep args
+| Builtin_fgrep => prefixed argv compat ctx "-F" grep args
+| Builtin_ugrep => ugrep argv compat ctx "--ignore-files" "--hidden" "--encoding=" grep args
+| Builtin_bfs => bfs argv compat ctx "-S" "-regextype" "findutils-default" find args
+| Builtin_md5sum => checksum_route argv compat ctx name checksum args
+| Builtin_nl => nl_route nl (fun text => different_text text "") byte filter stdin
+    (fun path => read_path io path) lines (line_texts tt)
+    (fun text => stdout out text) (fun text => stderr out text) args
+| Builtin_cp => copy io out (absolute io) copy_node name args
+| Builtin_type => type_command (lookup_effects io out path_lookup) args
+| Builtin_command_args => command io args stdin out
+| Builtin_command_path => command io (tail args) stdin out
+| Builtin_which => which (lookup_effects io out path_lookup) name args
+| Builtin_env => environment_command command io argv stdin out args
+| Builtin_printenv => printenv_command command io argv stdin out args
+| Builtin_uname | Builtin_whoami | Builtin_hostname | Builtin_nproc | Builtin_id =>
+    let operation := match selected with
+      | Builtin_uname => uname | Builtin_whoami => whoami | Builtin_hostname => hostname
+      | Builtin_nproc => nproc | _ => identity end in
+    compatibility_output (fun text => stdout out text) (clock_texts tt) operation args
+| Builtin_sleep => sleep sleep_effects zero_float wide sleep_ns args
+| Builtin_timeout => timeout (timeout_record length drop all
+    (fun cmd => command io cmd stdin out)
+    (fun _ => fail 125%uint63 (timeout_missing (clock_texts tt)))) args
+| Builtin_time => time (fun _ => read_clock clock tt) (fun cmd => command io cmd stdin out)
+    (time_record (fun _ => read_clock clock tt) (fun now start => subtract now start)
+      (fun dt => render_time (integer (divide dt minute_divide)) (remainder dt minute_remainder))
+      (fun text => stderr out text)) args
+| Builtin_basename => path_to basename strip strings out args
+| Builtin_dirname => path_to dirname strip strings out args
+| Builtin_realpath => realpath io out (path_core io) maximum name args
+| Builtin_chmod => chmod io out mode_effects opt_flags args
+| Builtin_apply_patch => patch (patch_effects io out stdin) args
+| Builtin_stat => stat (stat_inspection
+    (fun follow cwd path => fst (resolve resolve_native (Some follow) None cwd path))
+    strftime permissions io out) args
+| Builtin_ln => link io opt_flags has (fun message => fail 1%uint63 message)
+    (fun argv => command io argv stdin out) "ln" ["."] args
+| Builtin_file => file (file_inspection
+    (fun cwd path => fst (resolve resolve_native None None cwd path)) io out) args
+| Builtin_yes => returned (yes lines (fun text => stdout out text) (line_texts tt) args)
+| Builtin_external => external external_native io argv stdin out
+        end
+    end)).
+Definition main := body.

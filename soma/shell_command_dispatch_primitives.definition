@@ -1,0 +1,245 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import shell_command shell_io_native shell_command_envelope.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation writer := (string -> promise unit).
+Local Abbreviation status := (promise word).
+Local Abbreviation arguments := (list string).
+OCaml Native Enum builtin := shell_command.builtin_kind As "Shell_command.builtin_kind".
+OCaml Native External Type context := "Cmd.ctx".
+OCaml Native External Type node := "Vfs.node".
+OCaml Native External Type kind := "Vfs.kind".
+OCaml Native External Type scalar := "float".
+OCaml Native External Type time_word := "Int64.t".
+Local Abbreviation state_type := (shell_state (shell_io_native.command (reference string))).
+Local Abbreviation command := (io -> arguments -> input -> out -> status).
+Local Abbreviation script := (io -> string -> input -> out -> status).
+Local Abbreviation table := (Native.table string node).
+OCaml Native Variant Alias envelope := shell_command_envelope.entry As "Shell_command_envelope.entry".
+OCaml Native External Type names (I : Type; N : Type) := "Shell_command_envelope.name_effects".
+OCaml Native External Type contexts (I : Type; O : Type; W : Type; U : Type; R : Type; C : Type; D : Type) := "Shell_command_envelope.contexts".
+OCaml Native External Type nested := "Shell_command_envelope_native.nested_run".
+Local Abbreviation context_effects := (contexts io out writer input nested context (io * out)).
+OCaml Native External Type paths (N : Type) := "Shell_scope.path_effects".
+OCaml Native External Type utility_strings := "Shell_utilities.strings".
+Local Abbreviation echo_escape := (string -> string * bool).
+OCaml Native External Type line_effects := "Shell_lines.text_effects".
+OCaml Native External Type line_literals := "Shell_lines.literals".
+OCaml Native External Type path_io_type (I : Type; N : Type; B : Type; O : Type; U : Type) := "Shell_path_io.effects".
+OCaml Native External Type mutation_effects_type (N : Type; H : Type; M : Type) := "Shell_mutation.effects".
+OCaml Native External Type mutation := "Shell_mutation.operation".
+OCaml Native External Type listing (N : Type; F : Type; C : Type) := "Shell_ls.runtime".
+OCaml Native External Type compatibility := "Shell_clock.compatibility".
+OCaml Native External Type texts := "Shell_clock.text_pool".
+OCaml Native External Type sleep_effects_type (F : Type) := "Shell_clock.sleep_effects".
+OCaml Native External Type timeout_effects := "Shell_clock.timeout_effects".
+OCaml Native External Type time_effects (F : Type) := "Shell_clock.time_finish".
+OCaml Native External Type compat_strings (C : Type) := "Shell_compat_arguments.arguments_intrinsics".
+OCaml Native External Type modes (N : Type) := "Shell_chmod.mode_effects".
+OCaml Native External Type core_paths := "Shell_vfs_commands.core_paths".
+OCaml Native External Type patch_effects_type (N : Type; Q : Type) := "Shell_patch.effects".
+OCaml Native External Type stat_effects (N : Type; B : Type; T : Type) := "Shell_stat.effects".
+OCaml Native External Type file_effects (N : Type) := "Shell_file.operations".
+Local Abbreviation route := (context -> arguments -> status).
+Local Abbreviation scope := (Native.callback unit status -> status).
+Local Abbreviation flags := (list ascii).
+
+OCaml Native Get AsFunction stdout : out -> writer := "o".
+OCaml Native Get AsFunction stderr : out -> writer := "e".
+OCaml Native Get AsFunction io_state : io -> state_type := "state".
+OCaml Native External Value directory : state_type -> string := "Shell_state.read_directory".
+OCaml Native External Value pure : forall A : Type, A -> promise A := "Lwt.return".
+OCaml Native External Value map : forall A B : Type, (A -> B) -> promise A -> promise B := "Lwt.map".
+OCaml Native External Value keep : forall A : Type, A -> A := "Fun.id".
+OCaml Native External Value different : forall A : Type, A -> A -> bool := "Stdlib.(<>)".
+OCaml Native External Value borrow : forall A B : Type, Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value byte : string -> word -> ascii := "String.get".
+OCaml Native External Value concat : string -> arguments -> string := "String.concat".
+OCaml Native External Value append : string -> string -> string := "Stdlib.(^)".
+OCaml Native External Value tail : arguments -> arguments := "List.tl".
+OCaml Native External Value filter : (string -> bool) -> arguments -> arguments := "List.filter".
+OCaml Native External Value all : (ascii -> bool) -> string -> bool := "String.for_all".
+OCaml Native External Value drop : word -> string -> string := "Cmd.drop".
+OCaml Native External Value buffer : word -> Native.text_buffer := "Buffer.create".
+OCaml Native External Value iter : (ascii -> unit) -> string -> unit := "String.iter".
+OCaml Native External Value add_char : Native.text_buffer -> ascii -> unit := "Buffer.add_char".
+OCaml Native External Value add_text : Native.text_buffer -> string -> unit := "Buffer.add_string".
+OCaml Native External Value contents : Native.text_buffer -> string := "Buffer.contents".
+OCaml Native External Value index : string -> ascii -> option word := "String.index_opt".
+OCaml Native External Value substring : string -> word -> word -> string := "String.sub".
+OCaml Native External Callback string_table : word -> table := "Hashtbl.create".
+OCaml Native External Value make_node : kind -> word -> node := "Vfs.mk".
+OCaml Native Constructor directory_kind : table -> kind := "Vfs.Dir" 1.
+OCaml Native Tag vfs_fault : exception_value -> bool := "Vfs.Err" 1.
+OCaml Native Constructor assertion : string -> word -> word -> exception_value := "Stdlib.Assert_failure" 3.
+OCaml Native Constructor make_directory : unit -> mutation := "Shell_mutation.Make_directory" 0.
+OCaml Native Constructor remove : unit -> mutation := "Shell_mutation.Remove" 0.
+OCaml Native Constructor touch : unit -> mutation := "Shell_mutation.Touch" 0.
+OCaml Native Constructor uname : unit -> compatibility := "Shell_clock.Uname" 0.
+OCaml Native Constructor whoami : unit -> compatibility := "Shell_clock.Whoami" 0.
+OCaml Native Constructor hostname : unit -> compatibility := "Shell_clock.Hostname" 0.
+OCaml Native Constructor nproc : unit -> compatibility := "Shell_clock.Nproc" 0.
+OCaml Native Constructor identity : unit -> compatibility := "Shell_clock.Id" 0.
+OCaml Native Float zero_float : scalar := "0.".
+OCaml Native Float minute_divide : scalar := "60.".
+OCaml Native Float minute_remainder : scalar := "60.".
+OCaml Native External Value integer : scalar -> word := "Stdlib.int_of_float".
+OCaml Native External Value subtract : scalar -> scalar -> scalar := "Stdlib.(-.)".
+OCaml Native External Value divide : scalar -> scalar -> scalar := "Stdlib.(/.)".
+OCaml Native External Value remainder : scalar -> scalar -> scalar := "Float.rem".
+OCaml Native External Value render_time : word -> scalar -> string := "Printf.sprintf" With "
+real	%dm%.3fs
+user	0m0.000s
+sys	0m0.000s
+" AtFullApplication.
+OCaml Native External Value wide : scalar -> time_word := "Int64.of_float".
+OCaml Native External Value sleep_ns : time_word -> promise unit := "Mirage_sleep.ns".
+OCaml Native External Value clock : reference (unit -> scalar) := "Vfs.now".
+OCaml Native External Value read_clock : reference (unit -> scalar) -> unit -> scalar := "Stdlib.(!)".
+OCaml Native External Value maximum : word := "Stdlib.max_int".
+OCaml Native Record Factory timeout_record :
+ (string -> word) -> (word -> string -> string) -> ((ascii -> bool) -> string -> bool) ->
+ (arguments -> status) -> (unit -> status) -> timeout_effects :=
+ "timeout_size" "drop" "all" "delegate" "missing".
+OCaml Native Record Factory time_record :
+ (unit -> scalar) -> (scalar -> scalar -> scalar) -> (scalar -> string) -> writer -> time_effects scalar :=
+ "now" "subtract" "render" "emit".
+OCaml Native Get timeout_missing : texts -> string := "timeout_missing".
+
+OCaml Native Callable resolve_call Optional follow depth :=
+ forall (follow : option bool) (depth : option word) (cwd : string), string -> node * string.
+OCaml Native External Value resolve_native : resolve_call := "Vfs.resolve".
+OCaml Native Apply AsFunction resolve : resolve_call -> option bool -> option word -> string -> string -> node * string.
+OCaml Native Callable lookup_call Optional follow := forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native External Value lookup_native : lookup_call := "Vfs.lookup".
+OCaml Native Apply AsFunction lookup : lookup_call -> option bool -> string -> string -> option node.
+OCaml Native Callable parent_call := forall (cwd : string), string -> node * string.
+OCaml Native External Value parent_native : parent_call := "Vfs.parent".
+OCaml Native Apply AsFunction parent : parent_call -> string -> string -> node * string.
+OCaml Native Callable predicate_call := io -> forall (dbl : bool), list (string * string) -> Native.result bool string.
+OCaml Native External Value predicate_native : predicate_call := "test_eval".
+OCaml Native Apply AsFunction predicate : predicate_call -> io -> bool -> list (string * string) -> Native.result bool string.
+OCaml Native Callable external_call := io -> arguments -> forall (stdin : input), out -> status.
+OCaml Native External Value external_native : external_call := "external_".
+OCaml Native Apply AsFunction external : external_call -> io -> arguments -> input -> out -> status.
+
+OCaml Native External Value names_value : names io node := "command_name_native".
+OCaml Native External Value contexts_value : context_effects := "command_context_native".
+OCaml Native External Value enter : names io node -> io -> arguments -> envelope := "Shell_command_envelope.enter_with".
+OCaml Native External Value context_for : context_effects -> command -> io -> input -> out -> context := "Shell_command_envelope_native.context_with".
+OCaml Native External Value path_effects : io -> paths node := "scope_path_effects".
+OCaml Native External Value path_lookup : paths node -> string -> option string := "Shell_scope.path_lookup".
+OCaml Native External Value classify : (unit -> bool) -> string -> arguments -> builtin := "Command.classify".
+OCaml Native External Value jj : arguments -> string := "jj_for_git".
+OCaml Native External Value inbox : context -> arguments -> status := "Pinbox.run".
+OCaml Native External Value source_command : script -> io -> arguments -> input -> out -> string -> arguments -> status := "source_command".
+OCaml Native External Value export_command : command -> io -> arguments -> input -> out -> string -> arguments -> status := "export_command".
+OCaml Native External Value set_command : command -> io -> arguments -> input -> out -> arguments -> status := "set_command".
+OCaml Native External Value environment_command : command -> io -> arguments -> input -> out -> arguments -> status := "environment_command".
+OCaml Native External Value printenv_command : command -> io -> arguments -> input -> out -> arguments -> status := "printenv_command".
+OCaml Native External Value directory_command : io -> arguments -> input -> out -> arguments -> status := "directory_command".
+OCaml Native External Value unset : io -> arguments -> status := "unset_builtin".
+OCaml Native External Value shift : io -> arguments -> status := "shift_builtin".
+OCaml Native External Value trap : io -> arguments -> status := "trap_builtin".
+OCaml Native External Value exit : io -> arguments -> status := "Shell_state_builtins.exit_command".
+OCaml Native External Value flow_return : io -> arguments -> status := "Shell_state_builtins.return_command".
+OCaml Native External Value flow_break : arguments -> status := "Shell_state_builtins.break_command".
+OCaml Native External Value flow_continue : arguments -> status := "Shell_state_builtins.continue_command".
+OCaml Native External Value consumable : reference (list (input * reference (option string))) := "consumable".
+OCaml Native External Value set_variable : io -> string -> string -> unit := "set_var".
+OCaml Native External Value read : io -> reference (list (input * reference (option string))) -> input ->
+ (word -> Native.text_buffer) -> ((ascii -> unit) -> string -> unit) -> (Native.text_buffer -> ascii -> unit) ->
+ (Native.text_buffer -> string) -> (string -> string -> unit) -> arguments -> status := "Shell_read_completion.read".
+OCaml Native External Value expr : arguments -> Native.result string string := "expr_eval".
+OCaml Native External Value arithmetic : io -> string -> word := "arith_io".
+OCaml Native External Value checked : out -> (bool -> list (string * string) -> Native.result bool string) ->
+ (arguments -> Native.result string string) -> (string -> arguments -> string) -> (string -> word) -> builtin -> string -> arguments -> status := "Shell_checked_commands.run".
+OCaml Native External Value builtins : arguments := "builtins".
+OCaml Native External Value shell_builtins : arguments := "shell_builtins".
+OCaml Native External Value starts : string -> string -> bool := "starts_with".
+OCaml Native External Value unlines : arguments -> string := "unlines".
+OCaml Native External Value complete : io -> out -> arguments -> arguments -> (string -> string -> bool) -> (arguments -> string) -> arguments -> status := "Shell_read_completion.complete".
+OCaml Native External Value wrapper : string := "grok_wrapper".
+OCaml Native External Value no_input : input := "Cmd.no_input".
+OCaml Native External Value read_path : io -> string -> promise (Native.result string string) := "read_path".
+OCaml Native Callable write_call Optional append := forall (append : option bool), io -> string -> string -> promise unit.
+OCaml Native External Value write_native : write_call := "write_path".
+OCaml Native Apply AsFunction write_path : write_call -> option bool -> io -> string -> string -> promise unit.
+OCaml Native External Value read_fd : io -> word -> word -> promise string := "read_fd".
+OCaml Native External Value subshell : io -> scope := "subshell".
+OCaml Native External Value script_exit : scope := "script_exit".
+OCaml Native External Value launch : io -> string -> input -> (string -> promise (Native.result string string)) -> (word -> word -> promise string) -> scope -> scope ->
+ (string -> (input * out) -> status) -> (word -> Native.text_buffer) -> (string -> ascii -> option word) ->
+ (string -> word -> word -> string) -> (Native.text_buffer -> string -> unit) -> (Native.text_buffer -> string) -> string -> arguments -> input -> out -> status := "Shell_launch_provider.run".
+OCaml Native External Value strings : utility_strings := "Shell_utilities.native_strings".
+OCaml Native External Value escape : echo_escape := "echo_escapes".
+OCaml Native External Value echo : utility_strings -> echo_escape -> writer -> arguments -> status := "Shell_utilities.run_echo".
+OCaml Native External Value echo_to : (utility_strings -> echo_escape -> writer -> arguments -> status) -> utility_strings -> echo_escape -> out -> arguments -> status := "Shell_command_tools.echo_to".
+Local Abbreviation formatter := (string -> arguments -> string * arguments).
+OCaml Native External Value printf_format : formatter := "printf_format".
+OCaml Native External Value printf : formatter -> (string -> string -> unit) -> writer -> writer -> arguments -> status := "Shell_utilities.run_printf".
+OCaml Native External Value printf_to : (formatter -> (string -> string -> unit) -> writer -> writer -> arguments -> status) -> formatter -> (string -> string -> unit) -> out -> arguments -> status := "Shell_command_tools.printf_to".
+OCaml Native External Value read_directory : state_type -> string := "State.read_directory".
+OCaml Native External Value pwd : (state_type -> string) -> (string -> string -> string) -> string -> io -> out -> status := "Shell_command_tools.pwd_to".
+OCaml Native External Value path_io : path_io_type io node Handles.buffer out input := "path_io_native".
+OCaml Native External Value tee : path_io_type io node Handles.buffer out input -> io -> out -> arguments -> input -> status := "Shell_path_io.tee".
+OCaml Native External Value permissions : node -> string := "perm_bits".
+OCaml Native External Value ls_time : scalar -> string := "Findx.ls_time".
+OCaml Native External Value directory_listing : (node -> string) -> (scalar -> string) -> out -> listing node scalar (reference bool) := "Shell_inspection_provider.directory_listing".
+OCaml Native External Value ls : listing node scalar (reference bool) -> (string -> node) -> (exception_value -> bool) -> arguments -> status := "Shell_ls.run".
+OCaml Native External Value absolute : io -> string -> string := "abs".
+OCaml Native External Value mutation_effects : (string -> string -> option node) -> (string -> string -> node * string) -> (string -> string) -> (exception_value -> bool) ->
+ (word -> table) -> (table -> word -> node) -> (string -> string -> promise unit) -> io -> out -> mutation_effects_type node table scalar := "Shell_mutation_provider.make".
+OCaml Native External Value mutate : mutation_effects_type node table scalar -> mutation -> string -> arguments -> status := "Shell_mutation.run".
+OCaml Native External Value tools : (unit -> status) -> builtin -> (unit -> context) -> arguments -> status := "fixed_tools".
+OCaml Native External Value compat : compat_strings context := "Shell_compat_arguments_native.native".
+OCaml Native External Value grep : route := "Search.grep".
+OCaml Native External Value find : route := "Findx.find".
+OCaml Native External Value checksum : string -> context -> arguments -> status := "Textutil.checksum".
+OCaml Native External Value prefixed : arguments -> compat_strings context -> (unit -> context) -> string -> route -> arguments -> status := "Shell_compat_arguments.run_prefixed".
+OCaml Native External Value ugrep : arguments -> compat_strings context -> (unit -> context) -> string -> string -> string -> route -> arguments -> status := "Shell_compat_arguments.run_ugrep".
+OCaml Native External Value bfs : arguments -> compat_strings context -> (unit -> context) -> string -> string -> string -> route -> arguments -> status := "Shell_compat_arguments.run_bfs".
+OCaml Native External Value checksum_route : arguments -> compat_strings context -> (unit -> context) -> string -> (string -> context -> arguments -> status) -> arguments -> status := "Shell_compat_arguments.run_checksum".
+OCaml Native External Value lines : line_effects := "lines_text_effects".
+OCaml Native External Value line_texts : unit -> line_literals := "lines_literals".
+OCaml Native External Type line_input := "Shell_lines.input_effects".
+OCaml Native External Type line_output := "Shell_lines.output_effects".
+OCaml Native External Value nl : line_input -> line_output -> arguments -> status := "Shell_lines.nl".
+OCaml Native External Value nl_route : (line_input -> line_output -> arguments -> status) ->
+ (string -> bool) -> (string -> word -> ascii) -> ((string -> bool) -> arguments -> arguments) -> input -> (string -> promise (Native.result string string)) ->
+ line_effects -> line_literals -> writer -> writer -> arguments -> status := "Shell_command_tools.nl_route".
+OCaml Native External Value copy_node : node -> node := "copy_node".
+OCaml Native External Value copy : io -> out -> (string -> string) -> (node -> node) -> string -> arguments -> status := "Shell_vfs_commands.run_copy".
+OCaml Native External Type lookup_effects_type (F : Type; O : Type) := "Shell_lookup.effects".
+Local Abbreviation functions := (list (string * shell_io_native.command (reference string))).
+OCaml Native External Value lookup_effects : io -> out -> (string -> option string) -> lookup_effects_type functions out := "lookup_effects".
+OCaml Native External Value type_command : lookup_effects_type functions out -> arguments -> status := "Shell_lookup.type_command".
+OCaml Native External Value which : lookup_effects_type functions out -> string -> arguments -> status := "Shell_lookup.which_command".
+OCaml Native External Value clock_texts : unit -> texts := "clock_texts".
+OCaml Native External Value compatibility_output : writer -> texts -> compatibility -> arguments -> status := "Shell_clock.compatibility_output".
+OCaml Native External Value sleep_effects : sleep_effects_type scalar := "sleep_clock_effects".
+OCaml Native External Value sleep : sleep_effects_type scalar -> scalar -> (scalar -> time_word) -> (time_word -> promise unit) -> arguments -> status := "Shell_clock.sleep".
+OCaml Native External Value timeout : timeout_effects -> arguments -> status := "Shell_clock.timeout_command".
+OCaml Native External Value time : (unit -> scalar) -> (arguments -> status) -> time_effects scalar -> arguments -> status := "Shell_clock.time".
+OCaml Native External Value strip : utility_strings -> string -> string := "Shell_utilities.strip_factory".
+OCaml Native External Value basename : (utility_strings -> string -> string) -> utility_strings -> writer -> writer -> arguments -> status := "Shell_utilities.run_basename".
+OCaml Native External Value dirname : (utility_strings -> string -> string) -> utility_strings -> writer -> writer -> arguments -> status := "Shell_utilities.run_dirname".
+OCaml Native External Value path_to : ((utility_strings -> string -> string) -> utility_strings -> writer -> writer -> arguments -> status) -> (utility_strings -> string -> string) -> utility_strings -> out -> arguments -> status := "Shell_command_tools.path_to".
+OCaml Native External Value path_core : io -> core_paths := "path_core".
+OCaml Native External Value realpath : io -> out -> core_paths -> word -> string -> arguments -> status := "Shell_vfs_commands.run_realpath".
+OCaml Native External Value mode_effects : modes node := "mode_effects".
+OCaml Native External Value opt_flags : arguments -> flags * arguments := "opt_flags".
+OCaml Native External Value chmod : io -> out -> modes node -> (arguments -> flags * arguments) -> arguments -> status := "Shell_vfs_commands.run_chmod".
+OCaml Native External Value patch_effects : io -> out -> input -> patch_effects_type node (Native.vector string) := "patch_effects".
+OCaml Native External Value patch : patch_effects_type node (Native.vector string) -> arguments -> status := "Shell_patch.command".
+OCaml Native External Value strftime : string -> scalar -> string := "Textutil.strftime".
+OCaml Native External Value stat_inspection : (bool -> string -> string -> node) -> (string -> scalar -> string) -> (node -> string) -> io -> out -> stat_effects node Native.text_buffer scalar := "Shell_inspection_provider.stat_inspection".
+OCaml Native External Value stat : stat_effects node Native.text_buffer scalar -> arguments -> status := "Shell_stat.run".
+OCaml Native External Value has : flags -> ascii -> bool := "has".
+OCaml Native External Value link : io -> (arguments -> flags * arguments) -> (flags -> ascii -> bool) -> (string -> status) -> (arguments -> status) -> string -> arguments -> arguments -> status := "Shell_vfs_commands.run_link".
+OCaml Native External Value file_inspection : (string -> string -> node) -> io -> out -> file_effects node := "Shell_inspection_provider.file_inspection".
+OCaml Native External Value file : file_effects node -> arguments -> status := "Shell_file.run".
+OCaml Native External Value yes : line_effects -> writer -> line_literals -> arguments -> status := "Shell_lines.yes".

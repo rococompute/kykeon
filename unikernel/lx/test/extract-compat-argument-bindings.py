@@ -2,6 +2,12 @@
 from pathlib import Path
 import re,sys
 s=Path(sys.argv[1]).read_text()
+if 'BEGIN SOMA GENERATED SHELL COMMAND DISPATCH' in s:
+ from command_dispatch_projection import Dispatcher
+ prelude,locals_,arms=Dispatcher(s).projected(['egrep','fgrep','ugrep','bfs','md5sum'])
+ prefix='open Lwt.Infix\nopen Ocaml_shell_compat_arguments_reference\n'
+ Path(sys.argv[2]).write_text(prefix+prelude+'let run kind name args ctx=\n'+locals_+' let argv=name::args in match kind with\n'+arms+' |_->raise(Harness_failure "noncompat production fixture")\n')
+ raise SystemExit(0)
 keys=['Builtin_egrep','Builtin_fgrep','Builtin_ugrep','Builtin_bfs','Builtin_md5sum']
 arms=[]
 for key in keys:

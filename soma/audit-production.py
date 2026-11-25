@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Audit registered Soma receipts and count authenticated production OCaml.
+
+A generated region is excluded only after its renderer validates all Source
+and product hashes and reproduces the tracked text exactly. Historical reports
+in build/ are not extraction receipts and are never silently counted as such.
+"""
+from __future__ import annotations
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+
+ROOT=Path(__file__).resolve().parents[1]
+
+def load(name,path):
+ spec=importlib.util.spec_from_file_location(name,path)
+ module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+ return module
+
+def audit(root=ROOT):
+ generator=load('kykeon_generation',root/'soma/generate-allocator.py')
+ sources=products=contracts=0
+ for module,(_,required,trusted)in generator.MODULES.items():
+  receipt=json.loads((root/'build'/('soma-'+module+'.json')).read_text())
+  if set(receipt['properties'])!=required or set(receipt['assumptions'])-trusted:
+   raise ValueError('registered proof/assumption audit differs: '+module)
+  for section,base in [('source',root/'soma'),('products',root/'unikernel/lx')]:
+   for name,digest in receipt[section].items():
+    if Path(name).name!=name or hashlib.sha256((base/name).read_bytes()).hexdigest()!=digest:
+     raise ValueError(f'{module}: stale {section}: {name}')
+  sources+=len(receipt['source']);products+=len(receipt['products']);contracts+=len(receipt['properties'])
+ shell=(root/'unikernel/lx/shell.ml').read_text()
+ catalog=load('kykeon_catalog_render',root/'soma/render-shell-catalog.py')
+ if catalog.rendered(shell,catalog.audited_declarations(root))!=shell:
+  raise ValueError('tracked Shell catalogs differ from authenticated Source')
+ command=load('kykeon_command_render',root/'soma/render-shell-command.py')
+ if command.rendered(shell,command.audited_fragment(root))!=shell:
+  raise ValueError('tracked Shell dispatcher differs from authenticated Source')
+ pairs={
+  catalog.BEGIN.format(name=name):catalog.END.format(name=name)for name in catalog.NAMES
+ }
+ pairs[command.BEGIN]=command.END
+ tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
+ files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
+ handwritten=0
+ for path in files:
+  end=None
+  for line in(root/path).read_text().splitlines():
+   if path==Path('unikernel/lx/shell.ml')and line in pairs:
+    if end is not None:raise ValueError('nested generated regions')
+    end=pairs[line];continue
+   if end is not None:
+    if line==end:end=None
+    continue
+   if line.strip():handwritten+=1
+  if end is not None:raise ValueError('unterminated generated region')
+ adapters=sum(path.name.endswith('_adapter.ml')for path in files)
+ print(f'{len(generator.MODULES)} receipts, {sources} source hashes, {products} products, {contracts} local contracts')
+ print(f'{handwritten} handwritten nonblank production OCaml lines in {len(files)} files; {adapters} handwritten adapters')
+ return handwritten
+
+if __name__=='__main__':audit()

@@ -2,6 +2,15 @@
 from pathlib import Path
 import sys
 s=Path(sys.argv[1]).read_text()
+if 'BEGIN SOMA GENERATED SHELL COMMAND DISPATCH' in s:
+ from command_dispatch_projection import Dispatcher
+ a=s.index('(* Native scalar and literal representations for the checked command policy. *)')
+ b=s.index('(* Original literal sites',s.index('let sleep_clock_effects =',a))
+ d=Dispatcher(s)
+ rewrites=[('Stdlib.( -. )','Shell_clock_native.( -. )'),('Stdlib.( /. )','Shell_clock_native.( /. )'),('Stdlib.int_of_float','Shell_clock_native.int_of_float')]
+ prelude,locals_,arms=d.projected(['uname','whoami','hostname','nproc','id','sleep','timeout','time'],model='Shell_clock_native',leaf_rewrites=rewrites,extra_text=d.failure)
+ Path(sys.argv[2]).write_text('open Shell_clock_native\n'+s[a:b]+prelude+'let run io stdin out kind args=\n'+locals_+' let io0=io and out0=out and selected=kind in\n let command0 io args stdin out=delegate io args ~stdin out in\n'+d.failure+'\n match kind with\n'+arms+' |_->invalid_arg "clock category"\n')
+ raise SystemExit(0)
 a=s.index('(* Native scalar and literal representations for the checked command policy. *)')
 b=s.index('(* Original literal sites',s.index('let sleep_clock_effects =',a))
 c=s.index('      | (Command.Builtin_uname | Command.Builtin_whoami')

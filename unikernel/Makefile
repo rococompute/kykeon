@@ -20,6 +20,8 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_command_dispatch
+	python3 ../soma/render-shell-command.py --write
 	python3 ../soma/generate-allocator.py --module shell_command_scope
 	python3 ../soma/generate-allocator.py --module shell_script_runners
 	python3 ../soma/generate-allocator.py --module shell_mutual_entry
