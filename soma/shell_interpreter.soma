@@ -369,6 +369,14 @@ Definition script_step{T S} lex parse(current:script_action T S):Native.program(
  |Script_parse tokens next=>Native.Invoke(fun _=>parse tokens)(fun result=>Native.Return(Native.Continue(next result)))
  |other=>Native.Return(Native.Finish other)end.
 Definition script_prepare{T S} lex parse diagnostic source:=Native.Export(Native.Loop(@script_step T S lex parse)(script_start diagnostic source)).
+
+Definition script_complete {T S R : Type} lex parse diagnostic source
+    (continue : script_action T S -> R) :=
+  Native.Export (Native.Borrowed_scope source
+    (Native.loop_then (@script_step T S lex parse) (script_start diagnostic source)
+      (fun result => Native.tail_invoke (fun _ => continue result)))
+    Native.Return).
+
 Module Test.
 Record effects(V:Type):=Effects{test_marked:bool->string->Soma.Handles.promise V;
  test_text:V->string;test_pattern:string->string;test_display:string->string}.
@@ -387,4 +395,4 @@ Definition test{V}(e:Test.effects V)word:=
  |_=>interpreter_assert 183 5 end).
 
 Definition main:=(@stage,@consumable,@capture,arithmetic,@marked,@fields,@expand_word,operand,parameter,@all,@script_prepare,@test,@capture_start,arithmetic_start,arithmetic_encode,arithmetic_expanded,arithmetic_numbered,arithmetic_error_text,
- marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start,@script_start,script_reported,@script_dispatch,@test_start).
+ marked_start,@expansion_start,operand_start,operand_encoded,parameter_start,select_ifs,all_word,@all_start,@stage_start,@stage_body_start,cache_initial,@cache_start,@cache_register,@cache_context,@cache_keep,@cache_cleanup_start,@script_start,script_reported,@script_dispatch,@test_start,@script_complete).
