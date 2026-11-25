@@ -1,0 +1,3 @@
+ let assertion_errors()=List.map(fun call->call())!assertion_calls
+ let clear_callbacks()=invalid_seen:=None;assertion_calls:=[]
+end

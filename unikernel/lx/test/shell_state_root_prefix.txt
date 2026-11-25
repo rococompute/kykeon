@@ -1,0 +1,45 @@
+(* Test-only typed leaf observers around the complete original/compiled assembly. *)
+module Native_channel=Shell_channel_native
+module Native_public=Shell_public_providers
+module Native_state=Shell_state
+module Native_api=Shell_api
+module Native_words=Shell_words
+let require name condition=if not condition then failwith name
+let stages=ref[] and failure=ref None
+let fault=Failure "shell-state-root leaf"
+let leaf_hook=ref(fun (_:string)->())
+let context:string Lwt.key=Lwt.new_key()
+let record stage=stages:=stage :: !stages;if !failure=Some stage then raise fault;(!leaf_hook)stage
+let invalid_seen:(unit->int)option ref=ref None
+let assertion_calls:(unit->exn)list ref=ref[]
+let capture call=try ignore(call());failwith "assertion callback returned"with error->error
+module Build()=struct
+ include Shell_io.Layout
+ module Words=Native_words
+ module State=struct
+  include Native_state
+  let set_var state key value=record "put";Native_state.set_var state key value
+  let unset_var state key=record "unset";Native_state.unset_var state key
+  let make_local state key=record "local";Native_state.make_local state key
+  let assign_builtin state name args=record "assign-builtin";Native_state.assign_builtin state name args
+ end
+ module Shell_channel_native=struct
+  include Native_channel
+  let update_with remove=record "setter";Native_channel.update_with remove
+  let bind_endpoints effects setter=record "endpoints";Native_channel.bind_endpoints effects setter
+  let closed returned returned_unit empty=record "closed";Native_channel.closed returned returned_unit empty
+ end
+ module Shell_public_providers=struct
+  include Native_public
+  let assign_parts parts=record "parts";Native_public.assign_parts parts
+  let value_api classify found message absent_found absent_message=record "api";
+   assertion_calls:=[(fun()->capture absent_found);(fun()->capture absent_message)];
+   Native_public.value_api classify found message absent_found absent_message
+  let state_reader decode resolve ordinary=record "reader";Native_public.state_reader decode resolve ordinary
+  let update_one update=record "one";Native_public.update_one update
+  let update_two update=record "two";Native_public.update_two update
+ end
+ module Shell_api=struct
+  include Native_api
+  let checked_index invalid value=invalid_seen:=Some invalid;Native_api.checked_index invalid value
+ end

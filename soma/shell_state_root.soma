@@ -1,0 +1,37 @@
+(** Prepare Shell channels and live parameter-state access in the original unit. *)
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String.
+Local Open Scope string_scope.
+Import shell_state_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ channel_effects <- raw channel_value ;;
+ setter_entry <- raw setter_entry ;; remove <- raw remove ;;
+ endpoint_entry <- raw endpoint_entry ;;
+ closed_entry <- raw closed_entry ;; returned <- raw returned ;; returned_unit <- raw returned_unit ;;
+ starts <- raw starts ;; drop <- raw drop ;; is_name <- raw is_name ;;
+ assign_entry <- raw assign_entry ;; parts <- raw parts ;; is_assign <- raw is_assign ;;
+ checked_index <- raw checked_index ;; invalid_index <- raw invalid_index ;;
+ api_entry <- raw api_entry ;; classify <- raw classify ;; found <- raw found ;; message <- raw message ;;
+ absent_found <- raw absent_found ;; absent_message <- raw absent_message ;;
+ reader_entry <- raw reader_entry ;; decode <- raw decode ;; parse <- raw parse ;; format <- raw format ;; from_nat <- raw from_nat ;;
+ ordinary <- raw ordinary ;; resolve <- raw resolve ;; failed <- raw failed ;; invalid <- raw invalid ;;
+ update_two <- raw update_two ;; update_one <- raw update_one ;; update_arguments <- raw update_arguments ;;
+ put <- raw put ;; unset <- raw unset ;; local <- raw local ;; assign_builtin <- raw assign_builtin ;;
+ let channel_setter := setter_entry remove in
+ let endpoints := endpoint_entry channel_effects channel_setter in
+ let closed_channel := closed_entry returned returned_unit "" in
+ let assign_parts := assign_entry parts in
+ let natural_index value := checked_index (invalid_index tt) value in
+ let missing_message := absent_message tt in
+ let missing_found := absent_found tt in
+ let api := api_entry classify found message missing_found missing_message in
+ let io_get := reader_entry (decode parse format from_nat natural_index) (resolve api failed invalid) ordinary in
+ let set_var := update_two put in
+ let unset_var := update_one unset in
+ let make_local := update_one local in
+ let assign_builtin := update_arguments assign_builtin in
+ Native.Return (channel_effects,(channel_setter,(endpoints,(closed_channel,(starts,(drop,(is_name,(assign_parts,(is_assign,(natural_index,(api,(io_get,(set_var,(unset_var,(make_local,assign_builtin)))))))))))))))).
+Definition main := body.

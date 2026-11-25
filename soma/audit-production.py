@@ -46,6 +46,10 @@ def audit(root=ROOT):
  }
  pairs[command.BEGIN]=command.END
  pairs[parsed.BEGIN]=parsed.END
+ state=load('kykeon_shell_state_render',root/'soma/render-shell-state.py')
+ if state.rendered(shell,state.audited_fragment(root))!=shell:
+  raise ValueError('tracked Shell channel/state assembly differs from authenticated Source')
+ pairs[state.BEGIN]=state.END
  kernel=(root/'unikernel/lx/kernel.ml').read_text()
  routing=load('kykeon_kernel_routing_render',root/'soma/render-kernel-routing.py')
  if routing.rendered(kernel,routing.audited_fragment(root))!=kernel:

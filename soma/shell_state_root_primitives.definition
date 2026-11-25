@@ -1,0 +1,57 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_channel_primitives shell_public_providers_native shell_channel_native shell_public_providers.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation state := (shell_state (command (reference string))).
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Local Definition channel_type : Type := ltac:(let typ := type of shell_channel_native.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value channel_value : channel_type := "Shell_channel_native.make".
+Local Definition setter_signature : Type := ltac:(let typ := type of shell_channel_native.update_with in let typ := raw_signature typ in exact typ).
+OCaml Native External Value setter_entry : setter_signature := "Shell_channel_native.update_with".
+Local Definition endpoint_signature : Type := ltac:(let typ := type of shell_channel_native.bind_endpoints in let typ := raw_signature typ in exact typ).
+OCaml Native External Value endpoint_entry : endpoint_signature := "Shell_channel_native.bind_endpoints".
+Local Definition closed_signature : Type := ltac:(let typ := type of shell_channel_native.closed in let typ := raw_signature typ in exact typ).
+OCaml Native External Value closed_entry : closed_signature := "Shell_channel_native.closed".
+OCaml Native External Value remove : word -> list (word * channel) -> list (word * channel) := "List.remove_assoc".
+OCaml Native External Value returned : string -> promise string := "Lwt.return".
+OCaml Native External Value returned_unit : promise unit := "Lwt.return_unit".
+OCaml Native External Value starts : string -> string -> bool := "Cmd.starts_with".
+OCaml Native External Value drop : word -> string -> string := "Cmd.drop".
+OCaml Native External Value is_name : string -> bool := "Words.is_name".
+OCaml Native External Value is_assign : string -> bool := "Words.is_assign".
+OCaml Native External Value parts : string -> option assignment := "Words.assign_parts".
+Local Definition assign_signature : Type := ltac:(let typ := type of shell_public_providers.assign_parts in let typ := raw_signature typ in exact typ).
+OCaml Native External Value assign_entry : assign_signature := "Shell_public_providers.assign_parts".
+OCaml Native External Value checked_index : (unit -> nat) -> word -> nat := "Shell_api.checked_index".
+OCaml Native External Thunk Factory invalid_index : unit -> unit -> nat := "Stdlib.invalid_arg" With "negative shell index".
+Local Definition api_signature : Type := ltac:(let typ := type of shell_public_providers.value_api in let typ := raw_signature typ in exact typ).
+OCaml Native External Value api_entry : api_signature := "Shell_public_providers.value_api".
+OCaml Native External Value classify : result_kind -> result_kind -> result_kind -> result -> result_kind := "State.value_kind_with".
+OCaml Native External Value found : (unit -> option string) -> result -> option string := "State.found_value_with".
+OCaml Native External Value message : (unit -> string) -> result -> string := "State.value_message_with".
+OCaml Native Assertion Factory absent_found : unit -> unit -> option string := 67 13.
+OCaml Native Assertion Factory absent_message : unit -> unit -> string := 67 38.
+OCaml Native External Value parse : string -> option word := "int_of_string_opt".
+OCaml Native External Value format : word -> string := "string_of_int".
+OCaml Native External Value from_nat : nat -> word := "Fun.id".
+OCaml Native External Value ordinary : option string -> option string := "Fun.id".
+OCaml Native External Value decode : (string -> option word) -> (word -> string) -> (nat -> word) -> (word -> nat) -> state -> string -> result := "State.value_get".
+OCaml Native External Value resolve : state_results result -> (string -> option string) -> (string -> option string) -> result -> option string := "Shell_api.state_value".
+OCaml Native External Value failed : string -> option string := "Stdlib.failwith".
+OCaml Native External Value invalid : string -> option string := "Stdlib.invalid_arg".
+Local Definition reader_signature : Type := ltac:(let typ := type of (@shell_public_providers.state_reader result) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value reader_entry : reader_signature := "Shell_public_providers.state_reader".
+Local Definition one_signature : Type := ltac:(let typ := type of (@shell_public_providers.update_one string) in let typ := raw_signature typ in exact typ).
+Local Definition two_signature : Type := ltac:(let typ := type of (@shell_public_providers.update_two string string) in let typ := raw_signature typ in exact typ).
+Local Definition assign_builtin_signature : Type := ltac:(let typ := type of (@shell_public_providers.update_two string (list string)) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value update_one : one_signature := "Shell_public_providers.update_one".
+OCaml Native External Value update_two : two_signature := "Shell_public_providers.update_two".
+OCaml Native External Value update_arguments : assign_builtin_signature := "Shell_public_providers.update_two".
+OCaml Native External Value put : state -> string -> string -> state := "State.set_var".
+OCaml Native External Value unset : state -> string -> state := "State.unset_var".
+OCaml Native External Value local : state -> string -> state := "State.make_local".
+OCaml Native External Value assign_builtin : state -> string -> list string -> state := "State.assign_builtin".

@@ -1,0 +1,27 @@
+let channel_effects = Shell_channel_native.make
+let channel_setter = Shell_channel_native.update_with List.remove_assoc
+let channel, (read_fd, (write_fd, set_channel)) =
+  Shell_channel_native.bind_endpoints channel_effects channel_setter
+let closed_channel = Shell_channel_native.closed Lwt.return Lwt.return_unit ""
+
+let starts_with = Cmd.starts_with
+let drop = Cmd.drop
+
+let is_name = Words.is_name
+let assign_parts = Shell_public_providers.assign_parts Words.assign_parts
+let is_assign = Words.is_assign
+
+(* the shell's own parameters, then variables *)
+let natural_index value =
+  Shell_api.checked_index (fun () -> invalid_arg "negative shell index") value
+let api_value_native = Shell_public_providers.value_api
+  State.value_kind_with State.found_value_with State.value_message_with
+  (fun () -> assert false) (fun () -> assert false)
+let io_get = Shell_public_providers.state_reader
+  (State.value_get int_of_string_opt string_of_int Fun.id natural_index)
+  (Shell_api.state_value api_value_native failwith invalid_arg) Fun.id
+
+let set_var = Shell_public_providers.update_two State.set_var
+let unset_var = Shell_public_providers.update_one State.unset_var
+let make_local = Shell_public_providers.update_one State.make_local
+let assign_builtin = Shell_public_providers.update_two State.assign_builtin
