@@ -1,0 +1,60 @@
+From Soma Require Import Native.
+Module Header.
+OCaml Native Module Alias Policy := "Kernel_policy".
+OCaml Native Module Alias Dispatch := "Kernel_syscall".
+OCaml Native Module Alias Abi := "Kernel_abi".
+OCaml Native Module Alias Descriptor := "Kernel_descriptor".
+OCaml Native Module Alias Descriptor_runtime := "Kernel_descriptor".
+OCaml Native Module Alias Clone := "Kernel_clone".
+OCaml Native Module Alias Lifecycle := "Kernel_lifecycle".
+OCaml Native Module Alias Lifecycle_runtime := "Kernel_lifecycle".
+OCaml Native Module Alias Process := "Kernel_process".
+OCaml Native Module Alias Image := "Kernel_image".
+OCaml Native Module Alias Memory := "Kernel_memory".
+OCaml Native Module Alias Memory_runtime := "Kernel_memory".
+OCaml Native Module Alias Mapping := "Kernel_mapping".
+OCaml Native Module Alias Mapping_runtime := "Kernel_mapping".
+OCaml Native Module Alias Vector := "Kernel_vector".
+OCaml Native Module Alias Transport := "Kernel_transport".
+OCaml Native Module Alias Transport_runtime := "Kernel_transport".
+OCaml Native Module Alias Io := "Kernel_io".
+OCaml Native Module Alias Io_runtime := "Kernel_io".
+OCaml Native Module Alias Socket := "Kernel_socket".
+OCaml Native Module Alias Socket_memory := "Kernel_socket_runtime".
+OCaml Native Module Alias Signal := "Kernel_signal".
+End Header.
+Module Sysio.
+OCaml Native Module Alias Sysio := "Kernel_sysio".
+OCaml Native Module Alias Sysio_runtime := "Kernel_sysio".
+End Sysio.
+Module ObjectIo.
+OCaml Native Module Alias Object_io := "Kernel_object_io".
+OCaml Native Module Alias Object_io_runtime := "Kernel_object_io".
+End ObjectIo.
+Module Filesystem.
+OCaml Native Module Alias Filesystem := "Kernel_filesystem".
+OCaml Native Module Alias Filesystem_runtime := "Kernel_filesystem.NativeBindings".
+End Filesystem.
+Module Creation.
+OCaml Native Module Alias Creation := "Kernel_creation".
+End Creation.
+Module Exec.
+OCaml Native Module Alias Exec := "Kernel_exec".
+OCaml Native Module Alias Exec_runtime := "Kernel_exec".
+End Exec.
+Module Program.
+OCaml Native Module Alias Program := "Kernel_program".
+OCaml Native Module Alias Program_runtime := "Kernel_program".
+End Program.
+Module Events.
+OCaml Native Module Alias Events := "Kernel_events".
+OCaml Native Module Alias Network := "Kernel_network".
+OCaml Native Module Alias Network_runtime := "Kernel_network".
+OCaml Native Module Alias Process_calls := "Kernel_process_calls".
+OCaml Native Module Alias Process_calls_runtime := "Kernel_process_calls.NativeBindings".
+OCaml Native Module Alias Signal_calls := "Kernel_signal_calls".
+OCaml Native Module Alias Signal_calls_runtime := "Kernel_signal_calls".
+End Events.
+Module Runtime.
+OCaml Native Module Alias Runtime := "Kernel_runtime".
+End Runtime.

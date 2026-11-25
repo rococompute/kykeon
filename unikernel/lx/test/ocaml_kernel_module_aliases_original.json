@@ -1,0 +1,220 @@
+[
+  {
+    "phase": "Header",
+    "original": "module Policy = Kernel_policy\nmodule Dispatch = Kernel_syscall\nmodule Abi = Kernel_abi\nmodule Descriptor = Kernel_descriptor\nmodule Descriptor_runtime = Kernel_descriptor\nmodule Clone = Kernel_clone\nmodule Lifecycle = Kernel_lifecycle\nmodule Lifecycle_runtime = Kernel_lifecycle\nmodule Process = Kernel_process\nmodule Image = Kernel_image\nmodule Memory = Kernel_memory\nmodule Memory_runtime = Kernel_memory\nmodule Mapping = Kernel_mapping\nmodule Mapping_runtime = Kernel_mapping\nmodule Vector = Kernel_vector\nmodule Transport = Kernel_transport\nmodule Transport_runtime = Kernel_transport\nmodule Io = Kernel_io\nmodule Io_runtime = Kernel_io\nmodule Socket = Kernel_socket\nmodule Socket_memory = Kernel_socket_runtime\nmodule Signal = Kernel_signal\n",
+    "declarations": [
+      [
+        "Policy",
+        "Kernel_policy"
+      ],
+      [
+        "Dispatch",
+        "Kernel_syscall"
+      ],
+      [
+        "Abi",
+        "Kernel_abi"
+      ],
+      [
+        "Descriptor",
+        "Kernel_descriptor"
+      ],
+      [
+        "Descriptor_runtime",
+        "Kernel_descriptor"
+      ],
+      [
+        "Clone",
+        "Kernel_clone"
+      ],
+      [
+        "Lifecycle",
+        "Kernel_lifecycle"
+      ],
+      [
+        "Lifecycle_runtime",
+        "Kernel_lifecycle"
+      ],
+      [
+        "Process",
+        "Kernel_process"
+      ],
+      [
+        "Image",
+        "Kernel_image"
+      ],
+      [
+        "Memory",
+        "Kernel_memory"
+      ],
+      [
+        "Memory_runtime",
+        "Kernel_memory"
+      ],
+      [
+        "Mapping",
+        "Kernel_mapping"
+      ],
+      [
+        "Mapping_runtime",
+        "Kernel_mapping"
+      ],
+      [
+        "Vector",
+        "Kernel_vector"
+      ],
+      [
+        "Transport",
+        "Kernel_transport"
+      ],
+      [
+        "Transport_runtime",
+        "Kernel_transport"
+      ],
+      [
+        "Io",
+        "Kernel_io"
+      ],
+      [
+        "Io_runtime",
+        "Kernel_io"
+      ],
+      [
+        "Socket",
+        "Kernel_socket"
+      ],
+      [
+        "Socket_memory",
+        "Kernel_socket_runtime"
+      ],
+      [
+        "Signal",
+        "Kernel_signal"
+      ]
+    ]
+  },
+  {
+    "phase": "Sysio",
+    "original": "module Sysio = Kernel_sysio\nmodule Sysio_runtime = Kernel_sysio\n",
+    "declarations": [
+      [
+        "Sysio",
+        "Kernel_sysio"
+      ],
+      [
+        "Sysio_runtime",
+        "Kernel_sysio"
+      ]
+    ]
+  },
+  {
+    "phase": "ObjectIo",
+    "original": "module Object_io=Kernel_object_io\nmodule Object_io_runtime=Kernel_object_io\n",
+    "declarations": [
+      [
+        "Object_io",
+        "Kernel_object_io"
+      ],
+      [
+        "Object_io_runtime",
+        "Kernel_object_io"
+      ]
+    ]
+  },
+  {
+    "phase": "Filesystem",
+    "original": "module Filesystem = Kernel_filesystem\nmodule Filesystem_runtime = Kernel_filesystem.NativeBindings\n",
+    "declarations": [
+      [
+        "Filesystem",
+        "Kernel_filesystem"
+      ],
+      [
+        "Filesystem_runtime",
+        "Kernel_filesystem.NativeBindings"
+      ]
+    ]
+  },
+  {
+    "phase": "Creation",
+    "original": "module Creation=Kernel_creation\n",
+    "declarations": [
+      [
+        "Creation",
+        "Kernel_creation"
+      ]
+    ]
+  },
+  {
+    "phase": "Exec",
+    "original": "module Exec = Kernel_exec\nmodule Exec_runtime = Kernel_exec\n",
+    "declarations": [
+      [
+        "Exec",
+        "Kernel_exec"
+      ],
+      [
+        "Exec_runtime",
+        "Kernel_exec"
+      ]
+    ]
+  },
+  {
+    "phase": "Program",
+    "original": "module Program = Kernel_program\nmodule Program_runtime = Kernel_program\n",
+    "declarations": [
+      [
+        "Program",
+        "Kernel_program"
+      ],
+      [
+        "Program_runtime",
+        "Kernel_program"
+      ]
+    ]
+  },
+  {
+    "phase": "Events",
+    "original": "module Events = Kernel_events\nmodule Network = Kernel_network\nmodule Network_runtime = Kernel_network\nmodule Process_calls = Kernel_process_calls\nmodule Process_calls_runtime = Kernel_process_calls.NativeBindings\nmodule Signal_calls = Kernel_signal_calls\nmodule Signal_calls_runtime = Kernel_signal_calls\n",
+    "declarations": [
+      [
+        "Events",
+        "Kernel_events"
+      ],
+      [
+        "Network",
+        "Kernel_network"
+      ],
+      [
+        "Network_runtime",
+        "Kernel_network"
+      ],
+      [
+        "Process_calls",
+        "Kernel_process_calls"
+      ],
+      [
+        "Process_calls_runtime",
+        "Kernel_process_calls.NativeBindings"
+      ],
+      [
+        "Signal_calls",
+        "Kernel_signal_calls"
+      ],
+      [
+        "Signal_calls_runtime",
+        "Kernel_signal_calls"
+      ]
+    ]
+  },
+  {
+    "phase": "Runtime",
+    "original": "module Runtime = Kernel_runtime\n",
+    "declarations": [
+      [
+        "Runtime",
+        "Kernel_runtime"
+      ]
+    ]
+  }
+]

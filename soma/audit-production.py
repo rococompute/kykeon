@@ -83,6 +83,9 @@ def audit(root=ROOT):
   raise ValueError('tracked Shell scanner assembly differs from authenticated Source')
  pairs[scanner.BEGIN]=scanner.END
  kernel=(root/'unikernel/lx/kernel.ml').read_text()
+ modules=load('kykeon_kernel_module_aliases_render',root/'soma/render-kernel-module-aliases.py')
+ if modules.rendered(kernel,modules.audited_fragments(root))!=kernel:
+  raise ValueError('tracked Kernel namespaces differ from authenticated Source')
  descriptors=load('kykeon_kernel_descriptor_readiness_render',root/'soma/render-kernel-descriptor-readiness.py')
  if descriptors.rendered(kernel,descriptors.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel descriptor/readiness assembly differs from authenticated Source')
@@ -120,7 +123,7 @@ def audit(root=ROOT):
  if lifecycle.rendered(kernel,lifecycle.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel lifecycle/creation assembly differs from authenticated Source')
  regions={Path('unikernel/lx/shell.ml'):pairs,
-          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END,syscall_effects.BEGIN:syscall_effects.END,descriptors.BEGIN:descriptors.END,kernel_filesystem.BEGIN:kernel_filesystem.END,early.BEGIN:early.END,**bootstrap.PAIRS}}
+          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END,syscall_effects.BEGIN:syscall_effects.END,descriptors.BEGIN:descriptors.END,kernel_filesystem.BEGIN:kernel_filesystem.END,early.BEGIN:early.END,**bootstrap.PAIRS,**modules.PAIRS}}
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0

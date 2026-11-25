@@ -3489,3 +3489,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_entry_root_test.exe}) (run %{exe:shell_entry_root_test.bc}))))
+
+(rule
+ (target kernel_module_aliases_production.ml)
+ (deps ../kernel.ml ocaml_kernel_module_aliases_original.json extract-kernel-module-aliases.py)
+ (action (run python3 %{dep:extract-kernel-module-aliases.py} %{dep:../kernel.ml}
+  %{dep:ocaml_kernel_module_aliases_original.json} %{target} current)))
+(rule
+ (target kernel_module_aliases_frozen.ml)
+ (deps ocaml_kernel_module_aliases_original.json extract-kernel-module-aliases.py)
+ (action (run python3 %{dep:extract-kernel-module-aliases.py} %{dep:ocaml_kernel_module_aliases_original.json}
+  %{dep:ocaml_kernel_module_aliases_original.json} %{target} frozen)))
+(executable
+ (name kernel_module_aliases_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_module_aliases_test kernel_module_aliases_frozen kernel_module_aliases_production)
+ (libraries elf_host_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_module_aliases_test.exe}) (run %{exe:kernel_module_aliases_test.bc}))))

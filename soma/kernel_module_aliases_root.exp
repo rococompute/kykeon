@@ -1,0 +1,2 @@
+Theorem namespace_markers_have_canonical_bodies : main = repeat tt 41.
+Proof. reflexivity. Qed.

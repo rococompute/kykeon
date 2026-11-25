@@ -1080,3 +1080,5 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_entry_body_root.rendered
 /unikernel/lx/shell_entry_binding_root.rendered
 /unikernel/lx/shell_entry_public_root.rendered
+/unikernel/lx/soma_modules_*.exports
+/unikernel/lx/kernel_module_aliases_root_*.rendered
