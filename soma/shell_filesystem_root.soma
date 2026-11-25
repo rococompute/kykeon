@@ -1,0 +1,38 @@
+(** Assemble patch and VFS helpers at their original later initialization phase. *)
+From Soma Require Import Native.
+Import shell_filesystem_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100,p at next level,right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ absolute_value <- raw absolute_value ;;
+ read_path <- raw read_path ;;
+ write_path <- raw write_path ;;
+ patch <- raw patch ;;
+ modes <- raw modes ;;
+ clone <- raw clone ;;
+ copy <- raw copy ;;
+ relative_closed <- raw relative_closed ;;
+ apply_mode <- raw apply_mode ;;
+ apply_patch <- raw apply_patch ;;
+ integer <- raw integer ;;
+ split <- raw split ;;
+ length <- raw length ;;
+ byte <- raw byte ;;
+ drop <- raw drop ;;
+ fold <- raw fold ;;
+ borrow_parent <- raw borrow_parent ;;
+ borrow_patch_write <- raw borrow_patch_write ;;
+ no_input <- raw no_input ;;
+ permissions <- raw permissions ;;
+ let parent_factory := borrow_parent shell_filesystem_root_primitives.parent in
+ let write_factory := borrow_patch_write shell_filesystem_root_primitives.patch_write in
+ let patch_effects owner output input := patch absolute_value (parent_factory tt) read_path (write_factory tt) owner output input in
+ let apply_patch owner text output := apply_patch (patch_effects owner output no_input) text in
+ let mode_effects := modes integer split length byte drop fold in
+ let apply_mode spec node := apply_mode mode_effects spec node in
+ let copy_node node := copy clone node in
+ scope <- raw path_canonical_scope ;;
+ let '(path_core,canonical) := scope in
+ Native.Return (patch_effects,(apply_patch,(permissions,(mode_effects,(apply_mode,(clone,(copy_node,(path_core,(canonical,relative_closed)))))))))).
+Definition main := body.

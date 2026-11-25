@@ -1,0 +1,75 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native vfs_storage_native shell_path_provider_primitives shell_patch_provider_primitives shell_script_native shell_script_fields_native shell_vfs_commands_native shell_paths_primitives shell_chmod_primitives shell_patch_primitives shell_path_provider shell_patch_provider shell_vfs_commands shell_words shell_output shell_paths shell_chmod shell_permissions shell_patch.
+OCaml Native Record Alias path_strings := shell_paths.strings As "Shell_paths.strings".
+OCaml Native Record Alias canonical_fields := shell_paths.canonical_effects As "Shell_paths.canonical_effects".
+Local Abbreviation word := PrimInt63.int.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Ltac result_type typ := lazymatch typ with _ -> ?rest => result_type rest | _ => exact typ end.
+Local Definition absolute_signature : Type := ltac:(let typ := type of shell_path_provider.absolute in let typ := raw_signature typ in exact typ).
+Local Definition paths_signature : Type := ltac:(let typ := type of (@shell_path_provider.make_with_owner string) in let typ := raw_signature typ in exact typ).
+Local Definition endpoints_signature : Type := ltac:(let typ := type of shell_path_provider.bind_endpoints in let typ := raw_signature typ in exact typ).
+Local Definition patch_signature : Type := ltac:(let typ := type of shell_patch_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value patch : patch_signature := "Shell_patch_provider.make".
+Local Definition modes_signature : Type := ltac:(let typ := type of shell_vfs_commands.modes in let typ := raw_signature typ in exact typ).
+OCaml Native External Value modes : modes_signature := "Shell_vfs_commands.modes".
+Local Definition clone_signature : Type := ltac:(let typ := type of shell_vfs_commands.clone_effects in let typ := raw_signature typ in exact typ).
+OCaml Native External Value clone : clone_signature := "Shell_vfs_commands.clone_effects".
+Local Definition copy_signature : Type := ltac:(let typ := type of shell_vfs_commands.copy in let typ := raw_signature typ in exact typ).
+OCaml Native External Value copy : copy_signature := "Shell_vfs_commands.copy".
+Local Definition canonical_signature : Type := ltac:(let typ := type of shell_paths.canonical in let typ := raw_signature typ in exact typ).
+OCaml Native External Value canonical : canonical_signature := "Shell_paths.canonical".
+Local Definition relative_signature : Type := ltac:(let typ := type of shell_paths.relative in let typ := raw_signature typ in exact typ).
+OCaml Native External Value relative : relative_signature := "Shell_paths.relative".
+Local Definition relative_strings_signature : Type := ltac:(let typ := type of shell_paths.native_strings in let typ := raw_signature typ in exact typ).
+OCaml Native External Value relative_strings : relative_strings_signature := "Shell_paths.native_strings".
+OCaml Native External Value apply_mode : shell_vfs_commands_native.mode_fields vfs_storage_native.node -> string -> vfs_storage_native.node -> bool := "Shell_chmod.apply_mode".
+OCaml Native External Value apply_patch : shell_patch_provider_primitives.effects vfs_storage_native.node (Native.vector string) -> string -> promise word := "Shell_patch.apply".
+Local Definition directory_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 3).
+Local Definition image_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 5).
+Local Definition strerror_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 6).
+Local Definition read_string_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 7).
+Local Definition size_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 8).
+Local Definition truncate_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 9).
+Local Definition write_bytes_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 10).
+Local Definition add_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 13).
+Local Definition integer_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 0).
+OCaml Native External Value integer : integer_type := "int_of_string_opt".
+Local Definition split_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 1).
+OCaml Native External Value split : split_type := "String.split_on_char".
+Local Definition length_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 2).
+OCaml Native External Value length : length_type := "String.length".
+Local Definition byte_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 3).
+OCaml Native External Value byte : byte_type := "String.get".
+Local Definition drop_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 4).
+OCaml Native External Value drop : drop_type := "drop".
+Local Definition fold_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 5).
+OCaml Native External Value fold : fold_type := "String.fold_left".
+OCaml Native Callable normalize_call := forall(cwd:string), string -> string.
+OCaml Native Callable resolve_call Optional follow depth := forall(follow:option bool)(depth:option word)(cwd:string), string -> vfs_storage_native.node * string.
+OCaml Native Callable parent_call := forall(cwd:string), string -> vfs_storage_native.node * string.
+OCaml Native External Defaulted Function parent : string -> string -> vfs_storage_native.node * string := "Vfs.parent" Using parent_call.
+OCaml Native Callable file_call Optional mode := forall(mode:option word), string -> vfs_storage_native.node.
+OCaml Native External Value no_input : unit -> promise string := "Cmd.no_input".
+OCaml Native External Value permissions : vfs_storage_native.node -> string := "Shell_permissions.perm_bits" Reading "mode" AtFullApplication.
+OCaml Native External Value path_core : shell_io_native.io -> shell_paths.canonical_effects := "Shell_vfs_commands.path_core" With "/" After 1 AtFullApplication.
+OCaml Native Apply AsFunction write : shell_path_provider_primitives.public_write -> option bool -> shell_io_native.io -> string -> string -> promise unit.
+OCaml Native Callable canonical_call := shell_io_native.io -> forall(missing:word), string -> option string.
+OCaml Native Callable relative_call := forall(base:string), string -> string.
+OCaml Native Static Compose Scope path_canonical_scope : ((shell_io_native.io -> shell_paths.canonical_effects) * canonical_call) := canonical With path_core.
+OCaml Native Static Prefix relative_closed : relative_call := relative With relative_strings.
+
+Local Definition absolute_value_type : Type := ltac:(let typ := eval unfold patch_signature in patch_signature in argument_type typ 0).
+OCaml Native External Value absolute_value : absolute_value_type := "abs".
+Local Definition read_path_type : Type := ltac:(let typ := eval unfold patch_signature in patch_signature in argument_type typ 2).
+OCaml Native External Value read_path : read_path_type := "read_path".
+OCaml Native External Value write_path : shell_path_provider_primitives.public_write := "write_path".
+OCaml Native External Defaulted Function patch_write : shell_io_native.io -> string -> string -> promise unit := "write_path" Using shell_path_provider_primitives.public_write.
+OCaml Native External Value borrow_parent : Native.callback unit (string -> string -> vfs_storage_native.node * string) -> unit -> string -> string -> vfs_storage_native.node * string := "Fun.id".
+OCaml Native External Value borrow_patch_write : Native.callback unit (shell_io_native.io -> string -> string -> promise unit) -> unit -> shell_io_native.io -> string -> string -> promise unit := "Fun.id".

@@ -1,0 +1,35 @@
+(* Test-only shell leaves around the complete original and compiled assembly. *)
+open Shell_io.Layout
+module State=Shell_state
+let drop=Shell.drop
+let stages=ref []
+let failure=ref None
+let fault=Failure "filesystem initialization"
+let record name=stages:=name:: !stages;if !failure=Some name then raise fault
+let root_literals=ref []
+module Native_vfs_commands=struct
+ include Shell_vfs_commands
+ let path_core io root=root_literals:=Obj.repr root:: !root_literals;Shell_vfs_commands.path_core io root
+end
+module Build()=struct
+ let answers=ref []
+ let patch_callbacks=ref []
+ let root_literals=root_literals
+ module Shell_path_provider=struct
+  include Shell_path_provider
+  let absolute directory normalize=record "absolute";Shell_path_provider.absolute directory normalize
+  let make_with_owner null empty error directory resolve image strerror read size truncate write parent make add=
+   record "paths";answers:=[Obj.repr null;Obj.repr empty;Obj.repr error];
+   Shell_path_provider.make_with_owner null empty error directory resolve image strerror read size truncate write parent make add
+  let bind_endpoints value=record "endpoints";Shell_path_provider.bind_endpoints value
+ end
+ module Shell_vfs_commands=struct
+  include Native_vfs_commands
+  let modes a b c d e f=record "modes";Shell_vfs_commands.modes a b c d e f
+ end
+ module Shell_patch_provider=struct
+  include Shell_patch_provider
+  let make absolute parent read write owner output input=
+   patch_callbacks:=(Obj.repr parent,Obj.repr write):: !patch_callbacks;
+   Shell_patch_provider.make absolute parent read write owner output input
+ end

@@ -1,0 +1,59 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native vfs_storage_native shell_path_provider_primitives shell_patch_provider_primitives shell_script_native shell_script_fields_native shell_vfs_commands_native shell_paths_primitives shell_chmod_primitives shell_patch_primitives shell_path_provider shell_patch_provider shell_vfs_commands shell_words shell_output shell_paths shell_chmod shell_permissions shell_patch.
+OCaml Native Record Alias path_strings := shell_paths.strings As "Shell_paths.strings".
+OCaml Native Record Alias canonical_fields := shell_paths.canonical_effects As "Shell_paths.canonical_effects".
+Local Abbreviation word := PrimInt63.int.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Ltac result_type typ := lazymatch typ with _ -> ?rest => result_type rest | _ => exact typ end.
+Local Definition absolute_signature : Type := ltac:(let typ := type of shell_path_provider.absolute in let typ := raw_signature typ in exact typ).
+OCaml Native External Value absolute : absolute_signature := "Shell_path_provider.absolute".
+Local Definition paths_signature : Type := ltac:(let typ := type of (@shell_path_provider.make_with_owner string) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value paths : paths_signature := "Shell_path_provider.make_with_owner".
+Local Definition endpoints_signature : Type := ltac:(let typ := type of shell_path_provider.bind_endpoints in let typ := raw_signature typ in exact typ).
+OCaml Native External Value endpoints : endpoints_signature := "Shell_path_provider.bind_endpoints".
+Local Definition patch_signature : Type := ltac:(let typ := type of shell_patch_provider.make in let typ := raw_signature typ in exact typ).
+Local Definition modes_signature : Type := ltac:(let typ := type of shell_vfs_commands.modes in let typ := raw_signature typ in exact typ).
+Local Definition clone_signature : Type := ltac:(let typ := type of shell_vfs_commands.clone_effects in let typ := raw_signature typ in exact typ).
+Local Definition copy_signature : Type := ltac:(let typ := type of shell_vfs_commands.copy in let typ := raw_signature typ in exact typ).
+Local Definition canonical_signature : Type := ltac:(let typ := type of shell_paths.canonical in let typ := raw_signature typ in exact typ).
+Local Definition relative_signature : Type := ltac:(let typ := type of shell_paths.relative in let typ := raw_signature typ in exact typ).
+Local Definition relative_strings_signature : Type := ltac:(let typ := type of shell_paths.native_strings in let typ := raw_signature typ in exact typ).
+Local Definition directory_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 3).
+OCaml Native External Value directory : directory_type := "State.read_directory".
+Local Definition image_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 5).
+OCaml Native External Value image : image_type := "Cmd.builtin_image".
+Local Definition strerror_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 6).
+OCaml Native External Value strerror : strerror_type := "Cmd.strerror".
+Local Definition read_string_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 7).
+OCaml Native External Value read_string : read_string_type := "Vfs.read_string".
+Local Definition size_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 8).
+OCaml Native External Value size : size_type := "Vfs.size".
+Local Definition truncate_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 9).
+OCaml Native External Value truncate : truncate_type := "Vfs.truncate".
+Local Definition write_bytes_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 10).
+OCaml Native External Value write_bytes : write_bytes_type := "Vfs.write_bytes".
+Local Definition add_type : Type := ltac:(let typ := eval unfold paths_signature in paths_signature in argument_type typ 13).
+OCaml Native External Value add : add_type := "Vfs.add".
+Local Definition integer_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 0).
+Local Definition split_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 1).
+Local Definition length_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 2).
+Local Definition byte_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 3).
+Local Definition drop_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 4).
+Local Definition fold_type : Type := ltac:(let typ := eval unfold modes_signature in modes_signature in argument_type typ 5).
+OCaml Native Callable normalize_call := forall(cwd:string), string -> string.
+OCaml Native External Defaulted Function normalize : string -> string -> string := "Vfs.normalize" Using normalize_call.
+OCaml Native Callable resolve_call Optional follow depth := forall(follow:option bool)(depth:option word)(cwd:string), string -> vfs_storage_native.node * string.
+OCaml Native External Defaulted Function resolve : string -> string -> vfs_storage_native.node * string := "Vfs.resolve" Using resolve_call.
+OCaml Native Callable parent_call := forall(cwd:string), string -> vfs_storage_native.node * string.
+OCaml Native External Defaulted Function parent : string -> string -> vfs_storage_native.node * string := "Vfs.parent" Using parent_call.
+OCaml Native Callable file_call Optional mode := forall(mode:option word), string -> vfs_storage_native.node.
+OCaml Native External Defaulted Function new_file : string -> vfs_storage_native.node := "Vfs.new_file" Using file_call.
+OCaml Native Callable canonical_call := shell_io_native.io -> forall(missing:word), string -> option string.
+OCaml Native Callable relative_call := forall(base:string), string -> string.

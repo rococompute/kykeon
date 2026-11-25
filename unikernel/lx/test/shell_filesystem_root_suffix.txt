@@ -1,0 +1,44 @@
+
+ let ids()=[Obj.repr abs;Obj.repr read_path;Obj.repr write_path;Obj.repr patch_effects;Obj.repr apply_patch;Obj.repr perm_bits;Obj.repr apply_mode;Obj.repr copy_node;Obj.repr path_core;Obj.repr canonical;Obj.repr relative_to]
+ let io()=Shell.make_io ~read:(fun _ _->Lwt.return "") ~write:(fun _ _->Lwt.return_unit) ~cwd:"/" ~env:[] ~action:(fun ~cwd:_ _ ~stdin:_->Lwt.return_none)()
+ let output={o=(fun _->Lwt.return_unit);e=(fun _->Lwt.return_unit)}
+ let patch_probe()=
+  patch_callbacks:=[];let io=io()in
+  ignore(patch_effects io output Cmd.no_input);ignore(patch_effects io output Cmd.no_input);
+  let pairs= !patch_callbacks in
+  match pairs with [(p1,w1);(p2,w2)]->p1==p2,w1==w2|_->failwith "patch callback capture"
+ let allocation fn=Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()))done;Gc.allocated_bytes()-.start
+ let patch_allocation()=
+  let io=io()in allocation(fun()->let result=patch_effects io output Cmd.no_input in patch_callbacks:=[];result)
+ let behavior()=
+  Vfs.root.Vfs.kind<-Vfs.Dir(Hashtbl.create 16);Vfs.next_ino:=Vfs.root.Vfs.ino;Vfs.disk:=None;Vfs.now:=(fun()->0.);
+  ignore(Vfs.mkdir_p "/dir");ignore(Vfs.mkdir_p "/next");
+  let node=Vfs.new_file "original"in Vfs.install "/dir/file"node;
+  Vfs.install "/next/file"(Vfs.new_file "other");
+  let io=io()in io.state<-Shell_state.with_cwd io.state "/dir";
+  let before=abs io "file"in
+  let read_before=Lwt_main.run(read_path io "file")in
+  Lwt_main.run(write_path io "file" "new");Lwt_main.run(write_path ~append:true io "file" "-tail");
+  let read_after=Lwt_main.run(read_path io "file")in
+  let clone=copy_node node in
+  let clone_alias=clone!=node in
+  Lwt_main.run(Vfs.truncate node 0);
+  let clone_text=Lwt_main.run(Vfs.read_string clone)in
+  let changed=apply_mode "640"node in let permissions=perm_bits node in
+  root_literals:=[];
+  ignore(path_core io);let canonical=canonical io ~missing:1 "missing"in
+  let roots= !root_literals in
+  io.state<-Shell_state.with_cwd io.state "/next";
+  let live=Lwt_main.run(read_path io "file")in
+  let relative=relative_to ~base:"/dir" "/next/file"in
+  let patch="*** Begin Patch\n*** Add File: /next/added\n+hello\n*** End Patch\n"in
+  let status=Lwt_main.run(apply_patch io patch output)in
+  let patched=Lwt_main.run(read_path io "/next/added")in
+  before,read_before,read_after,clone_alias,clone_text,changed,permissions,canonical,live,relative,status,patched,roots
+ let pure_allocations()=
+  let io=io()and node=Vfs.new_file "x"in
+  let permissions=allocation(fun()->perm_bits node)in
+  let paths=allocation(fun()->canonical io ~missing:1 "/missing")in
+  let relative=allocation(fun()->relative_to ~base:"/dir" "/next/file")in
+  permissions,paths,relative
+end

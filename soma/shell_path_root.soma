@@ -1,0 +1,29 @@
+(** Preserve the original early path-provider setup and native result literals. *)
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String.
+Local Open Scope string_scope.
+Import shell_path_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100,p at next level,right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ absolute <- raw absolute ;;
+ paths <- raw paths ;;
+ endpoints <- raw endpoints ;;
+ directory <- raw directory ;;
+ normalize <- raw normalize ;;
+ resolve <- raw resolve ;;
+ image <- raw image ;;
+ strerror <- raw strerror ;;
+ read_string <- raw read_string ;;
+ size <- raw size ;;
+ truncate <- raw truncate ;;
+ write_bytes <- raw write_bytes ;;
+ parent <- raw parent ;;
+ new_file <- raw new_file ;;
+ add <- raw add ;;
+ let absolute := absolute directory normalize in
+ let path_ops := paths (Native.Ok "") (Native.Ok "") (Native.Error "Is a directory") directory resolve image strerror read_string size truncate write_bytes parent new_file add in
+ let '(read_path,write_path) := endpoints path_ops in
+ Native.Return (absolute,(path_ops,(read_path,write_path)))).
+Definition main := body.
