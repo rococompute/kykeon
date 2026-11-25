@@ -187,7 +187,6 @@
 (copy_files# ../boot_network.mli)
 (copy_files# ../{kernel_descriptor,regex_api,regex_root_runtime}.mli)
 
-(copy_files# ../kernel_image_logging.{ml,mli})
 (copy_files# ../kernel_small.{ml,mli})
 
 (library
