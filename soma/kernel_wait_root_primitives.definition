@@ -1,0 +1,38 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List.
+Import kernel_proc_layout_native process_wait_protocol.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation interrupt := (unit -> unit).
+Local Abbreviation waiter := (wakeup unit).
+
+OCaml Native Get AsFunction alive : thread -> bool := "alive".
+OCaml Native Get AsFunction mask : thread -> word := "sigmask".
+OCaml Native Get AsFunction pending : thread -> list word := "pending".
+OCaml Native Set AsFunction set_interrupt : thread -> option interrupt -> unit := "interrupt".
+
+OCaml Native External Value signals_deliverable : word -> list word -> bool :=
+  "Kernel_policy.signals_deliverable".
+OCaml Native External Type wait_operations (T : Type) := "Kernel_wait.wait_operations".
+OCaml Native External Value build_wait : forall (T : Type),
+  (T -> bool) -> (T -> bool) -> (unit -> word) -> (unit -> promise unit) ->
+  (word -> promise unit) -> (list (promise unit) -> promise unit) ->
+  wait_operations T := "Kernel_wait.build_wait".
+OCaml Native External Value apply_wait : forall (T A : Type),
+  wait_operations T -> option word -> T -> (unit -> option A) -> promise (reply A) :=
+  "Kernel_wait.wait_until".
+OCaml Native Callable labelled_wait Optional deadline :=
+  forall (T A : Type) (deadline : option word), T -> (unit -> option A) -> promise (reply A).
+OCaml Native Wrap AtFullApplication label_wait : forall (T A : Type),
+  (option word -> T -> (unit -> option A) -> promise (reply A)) -> labelled_wait T A.
+
+OCaml Native External Type futex_operations (T : Type; U : Type) := "Kernel_wait.futex_operations".
+OCaml Native External Value build_futex : forall (T U : Type),
+  (word -> word) -> (word -> option word) -> (unit -> word) -> (unit -> word) -> (word -> word) ->
+  (word -> option (list (T * U))) -> (word -> list (T * U) -> unit) -> (word -> unit) ->
+  (T -> option interrupt -> unit) -> (T -> bool) -> (word -> word -> word) ->
+  (unit -> promise unit * U) -> ((unit -> word) -> promise unit -> promise word) ->
+  (word -> promise unit) -> (list (promise word) -> promise word) -> (word -> promise word) ->
+  (Native.callback word word -> promise word -> promise word) -> (U -> unit -> unit) ->
+  (T -> T -> bool) -> (word -> word) -> futex_operations T U := "Kernel_wait.build_futex".

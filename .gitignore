@@ -986,3 +986,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_shared_maps.ml
 
 /unikernel/lx/kernel_shared_maps.mli
+
+/unikernel/lx/kernel_wait_root.ml
+
+/unikernel/lx/kernel_wait_root.mli

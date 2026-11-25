@@ -1,0 +1,43 @@
+(** Construct the native waiting providers over current thread fields. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List.
+Import kernel_wait_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition signal_reader := Native.Export (
+  mask <- raw mask ;;
+  pending <- raw pending ;;
+  test <- raw signals_deliverable ;;
+  Native.Return (fun owner => test (mask owner) (pending owner))).
+
+Definition native_fields := Native.Export (
+  alive <- raw alive ;;
+  interrupt <- raw set_interrupt ;;
+  Native.Return (alive, interrupt)).
+
+Definition wait_setup {T C : Type} alive signals clock
+    (await_change : C -> promise unit) (condition : C) sleep pick : Native.entry (wait_operations T) :=
+  Native.Export (
+    build <- raw (build_wait T) ;;
+    Native.Return (build alive signals clock (fun _ => await_change condition) sleep pick)).
+
+Definition wait_until {T A : Type} (setup : wait_operations T) : Native.entry (labelled_wait T A) :=
+  Native.Export (
+    run <- raw (apply_wait T A) ;;
+    Native.Call_callback (label_wait T A) (run setup)).
+
+Definition futex_setup {T U D : Type} read32 timespec clock realtime translate
+    (lookup : D -> PrimInt63.int -> option (list (T * U))) store remove (table : D)
+    interrupt signals wake new_wait map_unit sleep pick immediate map_result wake_later same_thread
+    : Native.entry ((PrimInt63.int -> PrimInt63.int) -> futex_operations T U) :=
+  Native.Export (
+    build <- raw (build_futex T U) ;;
+    Native.Return (fun arg =>
+      build read32 timespec clock realtime translate (fun addr => lookup table addr)
+        (store table) (remove table) interrupt signals wake
+        new_wait map_unit sleep pick immediate map_result wake_later same_thread arg)).
+
+Definition main := (signal_reader, native_fields, @wait_setup, @wait_until, @futex_setup).

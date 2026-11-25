@@ -119,12 +119,14 @@ let ready_mask o mask = Kernel_ready.mask_for readiness_effects o mask
 let gen_of o = Kernel_ready.gen_of readiness_effects o
 let epi_events e = Kernel_ready.epi_events readiness_effects e
 
-let deliverable th = Policy.signals_deliverable th.sigmask th.pending
+let deliverable th = Kernel_wait_root.signal_reader th
+let wait_alive, set_wait_interrupt = Kernel_wait_root.native_fields
 
 let wait_effects =
-  Kernel_wait.build_wait (fun th -> th.alive) deliverable mono_ns
-    (fun () -> Lwt_condition.wait changed) sleep_ns Lwt.pick
-let wait_until ?deadline th condition = Kernel_wait.wait_until wait_effects deadline th condition
+  Kernel_wait_root.wait_setup wait_alive deliverable mono_ns
+    Lwt_condition.wait changed sleep_ns Lwt.pick
+let wait_until ?deadline th condition =
+  Kernel_wait_root.wait_until wait_effects ?deadline th condition
 
 let apply_abi_writes, ts_ns = Kernel_abi_runtime.guest
 
@@ -419,10 +421,9 @@ let ret v = Lwt.return v
 let nsys = Kernel_runtime_slots.unsupported ()
 
 let futex_effects arg =
-  Kernel_wait.build_futex Guest.get_u32 ts_ns mono_ns
+  Kernel_wait_root.futex_setup Guest.get_u32 ts_ns mono_ns
     (fst Kernel_service_provider.make real_s) Guest.tr
-    (fun address -> Hashtbl.find_opt futexes address) (Hashtbl.replace futexes)
-    (Hashtbl.remove futexes) (fun th value -> th.interrupt <- value)
+    Hashtbl.find_opt Hashtbl.replace Hashtbl.remove futexes set_wait_interrupt
     deliverable futex_wake Lwt.wait Lwt.map sleep_ns Lwt.pick Lwt.return
     Lwt.map Lwt.wakeup_later (==) arg
 

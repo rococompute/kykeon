@@ -171,3 +171,25 @@ let () =
   run "frozen" (Frozen.wait_until frozen thread);
   run "Soma" (A.wait_until source None thread);
   print_endline "PASS: exact frozen wait adapter and Source preserve ready payload and synchronous exception identity."
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let proc : O.proc =
+    { process_state = Kernel_process.initial 17 None (Hashtbl.create 4) (Hashtbl.create 4) } in
+  let thread : O.thread =
+    { tid=19; proc; ctx=0; clear_tid=0; alive=true; sigmask=0; altstack=(0,0,0);
+      pending=[]; interrupt=None } in
+  let alive, set_interrupt = Kernel_wait_root.native_fields in
+  let ready = Kernel_wait_root.signal_reader in
+  assert (alive thread && not (ready thread));
+  thread.pending <- [2];
+  assert (ready thread);
+  thread.sigmask <- 1 lsl (2 - 1);
+  assert (not (ready thread));
+  thread.alive <- false;
+  let interrupt () = failwith "uninvoked wait interrupt" in
+  set_interrupt thread (Some interrupt);
+  assert (not (alive thread) && Option.get thread.interrupt == interrupt);
+  set_interrupt thread None;
+  assert (thread.interrupt = None);
+  print_endline "PASS: checked wait field providers reread the live thread and preserve interrupt identity."
