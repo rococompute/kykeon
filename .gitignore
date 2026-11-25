@@ -1082,3 +1082,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_entry_public_root.rendered
 /unikernel/lx/soma_modules_*.exports
 /unikernel/lx/kernel_module_aliases_root_*.rendered
+/unikernel/lx/soma_types_*.exports
+/unikernel/lx/shell_storage_types_root.rendered
+/unikernel/lx/kernel_image_type_root.rendered

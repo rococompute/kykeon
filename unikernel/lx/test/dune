@@ -3511,3 +3511,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_module_aliases_test.exe}) (run %{exe:kernel_module_aliases_test.bc}))))
+
+(rule
+ (target public_storage_types_production.ml)
+ (deps ../shell.ml ../kernel.ml public_storage_types_suffix.txt extract-public-storage-types.py)
+ (action (run python3 %{dep:extract-public-storage-types.py} %{dep:../shell.ml} %{dep:../kernel.ml}
+  %{dep:public_storage_types_suffix.txt} %{target} current)))
+(rule
+ (target public_storage_types_frozen.ml)
+ (deps ocaml_shell_storage_types_original.txt ocaml_kernel_image_type_original.txt public_storage_types_suffix.txt extract-public-storage-types.py)
+ (action (run python3 %{dep:extract-public-storage-types.py} %{dep:ocaml_shell_storage_types_original.txt} %{dep:ocaml_kernel_image_type_original.txt}
+  %{dep:public_storage_types_suffix.txt} %{target} frozen)))
+(executable
+ (name public_storage_types_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules public_storage_types_test public_storage_types_frozen public_storage_types_production)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:public_storage_types_test.exe}) (run %{exe:public_storage_types_test.bc}))))

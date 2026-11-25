@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+Import vfs_storage_native.
+OCaml Native Reexport Algebraic storage := vfs_storage_native.data As "Vfs".

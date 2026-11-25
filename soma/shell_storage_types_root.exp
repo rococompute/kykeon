@@ -1,0 +1,2 @@
+Theorem storage_marker_is_canonical : main = tt.
+Proof. reflexivity. Qed.

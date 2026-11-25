@@ -1,0 +1,29 @@
+ let to_vfs(value:node):Vfs.node=value
+ let to_image(value:fimg):Kernel_image_provider.Layout.fimg=value
+ let require name value=if not value then failwith name
+ let make()={ino=31;kind=Builtin "agent";mode=0o755;mtime=0.;nlink=1}
+ let probe()=
+  let bytes=Bytes.make 128 'b'in
+  let data=Mem{b=bytes;size=128}in
+  let node={ino=31;kind=File{data};mode=0o644;mtime=1.;nlink=2}in
+  require "actual target node/inline payload borrowed"(to_vfs node==node&&match Vfs.(to_vfs node).kind with Vfs.File{data=Vfs.Mem{b;size}}->b==bytes&&size=128|_->false);
+  node.mode<-0o755;node.mtime<-3.;node.nlink<-4;
+  require "target sees same mutable scalar fields"(Vfs.(to_vfs node).mode=0o755&&Vfs.(to_vfs node).mtime=3.&&Vfs.(to_vfs node).nlink=4);
+  (match node.kind with File fields->fields.data<-Disk{off=7;size=9}|_->assert false);
+  require "inline record replacement visible through original constructors"(match Vfs.(to_vfs node).kind with Vfs.File{data=Vfs.Disk{off=7;size=9}}->true|_->false);
+  let directory=Hashtbl.create 3 in Hashtbl.add directory "self" node;node.kind<-Dir directory;
+  require "same recursive table and child handle"(match Vfs.(to_vfs node).kind with Vfs.Dir table->table==directory&&Hashtbl.find table "self"==node|_->false);
+  node.kind<-Symlink "target";require "symlink constructor equation"(match Vfs.(to_vfs node).kind with Vfs.Symlink "target"->true|_->false);
+  node.kind<-Chr "tty";require "character constructor equation"(match Vfs.(to_vfs node).kind with Vfs.Chr "tty"->true|_->false);
+  node.kind<-Builtin "agent";require "builtin constructor equation"(match Vfs.(to_vfs node).kind with Vfs.Builtin "agent"->true|_->false);
+  let span=(1,4096)and segments=[1,2,true]in
+  let image={span;segs=segments;refs=1}in
+  require "actual fixed-image record and fields borrowed"(to_image image==image&&image.span==span&&image.segs==segments);
+  (to_image image).Kernel_image_provider.Layout.refs<-7;
+  require "mutable image count aliases original provider"(image.refs=7)
+ let field_lifetime()=
+  let weak=Weak.create 1 in
+  let[@inline never] prepare()=let bytes=Bytes.make 4096 'w'in Weak.set weak 0(Some bytes);{ino=1;kind=File{data=Mem{b=bytes;size=4096}};mode=0;mtime=0.;nlink=1}in
+  let[@inline never] hold()=let node=prepare()in Gc.full_major();Gc.full_major();require "record retains original buffer owner"(Weak.check weak 0);ignore(Sys.opaque_identity node)in
+  hold();Gc.full_major();Gc.full_major();require "dropped record releases original buffer owner"(not(Weak.check weak 0))
+end

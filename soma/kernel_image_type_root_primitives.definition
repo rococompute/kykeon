@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+Import kernel_image_storage_native.
+OCaml Native Reexport Algebraic storage := kernel_image_storage_native.fimg As "Kernel_image_provider.Layout".

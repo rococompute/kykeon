@@ -20,6 +20,8 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_storage_types_root
+	python3 ../soma/render-public-storage-types.py --part shell --write
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_tokens_root
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_evaluator_root
 	python3 ../soma/generate-allocator.py --module shell_arithmetic_public_root
@@ -260,6 +262,8 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_dump_bootstrap_root
 	python3 ../soma/generate-allocator.py --module kernel_startup_bootstrap_root
 	python3 ../soma/render-kernel-execution-bootstrap.py --write
+	python3 ../soma/generate-allocator.py --module kernel_image_type_root
+	python3 ../soma/render-public-storage-types.py --part image --write
 	python3 ../soma/generate-allocator.py --module kernel_module_aliases_root
 	python3 ../soma/render-kernel-module-aliases.py --write
 	python3 ../soma/generate-allocator.py --module kernel_early_root

@@ -1,0 +1,3 @@
+(** Reexport existing owned native types without values or conversions. *)
+Import kernel_image_type_root_primitives.
+Definition main := storage.

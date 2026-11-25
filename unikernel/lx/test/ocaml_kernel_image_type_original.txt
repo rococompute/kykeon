@@ -1,0 +1,5 @@
+type fimg = Kernel_image_provider.Layout.fimg = {
+  span : int * int;
+  segs : (int * int * bool) list;
+  mutable refs : int;
+}

@@ -1,0 +1,10 @@
+type data = Vfs.data = Disk of { off : int; size : int } | Mem of { mutable b : Bytes.t; mutable size : int }
+
+type kind = Vfs.kind =
+  | File of { mutable data : data }
+  | Dir of (string, node) Hashtbl.t
+  | Symlink of string
+  | Chr of string
+  | Builtin of string
+
+and node = Vfs.node = { ino : int; mutable kind : kind; mutable mode : int; mutable mtime : float; mutable nlink : int }
