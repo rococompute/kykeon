@@ -1,0 +1,30 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List.
+Import kernel_proc_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Type nanoseconds := "int64".
+OCaml Native External Type calendar_time := "Ptime.t".
+OCaml Native External Type seconds := "float".
+OCaml Native External Value monotonic : unit -> nanoseconds := "Mirage_mtime.elapsed_ns".
+OCaml Native External Value number : nanoseconds -> word := "Int64.to_int".
+OCaml Native External Value realtime : unit -> calendar_time := "Mirage_ptime.now".
+OCaml Native External Value to_seconds : calendar_time -> seconds := "Ptime.to_float_s".
+OCaml Native External Value duration : word -> nanoseconds := "Int64.of_int".
+OCaml Native External Value sleep : nanoseconds -> promise unit := "Mirage_sleep.ns".
+OCaml Native External Value clock : (unit -> nanoseconds) -> (nanoseconds -> word) ->
+  (unit -> calendar_time) -> (calendar_time -> seconds) -> (unit -> word) * (unit -> seconds) :=
+  "Kernel_machine_provider.clock".
+OCaml Native External Value sleep_with : (word -> nanoseconds) -> (nanoseconds -> promise unit) ->
+  word -> promise unit := "Kernel_small.sleep".
+OCaml Native External Value guest_read : guest_context -> word -> word := "Guest.get".
+OCaml Native External Value guest_store : guest_context -> word -> word -> unit := "Guest.set".
+OCaml Native External Value register_io :
+  (guest_context -> word -> word) -> (guest_context -> word -> word -> unit) ->
+  (thread -> word -> word) * (thread -> word -> word -> unit) := "Kernel_machine_provider.register_io".
+OCaml Native External Type abi_write := "Kernel_abi.abi_write".
+Local Abbreviation abi_writer := ((unit -> word) -> list abi_write -> unit).
+OCaml Native External Value abi_operations : abi_writer * (word -> option word) := "Kernel_abi_runtime.guest".
+OCaml Native External Value abi_with : abi_writer -> (word -> word -> unit) * (word -> unit) :=
+  "Kernel_machine_provider.abi".
