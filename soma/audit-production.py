@@ -54,6 +54,10 @@ def audit(root=ROOT):
  if scope.rendered(shell,scope.audited_fragment(root))!=shell:
   raise ValueError('tracked Shell scope assembly differs from authenticated Source')
  pairs[scope.BEGIN]=scope.END
+ scanner=load('kykeon_shell_scanner_render',root/'soma/render-shell-scanner.py')
+ if scanner.rendered(shell,scanner.audited_fragment(root))!=shell:
+  raise ValueError('tracked Shell scanner assembly differs from authenticated Source')
+ pairs[scanner.BEGIN]=scanner.END
  kernel=(root/'unikernel/lx/kernel.ml').read_text()
  routing=load('kykeon_kernel_routing_render',root/'soma/render-kernel-routing.py')
  if routing.rendered(kernel,routing.audited_fragment(root))!=kernel:

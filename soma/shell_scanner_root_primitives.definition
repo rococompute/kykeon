@@ -1,0 +1,45 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_scanner_provider_primitives shell_scanner_provider.
+Import shell_io_native shell_script_native shell_arith_primitives shell_expand_public vfs_storage_native shell_public_providers_native shell_public_providers.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation scanner_type := (shell_scanner_provider_primitives.effects scan_result scan_output).
+Local Abbreviation mark := (ascii -> string -> unit).
+Local Abbreviation add := (string -> unit).
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition scanner_signature : Type := ltac:(let typ := type of shell_scanner_provider.scanner in let typ := raw_signature typ in exact typ).
+OCaml Native External Value scanner_entry : scanner_signature := "Shell_scanner_provider.scanner".
+OCaml Native External Value length : string -> word := "String.length".
+OCaml Native External Value close_paren : scanner_type -> string -> word -> word := "Shell_scanner_api.close_paren".
+OCaml Native External Value close_brace : scanner_type -> string -> word -> option word := "Shell_scanner_api.close_brace".
+OCaml Native External Value dollar : scanner_type -> string -> word -> bool -> mark -> add -> word := "Shell_scanner_api.scan_dollar".
+OCaml Native External Value tilde : scanner_type -> string -> word -> bool -> option (string * word) := "Shell_scanner_api.tilde_prefix".
+OCaml Native Callable dollar_call := string -> word -> forall (quoted : bool) (mark : mark) (add : add), word.
+OCaml Native Wrap AtFullApplication label_dollar : (string -> word -> bool -> mark -> add -> word) -> dollar_call.
+OCaml Native Callable tilde_call := string -> word -> forall (assignment : bool), option (string * word).
+OCaml Native Wrap AtFullApplication label_tilde : (string -> word -> bool -> option (string * word)) -> tilde_call.
+OCaml Native External Value ansi : string -> string := "Words.ansi_c".
+OCaml Native External Value assignment : string -> bool := "Words.in_assignment".
+OCaml Native External Value display : string -> string := "Words.display".
+OCaml Native External Value pattern : string -> string := "Words.to_pattern".
+OCaml Native External Value encode_entry : string -> option string := "Shell_encode.encode".
+OCaml Native External Value encoded : (unit -> string) -> option string -> string := "Shell_api.encoded".
+OCaml Native External Thunk Factory invalid_encoding : unit -> unit -> string := "Stdlib.invalid_arg" With "shell word encoding budget exhausted".
+Local Definition glob_signature : Type := ltac:(let typ := type of shell_public_providers.glob_paths in let typ := raw_signature typ in exact typ).
+OCaml Native External Value glob_entry : glob_signature := "Shell_public_providers.glob_paths".
+Local Definition paths_type : Type := ltac:(let typ := eval unfold glob_signature in glob_signature in argument_type typ 0).
+OCaml Native External Value paths : paths_type := "Shell_fields_native.paths".
+Local Definition sorted_type : Type := ltac:(let typ := eval unfold glob_signature in glob_signature in argument_type typ 2).
+OCaml Native External Value sorted : sorted_type := "Cmd.sorted_entries".
+OCaml Native Callable lookup_call Optional follow := forall (follow : option bool) (cwd : string), string -> option vfs_storage_native.node.
+OCaml Native External Defaulted Function lookup : string -> string -> option vfs_storage_native.node := "Vfs.lookup" Using lookup_call.
+OCaml Native External Value borrow_lookup : Native.callback unit (string -> string -> option vfs_storage_native.node) -> unit -> string -> string -> option vfs_storage_native.node := "Fun.id".
+OCaml Native External Value dot : string := "Fun.id" With ".".
+OCaml Native External Value ordinary_word : word -> word := "Fun.id".
+OCaml Native External Value ordinary_string : string -> string := "Fun.id".

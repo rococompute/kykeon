@@ -1,0 +1,31 @@
+(** Public scanner/word boundaries and pathname expansion use existing checked policies.
+    Dollars preserve the original ordinary caller frame; the encoding error keeps
+    the same non-tail identity boundary and closed diagnostic callback phase. *)
+From Soma Require Import Native.
+Import shell_scanner_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ scanner_entry <- raw scanner_entry ;; length <- raw length ;;
+ close_paren <- raw close_paren ;; close_brace <- raw close_brace ;;
+ dollar <- raw dollar ;; tilde <- raw tilde ;;
+ ansi <- raw ansi ;; assignment <- raw assignment ;;
+ display <- raw display ;; pattern <- raw pattern ;;
+ encode_entry <- raw encode_entry ;; encoded <- raw encoded ;;
+ invalid_encoding <- raw invalid_encoding ;;
+ glob_entry <- raw glob_entry ;; paths <- raw paths ;; sorted <- raw sorted ;; dot <- raw dot ;;
+ ordinary_word <- raw ordinary_word ;; ordinary_string <- raw ordinary_string ;;
+ borrow_lookup <- raw borrow_lookup ;;
+ let scanner := scanner_entry length in
+ let close_paren src index := close_paren scanner src index in
+ let close_brace src index := close_brace scanner src index in
+ dollar <- Native.Call_callback label_dollar
+  (fun src index quoted mark add => ordinary_word (dollar scanner src index quoted mark add)) ;;
+ tilde <- Native.Call_callback label_tilde
+  (fun src index assignment => tilde scanner src index assignment) ;;
+ let encode src := ordinary_string (encoded (invalid_encoding tt) (encode_entry src)) in
+ let lookup_factory := borrow_lookup shell_scanner_root_primitives.lookup in
+ let glob cwd pattern := glob_entry paths (lookup_factory tt) sorted cwd dot pattern in
+ Native.Return (scanner,(close_paren,(close_brace,(ansi,(dollar,(tilde,(assignment,(encode,(display,(pattern,glob))))))))))).
+Definition main := body.

@@ -1,0 +1,40 @@
+let scanner_api_native = Shell_scanner_provider.scanner String.length
+
+(* index just past the ')' that closes the '(' at i, skipping quotes *)
+let close_paren src i = Shell_scanner_api.close_paren scanner_api_native src i
+let close_brace src i = Shell_scanner_api.close_brace scanner_api_native src i
+
+(* $'...': ANSI-C quoting *)
+let ansi_c = Words.ansi_c
+
+(* a $... expansion at src.[i]: [mark] adds a marker (or [add] the plain
+   text); returns the index after it *)
+let scan_dollar src i ~quoted ~mark ~add =
+  (* Preserve the original non-tail frame in bytecode. Native optimization
+     still releases consumed input and the unused callback before emission. *)
+  Fun.id (Shell_scanner_api.scan_dollar scanner_api_native src i quoted mark add)
+
+(* a tilde-prefix at src.[i] = '~': the login name after it (often "")
+   and where it ends, when it ends at a '/', the end of the word, or (in an
+   assignment's value) a ':' *)
+let tilde_prefix src i ~assignment =
+  Shell_scanner_api.tilde_prefix scanner_api_native src i assignment
+
+(* the word so far is NAME= or NAME=...: (tilde-prefixes follow its = and :) *)
+let in_assignment = Words.in_assignment
+
+(* text as one word, encoded like the lexer encodes words: for the
+   operands of ${v:-word}, ${v#pattern} ... *)
+let encode src =
+  (* The original match keeps its source frame through the error leaf. *)
+  Fun.id (Shell_api.encoded (fun () -> invalid_arg "shell word encoding budget exhausted")
+    (Shell_encode.encode src))
+
+(* the plain text of an expanded word, and its glob pattern *)
+let display = Words.display
+let to_pattern = Words.to_pattern
+
+(* pathname expansion; [pat] uses \ for literal characters *)
+let glob_paths cwd pattern =
+  Shell_public_providers.glob_paths Shell_fields_native.paths
+    (fun cwd path -> Vfs.lookup ~cwd path) Cmd.sorted_entries cwd "." pattern

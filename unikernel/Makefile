@@ -20,6 +20,8 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_scanner_root
+	python3 ../soma/render-shell-scanner.py --write
 	python3 ../soma/generate-allocator.py --module shell_scope_root
 	python3 ../soma/render-shell-scope.py --write
 	python3 ../soma/generate-allocator.py --module shell_state_root

@@ -1,0 +1,42 @@
+(* Typed leaf observations; the complete original/current assembly follows. *)
+module Words=Shell_words
+let require name value=if not value then failwith name
+let stages=ref [] and failure=ref None
+let fault=Failure "scanner-root leaf"
+let record name=stages:=name:: !stages;if !failure=Some name then raise fault
+let on_encode=ref(fun (_:string)->())
+let on_encoded=ref(fun ()->())
+let override_encoding=ref false and encoding_result=ref None
+let invalids:(unit->string)list ref=ref []
+let lookups:(string->string->Vfs.node option)list ref=ref []
+let dots=ref [] and lookup_arguments=ref []
+let glob_result:string list option ref=ref None
+module Build()=struct
+ module Shell_scanner_provider=struct
+  include Shell_scanner_provider
+  let scanner length=record "scanner";Shell_scanner_provider.scanner length
+ end
+ module Shell_encode=struct
+  include Shell_encode
+  let encode src=record "encode";(!on_encode)src;
+   if !override_encoding then !encoding_result else Shell_encode.encode src
+ end
+ module Shell_api=struct
+  include Shell_api
+  let encoded invalid result=record "encoded";invalids:=invalid:: !invalids;
+   (!on_encoded)();Shell_api.encoded invalid result
+ end
+ module Vfs=struct
+  include Vfs
+  let lookup ?(follow=true) ~cwd path=record "lookup";
+   lookup_arguments:=(follow,cwd,path):: !lookup_arguments;
+   Vfs.lookup ~follow ~cwd path
+ end
+ module Shell_public_providers=struct
+  include Shell_public_providers
+  let glob_paths paths lookup sorted cwd dot pattern=record "glob";
+   require "borrowed paths and sorted aliases"(paths==Shell_fields_native.paths&&sorted==Cmd.sorted_entries);
+   lookups:=lookup:: !lookups;dots:=dot:: !dots;
+   match !glob_result with Some result->ignore(lookup cwd pattern);result
+   |None->Shell_public_providers.glob_paths paths lookup sorted cwd dot pattern
+ end

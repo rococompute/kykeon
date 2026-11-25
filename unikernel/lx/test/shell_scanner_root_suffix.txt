@@ -1,0 +1,2 @@
+ let ()=require "direct Words aliases"(ansi_c==Words.ansi_c&&in_assignment==Words.in_assignment&&display==Words.display&&to_pattern==Words.to_pattern)
+end

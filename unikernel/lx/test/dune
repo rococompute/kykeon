@@ -3248,3 +3248,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_lifecycle_root_test.exe}) (run %{exe:kernel_lifecycle_root_test.bc}))))
+
+(rule
+ (target shell_scanner_root_production.ml)
+ (deps ../shell.ml extract-shell-scanner-root.py shell_scanner_root_prefix.txt shell_scanner_root_suffix.txt)
+ (action (run python3 %{dep:extract-shell-scanner-root.py} %{dep:../shell.ml}
+  %{dep:shell_scanner_root_prefix.txt} %{dep:shell_scanner_root_suffix.txt} %{target} current)))
+(rule
+ (target shell_scanner_root_frozen.ml)
+ (deps ocaml_shell_scanner_root_original.txt extract-shell-scanner-root.py shell_scanner_root_prefix.txt shell_scanner_root_suffix.txt)
+ (action (run python3 %{dep:extract-shell-scanner-root.py} %{dep:ocaml_shell_scanner_root_original.txt}
+  %{dep:shell_scanner_root_prefix.txt} %{dep:shell_scanner_root_suffix.txt} %{target} frozen)))
+(executable
+ (name shell_scanner_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_scanner_root_test shell_scanner_root_production shell_scanner_root_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_scanner_root_test.exe}) (run %{exe:shell_scanner_root_test.bc}))))
