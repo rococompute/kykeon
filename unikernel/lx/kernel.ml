@@ -350,10 +350,8 @@ let deliver, (sigreturn, deliver_pending) =
     (Kernel_signal_provider.for_thread proc_exit) Kernel_signal_provider.snapshot
 
 (* sockaddr_in / sockaddr_in6 (v4-mapped) <-> dotted quad *)
-let read_sockaddr address = Socket_memory.perform (Socket.read_sockaddr string_of_int address)
-
-let write_sockaddr domain address length_pointer ip port =
-  Socket_memory.perform (Socket.write_sockaddr domain address length_pointer ip port)
+let read_sockaddr, write_sockaddr =
+  Socket_memory.addresses Socket_memory.perform Socket_memory.perform
 
 module Network = Kernel_network
 module Network_runtime = Kernel_network

@@ -482,7 +482,7 @@ lx/kernel_signal.ml: ../soma/kernel_signal_primitives.definition ../soma/kernel_
 lx/kernel_signal.mli: lx/kernel_signal.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_signal
 
-lx/kernel_socket_runtime.ml: ../soma/kernel_socket_runtime.soma ../soma/kernel_socket_runtime.exp ../soma/kernel_socket_runtime_native.definition ../soma/generate-allocator.py | lx/kernel_socket.ml
+lx/kernel_socket_runtime.ml: ../soma/kernel_socket_runtime.soma ../soma/kernel_socket_runtime.exp ../soma/kernel_socket_runtime_native.definition ../soma/kernel_socket_addresses.definition ../soma/generate-allocator.py | lx/kernel_socket.ml
 	python3 ../soma/generate-allocator.py --module kernel_socket_runtime
 
 lx/kernel_socket_runtime.mli: lx/kernel_socket_runtime.ml

@@ -1,0 +1,14 @@
+From Soma Require Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_socket_runtime_native.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native External Value show_word : word -> string := "Stdlib.string_of_int".
+OCaml Native External Value read_plan : (word -> string) -> word ->
+  socket_action (option (string * word)) := "Kernel_socket.read_sockaddr".
+OCaml Native External Value write_plan : word -> word -> word -> string -> word ->
+  socket_action unit := "Kernel_socket.write_sockaddr".
+OCaml Native Apply run_socket : forall (A : Type),
+  socket_callable A -> option (string -> option word) -> option (unit -> unit) ->
+  socket_action A -> A.

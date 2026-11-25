@@ -1,6 +1,6 @@
 (** Bind the checked socket runner to the unchanged Guest memory interface. *)
 From Soma Require Native.
-Import kernel_socket_runtime_native.
+Import kernel_socket_runtime_native kernel_socket_addresses.
 
 Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
@@ -26,4 +26,14 @@ Definition perform {A} := Native.Export (
   poke <- Native.Call_callback poke tt ;;
   @create_program A read peek zero set16 set32 poke).
 
-Definition main := (@create,@perform).
+Definition addresses read write := Native.Export (
+  as_text <- Native.Call_callback show_word tt ;;
+  read_plan <- Native.Call_callback read_plan tt ;;
+  write_plan <- Native.Call_callback write_plan tt ;;
+  encode <- Native.New_callback5 (fun _ domain address length ip port =>
+    Native.Call_callback (run_socket unit) (write,(None,(None,write_plan domain address length ip port)))) ;;
+  decode <- Native.New_callback (fun _ address =>
+    Native.Call_callback (run_socket _) (read,(None,(None,read_plan as_text address)))) ;;
+  Native.Return (decode,encode)).
+
+Definition main := (@create,@perform,addresses).
