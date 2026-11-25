@@ -2982,6 +2982,7 @@ MODULES = {
         "git_without_jj_is_external", "git_with_jj_uses_wrapper", "bare_command_uses_lookup",
         "command_operand_recurses", "command_path_operand_recurses", "command_empty_operand_uses_lookup",
         "text_tools_call_their_selected_provider", "non_tools_use_the_original_fallback",
+        "external_route_uses_the_original_fallback", "command_path_delegates_the_borrowed_tail",
     }, set()),
     "kernel_image": ("kernel_image", {
         "native_image_release_uses_original_iteration", "native_image_bad_preserves_exception_provider",

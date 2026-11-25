@@ -447,6 +447,7 @@
 
 (executable
  (name shell_command_test)
+ (modes exe byte)
  (enabled_if (= %{context_name} "default"))
  (modules shell_command_test ocaml_shell_command_reference)
  (libraries shell_test_support))
@@ -454,7 +455,7 @@
 (rule
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
- (action (run %{exe:shell_command_test.exe})))
+ (action (progn (run %{exe:shell_command_test.exe}) (run %{exe:shell_command_test.bc}))))
 
 (executable
  (name shell_state_test)

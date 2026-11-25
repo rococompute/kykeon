@@ -540,4 +540,21 @@ Definition run_tool {C R : Type} (effects : tool_effects C R)
   | _ => unselected tt
   end.
 
-Definition main := (classify, @run_tool).
+Definition run_direct {I U O R : Type}
+    (zero one : unit -> R)
+    (command : I -> list string -> U -> O -> R)
+    (run_source : I -> string -> U -> O -> R)
+    (join : string -> list string -> string) separator
+    (tail : list string -> list string)
+    (owner : I) (input : U) (output : O) kind args
+    (remaining : builtin_kind -> R) : R :=
+  match kind with
+  | Builtin_true | Builtin_shopt => zero tt
+  | Builtin_false => one tt
+  | Builtin_builtin | Builtin_command_args => command owner args input output
+  | Builtin_command_path => command owner (tail args) input output
+  | Builtin_eval => run_source owner (join separator args) input output
+  | _ => remaining kind
+  end.
+
+Definition main := (classify, @run_tool, @run_direct).

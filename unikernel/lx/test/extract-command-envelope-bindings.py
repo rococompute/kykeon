@@ -18,8 +18,13 @@ def instrument(text):
 if __name__=='__main__':
  source=Path(sys.argv[1]).read_text()
  start=source.index('let command_name_native =')
- end=source.index('      | Command.Builtin_true ->',start)
- text=source[start:end]
+ direct = "      Command.run_direct "
+ if direct in source[start:]:
+  end = source.index(direct,start)
+  text = source[start:end] + "      dispatch io argv name args kind ctx fail stdin out)"
+ else:
+  end = source.index('      | Command.Builtin_true ->',start)
+  text = source[start:end]
  # PATH lookup was independently migrated before this envelope. Include its
  # exact current primitive dictionary, retaining the same observed leaves.
  path_start=source.index('let scope_path_factory =')

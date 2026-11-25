@@ -30,3 +30,17 @@ Theorem non_tools_use_the_original_fallback : forall C R
   (effects : tool_effects C R) unselected context args,
   run_tool effects unselected Builtin_external context args = unselected tt.
 Proof. reflexivity. Qed.
+
+Theorem external_route_uses_the_original_fallback {I U O R : Type}
+    zero one command script join delimiter tail (owner : I) (input : U) (output : O) args
+    (fallback : builtin_kind -> R) :
+  run_direct zero one command script join delimiter tail owner input output Builtin_external args fallback =
+  fallback Builtin_external.
+Proof. reflexivity. Qed.
+
+Theorem command_path_delegates_the_borrowed_tail {I U O R : Type}
+    zero one command script join delimiter tail (owner : I) (input : U) (output : O) args
+    (fallback : builtin_kind -> R) :
+  run_direct zero one command script join delimiter tail owner input output Builtin_command_path args fallback =
+  command owner (tail args) input output.
+Proof. reflexivity. Qed.

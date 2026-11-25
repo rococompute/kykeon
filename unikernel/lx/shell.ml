@@ -323,15 +323,18 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
   match Shell_command_envelope.enter_with command_name_native io argv with
   | Shell_command_envelope.Empty -> Lwt.return 0
   | Shell_command_envelope.Selected(name,args) -> (
-      match Command.classify (fun () -> path_lookup "jj" <> None) name args with
-      | Command.Builtin_true -> Lwt.return 0
-      | Command.Builtin_false -> Lwt.return 1
-      | Command.Builtin_builtin -> command io args ~stdin out
+      let kind = Command.classify (fun () -> path_lookup "jj" <> None) name args in
+      Command.run_direct (fun () -> Lwt.return 0) (fun () -> Lwt.return 1)
+        (fun io argv stdin out -> command io argv ~stdin out)
+        (fun io source stdin out -> run_script io source ~stdin out)
+        String.concat " " List.tl io stdin out kind args (function
+      | (Command.Builtin_true | Command.Builtin_false | Command.Builtin_builtin |
+         Command.Builtin_command_args | Command.Builtin_command_path |
+         Command.Builtin_eval | Command.Builtin_shopt) -> assert false
       (* images that ship jj (/usr/bin/jj) have no git: point agents at jj *)
       | Command.Builtin_git -> fail (jj_for_git args)
       (* the agent's side of its Pantheon node (lx/pinbox.ml) *)
       | Command.Builtin_pantheon_inbox -> Pinbox.run (ctx ()) args
-      | Command.Builtin_eval -> run_script io (String.concat " " args) ~stdin out
       | Command.Builtin_source ->
           Shell_scope.run_prepared_source argv
             (scope_source_effects io out (fun text -> run_script io text ~stdin out)) name args
@@ -358,9 +361,6 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_trap -> trap_builtin io args
       | Command.Builtin_compgen ->
           Shell_read_completion.complete io out shell_builtins builtins starts_with unlines args
-      | Command.Builtin_shopt ->
-          (* shell state this interpreter does not keep *)
-          Lwt.return 0
       | Command.Builtin_sh ->
           Shell_launch_provider.run io grok_wrapper Cmd.no_input (read_path io) (read_fd io)
             (subshell io) script_exit (fun text (stdin,out) -> run_script io text ~stdin out)
@@ -425,8 +425,6 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_cp ->
           Shell_vfs_commands.run_copy io out (abs io) copy_node name args
       | Command.Builtin_type -> Shell_lookup.type_command (lookup_effects io out path_lookup) args
-      | Command.Builtin_command_args -> command io args ~stdin out
-      | Command.Builtin_command_path -> command io (List.tl args) ~stdin out
       | Command.Builtin_which -> Shell_lookup.which_command (lookup_effects io out path_lookup) name args
       | Command.Builtin_env ->
           Shell_scope.environment_dispatch (stdin, out, io, argv) Shell_scope.environment_prepare
@@ -472,7 +470,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_yes ->
           (* A pipe holds the command's whole output: retain the original 1000 lines. *)
           Fun.id (Shell_lines.yes lines_text_effects (fun text -> out.o text) (lines_literals ()) args)
-      | Command.Builtin_external -> external_ io argv ~stdin out)
+      | Command.Builtin_external -> external_ io argv ~stdin out))
 
 and external_ io argv ~stdin out =
   Shell_runtime.external_with runtime_external_native io out argv stdin
