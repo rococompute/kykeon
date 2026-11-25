@@ -37,7 +37,12 @@ actual production ML/Mli files, including ignored artifacts. It accepts only
 current compiler products with matching registered receipt hashes,
 byte-authenticated Root assemblies, and exact copies of checked outer-boot
 renders. It rejects unowned files and tracked OCaml outside production or the
-two explicit test roots. A discarded, ignored single-root logger callable
+two explicit test roots. External platform files emitted by `mirage configure`
+under ignored `unikernel/mirage/` are recorded separately with their hashes,
+alongside the existing build-directory exclusions; they are not claimed as
+Soma products. This main checkout contains two such files (`main.ml` and an
+empty `manifest.ml`), whereas the clean worktree has none. A discarded,
+ignored single-root logger callable
 was removed; the current two-phase logger products remain authenticated.
 
 | Requirement | Evidence |

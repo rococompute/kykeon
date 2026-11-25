@@ -17,9 +17,17 @@ def audit(root=ROOT):
    products[name]=digest;owners.setdefault(name,[]).append(module)
  outer={name+'.ml':name+'.rendered'for name in ['boot_outer_setup','boot_outer_execution','boot_outer_services','boot_outer_arguments','boot_outer_logging','boot_outer_net']}
  outer['unikernel.ml']='boot_outer_coordinator.rendered'
- inventory=[]
+ inventory=[];platform_outputs=[]
+ # `mirage configure -t hvt` (unikernel/Makefile's dune.build rule)
+ # writes external platform glue here. Like _build, this is an ignored
+ # generator output directory, not Kykeon's checked Source tree. Record it
+ # separately rather than claiming its files are Soma compiler products.
+ for path in sorted((root/'unikernel/mirage').rglob('*')):
+  if path.is_file()and path.suffix in {'.ml','.mli'}:
+   platform_outputs.append({'file':str(path.relative_to(root)),'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
  for directory,children,files in os.walk(root/'unikernel'):
   children[:]=[name for name in children if name not in {'test','duniverse','_build','dist','.git'}]
+  if Path(directory)==root/'unikernel':children[:]=[name for name in children if name!='mirage']
   for name in sorted(files):
    path=Path(directory)/name
    if path.suffix not in {'.ml','.mli'}:continue
@@ -59,7 +67,7 @@ def audit(root=ROOT):
  for path in proof_files:
   if re.search(r'(?m)^\s*(?:Axiom|Axioms|Admitted|admit)\b',path.read_text()):raise ValueError('unproved Source declaration: '+path.name)
  report={key:details[key]for key in ['receipts','source_hashes','product_hashes','contracts']}
- report.update(handwritten_production_lines=0,production_ml_mli_files=len(inventory),unique_compiler_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),inventory=sorted(inventory,key=lambda v:v['file']))
+ report.update(handwritten_production_lines=0,production_ml_mli_files=len(inventory),unique_compiler_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),external_mirage_build_outputs=platform_outputs,inventory=sorted(inventory,key=lambda v:v['file']))
  print(f"Complete ownership: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; zero handwritten production OCaml.")
  return report
 def main():
