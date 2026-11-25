@@ -1,3 +1,4 @@
+(copy_files# ../descriptor_readiness_projection.py)
 (rule
  (targets kernel_small.ml kernel_small.mli uint63.ml soma_nat.ml soma_effect.ml soma_handles.ml)
  (deps ../../kernel_small.ml ../../kernel_small.mli ../../uint63.ml ../../soma_nat.ml ../../soma_effect.ml ../../soma_handles.ml)
@@ -10,7 +11,7 @@
   (copy ../../soma_nat.ml soma_nat.ml))))
 (rule
  (target small_production.ml)
- (deps extract-small.py ../../kernel.ml ../../kernel_syscall_providers.ml
+ (deps extract-small.py descriptor_readiness_projection.py ../../kernel.ml ../../kernel_syscall_providers.ml
        ../../kernel_mapping_provider.ml ../../kernel_mapping_provider_bindings.ml
        ../../kernel_shared_maps.ml ../../kernel_shared_maps_bindings.ml
        ../ocaml_kernel_image_logging_original.txt ../../kernel_root_base.ml ../../kernel_root_base_bindings.ml)

@@ -1058,3 +1058,5 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_syscall_effects_root.rendered
 
 /unikernel/lx/shell_command_runtime_root.rendered
+
+/unikernel/lx/kernel_descriptor_readiness_root.rendered

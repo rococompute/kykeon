@@ -238,6 +238,8 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_descriptor_readiness_root
+	python3 ../soma/render-kernel-descriptor-readiness.py --write
 	python3 ../soma/generate-allocator.py --module kernel_syscall_effects_root
 	python3 ../soma/render-kernel-syscall-effects.py --write
 	python3 ../soma/generate-allocator.py --module kernel_lifecycle_root

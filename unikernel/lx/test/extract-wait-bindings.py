@@ -4,8 +4,9 @@ from pathlib import Path
 import sys
 import re
 from syscall_effects_projection import boxed_source
+from descriptor_readiness_projection import boxed_wait
 source = Path(sys.argv[1]).read_text()
-wait = source[source.index("let wait_effects ="):source.index("let (apply_abi_writes, ts_ns)")]
+wait = boxed_wait(source)
 # Later syscall helpers may be inserted before [syscall]; copy only this
 # top-level binding so its host fixture stays independent of their primitives.
 futex_source=boxed_source(source,"futex")

@@ -1,0 +1,77 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import kernel_proc_layout_native kernel_process_access_primitives net_state_native kernel_objects_native kernel_flow_provider_primitives tty_screen_storage tty_stream_storage kernel_descriptor_provider_primitives kernel_descriptor_api_primitives kernel_shared_maps_native kernel_ready_primitives process_wait_protocol kernel_event_providers_native kernel_wait_root_primitives kernel_root_base_primitives kernel_process_access kernel_flow_provider kernel_descriptor_api kernel_shared_maps kernel_ready_native kernel_event_providers kernel_wait_root kernel_root_base kernel_small kernel_policy kernel_sysio kernel_process kernel_memory kernel_ready kernel_events.
+Local Abbreviation word := PrimInt63.int.
+OCaml Native Record Alias live_fields := kernel_process_access.operations As "Kernel_process_access.operations".
+OCaml Native External Type condition (A:Type) := "Lwt_condition.t".
+OCaml Native External Type mutex := "Lwt_mutex.t".
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Ltac result_type typ := lazymatch typ with _ -> ?rest => result_type rest | _ => exact typ end.
+Local Definition registers_signature : Type := ltac:(let typ := type of kernel_root_base.registers in let typ := raw_signature typ in exact typ).
+OCaml Native External Value registers : registers_signature := "Kernel_root_base.registers".
+Local Definition unsigned_signature : Type := ltac:(let typ := type of kernel_policy.u32 in let typ := raw_signature typ in exact typ).
+OCaml Native External Value unsigned : unsigned_signature := "Policy.u32".
+Local Definition signed_signature : Type := ltac:(let typ := type of kernel_policy.s32 in let typ := raw_signature typ in exact typ).
+OCaml Native External Value signed : signed_signature := "Policy.s32".
+Local Definition fields_signature : Type := ltac:(let typ := type of kernel_process_access.fields in let typ := raw_signature typ in exact typ).
+OCaml Native External Value fields : fields_signature := "Kernel_process_access.fields".
+Local Definition close_entry_signature : Type := ltac:(let typ := type of kernel_flow_provider.async_close in let typ := raw_signature typ in exact typ).
+Local Definition configured_entry_signature : Type := ltac:(let typ := type of kernel_descriptor_api.configured in let typ := raw_signature typ in exact typ).
+OCaml Native External Value configured_entry : configured_entry_signature := "Kernel_descriptor_api.configured".
+Local Definition native_close_type : Type := ltac:(let typ := eval unfold close_entry_signature in close_entry_signature in argument_type typ 0).
+Local Definition descriptor_close_type : Type := ltac:(let typ := eval unfold configured_entry_signature in configured_entry_signature in argument_type typ 0).
+OCaml Native External Value close_entry : native_close_type -> descriptor_close_type := "Kernel_flow_provider.async_close".
+Local Definition descriptor_entry_signature : Type := ltac:(let typ := type of kernel_descriptor_api.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value descriptor_entry : descriptor_entry_signature := "Kernel_descriptor_api.make".
+Local Definition pipe_capacity_signature : Type := ltac:(let typ := type of kernel_policy.pipe_capacity in let typ := raw_signature typ in exact typ).
+OCaml Native External Value pipe_capacity : pipe_capacity_signature := "Policy.pipe_capacity".
+Local Definition shared_entry_signature : Type := ltac:(let typ := type of kernel_shared_maps.shared in let typ := raw_signature typ in exact typ).
+OCaml Native External Value shared_entry : shared_entry_signature := "Kernel_shared_maps.shared".
+Local Definition ready_entry_signature : Type := ltac:(let typ := type of kernel_ready_native.assemble in let typ := raw_signature typ in exact typ).
+OCaml Native External Value ready_entry : ready_entry_signature := "Kernel_ready_native.assemble".
+Local Definition classify_signature : Type := ltac:(let typ := type of kernel_event_providers.readiness_classifier in let typ := raw_signature typ in exact typ).
+Local Definition ready_classifier_type : Type := ltac:(let typ := eval unfold ready_entry_signature in ready_entry_signature in argument_type typ 0).
+OCaml Native External Value classify : ready_classifier_type := "Kernel_event_providers.readiness_classifier".
+Local Definition native_wait_fields_signature : Type := ltac:(let typ := type of kernel_wait_root.native_fields in let typ := raw_signature typ in exact typ).
+OCaml Native External Value native_wait_fields : native_wait_fields_signature := "Kernel_wait_root.native_fields".
+Local Definition wait_entry_signature : Type := ltac:(let typ := type of (@kernel_wait_root.wait_setup kernel_proc_layout_native.thread (condition unit)) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value wait_entry : wait_entry_signature := "Kernel_wait_root.wait_setup".
+Local Definition abi_signature : Type := ltac:(let typ := type of kernel_root_base.abi in let typ := raw_signature typ in exact typ).
+OCaml Native External Value abi : abi_signature := "Kernel_root_base.abi".
+Local Definition close_operators_type : Type := ltac:(let typ := eval unfold close_entry_signature in close_entry_signature in argument_type typ 0).
+OCaml Native External Value close_operators : close_operators_type := "Kernel_flow_runtime.native_operators".
+Local Definition notify_type : Type := ltac:(let typ := eval unfold configured_entry_signature in configured_entry_signature in argument_type typ 1).
+OCaml Native External Value notify : notify_type := "notify".
+Local Definition poke_type : Type := ltac:(let typ := eval unfold shared_entry_signature in shared_entry_signature in argument_type typ 1).
+OCaml Native External Value poke : poke_type := "Guest.poke".
+Local Definition clock_type : Type := ltac:(let typ := eval unfold ready_entry_signature in ready_entry_signature in argument_type typ 1).
+OCaml Native External Value clock : clock_type := "mono_ns".
+Local Definition changed_type : Type := ltac:(let typ := eval unfold wait_entry_signature in wait_entry_signature in argument_type typ 4).
+OCaml Native External Value changed : changed_type := "changed".
+Local Definition sleep_type : Type := ltac:(let typ := eval unfold wait_entry_signature in wait_entry_signature in argument_type typ 5).
+OCaml Native External Value sleep : sleep_type := "sleep_ns".
+Local Definition pick_type : Type := ltac:(let typ := eval unfold wait_entry_signature in wait_entry_signature in argument_type typ 6).
+OCaml Native External Value pick : pick_type := "Lwt.pick".
+Local Definition readiness_type : Type := ltac:(let typ := eval unfold ready_entry_signature in ready_entry_signature in result_type typ).
+OCaml Native External Value poll : readiness_type -> kernel_objects_native.obj -> Native.triple bool bool bool := "Kernel_ready.poll_obj".
+OCaml Native External Value mask : readiness_type -> kernel_objects_native.obj -> word -> word := "Kernel_ready.mask_for".
+OCaml Native External Value generation : readiness_type -> kernel_objects_native.obj -> word := "Kernel_ready.gen_of".
+OCaml Native External Value event : readiness_type -> kernel_objects_native.epi -> word := "Kernel_ready.epi_events".
+OCaml Native Callable deliverable_call := kernel_proc_layout_native.thread -> bool.
+OCaml Native External Defaulted Function deliverable : kernel_proc_layout_native.thread -> bool := "Kernel_wait_root.signal_reader" Using deliverable_call.
+OCaml Native Callable condition_wait_call Optional mutex := forall (mutex:option mutex), condition unit -> promise unit.
+OCaml Native External Defaulted Function await_change : condition unit -> promise unit := "Lwt_condition.wait" Using condition_wait_call.
+Local Definition invalid_word_type : Type := ltac:(let typ := eval unfold configured_entry_signature in configured_entry_signature in argument_type typ 2).
+OCaml Native Assertion Factory invalid_word : unit -> invalid_word_type := 87 15.
+Local Definition invalid_unit_type : Type := ltac:(let typ := eval unfold configured_entry_signature in configured_entry_signature in argument_type typ 3).
+OCaml Native Assertion Factory invalid_unit : unit -> invalid_unit_type := 87 40.
+Local Definition invalid_argument_type : Type := ltac:(let typ := eval unfold descriptor_entry_signature in descriptor_entry_signature in argument_type typ 1).
+OCaml Native Assertion Function Factory invalid_argument : unit -> invalid_argument_type := 89 66.
+OCaml Native Callable tty_write_call := kernel_objects_native.terminal -> string -> unit.
+OCaml Native External Defaulted Function tty_write : kernel_objects_native.terminal -> string -> unit := "Tty.write" Using tty_write_call.

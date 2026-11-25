@@ -1,0 +1,77 @@
+(* Test-only typed observers around actual original and generated assemblies. *)
+open Kernel_proc_layout.Layout
+open Kernel_objects.Layout
+module Policy=Kernel_policy
+module Mirage_mtime=struct let elapsed_ns()=0L end
+module Mirage_ptime=struct let now()=Ptime.epoch end
+let require name value=if not value then failwith name
+let stages=ref [] and failure=ref None
+let fault=Failure "descriptor/readiness leaf"
+let context:string Lwt.key=Lwt.new_key()
+let observations=ref []
+let record name=stages:=name:: !stages;if !failure=Some name then raise fault
+let leaf name values=observations:=(name,values,Lwt.get context):: !observations
+module Kernel_root_base=struct
+ let registers=((fun (th:thread) index->leaf "get-register"[th.ctx;index];index),
+   (fun (th:thread) index value->leaf "set-register"[th.ctx;index;value]))
+ let abi=(((fun random writes->ignore random;ignore writes),
+   (fun address->leaf "timespec"[address];Some address)),
+   ((fun address value->leaf "write-timespec"[address;value]),
+    (fun address->leaf "uname"[address])))
+end
+module Build()=struct
+ let changed= Lwt_condition.create()
+ let now=ref 100
+ let mono_ns()=leaf "clock"[!now];!now
+ let sleepers=ref []
+ let sleep_ns ns=leaf "sleep"[ns];let promise,wake=Lwt.task()in sleepers:=(promise,wake):: !sleepers;promise
+ let notify()=leaf "notify"[];Lwt_condition.broadcast changed()
+ let writes=ref []
+ module Guest=struct
+  include Guest
+  let get context index=leaf "get-context"[context;index];index
+  let set context index value=leaf "set-context"[context;index;value]
+  let poke address text=leaf "poke"[address;String.length text];writes:=(address,text):: !writes
+ end
+ let invalid_word_seen=ref None and invalid_unit_seen=ref None and invalid_argument_seen=ref None
+ let configured_seen=ref None and made_seen=ref None and close_seen=ref None
+ let shared_seen=ref None and ready_seen=ref None and wait_seen=ref None
+ let classify_seen=ref None and deliverable_seen=ref None and await_seen=ref None
+ module Kernel_flow_provider=struct
+  include Kernel_flow_provider
+  let async_close operators=record "close";
+   require "native close operators borrowed"(operators==Kernel_flow_runtime.native_operators);
+   let value=Kernel_flow_provider.async_close operators in close_seen:=Some value;value
+ end
+ module Kernel_descriptor_api=struct
+  include Kernel_descriptor_api
+  let configured close changed invalid_word invalid_unit=record "configured";
+   require "descriptor close and notifier borrowed"((match !close_seen with Some value->value==close|None->false)&&changed==notify);
+   invalid_word_seen:=Some invalid_word;invalid_unit_seen:=Some invalid_unit;
+   let value=Kernel_descriptor_api.configured close changed invalid_word invalid_unit in configured_seen:=Some value;value
+  let make factory invalid=record "descriptors";
+   require "descriptor factory borrowed"(match !configured_seen with Some value->factory==value|None->false);
+   invalid_argument_seen:=Some invalid;
+   let value=Kernel_descriptor_api.make factory invalid in made_seen:=Some value;value
+ end
+ module Kernel_shared_maps=struct
+  include Kernel_shared_maps
+  let shared table poke=record "shared";
+   require "shared guest primitive borrowed"(poke==Guest.poke);
+   let value=Kernel_shared_maps.shared table poke in shared_seen:=Some(table,value);value
+ end
+ module Kernel_ready_native=struct
+  include Kernel_ready_native
+  let assemble classify clock=record "readiness";
+   require "readiness classifier and clock borrowed"(classify==Kernel_event_providers.readiness_classifier&&clock==mono_ns);
+   classify_seen:=Some classify;
+   let value=Kernel_ready_native.assemble classify clock in ready_seen:=Some value;value
+ end
+ module Kernel_wait_root=struct
+  include Kernel_wait_root
+  let wait_setup alive deliverable clock await changed_value sleep pick=record "wait";
+   let native_alive,_=Kernel_wait_root.native_fields in
+   require "wait fields/clock/condition/sleep/pick borrowed"(alive==native_alive&&clock==mono_ns&&changed_value==changed&&sleep==sleep_ns&&pick==Lwt.pick);
+   deliverable_seen:=Some deliverable;await_seen:=Some await;
+   let value=Kernel_wait_root.wait_setup alive deliverable clock await changed_value sleep pick in wait_seen:=Some value;value
+ end

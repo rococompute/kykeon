@@ -1,0 +1,61 @@
+(** Initialize descriptor, shared-map, readiness and waiting providers.
+    Policies stay in the checked producers; the public wait remains polymorphic. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List.
+Import kernel_descriptor_readiness_root_primitives.
+Local Abbreviation word := PrimInt63.int.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ registers <- raw registers ;;
+ unsigned <- raw unsigned ;;
+ signed <- raw signed ;;
+ fields <- raw fields ;;
+ close_entry <- raw close_entry ;;
+ configured_entry <- raw configured_entry ;;
+ descriptor_entry <- raw descriptor_entry ;;
+ pipe_capacity <- raw pipe_capacity ;;
+ shared_entry <- raw shared_entry ;;
+ ready_entry <- raw ready_entry ;;
+ classify <- raw classify ;;
+ native_wait_fields <- raw native_wait_fields ;;
+ wait_entry <- raw wait_entry ;;
+ abi <- raw abi ;;
+ close_operators <- raw close_operators ;;
+ notify <- raw notify ;;
+ poke <- raw poke ;;
+ clock <- raw clock ;;
+ changed <- raw changed ;;
+ sleep <- raw sleep ;;
+ pick <- raw pick ;;
+ poll <- raw poll ;;
+ mask <- raw mask ;;
+ generation <- raw generation ;;
+ event <- raw event ;;
+ deliverable <- raw deliverable ;;
+ await_change <- raw await_change ;;
+ invalid_word <- raw invalid_word ;;
+ invalid_unit <- raw invalid_unit ;;
+ invalid_argument <- raw invalid_argument ;;
+ tty_write <- raw tty_write ;;
+ let get_fd := kernel_process_access.live_fd fields in
+ let close := close_entry close_operators in
+ let descriptor_factory := configured_entry close notify (invalid_word tt) (invalid_unit tt) in
+ let descriptor_operations := descriptor_entry descriptor_factory (invalid_argument tt) in
+ shared_maps <- @Native.New_table word (list (Native.triple word word word)) 8%uint63 ;;
+ let shared := shared_entry shared_maps poke in
+ let readiness := ready_entry classify clock in
+ let poll_obj object := poll readiness object in
+ let ready_mask object mask_value := mask readiness object mask_value in
+ let gen_of object := generation readiness object in
+ let epi_events entry := event readiness entry in
+ let '(alive,interrupt) := native_wait_fields in
+ let wait := wait_entry alive deliverable clock await_change changed sleep pick in
+ let '(reg,set_reg) := registers in
+ let '(descriptor,(fd,(allocate,(install,(open_object,(close_object,(close_fd,close_cloexec))))))) := descriptor_operations in
+ let '(ranges,(lookup,(mirror_effects,mirror_write))) := shared in
+ let '((apply_abi,timespec),(write_timespec,uname)) := abi in
+ Native.Return (reg,(set_reg,(unsigned,(signed,(fields,(get_fd,(close,(descriptor_factory,(descriptor,(fd,(allocate,(install,(open_object,(close_object,(close_fd,(close_cloexec,(pipe_capacity,(shared_maps,(ranges,(lookup,(mirror_effects,(mirror_write,(readiness,(poll_obj,(ready_mask,(gen_of,(epi_events,(deliverable,(alive,(interrupt,(wait,(apply_abi,(timespec,(write_timespec,(uname,tty_write)))))))))))))))))))))))))))))))))))).
+Definition main := body.

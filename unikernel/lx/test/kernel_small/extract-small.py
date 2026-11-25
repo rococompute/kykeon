@@ -7,6 +7,7 @@ the actual concrete root is compiled and exercised by kernel_image_mapping_root_
 from pathlib import Path
 import sys
 import re
+from descriptor_readiness_projection import validate_shared
 
 def extract(source, providers, mapping, mapping_bindings, shared, shared_bindings, frozen_logging, root_base=None, root_bindings=None):
  def between(a,b):
@@ -31,7 +32,7 @@ def extract(source, providers, mapping, mapping_bindings, shared, shared_binding
    if found is None:raise RuntimeError("Unexpected checked clock primitive: "+name)
    return found[1]
   sleep='let sleep_ns = '+native('sleep_with')+' '+native('duration')+' '+native('sleep')
- assert "Kernel_shared_maps.shared shared_maps Guest.poke" in source
+ validate_shared(source)
  for leaf in ("Kernel_small.ranges", "List.map", "Hashtbl.find_opt"):
   assert "fun a0 -> " + leaf in shared_bindings, leaf
  assert re.search(r"\branges_for collect map \((?:Obj\.magic )?find table\d*\)", shared)

@@ -1523,7 +1523,7 @@
 
 (rule
  (targets kernel_wait_production_bridge.ml)
- (deps ../kernel.ml extract-wait-bindings.py syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
+ (deps ../kernel.ml extract-wait-bindings.py descriptor_readiness_projection.py ocaml_kernel_descriptor_readiness_root_original.txt syscall_effects_projection.py ocaml_kernel_syscall_effects_root_original.txt)
  (action (run python3 %{dep:extract-wait-bindings.py} %{dep:../kernel.ml} %{targets})))
 
 (executable
@@ -1734,7 +1734,7 @@
 (rule
  (targets kernel_ready_bindings.ml)
  (enabled_if (= %{context_name} "default"))
- (deps ../kernel.ml extract-ready-bindings.py)
+ (deps ../kernel.ml extract-ready-bindings.py descriptor_readiness_projection.py)
  (action (run python3 %{dep:extract-ready-bindings.py} %{dep:../kernel.ml} %{targets})))
 
 (rule
@@ -2131,7 +2131,7 @@
 
 (rule
  (targets kernel_flow_native.ml kernel_flow_bindings.ml kernel_flow_observed_bindings.ml)
- (deps ../kernel.ml extract-flow-bindings.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
+ (deps ../kernel.ml extract-flow-bindings.py descriptor_readiness_projection.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
  (action (run python3 %{dep:extract-flow-bindings.py} %{dep:../kernel.ml}
   kernel_flow_native.ml kernel_flow_bindings.ml kernel_flow_observed_bindings.ml)))
 
@@ -3314,3 +3314,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_command_runtime_root_test.exe}) (run %{exe:shell_command_runtime_root_test.bc}))))
+
+(rule
+ (target kernel_descriptor_readiness_root_production.ml)
+ (deps ../kernel.ml extract-kernel-descriptor-readiness-root.py kernel_descriptor_readiness_root_prefix.txt kernel_descriptor_readiness_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-descriptor-readiness-root.py} %{dep:../kernel.ml}
+  %{dep:kernel_descriptor_readiness_root_prefix.txt} %{dep:kernel_descriptor_readiness_root_suffix.txt} %{target} current)))
+(rule
+ (target kernel_descriptor_readiness_root_frozen.ml)
+ (deps ocaml_kernel_descriptor_readiness_root_original.txt extract-kernel-descriptor-readiness-root.py kernel_descriptor_readiness_root_prefix.txt kernel_descriptor_readiness_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-descriptor-readiness-root.py} %{dep:ocaml_kernel_descriptor_readiness_root_original.txt}
+  %{dep:kernel_descriptor_readiness_root_prefix.txt} %{dep:kernel_descriptor_readiness_root_suffix.txt} %{target} frozen)))
+(executable
+ (name kernel_descriptor_readiness_root_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_descriptor_readiness_root_test kernel_descriptor_readiness_root_production kernel_descriptor_readiness_root_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_descriptor_readiness_root_test.exe}) (run %{exe:kernel_descriptor_readiness_root_test.bc}))))

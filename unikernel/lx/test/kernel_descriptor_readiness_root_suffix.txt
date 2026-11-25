@@ -1,0 +1,78 @@
+ let ()=
+  let expected_reg,expected_set=Kernel_root_base.registers in
+  require "root registers borrowed"(reg==expected_reg&&set_reg==expected_set&&u32==Policy.u32&&s32==Policy.s32);
+  require "live fields and fd accessor borrowed"(process_fields==Kernel_process_access.fields&&get_fd==process_fields.live_fd);
+  require "descriptor results returned directly"(match !made_seen with Some(d,(f,(a,(i,(o,(c,(close,exec)))))))->d==descriptor_effects&&f==fd_effects&&a==alloc_fd&&i==install_fd&&o==obj_open&&c==obj_close&&close==close_fd&&exec==close_cloexec|None->false);
+  require "shared results returned directly"(match !shared_seen with Some(table,(r,(l,(e,m))))->table==shared_maps&&r==shared_ranges&&l==shared_lookup&&e==sysio_mirror_effects&&m==shared_mirror_write|None->false);
+  require "readiness and wait returned directly"((match !ready_seen with Some value->value==readiness_effects|None->false)&&(match !wait_seen with Some value->value==wait_effects|None->false));
+  require "empty owned shared map"(Hashtbl.length shared_maps=0);
+  require "pipe capacity unchanged"(pipe_cap=Policy.pipe_capacity)
+ let assertion_ids()=let some=function Some value->Obj.repr value|None->failwith "missing assertion"in
+  [some !invalid_word_seen;some !invalid_unit_seen;some !invalid_argument_seen]
+ let assertions()=
+  let catch fn=try fn();failwith "assertion returned"with Assert_failure(file,line,column)->file,line,column in
+  match !invalid_word_seen,!invalid_unit_seen,!invalid_argument_seen with
+  |Some word,Some unit,Some argument->[catch(fun()->ignore(word()));catch unit;catch(fun()->ignore(argument 31))]
+  |_->failwith "missing assertions"
+ let poll= poll_obj
+ let mask= ready_mask
+ let generation=gen_of
+ let event=epi_events
+ let new_proc()={process_state=Kernel_process.initial 71 None(Hashtbl.create 4)(Hashtbl.create 4)}
+ let new_thread proc={tid=71;proc;ctx=0;clear_tid=0;alive=true;sigmask=0;altstack=(0,2,0);pending=[];interrupt=None}
+ let object_of kind={k=kind;fl=2;pos=0;refs=1;opath=""}
+ let fd_probe()=
+  let owner=new_proc()in let obj=object_of Null in
+  let a=install_fd owner obj and b=install_fd ~cloexec:true ~min:7 owner obj in
+  require "descriptor lookup preserves object identity"(match get_fd owner a with Some fd->fd.obj==obj&&not fd.cloexec|None->false);
+  require "optional descriptor labels"(a=0&&b=7&&alloc_fd ~min:7 owner=8);
+  let replacement=Hashtbl.create 4 in
+  owner.process_state<-Kernel_process.with_fds owner.process_state replacement;
+  require "fd reads current process state"(get_fd owner a=None);
+  Hashtbl.replace replacement a {obj;cloexec=false};Hashtbl.replace replacement b {obj;cloexec=true};
+  let override number=number+17 in
+  let effects=descriptor_effects ~table:replacement ~arg:override()in
+  require "descriptor optional override borrowed"(effects.Kernel_descriptor.arg==override);
+  close_cloexec owner;
+  require "cloexec removes only flagged descriptor"(get_fd owner b=None&&get_fd owner a<>None);
+  let closed=close_fd owner a in
+  require "close removes live descriptor"(get_fd owner a=None);
+  a,b,closed,close_fd owner 999,obj.refs
+ let shared_probe()=
+  let entries=[(1024,4,9000);(2048,8,10000)]in Hashtbl.replace shared_maps 71 entries;
+  require "live shared ranges"(shared_ranges 71=[((1024,4),9000);((2048,8),10000)]);
+  let found=shared_lookup 71 1025 2 in
+  shared_mirror_write 71 1025 "abcd";
+  let first= !writes in writes:=[];
+  Hashtbl.replace shared_maps 71 [(1024,8,12000)];shared_mirror_write 71 1025 "second";
+  found,first,!writes
+ let waiting_probe()=
+  let thread=new_thread(new_proc())in
+  let payload=Bytes.of_string "borrowed"in
+  let promise=wait_until thread(fun()->Some payload)in
+  require "generic wait returns borrowed bytes"(match Lwt.state promise with Lwt.Return(`Ok value)->value==payload|_->false);
+  let function_payload()=31 in
+  require "generic wait returns function without boxing"(match Lwt.state(wait_until thread(fun()->Some function_payload))with Lwt.Return(`Ok value)->value==function_payload|_->false);
+  thread.alive<-false;
+  require "dead wait"(Lwt.state(wait_until thread(fun()->None))=Lwt.Return`Dead);
+  thread.alive<-true;thread.pending<-[2];
+  require "signal wait"(Lwt.state(wait_until thread(fun()->None))=Lwt.Return`Intr);
+  thread.pending<-[];now:=200;
+  require "deadline wait"(Lwt.state(wait_until ~deadline:100 thread(fun()->None))=Lwt.Return`Timeout);
+  now:=100;
+  (try ignore(wait_until thread(fun()->raise fault));failwith "condition fault returned"with error->require "condition fault identity"(error==fault));
+  thread.pending<-[2];thread.sigmask<-2;
+  require "masked signal not deliverable"(not(deliverable thread));
+  thread.sigmask<-0;require "live signal mask"(deliverable thread);thread.pending<-[];
+  let result=ref None in
+  let pending=wait_until thread(fun()-> !result)in
+  require "wait starts pending"(Lwt.is_sleeping pending);
+  result:=Some payload;notify();
+  require "condition wake returns borrowed value"(match Lwt.state pending with Lwt.Return(`Ok value)->value==payload|_->false);
+  let cancelled=wait_until thread(fun()->None)in Lwt.cancel cancelled;
+  require "cancellation preserved"(match Lwt.state cancelled with Lwt.Fail Lwt.Canceled->true|_->false);
+  let weak=Weak.create 1 in
+  let[@inline never] invoke()=let input=Bytes.create 1048576 in Weak.set weak 0(Some input);
+   let ready=wait_until thread(fun()->Some input)in ignore(Sys.opaque_identity ready)in
+  invoke();Gc.full_major();Gc.full_major();require "wait payload released"(not(Weak.check weak 0))
+end

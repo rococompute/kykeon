@@ -1,0 +1,50 @@
+let reg, set_reg = Kernel_root_base.registers
+let u32 = Policy.u32
+let s32 = Policy.s32
+
+let process_fields = Kernel_process_access.fields
+let get_fd = process_fields.live_fd
+
+let close_descriptor_flow =
+  Kernel_flow_provider.async_close Kernel_flow_runtime.native_operators
+
+let descriptor_effects_factory =
+  Kernel_descriptor_api.configured close_descriptor_flow notify
+    (fun () -> assert false) (fun () -> assert false)
+let descriptor_effects, (fd_effects, (alloc_fd, (install_fd, (obj_open, (obj_close, (close_fd, close_cloexec)))))) =
+  Kernel_descriptor_api.make descriptor_effects_factory (fun _ -> assert false)
+
+let pipe_cap = Policy.pipe_capacity
+
+(* MAP_SHARED file mappings: the same (file, range) always maps to the same
+   guest memory, so several mappers (SQLite's WAL index, one per connection)
+   see each other's stores.  write(2) on the file is mirrored into them. *)
+let shared_maps : (int, (int * int * int) list) Hashtbl.t = Hashtbl.create 8 (* ino -> (foff, len, addr) *)
+
+module Sysio = Kernel_sysio
+module Sysio_runtime = Kernel_sysio
+let shared_ranges, (shared_lookup, (sysio_mirror_effects, shared_mirror_write)) =
+  Kernel_shared_maps.shared shared_maps Guest.poke
+
+(* Live object fields and native table observation; readiness policy is Source. *)
+let readiness_effects =
+  Kernel_ready_native.assemble Kernel_event_providers.readiness_classifier mono_ns
+let poll_obj o = Kernel_ready.poll_obj readiness_effects o
+let ready_mask o mask = Kernel_ready.mask_for readiness_effects o mask
+let gen_of o = Kernel_ready.gen_of readiness_effects o
+let epi_events e = Kernel_ready.epi_events readiness_effects e
+
+let deliverable th = Kernel_wait_root.signal_reader th
+let wait_alive, set_wait_interrupt = Kernel_wait_root.native_fields
+
+let wait_effects =
+  Kernel_wait_root.wait_setup wait_alive deliverable mono_ns
+    Lwt_condition.wait changed sleep_ns Lwt.pick
+let wait_until ?deadline th condition =
+  Kernel_wait_root.wait_until wait_effects ?deadline th condition
+
+let (apply_abi_writes, ts_ns), (write_ts, uname_buf) = Kernel_root_base.abi
+
+(* ---------------- read / write on objects ---------------- *)
+
+let tty_write t s = Tty.write t s
