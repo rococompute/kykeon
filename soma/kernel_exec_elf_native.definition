@@ -1,0 +1,22 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_proc_layout_native vfs_storage_native elf_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation resolver := (string -> option node).
+OCaml Native External Type claim_space := "Guest.space".
+OCaml Native Polymorphic Variant claim_result :=
+  ["Fresh"; "Shared" : option claim_space; "Private" : option claim_space].
+OCaml Native Callable claim := forall (ino : word), list (Native.triple word word bool) -> claim_result.
+OCaml Native Callable load Optional claim :=
+  forall (claim : option claim) (resolve : resolver), node -> promise image.
+OCaml Native Callable setup_stack :=
+  image -> forall (argv : list string) (envp : list string) (execfn : string), word * (word * word).
+OCaml Native Callable lookup Optional follow :=
+  forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native Apply invoke_lookup : lookup -> option bool -> string -> string -> option node.
+OCaml Native Apply invoke_load : load -> option claim -> resolver -> node -> promise image.
+OCaml Native Apply invoke_stack :
+  setup_stack -> image -> list string -> list string -> string -> word * (word * word).
+OCaml Native External Value borrow : forall A B : Type, Native.callback A B -> A -> B := "Fun.id".

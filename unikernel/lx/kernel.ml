@@ -385,11 +385,11 @@ let run_program ~cwd ~env argv =
 let run_builtin p name argv env = Program_runtime.run_builtin_native program_effects p 0 name argv env
 
 let exec_effects =
+  let load_elf, stack_elf = Kernel_exec_elf.providers Elf.load Vfs.lookup Elf.setup_stack claim_fixed in
   Kernel_exec_provider.make exec_search_effects Guest.r_sp Guest.r_pc Guest.r_pstate Guest.r_tpidr
     builtin_of_node close_cloexec release_vfork run_builtin Elf.head leave_fixed drop_space
     (fun body -> Guest.with_space None body)
-    (fun p node -> Elf.load ~claim:(claim_fixed p) ~resolve:(fun path -> Vfs.lookup ~cwd:"/" path) node)
-    add_map (fun img argv env full -> Elf.setup_stack img ~argv ~envp:env ~execfn:full)
+    load_elf add_map stack_elf
     Mem.alloc Guest.poke Guest.sync_icache set_reg
     (fun full message -> Log.warn (fun f -> f "execve %s: %s" full message))
 let do_execve th path argv env = Exec_runtime.execute exec_effects th path argv env

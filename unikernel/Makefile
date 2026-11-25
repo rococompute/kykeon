@@ -278,6 +278,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_clone_provider
 	python3 ../soma/generate-allocator.py --module kernel_exec
 	python3 ../soma/generate-allocator.py --module kernel_exec_provider
+	python3 ../soma/generate-allocator.py --module kernel_exec_elf
 	python3 ../soma/generate-allocator.py --module kernel_filesystem
 	python3 ../soma/generate-allocator.py --module kernel_network
 	python3 ../soma/generate-allocator.py --module kernel_network_storage
@@ -2270,6 +2271,14 @@ lx/kernel_signal_provider.ml: ../soma/kernel_signal_provider.soma ../soma/kernel
 
 lx/kernel_signal_provider.mli: lx/kernel_signal_provider.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_signal_provider
+
+lx/kernel_exec_elf.ml: ../soma/kernel_exec_elf.soma ../soma/kernel_exec_elf.exp ../soma/kernel_exec_elf_native.definition ../soma/kernel_proc_layout_native.definition ../soma/elf_root_runtime.soma ../soma/elf_root_runtime.exp ../soma/vfs_storage_native.definition ../soma/elf_layout_native.definition ../soma/elf_root_native.definition ../soma/generate-allocator.py lx/elf.ml
+	python3 ../soma/generate-allocator.py --module kernel_exec_elf
+
+lx/kernel_exec_elf.mli: lx/kernel_exec_elf.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_exec_elf
+
+dist/agent.hvt test: lx/kernel_exec_elf.ml lx/kernel_exec_elf.mli
 
 lx/kernel_exec_provider.ml: ../soma/kernel_exec_provider.soma ../soma/kernel_exec_provider.exp ../soma/kernel_proc_layout_native.definition ../soma/vfs_storage_native.definition ../soma/elf_layout_native.definition ../soma/exec_callables.definition ../soma/kernel_exec_provider_primitives.definition ../soma/generate-allocator.py
 	python3 ../soma/generate-allocator.py --module kernel_exec_provider

@@ -954,3 +954,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_process_live.ml
 
 /unikernel/lx/kernel_process_live.mli
+
+/unikernel/lx/kernel_exec_elf.ml
+/unikernel/lx/kernel_exec_elf.mli
+/unikernel/lx/kernel_exec_elf_native_*.manifest
