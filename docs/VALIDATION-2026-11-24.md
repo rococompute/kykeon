@@ -34,3 +34,23 @@ Checks run on macOS with OCaml 5.5.2 (`kykeon` switch), release profile:
 
 No new guest image was booted as part of this integration. Remaining Mini draft
 branches are checkpoints rather than validated production changes.
+
+## Reviewed Kernel draft integrations
+
+The clock/register/ABI, guest system/wait/futex, Program label providers,
+network wiring and descriptor setup checkpoints were adapted onto the combined
+release without reverting its newer providers. Their assumptions were audited
+and their products freshly extracted with Soma `972ec7f24b`.
+
+The original system fixture uses unit owners; an explicit unit annotation now
+keeps its actual production bridge monomorphic after provider partial
+application. No production types or frozen original bodies changed for that fix.
+
+Production Lx typechecks and native/bytecode ABI, wait/futex, system, signal
+calls, Program, network, descriptor and descriptor-native suites passed. The
+pulled `5b97e5a0` release also completed the entire `@lx/test/all` and
+`@lx/test/runtest` host gate successfully on this Mac.
+
+Current audit: 308 receipts, 1,516 source hashes, 4,190 products, 2,995 local
+contracts, 784 handwritten production lines in Kernel/Shell, zero adapters.
+The memory-root and further Shell runner/provider drafts remain separate.
