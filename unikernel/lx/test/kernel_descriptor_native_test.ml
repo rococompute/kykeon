@@ -117,12 +117,9 @@ let () =
 
 let () =
  let module O = Kernel_proc_layout.Layout in
- let get_object,(cloexec,(word,(kind,(pipe_word,flow)))) = Kernel_descriptor_native.providers in
  let invalid () = assert false in
- let factory =
-   Kernel_descriptor_provider.make get_object cloexec word kind pipe_word flow
-     (fun _ _ -> invalid ()) (fun () -> ()) (fun _ _ -> invalid ()) (fun _ -> invalid ())
-     (fun _ _ -> invalid ()) (fun _ _ -> invalid ()) (fun _ _ _ _ -> invalid ()) invalid invalid in
+ let factory = Kernel_descriptor_api.configured
+   (fun _ _ -> invalid ()) (fun () -> ()) invalid invalid in
  let describe, (prepare, (allocate, (install, (acquire, (release, (close, sweep)))))) =
    Kernel_descriptor_api.make factory (fun _ -> invalid ()) in
  let table = Hashtbl.create 8 in

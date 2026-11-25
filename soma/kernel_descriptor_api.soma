@@ -32,4 +32,13 @@ Definition make factory invalid :=
         ((fun owner number => close (normal owner) number),
          (fun owner => filter_table (fun _ entry => filter (normal owner) entry) (table owner)))))))))).
 
-Definition main := make.
+Definition configured close_flow notify invalid_word invalid_unit := Native.Export (
+  fields <- raw selectors ;;
+  configure <- raw make_provider ;;
+  write16 <- raw guest_write16 ;; read32 <- raw guest_read32 ;; write32 <- raw guest_write32 ;;
+  peek <- raw guest_read_bytes ;; poke <- raw guest_write_bytes ;;
+  let '(object,(cloexec,(value,(kind,(pipe,flow))))) := fields in
+  Native.Return (configure object cloexec value kind pipe flow close_flow notify
+    write16 read32 write32 peek poke invalid_word invalid_unit)).
+
+Definition main := (make, configured).
