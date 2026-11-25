@@ -2,7 +2,8 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String.
-Import shell_command_tools_primitives.
+Import shell_io_native shell_command_tools_primitives.
+Local Abbreviation writer := (string -> promise unit).
 
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
   (at level 100, p at next level, right associativity).
@@ -36,4 +37,46 @@ Definition tools (head tail : context -> list string -> promise PrimInt63.int) :
        (tac,(rev,(paste,(comm,(diff,(cmp,(mktemp,date))))))))))))))))))))) ;;
     Native.Return (route effects)).
 
-Definition main := tools.
+Definition echo_to := Native.Export (
+  stdout <- Native.Call_callback utility_stdout tt ;;
+  Native.Return (fun
+    (run : utility_strings -> (string -> (string * bool)%type) -> writer ->
+      list string -> promise PrimInt63.int)
+    native escapes owner args =>
+    run native escapes (fun text => stdout owner text) args)).
+
+Definition printf_to := Native.Export (
+  stdout <- Native.Call_callback utility_stdout tt ;;
+  stderr <- Native.Call_callback utility_stderr tt ;;
+  Native.Return (fun
+    (run : (string -> list string -> (string * list string)%type) ->
+      (string -> string -> unit) -> writer -> writer -> list string -> promise PrimInt63.int)
+    format assign owner args =>
+    run format assign (fun text => stdout owner text) (fun text => stderr owner text) args)).
+
+Definition path_to := Native.Export (
+  stdout <- Native.Call_callback utility_stdout tt ;;
+  stderr <- Native.Call_callback utility_stderr tt ;;
+  Native.Return (fun
+    (run : (utility_strings -> string -> string) -> utility_strings ->
+      writer -> writer -> list string -> promise PrimInt63.int)
+    strip native owner args =>
+    run strip native (fun text => stdout owner text) (fun text => stderr owner text) args)).
+
+Definition pwd_to (cwd : shell_state (command (reference string)) -> string)
+    (append : string -> string -> string) newline owner output := Native.Export (
+  state <- Native.Call_callback utility_state tt ;;
+  stdout <- Native.Call_callback utility_stdout tt ;;
+  Native.Promise_map
+    (fun _ => stdout output (append (cwd (state owner)) newline))
+    (fun _ => Native.Export (Native.Return 0%uint63))).
+
+Definition nl_route
+    (run : line_input -> line_output -> list string -> promise PrimInt63.int)
+    nonempty get filter stdin read_path text texts stdout stderr args := Native.Export (
+  strings <- Native.Call_callback build_line_strings (nonempty,get) ;;
+  input <- Native.Call_callback build_line_input (strings,(filter,(stdin,read_path))) ;;
+  finish <- Native.Call_callback build_line_output (text,(texts,(stdout,stderr))) ;;
+  Native.tail_invoke (fun _ => run input finish args)).
+
+Definition main := (tools,echo_to,printf_to,path_to,pwd_to,nl_route).

@@ -1,0 +1,20 @@
+      | Command.Builtin_echo ->
+          Shell_utilities.run_echo Shell_utilities.native_strings echo_escapes (fun text -> out.o text) args
+      | Command.Builtin_printf ->
+          Shell_utilities.run_printf printf_format (set_var io)
+            (fun text -> out.o text) (fun text -> out.e text) args
+      | Command.Builtin_pwd -> out.o (io.state.State.state_cwd ^ "\n") >|= fun () -> 0
+      | Command.Builtin_nl ->
+          Shell_lines.nl {
+            strings={Shell_lines.nonempty=(fun text -> text <> "");get=String.get};filter=List.filter;stdin;
+            read_path=(fun path -> read_path io path);
+          } {
+            text=lines_text_effects;texts=lines_literals ();
+            stdout=(fun text -> out.o text);stderr=(fun text -> out.e text);
+          } args
+      | Command.Builtin_basename ->
+          Shell_utilities.run_basename Shell_utilities.strip_factory Shell_utilities.native_strings
+            (fun text -> out.o text) (fun text -> out.e text) args
+      | Command.Builtin_dirname ->
+          Shell_utilities.run_dirname Shell_utilities.strip_factory Shell_utilities.native_strings
+            (fun text -> out.o text) (fun text -> out.e text) args
