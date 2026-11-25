@@ -1,0 +1,25 @@
+(** Bind the Kernel's concrete clock, register and ABI primitives once. *)
+From Soma Require Import Native.
+Import kernel_root_base_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition clocks := Native.Export (
+  build <- raw clock ;;
+  mono <- raw monotonic ;; convert_mono <- raw number ;;
+  real <- raw realtime ;; convert_real <- raw to_seconds ;;
+  schedule <- raw sleep_with ;; convert_duration <- raw duration ;; delay <- raw sleep ;;
+  Native.Return (build mono convert_mono real convert_real, schedule convert_duration delay)).
+
+Definition registers := Native.Export (
+  build <- raw register_io ;;
+  read <- raw guest_read ;; store <- raw guest_store ;;
+  Native.Return (build read store)).
+
+Definition abi := Native.Export (
+  actual <- raw abi_operations ;;
+  build <- raw abi_with ;;
+  Native.Return (actual, build (fst actual))).
+
+Definition main := (clocks, registers, abi).

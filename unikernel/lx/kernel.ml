@@ -53,9 +53,7 @@ include Kernel_public_object
 
 (* ---------------- time ---------------- *)
 
-let mono_ns, real_s = Kernel_machine_provider.clock
-  Mirage_mtime.elapsed_ns Int64.to_int Mirage_ptime.now Ptime.to_float_s
-let sleep_ns n = Kernel_small.sleep Int64.of_int Mirage_sleep.ns n
+let (mono_ns, real_s), sleep_ns = Kernel_root_base.clocks
 
 (* ---------------- open file objects ---------------- *)
 
@@ -74,7 +72,7 @@ let { Kernel_initial_state.procs; next_pid; changed; notify; console_tty; syscal
 
 (* ---------------- helpers ---------------- *)
 
-let reg, set_reg = Kernel_machine_provider.register_io Guest.get Guest.set
+let reg, set_reg = Kernel_root_base.registers
 let u32 = Policy.u32
 let s32 = Policy.s32
 
@@ -124,9 +122,7 @@ let wait_effects =
 let wait_until ?deadline th condition =
   Kernel_wait_root.wait_until wait_effects ?deadline th condition
 
-let apply_abi_writes, ts_ns = Kernel_abi_runtime.guest
-
-let write_ts, uname_buf = Kernel_machine_provider.abi apply_abi_writes
+let (apply_abi_writes, ts_ns), (write_ts, uname_buf) = Kernel_root_base.abi
 
 (* ---------------- read / write on objects ---------------- *)
 

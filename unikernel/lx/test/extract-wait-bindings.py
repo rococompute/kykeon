@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import re
 source = Path(sys.argv[1]).read_text()
-wait = source[source.index("let wait_effects ="):source.index("let apply_abi_writes")]
+wait = source[source.index("let wait_effects ="):source.index("let (apply_abi_writes, ts_ns)")]
 # Later syscall helpers may be inserted before [syscall]; copy only this
 # top-level binding so its host fixture stays independent of their primitives.
 futex_start = source.index("let futex_effects ")
