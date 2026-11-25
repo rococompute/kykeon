@@ -1,0 +1,5 @@
+(** Preserve the public Kernel layouts and generic helper call shapes. *)
+From Soma Require Import Native.
+Import kernel_public_wait_root_primitives.
+Definition body {A:Type} := Native.Export(Native.Call_callback(prepared A)tt).
+Definition main := @body.

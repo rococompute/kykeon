@@ -1,0 +1,2 @@
+Theorem return_export_marker_is_canonical : ret=tt.
+Proof. reflexivity. Qed.

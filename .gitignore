@@ -1095,3 +1095,9 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_header_types_root.rendered
 /unikernel/lx/shell_header_layout_root.rendered
 /unikernel/lx/shell_header_factory_root.rendered
+/unikernel/lx/kernel_public_bind_root.rendered
+/unikernel/lx/kernel_public_wait_root.rendered
+/unikernel/lx/kernel_public_filesystem_root.rendered
+/unikernel/lx/kernel_public_ret_root.rendered
+/unikernel/lx/kernel_public_includes_root_*.rendered
+/unikernel/lx/soma_values_*.exports

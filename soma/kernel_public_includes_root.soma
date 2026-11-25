@@ -1,0 +1,4 @@
+(** Preserve the public Kernel layouts and generic helper call shapes. *)
+From Soma Require Import Native.
+Import kernel_public_includes_root_primitives.
+Definition main := (Public.contents,Objects.contents,Processes.contents).

@@ -1,0 +1,10 @@
+From Soma Require Import Native.
+Module Public.
+OCaml Native Module Include contents := "Kernel_public_object".
+End Public.
+Module Objects.
+OCaml Native Module Include contents := "Kernel_objects.Layout".
+End Objects.
+Module Processes.
+OCaml Native Module Include contents := "Kernel_proc_layout.Layout".
+End Processes.

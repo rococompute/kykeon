@@ -1,0 +1,4 @@
+(** Publish the exact typed Kernel return function, retaining native closure information. *)
+From Soma Require Import Native.
+Import kernel_public_ret_root_primitives.
+Definition main := ret.

@@ -1,0 +1,5 @@
+From Soma Require Import Native Handles.
+OCaml Native External Value target : forall A:Type,A -> promise A := "Lwt.return".
+OCaml Native Static Invoke prepared : forall A:Type,A -> promise A :=
+ target With [Argument 0] AtFullApplication.
+OCaml Native Reexport Value ret := prepared.

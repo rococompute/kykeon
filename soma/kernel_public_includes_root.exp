@@ -1,0 +1,2 @@
+Theorem layout_markers_are_canonical : Public.contents=tt /\ Objects.contents=tt /\ Processes.contents=tt.
+Proof. repeat split;reflexivity. Qed.

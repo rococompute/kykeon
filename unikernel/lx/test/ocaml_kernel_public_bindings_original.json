@@ -1,0 +1,9 @@
+{
+  "bind": "let ( let* ) = Lwt.bind\n",
+  "public": "include Kernel_public_object\n",
+  "objects": "include Kernel_objects.Layout\n",
+  "processes": "include Kernel_proc_layout.Layout\n",
+  "wait": "let wait_until ?deadline th condition =\n  Kernel_wait_root.wait_until wait_effects ?deadline th condition\n",
+  "filesystem": "let filesystem_perform action = Filesystem.native_perform filesystem_effects action\n",
+  "ret": "let ret v = Lwt.return v\n"
+}

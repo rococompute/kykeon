@@ -102,6 +102,9 @@ def audit(root=ROOT):
  kernel=(root/'unikernel/lx/kernel.ml').read_text()
  if storage_types.rendered('image',kernel,storage_fragments['image'])!=kernel:
   raise ValueError('tracked public image type equation differs from authenticated Source')
+ public_bindings=load('kykeon_kernel_public_render',root/'soma/render-kernel-public-bindings.py')
+ if public_bindings.rendered(kernel,public_bindings.audited_fragments(root))!=kernel:
+  raise ValueError('tracked public Kernel bindings differ from authenticated Source')
  modules=load('kykeon_kernel_module_aliases_render',root/'soma/render-kernel-module-aliases.py')
  if modules.rendered(kernel,modules.audited_fragments(root))!=kernel:
   raise ValueError('tracked Kernel namespaces differ from authenticated Source')
@@ -142,7 +145,7 @@ def audit(root=ROOT):
  if lifecycle.rendered(kernel,lifecycle.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel lifecycle/creation assembly differs from authenticated Source')
  regions={Path('unikernel/lx/shell.ml'):pairs,
-          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END,syscall_effects.BEGIN:syscall_effects.END,descriptors.BEGIN:descriptors.END,kernel_filesystem.BEGIN:kernel_filesystem.END,early.BEGIN:early.END,**bootstrap.PAIRS,**modules.PAIRS,storage_types.PARTS['image'][2]:storage_types.PARTS['image'][3]}}
+          Path('unikernel/lx/kernel.ml'):{**public_bindings.PAIRS,routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END,syscall_effects.BEGIN:syscall_effects.END,descriptors.BEGIN:descriptors.END,kernel_filesystem.BEGIN:kernel_filesystem.END,early.BEGIN:early.END,**bootstrap.PAIRS,**modules.PAIRS,storage_types.PARTS['image'][2]:storage_types.PARTS['image'][3]}}
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0

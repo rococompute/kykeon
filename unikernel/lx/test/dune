@@ -3599,3 +3599,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_header_test.exe}) (run %{exe:shell_header_test.bc}))))
+
+(rule
+ (target kernel_public_bindings_production.ml)
+ (deps ../kernel.ml extract-kernel-public-bindings.py kernel_public_bindings_prefix.txt kernel_public_bindings_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-public-bindings.py} %{dep:../kernel.ml}
+  %{dep:kernel_public_bindings_prefix.txt} %{dep:kernel_public_bindings_suffix.txt} %{target} current)))
+(rule
+ (target kernel_public_bindings_frozen.ml)
+ (deps ocaml_kernel_public_bindings_original.json extract-kernel-public-bindings.py kernel_public_bindings_prefix.txt kernel_public_bindings_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-public-bindings.py} %{dep:ocaml_kernel_public_bindings_original.json}
+  %{dep:kernel_public_bindings_prefix.txt} %{dep:kernel_public_bindings_suffix.txt} %{target} frozen)))
+(executable
+ (name kernel_public_bindings_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_public_bindings_test kernel_public_bindings_frozen kernel_public_bindings_production)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_public_bindings_test.exe}) (run %{exe:kernel_public_bindings_test.bc}))))

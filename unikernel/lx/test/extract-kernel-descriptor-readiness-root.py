@@ -18,7 +18,12 @@ if sys.argv[5]=='current':
   if not aliases.startswith(expected_aliases):raise ValueError('object I/O module equations changed')
  else:wrapper=suffix.split('module Object_io=',1)[0]
  expected='let wait_until ?deadline th condition =\n  Kernel_wait_root.wait_until wait_effects ?deadline th condition\n'
- if wrapper.strip()!=expected.strip():raise ValueError('generic public wait wrapper changed')
+ if '(* BEGIN SOMA GENERATED KERNEL PUBLIC WAIT *)'in wrapper:
+  if wrapper.count('(* BEGIN SOMA GENERATED KERNEL PUBLIC WAIT *)')!=1 or wrapper.count('(* END SOMA GENERATED KERNEL PUBLIC WAIT *)')!=1:raise ValueError('incomplete checked public wait Root')
+  fragment=wrapper.strip()
+  if not fragment.startswith('(* BEGIN SOMA GENERATED KERNEL PUBLIC WAIT *)'+'\nmodule Checked_kernel_public_wait_root : sig\n')or not fragment.endswith('let wait_until = Checked_kernel_public_wait_root.body\n'+'(* END SOMA GENERATED KERNEL PUBLIC WAIT *)'):raise ValueError('unexpected checked public wait export')
+ else:
+  if wrapper.strip()!=expected.strip():raise ValueError('generic public wait wrapper changed')
  source=body+wrapper
 else:
  if not source.startswith('let reg, set_reg ='):raise ValueError('unexpected frozen assembly')

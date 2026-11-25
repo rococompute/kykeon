@@ -47,3 +47,26 @@ let ()=
  let allocate fn=Gc.full_major();let before=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn obj))done;Gc.allocated_bytes()-.before in
  let old=allocate O.poll and current=allocate N.poll in require "readiness per-call allocation unchanged"(old=current);
  Printf.printf "PASS: complete Kernel descriptor/readiness assembly preserves construction and faults, borrowed providers, live descriptors/shared maps, generic waits/cancellation/ownership, assertion locations, closure sharing and readiness allocation %.0f/%.0f B.\n%!"old current
+
+let wrapper_graph before=
+ let weak=Weak.create 1 in
+ let[@inline never] prepare()=
+  if before then let module V=F.Build()in Weak.set weak 0(Some V.wait_effects);Obj.repr V.wait_until
+  else let module V=S.Build()in Weak.set weak 0(Some V.wait_effects);Obj.repr V.wait_until in
+ let[@inline never] hold()=let keeper=prepare()in Gc.full_major();Gc.full_major();
+  require "public wait wrapper retains actual dictionary"(Weak.check weak 0);ignore(Sys.opaque_identity keeper)in
+ hold();Gc.full_major();Gc.full_major();require "dropped wait wrapper releases dictionary"(not(Weak.check weak 0))
+let ()=
+ wrapper_graph true;wrapper_graph false;
+ let module O2=F.Build()in let module N2=S.Build()in
+ require "public wait wrapper closure sharing"((O.wait_until==O2.wait_until)=(N.wait_until==N2.wait_until));
+ let p=O.new_proc()in let th=O.new_thread p in let calls=ref 0 in
+ let condition()=incr calls;Some 7 in
+ let old_partial=O.wait_until ~deadline:100 and current_partial=N.wait_until ~deadline:100 in
+ let old_partial=old_partial th and current_partial=current_partial th in
+ require "optional-labelled public wait partials quiet"(!calls=0);
+ ignore(old_partial condition);ignore(current_partial condition);require "conditions called exactly once"(!calls=2);
+ let measure fn=Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()))done;Gc.allocated_bytes()-.start in
+ let old=measure(fun()->O.wait_until th condition)and current=measure(fun()->N.wait_until th condition)in
+ require "exact generic public wait call allocation"(old=current);
+ Printf.printf "PASS: actual public wait wrapper preserves dictionary Weak ownership, closure sharing, quiet optional partials and exact generic allocation %.0f B.\n%!"old

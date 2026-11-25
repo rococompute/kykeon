@@ -1,0 +1,4 @@
+(** Borrow the actual bind function with its full compiler-visible type and identity. *)
+From Soma Require Import Native.
+Import kernel_public_bind_root_primitives.
+Definition main := bind.

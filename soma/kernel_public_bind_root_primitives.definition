@@ -1,0 +1,3 @@
+From Soma Require Import Native Handles.
+OCaml Native External Value target : forall A B:Type, promise A -> (A -> promise B) -> promise B := "Lwt.bind".
+OCaml Native Reexport Value bind := target.

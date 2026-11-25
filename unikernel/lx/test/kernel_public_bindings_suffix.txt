@@ -1,0 +1,52 @@
+ module type Public_api=module type of Kernel_public_object
+ module type Object_api=module type of Kernel_objects.Layout
+ module type Process_api=module type of Kernel_proc_layout.Layout
+ let verify_object(value:obj):Kernel_objects.Layout.obj=value
+ let verify_fd(value:fd):Kernel_objects.Layout.fd=value
+ let verify_pipe(value:pipe):Kernel_objects.Layout.pipe=value
+ let verify_proc(value:proc):Kernel_proc_layout.Layout.proc=value
+ let verify_thread(value:thread):Kernel_proc_layout.Layout.thread=value
+ let verify_hvm(value:hvm):Kernel_proc_layout.Layout.hvm=value
+ let public_layouts()=
+  require "public object factory remains borrowed"(mkobj==Kernel_public_object.mkobj);
+  require "all errno exports available"(einval=Kernel_public_object.einval&&enosys=Kernel_public_object.enosys&&epipe=Kernel_public_object.epipe);
+  let pipe:pipe={pbuf=Buffer.create 8;readers=1;writers=2;pgen=3}in
+  let object_=mkobj(PipeR pipe)in let fd={obj=object_;cloexec=false}in
+  require "object/descriptor/pipe nominal identities"(verify_object object_==object_&&verify_fd fd==fd&&verify_pipe pipe==pipe);
+  object_.fl<-7;fd.cloexec<-true;pipe.pgen<-9;
+  require "mutable layout field sharing"((verify_object object_).fl=7&&(verify_fd fd).cloexec&&(verify_pipe pipe).pgen=9);
+  let proc:proc={process_state=Kernel_process.initial 11 None(Hashtbl.create 4)(Hashtbl.create 4)}in
+  let thread:thread={tid=22;proc;ctx=7;clear_tid=0;alive=true;sigmask=0;altstack=(0,0,0);pending=[];interrupt=None}in
+  require "process/thread nominal identity"(verify_proc proc==proc&&verify_thread thread==thread);
+  thread.pending<-[2];thread.sigmask<-1;require "mutable process layout fields"((verify_thread thread).pending=[2]&&(verify_thread thread).sigmask=1)
+ let generic()=
+  require "actual Lwt.bind function identity"(( let* )==Lwt.bind);
+  let bytes=Bytes.make 32 'b'and callback()=31 in
+  require "generic return retains bytes"(match Lwt.state(ret bytes)with Lwt.Return value->value==bytes|_->false);
+  require "generic return retains functions"(match Lwt.state(ret callback)with Lwt.Return value->value==callback|_->false);
+  let answer=( let* )(ret 7)(fun n->ret(string_of_int n))in require "bind independent generic result type"(Lwt.state answer=Lwt.Return "7");
+  let promise,_=Lwt.task()in
+  require "exact forwarded bind promise"(( let* )(ret bytes)(fun value->require "borrowed bind input"(value==bytes);promise)==promise);
+  Lwt.cancel promise;require "original promise cancellation"(match Lwt.state promise with Lwt.Fail Lwt.Canceled->true|_->false)
+ let fault_path()=
+  let fault=Failure "bind leaf"in
+  try let result=( let* )(ret())(fun()->raise fault)in
+   (match Lwt.state result with Lwt.Fail error->require "exact boxed callback rejection"(error==fault);`Rejected|_->failwith "missing callback fault")
+  with error when error==fault->`Thrown
+ let contexts()=
+  let promise,wake=Lwt.task()and seen=ref None in
+  let result=Lwt.with_value context(Some "caller")(fun()->( let* )promise(fun value->seen:=Lwt.get context;ret value))in
+  Lwt.wakeup wake 37;require "bind retains caller dynamic context"(!seen=Some "caller"&&Lwt.state result=Lwt.Return 37)
+ let lifetime()=
+  let weak=Weak.create 1 in
+  let[@inline never] prepare()=let bytes=Bytes.make 4096(Sys.opaque_identity 'x')in Weak.set weak 0(Some bytes);ret bytes in
+  let[@inline never] hold()=let promise=prepare()in Gc.full_major();Gc.full_major();require "returned promise retains original value"(Weak.check weak 0);ignore(Sys.opaque_identity promise)in
+  hold();Gc.full_major();Gc.full_major();require "dropped promise releases original value"(not(Weak.check weak 0))
+ let allocation()=
+  let measure fn=Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 10000 do ignore(Sys.opaque_identity(fn()))done;Gc.allocated_bytes()-.start in
+  let a=measure(fun()->ret 7)in let b=measure(fun()->( let* )(ret 7)(fun n->ret(n+1)))in
+  let promise=ret 7 in let c=measure(fun()->Obj.repr(( let* )promise))in a,b,c
+end
+module Verify_public:(module type of Kernel_public_object)=Build()
+module Verify_objects:(module type of Kernel_objects.Layout)=Build()
+module Verify_processes:(module type of Kernel_proc_layout.Layout)=Build()

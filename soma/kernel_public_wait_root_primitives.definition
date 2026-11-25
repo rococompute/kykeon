@@ -1,0 +1,9 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_proc_layout_native kernel_wait_root_primitives process_wait_protocol.
+OCaml Native Callable target_wait Optional deadline := forall A:Type,
+ wait_operations thread -> forall(deadline:option PrimInt63.int),thread -> (unit -> option A) -> promise(reply A).
+OCaml Native External Value target : forall A:Type,target_wait A := "Kernel_wait_root.wait_until".
+OCaml Native External Value effects : wait_operations thread := "wait_effects".
+OCaml Native Static Invoke prepared : forall A:Type,labelled_wait thread A :=
+ target With [Value effects;Argument 0;Argument 1;Argument 2] AtFullApplication.

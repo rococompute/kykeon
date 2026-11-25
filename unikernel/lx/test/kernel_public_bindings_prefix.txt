@@ -1,0 +1,4 @@
+(* Exercise actual exported layouts and Lwt functions without leaf adapters. *)
+let require label value=if not value then failwith label
+let context:string Lwt.key=Lwt.new_key()
+module Build()=struct

@@ -1,0 +1,13 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_proc_layout_native.
+OCaml Native External Type seconds := "float".
+OCaml Native External Type operations(P:Type;T:Type;N:Type;O:Type;D:Type;H:Type;F:Type) := "Kernel_filesystem.NativeBindings.effects".
+OCaml Native External Type action(P:Type;T:Type;N:Type;O:Type;D:Type;H:Type;F:Type;A:Type) := "Kernel_filesystem.filesystem_action".
+Local Abbreviation contents := (Native.table string file_node).
+Local Abbreviation effects_type := (operations proc thread file_node obj contents terminal seconds).
+Local Abbreviation plan A := (action proc thread file_node obj contents terminal seconds A).
+OCaml Native External Value target : forall A:Type,effects_type -> plan A -> A := "Filesystem.native_perform".
+OCaml Native External Value effects : effects_type := "filesystem_effects".
+OCaml Native Static Invoke prepared : forall A:Type,plan A -> A :=
+ target With [Value effects;Argument 0] AtFullApplication.
