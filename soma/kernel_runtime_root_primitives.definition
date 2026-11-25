@@ -1,0 +1,79 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+Import kernel_proc_layout_native guest_layout_native kernel_runtime_provider_primitives.
+Import kernel_runtime_provider kernel_runtime_logging.
+Ltac raw_signature typ :=
+ lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ)
+ end.
+Ltac argument_type typ index :=
+ lazymatch typ with
+ | ?argument -> ?rest =>
+   lazymatch index with O => exact argument | S ?index => argument_type rest index end
+ end.
+Ltac result_type typ :=
+ lazymatch typ with _ -> ?rest => result_type rest | _ => exact typ end.
+Local Definition configuration_signature : Type := ltac:(let typ := type of kernel_runtime_provider.configuration in let typ := raw_signature typ in exact typ).
+OCaml Native External Value configuration_entry : configuration_signature := "Kernel_runtime_provider.configuration".
+Local Definition make_signature : Type := ltac:(let typ := type of kernel_runtime_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value make_entry : make_signature := "Kernel_runtime_provider.make".
+Local Definition error_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_error in let typ := raw_signature typ in exact typ).
+OCaml Native External Value error_entry : error_signature := "Kernel_runtime_logging.log_error".
+Local Definition result_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_result in let typ := raw_signature typ in exact typ).
+OCaml Native External Value result_entry : result_signature := "Kernel_runtime_logging.log_result".
+Local Definition block_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_block in let typ := raw_signature typ in exact typ).
+OCaml Native External Value block_entry : block_signature := "Kernel_runtime_logging.log_block".
+Local Definition signal_signature : Type := ltac:(let typ := type of kernel_runtime_logging.log_signal in let typ := raw_signature typ in exact typ).
+OCaml Native External Value signal_entry : signal_signature := "Kernel_runtime_logging.log_signal".
+Local Definition console_signature : Type := ltac:(let typ := type of kernel_runtime_logging.console in let typ := raw_signature typ in exact typ).
+OCaml Native External Value console_entry : console_signature := "Kernel_runtime_logging.console".
+Local Definition pending_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 0).
+OCaml Native External Value pending_value : pending_type := "deliver_pending".
+Local Definition scope_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 1).
+OCaml Native External Value scope_value : scope_type := "Guest.with_space".
+Local Definition enter_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 2).
+OCaml Native External Value enter_value : enter_type := "Guest.enter_space".
+Local Definition read_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 3).
+OCaml Native External Value read_value : read_type := "Guest.get".
+Local Definition write_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 4).
+OCaml Native External Value write_value : write_type := "Guest.set".
+Local Definition calls_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 5).
+OCaml Native External Value calls_value : calls_type := "syscalls".
+Local Definition syscall_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 6).
+OCaml Native External Value syscall_value : syscall_type := "syscall".
+Local Definition observe_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 7).
+OCaml Native External Value observe_value : observe_type := "Kernel_runtime_provider.observe".
+Local Definition trace_cell_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 8).
+OCaml Native External Value trace_cell_value : trace_cell_type := "trace".
+Local Definition dump_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 13).
+OCaml Native External Value dump_value : dump_type := "dump".
+Local Definition deliver_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 15).
+OCaml Native External Value deliver_value : deliver_type := "deliver".
+Local Definition initial_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 16).
+OCaml Native External Value initial_value : initial_type := "init_pid".
+Local Definition exit_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in argument_type typ 18).
+OCaml Native External Value exit_value : exit_type := "proc_exit".
+Local Definition error_log_type : Type := ltac:(let typ := eval unfold error_signature in error_signature in argument_type typ 0).
+OCaml Native External Value error_log_value : error_log_type := "Log.err".
+Local Definition result_log_type : Type := ltac:(let typ := eval unfold result_signature in result_signature in argument_type typ 0).
+OCaml Native External Value result_log_value : result_log_type := "Log.info".
+Local Definition block_log_type : Type := ltac:(let typ := eval unfold block_signature in block_signature in argument_type typ 0).
+OCaml Native External Value block_log_value : block_log_type := "Log.info".
+Local Definition signal_log_type : Type := ltac:(let typ := eval unfold signal_signature in signal_signature in argument_type typ 0).
+OCaml Native External Value signal_log_value : signal_log_type := "Log.info".
+Local Definition console_write_type : Type := ltac:(let typ := eval unfold console_signature in console_signature in argument_type typ 0).
+OCaml Native External Value console_write_value : console_write_type := "Guest.console_write".
+Local Definition registers_type : Type := ltac:(let typ := eval unfold result_signature in result_signature in argument_type typ 1).
+OCaml Native External Value registers_value : registers_type := "reg".
+OCaml Native External Value high_base : PrimInt63.int := "Guest.high_base".
+OCaml Native External Value esr : PrimInt63.int := "Guest.r_esr".
+OCaml Native External Value far : PrimInt63.int := "Guest.r_far".
+OCaml Native External Value pc : PrimInt63.int := "Guest.r_pc".
+OCaml Native External Value page_value : proc -> PrimInt63.int -> PrimInt63.int := "hvm_page".
+OCaml Native External Value discard : PrimInt63.int -> unit := "Stdlib.ignore".
+Local Definition configuration_type : Type := ltac:(let typ := eval unfold configuration_signature in configuration_signature in result_type typ).
+Local Definition effects_type : Type := ltac:(let typ := eval unfold make_signature in make_signature in result_type typ).
+OCaml Native External Value run_entry : effects_type -> configuration_type -> thread -> promise unit := "Runtime.run".
+OCaml Native External Value spawn_entry : effects_type -> configuration_type -> thread -> unit := "Runtime.spawn_thread".

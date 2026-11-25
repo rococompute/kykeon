@@ -1,0 +1,105 @@
+(* Typed native leaf observations around the exact runtime-root expression. *)
+module Provider=Kernel_runtime_provider
+module Logging=Kernel_runtime_logging
+module Native_runtime=Kernel_runtime
+let require name value=if not value then failwith name
+let fault=Failure "runtime-root leaf"
+let stages=ref[]
+let failure=ref None
+let context:string Lwt.key=Lwt.new_key()
+let record name=stages:=name :: !stages;if !failure=Some name then raise fault
+let page_hook=ref(fun (_:Kernel_proc_layout.Layout.proc) address->address)
+let run_hook : (Kernel_proc_layout.Layout.thread -> unit Lwt.t) option ref=ref None
+let spawn_hook : (Kernel_proc_layout.Layout.thread -> unit) option ref=ref None
+module Build ()=struct
+ module Log=(val Logs.src_log(Logs.Src.create "runtime-root-fixture"):Logs.LOG)
+ module Guest=struct
+  include Guest
+  let r_esr=29 and r_far=28 and r_pc=32
+  let high_base=0x100000000
+  let with_space _ _=assert false
+  let enter_space _ _=assert false
+  let get _ _=assert false
+  let set _ _ _=assert false
+  let console_write _=assert false
+ end
+ let deliver_pending _=assert false
+ let syscalls=ref 0
+ let syscall _ _=assert false
+ let trace=ref false
+ let reg _ _=assert false
+ let dump _=assert false
+ let hvm_page owner address=(!page_hook)owner address
+ let deliver _ _ _ _=assert false
+ let init_pid=ref 71
+ let proc_exit _ _=assert false
+ let config_seen=ref None and effects_seen=ref None
+ let run_seen=ref None and spawn_seen=ref None and page_seen=ref None
+ let error_seen=ref None and result_seen=ref None and block_seen=ref None
+ let signal_seen=ref None and console_seen=ref None
+ module Kernel_runtime_logging=struct
+  include Logging
+  let console write=record "console";require "console writer identity"(write==Guest.console_write);
+   let value=Logging.console write in console_seen:=Some value;value
+  let log_error logger=record "error";require "error logger identity"(logger==Log.err);
+   let value=Logging.log_error logger in error_seen:=Some value;value
+  let log_result logger read=record "result";require "result logger/register identities"(logger==Log.info&&read==reg);
+   let value=Logging.log_result logger read in result_seen:=Some value;value
+  let log_block logger read=record "block";require "block logger/register identities"(logger==Log.info&&read==reg);
+   let value=Logging.log_block logger read in block_seen:=Some value;value
+  let log_signal logger read pc=record "signal";require "signal logger/register/PC identities"(logger==Log.info&&read==reg&&pc=Guest.r_pc);
+   let value=Logging.log_signal logger read pc in signal_seen:=Some value;value
+ end
+ let expected_0=deliver_pending
+ let expected_1=Guest.with_space
+ let expected_2=Guest.enter_space
+ let expected_3=Guest.get
+ let expected_4=Guest.set
+ let expected_5=syscalls
+ let expected_6=syscall
+ let expected_7=Kernel_runtime_provider.observe
+ let expected_8=trace
+ let expected_13=dump
+ let expected_15=deliver
+ let expected_16=init_pid
+ let expected_18=proc_exit
+ module Kernel_runtime_provider=struct
+  include Provider
+  let configuration base esr far pc=record "configuration";
+   require "guest configuration words"(base=Guest.high_base&&esr=Guest.r_esr&&far=Guest.r_far&&pc=Guest.r_pc);
+   let value=Provider.configuration base esr far pc in config_seen:=Some value;value
+  let make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 =
+   record "effects";
+   require "effect argument 0"(a0==expected_0);
+   require "effect argument 1"(a1==expected_1);
+   require "effect argument 2"(a2==expected_2);
+   require "effect argument 3"(a3==expected_3);
+   require "effect argument 4"(a4==expected_4);
+   require "effect argument 5"(a5==expected_5);
+   require "effect argument 6"(a6==expected_6);
+   require "effect argument 7"(a7==expected_7);
+   require "effect argument 8"(a8==expected_8);
+   require "effect argument 9"(match !error_seen with Some value->value==a9|None->false);
+   require "effect argument 10"(match !result_seen with Some value->value==a10|None->false);
+   require "effect argument 11"(match !block_seen with Some value->value==a11|None->false);
+   require "effect argument 12"(match !signal_seen with Some value->value==a12|None->false);
+   require "effect argument 13"(a13==expected_13);
+   page_seen:=Some a14;
+   require "effect argument 15"(a15==expected_15);
+   require "effect argument 16"(a16==expected_16);
+   require "effect argument 17"(match !console_seen with Some value->value==a17|None->false);
+   require "effect argument 18"(a18==expected_18);
+   let value=Provider.make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 in
+   effects_seen:=Some value;value
+ end
+ module Runtime=struct
+  include Native_runtime
+  let run effects config=record "run";
+   require "runner borrows effects/config"((match !effects_seen with Some value->effects==value|None->false)&&(match !config_seen with Some value->config==value|None->false));
+   let value thread=match !run_hook with Some hook->hook thread|None->Native_runtime.run effects config thread in
+   run_seen:=Some value;value
+  let spawn_thread effects config=record "spawn";
+   require "spawner borrows effects/config"((match !effects_seen with Some value->effects==value|None->false)&&(match !config_seen with Some value->config==value|None->false));
+   let value thread=match !spawn_hook with Some hook->hook thread|None->Native_runtime.spawn_thread effects config thread in
+   spawn_seen:=Some value;value
+ end

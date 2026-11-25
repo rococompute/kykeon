@@ -1,0 +1,56 @@
+(** The complete thread-loop configuration and direct public runners. *)
+From Soma Require Import Native.
+Import kernel_runtime_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ configuration_entry <- raw configuration_entry ;;
+ make_entry <- raw make_entry ;;
+ error_entry <- raw error_entry ;;
+ result_entry <- raw result_entry ;;
+ block_entry <- raw block_entry ;;
+ signal_entry <- raw signal_entry ;;
+ console_entry <- raw console_entry ;;
+ pending_value <- raw pending_value ;;
+ scope_value <- raw scope_value ;;
+ enter_value <- raw enter_value ;;
+ read_value <- raw read_value ;;
+ write_value <- raw write_value ;;
+ calls_value <- raw calls_value ;;
+ syscall_value <- raw syscall_value ;;
+ observe_value <- raw observe_value ;;
+ trace_cell_value <- raw trace_cell_value ;;
+ dump_value <- raw dump_value ;;
+ deliver_value <- raw deliver_value ;;
+ initial_value <- raw initial_value ;;
+ exit_value <- raw exit_value ;;
+ error_log_value <- raw error_log_value ;;
+ result_log_value <- raw result_log_value ;;
+ block_log_value <- raw block_log_value ;;
+ signal_log_value <- raw signal_log_value ;;
+ console_write_value <- raw console_write_value ;;
+ registers_value <- raw registers_value ;;
+ high_base <- raw high_base ;;
+ esr <- raw esr ;;
+ far <- raw far ;;
+ pc <- raw pc ;;
+ page_value <- raw page_value ;;
+ discard <- raw discard ;;
+ run_entry <- raw run_entry ;;
+ spawn_entry <- raw spawn_entry ;;
+
+ let configuration := configuration_entry high_base esr far pc in
+ let console := console_entry console_write_value in
+ let page owner address := discard (page_value owner address) in
+ let signal := signal_entry signal_log_value registers_value pc in
+ let block := block_entry block_log_value registers_value in
+ let result := result_entry result_log_value registers_value in
+ let error := error_entry error_log_value in
+ let effects := make_entry pending_value scope_value enter_value read_value write_value
+   calls_value syscall_value observe_value trace_cell_value error result block signal dump_value
+   page deliver_value initial_value console exit_value in
+ let run := run_entry effects configuration in
+ let spawn := spawn_entry effects configuration in
+ Native.Return (configuration,(effects,(run,spawn)))).
+Definition main := body.

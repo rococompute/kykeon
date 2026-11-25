@@ -1,0 +1,8 @@
+
+ let ()=
+  require "public config is borrowed"(match !config_seen with Some value->value==runtime_config|None->false);
+  require "public effects are borrowed"(match !effects_seen with Some value->value==runtime_effects|None->false);
+  require "direct public runner"(match !run_seen with Some value->value==run|None->false);
+  require "direct public spawner"(match !spawn_seen with Some value->value==spawn_thread|None->false)
+ let page owner address=match !page_seen with Some call->call owner address|None->assert false
+end
