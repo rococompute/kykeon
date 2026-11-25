@@ -314,10 +314,13 @@ let fixed_tools =
 let lookup_effects io out lookup =
   Shell_lookup_provider.make io out (fun name -> List.mem name shell_builtins) lookup
 
-let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
+let external_ io argv ~stdin out =
+  Shell_runtime.external_with runtime_external_native io out argv stdin
+
+let command_body command run_script io (argv : string list) (stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = Shell_command_envelope_native.context_with command_context_native
-    (fun io argv stdin out->command io argv ~stdin out)io stdin out in
+    (fun io argv stdin out->command io argv stdin out)io stdin out in
   let path_lookup name = Shell_scope.path_lookup (scope_path_effects io) name
   in
   match Shell_command_envelope.enter_with command_name_native io argv with
@@ -326,24 +329,24 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       match Command.classify (fun () -> path_lookup "jj" <> None) name args with
       | Command.Builtin_true -> Lwt.return 0
       | Command.Builtin_false -> Lwt.return 1
-      | Command.Builtin_builtin -> command io args ~stdin out
+      | Command.Builtin_builtin -> command io args stdin out
       (* images that ship jj (/usr/bin/jj) have no git: point agents at jj *)
       | Command.Builtin_git -> fail (jj_for_git args)
       (* the agent's side of its Pantheon node (lx/pinbox.ml) *)
       | Command.Builtin_pantheon_inbox -> Pinbox.run (ctx ()) args
-      | Command.Builtin_eval -> run_script io (String.concat " " args) ~stdin out
+      | Command.Builtin_eval -> run_script io (String.concat " " args) stdin out
       | Command.Builtin_source ->
           Shell_scope.run_prepared_source argv
-            (scope_source_effects io out (fun text -> run_script io text ~stdin out)) name args
+            (scope_source_effects io out (fun text -> run_script io text stdin out)) name args
       | Command.Builtin_unset -> unset_builtin io args
       | Command.Builtin_export ->
           let effects = Shell_scope.scoped_effects
-            (scope_environment_effects io out (fun args -> command io args ~stdin out)) in
+            (scope_environment_effects io out (fun args -> command io args stdin out)) in
           Shell_scope.export_dispatch (stdin, out, io, argv)
             Shell_scope.export_prepare effects name args
       | Command.Builtin_set ->
           Shell_scope.set_dispatch (stdin, out, io, argv)
-            (scope_environment_effects io out (fun args -> command io args ~stdin out)) args
+            (scope_environment_effects io out (fun args -> command io args stdin out)) args
       | Command.Builtin_shift -> shift_builtin io args
       | Command.Builtin_exit -> Shell_state_builtins.exit_command io args
       | Command.Builtin_return -> Shell_state_builtins.return_command io args
@@ -363,7 +366,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Lwt.return 0
       | Command.Builtin_sh ->
           Shell_launch_provider.run io grok_wrapper Cmd.no_input (read_path io) (read_fd io)
-            (subshell io) script_exit (fun text (stdin,out) -> run_script io text ~stdin out)
+            (subshell io) script_exit (fun text (stdin,out) -> run_script io text stdin out)
             Buffer.create String.index_opt String.sub Buffer.add_string Buffer.contents name args stdin out
       | Command.Builtin_echo ->
           Shell_utilities.run_echo Shell_utilities.native_strings echo_escapes (fun text -> out.o text) args
@@ -425,15 +428,15 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_cp ->
           Shell_vfs_commands.run_copy io out (abs io) copy_node name args
       | Command.Builtin_type -> Shell_lookup.type_command (lookup_effects io out path_lookup) args
-      | Command.Builtin_command_args -> command io args ~stdin out
-      | Command.Builtin_command_path -> command io (List.tl args) ~stdin out
+      | Command.Builtin_command_args -> command io args stdin out
+      | Command.Builtin_command_path -> command io (List.tl args) stdin out
       | Command.Builtin_which -> Shell_lookup.which_command (lookup_effects io out path_lookup) name args
       | Command.Builtin_env ->
           Shell_scope.environment_dispatch (stdin, out, io, argv) Shell_scope.environment_prepare
-            (scope_environment_effects io out (fun args -> command io args ~stdin out)) args
+            (scope_environment_effects io out (fun args -> command io args stdin out)) args
       | Command.Builtin_printenv ->
           Shell_scope.printenv_dispatch (stdin, out, io, argv)
-            (scope_environment_effects io out (fun args -> command io args ~stdin out)) args
+            (scope_environment_effects io out (fun args -> command io args stdin out)) args
       | (Command.Builtin_uname | Command.Builtin_whoami | Command.Builtin_hostname | Command.Builtin_nproc | Command.Builtin_id) as compatibility ->
           let operation = match compatibility with Command.Builtin_uname -> Shell_clock.Uname | Command.Builtin_whoami -> Shell_clock.Whoami | Command.Builtin_hostname -> Shell_clock.Hostname | Command.Builtin_nproc -> Shell_clock.Nproc | _ -> Shell_clock.Id in
           Shell_clock.compatibility_output (fun text -> out.o text) (clock_texts ()) operation args
@@ -441,11 +444,11 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
       | Command.Builtin_timeout ->
           Shell_clock.timeout_command {
             timeout_size=String.length;drop=Cmd.drop;all=String.for_all;
-            delegate=(fun cmd -> command io cmd ~stdin out);
+            delegate=(fun cmd -> command io cmd stdin out);
             missing=(fun () -> fail ~rc:125 (clock_texts ()).Shell_clock.timeout_missing);
           } args
       | Command.Builtin_time ->
-          Shell_clock.time (fun () -> !Vfs.now ()) (fun cmd -> command io cmd ~stdin out) {
+          Shell_clock.time (fun () -> !Vfs.now ()) (fun cmd -> command io cmd stdin out) {
             now=(fun () -> !Vfs.now ());subtract=(fun now start -> now -. start);
             render=(fun dt -> Printf.sprintf "\nreal\t%dm%.3fs\nuser\t0m0.000s\nsys\t0m0.000s\n" (int_of_float (dt /. 60.)) (Float.rem dt 60.));
             emit=(fun text -> out.e text);
@@ -465,7 +468,7 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
             (fun follow cwd path -> fst (Vfs.resolve ~follow ~cwd path)) Textutil.strftime perm_bits io out) args
       | Command.Builtin_ln ->
           Shell_vfs_commands.run_link io opt_flags has (fun message -> fail message)
-            (fun argv -> command io argv ~stdin out) "ln" ["."] args
+            (fun argv -> command io argv stdin out) "ln" ["."] args
       | Command.Builtin_file ->
           Shell_file.run (Shell_inspection_provider.file_inspection
             (fun cwd path -> fst (Vfs.resolve ~cwd path)) io out) args
@@ -474,18 +477,9 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           Fun.id (Shell_lines.yes lines_text_effects (fun text -> out.o text) (lines_literals ()) args)
       | Command.Builtin_external -> external_ io argv ~stdin out)
 
-and external_ io argv ~stdin out =
-  Shell_runtime.external_with runtime_external_native io out argv stdin
-
 (* ---------- the interpreter ---------- *)
 
-and run_script io (src : string) ~stdin out : int Lwt.t =
-  (* The syntax reporter retains the caller's source slot in bytecode. *)
-  Fun.id (Shell_interpreter.script_dispatch (fun text -> out.e text) Lwt.map
-    (fun script -> run_parsed io script ~stdin out) (fun () -> assert false)
-    (Shell_interpreter.script_prepare lex parse_tokens "sh: parser recursion budget exhausted\n" src))
-
-and run_parsed io script ~stdin out =
+let run_parsed command run_script io script ~stdin out =
   let condition = Shell_script.condition State.with_cond io in
   let rec run_list script ~stdin out =
     Shell_script.run_list io condition (subshell io)
@@ -504,7 +498,7 @@ and run_parsed io script ~stdin out =
       (fun split ifs word -> Shell_fields_native.marked var_value
         (fun payload ->
           Shell_script_substitution.capture io out Buffer.create Buffer.add_string Buffer.contents Cmd.no_input
-            (fun src stdin out -> run_script io src ~stdin out) (subshell io)
+            (fun src stdin out -> run_script io src stdin out) (subshell io)
             State.with_subst_status State.with_status payload)
         (fun payload ->
           Shell_script_substitution.arithmetic out " " "sh: " ": " "\n" encode String.concat
@@ -533,10 +527,18 @@ and run_parsed io script ~stdin out =
       (io_get io) (set_var io) (unset_var io)
       (fun ~persist ~delimiter items (stdin,out) body ->
         with_redirs ~persist ?line_delim:delimiter items ~stdin out (fun ~stdin out -> body (stdin,out)))
-      (assign_builtin io) builtins (fun argv (stdin,out) -> command io argv ~stdin out)
+      (assign_builtin io) builtins (fun argv (stdin,out) -> command io argv stdin out)
       (fun body (stdin,out) -> run_cmd body ~stdin out) (test_eval io ~dbl:true) stdin out items
   in
   run_list script ~stdin out
+
+let script_body command run_script io (src : string) stdin out : int Lwt.t =
+  (* The syntax reporter retains the caller's source slot in bytecode. *)
+  Fun.id (Shell_interpreter.script_dispatch (fun text -> out.e text) Lwt.map
+    (fun script -> run_parsed command run_script io script ~stdin out) (fun () -> assert false)
+    (Shell_interpreter.script_prepare lex parse_tokens "sh: parser recursion budget exhausted\n" src))
+
+let command, run_script = Shell_mutual_entry.bind_entries command_body script_body
 
 let run io argv=Shell_runtime.run_with runtime_top_native script_exit
  (fun io argv stdin out->command io argv ~stdin out)io "PWD" "PWD" argv

@@ -974,3 +974,6 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_text_provider.ml
 
 /unikernel/lx/shell_text_provider.mli
+
+/unikernel/lx/shell_mutual_entry.ml
+/unikernel/lx/shell_mutual_entry.mli
