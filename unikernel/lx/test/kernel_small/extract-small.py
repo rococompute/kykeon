@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import re
 from descriptor_readiness_projection import validate_shared
+from early_root_projection import borrowed
 
 def extract(source, providers, mapping, mapping_bindings, shared, shared_bindings, frozen_logging, root_base=None, root_bindings=None):
  def between(a,b):
@@ -15,7 +16,7 @@ def extract(source, providers, mapping, mapping_bindings, shared, shared_binding
  if 'let sleep_ns n =' in source:
   sleep=between('let sleep_ns n =','\n\n')
  else:
-  assert "let (mono_ns, real_s), sleep_ns = Kernel_root_base.clocks" in source
+  assert borrowed(source,"clocks","Kernel_root_base.clocks")=="Kernel_root_base.clocks"
   if root_base is None or root_bindings is None:
    raise RuntimeError("Missing checked clock assembly products")
   clocks=re.search(r"^let clocks =.*?(?=\n\n\(\*\* val)",root_base,re.M|re.S)

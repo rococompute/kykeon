@@ -1,0 +1,55 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import kernel_machine_provider.
+Import kernel_signal_provider.
+Import kernel_runtime_slots.
+Import kernel_root_base.
+Import kernel_public_object.
+Import kernel_proc_layout.
+Import kernel_initial_state.
+OCaml Native Record Alias initial_state := kernel_initial_state.state As "Kernel_initial_state.state".
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition image_entry_signature : Type := ltac:(let typ := type of kernel_machine_provider.build_image_memory in let typ := raw_signature typ in exact typ).
+OCaml Native External Value image_entry : image_entry_signature := "Kernel_machine_provider.build_image_memory".
+Local Definition signal_entry_signature : Type := ltac:(let typ := type of kernel_signal_provider.memory in let typ := raw_signature typ in exact typ).
+OCaml Native External Value signal_entry : signal_entry_signature := "Kernel_signal_provider.memory".
+Local Definition trace_entry_signature : Type := ltac:(let typ := type of kernel_runtime_slots.tracing in let typ := raw_signature typ in exact typ).
+OCaml Native External Value trace_entry : trace_entry_signature := "Kernel_runtime_slots.tracing".
+Local Definition clocks_signature : Type := ltac:(let typ := type of kernel_root_base.clocks in let typ := raw_signature typ in exact typ).
+OCaml Native External Value clocks : clocks_signature := "Kernel_root_base.clocks".
+Local Definition make_object_signature : Type := ltac:(let typ := type of kernel_public_object.mkobj in let typ := raw_signature typ in exact typ).
+OCaml Native External Value make_object : make_object_signature := "Kernel_public_object.mkobj".
+Local Definition owned_signature : Type := ltac:(let typ := type of kernel_proc_layout.process_owned in let typ := raw_signature typ in exact typ).
+OCaml Native External Value owned : owned_signature := "Kernel_proc_layout.process_owned".
+Local Definition initial_signature : Type := ltac:(let typ := type of kernel_initial_state.initial in let typ := raw_signature typ in exact typ).
+OCaml Native External Value initial : initial_signature := "Kernel_initial_state.initial".
+Local Definition bad_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 0).
+OCaml Native External Value bad : bad_type := "Kernel_exec_provider.elf_error".
+Local Definition move_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 1).
+OCaml Native External Value move : move_type := "Guest.raw_memmove".
+Local Definition allocate_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 2).
+OCaml Native External Value allocate : allocate_type := "Guest.space_new".
+Local Definition release_type : Type := ltac:(let typ := eval unfold image_entry_signature in image_entry_signature in argument_type typ 3).
+OCaml Native External Value release : release_type := "Guest.space_free".
+Local Definition read_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 0).
+OCaml Native External Value read : read_type := "Guest.get".
+Local Definition store_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 1).
+OCaml Native External Value store : store_type := "Guest.set".
+Local Definition read32_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 2).
+OCaml Native External Value read32 : read32_type := "Guest.get_u32".
+Local Definition read64_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 3).
+OCaml Native External Value read64 : read64_type := "Guest.get_u64".
+Local Definition clear_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 4).
+OCaml Native External Value clear : clear_type := "Guest.memset".
+Local Definition store32_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 5).
+OCaml Native External Value store32 : store32_type := "Guest.set_u32".
+Local Definition store64_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 6).
+OCaml Native External Value store64 : store64_type := "Guest.set_u64".
+Local Definition copy_type : Type := ltac:(let typ := eval unfold signal_entry_signature in signal_entry_signature in argument_type typ 7).
+OCaml Native External Value copy : copy_type := "Guest.memmove".

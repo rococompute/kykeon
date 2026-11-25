@@ -242,6 +242,8 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_early_root
+	python3 ../soma/render-kernel-early.py --write
 	python3 ../soma/generate-allocator.py --module kernel_filesystem_root
 	python3 ../soma/render-kernel-filesystem.py --write
 	python3 ../soma/generate-allocator.py --module kernel_descriptor_readiness_root

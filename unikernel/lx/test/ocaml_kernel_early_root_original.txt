@@ -1,0 +1,18 @@
+let image_memory =
+  Kernel_machine_provider.build_image_memory Kernel_exec_provider.elf_error
+    Guest.raw_memmove Guest.space_new Guest.space_free
+
+let signal_memory =
+  Kernel_signal_provider.memory Guest.get Guest.set Guest.get_u32 Guest.get_u64
+    Guest.memset Guest.set_u32 Guest.set_u64 Guest.memmove
+
+let trace = Kernel_runtime_slots.tracing ()
+
+let (mono_ns, real_s), sleep_ns = Kernel_root_base.clocks
+
+let mkobj = Kernel_public_object.mkobj
+
+let process_owned = Kernel_proc_layout.process_owned
+
+let { Kernel_initial_state.procs; next_pid; changed; notify; console_tty; syscalls;
+      action_hook; init_exit; init_exit_u; init_pid } = Kernel_initial_state.initial

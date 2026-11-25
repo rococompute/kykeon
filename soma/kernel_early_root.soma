@@ -1,0 +1,31 @@
+(** Preserve the Kernel's image/signal/tracing setup and borrowed initial providers. *)
+From Soma Require Import Native.
+Import kernel_early_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100,p at next level,right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ image_entry <- raw image_entry ;;
+ signal_entry <- raw signal_entry ;;
+ trace_entry <- raw trace_entry ;;
+ clocks <- raw clocks ;;
+ make_object <- raw make_object ;;
+ owned <- raw owned ;;
+ initial <- raw initial ;;
+ bad <- raw bad ;;
+ move <- raw move ;;
+ allocate <- raw allocate ;;
+ release <- raw release ;;
+ read <- raw read ;;
+ store <- raw store ;;
+ read32 <- raw read32 ;;
+ read64 <- raw read64 ;;
+ clear <- raw clear ;;
+ store32 <- raw store32 ;;
+ store64 <- raw store64 ;;
+ copy <- raw copy ;;
+ let image := image_entry bad move allocate release in
+ let signal := signal_entry read store read32 read64 clear store32 store64 copy in
+ let trace := trace_entry tt in
+ Native.Return (image,(signal,(trace,(clocks,(make_object,(owned,initial))))))).
+Definition main := body.

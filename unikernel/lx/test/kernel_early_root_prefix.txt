@@ -1,0 +1,48 @@
+(* Test-only observers use real production provider implementations and types. *)
+let require label value=if not value then failwith label
+let stages=ref [] and failure=ref None
+let fault=Failure "early root construction"
+let context:string Lwt.key=Lwt.new_key()
+module Mirage_mtime=struct let elapsed_ns()=0L end
+module Mirage_ptime=struct let now()=Ptime.epoch end
+module Build()=struct
+ let events=ref []
+ let note name values=events:=(name,values,Lwt.get context):: !events
+ let record stage=stages:=stage:: !stages;if !failure=Some stage then raise fault
+ module Guest=struct
+  include Guest
+  let raw_memmove a b c=note "raw-move"[a;b;c]
+  let space_new a b c=note "allocate"[a;b;c];a+b+c
+  let space_free a=note "free"[a]
+  let get a b=note "get"[a;b];a+b
+  let set a b c=note "set"[a;b;c]
+  let get_u32 a=note "get32"[a];a+32
+  let get_u64 a=note "get64"[a];a+64
+  let memset a b c=note "clear"[a;b;c]
+  let set_u32 a b=note "set32"[a;b]
+  let set_u64 a b=note "set64"[a;b]
+  let memmove a b c=note "move"[a;b;c]
+ end
+ module Kernel_exec_provider=struct let elf_error text=Failure text end
+ let image_seen=ref None and signal_seen=ref None and trace_seen=ref None
+ module Kernel_machine_provider=struct
+  include Kernel_machine_provider
+  let build_image_memory bad move allocate release=record "image";
+   require "image native leaves borrowed"(bad==Kernel_exec_provider.elf_error&&move==Guest.raw_memmove&&allocate==Guest.space_new&&release==Guest.space_free);
+   let value=Kernel_machine_provider.build_image_memory bad move allocate release in image_seen:=Some value;value
+ end
+ module Kernel_signal_provider=struct
+  include Kernel_signal_provider
+  let memory get set read32 read64 clear write32 write64 move=record "signal";
+   require "signal native leaves borrowed"(get==Guest.get&&set==Guest.set&&read32==Guest.get_u32&&read64==Guest.get_u64&&clear==Guest.memset&&write32==Guest.set_u32&&write64==Guest.set_u64&&move==Guest.memmove);
+   let value=Kernel_signal_provider.memory get set read32 read64 clear write32 write64 move in signal_seen:=Some value;value
+ end
+ module Kernel_runtime_slots=struct
+  include Kernel_runtime_slots
+  let tracing()=record "trace";let value=Kernel_runtime_slots.tracing()in trace_seen:=Some value;value
+ end
+ let time=ref 17 and wall=ref 35.75
+ let (sleeper:unit Lwt.t),_=Lwt.task()
+ module Kernel_root_base=struct
+  let clocks=(((fun()->note "mono"[!time];!time),(fun()->note "wall"[];!wall)),(fun ns->note "sleep"[ns];sleeper))
+ end

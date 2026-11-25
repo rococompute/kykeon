@@ -1065,3 +1065,4 @@ unikernel/lx/kernel_flow_runtime.mli
 
 /unikernel/lx/shell_path_root.rendered
 /unikernel/lx/kernel_filesystem_root.rendered
+/unikernel/lx/kernel_early_root.rendered

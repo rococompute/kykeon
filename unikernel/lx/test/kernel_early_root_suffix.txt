@@ -1,0 +1,36 @@
+
+ let ()=
+  require "image provider returned directly"(match !image_seen with Some value->value==image_memory|None->false);
+  require "signal provider returned directly"(match !signal_seen with Some value->value==signal_memory|None->false);
+  require "tracing reference returned directly"(match !trace_seen with Some value->value==trace|None->false);
+  let (mono,real),sleep=Kernel_root_base.clocks in
+  require "clock functions borrowed"(mono==mono_ns&&real==real_s&&sleep==sleep_ns);
+  require "object factory and process projection borrowed"(mkobj==Kernel_public_object.mkobj&&process_owned==Kernel_proc_layout.process_owned);
+  let state=Kernel_initial_state.initial in
+  require "every initial state handle borrowed"(state.procs==procs&&state.next_pid==next_pid&&state.changed==changed&&state.notify==notify&&state.console_tty==console_tty&&state.syscalls==syscalls&&state.action_hook==action_hook&&state.init_exit==init_exit&&state.init_exit_u==init_exit_u&&state.init_pid==init_pid)
+ let probe()=
+  let module I=Kernel_image in let module S=Kernel_signal in
+  image_memory.I.move 11 22 33;
+  let space=image_memory.I.new_space 3 5 7 in image_memory.I.free_space space;
+  let register=signal_memory.S.get_register 5 9 in
+  signal_memory.S.set_register 3 5 7;
+  let a=signal_memory.S.get_u32 9 and b=signal_memory.S.get_u64 11 in
+  signal_memory.S.memset 1 2 3;signal_memory.S.set_u32 11 22;signal_memory.S.set_u64 33 44;signal_memory.S.memmove 7 8 9;
+  require "initial trace false"(not !trace);trace:=true;require "mutable trace borrowed"(match !trace_seen with Some value-> !value|None->false);
+  time:=123;wall:=72.25;
+  let clocks=mono_ns(),real_s()in
+  let sleep=Lwt.with_value context(Some "sleep")(fun()->sleep_ns 91)in
+  require "exact pending sleep promise"(sleep==sleeper&&Lwt.is_sleeping sleep);
+  let value=mkobj ~fl:7 ~path:"live" Kernel_objects.Layout.Null in
+  require "object factory optional labels"(value.fl=7&&value.opath="live"&&value.pos=0&&value.refs=1);
+  let p={Kernel_proc_layout.Layout.process_state=Kernel_process.initial 71 None(Hashtbl.create 4)(Hashtbl.create 4)}in
+  let owned=process_owned p in
+  p.process_state<-Kernel_process.with_owned_space p.process_state(Some((31,37),41));
+  require "projection observes replaced process state"(owned=None&&process_owned p=Some(31,37,41));
+  space,register,a,b,clocks,List.rev !events
+ let sleep_cancel()=Lwt.cancel(sleep_ns 7);require "sleep cancellation reaches borrowed promise"(match Lwt.state sleeper with Lwt.Fail Lwt.Canceled->true|_->false)
+ let allocations()=
+  let p={Kernel_proc_layout.Layout.process_state=Kernel_process.initial 71 None(Hashtbl.create 4)(Hashtbl.create 4)}in
+  let measure fn=Gc.full_major();let before=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()))done;Gc.allocated_bytes()-.before in
+  measure(fun()->mkobj Kernel_objects.Layout.Null),measure(fun()->process_owned p)
+end
