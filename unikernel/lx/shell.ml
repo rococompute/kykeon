@@ -1198,29 +1198,921 @@ let shell_quote = Words.shell_quote
 let backslash_quote = Words.backslash_quote
 
 
-(* Canonical data stays in this compilation unit: environment keys and the
-   public builtin-name strings keep the aliases existing callers can observe. *)
-let scope_canonical : Shell_scope.canonical =
-  Shell_scope_provider.canonical_fields "local" "sh: local: can only be used in a function\n"
-    "PATH" "HOME" "OLDPWD" "OLDPWD" "PWD" "/usr/bin:/bin" "/" "."
-    ": filename argument required\n" "\n" "\000" "-0"
+(* BEGIN SOMA GENERATED SHELL SCOPE ASSEMBLY *)
+let (scope_canonical, (scope_native, (scope_environment_effects, (scope_path_factory, (scope_path_effects, scope_source_effects))))) =
+  let module Checked : sig
+    (* Generated from soma/shell_scope_root.soma and its checked .exp; do not edit. *)
 
-let scope_native : Shell_scope.intrinsics =
-  Shell_scope_provider.intrinsic_fields Sys.opaque_identity String.get String.contains
-    String.split_on_char is_assign assign_parts shell_quote unlines (List.sort compare)
+    type __ = Obj.t
 
-let scope_environment_effects io out run_command =
-  Shell_scope_provider.environment_for State.assign_builtin State.set_arguments State.with_env
-    scope_native scope_canonical io out run_command
 
-let scope_path_factory =
-  Shell_scope_provider.path_effects (fun cwd path -> Vfs.lookup ~cwd path) scope_native scope_canonical
-let scope_path_effects io =
-  scope_path_factory (fun () -> io.state.State.state_env) (fun () -> io.state.State.state_cwd)
+    val __soma_brand_unit0 : < >
 
-let scope_source_effects io out run_source =
-  Shell_scope_provider.source_for State.with_pos (scope_path_effects io) io (read_path io)
-    run_source out
+
+    val __soma_brand_bool : < >
+
+
+    val __soma_brand_nat : < >
+
+
+    val __soma_brand_option : < >
+
+
+    val __soma_brand_prod : < >
+
+
+    val __soma_brand_list : < >
+
+
+    val __soma_brand_promise : < >
+
+
+    val __soma_brand_deferred : < >
+
+
+    val __soma_brand_reference : < >
+
+
+    val __soma_brand_exception_value : < >
+
+
+    val __soma_brand_ascii : < >
+
+
+    val __soma_brand_string : < >
+
+
+    val __soma_brand_callback : < >
+
+
+    val __soma_brand_vector : < >
+
+
+    val __soma_brand_text_buffer : < >
+
+
+    val __soma_brand_table : < >
+
+
+    val __soma_brand_result : < >
+
+
+    val __soma_brand_triple : < >
+
+
+    val __soma_brand_progress : < >
+
+
+    val __soma_brand_program : < >
+    val __soma_brand_entry : < >
+
+    val opaque : 'a1 -> 'a1
+
+    type 's command = 's Shell_parser.command
+
+    type 'c shell_state = 'c Shell_state.shell_state
+
+    type io =
+      Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io
+
+    type out =
+      Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.out
+
+    type native_scope = Shell_scope.intrinsics
+
+    type canonical = Shell_scope.canonical
+
+    type environment_ops = Shell_scope.Environment.effects
+
+    type 'n path_ops = 'n Shell_scope.path_effects
+
+    type 'n source_ops = 'n Shell_scope.Source.effects
+
+    type node = Vfs.node
+
+    type canonical_entry_signature =
+      string -> string -> string -> string -> string -> string -> string ->
+      string -> string -> string -> string -> string -> string -> string ->
+      canonical
+
+    val canonical_entry : (unit, canonical_entry_signature) Soma_effect.callback
+
+    type native_entry_signature =
+      (string -> string) -> (string -> Uint63.t -> char) -> (string -> char ->
+      bool) -> (char -> string -> string list) -> (string -> bool) -> (string ->
+      (string, bool, string) Soma_effect.triple option) -> (string -> string) ->
+      (string list -> string) -> ((string * string) list -> (string * string)
+      list) -> native_scope
+
+    val native_entry : (unit, native_entry_signature) Soma_effect.callback
+
+    type environment_entry_signature =
+      (string Soma_handles.reference command shell_state -> string -> string list
+      -> string Soma_handles.reference command shell_state) -> (string
+      Soma_handles.reference command shell_state -> string list -> string
+      Soma_handles.reference command shell_state) -> (string
+      Soma_handles.reference command shell_state -> (string * string) list ->
+      string Soma_handles.reference command shell_state) -> native_scope ->
+      canonical -> io -> out -> (string list -> Uint63.t Soma_handles.promise) ->
+      environment_ops
+
+    val environment_entry :
+      (unit, environment_entry_signature) Soma_effect.callback
+
+    type path_entry_signature =
+      (string -> string -> node option) -> native_scope -> canonical -> (unit ->
+      (string * string) list) -> (unit -> string) -> node path_ops
+
+    val path_entry : (unit, path_entry_signature) Soma_effect.callback
+
+    type source_entry_signature =
+      (string Soma_handles.reference command shell_state -> string list -> string
+      Soma_handles.reference command shell_state) -> node path_ops -> io ->
+      (string -> (string, string) Stdlib.result Soma_handles.promise) -> (string
+      -> Uint63.t Soma_handles.promise) -> out -> node source_ops
+
+    val source_entry : (unit, source_entry_signature) Soma_effect.callback
+
+    type keep_type = string -> string
+
+    val keep : (unit, keep_type) Soma_effect.callback
+
+    type byte_type = string -> Uint63.t -> char
+
+    val byte : (unit, byte_type) Soma_effect.callback
+
+    type contains_type = string -> char -> bool
+
+    val contains : (unit, contains_type) Soma_effect.callback
+
+    type split_type = char -> string -> string list
+
+    val split : (unit, split_type) Soma_effect.callback
+
+    type assign_type = string -> bool
+
+    val assign : (unit, assign_type) Soma_effect.callback
+
+    type parts_type = string -> (string, bool, string) Soma_effect.triple option
+
+    val parts : (unit, parts_type) Soma_effect.callback
+
+    type quote_type = string -> string
+
+    val quote : (unit, quote_type) Soma_effect.callback
+
+    type unlines_type = string list -> string
+
+    val unlines : (unit, unlines_type) Soma_effect.callback
+
+    type assign_state_type =
+      string Soma_handles.reference command shell_state -> string -> string list
+      -> string Soma_handles.reference command shell_state
+
+    val assign_state : (unit, assign_state_type) Soma_effect.callback
+
+    type arguments_state_type =
+      string Soma_handles.reference command shell_state -> string list -> string
+      Soma_handles.reference command shell_state
+
+    val arguments_state : (unit, arguments_state_type) Soma_effect.callback
+
+    type replace_state_type =
+      string Soma_handles.reference command shell_state -> (string * string) list
+      -> string Soma_handles.reference command shell_state
+
+    val replace_state : (unit, replace_state_type) Soma_effect.callback
+
+    type positions_state_type =
+      string Soma_handles.reference command shell_state -> string list -> string
+      Soma_handles.reference command shell_state
+
+    val positions_state : (unit, positions_state_type) Soma_effect.callback
+
+    type read_path_type =
+      string -> (string, string) Stdlib.result Soma_handles.promise
+
+    val read_path : (unit, io -> read_path_type) Soma_effect.callback
+
+    val local_name : (unit, string) Soma_effect.callback
+
+    val local_error : (unit, string) Soma_effect.callback
+
+    val path_key : (unit, string) Soma_effect.callback
+
+    val home_key : (unit, string) Soma_effect.callback
+
+    val oldpwd_lookup : (unit, string) Soma_effect.callback
+
+    val oldpwd_store : (unit, string) Soma_effect.callback
+
+    val pwd_key : (unit, string) Soma_effect.callback
+
+    val default_path : (unit, string) Soma_effect.callback
+
+    val root_path : (unit, string) Soma_effect.callback
+
+    val dot_path : (unit, string) Soma_effect.callback
+
+    val missing : (unit, string) Soma_effect.callback
+
+    val line_end : (unit, string) Soma_effect.callback
+
+    val zero_flag : (unit, string) Soma_effect.callback
+
+    val sort :
+      (unit, ((string * string) -> (string * string) -> Uint63.t) ->
+      (string * string) list -> (string * string) list) Soma_effect.callback
+
+    val compare_pair :
+      (unit, (string * string) -> (string * string) -> Uint63.t)
+      Soma_effect.callback
+
+    val lookup : (unit, string -> string -> node option) Soma_effect.callback
+
+    val environment_field :
+      (unit, io -> unit -> (string * string) list) Soma_effect.callback
+
+    val directory_field : (unit, io -> unit -> string) Soma_effect.callback
+
+    val body :
+      (canonical * (native_scope * ((io -> out -> (string list -> Uint63.t
+      Soma_handles.promise) -> environment_ops) * (((unit -> (string * string)
+      list) -> (unit -> string) -> node path_ops) * ((io -> node path_ops) * (io
+      -> out -> (string -> Uint63.t Soma_handles.promise) -> node
+      source_ops)))))) Soma_effect.entry
+
+    val soma_main :
+      unit -> (canonical * (native_scope * ((io -> out -> (string list ->
+      Uint63.t Soma_handles.promise) -> environment_ops) * (((unit ->
+      (string * string) list) -> (unit -> string) -> node path_ops) * ((io ->
+      node path_ops) * (io -> out -> (string -> Uint63.t Soma_handles.promise) ->
+      node source_ops)))))) Soma_effect.entry
+
+  end = struct
+    module Shell_scope_root_bindings = struct
+      (* Generated by Soma (toplevel/somaOcamlBindings.ml). *)
+      (* Each value that a .definition declares, at its declared type. *)
+
+      (* native shell_scope_root_primitives.environment_entry *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_656e7669726f6e6d656e745f656e747279 : (unit) -> ((((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> string -> string list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> string list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> (string * string) list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) -> Shell_scope.intrinsics -> Shell_scope.canonical -> Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io -> Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.out -> (string list -> Uint63.t Soma_handles.promise) -> Shell_scope.Environment.effects) =
+        fun a0 -> Shell_scope_provider.environment_for
+
+      (* native shell_scope_root_primitives.environment_field *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_656e7669726f6e6d656e745f6669656c64 : (unit) -> (Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io -> unit -> (string * string) list) =
+        fun a0 -> (fun (record : Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io) -> Sys.opaque_identity (fun () -> record.Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.state.State.state_env))
+
+      (* native shell_scope_root_primitives.assign_state *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_61737369676e5f7374617465 : (unit) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> string -> string list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) =
+        fun a0 -> State.assign_builtin
+
+      (* native shell_scope_root_primitives.replace_state *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_7265706c6163655f7374617465 : (unit) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> (string * string) list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) =
+        fun a0 -> State.with_env
+
+      (* native shell_scope_root_primitives.byte *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_62797465 : (unit) -> (string -> Uint63.t -> char) =
+        fun a0 -> String.get
+
+      (* native shell_scope_root_primitives.keep *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6b656570 : (unit) -> (string -> string) =
+        fun a0 -> Sys.opaque_identity
+
+      (* native shell_scope_root_primitives.sort *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_736f7274 : (unit) -> (((string * string) -> (string * string) -> Uint63.t) -> (string * string) list -> (string * string) list) =
+        fun a0 -> List.sort
+
+      (* native shell_scope_root_primitives.parts *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_7061727473 : (unit) -> (string -> (string * bool * string) option) =
+        fun a0 -> assign_parts
+
+      (* native shell_scope_root_primitives.quote *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_71756f7465 : (unit) -> (string -> string) =
+        fun a0 -> shell_quote
+
+      (* native shell_scope_root_primitives.split *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_73706c6974 : (unit) -> (char -> string -> string list) =
+        fun a0 -> String.split_on_char
+
+      (* native shell_scope_root_primitives.missing *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6d697373696e67 : (unit) -> (string) =
+        fun a0 -> Fun.id ": filename argument required\n"
+
+      (* native shell_scope_root_primitives.zero_flag *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_7a65726f5f666c6167 : (unit) -> (string) =
+        fun a0 -> Fun.id "-0"
+
+      (* native shell_scope_root_primitives.local_error *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6c6f63616c5f6572726f72 : (unit) -> (string) =
+        fun a0 -> Fun.id "sh: local: can only be used in a function\n"
+
+      (* native shell_scope_root_primitives.default_path *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_64656661756c745f70617468 : (unit) -> (string) =
+        fun a0 -> Fun.id "/usr/bin:/bin"
+
+      (* native shell_scope_root_primitives.pwd_key *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_7077645f6b6579 : (unit) -> (string) =
+        fun a0 -> Fun.id "PWD"
+
+      (* native shell_scope_root_primitives.arguments_state *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_617267756d656e74735f7374617465 : (unit) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> string list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) =
+        fun a0 -> State.set_arguments
+
+      (* native shell_scope_root_primitives.assign *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_61737369676e : (unit) -> (string -> bool) =
+        fun a0 -> is_assign
+
+      (* native shell_scope_root_primitives.lookup *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6c6f6f6b7570 : (unit) -> (string -> string -> Vfs.node option) =
+        fun a0 -> (fun value0 value1 -> (Vfs.lookup : Soma_callable_fc8cd267e1de72bd5466ba993d3e8461d4154500c06f711483db741bb6d53d24.t) ~cwd:value0 value1)
+
+      (* native shell_scope_root_primitives.oldpwd_lookup *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6f6c647077645f6c6f6f6b7570 : (unit) -> (string) =
+        fun a0 -> Fun.id "OLDPWD"
+
+      (* native shell_scope_root_primitives.dot_path *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_646f745f70617468 : (unit) -> (string) =
+        fun a0 -> Fun.id "."
+
+      (* native shell_scope_root_primitives.unlines *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_756e6c696e6573 : (unit) -> (string list -> string) =
+        fun a0 -> unlines
+
+      (* native shell_scope_root_primitives.positions_state *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_706f736974696f6e735f7374617465 : (unit) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> string list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) =
+        fun a0 -> State.with_pos
+
+      (* native shell_scope_root_primitives.local_name *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6c6f63616c5f6e616d65 : (unit) -> (string) =
+        fun a0 -> Fun.id "local"
+
+      (* native shell_scope_root_primitives.contains *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_636f6e7461696e73 : (unit) -> (string -> char -> bool) =
+        fun a0 -> String.contains
+
+      (* native shell_scope_root_primitives.path_entry *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_706174685f656e747279 : (unit) -> ((string -> string -> Vfs.node option) -> Shell_scope.intrinsics -> Shell_scope.canonical -> (unit -> (string * string) list) -> (unit -> string) -> (Vfs.node) Shell_scope.path_effects) =
+        fun a0 -> Shell_scope_provider.path_effects
+
+      (* native shell_scope_root_primitives.canonical_entry *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_63616e6f6e6963616c5f656e747279 : (unit) -> (string -> string -> string -> string -> string -> string -> string -> string -> string -> string -> string -> string -> string -> string -> Shell_scope.canonical) =
+        fun a0 -> Shell_scope_provider.canonical_fields
+
+      (* native shell_scope_root_primitives.native_entry *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6e61746976655f656e747279 : (unit) -> ((string -> string) -> (string -> Uint63.t -> char) -> (string -> char -> bool) -> (char -> string -> string list) -> (string -> bool) -> (string -> (string * bool * string) option) -> (string -> string) -> (string list -> string) -> ((string * string) list -> (string * string) list) -> Shell_scope.intrinsics) =
+        fun a0 -> Shell_scope_provider.intrinsic_fields
+
+      (* native shell_scope_root_primitives.home_key *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_686f6d655f6b6579 : (unit) -> (string) =
+        fun a0 -> Fun.id "HOME"
+
+      (* native shell_scope_root_primitives.compare_pair *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_636f6d706172655f70616972 : (unit) -> ((string * string) -> (string * string) -> Uint63.t) =
+        fun a0 -> Stdlib.compare
+
+      (* native shell_scope_root_primitives.root_path *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_726f6f745f70617468 : (unit) -> (string) =
+        fun a0 -> Fun.id "/"
+
+      (* native shell_scope_root_primitives.read_path *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_726561645f70617468 : (unit) -> (Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io -> string -> (string, string) result Soma_handles.promise) =
+        fun a0 -> read_path
+
+      (* native shell_scope_root_primitives.oldpwd_store *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6f6c647077645f73746f7265 : (unit) -> (string) =
+        fun a0 -> Fun.id "OLDPWD"
+
+      (* native shell_scope_root_primitives.source_entry *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_736f757263655f656e747279 : (unit) -> ((((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> string list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) -> (Vfs.node) Shell_scope.path_effects -> Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io -> (string -> (string, string) result Soma_handles.promise) -> (string -> Uint63.t Soma_handles.promise) -> Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.out -> (Vfs.node) Shell_scope.Source.effects) =
+        fun a0 -> Shell_scope_provider.source_for
+
+      (* native shell_scope_root_primitives.path_key *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_706174685f6b6579 : (unit) -> (string) =
+        fun a0 -> Fun.id "PATH"
+
+      (* native shell_scope_root_primitives.line_end *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6c696e655f656e64 : (unit) -> (string) =
+        fun a0 -> Fun.id "\n"
+
+      (* native shell_scope_root_primitives.directory_field *)
+      let soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6469726563746f72795f6669656c64 : (unit) -> (Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io -> unit -> string) =
+        fun a0 -> (fun (record : Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io) -> Sys.opaque_identity (fun () -> record.Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.state.State.state_cwd))
+
+      (* native shell_scope_provider_primitives.locals *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6c6f63616c73 : (unit) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> bool) =
+        fun a0 -> Shell_state.empty_locals
+
+      (* native shell_scope_provider_primitives.stderr *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_737464657272 : (unit) -> (Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.out -> string -> unit Soma_handles.promise) =
+        fun a0 -> (fun (record : Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.out) -> record.Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.e)
+
+      (* native shell_scope_provider_primitives.stdout *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_7374646f7574 : (unit) -> (Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.out -> string -> unit Soma_handles.promise) =
+        fun a0 -> (fun (record : Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.out) -> record.Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.o)
+
+      (* native shell_scope_provider_primitives.make_canonical *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6d616b655f63616e6f6e6963616c : ((string) * ((string) * ((string) * ((string) * ((string) * ((string) * ((string) * ((string) * ((string) * ((string) * ((string) * ((string) * ((string) * (string)))))))))))))) -> (Shell_scope.canonical) =
+        fun (a0, (a1, (a2, (a3, (a4, (a5, (a6, (a7, (a8, (a9, (a10, (a11, (a12, a13))))))))))))) -> ({ Shell_scope.local_name = a0; Shell_scope.local_error = a1; Shell_scope.path_key = a2; Shell_scope.home_key = a3; Shell_scope.oldpwd_lookup = a4; Shell_scope.oldpwd_store = a5; Shell_scope.pwd_key = a6; Shell_scope.default_path = a7; Shell_scope.root_path = a8; Shell_scope.dot_path = a9; Shell_scope.source_missing_suffix = a10; Shell_scope.line_end = a11; Shell_scope.zero_end = a12; Shell_scope.zero_flag = a13 } : Shell_scope.canonical)
+
+      (* native shell_scope_provider_primitives.source_record *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_736f757263655f7265636f7264 : (unit) -> ((Vfs.node) Shell_scope.path_effects -> (string -> (string, string) result Soma_handles.promise) -> (unit -> string list) -> (string list -> unit) -> (string -> Uint63.t Soma_handles.promise) -> (Soma_handles.exception_value, Uint63.t option) Soma_effect.callback -> (string -> unit Soma_handles.promise) -> (Vfs.node) Shell_scope.Source.effects) =
+        fun a0 -> Shell_scope.build_source
+
+      (* native shell_scope_provider_primitives.make_intrinsics *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6d616b655f696e7472696e73696373 : ((string -> string) * ((string -> Uint63.t -> char) * ((string -> char -> bool) * ((char -> string -> string list) * ((string -> bool) * (((string, Shell_scope.assignment option) Soma_effect.callback) * ((string -> string) * ((string list -> string) * ((string * string) list -> (string * string) list))))))))) -> (Shell_scope.intrinsics) =
+        fun (a0, (a1, (a2, (a3, (a4, (a5, (a6, (a7, a8)))))))) -> ({ Shell_scope.native_keep = a0; Shell_scope.native_byte = a1; Shell_scope.native_contains = a2; Shell_scope.native_split = a3; Shell_scope.native_assign = a4; Shell_scope.native_assignment = a5; Shell_scope.native_quote = a6; Shell_scope.native_unlines = a7; Shell_scope.native_sort = a8 } : Shell_scope.intrinsics)
+
+      (* native shell_scope_provider_primitives.get_state *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6765745f7374617465 : (unit) -> (Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) =
+        fun a0 -> (fun (record : Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io) -> record.Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.state)
+
+      (* native shell_scope_provider_primitives.vfs_error *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_7666735f6572726f72 : (Soma_handles.exception_value) -> (Uint63.t option) =
+        fun a0 -> match a0 with Vfs.Err p0 -> Some (p0) | _ -> None
+
+      (* native shell_scope_provider_primitives.returned *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_72657475726e6564 : (Soma_handles.exception_value) -> (Uint63.t option) =
+        fun a0 -> match a0 with Shell_io.Layout.Return p0 -> Some (p0) | _ -> None
+
+      (* native shell_scope_provider_primitives.native_cwd *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6e61746976655f637764 : (unit) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> string) =
+        fun a0 -> Shell_state.read_directory
+
+      (* native shell_scope_provider_primitives.native_directory *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6e61746976655f6469726563746f7279 : (Vfs.kind) -> (bool) =
+        fun a0 -> match a0 with Vfs.Dir p0 -> true | _ -> false
+
+      (* native shell_scope_provider_primitives.native_kind *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6e61746976655f6b696e64 : (Vfs.node) -> (Vfs.kind) =
+        fun a0 -> a0.Vfs.kind
+
+      (* native shell_scope_provider_primitives.environment_record *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_656e7669726f6e6d656e745f7265636f7264 : (unit) -> (Shell_scope.intrinsics -> Shell_scope.canonical -> (unit -> (string * string) list) -> (unit -> bool) -> (string -> string list -> unit) -> (string list -> unit) -> ((string * string) list -> unit) -> (string -> unit Soma_handles.promise) -> (string -> unit Soma_handles.promise) -> (string list -> Uint63.t Soma_handles.promise) -> Shell_scope.Environment.effects) =
+        fun a0 -> Shell_scope.build_environment
+
+      (* native shell_scope_provider_primitives.path_record *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_706174685f7265636f7264 : (unit) -> (Shell_scope.intrinsics -> Shell_scope.canonical -> (unit -> (string * string) list) -> (unit -> string) -> (string -> string -> Vfs.node option) -> (Vfs.node) Shell_scope.path_effects) =
+        fun a0 -> Shell_scope.build_path
+
+      (* native shell_scope_provider_primitives.vars *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_76617273 : (unit) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> (string * string) list) =
+        fun a0 -> Shell_state.read_environment
+
+      (* native shell_scope_provider_primitives.make_cd *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6d616b655f6364 : ((Shell_scope.canonical) * ((unit -> (string * string) list) * ((unit -> string) * ((string -> string -> (Vfs.node * string)) * (((Vfs.node, bool) Soma_effect.callback) * (((Soma_handles.exception_value, bool) Soma_effect.callback) * ((string -> string -> unit) * ((string -> unit) * ((string -> unit Soma_handles.promise) * (string -> unit Soma_handles.promise)))))))))) -> ((Vfs.node) Shell_scope.Directory.effects) =
+        fun (a0, (a1, (a2, (a3, (a4, (a5, (a6, (a7, (a8, a9))))))))) -> ({ Shell_scope.Directory.cd_canonical = a0; Shell_scope.Directory.cd_environment = a1; Shell_scope.Directory.cd_cwd = a2; Shell_scope.Directory.resolve = a3; Shell_scope.Directory.directory = a4; Shell_scope.Directory.missing = a5; Shell_scope.Directory.set_variable = a6; Shell_scope.Directory.put_cwd = a7; Shell_scope.Directory.cd_stdout = a8; Shell_scope.Directory.cd_stderr = a9 } : (Vfs.node) Shell_scope.Directory.effects)
+
+      (* native shell_scope_provider_primitives.make_assignment *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_6d616b655f61737369676e6d656e74 : ((string) * ((bool) * (string))) -> (Shell_scope.assignment) =
+        fun (a0, (a1, a2)) -> ({ Shell_scope.assignment_name = a0; Shell_scope.assignment_append = a1; Shell_scope.assignment_value = a2 } : Shell_scope.assignment)
+
+      (* native shell_scope_provider_primitives.positions *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_706f736974696f6e73 : (unit) -> (((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> string list) =
+        fun a0 -> Shell_state.read_positions
+
+      (* native shell_scope_provider_primitives.put_state *)
+      let soma_native_7368656c6c5f73636f70655f70726f76696465725f7072696d697469766573_7075745f7374617465 : (unit) -> (Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state -> unit) =
+        fun a0 -> (fun (record : Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io) value -> record.Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.state <- value)
+
+      (* native shell_io_native.build_io *)
+      let soma_native_7368656c6c5f696f5f6e6174697665_6275696c645f696f : ((Uint63.t -> Uint63.t -> string Soma_handles.promise) * ((Uint63.t -> string -> unit Soma_handles.promise) * ((((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) * ((Soma_callable_e35640abdb5d3c3731c11b9cb264af8a2a48e1cf79f5a0c1f1d3a2e149909595.t) * (((Uint63.t * Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.channel) list) * ((bool) * (Soma_callable_9d7f0cdb1310f9a6653d207012044d9cb46f23ac776d90f621297c15998cfc80.t option))))))) -> (Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io) =
+        fun (a0, (a1, (a2, (a3, (a4, (a5, a6)))))) -> ({ Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.read = a0; Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.write = a1; Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.state = a2; Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.action = a3; Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.channels = a4; Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.piped = a5; Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.spawn = a6 } : Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io)
+
+      (* native shell_io_native.initial_state *)
+      let soma_native_7368656c6c5f696f5f6e6174697665_696e697469616c5f7374617465 : (unit) -> (string -> (string * string) list -> ((string Soma_handles.reference) Shell_parser.command) Shell_state.shell_state) =
+        fun a0 -> Shell_state.initial
+
+      (* native shell_io_native.label_io_factory *)
+      let soma_native_7368656c6c5f696f5f6e6174697665_6c6162656c5f696f5f666163746f7279 : ((Soma_callable_9d7f0cdb1310f9a6653d207012044d9cb46f23ac776d90f621297c15998cfc80.t option, ((Uint63.t -> Uint63.t -> string Soma_handles.promise), ((Uint63.t -> string -> unit Soma_handles.promise), (string, ((string * string) list, (Soma_callable_e35640abdb5d3c3731c11b9cb264af8a2a48e1cf79f5a0c1f1d3a2e149909595.t, (unit, Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) Soma_effect.callback) -> (Soma_callable_9385b4413fbe0e53cb1b42ed254621310217444a9b27364b5d17928c4e713866.t) =
+        fun a0 -> (fun ?spawn:value0 -> let tail0 = a0 value0 in (fun ~read:value1 -> let tail1 = tail0 value1 in (fun ~write:value2 -> let tail2 = tail1 value2 in (fun ~cwd:value3 -> let tail3 = tail2 value3 in (fun ~env:value4 -> let tail4 = tail3 value4 in (fun ~action:value5 -> let tail5 = tail4 value5 in tail5))))))
+
+    end
+    (* Generated from soma/shell_scope_root.soma and its checked .exp; do not edit. *)
+
+    type __ = Obj.t
+
+
+    let __soma_brand_unit0 = object end
+
+
+    let __soma_brand_bool = object end
+
+
+    let __soma_brand_nat = object end
+
+
+    let __soma_brand_option = object end
+
+
+    let __soma_brand_prod = object end
+
+
+    let __soma_brand_list = object end
+
+
+    let __soma_brand_promise = object end
+
+
+    let __soma_brand_deferred = object end
+
+
+    let __soma_brand_reference = object end
+
+
+    let __soma_brand_exception_value = object end
+
+
+    let __soma_brand_ascii = object end
+
+
+    let __soma_brand_string = object end
+
+
+    let __soma_brand_callback = object end
+
+
+    let __soma_brand_vector = object end
+
+
+    let __soma_brand_text_buffer = object end
+
+
+    let __soma_brand_table = object end
+
+
+    let __soma_brand_result = object end
+
+
+    let __soma_brand_triple = object end
+
+
+    let __soma_brand_progress = object end
+
+
+    let __soma_brand_program = object end
+    let __soma_brand_entry = object end
+
+    (** val opaque : 'a1 -> 'a1 **)
+
+    let opaque = Sys.opaque_identity
+
+    type 's command = 's Shell_parser.command
+
+    type 'c shell_state = 'c Shell_state.shell_state
+
+    type io =
+      Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.io
+
+    type out =
+      Soma_algebraic_4e76941405167d0e2e3b3018510f98eca07ec0401a59d2c49893cc56e29385c6.out
+
+    type native_scope = Shell_scope.intrinsics
+
+    type canonical = Shell_scope.canonical
+
+    type environment_ops = Shell_scope.Environment.effects
+
+    type 'n path_ops = 'n Shell_scope.path_effects
+
+    type 'n source_ops = 'n Shell_scope.Source.effects
+
+    type node = Vfs.node
+
+    type canonical_entry_signature =
+      string -> string -> string -> string -> string -> string -> string ->
+      string -> string -> string -> string -> string -> string -> string ->
+      canonical
+
+    (** val canonical_entry :
+        (unit, canonical_entry_signature) Soma_effect.callback **)
+
+    let canonical_entry = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_63616e6f6e6963616c5f656e747279
+
+    type native_entry_signature =
+      (string -> string) -> (string -> Uint63.t -> char) -> (string -> char ->
+      bool) -> (char -> string -> string list) -> (string -> bool) -> (string ->
+      (string, bool, string) Soma_effect.triple option) -> (string -> string) ->
+      (string list -> string) -> ((string * string) list -> (string * string)
+      list) -> native_scope
+
+    (** val native_entry : (unit, native_entry_signature) Soma_effect.callback **)
+
+    let native_entry = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6e61746976655f656e747279
+
+    type environment_entry_signature =
+      (string Soma_handles.reference command shell_state -> string -> string list
+      -> string Soma_handles.reference command shell_state) -> (string
+      Soma_handles.reference command shell_state -> string list -> string
+      Soma_handles.reference command shell_state) -> (string
+      Soma_handles.reference command shell_state -> (string * string) list ->
+      string Soma_handles.reference command shell_state) -> native_scope ->
+      canonical -> io -> out -> (string list -> Uint63.t Soma_handles.promise) ->
+      environment_ops
+
+    (** val environment_entry :
+        (unit, environment_entry_signature) Soma_effect.callback **)
+
+    let environment_entry = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_656e7669726f6e6d656e745f656e747279
+
+    type path_entry_signature =
+      (string -> string -> node option) -> native_scope -> canonical -> (unit ->
+      (string * string) list) -> (unit -> string) -> node path_ops
+
+    (** val path_entry : (unit, path_entry_signature) Soma_effect.callback **)
+
+    let path_entry = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_706174685f656e747279
+
+    type source_entry_signature =
+      (string Soma_handles.reference command shell_state -> string list -> string
+      Soma_handles.reference command shell_state) -> node path_ops -> io ->
+      (string -> (string, string) Stdlib.result Soma_handles.promise) -> (string
+      -> Uint63.t Soma_handles.promise) -> out -> node source_ops
+
+    (** val source_entry : (unit, source_entry_signature) Soma_effect.callback **)
+
+    let source_entry = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_736f757263655f656e747279
+
+    type keep_type = string -> string
+
+    (** val keep : (unit, keep_type) Soma_effect.callback **)
+
+    let keep = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6b656570
+
+    type byte_type = string -> Uint63.t -> char
+
+    (** val byte : (unit, byte_type) Soma_effect.callback **)
+
+    let byte = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_62797465
+
+    type contains_type = string -> char -> bool
+
+    (** val contains : (unit, contains_type) Soma_effect.callback **)
+
+    let contains = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_636f6e7461696e73
+
+    type split_type = char -> string -> string list
+
+    (** val split : (unit, split_type) Soma_effect.callback **)
+
+    let split = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_73706c6974
+
+    type assign_type = string -> bool
+
+    (** val assign : (unit, assign_type) Soma_effect.callback **)
+
+    let assign = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_61737369676e
+
+    type parts_type = string -> (string, bool, string) Soma_effect.triple option
+
+    (** val parts : (unit, parts_type) Soma_effect.callback **)
+
+    let parts = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_7061727473
+
+    type quote_type = string -> string
+
+    (** val quote : (unit, quote_type) Soma_effect.callback **)
+
+    let quote = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_71756f7465
+
+    type unlines_type = string list -> string
+
+    (** val unlines : (unit, unlines_type) Soma_effect.callback **)
+
+    let unlines = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_756e6c696e6573
+
+    type assign_state_type =
+      string Soma_handles.reference command shell_state -> string -> string list
+      -> string Soma_handles.reference command shell_state
+
+    (** val assign_state : (unit, assign_state_type) Soma_effect.callback **)
+
+    let assign_state = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_61737369676e5f7374617465
+
+    type arguments_state_type =
+      string Soma_handles.reference command shell_state -> string list -> string
+      Soma_handles.reference command shell_state
+
+    (** val arguments_state :
+        (unit, arguments_state_type) Soma_effect.callback **)
+
+    let arguments_state = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_617267756d656e74735f7374617465
+
+    type replace_state_type =
+      string Soma_handles.reference command shell_state -> (string * string) list
+      -> string Soma_handles.reference command shell_state
+
+    (** val replace_state : (unit, replace_state_type) Soma_effect.callback **)
+
+    let replace_state = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_7265706c6163655f7374617465
+
+    type positions_state_type =
+      string Soma_handles.reference command shell_state -> string list -> string
+      Soma_handles.reference command shell_state
+
+    (** val positions_state :
+        (unit, positions_state_type) Soma_effect.callback **)
+
+    let positions_state = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_706f736974696f6e735f7374617465
+
+    type read_path_type =
+      string -> (string, string) Stdlib.result Soma_handles.promise
+
+    (** val read_path : (unit, io -> read_path_type) Soma_effect.callback **)
+
+    let read_path = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_726561645f70617468
+
+    (** val local_name : (unit, string) Soma_effect.callback **)
+
+    let local_name = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6c6f63616c5f6e616d65
+
+    (** val local_error : (unit, string) Soma_effect.callback **)
+
+    let local_error = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6c6f63616c5f6572726f72
+
+    (** val path_key : (unit, string) Soma_effect.callback **)
+
+    let path_key = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_706174685f6b6579
+
+    (** val home_key : (unit, string) Soma_effect.callback **)
+
+    let home_key = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_686f6d655f6b6579
+
+    (** val oldpwd_lookup : (unit, string) Soma_effect.callback **)
+
+    let oldpwd_lookup = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6f6c647077645f6c6f6f6b7570
+
+    (** val oldpwd_store : (unit, string) Soma_effect.callback **)
+
+    let oldpwd_store = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6f6c647077645f73746f7265
+
+    (** val pwd_key : (unit, string) Soma_effect.callback **)
+
+    let pwd_key = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_7077645f6b6579
+
+    (** val default_path : (unit, string) Soma_effect.callback **)
+
+    let default_path = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_64656661756c745f70617468
+
+    (** val root_path : (unit, string) Soma_effect.callback **)
+
+    let root_path = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_726f6f745f70617468
+
+    (** val dot_path : (unit, string) Soma_effect.callback **)
+
+    let dot_path = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_646f745f70617468
+
+    (** val missing : (unit, string) Soma_effect.callback **)
+
+    let missing = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6d697373696e67
+
+    (** val line_end : (unit, string) Soma_effect.callback **)
+
+    let line_end = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6c696e655f656e64
+
+    (** val zero_flag : (unit, string) Soma_effect.callback **)
+
+    let zero_flag = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_7a65726f5f666c6167
+
+    (** val sort :
+        (unit, ((string * string) -> (string * string) -> Uint63.t) ->
+        (string * string) list -> (string * string) list) Soma_effect.callback **)
+
+    let sort = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_736f7274
+
+    (** val compare_pair :
+        (unit, (string * string) -> (string * string) -> Uint63.t)
+        Soma_effect.callback **)
+
+    let compare_pair = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_636f6d706172655f70616972
+
+    (** val lookup :
+        (unit, string -> string -> node option) Soma_effect.callback **)
+
+    let lookup = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6c6f6f6b7570
+
+    (** val environment_field :
+        (unit, io -> unit -> (string * string) list) Soma_effect.callback **)
+
+    let environment_field = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_656e7669726f6e6d656e745f6669656c64
+
+    (** val directory_field :
+        (unit, io -> unit -> string) Soma_effect.callback **)
+
+    let directory_field = Shell_scope_root_bindings.soma_native_7368656c6c5f73636f70655f726f6f745f7072696d697469766573_6469726563746f72795f6669656c64
+
+    (** val body :
+        (canonical * (native_scope * ((io -> out -> (string list -> Uint63.t
+        Soma_handles.promise) -> environment_ops) * (((unit -> (string * string)
+        list) -> (unit -> string) -> node path_ops) * ((io -> node
+        path_ops) * (io -> out -> (string -> Uint63.t Soma_handles.promise) ->
+        node source_ops)))))) Soma_effect.entry **)
+
+    let body =
+      Soma_effect.export (Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic canonical_entry), (Obj.magic ()))), (fun canonical_entry0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic native_entry),
+        (Obj.magic ()))), (fun native_entry0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic environment_entry),
+        (Obj.magic ()))), (fun environment_entry0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic path_entry), (Obj.magic ()))),
+        (fun path_entry0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic source_entry), (Obj.magic ()))), (fun source_entry0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic keep),
+        (Obj.magic ()))), (fun keep0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic byte), (Obj.magic ()))),
+        (fun byte0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic contains), (Obj.magic ()))), (fun contains0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic split),
+        (Obj.magic ()))), (fun split0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic assign), (Obj.magic ()))),
+        (fun assign0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic parts), (Obj.magic ()))), (fun parts0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic quote), (Obj.magic ()))),
+        (fun quote0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic unlines), (Obj.magic ()))), (fun unlines0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic assign_state), (Obj.magic ()))),
+        (fun assign_state0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic arguments_state), (Obj.magic ()))), (fun arguments_state0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic replace_state),
+        (Obj.magic ()))), (fun replace_state0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic positions_state),
+        (Obj.magic ()))), (fun positions_state0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic read_path), (Obj.magic ()))),
+        (fun read_path0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic local_name), (Obj.magic ()))), (fun local_name0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic local_error),
+        (Obj.magic ()))), (fun local_error0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic path_key), (Obj.magic ()))),
+        (fun path_key0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic home_key), (Obj.magic ()))), (fun home_key0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic oldpwd_lookup),
+        (Obj.magic ()))), (fun oldpwd_lookup0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic oldpwd_store), (Obj.magic ()))),
+        (fun oldpwd_store0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic pwd_key), (Obj.magic ()))), (fun pwd_key0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic default_path), (Obj.magic ()))),
+        (fun default_path0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic root_path), (Obj.magic ()))), (fun root_path0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic dot_path),
+        (Obj.magic ()))), (fun dot_path0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic missing), (Obj.magic ()))),
+        (fun missing0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic line_end), (Obj.magic ()))), (fun line_end0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic zero_flag),
+        (Obj.magic ()))), (fun zero_flag0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic sort), (Obj.magic ()))),
+        (fun sort0 -> Soma_effect.bind ((Soma_effect.call_callback
+        ((Obj.magic compare_pair), (Obj.magic ()))), (fun compare_pair0 ->
+        Soma_effect.bind ((Soma_effect.call_callback ((Obj.magic lookup),
+        (Obj.magic ()))), (fun lookup0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic environment_field),
+        (Obj.magic ()))), (fun environment_field0 -> Soma_effect.bind
+        ((Soma_effect.call_callback ((Obj.magic directory_field),
+        (Obj.magic ()))), (fun directory_field0 ->
+        let zero_end = "\000" in
+        let canonical0 =
+          Obj.magic canonical_entry0 local_name0 local_error0 path_key0 home_key0
+            oldpwd_lookup0 oldpwd_store0 pwd_key0 default_path0 root_path0
+            dot_path0 missing0 line_end0 zero_end zero_flag0
+        in
+        let native =
+          Obj.magic native_entry0 keep0 byte0 contains0 split0 assign0 parts0
+            quote0 unlines0 (Obj.magic sort0 compare_pair0)
+        in
+        let environment_effects = fun io0 out0 run ->
+          opaque
+            (Obj.magic environment_entry0 assign_state0 arguments_state0
+              replace_state0)
+            native canonical0 io0 out0 run
+        in
+        let path_builder = Obj.magic path_entry0 lookup0 in
+        let path_factory = path_builder native canonical0 in
+        let path_effects = fun io0 ->
+          path_factory (Obj.magic environment_field0 io0)
+            (Obj.magic directory_field0 io0)
+        in
+        let source_effects = fun io0 out0 run ->
+          let read = Obj.magic read_path0 io0 in
+          let paths = path_effects io0 in
+          opaque (Obj.magic source_entry0 positions_state0) paths io0 read run
+            out0
+        in
+        Soma_effect.return (canonical0, (native, (environment_effects,
+        (path_factory, (path_effects, source_effects))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+    (** val soma_main :
+        unit -> (canonical * (native_scope * ((io -> out -> (string list ->
+        Uint63.t Soma_handles.promise) -> environment_ops) * (((unit ->
+        (string * string) list) -> (unit -> string) -> node path_ops) * ((io ->
+        node path_ops) * (io -> out -> (string -> Uint63.t Soma_handles.promise)
+        -> node source_ops)))))) Soma_effect.entry **)
+
+    let soma_main _ =
+      body
+
+  end in
+  Checked.body
+(* END SOMA GENERATED SHELL SCOPE ASSEMBLY *)
 
 (* printf FORMAT ARGS: the format is reused while arguments remain *)
 let printf_format = Shell_output_native.printf_format

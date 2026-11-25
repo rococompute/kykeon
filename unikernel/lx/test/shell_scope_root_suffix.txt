@@ -1,0 +1,4 @@
+ let ()=
+  require "public canonical identity"(match !canonical_seen with Some value->value==scope_canonical|None->false);
+  require "public native identity"(match !native_seen with Some value->value==scope_native|None->false)
+end

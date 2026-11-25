@@ -1,0 +1,70 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String Strings.Ascii.
+Import shell_io_native shell_scope_provider_primitives shell_scope_provider.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition canonical_entry_signature : Type := ltac:(let typ := type of shell_scope_provider.canonical_fields in let typ := raw_signature typ in exact typ).
+OCaml Native External Value canonical_entry : canonical_entry_signature := "Shell_scope_provider.canonical_fields".
+Local Definition native_entry_signature : Type := ltac:(let typ := type of shell_scope_provider.intrinsic_fields in let typ := raw_signature typ in exact typ).
+OCaml Native External Value native_entry : native_entry_signature := "Shell_scope_provider.intrinsic_fields".
+Local Definition environment_entry_signature : Type := ltac:(let typ := type of shell_scope_provider.environment_for in let typ := raw_signature typ in exact typ).
+OCaml Native External Value environment_entry : environment_entry_signature := "Shell_scope_provider.environment_for".
+Local Definition path_entry_signature : Type := ltac:(let typ := type of shell_scope_provider.path_effects in let typ := raw_signature typ in exact typ).
+OCaml Native External Value path_entry : path_entry_signature := "Shell_scope_provider.path_effects".
+Local Definition source_entry_signature : Type := ltac:(let typ := type of shell_scope_provider.source_for in let typ := raw_signature typ in exact typ).
+OCaml Native External Value source_entry : source_entry_signature := "Shell_scope_provider.source_for".
+Local Definition keep_type : Type := ltac:(let typ := eval unfold native_entry_signature in native_entry_signature in argument_type typ 0).
+OCaml Native External Value keep : keep_type := "Sys.opaque_identity".
+Local Definition byte_type : Type := ltac:(let typ := eval unfold native_entry_signature in native_entry_signature in argument_type typ 1).
+OCaml Native External Value byte : byte_type := "String.get".
+Local Definition contains_type : Type := ltac:(let typ := eval unfold native_entry_signature in native_entry_signature in argument_type typ 2).
+OCaml Native External Value contains : contains_type := "String.contains".
+Local Definition split_type : Type := ltac:(let typ := eval unfold native_entry_signature in native_entry_signature in argument_type typ 3).
+OCaml Native External Value split : split_type := "String.split_on_char".
+Local Definition assign_type : Type := ltac:(let typ := eval unfold native_entry_signature in native_entry_signature in argument_type typ 4).
+OCaml Native External Value assign : assign_type := "is_assign".
+Local Definition parts_type : Type := ltac:(let typ := eval unfold native_entry_signature in native_entry_signature in argument_type typ 5).
+OCaml Native External Value parts : parts_type := "assign_parts".
+Local Definition quote_type : Type := ltac:(let typ := eval unfold native_entry_signature in native_entry_signature in argument_type typ 6).
+OCaml Native External Value quote : quote_type := "shell_quote".
+Local Definition unlines_type : Type := ltac:(let typ := eval unfold native_entry_signature in native_entry_signature in argument_type typ 7).
+OCaml Native External Value unlines : unlines_type := "unlines".
+Local Definition assign_state_type : Type := ltac:(let typ := eval unfold environment_entry_signature in environment_entry_signature in argument_type typ 0).
+OCaml Native External Value assign_state : assign_state_type := "State.assign_builtin".
+Local Definition arguments_state_type : Type := ltac:(let typ := eval unfold environment_entry_signature in environment_entry_signature in argument_type typ 1).
+OCaml Native External Value arguments_state : arguments_state_type := "State.set_arguments".
+Local Definition replace_state_type : Type := ltac:(let typ := eval unfold environment_entry_signature in environment_entry_signature in argument_type typ 2).
+OCaml Native External Value replace_state : replace_state_type := "State.with_env".
+Local Definition positions_state_type : Type := ltac:(let typ := eval unfold source_entry_signature in source_entry_signature in argument_type typ 0).
+OCaml Native External Value positions_state : positions_state_type := "State.with_pos".
+Local Definition read_path_type : Type := ltac:(let typ := eval unfold source_entry_signature in source_entry_signature in argument_type typ 3).
+OCaml Native External Value read_path : io -> read_path_type := "read_path".
+OCaml Native External Value local_name : string := "Fun.id" With "local".
+OCaml Native External Value local_error : string := "Fun.id" With "sh: local: can only be used in a function
+".
+OCaml Native External Value path_key : string := "Fun.id" With "PATH".
+OCaml Native External Value home_key : string := "Fun.id" With "HOME".
+OCaml Native External Value oldpwd_lookup : string := "Fun.id" With "OLDPWD".
+OCaml Native External Value oldpwd_store : string := "Fun.id" With "OLDPWD".
+OCaml Native External Value pwd_key : string := "Fun.id" With "PWD".
+OCaml Native External Value default_path : string := "Fun.id" With "/usr/bin:/bin".
+OCaml Native External Value root_path : string := "Fun.id" With "/".
+OCaml Native External Value dot_path : string := "Fun.id" With ".".
+OCaml Native External Value missing : string := "Fun.id" With ": filename argument required
+".
+OCaml Native External Value line_end : string := "Fun.id" With "
+".
+OCaml Native External Value zero_flag : string := "Fun.id" With "-0".
+Local Abbreviation environment := (list (string * string)).
+Local Abbreviation state := (shell_state (command (reference string))).
+OCaml Native External Value sort : ((string * string) -> (string * string) -> PrimInt63.int) -> environment -> environment := "List.sort".
+OCaml Native External Value compare_pair : (string * string) -> (string * string) -> PrimInt63.int := "Stdlib.compare".
+OCaml Native Callable lookup_call Optional follow := forall (follow : option bool) (cwd : string), string -> option node.
+OCaml Native External Defaulted Function lookup : string -> string -> option node := "Vfs.lookup" Using lookup_call.
+OCaml Native Get Deferred environment_field : io -> unit -> environment := "state" "State.state_env".
+OCaml Native Get Deferred directory_field : io -> unit -> string := "state" "State.state_cwd".

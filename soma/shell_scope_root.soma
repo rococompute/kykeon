@@ -1,0 +1,60 @@
+(** Complete public scope construction; policy stays in the checked scope providers. *)
+From Soma Require Import Native.
+From Stdlib Require Import Strings.String Strings.Ascii.
+Import shell_scope_root_primitives shell_scope_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ canonical_entry <- raw canonical_entry ;;
+ native_entry <- raw native_entry ;;
+ environment_entry <- raw environment_entry ;;
+ path_entry <- raw path_entry ;;
+ source_entry <- raw source_entry ;;
+ keep <- raw keep ;;
+ byte <- raw byte ;;
+ contains <- raw contains ;;
+ split <- raw split ;;
+ assign <- raw assign ;;
+ parts <- raw parts ;;
+ quote <- raw quote ;;
+ unlines <- raw unlines ;;
+ assign_state <- raw assign_state ;;
+ arguments_state <- raw arguments_state ;;
+ replace_state <- raw replace_state ;;
+ positions_state <- raw positions_state ;;
+ read_path <- raw read_path ;;
+ local_name <- raw local_name ;;
+ local_error <- raw local_error ;;
+ path_key <- raw path_key ;;
+ home_key <- raw home_key ;;
+ oldpwd_lookup <- raw oldpwd_lookup ;;
+ oldpwd_store <- raw oldpwd_store ;;
+ pwd_key <- raw pwd_key ;;
+ default_path <- raw default_path ;;
+ root_path <- raw root_path ;;
+ dot_path <- raw dot_path ;;
+ missing <- raw missing ;;
+ line_end <- raw line_end ;;
+ zero_flag <- raw zero_flag ;;
+ sort <- raw sort ;;
+ compare_pair <- raw compare_pair ;;
+ lookup <- raw lookup ;;
+ environment_field <- raw environment_field ;;
+ directory_field <- raw directory_field ;;
+ let zero_end := String.String (Ascii.Ascii false false false false false false false false) String.EmptyString in
+ let canonical := canonical_entry local_name local_error path_key home_key oldpwd_lookup oldpwd_store pwd_key default_path root_path dot_path missing line_end zero_end zero_flag in
+ let native := native_entry keep byte contains split assign parts quote unlines (sort compare_pair) in
+ let environment_effects io out run :=
+  let configured := Native.opaque (environment_entry assign_state arguments_state replace_state) in
+  configured native canonical io out run in
+ let path_builder := path_entry lookup in
+ let path_factory := path_builder native canonical in
+ let path_effects io := path_factory (environment_field io) (directory_field io) in
+ let source_effects io out run :=
+  let read := read_path io in
+  let paths := path_effects io in
+  let configured := Native.opaque (source_entry positions_state) in
+  configured paths io read run out in
+ Native.Return (canonical,(native,(environment_effects,(path_factory,(path_effects,source_effects)))))).
+Definition main := body.

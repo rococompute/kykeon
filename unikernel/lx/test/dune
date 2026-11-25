@@ -3204,3 +3204,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_image_mapping_root_test.exe}) (run %{exe:kernel_image_mapping_root_test.bc}))))
+
+(rule
+ (target shell_scope_root_production.ml)
+ (deps ../shell.ml extract-shell-scope-root.py shell_scope_root_prefix.txt shell_scope_root_suffix.txt)
+ (action (run python3 %{dep:extract-shell-scope-root.py} %{dep:../shell.ml}
+  %{dep:shell_scope_root_prefix.txt} %{dep:shell_scope_root_suffix.txt} %{target} current)))
+(rule
+ (target shell_scope_root_frozen.ml)
+ (deps ocaml_shell_scope_root_original.txt extract-shell-scope-root.py shell_scope_root_prefix.txt shell_scope_root_suffix.txt)
+ (action (run python3 %{dep:extract-shell-scope-root.py} %{dep:ocaml_shell_scope_root_original.txt}
+  %{dep:shell_scope_root_prefix.txt} %{dep:shell_scope_root_suffix.txt} %{target} frozen)))
+(executable
+ (name shell_scope_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_scope_root_test shell_scope_root_production shell_scope_root_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_scope_root_test.exe}) (run %{exe:shell_scope_root_test.bc}))))

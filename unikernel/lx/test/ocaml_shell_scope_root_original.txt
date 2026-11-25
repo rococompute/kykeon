@@ -1,0 +1,23 @@
+(* Canonical data stays in this compilation unit: environment keys and the
+   public builtin-name strings keep the aliases existing callers can observe. *)
+let scope_canonical : Shell_scope.canonical =
+  Shell_scope_provider.canonical_fields "local" "sh: local: can only be used in a function\n"
+    "PATH" "HOME" "OLDPWD" "OLDPWD" "PWD" "/usr/bin:/bin" "/" "."
+    ": filename argument required\n" "\n" "\000" "-0"
+
+let scope_native : Shell_scope.intrinsics =
+  Shell_scope_provider.intrinsic_fields Sys.opaque_identity String.get String.contains
+    String.split_on_char is_assign assign_parts shell_quote unlines (List.sort compare)
+
+let scope_environment_effects io out run_command =
+  Shell_scope_provider.environment_for State.assign_builtin State.set_arguments State.with_env
+    scope_native scope_canonical io out run_command
+
+let scope_path_factory =
+  Shell_scope_provider.path_effects (fun cwd path -> Vfs.lookup ~cwd path) scope_native scope_canonical
+let scope_path_effects io =
+  scope_path_factory (fun () -> io.state.State.state_env) (fun () -> io.state.State.state_cwd)
+
+let scope_source_effects io out run_source =
+  Shell_scope_provider.source_for State.with_pos (scope_path_effects io) io (read_path io)
+    run_source out

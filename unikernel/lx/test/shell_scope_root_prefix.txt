@@ -1,0 +1,42 @@
+(* Typed leaf observations around the original/generated complete scope assembly. *)
+module Native=Shell_scope_provider
+module State=Shell_state
+module Words=Shell_words
+open Shell_io.Layout
+let require name value=if not value then failwith name
+let stages=ref[] and failure=ref None
+let fault=Failure "scope-root leaf"
+let observe=ref(fun (_:string)->())
+let record name=stages:=name :: !stages;if !failure=Some name then raise fault;(!observe)name
+let context:string Lwt.key=Lwt.new_key()
+let read_hook:(io->string->(string,string)result Lwt.t)option ref=ref None
+module Build()=struct
+ let is_assign=Words.is_assign
+ let assign_parts=Shell_public_providers.assign_parts Words.assign_parts
+ let shell_quote=Words.shell_quote
+ let unlines=Cmd.unlines
+ let read_path io=record "read-prepare";fun path->record "read";
+  match !read_hook with Some hook->hook io path|None->Lwt.return(Ok path)
+ let canonical_seen=ref None and native_seen=ref None
+ module Shell_scope_provider=struct
+  include Native
+  let canonical_fields a b c d e f g h i j k l m n=record "canonical";
+   let result=Native.canonical_fields a b c d e f g h i j k l m n in canonical_seen:=Some result;result
+  let intrinsic_fields a b c d e f g h i=record "native";
+   let borrowed=String.make 31 'b'in
+   require "intrinsic primitive behavior and public aliases"(a borrowed==borrowed&&b borrowed 0='b'&&c==String.contains&&d==String.split_on_char&&e==is_assign&&f==assign_parts&&g==shell_quote&&h==unlines);
+   let result=Native.intrinsic_fields a b c d e f g h i in native_seen:=Some result;result
+  let environment_for assign arguments replace=record "environment-prepare";
+   require "environment state helper aliases"(assign==State.assign_builtin&&arguments==State.set_arguments&&replace==State.with_env);
+   let build=Native.environment_for assign arguments replace in
+   fun native canonical io out run->record "environment";
+    require "environment root data borrowed"((match !canonical_seen with Some value->value==canonical|None->false)&&(match !native_seen with Some value->value==native|None->false));
+    build native canonical io out run
+  let path_effects lookup=record "path-prepare";
+   let build=Native.path_effects lookup in
+   fun native canonical environment directory->record "path";build native canonical environment directory
+  let source_for replace=record "source-prepare";
+   require "source state helper alias"(replace==State.with_pos);
+   let build=Native.source_for replace in
+   fun paths io read run out->record "source";build paths io read run out
+ end
