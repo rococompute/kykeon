@@ -74,4 +74,15 @@ Definition claim :=
     Native.Return (resolve (fun _ => fresh) (borrow shared) (borrow private_image)
       (fun p => field (read p)))).
 
-Definition main := (segments,make,state,claim).
+Definition process_api memory effects state segment_views finish := Native.Export (
+  release <- raw release_process ;;
+  leave <- raw leave_process ;;
+  drop <- raw drop_process ;;
+  claim <- raw claim_process ;;
+  let '(images,(ranges,space)) := state in
+  labelled <- Native.Call_callback label_claim
+    (fun owner inode entries => finish owner (claim memory effects owner inode (segment_views entries))) ;;
+  Native.Return (release memory effects ranges,
+    (leave memory effects images, (drop memory effects space, labelled)))).
+
+Definition main := (segments,make,state,claim,process_api).

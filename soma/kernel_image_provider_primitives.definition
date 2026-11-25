@@ -79,3 +79,22 @@ OCaml Native External Value build :
   (unit -> unit) -> (unit -> unit) -> (word -> word -> word -> word -> unit) ->
   (word -> word -> word -> word -> unit) -> effects fimg := "Kernel_image.make_effects".
 OCaml Native External Value owned_span : state -> owned := "Kernel_process.read_owned_span".
+
+OCaml Native External Type memory_operations := "Kernel_image.memory_operations".
+Local Abbreviation high_owner_ranges := (option (word * ranges)).
+OCaml Native External Value release_process :
+  memory_operations -> (proc -> effects fimg) -> (proc -> ranges) -> proc -> unit :=
+  "Kernel_image.release_process".
+OCaml Native External Value leave_process :
+  memory_operations -> (proc -> effects fimg) -> (proc -> list word) -> proc -> unit :=
+  "Kernel_image.leave_process".
+OCaml Native External Value drop_process :
+  memory_operations -> (proc -> effects fimg) ->
+  (proc -> word * (high_owner_ranges * owned)) -> proc -> unit :=
+  "Kernel_image.drop_process".
+OCaml Native External Value claim_process : memory_operations -> (proc -> effects fimg) ->
+  proc -> word -> list view_segment -> outcome := "Kernel_image.claim_process".
+OCaml Native Callable image_claim :=
+  proc -> forall (ino : word), list segment -> claim_result.
+OCaml Native Wrap AtFullApplication label_claim :
+  (proc -> word -> list segment -> claim_result) -> image_claim.

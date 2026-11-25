@@ -232,8 +232,6 @@ let ensure_hvm p = Kernel_high_init.run_ensure high_init_effects p
 let make_cow_child ~(parent : proc) p = Kernel_high_init.run_cow_child high_init_effects parent p
 
 (* Decide where process [p]'s new fixed image goes (Elf.claim). *)
-let image_segments = Kernel_image_provider.segments
-
 let image_effects =
   Kernel_image_provider.make fixed_images Mem.is_free (fun length -> Mem.alloc length)
     Mem.release Mem.reserve_at Mem.reserve_free_in add_map hvm_page
@@ -244,16 +242,9 @@ let image_effects =
       m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x"
         (p).process_state.Process.proc_pid low high (length lsr 20) private_address))
 
-let current_images, (current_ranges, drop_state) = Kernel_image_provider.state
-
-let release_all p = Image.perform image_memory (image_effects p) (Image.release_all (current_ranges p))
-let leave_fixed p = Image.perform image_memory (image_effects p) (Image.leave (current_images p))
-let drop_space p =
-  let pid, (high, owned) = drop_state p in
-  Image.perform image_memory (image_effects p) (Image.drop_space pid high owned)
-
-let claim_fixed p ~ino segs =
-  Kernel_image_provider.claim p (Image.perform image_memory (image_effects p) (Image.claim ino (image_segments segs)))
+let release_all, (leave_fixed, (drop_space, claim_fixed)) =
+  Kernel_image_provider.process_api image_memory image_effects Kernel_image_provider.state
+    Kernel_image_provider.segments Kernel_image_provider.claim
 
 let mapping_state = Kernel_mapping_provider.snapshot
 

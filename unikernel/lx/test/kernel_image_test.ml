@@ -201,3 +201,33 @@ let () =
   assert (current_images proc = [] && current_ranges proc = [] &&
     proc.process_state.S.proc_gspace = None && effects.lookup 25 = None);
   Printf.printf "PASS: checked image storage preserves registry, original segment aliases, live maps and ELF window ownership.\n"
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let module S = Kernel_process in
+  let module P = Kernel_image_provider in
+  let images = Hashtbl.create 4 in
+  let proc : O.proc =
+    { process_state = S.initial 303 None (Hashtbl.create 4) (Hashtbl.create 4) } in
+  let released = ref [] and freed = ref [] in
+  let operations = P.make images (fun _ _ -> true) (fun _ -> None)
+    (fun address length -> released := (address,length) :: !released)
+    (fun _ _ -> true) (fun _ _ -> []) (fun _ _ _ -> ())
+    (fun _ _ -> assert false) (fun _ _ _ _ _ -> ()) (fun _ _ _ _ _ -> ()) in
+  let memory = { memory with I.free_space=(fun space -> freed := space :: !freed) } in
+  let release, (leave, (drop, claim)) =
+    P.process_api memory operations P.state P.segments P.claim in
+  let live = operations proc in
+  let segments = [4096,8192,true] in
+  assert (claim proc ~ino:53 segments = `Fresh);
+  assert (Option.is_some (Hashtbl.find_opt images 53));
+  proc.process_state <- S.with_maps proc.process_state [512, 1024; 4096, 128];
+  release proc;
+  assert (proc.process_state.proc_maps = [] && List.rev !released = [512,1024;4096,128]);
+  leave proc;
+  assert (proc.process_state.proc_fixed = [] && not (Hashtbl.mem images 53));
+  live.owned 77 8192 4096;
+  drop proc;
+  assert (!freed = [77] && List.hd !released = (8192,4096) &&
+    proc.process_state.proc_owned_space = None);
+  print_endline "PASS: checked Kernel image API preserves labelled claim, release order and current owners."
