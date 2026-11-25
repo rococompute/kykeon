@@ -3,10 +3,29 @@ from pathlib import Path
 import sys
 import re
 
-def extract(source, providers, mapping, mapping_bindings, shared, shared_bindings, frozen_logging):
+def extract(source, providers, mapping, mapping_bindings, shared, shared_bindings, frozen_logging, root_base=None, root_bindings=None):
  def between(a,b):
   start=source.index(a);return source[start:source.index(b,start)].rstrip()
- sleep=between('let sleep_ns n =','\n\n')
+ if 'let sleep_ns n =' in source:
+  sleep=between('let sleep_ns n =','\n\n')
+ else:
+  assert "let (mono_ns, real_s), sleep_ns = Kernel_root_base.clocks" in source
+  if root_base is None or root_bindings is None:
+   raise RuntimeError("Missing checked clock assembly products")
+  clocks=re.search(r"^let clocks =.*?(?=\n\n\(\*\* val)",root_base,re.M|re.S)
+  if clocks is None:raise RuntimeError("Missing checked clock assembly")
+  normalized=" ".join(clocks[0].split())
+  for field,binder in [('sleep_with','schedule'),('duration','convert_duration'),('sleep','delay')]:
+   assert re.search(r"Soma_effect.call_callback \(\(Obj.magic "+field+r"\), \(Obj.magic \(\)\)\)\), \(fun "+binder+r" ->",normalized),field
+  assert '(Obj.magic schedule convert_duration delay)' in normalized
+  def native(name):
+   marker='(* native kernel_root_base_primitives.'+name+' *)'
+   if root_bindings.count(marker)!=1:raise RuntimeError("Missing checked clock primitive: "+name)
+   block=root_bindings.split(marker,1)[1].split('\n\n',1)[0]
+   found=re.search(r"=\s*fun a0 -> ([A-Za-z_][A-Za-z0-9_.]*)\s*$",block)
+   if found is None:raise RuntimeError("Unexpected checked clock primitive: "+name)
+   return found[1]
+  sleep='let sleep_ns = '+native('sleep_with')+' '+native('duration')+' '+native('sleep')
  assert "Kernel_shared_maps.shared shared_maps Guest.poke" in source
  for leaf in ("Kernel_small.ranges", "List.map", "Hashtbl.find_opt"):
   assert "fun a0 -> " + leaf in shared_bindings, leaf
@@ -55,4 +74,4 @@ let flock p a = ret (flock_for Kernel_small.flock get_fd ebadf a p)
 """])+"\n"
 if __name__=="__main__":
  sources = (Path(path).read_text() for path in sys.argv[1:8])
- Path(sys.argv[8]).write_text("open Small_fixture\n" + extract(*sources))
+ Path(sys.argv[8]).write_text("open Small_fixture\n" + extract(*sources, *(Path(path).read_text() for path in sys.argv[9:11])))

@@ -13,11 +13,12 @@
  (deps extract-small.py ../../kernel.ml ../../kernel_syscall_providers.ml
        ../../kernel_mapping_provider.ml ../../kernel_mapping_provider_bindings.ml
        ../../kernel_shared_maps.ml ../../kernel_shared_maps_bindings.ml
-       ../ocaml_kernel_image_logging_original.txt)
+       ../ocaml_kernel_image_logging_original.txt ../../kernel_root_base.ml ../../kernel_root_base_bindings.ml)
  (action (run python3 %{dep:extract-small.py} %{dep:../../kernel.ml} %{dep:../../kernel_syscall_providers.ml}
               %{dep:../../kernel_mapping_provider.ml} %{dep:../../kernel_mapping_provider_bindings.ml}
               %{dep:../../kernel_shared_maps.ml} %{dep:../../kernel_shared_maps_bindings.ml}
-              %{dep:../ocaml_kernel_image_logging_original.txt} %{target})))
+              %{dep:../ocaml_kernel_image_logging_original.txt} %{target}
+              %{dep:../../kernel_root_base.ml} %{dep:../../kernel_root_base_bindings.ml})))
 (executable
  (name kernel_small_test)
  (modes byte exe)

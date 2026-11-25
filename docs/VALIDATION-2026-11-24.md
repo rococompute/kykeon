@@ -78,3 +78,30 @@ Fresh extraction preserved exact receipts for the interpreter, script, simple,
 redirection and mutual entry modules, plus Kernel Program, network, descriptor
 and guest service providers. Current audit: 309 receipts, 1,519 source hashes,
 4,203 products, 2,995 local contracts; 775 handwritten production lines remain.
+
+## Concrete Kernel memory root
+
+The memory-root checkpoint is now integrated with its existing frame/release
+operations in Soma. The original memory proof contracts and witnesses are exact;
+the sole dependent shared-map receipt was refreshed with identical generated
+products and existing contracts. Actual production interfaces typecheck.
+
+A new host test executes the concrete generated `Kernel_memory_root` and its
+compiler bindings against explicit Guest and allocator hooks. Its reference is
+the unchanged published `694bfbd` root region. Native and bytecode each pass
+1,618 allocation/frame/page/release/ensure/fork state, alias and ordered primitive
+fault-prefix comparisons, plus consumed-owner Weak checks at primitive calls
+and after return. Only test backends were extended; production Guest/C code is
+unchanged. Earlier frozen memory and high-memory comparisons remain in use.
+
+The original high-memory/space model fixtures now select public checked entries
+from the compiler bindings. Concrete root composition is tested separately rather
+than presenting those generic models as the concrete root. The small-helper and
+flow extractors follow the checked clock/descriptor providers; their original
+assertions and both backends are retained.
+
+The entire `@lx/test/all @lx/test/runtest` release host gate passed on macOS for
+this combined checkpoint, including the concrete root and original reference
+suites. Independent audit: 310 receipts, 1,526 source hashes, 4,221 products,
+2,995 local contracts; 759 handwritten production lines remain in Kernel/Shell,
+with zero handwritten adapters. The complete migration is still in progress.

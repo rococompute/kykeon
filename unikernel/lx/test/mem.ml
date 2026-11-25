@@ -6,3 +6,7 @@ let reserver : (int -> int -> bool) ref = ref (fun _ _ -> assert false)
 
 let alloc ?align length = !allocator align length
 let reserve_at start length = !reserver start length
+
+(* Live bounds for the concrete memory-root host fixture. *)
+let lo = 0x1000
+let hi = ref 0x9000

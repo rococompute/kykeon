@@ -9,7 +9,8 @@ def once(pattern,text):
  return matches[0].group(1)
 if source.count("include Kernel_objects.Layout\n") != 1:
  raise SystemExit("expected one checked kernel object layout include")
-if "descriptor_kind descriptor_pipe descriptor_flow close_descriptor_flow notify" not in source:
+if ("descriptor_kind descriptor_pipe descriptor_flow close_descriptor_flow notify" not in source
+    and "Kernel_descriptor_api.configured close_descriptor_flow notify" not in source):
  raise SystemExit("expected checked descriptor provider to use the native close callback")
 close=once(r'let close_descriptor_flow =\s*(.*?)\n\nlet descriptor_effects',source)
 if "Kernel_transport_provider.make Mirage_crypto_rng.generate queue_transport_write notify" not in source:

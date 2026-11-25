@@ -29,3 +29,19 @@ let elf_with_space : (space option -> (unit -> unit Lwt.t) -> unit Lwt.t) ref =
 let elf_sync_icache : (unit -> unit) ref = ref (fun () -> assert false)
 let with_space space body = !elf_with_space space body
 let sync_icache () = !elf_sync_icache ()
+
+(* Instrumented memory-root primitives; never linked into a guest image. *)
+exception Fault
+let high_base = 0x100000000
+let memory_clear : (int -> int -> int -> unit) ref = ref (fun _ _ _ -> assert false)
+let memory_copy : (int -> int -> int -> unit) ref = ref (fun _ _ _ -> assert false)
+let memory_map : (int -> int -> int -> bool) ref = ref (fun _ _ _ -> assert false)
+let memory_unmap : (int -> int -> unit) ref = ref (fun _ _ -> assert false)
+let memory_new : (int -> int -> int -> int) ref = ref (fun _ _ _ -> assert false)
+let memory_borrow : (int -> int -> int -> int -> int -> int) ref = ref (fun _ _ _ _ _ -> assert false)
+let raw_memset a b n = !memory_clear a b n
+let raw_memmove a b n = !memory_copy a b n
+let space_map root page frame = !memory_map root page frame
+let space_unmap root page = !memory_unmap root page
+let space_new a b c = !memory_new a b c
+let space_new_ro a b c lo hi = !memory_borrow a b c lo hi
