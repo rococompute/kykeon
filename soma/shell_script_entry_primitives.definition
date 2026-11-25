@@ -1,0 +1,6 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import shell_io_native.
+
+OCaml Native Get AsFunction error_writer : out -> (string -> promise unit) := "e".
