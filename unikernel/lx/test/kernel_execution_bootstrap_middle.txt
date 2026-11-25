@@ -1,0 +1,24 @@
+
+ let process_call_effects=Kernel_process_live.build_effects procs spawn_thread_ref console_tty init_pid trace init_exit
+  Log.err Log.info Guest.set_u32 Guest.cstring_array thread_exit proc_exit do_execve wait_until new_proc mkobj install_fd Guest.ctx_new new_thread
+ module Kernel_process_live=struct
+  include Kernel_process_live
+  let start_init make=
+   require "original process effects factory borrowed"(make==process_call_effects);
+   connections:=("prepare",!spawn_thread_ref==spawn_thread,!do_execve_ref==do_execve):: !connections;
+   record "prepare";
+   let initialize spawn=
+    connections:=("initialize",!spawn_thread_ref==spawn,!do_execve_ref==do_execve):: !connections;
+    record "initialize";
+    require "both callbacks connected before initializer"(!spawn_thread_ref==spawn&& !do_execve_ref==do_execve);
+    let result=Kernel_process_live.start_init make spawn in init_seen:=Some(Obj.repr result);result in
+   prepared_seen:=Some(Obj.repr initialize);initialize
+ end
+ let register_offset=ref 0
+ let reg thread index=note "register"[thread.ctx;index;!register_offset];thread.ctx+index+ !register_offset
+ module Kernel_runtime_logging=struct
+  include Kernel_runtime_logging
+  let dump logger read esr far pc sp=record "dump";
+   require "logger/register functions and register indices borrowed"(logger==Log.err&&read==reg&&esr=Guest.r_esr&&far=Guest.r_far&&pc=Guest.r_pc&&sp=Guest.r_sp);
+   let result=Kernel_runtime_logging.dump logger read esr far pc sp in dump_seen:=Some result;result
+ end

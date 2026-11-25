@@ -1,0 +1,2 @@
+
+ let ()=runtime_ready:=true

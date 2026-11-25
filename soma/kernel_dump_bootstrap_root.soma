@@ -1,0 +1,12 @@
+(** Preserve the Kernel dump initialization phase and borrowed public providers. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_dump_bootstrap_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100,p at next level,right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ target <- raw target ;; logger <- raw logger ;; read <- raw read ;;
+ esr <- raw esr ;; far <- raw far ;; pc <- raw pc ;; sp <- raw sp ;;
+ Native.Return (target logger read esr far pc sp)).
+Definition main := body.

@@ -1,0 +1,11 @@
+let builtin_of_node = Kernel_exec_provider.builtin_of_node
+
+module Exec = Kernel_exec
+module Exec_runtime = Kernel_exec
+let exec_search_effects =
+  Kernel_exec_provider.search_effects (fun cwd path -> Vfs.lookup ~cwd path) Vfs.normalize
+let find_exec p env path = Exec_runtime.find_exec_native exec_search_effects p env path
+
+let spawn_thread_ref = Kernel_runtime_slots.spawn_slot ()
+
+let do_execve_ref = Kernel_runtime_slots.exec_slot (-enosys)

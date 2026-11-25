@@ -1,0 +1,10 @@
+(* Test-only observations around actual production exec, logging and startup providers. *)
+let require label value=if not value then failwith label
+let stages=ref [] and failure=ref None
+let fault=Failure "execution bootstrap leaf"
+let context:string Lwt.key=Lwt.new_key()
+let connections=ref []
+let unsupported=ref 38
+let record stage=stages:=stage:: !stages;if !failure=Some stage then raise fault
+module Guest=struct include Guest let r_esr=34 let r_far=33 let r_pc=32 let r_sp=31 end
+module Build()=struct

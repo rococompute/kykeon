@@ -1,0 +1,38 @@
+
+ let enosys= !unsupported
+ let runtime_ready=ref false
+ let search_seen=ref None and lookup_seen=ref None
+ let spawn_seen=ref None and exec_seen=ref None
+ let default_spawn=ref None and default_exec=ref None
+ let prepared_seen:Obj.t option ref=ref None and init_seen:Obj.t option ref=ref None
+ let dump_seen=ref None
+ let lookup_events=ref []
+ module Vfs=struct
+  include Vfs
+  let lookup ?(follow=true) ~cwd path=
+   lookup_events:=(follow,cwd,path,Lwt.get context):: !lookup_events;
+   Vfs.lookup ~follow ~cwd path
+ end
+ module Kernel_exec_provider=struct
+  include Kernel_exec_provider
+  let search_effects lookup normalize=record "search";
+   require "native normalizer borrowed"(normalize==Vfs.normalize);
+   lookup_seen:=Some lookup;
+   let value=Kernel_exec_provider.search_effects lookup normalize in search_seen:=Some value;value
+ end
+ module Kernel_runtime_slots=struct
+  include Kernel_runtime_slots
+  let spawn_slot()=record "spawn-slot";
+   let value=Kernel_runtime_slots.spawn_slot()in spawn_seen:=Some value;default_spawn:=Some !value;value
+  let exec_slot code=record "exec-slot";
+   require "native negative unsupported code"(code= -enosys);
+   let value=Kernel_runtime_slots.exec_slot code in exec_seen:=Some value;default_exec:=Some !value;value
+  let startup spawn_ref exec_ref spawn execute initialize=
+   require "runtime exists before startup"(!runtime_ready);
+   require "original slots and runtime functions borrowed"((match !spawn_seen with Some r->r==spawn_ref|None->false)&&(match !exec_seen with Some r->r==exec_ref|None->false)&&spawn==spawn_thread&&execute==do_execve);
+   require "prepared initializer passed directly"(match !prepared_seen with Some value->value==Obj.repr initialize|None->false);
+   connections:=("connect",!spawn_ref==spawn,!exec_ref==execute):: !connections;
+   record "connect";
+   let result=Kernel_runtime_slots.startup spawn_ref exec_ref spawn execute initialize in
+   require "exact initializer result returned"(match !init_seen with Some value->value==Obj.repr result|None->false);result
+ end

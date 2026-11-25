@@ -1,0 +1,69 @@
+
+ let ()=
+  require "builtin classifier borrowed"(builtin_of_node==Kernel_exec_provider.builtin_of_node);
+  require "search dictionary returned directly"(match !search_seen with Some value->value==exec_search_effects|None->false);
+  require "lookup callback returned directly"(match !lookup_seen with Some value->value==exec_search_effects.Kernel_exec.SearchBindings.lookup|None->false);
+  require "spawn and exec references returned directly"((match !spawn_seen with Some value->value==spawn_thread_ref|None->false)&&(match !exec_seen with Some value->value==do_execve_ref|None->false));
+  require "dump callback returned directly"(match !dump_seen with Some value->value==dump|None->false);
+  require "public init callback returned directly"(match !init_seen with Some value->value==Obj.repr start_init|None->false);
+  require "runtime callbacks published"(!spawn_thread_ref==spawn_thread&& !do_execve_ref==do_execve)
+ let clear_events()=let found=List.rev !events in events:=[];found
+ let search_probe()=
+  Hashtbl.clear(Vfs.entries Vfs.root);
+  let first=Vfs.mkdir_p "/first"and last=Vfs.mkdir_p "/last"in
+  let name=Bytes.to_string(Bytes.of_string "borrowed builtin")in
+  let node=Vfs.mk(Vfs.Builtin name)0o755 in
+  Hashtbl.replace(Vfs.entries last)"app"node;
+  require "builtin string payload borrowed"(match builtin_of_node node with Some value->value==name|None->false);
+  let proc=new_proc()in proc.process_state<-Process.with_cwd proc.process_state "/first";
+  let search=find_exec proc ["PATH=."]in proc.process_state<-Process.with_cwd proc.process_state "/last";
+  lookup_events:=[];
+  let result=Lwt.with_value context(Some "lookup")(fun()->search "./app")in
+  require "partial lookup observes current cwd and original node"(match result with Some(value,path)->value==node&&path="/last/app"|None->false);
+  let calls=List.rev !lookup_events in
+  require "lookup defaults and context"(List.for_all(fun(follow,_,_,scope)->follow&&scope=Some "lookup")calls);
+  ignore first;
+  let missing=find_exec proc["PATH=/first:/last"]"missing"in
+  node.kind<-Vfs.Builtin "mutated";
+  require "builtin classifier reads live node"(builtin_of_node node=Some "mutated");
+  calls,Option.map snd result,missing
+ let default_probe()=
+  let proc=new_proc()in let thread=new_thread proc 7 in
+  let spawn=Option.get !default_spawn and execute=Option.get !default_exec in
+  events:=[];spawn thread;require "default spawn remains no-op"(!events=[]);
+  require "default exec unsupported result"(Lwt.state(execute thread "ignored"[][])=Lwt.Return(-enosys));
+  let promise,_=Lwt.task()in execute_result:=promise;
+  let result=Lwt.with_value context(Some "execute")(fun()-> !do_execve_ref thread "path"[][])in
+  require "connected exec returns exact promise"(result==promise);
+  Lwt.cancel result;require "exec cancellation preserved"(match Lwt.state promise with Lwt.Fail Lwt.Canceled->true|_->false);
+  execute_result:=Lwt.return 0
+ let dump_probe()=
+  let proc=new_proc()in let thread=new_thread proc 7 in
+  events:=[];pending_logs:=[];rendered_logs:=[];
+  dump thread;require "dump remains lazy"(!events=[]&&List.length !pending_logs=1);
+  register_offset:=100;proc.process_state<-{proc.process_state with Process.proc_pid=99};
+  List.iter(fun render->Lwt.with_value context(Some "log")(fun()->render()))(List.rev !pending_logs);pending_logs:=[];
+  let reads=clear_events()in
+  require "actual register order"(List.map(fun(name,values)->require "register log stage"(name="register");List.nth values 1)reads=[2;1;0;30;31;32;33;34]);
+  require "lazy pid and register reads"(match !rendered_logs with [(_,text)]->String.starts_with ~prefix:"[99/61] fault:"text|_->false);
+  reads,List.rev !rendered_logs
+ let startup_probe()=
+  Hashtbl.clear procs;events:=[];active_thread:=None;received_args:=None;execute_result:=Lwt.return 0;
+  let path=Bytes.to_string(Bytes.of_string "/first")and cwd=Bytes.to_string(Bytes.of_string "/raw/../cwd")in
+  let argv=[path;"later"]and env=["X=3"]in let tty=Tty.create()in
+  let partial=start_init ~argv ~env in require "public init partials quiet"(!events=[]);
+  let result=Lwt.with_value context(Some "startup")(fun()->partial ~cwd ~tty ~stdin_null:true)in
+  require "original exit promise borrowed"(result==init_exit&&Lwt.is_sleeping result);
+  let thread=Option.get !active_thread in
+  require "initial cwd terminal and pid"(thread.proc.process_state.Process.proc_cwd==cwd&&Option.get !console_tty==tty&& !init_pid=61);
+  require "original argv env path objects borrowed"(match !received_args with Some(p,a,e)->p==path&&a==argv&&e==env|None->false);
+  let sequence=clear_events()in
+  require "actual initialization resource order"(sequence=[("new_process",[61]);("new_object",[0]);("install",[0]);("new_object",[1]);("install",[1]);("new_object",[1]);("install",[2]);("new_ctx",[]);("new_thread",[61;73]);("spawn.direct",[61])]);
+  sequence
+ let allocations()=
+  let proc=new_proc()in proc.process_state<-Process.with_cwd proc.process_state "/last";
+  let thread=new_thread proc 7 in
+  let measure fn=Gc.full_major();let before=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()))done;Gc.allocated_bytes()-.before in
+  let search=measure(fun()->let value=find_exec proc["PATH=/last"]"app"in lookup_events:=[];value)in
+  let logging=measure(fun()->dump thread;pending_logs:=[];())in search,logging
+end

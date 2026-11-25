@@ -1,0 +1,14 @@
+(** Preserve the Kernel startup initialization phase and borrowed public providers. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_startup_bootstrap_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100,p at next level,right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ prepare <- raw prepare ;; startup <- raw startup ;; effects <- raw effects ;;
+ spawn_ref <- raw spawn_ref ;; exec_ref <- raw exec_ref ;;
+ spawn <- raw spawn ;; execute <- raw execute ;;
+ let initialize := prepare effects in
+ Native.Return (startup spawn_ref exec_ref spawn execute initialize)).
+Definition main := body.

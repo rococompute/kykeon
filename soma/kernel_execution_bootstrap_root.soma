@@ -1,0 +1,17 @@
+(** Preserve the Kernel execution initialization phase and borrowed public providers. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import kernel_execution_bootstrap_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100,p at next level,right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ builtin <- raw builtin ;; search_entry <- raw search_entry ;;
+ lookup <- raw lookup ;; normalize <- raw normalize ;; find_entry <- raw find_entry ;;
+ spawn_entry <- raw spawn_entry ;; exec_entry <- raw exec_entry ;; unsupported <- raw unsupported ;;
+ let search := search_entry lookup normalize in
+ let find process environment path := find_entry search process environment path in
+ let spawn := spawn_entry tt in
+ let execute := exec_entry (PrimInt63.sub 0%uint63 unsupported) in
+ Native.Return (builtin,(search,(find,(spawn,execute))))).
+Definition main := body.

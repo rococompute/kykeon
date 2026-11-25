@@ -1,0 +1,3 @@
+let start_init =
+  Kernel_runtime_slots.startup spawn_thread_ref do_execve_ref spawn_thread do_execve
+    (Kernel_process_live.start_init process_call_effects)

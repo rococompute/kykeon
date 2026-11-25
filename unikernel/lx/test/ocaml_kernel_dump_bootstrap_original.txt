@@ -1,0 +1,1 @@
+let dump = Kernel_runtime_logging.dump Log.err reg Guest.r_esr Guest.r_far Guest.r_pc Guest.r_sp

@@ -248,6 +248,10 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_execution_bootstrap_root
+	python3 ../soma/generate-allocator.py --module kernel_dump_bootstrap_root
+	python3 ../soma/generate-allocator.py --module kernel_startup_bootstrap_root
+	python3 ../soma/render-kernel-execution-bootstrap.py --write
 	python3 ../soma/generate-allocator.py --module kernel_early_root
 	python3 ../soma/render-kernel-early.py --write
 	python3 ../soma/generate-allocator.py --module kernel_filesystem_root

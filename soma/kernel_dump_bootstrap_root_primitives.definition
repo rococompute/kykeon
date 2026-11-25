@@ -1,0 +1,24 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import kernel_runtime_logging.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition target_signature : Type := ltac:(let typ := type of (kernel_runtime_logging.dump) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value target : target_signature := "Kernel_runtime_logging.dump".
+Local Definition logger_type : Type := ltac:(let typ := eval unfold target_signature in target_signature in argument_type typ 0).
+OCaml Native External Value logger : logger_type := "Log.err".
+Local Definition read_type : Type := ltac:(let typ := eval unfold target_signature in target_signature in argument_type typ 1).
+OCaml Native External Value read : read_type := "reg".
+Local Definition esr_type : Type := ltac:(let typ := eval unfold target_signature in target_signature in argument_type typ 2).
+OCaml Native External Value esr : esr_type := "Guest.r_esr".
+Local Definition far_type : Type := ltac:(let typ := eval unfold target_signature in target_signature in argument_type typ 3).
+OCaml Native External Value far : far_type := "Guest.r_far".
+Local Definition pc_type : Type := ltac:(let typ := eval unfold target_signature in target_signature in argument_type typ 4).
+OCaml Native External Value pc : pc_type := "Guest.r_pc".
+Local Definition sp_type : Type := ltac:(let typ := eval unfold target_signature in target_signature in argument_type typ 5).
+OCaml Native External Value sp : sp_type := "Guest.r_sp".

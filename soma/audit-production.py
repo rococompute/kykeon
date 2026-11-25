@@ -78,6 +78,9 @@ def audit(root=ROOT):
  descriptors=load('kykeon_kernel_descriptor_readiness_render',root/'soma/render-kernel-descriptor-readiness.py')
  if descriptors.rendered(kernel,descriptors.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel descriptor/readiness assembly differs from authenticated Source')
+ bootstrap=load('kykeon_kernel_execution_bootstrap_render',root/'soma/render-kernel-execution-bootstrap.py')
+ if bootstrap.rendered(kernel,bootstrap.audited_fragments(root))!=kernel:
+  raise ValueError('tracked Kernel execution/bootstrap phases differ from authenticated Source')
  early=load('kykeon_kernel_early_render',root/'soma/render-kernel-early.py')
  if early.rendered(kernel,early.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel early assembly differs from authenticated Source')
@@ -109,7 +112,7 @@ def audit(root=ROOT):
  if lifecycle.rendered(kernel,lifecycle.audited_fragment(root))!=kernel:
   raise ValueError('tracked Kernel lifecycle/creation assembly differs from authenticated Source')
  regions={Path('unikernel/lx/shell.ml'):pairs,
-          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END,syscall_effects.BEGIN:syscall_effects.END,descriptors.BEGIN:descriptors.END,kernel_filesystem.BEGIN:kernel_filesystem.END,early.BEGIN:early.END}}
+          Path('unikernel/lx/kernel.ml'):{routing.BEGIN:routing.END,runtime.BEGIN:runtime.END,program.BEGIN:program.END,exec_clone.BEGIN:exec_clone.END,io.BEGIN:io.END,image_mapping.BEGIN:image_mapping.END,lifecycle.BEGIN:lifecycle.END,syscall_effects.BEGIN:syscall_effects.END,descriptors.BEGIN:descriptors.END,kernel_filesystem.BEGIN:kernel_filesystem.END,early.BEGIN:early.END,**bootstrap.PAIRS}}
  tracked=subprocess.check_output(['git','ls-files','-z','--','unikernel'],cwd=root).decode().strip('\0').split('\0')
  files=[Path(name)for name in tracked if Path(name).suffix in {'.ml','.mli'}and 'test'not in Path(name).parts]
  handwritten=0

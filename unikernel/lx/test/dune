@@ -3424,3 +3424,23 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_arithmetic_root_test.exe}) (run %{exe:shell_arithmetic_root_test.bc}))))
+
+(rule
+ (target kernel_execution_bootstrap_production.ml)
+ (deps extract-kernel-execution-bootstrap.py kernel_execution_bootstrap_prefix.txt kernel_process_live_frozen_prefix.ml kernel_execution_bootstrap_observers.txt kernel_execution_bootstrap_middle.txt kernel_execution_bootstrap_late.txt kernel_execution_bootstrap_suffix.txt ../kernel.ml)
+ (action (run python3 %{dep:extract-kernel-execution-bootstrap.py} --kernel %{dep:../kernel.ml} --prefix %{dep:kernel_execution_bootstrap_prefix.txt} --base %{dep:kernel_process_live_frozen_prefix.ml} --observers %{dep:kernel_execution_bootstrap_observers.txt} --middle %{dep:kernel_execution_bootstrap_middle.txt} --late %{dep:kernel_execution_bootstrap_late.txt} --suffix %{dep:kernel_execution_bootstrap_suffix.txt} --output %{target})))
+(rule
+ (target kernel_execution_bootstrap_frozen.ml)
+ (deps extract-kernel-execution-bootstrap.py kernel_execution_bootstrap_prefix.txt kernel_process_live_frozen_prefix.ml kernel_execution_bootstrap_observers.txt kernel_execution_bootstrap_middle.txt kernel_execution_bootstrap_late.txt kernel_execution_bootstrap_suffix.txt ocaml_kernel_execution_bootstrap_original.txt ocaml_kernel_dump_bootstrap_original.txt ocaml_kernel_startup_bootstrap_original.txt)
+ (action (run python3 %{dep:extract-kernel-execution-bootstrap.py} --originals %{dep:ocaml_kernel_execution_bootstrap_original.txt} %{dep:ocaml_kernel_dump_bootstrap_original.txt} %{dep:ocaml_kernel_startup_bootstrap_original.txt} --prefix %{dep:kernel_execution_bootstrap_prefix.txt} --base %{dep:kernel_process_live_frozen_prefix.ml} --observers %{dep:kernel_execution_bootstrap_observers.txt} --middle %{dep:kernel_execution_bootstrap_middle.txt} --late %{dep:kernel_execution_bootstrap_late.txt} --suffix %{dep:kernel_execution_bootstrap_suffix.txt} --output %{target})))
+(executable
+ (name kernel_execution_bootstrap_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_execution_bootstrap_test kernel_execution_bootstrap_production kernel_execution_bootstrap_frozen)
+ (libraries elf_host_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_execution_bootstrap_test.exe}) (run %{exe:kernel_execution_bootstrap_test.bc}))))

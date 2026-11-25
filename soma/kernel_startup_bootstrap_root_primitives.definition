@@ -1,0 +1,25 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import kernel_process_live.
+Import kernel_runtime_slots.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition prepare_signature : Type := ltac:(let typ := type of (kernel_process_live.start_init) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value prepare : prepare_signature := "Kernel_process_live.start_init".
+Local Definition startup_signature : Type := ltac:(let typ := type of (@kernel_runtime_slots.startup kernel_process_live_native.init_call) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value startup : startup_signature := "Kernel_runtime_slots.startup".
+Local Definition effects_type : Type := ltac:(let typ := eval unfold prepare_signature in prepare_signature in argument_type typ 0).
+OCaml Native External Value effects : effects_type := "process_call_effects".
+Local Definition spawn_ref_type : Type := ltac:(let typ := eval unfold startup_signature in startup_signature in argument_type typ 0).
+OCaml Native External Value spawn_ref : spawn_ref_type := "spawn_thread_ref".
+Local Definition exec_ref_type : Type := ltac:(let typ := eval unfold startup_signature in startup_signature in argument_type typ 1).
+OCaml Native External Value exec_ref : exec_ref_type := "do_execve_ref".
+Local Definition spawn_type : Type := ltac:(let typ := eval unfold startup_signature in startup_signature in argument_type typ 2).
+OCaml Native External Value spawn : spawn_type := "spawn_thread".
+Local Definition execute_type : Type := ltac:(let typ := eval unfold startup_signature in startup_signature in argument_type typ 3).
+OCaml Native External Value execute : execute_type := "do_execve".

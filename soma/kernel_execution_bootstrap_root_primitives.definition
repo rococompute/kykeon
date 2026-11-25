@@ -1,0 +1,24 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import kernel_exec_provider.
+Import kernel_runtime_slots.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition builtin_signature : Type := ltac:(let typ := type of (kernel_exec_provider.builtin_of_node) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value builtin : builtin_signature := "Kernel_exec_provider.builtin_of_node".
+Local Definition search_entry_signature : Type := ltac:(let typ := type of (kernel_exec_provider.search_effects) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value search_entry : search_entry_signature := "Kernel_exec_provider.search_effects".
+Local Definition spawn_entry_signature : Type := ltac:(let typ := type of (kernel_runtime_slots.spawn_slot) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value spawn_entry : spawn_entry_signature := "Kernel_runtime_slots.spawn_slot".
+Local Definition exec_entry_signature : Type := ltac:(let typ := type of (kernel_runtime_slots.exec_slot) in let typ := raw_signature typ in exact typ).
+OCaml Native External Value exec_entry : exec_entry_signature := "Kernel_runtime_slots.exec_slot".
+OCaml Native Callable lookup_call Optional follow := forall(follow:option bool)(cwd:string),string -> option vfs_storage_native.node.
+OCaml Native External Defaulted Function lookup : string -> string -> option vfs_storage_native.node := "Vfs.lookup" Using lookup_call.
+OCaml Native External Value normalize : exec_callables.normalizer := "Vfs.normalize".
+OCaml Native External Value find_entry : kernel_exec_provider_primitives.search kernel_proc_layout_native.proc vfs_storage_native.node -> kernel_proc_layout_native.proc -> list string -> string -> option(vfs_storage_native.node*string) := "Exec_runtime.find_exec_native".
+OCaml Native External Value unsupported : PrimInt63.int := "enosys".
