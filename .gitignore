@@ -958,3 +958,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_lookup_provider.ml
 
 /unikernel/lx/shell_lookup_provider.mli
+
+/unikernel/lx/kernel_flow_provider.ml
+
+/unikernel/lx/kernel_flow_provider.mli

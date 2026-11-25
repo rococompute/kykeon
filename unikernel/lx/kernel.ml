@@ -88,11 +88,8 @@ let get_fd = process_fields.live_fd
 let descriptor_object, (descriptor_cloexec, (descriptor_word, (descriptor_kind, (descriptor_pipe, descriptor_flow)))) =
   Kernel_descriptor_native.providers
 
-let close_descriptor_flow s f =
-  Kernel_flow_runtime.async_close Kernel_flow_runtime.native_operators {
-    Kernel_flow_runtime.close_function=(fun (flow:Net.flow)->flow.Net.close);
-    close_queue=(fun (socket:sock)->socket.wq);
-  } s f
+let close_descriptor_flow =
+  Kernel_flow_provider.async_close Kernel_flow_runtime.native_operators
 
 let descriptor_effects ?table ?(arg=(fun _ -> assert false)) () =
   Kernel_descriptor_provider.make descriptor_object descriptor_cloexec descriptor_word
@@ -168,12 +165,8 @@ let io_effects th o ~write ~send ~retry =
     (fun () -> assert false) (fun () -> assert false) (fun () -> assert false)
     (fun () -> assert false) (fun () -> assert false) (fun () -> assert false) o send retry
 
-let queue_transport_write k =
-  fun data complete -> Kernel_flow_runtime.queue_write Kernel_flow_runtime.native_operators {
-      Kernel_flow_runtime.queue_flow=(fun (socket:sock)->socket.flow);
-      queue_current=(fun (socket:sock)->socket.wq);queue_publish=(fun (socket:sock) promise->socket.wq<-promise);
-      flow_write=(fun (flow:Net.flow) data->flow.Net.write data);no_flow=(fun()->assert false);
-    } k data complete
+let queue_transport_write =
+  Kernel_flow_provider.queue_write Kernel_flow_runtime.native_operators (fun () -> assert false)
 
 let transport_effects =
   Kernel_transport_provider.make Mirage_crypto_rng.generate queue_transport_write notify

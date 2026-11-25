@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract actual socket storage and exactly the two owned field expressions."""
+"""Extract actual socket storage and the exact checked close and queue entry expressions."""
 from pathlib import Path
 import re,sys
 source=Path(sys.argv[1]).read_text()
@@ -11,13 +11,12 @@ if source.count("include Kernel_objects.Layout\n") != 1:
  raise SystemExit("expected one checked kernel object layout include")
 if "descriptor_kind descriptor_pipe descriptor_flow close_descriptor_flow notify" not in source:
  raise SystemExit("expected checked descriptor provider to use the native close callback")
-close=once(r'let close_descriptor_flow s f =\s*(.*?)\n\nlet descriptor_effects',source)
-close="(fun s f -> "+close+")"
+close=once(r'let close_descriptor_flow =\s*(.*?)\n\nlet descriptor_effects',source)
 if "Kernel_transport_provider.make Mirage_crypto_rng.generate queue_transport_write notify" not in source:
  raise SystemExit("expected checked transport to use the native queue callback")
-write=once(r'let queue_transport_write k\s*=\s*(.*?)\n\nlet transport_effects',source)
+write=once(r'let queue_transport_write =\s*(.*?)\n\nlet transport_effects',source)
 Path(sys.argv[2]).write_text('(* The socket layout included by production Kernel. *)\ninclude Kernel_objects.Layout\n')
-body='open Lwt.Infix\nopen Kernel_flow_native\nlet async_close : sock -> Net.flow -> unit = '+close+'\nlet queue_write (k:sock) = '+write+'\n'
+body='open Lwt.Infix\nopen Kernel_flow_native\nlet async_close : sock -> Net.flow -> unit = '+close+'\nlet queue_write = '+write+'\n'
 Path(sys.argv[3]).write_text('(* Actual production closures extracted without policy rewriting. *)\n'+body)
 observed = """module Kernel_flow_runtime = struct
  include Kernel_flow_runtime

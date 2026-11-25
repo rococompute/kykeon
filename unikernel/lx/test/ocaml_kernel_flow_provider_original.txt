@@ -1,0 +1,13 @@
+let close_descriptor_flow s f =
+  Kernel_flow_runtime.async_close Kernel_flow_runtime.native_operators {
+    Kernel_flow_runtime.close_function=(fun (flow:Net.flow)->flow.Net.close);
+    close_queue=(fun (socket:sock)->socket.wq);
+  } s f
+
+let queue_transport_write k =
+  fun data complete -> Kernel_flow_runtime.queue_write Kernel_flow_runtime.native_operators {
+      Kernel_flow_runtime.queue_flow=(fun (socket:sock)->socket.flow);
+      queue_current=(fun (socket:sock)->socket.wq);queue_publish=(fun (socket:sock) promise->socket.wq<-promise);
+      flow_write=(fun (flow:Net.flow) data->flow.Net.write data);no_flow=(fun()->assert false);
+    } k data complete
+

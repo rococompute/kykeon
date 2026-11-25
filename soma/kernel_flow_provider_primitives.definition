@@ -1,0 +1,27 @@
+From Soma Require Import Native Handles.
+From Stdlib Require Import Strings.String.
+Import net_state_native kernel_objects_native.
+Local Abbreviation raw_flow := net_state_native.flow.
+Local Abbreviation completion := (Native.callback bool unit).
+Local Abbreviation closing := (Native.callback unit (promise unit)).
+Local Abbreviation reply := (Native.result unit string).
+OCaml Native External Type operators := "Kernel_flow_runtime.operators".
+OCaml Native External Type close_effects (S : Type; F : Type) := "Kernel_flow_runtime.close_effects".
+OCaml Native External Type queue_effects (S : Type; F : Type) := "Kernel_flow_runtime.queue_effects".
+OCaml Native Get AsFunction close_of : raw_flow -> unit -> promise unit := "close".
+OCaml Native Get AsFunction write_of : raw_flow -> string -> promise reply := "write".
+OCaml Native Get AsFunction flow_of : sock -> option kernel_objects_native.flow := "flow".
+OCaml Native Get AsFunction queue_of : sock -> promise unit := "wq".
+OCaml Native Set AsFunction put_queue : sock -> promise unit -> unit := "wq".
+OCaml Native External Value as_close : (unit -> promise unit) -> closing := "Fun.id".
+OCaml Native External Value as_flow : option kernel_objects_native.flow -> option raw_flow := "Fun.id".
+OCaml Native External Value make_close : (raw_flow -> closing) -> (sock -> promise unit) ->
+ close_effects sock raw_flow := "Kernel_flow_runtime.make_close".
+OCaml Native External Value make_queue : (sock -> option raw_flow) ->
+ (sock -> promise unit) -> (sock -> promise unit -> unit) ->
+ (raw_flow -> string -> promise reply) -> (unit -> unit) ->
+ queue_effects sock raw_flow := "Kernel_flow_runtime.make_queue".
+OCaml Native External Value close : operators -> close_effects sock raw_flow -> sock -> raw_flow -> unit :=
+ "Kernel_flow_runtime.async_close".
+OCaml Native External Value write : operators -> queue_effects sock raw_flow ->
+ sock -> string -> completion -> unit := "Kernel_flow_runtime.queue_write".

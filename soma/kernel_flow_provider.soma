@@ -1,0 +1,21 @@
+(** Apply the flow interpreter to the original socket queue and flow callbacks. *)
+From Soma Require Import Native.
+Import kernel_flow_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition async_close :=
+  Native.Export (
+    close_of <- raw close_of ;; as_close <- raw as_close ;; queue <- raw queue_of ;;
+    effects <- raw make_close ;; close <- raw close ;;
+    Native.Return (fun ops => close ops (effects (fun flow => as_close (close_of flow)) queue))).
+
+Definition queue_write :=
+  Native.Export (
+    flow <- raw flow_of ;; as_flow <- raw as_flow ;; queue <- raw queue_of ;;
+    publish <- raw put_queue ;; send <- raw write_of ;; assemble <- raw make_queue ;; write <- raw write ;;
+    Native.Return (fun ops invalid => write ops
+      (assemble (fun owner => as_flow (flow owner)) queue publish send invalid))).
+
+Definition main := (async_close,queue_write).

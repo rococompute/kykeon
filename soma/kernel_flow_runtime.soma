@@ -38,6 +38,8 @@ Record queue_effects := {
   flow_write : F -> string -> Handles.promise reply;
   no_flow : unit -> unit
 }.
+Definition make_close := Build_close_effects.
+Definition make_queue := Build_queue_effects.
 Local Notation close_plan := (close_action S F close_callback unit_promise).
 Local Notation complete_callback := (Native.callback bool unit).
 Local Notation write_plan := (write_action F complete_callback write_mapper (Handles.promise reply)).
@@ -109,4 +111,4 @@ Definition queue_write lwt ops socket data (callback : complete_callback) := Nat
  Native.Call_callback run (queue_start socket data callback)).
 End Execution.
 
-Definition main := (native_operators,@async_close,@queue_write).
+Definition main := (native_operators,@async_close,@queue_write,@make_close,@make_queue).
