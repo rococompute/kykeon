@@ -37,6 +37,11 @@ NATIVE_LAYOUTS = {
     'kernel_objects': ('kernel_objects_native.pipe', 'Layout'),
 }
 MODULES = {
+    'shell_header_namespace_root': ('shell_header_namespace_root', {'namespaces_are_canonical'}, set()),
+    'shell_header_types_root': ('shell_header_types_root', set(), {'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}),
+    'shell_header_layout_root': ('shell_header_layout_root', {'layout_marker_is_canonical'}, set()),
+    'shell_header_factory_root': ('shell_header_factory_root', set(), {'Corelib.Numbers.Cyclic.Int63.PrimInt63.int'}),
+
     'shell_output_lines_root': ('shell_output_lines_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_output_words_root': ('shell_output_words_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
     'shell_output_format_root': ('shell_output_format_root', set(), {"Corelib.Numbers.Cyclic.Int63.PrimInt63.int"}),
@@ -3100,6 +3105,11 @@ MODULES = {
     }, set()),
 }
 FOREIGN_SOURCES = {
+    'shell_header_namespace_root': ('shell_header_namespace_root_primitives.definition',),
+    'shell_header_types_root': ('shell_io_native.definition', 'shell_script_native.definition', 'shell_header_types_root_primitives.definition'),
+    'shell_header_layout_root': ('shell_header_layout_root_primitives.definition',),
+    'shell_header_factory_root': ('shell_io_native.definition', 'shell_header_factory_root_primitives.definition'),
+
     'shell_output_lines_root': ('shell_output_lines_root_primitives.definition',),
     'shell_output_words_root': ('shell_output_words_root_primitives.definition',),
     'shell_output_format_root': ('shell_output_format_root_primitives.definition',),
@@ -4248,7 +4258,7 @@ def render_shell_command(products, name="shell_command_dispatch", export="comman
             "\n  end in\n  Checked.body\n").encode()
 
 
-def render_shell_static_module(products, name, export=None, *, fields=None):
+def render_shell_static_module(products, name, export=None, *, fields=None, types=()):
     """Keep generic public exports as nonexpansive aliases of checked fields."""
     program = products.pop(name + ".ml").decode()
     interface = products.pop(name + ".mli").decode()
@@ -4260,6 +4270,8 @@ def render_shell_static_module(products, name, export=None, *, fields=None):
     return ("module " + owner + " : sig\n" + interface +
             "\nend = struct\n  module " + binding_module + " = struct\n" + bindings +
             "\n  end\n" + program + "\nend\n" +
+            "".join("type " + public + " = " + owner + "." + typ + "\n"
+                    for public, typ in types) +
             "".join("let " + public + " = " + owner + "." + field + "\n"
                     for public, field in fields)).encode()
 
@@ -4279,7 +4291,7 @@ def generate(destination, module="allocator"):
         if module in FOREIGN_SOURCES:
             extract_env["SOMA_OCAML_BINDINGS_MODULE"] = binding_module
         # Static drivers use plain extraction to preserve their native case and callback scopes.
-        compiler_options = ["-no-soma-prelude"] if module in {'shell_output_lines_root', 'shell_output_words_root', 'shell_output_format_root', 'shell_dispatch_parse_root', 'shell_dispatch_lookup_root', 'shell_dispatch_external_root', 'kernel_image_type_root', 'shell_storage_types_root', 'kernel_module_aliases_root', 'shell_entry_public_root', 'shell_entry_binding_root', 'shell_entry_body_root', 'shell_predicate_expr_root', 'shell_predicate_public_root', 'shell_predicate_with_root', 'kernel_execution_bootstrap_root', 'kernel_dump_bootstrap_root', 'kernel_startup_bootstrap_root', 'shell_arithmetic_tokens_root', 'shell_arithmetic_evaluator_root', 'shell_arithmetic_public_root', 'shell_arithmetic_io_root', 'shell_arithmetic_parameter_root', "kernel_early_root", "kernel_filesystem_root", "shell_path_root", "shell_filesystem_root", "kernel_descriptor_readiness_root", "shell_command_runtime_root", "kernel_syscall_effects_root", "shell_scanner_root", "kernel_lifecycle_root", "shell_scope_root", "kernel_image_mapping_root", "shell_state_root", "kernel_io_root", "kernel_exec_clone_root", "kernel_program_root", "kernel_runtime_root", "kernel_routing_root", "shell_parsed", "shell_command_dispatch", "shell_command_scope", "kernel_memory_root", "shell_script_runners", "kernel_root_base", 'shell_mutual_entry', 'kernel_image_logging', 'shell_script_entry', 'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
+        compiler_options = ["-no-soma-prelude"] if module in {'shell_header_namespace_root', 'shell_header_types_root', 'shell_header_layout_root', 'shell_header_factory_root', 'shell_output_lines_root', 'shell_output_words_root', 'shell_output_format_root', 'shell_dispatch_parse_root', 'shell_dispatch_lookup_root', 'shell_dispatch_external_root', 'kernel_image_type_root', 'shell_storage_types_root', 'kernel_module_aliases_root', 'shell_entry_public_root', 'shell_entry_binding_root', 'shell_entry_body_root', 'shell_predicate_expr_root', 'shell_predicate_public_root', 'shell_predicate_with_root', 'kernel_execution_bootstrap_root', 'kernel_dump_bootstrap_root', 'kernel_startup_bootstrap_root', 'shell_arithmetic_tokens_root', 'shell_arithmetic_evaluator_root', 'shell_arithmetic_public_root', 'shell_arithmetic_io_root', 'shell_arithmetic_parameter_root', "kernel_early_root", "kernel_filesystem_root", "shell_path_root", "shell_filesystem_root", "kernel_descriptor_readiness_root", "shell_command_runtime_root", "kernel_syscall_effects_root", "shell_scanner_root", "kernel_lifecycle_root", "shell_scope_root", "kernel_image_mapping_root", "shell_state_root", "kernel_io_root", "kernel_exec_clone_root", "kernel_program_root", "kernel_runtime_root", "kernel_routing_root", "shell_parsed", "shell_command_dispatch", "shell_command_scope", "kernel_memory_root", "shell_script_runners", "kernel_root_base", 'shell_mutual_entry', 'kernel_image_logging', 'shell_script_entry', 'kernel_exec_elf', 'kernel_machine_provider', 'kernel_wait_root', 'kernel_shared_maps', 'kernel_descriptor_api', 'kernel_runtime_slots', 'shell_text_provider', 'shell_command_envelope_provider', 'kernel_program_provider', 'kernel_flow_provider', 'shell_lookup_provider', 'kernel_process_live', 'shell_public_providers', 'kernel_network_effects', 'kernel_io_effect_provider', 'kernel_event_providers', 'kernel_transport_provider', 'shell_patch_provider', 'kernel_service_provider', 'shell_vfs_commands', 'kernel_file_providers', 'kernel_descriptor_provider', 'kernel_exec_provider', 'kernel_signal_provider', 'kernel_runtime_provider', 'kernel_mapping_provider', 'kernel_image_provider', 'shell_scanner_provider', 'kernel_program_storage', 'shell_inspection_provider', 'shell_launch_provider', 'shell_checked_commands', 'kernel_runtime_logging', 'kernel_clone_provider', 'kernel_syscall_providers', "shell_read_completion", 'kernel_lifecycle_provider', 'shell_script_simple', 'shell_script_redirection', 'shell_script_substitution', 'shell_script_fields', 'shell_script', 'kernel_syscall_support', 'kernel_creation_provider', 'kernel_object_provider', 'shell_mutation_provider', 'kernel_network_provider', 'shell_command_tools', "shell_state_builtins", "kernel_abi", "kernel_socket", "shell_compat_arguments", "find_expression_native", "findx_root_runtime", "regex_root_runtime", "pinbox_bid_runtime", "sed_root_runtime", "elf_root_runtime", "search_public_root", "pinbox_transport_runtime", "pinbox_root_runtime", "boot_outer_arguments", "boot_outer_coordinator", "boot_outer_execution", "boot_outer_flow", "boot_outer_logging", "boot_outer_net", "boot_outer_services", "boot_outer_setup", "textutil_root_runtime"} else []
         subprocess.run([compiler(), "extract", module + ".soma", *compiler_options, "-o", str(native)],
                        cwd=work, env=extract_env, check=True)
         hashes = subprocess.check_output([compiler(), "hash", module + ".soma", *compiler_options],
@@ -4391,6 +4403,27 @@ def generate(destination, module="allocator"):
                         raise RuntimeError("Native type export product provenance differs")
                     products[filename] = contents
                 products[product + "_native_algebraic_reexports.manifest"] = data
+            declarations_manifest = native / "native_module_declarations.manifest"
+            if declarations_manifest.is_file():
+                data = declarations_manifest.read_bytes()
+                lines = data.decode().splitlines()
+                if lines[0] != "soma-native-module-declarations-v1":
+                    raise RuntimeError("Unknown native module-declaration manifest")
+                entries = set()
+                for line in lines[1:]:
+                    kind, symbol, namespace, source, source_hash, filename, generated_hash, label, target, order = shlex.split(line)
+                    if kind not in {'alias','include'} or symbol != namespace + '.' + label or (namespace,label) in entries:
+                        raise RuntimeError("Invalid or duplicate native module declaration: " + symbol)
+                    entries.add((namespace,label))
+                    if source not in names or hashlib.sha256((work/source).read_bytes()).hexdigest() != source_hash:
+                        raise RuntimeError("Native module declaration source hash differs")
+                    if Path(filename).name != filename or not re.fullmatch(r'soma_modules_[0-9a-f]{64}\.exports',filename) or not order.isdecimal():
+                        raise RuntimeError("Invalid native module declaration artifact/order")
+                    generated = (native/filename).read_bytes()
+                    if hashlib.sha256(generated).hexdigest() != generated_hash:
+                        raise RuntimeError("Native module declaration product hash differs")
+                    products[filename] = generated
+                products[product + '_native_module_declarations.manifest'] = data
             module_manifest = native / "native_module_aliases.manifest"
             if module_manifest.is_file():
                 data = module_manifest.read_bytes()
@@ -4554,6 +4587,28 @@ def generate(destination, module="allocator"):
             # standalone binding namespace are not runtime adapters.
             for suffix in ('.ml', '.mli', '_bindings.ml', '_bindings.mli'):
                 products.pop('kernel_module_aliases_root' + suffix, None)
+        if module in {'shell_header_namespace_root','shell_header_layout_root'}:
+            manifest_name = module + ('_native_module_aliases.manifest' if module == 'shell_header_namespace_root' else '_native_module_declarations.manifest')
+            rows = [shlex.split(row) for row in products[manifest_name].decode().splitlines()[1:]]
+            expected = 5 if module == 'shell_header_namespace_root' else 1
+            if len(rows) != expected:
+                raise RuntimeError('Incomplete public Shell header declarations')
+            filenames = set()
+            for row in rows:
+                if module == 'shell_header_layout_root':
+                    kind, *row = row
+                    if kind != 'include': raise RuntimeError('Expected native layout include')
+                symbol, namespace, source, source_hash, filename, digest, label, target, order = row
+                if namespace != module + '_primitives': raise RuntimeError('Unexpected header declaration namespace')
+                filenames.add(filename)
+            if len(filenames) != 1: raise RuntimeError('Header phase split across artifacts')
+            products[module + '.rendered'] = products[filenames.pop()]
+            for suffix in ('.ml','.mli','_bindings.ml','_bindings.mli'):
+                products.pop(module + suffix,None)
+        if module == 'shell_header_types_root':
+            products[module + '.rendered'] = render_shell_static_module(products,module,fields=(),types=(('tok','tok'),('cmd','cmd'),('andor','andor')))
+        if module == 'shell_header_factory_root':
+            products[module + '.rendered'] = render_shell_static_module(products,module,fields=(('make_io','make_io'),),types=(('spawn','spawn'),))
         if module == 'shell_output_lines_root':
             products['shell_output_lines_root.rendered'] = render_shell_static_module(products, 'shell_output_lines_root', fields=(('lines', 'lines'), ('unlines', 'unlines')))
         if module == 'shell_output_words_root':

@@ -20,6 +20,11 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_header_namespace_root
+	python3 ../soma/generate-allocator.py --module shell_header_types_root
+	python3 ../soma/generate-allocator.py --module shell_header_layout_root
+	python3 ../soma/generate-allocator.py --module shell_header_factory_root
+	python3 ../soma/render-shell-header.py --write
 	python3 ../soma/generate-allocator.py --module shell_output_lines_root
 	python3 ../soma/generate-allocator.py --module shell_output_words_root
 	python3 ../soma/generate-allocator.py --module shell_output_format_root

@@ -1,0 +1,6 @@
+(** Preserve the original public Shell header declarations and borrowed factory. *)
+From Soma Require Import Native.
+Import shell_header_factory_root_primitives.
+Definition spawn := shell_io_native.spawn.
+Definition make_io := Native.Export(Native.Call_callback borrowed_factory tt).
+Definition main := ((fun(value:spawn)=>value),make_io).

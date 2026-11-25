@@ -1,0 +1,2 @@
+Theorem namespaces_are_canonical : State=tt /\ Command=tt /\ Syntax=tt /\ Words=tt /\ Scan=tt.
+Proof. repeat split;reflexivity. Qed.

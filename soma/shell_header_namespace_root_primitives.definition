@@ -1,0 +1,6 @@
+From Soma Require Import Native.
+OCaml Native Module Alias State := "Shell_state".
+OCaml Native Module Alias Command := "Shell_command".
+OCaml Native Module Alias Syntax := "Shell_parser".
+OCaml Native Module Alias Words := "Shell_words".
+OCaml Native Module Alias Scan := "Shell_scan".

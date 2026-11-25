@@ -1,0 +1,14 @@
+module State = Shell_state
+module Command = Shell_command
+module Syntax = Shell_parser
+module Words = Shell_words
+module Scan = Shell_scan
+
+type tok = string ref Syntax.token
+type cmd = string ref Syntax.command
+type andor = cmd list * (string * cmd list) list
+
+include Shell_io.Layout
+type spawn = Shell_io.spawn
+
+let make_io = Shell_io.make_io

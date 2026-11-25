@@ -1,0 +1,8 @@
+(** Preserve the original public Shell header declarations and borrowed factory. *)
+From Soma Require Import Native Handles.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_header_types_root_primitives.
+Definition tok := shell_script_native.token(reference string).
+Definition cmd := shell_io_native.command(reference string).
+Definition andor := (list cmd * list(string * list cmd))%type.
+Definition main := ((fun(value:tok)=>value),((fun(value:cmd)=>value),(fun(value:andor)=>value))).

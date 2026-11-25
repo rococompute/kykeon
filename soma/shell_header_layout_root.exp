@@ -1,0 +1,2 @@
+Theorem layout_marker_is_canonical : layout=tt.
+Proof. reflexivity. Qed.

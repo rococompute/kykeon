@@ -1,0 +1,4 @@
+(** Preserve the original public Shell header declarations and borrowed factory. *)
+From Soma Require Import Native.
+Import shell_header_layout_root_primitives.
+Definition main := layout.

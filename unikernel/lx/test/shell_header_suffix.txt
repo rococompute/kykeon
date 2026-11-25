@@ -1,0 +1,62 @@
+ module Verify_state:sig module Subject=Shell_state end=struct module Subject=State end
+ module Verify_command:sig module Subject=Shell_command end=struct module Subject=Command end
+ module Verify_syntax:sig module Subject=Shell_parser end=struct module Subject=Syntax end
+ module Verify_words:sig module Subject=Shell_words end=struct module Subject=Words end
+ module Verify_scan:sig module Subject=Shell_scan end=struct module Subject=Scan end
+ module type State_package=module type of Shell_state
+ module type Command_package=module type of Shell_command
+ module type Syntax_package=module type of Shell_parser
+ module type Words_package=module type of Shell_words
+ module type Scan_package=module type of Shell_scan
+ let packages()=[Obj.repr(module State:State_package);Obj.repr(module Command:Command_package);Obj.repr(module Syntax:Syntax_package);Obj.repr(module Words:Words_package);Obj.repr(module Scan:Scan_package)]
+ let verify_tok(value:tok):string ref Shell_parser.token=value
+ let verify_cmd(value:cmd):string ref Shell_parser.command=value
+ let verify_andor(value:andor):(string ref Shell_parser.command)list*(string*(string ref Shell_parser.command)list)list=value
+ let verify_spawn(value:spawn):Shell_io.spawn=value
+ let verify_channel(value:channel):Shell_io.Layout.channel=value
+ let verify_io(value:io):Shell_io.Layout.io=value
+ let verify_out(value:out):Shell_io.Layout.out=value
+ let read _ _=Lwt.return ""
+ let write _ _=Lwt.return_unit
+ let action ~cwd:_ _ ~stdin:_=Lwt.return_none
+ let factory ?spawn ()=make_io ?spawn ~read ~write ~cwd:"/header"~env:["x","v"]~action()
+ let public_types()=
+  let slot=ref "here"in let token:tok=Syntax.Heredoc slot in
+  require "public token keeps original mutable slot"(match verify_tok token with Shell_parser.Heredoc value->value==slot|_->false);
+  let command:cmd=Syntax.Simple[token]in let chain:andor=[command],["&&",[Syntax.Not command]]in
+  require "public command and chain retain nodes"(verify_cmd command==command&&verify_andor chain==chain);
+  let spawn:spawn=fun ~cwd ~env:_ _ ~stdin:_ ~out:_ ~err:_->Lwt.return_some(Uint63.of_int(String.length cwd))in
+  require "public spawn alias borrows callback"(verify_spawn spawn==spawn);
+  let owner=factory ~spawn ()in
+  require "borrowed factory and callbacks"(make_io==Shell_io.make_io&&owner.read==read&&owner.write==write&&owner.action==action);
+  require "spawn option preserves original callback"(match owner.spawn with Some value->value==spawn|None->false);
+  require "factory state and default layout"(owner.state.Shell_state.state_cwd="/header"&&owner.state.state_env=["x","v"]&&owner.channels=[]&&not owner.piped);
+  let default=factory()in require "default optional spawn absent"(default.spawn=None);
+  let channel:channel={input=(fun _->Lwt.return "channel");output=(fun _->Lwt.return_unit)}in
+  let out:out={o=channel.output;e=channel.output}in
+  require "included record type identity"(verify_io owner==owner&&verify_channel channel==channel&&verify_out out==out);
+  owner.channels<-[Uint63.zero,channel];owner.piped<-true;
+  require "included mutable layout fields alias actual layout"((verify_io owner).piped&&match (verify_io owner).channels with [_,value]->value==channel|_->false)
+ let exceptions()=
+  let code=Uint63.of_int 7 and text=Bytes.to_string(Bytes.of_string "fault")in
+  let pairs=[Exit_shell code,Shell_io.Layout.Exit_shell code;Break code,Shell_io.Layout.Break code;
+   Continue code,Shell_io.Layout.Continue code;Return code,Shell_io.Layout.Return code;
+   Unbound text,Shell_io.Layout.Unbound text;Cmd_failed code,Shell_io.Layout.Cmd_failed code;
+   Arith_error text,Shell_io.Layout.Arith_error text]in
+  List.iter(fun(a,b)->require "all seven original exception constructors"(Obj.Extension_constructor.of_val a==Obj.Extension_constructor.of_val b))pairs;
+  require "exception payload remains borrowed"(try raise(Unbound text)with Shell_io.Layout.Unbound value->value==text)
+ let lifetime()=
+  let weak=Weak.create 1 in
+  let[@inline never] prepare()=let bytes=Bytes.make 4096(Sys.opaque_identity 'x')in Weak.set weak 0(Some bytes);
+   let read _ _=Lwt.return(Bytes.to_string bytes)in make_io ~read ~write ~cwd:"/"~env:[]~action()in
+  let[@inline never] hold()=let owner=prepare()in Gc.full_major();Gc.full_major();
+   require "factory output retains borrowed read owner"(Weak.check weak 0);ignore(Sys.opaque_identity(verify_io owner))in
+  hold();Gc.full_major();Gc.full_major();require "dropped layout releases read owner"(not(Weak.check weak 0))
+ let partials()=
+  let calls=ref 0 in let read _ _=incr calls;Lwt.return ""in
+  let first=make_io ~read in let second=first ~write ~cwd:"/"in
+  let third=second ~env:[]~action in require "labelled factory partials do not run IO"(!calls=0);
+  let owner=third()in require "full factory does not run IO"(!calls=0&&owner.read==read)
+ let allocation()=
+  Gc.full_major();let start=Gc.allocated_bytes()in for _=1 to 10000 do ignore(Sys.opaque_identity(factory()))done;Gc.allocated_bytes()-.start
+end

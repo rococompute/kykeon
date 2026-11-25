@@ -1,0 +1,3 @@
+(* Public header checks use the actual imported provider modules. *)
+let require label value=if not value then failwith label
+module Build()=struct

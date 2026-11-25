@@ -3577,3 +3577,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_output_bindings_test.exe}) (run %{exe:shell_output_bindings_test.bc}))))
+
+(rule
+ (target shell_header_production.ml)
+ (deps ../shell.ml extract-shell-header.py shell_header_prefix.txt shell_header_suffix.txt)
+ (action (run python3 %{dep:extract-shell-header.py} %{dep:../shell.ml}
+  %{dep:shell_header_prefix.txt} %{dep:shell_header_suffix.txt} %{target} current)))
+(rule
+ (target shell_header_frozen.ml)
+ (deps ocaml_shell_header_original.txt extract-shell-header.py shell_header_prefix.txt shell_header_suffix.txt)
+ (action (run python3 %{dep:extract-shell-header.py} %{dep:ocaml_shell_header_original.txt}
+  %{dep:shell_header_prefix.txt} %{dep:shell_header_suffix.txt} %{target} frozen)))
+(executable
+ (name shell_header_test)
+ (modes byte exe)
+ (enabled_if (= %{context_name} "default"))
+ (modules shell_header_test shell_header_frozen shell_header_production)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:shell_header_test.exe}) (run %{exe:shell_header_test.bc}))))

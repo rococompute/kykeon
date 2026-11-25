@@ -1091,3 +1091,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/shell_output_lines_root.rendered
 /unikernel/lx/shell_output_words_root.rendered
 /unikernel/lx/shell_output_format_root.rendered
+/unikernel/lx/shell_header_namespace_root.rendered
+/unikernel/lx/shell_header_types_root.rendered
+/unikernel/lx/shell_header_layout_root.rendered
+/unikernel/lx/shell_header_factory_root.rendered

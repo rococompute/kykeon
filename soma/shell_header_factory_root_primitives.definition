@@ -1,0 +1,3 @@
+From Soma Require Import Native.
+Import shell_io_native.
+OCaml Native External Value borrowed_factory : io_factory := "Shell_io.make_io".
