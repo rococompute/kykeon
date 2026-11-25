@@ -1,57 +1,3 @@
-PASS: generic canonical stdlib compare, NaN/function keys, borrowed values/tails, and native return identity.
-PASS: live load, reentrant removal, terminal overwrite, and exact native fault prefixes.
-PASS: observed full production setter and frozen public helper preserve reentry/exception scope.
-PASS: 20k removal allocation 480144/480336 bytes and 1M canonical stdlib stack outcome match.
-PASS: actual full production pair/cons allocation GC after reentrant removal matches frozen public setter.
-PASS: real public setter releases removed table/payload and retains replacement only through IO storage.
-PASS: 18936 compgen grammar/output/order/live-state/fault/scope/promise comparisons
-PASS: 18948 final compgen checks including actual branch,long-token allocation,1M flags/kept names and Weak lifetimes
-PASS: completion output borrows text and preserves exact failure, raw map and cancellation phases (18963 total)
-PASS: escaped completion projection stays live and native list identities survive every stage (18971 total)
-PASS: raw path/copy/patch output records and unused callbacks retain native pending/settled/cancelled lifetimes
-PASS: terminal copy diagnostics and patch success release consumed output records before pending writes
-PASS: 14103 raw/public permission-word comparisons, fresh-output aliases and high-bit independence match frozen OCaml.
-PASS: frozen mode preserves custom exception identity and live node alias.
-PASS: 24100 type/which flags/live-state/precedence/output/fault/scope/promise differential observations
-PASS: type/which explicit lookup order, pending/completed/cancel and driver/scope contracts (24113 total)
-PASS: actual Shell.command type/which/command branches match raw original live-state/output (24120 total)
-PASS: raw-original/public actual output record +both peer callbacks retained through pending folds and released after settle/cancel (24168 total)
-PASS: unsafe shared aliases and delayed failed-driver escape matched (24171 total)
-PASS: consumed table-body Weak pruning,1M options,100001 file folds passed (24179 total)
-PASS: shell lookup 24106 differential observations +73 explicit/actual/resource/stress contracts =24179 total checks; pending remains explicitly labeled
-PASS: actual/raw terse type function/builtin/file reply canonical identities and unsafe mutations (24209 total)
-PASS: static terse labels stay canonical while name/path/which/diagnostic replies stay fresh (24106 differential +183 contracts =24289 total)
-PASS: direct lookup output record/string, exact boxed exceptions and promise phases (24313 total)
-PASS: 17177 test/bracket/arithmetic/let/expr ordered-fault/alias/scope/promise differential observations
-PASS: numeric catch boundaries, deferred expr status, explicit pending and strict driver contracts (17191 total)
-PASS: actual Shell.command wrappers use unchanged checked test/arith/expr helpers and preserve environment side effects (17209 total)
-PASS: canonical empty-let pointer/mutation and fresh dynamic output contracts (17225 total)
-PASS: actual raw/public IO/output/argv/provider lifetime, settle and cancellation contracts (17313 total)
-PASS: 200001-element generic map/reverse/fold/join wrappers and shared pair strings (17318 total, 17188 comparisons)
-PASS: actual pending expr value-only retention and explicit list/pair identity (17336 total, 17192 comparisons)
-PASS: shared argument string/pair alias mutation (17340 total, 17192 comparisons)
-PASS: kernel initial registry sizing, mutable aliases, direct action hook, condition broadcast and saved exit context match frozen OCaml.
-PASS: checked Kernel tables and late callback slots use the live native owners.
-PASS: three image/mapping logs preserve exact native formats, deferred PID reads, faults and Weak lifetimes.
-PASS: 4 actual public external pending/cancelled IO/argv/input/output Weak comparisons match frozen original.
-PASS: prompt input keeps settled promise identities and original shared 200ms timer duration.
-PASS: 2228 external runtime result/field/input-race/output/identity/context/cancellation/fault comparisons match frozen OCaml.
-PASS: signed prompt duration bounds, direct settled-promise identity and original terminal assertion site.
-PASS: ls observer propagates synchronous/rejected/queued/loop driver failures outside native outcomes
-PASS: 199634 object I/O result/effect traces and final-state comparisons match original OCaml, including retries, timer firing, buffer faults and post-read position changes.
-PASS: exact frozen write Weak/context/fault phases and raw send promise and buffer identity.
-PASS: 115882 clone/fork/vfork differential comparisons match original OCaml: all flag combinations, inheritance/defaults, descriptor identity, COW, stack/wrap, register/TID order, scoped delayed/rejected waits, mutation hooks and every primitive fault prefix.
-PASS: clone borrowed waiter/stack aliases and Weak phases, saved Lwt scope, cancellation and exact exceptions
-PASS: checked clone providers read and mutate the original process, thread, and COW storage.
-PASS: 29576 ln grammar/path/order/mutation/fault/native-promise comparisons
-PASS: 29588 final ln checks including actual production nodes,raw recursive promises and Weak providers
-PASS: 29593 ln final checks including raw actual output-record Weak/GC and1MiB alias/allocation
-PASS: 29623 ln checks including exact exceptions and borrowed pair/path/list handles
-PASS: 7994 file classification/primitive/order/alias/fault/async/cancel comparisons
-PASS: 8011 file final checks incl actual/raw-output GC,per-file raw promises/provider release,large bytes and1M flags
-PASS: exact Vfs exception boundaries, borrowed path/node and read/output context (8061 total)
-PASS: 15462 heredoc value/live-byte/ordered primitive/fault/retained-marker comparisons
-PASS: 15470 final heredoc checks including actual branch,raw retained-provider release,nonprogress prefix and1MiB resource
 PASS: 15472 heredoc checks after raw retained-input GC/snapshot contracts
 PASS: heredoc labelled scanner exact body/callback aliases and exception identity (15494 total)
 PASS: 20170 lexical materialization canonical/slot-alias/byte/mutation/primitive-fault comparisons
@@ -108,3 +54,57 @@ PASS: exhaustive short bfs grammars, randomized filtering, borrowed suffix/strin
 PASS: 91979 arithmetic token streams and 12588 results/errors/ordered read-write traces match OCaml.
 PASS: arithmetic passes ordered exact native read/write faults and saved caller scope.
 PASS: native arithmetic driver keeps the frozen allocation over 1,000 writes (130726416/130727408 B).
+PASS: 79580 parameter results, errors, environments and ordered effects match OCaml.
+PASS: parameter expansion preserves nested promise phases, exact faults and saved Lwt scope.
+PASS: 52 raw/public Scope callback phase comparisons, with genuine tail/ordinary caller sensitivity.
+PASS: 26 raw/public Scope output/pending/cancel comparisons, including unused stderr and original argv.
+PASS: 2 raw/public Scope env preparation/body/pending/cancel word/argv comparisons.
+PASS: 6 actual 8MiB diagnostic formatting GC-alarm context comparisons.
+PASS: actual source read/format/write/pending/cancel borrowed rest/word/argv GC matrix.
+PASS: 3744 kind/flag/state observation and canonical checked-program comparisons
+PASS: 15678 ordered mutable-field/async-resolution/rejection/cancellation comparisons
+PASS: 19794 primitive-fault prefixes against the frozen original envelope
+PASS: live-object and readiness re-observation, cancellation, 100000 uncapped external wakes (19863 total comparisons)
+PASS: explicit throw/fail/pending, strict driver, caller-scope and captured-network contracts (19887 checks; 19875 comparisons)
+PASS: raw-original/current-production thread/object/node/write-data retry retention and settle/cancel release (19931 checks; 19875 comparisons)
+PASS: native-word count/flag boundaries and all network/destination branches (21659 checks; 21603 comparisons)
+PASS: frozen send preserves physical socket, captured stack and exact synchronous exception.
+PASS: checked object I/O effects use the live file, event, timer, pipe, packet, wait and fault owners.
+PASS: 14603 public shell API/result/index/byte/alias checks; 10k large borrowed results 400144B
+PASS: 75/41 ordered catalogs, complete literal/list-suffix alias matrices and cross-Scope mutation (bytecode).
+PASS: actual full-Shell functor reloads preserve root/suffix cells and unsafe tail mutations.
+PASS: actual Bootlayout, compgen, type/which/command-v and exec-simple catalog consumers.
+PASS: 14438 concrete catalog checks including borrowed-name effects and consumer mutation.
+PASS: checked creation uses the original mutable process table, stack and thread links.
+PASS: byte-extracted private callbacks preserve unwrapped invocation/bind/report phases and late state reads.
+PASS: extracted captured-command callbacks preserve allocation/subshell/map/status/output/cancel phases.
+PASS: 5 genuine-tail arithmetic provider/context/parts/pending/cancel Weak stages match each native backend.
+PASS: 4 capture buffer/IO/output/payload/pending/cancel Weak stages match each native backend.
+PASS: 1MiB command capture preserves bytes without a new payload-sized allocation.
+PASS: full public marked/fields IFS and arithmetic/word separators keep per-backend literal alias graphs.
+PASS: 5545 exact raw/actual-production interpreter state/effect/fault/map/bind/context comparisons match.
+PASS: pipeline callbacks preserve borrowed command/input/output, captures, subshell state, faults and cancellation.
+PASS: consumable cache aliases, concurrent reads, late registry filtering and all stdin failure phases match.
+PASS: unregistered pending cache source/input/handle/output Weak lifetimes and completion/cancel match.
+PASS: 6435 total frozen-raw/actual-public/private-callback state/effect/fault comparisons.
+PASS: 4 pipeline borrowed/captured/input/command/IO/output Weak phases match through callback, pending and cancel.
+PASS: 1MiB cache values stay borrowed and native cleanup handles 100,000 live registry entries without a new bound.
+PASS: plain GC alarm through 200,000-entry live filter releases the removed entry/ref/1MiB payload exactly as the raw callback.
+PASS: 6821 parser/report/test-operand plus existing exact state/effect/fault comparisons.
+PASS: forced native-parser None follows actual public syntax reporter/map/cancel with raw IO/source/input/output Weak lifetimes.
+PASS: test operands preserve false split, borrowed marked text snapshot, pattern-before-display and protected map invocation/deferred faults.
+PASS: genuine-tail test operand conversion callbacks retain the same marked record/text/provider objects on each backend.
+PASS: final total 6905 exact differential comparisons.
+PASS: actual lexer completion/parser entry preserve native source release and bytecode caller retention.
+PASS: 432047 output/option result, diagnostic, conversion-trace and exception comparisons match original OCaml, including byte escapes, dynamic widths/precision, signed/float edges, repetition and large inputs.
+PASS: 195 actual native conversion and formatting comparisons match the frozen adapter.
+PASS: ls observer propagates synchronous/rejected/queued/loop driver failures outside native outcomes
+PASS: ls observer propagates synchronous/rejected/queued/loop driver failures outside native outcomes
+PASS: 6252 actual public setter duplicate/absent/fresh pair/list/shared suffix checks.
+PASS: generic canonical stdlib compare, NaN/function keys, borrowed values/tails, and native return identity.
+PASS: live load, reentrant removal, terminal overwrite, and exact native fault prefixes.
+PASS: observed full production setter and frozen public helper preserve reentry/exception scope.
+PASS: 20k removal allocation 480192/480344 bytes and 1M canonical stdlib stack outcome match.
+PASS: actual full production pair/cons allocation GC after reentrant removal matches frozen public setter.
+PASS: real public setter releases removed table/payload and retains replacement only through IO storage.
+Linux host tests passed at 5b97e5a0fd7f48f6fb354e9a6a384f5324944af3
