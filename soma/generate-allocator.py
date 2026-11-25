@@ -3087,7 +3087,9 @@ FOREIGN_SOURCES = {
 
     'shell_command_envelope_provider': ('shell_io_native.definition', 'vfs_storage_native.definition', 'cmd_path_native.definition', 'cmd_path_primitives.definition', 'cmd_root_native.definition', 'shell_command_envelope_primitives.definition', 'shell_command_envelope_provider_primitives.definition'),
 
-    'kernel_program_provider': ('kernel_proc_layout_native.definition', 'kernel_objects_native.definition', 'vfs_storage_native.definition', 'kernel_program_storage_primitives.definition', 'shell_io_native.definition', 'kernel_program_provider_primitives.definition'),
+    'kernel_program_provider': ('kernel_proc_layout_native.definition', 'kernel_objects_native.definition', 'vfs_storage_native.definition', 'kernel_program_storage_primitives.definition', 'shell_io_native.definition', 'kernel_program_provider_primitives.definition',
+        "kernel_program_labels.definition",
+    ),
 
     'kernel_flow_provider': ('net_state_native.definition', 'kernel_objects_native.definition', 'kernel_flow_provider_primitives.definition'),
 

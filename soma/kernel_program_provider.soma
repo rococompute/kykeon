@@ -4,6 +4,7 @@ From Corelib Require Import PrimInt63.
 From Stdlib Require Import List Strings.String Strings.Ascii.
 Import kernel_proc_layout_native kernel_objects_native vfs_storage_native shell_io_native
   kernel_program_provider_primitives.
+Import kernel_program_labels.
 Local Abbreviation word := PrimInt63.int.
 Local Abbreviation execute := (thread -> string -> list string -> list string -> promise word).
 Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
@@ -54,4 +55,21 @@ Definition shell_factory make_io hooks := Native.Export (
 Definition launch (return_string : string -> promise string) empty run := Native.Export (
   Native.Call_callback label_run (fun cwd env argv => run cwd env argv (fun _ : unit => return_string empty))).
 
-Definition main := (make, shell_factory, launch).
+Definition label_providers process normalizer object install thread condition := Native.Export (
+  wait <- raw await ;;
+  make_process <- Native.New_callback (fun _ parent =>
+    Native.Call_callback new_process (process,(parent,tt))) ;;
+  normalize <- Native.New_callback2 (fun _ cwd path =>
+    Native.Call_callback normalize (normalizer,(cwd,path))) ;;
+  make_object <- Native.New_callback2 (fun _ flags kind =>
+    Native.Call_callback new_object (object,(Some flags,(None,kind)))) ;;
+  install_object <- Native.New_callback2 (fun _ owner file =>
+    Native.Bind (Native.Call_callback put_descriptor (install,(None,(None,(owner,file)))))
+      (fun _ => Native.Return tt)) ;;
+  make_thread <- Native.New_callback3 (fun _ owner identifier context =>
+    Native.Call_callback new_thread (thread,(Some identifier,(owner,context)))) ;;
+  wait <- Native.New_callback (fun _ (_ : unit) =>
+    Native.Call_callback await_no_mutex (wait,(None,condition))) ;;
+  Native.Return (make_process, (normalize, (make_object, (install_object, (make_thread,wait)))))).
+
+Definition main := (make, shell_factory, launch, label_providers).

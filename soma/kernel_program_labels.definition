@@ -1,0 +1,25 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_proc_layout_native kernel_objects_native.
+
+Local Abbreviation word := PrimInt63.int.
+OCaml Native Callable process_factory Optional parent := forall (parent : option proc), unit -> proc.
+OCaml Native Apply new_process : process_factory -> option proc -> unit -> proc.
+OCaml Native Callable thread_factory Optional tid := forall (tid : option word), proc -> guest_context -> thread.
+OCaml Native Apply new_thread : thread_factory -> option word -> proc -> guest_context -> thread.
+OCaml Native Callable normalize_path := forall (cwd : string), string -> string.
+OCaml Native Apply normalize : normalize_path -> string -> string -> string.
+OCaml Native Callable object_factory Optional fl path :=
+  forall (fl : option word) (path : option string), okind -> obj.
+OCaml Native Apply new_object : object_factory -> option word -> option string -> okind -> obj.
+OCaml Native Callable descriptor_install Optional cloexec min :=
+  forall (cloexec : option bool) (min : option word), proc -> obj -> word.
+OCaml Native Apply put_descriptor :
+  descriptor_install -> option bool -> option word -> proc -> obj -> word.
+OCaml Native External Type condition (A : Type) := "Lwt_condition.t".
+OCaml Native External Type mutex := "Lwt_mutex.t".
+OCaml Native Callable wait_condition Optional mutex :=
+  forall (mutex : option mutex), condition unit -> promise unit.
+OCaml Native External Value await : wait_condition := "Lwt_condition.wait".
+OCaml Native Apply await_no_mutex : wait_condition -> option mutex -> condition unit -> promise unit.

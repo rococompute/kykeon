@@ -284,13 +284,11 @@ let do_execve_ref = Kernel_runtime_slots.exec_slot (-enosys)
 module Program = Kernel_program
 module Program_runtime = Kernel_program
 let program_effects =
-  Kernel_program_provider.make find_exec Elf.head (fun parent -> new_proc ?parent ())
-    (fun cwd path -> Vfs.normalize ~cwd path) (fun flags kind -> mkobj ~fl:flags kind)
-    (fun p object_ -> ignore (install_fd p object_)) get_fd obj_open Guest.ctx_new
-    (fun p tid ctx -> new_thread ~tid p ctx) trace
-    (Kernel_runtime_logging.log_program Log.info)
-    do_execve_ref proc_exit procs spawn_thread_ref notify (fun () -> Lwt_condition.wait changed)
-    obj_write
+  let process, (normalize, (object_, (install, (thread,wait)))) =
+    Kernel_program_provider.label_providers new_proc Vfs.normalize mkobj install_fd new_thread changed in
+  Kernel_program_provider.make find_exec Elf.head process normalize object_
+    install get_fd obj_open Guest.ctx_new thread trace (Kernel_runtime_logging.log_program Log.info)
+    do_execve_ref proc_exit procs spawn_thread_ref notify wait obj_write
     (Kernel_program_provider.shell_factory Shell.make_io action_hook)
     (Kernel_runtime_logging.log_builtin Log.info)
 
