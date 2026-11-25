@@ -281,8 +281,7 @@ let proc_exit p status = Lifecycle_runtime.perform lifecycle_effects (Lifecycle.
 module Creation=Kernel_creation
 let creation_stack, creation_factory = Kernel_creation_provider.make
 let creation_effects = creation_factory next_pid procs Hashtbl.create Hashtbl.create
-let new_proc ?parent ()=Creation.process creation_effects parent
-let new_thread ?tid process context=Creation.thread creation_effects tid process context
+let new_proc, new_thread = Kernel_creation_provider.operations creation_effects
 
 (* ---------------- exec ---------------- *)
 
@@ -346,8 +345,7 @@ let clone_effects =
     (fun parent -> new_proc ~parent ())
     (fun target number fd -> Descriptor_runtime.perform (fd_effects target) (Descriptor.copy_entry number fd))
     (fun parent child -> make_cow_child ~parent child) Guest.get
-let do_clone th flags newsp ptid tls ctid =
-  Clone.perform clone_effects (Clone.begin_clone Guest.r_sp Guest.r_tpidr th flags newsp ptid tls ctid)
+let do_clone = Clone.launch clone_effects Guest.r_sp Guest.r_tpidr
 
 (* ---------------- epoll / poll ---------------- *)
 

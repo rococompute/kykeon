@@ -42,3 +42,16 @@ OCaml Native External Value assemble :
  (word -> proc -> unit) -> (defaults -> word -> proc -> guest_context -> thread) ->
  (state -> list thread) -> (state -> list thread -> state) -> maintain :=
  "Kernel_creation.make_live_effects".
+
+OCaml Native External Value create_process : maintain -> option proc -> proc :=
+  "Kernel_creation.process".
+OCaml Native External Value create_thread : maintain -> option word -> proc ->
+  guest_context -> thread := "Kernel_creation.thread".
+OCaml Native Callable labelled_process Optional parent :=
+  forall (parent : option proc), unit -> proc.
+OCaml Native Wrap AtFullApplication label_process :
+  (option proc -> unit -> proc) -> labelled_process.
+OCaml Native Callable labelled_thread Optional tid :=
+  forall (tid : option word), proc -> guest_context -> thread.
+OCaml Native Wrap AtFullApplication label_thread :
+  (option word -> proc -> guest_context -> thread) -> labelled_thread.

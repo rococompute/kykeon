@@ -123,7 +123,7 @@ let capture ?failure c original=
   match original with
   | `Original -> R.do_clone t c.flags c.newsp c.ptid c.tls c.ctid
   | `Frozen -> Frozen.perform frozen_effects (C.begin_clone Guest.r_sp Guest.r_tpidr t c.flags c.newsp c.ptid c.tls c.ctid)
-  | `Generated -> C.perform effects (C.begin_clone Guest.r_sp Guest.r_tpidr t c.flags c.newsp c.ptid c.tls c.ctid) in
+  | `Generated -> C.launch effects Guest.r_sp Guest.r_tpidr t c.flags c.newsp c.ptid c.tls c.ctid in
  let result=try Ok(Real_lwt.with_value R.scope_key(Some 700)run)with R.Fault->Error "fault"|e->Error(Printexc.to_string e)in
  let before=status result in
  let prior=List.rev !(R.events)in
