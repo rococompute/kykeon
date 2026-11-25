@@ -1,0 +1,6 @@
+From Corelib Require Import PrimInt63.
+Import kernel_shared_maps_native.
+
+Theorem shared_ranges_consults_current_table {K T : Type} convert map find (table : T) (key : K) :
+  ranges_for convert map (find table) key = convert map (find table) key.
+Proof. reflexivity. Qed.

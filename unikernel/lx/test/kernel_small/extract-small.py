@@ -3,12 +3,18 @@ from pathlib import Path
 import sys
 import re
 
-def extract(source, providers, mapping, mapping_bindings):
+def extract(source, providers, mapping, mapping_bindings, shared, shared_bindings):
  def between(a,b):
   start=source.index(a);return source[start:source.index(b,start)].rstrip()
  sleep=between('let sleep_ns n =','\n\n')
- ranges=between('let shared_ranges ino =','\nlet shared_lookup')
- if 'let shared_map_entries' in source:ranges=between('let shared_map_entries','\nlet shared_ranges')+'\n'+ranges
+ assert "Kernel_shared_maps.shared shared_maps Guest.poke" in source
+ for leaf in ("Kernel_small.ranges", "List.map", "Hashtbl.find_opt"):
+  assert "fun a0 -> " + leaf in shared_bindings, leaf
+ assert re.search(r"\branges_for collect map \((?:Obj\.magic )?find table\d*\)", shared)
+ ranges = re.search(r"^let ranges_for .*?(?=\n\n(?:\(\*\* val|let ))", shared, re.M | re.S)
+ if ranges is None:
+  raise RuntimeError("Missing checked shared range callback")
+ ranges = ranges[0] + "\n\nlet shared_ranges = ranges_for Kernel_small.ranges List.map (Hashtbl.find_opt shared_maps)"
  assert "Kernel_mapping_provider.make shared_maps trace" in source
  for leaf in ("Kernel_small.record", "Kernel_small.native_high_log", "Hashtbl.find_opt", "Hashtbl.replace"):
   assert "fun a0 -> " + leaf in mapping_bindings, leaf
@@ -47,5 +53,5 @@ let unmap p a =
 let flock p a = ret (flock_for Kernel_small.flock get_fd ebadf a p)
 """])+"\n"
 if __name__=="__main__":
- sources = (Path(path).read_text() for path in sys.argv[1:5])
- Path(sys.argv[5]).write_text("open Small_fixture\n" + extract(*sources))
+ sources = (Path(path).read_text() for path in sys.argv[1:7])
+ Path(sys.argv[7]).write_text("open Small_fixture\n" + extract(*sources))

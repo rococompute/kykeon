@@ -1,0 +1,83 @@
+(** Shared map providers over the original registry and process owner. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_proc_layout_native kernel_shared_maps_native.
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation span := (word * word)%type.
+Local Abbreviation range := (span * word)%type.
+Local Abbreviation entry := (Native.triple word word word).
+Local Abbreviation maps := (Native.table word (list entry)).
+Local Abbreviation data := (process_state (Native.table word descriptor) thread
+  (wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation range_map := ((entry -> range) -> list entry -> list range).
+
+Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+
+Definition raw {A} (callback : Native.callback unit A) := Native.Call_callback callback tt.
+Definition project {A B} (callback : Native.callback A B) :=
+  expose <- raw (borrow A B) ;;
+  Native.Return (expose callback).
+
+Definition ranges_for {K : Type}
+    (convert : range_map -> (K -> option (list entry)) -> K -> list range)
+    (map : range_map) (lookup : K -> option (list entry)) key :=
+  convert map lookup key.
+
+Definition shared (table : maps) (poke : word -> string -> unit) :=
+  Native.Export (
+    collect <- raw convert ;;
+    map <- raw list_map ;;
+    find <- raw table_find ;;
+    lookup <- raw lookup ;;
+    length <- raw string_length ;;
+    sub <- raw string_sub ;;
+    bind <- raw mirror_bindings ;;
+    start <- raw mirror_start ;;
+    mirror <- raw mirror ;;
+    ranges <- Native.Invoke (fun _ => ranges_for collect map (find table)) Native.Return ;;
+    effects <- Native.Invoke (fun _ => bind length ranges sub poke) Native.Return ;;
+    Native.Return (ranges,(fun ino off size => lookup (ranges ino) off size,
+      (effects,fun ino position text => mirror effects (start ino position text))))).
+
+Definition replace_ranges (read : proc -> data) (write : proc -> data -> unit)
+    (replace : data -> list span -> data) p ranges :=
+  write p (replace (read p) ranges).
+
+Definition add_for (read : proc -> data) (write : proc -> data -> unit)
+    (get : data -> list span) (replace : data -> list span -> data) p address length :=
+  let ranges := cons (address,length) (get (read p)) in
+  replace_ranges read write replace p ranges.
+
+Definition remove_for (read : proc -> data) (write : proc -> data -> unit)
+    (get : data -> list span) (replace : data -> list span -> data)
+    (remove : word -> word -> list span -> list span) (release : word -> word -> unit)
+    p address length :=
+  updated <- Native.Invoke (fun _ => remove address length (get (read p))) Native.Return ;;
+  Native.Invoke (fun _ => replace_ranges read write replace p updated)
+    (fun _ => Native.tail_invoke (fun _ => release address length)).
+
+Definition process_maps (release : word -> word -> unit) :=
+  Native.Export (
+    read <- raw read_state ;;
+    write <- raw write_state ;;
+    get <- project read_maps ;;
+    replace <- raw set_maps ;;
+    remove <- raw remove ;;
+    length_at <- raw length_at ;;
+    remove_range <- Native.New_callback3 (fun _ => remove_for read write get replace remove release) ;;
+    expose <- raw (borrow3 proc word word unit) ;;
+    Native.Return (add_for read write get replace,
+      (expose remove_range, fun p address => length_at (get (read p)) address))).
+
+Definition page_for (effects : memory_effects hvm) :=
+  Native.Export (
+    state <- raw read_state ;;
+    space <- project read_space ;;
+    high <- project read_hvm ;;
+    page <- raw page ;;
+    perform <- raw perform_page ;;
+    Native.Return (fun p address => perform effects (page (high (state p)) (space (state p)) address))).
+
+Definition main := (@ranges_for, shared, process_maps, page_for).

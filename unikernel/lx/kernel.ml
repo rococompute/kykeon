@@ -106,21 +106,10 @@ let pipe_cap = Policy.pipe_capacity
    see each other's stores.  write(2) on the file is mirrored into them. *)
 let shared_maps : (int, (int * int * int) list) Hashtbl.t = Hashtbl.create 8 (* ino -> (foff, len, addr) *)
 
-let shared_map_entries ino = Hashtbl.find_opt shared_maps ino
-
-let shared_ranges ino =
-  Kernel_small.ranges List.map shared_map_entries ino
-
-let shared_lookup ino off len = Policy.shared_lookup (shared_ranges ino) off len
-
 module Sysio = Kernel_sysio
 module Sysio_runtime = Kernel_sysio
-let sysio_mirror_effects = {
-  Sysio_runtime.MirrorBindings.mirror_length=String.length;mirror_ranges=shared_ranges;
-  mirror_sub=String.sub;mirror_poke=Guest.poke;
-}
-let shared_mirror_write inode position data =
-  Sysio_runtime.mirror sysio_mirror_effects (Sysio.mirror_start inode position data)
+let shared_ranges, (shared_lookup, (sysio_mirror_effects, shared_mirror_write)) =
+  Kernel_shared_maps.shared shared_maps Guest.poke
 
 (* Live object fields and native table observation; readiness policy is Source. *)
 let readiness_effects =
@@ -193,13 +182,7 @@ let filesystem_effects, filesystem_configure =
 let filesystem_perform action = Filesystem.native_perform filesystem_effects action
 (* ---------------- memory ---------------- *)
 
-let add_map p a l = (let __kykeon_process_value = ((a, l) :: (p).process_state.Process.proc_maps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value)
-
-let remove_range p a l =
-  (let __kykeon_process_value = (Policy.remove_ranges a l (p).process_state.Process.proc_maps) in let __kykeon_process_target = (p) in __kykeon_process_target.process_state <- Process.with_maps __kykeon_process_target.process_state __kykeon_process_value);
-  Mem.release a l
-
-let map_len_at p a = Policy.map_len_at (p).process_state.Process.proc_maps a
+let add_map, (remove_range, map_len_at) = Kernel_shared_maps.process_maps Mem.release
 
 (* ---------------- fixed-address images ----------------
 
@@ -226,7 +209,7 @@ let memory_effects =
 
 let hvm_frame h = Memory_runtime.perform memory_effects (Memory.frame h (memory_effects.snapshot h) (fun value -> Memory.Memory_done value))
 
-let hvm_page p address = Memory_runtime.perform memory_effects (Memory.page (p).process_state.Process.proc_hvm (p).process_state.Process.proc_space address)
+let hvm_page = Kernel_shared_maps.page_for memory_effects
 
 let hvm_release h space address length = Memory_runtime.perform memory_effects (Memory.release h space address length)
 

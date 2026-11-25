@@ -1,0 +1,47 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_objects_native kernel_proc_layout_native.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation span := (word * word)%type.
+Local Abbreviation range := (span * word)%type.
+Local Abbreviation entry := (Native.triple word word word).
+Local Abbreviation maps := (Native.table word (list entry)).
+Local Abbreviation process_data := (process_state (Native.table word descriptor) thread
+  (wakeup unit) guest_space hvm (Native.table word string)).
+Local Abbreviation range_map := ((entry -> range) -> list entry -> list range).
+OCaml Native External Value borrow : forall A B : Type, Native.callback A B -> A -> B := "Fun.id".
+OCaml Native External Value borrow3 : forall A B C R : Type,
+  Native.callback A (Native.callback B (Native.callback C R)) -> A -> B -> C -> R := "Fun.id".
+OCaml Native External Value table_find : maps -> word -> option (list entry) := "Hashtbl.find_opt".
+OCaml Native External Value list_map : range_map := "List.map".
+OCaml Native External Value convert :
+  range_map -> (word -> option (list entry)) -> word -> list range := "Kernel_small.ranges".
+OCaml Native External Value lookup : list range -> word -> word -> option word := "Kernel_policy.shared_lookup".
+OCaml Native External Value remove : word -> word -> list span -> list span := "Kernel_policy.remove_ranges".
+OCaml Native External Value length_at : list span -> word -> option word := "Kernel_policy.map_len_at".
+OCaml Native External Value string_length : string -> word := "String.length".
+OCaml Native External Value string_sub : string -> word -> word -> string := "String.sub".
+OCaml Native External Type mirror_effects := "Kernel_sysio.MirrorBindings.effects".
+OCaml Native External Type mirror_action := "Kernel_sysio.mirror_action".
+OCaml Native Record Factory mirror_bindings :
+  (string -> word) -> (word -> list range) -> (string -> word -> word -> string) ->
+  (word -> string -> unit) -> mirror_effects :=
+  "mirror_length" "mirror_ranges" "mirror_sub" "mirror_poke".
+OCaml Native External Value mirror_start : word -> word -> string -> mirror_action := "Kernel_sysio.mirror_start".
+OCaml Native External Value mirror : mirror_effects -> mirror_action -> unit := "Kernel_sysio.mirror".
+
+OCaml Native Get AsFunction read_state : proc -> process_data := "process_state".
+OCaml Native Set AsFunction write_state : proc -> process_data -> unit := "process_state".
+OCaml Native Get read_maps : process_data -> list span := "proc_maps".
+OCaml Native Get read_space : process_data -> word := "proc_space".
+OCaml Native Get read_hvm : process_data -> option hvm := "proc_hvm".
+OCaml Native External Value set_maps :
+  process_data -> list span -> process_data := "Kernel_process.with_maps".
+OCaml Native External Type memory_effects (H : Type) := "Kernel_memory.effects".
+OCaml Native External Type memory_action (H : Type; A : Type) := "Kernel_memory.memory_action".
+OCaml Native External Value page : option hvm -> word -> word -> memory_action hvm word :=
+  "Kernel_memory.page".
+OCaml Native External Value perform_page : memory_effects hvm -> memory_action hvm word -> word :=
+  "Kernel_memory.perform".
