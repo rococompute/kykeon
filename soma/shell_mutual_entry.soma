@@ -12,19 +12,18 @@ Local Abbreviation entry_body Content :=
   (raw_entry (list string) -> raw_entry string -> raw_entry Content).
 
 Definition bind_entries (command_body : entry_body (list string)) (script_body : entry_body string) :=
-  Native.Export (
-    borrow_command <- Native.Call_callback (borrow (list string)) tt ;;
-    borrow_script <- Native.Call_callback (borrow string) tt ;;
-    group <- Native.New_callback_pair4
+  Native.Group_bind (Native.Call_callback (borrow (list string)) tt) (fun borrow_command =>
+  Native.Group_bind (Native.Call_callback (borrow string) tt) (fun borrow_script =>
+    Native.Export_callback_pair4
       (fun command script owner args stdin output =>
         Native.tail_invoke (fun _ =>
           command_body (borrow_command command) (borrow_script script) owner args stdin output))
       (fun command script owner text stdin output =>
         Native.tail_invoke (fun _ =>
-          script_body (borrow_command command) (borrow_script script) owner text stdin output)) ;;
-    let '(command,script) := group in
+          script_body (borrow_command command) (borrow_script script) owner text stdin output))
+    (fun command script =>
     public_command <- Native.Call_callback (label_entry (list string)) (borrow_command command) ;;
     public_script <- Native.Call_callback (label_entry string) (borrow_script script) ;;
-    Native.Return (public_command,public_script)).
+    Native.Return (public_command,public_script)))).
 
 Definition main := bind_entries.
