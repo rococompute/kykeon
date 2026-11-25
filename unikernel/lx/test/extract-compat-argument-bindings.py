@@ -11,4 +11,4 @@ for key in keys:
  # Comments introducing unrelated branches are not part of the branch.
  body=body.split('      (* Claude Code')[0]
  arms.append(body)
-Path(sys.argv[2]).write_text('open Lwt.Infix\nopen Ocaml_shell_compat_arguments_reference\nlet run kind name args ctx=match kind with\n'+''.join(arms)+' |_->raise(Harness_failure"noncompat production fixture")\n')
+Path(sys.argv[2]).write_text('open Lwt.Infix\nopen Ocaml_shell_compat_arguments_reference\nlet run kind name args ctx=let argv=name::args in match kind with\n'+''.join(arms)+' |_->raise(Harness_failure"noncompat production fixture")\n')

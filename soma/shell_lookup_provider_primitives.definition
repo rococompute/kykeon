@@ -1,0 +1,20 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import List Strings.String Strings.Ascii.
+Import shell_io_native.
+Local Abbreviation script := (command (reference string)).
+Local Abbreviation state := (shell_state script).
+Local Abbreviation functions := (list (string * script)).
+Local Abbreviation writer := (out -> string -> promise unit).
+OCaml Native External Type effects (F : Type; O : Type) := "Shell_lookup.effects".
+OCaml Native Get AsFunction state_of : io -> state := "state".
+OCaml Native Get AsFunction stdout : writer := "o".
+OCaml Native Get AsFunction stderr : writer := "e".
+OCaml Native External Value functions_of : state -> functions := "Shell_state.read_functions".
+OCaml Native External Value member : string -> functions -> bool := "List.mem_assoc".
+OCaml Native External Value byte_at : string -> PrimInt63.int -> ascii := "String.get".
+OCaml Native External Value filter : (string -> bool) -> list string -> list string := "List.filter".
+OCaml Native External Value build :
+ (string -> ascii) -> ((string -> bool) -> list string -> list string) -> (unit -> functions) ->
+ (string -> functions -> bool) -> (string -> bool) -> (string -> option string) -> out ->
+ writer -> writer -> effects functions out := "Shell_lookup.make_effects".

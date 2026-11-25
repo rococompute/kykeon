@@ -1,0 +1,17 @@
+(** Preserve live shell functions and the complete output owner through query folds. *)
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+Import shell_io_native shell_lookup_provider_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Notation "'raw' action" := (Native.Call_callback action tt) (at level 8).
+
+Definition make :=
+  Native.Export (
+    state <- raw state_of ;; functions <- raw functions_of ;;
+    stdout <- raw stdout ;; stderr <- raw stderr ;;
+    member <- raw member ;; byte <- raw byte_at ;; filter <- raw filter ;; build <- raw build ;;
+    Native.Return (fun owner output builtin lookup =>
+      build (fun text => byte text 0%uint63) filter
+        (fun _ => functions (state owner)) member builtin lookup output stdout stderr)).
+Definition main := make.

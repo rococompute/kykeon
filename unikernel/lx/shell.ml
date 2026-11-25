@@ -332,6 +332,9 @@ let fixed_tools =
     (fun context args -> Textutil.head_tail ~tail:false context args)
     (fun context args -> Textutil.head_tail ~tail:true context args)
 
+let lookup_effects io out lookup =
+  Shell_lookup_provider.make io out (fun name -> List.mem name shell_builtins) lookup
+
 let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : out) : int Lwt.t =
   let fail ?(rc = 1) m = out.e m >|= fun () -> rc in
   let ctx () = Shell_command_envelope_native.context_with command_context_native
@@ -418,23 +421,20 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
          Command.Builtin_date as tool) ->
           fixed_tools (fun () -> assert false) tool ctx args
       | Command.Builtin_egrep ->
-          let context,selected=Shell_compat_arguments.prefixed_with Shell_compat_arguments_native.native ctx "-E" args in
-          Search.grep context selected
+          Shell_compat_arguments.run_prefixed argv Shell_compat_arguments_native.native ctx "-E" Search.grep args
       | Command.Builtin_fgrep ->
-          let context,selected=Shell_compat_arguments.prefixed_with Shell_compat_arguments_native.native ctx "-F" args in
-          Search.grep context selected
+          Shell_compat_arguments.run_prefixed argv Shell_compat_arguments_native.native ctx "-F" Search.grep args
       (* Claude Code's shell snapshot runs grep and find as its embedded
          ugrep and bfs, (exec -a ugrep /usr/bin/claude -G --ignore-files
          ...): the same searches, with their extra options dropped *)
       | Command.Builtin_ugrep ->
-          let context,selected=Shell_compat_arguments.ugrep_with Shell_compat_arguments_native.native ctx "--ignore-files" "--hidden" "--encoding=" args in
-          Search.grep context selected
+          Shell_compat_arguments.run_ugrep argv Shell_compat_arguments_native.native ctx
+            "--ignore-files" "--hidden" "--encoding=" Search.grep args
       | Command.Builtin_bfs ->
-          let context,selected=Shell_compat_arguments.bfs_with Shell_compat_arguments_native.native ctx "-S" "-regextype" "findutils-default" args in
-          Findx.find context selected
+          Shell_compat_arguments.run_bfs argv Shell_compat_arguments_native.native ctx
+            "-S" "-regextype" "findutils-default" Findx.find args
       | Command.Builtin_md5sum ->
-          let algorithm,context,selected=Shell_compat_arguments.checksum_with Shell_compat_arguments_native.native ctx name args in
-          Textutil.checksum algorithm context selected
+          Shell_compat_arguments.run_checksum argv Shell_compat_arguments_native.native ctx name Textutil.checksum args
       | Command.Builtin_nl ->
           Shell_lines.nl {
             strings={Shell_lines.nonempty=(fun text -> text <> "");get=String.get};filter=List.filter;stdin;
@@ -445,20 +445,10 @@ let rec command io (argv : string list) ~(stdin : unit -> string Lwt.t) (out : o
           } args
       | Command.Builtin_cp ->
           Shell_vfs_commands.run_copy io out (abs io) copy_node name args
-      | Command.Builtin_type -> Shell_lookup.type_command {
-            Shell_lookup.byte=(fun value->value.[0]);filter=List.filter;
-            functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
-            builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
-            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
-          } args
+      | Command.Builtin_type -> Shell_lookup.type_command (lookup_effects io out path_lookup) args
       | Command.Builtin_command_args -> command io args ~stdin out
       | Command.Builtin_command_path -> command io (List.tl args) ~stdin out
-      | Command.Builtin_which -> Shell_lookup.which_command {
-            Shell_lookup.byte=(fun value->value.[0]);filter=List.filter;
-            functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
-            builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
-            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
-          } name args
+      | Command.Builtin_which -> Shell_lookup.which_command (lookup_effects io out path_lookup) name args
       | Command.Builtin_env ->
           Shell_scope.environment_dispatch (stdin, out, io, argv) Shell_scope.environment_prepare
             (scope_environment_effects io out (fun args -> command io args ~stdin out)) args

@@ -95,5 +95,29 @@ Definition checksum_with {C} native (context : unit -> C) name (args : list stri
   let algorithm := text_slice native name 0%uint63 (PrimInt63.sub length 3%uint63) in
   Native.Triple algorithm bound args.
 
+Definition call_borrowed {A P R : Type} (owner : A) (prepare : unit -> P) (run : P -> R) :=
+  Native.Export (
+    Native.Bind (Native.Pure_callback run) (fun deliver =>
+      Native.Borrowed_scope owner (Native.Invoke prepare Native.Return)
+        (fun prepared => Native.Call_callback deliver prepared))).
+
+Definition run_prefixed {A C R : Type} (owner : A) native (context : unit -> C) prefix
+    (run : C -> list string -> R) args :=
+  call_borrowed owner (fun _ => prefixed_with native context prefix args)
+    (fun '(bound, selected) => run bound selected).
+Definition run_ugrep {A C R : Type} (owner : A) native (context : unit -> C) ignore hidden encoding
+    (run : C -> list string -> R) args :=
+  call_borrowed owner (fun _ => ugrep_with native context ignore hidden encoding args)
+    (fun '(bound, selected) => run bound selected).
+Definition run_bfs {A C R : Type} (owner : A) native (context : unit -> C) sort regex default
+    (run : C -> list string -> R) args :=
+  call_borrowed owner (fun _ => bfs_with native context sort regex default args)
+    (fun '(bound, selected) => run bound selected).
+Definition run_checksum {A C R : Type} (owner : A) native (context : unit -> C) name
+    (run : string -> C -> list string -> R) args :=
+  call_borrowed owner (fun _ => checksum_with native context name args)
+    (fun '(Native.Triple algorithm bound selected) => run algorithm bound selected).
+
 Definition main := (keep,strip_step,@prefixed,@ugrep,@bfs,@checksum,
-  @prefixed_with,@ugrep_with,@bfs_with,@checksum_with).
+  @prefixed_with,@ugrep_with,@bfs_with,@checksum_with,
+  @run_prefixed,@run_ugrep,@run_bfs,@run_checksum).

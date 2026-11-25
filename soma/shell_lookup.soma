@@ -64,6 +64,8 @@ Arguments functions {F O} _ _. Arguments has_function {F O} _ _ _.
 Arguments builtin {F O} _ _. Arguments lookup {F O} _ _. Arguments output {F O} _.
 Arguments stdout {F O} _ _ _. Arguments stderr {F O} _ _ _.
 
+Definition make_effects := @Build_effects.
+
 Definition execute_step {F O} (e : effects F O)
     (again : Native.callback (@action F) (promise word)) (current : @action F) :=
   let invoke {A} (primitive : unit -> A) (next : A -> @action F) :=
@@ -89,4 +91,4 @@ Definition execute {F O} (e : effects F O) (current : @action F) := Native.Expor
   Native.Bind (Native.New_callback (execute_step e)) (fun drive => Native.Call_callback drive current)).
 Definition type_command {F O} (e : effects F O) args := execute e (start_type args).
 Definition which_command {F O} (e : effects F O) command args := execute e (start_which command args).
-Definition main:=(@start_type,@start_which,@one_file,keep,type_plan,which_plan,@execute,@type_command,@which_command).
+Definition main:=(@start_type,@start_which,@one_file,keep,type_plan,which_plan,@execute,@type_command,@which_command,@make_effects).

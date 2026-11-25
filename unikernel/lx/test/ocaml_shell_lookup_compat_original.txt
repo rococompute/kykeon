@@ -1,0 +1,30 @@
+      | Command.Builtin_egrep ->
+          let context,selected=Shell_compat_arguments.prefixed_with Shell_compat_arguments_native.native ctx "-E" args in
+          Search.grep context selected
+      | Command.Builtin_fgrep ->
+          let context,selected=Shell_compat_arguments.prefixed_with Shell_compat_arguments_native.native ctx "-F" args in
+          Search.grep context selected
+      (* Claude Code's shell snapshot runs grep and find as its embedded
+         ugrep and bfs, (exec -a ugrep /usr/bin/claude -G --ignore-files
+         ...): the same searches, with their extra options dropped *)
+      | Command.Builtin_ugrep ->
+          let context,selected=Shell_compat_arguments.ugrep_with Shell_compat_arguments_native.native ctx "--ignore-files" "--hidden" "--encoding=" args in
+          Search.grep context selected
+      | Command.Builtin_bfs ->
+          let context,selected=Shell_compat_arguments.bfs_with Shell_compat_arguments_native.native ctx "-S" "-regextype" "findutils-default" args in
+          Findx.find context selected
+      | Command.Builtin_md5sum ->
+          let algorithm,context,selected=Shell_compat_arguments.checksum_with Shell_compat_arguments_native.native ctx name args in
+          Textutil.checksum algorithm context selected
+      | Command.Builtin_type -> Shell_lookup.type_command {
+            Shell_lookup.byte=(fun value->value.[0]);filter=List.filter;
+            functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
+            builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
+            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
+          } args
+      | Command.Builtin_which -> Shell_lookup.which_command {
+            Shell_lookup.byte=(fun value->value.[0]);filter=List.filter;
+            functions=(fun ()->io.state.State.state_funcs);has_function=List.mem_assoc;
+            builtin=(fun value->List.mem value shell_builtins);lookup=path_lookup;output=out;
+            stdout=(fun (output:out)text->output.o text);stderr=(fun (output:out)text->output.e text);
+          } name args
