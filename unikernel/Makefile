@@ -20,6 +20,9 @@ soma-allocator:
 	python3 ../soma/generate-allocator.py
 
 soma-shell:
+	python3 ../soma/generate-allocator.py --module shell_lookup_provider
+	python3 ../soma/generate-allocator.py --module shell_command_envelope_provider
+	python3 ../soma/generate-allocator.py --module shell_text_provider
 	python3 ../soma/generate-allocator.py --module shell_patch_provider
 	python3 ../soma/generate-allocator.py --module shell_compat_arguments
 	python3 ../soma/generate-allocator.py --module shell_compat_arguments_native
@@ -220,6 +223,8 @@ soma-shell:
 	python3 ../soma/generate-allocator.py --module shell_public_providers
 
 soma-kernel:
+	python3 ../soma/generate-allocator.py --module kernel_program_provider
+	python3 ../soma/generate-allocator.py --module kernel_runtime_slots
 	python3 ../soma/generate-allocator.py --module kernel_flow_provider
 	python3 ../soma/generate-allocator.py --module kernel_transport_provider
 	python3 ../soma/generate-allocator.py --module kernel_descriptor_provider
