@@ -301,16 +301,14 @@ let program_effects =
     (Kernel_runtime_logging.log_program Log.info)
     do_execve_ref proc_exit procs spawn_thread_ref notify (fun () -> Lwt_condition.wait changed)
     obj_write
-    (fun p spawn read write env ->
-      Shell.make_io ~spawn:(fun ~cwd ~env argv ~stdin ~out ~err -> spawn cwd env argv stdin out err)
-        ~read ~write ~cwd:p.process_state.Process.proc_cwd ~env ~action:!action_hook ())
+    (Kernel_program_provider.shell_factory Shell.make_io action_hook)
     (Kernel_runtime_logging.log_builtin Log.info)
 
 let spawn_program p ~cwd ~env argv ~stdin ~out ~err =
   Program_runtime.perform program_effects (Program.spawn_program p cwd env argv stdin out err)
 
-let run_program ~cwd ~env argv =
-  Program_runtime.run_program_native program_effects cwd env argv (fun () -> Lwt.return "")
+let run_program =
+  Kernel_program_provider.launch Lwt.return "" (Program_runtime.run_program_native program_effects)
 
 (* Run a dummy-shell builtin as the body of process [p]. *)
 let run_builtin p name argv env = Program_runtime.run_builtin_native program_effects p 0 name argv env

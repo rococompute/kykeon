@@ -41,4 +41,17 @@ Definition make :=
         (fun text => index text "="%char) slice view buffer_slice tty_ready tty_read read_file
         position put_position write dummy make_io run log_builtin async)).
 
-Definition main := make.
+Definition shell_factory make_io hooks := Native.Export (
+  read_owner <- raw process_state_of ;;
+  read_directory <- raw current_directory ;;
+  as_function <- raw borrow_spawn ;;
+  Native.New_callback5 (fun _ owner spawn read write env =>
+    action <- Native.Read_reference hooks ;;
+    cwd <- Native.Invoke (fun _ => read_directory (read_owner owner)) Native.Return ;;
+    spawn <- Native.Call_callback label_spawn (as_function spawn) ;;
+    Native.Call_callback create_shell (make_io,(Some spawn,(read,(write,(cwd,(env,(action,tt))))))))).
+
+Definition launch (return_string : string -> promise string) empty run := Native.Export (
+  Native.Call_callback label_run (fun cwd env argv => run cwd env argv (fun _ : unit => return_string empty))).
+
+Definition main := (make, shell_factory, launch).

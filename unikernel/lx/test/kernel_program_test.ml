@@ -1,4 +1,5 @@
 module Native_vfs = Vfs
+module Host_shell = Shell
 module S=Kernel_program
 module A=Kernel_program
 module R=Ocaml_kernel_program_reference
@@ -567,3 +568,38 @@ let () =
   effects.remove 91;
   assert (not (Stdlib.Hashtbl.mem registry 91));
   print_endline "PASS: checked Program effects preserve live fields, copied lookup owners, fd aliases and error formatting."
+
+let () =
+  let module O = Kernel_proc_layout.Layout in
+  let proc : O.proc = {process_state=Kernel_process.initial 81 None
+     (Stdlib.Hashtbl.create 4) (Stdlib.Hashtbl.create 4)} in
+  let previous ~cwd:_ _ ~stdin:_ = Lwt.return_none in
+  let current ~cwd:_ _ ~stdin:_ = Lwt.return_some (37,"out","err") in
+  let hooks = ref previous in
+  let open_shell = Kernel_program_provider.shell_factory Host_shell.make_io hooks in
+  hooks := current;
+  proc.process_state <- Kernel_process.with_cwd proc.process_state "/live";
+  let expected = ["tool"; "--flag"] in
+  let pending, _ = Lwt.task () in
+  let read _ _ = Lwt.return "read" in
+  let write _ _ = Lwt.return_unit in
+  let out _ = Lwt.return_unit and err _ = Lwt.return_unit in
+  let io = open_shell proc
+    (fun cwd env argv input stdout stderr ->
+      assert (cwd = "/run" && env = ["E","1"] && argv == expected && input = None);
+      assert (stdout == out && stderr == err);
+      pending)
+    read write ["A","B"] in
+  assert (io.state.Shell_state.state_cwd = "/live" &&
+    io.read == read && io.write == write && io.action == current);
+  let run = Option.get io.spawn in
+  assert (run ~cwd:"/run" ~env:["E","1"] expected ~stdin:None ~out ~err == pending);
+  let empty = Bytes.to_string (Bytes.of_string "borrowed input") in
+  let complete = Lwt.return (31,"stdout","stderr") in
+  let launch = Kernel_program_provider.launch Lwt.return empty
+    (fun cwd env argv input ->
+      assert (cwd = "/cli" && env = ["A=B"] && argv == expected);
+      assert (Lwt.state (input ()) = Lwt.Return empty);
+      complete) in
+  assert (launch ~cwd:"/cli" ~env:["A=B"] expected == complete);
+  print_endline "PASS: labelled Program entry points preserve current owners and borrowed Shell capabilities."

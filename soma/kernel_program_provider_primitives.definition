@@ -93,3 +93,21 @@ OCaml Native External Value build :
  open_shell -> (io -> list string -> status) -> (proc -> string -> word -> unit) ->
  (Native.callback unit (promise unit) -> unit) -> program_effects :=
  "Kernel_program.NativeBindings.build_effects".
+
+OCaml Native External Value current_directory : state -> string := "Kernel_process.read_cwd".
+OCaml Native External Value borrow_spawn : spawn_program ->
+  string -> environment -> list string -> option input -> output -> output ->
+  promise (option word) := "Fun.id".
+OCaml Native Wrap AtFullApplication label_spawn :
+  (string -> environment -> list string -> option input -> output -> output ->
+   promise (option word)) -> spawn.
+OCaml Native Apply create_shell :
+  io_factory -> option spawn -> (word -> word -> promise string) ->
+  (word -> string -> promise unit) -> string ->
+  environment -> action -> unit -> io.
+
+Local Abbreviation launch_result := (promise (Native.triple word string string)).
+OCaml Native Callable run_program :=
+  forall (cwd : string) (env : list string), list string -> launch_result.
+OCaml Native Wrap AtFullApplication label_run :
+  (string -> list string -> list string -> launch_result) -> run_program.
