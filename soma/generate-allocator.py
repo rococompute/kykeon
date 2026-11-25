@@ -3040,7 +3040,7 @@ MODULES = {
 FOREIGN_SOURCES = {
     'kernel_exec_elf': (
         "kernel_proc_layout_native.definition", "vfs_storage_native.definition",
-        "elf_layout_native.definition", "kernel_exec_elf_native.definition",
+        "elf_layout_native.definition", "elf_root_native.definition", "kernel_exec_elf_native.definition",
     ),
 
     'kernel_machine_provider': ('kernel_proc_layout_native.definition', 'kernel_machine_primitives.definition'),
