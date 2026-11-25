@@ -1,0 +1,11 @@
+Testing lx/test/kernel_sysio_test.exe
+PASS: checked stderr diagnostics read the late values and preserve the original render fault.
+Testing lx/test/kernel_sysio_test.bc
+PASS: checked stderr diagnostics read the late values and preserve the original render fault.
+Testing lx/test/kernel_filesystem_test.exe
+PASS: 112521 filesystem helper comparisons match original OCaml, including open/stat/device/proc policy, signed maps, ordered SP scans, descriptor path tails, mutable state, fault boundaries and 200k-element inputs.
+PASS: 81243 filesystem syscall comparisons match original OCaml: register/VFS/memory order, stat/statx/access/readlink, cwd and directory edits, rename/link precedence, truncation/memfd/open promise boundaries, live tables, async scope, mutations and all primitive fault prefixes.
+Testing lx/test/kernel_filesystem_test.bc
+PASS: 112521 filesystem helper comparisons match original OCaml, including open/stat/device/proc policy, signed maps, ordered SP scans, descriptor path tails, mutable state, fault boundaries and 200k-element inputs.
+PASS: 81243 filesystem syscall comparisons match original OCaml: register/VFS/memory order, stat/statx/access/readlink, cwd and directory edits, rename/link precedence, truncation/memfd/open promise boundaries, live tables, async scope, mutations and all primitive fault prefixes.
+All production lx typechecks passed at 923d53d06ccd06e7c8df271042f01601f8454e38

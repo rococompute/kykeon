@@ -1,0 +1,73 @@
+Testing lx/test/shell_interpreter_test.exe
+PASS: byte-extracted private callbacks preserve unwrapped invocation/bind/report phases and late state reads.
+PASS: extracted captured-command callbacks preserve allocation/subshell/map/status/output/cancel phases.
+PASS: 5 genuine-tail arithmetic provider/context/parts/pending/cancel Weak stages match each native backend.
+PASS: 4 capture buffer/IO/output/payload/pending/cancel Weak stages match each native backend.
+PASS: 1MiB command capture preserves bytes without a new payload-sized allocation.
+PASS: full public marked/fields IFS and arithmetic/word separators keep per-backend literal alias graphs.
+PASS: 5545 exact raw/actual-production interpreter state/effect/fault/map/bind/context comparisons match.
+PASS: pipeline callbacks preserve borrowed command/input/output, captures, subshell state, faults and cancellation.
+PASS: consumable cache aliases, concurrent reads, late registry filtering and all stdin failure phases match.
+PASS: unregistered pending cache source/input/handle/output Weak lifetimes and completion/cancel match.
+PASS: 6435 total frozen-raw/actual-public/private-callback state/effect/fault comparisons.
+PASS: 4 pipeline borrowed/captured/input/command/IO/output Weak phases match through callback, pending and cancel.
+PASS: 1MiB cache values stay borrowed and native cleanup handles 100,000 live registry entries without a new bound.
+PASS: plain GC alarm through 200,000-entry live filter releases the removed entry/ref/1MiB payload exactly as the raw callback.
+PASS: 6821 parser/report/test-operand plus existing exact state/effect/fault comparisons.
+PASS: forced native-parser None follows actual public syntax reporter/map/cancel with raw IO/source/input/output Weak lifetimes.
+PASS: test operands preserve false split, borrowed marked text snapshot, pattern-before-display and protected map invocation/deferred faults.
+PASS: genuine-tail test operand conversion callbacks retain the same marked record/text/provider objects on each backend.
+PASS: final total 6905 exact differential comparisons.
+PASS: actual lexer completion/parser entry preserve native source release and bytecode caller retention.
+Testing lx/test/shell_interpreter_test.bc
+PASS: byte-extracted private callbacks preserve unwrapped invocation/bind/report phases and late state reads.
+PASS: extracted captured-command callbacks preserve allocation/subshell/map/status/output/cancel phases.
+PASS: 5 genuine-tail arithmetic provider/context/parts/pending/cancel Weak stages match each native backend.
+PASS: 4 capture buffer/IO/output/payload/pending/cancel Weak stages match each native backend.
+PASS: 1MiB command capture preserves bytes without a new payload-sized allocation.
+PASS: full public marked/fields IFS and arithmetic/word separators keep per-backend literal alias graphs.
+PASS: 5545 exact raw/actual-production interpreter state/effect/fault/map/bind/context comparisons match.
+PASS: pipeline callbacks preserve borrowed command/input/output, captures, subshell state, faults and cancellation.
+PASS: consumable cache aliases, concurrent reads, late registry filtering and all stdin failure phases match.
+PASS: unregistered pending cache source/input/handle/output Weak lifetimes and completion/cancel match.
+PASS: 6435 total frozen-raw/actual-public/private-callback state/effect/fault comparisons.
+PASS: 4 pipeline borrowed/captured/input/command/IO/output Weak phases match through callback, pending and cancel.
+PASS: 1MiB cache values stay borrowed and native cleanup handles 100,000 live registry entries without a new bound.
+PASS: plain GC alarm through 200,000-entry live filter releases the removed entry/ref/1MiB payload exactly as the raw callback.
+PASS: 6821 parser/report/test-operand plus existing exact state/effect/fault comparisons.
+PASS: forced native-parser None follows actual public syntax reporter/map/cancel with raw IO/source/input/output Weak lifetimes.
+PASS: test operands preserve false split, borrowed marked text snapshot, pattern-before-display and protected map invocation/deferred faults.
+PASS: genuine-tail test operand conversion callbacks retain the same marked record/text/provider objects on each backend.
+PASS: final total 6905 exact differential comparisons.
+PASS: actual lexer completion/parser entry preserve native source release and bytecode caller retention.
+Testing lx/test/shell_command_envelope_test.exe
+PASS: 4535 raw/current-prefix lookup/field/alias/mutation/fault/scope/promise comparisons (13171 checks)
+PASS: frozen whole-shell/current actual public IO/out commands with native field observations (13243 checks)
+PASS: genuine tail raw/actual lookup/classify/delegate/pending/settle/cancel capability lifetimes (13275 checks)
+PASS: genuine nested ctx.run raw/current field/delegate/pending/settle/cancel provider pruning (13295 checks)
+PASS: empty command, borrowed builtin target, strict driver and delayed caller-scope contracts (13314 checks)
+PASS: million-element borrowed argv/public checked classifier, no new budget (13322 checks; 4540 comparisons)
+Testing lx/test/shell_command_envelope_test.bc
+PASS: 4535 raw/current-prefix lookup/field/alias/mutation/fault/scope/promise comparisons (13171 checks)
+PASS: frozen whole-shell/current actual public IO/out commands with native field observations (13243 checks)
+PASS: genuine tail raw/actual lookup/classify/delegate/pending/settle/cancel capability lifetimes (13275 checks)
+PASS: genuine nested ctx.run raw/current field/delegate/pending/settle/cancel provider pruning (13295 checks)
+PASS: empty command, borrowed builtin target, strict driver and delayed caller-scope contracts (13314 checks)
+PASS: million-element borrowed argv/public checked classifier, no new budget (13322 checks; 4540 comparisons)
+Testing lx/test/shell_compat_arguments_test.exe
+PASS: 8764 raw/current actual-arm alias/filter/strip/context/order/fault/scope/promise comparisons
+PASS: frozen whole-shell/current public records, actual checked callees and async/fault contexts (8962 checks)
+PASS: raw/current E/F literal role pointer/mutation persistence and borrowed argv tail (8982 checks)
+PASS: genuine tail whole-public raw/production frame/filter/ctx/callee/pending/settle/cancel Weak phases (9052 checks)
+PASS: nativeword length/subtract, invalid substring and exact ctx/filter order, strict drivers (9099 checks)
+PASS: 1000001-element bfs uncapped traversal/borrowed tail and200001-element native generic filter (9107 checks;8801 comparisons)
+PASS: exhaustive short bfs grammars, randomized filtering, borrowed suffix/strings (16013 checks;15707 comparisons)
+Testing lx/test/shell_compat_arguments_test.bc
+PASS: 8764 raw/current actual-arm alias/filter/strip/context/order/fault/scope/promise comparisons
+PASS: frozen whole-shell/current public records, actual checked callees and async/fault contexts (8962 checks)
+PASS: raw/current E/F literal role pointer/mutation persistence and borrowed argv tail (8982 checks)
+PASS: genuine tail whole-public raw/production frame/filter/ctx/callee/pending/settle/cancel Weak phases (9052 checks)
+PASS: nativeword length/subtract, invalid substring and exact ctx/filter order, strict drivers (9099 checks)
+PASS: 1000001-element bfs uncapped traversal/borrowed tail and200001-element native generic filter (9107 checks;8801 comparisons)
+PASS: exhaustive short bfs grammars, randomized filtering, borrowed suffix/strings (16013 checks;15707 comparisons)
+All production lx typechecks passed at e2686a7449ba4149ef83e6d39e2638a6045a97d3

@@ -1,0 +1,2 @@
+PASS: typed mutually recursive native callbacks preserve separate result types and tail calls.
+PASS: typed mutually recursive native callbacks preserve separate result types and tail calls.

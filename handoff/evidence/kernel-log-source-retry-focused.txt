@@ -1,0 +1,13 @@
+Testing lx/test/kernel_runtime_logging_test.exe
+PASS: Kernel logging retains raw lazy log providers, register order, messages, CRLF and fault identity.
+PASS: checked syscall, program and network logs preserve late native fields and formatting.
+PASS: checked log source preserves selected levels, deferred reports, headers and tags.
+Testing lx/test/kernel_runtime_logging_test.bc
+PASS: Kernel logging retains raw lazy log providers, register order, messages, CRLF and fault identity.
+PASS: checked syscall, program and network logs preserve late native fields and formatting.
+PASS: checked log source preserves selected levels, deferred reports, headers and tags.
+Testing lx/test/kernel_envelope_test.exe
+PASS: exact frozen path payload and exception identities and saved context.
+Testing lx/test/kernel_envelope_test.bc
+PASS: exact frozen path payload and exception identities and saved context.
+All production lx typechecks passed at e3a713d1cffecbf7f4a3075ed11ee16fb08e955d

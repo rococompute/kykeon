@@ -1,0 +1,19 @@
+Testing lx/test/kernel_socket_test.exe
+PASS: 53004 socket result/primitive traces and final memory states match original OCaml, including null pointers, malformed IPs, signed edges, option errors and injected faults.
+PASS: typed socket primitive aliases, true optional partials and synchronous fault identity
+PASS: frozen socket physical leases and sustained tail dispatch allocation
+PASS: true socket partials retain and release the same provider owners and consumed poke payload
+Testing lx/test/kernel_socket_test.bc
+PASS: 53004 socket result/primitive traces and final memory states match original OCaml, including null pointers, malformed IPs, signed edges, option errors and injected faults.
+PASS: typed socket primitive aliases, true optional partials and synchronous fault identity
+PASS: frozen socket physical leases and sustained tail dispatch allocation
+PASS: true socket partials retain and release the same provider owners and consumed poke payload
+Testing lx/test/kernel_flow_test.exe
+PASS: actual production close socket/flow/raw-callback Weak lifetimes match frozen closure.
+PASS: close selects live queue at invocation and preserves its promise after replacement.
+PASS: 496 raw/extracted-production close identity/context/async-hook/fault/cancellation comparisons match.
+Testing lx/test/kernel_flow_test.bc
+PASS: actual production close socket/flow/raw-callback Weak lifetimes match frozen closure.
+PASS: close selects live queue at invocation and preserves its promise after replacement.
+PASS: 496 raw/extracted-production close identity/context/async-hook/fault/cancellation comparisons match.
+All production lx typechecks passed at e3a713d1cffecbf7f4a3075ed11ee16fb08e955d

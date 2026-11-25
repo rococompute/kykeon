@@ -1,0 +1,1 @@
+Error: Don't know how to build lx/test/shell_command_test.bc

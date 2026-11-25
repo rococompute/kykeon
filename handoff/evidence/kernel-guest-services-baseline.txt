@@ -1,0 +1,2 @@
+PASS: checked signal/system waits preserve original deadline, owner, faults and raw promise phases.
+PASS: checked signal/system waits preserve original deadline, owner, faults and raw promise phases.
