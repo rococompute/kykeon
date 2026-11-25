@@ -1,0 +1,74 @@
+(** Assemble live I/O, transport and public object operations. *)
+From Soma Require Import Native.
+Import kernel_io_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ object_entry <- raw object_entry ;;
+ io_entry <- raw io_entry ;;
+ transport_entry <- raw transport_entry ;;
+ queue_entry <- raw queue_entry ;;
+ mirror_value <- raw mirror_value ;;
+ random_value <- raw random_value ;;
+ on_wait_value <- raw on_wait_value ;;
+ clock_value <- raw clock_value ;;
+ notify_value <- raw notify_value ;;
+ operators_value <- raw operators_value ;;
+ object_word_factory <- raw object_word_factory ;;
+ object_bool_factory <- raw object_bool_factory ;;
+ invalid_async_factory <- raw invalid_async_factory ;;
+ invalid_word_factory <- raw invalid_word_factory ;;
+ invalid_bool_factory <- raw invalid_bool_factory ;;
+ invalid_unit_factory <- raw invalid_unit_factory ;;
+ invalid_string_factory <- raw invalid_string_factory ;;
+ invalid_packet_factory <- raw invalid_packet_factory ;;
+ queue_invalid_factory <- raw queue_invalid_factory ;;
+ transport_invalid_factory <- raw transport_invalid_factory ;;
+ shared_value <- raw shared_value ;;
+ member <- raw member ;;
+ buffer_entry <- raw buffer_entry ;;
+ ready_entry <- raw ready_entry ;;
+ observe_entry <- raw observe_entry ;;
+ source_entry <- raw source_entry ;;
+ wait_value <- raw wait_value ;;
+ invoke_wait <- raw invoke_wait ;;
+ zero_value <- raw zero_value ;;
+ poke_value <- raw poke_value ;;
+ store_value <- raw store_value ;;
+ memory_entry <- raw memory_entry ;;
+ perform_entry <- raw perform_entry ;;
+ transport_perform <- raw transport_perform ;;
+ effects_entry <- raw effects_entry ;;
+ read_entry <- raw read_entry ;;
+ write_entry <- raw write_entry ;;
+ send_entry <- raw send_entry ;;
+ let wait_for := invoke_wait wait_value in
+ let object_bool := object_bool_factory tt in
+ let object_word := object_word_factory tt in
+ let native := object_entry object_word object_bool in
+ source <- Native.Call_callback label_source
+   (fun write owner => source_entry (observe_entry native write owner)) ;;
+ io <- Native.Call_callback label_io (fun th owner write send retry =>
+   let packet := invalid_packet_factory tt in
+   let string := invalid_string_factory tt in
+   let unit := invalid_unit_factory tt in
+   let bool := invalid_bool_factory tt in
+   let word := invalid_word_factory tt in
+   let async := invalid_async_factory tt in
+   let ready (_ : Datatypes.unit) := ready_entry native write owner in
+   let wait deadline condition := wait_for (Some deadline) th condition in
+   let buffer (_ : Datatypes.unit) := buffer_entry native write owner in
+   let member := member shared_value in
+   io_entry member mirror_value random_value buffer wait ready on_wait_value clock_value notify_value
+     async word bool unit string packet owner send retry) ;;
+ let queue := queue_entry operators_value (queue_invalid_factory tt) in
+ let transport := transport_entry random_value queue notify_value (transport_invalid_factory tt) in
+ let memory := memory_entry zero_value poke_value store_value in
+ let perform := perform_entry memory in
+ let effects := effects_entry native io perform transport transport_perform in
+ let read th owner address length := read_entry effects th owner address length in
+ let write th owner data := write_entry effects th owner data in
+ let send th socket owner data destination := send_entry effects th socket owner data destination in
+ Native.Return (native,(source,(io,(queue,(transport,(effects,(read,(write,send))))))))).
+Definition main := body.

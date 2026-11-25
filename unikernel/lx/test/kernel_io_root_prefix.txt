@@ -1,0 +1,116 @@
+(* Typed leaf observations around the actual original/generated root. *)
+module Native_object=Kernel_object_provider
+module Native_io_provider=Kernel_io_effect_provider
+module Native_queue=Kernel_flow_provider
+module Native_transport_provider=Kernel_transport_provider
+module Native_object_io=Kernel_object_io
+module Native_io=Kernel_io
+module Native_transport=Kernel_transport
+open Kernel_proc_layout.Layout
+open Kernel_objects.Layout
+let require name value=if not value then failwith name
+let fault=Failure "io-root leaf"
+let stages=ref[] and failure=ref None
+let leaf_hook=ref(fun (_:string)->())
+let context:string Lwt.key=Lwt.new_key()
+let record name=stages:=name :: !stages;if !failure=Some name then raise fault;(!leaf_hook)name
+let capture call=try ignore(call());failwith "assertion callback returned"with error->error
+let read_hook : (thread->obj->int->int->int Lwt.t)option ref=ref None
+let write_hook : (thread->obj->string->int Lwt.t)option ref=ref None
+let send_hook : (thread->sock->obj->string->(string*int)option->int Lwt.t)option ref=ref None
+let io_observe=ref(fun (_:obj) (_:string->int Lwt.t) (_:unit->int Lwt.t)->())
+let wait_hook : (int option->thread->(unit->unit option)->[ `Ok of unit | `Dead | `Intr | `Timeout ] Lwt.t)option ref=ref None
+module Build ()=struct
+ module Guest=struct
+  include Guest
+  let memset _ _ _=record "zero"
+  let poke _ _=record "poke"
+  let set_u64 _ _=record "store"
+ end
+ module Mirage_crypto_rng=struct let generate count=record "random";String.make count 'r' end
+ let shared_maps:(int,(int*int*int)list)Hashtbl.t=Hashtbl.create 4
+ let shared_mirror_write _ _ _=record "mirror"
+ let mono_ns()=record "clock";71
+ let notify()=record "notify"
+ let wait_until ?deadline th condition=record "wait";
+  match !wait_hook with Some hook->hook deadline th condition|None->Lwt.return(`Ok())
+ let native_seen=ref None and io_seen=ref None and queue_seen=ref None and transport_seen=ref None
+ let memory_seen=ref None and perform_seen=ref None and effects_seen=ref None
+ let object_word_seen=ref None and object_bool_seen=ref None and queue_invalid_seen=ref None and transport_invalid_seen=ref None
+ let io_assertions=ref[] and io_ids=ref[]
+ let buffer_seen=ref None and ready_seen=ref None and wait_seen=ref None
+ module Kernel_object_provider=struct
+  include Native_object
+  let make word bool=record "object";object_word_seen:=Some word;object_bool_seen:=Some bool;
+   let value=Native_object.make word bool in native_seen:=Some value;value
+ end
+ let expected_mirror=shared_mirror_write and expected_random=Mirage_crypto_rng.generate
+ let expected_clock=mono_ns and expected_notify=notify
+ module Kernel_io_effect_provider=struct
+  include Native_io_provider
+  let make member mirror random buffer wait ready on_wait clock notify async word bool unit string packet owner send retry=
+   record "io-effects";(!io_observe)owner send retry;
+   require "I/O primitive inputs borrowed"(mirror==expected_mirror&&random==expected_random&&clock==expected_clock&&notify==expected_notify&&on_wait==Native_object_io.native_wait_result);
+   require "membership observes live shared maps"(member 701=Hashtbl.mem shared_maps 701);
+   io_assertions:=[(fun()->capture async);(fun()->capture word);(fun()->capture bool);(fun()->capture unit);(fun()->capture string);(fun()->capture packet)];
+   io_ids:=[Obj.repr async;Obj.repr word;Obj.repr bool;Obj.repr unit;Obj.repr string;Obj.repr packet];
+   buffer_seen:=Some buffer;ready_seen:=Some ready;wait_seen:=Some wait;
+   Native_io_provider.make member mirror random buffer wait ready on_wait clock notify async word bool unit string packet owner send retry
+ end
+ module Kernel_flow_provider=struct
+  include Native_queue
+  let queue_write operators invalid=record "queue";
+   require "flow operators borrowed"(operators==Kernel_flow_runtime.native_operators);
+   queue_invalid_seen:=Some invalid;
+   let value=Native_queue.queue_write operators invalid in queue_seen:=Some value;value
+ end
+ module Kernel_transport_provider=struct
+  include Native_transport_provider
+  let make random queue notify invalid=record "transport-prepare";
+   require "transport inputs borrowed"(random==expected_random&&notify==expected_notify&&(match !queue_seen with Some v->v==queue|None->false));
+   transport_invalid_seen:=Some invalid;
+   let value owner network=record "transport-call";Native_transport_provider.make random queue notify invalid owner network in
+   transport_seen:=Some value;value
+ end
+ module Io_runtime=struct
+  include Native_io
+  let make_memory zero poke store=record "memory";
+   require "memory primitives borrowed"(zero==Guest.memset&&poke==Guest.poke&&store==Guest.set_u64);
+   let value=Native_io.make_memory zero poke store in memory_seen:=Some value;value
+  let perform memory=record "perform-prepare";
+   require "memory object borrowed"(match !memory_seen with Some v->v==memory|None->false);
+   let value operations plan=record "perform-call";Native_io.perform memory operations plan in perform_seen:=Some value;value
+ end
+ module Transport_runtime=Native_transport
+ module Object_io=struct
+  include Native_object_io
+  let source native write owner=record "observe";
+   require "source intrinsics borrowed"(match !native_seen with Some v->v==native|None->false);
+   Native_object_io.source native write owner
+ end
+ module Object_io_runtime=struct
+  include Native_object_io
+  let canonical_source source=record "canonical";Native_object_io.canonical_source source
+  let native_buffer native write owner=record "buffer";
+   require "buffer intrinsics borrowed"(match !native_seen with Some v->v==native|None->false);
+   Native_object_io.native_buffer native write owner
+  let native_ready native write owner=record "ready";
+   require "readiness intrinsics borrowed"(match !native_seen with Some v->v==native|None->false);
+   Native_object_io.native_ready native write owner
+  let make_effects native io perform transport transport_perform=record "effects";
+   require "object intrinsics borrowed"(match !native_seen with Some v->v==native|None->false);
+   require "I/O interpreter borrowed"(match !perform_seen with Some v->v==perform|None->false);
+   require "transport factory borrowed"(match !transport_seen with Some v->v==transport|None->false);
+   require "transport interpreter borrowed"(transport_perform==Transport_runtime.perform);
+   io_seen:=Some io;
+   let value=Native_object_io.make_effects native io perform transport transport_perform in effects_seen:=Some value;value
+  let read effects th owner address length=record "read";
+   require "reader effects borrowed"(match !effects_seen with Some v->v==effects|None->false);
+   match !read_hook with Some hook->hook th owner address length|None->Native_object_io.read effects th owner address length
+  let write effects th owner data=record "write";
+   require "writer effects borrowed"(match !effects_seen with Some v->v==effects|None->false);
+   match !write_hook with Some hook->hook th owner data|None->Native_object_io.write effects th owner data
+  let send effects th socket owner data destination=record "send";
+   require "sender effects borrowed"(match !effects_seen with Some v->v==effects|None->false);
+   match !send_hook with Some hook->hook th socket owner data destination|None->Native_object_io.send effects th socket owner data destination
+ end

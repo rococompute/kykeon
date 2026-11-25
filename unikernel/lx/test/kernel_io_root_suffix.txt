@@ -1,0 +1,19 @@
+
+ let ()=
+  require "public intrinsics borrowed"(match !native_seen with Some v->v==object_io_native|None->false);
+  require "public I/O factory borrowed"(match !io_seen with Some v->v==io_effects|None->false);
+  require "public queue borrowed"(match !queue_seen with Some v->v==queue_transport_write|None->false);
+  require "public transport factory borrowed"(match !transport_seen with Some v->v==transport_effects|None->false);
+  require "public effects borrowed"(match !effects_seen with Some v->v==object_io_effects|None->false)
+ let assertion_errors()=
+  [capture(Option.get !object_word_seen);capture(Option.get !object_bool_seen)]@
+  List.map(fun call->call())!io_assertions@
+  [capture(Option.get !queue_invalid_seen);capture(Option.get !transport_invalid_seen)]
+ let assertion_ids()=[Obj.repr(Option.get !object_word_seen);Obj.repr(Option.get !object_bool_seen)]@ !io_ids@
+  [Obj.repr(Option.get !queue_invalid_seen);Obj.repr(Option.get !transport_invalid_seen)]
+ let raw_buffer()=Option.get !buffer_seen
+ let clear_callbacks()=buffer_seen:=None;ready_seen:=None;wait_seen:=None
+ let buffer()=(Option.get !buffer_seen)()
+ let ready()=(Option.get !ready_seen)()
+ let wait deadline condition=(Option.get !wait_seen)deadline condition
+end

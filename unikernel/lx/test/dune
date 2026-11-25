@@ -2131,7 +2131,7 @@
 
 (rule
  (targets kernel_flow_native.ml kernel_flow_bindings.ml kernel_flow_observed_bindings.ml)
- (deps ../kernel.ml extract-flow-bindings.py)
+ (deps ../kernel.ml extract-flow-bindings.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
  (action (run python3 %{dep:extract-flow-bindings.py} %{dep:../kernel.ml}
   kernel_flow_native.ml kernel_flow_bindings.ml kernel_flow_observed_bindings.ml)))
 
@@ -2149,7 +2149,7 @@
 
 (rule
  (targets production_object_io_binding.ml)
- (deps ../kernel.ml extract-object-io-bindings.py ocaml_kernel_io_effect_provider_original.txt)
+ (deps ../kernel.ml extract-object-io-bindings.py ocaml_kernel_io_effect_provider_original.txt ocaml_kernel_io_root_original.txt)
  (action (run python3 %{dep:extract-object-io-bindings.py} %{dep:../kernel.ml}
               %{dep:ocaml_kernel_io_effect_provider_original.txt} %{targets})))
 
@@ -3138,3 +3138,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:kernel_exec_clone_root_test.exe}) (run %{exe:kernel_exec_clone_root_test.bc}))))
+
+(rule
+ (target kernel_io_root_production.ml)
+ (deps ../kernel.ml extract-kernel-io.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-io.py} %{dep:../kernel.ml}
+  %{dep:kernel_io_root_prefix.txt} %{dep:kernel_io_root_suffix.txt} %{target} current)))
+(rule
+ (target kernel_io_root_frozen.ml)
+ (deps ocaml_kernel_io_root_original.txt extract-kernel-io.py kernel_io_root_prefix.txt kernel_io_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-io.py} %{dep:ocaml_kernel_io_root_original.txt}
+  %{dep:kernel_io_root_prefix.txt} %{dep:kernel_io_root_suffix.txt} %{target} frozen)))
+(executable
+ (name kernel_io_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_io_root_test kernel_io_root_production kernel_io_root_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_io_root_test.exe}) (run %{exe:kernel_io_root_test.bc}))))

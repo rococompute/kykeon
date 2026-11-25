@@ -1,0 +1,88 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_proc_layout_native kernel_objects_native net_state_native
+ kernel_object_provider_primitives kernel_io_effect_provider_primitives
+ kernel_transport_provider_primitives kernel_flow_provider_primitives
+ kernel_object_io_primitives process_wait_protocol.
+Import kernel_object_provider kernel_io_effect_provider kernel_transport_provider kernel_flow_provider.
+Local Abbreviation word := PrimInt63.int.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Ltac result_type typ := lazymatch typ with _ -> ?rest => result_type rest | _ => exact typ end.
+Local Definition object_signature : Type := ltac:(let typ := type of kernel_object_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value object_entry : object_signature := "Kernel_object_provider.make".
+Local Definition io_signature : Type := ltac:(let typ := type of kernel_io_effect_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value io_entry : io_signature := "Kernel_io_effect_provider.make".
+Local Definition transport_signature : Type := ltac:(let typ := type of kernel_transport_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value transport_entry : transport_signature := "Kernel_transport_provider.make".
+Local Definition queue_signature : Type := ltac:(let typ := type of kernel_flow_provider.queue_write in let typ := raw_signature typ in exact typ).
+OCaml Native External Value queue_entry : queue_signature := "Kernel_flow_provider.queue_write".
+Local Definition intrinsics_type : Type := ltac:(let typ := eval unfold object_signature in object_signature in result_type typ).
+Local Definition io_effects_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in result_type typ).
+Local Definition transport_effects_type : Type := ltac:(let typ := eval unfold transport_signature in transport_signature in result_type typ).
+Local Definition mirror_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 1).
+OCaml Native External Value mirror_value : mirror_type := "shared_mirror_write".
+Local Definition random_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 2).
+OCaml Native External Value random_value : random_type := "Mirage_crypto_rng.generate".
+Local Definition on_wait_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 6).
+OCaml Native External Value on_wait_value : on_wait_type := "Object_io_runtime.native_wait_result".
+Local Definition clock_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 7).
+OCaml Native External Value clock_value : clock_type := "mono_ns".
+Local Definition notify_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 8).
+OCaml Native External Value notify_value : notify_type := "notify".
+Local Definition operators_type : Type := ltac:(let typ := eval unfold queue_signature in queue_signature in argument_type typ 0).
+OCaml Native External Value operators_value : operators_type := "Kernel_flow_runtime.native_operators".
+Local Definition object_word_type : Type := ltac:(let typ := eval unfold object_signature in object_signature in argument_type typ 0).
+OCaml Native Assertion Factory object_word_factory : unit -> object_word_type := 129 41.
+Local Definition object_bool_type : Type := ltac:(let typ := eval unfold object_signature in object_signature in argument_type typ 1).
+OCaml Native Assertion Factory object_bool_factory : unit -> object_bool_type := 129 66.
+Local Definition invalid_async_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 9).
+OCaml Native Assertion Factory invalid_async_factory : unit -> invalid_async_type := 139 15.
+Local Definition invalid_word_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 10).
+OCaml Native Assertion Factory invalid_word_factory : unit -> invalid_word_type := 139 40.
+Local Definition invalid_bool_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 11).
+OCaml Native Assertion Factory invalid_bool_factory : unit -> invalid_bool_type := 139 65.
+Local Definition invalid_unit_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 12).
+OCaml Native Assertion Factory invalid_unit_factory : unit -> invalid_unit_type := 140 15.
+Local Definition invalid_string_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 13).
+OCaml Native Assertion Factory invalid_string_factory : unit -> invalid_string_type := 140 40.
+Local Definition invalid_packet_type : Type := ltac:(let typ := eval unfold io_signature in io_signature in argument_type typ 14).
+OCaml Native Assertion Factory invalid_packet_factory : unit -> invalid_packet_type := 140 65.
+Local Definition queue_invalid_type : Type := ltac:(let typ := eval unfold queue_signature in queue_signature in argument_type typ 1).
+OCaml Native Assertion Factory queue_invalid_factory : unit -> queue_invalid_type := 143 83.
+Local Definition transport_invalid_type : Type := ltac:(let typ := eval unfold transport_signature in transport_signature in argument_type typ 3).
+OCaml Native Assertion Factory transport_invalid_factory : unit -> transport_invalid_type := 147 15.
+OCaml Native External Value shared_value : Native.table word (list (Native.triple word word word)) := "shared_maps".
+OCaml Native External Value member : Native.table word (list (Native.triple word word word)) -> word -> bool := "Hashtbl.mem".
+OCaml Native External Value buffer_entry : intrinsics_type -> bool -> obj -> Native.text_buffer := "Object_io_runtime.native_buffer".
+OCaml Native External Value ready_entry : intrinsics_type -> bool -> obj -> option unit := "Object_io_runtime.native_ready".
+OCaml Native External Value observe_entry : intrinsics_type -> bool -> obj -> kernel_object_provider_primitives.observed := "Object_io.source".
+OCaml Native External Value source_entry : kernel_object_provider_primitives.observed -> io_source := "Object_io_runtime.canonical_source".
+OCaml Native Callable wait_call Optional deadline := forall (deadline : option word), thread -> (unit -> option unit) -> promise (reply unit).
+OCaml Native External Value wait_value : wait_call := "wait_until".
+OCaml Native Apply AsFunction invoke_wait : wait_call -> option word -> thread -> (unit -> option unit) -> promise (reply unit).
+OCaml Native Callable source_call := forall (write : bool), obj -> io_source.
+OCaml Native Wrap AtFullApplication label_source : (bool -> obj -> io_source) -> source_call.
+OCaml Native Wrap AtFullApplication label_io :
+ (thread -> obj -> bool -> Native.callback string (promise word) -> Native.callback unit (promise word) -> io_effects_type) -> io_factory thread obj io_effects_type.
+OCaml Native External Type memory := "Kernel_io.memory".
+OCaml Native External Value zero_value : word -> word -> word -> unit := "Guest.memset".
+OCaml Native External Value poke_value : word -> string -> unit := "Guest.poke".
+OCaml Native External Value store_value : word -> word -> unit := "Guest.set_u64".
+OCaml Native External Value memory_entry : (word -> word -> word -> unit) -> (word -> string -> unit) -> (word -> word -> unit) -> memory := "Io_runtime.make_memory".
+OCaml Native External Value perform_entry : memory -> io_effects_type -> kernel_object_provider_primitives.io_action -> promise word := "Io_runtime.perform".
+OCaml Native External Value transport_perform : transport_effects_type -> transport_action word -> word := "Transport_runtime.perform".
+OCaml Native External Type object_effects (O : Type; T : Type; P : Type; K : Type; S : Type; B : Type; F : Type; N : Type; A : Type; J : Type; Th : Type; I : Type; R : Type) := "Kernel_object_io.effects".
+Local Abbreviation effects_type := (object_effects obj terminal pipe okind sock Native.text_buffer flow net_state_native.t kernel_object_provider_primitives.io_action (transport_action word) thread io_effects_type transport_effects_type).
+OCaml Native External Value effects_entry : intrinsics_type -> io_factory thread obj io_effects_type ->
+ (io_effects_type -> kernel_object_provider_primitives.io_action -> promise word) ->
+ (sock -> option net_state_native.t -> transport_effects_type) ->
+ (transport_effects_type -> transport_action word -> word) -> effects_type := "Object_io_runtime.make_effects".
+OCaml Native External Value read_entry : effects_type -> thread -> obj -> word -> word -> promise word := "Object_io_runtime.read".
+OCaml Native External Value write_entry : effects_type -> thread -> obj -> string -> promise word := "Object_io_runtime.write".
+OCaml Native External Value send_entry : effects_type -> thread -> sock -> obj -> string -> option (string * word) -> promise word := "Object_io_runtime.send".

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the actual object-I/O bridge with individual field reads observed."""
+"""Retain polymorphic nominal-layout witnesses around current checked policies."""
 from pathlib import Path
 import re,sys
 
@@ -22,6 +22,20 @@ def instrument(text):
 
 if __name__=='__main__':
  source=Path(sys.argv[1]).read_text()
+ if '(* BEGIN SOMA GENERATED KERNEL IO ASSEMBLY *)' in source:
+    # The concrete Root now owns real native layouts. The old nominal-layout
+    # tests deliberately instantiate other object/thread types. Keep their
+    # exact original assembly witness and existing field instrumentation;
+    # kernel_io_root_test separately exercises the actual generated Root.
+    begin='(* BEGIN SOMA GENERATED KERNEL IO ASSEMBLY *)'
+    end='(* END SOMA GENERATED KERNEL IO ASSEMBLY *)'
+    if source.count(begin)!=1 or source.count(end)!=1:
+       raise ValueError('expected one actual checked object-I/O root')
+    fragment=source.split(begin,1)[1].split(end,1)[0]
+    if 'Kernel_io_effect_provider.make' not in fragment or 'Object_io_runtime.make_effects' not in fragment:
+       raise ValueError('checked Root no longer uses the observed policies')
+    source=('module Object_io=Kernel_object_io\nmodule Object_io_runtime=Kernel_object_io\n'+
+       Path('ocaml_kernel_io_root_original.txt').read_text()+'\n(* ---------------- filesystem primitives *)\n')
  a=source.index('module Object_io=');b=source.index('let queue_transport_write',a)
  first=source[a:b]
  raw = first.index("let io_effects ")
@@ -73,7 +87,7 @@ if __name__=='__main__':
 let io_effects (thread : Thread.t) = io_effects thread
 '''
  second=code+second+'end\ninclude For_thread (struct type t = unit end)\n'
- header='''(* Current production binding, primitive fakes only. *)
+ header='''(* Frozen polymorphic assembly with current checked policies and observed fake layouts. *)
 open Lwt.Infix
 open Ocaml_kernel_object_io_reference
 module Io=Kernel_io
