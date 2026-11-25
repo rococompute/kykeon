@@ -64,7 +64,12 @@ let () =
   let exec_body th path argv env =
     assert (th == thread && path = "/test" && argv = ["test"] && env = ["X=1"]);
     pending in
-  M.link spawn exec spawn_body exec_body;
+  let marker = ref 91 in
+  let initialized = M.startup spawn exec spawn_body exec_body (fun installed ->
+    assert (installed == spawn_body && !spawn == spawn_body && !exec == exec_body);
+    installed thread;
+    marker) in
+  assert (initialized == marker);
   assert (!spawn == spawn_body && !exec == exec_body);
   assert (!exec thread "/test" ["test"] ["X=1"] == pending);
   print_endline "PASS: checked Kernel tables and late callback slots use the live native owners."
