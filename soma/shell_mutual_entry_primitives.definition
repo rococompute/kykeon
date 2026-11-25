@@ -1,0 +1,15 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native.
+
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation status := (promise PrimInt63.int).
+Local Abbreviation cb4 A B C D R := (Native.callback A
+  (Native.callback B (Native.callback C (Native.callback D R)))).
+OCaml Native External Value borrow : forall (Content : Type),
+  cb4 io Content input out status -> io -> Content -> input -> out -> status := "Fun.id".
+OCaml Native Callable public_entry := forall (Content : Type),
+  io -> Content -> forall (stdin : input), out -> status.
+OCaml Native Wrap AtFullApplication label_entry : forall (Content : Type),
+  (io -> Content -> input -> out -> status) -> public_entry Content.

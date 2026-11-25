@@ -1,0 +1,30 @@
+(** Keep recursive command and script calls in one native closure group. *)
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import shell_io_native shell_mutual_entry_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+  (at level 100, p at next level, right associativity).
+Local Abbreviation input := (unit -> promise string).
+Local Abbreviation status := (promise PrimInt63.int).
+Local Abbreviation raw_entry Content := (io -> Content -> input -> out -> status).
+Local Abbreviation entry_body Content :=
+  (raw_entry (list string) -> raw_entry string -> raw_entry Content).
+
+Definition bind_entries (command_body : entry_body (list string)) (script_body : entry_body string) :=
+  Native.Export (
+    borrow_command <- Native.Call_callback (borrow (list string)) tt ;;
+    borrow_script <- Native.Call_callback (borrow string) tt ;;
+    group <- Native.New_callback_pair4
+      (fun command script owner args stdin output =>
+        Native.tail_invoke (fun _ =>
+          command_body (borrow_command command) (borrow_script script) owner args stdin output))
+      (fun command script owner text stdin output =>
+        Native.tail_invoke (fun _ =>
+          script_body (borrow_command command) (borrow_script script) owner text stdin output)) ;;
+    let '(command,script) := group in
+    public_command <- Native.Call_callback (label_entry (list string)) (borrow_command command) ;;
+    public_script <- Native.Call_callback (label_entry string) (borrow_script script) ;;
+    Native.Return (public_command,public_script)).
+
+Definition main := bind_entries.

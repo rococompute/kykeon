@@ -26,4 +26,6 @@ if __name__=='__main__':
  path_end=source.index('let scope_source_effects io',path_start)
  path=source[path_start:path_end]
  text=text.replace('      match Command.classify (fun () -> path_lookup "jj" <> None) name args with','      let selected=Command.classify (fun () -> path_lookup "jj" <> None) name args in\n      dispatch io argv name args selected ctx fail stdin out)')
+ if "let command_body command run_script " in text:
+  text += "\nlet command, _ = Shell_mutual_entry.bind_entries command_body (fun _ _ _ _ _ _ -> assert false)\n"
  Path(sys.argv[2]).write_text('(* Current production prefix and PATH primitive dictionary; body dispatch is observed. *)\nopen Lwt.Infix\nopen Shell\nopen Ocaml_shell_command_envelope_reference\n'+instrument(path)+instrument(text))
