@@ -231,12 +231,8 @@ let make_cow_child ~(parent : proc) p = Kernel_high_init.run_cow_child high_init
 let image_effects =
   Kernel_image_provider.make fixed_images Mem.is_free (fun length -> Mem.alloc length)
     Mem.release Mem.reserve_at Mem.reserve_free_in add_map hvm_page
-    (fun p length private_address low high -> Log.info (fun m ->
-      m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x"
-        (p).process_state.Process.proc_pid (length lsr 20) private_address low high))
-    (fun p low high length private_address -> Log.info (fun m ->
-      m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x"
-        (p).process_state.Process.proc_pid low high (length lsr 20) private_address))
+    (Kernel_image_logging.image_shared Log.info)
+    (Kernel_image_logging.image_private Log.info)
 
 let release_all, (leave_fixed, (drop_space, claim_fixed)) =
   Kernel_image_provider.process_api image_memory image_effects Kernel_image_provider.state
@@ -244,8 +240,7 @@ let release_all, (leave_fixed, (drop_space, claim_fixed)) =
 
 let mapping_state = Kernel_mapping_provider.snapshot
 
-let mapping_high_log p address stop =
-  Log.info (fun m -> m "[%d] high reservation %#x-%#x" (p).process_state.Process.proc_pid address stop)
+let mapping_high_log = Kernel_image_logging.mapping_high Log.info
 
 let mapping_effects =
   Kernel_mapping_provider.make shared_maps trace Mem.is_free Mem.reserve_at

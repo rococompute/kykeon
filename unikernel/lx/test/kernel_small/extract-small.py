@@ -1,9 +1,9 @@
-"""Extract the exact six production regions; no callback/body normalization."""
+"""Project checked helpers and retain the isolated frozen logger for instrumentation."""
 from pathlib import Path
 import sys
 import re
 
-def extract(source, providers, mapping, mapping_bindings, shared, shared_bindings):
+def extract(source, providers, mapping, mapping_bindings, shared, shared_bindings, frozen_logging):
  def between(a,b):
   start=source.index(a);return source[start:source.index(b,start)].rstrip()
  sleep=between('let sleep_ns n =','\n\n')
@@ -22,7 +22,8 @@ def extract(source, providers, mapping, mapping_bindings, shared, shared_binding
  high = re.search(r"\(fun address stop ->\n\s*Obj\.magic log0 \(Obj\.magic trace trace_cell\) log_high owner address stop\)", mapping)
  if record is None or high is None:
   raise RuntimeError("Missing checked mapping provider boundaries")
- helper = between('let mapping_high_log', '\nlet mapping_effects')
+ assert "let mapping_high_log = Kernel_image_logging.mapping_high Log.info" in source
+ helper = frozen_logging[frozen_logging.index("let mapping_high_log p address stop ="):].rstrip()
  record_body = """
 let record_shared : Vfs.node -> int -> int -> int -> unit =
   let shared_table = shared_maps in
@@ -53,5 +54,5 @@ let unmap p a =
 let flock p a = ret (flock_for Kernel_small.flock get_fd ebadf a p)
 """])+"\n"
 if __name__=="__main__":
- sources = (Path(path).read_text() for path in sys.argv[1:7])
- Path(sys.argv[7]).write_text("open Small_fixture\n" + extract(*sources))
+ sources = (Path(path).read_text() for path in sys.argv[1:8])
+ Path(sys.argv[8]).write_text("open Small_fixture\n" + extract(*sources))

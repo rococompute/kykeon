@@ -1,0 +1,8 @@
+    (fun p length private_address low high -> Log.info (fun m ->
+      m "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x"
+        (p).process_state.Process.proc_pid (length lsr 20) private_address low high))
+    (fun p low high length private_address -> Log.info (fun m ->
+      m "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x"
+        (p).process_state.Process.proc_pid low high (length lsr 20) private_address))
+let mapping_high_log p address stop =
+  Log.info (fun m -> m "[%d] high reservation %#x-%#x" (p).process_state.Process.proc_pid address stop)
