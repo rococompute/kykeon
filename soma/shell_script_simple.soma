@@ -47,10 +47,9 @@ Definition providers := Native.Export (
   run <-! simple_runner tt ;;
   Native.Return (view,(update_positions,(update_locals,(report,run))))).
 
-Definition run (stable : entry_value_type providers) owner update_subst expand marked pattern display get set unset
+Definition run_program (stable : entry_value_type providers) owner update_subst expand marked pattern display get set unset
     redirect assign builtins execute run_function test input output items :=
-  let '(view,(update_positions,(update_locals,(report,run)))) := stable in
-  Native.Export (
+  let '(view,(update_positions,(update_locals,(report,run)))) := stable in (
     reset <- Native.New_callback (fun _ _ =>
       state <-! read_state owner ;;
       call write_state (owner,update_subst state 0)) ;;
@@ -80,4 +79,38 @@ Definition run (stable : entry_value_type providers) owner update_subst expand m
        (positions,(put_positions,(locals,(put_locals,(run_function,(return_status,(test,report)))))))))))))))))))))))))) ;;
     Native.tail_invoke (fun _ => run operations items (input,output))).
 
-Definition main := (test_word,providers,run).
+Definition run (stable : entry_value_type providers) owner update_subst expand marked pattern display get set unset
+    redirect assign builtins execute run_function test input output items :=
+  Native.Export (run_program stable owner update_subst expand marked pattern display get set unset
+    redirect assign builtins execute run_function test input output items).
+
+Definition run_with_owner (stable : entry_value_type providers) owner update_subst expand
+    marked pattern display get set unset redirect assign builtins execute run_function test input output items :=
+  Native.Export (
+    marked_cb <- Native.New_callback2 (fun _ split word =>
+      call apply_marked_entry (marked,(Some split,word))) ;;
+    mark <- call (borrow2 _ _ _) tt ;;
+    use_body <- call (borrow1 _ _) tt ;;
+    redirect_cb <- Native.New_callback5 (fun _ persist delimiter items context body =>
+      let '(input,output) := context in
+      continuation <-! label_redirected_body (fun stdin output => use_body body (stdin,output)) ;;
+      call apply_redirect_entry (redirect,(Some persist,(delimiter,(items,(input,(output,continuation))))))) ;;
+    redirect_plain <-! borrow_redirect_callback tt ;;
+    redirect_call <-! label_simple_redirect_entry (redirect_plain redirect_cb) ;;
+    use_redirect <-! use_simple_redirect tt ;;
+    execute_cb <- Native.New_callback2 (fun _ argv context =>
+      let '(input,output) := context in
+      call apply_command_entry (execute,(owner,(argv,(input,output))))) ;;
+    execute_plain <- call (borrow2 _ _ _) tt ;;
+    function_cb <- Native.New_callback2 (fun _ body context =>
+      let '(input,output) := context in
+      call apply_function_entry (run_function,(body,(input,output)))) ;;
+    function_plain <- call (borrow2 _ _ _) tt ;;
+    eval_cb <- Native.New_callback (fun _ args =>
+      call apply_test_entry (test,(owner,(true,args)))) ;;
+    eval_plain <- call (borrow1 _ _) tt ;;
+    run_program stable owner update_subst expand (mark marked_cb) pattern display
+      (get owner) (set owner) (unset owner) (use_redirect redirect_call) (assign owner) builtins
+      (execute_plain execute_cb) (function_plain function_cb) (eval_plain eval_cb) input output items).
+
+Definition main := (test_word,providers,run,run_with_owner).

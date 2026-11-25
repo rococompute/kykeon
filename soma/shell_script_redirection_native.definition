@@ -62,3 +62,17 @@ OCaml Native Build make_redirect :
   "read_descriptor" "append" "contents" "contains" "read_channel" "report" "body".
 OCaml Native External Value run_redirect : redirect -> bool -> option ascii -> list tok -> status :=
   "Shell_redirection.redirect".
+
+OCaml Native Callable path_writer Optional append :=
+  forall (append : option bool), io -> string -> string -> promise unit.
+OCaml Native Apply apply_path_writer :
+  path_writer -> option bool -> io -> string -> string -> promise unit.
+OCaml Native Callable redirected_body := forall (stdin : reader), out -> status.
+OCaml Native Apply apply_redirected_body : redirected_body -> reader -> out -> status.
+OCaml Native Wrap AtFullApplication label_redirected_body :
+  (reader -> out -> status) -> redirected_body.
+OCaml Native Callable redirect_entry Optional persist line_delim :=
+  forall (persist : option bool) (line_delim : option ascii), list tok ->
+  forall (stdin : reader), out -> redirected_body -> status.
+OCaml Native Apply apply_redirect_entry :
+  redirect_entry -> option bool -> option ascii -> list tok -> reader -> out -> redirected_body -> status.

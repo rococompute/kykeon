@@ -521,20 +521,13 @@ and run_parsed io script ~stdin out =
     let invoke = parameter_value ~get:(io_get io) ~set:(set_var io) ~word ~pattern ~arith:(arith_io io) ~report_error:out.e in
     Shell_script_fields.parameter io (fun nounset positions spec -> invoke ~nounset ~pos:positions spec) spec
   and with_redirs ?(persist = false) ?line_delim items ~stdin out k =
-    Shell_script_redirection.redirect Shell_script_redirection.providers io expand (channel io) (set_channel io) closed_channel
-      (read_fd io) (write_fd io) (read_path io) (fun append path text -> write_path ~append io path text)
-      Buffer.create Buffer.add_string Buffer.contents String.contains encode_heredoc
-      persist line_delim items stdin out (fun stdin out -> k ~stdin out)
-  (* a here-document body with an unquoted delimiter: $ ` and \ are special *)
-  and encode_heredoc body = Shell_heredoc.encode scan_dollar body
+    Shell_script_redirection.redirect_with_owner Shell_script_redirection.providers io expand channel set_channel
+      closed_channel read_fd write_fd read_path write_path Buffer.create Buffer.add_string Buffer.contents
+      String.contains Shell_heredoc.encode scan_dollar persist line_delim items stdin out k
   and exec_simple items ~stdin out =
-    Shell_script_simple.run Shell_script_simple.providers io State.with_subst_status expand
-      (fun split word -> expand_marked ~split word) to_pattern display
-      (io_get io) (set_var io) (unset_var io)
-      (fun ~persist ~delimiter items (stdin,out) body ->
-        with_redirs ~persist ?line_delim:delimiter items ~stdin out (fun ~stdin out -> body (stdin,out)))
-      (assign_builtin io) builtins (fun argv (stdin,out) -> command io argv ~stdin out)
-      (fun body (stdin,out) -> run_cmd body ~stdin out) (test_eval io ~dbl:true) stdin out items
+    Shell_script_simple.run_with_owner Shell_script_simple.providers io State.with_subst_status
+      expand expand_marked to_pattern display io_get set_var unset_var with_redirs assign_builtin
+      builtins command run_cmd test_eval stdin out items
   in
   run_list script ~stdin out
 

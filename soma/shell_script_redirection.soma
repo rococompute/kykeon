@@ -41,10 +41,9 @@ Definition providers := Native.Export (
   run <-! run_redirect tt ;;
   Native.Return (view,(parse,(unit_value,run)))).
 
-Definition redirect (stable : entry_value_type providers) owner expand get_channel set_channel closed read_fd write_fd
+Definition redirect_program (stable : entry_value_type providers) owner expand get_channel set_channel closed read_fd write_fd
     reader writer allocate append contents contains encode persist delimiter items input output body :=
-  let '(view,(parse,(unit_value,run))) := stable in
-  Native.Export (
+  let '(view,(parse,(unit_value,run))) := stable in (
     expand <- Native.New_callback (fun _ word =>
       call apply_expand (expand,(Some false,(Some false,(None,word))))) ;;
     buffer <- Native.New_callback (fun _ _ => Native.Invoke (fun _ => allocate 256) Native.Return) ;;
@@ -82,4 +81,25 @@ Definition redirect (stable : entry_value_type providers) owner expand get_chann
        (read_channel,(report,body)))))))))))))))))))))))))))) ;;
     Native.tail_invoke (fun _ => run effects persist delimiter items)).
 
-Definition main := (providers,redirect).
+Definition redirect (stable : entry_value_type providers) owner expand get_channel set_channel closed read_fd write_fd
+    reader writer allocate append contents contains encode persist delimiter items input output body :=
+  Native.Export (redirect_program stable owner expand get_channel set_channel closed read_fd write_fd
+    reader writer allocate append contents contains encode persist delimiter items input output body).
+
+Definition redirect_with_owner {Scan : Type}
+    (stable : entry_value_type providers) owner expand get_channel set_channel closed read_fd write_fd
+    reader writer allocate append contents contains (encode : Scan -> string -> string) scan
+    persist delimiter items input output body :=
+  Native.Export (
+    write <- Native.New_callback3 (fun _ append path text =>
+      call apply_path_writer (writer,(Some append,(owner,(path,text))))) ;;
+    write_plain <- call (borrow3 _ _ _ _) tt ;;
+    continuation <- Native.New_callback2 (fun _ stdin output =>
+      call apply_redirected_body (body,(stdin,output))) ;;
+    continuation_plain <- call (borrow2 _ _ _) tt ;;
+    redirect_program stable owner expand (get_channel owner) (set_channel owner) closed
+      (read_fd owner) (write_fd owner) (reader owner) (write_plain write)
+      allocate append contents contains (fun body => encode scan body)
+      persist delimiter items input output (continuation_plain continuation)).
+
+Definition main := (providers,redirect,@redirect_with_owner).

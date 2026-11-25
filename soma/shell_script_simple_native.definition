@@ -1,6 +1,6 @@
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.
-From Stdlib Require Import List Strings.String.
+From Stdlib Require Import List Strings.String Strings.Ascii.
 Import shell_io_native shell_script_native shell_script_fields_native shell_script_redirection_native.
 
 Local Notation word := PrimInt63.int.
@@ -57,3 +57,31 @@ OCaml Native Build make_simple :
   "run_function" "return_status" "test" "report".
 OCaml Native External Value simple_runner : simple_ops tok cmd context -> list tok -> context -> status :=
   "Shell_simple.run".
+
+OCaml Native Callable marked_entry Optional split :=
+  forall (split : option bool), string -> promise marked.
+OCaml Native Apply apply_marked_entry :
+  marked_entry -> option bool -> string -> promise marked.
+OCaml Native Callable command_entry :=
+  io -> list string -> forall (stdin : reader), out -> status.
+OCaml Native Apply apply_command_entry :
+  command_entry -> io -> list string -> reader -> out -> status.
+OCaml Native Callable function_entry :=
+  cmd -> forall (stdin : reader), out -> status.
+OCaml Native Apply apply_function_entry :
+  function_entry -> cmd -> reader -> out -> status.
+OCaml Native Callable test_entry :=
+  io -> forall (dbl : bool), env -> Native.result bool string.
+OCaml Native Apply apply_test_entry :
+  test_entry -> io -> bool -> env -> Native.result bool string.
+OCaml Native Callable simple_redirect_entry :=
+  forall (persist : bool) (delimiter : option ascii), list tok -> context ->
+  cb context status -> status.
+OCaml Native Wrap AtFullApplication label_simple_redirect_entry :
+  (bool -> option ascii -> list tok -> context -> cb context status -> status) ->
+  simple_redirect_entry.
+OCaml Native External Value use_simple_redirect :
+  simple_redirect_entry -> simple_redirect tok context := "Fun.id".
+OCaml Native External Value borrow_redirect_callback :
+  cb bool (cb (option ascii) (cb (list tok) (cb context (cb (cb context status) status)))) ->
+  bool -> option ascii -> list tok -> context -> cb context status -> status := "Fun.id".
