@@ -1050,3 +1050,5 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_image_mapping_root.rendered
 
 /unikernel/lx/shell_scope_root.rendered
+
+/unikernel/lx/kernel_lifecycle_root.rendered

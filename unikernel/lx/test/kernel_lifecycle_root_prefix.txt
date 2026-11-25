@@ -1,0 +1,78 @@
+(* Typed test-only observers delegate to the actual checked providers. *)
+module Native_slots=Kernel_runtime_slots
+module Native_provider=Kernel_lifecycle_provider
+module Native_lifecycle=Kernel_lifecycle
+module Native_creation=Kernel_creation_provider
+open Kernel_proc_layout.Layout
+open Kernel_objects.Layout
+let require name value=if not value then failwith name
+let stages=ref[] and failure=ref None
+let fault=Failure "lifecycle-root leaf"
+let context:string Lwt.key=Lwt.new_key()
+let events=ref[] and ordinal=ref 0 and fail_at=ref None
+let observe=ref(fun (_:string)->())
+let record name=stages:=name :: !stages;if !failure=Some name then raise fault
+let leaf name values=events:=(name,values,Lwt.get context) :: !events;(!observe)name;
+ let at= !ordinal in incr ordinal;if !fail_at=Some at then raise fault
+module Build()=struct
+ module Guest=struct
+  include Guest
+  let tr address=leaf "translate"[address];address+4096
+  let with_space space body=leaf "scope"[if space=None then 0 else 1];body()
+ end
+ let procs:(int,proc)Hashtbl.t=Hashtbl.create 4
+ let _,init_exit_u=Lwt.wait()
+ let init_pid=ref 1 and next_pid=ref 10
+ let obj_close obj=leaf "close"[obj.pos];obj.refs<-obj.refs-1
+ let release_all owner=leaf "release"[owner.process_state.Kernel_process.proc_pid]
+ let leave_fixed owner=leaf "leave"[owner.process_state.Kernel_process.proc_pid]
+ let drop_space owner=leaf "drop"[owner.process_state.Kernel_process.proc_pid]
+ let notify()=leaf "notify"[]
+ let futex_seen=ref None and lifecycle_seen=ref None and creation_seen=ref None
+ let wake_seen=ref None and thread_seen=ref None and vfork_seen=ref None and exit_seen=ref None
+ let thread_equal_seen=ref None and process_equal_seen=ref None
+ let constructors_seen=ref None and operations_seen=ref None
+ module Hashtbl=struct
+  include Hashtbl
+  let create ?random size=leaf "table"[size];let value=Stdlib.Hashtbl.create ?random size in leaf "created"[size];value
+ end
+ let expected_1=procs and expected_2=init_exit_u and expected_3=init_pid
+ let expected_4=Guest.tr and expected_5=Guest.with_space and expected_6=obj_close
+ let expected_7=release_all and expected_8=leave_fixed and expected_9=drop_space and expected_10=notify
+ module Kernel_runtime_slots=struct
+  include Native_slots
+  let futexes()=record "futexes";let value=Native_slots.futexes()in futex_seen:=Some value;value
+ end
+ module Kernel_lifecycle_provider=struct
+  include Native_provider
+  let make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10=record "lifecycle";
+   require "lifecycle futex table borrowed"(match !futex_seen with Some table->a0==table|None->false);
+   require "lifecycle native inputs borrowed"(a1==expected_1&&a2==expected_2&&a3==expected_3&&a4==expected_4&&a5==expected_5&&a6==expected_6&&a7==expected_7&&a8==expected_8&&a9==expected_9&&a10==expected_10);
+   let result=Native_provider.make a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 in lifecycle_seen:=Some result;result
+ end
+ let check_lifecycle effects=require "public lifecycle uses prepared record"(match !lifecycle_seen with Some record->record==effects|None->false)
+ module Lifecycle_runtime=struct
+  include Native_lifecycle
+  let wake_waiters effects=record "wake-prepare";check_lifecycle effects;
+   let call a b=leaf "wake"[a;b];Native_lifecycle.wake_waiters effects a b in wake_seen:=Some call;call
+  let terminate_thread effects same=record "thread-prepare";check_lifecycle effects;thread_equal_seen:=Some same;
+   let call th=leaf "thread"[th.tid];Native_lifecycle.terminate_thread effects same th in thread_seen:=Some call;call
+  let wake_vfork_parent effects=record "vfork-prepare";check_lifecycle effects;
+   let call owner=leaf "vfork"[owner.process_state.Kernel_process.proc_pid];Native_lifecycle.wake_vfork_parent effects owner in vfork_seen:=Some call;call
+  let terminate_process effects same=record "exit-prepare";check_lifecycle effects;process_equal_seen:=Some same;
+   let call owner status=leaf "exit"[owner.process_state.Kernel_process.proc_pid;status];Native_lifecycle.terminate_process effects same owner status in exit_seen:=Some call;call
+ end
+ let creation_stack_original,creation_factory_original=Native_creation.make
+ module Kernel_creation_provider=struct
+  include Native_creation
+  let make=creation_stack_original,(fun counter table signals descriptors->record "creation-effects";
+   require "creation counter/table borrowed"(counter==next_pid&&table==procs);
+   constructors_seen:=Some(Obj.repr signals,Obj.repr descriptors);
+   let value=creation_factory_original counter table signals descriptors in creation_seen:=Some value;value)
+  let operations effects=record "operations";
+   require "creation operations use prepared effects"(match !creation_seen with Some value->value==effects|None->false);
+   let process,thread=Native_creation.operations effects in
+   let new_proc ?parent()=leaf "process"[];process ?parent()in
+   let new_thread ?tid owner ctx=leaf "new-thread"[ctx];thread ?tid owner ctx in
+   let value=new_proc,new_thread in operations_seen:=Some value;value
+ end

@@ -1,0 +1,14 @@
+let futexes = Kernel_runtime_slots.futexes ()
+
+let lifecycle_effects =
+  Kernel_lifecycle_provider.make futexes procs init_exit_u init_pid Guest.tr Guest.with_space
+    obj_close release_all leave_fixed drop_space notify
+let futex_wake = Lifecycle_runtime.wake_waiters lifecycle_effects
+let thread_exit = Lifecycle_runtime.terminate_thread lifecycle_effects (==)
+let release_vfork = Lifecycle_runtime.wake_vfork_parent lifecycle_effects
+let proc_exit = Lifecycle_runtime.terminate_process lifecycle_effects (==)
+
+module Creation=Kernel_creation
+let creation_stack, creation_factory = Kernel_creation_provider.make
+let creation_effects = creation_factory next_pid procs Hashtbl.create Hashtbl.create
+let new_proc, new_thread = Kernel_creation_provider.operations creation_effects

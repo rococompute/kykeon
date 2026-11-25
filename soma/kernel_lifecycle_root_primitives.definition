@@ -1,0 +1,56 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import kernel_proc_layout_native kernel_objects_native kernel_lifecycle_provider_primitives kernel_creation_provider_primitives.
+Import kernel_lifecycle_provider kernel_creation_provider kernel_runtime_slots.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Ltac result_type typ := lazymatch typ with _ -> ?rest => result_type rest | _ => exact typ end.
+Local Definition futex_entry_signature : Type := ltac:(let typ := type of kernel_runtime_slots.futexes in let typ := raw_signature typ in exact typ).
+OCaml Native External Value futex_entry : futex_entry_signature := "Kernel_runtime_slots.futexes".
+Local Definition lifecycle_entry_signature : Type := ltac:(let typ := type of kernel_lifecycle_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value lifecycle_entry : lifecycle_entry_signature := "Kernel_lifecycle_provider.make".
+Local Definition creation_value_signature : Type := ltac:(let typ := type of kernel_creation_provider.make in let typ := raw_signature typ in exact typ).
+OCaml Native External Value creation_value : creation_value_signature := "Kernel_creation_provider.make".
+Local Definition operations_entry_signature : Type := ltac:(let typ := type of kernel_creation_provider.operations in let typ := raw_signature typ in exact typ).
+OCaml Native External Value operations_entry : operations_entry_signature := "Kernel_creation_provider.operations".
+Local Definition lifecycle_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in result_type typ).
+Local Definition creation_factory_type : Type := ltac:(let typ := eval unfold creation_value_signature in creation_value_signature in lazymatch typ with (?stack * ?factory)%type => exact factory end).
+OCaml Native External Value wake_entry : lifecycle_type -> PrimInt63.int -> PrimInt63.int -> PrimInt63.int := "Lifecycle_runtime.wake_waiters".
+OCaml Native External Value thread_entry : lifecycle_type -> (thread -> thread -> bool) -> thread -> unit := "Lifecycle_runtime.terminate_thread".
+OCaml Native External Value vfork_entry : lifecycle_type -> proc -> unit := "Lifecycle_runtime.wake_vfork_parent".
+OCaml Native External Value exit_entry : lifecycle_type -> (thread -> thread -> bool) -> proc -> PrimInt63.int -> unit := "Lifecycle_runtime.terminate_process".
+Local Definition procs_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 1).
+OCaml Native External Value procs : procs_type := "procs".
+Local Definition init_exit_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 2).
+OCaml Native External Value init_exit : init_exit_type := "init_exit_u".
+Local Definition init_pid_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 3).
+OCaml Native External Value init_pid : init_pid_type := "init_pid".
+Local Definition translate_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 4).
+OCaml Native External Value translate : translate_type := "Guest.tr".
+Local Definition scope_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 5).
+OCaml Native External Value scope : scope_type := "Guest.with_space".
+Local Definition close_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 6).
+OCaml Native External Value close : close_type := "obj_close".
+Local Definition release_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 7).
+OCaml Native External Value release : release_type := "release_all".
+Local Definition leave_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 8).
+OCaml Native External Value leave : leave_type := "leave_fixed".
+Local Definition drop_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 9).
+OCaml Native External Value drop : drop_type := "drop_space".
+Local Definition notify_type : Type := ltac:(let typ := eval unfold lifecycle_entry_signature in lifecycle_entry_signature in argument_type typ 10).
+OCaml Native External Value notify : notify_type := "notify".
+Local Definition counter_type : Type := ltac:(let typ := eval unfold creation_factory_type in creation_factory_type in argument_type typ 0).
+OCaml Native External Value counter : counter_type := "next_pid".
+Local Definition signals_type : Type := ltac:(let typ := eval unfold creation_factory_type in creation_factory_type in argument_type typ 2).
+OCaml Native Callable signal_constructor Optional random := forall (random : option bool), PrimInt63.int -> Native.table PrimInt63.int string.
+OCaml Native External Defaulted Function signals : signals_type := "Hashtbl.create" Using signal_constructor.
+Local Definition descriptors_type : Type := ltac:(let typ := eval unfold creation_factory_type in creation_factory_type in argument_type typ 3).
+OCaml Native Callable descriptor_constructor Optional random := forall (random : option bool), PrimInt63.int -> Native.table PrimInt63.int descriptor.
+OCaml Native External Defaulted Function descriptors : descriptors_type := "Hashtbl.create" Using descriptor_constructor.
+OCaml Native External Value thread_equal : thread -> thread -> bool := "Stdlib.(==)".
+OCaml Native External Value process_equal : thread -> thread -> bool := "Stdlib.(==)".

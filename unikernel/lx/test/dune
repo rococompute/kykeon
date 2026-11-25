@@ -3226,3 +3226,25 @@
  (alias runtest)
  (enabled_if (= %{context_name} "default"))
  (action (progn (run %{exe:shell_scope_root_test.exe}) (run %{exe:shell_scope_root_test.bc}))))
+
+(rule
+ (target kernel_lifecycle_root_production.ml)
+ (deps ../kernel.ml extract-kernel-lifecycle-root.py kernel_lifecycle_root_prefix.txt kernel_lifecycle_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-lifecycle-root.py} %{dep:../kernel.ml}
+  %{dep:kernel_lifecycle_root_prefix.txt} %{dep:kernel_lifecycle_root_suffix.txt} %{target} current)))
+(rule
+ (target kernel_lifecycle_root_frozen.ml)
+ (deps ocaml_kernel_lifecycle_root_original.txt extract-kernel-lifecycle-root.py kernel_lifecycle_root_prefix.txt kernel_lifecycle_root_suffix.txt)
+ (action (run python3 %{dep:extract-kernel-lifecycle-root.py} %{dep:ocaml_kernel_lifecycle_root_original.txt}
+  %{dep:kernel_lifecycle_root_prefix.txt} %{dep:kernel_lifecycle_root_suffix.txt} %{target} frozen)))
+(executable
+ (name kernel_lifecycle_root_test)
+ (modes exe byte)
+ (enabled_if (= %{context_name} "default"))
+ (modules kernel_lifecycle_root_test kernel_lifecycle_root_production kernel_lifecycle_root_frozen)
+ (libraries shell_test_support lwt.unix)
+ (flags (:standard -w -32-27-26-37-69)))
+(rule
+ (alias runtest)
+ (enabled_if (= %{context_name} "default"))
+ (action (progn (run %{exe:kernel_lifecycle_root_test.exe}) (run %{exe:kernel_lifecycle_root_test.bc}))))

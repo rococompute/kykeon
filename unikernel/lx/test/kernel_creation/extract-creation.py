@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""Test the actual production bindings and the exact public storage layout."""
+"""Test the exact public layout and checked creation policies with boxed handles.
+
+The complete concrete Root is exercised by kernel_lifecycle_root_test. The
+independent boxed model retains the exact frozen creation assembly after
+validating the production Root's real native wiring; no unsafe conversion of
+its different process/context types is introduced.
+"""
 from hashlib import sha256
 from pathlib import Path
 import shlex
 import sys
+import re
 source=Path(sys.argv[1]).read_text()
 mode=sys.argv[2]
 if mode=="types":
@@ -45,6 +52,25 @@ module Kernel_creation_provider = struct
 end
 """
  production=source[start:end]
+ begin='(* BEGIN SOMA GENERATED KERNEL LIFECYCLE ASSEMBLY *)'
+ finish='(* END SOMA GENERATED KERNEL LIFECYCLE ASSEMBLY *)'
+ if begin in production or finish in production:
+  if production.count(begin)!=1 or production.count(finish)!=1:
+   raise SystemExit("expected one complete checked lifecycle/creation Root")
+  root=production.split(begin,1)[1].split(finish,1)[0]
+  normalized=" ".join(root.split())
+  for name,binder,target in [('creation_value','creation_value0','Kernel_creation_provider.make'),
+                            ('operations_entry','operations_entry0','Kernel_creation_provider.operations')]:
+   marker='(* native kernel_lifecycle_root_primitives.'+name+' *)'
+   if root.count(marker)!=1:raise SystemExit("missing unique checked creation primitive: "+name)
+   binding=root.split(marker,1)[1].split('\n\n',1)[0]
+   assert re.search(r"=\s*fun a0 -> "+re.escape(target)+r"\s*$",binding),name
+   assert re.search(r"Soma_effect.call_callback \(\(Obj.magic "+name+r"\), \(Obj.magic \(\)\)\)\), \(fun "+binder+r" ->",normalized),name
+  assert 'let (stack, factory) = Obj.magic creation_value0 in' in normalized
+  assert 'let creation = factory counter0 procs0 signals0 descriptors0 in' in normalized
+  assert 'let operations = Obj.magic operations_entry0 creation in' in normalized
+  original=Path(sys.argv[4]).read_text()
+  production=original[original.index("module Creation=Kernel_creation"):]
  if "Kernel_creation_provider.operations creation_effects" not in production:
   raise SystemExit("expected the checked creation callable factory")
  result=prefix+production

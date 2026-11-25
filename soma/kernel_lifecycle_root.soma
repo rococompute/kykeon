@@ -1,0 +1,41 @@
+(** Prepare canonical lifecycle effects and process/thread construction. *)
+From Soma Require Import Native.
+Import kernel_lifecycle_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100, p at next level, right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ futex_entry <- raw futex_entry ;;
+ lifecycle_entry <- raw lifecycle_entry ;;
+ creation_value <- raw creation_value ;;
+ operations_entry <- raw operations_entry ;;
+ wake_entry <- raw wake_entry ;;
+ thread_entry <- raw thread_entry ;;
+ vfork_entry <- raw vfork_entry ;;
+ exit_entry <- raw exit_entry ;;
+ procs <- raw procs ;;
+ init_exit <- raw init_exit ;;
+ init_pid <- raw init_pid ;;
+ translate <- raw translate ;;
+ scope <- raw scope ;;
+ close <- raw close ;;
+ release <- raw release ;;
+ leave <- raw leave ;;
+ drop <- raw drop ;;
+ notify <- raw notify ;;
+ counter <- raw counter ;;
+ signals <- raw signals ;;
+ descriptors <- raw descriptors ;;
+ thread_equal <- raw thread_equal ;;
+ process_equal <- raw process_equal ;;
+ let futexes := futex_entry tt in
+ let lifecycle := lifecycle_entry futexes procs init_exit init_pid translate scope close release leave drop notify in
+ let wake := wake_entry lifecycle in
+ let thread := thread_entry lifecycle thread_equal in
+ let vfork := vfork_entry lifecycle in
+ let exit := exit_entry lifecycle process_equal in
+ let '(stack,factory) := creation_value in
+ let creation := factory counter procs signals descriptors in
+ let operations := operations_entry creation in
+ Native.Return (futexes,(lifecycle,(wake,(thread,(vfork,(exit,(stack,(factory,(creation,operations)))))))))).
+Definition main := body.

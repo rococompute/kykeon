@@ -1,0 +1,13 @@
+ let equality_ids()=[Obj.repr(Option.get !thread_equal_seen);Obj.repr(Option.get !process_equal_seen)]
+ let constructor_ids()=let a,b=Option.get !constructors_seen in [a;b]
+ let equality_semantics th copy=List.iter(fun equal->require "native physical equality"(equal th th&&not(equal th copy)))
+  [Option.get !thread_equal_seen;Option.get !process_equal_seen]
+ let ()=
+  require "public fresh futex table"(match !futex_seen with Some value->value==futexes|None->false);
+  require "public lifecycle effects alias"(match !lifecycle_seen with Some value->value==lifecycle_effects|None->false);
+  require "public lifecycle function aliases"((match !wake_seen with Some value->value==futex_wake|None->false)&&(match !thread_seen with Some value->value==thread_exit|None->false)&&(match !vfork_seen with Some value->value==release_vfork|None->false)&&(match !exit_seen with Some value->value==proc_exit|None->false));
+  require "public shared default stack"(creation_stack==creation_stack_original);
+  require "public creation factory alias"(creation_factory==snd Kernel_creation_provider.make);
+  require "public creation effects alias"(match !creation_seen with Some value->value==creation_effects|None->false);
+  require "public labelled operations aliases"(match !operations_seen with Some(a,b)->a==new_proc&&b==new_thread|None->false)
+end
