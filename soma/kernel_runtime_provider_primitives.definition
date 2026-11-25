@@ -54,3 +54,11 @@ OCaml Native External Value build :
   (thread -> word -> unit) -> (thread -> word) -> (thread -> word -> word -> word -> bool) ->
   (thread -> word) -> (unit -> word) -> (word -> unit) -> (thread -> word -> unit) ->
   (Native.callback unit done -> unit) -> runtime_effects thread hvm := "Kernel_runtime.make_effects".
+
+OCaml Native External Type lwt_state (A : Type) := "Lwt.state".
+OCaml Native External Value promise_status : status -> lwt_state word := "Lwt.state".
+OCaml Native Case read_return : lwt_state word -> option word := "Lwt.Return" 1.
+OCaml Native Case read_failure : lwt_state word -> option exception_value := "Lwt.Fail" 1.
+OCaml Native Constructor runtime_return : word -> promise_state exception_value := "Kernel_runtime.Runtime_return" 1.
+OCaml Native Constructor runtime_fail : exception_value -> promise_state exception_value := "Kernel_runtime.Runtime_failed" 1.
+OCaml Native Constructor runtime_pending : unit -> promise_state exception_value := "Kernel_runtime.Runtime_pending" 0.

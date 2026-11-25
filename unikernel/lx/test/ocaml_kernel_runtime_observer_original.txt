@@ -1,0 +1,4 @@
+  let observe promise = match Lwt.state promise with
+    | Lwt.Return value -> Runtime.Runtime_return value
+    | Lwt.Fail error -> Runtime.Runtime_failed error
+    | Lwt.Sleep -> Runtime.Runtime_pending in

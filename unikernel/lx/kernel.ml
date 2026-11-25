@@ -522,12 +522,8 @@ let runtime_config =
   Kernel_runtime_provider.configuration Guest.high_base Guest.r_esr Guest.r_far Guest.r_pc
 
 let runtime_effects =
-  let observe promise = match Lwt.state promise with
-    | Lwt.Return value -> Runtime.Runtime_return value
-    | Lwt.Fail error -> Runtime.Runtime_failed error
-    | Lwt.Sleep -> Runtime.Runtime_pending in
   Kernel_runtime_provider.make deliver_pending Guest.with_space Guest.enter_space Guest.get Guest.set
-    syscalls syscall observe trace (Kernel_runtime_logging.log_error Log.err)
+    syscalls syscall Kernel_runtime_provider.observe trace (Kernel_runtime_logging.log_error Log.err)
     (Kernel_runtime_logging.log_result Log.info reg) (Kernel_runtime_logging.log_block Log.info reg)
     (Kernel_runtime_logging.log_signal Log.info reg Guest.r_pc) dump
     (fun p address -> ignore (hvm_page p address))

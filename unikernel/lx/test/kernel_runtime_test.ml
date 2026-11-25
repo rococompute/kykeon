@@ -378,3 +378,16 @@ let () =
   (match runtime.classify error with K.Runtime_other value -> assert (value == error) | _ -> assert false);
   assert (runtime.classify Guest_layout.Layout.Fault = K.Runtime_guest_fault);
   Printf.printf "PASS: checked runtime providers observe the live raw guest/owner and retain original exceptions.\n"
+
+let () =
+ let module S = Kernel_runtime_provider in
+ let fault = Failure "borrowed Lwt failure" in
+ let pending, wake = Host_lwt.wait () in
+ assert (S.observe pending = Kernel_runtime.Runtime_pending);
+ Host_lwt.wakeup_exn wake fault;
+ (match S.observe pending with
+  | Kernel_runtime.Runtime_failed error -> assert (error == fault)
+  | _ -> assert false);
+ assert (S.observe (Host_lwt.return min_int) = Kernel_runtime.Runtime_return min_int);
+ assert (S.observe (Host_lwt.return max_int) = Kernel_runtime.Runtime_return max_int);
+ print_endline "PASS: checked runtime promise observer preserves pending, exact failure identity and signed return values."

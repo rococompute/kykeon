@@ -31,4 +31,19 @@ Definition make :=
         (fun thread => pid (process_state thread)) (fun _ => initial init)
         console (fun thread status => exit (owner thread) status) async)).
 
-Definition main := (configuration,make).
+Definition observe pending :=
+  Native.Export (
+    status <- raw promise_status ;;
+    let state := status pending in
+    value <- Native.Call_callback read_return state ;;
+    match value with
+    | Some value => Native.Call_callback runtime_return value
+    | None =>
+        fault <- Native.Call_callback read_failure state ;;
+        match fault with
+        | Some error => Native.Call_callback runtime_fail error
+        | None => Native.Call_callback runtime_pending tt
+        end
+    end).
+
+Definition main := (configuration,make,observe).
