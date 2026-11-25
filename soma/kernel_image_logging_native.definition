@@ -1,0 +1,19 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_runtime_logging_primitives.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation image_format := (format4 (word -> word -> word -> word -> word -> unit) formatter unit unit).
+Local Abbreviation reservation_format := (format4 (word -> word -> word -> unit) formatter unit unit).
+OCaml Native Callable image_output Optional header tags :=
+  forall (header : option string) (tags : option tags),
+    image_format -> word -> word -> word -> word -> word -> unit.
+OCaml Native Callable reservation_output Optional header tags :=
+  forall (header : option string) (tags : option tags), reservation_format -> word -> word -> word -> unit.
+OCaml Native External Callback shared_image : image_output -> word -> word -> word -> word -> word -> unit :=
+  "Fun.id" With "[%d] second instance of a fixed-address image: private %d MiB at %#x for %#x-%#x" After 1.
+OCaml Native External Callback private_image : image_output -> word -> word -> word -> word -> word -> unit :=
+  "Fun.id" With "[%d] fixed-address image %#x-%#x overlaps another program: private %d MiB at %#x" After 1.
+OCaml Native External Callback high_reservation : reservation_output -> word -> word -> word -> unit :=
+  "Fun.id" With "[%d] high reservation %#x-%#x" After 1.

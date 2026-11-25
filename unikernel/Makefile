@@ -297,6 +297,7 @@ soma-kernel:
 	python3 ../soma/generate-allocator.py --module kernel_runtime
 	python3 ../soma/generate-allocator.py --module kernel_runtime_provider
 	python3 ../soma/generate-allocator.py --module kernel_wait_root
+	python3 ../soma/generate-allocator.py --module kernel_image_logging
 	python3 ../soma/generate-allocator.py --module kernel_runtime_logging
 	python3 ../soma/generate-allocator.py --module kernel_system
 	python3 ../soma/generate-allocator.py --module blk_policy
@@ -2231,6 +2232,14 @@ lx/kernel_clone_provider.ml: ../soma/kernel_clone_provider.soma ../soma/kernel_c
 
 lx/kernel_clone_provider.mli: lx/kernel_clone_provider.ml
 	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_clone_provider
+
+lx/kernel_image_logging.ml: ../soma/kernel_image_logging.soma ../soma/kernel_image_logging.exp ../soma/kernel_image_logging_native.definition ../soma/kernel_runtime_logging_primitives.definition ../soma/kernel_proc_layout_native.definition ../soma/kernel_process.soma ../soma/kernel_process.exp ../soma/generate-allocator.py lx/kernel_process.mli
+	python3 ../soma/generate-allocator.py --module kernel_image_logging
+
+lx/kernel_image_logging.mli: lx/kernel_image_logging.ml
+	@test -f $@ || python3 ../soma/generate-allocator.py --module kernel_image_logging
+
+dist/agent.hvt test: lx/kernel_image_logging.ml lx/kernel_image_logging.mli
 
 lx/kernel_runtime_logging.ml: ../soma/kernel_runtime_logging.soma ../soma/kernel_runtime_logging.exp ../soma/kernel_proc_layout_native.definition ../soma/kernel_runtime_logging_primitives.definition ../soma/generate-allocator.py ../soma/kernel_deferred_logging_primitives.definition
 	python3 ../soma/generate-allocator.py --module kernel_runtime_logging

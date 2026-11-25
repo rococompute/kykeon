@@ -1,0 +1,4 @@
+From Corelib Require Import PrimInt63.
+
+Theorem image_mib_uses_native_unsigned_shift length : mib length = PrimInt63.lsr length 20%uint63.
+Proof. reflexivity. Qed.

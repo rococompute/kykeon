@@ -998,3 +998,7 @@ unikernel/lx/kernel_flow_runtime.mli
 /unikernel/lx/kernel_exec_elf.ml
 
 /unikernel/lx/kernel_exec_elf.mli
+
+/unikernel/lx/kernel_image_logging.ml
+/unikernel/lx/kernel_image_logging.mli
+/unikernel/lx/kernel_image_logging_native_*.manifest
