@@ -1,3 +1,10 @@
+(* The dummy shell's [spawn] hook for process [p]: run argv.(0), when it is
+   an ELF in the guest's filesystem, as a child process of [p].  Its stdout
+   and stderr are pipes drained into [out] and [err] as it writes; its stdin
+   is the given input (then end of file) or, when the shell has none of its
+   own to give, [p]'s fd 0, as a real shell's child inherits it.  The answer
+   is its exit status, or None for a name that is not such a program. *)
+
 (** Assemble the live program effects and their three public entry points. *)
 From Soma Require Import Native.
 From Corelib Require Import PrimInt63.

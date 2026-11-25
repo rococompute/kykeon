@@ -19,7 +19,7 @@ def load(name,path):
  module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
  return module
 
-def audit(root=ROOT):
+def audit(root=ROOT, *, details=None):
  generator=load('kykeon_generation',root/'soma/generate-allocator.py')
  sources=products=contracts=0
  for module,(_,required,trusted)in generator.MODULES.items():
@@ -163,6 +163,8 @@ def audit(root=ROOT):
     continue
    if line.strip():handwritten+=1
   if end is not None:raise ValueError('unterminated generated region')
+ if details is not None:
+  details.update(regions=regions,files=files,receipts=len(generator.MODULES),source_hashes=sources,product_hashes=products,contracts=contracts)
  adapters=sum(path.name.endswith('_adapter.ml')for path in files)
  print(f'{len(generator.MODULES)} receipts, {sources} source hashes, {products} products, {contracts} local contracts')
  print(f'{handwritten} handwritten nonblank production OCaml lines in {len(files)} files; {adapters} handwritten adapters')

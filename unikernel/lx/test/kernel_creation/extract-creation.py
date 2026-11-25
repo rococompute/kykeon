@@ -37,7 +37,11 @@ else:
   if source.count(declaration)!=1:raise SystemExit("creation module equation changed")
   start=source.index(declaration)
  else:start=source.index("module Creation=Kernel_creation")
- end=source.index("(* ---------------- exec ---------------- *)",start)
+ exec_begin='(* BEGIN SOMA GENERATED KERNEL MODULES EXEC *)'
+ if exec_begin in source:
+  if source.count(exec_begin)!=1:raise SystemExit("expected one checked exec boundary")
+  end=source.index(exec_begin,start)
+ else:end=source.index("(* ---------------- exec ---------------- *)",start)
  prefix = """open Creation_fixture
 module Kernel_creation_provider = struct
  let make =

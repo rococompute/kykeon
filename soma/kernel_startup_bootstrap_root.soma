@@ -1,3 +1,5 @@
+(* Publish the runtime providers before preparing the first process. *)
+
 (** Preserve the Kernel startup initialization phase and borrowed public providers. *)
 From Soma Require Import Native.
 From Corelib Require Import PrimInt63.

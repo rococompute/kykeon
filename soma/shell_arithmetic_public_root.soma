@@ -1,3 +1,5 @@
+(* ---------- arithmetic: $(( )), (( )), let ---------- *)
+
 (** Preserve the public Shell arithmetic public boundary. *)
 From Soma Require Import Native.
 Import shell_arithmetic_public_root_primitives.

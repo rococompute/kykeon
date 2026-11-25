@@ -1,3 +1,5 @@
+(* errno *)
+
 (** Preserve the kernel ABI values and the native object factory. *)
 From Soma Require Import Native.
 From Corelib Require Import PrimInt63.

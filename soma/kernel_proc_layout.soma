@@ -1,3 +1,5 @@
+(* ---------------- processes and threads ---------------- *)
+
 (** Process/thread storage and the owned guest memory span. *)
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.

@@ -1,3 +1,5 @@
+(* Vfs's node types, so patterns can name their fields *)
+
 (** Reexport existing owned native types without values or conversions. *)
 Import shell_storage_types_root_primitives.
 Definition main := storage.

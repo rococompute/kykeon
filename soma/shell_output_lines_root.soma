@@ -1,3 +1,5 @@
+(* ---------- output plumbing for one command ---------- *)
+
 (** Borrow the existing Shell output providers without wrapping their functions. *)
 From Soma Require Import Native.
 Import shell_output_lines_root_primitives.

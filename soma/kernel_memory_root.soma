@@ -1,3 +1,5 @@
+(* ---------------- memory ---------------- *)
+
 (** Wire the Kernel's memory ownership to concrete guest and allocator APIs. *)
 From Soma Require Import Native.
 From Corelib Require Import PrimInt63.

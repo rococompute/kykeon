@@ -1,3 +1,22 @@
+(* The dummy shell.  When the agent executes /bin/sh, /bin/bash, ls, cat ...
+   the kernel runs this OCaml code in place of an ELF.  It scaffolds the
+   interactions an agent has with a host: a POSIX/bash-style `sh -c`
+   interpreter (quotes, $VARS and the ${VAR...} operators, $(( )), && || ;
+   |, redirections, here-documents, if/while/for/case, functions with local
+   and return, subshells, break/continue, set -euxo pipefail, [[ ]], trap
+   EXIT), common file commands over the VFS, and Codex's `apply_patch`
+   format.  The larger commands have their own modules: grep and rg
+   (search.ml), sed (sed.ml), find and xargs (findx.ml), and the text
+   utilities (textutil.ml).  test/cases.sh holds the expected behavior;
+   `make -C unikernel test` runs it on the host.
+
+   Commands it does not know go to [io.action], the asynchronous action
+   hook.  By default that is [Stubs.run]: canned answers, recorded in
+   /var/log/kykeon/stubs.log (see stubs.ml).  A unikernel can install a hook
+   that forwards them to a host instead (to run in a real sandbox, or ask a
+   human); the agent's process simply stays "running" until the answer
+   arrives. *)
+
 (** Preserve native script entry callback scope and borrowed providers. *)
 From Soma Require Import Native.
 Import shell_entry_body_root_primitives.

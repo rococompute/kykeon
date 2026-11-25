@@ -1,3 +1,9 @@
+(* Compiler output from soma/shell_catalog.soma/.exp, rendered by
+   soma/render-shell-catalog.py; edit Source, not these expressions. Keeping
+   their static initializers here preserves Shell string pools and list cells. *)
+
+(* names `type` and `command -v` report as shell builtins *)
+
 (** Public shell catalogs. Order, aliases and omissions are policy; the checked
     static initializer expressions are rendered into the Shell compilation unit
     to preserve its original string pools and static list-cell identities. *)

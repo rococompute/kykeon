@@ -1,3 +1,5 @@
+(* test / [ / [[ : args are (text, pattern) pairs *)
+
 (** Public predicate dispatch retains the original live IO derivations. *)
 From Soma Require Import Native.
 Import shell_predicate_with_root_primitives.

@@ -1,3 +1,5 @@
+(* ---------------- time ---------------- *)
+
 (** Bind the Kernel's concrete clock, register and ABI primitives once. *)
 From Soma Require Import Native.
 Import kernel_root_base_primitives.

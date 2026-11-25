@@ -1,3 +1,5 @@
+(* ---------------- helpers ---------------- *)
+
 (** Initialize descriptor, shared-map, readiness and waiting providers.
     Policies stay in the checked producers; the public wait remains polymorphic. *)
 From Soma Require Import Native Handles.

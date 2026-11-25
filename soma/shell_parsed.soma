@@ -1,3 +1,5 @@
+(* ---------- the interpreter ---------- *)
+
 (** Complete parsed interpreter assembly; native declarations are existing typed capabilities. *)
 From Soma Require Import Native Handles.
 From Corelib Require Import PrimInt63.

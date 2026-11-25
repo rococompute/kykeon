@@ -1,0 +1,198 @@
+{
+  "baseline": "59cf184",
+  "blocks": [
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 1,
+      "owner": "soma/shell_entry_body_root.soma",
+      "sha256": "4ba2d95f1148fef99f8156edc08f97ba3fa8e20dda7108479ceb0c54bd459f8b",
+      "text": "(* The dummy shell.  When the agent executes /bin/sh, /bin/bash, ls, cat ...\n   the kernel runs this OCaml code in place of an ELF.  It scaffolds the\n   interactions an agent has with a host: a POSIX/bash-style `sh -c`\n   interpreter (quotes, $VARS and the ${VAR...} operators, $(( )), && || ;\n   |, redirections, here-documents, if/while/for/case, functions with local\n   and return, subshells, break/continue, set -euxo pipefail, [[ ]], trap\n   EXIT), common file commands over the VFS, and Codex's `apply_patch`\n   format.  The larger commands have their own modules: grep and rg\n   (search.ml), sed (sed.ml), find and xargs (findx.ml), and the text\n   utilities (textutil.ml).  test/cases.sh holds the expected behavior;\n   `make -C unikernel test` runs it on the host.\n\n   Commands it does not know go to [io.action], the asynchronous action\n   hook.  By default that is [Stubs.run]: canned answers, recorded in\n   /var/log/kykeon/stubs.log (see stubs.ml).  A unikernel can install a hook\n   that forwards them to a host instead (to run in a real sandbox, or ask a\n   human); the agent's process simply stays \"running\" until the answer\n   arrives. *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 22,
+      "owner": "soma/shell_storage_types_root.soma",
+      "sha256": "e73e8ed422a12e63568b3c6089d92a1d123da30ec4a9a1445f3865654508ec03",
+      "text": "(* Vfs's node types, so patterns can name their fields *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 1630,
+      "owner": "soma/shell_arithmetic_public_root.soma",
+      "sha256": "b5120a46eebd97e1f9f01f325a6f7ce53fd754fb4e2babf55288658c7755081e",
+      "text": "(* ---------- arithmetic: $(( )), (( )), let ---------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 2907,
+      "owner": "soma/shell_words.soma",
+      "sha256": "fcdf5c98664314a32dac39c232f89e0d8e940f17fa3c63f474218f19a87203c4",
+      "text": "(* ---------- words ----------\n\n   The lexer keeps a word's expansions as markers, filled in when the\n   command runs (so assignments, loops and $? see the current state):\n     \\001 K PAYLOAD \\002   K = v/V variable spec, c/C command substitution\n                           source, a/A arithmetic; lower case inside double\n                           quotes, upper case unquoted (split, globbed)\n     \\003 X                X ('*' '?' '[') is an unquoted glob character\n   Expansion adds, inside its buffer:\n     \\004 X                X is a quoted * ? [ or \\ (a literal in patterns)\n     \\005                  a field separator from an unquoted expansion *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 3669,
+      "owner": "soma/shell_catalog.soma",
+      "sha256": "79e00115aa68def0473610d9b8c790c6f35e05d2d9e7e07546936b5c680e787a",
+      "text": "(* Compiler output from soma/shell_catalog.soma/.exp, rendered by\n   soma/render-shell-catalog.py; edit Source, not these expressions. Keeping\n   their static initializers here preserves Shell string pools and list cells. *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 3677,
+      "owner": "soma/shell_catalog.soma",
+      "sha256": "02cac3599c90fbac3b967ef22a904f3733ef11d2dca651ec3e184fb7c6114cb8",
+      "text": "(* names `type` and `command -v` report as shell builtins *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 3683,
+      "owner": "soma/shell_output_lines_root.soma",
+      "sha256": "b46aaf419bb59cbe4132b1b9058d09bfa3bdd2aa233fb45aa3569c9ab623b87d",
+      "text": "(* ---------- output plumbing for one command ---------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 5740,
+      "owner": "soma/shell_predicate_with_root.soma",
+      "sha256": "02b4b95350e2b1bed9d36846cab55963b6496884740524d24eaa76f9e01340b3",
+      "text": "(* test / [ / [[ : args are (text, pattern) pairs *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 6612,
+      "owner": "soma/shell_predicate_expr_root.soma",
+      "sha256": "86ee32dcb70835b41a269b8758219090d414f6ba28266c5bd7fc448e08572ac0",
+      "text": "(* expr ARGS: GNU expr's grammar *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 7011,
+      "owner": "soma/shell_patch_provider.soma",
+      "sha256": "fb094bac7bfe3a8cdc2d62aa838fa3f28b4aa5b58e0dac67e46dff83003d0591",
+      "text": "(* ---------- apply_patch (Codex patch format) ---------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 8110,
+      "owner": "soma/shell_command_dispatch.soma",
+      "sha256": "a3e95ca57d6a4263c35700a616a6a890adf20dad5f6ad8c35128e8246fca6724",
+      "text": "(* ---------- commands ---------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/shell.ml",
+      "original_line": 14858,
+      "owner": "soma/shell_parsed.soma",
+      "sha256": "b8ee32cf81aa3b928ac60ded0831d076cad2940ee4335b8002bf238808f0c475",
+      "text": "(* ---------- the interpreter ---------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 1,
+      "owner": "soma/kernel_runtime_root.soma",
+      "sha256": "031b14e79b16d9b8c828b6f363b957cc3c91ccb9209a0cb1dfa01173a7f9c9f9",
+      "text": "(* The Linux personality: processes, threads, file descriptors and the\n   system-call table. Policies are migrating to Soma; guest-machine and Lwt\n   operations are interpreted by native adapters inside the unikernel.\n\n   Scheduling is cooperative at system-call granularity: a guest thread runs\n   (Guest.enter) until it traps; the trap is handled by an Lwt promise.  A\n   blocking call (futex wait, read on an empty tty, wait4, a pending dummy\n   shell action) just leaves that thread's promise pending while every other\n   thread, timer and network flow keeps going.  That is how asynchronous\n   actions are handled: an action is a promise, and the agent's process is\n   parked on it without blocking the VM. *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 390,
+      "owner": "soma/kernel_public_object.soma",
+      "sha256": "7c335a1e60bd6cd8ffcd6fc2f77d3364858f876007028fd5df5cd8dd8b14782e",
+      "text": "(* errno *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 396,
+      "owner": "soma/kernel_root_base.soma",
+      "sha256": "2bb8079215f66bb84591397ee6c43f4b7a57dfe6210c5a33ebbc66ba99f1e978",
+      "text": "(* ---------------- time ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 399,
+      "owner": "soma/kernel_objects.soma",
+      "sha256": "40c1c17157f49317f09134f18ea3810030666b788e289931cd2e4f748f62eb36",
+      "text": "(* ---------------- open file objects ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 407,
+      "owner": "soma/kernel_proc_layout.soma",
+      "sha256": "173ec16162fb560386bd891a4942a9106e9cc0ec366f532445063d0015427c49",
+      "text": "(* ---------------- processes and threads ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 1194,
+      "owner": "soma/kernel_descriptor_readiness_root.soma",
+      "sha256": "c6b9c2817473ba86a94bef2820172304d66eb62465105162db7159e8012bea1f",
+      "text": "(* ---------------- helpers ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 4947,
+      "owner": "soma/kernel_filesystem_root.soma",
+      "sha256": "89caa3a1140e80a058998e96b9097fba27fffeee055a514ed72c587708d6eb33",
+      "text": "(* ---------------- filesystem primitives ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 7093,
+      "owner": "soma/kernel_memory_root.soma",
+      "sha256": "48f57bd776a0609d6796f69eb19119d525aab5fc5e1d02916de43129fcf5257e",
+      "text": "(* ---------------- memory ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 7095,
+      "owner": "soma/kernel_image_mapping_root.soma",
+      "sha256": "1c78f24292412f9193143f733828e5e0d03cbbfe60d2d9b2dcd0f1ff3c042536",
+      "text": "(* ---------------- fixed-address images ----------------\n\n   An ET_EXEC program must sit at its link address.  The first process to\n   run it maps it there; a later process running the same file (Bun's\n   `claude` re-executes itself, e.g. as its embedded ripgrep) shares the\n   read-only segments and gets a private page table whose writable range\n   maps to frames of its own (Guest.space_new).  The span stays reserved\n   until the last process using it is gone. *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 8688,
+      "owner": "soma/kernel_lifecycle_root.soma",
+      "sha256": "011364181215d5a058ec6c17cb49cb7511b7189b087611ea398be0964763f2c9",
+      "text": "(* ---------------- process lifecycle ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 9635,
+      "owner": "soma/kernel_execution_bootstrap_root.soma",
+      "sha256": "4eded913c0d6e29ff0ba2d7d1670a9e630c9d678b2f9ec4b94a2a377d044d20f",
+      "text": "(* ---------------- exec ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 10176,
+      "owner": "soma/kernel_program_root.soma",
+      "sha256": "eaa5f3ab0ad963d7135410124c0ae8b35f5eef1a29f69d209fd7bd3a4da979cb",
+      "text": "(* The dummy shell's [spawn] hook for process [p]: run argv.(0), when it is\n   an ELF in the guest's filesystem, as a child process of [p].  Its stdout\n   and stderr are pipes drained into [out] and [err] as it writes; its stdin\n   is the given input (then end of file) or, when the shell has none of its\n   own to give, [p]'s fd 0, as a real shell's child inherits it.  The answer\n   is its exit status, or None for a name that is not such a program. *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 13253,
+      "owner": "soma/kernel_syscall_effects_root.soma",
+      "sha256": "bf1622a650d3ad1fb032dcabbbcbacb6ffd8d393e3414d5dc25791876cf9f219",
+      "text": "(* ---------------- epoll / poll ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 19009,
+      "owner": "soma/kernel_runtime_root.soma",
+      "sha256": "76ba6006c5a91d27f66a721d3974eaddc1ec0971a3cb018a99eea2bd4ddbb9e2",
+      "text": "(* ---------------- the thread loop ---------------- *)\n"
+    },
+    {
+      "original_file": "unikernel/lx/kernel.ml",
+      "original_line": 20311,
+      "owner": "soma/kernel_startup_bootstrap_root.soma",
+      "sha256": "cf05908c3d9422c22d0f631d5463e0e14a1c445d60ea59e71c10e58c60342bbc",
+      "text": "(* Publish the runtime providers before preparing the first process. *)\n"
+    }
+  ],
+  "removed_unused_opens": [
+    "unikernel/lx/shell.ml",
+    "unikernel/lx/kernel.ml"
+  ]
+}

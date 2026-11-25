@@ -1,3 +1,5 @@
+(* ---------------- process lifecycle ---------------- *)
+
 (** Prepare canonical lifecycle effects and process/thread construction. *)
 From Soma Require Import Native.
 Import kernel_lifecycle_root_primitives.

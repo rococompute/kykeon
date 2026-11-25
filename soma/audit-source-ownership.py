@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Audit every first-party production ML/Mli, not only tracked root assemblies."""
+from __future__ import annotations
+import argparse,hashlib,importlib.util,json,os,subprocess
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+def load(name,path):
+ spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+def audit(root=ROOT):
+ production=load('production_audit',root/'soma/audit-production.py');details={}
+ if production.audit(root,details=details)!=0:raise ValueError('handwritten production OCaml remains')
+ generator=load('source_generation',root/'soma/generate-allocator.py');products={};owners={};sources=set()
+ for module in generator.MODULES:
+  data=json.loads((root/'build'/('soma-'+module+'.json')).read_text());sources.update(data['source'])
+  for name,digest in data['products'].items():
+   if name in products and products[name]!=digest:raise ValueError('shared product disagreement: '+name)
+   products[name]=digest;owners.setdefault(name,[]).append(module)
+ outer={name+'.ml':name+'.rendered'for name in ['boot_outer_setup','boot_outer_execution','boot_outer_services','boot_outer_arguments','boot_outer_logging','boot_outer_net']}
+ outer['unikernel.ml']='boot_outer_coordinator.rendered'
+ inventory=[]
+ for directory,children,files in os.walk(root/'unikernel'):
+  children[:]=[name for name in children if name not in {'test','duniverse','_build','dist','.git'}]
+  for name in sorted(files):
+   path=Path(directory)/name
+   if path.suffix not in {'.ml','.mli'}:continue
+   rel=path.relative_to(root);digest=hashlib.sha256(path.read_bytes()).hexdigest()
+   if rel in details['regions']:
+    classification='authenticated assembly';owned=['embedded checked Source fragments']
+   elif path.parent==root/'unikernel/lx' and name in products:
+    if products[name]!=digest:raise ValueError('production product differs: '+str(rel))
+    classification='compiler product';owned=owners[name]
+   elif path.parent==root/'unikernel'and name in outer:
+    artifact=outer[name]
+    if artifact not in products or products[artifact]!=digest:raise ValueError('outer boot copy differs: '+str(rel))
+    classification='checked boot render copy';owned=owners[artifact]
+   else:raise ValueError('unowned production OCaml: '+str(rel))
+   inventory.append({'file':str(rel),'sha256':digest,'kind':classification,'owners':owned})
+ if not inventory:raise ValueError('empty production inventory')
+ # Also reject tracked first-party OCaml introduced outside the production
+ # tree. The two explicit test roots contain frozen oracles and host fixtures.
+ tracked=subprocess.check_output(['git','ls-files','-z','--','*.ml','*.mli'],cwd=root).decode().split('\0')
+ inventoried={item['file']for item in inventory};test_files=[]
+ for name in filter(None,tracked):
+  if name.startswith(('unikernel/lx/test/','soma/tests/')):test_files.append(name)
+  elif name not in inventoried:raise ValueError('unowned tracked OCaml outside production inventory: '+name)
+ docs=json.loads((root/'docs/ROOT-DOCUMENTATION-OWNERSHIP.json').read_text())
+ for item in docs['blocks']:
+  text=item['text'];owner=Path(item['owner'])
+  if hashlib.sha256(text.encode()).hexdigest()!=item['sha256']:raise ValueError('documentation data differs')
+  if owner.parent!=Path('soma')or owner.name not in sources:raise ValueError('documentation owner is not a checked Source input')
+  if text not in(root/owner).read_text():raise ValueError('documentation absent from Source owner')
+  if text in(root/item['original_file']).read_text():raise ValueError('handwritten root documentation remains')
+ for name in docs['removed_unused_opens']:
+  if 'open Lwt.Infix'in(root/name).read_text():raise ValueError('unused legacy open remains')
+ # This disallows new logical assumptions rather than confusing unsafe-path
+ # policy names or faithful bytes/string alias operations with proof escapes.
+ import re
+ proof_files=[p for p in(root/'soma').iterdir()if p.suffix in {'.soma','.definition','.exp'}]
+ for path in proof_files:
+  if re.search(r'(?m)^\s*(?:Axiom|Axioms|Admitted|admit)\b',path.read_text()):raise ValueError('unproved Source declaration: '+path.name)
+ report={key:details[key]for key in ['receipts','source_hashes','product_hashes','contracts']}
+ report.update(handwritten_production_lines=0,production_ml_mli_files=len(inventory),unique_compiler_products=len(products),checked_source_files=len(sources),documentation_blocks=len(docs['blocks']),excluded_tracked_test_files=len(test_files),inventory=sorted(inventory,key=lambda v:v['file']))
+ print(f"Complete ownership: {len(inventory)} production ML/Mli files, {len(products)} unique authenticated products; zero handwritten production OCaml.")
+ return report
+def main():
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--json',type=Path);args=parser.parse_args();report=audit()
+ if args.json:args.json.write_text(json.dumps(report,indent=2)+'\n')
+if __name__=='__main__':main()

@@ -1,3 +1,15 @@
+(* ---------- words ----------
+
+   The lexer keeps a word's expansions as markers, filled in when the
+   command runs (so assignments, loops and $? see the current state):
+     \001 K PAYLOAD \002   K = v/V variable spec, c/C command substitution
+                           source, a/A arithmetic; lower case inside double
+                           quotes, upper case unquoted (split, globbed)
+     \003 X                X ('*' '?' '[') is an unquoted glob character
+   Expansion adds, inside its buffer:
+     \004 X                X is a quoted * ? [ or \ (a literal in patterns)
+     \005                  a field separator from an unquoted expansion *)
+
 (** Pure word policies. Inputs and outputs are byte strings, as in the
     original shell; model/variable lookup and expansion effects stay outside. *)
 From Stdlib Require Import List Bool Strings.String Strings.Ascii Arith.

@@ -1,3 +1,5 @@
+(* ---------- apply_patch (Codex patch format) ---------- *)
+
 (** Bind patch operations to the live Shell and VFS storage. *)
 From Soma Require Import Native.
 Import shell_io_native vfs_storage_native shell_patch_provider_primitives.

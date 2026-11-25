@@ -1,3 +1,17 @@
+(* The Linux personality: processes, threads, file descriptors and the
+   system-call table. Policies are migrating to Soma; guest-machine and Lwt
+   operations are interpreted by native adapters inside the unikernel.
+
+   Scheduling is cooperative at system-call granularity: a guest thread runs
+   (Guest.enter) until it traps; the trap is handled by an Lwt promise.  A
+   blocking call (futex wait, read on an empty tty, wait4, a pending dummy
+   shell action) just leaves that thread's promise pending while every other
+   thread, timer and network flow keeps going.  That is how asynchronous
+   actions are handled: an action is a promise, and the agent's process is
+   parked on it without blocking the VM. *)
+
+(* ---------------- the thread loop ---------------- *)
+
 (** The complete thread-loop configuration and direct public runners. *)
 From Soma Require Import Native.
 Import kernel_runtime_root_primitives.

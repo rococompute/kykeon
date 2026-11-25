@@ -7,7 +7,11 @@ if sys.argv[5]=='current':
  begin='(* BEGIN SOMA GENERATED KERNEL FILESYSTEM ASSEMBLY *)';end='(* END SOMA GENERATED KERNEL FILESYSTEM ASSEMBLY *)'
  if source.count(begin)!=1 or source.count(end)!=1:raise ValueError('expected one complete filesystem assembly')
  body=source.split(begin,1)[1].split(end,1)[0].lstrip('\n')
- wrapper=source.split(end,1)[1].split('(* ---------------- memory',1)[0]
+ suffix=source.split(end,1)[1]
+ public_end='(* END SOMA GENERATED KERNEL PUBLIC FILESYSTEM *)'
+ if public_end in suffix:
+  wrapper=suffix.split(public_end,1)[0]+public_end+'\n'
+ else:wrapper=suffix.split('(* ---------------- memory',1)[0]
  if '(* BEGIN SOMA GENERATED KERNEL PUBLIC FILESYSTEM *)'in wrapper:
   if wrapper.count('(* BEGIN SOMA GENERATED KERNEL PUBLIC FILESYSTEM *)')!=1 or wrapper.count('(* END SOMA GENERATED KERNEL PUBLIC FILESYSTEM *)')!=1:raise ValueError('incomplete checked public filesystem Root')
   fragment=wrapper.strip()

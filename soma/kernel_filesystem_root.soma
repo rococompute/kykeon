@@ -1,3 +1,5 @@
+(* ---------------- filesystem primitives ---------------- *)
+
 (** Assemble syscall I/O, filesystem and shared-map providers without narrowing public actions. *)
 From Soma Require Import Native.
 Import kernel_filesystem_root_primitives.

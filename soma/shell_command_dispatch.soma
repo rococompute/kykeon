@@ -1,3 +1,5 @@
+(* ---------- commands ---------- *)
+
 (** The complete public command dispatcher. All branch selection and callback
     assembly is checked here. Native declarations supply existing capabilities;
     generated bodies are rendered in Shell's unit to preserve its literal pool. *)

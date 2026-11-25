@@ -1,3 +1,12 @@
+(* ---------------- fixed-address images ----------------
+
+   An ET_EXEC program must sit at its link address.  The first process to
+   run it maps it there; a later process running the same file (Bun's
+   `claude` re-executes itself, e.g. as its embedded ripgrep) shares the
+   read-only segments and gets a private page table whose writable range
+   maps to frames of its own (Guest.space_new).  The span stays reserved
+   until the last process using it is gone. *)
+
 (** Assemble shared image ownership, high-memory providers and mapping effects. *)
 From Soma Require Import Native.
 Import kernel_image_mapping_root_primitives.
