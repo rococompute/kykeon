@@ -1,0 +1,86 @@
+(* Test-only observers exercise the complete original and checked roots. *)
+let require label value=if not value then failwith label
+let stages=ref [] and failure=ref None
+let fault=Failure "filesystem root fault"
+let context:string Lwt.key=Lwt.new_key()
+let observations=ref []
+let record stage=stages:=stage:: !stages;if !failure=Some stage then raise fault
+module Build()=struct
+module Sysio = Kernel_sysio
+module Sysio_runtime = Kernel_sysio
+module Filesystem = Kernel_filesystem
+module Process = Kernel_process
+module Abi = Kernel_abi
+module Guest = struct
+  include Guest
+  let r_sp = 31
+end
+
+include Kernel_objects.Layout
+include Kernel_proc_layout.Layout
+
+let trace = ref false
+let console_tty = ref None
+let shared_maps : (int, (int * int * int) list) Hashtbl.t = Hashtbl.create 8
+let syscall_result, syscall_wake = Lwt.task ()
+let events = ref []
+let note label args = events := (label,args) :: !events;observations:=(label,Lwt.get context):: !observations
+
+let get_fd p number =
+  note "lookup" [p.process_state.Process.proc_pid;number];
+  Hashtbl.find_opt p.process_state.Process.proc_fds number
+
+let reg th number = note "reg" [th.tid;number]; th.ctx + number
+let mkobj = Kernel_public_object.mkobj
+let real_s () = 35.75
+let install_fd ?(cloexec=false) ?(min=0) proc object_ =
+  note "install" [proc.process_state.Process.proc_pid;min;Bool.to_int cloexec];
+  Hashtbl.replace proc.process_state.Process.proc_fds min {obj=object_;cloexec};
+  min
+
+let obj_read th _ address length =
+  note "read" [th.tid;address;length]; syscall_result
+
+let obj_write th _ data =
+  note "write" [th.tid;String.length data]; syscall_result
+
+let sysio_mirror_effects = {
+  Sysio.MirrorBindings.mirror_length=String.length;
+  mirror_ranges=(fun _ -> []);mirror_sub=String.sub;mirror_poke=Guest.poke;
+}
+
+let messages = ref []
+module Log = struct
+  let info body =
+    let writer ?header ?tags format = ignore header;ignore tags;
+      Format.kasprintf(fun text->messages:=text:: !messages)format in
+    body writer
+end
+
+let abi_calls : (int * Kernel_abi_runtime.abi_write list) list ref = ref []
+let apply_abi_writes time writes = abi_calls := (time (),writes) :: !abi_calls
+
+
+module Mem=struct
+ let release_callback=ref(fun (_:int) (_:int)->())
+ let release address length= !release_callback address length
+end
+let io_seen=ref None and file_seen=ref None and maps_seen=ref None and report_seen=ref None
+module Kernel_file_providers=struct
+ include Kernel_file_providers
+ let stderr_report logger=record "report";
+  require "logger borrowed"(logger==Log.info);
+  let value=Kernel_file_providers.stderr_report logger in report_seen:=Some value;value
+ let syscall_io descriptor trace_value log read write maps mirror make install=record "io";
+  require "I/O original leaves borrowed"(descriptor==get_fd&&trace_value==trace&&read==obj_read&&write==obj_write&&maps==shared_maps&&mirror==sysio_mirror_effects&&make==mkobj&&install==install_fd);
+  require "report callback returned directly"(match !report_seen with Some value->value==log|None->false);
+  let value=Kernel_file_providers.syscall_io descriptor trace_value log read write maps mirror make install in io_seen:=Some value;value
+ let filesystem register stack descriptor make console clock install abi=record "filesystem";
+  require "filesystem original leaves borrowed"(register==reg&&stack=Guest.r_sp&&descriptor==get_fd&&make==mkobj&&console==console_tty&&clock==real_s&&install==install_fd&&abi==apply_abi_writes);
+  let value=Kernel_file_providers.filesystem register stack descriptor make console clock install abi in file_seen:=Some value;value
+end
+module Kernel_shared_maps=struct
+ include Kernel_shared_maps
+ let process_maps release=record "maps";require "release borrowed"(release==Mem.release);
+  let value=Kernel_shared_maps.process_maps release in maps_seen:=Some value;value
+end

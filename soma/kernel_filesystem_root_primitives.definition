@@ -1,0 +1,51 @@
+From Soma Require Import Native Handles.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Lists.List Strings.String.
+Import kernel_file_providers.
+Import kernel_shared_maps.
+Ltac raw_signature typ := lazymatch typ with
+ | Native.entry ?result => constr:(result)
+ | ?argument -> ?result => let rest := raw_signature result in constr:(argument -> rest)
+ | _ => constr:(typ) end.
+Ltac argument_type typ index := lazymatch typ with ?argument -> ?rest =>
+ lazymatch index with O => exact argument | S ?index => argument_type rest index end end.
+Local Definition io_entry_signature : Type := ltac:(let typ := type of kernel_file_providers.syscall_io in let typ := raw_signature typ in exact typ).
+OCaml Native External Value io_entry : io_entry_signature := "Kernel_file_providers.syscall_io".
+Local Definition report_entry_signature : Type := ltac:(let typ := type of kernel_file_providers.stderr_report in let typ := raw_signature typ in exact typ).
+OCaml Native External Value report_entry : report_entry_signature := "Kernel_file_providers.stderr_report".
+Local Definition intrinsics_signature : Type := ltac:(let typ := type of kernel_file_providers.filesystem_intrinsics in let typ := raw_signature typ in exact typ).
+OCaml Native External Value intrinsics : intrinsics_signature := "Kernel_file_providers.filesystem_intrinsics".
+Local Definition filesystem_entry_signature : Type := ltac:(let typ := type of kernel_file_providers.filesystem in let typ := raw_signature typ in exact typ).
+OCaml Native External Value filesystem_entry : filesystem_entry_signature := "Kernel_file_providers.filesystem".
+Local Definition maps_entry_signature : Type := ltac:(let typ := type of kernel_shared_maps.process_maps in let typ := raw_signature typ in exact typ).
+OCaml Native External Value maps_entry : maps_entry_signature := "Kernel_shared_maps.process_maps".
+Local Definition get_fd_type : Type := ltac:(let typ := eval unfold io_entry_signature in io_entry_signature in argument_type typ 0).
+OCaml Native External Value get_fd : get_fd_type := "get_fd".
+Local Definition trace_type : Type := ltac:(let typ := eval unfold io_entry_signature in io_entry_signature in argument_type typ 1).
+OCaml Native External Value trace : trace_type := "trace".
+Local Definition logger_type : Type := ltac:(let typ := eval unfold report_entry_signature in report_entry_signature in argument_type typ 0).
+OCaml Native External Value logger : logger_type := "Log.info".
+Local Definition read_type : Type := ltac:(let typ := eval unfold io_entry_signature in io_entry_signature in argument_type typ 3).
+OCaml Native External Value read : read_type := "obj_read".
+Local Definition write_type : Type := ltac:(let typ := eval unfold io_entry_signature in io_entry_signature in argument_type typ 4).
+OCaml Native External Value write : write_type := "obj_write".
+Local Definition shared_type : Type := ltac:(let typ := eval unfold io_entry_signature in io_entry_signature in argument_type typ 5).
+OCaml Native External Value shared : shared_type := "shared_maps".
+Local Definition mirror_type : Type := ltac:(let typ := eval unfold io_entry_signature in io_entry_signature in argument_type typ 6).
+OCaml Native External Value mirror : mirror_type := "sysio_mirror_effects".
+Local Definition make_object_type : Type := ltac:(let typ := eval unfold io_entry_signature in io_entry_signature in argument_type typ 7).
+OCaml Native External Value make_object : make_object_type := "mkobj".
+Local Definition install_type : Type := ltac:(let typ := eval unfold io_entry_signature in io_entry_signature in argument_type typ 8).
+OCaml Native External Value install : install_type := "install_fd".
+Local Definition register_type : Type := ltac:(let typ := eval unfold filesystem_entry_signature in filesystem_entry_signature in argument_type typ 0).
+OCaml Native External Value register : register_type := "reg".
+Local Definition stack_type : Type := ltac:(let typ := eval unfold filesystem_entry_signature in filesystem_entry_signature in argument_type typ 1).
+OCaml Native External Value stack : stack_type := "Guest.r_sp".
+Local Definition console_type : Type := ltac:(let typ := eval unfold filesystem_entry_signature in filesystem_entry_signature in argument_type typ 4).
+OCaml Native External Value console : console_type := "console_tty".
+Local Definition clock_type : Type := ltac:(let typ := eval unfold filesystem_entry_signature in filesystem_entry_signature in argument_type typ 5).
+OCaml Native External Value clock : clock_type := "real_s".
+Local Definition abi_type : Type := ltac:(let typ := eval unfold filesystem_entry_signature in filesystem_entry_signature in argument_type typ 7).
+OCaml Native External Value abi : abi_type := "apply_abi_writes".
+Local Definition release_type : Type := ltac:(let typ := eval unfold maps_entry_signature in maps_entry_signature in argument_type typ 0).
+OCaml Native External Value release : release_type := "Mem.release".

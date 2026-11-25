@@ -1,0 +1,69 @@
+
+let ()=
+ require "I/O callback returned directly"(match !io_seen with Some value->value==sysio_effects|None->false);
+ require "intrinsics borrowed"(filesystem_native==Kernel_file_providers.filesystem_intrinsics);
+ require "filesystem pair returned directly"(match !file_seen with Some(e,c)->e==filesystem_effects&&c==filesystem_configure|None->false);
+ require "map callbacks returned directly"(match !maps_seen with Some(a,(r,l))->a==add_map&&r==remove_range&&l==map_len_at|None->false)
+let new_proc()={process_state=Kernel_process.initial 31 None(Hashtbl.create 4)(Hashtbl.create 4)}
+let new_thread p={tid=42;proc=p;ctx=7;clear_tid=0;alive=true;sigmask=0;altstack=(0,0,0);pending=[];interrupt=None}
+let take_events()=let found=List.rev !events in events:=[];found
+let probe()=
+ let module F=Kernel_filesystem in let module N=F.NativeBindings in
+ let p=new_proc()in let th=new_thread p in
+ let text=filesystem_effects.N.text p in
+ let cwd=Bytes.to_string(Bytes.of_string "/live-cwd")in
+ p.process_state<-Kernel_process.with_cwd p.process_state cwd;
+ require "current process state read through partial callback"(text F.Process_cwd==cwd);
+ let args i=i+17 and paths i=string_of_int i in
+ let configured=filesystem_configure args paths in
+ require "configured arguments borrowed"(configured.N.arg==args&&configured.N.path_arg==paths&&configured.N.fd==filesystem_effects.N.fd);
+ let bytes=Bytes.of_string "generic result"in
+ require "generic bytes result borrowed"(filesystem_perform(F.Fs_done bytes)==bytes);
+ let fn()=31 in require "generic function result borrowed"(filesystem_perform(F.Fs_done fn)==fn);
+ let e=Failure "generic continuation"in
+ (try ignore(filesystem_perform(F.Fs_text(p,F.Process_cwd,fun _->raise e)));failwith "missing error"with caught->require "continuation error identity"(caught==e));
+ let value=mkobj Kernel_objects.Layout.Null in
+ let io=sysio_effects th args in let module I=Kernel_sysio.NativeBindings in
+ require "I/O arguments and mirror borrowed"(io.I.arg==args&&io.I.mirror==sysio_mirror_effects);
+ trace:=true;require "live trace cell true"(io.I.trace());trace:=false;require "live trace cell false"(not(io.I.trace()));
+ Hashtbl.replace shared_maps 31[1,2,3];require "live shared table"(io.I.shared 31);Hashtbl.remove shared_maps 31;require "live removed map"(not(io.I.shared 31));
+ let read=Lwt.with_value context(Some "read")(fun()->io.I.read value 411 19)in
+ let write=Lwt.with_value context(Some "write")(fun()->io.I.write value "borrowed")in
+ require "exact pending read/write promise"(read==syscall_result&&write==syscall_result&&Lwt.is_sleeping read);
+ Lwt.wakeup syscall_wake 17;require "same completed promise"(Lwt.state read=Lwt.Return 17&&Lwt.state write=Lwt.Return 17);
+ let renders=ref 0 in messages:=[];
+ Lwt.with_value context(Some "log")(fun()->io.I.log(fun()->incr renders;(31,"message")));
+ require "stderr render deferred once"(!renders=1&& !messages=["[31] stderr: \"message\""]);
+ let target=filesystem_effects.N.file None "payload"in
+ let object_=filesystem_effects.N.make 2 "borrowed"(F.Make_regular target)in
+ ignore(filesystem_effects.N.install p object_ true);
+ require "installed object preserved"(match get_fd p 0 with Some found->found.obj==object_&&found.cloexec|None->false);
+ let old=[900,47]in p.process_state<-Kernel_process.with_maps p.process_state old;
+ let add=add_map p and remove=remove_range p and length=map_len_at p in add 140 30;
+ require "map insertion borrows old spine"(match p.process_state.Kernel_process.proc_maps with(140,30)::tail->tail==old|_->false);
+ let release_error=Failure "release"in
+ Mem.release_callback:=(fun address size->require "release after committed split"(address=150&&size=7&&p.process_state.Kernel_process.proc_maps=[140,10;157,13;900,47]);raise release_error);
+ (try remove 150 7;failwith "missing release error"with caught->require "exact release error"(caught==release_error));
+ require "map lookup live after fault"(length 140=Some 10&&length 150=None);
+ let events=take_events()in events,filesystem_effects.N.sp th
+let cancellation()=
+ let io=sysio_effects(new_thread(new_proc()))(fun i->i)in
+ let promise=io.Kernel_sysio.NativeBindings.read(mkobj Kernel_objects.Layout.Null)0 1 in
+ Lwt.cancel promise;
+ require "I/O cancellation reaches original promise"(match Lwt.state syscall_result with Lwt.Fail Lwt.Canceled->true|_->false)
+let log_fault()=
+ let io=sysio_effects(new_thread(new_proc()))(fun i->i)in
+ let error=Failure "render failure"in
+ try io.Kernel_sysio.NativeBindings.log(fun()->raise error);failwith "missing render error"
+ with caught->require "exact synchronous render error"(caught==error)
+let allocations()=
+ let p=new_proc()in let th=new_thread p in let args i=i in
+ let measure fn=Gc.full_major();let before=Gc.allocated_bytes()in for _=1 to 1000 do ignore(Sys.opaque_identity(fn()))done;Gc.allocated_bytes()-.before in
+ measure(fun()->sysio_effects th args),measure(fun()->filesystem_configure args string_of_int),measure(fun()->map_len_at p 0)
+let lifetime()=
+ let weak=Weak.create 1 in
+ let[@inline never] keep()=let payload=Bytes.make 1024 'x'in Weak.set weak 0(Some payload);
+  let io=sysio_effects(new_thread(new_proc()))(fun index->Char.code(Bytes.get payload index))in
+  Gc.full_major();require "dictionary retains arg owner"(Weak.check weak 0&&io.Kernel_sysio.NativeBindings.arg 0=120)in
+ keep();Gc.full_major();Gc.full_major();require "dropped dictionary releases arg owner"(not(Weak.check weak 0))
+end

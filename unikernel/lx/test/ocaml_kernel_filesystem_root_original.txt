@@ -1,0 +1,14 @@
+(* Individual effects for syscall I/O; control and Vector policy compose in Source. *)
+let sysio_effects =
+  Kernel_file_providers.syscall_io get_fd trace
+    (Kernel_file_providers.stderr_report Log.info)
+    obj_read obj_write shared_maps sysio_mirror_effects mkobj install_fd
+
+module Filesystem_runtime = Kernel_filesystem.NativeBindings
+let filesystem_native = Kernel_file_providers.filesystem_intrinsics
+let filesystem_effects, filesystem_configure =
+  Kernel_file_providers.filesystem reg Guest.r_sp get_fd mkobj console_tty real_s install_fd apply_abi_writes
+let filesystem_perform action = Filesystem.native_perform filesystem_effects action
+(* ---------------- memory ---------------- *)
+
+let add_map, (remove_range, map_len_at) = Kernel_shared_maps.process_maps Mem.release

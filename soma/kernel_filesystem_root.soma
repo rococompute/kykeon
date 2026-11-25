@@ -1,0 +1,32 @@
+(** Assemble syscall I/O, filesystem and shared-map providers without narrowing public actions. *)
+From Soma Require Import Native.
+Import kernel_filesystem_root_primitives.
+Local Notation "x <- p ;; q" := (Native.Bind p (fun x => q))
+ (at level 100,p at next level,right associativity).
+Local Notation "'raw' callback" := (Native.Call_callback callback tt) (at level 8).
+Definition body := Native.Export (
+ io_entry <- raw io_entry ;;
+ report_entry <- raw report_entry ;;
+ intrinsics <- raw intrinsics ;;
+ filesystem_entry <- raw filesystem_entry ;;
+ maps_entry <- raw maps_entry ;;
+ get_fd <- raw get_fd ;;
+ trace <- raw trace ;;
+ logger <- raw logger ;;
+ read <- raw read ;;
+ write <- raw write ;;
+ shared <- raw shared ;;
+ mirror <- raw mirror ;;
+ make_object <- raw make_object ;;
+ install <- raw install ;;
+ register <- raw register ;;
+ stack <- raw stack ;;
+ console <- raw console ;;
+ clock <- raw clock ;;
+ abi <- raw abi ;;
+ release <- raw release ;;
+ let io := io_entry get_fd trace (report_entry logger) read write shared mirror make_object install in
+ let '(filesystem,configure) := filesystem_entry register stack get_fd make_object console clock install abi in
+ let '(add,(remove,length)) := maps_entry release in
+ Native.Return (io,(intrinsics,(filesystem,(configure,(add,(remove,length))))))).
+Definition main := body.
