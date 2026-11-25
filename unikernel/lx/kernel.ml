@@ -170,7 +170,7 @@ module Filesystem = Kernel_filesystem
 (* Individual effects for syscall I/O; control and Vector policy compose in Source. *)
 let sysio_effects =
   Kernel_file_providers.syscall_io get_fd trace
-    (fun render -> Log.info (fun m -> let pid,text = render () in m "[%d] stderr: %S" pid text))
+    (Kernel_file_providers.stderr_report Log.info)
     obj_read obj_write shared_maps sysio_mirror_effects mkobj install_fd
 
 module Filesystem_runtime = Kernel_filesystem.NativeBindings

@@ -1,0 +1,12 @@
+From Soma Require Import Native.
+From Corelib Require Import PrimInt63.
+From Stdlib Require Import Strings.String.
+Import kernel_runtime_logging_primitives.
+
+Local Abbreviation word := PrimInt63.int.
+Local Abbreviation stderr_format :=
+  (format4 (word -> string -> unit) formatter unit unit).
+OCaml Native Callable stderr_writer Optional header tags :=
+  forall (header : option string) (tags : option tags), stderr_format -> word -> string -> unit.
+OCaml Native External Callback stderr_message : stderr_writer -> word -> string -> unit :=
+  "Fun.id" With "[%d] stderr: %S" After 1.
